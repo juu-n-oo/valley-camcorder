@@ -54,6 +54,7 @@ namespace ValleyCamcorder
         Vector3 setDown, setDownFrom, siteReturn, carryVelocity, standAt, moveVelocity, placementLocal;
         Quaternion carryRotation, setDownTurn;
         Vector3 last;
+        float carRamReadyUntil, carRamCooldown;
         float pitch, yaw, vertical, stance=1.62f, moment, life, gait, siteYaw, sitePitch, swimDepth,
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
@@ -415,6 +416,7 @@ namespace ValleyCamcorder
             body.Move(motion+Vector3.up*(vertical*dt));
             var now=transform.position;
             var travel=Vector2.Distance(new Vector2(now.x,now.z),new Vector2(last.x,last.z));
+            if(travel/Mathf.Max(dt,.001f)>3.8f) carRamReadyUntil=life+.16f;
             Physics.Raycast(now+Vector3.up*.5f,Vector3.down,out var floor,1.3f,interactionMask,QueryTriggerInteraction.Ignore);
             var raise=now.y-last.y;
             if(floor.collider) footHeight=floor.point.y;
@@ -543,7 +545,20 @@ namespace ValleyCamcorder
         {
             if(held || moveVelocity.sqrMagnitude<.9f) return;
             var item=contact.collider.GetComponentInParent<ValleyFixture>();
-            if(!item || item.kind is not ("table" or "chair" or "tube")) return;
+            if(!item) return;
+            if(item.kind is "carBody" or "carDoor" or "carLid" or "glass")
+            {
+                var closing=-Vector3.Dot(moveVelocity,contact.normal);
+                if(closing>4.0f && life<carRamReadyUntil && life>carRamCooldown)
+                {
+                    carRamReadyUntil=0;
+                    carRamCooldown=life+.8f;
+                    item.ToyImpact(Mathf.Clamp((closing-3.2f)*.55f,.35f,1.6f),contact.point,-contact.normal);
+                    item.effects?.Cue(item.ImpactMaterial=="glass" ? "window" : "metal-ricochet",contact.point,.65f);
+                }
+                return;
+            }
+            if(item.kind is not ("table" or "chair" or "tube")) return;
             var push=Vector3.ProjectOnPlane(moveVelocity,Vector3.up)*.085f;
             item.Nudge(push,contact.point+Vector3.up*.2f,.05f);
         }

@@ -28,6 +28,10 @@ def _finish(slot,paint=None,optic=None,override=None):
     principled.inputs["Metallic"].default_value=metallic
     if slot=="carLens":
         principled.inputs["Specular IOR Level"].default_value=.43
+    if override=="Engine wiring jacket":
+        principled.inputs["Roughness"].default_value=.76
+        principled.inputs["Metallic"].default_value=0
+        principled.inputs["Specular IOR Level"].default_value=.22
     if override=="Grille plastic":
         principled.inputs["Roughness"].default_value=.42
         principled.inputs["Specular IOR Level"].default_value=.13
@@ -403,7 +407,7 @@ def _assemble():
 
 def build_vehicles():
     for file in ("vehicle-exterior.py","vehicle-cabin.py","vehicle-instruments.py",
-                 "vehicle-tire-lettering.py","vehicle-mechanical.py"):
+                 "vehicle-tire-lettering.py","vehicle-mechanical.py","vehicle-scan-fit.py"):
         source=ROOT/"blender"/file
         exec(compile(source.read_text(encoding="utf-8"),str(source),"exec"),globals())
     _body_shell()
@@ -420,5 +424,6 @@ def build_vehicles():
     _wheel_models()
     _engine_and_boot()
     _original_plates()
+    _fit_to_sonata_scan()
     _finalize_parts()
     _assemble()

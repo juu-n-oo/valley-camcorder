@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: River
+  m_Name: Olive shallows and riffles
   m_Shader: {fileID: 4800000, guid: 186b2a877ad88834dbff1aadcc75878f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

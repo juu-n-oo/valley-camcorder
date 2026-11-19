@@ -13,6 +13,7 @@ namespace ValleyCamcorder
         public Vector3 travel;
         public ValleyFixture relatedDoor, window;
         public ValleyFixture[] vehicleDoors;
+        internal ValleyFixture[] vehicleInterior=System.Array.Empty<ValleyFixture>();
         float opening;
         float ignitionTime, nextSpark, lightAt, clickUntil, wheelDrop, appliedControl, hitCooldown;
         bool failed;
@@ -297,23 +298,19 @@ namespace ValleyCamcorder
 
         void Dent(Vector3 at,Vector3 direction,float impulse)
         {
-            var toward=direction.sqrMagnitude>.01f ? direction.normalized : (transform.position-at).normalized;
-            foreach(var filter in GetComponentsInChildren<MeshFilter>())
+            var damage=GetComponent<ValleyVehicleDamage>();
+            if(!damage) damage=gameObject.AddComponent<ValleyVehicleDamage>();
+            damage.Apply(at,direction,impulse);
+            foreach(var support in vehicleInterior)
             {
-                var render=filter.GetComponent<MeshRenderer>();
-                if(!render || (render.bounds.ClosestPoint(at)-at).sqrMagnitude>.29f*.29f) continue;
-                var local=filter.transform.InverseTransformPoint(at);
-                var dents=filter.transform.InverseTransformVector(toward)*Mathf.Min(.043f,.022f*impulse);
-                var mesh=filter.mesh;
-                var vertices=mesh.vertices;
-                for(int i=0;i<vertices.Length;i++)
-                {
-                    var reach=1-Mathf.Clamp01((vertices[i]-local).sqrMagnitude/.18f);
-                    vertices[i]+=dents*reach*reach;
-                }
-                mesh.vertices=vertices;
-                mesh.RecalculateNormals();
-                mesh.RecalculateBounds();
+                if(!support || support==this || support.Broken) continue;
+                bool nearby=false;
+                foreach(var render in support.GetComponentsInChildren<MeshRenderer>())
+                    if(render.GetComponentInParent<ValleyFixture>()==support && render.bounds.SqrDistance(at)<.65f*.65f) {nearby=true;break;}
+                if(!nearby) continue;
+                var inside=support.GetComponent<ValleyVehicleDamage>();
+                if(!inside) inside=support.gameObject.AddComponent<ValleyVehicleDamage>();
+                inside.Apply(at,direction,impulse);
             }
         }
 
@@ -340,6 +337,9 @@ namespace ValleyCamcorder
             if(!body || body.isKinematic || collision.contactCount==0) return;
             var hit=collision.GetContact(0);
             var speed=collision.relativeVelocity.magnitude;
+            var struck=collision.collider.GetComponentInParent<ValleyFixture>();
+            if(struck && struck!=this && speed>2.6f && struck.kind is "carBody" or "carDoor" or "carLid" or "glass")
+                struck.ToyImpact(Mathf.Min(2.2f,speed*.12f*Mathf.Sqrt(Mathf.Clamp(mass,.2f,8))),hit.point,-hit.normal);
             if(Fragile && speed>2.9f) ToyImpact(speed*.28f,hit.point,Vector3.zero);
             if(Broken) return;
             if(speed<1.55f && hit.normal.y>.63f)

@@ -192,7 +192,7 @@
       span:Math.hypot(b.x-a.x,b.z-a.z)+.56};
   }
 
-  function layout() {
+  function layout(parkingSeed=0x2001ef) {
     const bridge=crossing(main.at(main.min),approach.at(approach.max),2.30,"HWAYANG BRIDGE 2");
     const lowerBridge=crossing(main.at(main.max),beyond.at(beyond.min),2.22,"HWAYANG BRIDGE 3");
     const grades=[],clearances=[],buildings=[],links=[];
@@ -233,14 +233,32 @@
     const carPark=main.at(163.1),park=offset(carPark,-6.95),parkYaw=Math.atan2(-park.nz,park.nx);
     const parking=flat(park.x,park.z,4.29,4.88,carPark.y-.037,2.5,parkYaw);
     clearances.push(parking);
+    // Stable seeded parking keeps browser, collision baking and Unity on one map.
+    let parkingState=parkingSeed>>>0;
+    const parkingRandom=()=>((parkingState=(Math.imul(parkingState,1664525)+1013904223)>>>0)/4294967296);
+    const paints=[0x0a0b0d,0x8b9297,0xe9e8df];
     const parkedCars=[];
-    for(const [station,color,reverse] of [[9,0x0a0b0d,false],[50,0xe9e8df,true],[122,0x8b9297,false]]) {
-      const q=main.at(station), spot=offset(q,-3.68), yaw=Math.atan2(-q.nz,q.nx);
+    function parkCar(x,z,yaw,color,extra={}) {
+      const heading=yaw+(parkingRandom()<.5 ? Math.PI : 0)+(parkingRandom()-.5)*.10;
+      parkedCars.push({x,z,yaw:heading,color,...extra});
+    }
+    for(const [index,station] of [10,51,122].entries()) {
+      const q=main.at(station+(parkingRandom()-.5)*5), spot=offset(q,-4.18);
+      const yaw=Math.atan2(-q.nz,q.nx);
       clearances.push(flat(spot.x,spot.z,1.55,2.80,q.y-.045,1.7,yaw));
-      parkedCars.push({x:spot.x,z:spot.z,yaw:yaw+(reverse ? Math.PI : 0),color});
+      parkCar(spot.x,spot.z,yaw,paints[index],{roadside:true});
     }
     for(const [lane,color] of [[-1.60,0x8b9297],[1.60,0x0a0b0d]]) {
-      parkedCars.push({x:park.x+parking.s*lane,z:park.z+parking.c*lane,yaw:parkYaw+Math.PI/2,color,lot:true});
+      parkCar(park.x+parking.s*lane,park.z+parking.c*lane,parkYaw+Math.PI/2,color,{lot:true});
+    }
+    for(const [index,inn] of [pension,diner,deckInn].entries()) {
+      for(const side of [-1,1]) {
+        const across=side*(inn.w/2-3.20)+(parkingRandom()-.5)*.35;
+        const forward=inn.d/2+2.65;
+        const x=inn.x+inn.c*across+inn.s*forward;
+        const z=inn.z-inn.s*across+inn.c*forward;
+        parkCar(x,z,inn.yaw+Math.PI/2,paints[(index+(side+1)/2)%3],{lot:true,lodge:inn.id});
+      }
     }
 
     const courtRoad=main.at(94), courtX=courtRoad.x,courtZ=courtRoad.z, base=courtRoad.y-.03;

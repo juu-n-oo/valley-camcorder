@@ -120,7 +120,7 @@ def _wheel_models():
           rgb(0x82847a),"x",.47)
 
 
-def _bay_band(name, label, at, direction, radius, width, color):
+def _bay_band(name, label, at, direction, radius, width, color, slot="carMetal"):
     axis=Vector(direction).normalized()
     reference=Vector((0,1,0)) if abs(axis.y)<.88 else Vector((0,0,1))
     across=axis.cross(reference).normalized()
@@ -130,7 +130,7 @@ def _bay_band(name, label, at, direction, radius, width, color):
     for end,edge in ((-.5,-.0015),(-.38,0),(.38,0),(.5,-.0015)):
         rows.append([tuple(center+axis*(end*width)+(radius+edge)*(across*cos(a)+up*sin(a)))
                      for a in (j*tau/20 for j in range(20))])
-    return rows_mesh(name,"carMetal",label,rows,color,caps=False)
+    return rows_mesh(name,slot,label,rows,color,caps=False)
 
 
 def _bay_side_pans(name):
@@ -551,6 +551,60 @@ def _boot_liners(name):
     panel["finish_override"]="Flecked luggage carpet"
 
 
+def _bay_connection_details(name):
+    """Small service connections visible around the reference's existing hoses."""
+    zinc=rgb(0x8f958c)
+    # The two screw-clamp saddles already follow the radiator hose. Add the
+    # actual slotted screw and rolled band, rather than a floating square block.
+    for p,adjacent in (((-.176,.708,1.779),(-.218,.686,1.821)),((-.235,.634,2.111),(-.221,.621,2.055))):
+        axis=Vector(adjacent)-Vector(p)
+        at=Vector(p)+.008*axis.normalized()
+        axis=Vector(axis).normalized()
+        across=axis.cross(Vector((0,1,0))).normalized()
+        screw=Vector(at)+Vector((.020,.022,0))
+        lathe(name,"carMetal","Radiator clamp worm-drive screw",
+              [(-.009,.0032,.0032),(.006,.0032,.0032),(.007,.0053,.0053),(.010,.0053,.0053)],
+              zinc,12,tuple(screw),"x")
+        _cord(name,"plain","Slot in radiator clamp screw head",
+              [_add(screw,(.010,-.0034,-.0006)),_add(screw,(.010,.0034,.0006))],
+              .00065,rgb(0x2b302c),sides=4)
+
+    # Short ribbed strain reliefs seat on the wiring plugs, aligned with the
+    # cable paths already present in photo 24.
+    for at,axis in (((-.112,.761,1.276),(-.04,-.02,.04)),
+                    ((.352,.612,2.088),(-.03,-.01,-.03)),
+                    ((-.552,.693,1.668),(.02,-.04,.04)),
+                    ((-.165,.616,1.865),(0,-.03,.04))):
+        direction=Vector(axis).normalized()
+        for i in range(4):
+            p=Vector(at)+direction*(.016+i*.0038)
+            sleeve=_bay_band(name,"Rib on connector cable strain relief",p,direction,.008,.003,
+                             rgb(0x303a33),slot="plain")
+            sleeve["finish_override"]="Engine wiring jacket"
+        box(name,"plain","Connector latch tooth behind release tab",_add(at,(0,.008,.015)),
+            (.009,.004,.006),rgb(0x73786b),.001)
+
+    # A restrained crossed weave on the booster vacuum hose follows the
+    # existing route; the core remains a continuous hose between both fittings.
+    route=catmull([(-.060,.765,1.212),(-.099,.820,1.178),(-.223,.824,1.084),
+                   (-.352,.815,1.098),(-.411,.818,1.106),(-.484,.814,1.181)],7)
+    points=list(map(Vector,route));distance=0
+    strands={(hand,phase):[] for hand in (-1,1) for phase in (0,pi)}
+    for i,p in enumerate(points):
+        if i:distance+=(p-points[i-1]).length
+        tangent=(points[min(i+1,len(points)-1)]-points[max(0,i-1)]).normalized()
+        across=tangent.cross(Vector((0,1,0))).normalized()
+        up=tangent.cross(across)
+        for (hand,phase),strand in strands.items():
+            a=hand*tau*distance/.013+phase
+            strand.append(tuple(p+(across*cos(a)+up*sin(a))*.0090))
+    for strand in strands.values():
+        _cord(name,"plain","Crossed fiber weave on vacuum hose",strand,.00065,rgb(0x454a40),sides=4)
+    for at,axis in (((-.060,.765,1.212),(-.04,.05,-.034)),
+                    ((-.484,.814,1.181),(-.073,-.004,.075))):
+        _bay_band(name,"Rolled ferrule at woven vacuum hose end",at,axis,.0109,.010,zinc)
+
+
 def _engine_and_boot():
     name=_sedan_asset("engine_and_boot")
     records=ASSETS[name]["records"]
@@ -871,6 +925,7 @@ def _engine_and_boot():
           black,28,(-.461,.757,1.190))
     _bay_cooling_and_hydraulic_lines(name)
     _bay_electrical(name)
+    _bay_connection_details(name)
     _bay_transmission_detail(name)
     lathe(name,"plain","Pressure filler neck molded into tank",
           [(0,.024,.024),(.029,.024,.024)],black,20,(-.224,.642,2.109))

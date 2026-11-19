@@ -820,6 +820,8 @@ def export_models():
                 obj["joints"]=encode("H",data["joints"])
             exported.append(obj)
         definition={"parts":exported}
+        if "source" in group:
+            definition["source"]=group["source"]
         if "anchors" in group:
             definition["anchors"]=group["anchors"]
         if skin is not None:

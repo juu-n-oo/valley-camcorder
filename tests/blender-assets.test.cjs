@@ -125,8 +125,9 @@ test('Sonata grille, fog lamps, front wings and cast wheels have modeled opening
     assert.equal(covers(body,[0,1,2],sample,1.93),false,sample.join(', '));
   }
   assert.ok(covers(body,[0,1,2],[.404,.463],1.93));
-  assert.equal(covers(body,[2,1,0],[1.909,.695],.869),false);
-  assert.ok(covers(body,[2,1,0],[1.909,.746],.869));
+  const {front_wing_opening:gap,front_wing_upper:lip}=assets.get("sedan_body_shell").anchors;
+  assert.equal(covers(body,[2,1,0],[gap[2],gap[1]],gap[0]-.035),false);
+  assert.ok(covers(body,[2,1,0],[lip[2],lip[1]],lip[0]-.035));
   const duct=shell.find(part=>part.slot==='plain').shape;
   assert.equal(covers(duct,[0,1,2],[.078,.644],2.12),false);
   const wheel=assets.get('sedan_hub').parts.find(part=>part.slot==='carMetal').shape;

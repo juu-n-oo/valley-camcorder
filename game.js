@@ -2359,6 +2359,19 @@
     const dist = Math.hypot(movedX,movedZ);
     if(!swim.active && dt>0) {
       const blockedX=player.vx-movedX/dt, blockedZ=player.vz-movedZ/dt;
+      if(dist/dt>3.8) player.ramReadyUntil=sceneTime+.16;
+      if(run && Math.hypot(blockedX,blockedZ)>2.8 && sceneTime<(player.ramReadyUntil??0)
+        && sceneTime>(player.nextCarRam??0)) {
+        const hit=Valley.vehicles.bodyImpact(map.road.interior,[player.x,player.feet+.8,player.z],[player.vx,0,player.vz],sceneTime);
+        if(hit) {
+          player.ramReadyUntil=0;
+          player.nextCarRam=sceneTime+.8;
+          if(hit.result.material==="glass") {
+            playFragileImpact("glass",hit.at,.9,hit.result.broken,hit.result.pane);
+            brittleDebris({type:"glass",at:hit.at,normal:hit.normal},.9,hit.result.broken,24,.7);
+          } else audio.propImpact({material:"metal"},.85);
+        }
+      }
       if(landed || Math.hypot(blockedX,blockedZ)>.50) {
         hands.impact((cy*blockedX+sy*blockedZ)*dt*3.6,landed ? landingSpeed*.26 : 0,
           (sy*blockedX-cy*blockedZ)*dt*4.2);

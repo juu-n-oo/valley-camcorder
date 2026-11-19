@@ -123,6 +123,11 @@ namespace ValleyCamcorder
                 }
                 if(indexed[i]) bound.Add(indexed[i]);
             }
+            var interiors=indexed.Select((item,i)=>new {item,car=manifest.objects[i].car})
+                .Where(pair=>pair.item!=null && pair.car>=0 && (pair.item.kind is "carCabin" or "carTrim" or "carStorage"))
+                .GroupBy(pair=>pair.car).ToDictionary(group=>group.Key,group=>group.Select(pair=>pair.item).ToArray());
+            for(int i=0;i<indexed.Length;i++)
+                if(indexed[i] && interiors.TryGetValue(manifest.objects[i].car,out var carSupports)) indexed[i].vehicleInterior=carSupports;
             var materials=new Dictionary<int,Material>();
             foreach(var part in FindObjectsByType<MeshRenderer>())
             {

@@ -70,6 +70,8 @@ namespace ValleyCamcorder.Editor
             var items=CreateFixtures(assembly,fixtures);
             foreach(var box in map.boxes)
             {
+                // Exterior panels use their deformed triangle surfaces for both shots and body contacts.
+                if(box.owner>=0 && items[box.owner].kind is "carBody" or "carDoor" or "carLid") continue;
                 var owner=box.owner<0 ? collisions : items[box.owner].transform;
                 var proxy=Folder(box.bank+" collision",owner);
                 proxy.SetPositionAndRotation(ValleyManifest.Point(box.at),ValleyManifest.Turn(box.yaw));
@@ -346,7 +348,8 @@ namespace ValleyCamcorder.Editor
                 foreach(var id in recipe.meshes)
                 {
                     var visual=Draw(a,id,node);
-                    if(recipe.kind=="glass" && recipe.hp>0)
+                    if(recipe.kind=="glass" && recipe.hp>0 ||
+                        recipe.kind is "carBody" or "carDoor" or "carLid" && a.meshes[id].style==39)
                         visual.AddComponent<MeshCollider>().sharedMesh=a.meshes[id].mesh;
                 }
                 var fixture=node.gameObject.AddComponent<ValleyFixture>();
@@ -536,6 +539,13 @@ namespace ValleyCamcorder.Editor
         }
 
         static string[] EnvironmentArgs => System.Environment.GetCommandLineArgs();
+
+        public static void RebuildAndPlaySmoke()
+        {
+            Create();
+            Verify();
+            PlaySmoke();
+        }
 
         public static void PlaySmoke()
         {

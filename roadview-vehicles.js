@@ -16,7 +16,9 @@
   }
 
   function plate(b,front,signs) {
-    const side=front ? 1 : -1,w=.342,h=.171,z=front ? 2.233 : -2.385,y=front ? .477 : .438;
+    const side=front ? 1 : -1,w=.342,h=.171;
+    const anchors=Valley.blenderAssets.get("sedan_body_shell").anchors;
+    const [,y,z]=anchors?.[front ? "plate_front" : "plate_rear"]??[0,front ? .477 : .438,front ? 2.233 : -2.385];
     const uv=signs.uv("대전00","가 0000",w,h,"plate");
     b.quad([[-side*w/2,y-h/2,z],[side*w/2,y-h/2,z],[side*w/2,y+h/2,z],[-side*w/2,y+h/2,z]],rgb(0xf2f0df),null,uv);
   }
@@ -57,7 +59,7 @@
         if(!materials.has(material)) materials.set(material,new Builder());
         return materials.get(material);
       });
-      const meshes=[],shapes=[],pieces=[];
+      const meshes=[],shapes=[],pieces=[],skins=[];
       let skin=null;
       for(const [material,b] of materials) {
         const mesh=scene.renderer.mesh(b,material);
@@ -66,13 +68,17 @@
           const {min,max}=Valley.world.meshCollider(b,0);
           pieces.push({mesh,material,min,max,vertices:new Float32Array(b.vertices),indices:new Uint32Array(b.indices)});
         }
-        if(!ray.includes(material)) continue;
+        const traced=ray.includes(material);
+        if(!traced && !dent) continue;
         const geometry={vertices:new Float32Array(b.vertices),indices:new Uint32Array(b.indices)};
-        const collider=Valley.world.meshCollider(geometry,0);
-        if(dent && material===scene.material.carPaint) skin={mesh,geometry,index:shapes.length};
-        shapes.push(collider);
+        if(dent) {
+          const surface={mesh,geometry,material,index:traced ? shapes.length : -1};
+          skins.push(surface);
+          if(material===scene.material.carPaint) skin=surface;
+        }
+        if(traced) shapes.push(Valley.world.meshCollider(geometry,0));
       }
-      cache.set(key,{meshes,shapes,skin,pieces});
+      cache.set(key,{meshes,shapes,skin,skins,pieces});
       return cache.get(key);
     };
   }
@@ -102,7 +108,7 @@
 
   function part(car,kind,asset,options={}) {
     const item={kind,car,at:car.at,matrix:car.matrix,boxes:[],pivot:origin,...options,
-      meshes:asset?.meshes??[],shapes:asset?.shapes.slice()??[],skin:asset?.skin};
+      meshes:asset?.meshes??[],shapes:asset?.shapes.slice()??[],skin:asset?.skin,skins:asset?.skins};
     car.parts.push(item);
     car.scene.items.push(item);
     syncPart(item);
@@ -243,28 +249,28 @@
           box(car,tire,[0,.009,0],[.24,.62,.63],{kind:"rock"});
         }
       }
-      const cabin=part(car,"carCabin",asset("seats",model(m,"upholstery")));
+      const cabin=part(car,"carCabin",asset("seats",model(m,"upholstery"),{dent:true}),{interior:true});
       for(const x of [-.427,.427]) box(car,cabin,[x,.401,.145],[.51,.265,.49],{kind:"rock",follow:false});
       box(car,cabin,[0,.407,-.878],[1.38,.270,.485],{kind:"rock",follow:false});
-      const dash=part(car,"carCabin",asset("dash",model(m,"dashboard")));
+      const dash=part(car,"carCabin",asset("dash",model(m,"dashboard"),{dent:true}),{interior:true});
       box(car,dash,[0,.793,.889],[1.49,.325,.29],{follow:false});
       part(car,"carTrim",asset("rearview shell",model(m,"rearview_housing")),{center:[0,1.243,.348]});
       part(car,"glass",asset("rearview glass",model(m,"rearview_glass"),{ray:[m.carMetal]}),
         {hp:.23,opaqueGlass:true,center:[0,1.201,.374]});
-      part(car,"carTrim",asset("engine and trunk",model(m,"engine_and_boot"),{ray:[m.carMetal]}));
+      part(car,"carTrim",asset("engine and trunk",model(m,"engine_and_boot"),{ray:[m.carMetal],dent:true}),{interior:true});
       const {anchors:gloveAnchors}=Valley.blenderAssets.get("sedan_glove_box");
-      const glove=part(car,"carStorage",asset("glove box",model(m,"glove_box"),{ray:[m.carLeather]}),
-        {pivot:gloveAnchors.hinge,...opening(0),pitch:-1.05,label:"glove box"});
+      const glove=part(car,"carStorage",asset("glove box",model(m,"glove_box"),{ray:[m.carLeather],dent:true}),
+        {pivot:gloveAnchors.hinge,...opening(0),pitch:-1.05,label:"glove box",interior:true});
       handle(glove,gloveAnchors.pull,[.40,.175,.111],{action:"storage"});
-      const console=part(car,"carStorage",asset("console lid",model(m,"console_lid"),{ray:[m.carLeather,m.fabric]}),
-        {pivot:[0,.509,-.270],...opening(0),pitch:-1.16,label:"console"});
+      const console=part(car,"carStorage",asset("console lid",model(m,"console_lid"),{ray:[m.carLeather,m.fabric],dent:true}),
+        {pivot:[0,.509,-.270],...opening(0),pitch:-1.16,label:"console",interior:true});
       handle(console,[0,.059,.243],[.252,.096,.239],{top:true,action:"storage"});
-      const drawer=part(car,"carStorage",asset("ashtray drawer",model(m,"ashtray_drawer"),{ray:[m.carWood]}),
-        {pivot:[0,.540,.626],...opening(0),move:[0,0,-.173],label:"ashtray"});
+      const drawer=part(car,"carStorage",asset("ashtray drawer",model(m,"ashtray_drawer"),{ray:[m.carWood],dent:true}),
+        {pivot:[0,.540,.626],...opening(0),move:[0,0,-.173],label:"ashtray",interior:true});
       handle(drawer,[0,.014,-.035],[.150,.075,.090],{action:"storage"});
       installedProp(car,asset,"ashtray",drawer,[0,-.014,.058]);
       installedProp(car,asset,"lighter",dash,[-.096,.579,.613]);
-      const well=part(car,"carTrim",asset("footwells",model(m,"footwells")));
+      const well=part(car,"carTrim",asset("footwells",model(m,"footwells"),{dent:true}),{interior:true});
       box(car,well,[0,.208,-.101],[1.57,.030,2.34],{kind:"rock",follow:false});
     }
   }
@@ -345,23 +351,37 @@
   }
 
   function dent(item,at,normal,force) {
-    const {mesh,geometry,index}=item.skin, {vertices}=geometry;
-    const offsets=item.effect?.deformation.offsets??new Float32Array(vertices.length/11*3);
-    const center=localPoint(item.matrix,at), inward=localVector(item.matrix,times(normal,-1));
-    const radius=.16+.22*force, depth=.026+.061*force;
-    for(let i=0,j=0;i<vertices.length;i+=11,j+=3) {
-      const distance=Math.hypot(vertices[i]+offsets[j]-center[0],vertices[i+1]+offsets[j+1]-center[1],vertices[i+2]+offsets[j+2]-center[2]);
-      if(distance>=radius) continue;
-      const falloff=(1-smooth(0,radius,distance))**1.35;
-      const orientation=Math.abs(dot([vertices[i+3],vertices[i+4],vertices[i+5]],inward));
-      for(let k=0;k<3;k++) offsets[j+k]+=depth*falloff*mix(.24,1,orientation)*inward[k];
-      const amount=Math.hypot(offsets[j],offsets[j+1],offsets[j+2]);
-      if(amount>.128) for(let k=0;k<3;k++) offsets[j+k]*=.128/amount;
+    const center=localPoint(item.matrix,at), inward=unit(localVector(item.matrix,times(normal,-1)));
+    item.damage=(item.damage??0)+force;
+    item.damageStage=item.damage<.9 ? 1 : item.damage<2.4 ? 2 : item.damage<5.2 ? 3 : 4;
+    const radius=.20+.14*Math.sqrt(force), depth=.006+.018*force+.002*item.damageStage;
+    item.meshEffects??=new Map();
+    // Nearby steel and liner share a pressure column; its depth excludes the far side.
+    for(const {mesh,geometry,index} of item.skins??[item.skin]) {
+      const {vertices}=geometry;
+      const effect=item.meshEffects.get(mesh);
+      const offsets=effect?.deformation.offsets??new Float32Array(vertices.length/11*3);
+      let changed=false;
+      for(let i=0,j=0;i<vertices.length;i+=11,j+=3) {
+        const dx=vertices[i]+offsets[j]-center[0],dy=vertices[i+1]+offsets[j+1]-center[1],
+          dz=vertices[i+2]+offsets[j+2]-center[2];
+        const along=dx*inward[0]+dy*inward[1]+dz*inward[2];
+        if(Math.abs(along)>.45) continue;
+        const distance=Math.hypot(dx-inward[0]*along,dy-inward[1]*along,dz-inward[2]*along);
+        if(distance>=radius) continue;
+        const pressure=depth*(1-smooth(0,radius,distance))**1.35;
+        for(let k=0;k<3;k++) offsets[j+k]+=pressure*inward[k];
+        const amount=Math.hypot(offsets[j],offsets[j+1],offsets[j+2]);
+        if(amount>.24) for(let k=0;k<3;k++) offsets[j+k]*=.24/amount;
+        changed=true;
+      }
+      if(!changed) continue;
+      const next=effect??{kind:4,deformation:{offsets,dirty:true}};
+      next.deformation.dirty=true;
+      item.meshEffects.set(mesh,next);
+      if(mesh===item.skin?.mesh) {item.effect=next;item.effectMesh=mesh;}
+      if(index>=0) item.shapes[index]=Valley.world.meshCollider(geometry,0,offsets);
     }
-    if(item.effect) item.effect.deformation.dirty=true;
-    else item.effect={kind:4,deformation:{offsets,dirty:true}};
-    item.effectMesh=mesh;
-    item.shapes[index]=Valley.world.meshCollider(geometry,0,offsets);
   }
 
   function impact(item,at,normal,speed,strength,incidence,time) {
@@ -379,9 +399,32 @@
     }
     if(item.latch!==undefined) item.latch=Math.min(1,item.latch+force*.40);
     const bent=Boolean(item.skin && force>.12);
-    if(bent) dent(item,at,normal,Math.min(force,1.14));
+    if(bent) {
+      const amount=Math.min(force,1.14);
+      dent(item,at,normal,amount);
+      for(const support of item.car.parts) if(support.interior && !support.broken) dent(support,at,normal,amount);
+    }
     return {material:"metal",bent};
   }
 
-  Valley.vehicles={build,available,grip,prompt,use,underRoof,tick,impact};
+  // Probe at torso height only after a real running approach, once per approach.
+  function bodyImpact(scene,from,velocity,time) {
+    const speed=Math.hypot(...velocity);
+    if(speed<4) return null;
+    const travel=times(unit(velocity),.64);
+    let nearest=null,fixture=null;
+    for(const car of scene.vehicles) {
+      if(Math.hypot(from[0]-car.at[0],from[2]-car.at[2])>3.6) continue;
+      for(const item of car.parts) {
+        if(item.broken || !item.shapes.length || (!item.skin && item.kind!=="glass")) continue;
+        const hit=traceLocal(item,from,travel,1);
+        if(hit && (!nearest || hit.fraction<nearest.fraction)) {nearest=hit;fixture=item;}
+      }
+    }
+    if(!nearest || -dot(unit(velocity),nearest.normal)<.65) return null;
+    const result=impact(fixture,nearest.at,nearest.normal,speed,4.2,1,time);
+    return {...nearest,fixture,result};
+  }
+
+  Valley.vehicles={build,available,grip,prompt,use,underRoof,tick,impact,bodyImpact};
 })();

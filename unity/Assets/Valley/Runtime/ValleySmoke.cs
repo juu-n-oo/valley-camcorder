@@ -20,7 +20,30 @@ namespace ValleyCamcorder
             if(index<0 || index+1>=args.Length) return;
             var run=new GameObject("Native play-mode verification").AddComponent<ValleySmoke>();
             run.folder=args[index+1];
-            run.StartCoroutine(run.Check());
+            run.StartCoroutine(args.Contains("--valley-body-capture") ? run.CheckBodyCapture() : run.Check());
+        }
+
+        IEnumerator CheckBodyCapture()
+        {
+            Directory.CreateDirectory(folder);
+            yield return new WaitForSeconds(.25f);
+            var player=FindAnyObjectByType<ValleyPlayer>();
+            var items=FindObjectsByType<ValleyFixture>();
+            var latch=items.Where(item=>item.kind=="carLock" && item.vehicleDoors?.Length==4)
+                .OrderByDescending(item=>item.vehicleDoors[0].GetComponentsInChildren<MeshFilter>()
+                    .First(filter=>filter.GetComponent<MeshRenderer>().sharedMaterial.name=="Automotive lacquer")
+                    .sharedMesh.colors[0].maxColorComponent).First();
+            var error=CheckVehicleDamage(items,latch.vehicleDoors,player,true);
+            if(error!=null) {Fail(error);yield break;}
+            yield return null;
+            error=CheckVehicleDamage(items,latch.vehicleDoors,player);
+            yield return null;
+            Capture(player.view,"car-body-after.png");
+            if(error!=null) {Fail(error);yield break;}
+            var line="PASS: Visible exterior panel progressed through four isolated damage stages; nearby meshes and glass collision verified.";
+            File.WriteAllText(Path.Combine(folder,"play-mode.txt"),line);
+            Debug.Log(line);
+            Exit(0);
         }
 
         IEnumerator Check()
@@ -31,7 +54,7 @@ namespace ValleyCamcorder
             var map=player.world.Map;
             if(Mathf.Abs(player.transform.position.y-map.spawn[1])>.25f || player.hands.ArticulatedJoints!=16)
             {
-                Fail("Spawn or Blender rig failed");
+                Fail($"Spawn or Blender rig failed: y={player.transform.position.y:F3}, expected={map.spawn[1]:F3}, joints={player.hands.ArticulatedJoints}");
                 yield break;
             }
             var font=Resources.Load<Font>("ValleyTape/Tape");
@@ -126,6 +149,34 @@ namespace ValleyCamcorder
             {
                 Fail("A car lock did not unlock its four doors");
                 yield break;
+            }
+            var carError=CheckVehicleDamage(items,latch.vehicleDoors,player);
+            if(carError!=null) {Fail(carError);yield break;}
+            foreach(var opponent in new[] {false,true})
+            {
+                var pane=items.Where(item=>item.kind=="glass" && item.name.StartsWith("Sonata") && !item.Broken &&
+                    item.GetComponentsInChildren<MeshRenderer>().Any(render=>render.sharedMaterial.name=="Glazing"))
+                    .OrderBy(item=>(item.transform.position-latch.vehicleDoors[0].transform.position).sqrMagnitude).First();
+                var glass=pane.GetComponentInChildren<MeshCollider>();
+                var mesh=glass.sharedMesh;
+                int triangle=mesh.triangles.Length/6*3;
+                var indices=mesh.triangles;
+                var paneCenter=glass.transform.TransformPoint((mesh.vertices[indices[triangle]]+mesh.vertices[indices[triangle+1]]+mesh.vertices[indices[triangle+2]])/3);
+                var paneNormal=glass.transform.TransformDirection(mesh.normals[indices[triangle]]).normalized;
+                var label=opponent ? "npc" : "player";
+                var nearbyDoor=items.Where(item=>item.kind=="carDoor")
+                    .OrderBy(item=>(item.transform.position-pane.transform.position).sqrMagnitude).First().transform;
+                var captureFoot=nearbyDoor.position+nearbyDoor.rotation*new Vector3(3.5f,0,-3.9f);
+                LookFrom(player,captureFoot,nearbyDoor.position+Vector3.up*.35f);
+                yield return null;
+                Capture(player.view,"car-"+label+"-before.png");
+                var shot=new GameObject("Vehicle projectile verification "+label);
+                shot.transform.position=paneCenter+paneNormal*.75f;
+                shot.AddComponent<ValleyToyCar>().Begin(player,-paneNormal*55,.002f,opponent);
+                yield return new WaitForSeconds(.25f);
+                if(!pane.Broken) {Fail(label+" projectile did not shatter the vehicle pane");yield break;}
+                Capture(player.view,"car-"+label+"-after.png");
+                Destroy(shot);
             }
             player.targets[0].Mark();
             if(player.MarkedCount!=1) { Fail("Mini-car range scoring failed"); yield break; }
@@ -278,7 +329,7 @@ namespace ValleyCamcorder
             if(player.Rewinding || player.Health!=100 || Vector3.Distance(player.transform.position,ValleyManifest.Point(map.spawn))>.25f ||
                 !tank.Broken) {Fail("Respawn did not return to the valley or preserve scene damage");yield break;}
 
-            var line="PASS: Unity tape, original font and location, 16-joint hands, supported props, car glass and locks, projectile and chime, 18-joint character demo, all launchers, inventory, ADS, supply, swimming and bubbles, sinking mini-car, CCTV, cloth, stove, fixtures, blast recovery, alarm, sprinklers, soot, timber collapse and rewind.";
+            var line="PASS: Unity tape, original font and location, 16-joint hands, supported props, car glass and locks, four-stage isolated body deformation, player and NPC car projectiles, projectile and chime, 18-joint character demo, all launchers, inventory, ADS, supply, swimming and bubbles, sinking mini-car, CCTV, cloth, stove, fixtures, blast recovery, alarm, sprinklers, soot, timber collapse and rewind.";
             Debug.Log(line);
             File.WriteAllText(Path.Combine(folder,"play-mode.txt"),line);
             Exit(0);
@@ -473,6 +524,79 @@ namespace ValleyCamcorder
             Debug.LogError(message);
             File.WriteAllText(Path.Combine(folder,"play-mode.txt"),message);
             Exit(2);
+        }
+
+        string CheckVehicleDamage(ValleyFixture[] items,ValleyFixture[] preferred,ValleyPlayer player,bool previewOnly=false)
+        {
+            var doors=preferred.Concat(items.Where(item=>item.kind=="carDoor" && !preferred.Contains(item))).ToArray();
+            if(doors.Length<2) return "Missing independently damageable parked cars";
+            MeshFilter Paint(ValleyFixture item)=>item.GetComponentsInChildren<MeshFilter>()
+                .First(filter=>filter.GetComponentInParent<ValleyFixture>()==item &&
+                    filter.GetComponent<MeshRenderer>().sharedMaterial.name=="Automotive lacquer");
+            var viewFrom=preferred[0].transform.position+preferred[0].transform.rotation*new Vector3(3.5f,0,-3.9f);
+            doors=preferred.OrderBy(item=>(Paint(item).GetComponent<MeshRenderer>().bounds.center-viewFrom).sqrMagnitude)
+                .Concat(items.Where(item=>item.kind=="carDoor" && !preferred.Contains(item))).ToArray();
+            var painted=Paint(doors[0]);
+            var other=doors.Skip(1).Select(Paint).FirstOrDefault(filter=>filter.sharedMesh==painted.sharedMesh);
+            if(!other) return "Missing a second instance of the same painted door";
+            var neighbor=other.sharedMesh;
+            var neighborRest=neighbor.vertices;
+            var target=painted.GetComponent<MeshRenderer>().bounds.center;
+            target.y=doors[0].transform.position.y+.32f;
+            var vertices=painted.sharedMesh.vertices;
+            var normals=painted.sharedMesh.normals;
+            int index=Enumerable.Range(0,vertices.Length)
+                .Where(i=>Mathf.Abs(painted.transform.TransformDirection(normals[i]).y)<.25f &&
+                    Vector3.Dot(painted.transform.TransformDirection(normals[i]),(viewFrom-target).normalized)>.05f)
+                .OrderBy(i=>(painted.transform.TransformPoint(vertices[i])-target).sqrMagnitude).DefaultIfEmpty(-1).First();
+            if(index<0) return "No painted door vertices";
+            var normal=painted.transform.TransformDirection(painted.sharedMesh.normals[index]).normalized;
+            var contact=painted.transform.TransformPoint(vertices[index]);
+            var liner=doors[0].GetComponentsInChildren<MeshFilter>()
+                .Where(filter=>filter.GetComponentInParent<ValleyFixture>()==doors[0] &&
+                    filter.GetComponent<MeshRenderer>().sharedMaterial.name=="Textile")
+                .SelectMany(filter=>filter.sharedMesh.vertices.Select((p,i)=>new {filter,index=i,at=filter.transform.TransformPoint(p)}))
+                .Select(sample=>new {sample,gap=Vector3.Dot(contact-sample.at,normal),
+                    tangent=Vector3.ProjectOnPlane(contact-sample.at,normal).sqrMagnitude})
+                .Where(sample=>sample.gap>.015f && sample.gap<.28f && sample.tangent<.0144f)
+                .OrderBy(sample=>sample.tangent).FirstOrDefault();
+            if(liner==null) return "Missing an interior liner behind the struck panel";
+            var bodyFoot=contact+Vector3.ProjectOnPlane(normal,Vector3.up).normalized*2.4f;
+            bodyFoot.y=doors[0].transform.position.y;
+            LookFrom(player,bodyFoot,contact);
+            if(previewOnly) return null;
+            Capture(player.view,"car-body-before.png");
+            float previous=0;
+            int previousStage=0;
+            for(int hit=0;hit<32;hit++)
+            {
+                var at=painted.transform.TransformPoint(painted.sharedMesh.vertices[index]);
+                doors[0].ToyImpact(.55f,at,-normal);
+                var damage=doors[0].GetComponent<ValleyVehicleDamage>();
+                if(!damage || damage.MaximumDepth<previous || damage.MaximumDepth>.24001f)
+                    return "Vehicle deformation did not accumulate within its limit";
+                if(damage.Stage>previousStage && previousStage>0 && damage.MaximumDepth<previous+.003f)
+                    return "A new damage stage did not visibly deepen the panel";
+                previousStage=damage.Stage;
+                previous=damage.MaximumDepth;
+            }
+            Capture(player.view,"car-body-after.png");
+            var linerAfter=liner.sample.filter.transform.TransformPoint(liner.sample.filter.sharedMesh.vertices[liner.sample.index]);
+            var steelAfter=painted.transform.TransformPoint(painted.sharedMesh.vertices[index]);
+            if(Vector3.Distance(liner.sample.at,linerAfter)<.14f || Vector3.Dot(steelAfter-linerAfter,normal)<.005f)
+                return "The crushed door liner crossed the painted exterior";
+            var state=doors[0].GetComponent<ValleyVehicleDamage>();
+            Debug.Log($"Vehicle damage view: mesh={painted.sharedMesh.name}, contact={contact}, normal={normal}, depth={state.MaximumDepth:F3}");
+            if(state.Stage!=4 || state.MaximumDepth<.16f) return "Vehicle did not progress through all damage stages";
+            if(!neighborRest.SequenceEqual(neighbor.vertices)) return "Vehicle damage modified a shared neighboring mesh";
+            var panes=items.Where(item=>item.kind=="glass" && item.name.StartsWith("Sonata") && !item.Broken).Take(10).ToArray();
+            if(panes.Length<10) return "Missing separate vehicle glass and lens fixtures";
+            foreach(var pane in panes)
+            {
+                pane.ToyImpact(2,pane.transform.position,Vector3.forward);
+                if(!pane.Broken || pane.gameObject.activeSelf) return "Vehicle glazing retained its collision after shattering";
+            }
+            return null;
         }
 
         void Capture(Camera camera,string filename)
