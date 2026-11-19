@@ -184,11 +184,11 @@ Shader "Valley/Weathered Surface"
                     albedo=lerp(half3(.069,.115,.095),half3(.79,.85,.82),foam);
                     emissions=albedo*.20;
                 }
-                else if (_Kind==6 || _Kind==24 || _Kind==32 || _Kind==41)
+                else if (_Kind==6 || _Kind==24 || _Kind==32 || _Kind==41 || _Kind==48)
                 {
                     half grazing=pow(1-abs(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);
-                    alpha*=.26+grazing*.65;
-                    albedo=lerp(albedo,half3(.44,.57,.58),grazing);
+                    alpha*=_Kind==41 ? .72+grazing*.28 : _Kind==48 ? .42+grazing*.50 : .26+grazing*.65;
+                    if(_Kind!=48)albedo=lerp(albedo,half3(.44,.57,.58),grazing);
                 }
                 else if (_Kind==23) albedo*=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).rgb;
                 else if (_Kind==33)
@@ -207,14 +207,21 @@ Shader "Valley/Weathered Surface"
                 }
                 else if (_Kind==42)
                 {
-                    float2 q=input.positionOS.xy*57.0+input.positionOS.z*float2(38.0,53.0);
-                    float2 warp=float2(Noise(q*.43),Noise(q*.47+2.7))-.5;
-                    float fiber=Noise(q+warp*2.3)*.66+Noise(q*2.68+warp*7.9)*.34;
-                    float burl=.5+.5*sin(10.9*Noise(q*.57+warp*4.4)+fiber*4.4);
-                    half figure=smoothstep(.24,.81,burl*.67+fiber*.33);
+                    float2 q=input.positionOS.xy*420.0+input.positionOS.z*float2(280.0,410.0);
+                    float2 warp=float2(Noise(q*.095),Noise(q*.11+2.7))-.5;
+                    float fiber=Noise(q*float2(.47,1.75)+warp*3.0)*.55+Noise(q*2.8)*.45;
+                    float burl=Noise(q*.28+warp*3.0);
+                    half figure=smoothstep(.22,.78,burl*.38+fiber*.62);
                     albedo*=lerp(half3(.45,.32,.27),half3(1.51,1.12,.91),figure);
                     rough=.69h;
-                    relief=.00038*fiber;
+                    relief=.00007*fiber;
+                }
+                else if (_Kind==50)
+                {
+                    float2 q=input.positionOS.xz*355.0+input.positionOS.y*float2(287.0,327.0);
+                    float fibers=Noise(q)*.70+Noise(q*2.7+8.1)*.30;
+                    albedo*=lerp(.37h,1.48h,smoothstep(.40,.65,fibers));
+                    rough=.12h;relief=.00022*fibers;
                 }
                 else if (_Kind==43)
                 {

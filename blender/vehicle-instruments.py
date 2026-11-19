@@ -150,6 +150,7 @@ def _small_dial(name,side,center):
 
 
 def _cluster(name):
+    first=len(ASSETS[name]["records"])
     center=(.450,.924,.684)
     outline=_outline([(-.247,-.078),(-.267,-.035),(-.268,.007),(-.242,.047),(-.196,.069),
                       (-.107,.086),(.091,.089),(.199,.074),(.242,.048),(.263,.011),
@@ -224,6 +225,15 @@ def _cluster(name):
     lathe(name,"plain","Knurled trip-reset stalk and cap",
           [(0,.0029,.0029),(-.016,.0029,.0029),(-.018,.006,.006),(-.023,.0061,.0061),
            (-.025,.0044,.0044)],rgb(0x2d312c),24,_add(stem,(0,0,-.006)),"z")
+
+    # The photographed cluster fits inside the wheel rim when seen from the driver.
+    # Keep circular gauges and their text together during the physical rescale.
+    for obj,_,_,_ in ASSETS[name]["records"][first:]:
+        for vertex in obj.data.vertices:
+            x,y,z=game_point(vertex.co)
+            vertex.co=blender_point((.450+(x-.450)*.80,.924+(y-.924)*.80-.045,
+                                    .614+(z-.614)*.80))
+        obj.data.update()
 
 
 def _switch(name,label,x,y,width,height,*,depth=.030,text=None,size=.0069,shape=.42):
@@ -337,7 +347,7 @@ def _climate_controls(name):
             _panel_print(name,caption,x,.7147 if caption!="MODE" else .723,.0062,_dash_face,.033)
     def symbol(x,y,u,v):
         return _dash_face(x+u,y+v,.0334)
-    for dx,sign in ((.017,-1),(-.018,1)):
+    for dx,sign in ((.017,1),(-.018,-1)):
         _line_mark(name,"Fan speed chevron",lambda u,v:symbol(.105+dx,.726,u,v),
                    [(-.4,.30*sign),(0,-.35*sign),(.4,.30*sign)],.009,.009,stroke=.00071)
     for a in (0,pi/2,pi,3*pi/2):
@@ -468,8 +478,9 @@ def _center_stack(name):
                [(-.43,-.29),(.43,-.29),(0,.45)],.019,.018,rgb(0xd75742),.00145,True,"carLens")
     _climate_controls(name)
     _radio(name)
-    _pill(name,"plain","Recess behind ash tray",(0,.546,.621),.192,.072,.016,SEDAN_BLACK,"z",.49)
-    cap=(-.096,.598,.608)
+    _pill(name,"plain","Recess behind ash tray",(0,.556,.621),.192,.058,.016,SEDAN_BLACK,"z",.49)
+    cap=_dash_face(-.096,.554,.030)
+    ASSETS[name].setdefault("anchors",{})["lighter"]=_add(cap,(0,-.019,.005))
     lathe(name,"carMetal","Polished lighter socket ring",
           [(.012,.021,.021),(.004,.025,.025),(-.005,.024,.024),(-.009,.018,.018)],
           SEDAN_ALLOY,32,cap,"z",caps=False)

@@ -19,7 +19,8 @@
       joints:joints ? decode(joints,Uint16Array) : null,
       weights:weights ? decode(weights,Float32Array) : null
     }));
-    const model={parts,pivots:definition.pivots,anchors:definition.anchors,jointCount:definition.jointCount??3};
+    const model={parts,pivots:definition.pivots,anchors:definition.anchors,jointCount:definition.jointCount??3,
+      origin:definition.origin,surfaces:definition.surfaces,dimensions:definition.dimensions};
     decoded.set(name,model);
     return model;
   }

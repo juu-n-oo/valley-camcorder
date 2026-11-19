@@ -92,7 +92,8 @@ namespace ValleyCamcorder.Editor
             PlayerSettings.defaultIsNativeResolution=false;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
             PlayerSettings.runInBackground=true;
-            EditorSceneManager.SaveScene(scene,ScenePath);
+            if (!EditorSceneManager.SaveScene(scene,ScenePath))
+                throw new IOException("The rebuilt Valley scene could not be saved; validation requires the current source geometry.");
             EditorBuildSettings.scenes=new[] { new EditorBuildSettingsScene(ScenePath,true) };
             AssetDatabase.SaveAssets();
             Debug.Log($"Valley imported {assembly.meshes.Count} source meshes, {items.Length} fixtures and {map.boxes.Length} structure colliders.");
@@ -270,11 +271,11 @@ namespace ValleyCamcorder.Editor
             material.SetFloat("_Kind",style);
             material.SetFloat("_Smoothness",style switch
             {
-                6 or 24 or 32 or 41=>.91f,39=>.74f,45=>.78f,40 or 47=>.65f,
-                11 or 15 or 29 or 42=>.52f,26=>.43f,7=>.34f,_=>.17f
+                6 or 24 or 32 or 41 or 48=>.91f,39=>.74f,45=>.78f,40 or 47=>.65f,
+                49=>.43f,50=>.12f,11 or 15 or 29 or 42=>.52f,26=>.43f,7=>.34f,_=>.17f
             });
-            material.SetFloat("_Metallic",style is 40 or 47 ? .69f : style==39 ? .24f : 0);
-            if(style is 6 or 24 or 32 or 41)
+            material.SetFloat("_Metallic",style is 40 or 47 ? .69f : style==49 ? .58f : style==39 ? .24f : 0);
+            if(style is 6 or 24 or 32 or 41 or 48)
             {
                 material.renderQueue=(int)RenderQueue.Transparent;
                 material.SetOverrideTag("RenderType","Transparent");
@@ -316,7 +317,7 @@ namespace ValleyCamcorder.Editor
             11=>"Vinyl",12=>"Molded plastic",13 or 26=>"Wood",17=>"Paving",18=>"Brick",
             19 or 25 or 27=>"Wall finish",20 or 28 or 29 or 35 or 36=>"Ceramic",21=>"Cascade foam",22=>"Asphalt",
             23=>"Korean signs and plates",39=>"Automotive lacquer",40 or 47=>"Finished metal",42=>"Walnut",44=>"Rubber",
-            45=>"Lamp lens",46=>"Paperboard",_=>"Solid"
+            45=>"Lamp lens",48=>"Optical lamp cover",49=>"Engine bay metal",50=>"Luggage felt",46=>"Paperboard",_=>"Solid"
         };
 
         static GameObject Draw(Assembly a,int id,Transform parent,bool liquid=false)
@@ -326,7 +327,7 @@ namespace ValleyCamcorder.Editor
             node.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=node.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=liquid ? a.water : Surface(a,style);
-            if(liquid || style is 4 or 5 or 6 or 21 or 24 or 32 or 41)
+            if(liquid || style is 4 or 5 or 6 or 21 or 24 or 32 or 41 or 48)
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
             return node;
         }

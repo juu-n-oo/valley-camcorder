@@ -76,10 +76,11 @@ def _wheel_models():
     for i in range(7):
         angle=tau*i/7-.099
         c,s=cos(angle),sin(angle)
-        window=[(c*r-s*t,s*r+c*t) for r,t in window_shape]
+        window=[(c*(r-.016*(.188-r)/.080)-s*t*1.08,
+                 s*(r-.016*(.188-r)/.080)+c*t*1.08) for r,t in window_shape]
         windows.append((window,(c*.158,s*.158)))
-    bolt_circle=[(.054*cos(tau*i/4+.344),.054*sin(tau*i/4+.344)) for i in range(4)]
-    counterbore=_elliptic(.031,.031,1,32)
+    bolt_circle=[(.062*cos(tau*i/4+.344),.062*sin(tau*i/4+.344)) for i in range(4)]
+    counterbore=_elliptic(.034,.034,1,36)
     outer=_elliptic(.389,.389,1,112)
     bores=[_offset_outline(counterbore,center) for center in bolt_circle]
     samples=[(0,0)]+[(r*cos(a),r*sin(a)) for r in (.021,.036,.074,.088,.112,.143,.170,.189)
@@ -87,7 +88,7 @@ def _wheel_models():
 
     def face(y,z,inset=0):
         r=sqrt(y*y+z*z)
-        x=.143+.009*(1-(r/.195)**1.25)+.0044*exp(-((r-.120)/.042)**2)
+        x=.138+.017*(1-(r/.195)**1.25)+.0070*exp(-((r-.120)/.042)**2)
         return x+inset,y,z
 
     _perforated_surface(wheel,"carMetal","Continuous cast seven-spoke wheel face",outer,
@@ -103,15 +104,19 @@ def _wheel_models():
           rgb(0x98958a),48,axis="x",caps=False)
     lathe(wheel,"plain","Inset center cap",[(.154,.024,.024),(.157,.023,.023),(.158,.021,.021)],
           rgb(0x303232),48,axis="x")
+    _badge(wheel,(0,0,0),.034,"x",rgb(0x737971),
+           project=lambda u,v,d:(.159+d,v,-u))
     for cy,cz in bolt_circle:
         def seat(y,z,depth):
             return face(cy+y,cz+z,depth)
-        _bezel(wheel,"carMetal","Machined recess for lug nut",counterbore,seat,
-               [(1,0),(.970,-.003),(.808,-.011),(.759,-.024)],rgb(0x777a72))
+        _bezel(wheel,"carMetal","Bright outer rim of lug counterbore",counterbore,seat,
+               [(1,0),(.970,-.003)],rgb(0x999c94))
+        _bezel(wheel,"plain","Machined recess for lug nut",counterbore,seat,
+               [(.970,-.003),(.808,-.011),(.759,-.024)],rgb(0x353932))
         where=(0,cy,cz)
         lathe(wheel,"plain","Shadow inside lug bore",[(.126,.013,.013),(.132,.012,.012)],
               rgb(0x302f29),24,where,"x")
-        lathe(wheel,"carMetal","Recessed hex wheel nut",[(.128,.008,.008),(.143,.0075,.0075),(.147,.0055,.0055)],
+        lathe(wheel,"carMetal","Recessed hex wheel nut",[(.120,.008,.008),(.135,.0075,.0075),(.139,.0055,.0055)],
               rgb(0xb9b4a5),6,where,"x")
     _cord(wheel,"plain","Rubber tire valve stem",[(.138,-.162,-.095),(.151,-.158,-.090),
           (.165,-.150,-.084)],.0048,SEDAN_RUBBER)
@@ -975,17 +980,18 @@ def _engine_and_boot():
           rgb(0x555045),"z",.46)
     def rear_sill(u,v):
         across=2*u-1
-        return (across*blend(.593,.620,v),blend(.350,.646,v),
-                blend(-2.231,-2.259,v)+.012*across**4)
+        x=across*blend(.580,.602,v)
+        y=blend(.350,.632,v)
+        return x,y,_end_point(False,x,y,-.055)[2]
     return_trim=_panel(name,"fabric","Carpeted vertical return from load floor to rear threshold",
                        34,11,rear_sill,rgb(0x454649))
     return_trim["finish_override"]="Flecked luggage carpet"
     for side in (-1,1):
-        box(name,"plain","Reinforced fixed trunk hinge pocket",(side*.584,.925,-1.850),
-            (.074,.093,.064),rgb(0x393d39),.008)
+        box(name,"plain","Reinforced fixed trunk hinge pocket",(side*.584,SEDAN_TRUNK[1]-.035,-1.850),
+            (.074,.065,.064),rgb(0x393d39),.008)
         lathe(name,"carMetal","Trunk hinge pivot pin in body bracket",
               [(-.032,.014,.014),(-.028,.017,.017),(.027,.017,.017),(.034,.012,.012)],
-              rgb(0x5f6661),20,(side*.584,.968,-1.850),"x")
+              rgb(0x5f6661),20,(side*.584,SEDAN_TRUNK[1],-1.850),"x")
     weather=[(0,.683,-2.258),(.388,.685,-2.255),(.568,.692,-2.242),(.655,.732,-2.162),
              (.690,.801,-1.948),(.655,.884,-1.671),(.594,.941,-1.494),(.465,.951,-1.415),
              (0,.951,-1.392)]
@@ -995,11 +1001,15 @@ def _engine_and_boot():
         _cord(name,"plain","Continuous double trunk opening weather seal",
               [(x+offset*x,.999*y+offset,z-offset*.67) for x,y,z in rounded],
               r,color,sides=9,closed=True)
-    _pill(name,"plain","Ribbed trunk threshold",(0,.658,-2.252),1.196,.090,.041,rgb(0x545855),"y",.37)
+    def threshold(u,v,d):
+        return u,.627+d,_end_point(False,u,.647,-.100)[2]+v
+    _bezel(name,"plain","Ribbed trunk threshold",_elliptic(1.196,.090,.37,48),threshold,
+           [(.76,-.012),(1,-.006),(1,.006),(.92,.012)],rgb(0x545855),True)
     for i in range(44):
         x=(i-21.5)*.024
-        _cord(name,"gloss","Sill molding small groove",[(x,.681,-2.225),(x,.681,-2.265)],.0014,rgb(0x777a75))
-    _pill(name,"carMetal","Trunk latch plate",(0,.683,-2.220),.103,.052,.018,steel,"y")
-    _cord(name,"carMetal","Trunk latch loop",[(-.025,.683,-2.224),(-.025,.712,-2.224),
-          (.025,.712,-2.224),(.025,.683,-2.224)],.0065,SEDAN_ALLOY)
+        _cord(name,"gloss","Sill molding small groove",
+              [threshold(x,-.038,.013),threshold(x,.038,.013)],.0011,rgb(0x777a75))
+    _pill(name,"carMetal","Trunk latch plate",threshold(0,0,.016),.065,.038,.008,steel,"y")
+    _cord(name,"carMetal","Trunk latch loop",[threshold(-.018,0,.020),threshold(-.018,0,.040),
+          threshold(.018,0,.040),threshold(.018,0,.020)],.0040,SEDAN_ALLOY)
     _pill(name,"carLens","Luggage compartment lamp",(.438,.763,-1.366),.092,.046,.016,rgb(0xb3ab86))

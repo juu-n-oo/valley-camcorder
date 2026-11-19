@@ -2,7 +2,10 @@
 
 (() => {
   const {Builder,clamp,mix,smooth,rgb,plus,minus,times,dot,unit,multiply,transform,point,direction}=Valley;
-  const wheelRadius=.319, wheelHeight=.321, wheelStations=[-1.405,1.405], wheelX=.783;
+  const wheelDatums=Valley.blenderAssets.get("sedan_body_shell").anchors;
+  const wheelRadius=.319,wheelHeight=wheelDatums.wheel_front_left[1],
+    wheelStations=[wheelDatums.wheel_rear_left[2],wheelDatums.wheel_front_left[2]],
+    wheelX=wheelDatums.wheel_front_left[0];
 
   const modelOrigin=transform([0,0,0]);
   const sideName=side=>side>0 ? "left" : "right";
@@ -26,7 +29,7 @@
   const model=(m,name,paint)=>part=>vehicleModel(part,m,"sedan_"+name,paint);
 
   function shell(part,m,paint,signs) {
-    vehicleModel(part,m,"sedan_body_shell",paint);
+    vehicleModel(part,{...m,carLens:m.carOptic},"sedan_body_shell",paint);
     for(const front of [false,true]) plate(part(m.label),front,signs);
   }
 
@@ -218,7 +221,7 @@
       const car={scene,yaw,color,at,matrix:transform(at,0,yaw),paint:rgb(color),parts:[],accessories:[],locked:true,moving:false};
       scene.vehicles.push(car);
       const body=part(car,"carBody",asset(color+" shell",p=>shell(p,m,car.paint,signs),
-        {ray:[m.carPaint,m.plain,m.carMetal,m.carLens],dent:true}));
+        {ray:[m.carPaint,m.plain,m.carMetal,m.carOptic],dent:true}));
       box(car,body,[0,.182,-.101],[1.679,.083,2.47],{kind:"rock",follow:false});
       for(const front of [true,false]) {
         const side=front ? 1 : -1;
@@ -230,7 +233,7 @@
           const key=endName(front)+"_"+sideName(s);
           const lamp=front ? [s*.654,.659,2.040] : [s*.735,.777,-2.315];
           part(car,"carTrim",asset("lamp socket "+key,model(m,"lamp_socket_"+key)),{center:lamp});
-          part(car,"glass",asset("lamp "+key,model(m,"lamp_"+key),{ray:[m.carLens]}),
+          part(car,"glass",asset("lamp "+key,model({...m,carLens:m.carOptic},"lamp_"+key),{ray:[m.carOptic]}),
             {hp:.37,opaqueGlass:true,center:lamp});
         }
       }
@@ -257,19 +260,19 @@
       part(car,"carTrim",asset("rearview shell",model(m,"rearview_housing")),{center:[0,1.243,.348]});
       part(car,"glass",asset("rearview glass",model(m,"rearview_glass"),{ray:[m.carMetal]}),
         {hp:.23,opaqueGlass:true,center:[0,1.201,.374]});
-      part(car,"carTrim",asset("engine and trunk",model(m,"engine_and_boot"),{ray:[m.carMetal],dent:true}),{interior:true});
+      part(car,"carTrim",asset("engine and trunk",model({...m,carMetal:m.carBay,fabric:m.carCarpet},"engine_and_boot"),{ray:[m.carBay],dent:true}),{interior:true});
       const {anchors:gloveAnchors}=Valley.blenderAssets.get("sedan_glove_box");
       const glove=part(car,"carStorage",asset("glove box",model(m,"glove_box"),{ray:[m.carLeather],dent:true}),
         {pivot:gloveAnchors.hinge,...opening(0),pitch:-1.05,label:"glove box",interior:true});
       handle(glove,gloveAnchors.pull,[.40,.175,.111],{action:"storage"});
       const console=part(car,"carStorage",asset("console lid",model(m,"console_lid"),{ray:[m.carLeather,m.fabric],dent:true}),
-        {pivot:[0,.509,-.270],...opening(0),pitch:-1.16,label:"console",interior:true});
-      handle(console,[0,.059,.243],[.252,.096,.239],{top:true,action:"storage"});
+        {pivot:Valley.blenderAssets.get("sedan_console_lid").origin,...opening(0),pitch:-1.16,label:"console",interior:true});
+      handle(console,Valley.blenderAssets.get("sedan_console_lid").anchors.pull,[.252,.096,.239],{top:true,action:"storage"});
       const drawer=part(car,"carStorage",asset("ashtray drawer",model(m,"ashtray_drawer"),{ray:[m.carWood],dent:true}),
-        {pivot:[0,.540,.626],...opening(0),move:[0,0,-.173],label:"ashtray",interior:true});
-      handle(drawer,[0,.014,-.035],[.150,.075,.090],{action:"storage"});
-      installedProp(car,asset,"ashtray",drawer,[0,-.014,.058]);
-      installedProp(car,asset,"lighter",dash,[-.096,.579,.613]);
+        {pivot:Valley.blenderAssets.get("sedan_ashtray_drawer").origin,...opening(0),move:[0,0,-.173],label:"ashtray",interior:true});
+      handle(drawer,Valley.blenderAssets.get("sedan_ashtray_drawer").anchors.pull,[.150,.075,.090],{action:"storage"});
+      installedProp(car,asset,"ashtray",drawer,Valley.blenderAssets.get("sedan_ashtray_drawer").anchors.ashtray);
+      installedProp(car,asset,"lighter",dash,Valley.blenderAssets.get("sedan_dashboard").anchors.lighter);
       const well=part(car,"carTrim",asset("footwells",model(m,"footwells"),{dent:true}),{interior:true});
       box(car,well,[0,.208,-.101],[1.57,.030,2.34],{kind:"rock",follow:false});
     }

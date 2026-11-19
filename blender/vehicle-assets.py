@@ -369,8 +369,10 @@ def _assemble():
             anchors[name]=anchor
             parts(group,model,anchor,finish)
         for side in (-1,1):
-            for z in SEDAN_WHEELS:
-                axle=empty(group,"Wheel",root,(side*.783,.321,z))
+            datums=models["sedan_body_shell"]["anchors"]
+            for label in ("wheel_rear_left","wheel_front_left"):
+                wx,wy,wz=datums[label]
+                axle=empty(group,"Wheel",root,(side*wx,wy,wz))
                 if side<0:
                     axle.rotation_euler.z=pi
                 for name in ("sedan_tire","sedan_hub"):
@@ -378,12 +380,12 @@ def _assemble():
             for front in (False,True):
                 lo,_=SEDAN_DOORS[front]
                 door=anchors["sedan_door_"+_side_suffix(side,front)]
-                at=(side*.844,_belt(lo+.293)+.020,lo+.293)
-                lock=empty(group,"Door lock",door,_add(at,_scale(_door_pivot(side,front),-1)))
+                at=models["sedan_door_"+_side_suffix(side,front)]["anchors"]["lock"]
+                lock=empty(group,"Door lock",door,at)
                 parts(group,models["sedan_door_lock"],lock,finish)
-        ash=empty(group,"Removable tray",anchors["sedan_ashtray_drawer"],(0,-.014,.058))
+        ash=empty(group,"Removable tray",anchors["sedan_ashtray_drawer"],models["sedan_ashtray_drawer"]["anchors"]["ashtray"])
         parts(group,models["sedan_ashtray"],ash,finish)
-        lighter=empty(group,"Removable lighter",root,(-.096,.579,.613))
+        lighter=empty(group,"Removable lighter",root,models["sedan_dashboard"]["anchors"]["lighter"])
         parts(group,models["sedan_lighter"],lighter,finish)
         if i==0:
             joints=[("sedan_hood",0,-1.02),("sedan_trunk_lid",0,1.07),
@@ -425,5 +427,6 @@ def build_vehicles():
     _engine_and_boot()
     _original_plates()
     _fit_to_sonata_scan()
+    _normalize_sonata_dimensions()
     _finalize_parts()
     _assemble()

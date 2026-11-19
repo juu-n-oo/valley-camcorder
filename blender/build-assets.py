@@ -777,10 +777,12 @@ def export_models():
         if group.get("source_only"):
             continue
         merged={}
+        surfaces=[]
         skin=group.get("skin")
         skinned=skin is not None or "bones" in group
         for obj,slot,paint,uv in group["records"]:
             target=merged.setdefault(slot,{"vertices":[],"triangles":[],"weights":[],"joints":[]})
+            first_index=len(target["triangles"])
             evaluated=obj.evaluated_get(depsgraph)
             data=evaluated.to_mesh()
             data.calc_loop_triangles()
@@ -811,6 +813,9 @@ def export_models():
                             target["weights"].extend(bone_weights(name,p))
                     target["triangles"].append(lookup[values])
             evaluated.to_mesh_clear()
+            if "sedan" in group:
+                surfaces.append({"name":obj.name,"slot":slot,"first":first_index,
+                                 "count":len(target["triangles"])-first_index})
         exported=[]
         for slot,data in merged.items():
             obj={"slot":slot,"vertices":encode("f",data["vertices"]),"indices":encode("I",data["triangles"])}
@@ -820,6 +825,11 @@ def export_models():
                 obj["joints"]=encode("H",data["joints"])
             exported.append(obj)
         definition={"parts":exported}
+        if "sedan" in group:
+            definition["origin"]=group["sedan"]["at"]
+            definition["surfaces"]=surfaces
+        if "dimensions" in group:
+            definition["dimensions"]=group["dimensions"]
         if "source" in group:
             definition["source"]=group["source"]
         if "anchors" in group:

@@ -1,0 +1,774 @@
+{
+  "format": 1,
+  "vehicle": "2001 Hyundai EF Sonata",
+  "reference": "User-supplied 43845_1_img.jpg through 43845_29_img.jpg",
+  "resolution": [
+    1280,
+    853
+  ],
+  "views": [
+    {
+      "reference": 1,
+      "file": "43845_1_img.jpg",
+      "label": "Front three-quarter",
+      "eye": [
+        14.2,
+        0.691,
+        17.53
+      ],
+      "target": [
+        0,
+        1.192,
+        0
+      ],
+      "lens": 144,
+      "shiftX": -0.0693,
+      "open": [],
+      "checks": [
+        "Body proportions and wheelbase",
+        "Hood crown and fender continuity",
+        "Grille, headlamp and indicator positions",
+        "Door seams and black window posts"
+      ],
+      "cameraFit": "approximate wheel-based framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 2,
+      "file": "43845_2_img.jpg",
+      "label": "Driver rear three-quarter",
+      "eye": [
+        7.35,
+        1.798,
+        -9.64
+      ],
+      "target": [
+        0,
+        1.185,
+        0
+      ],
+      "lens": 74.4,
+      "shiftX": 0.0266,
+      "open": [],
+      "checks": [
+        "Closed decklid and hidden hinges",
+        "Fuel flap and rear quarter",
+        "Tail lamps and garnish boundaries",
+        "B/C pillar lining containment"
+      ],
+      "cameraFit": "approximate wheel-based framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 3,
+      "file": "43845_3_img.jpg",
+      "label": "Passenger rear three-quarter",
+      "eye": [
+        -6.52,
+        1.535,
+        -10.44
+      ],
+      "target": [
+        0,
+        0.869,
+        0
+      ],
+      "lens": 92.4,
+      "shiftX": -0.0737,
+      "open": [],
+      "checks": [
+        "Opposite-side silhouette",
+        "Rear bumper and lamp profiles",
+        "Garnish lettering and lock",
+        "Roof and rear glass continuity"
+      ],
+      "cameraFit": "approximate wheel-based framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 4,
+      "file": "43845_4_img.jpg",
+      "label": "Complete dashboard",
+      "eye": [
+        0,
+        1.24,
+        -0.15
+      ],
+      "target": [
+        0,
+        0.76,
+        0.58
+      ],
+      "lens": 20,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Dashboard contours",
+        "Four-spoke wheel and instrument hood",
+        "Center vents, climate, radio and console",
+        "Door cards and front seat spacing"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 5,
+      "file": "43845_5_img.jpg",
+      "label": "Driver dashboard",
+      "eye": [
+        0.43,
+        1.22,
+        -0.06
+      ],
+      "target": [
+        0.26,
+        0.74,
+        0.53
+      ],
+      "lens": 25,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Wheel and cluster placement",
+        "Driver door switch pack",
+        "Pedals, selector and handbrake"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 6,
+      "file": "43845_6_img.jpg",
+      "label": "Dashboard from passenger center",
+      "eye": [
+        -0.34,
+        1.2,
+        -0.35
+      ],
+      "target": [
+        0.18,
+        0.72,
+        0.55
+      ],
+      "lens": 24,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Wood center stack",
+        "Ignition and stalks",
+        "Seat backs and console junctions"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 7,
+      "file": "43845_7_img.jpg",
+      "label": "Open driver compartment",
+      "eye": [
+        1.55,
+        1.2,
+        0.48
+      ],
+      "target": [
+        0.12,
+        0.64,
+        0.1
+      ],
+      "lens": 27,
+      "shiftX": 0,
+      "open": [
+        "driver"
+      ],
+      "checks": [
+        "Door sill and scuff plate",
+        "Seat cushions and side levers",
+        "Steering-column lower panels"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 8,
+      "file": "43845_8_img.jpg",
+      "label": "Driver seat side",
+      "eye": [
+        1.55,
+        1.12,
+        0.34
+      ],
+      "target": [
+        0.15,
+        0.66,
+        -0.06
+      ],
+      "lens": 27,
+      "shiftX": 0,
+      "open": [
+        "driver"
+      ],
+      "checks": [
+        "Headrest and seat bolster contour",
+        "Two manual adjustment knobs",
+        "Lumbar lever, rail and sliding release"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 9,
+      "file": "43845_9_img.jpg",
+      "label": "Rear bench from driver side",
+      "eye": [
+        1.35,
+        1.14,
+        -0.65
+      ],
+      "target": [
+        0.02,
+        0.65,
+        -0.88
+      ],
+      "lens": 26,
+      "shiftX": 0,
+      "open": [
+        "rear"
+      ],
+      "checks": [
+        "Rear integrated head restraints",
+        "Center armrest and belt receivers",
+        "Seat-back pockets and rear console"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 10,
+      "file": "43845_10_img.jpg",
+      "label": "Rear bench closer view",
+      "eye": [
+        1.35,
+        1.12,
+        -0.72
+      ],
+      "target": [
+        0.02,
+        0.65,
+        -0.99
+      ],
+      "lens": 28,
+      "shiftX": 0,
+      "open": [
+        "rear"
+      ],
+      "checks": [
+        "Rear backrest and integrated head restraint contours",
+        "Shoulder belt routing and guides",
+        "Door armrest and fabric insert"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 11,
+      "file": "43845_11_img.jpg",
+      "label": "Driver door card",
+      "eye": [
+        1.43,
+        0.988,
+        -0.247
+      ],
+      "target": [
+        1.416,
+        0.593,
+        0.68
+      ],
+      "lens": 25,
+      "shiftX": 0,
+      "open": [
+        "driver"
+      ],
+      "checks": [
+        "Fabric insert and padded armrest",
+        "Four window switches and mirror selector",
+        "Speaker, storage pocket and red courtesy lens"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 12,
+      "file": "43845_12_img.jpg",
+      "label": "Seat adjustment controls",
+      "eye": [
+        1.3,
+        0.83,
+        0.43
+      ],
+      "target": [
+        0.669,
+        0.354,
+        0.166
+      ],
+      "lens": 36,
+      "shiftX": 0,
+      "open": [
+        "driver"
+      ],
+      "checks": [
+        "Two fluted adjustment wheels",
+        "Horizontal recline/slide handle",
+        "Seat base and sill clearance"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 13,
+      "file": "43845_13_img.jpg",
+      "label": "Steering wheel",
+      "eye": [
+        0.447,
+        1.012,
+        -0.02
+      ],
+      "target": [
+        0.39,
+        0.8,
+        0.55
+      ],
+      "lens": 35,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Four spokes and lower opening",
+        "Hyundai emblem and SRS AIRBAG relief",
+        "Stalks and ignition key"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 14,
+      "file": "43845_14_img.jpg",
+      "label": "Instrument cluster",
+      "eye": [
+        0.438,
+        0.885,
+        0.62
+      ],
+      "target": [
+        0.438,
+        0.885,
+        0.9
+      ],
+      "lens": 25,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Tachometer and 220 km/h speedometer",
+        "Coolant and fuel gauges",
+        "148432 odometer and PRND32L column",
+        "Warning lamps and arrows"
+      ],
+      "cameraFit": "frontal component inspection",
+      "review": "reviewed",
+      "orthographicSize": 0.18
+    },
+    {
+      "reference": 15,
+      "file": "43845_15_img.jpg",
+      "label": "Complete center console",
+      "eye": [
+        0.12,
+        1.04,
+        0.04
+      ],
+      "target": [
+        0,
+        0.67,
+        0.51
+      ],
+      "lens": 21,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Console wood surround and glovebox",
+        "Climate and radio stack spacing",
+        "Selector shaft, buttons and handbrake"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 16,
+      "file": "43845_16_img.jpg",
+      "label": "Center stack",
+      "eye": [
+        0.213,
+        1.027,
+        0.18
+      ],
+      "target": [
+        0.009,
+        0.758,
+        0.612
+      ],
+      "lens": 27,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Paired rounded vents",
+        "Hazard switch and climate LCD",
+        "Cassette radio and lighter"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 17,
+      "file": "43845_17_img.jpg",
+      "label": "Climate controls",
+      "eye": [
+        0.155,
+        0.965,
+        0.2
+      ],
+      "target": [
+        0,
+        0.86,
+        0.613
+      ],
+      "lens": 43,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "TEMP knob and AUTO/OFF rocker",
+        "24.0 C LCD segments and clock",
+        "MODE, recirculation and defrost switches"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 18,
+      "file": "43845_18_img.jpg",
+      "label": "Cassette radio",
+      "eye": [
+        0.1,
+        0.765,
+        0.38
+      ],
+      "target": [
+        0,
+        0.631,
+        0.607
+      ],
+      "lens": 28,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "FM1 89.1 CH1 display",
+        "Cassette opening and eject button",
+        "Six presets and volume knob",
+        "Ashtray and cigarette lighter"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 19,
+      "file": "43845_19_img.jpg",
+      "label": "Console tray and switches",
+      "eye": [
+        0.26,
+        0.9,
+        0.26
+      ],
+      "target": [
+        0,
+        0.55,
+        0.55
+      ],
+      "lens": 45,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "ECT HOLD rocker and blanks",
+        "Recessed pull handle",
+        "Lighter and 12V socket"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 20,
+      "file": "43845_20_img.jpg",
+      "label": "Automatic selector",
+      "eye": [
+        0.35,
+        0.93,
+        0.04
+      ],
+      "target": [
+        0.03,
+        0.545,
+        0.39
+      ],
+      "lens": 34,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Perforated selector grip and release",
+        "Chrome shaft and selector gate",
+        "PRND32L legend and handbrake"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 21,
+      "file": "43845_21_img.jpg",
+      "label": "Open glove compartment",
+      "eye": [
+        -1.23,
+        1.147,
+        0.254
+      ],
+      "target": [
+        -0.455,
+        0.735,
+        0.786
+      ],
+      "lens": 27,
+      "shiftX": 0,
+      "open": [
+        "passenger",
+        "glove"
+      ],
+      "checks": [
+        "Open bin side walls and stops",
+        "Captive hinge and latch",
+        "Passenger vent and knee panel"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 22,
+      "file": "43845_22_img.jpg",
+      "label": "Overhead console",
+      "eye": [
+        0.16,
+        0.996,
+        -0.123
+      ],
+      "target": [
+        -0.044,
+        1.273,
+        0.226
+      ],
+      "lens": 25,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Two map lights and switches",
+        "Sunglasses compartment",
+        "Visors, handles and day/night mirror"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed",
+      "roll": 0.45
+    },
+    {
+      "reference": 23,
+      "file": "43845_23_img.jpg",
+      "label": "Open luggage compartment",
+      "eye": [
+        0,
+        1.25,
+        -2.987
+      ],
+      "target": [
+        0,
+        0.55,
+        -1.85
+      ],
+      "lens": 30,
+      "shiftX": 0,
+      "open": [
+        "trunk"
+      ],
+      "checks": [
+        "Carpet floor and wheel housings",
+        "Double weather seal and ribbed threshold",
+        "Hinge arms, lamp and bulkhead flap"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 24,
+      "file": "43845_24_img.jpg",
+      "label": "Engine compartment",
+      "eye": [
+        -0.023649704182945368,
+        2.4125569511787415,
+        2.1300046003764113
+      ],
+      "target": [
+        0.01409311200553899,
+        0.643,
+        1.5967679606797456
+      ],
+      "lens": 35.71299444061608,
+      "shiftX": 0,
+      "open": [
+        "hood"
+      ],
+      "checks": [
+        "DOHC 16 VALVE cover and heat shield",
+        "Air filter, corrugated intake and battery",
+        "Reservoirs, hoses, clamps and loom connections",
+        "Hood latch, strut tops and hinge axis"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed",
+      "roll": -0.07
+    },
+    {
+      "reference": 25,
+      "file": "43845_25_img.jpg",
+      "label": "Headlamp close-up",
+      "eye": [
+        1.65,
+        0.96,
+        3.2
+      ],
+      "target": [
+        0.73,
+        0.66,
+        2.1
+      ],
+      "lens": 62,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Clear and amber optical fields",
+        "Lens edge seal and reflector trays",
+        "Fog lamp pocket and bumper continuity"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 26,
+      "file": "43845_26_img.jpg",
+      "label": "Front grille",
+      "eye": [
+        0.75,
+        1.2,
+        3.1
+      ],
+      "target": [
+        0,
+        0.62,
+        2.18
+      ],
+      "lens": 34,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Seven bright grille inserts",
+        "Bent black blades and oval emblem",
+        "Grille recess depth and paint lip"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 27,
+      "file": "43845_27_img.jpg",
+      "label": "Original wheel",
+      "eye": [
+        2.13,
+        0.76,
+        1.7
+      ],
+      "target": [
+        0.88,
+        0.321,
+        1.405
+      ],
+      "lens": 36,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Seven curved alloy openings and four lug bores",
+        "Center cap Hyundai emblem",
+        "KUMHO SOLUS KH16 lettering",
+        "Tread, valve and balance weight"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 28,
+      "file": "43845_28_img.jpg",
+      "label": "Tail lamp close-up",
+      "eye": [
+        -1.7,
+        1.08,
+        -3.12
+      ],
+      "target": [
+        -0.72,
+        0.79,
+        -2.3
+      ],
+      "lens": 65,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Raised red upper field",
+        "Amber and clear lower fields",
+        "Inner lens arcs and tail gasket"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    },
+    {
+      "reference": 29,
+      "file": "43845_29_img.jpg",
+      "label": "SONATA garnish",
+      "eye": [
+        0.9,
+        1.14,
+        -3.62
+      ],
+      "target": [
+        0,
+        0.76,
+        -2.26
+      ],
+      "lens": 42,
+      "shiftX": 0,
+      "open": [],
+      "checks": [
+        "Satin silver bar and narrow bright upper lip",
+        "Six separate SONATA letters",
+        "Hyundai/GVS badges and lock position",
+        "No boot liner or hinge intrusion"
+      ],
+      "cameraFit": "manual close-up framing",
+      "review": "reviewed"
+    }
+  ],
+  "reviewSummary": {
+    "views": 29,
+    "status": "reviewed",
+    "renderer": "Unity with current imported game geometry",
+    "scope": "Panel fairness, corrected interference and the listed component checks",
+    "limitation": "Cameras use approximate framing; photographic identity is not asserted."
+  }
+}

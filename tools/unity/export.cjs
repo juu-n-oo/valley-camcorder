@@ -251,7 +251,12 @@ writeTextures().then(()=>{
     const from=path.join(out,name), to=path.join(destination,name);
     fs.mkdirSync(to,{recursive:true});
     const files=fs.readdirSync(from), next=new Set(files);
-    for(const file of files) fs.renameSync(path.join(from,file),path.join(to,file));
+    for(const file of files) {
+      const staged=path.join(from,file),current=path.join(to,file);
+      // Unchanged assets may still be held by an Editor import or antivirus scan on Windows.
+      if(fs.existsSync(current) && fs.readFileSync(staged).equals(fs.readFileSync(current))) continue;
+      fs.renameSync(staged,current);
+    }
     if(name!=="Meshes")continue;
     for(const file of fs.readdirSync(to)){
       if(/^Meshes-\d{3}\.valleymesh$/.test(file)&&!next.has(file)) {

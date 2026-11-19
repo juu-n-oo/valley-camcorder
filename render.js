@@ -659,7 +659,7 @@ globalThis.Valley = (() => {
         vec3 plaster = finish(q*1.22,1.0);
         float wash = .90+noise(q*.76)*.12+noise(q*8.0)*.05;
         c *= (.47+plaster*.73)*wash*(.88+.19*diffuse);
-      } else if (uMaterial == 39 || uMaterial == 40 || uMaterial == 41 || uMaterial == 45) {
+      } else if (uMaterial == 39 || uMaterial == 40 || uMaterial == 41 || uMaterial == 45 || uMaterial == 48) {
         vec3 face = dot(n,toward)<0.0 ? -n : n;
         vec3 reflected = reflect(-toward,face);
         float horizon = noise(reflected.xz*3.1+vP.xz*.018)*.19+.025;
@@ -681,22 +681,31 @@ globalThis.Valley = (() => {
           c += daylight*(.13+.18*fresnel+gloss*.22);
         } else if(uMaterial == 41) {
           c = mix(c*.77,daylight,.42+fresnel*.50);
-          opacity *= .22+.61*fresnel+.13*sky;
+          opacity *= .58+.29*fresnel+.10*sky;
         } else {
           float ribs = .88+.12*smoothstep(-.55,.4,cos(vUV.x*143.0)*cos(vUV.y*88.0));
           c *= ribs*(.66+.24*diffuse);
           c = mix(c,daylight,.08+.27*fresnel);
           c += vec3(.43,.45,.41)*gloss*.28;
+          if(uMaterial == 48) opacity *= .24+.44*fresnel;
         }
       } else if (uMaterial == 42) {
-        vec2 q = vLocal.xy*57.0+vLocal.z*vec2(38.0,53.0);
-        vec2 warp = vec2(noise(q*.43),noise(q*.47+2.7))-.5;
-        float fiber = noise(q+warp*2.3)*.66+noise(q*2.68+warp*7.9)*.34;
-        float burl = .5+.5*sin(10.9*noise(q*.57+warp*4.4)+fiber*4.4);
-        float figure = smoothstep(.24,.81,burl*.67+fiber*.33);
+        vec2 q = vLocal.xy*420.0+vLocal.z*vec2(280.0,410.0);
+        vec2 warp = vec2(noise(q*.095),noise(q*.11+2.7))-.5;
+        float fiber = noise(q*vec2(.47,1.75)+warp*3.0)*.55+noise(q*2.8)*.45;
+        float burl = noise(q*.28+warp*3.0);
+        float figure = smoothstep(.22,.78,burl*.38+fiber*.62);
         c *= mix(vec3(.57,.42,.33),vec3(1.30,1.04,.86),figure);
         c *= ambient+diffuse*.28;
         c += vec3(.115,.092,.065)*pow(max(0.0,dot(n,normalize(light+toward))),47.0);
+      } else if (uMaterial == 49) {
+        float grain=noise(vLocal.xy*180.0+vLocal.z*vec2(151.0,177.0));
+        c *= (.92+grain*.10)*(ambient+diffuse*.32);
+        c += vec3(.10,.105,.10)*pow(max(0.0,dot(n,normalize(light+toward))),18.0);
+      } else if (uMaterial == 50) {
+        vec2 q=vLocal.xz*355.0+vLocal.y*vec2(287.0,327.0);
+        float fibers=noise(q)*.70+noise(q*2.7+8.1)*.30;
+        c *= mix(.37,1.48,smoothstep(.40,.65,fibers))*(ambient+diffuse*.24);
       } else if (uMaterial == 43) {
         vec2 q = vLocal.xz*321.0+vLocal.y*vec2(277.0,319.0);
         float grain = noise(q)*.067+noise(q*.38)*.030;

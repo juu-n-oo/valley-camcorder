@@ -579,7 +579,7 @@
       }
       const matrix=fixtureMatrix(item);
       const list=item.kind==="glass" && !item.opaqueGlass ? glass : opaque;
-      for(const mesh of item.meshes) list.push({mesh,matrix,effect:item.meshEffects?.get(mesh)??(item.effectMesh===mesh ? item.effect : item.charred ? charredFixture : undefined)});
+      for(const mesh of item.meshes) (mesh.material===scene.material.carOptic ? glass : list).push({mesh,matrix,effect:item.meshEffects?.get(mesh)??(item.effectMesh===mesh ? item.effect : item.charred ? charredFixture : undefined)});
       if(item.kind==="light") {
         const lamp=transform(item.lampAt,0,item.yaw);
         for(const mesh of item.on ? item.lit : item.unlit) opaque.push({mesh,matrix:lamp});

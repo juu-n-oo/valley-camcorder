@@ -35,8 +35,8 @@ SEDAN_CARPET = rgb(0x958b73)
 SEDAN_PAINTS = {"Obsidian black":rgb(0x0a0b0d),"Pearl white":rgb(0xe9e8df),"Silver grey":rgb(0x8b9297)}
 SEDAN_WHEELS = (-1.405,1.405)
 SEDAN_DOORS = {True:(-.270,1.011),False:(-1.272,-.295)}
-SEDAN_HOOD = (0,.962,.902)
-SEDAN_TRUNK = (0,.969,-1.850)
+SEDAN_HOOD = (0,.925,.902)
+SEDAN_TRUNK = (0,.915,-1.850)
 SEDAN_PLATES = ((True,.477,2.233),(False,.438,-2.385))
 
 
@@ -138,8 +138,34 @@ def _deck(front,u,v):
     x = blend(across*_side(1,z,1)[0],x_end,smooth(.72,1,v))
     shoulder = crown*(.026 if front else .021)
     ridge = .012*exp(-((abs(across)-.63)/.105)**2)*sin(pi*v)
-    weight = smooth(.52 if front else .48,1,v)
-    return (x,blend(_belt(z)+shoulder+ridge,y_end,weight),z)
+    def fair(a,b,c,d):
+        t=1-v
+        return a*t*t*t+3*b*t*t*v+3*c*t*v*v+d*v*v*v
+    start=_belt(seam)+shoulder
+    first=start-(.020-.010*crown if front else .008)
+    last=y_end+(.070+.060*crown if front else .012+.008*crown)
+    height=fair(start,first,last,y_end)+ridge
+    edge_start=_belt(SEDAN_COWL if front else SEDAN_REAR_GLASS)
+    edge_end=_end(front,1,1)[1]
+    edge_height=fair(edge_start,edge_start-(.020 if front else .008),
+                     edge_end+(.070 if front else .012),edge_end)
+    # Fair center sheets, with an exactly shared boundary at the fender.
+    height+=abs(across)**6*(_belt(z)-edge_height)
+    return x,height,z
+
+
+def _deck_at(front,x,z):
+    """Evaluate the shared closed-lid stamping at a physical hardware station."""
+    width=max(.60,_width(z))
+    u=.5+.5*x/width
+    for iteration in range(6):
+        across=2*u-1
+        seam=SEDAN_COWL+.074*(1-across*across) if front else SEDAN_REAR_GLASS-.036*(1-across*across)
+        end=_end(front,u,1)[2]
+        v=max(0,min(1,(z-seam)/(end-seam)))
+        p=_deck(front,u,v)
+        u+=(x-p[0])/(2*width)
+    return (x,p[1]+.002,z),u,v
 
 
 def _panel(name,slot,label,columns,rows,sample,color,flip=False,uv=None):
@@ -510,20 +536,38 @@ def _body_shell():
 
 def _jamb_hardware(name):
     for side in (-1,1):
-        for z,y in ((-.287,.561),(-1.205,.575)):
-            x=side*.792
-            box(name,"carPaint","Pressed inner door jamb",(x,.577,z),(.050,.514,.082),SEDAN_PAINT,.014)
-            _pill(name,"carMetal","Zinc-plated striker mounting plate",(side*.820,y,z),
+        for front,z,y in ((True,-.287,.561),(False,-1.205,.575)):
+            mounting_x=side*.820
+            if front:
+                box(name,"carPaint","Pressed inner door jamb",(side*.792,.577,z),
+                    (.050,.514,.082),SEDAN_PAINT,.014)
+            else:
+                def rear_jamb(u,v):
+                    height=blend(.06,.98,v)
+                    station=_door_edges(False,height)[0]-.012
+                    outer=_side(side,station,height)
+                    return _add(outer,(-side*(.010+.043*u),0,0))
+                _panel(name,"carPaint","Pressed rear door jamb following the quarter opening",
+                       6,26,rear_jamb,SEDAN_PAINT,flip=side>0)
+                low,high=0.0,1.0
+                for iteration in range(20):
+                    middle=(low+high)*.5
+                    point=rear_jamb(.86,middle)
+                    if point[1]<y:low=middle
+                    else:high=middle
+                mounting_x,_,z=rear_jamb(.86,(low+high)*.5)
+            _pill(name,"carMetal","Zinc-plated striker mounting plate",(mounting_x,y,z),
                   .047,.096,.009,rgb(0x969c99),"x",.47)
             for tilt in (-1,1):
-                bolt=(side*.827,y+tilt*.033,z-tilt*.009)
+                bolt=(mounting_x+side*.007,y+tilt*.033,z-tilt*.009)
                 lathe(name,"carMetal","Recessed striker fastener",[(0,.0066,.0066),(side*.0027,.0062,.0062)],
                       rgb(0xb3b9b7),16,bolt,"x")
                 _cord(name,"plain","Fastener drive recess",
                       [_add(bolt,(side*.0032,dy,dz)) for dy,dz in ((-.002,-.002),(.002,.002))],
                       .00082,rgb(0x383b3c),sides=4)
-            loop=catmull([(side*.823,y-.019,z),(side*.838,y-.015,z+.002),
-                          (side*.843,y,z+.005),(side*.838,y+.015,z+.002),(side*.823,y+.019,z)],4)
+            loop=catmull([(mounting_x+side*.003,y-.019,z),(mounting_x+side*.018,y-.015,z+.002),
+                          (mounting_x+side*.023,y,z+.005),(mounting_x+side*.018,y+.015,z+.002),
+                          (mounting_x+side*.003,y+.019,z)],4)
             _cord(name,"carMetal","Rounded door latch striker loop",loop,.0038,SEDAN_ALLOY,sides=9)
 
 
@@ -656,7 +700,7 @@ def _lids():
             if front:
                 pivot=(side*.487,hinge[1],hinge[2])
                 landing=skin(.5+side*.352,.210,.025)
-                path=[pivot,(side*.485,.939,.925),(side*.469,.914,1.008),
+                path=[pivot,(side*.485,.902,.925),(side*.469,.893,1.008),
                       (landing[0],landing[1]-.012,landing[2]-.052),landing]
                 tube(name,"carMetal","Pressed bonnet hinge strap from pivot to inner shell",
                      [(p,.013,.0065) for p in path],rgb(0x535a55),sides=12,density=5)
@@ -671,16 +715,17 @@ def _lids():
                           _add(landing,(0,-.012,dz)))
             else:
                 x=side*.584
-                path=[(x,.968,-1.850),(x,.907,-1.859),(x,.870,-1.917),
-                      (side*.578,.881,-2.000),(side*.561,.911,-2.107)]
+                landing_y=_deck_at(False,side*.560,-2.104)[0][1]-.045
+                path=[(x,hinge[1],-1.850),(x,.861,-1.859),(x,.819,-1.917),
+                      (side*.578,.843,-2.000),(side*.560,landing_y-.010,-2.104)]
                 tube(name,"carPaint","Pressed curved trunk hinge strap",
                      [(p,.015,.007) for p in path],rgb(0x797a75),sides=18,density=5)
                 box(name,"carMetal","Stamped hinge landing beneath trunk lid",
-                    (side*.560,.922,-2.104),(.056,.027,.081),rgb(0x555c58),.007)
+                    (side*.560,landing_y,-2.104),(.056,.020,.081),rgb(0x555c58),.007)
                 for dz in (-.022,.022):
                     lathe(name,"carMetal","Bolt through trunk hinge landing",
                           [(0,.009,.009),(-.008,.008,.008)],rgb(0x606762),6,
-                          (side*.560,.910,-2.104+dz))
+                          (side*.560,landing_y-.014,-2.104+dz))
                 if side>0:
                     loom=[_add(point,(.020,-.012,.011)) for point in path]
                     _cord(name,"plain","Fabric-wrapped trunk lid wiring loom",catmull(loom,5),
@@ -717,8 +762,8 @@ def _lids():
         _cord(name,"carMetal","Bright garnish lip",
                [_end_point(False,blend(-.541,.541,t),.731,.014) for t in _range(40)],.0023,SEDAN_CHROME)
         def on_garnish(x,y,z):
-            crown=.003*sin(pi*(y-.657)/.071)
-            return _end_point(False,x,y,.0114+crown-z)
+            crown=.003*sin(pi*(y-.663)/.068)
+            return _end_point(False,x,y,.0100+crown-z)
         for i,letter in enumerate("SONATA"):
             _letter(name,"carMetal",letter,((2.5-i)*.126,.679,0),.039,SEDAN_CHROME,
                     right=(-1,0,0),rise=.00115,width=.67,project=on_garnish)
@@ -1073,6 +1118,46 @@ def _c_pillar_point(side,u,v):
     return _add(_lerp(outer,inner,u),(side*.019*crown,.005*crown,0))
 
 
+def _inset_surface_point(sample,u,v,depth):
+    """Offset into the actual outer stamping, including its changing slope."""
+    h=.0001
+    p=Vector(sample(u,v))
+    du=Vector(sample(min(1,u+h),v))-Vector(sample(max(0,u-h),v))
+    dv=Vector(sample(u,min(1,v+h)))-Vector(sample(u,max(0,v-h)))
+    normal=du.cross(dv).normalized()
+    if normal.x*p.x<0:
+        normal=-normal
+    return tuple(p-depth*normal)
+
+
+@cache
+def _b_pillar_middle_at_height(side,y):
+    lo,hi=0.0,1.0
+    for iteration in range(18):
+        v=(lo+hi)*.5
+        a=_side_glass_point(side,False,1,v)
+        b=_side_glass_point(side,True,0,v)
+        point=_scale(_add(a,b),.5)
+        if point[1]<y:
+            lo=v
+        else:
+            hi=v
+    return point[0],y,point[2]
+
+
+def _side_glazing_x(y,z):
+    top,inset=_cabin(z)
+    bottom=_belt(z)+.012
+    v=max(0,min(1,(y-bottom)/max(.01,top-.023-bottom)))
+    edge=_side(1,z,1)[0]-.021
+    return blend(edge,inset-.006,v)+.025*sin(pi*v)**1.25
+
+
+def _b_pillar_inside_point(side,y,depth,dz=0):
+    _,_,z=_b_pillar_middle_at_height(side,y)
+    return side*(_side_glazing_x(y,z+dz)-depth),y,z+dz
+
+
 def _green_glass(front):
     def tint(p):
         color=rgb(0x555e5d) if front else rgb(0x3c4b4b)
@@ -1153,6 +1238,23 @@ def _roof_and_glazing():
             line=[pane(t,edge) for t in _range(31)]
             _cord(roof,"plain","Glazing encapsulated seal",line,.006,rgb(0x1d2021))
             _cord(roof,"plain","Glazing side rubber",[pane(edge,t) for t in _range(33)],.0065,SEDAN_RUBBER)
+        # Bonded opaque perimeter under the glass, with no baked reflections.
+        def frit(u,v):
+            h=.0001
+            p=Vector(pane(u,v))
+            du=Vector(pane(min(1,u+h),v))-Vector(pane(max(0,u-h),v))
+            dv=Vector(pane(u,min(1,v+h)))-Vector(pane(u,max(0,v-h)))
+            n=du.cross(dv).normalized()
+            if n.y<0:n=-n
+            return tuple(p-.0010*n)
+        vertical=.023 if front else .017
+        for at in (0,1):
+            _panel(roof,"plain","Bonded glass horizontal ceramic perimeter",48,2,
+                   lambda u,v:frit(u,blend(at,at+(vertical if at==0 else -vertical),v)),
+                   rgb(0x181c1c),flip=True)
+            _panel(roof,"plain","Bonded glass side ceramic perimeter",2,38,
+                   lambda u,v:frit(blend(at,at+(.012 if at==0 else -.012),u),v),
+                   rgb(0x181c1c),flip=True)
         deck_edge=1 if front else 0
         _panel(roof,"plain","Glazing to deck sealed return",34,6,
                lambda u,v:_lerp(pane(u,deck_edge),_deck(front,blend(.055,.945,u),0),v),
@@ -1194,13 +1296,29 @@ def _roof_and_glazing():
         def midpillar(u,v):
             return _lerp(_side_glass_point(side,False,1,v),_side_glass_point(side,True,0,v),u)
         _panel(roof,"plain","Black B-pillar cover",7,24,midpillar,rgb(0x212324),flip=side>0)
-        post=_outline([(-.065,.258),(-.062,.803),(-.067,1.206),(-.104,1.326),
+        def midpillar_inside(u,v):
+            return _inset_surface_point(midpillar,u,v,.010)
+        _panel(roof,"plain","B-pillar stamped inner return",7,24,midpillar_inside,
+               rgb(0x282a29),flip=side<0)
+        boundary=_panel_border(7,24)
+        rows_mesh(roof,"plain","Closed B-pillar cover edge returns",
+                  [[midpillar(u,v) for u,v in boundary],[midpillar_inside(u,v) for u,v in boundary]],
+                  rgb(0x212324),caps=False)
+        def pillar_shoe(u,v):
+            p=midpillar(u,0)
+            return _lerp(p,_side_height(side,p[2],_belt(p[2])-.012),v)
+        _panel(roof,"plain","Closed B-pillar foot beneath the belt seal",7,5,pillar_shoe,
+               rgb(0x212324),flip=side>0)
+        post=_outline([(-.065,.324),(-.062,.803),(-.067,1.206),(-.104,1.326),
                        (-.067,1.365),(.056,1.365),(.056,1.221),(.025,.946),
-                       (.054,.868),(.047,.267)],4)
+                       (.054,.868),(.047,.324)],4)
+        post=[(z,y-.810) for z,y in post]
 
         def pillar_trim(z,y,depth):
-            outer=blend(.839,.704,smooth(.817,1.362,y))
-            return side*(outer-depth),y,-.263+z
+            y+=.810
+            _,_,center=_b_pillar_middle_at_height(side,y)
+            station=center+z*.82
+            return side*(_side_glazing_x(y,station)-.048-depth),y,station
 
         _bezel(roof,"carLeather","Interior B-pillar trim into the roof and sill",post,pillar_trim,
                [(1,-.020),(1,.012),(.969,.028),(.915,.036)],rgb(0x888172),True)
@@ -1213,9 +1331,9 @@ def _roof_and_glazing():
             _panel(roof,"carPaint","Painted roof edge over door glass",19,4,gutter,SEDAN_PAINT,flip=side<0)
         pillar_path=[a_pillar(.50,t) for t in _range(28)]
         tube(roof,"carLeather","Padded inner A-pillar molding",
-             [(_add(p,(-side*.019,-.013,0)),.024,.019) for p in pillar_path],
+             [(_inset_surface_point(a_pillar,.50,t,.052),.022,.017) for t in _range(28)],
              SEDAN_TRIM,sides=9,density=1)
-        at=_add(a_pillar(.50,.855),(-side*.038,-.028,-.009))
+        at=_inset_surface_point(a_pillar,.50,.855,.060)
         _pill(roof,"carLeather","A-pillar tweeter mounting flange",at,.043,.048,.021,
               rgb(0x6f7164),"x",.74)
         _pill(roof,"plain","Inset A-pillar tweeter grille",_add(at,(-side*.010,0,-.002)),

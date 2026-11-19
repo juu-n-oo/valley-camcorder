@@ -17,6 +17,7 @@ def _door_card(name,side,front,lo,hi):
     pocket=_outline([(-.347,-.039),(-.369,-.011),(-.360,.027),(-.319,.045),(-.226,.039),
                      (.090,.026),(.211,.040),(.252,.057),(.279,.047),(.278,.014),
                      (.237,-.020),(.173,-.040),(-.245,-.045)],4)
+    pocket=[((u+.045)*.62+.090,v*.72) for u,v in pocket]
     map_opening=[(u,v-.170) for u,v in pocket]
     _bezel(name,"carLeather","Molded grey door card",shell,board,
            [(.992,-.07),(1,-.024),(.978,.011),(.962,.029)],SEDAN_TRIM)
@@ -45,8 +46,14 @@ def _door_card(name,side,front,lo,hi):
     cloth=_outline([(-.401,.113),(-.416,.156),(-.412,.197),(-.386,.219),(-.314,.229),
                     (.105,.226),(.186,.215),(.244,.192),(.277,.155),(.288,.112),
                     (.257,.082),(.178,.071),(-.308,.072),(-.369,.085)],5)
+    cloth=[((u+.064)*(.73 if front else .80)-(.108 if front else .064),v) for u,v in cloth]
     _bezel(name,"fabric","Rounded cloth door insert",cloth,board,
-           [(1,.033),(.975,.043),(.913,.052)],CABIN_BEIGE,True)
+           [(1,.033),(.975,.043),(.913,.052)],CABIN_BEIGE)
+    _perforated_surface(name,"fabric","Continuous cloth door insert face",
+                        _offset_outline(cloth,(0,0),.913),[],
+                        [(u,v) for u in (blend(-.37,.25,t) for t in _range(25))
+                         for v in (blend(.08,.21,t) for t in _range(13))],
+                        lambda u,v:board(u,v,.052),CABIN_BEIGE,flip=side<0)
     z0=mid-.058
     def controls(u,v,d):
         return (side*(.741+u),.642+.091*v-.22*u*u+d,z0+v)
@@ -110,11 +117,12 @@ def _door_card(name,side,front,lo,hi):
     _bezel(name,"carLeather","Door-release escutcheon",handle,release,
            [(1,.001),(1,.012),(.91,.019),(.81,.017)],CABIN_BEIGE)
     _bezel(name,"plain","Recessed release cup",handle,release,[(.83,.008),(.79,.014)],SEDAN_BLACK,True)
-    _bezel(name,"carMetal","Interior pull trigger",_elliptic(.091,.022,.49,24),
-           lambda u,v,d:release(u,v-.007,d),[(1,.018),(1,.024),(.78,.033)],rgb(0x939a90),True)
+    _bezel(name,"carLeather","Interior pull trigger",_elliptic(.091,.022,.49,24),
+           lambda u,v,d:release(u,v-.007,d),[(1,.018),(1,.024),(.78,.033)],rgb(0x939084),True)
     _pill(name,"carLens","Red lock witness",release(.036,.019,.024),.017,.008,.003,rgb(0xac483a),"x")
 
-    lip=[map_pocket(blend(-.332,.251,t),-.025+.043*(2*t-1)**4,.048) for t in _range(36)]
+    lip=[map_pocket((blend(-.332,.251,t)+.045)*.62+.090,
+                    (-.025+.043*(2*t-1)**4)*.72,.048) for t in _range(36)]
     _cord(name,"carLeather","Rounded molded lower storage lip",lip,.0090,SEDAN_TRIM,sides=9)
     at=(side*.780,.441,hi-(.215 if front else .189))
     speaker=_elliptic(.207,.170,1,36)
@@ -158,7 +166,8 @@ def _headliner_details(roof):
         visor=_outline([(-.247,-.083),(-.246,.058),(-.216,.093),(-.093,.095),(.205,.078),
                         (.240,.062),(.246,-.055),(.219,-.086),(-.180,-.096)],4)
         def folded(u,v,d):
-            return x+side*u,1.327+d-.12*v-.038*u, .205+v
+            px,pz=x+side*u,.205+v
+            return px,_roof_height(px,pz)-.024+d,pz
         _bezel(roof,"fabric","Soft board of folded sun visor",visor,folded,
                [(1,.014),(1,.004),(.978,-.010),(.896,-.017)],rgb(0xb9ae98),True)
         _cord(roof,"fabric","Seamed edge of the wrapped sun visor",
@@ -186,17 +195,19 @@ def _headliner_details(roof):
                   (px,(py+end)*.5,pz),.045,.043,end-py+.012,rgb(0xa9a18e),"y",.49)
     def console_headliner(u,v,d):
         z=.146+v
-        return u,_roof_height(u,z)-.034-d,z
+        return u,_roof_height(u,z)-.014-d,z
 
     _bezel(roof,"carLeather","Map light console flange seated against headliner",
            _elliptic(.266,.223,.53,44),console_headliner,
-           [(.98,-.005),(1,.002),(.977,.014),(.915,.022)],rgb(0xa9a08e),True)
-    _pill(roof,"carLeather","Rounded molded overhead console",(0,1.342,.148),.268,.239,.059,
-          rgb(0xb4aa95),"y",.54)
+           [(.98,-.002),(1,.001),(.977,.008),(.915,.014)],rgb(0xa9a08e),True)
+    _bezel(roof,"carLeather","Rounded molded overhead console",
+           _elliptic(.256,.215,.54,44),console_headliner,
+           [(.98,.008),(1,.014),(.96,.018),(.91,.020)],rgb(0xb4aa95),True)
     well=_outline([(-.108,-.046),(-.103,.044),(-.076,.058),(.077,.058),(.103,.042),
                     (.108,-.040),(.085,-.056),(-.086,-.057)],4)
     def glasses(x,z,d):
-        return x,1.314-d-.036*z,.100+z
+        pz=.100+z
+        return x,_roof_height(x,pz)-.034-d,pz
     _bezel(roof,"plain","Recess around sunglasses door",well,glasses,[(1,0),(1,.006),(.962,.007)],
            rgb(0x625e51),True)
     _bezel(roof,"carLeather","Contour of push-release sunglasses lid",well,glasses,
@@ -206,7 +217,8 @@ def _headliner_details(roof):
     lamp=_outline([(-.105,-.030),(-.103,.025),(-.075,.040),(.071,.040),(.103,.023),
                     (.108,-.025),(.083,-.039),(-.082,-.041)],4)
     def lamp_face(x,z,d):
-        return x,1.314-d+.102*z,.210+z
+        pz=.210+z
+        return x,_roof_height(x,pz)-.034-d,pz
     _bezel(roof,"gloss","Overhead lamp surround",lamp,lamp_face,[(1,0),(1,.005),(.954,.008)],
            rgb(0x8b8a7d))
     rim=_offset_outline(lamp,(0,0),.951)
@@ -381,11 +393,11 @@ def _upholstery():
                [(1,-.019),(1,.016),(.961,.022)],rgb(0xb7ad94),True)
         if side>0:
             for z in (.136,.306):
-                outline=[((.0295+.0043*cos(a*5))*cos(a),(.0295+.0043*cos(a*5))*sin(a))
+                outline=[((.0295+.0028*cos(a*6))*cos(a),(.0295+.0028*cos(a*6))*sin(a))
                          for a in (tau*k/75 for k in range(75))]
                 def adjust(u,v,d):
                     return x+side*(.257+d),.348+v,z+u
-                _bezel(name,"carLeather","Shallow five-lobe driver seat adjustment wheel",outline,adjust,
+                _bezel(name,"carLeather","Shallow six-lobe driver seat adjustment wheel",outline,adjust,
                        [(.87,-.006),(1,.001),(1,.013),(.930,.020),(.786,.024)],
                        rgb(0xc3b89e))
                 rim=[(.786*u,.786*v) for u,v in outline]
@@ -397,7 +409,7 @@ def _upholstery():
                       rgb(0xaca18a),28,adjust(0,0,.024),"x",caps=False)
                 _pill(name,"plain","Dark adjuster recess backing",adjust(0,0,.019),
                       .008,.008,.003,rgb(0x85816e),"x",1)
-            recess=_elliptic(.117,.039,.45,30)
+            recess=_elliptic(.108,.055,.45,36)
             def lever(u,v,d):
                 return x+side*(.257+d),.354+v+.082*u,-.053+u
             _bezel(name,"plain","Recessed seat recline lever socket",recess,lever,
@@ -429,23 +441,25 @@ def _upholstery():
         for j in range(10):
             z=.480+j*.009
             box(name,"plain","Molded mat heel-pad rib",(x,.275,z),(.185,.0027,.0038),rgb(0x655b50),.001)
-        belt=catmull([(side*.710,1.282,-.254),(side*.753,1.188,-.264),(side*.751,.871,-.290),
+        belt=catmull([_b_pillar_inside_point(side,1.282,.071),
+                      _b_pillar_inside_point(side,1.188,.052),
+                      _b_pillar_inside_point(side,.871,.100,-.010),
                       (side*.736,.567,-.308),(side*.684,.290,-.324)],6)
         rows_mesh(name,"fabric","B-pillar woven front belt",
                   [[_add(p,(0,0,-.021)),_add(p,(0,0,.021))] for p in belt],
                   rgb(0x968c7e),ring=False,caps=False)
         _pill(name,"carLeather","Seat belt height-adjustment plate inset in B-pillar trim",
-              (side*.734,1.193,-.261),.068,.132,.037,rgb(0x938c79),"x",.55)
-        _pill(name,"carLeather","Adjustable upper seatbelt guide",(side*.716,1.216,-.255),
+              _b_pillar_inside_point(side,1.193,.065),.068,.132,.037,rgb(0x938c79),"x",.55)
+        _pill(name,"carLeather","Adjustable upper seatbelt guide",_b_pillar_inside_point(side,1.216,.083),
               .053,.072,.031,CABIN_BEIGE,"x",.50)
-        _pill(name,"carMetal","Seatbelt tongue",(side*.751,.905,-.277),.048,.037,.007,SEDAN_ALLOY,"x",.57)
+        _pill(name,"carMetal","Seatbelt tongue",_b_pillar_inside_point(side,.905,.100,-.010),.048,.037,.007,SEDAN_ALLOY,"x",.57)
 
     cushion("Broad rear seat cushion",(0,-.872),1.42,.548,True)
 
     def rear(u,v):
         t=2*u-1
         x=.709*t*(1-.025*v*v)
-        headrest=.086*exp(-((abs(x)-.472)/.137)**4)*v**5
+        headrest=.095*exp(-((abs(x)-.472)/.182)**2)*v**4
         y=.461+.449*v+headrest-.028*t*t
         z=-1.072-.151*v+.031*sin(pi*v)+.037*exp(-((abs(t)-.88)/.141)**2)
         return x,y,z
@@ -460,7 +474,8 @@ def _upholstery():
                (0,0,1))
     for side in (-1,1):
         def quarter_trim(u,v):
-            return _add(_c_pillar_point(side,u,v),(-side*.014,-.010,.004))
+            return _inset_surface_point(lambda a,b:_c_pillar_point(side,a,b),
+                                        blend(.025,.975,u),blend(.025,.975,v),.039)
 
         _panel(name,"carLeather","Molded rear quarter pillar liner",18,28,quarter_trim,
                rgb(0x8d8572),flip=side<0)
@@ -627,7 +642,7 @@ def _steering(name):
     vinyl=rgb(0x909084)
     emboss=rgb(0x7e7f73)
     def wheel(u,v,d=0):
-        return _add(center,(u,v,d-.268*v))
+        return _add(center,(u,v,d+.268*v))
     rings=[]
     for a in (tau*t for t in _range(91)):
         palm=1+.17*exp(-((abs(cos(a))-.92)/.24)**2)-.09*max(0,sin(a))
@@ -654,12 +669,13 @@ def _steering(name):
     pad=_outline([(-.087,.033),(-.072,.051),(-.036,.061),(0,.066),(.045,.061),(.082,.046),
                   (.090,.028),(.081,.001),(.063,-.028),(.057,-.062),(.042,-.077),
                   (-.043,-.077),(-.057,-.063),(-.065,-.027),(-.078,.004)],4)
+    pad=[(u*1.24,v) for u,v in pad]
     _bezel(name,"carLeather","Soft four-spoke airbag cover",pad,wheel,
            [(1,.025),(1.017,.009),(.986,-.023),(.959,-.029),(.895,-.031)],vinyl,True)
-    _badge(name,wheel(0,.026,-.032),.055,"z",emboss,True,slot="carLeather",slope=-.268)
+    _badge(name,wheel(0,.026,-.032),.055,"z",emboss,True,slot="carLeather",slope=.268)
     for text,v,size in (("SRS",-.030,.0123),("AIRBAG",-.0368,.0073)):
         _letter(name,"carLeather",text,wheel(0,v,-.0314),size,emboss,right=(-1,0,0),
-                up=(0,.966,-.259),rise=.00039,width=1.12)
+                up=(0,.966,.259),rise=.00039,width=1.12)
     _cord(name,"carLeather","Shallow horizontal airbag cover crease",
           [wheel(blend(-.035,.035,t),-.016+.0013*sin(pi*t),-.0318) for t in _range(19)],.00081,emboss,sides=5)
     _line_mark(name,"Embossed horn",lambda u,v:wheel(u,-.004+v,-.0322),
@@ -691,7 +707,7 @@ def _steering(name):
     _cord(name,"carMetal","Split key ring",[(.304+.017*cos(tau*t),.716+.017*sin(tau*t),.620)
           for t in list(_range(25))[:-1]],.0018,SEDAN_CHROME,closed=True)
     _pill(name,"carLeather","Leather key fob",(.298,.682,.623),.023,.049,.011,rgb(0x64442c))
-    for label,x,w,h in (("Brake",.521,.085,.060),("Accelerator",.362,.046,.110)):
+    for label,x,w,h in (("Brake",.521,.108,.060),("Accelerator",.362,.046,.110)):
         pivot=(x,.581,.801)
         box(name,"plain",label+" under-dash pivot bracket",pivot,(.046,.083,.092),rgb(0x43443d),.006)
         tube(name,"plain",label+" pedal arm from pivot to pad",[
@@ -706,18 +722,27 @@ def _steering(name):
 
 def _tunnel(name):
     profiles=[(.267,.282,.815,.083,.239),(.345,.325,.859,.090,.222),
-              (.451,.315,.844,.092,.209),(.480,.288,.834,.090,.209)]
-    case(name,"carLeather","Molded center tunnel",profiles,SEDAN_TRIM)
+              (.426,.315,.844,.092,.209),(.454,.288,.834,.090,.209)]
+    rows_mesh(name,"carLeather","Molded center tunnel",
+              [rounded_rect(w,d,r,y,z) for y,w,d,r,z in profiles],SEDAN_TRIM,caps=False)
     console=_outline([(-.135,-.213),(-.137,.137),(-.124,.230),(-.094,.257),(.094,.256),
                       (.126,.222),(.138,.115),(.137,-.171),(.101,-.232),(-.094,-.233)],4)
     def tray(u,v,d):
-        return (u,.478+.156*(v+.13)**2+.015*smooth(.15,.257,v)+d,.344+v)
+        return (u,.454+.055*(v+.13)**2+.005*smooth(.15,.257,v)+d,.344+v)
     oval=_elliptic(.146,.231,.47,44)
     gate=_offset_outline(oval,(.003,-.064))
+    coin=_offset_outline(_elliptic(.066,.050,.40,32),(-.077,.157))
+    ASSETS[name].setdefault("anchors",{})["coin_well"]=tray(-.077,.157,.020)
+    top=[(x,z) for x,_,z in rounded_rect(.288,.834,.090,.454,.209)]
+    _perforated_surface(name,"carLeather","Tunnel top with actual selector and coin apertures",
+                        top,[[(x,.344+v) for x,v in ring] for ring in (gate,coin)],
+                        [(x,z) for x in (-.13,-.09,-.04,0,.04,.09,.13)
+                         for z in (blend(-.20,.62,t) for t in _range(31))],
+                        lambda x,z:(x,.454,z),SEDAN_TRIM,flip=True)
     _bezel(name,"carWood","Rounded walnut console perimeter",console,tray,
            [(1,-.010),(1,.006),(.959,.014)],SEDAN_WALNUT)
     _perforated_surface(name,"carWood","Walnut gear trim with a real gate opening",
-                        _offset_outline(console,(0,0),.959),[gate],
+                        _offset_outline(console,(0,0),.959),[gate,coin],
                         [(x,z) for z in (blend(-.210,.239,t) for t in _range(27))
                          for x in (-.123,-.094,-.057,0,.057,.094,.123)],
                         lambda u,v:tray(u,v,.014),SEDAN_WALNUT,flip=True)
@@ -748,10 +773,12 @@ def _tunnel(name):
                    (.016,.054),(.034,.040),(.034,.015),(.024,-.019),(.010,-.051)],5)
     def handle(x,y,d):
         return -.024+x,.643+y,.389+d+.19*y
-    grip=_bezel(name,"plain","Tapered dimpled shift lever head",knob,handle,
+    grip=_bezel(name,"carLeather","Tapered dimpled shift lever head",knob,handle,
                 [(.84,.030),(.952,.021),(1,.006),(1,-.012),(.892,-.032),(.73,-.041)],
                 rgb(0x252a2a),True)
     grip["finish_override"]="Grained shift knob"
+    record=ASSETS[name]["records"][-1]
+    ASSETS[name]["records"][-1]=(*record[:3],lambda p:(16+p[0]*1.7,p[1]*1.7))
     _pill(name,"plain","Circular thumb release seat",(.007,.641,.373),.030,.038,.011,
           rgb(0x161b1b),"x",.84)
     _pill(name,"gloss","Side-facing thumb release button",(.017,.641,.372),.022,.031,.017,
@@ -764,15 +791,30 @@ def _tunnel(name):
               [tray(x+u,.128,.026) for u in (-.013,.013)],.0011,rgb(0x464e48),sides=4)
     _letter(name,"gloss","ECT",tray(.040,.155,.027),.0085,DASH_MARK,right=(-1,0,0),up=(0,0,1),rise=.00008)
     _letter(name,"gloss","HOLD",tray(.040,.135,.027),.0064,DASH_MARK,right=(-1,0,0),up=(0,0,1),rise=.00008)
-    _pill(name,"plain","Rectangular two-well coin pocket",tray(-.077,.157,.018),.066,.050,.010,
-          rgb(0x1c2421),"y",.40)
+    def coin_face(u,v,d):
+        return tray(-.077+u,.157+v,d)
+    _bezel(name,"plain","Recessed walls of the open two-well coin pocket",
+           _elliptic(.066,.050,.40,32),coin_face,
+           [(1,.014),(1.04,.019),(.97,.022),(.87,-.024)],rgb(0x202722))
+    _bezel(name,"plain","Dark bottom of the two-well coin pocket",
+           _elliptic(.066,.050,.40,32),coin_face,
+           [(.87,-.024),(.84,-.028)],rgb(0x111813),True)
+    rows_mesh(name,"plain","Solid divider web joining the coin pocket floor",
+              [[tray(-.077+dx,v,d) for dx,d in ((-.0015,-.028),(.0015,-.028),
+                  (.0015,.024),(-.0015,.024))] for v in (.135,.180)],rgb(0x343d36))
     _cord(name,"gloss","Raised divider between coin slots",
           [tray(-.077,v,.024) for v in (.136,.179)],.00165,rgb(0x4a5147),sides=5)
-    _pill(name,"plain","Power outlet housing",(0,.516,.610),.128,.049,.021,rgb(0x312b24),"z",.47)
-    _pill(name,"plain","Round snap-on accessory power outlet cap",(.014,.514,.592),.033,.033,.016,
+    plinth=_outline([(-.136,.480),(-.140,.550),(.140,.550),(.136,.480)],4)
+    opening=_offset_outline(_elliptic(.036,.036,1,40),(.014,.505))
+    _perforated_surface(name,"carWood","Lower accessory plinth with round outlet aperture",
+                        plinth,[opening],[(x,y) for x in (blend(-.13,.13,t) for t in _range(22))
+                        for y in (blend(.481,.550,t) for t in _range(13))],
+                        lambda x,y:_dash_face(x,y,.021),SEDAN_WALNUT,flip=True)
+    _pill(name,"plain","Power outlet housing",_dash_face(.014,.505,.019),.064,.043,.012,rgb(0x312b24),"z",.47)
+    _pill(name,"plain","Round snap-on accessory power outlet cap",_dash_face(.014,.505,.028),.033,.033,.016,
           rgb(0x222824),"z",1)
-    for text,y in (("POWER",.516),("OUTLET",.509)):
-        _letter(name,"gloss",text,(.014,y,.5835),.005,rgb(0x7d8575),right=(-1,0,0),rise=.00008)
+    for text,y in (("POWER",.507),("OUTLET",.500)):
+        _letter(name,"gloss",text,_dash_face(.014,y,.037),.005,rgb(0x7d8575),right=(-1,0,0),rise=.00008)
     brake=[(.113,.463,.017),(.126,.486,.118),(.137,.517,.223)]
     tube(name,"carLeather","Molded tan parking brake grip",[(brake[0],.022,.023),
          (brake[1],.024,.022),(brake[2],.019,.018)],rgb(0x989481),sides=14,density=4)
@@ -793,8 +835,11 @@ def _dashboard():
     _bezel(name,"carLeather","Tapered driver knee bolster",knee,
            lambda u,v,d:(.470+u,.655+v,.695+d+.075*(u/.310)**2-.20*v),
            [(1,.127),(1,.035),(.980,.012),(.938,.002)],SEDAN_TRIM,True)
-    _pill(name,"carLeather","Lower glovebox fascia",(-.480,.560,.927),.574,.052,.145,
-          rgb(0x707162),"z",.48)
+    # Raised corner returns conceal the hinge ends; the center stays below the open bin.
+    def lower_glove(x,y,d):
+        return -.474+x,.550+y+.040*exp(-((abs(x)-.251)/.044)**2),.863+d
+    _bezel(name,"carLeather","Lower glovebox fascia",_elliptic(.574,.076,.48,36),lower_glove,
+           [(.76,-.0925),(1,-.0518),(1,.03885),(.77,.0925)],rgb(0x707162),True)
     _pill(name,"plain","Driver lower dash cover seam",(.548,.614,.708),.191,.043,.008,rgb(0x444840),"z",.43)
     _pill(name,"carLeather","Driver lower dash service cover",(.548,.614,.701),.179,.034,.008,
           rgb(0x787a6e),"z",.49)
@@ -924,8 +969,8 @@ def _cabin_storage():
     _pill(name,"carWood","Burlwood armrest latch insert",arm(0,.158,-.002),.119,.032,.025,
           SEDAN_WALNUT,"y",.58)
     name=_sedan_asset("ashtray_drawer",(0,.540,.626))
-    _pill(name,"carWood","Tucked-in ash drawer face",(0,.547,.601),.188,.077,.039,SEDAN_WALNUT,"z",.44)
-    _pill(name,"carMetal","Drawer fingernail ledge",(0,.549,.576),.084,.013,.010,rgb(0x85867b))
+    _pill(name,"carWood","Tucked-in ash drawer face",(0,.556,.601),.188,.058,.039,SEDAN_WALNUT,"z",.44)
+    _pill(name,"carWood","Recessed drawer fingernail ledge",(0,.572,.579),.084,.003,.008,SEDAN_WALNUT)
     box(name,"plain","Ash drawer tray pocket",(0,.516,.677),(.172,.022,.100),DASH_FACE,.007)
     name=_sedan_asset("ashtray")
     box(name,"carMetal","Removable stamped ashtray tub",(0,.014,0),(.158,.023,.086),rgb(0x626963),.005)

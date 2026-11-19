@@ -6,7 +6,7 @@
   const material={plain:0,rock:2,fabric:14,wood:13,gloss:15,paving:17,brick:18,plaster:19,tile:20,flow:21,asphalt:22,
     label:23,glass:24,paint:25,laminate:26,wallpaper:27,ceramicTile:28,porcelain:29,emissive:30,tapWater:31,frosted:32,
     cctv:33,lobbyPrint:34,bathFloor:35,diningFloor:36,scorch:37,scorchedBark:38,
-    carPaint:39,carMetal:40,carGlass:41,carWood:42,carLeather:43,carTire:44,carLens:45,cardboard:46,steel:47,linen:14};
+    carPaint:39,carMetal:40,carGlass:41,carWood:42,carLeather:43,carTire:44,carLens:45,cardboard:46,steel:47,carOptic:48,carBay:49,carCarpet:50,linen:14};
   const size=12;
   const key=(x,z)=>`${Math.floor(x/size)},${Math.floor(z/size)}`;
   const cream=rgb(0xb2afa0), cutStone=rgb(0x8c8d82);
