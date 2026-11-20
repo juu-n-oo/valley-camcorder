@@ -10,7 +10,7 @@ Unity와 Blender 개발 환경은 [Unity 프로젝트 안내](unity/README.md)�
 
 플레이어와 모든 조작 손은 서윤미 그림을 참고해 Blender에서 만든 흰색 반팔·청색 반바지·녹색/크림색 운동화 모델을 사용합니다. 아래를 내려다보면 몸통과 다리·발이 보이며, **V**로 1인칭과 전신 3인칭을 전환합니다. 걷기·달리기·점프·전도에 맞춰 전신이 움직이고, 팔꿈치·무릎·목·포니테일은 분리된 부품 대신 15개 관절의 가중치로 연속 변형됩니다. 포니테일에는 스프링 움직임을 더했습니다. 가로형 흰 눈과 윤곽만 있는 작은 눈동자, 낮게 묶은 짙은 갈색 머리를 사용하며 11가지 표정을 제공합니다. 운동 강도·피격·낙상에 따라 표정이 바뀝니다. 짧은 한국어 반응에는 Microsoft Heami 여성 합성 음성을 사용합니다. 옷깃 아래로 목이 드러나며, 손을 편안히 굽힌 정지 자세와 좌우에 작은 차이를 둔 무게 중심을 사용합니다. 앞머리와 정수리는 겹침 없는 하나의 표면으로 이어지고, 운동화에는 실제 발목 입구가 있습니다. [모델 검토 이미지](assets/design/yunmi-summer.png), [11가지 표정](assets/design/yunmi-expressions.png), [수정 전후](assets/design/yunmi-before-after.png), [Unity 적용 화면](assets/design/yunmi-in-game.png)에서 확인할 수 있습니다.
 
-발사기를 든 채 자전거에 타면 자동으로 수납합니다. 윤미 손은 손가락 굽힘과 벌림 범위를 제한하고 물체 접촉점을 따라갑니다. 라이플은 미니카 한 대를 엄지와 검지로 집고, 중지로 받친 뒤 바퀴가 아래를 향한 채 장전구에 넣습니다. 차가 들어가면 손을 놓고 검지로 밀어 넣습니다. 권총과 라이플은 사진 기반 미니카 여섯 차종을 사용하며, 기존 소나타는 맵의 주차 위치 11곳에 배치돼 있습니다.
+발사기를 든 채 자전거에 타면 자동으로 수납합니다. 윤미 손은 손가락 굽힘과 벌림 범위를 제한하고 물체 접촉점을 따라갑니다. 라이플은 미니카 한 대를 엄지와 검지로 집고, 중지로 받친 뒤 바퀴가 아래를 향한 채 장전구에 넣습니다. 차가 들어가면 손을 놓고 검지로 밀어 넣습니다. 권총과 라이플은 사진 기반 미니카 여섯 차종을 사용하며, 기존 소나타는 맵의 주차 위치 11곳에 배치돼 있습니다. 사진을 참고해 Blender에서 만든 1세대 후기형 스타렉스도 회색·흰색 각 4대씩, 길가 6곳과 숙소 주변 2곳에 추가했습니다. 스타렉스는 앞문 2개와 우측 슬라이딩 도어, 보닛, 뒤쪽 리프트게이트, 글로브 박스와 가운데 좌석 트레이가 따로 움직입니다. 유리를 깨고 검은 창가 잠금 탭을 올리면 해당 차량만 잠금 해제되며, 차체 찌그러짐·유리 파손·타이어 바람 빠짐도 차량별로 적용됩니다. 번호판은 소나타와 같은 대전00 / 가 0000입니다.
 
 기관단총은 사진을 참고한 청록색 투명 유리구슬을 발사합니다. 구슬 안에는 빨강·노랑·파랑·초록 계열의 꼬인 색 띠가 있으며 여섯 종류가 탄창에 섞여 있습니다. **3**으로 선택하고, 한 탄창에 20발씩 채워진 구슬을 왼쪽 클릭으로 연속 발사합니다. 초기 탄창과 예비 탄창 두 개를 합쳐 60발입니다. **R**로 교체할 때 남은 구슬이 있는 탄창을 보관하고, **C** 검사 중에도 분리된 투명 탄창 속 구슬을 볼 수 있습니다.
 
@@ -124,6 +124,8 @@ Blender 원본은 [valley-assets.blend](blender/valley-assets.blend)에 있습�
 `node --test tests/bicycle-reference.test.cjs`로 양쪽 탑승, 신발 밑창의 지면·페달 접촉, 현재 크랭크 각도와의 연속성, 30·60·120Hz 전환, 일시정지와 하차 공간 검사를 확인합니다. Unity의 `--valley-cycle-reference-review <출력 폴더>`는 실제 F 입력 흐름과 양손 접촉, 양쪽 하차, 추진 차단을 장면에서 검증하고 프레임을 저장합니다.
 
 유리구슬의 원본은 `blender/smg-marbles.blend`, 디자인 미리보기는 [smg-marbles.png](assets/design/smg-marbles.png)에 있습니다. `blender --background --python-exit-code 1 --python blender/smg-marbles.py`로 구슬을 다시 생성하고 `node tools/unity/gear-export.cjs`로 탄창과 발사체 메시를 Unity에 내보냅니다. `node --test tests/marbles.test.cjs`는 구체 표면과 내부 색 띠, 잔탄·급탄·장전 상태를 확인합니다. Unity의 `--valley-marble-review <출력 폴더>`는 실제 연사·장전과 구체 충돌·착지를 검증하고 화면을 저장합니다.
+
+스타렉스의 편집 가능한 원본은 [starex.blend](blender/starex.blend), 교환용 파일은 [starex.fbx](assets/models/starex.fbx)입니다. `blender --background --factory-startup --python blender/build-starex.py`로 차체·유리·실내·휠 48개 부품과 두 색상 조립본, 1~70프레임 문 개폐 타임라인, `starex-models.js`를 생성합니다. 원본 사진 `43906_1_img.jpg`~`43906_41_img.jpg`의 형상과 디테일을 수작업으로 모델링했습니다. [스타렉스 모델 검토](assets/design/starex-model.png)와 [게임 적용 화면](assets/design/starex-in-game.png)에서 확인할 수 있습니다. Unity 맵 전체 내보내기는 기존 `tools/unity/export.cjs`를 사용하며, 배치와 재질 구성이 그대로인 메쉬 수정은 `node tools/unity/starex-export.cjs`로 기존 번호판 UV와 다른 모델을 보존하며 갱신할 수 있습니다.
 
 기존 시설물 모델을 다시 생성하려면 Blender 실행 파일로 `blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python blender/build-assets.py`를 실행합니다. 이 명령은 Blender 원본과 게임에서 직접 읽는 [메시](blender-models.js) 및 [텍스처](location-textures.js)를 함께 생성합니다.
 

@@ -15,9 +15,11 @@ const material={plain:0,fabric:14,gloss:15,label:23,carPaint:39,carMetal:40,carG
 const scene={material,items:[],props:[],renderer:{mesh:(shape,material)=>({shape,material})},
   collider:(x,y,z,size,yaw,kind,hit)=>V.roadview.boxAt([x,y,z],size,yaw,kind,hit)};
 const sites=V.roadLayout.layout().parkedCars;
-assert.equal(sites.length,links.vehicles.length);
+const sonataCars=new Set(world.objects.filter(item=>item.label.startsWith("Sonata ")).map(item=>item.car));
+const oldCars=links.vehicles.filter((item,i)=>sonataCars.has(i));
+assert.equal(sites.length,oldCars.length);
 const heights=new Map(sites.map((site,i)=>{
-  const old=links.vehicles[i];
+  const old=oldCars[i];
   assert.ok(Math.hypot(old.at[0]-site.x,old.at[2]-site.z)<.00001);
   assert.ok(Math.abs(old.yaw-site.yaw)<.00001);
   return [site,old.at[1]-(site.lot ? .030 : .014)];
@@ -25,8 +27,8 @@ const heights=new Map(sites.map((site,i)=>{
 V.vehicles.build(scene,sites,{uv:()=>[[0,0],[1,0],[1,1],[0,1]]},(x,z)=>
   heights.get(sites.find(site=>site.x===x&&site.z===z)));
 const items=[...scene.items,...scene.props].filter(item=>item.meshes?.length||item.use||item.installed);
-const indices=world.objects.flatMap((item,i)=>item.car>=0||
-  item.parent>=0&&world.objects[item.parent].car>=0?[i]:[]);
+const indices=world.objects.flatMap((item,i)=>sonataCars.has(item.car)||
+  item.parent>=0&&sonataCars.has(world.objects[item.parent].car)?[i]:[]);
 assert.equal(items.length,indices.length,"Vehicle fixture topology changed");
 const owners=new Map(items.map((item,i)=>[item,indices[i]]));
 for(const [i,item] of items.entries()){

@@ -130,7 +130,7 @@
     const pitch=(item.pitch??0)*t, yaw=turn+(item.swing??0)*t;
     const offset=item.wheelDrop ? plus(pivot,[0,-item.wheelDrop,0]) : pivot;
     const local=transform(plus(offset,moveBy),pitch,yaw);
-    if(item.tire) local[5]=1-item.wheelDrop/wheelRadius;
+    if(item.tire) local[5]=1-item.wheelDrop/(car.wheelRadius??wheelRadius);
     item.matrix=multiply(parent?.matrix??car.matrix,local);
     item.at=point(item.matrix,item.center??origin);
     const worldYaw=Math.atan2(item.matrix[8],item.matrix[10]);
@@ -302,10 +302,11 @@
 
   function underRoof(scene,x,z,feet) {
     for(const car of scene.vehicles) {
-      if(Math.abs(x-car.at[0])>1.42 || Math.abs(z-car.at[2])>1.42) continue;
+      if(Math.hypot(x-car.at[0],z-car.at[2])>3) continue;
       const [u,,v]=localPoint(car.matrix,[x,feet,z]);
       const y=feet-car.at[1];
-      if(Math.abs(u)<.67 && v>-.75 && v<.58 && y>.13 && y<.62) return true;
+      const cabin=car.cabin??{halfX:.67,rear:-.75,front:.58,floor:.13,ceiling:.62};
+      if(Math.abs(u)<cabin.halfX && v>cabin.rear && v<cabin.front && y>cabin.floor && y<cabin.ceiling) return true;
     }
     return false;
   }
@@ -433,5 +434,6 @@
     return {...nearest,fixture,result};
   }
 
-  Valley.vehicles={build,available,grip,prompt,use,underRoof,tick,impact,bodyImpact};
+  Valley.vehicles={build,available,grip,prompt,use,underRoof,tick,impact,bodyImpact,
+    assembly:{makeAssets,part,box,handle,opening,vehicleModel}};
 })();

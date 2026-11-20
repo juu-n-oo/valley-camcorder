@@ -49,7 +49,7 @@ namespace ValleyCamcorder
             if(!Assert(!player.Rewinding&&player.Health==100&&!player.sound.RewindPlaying,"Recorded audio end respawns player once"))yield break;
             File.WriteAllText(Path.Combine(folder,"rewind-duration.txt"),(Time.realtimeSinceStartup-rewindStart).ToString("F3"));
             if(!Assert(bike.sirens.Length==9&&bike.sirens.All(c=>c&&c.length>.5f),"Nine original siren recordings loaded"))yield break;
-            var sonatas=FindObjectsByType<ValleyFixture>().Where(f=>f.kind=="carBody").ToArray();
+            var sonatas=FindObjectsByType<ValleyFixture>().Where(f=>f.kind=="carBody"&&f.name.StartsWith("Sonata ")).ToArray();
             var carCount=sonatas.Select(f=>new Vector2(Mathf.Round(f.transform.position.x*10),Mathf.Round(f.transform.position.z*10))).Distinct().Count();
             if(!Assert(carCount==11,"Current Sonata model is placed at all 11 map parking locations"))yield break;
             var car=sonatas.OrderBy(f=>(f.transform.position-ValleyManifest.Point(player.world.Map.spawn)).sqrMagnitude).First();

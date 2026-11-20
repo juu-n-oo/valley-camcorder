@@ -448,7 +448,8 @@ namespace ValleyCamcorder.Editor
                 {
                     var visual=Draw(a,id,node);
                     if(recipe.kind=="glass" && recipe.hp>0 ||
-                        recipe.kind is "carBody" or "carDoor" or "carLid" && a.meshes[id].style==39)
+                        recipe.kind is "carBody" or "carDoor" or "carLid" &&
+                        (a.meshes[id].style==39 || recipe.label.StartsWith("Starex ")&&a.meshes[id].style==0))
                         visual.AddComponent<MeshCollider>().sharedMesh=a.meshes[id].mesh;
                 }
                 var fixture=node.gameObject.AddComponent<ValleyFixture>();

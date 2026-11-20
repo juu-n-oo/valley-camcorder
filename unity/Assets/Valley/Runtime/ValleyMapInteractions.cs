@@ -51,7 +51,7 @@ namespace ValleyCamcorder
             public float[] surface;
         }
         [Serializable] sealed class Wheel {public int id,hub;}
-        [Serializable] sealed class Vehicle {public float[] at;public float yaw;}
+        [Serializable] sealed class Vehicle {public float[] at,cabin;public float yaw;}
         [Serializable] sealed class Data
         {
             public Part[] fixtures;
@@ -218,9 +218,12 @@ namespace ValleyCamcorder
             foreach(var car in vehicles)
             {
                 var offset=at-ValleyManifest.Point(car.at);
-                if(Mathf.Abs(offset.x)>1.42f || Mathf.Abs(offset.z)>1.42f || offset.y<=.13f || offset.y>=.62f) continue;
+                var dimensions=car.cabin;var van=dimensions?.Length==5;
+                var floor=van ? dimensions[3] : .13f;var ceiling=van ? dimensions[4] : .62f;
+                if(Mathf.Abs(offset.x)>3 || Mathf.Abs(offset.z)>3 || offset.y<=floor || offset.y>=ceiling) continue;
                 var local=Quaternion.Inverse(ValleyManifest.Turn(car.yaw))*offset;
-                if(Mathf.Abs(local.x)<.67f && local.z>-.58f && local.z<.75f) return true;
+                if(Mathf.Abs(local.x)<(van ? dimensions[0] : .67f) && local.z>-(van ? dimensions[2] : .58f) &&
+                    local.z<-(van ? dimensions[1] : -.75f)) return true;
             }
             return false;
         }

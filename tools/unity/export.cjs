@@ -84,7 +84,7 @@ function fixture(item) {
   if (item.broken || (!meshes.length && !item.use)) return;
   const { kind, grip } = item;
   const entry = {
-    kind, label:item.car ? "Sonata " + (item.label || kind) : kind,
+    kind, label:item.car ? (item.car.model==="starex" ? item.label : "Sonata " + (item.label || kind)) : kind,
     meshes, matrix:matrix(item), swing:item.swing || 0, slide:item.slide || 0,
     pitch:item.pitch||0, travel:item.move ? pos(item.move) : null,
     open:item.value >= .5, locked:!!item.locked || (kind==="carDoor" && !!item.car?.locked)

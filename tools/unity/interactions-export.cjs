@@ -58,7 +58,8 @@ function exportInteractions(folder,V,world,items,owners) {
       air:item.air??0}));
   const wheels=items.filter(item=>item.tire&&index(item.hub)>=0)
     .map(item=>({id:index(item),hub:index(item.hub)}));
-  const vehicles=world.road.interior.vehicles.map(({at,yaw})=>({at,yaw}));
+  const vehicles=world.road.interior.vehicles.map(({at,yaw,cabin})=>({at,yaw,
+    ...(cabin ? {cabin:[cabin.halfX,cabin.rear,cabin.front,cabin.floor,cabin.ceiling]} : {})}));
   const trees=(world.fireTrees??[]).filter(({at,trunk})=>trunk && services.some(site=>distance(at,site.at)<24))
     .map(({at,height,trunk})=>{
       const {root,tip,base,end,sides}=trunk;

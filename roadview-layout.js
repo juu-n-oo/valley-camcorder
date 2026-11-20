@@ -267,6 +267,20 @@
       }
     }
 
+    // Starex parking uses its own deterministic sites, preserving every Sonata site.
+    const parkedVans=[];
+    for(const [index,station] of [-35,26,85,112,181,233].entries()) {
+      const q=main.at(station),spot=offset(q,-4.40),yaw=Math.atan2(-q.nz,q.nx)+(index%2 ? Math.PI : 0);
+      clearances.push(flat(spot.x,spot.z,1.62,2.85,q.y-.045,1.8,yaw));
+      parkedVans.push({x:spot.x,z:spot.z,yaw,color:index%2 ? 0xe9e8df : 0x8b9297,roadside:true,model:"starex"});
+    }
+    for(const [index,inn] of [pension,deckInn].entries()) {
+      const across=inn.w/2+3.2,forward=.5;
+      const x=inn.x+inn.c*across+inn.s*forward,z=inn.z-inn.s*across+inn.c*forward;
+      clearances.push(flat(x,z,1.65,2.90,inn.y-.257,1.6,inn.yaw));
+      parkedVans.push({x,z,yaw:inn.yaw,color:index ? 0x8b9297 : 0xe9e8df,lot:true,lodge:inn.id,model:"starex"});
+    }
+
     const courtRoad=main.at(94), courtX=courtRoad.x,courtZ=courtRoad.z, base=courtRoad.y-.03;
     const topSite=point(843,462);
     const yaw=Math.atan2(topSite.z-courtZ,courtX-topSite.x);
@@ -449,7 +463,7 @@
       }
       return amount;
     }
-    return {main,approach,foot,drive,beyond,templeRoad,crossTrail,routes,bridge,lowerBridge,buildings,heritage,temple,parking,parkedCars,
+    return {main,approach,foot,drive,beyond,templeRoad,crossTrail,routes,bridge,lowerBridge,buildings,heritage,temple,parking,parkedCars,parkedVans,
       links,zones,grade,clear,courtyard,barriers,ford,campTrail,
       sites:{pension,diner,service,info,deckInn,kiosk,pavilion,amseo,gate,eastRoom,westRoom,lecture,shrine,monument,mainHall,annex}};
   }

@@ -595,6 +595,7 @@
       a.done();
     }
     Valley.vehicles.build(interior,layout.parkedCars,signs,height);
+    Valley.starex.build(interior,layout.parkedVans,signs,height);
     const practice=Valley.practice.build(renderer,{area,material,boundedMesh,boulder,stoneColliders,trees,stairs});
     solid.push(practice.landscape);
     renderer.roadLabels=signs.texture(renderer);

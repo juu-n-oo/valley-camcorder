@@ -1,0 +1,149 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Rendering;
+namespace ValleyCamcorder
+{
+    // Opt-in integration check against the meshes and hierarchy in the baked scene.
+    public sealed class ValleyStarexReview : MonoBehaviour
+    {
+        string folder;
+        ValleyPlayer player;
+        readonly List<string> passed=new();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Attach()
+        {
+            var args=Environment.GetCommandLineArgs();var i=Array.IndexOf(args,"--valley-starex-review");
+            if(i<0||i+1>=args.Length)return;
+            var review=new GameObject("Starex integration review").AddComponent<ValleyStarexReview>();
+            review.folder=args[i+1];review.StartCoroutine(review.Check());
+        }
+        bool Require(bool value,string message)
+        {
+            if(value){passed.Add(message);Debug.Log("STAREX PASS "+message);return true;}
+            File.WriteAllText(Path.Combine(folder,"result.txt"),"FAIL "+message+"\n"+string.Join("\n",passed));
+            Debug.LogError("STAREX FAIL "+message);Exit(1);return false;
+        }
+        IEnumerator Frames(int count)
+        {
+            for(int i=0;i<count;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+        }
+        static byte Paint(ValleyFixture body)
+        {
+            var face=body.GetComponentsInChildren<MeshRenderer>().First(r=>r.sharedMaterial.GetInt("_Kind")==39);
+            return face.GetComponent<MeshFilter>().sharedMesh.colors32[0].r;
+        }
+        IEnumerator Check()
+        {
+            Directory.CreateDirectory(folder);
+#if UNITY_EDITOR
+            UnityEditor.ShaderUtil.allowAsyncCompilation=false;
+#endif
+            yield return null;yield return null;
+            player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+            yield return Frames(3);
+            var all=FindObjectsByType<ValleyFixture>();
+            var vans=all.Where(f=>f.name=="Starex body").ToArray();
+            var sonatas=all.Where(f=>f.kind=="carBody"&&f.name.StartsWith("Sonata ")).ToArray();
+            var parts=all.Where(f=>f.name.StartsWith("Starex ")).ToArray();
+            if(!Require(vans.Length==8&&sonatas.Length==22,"Eight Starex vans retain all eleven Sonatas"))yield break;
+            if(!Require(vans.Select(Paint).Distinct().Count()==2,"Separate grey and white baked paint variants"))yield break;
+            if(!Require(parts.Count(p=>p.kind=="carDoor")==24&&parts.Count(p=>p.kind=="carLock")==24,
+                "Two front doors and one right sliding door per van"))yield break;
+            if(!Require(parts.Count(p=>p.kind=="carLid")==16&&parts.Count(p=>p.kind=="carTire")==32,
+                "Bonnet, liftgate and four independent tires per van"))yield break;
+            if(!Require(parts.Where(p=>p.kind=="carLock").All(p=>p.vehicleDoors?.Length==3&&p.window),
+                "Every Starex sill tab links only its own three doors and pane"))yield break;
+            var grey=vans.OrderBy(Paint).First();var white=vans.OrderByDescending(Paint).First();
+            var facilities=FindAnyObjectByType<ValleyMapInteractions>();
+            if(!Require(facilities.UnderCarRoof(grey.transform.TransformPoint(new Vector3(0,.36f,1.7f))),
+                "Rear cabin aisle lowers the operator beneath the extended van roof"))yield break;
+            player.Warp(grey.transform.position+Vector3.up*5,0,0);
+            Capture("grey-front.png",grey,new Vector3(5.7f,3.0f,-7.2f),new Vector3(0,.96f,0),41);
+            Capture("white-front.png",white,new Vector3(5.7f,3.0f,-7.2f),new Vector3(0,.96f,0),41);
+            Physics.SyncTransforms();
+            var bumperStart=grey.transform.TransformPoint(new Vector3(0,.45f,-3));
+            if(!Require(Physics.Raycast(bumperStart,grey.transform.forward,out var bumperHit,1.3f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
+                bumperHit.collider.GetComponentInParent<ValleyFixture>()==grey,"Charcoal front bumper has a real collision surface"))yield break;
+            var tab=parts.First(p=>p.kind=="carLock"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
+            var doors=tab.vehicleDoors;
+            if(!Require(!tab.Use()&&doors.All(d=>d.locked),"Intact front glass prevents reaching the black sill lock"))yield break;
+            tab.window.Break(tab.window.Contact,false,false);
+            var before=tab.Contact;
+            if(!Require(tab.Use()&&doors.All(d=>!d.locked&&!d.opened),"Broken pane exposes one tab that unlocks this van without opening it"))yield break;
+            yield return Frames(35);
+            if(!Require(Mathf.Abs(tab.Contact.y-before.y-.027f)<.002f,"Black lock tabs lift 27 mm after unlocking"))yield break;
+            if(!Require(parts.Where(p=>p.kind=="carDoor"&&!doors.Contains(p)).All(d=>d.locked),"Other vans remain locked"))yield break;
+            var slide=doors.Single(d=>d.travel.sqrMagnitude>.5f);
+            var pane=slide.GetComponentsInChildren<ValleyFixture>().First(f=>f.kind=="glass"&&f.window==null);
+            var p0=pane.transform.position;var d0=slide.transform.position;var r0=slide.transform.rotation;
+            if(!Require(slide.Use(),"Unlocked sliding door accepts the normal use action"))yield break;
+            yield return Frames(38);
+            if(!Require(Vector3.Distance(slide.transform.position,d0)>.94f&&Quaternion.Angle(r0,slide.transform.rotation)<.1f,
+                "Right sliding door translates rearward without swinging"))yield break;
+            if(!Require(Vector3.Distance(pane.transform.position-p0,slide.transform.position-d0)<.001f,
+                "Sliding glass and interaction target follow the door"))yield break;
+            slide.Use();yield return Frames(38);
+            if(!Require(Vector3.Distance(d0,slide.transform.position)<.001f,"Sliding door closes to the exact original pose"))yield break;
+            var front=doors.First(d=>d!=slide);
+            var q0=front.transform.rotation;front.Use();yield return Frames(38);
+            if(!Require(Quaternion.Angle(q0,front.transform.rotation)>65,"Front door swings around its authored hinge"))yield break;
+            var gate=parts.Single(p=>p.name=="Starex tailgate"&&Vector3.Distance(p.transform.position,grey.transform.position)<2.9f);
+            var rear=gate.GetComponentsInChildren<ValleyFixture>().First(f=>f.name=="Starex glass tailgate");
+            var rearMesh=rear.GetComponentInChildren<MeshFilter>();
+            var rearCenter=rearMesh.sharedMesh.bounds.center;
+            var rearAt=rearMesh.transform.TransformPoint(rearCenter);
+            gate.ToyImpact(2,gate.Contact,Vector3.up);if(!Require(!gate.locked&&gate.Use(),"Impact releases the liftgate latch"))yield break;
+            yield return Frames(38);
+            if(!Require(rearMesh.transform.TransformPoint(rearCenter).y>rearAt.y+.20f&&gate.GetComponentsInChildren<ValleyFixture>().Length>=6,
+                "Liftgate carries its rear window and inner tail lights upward"))yield break;
+            Capture("open-tailgate.png",grey,new Vector3(-5.7f,2.9f,7.3f),new Vector3(0,1,0),43);
+            var hood=parts.Single(p=>p.name=="Starex hood"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
+            hood.ToyImpact(2,hood.Contact,Vector3.up);hood.Use();yield return Frames(38);
+            if(!Require(hood.opened&&Mathf.Abs(hood.pitch)>55,"Bonnet opens separately above the diesel and intercooler"))yield break;
+            Capture("open-doors.png",grey,new Vector3(-5.8f,2.9f,-6.7f),new Vector3(0,1,0),43);
+            var tire=parts.First(p=>p.kind=="carTire"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
+            tire.ToyImpact(2);yield return Frames(80);
+            if(!Require(tire.durability<=0&&parts.Where(p=>p.kind=="carTire"&&p!=tire).All(p=>p.durability>0),
+                "A punctured tire deflates without damaging the other thirty-one tires"))yield break;
+            var hit=front.GetComponentsInChildren<MeshFilter>().First(m=>m.GetComponent<MeshRenderer>().sharedMaterial.GetInt("_Kind")==39);
+            var max=hit.sharedMesh.vertices.OrderByDescending(v=>Mathf.Abs(v.x)).First();
+            var contact=hit.transform.TransformPoint(max);var incoming=(front.transform.position-contact).normalized;
+            for(int i=0;i<8;i++)front.ToyImpact(1.2f,contact,incoming);
+            var damage=front.GetComponent<ValleyVehicleDamage>();
+            if(!Require(damage&&damage.Stage>=3&&damage.MaximumDepth>.02f,"Repeated body impacts dent the struck Starex mesh"))yield break;
+            if(!Require(!white.GetComponent<ValleyVehicleDamage>(),"Shared paint meshes on another van remain undamaged"))yield break;
+            File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
+        }
+        void Capture(string name,ValleyFixture body,Vector3 eye,Vector3 target,float fieldOfView)
+        {
+            var node=new GameObject("Independent Starex review camera");var camera=node.AddComponent<Camera>();
+            camera.CopyFrom(player.view);camera.enabled=false;camera.nearClipPlane=.012f;
+            camera.fieldOfView=fieldOfView;camera.orthographic=false;camera.aspect=1100f/800;
+            var at=body.transform.TransformPoint(eye);var focus=body.transform.TransformPoint(target);
+            camera.transform.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at,Vector3.up));
+            var previous=RenderTexture.active;
+            var texture=RenderTexture.GetTemporary(1100,800,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var pixels=new Texture2D(1100,800,TextureFormat.RGBA32,false);
+            try
+            {
+                camera.rect=new Rect(0,0,1,1);
+                RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=texture});
+                RenderTexture.active=texture;pixels.ReadPixels(new Rect(0,0,1100,800),0,0);pixels.Apply();
+                File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());
+            }
+            finally {RenderTexture.active=previous;Destroy(pixels);RenderTexture.ReleaseTemporary(texture);Destroy(node);}
+        }
+        static void Exit(int code)
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.Exit(code);
+#else
+            Application.Quit(code);
+#endif
+        }
+    }
+}

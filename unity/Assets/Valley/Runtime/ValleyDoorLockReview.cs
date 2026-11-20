@@ -41,7 +41,7 @@ namespace ValleyCamcorder
             player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
             yield return Frames(3);
             var all=FindObjectsByType<ValleyFixture>();
-            var tabs=all.Where(p=>p.kind=="carLock").ToArray();
+            var tabs=all.Where(p=>p.kind=="carLock"&&p.name.StartsWith("Sonata ")).ToArray();
             if(!Require(tabs.Length==44,"All eleven cars have four handle-mounted tabs"))yield break;
             foreach(var tab in tabs)
             {
