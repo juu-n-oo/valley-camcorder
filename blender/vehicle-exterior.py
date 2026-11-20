@@ -1452,7 +1452,7 @@ def _doors_and_mirrors():
             grip={
                 "pull":pull(0,.007,.016),
                 "release":(side*.749,_belt((lo+hi)/2)-.155,hi-.16),
-                "lock":(side*.844,_belt(lo+.293)+.020,lo+.293),
+                "lock":(side*.758,_belt((lo+hi)/2)-.140,hi-.206),
             }
             ASSETS[name]["anchors"]={key:_add(at,_scale(pivot,-1)) for key,at in grip.items()}
             ASSETS[name]["anchors"]["hinge"]=pivot

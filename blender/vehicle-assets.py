@@ -381,7 +381,13 @@ def _assemble():
                 lo,_=SEDAN_DOORS[front]
                 door=anchors["sedan_door_"+_side_suffix(side,front)]
                 at=models["sedan_door_"+_side_suffix(side,front)]["anchors"]["lock"]
-                lock=empty(group,"Door lock",door,at)
+                lock=empty(group,"Handle-mounted door lock rocker",door,at)
+                lock.rotation_euler.z=pi if side>0 else 0
+                if i==0:
+                    lock.keyframe_insert(data_path="rotation_euler",index=2,frame=1)
+                    lock.rotation_euler.z-=side*.26
+                    lock.keyframe_insert(data_path="rotation_euler",index=2,frame=65)
+                    lock.rotation_euler.z=pi if side>0 else 0
                 parts(group,models["sedan_door_lock"],lock,finish)
         ash=empty(group,"Removable tray",anchors["sedan_ashtray_drawer"],models["sedan_ashtray_drawer"]["anchors"]["ashtray"])
         parts(group,models["sedan_ashtray"],ash,finish)

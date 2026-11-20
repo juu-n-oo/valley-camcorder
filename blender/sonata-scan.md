@@ -47,3 +47,15 @@ column is limited to 45 cm in depth so a hit cannot deform the opposite body
 side; both runtimes verify that the liner stays behind the crushed steel.
 The same-car interior fixtures, including seats and the engine bay, follow a
 nearby intrusion while the other parked cars retain their own mesh state.
+Interior door locks follow photograph 43845_11: a 31 x 34 mm rounded grey tab
+at the upper rear of the recessed release handle, with a thin red witness.
+There are no window-sill lock pins. The four mirrored tabs swivel together
+when a broken side pane permits unlocking; their contact points follow the
+tab and door motion.
+
+For a lock-only refresh, run Blender with --background --python
+blender/update-sonata.py, then node tools/unity/vehicle-lock-export.cjs.
+The exporter keeps all unrelated world records and packed mesh IDs intact.
+Use ValleyCamcorder.Editor.ValleySceneBuilder.RebuildLandscapeAndPlaySmoke
+with --valley-door-lock-review <folder> to verify the imported tabs while
+preserving existing project settings.

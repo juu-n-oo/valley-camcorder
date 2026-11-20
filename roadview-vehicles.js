@@ -176,8 +176,10 @@
       part(car,"glass",asset("side mirror "+side,model(m,"mirror_glass_"+key),{ray:[m.carMetal]}),
         {parent:door,door,opaqueGlass:true,hp:.25,center:local([side*1.021,.987,.70])});
     }
-    const lock=part(car,"carLock",asset("door lock",model(m,"door_lock")),{parent:door,pivot:anchors.lock,pane,door});
-    handle(lock,[0,.013,0],[.148,.115,.167],{top:true,pointing:true,action:"unlock"});
+    const rocker=Valley.blenderAssets.get("sedan_door_lock").anchors;
+    const lock=part(car,"carLock",asset("door lock",model(m,"door_lock")),
+      {parent:door,pivot:anchors.lock,pane,door,turn:side>0 ? Math.PI : 0,...opening(-side*.26)});
+    handle(lock,rocker.touch,[.070,.065,.075],{normal:rocker.normal,pointing:true,action:"unlock"});
     const inner=part(car,"carHandle",null,{parent:door,door,pane});
     handle(inner,anchors.release,[.059,.084,.126],
       {normal:[-side,0,0],action:"door"});
@@ -313,6 +315,8 @@
     const {car,action}=item;
     if(action==="unlock") {
       car.locked=false;
+      for(const tab of car.parts) if(tab.kind==="carLock") tab.on=true;
+      car.moving=true;
       return "switch";
     }
     if((action==="door" && car.locked) || (action==="lid" && item.latch<1)) return null;

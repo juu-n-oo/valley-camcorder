@@ -365,6 +365,7 @@ namespace ValleyCamcorder
             var across=enabled ? item.transform.right : view.right;
             mainChain.Drive(view,anchor+across*wide,handle ? .91f : swim && !enabled ? .40f : grasp,
                 handle ? tool.Draw : swim && !enabled ? 1 : progress,dt,enabled || handle || swim,main,handle ? tool.Trigger : -1);
+            if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
             if(handle && tool.SupportHand is ValleyHandContact support)
                 supportChain.Drive(view,support.Point,tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
             else if(!enabled && swim)

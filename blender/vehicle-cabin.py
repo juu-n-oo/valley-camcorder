@@ -119,7 +119,6 @@ def _door_card(name,side,front,lo,hi):
     _bezel(name,"plain","Recessed release cup",handle,release,[(.83,.008),(.79,.014)],SEDAN_BLACK,True)
     _bezel(name,"carLeather","Interior pull trigger",_elliptic(.091,.022,.49,24),
            lambda u,v,d:release(u,v-.007,d),[(1,.018),(1,.024),(.78,.033)],rgb(0x939084),True)
-    _pill(name,"carLens","Red lock witness",release(.036,.019,.024),.017,.008,.003,rgb(0xac483a),"x")
 
     lip=[map_pocket((blend(-.332,.251,t)+.045)*.62+.090,
                     (-.025+.043*(2*t-1)**4)*.72,.048) for t in _range(36)]
@@ -991,6 +990,18 @@ def _cabin_storage():
                [(-.44,-.20),(.37,-.20),(.37,-.04),(-.44,-.04)],.017,.015,DASH_MARK,.00055,True)
     _line_mark(name,"Lighter smoke pictogram",lighter,[(.34,.041),(.15,.15),(.24,.33),(.21,.45)],
                .016,.013,DASH_MARK,.00052)
+    _door_lock_model()
+
+
+def _door_lock_model():
+    """Small grey tab at the upper rear of the release cup, photograph 43845_11."""
     name=_sedan_asset("door_lock")
-    _pill(name,"plain","Domed lock button",(0,-.007,0),.032,.076,.032,SEDAN_BLACK,"y",.51)
-    _pill(name,"carLens","Visible lock dot",(0,.008,-.008),.015,.026,.005,rgb(0x974c3b),"y",.60)
+    _pill(name,"plain","Shadow around handle-mounted lock rocker",(.001,0,0),
+          .031,.034,.004,rgb(0x343932),"x",.46)
+    _pill(name,"carLeather","Raised grey lock rocker above interior release",(.010,.001,0),
+          .027,.030,.018,rgb(0x96978a),"x",.50)
+    _pill(name,"carLens","Narrow red lock-state witness on top edge",(.010,.016,-.002),
+          .009,.0015,.002,rgb(0xa54d40),"x",.48)
+    ASSETS[name]["anchors"]={"touch":(.020,.002,0),"normal":(1,0,0)}
+    ASSETS[name]["dimensions"]={"width":.031,"height":.034,"depth":.021}
+    ASSETS[name]["source"]={"reference":"43845_11_img.jpg","form":"grey handle-mounted lock rocker; thin red witness only"}

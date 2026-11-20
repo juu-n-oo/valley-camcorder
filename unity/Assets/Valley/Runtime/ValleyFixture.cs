@@ -114,7 +114,12 @@ namespace ValleyCamcorder
             if (kind=="carLock")
             {
                 if(vehicleDoors==null) return false;
-                foreach(var door in vehicleDoors)door.locked=false;
+                foreach(var door in vehicleDoors)
+                {
+                    door.locked=false;
+                    foreach(var tab in door.GetComponentsInChildren<ValleyFixture>(true))
+                        if(tab.kind=="carLock") tab.opened=true;
+                }
             }
             else if (kind=="carHandle" && relatedDoor) relatedDoor.opened=!relatedDoor.opened;
             else if (kind=="burner")
