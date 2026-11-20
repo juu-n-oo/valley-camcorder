@@ -31,7 +31,7 @@ Unity Hub에서 이 `unity` 폴더를 추가하고 **Unity 6000.6.9f1**로 엽�
 
 ## 편집과 내보내기
 
-- Unity에서 씬의 지형, 숲, 도로와 시설, 상호작용 개체, 카메라를 편집합니다. 씬의 이동 가능 영역은 기존 지도 외곽선과 도로 차단점에서 가져옵니다. 원경에는 계곡 양쪽의 능선과 물길을 이어 붙였습니다.
+- Unity에서 씬의 지형, 숲, 도로와 시설, 상호작용 개체, 카메라를 편집합니다. 기존 지도 외곽선과 도로 차단점은 전투 구역입니다. 바깥 지면으로 이동할 수 있지만 10초 안에 복귀해야 합니다. 화면 중앙에 원본 캠코더 글꼴로 RETURN TO THE COMBAT AREA와 남은 시간이 표시되고, 기한이 지나면 되감기를 거쳐 복귀합니다. 자전거 탑승 중에도 적용됩니다.
 - [Blender 원본](../blender/valley-assets.blend)에는 계곡의 암반과 건축 재질, 숙소 시설, 소나타, 야영 식기, 손 리그가 있습니다. 손 모델은 다음 명령으로 다시 내보냅니다. 다른 모델도 `-- --collection "컬렉션 이름"`을 붙여 FBX로 가져올 수 있습니다.
 
 ```powershell
@@ -45,6 +45,7 @@ npm --prefix tools/unity install
 npm --prefix tools/unity run export
 ```
 
+- 2026년 5월 원본 영상과 숲 사진에서 추출한 재질은 `assets/reference-terrain`에 있고, 나무 세 종류·마모된 보도블록 네 종류는 `blender/reference-forest.blend`에서 편집합니다. 사진으로 보이지 않는 형태는 참고 숲의 수형에 맞춰 모델링했습니다. 참고 프레임은 Blender 파일에 함께 보존됩니다. `blender --background --python blender/reference-forest.py -- --packed-references`로 임시 원본 파일 없이 재생성한 뒤 위 export 명령을 실행합니다. `node tools/unity/rebuild-landscape.cjs`로 사용자 프로젝트 설정을 유지하며 씬을 갱신합니다. 이 명령은 Unity에서 새 장면을 저장하고, 편집기가 종료되어 파일 매핑이 해제된 뒤 원래 GUID를 유지하며 반영합니다. `--smoke`를 붙이면 현재 지형과 전투 구역을 실제 플레이로 검증한 후 반영합니다.
 - 자전거의 편집 원본은 `blender/bicycle.blend`이며, 제공된 스캔 세 개를 숨겨진 참고 컬렉션에 보존했습니다. `node tools/unity/bicycle-export.cjs`는 지도 전체를 재생성하지 않고 자전거 데이터만 갱신합니다.
 - 여성 손·미니카·발사기 마감은 `blender/weapon-hands-minicars.blend`와 해당 Python 레시피를 사용합니다. `node tools/weapon-assets.cjs`로 다시 만들고 `node tools/unity/gear-export.cjs`로 장전 포즈를 갱신합니다. 원본 여성 손 파일은 그대로 보존합니다.
 - 장비 포즈만 갱신할 때는 `node tools/unity/gear-export.cjs`를 사용합니다. 설비 연결과 지면별 발소리 분류만 갱신할 때는 `node tools/unity/export.cjs --interactions`를 사용합니다. `npm --prefix tools/unity run sounds`는 웹판의 Web Audio 합성 효과음을 Unity 오디오로 변환합니다. Playwright Chromium을 설치하거나 `VALLEY_CHROMIUM`에 설치된 Chromium 실행 파일을 지정할 수 있습니다.

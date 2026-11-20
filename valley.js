@@ -316,6 +316,21 @@
   }
 
   function tree(rng, bark, leaves, x, z, y, h, dense, woodColliders, recordTree) {
+    if(globalThis.ValleyBlenderModels?.reference_broadleaf_0){
+      const variant=Math.floor(rng()*3),model=Valley.blenderAssets.get("reference_broadleaf_"+variant);
+      const angle=rng()*Math.PI*2,width=.85+rng()*.28,root=[x,y-.035,z];
+      const matrix=Valley.transform(root,0,angle,0,h);
+      for(const i of [0,2,8,10])matrix[i]*=width;
+      const tint=[.92+rng()*.13,.94+rng()*.10,.91+rng()*.13];
+      for(const part of model.parts)Valley.blenderAssets.append(part.slot==="leaves"?leaves:bark,part.shape,matrix,tint);
+      const radius=h*.024*width,tip=[x+h*.018,y+h*.52,z-h*.015];
+      if(woodColliders){
+        const proxy=new Builder();proxy.cylinder([x,y-.08,z],tip,radius,radius*.56,[1,1,1],7,false);
+        woodColliders.push(meshCollider(proxy,0));
+      }
+      recordTree(x,y,z,h,tip[0]-x,tip[2]-z,{root,tip,base:radius,end:radius*.56,sides:7});
+      return radius;
+    }
     const radius = h*(.013+rng()*.010);
     const leanX = (rng()-.5)*h*.19, leanZ = (rng()-.5)*h*.16;
     const trunk = rgb(rng()<.5 ? 0xadad9d : 0xbab6a7);
@@ -359,10 +374,10 @@
     return radius;
   }
 
-  function sceneryTiles() {
+  function sceneryTiles(cellSize=28) {
     const tiles=new Map();
     function tileAt(x,z) {
-      const key=`${Math.floor(x/28)},${Math.floor(z/28)}`;
+      const key=`${Math.floor(x/cellSize)},${Math.floor(z/cellSize)}`;
       if(!tiles.has(key)) tiles.set(key,{stems:new Builder(),crowns:new Builder(),grass:new Builder(),litter:new Builder(),stone:new Builder()});
       return tiles.get(key);
     }
@@ -379,39 +394,32 @@
     return {tileAt,buildMeshes};
   }
 
-  function upland(renderer,rng,patches,recordTree) {
-    const {tileAt,buildMeshes}=sceneryTiles();
-    for (const [x0,x1,z0,z1,step] of [
-      [-80,80,-327,-76,3.4],[-166,170,-428,-327,5.8],[-206,214,-501,-428,7.0],
-      [-184,-80,-327,122,5.3],[80,189,-327,122,5.3],
-      [-91,89,52,260,3.4],[-105,102,260,485,3.9],[-184,189,485,633,5.7],
-      [-167,-91,122,485,5.7],[89,169,122,485,5.7]
-    ]) {
-      for (let z=z0;z<z1;z+=step) for (let x=x0;x<x1;x+=step) {
-        const pz=(z+rng()*step)*mapScale,px=center(pz)+(x+rng()*step)*mapScale;
-        const y=height(px,pz),s=shore(px,pz);
-        if (y<.14 || (s<1.28 && y<.92) || trail.clear(px,pz,.98)) continue;
-        const downstream = pz >= 52;
-        const patch = (downstream ? .76 : .65)+.17*Math.sin(px*.13+pz*.065)+.13*Math.cos(pz*.28-px*.09);
-        if (rng()>patch+.21) continue;
-        const {stems,crowns}=tileAt(px,pz);
-        const h=mix(3.05,9.3,rng()**.75)*mix(1,.81,smooth(50,126,y));
-        if (step<3.8 && y<(downstream ? 5 : 13)) {
-          tree(rng,stems,crowns,px,pz,y-.18,h,false,null,recordTree);
-        } else {
-          const wide=h*mix(.88,downstream ? 1.39 : 1.22,rng()), angle=rng()*6.283;
-          const warmth=.5+.5*Math.sin(px*.23+pz*.17);
-          const tint=times([mix(.69,.92,warmth),.94,mix(.84,.65,warmth)],mix(.78,1.18,rng()));
-          if(pz>-356*mapScale && pz<546) {
-            const root=[px,y-.75,pz], tip=[px+.15,y+h*.78,pz], base=h*.018, end=h*.008;
-            stems.cylinder(root,tip,base,end,rgb(0xa39b86),4,false);
-            recordTree(px,y,pz,h,.15,0,{root,tip,base,end,sides:4});
-          }
-          const at=[px,y+h*.63-.38,pz];
-          canopy(crowns,at,wide,h*.81,angle,tint,h*.09);
-          canopy(crowns,at,wide*.95,h*.78,angle+1.57,tint,-h*.09);
-          canopy(crowns,[px+.33,y+h*.91-.38,pz-.25],wide*.74,h*.57,angle+.78,times(tint,1.12),h*.20);
-        }
+  function upland(renderer,rng,patches,recordTree,woodColliders) {
+    const {tileAt,buildMeshes}=sceneryTiles(56);
+    // Continuous world-space coverage prevents rectangular bands of bare mountains.
+    const spacing=8.6*mapScale;
+    for(let z=-495*mapScale;z<650*mapScale;z+=spacing)for(let x=-615*mapScale;x<440*mapScale;x+=spacing){
+      const pz=z+(rng()-.5)*spacing*.84,px=x+(rng()-.5)*spacing*.84;
+      const y=height(px,pz),s=shore(px,pz);
+      if(y<.16||(s<1.45&&y<.94)||trail.clear(px,pz,1.2))continue;
+      const core=pz>-130*mapScale&&pz<82*mapScale&&Math.abs(px-center(pz))<65*mapScale&&y<13;
+      if(core||rng()<.07)continue;
+      const {stems,crowns}=tileAt(px,pz),h=mix(7.2,16.7,rng()**.68)*mix(1,.9,smooth(75,150,y));
+      const near=(y<28&&Math.abs(px-center(pz))<130&&pz>-390&&pz<650)||Math.hypot(px-trail.temple.x,pz-trail.temple.z)<145;
+      if(near)tree(rng,stems,crowns,px,pz,y,h,false,Valley.roadLayout.within(px,pz)?woodColliders:null,recordTree);
+      else{
+        const root=[px,y-.16,pz],tip=[px+.1,y+h*.62,pz-.11],base=h*.021;
+        stems.cylinder(root,tip,base,base*.42,[.91,.93,.89],5,false);
+        const tint=times([.92,.99,.88],mix(.82,1.08,rng())),a=rng()*Math.PI*2;
+        canopy(crowns,[px,y+h*.72,pz],h*.88,h*.60,a,tint,h*.14);
+        canopy(crowns,[px+.18,y+h*.70,pz-.21],h*.83,h*.58,a+1.57,tint,-h*.14);
+        canopy(crowns,[px-.25,y+h*.93,pz+.13],h*.66,h*.42,a+.74,tint,h*.20);
+        recordTree(px,y,pz,h,.1,-.11,{root,tip,base,end:base*.42,sides:5});
+      }
+      if(rng()<.25&&y<75){
+        const angle=rng()*Math.PI*2,size=mix(1.2,2.8,rng()),at=[px+.7,y+.65,pz-.4];
+        canopy(crowns,at,size*1.7,size,angle,[.88,.98,.86],size*.23);
+        canopy(crowns,at,size*1.6,size,angle+1.53,[.89,.97,.85],-size*.23);
       }
     }
 
@@ -702,8 +710,9 @@
     const concrete = new Builder(), wood = new Builder();
     const {tileAt,buildMeshes}=sceneryTiles();
     const blocks = [], colliders = [], woodColliders = [], patches=new Map();
-    const fireTrees=[], buildingAreas=trail.buildings.map(({x,z,w,d})=>[x,z,(Math.hypot(w,d)*.5+21)**2]);
+    const forestTrees=[],fireTrees=[], buildingAreas=trail.buildings.map(({x,z,w,d})=>[x,z,(Math.hypot(w,d)*.5+21)**2]);
     function recordTree(x,y,z,height,leanX,leanZ,trunk) {
+      forestTrees.push({x,y,z,height});
       if(buildingAreas.some(([cx,cz,radius])=>(x-cx)**2+(z-cz)**2<radius)) fireTrees.push({at:[x,y,z],height,leanX,leanZ,trunk});
     }
     const ledges = rocks(rng,tileAt,blocks,colliders);
@@ -722,7 +731,7 @@
     });
     const land=landscape(blocks,camp.shadows);
     const distantRng=random(814032);
-    const uplandMeshes=upland(renderer,distantRng,patches,recordTree);
+    const uplandMeshes=upland(renderer,distantRng,patches,recordTree,woodColliders);
     upstreamRocks(distantRng,tileAt);
     streamBed(shoreRng,tileAt);
     for (const [z,offset] of [[-5,-2.8],[-15,-3.9],[-24,-2.3],[-38,-3.1],[-53,-1.7]]) {
@@ -731,6 +740,7 @@
       concrete.cylinder([x,-.022,z],[x,.024,z],.094,.096,rgb(0x909da0),12,false);
     }
     return {
+      forestTrees,
       solid: [...terrainMeshes(renderer,land),...buildMeshes(renderer),boundedMesh(renderer,concrete,0),boundedMesh(renderer,wood,13),
         ...uplandMeshes,...road.solid],
       water:waterMeshes(renderer),
@@ -803,9 +813,9 @@
   }
 
   function walkFloor(world, x, z, feet, rise, clearance = 1.63) {
-    if (!within(x,z) || !Valley.roadview.walkable(world.road,x,z,feet,rise,clearance)) return null;
+    if (!Valley.roadLayout.explorable(x,z) || !Valley.roadview.walkable(world.road,x,z,feet,rise,clearance)) return null;
     const bed = height(x,z), reach = feet+rise;
-    if (bed > 25 || bed > reach) return null;
+    if (bed > reach) return null;
     if (world.obstacles.some(b => !b.owner?.tipped && feet < b.top-.14 &&
       ((x-b.x)/(b.rx+.24))**2+((z-b.z)/(b.rz+.24))**2 < 1)) return null;
     const floor = solidHeight(world,x,z,bed,reach);

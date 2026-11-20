@@ -29,7 +29,7 @@
 
   function build(renderer,layout,env) {
     const {height,bank,boundedMesh,boulder,trees,stoneColliders}=env;
-    const rng=random(906143), solid=[], glass=[], cells=new Map(), routeStepBanks=new Map(), signs=Valley.roadSigns.create();
+    const finishes={vergeSegments:0,brokenPavers:0},rng=random(906143), solid=[], glass=[], cells=new Map(), routeStepBanks=new Map(), signs=Valley.roadSigns.create();
     function collider(x,y,z,dimensions,yaw,kind,hit=kind,margin=0,stair=0,stepBank) {
       const volume=boxAt([x,y,z],dimensions,yaw,kind,hit);
       const {c,s,hx,hz}=volume,rx=Math.abs(c)*hx+Math.abs(s)*hz+margin,rz=Math.abs(s)*hx+Math.abs(c)*hz+margin;
@@ -88,6 +88,36 @@
       };
     }
 
+    function verge(part,a,b,side,station){
+      const burial=q=>.5+.5*Math.sin(station*.19+q.x*.11+side*1.7)*Math.cos(q.z*.081+side);
+      const ground=(q,d)=>height(q.x+q.nx*d,q.z+q.nz*d);
+      const point=(q,outer)=>{
+        const soil=burial(q),offset=side*(q.half+(outer?.67+.24*Math.sin(q.z*.27+q.x*.19):.10-soil*.15));
+        return [q.x+q.nx*offset,outer?ground(q,offset)+.016:q.y-.037+soil*.081,q.z+q.nz*offset];
+      };
+      if(Math.abs(ground(a,side*(a.half+.4))-a.y)>.55||Math.abs(ground(b,side*(b.half+.4))-b.y)>.55)return;
+      const a0=point(a,false),b0=point(b,false),a1=point(a,true),b1=point(b,true);
+      const points=side>0?[a0,b0,b1,a1]:[a1,b1,b0,a0];
+      part.quad(1,points,[.96,.97,.93],side>0?[[.36,0],[.36,0],[.94,0],[.94,0]]:[[.94,0],[.94,0],[.36,0],[.36,0]]);
+      finishes.vergeSegments++;
+    }
+    function wornEnd(route,end){
+      if(!globalThis.ValleyBlenderModels?.reference_paver_0)return;
+      const q=route.at(end),before=route.at(end===route.max?end-.35:end+.35);
+      let dx=q.x-before.x,dz=q.z-before.z,length=Math.hypot(dx,dz);dx/=length;dz/=length;
+      const part=area();
+      for(let row=0;row<9;row++)for(let across=-q.half;across<=q.half;across+=.27){
+        if(rng()<row*.105)continue;
+        const distance=.1+row*.26+(rng()-.5)*.12;
+        const x=q.x+dx*distance+q.nx*across,z=q.z+dz*distance+q.nz*across;
+        const y=height(x,z);if(Math.abs(y-q.y)>.38)continue;
+        part.blender("reference_paver_"+Math.floor(rng()*4),[x,Math.max(y+.004,q.y-.026-row*.006),z],
+          {turn:Math.atan2(dx,dz)+(rng()-.5)*.27,pitch:(rng()-.5)*.09,scale:[.93,.7+rng()*.4,.95]});
+        finishes.brokenPavers++;
+      }
+      part.done();
+    }
+
     function routeMesh(route,mat) {
       routeStepBanks.set(route,mat===material.paving ? "outdoorStone" : mat===material.asphalt ? "asphalt" : "dirtLeaf");
       let distance=0;
@@ -100,15 +130,23 @@
           distance+=Math.hypot(b.x-a.x,b.z-a.z);
           const uv=[[-a.half,v],[-b.half,distance],[b.half,distance],[a.half,v]];
           const tint=.96+.045*Math.cos(v*.38)*Math.sin(v*.91);
+          const dirt=.32+.08*Math.sin(v*.25);
           part.quad(mat,[edge(a,-a.half),edge(b,-b.half),edge(b,b.half),edge(a,a.half)],
-            times(mat===material.asphalt ? rgb(0x929187) : rgb(0xb4a899),tint),uv);
-          if(mat===material.paving) for(const side of [-1,1]) {
-            const v=a.half*side, w=v+side*.13;
-            const a0=edge(a,v,.034),b0=edge(b,v,.034);
-            const a1=edge(a,w,.034),b1=edge(b,w,.034);
-            part.quad(material.plaster,side<0 ? [a1,b1,b0,a0] : [a0,b0,b1,a1],cream);
-            part.quad(material.plaster,side<0 ? [a1,b1,edge(b,w,-.038),edge(a,w,-.038)]
-              : [b1,a1,edge(a,w,-.038),edge(b,w,-.038)],cutStone);
+            mat===1 ? [.97,.98,.95] : times(mat===material.asphalt ? rgb(0x929187) : rgb(0xb4a899),tint),
+            mat===1 ? [[dirt,0],[dirt,0],[dirt,0],[dirt,0]] : uv);
+          for(const side of [-1,1]){
+            if(mat===material.paving){
+              const v=a.half*side,w=v+side*.13;
+              const wear=.5+.5*Math.sin(v*.31+a.x*.11+a.z*.19+side*1.7);
+              const lift=.034-wear*.024;
+              const a0=edge(a,v,lift),b0=edge(b,v,lift),a1=edge(a,w,lift),b1=edge(b,w,lift);
+              if(wear<.93){
+                part.quad(material.plaster,side<0?[a1,b1,b0,a0]:[a0,b0,b1,a1],cream);
+                part.quad(material.plaster,side<0?[a1,b1,edge(b,w,-.046),edge(a,w,-.046)]
+                  :[b1,a1,edge(a,w,-.046),edge(b,w,-.046)],cutStone);
+              }
+            }
+            verge(part,a,b,side,v);
           }
         }
         part.done();
@@ -126,6 +164,13 @@
         a.quad(mat,[[-h,y0,z0],[-h,y1,z1],[h,y1,z1],[h,y0,z0]],rgb(0x9e9886),[[-h,z0],[-h,z1],[h,z1],[h,z0]]);
       }
       a.done();
+      if(link.kind==="stone"){
+        const direction={x:link.s,z:link.c},ends=[
+          {x:link.x-direction.x*link.len*.5,z:link.z-direction.z*link.len*.5,y:link.y0},
+          {x:link.x+direction.x*link.len*.5,z:link.z+direction.z*link.len*.5,y:link.y1}];
+        const route={min:0,max:link.len,at:t=>({...ends[0],x:ends[0].x+direction.x*t,z:ends[0].z+direction.z*t,y:mix(link.y0,link.y1,t/link.len),nx:link.c,nz:-link.s,half:link.half})};
+        wornEnd(route,0);wornEnd(route,link.len);
+      }
     }
 
     function bridge({x,z,y,half,yaw,span},lower=false) {
@@ -518,7 +563,9 @@
     routeMesh(layout.drive,material.asphalt);
     routeMesh(layout.beyond,material.paving);
     routeMesh(layout.templeRoad,material.asphalt);
-    routeMesh(layout.crossTrail,material.plaster);
+    routeMesh(layout.crossTrail,1);
+    wornEnd(layout.crossTrail,layout.crossTrail.min);wornEnd(layout.crossTrail,layout.crossTrail.max);
+    wornEnd(layout.foot,layout.foot.max);wornEnd(layout.beyond,layout.beyond.max);
     for(const link of layout.links) if(link.kind!=="foundation" && link.kind!=="ford") linkMesh(link);
     bridge(layout.bridge);
     bridge(layout.lowerBridge,true);
@@ -551,7 +598,7 @@
     const practice=Valley.practice.build(renderer,{area,material,boundedMesh,boulder,stoneColliders,trees,stairs});
     solid.push(practice.landscape);
     renderer.roadLabels=signs.texture(renderer);
-    return {solid,glass,cells,layout,practice,interior,services,routeStepBanks};
+    return {finishes,solid,glass,cells,layout,practice,interior,services,routeStepBanks};
   }
 
   function walkable(road,x,z,feet,rise,clearance) {

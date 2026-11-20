@@ -389,11 +389,11 @@ namespace ValleyCamcorder
             var wanted=(transform.right*input.x+transform.forward*forward)*speed;
             moveVelocity=Vector3.Lerp(moveVelocity,wanted,1-Mathf.Exp(-dt*(Swimming ? 8.1f : body.isGrounded ? 13.5f : 4.7f)));
             var motion=moveVelocity*dt;
-            if(!world.Map.Walkable(at+motion))
+            if(!world.Map.Explorable(at+motion))
             {
-                if(!world.Map.Walkable(at+Vector3.right*motion.x)) motion.x=0;
-                if(!world.Map.Walkable(at+Vector3.forward*motion.z)) motion.z=0;
-                if(!world.Map.Walkable(at+motion)) motion=Vector3.zero;
+                if(!world.Map.Explorable(at+Vector3.right*motion.x)) motion.x=0;
+                if(!world.Map.Explorable(at+Vector3.forward*motion.z)) motion.z=0;
+                if(!world.Map.Explorable(at+motion)) motion=Vector3.zero;
             }
             if(!Facilities.CanEnterTent(at,at+motion,height-.10f,crouch))
             {

@@ -9,7 +9,7 @@ namespace ValleyCamcorder
         public Camera view;
         public ValleyPlayer player;
         public GameObject exterior;
-        GUIStyle text,stamp,title,button;
+        GUIStyle text,stamp,title,button,boundaryText,boundaryNumber;
         Font tapeFont;
         UniversalRenderPipelineAsset pipeline;
         float baseScale,measured,recovery;
@@ -157,11 +157,21 @@ namespace ValleyCamcorder
             Label(d,"AUG 18 '01",stamp);
             d.y+=height*.051f;
             Label(d,TapeClock(seconds),stamp);
-            if(gear.ShowReticle && !player.Rewinding && !player.Incapacitated)
+            CombatWarning(frame);
+            if(gear.ShowReticle && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
             {
                 var offset=gear.ReticleOffset;
                 Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height);
             }
+        }
+
+        void CombatWarning(Rect frame)
+        {
+            if(!player.PlaybackStarted||player.Health<=0||!player.CombatBoundary.Active)return;
+            var h=frame.height;var box=new Rect(frame.center.x-frame.width*.35f,frame.center.y-h*.12f,frame.width*.70f,h*.24f);
+            Fill(box,navy);
+            Label(new Rect(box.x,box.y+h*.015f,box.width,h*.065f),"RETURN TO THE COMBAT AREA",boundaryText);
+            Label(new Rect(box.x,box.y+h*.080f,box.width,h*.14f),player.CombatBoundary.Seconds.ToString(),boundaryNumber);
         }
 
         internal static string TapeClock(int seconds)
@@ -179,6 +189,8 @@ namespace ValleyCamcorder
                 text=new GUIStyle(GUI.skin.label) {font=tapeFont,alignment=TextAnchor.MiddleLeft};
                 stamp=new GUIStyle(text) {alignment=TextAnchor.MiddleRight};
                 title=new GUIStyle(text);
+                boundaryText=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
+                boundaryNumber=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
                 button=new GUIStyle(GUI.skin.button) {font=tapeFont};
             }
             text.normal.textColor=stamp.normal.textColor=title.normal.textColor=paper;
@@ -186,6 +198,8 @@ namespace ValleyCamcorder
             button.fontSize=Mathf.RoundToInt(height*.024f);
             stamp.fontSize=Mathf.RoundToInt(height*.040f);
             title.fontSize=Mathf.RoundToInt(height*.102f);
+            boundaryText.fontSize=Mathf.RoundToInt(height*.030f);boundaryNumber.fontSize=Mathf.RoundToInt(height*.100f);
+            boundaryText.normal.textColor=boundaryNumber.normal.textColor=paper;
         }
 
         void Menu(Rect frame)

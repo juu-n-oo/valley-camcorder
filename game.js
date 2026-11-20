@@ -28,6 +28,8 @@
   const location = document.querySelector("#location");
   const caption = document.querySelector("#caption");
   const interaction = document.querySelector("#interaction");
+  const combatWarning=document.querySelector("#combat-warning"),combatSeconds=document.querySelector("#combat-seconds");
+  const combatBoundary=new Valley.CombatBoundary();
   const resupply = document.querySelector("#resupply");
   const supplyStatus = document.querySelector("#resupply-status");
   const supplyPercent = document.querySelector("#resupply-percent");
@@ -2802,6 +2804,7 @@
   }
 
   function respawn() {
+    combatBoundary.reset();combatWarning.hidden=true;
     audio.stopRewind();
     const floor=terrain.solidHeight(map,spawn.x,spawn.z);
     for(const gear of launchers) {
@@ -3604,6 +3607,17 @@
     return rippleData.subarray(0,ripples.length*4);
   }
 
+  function updateCombatBoundary(dt,aspect) {
+    const expired=combatBoundary.step(dt,Valley.roadLayout.within(player.x,player.z),player.health>0&&!death);
+    combatWarning.hidden=!combatBoundary.active;combatSeconds.textContent=String(combatBoundary.seconds);
+    if(!expired)return;
+    takeDamage(maxHealth);keys.clear();stopSupply();stopLauncher();hands.interrupt();
+    handToss=knockdown=null;
+    if(bicycle?.riding){bicycle.sim.dismount();bicycle.stop();}
+    if(player.seat)player.seat.occupied=false;player.seat=null;
+    startRewind();
+  }
+
   function updateGame(dt,aspect) {
     elapsed+=dt;
     let exertion=0;
@@ -3682,7 +3696,7 @@
     }
     // Once paused, keep the tape image and the simulation at the same instant.
     if (playing || !started) sceneTime += dt;
-    if (playing) updateGame(dt,aspect);
+    if (playing) {updateGame(dt,aspect);updateCombatBoundary(wall,aspect);}
     else props.tick(map,0,sceneTime,packRipples());
     const inWorld = shots.map(s => ({
       mesh: toy.cars[s.index],
@@ -3794,9 +3808,11 @@
         gear.prop.picked=true;
         map.props.push(gear.prop);
       }
-      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")){
+      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("terrainReview")){
         globalThis.ValleyBicycleReview={
-          bicycle,player,show,
+          bicycle,player,show,map,terrain,
+          boundaryState(){return {active:combatBoundary.active,seconds:combatBoundary.seconds,elapsed:combatBoundary.elapsed,health:player.health,hidden:combatWarning.hidden};},
+          warp(x,z){const y=terrain.height(x,z);Object.assign(player,{x,z,feet:y,viewBase:y,ground:y,vx:0,vy:0,vz:0});},
           weaponState(){return {female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},
           rewind(){if(bicycle.riding)bicycle.sim.dismount();player.health=0;startRewind();},
           rewindState(){return {phase:death?.phase??null,age:death?.age??0,health:player.health,duration:audio.rewindDuration,playing:audio.rewindPlaying,complete:audio.rewindComplete,rate:audio.rewindPlayback?.source?.playbackRate.value??1,loop:audio.rewindPlayback?.source?.loop??false};},

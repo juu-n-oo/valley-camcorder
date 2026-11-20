@@ -65,9 +65,16 @@ function meshId(mesh) {
 const meshIds = list => list.map(meshId).filter(id=>id>=0);
 const pos = list => Array.from(list, value=>Math.round(value*100000)/100000);
 const matrix = item => pos(item.matrix);
+console.time("Reference landscape capture");
 const world = V.world.build(renderer);
+console.timeEnd("Reference landscape capture");
 const layout = world.road.layout;
 console.log("World geometry captured. Preparing facilities and collisions.");
+console.log("Reference woodland:",world.forestTrees?.length,"trees; path finishes:",JSON.stringify(world.road.finishes));
+if(process.env.VALLEY_LANDSCAPE_REPORT){
+  const report=path.resolve(process.env.VALLEY_LANDSCAPE_REPORT);fs.mkdirSync(path.dirname(report),{recursive:true});
+  fs.writeFileSync(report,JSON.stringify({trees:world.forestTrees,finishes:world.road.finishes,temple:world.road.layout.temple,bounds:V.roadLayout.bounds}));
+}
 
 const objects = [];
 const owners = new Map();
@@ -155,6 +162,7 @@ const bicycleGeometry=V.bicycle.geometry(renderer);
 const bicycle={at:pos(bicyclePlace.at),yaw:bicyclePlace.yaw,parts:Object.entries(V.bicycle.definitions()).map(([key,d])=>({key,kind:d.kind,parent:d.parent,at:d.at,hp:d.hp,meshes:meshIds(bicycleGeometry[key])}))};
 const data={
   bicycle,
+  landscape:{reference:"Original May 2026 footage",trees:world.forestTrees?.length??0,verges:world.road.finishes?.vergeSegments??0,brokenPavers:world.road.finishes?.brokenPavers??0},
   format:1, solids, water, glass, stone, trunks, objects, boxes, launcher, sleeve, rangeTargets, targetFaces,
   spawn:[spawn.x,V.world.height(spawn.x,spawn.z),spawn.z,spawn.yaw,spawn.pitch],
   rangeSpawn:[V.practice.spawn.x,V.practice.height(V.practice.spawn.x,V.practice.spawn.z),V.practice.spawn.z],

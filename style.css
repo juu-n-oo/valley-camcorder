@@ -293,3 +293,7 @@ kbd { display: inline-block; border: 1px solid #9e9cf4; background: var(--deep-b
 @media (max-height: 560px) and (min-aspect-ratio: 6/5) {
   .menu { padding-block: 10cqh 5cqh; }
 }
+
+.combat-warning {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:88%;text-align:center;font-size:clamp(12px,2.7cqh,29px);padding:.8em 1.25em;pointer-events:none;z-index:5;}
+.combat-warning strong {display:block;margin-top:.12em;font:inherit;font-size:clamp(40px,9cqh,96px);line-height:1.25;}
+.combat-warning[hidden] {display:none;}

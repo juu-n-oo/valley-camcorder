@@ -9,15 +9,18 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="textures.js"></script>
   <script defer src="location-textures.js"></script>
+  <script defer src="reference-terrain-textures.js"></script>
   <script defer src="camcorder-surfaces.js"></script>
   <script defer src="render.js"></script>
   <script defer src="blender-models.js"></script>
+  <script defer src="reference-forest-models.js"></script>
   <script defer src="blender-assets.js"></script>
   <script defer src="animation.js"></script>
   <script defer src="character.js"></script>
   <script defer src="character-gltf.js"></script>
   <script defer src="character-fixture.js"></script>
   <script defer src="roadview-layout.js"></script>
+  <script defer src="combat-boundary.js"></script>
   <script defer src="roadview-signs.js"></script>
   <script defer src="roadview-interiors.js"></script>
   <script defer src="roadview-suites.js"></script>
@@ -113,6 +116,9 @@
     </section>
 
     <div class="play-hud">
+      <div id="combat-warning" class="combat-warning osd" role="alert" hidden>
+        <span>RETURN TO THE COMBAT AREA</span><strong id="combat-seconds">10</strong>
+      </div>
       <div class="resupply osd" id="resupply" hidden>
         <div class="status-row"><span id="resupply-status">RESUPPLYING</span><b id="resupply-percent">00%</b></div>
         <div id="resupply-meter" class="health-meter" role="progressbar" aria-label="Resupply progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

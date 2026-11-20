@@ -18,6 +18,13 @@ namespace ValleyCamcorder.Editor
         const string Generated=Root+"/Generated";
         const string ScenePath=Root+"/Scenes/HwayangValley.unity";
         const int PlayerLayer=2;
+        static bool preserveProjectSettings;
+        static string importedScenePath;
+        public static void CreateLandscape()
+        {
+            preserveProjectSettings=true;
+            try { Create(); } finally { preserveProjectSettings=false; }
+        }
 
         sealed class Assembly
         {
@@ -39,10 +46,11 @@ namespace ValleyCamcorder.Editor
             Directory.CreateDirectory(Root+"/Scenes");
             AssetDatabase.Refresh();
 
+            importedScenePath=null;
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var assembly=new Assembly { map=map };
             LoadMeshes(assembly);
-            ConfigurePipeline();
+            if(!preserveProjectSettings)ConfigurePipeline();
             Environment(assembly);
             var landscape=Folder("01  Hwayang Valley");
             var ground=Folder("Terrain",landscape);
@@ -85,19 +93,39 @@ namespace ValleyCamcorder.Editor
             world.manifest=worldAsset;
             CreateBicycle(assembly,fixtures);
             CreatePlayer(assembly,world,handAsset,native,horizon.gameObject);
-            PlayerSettings.productName="Valley Camcorder";
-            PlayerSettings.companyName="Valley Camcorder";
-            PlayerSettings.colorSpace=ColorSpace.Linear;
-            PlayerSettings.defaultScreenWidth=1280;
-            PlayerSettings.defaultScreenHeight=960;
-            PlayerSettings.defaultIsNativeResolution=false;
-            PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
-            PlayerSettings.runInBackground=true;
-            if (!EditorSceneManager.SaveScene(scene,ScenePath))
-                throw new IOException("The rebuilt Valley scene could not be saved; validation requires the current source geometry.");
-            EditorBuildSettings.scenes=new[] { new EditorBuildSettingsScene(ScenePath,true) };
+            if(!preserveProjectSettings)
+            {
+                PlayerSettings.productName="Valley Camcorder";
+                PlayerSettings.companyName="Valley Camcorder";
+                PlayerSettings.colorSpace=ColorSpace.Linear;
+                PlayerSettings.defaultScreenWidth=1280;
+                PlayerSettings.defaultScreenHeight=960;
+                PlayerSettings.defaultIsNativeResolution=false;
+                PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
+                PlayerSettings.runInBackground=true;
+            }
+            AssetDatabase.SaveAssets();
+            SaveCreatedScene(scene);
+            if(!preserveProjectSettings)EditorBuildSettings.scenes=new[] { new EditorBuildSettingsScene(ScenePath,true) };
             AssetDatabase.SaveAssets();
             Debug.Log($"Valley imported {assembly.meshes.Count} source meshes, {items.Length} fixtures and {map.boxes.Length} structure colliders.");
+        }
+
+        [Serializable] sealed class SceneTransfer {public string staged,destination;}
+        static void SaveCreatedScene(UnityEngine.SceneManagement.Scene scene)
+        {
+            var args=EnvironmentArgs;var flag=Array.IndexOf(args,"--valley-scene-transfer");
+            if(flag>=0 && flag+1<args.Length)
+            {
+                // The caller replaces the original after Editor shutdown releases its mapped file.
+                var staged=Root+"/Scenes/Landscape rebuild "+Guid.NewGuid().ToString("N")+".unity";
+                if(!EditorSceneManager.SaveScene(scene,staged,true))throw new IOException("The rebuilt scene copy could not be saved.");
+                AssetDatabase.ImportAsset(staged,ImportAssetOptions.ForceUpdate);importedScenePath=staged;
+                var report=Path.GetFullPath(args[flag+1]);Directory.CreateDirectory(Path.GetDirectoryName(report));
+                File.WriteAllText(report,JsonUtility.ToJson(new SceneTransfer {staged=Path.GetFullPath(staged),destination=Path.GetFullPath(ScenePath)}));
+                return;
+            }
+            if(!EditorSceneManager.SaveScene(scene,ScenePath))throw new IOException("The rebuilt Valley scene could not be saved.");
         }
 
         static void CreateBicycle(Assembly a,Transform parent)
@@ -161,8 +189,8 @@ namespace ValleyCamcorder.Editor
         {
             var min=b.min;
             var max=b.max;
-            return max.x>=map.fieldBounds[0] && min.x<=map.fieldBounds[1] &&
-                   -min.z>=map.fieldBounds[2] && -max.z<=map.fieldBounds[3] ||
+            return max.x>=map.fieldBounds[0]-100 && min.x<=map.fieldBounds[1]+100 &&
+                   -min.z>=map.fieldBounds[2]-100 && -max.z<=map.fieldBounds[3]+100 ||
                    max.x>=map.rangeBounds[0] && min.x<=map.rangeBounds[1] &&
                    -min.z>=map.rangeBounds[2] && -max.z<=map.rangeBounds[3];
         }
@@ -358,10 +386,11 @@ namespace ValleyCamcorder.Editor
             if(AssetImporter.GetAtPath(path) is TextureImporter import)
             {
                 var wrap=name is "Leaves" or "RoadSigns" ? TextureWrapMode.Clamp : TextureWrapMode.Mirror;
-                if(import.wrapMode!=wrap || import.anisoLevel!=4)
+                if(import.wrapMode!=wrap || import.anisoLevel!=4 || name=="Leaves" && (!import.alphaIsTransparency || !import.mipMapsPreserveCoverage))
                 {
                     import.wrapMode=wrap;
                     import.anisoLevel=4;
+                    if(name=="Leaves"){import.alphaIsTransparency=true;import.mipMapsPreserveCoverage=true;import.alphaTestReferenceValue=.43f;}
                     import.SaveAndReimport();
                 }
             }
@@ -599,6 +628,13 @@ namespace ValleyCamcorder.Editor
 
         static string[] EnvironmentArgs => System.Environment.GetCommandLineArgs();
 
+        public static void RebuildLandscapeAndPlaySmoke()
+        {
+            CreateLandscape();
+            Verify();
+            PlaySmoke();
+        }
+
         public static void RebuildAndPlaySmoke()
         {
             Create();
@@ -615,13 +651,13 @@ namespace ValleyCamcorder.Editor
 
         public static void PlaySmoke()
         {
-            EditorSceneManager.OpenScene(ScenePath);
+            EditorSceneManager.OpenScene(importedScenePath ?? ScenePath);
             EditorApplication.EnterPlaymode();
         }
 
         public static void Verify()
         {
-            var scene=EditorSceneManager.OpenScene(ScenePath);
+            var scene=EditorSceneManager.OpenScene(importedScenePath ?? ScenePath);
             var player=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<ValleyPlayer>()).Single();
             var map=JsonUtility.FromJson<ValleyManifest>(player.world.manifest.text);
             var spawn=ValleyManifest.Point(map.spawn);

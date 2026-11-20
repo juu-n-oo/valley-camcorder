@@ -141,7 +141,7 @@ Shader "Valley/Weathered Surface"
                     half wet=1-smoothstep(-.17,.25,p.y);
                     albedo*=lerp(gravel,litter,saturate(input.uv.x))*lerp(.60,1.14,stain)*lerp(1,.64,wet);
                     rough=lerp(.22,.48,wet);
-                    relief=dot(gravel,half3(.3,.59,.11))*.030;
+                    relief=dot(lerp(gravel,litter,saturate(input.uv.x)),half3(.3,.59,.11))*.030;
                 }
                 else if (_Kind==2)
                 {
@@ -288,6 +288,60 @@ Shader "Valley/Weathered Surface"
             }
             ENDHLSL
         }
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        Pass
+        {
+            Name "Photographed foliage shadows"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex ShadowVert
+            #pragma fragment ShadowFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor, _EmissionColor;
+                float4 _FabricWind, _FabricTouch, _FabricPush;
+                float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
+            CBUFFER_END
+            float3 _LightDirection, _LightPosition;
+            struct ShadowAttributes
+            {
+                float4 positionOS:POSITION; float3 normalOS:NORMAL; float2 uv:TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct ShadowVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;};
+            ShadowVaryings ShadowVert(ShadowAttributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                ShadowVaryings output;
+                float3 p=TransformObjectToWorld(input.positionOS.xyz);
+                if(_Kind==4)
+                {
+                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
+                    p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
+                }
+                float3 n=TransformObjectToWorldNormal(input.normalOS);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 light=normalize(_LightPosition-p);
+                #else
+                float3 light=_LightDirection;
+                #endif
+                output.positionCS=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,n,light)));
+                output.uv=input.uv;return output;
+            }
+            half4 ShadowFrag(ShadowVaryings input):SV_Target
+            {
+                if(_Kind==4)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).a-_Cutoff);
+                return 0;
+            }
+            ENDHLSL
+        }
     }
 }

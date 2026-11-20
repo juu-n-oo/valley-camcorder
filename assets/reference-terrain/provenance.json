@@ -1,0 +1,45 @@
+{
+  "referenceClips": [
+    {
+      "file": "20260516_172043.mp4",
+      "sha256": "d221343d45ad5201f74d7d28283ebec7e3f55735751bab2179352c5727ce6487"
+    },
+    {
+      "file": "20260516_170942.mp4",
+      "sha256": "19926024347689453bef586e51cae17bdfef3f871110c8506435bcb035b066db"
+    },
+    {
+      "file": "20260516_171306.mp4",
+      "sha256": "b7d12c38250717fc7a70d84aefcc61e425729a2b8bfe4529af1d7a301aa5758c"
+    },
+    {
+      "file": "20260516_171754.mp4",
+      "sha256": "6e12ede2c307badcae762fbbb893e64e8e91f76c658f48c4454a6c4400498592"
+    }
+  ],
+  "referencePhoto": "codex-clipboard-5b44b0ce-e8a6-4e55-9681-959f8668b3a1.jpg",
+  "sourceFrames": {
+    "Bark": "170942 71.9s",
+    "Gravel": "171306 44.0s",
+    "Granite": "EXIF-oriented forest photograph",
+    "ForestFloor": "170942 27.7s",
+    "Leaves": "EXIF-oriented forest photograph"
+  },
+  "assets": [
+    "reference_broadleaf_0",
+    "reference_broadleaf_1",
+    "reference_broadleaf_2",
+    "reference_paver_0",
+    "reference_paver_1",
+    "reference_paver_2",
+    "reference_paver_3"
+  ],
+  "materials": [
+    "Gravel.png",
+    "Granite.png",
+    "ForestFloor.png",
+    "Bark.png",
+    "GroundAtlas.png",
+    "Leaves.png"
+  ]
+}

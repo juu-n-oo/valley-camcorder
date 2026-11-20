@@ -145,6 +145,24 @@ namespace ValleyCamcorder
             yield return null;
             if(!Assert(tire.Broken&&brake.Broken&&basket.Detached&&bike.SirenBroken&&!bike.SirenPlaying,"Punctures, failed brakes, plastic fractures and broken siren are independent"))yield break;
             Capture("08-part-damage.png");
+            if(!Assert(bike.CanRide,"Accessory and tyre damage retain the structural frame and both axles"))yield break;
+            yield return SettleOnRoad();
+            player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return new WaitForFixedUpdate();
+            if(!Assert(!player.Bicycle,"Rider dismounts the damaged bicycle before remount"))yield break;
+            // Hold the fixture upright, clear of the previous projectile and accessory debris.
+            bike.StopControls();bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;bike.Body.isKinematic=true;
+            var remountAt=ValleyManifest.Point(player.world.Map.rangeSpawn)+new Vector3(12,.04f,12);
+            var remountTurn=Quaternion.Euler(0,180,0);
+            bike.transform.SetPositionAndRotation(remountAt,remountTurn);bike.Body.position=remountAt;bike.Body.rotation=remountTurn;Physics.SyncTransforms();
+            for(var i=0;i<120&&player.Equipment.Busy;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            if(!Assert(bike.CanRide&&!player.Equipment.Busy,"Damaged upright fixture has intact axles and the rider has free hands"))yield break;
+            player.Warp(bike.transform.position+bike.Right*.8f,0,0);bike.Body.isKinematic=false;bike.Body.WakeUp();
+            player.Step(.02f,new ValleyPlayer.Controls{range=true});
+            if(!Assert(player.Bicycle==bike,"F mounts the upright damaged bicycle"))yield break;
+            for(var i=0;i<80;i++){player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
+            Debug.Log($"REMOUNT RESULT rider={player.Bicycle==bike} fall={player.BicycleFall?.name} canRide={bike.CanRide} up={bike.transform.up} health={player.Health}");
+            if(!Assert(player.Bicycle==bike,"Damaged bicycle can be remounted while both axles remain attached"))yield break;
+            if(!Assert(tire.Broken&&brake.Broken&&basket.Detached&&bike.SirenBroken,"Upright remount preserves the existing component damage"))yield break;
             var riderAt=bike.At(new Vector3(0,1.2f,-.2f));
             player.Equipment.SpawnProjectile(0,riderAt+bike.Right*1.2f,-bike.Right*38,.003f,.35f,true);
             for(var i=0;i<25&&!player.BicycleFall;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
@@ -154,10 +172,22 @@ namespace ValleyCamcorder
             if(fall)File.WriteAllText(Path.Combine(folder,"ragdoll.txt"),"hips "+fall.Hips.position+" head "+fall.Head.position+" max impact "+fall.LargestImpact);
             for(var i=0;i<450&&player.BicycleFall;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(!player.BicycleFall&&player.Health>0,"Physical tumble recovers to a valid standing capsule"))yield break;
-            bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
+            // Use a fresh bicycle for the independent wall crash after the projectile tumble.
+            DontDestroyOnLoad(gameObject);
+            var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+#if UNITY_EDITOR
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+#else
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scene.buildIndex);
+#endif
+            yield return null;
+            player=FindAnyObjectByType<ValleyPlayer>();bike=FindAnyObjectByType<ValleyBicycle>();
+            player.PlayTape(false);player.enabled=false;
+            yield return new WaitForFixedUpdate();
             player.Warp(bike.transform.position+bike.Right*.8f,0,0);player.Step(.02f,new ValleyPlayer.Controls{range=true});
-            for(var i=0;i<80;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
-            if(!Assert(player.Bicycle==bike,"Damaged bicycle can be remounted while both axles remain attached"))yield break;
+            for(var i=0;i<80;i++){player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
+            yield return SettleOnRoad();
+            if(!Assert(player.Bicycle==bike&&bike.CanRide,"Fresh structural bicycle is mounted for the independent wall impact"))yield break;
             var obstacle=GameObject.CreatePrimitive(PrimitiveType.Cube);obstacle.name="Verification collision wall";
             obstacle.transform.SetPositionAndRotation(bike.transform.position+bike.Forward*1.4f+Vector3.up*.7f,Quaternion.LookRotation(bike.Forward));
             obstacle.transform.localScale=new Vector3(4,2,.25f);
@@ -189,8 +219,10 @@ namespace ValleyCamcorder
         IEnumerator SettleOnRoad()
         {
             bike.StopControls();
-            bike.Body.position=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;
-            bike.Body.rotation=Quaternion.Euler(0,180,0);bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
+            var at=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;
+            var rotation=Quaternion.Euler(0,180,0);
+            bike.transform.SetPositionAndRotation(at,rotation);bike.Body.position=at;bike.Body.rotation=rotation;
+            bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
             Physics.SyncTransforms();
             for(var i=0;i<50;i++){player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
         }

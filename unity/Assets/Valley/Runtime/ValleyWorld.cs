@@ -32,6 +32,8 @@ namespace ValleyCamcorder
         [Serializable] public sealed class Bicycle { public float[] at; public float yaw; public BicyclePart[] parts; }
         [Serializable] public sealed class Target { public float[] at; public float yaw, radius, travel; }
 
+        [Serializable] public sealed class Landscape {public string reference;public int trees,verges,brokenPavers;}
+        public Landscape landscape;
         public Bicycle bicycle;
         public int format, sleeve;
         public int[] solids, water, glass, stone, trunks;
@@ -72,6 +74,12 @@ namespace ValleyCamcorder
             foreach (var cut in limits)
                 if (z >= cut.minZ && cut.side*((z-cut.z)*cut.nx-(x-cut.x)*cut.nz)>.13f) return false;
             return true;
+        }
+
+        public bool Explorable(Vector3 at)
+        {
+            var x=at.x;var z=-at.z;const float pad=100;
+            return InRange(at) || x>=fieldBounds[0]-pad&&x<=fieldBounds[1]+pad&&z>=fieldBounds[2]-pad&&z<=fieldBounds[3]+pad;
         }
 
         static bool Contains(float[] bounds, float x, float z) =>

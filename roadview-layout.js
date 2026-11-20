@@ -186,6 +186,11 @@
       || side*((z-q.z)*q.nx-(x-q.x)*q.nz)<=.13);
   }
 
+  function explorable(x,z) {
+    const b=bounds,pad=100;
+    return !!Valley.practice?.contains(x,z) || (x>=b.left-pad && x<=b.right+pad && z>=b.far-pad && z<=b.near+pad);
+  }
+
   function crossing(a,b,half,name) {
     const yaw=Math.atan2(a.z-b.z,b.x-a.x);
     return {x:(a.x+b.x)*.5,z:(a.z+b.z)*.5,y:a.y,half,yaw,name,c:Math.cos(yaw),s:Math.sin(yaw),
@@ -346,8 +351,12 @@
     function near(area,x,z,r) {
       return Math.abs(x-area.x)<r && Math.abs(z-area.z)<r;
     }
+    function terrainEdge(area,u,v) {
+      const x=Math.abs(u)-area.hx,z=Math.abs(v)-area.hz;
+      const edge=Math.hypot(Math.max(0,x),Math.max(0,z))+Math.min(0,Math.max(x,z));
+      return edge+smooth(0,4,edge)*(.64*Math.sin(u*.39+v*.27)+.31*Math.sin(v*.81-u*.36));
+    }
     function grade(x,z,baseHeight) {
-      if(x<bounds.left-18 || x>bounds.right+15 || z<bounds.far-22 || z>bounds.near+12) return baseHeight;
       let y=baseHeight;
       const road=main.closest(x,z);
       if(road?.side>0 && road.distance<52 && x<south.at(z)+.15) {
@@ -371,13 +380,13 @@
       // Spread the rise out past the courtyards before setting the finished pads.
       for(const g of grades) {
         if(!near(g,x,z,g.slopeReach)) continue;
-        const [u,v]=local(g,x,z), edge=Math.max(0,Math.abs(u)-g.hx,Math.abs(v)-g.hz);
+        const [u,v]=local(g,x,z), edge=Math.max(0,terrainEdge(g,u,v));
         const shoulder=g.y+.16+.115*edge+.0010*edge*edge;
         if(edge<56) y=mix(y,Math.min(y,shoulder),1-smooth(19,56,edge));
       }
       for(const g of grades) {
         if(!near(g,x,z,g.hx+g.hz+g.blend)) continue;
-        const [u,v]=local(g,x,z),edge=Math.max(Math.abs(u)-g.hx,Math.abs(v)-g.hz);
+        const [u,v]=local(g,x,z),edge=terrainEdge(g,u,v);
         if(edge<g.blend) y=mix(y,g.y,1-smooth(0,g.blend,edge));
       }
       for(const l of links) {
@@ -391,7 +400,14 @@
       for(const route of routes) {
         const q=route===main ? road : route.closest(x,z);
         if(!q) continue;
-        const blend=route===foot || route===crossTrail ? 3.35 : route===main && q.side<0 ? 7.3 : 4.2;
+        const woodland=route===foot || route===crossTrail || route===templeRoad;
+        if(woodland){
+          // Keep the woodland rising beyond the trail instead of cutting a narrow dirt wall.
+          const edge=Math.max(0,q.distance-route.half);
+          const shoulder=q.y+.10+.13*edge+.0018*edge*edge;
+          if(edge<64)y=mix(y,Math.min(y,shoulder),1-smooth(30,64,edge));
+        }
+        const blend=woodland ? 4.8 : route===main && q.side<0 ? 7.3 : 4.2;
         if(q.distance<route.half+blend) y=mix(y,q.y-.045,1-smooth(route.half+.16,route.half+blend,q.distance));
       }
       if(near(parking,x,z,parking.hx+parking.hz+1.6)) {
@@ -428,7 +444,7 @@
       for(const g of grades) {
         if(!near(g,x,z,g.hx+g.hz+2)) continue;
         const [u,v]=local(g,x,z);
-        amount=Math.max(amount,1-smooth(-.28,1.48,Math.max(Math.abs(u)-g.hx,Math.abs(v)-g.hz)));
+        amount=Math.max(amount,1-smooth(-.28,1.48,terrainEdge(g,u,v)));
       }
       return amount;
     }
@@ -438,5 +454,5 @@
   }
 
   const storeyHeight=2.76;
-  Valley.roadLayout={bounds,within,barriers,weir,waterStation,waterLevel,layout,point,photoPoint,bank,center,width,shoreDistance,offset,storeyHeight,mapScale};
+  Valley.roadLayout={bounds,within,explorable,barriers,weir,waterStation,waterLevel,layout,point,photoPoint,bank,center,width,shoreDistance,offset,storeyHeight,mapScale};
 })();
