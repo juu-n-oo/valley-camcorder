@@ -297,7 +297,7 @@ globalThis.Valley = (() => {
       ${instanced ? "mat4 uModel=aInstance;" : ""}
       vec3 local = aPosition + aDisplacement;
       vec3 normal = aNormal;
-      if (uMaterial == 16) {
+      if (uMaterial == 16 || uMaterial == 55) {
         float t = aPosition.z, r = 1.0-t;
         vec3 center = r*r*r*uSleeve[0]+3.0*r*r*t*uSleeve[1]+3.0*r*t*t*uSleeve[2]+t*t*t*uSleeve[3];
         vec3 slope = r*r*(uSleeve[1]-uSleeve[0])+2.0*r*t*(uSleeve[2]-uSleeve[1])+t*t*(uSleeve[3]-uSleeve[2]);
@@ -498,9 +498,9 @@ globalThis.Valley = (() => {
         pixel=vec4(c*(.76+.24*diffuse)+sky*rim*.30+vec3(.98,1.0,.97)*spec*.85,
                    clamp(.12+rim*.50+spec*.58,.10,.90)*uColor.a);return;
       }
-      if(uMaterial==52){
+      if(uMaterial==54){pixel=vec4(c,1);return;}\n      if(uMaterial==52 || uMaterial==55){
         c*=mix(.78,1.0,smoothstep(.11,.15,dot(n,light)));
-        float ink=1.0-smoothstep(.035,.14,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.90);
+        float ink=1.0-smoothstep(.018,.060,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.68);
         pixel=vec4(c,1);return;
       }
       float fray = 0.0;

@@ -13,7 +13,7 @@
   function make(renderer,sleeve) {
     const key=globalThis.ValleyBlenderModels.yunmi_hand?"yunmi_hand":"female_support_hand";
     const asset=Valley.blenderAssets.get(key),digits=asset.anchors.digits;
-    return {female:true,yunmi:key==="yunmi_hand",skin:Valley.blenderAssets.meshes(renderer,key,{toon:52}),sleeve:Valley.blenderAssets.meshes(renderer,key==="yunmi_hand"?"yunmi_sleeve":"female_whole_sleeve")[0],anchors:asset.anchors,
+    return {female:true,yunmi:key==="yunmi_hand",skin:Valley.blenderAssets.meshes(renderer,key,{toon:52}),sleeve:Valley.blenderAssets.meshes(renderer,key==="yunmi_hand"?"yunmi_sleeve":"female_whole_sleeve",key==="yunmi_hand"?{sleeve:55}:undefined)[0],anchors:asset.anchors,
       fingers:digits.slice(0,4).map(d=>({root:d.root,tip:minus(d.tip,d.root),pivots:d.joints.slice(1,3).map(p=>minus(p,d.root))})),
       digits,thumb:null};
   }

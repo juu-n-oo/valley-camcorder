@@ -31,16 +31,28 @@ parts={}
 def part(name,key=None):
     key=key or name
     control=empty(name,root);parts[name]=control
-    for source in sources[key]:
+    for source in (sources.get(key,[]) if key=="shoe" else []):
         obj=source.copy();obj.data=source.data.copy();obj.animation_data_clear()
         for mod in list(obj.modifiers):obj.modifiers.remove(mod)
         obj.parent=control;obj.matrix_parent_inverse=Matrix.Identity(4);obj.matrix_basis=Matrix.Identity(4)
         scene.collection.objects.link(obj);obj.hide_render=False;obj.hide_viewport=False;obj.hide_set(False)
         obj.name=name+" surface"
     return control
-for key in ["pelvis","torso","neck","head","hair","face_neutral","ponytail_0","ponytail_1","ponytail_2"]:part(key)
+for key in ["pelvis","torso","neck","head","hair","face_neutral","ponytail_0","ponytail_1","ponytail_2","ponytail_3"]:part(key)
 for side in ["left","right"]:
     for key in ["thigh","shin","shoe","upper_arm","forearm"]:part(side+"_"+key,key)
+
+# Copy the true weighted summer body; the empty controls below retarget its joints.
+body_source=bpy.data.objects["Yunmi full body rig"]
+bodyrig=body_source.copy();bodyrig.data=body_source.data.copy();bodyrig.animation_data_clear()
+scene.collection.objects.link(bodyrig);bodyrig.parent=root;bodyrig.matrix_basis=Matrix.Identity(4);bodyrig.hide_set(False);bodyrig.hide_render=False
+for src in list(old_scene.objects):
+    if src.parent!=body_source or src.type!="MESH":continue
+    obj=src.copy();obj.data=src.data.copy();obj.animation_data_clear();scene.collection.objects.link(obj);obj.parent=bodyrig
+    obj.hide_render=False;obj.hide_viewport=False;obj.hide_set(False)
+    for mod in obj.modifiers:
+        if mod.type=="ARMATURE":mod.object=bodyrig
+BODY_RIG=json.loads((ROOT/"blender/yunmi-player.json").read_text(encoding="utf8"))["rig"]
 # Both hands retain the source's real sixteen deforming finger joints.
 hands={}
 for side in [-1,1]:
@@ -125,13 +137,13 @@ def animate(t,frame):
     basis=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
     turn=basis@game_turn@basis.inverted()
     upper=lambda v:h+game_turn@Vector(v)
-    setpart("pelvis",h);setpart("torso",h+Vector((0,.018,0)),turn)
+    setpart("pelvis",h);setpart("torso",h,turn)
     setpart("neck",upper((0,.42,0)),turn)
     for key in ["head","hair","face_neutral"]:setpart(key,upper((0,.58,-.008)),turn)
-    tail=upper((0,.48,.145))
-    for i in range(3):
+    tail=upper((0,.475,.155))
+    for i in range(4):
         setpart("ponytail_"+str(i),tail,turn)
-        tail+=game_turn@Vector((.043,-.14,.007))
+        tail+=game_turn@Vector((0,-(.11 if i==2 else .14),0))
     for side,key in [(-1,"left"),(1,"right")]:
         foot=Vector((-p[key][0],p[key][1],-p[key][2]))
         hip=h+Vector((side*.09,0,0));ankle=foot+Vector((0,.104,0))
@@ -160,6 +172,15 @@ def animate(t,frame):
             bone.keyframe_insert(data_path="rotation_quaternion",frame=frame,group=bone.name)
         wrapper.keyframe_insert(data_path="location",frame=frame)
         wrapper.keyframe_insert(data_path="rotation_quaternion",frame=frame)
+    keys=["pelvis","torso","head","left_upper_arm","left_forearm","right_upper_arm","right_forearm","left_thigh","left_shin","right_thigh","right_shin",*["ponytail_"+str(i) for i in range(4)]]
+    desired=[]
+    for key,joint in zip(keys,BODY_RIG):
+        desired.append(parts[key].matrix_basis@Matrix.Translation(-bp(joint["at"]))@bodyrig.data.bones[joint["name"]].matrix_local)
+    for i,joint in enumerate(BODY_RIG):
+        name=joint["name"];bone=bodyrig.data.bones[name];pose=bodyrig.pose.bones[name];pose.rotation_mode="QUATERNION"
+        parent=([j["name"] for j in BODY_RIG].index(bone.parent.name) if bone.parent else -1)
+        pose.matrix_basis=bone.matrix_local.inverted()@(bone.parent.matrix_local@desired[parent].inverted() if bone.parent else Matrix.Identity(4))@desired[i]
+        for prop in ["location","rotation_quaternion","scale"]:pose.keyframe_insert(data_path=prop,frame=frame,group=name)
     for obj in parts.values():
         for prop in ["location","rotation_quaternion","scale"]:obj.keyframe_insert(data_path=prop,frame=frame)
     for obj in bike:

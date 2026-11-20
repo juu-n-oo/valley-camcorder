@@ -1,8 +1,22 @@
 {
-  "reference": "2.png, yunmisoft.png, yunmisoft2.png and expression sheets",
-  "height": 1.64,
+  "revision": 2,
+  "height": 1.664,
+  "reference": "2.png, yunmisoft.png, yunmisoft2-1.png and supplied expression sheets",
+  "outfit": {
+    "top": "white short sleeve T-shirt",
+    "bottom": "blue shorts",
+    "shoes": "green and cream low-top sneakers, original three strips"
+  },
   "bodyRig": {
-    "bones": 18,
+    "bones": 15,
+    "continuous": [
+      "arms",
+      "legs",
+      "shirt",
+      "shorts",
+      "neck",
+      "ponytail"
+    ],
     "actions": [
       "Idle",
       "Walk",
@@ -11,21 +25,138 @@
       "Fall"
     ]
   },
+  "rig": [
+    {
+      "name": "Hips",
+      "at": [
+        0,
+        0.84,
+        0
+      ]
+    },
+    {
+      "name": "Chest",
+      "at": [
+        0,
+        0.84,
+        0
+      ]
+    },
+    {
+      "name": "Head",
+      "at": [
+        0,
+        1.42,
+        -0.008
+      ]
+    },
+    {
+      "name": "LeftUpper",
+      "at": [
+        -0.16,
+        1.208,
+        0
+      ]
+    },
+    {
+      "name": "LeftForearm",
+      "at": [
+        -0.16,
+        0.923,
+        0
+      ]
+    },
+    {
+      "name": "RightUpper",
+      "at": [
+        0.16,
+        1.208,
+        0
+      ]
+    },
+    {
+      "name": "RightForearm",
+      "at": [
+        0.16,
+        0.923,
+        0
+      ]
+    },
+    {
+      "name": "LeftThigh",
+      "at": [
+        -0.09,
+        0.84,
+        0
+      ]
+    },
+    {
+      "name": "LeftShin",
+      "at": [
+        -0.09,
+        0.45,
+        0
+      ]
+    },
+    {
+      "name": "RightThigh",
+      "at": [
+        0.09,
+        0.84,
+        0
+      ]
+    },
+    {
+      "name": "RightShin",
+      "at": [
+        0.09,
+        0.45,
+        0
+      ]
+    },
+    {
+      "name": "Ponytail0",
+      "at": [
+        0,
+        1.315,
+        0.155
+      ]
+    },
+    {
+      "name": "Ponytail1",
+      "at": [
+        0,
+        1.175,
+        0.155
+      ]
+    },
+    {
+      "name": "Ponytail2",
+      "at": [
+        0,
+        1.035,
+        0.155
+      ]
+    },
+    {
+      "name": "Ponytail3",
+      "at": [
+        0,
+        0.925,
+        0.155
+      ]
+    }
+  ],
   "parts": [
-    "yunmi_torso",
-    "yunmi_pelvis",
-    "yunmi_thigh",
-    "yunmi_shin",
+    "yunmi_arms",
+    "yunmi_legs",
+    "yunmi_shirt",
+    "yunmi_shorts",
     "yunmi_shoe",
-    "yunmi_upper_arm",
-    "yunmi_forearm",
     "yunmi_neck",
     "yunmi_head",
     "yunmi_hair",
-    "yunmi_ponytail_0",
-    "yunmi_ponytail_1",
-    "yunmi_ponytail_2",
-    "yunmi_bag",
+    "yunmi_ponytail",
     "yunmi_face_neutral",
     "yunmi_face_focused",
     "yunmi_face_tired",
@@ -34,6 +165,9 @@
     "yunmi_face_smile",
     "yunmi_face_angry",
     "yunmi_face_blink",
+    "yunmi_face_smirk",
+    "yunmi_face_laugh",
+    "yunmi_face_worried",
     "yunmi_hand",
     "yunmi_sleeve",
     "yunmi_sleeve_upper",
@@ -47,12 +181,14 @@
     "surprised",
     "smile",
     "angry",
-    "blink"
+    "blink",
+    "smirk",
+    "laugh",
+    "worried"
   ],
   "hand": {
     "wristToMiddleTip": 0.17,
     "palmWidth": 0.082,
     "fingerPadDiameter": 0.0186
-  },
-  "style": "soft rounded drawing contours, restrained two-band colour, articulated low ponytail"
+  }
 }

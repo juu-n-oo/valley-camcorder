@@ -29,6 +29,7 @@ namespace ValleyCamcorder
         public sealed class Chain
         {
             public Transform frame, model, upper, forearm;
+            internal ValleyYunmiViewArm viewArm;
             public float side;
             public bool female;
             const float UpperLength=.325f, LowerLength=.296f;
@@ -198,6 +199,7 @@ namespace ValleyCamcorder
                 var elbow=shoulder+axis*projection+pole*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-projection*projection));
                 Segment(upper,shoulder,elbow,female ? 1f : .53f);
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
+                if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
                 BendFingers(grasp,trigger,held,dt);
                 frame.gameObject.SetActive(active);
                 upper.gameObject.SetActive(active);
@@ -248,7 +250,7 @@ namespace ValleyCamcorder
             }
             internal void Visible(bool active)
             {
-                frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);
+                frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);if(viewArm)viewArm.gameObject.SetActive(active);
             }
             internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
             internal void Contacts(Vector3[] targets,bool pinch)
@@ -281,6 +283,7 @@ namespace ValleyCamcorder
         public int ArticulatedJoints { get; private set; }
         public Chain femaleLeft,femaleRight;
         public bool FemaleWeaponHands {get;private set;}
+        internal void HideViewArms(){foreach(var chain in new[]{left,right,femaleLeft,femaleRight})if(chain!=null){chain.upper.gameObject.SetActive(false);chain.forearm.gameObject.SetActive(false);if(chain.viewArm)chain.viewArm.gameObject.SetActive(false);}}
         public float LoadingIndexError {get;private set;}
         public float LoadingThumbError {get;private set;}
         internal Chain WeaponLeft=>femaleLeft ?? left;
@@ -333,6 +336,8 @@ namespace ValleyCamcorder
                 chain.upper.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
                 chain.forearm.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
                 chain.Visible(false);upper.gameObject.SetActive(false);forearm.gameObject.SetActive(false);
+                chain.viewArm=ValleyYunmiViewArm.Create(chain.upper.parent,ValleyYunmi.ViewArmMesh);
+                if(chain.viewArm){chain.upper.GetComponent<Renderer>().enabled=false;chain.forearm.GetComponent<Renderer>().enabled=false;}
                 Destroy(upper.gameObject);Destroy(forearm.gameObject);
             }
             femaleSleevesReady=true;

@@ -4,11 +4,11 @@ const root=path.resolve(__dirname,".."),ctx=vm.createContext({atob,console});
 for(const name of ["render","blender-models","yunmi-models","reference-forest-models","blender-assets","animation","weapon-hands","forest-instances","yunmi-player"])
  vm.runInContext(fs.readFileSync(path.join(root,name+".js"),"utf8"),ctx,{filename:name});
 const V=vm.runInContext("Valley",ctx),renderer={mesh:(shape,material,tint,uv,skin)=>({shape,material,skin,count:shape.indices.length})};
-test("All Yunmi drawing parts and eight expressions are exported to both runtimes",()=>{
+test("Continuous summer outfit and all eleven drawing expressions reach both runtimes",()=>{
  const recipe=JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyYunmi/Character.json")));
  const exported=new Set(recipe.parts.map(p=>p.name));
- for(const name of ["torso","pelvis","head","hair","thigh","shin","shoe","upper_arm","forearm","hand","ponytail_0","ponytail_1","ponytail_2",
-  ...["neutral","focused","tired","hurt","surprised","smile","angry","blink"].map(n=>"face_"+n)]){
+ for(const name of ["shirt","shorts","legs","arms","neck","head","hair","shoe","hand","ponytail",
+  ...["neutral","focused","tired","hurt","surprised","smile","angry","blink","smirk","laugh","worried"].map(n=>"face_"+n)]){
   const asset=V.blenderAssets.get("yunmi_"+name);assert(asset.parts.length>0,name);assert(exported.has(name),name);
   for(const p of asset.parts){assert(p.shape.vertices.every(Number.isFinite));assert(p.shape.indices.every(i=>i<p.shape.vertices.length/11));}
  }
@@ -27,8 +27,8 @@ test("Compact Yunmi fingers contact the miniature with limited hinges and bounde
 function player(){return {x:0,z:0,feet:0,viewBase:0,eyeHeight:1.43,yaw:0,pitch:0,health:100,grounded:true,vx:0,vy:0,vz:0,prone:false,swim:{active:false,diving:false}};}
 test("First person has torso, legs and shoes; third person adds the complete character",()=>{
  const y=new V.Yunmi(renderer),p=player();y.update(1/60,p,null,false);
- const first=y.render(p,null,false);assert(first.length>=8);assert(!first.some(r=>y.models.head.includes(r.mesh)));
- assert(first.some(r=>y.models.shoe.includes(r.mesh)));assert(first.some(r=>y.models.shin.includes(r.mesh)));
+ const first=y.render(p,null,false);assert(first.length>=5);assert(!first.some(r=>y.models.head.includes(r.mesh)));
+ assert(first.some(r=>y.models.shoe.includes(r.mesh)));assert(first.some(r=>y.models.legs.includes(r.mesh)&&r.palette));
  y.thirdPerson=true;const full=y.render(p,null,false);assert(full.some(r=>y.models.head.includes(r.mesh)));assert(full.length>first.length);
  for(const part of full)assert(part.matrix.every(Number.isFinite));
  p.vx=4;for(let i=0;i<120;i++)y.update(1/60,p,null,false);
@@ -65,6 +65,6 @@ test("Yunmi effort and impact clips are present and identical in browser and nat
 test("Third-person forearms end at the articulated weapon wrists",()=>{
  const y=new V.Yunmi(renderer),p=player();y.thirdPerson=true;y.weaponArms=true;
  y.weaponWrists={"-1":[-.21,1.14,-.40],"1":[.21,1.14,-.40]};
- const parts=y.render(p,null,false),arms=parts.filter(r=>y.models.forearm.includes(r.mesh));assert.equal(arms.length,2);
- for(const arm of arms){const wrist=V.point(arm.matrix,[0,-.27,0]);assert(Object.values(y.weaponWrists).some(target=>Math.hypot(...V.minus(wrist,target))<.0001));}
+ y.render(p,null,false);
+ for(const side of [-1,1]){const end=V.point(y.jointMatrices[side<0?4:6],[0,-.27,0]);assert(Math.hypot(...V.minus(end,y.weaponWrists[side]))<.0001);}
 });
