@@ -21,7 +21,7 @@
     }
     get riding(){return this.sim.mounted;}
     get near(){return p=>Math.hypot(p.x-this.sim.x,p.feet-this.sim.y,p.z-this.sim.z)<1.8;}
-    matrix(){const b=this.sim;return multiply(transform([b.x,b.y,b.z],0,b.yaw),multiply(transform([0,.25,.465],b.pitch),transform([0,-.25,-.465])));}
+    matrix(){const b=this.sim;return multiply(transform([b.x,b.y,b.z],-Math.atan(b.motion.grade),b.yaw),multiply(transform([0,.25,.465],b.pitch),transform([0,-.25,-.465])));}
     steered(p){const b=this.sim;const m=multiply(transform([0,.716,.36],0,b.steer),transform([0,-.716,-.36]));return point(m,p);}
     mount(player){
       if(!this.sim.mount())return false;
@@ -146,7 +146,7 @@
     rider(){
       const out=[],b=this.sim,feet=b.feet(),m=this.matrix();
       for(const side of [-1,1]){
-        const hip=[side*.11,.88,-.255],foot=side>0?feet.left:feet.right;
+        const h=b.motion.hip,hip=[side*.11+h[0],.88+h[1],-.255+h[2]],foot=side>0?feet.left:feet.right;
         const delta=minus(foot,hip),len=Math.hypot(...delta),axis=Valley.unit(delta);
         const x=(.42*.42-.43*.43+len*len)/(2*Math.max(.01,len));
         const pole=Valley.unit(minus([side*.3,0,1],times(axis,Valley.dot([side*.3,0,1],axis))));
@@ -163,10 +163,17 @@
       m.set([...right,0],0);m.set([...times(up,Math.hypot(...minus(b,a))/rest),0],4);m.set([...forward,0],8);
       return this.models[key].map(mesh=>({mesh,matrix:m}));
     }
+    camera(player,aspect){
+      const b=this.sim,h=b.motion.hip,s=b.motion.camera,m=this.matrix();
+      const target=point(m,[h[0]+s.x,1.49+h[1]+s.y,-.22+h[2]]);
+      const t=clamp(b.mountAge/1.45,0,1),ease=t*t*(3-2*t);
+      const from=[this.from[0],this.from[1]+1.63,this.from[2]],eye=from.map((v,i)=>v+(target[i]-v)*ease);
+      return Valley.camera(eye,player.yaw,player.pitch+Math.atan(b.motion.grade)+s.pitch,57,aspect,s.roll);
+    }
     hands(toy,aspect){
       if(!this.riding)return[];
-      const b=this.sim,m=this.matrix(),eye=point(m,[0,1.49,-.22]);
-      const body=Valley.camera(eye,Math.PI-b.yaw,0,57,aspect);
+      const b=this.sim,m=this.matrix(),h=b.motion.hip,eye=point(m,[h[0],1.49+h[1],-.22+h[2]]);
+      const body=Valley.camera(eye,Math.PI-b.yaw,Math.atan(b.motion.grade),57,aspect);
       const contacts=[-1,1].map(s=>({side:s,at:point(m,this.steered([-s*.239,1.015,.278]))}));
       return Valley.firstPerson.bicycleHands(toy,body,contacts,b.siren.held,b.brake);
     }

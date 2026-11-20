@@ -10,6 +10,7 @@ namespace ValleyCamcorder
         readonly Dictionary<string,Transform> limbs=new();
         public Vector3 LeftFoot {get;private set;}
         public Vector3 RightFoot {get;private set;}
+        public Vector3 HipCenter {get;private set;}
         public string Mode {get;private set;}="rest";
         public void Bind(ValleyBicycle owner)
         {
@@ -38,7 +39,7 @@ namespace ValleyCamcorder
         {
             if(!bike.Rider){Hide();return;}
             hitTarget.enabled=true;foreach(var limb in limbs.Values)limb.gameObject.SetActive(true);
-            var left=Pedal(1);var right=Pedal(-1);var t=bike.MountAge/1.45f;Mode="pedal";
+            var left=Pedal(1);var right=Pedal(-1);var t=bike.MountAge/1.45f;Mode=bike.Motion.Climbing?"climb":bike.Motion.BackDriven?"downhill":bike.Motion.Active?"pedal":"coast";
             if(t<1)
             {
                 Mode="mount";var phase=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.17f,.82f,t));
@@ -66,7 +67,10 @@ namespace ValleyCamcorder
             var hipY=Mathf.Lerp(1.02f,.88f,Mathf.SmoothStep(0,1,Mathf.Clamp01(t)));
             var hipZ=Mathf.Lerp(-.19f,-.255f,Mathf.Clamp01(t));
             var hipX=bike.MountSide*.47f*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01(t)));
-            bike.bodyReference.localPosition=new Vector3(hipX,1.49f,-hipZ-.035f);
+            var rise=bike.Motion.Hip;hipX+=rise.x;hipY+=rise.y;hipZ+=rise.z;
+            HipCenter=bike.At(new Vector3(hipX,hipY,hipZ));
+            bike.bodyReference.localPosition=new Vector3(hipX,1.49f+rise.y,-hipZ-.035f);
+            hitTarget.transform.localPosition=new Vector3(hipX,hipY+.25f,-hipZ-.055f);
             foreach(var side in new[]{-1,1})
             {
                 var label=side>0?"left":"right";var hip=bike.At(new Vector3(hipX+side*.11f,hipY,hipZ));
@@ -77,7 +81,7 @@ namespace ValleyCamcorder
                 Segment(limbs[label+"_shin"],knee,ankle,.43f);
                 limbs[label+"_boot"].SetPositionAndRotation(foot,Quaternion.LookRotation(bike.Forward,bike.transform.up));
             }
-            var torso=limbs["torso"];torso.SetPositionAndRotation(bike.At(new Vector3(hipX,hipY+.18f,hipZ+.035f)),bike.transform.rotation);
+            var torso=limbs["torso"];torso.SetPositionAndRotation(bike.At(new Vector3(hipX,hipY+.18f,hipZ+.035f)),bike.transform.rotation*Quaternion.Euler(-10*bike.Motion.Standing,0,-2*bike.Motion.Standing*Mathf.Sin(bike.Motion.Phase)));
             torso.localScale=new Vector3(1,1,.67f);
         }
         internal static Vector3 Knee(Vector3 start,Vector3 end,Vector3 pole,float upper,float lower)

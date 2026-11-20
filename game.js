@@ -2876,6 +2876,7 @@
   }
 
   function currentCamera(aspect) {
+    if(bicycle?.riding)return bicycle.camera(player,aspect);
     if(bicycle?.ragdoll?.age<3.2){
       const r=bicycle.ragdoll,up=unit(minus(r.p[0],r.p[1]));
       return camera(plus(r.p[0],[0,.028,0]),Math.PI-bicycle.sim.yaw,Math.atan2(-up[2],Math.max(.05,Math.abs(up[1])))*.7,57,aspect,Math.atan2(-up[0],up[1]));
@@ -3624,7 +3625,7 @@
       if(!knockdown && !bicycle?.riding) mechanism(dt,aspect);
       updateVitals(dt,aspect);
     }
-    audio.movementSound?.breathe(dt,exertion,submerged || Boolean(death || knockdown?.fatal));
+    audio.movementSound?.breathe(dt,bicycle?.riding?bicycle.sim.motion.effort:exertion,submerged || Boolean(death || knockdown?.fatal),!!bicycle?.riding);
     updateShots(dt,aspect);
     if(blastQueue.length) {
       for(const site of blastQueue) detonate(site,aspect);
@@ -3800,7 +3801,7 @@
           rewind(){if(bicycle.riding)bicycle.sim.dismount();player.health=0;startRewind();},
           rewindState(){return {phase:death?.phase??null,age:death?.age??0,health:player.health,duration:audio.rewindDuration,playing:audio.rewindPlaying,complete:audio.rewindComplete,rate:audio.rewindPlayback?.source?.playbackRate.value??1,loop:audio.rewindPlayback?.source?.loop??false};},
           nearby(){const p=point(bicycle.matrix(),[.85,0,0]);player.x=p[0];player.z=p[2];player.feet=player.viewBase=player.ground=p[1];player.yaw=Math.PI-bicycle.sim.yaw+Math.PI/2;player.pitch=-.25;},
-          snapshot(){const b=bicycle.sim;return {mounted:b.mounted,speed:b.speed,head:b.headYaw,steer:b.steer,siren:b.siren.index,next:b.siren.next,playing:b.siren.playing,held:b.siren.held,mode:b.feet().mode,at:[b.x,b.y,b.z],ragdoll:!!bicycle.ragdoll};}
+          snapshot(){const b=bicycle.sim;return {mounted:b.mounted,speed:b.speed,head:b.headYaw,steer:b.steer,siren:b.siren.index,next:b.siren.next,playing:b.siren.playing,held:b.siren.held,mode:b.feet().mode,grade:b.motion.grade,standing:b.motion.standing,cadence:b.motion.rpm,effort:b.motion.effort,backDriven:b.motion.backDriven,activePedaling:b.motion.active,drive:b.driveForce,camera:b.motion.camera,at:[b.x,b.y,b.z],ragdoll:!!bicycle.ragdoll};}
         };
       }
       inventory();

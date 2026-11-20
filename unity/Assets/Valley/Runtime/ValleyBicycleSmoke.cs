@@ -29,6 +29,7 @@ namespace ValleyCamcorder
         {
             if(condition){passed.Add(message);Debug.Log("BICYCLE PASS "+message);return true;}
             File.WriteAllText(Path.Combine(folder,"result.txt"),"FAIL "+message+"\n"+string.Join("\n",passed));
+            if(bike)File.AppendAllText(Path.Combine(folder,"result.txt"),"\nState: speed "+bike.Speed+" mount "+bike.MountAge+" mode "+bike.visualRider.Mode+" grade "+bike.Motion.Grade);
             Debug.LogError("BICYCLE FAIL "+message);Exit(1);return false;
         }
         IEnumerator Check()
@@ -64,11 +65,11 @@ namespace ValleyCamcorder
             player.Warp(bike.transform.position+bike.Right*.78f,0,0);
             player.Step(.016f,new ValleyPlayer.Controls{range=true});
             if(!Assert(player.Bicycle==bike&&!player.GetComponent<CharacterController>().enabled,"F mounts the courtyard bicycle before range teleport"))yield break;
-            for(var i=0;i<100;i++){player.Step(.016f,default);yield return new WaitForFixedUpdate();}
+            for(var i=0;i<100;i++){player.Step(.016f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
             Capture("02-mounted.png");
             if(!Assert(bike.Ready&&bike.visualRider.Mode=="rest","Stopped rider has one foot on ground and one on pedal"))yield break;
             var heading=bike.transform.eulerAngles.y;
-            for(var i=0;i<25;i++){player.Step(.016f,new ValleyPlayer.Controls{move=Vector2.right});yield return new WaitForFixedUpdate();}
+            for(var i=0;i<25;i++){player.Step(.016f,new ValleyPlayer.Controls{move=Vector2.right,jumpHeld=true});yield return new WaitForFixedUpdate();}
             if(!Assert(bike.Steer>25&&Mathf.Abs(Mathf.DeltaAngle(heading,bike.transform.eulerAngles.y))<12,"Stationary steering turns fork without rotating parked frame"))yield break;
             var left=player.hands.left.PalmContact;var right=player.hands.right.PalmContact;
             for(var i=0;i<10;i++){player.Step(.016f,new ValleyPlayer.Controls{look=new Vector2(3,-1)});yield return new WaitForFixedUpdate();}
@@ -100,9 +101,7 @@ namespace ValleyCamcorder
             if(!Assert(bike.SirenIndex==next,"Remount continues with the next siren"))yield break;
             player.Step(.016f,default);
             // Move to an open road segment for repeatable dynamic tests.
-            bike.Body.position=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
-            bike.Body.rotation=Quaternion.Euler(0,180,0);
-            yield return new WaitForFixedUpdate();
+            yield return SettleOnRoad();
             var start=bike.transform.position;var push=false;var pedal=false;
             for(var i=0;i<250;i++)
             {
@@ -127,6 +126,8 @@ namespace ValleyCamcorder
             File.WriteAllText(Path.Combine(folder,"rear-lift.txt"),rearLift.ToString("F4"));
             if(!Assert(rearLift>.035f,"Fast hard braking physically lifts the rear wheel"))yield break;
             if(!Assert(Mathf.Abs(bike.Speed)<.6f,"Space performs a hard stop"))yield break;
+            // Check reverse after placing both tyres on the road again following the stoppie.
+            yield return SettleOnRoad();
             for(var i=0;i<120;i++){player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.down});yield return new WaitForFixedUpdate();}
             Capture("07-foot-reverse.png");
             if(!Assert(bike.Speed<-.05f&&bike.visualRider.Mode=="reverse","Holding S after stopping walks bicycle backwards"))yield break;
@@ -184,6 +185,14 @@ namespace ValleyCamcorder
             for(var frame=0;frame<50;frame++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(!player.BicycleFall&&player.Swimming&&player.Health>0,"Rider thrown into deep water recovers into swimming"))yield break;
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live bicycle assertions\n"+string.Join("\n",passed));Exit(0);
+        }
+        IEnumerator SettleOnRoad()
+        {
+            bike.StopControls();
+            bike.Body.position=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;
+            bike.Body.rotation=Quaternion.Euler(0,180,0);bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
+            Physics.SyncTransforms();
+            for(var i=0;i<50;i++){player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
         }
         void Capture(string name)
         {

@@ -39,10 +39,12 @@ namespace ValleyCamcorder
             transform.position=Vector3.Lerp(bicycleMountFrom,Bicycle.transform.position,t);
             var facing=Quaternion.LookRotation(Bicycle.Forward,Vector3.up);
             transform.rotation=facing;yaw=facing.eulerAngles.y;
-            var eye=Bicycle.At(new Vector3(0,Mathf.Lerp(1.62f,1.49f,t),-.22f));
+            var motion=Bicycle.Motion;var rise=motion.Hip;var sway=motion.CameraOffset;
+            var eye=Bicycle.At(new Vector3(rise.x+sway.x,Mathf.Lerp(1.62f,1.49f,t)+rise.y+sway.y,-.22f+rise.z));
             view.transform.position=Vector3.Lerp(bicycleMountFrom+Vector3.up*1.62f,eye,t);
-            view.transform.rotation=facing*Quaternion.Euler(pitch,bicycleHeadYaw,0);
+            view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,bicycleHeadYaw,motion.CameraAngles.z);
             hands.BicyclePose(Bicycle,dt,t);
+            sound.CycleBreath(dt,motion.Effort);
             Prompt=Bicycle.Ready?"W PEDAL   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");

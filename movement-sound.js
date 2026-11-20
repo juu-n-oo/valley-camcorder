@@ -88,7 +88,7 @@
       this.running=false;
     }
 
-    breathe(dt,effort,silent) {
+    breathe(dt,effort,silent,cycling=false) {
       if(silent) {
         this.reset();
         return;
@@ -96,7 +96,7 @@
       const running=effort>.22;
       if(this.running && !running) this.until=Math.min(this.until,.55);
       this.running=running;
-      this.load=clamp(this.load+dt*(running ? effort*.10 : -.105),0,1);
+      this.load=clamp(this.load+dt*(cycling ? (effort*.90-this.load)*(effort>this.load?1.8:.65) : running ? effort*.10 : -.105),0,1);
       if(this.load>=.28) this.winded=true;
       if(!this.winded) return;
       this.until-=dt;

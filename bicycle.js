@@ -20,17 +20,43 @@
     }
     get light(){return this.playing&&Math.floor(this.age*9)%2===0;}
   }
+  // Metres travelled per crank revolution; passive downhill rotation adds no drive force.
+  const gearing=2.6;
+  class RidingMotion {
+    constructor(){this.grade=0;this.standing=0;this.rpm=0;this.effort=0;this.phase=0;this.active=false;this.backDriven=false;this.climbing=false;}
+    sample(dt,grade){this.grade+=(clamp(grade,-.65,.65)-this.grade)*(1-Math.exp(-dt*6));}
+    step(dt,{ready,pedaling,braking,speed}){
+      this.active=!!(ready&&pedaling&&!braking&&speed>-.025);
+      this.backDriven=!!(ready&&!pedaling&&!braking&&this.grade<-.025&&speed>.08);
+      this.climbing=this.active&&(this.grade>(this.climbing ? .018 : .04));
+      this.standing+=((this.climbing?1:0)-this.standing)*(1-Math.exp(-dt*(this.climbing?3.8:3.2)));
+      const load=clamp((this.grade-.025)/.15,0,1);
+      const targetRPM=(this.active||this.backDriven)?Math.max(0,speed)*60/gearing*(this.active?1-.38*load:1):0;
+      this.rpm+=(targetRPM-this.rpm)*(1-Math.exp(-dt*(braking?18:5)));
+      if(this.rpm<.01)this.rpm=0;
+      this.phase+=this.rpm/60*tau*dt;
+      const targetEffort=this.active ? .18+.80*load : 0;
+      this.effort+=(targetEffort-this.effort)*(1-Math.exp(-dt*(targetEffort>this.effort?1.8:.65)));
+    }
+    get hip(){return [Math.sin(this.phase)*.012*this.standing,.14*this.standing,.075*this.standing];}
+    get camera(){
+      const moving=clamp(this.rpm/35,0,1),pedaling=this.active?1:this.backDriven ? .22 : 0;
+      const amount=moving*pedaling,up=this.standing,stroke=Math.sin(this.phase*2),rock=Math.sin(this.phase);
+      return {x:rock*(.0015+.003*up)*amount,y:stroke*(.0035+.0055*up)*amount,
+        pitch:stroke*(.0035+.006*up)*amount,roll:rock*(.0026+.0055*up)*amount};
+    }
+  }
   class Bicycle {
     constructor(definitions={}){
       this.x=0;this.y=0;this.z=0;this.yaw=0;this.speed=0;this.steer=0;this.wheel=0;this.crank=0;
-      this.pitch=0;this.brake=0;this.hard=false;this.time=0;this.remainder=0;
+      this.motion=new RidingMotion();this.driveForce=0;this.pitch=0;this.brake=0;this.hard=false;this.time=0;this.remainder=0;
       this.mounted=false;this.mountAge=0;this.pushAge=-1;this.reverseAge=0;this.siren=new Siren();
       this.parts={};this.events=[];this.distance=0;this.beats=0;this.headYaw=0;
       for(const[key,m]of Object.entries(definitions))this.parts[key]={hp:m.hp,max:m.hp,kind:m.kind,broken:false,detached:false};
       this.tire=[1,1];this.bent=[0,0];this.brakes=[true,true];this.wheels=[true,true];this.beads=[];
       for(let axle=0;axle<2;axle++)for(let i=0;i<20;i++)this.beads.push({axle,angle:i*tau/28,r:.05+(i%5)*.027,v:0,color:i%5,hit:0});
     }
-    mount(){if(this.mounted||!this.wheels.every(Boolean))return false;this.mounted=true;this.mountAge=0;this.speed=0;this.pushAge=-1;return true;}
+    mount(){if(this.mounted||!this.wheels.every(Boolean))return false;this.mounted=true;this.mountAge=0;this.speed=0;this.pushAge=-1;this.motion=new RidingMotion();return true;}
     dismount(){this.mounted=false;this.siren.release();this.brake=0;this.headYaw=0;}
     damage(key,amount,impulse=0){
       const p=this.parts[key];if(!p||p.detached||amount<=0)return false;
@@ -65,6 +91,10 @@
     }
     step(dt,input,world){
       this.time+=dt;this.siren.advance(dt);
+      const ground=world.ground;
+      const half=wheelbase*.5,fx=Math.sin(this.yaw)*half,fz=Math.cos(this.yaw)*half;
+      const grade=ground?(ground(this.x+fx,this.z+fz)-ground(this.x-fx,this.z-fz))/wheelbase:0;
+      this.motion.sample(dt,grade);this.driveForce=0;
       if(this.mounted){
         this.mountAge+=dt;
         const ready=this.mountAge>=1.45;
@@ -73,13 +103,17 @@
         this.hard=!!input.hard;this.brake=ready&&(input.brake||input.hard)?input.hard?1:.46:0;
         const brakePower=(this.brakes[0]? .64:0)+(this.brakes[1]? .36:0);
         const before=this.speed;
+        // Gravity acts along the road, including while coasting with no W input.
+        if(ready&&this.wheels.every(Boolean))this.speed-=9.81*this.motion.grade/Math.hypot(1,this.motion.grade)*dt;
         if(this.brake&&(this.speed>.035||this.hard&&Math.abs(this.speed)>.035)){
           const amount=(this.hard?10.8:2.65)*brakePower*dt;
           this.speed=Math.sign(this.speed)*Math.max(0,Math.abs(this.speed)-amount);
         }else if(ready&&input.forward&&!this.brake&&this.wheels.every(Boolean)){
-          if(Math.abs(this.speed)<.15&&this.pushAge<0){this.pushAge=0;this.events.push({type:"push"});}
-          if(this.pushAge>=0&&this.pushAge<.73){this.pushAge+=dt;this.speed+=1.15*dt;}
-          else this.speed+=1.85*dt*clamp(1-Math.max(0,this.speed)/7.1,0,1);
+          if(this.pushAge<0){this.pushAge=Math.abs(this.speed)<.35?0:.73;if(this.pushAge===0)this.events.push({type:"push"});}
+          const load=clamp((this.motion.grade-.025)/.15,0,1),top=7.1/(1+5*Math.max(0,this.motion.grade));
+          if(this.pushAge>=0&&this.pushAge<.73){this.pushAge+=dt;this.driveForce=1.15;}
+          else this.driveForce=(1.85+1.4*load)*clamp(1-Math.max(0,this.speed)/top,0,1);
+          this.speed+=this.driveForce*dt;
         }
         if(ready&&input.brake&&!input.hard&&this.speed<=.035&&this.brakes.some(Boolean)){
           this.reverseAge+=dt;
@@ -92,17 +126,18 @@
         const decel=Math.max(0,(before-this.speed)/dt);
         const pitchTarget=this.hard&&this.brakes[0]&&before>3.5?Math.min(.24,decel*.023):0;
         this.pitch+=(pitchTarget-this.pitch)*(1-Math.exp(-dt*(pitchTarget?8:4)));
-        const travel=this.speed*dt;
+        const travel=this.speed*dt/Math.hypot(1,this.motion.grade);
         this.yaw+=this.speed/wheelbase*Math.tan(-this.steer)*dt;
         const dx=Math.sin(this.yaw)*travel,dz=Math.cos(this.yaw)*travel;
         const hit=world.sweep?.([this.x,this.y+.4,this.z],[dx,0,dz],this);
         if(hit)this.crash(Math.abs(this.speed)*Math.max(.2,hit.incidence??1),this.speed>0);
         else{this.x+=dx;this.z+=dz;this.distance+=Math.abs(travel);}
         if(world.ground)this.y=world.ground(this.x,this.z);
-        this.wheel+=travel/radii;
-        if(this.speed>.08&&this.pushAge>=.73&&!this.brake)this.crank+=travel/1.13*tau;
+        this.wheel+=this.speed*dt/radii;
+        this.motion.step(dt,{ready,pedaling:!!input.forward&&this.pushAge>=.73&&this.wheels.every(Boolean),braking:!!this.brake,speed:this.speed});
+        this.crank=this.motion.phase;
         if(this.speed<.025&&!input.forward)this.pushAge=-1;
-      }else{this.speed*=Math.exp(-dt*.7);this.pitch*=Math.exp(-dt*3);}
+      }else{this.speed*=Math.exp(-dt*.7);this.pitch*=Math.exp(-dt*3);this.motion.step(dt,{ready:false,pedaling:false,braking:true,speed:0});}
       const omega=this.speed/radii;
       for(const b of this.beads){
         const a=b.angle+this.wheel,acc=-9.81*Math.cos(a)+omega*omega*b.r;
@@ -122,6 +157,7 @@
       else if(this.speed<-.025){mode="reverse";const t=this.time*5;left=[.2,.055+Math.max(0,Math.sin(t))*.055,-.11+Math.cos(t)*.19];right=[-.2,.055+Math.max(0,-Math.sin(t))*.055,-.11-Math.cos(t)*.19];}
       else if(this.pushAge>=0&&this.pushAge<.73){mode="push";const t=clamp(this.pushAge/.73,0,1);left=[.21,.055+Math.pow(Math.max(0,(t-.58)/.42),2)*.18,.03-.34*Math.sin(t*Math.PI*.7)];const f=clamp((t-.66)/.34,0,1);left=left.map((v,i)=>v+(pedal(1)[i]-v)*f);}
       else if(Math.abs(this.speed)<.08){mode="rest";left=[.21,.055,-.18];}
+      if(mode==="pedal")mode=this.motion.climbing?"climb":this.motion.backDriven?"downhill":this.motion.active?"pedal":"coast";
       return {left,right,mode};
     }
   }
@@ -142,6 +178,6 @@
     for(const[name,m]of Object.entries(globalThis.ValleyBlenderModels||{}))if(name.startsWith("bicycle_"))out[name.slice(8)]=Valley.blenderAssets.meshes(renderer,name,{body:0,gloss:name==="bicycle_dome"?48:15,steel:0});
     return out;
   }
-  globalThis.Valley??={};Valley.bicycle={Bicycle,Siren,definitions,parking,geometry,durations,wheelbase,radius:radii};
+  globalThis.Valley??={};Valley.bicycle={Bicycle,RidingMotion,Siren,gearing,definitions,parking,geometry,durations,wheelbase,radius:radii};
   if(typeof module!=="undefined")module.exports=Valley.bicycle;
 })();

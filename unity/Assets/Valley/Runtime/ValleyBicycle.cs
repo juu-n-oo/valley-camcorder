@@ -20,6 +20,8 @@ namespace ValleyCamcorder
         public float WheelAngle {get;private set;}
         public float CrankAngle {get;private set;}
         public float Brake {get;private set;}
+        public ValleyBicycleMotion Motion {get;private set;}=new();
+        public float DriveTorque {get;private set;}
         public float MountSide {get;private set;}=1;
         public float MountAge {get;private set;}
         public float PushAge {get;private set;}=-1;
@@ -106,7 +108,7 @@ namespace ValleyCamcorder
         public bool CanRide => attached[0]&&attached[1]&&Part("frame").Health>0;
         public bool Mount(ValleyPlayer player)
         {
-            if(Rider||!CanRide)return false;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;Rider=player;MountAge=0;PushAge=-1;ReverseAge=0;
+            if(Rider||!CanRide)return false;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;Rider=player;MountAge=0;PushAge=-1;ReverseAge=0;Motion=new();
             Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
             visualRider.gameObject.SetActive(true);return true;
@@ -135,18 +137,30 @@ namespace ValleyCamcorder
             var dt=Time.fixedDeltaTime;
             if(!Body||wheels==null||wheels.Length<4)return;
             if(Rider)MountAge+=dt;
+            // Contact normals distinguish a road grade from brake-induced rear lift.
+            var normal=Vector3.zero;var contacts=0;
+            for(var i=0;i<2;i++)if(attached[i]&&wheels[i].GetGroundHit(out var ground)){normal+=ground.normal;contacts++;}
+            if(contacts>0)
+            {
+                normal.Normalize();var heading=Vector3.ProjectOnPlane(Forward,Vector3.up).normalized;
+                Motion.Sample(dt,-Vector3.Dot(normal,heading)/Mathf.Max(.2f,normal.y));
+            }
             var speed=Speed;Steer=Mathf.Lerp(Steer,inputTurn*35,1-Mathf.Exp(-dt*10));
             var braking=Rider&&Ready&&(inputBrake>0||inputHard);
             Brake=braking?(inputHard?1:.46f):0;
             var reverse=Rider&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
             ReverseAge=reverse?ReverseAge+dt:0;
             var pushing=Rider&&Ready&&inputForward>0&&!braking&&CanRide;
-            if(pushing&&Mathf.Abs(speed)<.12f&&PushAge<0)PushAge=0;
+            if(pushing&&PushAge<0)PushAge=Mathf.Abs(speed)<.35f?0:.73f;
             if(PushAge>=0&&PushAge<.73f)PushAge+=dt;
-            var motor=pushing&&PushAge>=.73f?Mathf.Clamp(1-speed/7.1f,0,1)*19:0;
+            var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
+            var topSpeed=7.1f/(1+5*Mathf.Max(0,Motion.Grade));
+            var motor=pushing&&PushAge>=.73f?Mathf.Clamp01(1-speed/topSpeed)*(19+26*hillLoad):0;
             if(pushing&&PushAge>.12f&&PushAge<.58f)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
+            DriveTorque=motor;
+            // Unity gravity supplies downhill acceleration; coasting never applies motor torque.
             for(var i=0;i<2;i++)
             {
                 wheels[i].steerAngle=i==0?Steer:0;
@@ -175,7 +189,8 @@ namespace ValleyCamcorder
                 Body.AddTorque(rollCorrection);
             }
             WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
-            if(pushing&&PushAge>=.73f&&speed>.08f)CrankAngle+=speed/1.13f*360*dt;
+            Motion.Step(dt,Rider&&Ready,pushing&&PushAge>=.73f,braking,speed);
+            CrankAngle=Motion.Phase*Mathf.Rad2Deg;
             if(Mathf.Abs(speed)<.05f&&!pushing)PushAge=-1;
             if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>.42f){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}
             if(!CanRide&&Rider)Eject(Mathf.Max(3,Mathf.Abs(speed)),"wheel separated");

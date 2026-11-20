@@ -24,6 +24,8 @@ namespace ValleyCamcorder
         float fatigue, distance, nextBreath, brushDistance;
         bool hadEffort;
         AudioClip previous;
+        public string BreathBank {get;private set;}
+        public bool BreathPlaying=>breath&&breath.isPlaying;
         public string LastCue { get; private set; }
         public string LastWorldCue { get; private set; }
         public string SearchBank { get; private set; }
@@ -308,6 +310,26 @@ namespace ValleyCamcorder
             }
         }
 
+        public void CycleBreath(float dt,float effort)
+        {
+            var previousFatigue=fatigue;
+            fatigue=Mathf.Lerp(fatigue,Mathf.Clamp01(effort*.90f),1-Mathf.Exp(-dt*(effort>fatigue?1.8f:.65f)));
+            // Upgrade the next recorded breath as the rider begins a steep climb.
+            if(previousFatigue<=.65f&&fatigue>.65f)nextBreath=Mathf.Min(nextBreath,.18f);
+            nextBreath-=dt;
+            if(nextBreath>0)return;
+            if(fatigue>.15f)
+            {
+                hadEffort=true;
+                var key=effort>.22f?fatigue>.65f?"runBreathHard":fatigue>.39f?"runBreathMedium":"runBreathLight":"recoveryBreath";
+                nextBreath=Play(breath,key,Mathf.Lerp(.22f,.62f,fatigue),effort>.22f?1.05f:.90f);
+            }
+            else if(hadEffort)
+            {
+                hadEffort=false;nextBreath=Play(breath,"deepBreath",.24f,.92f);
+            }
+        }
+
         public void Search(string kind)
         {
             resupply.Stop();
@@ -318,6 +340,7 @@ namespace ValleyCamcorder
         float Play(AudioSource source,string bank,float volume,float pitch)
         {
             if (!banks.TryGetValue(bank,out var clips) || clips.Count==0) return .42f;
+            if(source==breath)BreathBank=bank;
             var clip=clips[UnityEngine.Random.Range(0,clips.Count)];
             if (clips.Count>1 && clip==previous) clip=clips[(clips.IndexOf(clip)+1)%clips.Count];
             previous=clip;
