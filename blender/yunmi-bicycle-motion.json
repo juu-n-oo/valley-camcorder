@@ -1,0 +1,15 @@
+{
+  "source": "20040508_자전거.mp4",
+  "rider": "orange shirt",
+  "method": "hand-authored retarget, no automated motion capture",
+  "fps": 60,
+  "frames": 373,
+  "targets": 19,
+  "phases": [
+    "mount",
+    "push",
+    "pedal",
+    "dismount"
+  ],
+  "finger_joints_per_hand": 16
+}

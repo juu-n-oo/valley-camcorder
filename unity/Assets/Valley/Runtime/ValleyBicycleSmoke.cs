@@ -95,6 +95,7 @@ namespace ValleyCamcorder
             player.Step(.016f,default);
             var next=bike.SirenNext;
             player.Step(.016f,new ValleyPlayer.Controls{range=true});
+            for(var i=0;i<90&&player.Bicycle;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(!player.Bicycle&&bike.SirenNext==next,"Dismount preserves per-bicycle siren sequence"))yield break;
             player.Warp(bike.transform.position+bike.Right*.78f,0,0);player.Step(.016f,new ValleyPlayer.Controls{range=true});
             for(var i=0;i<80;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
@@ -148,7 +149,8 @@ namespace ValleyCamcorder
             Capture("08-part-damage.png");
             if(!Assert(bike.CanRide,"Accessory and tyre damage retain the structural frame and both axles"))yield break;
             yield return SettleOnRoad();
-            player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return new WaitForFixedUpdate();
+            player.Step(.02f,new ValleyPlayer.Controls{range=true});
+            for(var i=0;i<90&&player.Bicycle;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(!player.Bicycle,"Rider dismounts the damaged bicycle before remount"))yield break;
             // Hold the fixture upright, clear of the previous projectile and accessory debris.
             bike.StopControls();bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;bike.Body.isKinematic=true;

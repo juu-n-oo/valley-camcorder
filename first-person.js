@@ -535,13 +535,15 @@
     }
   }
 
-  function bicycleHands(toy,body,contacts,pressed,brake){
+  function bicycleHands(toy,body,contacts,pressed,brake,weight=1){
     const out=[];
     for(const c of contacts){
       const forward=unit(plus(times(body.forward,.77),times(direction(body.toWorld,[0,1,0]),-.45)));
       const up=direction(body.toWorld,[0,1,0]);
-      const matrix=handPose(c.at,forward,up,c.side,palmContact,yunmi?1:.84);
-      drawHand(out,toy,body,matrix,c.side,.95,{curl:.14+brake*.13,pinch:c.side>0?(pressed?.45:.17):.12,splay:.18,extension:0});
+      const target=handPose(c.at,forward,up,c.side,palmContact,yunmi?1:.84);
+      const rest=freeHand(body,c.side,{walk:0,run:0,phase:0,yaw:0,pitch:0,side:0,forward:0,contact:[0,0,0]});
+      const matrix=weight>=.999?target:interpolate(rest,target,weight);
+      drawHand(out,toy,body,matrix,c.side,mix(.24,.95,weight),{curl:.14+brake*.13,pinch:c.side>0?(pressed?.45:.17):.12,splay:.18,extension:0});
     }
     return out;
   }

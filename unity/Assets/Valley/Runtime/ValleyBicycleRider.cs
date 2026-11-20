@@ -7,11 +7,13 @@ namespace ValleyCamcorder
     {
         ValleyBicycle bike;
         Collider hitTarget;
+        internal Collider HitTarget=>hitTarget;
         readonly Dictionary<string,Transform> limbs=new();
         public Vector3 LeftFoot {get;private set;}
         public Vector3 RightFoot {get;private set;}
         public Vector3 HipCenter {get;private set;}
         public string Mode {get;private set;}="rest";
+        public ValleyCycleReference.Pose PoseData {get;private set;}
         public void Bind(ValleyBicycle owner)
         {
             bike=owner;
@@ -40,49 +42,19 @@ namespace ValleyCamcorder
         {
             if(!bike.Rider){Hide();return;}
             hitTarget.enabled=true;foreach(var limb in limbs.Values)limb.gameObject.SetActive(true);
-            var left=Pedal(1);var right=Pedal(-1);var t=bike.MountAge/1.45f;Mode=bike.Motion.Climbing?"climb":bike.Motion.BackDriven?"downhill":bike.Motion.Active?"pedal":"coast";
-            if(t<1)
-            {
-                Mode="mount";var phase=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.17f,.82f,t));
-                var ground=new Vector3(bike.MountSide*.22f,.055f,-.17f);
-                var swing=new Vector3(Mathf.Lerp(bike.MountSide*.5f,-bike.MountSide*.114f,phase),
-                    .055f+Mathf.Sin(phase*Mathf.PI)*.49f,-.105f);
-                swing=Vector3.Lerp(swing,Pedal(-(int)bike.MountSide),Mathf.InverseLerp(.72f,1,t));
-                left=bike.MountSide>0?ground:swing;right=bike.MountSide>0?swing:ground;
-            }
-            else if(bike.Speed<-.035f)
-            {
-                Mode="reverse";var p=Time.time*5;
-                left=new(.2f,.055f+Mathf.Max(0,Mathf.Sin(p))*.055f,-.11f+Mathf.Cos(p)*.19f);
-                right=new(-.2f,.055f+Mathf.Max(0,-Mathf.Sin(p))*.055f,-.11f-Mathf.Cos(p)*.19f);
-            }
-            else if(bike.PushAge>=0&&bike.PushAge<.73f)
-            {
-                Mode="push";var a=bike.PushAge/.73f;
-                var push=new Vector3(bike.MountSide*.21f,.055f+Mathf.Pow(Mathf.Max(0,(a-.58f)/.42f),2)*.18f,.03f-.34f*Mathf.Sin(a*Mathf.PI*.7f));
-                push=Vector3.Lerp(push,Pedal((int)bike.MountSide),Mathf.InverseLerp(.66f,1,a));
-                if(bike.MountSide>0)left=push;else right=push;
-            }
-            else if(Mathf.Abs(bike.Speed)<.08f){Mode="rest";if(bike.MountSide>0)left=new(.21f,.055f,-.18f);else right=new(-.21f,.055f,-.18f);}
-            LeftFoot=bike.At(left);RightFoot=bike.At(right);
-            var hipY=Mathf.Lerp(1.02f,.88f,Mathf.SmoothStep(0,1,Mathf.Clamp01(t)));
-            var hipZ=Mathf.Lerp(-.19f,-.255f,Mathf.Clamp01(t));
-            var hipX=bike.MountSide*.47f*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01(t)));
-            var rise=bike.Motion.Hip;hipX+=rise.x;hipY+=rise.y;hipZ+=rise.z;
-            HipCenter=bike.At(new Vector3(hipX,hipY,hipZ));
-            bike.bodyReference.localPosition=new Vector3(hipX,1.49f+rise.y,-hipZ-.035f);
-            hitTarget.transform.localPosition=new Vector3(hipX,hipY+.25f,-hipZ-.055f);
+            var p=PoseData=ValleyCycleReference.Evaluate(bike);Mode=p.Mode;
+            LeftFoot=bike.At(p.Left);RightFoot=bike.At(p.Right);HipCenter=bike.At(p.Hip);
+            bike.bodyReference.localPosition=new Vector3(p.Hip.x,p.Hip.y+.58f*Mathf.Cos(p.Lean),-p.Hip.z-.58f*Mathf.Sin(p.Lean)-.035f);
+            hitTarget.transform.localPosition=new Vector3(p.Hip.x,p.Hip.y+.25f,-p.Hip.z-.055f);
             foreach(var side in new[]{-1,1})
             {
-                var label=side>0?"left":"right";var hip=bike.At(new Vector3(hipX+side*.11f,hipY,hipZ));
-                var foot=side>0?LeftFoot:RightFoot;
-                var ankle=foot+bike.transform.up*.045f;
-                var knee=Knee(hip,ankle,bike.Forward+bike.Right*(-side*.35f),.42f,.43f);
-                Segment(limbs[label+"_thigh"],hip,knee,.42f);
-                Segment(limbs[label+"_shin"],knee,ankle,.43f);
-                limbs[label+"_boot"].SetPositionAndRotation(foot,Quaternion.LookRotation(bike.Forward,bike.transform.up));
+                var label=side>0?"left":"right";var hip=bike.At(p.Hip+Vector3.right*(side*.11f));
+                var foot=side>0?LeftFoot:RightFoot;var ankle=foot+bike.transform.up*.104f;
+                var knee=Knee(hip,ankle,bike.Forward+bike.Right*(-side*.35f),.39f,.38f);
+                Segment(limbs[label+"_thigh"],hip,knee,.42f);Segment(limbs[label+"_shin"],knee,ankle,.43f);
+                limbs[label+"_boot"].SetPositionAndRotation(foot+bike.transform.up*.045f,Quaternion.LookRotation(bike.Forward,bike.transform.up));
             }
-            var torso=limbs["torso"];torso.SetPositionAndRotation(bike.At(new Vector3(hipX,hipY+.18f,hipZ+.035f)),bike.transform.rotation*Quaternion.Euler(-10*bike.Motion.Standing,0,-2*bike.Motion.Standing*Mathf.Sin(bike.Motion.Phase)));
+            var torso=limbs["torso"];torso.SetPositionAndRotation(bike.At(p.Hip+new Vector3(0,.18f,.035f)),bike.transform.rotation*Quaternion.Euler(p.Lean*Mathf.Rad2Deg,0,0));
             torso.localScale=new Vector3(1,1,.67f);
         }
         internal static Vector3 Knee(Vector3 start,Vector3 end,Vector3 pole,float upper,float lower)

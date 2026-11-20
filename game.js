@@ -1814,7 +1814,7 @@
 
   function updateInteraction(cam) {
     if(bicycle && !death && !knockdown && (bicycle.riding || bicycle.near(player))){
-      interaction.textContent=bicycle.riding?"W PEDAL / SHIFT W ACCELERATE / A D STEER / S BRAKE & BACK / SPACE HARD BRAKE / H SIREN / J HORN / F DISMOUNT":"F MOUNT CHILD BICYCLE";
+      interaction.textContent=bicycle.exit?"DISMOUNTING BICYCLE":bicycle.riding?"W PEDAL / SHIFT W ACCELERATE / A D STEER / S BRAKE & BACK / SPACE HARD BRAKE / H SIREN / J HORN / F DISMOUNT":"F MOUNT CHILD BICYCLE";
       interaction.hidden=!playing;return;
     }
     let text="";
@@ -1865,7 +1865,7 @@
     }
     if(bicycle?.riding) {
       e.preventDefault();
-      if(["KeyW","KeyA","KeyS","KeyD","Space","KeyH","KeyJ"].includes(e.code))keys.add(e.code);
+      if(["KeyW","KeyA","KeyS","KeyD","Space","KeyH","KeyJ","ShiftLeft","ShiftRight"].includes(e.code))keys.add(e.code);
       return;
     }
     const swim=player.swim;
@@ -3788,9 +3788,10 @@
       held.opaque.push(...launcher.throwingHands(toy,handToss.age,!handToss.prop.small || handToss.prop.kind==="crt"));
     }
     let worldHeld=[];avatar.weaponWrists=null;
-        avatar.weaponArms=avatar.thirdPerson&&!bicycle.riding&&!knockdown&&player.ownsLauncher&&stowAmount<.97;
+        avatar.weaponArms=avatar.thirdPerson&&!knockdown&&(bicycle.riding||player.ownsLauncher&&stowAmount<.97);
         if(avatar.thirdPerson){
-          if(avatar.weaponArms){const bodyView=camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect);
+          if(avatar.weaponArms&&bicycle.riding){worldHeld=interactionParts.filter(part=>part.palette);avatar.weaponWrists={};for(const part of worldHeld)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);}
+      else if(avatar.weaponArms){const bodyView=camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect);
            worldHeld=held.opaque.filter(part=>part.mesh!==toy.weaponSupport.sleeve&&part.mesh!==toy.support.sleeve).map(part=>({...part,matrix:multiply(bodyView.toWorld,part.matrix??transform([0,0,0]))}));
        avatar.weaponWrists={};for(const part of worldHeld)if(part.palette)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);
            if(held.glass?.mesh)glass.push({...held.glass,matrix:multiply(bodyView.toWorld,held.glass.matrix??transform([0,0,0]))});

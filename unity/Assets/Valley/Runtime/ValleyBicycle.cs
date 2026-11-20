@@ -24,6 +24,10 @@ namespace ValleyCamcorder
         public float DriveTorque {get;private set;}
         public float MountSide {get;private set;}=1;
         public float MountAge {get;private set;}
+        public Vector3 MountOrigin {get;private set;}
+        public float DismountAge {get;private set;}=-1;
+        public bool Dismounting=>DismountAge>=0;
+        public ValleyCycleReference.Pose ExitPose {get;private set;}
         public float PushAge {get;private set;}=-1;
         public float ReverseAge {get;private set;}
         public int SirenNext {get;private set;}
@@ -32,7 +36,7 @@ namespace ValleyCamcorder
         public bool SirenPlaying => siren && siren.isPlaying;
         public bool SirenBroken {get;private set;}
         public bool HornHeld {get;private set;}
-        public bool Ready => MountAge>=1.45f;
+        public bool Ready => MountAge>=ValleyCycleReference.MountDuration;
         public WheelCollider[] wheels;
         public Transform steering;
         public Transform bodyReference;
@@ -147,18 +151,21 @@ namespace ValleyCamcorder
         public bool CanRide => attached[0]&&attached[1]&&Part("frame").Health>0;
         public bool Mount(ValleyPlayer player)
         {
-            if(Rider||!CanRide)return false;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;Rider=player;MountAge=0;PushAge=-1;ReverseAge=0;Motion=new();
+            if(Rider||!CanRide)return false;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;var origin=transform.InverseTransformPoint(player.transform.position);MountOrigin=new Vector3(origin.x,origin.y,-origin.z);Rider=player;MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;Motion=new(CrankAngle*Mathf.Deg2Rad);
             Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
-            visualRider.gameObject.SetActive(true);return true;
+            visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;
         }
+        public void BeginDismount(float side){ExitPose=ValleyCycleReference.Evaluate(this);MountSide=side;DismountAge=0;StopControls();}
+        public void CancelDismount(){DismountAge=-1;}
         public void Dismount()
         {
-            StopControls();Rider=null;visualRider.Hide();
+            DismountAge=-1;StopControls();Rider=null;visualRider.Hide();
         }
         public void StopControls(){ReleaseSiren();StopSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
         public void Input(float forward,float turn,bool soft,bool hard,bool h,bool j,bool sprint=false)
         {
+            if(Dismounting){inputForward=inputTurn=inputBrake=0;inputHard=true;return;}
             inputSprint=sprint;inputForward=forward;inputTurn=turn;inputBrake=soft?1:0;inputHard=hard;
             if(h&&!SirenHeld)PressSiren();else if(!h&&SirenHeld)ReleaseSiren();
             if(j&&!HornHeld&&!Part("horn").Broken){effects.PlayOneShot(horn,.7f);hornClock=.23f;}
@@ -177,6 +184,7 @@ namespace ValleyCamcorder
             var dt=Time.fixedDeltaTime;
             if(!Body||wheels==null||wheels.Length<4)return;
             if(Rider)MountAge+=dt;
+            if(Dismounting){DismountAge+=dt;inputForward=inputTurn=inputBrake=0;inputHard=true;}
             // Contact normals distinguish a road grade from brake-induced rear lift.
             var normal=Vector3.zero;var contacts=0;
             for(var i=0;i<2;i++)if(attached[i]&&wheels[i].GetGroundHit(out var ground)){normal+=ground.normal;contacts++;}
@@ -236,6 +244,7 @@ namespace ValleyCamcorder
                 if(Rider){correction=Vector3.Project(correction,Right);damping=Vector3.Project(damping,Right);}
                 Body.AddTorque(correction*28-damping*9,ForceMode.Acceleration);
             }
+            if(Dismounting&&DismountAge>.12f&&contacts>0)Body.AddForce(-Vector3.ProjectOnPlane(Body.linearVelocity,normal)*Body.mass*12);
             WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
             Motion.Step(dt,Rider&&Ready,pushing&&PushAge>=.73f,braking,speed);
             CrankAngle=Motion.Phase*Mathf.Rad2Deg;

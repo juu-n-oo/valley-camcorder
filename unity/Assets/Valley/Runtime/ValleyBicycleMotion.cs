@@ -6,6 +6,7 @@ namespace ValleyCamcorder
     public sealed class ValleyBicycleMotion
     {
         public const float Gearing=2.6f;
+        public ValleyBicycleMotion(float phase=0){Phase=phase;}
         public float Grade {get;private set;}
         public float Standing {get;private set;}
         public float Cadence {get;private set;}

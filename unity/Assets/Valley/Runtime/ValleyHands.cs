@@ -397,12 +397,12 @@ namespace ValleyCamcorder
                 var up=(bike.transform.up*.66f+bike.Forward*.75f).normalized;
                 var turn=Quaternion.LookRotation(forward,up);
                 var contact=new ValleyHandContact(grip,turn,1,true);
-                chain.Drive(bike.bodyReference,grip,.95f,blend,dt,true,contact);
+                chain.Drive(bike.bodyReference,grip,Mathf.Lerp(.24f,.95f,blend),blend,dt,true,contact);
                 var pressed=side<0?bike.SirenHeld:bike.HornHeld;
                 var thumb=bike.Steered(side<0?new Vector3(-.218f,1.063f-(pressed ? .005f : 0),.298f):
                     new Vector3(.181f,1.072f-(pressed ? .008f : 0),.294f));
                 var lever=bike.Steered(new Vector3(side*.266f,.978f,.32f-bike.Brake*.018f));
-                chain.BicycleDigits(thumb,pressed?1:0,lever,bike.Brake,dt);
+                if(blend>.98f)chain.BicycleDigits(thumb,pressed?1:0,lever,bike.Brake,dt);
                 if(side<0){BicycleRightThumbError=Vector3.Distance(chain.ThumbTip,thumb);BicycleRightGripError=Vector3.Distance(chain.PalmContact,grip);}
                 else BicycleLeftGripError=Vector3.Distance(chain.PalmContact,grip);
             }

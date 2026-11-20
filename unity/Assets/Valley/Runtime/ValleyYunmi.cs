@@ -68,7 +68,8 @@ namespace ValleyCamcorder
    var duck=player.Prone?.47f:controller&&controller.height<1.2f?.24f:0;
    var hip=new Vector3(0,.84f-duck+Mathf.Abs(wave)*stride*.028f,0);
    if(riding)hip=model.InverseTransformPoint(bike.visualRider.HipCenter);
-   Set("pelvis",hip,Quaternion.identity);Set("torso",hip+Vector3.up*.018f,Quaternion.Euler(-4*run-(riding?bike.Motion.Standing*8:0),0,falling?17:wave*stride*1.4f));
+   var upperTurn=riding?Quaternion.Euler(bike.visualRider.PoseData.Lean*Mathf.Rad2Deg,0,0):Quaternion.identity;
+   Set("pelvis",hip,Quaternion.identity);Set("torso",hip+Vector3.up*.018f,riding?upperTurn:Quaternion.Euler(-4*run,0,falling?17:wave*stride*1.4f));
    for(int side=-1;side<=1;side+=2){
     var prefix=side<0?"left":"right";var a=phase+(side>0?Mathf.PI:0);var s=Mathf.Sin(a);
     var foot=riding?model.InverseTransformPoint(side<0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):
@@ -77,7 +78,7 @@ namespace ValleyCamcorder
     var knee=ValleyBicycleRider.Knee(h,ankle,new Vector3(side*.12f,0,1),.39f,.38f);
     Segment(prefix+"_thigh","thigh",h,knee,.39f);Segment(prefix+"_shin","shin",knee,ankle,.38f);
     Copy(prefix+"_shoe","shoe",foot,Quaternion.Euler(riding?0:-Mathf.Max(0,-s)*stride*7,0,0));
-    var shoulder=hip+new Vector3(side*.16f,.368f,0);
+    var shoulder=hip+upperTurn*new Vector3(side*.16f,.368f,0);
     var wrist=riding?model.InverseTransformPoint(bike.Steered(new Vector3(-side*.239f,1.015f,.278f))):hip+new Vector3(side*.205f,0,.05f-Mathf.Sin(a)*stride*.63f);
     var liveHand=side<0?player.hands.left:player.hands.right;
     if(ThirdPerson&&(player.Equipment.Visible||riding)&&!falling&&liveHand.model.gameObject.activeInHierarchy)wrist=model.InverseTransformPoint(liveHand.frame.position);
@@ -89,12 +90,12 @@ namespace ValleyCamcorder
     foreach(var key in new[]{prefix+"_upper",prefix+"_forearm",prefix+"_hand"})parts[key].gameObject.SetActive(ThirdPerson);
    }
    foreach(var key in new[]{"thigh","shin","shoe","upper_arm","forearm","hand"})parts[key].gameObject.SetActive(false);
-   bool full=ThirdPerson;Set("neck",hip+Vector3.up*.42f,Quaternion.identity);
-   var head=hip+new Vector3(0,.58f,.008f);
+   bool full=ThirdPerson;Set("neck",hip+upperTurn*(Vector3.up*.42f),upperTurn);
+   var head=hip+upperTurn*new Vector3(0,.58f,.008f);
    foreach(var key in new[]{"head","hair"})Set(key,head,Quaternion.Euler(-3*run,0,hurt>.2f?-3:0));
    foreach(var key in parts.Keys)if(key.StartsWith("face_",StringComparison.Ordinal))parts[key].gameObject.SetActive(false);
    var face=age%4.9f>4.76f?"blink":Expression;Set("face_"+face,head,Quaternion.Euler(-3*run,0,hurt>.2f?-3:0));
-   var tail=Matrix4x4.TRS(hip+new Vector3(0,.48f,-.145f),Quaternion.Euler(hair*Mathf.Rad2Deg,Mathf.Sin(phase*.53f)*Mathf.Min(.15f,speed*.025f)*Mathf.Rad2Deg,Mathf.Sin(age*2.1f)*1.4f),Vector3.one);
+   var tail=Matrix4x4.TRS(hip+upperTurn*new Vector3(0,.48f,-.145f),upperTurn*Quaternion.Euler(hair*Mathf.Rad2Deg,Mathf.Sin(phase*.53f)*Mathf.Min(.15f,speed*.025f)*Mathf.Rad2Deg,Mathf.Sin(age*2.1f)*1.4f),Vector3.one);
    for(int i=0;i<3;i++){Set("ponytail_"+i,tail.GetColumn(3),tail.rotation);tail*=Matrix4x4.TRS(new Vector3(.043f,-.14f,-.007f),Quaternion.Euler(hair*.20f*Mathf.Rad2Deg,0,0),Vector3.one);}
    Set("bag",new Vector3(-.17f,.78f,-.13f),Quaternion.Euler(2,6,2));
    foreach(var key in new[]{"neck","head","hair","ponytail_0","ponytail_1","ponytail_2","bag","face_"+face})parts[key].gameObject.SetActive(full);
@@ -109,7 +110,7 @@ namespace ValleyCamcorder
     if(externalHands){for(var i=0;i<presentation.Length;i++){presentationAt[i]=presentation[i].position;presentationTurn[i]=presentation[i].rotation;}parts["left_hand"].gameObject.SetActive(!player.hands.left.model.gameObject.activeInHierarchy);parts["right_hand"].gameObject.SetActive(!player.hands.right.model.gameObject.activeInHierarchy);}
     else player.hands.HideForThirdPerson();
     if(externalHands){player.hands.left.upper.gameObject.SetActive(false);player.hands.left.forearm.gameObject.SetActive(false);player.hands.right.upper.gameObject.SetActive(false);player.hands.right.forearm.gameObject.SetActive(false);}
-    var view=player.view.transform;var targetPoint=player.BicycleFall?player.BicycleFall.Hips.position+Vector3.up*.2f:model.TransformPoint(new Vector3(0,1.02f,0));var aim=view.forward;
+    var view=player.view.transform;var targetPoint=player.BicycleFall?player.BicycleFall.Hips.position+Vector3.up*.2f:riding?bike.visualRider.HipCenter+model.up*.20f:model.TransformPoint(new Vector3(0,1.02f,0));var aim=view.forward;
     var desired=targetPoint-aim*2.75f+Vector3.up*.28f;
     if(Physics.SphereCast(targetPoint,.12f,(desired-targetPoint).normalized,out var hit,2.8f,Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore))desired=Vector3.Lerp(targetPoint,desired,Mathf.Max(.12f,(hit.distance-.1f)/2.8f));
     view.SetPositionAndRotation(desired,Quaternion.LookRotation(targetPoint-desired));

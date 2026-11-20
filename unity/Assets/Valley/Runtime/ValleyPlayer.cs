@@ -329,18 +329,21 @@ namespace ValleyCamcorder
             ShowInteractionNotice("NEED ROOM TO STAND");
         }
 
-        bool TryStand(Vector3 at)
+        bool StandingPoint(Vector3 at,out Vector3 foot,Collider ignored=null)
         {
+            foot=default;
             if(!world.Map.Walkable(at) || !Physics.Raycast(at+Vector3.up*.48f,Vector3.down,out var floor,1.12f,
                 interactionMask,QueryTriggerInteraction.Ignore)) return false;
             at=floor.point;
             if(world.Map.RiverAbove(at+Vector3.up*.30f) ||
-                !Facilities.CanEnterTent(transform.position,at,1.62f,false) ||
-                Physics.CheckCapsule(at+Vector3.up*.29f,at+Vector3.up*1.50f,.225f,
-                    interactionMask,QueryTriggerInteraction.Ignore)) return false;
-            Warp(at,yaw,pitch);
+                !Facilities.CanEnterTent(transform.position,at,1.62f,false)) return false;
+            foreach(var overlap in Physics.OverlapCapsule(at+Vector3.up*.29f,at+Vector3.up*1.50f,.225f,
+                interactionMask,QueryTriggerInteraction.Ignore))if(overlap!=ignored)return false;
+            foot=at;
             return true;
         }
+
+        bool TryStand(Vector3 at){if(!StandingPoint(at,out var foot))return false;Warp(foot,yaw,pitch);return true;}
 
         void Move(float dt,Controls controls)
         {

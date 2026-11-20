@@ -18,35 +18,40 @@
       [this.sim.x,this.sim.y,this.sim.z]=park.at;this.sim.yaw=park.yaw;
       this.sirens=typeof Audio==="undefined"?[]:Array.from({length:9},(_,i)=>{const a=new Audio("assets/audio/bicycle/bicycle-siren-"+i+".mp3");a.preload="auto";return a});
       this.sim.siren.externalTiming=this.sirens.length>0;
-      this.ridden=false;this.debris=[];this.audio=null;this.ragdoll=null;this.lastBead=0;
+      this.exit=null;this.ridden=false;this.debris=[];this.audio=null;this.ragdoll=null;this.lastBead=0;
     }
     get riding(){return this.sim.mounted;}
     get near(){return p=>Math.hypot(p.x-this.sim.x,p.feet-this.sim.y,p.z-this.sim.z)<1.8;}
     matrix(){const b=this.sim;return multiply(transform([b.x,b.y,b.z],-Math.atan(b.motion.grade),b.yaw),multiply(transform([0,.25,.465],b.pitch),transform([0,-.25,-.465])));}
     steered(p){const b=this.sim;const m=multiply(transform([0,.716,.36],0,b.steer),transform([0,-.716,-.36]));return point(m,p);}
     mount(player){
-      if(!this.sim.mount())return false;
+      const m=this.matrix(),delta=minus([player.x,player.feet,player.z],[m[12],m[13],m[14]]),origin=[0,4,8].map(i=>Valley.dot(delta,[m[i],m[i+1],m[i+2]]));
+      if(!this.sim.mount(origin[0]<0?-1:1,origin))return false;this.exit=null;
       this.from=[player.x,player.feet,player.z];this.wasHolstered=player.holstered;player.holstered=true;
       player.vx=player.vy=player.vz=0;player.prone=false;this.sim.headYaw=0;player.pitch=-.44;this.ridden=true;return true;
     }
     dismount(player){
-      if(Math.abs(this.sim.speed)>1.2)return false;
-      const m=this.matrix();
-      for(const side of [-1,1]){
-        const p=point(m,[side*.75,0,0]);
-        const floor=Valley.roadview.floor(this.world.road,p[0],p[2],this.sim.y+.6).top;
-        const y=Math.max(Valley.world.height(p[0],p[2]),floor);
-        if(!Valley.roadview.walkable(this.world.road,p[0],p[2],y,.28,1.63))continue;
-        this.sim.dismount();this.stop();[player.x,player.feet,player.z]=[p[0],y,p[2]];
-        player.viewBase=player.ground=y;player.eyeHeight=1.43;player.holstered=this.wasHolstered;return true;
-      }
-      return false;
+      if(this.exit)return true;
+      if(Math.abs(this.sim.speed)>1.2||this.sim.mountAge<1.45)return false;
+      const m=this.matrix(),side=this.sim.mountSide;
+      for(const exitSide of [side,-side]){
+        const at=point(m,[exitSide*.72,0,0]),floor=Valley.roadview.floor(this.world.road,at[0],at[2],this.sim.y+.6).top;
+        at[1]=Math.max(Valley.world.height(at[0],at[2]),floor);
+        if(!Valley.roadview.walkable(this.world.road,at[0],at[2],at[1],.28,1.64))continue;
+        this.sim.beginDismount(exitSide);this.exit={at,side:exitSide};this.stop();return true;
+      }return false;
+    }
+    finishDismount(player){
+      const at=this.exit.at;
+      if(!Valley.roadview.walkable(this.world.road,at[0],at[2],at[1],.28,1.64)){this.sim.dismountAge=-1;this.exit=null;return;}
+      this.sim.dismount();this.stop();[player.x,player.feet,player.z]=at;
+      player.viewBase=player.ground=at[1];player.eyeHeight=1.43;player.holstered=this.wasHolstered;this.exit=null;
     }
     stop(){this.sim.siren.release();this.sim.siren.stop();for(const a of this.sirens){a.pause();a.currentTime=0;}}
     update(dt,keys,player,audio,onFall){
       this.audio=audio;
       const b=this.sim;
-      if(b.mounted){
+      if(b.mounted&&b.dismountAge<0){
         if(keys.has("KeyH"))b.siren.press();else b.siren.release();
         const j=keys.has("KeyJ");
         if(j&&!this.hornHeld)this.tone(510,.38,.17);this.hornHeld=j;
@@ -81,6 +86,7 @@
         player.feet=player.viewBase=b.y;player.eyeHeight=1.43+(1.49-1.43)*ease;player.ground=b.y;
         player.yaw=Math.PI-b.yaw+b.headYaw;player.grounded=true;
         player.vx=player.vz=player.vy=0;
+        if(this.exit&&b.dismountAge>=Valley.cycleReference.data.dismount.duration)this.finishDismount(player);
       }
       this.updateDebris(dt);
       if(this.ragdoll){
@@ -165,18 +171,17 @@
       return this.models[key].map(mesh=>({mesh,matrix:m}));
     }
     camera(player,aspect){
-      const b=this.sim,h=b.motion.hip,s=b.motion.camera,m=this.matrix();
-      const target=point(m,[h[0]+s.x,1.49+h[1]+s.y,-.22+h[2]]);
-      const t=clamp(b.mountAge/1.45,0,1),ease=t*t*(3-2*t);
-      const from=[this.from[0],this.from[1]+1.63,this.from[2]],eye=from.map((v,i)=>v+(target[i]-v)*ease);
+      const b=this.sim,pose=b.riderPose(),h=pose?.hip??[...b.motion.hip],s=b.motion.camera,m=this.matrix();
+      const eye=pose?point(m,[h[0]+s.x,h[1]+.58*Math.cos(pose.lean)+s.y,h[2]+.58*Math.sin(pose.lean)+.025]):point(m,[h[0]+s.x,1.49+h[1]+s.y,-.22+h[2]]);
       return Valley.camera(eye,player.yaw,player.pitch+Math.atan(b.motion.grade)+s.pitch,57,aspect,s.roll);
     }
     hands(toy,aspect){
       if(!this.riding)return[];
-      const b=this.sim,m=this.matrix(),h=b.motion.hip,eye=point(m,[h[0],1.49+h[1],-.22+h[2]]);
+      const b=this.sim,m=this.matrix(),pose=b.riderPose(),h=pose?.hip??b.motion.hip;
+      const eye=pose?point(m,[h[0],h[1]+.58*Math.cos(pose.lean),h[2]+.58*Math.sin(pose.lean)+.025]):point(m,[h[0],1.49+h[1],-.22+h[2]]);
       const body=Valley.camera(eye,Math.PI-b.yaw,Math.atan(b.motion.grade),57,aspect);
       const contacts=[-1,1].map(s=>({side:s,at:point(m,this.steered([-s*.239,1.015,.278]))}));
-      return Valley.firstPerson.bicycleHands(toy,body,contacts,b.siren.held,b.brake);
+      return Valley.firstPerson.bicycleHands(toy,body,contacts,b.siren.held,b.brake,pose?.grip??1);
     }
     trace(from,to){
       let best=null;const delta=minus(to,from);

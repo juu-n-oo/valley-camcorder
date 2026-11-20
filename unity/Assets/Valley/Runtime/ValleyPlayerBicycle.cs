@@ -7,7 +7,7 @@ namespace ValleyCamcorder
         public ValleyBicycle Bicycle {get;private set;}
         public ValleyRiderRagdoll BicycleFall {get;private set;}
         ValleyBicycle nearbyBicycle;
-        Vector3 bicycleMountFrom;
+        Vector3 bicycleMountFrom,bicycleExitAt;
         float bicycleHeadYaw;
         bool bicycleWasDrawn,bicycleHornGate;
 
@@ -26,7 +26,8 @@ namespace ValleyCamcorder
                 bicycleHeadYaw=0;pitch=25;bicycleHornGate=false;
             }
             if(Health<=0){Bicycle.Eject(Mathf.Max(3,Mathf.Abs(Bicycle.Speed)),"rider hurt");return true;}
-            if(input.range&&Bicycle.MountAge>.35f&&Bicycle.Ready)
+            if(Bicycle.Dismounting&&Bicycle.DismountAge>=ValleyCycleReference.DismountDuration)return FinishBicycleDismount();
+            if(!Bicycle.Dismounting&&input.range&&Bicycle.MountAge>.35f&&Bicycle.Ready)
             {
                 if(Mathf.Abs(Bicycle.Speed)>1.2f){Prompt="BRAKE BEFORE DISMOUNTING";}
                 else if(TryBicycleDismount())return true;
@@ -39,13 +40,13 @@ namespace ValleyCamcorder
             transform.position=Vector3.Lerp(bicycleMountFrom,Bicycle.transform.position,t);
             var facing=Quaternion.LookRotation(Bicycle.Forward,Vector3.up);
             transform.rotation=facing;yaw=facing.eulerAngles.y;
-            var motion=Bicycle.Motion;var rise=motion.Hip;var sway=motion.CameraOffset;
-            var eye=Bicycle.At(new Vector3(rise.x+sway.x,Mathf.Lerp(1.62f,1.49f,t)+rise.y+sway.y,-.22f+rise.z));
-            view.transform.position=Vector3.Lerp(bicycleMountFrom+Vector3.up*1.62f,eye,t);
+            var motion=Bicycle.Motion;var pose=Bicycle.visualRider.PoseData;var sway=motion.CameraOffset;
+            var eye=Bicycle.At(pose.Hip+new Vector3(sway.x,.58f*Mathf.Cos(pose.Lean)+sway.y,.58f*Mathf.Sin(pose.Lean)+.025f));
+            view.transform.position=eye;
             view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,bicycleHeadYaw,motion.CameraAngles.z);
-            hands.BicyclePose(Bicycle,dt,t);
+            hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;
@@ -58,16 +59,20 @@ namespace ValleyCamcorder
         }
         bool TryBicycleDismount()
         {
-            foreach(var side in new[]{1,-1})
+            foreach(var side in new[]{Bicycle.MountSide,-Bicycle.MountSide})
             {
-                var at=Bicycle.transform.position+Bicycle.Right*side*.72f;
-                if(!TryStand(at))continue;
-                var foot=transform.position;
-                var bike=Bicycle;Bicycle=null;bike.Dismount();
-                transform.position=foot;body.enabled=true;stance=1.62f;view.transform.localPosition=Vector3.up*stance;
-                view.transform.localRotation=Quaternion.Euler(pitch,0,0);last=foot;SetDrawn(bicycleWasDrawn,true);return true;
+                var at=Bicycle.At(new Vector3(side*.72f,0,0));
+                if(!StandingPoint(at,out var foot,Bicycle.visualRider.HitTarget))continue;
+                bicycleExitAt=foot;Bicycle.BeginDismount(side);Prompt="DISMOUNTING BICYCLE";return true;
             }
             Prompt="NEED ROOM BESIDE THE BICYCLE";return false;
+        }
+        bool FinishBicycleDismount()
+        {
+            if(!StandingPoint(bicycleExitAt,out var foot,Bicycle.visualRider.HitTarget)){Bicycle.CancelDismount();Prompt="NEED ROOM BESIDE THE BICYCLE";return true;}
+            var bike=Bicycle;Bicycle=null;bike.Dismount();Warp(foot,yaw,pitch);
+            body.enabled=true;stance=1.43f;view.transform.localPosition=Vector3.up*stance;last=foot;
+            SetDrawn(bicycleWasDrawn,true);return true;
         }
         internal void BicycleEject(ValleyBicycle bike,Vector3 velocity,float strength,string cause)
         {
