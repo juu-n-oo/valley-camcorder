@@ -3808,9 +3808,9 @@
         gear.prop.picked=true;
         map.props.push(gear.prop);
       }
-      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("terrainReview")){
+      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("terrainReview")||new URLSearchParams(globalThis.location.search).has("sunlightReview")){
         globalThis.ValleyBicycleReview={
-          bicycle,player,show,map,terrain,
+          bicycle,player,show,map,terrain,renderer,
           boundaryState(){return {active:combatBoundary.active,seconds:combatBoundary.seconds,elapsed:combatBoundary.elapsed,health:player.health,hidden:combatWarning.hidden};},
           warp(x,z){const y=terrain.height(x,z);Object.assign(player,{x,z,feet:y,viewBase:y,ground:y,vx:0,vy:0,vz:0});},
           weaponState(){return {female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},

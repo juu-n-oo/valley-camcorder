@@ -92,7 +92,7 @@ globalThis.Valley = (() => {
     ]);
     return {
       at, toWorld, projection, vp: multiply(projection, view), forward: times(back, -1),
-      axes: new Float32Array([...right, ...up, ...times(back, -1)]), frustum: [half * aspect, half]
+      axes: new Float32Array([...right, ...up, ...times(back, -1)]), frustum: [half * aspect, half], near, far
     };
   }
 
@@ -255,7 +255,9 @@ globalThis.Valley = (() => {
       float clouds = noise(p)*.65 + noise(p*2.07)*.24 + noise(p*4.21)*.11;
       sky = mix(sky, vec3(.973,.969,.944), smoothstep(.33,.75,clouds)*.73);
       float glare = pow(max(0.0,dot(d, normalize(vec3(-.57,.69,-.43)))), 10.0);
-      sky += vec3(.064,.053,.038)*glare;
+      float sunDot=dot(d,normalize(vec3(-.57,.69,-.43)));
+      float disc=smoothstep(cos(.011),cos(.004),sunDot);
+      sky += vec3(1.0,.88,.64)*(glare*.16+disc*1.65);
       vec3 water = mix(vec3(.126,.177,.125),vec3(.36,.41,.28),smoothstep(-.62,.78,d.y));
       pixel = vec4(mix(sky,water,uSubmerged), 1);
     }`;
@@ -557,6 +559,7 @@ globalThis.Valley = (() => {
         if (leaf.a < .45) discard;
         vec3 tones = mix(vec3(.68,.80,.76),vec3(1.03,1.00,.86),vUV.y);
         c *= leaf.rgb*tones*(.50 + .28*abs(dot(n,light)) + .26*vUV.y);
+        c += leaf.rgb*vec3(1.0,.92,.64)*pow(max(0.0,dot(-toward,light)),3.0)*.14;
       } else if (uMaterial == 5) {
         c *= .60 + .17*vUV.y + .34*abs(dot(n,light));
       } else if (uMaterial == 14) {
@@ -1136,7 +1139,7 @@ globalThis.Valley = (() => {
       pixel=vec4(c,clamp(alpha,0.0,1.0));
     }`;
 
-  const filmFragment = `#version 300 es
+  const filmFragment = () => `#version 300 es
     precision highp float;
     in vec2 uv;
     out vec4 pixel;
@@ -1144,6 +1147,10 @@ globalThis.Valley = (() => {
     uniform vec2 uSize;
     uniform float uTime;
     uniform float uBlastExposure;
+    uniform sampler2D uSunMask;
+    uniform vec4 uSunlight;
+    uniform float uFlareStrength;
+    ${Valley.sunlight.flareGLSL}
     ${hashGLSL}
     void main() {
       float frame = floor(uTime*29.97);
@@ -1173,6 +1180,17 @@ globalThis.Valley = (() => {
       float raster = (mod(line+mod(frame,2.0),2.0)-.5)*.007;
       float vignette = 1.0-.102*pow(length((uv-.5)*vec2(1.20,1.09)),1.7);
       c += fine*mix(.026,.012,luma)+chroma*vec3(.008,-.004,.010)+raster;
+      if(uSunlight.z>.001 && uFlareStrength>0.0){
+        vec2 sun=uSunlight.xy,tap=vec2(.003,.003*uSunlight.w);
+        float visible=texture(uSunMask,sun).g*.4;
+        for(int i=0;i<4;i++){
+          float angle=float(i)*1.5707963;
+          visible+=texture(uSunMask,sun+vec2(cos(angle),sin(angle))*tap).g*.1;
+          visible+=texture(uSunMask,sun+vec2(cos(angle+.785398),sin(angle+.785398))*tap*1.4).g*.05;
+        }
+        float edge=smoothstep(-.02,.03,sun.x)*smoothstep(-.02,.03,1.0-sun.x)*smoothstep(-.02,.03,sun.y)*smoothstep(-.02,.03,1.0-sun.y);
+        c+=lensFlare(uv,sun,uSunlight.w,visible*edge*uSunlight.z*uFlareStrength);
+      }
       c=mix(c,vec3(1.0,.928,.79),uBlastExposure*.73);
       pixel = vec4(clamp(c*vignette,0.0,1.0),1);
     }`;
@@ -1217,7 +1235,9 @@ globalThis.Valley = (() => {
         water: program(gl, waterVertex, waterFragment),
         particles: program(gl, particleVertex, particleFragment),
         plume: program(gl, plumeVertex, plumeFragment),
-        film: program(gl, screenVertex, filmFragment)
+        film: program(gl, screenVertex, filmFragment()),
+        sunMask: program(gl,screenVertex,Valley.sunlight.maskFragment),
+        sunResolve: program(gl,screenVertex,Valley.sunlight.resolveFragment)
       };
       this.fullscreen = gl.createVertexArray();
       this.particleVAO = gl.createVertexArray();
@@ -1240,6 +1260,8 @@ globalThis.Valley = (() => {
       this.flip = new Float32Array(identity);
       this.flip[5] = -1;
       this.quality = 1;
+      this.sunlight={enabled:true,shafts:1,flare:1};
+      this.sunProjection={uv:[.5,.5],fade:0};
       this.cullPlanes=new Float32Array(24);
       this.visibleWater=[];
       this.visibleCanopy=[];
@@ -1360,10 +1382,10 @@ globalThis.Valley = (() => {
       const { gl } = this;
       if (old) {
         gl.deleteTexture(old.texture);
-        gl.deleteRenderbuffer(old.depth);
+        gl.deleteTexture(old.depth);
         gl.deleteFramebuffer(old.framebuffer);
       }
-      const framebuffer = gl.createFramebuffer(), texture = gl.createTexture(), depth = gl.createRenderbuffer();
+      const framebuffer = gl.createFramebuffer(), texture = gl.createTexture(), depth = gl.createTexture();
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1372,9 +1394,13 @@ globalThis.Valley = (() => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
-      gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+      gl.bindTexture(gl.TEXTURE_2D,depth);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Unable to create the game framebuffer.");
       return { framebuffer, texture, depth, w, h };
     }
@@ -1387,6 +1413,8 @@ globalThis.Valley = (() => {
       if (!this.surface || canvas.width !== cw || canvas.height !== ch) {
         canvas.width = cw; canvas.height = ch;
         this.surface = this.target(cw, ch, this.surface);
+        this.litSurface=this.target(cw,ch,this.litSurface);
+        this.sunMask=this.target(Math.max(2,Math.round(cw/4)),Math.max(2,Math.round(ch/4)),this.sunMask);
         this.reflection = this.target(Math.max(2, Math.round(cw*.48)), Math.max(2, Math.round(ch*.48)), this.reflection);
       }
       return cw / ch;
@@ -1697,6 +1725,31 @@ globalThis.Valley = (() => {
       for (const {mesh,matrix,effect} of interior.opaque) this.draw(mesh,matrix,0,effect);
     }
 
+
+    applySunlight(camera,submerged) {
+      const {gl,surface,sunMask,litSurface,sunlight}=this;
+      const solar=Valley.sunlight.project(camera,submerged);
+      if(!sunlight.enabled)solar.fade=0;
+      this.sunProjection=solar;
+      if(solar.fade<.001)return surface;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,sunMask.framebuffer);
+      gl.viewport(0,0,sunMask.w,sunMask.h);
+      gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);
+      const mask=this.use("sunMask");
+      this.bindTexture(5,surface.depth);gl.uniform1i(mask.uDepth,5);
+      gl.uniform2fv(mask.uSun,solar.uv);gl.uniform2f(mask.uClip,camera.near,camera.far);
+      gl.uniform1f(mask.uAspect,surface.w/surface.h);
+      gl.bindVertexArray(this.fullscreen);gl.drawArrays(gl.TRIANGLES,0,3);
+      if(sunlight.shafts<=0)return surface;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,litSurface.framebuffer);gl.viewport(0,0,litSurface.w,litSurface.h);
+      const light=this.use("sunResolve");
+      this.bindTexture(6,surface.texture);this.bindTexture(7,sunMask.texture);
+      gl.uniform1i(light.uScene,6);gl.uniform1i(light.uSunMask,7);gl.uniform2fv(light.uSun,solar.uv);
+      gl.uniform1f(light.uStrength,solar.fade*sunlight.shafts);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      return litSurface;
+    }
+
     frame(camera, time, world, objects, held, particles, ripples, glass, blast, interaction, characters) {
       const {gl,reflection,surface,visibleWater}=this;
       this.blastLight=blast.light;
@@ -1754,7 +1807,10 @@ globalThis.Valley = (() => {
         gl.drawArrays(gl.POINTS,0,particles.length/12);
       }
 
-      gl.depthMask(true);
+      const resolved=this.applySunlight(camera,submerged);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,resolved.framebuffer);
+      gl.viewport(0,0,resolved.w,resolved.h);
+      gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.beginMeshes(camera.projection, [0,0,0], time, false, true, submerged);
@@ -1769,8 +1825,11 @@ globalThis.Valley = (() => {
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       const f = this.use("film");
-      this.bindTexture(6,surface.texture);
+      this.bindTexture(6,resolved.texture);
       gl.uniform1i(f.uScene,6);
+      this.bindTexture(7,this.sunMask.texture);gl.uniform1i(f.uSunMask,7);
+      gl.uniform4f(f.uSunlight,...this.sunProjection.uv,this.sunProjection.fade,surface.w/surface.h);
+      gl.uniform1f(f.uFlareStrength,this.sunlight.flare);
       gl.uniform2f(f.uSize,surface.w,surface.h);
       gl.uniform1f(f.uTime,time);
       gl.uniform1f(f.uBlastExposure,blast.exposure);

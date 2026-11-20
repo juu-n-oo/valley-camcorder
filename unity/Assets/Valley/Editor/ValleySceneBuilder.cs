@@ -266,6 +266,7 @@ namespace ValleyCamcorder.Editor
             }
             feature.passMaterial=Asset("Tape signal",new Material(shader) {name="Tape signal"});
             feature.injectionPoint=FullScreenPassRendererFeature.InjectionPoint.AfterRenderingPostProcessing;
+            feature.requirements=ScriptableRenderPassInput.Depth;
             EditorUtility.SetDirty(feature);
             EditorUtility.SetDirty(renderer);
             renderer.SetDirty();
@@ -646,6 +647,12 @@ namespace ValleyCamcorder.Editor
         {
             Verify();
             BuildWindows();
+            PlaySmoke();
+        }
+
+        public static void ConfigureSunlightAndPlaySmoke()
+        {
+            ConfigureTapeSignal();
             PlaySmoke();
         }
 

@@ -157,7 +157,8 @@ Shader "Valley/Weathered Surface"
                     clip(leaf.a-_Cutoff);
                     n*=IS_FRONT_VFACE(front,1,-1);
                     albedo*=leaf.rgb*lerp(.66,1.13,input.uv.y);
-                    emissions=albedo*.10;
+                    float backLight=pow(saturate(dot(normalize(p-_WorldSpaceCameraPos),GetMainLight().direction)),3);
+                    emissions=albedo*(.06+.20*backLight)*GetMainLight().color;
                     occlusion=lerp(.63,1,input.uv.y);
                 }
                 else if (_Kind==3)
@@ -337,6 +338,61 @@ Shader "Valley/Weathered Surface"
                 output.uv=input.uv;return output;
             }
             half4 ShadowFrag(ShadowVaryings input):SV_Target
+            {
+                if(_Kind==4)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).a-_Cutoff);
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On
+            ColorMask 0
+            Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DepthVert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor, _EmissionColor;
+                float4 _FabricWind, _FabricTouch, _FabricPush;
+                float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
+            CBUFFER_END
+            struct DepthAttributes
+            {
+                float4 positionOS:POSITION;float3 normalOS:NORMAL;float2 uv:TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct DepthVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;};
+            DepthVaryings DepthVert(DepthAttributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                DepthVaryings output;
+                float3 local=input.positionOS.xyz;
+                if(_FabricWind.x>0)
+                {
+                    float drape=saturate((local.y-_FabricWind.y)*_FabricWind.z);
+                    float phase=dot(local.xz,float2(4.1,3.6))+_Time.y*3.7+_FabricWind.w;
+                    local+=input.normalOS*_FabricWind.x*drape*(sin(phase)*.64+sin(phase*1.57)*.36);
+                    float age=_Time.y-_FabricTouch.w;
+                    float proximity=1-saturate(distance(input.positionOS.xyz,_FabricTouch.xyz)*5);
+                    local+=_FabricPush.xyz*proximity*proximity*sin(age*22)*saturate(1-age*3.3);
+                }
+                float3 p=TransformObjectToWorld(local);
+                if(_Kind==4)
+                {
+                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
+                    p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
+                }
+                output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;return output;
+            }
+            half4 DepthFrag(DepthVaryings input):SV_Target
             {
                 if(_Kind==4)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).a-_Cutoff);
                 return 0;

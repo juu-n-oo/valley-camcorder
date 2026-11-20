@@ -18,6 +18,7 @@ Shader "Hidden/Valley/Tape Signal"
 
             float4 _ValleyTapeSignal;
             float _ValleyBlastExposure;
+            #include "ValleySunlight.hlsl"
 
             float Hash(float2 p)
             {
@@ -66,6 +67,12 @@ Shader "Hidden/Valley/Tape Signal"
                 float raster=(fmod(scanline+fmod(frame,2),2)-.5)*.007;
                 float vignette=1-.102*pow(length((viewUV-.5)*float2(1.20,1.09)),1.7);
                 c+=fine*lerp(.026,.012,luma)+chroma*float3(.008,-.004,.010)+raster;
+                if(_ValleySunlight.z>.001)
+                {
+                    float2 sun=ValleySunUV();
+                    c+=ValleyShafts(viewUV,uv,sun);
+                    c+=ValleyLensFlare(viewUV,sun,ValleySunVisibility(sun));
+                }
                 c=saturate(lerp(c,float3(1,.928,.79),_ValleyBlastExposure*.73)*vignette);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=SRGBToLinear(c);

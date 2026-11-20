@@ -9,6 +9,9 @@ namespace ValleyCamcorder
         public Camera view;
         public ValleyPlayer player;
         public GameObject exterior;
+        public bool sunlightEnabled=true;
+        [Range(0,2)] public float sunShafts=1,lensFlare=1;
+        void Start()=>ValleySunlight.Configure();
         GUIStyle text,stamp,title,button,boundaryText,boundaryNumber;
         Font tapeFont;
         UniversalRenderPipelineAsset pipeline;
