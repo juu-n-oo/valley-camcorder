@@ -1287,7 +1287,7 @@
   const rifleGear = {model:rifle,loaded:{cars:rifle.carOrder.slice(),belt:0},motor:null,center:rifle.center,reserve:18,nextCar:0,
     speed:90.4,drag:.0034,reach:92,spinUp:.025,feedDuration:.105,kick:.41};
   const spiralGear = {model:spiral,loaded:spiral.newMagazine(false),motor:null,center:spiral.center,
-    spares:[spiral.newMagazine(true,[3,9,10,11]),spiral.newMagazine()],releaseGestures:[],
+    spares:[spiral.newMagazine(true),spiral.newMagazine()],releaseGestures:[],
     speed:66.5,drag:.0056,spinUp:.018,feedDuration:.078,kick:.24};
   const launchers = [rifleGear,pistolGear,spiralGear];
   let equipped=pistolGear, mounted=equipped.loaded, motor=equipped.motor;
@@ -1320,6 +1320,7 @@
       : spares.reduce((total,cart)=>total+cart.cars.length,mounted.missing ? 0 : mounted.cars.length));
     const onTrack=spiralMode ? new Map(visible.map(car=>[car.slot-mounted.steps,car.index])) : null;
     carSlots.classList.toggle("spiral-slots",spiralMode);
+    carSlots.classList.toggle("marble-slots",spiralMode);
     slots.forEach((slot,i)=>{
       slot.hidden=i>=capacity;
       slot.dataset.car=spiralMode ? (onTrack.get(i)??0) : long ? (visible[i]??0) : i;
@@ -2000,7 +2001,7 @@
 
   function emptyCaption() {
     const available=equipped===rifleGear ? rifleGear.reserve : spareCartridges().length;
-    show(available ? "R RELOAD" : "OUT OF MINICARS",2.2);
+    show(available ? "R RELOAD" : equipped===spiralGear ? "OUT OF MARBLES" : "OUT OF MINICARS",2.2);
   }
 
   function beginCycle(warm = false, single = false) {
@@ -2937,9 +2938,9 @@
     return hit;
   }
 
-  function spawnMinicar({index,pos,velocity,drag=pistolGear.drag,source="player",scale=1.47}) {
+  function spawnMinicar({index,pos,velocity,drag=pistolGear.drag,source="player",scale=1.47,kind="minicar"}) {
     const heading=unit(velocity);
-    const shot={index,pos:pos.slice(),velocity:velocity.slice(),speed:Math.hypot(...velocity),drag,source,scale,
+    const shot={index,kind,radius:kind==="marble"?Valley.marbles.radius*scale:0,pos:pos.slice(),velocity:velocity.slice(),speed:Math.hypot(...velocity),drag,source,scale,
       state:"flight",age:0,distance:0,yaw:Math.atan2(-heading[0],-heading[2]),pitch:Math.asin(heading[1]),
       roll:0,trail:[],spin:null};
     shots.push(shot);
@@ -2949,6 +2950,8 @@
 
   // Opponent shots share the flight simulation and can trigger a listener flyby.
   Valley.spawnMinicar=spawnMinicar;
+  const spawnMarble=options=>spawnMinicar({...options,kind:"marble"});
+  Valley.spawnMarble=spawnMarble;
 
   function launch(cam, pose, timeAfterRelease) {
     if(avatar?.thirdPerson)cam=camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,canvas.width/Math.max(1,canvas.height));
@@ -2972,7 +2975,8 @@
       heading=unit(minus(focus,pos));
       obstruction=traceFlight(cam.at,pos) || closeHit;
     }
-    const shot=spawnMinicar({index,pos,velocity:times(heading,speed),drag,scale:model.carScale});
+    const spawn=equipped===spiralGear?spawnMarble:spawnMinicar;
+    const shot=spawn({index,pos,velocity:times(heading,speed),drag,scale:model.carScale});
     const side=(rng()<.5 ? -1 : 1)*mix(.75,1,rng());
     if(model.railStart) {
       shot.releasedAt=sceneTime-timeAfterRelease;
@@ -3384,7 +3388,8 @@
         shot.pos=plus(at,times(normal,.039));
         if(speed<2.2 && normal[1]>.51) {
           shot.state="rest";
-          shot.restOn={prop:hit.prop,piece:hit.piece,at:hit.local,offset:times(hit.localNormal,.039)};
+          shot.restOn={prop:hit.prop,piece:hit.piece,at:hit.local,offset:times(hit.localNormal,shot.kind==="marble"?shot.radius+.001:.039)};
+          if(shot.kind==="marble")shot.pos=plus(at,times(normal,shot.radius+.001));
           shot.pitch=shot.roll=0;
           return;
         }
@@ -3417,7 +3422,7 @@
         else audio.rock(heat,glancing);
       }
       if (speed < 2.15 && normal[1] > .56) {
-        shot.pos = plus(at,times(normal,.012));
+        shot.pos = plus(at,times(normal,shot.kind==="marble"?shot.radius+.001:.012));
         shot.state = "rest";
         shot.pitch = -.08;
         shot.roll = .11;
@@ -3443,7 +3448,7 @@
       shot.velocity = times(shot.velocity,.105);
       spray(x,z,strength,[shot.velocity[0],shot.velocity[2]],true);
     } else {
-      shot.pos = [x,y+.003-.010*strength,z];
+      shot.pos = shot.kind==="marble"?plus(at,times(normal,shot.radius+.001)):[x,y+.003-.010*strength,z];
       shot.yaw = Math.atan2(-shot.velocity[0],-shot.velocity[2]);
       shot.pitch = -.24-.17*strength-rng()*.12;
       shot.roll = (rng()-.5)*.29;
@@ -3522,8 +3527,8 @@
         shot.pitch -= seconds*.55;
         shot.roll += seconds*.83;
         const bed = terrain.height(shot.pos[0],shot.pos[2]);
-        if (shot.pos[1] <= bed+.009) {
-          shot.pos[1] = bed+.009;
+        if (shot.pos[1] <= bed+(shot.radius||.009)) {
+          shot.pos[1] = bed+(shot.radius||.009);
           shot.state = "rest";
         }
       } else if(shot.restOn) {
@@ -3701,20 +3706,20 @@
     if (playing || !started) sceneTime += dt;
     if (playing) {updateGame(dt,aspect);updateCombatBoundary(wall,aspect);}
     else props.tick(map,0,sceneTime,packRipples());
-    const inWorld = shots.map(s => ({
-      mesh: toy.cars[s.index],
-      matrix: transform(s.pos,s.pitch,s.yaw,s.roll,s.scale)
-    }));
+    const inWorld=[],glass=[];
+    for(const s of shots){const matrix=transform(s.pos,s.pitch,s.yaw,s.roll,s.scale);
+      if(s.kind==="marble")Valley.marbles.add(inWorld,glass,toy.spiral.marbles,s.index,matrix);
+      else inWorld.push({mesh:toy.cars[s.index],matrix});
+    }
     if(bicycle)inWorld.push(...bicycle.draw());
     if(practiceRound) inWorld.push(...practice.view(map.road.practice,sceneTime));
-    const glass = [];
     for(const gear of launchers) {
       if(gear.prop.picked) continue;
       const distance=gear===spiralGear ? Math.hypot(gear.prop.x-player.x,gear.prop.y-player.feet,gear.prop.z-player.z) : 0;
       if(distance>48) continue;
       const loose=gear.model.looseLauncher(toy,gear.prop.matrix,gear.loaded,gear.motor,distance>10 ? 5 : distance>4 ? 2 : 1);
       inWorld.push(...loose.opaque);
-      if(loose.glass) glass.push(loose.glass);
+      if(loose.glass) glass.push(...(Array.isArray(loose.glass)?loose.glass:[loose.glass]));
     }
     for (const part of discarded) {
       if(part.spiralPart) {
@@ -3724,7 +3729,7 @@
         if(part.magazine) {
           const parts=spiral.magazineParts(toy.spiral,matrix,part.magazine,0,distance>8 ? 5 : distance>3.5 ? 2 : 1);
           inWorld.push(...parts.opaque);
-          glass.push(parts.glass);
+          glass.push(...parts.glassParts,parts.glass);
         } else inWorld.push({mesh:toy.spiral.cap,matrix});
         continue;
       }
@@ -3741,7 +3746,7 @@
     const cloud = [];
     for (const s of shots) {
       s.trail.forEach((p,i)=>{
-        cloud.push(p[0],p[1]+.012,p[2],.82,.82,.72,.22-i*.045,.028+i*.006,0,0,0,0);
+        cloud.push(p[0],p[1]+(s.kind==="marble"?0:.012),p[2],.82,.82,.72,.22-i*.045,(s.kind==="marble"?s.radius*.65:.028)+i*.006,0,0,0,0);
       });
     }
     for (const p of particles) {
@@ -3825,9 +3830,11 @@
         gear.prop.picked=true;
         map.props.push(gear.prop);
       }
-      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("terrainReview")||new URLSearchParams(globalThis.location.search).has("sunlightReview")){
+      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("terrainReview")||new URLSearchParams(globalThis.location.search).has("sunlightReview")||new URLSearchParams(globalThis.location.search).has("marbleReview")){
         globalThis.ValleyBicycleReview={
           bicycle,player,show,map,terrain,renderer,avatar,
+          projectileState(){return shots.map(s=>({kind:s.kind,index:s.index,state:s.state,at:s.pos.slice(),radius:s.radius,scale:s.scale,velocity:s.velocity.slice()}));},
+          marbleMagazine(){const p=spiral.magazineParts(toy.spiral,transform([0,0,0]),spiralGear.loaded);return {selected:equipped===spiralGear,ammo:spiralGear.loaded.cars.length,total:spiralGear.loaded.cars.length+spiralGear.spares.reduce((n,m)=>n+m.cars.length,0),cores:p.opaque.filter(r=>r.ammoKind==="marble").length,shells:p.glassParts.length};},
           boundaryState(){return {active:combatBoundary.active,seconds:combatBoundary.seconds,elapsed:combatBoundary.elapsed,health:player.health,hidden:combatWarning.hidden};},
           warp(x,z){const y=terrain.height(x,z);Object.assign(player,{x,z,feet:y,viewBase:y,ground:y,vx:0,vy:0,vz:0});},
           weaponState(){return {female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},

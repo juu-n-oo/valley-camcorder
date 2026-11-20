@@ -186,6 +186,12 @@ Shader "Valley/Weathered Surface"
                     albedo=lerp(half3(.069,.115,.095),half3(.79,.85,.82),foam);
                     emissions=albedo*.20;
                 }
+                else if (_Kind==53)
+                {
+                    half rim=pow(1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);
+                    alpha*=.12+rim*.50;rough=.96;
+                    emissions=lerp(half3(.12,.31,.23),half3(.70,.86,.90),saturate(n.y*.5+.5))*rim*.28;
+                }
                 else if (_Kind==6 || _Kind==24 || _Kind==32 || _Kind==41 || _Kind==48)
                 {
                     half grazing=pow(1-abs(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);

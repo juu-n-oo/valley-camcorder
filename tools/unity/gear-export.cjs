@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../..");
 const output = process.argv[2] || path.join(root, "unity/Assets/Valley/Resources/ValleyGear");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const context = vm.createContext({atob});
-for (const file of ["render.js", "blender-models.js", "yunmi-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "spiral.js", "practice.js"])
+for (const file of ["render.js", "blender-models.js", "yunmi-models.js", "marble-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "marbles.js", "spiral.js", "practice.js"])
   vm.runInContext(read(file), context, {filename: file});
 const V = vm.runInContext("Valley", context);
 const {launcher, rifle, spiral, practice, transform, multiply, point} = V;
@@ -58,6 +58,8 @@ const toy = launcher.build(renderer);
 toy.rifle = rifle.build(renderer);
 toy.spiral = spiral.build(renderer);
 const carIds = toy.cars.map(id);
+const marbleIds=toy.spiral.marbles.map(m=>id(m.core)),marbleShells=toy.spiral.marbles.map(m=>id(m.shell));
+const marbleCores=toy.spiral.marbles.map(m=>m.core);
 const colors = [0,1,2,3,4];
 const pistol = {cars:colors,belt:0,feed:0};
 const long = {cars:rifle.carOrder.slice(),belt:0};
@@ -69,9 +71,9 @@ const axisPoint = ([x,y,z]) => [x,y,-z];
 function createGear(kind, model, shell, mounted, contacts, cartView, cap, speed, drag, reach) {
   const slotCount = model.carCount;
   const magazine = cartView ? [...cartView.opaque.filter(part=>!toy.cars.includes(part.mesh) &&
-    !toy.spiral.cars.includes(part.mesh)),cartView.glass] : [];
+    !marbleCores.includes(part.mesh)),cartView.glass] : [];
   const slots = cartView ? cartView.opaque.filter(part=>toy.cars.includes(part.mesh) ||
-    toy.spiral.cars.includes(part.mesh)).map(part=>pose(part.matrix)) : [];
+    marbleCores.includes(part.mesh)).map(part=>pose(part.matrix)) : [];
   const clips = [];
   function sample(t, settings) {
     const {aim=0, reload=null, inspect=null, cycle=null, movingMotor=motor, press=0, loaded=mounted}=settings(t);
@@ -81,7 +83,7 @@ function createGear(kind, model, shell, mounted, contacts, cartView, cap, speed,
     const hand = parts.opaque.find(item=>item.handSide===-1 && item.palette);
     const palm = hand ? multiply(hand.matrix,transform(toy.weaponSupport?.anchors.palm??[-.066,-.012,.032])) : null;
     const looseCar = kind==="rifle" && reload?.batch ? part(toy.cars[reload.batch[0]]) : null;
-    return [pose(root),pose(relative(root,palm)),pose(relative(root,parts.glass?.matrix)),
+    return [pose(root),pose(relative(root,palm)),pose(relative(root,parts.magazineMatrix??parts.glass?.matrix)),
       pose(relative(root,cap && part(cap))),pose(relative(root,looseCar)),
       ...shell.map(mesh=>pose(relative(root,part(mesh))))];
   }
@@ -149,12 +151,12 @@ function createGear(kind, model, shell, mounted, contacts, cartView, cap, speed,
     const held=rifle.assemble(toy,identity,long,null,open,stillWater,null);
     slots.push(...held.opaque.filter(part=>toy.cars.includes(part.mesh)).map(part=>pose(part.matrix)));
   }
-  return {kind,capacity:slotCount,shell:shell.map(id),cap:id(cap),clips,
+  return {kind,ammoKind:kind==="smg"?"marble":"minicar",capacity:slotCount,shell:shell.map(id),cap:id(cap),clips,
     muzzle:axisPoint(model.muzzle),railStart:axisPoint(model.railStart??contacts.track),
     grip:axisPoint(contacts.right),supportGrip:contacts.left ? axisPoint(contacts.left) : null,
     trigger:axisPoint(contacts.trigger),shoulderRoom:contacts.shoulderRoom??0,
     speed,drag,reach,scale:model.carScale??1.47,
-    looseCars:(kind==="smg" ? toy.spiral.cars : toy.cars).map(id),
+    looseCars:(kind==="smg" ? marbleCores : toy.cars).map(id),
     magazine:magazine.map(part=>({mesh:id(part.mesh),at:pose(part.matrix)})),slots:slots.flat()};
 }
 
@@ -185,7 +187,7 @@ const crate = {
   })
 };
 
-const result = {carIds,gears,crate,femaleUpper:id(asset(renderer,"yunmi_sleeve_upper")[0]),femaleForearm:id(asset(renderer,"yunmi_sleeve_forearm")[0])};
+const result = {carIds,marbleIds,marbleShells,marbleRadius:V.marbles.radius,gears,crate,femaleUpper:id(asset(renderer,"yunmi_sleeve_upper")[0]),femaleForearm:id(asset(renderer,"yunmi_sleeve_forearm")[0])};
 fs.mkdirSync(output,{recursive:true});
 fs.writeFileSync(path.join(output,"Meshes.valleymesh"),meshBundle(meshes,meshes.map((_,i)=>i)));
 // Keep one motion per line so changes to timings and sampled poses remain local in diffs.

@@ -47,11 +47,6 @@
     return shape;
   }
 
-  // These lower-detail meshes let every occupied elevator slot remain visible.
-  function elevatorCar(renderer,_paint,index) {
-    return Valley.blenderAssets.meshes(renderer,"minicar_"+index)[0];
-  }
-
   function fistFingers(renderer) {
     return [.0106,.0116,.0109,.0091].map((radius,i)=>{
       const z=.037+(i-1.5)*.0185, length=[.040,.045,.042,.034][i];
@@ -172,7 +167,7 @@
       base:renderer.mesh(base,12),
       rotor:renderer.mesh(rotorShape(),12),glass:renderer.mesh(glass,6,[.74,.86,.87,.37]),cap:renderer.mesh(lidShape(),12),
       fist:fistFingers(renderer),
-      cars:[0xe4ddc6,0xebae38,0xc24b36,0xb5beb7,0x6fbbc5,0xae467b].map((paint,i)=>elevatorCar(renderer,rgb(paint),i))
+      marbles:Valley.marbles.build(renderer)
     };
   }
 
@@ -180,14 +175,15 @@
     const step=magazine.steps+progress;
     const opaque=[{mesh:model.base,matrix},
       {mesh:model.rotor,matrix:multiply(matrix,transform([0,0,0],0,-(step%1)*turn))}];
+    const glassParts=[];
     for(const car of magazine.cars) {
       if(car.slot%detail) continue;
       const depth=car.slot+topInset-step;
       if(depth<=exitDepth) continue;
       const pose=transform([-carLane,-depth*slotRise+.003,0],carPitch,0,0,carScale);
-      opaque.push({mesh:model.cars[car.index],matrix:multiply(matrix,pose)});
+      Valley.marbles.add(opaque,glassParts,model.marbles,car.index,multiply(matrix,pose));
     }
-    return {opaque,glass:{mesh:model.glass,matrix}};
+    return {opaque,glass:{mesh:model.glass,matrix},glassParts};
   }
 
   function removalPose(matrix,time,stashing=false) {
@@ -224,7 +220,7 @@
     const seat=smooth(inspection.align,inspection.seat,time);
     const lowered=[0,mount[1]-.057*release-.164*pull,mount[2]];
     const at=lerpPoint(lowered,[-.20,.26,-1.0],display);
-    return transform(lerpPoint(at,mount,seat),.08*display,-.16*display,-.37*display);
+    return transform(lerpPoint(at,mount,seat),.08*display,(Math.PI-.16)*display,-.37*display);
   }
 
   function pose(aim,stride,swayX,swayY,{slide,lift,twist},change,time,swim,aspect,_switching,inspecting) {
@@ -433,15 +429,16 @@
       at=insertionPose(matrix,t,change.uncap);
       if(magazine.sealed) opaque.push({mesh:model.cap,matrix:capPose(matrix,t)});
     }
+    const glass=[];
     if(cycle?.feedsCar && cycle.progress>=railEntry) {
       const travel=(cycle.progress-railEntry)/(1-railEntry);
       const at=lerpPoint(railStart,muzzle,travel*travel);
-      opaque.push({mesh:toy.cars[mounted.cars[0].index],matrix:multiply(matrix,transform(at,0,0,0,carScale))});
+      Valley.marbles.add(opaque,glass,model.marbles,mounted.cars[0].index,multiply(matrix,transform(at,0,0,0,carScale)));
     }
-    if(!magazine) return {opaque};
+    if(!magazine) return {opaque,glass};
     const parts=magazineParts(model,at,magazine,inspecting ? 0 : cycle?.progress??0);
     opaque.push(...parts.opaque);
-    return {opaque,glass:parts.glass};
+    return {opaque,glass:glass.concat(parts.glassParts,parts.glass),magazineMatrix:at};
   }
 
   function looseLauncher(toy,matrix,mounted,_motor,detail=1) {
@@ -449,9 +446,9 @@
     const opaque=shellParts(model,pose,0,0);
     if(mounted.missing) return {opaque};
     const parts=magazineParts(model,multiply(pose,transform(mount)),mounted,0,detail);
-    return {opaque:opaque.concat(parts.opaque),glass:parts.glass};
+    return {opaque:opaque.concat(parts.opaque),glass:parts.glassParts.concat(parts.glass)};
   }
 
   Valley.spiral={build,pose,assemble,looseLauncher,newMagazine,magazineParts,removalPose,capPose,
-    carCount,carScale,tubeLength,magazineWidth,center,railStart,muzzle,reload,inspection};
+    carCount,carScale,tubeLength,magazineWidth,center,railStart,muzzle,reload,inspection,ammoKind:"marble"};
 })();

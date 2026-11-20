@@ -79,6 +79,7 @@ namespace ValleyCamcorder
         Launcher Current => launchers[selected];
         public int Selected => selected+1;
         public string Label => Labels[selected];
+        public string AmmoKind=>Current.model.ammoKind;
         public int Ammo => Current.loaded.Count;
         public int Capacity => Current.model.capacity;
         public int SlotColor(int slot) => slot<Current.loaded.cars.Count ? Current.loaded.cars[slot] : -1;
@@ -157,7 +158,7 @@ namespace ValleyCamcorder
             launchers=Array.ConvertAll(Assets.Data.gears,Build);
             launchers[Rifle].reserve=18;
             for(int i=0;i<4;i++) launchers[Pistol].spares.Add(new Cartridge(5,true));
-            launchers[Smg].spares.Add(new Cartridge(20,true,true));
+            launchers[Smg].spares.Add(new Cartridge(20,true));
             launchers[Smg].spares.Add(new Cartridge(20,true));
         }
 
@@ -171,13 +172,13 @@ namespace ValleyCamcorder
             if(model.cap>=0) gear.cap=Assets.NewPart(model.cap,gear.root,"Shipping cap");
             gear.slots=new Transform[model.capacity];
             for(int i=0;i<gear.slots.Length;i++)
-                gear.slots[i]=Assets.NewPart(model.looseCars[0],gear.cart.Length>0 ? gear.magazine : gear.root,"Loaded mini-car");
+                gear.slots[i]=Assets.NewPart(model.looseCars[0],gear.cart.Length>0 ? gear.magazine : gear.root,model.kind=="smg"?"Loaded glass marble":"Loaded mini-car");
             if(model.kind=="rifle")
             {
                 gear.handCar=Assets.NewPart(Assets.Data.carIds[0],gear.root,"Mini-car being loaded");
                 gear.handCar.gameObject.SetActive(false);
             }
-            gear.railCar=Assets.NewPart(Assets.Data.carIds[0],gear.root,"Mini-car on orange track");
+            gear.railCar=Assets.NewPart(model.kind=="smg"?model.looseCars[0]:Assets.Data.carIds[0],gear.root,model.kind=="smg"?"Glass marble on orange track":"Mini-car on orange track");
             gear.railCar.gameObject.SetActive(false);
             gear.root.gameObject.SetActive(false);
             return gear;
@@ -496,7 +497,7 @@ namespace ValleyCamcorder
                     Current.railCar.gameObject.SetActive(false);
                     warm=Ammo>0 && (triggerHeld || car<0);
                 }
-                if(Ammo==0) Message(Reserve>0 ? "R  RELOAD" : "OUT OF MINICARS");
+                if(Ammo==0) Message(Reserve>0 ? "R  RELOAD" : selected==Smg?"OUT OF MARBLES":"OUT OF MINICARS");
                 if(queueReload) {queueReload=false; Reload();}
             }
         }
@@ -702,7 +703,7 @@ namespace ValleyCamcorder
             var travel=Mathf.InverseLerp(enter,1,progress);
             var at=Vector3.Lerp(ValleyGearAssets.Point(gear.model.railStart),ValleyGearAssets.Point(gear.model.muzzle),
                 travel*travel);
-            Assets.ChangeMesh(gear.railCar.GetComponent<MeshFilter>(),Assets.Data.carIds[cart.cars[0]]);
+            Assets.ChangeMesh(gear.railCar.GetComponent<MeshFilter>(),selected==Smg?gear.model.looseCars[cart.cars[0]]:Assets.Data.carIds[cart.cars[0]]);
             var size=selected==Pistol ? Mathf.Lerp(1,gear.model.scale,travel) : gear.model.scale;
             new Pose(at,Quaternion.identity,size).Apply(gear.railCar);
         }
@@ -752,8 +753,8 @@ namespace ValleyCamcorder
             LastLaunch=LastRailHeading=trackHeading;
             shots++;
             sound.Cue("shot-"+gear.model.kind,.89f);
-            var projectile=SpawnProjectile(color,trackExit,trackHeading*gear.model.speed,gear.model.drag,
-                gear.railCar.lossyScale.x,false);
+            var projectile=CreateProjectile(color,trackExit,trackHeading*gear.model.speed,gear.model.drag,
+                gear.railCar.lossyScale.x,false,selected==Smg);
             if(Line(camera.transform.position,trackStart,out var hit) || Line(trackStart,trackExit,out hit))
                 projectile.Obstructed(hit);
             else if(nearObstruction is RaycastHit obstruction)
@@ -761,12 +762,16 @@ namespace ValleyCamcorder
         }
 
         internal ValleyToyCar SpawnProjectile(int color,Vector3 at,Vector3 velocity,float drag,float scale,bool opponent)
+            =>CreateProjectile(color,at,velocity,drag,scale,opponent,false);
+        internal ValleyToyCar SpawnMarble(int color,Vector3 at,Vector3 velocity,float drag,float scale,bool opponent=false)
+            =>CreateProjectile(color,at,velocity,drag,scale,opponent,true);
+        ValleyToyCar CreateProjectile(int color,Vector3 at,Vector3 velocity,float drag,float scale,bool opponent,bool marble)
         {
-            var car=Assets.NewPart(Assets.Data.carIds[color],null,"Launched mini-car",true);
+            var car=Assets.NewPart(marble?Assets.Data.marbleIds[color%Assets.Data.marbleIds.Length]:Assets.Data.carIds[color],null,marble?"Launched glass marble":"Launched mini-car",true);
             car.SetPositionAndRotation(at,Quaternion.LookRotation(velocity));
             car.localScale=Vector3.one*scale;
             var projectile=car.gameObject.AddComponent<ValleyToyCar>();
-            projectile.Begin(owner,velocity,drag,opponent);
+            projectile.Begin(owner,velocity,drag,opponent,marble?Assets.Data.marbleRadius*scale:0);
             launched.RemoveAll(item=>!item);
             if(launched.Count>=50) {Object.Destroy(launched[0]); launched.RemoveAt(0);}
             launched.Add(car.gameObject);

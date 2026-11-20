@@ -490,6 +490,14 @@ globalThis.Valley = (() => {
         pixel=vec4(vec3(.87,.99,.94)*gray*line*vignette+vec3(.09)*glare,1);
         return;
       }
+      if(uMaterial==53){
+        if(!gl_FrontFacing)discard;
+        float rim=pow(1.0-abs(dot(n,toward)),3.0);
+        float spec=pow(max(0.0,dot(n,normalize(light+toward))),100.0);
+        vec3 sky=mix(vec3(.20,.44,.34),vec3(.85,.95,1.0),smoothstep(-.2,.8,n.y));
+        pixel=vec4(c*(.76+.24*diffuse)+sky*rim*.30+vec3(.98,1.0,.97)*spec*.85,
+                   clamp(.12+rim*.50+spec*.58,.10,.90)*uColor.a);return;
+      }
       if(uMaterial==52){
         c*=mix(.78,1.0,smoothstep(.11,.15,dot(n,light)));
         float ink=1.0-smoothstep(.035,.14,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.90);
@@ -1833,7 +1841,7 @@ globalThis.Valley = (() => {
       this.drawParts(held.opaque);
       gl.enable(gl.BLEND);
       gl.depthMask(false);
-      if (held.glass) this.draw(held.glass.mesh,held.glass.matrix);
+      if (held.glass) this.drawParts(Array.isArray(held.glass)?held.glass:[held.glass]);
       gl.depthMask(true);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);

@@ -1,0 +1,22 @@
+{
+  "source": "supplied aqua glass cat's-eye marble photograph",
+  "radius": 0.018,
+  "variants": [
+    "scarlet-gold",
+    "cobalt-gold",
+    "amber-jade",
+    "jade-cream",
+    "tricolour",
+    "blue-mist"
+  ],
+  "material": {
+    "shell": "pale aqua glass",
+    "ior": 1.5,
+    "ribbons": "three twisted coloured vanes"
+  },
+  "runtime": {
+    "shellMaterial": 53,
+    "coreMaterial": 15
+  },
+  "sourceFile": "blender/smg-marbles.blend"
+}

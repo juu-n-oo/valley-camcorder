@@ -414,7 +414,7 @@ namespace ValleyCamcorder
 
             player.Step(1/60f,new ValleyPlayer.Controls {slot=3});
             Advance(player,.63f);
-            if(gear.Selected!=3 || gear.Ammo!=20 || gear.Total!=56) return "SMG switch or capacity failed";
+            if(gear.Selected!=3 || gear.Ammo!=20 || gear.Total!=60) return "SMG switch or capacity failed";
             Capture(player.view,"valley-smg-grip.png");
             if(gear.SupportHand is not ValleyHandContact smgGrip ||
                 Vector3.Distance(smgGrip.Point,player.hands.WeaponLeft.PalmContact)>.022f)
@@ -441,7 +441,7 @@ namespace ValleyCamcorder
             if(gear.Busy || Vector3.Distance(mounted,gear.Magazine.localPosition)>.015f) return "SMG inspection never reseated";
             player.Step(1/60f,new ValleyPlayer.Controls {reload=true,reloadHeld=true});
             Advance(player,3.25f);
-            if(gear.Ammo!=16 || gear.Total!=55 || gear.Discarded!=1) return "Partial SMG cartridge was not saved";
+            if(gear.Ammo!=20 || gear.Total!=59 || gear.Discarded!=1) return "Partial SMG cartridge was not saved";
 
             var crate=player.Resupply.RangeCrate;
             player.Warp(crate+Vector3.right*1.26f,-90,31);

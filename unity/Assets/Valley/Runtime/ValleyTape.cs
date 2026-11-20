@@ -20,6 +20,7 @@ namespace ValleyCamcorder
         static readonly float[] ScaleLevels={1,.89f,.78f,.68f,.58f};
         readonly Color navy = new(.048f,.035f,.41f,.88f);
         readonly Color paper=new(.99f,.99f,.88f,1);
+        static Texture2D marbleIcon;
         static readonly Color[] MiniCars={new(.94f,.83f,.56f),new(.96f,.68f,.27f),new(.80f,.35f,.23f),
             new(.70f,.76f,.73f),new(.44f,.70f,.67f),new(.66f,.43f,.65f)};
         static readonly string[] Controls=
@@ -294,7 +295,18 @@ namespace ValleyCamcorder
             {
                 var color=gear.SlotColor(i);
                 var stripe=new Rect(rect.x+8+w*i,rect.yMax-pad*.73f,w-1,Mathf.Max(2,pad*.49f));
-                Fill(stripe,color>=0 ? MiniCars[color%MiniCars.Length] : new Color(.21f,.18f,.37f));
+                if(gear.AmmoKind=="marble")
+                {
+                    if(!marbleIcon){marbleIcon=new Texture2D(24,24,TextureFormat.RGBA32,false){name="Glass marble HUD",filterMode=FilterMode.Bilinear};
+                        var pixels=new Color[24*24];for(int y=0;y<24;y++)for(int x=0;x<24;x++){
+                            var q=new Vector2((x-11.5f)/11,(y-11.5f)/11);var r=q.magnitude;
+                            var tint=Mathf.Abs(q.x-q.y*.55f)<.20f?new Color(.94f,.69f,.20f):new Color(.53f,.84f,.70f);
+                            if((q-new Vector2(-.30f,.38f)).sqrMagnitude<.06f)tint=Color.white;
+                            tint.a=Mathf.Clamp01((1-r)*12);pixels[y*24+x]=tint;}marbleIcon.SetPixels(pixels);marbleIcon.Apply();}
+                    var size=Mathf.Min(stripe.width,stripe.height);var dot=new Rect(stripe.x+(stripe.width-size)*.5f,stripe.y,size,size);
+                    GUI.color=color>=0?Color.white:new Color(.22f,.20f,.35f,.4f);GUI.DrawTexture(dot,marbleIcon);GUI.color=Color.white;
+                }
+                else Fill(stripe,color>=0 ? MiniCars[color%MiniCars.Length] : new Color(.21f,.18f,.37f));
             }
         }
 

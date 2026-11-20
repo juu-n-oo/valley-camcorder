@@ -235,6 +235,9 @@ kbd { display: inline-block; border: 1px solid #9e9cf4; background: var(--deep-b
 .car-slots i[hidden] { display: none; }
 .inventory-detail .status-row[hidden] { display: none; }
 .car-slots i.spent { background: var(--deep-blue); }
+.car-slots.marble-slots i { border-radius: 50%; background: radial-gradient(circle at 30% 23%, #fff9 0 12%, transparent 32%), linear-gradient(120deg, #b1dfcb 25%, #edc73d 42%, #ba4c2b 53%, #86cdb5 68%); }
+.car-slots.marble-slots i[data-car="1"], .car-slots.marble-slots i[data-car="5"] { background: radial-gradient(circle at 30% 23%, #fff9 0 12%, transparent 32%), linear-gradient(120deg, #b1dfcb 25%, #e5ca3d 42%, #287eaf 54%, #86cdb5 68%); }
+.car-slots.marble-slots i.spent { background: var(--deep-blue); }
 .location, .pause-hint {
   position: absolute;
   top: calc(5% + 2.4 * var(--osd-size));

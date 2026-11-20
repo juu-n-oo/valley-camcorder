@@ -2,7 +2,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),crypto=require("node:crypto");
 const{test}=require("node:test");
 const root=path.resolve(__dirname,".."),ctx=vm.createContext({atob});
-for(const file of ["render","blender-models","blender-assets","weapon-hands","launcher","rifle","spiral"])
+for(const file of ["render","blender-models","marble-models","blender-assets","weapon-hands","launcher","rifle","marbles","spiral"])
  vm.runInContext(fs.readFileSync(path.join(root,file+".js"),"utf8"),ctx,{filename:file+".js"});
 const V=vm.runInContext("Valley",ctx),renderer={mesh:(shape,material,tint,uv,skin)=>({shape,material,skin})};
 const toy=V.launcher.build(renderer);toy.rifle=V.rifle.build(renderer);toy.spiral=V.spiral.build(renderer);
@@ -38,14 +38,15 @@ test("every rifle loading sample keeps all miniature wheels below their roofs",(
  }
  assert.ok(frames>90);
 });
-test("all magazines share the photo-based miniature silhouettes and modelled wheel openings",()=>{
+test("Rifle and pistol retain photo-based miniature silhouettes while the SMG has glass marbles",()=>{
  const silhouettes=new Set();
  for(let i=0;i<6;i++){
    const asset=V.blenderAssets.get("minicar_"+i);silhouettes.add(asset.source.silhouette);
    assert.ok(asset.source.features.includes("open wheel arches"));
    assert.equal(asset.anchors.upright[1],1);
    assert.ok(asset.dimensions.length>.07&&asset.dimensions.length<.08);
-   assert.equal(toy.cars[i],toy.spiral.cars[i]);
+   assert.notEqual(toy.cars[i],toy.spiral.marbles[i].core);
+   assert.equal(toy.spiral.marbles[i].shell.material,53);
  }
  assert.equal(silhouettes.size,6);
 });

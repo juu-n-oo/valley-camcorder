@@ -20,18 +20,22 @@ namespace ValleyCamcorder
         HashSet<ValleyFixture> struckTanks;
         internal bool Sinking => motion==Motion.Sink;
         internal bool AtRest => motion==Motion.Rest;
+        public bool IsMarble {get;private set;}
+        internal float CollisionRadius {get;private set;}
+        internal Vector3 Velocity=>velocity;
 
-        internal void Begin(ValleyPlayer owner,Vector3 movement,float airDrag,bool opponent=false)
+        internal void Begin(ValleyPlayer owner,Vector3 movement,float airDrag,bool opponent=false,float marbleRadius=0)
         {
             player=owner;
-            incoming=opponent;
+            incoming=opponent;IsMarble=marbleRadius>0;CollisionRadius=marbleRadius;
+            if(IsMarble)spin=new Vector3(210,-160,130);
             at=previous=transform.position;
             velocity=movement;
             startSpeed=movement.magnitude;
             drag=airDrag;
             wake=gameObject.AddComponent<TrailRenderer>();
             wake.sharedMaterial=player.Facilities.ParticleMaterial;
-            wake.startWidth=.027f;
+            wake.startWidth=IsMarble?marbleRadius*1.1f:.027f;
             wake.endWidth=.009f;
             wake.time=.061f;
             wake.minVertexDistance=.04f;
@@ -70,7 +74,7 @@ namespace ValleyCamcorder
                 var drift=new Vector3(velocity.x,-(.22f+age*.21f),velocity.z);
                 velocity*=Mathf.Exp(-dt*6.5f);
                 var path=drift*dt;
-                if(Physics.Raycast(at,path,out var bed,path.magnitude+.008f,Mask,QueryTriggerInteraction.Ignore))
+                if(CastPath(path,out var bed,.008f))
                 {
                     Rest(bed.point,bed.normal,bed.collider);
                     player.Water.Bubbles(bed.point+Vector3.up*.048f,4);
@@ -87,6 +91,12 @@ namespace ValleyCamcorder
             if(age>5.5f && motion==Motion.Flight) Destroy(gameObject);
         }
 
+        bool CastPath(Vector3 path,out RaycastHit hit,float extra=0)
+        {
+            if(IsMarble)return Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,path.magnitude+extra,Mask,QueryTriggerInteraction.Ignore);
+            return Physics.Raycast(at,path,out hit,path.magnitude+extra,Mask,QueryTriggerInteraction.Ignore);
+        }
+
         void Fly(float dt)
         {
             var speed=velocity.magnitude;
@@ -95,7 +105,7 @@ namespace ValleyCamcorder
             var nextVelocity=velocity*Mathf.Exp(-resistance*dt)-Vector3.up*(below ? 3.9f : AirGravity)*dt;
             var delta=(velocity+nextVelocity)*(.5f*dt);
             var span=delta.magnitude;
-            var contact=Physics.Raycast(at,delta,out var hit,span,Mask,QueryTriggerInteraction.Ignore);
+            var contact=CastPath(delta,out var hit);
             var intoWater=player.Water.Crossing(at,at+delta,out var wet,out var fraction);
             var limit=contact ? hit.distance/span : 1;
             if(intoWater && fraction<limit) limit=fraction;
@@ -197,7 +207,7 @@ namespace ValleyCamcorder
             }
             else
             {
-                at=hit.point+hit.normal*.028f;
+                at=hit.point+hit.normal*(IsMarble?CollisionRadius+.001f:.028f);
                 var reflected=Vector3.Reflect(aim,hit.normal)+Random.insideUnitSphere*(fixture ? .17f : .42f);
                 reflected+=hit.normal*Mathf.Max(0,.12f-Vector3.Dot(reflected,hit.normal));
                 velocity=reflected.normalized*(speed*retention);
@@ -237,12 +247,12 @@ namespace ValleyCamcorder
 
         void Rest(Vector3 point,Vector3 normal,Collider surface)
         {
-            at=point+normal*.014f;
+            at=point+normal*(IsMarble?CollisionRadius+.001f:.014f);
             motion=Motion.Rest;
             age=0;
             wake.emitting=false;
             var forward=Vector3.ProjectOnPlane(transform.forward,normal).normalized;
-            transform.rotation=Quaternion.LookRotation(forward.sqrMagnitude>.01f ? forward : Vector3.Cross(normal,Vector3.right),normal);
+            if(!IsMarble)transform.rotation=Quaternion.LookRotation(forward.sqrMagnitude>.01f ? forward : Vector3.Cross(normal,Vector3.right),normal);
             supportProp=surface.GetComponentInParent<ValleyFixture>();
             if(supportProp && !supportProp.Broken)
             {

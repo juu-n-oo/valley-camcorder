@@ -63,7 +63,7 @@ namespace ValleyCamcorder
         [Serializable] public sealed class Box { public float[] at; public Flap[] sides; }
         [Serializable] public sealed class Model
         {
-            public string kind;
+            public string kind,ammoKind;
             public int capacity,cap;
             public int[] shell,looseCars;
             public float speed,drag,reach,scale,shoulderRoom;
@@ -77,7 +77,8 @@ namespace ValleyCamcorder
 
         [Serializable] public sealed class Manifest
         {
-            public int[] carIds;
+            public int[] carIds,marbleIds,marbleShells;
+            public float marbleRadius;
             public int femaleUpper=-1,femaleForearm=-1;
             public Model[] gears;
             public Box crate;
@@ -85,7 +86,7 @@ namespace ValleyCamcorder
 
         readonly Dictionary<int,Mesh> meshes=new();
         readonly Dictionary<int,int> styles=new();
-        readonly Material plastic, glass, cardboard;
+        readonly Material plastic, glass, cardboard, polished, marbleGlass;
         public readonly Manifest Data;
 
         public ValleyGearAssets(GameObject original)
@@ -113,6 +114,10 @@ namespace ValleyCamcorder
                 throw new InvalidOperationException("Valley equipment geometry or materials could not be loaded");
             cardboard=new Material(plastic) {name="Range carton paperboard"};
             cardboard.SetFloat("_Kind",46);
+            polished=new Material(plastic){name="Polished coloured marble ribbons"};polished.SetFloat("_Kind",15);polished.SetFloat("_Smoothness",.80f);
+            marbleGlass=new Material(glass){name="Pale aqua spherical glass",renderQueue=2990};
+            marbleGlass.SetFloat("_Kind",53);marbleGlass.SetFloat("_Smoothness",.96f);marbleGlass.SetFloat("_Opacity",1);
+            marbleGlass.SetFloat("_Cull",(float)CullMode.Back);marbleGlass.SetColor("_BaseColor",Color.white);
         }
 
         public static Vector3 Point(float[] data) => new(data[0],data[1],data[2]);
@@ -125,10 +130,21 @@ namespace ValleyCamcorder
             var renderer=node.gameObject.AddComponent<MeshRenderer>();
             renderer.shadowCastingMode=world && styles[index]!=6 ? ShadowCastingMode.On : ShadowCastingMode.Off;
             ChangeMesh(filter,index);
-            renderer.sharedMaterial=styles[index] switch {6=>glass,46=>cardboard,_=>plastic};
+            renderer.sharedMaterial=MaterialFor(styles[index]);
             return node;
         }
 
-        public void ChangeMesh(MeshFilter filter,int index) => filter.sharedMesh=meshes[index];
+        Material MaterialFor(int style)=>style switch {6=>glass,15=>polished,46=>cardboard,53=>marbleGlass,_=>plastic};
+        public void ChangeMesh(MeshFilter filter,int index)
+        {
+            filter.sharedMesh=meshes[index];filter.GetComponent<MeshRenderer>().sharedMaterial=MaterialFor(styles[index]);
+            var variant=Data.marbleIds==null?-1:Array.IndexOf(Data.marbleIds,index);
+            var shell=filter.transform.Find("Marble glass shell");
+            if(variant<0){if(shell)shell.gameObject.SetActive(false);return;}
+            if(!shell){shell=new GameObject("Marble glass shell").transform;shell.SetParent(filter.transform,false);
+                shell.gameObject.AddComponent<MeshFilter>();var renderer=shell.gameObject.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial=marbleGlass;renderer.shadowCastingMode=ShadowCastingMode.Off;}
+            shell.gameObject.SetActive(true);shell.GetComponent<MeshFilter>().sharedMesh=meshes[Data.marbleShells[variant]];
+        }
     }
 }
