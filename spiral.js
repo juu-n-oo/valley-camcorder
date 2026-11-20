@@ -48,27 +48,8 @@
   }
 
   // These lower-detail meshes let every occupied elevator slot remain visible.
-  function elevatorCar(renderer,paint,index) {
-    const b=new Builder(), rubber=rgb(0x282c2a), window=rgb(0x2b424c), trim=rgb(0xbdc1b3);
-    const width=index===1 ? .036 : .039, length=index===1 ? .069 : .078;
-    b.box([0,.014,0],[width,.017,length],paint);
-    const baseY=.021, roofY=index===1 ? .038 : .034;
-    const a=[-width*.44,baseY,-.018], c=[width*.44,baseY,-.018];
-    const d=[width*.35,roofY,-.010], e=[-width*.35,roofY,-.010];
-    const f=[-width*.44,baseY,.022], g=[width*.44,baseY,.022];
-    const h=[width*.35,roofY,.015], j=[-width*.35,roofY,.015];
-    b.quad([e,d,h,j],paint,[0,1,0]);
-    b.quad([a,c,d,e],window,[0,.5,-.87]);
-    b.quad([g,f,j,h],window,[0,.5,.87]);
-    b.quad([f,a,e,j],window,[-.96,.28,0]);
-    b.quad([c,g,h,d],window,[.96,.28,0]);
-    for(const side of [-1,1]) for(const z of [-.024,.024]) {
-      b.cylinder([side*width*.41,.007,z],[side*width*.54,.007,z],.0073,.0073,rubber,8);
-      b.cylinder([side*width*.54,.007,z],[side*width*.55,.007,z],.0042,.0042,trim,8);
-    }
-    b.box([0,.014,-length*.505],[width*.84,.003,.002],trim);
-    b.box([0,.014,length*.505],[width*.84,.003,.002],rgb(0xa14c36));
-    return renderer.mesh(b);
+  function elevatorCar(renderer,_paint,index) {
+    return Valley.blenderAssets.meshes(renderer,"minicar_"+index)[0];
   }
 
   function fistFingers(renderer) {
@@ -127,6 +108,7 @@
     const coupling=new Builder();
     const {get,append}=Valley.blenderAssets;
     append(body,get("charcoal_toy_cover").parts[0].shape,transform([0,0,0]));
+    append(body,get("weapon_smg_trim").parts[0].shape,transform([0,0,0]));
     body.box([0,.050,-.458],[.138,.099,.292],charcoal,.0045);
     body.box([0,-.007,-.538],[.146,.074,.320],charcoal,.005);
     body.box([0,-.041,-.534],[.132,.011,.302],dark,.003);
@@ -312,7 +294,7 @@
       supportHand(opaque,toy,matrix,null,aim);
       return;
     }
-    const hand=toy.support;
+    const hand=(toy.weaponSupport??toy.support);
     const wrist=point(foregripPose(aim),[.061,-.215,.119]);
     const rest=anchorHand(wrist,[.12,-.22,-.28],[-.143,-.066,.098]);
     const pad=[releasePad[0]-.014+pressure*.008,releasePad[1],releasePad[2]];
@@ -328,9 +310,12 @@
   }
 
   function supportHand(opaque,toy,matrix,change,aim) {
-    const hand=toy.support;
+    const hand=(toy.weaponSupport??toy.support);
     if(!change) {
-      launcher.hold(opaque,toy,multiply(matrix,foregripPose(aim)),toy.hand,-1);
+      if(toy.weaponSupport){
+        const at=[-.046,-.177,-.590],hand=Valley.weaponHands.pose(matrix,toy.weaponSupport,-1,at);
+        launcher.reach(opaque,toy.weaponSupport,hand,.92,0,0,false,{side:-1,targets:Valley.weaponHands.gripTargets(matrix,at,-1)});
+      }else launcher.hold(opaque,toy,multiply(matrix,foregripPose(aim)),toy.hand,-1);
       return;
     }
     const {time:t,uncap,outgoing,gesture,stashing}=change;
@@ -426,10 +411,10 @@
     const driveAngle=inspecting && check>=inspection.clear && check<inspection.seat
       ? turn*4*smooth(inspection.motorStart,inspection.motorStop,check) : null;
     const opaque=shellParts(model,matrix,rearPress,button,inspecting ? 0 : motorPress,driveAngle);
-    launcher.hold(opaque,toy,matrix,toy.hand,1,.23*inspectionAmount(check));
+    launcher.hold(opaque,toy,matrix,toy.hand,1,.23*inspectionAmount(check),"smg",rearPress);
     const finger=transform([0,0,0],.17*(1-rearPress),-.16*(1-rearPress));
     finger.set(minus(triggerHinge,direction(finger,triggerHinge)),12);
-    opaque.push({mesh:model.triggerFinger,matrix:multiply(matrix,finger)});
+    if(!toy.weaponSupport)opaque.push({mesh:model.triggerFinger,matrix:multiply(matrix,finger)});
 
     let magazine=mounted.missing ? null : mounted, at=multiply(matrix,transform(mount));
     if(inspecting) {

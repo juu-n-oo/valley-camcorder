@@ -19,7 +19,7 @@
   const beltSwitchTravel=.0052;
   const indexHinge=[.062,-.102,.079];
   const reload={
-    slideStart:.338,slideEnd:.47,openEnd:.51,pickup:.19,gatherEnd:.43,present:.087,push:.188,seat:.337,insertEnd:.417,
+    slideStart:.338,slideEnd:.47,openEnd:.51,pickup:.26,gatherEnd:.72,present:.16,push:.42,seat:.80,insertEnd:1.04,
     stashEnd:.28,closeStart:.195,latch:.337,closeEnd:.575,cancelEnd:.385
   };
   const inspection={open:1.61,opened:1.94,shut:3.07,latched:3.39,end:4.32};
@@ -153,6 +153,7 @@
   function build(renderer) {
     const body=new Builder(), door=new Builder(), switchCap=new Builder(), button=new Builder(), track=new Builder();
     housing(body);
+    Valley.blenderAssets.append(body,Valley.blenderAssets.get("weapon_rifle_trim").parts[0].shape,transform([0,0,0]));
     const exitBack=-1.179, exitLength=exitBack-muzzle[2], exitCenter=(muzzle[2]+exitBack)*.5;
     body.box([0,-.009,exitCenter],[.072,.008,exitLength],green,.002);
     for(const s of [-1,1]) {
@@ -241,11 +242,7 @@
   const doorHand=door=>({pad:tab(door),pitch:.10,yaw:.21,roll:-2.12,grip:.85,pinch:.35});
   const pocketHand={pad:pocket,pitch:.16,yaw:.23,roll:-2.20,grip:.69,pinch:.89};
   const readyHand={...pocketHand,pad:[.224,.159,port.z+.146],roll:-2.10,grip:.80,pinch:.66};
-  const palmCars=[
-    {offset:[-.027,.027,.057],pitch:.15,yaw:.64,roll:.10},
-    {offset:[-.077,.042,.076],pitch:.23,yaw:.68,roll:-.18},
-    {offset:[-.114,.076,.033],pitch:-.12,yaw:.38,roll:.28}
-  ];
+  const palmCars=[{offset:[-.027,.027,.057],pitch:0,yaw:0,roll:0}];
   function blendHand(a,b,t) {
     return {pad:lerpPoint(a.pad,b.pad,t),pitch:mix(a.pitch,b.pitch,t),yaw:mix(a.yaw,b.yaw,t),
       roll:mix(a.roll,b.roll,t),grip:mix(a.grip,b.grip,t),pinch:mix(a.pinch,b.pinch,t)};
@@ -321,7 +318,7 @@
       };
       const hand=blendHand(blendHand(grasp,pushHand,smooth(push-.054,push+.020,time)),readyHand,release);
       const rearPress=change.beltLoading ? smooth(push-.04,push,time)*(1-smooth(seat,seat+.055,time)) : 0;
-      return {tilt:1,door:1,hand,rearPress,batch:change.batch,next:change.next,car:time<seat ? {at,yaw,take} : null};
+      return {tilt:1,door:1,hand,rearPress,batch:change.batch,next:change.next,car:time<seat ? {at,yaw,take,grip:1-smooth(push-.065,push-.020,time)} : null};
     }
     const {from,stash}=change;
     if(from.door===0) {
@@ -358,15 +355,15 @@
     const scan=smooth(0,.46,t)*(1-smooth(.64,1.46,t));
     const check=inspectHatch(t);
     const at=[
-      mix(.356*width,0,aim)-tilt*.095-scan*.17+(lateral*.007+swayX*.006+stride*.012)*sway+twist*.025,
+      mix(.356*width,0,aim)-tilt*.42-scan*.17+(lateral*.007+swayX*.006+stride*.012)*sway+twist*.025,
       mix(-.251,-.168,aim)+scan*.14+(breath*.005+swayY*.006)*sway-slide*.033+float*.042+wave*.029,
       mix(-.901,-.540,aim)+tilt*.064-scan*.14+slide*.121+wave*.028
     ];
-    const pitch=mix(mix(.202,.028,aim)+tilt*.188+scan*.05,.79,check)
+    const pitch=mix(mix(.202,.028,aim)+tilt*-.14+scan*.05,.79,check)
       +(breath*.011+swayY*.007)*sway+lift*.219+wave*.044;
-    const yaw=mix(mix(.172*width,0,aim)+tilt*.192+scan*.41,-.54,check)
+    const yaw=mix(mix(.172*width,0,aim)-tilt*.92+scan*.41,-.54,check)
       +(-lateral*.016+swayX*.017)*sway+twist*.061;
-    const roll=mix(mix(-.062,0,aim)+tilt*1.585-scan*.28,.54,check)
+    const roll=mix(mix(-.062,0,aim)+tilt*.18-scan*.28,.54,check)
       +(lateral*.010+stride*.015)*sway-twist*.102+wave*.056;
     const matrix=transform(at,pitch,yaw,roll);
     if(check>0) {
@@ -395,13 +392,13 @@
     const rearPress=view.rearPress??frontPress;
     const model=toy.rifle;
     const opaque=shellParts(model,matrix,view.door,frontPress,rearPress,mounted.belt+(cycle?.progress??0)*slot);
-    launcher.hold(opaque,toy,matrix,model.rearGrip);
+    launcher.hold(opaque,toy,matrix,model.rearGrip,1,0,"rifle",rearPress);
     const finger=transform([0,0,0],0,.077*rearPress);
     finger.set(minus(indexHinge,direction(finger,indexHinge)),12);
-    opaque.push({mesh:model.pressIndex,matrix:multiply(matrix,finger)});
+    if(!toy.weaponSupport)opaque.push({mesh:model.pressIndex,matrix:multiply(matrix,finger)});
     const {pad,pitch,yaw,roll,grip,pinch}=view.hand;
     const left=transform([0,0,0],pitch,yaw,roll);
-    const {root,tip}=toy.support.fingers[0];
+    const {root,tip}=(toy.weaponSupport??toy.support).fingers[0];
     left.set(minus(pad,direction(left,plus(root,tip))),12);
     let thumb;
     if(!servicing) {
@@ -410,7 +407,13 @@
       thumb={mesh:model.gripThumb,matrix:multiply(matrix,flex)};
     }
     const wristLead=servicing ? mix(.247,.142,view.tilt) : undefined;
-    launcher.reach(opaque,toy.support,multiply(matrix,left),grip,0,0,true,{pinch,thumb,wristLead});
+    if(!toy.weaponSupport)launcher.reach(opaque,toy.support,multiply(matrix,left),grip,0,0,true,{pinch,thumb,wristLead});
+    else if(!servicing){
+      const hand=Valley.weaponHands.pose(matrix,toy.weaponSupport,-1,[-.044,-.166,-.547]);
+      launcher.reach(opaque,toy.weaponSupport,hand,.92,0,0,false,{side:-1,targets:Valley.weaponHands.gripTargets(matrix,[-.044,-.166,-.547],-1,null,[-.012,-.116,-.503])});
+    } else if(!view.batch || view.next>=view.batch.length || (view.car&&view.car.grip<.5)){
+      launcher.reach(opaque,toy.weaponSupport,multiply(matrix,left),grip,0,0,true,{pinch,wristLead});
+    }
     if(view.door>.05) {
       // Occupy the tray from the front so firing frees space at the loading hatch.
       for(const [i,index] of mounted.cars.entries()) {
@@ -423,8 +426,13 @@
         const {offset,pitch,yaw,roll}=palmCars[i], palm=point(left,offset);
         const car=i===view.next ? view.car : null, take=car?.take??0;
         const at=car ? lerpPoint(palm,car.at,take) : palm;
-        const pose=transform(at,pitch*(1-take),mix(yaw,car?.yaw??yaw,take),roll*(1-take));
-        opaque.push({mesh:toy.cars[view.batch[i]],matrix:multiply(matrix,pose)});
+        const pose=transform(at,0,mix(yaw,car?.yaw??yaw,take),0);
+        const carMatrix=multiply(matrix,pose);
+        opaque.push({mesh:toy.cars[view.batch[i]],matrix:carMatrix});
+        if(toy.weaponSupport&&i===view.next&&(!view.car||view.car.grip>=.5)){
+          const hand=Valley.weaponHands.pinchPose(matrix,carMatrix,toy.weaponSupport);
+          launcher.reach(opaque,toy.weaponSupport,hand,.44,0,0,false,{side:-1,pinch:.72,targets:Valley.weaponHands.carTargets(carMatrix)});
+        }
       }
     }
     return {opaque};

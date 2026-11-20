@@ -12,7 +12,13 @@ namespace ValleyCamcorder
         readonly Dictionary<string,List<AudioClip>> banks = new();
         readonly Dictionary<string,List<AudioClip>> worldCues=new();
         readonly Dictionary<string,AudioClip> effects=new();
-        AudioSource steps, breath, falls, cues, mechanism, booster, resupply, depth;
+        AudioSource steps, breath, falls, cues, mechanism, booster, resupply, depth, rewindRecording;
+        bool rewindPlayed;
+        public float RewindDuration=>effects.TryGetValue("rewind",out var clip)?clip.length:8.034f;
+        public string RewindClipName=>effects.TryGetValue("rewind",out var clip)?clip.name:"";
+        public bool RewindFinished=>rewindPlayed&&!AudioListener.pause&&!rewindRecording.isPlaying;
+        public bool RewindPlaying=>rewindRecording&&rewindRecording.isPlaying;
+        public float RewindPosition=>rewindRecording?rewindRecording.time:0;
         AudioLowPassFilter cueFilter, motorFilter, boosterFilter, fallsFilter;
         float mechanismTarget, boosterTarget, depthTarget;
         float fatigue, distance, nextBreath, brushDistance;
@@ -43,6 +49,12 @@ namespace ValleyCamcorder
                 if(!worldCues.TryGetValue(key,out var clips)) worldCues[key]=clips=new List<AudioClip>();
                 clips.Add(clip);
             }
+            effects.Remove("rewind");
+            var actualRewind=Resources.Load<AudioClip>("ValleyRecorded/camcorder-rewind");
+            if(actualRewind)effects["rewind"]=actualRewind;
+            else Debug.LogError("The original camcorder rewind recording is missing");
+            rewindRecording=Source("Original camcorder rewind recording");
+            rewindRecording.loop=false;rewindRecording.pitch=1;rewindRecording.volume=.8f;
             cues=Source("Toy effects");
             mechanism=Source("Toy feeder motor");
             booster=Source("Toy booster motor");
@@ -99,9 +111,12 @@ namespace ValleyCamcorder
         {
             if(!effects.TryGetValue(name,out var clip)) return;
             LastCue=name;
+            if(name=="rewind"){rewindRecording.Stop();rewindRecording.clip=clip;rewindRecording.loop=false;rewindRecording.pitch=1;rewindPlayed=true;rewindRecording.Play();return;}
             cues.pitch=UnityEngine.Random.Range(.96f,1.055f);
             cues.PlayOneShot(clip,volume);
         }
+
+        public void StopRewind(){if(rewindRecording)rewindRecording.Stop();rewindPlayed=false;}
 
         public void LauncherMotors(string feeder,float feedLevel,float charge,float pitch,float dt)
         {

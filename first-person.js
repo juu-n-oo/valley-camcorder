@@ -534,5 +534,15 @@
     }
   }
 
-  Valley.firstPerson={Hands,translation};
+  function bicycleHands(toy,body,contacts,pressed,brake){
+    const out=[];
+    for(const c of contacts){
+      const forward=unit(plus(times(body.forward,.77),times(direction(body.toWorld,[0,1,0]),-.45)));
+      const up=direction(body.toWorld,[0,1,0]);
+      const matrix=handPose(c.at,forward,up,c.side,palmContact,.84);
+      drawHand(out,toy,body,matrix,c.side,.95,{curl:.82+brake*.13,pinch:c.side>0?(pressed?.45:.17):.12,splay:.18,extension:0});
+    }
+    return out;
+  }
+  Valley.firstPerson={Hands,translation,bicycleHands};
 })();

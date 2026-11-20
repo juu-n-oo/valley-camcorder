@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Object=UnityEngine.Object;
+using System.Linq;
 using Pose=ValleyCamcorder.ValleyGearAssets.Pose;
 
 namespace ValleyCamcorder
@@ -119,6 +120,21 @@ namespace ValleyCamcorder
         public Vector3 LastMuzzle { get; private set; }
         public Vector3 LastRailHeading { get; private set; }
         internal bool CarOnTrack => Current.railCar.gameObject.activeInHierarchy;
+        internal Transform LoadingCar => selected==Rifle&&Current.handCar.gameObject.activeInHierarchy ? Current.handCar : null;
+        internal float LoadingGrip
+        {
+            get
+            {
+                if(!LoadingCar)return 0;
+                if(Action=="gather")return 1;
+                var mark=action?.marks.FirstOrDefault(m=>m.sound=="slide");
+                var push=mark?.time??.42f;
+                return 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(push-.065f,push-.020f,actionTime));
+            }
+        }
+        internal bool LoadingPush=>LoadingCar&&LoadingGrip<.5f;
+        internal Vector3 LoadingPushPoint=>Current.root.TransformPoint(new Vector3(.086f,.033f,.235f));
+        internal Transform WeaponRoot=>Current.root;
         public Transform Magazine => Current.magazine;
         public bool InspectionMotor => testing;
         public bool CanAct => draw>.68f && pending<0 && !Current.onGround;
@@ -317,7 +333,7 @@ namespace ValleyCamcorder
             aiming=false;
             actionTime=0;
             action=Current.model.Motion(name);
-            if(name=="gather") rifleBatch=Mathf.Min(3,Mathf.Min(Capacity-Ammo,Current.reserve));
+            if(name=="gather") rifleBatch=Mathf.Min(1,Mathf.Min(Capacity-Ammo,Current.reserve));
         }
 
         void CloseRifle(bool aimAfter,bool early)
@@ -563,7 +579,7 @@ namespace ValleyCamcorder
             for(int i=0;i<2;i++)
             {
                 var grip=MoldedGrip(gear,gear.model.supportGrip,-1);
-                var shift=owner.hands.left.GripReachCorrection(camera.transform,grip);
+                var shift=owner.hands.WeaponLeft.GripReachCorrection(camera.transform,grip);
                 if(shift.sqrMagnitude<.000001f) break;
                 gear.root.position+=Vector3.ClampMagnitude(shift,.085f);
                 AlignTrack(gear);
@@ -580,12 +596,36 @@ namespace ValleyCamcorder
             // The authored left-hand contact follows the cartridge or its latch
             // while it is moving. Blend back into the stationary foregrip at the ends.
             var authored=new ValleyHandContact(root.TransformPoint(palm.at),
-                root.rotation*palm.turn*Quaternion.Euler(-12,-23,72),palm.scale,false);
+                root.rotation*palm.turn*Quaternion.LookRotation(Vector3.right,Vector3.down),palm.scale,false);
             var transition=Mathf.SmoothStep(0,1,Mathf.Min(actionTime,action.duration-actionTime)/.19f);
             if(!ready) return palm.scale>.015f ? authored : null;
             if(palm.scale<=.015f) return grip;
             return new ValleyHandContact(Vector3.Lerp(grip.Point,authored.Point,transition),
                 Quaternion.Slerp(grip.Rotation,authored.Rotation,transition),1,transition<.50f);
+        }
+
+        internal Vector3[] FingerTargets(bool support)
+        {
+            var gear=Current;var root=gear.root;
+            if(support&&LoadingCar)
+            {
+                var car=LoadingCar;
+                return new[]{car.TransformPoint(new Vector3(.0172f,.016f,.006f)),
+                    car.TransformPoint(new Vector3(.010f,.006f,.009f)),
+                    car.TransformPoint(new Vector3(.013f,.001f,.019f)),
+                    car.TransformPoint(new Vector3(.015f,.001f,.028f)),
+                    car.TransformPoint(new Vector3(-.0172f,.016f,-.005f))};
+            }
+            if(support&&(!SupportHand.HasValue||!SupportHand.Value.Anchored||gear.model.supportGrip?.Length!=3))return null;
+            var contact=ValleyGearAssets.Point(support ? gear.model.supportGrip : gear.model.grip);
+            var center=new Vector3(0,contact.y,contact.z);
+            var side=support ? -1f : 1f;
+            var pads=new Vector3[5];
+            for(var i=0;i<4;i++)pads[i]=root.TransformPoint(center+new Vector3(-side*.029f,.038f-i*.026f,.044f));
+            if(!support)pads[0]=MainHand.IndexPad ?? pads[0];
+            pads[4]=root.TransformPoint(center+new Vector3(-side*.043f,.052f,-.012f));
+            if(support&&selected==Rifle)pads[4]=root.TransformPoint(new Vector3(-.012f,-.116f,.503f));
+            return pads;
         }
 
         float PocketTime()
@@ -611,6 +651,13 @@ namespace ValleyCamcorder
             if(hand.scale>.001f)
                 Assets.ChangeMesh(gear.handCar.GetComponent<MeshFilter>(),Assets.Data.carIds[RifleOrder[gear.nextCar%6]]);
             hand.Apply(gear.handCar);
+            if(LoadingCar&&LoadingGrip>=.5f)
+            {
+                var center=gear.handCar.TransformPoint(new Vector3(0,.016f,0));
+                var root=gear.root;
+                SupportHand=new ValleyHandContact(center+root.right*.055f-root.forward*.027f+root.up*.015f,
+                    Quaternion.LookRotation(root.forward,root.up),1,true);
+            }
         }
 
         void RenderCartridge(Launcher gear,Cartridge cart,float progress,bool jam)

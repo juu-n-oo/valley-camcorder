@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../..");
 const output = process.argv[2] || path.join(root, "unity/Assets/Valley/Resources/ValleyGear");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const context = vm.createContext({atob});
-for (const file of ["render.js", "blender-models.js", "blender-assets.js", "launcher.js", "rifle.js", "spiral.js", "practice.js"])
+for (const file of ["render.js", "blender-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "spiral.js", "practice.js"])
   vm.runInContext(read(file), context, {filename: file});
 const V = vm.runInContext("Valley", context);
 const {launcher, rifle, spiral, practice, transform, multiply, point} = V;
@@ -78,8 +78,8 @@ function createGear(kind, model, shell, mounted, contacts, cartView, cap, speed,
     const root = model.pose(aim,0,0,0,motionless,reload,0,stillWater,4/3,movingMotor?.switching,inspect);
     const parts = model.assemble(toy,root,loaded,cycle,reload,stillWater,movingMotor,press,inspect,aim);
     const part = mesh=>parts.opaque.find(item=>item.mesh===mesh)?.matrix;
-    const hand = parts.opaque.find(item=>item.handSide===-1 && item.mesh!==toy.sleeve);
-    const palm = hand ? multiply(hand.matrix,transform([-.066,-.012,.032])) : null;
+    const hand = parts.opaque.find(item=>item.handSide===-1 && item.palette);
+    const palm = hand ? multiply(hand.matrix,transform(toy.weaponSupport?.anchors.palm??[-.066,-.012,.032])) : null;
     const looseCar = kind==="rifle" && reload?.batch ? part(toy.cars[reload.batch[0]]) : null;
     return [pose(root),pose(relative(root,palm)),pose(relative(root,parts.glass?.matrix)),
       pose(relative(root,cap && part(cap))),pose(relative(root,looseCar)),
@@ -185,7 +185,7 @@ const crate = {
   })
 };
 
-const result = {carIds,gears,crate};
+const result = {carIds,gears,crate,femaleUpper:id(asset(renderer,"female_upper_sleeve")[0]),femaleForearm:id(asset(renderer,"female_forearm_sleeve")[0])};
 fs.mkdirSync(output,{recursive:true});
 fs.writeFileSync(path.join(output,"Meshes.valleymesh"),meshBundle(meshes,meshes.map((_,i)=>i)));
 // Keep one motion per line so changes to timings and sampled poses remain local in diffs.

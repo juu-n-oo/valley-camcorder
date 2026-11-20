@@ -5,6 +5,7 @@ Shader "Valley/Weathered Surface"
         _BaseMap("Albedo", 2D) = "white" {}
         _GroundCover("Leaf litter", 2D) = "white" {}
         _BaseColor("Tint", Color) = (1,1,1,1)
+        [HDR] _EmissionColor("Local emission", Color) = (0,0,0,0)
         _Kind("Surface class", Float) = 0
         _Opacity("Opacity", Range(0,1)) = 1
         _Smoothness("Smoothness", Range(0,1)) = .20
@@ -43,7 +44,7 @@ Shader "Valley/Weathered Surface"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor;
+                float4 _BaseColor, _EmissionColor;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
@@ -281,7 +282,7 @@ Shader "Valley/Weathered Surface"
                 material.metallic=_Metallic;
                 material.occlusion=occlusion;
                 material.alpha=alpha;
-                material.emission=emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
+                material.emission=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
                 return half4(MixFog(color.rgb,input.fog),alpha);
             }

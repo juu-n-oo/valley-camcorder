@@ -894,13 +894,16 @@ def main():
     crate()
     duffel()
     run_recipe("camp-assets.py","build_camp_details")
-    cars()
+    run_recipe("minicar-assets.py","build_minicars")
     toy_exteriors()
     hands()
     run_recipe("architecture-assets.py","build_architecture")
     finish_architecture()
     run_recipe("vehicle-assets.py","build_vehicles")
+    run_recipe("bicycle-assets.py","build_bicycle")
     run_recipe("hand-assets.py","build_hands")
+    run_recipe("female-game-assets.py","build_female_hands")
+    run_recipe("weapon-detail-assets.py","build_weapon_details")
     export_models()
     for name,group in ASSETS.items():
         if "bones" in group:

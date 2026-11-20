@@ -150,7 +150,11 @@ const sleeve=meshId(renderer.mesh(V.blenderAssets.get("sleeve").parts[0].shape,1
 const practiceScene=world.road.practice;
 const rangeTargets=practiceScene.targets.map(({x,y,z,yaw,radius,travel})=>({at:[x,y,z],yaw,radius,travel}));
 const targetFaces=meshIds([practiceScene.ready,practiceScene.marked]);
+const bicyclePlace=V.bicycle.parking(world);
+const bicycleGeometry=V.bicycle.geometry(renderer);
+const bicycle={at:pos(bicyclePlace.at),yaw:bicyclePlace.yaw,parts:Object.entries(V.bicycle.definitions()).map(([key,d])=>({key,kind:d.kind,parent:d.parent,at:d.at,hp:d.hp,meshes:meshIds(bicycleGeometry[key])}))};
 const data={
+  bicycle,
   format:1, solids, water, glass, stone, trunks, objects, boxes, launcher, sleeve, rangeTargets, targetFaces,
   spawn:[spawn.x,V.world.height(spawn.x,spawn.z),spawn.z,spawn.yaw,spawn.pitch],
   rangeSpawn:[V.practice.spawn.x,V.practice.height(V.practice.spawn.x,V.practice.spawn.z),V.practice.spawn.z],
@@ -259,7 +263,7 @@ writeTextures().then(()=>{
     }
     if(name!=="Meshes")continue;
     for(const file of fs.readdirSync(to)){
-      if(/^Meshes-\d{3}\.valleymesh$/.test(file)&&!next.has(file)) {
+      if((/^Meshes-\d{3}\.valleymesh$/.test(file)||file==="Meshes-Bicycle.valleymesh")&&!next.has(file)) {
         fs.unlinkSync(path.join(to,file));
         if(fs.existsSync(path.join(to,file+".meta")))fs.unlinkSync(path.join(to,file+".meta"));
       }

@@ -1,0 +1,111 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ValleyCamcorder
+{
+    public sealed class ValleyWeaponSmoke : MonoBehaviour
+    {
+        string folder;
+        ValleyPlayer player;
+        readonly List<string> checks=new();
+        readonly List<string> contact=new();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Attach()
+        {
+            var args=Environment.GetCommandLineArgs();var index=Array.IndexOf(args,"--valley-weapon-smoke");
+            if(index<0||index+1>=args.Length)return;
+            var run=new GameObject("Weapon female hand verification").AddComponent<ValleyWeaponSmoke>();
+            run.folder=args[index+1];run.StartCoroutine(run.Check());
+        }
+        bool Assert(bool test,string message)
+        {
+            checks.Add((test?"PASS ":"FAIL ")+message);
+            File.WriteAllText(Path.Combine(folder,"result.txt"),string.Join("\n",checks));
+            if(!test){Debug.LogError("WEAPON FAIL "+message);Finish(1);}
+            return test;
+        }
+        IEnumerator Check()
+        {
+            Directory.CreateDirectory(folder);yield return null;yield return null;
+            player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+            var at=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(at,180,0);
+            for(var i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            if(!Assert(player.hands.femaleRight!=null&&player.hands.femaleLeft!=null,"Approved female FBX pair loaded separately from bicycle male hands"))yield break;
+            var skins=player.hands.femaleRight.model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if(!Assert(skins.Sum(r=>r.sharedMesh.vertexCount)>25000&&skins.Length>=6,"Continuous approved female skin and all five natural nail meshes retained"))yield break;
+            for(var slot=1;slot<=3;slot++)
+            {
+                player.Step(.02f,new ValleyPlayer.Controls{slot=slot});
+                for(var i=0;i<100;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+                if(!Assert(player.Equipment.Selected==slot&&player.hands.FemaleWeaponHands,"Weapon "+slot+" uses articulated female hands"))yield break;
+                File.WriteAllText(Path.Combine(folder,slot+"-calibration.txt"),"frame "+player.hands.femaleRight.frame.lossyScale+" model "+player.hands.femaleRight.model.lossyScale+"\n"+string.Join("\n",player.hands.femaleLeft.model.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="Wrist"||t.name.EndsWith("MCP")||t.name.EndsWith("IP")).Select(t=>t.name+" scale "+t.lossyScale+" at "+t.position)));
+                Capture(slot+"-hold.png");CaptureSide(slot+"-side.png");
+                for(var i=0;i<40;i++){player.Step(.02f,new ValleyPlayer.Controls{aim=true});yield return new WaitForFixedUpdate();}
+                Capture(slot+"-aim.png");
+                var shots=player.Equipment.Shots;
+                for(var i=0;i<280;i++){
+                    player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,triggerHeld=true});yield return new WaitForFixedUpdate();
+                    if(i==20)Capture(slot+"-fire.png");
+                }
+                if(!Assert(player.Equipment.Shots>shots,"Weapon "+slot+" fires from the supported grip"))yield break;
+                for(var i=0;i<30;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+                player.Step(.02f,new ValleyPlayer.Controls{reload=true});
+                var sawCar=false;var upright=1f;var bestIndex=10f;var bestThumb=10f;
+                for(var i=0;i<700;i++)
+                {
+                    player.Step(.02f,default);yield return new WaitForFixedUpdate();
+                    if(i==85)Capture(slot+"-reload.png");
+                    if(player.Equipment.LoadingCar)
+                    {
+                        var car=player.Equipment.LoadingCar;sawCar=true;upright=Mathf.Min(upright,Vector3.Dot(car.up,Vector3.up));
+                        if(player.Equipment.LoadingGrip>.9f){bestIndex=Mathf.Min(bestIndex,player.hands.LoadingIndexError);bestThumb=Mathf.Min(bestThumb,player.hands.LoadingThumbError);}
+                        if(i%8==0)contact.Add(i+" "+player.Equipment.Action+" up "+Vector3.Dot(car.up,Vector3.up)+" index "+player.hands.LoadingIndexError+" thumb "+player.hands.LoadingThumbError);
+                        if(i%20==0&&(player.Equipment.Action.StartsWith("insert")||player.Equipment.Action.StartsWith("belt"))){Capture("rifle-"+player.Equipment.Action+".png");CaptureSide("rifle-loading-side.png");}
+                        if(player.Equipment.LoadingGrip>.9f&&i%8==0)Capture("rifle-pinching.png");
+                    }
+                    if(i>160&&!player.Equipment.Busy)break;
+                }
+                if(!Assert(player.Equipment.Ammo>0,"Weapon "+slot+" reloads successfully"))yield break;
+                if(slot==1)
+                {
+                    File.WriteAllText(Path.Combine(folder,"pinch-contacts.txt"),string.Join("\n",contact));
+                    if(!Assert(sawCar&&upright>.94f,"Rifle miniatures remain upright with wheels down throughout loading"))yield break;
+                    if(!Assert(bestIndex<.009f&&bestThumb<.009f,"Thumb and index pads reach opposite miniature body sides"))yield break;
+                }
+            }
+            File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+checks.Count+" live weapon checks\n"+string.Join("\n",checks));
+            var args=Environment.GetCommandLineArgs();var next=Array.IndexOf(args,"--valley-bicycle-after-weapons");
+            if(next>=0&&next+1<args.Length){player.Equipment.ClearProjectiles();ValleyBicycleSmoke.Run(args[next+1]);Destroy(this);yield break;}
+            Finish(0);
+        }
+        void CaptureSide(string name)
+        {
+            var original=player.view;var go=new GameObject("Weapon inspection camera");var camera=go.AddComponent<Camera>();camera.CopyFrom(original);camera.enabled=false;
+            var root=player.Equipment.WeaponRoot;
+            camera.transform.position=root.position+root.right*.80f+root.up*.28f+root.forward*.18f;
+            camera.transform.LookAt(root.position+root.forward*.27f-root.up*.04f);camera.fieldOfView=54;
+            player.view=camera;Capture(name);player.view=original;Destroy(go);
+        }
+        void Capture(string name)
+        {
+            var camera=player.view;var prev=RenderTexture.active;var rect=camera.rect;
+            var target=RenderTexture.GetTemporary(1200,900,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var pixels=new Texture2D(1200,900,TextureFormat.RGBA32,false);
+            try{camera.rect=new Rect(0,0,1,1);RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=target});RenderTexture.active=target;pixels.ReadPixels(new Rect(0,0,1200,900),0,0);pixels.Apply();File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());}
+            finally{camera.rect=rect;RenderTexture.active=prev;Destroy(pixels);RenderTexture.ReleaseTemporary(target);}
+        }
+        static void Finish(int code)
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.Exit(code);
+#else
+            Application.Quit(code);
+#endif
+        }
+    }
+}

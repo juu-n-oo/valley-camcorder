@@ -128,6 +128,7 @@
     const body = new Builder(), trigger = new Builder(), drive = new Builder(), shaft = new Builder(), powerSwitch = new Builder();
     const green = rgb(0x6eaf40), greenDark = rgb(0x417b25), edge = rgb(0x8abd58);
     const yellow = rgb(0xe1b538), orange = rgb(0xec8b41), black = rgb(0x262c2a);
+    append(body,get("weapon_pistol_trim").parts[0].shape,transform([0,0,0]));
     body.box([0,-.057,-.223],[.149,.027,.497],green,.006);
     body.box([0,-.047,-.221],[.125,.005,.449],edge,.002);
     append(body,get("green_toy_cover").parts[0].shape,transform([0,0,0]));
@@ -266,7 +267,7 @@
     ],[[.012,-.067,-.042],[-.86,-.12,-.43],[.16,.98,0],.012,.010]);
     return {
       ...shell(renderer), cartridge:cartridge(renderer), hand:gripHand(renderer), triggerFinger, sleeve,
-      support:supportHand(renderer,sleeve), cars:Array.from({length:6},(_,i)=>meshes(renderer,"minicar_"+i)[0])
+      support:supportHand(renderer,sleeve), weaponSupport:Valley.weaponHands?.make(renderer,sleeve), cars:Array.from({length:6},(_,i)=>meshes(renderer,"minicar_"+i)[0])
     };
   }
 
@@ -360,7 +361,13 @@
     ],-.26*pop,.43*pop,-.74*pop));
   }
 
-  function hold(opaque,toy,matrix,grip=toy.hand,side=1,elbowOut=0) {
+  function hold(opaque,toy,matrix,grip=toy.hand,side=1,elbowOut=0,kind="pistol",press=0) {
+    if(toy.weaponSupport){
+      const at=kind==="rifle"?[.044,-.157,.058]:kind==="smg"?[.044,-.172,.063]:[.044,-.138,.058];
+      const m=Valley.weaponHands.pose(matrix,toy.weaponSupport,side,at);
+      const trigger=kind==="rifle"?[.023,-.089,.004+.0045*press]:kind==="smg"?[.024,-.104,-.004+.0045*press]:[.015,-.076,-.032+.0045*press];
+      reach(opaque,toy.weaponSupport,m,.91,0,0,false,{side,trigger:press,targets:Valley.weaponHands.gripTargets(matrix,at,side,trigger)});return;
+    }
     opaque.push(...grip.map(mesh=>({mesh,matrix,handSide:side})));
     forearm(opaque,toy.sleeve,matrix,rightCuff,side,.247,elbowOut);
   }
@@ -374,7 +381,12 @@
   }
 
   function reach(opaque, hand, matrix, grip, pry = 0, flick = 0, pointing = false,
-    {pinch=0,side=-1,thumb,wristLead,curl=0,splay=1,extension=Number(pointing),ik} = {}) {
+    {pinch=0,side=-1,thumb,wristLead,curl=0,splay=1,extension=Number(pointing),ik,trigger=-1,targets} = {}) {
+    if(hand.female){
+      const cuff={at:hand.anchors.wrist,axis:unit(minus(hand.anchors.palm,hand.anchors.wrist))};
+      forearm(opaque,hand.sleeve,matrix,cuff,side,wristLead??.20,0,ik);
+      return Valley.weaponHands.reach(opaque,hand,matrix,grip,{pinch,side,curl,extension,trigger,targets});
+    }
     const continuous=hand.fingers===hand.bindFingers && !thumb && hand.skin?.length;
     const palette=continuous ? new Float32Array(16*16) : null;
     if(palette) palette.set(transform([0,0,0]));
@@ -457,10 +469,10 @@
       + smooth(inspection.press+.06,inspection.release-.10,t));
     const press=inspecting ? inspectionPress(t) : triggerPress;
     const opaque = shellParts(toy,poseMatrix,belt,press,motor,testTurn);
-    hold(opaque,toy,poseMatrix);
+    hold(opaque,toy,poseMatrix,toy.hand,1,0,"pistol",press);
     const finger=transform([0,0,0],0,.086*press);
     finger.set(minus(triggerHinge,direction(finger,triggerHinge)),12);
-    opaque.push({mesh:toy.triggerFinger,matrix:multiply(poseMatrix,finger)});
+    if(!toy.weaponSupport)opaque.push({mesh:toy.triggerFinger,matrix:multiply(poseMatrix,finger)});
     let cartridge;
     if (inspecting) {
       const slide=smooth(inspection.pull,inspection.clear,t)*(1-smooth(inspection.align,inspection.seat,t));
@@ -474,13 +486,13 @@
       const grip=smooth(inspection.pull-.36,inspection.pull,t)*(1-smooth(inspection.seat,inspection.end,t));
       if(grip>0) {
         const hand=multiply(matrix,transform([-.20*(1-grip),-.34*(1-grip),-.036+.10*(1-grip)],0,.17*(1-grip)));
-        reach(opaque,toy.support,hand,grip);
+        reach(opaque,(toy.weaponSupport??toy.support),hand,grip);
       }
     } else if (!change) {
       const feed = mounted.cars.length && cycle ? cycle.progress : mounted.feed;
       if(!mounted.missing) cartridge = cartridgeParts(toy,multiply(poseMatrix,transform([0,0,mountZ])),mounted.cars,belt,feed,cycle?.powered || cycle?.progress>jamFeed);
-      if (motor.switching) slideSwitch(opaque,toy.support,poseMatrix,motor);
-      else if (swim.amount > .018) stroke(opaque,toy.support,swim);
+      if (motor.switching) slideSwitch(opaque,(toy.weaponSupport??toy.support),poseMatrix,motor);
+      else if (swim.amount > .018) stroke(opaque,(toy.weaponSupport??toy.support),swim);
     } else {
       const {time,timing,stashing,uncap,outgoing,incoming} = change;
       if (time < (stashing ? timing.stow : timing.toss)) {
@@ -488,12 +500,12 @@
         if(!outgoing.missing) cartridge = cartridgeParts(toy,matrix,outgoing.cars,outgoing.belt,outgoing.feed);
         const approach = 1-smooth(.015,timing.grab-.045,time);
         const hand = multiply(matrix,transform([-.236*approach,-.448*approach,.117*approach],0,.24*approach,-.19*approach));
-        reach(opaque,toy.support,hand,smooth(.23,timing.grab,time));
+        reach(opaque,(toy.weaponSupport??toy.support),hand,smooth(.23,timing.grab,time));
       } else if (!stashing && time < timing.bring-.045) {
         const follow = smooth(timing.toss,timing.bring-.045,time);
         const release = removalPose(poseMatrix,timing.toss);
         const hand = multiply(release,transform([-.221*follow,-.535*follow,.091*follow],.22*follow,.19*follow,-.24*follow));
-        reach(opaque,toy.support,hand,1-smooth(timing.toss,timing.toss+.11,time));
+        reach(opaque,(toy.weaponSupport??toy.support),hand,1-smooth(timing.toss,timing.toss+.11,time));
       } else if (time >= timing.bring) {
         const matrix = insertionPose(poseMatrix,time,timing);
         cartridge = cartridgeParts(toy,matrix,incoming.cars,incoming.belt,incoming.feed);
@@ -504,7 +516,7 @@
         const gripZ = uncap ? mix(cartridgeFront-.014,-.034,smooth(timing.capDrop+.04,timing.align+.08,time)) : -.034;
         const retreat = smooth(timing.seat+.04,timing.end,time);
         const hand = multiply(matrix,transform([-.263*retreat,-.481*retreat,gripZ+.100*retreat],.14*retreat,.29*retreat,-.22*retreat));
-        reach(opaque,toy.support,hand,1-smooth(timing.seat,timing.seat+.17,time),pry,flick);
+        reach(opaque,(toy.weaponSupport??toy.support),hand,1-smooth(timing.seat,timing.seat+.17,time),pry,flick);
       }
     }
     if (cartridge) opaque.push(...cartridge.opaque);
@@ -513,7 +525,7 @@
 
   function swimmingHands(toy,swim) {
     const opaque=[];
-    if(swim.amount>.018) for(const side of [-1,1]) stroke(opaque,toy.support,swim,side);
+    if(swim.amount>.018) for(const side of [-1,1]) stroke(opaque,(toy.weaponSupport??toy.support),swim,side);
     return {opaque};
   }
 
@@ -523,7 +535,7 @@
       const matrix=transform([side*mix(.24,.36,fall),mix(-.285,-.87,fall),mix(-.96,-.62,fall)],
         mix(-.36,.49,fall),side*mix(.24,.46,fall),side*mix(.30,.51,fall));
       if(side>0) for(let i=0;i<3;i++) matrix[i]*=-1;
-      reach(opaque,toy.support,matrix,mix(.13,.54,fall),0,0,false,{side});
+      reach(opaque,(toy.weaponSupport??toy.support),matrix,mix(.13,.54,fall),0,0,false,{side});
     }
     return opaque;
   }
@@ -536,7 +548,7 @@
       const arm=transform([side*(.28+.13*Math.sin(a)), -.39+.22*Math.sin(b)+.08*Math.cos(a*1.61),-.64+.22*Math.cos(a)],
         .31*Math.sin(a)-.37,side*(.36+.39*Math.sin(b)),side*(.31+.46*Math.cos(a)));
       if(side>0) for(let i=0;i<3;i++) arm[i]*=-1;
-      reach(opaque,toy.support,arm,.20+.49*(.5+.5*Math.sin(a*1.31)),0,0,false,{side});
+      reach(opaque,(toy.weaponSupport??toy.support),arm,.20+.49*(.5+.5*Math.sin(a*1.31)),0,0,false,{side});
     }
     return opaque;
   }

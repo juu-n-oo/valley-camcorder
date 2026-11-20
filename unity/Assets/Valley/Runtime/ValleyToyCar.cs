@@ -142,6 +142,15 @@ namespace ValleyCamcorder
                 }
                 retention=.30f;
             }
+            else if(hit.collider.GetComponentInParent<ValleyBicyclePart>() is ValleyBicyclePart bicyclePart)
+            {
+                bicyclePart.Hit(energy*Mathf.Clamp(speed/14,.3f,2)*24,hit.point,velocity*.17f);
+                retention=.31f;
+            }
+            else if(hit.collider.GetComponentInParent<ValleyBicycleRiderHit>() is ValleyBicycleRiderHit riderHit)
+            {
+                riderHit.Hit(energy,velocity.normalized);retention=.26f;
+            }
             else if(hit.collider.TryGetComponent<ValleyFabric>(out var canvas))
             {
                 through=canvas.Hit(hit.point,aim,speed);

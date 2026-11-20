@@ -325,7 +325,7 @@ namespace ValleyCamcorder
             player.FireDamage(100);
             yield return new WaitForSeconds(.17f);
             if(!player.Rewinding || player.sound.LastCue!="rewind") {Fail("The death rewind and sound did not start");yield break;}
-            yield return new WaitForSeconds(1.93f);
+            yield return new WaitForSeconds(player.sound.RewindDuration+.25f);
             if(player.Rewinding || player.Health!=100 || Vector3.Distance(player.transform.position,ValleyManifest.Point(map.spawn))>.25f ||
                 !tank.Broken) {Fail("Respawn did not return to the valley or preserve scene damage");yield break;}
 
@@ -354,7 +354,7 @@ namespace ValleyCamcorder
             Advance(player,.21f);
             if((reticle-gear.ReticleOffset).sqrMagnitude<.000000001f || gear.ReticleOffset.magnitude>.00351f)
                 return "The hip reticle did not drift within its small screen range";
-            if(Vector3.Distance(gear.Grip,player.hands.right.PalmContact)>.022f)
+            if(Vector3.Distance(gear.Grip,player.hands.WeaponRight.PalmContact)>.022f)
                 return "The right palm did not touch the pistol grip";
             var hip=player.view.fieldOfView;
             player.Step(1/60f,new ValleyPlayer.Controls {aim=true});
@@ -370,9 +370,9 @@ namespace ValleyCamcorder
             player.Step(1/60f,new ValleyPlayer.Controls {motor=true});
             Advance(player,.73f);
             var beforeShots=gear.Shots;
-            var fingers=player.hands.right.model.GetComponentsInChildren<Transform>(true);
-            var index=fingers.First(joint=>joint.name.StartsWith("Index") && joint.name.EndsWith("02"));
-            var middle=fingers.First(joint=>joint.name.StartsWith("Middle") && joint.name.EndsWith("02"));
+            var fingers=player.hands.WeaponRight.model.GetComponentsInChildren<Transform>(true);
+            var index=fingers.First(joint=>joint.name=="Index.PIP" || joint.name.StartsWith("Index") && joint.name.EndsWith("02"));
+            var middle=fingers.First(joint=>joint.name=="Middle.PIP" || joint.name.StartsWith("Middle") && joint.name.EndsWith("02"));
             var indexAtRest=index.localRotation;
             var middleAtRest=middle.localRotation;
             player.Step(1/60f,new ValleyPlayer.Controls {trigger=true,triggerHeld=true});
@@ -399,8 +399,8 @@ namespace ValleyCamcorder
             if(gear.Selected!=1 || gear.Ammo!=6 || gear.Reserve!=18) return "Rifle switch or inventory failed";
             Capture(player.view,"valley-rifle-grip.png");
             if(gear.SupportHand is not ValleyHandContact rifleGrip ||
-                Vector3.Distance(rifleGrip.Point,player.hands.left.PalmContact)>.022f)
-                return $"The rifle support palm missed the front handle by {Vector3.Distance(gear.SupportHand?.Point??Vector3.zero,player.hands.left.PalmContact):0.000} m";
+                Vector3.Distance(rifleGrip.Point,player.hands.WeaponLeft.PalmContact)>.022f)
+                return $"The rifle support palm missed the front handle by {Vector3.Distance(gear.SupportHand?.Point??Vector3.zero,player.hands.WeaponLeft.PalmContact):0.000} m";
             player.Step(1/60f,new ValleyPlayer.Controls {trigger=true});
             Advance(player,.25f);
             if(gear.Ammo!=5 || player.sound.LastCue!="shot-rifle") return "Rifle shot did not fire";
@@ -408,7 +408,7 @@ namespace ValleyCamcorder
             player.Step(1/60f,new ValleyPlayer.Controls {reload=true,reloadHeld=true});
             Advance(player,.91f);
             Capture(player.view,"valley-rifle-loading.png");
-            Advance(player,1.21f);
+            Advance(player,2.05f);
             if(gear.Ammo!=6 || gear.Reserve!=17 || gear.Busy || player.sound.LastCue!="rifle-latch")
                 return "Rifle manual loading sequence or inventory failed";
 
@@ -417,8 +417,8 @@ namespace ValleyCamcorder
             if(gear.Selected!=3 || gear.Ammo!=20 || gear.Total!=56) return "SMG switch or capacity failed";
             Capture(player.view,"valley-smg-grip.png");
             if(gear.SupportHand is not ValleyHandContact smgGrip ||
-                Vector3.Distance(smgGrip.Point,player.hands.left.PalmContact)>.022f)
-                return $"The SMG support palm missed the front handle by {Vector3.Distance(gear.SupportHand?.Point??Vector3.zero,player.hands.left.PalmContact):0.000} m";
+                Vector3.Distance(smgGrip.Point,player.hands.WeaponLeft.PalmContact)>.022f)
+                return $"The SMG support palm missed the front handle by {Vector3.Distance(gear.SupportHand?.Point??Vector3.zero,player.hands.WeaponLeft.PalmContact):0.000} m";
             player.Step(1/60f,new ValleyPlayer.Controls {trigger=true});
             Advance(player,.245f);
             if(gear.Ammo!=19 || player.sound.LastCue!="shot-smg" ||

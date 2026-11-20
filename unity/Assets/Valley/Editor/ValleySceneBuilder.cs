@@ -83,6 +83,7 @@ namespace ValleyCamcorder.Editor
 
             var world=scene.GetRootGameObjects().First(go=>go.name=="01  Hwayang Valley").AddComponent<ValleyWorld>();
             world.manifest=worldAsset;
+            CreateBicycle(assembly,fixtures);
             CreatePlayer(assembly,world,handAsset,native,horizon.gameObject);
             PlayerSettings.productName="Valley Camcorder";
             PlayerSettings.companyName="Valley Camcorder";
@@ -98,6 +99,63 @@ namespace ValleyCamcorder.Editor
             AssetDatabase.SaveAssets();
             Debug.Log($"Valley imported {assembly.meshes.Count} source meshes, {items.Length} fixtures and {map.boxes.Length} structure colliders.");
         }
+
+        static void CreateBicycle(Assembly a,Transform parent)
+        {
+            var recipe=a.map.bicycle;
+            if(recipe==null)return;
+            var root=Folder("Child bicycle - red frame, yellow basket",parent);
+            root.SetPositionAndRotation(ValleyManifest.Point(recipe.at)+Vector3.up*.025f,ValleyManifest.Turn(recipe.yaw));
+            var body=root.gameObject.AddComponent<Rigidbody>();
+            body.mass=18;body.linearDamping=.07f;body.angularDamping=.7f;
+            body.interpolation=RigidbodyInterpolation.Interpolate;
+            body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+            body.solverIterations=12;body.solverVelocityIterations=6;
+            var bike=root.gameObject.AddComponent<ValleyBicycle>();bike.recipe=recipe;
+            var rows=new Dictionary<string,ValleyBicyclePart>();
+            foreach(var item in recipe.parts)
+            {
+                var node=Folder(item.key,root);node.localPosition=ValleyManifest.Point(item.at);
+                foreach(var id in item.meshes)Draw(a,id,node);
+                var part=node.gameObject.AddComponent<ValleyBicyclePart>();
+                part.key=item.key;part.kind=item.kind;part.maximum=item.hp;
+                rows.Add(item.key,part);
+                if(item.kind=="rider"||item.key.StartsWith("bead_"))continue;
+                foreach(var filter in node.GetComponentsInChildren<MeshFilter>())
+                {
+                    var mesh=filter.sharedMesh;
+                    if(mesh.vertexCount<4)continue;
+                    var wheelSurface=item.key.EndsWith("_rim")||item.key.EndsWith("_tire")||item.key.StartsWith("training_")&&!item.key.Contains("arm");
+                    if(wheelSurface){var queryBody=filter.gameObject.AddComponent<Rigidbody>();queryBody.isKinematic=true;queryBody.useGravity=false;}
+                    var col=filter.gameObject.AddComponent<MeshCollider>();col.sharedMesh=mesh;col.convex=!wheelSurface;
+                    // Ray-test surfaces coexist with WheelCollider contact patches.
+                    if(wheelSurface||item.kind=="brake"||item.kind=="cable"||item.key=="siren_wire")
+                        filter.gameObject.layer=27;
+                }
+            }
+            foreach(var item in recipe.parts)
+            {
+                if(string.IsNullOrEmpty(item.parent)||!rows.ContainsKey(item.parent))continue;
+                rows[item.key].transform.SetParent(rows[item.parent].transform,true);
+            }
+            bike.parts=rows.Values.ToArray();
+            bike.wheels=new WheelCollider[4];
+            for(var i=0;i<4;i++)
+            {
+                var n=Folder(i<2?(i==0?"Front rolling contact":"Rear rolling contact"):"Training wheel contact "+i,root);
+                n.localRotation=Quaternion.Euler(0,180,0);
+                n.localPosition=i<2?new Vector3(0,.291f,i==0?-.465f:.435f):new Vector3(i==2?-.275f:.275f,.113f,.46f);
+                var wheel=n.gameObject.AddComponent<WheelCollider>();wheel.radius=i<2?.25f:.083f;
+                wheel.mass=i<2?1.2f:.35f;wheel.suspensionDistance=i<2?.085f:.035f;
+                wheel.suspensionSpring=new JointSpring{spring=i<2?23000:6000,damper=i<2?2200:700,targetPosition=.5f};
+                var forward=wheel.forwardFriction;forward.stiffness=1.15f;wheel.forwardFriction=forward;
+                var side=wheel.sidewaysFriction;side.stiffness=1.4f;wheel.sidewaysFriction=side;
+                wheel.ConfigureVehicleSubsteps(5,8,12);bike.wheels[i]=wheel;
+            }
+            bike.sirens=Enumerable.Range(0,9).Select(i=>AssetDatabase.LoadAssetAtPath<AudioClip>(Source+"/Recorded/bicycle-siren-"+i+".mp3")).ToArray();
+            if(bike.sirens.Any(clip=>!clip))throw new InvalidOperationException("All nine original bicycle sirens must be imported");
+        }
+
 
         static bool IsWalkZone(ValleyManifest map,Bounds b)
         {
@@ -545,6 +603,13 @@ namespace ValleyCamcorder.Editor
         {
             Create();
             Verify();
+            PlaySmoke();
+        }
+
+        public static void BuildAndPlayBicycle()
+        {
+            Verify();
+            BuildWindows();
             PlaySmoke();
         }
 

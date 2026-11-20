@@ -28,8 +28,11 @@ namespace ValleyCamcorder
         }
         [Serializable] public sealed class Draw { public int mesh; public float[] matrix; }
         [Serializable] public sealed class Toy { public Draw[] parts, glass; public int[] cars; }
+        [Serializable] public sealed class BicyclePart { public string key,kind,parent; public float[] at; public float hp; public int[] meshes; }
+        [Serializable] public sealed class Bicycle { public float[] at; public float yaw; public BicyclePart[] parts; }
         [Serializable] public sealed class Target { public float[] at; public float yaw, radius, travel; }
 
+        public Bicycle bicycle;
         public int format, sleeve;
         public int[] solids, water, glass, stone, trunks;
         public float[] spawn, rangeSpawn, rangeBounds, fieldBounds;

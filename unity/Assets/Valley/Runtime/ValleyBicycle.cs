@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    // A physical four-contact child bicycle; the small rear contacts are training wheels.
+    public sealed class ValleyBicycle : MonoBehaviour
+    {
+        public ValleyManifest.Bicycle recipe;
+        public ValleyBicyclePart[] parts;
+        public AudioClip[] sirens;
+        public Rigidbody Body {get;private set;}
+        public ValleyPlayer Rider {get;private set;}
+        public float Speed => Vector3.Dot(Body.linearVelocity,Forward);
+        public Vector3 Forward => -transform.forward;
+        public Vector3 Right => -transform.right;
+        public float Steer {get;private set;}
+        public float WheelAngle {get;private set;}
+        public float CrankAngle {get;private set;}
+        public float Brake {get;private set;}
+        public float MountSide {get;private set;}=1;
+        public float MountAge {get;private set;}
+        public float PushAge {get;private set;}=-1;
+        public float ReverseAge {get;private set;}
+        public int SirenNext {get;private set;}
+        public int SirenIndex {get;private set;}=-1;
+        public bool SirenHeld {get;private set;}
+        public bool SirenPlaying => siren && siren.isPlaying;
+        public bool SirenBroken {get;private set;}
+        public bool HornHeld {get;private set;}
+        public bool Ready => MountAge>=1.45f;
+        public WheelCollider[] wheels;
+        public Transform steering;
+        public Transform bodyReference;
+        public ValleyBicycleRider visualRider;
+        public Light beacon;
+        readonly Dictionary<string,ValleyBicyclePart> byKey=new();
+        AudioSource siren,effects;
+        AudioClip clack,crash,horn,roll;
+        float inputForward,inputTurn,inputBrake,crashAt,reverseClock,lightAge,wheelClock,hornClock;
+        bool inputHard;
+        readonly float[] tire={1,1},bent={0,0};
+        readonly bool[] brakes={true,true},attached={true,true};
+        readonly List<Bead> beads=new();
+        sealed class Bead {public Transform node;public int axle;public float angle,r,v,cooldown;}
+
+        void Awake()
+        {
+            Body=GetComponent<Rigidbody>();
+            foreach(var contact in wheels)contact.excludeLayers=1<<27;
+            for(var i=2;i<4;i++)wheels[i].wheelDampingRate=.004f;
+            for(var layer=0;layer<32;layer++)Physics.IgnoreLayerCollision(27,layer,true);
+            foreach(var p in parts){byKey[p.key]=p;p.Bind(this);}
+            steering=byKey["steering"].transform;
+            bodyReference=new GameObject("Rider body reference, independent from head").transform;
+            bodyReference.SetParent(transform,false);
+            bodyReference.localPosition=new Vector3(0,1.49f,.22f);
+            bodyReference.localRotation=Quaternion.Euler(0,180,0);
+            siren=Source("Actual nine siren recordings",.7f);
+            effects=Source("Mechanical bicycle sounds",.8f);
+            clack=Noise("Plastic spoke bead",.035f,231,.36f,1600);
+            crash=Noise("Bicycle metal plastic crash",.78f,912,.9f,700);
+            horn=Tone("ET squeeze horn",.39f,510,.25f);
+            roll=Noise("Tyre and chain rolling",.7f,143,.13f,400);
+            var b=new GameObject("Red blinking bulb").transform;b.SetParent(byKey["dome"].transform,false);
+            beacon=b.gameObject.AddComponent<Light>();beacon.type=LightType.Point;beacon.color=Color.red;
+            beacon.range=1.15f;beacon.intensity=0;beacon.shadows=LightShadows.None;b.localPosition=Vector3.up*.025f;
+            foreach(var axle in new[]{0,1})for(var i=0;i<20;i++)
+            {
+                var source=byKey["bead_"+i%5];
+                var node=Instantiate(source.gameObject,transform).transform;
+                node.name=(axle==0?"Front":"Rear")+" sliding spoke bead "+i;
+                foreach(var c in node.GetComponents<Collider>())Destroy(c);
+                Destroy(node.GetComponent<ValleyBicyclePart>());
+                node.gameObject.SetActive(true);
+                beads.Add(new Bead{node=node,axle=axle,angle=i*Mathf.PI*2/28,r=.05f+i%5*.027f});
+            }
+            foreach(var p in parts)if(p.key.StartsWith("bead_")||p.key.StartsWith("rider_"))p.gameObject.SetActive(false);
+            var palette=new[]{new Color(.78f,.11f,.14f),new Color(.93f,.78f,.14f),new Color(.12f,.48f,.75f),new Color(.2f,.63f,.38f)};
+            foreach(var key in new[]{"training_left","training_right"})
+            {
+                var color=palette[UnityEngine.Random.Range(0,palette.Length)];
+                foreach(var filter in Part(key).GetComponentsInChildren<MeshFilter>())
+                {
+                    var mesh=filter.mesh;var colors=mesh.colors;
+                    for(var i=0;i<colors.Length;i++)if(colors[i].maxColorComponent>.45f)colors[i]=color;
+                    mesh.colors=colors;
+                }
+            }
+            visualRider=gameObject.AddComponent<ValleyBicycleRider>();visualRider.Bind(this);
+        }
+        AudioSource Source(string name,float volume)
+        {
+            var n=new GameObject(name);n.transform.SetParent(transform,false);n.transform.localPosition=new Vector3(0,.8f,-.3f);
+            var a=n.AddComponent<AudioSource>();a.spatialBlend=1;a.minDistance=2;a.maxDistance=38;a.rolloffMode=AudioRolloffMode.Logarithmic;a.volume=volume;a.playOnAwake=false;return a;
+        }
+        public ValleyBicyclePart Part(string key)=>byKey.GetValueOrDefault(key);
+        public Vector3 At(Vector3 gameLocal)=>transform.TransformPoint(new Vector3(gameLocal.x,gameLocal.y,-gameLocal.z));
+        public Vector3 Steered(Vector3 gameLocal)
+        {
+            var origin=new Vector3(0,.716f,-.36f);
+            return transform.TransformPoint(origin+Quaternion.Euler(0,Steer,0)*(new Vector3(gameLocal.x,gameLocal.y,-gameLocal.z)-origin));
+        }
+        public bool CanRide => attached[0]&&attached[1]&&Part("frame").Health>0;
+        public bool Mount(ValleyPlayer player)
+        {
+            if(Rider||!CanRide)return false;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;Rider=player;MountAge=0;PushAge=-1;ReverseAge=0;
+            Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
+            foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
+            visualRider.gameObject.SetActive(true);return true;
+        }
+        public void Dismount()
+        {
+            StopControls();Rider=null;visualRider.Hide();
+        }
+        public void StopControls(){ReleaseSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
+        public void Input(float forward,float turn,bool soft,bool hard,bool h,bool j)
+        {
+            inputForward=forward;inputTurn=turn;inputBrake=soft?1:0;inputHard=hard;
+            if(h&&!SirenHeld)PressSiren();else if(!h&&SirenHeld)ReleaseSiren();
+            if(j&&!HornHeld&&!Part("horn").Broken){effects.PlayOneShot(horn,.7f);hornClock=.23f;}
+            HornHeld=j;
+        }
+        public void PressSiren()
+        {
+            if(SirenHeld||SirenBroken||!Rider||!Ready||sirens==null||sirens.Length!=9)return;
+            SirenHeld=true;SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
+            siren.clip=sirens[SirenIndex];siren.loop=SirenIndex<8;siren.Play();
+        }
+        public void ReleaseSiren(){SirenHeld=false;if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
+        void FixedUpdate()
+        {
+            var dt=Time.fixedDeltaTime;
+            if(!Body||wheels==null||wheels.Length<4)return;
+            if(Rider)MountAge+=dt;
+            var speed=Speed;Steer=Mathf.Lerp(Steer,inputTurn*35,1-Mathf.Exp(-dt*10));
+            var braking=Rider&&Ready&&(inputBrake>0||inputHard);
+            Brake=braking?(inputHard?1:.46f):0;
+            var reverse=Rider&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
+            ReverseAge=reverse?ReverseAge+dt:0;
+            var pushing=Rider&&Ready&&inputForward>0&&!braking&&CanRide;
+            if(pushing&&Mathf.Abs(speed)<.12f&&PushAge<0)PushAge=0;
+            if(PushAge>=0&&PushAge<.73f)PushAge+=dt;
+            var motor=pushing&&PushAge>=.73f?Mathf.Clamp(1-speed/7.1f,0,1)*19:0;
+            if(pushing&&PushAge>.12f&&PushAge<.58f)
+                Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
+            if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
+            for(var i=0;i<2;i++)
+            {
+                wheels[i].steerAngle=i==0?Steer:0;
+                var driveAxis=wheels[i].transform.forward;
+                if(wheels[i].GetGroundHit(out var contact))driveAxis=contact.forwardDir;
+                var polarity=Vector3.Dot(driveAxis,Forward)>=0?1f:-1f;
+                wheels[i].motorTorque=attached[i]?motor*.5f*polarity:0;
+                wheels[i].brakeTorque=brakes[i]&&braking&&(speed>.04f||inputHard)?(inputHard?260:49)*(i==0?.64f:.36f):0;
+                wheels[i].radius=.25f*Mathf.Lerp(.74f,1,tire[i]);
+                wheels[i].wheelDampingRate=.025f+(1-tire[i])*.7f;
+            }
+            // Release the parking brake on the small contacts when a rider takes over.
+            for(var i=2;i<4;i++){wheels[i].motorTorque=0;wheels[i].brakeTorque=Rider?0:Mathf.Abs(speed)<.4f?12:0;}
+            if(!Rider)for(var i=0;i<2;i++)wheels[i].brakeTorque=Mathf.Abs(speed)<.4f?12:0;
+            Body.centerOfMass=Rider?new Vector3(0,.64f,.045f):new Vector3(0,.35f,.02f);
+            Body.mass=Rider?79:18;
+            // Rear lift comes from real force at the rear axle; wheel contacts resolve landing.
+            if(inputHard&&brakes[0]&&speed>3.7f&&wheels[0].isGrounded)
+                Body.AddForceAtPosition(transform.up*Body.mass*4.8f,At(new Vector3(0,.25f,-.435f)));
+            if(Rider&&CanRide)
+            {
+                // Rider/training-wheel balance torque, relaxed in a crash.
+                var upright=Vector3.Cross(transform.up,Vector3.up);
+                var rollAxis=Forward;
+                var rollCorrection=Vector3.Project(upright,rollAxis)*Body.mass*24-Vector3.Project(Body.angularVelocity,rollAxis)*Body.mass*2.5f;
+                Body.AddTorque(rollCorrection);
+            }
+            WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
+            if(pushing&&PushAge>=.73f&&speed>.08f)CrankAngle+=speed/1.13f*360*dt;
+            if(Mathf.Abs(speed)<.05f&&!pushing)PushAge=-1;
+            if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>.42f){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}
+            if(!CanRide&&Rider)Eject(Mathf.Max(3,Mathf.Abs(speed)),"wheel separated");
+            UpdateBeads(dt,speed/.25f);
+        }
+        void Update()
+        {
+            if(!siren)return;
+            lightAge+=Time.deltaTime;
+            if(beacon)beacon.intensity=SirenPlaying&&Mathf.FloorToInt(lightAge*9)%2==0?2.4f:0;
+            if(Part("dome") is {Broken:false} dome)
+            {
+                var block=new MaterialPropertyBlock();
+                foreach(var r in dome.GetComponentsInChildren<Renderer>())
+                {
+                    r.GetPropertyBlock(block);block.SetColor("_EmissionColor",Color.red*(beacon.intensity*.8f));r.SetPropertyBlock(block);
+                }
+            }
+        }
+        void LateUpdate()
+        {
+            if(!steering)return;
+            steering.localRotation=Quaternion.Euler(0,Steer,0);
+            foreach(var axle in new[]{0,1})
+            {
+                var key=axle==0?"front":"rear";
+                foreach(var suffix in new[]{"rim","tire"})
+                {
+                    var p=Part(key+"_"+suffix);if(p.Detached)continue;
+                    var runout=Mathf.Sin(WheelAngle*Mathf.Deg2Rad*2)*bent[axle]*8;
+                    p.transform.localRotation=Quaternion.Euler(-WheelAngle,0,runout);
+                    if(suffix=="tire")p.transform.localScale=new Vector3(1,Mathf.Lerp(.74f,1,tire[axle]),1);
+                }
+                foreach(var side in new[]{"left","right"})
+                {
+                    var p=Part(key+"_caliper_"+side);if(p.Detached)continue;
+                    p.transform.localRotation=Quaternion.Euler(0,0,(side=="left"?1:-1)*(brakes[axle]?Brake*12:0));
+                }
+            }
+            var crank=Part("crank");if(!crank.Detached)crank.transform.localRotation=Quaternion.Euler(-CrankAngle,0,0);
+            foreach(var side in new[]{-1,1})
+            {
+                var p=Part("pedal_"+(side>0?"left":"right"));if(p.Detached)continue;
+                p.transform.localPosition=new Vector3(side*.114f,.288f-side*.125f*Mathf.Cos(CrankAngle*Mathf.Deg2Rad),.105f+side*.125f*Mathf.Sin(CrankAngle*Mathf.Deg2Rad));
+                Part("training_"+(side>0?"left":"right")).transform.localRotation=Quaternion.Euler(-WheelAngle*3,0,0);
+                var lever=Part((side>0?"left":"right")+"_lever");
+                if(!lever.Detached)lever.transform.localRotation=Quaternion.Euler(0,(side>0?-1:1)*Brake*25,0);
+            }
+            if(!Part("button").Detached)Part("button").transform.localPosition=Part("button").RestPosition+Vector3.down*(SirenHeld ? .005f : 0);
+            var hornPart=Part("horn");
+            if(!hornPart.Detached)hornPart.transform.localScale=new Vector3(1,HornHeld ? .74f : 1,1);
+            if(Rider)visualRider.Pose(Time.deltaTime);
+        }
+        void UpdateBeads(float dt,float omega)
+        {
+            foreach(var b in beads)
+            {
+                var a=b.angle+WheelAngle*Mathf.Deg2Rad;
+                var axle=b.axle==0?"front":"rear";
+                if(Part(axle+"_rim").Detached){b.node.gameObject.SetActive(false);continue;}
+                b.v=(b.v+(-9.81f*Mathf.Cos(a)+omega*omega*b.r)*dt)*Mathf.Exp(-dt*1.8f);
+                b.r+=b.v*dt;b.cooldown=Mathf.Max(0,b.cooldown-dt);
+                var stop=Mathf.Clamp(b.r,.04f,.186f);
+                if(stop!=b.r)
+                {
+                    if(Mathf.Abs(b.v)>.25f&&b.cooldown==0&&Mathf.Abs(omega)>.12f)
+                    {effects.PlayOneShot(clack,Mathf.Clamp(Mathf.Abs(b.v)*.12f,.03f,.3f));b.cooldown=.08f;}
+                    b.r=stop;b.v*=-.16f;
+                }
+                var number=Mathf.RoundToInt(b.angle*28/(Mathf.PI*2))%28;
+                var side=number%2==0?-1:1;var lace=b.angle+side*.15f;
+                var hub=new Vector3(side*.027f,.029f*Mathf.Cos(lace),.029f*Mathf.Sin(lace));
+                var end=new Vector3(side*.009f,.199f*Mathf.Cos(b.angle),.199f*Mathf.Sin(b.angle));
+                var local=Vector3.Lerp(hub,end,Mathf.InverseLerp(.029f,.199f,b.r));
+                var rim=Part(axle+"_rim").transform;
+                b.node.position=rim.TransformPoint(new Vector3(local.x,local.y,-local.z));
+                var line=end-hub;line.z=-line.z;
+                b.node.rotation=rim.rotation*Quaternion.FromToRotation(Vector3.right,line.normalized);
+            }
+        }
+        public void PartHit(ValleyBicyclePart p,float damage,Vector3 at,Vector3 impulse)
+        {
+            var axle=p.key.StartsWith("front")?0:p.key.StartsWith("rear")?1:-1;
+            p.Receive(damage,at,impulse);
+            if(axle>=0)
+            {
+                if(p.key.EndsWith("_tire"))tire[axle]=Mathf.Clamp(p.Health/p.maximum,.12f,1);
+                if(p.key.EndsWith("_rim"))bent[axle]=1-p.Health/p.maximum;
+                if(p.kind=="brake"&&p.Broken)brakes[axle]=false;
+            }
+            if(p.Broken&&p.kind=="siren"){SirenBroken=true;ReleaseSiren();}
+            if(p.Detached&&p.key.EndsWith("_rim"))DetachWheel(axle,impulse);
+        }
+        void DetachWheel(int axle,Vector3 impulse)
+        {
+            if(axle<0||!attached[axle])return;attached[axle]=false;wheels[axle].enabled=false;
+            var tirePart=Part((axle==0?"front":"rear")+"_tire");
+            tirePart.Detach(impulse);
+        }
+        void OnCollisionEnter(Collision collision)
+        {
+            if(Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
+            var closing=collision.relativeVelocity.magnitude;
+            if(closing<1.8f)return;
+            crashAt=Time.time+.21f;effects.PlayOneShot(crash,Mathf.Clamp01(closing/6));
+            foreach(var contact in collision.contacts)
+            {
+                var local=transform.InverseTransformPoint(contact.point);
+                var nearest=parts.Where(p=>p.gameObject.activeSelf&&!p.Detached&&p.kind!="rider"&&!p.key.StartsWith("bead_"))
+                    .OrderBy(p=>(p.transform.position-contact.point).sqrMagnitude).Take(3);
+                foreach(var p in nearest)PartHit(p,closing*16/3,contact.point,collision.relativeVelocity*.6f);
+                var axle=local.z<0?"front":"rear";
+                PartHit(Part(axle+"_rim"),closing*11,contact.point,collision.relativeVelocity);
+                if(local.y>.46f)PartHit(Part("basket"),closing*12,contact.point,collision.relativeVelocity);
+                if(Rider&&closing>3.8f)Eject(closing,"collision");
+                break;
+            }
+        }
+        public void Eject(float strength,string cause)
+        {
+            if(!Rider)return;var rider=Rider;var velocity=Body.linearVelocity+Forward*Mathf.Min(3,strength*.28f)+Vector3.up*Mathf.Clamp(strength*.32f,1.2f,4);
+            rider.BicycleEject(this,velocity,strength,cause);Dismount();
+        }
+        internal Mesh MeshOf(string key)=>Part(key).GetComponentInChildren<MeshFilter>(true).sharedMesh;
+        internal Material MaterialOf(string key)=>Part(key).GetComponentInChildren<Renderer>(true).sharedMaterial;
+        static AudioClip Noise(string name,float duration,int seed,float volume,float cutoff)
+        {
+            var rate=22050;var data=new float[Mathf.CeilToInt(duration*rate)];var rng=new System.Random(seed);float filtered=0;
+            for(var i=0;i<data.Length;i++){filtered=Mathf.Lerp(filtered,(float)rng.NextDouble()*2-1,cutoff/rate);data[i]=filtered*volume*Mathf.Exp(-i/(duration*rate)*6);}
+            var clip=AudioClip.Create(name,data.Length,1,rate,false);clip.SetData(data,0);return clip;
+        }
+        static AudioClip Tone(string name,float duration,float hz,float volume)
+        {
+            var rate=22050;var data=new float[Mathf.CeilToInt(duration*rate)];
+            for(var i=0;i<data.Length;i++){var t=(float)i/rate;var f=hz*(1-.23f*t/duration);data[i]=(Mathf.Sin(t*f*Mathf.PI*2)+.35f*Mathf.Sin(t*f*Mathf.PI*4))*volume*Mathf.Sin(Mathf.PI*t/duration);}
+            var clip=AudioClip.Create(name,data.Length,1,rate,false);clip.SetData(data,0);return clip;
+        }
+    }
+}

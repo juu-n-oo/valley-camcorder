@@ -10,7 +10,7 @@ namespace ValleyCamcorder
         internal struct Controls
         {
             public Vector2 move, look;
-            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,
+            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,
                 reload, reloadHeld, inspect, motor, trigger, triggerHeld, aim;
             public int slot;
         }
@@ -128,6 +128,7 @@ namespace ValleyCamcorder
                 jump=Input.GetKeyDown(KeyCode.Space),jumpHeld=Input.GetKey(KeyCode.Space),z=Input.GetKeyDown(KeyCode.Z),
                 range=Input.GetKeyDown(KeyCode.F),hand=Input.GetKeyDown(KeyCode.H),interact=Input.GetKeyDown(KeyCode.E),
                 interactHeld=Input.GetKey(KeyCode.E),toss=Input.GetKeyDown(KeyCode.T),
+                sirenHeld=Input.GetKey(KeyCode.H),hornHeld=Input.GetKey(KeyCode.J),
                 reload=Input.GetKeyDown(KeyCode.R),reloadHeld=Input.GetKey(KeyCode.R),
                 inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
@@ -156,6 +157,7 @@ namespace ValleyCamcorder
         {
             if(Paused==pause) return;
             Paused=pause;
+            if(pause)StopBicycleForPause();
             Time.timeScale=pause ? 0 : 1;
             AudioListener.pause=pause;
             if(!pause) return;
@@ -184,6 +186,7 @@ namespace ValleyCamcorder
         internal void Step(float dt,Controls input)
         {
             life+=dt;
+            if(StepBicycle(dt,input)) return;
             if(AdvanceRecovery(dt)) return;
             var sensitivity=Mathf.Lerp(1,.71f,Equipment.Aim);
             yaw+=Mathf.Clamp(input.look.x,-40,40)*2.14f*sensitivity;
@@ -222,6 +225,7 @@ namespace ValleyCamcorder
                 !seated && gesture==Gesture.Idle && Resupply.Near(transform.position,InRange);
             Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
             FindTarget();
+            BicyclePrompt();
             if(input.slot>0 && Equipment.Action!="inspect")
             {
                 if(held && BeginPlacement()) {pendingSlot=input.slot; drawAfterPlacement=true;}
@@ -565,6 +569,7 @@ namespace ValleyCamcorder
 
         void Respawn()
         {
+            sound.StopRewind();
             if(held) held.Toss(Vector3.zero);
             held=task=null;
             gesture=Gesture.Idle;

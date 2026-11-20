@@ -16,8 +16,12 @@ Unity Hub에서 이 `unity` 폴더를 추가하고 **Unity 6000.6.9f1**로 엽�
 | C, M | 장비 검사, 권총 모터 전환 |
 | H, T | 물건 집기·내려놓기, 가방에서 장비 꺼내기·넣기, 손에 든 물건 던지기 |
 | E | 문·접수창 여닫기, 밸브·전등·수도·냉장고 조작, 앉기·일어나기 |
-| F | 육지에서 연습장으로 이동하거나 탐방 위치로 복귀 |
+| F | 자전거 근처에서 타기·내리기. 그 밖의 육지에서는 연습장 이동·복귀 |
+| 자전거 W / A·D / S / Space | 발 구르기·페달 / 핸들 / 제동 후 발로 후진 / 급제동 |
+| 자전거 H / J | 원본 사이렌 1~8·총집합 순차 재생 / ET 경적 |
 | Esc, RESUME | 일시정지, 재개 |
+
+발사기의 여성 손은 기존 `female-first-person-hands.blend`의 연속 스킨과 다섯 손톱을 사용합니다. 게임 소매와 만나는 팔 끝만 정리한 파생 FBX를 사용하며, 자전거는 남성 손을 유지합니다. 라이플은 차체 양옆을 집어 바퀴가 아래를 향하도록 넣고, 진입할 때 엄지·검지를 놓은 뒤 검지로 밀어 넣습니다. 사망 시 원본 캠코더 리와인드 녹음 약 8초가 끝나면 리스폰합니다.
 
 권총은 카트리지를 옆으로 빼고, 기관단총은 하단으로 뺍니다. 미니카가 남은 카트리지는 보관하며, 빈 카트리지는 바닥에 떨어집니다. 빈 카트리지와 떨어진 미니카는 30초 후 사라집니다. 라이플을 장전하다 클릭하면 이미 넣은 미니카를 유지한 채 옆문을 닫습니다. 오른쪽 클릭이면 옆문을 닫은 뒤 정조준으로 돌아갑니다.
 
@@ -41,6 +45,8 @@ npm --prefix tools/unity install
 npm --prefix tools/unity run export
 ```
 
+- 자전거의 편집 원본은 `blender/bicycle.blend`이며, 제공된 스캔 세 개를 숨겨진 참고 컬렉션에 보존했습니다. `node tools/unity/bicycle-export.cjs`는 지도 전체를 재생성하지 않고 자전거 데이터만 갱신합니다.
+- 여성 손·미니카·발사기 마감은 `blender/weapon-hands-minicars.blend`와 해당 Python 레시피를 사용합니다. `node tools/weapon-assets.cjs`로 다시 만들고 `node tools/unity/gear-export.cjs`로 장전 포즈를 갱신합니다. 원본 여성 손 파일은 그대로 보존합니다.
 - 장비 포즈만 갱신할 때는 `node tools/unity/gear-export.cjs`를 사용합니다. 설비 연결과 지면별 발소리 분류만 갱신할 때는 `node tools/unity/export.cjs --interactions`를 사용합니다. `npm --prefix tools/unity run sounds`는 웹판의 Web Audio 합성 효과음을 Unity 오디오로 변환합니다. Playwright Chromium을 설치하거나 `VALLEY_CHROMIUM`에 설치된 Chromium 실행 파일을 지정할 수 있습니다.
 - Windows 빌드는 Unity의 **File → Build Profiles**에서 활성 씬을 포함해 빌드합니다. 배치 빌드의 진입점은 `ValleyCamcorder.Editor.ValleySceneBuilder.BuildWindows`입니다.
 

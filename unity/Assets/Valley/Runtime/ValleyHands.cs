@@ -30,6 +30,7 @@ namespace ValleyCamcorder
         {
             public Transform frame, model, upper, forearm;
             public float side;
+            public bool female;
             const float UpperLength=.325f, LowerLength=.296f;
             static readonly string[] DigitNames={"Index","Middle","Ring","Little","Thumb"};
             static readonly Vector3[] ClosedAngles={new(43,68,35),new(51,79,44),new(57,83,47),
@@ -68,16 +69,44 @@ namespace ValleyCamcorder
                     {
                         var node=bones[joint];
                         rest[joint]=node.localRotation;
-                        if(joint<2) direction=node.InverseTransformDirection(bones[joint+1].position-node.position).normalized;
-                        normal[joint]=node.InverseTransformDirection(frame.up);
+                        if(joint<2) direction=node.InverseTransformVector(bones[joint+1].position-node.position).normalized;
+                        normal[joint]=node.InverseTransformVector(frame.up).normalized;
                         flex[joint]=Vector3.Cross(direction,normal[joint]).normalized;
                         if(thumb && joint==0)
                         {
-                            var towardIndex=node.InverseTransformDirection(index.position-node.position);
+                            var towardIndex=node.InverseTransformVector(index.position-node.position);
                             opposition=Vector3.Cross(direction,towardIndex).normalized;
                         }
                     }
-                    tip=direction*Vector3.Distance(bones[1].position,bones[2].position)*.78f;
+                    tip=bones[2].InverseTransformVector(bones[2].TransformVector(direction).normalized*Vector3.Distance(bones[1].position,bones[2].position)*.78f);
+                }
+
+                public Vector3 Pad => bones[2].TransformPoint(tip);
+
+                public void ReachPad(Vector3 point,bool thumb,int iterations)
+                {
+                    for(var pass=0;pass<iterations;pass++)for(var joint=2;joint>=0;joint--)
+                    {
+                        var node=bones[joint];
+                        // Solve in bone coordinates: the approved FBX has 100x bone
+                        // units and the left hand inherits a reflected parent.
+                        var now=node.InverseTransformVector(Pad-node.position);
+                        var goal=node.InverseTransformVector(point-node.position);
+                        if(now.sqrMagnitude<.000000001f||goal.sqrMagnitude<.000000001f)continue;
+                        if(joint==0)
+                        {
+                            var turn=Quaternion.FromToRotation(now,goal);
+                            node.localRotation*=Quaternion.RotateTowards(Quaternion.identity,turn,thumb ? 11 : 8);
+                        }
+                        else
+                        {
+                            var axis=flex[joint];
+                            var delta=Vector3.SignedAngle(Vector3.ProjectOnPlane(now,axis),Vector3.ProjectOnPlane(goal,axis),axis);
+                            var angle=Quaternion.Angle(rest[joint],node.localRotation);
+                            delta=Mathf.Clamp(angle+delta,4,joint==1 ? 102 : 77)-angle;
+                            node.localRotation*=Quaternion.AngleAxis(Mathf.Clamp(delta,-11,11),axis);
+                        }
+                    }
                 }
 
                 public void FollowButton(Vector3 point,float pressure)
@@ -100,8 +129,8 @@ namespace ValleyCamcorder
             {
                 var nodes=model.GetComponentsInChildren<Transform>(true);
                 var wrist=nodes.FirstOrDefault(t=>t.name=="Wrist");
-                var index=nodes.FirstOrDefault(t=>t.name.StartsWith("Index",StringComparison.OrdinalIgnoreCase));
-                var little=nodes.FirstOrDefault(t=>t.name.StartsWith("Little",StringComparison.OrdinalIgnoreCase));
+                var index=nodes.FirstOrDefault(t=>t.name=="Index.MCP") ?? nodes.FirstOrDefault(t=>t.name.StartsWith("Index",StringComparison.OrdinalIgnoreCase));
+                var little=nodes.FirstOrDefault(t=>t.name=="Little.MCP") ?? nodes.FirstOrDefault(t=>t.name.StartsWith("Little",StringComparison.OrdinalIgnoreCase));
                 if (wrist != null && index != null && little != null)
                 {
                     var forward=model.InverseTransformDirection((index.position+little.position)*.5f-wrist.position);
@@ -111,20 +140,20 @@ namespace ValleyCamcorder
                     model.position+=frame.position-wrist.position;
                     palmOffset=frame.InverseTransformPoint(Vector3.Lerp(wrist.position,(index.position+little.position)*.5f,.73f));
                 }
-                contactOffset=palmOffset+Vector3.up*.016f;
+                contactOffset=palmOffset+Vector3.up*(female ? .0105f : .016f);
                 for(var digit=0;digit<digits.Length;digit++)
                 {
                     var label=DigitNames[digit];
                     var joints=new Transform[3];
                     for(var i=0;i<joints.Length;i++)
-                        joints[i]=nodes.FirstOrDefault(t=>t.name.StartsWith(label,StringComparison.OrdinalIgnoreCase) &&
-                            t.name.EndsWith((i+1).ToString("00"),StringComparison.Ordinal));
+                        joints[i]=female ? nodes.FirstOrDefault(t=>t.name==label+"."+(label=="Thumb" ? new[]{"CMC","MCP","IP"}[i] : new[]{"MCP","PIP","DIP"}[i])) :
+                            nodes.FirstOrDefault(t=>t.name.StartsWith(label,StringComparison.OrdinalIgnoreCase) && t.name.EndsWith((i+1).ToString("00"),StringComparison.Ordinal));
                     if(index && joints.All(joint=>joint)) digits[digit]=new Digit(joints,frame,index,label=="Thumb");
                 }
                 foreach(var part in model.GetComponentsInChildren<Renderer>(true)) part.shadowCastingMode=ShadowCastingMode.Off;
                 upper.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
                 forearm.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
-                const float handSize=.84f;
+                float handSize=female ? 1f : .84f;
                 frame.localScale=new Vector3(side<0 ? -handSize : handSize,handSize,handSize);
             }
 
@@ -165,8 +194,8 @@ namespace ValleyCamcorder
                 var projection=(UpperLength*UpperLength-LowerLength*LowerLength+length*length)/(2*length);
                 var pole=Vector3.ProjectOnPlane(-view.up+view.right*side*.54f,axis).normalized;
                 var elbow=shoulder+axis*projection+pole*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-projection*projection));
-                Segment(upper,shoulder,elbow,.53f);
-                Segment(forearm,elbow,frame.position,.67f);
+                Segment(upper,shoulder,elbow,female ? 1f : .53f);
+                Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 BendFingers(grasp,trigger,held,dt);
                 frame.gameObject.SetActive(active);
                 upper.gameObject.SetActive(active);
@@ -209,6 +238,43 @@ namespace ValleyCamcorder
                 }
             }
 
+            internal void PointIndex(Vector3 pad)
+            {
+                var digit=digits[0];if(digit==null)return;
+                for(var i=0;i<3;i++)digit.bones[i].localRotation=digit.rest[i]*Quaternion.AngleAxis(7,digit.flex[i]);
+                digit.ReachPad(pad,false,18);
+            }
+            internal void Visible(bool active)
+            {
+                frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);
+            }
+            internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
+            internal void Contacts(Vector3[] targets,bool pinch)
+            {
+                if(targets==null)return;
+                if(pinch)for(var finger=2;finger<=3;finger++)for(var joint=0;joint<3;joint++)
+                    digits[finger].bones[joint].localRotation=digits[finger].rest[joint]*Quaternion.AngleAxis(ClosedAngles[finger][joint]*.93f,digits[finger].flex[joint]);
+                for(var i=0;i<5;i++)if(digits[i]!=null&&(!pinch||i<2||i==4))digits[i].ReachPad(targets[i],i==4,pinch ? 16 : 9);
+            }
+
+            internal Vector3 ThumbTip => digits[4].bones[2].TransformPoint(digits[4].tip);
+            internal void BicycleDigits(Vector3 thumb,float press,Vector3 lever,float brake,float dt)
+            {
+                var digit=digits[4];
+                for(var iteration=0;iteration<7;iteration++)
+                    for(var joint=2;joint>=0;joint--)
+                    {
+                        var node=digit.bones[joint];
+                        var now=digit.bones[2].TransformPoint(digit.tip)-node.position;
+                        var goal=thumb-node.position;
+                        if(now.sqrMagnitude<.000001f||goal.sqrMagnitude<.000001f)continue;
+                        var delta=Quaternion.FromToRotation(now,goal);
+                        node.rotation=Quaternion.RotateTowards(node.rotation,delta*node.rotation,13);
+                    }
+                if(brake>.01f)for(var i=0;i<2;i++)
+                    digits[i].FollowButton(lever+frame.right*(i==0?-.006f:.012f),brake*.85f);
+            }
+
             static void Segment(Transform segment, Vector3 from, Vector3 to, float thickness)
             {
                 var line=from-to;
@@ -220,32 +286,130 @@ namespace ValleyCamcorder
         public Transform view;
         public Chain left, right;
         public int ArticulatedJoints { get; private set; }
+        public Chain femaleLeft,femaleRight;
+        public bool FemaleWeaponHands {get;private set;}
+        public float LoadingIndexError {get;private set;}
+        public float LoadingThumbError {get;private set;}
+        internal Chain WeaponLeft=>femaleLeft ?? left;
+        internal Chain WeaponRight=>femaleRight ?? right;
 
         void Awake()
         {
             left.Calibrate();
             right.Calibrate();
+            var approved=Resources.Load<GameObject>("ValleyHands/female-weapon-hand-right");
+            if(approved){femaleLeft=FemaleChain(left,approved);femaleRight=FemaleChain(right,approved);}
             ArticulatedJoints=right.model.GetComponentsInChildren<Transform>(true).Count(t=>
               t.name=="Wrist" || t.name.EndsWith("01",StringComparison.Ordinal) ||
               t.name.EndsWith("02",StringComparison.Ordinal) || t.name.EndsWith("03",StringComparison.Ordinal));
+        }
+
+        Chain FemaleChain(Chain source,GameObject approved)
+        {
+            var frame=new GameObject(source.side<0 ? "Female weapon hand left" : "Female weapon hand right").transform;
+            frame.SetParent(source.frame.parent,false);
+            var model=Instantiate(approved,frame).transform;model.localPosition=Vector3.zero;model.localRotation=Quaternion.identity;model.localScale=Vector3.one;
+            var materials=source.model.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r=>r.sharedMaterials).ToArray();
+            var skin=materials.FirstOrDefault(m=>m&&m.name.Contains("Skin",StringComparison.OrdinalIgnoreCase)) ?? materials.First();
+            var nail=materials.FirstOrDefault(m=>m&&m.name.Contains("Solid",StringComparison.OrdinalIgnoreCase)) ?? skin;
+            foreach(var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                renderer.sharedMaterials=renderer.sharedMaterials.Select(m=>m&&m.name.Contains("nail",StringComparison.OrdinalIgnoreCase)?nail:skin).ToArray();
+                renderer.updateWhenOffscreen=true;
+            }
+            var upper=Instantiate(source.upper,source.upper.parent);var forearm=Instantiate(source.forearm,source.forearm.parent);
+            upper.name="Female upper sleeve";forearm.name="Female forearm sleeve";
+            var chain=new Chain{frame=frame,model=model,upper=upper,forearm=forearm,side=source.side,female=true};
+            chain.Calibrate();chain.Visible(false);return chain;
+        }
+
+        bool femaleSleevesReady;
+        void FitSleeves(ValleyGearAssets assets)
+        {
+            if(femaleSleevesReady||femaleLeft==null||assets.Data.femaleUpper<0||assets.Data.femaleUpper==assets.Data.femaleForearm)return;
+            foreach(var chain in new[]{femaleLeft,femaleRight})
+            {
+                var upper=chain.upper;var forearm=chain.forearm;
+                chain.upper=assets.NewPart(assets.Data.femaleUpper,upper.parent,"Female upper sleeve");
+                chain.forearm=assets.NewPart(assets.Data.femaleForearm,forearm.parent,"Female forearm sleeve");
+                chain.upper.GetComponent<Renderer>().sharedMaterial=upper.GetComponent<Renderer>().sharedMaterial;
+                chain.forearm.GetComponent<Renderer>().sharedMaterial=forearm.GetComponent<Renderer>().sharedMaterial;
+                chain.upper.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+                chain.forearm.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+                chain.Visible(false);upper.gameObject.SetActive(false);forearm.gameObject.SetActive(false);
+                Destroy(upper.gameObject);Destroy(forearm.gameObject);
+            }
+            femaleSleevesReady=true;
+        }
+
+        void UseFemale(bool active)
+        {
+            active&=femaleLeft!=null&&femaleRight!=null;
+            FemaleWeaponHands=active;
+            if(active){left.Visible(false);right.Visible(false);}
+            else {femaleLeft?.Visible(false);femaleRight?.Visible(false);}
         }
 
         public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt)
         {
             bool enabled = item != null && progress>.03f;
             bool handle=!enabled && tool.Visible;
+            FitSleeves(tool.Assets);
+            UseFemale(handle);
+            var mainChain=FemaleWeaponHands ? femaleRight : right;
+            var supportChain=FemaleWeaponHands ? femaleLeft : left;
             ValleyHandContact? main=handle ? tool.MainHand : null;
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;
             var across=enabled ? item.transform.right : view.right;
-            right.Drive(view,anchor+across*wide,handle ? .91f : swim && !enabled ? .40f : grasp,
+            mainChain.Drive(view,anchor+across*wide,handle ? .91f : swim && !enabled ? .40f : grasp,
                 handle ? tool.Draw : swim && !enabled ? 1 : progress,dt,enabled || handle || swim,main,handle ? tool.Trigger : -1);
             if(handle && tool.SupportHand is ValleyHandContact support)
-                left.Drive(view,support.Point,support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
+                supportChain.Drive(view,support.Point,tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
             else if(!enabled && swim)
-                left.Drive(view,Stroke(-1,gait),.40f,1,dt,true);
+                supportChain.Drive(view,Stroke(-1,gait),.40f,1,dt,true);
             else
-                left.Drive(view,anchor-across*wide,grasp,progress,dt,enabled && wide>0);
+                supportChain.Drive(view,anchor-across*wide,grasp,progress,dt,enabled && wide>0);
+            if(FemaleWeaponHands)
+            {
+                mainChain.Contacts(tool.FingerTargets(false),false);
+                if(tool.SupportHand.HasValue)
+                {
+                    var targets=tool.FingerTargets(true);
+                    if(tool.LoadingPush)supportChain.PointIndex(tool.LoadingPushPoint);
+                    else supportChain.Contacts(targets,tool.LoadingCar);
+                    if(tool.LoadingCar&&!tool.LoadingPush&&targets!=null)
+                    {
+                        LoadingIndexError=Vector3.Distance(supportChain.DigitPad(0),targets[0]);
+                        LoadingThumbError=Vector3.Distance(supportChain.DigitPad(4),targets[4]);
+                    }
+                }
+            }
+        }
+
+        public float BicycleRightThumbError {get;private set;}
+        public float BicycleLeftGripError {get;private set;}
+        public float BicycleRightGripError {get;private set;}
+        internal void BicyclePose(ValleyBicycle bike,float dt,float blend)
+        {
+            UseFemale(false);
+            foreach(var side in new[]{-1,1})
+            {
+                var chain=side>0?left:right;
+                var grip=bike.Steered(new Vector3(side*.239f,1.015f,.278f));
+                var forward=(bike.Forward*.66f-bike.transform.up*.75f).normalized;
+                var up=(bike.transform.up*.66f+bike.Forward*.75f).normalized;
+                var turn=Quaternion.LookRotation(forward,up);
+                var contact=new ValleyHandContact(grip,turn,1,true);
+                chain.Drive(bike.bodyReference,grip,.95f,blend,dt,true,contact);
+                var pressed=side<0?bike.SirenHeld:bike.HornHeld;
+                var thumb=bike.Steered(side<0?new Vector3(-.218f,1.063f-(pressed ? .005f : 0),.298f):
+                    new Vector3(.181f,1.072f-(pressed ? .008f : 0),.294f));
+                var lever=bike.Steered(new Vector3(side*.266f,.978f,.32f-bike.Brake*.018f));
+                chain.BicycleDigits(thumb,pressed?1:0,lever,bike.Brake,dt);
+                if(side<0){BicycleRightThumbError=Vector3.Distance(chain.ThumbTip,thumb);BicycleRightGripError=Vector3.Distance(chain.PalmContact,grip);}
+                else BicycleLeftGripError=Vector3.Distance(chain.PalmContact,grip);
+            }
         }
 
         Vector3 Stroke(float side,float phase)
@@ -259,6 +423,7 @@ namespace ValleyCamcorder
 
         internal void Brace(float time,float amount,float dt)
         {
+            UseFemale(false);
             for(int side=-1;side<=1;side+=2)
             {
                 var phase=time*(side<0 ? 9.8f : 8.3f)+side;

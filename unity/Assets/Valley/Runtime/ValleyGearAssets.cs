@@ -78,6 +78,7 @@ namespace ValleyCamcorder
         [Serializable] public sealed class Manifest
         {
             public int[] carIds;
+            public int femaleUpper=-1,femaleForearm=-1;
             public Model[] gears;
             public Box crate;
         }

@@ -1,0 +1,619 @@
+{
+  "minicar_0": {
+    "parts": 1,
+    "source": {
+      "reference": "User miniature photographs 21\u201332",
+      "silhouette": "low_coupe",
+      "wheelsDown": true,
+      "features": [
+        "open wheel arches",
+        "separate tyre and rim",
+        "fender flares",
+        "glazing and pillars",
+        "door seams",
+        "lamps",
+        "model-specific roof and tail"
+      ]
+    },
+    "anchors": {
+      "upright": [
+        0,
+        1,
+        0
+      ],
+      "front": [
+        0,
+        0,
+        -1
+      ],
+      "pinch": [
+        [
+          -0.01575,
+          0.016,
+          0.002
+        ],
+        [
+          0.01575,
+          0.016,
+          0.002
+        ]
+      ],
+      "sole": [
+        0,
+        0,
+        0
+      ]
+    },
+    "dimensions": {
+      "length": 0.0755,
+      "width": 0.0341,
+      "height": 0.0243,
+      "wheelRadius": 0.0077
+    }
+  },
+  "minicar_1": {
+    "parts": 1,
+    "source": {
+      "reference": "User miniature photographs 21\u201332",
+      "silhouette": "japanese_fastback",
+      "wheelsDown": true,
+      "features": [
+        "open wheel arches",
+        "separate tyre and rim",
+        "fender flares",
+        "glazing and pillars",
+        "door seams",
+        "lamps",
+        "model-specific roof and tail"
+      ]
+    },
+    "anchors": {
+      "upright": [
+        0,
+        1,
+        0
+      ],
+      "front": [
+        0,
+        0,
+        -1
+      ],
+      "pinch": [
+        [
+          -0.016,
+          0.016,
+          0.002
+        ],
+        [
+          0.016,
+          0.016,
+          0.002
+        ]
+      ],
+      "sole": [
+        0,
+        0,
+        0
+      ]
+    },
+    "dimensions": {
+      "length": 0.076,
+      "width": 0.0346,
+      "height": 0.027,
+      "wheelRadius": 0.0081
+    }
+  },
+  "minicar_2": {
+    "parts": 1,
+    "source": {
+      "reference": "User miniature photographs 21\u201332",
+      "silhouette": "wide_roadster",
+      "wheelsDown": true,
+      "features": [
+        "open wheel arches",
+        "separate tyre and rim",
+        "fender flares",
+        "glazing and pillars",
+        "door seams",
+        "lamps",
+        "model-specific roof and tail"
+      ]
+    },
+    "anchors": {
+      "upright": [
+        0,
+        1,
+        0
+      ],
+      "front": [
+        0,
+        0,
+        -1
+      ],
+      "pinch": [
+        [
+          -0.0165,
+          0.016,
+          0.002
+        ],
+        [
+          0.0165,
+          0.016,
+          0.002
+        ]
+      ],
+      "sole": [
+        0,
+        0,
+        0
+      ]
+    },
+    "dimensions": {
+      "length": 0.0737,
+      "width": 0.0356,
+      "height": 0.0252,
+      "wheelRadius": 0.0081
+    }
+  },
+  "minicar_3": {
+    "parts": 1,
+    "source": {
+      "reference": "User miniature photographs 21\u201332",
+      "silhouette": "classic_roadster",
+      "wheelsDown": true,
+      "features": [
+        "open wheel arches",
+        "separate tyre and rim",
+        "fender flares",
+        "glazing and pillars",
+        "door seams",
+        "lamps",
+        "model-specific roof and tail"
+      ]
+    },
+    "anchors": {
+      "upright": [
+        0,
+        1,
+        0
+      ],
+      "front": [
+        0,
+        0,
+        -1
+      ],
+      "pinch": [
+        [
+          -0.01625,
+          0.016,
+          0.002
+        ],
+        [
+          0.01625,
+          0.016,
+          0.002
+        ]
+      ],
+      "sole": [
+        0,
+        0,
+        0
+      ]
+    },
+    "dimensions": {
+      "length": 0.0735,
+      "width": 0.0351,
+      "height": 0.0254,
+      "wheelRadius": 0.0081
+    }
+  },
+  "minicar_4": {
+    "parts": 1,
+    "source": {
+      "reference": "User miniature photographs 21\u201332",
+      "silhouette": "box_coupe",
+      "wheelsDown": true,
+      "features": [
+        "open wheel arches",
+        "separate tyre and rim",
+        "fender flares",
+        "glazing and pillars",
+        "door seams",
+        "lamps",
+        "model-specific roof and tail"
+      ]
+    },
+    "anchors": {
+      "upright": [
+        0,
+        1,
+        0
+      ],
+      "front": [
+        0,
+        0,
+        -1
+      ],
+      "pinch": [
+        [
+          -0.0161,
+          0.016,
+          0.002
+        ],
+        [
+          0.0161,
+          0.016,
+          0.002
+        ]
+      ],
+      "sole": [
+        0,
+        0,
+        0
+      ]
+    },
+    "dimensions": {
+      "length": 0.074,
+      "width": 0.0348,
+      "height": 0.0287,
+      "wheelRadius": 0.0081
+    }
+  },
+  "minicar_5": {
+    "parts": 1,
+    "source": {
+      "reference": "User miniature photographs 21\u201332",
+      "silhouette": "long_nose_gt",
+      "wheelsDown": true,
+      "features": [
+        "open wheel arches",
+        "separate tyre and rim",
+        "fender flares",
+        "glazing and pillars",
+        "door seams",
+        "lamps",
+        "model-specific roof and tail"
+      ]
+    },
+    "anchors": {
+      "upright": [
+        0,
+        1,
+        0
+      ],
+      "front": [
+        0,
+        0,
+        -1
+      ],
+      "pinch": [
+        [
+          -0.01625,
+          0.016,
+          0.002
+        ],
+        [
+          0.01625,
+          0.016,
+          0.002
+        ]
+      ],
+      "sole": [
+        0,
+        0,
+        0
+      ]
+    },
+    "dimensions": {
+      "length": 0.0778,
+      "width": 0.0351,
+      "height": 0.0253,
+      "wheelRadius": 0.0081
+    }
+  },
+  "female_support_hand": {
+    "parts": 2,
+    "source": {
+      "file": "blender/female-first-person-hands.blend",
+      "objects": [
+        "Hand rig.R",
+        "Continuous hand skin.R",
+        "Index nail.R",
+        "Middle nail.R",
+        "Ring nail.R",
+        "Little nail.R",
+        "Thumb nail.R"
+      ],
+      "native": "blender/female-weapon-hand-right.fbx",
+      "approvedRig": "blender/female-first-person-hands.blend",
+      "forearmTrim": -0.018,
+      "runtimeJoints": [
+        "Wrist",
+        "Index.MCP",
+        "Index.PIP",
+        "Index.DIP",
+        "Middle.MCP",
+        "Middle.PIP",
+        "Middle.DIP",
+        "Ring.MCP",
+        "Ring.PIP",
+        "Ring.DIP",
+        "Little.MCP",
+        "Little.PIP",
+        "Little.DIP",
+        "Thumb.CMC",
+        "Thumb.MCP",
+        "Thumb.IP"
+      ],
+      "preserved": "Original palm, fingers, skin tint and five natural nails; forearm end fitted to sleeve"
+    },
+    "anchors": {
+      "palm": [
+        -0.0592,
+        -0.0227,
+        0.03299
+      ],
+      "wrist": [
+        -0.12200000002607703,
+        -0.012,
+        0.032
+      ],
+      "digits": [
+        {
+          "name": "Index",
+          "root": [
+            -0.02997396612167358,
+            -0.012088799999502953,
+            0.0049896839708089835
+          ],
+          "joints": [
+            [
+              -0.02997396612167358,
+              -0.012088799999502953,
+              0.0049896839708089835
+            ],
+            [
+              0.004085997998714452,
+              -0.010802441987209022,
+              -0.00025878998637199335
+            ],
+            [
+              0.023983287572860723,
+              -0.008720622526481748,
+              -0.0029683575332164758
+            ],
+            [
+              0.04086299514770508,
+              -0.006471699465066195,
+              -0.0047048010230064385
+            ]
+          ],
+          "tip": [
+            0.04086299514770508,
+            -0.006471699465066195,
+            -0.0047048010230064385
+          ],
+          "length": 0.07179169959133992
+        },
+        {
+          "name": "Middle",
+          "root": [
+            -0.025304836273193354,
+            -0.013422447501681745,
+            0.024160954512655736
+          ],
+          "joints": [
+            [
+              -0.025304836273193354,
+              -0.013422447501681745,
+              0.024160954512655736
+            ],
+            [
+              0.014647590875625616,
+              -0.01246626789844595,
+              0.022706819109618664
+            ],
+            [
+              0.03567649698257447,
+              -0.009470099944621325,
+              0.02178319950401783
+            ],
+            [
+              0.05312198674678803,
+              -0.006284299667924643,
+              0.021120999351143838
+            ]
+          ],
+          "tip": [
+            0.05312198674678803,
+            -0.006284299667924643,
+            0.021120999351143838
+          ],
+          "length": 0.07899801358935783
+        },
+        {
+          "name": "Ring",
+          "root": [
+            -0.030438226699829096,
+            -0.01315440005902201,
+            0.0437130009457469
+          ],
+          "joints": [
+            [
+              -0.030438226699829096,
+              -0.01315440005902201,
+              0.0437130009457469
+            ],
+            [
+              0.0059720081686973625,
+              -0.011722938286140561,
+              0.04826207306981087
+            ],
+            [
+              0.02634080028533936,
+              -0.009095299884676934,
+              0.05186128091812134
+            ],
+            [
+              0.0427489904165268,
+              -0.0059094996079802516,
+              0.055744601756334305
+            ]
+          ],
+          "tip": [
+            0.0427489904165268,
+            -0.0059094996079802516,
+            0.055744601756334305
+          ],
+          "length": 0.07473158669168789
+        },
+        {
+          "name": "Little",
+          "root": [
+            -0.04196000570058822,
+            -0.012532800040673465,
+            0.061733000323176385
+          ],
+          "joints": [
+            [
+              -0.04196000570058822,
+              -0.012532800040673465,
+              0.061733000323176385
+            ],
+            [
+              -0.013913665950298304,
+              -0.010113861889578402,
+              0.07280459102988243
+            ],
+            [
+              0.003143007814884191,
+              -0.00804402156546712,
+              0.08014284667372704
+            ],
+            [
+              0.017287987232208257,
+              -0.005645668495446444,
+              0.08846109580993652
+            ]
+          ],
+          "tip": [
+            0.017287987232208257,
+            -0.005645668495446444,
+            0.08846109580993652
+          ],
+          "length": 0.06551660401271686
+        },
+        {
+          "name": "Thumb",
+          "root": [
+            -0.09423795627057552,
+            -0.007115811005234719,
+            0.017552755184471608
+          ],
+          "joints": [
+            [
+              -0.09423795627057552,
+              -0.007115811005234719,
+              0.017552755184471608
+            ],
+            [
+              -0.06661600345373153,
+              -0.0024658766463398936,
+              -0.007899397641420364
+            ],
+            [
+              -0.05364400619268417,
+              0.0006263992860913274,
+              -0.02578510123491287
+            ],
+            [
+              -0.04435200715065002,
+              0.003113173983991146,
+              -0.04355709779262543
+            ]
+          ],
+          "tip": [
+            -0.04435200715065002,
+            0.003113173983991146,
+            -0.04355709779262543
+          ],
+          "length": 0.08036522312395362
+        }
+      ]
+    },
+    "dimensions": {
+      "wristToMiddleTip": 0.175,
+      "sourceVertices": 34351,
+      "runtimeVertices": 30294
+    }
+  },
+  "female_upper_sleeve": {
+    "parts": 1,
+    "source": {
+      "purpose": "Fitted sleeve matching the approved female wrist; original hand anatomy unchanged"
+    },
+    "anchors": null,
+    "dimensions": null
+  },
+  "female_forearm_sleeve": {
+    "parts": 1,
+    "source": {
+      "purpose": "Fitted sleeve matching the approved female wrist; original hand anatomy unchanged"
+    },
+    "anchors": null,
+    "dimensions": null
+  },
+  "female_whole_sleeve": {
+    "parts": 1,
+    "source": {
+      "purpose": "Fitted sleeve matching the approved female wrist; original hand anatomy unchanged"
+    },
+    "anchors": null,
+    "dimensions": null
+  },
+  "weapon_pistol_trim": {
+    "parts": 1,
+    "source": {
+      "reference": "Original user concept art: cargunpistol / cargunrifletype2 / cargunsubmachine",
+      "features": [
+        "bevelled panel trim",
+        "recessed fasteners",
+        "mould parting lines",
+        "grip texture",
+        "wire and feed-channel clearance"
+      ]
+    },
+    "anchors": null,
+    "dimensions": null
+  },
+  "weapon_rifle_trim": {
+    "parts": 1,
+    "source": {
+      "reference": "Original user concept art: cargunpistol / cargunrifletype2 / cargunsubmachine",
+      "features": [
+        "bevelled panel trim",
+        "recessed fasteners",
+        "mould parting lines",
+        "grip texture",
+        "wire and feed-channel clearance"
+      ]
+    },
+    "anchors": null,
+    "dimensions": null
+  },
+  "weapon_smg_trim": {
+    "parts": 1,
+    "source": {
+      "reference": "Original user concept art: cargunpistol / cargunrifletype2 / cargunsubmachine",
+      "features": [
+        "bevelled panel trim",
+        "recessed fasteners",
+        "mould parting lines",
+        "grip texture",
+        "wire and feed-channel clearance"
+      ]
+    },
+    "anchors": null,
+    "dimensions": null
+  }
+}

@@ -13,6 +13,7 @@ namespace ValleyCamcorder
         internal void HitByBlast(Vector3 at,float exposure,bool fatal=false)
         {
             if(Health<=0 || exposure<.035f) return;
+            if(Bicycle) { Damage(fatal ? Health : Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast"); return; }
             exposureStart=exposure;
             exposureEnd=life+.34f;
             if(seated)
@@ -41,7 +42,7 @@ namespace ValleyCamcorder
             if(Rewinding)
             {
                 rewindTime+=dt;
-                if(rewindTime>=1.72f) Respawn();
+                if(sound.RewindFinished&&rewindTime>.10f || rewindTime>=sound.RewindDuration+.5f) Respawn();
                 return true;
             }
             if(stumbleTime>0)
