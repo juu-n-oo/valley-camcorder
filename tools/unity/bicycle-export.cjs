@@ -21,9 +21,9 @@ for(const[key,d]of Object.entries(V.bicycle.definitions())){
  parts.push({key,kind:d.kind,parent:d.parent,at:d.at,hp:d.hp,meshes:list});
 }
 const lodge=V.roadLayout.layout().buildings.find(b=>b.id==="muljon");
-const at=V.point(V.transform([lodge.x,lodge.y,lodge.z],0,lodge.yaw),[-3.7,0,lodge.d/2+2.9]);
+const at=V.point(V.transform([lodge.x,lodge.y,lodge.z],0,lodge.yaw),[-3.7,0,lodge.d/2+5.0]);
 // The forecourt grade is .22 m below the guesthouse threshold, as traced in roadview-layout.
-at[1]=lodge.y-.22;
+at[1]=V.roadLayout.layout().grade(at[0],at[2],lodge.y-.22);
 map.bicycle={at,yaw:lodge.yaw+Math.PI*.5,parts};
 const encoded=bundle(meshes,ids),dest=path.join(meshFolder,file);
 fs.writeFileSync(dest,encoded);fs.writeFileSync(path.join(folder,"World.json"),JSON.stringify(map));

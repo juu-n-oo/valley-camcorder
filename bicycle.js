@@ -7,16 +7,17 @@
     constructor(){this.next=0;this.index=-1;this.held=false;this.playing=false;this.age=0;this.broken=false;this.events=[];}
     press(){
       if(this.held||this.broken)return false;
+      this.held=true;if(this.playing)return false;
       this.held=true;this.index=this.next;this.next=(this.next+1)%9;this.age=0;this.playing=true;
-      this.events.push({type:"siren-start",index:this.index,loop:this.index<8});return true;
+      this.events.push({type:"siren-start",index:this.index,loop:false});return true;
     }
-    release(){this.held=false;this.stop();}
+    release(){this.held=false;}
     stop(){if(this.playing)this.events.push({type:"siren-stop"});this.playing=false;this.age=0;}
-    damage(){this.broken=true;this.release();}
+    damage(){this.broken=true;this.release();this.stop();}
     advance(dt){
       if(!this.playing)return;
       this.age+=dt;
-      if(this.index===8&&this.age>=durations[8])this.stop();
+      if(!this.externalTiming&&this.age>=durations[this.index])this.stop();
     }
     get light(){return this.playing&&Math.floor(this.age*9)%2===0;}
   }
@@ -110,9 +111,9 @@
           this.speed=Math.sign(this.speed)*Math.max(0,Math.abs(this.speed)-amount);
         }else if(ready&&input.forward&&!this.brake&&this.wheels.every(Boolean)){
           if(this.pushAge<0){this.pushAge=Math.abs(this.speed)<.35?0:.73;if(this.pushAge===0)this.events.push({type:"push"});}
-          const load=clamp((this.motion.grade-.025)/.15,0,1),top=7.1/(1+5*Math.max(0,this.motion.grade));
+          const load=clamp((this.motion.grade-.025)/.15,0,1),top=(input.sprint?10.3:7.1)/(1+5*Math.max(0,this.motion.grade));
           if(this.pushAge>=0&&this.pushAge<.73){this.pushAge+=dt;this.driveForce=1.15;}
-          else this.driveForce=(1.85+1.4*load)*clamp(1-Math.max(0,this.speed)/top,0,1);
+          else this.driveForce=(input.sprint?1.65:1)*(1.85+1.4*load)*clamp(1-Math.max(0,this.speed)/top,0,1);
           this.speed+=this.driveForce*dt;
         }
         if(ready&&input.brake&&!input.hard&&this.speed<=.035&&this.brakes.some(Boolean)){
@@ -169,7 +170,7 @@
   function parking(world){
     const lodge=world.road.layout.buildings.find(b=>b.id==="muljon"),m=Valley.transform([lodge.x,lodge.y,lodge.z],0,lodge.yaw);
     // Front courtyard, outside the porch and the existing parked sedan.
-    const at=Valley.point(m,[-3.7,0,lodge.d/2+2.9]);
+    const at=Valley.point(m,[-3.7,0,lodge.d/2+5.0]);
     at[1]=Math.max(Valley.world.height(at[0],at[2]),Valley.roadview.floor(world.road,at[0],at[2],lodge.y+.6).top);
     return {at,yaw:lodge.yaw+Math.PI*.5};
   }

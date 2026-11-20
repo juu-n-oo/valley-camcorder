@@ -55,7 +55,7 @@ namespace ValleyCamcorder
         Quaternion carryRotation, setDownTurn;
         Vector3 last;
         float carRamReadyUntil, carRamCooldown;
-        float pitch, yaw, vertical, stance=1.62f, moment, life, gait, siteYaw, sitePitch, swimDepth,
+        float pitch, yaw, vertical, stance=1.43f, moment, life, gait, siteYaw, sitePitch, swimDepth,
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
         bool used, toyDrawn=true, nearSupply, drawAfterPlacement, releaseUse,wasWet,throwLauncher;
@@ -185,12 +185,13 @@ namespace ValleyCamcorder
 
         internal void Step(float dt,Controls input)
         {
+            if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
             if(StepBicycle(dt,input)) return;
             if(AdvanceRecovery(dt)) return;
             var sensitivity=Mathf.Lerp(1,.71f,Equipment.Aim);
             yaw+=Mathf.Clamp(input.look.x,-40,40)*2.14f*sensitivity;
-            pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f*sensitivity,-68,78);
+            pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f*sensitivity,-68,86);
             transform.rotation=Quaternion.Euler(0,yaw,0);
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             Move(dt,input);
@@ -434,7 +435,7 @@ namespace ValleyCamcorder
             RiverMovement(dt,now,now-last,travel,wet,wasSwimming,run,!wasGrounded && body.isGrounded);
             last=now;
             gait+=travel*(run ? 7 : 5.5f);
-            stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-.10f,1-Mathf.Exp(-dt*11));
+            stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-.30f,1-Mathf.Exp(-dt*11));
             var bob=Swimming ? Mathf.Sin(swimPhase+.42f)*(.016f+Mathf.Clamp01(travel/dt/2.4f)*.028f) :
                 body.isGrounded && travel>.004f ? Mathf.Sin(gait)*Mathf.Min(.024f,travel*.22f)*(wet ? .49f : 1) : 0;
             view.transform.localPosition=Vector3.up*(stance+bob);

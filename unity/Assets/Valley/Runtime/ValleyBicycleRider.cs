@@ -29,6 +29,7 @@ namespace ValleyCamcorder
             n.gameObject.AddComponent<MeshRenderer>().sharedMaterial=bike.MaterialOf("rider_"+shape);
             return n;
         }
+        public void UseYunmiBody(){foreach(var limb in limbs.Values)limb.GetComponent<MeshRenderer>().enabled=false;}
         public void Hide(){if(hitTarget)hitTarget.enabled=false;foreach(var limb in limbs.Values)limb.gameObject.SetActive(false);}
         Vector3 Pedal(int side)
         {

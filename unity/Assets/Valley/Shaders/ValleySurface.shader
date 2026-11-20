@@ -83,7 +83,7 @@ Shader "Valley/Weathered Surface"
                     local+=_FabricPush.xyz*proximity*proximity*sin(age*22)*saturate(1-age*3.3);
                 }
                 output.positionWS=TransformObjectToWorld(local);
-                if (_Kind==4)
+                if (_Kind==4 || _Kind==51)
                 {
                     float w=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
                     output.positionWS.xz+=float2(.148,.077)*w*input.uv.y*input.uv.y;
@@ -151,10 +151,10 @@ Shader "Valley/Weathered Surface"
                     albedo*=stone*lerp(half3(1.13,1.07,1.05),half3(.49,.64,.39),moss*.55)*wet;
                     relief=dot(stone,half3(.30,.58,.12))*.046;
                 }
-                else if (_Kind==4)
+                else if (_Kind==4 || _Kind==51)
                 {
                     half4 leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv);
-                    clip(leaf.a-_Cutoff);
+                    if(_Kind==4)clip(leaf.a-_Cutoff);
                     n*=IS_FRONT_VFACE(front,1,-1);
                     albedo*=leaf.rgb*lerp(.66,1.13,input.uv.y);
                     float backLight=pow(saturate(dot(normalize(p-_WorldSpaceCameraPos),GetMainLight().direction)),3);
@@ -323,7 +323,7 @@ Shader "Valley/Weathered Surface"
                 UNITY_SETUP_INSTANCE_ID(input);
                 ShadowVaryings output;
                 float3 p=TransformObjectToWorld(input.positionOS.xyz);
-                if(_Kind==4)
+                if(_Kind==4 || _Kind==51)
                 {
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
@@ -385,7 +385,7 @@ Shader "Valley/Weathered Surface"
                     local+=_FabricPush.xyz*proximity*proximity*sin(age*22)*saturate(1-age*3.3);
                 }
                 float3 p=TransformObjectToWorld(local);
-                if(_Kind==4)
+                if(_Kind==4 || _Kind==51)
                 {
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;

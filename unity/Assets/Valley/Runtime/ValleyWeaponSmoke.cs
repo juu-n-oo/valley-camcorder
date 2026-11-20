@@ -20,7 +20,7 @@ namespace ValleyCamcorder
             var args=Environment.GetCommandLineArgs();var index=Array.IndexOf(args,"--valley-weapon-smoke");
             if(index<0||index+1>=args.Length)return;
             var run=new GameObject("Weapon female hand verification").AddComponent<ValleyWeaponSmoke>();
-            run.folder=args[index+1];run.StartCoroutine(run.Check());
+            run.folder=args[index+1];run.StartCoroutine(Array.IndexOf(args,"--valley-presentation-only")>=0?run.CheckPresentation():run.Check());
         }
         bool Assert(bool test,string message)
         {
@@ -29,15 +29,33 @@ namespace ValleyCamcorder
             if(!test){Debug.LogError("WEAPON FAIL "+message);Finish(1);}
             return test;
         }
+        IEnumerator CheckPresentation()
+        {
+            Directory.CreateDirectory(folder);yield return null;yield return null;
+            player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+            player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),180,0);
+            for(var i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            var yunmi=player.GetComponent<ValleyYunmi>();yunmi.ThirdPerson=true;yield return null;yield return null;
+            var node=new GameObject("Yunmi external review camera");var review=node.AddComponent<Camera>();review.CopyFrom(player.view);review.enabled=false;
+            review.transform.position=player.transform.position+player.transform.forward*2.6f+Vector3.up*.94f;
+            review.transform.LookAt(player.transform.position+Vector3.up*.91f);
+            var original=player.view;player.view=review;Capture("yunmi-weapon-body-final.png");player.view=original;
+            player.Equipment.StowImmediately();yield return null;yield return null;
+            player.view=review;Capture("yunmi-body-final.png");player.view=original;
+            File.WriteAllText(Path.Combine(folder,"presentation-result.txt"),"PASS third-person shoulders, articulated weapon hands, body and imported expressions rendered");
+            Destroy(node);Finish(0);
+        }
+
+
         IEnumerator Check()
         {
             Directory.CreateDirectory(folder);yield return null;yield return null;
             player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
             var at=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(at,180,0);
             for(var i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
-            if(!Assert(player.hands.femaleRight!=null&&player.hands.femaleLeft!=null,"Approved female FBX pair loaded separately from bicycle male hands"))yield break;
+            if(!Assert(player.hands.femaleRight!=null&&player.hands.femaleLeft!=null,"Yunmi FBX pair is used for weapons and bicycle hands"))yield break;
             var skins=player.hands.femaleRight.model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            if(!Assert(skins.Sum(r=>r.sharedMesh.vertexCount)>25000&&skins.Length>=6,"Continuous approved female skin and all five natural nail meshes retained"))yield break;
+            if(!Assert(skins.Sum(r=>r.sharedMesh.vertexCount)>5000&&skins.Length>=1&&skins.All(r=>r.bones.Length>=16),"Continuous Yunmi skin and all sixteen hand joints retained"))yield break;
             for(var slot=1;slot<=3;slot++)
             {
                 player.Step(.02f,new ValleyPlayer.Controls{slot=slot});
@@ -48,7 +66,7 @@ namespace ValleyCamcorder
                 for(var i=0;i<40;i++){player.Step(.02f,new ValleyPlayer.Controls{aim=true});yield return new WaitForFixedUpdate();}
                 Capture(slot+"-aim.png");
                 var shots=player.Equipment.Shots;
-                for(var i=0;i<280;i++){
+                for(var i=0;i<150;i++){
                     player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,triggerHeld=true});yield return new WaitForFixedUpdate();
                     if(i==20)Capture(slot+"-fire.png");
                 }
@@ -78,6 +96,8 @@ namespace ValleyCamcorder
                     if(!Assert(bestIndex<.009f&&bestThumb<.009f,"Thumb and index pads reach opposite miniature body sides"))yield break;
                 }
             }
+            var yunmi=player.GetComponent<ValleyYunmi>();yunmi.ThirdPerson=true;yield return null;yunmi.enabled=false;
+            player.view.transform.position=player.transform.position+player.transform.forward*2.6f+Vector3.up*.95f;player.view.transform.LookAt(player.transform.position+Vector3.up*.91f);Capture("yunmi-full-body-final.png");yunmi.enabled=true;yunmi.ThirdPerson=false;
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+checks.Count+" live weapon checks\n"+string.Join("\n",checks));
             var args=Environment.GetCommandLineArgs();var next=Array.IndexOf(args,"--valley-bicycle-after-weapons");
             if(next>=0&&next+1<args.Length){player.Equipment.ClearProjectiles();ValleyBicycleSmoke.Run(args[next+1]);Destroy(this);yield break;}

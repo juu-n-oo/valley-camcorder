@@ -92,6 +92,19 @@ def crown(name,at,width,height,angle,tilt):
     across=np.array([math.cos(angle),0,math.sin(angle)])
     up=np.array([-math.sin(angle)*math.sin(tilt),math.cos(tilt),math.cos(angle)*math.sin(tilt)])
     normal=np.cross(across,up);origin=np.array(at);points=[];faces=[]
+    if detailed:
+        rng=Random(int(abs(sum(at))*100000)+int(angle*1000))
+        for leaf in range(72):
+            u=rng.uniform(-.48,.48);v=rng.uniform(-.45,.45)
+            center=origin+across*u*width+up*v*height+normal*rng.uniform(-.045,.045)
+            a=angle+rng.uniform(-2.5,2.5);length=rng.uniform(.021,.038);w=length*rng.uniform(.28,.45)
+            axis=np.array([math.cos(a),rng.uniform(-.5,.5),math.sin(a)]);axis/=np.linalg.norm(axis)
+            sideways=np.cross(axis,np.array([0,1,0]));sideways/=np.linalg.norm(sideways)
+            lift=np.cross(sideways,axis)
+            p=[tuple(center-axis*length*.5),tuple(center+sideways*w*.5-axis*length*.18),tuple(center+sideways*w*.46+axis*length*.23),tuple(center+axis*length*.5),tuple(center-sideways*w*.46+axis*length*.23),tuple(center-sideways*w*.5-axis*length*.18),tuple(center+lift*length*.075)]
+            fs=[(6,k,(k+1)%6) for k in range(6)]
+            mesh(name,"leaves","Individual folded photographed broadleaf",p,fs,(.86+rng.random()*.18,.88+rng.random()*.15,.81+rng.random()*.18),uv=lambda p:(.15+(p[0]*31)% .72,.15+(p[2]*31)% .72),soft=True,consistent=False)
+        return
     for j in range(3):
         for i in range(3):
             u=i/2-.5;v=j/2-.5
@@ -105,8 +118,9 @@ def crown(name,at,width,height,angle,tilt):
         return (float(np.dot(q,across)/width+.5),float(np.dot(q,up)/height+.5))
     obj=mesh(name,"leaves","Folded photographed broadleaf crown",points,faces,(.96,.98,.94),uv=uv,consistent=False)
     uv_material(obj,"leaves",uv)
-for variant in range(3):
-    rng=Random(20260516+variant);name=asset("reference_broadleaf_"+str(variant),"May 2026 filmed woodland")
+for index in range(6):
+    detailed=index>=3;variant=index%3
+    rng=Random(20260516+variant);name=asset("reference_broadleaf_"+str(variant)+("_near" if detailed else ""),"May 2026 filmed woodland")
     ASSETS[name]["source"]={"references":["20260516_170942.mp4","20260516_171306.mp4","20260516_171754.mp4","20260516_172043.mp4"],"scale":"height one metre; summer broadleaf, forked leaning trunk"}
     lean=(-.09+variant*.085,.04-variant*.03)
     branch(name,"Buttressed leaning broadleaf trunk",[(0,-.025,0),(.008,.035,-.006),(lean[0]*.3,.28,lean[1]*.3),(lean[0],.58,lean[1]),(lean[0]+.045,.91,lean[1]-.035)],[.031,.024,.018,.014,.004])

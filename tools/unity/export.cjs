@@ -160,7 +160,9 @@ const targetFaces=meshIds([practiceScene.ready,practiceScene.marked]);
 const bicyclePlace=V.bicycle.parking(world);
 const bicycleGeometry=V.bicycle.geometry(renderer);
 const bicycle={at:pos(bicyclePlace.at),yaw:bicyclePlace.yaw,parts:Object.entries(V.bicycle.definitions()).map(([key,d])=>({key,kind:d.kind,parent:d.parent,at:d.at,hp:d.hp,meshes:meshIds(bicycleGeometry[key])}))};
+const forestModels=Array.from({length:3},(_,v)=>({near:meshIds(V.blenderAssets.meshes(renderer,"reference_broadleaf_"+v+"_near",{bark:3,leaves:51})),far:meshIds(V.blenderAssets.meshes(renderer,"reference_broadleaf_"+v,{bark:3,leaves:4}))}));
 const data={
+  forestTrees:world.forestTrees,forestModels,
   bicycle,
   landscape:{reference:"Original May 2026 footage",trees:world.forestTrees?.length??0,verges:world.road.finishes?.vergeSegments??0,brokenPavers:world.road.finishes?.brokenPavers??0},
   format:1, solids, water, glass, stone, trunks, objects, boxes, launcher, sleeve, rangeTargets, targetFaces,

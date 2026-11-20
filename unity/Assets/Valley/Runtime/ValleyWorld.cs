@@ -32,6 +32,9 @@ namespace ValleyCamcorder
         [Serializable] public sealed class Bicycle { public float[] at; public float yaw; public BicyclePart[] parts; }
         [Serializable] public sealed class Target { public float[] at; public float yaw, radius, travel; }
 
+        [Serializable] public sealed class Tree {public float x,y,z,height,angle,width;public int variant;}
+        [Serializable] public sealed class ForestGeometry {public int[] near,far;}
+        public Tree[] forestTrees;public ForestGeometry[] forestModels;
         [Serializable] public sealed class Landscape {public string reference;public int trees,verges,brokenPavers;}
         public Landscape landscape;
         public Bicycle bicycle;

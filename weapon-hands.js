@@ -11,8 +11,9 @@
     m.set(minus(p,direction(m,p)),12);return m;
   }
   function make(renderer,sleeve) {
-    const asset=Valley.blenderAssets.get("female_support_hand"),digits=asset.anchors.digits;
-    return {female:true,skin:Valley.blenderAssets.meshes(renderer,"female_support_hand"),sleeve:Valley.blenderAssets.meshes(renderer,"female_whole_sleeve")[0],anchors:asset.anchors,
+    const key=globalThis.ValleyBlenderModels.yunmi_hand?"yunmi_hand":"female_support_hand";
+    const asset=Valley.blenderAssets.get(key),digits=asset.anchors.digits;
+    return {female:true,yunmi:key==="yunmi_hand",skin:Valley.blenderAssets.meshes(renderer,key,{toon:52}),sleeve:Valley.blenderAssets.meshes(renderer,key==="yunmi_hand"?"yunmi_sleeve":"female_whole_sleeve")[0],anchors:asset.anchors,
       fingers:digits.slice(0,4).map(d=>({root:d.root,tip:minus(d.tip,d.root),pivots:d.joints.slice(1,3).map(p=>minus(p,d.root))})),
       digits,thumb:null};
   }
@@ -29,51 +30,62 @@
   function pinchPose(parent,car,hand) {
     const f=unit(direction(parent,[0,0,-1])),u=unit(direction(parent,[0,1,0])),r=unit(cross(u,f));
     const center=point(car,[0,.016,0]);
-    const palm=plus(center,plus(times(r,.055),plus(times(f,-.027),times(u,.015))));
-    const basis=new Float32Array([...f,0,...times(u,-1),0,...r,0,0,0,0,1]);
+    const palm=plus(center,plus(times(r,hand.yunmi?-.033:.055),plus(times(f,-.027),times(u,.015))));
+    const basis=new Float32Array([...f,0,...times(u,hand.yunmi?1:-1),0,...times(r,hand.yunmi?-1:1),0,0,0,0,1]);
     basis.set(minus(palm,direction(basis,hand.anchors.palm)),12);
     return basis;
   }
   function palette(hand,grip,{extension=0,pinch=0,curl=0,trigger=-1,targets}={}) {
     const result=new Float32Array(16*16);result.set(ident());
-    const pads=[];
+    const pads=[],joints=[];
     for(let i=0;i<5;i++) {
       const d=hand.digits[i],thumb=i===4;
       let closing=clamp(grip*.88+curl*.45,0,1);
       if(pinch>.5&&targets&&(i===2||i===3))closing=.93;
+      if(hand.yunmi&&pinch>.5&&targets&&i===0)closing=.95;
       if(i===0)closing*=1-extension;
       const degrees=thumb?[25,37,41]:[[43,68,35],[51,79,44],[57,83,47],[63,85,52]][i];
       if(i===0&&trigger>=0)closing=mix(.34,.87,trigger);
       let parent=thumb?axisTurn(d.root,[0,1,0],-.66*closing-.24*pinch):ident();
-      const matrices=[];
+      const matrices=[],angles=[];let spread=0;
       for(let j=0;j<3;j++){
         const angle=-degrees[j]*Math.PI/180*closing;
-        parent=multiply(parent,around(d.joints[j],angle));matrices.push(parent);
+        angles[j]=angle;parent=multiply(parent,around(d.joints[j],angle));matrices.push(parent);
       }
       if(targets?.[i]){
         const target=targets[i];
-        for(let pass=0;pass<15;pass++)for(let j=2;j>=0;j--){
+        for(let pass=0;pass<24;pass++)for(let j=2;j>=0;j--){
           const pivot=point(matrices[j],d.joints[j]),tip=point(matrices[2],d.tip);
           const from=minus(tip,pivot),to=minus(target,pivot);
-          let axis=j===0?cross(from,to):direction(matrices[j],[0,0,1]);
+          let axis=j===0&&!hand.yunmi?cross(from,to):direction(matrices[j],[0,0,1]);
           if(Math.hypot(...axis)<.000001)continue;
           axis=unit(axis);
           const a=minus(from,times(axis,dot(from,axis))),b=minus(to,times(axis,dot(to,axis)));
-          const change=clamp(Math.atan2(dot(axis,cross(a,b)),dot(a,b)),-.16,.16);
+          let change=clamp(Math.atan2(dot(axis,cross(a,b)),dot(a,b)),-.12,.12);
+          const limit=(thumb?[52,74,74]:[88,102,78])[j]*Math.PI/180;
+          if(hand.yunmi){change=clamp(angles[j]+change,-limit,.06)-angles[j];angles[j]+=change;}
           const turn=axisTurn(pivot,axis,change);
           for(let k=j;k<3;k++)matrices[k]=multiply(turn,matrices[k]);
+          if(hand.yunmi&&j===0){
+            const axis=unit(direction(matrices[0],[0,1,0])),from=minus(point(matrices[2],d.tip),pivot),to=minus(target,pivot);
+            const a=minus(from,times(axis,dot(from,axis))),b=minus(to,times(axis,dot(to,axis)));
+            const limit=thumb?1.05:.64;
+            let delta=clamp(Math.atan2(dot(axis,cross(a,b)),dot(a,b)),-.12,.12);
+            delta=clamp(spread+delta,-limit,limit)-spread;spread+=delta;
+            const bend=axisTurn(pivot,axis,delta);for(let k=0;k<3;k++)matrices[k]=multiply(bend,matrices[k]);
+          }
         }
       }
       for(let j=0;j<3;j++)result.set(matrices[j],(1+i*3+j)*16);
-      pads.push(point(matrices[2],d.tip));
+      pads.push(point(matrices[2],d.tip));joints.push({angles,spread});
     }
-    return {matrices:result,pads};
+    return {matrices:result,pads,joints};
   }
   function reach(out,hand,matrix,grip,options={}) {
     const targets=options.targets?.map(p=>p&&local(matrix,p));
     const solved=palette(hand,grip,{...options,targets});
     for(const mesh of hand.skin)out.push({mesh,matrix,palette:solved.matrices,handSide:options.side??-1});
-    return {pads:solved.pads.map(p=>point(matrix,p)),targets:options.targets};
+    return {pads:solved.pads.map(p=>point(matrix,p)),targets:options.targets,joints:solved.joints};
   }
   function gripTargets(parent,palm,side,trigger,thumb) {
     const out=Array.from({length:4},(_,i)=>point(parent,[-side*.029,palm[1]+.038-i*.026,palm[2]-.044]));
@@ -81,7 +93,8 @@
     out.push(point(parent,thumb??[-side*.043,palm[1]+.052,palm[2]+.012]));return out;
   }
   function carTargets(car) {
-    return [[.0172,.016,.006],[.010,.006,.009],null,null,[-.0172,.016,-.005]].map(p=>p&&point(car,p));
+    const yunmi=!!globalThis.ValleyBlenderModels.yunmi_hand;
+    return [[.0172,yunmi?.011:.016,yunmi?-.018:.006],[yunmi?.014:.010,yunmi?.004:.006,.009],null,null,[-.0172,.016,-.005]].map(p=>p&&point(car,p));
   }
   Valley.weaponHands={make,pose,pinchPose,palette,reach,carTargets,gripTargets};
 })();

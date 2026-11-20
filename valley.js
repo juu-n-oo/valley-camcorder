@@ -322,13 +322,13 @@
       const matrix=Valley.transform(root,0,angle,0,h);
       for(const i of [0,2,8,10])matrix[i]*=width;
       const tint=[.92+rng()*.13,.94+rng()*.10,.91+rng()*.13];
-      for(const part of model.parts)Valley.blenderAssets.append(part.slot==="leaves"?leaves:bark,part.shape,matrix,tint);
+      // Shared GPU tree instances; collision trunks remain physical proxies.
       const radius=h*.024*width,tip=[x+h*.018,y+h*.52,z-h*.015];
       if(woodColliders){
         const proxy=new Builder();proxy.cylinder([x,y-.08,z],tip,radius,radius*.56,[1,1,1],7,false);
         woodColliders.push(meshCollider(proxy,0));
       }
-      recordTree(x,y,z,h,tip[0]-x,tip[2]-z,{root,tip,base:radius,end:radius*.56,sides:7});
+      recordTree(x,y,z,h,tip[0]-x,tip[2]-z,{root,tip,base:radius,end:radius*.56,sides:7,variant,angle,width});
       return radius;
     }
     const radius = h*(.013+rng()*.010);
@@ -712,7 +712,7 @@
     const blocks = [], colliders = [], woodColliders = [], patches=new Map();
     const forestTrees=[],fireTrees=[], buildingAreas=trail.buildings.map(({x,z,w,d})=>[x,z,(Math.hypot(w,d)*.5+21)**2]);
     function recordTree(x,y,z,height,leanX,leanZ,trunk) {
-      forestTrees.push({x,y,z,height});
+      forestTrees.push({x,y,z,height,variant:trunk?.variant??0,angle:trunk?.angle??0,width:trunk?.width??1});
       if(buildingAreas.some(([cx,cz,radius])=>(x-cx)**2+(z-cz)**2<radius)) fireTrees.push({at:[x,y,z],height,leanX,leanZ,trunk});
     }
     const ledges = rocks(rng,tileAt,blocks,colliders);
@@ -740,7 +740,7 @@
       concrete.cylinder([x,-.022,z],[x,.024,z],.094,.096,rgb(0x909da0),12,false);
     }
     return {
-      forestTrees,
+      forestTrees,forestInstances:forestTrees,
       solid: [...terrainMeshes(renderer,land),...buildMeshes(renderer),boundedMesh(renderer,concrete,0),boundedMesh(renderer,wood,13),
         ...uplandMeshes,...road.solid],
       water:waterMeshes(renderer),

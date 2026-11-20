@@ -97,6 +97,8 @@ namespace ValleyCamcorder
                         {
                             var turn=Quaternion.FromToRotation(now,goal);
                             node.localRotation*=Quaternion.RotateTowards(Quaternion.identity,turn,thumb ? 11 : 8);
+                            var relative=Quaternion.Inverse(rest[joint])*node.localRotation;
+                            node.localRotation=rest[joint]*Quaternion.RotateTowards(Quaternion.identity,relative,thumb?75:90);
                         }
                         else
                         {
@@ -261,16 +263,7 @@ namespace ValleyCamcorder
             internal void BicycleDigits(Vector3 thumb,float press,Vector3 lever,float brake,float dt)
             {
                 var digit=digits[4];
-                for(var iteration=0;iteration<7;iteration++)
-                    for(var joint=2;joint>=0;joint--)
-                    {
-                        var node=digit.bones[joint];
-                        var now=digit.bones[2].TransformPoint(digit.tip)-node.position;
-                        var goal=thumb-node.position;
-                        if(now.sqrMagnitude<.000001f||goal.sqrMagnitude<.000001f)continue;
-                        var delta=Quaternion.FromToRotation(now,goal);
-                        node.rotation=Quaternion.RotateTowards(node.rotation,delta*node.rotation,13);
-                    }
+                digit.ReachPad(thumb,true,8);
                 if(brake>.01f)for(var i=0;i<2;i++)
                     digits[i].FollowButton(lever+frame.right*(i==0?-.006f:.012f),brake*.85f);
             }
@@ -297,10 +290,12 @@ namespace ValleyCamcorder
         {
             left.Calibrate();
             right.Calibrate();
-            var approved=Resources.Load<GameObject>("ValleyHands/female-weapon-hand-right");
+            var yunmi=Resources.Load<GameObject>("ValleyHands/yunmi-hand-right");
+            var approved=yunmi?yunmi:Resources.Load<GameObject>("ValleyHands/female-weapon-hand-right");
             if(approved){femaleLeft=FemaleChain(left,approved);femaleRight=FemaleChain(right,approved);}
+            if(yunmi){left.Visible(false);right.Visible(false);left=femaleLeft;right=femaleRight;}
             ArticulatedJoints=right.model.GetComponentsInChildren<Transform>(true).Count(t=>
-              t.name=="Wrist" || t.name.EndsWith("01",StringComparison.Ordinal) ||
+              t.name=="Wrist" || t.name.Contains(".MCP") || t.name.Contains(".PIP") || t.name.Contains(".DIP") || t.name.Contains(".CMC") || t.name.Contains(".IP") || t.name.EndsWith("01",StringComparison.Ordinal) ||
               t.name.EndsWith("02",StringComparison.Ordinal) || t.name.EndsWith("03",StringComparison.Ordinal));
         }
 
@@ -314,11 +309,12 @@ namespace ValleyCamcorder
             var nail=materials.FirstOrDefault(m=>m&&m.name.Contains("Solid",StringComparison.OrdinalIgnoreCase)) ?? skin;
             foreach(var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                renderer.sharedMaterials=renderer.sharedMaterials.Select(m=>m&&m.name.Contains("nail",StringComparison.OrdinalIgnoreCase)?nail:skin).ToArray();
-                renderer.updateWhenOffscreen=true;
+                renderer.sharedMaterials=renderer.sharedMaterials.Select(m=>approved.name.Contains("yunmi")?ValleyYunmi.Skin:m&&m.name.Contains("nail",StringComparison.OrdinalIgnoreCase)?nail:skin).ToArray();
+                renderer.updateWhenOffscreen=false;
             }
             var upper=Instantiate(source.upper,source.upper.parent);var forearm=Instantiate(source.forearm,source.forearm.parent);
-            upper.name="Female upper sleeve";forearm.name="Female forearm sleeve";
+            upper.name="Yunmi upper sleeve";forearm.name="Yunmi forearm sleeve";
+            if(approved.name.Contains("yunmi")){upper.GetComponent<Renderer>().sharedMaterial=ValleyYunmi.Colour;forearm.GetComponent<Renderer>().sharedMaterial=ValleyYunmi.Colour;}
             var chain=new Chain{frame=frame,model=model,upper=upper,forearm=forearm,side=source.side,female=true};
             chain.Calibrate();chain.Visible(false);return chain;
         }
@@ -411,6 +407,8 @@ namespace ValleyCamcorder
                 else BicycleLeftGripError=Vector3.Distance(chain.PalmContact,grip);
             }
         }
+
+        internal void HideForThirdPerson(){left.Visible(false);right.Visible(false);femaleLeft?.Visible(false);femaleRight?.Visible(false);}
 
         Vector3 Stroke(float side,float phase)
         {

@@ -269,7 +269,7 @@ globalThis.Valley = (() => {
     uniform vec4 uProp;`;
 
   const maxSkinJoints = 128;
-  const meshVertex = (canopy = false, skinned = false) => `#version 300 es
+  const meshVertex = (canopy = false, skinned = false, instanced = false) => `#version 300 es
     precision highp float;
     ${meshInputs}
     ${skinned ? `
@@ -278,7 +278,7 @@ globalThis.Valley = (() => {
       layout(std140) uniform JointPalette { mat4 uJoints[${maxSkinJoints}]; };
     ` : ""}
     ${meshStyle(canopy)}
-    ${canopy ? "const mat4 uModel = mat4(1.0);" : "uniform mat4 uModel;"}
+    ${instanced ? "layout(location=8) in mat4 aInstance;" : canopy ? "const mat4 uModel = mat4(1.0);" : "uniform mat4 uModel;"}
     uniform mat4 uVP;
     uniform float uTime;
     uniform vec3 uEye;
@@ -294,6 +294,7 @@ globalThis.Valley = (() => {
     out vec2 vDamageUV;
     out vec3 vTint;
     void main() {
+      ${instanced ? "mat4 uModel=aInstance;" : ""}
       vec3 local = aPosition + aDisplacement;
       vec3 normal = aNormal;
       if (uMaterial == 16) {
@@ -371,7 +372,7 @@ globalThis.Valley = (() => {
         normal = abs(determinant(basis))>.00001 ? transpose(inverse(basis))*normal : basis*normal;
       ` : ""}
       vec4 p = uModel * vec4(local,1.0);
-      if (uMaterial == 4) {
+      if (uMaterial == 4 || uMaterial == 51) {
         float taper = sin(aUV.y * 1.36);
         p.x += sin(uTime*1.4+p.z*.23+p.x*.14)*.085*taper;
         p.z += cos(uTime*.87+p.x*.14)*.06*taper;
@@ -489,6 +490,11 @@ globalThis.Valley = (() => {
         pixel=vec4(vec3(.87,.99,.94)*gray*line*vignette+vec3(.09)*glare,1);
         return;
       }
+      if(uMaterial==52){
+        c*=mix(.78,1.0,smoothstep(.11,.15,dot(n,light)));
+        float ink=1.0-smoothstep(.035,.14,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.90);
+        pixel=vec4(c,1);return;
+      }
       float fray = 0.0;
       if (mod(uProp.w,4.0) > 1.5) {
         if (vDamageUV.x >= 0.0) {
@@ -554,9 +560,9 @@ globalThis.Valley = (() => {
         vec2 barkUV=vec2(vUV.x, vP.y*.52);
         vec3 bark=texture(uBark,barkUV).rgb;
         c *= bark*(.74 + diffuse*.52);
-      } else if (uMaterial == 4) {
+      } else if (uMaterial == 4 || uMaterial == 51) {
         vec4 leaf = texture(uLeaves,vUV);
-        if (leaf.a < .45) discard;
+        if (uMaterial==4 && leaf.a < .45) discard;
         vec3 tones = mix(vec3(.68,.80,.76),vec3(1.03,1.00,.86),vUV.y);
         c *= leaf.rgb*tones*(.50 + .28*abs(dot(n,light)) + .26*vUV.y);
         c += leaf.rgb*vec3(1.0,.92,.64)*pow(max(0.0,dot(-toward,light)),3.0)*.14;
@@ -1232,6 +1238,7 @@ globalThis.Valley = (() => {
         sky: program(gl, screenVertex, skyFragment),
         mesh: program(gl, meshVertex(), meshFragment()),
         canopy: program(gl, meshVertex(true), meshFragment(true)),
+        forest: program(gl,meshVertex(false,false,true),meshFragment(false)),
         water: program(gl, waterVertex, waterFragment),
         particles: program(gl, particleVertex, particleFragment),
         plume: program(gl, plumeVertex, plumeFragment),
@@ -1694,6 +1701,7 @@ globalThis.Valley = (() => {
       const fittings=Valley.lodging.objects(scene,feed.at,time);
       this.beginMeshes(feed.vp,feed.at,time,false,false,0,Valley.lodging.lights(scene,feed.at));
       this.drawLandscape(world.solid);
+      this.drawForest(world);
       for(const {mesh,matrix,effect} of props) if(mesh.material!==33) this.draw(mesh,matrix,0,effect);
       for(const {mesh,matrix,effect} of fittings.opaque) this.draw(mesh,matrix,0,effect);
       for(const {mesh,matrix,belt} of objects) this.draw(mesh,matrix,belt);
@@ -1721,10 +1729,17 @@ globalThis.Valley = (() => {
       const mirrorVP=multiply(camera.vp,this.flip);
       this.beginMeshes(mirrorVP, [camera.at[0],-camera.at[1],camera.at[2]], time, true, false, 0, roomLights);
       this.drawLandscape(world.solid);
+      this.drawForest(world);
       for (const {mesh,matrix,effect} of props) this.draw(mesh,matrix,0,effect);
       for (const {mesh,matrix,effect} of interior.opaque) this.draw(mesh,matrix,0,effect);
     }
 
+
+    drawForest(world) {
+      if(!world.forestInstances?.length||!Valley.Forest)return;
+      if(!this.forestInstances)this.forestInstances=new Valley.Forest(this,world.forestInstances);
+      this.forestInstances.draw(this.cullPlanes);
+    }
 
     applySunlight(camera,submerged) {
       const {gl,surface,sunMask,litSurface,sunlight}=this;
@@ -1773,6 +1788,7 @@ globalThis.Valley = (() => {
       this.sky(surface, camera, time, false, submerged);
       this.beginMeshes(camera.vp, camera.at, time, false, false, submerged, roomLights);
       this.drawLandscape(world.solid);
+      this.drawForest(world);
       for (const {mesh,matrix,effect} of props) this.draw(mesh,matrix,0,effect);
       for (const {mesh,matrix,effect} of interior.opaque) this.draw(mesh,matrix,0,effect);
       for (const { mesh, matrix, belt } of objects) this.draw(mesh,matrix,belt);

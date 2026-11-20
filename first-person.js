@@ -154,7 +154,8 @@
     return matrix;
   }
 
-  const palmContact=[-.043,.052,.036], wristContact=[-.143,-.066,.098];
+  const yunmi=globalThis.ValleyBlenderModels.yunmi_hand;
+  const palmContact=yunmi?[-.060,-.027,.032]:[-.043,.052,.036], wristContact=yunmi?[-.122,-.011,.032]:[-.143,-.066,.098];
 
   function freeHand(cam,side,motion) {
     const walk=motion.walk, run=motion.run, swing=Math.sin(motion.phase*.50+side*Math.PI*.50)*walk;
@@ -539,8 +540,8 @@
     for(const c of contacts){
       const forward=unit(plus(times(body.forward,.77),times(direction(body.toWorld,[0,1,0]),-.45)));
       const up=direction(body.toWorld,[0,1,0]);
-      const matrix=handPose(c.at,forward,up,c.side,palmContact,.84);
-      drawHand(out,toy,body,matrix,c.side,.95,{curl:.82+brake*.13,pinch:c.side>0?(pressed?.45:.17):.12,splay:.18,extension:0});
+      const matrix=handPose(c.at,forward,up,c.side,palmContact,yunmi?1:.84);
+      drawHand(out,toy,body,matrix,c.side,.95,{curl:.14+brake*.13,pinch:c.side>0?(pressed?.45:.17):.12,splay:.18,extension:0});
     }
     return out;
   }

@@ -344,9 +344,9 @@ namespace ValleyCamcorder
             var clip=clips[UnityEngine.Random.Range(0,clips.Count)];
             if (clips.Count>1 && clip==previous) clip=clips[(clips.IndexOf(clip)+1)%clips.Count];
             previous=clip;
-            source.pitch=pitch;
+            source.pitch=source==breath?pitch*1.12f:pitch;
             source.PlayOneShot(clip,volume);
-            return clip.length/pitch;
+            return clip.length/source.pitch;
         }
     }
 }

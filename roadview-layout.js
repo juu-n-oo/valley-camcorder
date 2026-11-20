@@ -259,9 +259,10 @@
     for(const [index,inn] of [pension,diner,deckInn].entries()) {
       for(const side of [-1,1]) {
         const across=side*(inn.w/2-3.20)+(parkingRandom()-.5)*.35;
-        const forward=inn.d/2+2.65;
+        const forward=inn.d/2+5.30;
         const x=inn.x+inn.c*across+inn.s*forward;
         const z=inn.z-inn.s*across+inn.c*forward;
+        clearances.push(flat(x,z,1.55,2.85,inn.y-.257,1.35,inn.yaw+Math.PI/2));
         parkCar(x,z,inn.yaw+Math.PI/2,paints[(index+(side+1)/2)%3],{lot:true,lodge:inn.id});
       }
     }

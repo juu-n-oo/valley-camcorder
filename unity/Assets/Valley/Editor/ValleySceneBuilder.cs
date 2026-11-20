@@ -91,6 +91,16 @@ namespace ValleyCamcorder.Editor
 
             var world=scene.GetRootGameObjects().First(go=>go.name=="01  Hwayang Valley").AddComponent<ValleyWorld>();
             world.manifest=worldAsset;
+            if(map.forestModels!=null){
+                var forest=vegetation.gameObject.AddComponent<ValleyForest>();forest.world=world;
+                var near=new List<Mesh>();var far=new List<Mesh>();var nv=new List<int>();var fv=new List<int>();
+                for(int i=0;i<map.forestModels.Length;i++){
+                    foreach(var id in map.forestModels[i].near){near.Add(assembly.meshes[id].mesh);nv.Add(i);}
+                    foreach(var id in map.forestModels[i].far){far.Add(assembly.meshes[id].mesh);fv.Add(i);}
+                }
+                forest.nearMeshes=near.ToArray();forest.farMeshes=far.ToArray();forest.nearVariants=nv.ToArray();forest.farVariants=fv.ToArray();
+                forest.bark=Surface(assembly,3);forest.leaves=Surface(assembly,4);
+            }
             CreateBicycle(assembly,fixtures);
             CreatePlayer(assembly,world,handAsset,native,horizon.gameObject);
             if(!preserveProjectSettings)
@@ -175,7 +185,7 @@ namespace ValleyCamcorder.Editor
                 n.localPosition=i<2?new Vector3(0,.291f,i==0?-.465f:.435f):new Vector3(i==2?-.275f:.275f,.113f,.46f);
                 var wheel=n.gameObject.AddComponent<WheelCollider>();wheel.radius=i<2?.25f:.083f;
                 wheel.mass=i<2?1.2f:.35f;wheel.suspensionDistance=i<2?.085f:.035f;
-                wheel.suspensionSpring=new JointSpring{spring=i<2?23000:6000,damper=i<2?2200:700,targetPosition=.5f};
+                wheel.suspensionSpring=new JointSpring{spring=i<2?2600:650,damper=i<2?180:60,targetPosition=.5f};
                 var forward=wheel.forwardFriction;forward.stiffness=1.15f;wheel.forwardFriction=forward;
                 var side=wheel.sidewaysFriction;side.stiffness=1.4f;wheel.sidewaysFriction=side;
                 wheel.ConfigureVehicleSubsteps(5,8,12);bike.wheels[i]=wheel;

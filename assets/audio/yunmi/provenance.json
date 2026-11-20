@@ -1,0 +1,12 @@
+﻿{
+    "clips":  {
+                  "exert":  "하아... 조금만 더.",
+                  "jump":  "핫!",
+                  "fall":  "앗!",
+                  "hurt":  "으윽!",
+                  "recover":  "휴..."
+              },
+    "voice":  "Microsoft Heami Desktop",
+    "style":  "Restrained teenage cartoon character; short effort and impact responses",
+    "kind":  "New synthetic Korean female game voice; not a voice clone"
+}

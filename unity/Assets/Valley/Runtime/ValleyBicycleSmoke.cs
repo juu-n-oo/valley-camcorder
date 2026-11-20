@@ -73,7 +73,7 @@ namespace ValleyCamcorder
             if(!Assert(bike.Steer>25&&Mathf.Abs(Mathf.DeltaAngle(heading,bike.transform.eulerAngles.y))<12,"Stationary steering turns fork without rotating parked frame"))yield break;
             var left=player.hands.left.PalmContact;var right=player.hands.right.PalmContact;
             for(var i=0;i<10;i++){player.Step(.016f,new ValleyPlayer.Controls{look=new Vector2(3,-1)});yield return new WaitForFixedUpdate();}
-            if(!Assert(player.hands.BicycleLeftGripError<.05f&&player.hands.BicycleRightGripError<.05f,"Male hands stay attached during free head look"))yield break;
+            if(!Assert(player.hands.BicycleLeftGripError<.05f&&player.hands.BicycleRightGripError<.05f,"Yunmi hands stay attached during free head look"))yield break;
             for(var i=0;i<10;i++){player.Step(.016f,new ValleyPlayer.Controls{look=new Vector2(-3,1)});yield return new WaitForFixedUpdate();}
             File.WriteAllText(Path.Combine(folder,"hand-positions.txt"),string.Join("\n",player.hands.right.model.GetComponentsInChildren<Transform>().Where(t=>t.name.StartsWith("Thumb")||t.name=="Wrist").Select(t=>t.name+" "+bike.transform.InverseTransformPoint(t.position))));
             Debug.Log("BICYCLE HAND ERRORS "+player.hands.BicycleLeftGripError+" "+player.hands.BicycleRightGripError+" thumb "+player.hands.BicycleRightThumbError);
@@ -87,7 +87,8 @@ namespace ValleyCamcorder
                 if(sirenIndex==0){Capture("03-siren-thumb.png");if(!Assert(player.hands.BicycleRightThumbError<.018f,"Right thumb pad contacts the red button"))yield break;}
                 if(sirenIndex==8){yield return new WaitForSeconds(bike.sirens[8].length+.2f);if(!Assert(!bike.SirenPlaying&&bike.beacon.intensity==0,"Compilation plays once and lamp stops while H remains held"))yield break;}
                 player.Step(.016f,default);
-                if(!Assert(!bike.SirenPlaying&&!bike.SirenHeld,"Releasing H stops audio and thumb pressure "+sirenIndex))yield break;
+                if(sirenIndex<8){if(!Assert(bike.SirenPlaying&&!bike.SirenHeld,"Releasing H preserves complete one-shot playback "+sirenIndex))yield break;yield return new WaitForSeconds(bike.sirens[sirenIndex].length+.15f);}
+                if(!Assert(!bike.SirenPlaying&&!bike.SirenHeld,"One-shot audio ends without looping "+sirenIndex))yield break;
             }
             player.Step(.016f,new ValleyPlayer.Controls{sirenHeld=true});yield return new WaitForSeconds(.06f);
             if(!Assert(bike.SirenIndex==0,"Compilation wraps back to siren 1"))yield break;

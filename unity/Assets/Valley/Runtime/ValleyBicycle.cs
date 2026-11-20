@@ -42,15 +42,53 @@ namespace ValleyCamcorder
         AudioSource siren,effects;
         AudioClip clack,crash,horn,roll;
         float inputForward,inputTurn,inputBrake,crashAt,reverseClock,lightAge,wheelClock,hornClock;
-        bool inputHard;
+        bool inputHard,inputSprint;
+        Renderer[] domeRenderers;MaterialPropertyBlock bulbBlock;float previousBulb=-1;
         readonly float[] tire={1,1},bent={0,0};
         readonly bool[] brakes={true,true},attached={true,true};
         readonly List<Bead> beads=new();
         sealed class Bead {public Transform node;public int axle;public float angle,r,v,cooldown;}
 
+        bool suspensionRider;
+        void ConfigureSuspension(bool mounted)
+        {
+            suspensionRider=mounted;Body.mass=mounted?79:18;
+            for(var i=0;i<4;i++)
+            {
+                var spring=wheels[i].suspensionSpring;
+                spring.spring=i<2?(mounted?12000:2600):(mounted?2600:650);
+                spring.damper=i<2?(mounted?750:180):(mounted?180:60);
+                spring.targetPosition=.5f;wheels[i].suspensionSpring=spring;
+            }
+        }
+
+
+        void Start()
+        {
+            // A regenerated courtyard can be higher than a saved bicycle recipe.
+            // Place both suspension contact origins above their actual ground once.
+            Physics.SyncTransforms();float offset=float.NegativeInfinity;
+            for(var i=0;i<2;i++)
+            {
+                var origin=wheels[i].transform.position+Vector3.up;
+                foreach(var hit in Physics.RaycastAll(origin,Vector3.down,3,~(1<<27),QueryTriggerInteraction.Ignore))
+                {
+                    if(hit.collider.transform.IsChildOf(transform)||hit.normal.y<.65f||hit.point.y>transform.position.y+.45f)continue;
+                    offset=Mathf.Max(offset,hit.point.y-transform.position.y+.012f);
+                }
+            }
+            if(!float.IsNegativeInfinity(offset)&&Mathf.Abs(offset)>.025f)
+            {
+                Body.position+=Vector3.up*offset;transform.position=Body.position;
+                Body.linearVelocity=Body.angularVelocity=Vector3.zero;Physics.SyncTransforms();
+            }
+        }
+
+
         void Awake()
         {
-            Body=GetComponent<Rigidbody>();
+            bulbBlock=new MaterialPropertyBlock();
+            Body=GetComponent<Rigidbody>();ConfigureSuspension(false);
             foreach(var contact in wheels)contact.excludeLayers=1<<27;
             for(var i=2;i<4;i++)wheels[i].wheelDampingRate=.004f;
             for(var layer=0;layer<32;layer++)Physics.IgnoreLayerCollision(27,layer,true);
@@ -91,6 +129,7 @@ namespace ValleyCamcorder
                     mesh.colors=colors;
                 }
             }
+            domeRenderers=byKey["dome"].GetComponentsInChildren<Renderer>();
             visualRider=gameObject.AddComponent<ValleyBicycleRider>();visualRider.Bind(this);
         }
         AudioSource Source(string name,float volume)
@@ -117,10 +156,10 @@ namespace ValleyCamcorder
         {
             StopControls();Rider=null;visualRider.Hide();
         }
-        public void StopControls(){ReleaseSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
-        public void Input(float forward,float turn,bool soft,bool hard,bool h,bool j)
+        public void StopControls(){ReleaseSiren();StopSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
+        public void Input(float forward,float turn,bool soft,bool hard,bool h,bool j,bool sprint=false)
         {
-            inputForward=forward;inputTurn=turn;inputBrake=soft?1:0;inputHard=hard;
+            inputSprint=sprint;inputForward=forward;inputTurn=turn;inputBrake=soft?1:0;inputHard=hard;
             if(h&&!SirenHeld)PressSiren();else if(!h&&SirenHeld)ReleaseSiren();
             if(j&&!HornHeld&&!Part("horn").Broken){effects.PlayOneShot(horn,.7f);hornClock=.23f;}
             HornHeld=j;
@@ -128,10 +167,11 @@ namespace ValleyCamcorder
         public void PressSiren()
         {
             if(SirenHeld||SirenBroken||!Rider||!Ready||sirens==null||sirens.Length!=9)return;
-            SirenHeld=true;SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
-            siren.clip=sirens[SirenIndex];siren.loop=SirenIndex<8;siren.Play();
+            SirenHeld=true;if(SirenPlaying)return;SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
+            siren.clip=sirens[SirenIndex];siren.loop=false;siren.Play();
         }
-        public void ReleaseSiren(){SirenHeld=false;if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
+        public void ReleaseSiren(){SirenHeld=false;}
+        public void StopSiren(){if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
         void FixedUpdate()
         {
             var dt=Time.fixedDeltaTime;
@@ -154,8 +194,8 @@ namespace ValleyCamcorder
             if(pushing&&PushAge<0)PushAge=Mathf.Abs(speed)<.35f?0:.73f;
             if(PushAge>=0&&PushAge<.73f)PushAge+=dt;
             var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
-            var topSpeed=7.1f/(1+5*Mathf.Max(0,Motion.Grade));
-            var motor=pushing&&PushAge>=.73f?Mathf.Clamp01(1-speed/topSpeed)*(19+26*hillLoad):0;
+            var topSpeed=(inputSprint?10.3f:7.1f)/(1+5*Mathf.Max(0,Motion.Grade));
+            var motor=pushing&&PushAge>=.73f?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*(19+26*hillLoad):0;
             if(pushing&&PushAge>.12f&&PushAge<.58f)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
@@ -176,7 +216,7 @@ namespace ValleyCamcorder
             for(var i=2;i<4;i++){wheels[i].motorTorque=0;wheels[i].brakeTorque=Rider?0:Mathf.Abs(speed)<.4f?12:0;}
             if(!Rider)for(var i=0;i<2;i++)wheels[i].brakeTorque=Mathf.Abs(speed)<.4f?12:0;
             Body.centerOfMass=Rider?new Vector3(0,.64f,.045f):new Vector3(0,.35f,.02f);
-            Body.mass=Rider?79:18;
+            if(suspensionRider!=(Rider!=null))ConfigureSuspension(Rider!=null);
             // Rear lift comes from real force at the rear axle; wheel contacts resolve landing.
             if(inputHard&&brakes[0]&&speed>3.7f&&wheels[0].isGrounded)
                 Body.AddForceAtPosition(transform.up*Body.mass*4.8f,At(new Vector3(0,.25f,-.435f)));
@@ -185,8 +225,16 @@ namespace ValleyCamcorder
                 // Rider/training-wheel balance torque, relaxed in a crash.
                 var upright=Vector3.Cross(transform.up,Vector3.up);
                 var rollAxis=Forward;
-                var rollCorrection=Vector3.Project(upright,rollAxis)*Body.mass*24-Vector3.Project(Body.angularVelocity,rollAxis)*Body.mass*2.5f;
-                Body.AddTorque(rollCorrection);
+                var rollCorrection=Vector3.Project(upright,rollAxis)*24-Vector3.Project(Body.angularVelocity,rollAxis)*7;
+                Body.AddTorque(rollCorrection,ForceMode.Acceleration);
+            }
+            // Recover the parked pitch through contact forces; do not hold a wheelie at rest.
+            if(contacts>0&&(!Rider||Mathf.Abs(speed)<2.5f&&!inputHard))
+            {
+                var correction=Vector3.Cross(transform.up,normal);
+                var damping=Body.angularVelocity;
+                if(Rider){correction=Vector3.Project(correction,Right);damping=Vector3.Project(damping,Right);}
+                Body.AddTorque(correction*28-damping*9,ForceMode.Acceleration);
             }
             WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
             Motion.Step(dt,Rider&&Ready,pushing&&PushAge>=.73f,braking,speed);
@@ -201,12 +249,12 @@ namespace ValleyCamcorder
             if(!siren)return;
             lightAge+=Time.deltaTime;
             if(beacon)beacon.intensity=SirenPlaying&&Mathf.FloorToInt(lightAge*9)%2==0?2.4f:0;
-            if(Part("dome") is {Broken:false} dome)
+            if(Part("dome") is {Broken:false} && previousBulb!=beacon.intensity)
             {
-                var block=new MaterialPropertyBlock();
-                foreach(var r in dome.GetComponentsInChildren<Renderer>())
+                previousBulb=beacon.intensity;
+                foreach(var r in domeRenderers)
                 {
-                    r.GetPropertyBlock(block);block.SetColor("_EmissionColor",Color.red*(beacon.intensity*.8f));r.SetPropertyBlock(block);
+                    r.GetPropertyBlock(bulbBlock);bulbBlock.SetColor("_EmissionColor",Color.red*(beacon.intensity*.8f));r.SetPropertyBlock(bulbBlock);
                 }
             }
         }
@@ -281,7 +329,7 @@ namespace ValleyCamcorder
                 if(p.key.EndsWith("_rim"))bent[axle]=1-p.Health/p.maximum;
                 if(p.kind=="brake"&&p.Broken)brakes[axle]=false;
             }
-            if(p.Broken&&p.kind=="siren"){SirenBroken=true;ReleaseSiren();}
+            if(p.Broken&&p.kind=="siren"){SirenBroken=true;ReleaseSiren();StopSiren();}
             if(p.Detached&&p.key.EndsWith("_rim"))DetachWheel(axle,impulse);
         }
         void DetachWheel(int axle,Vector3 impulse)

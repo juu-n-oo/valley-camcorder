@@ -74,6 +74,7 @@ namespace ValleyCamcorder
         Cartridge incoming, outgoing;
         Pose[] closingFrom;
 
+        internal Transform PresentationRoot => rig;
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
         public int Selected => selected+1;
@@ -412,6 +413,8 @@ namespace ValleyCamcorder
             sound.Cue(selected==Rifle ? "rifle-"+cue : cue);
         }
 
+        internal void StowImmediately(){Cancel();draw=0;Render(0,false,0);}
+
         public void Advance(float dt,bool show,bool triggerDown,bool triggerHeld,bool aimDown,float lookX,float lookY,float stride)
         {
             clock+=dt;
@@ -610,11 +613,11 @@ namespace ValleyCamcorder
             if(support&&LoadingCar)
             {
                 var car=LoadingCar;
-                return new[]{car.TransformPoint(new Vector3(.0172f,.016f,.006f)),
-                    car.TransformPoint(new Vector3(.010f,.006f,.009f)),
+                return new[]{car.TransformPoint(new Vector3(.0172f,.011f,.018f)),
+                    car.TransformPoint(new Vector3(.014f,.004f,-.009f)),
                     car.TransformPoint(new Vector3(.013f,.001f,.019f)),
                     car.TransformPoint(new Vector3(.015f,.001f,.028f)),
-                    car.TransformPoint(new Vector3(-.0172f,.016f,-.005f))};
+                    car.TransformPoint(new Vector3(-.0172f,.016f,.005f))};
             }
             if(support&&(!SupportHand.HasValue||!SupportHand.Value.Anchored||gear.model.supportGrip?.Length!=3))return null;
             var contact=ValleyGearAssets.Point(support ? gear.model.supportGrip : gear.model.grip);

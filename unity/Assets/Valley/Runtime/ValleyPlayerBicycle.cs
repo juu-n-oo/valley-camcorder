@@ -16,12 +16,12 @@ namespace ValleyCamcorder
             if(BicycleFall)return StepBicycleFall(dt);
             if(!Bicycle)
             {
-                nearbyBicycle=FindFirstObjectByType<ValleyBicycle>();
+                if(!nearbyBicycle)nearbyBicycle=FindAnyObjectByType<ValleyBicycle>();
                 if(!input.range||!NearBicycle()||Health<=0||Incapacitated)return false;
-                if(held||Swimming||Equipment.Busy){Prompt="SET DOWN THE OBJECT BEFORE MOUNTING";return true;}
+                if(held||Swimming){Prompt="SET DOWN THE OBJECT BEFORE MOUNTING";return true;}
                 if(!nearbyBicycle.Mount(this)){Prompt="BICYCLE NEEDS REPAIR";return true;}
                 Bicycle=nearbyBicycle;bicycleMountFrom=transform.position;bicycleWasDrawn=toyDrawn;
-                InterruptInteraction();SetDrawn(false,false);body.enabled=false;
+                InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();body.enabled=false;
                 Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
                 bicycleHeadYaw=0;pitch=25;bicycleHornGate=false;
             }
@@ -34,7 +34,7 @@ namespace ValleyCamcorder
             bicycleHeadYaw=Mathf.Clamp(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f,-133,133);
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f,-58,78);
             if(!input.sirenHeld)bicycleHornGate=false;
-            Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate,input.hornHeld);
+            Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate,input.hornHeld,input.run);
             var t=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/1.45f));
             transform.position=Vector3.Lerp(bicycleMountFrom,Bicycle.transform.position,t);
             var facing=Quaternion.LookRotation(Bicycle.Forward,Vector3.up);
@@ -45,7 +45,7 @@ namespace ValleyCamcorder
             view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,bicycleHeadYaw,motion.CameraAngles.z);
             hands.BicyclePose(Bicycle,dt,t);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Ready?"W PEDAL   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;

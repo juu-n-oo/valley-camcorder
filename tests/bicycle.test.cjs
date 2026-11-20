@@ -10,13 +10,25 @@ test("Original nine recordings are present and identical in browser and Unity",(
  assert.equal(rows.length,9);
  rows.forEach(row=>{const browser=fs.readFileSync(path.join(root,"assets/audio/bicycle",row.file)),native=fs.readFileSync(path.join(root,"unity/Assets/Valley/Source/Recorded",row.file));assert(browser.equals(native));assert.equal(crypto.createHash("sha256").update(browser).digest("hex"),row.sha256);assert(row.seconds>.5);});
 });
-test("Siren cycles by press edges; eight loops, one compilation, release stops and next wraps",()=>{
+test("Each H press plays one complete recording, release and repeat presses cannot cut it off",()=>{
  const s=new Siren();
- for(let i=0;i<9;i++){assert(s.press());assert.equal(s.index,i);const e=s.events.at(-1);assert.equal(e.loop,i<8);assert.equal(s.press(),false);s.advance(12);assert.equal(s.playing,i<8);assert.equal(s.index,i);s.release();assert.equal(s.playing,false);}
- s.press();assert.equal(s.index,0);s.damage();assert.equal(s.playing,false);assert.equal(s.press(),false);
+ for(let i=0;i<9;i++){
+  assert(s.press());assert.equal(s.index,i);assert.equal(s.events.at(-1).loop,false);
+  s.advance(.25);s.release();assert.equal(s.playing,true);
+  assert.equal(s.press(),false);assert.equal(s.index,i);s.release();
+  s.advance(12);assert.equal(s.playing,false);
+ }
+ assert(s.press());assert.equal(s.index,0);s.damage();assert.equal(s.playing,false);assert.equal(s.press(),false);
 });
-test("Siren order belongs to bicycle and survives dismount/remount",()=>{
- const b=ready();for(let i=0;i<4;i++){b.siren.press();b.siren.release();}b.siren.press();assert.equal(b.siren.index,4);b.dismount();b.mount();advance(b,1.5);b.siren.press();assert.equal(b.siren.index,5);
+test("Siren sequence survives dismount; audio end rather than rounded durations owns browser playback",()=>{
+ const b=ready();for(let i=0;i<4;i++){b.siren.press();b.siren.release();b.siren.advance(12);}
+ b.siren.press();assert.equal(b.siren.index,4);b.siren.stop();b.dismount();b.mount();advance(b,1.5);
+ b.siren.press();assert.equal(b.siren.index,5);
+ const s=new Siren();s.externalTiming=true;s.press();s.release();s.advance(100);assert(s.playing);s.stop();assert(!s.playing);
+});
+test("Mounted Shift W reaches a faster speed while W retains normal driving",()=>{
+ const normal=ready(),sprint=ready();advance(normal,12,{forward:true});advance(sprint,12,{forward:true,sprint:true});
+ assert(sprint.speed>normal.speed*1.25);assert(sprint.distance>normal.distance);
 });
 test("W stationary push, pedals, reverse stepping and steering have distinct states",()=>{
  const b=ready();assert.equal(b.feet().mode,"rest");const heading=b.yaw;

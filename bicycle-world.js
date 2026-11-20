@@ -17,6 +17,7 @@
       this.sim=new Valley.bicycle.Bicycle(this.defs);const park=Valley.bicycle.parking(world);
       [this.sim.x,this.sim.y,this.sim.z]=park.at;this.sim.yaw=park.yaw;
       this.sirens=typeof Audio==="undefined"?[]:Array.from({length:9},(_,i)=>{const a=new Audio("assets/audio/bicycle/bicycle-siren-"+i+".mp3");a.preload="auto";return a});
+      this.sim.siren.externalTiming=this.sirens.length>0;
       this.ridden=false;this.debris=[];this.audio=null;this.ragdoll=null;this.lastBead=0;
     }
     get riding(){return this.sim.mounted;}
@@ -26,7 +27,7 @@
     mount(player){
       if(!this.sim.mount())return false;
       this.from=[player.x,player.feet,player.z];this.wasHolstered=player.holstered;player.holstered=true;
-      player.vx=player.vy=player.vz=0;player.prone=false;this.sim.headYaw=0;player.pitch=-.17;this.ridden=true;return true;
+      player.vx=player.vy=player.vz=0;player.prone=false;this.sim.headYaw=0;player.pitch=-.44;this.ridden=true;return true;
     }
     dismount(player){
       if(Math.abs(this.sim.speed)>1.2)return false;
@@ -37,11 +38,11 @@
         const y=Math.max(Valley.world.height(p[0],p[2]),floor);
         if(!Valley.roadview.walkable(this.world.road,p[0],p[2],y,.28,1.63))continue;
         this.sim.dismount();this.stop();[player.x,player.feet,player.z]=[p[0],y,p[2]];
-        player.viewBase=player.ground=y;player.eyeHeight=1.63;player.holstered=this.wasHolstered;return true;
+        player.viewBase=player.ground=y;player.eyeHeight=1.43;player.holstered=this.wasHolstered;return true;
       }
       return false;
     }
-    stop(){this.sim.siren.release();for(const a of this.sirens){a.pause();a.currentTime=0;}}
+    stop(){this.sim.siren.release();this.sim.siren.stop();for(const a of this.sirens){a.pause();a.currentTime=0;}}
     update(dt,keys,player,audio,onFall){
       this.audio=audio;
       const b=this.sim;
@@ -50,7 +51,7 @@
         const j=keys.has("KeyJ");
         if(j&&!this.hornHeld)this.tone(510,.38,.17);this.hornHeld=j;
       }
-      b.advance(dt,{forward:keys.has("KeyW"),turn:Number(keys.has("KeyD"))-Number(keys.has("KeyA")),brake:keys.has("KeyS"),hard:keys.has("Space")},{
+      b.advance(dt,{forward:keys.has("KeyW"),sprint:keys.has("ShiftLeft")||keys.has("ShiftRight"),turn:Number(keys.has("KeyD"))-Number(keys.has("KeyA")),brake:keys.has("KeyS"),hard:keys.has("Space")},{
         ground:(x,z)=>Math.max(Valley.world.height(x,z),Valley.roadview.floor(this.world.road,x,z,b.y+.35).top),
         sweep:(from,delta)=>{
           if(Math.hypot(...delta)<.000001)return null;
@@ -64,7 +65,7 @@
         }
       });
       for(const e of b.drain()){
-        if(e.type==="siren-start"){this.stopAudio();const a=this.sirens[e.index];if(a){a.loop=e.loop;a.currentTime=0;a.play().catch(()=>{});a.onended=()=>{b.siren.playing=false;};}}
+        if(e.type==="siren-start"){this.stopAudio();const a=this.sirens[e.index];if(a){a.loop=e.loop;a.currentTime=0;a.play().catch(()=>{});a.onended=()=>{b.siren.stop();};a.onerror=()=>{b.siren.stop();};}}
         if(e.type==="siren-stop")this.stopAudio();
         if(e.type==="bead"&&b.time-this.lastBead>.012){this.lastBead=b.time;this.noise(.035,e.strength*.1,1700);}
         if(e.type==="crash")this.noise(.65,Math.min(.9,e.strength*.15),700);
@@ -77,7 +78,7 @@
       if(b.mounted){
         const t=clamp(b.mountAge/1.45,0,1),ease=t*t*(3-2*t),at=point(this.matrix(),[0,0,-.22]);
         player.x=this.from[0]+(at[0]-this.from[0])*ease;player.z=this.from[2]+(at[2]-this.from[2])*ease;
-        player.feet=player.viewBase=b.y;player.eyeHeight=1.63+(1.49-1.63)*ease;player.ground=b.y;
+        player.feet=player.viewBase=b.y;player.eyeHeight=1.43+(1.49-1.43)*ease;player.ground=b.y;
         player.yaw=Math.PI-b.yaw+b.headYaw;player.grounded=true;
         player.vx=player.vz=player.vy=0;
       }
@@ -90,7 +91,7 @@
           player.feet=player.viewBase=head[1]-1.49;player.eyeHeight=1.49;
         }else if(this.ragdoll && !this.ragdoll.recovered){
           const hip=this.ragdoll.p[2],floor=Math.max(Valley.world.height(hip[0],hip[2]),Valley.roadview.floor(this.world.road,hip[0],hip[2],hip[1]+.4).top);
-          player.x=hip[0]+.45;player.z=hip[2];player.feet=player.viewBase=player.ground=floor;player.eyeHeight=1.63;player.holstered=this.wasHolstered;
+          player.x=hip[0]+.45;player.z=hip[2];player.feet=player.viewBase=player.ground=floor;player.eyeHeight=1.43;player.holstered=this.wasHolstered;
           this.ragdoll.recovered=true;
         }
       }
@@ -138,9 +139,9 @@
         const matrix=multiply(this.partMatrix((bead.axle===0?"front":"rear")+"_rim"),align);
         for(const mesh of this.models["bead_"+bead.color])out.push({mesh,matrix});
       }
-      if(b.mounted)out.push(...this.rider());
+      if(b.mounted&&!Valley.Yunmi)out.push(...this.rider());
       for(const d of this.debris)for(const mesh of d.meshes)out.push({mesh,matrix:multiply(transform(d.at,d.age*2,d.age*3,d.age*4),d.matrix)});
-      if(this.ragdoll)out.push(...this.drawRagdoll());
+      if(this.ragdoll&&!Valley.Yunmi)out.push(...this.drawRagdoll());
       return out;
     }
     rider(){

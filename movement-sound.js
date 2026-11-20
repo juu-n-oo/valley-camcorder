@@ -50,7 +50,7 @@
       const context=this.context, time=context.currentTime, duration=length/bank.rate;
       const source=context.createBufferSource(), gain=context.createGain();
       source.buffer=bank.buffer;
-      source.playbackRate.value=speed;
+      source.playbackRate.value=speed*(voice?1.12:1);
       gain.gain.value=volume;
       source.connect(gain);
       const panner=pan ? context.createStereoPanner() : null;
@@ -69,7 +69,7 @@
         panner?.disconnect();
       };
       source.start(time,frame/bank.rate,duration);
-      return duration/speed;
+      return duration/source.playbackRate.value;
     }
 
     stopVoice() {

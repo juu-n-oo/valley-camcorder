@@ -1,0 +1,58 @@
+{
+  "reference": "2.png, yunmisoft.png, yunmisoft2.png and expression sheets",
+  "height": 1.64,
+  "bodyRig": {
+    "bones": 18,
+    "actions": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Jump",
+      "Fall"
+    ]
+  },
+  "parts": [
+    "yunmi_torso",
+    "yunmi_pelvis",
+    "yunmi_thigh",
+    "yunmi_shin",
+    "yunmi_shoe",
+    "yunmi_upper_arm",
+    "yunmi_forearm",
+    "yunmi_neck",
+    "yunmi_head",
+    "yunmi_hair",
+    "yunmi_ponytail_0",
+    "yunmi_ponytail_1",
+    "yunmi_ponytail_2",
+    "yunmi_bag",
+    "yunmi_face_neutral",
+    "yunmi_face_focused",
+    "yunmi_face_tired",
+    "yunmi_face_hurt",
+    "yunmi_face_surprised",
+    "yunmi_face_smile",
+    "yunmi_face_angry",
+    "yunmi_face_blink",
+    "yunmi_hand",
+    "yunmi_sleeve",
+    "yunmi_sleeve_upper",
+    "yunmi_sleeve_forearm"
+  ],
+  "expressions": [
+    "neutral",
+    "focused",
+    "tired",
+    "hurt",
+    "surprised",
+    "smile",
+    "angry",
+    "blink"
+  ],
+  "hand": {
+    "wristToMiddleTip": 0.17,
+    "palmWidth": 0.082,
+    "fingerPadDiameter": 0.0186
+  },
+  "style": "soft rounded drawing contours, restrained two-band colour, articulated low ponytail"
+}

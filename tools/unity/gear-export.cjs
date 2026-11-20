@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../..");
 const output = process.argv[2] || path.join(root, "unity/Assets/Valley/Resources/ValleyGear");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const context = vm.createContext({atob});
-for (const file of ["render.js", "blender-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "spiral.js", "practice.js"])
+for (const file of ["render.js", "blender-models.js", "yunmi-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "spiral.js", "practice.js"])
   vm.runInContext(read(file), context, {filename: file});
 const V = vm.runInContext("Valley", context);
 const {launcher, rifle, spiral, practice, transform, multiply, point} = V;
@@ -185,7 +185,7 @@ const crate = {
   })
 };
 
-const result = {carIds,gears,crate,femaleUpper:id(asset(renderer,"female_upper_sleeve")[0]),femaleForearm:id(asset(renderer,"female_forearm_sleeve")[0])};
+const result = {carIds,gears,crate,femaleUpper:id(asset(renderer,"yunmi_sleeve_upper")[0]),femaleForearm:id(asset(renderer,"yunmi_sleeve_forearm")[0])};
 fs.mkdirSync(output,{recursive:true});
 fs.writeFileSync(path.join(output,"Meshes.valleymesh"),meshBundle(meshes,meshes.map((_,i)=>i)));
 // Keep one motion per line so changes to timings and sampled poses remain local in diffs.
