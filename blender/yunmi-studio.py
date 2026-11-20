@@ -5,7 +5,7 @@ for group in ASSETS.values():
  for o,_,_,_ in group["records"]:o.hide_render=True;o.hide_set(True)
 rig.hide_render=True;rig.hide_set(True)
 scene=bpy.context.scene
-preview=bpy.data.collections.new("Yunmi summer - continuous rig");scene.collection.children.link(preview)
+preview=bpy.data.collections.new("Yunmi summer - reference portrait and relaxed body");scene.collection.children.link(preview)
 arm=bpy.data.armatures.new("Yunmi continuous deformation skeleton")
 bodyrig=bpy.data.objects.new("Yunmi full body rig",arm);preview.objects.link(bodyrig)
 bpy.context.view_layer.objects.active=bodyrig;bodyrig.select_set(True);bpy.ops.object.mode_set(mode="EDIT")
@@ -41,6 +41,7 @@ for side in [-1,1]:
  controls["shoe"+str(side)]=duplicate("shoe")
  # Editable hand remains a true 16-joint rig even in the studio.
  hrig=rig.copy();hrig.data=rig.data.copy();hrig.animation_data_clear();hrig.name="Yunmi studio hand "+str(side);preview.objects.link(hrig)
+ relax_hand(hrig)
  hrig.hide_render=False;hrig.hide_viewport=False;hrig.hide_set(False)
  for o in duplicate("hand"):
   for m in list(o.modifiers):o.modifiers.remove(m)
@@ -58,23 +59,24 @@ def knee(a,c,l1,l2,pole):
  p=Vector(pole);p=(p-d*p.dot(d)).normalized()
  return a+d*x+p*h
 def set_pose(kind="Idle",phase=0,frame=None):
- hip=Vector((0,.84,0));lean=0
+ idle=kind=="Idle"
+ hip=Vector((-.009 if idle else 0,.84,.004 if idle else 0));lean=0
  if kind=="Cycle":hip=Vector((0,.84,.245));lean=-.105
  if kind=="Jump":hip.y+=.12
- torso=tr(hip)@Matrix.Rotation(lean,4,"X")
+ torso=tr(hip)@Matrix.Rotation(lean,4,"X")@Matrix.Rotation(.012 if idle else 0,4,"Y")
  head=torso@tr((0,.58,-.008))
  mats=[None]*len(RIG);mats[0]=tr(hip);mats[1]=torso;mats[2]=head
  for side,u,l,t,s in [(-1,3,4,7,8),(1,5,6,9,10)]:
   wave=math.sin(phase+(math.pi if side>0 else 0));walking=kind in ["Walk","Run"]
-  foot=Vector((side*.09,.012+max(0,wave)*(.07 if walking else 0),-.035+(.23*math.cos(phase+(math.pi if side>0 else 0)) if walking else 0)))
+  foot=Vector((side*.09,.012+max(0,wave)*(.07 if walking else 0),-.035+(side*.016 if idle else 0)+(.23*math.cos(phase+(math.pi if side>0 else 0)) if walking else 0)))
   if kind=="Cycle":foot=Vector((side*.114,.301-side*.125*math.cos(phase),.105+side*.125*math.sin(phase)))
-  ankle=foot+Vector((0,.104,0));start=hip+Vector((side*.09,0,0));middle=knee(start,ankle,.39,.38,(side*.12,0,-1))
+  ankle=foot+Vector((0,.104,0));start=hip+Vector((side*.09,0,0));middle=knee(start,ankle,.39,.34,(side*.12,0,-1))
   mats[t]=basis(start,middle-start);mats[s]=basis(middle,ankle-middle)
   for o in controls["shoe"+str(side)]:o.matrix_world=tr(foot)
-  shoulder=hip+Vector((side*.16,.368,0))
-  wrist=hip+Vector((side*.203,-.12,-.019+(.17*wave if walking else 0)))
+  shoulder=hip+Vector((side*.16,.325,0))
+  wrist=hip+Vector((side*.195,-.205+(side*.008 if idle else 0),-.019+(.17*wave if walking else 0)))
   if kind=="Cycle":wrist=Vector((side*.239,1.015,-.278))
-  elbow=knee(shoulder,wrist,.285,.27,(side*.4,-.4,.2))
+  elbow=knee(shoulder,wrist,.285,.27,(side*.10,-.08,.90))
   mats[u]=basis(shoulder,elbow-shoulder);mats[l]=basis(elbow,wrist-elbow)
   hand=controls["hand"+str(side)]
   # Reference hand runs along X; align the wrist down and turn the palm inward.
@@ -123,10 +125,21 @@ render("face",(0,1.45,-3),(0,1.43,0),.56)
 set_pose("Cycle",1.9);scene.render.resolution_x=1100;scene.render.resolution_y=1400
 render("cycle",(2,1.1,-4),(0,.83,.1),1.89)
 set_pose("Run",1.5);render("bent-joints",(1.1,1,-4),(0,.83,0),1.89);set_pose()
+# Keep shoes and articulated hands in the complete editable FBX, following the limb bones.
+for side in [-1,1]:
+ for obj in controls["shoe"+str(side)]+[controls["hand"+str(side)]]:
+  world=obj.matrix_world.copy();obj.parent=bodyrig;obj.parent_type="BONE"
+  obj.parent_bone=("Left" if side<0 else "Right")+("Forearm" if obj.type=="ARMATURE" else "Shin")
+  obj.matrix_world=world
+bpy.context.view_layer.update()
 # Rig export includes real deforming weights instead of rigid one-bone pieces.
 bpy.ops.object.select_all(action="DESELECT");bodyrig.select_set(True)
 for key in ["shirt","shorts","arms","legs","neck","ponytail","head","hair","face_neutral"]:
  for o in controls[key]:o.select_set(True)
+for side in [-1,1]:
+ for obj in controls["shoe"+str(side)]:obj.select_set(True)
+ hand=controls["hand"+str(side)];hand.select_set(True)
+ for child in hand.children:child.select_set(True)
 bpy.context.view_layer.objects.active=bodyrig
 bpy.ops.export_scene.fbx(filepath=str(ROOT/"blender/yunmi-player.fbx"),use_selection=True,object_types={"ARMATURE","MESH"},
  add_leaf_bones=False,use_mesh_modifiers=False,bake_anim=True,bake_anim_use_all_actions=True,path_mode="STRIP")

@@ -69,7 +69,7 @@
    mats[0]=frame(p[2]);mats[1]=frame(p[2]);mats[2]=frame(p[0]);this.speed=0;
    for(const [side,shoulder,elbow,wrist,hip,knee,ankle,u,l,t,s]of [[-1,3,4,5,9,10,11,3,4,7,8],[1,6,7,8,12,13,14,5,6,9,10]]){
     mats[u]=segment(p[shoulder],p[elbow],.285);mats[l]=segment(p[elbow],p[wrist],.27);
-    mats[t]=segment(p[hip],p[knee],.39);mats[s]=segment(p[knee],p[ankle],.38);
+    mats[t]=segment(p[hip],p[knee],.39);mats[s]=segment(p[knee],p[ankle],.34);
     for(const mesh of this.models.shoe)out.push({mesh,matrix:frame(minus(p[ankle],times(up,.104)))});
     if(this.thirdPerson){const m=Valley.weaponHands.pose(root,this.hand,side,p[wrist],times(up,-1),times(right,-side));Valley.weaponHands.reach(out,this.hand,m,.35,{side});}
    }
@@ -80,33 +80,34 @@
    const out=[],root=this.root(p,bike),riding=bike?.riding,full=this.thirdPerson,cycle=riding?bike.sim.riderPose():null,mats=new Array(this.rig.length);
    const speed=Math.hypot(p.vx,p.vz),run=smooth(2.8,5,speed),stride=Math.min(.58,speed*.12),wave=Math.sin(this.phase);this.speed=speed;
    const posture=p.prone?1:p.eyeHeight<1?.5:0,duck=posture*.47;
-   let hip=[0,.84-duck+Math.abs(wave)*stride*.028+Math.sin(this.age*1.9)*.0015,0],feet=[];
+   const idle=!riding&&!fall?1-smooth(.1,1.1,speed):0;
+   let hip=[-.009*idle,.84-duck+Math.abs(wave)*stride*.028+Math.sin(this.age*1.9)*.0015,.004*idle],feet=[];
    if(riding){const h=cycle?.hip??[bike.sim.motion.hip[0],.88+bike.sim.motion.hip[1],-.255+bike.sim.motion.hip[2]];hip=[-h[0],h[1],-h[2]];const f=bike.sim.feet();feet=[[-f.left[0],f.left[1],-f.left[2]],[-f.right[0],f.right[1],-f.right[2]]];}
    mats[0]=transform(hip);
-   const turn=transform([0,0,0],riding?-(cycle?.lean??0):-.07*run,0,fall?.30:wave*stride*.025);
+   const turn=transform([0,0,0],riding?-(cycle?.lean??0):-.07*run,0,fall?.30:wave*stride*.025+.012*idle);
    const upperAt=at=>plus(hip,direction(turn,at));mats[1]=multiply(transform(hip),turn);
    mats[2]=multiply(mats[1],transform([0,.58,-.008],-.035*run+clamp(p.pitch,-.5,.5)*.08,0,this.hurt>.2?-.04:Math.sin(this.age*.73)*.008));
    for(const [side,u,l,t,s]of [[-1,3,4,7,8],[1,5,6,9,10]]){
     const phase=this.phase+(side>0?Math.PI:0),step=Math.sin(phase);
-    const foot=riding?feet[side<0?0:1]:[side*.09,.012+(p.grounded?Math.max(0,step)*stride*.24:.09),-Math.cos(phase)*stride*.5-.035];
+    const foot=riding?feet[side<0?0:1]:[side*.09,.012+(p.grounded?Math.max(0,step)*stride*.24:.09),-Math.cos(phase)*stride*.5-.035+side*.016*idle];
     if(fall){foot[1]+=.12;foot[2]-=.13;}
     const h=plus(hip,[side*.09,0,0]),ankle=plus(foot,[0,.104,0]);
-    const knee=Valley.animation.twoBone(h,ankle,.39,.38,[side*.12,0,-1],{min:.03,max:3.06}).middle;
-    mats[t]=segment(h,knee,.39);mats[s]=segment(knee,ankle,.38);
-    for(const mesh of this.models.shoe)out.push({mesh,matrix:multiply(root,transform(foot,riding?0:Math.max(0,-step)*stride*.12))});
-    const shoulder=upperAt([side*.16,.368,0]),swing=Math.sin(phase)*stride;
-    let wrist=plus(hip,[side*(.203+Math.sin(this.age*.9)*.0015),-.12,-.019+swing*.53]);
+    const knee=Valley.animation.twoBone(h,ankle,.39,.34,[side*.12,0,-1],{min:.03,max:3.06}).middle;
+    mats[t]=segment(h,knee,.39);mats[s]=segment(knee,ankle,.34);
+    for(const mesh of this.models.shoe)out.push({mesh,matrix:multiply(root,transform(foot,riding?0:Math.max(0,-step)*stride*.12,-side*.065*idle))});
+    const shoulder=upperAt([side*.16,.325,0]),swing=Math.sin(phase)*stride;
+    let wrist=plus(hip,[side*(.195+Math.sin(this.age*.9)*.0015),-.205+side*.008*idle,-.019+swing*.53+side*.005*idle]);
     if(this.weaponWrists?.[side]){
      const delta=minus(this.weaponWrists[side],[root[12],root[13],root[14]]);
      wrist=[0,4,8].map(i=>dot(delta,[root[i],root[i+1],root[i+2]]));
     }else if(riding){
      const at=bike.steered([-side*.239,1.015,.278]),grip=cycle?.grip??1;wrist=wrist.map((v,i)=>v+([-at[0],at[1],-at[2]][i]-v)*grip);
     }
-    const elbow=Valley.animation.twoBone(shoulder,wrist,.285,.27,[side*.4,-.4,.2],{min:.02,max:3.0}).middle;
+    const elbow=Valley.animation.twoBone(shoulder,wrist,.285,.27,[side*.10,-.08,.90],{min:.02,max:3.0}).middle;
     mats[u]=segment(shoulder,elbow,.285);mats[l]=segment(elbow,wrist,.27);
     if(full&&!(this.weaponArms&&this.weaponWrists?.[side])){
-     const m=Valley.weaponHands.pose(root,this.hand,side,wrist,riding?[0,-.35,-1]:[0,-1,-.06],[-side,0,0]);
-     Valley.weaponHands.reach(out,this.hand,m,riding?.90:.12,{side});
+     const m=Valley.weaponHands.pose(root,this.hand,side,wrist,riding?[0,-.35,-1]:[0,-1,-.06],[-side,0,-.25]);
+     Valley.weaponHands.reach(out,this.hand,m,riding?.90:.34,{side});
     }
    }
    this.tail(mats,mats[2]);this.surfaces(out,root,mats,full);return out;

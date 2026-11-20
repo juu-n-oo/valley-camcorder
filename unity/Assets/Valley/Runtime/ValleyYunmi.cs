@@ -27,7 +27,7 @@ namespace ValleyCamcorder
   public static Material Colour=>colour?colour:colour=Resources.Load<Material>("ValleyYunmi/Ink");
   public static Material Drawing {get{if(!drawing){drawing=new Material(Colour){name="Yunmi fine drawing"};drawing.SetFloat("_Contour",0);}return drawing;}}
   public static Material Skin{
-   get{if(!skin){skin=new Material(Colour){name="Yunmi warm hand colour"};skin.SetVector("_SolidTint",new Vector4(241/255f,201/255f,156/255f,1));}return skin;}
+   get{if(!skin){skin=new Material(Colour){name="Yunmi warm hand colour"};skin.SetVector("_SolidTint",new Vector4(244/255f,204/255f,159/255f,1));}return skin;}
   }
   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
   static void Attach(){var p=FindAnyObjectByType<ValleyPlayer>();if(p&&!p.GetComponent<ValleyYunmi>())p.gameObject.AddComponent<ValleyYunmi>();}
@@ -60,8 +60,8 @@ namespace ValleyCamcorder
      renderer.sharedMaterial=meshes[id].name.EndsWith("-54",StringComparison.Ordinal)?Drawing:Colour;renderer.shadowCastingMode=ShadowCastingMode.Off;
     }
    }
-   foreach(var side in new[]{-1,1}){Clone(side<0?"left_shoe":"right_shoe","shoe");Clone(side<0?"left_hand":"right_hand","hand");}
-   parts["shoe"].gameObject.SetActive(false);parts["hand"].gameObject.SetActive(false);
+   foreach(var side in new[]{-1,1}){Clone(side<0?"left_shoe":"right_shoe","shoe");Clone(side<0?"left_hand":"right_hand","hand_relaxed");}
+   parts["shoe"].gameObject.SetActive(false);parts["hand"].gameObject.SetActive(false);parts["hand_relaxed"].gameObject.SetActive(false);
    voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;voice.spatialBlend=0;voice.volume=.62f;
    foreach(var n in new[]{"exert","jump","hurt","fall","recover"})clips[n]=Resources.Load<AudioClip>("YunmiVoice/"+n);
    presentation=new[]{player.Equipment.PresentationRoot,player.hands.left.frame,player.hands.right.frame};presentationAt=new Vector3[presentation.Length];presentationTurn=new Quaternion[presentation.Length];
@@ -103,23 +103,24 @@ namespace ValleyCamcorder
    model.SetPositionAndRotation(riding?bike.transform.position:player.transform.position-(ThirdPerson?Vector3.zero:player.transform.forward*.14f),riding?Quaternion.LookRotation(bike.Forward,bike.transform.up):player.transform.rotation);
    var run=Mathf.InverseLerp(2.8f,5,speed);var stride=riding?0:Mathf.Min(.58f,speed*.12f);var wave=Mathf.Sin(phase);
    var duck=player.Prone?.47f:controller&&controller.height<1.2f?.24f:0;
-   var hip=new Vector3(0,.84f-duck+Mathf.Abs(wave)*stride*.028f+Mathf.Sin(age*1.9f)*.0015f,0);
+   var idle=!riding&&!falling?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,1.1f,speed)):0;
+   var hip=new Vector3(-.009f*idle,.84f-duck+Mathf.Abs(wave)*stride*.028f+Mathf.Sin(age*1.9f)*.0015f,-.004f*idle);
    if(riding)hip=model.InverseTransformPoint(bike.visualRider.HipCenter);
-   var upperTurn=riding?Quaternion.Euler(bike.visualRider.PoseData.Lean*Mathf.Rad2Deg,0,0):Quaternion.Euler(-4*run,0,falling?17:wave*stride*1.4f);
+   var upperTurn=riding?Quaternion.Euler(bike.visualRider.PoseData.Lean*Mathf.Rad2Deg,0,0):Quaternion.Euler(-4*run,0,falling?17:wave*stride*1.4f-.69f*idle);
    Bone(0,hip,Quaternion.identity);Bone(1,hip,upperTurn);
    var head=hip+upperTurn*new Vector3(0,.58f,.008f);var headTurn=upperTurn*Quaternion.Euler(-2*run,0,hurt>.2f?-2.3f:Mathf.Sin(age*.73f)*.46f);Bone(2,head,headTurn);
    for(int side=-1;side<=1;side+=2){
     int u=side<0?3:5,l=u+1,t=side<0?7:9,s=t+1;var prefix=side<0?"left":"right";var a=phase+(side>0?Mathf.PI:0);var step=Mathf.Sin(a);
-    var foot=riding?model.InverseTransformPoint(side<0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):new Vector3(side*.09f,.012f+(grounded?Mathf.Max(0,step)*stride*.24f:.09f),Mathf.Cos(a)*stride*.5f+.035f);
-    var h=hip+Vector3.right*(side*.09f);var ankle=foot+Vector3.up*.104f;var knee=ValleyBicycleRider.Knee(h,ankle,new Vector3(side*.12f,0,1),.39f,.38f);
-    Limb(t,h,knee,.39f);Limb(s,knee,ankle,.38f);Set(prefix+"_shoe",foot,Quaternion.Euler(riding?0:-Mathf.Max(0,-step)*stride*7,0,0));
-    var shoulder=hip+upperTurn*new Vector3(side*.16f,.368f,0);
-    var wrist=hip+new Vector3(side*(.203f+Mathf.Sin(age*.9f)*.0015f),-.12f,.019f-Mathf.Sin(a)*stride*.53f);
+    var foot=riding?model.InverseTransformPoint(side<0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):new Vector3(side*.09f,.012f+(grounded?Mathf.Max(0,step)*stride*.24f:.09f),Mathf.Cos(a)*stride*.5f+.035f-side*.016f*idle);
+    var h=hip+Vector3.right*(side*.09f);var ankle=foot+Vector3.up*.104f;var knee=ValleyBicycleRider.Knee(h,ankle,new Vector3(side*.12f,0,1),.39f,.34f);
+    Limb(t,h,knee,.39f);Limb(s,knee,ankle,.34f);Set(prefix+"_shoe",foot,Quaternion.Euler(riding?0:-Mathf.Max(0,-step)*stride*7,side*3.72f*idle,0));
+    var shoulder=hip+upperTurn*new Vector3(side*.16f,.325f,0);
+    var wrist=hip+new Vector3(side*(.195f+Mathf.Sin(age*.9f)*.0015f),-.205f+side*.008f*idle,.019f-Mathf.Sin(a)*stride*.53f-side*.005f*idle);
     var liveHand=side<0?player.hands.left:player.hands.right;
     if(ThirdPerson&&(player.Equipment.Visible||riding)&&!falling&&liveHand.model.gameObject.activeInHierarchy)wrist=model.InverseTransformPoint(liveHand.frame.position);
     else if(riding)wrist=model.InverseTransformPoint(bike.Steered(new Vector3(-side*.239f,1.015f,.278f)));
-    var elbow=ValleyBicycleRider.Knee(shoulder,wrist,new Vector3(side*.4f,-.4f,-.2f),.285f,.27f);Limb(u,shoulder,elbow,.285f);Limb(l,elbow,wrist,.27f);
-    Hand(side,wrist,Quaternion.Euler(0,side*3,side*3));parts[prefix+"_hand"].gameObject.SetActive(ThirdPerson);
+    var elbow=ValleyBicycleRider.Knee(shoulder,wrist,new Vector3(side*.10f,-.08f,-.90f),.285f,.27f);Limb(u,shoulder,elbow,.285f);Limb(l,elbow,wrist,.27f);
+    Hand(side,wrist,Quaternion.Euler(0,side*18,-side*2));parts[prefix+"_hand"].gameObject.SetActive(ThirdPerson);
    }
    Tail(head,headTurn,speed);Faces(head,headTurn,ThirdPerson);
    if(riding&&previousBike!=bike){previousBike=bike;bike.visualRider.UseYunmiBody();}
@@ -148,7 +149,7 @@ namespace ValleyCamcorder
     var prefix=side>0?"left":"right";int u=side>0?3:5,t=side>0?7:9;
     var upper=fallBones["Upper arm "+side];var fore=fallBones["Forearm "+side];var thigh=fallBones["Thigh "+side];var shin=fallBones["Shin "+side];
     void Span(int i,Transform body,float length,float span){var a=body.position-body.up*(span*.5f);var b=body.position+body.up*(span*.5f);Limb(i,Local(a),Local(b),length);}
-    Span(u,upper,.285f,.325f*upper.localScale.y);Span(u+1,fore,.27f,.296f*fore.localScale.y);Span(t,thigh,.39f,.42f*thigh.localScale.y);Span(t+1,shin,.38f,.43f*shin.localScale.y);
+    Span(u,upper,.285f,.325f*upper.localScale.y);Span(u+1,fore,.27f,.296f*fore.localScale.y);Span(t,thigh,.39f,.42f*thigh.localScale.y);Span(t+1,shin,.34f,.43f*shin.localScale.y);
     var boot=fallBones["Boot "+side];var shoe=parts[prefix+"_shoe"];shoe.SetPositionAndRotation(boot.position-boot.up*.104f,boot.rotation);
     var wrist=fore.position+fore.up*(.148f*fore.localScale.y);Hand(side>0?-1:1,Local(wrist),Turn(fore.rotation)*Quaternion.Euler(0,0,180));parts[prefix+"_hand"].gameObject.SetActive(ThirdPerson);
    }

@@ -1,6 +1,6 @@
 {
-  "revision": 2,
-  "height": 1.664,
+  "revision": 3,
+  "height": 1.68,
   "reference": "2.png, yunmisoft.png, yunmisoft2-1.png and supplied expression sheets",
   "outfit": {
     "top": "white short sleeve T-shirt",
@@ -54,7 +54,7 @@
       "name": "LeftUpper",
       "at": [
         -0.16,
-        1.208,
+        1.165,
         0
       ]
     },
@@ -62,7 +62,7 @@
       "name": "LeftForearm",
       "at": [
         -0.16,
-        0.923,
+        0.88,
         0
       ]
     },
@@ -70,7 +70,7 @@
       "name": "RightUpper",
       "at": [
         0.16,
-        1.208,
+        1.165,
         0
       ]
     },
@@ -78,7 +78,7 @@
       "name": "RightForearm",
       "at": [
         0.16,
-        0.923,
+        0.88,
         0
       ]
     },
@@ -169,6 +169,7 @@
     "yunmi_face_laugh",
     "yunmi_face_worried",
     "yunmi_hand",
+    "yunmi_hand_relaxed",
     "yunmi_sleeve",
     "yunmi_sleeve_upper",
     "yunmi_sleeve_forearm"

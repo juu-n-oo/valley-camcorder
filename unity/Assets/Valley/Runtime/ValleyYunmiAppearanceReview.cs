@@ -51,6 +51,13 @@ namespace ValleyCamcorder
    var tee=Model.Find("shirt").GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
    var shorts=Model.Find("shorts").GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
    if(!Require(AreaFraction(tee,c=>c.r>.9f&&c.g>.9f&&c.b>.9f)>.9f&&AreaFraction(shorts,c=>c.b>c.r*1.3f)>.9f,"Summer outfit uses a white short-sleeve tee and blue shorts"))yield break;
+   var shirtPoints=tee.vertices;var headModel=Model.Find("head");
+   var headMesh=headModel.GetComponentInChildren<MeshFilter>().sharedMesh;
+   float chin=headModel.localPosition.y+headMesh.bounds.min.y;
+   float collar=shirtPoints.Where(v=>Mathf.Abs(v.x)<.04f&&Mathf.Abs(v.z)<.065f&&v.y>1.12f).Max(v=>v.y);
+   if(!Require(chin-collar>.045f,"The actual tee opening exposes at least 45 mm of neck below the jaw"))yield break;
+   var relaxed=Model.Find("hand_relaxed").GetComponentInChildren<MeshFilter>().sharedMesh;
+   if(!Require(Model.Find("left_hand").GetComponentInChildren<MeshFilter>().sharedMesh==relaxed&&relaxed.bounds.size.y>.06f,"Idle hands use connected softly curled fingers"))yield break;
    player.Warp(bike.transform.position+bike.Right*1.3f,180,86);yield return Frames(3,default);Capture("01-first-person.png",player.view);
    if(!Require(!Model.Find("head").gameObject.activeSelf&&Model.Find("legs").gameObject.activeSelf,"First person shows legs and shoes and hides the head"))yield break;
    player.Equipment.PresentationRoot.gameObject.SetActive(false);
@@ -63,7 +70,7 @@ namespace ValleyCamcorder
    foreach(var expression in new[]{"neutral","focused","tired","hurt","surprised","smile","angry","blink","smirk","laugh","worried"}){
     yunmi.ReviewExpression=expression;yield return Frames(1,default);yield return null;
     if(!Require(Model.Find("face_"+expression).gameObject.activeSelf,"Expression "+expression+" is rendered"))yield break;
-    if(expression=="smile"||expression=="angry"||expression=="laugh")CaptureBody("face-"+expression+".png",new Vector3(0,1.45f,1),new Vector3(0,1.43f,0),35);
+    CaptureBody("face-"+expression+".png",new Vector3(0,1.45f,1),new Vector3(0,1.43f,0),35);
    }
    yunmi.ReviewExpression=null;
    yield return Frames(35,new ValleyPlayer.Controls{move=Vector2.up,run=true});yield return null;

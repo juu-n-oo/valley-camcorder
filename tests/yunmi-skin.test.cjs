@@ -28,7 +28,7 @@ test("Visible elbows and knees are continuous surfaces rather than capped segmen
 });
 test("Browser and native body skin weights use identical vertex order, joints and normalized weights",()=>{
  const recipe=JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyYunmi/Character.json")));
- assert.equal(recipe.revision,2);assert.equal(recipe.rig.length,15);
+ assert.equal(recipe.revision,3);assert.equal(recipe.rig.length,15);
  for(const key of ["shirt","shorts","legs","arms","neck","ponytail"]){
   const source=V.blenderAssets.get("yunmi_"+key),ids=recipe.parts.find(p=>p.name===key).meshes;
   source.parts.forEach((part,index)=>{
