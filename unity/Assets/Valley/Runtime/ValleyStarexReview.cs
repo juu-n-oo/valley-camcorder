@@ -19,7 +19,20 @@ namespace ValleyCamcorder
             var args=Environment.GetCommandLineArgs();var i=Array.IndexOf(args,"--valley-starex-review");
             if(i<0||i+1>=args.Length)return;
             var review=new GameObject("Starex integration review").AddComponent<ValleyStarexReview>();
-            review.folder=args[i+1];review.StartCoroutine(review.Check());
+            review.folder=args[i+1];review.StartCoroutine(review.GuardedCheck());
+        }
+        IEnumerator GuardedCheck()
+        {
+            var check=Check();
+            while(true)
+            {
+                bool pending=false;object current=null;Exception error=null;
+                try { pending=check.MoveNext();if(pending)current=check.Current; }
+                catch(Exception caught) { error=caught; }
+                if(error!=null){Require(false,"Review exception: "+error);yield break;}
+                if(!pending)yield break;
+                yield return current;
+            }
         }
         bool Require(bool value,string message)
         {
@@ -57,7 +70,11 @@ namespace ValleyCamcorder
                 "Bonnet, liftgate and four independent tires per van"))yield break;
             if(!Require(parts.Where(p=>p.kind=="carLock").All(p=>p.vehicleDoors?.Length==3&&p.window),
                 "Every Starex sill tab links only its own three doors and pane"))yield break;
-            var grey=vans.OrderBy(Paint).First();var white=vans.OrderByDescending(Paint).First();
+            var sourceMap=JsonUtility.FromJson<ValleyManifest>(player.world.manifest.text);
+            var roadside=sourceMap.objects.Where(o=>o.label=="Starex body").Take(2).ToArray();
+            Vector3 At(int i)=>ValleyManifest.Point(new[]{roadside[i].matrix[12],roadside[i].matrix[13],roadside[i].matrix[14]});
+            var grey=vans.OrderBy(v=>Vector3.Distance(v.transform.position,At(0))).First();
+            var white=vans.OrderBy(v=>Vector3.Distance(v.transform.position,At(1))).First();
             var facilities=FindAnyObjectByType<ValleyMapInteractions>();
             if(!Require(facilities.UnderCarRoof(grey.transform.TransformPoint(new Vector3(0,.36f,1.7f))),
                 "Rear cabin aisle lowers the operator beneath the extended van roof"))yield break;
@@ -68,7 +85,7 @@ namespace ValleyCamcorder
             var bumperStart=grey.transform.TransformPoint(new Vector3(0,.45f,-3));
             if(!Require(Physics.Raycast(bumperStart,grey.transform.forward,out var bumperHit,1.3f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
                 bumperHit.collider.GetComponentInParent<ValleyFixture>()==grey,"Charcoal front bumper has a real collision surface"))yield break;
-            var tab=parts.First(p=>p.kind=="carLock"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
+            var tab=parts.First(p=>p.kind=="carLock"&&p.window&&p.window.name=="Starex glass front left"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
             var doors=tab.vehicleDoors;
             if(!Require(!tab.Use()&&doors.All(d=>d.locked),"Intact front glass prevents reaching the black sill lock"))yield break;
             tab.window.Break(tab.window.Contact,false,false);
@@ -104,7 +121,7 @@ namespace ValleyCamcorder
             var hood=parts.Single(p=>p.name=="Starex hood"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
             hood.ToyImpact(2,hood.Contact,Vector3.up);hood.Use();yield return Frames(38);
             if(!Require(hood.opened&&Mathf.Abs(hood.pitch)>55,"Bonnet opens separately above the diesel and intercooler"))yield break;
-            Capture("open-doors.png",grey,new Vector3(-5.8f,2.9f,-6.7f),new Vector3(0,1,0),43);
+            Capture("open-doors.png",grey,new Vector3(5.8f,2.9f,-6.7f),new Vector3(0,1,0),43);
             var tire=parts.First(p=>p.kind=="carTire"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
             tire.ToyImpact(2);yield return Frames(80);
             if(!Require(tire.durability<=0&&parts.Where(p=>p.kind=="carTire"&&p!=tire).All(p=>p.durability>0),
@@ -125,6 +142,9 @@ namespace ValleyCamcorder
             camera.fieldOfView=fieldOfView;camera.orthographic=false;camera.aspect=1100f/800;
             var at=body.transform.TransformPoint(eye);var focus=body.transform.TransformPoint(target);
             camera.transform.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at,Vector3.up));
+            var operatorMeshes=player.GetComponentsInChildren<Renderer>(true);
+            var visibility=operatorMeshes.Select(r=>r.enabled).ToArray();
+            foreach(var renderer in operatorMeshes)renderer.enabled=false;
             var previous=RenderTexture.active;
             var texture=RenderTexture.GetTemporary(1100,800,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
             var pixels=new Texture2D(1100,800,TextureFormat.RGBA32,false);
@@ -135,7 +155,8 @@ namespace ValleyCamcorder
                 RenderTexture.active=texture;pixels.ReadPixels(new Rect(0,0,1100,800),0,0);pixels.Apply();
                 File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());
             }
-            finally {RenderTexture.active=previous;Destroy(pixels);RenderTexture.ReleaseTemporary(texture);Destroy(node);}
+            finally {for(int i=0;i<operatorMeshes.Length;i++)operatorMeshes[i].enabled=visibility[i];
+                RenderTexture.active=previous;Destroy(pixels);RenderTexture.ReleaseTemporary(texture);Destroy(node);}
         }
         static void Exit(int code)
         {

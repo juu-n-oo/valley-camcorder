@@ -6,12 +6,29 @@ CLADDING=rgb(0x454c4b)
 CHROME=rgb(0xbec9c9)
 LEATHER=rgb(0x303536)
 GLASS=rgb(0x748e91)
-VAN_BODY=((-2.31,.78,1.06),(-2.18,.88,1.10),(-1.9,.91,1.11),(-1.3,.91,1.11),(-.5,.91,1.12),(.35,.91,1.14),(1.1,.90,1.18),(1.48,.885,1.21),(1.88,.89,1.13),(2.20,.88,1.067),(2.30,.80,1.057))
-VAN_ROOF=((-2.25,1.82,.79),(-2.14,1.94,.80),(-1.88,1.975,.80),(-1.1,1.985,.80),(-.2,1.98,.80),(.45,1.95,.80),(.70,1.88,.80),(1.03,1.59,.82),(1.43,1.22,.86))
+# Symmetric sections calibrated to the supplied FBX, faired against photos 1-6.
+VAN_BODY=((-2.31,.68,1.06),(-2.22,.80,1.10),(-2.06,.87,1.13),(-1.70,.895,1.14),
+(-1.0,.905,1.15),(-.2,.908,1.16),(.55,.900,1.19),(1.10,.885,1.28),
+(1.48,.86,1.30),(1.82,.835,1.17),(2.11,.790,1.025),(2.23,.71,.985))
+VAN_ROOF=((-2.25,1.75,.64),(-2.16,1.89,.71),(-1.92,1.955,.735),(-1.40,1.979,.74),
+(-.65,1.985,.742),(0,1.970,.74),(.40,1.938,.73),(.66,1.885,.715),
+(.90,1.765,.72),(1.15,1.575,.76),(1.48,1.30,.81))
 VAN_WINDOWS={
-"front":[(.275,1.195),(.282,1.794),(.36,1.855),(.685,1.84),(1.327,1.228),(1.30,1.178),(.36,1.178)],
-"middle":[(-.962,1.182),(-.972,1.793),(-.908,1.874),(.10,1.855),(.177,1.793),(.174,1.188),(.11,1.164),(-.89,1.164)],
-"rear":[(-2.119,1.193),(-2.058,1.77),(-1.99,1.858),(-1.13,1.879),(-1.052,1.798),(-1.052,1.187),(-1.12,1.165),(-2.04,1.169)]}
+"front":[(.292,1.230),(.297,1.775),(.370,1.820),(.640,1.807),(1.365,1.288),(1.335,1.224)],
+"middle":[(-.970,1.215),(-.960,1.820),(.168,1.796),(.173,1.215)],
+"rear":[(-2.090,1.218),(-2.027,1.790),(-1.075,1.825),(-1.056,1.215)]}
+
+def rounded_loop(points,radius=.055,steps=6):
+    """Corner fillets without Catmull overshoot along a straight gasket."""
+    result=[]
+    for i,p in enumerate(points):
+        a=Vector(points[i-1]);b=Vector(p);c=Vector(points[(i+1)%len(points)])
+        d=min(radius,(a-b).length*.26,(c-b).length*.26)
+        start=b+(a-b).normalized()*d;end=b+(c-b).normalized()*d
+        for j in range(steps+1):
+            t=j/steps;result.append(tuple((1-t)**2*start+2*t*(1-t)*b+t*t*end))
+    return result
+
 def vp(key,at=(0,0,0),parent=None,anchors=None):
     name=asset("starex_"+key,"Starex")
     ASSETS[name]["vehicle"]={"at":at,"parent":"starex_"+parent if parent else None}
@@ -22,22 +39,21 @@ def vw(z):return _profile(VAN_BODY,z,1)
 def vb(z):return _profile(VAN_BODY,z,2)
 def vr(z):return (_profile(VAN_ROOF,z,1),_profile(VAN_ROOF,z,2))
 def arch(z):
-    d=min(abs(z-a) for a in (-1.55,1.26))
+    d=min(abs(z-a) for a in (-1.465,1.345))
     return .338+sqrt(max(0,.385**2-d*d)) if d<.385 else .252+.065*smooth(1.75,2.25,z)
 def van_side(side,z,y,inset=0):
-    width=vw(z)
-    if y>1.12:
-        roof,top=vr(z);t=max(0,min(1,(y-1.12)/max(.02,roof-1.12)))
-        width=blend(width,top,t)-.008*sin(pi*t)
-    else:
-        t=max(0,min(1,(y-.25)/.88))
-        width-=.032*(1-t)**2
-        width+=.006*exp(-((y-.98)/.035)**2)
+    width=vw(z);height,roof_width=vr(z)
+    t=max(0,min(1,(y-1.08)/max(.1,height-1.08)))
+    width-=.030*(1-max(0,min(1,(y-.25)/.83)))**2
+    width-=.220*t+.080*t**4
+    width+=.007*exp(-((y-1.05)/.038)**2)
+    width-=.065*smooth(2.05,2.31,-z)
     return (side*(width-inset),y,z)
-def van_top(z):return vr(z)[0]-.035 if z<1.43 else vb(z)
+def van_top(z):
+    return vr(z)[0]-.122 if z<1.48 else vb(z)
 def window_loop(key):
-    # Catmull fillets retain the broad, almost rectangular quarter lights.
-    return _outline(VAN_WINDOWS[key],3)
+    return rounded_loop(VAN_WINDOWS[key],.075 if key!="front" else .042,6)
+
 def side_patch(name,side,lo,hi,holes=(),card=False):
     bottom=lambda z:max(.30,arch(z)) if card else arch(z)
     top=lambda z:van_top(z)-(.04 if card else 0)
@@ -63,7 +79,7 @@ def side_patch(name,side,lo,hi,holes=(),card=False):
                     run=[]
             if len(run)>1:runs.append(run)
             for run in runs:_cord(name,"plain","Moulded horizontal cladding rib",run,.008,CLADDING,sides=5)
-        for axle in (-1.55,1.26):
+        for axle in (-1.465,1.345):
             if lo<axle+.385 and hi>axle-.385:
                 a=max(lo,axle-.385);b=min(hi,axle+.385)
                 points=[van_side(side,z,arch(z)+.006,-.007) for z in [blend(a,b,k/40) for k in range(41)]]
@@ -75,7 +91,7 @@ def side_window(key,side,parent=None):
     name=vp("glass_"+suffix,parent=parent)
     center=(sum(z for z,y in loop)/len(loop),sum(y for z,y in loop)/len(loop))
     glass=[(center[0]+(z-center[0])*.972,center[1]+(y-center[1])*.967) for z,y in loop]
-    _perforated_surface(name,"carGlass","Separate tinted passenger pane",glass,[],[],lambda z,y:van_side(side,z,y,.007),GLASS,flip=side>0)
+    _perforated_surface(name,"carGlass","Separate tinted passenger pane",glass,[],[(z,y) for z in [blend(min(p[0] for p in glass),max(p[0] for p in glass),k/12) for k in range(1,12)] for y in [1.27,1.38,1.49,1.60,1.71]],lambda z,y:van_side(side,z,y,.009),GLASS,flip=side>0)
     return name
 def gasket(name,key,side):
     loop=window_loop(key)
@@ -122,20 +138,32 @@ def front_door(side):
     _pill(glass,"carMetal","Mirror reflector",(side*1.071,1.317,1.129),.208,.273,.004,rgb(0x91afb0),"z",.40)
 def windshield_surface(u,v,depth=0):
     a=2*u-1
-    z=blend(1.426,.705,v)+.027*(1-a*a)
-    y=blend(1.242,1.855,v)+.016*(1-a*a)
-    w=blend(.838,.767,v)
+    z=blend(1.475,.662,v)+.035*(1-a*a)
+    y=blend(1.295,1.838,v)+.030*(1-a*a)
+    w=blend(.810,.704,v)
     return (a*w,y+depth*.55,z+depth*.84)
+
 def front_and_roof():
     name=vp("roof")
     rows=[]
-    for i in range(90):
-        z=blend(-2.20,.702,i/89);height,width=vr(z)
-        rows.append([(width*a,height-.034*abs(a)**8+.018*(1-a*a),z) for a in [2*j/24-1 for j in range(25)]])
+    for i in range(100):
+        z=blend(-2.17,.663,i/99);height,width=vr(z)
+        side_width=abs(van_side(1,z,van_top(z))[0])
+        rows.append([(side_width*a,height+.004-.126*abs(a)**3.6,z)
+                     for a in [2*j/36-1 for j in range(37)]])
     rows_mesh(name,"carPaint","Long gently crowned van roof",rows,WHITE,caps=False,ring=False)
-    rows_mesh(name,"carLeather","Grey headliner", [[(x,y-.043,z) for x,y,z in row] for row in rows],rgb(0xa8aca4),caps=False,ring=False,consistent=False)
+    rows_mesh(name,"carLeather","Grey headliner",
+        [[(x,y-.043,z) for x,y,z in row] for row in rows],rgb(0xa8aca4),
+        caps=False,ring=False,consistent=False)
     for side in (-1,1):
-        _cord(name,"carPaint","Roof drip rail",[(side*(vr(z)[1]+.006),vr(z)[0]-.018,z) for z in [blend(-2.12,.64,k/55) for k in range(56)]],.014,WHITE)
+        _cord(name,"plain","Roof drip channel",
+            [(side*abs(van_side(1,z,van_top(z))[0]),van_top(z)+.012,z)
+             for z in [blend(-2.10,.58,k/65) for k in range(66)]],.007,RUBBER)
+        for x in (.25,.46):
+            _cord(name,"carPaint","Shallow roof pressing",
+                [(side*x,vr(z)[0]+.005-.126*(x/max(.1,abs(van_side(1,z,van_top(z))[0])))**3.6,z)
+                 for z in [blend(-1.95,.28,k/50) for k in range(51)]],.0035,WHITE,sides=5)
+
     wind=vp("windshield")
     _panel(wind,"carGlass","Broad curved windshield",36,18,lambda u,v:windshield_surface(.014+.972*u,.017+.965*v),GLASS)
     frame=vp("windscreen_frame")
@@ -146,49 +174,68 @@ def front_and_roof():
     _cord(frame,"carPaint","Header stamping",[windshield_surface(u,1,-.01) for u in _range(40)],.034,WHITE)
     _cord(frame,"carLeather","Windscreen inner header",[windshield_surface(u,1,-.04) for u in _range(40)],.025,rgb(0xa8aca4))
     for side in (-1,1):
-        _cord(frame,"carLeather","Grey inner A-pillar",[(side*.808,1.27,1.40),(side*.772,1.57,1.02),(side*.738,1.84,.72)],.027,rgb(0xa8aca4))
+        _cord(frame,"carLeather","Grey inner A-pillar",[(side*.788,1.28,1.43),(side*.739,1.56,1.03),(side*.682,1.80,.66)],.027,rgb(0xa8aca4))
         _cord(frame,"carLeather","A-pillar grab handle",[(side*.75,1.36,1.31),(side*.72,1.42,1.20),(side*.72,1.55,1.07),(side*.75,1.61,.99)],.013,rgb(0xb8bbb2),sides=8)
     wipers=vp("wipers")
-    for x in (-.45,.35):
-        _cord(wipers,"plain","Wiper arm",[(x,1.251,1.454),(x-.10,1.27,1.43),(x-.24,1.28,1.405)],.007,BLACK)
-        _cord(wipers,"plain","Wiper blade",[(x-.49,1.286,1.40),(x+.03,1.286,1.40)],.010,BLACK)
+    for x in (-.42,.38):
+        def glass_point(xx,v=.025):
+            return windshield_surface(.5+xx/(2*.81),v,.013)
+        _cord(wipers,"plain","Wiper arm",
+            [glass_point(x,0),glass_point(x-.08,.018),glass_point(x-.21,.030)],.006,BLACK)
+        _cord(wipers,"plain","Wiper blade",
+            [glass_point(max(-.76,x-.43),.040),glass_point(min(.75,x+.03),.040)],.009,BLACK)
+
 def hood_surface(u,v):
-    x=(2*u-1)*blend(.83,.78,v)
-    z=blend(1.444,2.246,v)
-    y=blend(1.223,1.057,v)+.016*(1-(x/.85)**2)+.012*sin(pi*v)
+    a=2*u-1;x=a*blend(.807,.780,v)
+    z=blend(1.485,2.235-.10*a*a,v)
+    y=blend(1.295,1.075,v)+.028*(1-a*a)+.024*sin(pi*v)
+    y+=.010*exp(-((abs(a)-.71)/.12)**2)*sin(pi*v)
     return (x,y,z)
+def van_front(x,y,d=0):
+    z=2.352-.038*((y-.57)/.31)**2-.040*smooth(.81,1.08,y)
+    z-=(.160-.075*smooth(.82,1.06,y))*(abs(x)/.915)**2
+    return x,y,z+d
+def van_rear(x,y,d=0):
+    return (x,y,-2.324+.14*max(0,(y-1.16)/.77)+.230*(abs(x)/.91)**4-d)
+
 def lids():
-    at=(0,1.235,1.436)
+    at=(0,1.305,1.477)
     local=lambda p:tuple(a-b for a,b in zip(p,at))
     name=vp("hood",at,anchors={"hinge":at,"pull":local((0,.989,2.227))})
     _panel(name,"carPaint","Sloping short bonnet",40,24,hood_surface,WHITE,flip=True)
     _panel(name,"plain","Bonnet underside",24,16,lambda u,v:_add(hood_surface(.04+.92*u,.04+.92*v),(0,-.027,0)),CLADDING)
-    # Raised scoop with a real open mouth facing forward.
-    rows=[]
-    for z,width,rise in [(1.64,.14,.008),(1.71,.225,.05),(1.85,.246,.094),(1.993,.225,.091)]:
-        v=(z-1.444)/.802
-        rows.append([(x,hood_surface((x/.81+1)/2,v)[1]+rise*(1-.18*(abs(x)/width)**3),z) for x in [blend(-width,width,j/14) for j in range(15)]])
+    # Offset scoop with continuous curved cheeks and an actual recessed mouth.
+    scoop_x=.235;rows=[]
+    for z,width,rise in [(1.61,.135,.003),(1.69,.202,.032),(1.82,.223,.070),(1.965,.204,.073)]:
+        v=(z-1.485)/.750
+        rows.append([(scoop_x+x,hood_surface(((scoop_x+x)/.807+1)/2,v)[1]+rise*(1-.21*(abs(x)/width)**3),z)
+                     for x in [blend(-width,width,j/18) for j in range(19)]])
     rows_mesh(name,"carPaint","Intercooler scoop crown",rows,WHITE,caps=False,ring=False)
     for side in (-1,1):
-        rows_mesh(name,"carPaint","Scoop cheek", [[row[0 if side<0 else -1],_add(row[0 if side<0 else -1],(0,-(.008+i*.025),0))] for i,row in enumerate(rows)],WHITE,caps=False,ring=False)
-    mouth_y=hood_surface(.5,(1.995-1.444)/.802)[1]+.040
-    _pill(name,"plain","Open scoop intake",(0,mouth_y,1.992),.421,.065,.014,BLACK,"z",.4)
-    _cord(name,"carPaint","Scoop mouth lip",[(-.223,mouth_y-.026,2.0),(-.23,mouth_y+.035,1.993),(0,mouth_y+.049,1.993),(.23,mouth_y+.035,1.993),(.223,mouth_y-.026,2.0)],.009,WHITE)
+        rows_mesh(name,"carPaint","Scoop cheek",
+            [[row[0 if side<0 else -1],_add(row[0 if side<0 else -1],(0,-(.003+i*.023),0))]
+             for i,row in enumerate(rows)],WHITE,caps=False,ring=False)
+    mouth_y=hood_surface((scoop_x/.807+1)/2,(1.965-1.485)/.750)[1]+.036
+    _pill(name,"plain","Open scoop intake",(scoop_x,mouth_y,1.965),.382,.056,.018,BLACK,"z",.4)
+    _cord(name,"carPaint","Scoop mouth lip",
+        [(scoop_x-.20,mouth_y-.025,1.97),(scoop_x-.208,mouth_y+.028,1.965),
+         (scoop_x,mouth_y+.039,1.965),(scoop_x+.208,mouth_y+.028,1.965),
+         (scoop_x+.20,mouth_y-.025,1.97)],.007,WHITE)
+
     # Rear liftgate glazing follows the tail's slight tumblehome.
     at=(0,1.916,-2.169)
     local=lambda p:tuple(a-b for a,b in zip(p,at))
     tail=vp("tailgate",at,anchors={"hinge":at,"pull":local((0,.822,-2.341))})
-    def rear(x,y,d=0):
-        return (x,y,-2.324+.14*max(0,(y-1.16)/.77)-d+.022*(abs(x)/.82)**4)
-    outer=_outline([(-.77,.43),(.77,.43),(.804,.56),(.810,1.68),(.764,1.877),(.64,1.921),(-.64,1.921),(-.764,1.877),(-.810,1.68),(-.804,.56)],3)
-    hole=_outline([(-.714,1.238),(.714,1.238),(.746,1.319),(.709,1.772),(.638,1.832),(-.638,1.832),(-.709,1.772),(-.746,1.319)],3)
+    rear=van_rear
+    outer=rounded_loop([(-.77,.43),(.77,.43),(.804,.56),(.748,1.68),(.680,1.847),(.57,1.891),(-.57,1.891),(-.680,1.847),(-.748,1.68),(-.804,.56)],.050,6)
+    hole=rounded_loop([(-.714,1.238),(.714,1.238),(.746,1.319),(.660,1.742),(.573,1.802),(-.573,1.802),(-.660,1.742),(-.746,1.319)],.055,6)
     samples=[(x,y) for x in [blend(-.79,.79,i/30) for i in range(31)] for y in [blend(.45,1.91,j/32) for j in range(33)]]
     _perforated_surface(tail,"carPaint","Liftgate stamping with open rear glass",outer,[hole],samples,lambda x,y:rear(x,y),WHITE,flip=True)
     _perforated_surface(tail,"carLeather","Liftgate interior card",outer,[hole],samples,lambda x,y:rear(x,y,-.042),LEATHER)
     _cord(tail,"plain","Liftgate glass gasket",[rear(x,y,.006) for x,y in hole],.014,BLACK,closed=True)
     glass=vp("glass_tailgate",at,parent="tailgate")
-    _perforated_surface(glass,"carGlass","Separate rear liftgate window",hole,[],[],lambda x,y:rear(x*.983,1.54+(y-1.54)*.976,-.002),GLASS,flip=True)
-    _pill(tail,"carPaint","Rear roof spoiler",(0,1.935,-2.195),1.56,.061,.22,WHITE,"z",.45)
+    _perforated_surface(glass,"carGlass","Separate rear liftgate window",hole,[],[(x,y) for x in [blend(-.71,.71,k/28) for k in range(1,28)] for y in [blend(1.25,1.79,k/18) for k in range(1,18)]],lambda x,y:rear(x*.983,1.54+(y-1.54)*.976,-.002),GLASS,flip=True)
+    _pill(tail,"carPaint","Rear roof spoiler",(0,1.927,-2.185),1.45,.085,.25,WHITE,"z",.45)
     _pill(tail,"carLens","High mounted brake light",(0,1.952,-2.315),.64,.028,.013,rgb(0xa82722),"z",.48)
     _cord(tail,"plain","Rear wiper",[(.30,1.214,-2.340),(.06,1.35,-2.307),(-.33,1.52,-2.277)],.009,BLACK)
     _cord(tail,"plain","Rear wiper blade",[(-.55,1.55,-2.275),(.15,1.38,-2.305)],.012,BLACK)
@@ -199,10 +246,10 @@ def lids():
     _letter(tail,"carMetal","SVX",(.635,.78,-2.327),.044,CHROME,right=(-1,0,0))
     ASSETS[tail]["anchors"]["plate"]=local((0,.694,-2.346))
 def fascia():
-    body=vp("body",anchors={"plate_front":(0,.477,2.382),"wheel_front_left":(.81,.338,1.26),"wheel_rear_left":(.81,.338,-1.55)})
-    ASSETS[body]["dimensions"]={"length":4.71,"bodyWidth":1.84,"height":2.003,"wheelbase":2.81}
+    body=vp("body",anchors={"plate_front":(0,.477,2.382),"wheel_front_left":(.81,.338,1.345),"wheel_rear_left":(.81,.338,-1.465)})
+    ASSETS[body]["dimensions"]={"length":4.71,"bodyWidth":1.82,"height":1.985,"wheelbase":2.81}
     for side in (-1,1):
-        for lo,hi,keys in [(-2.255,-1.018,["rear"]),(-1.014,.220,["middle"])]:
+        for lo,hi,keys in [(-2.125,-1.018,["rear"]),(-1.014,.220,["middle"])]:
             if side<0 and keys==["middle"]:continue
             side_patch(body,side,lo,hi,[window_loop(key) for key in keys])
             for key in keys:gasket(body,key,side);side_window(key,side)
@@ -214,23 +261,31 @@ def fascia():
             _pill(body,"carPaint","Fuel flap",(side*.922,.914,-1.25),.145,.162,.009,WHITE,"x",.30)
         _pill(body,"carLens","Amber side repeater",(side*.899,1.015,1.57),.050,.024,.010,rgb(0xc86d21),"x")
         # The gold and charcoal SVX motif from the photographed front doors is on the door, below.
-    def front(x,y,d=0):return (x,y,2.326-.135*(abs(x)/.92)**3+d)
-    # Four open lower bumper vents.
+    front=van_front
+    # Four broad tapered openings and recessed honeycomb (detail photograph 38).
     holes=[]
-    for x in (-.465,-.155,.155,.465):
-        holes.append([(x+u,.665+v) for u,v in _elliptic(.264,.194,.42,24)])
-    outer=[(x,y) for x,y in _outline([(-.83,.30),(.83,.30),(.917,.41),(.90,.80),(.81,.91),(-.81,.91),(-.90,.80),(-.917,.41)],3)]
-    samples=[(x,y) for x in [blend(-.91,.91,i/55) for i in range(56)] for y in [blend(.3,.91,j/19) for j in range(20)]]
+    for x in (-.462,-.154,.154,.462):
+        holes.append(rounded_loop([(x-.139,.575),(x-.111,.753),(x+.139,.753),(x+.114,.575)],.028,5))
+    outer=rounded_loop([(-.78,.295),(.78,.295),(.888,.41),(.895,.79),(.825,.886),
+                        (-.825,.886),(-.895,.79),(-.888,.41)],.065,7)
+    samples=[(x,y) for x in [blend(-.89,.89,i/66) for i in range(67)]
+             for y in [blend(.3,.886,j/26) for j in range(27)]]
     _perforated_surface(body,"plain","Rounded charcoal bumper with four vent openings",outer,holes,samples,front,CLADDING)
     for hole in holes:
-        _cord(body,"plain","Intake rolled lip",[front(x,y,.004) for x,y in hole],.010,CLADDING,closed=True)
-        _perforated_surface(body,"plain","Recessed bumper vent",hole,[],[],lambda x,y:front(x,y,-.042),BLACK)
-    for x in [blend(-.59,.59,i/25) for i in range(26)]:
-        for y in (.60,.63,.66,.69,.72):
-            _cord(body,"plain","Lower intake mesh",[(x-.015,y-.008,2.303),(x,y+.006,2.303),(x+.015,y-.008,2.303)],.0015,RUBBER,sides=4)
+        _cord(body,"plain","Intake rolled lip",[front(x,y,.002) for x,y in hole],.008,CLADDING,closed=True)
+        _perforated_surface(body,"plain","Recessed bumper vent",hole,[],[],
+                             lambda x,y:front(x,y,-.041),BLACK)
+    for j in range(8):
+        y=.586+j*.020
+        for k in range(56):
+            x=-.592+k*.021+(j%2)*.0105
+            if any(min(p[0] for p in h)+.014<x<max(p[0] for p in h)-.014 for h in holes):
+                loop=[front(x+.011*cos(tau*i/6),y+.010*sin(tau*i/6),-.031) for i in range(6)]
+                _cord(body,"plain","Lower intake honeycomb",loop,.0008,RUBBER,sides=3,closed=True)
+
     for side in (-1,1):
         _panel(body,"carPaint","Bonnet edge fender shoulder",8,32,
-            lambda u,v,side=side:_lerp(hood_surface(0 if side<0 else 1,v),van_side(side,blend(1.444,2.246,v),vb(blend(1.444,2.246,v))),u),WHITE,flip=side>0)
+            lambda u,v,side=side:_lerp(hood_surface(0 if side<0 else 1,v),van_side(side,blend(1.485,2.235,v),vb(blend(1.485,2.235,v))),u),WHITE,flip=side>0)
     # Wrap the sculpted bumper into the front quarter instead of leaving a sheet edge.
     for side in (-1,1):
         def corner(u,v,side=side):
@@ -242,29 +297,41 @@ def fascia():
             return (p[0]+side*.016*sin(pi*u),p[1],p[2])
         _panel(body,"plain","Rounded front bumper corner return",18,16,corner,CLADDING,flip=side<0)
     # Upper front wall has true apertures for the slatted grille and lamp units.
-    grille=[(x,y) for x,y in _outline([(-.48,.877),(.48,.877),(.53,1.035),(-.53,1.035)],3)]
-    lamp_right=[(.535,.888),(.831,.898),(.871,1.045),(.61,1.040)]
+    grille=rounded_loop([(-.445,.875),(.445,.875),(.505,1.015),(-.505,1.015)],.025,6)
+    lamp_right=rounded_loop([(.510,.885),(.839,.909),(.868,1.060),(.575,1.036)],.017,5)
     lamp_left=[(-x,y) for x,y in reversed(lamp_right)]
-    _perforated_surface(body,"carPaint","Front grille and lamp stamping",[(-.88,.867),(.88,.867),(.86,1.057),(-.86,1.057)],
-        [grille,lamp_right,lamp_left],[],lambda x,y:front(x,y,.006),WHITE)
-    _cord(body,"carMetal","Chrome grille surround",[front(x,y,.016) for x,y in grille],.014,CHROME,closed=True)
+    _perforated_surface(body,"carPaint","Front grille and lamp stamping",[(-.88,.867),(.88,.867),(.88,1.062)]+[hood_surface(u,1)[:2] for u in reversed(list(_range(33)))]+[(-.88,1.062)],
+        [grille,lamp_right,lamp_left],[],lambda x,y:front(x,y,.001),WHITE)
+    _cord(body,"carMetal","Chrome grille surround",[front(x,y,.010) for x,y in grille],.014,CHROME,closed=True)
     _perforated_surface(body,"plain","Dark grille cavity",grille,[],[],lambda x,y:front(x,y,-.016),BLACK)
     for i in range(13):
         x=blend(-.447,.447,i/12)
-        _cord(body,"carMetal","Vertical chrome grille blade",[front(x*.94,.894,.020),front(x,1.020,.025)],.009,CHROME,sides=6)
-    _badge(body,(0,.95,2.367),.133,"z",CHROME)
+        _cord(body,"carMetal","Vertical chrome grille blade",[front(x*.94,.890,.018),front(x,1.005,.020)],.009,CHROME,sides=6)
+    _badge(body,van_front(0,.945,.029),.120,"z",CHROME)
     # Rear bumper and tailgate aperture frame.
     _pill(body,"plain","Rear charcoal bumper",(0,.345,-2.285),1.75,.20,.24,CLADDING,"z",.33)
     for side in (-1,1):
         _pill(body,"carLens","Rear bumper reflector",(side*.65,.343,-2.418),.15,.037,.006,rgb(0x8d2926),"z",.48)
-        _cord(body,"carPaint","Fixed rear quarter pillar",[(side*.84,.46,-2.29),(side*.856,1.11,-2.27),(side*.82,1.71,-2.20),(side*.76,1.92,-2.16)],.052,WHITE,sides=10)
-    _cord(body,"plain","Liftgate aperture weatherstrip",[(-.77,.45,-2.28),(-.80,1.77,-2.15),(0,1.90,-2.14),(.80,1.77,-2.15),(.77,.45,-2.28)],.012,BLACK)
+    # Broad curved corner returns close the shell around the moving liftgate.
+    for side in (-1,1):
+        def quarter(u,v,side=side):
+            y=blend(.44,1.855,v)
+            a=van_side(side,-2.125,y)
+            edge=_profile(((.44,.77),(.56,.804),(1.24,.80),(1.68,.748),(1.847,.680)),y,1)
+            b=van_rear(side*edge,y,-.008)
+            t=u*u*(3-2*u)
+            return (blend(a[0],b[0],t)+side*.018*sin(pi*u),y,blend(a[2],b[2],u))
+        _panel(body,"carPaint","Rounded rear quarter return",18,44,quarter,WHITE,flip=side<0)
+    outline=rounded_loop([(-.77,.43),(.77,.43),(.804,.56),(.748,1.68),
+        (.680,1.847),(.57,1.891),(-.57,1.891),(-.680,1.847),(-.748,1.68),(-.804,.56)],.050,6)
+    _cord(body,"plain","Liftgate aperture weatherstrip",
+        [van_rear(x*1.009,y,-.006) for x,y in outline],.008,BLACK,closed=True)
     box(body,"plain","Engine bay firewall",(0,.855,1.426),(1.61,.745,.036),BLACK,.012)
     box(body,"plain","Cabin floor pan",(0,.309,-.30),(1.65,.082,3.39),CLADDING,.035)
     for side in (-1,1):
         _cord(body,"plain","Chassis rail",[(side*.53,.25,-2.0),(side*.53,.25,1.70)],.045,BLACK,sides=6)
     _cord(body,"carMetal","Exhaust outlet",[(.58,.23,-1.94),(.58,.22,-2.38)],.027,rgb(0x727d78),sides=12)
-    for z in (-1.55,1.26):
+    for z in (-1.465,1.345):
         _cord(body,"plain","Suspension axle",[(-.81,.31,z),(.81,.31,z)],.042,BLACK)
 def sliding_door():
     pivot=(-.907,1.10,.211)
@@ -275,41 +342,89 @@ def sliding_door():
     side_patch(name,-1,-1.014,.219,[hole]);side_patch(name,-1,-1.004,.210,[hole],card=True)
     gasket(name,"middle",-1);side_hardware(name,-1,-.056,sliding=True)
     side_window("middle",-1,"door_sliding_right")
+def clip_loop(points,axis,limit,greater):
+    result=[]
+    for a,b in zip(points,points[1:]+points[:1]):
+        ka=(a[axis]>=limit) if greater else (a[axis]<=limit)
+        kb=(b[axis]>=limit) if greater else (b[axis]<=limit)
+        if ka:result.append(a)
+        if ka!=kb:
+            t=(limit-a[axis])/(b[axis]-a[axis])
+            result.append(tuple(blend(x,y,t) for x,y in zip(a,b)))
+    return result
+
 def lamps():
     for side in (-1,1):
         suffix="left" if side>0 else "right"
-        # Front headlamp is wide, thin and wraps around an amber outer indicator.
-        def project(x,y,d=0):return (side*(.70+x),.967+y,2.32-.14*(abs(.70+x)/.92)**3+d)
-        outline=_outline([(-.17,-.075),(.14,-.069),(.165,.079),(-.12,.080)],4)
+        outline=rounded_loop([(-.178,-.083),(.151,-.059),(.180,.092),(-.113,.068)],.017,6)
+        def project(x,y,d=0):
+            return van_front(side*(.688+x),.968+y,d)
         socket=vp("lamp_socket_front_"+suffix)
-        _bezel(socket,"carMetal","Headlamp chrome reflector",outline,project,[(1,-.022),(.90,-.038)],CHROME,True)
-        for dx in (-.085,.01):
-            _pill(socket,"carMetal","Parabolic headlamp bowl",project(dx,0,-.014),.10,.104,.027,CHROME,"z")
-            _pill(socket,"carLens","Headlamp bulb",project(dx,0,-.002),.018,.018,.008,rgb(0xd6ddc2),"z")
-        _pill(socket,"carLens","Amber corner indicator",project(.119,0,.001),.055,.125,.010,rgb(0xd87526),"z",.4)
+        _bezel(socket,"plain","Headlamp perimeter rubber",outline,project,[(1.025,-.005),(1.02,.004)],BLACK,True)
+        _bezel(socket,"carMetal","Headlamp chrome reflector",outline,project,[(.99,-.011),(.94,.002)],CHROME,True)
+        for dx,radius in ((-.087,.061),(.026,.050)):
+            p=project(dx,0,.004)
+            lathe(socket,"carMetal","Parabolic headlamp bowl",
+                [(-.022,radius*.54,radius*.70),(-.012,radius*.87,radius*.93),(.003,radius,radius)],
+                CHROME,28,p,"z",caps=False)
+            _pill(socket,"carLens","Headlamp bulb",project(dx,0,.014),.022,.022,.009,rgb(0xf1ede0),"z",1)
+            for i in range(12):
+                a=tau*i/12
+                _cord(socket,"carMetal","Reflector radial facet",
+                    [project(dx+.028*cos(a),.028*sin(a),.002),
+                     project(dx+radius*.94*cos(a),radius*.91*sin(a),.008)],
+                    .0018,rgb(0xe1e5df),sides=4)
+        _pill(socket,"carLens","Amber corner indicator",project(.136,.016,.012),.047,.123,.014,rgb(0xd57b28),"z",.6)
         cover=vp("lamp_front_"+suffix)
-        _bezel(cover,"carLens","Clear headlamp outer cover",outline,project,[(.99,.003),(.98,.014)],rgb(0xb6cecd),True)
-        for j in range(15):
-            dx=blend(-.143,.14,j/14)
-            _cord(cover,"carLens","Headlamp optical flute",[project(dx,-.057,.017),project(dx,.061,.017)],.0014,rgb(0xd6deda),sides=4)
-        fog=vp("fog_socket_"+suffix)
-        _pill(fog,"plain","Round fog lamp recess",(side*.732,.563,2.303),.225,.225,.036,BLACK)
-        lathe(fog,"carMetal","Fog reflector",[(-.009,.079,.079),(.010,.087,.087),(.025,.074,.074)],CHROME,40,(side*.732,.563,2.31),"z")
+        # Optic slot is opaque in the game; reproduce the individual reflector highlights.
+        def optic(point):
+            x=(abs(point[0])-.688);y=point[1]-.968
+            if x>.105:return rgb(0xc68542)
+            v=.72+.18*cos((x+.07)*95)*cos(y*48)+.07*sin((x-y)*145)
+            return (min(.98,v*.99),min(.98,v*1.02),min(.98,v*1.035))
+        grid=[(x,y) for x in [blend(-.17,.17,k/24) for k in range(25)]
+              for y in [blend(-.077,.08,k/12) for k in range(13)]]
+        _perforated_surface(cover,"carLens","Clear headlamp outer cover",outline,[],grid,
+            lambda x,y:project(x,y,.018+.009*(1-(x/.19)**2)),optic,flip=side<0)
+        for j in range(22):
+            dx=blend(-.159,.151,j/21)
+            _cord(cover,"carLens","Headlamp optical flute",
+                [project(dx,-.046,.029),project(dx,.056,.029)],.00085,rgb(0xe4e7dd),sides=3)
+        fog=vp("fog_socket_"+suffix);p=van_front(side*.738,.538,.006)
+        _pill(fog,"plain","Round fog lamp recess",p,.238,.238,.036,BLACK,"z",1)
+        lathe(fog,"carMetal","Fog reflector",
+              [(-.012,.083,.083),(.010,.092,.092),(.024,.080,.080)],CHROME,40,p,"z",caps=False)
         fogglass=vp("fog_glass_"+suffix)
-        _pill(fogglass,"carLens","Round clear fog lens",(side*.732,.563,2.345),.156,.156,.007,rgb(0xcbdad1),"z",1)
-        # Fixed outer and moving inner half of each horizontal rear cluster.
+        _pill(fogglass,"carLens","Round clear fog lens",_add(p,(0,0,.028)),.163,.163,.008,rgb(0xbfc9c4),"z",1)
+        for dx in (-.049,-.024,0,.024,.049):
+            h=sqrt(.075**2-dx*dx)
+            _cord(fogglass,"carLens","Fog lens flute",
+                  [_add(p,(dx,-h,.035)),_add(p,(dx,h,.035))],.001,rgb(0xe1e5da),sides=3)
+        # Continuous oval split at the liftgate seam instead of disconnected capsules.
+        cluster=[(.664+.194*cos(tau*i/64),1.080+.112*sin(tau*i/64)) for i in range(64)]
         for moving in (False,True):
             at=(0,1.916,-2.169) if moving else (0,0,0)
             parent="tailgate" if moving else None
             key=("tail_inner_" if moving else "tail_outer_")+suffix
+            half=clip_loop(cluster,0,.758 if moving else .764,not moving)
+            half=[(side*x,y) for x,y in half]
             socket=vp("socket_"+key,at,parent)
-            x=side*(.652 if moving else .824);w=.248 if moving else .163
-            _pill(socket,"plain","Rear oval lamp seat",(x,1.075,-2.313),w,.213,.035,BLACK,"z",.68)
+            _perforated_surface(socket,"plain","Rear oval lamp seat",half,[],[],
+                lambda x,y:van_rear(x,y,.010),BLACK,flip=True)
             glass=vp("glass_"+key,at,parent)
-            _pill(glass,"carLens","Red rear brake lens",(x,1.026,-2.337),w*.94,.106,.014,rgb(0x9b221e),"z",.60)
-            _pill(glass,"carLens","Clear rear indicator lens",(x,1.128,-2.331),w*.94,.080,.014,rgb(0xc5cebc),"z",.60)
-            for y in (1.008,1.030,1.052,1.107,1.126,1.145):
-                _cord(glass,"carLens","Rear lens prism flute",[(x-w*.39,y,-2.348),(x+w*.39,y,-2.348)],.0019,rgb(0xc95b46) if y<1.08 else rgb(0xe2e3ce),sides=4)
+            for red in (True,False):
+                outline=clip_loop(half,1,1.098,not red)
+                _perforated_surface(glass,"carLens","Red rear brake lens" if red else "Clear rear indicator lens",
+                    outline,[],[],lambda x,y:van_rear(x,y,.038),
+                    rgb(0xa72e29) if red else rgb(0xc3cac4),flip=True)
+            for y in (1.005,1.023,1.041,1.059,1.077,1.118,1.136,1.154):
+                xs=[x for x,yy in half if abs(yy-y)<.023]
+                if len(xs)>1:
+                    a,b=min(xs),max(xs)
+                    _cord(glass,"carLens","Rear lens prism flute",
+                        [van_rear(blend(a,b,k/12),y,.040) for k in range(13)],.0017,
+                        rgb(0xd85b46) if y<1.098 else rgb(0xe7e6d8),sides=4)
+
 def wheels():
     tire=vp("tire")
     profile=[(-.108,.238,.238),(-.115,.280,.280),(-.101,.321,.321),(-.071,.337,.337),(.071,.337,.337),(.101,.321,.321),(.115,.280,.280),(.108,.238,.238)]

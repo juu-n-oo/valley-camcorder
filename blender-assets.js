@@ -20,7 +20,7 @@
       weights:weights ? decode(weights,Float32Array) : null
     }));
     const model={parts,source:definition.source,pivots:definition.pivots,anchors:definition.anchors,jointCount:definition.jointCount??3,
-      origin:definition.origin,surfaces:definition.surfaces,dimensions:definition.dimensions};
+      origin:definition.origin,surfaces:definition.surfaces,dimensions:definition.dimensions,fitting:definition.fitting};
     decoded.set(name,model);
     return model;
   }

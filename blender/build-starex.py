@@ -1,4 +1,4 @@
-"""Photograph-built first-generation facelift Starex, independent of the Sonata mesh."""
+"""FBX-guided, photograph-faired first-generation facelift Starex and both paint variants."""
 from pathlib import Path
 import bpy, json, math, sys
 from mathutils import Matrix, Vector
@@ -9,11 +9,15 @@ lib={"__name__":"starex_library","__file__":str(ROOT/"blender/build-assets.py")}
 exec(compile((ROOT/"blender/build-assets.py").read_text(encoding="utf8"),str(ROOT/"blender/build-assets.py"),"exec"),lib)
 # Reuse only surface construction tools, never Sonata geometry.
 exec(compile((ROOT/"blender/vehicle-exterior.py").read_text(encoding="utf8"),"vehicle-exterior.py","exec"),lib)
-for filename in ("starex-exterior.py","starex-cabin.py"):
+for filename in ("starex-exterior.py","starex-cabin.py","starex-scan-fit.py"):
     exec(compile((ROOT/"blender"/filename).read_text(encoding="utf8"),filename,"exec"),lib)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 lib["build_starex_exterior"]()
 lib["build_starex_cabin"]()
+lib["ROOT"]=ROOT
+lib["json"]=json
+lib["OUT"]=OUT
+lib["fit_starex_scan"]()
 assets=lib["ASSETS"]; bp=lib["blender_point"]
 linear=lambda v:v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
 materials={}
@@ -50,7 +54,9 @@ raw=(OUT/"blender-models.js").read_text(encoding="utf8")
 definitions=json.loads(raw[raw.index("{"):raw.rindex("}")+1])
 # Keep provenance and every named surface inspectable without changing the shared library exporter.
 for name,definition in definitions.items():
-    group=assets[name];definition["origin"]=group["vehicle"]["at"]
+    group=assets[name]
+    if "fitting" in group:definition["fitting"]=group["fitting"]
+    definition["origin"]=group["vehicle"]["at"]
     offsets={};surfaces=[]
     deps=bpy.context.evaluated_depsgraph_get()
     for obj,slot,_,_ in group["records"]:
@@ -86,7 +92,7 @@ for variant,paint,offset in [("Silver grey",0x8b9297,0),("Warm white",0xe9e8df,3
         if parent:at=tuple(a-b for a,b in zip(at,assets[parent]["vehicle"]["at"]))
         node=empty(name.replace("starex_",""),nodes.get(parent,root),at);nodes[name]=node;duplicate(name,node)
     for side in (-1,1):
-        for z in (-1.55,1.26):
+        for z in (-1.465,1.345):
             node=empty("Five-spoke wheel",root,(side*.81,.338,z));node.rotation_euler.z=math.pi if side<0 else 0
             duplicate("starex_tire",node);duplicate("starex_hub",node)
     for key in ("front_left","front_right","sliding_right"):
@@ -116,7 +122,7 @@ bpy.ops.export_scene.fbx(filepath=str(ROOT/"assets/models/starex.fbx"),use_selec
 # Actual authored meshes, rendered in a neutral studio.
 scene.render.engine="BLENDER_WORKBENCH";shading=scene.display.shading
 shading.light="STUDIO";shading.studio_light="paint.sl";shading.color_type="VERTEX"
-shading.show_shadows=True;shading.show_cavity=True;shading.cavity_type="BOTH";shading.show_specular_highlight=True
+shading.show_shadows=False;shading.show_cavity=False;shading.cavity_type="BOTH";shading.show_specular_highlight=True
 shading.show_object_outline=False;shading.background_type="WORLD"
 scene.world=bpy.data.worlds.new("Starex studio");scene.world.color=(.63,.68,.69)
 scene.view_settings.view_transform="Standard"
@@ -140,4 +146,11 @@ scene.frame_set(1)
 for obj in scene.objects:
     if obj.get("game_asset") in ("starex_windshield","starex_door_front_left","starex_glass_front_left"):obj.hide_render=True
 render("cabin",(0,1.43,.56),(0,.98,1.15),1.65)
+# Inspect both finished colours with exactly the same camera and lighting.
+for obj in scene.objects:
+    p=obj
+    while p and p not in (assemblies[0][0],assemblies[1][0]):p=p.parent
+    if p==assemblies[0][0]:obj.hide_render=True
+    elif p==assemblies[1][0]:obj.hide_render=False
+render("white",(9.6,3.5,7.7),(3.8,1,0),6.2)
 print("STAREX_BUILT",len(definitions),"parts",flush=True)

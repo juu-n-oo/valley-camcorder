@@ -34,14 +34,14 @@ def seats_and_trim():
     for z in (-.52,-1.54):
         for x,width in ((-.51,.43),(-.06,.42),(.48,.39)):chair(name,x,z,width)
         for side in (-1,1):
-            _cord(name,"fabric","Rear shoulder belt",[(side*.80,1.67,z-.19),(side*.66,1.05,z-.21),(side*.32,.72,z+.03)],.014,BLACK,sides=4)
-            _pill(name,"plain","Seat-belt guide",(side*.796,1.67,z-.19),.053,.065,.019,BLACK,"x",.4)
+            _cord(name,"fabric","Rear shoulder belt",[(side*.695,1.67,z-.19),(side*.66,1.05,z-.21),(side*.32,.72,z+.03)],.014,BLACK,sides=4)
+            _pill(name,"plain","Seat-belt guide",(side*.695,1.67,z-.19),.053,.065,.019,BLACK,"x",.4)
     for side in (-1,1):
-        _cord(name,"fabric","Front shoulder belt",[(side*.81,1.74,.20),(side*.65,1.06,.41),(side*.25,.73,.55)],.014,BLACK,sides=4)
+        _cord(name,"fabric","Front shoulder belt",[(side*.69,1.74,.20),(side*.65,1.06,.41),(side*.25,.73,.55)],.014,BLACK,sides=4)
         for z in (-1.54,-.55):
             _pill(name,"carLeather","Rear cabin side card",(side*.827,.86,z),.75,.28,.034,LEATHER,"x",.50)
             _pill(name,"carLeather","Rear side cup recess",(side*.796,.94,z+.16),.09,.05,.015,BLACK,"x",.6)
-            _cord(name,"carLeather","Over-window grab handle",[(side*.75,1.82,z-.12),(side*.72,1.78,z-.08),(side*.72,1.78,z+.09),(side*.75,1.82,z+.13)],.012,GREY,sides=7)
+            _cord(name,"carLeather","Over-window grab handle",[(side*.67,1.79,z-.12),(side*.64,1.75,z-.08),(side*.64,1.75,z+.09),(side*.67,1.79,z+.13)],.012,GREY,sides=7)
     floor=vp("floor")
     box(floor,"carCarpet","Cabin rubber floor mat",(0,.356,-.28),(1.59,.012,3.36),rgb(0x676f69),.025)
     for z in [blend(-1.97,1.20,k/46) for k in range(47)]:
@@ -95,7 +95,7 @@ def dashboard():
         crown=.045*exp(-((x-.42)/.32)**2)
         rows.append([(x,.95+dy+crown,zz) for dy,zz in ((-.11,1.25),(.03,1.37),(.105,1.31),(.10,1.11),(.04,.985),(-.10,1.001))])
     rows_mesh(name,"carLeather","Swept black dashboard",rows,LEATHER)
-    _panel(name,"carLeather","Closed windscreen cowl",32,9,lambda u,v:((2*u-1)*.79,blend(1.09,1.235,v),blend(1.30,1.426,v)),LEATHER,flip=True)
+    _panel(name,"carLeather","Closed windscreen cowl",32,9,lambda u,v:_lerp(((2*u-1)*.79,1.09,1.30),_add(windshield_surface(u,0),(0,-.012,-.008)),v),LEATHER,flip=True)
     _pill(name,"carWood","Wood instrument binnacle",(.423,1.041,1.061),.626,.294,.064,grain,"z",.45)
     _pill(name,"carLeather","Recessed gauge panel",(.428,1.061,1.021),.423,.207,.015,BLACK,"z",.47)
     dial(name,.515,1.066,.078,"x1000rpm",6);dial(name,.337,1.066,.078,"km/h",180)
@@ -156,21 +156,21 @@ def dashboard():
 def roof_fittings():
     name=vp("ceiling_fittings")
     for x in (-.42,.42):
-        _pill(name,"carLeather","Front sun visor",(x,1.822,.892),.47,.17,.030,GREY,"y",.35)
+        _pill(name,"carLeather","Front sun visor",(x,1.755,.535),.43,.17,.030,GREY,"y",.35)
     for z in (.53,-.93):
-        _pill(name,"carLeather","Dome lamp housing",(0,1.918,z),.20,.085,.031,GREY,"y",.55)
-        _pill(name,"carLens","Frosted cabin lamp",(0,1.898,z),.142,.057,.009,rgb(0xd8dfca),"y",.5)
-    _pill(name,"carLeather","Overhead rear air conditioner",(0,1.857,.07),1.49,.236,.117,GREY,"y",.42)
-    for x in (-.59,-.39,-.19,.19,.39,.59):
+        _pill(name,"carLeather","Dome lamp housing",(0,1.858,z),.20,.085,.031,GREY,"y",.55)
+        _pill(name,"carLens","Frosted cabin lamp",(0,1.838,z),.142,.057,.009,rgb(0xd8dfca),"y",.5)
+    _pill(name,"carLeather","Overhead rear air conditioner",(0,1.798,.07),1.28,.236,.117,GREY,"y",.42)
+    for x in (-.51,-.34,-.17,.17,.34,.51):
         # Downward-facing ceiling vents, rather than dashboard stickers.
-        _pill(name,"carLeather","Ceiling air outlet",(x,1.794,.07),.15,.072,.009,BLACK,"y",.5)
+        _pill(name,"carLeather","Ceiling air outlet",(x,1.735,.07),.15,.072,.009,BLACK,"y",.5)
         for z in (.050,.07,.09):
-            _cord(name,"plain","Ceiling vent vanes",[(x-.063,1.785,z),(x+.063,1.785,z)],.0034,RUBBER,sides=5)
-    lathe(name,"carLeather","Rear fan-speed knob",[(-.009,.036,.036),(.002,.038,.038)],CLADDING,28,(0,1.783,.07),"y")
-    _cord(name,"plain","Rearview mirror stem",[(0,1.79,.87),(0,1.691,.881)],.011,BLACK)
-    _pill(name,"plain","Rearview mirror housing",(0,1.669,.85),.248,.081,.044,BLACK,"z",.42)
+            _cord(name,"plain","Ceiling vent vanes",[(x-.063,1.726,z),(x+.063,1.726,z)],.0034,RUBBER,sides=5)
+    lathe(name,"carLeather","Rear fan-speed knob",[(-.009,.036,.036),(.002,.038,.038)],CLADDING,28,(0,1.724,.07),"y")
+    _cord(name,"plain","Rearview mirror stem",[(0,1.78,.65),(0,1.661,.705)],.011,BLACK)
+    _pill(name,"plain","Rearview mirror housing",(0,1.639,.70),.248,.081,.044,BLACK,"z",.42)
     mirror=vp("rearview_glass")
-    _pill(mirror,"carMetal","Cabin rearview reflector",(0,1.668,.823),.222,.059,.004,rgb(0xa9c0b9),"z",.4)
+    _pill(mirror,"carMetal","Cabin rearview reflector",(0,1.638,.673),.222,.059,.004,rgb(0xa9c0b9),"z",.4)
 def engine():
     name=vp("engine")
     box(name,"plain","Engine bay shadow",(0,.69,1.805),(1.42,.064,.75),BLACK,.04)
@@ -198,7 +198,7 @@ def registration_preview():
     for front in (True,False):
         name=vp("registration_front" if front else "registration_rear",(0,0,0) if front else (0,1.916,-2.169),None if front else "tailgate")
         ASSETS[name]["source_only"]=True
-        y,z=(.477,2.383) if front else (.694,-2.349)
+        y,z=(.455,van_front(0,.455,.018)[2]) if front else (.694,van_rear(0,.694,.025)[2])
         f=1 if front else -1
         _pill(name,"plain","Existing green registration",(0,y,z),.342,.171,.005,rgb(0x467651),"z",.29)
         if font:

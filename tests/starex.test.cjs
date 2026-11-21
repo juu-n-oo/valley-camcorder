@@ -122,3 +122,66 @@ test("repeated metal hits, tire deflation and glazing damage stay local to one v
   for(let i=0;i<80;i++)V.vehicles.tick(scene,.02,{x:100,z:100,feet:0,eyeHeight:1.6});
   assert.equal(tire.air,0);assert.ok(tire.wheelDrop>.08);assert.equal(next.parts.find(p=>p.tire).air,1);
 });
+
+test("supplied Starex FBX alignment is symmetric, bounded and keeps the measured axle datums fixed",()=>{
+  const body=V.blenderAssets.get("starex_body"),fit=body.fitting,source=body.source;
+  assert.equal(source.fbx,"46a136cd-ac0d-4758-afe5-5fa23b775481");
+  assert.equal(source.sourceSHA256,"50969a5463d101a4afd83470b9b0f31310bbb8d440b0b3959b178c9547147b92");
+  assert.equal(source.referenceTriangles,66085);assert.ok(source.sampleCount>6000);
+  assert.ok(source.medianDistanceAfter<source.medianDistanceBefore*.8);
+  assert.ok(source.maximumDisplacement<.110);
+  const mapped=p=>V.starex.fitPoint(p,fit),distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  for(const z of [-1.465,1.345])for(const side of [-1,1])
+    assert.ok(distance(mapped([side*.81,.338,z]),[side*.81,.338,z])<1e-7);
+  for(const z of [-2.3,-1.4,0,1.3,2.3])for(const y of [.3,1.1,1.85]){
+    const a=mapped([.72,y,z]),b=mapped([-.72,y,z]);
+    assert.ok(Math.hypot(a[0]+b[0],a[1]-b[1],a[2]-b[2])<1e-8);
+    const d=.0001;
+    for(let axis=0;axis<3;axis++){
+      const p=[.72,y,z],q=p.slice();q[axis]+=d;
+      const scale=distance(mapped(p),mapped(q))/d;
+      assert.ok(scale>.82&&scale<1.18,"physical clearance must survive refitting");
+    }
+  }
+});
+test("new roof shoulders, offset intake and circular wheels match the FBX-guided silhouette",()=>{
+  const points=(name,slot)=>{const data=V.blenderAssets.get("starex_"+name),v=data.parts.find(p=>p.slot===slot).shape.vertices;
+    return Array.from({length:v.length/11},(_,i)=>Array.from(v.slice(i*11,i*11+3)));};
+  const roof=points("roof","carPaint").filter(p=>Math.abs(p[2]+.5)<.05);
+  const center=roof.filter(p=>Math.abs(p[0])<.1),edge=roof.filter(p=>Math.abs(p[0])>.62);
+  assert.ok(center.length&&edge.length);
+  assert.ok(Math.max(...center.map(p=>p[1]))-Math.min(...edge.map(p=>p[1]))>.09);
+  const hood=V.blenderAssets.get("starex_hood"),part=hood.parts.find(p=>p.slot==="carPaint");
+  const scoop=hood.surfaces.find(p=>p.name.startsWith("Intercooler scoop crown"));
+  const xs=[];for(let i=scoop.first;i<scoop.first+scoop.count;i++)xs.push(part.shape.vertices[part.shape.indices[i]*11]);
+  assert.ok(xs.reduce((a,b)=>a+b)/xs.length>.15,"scoop is offset toward the driver side");
+  const tire=points("tire","carTire");
+  assert.ok(Math.abs(Math.max(...tire.map(p=>Math.hypot(p[1],p[2])))-.339)<.004);
+});
+
+
+test("both headlamps, both rear clusters and rear corner stampings face the outside",()=>{
+  function average(name,slot){
+    const data=V.blenderAssets.get("starex_"+name),part=data.parts.find(p=>p.slot===slot),v=part.shape.vertices;
+    const faces=data.surfaces.filter(s=>/^(Clear headlamp outer cover|Red rear brake lens|Clear rear indicator lens)/.test(s.name));
+    const values=[];
+    for(const face of faces)for(let i=face.first;i<face.first+face.count;i++){
+      const at=part.shape.indices[i]*11;values.push([v[at+3],v[at+4],v[at+5]]);
+    }
+    assert.ok(values.length);return [0,1,2].map(k=>values.reduce((sum,n)=>sum+n[k],0)/values.length);
+  }
+  for(const side of ["left","right"]){
+    assert.ok(average("lamp_front_"+side,"carLens")[2]>.7,"front lens "+side);
+    for(const half of ["inner","outer"])
+      assert.ok(average("glass_tail_"+half+"_"+side,"carLens")[2]<-.6,"rear lens "+half+" "+side);
+  }
+  const data=V.blenderAssets.get("starex_body"),part=data.parts.find(p=>p.slot==="carPaint"),v=part.shape.vertices;
+  for(const surface of data.surfaces.filter(s=>s.name.startsWith("Rounded rear quarter return"))){
+    let score=0,n=0;
+    for(let i=surface.first;i<surface.first+surface.count;i++){
+      const at=part.shape.indices[i]*11;
+      score+=v[at+3]*Math.sign(v[at])-v[at+5];n++;
+    }
+    assert.ok(score/n>.25,"rear corner must receive outside light and physical contacts");
+  }
+});

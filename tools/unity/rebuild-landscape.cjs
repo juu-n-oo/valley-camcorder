@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),cp=require("node:child_process");
 const root=path.resolve(__dirname,"../.."),project=path.join(root,"unity");
-const args=process.argv.slice(2),smoke=args.includes("--smoke"),outputFlag=args.indexOf("--output");
+const args=process.argv.slice(2),starex=args.includes("--starex-review"),smoke=starex||args.includes("--smoke"),outputFlag=args.indexOf("--output");
 const output=path.resolve(outputFlag>=0?args[outputFlag+1]:path.join(root,"tmp/landscape-rebuild"));
 const scene=path.join(project,"Assets/Valley/Scenes/HwayangValley.unity");
 const sceneDir=path.dirname(scene),transfer=path.join(output,"scene-transfer.json");
@@ -17,7 +17,7 @@ async function main(){
   "-executeMethod","ValleyCamcorder.Editor.ValleySceneBuilder."+(smoke?"RebuildLandscapeAndPlaySmoke":"CreateLandscape"),
   "--valley-scene-transfer",transfer,"-logFile",path.join(output,"unity.log")];
  if(process.platform==="win32")options.push("-force-d3d11");
- if(smoke)options.push("--valley-landscape-smoke",output);else options.push("-quit");
+ if(smoke)options.push(starex?"--valley-starex-review":"--valley-landscape-smoke",output);else options.push("-quit");
  console.log("Rebuilding the reference landscape; log: "+path.join(output,"unity.log"));
  const status=await new Promise((resolve,reject)=>{
   const child=cp.spawn(editor,options,{cwd:project,windowsHide:true,stdio:["ignore","inherit","inherit"]});
@@ -31,9 +31,13 @@ async function main(){
  const bytes=fs.readFileSync(staged);
  if(!bytes.subarray(0,10).toString().startsWith("%YAML 1.1"))throw Error("Invalid generated scene.");
  let copied=false;
- for(let attempt=0;attempt<8&&!copied;attempt++){
-  try{fs.copyFileSync(staged,scene);copied=true;}
-  catch(error){if(attempt===7)throw error;await new Promise(resolve=>setTimeout(resolve,200));}
+ for(let attempt=0;attempt<12&&!copied;attempt++){
+  try{
+   try{fs.copyFileSync(staged,scene);}
+   catch(error){if(!["UNKNOWN","EBUSY","EPERM","EINVAL"].includes(error.code))throw error;fs.writeFileSync(scene,bytes);}
+   copied=true;
+  }
+  catch(error){if(attempt===11)throw error;await new Promise(resolve=>setTimeout(resolve,500));}
  }
  if(!fs.readFileSync(scene).equals(bytes))throw Error("Scene copy verification failed.");
  if(meta&&!fs.readFileSync(scene+".meta").equals(meta))throw Error("The existing scene GUID changed.");
