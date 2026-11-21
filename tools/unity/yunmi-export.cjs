@@ -13,9 +13,9 @@ for(const name of Object.keys(c.ValleyBlenderModels).filter(n=>n.startsWith("yun
  });
  parts.push({name:name.slice(6),meshes:ids});
 }
-const rig=V.blenderAssets.get("yunmi_shirt").anchors.rig;
+const {rig,blink,expressions,voice}=V.blenderAssets.get("yunmi_shirt").anchors;
 fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,"Meshes.valleymesh"),bundle(meshes,meshes.map((_,i)=>i)));
-fs.writeFileSync(path.join(out,"Character.json"),JSON.stringify({revision:3,rig,parts,skins}));
+fs.writeFileSync(path.join(out,"Character.json"),JSON.stringify({revision:4,rig,parts,skins,blink,expressions,voice}));
 fs.copyFileSync(path.join(root,"blender/yunmi-hand-right.fbx"),path.join(root,"unity/Assets/Valley/Resources/ValleyHands/yunmi-hand-right.fbx"));
 console.log("YUNMI_NATIVE_EXPORTED",parts.length,meshes.length,"skinned",skins.length);

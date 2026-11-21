@@ -12,10 +12,10 @@ exec(compile((ROOT/"blender/build-assets.py").read_text(encoding="utf8"),lib["__
 for k in ["ASSETS","asset","mesh","tube","rows_mesh","lathe","box","rgb","game_point","blender_point","catmull"]:
  globals()[k]=lib[k]
 bpy.ops.wm.read_factory_settings(use_empty=True)
-OUT=ROOT/"tmp/yunmi-polish/model";OUT.mkdir(parents=True,exist_ok=True)
-INK=rgb(0x302b27);SKIN=rgb(0xf4cc9f);HAIR=rgb(0x40392f);HILITE=rgb(0x83745e)
+OUT=ROOT/"tmp/yunmi-art-review/model";OUT.mkdir(parents=True,exist_ok=True)
+INK=rgb(0x302b27);SKIN=rgb(0xf4cc9f);HAIR=rgb(0x41362b);HILITE=rgb(0x83745e)
 CLOTH=rgb(0xf8f8f3);PANTS=rgb(0x4d7ca5);GREEN=rgb(0x6d806e);SOLE=rgb(0xf2efe4);WHITE=rgb(0xfffdf5)
-def new(k):return asset("yunmi_"+k,"Seo Yunmi - summer drawing model, revision 3")
+def new(k):return asset("yunmi_"+k,"Seo Yunmi - summer drawing model, revision 4")
 def mix(a,b,t):return a+(b-a)*t
 def smooth(a,b,x):
  t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)
@@ -40,7 +40,7 @@ RIG=[
  ("Ponytail2",(0,1.035,.155)),("Ponytail3",(0,.925,.155))]
 def skin(n,fn):
  ASSETS[n]["skin"]={"count":len(RIG),"weights":fn}
- ASSETS[n]["source"]={"file":"blender/yunmi-player.blend","revision":3,"continuous":True}
+ ASSETS[n]["source"]={"file":"blender/yunmi-player.blend","revision":4,"continuous":True}
 def limb_weight(p,upper,lower,joint,span):
  t=smooth(joint-span,joint+span,p[1])
  return [(upper,t),(lower,1-t)]
@@ -66,48 +66,7 @@ for side in [-1,1]:
   rows.append([(side*.09+r*math.cos(math.tau*i/48),y,d*math.sin(math.tau*i/48)) for i in range(48)])
  rows_mesh(n,"toon",("Left" if side<0 else "Right")+" seamless leg",rows,SKIN)
 skin(n,lambda p:limb_weight(p,7 if p[0]<0 else 9,8 if p[0]<0 else 10,.45,.065))
-# Tee body and sleeves are welded into a single sewn volume. A real neck opening replaces the hoodie.
-n=new("shirt")
-body=profile(n,"White cotton tee body",[(.837,.153,.092),(.857,.153,.095),(.925,.148,.096),
- (1.01,.145,.094),(1.10,.157,.092),(1.17,.166,.088),(1.205,.151,.071),(1.227,.076,.052)],CLOTH)
-for side in [-1,1]:
- rows=[]
- for y,r,d in catmull([(1.227,.014,.022),(1.208,.045,.048),(1.176,.055,.055),(1.12,.056,.055),(1.074,.055,.054)],4):
-  rows.append([(side*.16+r*math.cos(math.tau*i/40),y,d*math.sin(math.tau*i/40)) for i in range(40)])
- rows_mesh(n,"toon","Relaxed short sleeve",rows,CLOTH)
-objs=[r[0] for r in ASSETS[n]["records"]]
-bpy.ops.object.select_all(action="DESELECT")
-for o in objs:o.select_set(True)
-bpy.context.view_layer.objects.active=body;bpy.ops.object.join()
-rem=body.modifiers.new("Sewn shoulder topology","REMESH");rem.mode="VOXEL";rem.voxel_size=.004
-bpy.ops.object.modifier_apply(modifier=rem.name)
-sm=body.modifiers.new("Soft cotton silhouette","SMOOTH");sm.factor=.75;sm.iterations=5;bpy.ops.object.modifier_apply(modifier=sm.name)
-# Cut the neck opening rather than leaving an artificial skin ring on a capped cylinder.
-cutter=None
-bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=.052,depth=.17,location=blender_point((0,1.25,0)))
-cutter=bpy.context.object;cut=body.modifiers.new("Open crew neck","BOOLEAN");cut.operation="DIFFERENCE";cut.object=cutter
-bpy.context.view_layer.objects.active=body;bpy.ops.object.modifier_apply(modifier=cut.name);bpy.data.objects.remove(cutter,do_unlink=True)
-for f in body.data.polygons:f.use_smooth=True
-dec=body.modifiers.new("Game topology","DECIMATE");dec.ratio=.20;bpy.ops.object.modifier_apply(modifier=dec.name)
-ASSETS[n]["records"]=[(body,"toon",CLOTH,None)]
-def shirt_weights(p):
- x,y,z=p;side=-1 if x<0 else 1
- t=max(smooth(.12,.19,abs(x)),(1-smooth(1.045,1.125,y))*smooth(.11,.155,abs(x)))*smooth(.980,1.040,y)
- return [(1,1-t),(3 if side<0 else 5,t)]
-# Narrow seams and a rounded crew collar follow the shirt deformation.
-for side in [-1,1]:
- pts=[(side*(.16+.055*math.cos(math.tau*i/64)),1.080,.054*math.sin(math.tau*i/64)) for i in range(65)]
- pipe(n,"Turned short sleeve hem",pts,.0021,rgb(0xd9dcd7))
-pipe(n,"Crew neck rib",[(.055*math.cos(math.tau*i/72),1.222-.016*max(0,-math.sin(math.tau*i/72)),.054*math.sin(math.tau*i/72)) for i in range(73)],.0041,rgb(0xe4e7e2))
-pipe(n,"Tee turned bottom hem",[(.144*math.cos(math.tau*i/80),.85+.003*math.sin(math.tau*i/80),.094*math.sin(math.tau*i/80)) for i in range(81)],.0017,rgb(0xd5dad6))
-for side in [-1,1]:
- pipe(n,"Small fabric fold",[(side*.115,.86,-.056),(side*.12,.88,-.060),(side*.126,.905,-.057)],.0010,rgb(0xd6dbd8))
-skin(n,shirt_weights)
-# Lower the shoulder line and open sixty millimetres of visible neck.
-for obj,slot,paint,uv in ASSETS[n]["records"]:
- for v in obj.data.vertices:
-  p=game_point(v.co);p=(p[0],p[1]-.043*smooth(.87,1.18,p[1]),p[2]);v.co=blender_point(p)
-ASSETS[n]["anchors"]={"rig":[{"name":name,"at":at} for name,at in RIG],"outfit":"white short sleeve T-shirt / blue shorts / sneakers"}
+exec(compile((ROOT/"blender/yunmi-shirt.py").read_text(encoding="utf8"),"yunmi-shirt.py","exec"),globals())
 # Tailored shorts: a welded crotch, two open turned hems, pockets, centre fly and subtle topstitching.
 n=new("shorts")
 pelvis=profile(n,"Blue denim waist",[(.704,.136,.086),(.75,.144,.093),(.817,.139,.091),(.858,.132,.084)],PANTS)
@@ -141,9 +100,9 @@ exec(compile((ROOT/"blender/yunmi-sneakers.py").read_text(encoding="utf8"),str(R
 n=new("neck");profile(n,"Soft neck",[(1.135,.060,.048),(1.166,.049,.042),(1.225,.041,.040),(1.275,.044,.043),(1.305,.052,.048)],SKIN)
 skin(n,lambda p:[(1,1-smooth(1.23,1.29,p[1])),(2,smooth(1.23,1.29,p[1]))])
 # Cheek/jaw profile is broader and flatter at the face, matching the drawing rather than a sphere.
-FACE_ROWS=[(-.178,.012,.040,.053),(-.168,.073,.078,.077),(-.146,.132,.108,.100),(-.115,.165,.126,.116),
- (-.070,.181,.137,.131),(-.015,.183,.142,.141),(.048,.178,.138,.147),(.109,.167,.129,.136),
- (.164,.128,.101,.105),(.199,.070,.059,.064),(.211,.008,.008,.008)]
+FACE_ROWS=[(-.188,.014,.040,.053),(-.177,.086,.080,.077),(-.154,.150,.110,.100),(-.119,.185,.128,.118),
+ (-.070,.201,.139,.135),(-.010,.204,.145,.146),(.052,.199,.143,.151),(.112,.185,.132,.141),
+ (.166,.142,.103,.109),(.204,.075,.059,.065),(.218,.008,.008,.008)]
 FACE_CURVE=catmull(FACE_ROWS,8)
 def section(y):
  for a,b in zip(FACE_CURVE,FACE_CURVE[1:]):
@@ -163,6 +122,7 @@ for y in [FACE_ROWS[0][0]+(FACE_ROWS[-1][0]-FACE_ROWS[0][0])*j/80 for j in range
 rows_mesh(n,"toon","Broad cheeks and gentle compact jaw",rows,SKIN)
 for side in [-1,1]:
  ellipsoid(n,"Small partially hidden ear",(side*.183,-.025,.025),(.017,.032,.015),SKIN,rings=12,sides=24)
+exec(compile((ROOT/"blender/yunmi-body.py").read_text(encoding="utf8"),"yunmi-body.py","exec"),globals())
 # Surface-conforming filled patches use explicit triangulation; fine ink ribbons have no tube endcaps.
 def bezier(spec):
  pts=[]
@@ -236,11 +196,13 @@ for key,radii in [("sleeve",[.043,.042,.037,.029,.022]),("sleeve_upper",[.045,.0
   for j in range(13):
    t=j/12;rows.append([((.063-.004*t)*math.cos(math.tau*i/48),(.059-.003*t)*math.sin(math.tau*i/48),t*end) for i in range(48)])
   rows_mesh(sn,"sleeve","White short sleeve opening",rows,CLOTH,caps=False)
+# Shared expressive voice banks for both game runtimes.
+ASSETS["yunmi_shirt"]["anchors"]["voice"]=json.loads((ROOT/"assets/audio/yunmi/Manifest.json").read_text(encoding="utf8"))
 # Export evaluated meshes before attaching the Blender deformation rig.
 lib["ROOT"]=OUT;lib["export_models"]()
 raw=(OUT/"blender-models.js").read_text(encoding="utf8");models=json.loads(raw[raw.index("{"):raw.rindex("}")+1])
 (ROOT/"yunmi-models.js").write_text('// Blender source: blender/yunmi-player.py; reference portrait and relaxed summer silhouette.\n"use strict";\nObject.assign(globalThis.ValleyBlenderModels,'+json.dumps(models,separators=(",",":"))+');\n',encoding="utf8")
-report={"revision":3,"height":1.680,"reference":"2.png, yunmisoft.png, yunmisoft2-1.png and supplied expression sheets","outfit":{"top":"white short sleeve T-shirt","bottom":"blue shorts","shoes":"green and cream low-top sneakers, original three strips"},
- "bodyRig":{"bones":len(RIG),"continuous":["arms","legs","shirt","shorts","neck","ponytail"],"actions":["Idle","Walk","Run","Jump","Fall"]},"rig":[{"name":name,"at":at} for name,at in RIG],"parts":list(models),"expressions":expressions,"hand":ASSETS["yunmi_hand"]["dimensions"]}
+report={"revision":4,"height":1.680,"reference":"2.png, yunmisoft.png, yunmisoft2-1.png and supplied expression sheets","outfit":{"top":"white short sleeve T-shirt","bottom":"blue shorts","shoes":"green and cream low-top sneakers, original three strips"},
+ "bodyRig":{"bones":len(RIG),"continuous":["body","shirt","shorts","ponytail"],"actions":["Idle","Walk","Run","Jump","Fall"]},"rig":[{"name":name,"at":at} for name,at in RIG],"parts":list(models),"expressions":expressions,"hand":ASSETS["yunmi_hand"]["dimensions"]}
 (ROOT/"blender/yunmi-player.json").write_text(json.dumps(report,indent=2),encoding="utf8")
 exec(compile((ROOT/"blender/yunmi-studio.py").read_text(encoding="utf8"),str(ROOT/"blender/yunmi-studio.py"),"exec"),globals())

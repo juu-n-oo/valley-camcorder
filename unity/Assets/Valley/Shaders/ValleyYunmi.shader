@@ -17,7 +17,7 @@ Shader "Valley/Yunmi Ink"
    V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);o.c=a.c;return o;}
    half4 Frag(V i):SV_Target{
     float3 n=normalize(i.n),eye=normalize(_WorldSpaceCameraPos-i.w);
-    float band=lerp(1,lerp(.92,1,smoothstep(.11,.15,dot(n,GetMainLight().direction))),_Contour);
+    float band=lerp(1,lerp(.96,1,smoothstep(-.45,.55,dot(n,GetMainLight().direction))),_Contour);
     float3 c=lerp(i.c.rgb*_BaseColor.rgb,_SolidTint.rgb,_SolidTint.a)*band;
     float ink=1-smoothstep(.010,.038,abs(dot(n,eye)));c=lerp(c,float3(.065,.065,.055),ink*.52*_Contour);
     #ifndef UNITY_COLORSPACE_GAMMA

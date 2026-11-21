@@ -10,11 +10,18 @@ namespace ValleyCamcorder
   [Serializable] sealed class Part {public string name;public int[] meshes;}
   [Serializable] sealed class Joint {public string name;public float[] at;}
   [Serializable] sealed class SkinData {public int mesh,count;public string joints,weights;}
-  [Serializable] sealed class Recipe {public int revision;public Part[] parts;public Joint[] rig;public SkinData[] skins;}
+  [Serializable] sealed class VoiceBank {public string key;public string[] clips;public float cooldown,volume;public int priority;}
+  [Serializable] sealed class VoiceRecipe {public VoiceBank[] banks;}
+  [Serializable] sealed class BlinkSettings {public float close,hold,open;public float[] interval;}
+  [Serializable] sealed class Recipe {public int revision;public Part[] parts;public Joint[] rig;public SkinData[] skins;public string[] expressions;public BlinkSettings blink;public VoiceRecipe voice;}
   ValleyPlayer player;CharacterController controller;Transform model;Recipe recipe;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly Dictionary<int,Mesh> meshes=new();
   readonly Dictionary<int,SkinData> skins=new();readonly List<Mesh> ownedMeshes=new();
-  readonly Dictionary<string,AudioClip> clips=new();
+  readonly Dictionary<string,AudioClip[]> clips=new();readonly Dictionary<string,VoiceBank> voiceBanks=new();
+  readonly Dictionary<string,float> voiceAt=new();readonly Dictionary<string,int> voiceIndex=new();
+  float blinkAt=3.1f,blinkStart=float.NegativeInfinity,blink;uint blinkSeed=731;int voicePriority;
+  public float BlinkAmount=>ReviewBlink??blink;public float? ReviewBlink {get;set;}
+  public string LastVoiceTake {get;private set;}
   Transform[] presentation;Vector3[] presentationAt;Quaternion[] presentationTurn;ValleyBicycle previousBike;AudioSource voice;Vector3 last;
   float age,phase,fatigue,hair,hairSpeed,hurt,relief,annoyed,cooldown;int health=100;
   bool wasGround=true,wasFall;
@@ -63,11 +70,29 @@ namespace ValleyCamcorder
    foreach(var side in new[]{-1,1}){Clone(side<0?"left_shoe":"right_shoe","shoe");Clone(side<0?"left_hand":"right_hand","hand_relaxed");}
    parts["shoe"].gameObject.SetActive(false);parts["hand"].gameObject.SetActive(false);parts["hand_relaxed"].gameObject.SetActive(false);
    voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;voice.spatialBlend=0;voice.volume=.62f;
-   foreach(var n in new[]{"exert","jump","hurt","fall","recover"})clips[n]=Resources.Load<AudioClip>("YunmiVoice/"+n);
+   foreach(var bank in recipe.voice.banks){
+    voiceBanks[bank.key]=bank;voiceAt[bank.key]=float.NegativeInfinity;voiceIndex[bank.key]=0;
+    clips[bank.key]=Array.ConvertAll(bank.clips,n=>Resources.Load<AudioClip>("YunmiVoice/"+n));
+   }
    presentation=new[]{player.Equipment.PresentationRoot,player.hands.left.frame,player.hands.right.frame};presentationAt=new Vector3[presentation.Length];presentationTurn=new Quaternion[presentation.Length];
   }
   Transform Clone(string key,string source){var t=Instantiate(parts[source],model);t.name=key;parts[key]=t;return t;}
-  void Say(string key){if(cooldown>0||!clips.TryGetValue(key,out var clip)||!clip)return;voice.PlayOneShot(clip);cooldown=key=="exert"?8:1.15f;}
+  public bool Say(string key){
+   if(!voiceBanks.TryGetValue(key,out var bank)||age-voiceAt[key]<bank.cooldown)return false;
+   if(cooldown>0&&bank.priority<3)return false;
+   if(voice.isPlaying&&bank.priority<=voicePriority)return false;
+   int index=voiceIndex[key]%bank.clips.Length;var clip=clips[key][index];if(!clip)return false;
+   voiceAt[key]=age;voiceIndex[key]++;LastVoiceTake=bank.clips[index];cooldown=.20f;voicePriority=bank.priority;
+   voice.Stop();voice.clip=clip;voice.volume=bank.volume;voice.Play();return true;
+  }
+  void BlinkStep(){
+   if(age>=blinkAt){
+    blinkStart=age;blinkSeed=unchecked(blinkSeed*1664525u+1013904223u);
+    var range=recipe.blink.interval;blinkAt=age+(range[0]+(range[1]-range[0])*(blinkSeed/4294967296f))*(fatigue>.65f?.85f:1);
+   }
+   var t=age-blinkStart;var b=recipe.blink;
+   blink=t<b.close?Mathf.SmoothStep(0,1,t/b.close):t<b.close+b.hold?1:t<b.close+b.hold+b.open?1-Mathf.SmoothStep(0,1,(t-b.close-b.hold)/b.open):0;
+  }
   void Bone(int i,Vector3 at,Quaternion rotation,Vector3? scale=null){bones[i].SetLocalPositionAndRotation(at,rotation);bones[i].localScale=scale??Vector3.one;}
   void Limb(int i,Vector3 a,Vector3 b,float length){Bone(i,a,Quaternion.FromToRotation(Vector3.down,b-a),new Vector3(1,(b-a).magnitude/length,1));}
   void Set(string key,Vector3 at,Quaternion rotation){var t=parts[key];t.SetLocalPositionAndRotation(at,rotation);t.localScale=Vector3.one;}
@@ -82,8 +107,12 @@ namespace ValleyCamcorder
   void Faces(Vector3 head,Quaternion turn,bool full){
    Set("head",head,turn);Set("hair",head,turn);
    foreach(var key in parts.Keys)if(key.StartsWith("face_",StringComparison.Ordinal))parts[key].gameObject.SetActive(false);
-   var face=ReviewExpression??(age%4.9f>4.76f?"blink":Expression);Set("face_"+face,head,turn);parts["face_"+face].gameObject.SetActive(full);
-   foreach(var key in new[]{"head","hair","ponytail","neck","arms"})parts[key].gameObject.SetActive(full);
+   var face=ReviewExpression??Expression;int frame=Mathf.Min(3,Mathf.FloorToInt(Mathf.Clamp01(BlinkAmount)*3+.5f));
+   var keyFace="face_"+face+(frame>0?"_blink"+frame:"");Set(keyFace,head,turn);parts[keyFace].gameObject.SetActive(full);
+   Set("body",Vector3.zero,Quaternion.identity);
+   foreach(var key in new[]{"body","hair","ponytail"})parts[key].gameObject.SetActive(full);
+   foreach(var key in new[]{"head","neck","arms"})parts[key].gameObject.SetActive(false);
+   parts["legs"].gameObject.SetActive(!full);
   }
   void LateUpdate(){
    if(!model||!player)return;
@@ -99,28 +128,28 @@ namespace ValleyCamcorder
    if(falling&&!wasFall)Say("fall");if(!falling&&wasFall){relief=2;Say("recover");}
    bool grounded=controller&&controller.isGrounded;if(wasGround&&!grounded&&!riding&&!player.Swimming&&velocity.y>1.2f)Say("jump");if(fatigue>.75f)Say("exert");
    Expression=hurt>0?"hurt":falling?"surprised":relief>0?"smile":annoyed>0?"angry":player.Underwater?"focused":fatigue>.62f?"tired":effort>.35f?"focused":"neutral";
-   health=player.Health;wasGround=grounded;wasFall=falling;
+   BlinkStep();health=player.Health;wasGround=grounded;wasFall=falling;
    model.SetPositionAndRotation(riding?bike.transform.position:player.transform.position-(ThirdPerson?Vector3.zero:player.transform.forward*.14f),riding?Quaternion.LookRotation(bike.Forward,bike.transform.up):player.transform.rotation);
    var run=Mathf.InverseLerp(2.8f,5,speed);var stride=riding?0:Mathf.Min(.58f,speed*.12f);var wave=Mathf.Sin(phase);
    var duck=player.Prone?.47f:controller&&controller.height<1.2f?.24f:0;
    var idle=!riding&&!falling?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,1.1f,speed)):0;
-   var hip=new Vector3(-.009f*idle,.84f-duck+Mathf.Abs(wave)*stride*.028f+Mathf.Sin(age*1.9f)*.0015f,-.004f*idle);
+   var hip=new Vector3(-.014f*idle,.84f-.012f*idle-duck+Mathf.Abs(wave)*stride*.028f+Mathf.Sin(age*1.9f)*.0015f,-.006f*idle);
    if(riding)hip=model.InverseTransformPoint(bike.visualRider.HipCenter);
    var upperTurn=riding?Quaternion.Euler(bike.visualRider.PoseData.Lean*Mathf.Rad2Deg,0,0):Quaternion.Euler(-4*run,0,falling?17:wave*stride*1.4f-.69f*idle);
    Bone(0,hip,Quaternion.identity);Bone(1,hip,upperTurn);
    var head=hip+upperTurn*new Vector3(0,.58f,.008f);var headTurn=upperTurn*Quaternion.Euler(-2*run,0,hurt>.2f?-2.3f:Mathf.Sin(age*.73f)*.46f);Bone(2,head,headTurn);
    for(int side=-1;side<=1;side+=2){
     int u=side<0?3:5,l=u+1,t=side<0?7:9,s=t+1;var prefix=side<0?"left":"right";var a=phase+(side>0?Mathf.PI:0);var step=Mathf.Sin(a);
-    var foot=riding?model.InverseTransformPoint(side<0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):new Vector3(side*.09f,.012f+(grounded?Mathf.Max(0,step)*stride*.24f:.09f),Mathf.Cos(a)*stride*.5f+.035f-side*.016f*idle);
+    var foot=riding?model.InverseTransformPoint(side<0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):new Vector3(side*(.09f+.008f*idle),.003f+(grounded?Mathf.Max(0,step)*stride*.24f:.09f),Mathf.Cos(a)*stride*.5f+.035f-side*.016f*idle);
     var h=hip+Vector3.right*(side*.09f);var ankle=foot+Vector3.up*.104f;var knee=ValleyBicycleRider.Knee(h,ankle,new Vector3(side*.12f,0,1),.39f,.34f);
     Limb(t,h,knee,.39f);Limb(s,knee,ankle,.34f);Set(prefix+"_shoe",foot,Quaternion.Euler(riding?0:-Mathf.Max(0,-step)*stride*7,side*3.72f*idle,0));
     var shoulder=hip+upperTurn*new Vector3(side*.16f,.325f,0);
-    var wrist=hip+new Vector3(side*(.195f+Mathf.Sin(age*.9f)*.0015f),-.205f+side*.008f*idle,.019f-Mathf.Sin(a)*stride*.53f-side*.005f*idle);
+    var wrist=hip+new Vector3(side*(.188f+Mathf.Sin(age*.9f)*.0015f),-.207f+side*.006f*idle,.006f-Mathf.Sin(a)*stride*.53f-side*.012f*idle);
     var liveHand=side<0?player.hands.left:player.hands.right;
     if(ThirdPerson&&(player.Equipment.Visible||riding)&&!falling&&liveHand.model.gameObject.activeInHierarchy)wrist=model.InverseTransformPoint(liveHand.frame.position);
     else if(riding)wrist=model.InverseTransformPoint(bike.Steered(new Vector3(-side*.239f,1.015f,.278f)));
     var elbow=ValleyBicycleRider.Knee(shoulder,wrist,new Vector3(side*.10f,-.08f,-.90f),.285f,.27f);Limb(u,shoulder,elbow,.285f);Limb(l,elbow,wrist,.27f);
-    Hand(side,wrist,Quaternion.Euler(0,side*18,-side*2));parts[prefix+"_hand"].gameObject.SetActive(ThirdPerson);
+    Hand(side,wrist,Quaternion.FromToRotation(Vector3.down,(wrist-elbow).normalized)*Quaternion.Euler(0,side*18,-side*2));parts[prefix+"_hand"].gameObject.SetActive(ThirdPerson);
    }
    Tail(head,headTurn,speed);Faces(head,headTurn,ThirdPerson);
    if(riding&&previousBike!=bike){previousBike=bike;bike.visualRider.UseYunmiBody();}

@@ -1,0 +1,38 @@
+{
+  "revision": 4,
+  "reference": "19 supplied Yunmi drawings",
+  "outfit": "white short-sleeve tee, blue shorts, green/cream sneakers",
+  "expressions": 18,
+  "eyelidStages": 4,
+  "blink": {
+    "interval": [
+      2.9,
+      5.1
+    ],
+    "close": 0.065,
+    "hold": 0.035,
+    "open": 0.105
+  },
+  "voices": {
+    "engine": "Supertonic 3",
+    "preset": "F3",
+    "takes": 15,
+    "variantsPerEvent": 3
+  },
+  "verification": {
+    "automatedTests": 31,
+    "unityLiveAssertions": 40,
+    "webgl": "passed, no GPU or page errors",
+    "poses": [
+      "idle",
+      "run",
+      "weapon contact",
+      "bicycle mount",
+      "pedal",
+      "dismount",
+      "ragdoll"
+    ],
+    "editableBlender": "reopened successfully; body 15 joints, hand 16 joints, packed drawing references"
+  },
+  "screenshots": "Actual model renders and game captures; no painted replacement assets."
+}

@@ -9,7 +9,7 @@ function vertices(key){return V.blenderAssets.get("yunmi_"+key).parts.flatMap(p=
 test("The actual shirt opening leaves a visible neck beneath the reference jaw",()=>{
  const rig=V.blenderAssets.get("yunmi_shirt").anchors.rig;
  const chin=Math.min(...vertices("head").map(v=>v[1]))+rig[2].at[1];
- const collar=vertices("shirt").filter(v=>Math.abs(v[0])<.04&&Math.abs(v[2])<.065&&v[1]>1.12);
+ const collar=vertices("shirt").filter(v=>Math.abs(v[0])<.055&&Math.abs(v[2])>.080&&v[1]>1.12);
  const opening=Math.max(...collar.map(v=>v[1]));
  assert(chin-opening>.045&&chin-opening<.085,"45–85 mm of the neck remains visible");
  const recipe=JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyYunmi/Character.json")));

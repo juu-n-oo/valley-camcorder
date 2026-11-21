@@ -499,7 +499,7 @@ globalThis.Valley = (() => {
                    clamp(.12+rim*.50+spec*.58,.10,.90)*uColor.a);return;
       }
       if(uMaterial==54){pixel=vec4(c,1);return;}\n      if(uMaterial==52 || uMaterial==55){
-        c*=mix(.92,1.0,smoothstep(.11,.15,dot(n,light)));
+        c*=mix(.96,1.0,smoothstep(-.45,.55,dot(n,light)));
         float ink=1.0-smoothstep(.010,.038,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.52);
         pixel=vec4(c,1);return;
       }
