@@ -206,6 +206,15 @@ namespace ValleyCamcorder
                 forearm.gameObject.SetActive(active);
             }
 
+            internal void FullBodyPose(Vector3 wrist,Vector3 forward,Vector3 palmUp,float grasp,float dt)
+            {
+                frame.SetPositionAndRotation(wrist,Quaternion.LookRotation(forward,Vector3.ProjectOnPlane(palmUp,forward)));
+                BendFingers(grasp,-1,null,dt);
+                frame.gameObject.SetActive(true);model.gameObject.SetActive(true);
+                upper.gameObject.SetActive(false);forearm.gameObject.SetActive(false);
+                if(viewArm)viewArm.gameObject.SetActive(false);
+            }
+
             void BendFingers(float grasp,float trigger,ValleyHandContact? held,float dt)
             {
                 closing=Mathf.SmoothDamp(closing,grasp,ref closingSpeed,.061f,15,dt);

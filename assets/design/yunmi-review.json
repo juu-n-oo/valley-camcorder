@@ -1,38 +1,83 @@
 {
-  "revision": 4,
-  "reference": "19 supplied Yunmi drawings",
-  "outfit": "white short-sleeve tee, blue shorts, green/cream sneakers",
-  "expressions": 18,
-  "eyelidStages": 4,
-  "blink": {
-    "interval": [
-      2.9,
-      5.1
+  "revision": 5,
+  "sourceFbxSha256": "f2a8e1b12f02680db44f9c65cc5b682e141a529d2b012dff1c2c2ae5287cb801",
+  "sourceOriginalTriangles": 1873021,
+  "face": {
+    "nose": false,
+    "width": 0.29,
+    "eyeCenters": [
+      [
+        -0.066,
+        0.01
+      ],
+      [
+        0.066,
+        0.01
+      ]
     ],
-    "close": 0.065,
-    "hold": 0.035,
-    "open": 0.105
+    "eyeWidth": 0.09,
+    "eyeHeight": 0.035,
+    "interocularDistance": 0.132,
+    "innerGap": 0.042,
+    "gapToEyeWidthRatio": 0.4666667,
+    "pupilWidth": 0.022,
+    "eyeLineHeight": 1.51,
+    "mouthCenter": [
+      0,
+      -0.076
+    ],
+    "gazeMaxX": 0.008,
+    "gazeMaxY": 0.0035
   },
-  "voices": {
-    "engine": "Supertonic 3",
-    "preset": "F3",
-    "takes": 15,
-    "variantsPerEvent": 3
+  "rig": {
+    "bodyDeformBones": 27,
+    "bodyControls": 9,
+    "fingerBonesPerHand": 16,
+    "shapeKeys": 40,
+    "actions": [
+      "Fall",
+      "Idle",
+      "Idle fingers L",
+      "Idle fingers R",
+      "Jump",
+      "Laugh",
+      "Run",
+      "Surprise",
+      "Surprise fingers L",
+      "Surprise fingers R",
+      "Think",
+      "Walk",
+      "Wave",
+      "Wave fingers L",
+      "Wave fingers R"
+    ]
   },
   "verification": {
-    "automatedTests": 31,
-    "unityLiveAssertions": 40,
-    "webgl": "passed, no GPU or page errors",
-    "poses": [
-      "idle",
-      "run",
-      "weapon contact",
-      "bicycle mount",
-      "pedal",
-      "dismount",
-      "ragdoll"
+    "unitTests": 50,
+    "unityLiveAssertions": 43,
+    "webExpressions": 18,
+    "webGestures": [
+      "wave",
+      "think",
+      "surprise"
     ],
-    "editableBlender": "reopened successfully; body 15 joints, hand 16 joints, packed drawing references"
+    "webGpuErrors": 0,
+    "weaponWristAndBicycleMountDismount": "passed",
+    "sourceReload": "passed; 15 actions and 40 shape keys retained"
   },
-  "screenshots": "Actual model renders and game captures; no painted replacement assets."
+  "assetHashes": {
+    "blender/yunmi-player.blend": "64e86db83a1653a05fc8693ce2edae269046f75168fd9a37f3916bda240a141e",
+    "blender/yunmi-player.fbx": "09469bc2947728ec1201a8cb6d6068e06d497f6b1c6cb5f19f1f3e8557f29378",
+    "blender/yunmi-reference.blend": "84526d5ab5d94156f41c569686fa866482f360a34ea2e6be8cb402196b885b95",
+    "yunmi-models.js": "fc1db6323971702ce68cc4a73c5222e7508aac1fc4fb64fab7b75e5e0f844d5d",
+    "unity/Assets/Valley/Resources/ValleyYunmi/Character.json": "bd5dc590d70d0fee07d1476629976b831fdabcd82c6dc4ba1e40467ffba6ca4d",
+    "unity/Assets/Valley/Resources/ValleyYunmi/Meshes.valleymesh": "973de77881cb4138801b83b73457372c3365bfa7fa57bf91b8d48a4e7d33b06e"
+  },
+  "previews": [
+    "yunmi-summer.png",
+    "yunmi-expressions.png",
+    "yunmi-wave.gif",
+    "yunmi-blink.gif",
+    "yunmi-before-after.png"
+  ]
 }

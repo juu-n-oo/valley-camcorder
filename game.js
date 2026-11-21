@@ -62,7 +62,7 @@
   const heldKeys = new Set([...movementKeys,"ShiftLeft","ShiftRight",...controlKeys]);
   const defaultStepBanks = {rock:"outdoorStone",wood:"outdoorWood",dirt:"dirtLeaf"};
   const postures = {
-    standing: {height:1.43,speed:2.75,bob:.037,step:.91,noise:1},
+    standing: {height:1.51,speed:2.75,bob:.037,step:.91,noise:1},
     crouched: {height:.75,speed:1.44,bob:.023,step:.69,noise:.64},
     prone: {height:.39,speed:.82,bob:.012,step:.52,noise:.38},
     seated: {height:1.13,bob:.007}
@@ -1855,6 +1855,7 @@
     }
     if(death || knockdown || bicycle?.ragdoll && bicycle.ragdoll.age<3.2) return;
     if(e.code==="KeyV"&&!e.repeat){avatar.thirdPerson=!avatar.thirdPerson;return;}
+    if(e.code==="KeyG"&&!e.repeat){avatar.perform("wave");return;}
     if(e.code==="KeyF" && bicycle && (bicycle.riding || bicycle.near(player))) {
       e.preventDefault();
       if(!e.repeat){

@@ -1,0 +1,93 @@
+{
+  "revision": 5,
+  "input": "F:\\김원준 문서\\드로\\me\\서윤미\\윤미\\윤미현재\\tripo_convert_b67f048e-08bd-4891-a4cd-4f16c1c93789\\tripo_convert_b67f048e-08bd-4891-a4cd-4f16c1c93789.fbx",
+  "sha256": "f2a8e1b12f02680db44f9c65cc5b682e141a529d2b012dff1c2c2ae5287cb801",
+  "inputVertices": 936495,
+  "inputTriangles": 1873021,
+  "workingVertices": 51492,
+  "workingTriangles": 103016,
+  "normalizationScale": 1.715815983044508,
+  "height": 1.68,
+  "sourceCoordinateSystem": "FBX +Z up / -Y forward; rotated 180 degrees around Blender Z",
+  "outfit": "white short-sleeved T-shirt, blue shorts, green/cream sneakers",
+  "face": {
+    "nose": false,
+    "width": 0.29,
+    "eyeCenters": [
+      [
+        -0.066,
+        0.01
+      ],
+      [
+        0.066,
+        0.01
+      ]
+    ],
+    "eyeWidth": 0.09,
+    "eyeHeight": 0.035,
+    "interocularDistance": 0.132,
+    "innerGap": 0.042,
+    "gapToEyeWidthRatio": 0.4666667,
+    "pupilWidth": 0.022,
+    "eyeLineHeight": 1.51,
+    "mouthCenter": [
+      0,
+      -0.076
+    ],
+    "gazeMaxX": 0.008,
+    "gazeMaxY": 0.0035
+  },
+  "skeleton": {
+    "hips": [
+      0,
+      0.906,
+      0
+    ],
+    "chest": [
+      0,
+      1.185,
+      0
+    ],
+    "head": [
+      0,
+      1.5,
+      -0.007
+    ],
+    "shoulder": [
+      0.146,
+      1.265,
+      0
+    ],
+    "elbow": [
+      0.146,
+      1.015,
+      0
+    ],
+    "wrist": [
+      0.146,
+      0.78,
+      0
+    ],
+    "hip": [
+      0.07,
+      0.906,
+      0
+    ],
+    "knee": [
+      0.07,
+      0.514,
+      0
+    ],
+    "ankle": [
+      0.07,
+      0.114,
+      0
+    ]
+  },
+  "designNotes": [
+    "No sculpted or drawn nose",
+    "Symmetric eye anchors, shared gaze target and bounded pupils",
+    "Keep FBX scalp and ponytail silhouette",
+    "Repair fused details; retain source as a separate packed reference"
+  ]
+}

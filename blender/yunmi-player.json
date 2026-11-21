@@ -1,14 +1,178 @@
 {
-  "revision": 4,
+  "revision": 5,
   "height": 1.68,
-  "reference": "2.png, yunmisoft.png, yunmisoft2-1.png and supplied expression sheets",
+  "source": {
+    "revision": 5,
+    "input": "F:\\김원준 문서\\드로\\me\\서윤미\\윤미\\윤미현재\\tripo_convert_b67f048e-08bd-4891-a4cd-4f16c1c93789\\tripo_convert_b67f048e-08bd-4891-a4cd-4f16c1c93789.fbx",
+    "sha256": "f2a8e1b12f02680db44f9c65cc5b682e141a529d2b012dff1c2c2ae5287cb801",
+    "inputVertices": 936495,
+    "inputTriangles": 1873021,
+    "workingVertices": 51492,
+    "workingTriangles": 103016,
+    "normalizationScale": 1.715815983044508,
+    "height": 1.68,
+    "sourceCoordinateSystem": "FBX +Z up / -Y forward; rotated 180 degrees around Blender Z",
+    "outfit": "white short-sleeved T-shirt, blue shorts, green/cream sneakers",
+    "face": {
+      "nose": false,
+      "width": 0.29,
+      "eyeCenters": [
+        [
+          -0.066,
+          0.01
+        ],
+        [
+          0.066,
+          0.01
+        ]
+      ],
+      "eyeWidth": 0.09,
+      "eyeHeight": 0.035,
+      "interocularDistance": 0.132,
+      "innerGap": 0.042,
+      "gapToEyeWidthRatio": 0.4666667,
+      "pupilWidth": 0.022,
+      "eyeLineHeight": 1.51,
+      "mouthCenter": [
+        0,
+        -0.076
+      ],
+      "gazeMaxX": 0.008,
+      "gazeMaxY": 0.0035
+    },
+    "skeleton": {
+      "hips": [
+        0,
+        0.906,
+        0
+      ],
+      "chest": [
+        0,
+        1.185,
+        0
+      ],
+      "head": [
+        0,
+        1.5,
+        -0.007
+      ],
+      "shoulder": [
+        0.146,
+        1.265,
+        0
+      ],
+      "elbow": [
+        0.146,
+        1.015,
+        0
+      ],
+      "wrist": [
+        0.146,
+        0.78,
+        0
+      ],
+      "hip": [
+        0.07,
+        0.906,
+        0
+      ],
+      "knee": [
+        0.07,
+        0.514,
+        0
+      ],
+      "ankle": [
+        0.07,
+        0.114,
+        0
+      ]
+    },
+    "designNotes": [
+      "No sculpted or drawn nose",
+      "Symmetric eye anchors, shared gaze target and bounded pupils",
+      "Keep FBX scalp and ponytail silhouette",
+      "Repair fused details; retain source as a separate packed reference"
+    ],
+    "surfaceAudit": {
+      "retainedHairTriangles": 5750,
+      "retainedTailTriangles": 15387,
+      "referenceArmSamples": 2587,
+      "sampledArmProfile": [
+        [
+          1.245,
+          0.024542592465877533,
+          0.03500000014901161
+        ],
+        [
+          1.21,
+          0.027669746428728104,
+          0.03500000014901161
+        ],
+        [
+          1.155,
+          0.027528420090675354,
+          0.03500000014901161
+        ],
+        [
+          1.08,
+          0.02942589297890663,
+          0.03325764462351799
+        ],
+        [
+          1.03,
+          0.026868339627981186,
+          0.028417512774467468
+        ],
+        [
+          1.015,
+          0.02762185037136078,
+          0.02933616191148758
+        ],
+        [
+          0.99,
+          0.030230779200792313,
+          0.03197624906897545
+        ],
+        [
+          0.945,
+          0.03224572911858559,
+          0.03139534592628479
+        ],
+        [
+          0.895,
+          0.028454255312681198,
+          0.028340745717287064
+        ],
+        [
+          0.855,
+          0.025204002857208252,
+          0.0247981995344162
+        ],
+        [
+          0.815,
+          0.022,
+          0.022
+        ],
+        [
+          0.78,
+          0.0205,
+          0.0205
+        ],
+        [
+          0.768,
+          0.02,
+          0.02
+        ]
+      ]
+    }
+  },
   "outfit": {
-    "top": "white short sleeve T-shirt",
+    "top": "white short-sleeve T-shirt",
     "bottom": "blue shorts",
-    "shoes": "green and cream low-top sneakers, original three strips"
+    "shoes": "green/cream sneakers"
   },
   "bodyRig": {
-    "bones": 15,
+    "bones": 27,
     "continuous": [
       "body",
       "shirt",
@@ -20,7 +184,11 @@
       "Walk",
       "Run",
       "Jump",
-      "Fall"
+      "Fall",
+      "Wave",
+      "Think",
+      "Surprise",
+      "Laugh"
     ]
   },
   "rig": [
@@ -28,134 +196,262 @@
       "name": "Hips",
       "at": [
         0,
-        0.84,
+        0.906,
         0
-      ]
+      ],
+      "parent": null
     },
     {
       "name": "Chest",
       "at": [
         0,
-        0.84,
+        1.185,
         0
-      ]
+      ],
+      "parent": 15
     },
     {
       "name": "Head",
       "at": [
         0,
-        1.42,
-        -0.008
-      ]
+        1.5,
+        -0.007
+      ],
+      "parent": 16
     },
     {
       "name": "LeftUpper",
       "at": [
-        -0.16,
-        1.165,
+        -0.146,
+        1.265,
         0
-      ]
+      ],
+      "parent": 17
     },
     {
       "name": "LeftForearm",
       "at": [
-        -0.16,
-        0.88,
+        -0.146,
+        1.015,
         0
-      ]
+      ],
+      "parent": 3
     },
     {
       "name": "RightUpper",
       "at": [
-        0.16,
-        1.165,
+        0.146,
+        1.265,
         0
-      ]
+      ],
+      "parent": 18
     },
     {
       "name": "RightForearm",
       "at": [
-        0.16,
-        0.88,
+        0.146,
+        1.015,
         0
-      ]
+      ],
+      "parent": 5
     },
     {
       "name": "LeftThigh",
       "at": [
-        -0.09,
-        0.84,
+        -0.07,
+        0.906,
         0
-      ]
+      ],
+      "parent": 0
     },
     {
       "name": "LeftShin",
       "at": [
-        -0.09,
-        0.45,
+        -0.07,
+        0.514,
         0
-      ]
+      ],
+      "parent": 7
     },
     {
       "name": "RightThigh",
       "at": [
-        0.09,
-        0.84,
+        0.07,
+        0.906,
         0
-      ]
+      ],
+      "parent": 0
     },
     {
       "name": "RightShin",
       "at": [
-        0.09,
-        0.45,
+        0.07,
+        0.514,
         0
-      ]
+      ],
+      "parent": 9
     },
     {
       "name": "Ponytail0",
       "at": [
         0,
-        1.315,
-        0.155
-      ]
+        1.38,
+        0.12
+      ],
+      "parent": 2
     },
     {
       "name": "Ponytail1",
       "at": [
         0,
-        1.175,
-        0.155
-      ]
+        1.2,
+        0.15
+      ],
+      "parent": 11
     },
     {
       "name": "Ponytail2",
       "at": [
         0,
-        1.035,
-        0.155
-      ]
+        1.02,
+        0.17
+      ],
+      "parent": 12
     },
     {
       "name": "Ponytail3",
       "at": [
         0,
-        0.925,
-        0.155
-      ]
+        0.85,
+        0.15
+      ],
+      "parent": 13
+    },
+    {
+      "name": "Spine",
+      "at": [
+        0,
+        1.055,
+        0
+      ],
+      "parent": 0
+    },
+    {
+      "name": "Neck",
+      "at": [
+        0,
+        1.305,
+        0
+      ],
+      "parent": 1
+    },
+    {
+      "name": "LeftClavicle",
+      "at": [
+        -0.07,
+        1.248,
+        0
+      ],
+      "parent": 1
+    },
+    {
+      "name": "RightClavicle",
+      "at": [
+        0.07,
+        1.248,
+        0
+      ],
+      "parent": 1
+    },
+    {
+      "name": "LeftFoot",
+      "at": [
+        -0.07,
+        0.114,
+        0
+      ],
+      "parent": 8
+    },
+    {
+      "name": "RightFoot",
+      "at": [
+        0.07,
+        0.114,
+        0
+      ],
+      "parent": 10
+    },
+    {
+      "name": "LeftToe",
+      "at": [
+        -0.07,
+        0.04,
+        -0.12
+      ],
+      "parent": 19
+    },
+    {
+      "name": "RightToe",
+      "at": [
+        0.07,
+        0.04,
+        -0.12
+      ],
+      "parent": 20
+    },
+    {
+      "name": "LeftForearmTwist",
+      "at": [
+        -0.146,
+        0.8975,
+        0
+      ],
+      "parent": 4
+    },
+    {
+      "name": "RightForearmTwist",
+      "at": [
+        0.146,
+        0.8975,
+        0
+      ],
+      "parent": 6
+    },
+    {
+      "name": "LeftShinTwist",
+      "at": [
+        -0.07,
+        0.314,
+        0
+      ],
+      "parent": 8
+    },
+    {
+      "name": "RightShinTwist",
+      "at": [
+        0.07,
+        0.314,
+        0
+      ],
+      "parent": 10
     }
   ],
   "parts": [
+    "yunmi_hair",
+    "yunmi_ponytail",
     "yunmi_arms",
     "yunmi_legs",
-    "yunmi_shirt",
-    "yunmi_shorts",
-    "yunmi_shoe",
     "yunmi_neck",
     "yunmi_head",
     "yunmi_body",
-    "yunmi_hair",
-    "yunmi_ponytail",
+    "yunmi_shirt",
+    "yunmi_shorts",
+    "yunmi_shoe",
+    "yunmi_hand",
+    "yunmi_hand_relaxed",
+    "yunmi_sleeve",
+    "yunmi_sleeve_upper",
+    "yunmi_sleeve_forearm",
     "yunmi_face_neutral",
     "yunmi_face_neutral_blink1",
     "yunmi_face_neutral_blink2",
@@ -227,12 +523,7 @@
     "yunmi_face_delighted",
     "yunmi_face_delighted_blink1",
     "yunmi_face_delighted_blink2",
-    "yunmi_face_delighted_blink3",
-    "yunmi_hand",
-    "yunmi_hand_relaxed",
-    "yunmi_sleeve",
-    "yunmi_sleeve_upper",
-    "yunmi_sleeve_forearm"
+    "yunmi_face_delighted_blink3"
   ],
   "expressions": [
     "neutral",
@@ -258,5 +549,130 @@
     "wristToMiddleTip": 0.17,
     "palmWidth": 0.082,
     "fingerPadDiameter": 0.0186
+  },
+  "face": {
+    "landmarks": {
+      "nose": false,
+      "width": 0.29,
+      "eyeCenters": [
+        [
+          -0.066,
+          0.01
+        ],
+        [
+          0.066,
+          0.01
+        ]
+      ],
+      "eyeWidth": 0.09,
+      "eyeHeight": 0.035,
+      "interocularDistance": 0.132,
+      "innerGap": 0.042,
+      "gapToEyeWidthRatio": 0.4666667,
+      "pupilWidth": 0.022,
+      "eyeLineHeight": 1.51,
+      "mouthCenter": [
+        0,
+        -0.076
+      ],
+      "gazeMaxX": 0.008,
+      "gazeMaxY": 0.0035
+    },
+    "vertices": 2247,
+    "ranges": {
+      "eye_left_white": [
+        0,
+        297
+      ],
+      "eye_left_upper": [
+        297,
+        363
+      ],
+      "eye_left_lower": [
+        363,
+        429
+      ],
+      "pupil_left": [
+        429,
+        495
+      ],
+      "brow_left": [
+        495,
+        561
+      ],
+      "crease_left": [
+        561,
+        579
+      ],
+      "blush_left_0": [
+        579,
+        583
+      ],
+      "blush_left_1": [
+        583,
+        587
+      ],
+      "blush_left_2": [
+        587,
+        591
+      ],
+      "eye_right_white": [
+        591,
+        888
+      ],
+      "eye_right_upper": [
+        888,
+        954
+      ],
+      "eye_right_lower": [
+        954,
+        1020
+      ],
+      "pupil_right": [
+        1020,
+        1086
+      ],
+      "brow_right": [
+        1086,
+        1152
+      ],
+      "crease_right": [
+        1152,
+        1170
+      ],
+      "blush_right_0": [
+        1170,
+        1174
+      ],
+      "blush_right_1": [
+        1174,
+        1178
+      ],
+      "blush_right_2": [
+        1178,
+        1182
+      ],
+      "mouth_inside": [
+        1182,
+        1721
+      ],
+      "mouth_upper": [
+        1721,
+        1819
+      ],
+      "mouth_lower": [
+        1819,
+        1917
+      ],
+      "teeth": [
+        1917,
+        2082
+      ],
+      "tongue": [
+        2082,
+        2247
+      ]
+    },
+    "interpolation": "continuous fixed-topology eye/lip/brow morphs"
   }
 }

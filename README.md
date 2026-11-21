@@ -117,7 +117,13 @@ Ctrl을 누른 채 Z를 두 번 누르면 엎드렸다가 쪼그린 자세로 �
 
 Blender 원본은 [valley-assets.blend](blender/valley-assets.blend)에 있습니다. 2001년 8월 18일과 26일 촬영 영상에서 운영담 암벽의 균열과 숲 경계, 자갈톱과 수면 색을 참고했습니다. 계곡과 건축 마감 재질, 숙소 시설물, 조립한 소나타, 야영 식기, 16관절 1인칭 손을 컬렉션별로 확인할 수 있습니다. 영상은 풍경을 참고한 자료로 사용했습니다.
 
-윤미는 `blender --background --python blender/yunmi-player.py`로 다시 생성합니다. 연속된 여름 의상 메시와 편집 가능한 전신 리그, Idle/Walk/Run/Jump/Fall 클립은 `blender/yunmi-player.blend` 및 `blender/yunmi-player.fbx`, 16관절 손 리그는 `blender/yunmi-hand-right.fbx`에 있습니다. `node tools/unity/yunmi-export.cjs`와 `node tools/unity/gear-export.cjs`로 Unity에 반영합니다. 관절 가중치는 웹과 Unity의 동일한 정점 순서로 내보냅니다. 의상 패턴과 피부·얼굴·운동화 생성 코드는 각각 `blender/yunmi-shirt.py`, `yunmi-body.py`, `yunmi-portrait.py`, `yunmi-sneakers.py`에 있습니다. 음성 재생성은 `python tools/yunmi-voice.py --model-dir <Supertonic-3 캐시> --deps <supertonic 패키지 경로>`로 실행합니다. 모델은 별도로 받으며 저장소에는 생성된 WAV와 모델 버전·문구·시드·해시를 담은 `assets/audio/yunmi/Manifest.json`만 포함합니다. 실제 장면 검증은 `--valley-yunmi-review <결과 폴더>` 옵션으로 실행하며 전신·얼굴·표정·1인칭·무기 파지·탑승·전도 화면을 저장합니다.
+윤미 확인 자료: [전신과 몸짓](assets/design/yunmi-summer.png), [18가지 표정](assets/design/yunmi-expressions.png), [손 인사 애니메이션](assets/design/yunmi-wave.gif), [눈 깜빡임](assets/design/yunmi-blink.gif), [제공 FBX와 비교](assets/design/yunmi-before-after.png).
+
+윤미의 전신 원본은 [yunmi-player.blend](blender/yunmi-player.blend), 교환용 파일은 [yunmi-player.fbx](blender/yunmi-player.fbx)입니다. 제공된 Tripo FBX는 뼈대가 없는 약 187만 삼각형의 단일 메시였으므로, [보존한 FBX 참조](blender/yunmi-reference.blend)의 비율과 두피·포니테일 표면을 사용해 변형 메시를 다시 구성했습니다. 얼굴과 손의 뭉개진 디테일은 원화에 맞춰 교체했습니다. 코의 돌출과 코 선을 모두 없앴고, 눈 중심 간격 132mm·한쪽 눈 폭 90mm·안쪽 간격 42mm를 [랜드마크](blender/yunmi-landmarks.json)에 기록했습니다.
+
+몸 27개 변형 뼈와 양손 각각 16개 관절, 별도 IK 제어 뼈 9개를 편집할 수 있습니다. 몸에는 Idle/Walk/Run/Jump/Fall/Wave/Think/Surprise/Laugh, 손에는 Idle/Wave/Surprise 액션이 있습니다. 얼굴은 2,247개의 공통 정점에 18개 표정의 열림·깜빡임 모프와 시선·좌우 눈 제어를 사용합니다. 게임과 Unity 모두 같은 모프를 연속 보간하며, 손짓에는 실제 손가락 관절을 사용합니다. V는 시점 전환, G는 인사입니다. 맨손 상태의 3인칭에서 인사 손동작을 확인할 수 있습니다.
+
+`blender --background --python-exit-code 1 --python blender/yunmi-player.py`로 재생성하고 `node tools/unity/yunmi-export.cjs`로 Unity 메시·관절 가중치·얼굴 모프를 갱신합니다. 피부, 앞머리, 얼굴은 각각 `blender/yunmi-fbx-body.py`, `yunmi-fbx-fringe.py`, `yunmi-facial-rig.py`에 있습니다. 음성 재생성은 `python tools/yunmi-voice.py --model-dir <Supertonic-3 캐시> --deps <supertonic 패키지 경로>`로 실행합니다. 모델은 별도로 받으며 저장소에는 생성된 WAV와 모델 버전·문구·시드·해시를 담은 `assets/audio/yunmi/Manifest.json`만 포함합니다. 실제 장면 검증은 `--valley-yunmi-review <결과 폴더>` 옵션으로 실행하며 전신·얼굴·표정·1인칭·무기 파지·탑승·전도 화면을 저장합니다.
 
 자전거 탑승·출발·주행·하차의 편집 가능한 타임라인은 `blender/yunmi-bicycle-motion.blend`에 있습니다. `blender --background --python blender/yunmi-bicycle-motion.py`가 참고 포즈와 Blender 프리뷰를 만들고 웹·Unity의 공통 접촉점 데이터를 내보냅니다. `blender/bicycle-reference-motion.json`에 영상 구간과 보정값을 기록했습니다. 7~11초의 탑승, 1분 27~39초의 주행, 3분 25~28초의 정지, 6분 58초~7분 3초의 하차를 참고한 수작업 리타기팅이며 모션 캡처 데이터는 아닙니다. 3분 28초의 전도는 일반 하차에서 제외했고, 수풀에 가려진 하차 일부는 낮은 프레임을 넘는 동작으로 보완했습니다.
 

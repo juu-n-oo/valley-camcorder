@@ -9,7 +9,7 @@ test("Continuous summer outfit and all eighteen drawing expressions reach both r
  const exported=new Set(recipe.parts.map(p=>p.name));
  for(const name of ["shirt","shorts","body","legs","arms","neck","head","hair","shoe","hand","ponytail",
   ...["neutral","focused","tired","hurt","surprised","smile","angry","blink","smirk","laugh","worried","side_eye","disgust","embarrassed","exasperated","wink","proud","delighted"].map(n=>"face_"+n)]){
-  const asset=V.blenderAssets.get("yunmi_"+name);assert(asset.parts.length>0,name);assert(exported.has(name),name);
+  const asset=V.blenderAssets.get("yunmi_"+name);assert(asset.parts.length>0,name);assert(exported.has(name)||name.startsWith("face_")&&recipe.facial.poses.some(p=>p.name===name.slice(5)),name);
   for(const p of asset.parts){assert(p.shape.vertices.every(Number.isFinite));assert(p.shape.indices.every(i=>i<p.shape.vertices.length/11));}
  }
  assert(fs.readFileSync(path.join(root,"blender/yunmi-hand-right.fbx")).equals(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyHands/yunmi-hand-right.fbx"))));
@@ -24,7 +24,7 @@ test("Compact Yunmi fingers contact the miniature with limited hinges and bounde
   joint.angles.forEach((angle,j)=>assert(angle<=.061&&angle>=-(i===4?[52,74,74]:[88,102,78])[j]*Math.PI/180-1e-6));});
  for(const part of out)assert(part.palette.every(Number.isFinite));
 });
-function player(){return {x:0,z:0,feet:0,viewBase:0,eyeHeight:1.43,yaw:0,pitch:0,health:100,grounded:true,vx:0,vy:0,vz:0,prone:false,swim:{active:false,diving:false}};}
+function player(){return {x:0,z:0,feet:0,viewBase:0,eyeHeight:1.51,yaw:0,pitch:0,health:100,grounded:true,vx:0,vy:0,vz:0,prone:false,swim:{active:false,diving:false}};}
 test("First person has torso, legs and shoes; third person adds the complete character",()=>{
  const y=new V.Yunmi(renderer),p=player();y.update(1/60,p,null,false);
  const first=y.render(p,null,false);assert(first.length>=5);assert(!first.some(r=>y.models.body.includes(r.mesh)));
@@ -66,5 +66,5 @@ test("Third-person forearms end at the articulated weapon wrists",()=>{
  const y=new V.Yunmi(renderer),p=player();y.thirdPerson=true;y.weaponArms=true;
  y.weaponWrists={"-1":[-.21,1.14,-.40],"1":[.21,1.14,-.40]};
  y.render(p,null,false);
- for(const side of [-1,1]){const end=V.point(y.jointMatrices[side<0?4:6],[0,-.27,0]);assert(Math.hypot(...V.minus(end,y.weaponWrists[side]))<.0001);}
+ for(const side of [-1,1]){const end=V.point(y.jointMatrices[side<0?4:6],[0,-.235,0]);assert(Math.hypot(...V.minus(end,y.weaponWrists[side]))<.0001);}
 });

@@ -71,7 +71,7 @@ namespace ValleyCamcorder
         {
             if(!StandingPoint(bicycleExitAt,out var foot,Bicycle.visualRider.HitTarget)){Bicycle.CancelDismount();Prompt="NEED ROOM BESIDE THE BICYCLE";return true;}
             var bike=Bicycle;Bicycle=null;bike.Dismount();Warp(foot,yaw,pitch);
-            body.enabled=true;stance=1.43f;view.transform.localPosition=Vector3.up*stance;last=foot;
+            body.enabled=true;stance=1.51f;view.transform.localPosition=Vector3.up*stance;last=foot;
             SetDrawn(bicycleWasDrawn,true);return true;
         }
         internal void BicycleEject(ValleyBicycle bike,Vector3 velocity,float strength,string cause)

@@ -11,24 +11,22 @@ for(const file of ["render","blender-models","yunmi-models","blender-assets","an
  vm.runInContext(fs.readFileSync(path.join(root,file+".js"),"utf8"),ctx,{filename:file});
 const V=vm.runInContext("Valley",ctx),anchors=V.blenderAssets.get("yunmi_shirt").anchors;
 const renderer={mesh:(shape,material,tint,uv,skin)=>({shape,material,skin})};
-const player=()=>({x:0,z:0,feet:0,eyeHeight:1.43,yaw:0,pitch:0,health:100,grounded:true,vx:0,vy:0,vz:0,prone:false,swim:{active:false,diving:false}});
-function region(name,accept){
- const out=[];
- for(const {shape:{vertices:a}} of V.blenderAssets.get("yunmi_"+name).parts)
-  for(let i=0;i<a.length;i+=11)if(accept(a[i],a[i+1],a[i+2]))out.push(...a.subarray(i,i+11));
- return out;
+const player=()=>({x:0,z:0,feet:0,eyeHeight:1.51,yaw:0,pitch:0,health:100,grounded:true,vx:0,vy:0,vz:0,prone:false,swim:{active:false,diving:false}});
+function featureRegion(name,accept){
+ const ranges=anchors.face.ranges,a=V.blenderAssets.get("yunmi_"+name).parts[0].shape.vertices;
+ return Object.entries(ranges).filter(([key])=>accept(key)).flatMap(([,range])=>Array.from(a.subarray(range[0]*11,range[1]*11)));
 }
 test("Eighteen expressions retain exactly the same mouth and eyebrows in every eyelid stage",()=>{
  assert.equal(anchors.expressions.length,18);
  const recipe=JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyYunmi/Character.json")));
  assert.deepEqual(recipe.expressions,Array.from(anchors.expressions));
  for(const e of anchors.expressions){
-  const base="face_"+e,mouth=region(base,(_x,y)=>y<-.080),brows=region(base,(_x,y)=>y>.060);
+  const base="face_"+e,mouth=featureRegion(base,k=>k.startsWith("mouth_")||k==="teeth"||k==="tongue"),brows=featureRegion(base,k=>k.startsWith("brow_"));
   assert(mouth.length>0,e+" has authored mouth geometry");
   for(let i=1;i<4;i++){
-   const name=base+"_blink"+i;assert(recipe.parts.some(p=>p.name===name));
-   assert.deepEqual(region(name,(_x,y)=>y<-.080),mouth,e+" mouth");
-   assert.deepEqual(region(name,(_x,y)=>y>.060),brows,e+" eyebrows");
+   const name=base+"_blink"+i;assert(recipe.facial.poses.some(p=>p.name===e));
+   assert.deepEqual(featureRegion(name,k=>k.startsWith("mouth_")||k==="teeth"||k==="tongue"),mouth,e+" mouth");
+   assert.deepEqual(featureRegion(name,k=>k.startsWith("brow_")),brows,e+" eyebrows");
   }
  }
 });
@@ -70,11 +68,11 @@ test("Every reaction is a unique, unclipped PCM take shared by browser and Unity
  assert.deepEqual(meta.banks,JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyYunmi/Character.json"))).voice.banks);
 });
 test("Visible forearm vertices never borrow thigh or shin weights",()=>{
- const body=V.blenderAssets.get("yunmi_body");assert.equal(body.jointCount,15);
+ const body=V.blenderAssets.get("yunmi_body");assert.equal(body.jointCount,27);
  let count=0;
  for(const part of body.parts)for(let i=0;i<part.shape.vertices.length/11;i++){
   const a=part.shape.vertices,j=i*11,x=a[j],y=a[j+1];
-  if(Math.abs(x)<.151||y<.64||y>.76)continue;
+  if(Math.abs(x)<.128||y<.79||y>.96)continue;
   for(let k=0;k<4;k++)if(part.weights[i*4+k]>.001){
    assert([x<0?3:5,x<0?4:6].includes(part.joints[i*4+k]),"arm weights stay on the arm");
   }
