@@ -10,12 +10,26 @@ namespace ValleyCamcorder
  // Opt-in verification of the actual imported model, cloth, skinning and contact poses.
  public sealed class ValleyYunmiAppearanceReview:MonoBehaviour
  {
+  [Serializable] sealed class ReviewJoint {public string name;public float[] at;}
+  [Serializable] sealed class ReviewSkeleton {public float forearm,ankleOffset;}
+  [Serializable] sealed class ReviewPose {public string name,expression;}
+  [Serializable] sealed class ReviewActing {public ReviewPose[] poses;}
+  [Serializable] sealed class ReviewRecipe {public ReviewJoint[] rig;public ReviewSkeleton skeleton;public ReviewActing acting;public string[] expressions;}
+  ReviewRecipe recipe;
   string folder;ValleyPlayer player;ValleyYunmi yunmi;ValleyBicycle bike;
   readonly List<string> passed=new();
   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
   static void Attach(){
    var a=Environment.GetCommandLineArgs();var i=Array.IndexOf(a,"--valley-yunmi-review");if(i<0||i+1>=a.Length)return;
-   var r=new GameObject("Yunmi drawing fidelity review").AddComponent<ValleyYunmiAppearanceReview>();r.folder=a[i+1];r.StartCoroutine(r.Check());
+   var r=new GameObject("Yunmi drawing fidelity review").AddComponent<ValleyYunmiAppearanceReview>();r.folder=a[i+1];r.StartCoroutine(r.GuardedCheck());
+  }
+  IEnumerator GuardedCheck(){
+   var check=Check();
+   while(true){bool next=false;object current=null;Exception error=null;
+    try{next=check.MoveNext();if(next)current=check.Current;}catch(Exception caught){error=caught;}
+    if(error!=null){Require(false,"Review exception: "+error);yield break;}
+    if(!next)yield break;yield return current;
+   }
   }
   bool Require(bool ok,string message){
    if(ok){passed.Add(message);Debug.Log("YUNMI PASS "+message);return true;}
@@ -42,6 +56,7 @@ namespace ValleyCamcorder
 #endif
    yield return null;yield return null;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;yunmi=player.GetComponent<ValleyYunmi>();bike=FindAnyObjectByType<ValleyBicycle>();
+   recipe=JsonUtility.FromJson<ReviewRecipe>(Resources.Load<TextAsset>("ValleyYunmi/Character").text);
    yield return Frames(25,default);
    if(!Require(yunmi.DeformationJoints.Length==27,"Twenty-seven FBX-fitted deformation joints are loaded"))yield break;
    var body=Model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
@@ -50,12 +65,12 @@ namespace ValleyCamcorder
    if(!Require(normalized&&SkinHealthy(),"All imported skin weights are normalized and produce finite vertices"))yield break;
    var tee=Model.Find("shirt").GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
    var shorts=Model.Find("shorts").GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
-   if(!Require(AreaFraction(tee,c=>c.r>.9f&&c.g>.9f&&c.b>.9f)>.9f&&AreaFraction(shorts,c=>c.b>c.r*1.3f)>.9f,"Summer outfit uses a white short-sleeve tee and blue shorts"))yield break;
+   if(!Require(AreaFraction(tee,c=>c.g>c.r*1.10f&&c.g>c.b*1.04f)>.80f&&AreaFraction(shorts,c=>c.r<.28f&&c.g<.28f&&c.b<.28f)>.80f,"Primary reference outfit uses a forest-green camisole and charcoal trousers"))yield break;
    var shirtPoints=tee.vertices;var headModel=Model.Find("head");
    var headMesh=headModel.GetComponentInChildren<MeshFilter>().sharedMesh;
    float chin=headModel.localPosition.y+headMesh.bounds.min.y;
    float collar=shirtPoints.Where(v=>Mathf.Abs(v.x)<.04f&&Mathf.Abs(v.z)>.060f&&v.y>1.12f).Max(v=>v.y);
-   if(!Require(chin-collar>.045f,"The actual tee opening exposes at least 45 mm of neck below the jaw"))yield break;
+   if(!Require(chin-collar>.045f,"The actual camisole opening exposes at least 45 mm of neck below the jaw"))yield break;
    if(!Require(player.hands.ArticulatedJoints>=16,"Both body hands use the actual sixteen-joint finger rig"))yield break;
    player.Warp(bike.transform.position+bike.Right*1.3f,180,86);yield return Frames(3,default);Capture("01-first-person.png",player.view);
    if(!Require(!Model.Find("head").gameObject.activeSelf&&Model.Find("legs").gameObject.activeSelf,"First person shows legs and shoes and hides the head"))yield break;
@@ -65,8 +80,8 @@ namespace ValleyCamcorder
    CaptureBody("03-three-quarter.png",new Vector3(1.7f,1.03f,2.8f),new Vector3(0,.86f,0),38);
    CaptureBody("04-back.png",new Vector3(1.7f,1.03f,-2.8f),new Vector3(0,.86f,0),38);
    CaptureBody("05-face.png",new Vector3(0,1.51f,.70f),new Vector3(0,1.50f,0),35);
-   if(!Require(Model.Find("body").gameObject.activeSelf&&!Model.Find("head").gameObject.activeSelf&&!Model.Find("arms").gameObject.activeSelf&&!Model.Find("legs").gameObject.activeSelf,"Third person displays the complete summer character"))yield break;
-   foreach(var expression in new[]{"neutral","focused","tired","hurt","surprised","smile","angry","blink","smirk","laugh","worried","side_eye","disgust","embarrassed","exasperated","wink","proud","delighted"}){
+   if(!Require(Model.Find("body").gameObject.activeSelf&&!Model.Find("head").gameObject.activeSelf&&!Model.Find("arms").gameObject.activeSelf&&!Model.Find("legs").gameObject.activeSelf,"Third person displays the complete reference character"))yield break;
+   foreach(var expression in recipe.expressions){
     yunmi.ReviewExpression=expression;yield return Frames(1,default);yield return null;
     if(!Require(yunmi.FacialRenderer.gameObject.activeInHierarchy&&yunmi.FacialRenderer.GetBlendShapeWeight(yunmi.FacialRenderer.sharedMesh.GetBlendShapeIndex(expression+"_Open"))>99,"Expression "+expression+" is rendered"))yield break;
     CaptureBody("face-"+expression+".png",new Vector3(0,1.51f,.70f),new Vector3(0,1.50f,0),35);
@@ -78,10 +93,31 @@ namespace ValleyCamcorder
     if(!Require(Mathf.Abs(yunmi.FacialRenderer.GetBlendShapeWeight(yunmi.FacialRenderer.sharedMesh.GetBlendShapeIndex("worried_Blink"))-frame/3f*100)<.1f,"Worried expression keeps its mouth during eyelid stage "+frame))yield break;
     CaptureBody("blink-"+frame+".png",new Vector3(0,1.51f,.70f),new Vector3(0,1.50f,0),35);
    }
-   foreach(var gesture in new[]{"wave","think","surprise"}){
-    yunmi.ReviewGesture=gesture;yield return Frames(25,default);yield return null;
-    if(!Require(SkinHealthy()&&player.hands.left.frame.gameObject.activeInHierarchy&&player.hands.right.frame.gameObject.activeInHierarchy,"Fitted body and articulated fingers render "+gesture))yield break;
-    CaptureBody("gesture-"+gesture+".png",new Vector3(1.3f,1.05f,2.7f),new Vector3(0,.86f,0),38);
+   yunmi.ReviewExpression=null;yunmi.ReviewBlink=0;
+   if(!Require(recipe.acting?.poses?.Length==10,"Ten reference-sheet acting definitions are imported"))yield break;
+   float openSpan=0;
+   foreach(var gesture in recipe.acting.poses.Where(p=>p.name!="idle")){
+    yunmi.ReviewGesture=gesture.name;yield return Frames(25,default);yield return null;
+    if(!Require(SkinHealthy()&&player.hands.left.frame.gameObject.activeInHierarchy&&player.hands.right.frame.gameObject.activeInHierarchy,
+      "Fitted body and articulated fingers render "+gesture.name))yield break;
+    if(!Require(yunmi.Expression==gesture.expression,"Acting expression matches "+gesture.name))yield break;
+    bool attached=true,contacting=true;
+    var chest=yunmi.DeformationJoints[1];
+    var chestAt=ValleyManifest.Point(recipe.rig[1].at);
+    foreach(var pair in new[]{new[]{3,4},new[]{5,6}}){
+     var upper=yunmi.DeformationJoints[pair[0]];var fore=yunmi.DeformationJoints[pair[1]];
+     var expected=chest.position+chest.rotation*(ValleyManifest.Point(recipe.rig[pair[0]].at)-chestAt);
+     attached&=Vector3.Distance(expected,upper.position)<.004f;
+     var hand=pair[0]==3?player.hands.left:player.hands.right;
+     contacting&=Vector3.Distance(fore.TransformPoint(Vector3.down*recipe.skeleton.forearm),hand.frame.position)<.004f;
+    }
+    bool planted=new[]{19,20}.All(i=>Mathf.Abs(yunmi.DeformationJoints[i].localPosition.y-recipe.skeleton.ankleOffset-.003f)<.003f);
+    if(!Require(attached&&contacting&&planted,"Shoulders, wrists and ground contacts remain anatomical for "+gesture.name))yield break;
+    if(gesture.name=="wave")openSpan=Vector3.Distance(player.hands.right.DigitPad(1),player.hands.right.frame.position);
+    if(gesture.name=="cheer"&&!Require(Vector3.Distance(player.hands.right.DigitPad(1),player.hands.right.frame.position)<openSpan-.020f,
+      "Cheering curls real finger joints from the open greeting into a fist"))yield break;
+    CaptureBody("gesture-"+gesture.name+".png",new Vector3(1.3f,1.05f,2.7f),new Vector3(0,.86f,0),38);
+    CaptureBody("gesture-"+gesture.name+"-face.png",new Vector3(.08f,1.49f,.75f),new Vector3(0,1.46f,0),36);
    }
    yunmi.ReviewGesture=null;yunmi.ReviewExpression=null;yunmi.ReviewBlink=null;
    bool blinked=false,reopened=false;int firstClosed=-1;float previous=0;
@@ -99,19 +135,19 @@ namespace ValleyCamcorder
    player.Equipment.PresentationRoot.gameObject.SetActive(true);player.Warp(bike.transform.position+bike.Right*1.3f,180,0);
    player.Step(.02f,new ValleyPlayer.Controls{slot=3});yield return Frames(90,default);yield return null;
    bool contact=true;
-   for(int side=-1;side<=1;side+=2){var fore=yunmi.DeformationJoints[side<0?4:6];var end=fore.TransformPoint(Vector3.down*.235f);var hand=side<0?player.hands.left:player.hands.right;contact&=Vector3.Distance(end,hand.frame.position)<.004f;}
+   for(int side=-1;side<=1;side+=2){var fore=yunmi.DeformationJoints[side<0?4:6];var end=fore.TransformPoint(Vector3.down*recipe.skeleton.forearm);var hand=side<0?player.hands.left:player.hands.right;contact&=Vector3.Distance(end,hand.frame.position)<.004f;}
    if(!Require(contact&&player.hands.ArticulatedJoints>=16,"Both continuous forearms meet the sixteen-joint weapon wrists"))yield break;
    if(!Require(!player.hands.GetComponentsInChildren<ValleyYunmiViewArm>().Any(a=>a.gameObject.activeInHierarchy),"Third person hides the first-person arm copies"))yield break;
    CaptureBody("07-smg-contact.png",new Vector3(1.4f,1.13f,2.5f),new Vector3(0,1.02f,.1f),38);
    yunmi.ThirdPerson=false;yield return Frames(3,default);yield return null;Capture("08-smg-first-person.png",player.view);
-   if(!Require(player.hands.GetComponentsInChildren<ValleyYunmiViewArm>().Count(a=>a.gameObject.activeInHierarchy)==2,"First person renders two continuous bare forearms and white short sleeves"))yield break;
+   if(!Require(player.hands.GetComponentsInChildren<ValleyYunmiViewArm>().Count(a=>a.gameObject.activeInHierarchy)==2,"First person renders two continuous bare forearms"))yield break;
    player.Warp(bike.transform.position+bike.Right*.78f,0,0);player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return Frames(90,new ValleyPlayer.Controls{jumpHeld=true});
    if(!Require(player.Bicycle==bike&&player.hands.BicycleLeftGripError<.05f&&player.hands.BicycleRightGripError<.05f,"Reference mount preserves both palms on the handlebars"))yield break;
    yunmi.ThirdPerson=true;yield return Frames(4,default);yield return null;
    if(!Require(SkinHealthy(),"Seated elbows and knees bend through continuous skin"))yield break;
    CaptureBody("09-mounted.png",new Vector3(1.8f,1.05f,2.3f),new Vector3(0,.84f,0),40);
-   bike.Eject(5,"Summer character review");yield return Frames(20,default);yield return null;
-   if(!Require(player.BicycleFall&&SkinHealthy(),"The continuous summer body follows the physical ragdoll"))yield break;
+   bike.Eject(5,"Reference character review");yield return Frames(20,default);yield return null;
+   if(!Require(player.BicycleFall&&SkinHealthy(),"The continuous reference body follows the physical ragdoll"))yield break;
    CaptureBody("10-ragdoll.png",new Vector3(2,1.8f,2),new Vector3(0,.5f,0),45);
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live character assertions\n"+string.Join("\n",passed));Exit(0);
   }

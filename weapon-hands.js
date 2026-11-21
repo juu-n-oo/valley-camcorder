@@ -35,19 +35,40 @@
     basis.set(minus(palm,direction(basis,hand.anchors.palm)),12);
     return basis;
   }
-  function palette(hand,grip,{extension=0,pinch=0,curl=0,trigger=-1,targets}={}) {
+  // Reference drawing silhouettes. Curls are independent; thumb opposition is
+  // separate from flexion, so open palms and finger guns remain recognizable.
+  const actingPoses=Object.freeze({
+    wave:{curl:[.04,.02,.06,.10,.08],spread:[0.12,0.03,-0.06,-0.14],opposition:.04},
+    think:{curl:[.07,.68,.83,.91,.42],spread:[0.035,0,-0.025,-0.045],opposition:.45},
+    splayed:{curl:[.06,.02,.05,.09,.14],spread:[0.19,0.06,-0.09,-0.24],opposition:-.12},
+    cover_mouth:{curl:[.20,.25,.30,.35,.38],spread:[0.025,0,-0.015,-0.025],opposition:.48},
+    open_palm:{curl:[.06,.08,.11,.15,.12],spread:[0.1,0.025,-0.045,-0.11],opposition:.10},
+    finger_gun:{curl:[.015,.93,.95,.96,.05],spread:[0.035,0,-0.01,-0.025],opposition:-.45},
+    fist:{curl:[.98,1,1,1,.81],spread:[0,0,0,0],opposition:.90},
+    clasp:{curl:[.72,.80,.84,.88,.52],spread:[0.02,0,-0.01,-0.025],opposition:.52},
+    relaxed:{curl:[.19,.25,.33,.40,.24],spread:[0.045,0.01,-0.02,-0.05],opposition:.26}
+  });
+  function palette(hand,grip,{extension=0,pinch=0,curl=0,trigger=-1,targets,acting}={}) {
     const result=new Float32Array(16*16);result.set(ident());
     const pads=[],joints=[];
+    const gesture=hand.yunmi&&acting?actingPoses[acting.name]:null;
+    // Physical contacts and trigger pressure retain priority over an acting hand.
+    const actingWeight=gesture&&!targets&&trigger<0?clamp(acting.amount??1,0,1):0;
     for(let i=0;i<5;i++) {
       const d=hand.digits[i],thumb=i===4;
       let closing=clamp(grip*.88+curl*.45,0,1);
       if(pinch>.5&&targets&&(i===2||i===3))closing=.93;
       if(hand.yunmi&&pinch>.5&&targets&&i===0)closing=.95;
       if(i===0)closing*=1-extension;
-      const degrees=thumb?[25,37,41]:[[43,68,35],[51,79,44],[57,83,47],[63,85,52]][i];
+      const gripDegrees=thumb?[25,37,41]:[[43,68,35],[51,79,44],[57,83,47],[63,85,52]][i];
+      const fistDegrees=[[84,102,66],[86,104,68],[88,102,66],[88,98,62],[43,52,55]][i];
+      const degrees=gripDegrees.map((a,j)=>mix(a,fistDegrees[j],acting?.name==="fist"?actingWeight:0));
       if(i===0&&trigger>=0)closing=mix(.34,.87,trigger);
-      let parent=thumb?axisTurn(d.root,[0,1,0],-.66*closing-.24*pinch):ident();
-      const matrices=[],angles=[];let spread=0;
+      if(actingWeight)closing=mix(closing,gesture.curl[i],actingWeight);
+      const splay=thumb?0:(gesture?.spread?.[i]??0)*actingWeight;
+      const opposition=mix(-.66*closing-.24*pinch,-.90*(gesture?.opposition??0),actingWeight);
+      let parent=axisTurn(d.root,[0,1,0],thumb?opposition:splay);
+      const matrices=[],angles=[];let spread=splay;
       for(let j=0;j<3;j++){
         const angle=-degrees[j]*Math.PI/180*closing;
         angles[j]=angle;parent=multiply(parent,around(d.joints[j],angle));matrices.push(parent);
@@ -96,5 +117,5 @@
     const yunmi=!!globalThis.ValleyBlenderModels.yunmi_hand;
     return [[.0172,yunmi?.011:.016,yunmi?-.018:.006],[yunmi?.014:.010,yunmi?.004:.006,.009],null,null,[-.0172,.016,-.005]].map(p=>p&&point(car,p));
   }
-  Valley.weaponHands={make,pose,pinchPose,palette,reach,carTargets,gripTargets};
+  Valley.weaponHands={make,pose,pinchPose,palette,reach,carTargets,gripTargets,actingPoses};
 })();

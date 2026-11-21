@@ -4,11 +4,11 @@ const root=path.resolve(__dirname,".."),ctx=vm.createContext({atob,console});
 for(const name of ["render","blender-models","yunmi-models","reference-forest-models","blender-assets","animation","weapon-hands","forest-instances","yunmi-player"])
  vm.runInContext(fs.readFileSync(path.join(root,name+".js"),"utf8"),ctx,{filename:name});
 const V=vm.runInContext("Valley",ctx),renderer={mesh:(shape,material,tint,uv,skin)=>({shape,material,skin,count:shape.indices.length})};
-test("Continuous summer outfit and all eighteen drawing expressions reach both runtimes",()=>{
+test("Primary camisole/trouser outfit and all twenty-two drawing expressions reach both runtimes",()=>{
  const recipe=JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyYunmi/Character.json")));
  const exported=new Set(recipe.parts.map(p=>p.name));
  for(const name of ["shirt","shorts","body","legs","arms","neck","head","hair","shoe","hand","ponytail",
-  ...["neutral","focused","tired","hurt","surprised","smile","angry","blink","smirk","laugh","worried","side_eye","disgust","embarrassed","exasperated","wink","proud","delighted"].map(n=>"face_"+n)]){
+  ...["neutral","focused","tired","hurt","surprised","smile","angry","blink","smirk","laugh","worried","side_eye","disgust","embarrassed","exasperated","wink","proud","delighted","horrified","sad","rage","grin"].map(n=>"face_"+n)]){
   const asset=V.blenderAssets.get("yunmi_"+name);assert(asset.parts.length>0,name);assert(exported.has(name)||name.startsWith("face_")&&recipe.facial.poses.some(p=>p.name===name.slice(5)),name);
   for(const p of asset.parts){assert(p.shape.vertices.every(Number.isFinite));assert(p.shape.indices.every(i=>i<p.shape.vertices.length/11));}
  }
@@ -66,5 +66,6 @@ test("Third-person forearms end at the articulated weapon wrists",()=>{
  const y=new V.Yunmi(renderer),p=player();y.thirdPerson=true;y.weaponArms=true;
  y.weaponWrists={"-1":[-.21,1.14,-.40],"1":[.21,1.14,-.40]};
  y.render(p,null,false);
- for(const side of [-1,1]){const end=V.point(y.jointMatrices[side<0?4:6],[0,-.235,0]);assert(Math.hypot(...V.minus(end,y.weaponWrists[side]))<.0001);}
+ const forearm=V.blenderAssets.get("yunmi_shirt").anchors.skeleton.forearm;assert.equal(forearm,.195);
+ for(const side of [-1,1]){const end=V.point(y.jointMatrices[side<0?4:6],[0,-forearm,0]);assert(Math.hypot(...V.minus(end,y.weaponWrists[side]))<.0001);}
 });

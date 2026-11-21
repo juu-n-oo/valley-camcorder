@@ -1,83 +1,312 @@
 {
-  "revision": 5,
+  "revision": 6,
   "sourceFbxSha256": "f2a8e1b12f02680db44f9c65cc5b682e141a529d2b012dff1c2c2ae5287cb801",
   "sourceOriginalTriangles": 1873021,
+  "outfit": {
+    "top": "reference green camisole",
+    "bottom": "reference black wide trousers",
+    "shoes": "black lace-up sneakers"
+  },
   "face": {
     "nose": false,
-    "width": 0.29,
+    "width": 0.238,
     "eyeCenters": [
       [
-        -0.066,
-        0.01
+        -0.064,
+        -0.024
       ],
       [
-        0.066,
-        0.01
+        0.064,
+        -0.024
       ]
     ],
-    "eyeWidth": 0.09,
-    "eyeHeight": 0.035,
-    "interocularDistance": 0.132,
-    "innerGap": 0.042,
-    "gapToEyeWidthRatio": 0.4666667,
-    "pupilWidth": 0.022,
-    "eyeLineHeight": 1.51,
+    "eyeWidth": 0.07,
+    "eyeHeight": 0.026,
+    "interocularDistance": 0.128,
+    "innerGap": 0.058,
+    "gapToEyeWidthRatio": 0.828571,
+    "pupilWidth": 0.027,
+    "eyeLineHeight": 1.476,
     "mouthCenter": [
       0,
-      -0.076
+      -0.096
     ],
-    "gazeMaxX": 0.008,
-    "gazeMaxY": 0.0035
+    "gazeMaxX": 0.006,
+    "gazeMaxY": 0.003
   },
   "rig": {
     "bodyDeformBones": 27,
     "bodyControls": 9,
     "fingerBonesPerHand": 16,
-    "shapeKeys": 40,
+    "shapeKeysExcludingBasis": 48,
+    "nativeBlendShapes": 46,
     "actions": [
-      "Fall",
       "Idle",
-      "Idle fingers L",
-      "Idle fingers R",
-      "Jump",
-      "Laugh",
-      "Run",
-      "Surprise",
-      "Surprise fingers L",
-      "Surprise fingers R",
-      "Think",
-      "Walk",
       "Wave",
-      "Wave fingers L",
-      "Wave fingers R"
+      "Think",
+      "Surprise",
+      "Laugh",
+      "Shrug",
+      "FingerGun",
+      "Cheer",
+      "Shy",
+      "Angry",
+      "Walk",
+      "Run",
+      "Jump",
+      "Fall"
     ]
   },
   "verification": {
-    "unitTests": 50,
-    "unityLiveAssertions": 43,
-    "webExpressions": 18,
-    "webGestures": [
-      "wave",
-      "think",
-      "surprise"
-    ],
-    "webGpuErrors": 0,
-    "weaponWristAndBicycleMountDismount": "passed",
-    "sourceReload": "passed; 15 actions and 40 shape keys retained"
+    "unitTests": {
+      "tests": 152,
+      "passed": 152,
+      "failed": 0,
+      "log": "tmp\\yunmi-art-review\\all-tests-final.log"
+    },
+    "unityLiveAssertions": 73,
+    "nativeResult": "PASS 73 live character assertions",
+    "nativeReviewDirectory": "tmp\\yunmi-art-review\\unity-revision6-final",
+    "declaredExpressions": 22,
+    "facialVertices": 2557,
+    "referenceComparison": "Actual supplied 2D crops beside actual frontal 3D captures; source angles, volume and lighting differ."
   },
   "assetHashes": {
-    "blender/yunmi-player.blend": "64e86db83a1653a05fc8693ce2edae269046f75168fd9a37f3916bda240a141e",
-    "blender/yunmi-player.fbx": "09469bc2947728ec1201a8cb6d6068e06d497f6b1c6cb5f19f1f3e8557f29378",
+    "blender/yunmi-player.blend": "b479e7a137f24139ac2879339da0eecc025aed458e126b1f26c6473c28e4db08",
+    "blender/yunmi-player.fbx": "081f574092a1807f25ca692582d81c1037a519e524f2b5604bf497b4b39d8e5a",
     "blender/yunmi-reference.blend": "84526d5ab5d94156f41c569686fa866482f360a34ea2e6be8cb402196b885b95",
-    "yunmi-models.js": "fc1db6323971702ce68cc4a73c5222e7508aac1fc4fb64fab7b75e5e0f844d5d",
-    "unity/Assets/Valley/Resources/ValleyYunmi/Character.json": "bd5dc590d70d0fee07d1476629976b831fdabcd82c6dc4ba1e40467ffba6ca4d",
-    "unity/Assets/Valley/Resources/ValleyYunmi/Meshes.valleymesh": "973de77881cb4138801b83b73457372c3365bfa7fa57bf91b8d48a4e7d33b06e"
+    "yunmi-models.js": "78bb063cf731332e5d9c6be573b2671436e2d4020079db7629d9962feeb4d3ff",
+    "unity/Assets/Valley/Resources/ValleyYunmi/Character.json": "47feea371f17d2f63417a7998820ef410444445a83b1b86007d0c2d346cfe2fd",
+    "unity/Assets/Valley/Resources/ValleyYunmi/Meshes.valleymesh": "9ee92855e78d9e5f1766111e7f55d57cce14a45c4abe16ebeec41317010c6528"
   },
   "previews": [
     "yunmi-summer.png",
     "yunmi-expressions.png",
-    "yunmi-wave.gif",
+    "yunmi-reference-match.png",
+    "yunmi-before-after.png",
+    "yunmi-in-game.png",
     "yunmi-blink.gif",
-    "yunmi-before-after.png"
-  ]
+    "yunmi-wave.gif"
+  ],
+  "expressionCaptures": [
+    {
+      "expression": "neutral",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-neutral.png",
+      "sha256": "11d06d2dc00923a2eb6f0235ca311376d30b500b0450a249b1440bd21d44295b"
+    },
+    {
+      "expression": "focused",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-focused.png",
+      "sha256": "803063c6548a632aaa81cc0a59d468eab9815801e00eb073c06a5bba135b8a02"
+    },
+    {
+      "expression": "tired",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-tired.png",
+      "sha256": "f68403a82baf3d4fc63545eb140b978a6ee312591f0869e33c3b01323f84fc25"
+    },
+    {
+      "expression": "hurt",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-hurt.png",
+      "sha256": "63cb4dd14d836d5c2909b134da583ae3b631520d3bb8b71c846f385717e8f053"
+    },
+    {
+      "expression": "surprised",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-surprised.png",
+      "sha256": "adac155e9635b7d4dadfe14ab02f613ac9b0a8137b07018922acba9bb0e781b1"
+    },
+    {
+      "expression": "smile",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-smile.png",
+      "sha256": "6582048ed384cf06dd03edee985f6a516071161f73e42e2c74acbcfa33c177ea"
+    },
+    {
+      "expression": "angry",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-angry.png",
+      "sha256": "6bb6310f69fefb4c41437fb4b6336c518149277d8c88cf50f8355b1f9e705482"
+    },
+    {
+      "expression": "blink",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-blink.png",
+      "sha256": "60f6c636e2dcb413cc0d042ef8553d9831cea4ba978debcd53ccda2a937b52b9"
+    },
+    {
+      "expression": "smirk",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-smirk.png",
+      "sha256": "769d511a5f7052030a72621bdc169fe331762692d2b979bc589e271da263fdc3"
+    },
+    {
+      "expression": "laugh",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-laugh.png",
+      "sha256": "5601a08dacd54d55d349c6ffb844bf6a7248d28739257c72956cfac61e9b9b43"
+    },
+    {
+      "expression": "worried",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-worried.png",
+      "sha256": "16f88b752d72062f7ffed4f244237eca51dbdf9dae99f94c040c06c43f4b0c15"
+    },
+    {
+      "expression": "side_eye",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-side_eye.png",
+      "sha256": "eb7930062efb14f39c7406390510f44d5b294e89c2be5e4a60c70c4aba328bc0"
+    },
+    {
+      "expression": "disgust",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-disgust.png",
+      "sha256": "835636c11b220633b5e0b7f34baa2409052f46dde1ecdfe2f9c740c592deee6d"
+    },
+    {
+      "expression": "embarrassed",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-embarrassed.png",
+      "sha256": "3c680019da3dce3e42657fd9431af4c910757d89fdf86fd8cb74d525cb2e8583"
+    },
+    {
+      "expression": "exasperated",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-exasperated.png",
+      "sha256": "cb6af63dcd929135df1705938a7251fe7f12d45812cddea1e27332bce4964a08"
+    },
+    {
+      "expression": "wink",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-wink.png",
+      "sha256": "438e78f06d78bd47336749abc685c2e856daabef395f4960a69332ab7a534d29"
+    },
+    {
+      "expression": "proud",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-proud.png",
+      "sha256": "380c03d2b89555f6376cdcee337edd684d59f21744b1f6668f6c9dbcaacedebd"
+    },
+    {
+      "expression": "delighted",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-delighted.png",
+      "sha256": "78a8812aef29ae9b87521ee37584b1ca2129b9be9b3dc76c6633b4ed3d83c8a9"
+    },
+    {
+      "expression": "horrified",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-horrified.png",
+      "sha256": "fb8790b6a4406a1ab53377b68fb5f2a998fae75ca1808595768a4899c3a1f293"
+    },
+    {
+      "expression": "sad",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-sad.png",
+      "sha256": "90b5ea1db97b08a6522f1b1ac6a0739f8eef0a41143a653ae354c1bcb9385fef"
+    },
+    {
+      "expression": "rage",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-rage.png",
+      "sha256": "2123b6b87f2314bb2322f19e6403e7c22e0619f1e3908d42b16efa57fdec5eef"
+    },
+    {
+      "expression": "grin",
+      "backend": "Unity",
+      "capture": "tmp\\yunmi-art-review\\unity-revision6-final\\face-grin.png",
+      "sha256": "399bdb269d98e3980a0bbbe221b18abf2f5f2d48fd3c162fcf1532cea46bf0f0"
+    }
+  ],
+  "referenceCrops": [
+    {
+      "expression": "neutral",
+      "source": "3.png",
+      "crop": [
+        155,
+        70,
+        596,
+        610
+      ],
+      "sourceSha256": "f3d11734eb6ba12ac465dda8cd73515bfebed8edce89d62feb412de08d5a06b5",
+      "render": "tmp\\yunmi-art-review\\unity-revision6-final\\face-neutral.png",
+      "renderSha256": "11d06d2dc00923a2eb6f0235ca311376d30b500b0450a249b1440bd21d44295b",
+      "backend": "Unity"
+    },
+    {
+      "expression": "laugh",
+      "source": "ChatGPT Image 2026년 5월 11일 오후 01_19_44.png",
+      "crop": [
+        640,
+        55,
+        915,
+        300
+      ],
+      "sourceSha256": "090695b62bbab2e844f60620b49b4457ae4c31f3c10aba611922bf0a123fad85",
+      "render": "tmp\\yunmi-art-review\\unity-revision6-final\\face-laugh.png",
+      "renderSha256": "5601a08dacd54d55d349c6ffb844bf6a7248d28739257c72956cfac61e9b9b43",
+      "backend": "Unity"
+    },
+    {
+      "expression": "surprised",
+      "source": "ChatGPT Image 2026년 5월 10일 오전 10_27_36.png",
+      "crop": [
+        500,
+        70,
+        740,
+        300
+      ],
+      "sourceSha256": "92202cd9bd63d98c269275f229e0b66a069394bbe3d5f25157950545fc892cd7",
+      "render": "tmp\\yunmi-art-review\\unity-revision6-final\\face-surprised.png",
+      "renderSha256": "adac155e9635b7d4dadfe14ab02f613ac9b0a8137b07018922acba9bb0e781b1",
+      "backend": "Unity"
+    },
+    {
+      "expression": "horrified",
+      "source": "ChatGPT Image 2026년 5월 10일 오전 10_43_54.png",
+      "crop": [
+        35,
+        40,
+        285,
+        285
+      ],
+      "sourceSha256": "3056e2779cc7b5bdc05bd7abd2a62cebdfe50b46edf679f3cca9be028758105d",
+      "render": "tmp\\yunmi-art-review\\unity-revision6-final\\face-horrified.png",
+      "renderSha256": "fb8790b6a4406a1ab53377b68fb5f2a998fae75ca1808595768a4899c3a1f293",
+      "backend": "Unity"
+    },
+    {
+      "expression": "angry",
+      "source": "ChatGPT Image 2026년 5월 10일 오전 10_19_34.png",
+      "crop": [
+        950,
+        155,
+        1250,
+        435
+      ],
+      "sourceSha256": "57f2e2b5916aee5bd6ac2a675cb1fb53c5dabc3a716f33ce1ba7f1f0e1160c56",
+      "render": "tmp\\yunmi-art-review\\unity-revision6-final\\face-angry.png",
+      "renderSha256": "6bb6310f69fefb4c41437fb4b6336c518149277d8c88cf50f8355b1f9e705482",
+      "backend": "Unity"
+    },
+    {
+      "expression": "sad",
+      "source": "ChatGPT Image 2026년 5월 10일 오전 10_27_36.png",
+      "crop": [
+        755,
+        835,
+        1000,
+        1060
+      ],
+      "sourceSha256": "92202cd9bd63d98c269275f229e0b66a069394bbe3d5f25157950545fc892cd7",
+      "render": "tmp\\yunmi-art-review\\unity-revision6-final\\face-sad.png",
+      "renderSha256": "90b5ea1db97b08a6522f1b1ac6a0739f8eef0a41143a653ae354c1bcb9385fef",
+      "backend": "Unity"
+    }
+  ],
+  "regenerate": "python tools/yunmi-review.py --render-dir tmp/yunmi-art-review/revision6-model --native-dir tmp/yunmi-art-review/unity-revision6-final --tests-log tmp/yunmi-art-review/all-tests-final.log --render-wave"
 }

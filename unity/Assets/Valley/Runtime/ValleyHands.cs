@@ -36,7 +36,13 @@ namespace ValleyCamcorder
             static readonly string[] DigitNames={"Index","Middle","Ring","Little","Thumb"};
             static readonly Vector3[] ClosedAngles={new(43,68,35),new(51,79,44),new(57,83,47),
                 new(63,85,52),new(25,37,41)};
+            // Full fists close into the palm; physical grips retain their contact angles.
+            static readonly Vector3[] FistAngles={new(84,102,66),new(86,104,68),new(88,102,66),new(88,98,62),new(43,52,55)};
             readonly Digit[] digits=new Digit[DigitNames.Length];
+            readonly float[,] actingAngles=new float[5,3];
+            readonly float[] actingSpreads=new float[5];
+            float actingOpposition;
+            bool actingReady;
             Vector3 damp;
             Vector3 palmOffset=new(0,0,.122f);
             Vector3 contactOffset;
@@ -248,6 +254,57 @@ namespace ValleyCamcorder
                     }
                     if(trigger>=0 && i==0 && held?.IndexPad is Vector3 pad)
                         digit.FollowButton(pad,Mathf.Lerp(.36f,.86f,indexPressure));
+                }
+            }
+
+            // Five independent digit curves follow the reference acting silhouettes.
+            static void ActingPreset(string name,out Vector4 curls,out float thumb,
+                out Vector4 spread,out float opposition)
+            {
+                switch(name)
+                {
+                    case "wave": curls=new(.04f,.02f,.06f,.10f);thumb=.08f;spread=new(0.12f,0.03f,-0.06f,-0.14f);opposition=.04f;break;
+                    case "think": curls=new(.07f,.68f,.83f,.91f);thumb=.42f;spread=new(0.035f,0,-0.025f,-0.045f);opposition=.45f;break;
+                    case "splayed": curls=new(.06f,.02f,.05f,.09f);thumb=.14f;spread=new(0.19f,0.06f,-0.09f,-0.24f);opposition=-.12f;break;
+                    case "cover_mouth": curls=new(.20f,.25f,.30f,.35f);thumb=.38f;spread=new(0.025f,0,-0.015f,-0.025f);opposition=.48f;break;
+                    case "open_palm": curls=new(.06f,.08f,.11f,.15f);thumb=.12f;spread=new(0.1f,0.025f,-0.045f,-0.11f);opposition=.10f;break;
+                    case "finger_gun": curls=new(.015f,.93f,.95f,.96f);thumb=.05f;spread=new(0.035f,0,-0.01f,-0.025f);opposition=-.45f;break;
+                    case "fist": curls=new(.98f,1,1,1);thumb=.81f;spread=Vector4.zero;opposition=.90f;break;
+                    case "clasp": curls=new(.72f,.80f,.84f,.88f);thumb=.52f;spread=new(0.02f,0,-0.01f,-0.025f);opposition=.52f;break;
+                    default: curls=new(.19f,.25f,.33f,.40f);thumb=.24f;spread=new(0.045f,0.01f,-0.02f,-0.05f);opposition=.26f;break;
+                }
+            }
+
+            internal void ActingPose(string pose,float amount,float dt)
+            {
+                amount=Mathf.Clamp01(amount);
+                if(amount<.001f){actingReady=false;return;}
+                ActingPreset(pose,out var curl,out var thumb,out var spread,out var opposition);
+                var follow=1-Mathf.Exp(-Mathf.Max(0,dt)*21);
+                if(!actingReady)
+                {
+                    for(int i=0;i<5;i++)for(int j=0;j<3;j++)
+                        actingAngles[i,j]=digits[i]?.angle[j]??0;
+                    Array.Clear(actingSpreads,0,actingSpreads.Length);
+                    actingOpposition=0;actingReady=true;
+                }
+                actingOpposition=Mathf.Lerp(actingOpposition,45*opposition*amount,follow);
+                for(int i=0;i<5;i++)
+                {
+                    var digit=digits[i];if(digit==null)continue;
+                    var closing=i==4?thumb:curl[i];
+                    actingSpreads[i]=Mathf.Lerp(actingSpreads[i],i==4?0:spread[i]*Mathf.Rad2Deg*amount,follow);
+                    for(int j=0;j<3;j++)
+                    {
+                        var degrees=pose=="fist"?FistAngles[i][j]:ClosedAngles[i][j];
+                        var angle=Mathf.Lerp(digit.angle[j],degrees*closing,amount);
+                        actingAngles[i,j]=Mathf.Lerp(actingAngles[i,j],angle,follow);
+                        var turn=Quaternion.AngleAxis(actingAngles[i,j],digit.flex[j]);
+                        if(j==0)
+                            turn=Quaternion.AngleAxis(i==4?actingOpposition:actingSpreads[i],
+                                i==4?digit.opposition:digit.normal[j])*turn;
+                        digit.bones[j].localRotation=digit.rest[j]*turn;
+                    }
                 }
             }
 

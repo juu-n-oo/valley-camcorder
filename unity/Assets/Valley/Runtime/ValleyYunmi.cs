@@ -15,22 +15,30 @@ namespace ValleyCamcorder
   [Serializable] sealed class BlinkSettings {public float close,hold,open;public float[] interval;}
   [Serializable] sealed class Skeleton {public float upperArm,forearm,thigh,shin,wristHeight,hipHeight,headHeight,ankleOffset;}
   [Serializable] sealed class FacePose {public string name,open,closed;}
-  [Serializable] sealed class FacialData {public int vertices;public FacePose[] poses;public FeatureRanges ranges;}
-  [Serializable] sealed class FeatureRanges {public int[] pupil_left,pupil_right;}
-  [Serializable] sealed class Recipe {public int revision;public Part[] parts;public Joint[] rig;public SkinData[] skins;public string[] expressions;public BlinkSettings blink;public VoiceRecipe voice;public Skeleton skeleton;public FacialData facial;}
+  [Serializable] sealed class FaceLandmarks {public float gazeMaxX,gazeMaxY;}
+  [Serializable] sealed class FacialData {public int vertices;public FacePose[] poses;public FeatureRanges ranges;public FaceLandmarks landmarks;}
+  [Serializable] sealed class FeatureRanges {public int[] pupil_left,pupil_right,eye_left_upper,eye_left_lower,eye_right_upper,eye_right_lower;}
+   [Serializable] sealed class ActingArm {public float[] wrist,pole,forward,up;public float curl,extension;public string hand;}
+   [Serializable] sealed class ActingPose {public string name,expression;public float[] hip,torso,head;public ActingArm left,right;public float stance;}
+   [Serializable] sealed class ActingTransition {public float frequency,wristFollow;}
+   [Serializable] sealed class ActingCatalog {public float referenceHipHeight;public ActingTransition transition;public ActingPose[] poses;}
+   [Serializable] sealed class Recipe {public ActingCatalog acting;public int revision;public Part[] parts;public Joint[] rig;public SkinData[] skins;public string[] expressions;public BlinkSettings blink;public VoiceRecipe voice;public Skeleton skeleton;public FacialData facial;}
   ValleyPlayer player;CharacterController controller;Transform model;Recipe recipe;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly Dictionary<int,Mesh> meshes=new();
   readonly Dictionary<int,SkinData> skins=new();readonly List<Mesh> ownedMeshes=new();
   readonly Dictionary<string,AudioClip[]> clips=new();readonly Dictionary<string,VoiceBank> voiceBanks=new();
   readonly Dictionary<string,float> voiceAt=new();readonly Dictionary<string,int> voiceIndex=new();
   SkinnedMeshRenderer facialRenderer;float[] facialWeights;int gazeX,gazeY;
+  Vector3[] neutralFace,facialVertices;Vector3[][] facialOpened,facialClosed;
+  readonly Vector2[] upperLid=new Vector2[33],lowerLid=new Vector2[33];
   readonly Dictionary<int,Vector3> footLocks=new();readonly Dictionary<int,bool> footStance=new();
   readonly Dictionary<int,Vector3> actingWrists=new();
   float blinkAt=3.1f,blinkStart=float.NegativeInfinity,blink;uint blinkSeed=731;int voicePriority;
   public float BlinkAmount=>ReviewBlink??blink;public float? ReviewBlink {get;set;}
   public string LastVoiceTake {get;private set;}
   Transform[] presentation;Vector3[] presentationAt;Quaternion[] presentationTurn;ValleyBicycle previousBike;AudioSource voice;Vector3 last;
-  float age,phase,fatigue,hair,hairSpeed,hurt,relief,annoyed,cooldown,gestureAmount,actionUntil,previousYaw;
+   ActingPose activeActing;Vector3 motionHip,motionTorso,motionHead;float gestureSpeed,actingWeight;
+   float age,phase,fatigue,hair,hairSpeed,hurt,relief,annoyed,cooldown,gestureAmount,actionUntil,previousYaw;
   int health=100;bool wasGround=true,wasFall;
   string actionGesture="idle",gesture="idle";
   public bool ThirdPerson {get;set;}
@@ -89,23 +97,67 @@ namespace ValleyCamcorder
    presentation=new[]{player.Equipment.PresentationRoot,player.hands.left.frame,player.hands.right.frame};presentationAt=new Vector3[presentation.Length];presentationTurn=new Quaternion[presentation.Length];
   }
   SkinnedMeshRenderer BuildFacialRig(GameObject surface,Transform node,Mesh source){
-   var mesh=Instantiate(source);ownedMeshes.Add(mesh);var neutralFace=mesh.vertices;
+   var mesh=Instantiate(source);ownedMeshes.Add(mesh);mesh.MarkDynamic();neutralFace=mesh.vertices;
+   facialVertices=(Vector3[])neutralFace.Clone();facialOpened=new Vector3[recipe.facial.poses.Length][];facialClosed=new Vector3[recipe.facial.poses.Length][];
    if(neutralFace.Length!=recipe.facial.vertices)throw new InvalidOperationException("Yunmi facial target topology differs from the drawing surface");
    var bw=new BoneWeight[mesh.vertexCount];for(int i=0;i<bw.Length;i++)bw[i]=new BoneWeight{weight0=1};
    mesh.boneWeights=bw;mesh.bindposes=new[]{Matrix4x4.identity};
-   foreach(var pose in recipe.facial.poses)foreach(var closed in new[]{false,true}){
+   for(int poseIndex=0;poseIndex<recipe.facial.poses.Length;poseIndex++)foreach(var closed in new[]{false,true}){
+    var pose=recipe.facial.poses[poseIndex];
     var bytes=Convert.FromBase64String(closed?pose.closed:pose.open);var xyz=new float[bytes.Length/4];Buffer.BlockCopy(bytes,0,xyz,0,bytes.Length);
-    var delta=new Vector3[mesh.vertexCount];for(int i=0;i<delta.Length;i++)delta[i]=new Vector3(xyz[i*3],xyz[i*3+1],-xyz[i*3+2])-neutralFace[i];
+    var points=new Vector3[mesh.vertexCount];var delta=new Vector3[mesh.vertexCount];
+    for(int i=0;i<delta.Length;i++){points[i]=new Vector3(xyz[i*3],xyz[i*3+1],-xyz[i*3+2]);delta[i]=points[i]-neutralFace[i];}
+    if(closed)facialClosed[poseIndex]=points;else facialOpened[poseIndex]=points;
     mesh.AddBlendShapeFrame(pose.name+(closed?"_Blink":"_Open"),100,delta,null,null);
    }
    var dx=new Vector3[mesh.vertexCount];var dy=new Vector3[mesh.vertexCount];
    foreach(var range in new[]{recipe.facial.ranges.pupil_left,recipe.facial.ranges.pupil_right})
-    for(int i=range[0];i<range[1];i++){dx[i]=Vector3.right*.008f;dy[i]=Vector3.up*.0035f;}
+    for(int i=range[0];i<range[1];i++){dx[i]=Vector3.right*recipe.facial.landmarks.gazeMaxX;dy[i]=Vector3.up*recipe.facial.landmarks.gazeMaxY;}
    gazeX=mesh.blendShapeCount;mesh.AddBlendShapeFrame("Gaze_X",100,dx,null,null);
    gazeY=mesh.blendShapeCount;mesh.AddBlendShapeFrame("Gaze_Y",100,dy,null,null);
    facialWeights=new float[recipe.expressions.Length];facialWeights[0]=1;
    facialRenderer=surface.AddComponent<SkinnedMeshRenderer>();facialRenderer.sharedMesh=mesh;facialRenderer.bones=new[]{node};facialRenderer.rootBone=node;
    facialRenderer.localBounds=new Bounds(Vector3.zero,new Vector3(.4f,.4f,.4f));facialRenderer.updateWhenOffscreen=true;return facialRenderer;
+  }
+  Vector3 FacialPosition(int index,float amount){
+   var point=neutralFace[index];
+   for(int e=0;e<facialWeights.Length;e++)if(facialWeights[e]>.00001f)
+    point+=(Vector3.LerpUnclamped(facialOpened[e][index],facialClosed[e][index],amount)-neutralFace[index])*facialWeights[e];
+   return point;
+  }
+  static float LidHeight(Vector2[] line,int count,float x){
+   if(x<=line[0].x)return line[0].y;
+   for(int i=1;i<count;i++)if(x<=line[i].x){
+    var a=line[i-1];var b=line[i];return Mathf.Lerp(a.y,b.y,Mathf.Clamp01((x-a.x)/Mathf.Max(1e-9f,b.x-a.x)));
+   }return line[count-1].y;
+  }
+  void ClipIris(int[] pupil,int[] upper,int[] lower,float amount,Vector3 gaze){
+   // A fully closed blink retains the authored collapsed iris exactly.
+   if(amount>=.99999f){for(int i=pupil[0];i<pupil[1];i++)facialVertices[i]=neutralFace[i];return;}
+   int count=(upper[1]-upper[0])/2;
+   for(int j=0;j<count;j++){
+    int u=upper[0]+j*2,l=lower[0]+j*2;
+    upperLid[j]=(Vector2)((FacialPosition(u,amount)+FacialPosition(u+1,amount))*.5f);
+    lowerLid[j]=(Vector2)((FacialPosition(l,amount)+FacialPosition(l+1,amount))*.5f);
+   }
+   const float margin=.0007f;
+   for(int i=pupil[0];i<pupil[1];i++){
+    var point=FacialPosition(i,amount)+gaze;
+    float x=Mathf.Clamp(point.x,upperLid[0].x+margin,upperLid[count-1].x-margin);
+    float bottom=LidHeight(lowerLid,count,x),top=LidHeight(upperLid,count,x);
+    float inset=Mathf.Min(margin,Mathf.Max(0,(top-bottom)*.25f));
+    float y=Mathf.Clamp(point.y,bottom+inset,Mathf.Max(bottom+inset,top-inset));
+    // Keep GPU expression weights; correct only pupil base positions by the
+    // difference between the blended/gazing iris and the expressive lid boundary.
+    facialVertices[i]=neutralFace[i]+new Vector3(x-point.x,y-point.y,0);
+   }
+  }
+  void ClipFacialGaze(float amount,float x,float y){
+   var ranges=recipe.facial.ranges;
+   var offset=new Vector3(x*recipe.facial.landmarks.gazeMaxX,y*recipe.facial.landmarks.gazeMaxY,0);
+   ClipIris(ranges.pupil_left,ranges.eye_left_upper,ranges.eye_left_lower,amount,offset);
+   ClipIris(ranges.pupil_right,ranges.eye_right_upper,ranges.eye_right_lower,amount,offset);
+   facialRenderer.sharedMesh.vertices=facialVertices;
   }
   Transform Clone(string key,string source){var t=Instantiate(parts[source],model);t.name=key;parts[key]=t;return t;}
   public bool Say(string key){
@@ -125,13 +177,36 @@ namespace ValleyCamcorder
    blink=t<b.close?Mathf.SmoothStep(0,1,t/b.close):t<b.close+b.hold?1:t<b.close+b.hold+b.open?1-Mathf.SmoothStep(0,1,(t-b.close-b.hold)/b.open):0;
   }
   void Bone(int i,Vector3 at,Quaternion rotation,Vector3? scale=null){bones[i].SetLocalPositionAndRotation(at,rotation);bones[i].localScale=scale??Vector3.one;}
-  void Limb(int i,Vector3 a,Vector3 b,float length){Bone(i,a,Quaternion.FromToRotation(Vector3.down,b-a),new Vector3(1,(b-a).magnitude/length,1));}
-  void Set(string key,Vector3 at,Quaternion rotation){var t=parts[key];t.SetLocalPositionAndRotation(at,rotation);t.localScale=Vector3.one;}
-  void Hand(int side,Vector3 wrist,Vector3 forward,float openness,float dt){
-   var hand=side<0?player.hands.left:player.hands.right;
-   hand.FullBodyPose(model.TransformPoint(wrist),model.TransformDirection(forward),model.TransformDirection(new Vector3(-side,.08f,.18f)),gesture=="think"&&side<0?.72f:(.27f+.017f*Mathf.Sin(age*1.7f+side))*(1-openness),dt);
-   if(gesture=="think"&&side<0)hand.PointIndex(model.TransformPoint(wrist+forward*.125f));
+  void Limb(int i,Vector3 a,Vector3 b,float length,Vector3? sharedX=null){
+   var rotation=Quaternion.FromToRotation(Vector3.down,b-a);
+   if(sharedX.HasValue){
+    var up=(a-b).normalized;var x=Vector3.ProjectOnPlane(sharedX.Value,up);
+    if(x.sqrMagnitude<1e-12f)x=Vector3.Cross(up,Vector3.right);
+    rotation=Quaternion.LookRotation(Vector3.Cross(x.normalized,up),up);
+   }
+   Bone(i,a,rotation,new Vector3(1,(b-a).magnitude/length,1));
   }
+  static Vector3 BendAxis(Vector3 a,Vector3 b,Vector3 c){
+   var up=(a-b).normalized;var fallback=Vector3.Cross(up,Vector3.forward);
+   if(fallback.sqrMagnitude<1e-12f)fallback=Vector3.Cross(up,Vector3.right);
+   var axis=Vector3.Cross(b-a,c-b);if(axis.sqrMagnitude<1e-12f)axis=fallback;
+   return (Vector3.Dot(axis,fallback)<0?-axis:axis).normalized;
+  }
+  void Set(string key,Vector3 at,Quaternion rotation){var t=parts[key];t.SetLocalPositionAndRotation(at,rotation);t.localScale=Vector3.one;}
+   ActingArm ArmPose(int side)=>activeActing==null?null:side<0?activeActing.left:activeActing.right;
+   static Vector3 Triplet(float[] p)=>p?.Length==3?new Vector3(p[0],p[1],p[2]):Vector3.zero;
+   void Hand(int side,Vector3 wrist,Vector3 forward,float openness,float dt){
+    var hand=side<0?player.hands.left:player.hands.right;var arm=ArmPose(side);
+    var up=new Vector3(-side,.08f,.18f);float grasp=(.27f+.017f*Mathf.Sin(age*1.7f+side))*(1-openness);
+    if(arm!=null&&actingWeight>0){
+     if(arm.forward?.Length==3)forward=Vector3.Slerp(forward,Native(arm.forward).normalized,actingWeight);
+     if(arm.up?.Length==3)up=Vector3.Slerp(up,Native(arm.up).normalized,actingWeight);
+     grasp=Mathf.Lerp(grasp,arm.curl,actingWeight);
+    }
+    hand.FullBodyPose(model.TransformPoint(wrist),model.TransformDirection(forward),model.TransformDirection(up),grasp,dt);
+    if(arm!=null&&actingWeight>0)hand.ActingPose(arm.hand,actingWeight,dt);
+    else if(arm==null&&gesture=="think"&&side<0)hand.PointIndex(model.TransformPoint(wrist+forward*.125f));
+   }
   void Extras(Vector3 hip,Quaternion rotation){
    foreach(var i in new[]{15,16,17,18})Bone(i,hip+rotation*(Native(recipe.rig[i].at)-Native(recipe.rig[0].at)),rotation);
    foreach(var pair in new[]{new[]{4,23},new[]{6,24},new[]{8,25},new[]{10,26}}){var b=bones[pair[0]];float length=pair[0]<7?recipe.skeleton.forearm:recipe.skeleton.shin;Bone(pair[1],b.localPosition+b.localRotation*(Vector3.down*length*.5f),b.localRotation);}
@@ -155,6 +230,7 @@ namespace ValleyCamcorder
    }
    float yaw=player.transform.eulerAngles.y;float gaze=Mathf.Clamp(-Mathf.DeltaAngle(previousYaw,yaw)*Mathf.Deg2Rad/Mathf.Max(.001f,dt)*.055f,-.7f,.7f);previousYaw=yaw;
    facialRenderer.SetBlendShapeWeight(gazeX,gaze*(1-amount)*100);facialRenderer.SetBlendShapeWeight(gazeY,0);
+   ClipFacialGaze(amount,gaze*(1-amount),0);
    Set("body",Vector3.zero,Quaternion.identity);
    foreach(var key in new[]{"body","hair","ponytail"})parts[key].gameObject.SetActive(full);
    foreach(var key in new[]{"head","neck","arms"})parts[key].gameObject.SetActive(false);parts["legs"].gameObject.SetActive(!full);
@@ -185,34 +261,55 @@ namespace ValleyCamcorder
    bool idleActing=!riding&&!falling&&speed<.18f;
    var wanted=ReviewGesture??(actionUntil>age?actionGesture:idleActing&&age%19>11&&age%19<13?"think":"idle");
    if(wanted!="idle"||gestureAmount<.001f)gesture=wanted;
-   gestureAmount=Mathf.Lerp(gestureAmount,wanted=="idle"?0:1,1-Mathf.Exp(-dt*8));
+   var frequency=recipe.acting?.transition?.frequency??12f;var targetBlend=wanted=="idle"?0f:1f;
+   var change=gestureAmount-targetBlend;var decay=Mathf.Exp(-frequency*dt);var blendStep=(gestureSpeed+frequency*change)*dt;
+   gestureAmount=Mathf.Clamp01(targetBlend+(change+blendStep)*decay);gestureSpeed=(gestureSpeed-frequency*blendStep)*decay;
+   activeActing=null;if(recipe.acting?.poses!=null)foreach(var pose in recipe.acting.poses)if(pose.name==gesture){activeActing=pose;break;}
+   var actingAmount=ReviewGesture!=null?1:gestureAmount;var motionAlpha=ReviewGesture!=null?1:1-Mathf.Exp(-dt*11);
+   ActingPose baseActing=null;if(recipe.acting?.poses!=null)foreach(var pose in recipe.acting.poses)if(pose.name=="idle"){baseActing=pose;break;}
+   motionHip=Vector3.Lerp(motionHip,Vector3.Lerp(Triplet(baseActing?.hip),Triplet(activeActing?.hip),actingAmount),motionAlpha);
+   motionTorso=Vector3.Lerp(motionTorso,Vector3.Lerp(Triplet(baseActing?.torso),Triplet(activeActing?.torso),actingAmount),motionAlpha);
+   motionHead=Vector3.Lerp(motionHead,Vector3.Lerp(Triplet(baseActing?.head),Triplet(activeActing?.head),actingAmount),motionAlpha);
    Expression=hurt>0?"hurt":falling?"surprised":relief>0?"smile":annoyed>0?"angry":player.Underwater?"focused":fatigue>.62f?"tired":effort>.35f?"focused":"neutral";
-   if(idleActing&&gestureAmount>.35f&&hurt<=0&&annoyed<=0)Expression=gesture=="wave"?"smile":gesture=="think"?"side_eye":gesture=="surprise"?"surprised":gesture=="laugh"?"laugh":Expression;
+   if(idleActing&&gestureAmount>.35f&&hurt<=0&&annoyed<=0)Expression=activeActing?.expression??(gesture=="wave"?"smile":gesture=="think"?"side_eye":gesture=="surprise"?"surprised":gesture=="laugh"?"laugh":Expression);
    BlinkStep();health=player.Health;wasGround=grounded;wasFall=falling;
    model.SetPositionAndRotation(riding?bike.transform.position:player.transform.position-(ThirdPerson?Vector3.zero:player.transform.forward*.14f),riding?Quaternion.LookRotation(bike.Forward,bike.transform.up):player.transform.rotation);
    var lengths=recipe.skeleton;var run=Mathf.InverseLerp(2.8f,5,speed);var stride=riding?0:Mathf.Min(.58f,speed*.12f);var wave=Mathf.Sin(phase);
    var duck=player.Prone?0:controller&&controller.height<1.2f?.36f:0;
    var idle=!riding&&!falling?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,1.1f,speed)):0;
    var hip=new Vector3((-.008f+Mathf.Sin(age*.43f)*.004f)*idle,(player.Prone?.27f:lengths.hipHeight-.005f*idle-duck)+Mathf.Abs(wave)*stride*.020f+Mathf.Sin(age*1.9f)*.0024f,-.004f*idle);
+   actingWeight=!riding&&!falling&&!player.Prone?idle*(gesture=="idle"||ReviewGesture!=null?1:gestureAmount):0;
+   if(actingWeight>0)hip+=new Vector3(motionHip.x,motionHip.y,-motionHip.z)*idle;
    if(riding)hip=model.InverseTransformPoint(bike.visualRider.HipCenter);
-   var upperTurn=riding?Quaternion.Euler(bike.visualRider.PoseData.Lean*Mathf.Rad2Deg,0,0):Quaternion.Euler(player.Prone?83:3.72f*run,0,falling?14.3f:wave*stride*1.03f+Mathf.Sin(age*.57f)*.573f*idle);
-   Bone(0,hip,Quaternion.identity);Bone(1,hip+upperTurn*(Native(recipe.rig[1].at)-Native(recipe.rig[0].at)),upperTurn);
-   var head=hip+upperTurn*(Native(recipe.rig[2].at)-Native(recipe.rig[0].at));var headTurn=upperTurn*Quaternion.Euler(0,-Mathf.Sin(age*.37f)*1.03f*idle,hurt>.2f?-3.15f:Mathf.Sin(age*.73f)*.69f);Bone(2,head,headTurn);
+   var upperTurn=riding?Quaternion.Euler(bike.visualRider.PoseData.Lean*Mathf.Rad2Deg,0,0):Quaternion.Euler(player.Prone?83:(3.72f+3.15f*run)*run-motionTorso.x*idle,
+    -wave*stride*4.58f-motionTorso.y*idle,falling?14.3f:wave*stride*2.0f+Mathf.Sin(age*.57f)*.573f*idle+motionTorso.z*idle);
+   Bone(0,hip,Quaternion.Euler(0,wave*stride*2.29f,0));Bone(1,hip+upperTurn*(Native(recipe.rig[1].at)-Native(recipe.rig[0].at)),upperTurn);
+   var head=hip+upperTurn*(Native(recipe.rig[2].at)-Native(recipe.rig[0].at));var headTurn=upperTurn*Quaternion.Euler(-motionHead.x*idle-run*2.0f,
+    -Mathf.Sin(age*.37f)*1.03f*idle+wave*stride*2.52f-motionHead.y*idle,
+    hurt>.2f?-3.15f:Mathf.Sin(age*.73f)*.69f+motionHead.z*idle);Bone(2,head,headTurn);
    bool externalHands=ThirdPerson&&(player.Equipment.Visible||riding)&&!falling;
    for(int side=-1;side<=1;side+=2){
     int u=side<0?3:5,l=u+1,t=side<0?7:9,s=t+1,footidx=side<0?19:20;var prefix=side<0?"left":"right";var a=phase+(side>0?Mathf.PI:0);var step=Mathf.Sin(a);
     var foot=riding?model.InverseTransformPoint(side<0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):new Vector3(side*.077f,.003f+(grounded?Mathf.Max(0,step)*stride*.27f:.08f),player.Prone?-.68f:Mathf.Cos(a)*stride*.52f+.026f-side*.009f*idle);
+    if(activeActing!=null&&actingWeight>0)foot.z-=side*activeActing.stance*actingWeight;
     foot=ContactFoot(side,foot,step<=0,!riding&&!falling&&!player.Prone&&grounded&&speed>.25f);
     var h=hip+Vector3.right*(side*.07f);var ankle=foot+Vector3.up*lengths.ankleOffset;var knee=ValleyBicycleRider.Knee(h,ankle,new Vector3(side*.12f,0,1),lengths.thigh,lengths.shin);
     Limb(t,h,knee,lengths.thigh);Limb(s,knee,ankle,lengths.shin);Bone(footidx,ankle,Quaternion.identity);Bone(footidx+2,foot+new Vector3(0,.04f,.12f),Quaternion.identity);
     Set(prefix+"_shoe",foot,Quaternion.Euler(-Mathf.Max(0,-step)*stride*5.73f,side*2.58f*idle,0));
     var shoulder=hip+upperTurn*(Native(recipe.rig[u].at)-Native(recipe.rig[0].at));
-    var wrist=hip+new Vector3(side*(.163f+Mathf.Sin(age*.9f)*.0012f),-.106f+side*.005f*idle,.008f-Mathf.Sin(a)*stride*.40f);
-    var amount=ReviewGesture!=null?1:gestureAmount;
-    if(gesture=="wave"&&side>0)wrist=Vector3.Lerp(wrist,new Vector3(.32f+.025f*Mathf.Sin(age*7),1.48f-duck,.15f),amount);
-    if(gesture=="think"&&side<0)wrist=Vector3.Lerp(wrist,new Vector3(-.035f,1.305f-duck,.130f),amount);
-    if(gesture=="surprise")wrist=Vector3.Lerp(wrist,new Vector3(side*.21f,1.35f-duck,.20f),amount);
-    if(player.Prone)wrist=new Vector3(side*.21f,.13f,.63f);
+    var wrist=hip+new Vector3(side*(.163f+Mathf.Sin(age*.9f)*.0012f),lengths.wristHeight-lengths.hipHeight+(.018f+side*.008f)*idle,.008f-Mathf.Sin(a)*stride*.40f);
+    var amount=gesture=="idle"||ReviewGesture!=null?1:gestureAmount;
+     var arm=ArmPose(side);
+    if(arm!=null&&actingWeight>0){
+     var goal=Native(arm.wrist)+hip-Vector3.up*recipe.acting.referenceHipHeight;
+     if(gesture=="wave"&&side>0)goal.x+=.012f*Mathf.Sin(age*5.2f);
+     wrist=Vector3.Lerp(wrist,goal,amount*idle);
+    }else if(arm==null){
+     if(gesture=="wave"&&side>0)wrist=Vector3.Lerp(wrist,new Vector3(.32f+.025f*Mathf.Sin(age*7),1.48f-duck,.15f),amount);
+     if(gesture=="think"&&side<0)wrist=Vector3.Lerp(wrist,new Vector3(-.035f,1.305f-duck,.130f),amount);
+     if(gesture=="surprise")wrist=Vector3.Lerp(wrist,new Vector3(side*.21f,1.35f-duck,.20f),amount);
+    }
+   if(player.Prone)wrist=new Vector3(side*.21f,.13f,.63f);
     var liveHand=side<0?player.hands.left:player.hands.right;bool live=externalHands&&liveHand.model.gameObject.activeInHierarchy;
     if(!live&&!riding&&ReviewGesture==null){
      var previous=actingWrists.TryGetValue(side,out var old)?old:wrist;
@@ -220,10 +317,13 @@ namespace ValleyCamcorder
     }
     if(live)wrist=model.InverseTransformPoint(liveHand.frame.position);
     else if(riding)wrist=model.InverseTransformPoint(bike.Steered(new Vector3(-side*.239f,1.015f,.278f)));
-    var reach=wrist-shoulder;shoulder+=reach.normalized*Mathf.Clamp(reach.magnitude-(lengths.upperArm+lengths.forearm-.008f),0,.17f);
-    var acting=!live&&!riding&&(gesture=="wave"&&side>0||gesture=="think"&&side<0||gesture=="surprise")?amount:0;
-    var pole=new Vector3(side*(.20f+.15f*acting),-.08f-.92f*acting,-.90f+1.20f*acting);
-    var elbow=ValleyBicycleRider.Knee(shoulder,wrist,pole,lengths.upperArm,lengths.forearm);Limb(u,shoulder,elbow,lengths.upperArm);Limb(l,elbow,wrist,lengths.forearm);
+    var reach=wrist-shoulder;var extra=Mathf.Clamp(reach.magnitude-(lengths.upperArm+lengths.forearm-.008f),0,.17f);
+    if(live||riding)shoulder+=reach.normalized*extra;
+    else if(extra>0)wrist=shoulder+reach.normalized*(lengths.upperArm+lengths.forearm-.006f);
+    var acting=arm==null&&!live&&!riding&&(gesture=="wave"&&side>0||gesture=="think"&&side<0||gesture=="surprise")?amount:0;
+    var pole=arm!=null&&actingWeight>0?Native(arm.pole):new Vector3(side*(.20f+.15f*acting),-.08f-.92f*acting,-.90f+1.20f*acting);
+    var elbow=ValleyBicycleRider.Knee(shoulder,wrist,pole,lengths.upperArm,lengths.forearm);
+    var sharedX=BendAxis(shoulder,elbow,wrist);Limb(u,shoulder,elbow,lengths.upperArm,sharedX);Limb(l,elbow,wrist,lengths.forearm,sharedX);
     if(ThirdPerson&&!live)Hand(side,wrist,(wrist-elbow).normalized,(gesture=="wave"&&side>0||gesture=="surprise")?amount:0,dt);
    }
    Extras(hip,upperTurn);Tail(head,headTurn,speed);Faces(head,headTurn,ThirdPerson,dt);

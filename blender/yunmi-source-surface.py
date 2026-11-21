@@ -35,7 +35,7 @@ for yy in [1.245,1.210,1.155,1.080,1.030,1.015,.990,.945,.895,.855]:
  xx=np.abs(band[:,0]);zz=band[:,2]
  arm_profile.append((yy,float(np.clip((np.quantile(xx,.97)-np.quantile(xx,.03))*.5,.020,.039)),
   float(np.clip((np.quantile(zz,.97)-np.quantile(zz,.03))*.5,.020,.035))))
-arm_profile.extend([(.815,.022,.022),(.780,.0205,.0205),(.768,.020,.020)])
+arm_profile=[r for r in arm_profile if r[0]>.850]+[(.850,.022,.022),(.832,.0205,.0205),(.820,.020,.020)]
 def reference_part(key,mask,local=False):
  n=new(key);selected=tri_ids[mask];unique,inverse=np.unique(selected,return_inverse=True)
  points=ref_points[unique].copy()

@@ -14,7 +14,7 @@ for(const name of Object.keys(c.ValleyBlenderModels).filter(n=>n.startsWith("yun
  });
  parts.push({name:name.slice(6),meshes:ids});
 }
-const {rig,blink,expressions,voice,skeleton,reference,face}=V.blenderAssets.get("yunmi_shirt").anchors;
+const {rig,blink,expressions,voice,skeleton,reference,face,acting}=V.blenderAssets.get("yunmi_shirt").anchors;
 const facial={...face,poses:expressions.map(name=>({name,...Object.fromEntries([["open",""],["closed","_blink3"]].map(([state,suffix])=>{
  const v=V.blenderAssets.get("yunmi_face_"+name+suffix).parts[0].shape.vertices;
  const xyz=Float32Array.from({length:v.length/11*3},(_,i)=>v[Math.floor(i/3)*11+i%3]);
@@ -22,6 +22,6 @@ const facial={...face,poses:expressions.map(name=>({name,...Object.fromEntries([
 }))}))};
 fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,"Meshes.valleymesh"),bundle(meshes,meshes.map((_,i)=>i)));
-fs.writeFileSync(path.join(out,"Character.json"),JSON.stringify({revision:5,rig,parts,skins,blink,expressions,voice,skeleton,reference,facial}));
+fs.writeFileSync(path.join(out,"Character.json"),JSON.stringify({revision:6,acting,rig,parts,skins,blink,expressions,voice,skeleton,reference,facial}));
 fs.copyFileSync(path.join(root,"blender/yunmi-hand-right.fbx"),path.join(root,"unity/Assets/Valley/Resources/ValleyHands/yunmi-hand-right.fbx"));
 console.log("YUNMI_NATIVE_EXPORTED",parts.length,meshes.length,"skinned",skins.length,"facial morphs",facial.poses.length*2);

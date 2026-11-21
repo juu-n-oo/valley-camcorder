@@ -1,4 +1,4 @@
-"""Yunmi revision 5: supplied FBX silhouette, no-nose facial morphs and fitted animation rig."""
+"""Yunmi revision 6: supplied FBX silhouette, no-nose facial morphs and fitted animation rig."""
 import bpy,bmesh,json,math,os,time
 from mathutils import Vector,Matrix
 from mathutils.geometry import tessellate_polygon
@@ -16,10 +16,10 @@ lib={"__name__":"asset_library","__file__":str(ROOT/"blender/build-assets.py")}
 exec(compile((ROOT/"blender/build-assets.py").read_text(encoding="utf8"),lib["__file__"],"exec"),lib)
 for k in ("ASSETS","asset","mesh","tube","rows_mesh","lathe","box","rgb","game_point","blender_point","catmull"):globals()[k]=lib[k]
 bpy.ops.wm.read_factory_settings(use_empty=True)
-OUT=ROOT/"tmp/yunmi-fbx-review/model";OUT.mkdir(parents=True,exist_ok=True)
+OUT=ROOT/"tmp/yunmi-art-review/revision6-model";OUT.mkdir(parents=True,exist_ok=True)
 INK=rgb(0x493a2d);SKIN=rgb(0xf4cc9f);HAIR=rgb(0x42352a);HILITE=rgb(0x847059)
-CLOTH=rgb(0xf8f8f3);PANTS=rgb(0x4d7ca5);GREEN=rgb(0x6d806e);SOLE=rgb(0xf2efe4);WHITE=rgb(0xfffdf5)
-def new(k):return asset("yunmi_"+k,"Seo Yunmi - supplied FBX reconstruction, revision 5")
+CLOTH=rgb(0x293d30);PANTS=rgb(0x25272b);GREEN=rgb(0x30332f);SOLE=rgb(0x222625);WHITE=rgb(0xfffdf5)
+def new(k):return asset("yunmi_"+k,"Seo Yunmi - supplied FBX reconstruction, revision 6")
 def mix(a,b,t):return a+(b-a)*t
 def smooth(a,b,x):
  t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)
@@ -37,12 +37,12 @@ RIG=[("Hips",(0,.906,0)),("Chest",(0,1.185,0)),("Head",(0,1.50,-.007)),
  ("Ponytail0",(0,1.38,.12)),("Ponytail1",(0,1.20,.15)),("Ponytail2",(0,1.02,.17)),("Ponytail3",(0,.85,.15)),
  ("Spine",(0,1.055,0)),("Neck",(0,1.305,0)),("LeftClavicle",(-.07,1.248,0)),("RightClavicle",(.07,1.248,0)),
  ("LeftFoot",(-.07,.114,0)),("RightFoot",(.07,.114,0)),("LeftToe",(-.07,.040,-.12)),("RightToe",(.07,.040,-.12)),
- ("LeftForearmTwist",(-.146,.8975,0)),("RightForearmTwist",(.146,.8975,0)),
+ ("LeftForearmTwist",(-.146,.9175,0)),("RightForearmTwist",(.146,.9175,0)),
  ("LeftShinTwist",(-.07,.314,0)),("RightShinTwist",(.07,.314,0))]
 RIG_PARENTS=[None,15,16,17,3,18,5,0,7,0,9,2,11,12,13,0,1,1,1,8,10,19,20,4,6,8,10]
 def skin(n,fn):
  ASSETS[n]["skin"]={"count":len(RIG),"weights":fn}
- ASSETS[n]["source"]={"file":"blender/yunmi-player.blend","revision":5,"continuous":True,"referenceSha256":META["sha256"]}
+ ASSETS[n].setdefault("source",{}).update({"file":"blender/yunmi-player.blend","revision":6,"continuous":True,"referenceSha256":META["sha256"]})
 def limb_weight(p,upper,lower,joint,span):
  t=smooth(joint-span,joint+span,p[1]);return [(upper,t),(lower,1-t)]
 def module(name):exec(compile((ROOT/("blender/"+name+".py")).read_text(encoding="utf8"),name+".py","exec"),globals())
@@ -67,6 +67,7 @@ for o,slot,col,uv in ASSETS["yunmi_shorts"]["records"]:
  for v in o.data.vertices:
   x,y,z=game_point(v.co);v.co=blender_point((x*.90,short_y(y),z*.86))
 ASSETS["yunmi_shorts"]["skin"]["weights"]=lambda p:old_shorts_weights((p[0]/.90,.592+(p[1]-.625)*(.266/.287),p[2]/.86))
+module("yunmi-reference-outfit")
 module("yunmi-sneakers")
 front=FACE_FRONT
 module("yunmi-facial-rig")
@@ -78,21 +79,22 @@ for key,radii in [("sleeve",[.041,.040,.034,.026,.021]),("sleeve_upper",[.044,.0
   t=j/32;q=t*4;k=min(3,int(q));r=mix(radii[k],radii[k+1],q-k)
   rows.append([(r*math.cos(math.tau*i/40),r*.95*math.sin(math.tau*i/40),t) for i in range(40)])
  rows_mesh(n,"sleeve","Continuous bare arm",rows,SKIN,caps=False)
- if key in ("sleeve","sleeve_upper"):
+ if False: # Primary camisole has bare shoulders, including first-person arms.
   end=.22 if key=="sleeve" else .43;rows=[]
   for j in range(13):
    t=j/12;rows.append([((.056-.003*t)*math.cos(math.tau*i/48),(.053-.003*t)*math.sin(math.tau*i/48),t*end) for i in range(48)])
   rows_mesh(n,"sleeve","White cotton short sleeve",rows,CLOTH,caps=False)
 anchors=ASSETS["yunmi_shirt"]["anchors"]
 anchors["rig"]=[{"name":name,"at":at,"parent":RIG_PARENTS[i]} for i,(name,at) in enumerate(RIG)]
-anchors["skeleton"]={"upperArm":.250,"forearm":.235,"thigh":.392,"shin":.400,"wristHeight":.780,
+anchors["skeleton"]={"upperArm":.250,"forearm":.195,"thigh":.392,"shin":.400,"wristHeight":.820,
  "hipHeight":.906,"headHeight":1.50,"ankleOffset":.114}
 anchors["reference"]={"sha256":META["sha256"],"file":"blender/yunmi-reference.blend","retainedHair":True}
+module("yunmi-acting")
 lib["ROOT"]=OUT;lib["export_models"]()
 raw=(OUT/"blender-models.js").read_text(encoding="utf8");models=json.loads(raw[raw.index("{"):raw.rindex("}")+1]);models.update(FACE_MODELS)
 save_text(ROOT/"yunmi-models.js",'// Blender source: supplied Yunmi FBX; fixed-topology facial morphs and fitted rig.\n"use strict";\nObject.assign(globalThis.ValleyBlenderModels,'+json.dumps(models,separators=(",",":"))+');\n')
-report={"revision":5,"height":1.68,"source":META,"outfit":{"top":"white short-sleeve T-shirt","bottom":"blue shorts","shoes":"green/cream sneakers"},
- "bodyRig":{"bones":len(RIG),"continuous":["body","shirt","shorts","ponytail"],"actions":["Idle","Walk","Run","Jump","Fall","Wave","Think","Surprise","Laugh"]},
+report={"revision":6,"height":1.68,"source":META,"outfit":{"top":"reference green camisole","bottom":"reference black wide trousers","shoes":"black lace-up sneakers"},
+ "bodyRig":{"bones":len(RIG),"continuous":["body","shirt","shorts","ponytail"],"actions":list(ACTING_ACTIONS)+["Walk","Run","Jump","Fall"]},
  "rig":anchors["rig"],"parts":list(models),"expressions":EXPRESSIONS,"hand":ASSETS["yunmi_hand"]["dimensions"],"face":anchors["face"]}
 save_text(ROOT/"blender/yunmi-player.json",json.dumps(report,ensure_ascii=False,indent=2))
 module("yunmi-fbx-studio")

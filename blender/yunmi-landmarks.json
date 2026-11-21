@@ -1,5 +1,5 @@
 {
-  "revision": 5,
+  "revision": 6,
   "input": "F:\\김원준 문서\\드로\\me\\서윤미\\윤미\\윤미현재\\tripo_convert_b67f048e-08bd-4891-a4cd-4f16c1c93789\\tripo_convert_b67f048e-08bd-4891-a4cd-4f16c1c93789.fbx",
   "sha256": "f2a8e1b12f02680db44f9c65cc5b682e141a529d2b012dff1c2c2ae5287cb801",
   "inputVertices": 936495,
@@ -9,33 +9,33 @@
   "normalizationScale": 1.715815983044508,
   "height": 1.68,
   "sourceCoordinateSystem": "FBX +Z up / -Y forward; rotated 180 degrees around Blender Z",
-  "outfit": "white short-sleeved T-shirt, blue shorts, green/cream sneakers",
+  "outfit": "reference green camisole, black wide trousers, black lace-up shoes",
   "face": {
     "nose": false,
-    "width": 0.29,
+    "width": 0.238,
     "eyeCenters": [
       [
-        -0.066,
-        0.01
+        -0.064,
+        -0.024
       ],
       [
-        0.066,
-        0.01
+        0.064,
+        -0.024
       ]
     ],
-    "eyeWidth": 0.09,
-    "eyeHeight": 0.035,
-    "interocularDistance": 0.132,
-    "innerGap": 0.042,
-    "gapToEyeWidthRatio": 0.4666667,
-    "pupilWidth": 0.022,
-    "eyeLineHeight": 1.51,
+    "eyeWidth": 0.07,
+    "eyeHeight": 0.026,
+    "interocularDistance": 0.128,
+    "innerGap": 0.058,
+    "gapToEyeWidthRatio": 0.828571,
+    "pupilWidth": 0.027,
+    "eyeLineHeight": 1.476,
     "mouthCenter": [
       0,
-      -0.076
+      -0.096
     ],
-    "gazeMaxX": 0.008,
-    "gazeMaxY": 0.0035
+    "gazeMaxX": 0.006,
+    "gazeMaxY": 0.003
   },
   "skeleton": {
     "hips": [
@@ -65,7 +65,7 @@
     ],
     "wrist": [
       0.146,
-      0.78,
+      0.82,
       0
     ],
     "hip": [
@@ -87,7 +87,7 @@
   "designNotes": [
     "No sculpted or drawn nose",
     "Symmetric eye anchors, shared gaze target and bounded pupils",
-    "Keep FBX scalp and ponytail silhouette",
+    "Clean source-fitted scalp/fringe and retained original FBX low ponytail",
     "Repair fused details; retain source as a separate packed reference"
   ]
 }
