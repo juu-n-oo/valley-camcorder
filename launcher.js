@@ -267,7 +267,7 @@
     ],[[.012,-.067,-.042],[-.86,-.12,-.43],[.16,.98,0],.012,.010]);
     return {
       ...shell(renderer), cartridge:cartridge(renderer), hand:gripHand(renderer), triggerFinger, sleeve,
-      support:globalThis.ValleyBlenderModels.yunmi_hand?Valley.weaponHands.make(renderer,sleeve):supportHand(renderer,sleeve), weaponSupport:Valley.weaponHands?.make(renderer,sleeve), cars:Array.from({length:6},(_,i)=>meshes(renderer,"minicar_"+i)[0])
+      support:globalThis.ValleyBlenderModels.yunmi_hand?Valley.weaponHands.make(renderer,sleeve):supportHand(renderer,sleeve), weaponSupport:Valley.weaponHands?.make(renderer,sleeve), cycleSupport:globalThis.ValleyBlenderModels.najin_cycle_hand?Valley.weaponHands.make(renderer,sleeve,"najin_cycle_hand"):null, cars:Array.from({length:6},(_,i)=>meshes(renderer,"minicar_"+i)[0])
     };
   }
 

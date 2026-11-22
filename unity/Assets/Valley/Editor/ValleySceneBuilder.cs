@@ -138,6 +138,28 @@ namespace ValleyCamcorder.Editor
             if(!EditorSceneManager.SaveScene(scene,ScenePath))throw new IOException("The rebuilt Valley scene could not be saved.");
         }
 
+        [MenuItem("Valley/Refresh Bicycle Only")]
+        public static void RefreshBicycleOnly()
+        {
+            AssetDatabase.Refresh();
+            var scene=EditorSceneManager.OpenScene(ScenePath);
+            var source=AssetDatabase.LoadAssetAtPath<TextAsset>(Source+"/World.json");
+            var assembly=new Assembly {map=JsonUtility.FromJson<ValleyManifest>(source.text)};
+            LoadMeshes(assembly);
+            var previous=scene.GetRootGameObjects().SelectMany(o=>o.GetComponentsInChildren<ValleyBicycle>(true)).ToArray();
+            if(previous.Length!=1)throw new InvalidOperationException("Expected one existing bicycle for a scoped refresh");
+            var parent=previous[0].transform.parent;
+            foreach(var renderer in previous[0].GetComponentsInChildren<Renderer>(true))
+                foreach(var material in renderer.sharedMaterials)
+                    if(material&&material.HasProperty("_Kind"))assembly.materials[(int)material.GetFloat("_Kind")]=material;
+            UnityEngine.Object.DestroyImmediate(previous[0].gameObject);
+            CreateBicycle(assembly,parent);
+            if(!EditorSceneManager.SaveScene(scene))throw new IOException("Could not save the refreshed bicycle");
+            AssetDatabase.SaveAssets();
+        }
+        public static void RefreshBicycleAndPlayReview(){RefreshBicycleOnly();PlaySmoke();}
+
+
         static void CreateBicycle(Assembly a,Transform parent)
         {
             var recipe=a.map.bicycle;

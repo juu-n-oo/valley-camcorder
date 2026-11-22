@@ -55,6 +55,7 @@ namespace ValleyCamcorder
                 " effort "+m.Effort+" breath "+player.sound.BreathBank+" playing "+player.sound.BreathPlaying+
                 " active "+m.Active+" passive "+m.BackDriven+" motor "+bike.DriveTorque+"\n");
         }
+        void WheelTrace(){File.AppendAllText(Path.Combine(folder,"dynamics.txt"),"up "+bike.transform.up+" velocity "+bike.Body.linearVelocity+" angular "+bike.Body.angularVelocity+"\n");for(var w=0;w<2;w++){var grounded=bike.wheels[w].GetGroundHit(out var hit);File.AppendAllText(Path.Combine(folder,"dynamics.txt"),"wheel "+w+" contact "+grounded+" rpm "+bike.wheels[w].rpm+" brake "+bike.wheels[w].brakeTorque+" normal "+hit.normal+" axis "+hit.forwardDir+" force "+hit.force+"\n");}}
         IEnumerator Check()
         {
             Directory.CreateDirectory(folder);yield return null;yield return null;
@@ -66,7 +67,7 @@ namespace ValleyCamcorder
             var material=new Material(bike.MaterialOf("frame"));material.SetColor("_BaseColor",new Color(.47f,.48f,.43f));
             ramp.GetComponent<Renderer>().sharedMaterial=material;
             Place(0,0);player.Warp(bike.transform.position+bike.Right*.78f,0,0);
-            player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return Drive(85);
+            player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return Drive(Mathf.CeilToInt((ValleyCycleReference.MountDuration+.15f)/Time.fixedDeltaTime));
             if(!Assert(player.Bicycle==bike&&bike.Ready,"F mounts and settles on the physical test road"))yield break;
             Place(0,3);yield return Drive(250,true);Trace("flat");
             var flatSpeed=bike.Speed;var flatRPM=bike.Motion.Cadence;var flatHip=bike.transform.InverseTransformPoint(bike.visualRider.HipCenter).y;
@@ -84,9 +85,11 @@ namespace ValleyCamcorder
             if(!Assert(player.hands.BicycleLeftGripError<.05f&&player.hands.BicycleRightGripError<.05f,"Standing hands retain both handlebar contacts"))yield break;
             foreach(var side in new[]{-1,1})
             {
-                var a=bike.CrankAngle*Mathf.Deg2Rad;
-                var pedal=bike.At(new Vector3(side*.114f,.288f-side*.125f*Mathf.Cos(a),-.105f-side*.125f*Mathf.Sin(a)));
-                if(!Assert(Vector3.Distance(pedal,side>0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot)<.035f,"Standing foot follows pedal "+side))yield break;
+                var a=bike.CrankAngle*Mathf.Deg2Rad;var anatomy=ValleyCycleAnatomy.FromBike(bike);
+                var arm=side>0?anatomy.Left:anatomy.Right;
+                var actual=bike.At(arm.ShoeMatrix.MultiplyPoint3x4(new Vector3(0,.013f,.075f)));
+                var target=bike.At(ValleyCycleReference.PedalPoint(side,a));
+                if(!Assert(Vector3.Distance(actual,target)<.008f,"Standing shoe ball follows pedal "+side))yield break;
             }
             Capture("03-standing-side.png",true);Capture("04-uphill-view.png",false);
             var stand=bike.Motion.Standing;Place(0,Mathf.Max(1,bike.Speed));yield return Drive(1,true);
@@ -101,8 +104,9 @@ namespace ValleyCamcorder
             Place(-12,1.2f);var crank=bike.CrankAngle;yield return Drive(150);Trace("steep descent");
             if(!Assert(bike.Speed>gentle+.5f&&bike.CrankAngle-crank>90&&bike.Motion.Cadence>10,"Steeper downhill adds more gravity acceleration and passive revolutions"))yield break;
             Capture("06-downhill-view.png",false);
-            var before=bike.Speed;yield return Drive(300,false,true);Trace("downhill brake");
+            var before=bike.Speed;for(var sample=0;sample<12;sample++){yield return Drive(25,false,true);Trace("downhill brake "+sample);WheelTrace();}Capture("07-downhill-brake.png",true);
             if(!Assert(Mathf.Abs(bike.Speed)<.35f&&!bike.Motion.BackDriven&&bike.Motion.Cadence<.5f,"Braking on a descent slows the wheels and stops passive pedaling"))yield break;
+            if(!Assert(bike.Rider==player&&player.Bicycle==bike&&Vector3.Dot(bike.transform.up,ramp.transform.up)>.95f,"Hard braking retains the rider and returns both tyres to the road"))yield break;
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live bicycle slope assertions\n"+string.Join("\n",passed));Exit(0);
         }
         void Capture(string name,bool side)

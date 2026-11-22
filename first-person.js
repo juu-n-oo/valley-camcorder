@@ -535,17 +535,18 @@
     }
   }
 
-  function bicycleHands(toy,body,contacts,pressed,brake,weight=1){
-    const out=[];
-    for(const c of contacts){
-      const forward=unit(plus(times(body.forward,.77),times(direction(body.toWorld,[0,1,0]),-.45)));
-      const up=direction(body.toWorld,[0,1,0]);
-      const target=handPose(c.at,forward,up,c.side,palmContact,yunmi?1:.84);
-      const rest=freeHand(body,c.side,{walk:0,run:0,phase:0,yaw:0,pitch:0,side:0,forward:0,contact:[0,0,0]});
-      const matrix=weight>=.999?target:interpolate(rest,target,weight);
-      drawHand(out,toy,body,matrix,c.side,mix(.24,.95,weight),{curl:.14+brake*.13,pinch:c.side>0?(pressed?.45:.17):.12,splay:.18,extension:0});
+  function bicycleHands(toy,frame,bikeMatrix,controls={}){
+    const out=[],hand=toy.cycleSupport??toy.weaponSupport??toy.support,steered=controls.steered??(p=>p);
+    if(!hand?.skin)return out;
+    // Physical arms are the same headless skinned body in both perspectives.
+    // Only the articulated hands are drawn here; free look never changes their frame.
+    for(const arm of [frame.left,frame.right]){
+      const matrix=multiply(bikeMatrix,arm.handMatrix),weight=clamp(arm.grip,0,1);
+      Valley.weaponHands.reach(out,hand,matrix,weight,{side:-arm.side,
+        bicycle:{side:arm.side,horn:controls.horn??0,siren:controls.siren??0,brake:controls.brake??0}});
     }
     return out;
   }
+
   Valley.firstPerson={Hands,translation,bicycleHands};
 })();

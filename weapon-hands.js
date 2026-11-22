@@ -10,10 +10,10 @@
       t*x*y-s*z,t*y*y+c,t*y*z+s*x,0,t*x*z+s*y,t*y*z-s*x,t*z*z+c,0,0,0,0,1]);
     m.set(minus(p,direction(m,p)),12);return m;
   }
-  function make(renderer,sleeve) {
-    const key=globalThis.ValleyBlenderModels.yunmi_hand?"yunmi_hand":"female_support_hand";
+  function make(renderer,sleeve,keyOverride) {
+    const key=keyOverride??(globalThis.ValleyBlenderModels.yunmi_hand?"yunmi_hand":"female_support_hand");
     const asset=Valley.blenderAssets.get(key),digits=asset.anchors.digits;
-    return {female:true,yunmi:key==="yunmi_hand",skin:Valley.blenderAssets.meshes(renderer,key,{toon:52}),sleeve:Valley.blenderAssets.meshes(renderer,key==="yunmi_hand"?"yunmi_sleeve":"female_whole_sleeve",key==="yunmi_hand"?{sleeve:55}:undefined)[0],anchors:asset.anchors,
+    return {female:true,yunmi:key==="yunmi_hand"||key==="najin_cycle_hand",skin:Valley.blenderAssets.meshes(renderer,key,{toon:52}),sleeve:Valley.blenderAssets.meshes(renderer,key==="yunmi_hand"?"yunmi_sleeve":"female_whole_sleeve",key==="yunmi_hand"?{sleeve:55}:undefined)[0],anchors:asset.anchors,
       fingers:digits.slice(0,4).map(d=>({root:d.root,tip:minus(d.tip,d.root),pivots:d.joints.slice(1,3).map(p=>minus(p,d.root))})),
       digits,thumb:null};
   }
@@ -104,7 +104,7 @@
   }
   function reach(out,hand,matrix,grip,options={}) {
     const targets=options.targets?.map(p=>p&&local(matrix,p));
-    const solved=palette(hand,grip,{...options,targets});
+    const solved=options.bicycle&&Valley.cycleGrip?Valley.cycleGrip.palette(hand,grip,options.bicycle):palette(hand,grip,{...options,targets});
     for(const mesh of hand.skin)out.push({mesh,matrix,palette:solved.matrices,handSide:options.side??-1});
     return {pads:solved.pads.map(p=>point(matrix,p)),targets:options.targets,joints:solved.joints};
   }

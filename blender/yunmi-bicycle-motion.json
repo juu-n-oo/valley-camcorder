@@ -1,15 +1,8 @@
 {
-  "source": "20040508_자전거.mp4",
-  "rider": "orange shirt",
-  "method": "hand-authored retarget, no automated motion capture",
-  "fps": 60,
-  "frames": 373,
-  "targets": 19,
-  "phases": [
-    "mount",
-    "push",
-    "pedal",
-    "dismount"
-  ],
-  "finger_joints_per_hand": 16
+  "name": "Kang Najin bicycle contact motion",
+  "fps": 30,
+  "frames": 244,
+  "bodyJoints": 27,
+  "handJoints": 16,
+  "method": "Exact runtime palettes. Two-bone limbs retain lengths; palms and shoe ball contacts use shared landmarks."
 }

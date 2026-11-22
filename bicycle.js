@@ -51,7 +51,7 @@
     constructor(definitions={}){
       this.x=0;this.y=0;this.z=0;this.yaw=0;this.speed=0;this.steer=0;this.wheel=0;this.crank=0;
       this.motion=new RidingMotion();this.driveForce=0;this.pitch=0;this.brake=0;this.hard=false;this.time=0;this.remainder=0;
-      this.mounted=false;this.mountAge=0;this.mountSide=1;this.mountFrom=null;this.dismountAge=-1;this.exitPose=null;this.pushAge=-1;this.reverseAge=0;this.siren=new Siren();
+      this.mounted=false;this.mountAge=0;this.mountSide=1;this.mountFrom=null;this.dismountAge=-1;this.exitPose=null;this.pushAge=-1;this.pushPlant=null;this.reverseAge=0;this.siren=new Siren();
       this.parts={};this.events=[];this.distance=0;this.beats=0;this.headYaw=0;
       for(const[key,m]of Object.entries(definitions))this.parts[key]={hp:m.hp,max:m.hp,kind:m.kind,broken:false,detached:false};
       this.tire=[1,1];this.bent=[0,0];this.brakes=[true,true];this.wheels=[true,true];this.beads=[];
@@ -101,7 +101,7 @@
       if(this.mounted){
         this.mountAge+=dt;
         const exiting=this.dismountAge>=0;if(exiting){this.dismountAge+=dt;input={hard:true};}
-        const ready=this.mountAge>=1.45;
+        const ready=this.mountAge>=(Valley.cycleReference?.data.mount.duration??1.45),pushDuration=Valley.cycleReference?.data.push.duration??.73;
         const steerTarget=clamp(input.turn||0,-1,1)*.61;
         this.steer+=(steerTarget-this.steer)*(1-Math.exp(-dt*10));
         this.hard=!!input.hard;this.brake=ready&&(input.brake||input.hard)?input.hard?1:.46:0;
@@ -113,9 +113,9 @@
           const amount=(this.hard?10.8:2.65)*brakePower*dt;
           this.speed=Math.sign(this.speed)*Math.max(0,Math.abs(this.speed)-amount);
         }else if(ready&&input.forward&&!this.brake&&this.wheels.every(Boolean)){
-          if(this.pushAge<0){this.pushAge=Math.abs(this.speed)<.35?0:.73;if(this.pushAge===0)this.events.push({type:"push"});}
+          if(this.pushAge<0){this.pushAge=Math.abs(this.speed)<.35?0:pushDuration;if(this.pushAge===0){this.events.push({type:"push"});const c=Math.cos(this.yaw),s=Math.sin(this.yaw);this.pushPlant=[this.x+c*this.mountSide*.26+s*(-.16),this.y,this.z-s*this.mountSide*.26+c*(-.16)];}}
           const load=clamp((this.motion.grade-.025)/.15,0,1),top=(input.sprint?10.3:7.1)/(1+5*Math.max(0,this.motion.grade));
-          if(this.pushAge>=0&&this.pushAge<.73){this.pushAge+=dt;this.driveForce=1.15;}
+          if(this.pushAge>=0&&this.pushAge<pushDuration){this.pushAge+=dt;this.driveForce=1.15;}
           else this.driveForce=(input.sprint?1.65:1)*(1.85+1.4*load)*clamp(1-Math.max(0,this.speed)/top,0,1);
           this.speed+=this.driveForce*dt;
         }
@@ -138,9 +138,9 @@
         else{this.x+=dx;this.z+=dz;this.distance+=Math.abs(travel);}
         if(world.ground)this.y=world.ground(this.x,this.z);
         this.wheel+=this.speed*dt/radii;
-        this.motion.step(dt,{ready,pedaling:!!input.forward&&this.pushAge>=.73&&this.wheels.every(Boolean),braking:!!this.brake,speed:this.speed});
+        this.motion.step(dt,{ready,pedaling:!!input.forward&&this.pushAge>=pushDuration&&this.wheels.every(Boolean),braking:!!this.brake,speed:this.speed});
         this.crank=this.motion.phase;
-        if(this.speed<.025&&!input.forward)this.pushAge=-1;
+        if(this.speed<.025&&!input.forward){this.pushAge=-1;this.pushPlant=null;}
       }else{this.speed*=Math.exp(-dt*.7);this.pitch*=Math.exp(-dt*3);this.motion.step(dt,{ready:false,pedaling:false,braking:true,speed:0});}
       if(this.dismountAge>=0&&this.dismountAge>.12)this.speed*=Math.exp(-dt*12);
       const omega=this.speed/radii;
@@ -157,11 +157,11 @@
     drain(){return this.events.splice(0);}
     feet(){
       if(Valley.cycleReference){const p=this.riderPose();return {left:p.left,right:p.right,mode:p.mode};}
-      const phase=this.crank, pedal=side=>[side*.114,.288-side*.125*Math.cos(phase),-.105-side*.125*Math.sin(phase)];
+      const pushDuration=.73,phase=this.crank, pedal=side=>[side*.114,.288-side*.125*Math.cos(phase),-.105-side*.125*Math.sin(phase)];
       let left=pedal(1),right=pedal(-1),mode="pedal";
       if(!this.mounted||this.mountAge<1.45){mode="mount";const t=clamp(this.mountAge/1.45,0,1);left=[.21,.055,-.17];right=[-.22,.055+.34*Math.sin(t*Math.PI),-.12];right=right.map((v,i)=>v+(pedal(-1)[i]-v)*clamp((t-.6)/.4,0,1));}
       else if(this.speed<-.025){mode="reverse";const t=this.time*5;left=[.2,.055+Math.max(0,Math.sin(t))*.055,-.11+Math.cos(t)*.19];right=[-.2,.055+Math.max(0,-Math.sin(t))*.055,-.11-Math.cos(t)*.19];}
-      else if(this.pushAge>=0&&this.pushAge<.73){mode="push";const t=clamp(this.pushAge/.73,0,1);left=[.21,.055+Math.pow(Math.max(0,(t-.58)/.42),2)*.18,.03-.34*Math.sin(t*Math.PI*.7)];const f=clamp((t-.66)/.34,0,1);left=left.map((v,i)=>v+(pedal(1)[i]-v)*f);}
+      else if(this.pushAge>=0&&this.pushAge<pushDuration){mode="push";const t=clamp(this.pushAge/.73,0,1);left=[.21,.055+Math.pow(Math.max(0,(t-.58)/.42),2)*.18,.03-.34*Math.sin(t*Math.PI*.7)];const f=clamp((t-.66)/.34,0,1);left=left.map((v,i)=>v+(pedal(1)[i]-v)*f);}
       else if(Math.abs(this.speed)<.08){mode="rest";left=[.21,.055,-.18];}
       if(mode==="pedal")mode=this.motion.climbing?"climb":this.motion.backDriven?"downhill":this.motion.active?"pedal":"coast";
       return {left,right,mode};

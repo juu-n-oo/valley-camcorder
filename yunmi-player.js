@@ -68,7 +68,7 @@
  class Yunmi {
   constructor(renderer){
    this.models=Object.fromEntries(names.map(n=>[n,Valley.blenderAssets.meshes(renderer,"yunmi_"+n,{toon:52,face:54})]));
-   this.rig=anchors.rig;this.inverseBinds=this.rig.map(j=>transform(j.at.map(n=>-n)));this.face=new FacialRig(renderer);
+   this.cycleMeshes(renderer);this.rig=anchors.rig;this.inverseBinds=this.rig.map(j=>transform(j.at.map(n=>-n)));this.face=new FacialRig(renderer);
    this.hand=Valley.weaponHands.make(renderer);this.thirdPerson=false;this.phase=0;this.fatigue=0;this.hair=0;this.hairVelocity=0;this.blink=0;this.hurt=0;this.relief=0;this.annoyed=0;this.health=100;this.voiceCooldown=0;this.age=0;
    this.voiceBanks=Object.fromEntries(anchors.voice.banks.map(b=>[b.key,{...b,index:0,last:-Infinity}]));
    this.voices=Object.fromEntries(anchors.voice.banks.map(b=>[b.key,typeof Audio==="undefined"?[]:b.clips.map(n=>new Audio("assets/audio/yunmi/"+n+".wav"))]));
@@ -201,7 +201,65 @@
    }
    this.footLocks[side]={stance:false,at:world};return foot;
   }
+  cycleMeshes(renderer){
+   this.cycleModels={};
+   for(const [name,cutoff]of [["body",1.29],["shirt",1.30]]){
+    const asset=Valley.blenderAssets.get("yunmi_"+name);
+    this.cycleModels[name]=asset.parts.map(p=>{
+     const indices=[];
+     for(let i=0;i<p.shape.indices.length;i+=3){
+      const tri=Array.from(p.shape.indices.subarray(i,i+3));
+      if(tri.every(v=>p.shape.vertices[v*11+1]<cutoff))indices.push(...tri);
+     }
+     const skin=p.weights?{count:asset.jointCount,joints:p.joints,weights:p.weights}:null;
+     return renderer.mesh({vertices:p.shape.vertices,indices:new Uint32Array(indices)},52,undefined,null,skin);
+    });
+   }
+  }
+  cycling(p,bike){
+   this.speed=Math.abs(bike.sim.speed);
+   const f=this.cycleFrame=Valley.cycleAnatomy.frame(bike.sim.riderPose(),q=>bike.steered(q));
+   const A=Valley.cycleAnatomy,C=A.flipped,cm=A.toCharacter;
+   const root=this.root(p,bike),mats=new Array(this.rig.length),out=[],full=this.thirdPerson;
+   const off=i=>C(minus(this.rig[i].at,this.rig[0].at));
+   const thorax=f.torsoMatrix,pose=f.pose;
+   mats[0]=transform(C(f.hip));
+   const spine=transform(plus(f.hip,times(pose.chest??[0,0,0],.45)),pose.lean*.55,(pose.turn??0)*.45,(pose.roll??0)*.45);
+   mats[15]=cm(multiply(spine,transform(off(15))));
+   mats[1]=cm(multiply(thorax,transform(off(1))));
+   mats[2]=cm(f.headMatrix);
+   for(const i of [16,17,18])mats[i]=cm(multiply(thorax,transform(off(i))));
+   for(const item of f.arms){
+    const left=item.side>0,u=left?3:5,l=u+1,t=left?7:9,s=t+1,footidx=left?19:20;
+    const h=C(item.hip),k=C(item.knee),ankle=C(item.ankle),shoulder=C(item.shoulder),elbow=C(item.elbow),wrist=C(item.wrist);
+    const armAxis=bendAxis(shoulder,elbow,wrist),legAxis=bendAxis(h,k,ankle);
+    mats[u]=segment(shoulder,elbow,skeleton.upperArm,armAxis);mats[l]=segment(elbow,wrist,skeleton.forearm,armAxis);
+    mats[t]=segment(h,k,skeleton.thigh,legAxis);mats[s]=segment(k,ankle,skeleton.shin,legAxis);
+    const shoe=cm(item.shoeMatrix),rot=shoe.slice();rot[12]=rot[13]=rot[14]=0;
+    mats[footidx]=multiply(transform(ankle),rot);
+    mats[footidx+2]=multiply(shoe,transform([0,.040,-.12]));
+    mats[left?23:24]=multiply(mats[l],transform([0,-skeleton.forearm*.5,0]));
+    mats[left?25:26]=multiply(mats[s],transform([0,-skeleton.shin*.5,0]));
+    for(const mesh of this.models.shoe)out.push({mesh,matrix:multiply(root,shoe)});
+    // The game supplies these same physical hands through bicycle.hands in both views.
+    if(full&&!this.weaponArms){
+     const hand=multiply(bike.matrix(),item.handMatrix);
+     Valley.weaponHands.reach(out,this.hand,hand,.24+.71*item.grip,{side:-item.side});
+    }
+   }
+   this.tail(mats,mats[2]);const palette=this.palette(mats);
+   if(full)this.surfaces(out,root,mats,true);
+   else{
+    for(const mesh of this.cycleModels.shirt)out.push({mesh,matrix:root,palette});
+    for(const mesh of this.models.shorts)out.push({mesh,matrix:root,palette});
+    for(const mesh of this.cycleModels.body)out.push({mesh,matrix:root,palette});
+   }
+   return out;
+  }
+
+
   render(p,bike,fall){
+   if(bike?.riding&&Valley.cycleAnatomy)return this.cycling(p,bike);
    if(bike?.ragdoll&&!bike.ragdoll.recovered)return this.ragdoll(bike.ragdoll);
    const out=[],root=this.root(p,bike),riding=bike?.riding,full=this.thirdPerson,cycle=riding?bike.sim.riderPose():null,mats=new Array(this.rig.length);
    const speed=Math.hypot(p.vx,p.vz),run=smooth(2.8,5,speed),stride=Math.min(.58,speed*.12),wave=Math.sin(this.phase);this.speed=speed;

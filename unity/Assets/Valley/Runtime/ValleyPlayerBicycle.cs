@@ -7,7 +7,7 @@ namespace ValleyCamcorder
         public ValleyBicycle Bicycle {get;private set;}
         public ValleyRiderRagdoll BicycleFall {get;private set;}
         ValleyBicycle nearbyBicycle;
-        Vector3 bicycleMountFrom,bicycleExitAt;
+        Vector3 bicycleMountFrom,bicycleExitAt,bicycleViewFrom;
         float bicycleHeadYaw;
         bool bicycleWasDrawn,bicycleHornGate;
 
@@ -21,9 +21,10 @@ namespace ValleyCamcorder
                 if(held||Swimming){Prompt="SET DOWN THE OBJECT BEFORE MOUNTING";return true;}
                 if(!nearbyBicycle.Mount(this)){Prompt="BICYCLE NEEDS REPAIR";return true;}
                 Bicycle=nearbyBicycle;bicycleMountFrom=transform.position;bicycleWasDrawn=toyDrawn;
+                bicycleViewFrom=GetComponent<ValleyYunmi>()?.ThirdPerson==true?transform.position+Vector3.up*stance:view.transform.position;
                 InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();body.enabled=false;
                 Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
-                bicycleHeadYaw=0;pitch=25;bicycleHornGate=false;
+                bicycleHeadYaw=Mathf.DeltaAngle(Quaternion.LookRotation(Bicycle.Forward,Vector3.up).eulerAngles.y,yaw);bicycleHornGate=false;
             }
             if(Health<=0){Bicycle.Eject(Mathf.Max(3,Mathf.Abs(Bicycle.Speed)),"rider hurt");return true;}
             if(Bicycle.Dismounting&&Bicycle.DismountAge>=ValleyCycleReference.DismountDuration)return FinishBicycleDismount();
@@ -32,18 +33,19 @@ namespace ValleyCamcorder
                 if(Mathf.Abs(Bicycle.Speed)>1.2f){Prompt="BRAKE BEFORE DISMOUNTING";}
                 else if(TryBicycleDismount())return true;
             }
-            bicycleHeadYaw=Mathf.Clamp(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f,-133,133);
+            bicycleHeadYaw=Mathf.Repeat(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f+180,360)-180;
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f,-58,78);
             if(!input.sirenHeld)bicycleHornGate=false;
             Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate,input.hornHeld,input.run);
-            var t=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/1.45f));
+            var t=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/ValleyCycleReference.MountDuration));
             transform.position=Vector3.Lerp(bicycleMountFrom,Bicycle.transform.position,t);
             var facing=Quaternion.LookRotation(Bicycle.Forward,Vector3.up);
             transform.rotation=facing;yaw=facing.eulerAngles.y;
-            var motion=Bicycle.Motion;var pose=Bicycle.visualRider.PoseData;var sway=motion.CameraOffset;
-            var eye=Bicycle.At(pose.Hip+new Vector3(sway.x,.58f*Mathf.Cos(pose.Lean)+sway.y,.58f*Mathf.Sin(pose.Lean)+.025f));
-            view.transform.position=eye;
-            view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,bicycleHeadYaw,motion.CameraAngles.z);
+            var motion=Bicycle.Motion;var pose=ValleyCycleReference.Evaluate(Bicycle);var anatomy=ValleyCycleAnatomy.FromBike(Bicycle);
+            var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/.45f));
+            view.transform.position=BicycleEye(anatomy);
+            view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,
+                bicycleHeadYaw,motion.CameraAngles.z);
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
             Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
@@ -61,7 +63,7 @@ namespace ValleyCamcorder
         {
             foreach(var side in new[]{Bicycle.MountSide,-Bicycle.MountSide})
             {
-                var at=Bicycle.At(new Vector3(side*.72f,0,0));
+                var at=Bicycle.At(new Vector3(side*.54f,0,0));
                 if(!StandingPoint(at,out var foot,Bicycle.visualRider.HitTarget))continue;
                 bicycleExitAt=foot;Bicycle.BeginDismount(side);Prompt="DISMOUNTING BICYCLE";return true;
             }
@@ -70,7 +72,7 @@ namespace ValleyCamcorder
         bool FinishBicycleDismount()
         {
             if(!StandingPoint(bicycleExitAt,out var foot,Bicycle.visualRider.HitTarget)){Bicycle.CancelDismount();Prompt="NEED ROOM BESIDE THE BICYCLE";return true;}
-            var bike=Bicycle;Bicycle=null;bike.Dismount();Warp(foot,yaw,pitch);
+            var bike=Bicycle;var lookYaw=yaw+bicycleHeadYaw;Bicycle=null;bike.Dismount();Warp(foot,lookYaw,pitch);
             body.enabled=true;stance=1.51f;view.transform.localPosition=Vector3.up*stance;last=foot;
             SetDrawn(bicycleWasDrawn,true);return true;
         }
@@ -114,6 +116,23 @@ namespace ValleyCamcorder
             if(!clear){foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=true;return true;}
             BicycleFall=null;Destroy(fall.gameObject,2);Warp(foot,yaw,0);SetDrawn(bicycleWasDrawn,true);return true;
         }
+        internal Vector3 BicycleFirstPersonEye {get;private set;}
+        Vector3 BicycleEye(ValleyCycleAnatomy.Frame anatomy)
+        {
+            var bike=Bicycle;var sway=bike.Motion.CameraOffset;
+            var eye=ValleyCycleAnatomy.WorldPoint(bike,anatomy.Eye+new Vector3(sway.x,sway.y,0));
+            var enter=Mathf.SmoothStep(0,1,Mathf.Clamp01(bike.MountAge/.45f));
+            eye=Vector3.Lerp(bicycleViewFrom,eye,enter);
+            if(bike.Dismounting)
+            {
+                var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01((bike.DismountAge-(ValleyCycleReference.DismountDuration-.42f))/.42f));
+                // Warp keeps a 25 mm capsule clearance above the sampled floor.
+                eye=Vector3.Lerp(eye,bicycleExitAt+Vector3.up*1.535f,settle);
+            }
+            return BicycleFirstPersonEye=eye;
+        }
+
+
         void StopBicycleForPause()
         {
             if(!Bicycle)return;Bicycle.StopControls();bicycleHornGate=true;

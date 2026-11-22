@@ -44,7 +44,7 @@ namespace ValleyCamcorder
             hitTarget.enabled=true;foreach(var limb in limbs.Values)limb.gameObject.SetActive(true);
             var p=PoseData=ValleyCycleReference.Evaluate(bike);Mode=p.Mode;
             LeftFoot=bike.At(p.Left);RightFoot=bike.At(p.Right);HipCenter=bike.At(p.Hip);
-            bike.bodyReference.localPosition=new Vector3(p.Hip.x,p.Hip.y+.58f*Mathf.Cos(p.Lean),-p.Hip.z-.58f*Mathf.Sin(p.Lean)-.035f);
+            var eye=ValleyCycleAnatomy.FromBike(bike).Eye;bike.bodyReference.localPosition=new Vector3(eye.x,eye.y,-eye.z);
             hitTarget.transform.localPosition=new Vector3(p.Hip.x,p.Hip.y+.25f,-p.Hip.z-.055f);
             foreach(var side in new[]{-1,1})
             {

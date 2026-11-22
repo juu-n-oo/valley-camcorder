@@ -23,6 +23,7 @@ namespace ValleyCamcorder
         }
     }
 
+    [DefaultExecutionOrder(210)]
     public sealed class ValleyHands : MonoBehaviour
     {
         [Serializable]
@@ -419,6 +420,7 @@ namespace ValleyCamcorder
 
         public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt)
         {
+            HideCycleHands();
             bool enabled = item != null && progress>.03f;
             bool handle=!enabled && tool.Visible;
             FitSleeves(tool.Assets);
@@ -458,27 +460,28 @@ namespace ValleyCamcorder
         public float BicycleRightThumbError {get;private set;}
         public float BicycleLeftGripError {get;private set;}
         public float BicycleRightGripError {get;private set;}
+        public float BicycleWristCalibrationError {get;private set;}
         internal void BicyclePose(ValleyBicycle bike,float dt,float blend)
         {
-            UseFemale(false);
-            foreach(var side in new[]{-1,1})
-            {
-                var chain=side>0?left:right;
-                var grip=bike.Steered(new Vector3(side*.239f,1.015f,.278f));
-                var forward=(bike.Forward*.66f-bike.transform.up*.75f).normalized;
-                var up=(bike.transform.up*.66f+bike.Forward*.75f).normalized;
-                var turn=Quaternion.LookRotation(forward,up);
-                var contact=new ValleyHandContact(grip,turn,1,true);
-                chain.Drive(bike.bodyReference,grip,Mathf.Lerp(.24f,.95f,blend),blend,dt,true,contact);
-                var pressed=side<0?bike.SirenHeld:bike.HornHeld;
-                var thumb=bike.Steered(side<0?new Vector3(-.218f,1.063f-(pressed ? .005f : 0),.298f):
-                    new Vector3(.181f,1.072f-(pressed ? .008f : 0),.294f));
-                var lever=bike.Steered(new Vector3(side*.266f,.978f,.32f-bike.Brake*.018f));
-                if(blend>.98f)chain.BicycleDigits(thumb,pressed?1:0,lever,bike.Brake,dt);
-                if(side<0){BicycleRightThumbError=Vector3.Distance(chain.ThumbTip,thumb);BicycleRightGripError=Vector3.Distance(chain.PalmContact,grip);}
-                else BicycleLeftGripError=Vector3.Distance(chain.PalmContact,grip);
+            cycleBike=bike;
+            UseFemale(false);left.Visible(false);right.Visible(false);
+            var anatomy=ValleyCycleAnatomy.FromBike(bike);BicycleWristCalibrationError=0;
+            cycleLeft??=ValleyCycleHand.Create(transform,1);cycleRight??=ValleyCycleHand.Create(transform,-1);
+            foreach(var arm in new[]{anatomy.Left,anatomy.Right}){
+                var hand=arm.Side>0?cycleLeft:cycleRight;
+                hand.Pose(bike,arm,bike.HornPressure,bike.SirenPressure,bike.Brake);
+                var error=Vector3.Distance(hand.PalmSurface,ValleyCycleAnatomy.WorldPoint(bike,arm.PalmContact));
+                if(arm.Side>0)BicycleLeftGripError=error;else {
+                    BicycleRightGripError=error;
+                    BicycleRightThumbError=bike.SirenPressure>.98f?Vector3.Distance(hand.Pad(4),bike.Steered(new Vector3(-.218f,1.060f,.298f))):0;
+                }
             }
+            HideViewArms();
         }
+        ValleyBicycle cycleBike;
+        void LateUpdate(){if(cycleBike&&cycleBike.Rider)BicyclePose(cycleBike,0,1);else if(cycleLeft&&cycleLeft.gameObject.activeSelf)HideCycleHands();}
+        ValleyCycleHand cycleLeft,cycleRight;
+        void HideCycleHands(){cycleBike=null;if(cycleLeft)cycleLeft.gameObject.SetActive(false);if(cycleRight)cycleRight.gameObject.SetActive(false);}
 
         internal void HideForThirdPerson(){left.Visible(false);right.Visible(false);femaleLeft?.Visible(false);femaleRight?.Visible(false);}
 

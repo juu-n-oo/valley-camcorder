@@ -1,0 +1,622 @@
+{
+  "character": "강나진 (Kang Najin)",
+  "status": "verified_revision",
+  "palette": {
+    "frame": "red",
+    "basket": "yellow",
+    "decals": false,
+    "authority": "user response in this session"
+  },
+  "scope": [
+    "bicycle geometry",
+    "bicycle hand mesh and finger curves",
+    "shared mounting, pushing, riding and dismounting rig"
+  ],
+  "changes": [
+    "joined frame junctions",
+    "rounded thick molded basket",
+    "crowned banana saddle",
+    "pierced flat backrest legs",
+    "thick curved mudguards",
+    "radially aligned tire tread and broad sidewalls",
+    "right-side chain cover",
+    "flat training wheel brackets",
+    "frame-routed rear brake cable",
+    "coaxial 32 mm grips",
+    "opposed thumb flexion axes",
+    "separate brake/button/horn digit curves",
+    "synchronized native hand/body update",
+    "world-anchored support foot and shoe ball contact"
+  ],
+  "handFitMeters": {
+    "wrap": [
+      3.381183445279967e-05,
+      5.2974452745688126e-05,
+      2.2619650392483043e-05,
+      2.1624644210418017e-05,
+      3.6721570898352175e-05
+    ],
+    "brake": [
+      0.0010013765280853547,
+      6.296294800376175e-05
+    ],
+    "button": 0.00019532777010272673,
+    "horn": 8.530766957604362e-05
+  },
+  "handFitMeaning": "Digit end landmarks against authored control targets; this is not a pixel likeness score.",
+  "motion": {
+    "name": "Kang Najin bicycle contact motion",
+    "fps": 30,
+    "frames": 244,
+    "bodyJoints": 27,
+    "handJoints": 16,
+    "method": "Exact runtime palettes. Two-bone limbs retain lengths; palms and shoe ball contacts use shared landmarks."
+  },
+  "validation": {
+    "nodeTests": 162,
+    "nativeCycle": "PASS 22 live reference assertions",
+    "nativeSlopes": "PASS 18 live bicycle slope assertions",
+    "browserChecks": [
+      "left mount reaches shared physical palms",
+      "left exit releases to the final standing capsule",
+      "right mount reaches shared physical palms",
+      "right exit releases to the final standing capsule",
+      "Actual WebGL bicycle and both 16-joint hands render without a page or GPU error"
+    ],
+    "pageErrors": []
+  },
+  "sources": [
+    {
+      "file": "001.jpeg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "2efe34319692f5b8e8ab364b0bb3ecae2210b6201419498e1f55af5053a7350f"
+    },
+    {
+      "file": "005.jpeg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "7f10b891a47c8658e56c3585a27252f85340763fcc79c3cb946216a66040b696"
+    },
+    {
+      "file": "1473400470844.jpg",
+      "kind": "image",
+      "size": [
+        800,
+        1067
+      ],
+      "decoded": true,
+      "sha256": "90343312c5ce4b7edfdbc91666170bb9c35e6b56aca5b3619cde8f14f3d80513"
+    },
+    {
+      "file": "1473400471984.jpg",
+      "kind": "image",
+      "size": [
+        800,
+        600
+      ],
+      "decoded": true,
+      "sha256": "279cfaf26e76738f358e5b57bbc2519d163aa7e9930c355779ea854bb5644973"
+    },
+    {
+      "file": "1910010000052.jpg",
+      "kind": "image",
+      "size": [
+        400,
+        400
+      ],
+      "decoded": true,
+      "sha256": "24384c0e589bb8207c1b53fdd8f6dc9f3ef5ddcb4a38400b76ecf58ddbb2a87e"
+    },
+    {
+      "file": "20130505_144344.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "5ef46e536280fcbfb246d9b85c9fe009c3194c551a46aa50900dbd5f94f7d248"
+    },
+    {
+      "file": "20130505_144444.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "44738a833c3aa6a7de6b532b1bc061ee189507925fcb55a2464c30889f16f0bb"
+    },
+    {
+      "file": "20131030_144932.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "9d056424da62985e1f9c8fabcb2639c7ccad795291e1159806c399c2bf86e38b"
+    },
+    {
+      "file": "2015-08-18_13.24.56.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "728660f9e3431975bf5b6191eaa2806dae8e2bd737fff25329cb23bf29b41866"
+    },
+    {
+      "file": "55.png",
+      "kind": "image",
+      "size": [
+        1110,
+        1772
+      ],
+      "decoded": true,
+      "sha256": "e093adf5b7e9ab335ecd1739e5ce291b866e5c05e69bbe36aac1ed3ca99a0a81"
+    },
+    {
+      "file": "740_20160402_183055.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        986
+      ],
+      "decoded": true,
+      "sha256": "55014fd29e2bb14e918a1bbb36d216660f9dc0eecbca8a437067fd02f34ce578"
+    },
+    {
+      "file": "740_20160402_183237.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "f7bf61eb8e0a1abd773d4d4e03bd82cb1a60fe16458223e1df7bf0b159b8b858"
+    },
+    {
+      "file": "etb_03 (1).jpg",
+      "kind": "image",
+      "size": [
+        810,
+        3501
+      ],
+      "decoded": true,
+      "sha256": "f6864a0dcc8fc271a701aecc56901dc8b346b98da21ed16f85bd494f0daf4083"
+    },
+    {
+      "file": "etb_03 (2).jpg",
+      "kind": "image",
+      "size": [
+        810,
+        3501
+      ],
+      "decoded": true,
+      "sha256": "f6864a0dcc8fc271a701aecc56901dc8b346b98da21ed16f85bd494f0daf4083"
+    },
+    {
+      "file": "etb_03.jpg",
+      "kind": "image",
+      "size": [
+        810,
+        3501
+      ],
+      "decoded": true,
+      "sha256": "f6864a0dcc8fc271a701aecc56901dc8b346b98da21ed16f85bd494f0daf4083"
+    },
+    {
+      "file": "externalFile.jpg",
+      "kind": "image",
+      "size": [
+        800,
+        600
+      ],
+      "decoded": true,
+      "sha256": "3e78d095ba4ff06c51e19d7804b64adb1ba98871bbde2131d68e39c725a831d5"
+    },
+    {
+      "file": "IMG_0001.jpeg",
+      "kind": "image",
+      "size": [
+        640,
+        480
+      ],
+      "decoded": true,
+      "sha256": "2287073f31cd45f87b9ab302e1e4ce441d02fbf6261d45b565b313a827fe567a"
+    },
+    {
+      "file": "IMG_0002.jpeg",
+      "kind": "image",
+      "size": [
+        640,
+        480
+      ],
+      "decoded": true,
+      "sha256": "d898418df89d46e5e21d1ece7848a829f11697d6592ad3233dd040bedd32dc24"
+    },
+    {
+      "file": "img_7784_myong9686.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        493
+      ],
+      "decoded": true,
+      "sha256": "cf0d768049e747c406ecfdfa8634ffb64ec81e36c476ef98ae34597ad6dc4aac"
+    },
+    {
+      "file": "KakaoTalk_20261116_200917831.jpg",
+      "kind": "image",
+      "size": [
+        1102,
+        1145
+      ],
+      "decoded": true,
+      "sha256": "450aacf1c1b25aa2e0b433653e22c1fbe467c7d4595f8fdabfd50fbb194e6e5e"
+    },
+    {
+      "file": "KakaoTalk_20261116_201538913.png",
+      "kind": "image",
+      "size": [
+        512,
+        286
+      ],
+      "decoded": true,
+      "sha256": "fc0503c7b6dc8e26bc122661fce30aacb7f107ac952ebad84448be9a7794b616"
+    },
+    {
+      "file": "KakaoTalk_20261116_202044611.jpg",
+      "kind": "image",
+      "size": [
+        2480,
+        3507
+      ],
+      "decoded": true,
+      "sha256": "81634f7cc426f019a08760e47dd177e173c31832f88a9449b34abbeaa6c54930"
+    },
+    {
+      "file": "KakaoTalk_20261118_072429409.jpg",
+      "kind": "image",
+      "size": [
+        1754,
+        1168
+      ],
+      "decoded": true,
+      "sha256": "ed35e86209b65e365492e3c8661f450f2f1f2b6af6bf0e074ae94f6702517f0f"
+    },
+    {
+      "file": "KakaoTalk_20261118_072430607.jpg",
+      "kind": "image",
+      "size": [
+        1758,
+        1172
+      ],
+      "decoded": true,
+      "sha256": "304f29a1e0efe438a5a7ce521dfd8f41f8cdac6be07435c0504f6ae800032b51"
+    },
+    {
+      "file": "P1010008.jpeg",
+      "kind": "image",
+      "size": [
+        650,
+        487
+      ],
+      "decoded": true,
+      "sha256": "5ece44fe2fdeed2119c11aa6e931a2fcb276a08cf8ecd02c7b78d0ce570bb358"
+    },
+    {
+      "file": "P1010011.jpeg",
+      "kind": "image",
+      "size": [
+        650,
+        487
+      ],
+      "decoded": true,
+      "sha256": "5577b6f9e31f915d5a6a86471e55d91c6c556b9d9d077d71da5a0f85bc951098"
+    },
+    {
+      "file": "sam_0819_son8125.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "96354ba4dbd83e928511e6bd1913be7412c259a23d8876711af2cae7fde60c9b"
+    },
+    {
+      "file": "sam_0820_son8125.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "1b5d1aaffd1fbbd14fe75d4d5720d8199539e860ecd5c6c7cc8e4fea22930260"
+    },
+    {
+      "file": "sam_0821_son8125.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "61cfea3c5f75865a8cd06d10adbef42ce68c5f7eead43352e4403a67ec824df4"
+    },
+    {
+      "file": "SDC11174.jpeg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "4483468a68305e10e8b5ed735f52a407e2506f448194f94cfe6bf6a509750dab"
+    },
+    {
+      "file": "SDC11810.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "efb1b9f7dedd972f71fbcfaa497092b9c3d711a577c129fda8b17cb367039c82"
+    },
+    {
+      "file": "sdc12774_chani67.jpg",
+      "kind": "image",
+      "size": [
+        800,
+        600
+      ],
+      "decoded": true,
+      "sha256": "2da5e8a6026c066d9db00bf97be9ae52e99f22eb80b1b7ff0c3f1923d31d1079"
+    },
+    {
+      "file": "sdc12778_chani67.jpg",
+      "kind": "image",
+      "size": [
+        800,
+        600
+      ],
+      "decoded": true,
+      "sha256": "2ab7ef8a16627f532c251e8783294bb6e8ea0637923791212fe3864d41c20af9"
+    },
+    {
+      "file": "다운로드.jpeg",
+      "kind": "image",
+      "size": [
+        600,
+        500
+      ],
+      "decoded": true,
+      "sha256": "12757e12cfe2aa96dda1b177c4ff7f1eeeb047b5f39eb1deac524ee232658ba7"
+    },
+    {
+      "file": "보조바퀴.png",
+      "kind": "image",
+      "size": [
+        1017,
+        755
+      ],
+      "decoded": true,
+      "sha256": "909263b3d82b036fd90bbeee4fa989b670142b087f011ebe005f4572aca39450"
+    },
+    {
+      "file": "보조바퀴2.png",
+      "kind": "image",
+      "size": [
+        1010,
+        760
+      ],
+      "decoded": true,
+      "sha256": "a47487c79f3d2cd6e0ee74ae1f6dfc9cdb5689799bb092ad3c3e3900f3694f0d"
+    },
+    {
+      "file": "사이렌.png",
+      "kind": "image",
+      "size": [
+        1238,
+        720
+      ],
+      "decoded": true,
+      "sha256": "3fe77a3cf7564411d8c17c8453e916d2d9091334bff90240ddc45be8771e0846"
+    },
+    {
+      "file": "사이렌2.png",
+      "kind": "image",
+      "size": [
+        1184,
+        661
+      ],
+      "decoded": true,
+      "sha256": "99c2f70e47db465974be52ee5a71816d97efd0bf57f43d60042de27190f5bc6c"
+    },
+    {
+      "file": "사진_022.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "c23ef364806fafd2701f6ddb39a01cabfa7e89b55b6ccf9093c2523f63b2289e"
+    },
+    {
+      "file": "사진_023.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "3f65e3835fe959e0b881889bb22152835767dda0967dd25d52dfaeefce492b7c"
+    },
+    {
+      "file": "사진_309_msmi75.jpg",
+      "kind": "image",
+      "size": [
+        504,
+        384
+      ],
+      "decoded": true,
+      "sha256": "a6039675c5fcedd1c884f53e78962b10bf82518f71ff3f3b529c44fcd1f37aa0"
+    },
+    {
+      "file": "아동자전거_CAM01571.jpg",
+      "kind": "image",
+      "size": [
+        740,
+        555
+      ],
+      "decoded": true,
+      "sha256": "16e9b4438750ad2e3aedfca21e271b0178676580ad51673e5f9b6741dd353db0"
+    },
+    {
+      "file": "전거.png",
+      "kind": "image",
+      "size": [
+        737,
+        601
+      ],
+      "decoded": true,
+      "sha256": "acf967900bcf413d1ac6476d97128b448ab2b3ebee45fdd82d97746c03b46071"
+    },
+    {
+      "file": "전거전거.png",
+      "kind": "image",
+      "size": [
+        689,
+        518
+      ],
+      "decoded": true,
+      "sha256": "a78638a3d0328997a7e256cd101c33e61ffa5aba84223e1bceb64e7268a8d932"
+    },
+    {
+      "file": "전거전거자.png",
+      "kind": "image",
+      "size": [
+        750,
+        628
+      ],
+      "decoded": true,
+      "sha256": "cd1e5569f52ea1a6f5c1d5bc0ad1533be41c822e876eabf4f026b4bfbef9b750"
+    },
+    {
+      "file": "휠 구슬 뒷바퀴.png",
+      "kind": "image",
+      "size": [
+        481,
+        464
+      ],
+      "decoded": true,
+      "sha256": "8eda420e6301b8513ed353908cfe5004f52fa9459d6d412626c8c4e2abc20fae"
+    },
+    {
+      "file": "휠 구슬.png",
+      "kind": "image",
+      "size": [
+        556,
+        485
+      ],
+      "decoded": true,
+      "sha256": "d8c0893980ad0d5e4b091a9a7a759414c3181e953e56fec32bd1271259c72ffc"
+    },
+    {
+      "file": "tripo_convert_26ad5c88-53b4-4b05-85fd-fbff8a7f9c3f\\tripo_convert_26ad5c88-53b4-4b05-85fd-fbff8a7f9c3f.fbx",
+      "kind": "fbx",
+      "bytes": 57379132,
+      "sha256": "9f0db66d13ec7df78b32c81b14c00b3181b7470274dab02a597ec7618e7a4f43"
+    },
+    {
+      "file": "tripo_convert_6412a668-7e9d-475b-a1b0-7cf7aff81f8b\\tripo_convert_6412a668-7e9d-475b-a1b0-7cf7aff81f8b.fbx",
+      "kind": "fbx",
+      "bytes": 53586876,
+      "sha256": "e8043cd332b09907bf38513916d8ef4d93b60b91ea720c631c0759cb55e9d7a9"
+    },
+    {
+      "file": "tripo_convert_d1ba3c5a-32a1-445b-8f63-4cdbcad574d6\\tripo_convert_d1ba3c5a-32a1-445b-8f63-4cdbcad574d6.fbx",
+      "kind": "fbx",
+      "bytes": 56272812,
+      "sha256": "e5513f28737abd44472d04192799a2861cb6b2858540353f01a6d2aed73eb3ff"
+    }
+  ],
+  "fbxComparisons": [
+    {
+      "file": "tripo_convert_26ad5c88-53b4-4b05-85fd-fbff8a7f9c3f.fbx",
+      "reducedVertices": 33599,
+      "normalizedBounds": [
+        [
+          -0.48930996656417847,
+          -0.2216784954071045,
+          -4.0182720113079995e-05
+        ],
+        [
+          0.48942339420318604,
+          0.2215675711631775,
+          0.6776582598686218
+        ]
+      ]
+    },
+    {
+      "file": "tripo_convert_6412a668-7e9d-475b-a1b0-7cf7aff81f8b.fbx",
+      "reducedVertices": 32778,
+      "normalizedBounds": [
+        [
+          -0.4899276793003082,
+          -0.44244322180747986,
+          -2.863756162696518e-05
+        ],
+        [
+          0.48996052145957947,
+          0.442015677690506,
+          0.9361000657081604
+        ]
+      ]
+    },
+    {
+      "file": "tripo_convert_d1ba3c5a-32a1-445b-8f63-4cdbcad574d6.fbx",
+      "reducedVertices": 33532,
+      "normalizedBounds": [
+        [
+          -0.4901750981807709,
+          -0.26099932193756104,
+          6.844205927336589e-05
+        ],
+        [
+          0.49000826478004456,
+          0.26115769147872925,
+          0.7272941470146179
+        ]
+      ]
+    }
+  ],
+  "limitations": [
+    "Original video on E: is currently unavailable; previously extracted original frames and supplied photos were used.",
+    "A normal dismount is partly obscured in the original; hidden footwork remains a hand-authored inference.",
+    "Current body/head/outfit were retained. This revision does not implement the separate Najin LookLock appearance redesign.",
+    "References contain several bicycles. The requested red/yellow palette is an intentional user-approved difference.",
+    "No claim of exact pixel or surface equivalence is made."
+  ],
+  "artifacts": [
+    "blender/bicycle.blend",
+    "blender/bicycle.fbx",
+    "blender/najin-cycle-hand.blend",
+    "blender/najin-cycle-hand-right.fbx",
+    "blender/yunmi-bicycle-motion.blend"
+  ]
+}

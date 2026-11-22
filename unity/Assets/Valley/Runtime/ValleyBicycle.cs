@@ -29,6 +29,7 @@ namespace ValleyCamcorder
         public bool Dismounting=>DismountAge>=0;
         public ValleyCycleReference.Pose ExitPose {get;private set;}
         public float PushAge {get;private set;}=-1;
+        public Vector3? PushPlant {get;private set;}
         public float ReverseAge {get;private set;}
         public int SirenNext {get;private set;}
         public int SirenIndex {get;private set;}=-1;
@@ -36,6 +37,8 @@ namespace ValleyCamcorder
         public bool SirenPlaying => siren && siren.isPlaying;
         public bool SirenBroken {get;private set;}
         public bool HornHeld {get;private set;}
+        public float HornPressure {get;private set;}
+        public float SirenPressure {get;private set;}
         public bool Ready => MountAge>=ValleyCycleReference.MountDuration;
         public WheelCollider[] wheels;
         public Transform steering;
@@ -199,12 +202,15 @@ namespace ValleyCamcorder
             var reverse=Rider&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
             ReverseAge=reverse?ReverseAge+dt:0;
             var pushing=Rider&&Ready&&inputForward>0&&!braking&&CanRide;
-            if(pushing&&PushAge<0)PushAge=Mathf.Abs(speed)<.35f?0:.73f;
-            if(PushAge>=0&&PushAge<.73f)PushAge+=dt;
+            if(pushing&&PushAge<0){
+                PushAge=Mathf.Abs(speed)<.35f?0:ValleyCycleReference.PushDuration;
+                PushPlant=PushAge==0?At(new Vector3(MountSide*.26f,0,-.16f)):null;
+            }
+            if(PushAge>=0&&PushAge<ValleyCycleReference.PushDuration)PushAge+=dt;
             var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
             var topSpeed=(inputSprint?10.3f:7.1f)/(1+5*Mathf.Max(0,Motion.Grade));
-            var motor=pushing&&PushAge>=.73f?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*(19+26*hillLoad):0;
-            if(pushing&&PushAge>.12f&&PushAge<.58f)
+            var motor=pushing&&PushAge>=ValleyCycleReference.PushDuration?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*(19+26*hillLoad):0;
+            if(pushing&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
             DriveTorque=motor;
@@ -219,15 +225,44 @@ namespace ValleyCamcorder
                 wheels[i].brakeTorque=brakes[i]&&braking&&(speed>.04f||inputHard)?(inputHard?260:49)*(i==0?.64f:.36f):0;
                 wheels[i].radius=.25f*Mathf.Lerp(.74f,1,tire[i]);
                 wheels[i].wheelDampingRate=.025f+(1-tire[i])*.7f;
+                // WheelCollider rpm can be zero while a locked tyre still slides.
+                // Apply only the available contact friction, at that tyre patch.
+                // Reverse stepping and broken/detached brakes retain zero drag.
+                if(attached[i]&&wheels[i].brakeTorque>0&&wheels[i].GetGroundHit(out var gripHit))
+                {
+                    var axis=gripHit.forwardDir.normalized;
+                    var along=Vector3.Dot(Body.linearVelocity,axis);
+                    var rimSpeed=Mathf.Abs(wheels[i].rpm)*Mathf.PI*2*wheels[i].radius/60;
+                    if(rimSpeed<Mathf.Abs(along)*.25f||Mathf.Abs(along)<.12f)
+                    {
+                        var share=i==0?.64f:.36f;
+                        var stop=(-along/dt-Vector3.Dot(Physics.gravity,axis))*share;
+                        var normalLoad=Mathf.Abs(Vector3.Dot(Physics.gravity,gripHit.normal));
+                        var limit=(inputHard ? .65f : .32f)*normalLoad*share;
+                        Body.AddForceAtPosition(axis*Mathf.Clamp(stop,-limit,limit)*Body.mass,gripHit.point);
+                    }
+                }
+
+
             }
             // Release the parking brake on the small contacts when a rider takes over.
             for(var i=2;i<4;i++){wheels[i].motorTorque=0;wheels[i].brakeTorque=Rider?0:Mathf.Abs(speed)<.4f?12:0;}
             if(!Rider)for(var i=0;i<2;i++)wheels[i].brakeTorque=Mathf.Abs(speed)<.4f?12:0;
-            Body.centerOfMass=Rider?new Vector3(0,.64f,.045f):new Vector3(0,.35f,.02f);
+            Body.centerOfMass=Rider?Vector3.Lerp(new Vector3(0,.64f,.045f),new Vector3(0,.53f,.15f),Brake):new Vector3(0,.35f,.02f);
             if(suspensionRider!=(Rider!=null))ConfigureSuspension(Rider!=null);
-            // Rear lift comes from real force at the rear axle; wheel contacts resolve landing.
-            if(inputHard&&brakes[0]&&speed>3.7f&&wheels[0].isGrounded)
-                Body.AddForceAtPosition(transform.up*Body.mass*4.8f,At(new Vector3(0,.25f,-.435f)));
+            // A braking rider moves weight back and counters forward pitch.
+            // The rear can rise a few degrees; sustained braking must not catapult the rider.
+            if(Rider&&braking&&contacts>0)
+            {
+                var lift=inputHard&&brakes[0]?Mathf.InverseLerp(1.2f,4.5f,speed)*7:0;
+                var targetUp=Quaternion.AngleAxis(lift,Right)*normal;
+                var correction=Vector3.Project(Vector3.Cross(transform.up,targetUp),Right);
+                var damping=Vector3.Project(Body.angularVelocity,Right);
+                Body.AddTorque(correction*75-damping*16,ForceMode.Acceleration);
+                var pitch=Vector3.SignedAngle(normal,transform.up,Right);
+                if(lift>0&&wheels[0].isGrounded)
+                    Body.AddForceAtPosition(transform.up*Body.mass*2.4f*Mathf.Clamp01((9-pitch)/9),At(new Vector3(0,.25f,-.435f)));
+            }
             if(Rider&&CanRide)
             {
                 // Rider/training-wheel balance torque, relaxed in a crash.
@@ -246,15 +281,17 @@ namespace ValleyCamcorder
             }
             if(Dismounting&&DismountAge>.12f&&contacts>0)Body.AddForce(-Vector3.ProjectOnPlane(Body.linearVelocity,normal)*Body.mass*12);
             WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
-            Motion.Step(dt,Rider&&Ready,pushing&&PushAge>=.73f,braking,speed);
+            Motion.Step(dt,Rider&&Ready,pushing&&PushAge>=ValleyCycleReference.PushDuration,braking,speed);
             CrankAngle=Motion.Phase*Mathf.Rad2Deg;
-            if(Mathf.Abs(speed)<.05f&&!pushing)PushAge=-1;
+            if(Mathf.Abs(speed)<.05f&&!pushing){PushAge=-1;PushPlant=null;}
             if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>.42f){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}
             if(!CanRide&&Rider)Eject(Mathf.Max(3,Mathf.Abs(speed)),"wheel separated");
             UpdateBeads(dt,speed/.25f);
         }
         void Update()
         {
+            HornPressure=Mathf.Lerp(HornPressure,HornHeld?1:0,1-Mathf.Exp(-Time.deltaTime*18));
+            SirenPressure=Mathf.Lerp(SirenPressure,SirenHeld?1:0,1-Mathf.Exp(-Time.deltaTime*22));
             if(!siren)return;
             lightAge+=Time.deltaTime;
             if(beacon)beacon.intensity=SirenPlaying&&Mathf.FloorToInt(lightAge*9)%2==0?2.4f:0;

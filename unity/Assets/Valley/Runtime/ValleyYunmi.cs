@@ -88,6 +88,7 @@ namespace ValleyCamcorder
     }
    }
    foreach(var side in new[]{-1,1})Clone(side<0?"left_shoe":"right_shoe","shoe");
+   ClipCyclePart("cycle_body","body",1.29f);ClipCyclePart("cycle_shirt","shirt",1.30f);
    parts["shoe"].gameObject.SetActive(false);parts["hand"].gameObject.SetActive(false);parts["hand_relaxed"].gameObject.SetActive(false);
    voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;voice.spatialBlend=0;voice.volume=.62f;
    foreach(var bank in recipe.voice.banks){
@@ -220,6 +221,7 @@ namespace ValleyCamcorder
    }
   }
   void Faces(Vector3 head,Quaternion turn,bool full,float dt){
+   parts["shirt"].gameObject.SetActive(true);parts["cycle_body"].gameObject.SetActive(false);parts["cycle_shirt"].gameObject.SetActive(false);
    Set("head",head,turn);Set("hair",head,turn);Set("face_neutral",head,turn);parts["face_neutral"].gameObject.SetActive(full);
    var face=ReviewExpression??Expression;int target=Array.IndexOf(recipe.expressions,face);if(target<0)target=0;
    float alpha=ReviewExpression!=null?1:1-Mathf.Exp(-dt*16);float amount=Mathf.Clamp01(BlinkAmount);
@@ -274,6 +276,7 @@ namespace ValleyCamcorder
    if(idleActing&&gestureAmount>.35f&&hurt<=0&&annoyed<=0)Expression=activeActing?.expression??(gesture=="wave"?"smile":gesture=="think"?"side_eye":gesture=="surprise"?"surprised":gesture=="laugh"?"laugh":Expression);
    BlinkStep();health=player.Health;wasGround=grounded;wasFall=falling;
    model.SetPositionAndRotation(riding?bike.transform.position:player.transform.position-(ThirdPerson?Vector3.zero:player.transform.forward*.14f),riding?Quaternion.LookRotation(bike.Forward,bike.transform.up):player.transform.rotation);
+   if(riding){PoseCycle(bike,dt,speed);}else{
    var lengths=recipe.skeleton;var run=Mathf.InverseLerp(2.8f,5,speed);var stride=riding?0:Mathf.Min(.58f,speed*.12f);var wave=Mathf.Sin(phase);
    var duck=player.Prone?0:controller&&controller.height<1.2f?.36f:0;
    var idle=!riding&&!falling?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,1.1f,speed)):0;
@@ -327,6 +330,7 @@ namespace ValleyCamcorder
     if(ThirdPerson&&!live)Hand(side,wrist,(wrist-elbow).normalized,(gesture=="wave"&&side>0||gesture=="surprise")?amount:0,dt);
    }
    Extras(hip,upperTurn);Tail(head,headTurn,speed);Faces(head,headTurn,ThirdPerson,dt);
+   }
    if(riding&&previousBike!=bike){previousBike=bike;bike.visualRider.UseYunmiBody();}
    if(player.BicycleFall)PoseFall(player.BicycleFall,dt);
    if(ThirdPerson){
@@ -341,6 +345,55 @@ namespace ValleyCamcorder
     for(var i=0;i<presentation.Length;i++)presentation[i].SetPositionAndRotation(presentationAt[i],presentationTurn[i]);
    }
   }
+  public ValleyCycleAnatomy.Frame BicycleAnatomy {get;private set;}
+  void ClipCyclePart(string key,string source,float cutoff){
+   var node=Clone(key,source);
+   foreach(var renderer in node.GetComponentsInChildren<SkinnedMeshRenderer>()){
+    var mesh=Instantiate(renderer.sharedMesh);ownedMeshes.Add(mesh);var vv=mesh.vertices;
+    for(int sub=0;sub<mesh.subMeshCount;sub++){
+     var old=mesh.GetTriangles(sub);var triangles=new List<int>();
+     for(int i=0;i<old.Length;i+=3)if(vv[old[i]].y<cutoff&&vv[old[i+1]].y<cutoff&&vv[old[i+2]].y<cutoff){triangles.Add(old[i]);triangles.Add(old[i+1]);triangles.Add(old[i+2]);}
+     mesh.SetTriangles(triangles,sub,false);
+    }
+    renderer.sharedMesh=mesh;
+   }
+   node.gameObject.SetActive(false);
+  }
+  void PoseCycle(ValleyBicycle bike,float dt,float speed){
+   actingWeight=0;var frame=BicycleAnatomy=ValleyCycleAnatomy.FromBike(bike);var lengths=recipe.skeleton;
+   Vector3 Local(Vector3 p)=>model.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,p));
+   Quaternion Turn(Matrix4x4 m){
+    var forward=model.InverseTransformDirection(ValleyCycleAnatomy.WorldDirection(bike,m.MultiplyVector(Vector3.forward)));
+    var up=model.InverseTransformDirection(ValleyCycleAnatomy.WorldDirection(bike,m.MultiplyVector(Vector3.up)));
+    return Quaternion.LookRotation(forward,up);
+   }
+   Vector3 Offset(int i)=>ValleyCycleAnatomy.Flip(new Vector3(recipe.rig[i].at[0]-recipe.rig[0].at[0],recipe.rig[i].at[1]-recipe.rig[0].at[1],recipe.rig[i].at[2]-recipe.rig[0].at[2]));
+   void Upper(int i,Matrix4x4 matrix)=>Bone(i,Local(matrix.MultiplyPoint3x4(Offset(i))),Turn(matrix));
+   Bone(0,Local(frame.Hip),Quaternion.identity);
+   var p=frame.Pose;
+   var spine=ValleyCycleAnatomy.Transform(frame.Hip+p.Chest*.45f,p.Lean*.55f,p.Turn*.45f,p.Roll*.45f);
+   Upper(15,spine);Upper(1,frame.TorsoMatrix);Upper(16,frame.TorsoMatrix);Upper(17,frame.TorsoMatrix);Upper(18,frame.TorsoMatrix);
+   Bone(2,Local(frame.Head),Turn(frame.HeadMatrix));
+   foreach(var arm in new[]{frame.Left,frame.Right}){
+    bool left=arm.Side>0;int u=left?3:5,l=u+1,t=left?7:9,s=t+1,foot=left?19:20;
+    var h=Local(arm.Hip);var knee=Local(arm.Knee);var ankle=Local(arm.Ankle);
+    var shoulder=Local(arm.Shoulder);var elbow=Local(arm.Elbow);var wrist=Local(arm.Wrist);
+    var axis=BendAxis(shoulder,elbow,wrist);Limb(u,shoulder,elbow,lengths.upperArm,axis);Limb(l,elbow,wrist,lengths.forearm,axis);
+    var legAxis=BendAxis(h,knee,ankle);Limb(t,h,knee,lengths.thigh,legAxis);Limb(s,knee,ankle,lengths.shin,legAxis);
+    var shoeTurn=Turn(arm.ShoeMatrix);Bone(foot,ankle,shoeTurn);
+    Bone(foot+2,Local(arm.ShoeMatrix.MultiplyPoint3x4(new Vector3(0,.040f,.12f))),shoeTurn);
+    Set(left?"left_shoe":"right_shoe",Local(arm.Shoe),shoeTurn);
+    foreach(var pair in new[]{new[]{l,left?23:24},new[]{s,left?25:26}}){
+     var b=bones[pair[0]];var length=pair[0]==l?lengths.forearm:lengths.shin;
+     Bone(pair[1],b.localPosition+b.localRotation*(Vector3.down*length*.5f),b.localRotation);
+    }
+   }
+   var head=Local(frame.Head);var headTurn=Turn(frame.HeadMatrix);Tail(head,headTurn,speed);Faces(head,headTurn,ThirdPerson,dt);
+   parts["legs"].gameObject.SetActive(false);parts["shirt"].gameObject.SetActive(ThirdPerson);
+   parts["cycle_body"].gameObject.SetActive(!ThirdPerson);parts["cycle_shirt"].gameObject.SetActive(!ThirdPerson);
+  }
+
+
   ValleyRiderRagdoll posedFall;Dictionary<string,Transform> fallBones;
   void PoseFall(ValleyRiderRagdoll fall,float dt){
    if(posedFall!=fall){posedFall=fall;fallBones=new();foreach(var body in fall.GetComponentsInChildren<Rigidbody>())fallBones[body.name]=body.transform;foreach(var r in fall.GetComponentsInChildren<Renderer>(true))r.enabled=false;}

@@ -1952,7 +1952,7 @@
     if (!playing || death || knockdown || (document.pointerLockElement !== canvas && !stage.contains(e.target))) return;
     const sensitivity = mix(.00242,.00172,aimAmount);
     const dx = clamp(e.movementX,-145,145), dy = clamp(e.movementY,-145,145);
-    if(bicycle?.riding)bicycle.sim.headYaw=clamp(bicycle.sim.headYaw+dx*sensitivity,-2.32,2.32);
+    if(bicycle?.riding)bicycle.sim.headYaw=Math.atan2(Math.sin(bicycle.sim.headYaw+dx*sensitivity),Math.cos(bicycle.sim.headYaw+dx*sensitivity));
     else player.yaw = (player.yaw+dx*sensitivity)%(2*Math.PI);
     player.pitch = clamp(player.pitch-dy*sensitivity,-1.51,1.18);
     swayX = clamp(swayX+dx*.035,-1.65,1.65);
