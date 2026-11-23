@@ -1,0 +1,206 @@
+{
+  "appearanceApproval": "PENDING",
+  "actualBlenderRenders": {
+    "R01_Ear_Closeup.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        0,
+        0,
+        1000,
+        1250
+      ],
+      "fullObjectFrame": false,
+      "RGBChannelDifferenceMax": [
+        5,
+        8
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Front_000.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        97,
+        131,
+        903,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        10,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_JawNeck_Upward_020.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        0,
+        0,
+        1000,
+        1250
+      ],
+      "fullObjectFrame": false,
+      "RGBChannelDifferenceMax": [
+        5,
+        6
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Left_045.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        184,
+        131,
+        800,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        10,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Left_090.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        194,
+        131,
+        786,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        10,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Right_045.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        200,
+        131,
+        816,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        10,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Right_090.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        214,
+        131,
+        806,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        10,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Upward_020.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        97,
+        158,
+        903,
+        1132
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        11,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Wire_Front.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        84,
+        130,
+        916,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        11,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    },
+    "R01_Wire_Profile.png": {
+      "size": [
+        1000,
+        1250
+      ],
+      "inkBBox": [
+        207,
+        130,
+        812,
+        1119
+      ],
+      "fullObjectFrame": true,
+      "RGBChannelDifferenceMax": [
+        11,
+        11
+      ],
+      "nativeMaterialAndLightInputsAreNeutral": true
+    }
+  },
+  "protectedReferences": 318,
+  "preservedABFiles": 38,
+  "files": {
+    "01_Revision01_Clay_Review.png": "b50ef367e8c2a243ce2c34b6b03a187ce497871cbfe2c23dc2424c18653775ad",
+    "02_Official_Profile_and_AB_Comparison.png": "737952ffbc7b9e7a4f17813127bf47c7ccc088ddc3dc089f3bc64e96ecb2e45f",
+    "03_Ear_JawNeck_Details.png": "82cfa256aec31ce26008ebdce721f236333d1f0b1921aea1b2e1e2089cfdff30",
+    "04_Control_Cage.png": "b4614725e7833c3feea6161a502c550fdf59db16b2be7479a48a6c0cd33331f6",
+    "Clay/R01_Ear_Closeup.png": "99b7bc3ec532cd330205e143ab00f9623571a031b8d14903f182f9c4126dccdd",
+    "Clay/R01_Front_000.png": "1f3e3055b5141b17fdeb98bf872f66a125380f797d1d41b0b64019f9e5e727a5",
+    "Clay/R01_JawNeck_Upward_020.png": "049a53c8bbd71b7ccdf4a74d6f89a63f5e8e8853ea1850f02a4f94b149c3a925",
+    "Clay/R01_Left_045.png": "390df466b2b88416cd3119d8c531e42a92275d79b1cc692b2332456fe0adbaf2",
+    "Clay/R01_Left_090.png": "b4ace18db77e679a53d90d28702c065b292555e088be9bdc457e40b47e28937a",
+    "Clay/R01_Right_045.png": "867dc5dc352e06fc39462e13860a854e383172bf5c1eef9feb7f2c7a210877fb",
+    "Clay/R01_Right_090.png": "f782206dcad8dedd3351408776ef5faf5368aef5fd498b824d3bb5eac1e273ad",
+    "Clay/R01_Upward_020.png": "2cc3bdbc6365d66386873b301bf6f195710f92f2c919d4e072178ab2fb579b3c",
+    "Clay/R01_Wire_Front.png": "d893fe7647d981a90728609eeb32dbca03add9e40fe3546f58c41c72e646616c",
+    "Clay/R01_Wire_Profile.png": "38162ca1d5f70a3a53518854c2118a770429beb7ccf676416de5f58b80b5a513",
+    "Najin_v6_StageA_FaceSculpt_Revision01.blend": "743f172b6432b9d3f06821e2c3d32682038eade345a261c982bb0368d9a65f00",
+    "Revision01_수정사항_및_수동조형_안내.txt": "99fd45f8fa578fb898fd85b7f4d0189a26f28111853aa3168155e0c04f9de422",
+    "Technical_Verification.json": "2c015f43bdebe7564257de48f333767047e40672cdce801aa24e2e3046ae4b30"
+  }
+}

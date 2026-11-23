@@ -1,0 +1,107 @@
+{
+  "overlapProbe": {
+    "nonAdjacentTriangleOverlapCandidates": 0,
+    "examples": [],
+    "note": "BVH geometric diagnostic, not an artistic quality score."
+  },
+  "blender": "5.3.0",
+  "GUI_MouseSculpt": false,
+  "appearanceApproval": "PENDING",
+  "stage": "A only",
+  "savedNativeOpened": "F:\\김원준 문서\\드로\\me\\전령\\ZULY00\\바이브코딩\\valley-camcorder\\blender\\experiments\\V6_Head_ArtReview\\Revision01\\Najin_v6_StageA_FaceSculpt_Revision01.blend",
+  "sourceABNativeNotResaved": true,
+  "cageVertices": 382,
+  "cageFaces": 370,
+  "groups": [
+    "SCULPT_01_Cranium",
+    "SCULPT_02_ForeheadBridge",
+    "SCULPT_03_RestrainedNose",
+    "SCULPT_04_ConnectedCheeks",
+    "SCULPT_05_ShortLowerFace",
+    "SCULPT_06_JawNapeTransition",
+    "SCULPT_07_NeckCrossSection",
+    "PROXY_08_ShoulderValidation",
+    "SCULPT_09_EarRootBridge",
+    "SCULPT_10_EarHelix",
+    "SCULPT_11_EarShallowConcha"
+  ],
+  "modifiers": [
+    {
+      "type": "MIRROR",
+      "name": "01_Editable_X_Symmetry",
+      "level": null
+    },
+    {
+      "type": "SUBSURF",
+      "name": "02_Clay_Surface_Preview_Level2",
+      "level": 2
+    }
+  ],
+  "surface": {
+    "components": 1,
+    "evaluatedVertices": 11650,
+    "evaluatedFaces": 11648,
+    "nonmanifoldEdges": 0,
+    "degenerateFaces": 0,
+    "signedVolume": 0.4951202509478155,
+    "windingConflicts": 0,
+    "customNormals": false,
+    "flatFaces": 0,
+    "adjacentGeometricNormalAnglesDegrees": {
+      "Cheek": {
+        "edges": 1962,
+        "median": 3.165206137805935,
+        "p95": 7.482281844225855,
+        "max": 43.34965679403475
+      },
+      "CentralFace": {
+        "edges": 1104,
+        "median": 1.505971974953421,
+        "p95": 4.285371675840013,
+        "max": 8.982991371867193
+      },
+      "EarRoot": {
+        "edges": 1522,
+        "median": 4.164899945485682,
+        "p95": 22.976799056605206,
+        "max": 52.0871216482602
+      },
+      "JawNeck": {
+        "edges": 6190,
+        "median": 2.964184705909174,
+        "p95": 9.207842906891305,
+        "max": 14.405312921852943
+      }
+    }
+  },
+  "fixedGeometryAcrossCameras": {
+    "R01_Under20": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "R01_Ear_Join_Closeup": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "R01_Jaw_Neck_Under20": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P0": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_M45": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P45": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_M90": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P90": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P15": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P30": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P60": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7",
+    "Review_P75": "e00dbab94814ec979bbf9b8cff138676fcb14fc546567bb6ce69c3b87245aab7"
+  },
+  "render": {
+    "width": 1000,
+    "height": 1250,
+    "engine": "CYCLES",
+    "samples": 24
+  },
+  "armatures": 0,
+  "actions": 0,
+  "drivers": 0,
+  "imageTextures": 0,
+  "sceneMeshes": [
+    "R01_HeadEarNeck_ControlCage"
+  ],
+  "oldReferenceHashesVerified": 318,
+  "oldABOutputHashesVerified": 38,
+  "note": "Manifold, normal-angle and hash checks are technical evidence, NOT artistic or likeness approval."
+}
