@@ -1,0 +1,176 @@
+{
+  "blender": "5.3.0",
+  "GUI_MouseSculpt": false,
+  "appearanceApproval": "PENDING",
+  "scope": "Stage A Revision02 + TEMP eyes/hair per latest user authorization",
+  "skullIsInferredNotMeasured": true,
+  "skinSurface": {
+    "components": 1,
+    "vertices": 11650,
+    "faces": 11648,
+    "nonmanifoldEdges": 0,
+    "degenerateFaces": 0,
+    "windingConflicts": 0,
+    "signedVolume": 0.39659126739162237,
+    "customNormals": false,
+    "flatFaces": 0,
+    "normalAnglesDegrees": {
+      "Orbital": {
+        "edges": 974,
+        "median": 2.549447295212949,
+        "p95": 5.870157417069622,
+        "max": 7.9250369043408835
+      },
+      "CentralFace": {
+        "edges": 1034,
+        "median": 2.4329281099539397,
+        "p95": 6.61200646093951,
+        "max": 15.04333967524405
+      },
+      "CheekJaw": {
+        "edges": 3760,
+        "median": 2.800860368702183,
+        "p95": 9.16696849357701,
+        "max": 34.987575721498615
+      },
+      "EarJoin": {
+        "edges": 1868,
+        "median": 5.562500083642861,
+        "p95": 21.980544249172564,
+        "max": 37.94053970726193
+      }
+    },
+    "nonAdjacentOverlapCandidates": 0
+  },
+  "cageVertices": 1503,
+  "cageFaces": 1456,
+  "modifiers": [
+    {
+      "type": "MIRROR",
+      "name": "01_Editable_X_Symmetry",
+      "level": null
+    },
+    {
+      "type": "SUBSURF",
+      "name": "02_Surface_Preview_Level1",
+      "level": 1
+    }
+  ],
+  "editGroups": [
+    "SCULPT_01_Cranium",
+    "SCULPT_02_ForeheadBridge",
+    "SCULPT_03_RestrainedNose",
+    "SCULPT_04_ConnectedCheeks",
+    "SCULPT_05_ShortLowerFace",
+    "SCULPT_06_JawNapeTransition",
+    "SCULPT_07_NeckCrossSection",
+    "PROXY_08_ShoulderValidation",
+    "SCULPT_09_EarRootBridge",
+    "SCULPT_10_EarHelix",
+    "SCULPT_11_EarShallowConcha",
+    "R02_Orbital_And_UnderEye",
+    "R02_NasalBridge_Profile",
+    "R02_Cheek_To_ShortJaw",
+    "R02_Inferred_Cranium_Under_Hair"
+  ],
+  "fixedSkinHashAcrossCameras": {
+    "R02_Ear_Macro": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "R02_Nose_Macro": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "R02_Nose_Front_Macro": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "R02_Nose_Profile_Macro": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P0": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_M45": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P45": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_M90": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P90": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P15": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P30": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P60": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e",
+    "Review_P75": "d1a1f78ced74943b63f61c7fed74e5e82cddb0c66058fce496c75cdcf732b74e"
+  },
+  "temporaryEyes": [
+    "TEMP_EyePlane_-1",
+    "TEMP_Strong_UpperLine_-1",
+    "TEMP_Lower_Contour_-1",
+    "TEMP_InnerEdge_-1",
+    "TEMP_OuterEdge_-1",
+    "TEMP_OuterCorner_Direction_-1",
+    "TEMP_Round_Pupil_Outline_-1",
+    "TEMP_Brow_Position_-1",
+    "TEMP_EyePlane_1",
+    "TEMP_Strong_UpperLine_1",
+    "TEMP_Lower_Contour_1",
+    "TEMP_InnerEdge_1",
+    "TEMP_OuterEdge_1",
+    "TEMP_OuterCorner_Direction_1",
+    "TEMP_Round_Pupil_Outline_1",
+    "TEMP_Brow_Position_1"
+  ],
+  "temporaryHair": [
+    "TEMP_HairCap_Outside_Skull",
+    "TEMP_Curved_Forelock_-1",
+    "TEMP_Long_SideLock_-1",
+    "TEMP_Curved_Forelock_1",
+    "TEMP_Long_SideLock_1",
+    "TEMP_Nape_Gathering_Volume",
+    "TEMP_Low_Ponytail_Large_Silhouette",
+    "TEMP_Low_GatheringBand_NOT_FINAL"
+  ],
+  "armatures": 0,
+  "actions": 0,
+  "drivers": 0,
+  "imageTextureNodes": 0,
+  "protectedFileCount": 339,
+  "render": {
+    "engine": "CYCLES",
+    "resolution": [
+      800,
+      1000
+    ],
+    "samples": 16
+  },
+  "note": "Technical integrity is not appearance approval. Hair masses intentionally overlap at joins; not production-ready topology.",
+  "skinHeadBoundsRelativeUnits": {
+    "min": [
+      -0.38121384382247925,
+      -0.4262200891971588,
+      0.10007531940937042
+    ],
+    "max": [
+      0.38121387362480164,
+      0.42023229598999023,
+      0.9705532193183899
+    ],
+    "width": 0.7624277174472809
+  },
+  "hairCapBoundsRelativeUnits": {
+    "min": [
+      -0.4463070034980774,
+      -0.33006882667541504,
+      0.25097888708114624
+    ],
+    "max": [
+      0.4463070034980774,
+      0.5275868773460388,
+      1.0337759256362915
+    ],
+    "width": 0.8926140069961548
+  },
+  "modelCrownGapRelativeUnits": 0.06322270631790161,
+  "modelSideGapAtZ061Approx": 0.06638303399085999,
+  "revision01HeadBoundsSameUnits": {
+    "min": [
+      -0.4727543294429779,
+      -0.4230392873287201,
+      0.1041666716337204
+    ],
+    "max": [
+      0.47275426983833313,
+      0.45297476649284363,
+      0.9710673689842224
+    ],
+    "width": 0.945508599281311
+  },
+  "modelHeadWidthChangeFraction": -0.1936321700016176,
+  "measurementNote": "These are model-space geometric diagnostics. Under-hair skull allocation remains an inference from 2D art."
+}

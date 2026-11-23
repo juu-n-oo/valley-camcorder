@@ -1,0 +1,235 @@
+{
+  "blender": "5.3.0",
+  "method": "Existing connected R01 topology reflow + native applied Subdivision1 for local editing + anatomical vertex edits; no GUI mouse sculpt",
+  "skullInferredNotMeasured": true,
+  "hairUnitH": 0.91,
+  "sourcePixelsManualEstimates": {
+    "frontImage": [
+      290,
+      350
+    ],
+    "hairCrown": [
+      134,
+      20
+    ],
+    "chin": [
+      134,
+      253
+    ],
+    "estimatedSkullCrown": [
+      134,
+      37
+    ],
+    "eyeOuterX": [
+      48,
+      214
+    ],
+    "eyeInnerX": [
+      118,
+      148
+    ],
+    "eyeUpperY": [
+      153,
+      164
+    ],
+    "eyeLowerY": 191
+  },
+  "designCoordinates": {
+    "skinCrownApprox": 0.972,
+    "hairCrown": 1.04,
+    "sideHairAllowanceApprox": 0.06,
+    "eyeInnerX": 0.065,
+    "eyeOuterX": 0.338,
+    "eyePupilX": 0.166,
+    "eyePupilZ": 0.441,
+    "ponyTieZ": 0.212
+  },
+  "newEnvelopeSections": [
+    [
+      -0.49,
+      0.58,
+      -0.205,
+      0.24,
+      0
+    ],
+    [
+      -0.435,
+      0.615,
+      -0.218,
+      0.25,
+      0
+    ],
+    [
+      -0.35,
+      0.57,
+      -0.195,
+      0.235,
+      0
+    ],
+    [
+      -0.28,
+      0.34,
+      -0.142,
+      0.2,
+      0
+    ],
+    [
+      -0.2,
+      0.135,
+      -0.08,
+      0.155,
+      0
+    ],
+    [
+      -0.09,
+      0.102,
+      -0.06,
+      0.143,
+      0
+    ],
+    [
+      0.005,
+      0.106,
+      -0.072,
+      0.155,
+      0
+    ],
+    [
+      0.065,
+      0.125,
+      -0.12,
+      0.17,
+      0
+    ],
+    [
+      0.105,
+      0.175,
+      -0.245,
+      0.22,
+      0
+    ],
+    [
+      0.14,
+      0.23,
+      -0.327,
+      0.26,
+      0
+    ],
+    [
+      0.19,
+      0.282,
+      -0.361,
+      0.3,
+      0
+    ],
+    [
+      0.23,
+      0.316,
+      -0.379,
+      0.331,
+      0
+    ],
+    [
+      0.29,
+      0.35,
+      -0.389,
+      0.363,
+      0
+    ],
+    [
+      0.35,
+      0.365,
+      -0.39,
+      0.397,
+      0
+    ],
+    [
+      0.42,
+      0.376,
+      -0.387,
+      0.414,
+      0
+    ],
+    [
+      0.49,
+      0.385,
+      -0.378,
+      0.426,
+      0
+    ],
+    [
+      0.61,
+      0.39,
+      -0.353,
+      0.43,
+      0
+    ],
+    [
+      0.73,
+      0.35,
+      -0.31,
+      0.39,
+      0
+    ],
+    [
+      0.83,
+      0.285,
+      -0.25,
+      0.329,
+      0
+    ],
+    [
+      0.905,
+      0.203,
+      -0.172,
+      0.247,
+      0
+    ],
+    [
+      0.955,
+      0.105,
+      -0.067,
+      0.167,
+      0
+    ],
+    [
+      0.965,
+      0.055,
+      -0.013,
+      0.107,
+      0
+    ]
+  ],
+  "localEditedVertices": 870,
+  "localDisplacementMax": 0.04133331779773826,
+  "cageVertices": 1503,
+  "cageFaces": 1456,
+  "temporaryHairObjects": [
+    "TEMP_HairCap_Outside_Skull",
+    "TEMP_Curved_Forelock_-1",
+    "TEMP_Long_SideLock_-1",
+    "TEMP_Curved_Forelock_1",
+    "TEMP_Long_SideLock_1",
+    "TEMP_Nape_Gathering_Volume",
+    "TEMP_Low_Ponytail_Large_Silhouette",
+    "TEMP_Low_GatheringBand_NOT_FINAL"
+  ],
+  "temporaryEyeObjects": [
+    "TEMP_EyePlane_-1",
+    "TEMP_Strong_UpperLine_-1",
+    "TEMP_Lower_Contour_-1",
+    "TEMP_InnerEdge_-1",
+    "TEMP_OuterEdge_-1",
+    "TEMP_OuterCorner_Direction_-1",
+    "TEMP_Round_Pupil_Outline_-1",
+    "TEMP_Brow_Position_-1",
+    "TEMP_EyePlane_1",
+    "TEMP_Strong_UpperLine_1",
+    "TEMP_Lower_Contour_1",
+    "TEMP_InnerEdge_1",
+    "TEMP_OuterEdge_1",
+    "TEMP_OuterCorner_Direction_1",
+    "TEMP_Round_Pupil_Outline_1",
+    "TEMP_Brow_Position_1"
+  ]
+}

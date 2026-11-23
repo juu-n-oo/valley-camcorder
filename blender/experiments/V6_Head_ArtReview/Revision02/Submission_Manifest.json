@@ -1,0 +1,374 @@
+{
+  "appearanceApproval": "PENDING",
+  "visualSources": "22 actual Blender 3D render PNGs + 5 actual Blender review-sheet render PNGs",
+  "images": {
+    "Renders/R02_CLAY_P000.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P0",
+      "fullModelFraming": true,
+      "bounds": [
+        0.13107235729694366,
+        0.13008993864059448,
+        0.8689275979995728,
+        0.8602761030197144
+      ]
+    },
+    "Renders/R02_CLAY_M045.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_M45",
+      "fullModelFraming": true,
+      "bounds": [
+        0.25849446654319763,
+        0.13009026646614075,
+        0.81825190782547,
+        0.860276460647583
+      ]
+    },
+    "Renders/R02_CLAY_P045.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P45",
+      "fullModelFraming": true,
+      "bounds": [
+        0.18174807727336884,
+        0.13009026646614075,
+        0.7415055632591248,
+        0.860276460647583
+      ]
+    },
+    "Renders/R02_CLAY_M090.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_M90",
+      "fullModelFraming": true,
+      "bounds": [
+        0.2998546361923218,
+        0.13009026646614075,
+        0.828887403011322,
+        0.860276460647583
+      ]
+    },
+    "Renders/R02_CLAY_P090.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P90",
+      "fullModelFraming": true,
+      "bounds": [
+        0.17111259698867798,
+        0.13009029626846313,
+        0.7001453638076782,
+        0.860276460647583
+      ]
+    },
+    "Renders/R02_BLOCK_P000.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P0",
+      "fullModelFraming": true,
+      "bounds": [
+        0.13107235729694366,
+        0.13008993864059448,
+        0.8689275979995728,
+        0.8918874859809875
+      ]
+    },
+    "Renders/R02_BLOCK_M045.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_M45",
+      "fullModelFraming": true,
+      "bounds": [
+        0.1391907036304474,
+        0.13009026646614075,
+        0.90057373046875,
+        0.8918877840042114
+      ]
+    },
+    "Renders/R02_BLOCK_P045.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P45",
+      "fullModelFraming": true,
+      "bounds": [
+        0.09942620992660522,
+        0.13009026646614075,
+        0.8848204612731934,
+        0.8918877840042114
+      ]
+    },
+    "Renders/R02_BLOCK_M090.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_M90",
+      "fullModelFraming": true,
+      "bounds": [
+        0.01675192266702652,
+        0.13009026646614075,
+        0.8379043340682983,
+        0.8918878436088562
+      ]
+    },
+    "Renders/R02_BLOCK_P090.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P90",
+      "fullModelFraming": true,
+      "bounds": [
+        0.16209568083286285,
+        0.13009029626846313,
+        0.9832480549812317,
+        0.8918878436088562
+      ]
+    },
+    "Renders/R02_Ear_Macro.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "R02_Ear_Macro",
+      "fullModelFraming": false,
+      "bounds": null
+    },
+    "Renders/R02_Nose_Front_Macro.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "R02_Nose_Front_Macro",
+      "fullModelFraming": false,
+      "bounds": null
+    },
+    "Renders/R02_Nose_Profile_Macro.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "R02_Nose_Profile_Macro",
+      "fullModelFraming": false,
+      "bounds": null
+    },
+    "Renders/R02_Volume_Wire_0.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P0",
+      "fullModelFraming": true,
+      "bounds": [
+        0.13107235729694366,
+        0.13008993864059448,
+        0.8689275979995728,
+        0.8922870755195618
+      ]
+    },
+    "Renders/R02_Volume_Wire_90.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P90",
+      "fullModelFraming": true,
+      "bounds": [
+        0.1615956723690033,
+        0.13009029626846313,
+        0.9837475419044495,
+        0.8922874331474304
+      ]
+    },
+    "Renders/R02_Volume_Cutaway_045.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P45",
+      "fullModelFraming": true,
+      "bounds": [
+        0.09942620992660522,
+        0.13009026646614075,
+        0.8402538299560547,
+        0.8918877840042114
+      ]
+    },
+    "Renders/R01_Baseline_0.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P0",
+      "fullModelFraming": true,
+      "bounds": [
+        0.12730740010738373,
+        0.1299995481967926,
+        0.8726926445960999,
+        0.8605332374572754
+      ]
+    },
+    "Renders/R01_Baseline_45.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P45",
+      "fullModelFraming": true,
+      "bounds": [
+        0.17875294387340546,
+        0.12999987602233887,
+        0.7477784752845764,
+        0.8605335354804993
+      ]
+    },
+    "Renders/R01_Baseline_90.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "Review_P90",
+      "fullModelFraming": true,
+      "bounds": [
+        0.17310060560703278,
+        0.12999987602233887,
+        0.7206093668937683,
+        0.860533595085144
+      ]
+    },
+    "Renders/R01_Ear_Macro.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "R02_Ear_Macro",
+      "fullModelFraming": false,
+      "bounds": null
+    },
+    "Renders/R01_Nose_Front_Macro.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "R02_Nose_Front_Macro",
+      "fullModelFraming": false,
+      "bounds": null
+    },
+    "Renders/R01_Nose_Profile_Macro.png": {
+      "size": [
+        800,
+        1000
+      ],
+      "source": "Actual Blender 3D render",
+      "camera": "R02_Nose_Profile_Macro",
+      "fullModelFraming": false,
+      "bounds": null
+    },
+    "01_Clay_and_Temporary_Blockout_Views.png": {
+      "size": [
+        1800,
+        1040
+      ],
+      "source": "Actual Blender Cycles sheet render of labeled reference/image panels"
+    },
+    "02_Official_Face_Hair_Silhouette_Comparison.png": {
+      "size": [
+        1320,
+        1130
+      ],
+      "source": "Actual Blender Cycles sheet render of labeled reference/image panels"
+    },
+    "03_Inferred_Skull_and_Hair_Volumes.png": {
+      "size": [
+        1320,
+        1090
+      ],
+      "source": "Actual Blender Cycles sheet render of labeled reference/image panels"
+    },
+    "04_Ear_and_Nose_R01_R02_Comparison.png": {
+      "size": [
+        1320,
+        1080
+      ],
+      "source": "Actual Blender Cycles sheet render of labeled reference/image panels"
+    },
+    "05_Actual_Mesh_Changes_R01_R02.png": {
+      "size": [
+        1320,
+        1080
+      ],
+      "source": "Actual Blender Cycles sheet render of labeled reference/image panels"
+    }
+  },
+  "files": {
+    "01_Clay_and_Temporary_Blockout_Views.png": "349ac4597585b043c4f6b2e1d67da1848b68da14431ea0d6cc9d937aa702ecce",
+    "02_Official_Face_Hair_Silhouette_Comparison.png": "bc44c7949f535490f49943a8117714a8dcb5a138387ecb5e6725cabfdcc3b23e",
+    "03_Inferred_Skull_and_Hair_Volumes.png": "ba468ae822c0e17d470d7919355055603c06caf2382b29e62cbbefef2e0e568d",
+    "04_Ear_and_Nose_R01_R02_Comparison.png": "7c60212860ca7b2cdb93dc28a13bd0e5b8c7388aae0f4a3693123956cce92066",
+    "05_Actual_Mesh_Changes_R01_R02.png": "a68ef780767a2e6e4ce98276ccdc1744f8f6c4d166f8506d5f523d6a97b1f0e5",
+    "Najin_v6_StageA_FaceSculpt_Revision02.blend": "f9cfb7dc581a63a891d12bcfe27d54a3cc0b88a8fbd377ef9f1f280b0dbe99ba",
+    "Reference_and_Proportion_Estimates.json": "4ea93630b9711bf538b8073885d36448d27e4c6ab5f101a25f2cb63213a28441",
+    "Renders/R01_Baseline_0.png": "5bdcc126e1eca2fcc6c2680db8c4378fe8e09978ea11d11fd5270bcb768f1095",
+    "Renders/R01_Baseline_45.png": "19a9fe3294c29ad0cad9398a3a66e139eaa9177a699e91f6ce9f440161e2a4d7",
+    "Renders/R01_Baseline_90.png": "15773c21b33811e5ae7674ebdf2bd098046f652678cbbd8cb830cc197f3f02bf",
+    "Renders/R01_Ear_Macro.png": "b84091edc8b6f59645cc43545ee66e9890f3c3cbbf55da2961bd593755583367",
+    "Renders/R01_Nose_Front_Macro.png": "9ce9adb67a4cfa81bb265b9cebb6beb0a9f2c1679be080ce498d1e32c889174a",
+    "Renders/R01_Nose_Profile_Macro.png": "1943966cb3d4af76d4ae2d6fe22f8d068a26a28ac2297491f9a8d6886f9a11ae",
+    "Renders/R02_BLOCK_M045.png": "d511dd47ff2f1f8ed69151dfc731e90bf953e5a3a86a40af341d008886c6c261",
+    "Renders/R02_BLOCK_M090.png": "c4722fc7ea44e53a47d655ed63bb2547d01067b861fc24a23e4abfc83800f9d0",
+    "Renders/R02_BLOCK_P000.png": "7a7e2952b307107c0b141baf103b77c5128d9b07b6aba2dddacce7bfafe4802f",
+    "Renders/R02_BLOCK_P045.png": "9167fa078d0eac1d9f14a177a427d6366712894e1a263035c19ab4a92bce1a32",
+    "Renders/R02_BLOCK_P090.png": "68d13cbc1d9a387e2ff33a142ba9c31f7133eb8ac1bfc66872ea33f48e4169f1",
+    "Renders/R02_CLAY_M045.png": "946ecae056b162fcc5bc00cf99b1675fa0d4311df03ca353d4403633310c7c8a",
+    "Renders/R02_CLAY_M090.png": "0360b566781393ab0e315a0140f401ba15ca786e70f516c2c71c9ffe267cd189",
+    "Renders/R02_CLAY_P000.png": "16065d0ab4cccf7ce0f113656822184cb55dc4fbaf25cdaf687b87fbf0da9dc3",
+    "Renders/R02_CLAY_P045.png": "e62fe8f8725a2fabbcbfe768515170cc424ab185312d62abeaf35785b9d19dc9",
+    "Renders/R02_CLAY_P090.png": "afbde26c11b77ab51261fa4fb5e36e2185b4c7c4dde7ece38f9e6e618dcf5634",
+    "Renders/R02_Ear_Macro.png": "af5e0ba0fa0b79cb8cd9a9bc9de7e5fb60cabf76cefe816eb7cb7a83699c2e37",
+    "Renders/R02_Nose_Front_Macro.png": "1faca9832302b1d46fa7bdceba0041423fc9032eb17b71f2205d615f83f6e417",
+    "Renders/R02_Nose_Profile_Macro.png": "e61641b8fe84ddf01b92274931b14792ec41ff835e4a58468d887a22a1e67117",
+    "Renders/R02_Volume_Cutaway_045.png": "f210fc8e494172d2cecdbb2c72c54f9208d4f5a13a6bd5bd834397ea22946711",
+    "Renders/R02_Volume_Wire_0.png": "a9b8a3c692dd7e065447e8221009f6db515e3052e737f46978add0f4c912f1e6",
+    "Renders/R02_Volume_Wire_90.png": "e96039d29f72c4d218b910bdaaa0a78265c46be1893b784390c823f2a9a94967",
+    "Revision02_변경사항과_비율추정_보고서.txt": "cfbc90a887a1a02d7a99e1933983545fe052dba1e8434f4277c1cd351390e899",
+    "Technical_Verification.json": "078bdeef14ba806727822a2dc88b40c677be211dc40a42754fa6245a4d2bce37"
+  }
+}
