@@ -2887,6 +2887,10 @@
   }
 
   function currentCamera(aspect) {
+    return Valley.view06?Valley.view06.resolve(avatar,bicycle,player,aspect,map,()=>cameraBase06(aspect)):cameraBase06(aspect);
+  }
+
+  function cameraBase06(aspect) {
     if(avatar?.thirdPerson)return avatar.camera(player,bicycle,aspect,map);
     if(bicycle?.riding)return bicycle.camera(player,aspect);
     if(bicycle?.ragdoll?.age<3.2){
