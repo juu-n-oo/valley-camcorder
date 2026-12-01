@@ -1656,41 +1656,55 @@ globalThis.Valley = (() => {
       if(skinned) this.use("mesh");
     }
 
+    // Static landscape/forest programs specialize the existing equations, without changing assets.
+    staticMaterial06(material,instanced=false) {
+      const name=(instanced?"forest06_":"land06_")+material;
+      if(!this.programs[name]){
+        const specialize=source=>source
+          .replace("uniform highp int uMaterial;","const highp int uMaterial = "+material+";")
+          .replace("uniform vec4 uProp;","const vec4 uProp = vec4(0.0,0.0,1.0,0.0);")
+          .replace("uniform int uHand;","const int uHand = 0;");
+        let vertex=specialize(meshVertex(false,false,instanced));
+        if(!instanced)vertex=vertex.replace("uniform mat4 uModel;","const mat4 uModel = mat4(1.0);");
+        this.programs[name]=program(this.gl,vertex,specialize(meshFragment()));
+      }
+      return this.use(name);
+    }
+
     drawLandscape(meshes) {
-      const {gl,visibleCanopy}=this;
-      const base=this.programs.mesh.uniforms;
-      gl.uniformMatrix4fv(base.uModel,false,identity);
-      gl.uniform4f(base.uProp,0,0,1,0);
-      visibleCanopy.length=0;
-      let lastMaterial, lastColor;
-      for(const mesh of meshes) {
-        if(!visibleBounds(mesh.bounds,this.cullPlanes)) continue;
-        if(mesh.material===4 && mesh.color===whiteMesh) {
-          visibleCanopy.push(mesh);
-          continue;
+      const {gl,visibleCanopy}=this;visibleCanopy.length=0;
+      const opaque=!meshes.some(m=>[6,24,32,41,48,53].includes(m.material));
+      const specialized=opaque&&!window.ZulyUniversalShaders06;
+      let list=meshes;
+      if(specialized){
+        list=this.__landVisible06??= [];
+        list.length=0;
+        const eye=this.meshView.at;
+        for(const m of meshes)if(visibleBounds(m.bounds,this.cullPlanes)){
+          const b=m.bounds,dx=Math.max(0,b.min[0]-eye[0],eye[0]-b.max[0]),dy=Math.max(0,b.min[1]-eye[1],eye[1]-b.max[1]),dz=Math.max(0,b.min[2]-eye[2],eye[2]-b.max[2]);
+          m.__depth06=dx*dx+dy*dy+dz*dz;list.push(m);
         }
-        if(mesh.material!==lastMaterial) {
-          lastMaterial=mesh.material;
-          gl.uniform1i(base.uMaterial,lastMaterial);
-          if(lastMaterial===9) gl.uniform1f(base.uBelt,0);
-          if(lastMaterial===33) gl.uniform1i(base.uCctvChannel,0);
-        }
-        if(mesh.color!==lastColor) {
-          lastColor=mesh.color;
-          gl.uniform4fv(base.uColor,lastColor);
-        }
-        gl.bindVertexArray(mesh.vao);
-        gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);
+        // Nearby opaque geometry writes depth before hidden terrain and buildings.
+        list.sort((a,b)=>a.__depth06-b.__depth06);
       }
-      if(!visibleCanopy.length) return;
-      const u=this.use("canopy");
-      this.meshViewUniforms(u);
-      gl.uniform1i(u.uLeaves,4);
-      for(const mesh of visibleCanopy) {
-        gl.bindVertexArray(mesh.vao);
-        gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);
+      let lastMaterial,lastColor,u;
+      if(!specialized){u=this.use("mesh");gl.uniformMatrix4fv(u.uModel,false,identity);gl.uniform4f(u.uProp,0,0,1,0);}
+      for(const mesh of list){
+        if(!specialized&&!visibleBounds(mesh.bounds,this.cullPlanes))continue;
+        if(mesh.material===4&&mesh.color===whiteMesh){visibleCanopy.push(mesh);continue;}
+        if(mesh.material!==lastMaterial){
+          lastMaterial=mesh.material;lastColor=null;
+          if(specialized){u=this.staticMaterial06(lastMaterial);this.bindMeshView(u);}
+          else gl.uniform1i(u.uMaterial,lastMaterial);
+          if(lastMaterial===9)gl.uniform1f(u.uBelt,0);
+          if(lastMaterial===33)gl.uniform1i(u.uCctvChannel,0);
+        }
+        if(mesh.color!==lastColor){lastColor=mesh.color;gl.uniform4fv(u.uColor,lastColor);}
+        gl.bindVertexArray(mesh.vao);gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);
       }
-      this.use("mesh");
+      if(visibleCanopy.length){const c=this.use("canopy");this.meshViewUniforms(c);gl.uniform1i(c.uLeaves,4);
+        for(const mesh of visibleCanopy){gl.bindVertexArray(mesh.vao);gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);}}
+      this.bindMeshView(this.use("mesh"));
     }
 
     drawWater(camera,time,submerged,ripples) {
@@ -1757,6 +1771,7 @@ globalThis.Valley = (() => {
       this.beginMeshes(feed.vp,feed.at,time,false,false,0,Valley.lodging.lights(scene,feed.at));
       this.drawLandscape(world.solid);
       this.drawForest(world);
+      this.gl.depthFunc(this.gl.LESS);
       for(const {mesh,matrix,effect} of props) if(mesh.material!==33) this.draw(mesh,matrix,0,effect);
       for(const {mesh,matrix,effect} of fittings.opaque) this.draw(mesh,matrix,0,effect);
       for(const {mesh,matrix,belt} of objects) this.draw(mesh,matrix,belt);
@@ -1788,6 +1803,7 @@ globalThis.Valley = (() => {
       this.drawLandscape(world.solid);
       this.queryInterior("reflection");
       this.drawForest(world);
+      this.gl.depthFunc(this.gl.LESS);
       this.drawOpaqueBatch05(props);
       this.drawOpaqueBatch05(fittings.opaque);
     }
@@ -1850,6 +1866,7 @@ globalThis.Valley = (() => {
       this.queryInterior("main");
       this.queryWater();
       this.drawForest(world);
+      this.gl.depthFunc(this.gl.LESS);
       this.drawOpaqueBatch05(props);
       this.drawOpaqueBatch05(interior.opaque);
       this.drawOpaqueBatch05(objects);
