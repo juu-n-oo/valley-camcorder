@@ -172,7 +172,7 @@
     wave*2.5*travel*(1-this.prone-this.seat)*rad,wave*.9*travel*(1-this.prone-this.seat)*rad);
    const torso=cycling?Valley.cycleAnatomy.toCharacter(cycle.torsoMatrix):multiply(transform(hip),turn);mats[0]=transform(hip,cycling?-(cycle.pose.pelvisPitch??0):-90*this.prone*rad);
    for(const i of [1,15,16,17,18])mats[i]=multiply(torso,transform(minus(rest[i],rest[0])));
-   if(cycling){const spine=transform(hip,-cycle.pose.lean*.72);mats[15]=multiply(spine,transform(minus(rest[15],rest[0])));}
+   if(cycling){mats[0]=Valley.cycleAnatomy.toCharacter(cycle.pelvisMatrix);mats[15]=Valley.cycleAnatomy.toCharacter(cycle.spineMatrix);mats[1]=Valley.cycleAnatomy.toCharacter(cycle.chestMatrix);mats[16]=Valley.cycleAnatomy.toCharacter(cycle.neckMatrix);}
    mats[31]=cycling?multiply(mats[0],transform(minus(rest[31],rest[0]))):transform(plus(hip,[0,.10*clamp(this.duck+this.seat*.8,0,1)*(1-this.prone),0]),-90*this.prone*rad);
    const head=point(torso,minus(rest[2],rest[0])),headTurn=multiply(turn,transform([0,0,0],(72*this.prone+8*this.duck)*rad+(cycling?0:clamp(p.pitch??0,-.65,.65)+((2+run*6)*travel*(1-this.duck)*(1-this.seat)*(1-this.prone))*rad)));
    mats[2]=cycling?Valley.cycleAnatomy.toCharacter(cycle.headMatrix):multiply(transform(head),headTurn);this.maxSegmentError=0;
@@ -197,7 +197,7 @@
     mats[left?29:30]=span(k,plus(k,unit(plus(unit(minus(k,h)),unit(minus(ankle,k))))),rest[t+1],
      plus(rest[t+1],unit(plus(unit(minus(rest[t+1],rest[t])),unit(minus(rest[fi],rest[t+1]))))));
     mats[left?25:26]=span(lerp(k,ankle,.5),ankle,rest[left?25:26],rest[fi]);
-    const shoulder=point(torso,minus(rest[u],rest[0])),rw=minus(times(rest[left?23:24],2),rest[u+1]);
+    const shoulder=cycling?Valley.cycleAnatomy.flipped(cycleArm.shoulder):point(torso,minus(rest[u],rest[0])),rw=minus(times(rest[left?23:24],2),rest[u+1]);
     let wrist=plus(point(torso,minus(rw,rest[0])),[0,.007*Math.sin(this.age*1.7),step*stride*.34]);
     wrist=lerp(wrist,[side*(.14+.018*Math.cos(a)),shoulder[1]+.16+step*.055,-.29-step*.045],run*(1-this.duck)*(1-this.prone)*(1-this.seat));
     wrist=lerp(wrist,[side*.13,seatY+.05,-.23],this.seat);
@@ -209,6 +209,7 @@
     if(cycling)wrist=Valley.cycleAnatomy.flipped(cycleArm.wrist);
     if(!cycling)wrist=reach(shoulder,wrist,S.upperArm+S.forearm);
     const elbow=cycling?Valley.cycleAnatomy.flipped(cycleArm.elbow):knee(shoulder,wrist,lerp([side*.7,-.30,.45],[side*.18,-.70,-.10],run*(1-this.duck)*(1-this.prone)*(1-this.seat)),S.upperArm,S.forearm);
+    if(cycling)mats[cycleArm.clavicleIndex]=span(Valley.cycleAnatomy.flipped(cycleArm.clavicle),shoulder,rest[cycleArm.clavicleIndex],rest[u]);
     mats[u]=span(shoulder,elbow,rest[u],rest[u+1]);mats[u+1]=span(elbow,wrist,rest[u+1],rw);
     mats[left?27:28]=span(elbow,plus(elbow,unit(plus(unit(minus(elbow,shoulder)),unit(minus(wrist,elbow))))),rest[u+1],
      plus(rest[u+1],unit(plus(unit(minus(rest[u+1],rest[u])),unit(minus(rw,rest[u+1]))))));
