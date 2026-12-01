@@ -63,9 +63,9 @@
   const defaultStepBanks = {rock:"outdoorStone",wood:"outdoorWood",dirt:"dirtLeaf"};
   const postures = {
     standing: {height:1.51,speed:2.75,bob:.037,step:.91,noise:1},
-    crouched: {height:.75,speed:1.44,bob:.023,step:.69,noise:.64},
-    prone: {height:.39,speed:.82,bob:.012,step:.52,noise:.38},
-    seated: {height:1.13,bob:.007}
+    crouched: {height:globalThis.ValleyNajinRecipe?1.13:.75,speed:1.44,bob:.023,step:.69,noise:.64},
+    prone: {height:globalThis.ValleyNajinRecipe?.53:.39,speed:.82,bob:.012,step:.52,noise:.38},
+    seated: {height:globalThis.ValleyNajinRecipe?1.20:1.13,bob:.007}
   };
   const swimEntry = -.94, swimExit = -.73, floatFeet = -.64;
   const swimEye = .34, maxBreath = 20;
@@ -2907,7 +2907,8 @@
       dip=fling*(landedAt===null ? -.11 : -.26)+.34*Math.sin(age*12.1+wave)*wobble;
       roll=knockdown.roll*fling+.52*Math.sin(age*14.5+wave)*wobble;
     }
-    return camera([player.x+Math.sin(drift*4.9)*lurch*.14,eye,player.z+Math.cos(drift*4.3)*lurch*.13],
+    const proneReach=globalThis.ValleyNajinRecipe?(player.prone?.60:.20*smooth(35*Math.PI/180,75*Math.PI/180,-player.pitch)):0;
+    return camera([player.x+Math.sin(drift*4.9)*lurch*.14+Math.sin(player.yaw)*proneReach,eye,player.z+Math.cos(drift*4.3)*lurch*.13-Math.cos(player.yaw)*proneReach],
       player.yaw+.037*twist+.019*sway+lurch*(.59*Math.sin(drift*4.1)+.16*Math.sin(drift*11.9))+turn,
       clamp(player.pitch+.071*lift+.021*sway+lurch*(.48*Math.sin(drift*5.7)+.25)+dip,-1.52,1.42),
       mix(56,45,aimAmount),aspect,lurch*(.63*Math.sin(drift*5.0)+.18*Math.sin(drift*11.7))+roll);
@@ -2917,8 +2918,12 @@
     const aspect = canvas.width/Math.max(1,canvas.height);
     const pose=equipped.model.pose(aimAmount,Math.cos(phase*.50)*pace,swayX,swayY,recoil(),refill,sceneTime,player.swim,aspect,motor?.switching,inspection);
     const swing=throwSwing(), struggle=death?.phase==="struggle" ? .14*Math.sin(death.age*17.1) : 0;
-    return multiply(transform([.11*stowAmount+.17*swing,-.79*stowAmount+.14*swing,.15*stowAmount-.23*swing],
+    const result=multiply(transform([.11*stowAmount+.17*swing,-.79*stowAmount+.14*swing,.15*stowAmount-.23*swing],
       -.23*stowAmount-.44*swing,struggle,swing*.21+struggle),pose);
+    if(!avatar?.canonical||stowAmount>.98||handToss||death)return result;
+    const view=avatar.thirdPerson?camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect):currentCamera(aspect);
+    const fitted=avatar.weaponPose(result,equipped.model,equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",aimAmount,view),weight=1-smooth(0,.88,stowAmount);
+    return Float32Array.from(result,(v,i)=>v+(fitted[i]-v)*weight);
   }
 
   function updateReticle() {
@@ -2977,7 +2982,7 @@
       obstruction=traceFlight(cam.at,pos) || closeHit;
     }
     const spawn=equipped===spiralGear?spawnMarble:spawnMinicar;
-    const shot=spawn({index,pos,velocity:times(heading,speed),drag,scale:model.carScale});
+    const shot=spawn({index,pos,velocity:times(heading,speed),drag,scale:model.carScale*(avatar?.canonical?.60:1)});
     const side=(rng()<.5 ? -1 : 1)*mix(.75,1,rng());
     if(model.railStart) {
       shot.releasedAt=sceneTime-timeAfterRelease;
@@ -3793,6 +3798,10 @@
     } else if(handToss?.released && !interactionParts.length) {
       held.opaque.push(...launcher.throwingHands(toy,handToss.age,!handToss.prop.small || handToss.prop.kind==="crt"));
     }
+    if(avatar.canonical){
+      const fittingView=avatar.thirdPerson?camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect):cam;
+      avatar.fitHeld(held,fittingView);avatar.fitInteractions(interactionParts,cam);
+    }
     let worldHeld=[];avatar.weaponWrists=null;
         avatar.weaponArms=avatar.thirdPerson&&!knockdown&&(bicycle.riding||player.ownsLauncher&&stowAmount<.97);
         if(avatar.thirdPerson){
@@ -3803,6 +3812,11 @@
            if(held.glass?.mesh)glass.push({...held.glass,matrix:multiply(bodyView.toWorld,held.glass.matrix??transform([0,0,0]))});
        else if(Array.isArray(held.glass))glass.push(...held.glass.map(part=>({...part,matrix:multiply(bodyView.toWorld,part.matrix??transform([0,0,0]))})));}
           held.opaque=[];held.glass=null;interactionParts.length=0;
+        }
+        if(avatar.canonical&&!avatar.thirdPerson){
+          avatar.weaponWrists={};
+          for(const part of interactionParts)if(part.palette)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);
+          for(const part of held.opaque)if(part.palette)avatar.weaponWrists[part.handSide??-1]=point(multiply(cam.toWorld,part.matrix??transform([0,0,0])),toy.weaponSupport.anchors.wrist);
         }
         const bodyParts=(avatar?.render(player,bicycle,knockdown)||[]).concat(worldHeld);
     renderer.frame(cam,sceneTime,map,inWorld,held,new Float32Array(cloud),packRipples(),glass,

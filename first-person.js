@@ -131,12 +131,12 @@
   function carryPose(prop,grip,motion,cam,player,swing=0) {
     const {two,load,yaw}=grip, wave=Math.sin(motion.phase), stride=motion.walk*(1+motion.run*.43);
     const large=Math.max(prop.rx,prop.rz), lag=clamp(motion.yaw,-.56,.56), lift=clamp(motion.pitch,-.40,.40);
-    const depth=two ? .82+Math.min(.24,large*.23) : .55+Math.min(.11,large*.25);
+    const depth=globalThis.ValleyNajinRecipe?(two?.30:.28):two ? .82+Math.min(.24,large*.23) : .55+Math.min(.11,large*.25);
     const bob=wave*stride*mix(.017,.009,load);
     const track=transform(cam.at,player.pitch*.67,-player.yaw);
     const target=point(track,plus([
-      (two ? .021 : .23)-lag*mix(.14,.27,load)-.011*motion.side+.012*wave*stride+.11*swing,
-      (two ? -.48 : -.34)-load*.19-lift*.21+bob+.13*swing,
+      (two ? .021 : globalThis.ValleyNajinRecipe?.14:.23)-lag*mix(.14,.27,load)-.011*motion.side+.012*wave*stride+.11*swing,
+      (globalThis.ValleyNajinRecipe?(two?-.20:-.14):(two ? -.48 : -.34))-load*(globalThis.ValleyNajinRecipe?.04:.19)-lift*.21+bob+.13*swing,
       -depth+.014*motion.forward-.21*swing
     ],motion.contact));
     const pitch=player.pitch*.22-lift*.52-.29*swing;
@@ -155,7 +155,8 @@
   }
 
   const yunmi=globalThis.ValleyBlenderModels.yunmi_hand;
-  const palmContact=yunmi?[-.060,-.027,.032]:[-.043,.052,.036], wristContact=yunmi?[-.122,-.011,.032]:[-.143,-.066,.098];
+  const canonical=globalThis.ValleyBlenderModels.najin_hand;
+  const palmContact=canonical?canonical.anchors.palm:yunmi?[-.060,-.027,.032]:[-.043,.052,.036], wristContact=canonical?[0,0,0]:yunmi?[-.122,-.011,.032]:[-.143,-.066,.098];
 
   function freeHand(cam,side,motion) {
     const walk=motion.walk, run=motion.run, swing=Math.sin(motion.phase*.50+side*Math.PI*.50)*walk;
