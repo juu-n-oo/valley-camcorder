@@ -1,0 +1,47 @@
+{
+  "status": "USER APPROVAL PENDING",
+  "native": "najin-rev06-face-review.blend",
+  "source": "Preserved original C3R02 C1 blink, C2 gaze and C1 closed-eye strokes",
+  "neutralMesh": "najin-models.js unchanged",
+  "morph": {
+    "affectedVertices": 14594,
+    "totalVertices": 182512,
+    "sourceParts": {
+      "Najin_C1_Body_And_Lids": 13032,
+      "Eye_L": 165,
+      "Eye_R": 373,
+      "Pupil_L": 512,
+      "Pupil_R": 512
+    },
+    "mappingDistanceMaxNativeMetres": 0.00014705161858444128,
+    "mappingDistanceMeanNativeMetres": 0.000019748674891788506,
+    "blinkMaxMetres": 0.05352079123258591,
+    "gazeXMaxMetres": 0.0018976356368511915,
+    "gazeYMaxMetres": 0.00078769022366032,
+    "neutralBindReplaced": false,
+    "newFaceGeometryCreated": false
+  },
+  "pigment": {
+    "skinSamples": 10642,
+    "retainedCalibrationSamples": 8513,
+    "fitMeanResidual": 0.03713296611291886,
+    "closedOwnedVertices": 13008,
+    "sourceParts": {
+      "Najin_C1_Body_And_Lids": 13032,
+      "Eye_L": 165,
+      "Eye_R": 373,
+      "Pupil_L": 512,
+      "Pupil_R": 512
+    },
+    "sourceOwnership": "C3_ClosedLidField; no rectangular cover or new skin mesh",
+    "neutralColorChanged": false
+  },
+  "nativeValidation": {
+    "openFrame": 1,
+    "closingFrame": 50,
+    "closedFrame": 52,
+    "rendered": true,
+    "visuallyInspected": true
+  },
+  "nativeSHA256": "ffa498102de69aef50282e04d9b1f513f2ec0dd7421685e2fcf75a3f72d795c0"
+}

@@ -200,7 +200,7 @@
     mats[left?25:26]=span(lerp(k,ankle,.5),ankle,rest[left?25:26],rest[fi]);
     const shoulder=cycling?Valley.cycleAnatomy.flipped(cycleArm.shoulder):point(torso,minus(rest[u],rest[0])),rw=minus(times(rest[left?23:24],2),rest[u+1]);
     let wrist=plus(point(torso,minus(rw,rest[0])),[0,.007*Math.sin(this.age*1.7),step*stride*.34]);
-    wrist=lerp(wrist,[side*(.14+.018*Math.cos(a)),shoulder[1]+.16+step*.055,-.29-step*.045],run*(1-this.duck)*(1-this.prone)*(1-this.seat));
+    wrist=lerp(wrist,[side*(.14+.018*Math.cos(a)),shoulder[1]-.11+step*.10,-.20-step*.08],run*(1-this.duck)*(1-this.prone)*(1-this.seat));
     wrist=lerp(wrist,[side*.13,seatY+.05,-.23],this.seat);
     wrist=lerp(wrist,[side*.16,.065,-.72-Math.cos(a)*.025*travel],this.prone);
     const external=this.weaponWrists?.[side];
@@ -222,7 +222,7 @@
      mats[u]=spanRoll06(shoulder,elbow,rest[u],rest[u+1],[-side,0,0],palmNormal,.28);
      mats[u+1]=spanRoll06(elbow,wrist,rest[u+1],rw,[-side,0,0],palmNormal,1);
      mats[left?23:24]=spanRoll06(lerp(elbow,wrist,.5),wrist,rest[left?23:24],rw,[-side,0,0],palmNormal,.72);
-     Valley.weaponHands.reach(out,this.hand,matrix,waving?0:.16+.65*run,{side,acting:waving?{name:"wave",amount:1}:run>.01?{name:"fist",amount:run}:undefined});
+     Valley.weaponHands.reach(out,this.hand,matrix,waving?0:.16+.65*run,{side,anatomy06:waving?false:{run},acting:waving?{name:"wave",amount:1}:run>.01?{name:"fist",amount:run}:undefined});
     }
     const err=Math.max(Math.abs(Math.hypot(...minus(h,k))-S.thigh),Math.abs(Math.hypot(...minus(k,ankle))-S.shin),
      Math.abs(Math.hypot(...minus(shoulder,elbow))-S.upperArm),Math.abs(Math.hypot(...minus(elbow,wrist))-S.forearm));

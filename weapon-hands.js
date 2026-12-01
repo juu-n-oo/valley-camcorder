@@ -105,7 +105,7 @@
   function reach(out,hand,matrix,grip,options={}) {
     if(hand.weaponGrip05&&Valley.weaponPoseProbe05){out.push({mesh:hand.skin[0],matrix,palette:[],handSide:options.side??-1});return {pads:[],targets:options.targets,joints:[]};}
     const contact=options.targets?.weaponContact05&&Valley.weaponContactPalettes05?.[(Valley.activeNajin?.weaponKind05??'pistol')+':'+(options.side??-1)];
-    let solved;if(contact){contact.typed??=Float32Array.from(contact.palette);solved={matrices:contact.typed,pads:hand.digits.map((d,i)=>point(contact.typed.subarray((3+i*3)*16,(4+i*3)*16),d.tip)),joints:contact.parameters.map(p=>({angles:p.slice(0,3),spread:p[3]}))};}else{
+    let solved;if(options.anatomy06&&Valley.handActing06&&!options.targets){solved=Valley.handActing06.palette(hand,options.anatomy06.run??0);}else if(contact){contact.typed??=Float32Array.from(contact.palette);solved={matrices:contact.typed,pads:hand.digits.map((d,i)=>point(contact.typed.subarray((3+i*3)*16,(4+i*3)*16),d.tip)),joints:contact.parameters.map(p=>({angles:p.slice(0,3),spread:p[3]}))};}else{
     const targets=options.targets?.map(p=>p&&local(matrix,p));
     solved=options.bicycle&&Valley.cycleGrip?Valley.cycleGrip.palette(hand,grip,options.bicycle):palette(hand,grip,{...options,targets});
     if(hand.weaponGrip05&&targets?.[4]&&Valley.canonicalThumbIK){const thumb=Valley.canonicalThumbIK(hand.digits[4],targets[4]);thumb.mats.forEach((m,j)=>solved.matrices.set(m,(13+j)*16));solved.pads[4]=thumb.tip;solved.joints[4]={angles:thumb.angles,spread:thumb.spread};}

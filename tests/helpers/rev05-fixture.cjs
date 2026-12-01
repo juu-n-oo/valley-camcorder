@@ -2,7 +2,7 @@
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const root=path.resolve(__dirname,"../.."),ctx={atob,console,performance};
 ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-for(const n of ["render","bicycle-contact","blender-models","bicycle-phase-b-models","yunmi-models","najin-models","bicycle-hand-model","blender-assets","animation","neck06","weapon-hands","first-person","yunmi-player","najin-player","bicycle-reference-data","bicycle-reference","bicycle-grip","bicycle-rider","bicycle","bicycle-world","rev04-mechanism","finger-wrap-data","finger-solver","thumb-solver","rev04-runtime","runtime05-physics","native-body-hulls05","camera05","siren05"])
+for(const n of ["render","bicycle-contact","blender-models","bicycle-phase-b-models","yunmi-models","najin-models","bicycle-hand-model","blender-assets","animation","neck06","weapon-hands","hand-acting06","first-person","yunmi-player","najin-player","bicycle-reference-data","bicycle-reference","bicycle-grip","bicycle-rider","bicycle","bicycle-world","rev04-mechanism","finger-wrap-data","finger-solver","thumb-solver","rev04-runtime","runtime05-physics","native-body-hulls05","camera05","siren05"])
  vm.runInContext(fs.readFileSync(path.join(root,n+".js"),"utf8"),ctx,{filename:n+".js"});
 const V=vm.runInContext("Valley",ctx),recipe=ctx.ValleyNajinRecipe;
 V.world={height:()=>0,meshCollider:()=>({}),traceShot:()=>null};

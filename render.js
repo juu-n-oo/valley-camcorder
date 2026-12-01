@@ -275,6 +275,12 @@ globalThis.Valley = (() => {
     ${skinned ? `
       layout(location=6) in uvec4 aJoints;
       layout(location=7) in vec4 aWeights;
+      layout(location=8) in vec3 aEyeBlink;
+      layout(location=9) in vec3 aEyeGazeX;
+      layout(location=10) in vec3 aEyeGazeY;
+      layout(location=11) in vec3 aEyeColor;
+      layout(location=12) in vec3 aEyeNormal;
+      uniform vec3 uEyeMorph;
       layout(std140) uniform JointPalette { mat4 uJoints[${maxSkinJoints}]; };
     ` : ""}
     ${meshStyle(canopy)}
@@ -300,6 +306,7 @@ globalThis.Valley = (() => {
       ${instanced ? "mat4 uModel=aInstance;" : ""}
       vec3 local = aPosition + aDisplacement;
       vec3 normal = aNormal;
+      ${skinned ? "local += aEyeBlink*uEyeMorph.x + aEyeGazeX*uEyeMorph.y + aEyeGazeY*uEyeMorph.z; normal += aEyeNormal*uEyeMorph.x;" : ""}
       if (uMaterial == 16 || uMaterial == 55) {
         float t = aPosition.z, r = 1.0-t;
         vec3 center = r*r*r*uSleeve[0]+3.0*r*r*t*uSleeve[1]+3.0*r*t*t*uSleeve[2]+t*t*t*uSleeve[3];
@@ -401,7 +408,7 @@ globalThis.Valley = (() => {
       vNormal = mat3(uModel) * normal;
       vUV = aUV;
       vDamageUV = aDamageUV;
-      vTint = aTint;
+      vTint = aTint${skinned ? " + aEyeColor*smoothstep(0.0,.45,uEyeMorph.x)" : ""};
       gl_Position = uVP * p;
     }`;
 
@@ -1553,6 +1560,7 @@ globalThis.Valley = (() => {
         }
       }
       const { gl } = this;
+      const face=effect?.faceMorph;gl.uniform3f(u.uEyeMorph,face?.blink??0,face?.gaze?.[0]??0,face?.gaze?.[1]??0);
       gl.uniformMatrix4fv(u.uModel, false, matrix);
       const hair=effect?.hairContact;gl.uniform1i(u.uHairContact,hair?1:0);if(hair){gl.uniform1f(u.uHairFloor,hair.floor);gl.uniform4fv(u.uHairSpheres,hair.spheres);}
       gl.uniform1i(u.uMaterial, mesh.material);
