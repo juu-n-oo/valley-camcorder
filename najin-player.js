@@ -19,6 +19,16 @@
   const x=(u*u-l*l+d*d)/(2*d),v=unit(minus(pole,times(axis,dot(pole,axis))));
   return plus(a,plus(times(axis,x),times(v,Math.sqrt(Math.max(0,u*u-x*x)))));
  }
+ // Rest-to-pose swing plus a distributed forearm roll; the wrist, forearm and hand share one frame.
+ function spanRoll06(a,b,ra,rb,normal,wanted,weight=1){
+  const base=span(a,b,ra,rb),axis=unit(minus(b,a));
+  const project=v=>unit(minus(v,times(axis,dot(v,axis))));
+  const from=project(direction(base,normal)),to=project(wanted);
+  const angle=Math.atan2(dot(axis,cross(from,to)),clamp(dot(from,to),-1,1))*weight;
+  const [x,y,z]=axis,c=Math.cos(angle),sn=Math.sin(angle),t=1-c;
+  const roll=new Float32Array([t*x*x+c,t*x*y+sn*z,t*x*z-sn*y,0,t*x*y-sn*z,t*y*y+c,t*y*z+sn*x,0,t*x*z+sn*y,t*y*z-sn*x,t*z*z+c,0,0,0,0,1]);
+  const m=multiply(roll,base);m.set(a,12);return m;
+ }
  function palette(mats){const a=new Float32Array(rest.length*16);mats.forEach((m,i)=>a.set(multiply(m,transform(times(rest[i],-1))),i*16));return a;}
  function locomotion05(speed,active=true){const run=active?smooth(1.7,5.05,speed):smooth(2.8,5.05,speed),stride=active?Math.min(.30,speed*.20)+.06*run:clamp(speed*.076,0,.34);return {run,stride,duty:active?.5-.26*run:.5};}
  function gaitFoot05(phase,duty,run){const u=((phase%(2*Math.PI))+2*Math.PI)%(2*Math.PI),span=2*Math.PI*duty,stance=u<=span,t=stance?u/span:(u-span)/(2*Math.PI-span);return {u,stance,t,x:stance?1-2*t:-Math.cos(Math.PI*t),lift:stance?0:Math.sin(Math.PI*t)*(.07+run*.09),pitch:stance?.18*(1-smooth(0,.30,t))-.40*smooth(.65,1,t):-.40*(1-smooth(0,.5,t))+.18*smooth(.6,1,t)};}
@@ -204,8 +214,13 @@
      plus(rest[u+1],unit(plus(unit(minus(rest[u+1],rest[u])),unit(minus(rw,rest[u+1]))))));
     mats[left?23:24]=span(lerp(elbow,wrist,.5),wrist,rest[left?23:24],rw);
     if(!external&&!cycling){
-     const matrix=Valley.weaponHands.pose(root,{canonical:true,anchors:{palm:[0,0,0]}},side,wrist,unit(lerp(unit(minus(wrist,elbow)),[0,-.12,-1],Math.max(this.prone,run*.90))),unit(lerp(waving?[0,0,-1]:[-side,.05,-.10],[0,-1,0],this.prone)));
-     for(const j of [8,9,10])matrix[j]*=-1;Valley.weaponHands.reach(out,this.hand,matrix,waving?0:.16+.65*run,{side,acting:waving?{name:"wave",amount:1}:run>.01?{name:"fist",amount:run}:undefined});
+     const matrix=Valley.weaponHands.pose(root,{canonical:true,anchors:{palm:[0,0,0]}},side,wrist,unit(lerp(unit(minus(wrist,elbow)),[0,-.12,-1],Math.max(this.prone,run*.90))),unit(lerp(waving?[0,0,-1]:[side,.05,-.10],[0,-1,0],this.prone)));
+     // Canonical palm is +local Y, thumb is +local Z. Mirror the left/right basis once.
+     const palmNormal=direction(invRot(root),direction(matrix,[0,1,0]));
+     mats[u]=spanRoll06(shoulder,elbow,rest[u],rest[u+1],[-side,0,0],palmNormal,.28);
+     mats[u+1]=spanRoll06(elbow,wrist,rest[u+1],rw,[-side,0,0],palmNormal,1);
+     mats[left?23:24]=spanRoll06(lerp(elbow,wrist,.5),wrist,rest[left?23:24],rw,[-side,0,0],palmNormal,.72);
+     Valley.weaponHands.reach(out,this.hand,matrix,waving?0:.16+.65*run,{side,acting:waving?{name:"wave",amount:1}:run>.01?{name:"fist",amount:run}:undefined});
     }
     const err=Math.max(Math.abs(Math.hypot(...minus(h,k))-S.thigh),Math.abs(Math.hypot(...minus(k,ankle))-S.shin),
      Math.abs(Math.hypot(...minus(shoulder,elbow))-S.upperArm),Math.abs(Math.hypot(...minus(elbow,wrist))-S.forearm));
