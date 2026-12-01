@@ -90,6 +90,7 @@ function fallMatrices(r){if(r.cachedMatrixVersion05===r.matrixVersion05&&r.cache
   m[side<0?23:24]=M.span(mix(p[el],p[wr],.5),p[wr],rest[side<0?23:24],rw);m[side<0?25:26]=M.span(mix(p[k],p[an],.5),p[an],rest[side<0?25:26],rest[fi]);
   m[side<0?27:28]=basis(up,back,p[el]);m[side<0?29:30]=basis(up,back,p[k]);
  }
+ V.neck06?.limit(m);
  for(let i=11;i<=14;i++)m[i]=multiply(m[2],transform(minus(rest[i],rest[2])));
  r.cachedMatrixVersion05=r.matrixVersion05;r.cachedMatrices05=m;return m;
 }
@@ -103,6 +104,7 @@ function getup(b,r,dt){const g=r.getup;g.age+=dt;const age=g.age,start=g.start,p
   const target=mix([side*.20,.018,-.35],free,ease((age-.65)/1.2)),wrist=mix(initial[wr],target,enter),A=V.cycleAnatomy.solve(shoulder,wrist,S.upperArm,S.forearm,mix(minus(initial[el],initial[sh]),[side*.7,-.3,.45],enter));
   local[u]=M.span(shoulder,A.middle,rest[u],rest[u+1]);local[u+1]=M.span(A.middle,A.end,rest[u+1],rw);local[side<0?23:24]=M.span(mix(A.middle,A.end,.5),A.end,rest[side<0?23:24],rw);local[side<0?25:26]=M.span(mix(L.middle,L.end,.5),L.end,rest[side<0?25:26],rest[fi]);local[side<0?27:28]=transform(A.middle);local[side<0?29:30]=transform(L.middle);
  }
+ V.neck06?.limit(local);
  for(let i=11;i<=14;i++)local[i]=multiply(local[2],transform(minus(rest[i],rest[2])));r.worldMats=local.map(m=>multiply(root,m));r.state=age<.65?"GroundPush":age<1.6?"KneelToFeet":"StandUp";
  if(age>=2.2){r.done=true;r.recovered=true;r.age=3.3;[p.x,p.feet,p.z]=origin;p.viewBase=p.ground=p.feet;p.eyeHeight=1.480553907;p.yaw=g.yaw;p.holstered=b.wasHolstered;p.grounded=true;const a=V.activeNajin;a.footLocks={};a.speed=0;r.state="Walking";}
 }

@@ -14,8 +14,9 @@ function frame(pose,steered=p=>p,controls={}){
  const chestAt=point(spineMatrix,flipped(minus(rest[1],rest[15]))),chestMatrix=chain(chestAt,lean*.99,turn*.8,roll*.96);
  const upperMatrix=chain(plus(chestAt,pose.chest??[0,0,0]),lean,turn,roll),torsoMatrix=upperMatrix.slice();
  torsoMatrix.set(minus(point(upperMatrix,[0,0,0]),direction(upperMatrix,offset(1))),12);
- const neckMatrix=multiply(upperMatrix,transform(flipped(minus(rest[16],rest[1]))));
- const headMatrix=multiply(torsoMatrix,multiply(transform(offset(2)),transform([0,0,0],...(pose.head??[-lean,0,0]))));
+ let neckMatrix=multiply(upperMatrix,transform(flipped(minus(rest[16],rest[1]))));
+ let headMatrix=multiply(torsoMatrix,multiply(transform(offset(2)),transform([0,0,0],...(pose.head??[-lean,0,0]))));
+ if(V.neck06){const fit=V.neck06.frame(torsoMatrix,point(neckMatrix,[0,0,0]),flipped(minus(rest[2],rest[16])),pose.head??[-lean,0,0],true);headMatrix=fit.head;neckMatrix=fit.neck;pose.neckAngles06=fit.angles;}
  const result={hip,pelvisMatrix,spineMatrix,chestMatrix,upperMatrix,neckMatrix,torsoMatrix,headMatrix,head:point(headMatrix,[0,0,0]),eye:point(headMatrix,[-0.0006557918618947963,0.12825414096536125,0.16138185604342534]),forward:unit(direction(headMatrix,[0,0,1])),up:unit(direction(headMatrix,[0,1,0])),pose,arms:[],legs:[]};
  for(const side of [1,-1]){
   const tag=side>0?"left":"right",u=side>0?3:5,t=side>0?7:9;

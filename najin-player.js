@@ -175,7 +175,8 @@
    if(cycling){mats[0]=Valley.cycleAnatomy.toCharacter(cycle.pelvisMatrix);mats[15]=Valley.cycleAnatomy.toCharacter(cycle.spineMatrix);mats[1]=Valley.cycleAnatomy.toCharacter(cycle.chestMatrix);mats[16]=Valley.cycleAnatomy.toCharacter(cycle.neckMatrix);}
    mats[31]=cycling?multiply(mats[0],transform(minus(rest[31],rest[0]))):transform(plus(hip,[0,.10*clamp(this.duck+this.seat*.8,0,1)*(1-this.prone),0]),-90*this.prone*rad);
    const head=point(torso,minus(rest[2],rest[0])),headTurn=multiply(turn,transform([0,0,0],(72*this.prone+8*this.duck)*rad+(cycling?0:clamp(p.pitch??0,-.65,.65)+((2+run*6)*travel*(1-this.duck)*(1-this.seat)*(1-this.prone))*rad)));
-   mats[2]=cycling?Valley.cycleAnatomy.toCharacter(cycle.headMatrix):multiply(transform(head),headTurn);this.maxSegmentError=0;
+   mats[2]=cycling?Valley.cycleAnatomy.toCharacter(cycle.headMatrix):multiply(transform(head),headTurn);
+   if(!cycling&&Valley.neck06){const neckAt=point(torso,minus(rest[16],rest[0])),look=Valley.neck06.angles(multiply(invRot(turn),headTurn)),fit=Valley.neck06.frame(turn,neckAt,minus(rest[2],rest[16]),look);mats[16]=fit.neck;mats[2]=fit.head;this.neckAngles06=fit.angles;}this.maxSegmentError=0;
    for(const side of [-1,1]){
     const left=side<0,u=left?3:5,t=left?7:9,fi=left?19:20,a=this.phase+(left?0:Math.PI),step=Math.cos(a);
     const foot=gaitFoot05(a,duty,run),gaitPhase=foot.u,stance=foot.stance,stanceT=foot.t,gaitX=stride*foot.x;
