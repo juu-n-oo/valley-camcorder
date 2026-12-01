@@ -1,0 +1,1 @@
+"use strict";const fs=require('fs'),path=require('path'),cp=require('child_process'),root=path.resolve(__dirname,'..'),files=fs.readdirSync(root+'/tests').filter(f=>f.endsWith('.test.cjs')).map(f=>root+'/tests/'+f);const result=cp.spawnSync(process.execPath,['--test','--test-concurrency=2',...files],{cwd:root,stdio:'inherit',windowsHide:true});process.exit(result.status??1);

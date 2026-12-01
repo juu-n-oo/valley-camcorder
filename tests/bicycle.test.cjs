@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),crypto=require("node:crypto"),path=require("node:path");
 const root=path.resolve(__dirname,".."),ctx={atob,console};vm.createContext(ctx);
-for(const file of ["render.js","blender-models.js","blender-assets.js","bicycle.js"])vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),ctx,{filename:file});
+for(const file of ["render.js","blender-models.js","bicycle-phase-b-models.js","blender-assets.js","bicycle.js"])vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),ctx,{filename:file});
 const V=vm.runInContext("Valley",ctx),{Bicycle,Siren,definitions}=V.bicycle;
 const make=()=>new Bicycle(definitions()),advance=(b,seconds,input={},hz=120)=>{for(let i=0;i<Math.round(seconds*hz);i++)b.advance(1/hz,input);};
 const ready=()=>{const b=make();b.mount();advance(b,1.6);return b;};
@@ -10,7 +10,7 @@ test("Original nine recordings are present and identical in browser and Unity",(
  assert.equal(rows.length,9);
  rows.forEach(row=>{const browser=fs.readFileSync(path.join(root,"assets/audio/bicycle",row.file)),native=fs.readFileSync(path.join(root,"unity/Assets/Valley/Source/Recorded",row.file));assert(browser.equals(native));assert.equal(crypto.createHash("sha256").update(browser).digest("hex"),row.sha256);assert(row.seconds>.5);});
 });
-test("Each H press plays one complete recording, release and repeat presses cannot cut it off",()=>{
+test("Legacy base siren API plays complete one-shot recordings before the runtime RMB adapter",()=>{
  const s=new Siren();
  for(let i=0;i<9;i++){
   assert(s.press());assert.equal(s.index,i);assert.equal(s.events.at(-1).loop,false);
@@ -69,7 +69,7 @@ test("Blender components preserve hollow bicycle layout and rider-relative contr
  const d=definitions();assert(Object.keys(d).length>=48);
  const a=V.blenderAssets.get("bicycle_frame").anchors;
  assert(a.right_button[0]<a.right_grip[0]+.1&&a.right_button[0]<0);assert(a.left_horn[0]>0);
- assert(Math.abs(a.front[2]-a.rear[2]-.9)<1e-6);
+ assert(Math.abs(a.front[2]-a.rear[2]-V.bicycle.wheelbase)<1e-6);
  for(const key of ["steering","basket","front_rim","rear_rim","front_tire","rear_tire","left_lever","right_lever","siren","dome","button","siren_wire","training_left","training_right"]){
   assert(d[key],key);const m=V.blenderAssets.get("bicycle_"+key);assert(m.parts.every(p=>p.shape.indices.length>0));
  }

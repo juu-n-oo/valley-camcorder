@@ -1,66 +1,50 @@
 "use strict";
-const test=require("node:test"),assert=require("node:assert/strict"),fs=require("fs"),path=require("path"),vm=require("vm");
-const root=path.resolve(__dirname,".."),ctx=vm.createContext({atob});
-for(const f of ["render","blender-models","yunmi-models","bicycle-hand-model","blender-assets","animation","weapon-hands","bicycle-reference-data","bicycle-reference","bicycle-grip","bicycle-rider","bicycle","yunmi-player"])
- vm.runInContext(fs.readFileSync(path.join(root,f+".js"),"utf8"),ctx,{filename:f});
-const V=ctx.Valley,ref=V.cycleReference,source=ref.data.hand,hand=V.blenderAssets.get("najin_cycle_hand").anchors;
-const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-test("The five individual finger curves meet the authored grip, lever and thumb controls",()=>{
- for(let i=0;i<5;i++){
-  const state=source.wrap[i],result=V.cycleGrip.digit(hand.digits[i],state.angles,state.spread);
-  assert(distance(result.tip,state.target)<.001);
-  for(let j=0;j<3;j++)assert(Math.abs(distance(result.points[j],result.points[j+1])-distance(hand.digits[i].joints[j],hand.digits[i].joints[j+1]))<1e-6);
- }
- for(const [i,state]of [[0,source.brake[0]],[1,source.brake[1]],[4,source.button],[4,source.horn]]){
-  const pose=V.cycleGrip.digit(hand.digits[i],state.angles,state.spread);
-  assert(distance(pose.tip,state.target)<.0015);
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const {V,ctx,recipe,root,fixture,dist}=require("./helpers/rev05-fixture.cjs");
+function pose(controls={}){const x=fixture();Object.assign(x.s,{mountAge:4,...controls});x.render();return x;}
+test("the original canonical fingers solve bar, brake and button contacts with bounded joints",()=>{
+ assert.equal(V.blenderAssets.get("najin_hand").jointCount,16);
+ for(const controls of [{},{frontBrakeInput:1,rearBrakeInput:1},{thumbProgress:1,buttonDepth:1}]){
+  const x=pose(controls);
+  for(const a of x.b.riderFrame().arms){const s=a.handSolution;assert(a.reachError<.0003);assert(a.contactError<.0002);
+   assert(s.contactErrors.every(e=>e<.0015),"finger pad misses authored contact");
+   for(const j of s.joints)assert(j.angles.every(Number.isFinite));
+   assert(Array.from(s.matrices).every(Number.isFinite));}
  }
 });
-test("Thumb button pressure changes only the opposed thumb while four fingers keep holding",()=>{
- const a=V.cycleGrip.palette(hand,1,{side:-1}),b=V.cycleGrip.palette(hand,1,{side:-1,siren:1});
- for(let i=0;i<13*16;i++)assert.equal(a.matrices[i],b.matrices[i]);
- assert(distance(a.pads[4],b.pads[4])>.015);
- const hardware=V.blenderAssets.get("bicycle_frame").anchors;
- const bike={mountAge:10,pushAge:-1,dismountAge:-1,mountSide:1,speed:2,crank:1,motion:{hip:[0,0,0],active:false,standing:0}};
- const f=V.cycleAnatomy.frame(ref.evaluate(bike));
- const thumb=V.point(f.right.handMatrix,b.pads[4]);
- assert(distance(thumb,[-.218,1.060,.298])<.001);
- assert(V.dot(V.minus(f.right.palmContact,f.right.barCenter),f.right.up)>.017);
+test("RMB moves the thumb and 5 mm red cap while four fingers and the clamp stay fixed",()=>{
+ const x=pose(),a=x.b.riderFrame().right,free=Array.from(a.handSolution.matrices),tip=V.point(a.handMatrix,a.handSolution.pads[4]),mount=Array.from(x.b.partMatrix("button_mount")),cap=x.b.partMatrix("button");
+ Object.assign(x.s,{thumbProgress:1,buttonDepth:1});x.render();const b=x.b.riderFrame().right,down=x.b.partMatrix("button");
+ assert.deepEqual(Array.from(b.handSolution.matrices.slice(0,13*16)),free.slice(0,13*16));
+ const travel=dist(tip,V.point(b.handMatrix,b.handSolution.pads[4]));assert(travel>.003&&travel<.012);
+ assert(Math.abs(dist(cap.slice(12,15),down.slice(12,15))-.005)<1e-6);
+ assert.deepEqual(Array.from(x.b.partMatrix("button_mount")),mount);
+ assert(b.handSolution.contactErrors[4]<.0001);
 });
-test("Both sides keep the original bone lengths and reachable palm/sole contacts through the whole action",()=>{
- let maxArm=0,maxSole=0;
- const b=new V.bicycle.Bicycle(V.bicycle.definitions());
- for(const side of [-1,1]){
-  b.mount(side);
-  for(const clip of ["mount","push","dismount"])for(let t=0;t<=ref.data[clip].duration;t+=.02){
-   const p=ref.sample(clip,t,side),f=V.cycleAnatomy.frame(p);
-   for(const arm of f.arms){
-    assert(Math.abs(distance(arm.shoulder,arm.elbow)-.250)<1e-6);
-    assert(Math.abs(distance(arm.elbow,arm.wrist)-.195)<1e-6);
-    assert(Math.abs(distance(arm.hip,arm.knee)-.392)<1e-6);
-    assert(Math.abs(distance(arm.knee,arm.ankle)-.400)<1e-6);
-    if(arm.grip>.999)maxArm=Math.max(maxArm,arm.contactError);
-    maxSole=Math.max(maxSole,arm.soleError);
+test("both side mount and exit paths preserve canonical arm and leg lengths",()=>{
+ const S=recipe.skeleton;
+ for(const side of [-1,1]){const x=fixture(side);
+  for(const exiting of [false,true]){if(exiting){x.s.mountAge=4;x.s.beginDismount(side);x.s.exitLocal=[side*.48,0,-.20];}
+   const duration=exiting?3.8:3.9;
+   for(let age=0;age<=duration+.0001;age+=.05){if(exiting)x.s.dismountAge=age;else x.s.mountAge=age;x.s.time+=.05;x.render();
+    for(const a of x.b.riderFrame().arms){
+     for(const [p,q,L]of [[a.shoulder,a.elbow,S.upperArm],[a.elbow,a.wrist,S.forearm],[a.hip,a.knee,S.thigh],[a.knee,a.ankle,S.shin]])assert(Math.abs(dist(p,q)-L)<1e-6);
+     assert(a.reachError<.004);assert(a.soleError<.008);}
+    assert(x.a.maxSegmentError<1e-6);
    }
   }
-  b.dismount();
  }
- assert(maxArm<.004,"palm reach error "+maxArm);assert(maxSole<.008,"sole reach error "+maxSole);
 });
-test("The native bicycle hand contains the identical mesh weights and authored finger states",()=>{
- const data=JSON.parse(fs.readFileSync(path.join(root,"unity/Assets/Valley/Resources/ValleyBicycle/Hand.json"),"utf8"));
- assert.deepEqual(data.wrap,JSON.parse(JSON.stringify(source.wrap)));
- assert.deepEqual(data.brake,JSON.parse(JSON.stringify(source.brake)));
- assert.equal(data.skins[0].count,16);
- assert.equal(Buffer.from(data.skins[0].joints,"base64").length/8,Buffer.from(data.skins[0].weights,"base64").length/16);
- assert(fs.statSync(path.join(root,"blender/najin-cycle-hand.blend")).size>100000);
+test("current bicycle and shared hands retain editable native source provenance",()=>{
+ const hand=V.blenderAssets.get("najin_hand"),bike=ctx.ValleyBlenderModels.bicycle_frame;
+ assert(hand.parts[0].shape.indices.length>100);assert.match(recipe.sourceSha256,/^[a-f0-9]{64}$/);
+ assert(fs.statSync(path.join(root,"blender/najin-playable.blend")).size>1e6);
+ assert(fs.statSync(path.join(root,"blender/bicycle-rev05-approval-pending.blend")).size>1e6);
+ assert(bike.anchors.left_grip[0]>0&&bike.anchors.right_grip[0]<0);
+ assert.equal(bike.anchors.left_grip[1],bike.anchors.right_grip[1]);
 });
-
-
-test("The bicycle shaders receive finite body palettes even on a direct mounted first frame",()=>{
- const renderer={mesh:(shape,material,tint,uv,skin)=>({shape,material,skin})};
- const avatar=new V.Yunmi(renderer);const b=new V.bicycle.Bicycle(V.bicycle.definitions());b.mount();
- const bike={riding:true,sim:b,matrix:()=>V.transform([0,0,0]),steered:p=>p};
- avatar.render({x:0,feet:0,z:0,yaw:0,pitch:0},bike,false);
- assert(Array.from(avatar.skinPalette).every(Number.isFinite));
+test("first mounted frame uses canonical finite body and hand palettes",()=>{
+ const x=fixture(-1);const parts=x.render();assert.equal(x.a.canonical,true);assert(Array.from(x.a.bodyPalette).every(Number.isFinite));
+ assert.equal(x.a.bodyMats.length,32);assert.equal(parts.filter(p=>p.handSide!==undefined).length,x.a.hand.skin.length*2);
+ for(const a of x.b.riderFrame().arms)assert(Array.from(a.handSolution.matrices).every(Number.isFinite));
 });

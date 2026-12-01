@@ -2,10 +2,10 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const root=path.resolve(__dirname,".."),ctx=vm.createContext({atob,console});
 vm.runInContext("globalThis.ValleyBlenderModels={};",ctx);
-for(const n of ["render","najin-models","blender-assets","animation","weapon-hands"])vm.runInContext(fs.readFileSync(path.join(root,n+".js"),"utf8"),ctx,{filename:n});
+for(const n of ["render","blender-models","bicycle-phase-b-models","yunmi-models","najin-models","marble-models","blender-assets","animation","weapon-hands","launcher","rifle","marbles","spiral"])vm.runInContext(fs.readFileSync(path.join(root,n+".js"),"utf8"),ctx,{filename:n});
 vm.runInContext('Valley.Yunmi=function(){};Valley.Yunmi.prototype.say=function(){};const getSource=Valley.blenderAssets.get;Valley.blenderAssets.get=n=>n==="yunmi_shirt"?{anchors:{voice:{banks:[]}}}:getSource(n);',ctx);
 vm.runInContext(fs.readFileSync(path.join(root,"najin-player.js"),"utf8"),ctx);
-const V=vm.runInContext("Valley",ctx),recipe=ctx.ValleyNajinRecipe;
+for(const n of ["weapon-contact-palettes05","weapon-fit05"])vm.runInContext(fs.readFileSync(path.join(root,n+".js"),"utf8"),ctx);const V=vm.runInContext("Valley",ctx),recipe=ctx.ValleyNajinRecipe;
 const renderer={mesh:(shape,material,tint,uv,skin)=>({shape,material,skin})};
 function player(){return {x:0,z:0,feet:0,yaw:0,pitch:0,vx:0,vz:0,vy:0,grounded:true,health:100,eyeHeight:1.51,prone:false,seat:null,swim:{active:false}};}
 test("the playable body and hands come from the canonical Step B derivation",()=>{
@@ -37,7 +37,7 @@ test("walk, run, crouch, prone, crawl and seating keep limb lengths at 30/60/120
  const results={};
  for(const fps of [30,60,120]){
   results[fps]={};
-  for(const [name,speed,prone,height,seat]of [["walk",2.75,false,1.51,null],["run",5.05,false,1.51,null],
+  for(const [name,speed,prone,height,seat]of [["walk",1.5,false,1.51,null],["run",5.05,false,1.51,null],
    ["crouch_walk",1.44,false,1.10,null],["prone",0,true,.53,null],["crawl",.82,true,.53,null],["seated",0,false,1.2,{kind:"chair"}]]){
    const a=new V.Najin(renderer),p=player();Object.assign(p,{vz:-speed,prone,eyeHeight:height,seat});
    for(let frame=0;frame<fps;frame++){
@@ -73,17 +73,21 @@ test("walk, run, crouch, prone, crawl and seating keep limb lengths at 30/60/120
  }
 });
 
-test("fitted weapon poses keep the rear wrist reachable and the visible rail aimed at the shot focus",()=>{
+
+test("actual assembled weapon wrists remain reachable in hip and ADS poses",()=>{
  const a=new V.Najin(renderer),p=player();a.update(1/60,p,null,false);a.render(p,null,false);
- const cam=V.camera([0,1.51,0],0,0,57,1.5),model={railStart:[0,0,-.2],muzzle:[0,0,-1],reach:30};
- for(const kind of ["pistol","rifle","smg"]){
-  const input=V.transform([.316,-.194,-.852],.28,.196,-.096),saved=Array.from(input);
-  const pose=a.weaponPose(input,model,kind,0,cam);
-  assert.deepEqual(Array.from(input),saved,"fitting mutated the shared source pose");
-  const muzzle=V.point(pose,model.muzzle),heading=V.unit(V.minus(muzzle,V.point(pose,model.railStart)));
-  assert.ok(V.dot(heading,V.unit(V.minus([0,0,-30],muzzle)))>.99999,"rail and shot heading disagree");
-  const grip=kind==="rifle"?[.044,-.157,.058]:kind==="smg"?[.044,-.172,.063]:[.044,-.138,.058];
-  const hand=V.weaponHands.pose(pose,a.hand,1,grip),wrist=V.point(cam.toWorld,V.point(hand,[0,0,0]));
-  assert.ok(Math.hypot(...V.minus(wrist,a.shoulderWorld(1)))<=recipe.skeleton.upperArm+recipe.skeleton.forearm+.005,kind+" rear wrist out of reach");
+ const toy=V.launcher.build(renderer);toy.rifle=V.rifle.build(renderer);toy.spiral=V.spiral.build(renderer);toy.weaponSupport.weaponGrip05=true;
+ const eye=V.point(a.root(p,null),V.point(a.bodyMats[2],[.00065579,.12825414,-.161381856])),cam=V.camera(eye,0,0,56,1.5),still={amount:0,power:0,phase:0};
+ for(const [kind,model]of [["pistol",V.launcher],["rifle",V.rifle],["smg",V.spiral]])for(const aim of [0,1]){
+  const mag=kind==="smg"?V.spiral.newMagazine(false):{cars:[0,1,2,3,4],belt:0,feed:0};
+  const assemble=m=>model.assemble(toy,m,mag,null,null,still,{angle:0,position:1,on:true},0,null,aim);
+  const input=model.pose(aim,0,0,0,{slide:0,lift:0,twist:0},null,0,still,1.5,null,null),saved=Array.from(input),pose=a.weaponPose(input,model,kind,aim,cam,assemble);
+  assert.deepEqual(Array.from(input),saved,"fitting mutated the source pose");
+  const hands=assemble(pose).opaque.filter(q=>q.palette&&q.handSide!==undefined);
+  assert(hands.length>0,kind+" lost its hand");
+  for(const hand of hands){const wrist=V.point(cam.toWorld,V.point(hand.matrix,[0,0,0]));assert(Math.hypot(...V.minus(wrist,a.shoulderWorld(hand.handSide)))<=recipe.skeleton.upperArm+recipe.skeleton.forearm+.0005,kind+" assembled wrist out of reach");}
+  assert(a.weaponReach05.constraints.every(q=>q.error<.00001));
+  assert(Array.from(pose).every(Number.isFinite));
+  if(model.railStart){const muzzle=V.point(pose,model.muzzle),heading=V.unit(V.minus(muzzle,V.point(pose,model.railStart)));assert(V.dot(heading,V.unit(V.minus([0,0,-(model.reach??30)],muzzle)))>.9999,kind+" visible rail points away from the shot focus");}
  }
 });

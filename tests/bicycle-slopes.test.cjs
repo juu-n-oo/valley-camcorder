@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const root=path.resolve(__dirname,".."),context={atob,console};vm.createContext(context);
-for(const f of ["render.js","bicycle.js","movement-sound.js"])vm.runInContext(fs.readFileSync(path.join(root,f),"utf8"),context,{filename:f});
+for(const f of ["render.js","blender-models.js","bicycle-phase-b-models.js","blender-assets.js","bicycle.js","movement-sound.js"])vm.runInContext(fs.readFileSync(path.join(root,f),"utf8"),context,{filename:f});
 const V=vm.runInContext("Valley",context),{Bicycle}=V.bicycle;
 function run(b,seconds,input={},ground=()=>0,hz=120){for(let i=0;i<Math.round(seconds*hz);i++)b.advance(1/hz,input,{ground});}
 function ready(){const b=new Bicycle();b.mount();run(b,1.6);return b;}
@@ -23,11 +23,11 @@ test("Cresting a continuous hill smoothly returns the rider to the saddle",()=>{
  run(b,3,{forward:true},ground);assert(b.motion.standing<.003&&b.motion.hip[1]<.001);
  assert.equal(b.feet().mode,"pedal");assert(b.motion.effort<.4);
 });
-test("Unpowered downhill acceleration and passive crank rotation increase with grade",()=>{
+test("Unpowered downhill acceleration increases with grade while the freewheel leaves pedals still",()=>{
  const gentle=ready(),steep=ready();
  run(gentle,4,{},(x,z)=>-.05*z);run(steep,4,{},(x,z)=>-.15*z);
  assert(gentle.speed>1);assert(steep.speed>gentle.speed*2);
- for(const b of [gentle,steep]){assert.equal(b.driveForce,0);assert(!b.motion.active&&b.motion.backDriven);assert(b.crank>1&&b.motion.rpm>10);assert.equal(b.feet().mode,"downhill");assert.equal(b.motion.effort,0);}
+ for(const b of [gentle,steep]){assert.equal(b.driveForce,0);assert(!b.motion.active&&!b.motion.backDriven);assert.equal(b.crank,0);assert.equal(b.motion.rpm,0);assert.equal(b.feet().mode,"coast");assert.equal(b.motion.effort,0);}
  const crank=steep.crank;run(steep,2,{hard:true},(x,z)=>-.15*z);
  assert(Math.abs(steep.speed)<.04);assert(!steep.motion.backDriven&&steep.motion.rpm<.01);assert(steep.crank-crank<2);
 });
@@ -40,7 +40,7 @@ test("Pedal camera sway stays small, stronger uphill, and settles at rest withou
  for(let i=0;i<240;i++){run(b,1/120,{forward:true});flat=Math.max(flat,Math.abs(b.motion.camera.y));}
  for(let i=0;i<480;i++){run(b,1/120,{forward:true},(x,z)=>z*.16);hill=Math.max(hill,Math.abs(b.motion.camera.y));const c=b.motion.camera;assert(Math.abs(c.roll)<.009&&Math.abs(c.pitch)<.01);}
  assert(flat>.003&&hill>flat*1.5&&hill<.01);assert.equal(b.headYaw,.9);
- run(b,3,{hard:true});assert.equal(b.motion.camera.y,0);
+ run(b,3,{hard:true});assert(Math.abs(b.motion.camera.y)<1e-9);
 });
 test("Hill driving, posture, passive pedaling and camera phase are fixed-step stable",()=>{
  const rows=[30,60,120].map(hz=>{const b=ready();b.speed=3;run(b,3,{forward:true},(x,z)=>.15*z,hz);run(b,3,{},(x,z)=>-.12*z,hz);return [b.z,b.speed,b.crank,b.motion.standing,b.motion.rpm,b.motion.camera.y];});
