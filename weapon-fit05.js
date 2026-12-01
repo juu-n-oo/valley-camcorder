@@ -1,0 +1,6 @@
+"use strict";(()=>{
+const V=Valley,pose=V.weaponHands.pose,targets=V.weaponHands.gripTargets;
+V.weaponAnchor05=function(parent,palm,side){const q=palm.slice(),scale=Math.hypot(parent[0],parent[1],parent[2]);if(Math.abs(Math.abs(q[0])-.044)<1e-5&&q[1]<-.12&&q[1]>-.19||Math.abs(q[2]+.590)<1e-5&&q[0]<0)q[0]=Math.sign(q[0])*(.042+.017/scale);return q;};
+V.weaponHands.pose=function(parent,hand,side,palm,...args){const m=pose(parent,hand,side,hand.weaponGrip05?V.weaponAnchor05(parent,palm,side):palm,...args);if(hand.weaponGrip05)for(const i of [8,9,10])m[i]*=-1;return m;};
+V.weaponHands.gripTargets=function(parent,palm,side,trigger,thumb){if(!V.activeNajin?.canonical)return targets(parent,palm,side,trigger,thumb);const q=V.weaponAnchor05(parent,palm,side),scale=Math.hypot(parent[0],parent[1],parent[2]),out=Array.from({length:4},(_,i)=>V.point(parent,[-side*(.042+.012/scale),q[1]+(V.activeNajin.hand.digits[i].root[2])/scale,q[2]-.044-.003/scale]));if(trigger){const t=trigger.slice();t[2]-=.0035/scale;out[0]=V.point(parent,t);}let t=thumb;t=[side*(.042+(side>0?.0095:.0155)/scale),q[1]+.055,q[2]-.032/scale];out.push(V.point(parent,t??[-side*.043,q[1]+.052,q[2]+.012]));out.weaponContact05=true;return out;};
+})();

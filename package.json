@@ -1,0 +1,9 @@
+{
+  "name": "zuly-00",
+  "version": "0.5.0-rc.1",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "test": "node tools/run-tests.cjs"
+  }
+}

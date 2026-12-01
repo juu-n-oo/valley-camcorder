@@ -22,7 +22,7 @@
     return [0,4,8].map(i=>{const a=[matrix[i],matrix[i+1],matrix[i+2]];return dot(a,delta)/dot(a,a);});
   }
   function pose(parent,hand,side,palm,forward=[0,-.13,-1],up=[-side,.055,0]) {
-    const f=unit(direction(parent,forward)),u=unit(minus(direction(parent,up),times(f,dot(direction(parent,up),f))));
+    const f=unit(direction(parent,forward));let u=unit(minus(direction(parent,up),times(f,dot(direction(parent,up),f))));if(Math.hypot(...u)<.1){const fallback=Math.abs(f[1])<.85?[0,1,0]:[0,0,1];u=unit(minus(fallback,times(f,dot(fallback,f))));}
     const r=unit(cross(u,f)),axes=[f,times(u,-1),times(r,hand.canonical?side:-side)];
     const m=new Float32Array([...axes[0],0,...axes[1],0,...axes[2],0,0,0,0,1]);
     m.set(minus(point(parent,palm),direction(m,hand.anchors.palm)),12);return m;
@@ -103,8 +103,13 @@
     return {matrices:result,pads,joints};
   }
   function reach(out,hand,matrix,grip,options={}) {
+    if(hand.weaponGrip05&&Valley.weaponPoseProbe05){out.push({mesh:hand.skin[0],matrix,palette:[],handSide:options.side??-1});return {pads:[],targets:options.targets,joints:[]};}
+    const contact=options.targets?.weaponContact05&&Valley.weaponContactPalettes05?.[(Valley.activeNajin?.weaponKind05??'pistol')+':'+(options.side??-1)];
+    let solved;if(contact){contact.typed??=Float32Array.from(contact.palette);solved={matrices:contact.typed,pads:hand.digits.map((d,i)=>point(contact.typed.subarray((3+i*3)*16,(4+i*3)*16),d.tip)),joints:contact.parameters.map(p=>({angles:p.slice(0,3),spread:p[3]}))};}else{
     const targets=options.targets?.map(p=>p&&local(matrix,p));
-    const solved=options.bicycle&&Valley.cycleGrip?Valley.cycleGrip.palette(hand,grip,options.bicycle):palette(hand,grip,{...options,targets});
+    solved=options.bicycle&&Valley.cycleGrip?Valley.cycleGrip.palette(hand,grip,options.bicycle):palette(hand,grip,{...options,targets});
+    if(hand.weaponGrip05&&targets?.[4]&&Valley.canonicalThumbIK){const thumb=Valley.canonicalThumbIK(hand.digits[4],targets[4]);thumb.mats.forEach((m,j)=>solved.matrices.set(m,(13+j)*16));solved.pads[4]=thumb.tip;solved.joints[4]={angles:thumb.angles,spread:thumb.spread};}
+    }
     for(const mesh of hand.skin)out.push({mesh,matrix,palette:solved.matrices,handSide:options.side??-1});
     return {pads:solved.pads.map(p=>point(matrix,p)),targets:options.targets,joints:solved.joints};
   }

@@ -287,6 +287,9 @@ globalThis.Valley = (() => {
     uniform vec4 uDentPressure[2];
     uniform vec3 uSleeve[5];
     uniform bool uArmIK;
+    uniform int uHairContact;
+    uniform float uHairFloor;
+    uniform vec4 uHairSpheres[4];
     out vec3 vP;
     out vec3 vNormal;
     out vec3 vLocal;
@@ -369,9 +372,17 @@ globalThis.Valley = (() => {
                   + aWeights.z*uJoints[aJoints.z] + aWeights.w*uJoints[aJoints.w];
         local = (skin*vec4(local,1.0)).xyz;
         mat3 basis = mat3(skin);
-        normal = abs(determinant(basis))>.00001 ? transpose(inverse(basis))*normal : basis*normal;
+        normal = aWeights.x>.9999 ? basis*normal : (abs(determinant(basis))>.00001 ? transpose(inverse(basis))*normal : basis*normal);
       ` : ""}
       vec4 p = uModel * vec4(local,1.0);
+      if(uHairContact!=0){
+        for(int pass=0;pass<3;pass++){
+          for(int i=0;i<4;i++){vec3 d=p.xyz-uHairSpheres[i].xyz;float L=length(d),R=uHairSpheres[i].w;if(L<R)p.xyz=uHairSpheres[i].xyz+d/max(.000001,L)*R;}
+          p.y=max(p.y,uHairFloor);
+          for(int i=0;i<4;i++){vec3 d=p.xyz-uHairSpheres[i].xyz;float rr=uHairSpheres[i].w*uHairSpheres[i].w-d.y*d.y,dd=dot(d.xz,d.xz);if(rr>0.0&&dd<rr)p.xz=uHairSpheres[i].xz+(dd>.00000001?d.xz/sqrt(dd):vec2(1.0,0.0))*sqrt(rr);}
+        }
+      }
+
       if (uMaterial == 4 || uMaterial == 51) {
         float taper = sin(aUV.y * 1.36);
         p.x += sin(uTime*1.4+p.z*.23+p.x*.14)*.085*taper;
@@ -425,6 +436,7 @@ globalThis.Valley = (() => {
     uniform sampler2D uFabric;
     uniform sampler2D uVinyl;
     uniform sampler2D uSkin;
+    uniform float uCharacterShade;
     uniform sampler2D uPlastic;
     uniform sampler2D uRoadLabels;
     uniform sampler2D uCctv;
@@ -498,8 +510,8 @@ globalThis.Valley = (() => {
         pixel=vec4(c*(.76+.24*diffuse)+sky*rim*.30+vec3(.98,1.0,.97)*spec*.85,
                    clamp(.12+rim*.50+spec*.58,.10,.90)*uColor.a);return;
       }
-      if(uMaterial==54){pixel=vec4(c,1);return;}\n      if(uMaterial==52 || uMaterial==55){
-        c*=mix(.96,1.0,smoothstep(-.45,.55,dot(n,light)));
+      if(uMaterial==54){float faceLight=mix(.88,1.015,smoothstep(-.65,.85,dot(n,light)));pixel=vec4(c*mix(1.0,faceLight,uCharacterShade),1);return;}\n      if(uMaterial==52 || uMaterial==55){
+        float oldShade=mix(.96,1.0,smoothstep(-.45,.55,dot(n,light)));float toonShade=mix(.70,1.035,smoothstep(-.65,.8,dot(n,light)))+.025*max(0.0,n.y);c*=mix(oldShade,toonShade,uCharacterShade);
         float ink=1.0-smoothstep(.010,.038,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.52);
         pixel=vec4(c,1);return;
       }
@@ -704,7 +716,7 @@ globalThis.Valley = (() => {
           c *= ribs*(.66+.24*diffuse);
           c = mix(c,daylight,.08+.27*fresnel);
           c += vec3(.43,.45,.41)*gloss*.28;
-          if(uMaterial == 48) opacity *= .24+.44*fresnel;
+          if(uMaterial == 48) opacity *= .64+.26*fresnel;
         }
       } else if (uMaterial == 42) {
         vec2 q = vLocal.xy*420.0+vLocal.z*vec2(280.0,410.0);
@@ -1302,9 +1314,9 @@ globalThis.Valley = (() => {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(builder.vertices), gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, builder.vertices instanceof Float32Array?builder.vertices:new Float32Array(builder.vertices), gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(builder.indices), gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, builder.indices instanceof Uint32Array?builder.indices:new Uint32Array(builder.indices), gl.STATIC_DRAW);
       for (const [index, size, offset] of [[0,3,0],[1,3,3],[2,2,6],[3,3,8]]) {
         gl.enableVertexAttribArray(index);
         gl.vertexAttribPointer(index, size, gl.FLOAT, false, 44, offset*4);
@@ -1504,6 +1516,8 @@ globalThis.Valley = (() => {
       const {gl}=this;
       this.meshViewUniforms(u);
       gl.uniform1i(u.uHand, +held);
+      gl.uniform1i(u.uHairContact,0);
+      gl.uniform1f(u.uCharacterShade,window.ZulyOriginalCharacterShade?0:1);
       for (const [i, name] of [[0,"uSand"],[1,"uStone"],[2,"uLeafLitter"],[3,"uBark"],[4,"uLeaves"]]) {
         this.bindTexture(i, this.textures[i]);
         gl.uniform1i(u[name], i);
@@ -1526,7 +1540,7 @@ globalThis.Valley = (() => {
     }
 
     draw(mesh, matrix = identity, belt = 0, effect = null, u = this.programs.mesh.uniforms) {
-      if(!this.heldPass && matrix!==identity && mesh.sphere && !effect?.sleeve && !mesh.joints) {
+      if(!this.heldPass && mesh.sphere && !effect?.sleeve && !mesh.joints) {
         const {center,radius}=mesh.sphere;
         const x=matrix[12]+matrix[0]*center[0]+matrix[4]*center[1]+matrix[8]*center[2];
         const y=matrix[13]+matrix[1]*center[0]+matrix[5]*center[1]+matrix[9]*center[2];
@@ -1540,6 +1554,7 @@ globalThis.Valley = (() => {
       }
       const { gl } = this;
       gl.uniformMatrix4fv(u.uModel, false, matrix);
+      const hair=effect?.hairContact;gl.uniform1i(u.uHairContact,hair?1:0);if(hair){gl.uniform1f(u.uHairFloor,hair.floor);gl.uniform4fv(u.uHairSpheres,hair.spheres);}
       gl.uniform1i(u.uMaterial, mesh.material);
       if(mesh.material===33) gl.uniform1i(u.uCctvChannel,this.securityFeed?.monitor===effect?.monitor ? this.securityFeed?.channel??0 : 0);
       if(effect?.sleeve) {
@@ -1573,6 +1588,38 @@ globalThis.Valley = (() => {
       }
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
       if(deformation) gl.disableVertexAttribArray(4);
+    }
+
+    drawOpaqueBatch05(parts) {
+      if(window.ZulyOriginalDrawSubmit05){for(const p of parts)this.draw(p.mesh,p.matrix,p.belt,p.effect);return;}
+      const groups=new Map(),single=[],planes=this.cullPlanes;
+      for(const p of parts){
+        const {mesh,effect,palette}=p,m=p.matrix??identity;
+        if(effect||palette||mesh.joints||mesh.material===9||mesh.material===33){single.push(p);continue;}
+        if(!this.heldPass&&mesh.sphere){
+          const c=mesh.sphere.center,x=m[12]+m[0]*c[0]+m[4]*c[1]+m[8]*c[2],y=m[13]+m[1]*c[0]+m[5]*c[1]+m[9]*c[2],z=m[14]+m[2]*c[0]+m[6]*c[1]+m[10]*c[2];
+          const e=mesh.sphere.radius*Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[4],m[5],m[6]),Math.hypot(m[8],m[9],m[10]));
+          let visible=true;for(let i=0;i<planes.length;i+=4)if(planes[i]*x+planes[i+1]*y+planes[i+2]*z+planes[i+3]<-e){visible=false;break;}if(!visible)continue;
+        }
+        let group=groups.get(mesh);if(!group)groups.set(mesh,group=[]);group.push(m);
+      }
+      const {gl}=this;let instanced=false;this.opaqueBatch05Stats??={instances:0,savedCalls:0};
+      for(const [mesh,matrices]of groups){
+        if(matrices.length<2){single.push({mesh,matrix:matrices[0]});continue;}
+        if(!instanced){this.bindMeshView(this.use("forest"),this.heldPass);instanced=true;}
+        const u=this.programs.forest.uniforms;
+        let q=mesh.opaqueInstances05;if(!q)mesh.opaqueInstances05=q={buffer:gl.createBuffer(),capacity:0,data:null};
+        if(q.capacity<matrices.length){q.capacity=Math.max(16,matrices.length*2);q.data=new Float32Array(q.capacity*16);}
+        matrices.forEach((m,i)=>q.data.set(m,i*16));
+        gl.bindVertexArray(mesh.vao);gl.bindBuffer(gl.ARRAY_BUFFER,q.buffer);gl.bufferData(gl.ARRAY_BUFFER,q.data.subarray(0,matrices.length*16),gl.DYNAMIC_DRAW);
+        for(let j=0;j<4;j++){gl.enableVertexAttribArray(8+j);gl.vertexAttribPointer(8+j,4,gl.FLOAT,false,64,j*16);gl.vertexAttribDivisor(8+j,1);}
+        gl.uniform4f(u.uProp,0,0,1,0);gl.uniform1i(u.uMaterial,mesh.material);gl.uniform4fv(u.uColor,mesh.color);
+        gl.drawElementsInstanced(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0,matrices.length);
+        for(let j=0;j<4;j++){gl.disableVertexAttribArray(8+j);gl.vertexAttribDivisor(8+j,0);}
+        this.opaqueBatch05Stats.instances+=matrices.length;this.opaqueBatch05Stats.savedCalls+=matrices.length-1;
+      }
+      if(instanced)this.bindMeshView(this.use("mesh"),this.heldPass);
+      for(const p of single)this.draw(p.mesh,p.matrix,p.belt,p.effect);
     }
 
     drawParts(parts) {
@@ -1724,8 +1771,8 @@ globalThis.Valley = (() => {
 
     drawReflection(camera,time,world,props,interior,roomLights) {
       const {reflection}=this, previous=reflection.view;
-      // At lower quality reuse at most one frame, projected from the last water view.
-      if(this.quality<=.78 && previous && !reflection.reused && time-reflection.time<.068
+      // Reproject while the camera is stable; refresh within 100 ms or on camera motion.
+      if(previous && time-reflection.time<.10
         && dot(previous.forward,camera.forward)>.9997 && Math.hypot(...minus(previous.at,camera.at))<.22) {
         reflection.reused=true;
         return;
@@ -1736,10 +1783,13 @@ globalThis.Valley = (() => {
       this.sky(reflection, camera, time, true);
       const mirrorVP=multiply(camera.vp,this.flip);
       this.beginMeshes(mirrorVP, [camera.at[0],-camera.at[1],camera.at[2]], time, true, false, 0, roomLights);
+      const reflectedCamera={...camera,vp:mirrorVP,at:[camera.at[0],-camera.at[1],camera.at[2]],forward:[camera.forward[0],-camera.forward[1],camera.forward[2]]};
+      const fittings=this.interiorVisible(interior,reflectedCamera,"reflection");
       this.drawLandscape(world.solid);
+      this.queryInterior("reflection");
       this.drawForest(world);
-      for (const {mesh,matrix,effect} of props) this.draw(mesh,matrix,0,effect);
-      for (const {mesh,matrix,effect} of interior.opaque) this.draw(mesh,matrix,0,effect);
+      this.drawOpaqueBatch05(props);
+      this.drawOpaqueBatch05(fittings.opaque);
     }
 
 
@@ -1778,7 +1828,8 @@ globalThis.Valley = (() => {
       this.blastLight=blast.light;
       const props = Valley.props.objects(world,camera.at);
       this.updateSecurity(camera,time,world,props,objects);
-      const interior = Valley.lodging.objects(world.road.interior,camera.at,time);
+      const allInterior = Valley.lodging.objects(world.road.interior,camera.at,time);
+      const interior=this.interiorVisible(allInterior,camera,"main");
       const roomLights = Valley.lodging.lights(world.road.interior,camera.at);
       const submerged = smooth(.008,.17,Valley.world.waterLevel(camera.at[0],camera.at[2])-camera.at[1]);
       setFrustum(this.cullPlanes,camera.vp);
@@ -1786,8 +1837,8 @@ globalThis.Valley = (() => {
       for(const mesh of world.water) {
         if(visibleBounds(mesh.bounds,this.cullPlanes)) visibleWater.push(mesh);
       }
-      if (visibleWater.length && submerged<=.01) {
-        this.drawReflection(camera,time,world,props,interior,roomLights);
+      if (visibleWater.length && submerged<=.01 && visibleWater.some(m=>this.waterVisible(m,camera))) {
+        this.drawReflection(camera,time,world,props,allInterior,roomLights);
       } else {
         reflection.view=null;
         reflection.reused=false;
@@ -1796,10 +1847,12 @@ globalThis.Valley = (() => {
       this.sky(surface, camera, time, false, submerged);
       this.beginMeshes(camera.vp, camera.at, time, false, false, submerged, roomLights);
       this.drawLandscape(world.solid);
+      this.queryInterior("main");
+      this.queryWater();
       this.drawForest(world);
-      for (const {mesh,matrix,effect} of props) this.draw(mesh,matrix,0,effect);
-      for (const {mesh,matrix,effect} of interior.opaque) this.draw(mesh,matrix,0,effect);
-      for (const { mesh, matrix, belt } of objects) this.draw(mesh,matrix,belt);
+      this.drawOpaqueBatch05(props);
+      this.drawOpaqueBatch05(interior.opaque);
+      this.drawOpaqueBatch05(objects);
       this.drawParts(characters);
       // Interaction meshes share the world's depth buffer all the way to the grip point.
       this.drawParts(interaction);
@@ -1862,5 +1915,5 @@ globalThis.Valley = (() => {
     }
   }
 
-  return { clamp, mix, smooth, plus, minus, times, dot, cross, unit, rgb, random, multiply, transform, direction, point, camera, Builder, Renderer, waterRipples, cutoutLayout, maxSkinJoints };
+  return { clamp, mix, smooth, plus, minus, times, dot, cross, unit, rgb, random, multiply, transform, direction, point, camera, Builder, Renderer, waterRipples, cutoutLayout, maxSkinJoints, setFrustum, visibleBounds, isDefaultMeshColor:c=>c===whiteMesh };
 })();

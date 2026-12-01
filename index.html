@@ -4,16 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10140f">
-  <title>Valley Camcorder — Hwayang Valley, 2001</title>
+  <title>ZULY 00</title>
   <link rel="stylesheet" href="tape-font.css">
   <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="title05.css">
   <script defer src="textures.js"></script>
   <script defer src="location-textures.js"></script>
   <script defer src="reference-terrain-textures.js"></script>
   <script defer src="camcorder-surfaces.js"></script>
   <script defer src="render.js"></script>
+<script defer src="bicycle-contact.js"></script>
+<script defer src="cable-deform.js"></script>
   <script defer src="sunlight.js"></script>
   <script defer src="blender-models.js"></script>
+<script defer src="bicycle-phase-b-models.js"></script>
   <script defer src="starex-models.js"></script>
   <script defer src="reference-forest-models.js"></script>
   <script defer src="yunmi-models.js"></script>
@@ -72,10 +76,33 @@
   <script defer src="bicycle.js"></script>
   <script defer src="bicycle-world.js"></script>
   <script defer src="camcorder-audio.js"></script>
-  <script defer src="game.js"></script>
+  <script defer src="rev04-mechanism.js"></script>
+<script defer src="finger-wrap-data.js"></script>
+<script defer src="finger-solver.js"></script>
+<script defer src="thumb-solver.js"></script>
+<script defer src="rev04-runtime.js"></script>
+<script defer src="runtime05-physics.js"></script>
+<script defer src="occlusion05.js"></script>
+<script defer src="water-visibility05.js"></script>
+<script defer src="camera05.js"></script>
+<script defer src="siren05.js"></script>
+<script defer src="bike-collision05.js"></script>
+<script defer src="native-body-hulls05.js"></script>
+<script defer src="native-cloth-support05.js"></script>
+<script defer src="fall05.js"></script>
+<script defer src="hair-mask05.js"></script>
+<script defer src="hair05.js"></script>
+<script defer src="weapon-contact-palettes05.js"></script>
+<script defer src="weapon-fit05.js"></script>
+<script defer src="batch-landscape05.js"></script>
+<script defer src="query-depth05.js"></script>
+<script defer src="profile05.js"></script>
+<script defer src="game.js"></script>
+<script defer src="title05.js"></script>
+<script defer src="review05.js"></script>
 </head>
 <body>
-  <main class="stage" id="stage" data-mode="menu" aria-label="Valley Camcorder game">
+  <main class="stage" id="stage" data-mode="menu" aria-label="ZULY 00">
     <canvas id="view" aria-label="First-person view of the valley"></canvas>
     <div class="damage-tint" id="damage-tint" aria-hidden="true"></div>
     <div class="tape-blue" aria-hidden="true"></div>
@@ -101,11 +128,11 @@
     <section class="menu" id="menu" aria-labelledby="title">
       <div class="menu-content">
         <p class="eyebrow osd">FIELD TAPE 01</p>
-        <h1 id="title" class="osd">VALLEY<br>CAMCORDER</h1>
+        <h1 id="title" class="osd">ZULY 00</h1>
         <p class="intro osd">Hwayang Valley, August 18, 2001</p>
         <div class="play-actions">
-          <button id="play" class="osd" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">LOADING TAPE</span></button>
-          <button id="play-windowed" class="osd" type="button" aria-label="Play in windowed mode" disabled>WINDOWED</button>
+          <button id="play" class="osd" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">START</span></button>
+          <button id="exit-game" class="osd" type="button">EXIT</button><button hidden id="play-windowed" class="osd" type="button" aria-label="Play in windowed mode" disabled>WINDOWED</button>
         </div>
         <p class="menu-note osd" id="menu-note" role="status"></p>
         <dl class="controls osd">
@@ -121,8 +148,8 @@
           <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Rifle / Pistol / SMG</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>Reload / Resupply</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>Pistol motor</dd></div>
-          <div><dt><kbd>H</kbd></dt><dd>Pick up / Set down / Bicycle siren</dd></div>
-          <div><dt><kbd>J</kbd></dt><dd>Bicycle horn</dd></div>
+          <div><dt><kbd>H</kbd></dt><dd>Pick up / Set down</dd></div>
+
           <div><dt><kbd>E</kbd></dt><dd>Interact / Sit</dd></div>
           <div><dt><kbd>T</kbd></dt><dd>Throw</dd></div>
           <div><dt><kbd>F</kbd></dt><dd>Ride / dismount / Target range</dd></div>

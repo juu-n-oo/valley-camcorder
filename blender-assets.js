@@ -6,7 +6,7 @@
   const defaultMaterials={body:0,skin:7,gloss:15,sleeve:16};
 
   function decode(encoded,Type) {
-    const bytes=Uint8Array.from(atob(encoded),letter=>letter.charCodeAt(0));
+    const binary=atob(encoded),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
     return new Type(bytes.buffer);
   }
 

@@ -23,7 +23,7 @@
     get riding(){return this.sim.mounted;}
     get near(){return p=>Math.hypot(p.x-this.sim.x,p.feet-this.sim.y,p.z-this.sim.z)<1.8;}
     matrix(){const b=this.sim;return multiply(transform([b.x,b.y,b.z],-Math.atan(b.motion.grade),b.yaw),multiply(transform([0,.25,.465],b.pitch),transform([0,-.25,-.465])));}
-    steered(p){const b=this.sim;const m=multiply(transform([0,.716,.36],0,b.steer),transform([0,-.716,-.36]));return point(m,p);}
+    steered(p){const b=this.sim;const pivotCoord=Valley.bicycleContact.steeringPivot(),m=multiply(transform(pivotCoord,0,b.steer),transform(times(pivotCoord,-1)));return point(m,p);}
     mount(player){
       const m=this.matrix(),delta=minus([player.x,player.feet,player.z],[m[12],m[13],m[14]]),origin=[0,4,8].map(i=>Valley.dot(delta,[m[i],m[i+1],m[i+2]]));
       if(!this.sim.mount(origin[0]<0?-1:1,origin))return false;this.exit=null;
@@ -53,35 +53,37 @@
     update(dt,keys,player,audio,onFall){
       this.audio=audio;
       const b=this.sim;
+      Valley.bicycleRev04?.updateButton?.(this,dt,keys);
       if(b.mounted&&b.dismountAge<0){
-        if(keys.has("KeyH"))b.siren.press();else b.siren.release();
-        const j=keys.has("KeyJ");
+        const j=false;
         if(j&&!this.hornHeld)this.tone(510,.38,.17);this.hornHeld=j;
       }
       b.hornPressure=(b.hornPressure??0)+((this.hornHeld?1:0)-(b.hornPressure??0))*(1-Math.exp(-dt*18));
       b.sirenPressure=(b.sirenPressure??0)+((b.siren.held?1:0)-(b.sirenPressure??0))*(1-Math.exp(-dt*22));
-      b.advance(dt,{forward:keys.has("KeyW"),sprint:keys.has("ShiftLeft")||keys.has("ShiftRight"),turn:Number(keys.has("KeyD"))-Number(keys.has("KeyA")),brake:keys.has("KeyS"),hard:keys.has("Space")},{
-        ground:(x,z)=>Math.max(Valley.world.height(x,z),Valley.roadview.floor(this.world.road,x,z,b.y+.35).top),
+      b.advance(dt,{forward:keys.has("KeyW"),sprint:keys.has("ShiftLeft")||keys.has("ShiftRight"),turn:Number(keys.has("KeyA"))-Number(keys.has("KeyD")),brake:keys.has("KeyS"),hard:keys.has("Space")},{
+        ground:(x,z)=>Valley.bicycleContact.install(this).ground(x,z,b.y),
+        contact:()=>Valley.bicycleContact.install(this).solve(),
+        beadDirection:bead=>Valley.bicycleRev04.beadDirection(this,bead),
         sweep:(from,delta)=>{
           if(Math.hypot(...delta)<.000001)return null;
           const ray=times(delta,1+.45/Math.hypot(...delta));
           for(const box of Valley.roadview.boxesNear(this.world.road,from[0],from[2],1.2)){
             if(box.noWalk||box.top<from[1]-.15||box.bottom>from[1]+.5)continue;
             const hit=Valley.roadview.hitBox(box,from,ray,1,.09);
-            if(hit)return {incidence:Math.abs(Valley.dot(Valley.unit(delta),hit.normal))};
+            if(hit){this.lastCollisionNormal=hit.normal;return {incidence:Math.abs(Valley.dot(Valley.unit(delta),hit.normal))};}
           }
           return null;
         }
       });
       for(const e of b.drain()){
-        if(e.type==="siren-start"){this.stopAudio();const a=this.sirens[e.index];if(a){a.loop=e.loop;a.currentTime=0;a.play().catch(()=>{});a.onended=()=>{b.siren.stop();};a.onerror=()=>{b.siren.stop();};}}
+        if(e.type==="siren-start")this.playSiren(e);
         if(e.type==="siren-stop")this.stopAudio();
         if(e.type==="bead"&&b.time-this.lastBead>.012){this.lastBead=b.time;this.noise(.035,e.strength*.1,1700);}
         if(e.type==="crash")this.noise(.65,Math.min(.9,e.strength*.15),700);
         if(e.type==="fracture")this.breakPart(e.part);
         if(e.type==="detach-wheel"){this.breakPart(e.axle===0?"front_tire":"rear_tire");}
         if(e.type==="eject"){
-          this.stop();this.makeRagdoll(player,e.force);player.holstered=this.wasHolstered;onFall?.(e.force);
+          this.stop();this.makeRagdoll(player,e.force,e.cause);player.holstered=this.wasHolstered;onFall?.(e.force);
         }
       }
       if(b.mounted){
@@ -121,7 +123,7 @@
       let local=transform(at,pitch,yaw,roll,scale);
       const steered=key==="steering"||this.isSteered(key);
       if(steered){
-        const pivot=[0,.716,.36];
+        const pivot=Valley.bicycleContact.steeringPivot();
         const base=multiply(transform(pivot,0,b.steer),transform(times(pivot,-1)));
         local=multiply(base,local);
       }

@@ -1,0 +1,1 @@
+"use strict";(()=>{const B=Valley.bicycle.Bicycle.prototype,advance=B.advance;B.advance=function(dt,input,world={}){const contact=world.contact;advance.call(this,dt,input,contact?{...world,contact:null}:world);contact?.();};})();

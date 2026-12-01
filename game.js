@@ -62,7 +62,7 @@
   const heldKeys = new Set([...movementKeys,"ShiftLeft","ShiftRight",...controlKeys]);
   const defaultStepBanks = {rock:"outdoorStone",wood:"outdoorWood",dirt:"dirtLeaf"};
   const postures = {
-    standing: {height:1.51,speed:2.75,bob:.037,step:.91,noise:1},
+    standing: {height:1.51,speed:1.5,bob:.037,step:.60,noise:1},
     crouched: {height:globalThis.ValleyNajinRecipe?1.13:.75,speed:1.44,bob:.023,step:.69,noise:.64},
     prone: {height:globalThis.ValleyNajinRecipe?.53:.39,speed:.82,bob:.012,step:.52,noise:.38},
     seated: {height:globalThis.ValleyNajinRecipe?1.20:1.13,bob:.007}
@@ -1449,7 +1449,7 @@
     player.vx = player.vz = 0;
     stage.dataset.mode = "pause";
     recordState.textContent = "PAUSE";
-    playLabel.textContent = "RESUME";
+    playLabel.textContent = "START";
     caption.textContent = "";
     audio.active(false);
     audio.runningTap(0);
@@ -1815,7 +1815,7 @@
 
   function updateInteraction(cam) {
     if(bicycle && !death && !knockdown && (bicycle.riding || bicycle.near(player))){
-      interaction.textContent=bicycle.exit?"DISMOUNTING BICYCLE":bicycle.riding?"W PEDAL / SHIFT W ACCELERATE / A D STEER / S BRAKE & BACK / SPACE HARD BRAKE / H SIREN / J HORN / F DISMOUNT":"F MOUNT CHILD BICYCLE";
+      interaction.textContent=bicycle.exit?"DISMOUNTING BICYCLE":bicycle.riding?"W PEDAL / SHIFT W ACCELERATE / A D STEER / S BRAKE & BACK / SPACE HARD BRAKE / RMB SIREN / C VIEW / B REAR / F DISMOUNT":"F MOUNT CHILD BICYCLE";
       interaction.hidden=!playing;return;
     }
     let text="";
@@ -1861,13 +1861,15 @@
       if(!e.repeat){
         if(bicycle.riding){if(!bicycle.dismount(player))show("BRAKE AND LEAVE ROOM BESIDE THE BICYCLE");}
         else if(player.carried)show("SET DOWN THE OBJECT BEFORE MOUNTING");
-        else {stopLauncher();hands.reset();stopSupply();triggerHeld=false;cycle=queued=refill=inspection=null;pendingDraw=null;stowAmount=1;bicycle.mount(player);}
+        else {stopLauncher();hands.reset();stopSupply();triggerHeld=false;cycle=queued=refill=inspection=null;pendingDraw=null;stowAmount=1;if(bicycle.pendingMount05)bicycle.pendingMount05=false;else if(Math.hypot(player.vx,player.vz)>.0002)bicycle.pendingMount05=true;else bicycle.mount(player);}
       }
       return;
     }
     if(bicycle?.riding) {
       e.preventDefault();
-      if(["KeyW","KeyA","KeyS","KeyD","Space","KeyH","KeyJ","ShiftLeft","ShiftRight"].includes(e.code))keys.add(e.code);
+      if(e.code==="KeyC"&&!e.repeat){avatar.thirdPerson=!avatar.thirdPerson;return;}
+      if(e.code==="KeyB"){bicycle.rearHeld=true;return;}
+      if(["KeyW","KeyA","KeyS","KeyD","Space","ShiftLeft","ShiftRight"].includes(e.code))keys.add(e.code);
       return;
     }
     const swim=player.swim;
@@ -1941,6 +1943,7 @@
   });
   window.addEventListener("keyup", e => {
     keys.delete(e.code);
+    if(e.code==="KeyB"&&bicycle)bicycle.rearHeld=false;
     if(e.code==="KeyR") stopSupply();
     if(e.code==="KeyE") {
       if(doorHold) hands.cancelUse(doorHold.item);
@@ -1952,14 +1955,15 @@
     if (!playing || death || knockdown || (document.pointerLockElement !== canvas && !stage.contains(e.target))) return;
     const sensitivity = mix(.00242,.00172,aimAmount);
     const dx = clamp(e.movementX,-145,145), dy = clamp(e.movementY,-145,145);
-    if(bicycle?.riding)bicycle.sim.headYaw=Math.atan2(Math.sin(bicycle.sim.headYaw+dx*sensitivity),Math.cos(bicycle.sim.headYaw+dx*sensitivity));
+    if(bicycle?.riding)bicycle.sim.headYaw=clamp(bicycle.sim.headYaw+dx*sensitivity,-1.25,1.25);
     else player.yaw = (player.yaw+dx*sensitivity)%(2*Math.PI);
-    player.pitch = clamp(player.pitch-dy*sensitivity,-1.51,1.18);
+    player.pitch = clamp(player.pitch-dy*sensitivity,-1.35,1.05);
     swayX = clamp(swayX+dx*.035,-1.65,1.65);
     swayY = clamp(swayY+dy*.025,-1.65,1.65);
   });
   stage.addEventListener("contextmenu", e => { if (playing) e.preventDefault(); });
   stage.addEventListener("mousedown", e => {
+    if(playing&&!death&&!knockdown&&bicycle?.riding){e.preventDefault();if(e.button===2)bicycle.rmbHeld=true;return;}
     if (!playing || death || knockdown || handToss || pendingDraw) return;
     if(inspection) {
       e.preventDefault();
@@ -1997,6 +2001,7 @@
     }
   });
   window.addEventListener("mouseup", e => {
+    if(e.button===2&&bicycle)bicycle.rmbHeld=false;
     if (e.button === 0) triggerHeld = false;
   });
 
@@ -2320,8 +2325,8 @@
       location.textContent=player.wet ? "SHALLOWS" : Valley.roadview.placeName(map.road,seat.x,seat.z,seat.y) || "SANDBAR";
       return 0;
     }
-    const forward = Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
-    const side = Number(keys.has("KeyD"))-Number(keys.has("KeyA"));
+    const forward = bicycle?.pendingMount05?0:Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
+    const side = bicycle?.pendingMount05?0:Number(keys.has("KeyD"))-Number(keys.has("KeyA"));
     const norm = Math.hypot(forward,side)||1;
     const pose = posture(), swim = player.swim, wasSwimming = swim.active;
     let surface=terrain.waterLevel(player.x,player.z);
@@ -2474,7 +2479,7 @@
         audio.land(wet ? "water" : material,landingSpeed,stepBank);
         stepDistance=0;
       } else stepDistance+=dist;
-      const strideLength=mix(pose.step,1.16,runAmount)*(footing?.stair ? .93 : 1);
+      const strideLength=mix(pose.step,1.50,runAmount)*(footing?.stair ? .93 : 1);
       if (stepDistance >= strideLength) {
         stepDistance %= strideLength;
         foot = 1-foot;
@@ -2885,9 +2890,11 @@
     if(avatar?.thirdPerson)return avatar.camera(player,bicycle,aspect,map);
     if(bicycle?.riding)return bicycle.camera(player,aspect);
     if(bicycle?.ragdoll?.age<3.2){
+      if(bicycle.ragdoll.canonical)return Valley.canonicalFall.camera(bicycle,player,aspect);
       const r=bicycle.ragdoll,up=unit(minus(r.p[0],r.p[1]));
       return camera(plus(r.p[0],[0,.028,0]),Math.PI-bicycle.sim.yaw,Math.atan2(-up[2],Math.max(.05,Math.abs(up[1])))*.7,57,aspect,Math.atan2(-up[0],up[1]));
     }
+    if(avatar?.canonical&&!player.prone&&!player.swim.active&&!player.seat&&Valley.bicycleRev04?.walkingCamera)return Valley.bicycleRev04.walkingCamera(avatar,player,bicycle,aspect,player.holstered?null:56-11*aimAmount);
     const { slide,lift,twist } = recoil();
     const swim = player.swim;
     const bob = Math.sin(phase)*pace*posture().bob*(player.wet ? .49 : 1)*(1-aimAmount*.55);
@@ -2922,7 +2929,7 @@
       -.23*stowAmount-.44*swing,struggle,swing*.21+struggle),pose);
     if(!avatar?.canonical||stowAmount>.98||handToss||death)return result;
     const view=avatar.thirdPerson?camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect):currentCamera(aspect);
-    const fitted=avatar.weaponPose(result,equipped.model,equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",aimAmount,view),weight=1-smooth(0,.88,stowAmount);
+    const fitted=avatar.weaponPose(result,equipped.model,equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",aimAmount,view,m=>equipped.model.assemble(toy,m,mounted,cycle,refill,player.swim,motor,motorPress,inspection,aimAmount)),weight=1;
     return Float32Array.from(result,(v,i)=>v+(fitted[i]-v)*weight);
   }
 
@@ -3704,7 +3711,7 @@
     if(playing) adjustResolution(wall);
     const previousSurface = renderer.surface;
     const aspect = renderer.resize();
-    if (!playing && started && previousSurface === renderer.surface) {
+    if (!playing) {
       requestAnimationFrame(frame);
       return;
     }
@@ -3776,6 +3783,7 @@
       cloud.push(...p.pos,...p.color,fade,p.size*(p.mist ? 1+age : 1),
         drift?.[0]??0,drift?.[1]??0,drift?.[2]??0,drift ? 1 : p.mist ? 2 : 0);
     }
+    if(bicycle?.pendingMount05){if(!bicycle.near(player)||bicycle.ragdoll&&!bicycle.ragdoll.done||death||knockdown)bicycle.pendingMount05=false;else if(Math.hypot(player.vx,player.vz)<.0002&&(avatar?.speed??0)<.0002){bicycle.pendingMount05=false;bicycle.mount(player);}}
     avatar?.update(playing?dt:0,player,bicycle,knockdown||bicycle?.ragdoll?.age<3.2);
     const cam = currentCamera(aspect), pose = currentPose();
     fire.scorchVisuals(map.road.interior,cam,glass);
@@ -3784,7 +3792,7 @@
     updateReticle();
     updateInteraction(cam);
     const interactionParts=bicycle?.riding ? bicycle.hands(toy,aspect) : !death && !knockdown ? hands.render(toy,cam,player,
-      !player.swim.active && !handToss && (!player.ownsLauncher || stowAmount>=.96)) : [];
+      !avatar.canonical && !player.swim.active && !handToss && (!player.ownsLauncher || stowAmount>=.96)) : [];
     const held=bicycle?.riding || bicycle?.ragdoll?.age<3.2 ? {opaque:[]} : knockdown ? {opaque:launcher.struggle(toy,Math.min(knockdown.age,(knockdown.landedAt??Infinity)+.37),true)}
       : player.ownsLauncher && stowAmount<.97 ? equipped.model.assemble(toy,pose,mounted,cycle,refill,player.swim,motor,motorPress,inspection,aimAmount)
         : death || handToss || player.carried ? {opaque:[]} : launcher.swimmingHands(toy,player.swim);
@@ -3801,6 +3809,8 @@
     if(avatar.canonical){
       const fittingView=avatar.thirdPerson?camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect):cam;
       avatar.fitHeld(held,fittingView);avatar.fitInteractions(interactionParts,cam);
+      held.opaque=held.opaque.filter(p=>!p.effect?.sleeve);
+      for(let i=interactionParts.length-1;i>=0;i--)if(interactionParts[i].effect?.sleeve)interactionParts.splice(i,1);
     }
     let worldHeld=[];avatar.weaponWrists=null;
         avatar.weaponArms=avatar.thirdPerson&&!knockdown&&(bicycle.riding||player.ownsLauncher&&stowAmount<.97);
@@ -3835,6 +3845,7 @@
       map = terrain.build(renderer);
       bicycle=new Valley.bicycle.World(renderer,map);
       toy = launcher.build(renderer);
+      toy.weaponSupport.weaponGrip05=true;
       toy.rifle=rifle.build(renderer);
       toy.spiral=spiral.build(renderer);
       avatar=new Valley.Yunmi(renderer);
@@ -3845,32 +3856,33 @@
         gear.prop.picked=true;
         map.props.push(gear.prop);
       }
-      if(new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("terrainReview")||new URLSearchParams(globalThis.location.search).has("sunlightReview")||new URLSearchParams(globalThis.location.search).has("marbleReview")){
+      if((new URLSearchParams(globalThis.location.search).has("bicycleReview")||new URLSearchParams(globalThis.location.search).has("rev05QA"))||new URLSearchParams(globalThis.location.search).has("terrainReview")||new URLSearchParams(globalThis.location.search).has("sunlightReview")||new URLSearchParams(globalThis.location.search).has("marbleReview")){
         globalThis.ValleyBicycleReview={
           bicycle,player,show,map,terrain,renderer,avatar,
           projectileState(){return shots.map(s=>({kind:s.kind,index:s.index,state:s.state,at:s.pos.slice(),radius:s.radius,scale:s.scale,velocity:s.velocity.slice()}));},
           marbleMagazine(){const p=spiral.magazineParts(toy.spiral,transform([0,0,0]),spiralGear.loaded);return {selected:equipped===spiralGear,ammo:spiralGear.loaded.cars.length,total:spiralGear.loaded.cars.length+spiralGear.spares.reduce((n,m)=>n+m.cars.length,0),cores:p.opaque.filter(r=>r.ammoKind==="marble").length,shells:p.glassParts.length};},
           boundaryState(){return {active:combatBoundary.active,seconds:combatBoundary.seconds,elapsed:combatBoundary.elapsed,health:player.health,hidden:combatWarning.hidden};},
           warp(x,z){const y=terrain.height(x,z);Object.assign(player,{x,z,feet:y,viewBase:y,ground:y,vx:0,vy:0,vz:0});},
-          weaponState(){return {female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},
+          weaponState(){return {aim,aimAmount,stowAmount,pendingDraw:!!pendingDraw,female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},
           rewind(){if(bicycle.riding)bicycle.sim.dismount();player.health=0;startRewind();},
           rewindState(){return {phase:death?.phase??null,age:death?.age??0,health:player.health,duration:audio.rewindDuration,playing:audio.rewindPlaying,complete:audio.rewindComplete,rate:audio.rewindPlayback?.source?.playbackRate.value??1,loop:audio.rewindPlayback?.source?.loop??false};},
           nearby(){const p=point(bicycle.matrix(),[.85,0,0]);player.x=p[0];player.z=p[2];player.feet=player.viewBase=player.ground=p[1];player.yaw=Math.PI-bicycle.sim.yaw+Math.PI/2;player.pitch=-.25;},
           snapshot(){const b=bicycle.sim;return {mounted:b.mounted,speed:b.speed,head:b.headYaw,steer:b.steer,siren:b.siren.index,next:b.siren.next,playing:b.siren.playing,held:b.siren.held,mode:b.feet().mode,grade:b.motion.grade,standing:b.motion.standing,cadence:b.motion.rpm,effort:b.motion.effort,backDriven:b.motion.backDriven,activePedaling:b.motion.active,drive:b.driveForce,camera:b.motion.camera,at:[b.x,b.y,b.z],ragdoll:!!bicycle.ragdoll};}
         };
       }
+      Valley.bicycleContact.install(bicycle).solve();
       inventory();
       motorStatus();
       updateHealth();
       updateBreathMeter(false);
       updateClock();
       requestAnimationFrame(frame);
-      playLabel.textContent = "PLAY TAPE";
+      playLabel.textContent = "START";
       play.disabled = false;
       playWindowed.disabled = false;
     } catch (error) {
       console.error(error);
-      playLabel.textContent = "PLAYBACK FAILED";
+      playLabel.textContent = "START";
       menuNote.textContent = error?.message === "WebGL 2 is unavailable."
         ? "WebGL 2 is unavailable. Enable graphics acceleration in Chrome or Edge."
         : failureNote;
@@ -3882,7 +3894,7 @@
     pause();
     play.disabled = true;
     playWindowed.disabled = true;
-    playLabel.textContent = "PLAYBACK FAILED";
+    playLabel.textContent = "START";
     menuNote.textContent = "Graphics connection lost. Reload the page.";
   });
   boot();
