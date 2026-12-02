@@ -90,7 +90,7 @@
      rotated.set(plus(pivot,direction(q,minus([m[12],m[13],m[14]],pivot))),12);m.set(rotated);
     }
    }
-   Valley.weaponStance07?.adjustWeapon(this,m,kind);
+   Valley.weaponStance07?.adjustWeapon(this,m,kind,cam);
    const sight06=Valley.weaponView06?.prepare(m,kind,Valley.weaponStance07?.aim(this,aim)??aim);
    if(!probe)return finish06();
    let held;Valley.weaponPoseProbe05=true;
@@ -100,7 +100,7 @@
    for(const h of held.opaque)if(h.palette&&h.handSide!==undefined)unique.set(h.handSide,h);
    const local=q=>{const d=minus(q,cam.at);return [0,4,8].map(i=>dot(d,[cam.toWorld[i],cam.toWorld[i+1],cam.toWorld[i+2]]));};
    const desired=[m[12],m[13],m[14]],radius=S.upperArm+S.forearm-.004;
-   const constraints=[...unique].filter(([side])=>side!==-1||(!this.weaponDoorUse07&&!Valley.pistolStance08?.oneHand(this))).map(([side,h])=>({side,center:minus(local(this.shoulderWorld(side)),minus(point(h.matrix,[0,0,0]),desired))}));
+   const constraints=[...unique].filter(([side])=>side!==-1||(!this.weaponDoorUse07&&!Valley.pistolStance08?.oneHand(this)&&!Valley.weaponRun09?.oneHand(this))).map(([side,h])=>({side,center:minus(local(this.shoulderWorld(side)),minus(point(h.matrix,[0,0,0]),desired))}));
    let fitted=desired.slice();
    for(let pass=0;pass<32;pass++){let error=0;
     for(const c of constraints){const delta=minus(fitted,c.center),d=Math.hypot(...delta);error=Math.max(error,d-radius);
@@ -231,6 +231,7 @@
     wrist=lerp(wrist,[side*.16,.065,-.72-Math.cos(a)*.025*travel],this.prone);
     if(p.swim.active&&!cycling){const swimPhase=(p.swim.phase??this.age*2)+(side<0?0:Math.PI),extension=.5-.5*Math.cos(swimPhase),recovery=Math.max(0,Math.sin(swimPhase));wrist=plus(shoulder,[side*(.10+.025*Math.sin(swimPhase)),-.14+.12*recovery,-.16-.15*extension]);}
     if(!cycling)wrist=Valley.pistolStance08?.freeWrist(this,side,wrist,torso,mats)??wrist;
+    if(!cycling)wrist=Valley.weaponRun09?.freeWrist(this,side,wrist)??wrist;
     const waterArm06=!cycling?Valley.waterRuntime06?.armControl(bike,p,side):null;let waterHandFrame06=null,external=this.weaponWrists?.[side];if(waterArm06){const worldWrist=point(waterArm06.frame,[0,0,0]),d=minus(worldWrist,point(root,[0,0,0])),local=[0,4,8].map(i=>dot(d,[root[i],root[i+1],root[i+2]]));wrist=lerp(wrist,local,waterArm06.amount);external=point(root,wrist);}
     const waving=!external&&side>0&&(this.reviewGesture??(this.actionUntil>this.age?this.actionGesture:"idle"))==="wave";
     if(waving)wrist=plus(shoulder,[.08,.28,-.12]);
@@ -246,6 +247,7 @@
     if(!external&&!cycling){
      let matrix=Valley.weaponHands.pose(root,{canonical:true,anchors:{palm:[0,0,0]}},side,wrist,unit(lerp(unit(minus(wrist,elbow)),[0,-.12,-1],Math.max(this.prone,run*.90))),unit(lerp(waving?[0,0,-1]:[side,.05,-.10],[0,-1,0],this.prone)));
      matrix=Valley.pistolStance08?.freeFrame(this,root,side,wrist,matrix)??matrix;
+     matrix=Valley.weaponRun09?.freeFrame(this,side,wrist,matrix)??matrix;
      // Canonical palm is +local Y, thumb is +local Z. Mirror the left/right basis once.
      const palmNormal=direction(invRot(root),direction(matrix,[0,1,0]));
      mats[u]=spanRoll06(shoulder,elbow,rest[u],rest[u+1],[-side,0,0],palmNormal,.28);

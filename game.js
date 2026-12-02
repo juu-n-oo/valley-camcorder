@@ -2963,6 +2963,7 @@
   }
 
   function currentPose() {
+    if(avatar)avatar.weaponRunBlocked09=Boolean(triggerHeld||cycle||refill||inspection||pendingDraw||hands.busy||handToss||supply||motor?.switching);
     const aspect = canvas.width/Math.max(1,canvas.height);
     const pose=equipped.model.pose(aimAmount,Math.cos(phase*.50)*pace,swayX,swayY,recoil(),refill,sceneTime,player.swim,aspect,motor?.switching,inspection);
     const swing=throwSwing(), struggle=death?.phase==="struggle" ? .14*Math.sin(death.age*17.1) : 0;
@@ -3841,6 +3842,7 @@
         : death || handToss || player.carried ? {opaque:[]} : launcher.swimmingHands(toy,player.swim);
     if(avatar.canonical){const left07=held.opaque.find(part=>part.palette&&part.handSide===-1);if(left07){const view07=avatar.thirdPerson?physicalWeaponView06(aspect):cam;hands.weaponRest07=multiply(view07.toWorld,left07.matrix??transform([0,0,0]));}}
     if(avatar.canonical)Valley.pistolStance08?.prepareHeld(avatar,held,avatar.thirdPerson?physicalWeaponView06(aspect):cam);
+    if(avatar.canonical)Valley.weaponRun09?.prepareHeld(avatar,held,avatar.thirdPerson?physicalWeaponView06(aspect):cam);
     if(hands.useSide && !death && !knockdown) held.opaque=held.opaque.filter(part=>part.handSide!==hands.useSide);
     if(!death && !knockdown && !player.swim.active && !refill && !inspection && !motor?.switching && !handToss) {
       hands.poseHeldArms(held.opaque,cam.frustum[1],aimAmount);
