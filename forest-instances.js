@@ -27,11 +27,11 @@
     if(!visible)continue;
     const g=this.groups[(d2<48*48?0:3)+(t.variant??0)];g.data.set(this.matrices[i],g.count++*16);
    }
-   let u; if(window.ZulyUniversalShaders06){u=r.use("forest");r.bindMeshView(u);}
+   const universal=typeof r.staticMaterial06!=="function"||globalThis.ZulyUniversalShaders06;let u; if(universal){u=r.use("forest");r.bindMeshView(u);}
    for(const g of this.groups){
     if(!g.count)continue;
     gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);gl.bufferData(gl.ARRAY_BUFFER,g.data.subarray(0,g.count*16),gl.DYNAMIC_DRAW);
-    for(const mesh of g.meshes){if(!window.ZulyUniversalShaders06){u=r.staticMaterial06(mesh.material,true);r.bindMeshView(u);}else gl.uniform1i(u.uMaterial,mesh.material);gl.uniform4fv(u.uColor,mesh.color);gl.bindVertexArray(mesh.vao);gl.drawElementsInstanced(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0,g.count);}
+    for(const mesh of g.meshes){if(!universal){u=r.staticMaterial06(mesh.material,true);r.bindMeshView(u);}else gl.uniform1i(u.uMaterial,mesh.material);gl.uniform4fv(u.uColor,mesh.color);gl.bindVertexArray(mesh.vao);gl.drawElementsInstanced(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0,g.count);}
    }
    r.forestStats={trees:this.trees.length,near:this.groups.slice(0,3).reduce((n,g)=>n+g.count,0),far:this.groups.slice(3).reduce((n,g)=>n+g.count,0),drawCalls:this.groups.reduce((n,g)=>n+(g.count?g.meshes.length:0),0)};
    r.use("mesh");r.bindMeshView(r.programs.mesh.uniforms);
