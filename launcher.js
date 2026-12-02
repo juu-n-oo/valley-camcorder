@@ -364,6 +364,7 @@
   function hold(opaque,toy,matrix,grip=toy.hand,side=1,elbowOut=0,kind="pistol",press=0) {
     if(toy.weaponSupport){
       const at=kind==="rifle"?[.044,-.157,.058]:kind==="smg"?[.044,-.172,.063]:[.044,-.138,.058];
+      if(kind==="rifle"&&side>0)at[2]+=.028/Math.hypot(matrix[0],matrix[1],matrix[2]);
       const m=Valley.weaponHands.pose(matrix,toy.weaponSupport,side,at);
       const trigger=kind==="rifle"?[.023,-.089,.004+.0045*press]:kind==="smg"?[.024,-.104,-.004+.0045*press]:[.015,-.076,-.032+.0045*press];
       reach(opaque,toy.weaponSupport,m,.91,0,0,false,{side,trigger:press,targets:Valley.weaponHands.gripTargets(matrix,at,side,trigger)});return;
@@ -383,6 +384,7 @@
   function reach(opaque, hand, matrix, grip, pry = 0, flick = 0, pointing = false,
     {pinch=0,side=-1,thumb,wristLead,curl=0,splay=1,extension=Number(pointing),ik,trigger=-1,targets} = {}) {
     if(hand.female){
+      if(hand.canonical&&hand.weaponGrip05&&Valley.handContact06)matrix=Valley.handContact06.frame(matrix,hand,side);
       const cuff={at:hand.anchors.wrist,axis:unit(minus(hand.anchors.palm,hand.anchors.wrist))};
       forearm(opaque,hand.sleeve,matrix,cuff,side,wristLead??.20,0,ik);
       return Valley.weaponHands.reach(opaque,hand,matrix,grip,{pinch,side,curl,extension,trigger,targets});
@@ -553,6 +555,6 @@
     return opaque;
   }
 
-  Valley.launcher = {build,pose,assemble,looseLauncher,swimmingHands,throwingHands,struggle,cartridgeParts,removalPose,capPose,gripHand,hold,reach,makeDigit,
+  Valley.launcher = {build,pose,assemble,looseLauncher,swimmingHands,throwingHands,struggle,cartridgeParts,removalPose,insertionPose,capPose,gripHand,hold,reach,makeDigit,
     reload,uncappedReload,switchTiming,inspection,jamFeed,slot,muzzle,carCount};
 })();

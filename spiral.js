@@ -449,6 +449,6 @@
     return {opaque:opaque.concat(parts.opaque),glass:parts.glassParts.concat(parts.glass)};
   }
 
-  Valley.spiral={build,pose,assemble,looseLauncher,newMagazine,magazineParts,removalPose,capPose,
-    carCount,carScale,tubeLength,magazineWidth,center,railStart,muzzle,reload,inspection,ammoKind:"marble"};
+  Valley.spiral={build,pose,assemble,looseLauncher,newMagazine,magazineParts,removalPose,insertionPose,capPose,
+    carCount,carScale,tubeLength,magazineWidth,center,railStart,muzzle,reload,inspection,releasePad,releasePressure,ammoKind:"marble"};
 })();

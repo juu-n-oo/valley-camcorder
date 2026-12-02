@@ -68,7 +68,7 @@
     seated: {height:globalThis.ValleyNajinRecipe?1.20:1.13,bob:.007}
   };
   const swimEntry = -.94, swimExit = -.73, floatFeet = -.64;
-  const swimEye = .34, maxBreath = 20;
+  const swimEye = .24, maxBreath = 20;
   const spawn = {x:terrain.bank(20.6,-1)-3.2,z:20.6,yaw:.35,pitch:-.057};
 
   class Sound {
@@ -1478,7 +1478,7 @@
     if (player.seat) return postures.seated;
     if (player.swim.active) return postures.standing;
     if (player.prone) return postures.prone;
-    const crouching = controlKeys.some(key=>keys.has(key)) || camp.inside(map.tents,player.x,player.z)
+    const crouching = (Valley.waterRuntime06?.wadeAmount06(bicycle,player)??0)>.55 || controlKeys.some(key=>keys.has(key)) || camp.inside(map.tents,player.x,player.z)
       || Valley.vehicles.underRoof(map.road.interior,player.x,player.z,player.feet);
     return crouching ? postures.crouched : postures.standing;
   }
@@ -1814,6 +1814,8 @@
   }
 
   function updateInteraction(cam) {
+    const waterHint06=!death&&!knockdown&&Valley.waterRuntime06?.hint(bicycle,player);
+    if(waterHint06){interaction.textContent=waterHint06;interaction.hidden=!playing;return;}
     if(bicycle && !death && !knockdown && (bicycle.riding || bicycle.near(player))){
       interaction.textContent=bicycle.exit?"DISMOUNTING BICYCLE":bicycle.riding?"W PEDAL / SHIFT W ACCELERATE / A D STEER / S BRAKE & BACK / SPACE HARD BRAKE / RMB SIREN / C VIEW / B REAR / F DISMOUNT":"F MOUNT CHILD BICYCLE";
       interaction.hidden=!playing;return;
@@ -1854,6 +1856,13 @@
       return;
     }
     if(death || knockdown || bicycle?.ragdoll && bicycle.ragdoll.age<3.2) return;
+    const waterAction06=Valley.waterRuntime06?.handleKey(bicycle,player,e.code,e.repeat);
+    if(waterAction06?.handled){
+      e.preventDefault();
+      if(["grab","dismount","recover"].includes(waterAction06.action)){stopLauncher();hands.reset();stopSupply();triggerHeld=false;cycle=queued=refill=inspection=null;pendingDraw=null;stowAmount=1;player.holstered=true;}
+      if(waterAction06.message)show(waterAction06.message);
+      return;
+    }
     if(e.code==="KeyV"&&!e.repeat){avatar.thirdPerson=!avatar.thirdPerson;return;}
     if(e.code==="KeyG"&&!e.repeat){avatar.perform("wave");return;}
     if(e.code==="KeyF" && bicycle && (bicycle.riding || bicycle.near(player))) {
@@ -2334,7 +2343,8 @@
     const clearance=Math.max(pose.height,player.eyeHeight);
     const run = !player.carried && !swim.active && pose === postures.standing && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
     const baseSpeed = swim.active ? (swim.diving ? 2.13 : 2.47) : (run ? 5.05 : pose.speed)*(player.wet ? .64 : 1);
-    const speed = baseSpeed*(player.carried ? (player.carried.kind==="table" ? .66 : .79) : aim && !refill && !inspection ? .79 : 1);
+    const towSpeed06=player.tow06?(player.tow06.amount<.95?0:.46/(1+(player.tow06.tension/35)**2)):1;
+    const speed = baseSpeed*towSpeed06*(player.carried ? (player.carried.kind==="table" ? .66 : .79) : aim && !refill && !inspection ? .79 : 1);
     const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const control = swim.active ? 8.1 : player.grounded ? 13.5 : (forward || side) ? 4.7 : 0;
     const damp = 1-Math.exp(-dt*control);
@@ -2350,7 +2360,8 @@
         swim.diving=false;
         swim.targetDepth=0;
       }
-      swim.depth=mix(swim.depth,swim.targetDepth,1-Math.exp(-dt*7.9));
+      const depthChange06=(swim.targetDepth-swim.depth)*(1-Math.exp(-dt*(player.tow06?2.4:7.9)));
+      swim.depth+=player.tow06?clamp(depthChange06,-.32*dt,.45*dt):depthChange06;
       player.feet=Math.max(player.ground,surface+floatFeet-swim.depth);
     }
     const oldX = player.x, oldZ = player.z;
@@ -2774,7 +2785,9 @@
     damageAge=Math.min(1,damageAge+dt);
     const cam=currentCamera(aspect);
     const depth=terrain.waterLevel(cam.at[0],cam.at[2])-cam.at[1];
-    const below=player.swim.active && depth>.036;
+    const physicalEye06=avatar?.canonical?(bicycle?.riding?bicycle.riderEye():avatar.__physicalEyeWorld06):null;
+    const physicalDepth06=physicalEye06?terrain.waterLevel(physicalEye06[0],physicalEye06[2])-physicalEye06[1]:depth;
+    const below=(player.swim.active||bicycle?.water06?.active&&bicycle.riding)&&physicalDepth06>.036;
     audio.submerged(depth,dt);
     if(below) {
       player.breath=Math.max(0,player.breath-dt);
@@ -2812,6 +2825,7 @@
   }
 
   function respawn() {
+    if(player.tow06)Valley.waterRuntime06?.stopTow(bicycle,player);player.tow06=player.waterRelease06=player.waterEntryEye06=null;player.waterRecover06=false;
     combatBoundary.reset();combatWarning.hidden=true;
     audio.stopRewind();
     const floor=terrain.solidHeight(map,spawn.x,spawn.z);
@@ -2898,7 +2912,7 @@
       const r=bicycle.ragdoll,up=unit(minus(r.p[0],r.p[1]));
       return camera(plus(r.p[0],[0,.028,0]),Math.PI-bicycle.sim.yaw,Math.atan2(-up[2],Math.max(.05,Math.abs(up[1])))*.7,57,aspect,Math.atan2(-up[0],up[1]));
     }
-    if(avatar?.canonical&&!player.prone&&!player.swim.active&&!player.seat&&Valley.bicycleRev04?.walkingCamera)return Valley.bicycleRev04.walkingCamera(avatar,player,bicycle,aspect,player.holstered?null:56-11*aimAmount);
+    if(avatar?.canonical&&!player.seat&&Valley.bicycleRev04?.walkingCamera)return Valley.bicycleRev04.walkingCamera(avatar,player,bicycle,aspect,player.holstered?null:56-11*aimAmount);
     const { slide,lift,twist } = recoil();
     const swim = player.swim;
     const bob = Math.sin(phase)*pace*posture().bob*(player.wet ? .49 : 1)*(1-aimAmount*.55);
@@ -2925,6 +2939,14 @@
       mix(56,45,aimAmount),aspect,lurch*(.63*Math.sin(drift*5.0)+.18*Math.sin(drift*11.7))+roll);
   }
 
+  let physicalWeaponViewCache06=null;
+  function physicalWeaponView06(aspect){
+    if(!avatar?.canonical||player.seat)return camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect);
+    const key=[avatar.age,player.x,player.feet,player.z,player.yaw,player.pitch,avatar.weaponStance06,aimAmount,aspect].join('|');
+    if(physicalWeaponViewCache06?.key===key)return physicalWeaponViewCache06.view;
+    const view=Valley.bicycleRev04.walkingCamera(avatar,player,bicycle,aspect,56-11*aimAmount);physicalWeaponViewCache06={key,view};return view;
+  }
+
   function currentPose() {
     const aspect = canvas.width/Math.max(1,canvas.height);
     const pose=equipped.model.pose(aimAmount,Math.cos(phase*.50)*pace,swayX,swayY,recoil(),refill,sceneTime,player.swim,aspect,motor?.switching,inspection);
@@ -2932,7 +2954,7 @@
     const result=multiply(transform([.11*stowAmount+.17*swing,-.79*stowAmount+.14*swing,.15*stowAmount-.23*swing],
       -.23*stowAmount-.44*swing,struggle,swing*.21+struggle),pose);
     if(!avatar?.canonical||stowAmount>.98||handToss||death)return result;
-    const view=avatar.thirdPerson?camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect):currentCamera(aspect);
+    const view=avatar.thirdPerson?physicalWeaponView06(aspect):currentCamera(aspect);
     const fitted=avatar.weaponPose(result,equipped.model,equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",aimAmount,view,m=>equipped.model.assemble(toy,m,mounted,cycle,refill,player.swim,motor,motorPress,inspection,aimAmount)),weight=1;
     return Float32Array.from(result,(v,i)=>v+(fitted[i]-v)*weight);
   }
@@ -3811,7 +3833,7 @@
       held.opaque.push(...launcher.throwingHands(toy,handToss.age,!handToss.prop.small || handToss.prop.kind==="crt"));
     }
     if(avatar.canonical){
-      const fittingView=avatar.thirdPerson?camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect):cam;
+      const fittingView=avatar.thirdPerson?physicalWeaponView06(aspect):cam;
       avatar.fitHeld(held,fittingView);avatar.fitInteractions(interactionParts,cam);
       held.opaque=held.opaque.filter(p=>!p.effect?.sleeve);
       for(let i=interactionParts.length-1;i>=0;i--)if(interactionParts[i].effect?.sleeve)interactionParts.splice(i,1);
@@ -3820,7 +3842,7 @@
         avatar.weaponArms=avatar.thirdPerson&&!knockdown&&(bicycle.riding||player.ownsLauncher&&stowAmount<.97);
         if(avatar.thirdPerson){
           if(avatar.weaponArms&&bicycle.riding){worldHeld=interactionParts.filter(part=>part.palette);avatar.weaponWrists={};for(const part of worldHeld)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);}
-      else if(avatar.weaponArms){const bodyView=camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect);
+      else if(avatar.weaponArms){const bodyView=physicalWeaponView06(aspect);
            worldHeld=held.opaque.filter(part=>part.mesh!==toy.weaponSupport.sleeve&&part.mesh!==toy.support.sleeve).map(part=>({...part,matrix:multiply(bodyView.toWorld,part.matrix??transform([0,0,0]))}));
        avatar.weaponWrists={};for(const part of worldHeld)if(part.palette)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);
            if(held.glass?.mesh)glass.push({...held.glass,matrix:multiply(bodyView.toWorld,held.glass.matrix??transform([0,0,0]))});

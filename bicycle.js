@@ -152,7 +152,11 @@
         if(this.speed<.025&&!input.forward){this.pushAge=-1;this.pushPlant=null;}
       }else{this.speed*=Math.exp(-dt*.7);this.pitch*=Math.exp(-dt*3);this.motion.step(dt,{ready:false,pedaling:false,braking:true,speed:0});}
       if(this.dismountAge>=0&&this.dismountAge>.12)this.speed*=Math.exp(-dt*12);
-      const omegas=[this.speed/(radii*Math.max(.6,Math.cos(this.frontWheelHeading??0))),this.speed/radii],previous=this.previousOmegas??omegas,alphas=omegas.map((v,i)=>(v-previous[i])/dt);this.previousOmegas=omegas;
+      this.stepBeads(dt,world);
+      world.contact?.();
+    }
+    stepBeads(dt,world={},rotation=null){
+      const omegas=rotation??[this.speed/(radii*Math.max(.6,Math.cos(this.frontWheelHeading??0))),this.speed/radii],previous=this.previousOmegas??omegas,alphas=omegas.map((v,i)=>(v-previous[i])/dt);this.previousOmegas=omegas;
       for(const b of this.beads){
         const omega=omegas[b.axle],alpha=alphas[b.axle],d=b.axis,q=b.a.map((v,i)=>v+d[i]*b.s),worldDirection=world.beadDirection?.(b)??[d[0],d[1]*Math.cos(this.wheel)-d[2]*Math.sin(this.wheel),d[1]*Math.sin(this.wheel)+d[2]*Math.cos(this.wheel)];
         const centrifugal=omega*omega*(q[1]*d[1]+q[2]*d[2]),euler=-alpha*(-q[2]*d[1]+q[1]*d[2]),gravity=-9.81*worldDirection[1];
@@ -165,7 +169,6 @@
         b.r=Math.hypot(q[1],q[2]);b.force={gravity,centrifugal,euler,omega};b.lastDelta=b.s-before;
       }
       for(let pass=0;pass<3;pass++)for(const [a,b]of this.beadPairs){const pa=a.a.map((v,k)=>v+a.axis[k]*a.s),pb=b.a.map((v,k)=>v+b.axis[k]*b.s),delta=pa.map((v,k)=>v-pb[k]),distance=Math.hypot(...delta),size=a.radius+b.radius;if(distance>=size||distance<1e-8)continue;const n=delta.map(x=>x/distance),da=n.reduce((s,v,k)=>s+v*a.axis[k],0),db=n.reduce((s,v,k)=>s+v*b.axis[k],0),den=da*da+db*db;if(den<.00001)continue;const correction=(size-distance)/den;a.s=clamp(a.s+da*correction,a.min,a.max);b.s=clamp(b.s-db*correction,b.min,b.max);const speed=a.v*da-b.v*db;if(speed<0){const impulse=-speed*1.05/den;a.v+=impulse*da;b.v-=impulse*db;}}
-      world.contact?.();
     }
     drain(){return this.events.splice(0);}
     feet(){

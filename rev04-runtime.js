@@ -18,7 +18,7 @@ P.riderFrame=function(){
  for(const arm of frame.arms){
   const side=arm.side,tag=side>0?"left":"right",mapped=s.brakeMapping?.[tag]??(side>0?"front":"rear"),lever=tag+"_lever";
   arm.leverTargets=[[side*.014,-.0019,.020],[side*.034,-.0089,.034]].map(q=>relative(this.riderRootMatrix(),point(this.partMatrix(lever),q)));
-  const button=ValleyBlenderModels.bicycle_button.source.at,buttonTop=[button[0],button[1]+.00801-.005*(s.buttonDepth??0)+.0032,button[2]],horn=M.hornContact(this);
+  const button=ValleyBlenderModels.bicycle_button.source.at,buttonTop=[button[0],button[1]+.00801-.005*(s.buttonDepth??0)+.0075,button[2]],horn=M.hornContact(this);
   arm.controls={brake:s[mapped+"BrakeInput"]??s.brake,siren:s.thumbProgress??0,horn:s.hornPressure??0,...(side<0?{buttonTarget:this.riderSteered(buttonTop)}:{hornTarget:this.riderSteered(horn)})};
  }
  this.__riderFrame=frame;return frame;
