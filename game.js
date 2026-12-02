@@ -1563,6 +1563,7 @@
   }
 
   function selectLauncher(next) {
+    if(Valley.weaponStance07?.doorBusy(hands,avatar))return;
     if(handToss || (hands.busy && hands.action.kind!=="grab") || (!pendingDraw && equipped===next && !player.holstered)) return;
     if(!next.prop.picked) {
       show("PICK UP THE "+propNames[next.prop.kind]+" FIRST");
@@ -1755,9 +1756,13 @@
     stepDistance=0;
   }
 
+  function interactionCamera07(aspect=canvas.width/Math.max(1,canvas.height)) {
+    return avatar?.canonical&&avatar.thirdPerson&&!bicycle?.riding?physicalWeaponView06(aspect):currentCamera(aspect);
+  }
+
   function fixtureTarget(cam) {
     if(death || knockdown || player.seat || player.swim.active || handToss || inspection || refill || supply || pendingDraw) return null;
-    return lodging.target(map.road,cam);
+    return lodging.target(map.road,avatar?.canonical&&avatar.thirdPerson?interactionCamera07():cam);
   }
 
   function fixtureAction(item) {
@@ -1788,7 +1793,7 @@
 
   function updateInterior(dt) {
     if(doorHold) {
-      if(!keys.has("KeyE") || fixtureTarget(look())!==doorHold.item) {
+      if(!keys.has("KeyE") || fixtureTarget(look())!==doorHold.item || (hands.action?.longGun07&&!Valley.weaponStance07.canUseDoor(avatar,doorHold.item,interactionCamera07(),toy.support))) {
         hands.cancelUse(doorHold.item);
         doorHold=null;
       }
@@ -1863,6 +1868,7 @@
       if(waterAction06.message)show(waterAction06.message);
       return;
     }
+    if(Valley.weaponStance07?.doorBusy(hands,avatar)&&["KeyR","KeyM","KeyC","Digit1","Digit2","Digit3","Numpad1","Numpad2","Numpad3"].includes(e.code)){e.preventDefault();return;}
     if(e.code==="KeyV"&&!e.repeat){avatar.thirdPerson=!avatar.thirdPerson;return;}
     if(e.code==="KeyG"&&!e.repeat){avatar.perform("wave");return;}
     if(e.code==="KeyF" && bicycle && (bicycle.riding || bicycle.near(player))) {
@@ -1940,9 +1946,12 @@
         else if(e.code==="KeyT") requestToss();
         else if(!handToss && !hands.busy) {
           keys.add("KeyE");
-          const cam=look(), item=fixtureTarget(cam);
+          const cam=interactionCamera07(), item=fixtureTarget(cam);
           const launcherVisible=player.ownsLauncher && stowAmount<.97;
-          const animating=item && (!launcherVisible || equipped===pistolGear) && hands.use(item,cam,player.carried,launcherVisible);
+          const longGunDoor07=launcherVisible&&item?.kind==="door"&&(equipped===rifleGear||equipped===spiralGear);
+          if(longGunDoor07&&!Valley.weaponStance07.canUseDoor(avatar,item,cam,toy.support)){show("MOVE CLOSER TO THE DOOR HANDLE");return;}
+          const animating=item && (!launcherVisible || equipped===pistolGear || longGunDoor07) && hands.use(item,cam,player.carried,launcherVisible);
+          if(animating&&longGunDoor07){hands.action.longGun07=equipped===rifleGear?"rifle":"smg";hands.action.weaponFrom07=hands.weaponRest07?.slice();stopLauncher();}
           if(item?.kind==="door") doorHold={item,time:0};
           else if(item && (!animating || item.kind==="burner")) fixtureAction(item);
           else if(!item) chairAction();
@@ -1978,6 +1987,7 @@
       e.preventDefault();
       return;
     }
+    if(Valley.weaponStance07?.doorBusy(hands,avatar)){e.preventDefault();return;}
     if(equipped===rifleGear && refill && (e.button===0 || e.button===2)) {
       e.preventDefault();
       closeRifleReload(e.button===2);
@@ -3693,8 +3703,8 @@
       blastQueue.length=0;
     }
     if(!death && !knockdown && !bicycle?.riding) {
-      const cam=currentCamera(aspect);
-      hands.update(dt,{world:map,cam,player,keys,time:sceneTime,ripples:packRipples(),swing:throwSwing(),hand:toy.support,
+      const cam=interactionCamera07(aspect);
+      hands.update(dt,{world:map,cam,player,keys,time:sceneTime,ripples:packRipples(),swing:throwSwing(),hand:toy.support,avatar07:avatar,
         take:takeProp,place:finishPlacement,use:fixtureAction,miss:()=>show("NEED ROOM TO SET DOWN")});
       updateToss(dt,aspect);
     }
@@ -3810,6 +3820,7 @@
         drift?.[0]??0,drift?.[1]??0,drift?.[2]??0,drift ? 1 : p.mist ? 2 : 0);
     }
     if(bicycle?.pendingMount05){if(!bicycle.near(player)||bicycle.ragdoll&&!bicycle.ragdoll.done||death||knockdown)bicycle.pendingMount05=false;else if(Math.hypot(player.vx,player.vz)<.0002&&(avatar?.speed??0)<.0002){bicycle.pendingMount05=false;bicycle.mount(player);}}
+    if(avatar){avatar.weaponKind05=equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol";avatar.weaponAim05=aimAmount;avatar.weaponBusy07=Boolean(refill||inspection||pendingDraw||handToss||death||knockdown);avatar.weaponDoorUse07=!!hands.action?.longGun07;}
     avatar?.update(playing?dt:0,player,bicycle,knockdown||bicycle?.ragdoll?.age<3.2);
     const cam = currentCamera(aspect), pose = currentPose();
     fire.scorchVisuals(map.road.interior,cam,glass);
@@ -3822,6 +3833,7 @@
     const held=bicycle?.riding || bicycle?.ragdoll?.age<3.2 ? {opaque:[]} : knockdown ? {opaque:launcher.struggle(toy,Math.min(knockdown.age,(knockdown.landedAt??Infinity)+.37),true)}
       : player.ownsLauncher && stowAmount<.97 ? equipped.model.assemble(toy,pose,mounted,cycle,refill,player.swim,motor,motorPress,inspection,aimAmount)
         : death || handToss || player.carried ? {opaque:[]} : launcher.swimmingHands(toy,player.swim);
+    if(avatar.canonical){const left07=held.opaque.find(part=>part.palette&&part.handSide===-1);if(left07){const view07=avatar.thirdPerson?physicalWeaponView06(aspect):cam;hands.weaponRest07=multiply(view07.toWorld,left07.matrix??transform([0,0,0]));}}
     if(hands.useSide && !death && !knockdown) held.opaque=held.opaque.filter(part=>part.handSide!==hands.useSide);
     if(!death && !knockdown && !player.swim.active && !refill && !inspection && !motor?.switching && !handToss) {
       hands.poseHeldArms(held.opaque,cam.frustum[1],aimAmount);
@@ -3844,6 +3856,7 @@
           if(avatar.weaponArms&&bicycle.riding){worldHeld=interactionParts.filter(part=>part.palette);avatar.weaponWrists={};for(const part of worldHeld)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);}
       else if(avatar.weaponArms){const bodyView=physicalWeaponView06(aspect);
            worldHeld=held.opaque.filter(part=>part.mesh!==toy.weaponSupport.sleeve&&part.mesh!==toy.support.sleeve).map(part=>({...part,matrix:multiply(bodyView.toWorld,part.matrix??transform([0,0,0]))}));
+       worldHeld.push(...interactionParts);
        avatar.weaponWrists={};for(const part of worldHeld)if(part.palette)avatar.weaponWrists[part.handSide??-1]=point(part.matrix,toy.weaponSupport.anchors.wrist);
            if(held.glass?.mesh)glass.push({...held.glass,matrix:multiply(bodyView.toWorld,held.glass.matrix??transform([0,0,0]))});
        else if(Array.isArray(held.glass))glass.push(...held.glass.map(part=>({...part,matrix:multiply(bodyView.toWorld,part.matrix??transform([0,0,0]))})));}
@@ -3889,6 +3902,7 @@
           marbleMagazine(){const p=spiral.magazineParts(toy.spiral,transform([0,0,0]),spiralGear.loaded);return {selected:equipped===spiralGear,ammo:spiralGear.loaded.cars.length,total:spiralGear.loaded.cars.length+spiralGear.spares.reduce((n,m)=>n+m.cars.length,0),cores:p.opaque.filter(r=>r.ammoKind==="marble").length,shells:p.glassParts.length};},
           boundaryState(){return {active:combatBoundary.active,seconds:combatBoundary.seconds,elapsed:combatBoundary.elapsed,health:player.health,hidden:combatWarning.hidden};},
           warp(x,z){const y=terrain.height(x,z);Object.assign(player,{x,z,feet:y,viewBase:y,ground:y,vx:0,vy:0,vz:0});},
+          poseInput07(){return{hands,doorHold,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",pose:avatar.weaponPose07};},
           weaponState(){return {aim,aimAmount,stowAmount,pendingDraw:!!pendingDraw,female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},
           rewind(){if(bicycle.riding)bicycle.sim.dismount();player.health=0;startRewind();},
           rewindState(){return {phase:death?.phase??null,age:death?.age??0,health:player.health,duration:audio.rewindDuration,playing:audio.rewindPlaying,complete:audio.rewindComplete,rate:audio.rewindPlayback?.source?.playbackRate.value??1,loop:audio.rewindPlayback?.source?.loop??false};},

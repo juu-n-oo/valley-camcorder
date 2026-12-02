@@ -191,10 +191,10 @@
     return handPose(at,plus(times(normal,-1),times(up,-.16)),up,contact.side,palmContact);
   }
 
-  function fixtureHand(hand,item,contact,side) {
+  function fixtureHand(hand,item,contact,side,native07=false) {
     const {at,normal,up,pointing}=Valley.lodging.gripPose(item,contact);
     const index=hand.fingers[0], pin=pointing ? plus(index.root,index.tip) : palmContact;
-    return handPose(at,plus(times(normal,-1),times(up,-.10)),up,side,pin,.91);
+    return handPose(at,plus(times(normal,-1),times(up,-.10)),up,side,pin,native07?1:.91);
   }
 
   function handBlend(from,to,side,t,raise=0) {
@@ -305,6 +305,7 @@
       this.grip=null;
       this.matrix=null;
       this.clearance=[0,0];
+      this.weaponRest07=null;
     }
 
     get busy() {return this.action!==null;}
@@ -391,7 +392,7 @@
       this.action=null;
     }
 
-    update(dt,{world,cam,player,keys,time,ripples,swing,take,place,use,miss,hand}) {
+    update(dt,{world,cam,player,keys,time,ripples,swing,take,place,use,miss,hand,avatar07}) {
       const action=this.action;
       if(action?.kind==="lower") action.rest=Valley.props.placement(world,action.prop,action.plan,time,ripples);
       this.motion.advance(dt,player,dt=>{
@@ -437,9 +438,10 @@
           const inView=toView(cam,at)[2]<-.053 && Math.hypot(...minus(cam.at,at))<2.65;
           const done=started!==null && arrived && age-started>=.12 && !item.ignition
             && (item.value===Number(item.on) || age-started>.80);
-          if(action.cancelled || !inView || item.broken || done || (started===null && item.kind==="door" && !keys.has("KeyE"))) {
-            const pose=this.usePose(action,cam,hand);
-            this.action={kind:"release",poses:[pose],fixtureSide:side,age:0,duration:.25};
+          const outOfReach07=action.longGun07&&!Valley.weaponStance07.canUseDoor(avatar07,item,cam,hand);
+          if(action.cancelled || !inView || outOfReach07 || item.broken || done || (started===null && item.kind==="door" && !keys.has("KeyE"))) {
+            const pose=action.longGun07&&action.lastPose07?action.lastPose07:this.usePose(action,cam,hand);
+            this.action={kind:"release",poses:[pose],fixtureSide:side,longGun07:action.longGun07,weaponFrom07:action.weaponFrom07,age:0,duration:.25};
           } else if(started===null && item.kind!=="door" && arrived) {
             use(item);
           }
@@ -494,10 +496,10 @@
 
     usePose(action,cam,hand) {
       const {item,face,side,duration}=action, t=ease(this.age/duration);
-      const target=fixtureHand(hand,item,face,side);
+      const target=fixtureHand(hand,item,face,side,!!action.longGun07);
       const pointing=Boolean(item.grip.pointing);
       const motion=this.motion.sample(), close=smooth(.35,.90,t);
-      return {side,matrix:handBlend(freeHand(cam,side,motion),target,side,t,arc(t)*.055),
+      return {side,matrix:handBlend(action.weaponFrom07??freeHand(cam,side,motion),target,side,t,arc(t)*.055),
         fingers:blendFingers(idleFingers(motion,side),
           {curl:pointing ? .43 : .36,pinch:pointing ? .17 : .32,splay:.81,extension:Number(pointing)},close),
         grip:mix(mix(.24,.55,motion.run),pointing ? .78 : .95,close)};
@@ -520,13 +522,13 @@
       if(action?.kind==="reach" && this.age>=action.delay) {
         for(const pose of this.reachHands(action,cam)) hands.set(pose.side,pose);
       } else if(action?.kind==="use") {
-        hands.set(action.side,this.usePose(action,cam,toy.support));
+        const pose07=this.usePose(action,cam,toy.support);if(action.longGun07)action.lastPose07=pose07;hands.set(action.side,pose07);
       } else if(action?.kind==="release") {
         const t=ease(this.age/action.duration);
         const open=smooth(0,.56,t);
         for(const pose of action.poses) {
           hands.set(pose.side,{...pose,
-            matrix:handBlend(pose.matrix,freeHand(cam,pose.side,motion),pose.side,t,.045*arc(t)),
+            matrix:handBlend(pose.matrix,action.longGun07?(this.weaponRest07??action.weaponFrom07??freeHand(cam,pose.side,motion)):freeHand(cam,pose.side,motion),pose.side,t,.045*arc(t)),
             grip:mix(pose.grip,mix(.24,.55,motion.run),open),
             fingers:blendFingers(pose.fingers,idleFingers(motion,pose.side),open)});
         }
