@@ -66,7 +66,7 @@
    const managedWade06=!!(p.tow06||p.waterRecover06)&&!p.swim.active,duckTarget06=managedWade06?this.wadeTow06:Number(!p.prone&&!p.seat&&p.eyeHeight<1.3);this.duck+=(duckTarget06-this.duck)*a;
    this.seat+=(Number(!!p.seat)-this.seat)*a;this.speed=speed;
    Valley.weaponStance07?.update(this,p,bike,fall,this.dt);
-   const weaponStanceTarget06=Number(!!p.ownsLauncher&&!p.holstered&&!p.carried&&!p.swim.active&&!bike?.riding&&(!p.prone||(this.weaponPose07?.prone??0)>.001));this.weaponStance06=(this.weaponStance06??0)+(weaponStanceTarget06-(this.weaponStance06??0))*(1-Math.exp(-this.dt*12));this.weaponTorsoYaw06=(this.weaponTorsoYaw06??.65)+((Valley.weaponStance07?.torsoYaw(this)??(.65+(this.weaponKind05==="rifle"?.38*Valley.smooth(.2,.995,this.weaponAim05??0):0)))-(this.weaponTorsoYaw06??.65))*(1-Math.exp(-this.dt*12));this.reloadLook06=(this.reloadLook06??0)+(((this.weaponKind05==="rifle"?Valley.rifle?.lookDown06:0)??0)-(this.reloadLook06??0))*(1-Math.exp(-this.dt*12));
+   const weaponStanceTarget06=Number(!!p.ownsLauncher&&!p.holstered&&!p.carried&&!p.swim.active&&!bike?.riding&&(!p.prone||(this.weaponPose07?.prone??0)>.001||(Valley.pistolStance08?.floorWeight(this)??0)>.001));this.weaponStance06=(this.weaponStance06??0)+(weaponStanceTarget06-(this.weaponStance06??0))*(1-Math.exp(-this.dt*12));this.weaponTorsoYaw06=(this.weaponTorsoYaw06??.65)+((Valley.weaponStance07?.torsoYaw(this)??(.65+(this.weaponKind05==="rifle"?.38*Valley.smooth(.2,.995,this.weaponAim05??0):0)))-(this.weaponTorsoYaw06??.65))*(1-Math.exp(-this.dt*12));this.reloadLook06=(this.reloadLook06??0)+(((this.weaponKind05==="rifle"?Valley.rifle?.lookDown06:0)??0)-(this.reloadLook06??0))*(1-Math.exp(-this.dt*12));
    this.pose=p.swim.active?"swim":p.prone?(speed>.1?"crawl":"prone"):p.seat?"seated":this.duck>.5?(speed>.1?"crouch_walk":"crouched"):speed>3.2?"run":speed>.1?"walk":"standing";
    if(p.health<this.health)this.say("hurt");this.health=p.health;
    this.hair=Math.sin(this.age*2.8)*speed*.014;
@@ -95,11 +95,12 @@
    if(!probe)return finish06();
    let held;Valley.weaponPoseProbe05=true;
    try{held=probe(m);}finally{Valley.weaponPoseProbe05=false;}
+   if(kind==="pistol")Valley.pistolStance08?.addSupport(this,held);
    const unique=new Map();
    for(const h of held.opaque)if(h.palette&&h.handSide!==undefined)unique.set(h.handSide,h);
    const local=q=>{const d=minus(q,cam.at);return [0,4,8].map(i=>dot(d,[cam.toWorld[i],cam.toWorld[i+1],cam.toWorld[i+2]]));};
    const desired=[m[12],m[13],m[14]],radius=S.upperArm+S.forearm-.004;
-   const constraints=[...unique].filter(([side])=>side!==-1||!this.weaponDoorUse07).map(([side,h])=>({side,center:minus(local(this.shoulderWorld(side)),minus(point(h.matrix,[0,0,0]),desired))}));
+   const constraints=[...unique].filter(([side])=>side!==-1||(!this.weaponDoorUse07&&!Valley.pistolStance08?.oneHand(this))).map(([side,h])=>({side,center:minus(local(this.shoulderWorld(side)),minus(point(h.matrix,[0,0,0]),desired))}));
    let fitted=desired.slice();
    for(let pass=0;pass<32;pass++){let error=0;
     for(const c of constraints){const delta=minus(fitted,c.center),d=Math.hypot(...delta);error=Math.max(error,d-radius);
@@ -190,6 +191,7 @@
    if(cycling){mats[0]=Valley.cycleAnatomy.toCharacter(cycle.pelvisMatrix);mats[15]=Valley.cycleAnatomy.toCharacter(cycle.spineMatrix);mats[1]=Valley.cycleAnatomy.toCharacter(cycle.chestMatrix);mats[16]=Valley.cycleAnatomy.toCharacter(cycle.neckMatrix);}
    if(!cycling){const upper07=Valley.weaponStance07?.upperBody(this,hip,turn,mats);if(upper07){torso=upper07.torso;turn=upper07.turn;}}
    mats[31]=cycling?multiply(mats[0],transform(minus(rest[31],rest[0]))):transform(plus(hip,[0,.10*clamp(this.duck+this.seat*.8,0,1)*(1-this.prone),0]),-90*this.prone*rad);
+   if(!cycling)Valley.pistolStance08?.pelvisDetail(this,mats);
    const head=point(torso,minus(rest[2],rest[0])),headTurn=multiply(turn,transform([0,0,0],((Valley.weaponStance07?.headProne(this,p.swim.active)??((p.swim.active?90:72)*this.prone))+8*this.duck+26*(this.wadeTow06??0)*(1-this.prone))*rad+(cycling?0:clamp(p.pitch??0,-.65,.65)-(this.reloadLook06??0)+((2+run*6)*travel*(1-this.duck)*(1-this.seat)*(1-this.prone))*rad),(cycling?0:(this.weaponTorsoYaw06??.65)*(this.weaponStance06??0))));
    mats[2]=cycling?Valley.cycleAnatomy.toCharacter(cycle.headMatrix):multiply(transform(head),headTurn);
    if(!cycling&&Valley.neck06){const neckAt=point(torso,minus(rest[16],rest[0])),look=Valley.neck06.angles(multiply(invRot(turn),headTurn)),fit=aimNeck06(Valley.neck06.frame(turn,neckAt,minus(rest[2],rest[16]),look),minus(rest[2],rest[16]),this.weaponKind05==="rifle"?(this.weaponAim05??0):0);mats[16]=fit.neck;mats[2]=fit.head;this.neckAngles06=fit.angles;}
@@ -208,13 +210,13 @@
     const cycleArm=cycling?cycle.arms.find(a=>(a.side>0)===left):null;
     ankle=cycling?plus(Valley.cycleAnatomy.flipped(cycleArm.shoe),[0,S.ankleOffset,0]):this.__freeFeet05?this.__freeFeet05[side].ankle.slice():this.planted(side,ankle,stance,p,root,a,front);
     let footPitch=foot.pitch*travel,footRoll=0;if(this.__freeFeet05){ankle=this.__freeFeet05[side].ankle.slice();footPitch=this.__freeFeet05[side].pitch;footRoll=this.__freeFeet05[side].roll;}
-    if(!cycling&&((this.weaponPose07?.kneel??0)+(this.weaponPose07?.prone??0))>1e-5){const fp07=Valley.weaponStance07.leg(this,side,ankle,footPitch);ankle=fp07.at;footPitch=fp07.pitch;}
-    const h=plus(hip,minus(rest[t],rest[0]));if(!cycling)ankle=reach(h,ankle,S.thigh+S.shin+(speed<.12&&this.prone<.1&&this.duck<.1&&this.seat<.1?.0019:0));
+    if(!cycling&&((this.weaponPose07?.kneel??0)+(this.weaponPose07?.prone??0)+(this.pistolPose08?.kneel??0)+(Valley.pistolStance08?.floorWeight(this)??0))>1e-5){const fp07=Valley.weaponStance07.leg(this,side,ankle,footPitch);ankle=fp07.at;footPitch=fp07.pitch;footRoll=fp07.roll??footRoll;}
+    const h=Valley.pistolStance08?.legHip(this,side,hip,mats[0])??plus(hip,minus(rest[t],rest[0]));if(!cycling)ankle=reach(h,ankle,S.thigh+S.shin+(speed<.12&&this.prone<.1&&this.duck<.1&&this.seat<.1?.0019:0));
     const k=cycling?Valley.cycleAnatomy.flipped(cycleArm.knee):knee(h,ankle,Valley.weaponStance07?.kneePole(this,side,h,ankle,unit(lerp([side*.06,0,-1],[0,-1,0],this.prone)))??unit(lerp([side*.06,0,-1],[0,-1,0],this.prone)),S.thigh,S.shin);
     mats[t]=span(h,k,rest[t],rest[t+1]);mats[t+1]=span(k,ankle,rest[t+1],rest[fi]);mats[fi]=transform(ankle,-90*this.prone*rad);
     if(!cycling&&this.prone<.1&&this.duck<.1&&this.seat<.1){mats[fi]=transform(ankle,footPitch,0,footRoll);}
 
-    if(!cycling&&((this.weaponPose07?.kneel??0)+(this.weaponPose07?.prone??0))>1e-5)mats[fi]=transform(ankle,footPitch,0,footRoll);
+    if(!cycling&&((this.weaponPose07?.kneel??0)+(this.weaponPose07?.prone??0)+(this.pistolPose08?.kneel??0)+(Valley.pistolStance08?.floorWeight(this)??0))>1e-5)mats[fi]=transform(ankle,footPitch,0,footRoll);
     if(cycling){const q=Valley.cycleAnatomy.toCharacter(cycleArm.shoeMatrix).slice();q.set(ankle,12);mats[fi]=q;}
     mats[fi+2]=multiply(mats[fi],transform(minus(rest[fi+2],rest[fi])));
     mats[left?29:30]=span(k,plus(k,unit(plus(unit(minus(k,h)),unit(minus(ankle,k))))),rest[t+1],
@@ -228,6 +230,7 @@
     wrist=lerp(wrist,[side*.13,seatY+.05,-.23],this.seat);
     wrist=lerp(wrist,[side*.16,.065,-.72-Math.cos(a)*.025*travel],this.prone);
     if(p.swim.active&&!cycling){const swimPhase=(p.swim.phase??this.age*2)+(side<0?0:Math.PI),extension=.5-.5*Math.cos(swimPhase),recovery=Math.max(0,Math.sin(swimPhase));wrist=plus(shoulder,[side*(.10+.025*Math.sin(swimPhase)),-.14+.12*recovery,-.16-.15*extension]);}
+    if(!cycling)wrist=Valley.pistolStance08?.freeWrist(this,side,wrist,torso,mats)??wrist;
     const waterArm06=!cycling?Valley.waterRuntime06?.armControl(bike,p,side):null;let waterHandFrame06=null,external=this.weaponWrists?.[side];if(waterArm06){const worldWrist=point(waterArm06.frame,[0,0,0]),d=minus(worldWrist,point(root,[0,0,0])),local=[0,4,8].map(i=>dot(d,[root[i],root[i+1],root[i+2]]));wrist=lerp(wrist,local,waterArm06.amount);external=point(root,wrist);}
     const waving=!external&&side>0&&(this.reviewGesture??(this.actionUntil>this.age?this.actionGesture:"idle"))==="wave";
     if(waving)wrist=plus(shoulder,[.08,.28,-.12]);
@@ -241,7 +244,8 @@
      plus(rest[u+1],unit(plus(unit(minus(rest[u+1],rest[u])),unit(minus(rw,rest[u+1]))))));
     mats[left?23:24]=span(lerp(elbow,wrist,.5),wrist,rest[left?23:24],rw);
     if(!external&&!cycling){
-     const matrix=Valley.weaponHands.pose(root,{canonical:true,anchors:{palm:[0,0,0]}},side,wrist,unit(lerp(unit(minus(wrist,elbow)),[0,-.12,-1],Math.max(this.prone,run*.90))),unit(lerp(waving?[0,0,-1]:[side,.05,-.10],[0,-1,0],this.prone)));
+     let matrix=Valley.weaponHands.pose(root,{canonical:true,anchors:{palm:[0,0,0]}},side,wrist,unit(lerp(unit(minus(wrist,elbow)),[0,-.12,-1],Math.max(this.prone,run*.90))),unit(lerp(waving?[0,0,-1]:[side,.05,-.10],[0,-1,0],this.prone)));
+     matrix=Valley.pistolStance08?.freeFrame(this,root,side,wrist,matrix)??matrix;
      // Canonical palm is +local Y, thumb is +local Z. Mirror the left/right basis once.
      const palmNormal=direction(invRot(root),direction(matrix,[0,1,0]));
      mats[u]=spanRoll06(shoulder,elbow,rest[u],rest[u+1],[-side,0,0],palmNormal,.28);

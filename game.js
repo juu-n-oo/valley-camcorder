@@ -1428,7 +1428,7 @@
           if (document.fullscreenElement) await document.exitFullscreen();
           return;
         }
-        await navigator.keyboard.lock([...heldKeys,"KeyC","KeyZ","KeyR","KeyM","KeyH","KeyE","KeyT","KeyF","Space",
+        await navigator.keyboard.lock([...heldKeys,"KeyC","KeyZ","KeyX","KeyR","KeyM","KeyH","KeyE","KeyT","KeyF","Space",
           "Digit1","Digit2","Digit3","Numpad1","Numpad2","Numpad3"]);
         if (!playing) navigator.keyboard.unlock();
       }).catch(() => {});
@@ -1899,6 +1899,11 @@
     } else if (e.code === "KeyC") {
       e.preventDefault();
       if(!e.repeat) inspectLauncher();
+    } else if (e.code === "KeyX") {
+      e.preventDefault();
+      if(e.repeat||equipped!==pistolGear||!player.ownsLauncher||player.holstered||player.seat||player.carried||player.swim.active||hands.busy||pendingDraw||refill||inspection)return;
+      if(player.prone){const modes=["prone","side","supine"],i=modes.indexOf(player.pistolFloor08??"prone");player.pistolFloor08=modes[(i+1)%modes.length];show("PISTOL · "+({prone:"PRONE",side:"SIDE LYING",supine:"SUPINE"}[player.pistolFloor08]));}
+      else{player.pistolOneHand08=!player.pistolOneHand08;show("PISTOL · "+(player.pistolOneHand08?"ONE HAND":"TWO HANDS"));}
     } else if (e.code === "Space") {
       e.preventDefault();
       if (!e.repeat && !player.swim.active && player.grounded && !player.carried && posture() === postures.standing) {
@@ -1913,7 +1918,7 @@
         swim.diving=!swim.diving;
         swim.targetDepth=swim.diving ? Math.max(.77,swim.depth) : 0;
         swim.vertical=0;
-      } else if(!player.seat && !player.carried) player.prone=!player.prone;
+      } else if(!player.seat && !player.carried){if(!player.prone)player.pistolFloor08="prone";player.prone=!player.prone;}
     } else if (/^(Digit|Numpad)[123]$/.test(e.code)) {
       e.preventDefault();
       if(!e.repeat) selectLauncher(launchers[Number(e.code.at(-1))-1]);
@@ -2354,7 +2359,7 @@
     const run = !player.carried && !swim.active && pose === postures.standing && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
     const baseSpeed = swim.active ? (swim.diving ? 2.13 : 2.47) : (run ? 5.05 : pose.speed)*(player.wet ? .64 : 1);
     const towSpeed06=player.tow06?(player.tow06.amount<.95?0:.46/(1+(player.tow06.tension/35)**2)):1;
-    const speed = baseSpeed*towSpeed06*(player.carried ? (player.carried.kind==="table" ? .66 : .79) : aim && !refill && !inspection ? .79 : 1);
+    const speed = baseSpeed*(Valley.pistolStance08?.floorLocked(player,avatar)?0:1)*towSpeed06*(player.carried ? (player.carried.kind==="table" ? .66 : .79) : aim && !refill && !inspection ? .79 : 1);
     const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const control = swim.active ? 8.1 : player.grounded ? 13.5 : (forward || side) ? 4.7 : 0;
     const damp = 1-Math.exp(-dt*control);
@@ -3741,6 +3746,7 @@
   }
 
   function frame(now) {
+    Valley.renderCache08?.begin();
     const wall = frameAt ? (now-frameAt)/1000 : 0;
     const dt = Math.min(.09,wall);
     frameAt = now;
@@ -3834,6 +3840,7 @@
       : player.ownsLauncher && stowAmount<.97 ? equipped.model.assemble(toy,pose,mounted,cycle,refill,player.swim,motor,motorPress,inspection,aimAmount)
         : death || handToss || player.carried ? {opaque:[]} : launcher.swimmingHands(toy,player.swim);
     if(avatar.canonical){const left07=held.opaque.find(part=>part.palette&&part.handSide===-1);if(left07){const view07=avatar.thirdPerson?physicalWeaponView06(aspect):cam;hands.weaponRest07=multiply(view07.toWorld,left07.matrix??transform([0,0,0]));}}
+    if(avatar.canonical)Valley.pistolStance08?.prepareHeld(avatar,held,avatar.thirdPerson?physicalWeaponView06(aspect):cam);
     if(hands.useSide && !death && !knockdown) held.opaque=held.opaque.filter(part=>part.handSide!==hands.useSide);
     if(!death && !knockdown && !player.swim.active && !refill && !inspection && !motor?.switching && !handToss) {
       hands.poseHeldArms(held.opaque,cam.frustum[1],aimAmount);
@@ -3902,6 +3909,7 @@
           marbleMagazine(){const p=spiral.magazineParts(toy.spiral,transform([0,0,0]),spiralGear.loaded);return {selected:equipped===spiralGear,ammo:spiralGear.loaded.cars.length,total:spiralGear.loaded.cars.length+spiralGear.spares.reduce((n,m)=>n+m.cars.length,0),cores:p.opaque.filter(r=>r.ammoKind==="marble").length,shells:p.glassParts.length};},
           boundaryState(){return {active:combatBoundary.active,seconds:combatBoundary.seconds,elapsed:combatBoundary.elapsed,health:player.health,hidden:combatWarning.hidden};},
           warp(x,z){const y=terrain.height(x,z);Object.assign(player,{x,z,feet:y,viewBase:y,ground:y,vx:0,vy:0,vz:0});},
+          pistolPose08(){return{state:avatar.pistolPose08,oneHand:!!player.pistolOneHand08,floor:player.pistolFloor08??"prone"};},
           poseInput07(){return{hands,doorHold,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",pose:avatar.weaponPose07};},
           weaponState(){return {aim,aimAmount,stowAmount,pendingDraw:!!pendingDraw,female:!!toy.weaponSupport?.female,kind:equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol",ammo:equipped.loaded.cars.length,phase:refill?.phase??(refill?"reload":null),health:player.health};},
           rewind(){if(bicycle.riding)bicycle.sim.dismount();player.health=0;startRewind();},
