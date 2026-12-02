@@ -4,8 +4,8 @@ const V=Valley,N=V.Najin.prototype,root=N.root,render=N.render,camera=N.camera,E
 const fall=b=>b?.ragdoll?.canonical&&!b.ragdoll.done;
 N.root=function(p,b){const m=root.call(this,p,b);if(!b?.riding&&!fall(b)&&this.__waterRootActive06&&Number.isFinite(this.__waterRootY06))m[13]=this.__waterRootY06;return m;};
 function groundLift(a,p,b,y){
- const source=globalThis.NajinNativeHulls05;if(!source||!b)return 0;const r=V.transform([p.x,y,p.z],0,-p.yaw),contact=V.bicycleContact.install(b);let lift=0;
- for(const group of source.groups){const bone=a.bodyMats[group.bone];if(!bone)continue;for(const q of group.points){const world=V.point(r,V.point(bone,q)),floor=contact.ground(world[0],world[2],world[1]+.03),depth=floor+.003-world[1];if(depth>lift)lift=depth;}}
+ const source=typeof NajinNativeHulls05!=="undefined"?NajinNativeHulls05:globalThis.NajinNativeHulls05;if(!source||!b)return 0; const r=V.transform([p.x,y,p.z],0,-p.yaw),contact=V.bicycleContact.install(b),stamp=[a.age,b.sim.time,p.x,p.z,p.yaw,y].join("|");let cache=a.__waterLiftCache08;if(!cache||cache.stamp!==stamp||cache.world!==b.world)cache=a.__waterLiftCache08={stamp,world:b.world,groups:new Map()};let lift=0;
+ for(const group of source.groups){const bone=a.bodyMats[group.bone];if(!bone)continue;const key=Array.from(bone).join("|"),saved=cache.groups.get(group);if(saved?.key===key){lift=Math.max(lift,saved.lift);continue;}let partLift=0;for(const q of group.points){const world=V.point(r,V.point(bone,q)),floor=contact.ground(world[0],world[2],world[1]+.03),depth=floor+.003-world[1];a.waterGroundQueries08=(a.waterGroundQueries08??0)+1;if(depth>partLift)partLift=depth;}cache.groups.set(group,{key,lift:partLift});lift=Math.max(lift,partLift);}
  return lift;
 }
 function capture(a,p,b){const h=a.bodyMats?.[2];if(h)a.__physicalEyeWorld06=V.point(V.multiply(a.root(p,b),h),EYE);}
