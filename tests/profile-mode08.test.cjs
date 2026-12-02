@@ -1,0 +1,5 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path"),source=fs.readFileSync(path.resolve(__dirname,"../profile05.js"),"utf8");
+test("normal play does not install profiling wrappers or GPU timers",()=>{const c={window:{},location:{search:""},URLSearchParams};vm.runInNewContext(source,c);assert.equal(c.window.ZulyPerf,undefined);});
+test("review can explicitly disable instrumentation for production-equivalent samples",()=>{const c={window:{},location:{search:"?rev05QA=1&profile=0"},URLSearchParams};vm.runInNewContext(source,c);assert.equal(c.window.ZulyPerf,undefined);});
+test("review and explicit profile mode retain the existing diagnostic API",()=>{const {ctx}=require("./helpers/rev05-fixture.cjs");ctx.URLSearchParams=URLSearchParams;ctx.requestAnimationFrame=()=>1;for(const search of["?rev05QA=1","?profile=1"]){ctx.location={search};vm.runInContext(source,ctx);assert.equal(ctx.ZulyPerf.enabled,true);assert.equal(typeof ctx.ZulyPerf.summary,"function");}});
