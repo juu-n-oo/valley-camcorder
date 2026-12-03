@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs"),vm=require("node:vm"),core=require("./rev05-fixture.cjs"),{V,ctx,root,fixture,renderer,dist,recipe}=core;
 const oldRoad=V.roadview;V.roadLayout??={};vm.runInContext(fs.readFileSync(root+"/roadview.js","utf8"),ctx,{filename:"roadview.js"});const Road=V.roadview;V.roadview=oldRoad;
-for(const n of["marble-models","launcher","rifle","marbles","spiral","weapon-contact-palettes05","weapon-fit05","weapon-view06","weapon-reload06","weapon-actions06","rifle-handling06"])vm.runInContext(fs.readFileSync(root+"/"+n+".js","utf8"),ctx,{filename:n+".js"});
+for(const n of["marble-models","launcher","rifle","marbles","spiral","weapon-contact-palettes05","weapon-fit05","weapon-view06","weapon-reload06","weapon-actions06","rifle-handling06","hand-grip15"])vm.runInContext(fs.readFileSync(root+"/"+n+".js","utf8"),ctx,{filename:n+".js"});
 let toy;function assets(){if(!toy){toy=V.launcher.build(renderer);toy.weaponSupport.weaponGrip05=true;toy.rifle=V.rifle.build(renderer);toy.spiral=V.spiral.build(renderer);}return toy;}
 function ready(kind="rifle",{crouch=false,yaw=0,pitch=0,one=false}={}){const f=fixture(1,{mounted:false,yaw,pitch});Object.assign(f.p,{x:0,z:0,ownsLauncher:true,holstered:false,eyeHeight:crouch?1.13:1.480553907,vx:0,vz:0,pistolOneHand08:one});Object.assign(f.a,{weaponKind05:kind,weaponAim05:1,weaponBusy07:false,thirdPerson:true});return f;}
 function geometry(f,{side=1,edge=.18,distance=.46,height=2.5,width=2.4,extra=[]}={}){

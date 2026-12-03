@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),{V,ctx,root,fixture,renderer,dist}=require("./helpers/rev05-fixture.cjs");
-for(const n of ["marble-models","launcher","rifle","marbles","spiral","weapon-contact-palettes05","weapon-fit05","weapon-view06","weapon-reload06","weapon-actions06","rifle-handling06"])vm.runInContext(fs.readFileSync(root+"/"+n+".js","utf8"),ctx,{filename:n+".js"});
+for(const n of ["marble-models","launcher","rifle","marbles","spiral","weapon-contact-palettes05","weapon-fit05","weapon-view06","weapon-reload06","weapon-actions06","rifle-handling06","hand-grip15"])vm.runInContext(fs.readFileSync(root+"/"+n+".js","utf8"),ctx,{filename:n+".js"});
 const f=fixture(1,{mounted:false}),toy=V.launcher.build(renderer);toy.weaponSupport.weaponGrip05=true;toy.rifle=V.rifle.build(renderer);
 const m=V.transform([0,0,-.4],0,0,0,.35),loaded={cars:[0,1,2],belt:0},still={active:false,amount:0,phase:0},motor={angle:0,position:1,on:true};
 function assemble(c,pressure=0){V.activeNajin.weaponKind05="rifle";return V.rifle.assemble(toy,m,loaded,null,c,still,motor,pressure).opaque.filter(p=>p.palette);}

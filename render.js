@@ -281,6 +281,8 @@ globalThis.Valley = (() => {
       layout(location=11) in vec3 aEyeColor;
       layout(location=12) in vec3 aEyeNormal;
       uniform vec3 uEyeMorph;
+      uniform bool uDualSkin15;
+      vec3 rotateSkin15(vec4 q,vec3 p){return p+2.0*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
       layout(std140) uniform JointPalette { mat4 uJoints[${maxSkinJoints}]; };
     ` : ""}
     ${meshStyle(canopy)}
@@ -375,11 +377,19 @@ globalThis.Valley = (() => {
         }
       }
       ${skinned ? `
+        if(uDualSkin15){
+          vec4 real=vec4(0.0),dual=vec4(0.0),ref=uJoints[aJoints.x][0];
+          for(int i=0;i<4;i++){vec4 r=uJoints[aJoints[i]][0],d=uJoints[aJoints[i]][1];float w=aWeights[i]*(dot(ref,r)<0.0?-1.0:1.0);real+=r*w;dual+=d*w;}
+          float L=max(length(real),.00000001);real/=L;dual/=L;dual-=real*dot(real,dual);
+          vec3 translation=2.0*(real.w*dual.xyz-dual.w*real.xyz+cross(real.xyz,dual.xyz));
+          local=rotateSkin15(real,local)+translation;normal=rotateSkin15(real,normal);
+        }else{
         mat4 skin = aWeights.x*uJoints[aJoints.x] + aWeights.y*uJoints[aJoints.y]
                   + aWeights.z*uJoints[aJoints.z] + aWeights.w*uJoints[aJoints.w];
         local = (skin*vec4(local,1.0)).xyz;
         mat3 basis = mat3(skin);
         normal = aWeights.x>.9999 ? basis*normal : (abs(determinant(basis))>.00001 ? transpose(inverse(basis))*normal : basis*normal);
+        }
       ` : ""}
       vec4 p = uModel * vec4(local,1.0);
       if(uHairContact!=0){
@@ -426,6 +436,8 @@ globalThis.Valley = (() => {
     ${canopy ? "const vec4 uColor = vec4(1.0);" : "uniform vec4 uColor;"}
     uniform float uTime;
     uniform float uBelt;
+    uniform vec4 uEyeSurface15;
+    uniform vec4 uEyeMetric15;
     uniform vec4 uHoles[${cutoutLayout.slots}];
     uniform sampler2D uClothMask;
     uniform int uReflect;
@@ -492,6 +504,23 @@ globalThis.Valley = (() => {
       float diffuse = max(0.0, dot(n,light));
       float ambient = .68 + .13*max(n.y,0.0);
       vec3 c = vTint * uColor.rgb;
+      if(uEyeSurface15.x>.5){
+        vec2 uv=vUV;float blink=clamp(uEyeSurface15.y,0.0,1.0);
+        float center=.44+.08*sin(3.141593*clamp(uv.x,0.0,1.0));
+        float top=mix(1.0,center,blink),bottom=center*blink;
+        vec2 size=max(uEyeMetric15.xy,vec2(.001));
+        float edge=min(min(uv.x,1.0-uv.x)*size.x,min(uv.y-bottom,top-uv.y)*size.y);
+        float aa=max(.00010,fwidth(edge));
+        float inside=smoothstep(-aa,aa,edge);
+        float rim=(1.0-smoothstep(.0008,.0017,edge))*inside;
+        vec2 pupil=(uv-uEyeMetric15.zw)*size-uEyeSurface15.zw;
+        float ring=1.0-smoothstep(.0010,.0017,abs(length(pupil)-.0180));
+        c=mix(c,vec3(.97,.98,.97),inside);
+        c=mix(c,vec3(.025),max(rim,ring*inside));
+        float line=1.0-smoothstep(.0007,.0013,abs(uv.y-center)*size.y);
+        float span=smoothstep(0.0,.025,uv.x)*(1.0-smoothstep(.975,1.0,uv.x));
+        c=mix(c,vec3(.025),line*span*smoothstep(.97,1.0,blink));
+      }
       float opacity = uColor.a;
       if(uMaterial == 33) {
         vec2 edge=vUV*2.0-1.0;
@@ -1560,6 +1589,7 @@ globalThis.Valley = (() => {
         }
       }
       const { gl } = this;
+      const eye15=effect?.eyeSurface15;gl.uniform4f(u.uEyeSurface15,eye15?1:0,eye15?.blink??0,eye15?.gaze?.[0]??0,eye15?.gaze?.[1]??0);gl.uniform4f(u.uEyeMetric15,...(eye15?.metric??[1,1,.5,.5]));
       const face=effect?.faceMorph;gl.uniform3f(u.uEyeMorph,face?.blink??0,face?.gaze?.[0]??0,face?.gaze?.[1]??0);
       gl.uniformMatrix4fv(u.uModel, false, matrix);
       const hair=effect?.hairContact;gl.uniform1i(u.uHairContact,hair?1:0);if(hair){gl.uniform1f(u.uHairFloor,hair.floor);gl.uniform4fv(u.uHairSpheres,hair.spheres);}
@@ -1633,7 +1663,7 @@ globalThis.Valley = (() => {
     drawParts(parts) {
       if(!parts?.length) return;
       const {gl}=this;
-      let skinned=false, lastPalette;
+      let skinned=false, lastPalette,lastDual15;
       for(const {mesh,matrix,belt,effect,palette} of parts) {
         if(!mesh.joints) {
           if(skinned) this.use("mesh");
@@ -1654,10 +1684,12 @@ globalThis.Valley = (() => {
           gl.bindBufferBase(gl.UNIFORM_BUFFER,0,this.skinBuffer);
           skinned=true;
         }
-        if(palette!==lastPalette) {
+        const dual15=mesh.skinning15==="dualQuaternion"&&!!Valley.skinning15;
+        gl.uniform1i(this.programs.skinned.uniforms.uDualSkin15,Number(dual15));
+        if(palette!==lastPalette||dual15!==lastDual15) {
           gl.bindBuffer(gl.UNIFORM_BUFFER,this.skinBuffer);
-          gl.bufferSubData(gl.UNIFORM_BUFFER,0,palette);
-          lastPalette=palette;
+          gl.bufferSubData(gl.UNIFORM_BUFFER,0,dual15?Valley.skinning15.pack(palette):palette);
+          lastPalette=palette;lastDual15=dual15;
         }
         this.draw(mesh,matrix,belt,effect,this.programs.skinned.uniforms);
       }

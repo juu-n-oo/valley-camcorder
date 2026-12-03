@@ -324,7 +324,7 @@
     for (let i=0; i<ammo.length; i++) {
       let z = station(i)-slot*feed;
       if (i === 0 && advancing) z -= .200*smooth(jamFeed,1,feed);
-      opaque.push({mesh:toy.cars[ammo[i]],matrix:multiply(matrix,transform([0,.001,z]))});
+      opaque.push({mesh:toy.cars[ammo[i]],matrix:multiply(matrix,transform([0,.001,z],0,0,0,.35/.60))});
     }
     return {opaque,glass:{mesh:glass,matrix}};
   }

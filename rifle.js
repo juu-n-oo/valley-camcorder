@@ -3,11 +3,11 @@
 (() => {
   const {Builder,launcher,rgb,plus,minus,times,cross,unit,mix,smooth,transform,multiply,direction,point}=Valley;
   const carCount=6;
-  const slot=launcher.slot;
+  const slot=launcher.slot*(globalThis.MiniatureScale15??1);
   const carOrder=[5,0,1,2,3,4];
   const muzzle=[0,.017,-1.525];
   const center=-.531;
-  const port={x:.068,y:.030,z:-.273,width:.116,height:.054,travel:-.123};
+  const port={x:.068,y:.030,z:-.273,width:.130,height:.054,travel:-.137};
   const trackX=.027, trackY=port.y-.018;
   const station=i=>port.z-slot*(carCount-1-i);
   const throat=[port.x+.041,trackY,port.z];
@@ -182,11 +182,11 @@
     body.box(beltFace,[.043,.051,.0046],seam,.002,[rearHandle.pitch,0,0]);
     switchCap.box([0,0,-.0045],[.033,.041,.0085],green,.0026);
     switchCap.box([0,.011,-.0084],[.024,.003,.0018],times(green,1.14),.0006);
-    const front=station(0)-.058, back=port.z+port.width*.5;
+    const front=station(0)-.066, back=port.z+port.width*.5;
     const trayCenter=(front+back)*.5, trayLength=back-front;
-    track.box([trackX,trackY-.006,trayCenter],[.061,.010,trayLength],rgb(0x51515c),.002);
+    track.box([trackX,trackY-.006,trayCenter],[.068,.010,trayLength],rgb(0x51515c),.002);
     for(const side of [-1,1]) {
-      body.box([trackX+side*.027,trackY+.001,trayCenter],[.004,.004,trayLength],times(edge,.81),.0012);
+      body.box([trackX+side*.032,trackY+.001,trayCenter],[.004,.004,trayLength],times(edge,.81),.0012);
     }
     body.box([trackX,trackY+.002,back-.003],[.059,.006,.006],edge,.0016);
     body.cylinder([0,.078,.098],[0,.085,.098],.034,.032,red,28);

@@ -30,7 +30,7 @@ V.bikeHand06={contact,center,radius,safe};
 })();
 (()=>{
 const V=Valley,previous=V.cycleGrip.palette,source=V.blenderAssets.get('najin_hand').parts[0];
-function skinPoint(index,palette){const v=source.shape.vertices,p=[v[index*11],v[index*11+1],v[index*11+2]],out=[0,0,0];for(let k=0;k<4;k++){const weight=source.weights[index*4+k];if(weight<=0)continue;const bone=source.joints[index*4+k],q=V.point(palette.subarray(bone*16,bone*16+16),p);for(let j=0;j<3;j++)out[j]+=q[j]*weight;}return out;}
+function skinPoint(index,palette){if(V.skinning15&&V.blenderAssets.get('najin_hand').skinning15==='dualQuaternion'){const v=source.shape.vertices;return V.skinning15.point(Array.from(v.subarray(index*11,index*11+3)),source.joints.subarray(index*4,index*4+4),source.weights.subarray(index*4,index*4+4),palette);}const v=source.shape.vertices,p=[v[index*11],v[index*11+1],v[index*11+2]],out=[0,0,0];for(let k=0;k<4;k++){const weight=source.weights[index*4+k];if(weight<=0)continue;const bone=source.joints[index*4+k],q=V.point(palette.subarray(bone*16,bone*16+16),p);for(let j=0;j<3;j++)out[j]+=q[j]*weight;}return out;}
 function sample(base,rows,t){const all=[base,...(rows??[])];let lo=all[0],hi=all.at(-1);for(let i=1;i<all.length;i++)if(t<=all[i].pressure){lo=all[i-1];hi=all[i];break;}const u=V.clamp((t-lo.pressure)/Math.max(1e-6,hi.pressure-lo.pressure),0,1);return{parameters:lo.parameters.map((a,i)=>a.map((x,j)=>x+(hi.parameters[i][j]-x)*u)),padVertices:u<.5?lo.padVertices:hi.padVertices,padTargets:lo.padTargets.map((a,i)=>a.map((x,j)=>x+(hi.padTargets[i][j]-x)*u))};}
 V.cycleGrip.palette=function(h,grip,c={}){
  const side=-(c.arm?.side??-1),data=V.bikeGripProfiles06?.[side];if(!h.canonical||!data)return previous(h,grip,c);

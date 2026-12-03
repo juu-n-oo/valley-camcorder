@@ -2,7 +2,7 @@
 (()=>{
 const V=Valley,{point,direction,plus,minus,times,unit,mix,smooth,transform,multiply}=V;
 const R=V.rifle,oldService=R.legacyService??R.service,oldPose=R.pose;
-const port={x:.068,y:.030,z:-.273,travel:-.123},trackX=.027,trackY=.012,carY=.0104;
+const port={x:.068,y:.030,z:-.273,travel:-.137},trackX=.027,trackY=.012,carY=.0104;
 const timing={slideStart:.58,slideEnd:.84,openEnd:1.46,pickup:.62,gatherEnd:1.20,present:.16,push:.42,seat:.80,insertEnd:1.08,stashEnd:.48,closeStart:.36,latch:.62,closeEnd:1.56,cancelEnd:.72};
 Object.assign(R.reload,timing);
 const lerp=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
@@ -37,7 +37,7 @@ function pinch(parent,car,h){
  const left=V.weaponHands.pinchPose(parent,car,h),inv=V.animation.inverse(car),local=multiply(inv,left);
  // The right hand grips from above; reflect once through the miniature centre.
  for(const k of [1,5,9,13])local[k]*=-1;local[13]+=.032;
- const m=multiply(car,local),axis=unit(direction(car,[0,1,0]));m.set(plus(Array.from(m.slice(12,15)),times(axis,-.011)),12);const palmAt=point(m,h.anchors.palm),tilt=V.handContact06.turn(palmAt,unit(direction(car,[0,0,1])),.25);m.set(multiply(tilt,m));m.nativeHand06=true;const q=V.handContact06.reloadPalette(h,{name:"rifle:pinch-right",amount:1});return {matrix:V.handContact06.frame(m,h,1),palette:q};
+ const m=multiply(car,local),axis=unit(direction(car,[0,1,0]));m.set(plus(Array.from(m.slice(12,15)),times(axis,-.011)),12);m.nativeHand06=true;const q=V.handContact06.reloadPalette(h,{name:"rifle:pinch-right",amount:1});return {matrix:V.handContact06.frame(m,h,1),palette:q};
 }
 function doorPress(parent,h,side,door,closing=false){return V.weaponActions06.pressFrame(parent,h,"index",[port.x+.0075,port.y+.002,port.z+.039+port.travel*door],[1,0,0],side);}
 function regrip(h,open,closed,g){const q={matrices:new Float32Array(256),pads:[],joints:[]};q.matrices.set(transform([0,0,0]));for(let i=0;i<5;i++){const A=[...open.joints[i].angles,open.joints[i].spread,open.joints[i].abduction??0],B=[...closed.joints[i].angles,closed.joints[i].spread,closed.joints[i].abduction??0],a=A.map((x,k)=>{const t=i===4?g:k===0?g*g*g:1-Math.pow(1-g,3);return mix(x,B[k],t)+(i<4&&k===2?.20*Math.sin(Math.PI*g):0);}),f=V.handContact06.chain(h.digits[i],a);f.mats.forEach((m,k)=>q.matrices.set(m,(1+i*3+k)*16));q.pads.push(f.tip);q.joints.push({angles:a.slice(0,3),spread:a[3],abduction:a[4]});}return q;}
@@ -60,7 +60,7 @@ function draw(out,toy,parent,change,inspection,motorPress,viewState){
   B={matrix:travel(parent,rear,grasp.matrix,u,1,[.04,-.035,.035]),palette:V.handContact06.blendPalette(h,rightGrip,grasp.palette,u*(v.grasp??1)),role:v.car?"right-hold-miniature":"right-pick-miniature"};
  }else if(change?.phase==="insert"){
   const c=v.car??v.seatedCar;
-  if(c){const car=multiply(parent,transform(c.at,0,c.yaw??0)),grasp=pinch(parent,car,h),press=V.weaponActions06.pressFrame(parent,h,"index",plus(c.at,[.0172,.0196,0]),[1,0,0],1,.00025),u=v.car?c.push:1;
+  if(c){const car=multiply(parent,transform(c.at,0,c.yaw??0)),grasp=pinch(parent,car,h),press=V.weaponActions06.pressFrame(parent,h,"index",plus(c.at,[.027,.025,0]),[1,0,0],1,.00025),u=v.car?c.push:1;
    B={matrix:travel(parent,grasp.matrix,press.matrix,u,1,[.012,.025,.008]),palette:V.handContact06.blendPalette(h,grasp.palette,press.palette,u),role:u<.999?"right-align-miniature":"right-seat-miniature"};
    if(v.seatedCar){const r=v.seatedCar.release,pull=smooth(0,.20,r),turn=smooth(.20,1,r),clear=shifted(parent,press.matrix,[.035,0,0]);B.matrix=r<.20?V.weaponActions06.blendFrames(press.matrix,clear,pull,1):travel(parent,clear,rear,turn,1,[.045,.045,.015]);B.palette=V.handContact06.blendPalette(h,press.palette,rightGrip,turn);B.role="right-return-between-miniatures";}
   }
