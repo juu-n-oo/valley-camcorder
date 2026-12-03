@@ -2965,6 +2965,7 @@
 
   function weaponIntent10() {
     if(!avatar)return;
+    avatar.coverTrace12=traceFlight;
     avatar.weaponShooting10=Boolean(triggerHeld||cycle);
     avatar.weaponMoveBlocked10=Boolean(refill||inspection||pendingDraw||hands.busy||handToss||supply||death||knockdown||motor?.switching);
     avatar.weaponRunBlocked09=avatar.weaponShooting10||avatar.weaponMoveBlocked10;
@@ -3017,7 +3018,7 @@
   Valley.spawnMarble=spawnMarble;
 
   function launch(cam, pose, timeAfterRelease) {
-    if(avatar?.thirdPerson)cam=camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,canvas.width/Math.max(1,canvas.height));
+    if(avatar?.thirdPerson){const aspect=canvas.width/Math.max(1,canvas.height);cam=avatar.canonical?physicalWeaponView06(aspect):camera([player.x,player.feet+player.eyeHeight,player.z],player.yaw,player.pitch,57,aspect);}
     const car = mounted.cars.shift();
     const index = equipped===spiralGear ? car.index : car;
     const {model,speed,drag,reach}=equipped;
