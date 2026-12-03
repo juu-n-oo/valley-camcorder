@@ -1901,7 +1901,8 @@
       if(!e.repeat) inspectLauncher();
     } else if (e.code === "KeyX") {
       e.preventDefault();
-      if(e.repeat||equipped!==pistolGear||!player.ownsLauncher||player.holstered||player.seat||player.carried||player.swim.active||hands.busy||pendingDraw||refill||inspection)return;
+      if(e.repeat||!player.ownsLauncher||player.holstered||player.seat||player.carried||player.swim.active||hands.busy||pendingDraw||refill||inspection)return;
+      if(equipped===rifleGear||equipped===spiralGear){player.longGunTwoHand10=!player.longGunTwoHand10;show("LONG GUN · "+(player.longGunTwoHand10?"TWO-HAND RUN":"ONE-HAND RUN"));return;}
       if(player.prone){const modes=["prone","side","supine"],i=modes.indexOf(player.pistolFloor08??"prone");player.pistolFloor08=modes[(i+1)%modes.length];show("PISTOL · "+({prone:"PRONE",side:"SIDE LYING",supine:"SUPINE"}[player.pistolFloor08]));}
       else{player.pistolOneHand08=!player.pistolOneHand08;show("PISTOL · "+(player.pistolOneHand08?"ONE HAND":"TWO HANDS"));}
     } else if (e.code === "Space") {
@@ -2962,8 +2963,15 @@
     const view=Valley.bicycleRev04.walkingCamera(avatar,player,bicycle,aspect,56-11*aimAmount);physicalWeaponViewCache06={key,view};return view;
   }
 
+  function weaponIntent10() {
+    if(!avatar)return;
+    avatar.weaponShooting10=Boolean(triggerHeld||cycle);
+    avatar.weaponMoveBlocked10=Boolean(refill||inspection||pendingDraw||hands.busy||handToss||supply||death||knockdown||motor?.switching);
+    avatar.weaponRunBlocked09=avatar.weaponShooting10||avatar.weaponMoveBlocked10;
+  }
+
   function currentPose() {
-    if(avatar)avatar.weaponRunBlocked09=Boolean(triggerHeld||cycle||refill||inspection||pendingDraw||hands.busy||handToss||supply||motor?.switching);
+    weaponIntent10();
     const aspect = canvas.width/Math.max(1,canvas.height);
     const pose=equipped.model.pose(aimAmount,Math.cos(phase*.50)*pace,swayX,swayY,recoil(),refill,sceneTime,player.swim,aspect,motor?.switching,inspection);
     const swing=throwSwing(), struggle=death?.phase==="struggle" ? .14*Math.sin(death.age*17.1) : 0;
@@ -3828,6 +3836,7 @@
     }
     if(bicycle?.pendingMount05){if(!bicycle.near(player)||bicycle.ragdoll&&!bicycle.ragdoll.done||death||knockdown)bicycle.pendingMount05=false;else if(Math.hypot(player.vx,player.vz)<.0002&&(avatar?.speed??0)<.0002){bicycle.pendingMount05=false;bicycle.mount(player);}}
     if(avatar){avatar.weaponKind05=equipped===rifleGear?"rifle":equipped===spiralGear?"smg":"pistol";avatar.weaponAim05=aimAmount;avatar.weaponBusy07=Boolean(refill||inspection||pendingDraw||handToss||death||knockdown);avatar.weaponDoorUse07=!!hands.action?.longGun07;}
+    weaponIntent10();
     avatar?.update(playing?dt:0,player,bicycle,knockdown||bicycle?.ragdoll?.age<3.2);
     const cam = currentCamera(aspect), pose = currentPose();
     fire.scorchVisuals(map.road.interior,cam,glass);
