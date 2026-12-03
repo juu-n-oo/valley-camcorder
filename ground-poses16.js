@@ -2,7 +2,7 @@
 (()=>{
 const V=Valley,B=V.weaponStance07,P=V.pistolStance08,R=ValleyNajinRecipe,S=R.skeleton,rest=R.rig.map(x=>x.at);
 const{plus,minus,times,unit,dot,cross,point,direction,transform,multiply,clamp,smooth}=V;
-const profile=Object.freeze({hip:.10,chest:80,yaw:.25});
+const profile=Object.freeze({hip:.10,chest:72,yaw:0});
 const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t),len=a=>Math.hypot(...a),rad=Math.PI/180;
 const old=Object.fromEntries(["update","hip","leg","kneePole","elbowPole","upperBody","headProne","torsoYaw","adjustWeapon","aim"].map(k=>[k,B[k]]));
 const previous={freeWrist:P.freeWrist,freeFrame:P.freeFrame,legHip:P.legHip,pelvisDetail:P.pelvisDetail,addSupport:P.addSupport,prepare:V.weaponRun09.prepareHeld,reach:V.weaponHands.reach,pistolPrepare:P.prepareHeld};
@@ -33,7 +33,7 @@ B.upperBody=function(a,hip,initial,mats){
  const prior=old.upperBody(a,hip,initial,mats);if(!live(a)||weight(a)<1e-5)return prior;
  const q=state(a),f=floorWeight(a),w=clamp(f+q.squat,0,1),look=clamp((a.player.pitch??0)-(a.reloadLook06??0)*.5,-.45,.45),yaw=-(a.weaponTorsoYaw06??0)*(a.weaponStance06??0);
  let pp=0,sp=-18*rad,cp=-12*rad+.2*look,roll=0,cyaw=yaw;
- if(f>1e-5){const belly=(q.prone+q.side)/f,back=q.supine/f,t=f/Math.max(.00001,f+q.squat),fp=(-90*belly+90*back)*rad+q.grade,fs=(-86*belly+86*back)*rad+q.grade,fc=((-profile.chest*q.prone-52*q.side)/f+52*back)*rad+look+q.grade;pp+=(fp-pp)*t;sp+=(fs-sp)*t;cp+=(fc-cp)*t;roll=1.22*q.side/f*t;cyaw=yaw;}
+ if(f>1e-5){const belly=(q.prone+q.side)/f,back=q.supine/f,t=f/Math.max(.00001,f+q.squat),fp=(-90*belly+90*back)*rad+q.grade,fs=(-86*belly+86*back)*rad+q.grade,fc=((-72*q.prone-52*q.side)/f+25*back)*rad+look+q.grade;pp+=(fp-pp)*t;sp+=(fs-sp)*t;cp+=(fc-cp)*t;roll=1.22*q.side/f*t;cyaw=yaw;}
  const lean=q.squat>.001?(V.coverPeek12?.angle(a)??0):0,peek=multiply(transform([0,0,0],0,0,-lean),transform([0,0,0],.055*Math.abs(lean)/.56)),frame=(pitch,y=0)=>multiply(transform([0,0,0],0,0,roll),transform([0,0,0],pitch,y)),pelvis=rotate(mats[0],frame(pp),w),spine=rotate(mats[15],multiply(peek,frame(sp,cyaw*.35)),w),chest=rotate(mats[1],multiply(peek,frame(cp,cyaw)),w);
  mats[0]=pelvis.slice();mats[0].set(hip,12);const sa=plus(hip,direction(multiply(peek,pelvis),minus(rest[15],rest[0]))),ca=plus(sa,direction(spine,minus(rest[1],rest[15])));mats[15]=spine.slice();mats[15].set(sa,12);mats[1]=chest.slice();mats[1].set(ca,12);
  const torso=chest.slice();torso.set(minus(ca,direction(chest,minus(rest[1],rest[0]))),12);for(const i of[16,17,18])mats[i]=multiply(torso,transform(minus(rest[i],rest[0])));q.chestPitch=cp;q.pelvisPitch=pp;return{torso,turn:chest};
@@ -81,7 +81,7 @@ B.aim=function(a,value){return old.aim(a,value)*(1-(oneHand(a)?state(a).crawl:0)
 B.adjustWeapon=function(a,m,kind,cam){
  old.adjustWeapon(a,m,kind,cam);if(!live(a)||!cam||!state(a).armed||floorWeight(a)<.001)return;
  const q=state(a),root=a.root(a.player,a.bike),invRoot=V.animation.inverse(root),body=multiply(invRoot,multiply(cam.toWorld,m)),f=floorWeight(a),scale=Math.hypot(m[0],m[1],m[2]);
- const carry=oneHand(a)?q.crawl:q.prone*(1-smooth(.15,.65,a.weaponAim05??0))*Number(!a.weaponBusy07);if(carry>.001){const target=transform([0,0,0],clamp(a.player.pitch??0,-.20,.30),0,0,scale),anchor=kind==="rifle"?[.044,-.157,.058+.028/scale]:kind==="pistol"?[.044,-.138,.058]:[.044,-.172,.063],h={...a.hand,weaponGrip05:true},wrist=V.weaponHands.pose(target,h,1,anchor),shoulder=local(a,a.shoulderWorld(1)),wanted=plus(shoulder,[.025,.020,-.14]);target.set(minus(wanted,point(wrist,[0,0,0])),12);const A=V.animation.decompose(body),C=V.animation.decompose(target),t=carry;body.set(V.animation.matrix([...mix(A.slice(0,3),C.slice(0,3),t),...V.animation.slerp(A.slice(3,7),C.slice(3,7),t),...A.slice(7,10)]));}
+ const carry=oneHand(a)?q.crawl:q.prone*(1-smooth(.15,.65,a.weaponAim05??0))*Number(!a.weaponBusy07);if(carry>.001){const target=transform([0,0,0],clamp(a.player.pitch??0,-.20,.30),0,0,scale),anchor=kind==="rifle"?[.044,-.157,.058+.028/scale]:kind==="pistol"?[.044,-.138,.058]:[.044,-.172,.063],h={...a.hand,weaponGrip05:true},wrist=V.weaponHands.pose(target,h,1,anchor),shoulder=local(a,a.shoulderWorld(1)),wanted=plus(shoulder,[.050,.015,-.17]);target.set(minus(wanted,point(wrist,[0,0,0])),12);const A=V.animation.decompose(body),C=V.animation.decompose(target),t=carry;body.set(V.animation.matrix([...mix(A.slice(0,3),C.slice(0,3),t),...V.animation.slerp(A.slice(3,7),C.slice(3,7),t),...A.slice(7,10)]));}
  if(f>.01&&a.weaponBusy07){const minimum=ground(a,body[12],body[14])+.245;body[13]=Math.max(body[13],minimum);q.minimumWeaponHeight=minimum;}
  m.set(multiply(V.animation.inverse(cam.toWorld),multiply(root,body)));
 };
@@ -96,6 +96,6 @@ function sightSupport(a,value,constraints,radius,cam,matrix,kind){
 function projectWeapon(a,value,constraints,radius,cam,matrix,kind){if(!live(a)||floorWeight(a)<.01)return value;if(!a.weaponBusy07)return sightSupport(a,value,constraints,radius,cam,matrix,kind);const q=state(a),root=a.root(a.player,a.bike),camLocal=local(a,cam.at),up=unit(direction(V.animation.inverse(cam.toWorld),direction(root,[0,1,0]))),minimum=(q.minimumWeaponHeight??.245)-camLocal[1],corrections=Array.from({length:constraints.length+1},()=>[0,0,0]);let out=value.slice();
  for(let pass=0;pass<36;pass++)for(let i=0;i<corrections.length;i++){const y=plus(out,corrections[i]);let projected;if(i===0)projected=plus(y,times(up,Math.max(0,minimum-dot(up,y))));else{const c=constraints[i-1],d=minus(y,c.center),L=len(d);projected=L>radius?plus(c.center,times(d,radius/L)):y;}corrections[i]=minus(y,projected);out=projected;}
  const error=Math.max(0,minimum-dot(up,out),...constraints.map(c=>len(minus(out,c.center))-radius));q.reloadReachError=error;return error<.002?out:value;}
-function neckAt(a,torso,mats){if(!live(a)||state(a).prone<.001||a.weaponKind05==="pistol")return null;const frame=multiply(mats[1],transform([0,0,0],.75*state(a).prone*smooth(.55,.95,a.weaponAim05??0)));return point(frame,minus(rest[16],rest[1]));}
+function neckAt(a,torso,mats){return null;}
 V.ground16={neckAt,profile,weight,proneWeight:floorWeight,oneHand,ground,projectWeapon,state,supportWrist,flatPalm,source:"User prone, crawl, squat and pistol grip references",elbowClearance:.055};
 })();
