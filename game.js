@@ -1902,6 +1902,7 @@
     } else if (e.code === "KeyX") {
       e.preventDefault();
       if(e.repeat||!player.ownsLauncher||player.holstered||player.seat||player.carried||player.swim.active||hands.busy||pendingDraw||refill||inspection)return;
+      if(!player.prone&&(e.ctrlKey||keys.has("ControlLeft")||keys.has("ControlRight"))){player.crouchPose16=player.crouchPose16==="kneel"?"squat":"kneel";show("CROUCH · "+(player.crouchPose16==="kneel"?"ONE KNEE":"DEEP SQUAT"));return;}
       if(equipped===rifleGear||equipped===spiralGear){player.longGunTwoHand10=!player.longGunTwoHand10;show("LONG GUN · "+(player.longGunTwoHand10?"TWO-HAND RUN":"ONE-HAND RUN"));return;}
       if(player.prone){const modes=["prone","side","supine"],i=modes.indexOf(player.pistolFloor08??"prone");player.pistolFloor08=modes[(i+1)%modes.length];show("PISTOL · "+({prone:"PRONE",side:"SIDE LYING",supine:"SUPINE"}[player.pistolFloor08]));}
       else{player.pistolOneHand08=!player.pistolOneHand08;show("PISTOL · "+(player.pistolOneHand08?"ONE HAND":"TWO HANDS"));}
