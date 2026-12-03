@@ -5,7 +5,7 @@ const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const base={update:B.update,adjust:B.adjustWeapon,pitch:B.torsoPitch,head:B.headProne,yaw:B.torsoYaw,elbow:B.elbowPole};
 function allowed(a){const p=a.player,b=a.bike;return a.weaponKind05==="pistol"&&!!p?.ownsLauncher&&!p.holstered&&!p.carried&&!p.swim.active&&!p.seat&&!p.tow06&&!p.waterRecover06&&!b?.riding&&!a.weaponRun09?.fall&&!p.prone&&a.prone<.1&&a.duck<.1&&!a.weaponBusy07&&!a.weaponDoorUse07&&!a.weaponMoveBlocked10;}
 function motion(a){return allowed(a)?a.pistolMove11?.motion??0:0;}
-function carry(a){return allowed(a)&&!a.weaponShooting10?(a.pistolMove11?.carry??0)*(1-smooth(.45,.995,a.weaponAim05??0)):0;}
+function carry(a){return allowed(a)&&!a.weaponShooting10?(a.pistolMove11?.carry??0)*(1-smooth(.45,.995,a.weaponAim05??0))*(1-(V.locomotion14?.compact(a)??0))*(1-(V.locomotion14?.waterCarry(a)??0)):0;}
 function oneHand(a){return carry(a)>.001;}
 function freeAmount(a){return a.player?.pistolOneHand08?motion(a):carry(a);}
 B.update=function(a,p,b,fall,dt){

@@ -4,7 +4,7 @@ const V=Valley,B=V.weaponStance07,N=V.Najin.prototype,{point,direction,transform
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),base={update:B.update,adjust:B.adjustWeapon,yaw:B.torsoYaw,elbow:B.elbowPole};
 function visible(a){const p=a.player,b=a.bike;return B.longGun(a.weaponKind05)&&!!p?.ownsLauncher&&!p.holstered&&!p.carried&&!p.swim.active&&!p.seat&&!p.tow06&&!p.waterRecover06&&!b?.riding&&!a.weaponRun09?.fall&&a.prone<.1&&a.duck<.1;}
 function blocked(a){return a.weaponBusy07||a.weaponDoorUse07||a.weaponRunBlocked09;}
-function weight(a){return visible(a)&&!blocked(a)?(a.weaponRun09?.amount??0)*(1-smooth(0,.40,a.weaponAim05??0)):0;}
+function weight(a){return visible(a)&&!blocked(a)?(a.weaponRun09?.amount??0)*(1-smooth(0,.40,a.weaponAim05??0))*(1-(V.locomotion14?.compact(a)??0))*(1-(V.locomotion14?.waterCarry(a)??0)):0;}
 function oneHand(a){return weight(a)>.001;}
 B.update=function(a,p,b,fall,dt){const result=base.update(a,p,b,fall,dt),q=a.weaponRun09??={amount:0};q.fall=!!fall;q.active=visible(a)&&!blocked(a);q.target=q.active&&!p.longGunTwoHand10?smooth(3.2,4.15,Math.hypot(p.vx??0,p.vz??0))*(1-smooth(0,.40,a.weaponAim05??0)):0;q.amount+=(q.target-q.amount)*(1-Math.exp(-Math.max(0,dt)*10));if(!visible(a))q.amount=0;q.mode=oneHand(a)?"one-hand-high-carry":"normal";return result;};
 B.torsoYaw=function(a){const previous=base.yaw(a),w=weight(a);return previous===null?previous:previous+(.08-previous)*w;};

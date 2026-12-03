@@ -31,8 +31,8 @@
  }
  function aimNeck06(fit,offset,amount){if(amount<1e-6)return fit;const at=[fit.neck[12],fit.neck[13],fit.neck[14]],neck=multiply(fit.neck,transform([0,0,0],.34*amount));neck.set(at,12);const head=fit.head.slice();head.set(point(neck,offset),12);return {...fit,neck,head};}
  function palette(mats){const a=new Float32Array(rest.length*16);mats.forEach((m,i)=>a.set(multiply(m,transform(times(rest[i],-1))),i*16));return a;}
- function locomotion05(speed,active=true){const run=active?smooth(1.7,5.05,speed):smooth(2.8,5.05,speed),stride=active?Math.min(.30,speed*.20)+.06*run:clamp(speed*.076,0,.34);return {run,stride,duty:active?.5-.26*run:.5};}
- function gaitFoot05(phase,duty,run){const u=((phase%(2*Math.PI))+2*Math.PI)%(2*Math.PI),span=2*Math.PI*duty,stance=u<=span,t=stance?u/span:(u-span)/(2*Math.PI-span);return {u,stance,t,x:stance?1-2*t:-Math.cos(Math.PI*t),lift:stance?0:Math.sin(Math.PI*t)*(.07+run*.09),pitch:stance?.18*(1-smooth(0,.30,t))-.40*smooth(.65,1,t):-.40*(1-smooth(0,.5,t))+.18*smooth(.6,1,t)};}
+ function locomotion05(speed,active=true,avatar=null){const run=active?smooth(1.7,5.05,speed):smooth(2.8,5.05,speed),stride=active?Math.min(.30,speed*.20)+.06*run:clamp(speed*.076,0,.34);const original={run,stride,duty:active?.5-.26*run:.5};return avatar?Valley.locomotion14?.gait(avatar,original)??original:original;}
+ function gaitFoot05(phase,duty,run,avatar=null,gait=null){const u=((phase%(2*Math.PI))+2*Math.PI)%(2*Math.PI),span=2*Math.PI*duty,stance=u<=span,t=stance?u/span:(u-span)/(2*Math.PI-span);const original={u,stance,t,x:stance?1-2*t:-Math.cos(Math.PI*t),lift:stance?0:Math.sin(Math.PI*t)*(.07+run*.09),pitch:stance?.18*(1-smooth(0,.30,t))-.40*smooth(.65,1,t):-.40*(1-smooth(0,.5,t))+.18*smooth(.6,1,t)};return avatar&&gait?Valley.locomotion14?.foot(avatar,phase,gait,original)??original:original;}
  function soleHeight05(bone,pitch){if(typeof NajinNativeHulls05==="undefined")return S.ankleOffset;const shape=NajinNativeHulls05.groups.find(x=>x.bone===bone),m=transform([0,0,0],pitch);let low=0;for(const q of shape.points)low=Math.min(low,m[1]*q[0]+m[5]*q[1]+m[9]*q[2]);return -low+.00015;}
  class Najin {
   constructor(renderer){
@@ -53,8 +53,9 @@
   update(dt,p,bike,fall){
    this.player=p;this.bike=bike;
    this.dt=clamp(dt,0,.1);this.age+=this.dt;this.voiceCooldown=Math.max(0,this.voiceCooldown-this.dt);
-   const speed=Math.min(6,Math.hypot(p.vx,p.vz)),gait=locomotion05(speed,!p.prone&&!p.swim.active&&!p.seat&&p.eyeHeight>=1.3),stride=Math.max(.075,gait.stride);
-   this.phaseRate=speed>.07?speed*Math.PI*gait.duty/stride:0;this.gait05={stride,duty:gait.duty,stepsPerSecond:this.phaseRate/Math.PI};
+   Valley.locomotion14?.update(this,p,bike,fall,this.dt);
+   const speed=Math.min(6,Math.hypot(p.vx,p.vz)),gait=locomotion05(speed,!p.prone&&!p.swim.active&&!p.seat&&p.eyeHeight>=1.3,this),stride=Math.max(.075,gait.stride);
+   this.phaseRate=speed>.07?speed*Math.PI*gait.duty/stride:0;this.gait05={...gait,stride,stepsPerSecond:this.phaseRate/Math.PI};
    if(speed>.07){
     this.phase+=this.phaseRate*this.dt;
     const m=this.root(p,bike),velocity=[p.vx,0,p.vz];
@@ -100,7 +101,7 @@
    for(const h of held.opaque)if(h.palette&&h.handSide!==undefined)unique.set(h.handSide,h);
    const local=q=>{const d=minus(q,cam.at);return [0,4,8].map(i=>dot(d,[cam.toWorld[i],cam.toWorld[i+1],cam.toWorld[i+2]]));};
    const desired=[m[12],m[13],m[14]],radius=S.upperArm+S.forearm-.004;
-   const constraints=[...unique].filter(([side])=>side!==-1||(!this.weaponDoorUse07&&!Valley.pistolStance08?.oneHand(this)&&!Valley.weaponRun09?.oneHand(this))).map(([side,h])=>({side,center:minus(local(this.shoulderWorld(side)),minus(point(h.matrix,[0,0,0]),desired))}));
+   const constraints=[...unique].filter(([side])=>side!==-1||(!this.weaponDoorUse07&&!Valley.pistolStance08?.oneHand(this)&&!Valley.weaponRun09?.oneHand(this)&&!(kind==="pistol"&&(this.player.swim.amount??0)>.018))).map(([side,h])=>({side,center:minus(local(this.shoulderWorld(side)),minus(point(h.matrix,[0,0,0]),desired))}));
    let fitted=desired.slice();
    for(let pass=0;pass<32;pass++){let error=0;
     for(const c of constraints){const delta=minus(fitted,c.center),d=Math.hypot(...delta);error=Math.max(error,d-radius);
@@ -168,7 +169,7 @@
   render(p,bike,fall){
    const full=this.thirdPerson,root=this.root(p,bike),out=[],mats=rest.map(q=>transform(q));
    const cycling=bike?.riding&&Valley.cycleAnatomy,cycle=cycling?bike.riderFrame():null;
-   const speed=this.speed??0,gait=locomotion05(speed,this.prone<.1&&this.duck<.1&&this.seat<.1&&!p.swim.active),{run,stride,duty}=gait,travel=clamp(speed/.25,0,1),wave=Math.sin(this.phase);
+   const speed=this.speed??0,gait=locomotion05(speed,this.prone<.1&&this.duck<.1&&this.seat<.1&&!p.swim.active,this),{run,stride,duty}=gait,travel=clamp(speed/.25,0,1),wave=Math.sin(this.phase);
    const seatY=p.seat?.kind==="cushion"?.16:.52;
    let hip=[wave*.008*travel,S.hipHeight-.025*travel-.055*run+Math.abs(wave)*.008*travel,0];
    hip=lerp(hip,[0,.43,.13],this.duck);hip=lerp(hip,[0,seatY,0],this.seat);hip=lerp(hip,[0,.235,0],this.prone);
@@ -176,12 +177,13 @@
    this.__freeFeet05=null;
    if(!cycling&&this.prone<.1&&this.duck<.1&&this.seat<.1){
     this.__freeFeet05={};const L=S.thigh+S.shin-(speed>.12?.003:.00015);
-    for(const side of [-1,1]){const fi=side<0?19:20,t=side<0?7:9,a=this.phase+(side<0?0:Math.PI),foot=gaitFoot05(a,duty,run),raw=plus(rest[fi],times(this.move,stride*foot.x)),front=plus(rest[fi],times(this.move,stride));raw[1]+=foot.lift*travel;
+    for(const side of [-1,1]){const fi=side<0?19:20,t=side<0?7:9,a=this.phase+(side<0?0:Math.PI),foot=gaitFoot05(a,duty,run,this,gait),raw=plus(rest[fi],times(this.move,stride*foot.x)),front=plus(rest[fi],times(this.move,stride+(gait.bias??0)));raw[1]+=foot.lift*travel;
      const raw07=Valley.weaponStance07?.walkingFoot(this,side,raw)??raw,held=this.planted(side,raw07,foot.stance,p,root,a,front),fit=this.soleFit05(held,fi,foot.pitch*travel,foot.stance&&p.grounded,p,bike,root),ankle=[fit.x,fit.height+foot.lift*travel,fit.z],dx=ankle[0]-(hip[0]+rest[t][0]-rest[0][0]),dz=ankle[2]-(hip[2]+rest[t][2]-rest[0][2]);
-     hip[1]=Math.min(hip[1],ankle[1]+Math.sqrt(Math.max(.01,L*L-dx*dx-dz*dz)));this.__freeFeet05[side]={ankle,pitch:fit.pitch,roll:fit.roll};
+     if(!Valley.locomotion14?.active(this))hip[1]=Math.min(hip[1],ankle[1]+Math.sqrt(Math.max(.01,L*L-dx*dx-dz*dz)));this.__freeFeet05[side]={ankle,pitch:fit.pitch,roll:fit.roll,stance:foot.stance,t:foot.t};
     }
-    const half=((this.phase%Math.PI)+Math.PI)%Math.PI,span=2*Math.PI*duty;if(span<Math.PI&&half>span)hip[1]=Math.min(hip[1]+.03*run*Math.sin(Math.PI*(half-span)/(Math.PI-span)),.765);
+    const half=((this.phase%Math.PI)+Math.PI)%Math.PI,span=2*Math.PI*duty;if(!Valley.locomotion14?.active(this)&&span<Math.PI&&half>span)hip[1]=Math.min(hip[1]+.03*run*Math.sin(Math.PI*(half-span)/(Math.PI-span)),.765);
    }
+   if(Valley.locomotion14?.active(this)&&this.__freeFeet05)hip=Valley.locomotion14.hip(this,p,bike,hip,this.__freeFeet05,gait);
    if(bike?.riding){const h=bike.sim.riderPose()?.hip;if(h)hip=[-h[0],h[1],-h[2]];}
    if(!cycling)hip=Valley.weaponStance07?.hip(this,hip)??hip;
    const rad=Math.PI/180;let turn=transform([0,0,0],cycling?-cycle.pose.lean:-( ((2+run*6)*travel*(1-this.duck)+20*this.duck+26*(this.wadeTow06??0))*(1-this.seat)*(1-this.prone)+90*this.prone)*rad+(Valley.weaponStance07?.torsoPitch(this)??0),
@@ -196,18 +198,19 @@
    mats[2]=cycling?Valley.cycleAnatomy.toCharacter(cycle.headMatrix):multiply(transform(head),headTurn);
    if(!cycling&&Valley.neck06){const neckAt=point(torso,minus(rest[16],rest[0])),look=Valley.neck06.angles(multiply(invRot(turn),headTurn)),fit=aimNeck06(Valley.neck06.frame(turn,neckAt,minus(rest[2],rest[16]),look),minus(rest[2],rest[16]),this.weaponKind05==="rifle"?(this.weaponAim05??0):0);mats[16]=fit.neck;mats[2]=fit.head;this.neckAngles06=fit.angles;}
    if(!cycling)Valley.coverPeek12?.head(this,root,turn,mats);
+   if(!cycling)Valley.locomotion14?.head(this,root,turn,mats);
    this.weaponPhysicalHead06=multiply(root,mats[2]);this.weaponReferenceHead06=this.weaponPhysicalHead06;
    if(!cycling&&(this.reloadLook06??0)>1e-6&&Valley.neck06){const neutralTurn06=multiply(turn,transform([0,0,0],((Valley.weaponStance07?.headProne(this,p.swim.active)??((p.swim.active?90:72)*this.prone))+8*this.duck+26*(this.wadeTow06??0)*(1-this.prone))*rad+(cycling?0:clamp(p.pitch??0,-.65,.65)+((2+run*6)*travel*(1-this.duck)*(1-this.seat)*(1-this.prone))*rad),(cycling?0:(this.weaponTorsoYaw06??.65)*(this.weaponStance06??0)))),neckAt06=point(torso,minus(rest[16],rest[0])),look06=Valley.neck06.angles(multiply(invRot(turn),neutralTurn06)),neutral06=aimNeck06(Valley.neck06.frame(turn,neckAt06,minus(rest[2],rest[16]),look06),minus(rest[2],rest[16]),this.weaponKind05==="rifle"?(this.weaponAim05??0):0);this.weaponReferenceHead06=multiply(root,neutral06.head);}
    this.maxSegmentError=0;
    for(const side of [-1,1]){
     const left=side<0,u=left?3:5,t=left?7:9,fi=left?19:20,a=this.phase+(left?0:Math.PI),step=Math.cos(a);
-    const foot=gaitFoot05(a,duty,run),gaitPhase=foot.u,stance=foot.stance,stanceT=foot.t,gaitX=stride*foot.x;
+    const foot=gaitFoot05(a,duty,run,this,gait),gaitPhase=foot.u,stance=foot.stance,stanceT=foot.t,gaitX=stride*foot.x;
     let ankle=plus(plus(rest[fi],times(this.move,gaitX)),[0,foot.lift*travel,0]);
     ankle=lerp(ankle,[rest[fi][0],rest[fi][1],-.10-Math.cos(a)*stride*.48],this.duck);
     ankle=lerp(ankle,[rest[fi][0],rest[fi][1],-.28],this.seat);
     ankle=lerp(ankle,[side*.105,rest[fi][1],.58-Math.cos(a)*.065*travel],this.prone);
     if(p.swim.active&&!cycling){const swimPhase=(p.swim.phase??this.age*2)+(side<0?0:Math.PI);ankle=[side*(.10+.018*Math.sin(swimPhase)),hip[1]-.20+.04*Math.sin(swimPhase),hip[2]+.48+.04*Math.cos(swimPhase)];}
-    const front=lerp(plus(rest[fi],times(this.move,stride)),[rest[fi][0],rest[fi][1],-.10-stride*.48],this.duck);
+    const front=lerp(plus(rest[fi],times(this.move,stride+(gait.bias??0))),[rest[fi][0],rest[fi][1],-.10-stride*.48],this.duck);
     const cycleArm=cycling?cycle.arms.find(a=>(a.side>0)===left):null;
     ankle=cycling?plus(Valley.cycleAnatomy.flipped(cycleArm.shoe),[0,S.ankleOffset,0]):this.__freeFeet05?this.__freeFeet05[side].ankle.slice():this.planted(side,ankle,stance,p,root,a,front);
     let footPitch=foot.pitch*travel,footRoll=0;if(this.__freeFeet05){ankle=this.__freeFeet05[side].ankle.slice();footPitch=this.__freeFeet05[side].pitch;footRoll=this.__freeFeet05[side].roll;}
@@ -231,6 +234,7 @@
     wrist=lerp(wrist,[side*.13,seatY+.05,-.23],this.seat);
     wrist=lerp(wrist,[side*.16,.065,-.72-Math.cos(a)*.025*travel],this.prone);
     if(p.swim.active&&!cycling){const swimPhase=(p.swim.phase??this.age*2)+(side<0?0:Math.PI),extension=.5-.5*Math.cos(swimPhase),recovery=Math.max(0,Math.sin(swimPhase));wrist=plus(shoulder,[side*(.10+.025*Math.sin(swimPhase)),-.14+.12*recovery,-.16-.15*extension]);}
+    if(!cycling)wrist=Valley.locomotion14?.freeWrist(this,side,wrist,shoulder,travel)??wrist;
     if(!cycling)wrist=Valley.pistolStance08?.freeWrist(this,side,wrist,torso,mats)??wrist;
     if(!cycling)wrist=Valley.weaponRun09?.freeWrist(this,side,wrist)??wrist;
     const waterArm06=!cycling?Valley.waterRuntime06?.armControl(bike,p,side):null;let waterHandFrame06=null,external=this.weaponWrists?.[side];if(waterArm06){const worldWrist=point(waterArm06.frame,[0,0,0]),d=minus(worldWrist,point(root,[0,0,0])),local=[0,4,8].map(i=>dot(d,[root[i],root[i+1],root[i+2]]));wrist=lerp(wrist,local,waterArm06.amount);external=point(root,wrist);}
