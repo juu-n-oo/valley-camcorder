@@ -461,6 +461,11 @@ globalThis.Valley = (() => {
     uniform sampler2D uCctv;
     uniform int uCctvChannel;
     uniform sampler2D uLobbyPrint;
+    uniform float uFace21;
+    uniform sampler2D uFaceBase21;
+    uniform sampler2D uFaceOverlay21;
+    uniform vec4 uFaceMap21;
+    uniform float uFaceGate21;
     uniform vec4 uBlastLight;
     ${hashGLSL}
 
@@ -556,6 +561,23 @@ globalThis.Valley = (() => {
         pixel=vec4(c*(.76+.24*diffuse)+sky*rim*.30+vec3(.98,1.0,.97)*spec*.85,
                    clamp(.12+rim*.50+spec*.58,.10,.90)*uColor.a);return;
       }
+      if(uFace21>.5){
+        c=texture(uFaceBase21,vUV).rgb;
+        if(uFace21<1.5){
+          vec2 faceUV21=vLocal.xy*uFaceMap21.xy+uFaceMap21.zw;
+          vec4 facePaint21=texture(uFaceOverlay21,faceUV21);
+          float front21=1.0-smoothstep(uFaceGate21-.005,uFaceGate21+.005,vLocal.z);
+          float geometryFace21=smoothstep(.45,.55,vTint.r);
+          float projectedFace21=texture(uClothMask,faceUV21).r;
+          float sameSurface21=1.0-smoothstep(.15,.65,abs(geometryFace21-projectedFace21));
+          vec4 cleanup21=texture(uRoadLabels,faceUV21);
+          float cleanupSkin21=step(.60,cleanup21.r)*step(.78,cleanup21.g/max(.001,cleanup21.r));
+          float hairSafeCleanup21=1.0-cleanupSkin21*(1.0-geometryFace21);
+          c=mix(c,cleanup21.rgb,cleanup21.a*front21*sameSurface21*hairSafeCleanup21);
+          c=mix(c,facePaint21.rgb,facePaint21.a*(1.0-smoothstep(.02,.04,vLocal.z))*sameSurface21*geometryFace21);
+        }
+      }
+      if(uFace21>.5 || uMaterial==56){pixel=vec4(c,1);return;}
       if(uMaterial==54){float faceLight=mix(.88,1.015,smoothstep(-.65,.85,dot(n,light)));pixel=vec4(c*mix(1.0,faceLight,uCharacterShade),1);return;}\n      if(uMaterial==52 || uMaterial==55){
         float oldShade=mix(.96,1.0,smoothstep(-.45,.55,dot(n,light)));float toonShade=mix(.70,1.035,smoothstep(-.65,.8,dot(n,light)))+.025*max(0.0,n.y);c*=mix(oldShade,toonShade,uCharacterShade);
         float ink=1.0-smoothstep(.010,.038,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.52);
@@ -1449,6 +1471,7 @@ globalThis.Valley = (() => {
       gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
       gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);
+      if(globalThis.NajinFace21) await Valley.face21.loadAssets(this);
     }
 
     target(w, h, old) {
@@ -1599,6 +1622,13 @@ globalThis.Valley = (() => {
         }
       }
       const { gl } = this;
+      const face21=effect?.face21;
+      gl.uniform1f(u.uFace21,face21 ? (face21.raw?2:1) : 0);
+      if(face21){
+        this.bindTexture(14,face21.base);this.bindTexture(13,face21.overlay);this.bindTexture(12,face21.clean);this.bindTexture(11,face21.classes);
+        gl.uniform1i(u.uFaceBase21,14);gl.uniform1i(u.uFaceOverlay21,13);
+        gl.uniform4fv(u.uFaceMap21,face21.map);gl.uniform1f(u.uFaceGate21,face21.gate);
+      }
       const eye15=effect?.eyeSurface15;gl.uniform4f(u.uEyeSurface15,eye15?1:0,eye15?.blink??0,eye15?.gaze?.[0]??0,eye15?.gaze?.[1]??0);gl.uniform4f(u.uEyeMetric15,...(eye15?.metric??[1,1,.5,.5]));
       const face=effect?.faceMorph;gl.uniform3f(u.uEyeMorph,face?.blink??0,face?.gaze?.[0]??0,face?.gaze?.[1]??0);
       gl.uniformMatrix4fv(u.uModel, false, matrix);
@@ -1636,6 +1666,7 @@ globalThis.Valley = (() => {
       }
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
       if(deformation) gl.disableVertexAttribArray(4);
+      if(face21){this.bindTexture(11,this.surfaceTextures[0]);this.bindTexture(12,this.roadLabels||this.textures[0]);this.bindTexture(13,this.securityFeed?.texture||this.textures[0]);this.bindTexture(14,this.lobbyPrint||this.textures[0]);}
     }
 
     drawOpaqueBatch05(parts) {

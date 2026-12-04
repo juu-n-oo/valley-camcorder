@@ -15,7 +15,7 @@ function advance(s,dt,context={}){
 function typed(encoded,Type){const b=atob(encoded),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Type(u.buffer);}
 let fields;
 function install(a,renderer){
- if(!renderer?.gl||!globalThis.NajinFaceMorph06)return;
+ if(globalThis.NajinFace21||!renderer?.gl||!globalThis.NajinFaceMorph06)return;
  if(!fields){const d=NajinFaceMorph06,ids=typed(d.ids,Uint32Array);fields={};for(const [key,location]of [['blink',8],['gazeX',9],['gazeY',10],['color',11],['normal',12]]){
   const dst=new Float32Array(d.vertexCount*3);if(d[key]){const src=typed(d[key],Float32Array);for(let i=0;i<ids.length;i++)dst.set(src.subarray(i*3,i*3+3),ids[i]*3);}fields[key]={location,data:dst};
  }}
@@ -23,7 +23,7 @@ function install(a,renderer){
 }
 function lineRadius(b){const smooth=x=>{x=V.clamp(x,0,1);return x*x*(3-2*x)};return b<=.02?0:b<.24?(.00125/.0038)*smooth((b-.02)/.22):b<=.55?.00125/.0038:b>=.9?1:(.00125/.0038)*(1+.9*smooth((b-.55)/.35))*(1+.6*smooth((b-.55)/.35));}
 function strokes(a,renderer){
- if(a.faceStrokes06||!renderer?.gl||!globalThis.NajinFaceStroke06)return;a.faceStrokes06=[];
+ if(globalThis.NajinFace21||a.faceStrokes06||!renderer?.gl||!globalThis.NajinFaceStroke06)return;a.faceStrokes06=[];
  for(const d of NajinFaceStroke06.parts){const vertices=typed(d.vertices,Float32Array),indices=typed(d.indices,Uint32Array),joints=new Uint16Array(d.count*4),weights=new Float32Array(d.count*4);for(let i=0;i<d.count;i++){joints[i*4]=2;weights[i*4]=1;}
  const mesh=renderer.mesh({vertices,indices},54,undefined,null,{count:a.rig.length,joints,weights}),gl=renderer.gl;gl.bindVertexArray(mesh.vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,typed(d.blink,Float32Array),gl.STATIC_DRAW);gl.enableVertexAttribArray(8);gl.vertexAttribPointer(8,3,gl.FLOAT,false,0,0);mesh.faceStroke06=true;a.faceStrokes06.push(mesh);
  }

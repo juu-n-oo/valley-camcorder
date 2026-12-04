@@ -1,0 +1,188 @@
+{
+  "version": 21,
+  "sourceSHA256": "114eeafc5dbf9412141875647d1fc40bce4533b3a4b4ba8b7affdcb770ecc541",
+  "vertices": 294546,
+  "triangles": 559837,
+  "positionSHA256": "bcfcd213f90ea3340662e11166303b86cfda925e7d6f027a2eee883bdf4f7765",
+  "uvSHA256": "63e4e79ae844e9572c7bda9699e94403ae73d07fe427eb558cb1f9578f822235",
+  "indexSHA256": "9129e8e412e306af7cc16269c18692dc3a24e88fc703579811f4faf9de788d4b",
+  "nativeVertexPositionMaxError": 0,
+  "uniformScale": 1.6379896402359009,
+  "offset": [
+    -0.000023478176444768906,
+    0.0917963981628418,
+    0.0002645030617713928
+  ],
+  "shapePolicy": "Original FBX facial positions and UV unchanged. Local neck cut is joined to the canonical collar; no cheek, jaw or nose remodeling.",
+  "features": "Single mouth; fixed smooth aperture; bold upper line; clean original-size hollow pupils; false hair brows removed.",
+  "assets": {
+    "basecolor.jpg": "e423f9a4a8c138dfba6aa7e4fdaad119ba2983a3b91498ffcc1da746cdea0446",
+    "face-fields21.png": "af3e464de37407a9e5a1f94655916bccfaa6dd23fdd082b416a16ba1da87cbe5",
+    "pupil-left21.png": "2dd5a14aab95ea8ab4843139e39fac86d98228fc89929b1e0e1deb6cd4a78cb9",
+    "pupil-right21.png": "7af0949e2cc7403e38e8ada5d7c43ff93ecd91478460b17d9d07bc53e3772d49",
+    "overlay-neutral21.png": "e7027e54e920611d135cd322e6c78e16af63195ca038c3c2d4cf3ec00fed0eb9",
+    "static-clean21.png": "f707b57b75fda355ceffdfe060443a5fcb6713f9c2d2dd9bd839ee56913cc674",
+    "surface-class21.png": "c694783c5d04fd86ae8a27dab95efded15cfd46cad36ff0a27a9653c16ed187a"
+  },
+  "sourceGeometryProof": {
+    "faceVertexPositionMaxError": 0,
+    "uvExact": true,
+    "retainedSourceTrianglesExact": true,
+    "removedTrianglesRestrictedToNeck": 8538,
+    "removedTriangleMaxY": 1.3415493965148926,
+    "facialTrianglesAboveY1_35Unchanged": true,
+    "neckJoinBounds": [
+      [
+        -0.04843394085764885,
+        1.244549036026001,
+        -0.09025334566831589
+      ],
+      [
+        0.04871167987585068,
+        1.3449413776397705,
+        0.02834470011293888
+      ]
+    ],
+    "uniformScale": 1.6379896402359009
+  },
+  "nativeSHA256": "87ab37fe4a41af37232f36ce4e9c886985df37fab65edf0fa66b0a11841789f1",
+  "roundtrip": {
+    "najin_head": {
+      "vertices": true,
+      "indices": true,
+      "joints": true,
+      "weights": true
+    },
+    "najin_neck_join21": {
+      "vertices": true,
+      "indices": true,
+      "joints": true,
+      "weights": true
+    }
+  },
+  "neckJoin": {
+    "jointCount": 32,
+    "vertices": 12378,
+    "triangles": 5071
+  },
+  "headVertexStreamSHA256": "9b1db07581d7456f787678b519da94ff4e2c4cf611d01223f6876ba455165843",
+  "validation": {
+    "regressionTests": 41,
+    "finalFaceTests": 10,
+    "newSkinPixelsOnHair": [
+      {
+        "angle": 0,
+        "hairPixels": 171815,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      },
+      {
+        "angle": 35,
+        "hairPixels": 200879,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      },
+      {
+        "angle": -35,
+        "hairPixels": 200484,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      },
+      {
+        "angle": 80,
+        "hairPixels": 271744,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      }
+    ],
+    "mouthSourceSamples": [
+      {
+        "source": [
+          335,
+          760
+        ],
+        "rgb": [
+          242,
+          200,
+          170
+        ]
+      },
+      {
+        "source": [
+          353,
+          780
+        ],
+        "rgb": [
+          242,
+          201,
+          172
+        ]
+      },
+      {
+        "source": [
+          385,
+          801
+        ],
+        "rgb": [
+          242,
+          202,
+          173
+        ]
+      },
+      {
+        "source": [
+          410,
+          782
+        ],
+        "rgb": [
+          242,
+          202,
+          174
+        ]
+      },
+      {
+        "source": [
+          610,
+          784
+        ],
+        "rgb": [
+          242,
+          203,
+          175
+        ]
+      },
+      {
+        "source": [
+          650,
+          799
+        ],
+        "rgb": [
+          242,
+          202,
+          174
+        ]
+      },
+      {
+        "source": [
+          675,
+          775
+        ],
+        "rgb": [
+          241,
+          202,
+          173
+        ]
+      }
+    ],
+    "gameRuntime": {
+      "head": 1,
+      "legacy": 0,
+      "face21": true,
+      "neckJoin": 1,
+      "sourceVertices": 294546,
+      "mouths": 1,
+      "rig": true,
+      "gl": 0
+    }
+  }
+}
