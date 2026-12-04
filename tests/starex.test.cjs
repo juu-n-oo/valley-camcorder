@@ -47,7 +47,7 @@ test("independent Blender station surfaces retain Starex proportions and recogni
   assert.equal(model.source.model,"first-generation facelift Starex SVX");
   assert.ok(model.dimensions.length>4.6&&model.dimensions.height>1.9);
   const names=Object.keys(context.ValleyBlenderModels).filter(k=>k.startsWith("starex_"));
-  assert.equal(names.length,48);
+  assert.equal(names.length,54);
   for(const name of names) {
     const data=V.blenderAssets.get(name);assert.ok(data.origin&&data.surfaces.length);
     for(const p of data.parts)for(const n of p.shape.vertices)assert.ok(Number.isFinite(n),name+" has invalid geometry");
@@ -125,8 +125,8 @@ test("repeated metal hits, tire deflation and glazing damage stay local to one v
 
 test("supplied Starex FBX alignment is symmetric, bounded and keeps the measured axle datums fixed",()=>{
   const body=V.blenderAssets.get("starex_body"),fit=body.fitting,source=body.source;
-  assert.equal(source.fbx,"46a136cd-ac0d-4758-afe5-5fa23b775481");
-  assert.equal(source.sourceSHA256,"50969a5463d101a4afd83470b9b0f31310bbb8d440b0b3959b178c9547147b92");
+  assert.equal(source.fbx,"9684791b-ad3d-4c97-b48f-d986085cf171");
+  assert.equal(source.sourceSHA256,"9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4");
   assert.equal(source.referenceTriangles,66085);assert.ok(source.sampleCount>6000);
   assert.ok(source.medianDistanceAfter<source.medianDistanceBefore*.8);
   assert.ok(source.maximumDisplacement<.110);
@@ -184,4 +184,34 @@ test("both headlamps, both rear clusters and rear corner stampings face the outs
     }
     assert.ok(score/n>.25,"rear corner must receive outside light and physical contacts");
   }
+});
+
+test("photographed four-row cabin keeps twelve places and two separately hinged aisle chairs",()=>{
+ const data=V.blenderAssets.get("starex_seats");
+ assert.deepEqual(Array.from(data.layout18.rows),[3,3,3,3]);assert.equal(data.layout18.capacity,12);
+ assert.equal(data.surfaces.filter(s=>s.name.startsWith("Sculpted leather seat back")).length,9);
+ for(const car of cars)assert.equal(car.parts.filter(p=>p.jumpSeat18).length,2);
+ assert.ok(V.blenderAssets.get("starex_windshield").surfaces.some(s=>s.name.startsWith("Rounded panoramic")));
+ assert.ok(V.blenderAssets.get("starex_windscreen_frame").surfaces.some(s=>s.name.startsWith("Rounded windscreen aperture surround")));
+});
+test("each aisle chair folds the back and support first, clears the passage, and unfolds exactly without moving adjacent vans",()=>{
+ const car=cars[2],seat=car.parts.find(p=>p.jumpSeat18),children=car.parts.filter(p=>p.motionDriver===seat);
+ assert.equal(children.length,2);assert.ok(children.every(p=>p.parent===seat));
+ const before=[seat,...children].map(p=>Array.from(p.matrix)),other=cars[1].parts.filter(p=>p.jumpSeat18).map(p=>Array.from(p.matrix));
+ assert.equal(V.vehicles.use(seat),"door");
+ for(let i=0;i<7;i++)V.vehicles.tick(scene,.02,{x:100,z:100,feet:0,eyeHeight:1.6});
+ assert.ok(seat.value>.25&&seat.value<.42);
+ assert.ok(Math.abs(seat.matrix[0]-before[0][0])<1e-8,"cushion must wait for the backrest");
+ assert.ok(Math.abs(children[0].matrix[5]-before[1][5])>.3,"backrest must fold before the cushion rises");
+ ticks();
+ let minimum=Infinity,top=-Infinity;
+ const inverse=V.animation?.inverse;
+ const local=p=>{const q=V.minus(p,car.at),c=Math.cos(car.yaw),s=Math.sin(car.yaw);return[q[0]*c-q[2]*s,q[1],q[0]*s+q[2]*c]};
+ for(const p of[seat,...children])for(const m of p.meshes)for(let i=0;i<m.shape.vertices.length;i+=11){const q=local(V.point(p.matrix,m.shape.vertices.slice(i,i+3)));minimum=Math.min(minimum,q[0]);top=Math.max(top,q[1]);}
+ assert.ok(minimum>-.42,"folded hardware must leave at least 34 cm of aisle: "+minimum);
+ assert.ok(top<1.50,"folded seat must remain below the passenger windows");
+ assert.equal(seat.solid.noWalk,true);
+ V.vehicles.use(seat);ticks();
+ for(const[i,p]of[seat,...children].entries())assert.ok(Math.hypot(...p.matrix.map((v,j)=>v-before[i][j]))<1e-7);
+ assert.ok(cars[1].parts.filter(p=>p.jumpSeat18).every((p,i)=>Math.hypot(...p.matrix.map((v,j)=>v-other[i][j]))<1e-7));
 });

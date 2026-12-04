@@ -484,6 +484,8 @@ namespace ValleyCamcorder.Editor
                 fixture.opened=recipe.open;
                 fixture.swing=-recipe.swing*Mathf.Rad2Deg;
                 fixture.pitch=-recipe.pitch*Mathf.Rad2Deg;
+                fixture.roll=recipe.roll*Mathf.Rad2Deg;
+                fixture.motionRange=recipe.motionRange;
                 fixture.travel=recipe.travel?.Length==3 ? ValleyManifest.Point(recipe.travel) : Vector3.right*recipe.slide;
                 fixture.durability=recipe.hp;
                 if (recipe.closed?.Length==16)
@@ -530,6 +532,7 @@ namespace ValleyCamcorder.Editor
             {
                 var item=fixtures[i];
                 var recipe=a.map.objects[i];
+                if(recipe.motionRange?.Length==2 && recipe.motionDriver>=0) item.motionDriver=fixtures[recipe.motionDriver];
                 if(recipe.parent>=0)
                 {
                     var moving=fixtures[recipe.parent].transform;

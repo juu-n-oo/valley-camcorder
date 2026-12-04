@@ -122,8 +122,16 @@
         fittedBox(car,tire,zero,[.24,.676,.676],{kind:"rock"});
       }
       const seats=add("carCabin","seats",{interior:true,dent:true});
-      for(const z of [.63,-.52,-1.54])for(const x of [-.49,0,.49])
+      for(const [z,xs] of [[.63,[-.49,0,.49]],[-.18,[.07,.52]],[-.93,[.07,.52]],[-1.68,[-.49,0,.49]]])for(const x of xs)
         fittedBox(car,seats,[x,.56,z],[.43,.32,.45],{kind:"rock",follow:false});
+      for(let row=1;row<=2;row++){
+        const key="jump_seat_"+row,data=V.blenderAssets.get("starex_"+key);
+        const seat=add("carStorage",key,{...opening(0),roll:-Math.PI/2,motionRange:[.42,1],jumpSeat18:true,interior:true,dent:true,ray:[m.carLeather,m.plain]});
+        handle(seat,data.anchors.pull,[.15,.10,.16],{top:true,action:"storage"});
+        seat.solid=fittedBox(car,seat,[-.24,-.005,0],[.425,.13,.43],{kind:"rock"});
+        add("carTrim",key+"_back",{parent:seat,motionDriver:seat,motionRange:[0,.42],pitch:Math.PI/2,interior:true,dent:true});
+        add("carTrim",key+"_leg",{parent:seat,motionDriver:seat,motionRange:[0,.42],pitch:Math.PI/2,interior:true,dent:true});
+      }
       const dash=add("carCabin","dashboard",{interior:true,dent:true});
       fittedBox(car,dash,[0,.91,1.19],[1.55,.36,.26],{kind:"rock",follow:false});
       const floor=add("carTrim","floor",{interior:true,dent:true});

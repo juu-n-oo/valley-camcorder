@@ -9,7 +9,9 @@ namespace ValleyCamcorder
         public Vector3 grip, size;
         public Vector3 closedAt;
         public Quaternion closedRotation = Quaternion.identity;
-        public float swing, pitch, mass = 1, durability;
+        public float swing, pitch, roll, mass = 1, durability;
+        public ValleyFixture motionDriver;
+        public float[] motionRange;
         public Vector3 travel;
         public ValleyFixture relatedDoor, window;
         public ValleyFixture[] vehicleDoors;
@@ -51,6 +53,7 @@ namespace ValleyCamcorder
             get
             {
                 if(IsLocked) return "LOCKED";
+                if(kind=="carStorage" && motionRange?.Length==2) return opened?"E  UNFOLD AISLE SEAT":"E  FOLD AISLE SEAT";
                 if(kind=="carLock") return "E  UNLOCK CAR";
                 if(kind=="burner") return enabledState ? $"E  {Recipe?.label} BURNER OFF" : $"HOLD E  LIGHT {Recipe?.label} BURNER";
                 if(kind is "light" or "faucet" or "valve") return $"E  {(kind=="valve" ? "GAS VALVE" : kind.ToUpperInvariant())}  {(enabledState ? "OFF" : "ON")}";
@@ -192,16 +195,17 @@ namespace ValleyCamcorder
                         water=effects.Pipe("tap-water",stream.transform.position,stream.transform,.63f);
                 }
             }
-            if(!CanUse || Mathf.Abs(swing)+Mathf.Abs(pitch)+travel.sqrMagnitude < .0001f) return;
-            float target = opened ? 1 : 0;
+            if((!CanUse && !motionDriver) || Mathf.Abs(swing)+Mathf.Abs(pitch)+Mathf.Abs(roll)+travel.sqrMagnitude < .0001f) return;
+            float target = motionDriver ? motionDriver.opening : opened ? 1 : 0;
             if(opening == target) return;
             var lastOpening=opening;
             var lastPosition=transform.localPosition;
             var lastRotation=transform.localRotation;
-            opening = Mathf.MoveTowards(opening,target,dt*2.45f);
-            var ease = opening*opening*(3-2*opening);
+            opening = motionDriver ? target : Mathf.MoveTowards(opening,target,dt*2.45f);
+            var fraction=motionRange?.Length==2 ? Mathf.InverseLerp(motionRange[0],motionRange[1],opening) : opening;
+            var ease = fraction*fraction*(3-2*fraction);
             transform.localPosition = closedAt + closedRotation*(travel*ease);
-            transform.localRotation = closedRotation*Quaternion.Euler(pitch*ease,swing*ease,0);
+            transform.localRotation = closedRotation*Quaternion.Euler(pitch*ease,swing*ease,roll*ease);
             if((kind is "door" or "carDoor") && BlocksOperator())
             {
                 opening=lastOpening;

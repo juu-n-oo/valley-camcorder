@@ -23,7 +23,9 @@ namespace ValleyCamcorder
             public int[] meshes;
             public float[] matrix, closed, grip, size, travel, useSize;
             public bool open, locked, portable, small, on;
-            public float swing, slide, pitch, mass, hp;
+            public float swing, slide, pitch, roll, mass, hp;
+            public int motionDriver=-1;
+            public float[] motionRange;
             public int parent, car, door, pane;
         }
         [Serializable] public sealed class Draw { public int mesh; public float[] matrix; }

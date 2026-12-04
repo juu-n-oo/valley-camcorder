@@ -79,7 +79,7 @@ namespace ValleyCamcorder
             if(!Require(facilities.UnderCarRoof(grey.transform.TransformPoint(new Vector3(0,.36f,1.7f))),
                 "Rear cabin aisle lowers the operator beneath the extended van roof"))yield break;
             player.Warp(grey.transform.position+Vector3.up*5,0,0);
-            Capture("grey-front.png",grey,new Vector3(5.7f,3.0f,-7.2f),new Vector3(0,.96f,0),41);
+            Capture("grey-front.png",grey,new Vector3(5.9f,2.10f,-7.8f),new Vector3(0,.96f,0),41);
             Capture("white-front.png",white,new Vector3(5.7f,3.0f,-7.2f),new Vector3(0,.96f,0),41);
             Physics.SyncTransforms();
             var bumperStart=grey.transform.TransformPoint(new Vector3(0,.45f,-3));
@@ -122,6 +122,25 @@ namespace ValleyCamcorder
             hood.ToyImpact(2,hood.Contact,Vector3.up);hood.Use();yield return Frames(38);
             if(!Require(hood.opened&&Mathf.Abs(hood.pitch)>55,"Bonnet opens separately above the diesel and intercooler"))yield break;
             Capture("open-doors.png",grey,new Vector3(5.8f,2.9f,-6.7f),new Vector3(0,1,0),43);
+            var folding=parts.Where(p=>p.kind=="carStorage" && p.motionRange?.Length==2).ToArray();
+            if(!Require(folding.Length==16 && parts.Count(p=>p.motionDriver)==32,"Two aisle chairs per van retain separate backrest and retracting support hinges"))yield break;
+            var aisle=folding.OrderBy(p=>Vector3.Distance(p.transform.position,grey.transform.position)).First();
+            var chairAt=aisle.transform.localPosition;var chairRotation=aisle.transform.localRotation;
+            slide.Use();yield return Frames(38);
+            Capture("aisle-deployed.png",grey,new Vector3(-.78f,1.62f,.04f),new Vector3(.10f,.80f,1.30f),65);
+            if(!Require(aisle.Use(),"Aisle seat accepts the normal use action"))yield break;
+            yield return Frames(40);
+            float minX=float.PositiveInfinity,top=float.NegativeInfinity;
+            foreach(var mesh in aisle.GetComponentsInChildren<MeshFilter>())
+                foreach(var vertex in mesh.sharedMesh.vertices)
+                {var p=grey.transform.InverseTransformPoint(mesh.transform.TransformPoint(vertex));minX=Mathf.Min(minX,p.x);top=Mathf.Max(top,p.y);}
+            if(!Require(Quaternion.Angle(chairRotation,aisle.transform.localRotation)>89 && minX>-.42f && top<1.5f,
+                "Folded backrest cushion and support clear the actual aisle below the windows"))yield break;
+            Capture("aisle-folded.png",grey,new Vector3(-.78f,1.62f,.04f),new Vector3(.10f,.80f,1.30f),65);
+            aisle.Use();yield return Frames(40);
+            if(!Require(Vector3.Distance(chairAt,aisle.transform.localPosition)<.001f && Quaternion.Angle(chairRotation,aisle.transform.localRotation)<.1f,
+                "Aisle chair unfolds to its original mounting without moving the van"))yield break;
+            Capture("cabin-dashboard.png",grey,new Vector3(0,1.43f,-.35f),new Vector3(0,.99f,-1.18f),74);
             var tire=parts.First(p=>p.kind=="carTire"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
             tire.ToyImpact(2);yield return Frames(80);
             if(!Require(tire.durability<=0&&parts.Where(p=>p.kind=="carTire"&&p!=tire).All(p=>p.durability>0),

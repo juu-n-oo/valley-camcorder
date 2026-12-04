@@ -11,7 +11,7 @@ const V=vm.runInContext("Valley",c),sites=V.roadLayout.layout().parkedVans;
 const material={plain:0,fabric:14,gloss:15,label:23,carPaint:39,carMetal:40,carGlass:41,carWood:42,carLeather:43,carTire:44,carLens:45,carOptic:48,carBay:49,carCarpet:50};
 const boxes=[],scene={material,items:[],props:[],renderer:{mesh:(shape,material)=>({shape,material})},
   collider:(x,y,z,size,yaw,kind,hit)=>{const b=V.roadview.boxAt([x,y,z],size,yaw,kind,hit);boxes.push(b);return b;}};
-const indices=world.objects.flatMap((item,i)=>item.label.startsWith("Starex ")?[i]:[]),indexSet=new Set(indices);
+let indices=world.objects.flatMap((item,i)=>item.label.startsWith("Starex ")?[i]:[]),indexSet=new Set(indices);
 const bodies=indices.filter(i=>world.objects[i].label==="Starex body");
 const protectedIds=new Set(world.objects.filter((_,i)=>!indexSet.has(i)).flatMap(o=>o.meshes));
 const unrelated=JSON.stringify(world.objects.filter((_,i)=>!indexSet.has(i)));
@@ -22,8 +22,11 @@ V.starex.build(scene,sites,{uv:()=>[[0,0],[1,0],[1,1],[0,1]]},(x,z)=>{
   assert.ok(Math.hypot(old.matrix[12]-x,old.matrix[14]-z)<.00006,"Parking layout changed");
   return old.matrix[13]-(sites[i].lot?.030:.014);
 });
-const items=scene.items.filter(p=>p.meshes.length||p.use),owners=new Map(items.map((item,i)=>[item,indices[i]]));
-assert.equal(items.length,indices.length,"Fixture topology changed");
+const items=scene.items.filter(p=>p.meshes.length||p.use),existing=new Map();
+for(const id of indices){const row=world.objects[id],key=row.car+"|"+row.label;if(!existing.has(key))existing.set(key,[]);existing.get(key).push(id);}
+indices=items.map(item=>{const site=scene.vehicles.indexOf(item.car),car=world.objects[bodies[site]].car,key=car+"|"+item.label,queue=existing.get(key);if(queue?.length)return queue.shift();const id=world.objects.length;world.objects.push({kind:item.kind,label:item.label,car,meshes:[],parent:-1,door:-1,pane:-1});indexSet.add(id);return id;});
+assert.ok([...existing.values()].every(q=>!q.length),"A previous Starex fixture was removed");
+const owners=new Map(items.map((item,i)=>[item,indices[i]]));
 const records=new Map(),bundles=[];
 for(const file of fs.readdirSync(path.join(source,"Meshes")).filter(p=>p.endsWith(".valleymesh"))){
   const bytes=zlib.gunzipSync(fs.readFileSync(path.join(source,"Meshes",file)));
@@ -38,7 +41,7 @@ for(const file of fs.readdirSync(path.join(source,"Meshes")).filter(p=>p.endsWit
 }
 const changed=new Set(),known=new Map(),usedIds=new Map();
 let nextId=Math.max(...records.keys())+1;
-const added={file:"starex-detail.valleymesh",rows:[]};
+const added=bundles.find(b=>b.file==="starex-detail.valleymesh")??{file:"starex-detail.valleymesh",rows:[]};
 const pos=list=>Array.from(list,v=>Math.round(v*100000)/100000);
 for(const [i,item] of items.entries()){
   const old=world.objects[indices[i]];assert.equal(old.label,item.label);assert.equal(old.kind,item.kind);
@@ -65,12 +68,15 @@ for(const [i,item] of items.entries()){
   const grip=item.grip,use=item.use;
   world.objects[indices[i]]={...old,meshes:meshIds,matrix:pos(item.matrix),
     swing:item.swing||0,slide:item.slide||0,pitch:item.pitch||0,travel:item.move?pos(item.move):null,
+    ...(item.motionRange?{roll:item.roll||0,motionRange:pos(item.motionRange),motionDriver:owners.get(item.motionDriver)??-1}:{}),
     open:item.value>=.5,locked:!!item.locked||(item.kind==="carDoor"&&!!item.car.locked)||(item.kind==="carLid"&&item.latch<1),
     grip:grip?.at?pos(grip.at):null,useSize:use?[use.hx*2,use.top-use.bottom,use.hz*2]:null,
     on:!!item.on,hp:item.hp||0,parent:owners.get(item.parent)??-1,door:owners.get(item.door)??-1,pane:owners.get(item.pane)??-1};
   if(item.base)world.objects[indices[i]].closed=pos(item.base);
 }
-if(added.rows.length)bundles.push(added);
+if(added.rows.length&&!bundles.includes(added))bundles.push(added);
+assert.equal(new Set(bundles.map(b=>b.file)).size,bundles.length,"Duplicate mesh bundle target");
+assert.equal(new Set(bundles.flatMap(b=>b.rows.map(r=>r.id))).size,records.size,"A mesh record would be lost");
 for(const id of changed)assert.ok(!protectedIds.has(id),"A Starex update would change another object");
 for(const bundle of bundles){
   if(!bundle.rows.some(row=>changed.has(row.id)))continue;
@@ -97,6 +103,8 @@ for(const entry of links.fixtures){
   assert.ok(use);entry.useAt=[use.x,(use.top+use.bottom)*.5,use.z];
   entry.useSize=[use.hx*2,use.top-use.bottom,use.hz*2];entry.grip=item.grip?.at;
 }
+const linkedIds=new Set(links.fixtures.map(e=>e.id));
+for(const [i,item]of items.entries())if(item.use&&!linkedIds.has(indices[i])){const use=item.use;links.fixtures.push({id:indices[i],label:item.label,useAt:[use.x,(use.top+use.bottom)*.5,use.z],useSize:[use.hx*2,use.top-use.bottom,use.hz*2],grip:item.grip?.at});}
 for(const [i,car] of scene.vehicles.entries()){
   const a=car.cabin,entry=links.vehicles[world.objects[bodies[i]].car];assert.ok(entry);
   entry.cabin=[a.halfX,a.rear,a.front,a.floor,a.ceiling];

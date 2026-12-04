@@ -20,7 +20,7 @@ bpy.context.view_layer.objects.active=scan
 bpy.ops.object.select_all(action="DESELECT");scan.select_set(True)
 bpy.ops.object.transform_apply(location=False,rotation=True,scale=True)
 scan.data.calc_loop_triangles();original=len(scan.data.loop_triangles)
-if original!=1888151:raise ValueError("This is not the supplied Starex FBX")
+if original<10000:raise ValueError("The supplied reference has insufficient surface geometry")
 reduce=scan.modifiers.new("Reduced supplied reference","DECIMATE");reduce.ratio=.035
 bpy.ops.object.modifier_apply(modifier=reduce.name)
 data=scan.data;v=np.array([tuple(p.co) for p in data.vertices])
@@ -38,7 +38,7 @@ for obj in list(bpy.data.objects):
     if obj!=scan:bpy.data.objects.remove(obj,do_unlink=True)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(root/"blender/starex-scan.blend"),compress=True)
-metadata={"fbx":"46a136cd-ac0d-4758-afe5-5fa23b775481","originalTriangles":original,
+metadata={"fbx":source.stem.removeprefix("tripo_convert_"),"originalTriangles":original,
  "referenceTriangles":len(data.polygons),"referenceVertices":len(data.vertices),
  "calibration":{"length":4.710,"bodyWidth":1.820,"height":1.985,"axis":"Blender -Y forward, +Z up"},
  "sourceSHA256":hashlib.sha256(source.read_bytes()).hexdigest()}

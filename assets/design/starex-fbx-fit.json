@@ -2,15 +2,22 @@
   "kind": "FBX-guided photograph-built Blender mesh",
   "references": "43906_1_img.jpg through 43906_41_img.jpg",
   "model": "first-generation facelift Starex SVX",
-  "fbx": "46a136cd-ac0d-4758-afe5-5fa23b775481",
-  "sourceSHA256": "50969a5463d101a4afd83470b9b0f31310bbb8d440b0b3959b178c9547147b92",
+  "fbx": "9684791b-ad3d-4c97-b48f-d986085cf171",
+  "sourceSHA256": "9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4",
   "method": "symmetric analytic envelope alignment",
   "referenceTriangles": 66085,
-  "sampleCount": 7128,
-  "minimumLocalScale": 0.8829224563270527,
-  "maximumLocalScale": 1.0165117436792825,
-  "maximumDisplacement": 0.10733525237869912,
-  "medianDistanceBefore": 0.020876357331871986,
-  "medianDistanceAfter": 0.013387845363467932,
-  "verticesAligned": 94336
+  "sampleCount": 7371,
+  "minimumLocalScale": 0.9067623996860327,
+  "maximumLocalScale": 1.013017323838237,
+  "maximumDisplacement": 0.09559776099508248,
+  "medianDistanceBefore": 0.026530282571911812,
+  "medianDistanceAfter": 0.013549753464758396,
+  "verticesAligned": 97871,
+  "refinement18": {
+    "method": "coherent symmetric FBX field on every panel and pivot",
+    "roundedWindscreen": true,
+    "roofSideTaperMetres": 0.16,
+    "capacity": 12,
+    "aisleJumpSeats": 2
+  }
 }

@@ -1,5 +1,5 @@
 {
-  "fbx": "46a136cd-ac0d-4758-afe5-5fa23b775481",
+  "fbx": "9684791b-ad3d-4c97-b48f-d986085cf171",
   "originalTriangles": 1888151,
   "referenceTriangles": 66085,
   "referenceVertices": 32884,
@@ -9,5 +9,5 @@
     "height": 1.985,
     "axis": "Blender -Y forward, +Z up"
   },
-  "sourceSHA256": "50969a5463d101a4afd83470b9b0f31310bbb8d440b0b3959b178c9547147b92"
+  "sourceSHA256": "9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4"
 }

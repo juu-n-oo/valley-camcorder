@@ -125,11 +125,11 @@
 
   function syncPart(item) {
     const {car,pivot,parent,turn=0,move}=item;
-    const t=smooth(0,1,item.value??0);
+    const t=smooth(...(item.motionRange??[0,1]),item.motionDriver?.value??item.value??0);
     const moveBy=move ? times(move,t) : origin;
     const pitch=(item.pitch??0)*t, yaw=turn+(item.swing??0)*t;
     const offset=item.wheelDrop ? plus(pivot,[0,-item.wheelDrop,0]) : pivot;
-    const local=transform(plus(offset,moveBy),pitch,yaw);
+    const local=transform(plus(offset,moveBy),pitch,yaw,(item.roll??0)*t);
     if(item.tire) local[5]=1-item.wheelDrop/(car.wheelRadius??wheelRadius);
     item.matrix=multiply(parent?.matrix??car.matrix,local);
     item.at=point(item.matrix,item.center??origin);
@@ -293,6 +293,7 @@
   }
 
   function prompt(item) {
+    if(item.jumpSeat18)return "E "+(item.on?"UNFOLD":"FOLD")+" AISLE SEAT";
     if(item.action==="unlock") return "E UNLOCK CAR";
     if(item.action==="door" && item.car.locked) return "CAR LOCKED";
     if(item.action==="lid" && item.latch<1) return item.label.toUpperCase()+" LATCHED";

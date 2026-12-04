@@ -9,7 +9,7 @@ lib={"__name__":"starex_library","__file__":str(ROOT/"blender/build-assets.py")}
 exec(compile((ROOT/"blender/build-assets.py").read_text(encoding="utf8"),str(ROOT/"blender/build-assets.py"),"exec"),lib)
 # Reuse only surface construction tools, never Sonata geometry.
 exec(compile((ROOT/"blender/vehicle-exterior.py").read_text(encoding="utf8"),"vehicle-exterior.py","exec"),lib)
-for filename in ("starex-exterior.py","starex-cabin.py","starex-scan-fit.py"):
+for filename in ("starex-exterior.py","starex-cabin.py","starex-scan-fit.py","starex-refine18.py"):
     exec(compile((ROOT/"blender"/filename).read_text(encoding="utf8"),filename,"exec"),lib)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 lib["build_starex_exterior"]()
@@ -56,6 +56,8 @@ definitions=json.loads(raw[raw.index("{"):raw.rindex("}")+1])
 for name,definition in definitions.items():
     group=assets[name]
     if "fitting" in group:definition["fitting"]=group["fitting"]
+    if "layout18" in group:definition["layout18"]=group["layout18"]
+    if "refinement18" in group:definition["refinement18"]=group["refinement18"]
     definition["origin"]=group["vehicle"]["at"]
     offsets={};surfaces=[]
     deps=bpy.context.evaluated_depsgraph_get()
@@ -100,6 +102,14 @@ for variant,paint,offset in [("Silver grey",0x8b9297,0),("Warm white",0xe9e8df,3
         node=empty("Black sill lock",nodes["starex_door_"+key],door["anchors"]["lock"])
         duplicate("starex_lock",node)
     if offset==0:
+        for row in (1,2):
+            main=nodes["starex_jump_seat_"+str(row)]
+            for frame,value in ((1,0),(30,0),(70,math.pi/2)):
+                main.rotation_euler.y=value;main.keyframe_insert(data_path="rotation_euler",index=1,frame=frame)
+            for suffix in ("_back","_leg"):
+                child=nodes["starex_jump_seat_"+str(row)+suffix]
+                for frame,value in ((1,0),(30,math.pi/2),(70,math.pi/2)):
+                    child.rotation_euler.x=value;child.keyframe_insert(data_path="rotation_euler",index=0,frame=frame)
         for key,axis,value in [("door_front_left",2,-1.22),("door_front_right",2,1.22),("hood",0,-1.02),("tailgate",0,1.16),("glove_box",0,-1.02),("center_tray",0,-1.2)]:
             node=nodes["starex_"+key];node.keyframe_insert(data_path="rotation_euler",index=axis,frame=1)
             node.rotation_euler[axis]=value;node.keyframe_insert(data_path="rotation_euler",index=axis,frame=70)
@@ -137,8 +147,8 @@ for obj in scene.objects:
     p=obj
     while p and p!=assemblies[1][0]:p=p.parent
     if p:obj.hide_render=True
-render("front",(5.8,3.5,7.7),(0,1,0),6.2)
-render("rear",(-5.6,3.0,-7),(0,1,0),6.1)
+render("front",(6.2,2.35,8.4),(0,1,0),6.2)
+render("rear",(-6.0,2.45,-8.0),(0,1,0),6.1)
 scene.frame_set(70)
 render("open",(-5.3,3.2,6.8),(0,1,0),6.5)
 scene.frame_set(1)

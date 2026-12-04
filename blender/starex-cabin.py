@@ -93,7 +93,7 @@ def dashboard():
     for i in range(42):
         x=blend(-.785,.785,i/41)
         crown=.045*exp(-((x-.42)/.32)**2)
-        rows.append([(x,.95+dy+crown,zz) for dy,zz in ((-.11,1.25),(.03,1.37),(.105,1.31),(.10,1.11),(.04,.985),(-.10,1.001))])
+        rows.append([(x,.95+dy+crown,zz) for dy,zz in ((-.11,1.25),(.03,1.37),(.105,1.31),(.10,1.11),(.04,1.075),(-.10,1.09))])
     rows_mesh(name,"carLeather","Swept black dashboard",rows,LEATHER)
     _panel(name,"carLeather","Closed windscreen cowl",32,9,lambda u,v:_lerp(((2*u-1)*.79,1.09,1.30),_add(windshield_surface(u,0),(0,-.012,-.008)),v),LEATHER,flip=True)
     _pill(name,"carWood","Wood instrument binnacle",(.423,1.041,1.061),.626,.294,.064,grain,"z",.45)
