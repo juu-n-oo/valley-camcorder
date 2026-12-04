@@ -1,0 +1,66 @@
+{
+  "revision": 19,
+  "date": "2026-12-04",
+  "purpose": "Official-style Najin face with stable blink/gaze and clean eye surroundings",
+  "source": {
+    "base": "blender/najin-rig-repair17.blend",
+    "officialSheets": 9,
+    "originalFbx": "Recorded provenance retained; original FBX files absent from their recorded locations",
+    "geometry": "Original head topology, hair and R17 body/weights retained; continuous facial skin and curved eyes authored in Blender"
+  },
+  "landmarks": {
+    "paintedVertices": 43759,
+    "headVertices": 182512,
+    "eyes": {
+      "innerX": 0.025,
+      "outerX": 0.131,
+      "topInnerY": 1.487,
+      "topOuterY": 1.51,
+      "lowerInnerY": 1.453,
+      "lowerOuterY": 1.463,
+      "pupilRadius": 0.0145
+    },
+    "mouth": {
+      "centerX": 0,
+      "upperY": 1.422,
+      "lowerY": 1.408,
+      "width": 0.044
+    },
+    "scope": "Face only; R17 body and weights preserved"
+  },
+  "runtime": {
+    "files": [
+      "face-clean15.js",
+      "eye-surface15-models.js",
+      "eye-surface15.js",
+      "render.js"
+    ],
+    "note": "Existing asset entry points replaced in place; legacy eye morph is disabled for current face. Blink changes aperture only, gaze changes the clipped hollow pupil only."
+  },
+  "validation": {
+    "uniqueRelevantTestsPassed": 41,
+    "newFaceTestsPassed": 4,
+    "renderedBlinkGazeCases": 18,
+    "closedWhitePixels": 0,
+    "cheekSampleDarkPixels": 0,
+    "gazeSilhouetteStable": true,
+    "facePixelsOutsideEyeRegionStable": true,
+    "gameWebglError": 0,
+    "headRoundTripMaxDifference": 0,
+    "newPartsRoundTripMaxDifference": 5.960464477539063e-8,
+    "protectedUnityFilesUnchanged": 19,
+    "fullSuiteRun": false
+  },
+  "controls": {
+    "rigProperties": [
+      "Blink19",
+      "GazeX19",
+      "GazeY19"
+    ],
+    "faceJoint": 2,
+    "jointCount": 32
+  },
+  "review": "F:\\김원준 문서\\드로\\me\\전령\\ZULY00\\바이브코딩\\_Experiments\\ZULY00_FACE19_20261204\\03_REVIEW\\REVIEW_KO.html",
+  "nativeSHA256": "2a43fa6c326d9710994def0b9a4a2ee6d2cf624184f5deaa7819d8a41789ba8e",
+  "nativeSceneCoordinates": "Blender Z-up; face objects use the same game-to-scene transform as the original head"
+}

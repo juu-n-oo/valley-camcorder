@@ -505,21 +505,31 @@ globalThis.Valley = (() => {
       float ambient = .68 + .13*max(n.y,0.0);
       vec3 c = vTint * uColor.rgb;
       if(uEyeSurface15.x>.5){
-        vec2 uv=vUV;float blink=clamp(uEyeSurface15.y,0.0,1.0);
-        float center=.44+.08*sin(3.141593*clamp(uv.x,0.0,1.0));
+        // R19: a head-curved aperture. Outside pixels are discarded, so no skin panel can show.
+        vec2 uv=vUV;float u=clamp(uv.x,0.0,1.0);
+        float blink=clamp(uEyeSurface15.y,0.0,1.0);
+        float neutralTop=1.487+.023*u;
+        float neutralBottom=1.453+.002*u+.008*pow(u,8.0);
+        float height=neutralTop-neutralBottom;
+        float center=.46+.10*sin(3.141593*u);
         float top=mix(1.0,center,blink),bottom=center*blink;
-        vec2 size=max(uEyeMetric15.xy,vec2(.001));
-        float edge=min(min(uv.x,1.0-uv.x)*size.x,min(uv.y-bottom,top-uv.y)*size.y);
-        float aa=max(.00010,fwidth(edge));
-        float inside=smoothstep(-aa,aa,edge);
-        float rim=(1.0-smoothstep(.0008,.0017,edge))*inside;
-        vec2 pupil=(uv-uEyeMetric15.zw)*size-uEyeSurface15.zw;
-        float ring=1.0-smoothstep(.0010,.0017,abs(length(pupil)-.0180));
-        c=mix(c,vec3(.97,.98,.97),inside);
-        c=mix(c,vec3(.025),max(rim,ring*inside));
-        float line=1.0-smoothstep(.0007,.0013,abs(uv.y-center)*size.y);
-        float span=smoothstep(0.0,.025,uv.x)*(1.0-smoothstep(.975,1.0,uv.x));
-        c=mix(c,vec3(.025),line*span*smoothstep(.97,1.0,blink));
+        float width=abs(uEyeMetric15.x);
+        float edge=min(min(uv.x,1.0-uv.x)*width,min(uv.y-bottom,top-uv.y)*height);
+        float aa=max(.00006,fwidth(edge));
+        float inside=smoothstep(-aa,aa,edge)*(1.0-smoothstep(.985,1.0,blink));
+        float lower=1.0-smoothstep(.00055,.0010,min((uv.y-bottom)*height,min(uv.x,1.0-uv.x)*width));
+        float extension=max(0.0,uv.x-1.0);
+        float upperY=top+extension*.90;
+        float lashWidth=.00135*(1.0-smoothstep(1.0,1.18,uv.x));
+        float upper=1.0-smoothstep(lashWidth,lashWidth+aa,abs(uv.y-upperY)*height);
+        upper*=smoothstep(-.02,0.0,uv.x)*(1.0-smoothstep(1.17,1.19,uv.x));
+        float ink=max(lower*inside,upper);
+        vec2 pupil=vec2((uv.x-uEyeMetric15.z)*uEyeMetric15.x,
+          neutralBottom+uv.y*height-1.482)-uEyeSurface15.zw;
+        float ring=1.0-smoothstep(.00065,.00115,abs(length(pupil)-.0145));
+        ink=max(ink,ring*inside);
+        if(max(inside,upper)<.002)discard;
+        c=mix(mix(vTint,vec3(.98,.985,.98),inside),vec3(.035,.026,.023),ink);
       }
       float opacity = uColor.a;
       if(uMaterial == 33) {
