@@ -9,19 +9,19 @@ async function loadAssets(renderer){
  if(renderer.face21Assets)return renderer.face21Assets;
  if(renderer.face21Loading)return renderer.face21Loading;
  renderer.face21Loading=(async()=>{
-  const [base,field,clean,classes,...pupils]=await Promise.all([D.assets.base,D.assets.fields,D.assets.clean,D.assets.classes,...D.assets.pupils].map(loadImage));
+  const [base,field,ink,normal]=await Promise.all([D.assets.base,D.assets.fields,D.assets.ink,D.assets.normal].map(loadImage));
   renderer.gl.activeTexture(renderer.gl.TEXTURE0);
-  return renderer.face21Assets={base:renderer.texture(base,false),field:pixels(field).data,clean:pixels(clean).data,cleanTexture:projectTexture(renderer,clean),classes:projectTexture(renderer,classes),sprites:pupils.map(pixels)};
+  return renderer.face21Assets={base:renderer.texture(base,false),field:pixels(field).data,ink:pixels(ink).data,normal:renderer.texture(normal,false),sprites:[]};
  })();return renderer.face21Loading;
 }
 function make(renderer){
  const a=renderer.face21Assets;if(!a)throw Error("Face21 must preload before the avatar is rendered.");
- const painter=V.face21Paint.createPainter(D.fields,a.field,a.sprites,D.source.scale,a.clean),gl=renderer.gl,texture=gl.createTexture();
+ const painter=V.face21Paint.createPainter(D.fields,a.field,a.sprites,D.source.scale,a.ink),gl=renderer.gl,texture=gl.createTexture();
  renderer.bindTexture(13,texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,painter.width,painter.height,0,gl.RGBA,gl.UNSIGNED_BYTE,painter.pixels);
  renderer.bindTexture(13,renderer.securityFeed?.texture||renderer.textures[0]);
- return{painter,texture,effect:{base:a.base,overlay:texture,clean:a.cleanTexture,classes:a.classes,map:D.map,gate:D.gate},renderer};
+ return{painter,texture,effect:{base:a.base,overlay:texture,normal:a.normal,map:D.map,gate:D.gate},renderer};
 }
 function update(state,blink,gaze){
  if(!state.painter.paint(blink,gaze))return false;
@@ -31,7 +31,7 @@ function update(state,blink,gaze){
  finally{gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);r.bindTexture(13,r.securityFeed?.texture||r.textures[0]);}
  return true;
 }
-const api=V.face21={loadAssets,make,update,policy:"Exact FBX head; one mouth; fixed smooth eye contour, bold upper lid, clean original-size hollow pupils."};
+const api=V.face21={loadAssets,make,update,policy:"Clean original UV; no skin plates. Softened eye corners, bold upper line, fixed hollow pupil radii; shared textured hair shading."};
 if(V.Najin){
  const N=V.Najin.prototype,render=N.render;
  N.render=function(p,b,fall){
@@ -45,6 +45,7 @@ if(V.Najin){
   }else effect={source21:true,blink,gaze,map:D.map,gate:D.gate};
   if(renderer){this.neckJoin21??=V.blenderAssets.meshes(renderer,"najin_neck_join21",{neck21:56});const h=headParts[0];for(const mesh of this.neckJoin21)out.push({mesh,matrix:h.matrix,palette:h.palette});}
   for(const part of headParts)part.effect={...part.effect,face21:effect};
+  for(const part of out)if(this.models.ponytail.includes(part.mesh))part.effect={...part.effect,face21:{...effect,hair:true}};
   return out;
  };
 }

@@ -1,0 +1,312 @@
+{
+  "version": 22,
+  "source": {
+    "scale": 1.6379896402359009,
+    "offset": [
+      -0.000023478176444768906,
+      0.0917963981628418,
+      0.0002645030617713928
+    ],
+    "axis": [
+      [
+        -1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        1,
+        0
+      ]
+    ],
+    "fitMeanMetres": 0.00124114715427031,
+    "fitHistory": [
+      0.007814779603614187,
+      0.0068479550147410966,
+      0.006011567943935077,
+      0.0051750405470450565,
+      0.004512245647180992,
+      0.003935731906506578,
+      0.003458568140157187,
+      0.002990428154674652,
+      0.0024980036122459835,
+      0.0020742337560536667,
+      0.001744556601407602,
+      0.0014999411782656506,
+      0.0013290038249378286,
+      0.00124114715427031
+    ],
+    "vertices": 294546,
+    "triangles": 554047,
+    "geometryPolicy": "Original frontal XY, UV, hair positions and rig weights retained. Facial depth relaxation <=6mm. False-brow shading removed without reshaping hair. Canonical neck and collar positions unchanged.",
+    "source": "User attachment: 강나진3D.zip / tripo_convert_47eb1071-1c74-4c3c-84c9-b0f0e59a71dd.fbx",
+    "sourceSHA256": "114eeafc5dbf9412141875647d1fc40bce4533b3a4b4ba8b7affdcb770ecc541",
+    "projection": {
+      "sourceX": [
+        -0.15,
+        0.15
+      ],
+      "sourceZ": [
+        0.73,
+        1.03
+      ],
+      "size": 1024
+    },
+    "neckJoin": {
+      "cut": 1.337,
+      "overlapTop": 1.345,
+      "removedNeckAndShirtTriangles": 8538,
+      "faceTriangleRemoval": false
+    },
+    "originalTriangles": 559837
+  },
+  "geometry": {
+    "vertices": 294546,
+    "triangles": 554047,
+    "removedBackHairOverlapTriangles": 5790,
+    "maxFaceDepthChangeMetres": 0.006000000983476639,
+    "frontXYBitIdentical": true,
+    "hairPositionsBitIdentical": true,
+    "hairBrowDepthChangeMaxMetres": 0,
+    "hairSpotRepairVertices": 8443,
+    "faceNormalsPolicy": "Robust continuous fourth-degree surface; embossed source mouths do not affect shading",
+    "lowerNeckPositionsBitIdentical": true,
+    "uvBitIdentical": true,
+    "skinFitCoefficients": [
+      [
+        0.9507054849097429,
+        0.7949878681943802,
+        0.679914114222564
+      ],
+      [
+        -0.013522132785570169,
+        -0.020340919278434816,
+        -0.02371724023970924
+      ],
+      [
+        -0.005367835714340714,
+        -0.002264537249240575,
+        -0.0053279429260556545
+      ],
+      [
+        -0.018601899097283204,
+        -0.06438568427917006,
+        -0.09236505654556415
+      ],
+      [
+        0.03437375612585035,
+        0.03145452670631975,
+        0.019637135293868093
+      ],
+      [
+        -0.013389699710695768,
+        -0.01150786305228354,
+        0.004766474863168675
+      ]
+    ],
+    "skinFitSamples": 20000,
+    "sideLockVertices": [
+      15665,
+      14219
+    ],
+    "skinVerticesInHairMask": 0,
+    "texturePolicy": "Continuous cleaned UV pigment; original FBX hair albedo, normal and roughness. No runtime skin-coloured patch.",
+    "uvSeamRepairedPixels": 143015,
+    "uvColourChangedPixels": 28062,
+    "hairNormalPolicy": "Original silhouette. Directional normal filtering only on the false-brow band; original UV detail elsewhere."
+  },
+  "originalXYSHA256": "787ea879a508c189b12efdd282e365dc2d2bb12b56f18752e95b7b4f8d0b412e",
+  "originalUVSHA256": "63e4e79ae844e9572c7bda9699e94403ae73d07fe427eb558cb1f9578f822235",
+  "originalJointsSHA256": "cc794660f4890c57a30d288f3bc3a8567d7141cff93df5560287d2c835e593f9",
+  "originalWeightsSHA256": "300a735d7e66aa4e4ec763a7a6eb25251e86dacd4e828fdfc4208b57cac58a9c",
+  "neckVertexSHA256": "35837198c41dd1f149fec872c94730f1716da7c1eb5d54df117abf344e114799",
+  "neckWeightSHA256": "72ff2ddef6040808d4947b8d3bc90eec3b67aa0327aa8c9af1760b82ac0ead61",
+  "assets": {
+    "basecolor22.png": "8234dfb5c3720f56878b4bb57f8352f1b94f6dc00d891609224f6670ed736acf",
+    "face-fields22.png": "569a853df36cae4c4bd3562653b8adf40e41ae8a8016842674b4ab07f286bd9d",
+    "static-ink22.png": "735f97f47dc1b50b741c50041269887fa1191dfbec5a567f7170dfa399473d71",
+    "normal22.png": "b58f7ce231007fb96044160d5e23671dd99b8c24adc7c79566a4ee729524a270",
+    "overlay-neutral22.png": "9a0400f1d0573ab64a8632a14fd925363708c7182635f43fbb5ca0913ded871e"
+  },
+  "nativeSource": "blender/najin-face22.blend",
+  "policy": "Gently rounded neutral contour. Fixed eye footprint and pupil radii; only ink and white animate.",
+  "nativeSHA256": "62cf14e6a2da740d2d9ddfca9ed73246cae0e20406ebdf206f7b1350469eac23",
+  "nativeExportRoundtrip": {
+    "najin_head": {
+      "vertices": true,
+      "indices": true,
+      "joints": true,
+      "weights": true
+    },
+    "najin_neck_join21": {
+      "vertices": true,
+      "indices": true,
+      "joints": true,
+      "weights": true
+    }
+  },
+  "nativeBaseAlphaMode": "CHANNEL_PACKED",
+  "obsoleteNativeEyePanels": 0,
+  "validation": {
+    "regressionTests": 40,
+    "finalFaceTests": 9,
+    "angles": [
+      0,
+      45,
+      -45,
+      90,
+      -90
+    ],
+    "blinks": [
+      0,
+      0.5,
+      1
+    ],
+    "gaze": [
+      [
+        -1,
+        0
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "hair": [
+      {
+        "angle": 0,
+        "hairPixels": 169636,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      },
+      {
+        "angle": 35,
+        "hairPixels": 198610,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      },
+      {
+        "angle": -35,
+        "hairPixels": 198152,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      },
+      {
+        "angle": 80,
+        "hairPixels": 267385,
+        "newSkinPixelsOnHair": 0,
+        "error": 0
+      }
+    ],
+    "mouth": [
+      {
+        "source": [
+          335,
+          760
+        ],
+        "rgb": [
+          209,
+          168,
+          140
+        ]
+      },
+      {
+        "source": [
+          353,
+          780
+        ],
+        "rgb": [
+          208,
+          168,
+          141
+        ]
+      },
+      {
+        "source": [
+          385,
+          801
+        ],
+        "rgb": [
+          209,
+          169,
+          143
+        ]
+      },
+      {
+        "source": [
+          410,
+          782
+        ],
+        "rgb": [
+          215,
+          175,
+          148
+        ]
+      },
+      {
+        "source": [
+          610,
+          784
+        ],
+        "rgb": [
+          245,
+          204,
+          175
+        ]
+      },
+      {
+        "source": [
+          650,
+          799
+        ],
+        "rgb": [
+          240,
+          199,
+          171
+        ]
+      },
+      {
+        "source": [
+          675,
+          775
+        ],
+        "rgb": [
+          246,
+          203,
+          173
+        ]
+      }
+    ],
+    "game": {
+      "head": 1,
+      "ponytail": 1,
+      "legacy": 0,
+      "face21": true,
+      "neckJoin": 1,
+      "sourceVertices": 294546,
+      "mouths": 1,
+      "rig": true,
+      "gl": 0
+    },
+    "nativeRoundtrip": {
+      "najin_head": {
+        "vertices": true,
+        "indices": true,
+        "joints": true,
+        "weights": true
+      },
+      "najin_neck_join21": {
+        "vertices": true,
+        "indices": true,
+        "joints": true,
+        "weights": true
+      }
+    },
+    "protectedUserFiles": 19
+  }
+}

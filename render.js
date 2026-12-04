@@ -561,23 +561,41 @@ globalThis.Valley = (() => {
         pixel=vec4(c*(.76+.24*diffuse)+sky*rim*.30+vec3(.98,1.0,.97)*spec*.85,
                    clamp(.12+rim*.50+spec*.58,.10,.90)*uColor.a);return;
       }
+      if(uMaterial==57){pixel=vec4(c,1);return;}
       if(uFace21>.5){
-        c=texture(uFaceBase21,vUV).rgb;
+        vec4 pigment22=texture(uFaceBase21,vUV);
+        if(uFace21>3.5){pixel=vec4(uFace21<4.5?pigment22.rgb:uFace21<5.5?n*.5+.5:vTint,1);return;}
+        float skin22=uFace21>2.5?0.0:smoothstep(.45,.55,vTint.r);
+        vec3 hairNormal22=n;
+        if(skin22<.99){
+          vec3 dp1=dFdx(vP),dp2=dFdy(vP);vec2 du1=dFdx(vUV),du2=dFdy(vUV);
+          vec3 t=dp1*du2.y-dp2*du1.y,b=dp2*du1.x-dp1*du2.x;
+          t-=n*dot(n,t);b-=n*dot(n,b);
+          t=length(t)>1e-8?normalize(t):normalize(cross(n,abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0)));b=length(b)>1e-8?normalize(b):cross(n,t);
+          vec3 detail22=texture(uRoadLabels,vUV).xyz*2.0-1.0;
+          hairNormal22=normalize(n*max(.3,detail22.z)+.24*(t*detail22.x+b*detail22.y));
+        }
+        float skinLight22=mix(.88,1.035,smoothstep(-.55,.82,dot(n,light)));
+        float hairLight22=mix(.72,1.08,smoothstep(-.65,.85,dot(hairNormal22,light)));
+        float rough22=clamp(pigment22.a,.32,.90);
+        float shine22=pow(max(0.0,dot(hairNormal22,normalize(light+toward))),mix(44.0,10.0,rough22));
+        vec3 shadow22=mix(vec3(.94,.88,.84),vec3(1.0),smoothstep(-.7,.55,dot(n,light)));
+        vec3 skinColour22=pigment22.rgb*skinLight22*mix(vec3(1.0),shadow22,.32);
+        vec3 hairColour22=pigment22.rgb*hairLight22+vec3(.40,.22,.105)*shine22*.52;
+        c=mix(hairColour22,skinColour22,skin22);
         if(uFace21<1.5){
           vec2 faceUV21=vLocal.xy*uFaceMap21.xy+uFaceMap21.zw;
-          vec4 facePaint21=texture(uFaceOverlay21,faceUV21);
-          float front21=1.0-smoothstep(uFaceGate21-.005,uFaceGate21+.005,vLocal.z);
-          float geometryFace21=smoothstep(.45,.55,vTint.r);
-          float projectedFace21=texture(uClothMask,faceUV21).r;
-          float sameSurface21=1.0-smoothstep(.15,.65,abs(geometryFace21-projectedFace21));
-          vec4 cleanup21=texture(uRoadLabels,faceUV21);
-          float cleanupSkin21=step(.60,cleanup21.r)*step(.78,cleanup21.g/max(.001,cleanup21.r));
-          float hairSafeCleanup21=1.0-cleanupSkin21*(1.0-geometryFace21);
-          c=mix(c,cleanup21.rgb,cleanup21.a*front21*sameSurface21*hairSafeCleanup21);
-          c=mix(c,facePaint21.rgb,facePaint21.a*(1.0-smoothstep(.02,.04,vLocal.z))*sameSurface21*geometryFace21);
+          vec4 paint22=texture(uFaceOverlay21,faceUV21);
+          float ownership22=skin22*(1.0-smoothstep(.02,.04,vLocal.z));
+          // RGB is premultiplied. Transparent pixels expose one continuous UV skin.
+          c=c*(1.0-paint22.a*ownership22)+paint22.rgb*ownership22;
         }
+        pixel=vec4(c,1);return;
       }
-      if(uFace21>.5 || uMaterial==56){pixel=vec4(c,1);return;}
+      if(uMaterial==56){
+        float neckLight22=mix(.90,1.035,smoothstep(-.55,.82,dot(n,light)));
+        pixel=vec4(c*neckLight22,1);return;
+      }
       if(uMaterial==54){float faceLight=mix(.88,1.015,smoothstep(-.65,.85,dot(n,light)));pixel=vec4(c*mix(1.0,faceLight,uCharacterShade),1);return;}\n      if(uMaterial==52 || uMaterial==55){
         float oldShade=mix(.96,1.0,smoothstep(-.45,.55,dot(n,light)));float toonShade=mix(.70,1.035,smoothstep(-.65,.8,dot(n,light)))+.025*max(0.0,n.y);c*=mix(oldShade,toonShade,uCharacterShade);
         float ink=1.0-smoothstep(.010,.038,abs(dot(n,toward)));c=mix(c,vec3(.065,.065,.055),ink*.52);
@@ -1623,9 +1641,9 @@ globalThis.Valley = (() => {
       }
       const { gl } = this;
       const face21=effect?.face21;
-      gl.uniform1f(u.uFace21,face21 ? (face21.raw?2:1) : 0);
+      gl.uniform1f(u.uFace21,face21 ? (face21.debug??(face21.hair?3:face21.raw?2:1)) : 0);
       if(face21){
-        this.bindTexture(14,face21.base);this.bindTexture(13,face21.overlay);this.bindTexture(12,face21.clean);this.bindTexture(11,face21.classes);
+        this.bindTexture(14,face21.base);this.bindTexture(13,face21.overlay);this.bindTexture(12,face21.normal);
         gl.uniform1i(u.uFaceBase21,14);gl.uniform1i(u.uFaceOverlay21,13);
         gl.uniform4fv(u.uFaceMap21,face21.map);gl.uniform1f(u.uFaceGate21,face21.gate);
       }
