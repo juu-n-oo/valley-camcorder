@@ -77,7 +77,7 @@
         if(dent) {
           const surface={mesh,geometry,material,index:traced ? shapes.length : -1};
           skins.push(surface);
-          if(material===scene.material.carPaint) skin=surface;
+          if((material===scene.material.carPaint || material===58 || material===59)) skin=surface;
         }
         if(traced) shapes.push(Valley.world.meshCollider(geometry,0));
       }
@@ -369,6 +369,10 @@
     for(const {mesh,geometry,index} of item.skins??[item.skin]) {
       const {vertices}=geometry;
       const effect=item.meshEffects.get(mesh);
+      // Reject meshes outside the pressure cylinder before visiting their detailed vertices.
+      let bounds=geometry.vehicleDentBounds23;
+      if(!bounds){const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];for(let i=0;i<vertices.length;i+=11)for(let k=0;k<3;k++){low[k]=Math.min(low[k],vertices[i+k]);high[k]=Math.max(high[k],vertices[i+k]);}bounds=geometry.vehicleDentBounds23={low,high};}
+      if(center.some((c,k)=>{const reach=radius*Math.sqrt(Math.max(0,1-inward[k]*inward[k]))+.45*Math.abs(inward[k])+(effect?.deformation?.offsets?.length ? .24 : 0);return c+reach<bounds.low[k]||c-reach>bounds.high[k];}))continue;
       const offsets=effect?.deformation.offsets??new Float32Array(vertices.length/11*3);
       let changed=false;
       for(let i=0,j=0;i<vertices.length;i+=11,j+=3) {

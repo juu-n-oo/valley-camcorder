@@ -375,7 +375,7 @@ namespace ValleyCamcorder.Editor
         static Material Surface(Assembly a,int style)
         {
             if (a.materials.TryGetValue(style,out var existing)) return existing;
-            var shader=Shader.Find("Valley/Weathered Surface");
+            var shader=Shader.Find(style>=58 && style<=61 ? "Valley/Starex Reference Surface" : "Valley/Weathered Surface");
             if (!shader) throw new InvalidOperationException("Missing Valley surface shader");
             var material=new Material(shader) { name=SurfaceName(style), enableInstancing=true };
             string texture=style switch
@@ -383,9 +383,10 @@ namespace ValleyCamcorder.Editor
                 1=>"Gravel",2=>"Granite",3=>"Bark",4=>"Leaves",7=>"Skin",
                 10 or 14 or 16 or 43=>"Canvas",11=>"Vinyl",12 or 46=>"Plastic",
                 13 or 26 or 42=>"Timber",17 or 18=>"Brick",19 or 22 or 25 or 27=>"Plaster",
-                20 or 28 or 35 or 36=>"Ceramic",23=>"RoadSigns",_=>null
+                20 or 28 or 35 or 36=>"Ceramic",23=>"RoadSigns",58 or 59=>"Starex23Base",60 or 61=>"Starex23Cabin",_=>null
             };
             if(texture!=null) material.SetTexture("_BaseMap",Texture(texture));
+            if(style is 58 or 59){material.SetTexture("_NormalMap",Texture("Starex23Normal"));material.SetTexture("_FinishMap",Texture("Starex23Finish"));}
             if(style==1)material.SetTexture("_GroundCover",Texture("ForestFloor"));
             material.SetFloat("_Kind",style);
             material.SetFloat("_Smoothness",style switch
@@ -418,7 +419,9 @@ namespace ValleyCamcorder.Editor
             var path=Source+"/Textures/"+name+".png";
             if(AssetImporter.GetAtPath(path) is TextureImporter import)
             {
-                var wrap=name is "Leaves" or "RoadSigns" ? TextureWrapMode.Clamp : TextureWrapMode.Mirror;
+                var wrap=name is "Leaves" or "RoadSigns" || name.StartsWith("Starex23") ? TextureWrapMode.Clamp : TextureWrapMode.Mirror;
+                if(name=="Starex23Base"&&import.maxTextureSize<4096){import.maxTextureSize=4096;import.SaveAndReimport();}
+                if(name is "Starex23Normal" or "Starex23Finish" && import.sRGBTexture){import.sRGBTexture=false;import.SaveAndReimport();}
                 if(import.wrapMode!=wrap || import.anisoLevel!=4 || name=="Leaves" && (!import.alphaIsTransparency || !import.mipMapsPreserveCoverage))
                 {
                     import.wrapMode=wrap;
@@ -437,7 +440,7 @@ namespace ValleyCamcorder.Editor
             11=>"Vinyl",12=>"Molded plastic",13 or 26=>"Wood",17=>"Paving",18=>"Brick",
             19 or 25 or 27=>"Wall finish",20 or 28 or 29 or 35 or 36=>"Ceramic",21=>"Cascade foam",22=>"Asphalt",
             23=>"Korean signs and plates",39=>"Automotive lacquer",40 or 47=>"Finished metal",42=>"Walnut",44=>"Rubber",
-            45=>"Lamp lens",48=>"Optical lamp cover",49=>"Engine bay metal",50=>"Luggage felt",46=>"Paperboard",_=>"Solid"
+            45=>"Lamp lens",48=>"Optical lamp cover",49=>"Engine bay metal",50=>"Luggage felt",58=>"FBX silver exterior",59=>"FBX white exterior",60=>"Photographed instruments",61=>"Photographed wood veneer",46=>"Paperboard",_=>"Solid"
         };
 
         static GameObject Draw(Assembly a,int id,Transform parent,bool liquid=false)
@@ -471,7 +474,7 @@ namespace ValleyCamcorder.Editor
                     var visual=Draw(a,id,node);
                     if(recipe.kind=="glass" && recipe.hp>0 ||
                         recipe.kind is "carBody" or "carDoor" or "carLid" &&
-                        (a.meshes[id].style==39 || recipe.label.StartsWith("Starex ")&&a.meshes[id].style==0))
+                        (a.meshes[id].style is 39 or 58 or 59 || recipe.label.StartsWith("Starex ")&&a.meshes[id].style==0))
                         visual.AddComponent<MeshCollider>().sharedMesh=a.meshes[id].mesh;
                 }
                 var fixture=node.gameObject.AddComponent<ValleyFixture>();

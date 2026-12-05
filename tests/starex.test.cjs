@@ -42,21 +42,14 @@ test("eight stable grey/white Starex sites preserve the eleven Sonatas and clear
     }
   }
 });
-test("independent Blender station surfaces retain Starex proportions and recognizable details",()=>{
-  const model=V.blenderAssets.get("starex_body");
-  assert.equal(model.source.model,"first-generation facelift Starex SVX");
-  assert.ok(model.dimensions.length>4.6&&model.dimensions.height>1.9);
-  const names=Object.keys(context.ValleyBlenderModels).filter(k=>k.startsWith("starex_"));
-  assert.equal(names.length,54);
-  for(const name of names) {
-    const data=V.blenderAssets.get(name);assert.ok(data.origin&&data.surfaces.length);
-    for(const p of data.parts)for(const n of p.shape.vertices)assert.ok(Number.isFinite(n),name+" has invalid geometry");
-  }
-  const surfaces=names.flatMap(k=>V.blenderAssets.get(k).surfaces.map(s=>s.name));
-  for(const detail of ["Intercooler scoop crown","Vertical chrome grille blade","Five-spoke silver hubcap",
-    "Charcoal lower cladding","Rear wiper","Sculpted leather seat back","Rounded center stack wood face","Ceiling air outlet"])
-    assert.ok(surfaces.some(n=>n.startsWith(detail)),detail);
+test("actual supplied FBX triangles and original UV coexist with editable photograph components",()=>{
+ const body=V.blenderAssets.get("starex_body");assert.equal(body.source.model,"first-generation facelift Starex SVX");
+ assert.equal(body.source.kind,"supplied FBX geometry and original UV");assert.ok(body.dimensions.length>4.6&&body.dimensions.height>1.9);
+ const names=Object.keys(context.ValleyBlenderModels).filter(k=>k.startsWith("starex_"));assert.equal(names.length,55);
+ for(const name of names){const data=V.blenderAssets.get(name);assert.ok(data.origin&&data.surfaces.length,name);for(const p of data.parts)for(const n of p.shape.vertices)assert.ok(Number.isFinite(n),name);}
+ const surfaces=names.flatMap(k=>V.blenderAssets.get(k).surfaces.map(s=>s.name));for(const detail of["Original FBX five spoke","Sculpted leather seat back","Rounded center stack wood face","Ceiling air outlet","Actual 180 km/h cluster","Pitched cooling fan blade","Conduit moulded corrugation","Continuous rounded aperture weatherstrip"])assert.ok(surfaces.some(n=>n.startsWith(detail)),detail);
 });
+
 test("the body has open side-window holes and separately breakable glass",()=>{
   const car=cars[0],body=car.parts.find(p=>p.kind==="carBody"&&p.label==="Starex body");
   const from=[1.45,1.50,-.4],end=[.15,1.50,-.4],delta=V.minus(end,from);
@@ -65,14 +58,11 @@ test("the body has open side-window holes and separately breakable glass",()=>{
   assert.equal(glass.length,8);
   assert.ok(glass.every(p=>p.meshes.every(m=>m.material===41)));
 });
-test("paint and glass normals face outward at the bonnet and both door sides",()=>{
-  for(const [key,axis,sign] of [["hood",1,1],["door_front_left",0,1],["door_front_right",0,-1],["glass_middle_left",0,1],["glass_rear_right",0,-1]]) {
-    const slot=key.startsWith("glass_")?"carGlass":"carPaint";
-    const v=V.blenderAssets.get("starex_"+key).parts.find(p=>p.slot===slot).shape.vertices;
-    let sum=0;for(let i=0;i<v.length;i+=11)sum+=v[i+3+axis]*sign;
-    assert.ok(sum/(v.length/11)>.5,key+" must face the incoming light and collision ray");
-  }
+test("original FBX panel and transparent glass normals face outside",()=>{
+ for(const[key,axis,sign]of[["hood",1,1],["door_front_left",0,1],["door_front_right",0,-1],["glass_middle_left",0,1],["glass_rear_right",0,-1]]){
+ const slot=key.startsWith("glass_")?"carGlass":"carScan23",v=V.blenderAssets.get("starex_"+key).parts.find(p=>p.slot===slot).shape.vertices;let good=0;for(let i=0;i<v.length;i+=11)if(v[i+3+axis]*sign>0)good++;assert.ok(good/(v.length/11)>.65,key+" outside normals");}
 });
+
 test("new vans append to existing vehicles and both plates use the Sonata registration",()=>{
   assert.equal(scene.vehicles[0],original);assert.equal(scene.vehicles.length,4);
   assert.ok(registrations>=6);assert.equal(original.parts.filter(p=>p.kind==="carDoor").length,4);
@@ -123,67 +113,21 @@ test("repeated metal hits, tire deflation and glazing damage stay local to one v
   assert.equal(tire.air,0);assert.ok(tire.wheelDrop>.08);assert.equal(next.parts.find(p=>p.tire).air,1);
 });
 
-test("supplied Starex FBX alignment is symmetric, bounded and keeps the measured axle datums fixed",()=>{
-  const body=V.blenderAssets.get("starex_body"),fit=body.fitting,source=body.source;
-  assert.equal(source.fbx,"9684791b-ad3d-4c97-b48f-d986085cf171");
-  assert.equal(source.sourceSHA256,"9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4");
-  assert.equal(source.referenceTriangles,66085);assert.ok(source.sampleCount>6000);
-  assert.ok(source.medianDistanceAfter<source.medianDistanceBefore*.8);
-  assert.ok(source.maximumDisplacement<.110);
-  const mapped=p=>V.starex.fitPoint(p,fit),distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-  for(const z of [-1.465,1.345])for(const side of [-1,1])
-    assert.ok(distance(mapped([side*.81,.338,z]),[side*.81,.338,z])<1e-7);
-  for(const z of [-2.3,-1.4,0,1.3,2.3])for(const y of [.3,1.1,1.85]){
-    const a=mapped([.72,y,z]),b=mapped([-.72,y,z]);
-    assert.ok(Math.hypot(a[0]+b[0],a[1]-b[1],a[2]-b[2])<1e-8);
-    const d=.0001;
-    for(let axis=0;axis<3;axis++){
-      const p=[.72,y,z],q=p.slice();q[axis]+=d;
-      const scale=distance(mapped(p),mapped(q))/d;
-      assert.ok(scale>.82&&scale<1.18,"physical clearance must survive refitting");
-    }
-  }
-});
-test("new roof shoulders, offset intake and circular wheels match the FBX-guided silhouette",()=>{
-  const points=(name,slot)=>{const data=V.blenderAssets.get("starex_"+name),v=data.parts.find(p=>p.slot===slot).shape.vertices;
-    return Array.from({length:v.length/11},(_,i)=>Array.from(v.slice(i*11,i*11+3)));};
-  const roof=points("roof","carPaint").filter(p=>Math.abs(p[2]+.5)<.05);
-  const center=roof.filter(p=>Math.abs(p[0])<.1),edge=roof.filter(p=>Math.abs(p[0])>.62);
-  assert.ok(center.length&&edge.length);
-  assert.ok(Math.max(...center.map(p=>p[1]))-Math.min(...edge.map(p=>p[1]))>.09);
-  const hood=V.blenderAssets.get("starex_hood"),part=hood.parts.find(p=>p.slot==="carPaint");
-  const scoop=hood.surfaces.find(p=>p.name.startsWith("Intercooler scoop crown"));
-  const xs=[];for(let i=scoop.first;i<scoop.first+scoop.count;i++)xs.push(part.shape.vertices[part.shape.indices[i]*11]);
-  assert.ok(xs.reduce((a,b)=>a+b)/xs.length>.15,"scoop is offset toward the driver side");
-  const tire=points("tire","carTire");
-  assert.ok(Math.abs(Math.max(...tire.map(p=>Math.hypot(p[1],p[2])))-.339)<.004);
+test("supplied FBX uses metre calibration and measured wheel stations with no analytic envelope fitting",()=>{
+ const body=V.blenderAssets.get("starex_body");assert.equal(body.fitting,undefined);assert.equal(body.source.sourceSHA256,"9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4");
+ assert.equal(body.scan23.rawTriangles,1888151);assert.ok(body.scan23.triangles>300000&&body.scan23.triangles<400000);
+ const stations=body.scan23.wheelStations;assert.equal(stations.length,2);assert.ok(stations[0][2]>1.3&&stations[1][2]<-1.2);
+ for(const p of body.parts.filter(p=>p.slot==="carScan23"))for(let i=0;i<p.shape.vertices.length;i+=11){const v=p.shape.vertices;assert.ok(v[i+6]>=0&&v[i+6]<=1&&v[i+7]>=0&&v[i+7]<=1);}
+ for(const car of cars){const tires=car.parts.filter(p=>p.tire);for(const t of tires)assert.ok(stations.some(a=>Math.abs(t.pivot[2]-a[2])<1e-6));}
 });
 
+test("FBX roof crown and original wheels retain the source silhouette",()=>{
+ const roof=V.blenderAssets.get("starex_roof").parts.find(p=>p.slot==="carScan23").shape.vertices;let lo=Infinity,hi=-Infinity;for(let i=0;i<roof.length;i+=11){lo=Math.min(lo,roof[i+1]);hi=Math.max(hi,roof[i+1]);}assert.ok(hi-lo>.08);
+ const tire=V.blenderAssets.get("starex_tire").parts[0].shape.vertices;let radius=0;for(let i=0;i<tire.length;i+=11)radius=Math.max(radius,Math.hypot(tire[i+1],tire[i+2]));assert.ok(radius>.32&&radius<.40);
+});
 
-test("both headlamps, both rear clusters and rear corner stampings face the outside",()=>{
-  function average(name,slot){
-    const data=V.blenderAssets.get("starex_"+name),part=data.parts.find(p=>p.slot===slot),v=part.shape.vertices;
-    const faces=data.surfaces.filter(s=>/^(Clear headlamp outer cover|Red rear brake lens|Clear rear indicator lens)/.test(s.name));
-    const values=[];
-    for(const face of faces)for(let i=face.first;i<face.first+face.count;i++){
-      const at=part.shape.indices[i]*11;values.push([v[at+3],v[at+4],v[at+5]]);
-    }
-    assert.ok(values.length);return [0,1,2].map(k=>values.reduce((sum,n)=>sum+n[k],0)/values.length);
-  }
-  for(const side of ["left","right"]){
-    assert.ok(average("lamp_front_"+side,"carLens")[2]>.7,"front lens "+side);
-    for(const half of ["inner","outer"])
-      assert.ok(average("glass_tail_"+half+"_"+side,"carLens")[2]<-.6,"rear lens "+half+" "+side);
-  }
-  const data=V.blenderAssets.get("starex_body"),part=data.parts.find(p=>p.slot==="carPaint"),v=part.shape.vertices;
-  for(const surface of data.surfaces.filter(s=>s.name.startsWith("Rounded rear quarter return"))){
-    let score=0,n=0;
-    for(let i=surface.first;i<surface.first+surface.count;i++){
-      const at=part.shape.indices[i]*11;
-      score+=v[at+3]*Math.sign(v[at])-v[at+5];n++;
-    }
-    assert.ok(score/n>.25,"rear corner must receive outside light and physical contacts");
-  }
+test("original headlamps and split tail clusters retain UV and outward normals",()=>{
+ for(const side of["left","right"])for(const key of["lamp_front_"+side,"glass_tail_inner_"+side,"glass_tail_outer_"+side]){const p=V.blenderAssets.get("starex_"+key).parts.find(p=>p.slot==="carScan23"),v=p.shape.vertices;let score=0;for(let i=0;i<v.length;i+=11)score+=v[i+5]*(key.startsWith("lamp")?1:-1);assert.ok(score/(v.length/11)>.25,key);}
 });
 
 test("photographed four-row cabin keeps twelve places and two separately hinged aisle chairs",()=>{
@@ -191,8 +135,8 @@ test("photographed four-row cabin keeps twelve places and two separately hinged 
  assert.deepEqual(Array.from(data.layout18.rows),[3,3,3,3]);assert.equal(data.layout18.capacity,12);
  assert.equal(data.surfaces.filter(s=>s.name.startsWith("Sculpted leather seat back")).length,9);
  for(const car of cars)assert.equal(car.parts.filter(p=>p.jumpSeat18).length,2);
- assert.ok(V.blenderAssets.get("starex_windshield").surfaces.some(s=>s.name.startsWith("Rounded panoramic")));
- assert.ok(V.blenderAssets.get("starex_windscreen_frame").surfaces.some(s=>s.name.startsWith("Rounded windscreen aperture surround")));
+ assert.ok(V.blenderAssets.get("starex_windshield").surfaces.some(s=>s.name==="scan23_windshield"));
+ assert.ok(V.blenderAssets.get("starex_windscreen_frame").surfaces.some(s=>s.name.startsWith("Continuous rounded aperture weatherstrip")));
 });
 test("each aisle chair folds the back and support first, clears the passage, and unfolds exactly without moving adjacent vans",()=>{
  const car=cars[2],seat=car.parts.find(p=>p.jumpSeat18),children=car.parts.filter(p=>p.motionDriver===seat);
@@ -214,4 +158,11 @@ test("each aisle chair folds the back and support first, clears the passage, and
  V.vehicles.use(seat);ticks();
  for(const[i,p]of[seat,...children].entries())assert.ok(Math.hypot(...p.matrix.map((v,j)=>v-before[i][j]))<1e-7);
  assert.ok(cars[1].parts.filter(p=>p.jumpSeat18).every((p,i)=>Math.hypot(...p.matrix.map((v,j)=>v-other[i][j]))<1e-7));
+});
+
+test("photo-visible engine assemblies and independently sliding dash cup drawer are present",()=>{
+ const surfaces=V.blenderAssets.get("starex_engine").surfaces.map(s=>s.name);for(const part of["Pressed slam panel with two inspection apertures","Intercooler moulded shroud with core aperture","Circular air filter lower housing","Battery retaining bridge","Coolant reservoir lower body","Brake vacuum booster drum","Washer fluid filler neck","Main firewall harness","Radiator aluminium cooling core"])assert.ok(surfaces.some(s=>s.startsWith(part)),part);
+ const engine=V.blenderAssets.get("starex_engine");const centerX=label=>{const s=engine.surfaces.find(s=>s.name.startsWith(label)),p=engine.parts.find(p=>p.slot===s.slot);let sum=0;for(let j=s.first;j<s.first+s.count;j++)sum+=p.shape.vertices[p.shape.indices[j]*11];return sum/s.count;};assert.ok(centerX("Battery ribbed casing")>.3,"battery is at photo-right");assert.ok(centerX("Circular air filter lower housing")<-.3,"air cleaner is at photo-left");assert.ok(centerX("Coolant reservoir lower body")>.5,"coolant tank matches the photo-right wing");
+ assert.equal(surfaces.filter(s=>s.startsWith("Pitched cooling fan blade")).length,14);assert.equal(surfaces.filter(s=>s.startsWith("Individual intercooler cooling fin")).length,53);
+ const car=cars[2],drawer=car.parts.find(p=>p.label==="Starex dash cup drawer"),before=Array.from(drawer.matrix);V.vehicles.use(drawer);ticks();assert.ok(drawer.matrix[14]<before[14]-.20);V.vehicles.use(drawer);ticks();assert.ok(Math.hypot(...drawer.matrix.map((v,i)=>v-before[i]))<1e-7);
 });

@@ -44,6 +44,8 @@
       scene.vehicles.push(car);
       function add(kind,key,{materials=m,paint=false,ray=[],dent=false,...options}={}) {
         const data=V.blenderAssets.get("starex_"+key),origin=data.origin??zero;
+        materials={...materials,carScan23:color===0xe9e8df?59:58,carPhoto23:60,carWood23:61};
+        if(data.parts.some(p=>p.slot==="carScan23"))ray=[...ray,materials.carScan23];
         const compiled=asset((paint?color+" ":"")+key,p=>{
           vehicleModel(p,materials,"starex_"+key,paint?car.paint:undefined);
           if(key==="body")registration(p(m.label),data.anchors.plate_front,true,signs);
@@ -67,8 +69,8 @@
       fittedBox(car,windshield,[0,1.56,1.09],[1.52,.55,.16],{kind:"rock"});
       add("carTrim","wipers");
       for(const [key,pitch,center,size] of [
-        ["hood",-1.02,[0,1.11,1.84],[1.46,.10,.75]],
-        ["tailgate",1.16,[0,1.13,-2.29],[1.47,1.42,.10]]
+        ["hood",-1.75,[0,1.11,1.84],[1.46,.10,.75]],
+        ["tailgate",1.42,[0,1.13,-2.29],[1.47,1.42,.10]]
       ]) {
         const data=V.blenderAssets.get("starex_"+key),pivot=data.origin;
         const lid=add("carLid",key,{paint:true,ray:[m.carPaint,m.plain],dent:true,...opening(0),pitch,latch:0});
@@ -115,8 +117,8 @@
         add("carTrim","socket_tail_outer_"+side);
         add("glass","glass_tail_outer_"+side,{materials:matOptic(m),ray:[m.carOptic],opaqueGlass:true,hp:.35});
       }
-      for(const side of [-1,1]) for(const z of [-1.465,1.345]) {
-        const pivot=[side*.81,.338,z],turn=side<0?Math.PI:0;
+      for(const side of [-1,1]) for(const station of V.blenderAssets.get("starex_body").scan23.wheelStations) {
+        const pivot=[side*station[0],station[1],station[2]],turn=side<0?Math.PI:0;
         const tire=add("carTire","tire",{pivot,turn,tire:true,air:1,wheelDrop:0,hp:.39,ray:[m.carTire]});
         tire.hub=add("carTrim","hub",{pivot,turn,ray:[m.carMetal]});
         fittedBox(car,tire,zero,[.24,.676,.676],{kind:"rock"});
@@ -138,6 +140,8 @@
       fittedBox(car,floor,[0,.357,-.28],[1.59,.018,3.36],{kind:"rock",follow:false});
       add("carTrim","ceiling_fittings",{interior:true,dent:true});
       add("glass","rearview_glass",{ray:[m.carMetal],opaqueGlass:true,hp:.23});
+      const drawer=add("carStorage","dash_cup_drawer",{...opening(0),move:[0,0,-.235],interior:true,ray:[m.plain]});
+      handle(drawer,V.blenderAssets.get("starex_dash_cup_drawer").anchors.pull,[.24,.055,.09],{action:"storage"});
       add("carTrim","engine",{interior:true,ray:[m.carBay],dent:true});
       for(const [key,pitch,size,top] of [["glove_box",-1.02,[.43,.14,.12],false],
         ["center_tray",-1.20,[.30,.10,.20],true]]) {

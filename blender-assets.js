@@ -20,7 +20,7 @@
       weights:weights ? decode(weights,Float32Array) : null
     }));
     const model={parts,source:definition.source,pivots:definition.pivots,anchors:definition.anchors,jointCount:definition.jointCount??3,
-      skinning15:definition.skinning15,origin:definition.origin,surfaces:definition.surfaces,dimensions:definition.dimensions,fitting:definition.fitting,layout18:definition.layout18,refinement18:definition.refinement18};
+      skinning15:definition.skinning15,origin:definition.origin,surfaces:definition.surfaces,dimensions:definition.dimensions,fitting:definition.fitting,layout18:definition.layout18,refinement18:definition.refinement18,scan23:definition.scan23};
     decoded.set(name,model);
     return model;
   }

@@ -46,8 +46,9 @@ namespace ValleyCamcorder
         }
         static byte Paint(ValleyFixture body)
         {
-            var face=body.GetComponentsInChildren<MeshRenderer>().First(r=>r.sharedMaterial.GetInt("_Kind")==39);
-            return face.GetComponent<MeshFilter>().sharedMesh.colors32[0].r;
+            var face=body.GetComponentsInChildren<MeshRenderer>().First(r=>r.sharedMaterial.GetInt("_Kind") is 39 or 58 or 59);
+            var style=face.sharedMaterial.GetInt("_Kind");
+            return style is 58 or 59 ? (byte)style : face.GetComponent<MeshFilter>().sharedMesh.colors32[0].r;
         }
         IEnumerator Check()
         {
@@ -145,7 +146,7 @@ namespace ValleyCamcorder
             tire.ToyImpact(2);yield return Frames(80);
             if(!Require(tire.durability<=0&&parts.Where(p=>p.kind=="carTire"&&p!=tire).All(p=>p.durability>0),
                 "A punctured tire deflates without damaging the other thirty-one tires"))yield break;
-            var hit=front.GetComponentsInChildren<MeshFilter>().First(m=>m.GetComponent<MeshRenderer>().sharedMaterial.GetInt("_Kind")==39);
+            var hit=front.GetComponentsInChildren<MeshFilter>().First(m=>m.GetComponent<MeshRenderer>().sharedMaterial.GetInt("_Kind") is 39 or 58 or 59);
             var max=hit.sharedMesh.vertices.OrderByDescending(v=>Mathf.Abs(v.x)).First();
             var contact=hit.transform.TransformPoint(max);var incoming=(front.transform.position-contact).normalized;
             for(int i=0;i<8;i++)front.ToyImpact(1.2f,contact,incoming);

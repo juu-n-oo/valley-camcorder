@@ -774,6 +774,37 @@ globalThis.Valley = (() => {
         vec3 plaster = finish(q*1.22,1.0);
         float wash = .90+noise(q*.76)*.12+noise(q*8.0)*.05;
         c *= (.47+plaster*.73)*wash*(.88+.19*diffuse);
+      } else if (uMaterial == 58 || uMaterial == 59) {
+        vec3 base23=texture(uFaceBase21,vUV).rgb;
+        vec2 rm23=texture(uFaceOverlay21,vUV).rg;
+        if(uMaterial==59){
+          float l23=dot(base23,vec3(.299,.587,.114));
+          base23=mix(base23,vec3(.99,.98,.94)*min(1.0,l23*1.42+.12),vTint.r*.88);
+        }
+        vec3 nm23=texture(uRoadLabels,vUV).xyz*2.0-1.0;
+        vec3 dx23=dFdx(vP),dy23=dFdy(vP);
+        vec2 ux23=dFdx(vUV),uy23=dFdy(vUV);
+        float det23=ux23.x*uy23.y-ux23.y*uy23.x;
+        vec3 tx23=dx23*uy23.y-dy23*ux23.y;
+        vec3 by23=-dx23*uy23.x+dy23*ux23.x;
+        if(abs(det23)>.00000001&&dot(tx23,tx23)>.00000001&&dot(by23,by23)>.00000001){
+          tx23=normalize(tx23)*sign(det23);by23=normalize(by23)*sign(det23);
+          n=normalize(n*.84+(tx23*nm23.x+by23*nm23.y+n*nm23.z)*.16);
+        }
+        vec3 face23=dot(n,toward)<0.0?-n:n;
+        float diffuse23=max(0.0,dot(face23,light));
+        vec3 r23=reflect(-toward,face23);
+        float sky23=smoothstep(-.05,.18,r23.y);
+        float leaves23=noise(r23.xz*8.0)*.65+noise(r23.xz*27.0)*.35;
+        vec3 env23=mix(mix(vec3(.12,.15,.12),vec3(.36,.41,.32),leaves23),vec3(.76,.81,.82),sky23);
+        float fresnel23=pow(1.0-max(0.0,dot(face23,toward)),4.0);
+        float gloss23=pow(max(0.0,dot(face23,normalize(light+toward))),mix(95.0,12.0,rm23.r));
+        c=base23*(.78+diffuse23*.23);
+        c=mix(c,env23,(.055+.25*fresnel23)*mix(1.0,.45,rm23.r)+rm23.g*.16);
+        c+=env23*gloss23*(.10+rm23.g*.12);
+      } else if (uMaterial == 60 || uMaterial == 61) {
+        c=texture(uClothMask,vUV).rgb*(.77+.24*diffuse);
+        if(uMaterial==61)c+=vec3(.14,.11,.08)*pow(max(0.0,dot(n,normalize(light+toward))),48.0);
       } else if (uMaterial == 39 || uMaterial == 40 || uMaterial == 41 || uMaterial == 45 || uMaterial == 48) {
         vec3 face = dot(n,toward)<0.0 ? -n : n;
         vec3 reflected = reflect(-toward,face);
@@ -1490,6 +1521,7 @@ globalThis.Valley = (() => {
       gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
       gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);
       if(globalThis.NajinFace21) await Valley.face21.loadAssets(this);
+      if(Valley.starexSurface23) await Valley.starexSurface23.load(this);
     }
 
     target(w, h, old) {
@@ -1640,6 +1672,8 @@ globalThis.Valley = (() => {
         }
       }
       const { gl } = this;
+      const starex23=mesh.material>=58&&mesh.material<=61&&this.starex23;
+      if(starex23){gl.uniform1i(u.uFaceBase21,14);gl.uniform1i(u.uFaceOverlay21,13);this.bindTexture(14,starex23.base);this.bindTexture(12,starex23.normal);this.bindTexture(13,starex23.rm);this.bindTexture(11,starex23.cabin);}
       const face21=effect?.face21;
       gl.uniform1f(u.uFace21,face21 ? (face21.debug??(face21.hair?3:face21.raw?2:1)) : 0);
       if(face21){
@@ -1684,7 +1718,7 @@ globalThis.Valley = (() => {
       }
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
       if(deformation) gl.disableVertexAttribArray(4);
-      if(face21){this.bindTexture(11,this.surfaceTextures[0]);this.bindTexture(12,this.roadLabels||this.textures[0]);this.bindTexture(13,this.securityFeed?.texture||this.textures[0]);this.bindTexture(14,this.lobbyPrint||this.textures[0]);}
+      if(face21||starex23){this.bindTexture(11,this.surfaceTextures[0]);this.bindTexture(12,this.roadLabels||this.textures[0]);this.bindTexture(13,this.securityFeed?.texture||this.textures[0]);this.bindTexture(14,this.lobbyPrint||this.textures[0]);}
     }
 
     drawOpaqueBatch05(parts) {
@@ -1692,7 +1726,7 @@ globalThis.Valley = (() => {
       const groups=new Map(),single=[],planes=this.cullPlanes;
       for(const p of parts){
         const {mesh,effect,palette}=p,m=p.matrix??identity;
-        if(effect||palette||mesh.joints||mesh.material===9||mesh.material===33){single.push(p);continue;}
+        if(effect||palette||mesh.joints||mesh.material===9||mesh.material===33||(mesh.material>=58&&mesh.material<=61)){single.push(p);continue;}
         if(!this.heldPass&&mesh.sphere){
           const c=mesh.sphere.center,x=m[12]+m[0]*c[0]+m[4]*c[1]+m[8]*c[2],y=m[13]+m[1]*c[0]+m[5]*c[1]+m[9]*c[2],z=m[14]+m[2]*c[0]+m[6]*c[1]+m[10]*c[2];
           const e=mesh.sphere.radius*Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[4],m[5],m[6]),Math.hypot(m[8],m[9],m[10]));
