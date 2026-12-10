@@ -23,6 +23,7 @@ namespace ValleyCamcorder
    [Serializable] sealed class ActingTransition {public float frequency,wristFollow;}
    [Serializable] sealed class ActingCatalog {public float referenceHipHeight;public ActingTransition transition;public ActingPose[] poses;}
    [Serializable] sealed class Recipe {public ActingCatalog acting;public int revision;public Part[] parts;public Joint[] rig;public SkinData[] skins;public string[] expressions;public BlinkSettings blink;public VoiceRecipe voice;public Skeleton skeleton;public FacialData facial;}
+  ValleyNajin canonical;
   ValleyPlayer player;CharacterController controller;Transform model;Recipe recipe;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly Dictionary<int,Mesh> meshes=new();
   readonly Dictionary<int,SkinData> skins=new();readonly List<Mesh> ownedMeshes=new();
@@ -46,7 +47,7 @@ namespace ValleyCamcorder
   public string ReviewExpression {get;set;}
   public string ReviewGesture {get;set;}
   public float PonytailAngle=>hair;
-  public Transform[] DeformationJoints=>bones;
+  public Transform[] DeformationJoints=>canonical?canonical.Joints:bones;
   public SkinnedMeshRenderer FacialRenderer=>facialRenderer;
   public void Perform(string name,float duration=1.8f){actionGesture=name;actionUntil=age+duration;}
   static Material colour,skin,drawing;
@@ -62,6 +63,17 @@ namespace ValleyCamcorder
   public static Mesh ViewArmMesh {get{if(!viewArmMesh){var data=JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>("ValleyYunmi/Character").text);int id=-1;foreach(var p in data.parts)if(p.name=="sleeve")id=p.meshes[0];foreach(var m in Resources.LoadAll<Mesh>("ValleyYunmi/Meshes"))if(m.name.StartsWith("ValleyMesh-"+id+"-",StringComparison.Ordinal))viewArmMesh=m;}return viewArmMesh;}}
   void Start(){
    player=GetComponent<ValleyPlayer>();controller=GetComponent<CharacterController>();last=transform.position;previousYaw=transform.eulerAngles.y;
+   if(ValleyNajinAssets.Available){
+    canonical=gameObject.AddComponent<ValleyNajin>();canonical.owner=this;
+    var voiceSource=Resources.Load<TextAsset>("ValleyYunmi/Character");
+    var voiceRecipe=JsonUtility.FromJson<Recipe>(voiceSource.text);
+    voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;voice.spatialBlend=0;
+    foreach(var bank in voiceRecipe.voice.banks){
+     voiceBanks[bank.key]=bank;voiceAt[bank.key]=float.NegativeInfinity;voiceIndex[bank.key]=0;
+     clips[bank.key]=Array.ConvertAll(bank.clips,n=>Resources.Load<AudioClip>("YunmiVoice/"+n));
+    }
+    return;
+   }
    var source=Resources.Load<TextAsset>("ValleyYunmi/Character");if(!source){enabled=false;return;}
    recipe=JsonUtility.FromJson<Recipe>(source.text);
    foreach(var mesh in Resources.LoadAll<Mesh>("ValleyYunmi/Meshes"))meshes[int.Parse(mesh.name.Split('-')[1])]=mesh;
@@ -246,7 +258,10 @@ namespace ValleyCamcorder
    }
    footStance[side]=false;footLocks[side]=world;return foot;
   }
+  internal string CanonicalGesture=>ReviewGesture??(age<actionUntil?actionGesture:"idle");
+  internal void CanonicalStep(float dt){age+=dt;cooldown=Mathf.Max(0,cooldown-dt);Expression="neutral";}
   void LateUpdate(){
+   if(canonical)return;
    if(!model||!player)return;
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.V))ThirdPerson=!ThirdPerson;
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.G))Perform("wave");
@@ -345,7 +360,8 @@ namespace ValleyCamcorder
     for(var i=0;i<presentation.Length;i++)presentation[i].SetPositionAndRotation(presentationAt[i],presentationTurn[i]);
    }
   }
-  public ValleyCycleAnatomy.Frame BicycleAnatomy {get;private set;}
+  ValleyCycleAnatomy.Frame legacyBicycleAnatomy;
+  public ValleyCycleAnatomy.Frame BicycleAnatomy {get=>canonical?canonical.BicycleAnatomy:legacyBicycleAnatomy;private set=>legacyBicycleAnatomy=value;}
   void ClipCyclePart(string key,string source,float cutoff){
    var node=Clone(key,source);
    foreach(var renderer in node.GetComponentsInChildren<SkinnedMeshRenderer>()){

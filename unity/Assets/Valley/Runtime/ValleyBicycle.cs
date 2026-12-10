@@ -77,10 +77,13 @@ namespace ValleyCamcorder
             Physics.SyncTransforms();float offset=float.NegativeInfinity;
             for(var i=0;i<2;i++)
             {
-                var origin=wheels[i].transform.position+Vector3.up;
-                foreach(var hit in Physics.RaycastAll(origin,Vector3.down,3,~(1<<27),QueryTriggerInteraction.Ignore))
+                var origin=wheels[i].transform.position+Vector3.up*3;
+                foreach(var hit in Physics.RaycastAll(origin,Vector3.down,6,~(1<<27),QueryTriggerInteraction.Ignore))
                 {
-                    if(hit.collider.transform.IsChildOf(transform)||hit.normal.y<.65f||hit.point.y>transform.position.y+.45f)continue;
+                    if(hit.collider.transform.IsChildOf(transform)||hit.normal.y<.65f)continue;
+                    // A saved courtyard can sit above the old bicycle root. Accept raised
+                    // ground surfaces, while excluding overhead props from spawn alignment.
+                    if(hit.point.y>transform.position.y+.45f && !(hit.collider is TerrainCollider) && !hit.collider.GetComponent<ValleySurface>())continue;
                     offset=Mathf.Max(offset,hit.point.y-transform.position.y+.012f);
                 }
             }
@@ -177,10 +180,10 @@ namespace ValleyCamcorder
         public void PressSiren()
         {
             if(SirenHeld||SirenBroken||!Rider||!Ready||sirens==null||sirens.Length!=9)return;
-            SirenHeld=true;if(SirenPlaying)return;SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
-            siren.clip=sirens[SirenIndex];siren.loop=false;siren.Play();
+            SirenHeld=true;SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
+            siren.clip=sirens[SirenIndex];siren.loop=SirenIndex<8;siren.Play();
         }
-        public void ReleaseSiren(){SirenHeld=false;}
+        public void ReleaseSiren(){SirenHeld=false;if(siren && siren.loop)StopSiren();}
         public void StopSiren(){if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
         void FixedUpdate()
         {
@@ -311,9 +314,12 @@ namespace ValleyCamcorder
             foreach(var axle in new[]{0,1})
             {
                 var key=axle==0?"front":"rear";
+                if(!attached[axle])continue;
+                wheels[axle].GetWorldPose(out var hub,out _);
                 foreach(var suffix in new[]{"rim","tire"})
                 {
                     var p=Part(key+"_"+suffix);if(p.Detached)continue;
+                    p.transform.position=hub;
                     var runout=Mathf.Sin(WheelAngle*Mathf.Deg2Rad*2)*bent[axle]*8;
                     p.transform.localRotation=Quaternion.Euler(-WheelAngle,0,runout);
                     if(suffix=="tire")p.transform.localScale=new Vector3(1,Mathf.Lerp(.74f,1,tire[axle]),1);
@@ -329,7 +335,12 @@ namespace ValleyCamcorder
             {
                 var p=Part("pedal_"+(side>0?"left":"right"));if(p.Detached)continue;
                 p.transform.localPosition=new Vector3(side*.114f,.288f-side*.125f*Mathf.Cos(CrankAngle*Mathf.Deg2Rad),.105f+side*.125f*Mathf.Sin(CrankAngle*Mathf.Deg2Rad));
-                Part("training_"+(side>0?"left":"right")).transform.localRotation=Quaternion.Euler(-WheelAngle*3,0,0);
+                var training=Part("training_"+(side>0?"left":"right"));
+                if(!training.Detached){
+                    wheels[side>0?3:2].GetWorldPose(out var support,out _);
+                    training.transform.position=support;
+                    training.transform.localRotation=Quaternion.Euler(-WheelAngle*3,0,0);
+                }
                 var lever=Part((side>0?"left":"right")+"_lever");
                 if(!lever.Detached)lever.transform.localRotation=Quaternion.Euler(0,(side>0?-1:1)*Brake*25,0);
             }

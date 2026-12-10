@@ -154,7 +154,7 @@ namespace ValleyCamcorder
             Assets=new ValleyGearAssets(original);
             original.SetActive(false);
             rig=Child(camera.transform,"Mini-car equipment");
-            rig.localScale=Vector3.one*ViewScale;
+            rig.localScale=Vector3.one*(ValleyNajinAssets.Available?.40f:ViewScale);
             launchers=Array.ConvertAll(Assets.Data.gears,Build);
             launchers[Rifle].reserve=18;
             for(int i=0;i<4;i++) launchers[Pistol].spares.Add(new Cartridge(5,true));
@@ -538,6 +538,10 @@ namespace ValleyCamcorder
             shift.x-=gear.model.shoulderRoom*.58f*(1-aim)*(action==null ? 1 : .26f);
             new Pose(root.at+shift,root.turn*Quaternion.Euler(-kick*4.6f+away*13-CastSwing*29,
                 swayX*18*quiet+CastSwing*12,CastSwing*17)).Apply(gear.root);
+            if(ValleyNajinAssets.Available&&action==null&&Mathf.Abs(CastSwing)<.005f){
+                var desired=camera.transform.TransformPoint(new Vector3(Mathf.Lerp(.13f,0,aim),-.12f,.29f));
+                gear.root.position+=desired-MoldedGrip(gear,gear.model.grip,1).Point;
+            }
             if(action==null && Mathf.Abs(CastSwing)<.005f)
             {
                 AlignTrack(gear);
@@ -580,10 +584,11 @@ namespace ValleyCamcorder
         void FitForegrip(Launcher gear)
         {
             if(gear.model.supportGrip?.Length!=3) return;
-            for(int i=0;i<2;i++)
+            for(int i=0;i<(ValleyNajinAssets.Available?10:2);i++)
             {
                 var grip=MoldedGrip(gear,gear.model.supportGrip,-1);
                 var shift=owner.hands.WeaponLeft.GripReachCorrection(camera.transform,grip);
+                if(ValleyNajinAssets.Available){var main=owner.hands.WeaponRight.GripReachCorrection(camera.transform,MoldedGrip(gear,gear.model.grip,1));if(main.sqrMagnitude>shift.sqrMagnitude)shift=main;}
                 if(shift.sqrMagnitude<.000001f) break;
                 gear.root.position+=Vector3.ClampMagnitude(shift,.085f);
                 AlignTrack(gear);

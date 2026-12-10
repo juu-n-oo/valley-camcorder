@@ -35,6 +35,7 @@ namespace ValleyCamcorder
             }
             bicycleHeadYaw=Mathf.Repeat(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f+180,360)-180;
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f,-58,78);
+            if(input.inspect && GetComponent<ValleyYunmi>() is ValleyYunmi avatar)avatar.ThirdPerson=!avatar.ThirdPerson;
             if(!input.sirenHeld)bicycleHornGate=false;
             Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate,input.hornHeld,input.run);
             var t=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/ValleyCycleReference.MountDuration));
@@ -45,10 +46,10 @@ namespace ValleyCamcorder
             var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/.45f));
             view.transform.position=BicycleEye(anatomy);
             view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,
-                bicycleHeadYaw,motion.CameraAngles.z);
+                bicycleHeadYaw+(input.rearView?180:0),motion.CameraAngles.z);
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   H SIREN   J HORN   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   RMB SIREN   B LOOK BACK   C CAMERA   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;

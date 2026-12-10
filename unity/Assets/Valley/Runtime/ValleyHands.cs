@@ -26,14 +26,20 @@ namespace ValleyCamcorder
     [DefaultExecutionOrder(210)]
     public sealed class ValleyHands : MonoBehaviour
     {
+        readonly System.Collections.Generic.List<Mesh> canonicalMeshes=new();
+        void OnDestroy(){foreach(var mesh in canonicalMeshes)if(mesh)Destroy(mesh);}
+
         [Serializable]
         public sealed class Chain
         {
             public Transform frame, model, upper, forearm;
             internal ValleyYunmiViewArm viewArm;
+            internal ValleyNajinViewArm najinArm;
+            internal bool ContactActive {get;private set;}
             public float side;
             public bool female;
-            const float UpperLength=.325f, LowerLength=.296f;
+            float UpperLength=>ValleyNajinAssets.Available?ValleyNajinAssets.Data.skeleton.upperArm:.325f;
+            float LowerLength=>ValleyNajinAssets.Available?ValleyNajinAssets.Data.skeleton.forearm:.296f;
             static readonly string[] DigitNames={"Index","Middle","Ring","Little","Thumb"};
             static readonly Vector3[] ClosedAngles={new(43,68,35),new(51,79,44),new(57,83,47),
                 new(63,85,52),new(25,37,41)};
@@ -49,9 +55,12 @@ namespace ValleyCamcorder
             Vector3 contactOffset;
             float closing, closingSpeed, indexPressure;
             internal Vector3 PalmContact => frame.TransformPoint(contactOffset);
-            float ShoulderTravel => side<0 ? .14f : .092f;
+            float ShoulderTravel => ValleyNajinAssets.Available?0:side<0 ? .14f : .092f;
 
-            Vector3 Shoulder(Transform view) => view.TransformPoint(new Vector3(side*.22f,-.303f,-.077f));
+            Vector3 Shoulder(Transform view) {
+                var najin=frame.GetComponentInParent<ValleyNajin>();
+                return najin?najin.Shoulder(side):view.TransformPoint(new Vector3(side*.22f,-.303f,-.077f));
+            }
 
             internal Vector3 GripReachCorrection(Transform view,ValleyHandContact contact)
             {
@@ -170,6 +179,7 @@ namespace ValleyCamcorder
             internal void Drive(Transform view,Vector3 contact,float grasp,float blend,float dt,bool active,
                 ValleyHandContact? held=null,float trigger=-1)
             {
+                ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
                 var shoulder=Shoulder(view);
                 var goal=Vector3.Lerp(view.TransformPoint(localIdle),contact,blend);
@@ -207,6 +217,7 @@ namespace ValleyCamcorder
                 Segment(upper,shoulder,elbow,female ? 1f : .53f);
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
+                if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,active);
                 BendFingers(grasp,trigger,held,dt);
                 frame.gameObject.SetActive(active);
                 upper.gameObject.SetActive(active);
@@ -220,6 +231,7 @@ namespace ValleyCamcorder
                 frame.gameObject.SetActive(true);model.gameObject.SetActive(true);
                 upper.gameObject.SetActive(false);forearm.gameObject.SetActive(false);
                 if(viewArm)viewArm.gameObject.SetActive(false);
+                if(najinArm)najinArm.gameObject.SetActive(false);
             }
 
             void BendFingers(float grasp,float trigger,ValleyHandContact? held,float dt)
@@ -317,7 +329,7 @@ namespace ValleyCamcorder
             }
             internal void Visible(bool active)
             {
-                frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);if(viewArm)viewArm.gameObject.SetActive(active);
+                frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);if(viewArm)viewArm.gameObject.SetActive(active);if(najinArm)najinArm.gameObject.SetActive(active);if(!active)ContactActive=false;
             }
             internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
             internal void Contacts(Vector3[] targets,bool pinch)
@@ -350,14 +362,28 @@ namespace ValleyCamcorder
         public int ArticulatedJoints { get; private set; }
         public Chain femaleLeft,femaleRight;
         public bool FemaleWeaponHands {get;private set;}
-        internal void HideViewArms(){foreach(var chain in new[]{left,right,femaleLeft,femaleRight})if(chain!=null){chain.upper.gameObject.SetActive(false);chain.forearm.gameObject.SetActive(false);if(chain.viewArm)chain.viewArm.gameObject.SetActive(false);}}
+        internal void HideViewArms(){foreach(var chain in new[]{left,right,femaleLeft,femaleRight})if(chain!=null){chain.upper.gameObject.SetActive(false);chain.forearm.gameObject.SetActive(false);if(chain.viewArm)chain.viewArm.gameObject.SetActive(false);if(chain.najinArm)chain.najinArm.gameObject.SetActive(false);}}
         public float LoadingIndexError {get;private set;}
         public float LoadingThumbError {get;private set;}
+        internal Chain CurrentLeft=>FemaleWeaponHands?femaleLeft:left;
+        internal Chain CurrentRight=>FemaleWeaponHands?femaleRight:right;
         internal Chain WeaponLeft=>femaleLeft ?? left;
         internal Chain WeaponRight=>femaleRight ?? right;
 
         void Awake()
         {
+            if(ValleyNajinAssets.Available){
+                var owned=canonicalMeshes;
+                Chain Canonical(Chain old){
+                    var frame=new GameObject(old.side<0?"Najin left hand":"Najin right hand").transform;frame.SetParent(old.frame.parent,false);
+                    var model=ValleyNajinAssets.Hand(frame,owned);
+                    var chain=new Chain{frame=frame,model=model,upper=Instantiate(old.upper,old.upper.parent),forearm=Instantiate(old.forearm,old.forearm.parent),side=old.side,female=true};
+                    chain.upper.GetComponent<Renderer>().enabled=false;chain.forearm.GetComponent<Renderer>().enabled=false;
+                    chain.Calibrate();chain.Visible(false);old.Visible(false);return chain;
+                }
+                left=Canonical(left);right=Canonical(right);femaleLeft=left;femaleRight=right;
+                ArticulatedJoints=16;return;
+            }
             left.Calibrate();
             right.Calibrate();
             var yunmi=Resources.Load<GameObject>("ValleyHands/yunmi-hand-right");
@@ -392,6 +418,10 @@ namespace ValleyCamcorder
         bool femaleSleevesReady;
         void FitSleeves(ValleyGearAssets assets)
         {
+            if(ValleyNajinAssets.Available){
+                if(!femaleSleevesReady){foreach(var chain in new[]{left,right})chain.najinArm=ValleyNajinViewArm.Create(chain.upper.parent,chain.side);femaleSleevesReady=true;}
+                return;
+            }
             if(femaleSleevesReady||femaleLeft==null||assets.Data.femaleUpper<0||assets.Data.femaleUpper==assets.Data.femaleForearm)return;
             foreach(var chain in new[]{femaleLeft,femaleRight})
             {

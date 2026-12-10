@@ -10,7 +10,7 @@ namespace ValleyCamcorder
         internal struct Controls
         {
             public Vector2 move, look;
-            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,
+            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,rearView,
                 reload, reloadHeld, inspect, motor, trigger, triggerHeld, aim;
             public int slot;
         }
@@ -34,6 +34,7 @@ namespace ValleyCamcorder
         public bool Swimming { get; private set; }
         public bool Diving { get; private set; }
         public bool Prone { get; private set; }
+        public ValleyFixture Seated=>seated;
         public bool Paused { get; private set; }
         public bool PlaybackStarted { get; private set; }
         public float TapeTime => life;
@@ -128,7 +129,7 @@ namespace ValleyCamcorder
                 jump=Input.GetKeyDown(KeyCode.Space),jumpHeld=Input.GetKey(KeyCode.Space),z=Input.GetKeyDown(KeyCode.Z),
                 range=Input.GetKeyDown(KeyCode.F),hand=Input.GetKeyDown(KeyCode.H),interact=Input.GetKeyDown(KeyCode.E),
                 interactHeld=Input.GetKey(KeyCode.E),toss=Input.GetKeyDown(KeyCode.T),
-                sirenHeld=Input.GetKey(KeyCode.H),hornHeld=Input.GetKey(KeyCode.J),
+                sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),
                 reload=Input.GetKeyDown(KeyCode.R),reloadHeld=Input.GetKey(KeyCode.R),
                 inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
@@ -350,8 +351,8 @@ namespace ValleyCamcorder
             if(seated)
             {
                 transform.position=Vector3.Lerp(transform.position,seated.transform.position,1-Mathf.Exp(-dt*11));
-                stance=Mathf.Lerp(stance,seated.kind=="cushion" ? .70f : 1.13f,1-Mathf.Exp(-dt*11));
-                view.transform.localPosition=Vector3.up*stance;
+                stance=Mathf.Lerp(stance,seated.kind=="cushion" ? .84f : 1.20f,1-Mathf.Exp(-dt*11));
+                view.transform.localPosition=new Vector3(0,stance,ValleyNajinAssets.Available?.20f*Mathf.InverseLerp(35,75,pitch):0);
                 return;
             }
             var input=Vector2.ClampMagnitude(controls.move,1);
@@ -377,14 +378,15 @@ namespace ValleyCamcorder
                 if(controls.jumpHeld) {Diving=false; targetDepth=0;}
             }
             var crouch=controls.crouch || Prone || Facilities.InsideTent(at) || Facilities.UnderCarRoof(at);
-            var height=Swimming ? .89f : Prone ? .49f : crouch ? .85f : 1.73f;
+            var canonical=ValleyNajinAssets.Available;
+            var height=Swimming ? .89f : Prone ? (canonical?.72f:.49f) : crouch ? (canonical?1.34f:.85f) : 1.73f;
             if(height>body.height &&
                 Physics.CheckCapsule(at+Vector3.up*(body.height-body.radius),
                     at+Vector3.up*(height-body.radius),body.radius*.94f,interactionMask,QueryTriggerInteraction.Ignore))
                 height=body.height;
             body.radius=Mathf.MoveTowards(body.radius,Prone ? .17f : .24f,dt*2);
             body.height=Mathf.MoveTowards(body.height,height,dt*5.3f);
-            body.center=Vector3.up*(body.height*.5f+.02f);
+            body.center=Vector3.up*(body.height*.5f+.02f)+(canonical&&Prone?Vector3.forward*.28f:Vector3.zero);
             body.stepOffset=Swimming ? .30f : Prone ? .14f : .32f;
             var run=!Swimming && !crouch && !held && controls.run;
             var speed=Swimming ? Diving ? 2.13f : 2.47f : (run ? 5.05f : Prone ? .82f : crouch ? 1.44f : 2.75f)*(wet ? .64f : 1);
@@ -438,10 +440,10 @@ namespace ValleyCamcorder
             RiverMovement(dt,now,now-last,travel,wet,wasSwimming,run,!wasGrounded && body.isGrounded);
             last=now;
             gait+=travel*(run ? 7 : 5.5f);
-            stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-(body.height>1.5f?.22f:.30f),1-Mathf.Exp(-dt*11));
+            stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-(body.height>1.5f?.22f:canonical?.21f:.30f),1-Mathf.Exp(-dt*11));
             var bob=Swimming ? Mathf.Sin(swimPhase+.42f)*(.016f+Mathf.Clamp01(travel/dt/2.4f)*.028f) :
                 body.isGrounded && travel>.004f ? Mathf.Sin(gait)*Mathf.Min(.024f,travel*.22f)*(wet ? .49f : 1) : 0;
-            view.transform.localPosition=Vector3.up*(stance+bob);
+            view.transform.localPosition=canonical&&Prone?new Vector3(0,.53f+bob,.60f):new Vector3(0,stance+bob,canonical?.20f*Mathf.InverseLerp(35,75,pitch):0);
             UpdateBreath(dt);
             if(now.y < -27) Damage(100);
         }
@@ -700,8 +702,8 @@ namespace ValleyCamcorder
                     break;
                 case Gesture.Carry:
                     blend=1; grasp=held.kind is "cup" or "flask" or "tumbler" ? .62f : .88f;
-                    var depth=held.small ? .46f : Mathf.Clamp(.48f+held.size.z*.24f,.50f,.70f);
-                    var shift=new Vector3(held.small ? .19f : 0,held.small ? -.19f : -.32f,depth);
+                    var depth=ValleyNajinAssets.Available?(held.small?.28f:.30f):held.small ? .46f : Mathf.Clamp(.48f+held.size.z*.24f,.50f,.70f);
+                    var shift=new Vector3(held.small ? (ValleyNajinAssets.Available?.14f:.19f) : 0,ValleyNajinAssets.Available?(held.small?-.14f:-.20f):held.small ? -.19f : -.32f,depth);
                     shift.y+=Mathf.Sin(gait)*Mathf.Min(.024f,carryVelocity.magnitude*.015f);
                     var localTarget=view.transform.TransformPoint(shift);
                     var from=view.transform.position;

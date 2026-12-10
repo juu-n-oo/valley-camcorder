@@ -3,7 +3,15 @@ const fs=require("node:fs"),path=require("node:path"),bundle=require("./mesh-bun
 const root=path.resolve(__dirname,"../..");
 const input=process.argv[2];
 if(!input)throw Error("Usage: node tools/unity/najin-export.cjs <derived NAJIN_PLAYER.json>");
-const data=JSON.parse(fs.readFileSync(input,"utf8"));
+function currentPlayer(){
+ globalThis.ValleyBlenderModels={};
+ for(const file of ["najin-models","native-anatomy15-models","rig-weights17","head-source21"])require(path.join(root,file+".js"));
+ const models={...globalThis.ValleyBlenderModels};
+ delete models.najin_sleeve; // Separate first-person helper without skin weights.
+ return {...globalThis.ValleyNajinRecipe,models,faceMap:globalThis.NajinFace21.map};
+}
+const current=input==="--current";
+const data=current?currentPlayer():JSON.parse(fs.readFileSync(input,"utf8"));
 if(!data.canonical||data.rig.length!==32||data.handRig.length!==16)throw Error("Invalid canonical rig");
 const meshes=[],parts=[],skins=[];
 function decode(s,T){const b=Buffer.from(s,"base64");return new T(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));}
@@ -19,7 +27,7 @@ for(const [key,model]of Object.entries(data.models)){
    for(let j=0;j<4;j++)if(joints[i+j]>=model.jointCount)throw Error("Invalid joint "+key);
   }
   const id=meshes.length;ids.push(id);
-  meshes.push({material:part.slot==="face"?54:52,shape:{vertices,indices}});
+  meshes.push({material:part.slot==="face"?(current?62:54):52,shape:{vertices,indices}});
   skins.push({mesh:id,count:model.jointCount,joints:part.joints,weights:part.weights});
  }
  parts.push({name:key.slice(6),meshes:ids});
@@ -28,6 +36,7 @@ const out=path.join(root,"unity/Assets/Valley/Resources/NajinPlayer");fs.mkdirSy
 const {models,...recipe}=data;
 fs.writeFileSync(path.join(out,"Meshes.valleymesh"),bundle(meshes,meshes.map((_,i)=>i)));
 fs.writeFileSync(path.join(out,"Character.json"),JSON.stringify({...recipe,parts,skins}));
+if(current){console.log("Updated Unity Najin",parts.length,"parts and",meshes.length,"skinned meshes");return;}
 // The continuous first-person sleeve retains the new arm cross sections.
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,s)=>a.map(v=>v*s);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),unit=a=>mul(a,1/(Math.hypot(...a)||1));

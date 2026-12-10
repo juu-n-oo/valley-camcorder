@@ -41,6 +41,14 @@ namespace ValleyCamcorder
             if(!Assert(player&&bike&&bike.parts.Length>=49&&bike.wheels.Length==4,"49 articulated parts, four real wheel contacts"))yield break;
             player.PlayTape(false);player.enabled=false;
             yield return new WaitForSeconds(.4f);
+            for(int i=0;i<2;i++){
+                var parkedWheel=bike.wheels[i];
+                if(!Assert(parkedWheel.GetGroundHit(out var hit),"Parked wheel contacts the courtyard: "+i))yield break;
+                parkedWheel.GetWorldPose(out var hub,out _);
+                var parkedTire=bike.Part(i==0?"front_tire":"rear_tire");
+                if(!Assert(Vector3.Distance(parkedTire.transform.position,hub)<.025f,"Visible wheel follows suspension: "+i))yield break;
+                if(!Assert(Vector3.Dot(hub-hit.point,hit.normal)>=parkedWheel.radius-.04f,"Tyre clears courtyard surface: "+i))yield break;
+            }
             player.HitByBlast(player.transform.position-Vector3.forward,1,true);
             for(var i=0;i<400&&!player.Rewinding;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             var rewindStart=Time.realtimeSinceStartup;
@@ -83,13 +91,14 @@ namespace ValleyCamcorder
             {
                 player.Step(.016f,new ValleyPlayer.Controls{sirenHeld=true});
                 yield return new WaitForSeconds(.08f);
-                if(!Assert(bike.SirenIndex==sirenIndex&&bike.SirenPlaying,"H rising edge selects siren "+sirenIndex))yield break;
+                if(!Assert(bike.SirenIndex==sirenIndex&&bike.SirenPlaying,"RMB rising edge selects siren "+sirenIndex))yield break;
                 player.Step(.016f,new ValleyPlayer.Controls{sirenHeld=true});
-                if(!Assert(bike.SirenIndex==sirenIndex,"Holding H does not advance siren "+sirenIndex))yield break;
+                if(!Assert(bike.SirenIndex==sirenIndex,"Holding RMB does not advance siren "+sirenIndex))yield break;
                 if(sirenIndex==0){Capture("03-siren-thumb.png");if(!Assert(player.hands.BicycleRightThumbError<.018f,"Right thumb pad contacts the red button"))yield break;}
-                if(sirenIndex==8){yield return new WaitForSeconds(bike.sirens[8].length+.2f);if(!Assert(!bike.SirenPlaying&&bike.beacon.intensity==0,"Compilation plays once and lamp stops while H remains held"))yield break;}
+                if(sirenIndex<8){yield return new WaitForSeconds(bike.sirens[sirenIndex].length+.10f);if(!Assert(bike.SirenPlaying,"Held siren repeats"))yield break;}
+                if(sirenIndex==8){yield return new WaitForSeconds(bike.sirens[8].length+.2f);if(!Assert(!bike.SirenPlaying&&bike.beacon.intensity==0,"Compilation plays once and lamp stops while RMB remains held"))yield break;}
                 player.Step(.016f,default);
-                if(sirenIndex<8){if(!Assert(bike.SirenPlaying&&!bike.SirenHeld,"Releasing H preserves complete one-shot playback "+sirenIndex))yield break;yield return new WaitForSeconds(bike.sirens[sirenIndex].length+.15f);}
+                if(sirenIndex<8){if(!Assert(!bike.SirenPlaying&&!bike.SirenHeld,"Releasing the siren stops its loop "+sirenIndex))yield break;yield return new WaitForSeconds(bike.sirens[sirenIndex].length+.15f);}
                 if(!Assert(!bike.SirenPlaying&&!bike.SirenHeld,"One-shot audio ends without looping "+sirenIndex))yield break;
             }
             player.Step(.016f,new ValleyPlayer.Controls{sirenHeld=true});yield return new WaitForSeconds(.06f);
