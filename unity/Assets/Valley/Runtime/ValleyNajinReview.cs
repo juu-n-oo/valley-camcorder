@@ -10,11 +10,22 @@ namespace ValleyCamcorder
  public sealed class ValleyNajinReview:MonoBehaviour
  {
   string folder;ValleyPlayer player;ValleyYunmi avatar;ValleyNajin body;
-  readonly List<string> checks=new();readonly List<string> samples=new();bool failed;
+  readonly List<string> checks=new();readonly List<string> samples=new();bool failed,interactive;
   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
   static void Attach(){
-   var args=Environment.GetCommandLineArgs();int i=Array.IndexOf(args,"--valley-najin-player-review");if(i<0||i+1>=args.Length)return;
-   var r=new GameObject("Najin playable body review").AddComponent<ValleyNajinReview>();r.folder=args[i+1];r.StartCoroutine(r.Run());
+   var args=Environment.GetCommandLineArgs();int i=Array.IndexOf(args,"--valley-najin-player-review");
+   var output=i>=0&&i+1<args.Length?args[i+1]:null;
+   bool interactive=false;
+#if UNITY_EDITOR
+   if(string.IsNullOrEmpty(output)){
+    output=UnityEditor.SessionState.GetString("Valley.NajinReview.Output","");
+    UnityEditor.SessionState.EraseString("Valley.NajinReview.Output");
+    interactive=!string.IsNullOrEmpty(output);
+   }
+#endif
+   if(string.IsNullOrEmpty(output))return;
+   var r=new GameObject("Najin and bicycle playable review").AddComponent<ValleyNajinReview>();
+   r.folder=output;r.interactive=interactive;r.StartCoroutine(r.Run());
   }
   void Require(bool ok,string text){checks.Add((ok?"PASS ":"FAIL ")+text);if(!ok)failed=true;Debug.Log(checks[^1]);}
   IEnumerator Frames(int n,ValleyPlayer.Controls input){
@@ -72,6 +83,21 @@ namespace ValleyCamcorder
    Time.captureDeltaTime=.02f;
    player.PlayTape(false);player.enabled=false;avatar.ThirdPerson=false;
    Require(avatar.DeformationJoints.Length==32&&player.hands.ArticulatedJoints==16,"32 body joints and both source 16-joint hands imported");
+   for(int i=0;i<25;i++)yield return new WaitForFixedUpdate();
+   var parked=FindAnyObjectByType<ValleyBicycle>();
+   Require(parked&&parked.wheels.Length>=2,"Courtyard bicycle has both main wheel colliders");
+   if(parked&&parked.wheels.Length>=2){
+    for(int i=0;i<2;i++){
+     var collider=parked.wheels[i];var tire=parked.Part(i==0?"front_tire":"rear_tire");
+     collider.GetWorldPose(out var hub,out _);
+     bool grounded=collider.GetGroundHit(out var hit);
+     float clearance=grounded?Vector3.Dot(hub-hit.point,hit.normal)-collider.radius:float.NaN;
+     Require(grounded&&clearance>=-.04f&&Vector3.Distance(tire.transform.position,hub)<.025f,
+      "Courtyard wheel "+i+" touches ground without sinking; clearance="+clearance);
+    }
+   }
+   float spawnExtent=body.FarthestVisibleVertex();
+   Require(spawnExtent>0 && spawnExtent<3,"Najin body remains inside its local envelope at level spawn: "+spawnExtent);
    var spawn=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.up*.05f;
    player.Warp(spawn,0,0);yield return Frames(12,default);
    player.Step(.02f,new ValleyPlayer.Controls{hand=true});yield return Frames(35,default);
@@ -127,8 +153,8 @@ namespace ValleyCamcorder
     float pitch=-Mathf.Atan2(delta.y,new Vector2(delta.x,delta.z).magnitude)*Mathf.Rad2Deg;
     player.Warp(player.transform.position,heading,pitch);yield return Frames(2,default);
     player.Step(.02f,new ValleyPlayer.Controls{interact=true,interactHeld=true});yield return Frames(10,new ValleyPlayer.Controls{interactHeld=true});Capture("17-door-contact");
-    samples.Add("door progress="+player.DoorProgress+" right contact="+body.RightContact);
-    Require(player.DoorProgress>.1f&&body.RightContact,"E on a map door drives the visible contact hand");
+    samples.Add("door progress="+player.DoorProgress+" left contact="+body.LeftContact);
+    Require(player.DoorProgress>.1f&&body.LeftContact,"E on a map door drives the visible contact hand");
    }
    var bike=FindAnyObjectByType<ValleyBicycle>();
    if(bike){
@@ -143,7 +169,8 @@ namespace ValleyCamcorder
   void Finish(){
    File.WriteAllText(Path.Combine(folder,"result.txt"),(failed?"FAIL\n":"PASS\n")+string.Join("\n",checks));
 #if UNITY_EDITOR
-   UnityEditor.EditorApplication.Exit(failed?1:0);
+   if(interactive){Debug.Log("Najin and bicycle review: "+folder);UnityEditor.EditorApplication.isPlaying=false;}
+   else UnityEditor.EditorApplication.Exit(failed?1:0);
 #else
    Application.Quit(failed?1:0);
 #endif

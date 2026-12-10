@@ -455,8 +455,9 @@ namespace ValleyCamcorder
             bool handle=!enabled && tool.Visible;
             FitSleeves(tool.Assets);
             UseFemale(handle);
-            var mainChain=FemaleWeaponHands ? femaleRight : right;
-            var supportChain=FemaleWeaponHands ? femaleLeft : left;
+            bool useLeft=enabled && item.kind=="door";
+            var mainChain=useLeft ? left : FemaleWeaponHands ? femaleRight : right;
+            var supportChain=useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
             ValleyHandContact? main=handle ? tool.MainHand : null;
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;

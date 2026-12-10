@@ -93,8 +93,15 @@ namespace ValleyCamcorder
             var fall=BicycleFall;
             var head=fall.Head;
             transform.position=fall.Hips.position-Vector3.up*.5f;
-            view.transform.position=head.position+head.transform.up*.028f+head.transform.forward*.025f;
-            view.transform.rotation=Quaternion.Slerp(view.transform.rotation,head.rotation,1-Mathf.Exp(-dt*8));
+            var focus=Vector3.Lerp(fall.Hips.position,head.position,.65f);
+            var behind=Quaternion.Euler(0,yaw,0)*Vector3.back;
+            var cameraOffset=behind*2.45f+Vector3.up*.75f;
+            if(Physics.SphereCast(focus,.16f,cameraOffset.normalized,out var obstruction,cameraOffset.magnitude,
+                interactionMask,QueryTriggerInteraction.Ignore) && !obstruction.collider.transform.IsChildOf(fall.transform))
+                cameraOffset=cameraOffset.normalized*Mathf.Max(.18f,obstruction.distance-.16f);
+            view.transform.position=Vector3.Lerp(view.transform.position,focus+cameraOffset,1-Mathf.Exp(-dt*8));
+            var look=focus-view.transform.position;
+            if(look.sqrMagnitude>.001f)view.transform.rotation=Quaternion.LookRotation(look);
             Prompt="";Location="FALLEN FROM BICYCLE";
             if(fall.Age<3.2f||fall.Age<7&&fall.Hips.linearVelocity.magnitude>1.1f)return true;
             var at=fall.Hips.position;

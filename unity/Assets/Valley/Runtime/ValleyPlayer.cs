@@ -10,7 +10,7 @@ namespace ValleyCamcorder
         internal struct Controls
         {
             public Vector2 move, look;
-            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,rearView,
+            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,rearView,carryStyle,
                 reload, reloadHeld, inspect, motor, trigger, triggerHeld, aim;
             public int slot;
         }
@@ -131,7 +131,7 @@ namespace ValleyCamcorder
                 interactHeld=Input.GetKey(KeyCode.E),toss=Input.GetKeyDown(KeyCode.T),
                 sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),
                 reload=Input.GetKeyDown(KeyCode.R),reloadHeld=Input.GetKey(KeyCode.R),
-                inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),
+                inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),carryStyle=Input.GetKeyDown(KeyCode.X),
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
                 aim=locked && Input.GetMouseButtonDown(1),
                 slot=Pressed(KeyCode.Alpha1,KeyCode.Keypad1) ? 1 : Pressed(KeyCode.Alpha2,KeyCode.Keypad2) ? 2 :
@@ -184,8 +184,53 @@ namespace ValleyCamcorder
 
         void OnDisable() {if(Paused) Pause(false);}
 
+        Vector3 coverOffset;
+        internal bool KneelingStyle { get; private set; }
+        internal int PistolFloorStyle { get; private set; }
+        internal int ActivePistolFloorStyle => Prone && Equipment.Visible && Equipment.Selected==2 ? PistolFloorStyle : 0;
+        internal float CoverLean { get; private set; }
+        internal bool LauncherStanceAllowed => body.isGrounded && !Swimming && !Prone &&
+            !seated && gesture==Gesture.Idle && !ValleyNajin.Crouched(body);
+        internal float LauncherTravelSpeed => Vector3.ProjectOnPlane(moveVelocity,Vector3.up).magnitude;
+
+        void UpdateCoverPeek(float dt,bool ready)
+        {
+            var cameraTransform=view.transform;
+            var eye=cameraTransform.position;
+            var forward=cameraTransform.forward;
+            var flat=transform.forward;
+            var right=transform.right;
+            var chest=eye-Vector3.up*.40f;
+            var target=Vector3.zero;
+            if(ready && Equipment.Aim>.75f && !Equipment.Busy && !Swimming && !Prone && !seated &&
+                body.isGrounded && LauncherTravelSpeed<2.8f && Mathf.Abs(forward.y)<.65f &&
+                Physics.Raycast(chest,flat,out var wall,.82f,interactionMask,QueryTriggerInteraction.Ignore) &&
+                Mathf.Abs(wall.normal.y)<.35f && Vector3.Dot(wall.normal,flat)<-.45f &&
+                Physics.Raycast(eye,forward,.95f,interactionMask,QueryTriggerInteraction.Ignore))
+            {
+                var preferred=CoverLean<0?-1:1;
+                for(int sideIndex=0;sideIndex<2 && target==Vector3.zero;sideIndex++)
+                {
+                    var side=sideIndex==0?preferred:-preferred;
+                    for(float shift=.16f;shift<=.38f;shift+=.04f)
+                    {
+                        var offset=right*(side*shift)+wall.normal*.055f-Vector3.up*.045f;
+                        if(Physics.SphereCast(eye,.085f,offset.normalized,out _,offset.magnitude,interactionMask,QueryTriggerInteraction.Ignore) ||
+                            Physics.SphereCast(eye+offset-Vector3.up*.035f,.09f,forward,out _,1.12f,interactionMask,QueryTriggerInteraction.Ignore))
+                            continue;
+                        target=offset;
+                        break;
+                    }
+                }
+            }
+            coverOffset=Vector3.Lerp(coverOffset,target,1-Mathf.Exp(-dt*(target==Vector3.zero?14:11)));
+            CoverLean=Mathf.Clamp(Vector3.Dot(coverOffset,right)*100,-37,37);
+            cameraTransform.position+=coverOffset;
+        }
+
         internal void Step(float dt,Controls input)
         {
+            if(Bicycle||BicycleFall||Incapacitated){coverOffset=Vector3.zero;CoverLean=0;}
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
             if(StepBicycle(dt,input)) return;
@@ -242,6 +287,24 @@ namespace ValleyCamcorder
             if(gesture==Gesture.Idle && !seated && !Resupply.Active)
             {
                 if(input.reload && !nearSupply && toyDrawn) Equipment.Reload();
+                if(input.carryStyle && toyDrawn && !Equipment.Busy && !Swimming)
+                {
+                    if(Prone && Equipment.Selected==2)
+                    {
+                        PistolFloorStyle=(PistolFloorStyle+1)%3;
+                        Prompt=PistolFloorStyle==1?"SIDE LYING":PistolFloorStyle==2?"SUPINE":"PRONE";
+                    }
+                    else if(input.crouch && !Prone)
+                    {
+                        KneelingStyle=!KneelingStyle;
+                        Prompt=KneelingStyle?"ONE KNEE":"DEEP SQUAT";
+                    }
+                    else
+                    {
+                        Equipment.ToggleCarryStyle();
+                        Prompt=Equipment.CarryStyle;
+                    }
+                }
                 if(input.inspect && toyDrawn) Equipment.Inspect();
                 if(input.motor && toyDrawn) Equipment.ToggleMotor();
             }
@@ -249,6 +312,7 @@ namespace ValleyCamcorder
             var casting=gesture==Gesture.Throw && throwLauncher && toyDrawn;
             Equipment.CastSwing=casting ? Ease(Mathf.InverseLerp(.081f,.198f,moment+dt))-
                 .45f*Mathf.Sin(Mathf.PI*Ease((moment+dt)/.102f))*(moment+dt<.102f ? 1 : 0) : 0;
+            UpdateCoverPeek(dt,ready);
             Equipment.Advance(dt,ready || casting,ready && input.trigger,ready && input.triggerHeld,
                 ready && input.aim,input.look.x*.014f,-input.look.y*.012f,gait);
             Animate(dt,input);
@@ -355,7 +419,7 @@ namespace ValleyCamcorder
                 view.transform.localPosition=new Vector3(0,stance,ValleyNajinAssets.Available?.20f*Mathf.InverseLerp(35,75,pitch):0);
                 return;
             }
-            var input=Vector2.ClampMagnitude(controls.move,1);
+            var input=ActivePistolFloorStyle==0?Vector2.ClampMagnitude(controls.move,1):Vector2.zero;
             var at=transform.position;
             var level=world.Map.WaterLevel(at);
             var wet=world.Map.RiverAbove(at+Vector3.up*.065f);

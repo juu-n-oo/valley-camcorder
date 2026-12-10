@@ -414,7 +414,7 @@ namespace ValleyCamcorder
             sound.Cue(selected==Rifle ? "rifle-"+cue : cue);
         }
 
-        internal void StowImmediately(){Cancel();draw=0;Render(0,false,0);}
+        internal void StowImmediately(){Cancel();draw=0;carryBlend=oneHandBlend=0;movementOneHand=false;Render(0,false,0);}
 
         public void Advance(float dt,bool show,bool triggerDown,bool triggerHeld,bool aimDown,float lookX,float lookY,float stride)
         {
@@ -474,6 +474,7 @@ namespace ValleyCamcorder
                 testing || loadingBelt || feeding ? "motor-"+Current.model.kind : null;
             sound.LauncherMotors(feeder,testing || loadingBelt ? .43f : jam ? .67f : .59f,boostCharge,BoosterPitch[selected],dt);
             Current.boosterAngle=(Current.boosterAngle+dt*(620+boostCharge*3800)*boostCharge)%360;
+            UpdateCarry(dt,show);
             Render(progress,jam,stride);
             if(cycle && progress>=1)
             {
@@ -500,6 +501,29 @@ namespace ValleyCamcorder
                 if(Ammo==0) Message(Reserve>0 ? "R  RELOAD" : selected==Smg?"OUT OF MARBLES":"OUT OF MINICARS");
                 if(queueReload) {queueReload=false; Reload();}
             }
+        }
+
+        float carryBlend, oneHandBlend;
+        bool movementOneHand;
+        bool preferTwoHandRun, pistolOneHand;
+        internal void ToggleCarryStyle()
+        {
+            if(selected==Pistol)pistolOneHand=!pistolOneHand;
+            else preferTwoHandRun=!preferTwoHandRun;
+        }
+        internal string CarryStyle => selected==Pistol?(pistolOneHand?"ONE HAND":"TWO HANDS"):(preferTwoHandRun?"TWO-HAND RUN":"ONE-HAND RUN");
+
+        void UpdateCarry(float dt,bool show)
+        {
+            var speed=owner.LauncherTravelSpeed;
+            var eligible=show && action==null && !cycle && owner.LauncherStanceAllowed && Mathf.Abs(CastSwing)<.005f;
+            var freeAim=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,.78f,aim));
+            var carry=eligible?freeAim*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.65f,speed)):0;
+            var running=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.2f,4.15f,speed));
+            var free=selected==Pistol?carry:preferTwoHandRun?0:carry*running;
+            carryBlend=Mathf.Lerp(carryBlend,carry,1-Mathf.Exp(-dt*11));
+            oneHandBlend=Mathf.Lerp(oneHandBlend,free,1-Mathf.Exp(-dt*11));
+            movementOneHand=eligible && (oneHandBlend>.55f || selected==Pistol && pistolOneHand);
         }
 
         bool RifleLoading => selected==Rifle && (Action is "open" or "gather" ||
@@ -544,6 +568,16 @@ namespace ValleyCamcorder
             }
             if(action==null && Mathf.Abs(CastSwing)<.005f)
             {
+                if(ValleyNajinAssets.Available && owner.LauncherStanceAllowed && !cycle)
+                {
+                    var lower=selected==Rifle?(1-carryBlend)*(1-Mathf.SmoothStep(0,1,aim)):0;
+                    var pitch=selected==Pistol?18*carryBlend:-65*oneHandBlend+14*(carryBlend-oneHandBlend);
+                    var grip=MoldedGrip(gear,gear.model.grip,1).Point;
+                    gear.root.RotateAround(grip,camera.transform.right,pitch+lower*10);
+                    gear.root.RotateAround(grip,camera.transform.up,-lower*11);
+                    gear.root.position+=camera.transform.TransformVector(new Vector3(
+                        .065f*lower+.028f*carryBlend,-.12f*lower+(selected==Pistol?-.075f*carryBlend:.09f*oneHandBlend),.025f*lower));
+                }
                 AlignTrack(gear);
                 FitForegrip(gear);
             }
@@ -583,7 +617,7 @@ namespace ValleyCamcorder
 
         void FitForegrip(Launcher gear)
         {
-            if(gear.model.supportGrip?.Length!=3) return;
+            if(gear.model.supportGrip?.Length!=3 || movementOneHand) return;
             for(int i=0;i<(ValleyNajinAssets.Available?10:2);i++)
             {
                 var grip=MoldedGrip(gear,gear.model.supportGrip,-1);
@@ -600,7 +634,7 @@ namespace ValleyCamcorder
             var model=gear.model;
             var ready=model.supportGrip?.Length==3;
             var grip=ready ? MoldedGrip(gear,model.supportGrip,-1) : default;
-            if(action==null) return ready ? grip : null;
+            if(action==null) return ready && !movementOneHand ? grip : null;
             var root=gear.root;
             // The authored left-hand contact follows the cartridge or its latch
             // while it is moving. Blend back into the stationary foregrip at the ends.
