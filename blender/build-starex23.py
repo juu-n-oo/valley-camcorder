@@ -41,6 +41,12 @@ for k,(label,no,(x0,y0,x1,y1)) in enumerate(spec):
     atlas[yy-4:yy,xx:xx+size]=atlas[yy:yy+1,xx:xx+size]
     atlas[yy+size:yy+size+4,xx:xx+size]=atlas[yy+size-1:yy+size,xx:xx+size]
     tiles[label]=[(xx+1)/N,(yy+1)/N,(xx+size-1)/N,(yy+size-1)/N]
+plate=bpy.data.images.load(str(G/"assets/textures/sonata-registration24.png"),check_existing=False)
+plate.scale(1008,504)
+pixels=np.empty(1008*504*4,np.float32)
+plate.pixels.foreach_get(pixels)
+atlas[4:508,520:1528]=pixels.reshape(504,1008,4)
+tiles["registration24"]=[521/N,5/N,1527/N,507/N]
 im=bpy.data.images.new("Starex photo component atlas23",width=N,height=N)
 im.pixels.foreach_set(atlas.ravel());im.filepath_raw=str(T/"starex-cabin23.png");im.file_format="PNG";im.save()
 lib["ATLAS_TILES"]=tiles;lib["Matrix"]=Matrix
@@ -190,11 +196,18 @@ assets["starex_tailgate"]["anchors"]["plate"]=[0,.690-assets["starex_tailgate"][
 lib["_pill"]("starex_lock","plain","Black window sill operating lock",(0,.016,0),.016,.047,.016,lib["BLACK"],"y",.4)
 assets["starex_lock"]["anchors"]={"touch":[0,.024,0],"normal":[0,1,0]}
 # Continuous native texture mapping for curved real wood panels.
+lib["GUIDES24"]=json.loads((R/"02_WORK/glass-guides23.json").read_text())
+refinement=G/"blender/starex-refine24.py"
+exec(compile(refinement.read_text(encoding="utf8"),str(refinement),"exec"),lib)
+lib["refine24"]()
 for name,group in assets.items():
     for i,(ob,slot,color,uvfunc) in enumerate(group["records"]):
         if ob.name.startswith("Cabin rubber floor mat"):slot="plain"
         if ob.name.startswith("Sculpted perforated front door liner"):uvfunc=lambda p:(16+p[1],p[2])
         if slot=="carWood":slot="carWood23";color=(1,1,1)
+        if ob.get("uv24_glass"):
+            tint=ob["uv24_glass"]
+            uvfunc=lambda p,t=tint:(t+p[0]*.1,p[1])
         if slot=="carWood23":
             u0,v0,u1,v1=tiles["wood"]
             uvfunc=lambda p,a=u0,b=v0,c=u1,d=v1:(a+(c-a)*(.5+.49*math.sin(p[0]*4+p[2]*3)),b+(d-b)*(.5+.49*math.sin(p[1]*3)))
@@ -262,6 +275,8 @@ definitions={};deps=bpy.context.evaluated_depsgraph_get()
 for name,group in assets.items():
     merged={};surfaces=[];origin=Vector(group["vehicle"]["at"])
     for ob,slot,color,uvfunc in group["records"]:
+        # The game and Unity draw their shared registration quad at this anchor.
+        if ob.get("photograph")=="registration24":continue
         data=ob.data;data.calc_loop_triangles();uv=data.uv_layers.active
         target=merged.setdefault(slot,{"v":[],"i":[]});lookup={};first=len(target["i"])
         for tr in data.loop_triangles:
@@ -280,7 +295,7 @@ for name,group in assets.items():
     parts=[]
     for slot,buf in merged.items():parts.append({"slot":slot,"vertices":b64encode(array("f",buf["v"]).tobytes()).decode(),"indices":b64encode(array("I",buf["i"]).tobytes()).decode()})
     d={"origin":list(origin),"parts":parts,"surfaces":surfaces,"source":group["source"]}
-    for field in ("anchors","dimensions","layout18","scan23"):
+    for field in ("anchors","dimensions","layout18","scan23","registration24","refinement24"):
         if field in group:d[field]=group[field]
     definitions[name]=d
 (O/"starex-models.js").write_text('"use strict";\n// Actual supplied FBX + photograph-detailed Blender components. build-starex23.py\nObject.assign(globalThis.ValleyBlenderModels,'+json.dumps(definitions,separators=(",",":"))+');\n',encoding="utf8")
@@ -311,18 +326,6 @@ for side in(-1,1):
                 copy=ob.copy();copy.data=ob.data.copy();copy.parent=node;copy.location=(0,0,0);bpy.context.scene.collection.objects.link(copy)
 for key in("tire","hub","lock"):
     for ob,*_ in assets["starex_"+key]["records"]:ob.hide_render=True;ob.hide_set(True)
-# Native green registration: same Sonata dimensions, colours and text.
-font=bpy.data.fonts.load("C:/Windows/Fonts/malgun.ttf",check_existing=True)
-for front in(True,False):
-    parent=nodes["starex_body"]if front else nodes["starex_tailgate"];coord=assets["starex_body"]["anchors"]["plate_front"]if front else tuple(Vector(assets["starex_tailgate"]["anchors"]["plate"])+Vector(assets["starex_tailgate"]["vehicle"]["at"]))
-    name=lib["vp"]("registration23_"+str(front),tuple(assets["starex_body"if front else"starex_tailgate"]["vehicle"]["at"]))
-    lib["_pill"](name,"plain","Sonata green registration backing",coord,.342,.171,.005,lib["rgb"](0x467651),"z",.2)
-    for text,dy,size in(("대전00",.027,.032),("가 0000",-.046,.055)):
-        lib["_letter"](name,"carLens",text,(coord[0],coord[1]+dy,coord[2]+(.006 if front else-.006)),size,lib["rgb"](0xf0edd6),right=(1 if front else-1,0,0),font=font,rise=0)
-    for ob,slot,color,uv in assets[name]["records"]:
-        mat=bpy.data.materials.new("Sonata green registration finish");mat.use_nodes=True;mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(*map(linear,color),1);mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value=.45;ob.data.materials.clear();ob.data.materials.append(mat)
-        ob.parent=parent;ob.location=bp(-Vector(assets[name]["vehicle"]["at"]))
-        # Helper geometry is authored globally, relative offset above makes it fit the same parent.
 for key,axis,value in(("door_front_left",2,-1.22),("door_front_right",2,1.22),("hood",0,-1.75),("tailgate",0,1.42),("glove_box",0,-1.02),("center_tray",0,-1.2)):
     node=nodes["starex_"+key];node.keyframe_insert(data_path="rotation_euler",index=axis,frame=1);node.rotation_euler[axis]=value;node.keyframe_insert(data_path="rotation_euler",index=axis,frame=70)
 sl=nodes["starex_door_sliding_right"];sl.keyframe_insert(data_path="location",frame=1);sl.location+=Vector(bp((-.10,0,-.95)));sl.keyframe_insert(data_path="location",frame=70)

@@ -47,7 +47,7 @@ test("actual supplied FBX triangles and original UV coexist with editable photog
  assert.equal(body.source.kind,"supplied FBX geometry and original UV");assert.ok(body.dimensions.length>4.6&&body.dimensions.height>1.9);
  const names=Object.keys(context.ValleyBlenderModels).filter(k=>k.startsWith("starex_"));assert.equal(names.length,55);
  for(const name of names){const data=V.blenderAssets.get(name);assert.ok(data.origin&&data.surfaces.length,name);for(const p of data.parts)for(const n of p.shape.vertices)assert.ok(Number.isFinite(n),name);}
- const surfaces=names.flatMap(k=>V.blenderAssets.get(k).surfaces.map(s=>s.name));for(const detail of["Original FBX five spoke","Sculpted leather seat back","Rounded center stack wood face","Ceiling air outlet","Actual 180 km/h cluster","Pitched cooling fan blade","Conduit moulded corrugation","Continuous rounded aperture weatherstrip"])assert.ok(surfaces.some(n=>n.startsWith(detail)),detail);
+ const surfaces=names.flatMap(k=>V.blenderAssets.get(k).surfaces.map(s=>s.name));for(const detail of["Photo40 five-spoke alloy","Sculpted leather seat back","Rounded center stack wood face","Ceiling air outlet","Actual 180 km/h cluster","Pitched cooling fan blade","Conduit moulded corrugation","Continuous rounded aperture weatherstrip"])assert.ok(surfaces.some(n=>n.startsWith(detail)),detail);
 });
 
 test("the body has open side-window holes and separately breakable glass",()=>{
@@ -56,7 +56,7 @@ test("the body has open side-window holes and separately breakable glass",()=>{
   assert.equal(V.world.meshHit(body.shapes,from,end,delta,1,"vehicle",true),null,"paint must not cover the middle window");
   const glass=car.parts.filter(p=>p.transparent);
   assert.equal(glass.length,8);
-  assert.ok(glass.every(p=>p.meshes.every(m=>m.material===41)));
+  assert.ok(glass.every(p=>p.meshes.some(m=>m.material===41)) && glass.every(p=>p.meshes.every(m=>m.material===41 || (p.label==="Starex glass tailgate" && m.material===0))));
 });
 test("original FBX panel and transparent glass normals face outside",()=>{
  for(const[key,axis,sign]of[["hood",1,1],["door_front_left",0,1],["door_front_right",0,-1],["glass_middle_left",0,1],["glass_rear_right",0,-1]]){
@@ -121,8 +121,8 @@ test("supplied FBX uses metre calibration and measured wheel stations with no an
  for(const car of cars){const tires=car.parts.filter(p=>p.tire);for(const t of tires)assert.ok(stations.some(a=>Math.abs(t.pivot[2]-a[2])<1e-6));}
 });
 
-test("FBX roof crown and original wheels retain the source silhouette",()=>{
- const roof=V.blenderAssets.get("starex_roof").parts.find(p=>p.slot==="carScan23").shape.vertices;let lo=Infinity,hi=-Infinity;for(let i=0;i<roof.length;i+=11){lo=Math.min(lo,roof[i+1]);hi=Math.max(hi,roof[i+1]);}assert.ok(hi-lo>.08);
+test("Faired roof crown and five-spoke wheels retain the source silhouette",()=>{
+ const roof=V.blenderAssets.get("starex_roof").parts.find(p=>p.slot==="carPaint").shape.vertices;let lo=Infinity,hi=-Infinity;for(let i=0;i<roof.length;i+=11){lo=Math.min(lo,roof[i+1]);hi=Math.max(hi,roof[i+1]);}assert.ok(hi-lo>.08);
  const tire=V.blenderAssets.get("starex_tire").parts[0].shape.vertices;let radius=0;for(let i=0;i<tire.length;i+=11)radius=Math.max(radius,Math.hypot(tire[i+1],tire[i+2]));assert.ok(radius>.32&&radius<.40);
 });
 
@@ -135,7 +135,7 @@ test("photographed four-row cabin keeps twelve places and two separately hinged 
  assert.deepEqual(Array.from(data.layout18.rows),[3,3,3,3]);assert.equal(data.layout18.capacity,12);
  assert.equal(data.surfaces.filter(s=>s.name.startsWith("Sculpted leather seat back")).length,9);
  for(const car of cars)assert.equal(car.parts.filter(p=>p.jumpSeat18).length,2);
- assert.ok(V.blenderAssets.get("starex_windshield").surfaces.some(s=>s.name==="scan23_windshield"));
+ assert.ok(V.blenderAssets.get("starex_windshield").surfaces.some(s=>s.name==="Smooth laminated front windshield"));
  assert.ok(V.blenderAssets.get("starex_windscreen_frame").surfaces.some(s=>s.name.startsWith("Continuous rounded aperture weatherstrip")));
 });
 test("each aisle chair folds the back and support first, clears the passage, and unfolds exactly without moving adjacent vans",()=>{

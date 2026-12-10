@@ -78,6 +78,12 @@
       0.00244140625,
       0.24755859375,
       0.24755859375
+    ],
+    "registration24": [
+      0.25439453125,
+      0.00244140625,
+      0.74560546875,
+      0.24755859375
     ]
   },
   "source": {
@@ -533,31 +539,52 @@
       "Retained original FBX arch wheel_front_left",
       "Retained original FBX arch wheel_front_right",
       "Retained original FBX arch wheel_rear_left",
-      "Retained original FBX arch wheel_rear_right"
+      "Retained original FBX arch wheel_rear_right",
+      "Faired continuous left pillar skin",
+      "Smooth recessed inner pillar liner",
+      "Faired continuous right pillar skin",
+      "Smooth recessed inner pillar liner.002",
+      "Faired continuous right pillar skin.001",
+      "Smooth recessed inner pillar liner.003",
+      "Clean front plate carrier",
+      "Repaired bumper behind registration",
+      "Exact Sonata green registration artwork",
+      "Registration fixing bolt",
+      "Registration fixing bolt.001"
     ],
     "starex_glass_rear_right": [
-      "scan23_glass_rear_right"
+      "Optically smooth tinted right rear pane"
     ],
     "starex_glass_rear_left": [
-      "scan23_glass_rear_left"
+      "Optically smooth tinted left rear pane"
     ],
     "starex_glass_middle_left": [
-      "scan23_glass_middle_left"
+      "Optically smooth tinted left middle pane"
     ],
     "starex_roof": [
-      "scan23_roof"
+      "Recessed roof rain gutter left",
+      "Recessed roof rain gutter right",
+      "Fair continuous crowned steel roof"
     ],
     "starex_windshield": [
-      "scan23_windshield"
+      "Smooth laminated front windshield"
     ],
     "starex_windscreen_frame": [
-      "Continuous rounded aperture weatherstrip starex_glass_rear_right",
-      "Continuous rounded aperture weatherstrip starex_glass_rear_left",
       "Continuous rounded aperture weatherstrip starex_glass_middle_left",
+      "Recessed interior glass channel starex_glass_middle_left",
+      "Sliding side window meeting rail",
+      "Continuous rounded aperture weatherstrip starex_glass_rear_left",
+      "Recessed interior glass channel starex_glass_rear_left",
+      "Continuous rounded aperture weatherstrip starex_glass_rear_right",
+      "Recessed interior glass channel starex_glass_rear_right",
+      "Fair painted windshield aperture surround",
       "Continuous rounded aperture weatherstrip starex_windshield"
     ],
     "starex_wipers": [
-      "scan23_wipers"
+      "Clean windshield wiper arm",
+      "Continuous rubber wiper blade",
+      "Clean windshield wiper arm.001",
+      "Continuous rubber wiper blade.001"
     ],
     "starex_hood": [
       "Bonnet underside pressed reinforcing rib",
@@ -566,15 +593,59 @@
       "Bonnet washer nozzle supply",
       "Bonnet latch striker loop",
       "scan23_hood",
-      "Pressed silver inner panel and clean folded seam hood"
+      "Clean chrome grille surround",
+      "Dark grille depth",
+      "Thirteen polished grille blades",
+      "Thirteen polished grille blades.001",
+      "Thirteen polished grille blades.002",
+      "Thirteen polished grille blades.003",
+      "Thirteen polished grille blades.004",
+      "Thirteen polished grille blades.005",
+      "Thirteen polished grille blades.006",
+      "Thirteen polished grille blades.007",
+      "Thirteen polished grille blades.008",
+      "Thirteen polished grille blades.009",
+      "Thirteen polished grille blades.010",
+      "Thirteen polished grille blades.011",
+      "Thirteen polished grille blades.012",
+      "Hyundai grille emblem seat",
+      "Rounded edge of Hyundai emblem.005",
+      "Rounded edge of Hyundai emblem.006",
+      "Rounded edge of Hyundai emblem.007",
+      "Rounded edge of Hyundai emblem.008",
+      "Rounded edge of Hyundai emblem.009",
+      "One-piece Hyundai H and oval with four through openings.001"
     ],
     "starex_tailgate": [
       "scan23_tailgate",
+      "Fair painted windshield aperture surround.001",
       "Continuous rounded aperture weatherstrip starex_glass_tailgate",
-      "Pressed silver inner panel and clean folded seam tailgate"
+      "Fair upper liftgate sheet",
+      "Clean rear wiper arm",
+      "Clean liftgate registration recess",
+      "Clean rear plate carrier",
+      "Exact Sonata green registration artwork.001",
+      "Registration fixing bolt.002",
+      "Registration fixing bolt.003",
+      "Clean STAREX chrome liftgate handle",
+      "S T A R E X",
+      "Rounded edge of Hyundai emblem.010",
+      "Rounded edge of Hyundai emblem.011",
+      "Rounded edge of Hyundai emblem.012",
+      "Rounded edge of Hyundai emblem.013",
+      "Rounded edge of Hyundai emblem.014",
+      "One-piece Hyundai H and oval with four through openings.002"
     ],
     "starex_glass_tailgate": [
-      "scan23_glass_tailgate"
+      "Smooth tinted rear windscreen",
+      "Fine rear window heater conductor",
+      "Fine rear window heater conductor.001",
+      "Fine rear window heater conductor.002",
+      "Fine rear window heater conductor.003",
+      "Fine rear window heater conductor.004",
+      "Fine rear window heater conductor.005",
+      "Fine rear window heater conductor.006",
+      "Fine rear window heater conductor.007"
     ],
     "starex_door_front_left": [
       "Sculpted perforated front door liner",
@@ -609,17 +680,24 @@
       "Hex fastener and washer.005",
       "Hex fastener and washer.006",
       "scan23_door_front_left",
+      "Faired continuous left pillar skin.001",
+      "Smooth recessed inner pillar liner.001",
       "Continuous rounded aperture weatherstrip starex_glass_front_left",
-      "Pressed silver inner panel and clean folded seam door_front_left"
+      "Recessed interior glass channel starex_glass_front_left",
+      "SVX gold and graphite door graphic",
+      "SVX graphite diagonal",
+      "SVX",
+      "TURBO INTERCOOLER"
     ],
     "starex_glass_front_left": [
-      "scan23_glass_front_left"
+      "Optically smooth tinted left front pane"
     ],
     "starex_mirror_front_left": [
-      "scan23_mirror_front_left"
+      "Smooth moulded mirror shell",
+      "Mirror hinge and stalk"
     ],
     "starex_mirror_glass_front_left": [
-      "scan23_mirror_glass_front_left"
+      "Separate smooth mirror glass"
     ],
     "starex_door_front_right": [
       "Sculpted perforated front door liner.001",
@@ -654,28 +732,38 @@
       "Hex fastener and washer.008",
       "Hex fastener and washer.009",
       "scan23_door_front_right",
+      "Faired continuous right pillar skin.003",
+      "Smooth recessed inner pillar liner.005",
       "Continuous rounded aperture weatherstrip starex_glass_front_right",
-      "Pressed silver inner panel and clean folded seam door_front_right"
+      "Recessed interior glass channel starex_glass_front_right",
+      "SVX gold and graphite door graphic.001",
+      "SVX graphite diagonal.001",
+      "SVX.001",
+      "TURBO INTERCOOLER.001"
     ],
     "starex_glass_front_right": [
-      "scan23_glass_front_right"
+      "Optically smooth tinted right front pane"
     ],
     "starex_mirror_front_right": [
-      "scan23_mirror_front_right"
+      "Smooth moulded mirror shell.001",
+      "Mirror hinge and stalk.001"
     ],
     "starex_mirror_glass_front_right": [
-      "scan23_mirror_glass_front_right"
+      "Separate smooth mirror glass.001"
     ],
     "starex_door_sliding_right": [
       "Sliding door recessed interior card",
       "Sliding door inner pull",
       "Sliding door long storage recess",
       "scan23_door_sliding_right",
+      "Faired continuous right pillar skin.002",
+      "Smooth recessed inner pillar liner.004",
       "Continuous rounded aperture weatherstrip starex_glass_sliding_right",
-      "Pressed silver inner panel and clean folded seam door_sliding_right"
+      "Recessed interior glass channel starex_glass_sliding_right",
+      "Sliding side window meeting rail.001"
     ],
     "starex_glass_sliding_right": [
-      "scan23_glass_sliding_right"
+      "Optically smooth tinted right middle pane"
     ],
     "starex_lamp_socket_front_right": [
       "Recessed original FBX lamp backing.004"
@@ -726,10 +814,42 @@
       "scan23_glass_tail_inner_left"
     ],
     "starex_tire": [
-      "Original FBX five spoke tire"
+      "Photo40 rounded tyre carcass",
+      "Tyre circumferential water channel",
+      "Tyre circumferential water channel.001",
+      "Tyre circumferential water channel.002",
+      "Precisely repeated tyre tread blocks"
     ],
     "starex_hub": [
-      "Original FBX five spoke hub"
+      "Cast wheel rolled outer rim",
+      "Photo40 five-spoke alloy with five real openings",
+      "Rolled edge of alloy ventilation opening",
+      "Rolled edge of alloy ventilation opening.001",
+      "Rolled edge of alloy ventilation opening.002",
+      "Rolled edge of alloy ventilation opening.003",
+      "Rolled edge of alloy ventilation opening.004",
+      "Wheel lug dark counterbore",
+      "Wheel lug zinc washer",
+      "Five hex wheel fasteners",
+      "Wheel lug dark counterbore.001",
+      "Wheel lug zinc washer.001",
+      "Five hex wheel fasteners.001",
+      "Wheel lug dark counterbore.002",
+      "Wheel lug zinc washer.002",
+      "Five hex wheel fasteners.002",
+      "Wheel lug dark counterbore.003",
+      "Wheel lug zinc washer.003",
+      "Five hex wheel fasteners.003",
+      "Wheel lug dark counterbore.004",
+      "Wheel lug zinc washer.004",
+      "Five hex wheel fasteners.004",
+      "Hyundai wheel centre cap",
+      "Rounded edge of Hyundai emblem.015",
+      "Rounded edge of Hyundai emblem.016",
+      "Rounded edge of Hyundai emblem.017",
+      "Rounded edge of Hyundai emblem.018",
+      "Rounded edge of Hyundai emblem.019",
+      "One-piece Hyundai H and oval with four through openings.003"
     ],
     "starex_lock": [
       "Black window sill operating lock"

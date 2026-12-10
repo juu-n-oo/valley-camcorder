@@ -302,5 +302,10 @@
     };
   }
 
-  Valley.roadSigns={create,fonts};
+  function registrationCanvas(width=2016) {
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=width/2;
+    paint(canvas.getContext("2d"),{x:0,y:0,width:canvas.width,height:canvas.height,aspect:2,theme:"plate",text:"대전00",sub:"가 0000"});
+    return canvas;
+  }
+  Valley.roadSigns={create,fonts,registrationCanvas};
 })();
