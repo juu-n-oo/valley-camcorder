@@ -17,43 +17,93 @@ namespace ValleyCamcorder
         public void Begin(ValleyPlayer rider,ValleyBicycle bike,Vector3 velocity)
         {
             owner=rider;
+            var najin=rider.GetComponent<ValleyNajin>();
+            var joints=najin?najin.Joints:null;
+            var segments=new Rigidbody[32];
+            Vector3 At(int index,Vector3 fallback)=>joints!=null?joints[index].position:fallback;
+            Quaternion Turn(int index,Quaternion fallback)=>joints!=null?joints[index].rotation:fallback;
             var turn=Quaternion.LookRotation(bike.Forward,Vector3.up);
-            Hips=Bone(bike,"Hips","rider_torso",bike.At(new(0,.89f,-.255f)),turn,new(.9f,.31f,.55f),17,.16f,.20f);
-            var torso=Bone(bike,"Torso","rider_torso",bike.At(new(0,1.13f,-.18f)),turn,new(1,1,.65f),25,.16f,.43f);
-            Join(torso,Hips,bike.At(new(0,.95f,-.22f)),24,22);
-            Head=Bone(bike,"Head","rider_head",bike.At(new(0,1.46f,-.15f)),turn,Vector3.one,5,.087f,.19f);
+            Hips=Bone(bike,"Hips","rider_torso",At(0,bike.At(new(0,.89f,-.255f))),Turn(0,turn),new(.9f,.31f,.55f),17,.16f,.20f);
+            var torso=Bone(bike,"Torso","rider_torso",At(1,bike.At(new(0,1.13f,-.18f))),Turn(1,turn),new(1,1,.65f),25,.16f,.43f);
+            Join(torso,Hips,Hips.position,24,22);
+            Head=Bone(bike,"Head","rider_head",At(2,bike.At(new(0,1.46f,-.15f))),Turn(2,turn),Vector3.one,5,.087f,.19f);
             // The camera is inside the physical head; keep its mesh out of that camera.
             Head.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.ShadowsOnly;
-            Join(Head,torso,bike.At(new(0,1.35f,-.15f)),35,28);
+            Join(Head,torso,At(16,bike.At(new(0,1.35f,-.15f))),35,28);
+            segments[0]=Hips;segments[1]=torso;segments[2]=Head;
             foreach(var side in new[]{-1,1})
             {
-                var hip=bike.At(new Vector3(side*.11f,.88f,-.255f));
-                var foot=side>0?bike.visualRider.LeftFoot:bike.visualRider.RightFoot;
-                var knee=ValleyBicycleRider.Knee(hip,foot,bike.Forward+bike.Right*(-side*.35f),.42f,.43f);
+                bool left=side>0;
+                int leg=left?7:9,arm=left?3:5,shoe=left?19:20;
+                var hip=At(leg,bike.At(new Vector3(side*.11f,.88f,-.255f)));
+                var foot=At(shoe,left?bike.visualRider.LeftFoot:bike.visualRider.RightFoot);
+                var knee=At(leg+1,ValleyBicycleRider.Knee(hip,foot,bike.Forward+bike.Right*(-side*.35f),.42f,.43f));
                 var thigh=Limb(bike,"Thigh "+side,"rider_thigh",hip,knee,.42f,8,.064f);
                 var shin=Limb(bike,"Shin "+side,"rider_shin",knee,foot,.43f,5,.046f);
                 var boot=Bone(bike,"Boot "+side,"rider_boot",foot,turn,Vector3.one,1.4f,.05f,.20f);
+                segments[leg]=thigh;segments[leg+1]=shin;segments[shoe]=boot;
                 Join(thigh,Hips,hip,65,50);Join(shin,thigh,knee,7,72);Join(boot,shin,foot,22,25);
-                var shoulder=bike.At(new(side*.20f,1.26f,-.17f));
-                var hand=bike.Steered(new(side*.239f,1.015f,.278f));
-                var elbow=ValleyBicycleRider.Knee(shoulder,hand,-bike.transform.up+bike.Right*(-side*.5f),.325f,.296f);
+                var shoulder=At(arm,bike.At(new(side*.20f,1.26f,-.17f)));
+                var source=(left?rider.hands.left:rider.hands.right).model;
+                var elbowPoint=At(arm+1,shoulder);
+                var hand=joints!=null?2*joints[left?23:24].position-elbowPoint:
+                    bike.Steered(new(side*.239f,1.015f,.278f));
+                var elbow=At(arm+1,ValleyBicycleRider.Knee(shoulder,hand,-bike.transform.up+bike.Right*(-side*.5f),.325f,.296f));
                 var upper=Limb(bike,"Upper arm "+side,"rider_upper_arm",shoulder,elbow,.325f,3,.043f);
                 var forearm=Limb(bike,"Forearm "+side,"rider_forearm",elbow,hand,.296f,2,.033f);
                 Join(upper,torso,shoulder,75,60);Join(forearm,upper,elbow,8,73);
-                var source=(side>0?rider.hands.left:rider.hands.right).model;
-                var fingers=Instantiate(source,forearm.transform);fingers.name="Original articulated male hand";
-                fingers.SetPositionAndRotation(source.position,source.rotation);
+                segments[arm]=upper;segments[arm+1]=forearm;
+                var fingers=Instantiate(source,forearm.transform);fingers.name="Articulated fall hand";
+                var wristRotation=source.rotation;
+                if(joints!=null && (hand-elbow).sqrMagnitude>.0001f)
+                    wristRotation=Quaternion.LookRotation(hand-elbow,torso.transform.up);
+                fingers.SetPositionAndRotation(joints!=null?hand:source.position,wristRotation);
                 fingers.localScale=source.lossyScale;
             }
+            if(joints!=null)CopyNajinSkin(najin,joints,segments);
+            var angular=Vector3.ClampMagnitude(bike.Body.angularVelocity+bike.Right*3.2f,8);
             foreach(var body in bodies)
             {
-                body.linearVelocity=velocity+Random.insideUnitSphere*.25f;
-                body.angularVelocity=bike.Right*Random.Range(3f,6f)+Random.insideUnitSphere*.8f;
+                body.linearVelocity=velocity+Vector3.Cross(angular,body.position-Hips.position);
+                body.angularVelocity=angular;
                 foreach(var other in bodies)if(body!=other)Physics.IgnoreCollision(body.GetComponent<Collider>(),other.GetComponent<Collider>());
                 foreach(var own in bike.GetComponentsInChildren<Collider>())Physics.IgnoreCollision(body.GetComponent<Collider>(),own);
                 var impact=body.gameObject.AddComponent<ValleyRiderImpact>();impact.ragdoll=this;
             }
         }
+        void CopyNajinSkin(ValleyNajin najin,Transform[] bones,Rigidbody[] segments)
+        {
+            var sources=najin.FallSurfaces();
+            if(sources.Length==0)return;
+            int[] owners={0,1,2,3,4,5,6,7,8,9,10,2,2,2,2,1,1,1,1,19,20,19,20,4,6,8,10,4,6,8,10,0};
+            var physicalBones=new Transform[bones.Length];
+            for(int i=0;i<bones.Length;i++)
+            {
+                var node=new GameObject(bones[i].name+" skin anchor").transform;
+                node.SetParent(segments[owners[i]].transform,false);
+                node.SetPositionAndRotation(bones[i].position,bones[i].rotation);
+                var scale=node.parent.lossyScale;
+                node.localScale=new Vector3(1/scale.x,1/scale.y,1/scale.z);
+                physicalBones[i]=node;
+            }
+            var model=new GameObject("Najin skinned fall").transform;
+            model.SetParent(transform,false);
+            foreach(var source in sources)
+            {
+                var node=new GameObject(source.transform.parent.name);
+                node.transform.SetParent(model,false);
+                node.transform.SetPositionAndRotation(source.transform.position,source.transform.rotation);
+                var skin=node.AddComponent<SkinnedMeshRenderer>();
+                skin.sharedMesh=source.sharedMesh;
+                skin.sharedMaterials=source.sharedMaterials;
+                skin.bones=physicalBones;
+                skin.rootBone=model;
+                skin.localBounds=new Bounds(Vector3.zero,Vector3.one*12);
+                skin.updateWhenOffscreen=true;
+            }
+            foreach(var body in bodies)body.GetComponent<MeshRenderer>().enabled=false;
+        }
+
         Rigidbody Bone(ValleyBicycle bike,string label,string mesh,Vector3 at,Quaternion turn,Vector3 scale,float mass,float radius,float height)
         {
             var node=new GameObject(label);node.transform.SetParent(transform);

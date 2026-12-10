@@ -530,7 +530,7 @@ namespace ValleyCamcorder
 
         internal ValleyCharacterDemo CreateAnimationDemo()
         {
-            var demo=new GameObject("Valley character animation test").AddComponent<ValleyCharacterDemo>();
+            var demo=new GameObject("Practice range attendant").AddComponent<ValleyCharacterDemo>();
             demo.Bind(transform,tint,audio);
             return demo;
         }

@@ -106,6 +106,9 @@ namespace ValleyCamcorder
    if(ValleyNajinAssets.Data.faceMap?.Length==4)ValleyNajinAssets.Part("neck_join21",parts["head"],bones,owned);
    PoseBody(0);
   }
+  internal SkinnedMeshRenderer[] FallSurfaces()=>root?
+   root.GetComponentsInChildren<SkinnedMeshRenderer>(true):Array.Empty<SkinnedMeshRenderer>();
+
   internal float FarthestVisibleVertex(){
    if(!root)return float.NaN;
    float distance=0;
@@ -192,7 +195,11 @@ namespace ValleyCamcorder
    speed=dt>0?Mathf.Min(6,Vector3.ProjectOnPlane(motion,Vector3.up).magnitude/dt):0;
    float stride=Mathf.Clamp(speed*.043f,.07f,.215f);
    phaseRate=speed>.07f?speed*Mathf.PI/(2*stride):0;
-   if(speed>.07f){phase+=phaseRate*dt;worldVelocity=Vector3.ProjectOnPlane(motion,Vector3.up)/dt;moveDirection=transform.InverseTransformDirection(worldVelocity).normalized;}
+   if(speed>.07f){
+    phase+=phaseRate*dt;worldVelocity=Vector3.ProjectOnPlane(motion,Vector3.up)/dt;
+    var direction=transform.InverseTransformDirection(worldVelocity).normalized;
+    moveDirection=Vector3.RotateTowards(moveDirection,direction,dt*14,0);
+   }
    float alpha=1-Mathf.Exp(-dt*14);
    crouch=Mathf.Lerp(crouch,!player.Prone&&Crouched(controller)&&!player.Seated?1:0,alpha);
    prone=Mathf.Lerp(prone,player.Prone||player.Swimming?1:0,alpha);seat=Mathf.Lerp(seat,player.Seated?1:0,alpha);

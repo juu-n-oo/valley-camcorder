@@ -567,9 +567,9 @@ namespace ValleyCamcorder
             if(ValleyNajinAssets.Available&&action==null&&Mathf.Abs(CastSwing)<.005f){
                 var hipGrip=selected switch
                 {
-                    Rifle => new Vector3(.225f,-.205f,.31f),
-                    Pistol => new Vector3(.245f,-.19f,.32f),
-                    _ => new Vector3(.22f,-.21f,.31f)
+                    Rifle => new Vector3(.215f,-.145f,.37f),
+                    Pistol => new Vector3(.235f,-.17f,.35f),
+                    _ => new Vector3(.215f,-.165f,.36f)
                 };
                 var sightGrip=selected==Pistol?new Vector3(.025f,-.125f,.26f):new Vector3(.13f,-.15f,.29f);
                 var desired=Vector3.Lerp(hipGrip,sightGrip,aim)+shift*.35f;
@@ -586,7 +586,7 @@ namespace ValleyCamcorder
                     gear.root.RotateAround(grip,camera.transform.right,pitch+lower*10);
                     gear.root.RotateAround(grip,camera.transform.up,-lower*11);
                     gear.root.position+=camera.transform.TransformVector(new Vector3(
-                        .035f*lower+.028f*carryBlend,-.065f*lower+(selected==Pistol?-.075f*carryBlend:.09f*oneHandBlend),.025f*lower));
+                        .035f*lower+.028f*carryBlend,-.025f*lower+(selected==Pistol?-.075f*carryBlend:.09f*oneHandBlend),.025f*lower));
                 }
                 // Keep the authored hip orientation at rest. Converge the rail
                 // smoothly as the sights rise, or while a launch cycle is active.

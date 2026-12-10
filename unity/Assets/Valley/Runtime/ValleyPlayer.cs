@@ -257,7 +257,7 @@ namespace ValleyCamcorder
                     siteReturn=transform.position; siteYaw=yaw; sitePitch=pitch;
                     foreach(var target in targets)target.ResetMark();
                     Warp(ValleyManifest.Point(world.Map.rangeSpawn),0,2.4f);
-                    if(animationTest) SetAnimationDemo(true);
+                    SetAnimationDemo(true);
                     rangeStart=life;
                     rangeEnd=0;
                 }

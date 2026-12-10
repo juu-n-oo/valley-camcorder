@@ -194,12 +194,35 @@ namespace ValleyCamcorder
    }
    Require(doorContact,"E on a map door drives the visible contact hand");
    Require(retained,"Right hand retains the long launcher while the left hand opens the door");
+   var attendant=player.SetAnimationDemo(true);
+   Require(attendant&&attendant.BoneCount==18,"Practice attendant has an 18-joint skin");
+   if(attendant){
+    var before=attendant.Position;
+    float travel=0;
+    for(int i=0;i<305&&travel<.14f;i++){
+     player.Step(.02f,default);yield return null;
+     travel=Mathf.Max(travel,Vector3.Distance(before,attendant.Position));
+    }
+    Require(travel>=.14f,"Practice attendant walks along the authored route: "+travel);
+    player.SetAnimationDemo(false);
+   }
    var bike=FindAnyObjectByType<ValleyBicycle>();
    if(bike){
     player.Warp(bike.transform.position+bike.Right*.78f,0,0);yield return Frames(3,default);
     player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return Frames(35,new ValleyPlayer.Controls{move=Vector2.up});
     Capture("18-existing-bicycle-contact");
     Require(player.Bicycle==bike&&body.Pose=="cycling","existing bicycle mount uses the canonical body");
+    if(player.Bicycle==bike){
+     var headBefore=body.Joints[2].position;
+     bike.Eject(4,"play review");
+     var fall=player.BicycleFall;
+     Require(fall&&Vector3.Distance(fall.Head.position,headBefore)<.035f,
+      "Ejection starts at the current animated head position");
+     Require(fall&&fall.GetComponentsInChildren<SkinnedMeshRenderer>().Length>0,
+      "Ejected rider keeps the Najin skin on physics joints");
+     for(int i=0;i<16;i++){player.Step(.02f,default);yield return null;}
+     if(fall)Capture("19-skinned-ragdoll");
+    }
    }
    File.WriteAllText(Path.Combine(folder,"samples.txt"),string.Join("\n",samples));
    Finish();

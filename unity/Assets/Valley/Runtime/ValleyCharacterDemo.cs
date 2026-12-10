@@ -81,7 +81,8 @@ namespace ValleyCamcorder
 
         void Update()
         {
-            elapsed=(elapsed+Time.deltaTime)%(recipe.frames/(float)recipe.rate);
+            if(recipe==null)return;
+            elapsed=Mathf.Repeat(elapsed+Time.deltaTime,recipe.frames/(float)recipe.rate);
             var frame=elapsed*recipe.rate;
             Present(frame);
             var whole=(int)frame;
@@ -94,10 +95,12 @@ namespace ValleyCamcorder
 
         internal void Present(float frame)
         {
+            frame=Mathf.Repeat(frame,recipe.frames);
             var a=(int)frame;
             var b=(a+1)%recipe.frames;
             var stride=(2+joints.Length)*PoseWidth;
             Blend(body,a*stride,b*stride,frame-a);
+            body.localPosition=SmoothRoot(a,b,stride,frame-a);
             int box=a*stride+PoseWidth;
             cargo.gameObject.SetActive(poses[box+7]>.1f);
             if(Holding) Blend(cargo,box,b*stride+PoseWidth,frame-a);
@@ -106,6 +109,22 @@ namespace ValleyCamcorder
                 var address=(i+2)*PoseWidth;
                 Blend(joints[i],a*stride+address,b*stride+address,frame-a);
             }
+        }
+
+        Vector3 SmoothRoot(int a,int b,int stride,float t)
+        {
+            var from=Point(poses,a*stride);
+            var to=Point(poses,b*stride);
+            var before=Point(poses,((a+recipe.frames-1)%recipe.frames)*stride);
+            var after=Point(poses,((b+1)%recipe.frames)*stride);
+            var step=(to-from).magnitude;
+            if(step<.00001f)return from;
+            // Keep the baked route and ease frame-to-frame root velocity.
+            var incoming=Vector3.ClampMagnitude((to-before)*.5f,step*2);
+            var outgoing=Vector3.ClampMagnitude((after-from)*.5f,step*2);
+            float t2=t*t,t3=t2*t;
+            var smooth=Vector3.LerpUnclamped(from,to,3*t2-2*t3)+incoming*(t3-2*t2+t)+outgoing*(t3-t2);
+            return Vector3.Max(Vector3.Min(from,to),Vector3.Min(Vector3.Max(from,to),smooth));
         }
 
         static Vector3 Point(float[] values,int at) => new(values[at],values[at+1],values[at+2]);
