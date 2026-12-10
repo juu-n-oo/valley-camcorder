@@ -469,7 +469,13 @@ namespace ValleyCamcorder
             mainChain.Drive(view,anchor+across*wide,handle ? .91f : stroke ? .40f : grasp,
                 handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle ? tool.Trigger : -1);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
-            if(handle && tool.SupportHand is ValleyHandContact support)
+            if(useLeft && tool.DoorRetention && tool.Visible)
+            {
+                var retained=tool.MainHand;
+                supportChain.Drive(view,retained.Point,.91f,tool.Draw,dt,true,retained);
+                supportChain.Contacts(tool.FingerTargets(false),false);
+            }
+            else if(handle && tool.SupportHand is ValleyHandContact support)
                 supportChain.Drive(view,support.Point,tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);

@@ -126,12 +126,31 @@ namespace ValleyCamcorder
    Require(visible>30,"actual source hand skin is visible in the first-person weapon view");
    Require(weaponContact<.035f,"weapon rear grip remains on the source palm");
    player.Step(.02f,new ValleyPlayer.Controls{reload=true});yield return Frames(18,new ValleyPlayer.Controls{reloadHeld=true});Capture("11-reload-hands");
-   foreach(int slot in new[]{1,2,3}){player.Step(.02f,new ValleyPlayer.Controls{slot=slot});yield return Frames(45,default);Capture("12-weapon-slot-"+slot);}
-   ValleyFixture chair=null,item=null,door=null;
+   player.Equipment.Cancel();
+   foreach(int slot in new[]{1,2,3}){
+    player.Step(.02f,new ValleyPlayer.Controls{slot=slot});
+    yield return Frames(70,default);
+    var hip=player.view.WorldToViewportPoint(player.Equipment.VisibleMuzzle);
+    Require(player.Equipment.Selected==slot&&!player.Equipment.Aiming&&hip.z>0&&hip.x>.525f,
+     "Slot "+slot+" hip muzzle stays right of screen centre: "+hip);
+    Capture("12-weapon-slot-"+slot);
+    player.Step(.02f,new ValleyPlayer.Controls{aim=true});
+    yield return Frames(34,default);
+    var aimed=player.view.WorldToViewportPoint(player.Equipment.VisibleMuzzle);
+    Require(player.Equipment.Aiming&&Mathf.Abs(aimed.x-.5f)<.075f,
+     "Slot "+slot+" presents centred sights only while aiming: "+aimed);
+    var gripError=Vector3.Distance(player.hands.CurrentRight.PalmContact,player.Equipment.MainHand.Point);
+    Require(gripError<.035f,"Slot "+slot+" rear grip stays within 35 mm of its palm: "+gripError);
+    Capture("12-weapon-aim-"+slot);
+    player.Step(.02f,new ValleyPlayer.Controls{aim=true});
+    yield return Frames(25,default);
+   }
+   ValleyFixture chair=null,item=null;
+   var doors=new List<ValleyFixture>();
    foreach(var f in FindObjectsByType<ValleyFixture>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
     if(!chair&&f.kind=="chair")chair=f;
     if(!item&&f.CanPickup&&f.small)item=f;
-    if(!door&&f.kind=="door"&&!f.IsLocked)door=f;
+    if(f.kind=="door"&&f.CanUse&&!f.IsLocked)doors.Add(f);
    }
    if(chair){
     player.Warp(chair.transform.position,chair.transform.eulerAngles.y,25);player.SendMessage("Sit",chair);yield return Frames(25,default);Capture("13-seated-feet");
@@ -148,16 +167,33 @@ namespace ValleyCamcorder
     Require(carriedVisible>30,"source hand skin is visible while carrying a map item");
     player.Step(.02f,new ValleyPlayer.Controls{toss=true});yield return Frames(40,default);
    }else Require(false,"portable map item available");
-   if(door&&player.Held==null){
-    var at=new Vector3(door.Contact.x,door.transform.position.y,door.Contact.z-.34f);
-    player.Warp(at,0,48);yield return Frames(4,default);
-    var delta=door.Contact-player.view.transform.position;float heading=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
-    float pitch=-Mathf.Atan2(delta.y,new Vector2(delta.x,delta.z).magnitude)*Mathf.Rad2Deg;
-    player.Warp(player.transform.position,heading,pitch);yield return Frames(2,default);
-    player.Step(.02f,new ValleyPlayer.Controls{interact=true,interactHeld=true});yield return Frames(10,new ValleyPlayer.Controls{interactHeld=true});Capture("17-door-contact");
-    samples.Add("door progress="+player.DoorProgress+" left contact="+body.LeftContact);
-    Require(player.DoorProgress>.1f&&body.LeftContact,"E on a map door drives the visible contact hand");
+   bool doorContact=false,retained=false;
+   if(player.Held==null){
+    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(55,default);
+    foreach(var door in doors){
+     foreach(var side in new[]{1,-1}){
+      var at=door.Contact+door.transform.forward*(side*.65f);
+      if(!Physics.Raycast(at+Vector3.up*.4f,Vector3.down,out var floor,2.2f,
+       player.interactionMask,QueryTriggerInteraction.Ignore)||floor.normal.y<.55f)continue;
+      var foot=floor.point+Vector3.up*.03f;
+      var delta=door.Contact-(foot+Vector3.up*1.5f);
+      float heading=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
+      float pitch=-Mathf.Atan2(delta.y,new Vector2(delta.x,delta.z).magnitude)*Mathf.Rad2Deg;
+      player.Warp(foot,heading,pitch);yield return Frames(3,default);
+      if(!Physics.Raycast(player.view.transform.position,player.view.transform.forward,out var target,2.26f,
+       player.interactionMask,QueryTriggerInteraction.Collide)||target.collider.GetComponentInParent<ValleyFixture>()!=door)continue;
+      player.Step(.02f,new ValleyPlayer.Controls{interact=true,interactHeld=true});
+      yield return Frames(10,new ValleyPlayer.Controls{interactHeld=true});
+      doorContact=player.DoorProgress>.1f&&body.LeftContact;
+      retained=player.Equipment.DoorRetention&&player.Equipment.Visible&&body.RightContact;
+      if(doorContact){Capture("17-door-contact");break;}
+      yield return Frames(48,default);
+     }
+     if(doorContact)break;
+    }
    }
+   Require(doorContact,"E on a map door drives the visible contact hand");
+   Require(retained,"Right hand retains the long launcher while the left hand opens the door");
    var bike=FindAnyObjectByType<ValleyBicycle>();
    if(bike){
     player.Warp(bike.transform.position+bike.Right*.78f,0,0);yield return Frames(3,default);

@@ -313,7 +313,9 @@ namespace ValleyCamcorder
             Equipment.CastSwing=casting ? Ease(Mathf.InverseLerp(.081f,.198f,moment+dt))-
                 .45f*Mathf.Sin(Mathf.PI*Ease((moment+dt)/.102f))*(moment+dt<.102f ? 1 : 0) : 0;
             UpdateCoverPeek(dt,ready);
-            Equipment.Advance(dt,ready || casting,ready && input.trigger,ready && input.triggerHeld,
+            Equipment.DoorRetention=toyDrawn && gesture==Gesture.Use && task && task.kind=="door" &&
+                Equipment.Selected!=2 && !releaseUse;
+            Equipment.Advance(dt,ready || casting || Equipment.DoorRetention,ready && input.trigger,ready && input.triggerHeld,
                 ready && input.aim,input.look.x*.014f,-input.look.y*.012f,gait);
             Animate(dt,input);
         }

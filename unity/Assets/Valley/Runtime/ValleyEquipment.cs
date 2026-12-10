@@ -65,6 +65,8 @@ namespace ValleyCamcorder
         float boostCharge;
         Vector2 reticleOffset;
         Vector3 trackStart,trackExit,trackHeading;
+        internal Vector3 VisibleMuzzle => trackExit;
+        internal bool DoorRetention {get;set;}
         Ray sightRay;
         RaycastHit? nearObstruction;
         bool aiming, cycle, warm, queueReload, testing, power=true, jammed, emptyRifle, aimAfterClose, waitForRelease;
@@ -414,7 +416,7 @@ namespace ValleyCamcorder
             sound.Cue(selected==Rifle ? "rifle-"+cue : cue);
         }
 
-        internal void StowImmediately(){Cancel();draw=0;carryBlend=oneHandBlend=0;movementOneHand=false;Render(0,false,0);}
+        internal void StowImmediately(){DoorRetention=false;Cancel();draw=0;carryBlend=oneHandBlend=0;movementOneHand=false;Render(0,false,0);}
 
         public void Advance(float dt,bool show,bool triggerDown,bool triggerHeld,bool aimDown,float lookX,float lookY,float stride)
         {
@@ -563,8 +565,16 @@ namespace ValleyCamcorder
             new Pose(root.at+shift,root.turn*Quaternion.Euler(-kick*4.6f+away*13-CastSwing*29,
                 swayX*18*quiet+CastSwing*12,CastSwing*17)).Apply(gear.root);
             if(ValleyNajinAssets.Available&&action==null&&Mathf.Abs(CastSwing)<.005f){
-                var desired=camera.transform.TransformPoint(new Vector3(Mathf.Lerp(.13f,0,aim),-.12f,.29f));
-                gear.root.position+=desired-MoldedGrip(gear,gear.model.grip,1).Point;
+                var hipGrip=selected switch
+                {
+                    Rifle => new Vector3(.225f,-.205f,.31f),
+                    Pistol => new Vector3(.245f,-.19f,.32f),
+                    _ => new Vector3(.22f,-.21f,.31f)
+                };
+                var sightGrip=selected==Pistol?new Vector3(.025f,-.125f,.26f):new Vector3(.13f,-.15f,.29f);
+                var desired=Vector3.Lerp(hipGrip,sightGrip,aim)+shift*.35f;
+                if(DoorRetention)desired+=new Vector3(.035f,-.055f,.025f);
+                gear.root.position+=camera.transform.TransformPoint(desired)-MoldedGrip(gear,gear.model.grip,1).Point;
             }
             if(action==null && Mathf.Abs(CastSwing)<.005f)
             {
@@ -576,10 +586,13 @@ namespace ValleyCamcorder
                     gear.root.RotateAround(grip,camera.transform.right,pitch+lower*10);
                     gear.root.RotateAround(grip,camera.transform.up,-lower*11);
                     gear.root.position+=camera.transform.TransformVector(new Vector3(
-                        .065f*lower+.028f*carryBlend,-.12f*lower+(selected==Pistol?-.075f*carryBlend:.09f*oneHandBlend),.025f*lower));
+                        .035f*lower+.028f*carryBlend,-.065f*lower+(selected==Pistol?-.075f*carryBlend:.09f*oneHandBlend),.025f*lower));
                 }
-                AlignTrack(gear);
-                FitForegrip(gear);
+                // Keep the authored hip orientation at rest. Converge the rail
+                // smoothly as the sights rise, or while a launch cycle is active.
+                float sightWeight=cycle?1:Mathf.SmoothStep(0,1,aim);
+                SetRailPresentation(gear,sightWeight);
+                FitForegrip(gear,sightWeight);
             }
             else ReadTrack(gear);
             var palm=Frame(SupportPose,progress,jam);
@@ -615,17 +628,22 @@ namespace ValleyCamcorder
                     -root.right*side+root.up*.055f),1,true,indexPad);
         }
 
-        void FitForegrip(Launcher gear)
+        void FitForegrip(Launcher gear,float sightWeight)
         {
-            if(gear.model.supportGrip?.Length!=3 || movementOneHand) return;
+            bool support=gear.model.supportGrip?.Length==3 && !movementOneHand && !DoorRetention;
+            if(!support && !ValleyNajinAssets.Available)return;
             for(int i=0;i<(ValleyNajinAssets.Available?10:2);i++)
             {
-                var grip=MoldedGrip(gear,gear.model.supportGrip,-1);
-                var shift=owner.hands.WeaponLeft.GripReachCorrection(camera.transform,grip);
-                if(ValleyNajinAssets.Available){var main=owner.hands.WeaponRight.GripReachCorrection(camera.transform,MoldedGrip(gear,gear.model.grip,1));if(main.sqrMagnitude>shift.sqrMagnitude)shift=main;}
+                var shift=support?owner.hands.WeaponLeft.GripReachCorrection(camera.transform,
+                    MoldedGrip(gear,gear.model.supportGrip,-1)):Vector3.zero;
+                if(ValleyNajinAssets.Available)
+                {
+                    var main=owner.hands.WeaponRight.GripReachCorrection(camera.transform,MoldedGrip(gear,gear.model.grip,1));
+                    if(main.sqrMagnitude>shift.sqrMagnitude)shift=main;
+                }
                 if(shift.sqrMagnitude<.000001f) break;
                 gear.root.position+=Vector3.ClampMagnitude(shift,.085f);
-                AlignTrack(gear);
+                SetRailPresentation(gear,sightWeight);
             }
         }
 
@@ -634,7 +652,7 @@ namespace ValleyCamcorder
             var model=gear.model;
             var ready=model.supportGrip?.Length==3;
             var grip=ready ? MoldedGrip(gear,model.supportGrip,-1) : default;
-            if(action==null) return ready && !movementOneHand ? grip : null;
+            if(action==null) return ready && !movementOneHand && !DoorRetention ? grip : null;
             var root=gear.root;
             // The authored left-hand contact follows the cartridge or its latch
             // while it is moving. Blend back into the stationary foregrip at the ends.
@@ -754,10 +772,30 @@ namespace ValleyCamcorder
             trackHeading=(trackExit-trackStart).normalized;
         }
 
-        void AlignTrack(Launcher gear)
+        void SetRailPresentation(Launcher gear,float sightWeight)
+        {
+            ReadTrack(gear);
+            if(ValleyNajinAssets.Available && !cycle && sightWeight<.995f && selected!=Pistol)
+            {
+                var eye=camera.transform;
+                var pivot=MoldedGrip(gear,gear.model.grip,1).Point;
+                var tip=eye.InverseTransformPoint(trackExit);
+                // Keep the idle silhouette to the right while allowing a
+                // running carry to retain its authored pitch.
+                var target=eye.TransformPoint(new Vector3(Mathf.Lerp(selected==Rifle?.15f:.13f,tip.x,sightWeight),tip.y,tip.z));
+                var from=Vector3.ProjectOnPlane(trackExit-pivot,eye.up);
+                var toward=Vector3.ProjectOnPlane(target-pivot,eye.up);
+                float turn=Mathf.Clamp(Vector3.SignedAngle(from,toward,eye.up),-37,37);
+                gear.root.RotateAround(pivot,eye.up,turn);
+            }
+            AlignTrack(gear,sightWeight);
+        }
+
+        void AlignTrack(Launcher gear,float sightWeight)
         {
             ReadTrack(gear);
             nearObstruction=null;
+            if(sightWeight<=.001f)return;
             var distance=gear.model.reach;
             var ahead=Vector3.Dot(trackExit-sightRay.origin,sightRay.direction);
             if(Physics.Raycast(sightRay,out var hit,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
@@ -776,10 +814,10 @@ namespace ValleyCamcorder
             // The muzzle follows the visible track. Rotate about the rear grip so
             // the controls remain planted in the hand while convergence changes.
             var pivot=gear.root.TransformPoint(ValleyGearAssets.Point(gear.model.grip));
-            for(int i=0;i<3;i++)
+            for(int i=0;i<(sightWeight>.995f?3:1);i++)
             {
                 var direction=(focus-trackExit).normalized;
-                var steer=Quaternion.FromToRotation(trackHeading,direction);
+                var steer=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(trackHeading,direction),sightWeight);
                 gear.root.SetPositionAndRotation(pivot+steer*(gear.root.position-pivot),steer*gear.root.rotation);
                 ReadTrack(gear);
             }
