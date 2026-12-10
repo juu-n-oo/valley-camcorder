@@ -448,11 +448,15 @@ namespace ValleyCamcorder
             else {femaleLeft?.Visible(false);femaleRight?.Visible(false);}
         }
 
+        float swimHandBlend;
+
         public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt)
         {
             HideCycleHands();
             bool enabled = item != null && progress>.03f;
             bool handle=!enabled && tool.Visible;
+            swimHandBlend=Mathf.MoveTowards(swimHandBlend,swim&&!enabled&&!handle?1:0,dt*4);
+            bool stroke=!enabled && !handle && swimHandBlend>.001f;
             FitSleeves(tool.Assets);
             UseFemale(handle);
             bool useLeft=enabled && item.kind=="door";
@@ -462,13 +466,13 @@ namespace ValleyCamcorder
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;
             var across=enabled ? item.transform.right : view.right;
-            mainChain.Drive(view,anchor+across*wide,handle ? .91f : swim && !enabled ? .40f : grasp,
-                handle ? tool.Draw : swim && !enabled ? 1 : progress,dt,enabled || handle || swim,main,handle ? tool.Trigger : -1);
+            mainChain.Drive(view,anchor+across*wide,handle ? .91f : stroke ? .40f : grasp,
+                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle ? tool.Trigger : -1);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
             if(handle && tool.SupportHand is ValleyHandContact support)
                 supportChain.Drive(view,support.Point,tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
-            else if(!enabled && swim)
-                supportChain.Drive(view,Stroke(-1,gait),.40f,1,dt,true);
+            else if(stroke)
+                supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
             else
                 supportChain.Drive(view,anchor-across*wide,grasp,progress,dt,enabled && wide>0);
             if(FemaleWeaponHands)
