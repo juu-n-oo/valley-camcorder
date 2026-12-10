@@ -35,7 +35,9 @@ namespace ValleyCamcorder
   }
   void CheckContactArmBounds(){
    var baked=new Mesh();int armCount=0;float farthest=0;
-   foreach(var arm in player.GetComponentsInChildren<ValleyNajinViewArm>()){
+   foreach(var chain in new[]{player.hands.CurrentLeft,player.hands.CurrentRight}){
+    var arm=chain?.najinArm;
+    if(!arm||!arm.gameObject.activeInHierarchy)continue;
     foreach(var surface in arm.GetComponentsInChildren<SkinnedMeshRenderer>()){
      surface.BakeMesh(baked);armCount++;
      foreach(var p in baked.vertices)farthest=Mathf.Max(farthest,Vector3.Distance(surface.transform.TransformPoint(p),player.transform.position));
