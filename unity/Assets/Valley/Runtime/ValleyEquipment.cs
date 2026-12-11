@@ -53,6 +53,9 @@ namespace ValleyCamcorder
         }
 
         readonly Launcher[] launchers;
+        readonly ValleyFlagCase flagCase;
+        bool flagSelected;
+        internal bool FlagSelected=>flagSelected;
         readonly Camera camera;
         readonly ValleyAudio sound;
         readonly Collider player;
@@ -79,38 +82,40 @@ namespace ValleyCamcorder
         internal Transform PresentationRoot => rig;
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
-        public int Selected => selected+1;
-        public string Label => Labels[selected];
-        public string AmmoKind=>Current.model.ammoKind;
-        public int Ammo => Current.loaded.Count;
-        public int Capacity => Current.model.capacity;
-        public int SlotColor(int slot) => slot<Current.loaded.cars.Count ? Current.loaded.cars[slot] : -1;
-        public int Reserve => selected==Rifle ? Current.reserve : Current.spares.Count+(Ammo>0 ? 1 : 0);
+        public int Selected => flagSelected?5:selected+1;
+        public string Label => flagSelected?"5 FLAG CASE":Labels[selected];
+        public string AmmoKind=>flagSelected?"rocket":Current.model.ammoKind;
+        public int Ammo => flagSelected?flagCase.Ammo:Current.loaded.Count;
+        public int Capacity => flagSelected?1:Current.model.capacity;
+        public int SlotColor(int slot) => flagSelected?(flagCase.Ammo==1?0:-1):slot<Current.loaded.cars.Count ? Current.loaded.cars[slot] : -1;
+        public int Reserve => flagSelected?flagCase.Reserve:selected==Rifle ? Current.reserve : Current.spares.Count+(Ammo>0 ? 1 : 0);
         public int Total
         {
             get
             {
+                if(flagSelected)return Ammo+Reserve;
                 var total=Ammo+Current.reserve;
                 foreach(var cart in Current.spares) total+=cart.Count;
                 return total;
             }
         }
         public bool Powered => power;
-        public bool Aiming => aiming || aim>.12f;
-        public float Aim => aim;
-        public bool Busy => action!=null || cycle || pending>=0;
-        public string Action => action?.name ?? "";
-        public bool Visible => draw>.075f && Current.root.gameObject.activeInHierarchy;
+        public bool Aiming => flagSelected?flagCase.Aim>.12f:aiming || aim>.12f;
+        public float Aim => flagSelected?flagCase.Aim:aim;
+        public bool Busy => flagSelected?flagCase.Busy||pending>=0:action!=null || cycle || pending>=0;
+        public string Action => flagSelected?flagCase.State.ToString():action?.name ?? "";
+        public bool Visible => flagSelected?flagCase.Visible:draw>.075f && Current.root.gameObject.activeInHierarchy;
         public Vector3 Grip => MainHand.Point;
-        internal ValleyHandContact MainHand => MoldedGrip(Current,Current.model.grip,1,
+        internal ValleyHandContact MainHand => flagSelected?flagCase.Right:MoldedGrip(Current,Current.model.grip,1,
             Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.trigger)-Vector3.forward*(press*.0045f)));
-        internal ValleyHandContact? SupportHand { get; private set; }
+        ValleyHandContact? supportHand;
+        internal ValleyHandContact? SupportHand {get=>flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
         internal Vector2 ReticleOffset => reticleOffset;
         internal bool ShowReticle => Visible && !Aiming && action==null && pending<0;
 
         internal Vector2 ProjectThirdPersonAim()
         {
-            if(!Visible)return Vector2.zero;
+            if(!Visible||flagSelected)return Vector2.zero;
             var distance=Current.model.reach;
             if(Physics.Raycast(sightRay,out var hit,distance,owner.interactionMask,QueryTriggerInteraction.Ignore))
                 distance=hit.distance;
@@ -118,9 +123,9 @@ namespace ValleyCamcorder
             if(fitted.z<=0)return Vector2.zero;
             return new Vector2(Mathf.Clamp(fitted.x-.5f,-.44f,.44f),Mathf.Clamp(fitted.y-.5f,-.44f,.44f));
         }
-        public float Draw => draw;
+        public float Draw => flagSelected?flagCase.Draw:draw;
         public string Notice => clock<noticeUntil ? notice : "";
-        public int Shots => shots;
+        public int Shots => shots+flagCase.Shots;
         public int Discarded => dropped;
         internal int VisibleLaunchers
         {
@@ -135,7 +140,7 @@ namespace ValleyCamcorder
         public Vector3 LastMuzzle { get; private set; }
         public Vector3 LastRailHeading { get; private set; }
         internal bool CarOnTrack => Current.railCar.gameObject.activeInHierarchy;
-        internal Transform LoadingCar => selected==Rifle&&Current.handCar.gameObject.activeInHierarchy ? Current.handCar : null;
+        internal Transform LoadingCar => !flagSelected&&selected==Rifle&&Current.handCar.gameObject.activeInHierarchy ? Current.handCar : null;
         internal ValleyHandContact? RifleServiceHand { get; private set; }
         internal Vector3? RifleDoorPad { get; private set; }
         internal float RifleServiceWeight { get; private set; }
@@ -153,11 +158,11 @@ namespace ValleyCamcorder
         }
         internal bool LoadingPush=>LoadingCar&&LoadingGrip<.5f;
         internal Vector3 LoadingPushPoint=>Current.root.TransformPoint(new Vector3(.086f,.033f,.235f));
-        internal Transform WeaponRoot=>Current.root;
+        internal Transform WeaponRoot=>flagSelected?flagCase.Root:Current.root;
         public Transform Magazine => Current.magazine;
         public bool InspectionMotor => testing;
-        public bool CanAct => draw>.68f && pending<0 && !Current.onGround;
-        public bool OwnsSelection => !Current.onGround;
+        public bool CanAct => !flagSelected&&draw>.68f && pending<0 && !Current.onGround;
+        public bool OwnsSelection => flagSelected||!Current.onGround;
         public float Trigger => press;
         internal float CastSwing { private get; set; }
 
@@ -172,6 +177,7 @@ namespace ValleyCamcorder
             original.SetActive(false);
             rig=Child(camera.transform,"Mini-car equipment");
             rig.localScale=Vector3.one*(ValleyNajinAssets.Available?.40f:ViewScale);
+            flagCase=ValleyFlagCase.Create(owner,camera,rig);
             launchers=Array.ConvertAll(Assets.Data.gears,Build);
             launchers[Rifle].reserve=18;
             for(int i=0;i<4;i++) launchers[Pistol].spares.Add(new Cartridge(5,true));
@@ -210,8 +216,19 @@ namespace ValleyCamcorder
 
         public void Select(int slot)
         {
+            if(slot==5)
+            {
+                if(flagSelected){pending=-1;return;}
+                Cancel();
+                pending=-1;draw=0;aim=0;
+                RifleServiceHand=null;RifleDoorPad=null;RifleServiceWeight=RifleRearGripWeight=0;
+                Current.root.gameObject.SetActive(false);
+                flagSelected=true;
+                return;
+            }
             if(slot<1 || slot>launchers.Length) return;
             if(launchers[slot-1].onGround) {Message("PICK UP THE "+launchers[slot-1].model.kind.ToUpperInvariant()+" FIRST"); return;}
+            if(flagSelected){pending=slot-1;return;}
             if(slot-1==selected && pending<0) return;
             Cancel();
             pending=slot-1;
@@ -313,12 +330,14 @@ namespace ValleyCamcorder
 
         public void Replenish()
         {
+            if(flagSelected){flagCase.Replenish();return;}
             if(selected==Rifle) Current.reserve+=12;
             else for(int i=0;i<2;i++) Current.spares.Add(new Cartridge(Capacity,true));
         }
 
         public void Reload()
         {
+            if(flagSelected){flagCase.Reload();return;}
             if(!CanAct || action!=null) return;
             if(cycle) {queueReload=true; return;}
             if(selected==Rifle)
@@ -342,7 +361,7 @@ namespace ValleyCamcorder
 
         public void ToggleMotor()
         {
-            if(selected==Pistol && CanAct && action==null)
+            if(!flagSelected&&selected==Pistol && CanAct && action==null)
             {
                 cycle=false;
                 StartMotion(power ? "powerOff" : "powerOn");
@@ -463,11 +482,18 @@ namespace ValleyCamcorder
             sound.Cue(selected==Rifle ? "rifle-"+cue : cue);
         }
 
-        internal void StowImmediately(){DoorRetention=false;Cancel();draw=0;carryBlend=oneHandBlend=0;movementOneHand=false;Render(0,false,0);}
+        internal void StowImmediately(){DoorRetention=false;Cancel();flagCase.HideImmediately();draw=0;carryBlend=oneHandBlend=0;movementOneHand=false;Render(0,false,0);}
 
         public void Advance(float dt,bool show,bool triggerDown,bool triggerHeld,bool aimDown,float lookX,float lookY,float stride)
         {
             clock+=dt;
+            if(flagSelected)
+            {
+                flagCase.Advance(dt,show&&pending<0,triggerDown,aimDown,stride);
+                camera.fieldOfView=Mathf.Lerp(hipFov,48,flagCase.Aim);
+                if(pending<0||!flagCase.Holstered)return;
+                selected=pending;pending=-1;flagSelected=false;
+            }
             show=show && OwnsSelection;
             if(!triggerHeld && !triggerDown) waitForRelease=false;
             if(!show && (Busy || aiming) && pending<0) Cancel();
@@ -795,6 +821,7 @@ namespace ValleyCamcorder
 
         internal Vector3[] FingerTargets(bool support)
         {
+            if(flagSelected)return null;
             var gear=Current;var root=gear.root;
             if(support&&selected==Pistol&&PistolCartridgeGrip>.001f)
             {
@@ -1168,6 +1195,7 @@ namespace ValleyCamcorder
 
         public void ClearProjectiles()
         {
+            flagCase.ClearProjectiles();
             foreach(var item in launched) if(item) {item.SetActive(false); Object.Destroy(item);}
             launched.Clear();
         }

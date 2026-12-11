@@ -20,7 +20,7 @@ namespace ValleyCamcorder
             var args=Environment.GetCommandLineArgs();var index=Array.IndexOf(args,"--valley-weapon-smoke");
             if(index<0||index+1>=args.Length)return;
             var run=new GameObject("Weapon female hand verification").AddComponent<ValleyWeaponSmoke>();
-            run.folder=args[index+1];run.StartCoroutine(Array.IndexOf(args,"--valley-presentation-only")>=0?run.CheckPresentation():run.Check());
+            run.folder=args[index+1];run.StartCoroutine(Array.IndexOf(args,"--valley-presentation-only")>=0?run.CheckPresentation():Array.IndexOf(args,"--flag-case-only")>=0?run.CheckFlagCase():run.Check());
         }
         bool Assert(bool test,string message)
         {
@@ -46,6 +46,59 @@ namespace ValleyCamcorder
             Destroy(node);Finish(0);
         }
 
+
+        IEnumerator CheckFlagCase()
+        {
+            Directory.CreateDirectory(folder);
+            yield return null;yield return null;
+            player=FindAnyObjectByType<ValleyPlayer>();
+            player.PlayTape(false);player.enabled=false;
+            player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),180,0);
+            for(int i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            var equipment=player.Equipment;
+            if(!Assert(Resources.LoadAll<AudioClip>("FlagCase/Audio").Length==13,"All thirteen flag case recordings are imported"))yield break;
+            player.Step(.02f,new ValleyPlayer.Controls{slot=5});
+            if(!Assert(equipment.Selected==5&&equipment.Action=="Equipping","Slot 5 starts the equipment animation"))yield break;
+            for(int i=0;i<100;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            if(!Assert(equipment.Action=="IdleAimed"&&equipment.Ammo==1&&equipment.Visible,"Flag case is ready with one round"))yield break;
+            Capture("flag-case-ready.png");
+            CaptureSide("flag-case-profile.png");
+            float fov=player.view.fieldOfView;
+            player.Step(.02f,new ValleyPlayer.Controls{aim=true});
+            for(int i=0;i<16;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            if(!Assert(equipment.Action=="ADS"&&player.view.fieldOfView<fov,"Right click enters fine aim"))yield break;
+            var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position=player.view.transform.position+player.view.transform.forward*8;
+            wall.transform.localScale=new Vector3(4,4,.3f);
+            var prop=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            prop.name="Flag case impulse probe";
+            prop.transform.position=wall.transform.position+player.view.transform.right*1.1f-player.view.transform.forward*.8f;
+            prop.transform.localScale=Vector3.one*.16f;
+            var rigidbody=prop.AddComponent<Rigidbody>();
+            rigidbody.useGravity=false;
+            int shots=equipment.Shots;
+            player.Step(.02f,new ValleyPlayer.Controls{trigger=true,triggerHeld=true});
+            for(int i=0;i<38;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            var rocket=FindAnyObjectByType<Projectile_RocketFlagCase>();
+            if(!Assert(rocket&&rocket.Attached&&equipment.Shots==shots+1&&equipment.Ammo==0,"One round fires and attaches before the fuse expires"))yield break;
+            for(int i=0;i<52;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            if(!Assert(!rocket,"Attached projectile expires after the fuse"))yield break;
+            if(!Assert(rigidbody.linearVelocity.magnitude>.2f,"Blast applies impulse to nearby rigidbodies"))yield break;
+            Destroy(wall);Destroy(prop);
+            var reserve=equipment.Reserve;
+            player.Step(.02f,new ValleyPlayer.Controls{reload=true});
+            for(int i=0;i<103;i++){
+                player.Step(.02f,new ValleyPlayer.Controls{trigger=i==20});
+                yield return new WaitForFixedUpdate();
+            }
+            if(!Assert(equipment.Shots==shots+1&&equipment.Ammo==1&&equipment.Reserve==reserve-1,
+                "Reload consumes one spare and locks fire during insertion"))yield break;
+            player.Step(.02f,new ValleyPlayer.Controls{slot=1});
+            if(!Assert(equipment.Action=="Unequip","Slot change plays the closing and stow sequence"))yield break;
+            for(int i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            if(!Assert(equipment.Selected==1&&equipment.Visible,"Rifle returns after flag case holster"))yield break;
+            yield return Check();
+        }
 
         IEnumerator Check()
         {

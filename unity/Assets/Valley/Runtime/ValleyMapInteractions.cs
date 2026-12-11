@@ -383,6 +383,44 @@ namespace ValleyCamcorder
             }
         }
 
+        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback)
+        {
+            Cue("blast",at,1);
+            BlastAtmosphere(at,radius);
+            player.Water.BlastSplash(at);
+            float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
+            var moved=new HashSet<Rigidbody>();
+            var broken=new HashSet<ValleyFixture>();
+            var damaged=new HashSet<ValleyBicyclePart>();
+            var vehicles=new HashSet<ValleyVehicleDamage>();
+            var fabrics=new HashSet<ValleyFabric>();
+            foreach(var contact in Physics.OverlapSphere(at,radius,player.interactionMask,QueryTriggerInteraction.Ignore))
+            {
+                var point=contact.ClosestPoint(at);
+                var falloff=Falloff(point);
+                var direction=(point-at+Vector3.up*.30f).normalized;
+                var fixture=contact.GetComponentInParent<ValleyFixture>();
+                if(fixture&&broken.Add(fixture)&&!fixture.Broken)
+                {
+                    if(fixture.kind is "glass" or "ceramic")fixture.Break(point,true,broken.Count<=EffectBudget);
+                    else if(fixture.portable&&!fixture.IsCarried)fixture.Nudge(direction*(knockback*falloff),point,1.5f);
+                    else if(falloff>.54f&&fixture.kind is ("wallPanel" or "detail"))
+                        Scorch(fixture.gameObject,new Color(.39f,.31f,.27f));
+                }
+                var vehicle=contact.GetComponentInParent<ValleyVehicleDamage>();
+                if(vehicle&&vehicles.Add(vehicle))vehicle.Apply(point,direction,damage*falloff*.075f);
+                var fabric=contact.GetComponent<ValleyFabric>();
+                if(fabric&&fabrics.Add(fabric))fabric.Hit(point,direction,knockback*falloff);
+                var bikePart=contact.GetComponentInParent<ValleyBicyclePart>();
+                if(bikePart&&damaged.Add(bikePart))bikePart.Hit(damage*falloff,point,direction*(knockback*falloff));
+                var body=contact.attachedRigidbody;
+                if(body&&!body.isKinematic&&moved.Add(body))
+                    body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
+            }
+            float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
+            if(exposure>.034f)player.HitByBlast(at,exposure,false,Mathf.RoundToInt(damage*Falloff(player.transform.position)));
+        }
+
         internal void Burst(ValleyFixture tank)
         {
             if(!tanks.Remove(tank,out var site)) return;

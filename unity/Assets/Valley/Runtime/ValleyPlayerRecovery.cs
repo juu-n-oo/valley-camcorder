@@ -10,10 +10,10 @@ namespace ValleyCamcorder
         float exposureStart,exposureEnd;
         internal float BlastExposure => exposureStart*Mathf.Clamp01((exposureEnd-life)/.34f);
 
-        internal void HitByBlast(Vector3 at,float exposure,bool fatal=false)
+        internal void HitByBlast(Vector3 at,float exposure,bool fatal=false,int? damageOverride=null)
         {
             if(Health<=0 || BicycleFall || exposure<.035f) return;
-            if(Bicycle) { Damage(fatal ? Health : Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast",at); return; }
+            if(Bicycle) { Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast",at); return; }
             exposureStart=exposure;
             exposureEnd=life+.34f;
             if(seated)
@@ -22,7 +22,7 @@ namespace ValleyCamcorder
                 seated=null;
                 body.enabled=true;
             }
-            Damage(fatal ? Health : Mathf.RoundToInt(12+45*exposure));
+            Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(12+45*exposure));
             if(Health<=0) ReleaseHeld(.49f);
             InterruptInteraction();
             Swimming=Diving=Prone=false;

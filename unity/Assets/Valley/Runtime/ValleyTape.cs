@@ -144,13 +144,13 @@ namespace ValleyCamcorder
             {
                 var ammo=Tag(left+inset,top+height*.819f,$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
-                Tag(left+inset,top+height*.877f,$"TOTAL {gear.Total:00}  {(gear.Selected==1 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                Tag(left+inset,top+height*.877f,$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
                 if(gear.Selected==2) Tag(left+inset,top+height*.921f,gear.Powered ? "M  MOTOR  ON" : "M  MOTOR  OFF");
             }
             var supply=player.Resupply;
             var caption=player.Rewinding ? "<<  REWIND" : supply!=null && supply.Active ?
                 supply.Busy ? $"RESUPPLYING    {Mathf.FloorToInt(supply.Progress*100):00}%" :
-                gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
+                gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
             if (!string.IsNullOrEmpty(caption))
             {
                 var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
@@ -164,10 +164,23 @@ namespace ValleyCamcorder
             CombatWarning(frame);
             var body=player.GetComponent<ValleyNajin>();
             bool thirdPerson=body&&body.ThirdPersonView;
-            if((thirdPerson?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
+            if(((thirdPerson||gear.FlagSelected)?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
             {
                 var offset=thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset;
-                Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height);
+                if(gear.FlagSelected)FlagCaseReticle(frame.center,height,gear.Aim);
+                else Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height);
+            }
+        }
+
+        void FlagCaseReticle(Vector2 center,float height,float aim)
+        {
+            float step=height*Mathf.Lerp(.018f,.024f,aim),pixel=Mathf.Max(1,height*.0014f);
+            Fill(new Rect(center.x-pixel*.5f,center.y-step*.65f,pixel,step*4.25f),paper);
+            for(int i=0;i<4;i++)
+            {
+                float span=step*(.85f-.13f*i),y=center.y+step*i;
+                Fill(new Rect(center.x-span,y,span*2,pixel),paper);
+                GUI.Label(new Rect(center.x+span+4,y-step*.48f,72,22),$"{10+i*10} m");
             }
         }
 

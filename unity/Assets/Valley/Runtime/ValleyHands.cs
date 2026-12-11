@@ -597,6 +597,7 @@ namespace ValleyCamcorder
                 else if(service>.95f&&tool.LoadingPush) mainChain.PointIndex(tool.LoadingPushPoint);
                 else if(service<.99f&&!tool.LoadingCar) mainChain.Contacts(tool.FingerTargets(false),false,draw*(1-service));
 
+                if(tool.FlagSelected&&tool.SupportHand?.IndexPad is Vector3 flagPad) supportChain.PointIndex(flagPad);
                 if(tool.SupportHand.HasValue)
                 {
                     float grip=tool.RifleRearGripWeight;

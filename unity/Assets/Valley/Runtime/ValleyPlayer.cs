@@ -136,7 +136,7 @@ namespace ValleyCamcorder
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
                 aim=locked && Input.GetMouseButtonDown(1),
                 slot=Pressed(KeyCode.Alpha1,KeyCode.Keypad1) ? 1 : Pressed(KeyCode.Alpha2,KeyCode.Keypad2) ? 2 :
-                    Pressed(KeyCode.Alpha3,KeyCode.Keypad3) ? 3 : 0
+                    Pressed(KeyCode.Alpha3,KeyCode.Keypad3) ? 3 : Pressed(KeyCode.Alpha5,KeyCode.Keypad5) ? 5 : 0
             };
             Step(Mathf.Min(Time.deltaTime,.045f),controls);
         }
