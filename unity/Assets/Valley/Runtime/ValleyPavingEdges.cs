@@ -16,7 +16,7 @@ namespace ValleyCamcorder
         }
 
         readonly List<Mesh> meshes=new();
-        Material pavement;
+        Material pavement,kerb;
         internal int RebuiltTiles=>meshes.Count;
 
         internal void Prepare(ValleyWorld world)
@@ -28,6 +28,7 @@ namespace ValleyCamcorder
             if(!ground)return;
 
             var strips=new List<Strip>();
+            var shoulders=new Dictionary<Vector2Int,List<Vector3>>();
             var endpoints=new Dictionary<Vector3Int,(Vector3 point,int uses)>();
             foreach(var renderer in roads.GetComponentsInChildren<MeshRenderer>())
             {
@@ -60,12 +61,86 @@ namespace ValleyCamcorder
                 {
                     Register(Row(filter,points,v,v+3),endpoints);
                     Register(Row(filter,points,v+1,v+2),endpoints);
+                    var fromLeft=filter.transform.TransformPoint(points[v]);
+                    var toLeft=filter.transform.TransformPoint(points[v+1]);
+                    var fromRight=filter.transform.TransformPoint(points[v+3]);
+                    var toRight=filter.transform.TransformPoint(points[v+2]);
+                    for(int step=0;step<=4;step++)
+                    {
+                        RegisterShoulder(Vector3.Lerp(fromLeft,toLeft,step*.25f),shoulders);
+                        RegisterShoulder(Vector3.Lerp(fromRight,toRight,step*.25f),shoulders);
+                    }
                 }
             }
 
             var ends=new List<Vector3>();
             foreach(var end in endpoints.Values)if(end.uses==1)ends.Add(end.point);
             foreach(var strip in strips)Rebuild(strip,ends);
+            RebuildKerbs(roads,shoulders);
+        }
+
+        static Vector2Int ShoulderCell(Vector3 point)=>new(Mathf.FloorToInt(point.x),Mathf.FloorToInt(point.z));
+
+        static void RegisterShoulder(Vector3 point,Dictionary<Vector2Int,List<Vector3>> shoulders)
+        {
+            var cell=ShoulderCell(point);
+            if(!shoulders.TryGetValue(cell,out var samples))shoulders.Add(cell,samples=new List<Vector3>());
+            samples.Add(point);
+        }
+
+        void RebuildKerbs(Transform roads,Dictionary<Vector2Int,List<Vector3>> shoulders)
+        {
+            foreach(var renderer in roads.GetComponentsInChildren<MeshRenderer>())
+            {
+                var material=renderer.sharedMaterial;
+                if(!material||renderer.gameObject.name!="Wall finish"||!material.HasProperty("_Kind")||
+                   material.GetFloat("_Kind")!=19||!renderer.TryGetComponent<MeshFilter>(out var filter)||
+                   !filter.sharedMesh||!filter.sharedMesh.isReadable)continue;
+                var points=filter.sharedMesh.vertices;
+                if(points.Length<8||points.Length>1200)continue;
+                bool IsKerbPoint(Vector3 point)
+                {
+                    var cell=ShoulderCell(point);
+                    for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)
+                    {
+                        if(!shoulders.TryGetValue(new Vector2Int(cell.x+x,cell.y+z),out var samples))continue;
+                        foreach(var sample in samples)
+                        {
+                            var delta=point-sample;
+                            if(Mathf.Abs(delta.y)<.12f&&delta.x*delta.x+delta.z*delta.z<.22f*.22f)return true;
+                        }
+                    }
+                    return false;
+                }
+                bool found=true;
+                for(int i=0;i<points.Length;i++)
+                {
+                    var point=filter.transform.TransformPoint(points[i]);
+                    if(!IsKerbPoint(point))
+                    {
+                        found=false;
+                        break;
+                    }
+                    float wear=Mathf.PerlinNoise(point.x*.92f+12,point.z*1.40f+18);
+                    point.y-=.012f+.054f*Mathf.SmoothStep(0,1,wear);
+                    points[i]=filter.transform.InverseTransformPoint(point);
+                }
+                if(!found)continue;
+                if(!kerb)
+                {
+                    kerb=new Material(material){name="Weathered kerbs at paved trail edges"};
+                    kerb.SetFloat("_Kind",64);
+                    kerb.SetTexture("_GroundCover",pavement.GetTexture("_GroundCover"));
+                }
+                var mesh=Instantiate(filter.sharedMesh);
+                mesh.name="Settled and worn trail kerb";
+                mesh.vertices=points;
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                filter.sharedMesh=mesh;
+                renderer.sharedMaterial=kerb;
+                meshes.Add(mesh);
+            }
         }
 
         static Vector3 Row(MeshFilter filter,Vector3[] points,int a,int b)=>
@@ -147,6 +222,7 @@ namespace ValleyCamcorder
         {
             foreach(var mesh in meshes)Destroy(mesh);
             if(pavement)Destroy(pavement);
+            if(kerb)Destroy(kerb);
         }
     }
 }

@@ -269,6 +269,18 @@ Shader "Valley/Weathered Surface"
                         rough=lerp(.72,.91,max(buried,jointDirt));
                     }
                 }
+                else if (_Kind==64)
+                {
+                    float2 ground=p.xz;
+                    half3 litter=SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,ground*.83).rgb;
+                    float wear=Noise(ground*1.44)*.54+Noise(ground*9.7)*.30+Noise(ground*36)*.16;
+                    float embedded=smoothstep(.27,.73,wear);
+                    float aggregate=Noise(ground*90);
+                    half3 stone=albedo*lerp(.44,.74,aggregate);
+                    albedo=lerp(stone,litter*.81,embedded*.91);
+                    rough=.87;
+                    relief=.003*aggregate;
+                }
                 else if (_Kind==21)
                 {
                     float2 q=input.uv;
