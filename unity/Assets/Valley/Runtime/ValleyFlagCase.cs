@@ -21,7 +21,7 @@ namespace ValleyCamcorder
         Transform prop,lid,payload,button,grip,connector;
         LineRenderer lanyard;
         float rigScale;
-        Material blue,red,white,dark,light,ivory;
+        Material blue,red,white,dark,light;
         AudioSource audioSource;
         AudioClip[] open,close;
         AudioClip switchClick,readyTone,launchWhoosh;
@@ -91,7 +91,6 @@ namespace ValleyCamcorder
             white=Surface(new Color(.92f,.91f,.84f),.27f);
             dark=Surface(new Color(.10f,.13f,.22f),.24f);
             light=Surface(new Color(.92f,.44f,.065f),.39f);
-            ivory=Surface(new Color(.76f,.63f,.29f),.36f);
             var grain=new Texture2D(128,128,TextureFormat.RGBA32,true,true){name="Fine molded plastic grain"};
             var pixels=new Color32[128*128];
             var noise=new System.Random(92);
@@ -115,15 +114,7 @@ namespace ValleyCamcorder
             grip=Part("Grip",prop,new(.021f,-.163f,-.035f),blue,Quaternion.Euler(0,0,23));
             Part("GripPlate",prop,new(0,-.102f,-.035f),blue);
             Part("GripRim",grip,new(0,-.078f,0),dark);
-            Part("Label",prop,new(-.120f,.005f,.10f),ivory,Quaternion.Euler(0,0,90));
-            var tag=new GameObject("Flag case label").AddComponent<TextMesh>();
-            tag.transform.SetParent(prop,false);
-            tag.transform.SetLocalPositionAndRotation(new(-.122f,.005f,.10f),Quaternion.Euler(0,-90,0));
-            tag.text="태극기";tag.color=new Color(.09f,.09f,.13f);
-            tag.anchor=TextAnchor.MiddleCenter;tag.alignment=TextAlignment.Center;
-            tag.characterSize=.012f;tag.fontSize=44;
-            var font=Font.CreateDynamicFontFromOSFont("Malgun Gothic",44);
-            if(font){tag.font=font;tag.GetComponent<MeshRenderer>().sharedMaterial=font.material;}
+            ApplySticker();
 
             Part("Console",prop,new(0,.12f,-.17f),red);
             Part("Lamp",prop,new(0,.156f,-.14f),light);
@@ -145,6 +136,29 @@ namespace ValleyCamcorder
             readyTone=Sound("Ready chime",.18f,740,.08f);
             launchWhoosh=Sound("Rocket whoosh",.48f,93,.77f);
             prop.gameObject.SetActive(false);
+        }
+
+        void ApplySticker()
+        {
+            var sticker=new GameObject("Taegeukgi sticker (left face)");
+            sticker.transform.SetParent(prop,false);
+            sticker.transform.localPosition=new Vector3(-.114f,0,.09f);
+            const float halfWidth=.062f, halfLength=.254f;
+            // The top of the printed label faces the lid when the case is upright.
+            var mesh=new Mesh{name="Flag case left sticker"};
+            mesh.vertices=new Vector3[]{
+                new(0,-halfWidth,-halfLength),new(0,halfWidth,-halfLength),
+                new(0,-halfWidth,halfLength),new(0,halfWidth,halfLength)};
+            mesh.uv=new Vector2[]{new(0,0),new(1,0),new(0,1),new(1,1)};
+            mesh.triangles=new[]{0,2,1,2,3,1};
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            sticker.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var material=Surface(Color.white,.25f);
+            material.mainTexture=Resources.Load<Texture2D>("FlagCase/Sticker");
+            var renderer=sticker.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=material;
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         static AudioClip Sound(string name,float duration,float frequency,float roughness)

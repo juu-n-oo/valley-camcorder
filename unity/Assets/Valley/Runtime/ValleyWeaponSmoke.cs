@@ -62,7 +62,10 @@ namespace ValleyCamcorder
             for(int i=0;i<100;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(equipment.Action=="IdleAimed"&&equipment.Ammo==1&&equipment.Visible,"Flag case is ready with one round"))yield break;
             Capture("flag-case-ready.png");
-            CaptureSide("flag-case-profile.png");
+            var sticker=equipment.WeaponRoot.Find("Taegeukgi sticker (left face)");
+            if(!Assert(sticker&&sticker.localPosition.x<0&&sticker.GetComponent<MeshRenderer>().sharedMaterial.mainTexture,
+                "Flag case sticker is textured and mounted on the player's left"))yield break;
+            CaptureSide("flag-case-left-sticker.png",-1);
             float fov=player.view.fieldOfView;
             player.Step(.02f,new ValleyPlayer.Controls{aim=true});
             for(int i=0;i<16;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
@@ -156,11 +159,11 @@ namespace ValleyCamcorder
             if(next>=0&&next+1<args.Length){player.Equipment.ClearProjectiles();ValleyBicycleSmoke.Run(args[next+1]);Destroy(this);yield break;}
             Finish(0);
         }
-        void CaptureSide(string name)
+        void CaptureSide(string name,float side=1)
         {
             var original=player.view;var go=new GameObject("Weapon inspection camera");var camera=go.AddComponent<Camera>();camera.CopyFrom(original);camera.enabled=false;
             var root=player.Equipment.WeaponRoot;
-            camera.transform.position=root.position+root.right*.80f+root.up*.28f+root.forward*.18f;
+            camera.transform.position=root.position+root.right*(.80f*side)+root.up*.28f+root.forward*.18f;
             camera.transform.LookAt(root.position+root.forward*.27f-root.up*.04f);camera.fieldOfView=54;
             player.view=camera;Capture(name);player.view=original;Destroy(go);
         }
