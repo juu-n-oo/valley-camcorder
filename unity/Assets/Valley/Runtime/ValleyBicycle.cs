@@ -199,7 +199,9 @@ namespace ValleyCamcorder
                 normal.Normalize();var heading=Vector3.ProjectOnPlane(Forward,Vector3.up).normalized;
                 Motion.Sample(dt,-Vector3.Dot(normal,heading)/Mathf.Max(.2f,normal.y));
             }
-            var speed=Speed;Steer=Mathf.Lerp(Steer,inputTurn*35,1-Mathf.Exp(-dt*10));
+            var speed=Speed;
+            float turnLimit=Mathf.Lerp(35,15,Mathf.InverseLerp(2.4f,8,Mathf.Abs(speed)));
+            Steer=Mathf.Lerp(Steer,inputTurn*turnLimit,1-Mathf.Exp(-dt*10));
             var braking=Rider&&Ready&&(inputBrake>0||inputHard);
             Brake=braking?(inputHard?1:.46f):0;
             var reverse=Rider&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
@@ -266,12 +268,14 @@ namespace ValleyCamcorder
                 if(lift>0&&wheels[0].isGrounded)
                     Body.AddForceAtPosition(transform.up*Body.mass*2.4f*Mathf.Clamp01((9-pitch)/9),At(new Vector3(0,.25f,-.435f)));
             }
-            if(Rider&&CanRide)
+            if(Rider&&CanRide&&contacts>0)
             {
-                // Rider/training-wheel balance torque, relaxed in a crash.
-                var upright=Vector3.Cross(transform.up,Vector3.up);
+                // Stabilize roll against the road normal while allowing a small inside lean.
                 var rollAxis=Forward;
-                var rollCorrection=Vector3.Project(upright,rollAxis)*24-Vector3.Project(Body.angularVelocity,rollAxis)*7;
+                float lean=Mathf.Clamp(-Steer*.45f,-9,9)*Mathf.InverseLerp(.5f,4,Mathf.Abs(speed));
+                var targetUp=Quaternion.AngleAxis(lean,rollAxis)*normal;
+                var upright=Vector3.Cross(transform.up,targetUp);
+                var rollCorrection=Vector3.Project(upright,rollAxis)*43-Vector3.Project(Body.angularVelocity,rollAxis)*10;
                 Body.AddTorque(rollCorrection,ForceMode.Acceleration);
             }
             // Recover the parked pitch through contact forces; do not hold a wheelie at rest.
@@ -398,7 +402,9 @@ namespace ValleyCamcorder
         void OnCollisionEnter(Collision collision)
         {
             if(Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
-            var closing=collision.relativeVelocity.magnitude;
+            float closing=0;
+            foreach(var point in collision.contacts)
+                closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,point.normal)));
             if(closing<1.8f)return;
             crashAt=Time.time+.21f;effects.PlayOneShot(crash,Mathf.Clamp01(closing/6));
             foreach(var contact in collision.contacts)
@@ -410,13 +416,18 @@ namespace ValleyCamcorder
                 var axle=local.z<0?"front":"rear";
                 PartHit(Part(axle+"_rim"),closing*11,contact.point,collision.relativeVelocity);
                 if(local.y>.46f)PartHit(Part("basket"),closing*12,contact.point,collision.relativeVelocity);
-                if(Rider&&closing>3.8f)Eject(closing,"collision");
+                if(Rider&&closing>4.4f)Eject(closing,"collision");
                 break;
             }
         }
-        public void Eject(float strength,string cause)
+        public void Eject(float strength,string cause,Vector3? blastOrigin=null)
         {
-            if(!Rider)return;var rider=Rider;var velocity=Body.linearVelocity+Forward*Mathf.Min(3,strength*.28f)+Vector3.up*Mathf.Clamp(strength*.32f,1.2f,4);
+            if(!Rider)return;var rider=Rider;var forwardSpeed=Mathf.Max(0,Vector3.Dot(Body.linearVelocity,Forward));
+            var direction=blastOrigin.HasValue
+                ? Vector3.ProjectOnPlane(transform.position-blastOrigin.Value,Vector3.up).normalized : Forward;
+            if(direction.sqrMagnitude<.01f)direction=Forward;
+            var velocity=Body.linearVelocity+direction*Mathf.Clamp(strength*.48f+forwardSpeed*.22f,1.4f,5)
+                +Vector3.up*Mathf.Clamp(strength*.41f,1.5f,4.8f);
             rider.BicycleEject(this,velocity,strength,cause);Dismount();
         }
         internal Mesh MeshOf(string key)=>Part(key).GetComponentInChildren<MeshFilter>(true).sharedMesh;

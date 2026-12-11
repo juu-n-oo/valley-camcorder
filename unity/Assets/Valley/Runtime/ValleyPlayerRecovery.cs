@@ -12,8 +12,8 @@ namespace ValleyCamcorder
 
         internal void HitByBlast(Vector3 at,float exposure,bool fatal=false)
         {
-            if(Health<=0 || exposure<.035f) return;
-            if(Bicycle) { Damage(fatal ? Health : Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast"); return; }
+            if(Health<=0 || BicycleFall || exposure<.035f) return;
+            if(Bicycle) { Damage(fatal ? Health : Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast",at); return; }
             exposureStart=exposure;
             exposureEnd=life+.34f;
             if(seated)
@@ -30,6 +30,12 @@ namespace ValleyCamcorder
             if(moveVelocity.sqrMagnitude<.01f) moveVelocity=-transform.forward;
             moveVelocity=moveVelocity.normalized*Mathf.Lerp(3.5f,10.6f,exposure);
             vertical=Mathf.Lerp(2.25f,5.5f,exposure);
+            if(ValleyNajinAssets.Available && (fatal || exposure>=.25f))
+            {
+                if(held)ReleaseHeld(.49f);
+                BeginPhysicalFall(null,moveVelocity+Vector3.up*vertical,"blast");
+                return;
+            }
             fallHeight=stance;
             fallRoll=Random.Range(51f,84f)*(Random.value<.5f ? -1 : 1);
             fallYaw=Random.Range(-76f,76f);

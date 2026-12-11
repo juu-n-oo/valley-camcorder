@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using ZULY00.FaceStamps;
 
 namespace ValleyCamcorder
 {
@@ -15,7 +16,7 @@ namespace ValleyCamcorder
   [Serializable] internal sealed class Skeleton {public float upperArm,forearm,thigh,shin,hipHeight,headHeight,wristHeight,ankleOffset;}
   [Serializable] internal sealed class Recipe {public float[] faceMap;public bool canonical;public string source,sourceSha256,facialSupport;public Joint[] rig,handRig;public PartData[] parts;public Skin[] skins;public Skeleton skeleton;}
   static Recipe data;static Dictionary<int,Mesh> meshes;static Dictionary<int,Skin> skins;
-  static Material face22;
+  static Material face22,bodyLight,drawingLight,handLight;
   internal static bool Available=>Resources.Load<TextAsset>("NajinPlayer/Character");
   internal static Recipe Data {get {Load();return data;}}
   internal static Vector3 Point(float[] p)=>new(p[0],p[1],-p[2]);
@@ -56,12 +57,63 @@ namespace ValleyCamcorder
     if(!face22){
      face22=new Material(Resources.Load<Shader>("NajinPlayer/Face22"));
      face22.SetTexture("_BaseMap",Resources.Load<Texture2D>("NajinPlayer/Base22"));
-     face22.SetTexture("_Ink",Resources.Load<Texture2D>("NajinPlayer/EyesOpen22"));
-     face22.SetTexture("_Blink",Resources.Load<Texture2D>("NajinPlayer/EyesClosed22"));
+     var clear=Resources.Load<Texture2D>("NazinFace/clear");
+     face22.SetTexture("_EyesTex",clear);
+     face22.SetTexture("_BrowsTex",clear);
+     face22.SetTexture("_MouthTex",clear);
     }
-    r.sharedMaterial=face22;r.shadowCastingMode=ShadowCastingMode.Off;return;
+    r.sharedMaterial=face22;r.shadowCastingMode=ShadowCastingMode.Off;
+    node.gameObject.AddComponent<NazinFaceStampController>().Bind(r);
+    return;
    }
-   r.shadowCastingMode=ShadowCastingMode.Off;r.sharedMaterial=source.name.EndsWith("-54",StringComparison.Ordinal)?ValleyYunmi.Drawing:ValleyYunmi.Colour;
+   if(!bodyLight){
+    bodyLight=new Material(ValleyYunmi.Colour){name="Najin lit body"};
+    bodyLight.SetFloat("_DirectionalShade",1);
+    drawingLight=new Material(ValleyYunmi.Drawing){name="Najin lit drawing"};
+    drawingLight.SetFloat("_DirectionalShade",.68f);
+    handLight=new Material(bodyLight){name="Najin soft hand and forearm"};
+    handLight.SetFloat("_Contour",0);
+    handLight.SetFloat("_DirectionalShade",.74f);
+   }
+   r.shadowCastingMode=ShadowCastingMode.Off;
+   bool exposedHand=bind==data.handRig||node.parent.name is "Najin arm_left" or "Najin arm_right";
+   if(exposedHand)SmoothSkinSeams(mesh);
+   r.sharedMaterial=exposedHand?handLight:source.name.EndsWith("-54",StringComparison.Ordinal)?drawingLight:bodyLight;
+  }
+  // The source has separate vertices on UV seams. Share their normals and
+  // bone weights only on the exposed skin pieces.
+  static void SmoothSkinSeams(Mesh mesh){
+   var vertices=mesh.vertices;var normals=mesh.normals;var weights=mesh.boneWeights;
+   var groups=new Dictionary<Vector3Int,List<int>>();
+   for(int i=0;i<vertices.Length;i++){
+    var key=Vector3Int.RoundToInt(vertices[i]*100000);
+    if(!groups.TryGetValue(key,out var list))groups[key]=list=new();
+    list.Add(i);
+   }
+   foreach(var list in groups.Values){
+    if(list.Count<2)continue;
+    var normal=Vector3.zero;
+    var influences=new Dictionary<int,float>();
+    foreach(int i in list){
+     normal+=normals[i];var w=weights[i];
+     Add(w.boneIndex0,w.weight0);Add(w.boneIndex1,w.weight1);
+     Add(w.boneIndex2,w.weight2);Add(w.boneIndex3,w.weight3);
+    }
+    void Add(int bone,float value){
+     if(value>0)influences[bone]=influences.GetValueOrDefault(bone)+value;
+    }
+    var ordered=new List<KeyValuePair<int,float>>(influences);
+    ordered.Sort((a,b)=>b.Value.CompareTo(a.Value));
+    int count=Mathf.Min(4,ordered.Count);
+    float sum=0;for(int i=0;i<count;i++)sum+=ordered[i].Value;
+    var blend=new BoneWeight();
+    if(count>0){blend.boneIndex0=ordered[0].Key;blend.weight0=ordered[0].Value/sum;}
+    if(count>1){blend.boneIndex1=ordered[1].Key;blend.weight1=ordered[1].Value/sum;}
+    if(count>2){blend.boneIndex2=ordered[2].Key;blend.weight2=ordered[2].Value/sum;}
+    if(count>3){blend.boneIndex3=ordered[3].Key;blend.weight3=ordered[3].Value/sum;}
+    foreach(int i in list){if(normal.sqrMagnitude>.01f)normals[i]=normal.normalized;if(count>0)weights[i]=blend;}
+   }
+   mesh.normals=normals;mesh.boneWeights=weights;
   }
   internal static Transform Part(string name,Transform parent,Transform[] bones,List<Mesh> owned,bool hand=false){
    Load();var root=new GameObject("Najin "+name).transform;root.SetParent(parent,false);
@@ -82,6 +134,8 @@ namespace ValleyCamcorder
  {
   internal ValleyYunmi owner;
   ValleyBicycle previousBike;
+  SkinnedMeshRenderer sideHair;
+  readonly Collider[] sideHairHits=new Collider[12];
   float floorRoll,kneel;
   ValleyPlayer player;CharacterController controller;Transform root;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly List<Mesh> owned=new();
@@ -95,6 +149,9 @@ namespace ValleyCamcorder
   public float LeftFootTravel {get;private set;}
   public float RightFootTravel {get;private set;}
   public bool LeftContact=>player&&player.hands.CurrentLeft.ContactActive;
+  internal NazinFaceStampController Face {get;private set;}
+  internal bool FaceReviewOverride {get;set;}
+  internal float? ReviewStepSeconds {get;set;}
   public bool RightContact=>player&&player.hands.CurrentRight.ContactActive;
   static Vector3 Rest(int i)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[i].at);
   void Start(){
@@ -104,8 +161,51 @@ namespace ValleyCamcorder
    foreach(string n in new[]{"body","arm_left","arm_right","shirt","sleeve_left","sleeve_right","shorts","shoe_left","shoe_right","ponytail","head"})
     parts[n]=ValleyNajinAssets.Part(n,root,bones,owned);
    if(ValleyNajinAssets.Data.faceMap?.Length==4)ValleyNajinAssets.Part("neck_join21",parts["head"],bones,owned);
+   Face=root.GetComponentInChildren<NazinFaceStampController>(true);
+   sideHair=parts["head"].GetComponentInChildren<SkinnedMeshRenderer>(true);
+   BuildSideHairContactShapes();
    PoseBody(0);
   }
+  void BuildSideHairContactShapes(){
+   if(!sideHair)return;
+   var mesh=sideHair.sharedMesh;
+   var vertices=mesh.vertices;
+   var colors=mesh.colors;
+   for(int side=-1;side<=1;side+=2){
+    var offsets=new Vector3[vertices.Length];
+    for(int i=0;i<offsets.Length;i++){
+     var point=vertices[i];
+     if(colors[i].g<=colors[i].r||point.x*side<.070f||point.y>=1.37f)continue;
+     float influence=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.37f,1.19f,point.y))
+      *Mathf.SmoothStep(0,1,Mathf.InverseLerp(.070f,.11f,point.x*side));
+     offsets[i]=new Vector3(side*.085f,.055f,-.022f)*influence;
+    }
+    mesh.AddBlendShapeFrame(side<0?"Left sidelock clearance":"Right sidelock clearance",100,offsets,null,null);
+   }
+  }
+
+  internal static void UpdateSideHair(SkinnedMeshRenderer sideHair,Transform[] bones,Transform actor,
+   Collider ignored,Collider[] hits,LayerMask environment,float dt){
+   if(!sideHair)return;
+   var head=bones[2];
+   for(int side=-1;side<=1;side+=2){
+    var tip=head.TransformPoint(new Vector3(side*.122f,-.149f,.097f));
+    var shoulder=bones[side<0?3:5].position;
+    float contact=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.080f,Vector3.Distance(tip,shoulder)));
+    int count=Physics.OverlapSphereNonAlloc(tip,.035f,hits,environment,QueryTriggerInteraction.Ignore);
+    for(int i=0;i<count;i++){
+     var surface=hits[i];
+     if(surface==ignored||surface.transform.IsChildOf(actor))continue;
+     contact=1;
+     break;
+    }
+    int index=sideHair.sharedMesh.blendShapeCount-(side<0?2:1);
+    float previous=sideHair.GetBlendShapeWeight(index);
+    float weight=Mathf.Lerp(previous,100*contact,1-Mathf.Exp(-dt*24));
+    if(Mathf.Abs(weight-previous)>.05f)sideHair.SetBlendShapeWeight(index,weight);
+   }
+  }
+
   internal SkinnedMeshRenderer[] FallSurfaces()=>root?
    root.GetComponentsInChildren<SkinnedMeshRenderer>(true):Array.Empty<SkinnedMeshRenderer>();
 
@@ -174,13 +274,13 @@ namespace ValleyCamcorder
 
   Vector3 MovingAnkle(Vector3 rest,float angle,float stride,float run,out bool supported,out float pitch){
    float u=Mathf.Repeat(angle/(Mathf.PI*2),1);
-   float duty=Mathf.Lerp(.50f,.24f,run);
+   float duty=Mathf.Lerp(.56f,.35f,run);
    supported=u<duty;
    float step=supported?u/duty:(u-duty)/(1-duty);
    float travel=supported?1-2*step:Mathf.SmoothStep(-1,1,step);
    var foot=rest+moveDirection*(travel*stride);
    foot.y=GroundedAnkleHeight(foot);
-   if(!supported)foot.y+=Mathf.Sin(step*Mathf.PI)*Mathf.Lerp(.065f,.24f,run);
+   if(!supported)foot.y+=Mathf.Sin(step*Mathf.PI)*Mathf.Lerp(.055f,.15f,run);
    pitch=(supported?Mathf.Lerp(-12,29,step):Mathf.Lerp(29,-12,step))*moveDirection.z;
    return foot;
   }
@@ -188,13 +288,12 @@ namespace ValleyCamcorder
    if(!root||!player)return;
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
-   float dt=player.Paused?0:Mathf.Min(.06f,Time.deltaTime);age+=dt;owner.CanonicalStep(dt);
+   float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
    if(player.BicycleFall){root.gameObject.SetActive(false);last=transform.position;return;}
    root.gameObject.SetActive(true);
    var motion=transform.position-last;last=transform.position;
    speed=dt>0?Mathf.Min(6,Vector3.ProjectOnPlane(motion,Vector3.up).magnitude/dt):0;
-   float stride=Mathf.Clamp(speed*.043f,.07f,.215f);
-   phaseRate=speed>.07f?speed*Mathf.PI/(2*stride):0;
+   phaseRate=speed>.07f?speed*Mathf.PI/player.GaitStepDistance:0;
    if(speed>.07f){
     phase+=phaseRate*dt;worldVelocity=Vector3.ProjectOnPlane(motion,Vector3.up)/dt;
     var direction=transform.InverseTransformDirection(worldVelocity).normalized;
@@ -204,6 +303,11 @@ namespace ValleyCamcorder
    crouch=Mathf.Lerp(crouch,!player.Prone&&Crouched(controller)&&!player.Seated?1:0,alpha);
    prone=Mathf.Lerp(prone,player.Prone||player.Swimming?1:0,alpha);seat=Mathf.Lerp(seat,player.Seated?1:0,alpha);
    PoseBody(dt);
+   if(Face&&!FaceReviewOverride){
+    var expression=player.BlastExposure>.08f?"surprised":player.Health<35?"tired":player.Equipment.Aiming?"determined":"neutral";
+    if(Face.CurrentExpression!=expression)Face.SetExpression(expression);
+    Face.SetBlink(Mathf.Repeat(age,4.1f)>3.98f);
+   }
    if(owner.ThirdPerson)Camera();
   }
   void PoseBody(float dt){
@@ -212,7 +316,7 @@ namespace ValleyCamcorder
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
    Vector3 CyclePoint(Vector3 q)=>root.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,q));
-   float run=Mathf.InverseLerp(2.8f,5.05f,speed),stride=Mathf.Clamp(speed*.043f,0,.215f);
+   float run=Mathf.InverseLerp(2.8f,5.05f,speed),stride=Mathf.Min(player.GaitStepDistance*.32f,speed*.115f);
    float travel=Mathf.Clamp01(speed/.25f);var wave=Mathf.Sin(phase);
    float seatedHeight=player.Seated?(player.Seated.kind=="cushion"?.16f:.52f):.52f;
    var hip=new Vector3(wave*.008f*travel,s.hipHeight-.025f*travel-.055f*run+Mathf.Abs(wave)*.008f*travel,0);
@@ -285,14 +389,28 @@ namespace ValleyCamcorder
     MaxSegmentError=Mathf.Max(MaxSegmentError,Mathf.Abs(Vector3.Distance(h,knee)-s.thigh),Mathf.Abs(Vector3.Distance(knee,ankle)-s.shin),
      Mathf.Abs(Vector3.Distance(shoulder,elbow)-s.upperArm),Mathf.Abs(Vector3.Distance(elbow,wrist)-s.forearm));
    }
-   // Independent ponytail is rooted to the head; inertial bend increases down the chain.
+   // Keep the free ponytail links behind the upper body and above nearby surfaces.
    var tail=Matrix4x4.TRS(head,Quaternion.Slerp(headTurn,torso,prone),Vector3.one);
    for(int i=11;i<15;i++){
     var delta=Rest(i)-Rest(i==11?2:i-1);
-    if(i==11){var at=head+headTurn*delta;tail.SetColumn(3,new Vector4(at.x,at.y,at.z,1));}else tail*=Matrix4x4.Translate(delta);
+    if(i==11){var tie=head+headTurn*delta;tail.SetColumn(3,new Vector4(tie.x,tie.y,tie.z,1));}else tail*=Matrix4x4.Translate(delta);
     tail*=Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(Mathf.Sin(age*2.8f-(i-11)*.45f)*(speed*.8f),0,Mathf.Sin(age*1.7f)*speed*.25f),Vector3.one);
-    Bone(i,tail.GetColumn(3),tail.rotation);
+    Vector3 at=tail.GetColumn(3);
+    if(i>11){
+     var upper=bones[1].localPosition;
+     var relative=Quaternion.Inverse(torso)*(at-upper);
+     if(relative.y>-.33f&&relative.y<.22f&&Mathf.Abs(relative.x)<.155f)
+      relative.z=Mathf.Min(relative.z,-.122f);
+     at=upper+torso*relative;
+     Vector3 from=bones[i-1].position,to=root.TransformPoint(at),path=to-from;
+     if(path.sqrMagnitude>.0001f&&Physics.SphereCast(from,.027f,path.normalized,out var obstacle,
+      path.magnitude,player.interactionMask,QueryTriggerInteraction.Ignore)&&obstacle.collider!=controller)
+      at=root.InverseTransformPoint(from+path.normalized*Mathf.Max(0,obstacle.distance-.008f));
+     tail.SetColumn(3,new Vector4(at.x,at.y,at.z,1));
+    }
+    Bone(i,at,tail.rotation);
    }
+   if(full)UpdateSideHair(sideHair,bones,transform,controller,sideHairHits,player.interactionMask,dt);
    parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
    if(full)player.hands.HideViewArms();
   }
@@ -330,14 +448,19 @@ namespace ValleyCamcorder
    ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
    ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);arm.gameObject.SetActive(false);return arm;
   }
-  internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,bool active){
+  internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active){
    // All weighted bones, including hips and neck, must follow the contact shoulder.
    Vector3 Rest(int i)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[i].at);
    transform.SetPositionAndRotation(shoulder-Rest(u),Quaternion.identity);transform.localScale=Vector3.one;
    var restWrist=Rest(u==3?23:24)*2-Rest(l);
    bones[u].SetPositionAndRotation(shoulder,Quaternion.FromToRotation(Rest(l)-Rest(u),elbow-shoulder));
    bones[l].SetPositionAndRotation(elbow,Quaternion.FromToRotation(restWrist-Rest(l),wrist-elbow));
-   bones[u==3?23:24].SetPositionAndRotation((elbow+wrist)*.5f,bones[l].rotation);
+   var axis=(wrist-elbow).normalized;
+   var forearmUp=Vector3.ProjectOnPlane(bones[l].forward,axis);
+   var handUp=Vector3.ProjectOnPlane(handRotation*Vector3.up,axis);
+   float twist=Mathf.Clamp(Vector3.SignedAngle(forearmUp,handUp,axis),-52,52);
+   bones[u==3?23:24].SetPositionAndRotation((elbow+wrist)*.5f+axis*.003f,
+    Quaternion.AngleAxis(twist*.40f,axis)*bones[l].rotation);
    bones[u==3?27:28].SetPositionAndRotation(elbow,Quaternion.Slerp(bones[u].rotation,bones[l].rotation,.5f));
    bones[1].SetPositionAndRotation(shoulder-(Rest(u)-Rest(1)),Quaternion.identity);
    gameObject.SetActive(active);

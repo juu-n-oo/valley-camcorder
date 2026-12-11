@@ -65,8 +65,50 @@ namespace ValleyCamcorder
         internal int equipmentSlot;
         public bool IsLocked => locked || relatedDoor && relatedDoor.locked ||
             kind=="carLock" && window && window.gameObject.activeSelf;
-        public Vector3 LocalContact => kind is "cup" or "tumbler" or "flask"
-            ? new Vector3(size.x*.46f,size.y*.56f,0) : grip;
+        internal bool RimGrip => kind is "bowl" or "plate";
+        internal bool RoundGrip => kind is "tumbler" or "jar" or "cup" or "flask";
+        public Vector3 LocalContact => kind switch
+        {
+            "bowl" => new Vector3(.113f,.073f,0),
+            "plate" => new Vector3(.156f,.034f,0),
+            "cup" or "tumbler" or "flask" or "jar" => new Vector3(size.x*.50f+.015f,size.y*.56f,0),
+            _ => grip
+        };
+        internal Vector3 RimPad(int digit)
+        {
+            // Match the outside and inside lip profiles of the dish meshes.
+            bool bowl=kind=="bowl";
+            float angle=(digit==4?-.09f:(digit-1)*.19f);
+            float radius=digit==4?(bowl?.094f:.137f):(bowl?.097f:.140f);
+            float height=digit==4?(bowl?.087f:.046f):(bowl?.060f:.025f);
+            return transform.TransformPoint(new Vector3(Mathf.Cos(angle)*radius,height,Mathf.Sin(angle)*radius));
+        }
+
+        internal Vector3 RoundPad(int digit)
+        {
+            float height=size.y*(digit==4?.76f:.74f-digit*.155f);
+            float radius=OuterRadius(height)+.008f;
+            float angle=digit==4?-.72f:.72f+digit*.15f;
+            return transform.TransformPoint(new Vector3(Mathf.Cos(angle)*radius,height,Mathf.Sin(angle)*radius));
+        }
+
+        float OuterRadius(float height) => kind switch
+        {
+            "bowl" => height<.052f?Mathf.Lerp(.044f,.085f,height/.052f):Mathf.Lerp(.085f,.096f,(height-.052f)/.023f),
+            "plate" => height<.024f?Mathf.Lerp(.064f,.129f,height/.024f):Mathf.Lerp(.129f,.141f,(height-.024f)/.011f),
+            "tumbler" => Mathf.Lerp(.032f,.041f,(height-.013f)/.091f),
+            "jar" => height>.104f?.060f:Mathf.Lerp(.058f,.054f,height/.104f),
+            _ => size.x*.50f
+        };
+
+        internal float DishPenetration(Vector3 point,float clearance)
+        {
+            var local=transform.InverseTransformPoint(point);
+            float height=kind=="plate"?.039f:kind=="bowl"?.079f:size.y;
+            float inward=OuterRadius(local.y)+clearance-new Vector2(local.x,local.z).magnitude;
+            return Mathf.Max(0,Mathf.Min(inward,Mathf.Min(local.y+clearance,height+clearance-local.y)));
+        }
+
         public Vector3 Contact => transform.TransformPoint(LocalContact);
         public bool IsCarried { get; private set; }
 
@@ -76,6 +118,29 @@ namespace ValleyCamcorder
             var colliders=GetComponentsInChildren<Collider>(true);
             hitboxes=System.Array.FindAll(colliders,hit=>hit.GetComponentInParent<ValleyFixture>()==this);
             previousPosition=wakeAt=transform.position;
+        }
+
+        internal bool GripSurface(Vector3 origin,Vector3 direction,float distance,out Vector3 surface)
+        {
+            // Carried fixtures disable their physics hitboxes. Intersect the same
+            // local box faces directly so contact follows the held object anyway.
+            surface=default;
+            bool found=false;
+            foreach(var hit in hitboxes)
+            {
+                if(hit is not BoxCollider box || box.isTrigger)continue;
+                var start=box.transform.InverseTransformPoint(origin);
+                var step=box.transform.InverseTransformVector(direction);
+                var bounds=new Bounds(box.center,box.size);
+                if(bounds.Contains(start) || !bounds.IntersectRay(new Ray(start,step),out float along))continue;
+                var point=box.transform.TransformPoint(start+step.normalized*along);
+                float reach=Vector3.Distance(origin,point);
+                if(reach>=distance)continue;
+                surface=point;
+                distance=reach;
+                found=true;
+            }
+            return found;
         }
 
         internal void Link(ValleyMapInteractions.Part part,ValleyMapInteractions map)

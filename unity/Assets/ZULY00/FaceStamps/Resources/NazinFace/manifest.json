@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "canvas": [
+    1024,
+    1024
+  ],
+  "coordinate_note": "L/R = viewer left/right in front view",
+  "expressions": [
+    {
+      "id": "neutral",
+      "label_ko": "기본",
+      "eyes": "neutral__eyes",
+      "brows": "neutral__brows",
+      "mouth": "neutral__mouth",
+      "full": "neutral__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "happy",
+      "label_ko": "미소",
+      "eyes": "happy__eyes",
+      "brows": "happy__brows",
+      "mouth": "happy__mouth",
+      "full": "happy__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "laugh",
+      "label_ko": "폭소",
+      "eyes": "laugh__eyes",
+      "brows": "laugh__brows",
+      "mouth": "laugh__mouth",
+      "full": "laugh__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "smug",
+      "label_ko": "능청",
+      "eyes": "smug__eyes",
+      "brows": "smug__brows",
+      "mouth": "smug__mouth",
+      "full": "smug__full",
+      "gaze_x": 15,
+      "gaze_y": 0
+    },
+    {
+      "id": "determined",
+      "label_ko": "결의",
+      "eyes": "determined__eyes",
+      "brows": "determined__brows",
+      "mouth": "determined__mouth",
+      "full": "determined__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "suspicious",
+      "label_ko": "의심",
+      "eyes": "suspicious__eyes",
+      "brows": "suspicious__brows",
+      "mouth": "suspicious__mouth",
+      "full": "suspicious__full",
+      "gaze_x": 20,
+      "gaze_y": 0
+    },
+    {
+      "id": "annoyed",
+      "label_ko": "불만",
+      "eyes": "annoyed__eyes",
+      "brows": "annoyed__brows",
+      "mouth": "annoyed__mouth",
+      "full": "annoyed__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "angry",
+      "label_ko": "분노",
+      "eyes": "angry__eyes",
+      "brows": "angry__brows",
+      "mouth": "angry__mouth",
+      "full": "angry__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "furious",
+      "label_ko": "격분",
+      "eyes": "furious__eyes",
+      "brows": "furious__brows",
+      "mouth": "furious__mouth",
+      "full": "furious__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "surprised",
+      "label_ko": "놀람",
+      "eyes": "surprised__eyes",
+      "brows": "surprised__brows",
+      "mouth": "surprised__mouth",
+      "full": "surprised__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "panic",
+      "label_ko": "공포",
+      "eyes": "panic__eyes",
+      "brows": "panic__brows",
+      "mouth": "panic__mouth",
+      "full": "panic__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "sad",
+      "label_ko": "슬픔",
+      "eyes": "sad__eyes",
+      "brows": "sad__brows",
+      "mouth": "sad__mouth",
+      "full": "sad__full",
+      "gaze_x": 0,
+      "gaze_y": 4
+    },
+    {
+      "id": "talk",
+      "label_ko": "대화",
+      "eyes": "talk__eyes",
+      "brows": "talk__brows",
+      "mouth": "talk__mouth",
+      "full": "talk__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "awkward",
+      "label_ko": "당황",
+      "eyes": "awkward__eyes",
+      "brows": "awkward__brows",
+      "mouth": "awkward__mouth",
+      "full": "awkward__full",
+      "gaze_x": -18,
+      "gaze_y": 0
+    },
+    {
+      "id": "disgust",
+      "label_ko": "혐오",
+      "eyes": "disgust__eyes",
+      "brows": "disgust__brows",
+      "mouth": "disgust__mouth",
+      "full": "disgust__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    },
+    {
+      "id": "tired",
+      "label_ko": "피곤",
+      "eyes": "tired__eyes",
+      "brows": "tired__brows",
+      "mouth": "tired__mouth",
+      "full": "tired__full",
+      "gaze_x": 0,
+      "gaze_y": 2
+    },
+    {
+      "id": "think",
+      "label_ko": "고민",
+      "eyes": "think__eyes",
+      "brows": "think__brows",
+      "mouth": "think__mouth",
+      "full": "think__full",
+      "gaze_x": 16,
+      "gaze_y": -2
+    },
+    {
+      "id": "blink",
+      "label_ko": "눈 깜빡임",
+      "eyes": "blink__eyes",
+      "brows": "blink__brows",
+      "mouth": "blink__mouth",
+      "full": "blink__full",
+      "gaze_x": 0,
+      "gaze_y": 0
+    }
+  ]
+}

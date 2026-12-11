@@ -55,10 +55,12 @@ namespace ValleyCamcorder
             Vector3 contactOffset;
             float closing, closingSpeed, indexPressure;
             internal Vector3 PalmContact => frame.TransformPoint(contactOffset);
-            float ShoulderTravel => ValleyNajinAssets.Available?0:side<0 ? .14f : .092f;
+            float ShoulderTravel => side<0 ? .14f : .092f;
 
             Vector3 Shoulder(Transform view) {
                 var najin=frame.GetComponentInParent<ValleyNajin>();
+                if(najin && view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi avatar && !avatar.ThirdPerson)
+                    return view.TransformPoint(new Vector3(side*.19f,-.24f,.035f));
                 return najin?najin.Shoulder(side):view.TransformPoint(new Vector3(side*.22f,-.303f,-.077f));
             }
 
@@ -100,7 +102,21 @@ namespace ValleyCamcorder
 
                 public Vector3 Pad => bones[2].TransformPoint(tip);
 
-                public void ReachPad(Vector3 point,bool thumb,int iterations)
+                public float DishOverlap(ValleyFixture dish)
+                {
+                    float overlap=0;
+                    for(int segment=0;segment<3;segment++)
+                    {
+                        var a=bones[segment].position;
+                        var b=segment<2?bones[segment+1].position:Vector3.LerpUnclamped(a,Pad,1.24f);
+                        float radius=segment==0?.008f:segment==1?.006f:.005f;
+                        for(int sample=0;sample<=4;sample++)
+                            overlap=Mathf.Max(overlap,dish.DishPenetration(Vector3.Lerp(a,b,sample*.25f),radius));
+                    }
+                    return overlap;
+                }
+
+                public void ReachPad(Vector3 point,bool thumb,int iterations,ValleyFixture dish=null)
                 {
                     for(var pass=0;pass<iterations;pass++)for(var joint=2;joint>=0;joint--)
                     {
@@ -110,6 +126,8 @@ namespace ValleyCamcorder
                         var now=node.InverseTransformVector(Pad-node.position);
                         var goal=node.InverseTransformVector(point-node.position);
                         if(now.sqrMagnitude<.000000001f||goal.sqrMagnitude<.000000001f)continue;
+                        var before=node.localRotation;
+                        float overlap=dish?DishOverlap(dish):0;
                         if(joint==0)
                         {
                             var turn=Quaternion.FromToRotation(now,goal);
@@ -124,6 +142,12 @@ namespace ValleyCamcorder
                             var angle=Quaternion.Angle(rest[joint],node.localRotation);
                             delta=Mathf.Clamp(angle+delta,4,joint==1 ? 102 : 77)-angle;
                             node.localRotation*=Quaternion.AngleAxis(Mathf.Clamp(delta,-11,11),axis);
+                        }
+                        if(dish && DishOverlap(dish)>Mathf.Max(.0007f,overlap))
+                        {
+                            node.localRotation=Quaternion.Slerp(before,node.localRotation,.33f);
+                            if(DishOverlap(dish)>Mathf.Max(.0007f,overlap))
+                                node.localRotation=before;
                         }
                     }
                 }
@@ -177,7 +201,7 @@ namespace ValleyCamcorder
             }
 
             internal void Drive(Transform view,Vector3 contact,float grasp,float blend,float dt,bool active,
-                ValleyHandContact? held=null,float trigger=-1)
+                ValleyHandContact? held=null,float trigger=-1,bool pinch=false)
             {
                 ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
@@ -217,8 +241,8 @@ namespace ValleyCamcorder
                 Segment(upper,shoulder,elbow,female ? 1f : .53f);
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
-                if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,active);
-                BendFingers(grasp,trigger,held,dt);
+                if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,frame.rotation,active);
+                BendFingers(grasp,trigger,held,dt,pinch);
                 frame.gameObject.SetActive(active);
                 upper.gameObject.SetActive(active);
                 forearm.gameObject.SetActive(active);
@@ -234,7 +258,7 @@ namespace ValleyCamcorder
                 if(najinArm)najinArm.gameObject.SetActive(false);
             }
 
-            void BendFingers(float grasp,float trigger,ValleyHandContact? held,float dt)
+            void BendFingers(float grasp,float trigger,ValleyHandContact? held,float dt,bool pinch=false)
             {
                 closing=Mathf.SmoothDamp(closing,grasp,ref closingSpeed,.061f,15,dt);
                 indexPressure=Mathf.Lerp(indexPressure,Mathf.Max(0,trigger),1-Mathf.Exp(-dt*34));
@@ -247,6 +271,11 @@ namespace ValleyCamcorder
                     var thumb=i==4;
                     var start=thumb ? .34f : .14f-i*.043f;
                     var curl=Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,.90f,closing));
+                    if(pinch)
+                    {
+                        // The index meets the thumb while the other fingers fold into the palm.
+                        curl*=i==0?.56f:i==4?.81f:1f;
+                    }
                     if(trigger>=0 && i==0) curl=Mathf.Lerp(.32f,.80f,indexPressure);
                     for(var joint=0;joint<3;joint++)
                     {
@@ -256,7 +285,7 @@ namespace ValleyCamcorder
                         var bend=Quaternion.AngleAxis(digit.angle[joint],digit.flex[joint]);
                         if(joint==0)
                         {
-                            if(thumb) bend=Quaternion.AngleAxis(33*curl,digit.opposition)*bend;
+                            if(thumb) bend=Quaternion.AngleAxis((pinch?49:33)*curl,digit.opposition)*bend;
                             else
                             {
                                 var spread=(1-curl)*(1.35f-i)*4.5f;
@@ -332,12 +361,58 @@ namespace ValleyCamcorder
                 frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);if(viewArm)viewArm.gameObject.SetActive(active);if(najinArm)najinArm.gameObject.SetActive(active);if(!active)ContactActive=false;
             }
             internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
-            internal void Contacts(Vector3[] targets,bool pinch)
+            internal void Contacts(Vector3[] targets,bool pinch,float weight=1)
             {
-                if(targets==null)return;
+                if(targets==null || weight<=0)return;
                 if(pinch)for(var finger=2;finger<=3;finger++)for(var joint=0;joint<3;joint++)
                     digits[finger].bones[joint].localRotation=digits[finger].rest[joint]*Quaternion.AngleAxis(ClosedAngles[finger][joint]*.93f,digits[finger].flex[joint]);
-                for(var i=0;i<5;i++)if(digits[i]!=null&&(!pinch||i<2||i==4))digits[i].ReachPad(targets[i],i==4,pinch ? 16 : 9);
+                for(var i=0;i<5;i++)if(digits[i]!=null&&(!pinch||i<2||i==4))digits[i].ReachPad(Vector3.Lerp(digits[i].Pad,targets[i],weight),i==4,pinch ? 16 : 9);
+            }
+
+            internal int FixtureContactCount { get; private set; }
+            internal float FixturePenetration { get; private set; }
+
+            internal void WrapFixture(ValleyFixture item,Vector3 anchor,bool pinch,float weight)
+            {
+                FixtureContactCount=0;
+                FixturePenetration=0;
+                var dish=item.RimGrip||item.RoundGrip?item:null;
+                var up=item.transform.up;
+                var radial=Vector3.ProjectOnPlane(frame.position-item.transform.position,up).normalized;
+                if(radial.sqrMagnitude<.01f)radial=item.transform.right*side;
+                var around=Vector3.Cross(up,radial)*side;
+                float probe=Mathf.Max(.18f,item.size.magnitude*.65f);
+                for(int i=0;i<digits.Length;i++)
+                {
+                    var digit=digits[i];
+                    if(digit==null || pinch&&i!=0&&i!=4)continue;
+                    bool thumb=i==4;
+                    var normal=thumb?radial:pinch?-radial:(around-radial*.36f).normalized;
+                    // Sample separate rows. The thumb opposes the index on a narrow
+                    // object and rests higher than the wrapping fingers on a handle.
+                    float height=pinch?0:thumb?.022f:.016f-i*.019f;
+                    Vector3 pad;
+                    if(item.RimGrip)
+                        pad=item.RimPad(i);
+                    else if(item.RoundGrip)
+                        pad=item.RoundPad(i);
+                    else
+                    {
+                        var row=anchor+up*height;
+                        if(!item.GripSurface(row+normal*probe,-normal,probe+.12f,out var surface))continue;
+                        pad=surface+normal*.002f;
+                    }
+                    if(dish && digit.DishOverlap(dish)>.001f)
+                    {
+                        // Start from the clear open pose when an early closing
+                        // keyframe would already put a joint inside the dish.
+                        for(int joint=0;joint<3;joint++)
+                            digit.bones[joint].localRotation=digit.rest[joint];
+                    }
+                    digit.ReachPad(Vector3.Lerp(digit.Pad,pad,weight),thumb,10,dish);
+                    if(dish)FixturePenetration=Mathf.Max(FixturePenetration,digit.DishOverlap(dish));
+                    if(Vector3.Distance(digit.Pad,pad)<.020f)FixtureContactCount++;
+                }
             }
 
             internal Vector3 ThumbTip => digits[4].bones[2].TransformPoint(digits[4].tip);
@@ -466,8 +541,14 @@ namespace ValleyCamcorder
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;
             var across=enabled ? item.transform.right : view.right;
+            bool pinch=enabled && item.portable && item.small && Mathf.Min(item.size.x,item.size.z)<.065f
+                && !item.RimGrip && !item.RoundGrip && item.kind is not ("cup" or "flask");
+            if(enabled && item.RimGrip)
+                main=new ValleyHandContact(anchor,Quaternion.LookRotation(item.transform.forward,-across),1,true);
+            else if(enabled && item.RoundGrip)
+                main=new ValleyHandContact(anchor,Quaternion.LookRotation(item.transform.forward,-across),1,true);
             mainChain.Drive(view,anchor+across*wide,handle ? .91f : stroke ? .40f : grasp,
-                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle ? tool.Trigger : -1);
+                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle ? tool.Trigger : -1,pinch);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
             if(useLeft && tool.DoorRetention && tool.Visible)
             {
@@ -476,19 +557,38 @@ namespace ValleyCamcorder
                 supportChain.Contacts(tool.FingerTargets(false),false);
             }
             else if(handle && tool.SupportHand is ValleyHandContact support)
-                supportChain.Drive(view,support.Point,tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
+                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
             else
                 supportChain.Drive(view,anchor-across*wide,grasp,progress,dt,enabled && wide>0);
+            if(enabled && item.portable)
+            {
+                float touch=Mathf.SmoothStep(0,1,Mathf.Min(Mathf.InverseLerp(.50f,.95f,progress),Mathf.InverseLerp(.12f,.58f,grasp)));
+                if(touch>0)
+                {
+                    mainChain.WrapFixture(item,anchor+across*wide,pinch,touch);
+                    for(int attempt=0;main.HasValue&&mainChain.FixturePenetration>.002f&&attempt<3;attempt++)
+                    {
+                        // If keeping the fingers outside needs extra clearance,
+                        // let the wrist and forearm retreat together.
+                        var hold=main.Value;
+                        var cleared=hold.Point+across*(.007f+mainChain.FixturePenetration*1.6f);
+                        main=new ValleyHandContact(cleared,hold.Rotation,1,true);
+                        mainChain.Drive(view,cleared,grasp,progress,dt,true,main);
+                        mainChain.WrapFixture(item,anchor,pinch,touch);
+                    }
+                    if(wide>0)supportChain.WrapFixture(item,anchor-across*wide,false,touch);
+                }
+            }
             if(FemaleWeaponHands)
             {
-                mainChain.Contacts(tool.FingerTargets(false),false);
+                mainChain.Contacts(tool.FingerTargets(false),false,Mathf.SmoothStep(0,1,tool.Draw));
                 if(tool.SupportHand.HasValue)
                 {
                     var targets=tool.FingerTargets(true);
                     if(tool.LoadingPush)supportChain.PointIndex(tool.LoadingPushPoint);
-                    else supportChain.Contacts(targets,tool.LoadingCar);
+                    else supportChain.Contacts(targets,tool.LoadingCar,tool.LoadingCar?1:tool.PistolCartridgeGrip>.001f?tool.PistolCartridgeGrip:Mathf.SmoothStep(0,1,tool.Draw));
                     if(tool.LoadingCar&&!tool.LoadingPush&&targets!=null)
                     {
                         LoadingIndexError=Vector3.Distance(supportChain.DigitPad(0),targets[0]);

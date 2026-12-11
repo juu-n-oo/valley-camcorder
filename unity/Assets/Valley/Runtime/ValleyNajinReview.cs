@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -26,6 +27,13 @@ namespace ValleyCamcorder
    if(string.IsNullOrEmpty(output))return;
    var r=new GameObject("Najin and bicycle playable review").AddComponent<ValleyNajinReview>();
    r.folder=output;r.interactive=interactive;r.StartCoroutine(r.Run());
+  }
+  void CheckPads(ValleyHands.Chain hand,Vector3[] targets,string label){
+   if(targets==null)return;
+   float maxError=0;
+   for(int digit=0;digit<targets.Length;digit++)
+    maxError=Mathf.Max(maxError,Vector3.Distance(hand.DigitPad(digit),targets[digit]));
+   Require(maxError<.015f,label+" finger pads follow the molded grip: "+maxError);
   }
   void Require(bool ok,string text){checks.Add((ok?"PASS ":"FAIL ")+text);if(!ok)failed=true;Debug.Log(checks[^1]);}
   IEnumerator Frames(int n,ValleyPlayer.Controls input){
@@ -83,7 +91,7 @@ namespace ValleyCamcorder
    player=FindAnyObjectByType<ValleyPlayer>();avatar=player.GetComponent<ValleyYunmi>();body=player.GetComponent<ValleyNajin>();
    if(!body){Require(false,"canonical Najin backend loaded");Finish();yield break;}
    Time.captureDeltaTime=.02f;
-   player.PlayTape(false);player.enabled=false;avatar.ThirdPerson=false;
+   player.PlayTape(false);player.enabled=false;avatar.ThirdPerson=false;body.ReviewStepSeconds=.02f;
    Require(avatar.DeformationJoints.Length==32&&player.hands.ArticulatedJoints==16,"32 body joints and both source 16-joint hands imported");
    for(int i=0;i<25;i++)yield return new WaitForFixedUpdate();
    var parked=FindAnyObjectByType<ValleyBicycle>();
@@ -105,6 +113,33 @@ namespace ValleyCamcorder
    player.Step(.02f,new ValleyPlayer.Controls{hand=true});yield return Frames(35,default);
    player.Warp(spawn,0,86);yield return Frames(4,default);Capture("01-standing-look-down");
    External("02-canonical-front");yield return Frames(3,default);
+   if(body.Face){
+    body.FaceReviewOverride=true;
+    var ids=Resources.LoadAll<Texture2D>("NazinFace").Where(t=>t.name.EndsWith("__eyes",StringComparison.Ordinal))
+     .Select(t=>t.name[..^6]).ToArray();
+    Require(ids.Length==18&&ids.All(body.Face.SetExpression),"All 18 expressions load with all three stamp layers");
+    foreach(var id in new[]{"neutral","panic","happy","angry","blink","neutral"})
+     Require(body.Face.SetExpression(id)&&body.Face.CurrentExpression==id,"Face stamp switches to "+id);
+    Require(body.Face.SetBlink(true)&&body.Face.IsBlinking&&body.Face.CurrentExpression=="neutral","Blink keeps the current expression");
+    body.Face.SetBlink(false);
+    Require(body.Face.SetSpeechMouth("talk")&&body.Face.RestoreExpressionMouth("neutral")
+     &&body.Face.CurrentExpression=="neutral","Mouth replacement preserves the expression");
+    body.Face.ClearFace();Require(body.Face.CurrentExpression=="clear","Face can clear all stamp layers");
+    avatar.ThirdPerson=true;player.Warp(spawn,0,0);yield return Frames(4,default);
+    foreach(var id in new[]{"neutral","panic","happy"}){
+     body.Face.SetExpression(id);
+     foreach(int angle in new[]{0,-30,30,-60,60,-90,90,180}){
+      var focus=body.Joints[2].position+Vector3.up*.025f;
+      var ray=Quaternion.AngleAxis(angle,Vector3.up)*player.transform.forward;
+      var camera=player.view.transform;
+      var at=focus+ray*.56f;
+      camera.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at));
+      Capture("face-"+id+"-"+angle);
+     }
+    }
+    body.Face.SetExpression("neutral");
+    body.FaceReviewOverride=false;avatar.ThirdPerson=false;
+   }else Require(false,"Face stamp controller bound to Najin");
    player.Warp(spawn,0,74);yield return Frames(22,new ValleyPlayer.Controls{move=Vector2.up});Capture("03-walk-feet");
    Require(body.LeftFootTravel>.02f||body.RightFootTravel>.02f,"walking moves the rendered source feet");
    player.Warp(spawn,0,74);yield return Frames(22,new ValleyPlayer.Controls{move=Vector2.up,run=true});Capture("04-run-feet");
@@ -133,23 +168,89 @@ namespace ValleyCamcorder
     var hip=player.view.WorldToViewportPoint(player.Equipment.VisibleMuzzle);
     Require(player.Equipment.Selected==slot&&!player.Equipment.Aiming&&hip.z>0&&hip.x>.525f,
      "Slot "+slot+" hip muzzle stays right of screen centre: "+hip);
+    if(slot!=2){
+     var rear=player.view.WorldToViewportPoint(player.Equipment.MainHand.Point);
+     var fore=player.Equipment.SupportHand;
+     Require(rear.z>.1f&&rear.x<1&&rear.x>hip.x+.025f&&fore.HasValue&&player.hands.CurrentLeft.ContactActive,
+      "Slot "+slot+" diagonal presentation: rear="+rear+" muzzle="+hip.x+" support="+fore.HasValue+" contact="+player.hands.CurrentLeft.ContactActive);
+    }
     Capture("12-weapon-slot-"+slot);
     player.Step(.02f,new ValleyPlayer.Controls{aim=true});
     yield return Frames(34,default);
     var aimed=player.view.WorldToViewportPoint(player.Equipment.VisibleMuzzle);
     Require(player.Equipment.Aiming&&Mathf.Abs(aimed.x-.5f)<.075f,
      "Slot "+slot+" presents centred sights only while aiming: "+aimed);
+    var rearSight=player.view.WorldToViewportPoint(player.Equipment.RearSight);
+    var frontSight=player.view.WorldToViewportPoint(player.Equipment.FrontSight);
+    Require(rearSight.z>0&&frontSight.z>rearSight.z&&Vector2.Distance(rearSight,frontSight)<.005f,
+     "Slot "+slot+" rear and front sight points align from the camera: "+rearSight+" / "+frontSight);
     var gripError=Vector3.Distance(player.hands.CurrentRight.PalmContact,player.Equipment.MainHand.Point);
     Require(gripError<.035f,"Slot "+slot+" rear grip stays within 35 mm of its palm: "+gripError);
+    CheckPads(player.hands.CurrentRight,player.Equipment.FingerTargets(false),"Slot "+slot+" rear");
+    CheckPads(player.hands.CurrentLeft,player.Equipment.FingerTargets(true),"Slot "+slot+" front");
     Capture("12-weapon-aim-"+slot);
     player.Step(.02f,new ValleyPlayer.Controls{aim=true});
     yield return Frames(25,default);
+    if(slot==2){
+     player.Equipment.Reload();
+     for(int frame=0;frame<155;frame++){
+      player.Step(.02f,default);yield return null;
+      if(frame==31 || frame==85 || frame==113){
+       var cartridgePads=player.Equipment.FingerTargets(true);
+       var hand=player.hands.CurrentLeft;
+       float maxError=0;
+       if(cartridgePads!=null)for(int digit=0;digit<5;digit++)
+        maxError=Mathf.Max(maxError,Vector3.Distance(hand.DigitPad(digit),cartridgePads[digit]));
+       Require(player.Equipment.PistolCartridgeGrip>.9f&&cartridgePads!=null&&maxError<.045f,
+        "Pistol cartridge stays against the support fingers at frame "+frame+": "+maxError);
+       Capture("12-pistol-cartridge-"+frame);
+      }
+     }
+    }
    }
-   ValleyFixture chair=null,item=null;
+   var equipment=player.Equipment;
+   foreach(int slot in new[]{2,1,3}){
+    equipment.Select(slot);
+    yield return Frames(65,default);
+    foreach(bool third in new[]{false,true}){
+     avatar.ThirdPerson=third;
+     if(slot==1){
+      int beforeShot=equipment.Ammo;
+      player.Step(.02f,new ValleyPlayer.Controls{trigger=true,triggerHeld=true});
+      yield return Frames(60,default);
+      Require(equipment.Ammo==beforeShot-1,"Rifle has one open slot before reload");
+     }
+    equipment.Replenish();
+    equipment.ReviewInsertionRetry=true;
+    equipment.Reload();
+    bool retried=false;
+    for(int frame=0;frame<195&&equipment.Busy;frame++){
+     player.Step(.02f,default);yield return null;
+     if(equipment.RetryOffset>.5f&&!retried){
+      retried=true;
+      Capture("12-slot-"+slot+"-retry-"+(third?"third":"first"));
+     }
+    }
+     Require(retried&&!equipment.Busy&&equipment.Ammo==equipment.Capacity,
+      "Slot "+slot+" recovers from an insertion retry in "+(third?"third":"first")+" person");
+    }
+   }
+   equipment.ReviewInsertionRetry=null;
+   avatar.ThirdPerson=true;
+   yield return Frames(4,default);
+   var torsoOnScreen=player.view.WorldToViewportPoint(body.Joints[1].position);
+   Require(torsoOnScreen.z>0&&torsoOnScreen.x>.53f&&torsoOnScreen.x<.75f,"Third-person camera frames Najin slightly to the right");
+   Require(equipment.Visible&&body.ThirdPersonView&&body.ThirdPersonReticleOffset.magnitude<.45f,
+    "Equipped third-person view projects the aim inside the camcorder frame");
+   Capture("12-najin-third-person-right");
+   avatar.ThirdPerson=false;
+   ValleyFixture chair=null,item=null,tumbler=null,plate=null;
    var doors=new List<ValleyFixture>();
    foreach(var f in FindObjectsByType<ValleyFixture>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
     if(!chair&&f.kind=="chair")chair=f;
-    if(!item&&f.CanPickup&&f.small)item=f;
+    if(f.CanPickup&&f.kind=="bowl")item=f;
+    if(!tumbler&&f.CanPickup&&f.kind=="tumbler")tumbler=f;
+    if(!plate&&f.CanPickup&&f.kind=="plate")plate=f;
     if(f.kind=="door"&&f.CanUse&&!f.IsLocked)doors.Add(f);
    }
    if(chair){
@@ -163,10 +264,26 @@ namespace ValleyCamcorder
     Require(body.RightContact,"map item interaction displays a source hand");
     yield return Frames(35,default);Capture("16-carried-item");
     CheckContactArmBounds();
-    int carriedVisible=VisibleHand(player.hands.CurrentRight);samples.Add("carried hand visible vertices="+carriedVisible);
+    int carriedVisible=VisibleHand(player.hands.CurrentRight);samples.Add("carried hand visible vertices="+carriedVisible+" "+item.kind+" pad contacts="+player.hands.CurrentRight.FixtureContactCount);
+    if(item.RimGrip){
+     Require(player.hands.CurrentRight.FixtureContactCount>=2,"Dish grip contacts multiple points on its rim");
+     Require(player.hands.CurrentRight.FixturePenetration<=.003f,"Dish stays outside the finger segments: "+player.hands.CurrentRight.FixturePenetration);
+    }
     Require(carriedVisible>30,"source hand skin is visible while carrying a map item");
     player.Step(.02f,new ValleyPlayer.Controls{toss=true});yield return Frames(40,default);
    }else Require(false,"portable map item available");
+   foreach(var dish in new[]{tumbler,plate}){
+    if(!dish){Require(false,"Portable dish available for grip review");continue;}
+    player.Warp(dish.transform.position-player.transform.forward*.45f,0,35);
+    player.SendMessage("BeginPickup",dish);
+    yield return Frames(48,default);
+    var contact=player.hands.CurrentRight;
+    Require(player.Held==dish&&contact.FixtureContactCount>=2,
+     dish.kind+" has multiple finger pad contacts: "+contact.FixtureContactCount);
+    Require(contact.FixturePenetration<=.003f,dish.kind+" stays outside the finger segments: "+contact.FixturePenetration);
+    Capture("16-"+dish.kind+"-grip");
+    player.Step(.02f,new ValleyPlayer.Controls{toss=true});yield return Frames(40,default);
+   }
    bool doorContact=false,retained=false;
    if(player.Held==null){
     player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(55,default);
@@ -194,7 +311,7 @@ namespace ValleyCamcorder
    }
    Require(doorContact,"E on a map door drives the visible contact hand");
    Require(retained,"Right hand retains the long launcher while the left hand opens the door");
-   var attendant=player.SetAnimationDemo(true);
+   var attendant=player.SetAnimationDemo(true,true);
    Require(attendant&&attendant.BoneCount==18,"Practice attendant has an 18-joint skin");
    if(attendant){
     var before=attendant.Position;
@@ -203,9 +320,39 @@ namespace ValleyCamcorder
      player.Step(.02f,default);yield return null;
      travel=Mathf.Max(travel,Vector3.Distance(before,attendant.Position));
     }
-    Require(travel>=.14f,"Practice attendant walks along the authored route: "+travel);
+    Require(travel>=.14f,"Practice attendant chooses a destination and walks: "+travel);
+    var lane=attendant.Position;
+    var block=GameObject.CreatePrimitive(PrimitiveType.Cube);
+    block.transform.position=lane+new Vector3(.85f,.6f,0);
+    block.transform.localScale=new Vector3(.35f,1.25f,.55f);
+    Physics.SyncTransforms();
+    float detour=0;
+    for(int i=0;i<100;i++){
+     yield return null;
+     detour=Mathf.Max(detour,Mathf.Abs(attendant.Position.z-lane.z));
+    }
+    Require(detour>.20f,"Attendant steers around a new obstacle: "+detour);
+    Destroy(block);
+    var hips=attendant.Pelvis.position;
+    attendant.ReactToImpact(hips,Vector3.back,7);
+    Require(!attendant.Fallen&&attendant.ImpactBlend>.25f,"Light impact plays a flinch without falling");
+    yield return null;
+    hips=attendant.Pelvis.position;
+    attendant.ReactToImpact(hips,Vector3.back,19);
+    Require(attendant.Fallen&&Vector3.Distance(hips,attendant.Pelvis.position)<.025f,
+     "Strong impact hands off the same pose to a jointed ragdoll");
+    for(int i=0;i<28;i++)yield return new WaitForFixedUpdate();
+    Require(attendant.Fallen&&Vector3.Distance(hips,attendant.Pelvis.position)>.20f,"NPC physics moves the skinned pelvis after impact");
+    var position=attendant.Pelvis.position;
+    player.view.transform.position=position+new Vector3(-2.7f,1.8f,2.2f);
+    player.view.transform.LookAt(position);
+    Capture("20-npc-ragdoll");
     player.SetAnimationDemo(false);
    }
+   for(int i=0;i<55;i++)player.sound.CycleBreath(.07f,1);
+   var breath=player.sound.transform.Find("Najin breathing").GetComponent<AudioSource>();
+   Require(player.sound.BreathBank=="runBreathHard"&&breath.pitch>1.2f&&breath.GetComponent<AudioHighPassFilter>(),
+    "Player exertion uses the Najin breathing channel and tone");
    var bike=FindAnyObjectByType<ValleyBicycle>();
    if(bike){
     player.Warp(bike.transform.position+bike.Right*.78f,0,0);yield return Frames(3,default);
@@ -213,6 +360,15 @@ namespace ValleyCamcorder
     Capture("18-existing-bicycle-contact");
     Require(player.Bicycle==bike&&body.Pose=="cycling","existing bicycle mount uses the canonical body");
     if(player.Bicycle==bike){
+     Require(body.FallSurfaces().Any(r=>r.sharedMaterial.HasProperty("_DirectionalShade")
+      && r.sharedMaterial.GetFloat("_DirectionalShade")>.5f),"Najin uses directional body shading");
+     bike.Body.linearVelocity=bike.Forward*5;
+     for(int i=0;i<18&&player.Bicycle==bike;i++){
+      player.Step(.02f,new ValleyPlayer.Controls{move=new Vector2(.8f,0)});
+      yield return new WaitForFixedUpdate();
+     }
+     Require(player.Bicycle==bike&&Vector3.Dot(bike.transform.up,Vector3.up)>.86f,
+      "Rider stays upright through a moving turn");
      var headBefore=body.Joints[2].position;
      bike.Eject(4,"play review");
      var fall=player.BicycleFall;
@@ -221,9 +377,53 @@ namespace ValleyCamcorder
      Require(fall&&fall.GetComponentsInChildren<SkinnedMeshRenderer>().Length>0,
       "Ejected rider keeps the Najin skin on physics joints");
      for(int i=0;i<16;i++){player.Step(.02f,default);yield return null;}
-     if(fall)Capture("19-skinned-ragdoll");
+     if(fall){
+      var start=fall.Hips.position;
+      for(int i=0;i<42;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+      Require(!fall.CanRecover&&fall.LargestImpact>0,"Rider contacts the road while still in ragdoll");
+      Require(Vector3.Distance(start,fall.Hips.position)>.55f,"Rider retains momentum after separating from bicycle");
+      Capture("19-skinned-ragdoll");
+      Require(!fall.CanRecover,"Ragdoll remains physical during its initial tumble");
+      for(int i=0;i<620&&player.BicycleFall;i++){
+       player.Step(.02f,default);
+       yield return new WaitForFixedUpdate();
+      }
+     }
     }
    }
+   if(!player.BicycleFall&&player.Health>25){
+    player.Warp(spawn,0,0);yield return Frames(5,default);
+    var beforeBlast=body.Joints[0].position;
+    var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+    wall.transform.localScale=new Vector3(4,3,.30f);
+    wall.transform.position=player.transform.position+Vector3.forward*3.7f+Vector3.up;
+    var nearWall=wall.transform.position.z-.15f;
+    player.HitByBlast(player.transform.position-player.transform.forward,.30f);
+    var blastFall=player.BicycleFall;
+    Require(blastFall&&Vector3.Distance(beforeBlast,blastFall.Hips.position)<.04f,
+     "On-foot blast starts ragdoll in the current pose");
+    if(blastFall){
+     for(int i=0;i<36;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+     Require(blastFall&&Vector3.Distance(beforeBlast,blastFall.Hips.position)>1,
+      "On-foot blast carries the physical body away");
+     float throughWall=0;
+     var probe=new Mesh();
+     var surfaces=blastFall.GetComponentsInChildren<SkinnedMeshRenderer>();
+     for(int i=0;i<40;i++){
+      player.Step(.02f,default);yield return new WaitForFixedUpdate();
+      if(i%5!=0)continue;
+      foreach(var surface in surfaces){
+       surface.BakeMesh(probe);
+       foreach(var vertex in probe.vertices)
+        throughWall=Mathf.Max(throughWall,surface.transform.TransformPoint(vertex).z-nearWall);
+      }
+     }
+     Require(throughWall<.07f,"Skinned ragdoll stays on the impact side of the wall: "+throughWall);
+     Destroy(probe);
+     Capture("21-blast-ragdoll");
+    }
+    Destroy(wall);
+   }else Require(false,"Player recovers from bike fall for on-foot blast review");
    File.WriteAllText(Path.Combine(folder,"samples.txt"),string.Join("\n",samples));
    Finish();
   }

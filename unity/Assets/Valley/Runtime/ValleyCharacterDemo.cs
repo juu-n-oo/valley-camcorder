@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.IO.Compression;
 using UnityEngine;
 using Object=UnityEngine.Object;
@@ -79,9 +80,162 @@ namespace ValleyCamcorder
             return node;
         }
 
+        CapsuleCollider patrolCollider;
+        SkinnedMeshRenderer skin;
+        Vector3 home,patrolVelocity,impactDirection;
+        Rigidbody[] physicalBones;
+        float gait,flinch;
+        int destination;
+        bool patrol;
+        internal bool Fallen=>physicalBones!=null;
+        internal float ImpactBlend=>flinch;
+        internal Transform Pelvis=>joints[1];
+
+        internal void BeginPatrol()
+        {
+            if(patrol)return;
+            patrol=true;
+            Present(0);
+            home=body.position;
+            skin=body.GetComponent<SkinnedMeshRenderer>();
+            patrolCollider=body.gameObject.AddComponent<CapsuleCollider>();
+            patrolCollider.center=Vector3.up*.86f;
+            patrolCollider.height=1.72f;
+            patrolCollider.radius=.23f;
+            cargo.gameObject.SetActive(false);
+        }
+
+        bool ClearStep(Vector3 at,Vector3 direction,float distance,out float floor)
+        {
+            floor=at.y;
+            // This patrol stays on the practice lane. Probe torso clearance and
+            // ground at the prospective foot position before taking each step.
+            if(Physics.SphereCast(at+Vector3.up*.74f,.26f,direction,out _,distance,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+            if(!Physics.Raycast(at+direction*distance+Vector3.up*.55f,Vector3.down,out var hit,1.12f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.62f)return false;
+            floor=hit.point.y;
+            return Mathf.Abs(floor-at.y)<.35f;
+        }
+
+        static readonly float[] AvoidanceAngles={0,38,-38,75,-75};
+        void AdvancePatrol(float dt)
+        {
+            var at=body.position;
+            var goal=home+Vector3.right*(destination==0?6.5f:0);
+            var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
+            if(offset.magnitude<.42f)destination=1-destination;
+            var desired=Vector3.zero;
+            if(offset.sqrMagnitude>.18f)
+                foreach(var angle in AvoidanceAngles)
+                {
+                    var direction=Quaternion.AngleAxis(angle,Vector3.up)*offset.normalized;
+                    if(!ClearStep(at,direction,.56f,out _))continue;
+                    desired=direction*(1.38f*(1-.70f*flinch));
+                    break;
+                }
+            patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*4.5f);
+            float speed=patrolVelocity.magnitude;
+            if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor))
+            {
+                at+=patrolVelocity*dt;
+                at.y=Mathf.MoveTowards(at.y,floor,dt*2.3f);
+                body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,
+                    Quaternion.LookRotation(patrolVelocity),dt*480));
+            }
+            else if(speed>.025f)patrolVelocity=Vector3.zero;
+            speed=patrolVelocity.magnitude;
+            int previous=(int)gait;
+            gait=Mathf.Repeat(gait+speed*dt*22,25);
+            if(speed>.18f && ((previous<12&&(int)gait>=12)||(int)gait<previous))
+                audio.DemoFoot("outdoorStone",false,at);
+            int a=49+(int)gait,b=a<73?a+1:49;
+            int stride=(2+joints.Length)*PoseWidth;
+            float move=Mathf.Clamp01(speed/1.18f);
+            for(int i=0;i<joints.Length;i++)
+            {
+                int address=(i+2)*PoseWidth;
+                var position=Vector3.Lerp(Point(poses,a*stride+address),Point(poses,b*stride+address),gait%1);
+                var rotation=Quaternion.Slerp(Turn(poses,a*stride+address),Turn(poses,b*stride+address),gait%1);
+                joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move),
+                    Quaternion.Slerp(Turn(poses,address),rotation,move));
+            }
+            flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
+            var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
+            if(leanAxis.sqrMagnitude>.001f)
+                joints[2].localRotation=Quaternion.AngleAxis(flinch*18,leanAxis)*joints[2].localRotation;
+        }
+
+        internal void ReactToImpact(Vector3 point,Vector3 direction,float strength)
+        {
+            if(!patrol||Fallen)return;
+            if(strength<13)
+            {
+                impactDirection=direction.normalized;
+                flinch=Mathf.Max(flinch,Mathf.Clamp01(strength/13));
+                return;
+            }
+            Fall(point,direction.normalized*Mathf.Min(strength*.12f,4));
+        }
+
+        void Fall(Vector3 point,Vector3 impulse)
+        {
+            patrolCollider.enabled=false;
+            physicalBones=new Rigidbody[joints.Length];
+            var anchors=new Vector3[joints.Length];
+            for(int i=0;i<joints.Length;i++)anchors[i]=joints[i].position;
+            // Leave the rendered pose intact and bind each visible joint to its
+            // corresponding physical segment at that joint's current transform.
+            int[] segments={1,2,3,4,5,6,7,9,10,12,13,15,16};
+            var colliders=new List<Collider>();
+            Rigidbody closest=null;
+            float distance=float.PositiveInfinity;
+            foreach(int i in segments)
+            {
+                Vector3 end=anchors[i]+Vector3.up*.18f;
+                for(int j=i+1;j<joints.Length;j++)
+                    if(recipe.bones[j].parent==i){end=anchors[j];break;}
+                var delta=end-anchors[i];
+                var node=new GameObject(recipe.bones[i].name+" physics").transform;
+                node.SetParent(transform,true);
+                node.SetPositionAndRotation((anchors[i]+end)*.5f,Quaternion.FromToRotation(Vector3.up,delta.normalized));
+                float radius=i<=5?.105f:i is 9 or 10 or 15 or 16?.065f:.047f;
+                var capsule=node.gameObject.AddComponent<CapsuleCollider>();
+                capsule.radius=radius;capsule.height=Mathf.Max(2*radius,delta.magnitude+radius);
+                foreach(var other in colliders)Physics.IgnoreCollision(capsule,other);
+                colliders.Add(capsule);
+                var rigid=node.gameObject.AddComponent<Rigidbody>();
+                rigid.mass=i<=3?7f:2f;rigid.linearDamping=.16f;rigid.angularDamping=1.5f;
+                rigid.interpolation=RigidbodyInterpolation.Interpolate;
+                rigid.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+                rigid.linearVelocity=patrolVelocity;
+                physicalBones[i]=rigid;
+                if((point-node.position).sqrMagnitude<distance){distance=(point-node.position).sqrMagnitude;closest=rigid;}
+                int parent=recipe.bones[i].parent;
+                if(parent>=0&&physicalBones[parent]){
+                    var joint=node.gameObject.AddComponent<CharacterJoint>();
+                    joint.connectedBody=physicalBones[parent];
+                    joint.anchor=node.InverseTransformPoint(anchors[i]);
+                    joint.autoConfigureConnectedAnchor=false;
+                    joint.connectedAnchor=joint.connectedBody.transform.InverseTransformPoint(anchors[i]);
+                    joint.lowTwistLimit=new SoftJointLimit{limit=-22};
+                    joint.highTwistLimit=new SoftJointLimit{limit=22};
+                    joint.swing1Limit=new SoftJointLimit{limit=55};
+                    joint.swing2Limit=new SoftJointLimit{limit=35};
+                    joint.enableProjection=true;
+                }
+            }
+            foreach(int i in segments)joints[i].SetParent(physicalBones[i].transform,true);
+            skin.rootBone=transform;
+            skin.localBounds=new Bounds(transform.InverseTransformPoint(body.position),Vector3.one*20);
+            skin.updateWhenOffscreen=true;
+            closest.AddForceAtPosition(impulse,point,ForceMode.VelocityChange);
+        }
+
         void Update()
         {
-            if(recipe==null)return;
+            if(recipe==null||Fallen)return;
+            if(patrol){AdvancePatrol(Mathf.Min(.05f,Time.deltaTime));return;}
             elapsed=Mathf.Repeat(elapsed+Time.deltaTime,recipe.frames/(float)recipe.rate);
             var frame=elapsed*recipe.rate;
             Present(frame);

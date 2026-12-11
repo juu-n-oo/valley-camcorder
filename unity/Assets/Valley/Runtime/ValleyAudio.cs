@@ -43,7 +43,13 @@ namespace ValleyCamcorder
                 clips.Add(clip);
             }
             steps=gameObject.AddComponent<AudioSource>();
-            breath=gameObject.AddComponent<AudioSource>();
+            breath=Source("Najin breathing");
+            var breathRumble=breath.gameObject.AddComponent<AudioHighPassFilter>();
+            breathRumble.cutoffFrequency=175;
+            breathRumble.highpassResonanceQ=.72f;
+            var breathHiss=breath.gameObject.AddComponent<AudioLowPassFilter>();
+            breathHiss.cutoffFrequency=7800;
+            breathHiss.lowpassResonanceQ=.75f;
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyEffects")) effects[clip.name]=clip;
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyFixtureAudio"))
             {
@@ -260,6 +266,8 @@ namespace ValleyCamcorder
             return loop;
         }
 
+        internal static float StepDistance(bool running,bool stairs)=>(running?.96f:.79f)*(stairs?.79f:1);
+
         public void Move(float travelled,float rise,bool running,bool grounded,bool wet,RaycastHit floor,string groundBank)
         {
             var dt=Time.deltaTime;
@@ -280,8 +288,7 @@ namespace ValleyCamcorder
                     }
                 }
                 else brushDistance=0;
-                var stride=running ? .96f : .79f;
-                if (marker && marker.stair) stride*=.79f;
+                var stride=StepDistance(running,marker&&marker.stair);
                 if (distance>=stride)
                 {
                     distance-=stride;
@@ -344,7 +351,7 @@ namespace ValleyCamcorder
             var clip=clips[UnityEngine.Random.Range(0,clips.Count)];
             if (clips.Count>1 && clip==previous) clip=clips[(clips.IndexOf(clip)+1)%clips.Count];
             previous=clip;
-            source.pitch=source==breath?pitch*1.12f:pitch;
+            source.pitch=source==breath?pitch*1.25f:pitch;
             source.PlayOneShot(clip,volume);
             return clip.length/source.pitch;
         }

@@ -152,6 +152,10 @@ namespace ValleyCamcorder
                 }
                 retention=.30f;
             }
+            else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
+            {
+                attendant.ReactToImpact(hit.point,aim,speed*energy);retention=.28f;
+            }
             else if(hit.collider.GetComponentInParent<ValleyBicyclePart>() is ValleyBicyclePart bicyclePart)
             {
                 bicyclePart.Hit(energy*Mathf.Clamp(speed/14,.3f,2)*24,hit.point,velocity*.17f);

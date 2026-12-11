@@ -81,8 +81,14 @@ namespace ValleyCamcorder
         {
             if(BicycleFall)return;
             FireDamage(Mathf.Clamp(Mathf.RoundToInt((strength-2)*2),1,28));
+            BeginPhysicalFall(bike,velocity,cause);
+        }
+        void BeginPhysicalFall(ValleyBicycle bike,Vector3 velocity,string cause)
+        {
+            if(!bike)bicycleWasDrawn=toyDrawn;
             Bicycle=null;body.enabled=false;InterruptInteraction();SetDrawn(false,false);
-            var root=new GameObject("Physical rider ejected: "+cause);
+            Equipment.StowImmediately();
+            var root=new GameObject("Najin physical fall: "+cause);
             BicycleFall=root.AddComponent<ValleyRiderRagdoll>();BicycleFall.Begin(this,bike,velocity);
             hands.left.frame.gameObject.SetActive(false);hands.right.frame.gameObject.SetActive(false);
             hands.left.upper.gameObject.SetActive(false);hands.right.upper.gameObject.SetActive(false);
@@ -102,8 +108,8 @@ namespace ValleyCamcorder
             view.transform.position=Vector3.Lerp(view.transform.position,focus+cameraOffset,1-Mathf.Exp(-dt*8));
             var look=focus-view.transform.position;
             if(look.sqrMagnitude>.001f)view.transform.rotation=Quaternion.LookRotation(look);
-            Prompt="";Location="FALLEN FROM BICYCLE";
-            if(fall.Age<3.2f||fall.Age<7&&fall.Hips.linearVelocity.magnitude>1.1f)return true;
+            Prompt="";Location="FALLEN";
+            if(!fall.CanRecover)return true;
             var at=fall.Hips.position;
             if(Health<=0)
             {

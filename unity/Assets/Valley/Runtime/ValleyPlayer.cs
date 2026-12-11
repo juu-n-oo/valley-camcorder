@@ -17,6 +17,7 @@ namespace ValleyCamcorder
 
         public ValleyWorld world;
         public Camera view;
+        internal float GaitStepDistance { get; private set; }=.79f;
         public ValleyHands hands;
         public ValleyAudio sound;
         public GameObject toy;
@@ -257,7 +258,7 @@ namespace ValleyCamcorder
                     siteReturn=transform.position; siteYaw=yaw; sitePitch=pitch;
                     foreach(var target in targets)target.ResetMark();
                     Warp(ValleyManifest.Point(world.Map.rangeSpawn),0,2.4f);
-                    SetAnimationDemo(true);
+                    SetAnimationDemo(true,!animationTest);
                     rangeStart=life;
                     rangeEnd=0;
                 }
@@ -505,10 +506,12 @@ namespace ValleyCamcorder
             }
             RiverMovement(dt,now,now-last,travel,wet,wasSwimming,run,!wasGrounded && body.isGrounded);
             last=now;
-            gait+=travel*(run ? 7 : 5.5f);
+            var surface=floor.collider?floor.collider.GetComponent<ValleySurface>():null;
+            GaitStepDistance=ValleyAudio.StepDistance(run,surface&&surface.stair);
+            gait+=travel*(canonical?Mathf.PI/GaitStepDistance:run?7:5.5f);
             stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-(body.height>1.5f?.22f:canonical?.21f:.30f),1-Mathf.Exp(-dt*11));
             var bob=Swimming ? Mathf.Sin(swimPhase+.42f)*(.016f+Mathf.Clamp01(travel/dt/2.4f)*.028f) :
-                body.isGrounded && travel>.004f ? Mathf.Sin(gait)*Mathf.Min(.024f,travel*.22f)*(wet ? .49f : 1) : 0;
+                body.isGrounded && travel>.004f ? Mathf.Sin(gait*(canonical?2:1))*Mathf.Min(.016f,travel*.15f)*(wet ? .49f : 1) : 0;
             view.transform.localPosition=canonical&&Prone?new Vector3(0,.53f+bob,.60f):new Vector3(0,stance+bob,canonical?.20f*Mathf.InverseLerp(35,75,pitch):0);
             UpdateBreath(dt);
             if(now.y < -27) Damage(100);
@@ -599,10 +602,13 @@ namespace ValleyCamcorder
         }
 
         internal void FireDamage(int points) => Damage(points);
-        internal ValleyCharacterDemo SetAnimationDemo(bool present)
+        internal ValleyCharacterDemo SetAnimationDemo(bool present,bool autonomous=false)
         {
             if(present && !characterDemo) characterDemo=Facilities.CreateAnimationDemo();
-            if(characterDemo) characterDemo.gameObject.SetActive(present);
+            if(characterDemo){
+                characterDemo.gameObject.SetActive(present);
+                if(present && autonomous)characterDemo.BeginPatrol();
+            }
             return characterDemo;
         }
 
