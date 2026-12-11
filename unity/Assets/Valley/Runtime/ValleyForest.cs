@@ -1,63 +1,150 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+
 namespace ValleyCamcorder
 {
- public sealed class ValleyForest:MonoBehaviour
- {
-  public ValleyWorld world;
-  public Mesh[] nearMeshes,farMeshes;
-  public int[] nearVariants,farVariants;
-  public Material bark,leaves;
-  Material nearLeaves;
-  ValleyManifest.Tree[] recipe;
-  Matrix4x4[] trees;Matrix4x4[][] visible;
-  readonly int[] counts=new int[6];readonly Plane[] planes=new Plane[6];
-  internal static float DetailFactor=1;
-  public int VisibleNear {get;private set;}
-  public int VisibleFar {get;private set;}
-  void OnEnable()=>RenderPipelineManager.beginCameraRendering+=Render;
-  void OnDisable()=>RenderPipelineManager.beginCameraRendering-=Render;
-  void Start(){
-   if(!world||world.Map.forestTrees==null)return;
-   bark=new Material(bark){enableInstancing=true};leaves=new Material(leaves){enableInstancing=true};
-   nearLeaves=new Material(leaves){name="Individual folded leaves",enableInstancing=true};nearLeaves.SetFloat("_Kind",51);
-  }
-  void Render(ScriptableRenderContext context,Camera camera){
-   if(!camera||!world||world.OuterTrees==null||world.Map.forestTrees==null||!nearLeaves)return;
-   if(trees==null){
-    var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
-    recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
-    Array.Copy(main,recipe,main.Length);Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
-    trees=new Matrix4x4[recipe.Length];visible=new Matrix4x4[6][];
-    for(int i=0;i<6;i++)visible[i]=new Matrix4x4[recipe.Length];
-    for(int i=0;i<trees.Length;i++){
-     var t=recipe[i];trees[i]=Matrix4x4.TRS(new Vector3(t.x,t.y-.035f,-t.z),ValleyManifest.Turn(t.angle),new Vector3(t.height*t.width,t.height,t.height*t.width));
+    public sealed class ValleyForest : MonoBehaviour
+    {
+        public ValleyWorld world;
+        public Mesh[] nearMeshes,farMeshes;
+        public int[] nearVariants,farVariants;
+        public Material bark,leaves;
+
+        const int Variants=3, Near=0, Middle=3, Far=6;
+        readonly struct Draw
+        {
+            public readonly Mesh mesh;
+            public readonly Material material;
+            public readonly int group;
+            public Draw(Mesh mesh,Material material,int group)
+            {
+                this.mesh=mesh;this.material=material;this.group=group;
+            }
+        }
+
+        Material nearLeaves,nearTwigs;
+        Draw[] draws;
+        ValleyManifest.Tree[] recipe;
+        Matrix4x4[] trees;
+        Matrix4x4[][] visible;
+        readonly int[] counts=new int[9];
+        readonly Plane[] planes=new Plane[6];
+        internal static float DetailFactor=1;
+        internal bool NewCanopy { get; private set; }
+        public int VisibleNear { get; private set; }
+        public int VisibleFar { get; private set; }
+
+        void OnEnable()=>RenderPipelineManager.beginCameraRendering+=Render;
+        void OnDisable()=>RenderPipelineManager.beginCameraRendering-=Render;
+
+        void Start()
+        {
+            if(!world||world.Map.forestTrees==null)return;
+            bark=new Material(bark){enableInstancing=true};
+            leaves=new Material(leaves){enableInstancing=true};
+            nearLeaves=new Material(leaves){name="Near broadleaf foliage"};
+            nearTwigs=new Material(bark){name="Flexible near broadleaf twigs"};
+            var canopy=Resources.LoadAll<Mesh>("HwayangNearCanopy");
+            NewCanopy=canopy.Length==9;
+            nearLeaves.SetFloat("_Kind",NewCanopy?52:51);
+            nearTwigs.SetFloat("_Kind",54);
+
+            var batches=new List<Draw>();
+            for(int i=0;i<nearMeshes.Length;i++)
+            {
+                bool wood=nearMeshes[i].name.EndsWith("-3",StringComparison.Ordinal);
+                if(wood||!NewCanopy)batches.Add(new Draw(nearMeshes[i],wood?bark:nearLeaves,Near+nearVariants[i]));
+            }
+            for(int i=0;i<farMeshes.Length;i++)
+            {
+                bool wood=farMeshes[i].name.EndsWith("-3",StringComparison.Ordinal);
+                batches.Add(new Draw(farMeshes[i],wood?bark:leaves,Far+farVariants[i]));
+                if(wood&&NewCanopy)batches.Add(new Draw(farMeshes[i],bark,Middle+farVariants[i]));
+            }
+            foreach(var mesh in canopy)
+            {
+                if(!NewCanopy)break;
+                int id=int.Parse(mesh.name.Split('-')[1]);
+                var material=id>=3&&id<6?nearTwigs:nearLeaves;
+                batches.Add(new Draw(mesh,material,(id<6?Near:Middle)+id%Variants));
+            }
+            draws=batches.ToArray();
+        }
+
+        void PrepareInstances()
+        {
+            var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
+            recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
+            Array.Copy(main,recipe,main.Length);
+            Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
+            trees=new Matrix4x4[recipe.Length];
+            visible=new Matrix4x4[counts.Length][];
+            for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[recipe.Length];
+            for(int i=0;i<trees.Length;i++)
+            {
+                var tree=recipe[i];
+                trees[i]=Matrix4x4.TRS(new Vector3(tree.x,tree.y-.035f,-tree.z),ValleyManifest.Turn(tree.angle),
+                    new Vector3(tree.height*tree.width,tree.height,tree.height*tree.width));
+            }
+        }
+
+        void Render(ScriptableRenderContext context,Camera camera)
+        {
+            if(!camera||!world||world.OuterTrees==null||draws==null)return;
+            if(trees==null)PrepareInstances();
+            GeometryUtility.CalculateFrustumPlanes(camera,planes);
+            Array.Clear(counts,0,counts.Length);
+            var eye=camera.transform.position;
+            float altitude=Mathf.InverseLerp(55,430,eye.y);
+            float maxDistance=Mathf.Lerp(420*DetailFactor,1250,altitude);
+            float nearDistance=(NewCanopy?27:48)*DetailFactor;
+            float middleDistance=64*DetailFactor;
+            for(int i=0;i<trees.Length;i++)
+            {
+                var tree=recipe[i];
+                var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
+                var delta=crown-eye;
+                if(delta.x*delta.x+delta.z*delta.z>maxDistance*maxDistance)continue;
+                bool inside=true;
+                for(int j=0;j<planes.Length;j++)
+                {
+                    if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.64f)continue;
+                    inside=false;
+                    break;
+                }
+                if(!inside)continue;
+                float distance=delta.sqrMagnitude;
+                int lod=distance<nearDistance*nearDistance?Near:
+                    NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
+                int group=lod+tree.variant;
+                visible[group][counts[group]++]=trees[i];
+            }
+
+            VisibleNear=counts[0]+counts[1]+counts[2];
+            VisibleFar=counts[3]+counts[4]+counts[5]+counts[6]+counts[7]+counts[8];
+            foreach(var draw in draws)
+            {
+                int count=counts[draw.group];
+                if(count==0)continue;
+                var parameters=new RenderParams(draw.material)
+                {
+                    camera=camera,receiveShadows=true,
+                    shadowCastingMode=draw.group<Middle?ShadowCastingMode.On:ShadowCastingMode.Off,
+                    worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))
+                };
+                for(int offset=0;offset<count;offset+=1023)
+                    Graphics.RenderMeshInstanced(parameters,draw.mesh,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
+            }
+        }
+
+        void OnDestroy()
+        {
+            if(nearLeaves)Destroy(nearLeaves);
+            if(nearTwigs)Destroy(nearTwigs);
+            if(bark)Destroy(bark);
+            if(leaves)Destroy(leaves);
+        }
     }
-   }
-   GeometryUtility.CalculateFrustumPlanes(camera,planes);Array.Clear(counts,0,6);
-   var eye=camera.transform.position;
-   // The high map camera sees both banks and uses the distant canopy meshes.
-   var maxDistance=Mathf.Lerp(420*DetailFactor,1250,Mathf.InverseLerp(55,430,eye.y));
-   var detailDistance=48*DetailFactor;
-   for(int i=0;i<trees.Length;i++){
-    var t=recipe[i];var p=new Vector3(t.x,t.y+t.height*.53f,-t.z);var dx=p.x-eye.x;var dz=p.z-eye.z;var d=dx*dx+dz*dz;
-    if(d>maxDistance*maxDistance)continue;float radius=t.height*.64f;bool inside=true;
-    for(int j=0;j<6;j++)if(planes[j].GetDistanceToPoint(p)<-radius){inside=false;break;}
-    if(!inside)continue;int g=(d+(p.y-eye.y)*(p.y-eye.y)<detailDistance*detailDistance?0:3)+t.variant;visible[g][counts[g]++]=trees[i];
-   }
-   VisibleNear=counts[0]+counts[1]+counts[2];VisibleFar=counts[3]+counts[4]+counts[5];
-   for(int lod=0;lod<2;lod++){
-    var meshes=lod==0?nearMeshes:farMeshes;var variants=lod==0?nearVariants:farVariants;
-    for(int m=0;m<meshes.Length;m++){
-     int g=lod*3+variants[m],n=counts[g];if(n==0)continue;
-     var style=int.Parse(meshes[m].name.Split('-')[2]);var mat=style==3?bark:lod==0?nearLeaves:leaves;
-     var rp=new RenderParams(mat){camera=camera,shadowCastingMode=lod==0?ShadowCastingMode.On:ShadowCastingMode.Off,
-      receiveShadows=true,worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))};
-     for(int offset=0;offset<n;offset+=1023)Graphics.RenderMeshInstanced(rp,meshes[m],0,visible[g],Mathf.Min(1023,n-offset),offset);
-    }
-   }
-  }
-  void OnDestroy(){if(nearLeaves)Destroy(nearLeaves);if(bark)Destroy(bark);if(leaves)Destroy(leaves);}
- }
 }

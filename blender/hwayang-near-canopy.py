@@ -1,0 +1,177 @@
+"""Build the near Hwayang broadleaf meshes with Blender.
+
+Run blender -b --python blender/hwayang-near-canopy.py -- OUTPUT.valleymesh.
+The three variants follow the trunk forks in reference-forest.py.
+"""
+import gzip
+import math
+import struct
+import sys
+from pathlib import Path
+from random import Random
+
+import bpy
+from mathutils import Vector
+
+
+UP = Vector((0, 1, 0))
+
+
+class Geometry:
+    def __init__(self):
+        self.vertices = []
+        self.faces = []
+        self.uv = []
+        self.colors = []
+
+    def vertex(self, point, uv, color):
+        self.vertices.append((point.x, -point.z, point.y))
+        self.uv.append(uv)
+        self.colors.append(color)
+        return len(self.vertices) - 1
+
+    def leaf(self, base, heading, roll, length, width, color, phase, middle_distance=False):
+        along = heading.normalized()
+        across = along.cross(UP).normalized()
+        normal = across.cross(along).normalized()
+        across = across * math.cos(roll) + normal * math.sin(roll)
+        normal = across.cross(along)
+        rows = [(0, 0), (.14, .3), (.31, .49), (.51, .5), (.69, .40), (.85, .24), (1, 0)]
+
+        if middle_distance:
+            rows = rows[::2]
+
+        def point(t, offset):
+            arch = math.sin(t * math.pi)
+            bend = arch * .09 - t * t * .10
+            bend -= abs(offset) * .15
+            return base + (along * t + normal * bend) * length + across * (offset * width)
+
+        previous = None
+        for i, (t, edge) in enumerate(rows):
+            middle = self.vertex(point(t, 0), (.5, t), color)
+            if edge:
+                bias = 1 + .13 * math.sin(i * 3 + phase)
+                left = self.vertex(point(t, -edge * bias), (.5 - edge, t), color)
+                right = self.vertex(point(t, edge / bias), (.5 + edge, t), color)
+            else:
+                left = right = middle
+            current = left, middle, right
+            if previous:
+                for j in range(2):
+                    a, b = previous[j:j + 2]
+                    c, d = current[j:j + 2]
+                    if a != b:
+                        self.faces.append((a, c, b))
+                    if c != d:
+                        self.faces.append((b, c, d))
+            previous = current
+
+    def twig(self, path, radii, color):
+        rings = []
+        for i, at in enumerate(path):
+            axis = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+            across = axis.cross(UP).normalized()
+            normal = axis.cross(across)
+            ring = []
+            for j in range(5):
+                angle = math.tau * j / 5
+                radial = across * math.cos(angle) + normal * math.sin(angle)
+                ring.append(self.vertex(at + radial * radii[i], (j / 5, at.y), color))
+            if rings:
+                previous = rings[-1]
+                for j in range(5):
+                    k = (j + 1) % 5
+                    self.faces.extend(((previous[j], previous[k], ring[k]), (previous[j], ring[k], ring[j])))
+            rings.append(ring)
+
+
+def build(variant):
+    leaves, twigs, middle = Geometry(), Geometry(), Geometry()
+    anchor_rng = Random(20260516 + variant)
+    rng = Random(171754 + variant)
+    lean = Vector((-.09 + variant * .085, 0, .04 - variant * .03))
+    branches = []
+    for j in range(5):
+        angle = j * 2.39 + variant * .77
+        reach = .20 + anchor_rng.random() * .08
+        y = .52 + anchor_rng.random() * .33
+        tip = lean + Vector((math.cos(angle) * reach, y, math.sin(angle) * reach))
+        branches.append((Vector((tip.x * .65, y * .90, tip.z * .7)), tip))
+    branches.append((lean + Vector((.01, .82, -.015)), lean + Vector((.04, .97, -.03))))
+    for branch, (fork, tip) in enumerate(branches):
+        forward = (tip - fork).normalized()
+        for spray in range(13):
+            angle = spray * 2.39996 + branch * 1.71 + variant
+            origin = fork.lerp(tip, .44 + rng.random() * .54)
+            radial = Vector((math.cos(angle), 0, math.sin(angle)))
+            aim = (radial * .88 + forward * .36 + UP * rng.uniform(-.24, .38)).normalized()
+            reach = rng.uniform(.062, .153)
+            bend = origin + aim * reach * .52 + UP * .008
+            end = origin + aim * reach + UP * rng.uniform(-.013, .012)
+            color = (.79, .80, .68)
+            twigs.twig((origin, bend, end), (.0022, .0013, .00023), color)
+            for node in range(2, 8):
+                t = (node - 1) / 7
+                at = origin.lerp(bend, t * 2) if t < .5 else bend.lerp(end, t * 2 - 1)
+                cross = aim.cross(UP).normalized() * (-1 if node % 2 else 1)
+                growth = (aim * .44 + cross * .76 + UP * rng.uniform(-.28, .29)).normalized()
+                stem = at + growth * rng.uniform(.022, .051) + UP * rng.uniform(-.003, .006)
+                twig_tip = stem + growth * rng.uniform(.019, .043)
+                twigs.twig((at, stem, twig_tip), (.00092, .00053, .00014), color)
+                for n in range(3):
+                    base = at.lerp(stem, .68 + n * .16) if n < 2 else twig_tip
+                    side = growth.cross(UP).normalized() * (-1 if n % 2 else 1)
+                    heading = growth * .85 + side * rng.uniform(.34, .82) + UP * rng.uniform(-.38, .20)
+                    if n < 2:
+                        petiole = base + heading.normalized() * .0031
+                        twigs.twig((base, petiole), (.00027, .00014), color)
+                        base = petiole
+                    length = rng.uniform(.009, .019)
+                    tone = rng.uniform(.79, 1.13)
+                    tint = (tone, tone * rng.uniform(.91, 1.1), tone * rng.uniform(.71, .98))
+                    roll = rng.uniform(-.65, .65)
+                    width = length * rng.uniform(.39, .66)
+                    phase = rng.random() * math.tau
+                    leaves.leaf(base, heading, roll, length, width, tint, phase)
+                    if (node + spray + branch + n) % 2 == 0:
+                        middle.leaf(base, heading, roll, length * 1.24, width * 1.24,
+                                    tint, phase, middle_distance=True)
+    return leaves, twigs, middle
+
+
+def export(path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    entries = []
+    for variant in range(3):
+        for kind, geometry in enumerate(build(variant)):
+            index = variant + kind * 3
+            style = (52, 54, 52)[kind]
+            mesh = bpy.data.meshes.new(f"Hwayang near canopy {index}")
+            mesh.from_pydata(geometry.vertices, [], geometry.faces)
+            mesh.update()
+            for face in mesh.polygons:
+                face.use_smooth = True
+            obj = bpy.data.objects.new(mesh.name, mesh)
+            bpy.context.collection.objects.link(obj)
+            mesh.calc_loop_triangles()
+            entries.append((index, style, mesh, geometry))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as file, gzip.GzipFile(filename="", fileobj=file, mode="wb", mtime=0) as out:
+        out.write(struct.pack("<4si", b"VCM1", len(entries)))
+        for index, style, mesh, geometry in entries:
+            width = 2 if len(mesh.vertices) <= 65535 else 4
+            triangles = [vertex for face in mesh.loop_triangles for vertex in face.vertices]
+            out.write(struct.pack("<5i", index, style, len(mesh.vertices), len(triangles), width))
+            for vertex, uv, color in zip(mesh.vertices, geometry.uv, geometry.colors):
+                at = vertex.co
+                nx, ny, nz = vertex.normal
+                normal = [round(max(-1, min(1, c)) * 32767) for c in (nx, nz, -ny)]
+                out.write(struct.pack("<3f3h2f3B", at.x, at.z, -at.y, *normal, *uv,
+                                      *(round(min(255, c * 180)) for c in color)))
+            out.write(struct.pack(f"<{len(triangles)}{'H' if width == 2 else 'I'}", *triangles))
+            print(mesh.name, len(mesh.vertices), len(triangles) // 3)
+
+
+if __name__ == "__main__":
+    export(Path(sys.argv[sys.argv.index("--") + 1]))

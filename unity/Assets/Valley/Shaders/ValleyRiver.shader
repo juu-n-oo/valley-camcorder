@@ -21,6 +21,7 @@ Shader "Valley/River"
 
             TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
             float4 _ValleyRiverStations;
+            float4 _ValleyDownstreamJoin;
             float4 _ValleyRipples[24];
             int _ValleyRippleCount;
 
@@ -31,6 +32,7 @@ Shader "Valley/River"
                 float3 positionWS:TEXCOORD0;
                 float bed:TEXCOORD1;
                 half fog:TEXCOORD2;
+                float coverage:TEXCOORD3;
             };
             Varyings Vert(Attributes v)
             {
@@ -38,6 +40,7 @@ Shader "Valley/River"
                 o.positionWS=TransformObjectToWorld(v.positionOS.xyz);
                 o.positionCS=TransformWorldToHClip(o.positionWS);
                 o.bed=v.uv.x;
+                o.coverage=v.uv.y<.5?-1:saturate(v.uv.y-1);
                 o.fog=ComputeFogFactor(o.positionCS.z);
                 return o;
             }
@@ -48,6 +51,14 @@ Shader "Valley/River"
                 float4 j=float4(0,1,57,58)+dot(i,float2(1,57));
                 float4 h=frac(sin(j*2.263)*43758.5453123);
                 return lerp(lerp(h.x,h.y,v.x),lerp(h.z,h.w,v.x),v.y);
+            }
+            float ViewDepth(float raw)
+            {
+                if(unity_OrthoParams.w<.5)return LinearEyeDepth(raw,_ZBufferParams);
+                #if UNITY_REVERSED_Z
+                    raw=1-raw;
+                #endif
+                return lerp(_ProjectionParams.y,_ProjectionParams.z,raw);
             }
             half4 Frag(Varyings input):SV_Target
             {
@@ -110,11 +121,11 @@ Shader "Valley/River"
                     main*.097+shortWave*.066+chop*.024+wake.y));
                 float3 view=GetWorldSpaceNormalizeViewDir(p);
                 float eye=-TransformWorldToView(p).z;
-                float scene=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
+                float scene=ViewDepth(SampleSceneDepth(uv));
                 float visibleDepth=min(depth,max(0,scene-eye));
                 float refraction=.0025+.010*smoothstep(.018,.80,visibleDepth);
                 float2 warped=clamp(uv+normal.xz*refraction,.001,.999);
-                float distorted=LinearEyeDepth(SampleSceneDepth(warped),_ZBufferParams);
+                float distorted=ViewDepth(SampleSceneDepth(warped));
                 float3 bottom=SampleSceneColor(distorted+0.013>eye ? warped : uv);
                 float latticeA=sin(q.x*5.1+q.y*3.8+t*1.5+shortWave*.68);
                 float latticeB=sin(q.x*3.2-q.y*4.6-t*1.1+main*.83);
@@ -138,7 +149,11 @@ Shader "Valley/River"
                 result+=half3(.86,.89,.76)*(glint*.42+glints*.15+shore*.22+min(.76,waterRings)+bubbles*.69);
                 if(view.y<0) result=lerp(half3(.05,.095,.039),reflection,.38)+glints*.22;
                 float alpha=saturate(.68+fresnel*.48+visibleDepth*.28+waterRings*.48+bubbles*.29);
-                return half4(MixFog(result,input.fog),alpha);
+                float coverage=input.coverage;
+                if(coverage<0)
+                    coverage=_ValleyDownstreamJoin.z>.5
+                        ?1-smoothstep(_ValleyDownstreamJoin.x,_ValleyDownstreamJoin.y,-p.z):1;
+                return half4(MixFog(result,input.fog),alpha*coverage);
             }
             ENDHLSL
         }

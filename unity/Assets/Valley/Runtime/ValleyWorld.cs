@@ -133,6 +133,6 @@ namespace ValleyCamcorder
             ExtendedChannel=route;
             OuterTrees=trees;
         }
-        void OnDestroy(){if(measuredRelief)Destroy(measuredRelief);if(extendedRiver)Destroy(extendedRiver);foreach(var mesh in carvedTerrain)Destroy(mesh);}
+        void OnDestroy(){if(measuredRelief)Destroy(measuredRelief);if(extendedRiver){Shader.SetGlobalVector("_ValleyDownstreamJoin",Vector4.zero);Destroy(extendedRiver);}foreach(var mesh in carvedTerrain)Destroy(mesh);}
     }
 }

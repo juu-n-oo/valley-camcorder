@@ -32,6 +32,9 @@ namespace ValleyCamcorder
         IEnumerator Run()
         {
             Directory.CreateDirectory(folder);
+#if UNITY_EDITOR
+            UnityEditor.ShaderUtil.allowAsyncCompilation=false;
+#endif
             yield return null;yield return null;
             var player=FindAnyObjectByType<ValleyPlayer>();
             var relief=player.world.transform.Find("Scenery beyond the walkable boundary/Interlocking ridges");
@@ -41,6 +44,11 @@ namespace ValleyCamcorder
             if(!Assert(tail&&tail.sharedMesh.name=="Downstream channel traced from the extended reference"&&
                        tail.sharedMesh.bounds.size.magnitude>1500,"Traced downstream mesh extends into the regional terrain"))yield break;
             if(!Assert(player.world.OuterTrees.Length>1000,"External terrain has a populated canopy"))yield break;
+            var forest=FindAnyObjectByType<ValleyForest>();
+            if(!Assert(forest&&forest.NewCanopy,"Three Blender canopy variants load with near leaves, twigs and mid-distance leaves"))yield break;
+            var stations=player.world.ExtendedChannel;
+            if(!Assert(stations.Length>200&&Mathf.Abs(stations[0].w-stations[1].w)<.15f,
+                "The join samples the original channel width before tapering downstream"))yield break;
             player.StartValley(false);
             var view=player.StrategicView;
             if(!Assert(view&&view.Active&&player.Paused&&view.Phase=="Selecting",
@@ -71,6 +79,7 @@ namespace ValleyCamcorder
                 Vector3.Distance(player.transform.position,view.SelectedGround)<.10f,
                 "Descent ends at the chosen ground position and restores first-person controls"))yield break;
             Capture(player.view,"03-arrival.png");
+            if(!Assert(CaptureEnvironment(player,forest),"The ground camera renders the replacement canopy LOD"))yield break;
             player.Warp(outside,0,0);
             player.TickCombatBoundary(0);
             if(!Assert(player.CombatBoundary.Active&&player.CombatBoundary.Seconds==10,"Leaving the new rectangle starts the ten-second warning"))yield break;
@@ -96,6 +105,53 @@ namespace ValleyCamcorder
             if(!Assert(player.Health==100&&!player.Rewinding&&!player.Paused&&map.Walkable(player.transform.position),
                 "Second deployment restores the player at HQ"))yield break;
             Exit(0);
+        }
+
+        bool CaptureEnvironment(ValleyPlayer player,ValleyForest forest)
+        {
+            var camera=player.view;
+            var eye=camera.transform.position;
+            var facing=camera.transform.rotation;
+            var fov=camera.fieldOfView;
+            bool nearCanopy=false;
+            try
+            {
+                var map=player.world.Map;
+                var shrine=Array.Find(map.landmarks,landmark=>landmark.id=="shrine");
+                var reference=ValleyManifest.Point(shrine.at);
+                ValleyManifest.Tree subject=null;
+                float closest=float.PositiveInfinity;
+                foreach(var candidate in map.forestTrees)
+                {
+                    if(candidate.height<4||candidate.height>7)continue;
+                    float distance=(new Vector2(candidate.x,-candidate.z)-new Vector2(reference.x-24,reference.z+23)).sqrMagnitude;
+                    if(distance>=closest)continue;
+                    closest=distance;
+                    subject=candidate;
+                }
+                if(subject!=null)
+                {
+                    var trunk=new Vector3(subject.x,subject.y,-subject.z);
+                    camera.fieldOfView=54;
+                    var forestEye=trunk+new Vector3(1.8f,1.62f,-2.5f);
+                    camera.transform.SetPositionAndRotation(forestEye,
+                        Quaternion.LookRotation(trunk+Vector3.up*(subject.height*.62f)-forestEye));
+                    Capture(camera,"04-ground-canopy.png");
+                    nearCanopy=forest.VisibleNear>0;
+                }
+                camera.fieldOfView=62;
+                var bank=Array.Find(map.river,row=>row.z>=485);
+                var riverEye=new Vector3((bank.left+bank.right)*.5f+7,2.1f,-bank.z+14);
+                camera.transform.SetPositionAndRotation(riverEye,
+                    Quaternion.LookRotation(new Vector3(-11,-1.2f,-28)));
+                Capture(camera,"05-ground-river.png");
+                return nearCanopy;
+            }
+            finally
+            {
+                camera.transform.SetPositionAndRotation(eye,facing);
+                camera.fieldOfView=fov;
+            }
         }
 
         void Capture(Camera source,string file)

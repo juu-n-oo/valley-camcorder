@@ -88,6 +88,11 @@ Shader "Valley/Weathered Surface"
                     float w=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
                     output.positionWS.xz+=float2(.148,.077)*w*input.uv.y*input.uv.y;
                 }
+                if(_Kind==52 || _Kind==54)
+                {
+                    float wind=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
+                    output.positionWS.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y);
+                }
                 output.positionCS=TransformWorldToHClip(output.positionWS);
                 output.normalWS=TransformObjectToWorldNormal(input.normalOS);
                 output.uv=input.uv;
@@ -160,12 +165,23 @@ Shader "Valley/Weathered Surface"
                     albedo*=stone*lerp(half3(1.13,1.07,1.05),half3(.49,.64,.39),moss*.55)*wet;
                     relief=dot(stone,half3(.30,.58,.12))*.046;
                 }
-                else if (_Kind==4 || _Kind==51)
+                else if (_Kind==4 || _Kind==51 || _Kind==52)
                 {
                     half4 leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv);
                     if(_Kind==4)clip(leaf.a-_Cutoff);
                     n*=IS_FRONT_VFACE(front,1,-1);
-                    albedo*=leaf.rgb*lerp(.66,1.13,input.uv.y);
+                    if(_Kind==52)
+                    {
+                        float2 blade=input.uv;
+                        half detail=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,float2(.415,.725)+blade*float2(.065,.047)).g;
+                        half midrib=1-smoothstep(.007,.025+fwidth(blade.x),abs(blade.x-.5));
+                        float diagonal=blade.y*5.6-abs(blade.x-.5)*1.42;
+                        half veins=1-smoothstep(.026,.08+fwidth(diagonal),abs(frac(diagonal+.5)-.5));
+                        veins*=saturate(1-abs(blade.x-.5)*1.6);
+                        leaf.rgb=half3(.24,.42,.12)*(.79+.42*detail);
+                        leaf.rgb*=1+.21*midrib+.10*veins;
+                    }
+                    albedo*=leaf.rgb*(_Kind==52?lerp(.82,1.09,input.uv.y):lerp(.66,1.13,input.uv.y));
                     Light sun=GetMainLight(TransformWorldToShadowCoord(p));
                     half opposite=saturate(dot(-n,sun.direction));
                     half through=pow(saturate(dot(normalize(p-_WorldSpaceCameraPos),sun.direction)),2.2);
@@ -176,7 +192,7 @@ Shader "Valley/Weathered Surface"
                     rough=lerp(.21,.44,leafLuma);
                     occlusion=lerp(.65,1,input.uv.y);
                 }
-                else if (_Kind==3)
+                else if (_Kind==3 || _Kind==54)
                 {
                     half3 bark=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,float2(input.uv.x,p.y*.63)).rgb;
                     albedo*=bark;
@@ -349,6 +365,11 @@ Shader "Valley/Weathered Surface"
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
                 }
+                if(_Kind==52 || _Kind==54)
+                {
+                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
+                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,input.positionOS.y);
+                }
                 float3 n=TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 light=normalize(_LightPosition-p);
@@ -410,6 +431,11 @@ Shader "Valley/Weathered Surface"
                 {
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
+                }
+                if(_Kind==52 || _Kind==54)
+                {
+                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
+                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y);
                 }
                 output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;return output;
             }

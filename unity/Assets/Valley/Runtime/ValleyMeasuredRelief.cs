@@ -44,7 +44,7 @@ namespace ValleyCamcorder
             mesh.name="Hwayang surrounding ridges from SRTM";
             var vertices=mesh.vertices;
             var banks=world.Map.river;
-            var connection=Array.FindIndex(banks,bank=>bank.z>=485);
+            var connection=Array.FindIndex(banks,bank=>bank.z>=463);
             var route=Downstream(layout,banks[connection<0?banks.Length-1:connection]);
             channelRoute=route;
             var innerTerrain=world.transform.Find("Terrain");
@@ -57,9 +57,8 @@ namespace ValleyCamcorder
                 float edge=new Vector2((at.x+110)/555,(at.z+90)/669).magnitude;
                 float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.08f,1.49f,edge));
                 var surface=Mathf.Lerp(at.y,elevation,weight);
-                var distance=DistanceToRiver(route,at,out var waterHeight);
-                var channel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(17,60,distance));
-                vertices[i].y=Mathf.Lerp(Mathf.Min(surface,waterHeight-1.3f),surface,channel);
+                var distance=DistanceToRiver(route,at,out var waterHeight,out var width);
+                vertices[i].y=ChannelGrade(surface,waterHeight,width,distance,38);
             }
             mesh.vertices=vertices;
             mesh.RecalculateNormals();
@@ -72,6 +71,7 @@ namespace ValleyCamcorder
             {
                 river=BuildRiver(route);
                 tail.sharedMesh=river;
+                Shader.SetGlobalVector("_ValleyDownstreamJoin",new Vector4(-route[0].z+12,-route[0].z+29,1,0));
             }
             return mesh;
         }
@@ -93,15 +93,35 @@ namespace ValleyCamcorder
             var scale=extendedMetresPerPixel/layout.metresPerPixel;
             var offset=new Vector2(1290,805);
             var bridge=new Vector2(1690,940);
-            var referenceStart=layout.World(bridge+(new Vector2(pixels[0].x-15,pixels[0].y-10)-offset)*scale);
+            var referenceStart=layout.World(bridge+(new Vector2(pixels[0].x-25,pixels[0].y-20)-offset)*scale);
             for(int i=0;i<pixels.Length;i++)
             {
                 Vector3 pixel=pixels[i];
                 Vector3 world=layout.World(bridge+(new Vector2(pixel.x,pixel.y)-offset)*scale);
                 world+=(start-referenceStart)*(1-Mathf.SmoothStep(0,1,(i+1)/6f));
-                track[i+1]=new(world.x,-(i+1)*.24f,world.z,pixel.z);
+                float join=Mathf.SmoothStep(0,1,(i+1)/5f);
+                float width=Mathf.Lerp(track[0].w,pixel.z*1.27f,join);
+                track[i+1]=new(world.x,-(i+1)*.24f*join,world.z,width);
             }
-            return track;
+            // Subdivide the survey line before grading or shading it. The
+            // same smooth banks define the water ribbon and its underlying bed.
+            var stations=new List<Vector4>{track[0]};
+            for(int i=0;i<track.Length-1;i++)
+            {
+                var a=track[Mathf.Max(0,i-1)];
+                var b=track[i];
+                var c=track[i+1];
+                var d=track[Mathf.Min(track.Length-1,i+2)];
+                int segments=Mathf.CeilToInt(Vector3.Distance(b,c)/6);
+                for(int j=1;j<=segments;j++)
+                {
+                    float t=j/(float)segments;
+                    var point=.5f*((2*b)+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
+                    point.w=Mathf.Clamp(point.w,Mathf.Min(b.w,c.w),Mathf.Max(b.w,c.w));
+                    stations.Add(point);
+                }
+            }
+            return stations.ToArray();
         }
 
         static float DistanceToRiver(Vector4[] route,Vector3 at,out float waterHeight) =>
@@ -117,7 +137,10 @@ namespace ValleyCamcorder
             {
                 Vector4 a=route[i-1],b=route[i];
                 var p=new Vector2(a.x,a.z);
+                if(horizontal.x<Mathf.Min(a.x,b.x)-64||horizontal.x>Mathf.Max(a.x,b.x)+64||
+                   horizontal.y<Mathf.Min(a.z,b.z)-64||horizontal.y>Mathf.Max(a.z,b.z)+64)continue;
                 var segment=new Vector2(b.x-a.x,b.z-a.z);
+                if(segment.sqrMagnitude<.00001f)continue;
                 float t=Mathf.Clamp01(Vector2.Dot(horizontal-p,segment)/segment.sqrMagnitude);
                 float distance=(horizontal-p-segment*t).sqrMagnitude;
                 if(distance>=best)continue;
@@ -126,6 +149,14 @@ namespace ValleyCamcorder
                 width=Mathf.Lerp(a.w,b.w,t);
             }
             return Mathf.Sqrt(best);
+        }
+
+        static float ChannelGrade(float original,float surface,float width,float distance,float shoulder)
+        {
+            var bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width*.55f,width*1.06f,distance));
+            var bed=surface-Mathf.Lerp(1.65f,.13f,bank);
+            var blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width*.92f,width+shoulder,distance));
+            return Mathf.Lerp(Mathf.Min(original,bed),original,blend);
         }
 
         static void CarveLocalTerrain(Transform terrain,Vector4[] route,List<Mesh> carvedTerrain)
@@ -144,8 +175,7 @@ namespace ValleyCamcorder
                     var at=filter.transform.TransformPoint(vertices[i]);
                     if(!routeBounds.Contains(at))continue;
                     var distance=DistanceToRiver(route,at,out var surface,out var width);
-                    var shoulder=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width+3,width+30,distance));
-                    float grade=Mathf.Lerp(Mathf.Min(at.y,surface-1f),at.y,shoulder);
+                    float grade=ChannelGrade(at.y,surface,width,distance,19);
                     if(Mathf.Abs(grade-at.y)<.01f)continue;
                     at.y=grade;
                     vertices[i]=filter.transform.InverseTransformPoint(at);
@@ -165,26 +195,32 @@ namespace ValleyCamcorder
 
         static Mesh BuildRiver(Vector4[] route)
         {
-            var vertices=new Vector3[route.Length*3];
+            const int lanes=9;
+            var vertices=new Vector3[route.Length*lanes];
             var uv=new Vector2[vertices.Length];
-            var indices=new List<int>(12*(route.Length-1));
+            var indices=new List<int>(6*(lanes-1)*(route.Length-1));
+            float chainage=0;
             for(int i=0;i<route.Length;i++)
             {
                 var station=route[i];
+                if(i>0)chainage+=Vector3.Distance(station,route[i-1]);
                 var before=route[Mathf.Max(i-1,0)];
                 var after=route[Mathf.Min(i+1,route.Length-1)];
-                var side=i==0?Vector3.right:new Vector3(before.z-after.z,0,after.x-before.x).normalized;
-                var center=new Vector3(station.x,station.y,station.z);
-                int a=i*3;
-                vertices[a]=center-side*station.w;
-                vertices[a+1]=center;
-                vertices[a+2]=center+side*station.w*.94f;
-                uv[a]=new(-.26f,0);uv[a+1]=new(-1.28f,0);uv[a+2]=new(-.26f,0);
-                if(i==0)continue;
-                for(int j=a-3;j<a-1;j++)
+                var side=new Vector3(before.z-after.z,0,after.x-before.x).normalized;
+                side=Vector3.Slerp(Vector3.right,side,Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,34,chainage)));
+                var center=new Vector3(station.x,station.y+.035f,station.z);
+                var coverage=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,21,chainage));
+                for(int j=0;j<lanes;j++)
                 {
-                    indices.Add(j);indices.Add(j+3);indices.Add(j+1);
-                    indices.Add(j+1);indices.Add(j+3);indices.Add(j+4);
+                    float cross=2*j/(float)(lanes-1)-1;
+                    float edge=Mathf.Abs(cross);
+                    int a=i*lanes+j;
+                    vertices[a]=center+side*(cross*station.w);
+                    float depth=Mathf.Lerp(1.73f,.035f,Mathf.SmoothStep(0,1,edge*edge));
+                    uv[a]=new(-depth,1+coverage);
+                    if(i==0||j==0)continue;
+                    indices.Add(a-lanes-1);indices.Add(a-1);indices.Add(a-lanes);
+                    indices.Add(a-lanes);indices.Add(a-1);indices.Add(a);
                 }
             }
             var mesh=new Mesh{name="Downstream channel traced from the extended reference",vertices=vertices,uv=uv};
