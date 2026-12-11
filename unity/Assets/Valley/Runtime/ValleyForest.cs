@@ -12,6 +12,7 @@ namespace ValleyCamcorder
   Material nearLeaves;
   Matrix4x4[] trees;Matrix4x4[][] visible;
   readonly int[] counts=new int[6];readonly Plane[] planes=new Plane[6];
+  internal static float DetailFactor=1;
   public int VisibleNear {get;private set;}
   public int VisibleFar {get;private set;}
   void OnEnable()=>RenderPipelineManager.beginCameraRendering+=Render;
@@ -28,11 +29,14 @@ namespace ValleyCamcorder
    if(trees==null||!camera)return;
    GeometryUtility.CalculateFrustumPlanes(camera,planes);Array.Clear(counts,0,6);
    var eye=camera.transform.position;var recipe=world.Map.forestTrees;
+   // The high map camera sees both banks and uses the distant canopy meshes.
+   var maxDistance=Mathf.Lerp(420*DetailFactor,1250,Mathf.InverseLerp(55,430,eye.y));
+   var detailDistance=48*DetailFactor;
    for(int i=0;i<trees.Length;i++){
     var t=recipe[i];var p=new Vector3(t.x,t.y+t.height*.53f,-t.z);var dx=p.x-eye.x;var dz=p.z-eye.z;var d=dx*dx+dz*dz;
-    if(d>420*420)continue;float radius=t.height*.64f;bool inside=true;
+    if(d>maxDistance*maxDistance)continue;float radius=t.height*.64f;bool inside=true;
     for(int j=0;j<6;j++)if(planes[j].GetDistanceToPoint(p)<-radius){inside=false;break;}
-    if(!inside)continue;int g=(d<48*48?0:3)+t.variant;visible[g][counts[g]++]=trees[i];
+    if(!inside)continue;int g=(d+(p.y-eye.y)*(p.y-eye.y)<detailDistance*detailDistance?0:3)+t.variant;visible[g][counts[g]++]=trees[i];
    }
    VisibleNear=counts[0]+counts[1]+counts[2];VisibleFar=counts[3]+counts[4]+counts[5];
    for(int lod=0;lod<2;lod++){

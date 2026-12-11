@@ -71,6 +71,18 @@ namespace ValleyCamcorder
         FullScreenMode previousWindowMode;
         int pendingSlot;
         ValleyCharacterDemo characterDemo;
+        internal ValleyStrategicView StrategicView {get;private set;}
+
+        internal void StartValley(bool fullscreen)
+        {
+            if(PlaybackStarted){PlayTape(fullscreen);return;}
+            if(!StrategicView)
+            {
+                StrategicView=gameObject.AddComponent<ValleyStrategicView>();
+                StrategicView.Initialize(this);
+            }
+            if(!StrategicView.Begin(fullscreen))PlayTape(fullscreen);
+        }
 
         void Start()
         {
@@ -81,6 +93,7 @@ namespace ValleyCamcorder
             Facilities.Bind(world.Map,this,sound);
             Water=world.gameObject.AddComponent<ValleyWater>();
             Water.Bind(world.Map,Facilities,sound);
+            world.gameObject.AddComponent<ValleySummerAmbience>().Bind(this);
             var spawn=world.Map.spawn;
             Warp(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);
             var launchArguments=System.Environment.GetCommandLineArgs();
@@ -111,6 +124,7 @@ namespace ValleyCamcorder
 
         void Update()
         {
+            if(StrategicView&&StrategicView.Active)return;
             var click=Input.GetMouseButtonDown(0);
             if(!Paused && (Input.GetKeyDown(KeyCode.Escape) || hadCursor && Cursor.lockState!=CursorLockMode.Locked))
             {
@@ -648,6 +662,18 @@ namespace ValleyCamcorder
         void Respawn()
         {
             sound.StopRewind();
+            if(StrategicView&&StrategicView.RunningSession)
+            {
+                StrategicView.ReturnAfterDeath();
+                return;
+            }
+            var spawn=world.Map.spawn;
+            RespawnAt(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);
+        }
+
+        internal void RespawnAt(Vector3 position,float heading,float elevation)
+        {
+            sound.StopRewind();
             if(held) held.Toss(Vector3.zero);
             held=task=null;
             gesture=Gesture.Idle;
@@ -660,8 +686,7 @@ namespace ValleyCamcorder
             rewindTime=stumbleTime=drowningTime=0;
             fallenTime=-1;
             recoveryReleased=false;
-            var spawn=world.Map.spawn;
-            Warp(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);
+            Warp(position,heading,elevation);
         }
 
         void FindTarget()

@@ -68,6 +68,8 @@ namespace ValleyCamcorder
             target.localScale = new Vector3(hand*right.magnitude,up.magnitude,forward.magnitude);
         }
 
+        [NonSerialized] internal ValleyStrategicLayout StrategicBounds;
+
         public bool InRange(Vector3 at) => Contains(rangeBounds, at.x, -at.z);
 
         public bool Walkable(Vector3 at)
@@ -75,6 +77,7 @@ namespace ValleyCamcorder
             var x = at.x;
             var z = -at.z;
             if (Contains(rangeBounds,x,z)) return true;
+            if(StrategicBounds!=null)return StrategicBounds.Contains(at);
             if (!Contains(fieldBounds,x,z)) return false;
             foreach (var cut in limits)
                 if (z >= cut.minZ && cut.side*((z-cut.z)*cut.nx-(x-cut.x)*cut.nz)>.13f) return false;
@@ -118,6 +121,9 @@ namespace ValleyCamcorder
     {
         public TextAsset manifest;
         [NonSerialized] public ValleyManifest Map;
+        Mesh measuredRelief;
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
+        void Start()=>measuredRelief=ValleyMeasuredRelief.Apply(this);
+        void OnDestroy(){if(measuredRelief)Destroy(measuredRelief);}
     }
 }

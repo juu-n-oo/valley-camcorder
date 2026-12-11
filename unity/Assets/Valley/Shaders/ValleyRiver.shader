@@ -19,6 +19,8 @@ Shader "Valley/River"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
+            TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
+            float4 _ValleyRiverStations;
             float4 _ValleyRipples[24];
             int _ValleyRippleCount;
 
@@ -53,10 +55,24 @@ Shader "Valley/River"
                 float2 uv=GetNormalizedScreenSpaceUV(input.positionCS);
                 float2 q=p.xz;
                 float t=_Time.y;
-                float eddy=Noise(q*.63+float2(t*.018,t*.17));
-                float main=sin(dot(q,float2(.91,-4.1))+t*1.51+eddy*4.1);
-                float shortWave=sin(dot(q,float2(-1.48,-9.6))+t*3.62+main*.80+eddy*2.13);
-                float chop=sin(dot(q,float2(3.41,-17.31))+t*5.62+eddy*3.3);
+                float depth=max(.005,-input.bed);
+                float channel=smoothstep(.12,1.6,depth);
+                // Deep pools move slowly while the discontinuous shoals break into ripples.
+                float flow=lerp(1.23,.70,channel)*lerp(.87,1.19,Noise(q*.038));
+                float2 direction=float2(0,1);
+                if(_ValleyRiverStations.z>2)
+                {
+                    float station=saturate((-p.z-_ValleyRiverStations.x)/
+                        (_ValleyRiverStations.y-_ValleyRiverStations.x));
+                    station=(.5+station*(_ValleyRiverStations.z-1))/_ValleyRiverStations.z;
+                    direction=normalize(SAMPLE_TEXTURE2D(_ValleyRiverFlow,sampler_ValleyRiverFlow,float2(station,.5)).rg*2-1);
+                }
+                float2 moving=q-direction*t*.21*flow;
+                float eddy=Noise(moving*.43);
+
+                float main=sin(dot(moving,float2(.91,-4.1))+t*1.51*flow+eddy*4.1);
+                float shortWave=sin(dot(q,float2(-1.48,-9.6))+t*3.62*flow+main*.80+eddy*2.13);
+                float chop=sin(dot(q,float2(3.41,-17.31))+t*5.62*flow+eddy*3.3);
                 float2 wake=0;
                 float waterRings=0, trough=0, foam=0;
                 float detail=1-smoothstep(.085,.31,max(length(ddx(q)),length(ddy(q))));
@@ -93,7 +109,6 @@ Shader "Valley/River"
                 float3 normal=normalize(float3(main*.031+shortWave*.038+chop*.018+wake.x,1,
                     main*.097+shortWave*.066+chop*.024+wake.y));
                 float3 view=GetWorldSpaceNormalizeViewDir(p);
-                float depth=max(.005,-input.bed);
                 float eye=-TransformWorldToView(p).z;
                 float scene=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
                 float visibleDepth=min(depth,max(0,scene-eye));
@@ -101,12 +116,17 @@ Shader "Valley/River"
                 float2 warped=clamp(uv+normal.xz*refraction,.001,.999);
                 float distorted=LinearEyeDepth(SampleSceneDepth(warped),_ZBufferParams);
                 float3 bottom=SampleSceneColor(distorted+0.013>eye ? warped : uv);
+                float latticeA=sin(q.x*5.1+q.y*3.8+t*1.5+shortWave*.68);
+                float latticeB=sin(q.x*3.2-q.y*4.6-t*1.1+main*.83);
+                float caustic=smoothstep(.62,.98,1-abs(latticeA*latticeB));
+                float illuminated=(1-smoothstep(.26,1.45,visibleDepth))*smoothstep(.019,.13,visibleDepth)*detail;
+                bottom*=1+caustic*illuminated*.19;
                 float fresnel=.021+.85*pow(1-saturate(dot(normal,view)),4.5);
                 float3 reflected=reflect(-view,normal);
                 float sky=smoothstep(.03,.32,reflected.y);
                 float haze=Noise(reflected.xz*7.8+reflected.y*3.7);
                 half3 reflection=lerp(half3(.037,.077,.031)*( .70+.67*haze),half3(.48,.58,.52),sky);
-                half3 water=lerp(half3(.28,.251,.116),half3(.046,.078,.027),smoothstep(.05,1.66,depth));
+                half3 water=lerp(half3(.235,.225,.119),half3(.033,.060,.028),smoothstep(.05,1.66,depth));
                 water=lerp(bottom,water,1-exp(-visibleDepth*1.55));
                 float3 lightDirection=GetMainLight().direction;
                 float glint=pow(max(0,dot(normal,normalize(view+lightDirection))),108);

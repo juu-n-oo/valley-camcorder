@@ -36,6 +36,26 @@ Shader "Hidden/Valley/Tape Signal"
                 return color;
             }
 
+            float2 ValleyHeatHaze(float2 uv,float2 local)
+            {
+                // A narrow band near lit, distant surfaces. Opaque near objects and
+                // the clear sky retain their original image coordinates.
+                if(local.y<.17 || local.y>.68)return 0;
+                float raw=SampleSceneDepth(uv);
+                float eye=LinearEyeDepth(raw,_ZBufferParams);
+                if(eye<22 || eye>185)return 0;
+                float2 below=uv-float2(0,.006*_ValleyTapeSignal.z);
+                float floorDepth=LinearEyeDepth(SampleSceneDepth(below),_ZBufferParams);
+                float nearFloor=1-smoothstep(2.5,17,abs(eye-floorDepth));
+                float luma=dot(SampleSignal(below),float3(.299,.587,.114));
+                float heat=smoothstep(22,42,eye)*(1-smoothstep(132,185,eye))*
+                    nearFloor*smoothstep(.44,.75,luma);
+                float t=_Time.y;
+                float phase=local.x*92+local.y*265+t*4.5;
+                return float2(sin(phase)*.00088+sin(phase*.61-t*1.78)*.00039,
+                    cos(phase*.78+t*1.38)*.00043)*heat*_ValleyTapeSignal.yz;
+            }
+
             float4 Tape(Varyings input):SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -47,7 +67,7 @@ Shader "Hidden/Valley/Tape Signal"
                 float scanline=floor(viewUV.y*tape.y);
                 float jog=(Hash(float2(floor(scanline*.48),frame))-.5)*.40/tape.x;
                 float track=smoothstep(.999,1,Hash(float2(floor(scanline*.31),floor(frame*.15))));
-                float2 p=uv+float2(jog+track*.0025,0);
+                float2 p=uv+float2(jog+track*.0025,0)+ValleyHeatHaze(uv,viewUV);
                 float2 dx=float2(1/tape.x,0),dy=float2(0,.83/tape.y);
                 float3 middle=SampleSignal(p);
                 float3 left=SampleSignal(p-dx*1.24),right=SampleSignal(p+dx*1.24);

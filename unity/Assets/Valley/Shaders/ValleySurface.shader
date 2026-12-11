@@ -135,13 +135,22 @@ Shader "Valley/Weathered Surface"
                 float relief=0;
                 if (_Kind==1)
                 {
-                    half3 gravel=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,p.xz*.76).rgb;
-                    half3 litter=SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,p.xz*.83).rgb;
-                    half stain=Noise(p.xz*.44);
+                    float2 ground=p.xz;
+                    float2 skew=float2(dot(ground,float2(.82,.57)),dot(ground,float2(-.57,.82)));
+                    float patch=smoothstep(.31,.67,Noise(ground*.083));
+                    half3 gravel=lerp(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,ground*.76).rgb,
+                        SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,skew*.49+13.7).rgb,patch);
+                    half3 litter=lerp(SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,ground*.83).rgb,
+                        SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,skew*.56+8.3).rgb,1-patch);
+                    half stain=Noise(ground*.23)*.69+Noise(ground*.69)*.31;
                     half wet=1-smoothstep(-.17,.25,p.y);
-                    albedo*=lerp(gravel,litter,saturate(input.uv.x))*lerp(.60,1.14,stain)*lerp(1,.64,wet);
+                    half slope=smoothstep(.34,.83,abs(n.y));
+                    half cover=saturate(input.uv.x)*slope;
+                    half3 surface=lerp(gravel,litter,cover);
+                    albedo*=surface*lerp(.66,1.11,stain)*lerp(1,.64,wet);
                     rough=lerp(.22,.48,wet);
-                    relief=dot(lerp(gravel,litter,saturate(input.uv.x)),half3(.3,.59,.11))*.030;
+                    occlusion=lerp(.77,1,smoothstep(.09,.61,dot(surface,half3(.3,.59,.11))));
+                    relief=dot(surface,half3(.3,.59,.11))*.028;
                 }
                 else if (_Kind==2)
                 {
@@ -157,9 +166,15 @@ Shader "Valley/Weathered Surface"
                     if(_Kind==4)clip(leaf.a-_Cutoff);
                     n*=IS_FRONT_VFACE(front,1,-1);
                     albedo*=leaf.rgb*lerp(.66,1.13,input.uv.y);
-                    float backLight=pow(saturate(dot(normalize(p-_WorldSpaceCameraPos),GetMainLight().direction)),3);
-                    emissions=albedo*(.06+.20*backLight)*GetMainLight().color;
-                    occlusion=lerp(.63,1,input.uv.y);
+                    Light sun=GetMainLight(TransformWorldToShadowCoord(p));
+                    half opposite=saturate(dot(-n,sun.direction));
+                    half through=pow(saturate(dot(normalize(p-_WorldSpaceCameraPos),sun.direction)),2.2);
+                    half leafLuma=dot(leaf.rgb,half3(.30,.59,.11));
+                    half thickness=smoothstep(.06,.41,leafLuma);
+                    emissions=albedo*half3(.98,1.21,.52)*sun.color*
+                        (.036+.36*opposite*through*thickness*lerp(.21,1,sun.shadowAttenuation));
+                    rough=lerp(.21,.44,leafLuma);
+                    occlusion=lerp(.65,1,input.uv.y);
                 }
                 else if (_Kind==3)
                 {

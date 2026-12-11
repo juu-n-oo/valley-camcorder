@@ -13,10 +13,15 @@ namespace ValleyCamcorder
         [Range(0,2)] public float sunShafts=1,lensFlare=1;
         void Start()=>ValleySunlight.Configure();
         GUIStyle text,stamp,title,button,boundaryText,boundaryNumber;
-        Font tapeFont;
+        Font tapeFont,koreanFont;
         UniversalRenderPipelineAsset pipeline;
-        float baseScale,measured,recovery;
+        float baseScale,baseShadowDistance,measured,recovery;
+        int graphicsPreset=2;
         int slowFrames,frames,scaleLevel;
+        static readonly string[] GraphicsLabels={"LOW","MEDIUM","HIGH","ULTRA"};
+        static readonly float[] PresetResolution={.67f,.84f,1,1};
+        static readonly float[] PresetShadows={.46f,.68f,.87f,1};
+        static readonly float[] PresetForest={.69f,.84f,1,1.27f};
         static readonly float[] ScaleLevels={1,.89f,.78f,.68f,.58f};
         readonly Color navy = new(.048f,.035f,.41f,.88f);
         readonly Color paper=new(.99f,.99f,.88f,1);
@@ -48,6 +53,8 @@ namespace ValleyCamcorder
                 pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
                 if(!pipeline) return;
                 baseScale=pipeline.renderScale;
+                baseShadowDistance=pipeline.shadowDistance;
+                ApplyGraphicsPreset();
             }
             var wall=Time.unscaledDeltaTime;
             if(wall<=0) return;
@@ -72,14 +79,25 @@ namespace ValleyCamcorder
                 }
             }
             else recovery=0;
-            if(before!=scaleLevel) pipeline.renderScale=baseScale*ScaleLevels[scaleLevel];
+            if(before!=scaleLevel) ApplyGraphicsPreset();
             frames=slowFrames=0;
             measured=0;
         }
 
+        void ApplyGraphicsPreset()
+        {
+            if(!pipeline)return;
+            int dynamicLevel=graphicsPreset==3?0:scaleLevel;
+            pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[graphicsPreset]*ScaleLevels[dynamicLevel],.50f,2);
+            pipeline.shadowDistance=baseShadowDistance*PresetShadows[graphicsPreset];
+            ValleyForest.DetailFactor=PresetForest[graphicsPreset];
+        }
+
         void OnDisable()
         {
-            if(pipeline) pipeline.renderScale=baseScale;
+            if(pipeline){pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;}
+            ValleyForest.DetailFactor=1;
+            if(koreanFont)Destroy(koreanFont);
             pipeline=null;
             frames=slowFrames=scaleLevel=0;
             measured=recovery=0;
@@ -87,7 +105,7 @@ namespace ValleyCamcorder
 
         void OnGUI()
         {
-            if(!player || player.Equipment==null) return;
+            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active) return;
             var viewport=view.pixelRect;
             var frame=new Rect(viewport.xMin,Screen.height-viewport.yMax,viewport.width,viewport.height);
             float left=frame.xMin,top=frame.yMin,width=frame.width,height=frame.height;
@@ -189,8 +207,9 @@ namespace ValleyCamcorder
             if(!player.PlaybackStarted||player.Health<=0||!player.CombatBoundary.Active)return;
             var h=frame.height;var box=new Rect(frame.center.x-frame.width*.35f,frame.center.y-h*.12f,frame.width*.70f,h*.24f);
             Fill(box,navy);
-            Label(new Rect(box.x,box.y+h*.015f,box.width,h*.065f),"RETURN TO THE COMBAT AREA",boundaryText);
-            Label(new Rect(box.x,box.y+h*.080f,box.width,h*.14f),player.CombatBoundary.Seconds.ToString(),boundaryNumber);
+            Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),"맵을 이탈하고 있습니다!",boundaryText);
+            Label(new Rect(box.x,box.y+h*.063f,box.width,h*.049f),"10초 이내에 플레이 가능 영역으로 돌아오십시오.",boundaryText);
+            Label(new Rect(box.x,box.y+h*.105f,box.width,h*.126f),player.CombatBoundary.Seconds.ToString(),boundaryNumber);
         }
 
         internal static string TapeClock(int seconds)
@@ -208,7 +227,8 @@ namespace ValleyCamcorder
                 text=new GUIStyle(GUI.skin.label) {font=tapeFont,alignment=TextAnchor.MiddleLeft};
                 stamp=new GUIStyle(text) {alignment=TextAnchor.MiddleRight};
                 title=new GUIStyle(text);
-                boundaryText=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
+                koreanFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},18);
+                boundaryText=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=koreanFont};
                 boundaryNumber=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
                 button=new GUIStyle(GUI.skin.button) {font=tapeFont};
             }
@@ -234,13 +254,21 @@ namespace ValleyCamcorder
             var play=new Rect(x,y+frame.height*.405f,frame.width*.235f,frame.height*.068f);
             Fill(play,new Color(.18f,.105f,.72f,.98f));
             var resume=player.PlaybackStarted ? "RESUME" : "PLAY TAPE";
-            if(GUI.Button(play,resume,button)) player.PlayTape(true);
+            if(GUI.Button(play,resume,button)) player.StartValley(true);
             play.x+=play.width+frame.width*.021f;
             play.width=frame.width*.169f;
             Fill(play,navy);
-            if(GUI.Button(play,"WINDOWED",button)) player.PlayTape(false);
+            if(GUI.Button(play,"WINDOWED",button)) player.StartValley(false);
             var legend=new Rect(x,y+frame.height*.521f,frame.width*.83f,frame.height*.232f);
             Fill(legend,navy);
+            var presetButton=new Rect(play.xMax+frame.width*.021f,play.y,frame.width*.235f,play.height);
+            Fill(presetButton,navy);
+            if(GUI.Button(presetButton,"GRAPHICS "+GraphicsLabels[graphicsPreset],button))
+            {
+                graphicsPreset=(graphicsPreset+1)%GraphicsLabels.Length;
+                scaleLevel=0;
+                ApplyGraphicsPreset();
+            }
             for(int i=0;i<Controls.Length;i++)
             {
                 var cell=new Rect(legend.x+frame.width*.014f+i%3*legend.width/3,

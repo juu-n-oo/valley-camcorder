@@ -1,0 +1,328 @@
+using System;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace ValleyCamcorder
+{
+    // Registers the marked reference to two landmarks already present in the scene.
+    // The screenshot supplies horizontal positions only.
+    [Serializable]
+    internal sealed class ValleyStrategicLayout
+    {
+        [Serializable] internal sealed class Anchor { public string landmark; public Vector2 pixel; }
+        [Serializable] internal sealed class Point { public string id; public Vector2 pixel; public bool available; }
+        public float metresPerPixel,countdown;
+        public Vector2 northWest,southEast;
+        public Anchor[] anchors;
+        public Point[] points;
+
+        Vector2 east,south,origin,pixelOrigin;
+        internal Vector3 North=>new(-south.x,0,-south.y);
+        internal bool Register(ValleyManifest map)
+        {
+            if(anchors?.Length!=2||points==null||metresPerPixel<=0||map.landmarks==null)return false;
+            var a=Array.Find(map.landmarks,item=>item.id==anchors[0].landmark);
+            var b=Array.Find(map.landmarks,item=>item.id==anchors[1].landmark);
+            if(a==null||b==null)return false;
+            var world=ValleyManifest.Point(a.at);
+            var delta=ValleyManifest.Point(b.at)-world;
+            var image=anchors[1].pixel-anchors[0].pixel;
+            east=new Vector2(image.x*delta.x-image.y*delta.z,image.x*delta.z+image.y*delta.x).normalized;
+            if(east.sqrMagnitude<.9f)return false;
+            south=new Vector2(east.y,-east.x);
+            origin=new(world.x,world.z);pixelOrigin=anchors[0].pixel;
+            return true;
+        }
+
+        internal Vector3 World(Vector2 pixel)
+        {
+            var offset=(pixel-pixelOrigin)*metresPerPixel;
+            var p=origin+east*offset.x+south*offset.y;
+            return new(p.x,0,p.y);
+        }
+
+        internal Vector2 Pixel(Vector3 world)
+        {
+            var offset=new Vector2(world.x,world.z)-origin;
+            return pixelOrigin+new Vector2(Vector2.Dot(offset,east),Vector2.Dot(offset,south))/metresPerPixel;
+        }
+
+        internal bool Contains(Vector3 world)
+        {
+            var p=Pixel(world);
+            return p.x>=northWest.x-.003f&&p.x<=southEast.x+.003f&&p.y>=northWest.y-.003f&&p.y<=southEast.y+.003f;
+        }
+    }
+
+    public sealed class ValleyStrategicView : MonoBehaviour
+    {
+        enum Stage { Inactive, Selecting, Countdown, Aligning, Descending, Ascending }
+        sealed class Site
+        {
+            public string label;
+            public Vector3 marker,ground;
+            public bool available;
+        }
+        ValleyPlayer player;
+        ValleyStrategicLayout layout;
+        Camera strategic;
+        AudioListener strategicListener,playerListener;
+        Site[] sites;
+        Site selected;
+        Stage stage;
+        bool fullscreen;
+        float elapsed,viewHeight,groundFog;
+        bool ownsFog;
+        Vector3 overview,from,overSite,eye;
+        Quaternion down,fromRotation,eyeRotation;
+        public bool Active=>stage!=Stage.Inactive;
+        internal bool RunningSession {get;private set;}
+        internal Camera OverviewCamera=>strategic;
+        internal int AvailableSites=>sites==null?0:Array.FindAll(sites,item=>item.available).Length;
+        internal Vector3 SelectedGround=>selected?.ground??Vector3.zero;
+        internal string Phase=>stage.ToString();
+
+        internal bool Initialize(ValleyPlayer owner)
+        {
+            player=owner;
+            var data=Resources.Load<TextAsset>("HwayangStrategic");
+            if(!data)return false;
+            layout=JsonUtility.FromJson<ValleyStrategicLayout>(data.text);
+            if(!layout.Register(player.world.Map))return false;
+            var cameraObject=new GameObject("Strategic valley camera");
+            cameraObject.transform.SetParent(transform.parent,false);
+            strategic=cameraObject.AddComponent<Camera>();
+            strategic.CopyFrom(player.view);
+            strategic.rect=new Rect(0,0,1,1);
+            strategic.nearClipPlane=.07f;
+            strategic.farClipPlane=Mathf.Max(strategic.farClipPlane,2800);
+            strategic.depth=player.view.depth+1;
+            strategic.GetUniversalAdditionalCameraData().renderPostProcessing=false;
+            strategic.enabled=false;
+            playerListener=player.view.GetComponent<AudioListener>();
+            strategicListener=cameraObject.AddComponent<AudioListener>();
+            strategicListener.enabled=false;
+            return true;
+        }
+
+        internal bool Begin(bool useFullscreen)
+        {
+            if(!strategic||Active)return false;
+            RefreshSites();
+            if(AvailableSites==0)return false;
+            RunningSession=true;fullscreen=useFullscreen;
+            player.world.Map.StrategicBounds=layout;
+            EnableCamera();
+            PlaceOverview();
+            Enter(Stage.Selecting);
+            return true;
+        }
+
+        internal void ReturnAfterDeath()
+        {
+            if(Active||!RunningSession)return;
+            from=player.view.transform.position;
+            fromRotation=player.view.transform.rotation;
+            EnableCamera();
+            strategic.transform.SetPositionAndRotation(from,fromRotation);
+            Enter(Stage.Ascending);
+        }
+
+        void RefreshSites()
+        {
+            var boundsCenter=layout.World((layout.northWest+layout.southEast)*.5f);
+            down=Quaternion.LookRotation(Vector3.down,layout.North);
+            viewHeight=OverviewHeight();
+            overview=boundsCenter+Vector3.up*viewHeight;
+            sites=Array.ConvertAll(layout.points,point=>
+            {
+                var site=new Site{label=point.id,marker=layout.World(point.pixel)};
+                if(FindGround(site.marker,false,out var surface))
+                    site.marker.y=surface.y+.3f;
+                if(point.available&&FindSpawn(site.marker,out site.ground))
+                    site.available=true;
+                return site;
+            });
+        }
+
+        float OverviewHeight()
+        {
+            float aspect=Mathf.Max(.4f,Screen.width/(float)Mathf.Max(1,Screen.height));
+            float halfFov=strategic.fieldOfView*Mathf.Deg2Rad*.5f;
+            var meters=(layout.southEast-layout.northWest)*layout.metresPerPixel;
+            return Mathf.Max(meters.y,meters.x/aspect)*.55f/Mathf.Tan(halfFov)+66;
+        }
+
+        bool FindSpawn(Vector3 at,out Vector3 ground)
+        {
+            if(FindGround(at,true,out ground))return true;
+            for(int ring=1;ring<=8;ring++)
+                for(int step=0;step<16;step++)
+                {
+                    float radians=step*Mathf.PI/8;
+                    var sample=at+new Vector3(Mathf.Cos(radians),0,Mathf.Sin(radians))*(ring*3);
+                    if(layout.Contains(sample)&&FindGround(sample,true,out ground))return true;
+                }
+            return false;
+        }
+
+        bool FindGround(Vector3 at,bool walkable,out Vector3 ground)
+        {
+            ground=default;
+            var ray=new Vector3(at.x,350,at.z);
+            var hits=Physics.RaycastAll(ray,Vector3.down,500,player.interactionMask,QueryTriggerInteraction.Ignore);
+            Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
+            foreach(var hit in hits)
+            {
+                if(hit.collider.transform.IsChildOf(player.transform)||hit.rigidbody)continue;
+                if(!walkable){ground=hit.point;return true;}
+                var surface=hit.collider.GetComponent<ValleySurface>();
+                if(!surface||surface.bank is not ("terrain" or "outdoorStone" or "outdoorPath" or "outdoorGravel" or "asphalt")||
+                    hit.normal.y<.72f||player.world.Map.RiverAbove(hit.point+Vector3.up*.15f))continue;
+                if(Physics.CheckCapsule(hit.point+Vector3.up*.40f,hit.point+Vector3.up*1.42f,.28f,
+                    player.interactionMask,QueryTriggerInteraction.Ignore))continue;
+                // The final descent stays over the spawn. Reject low overhead obstructions.
+                if(Physics.Raycast(hit.point+Vector3.up*1.9f,Vector3.up,23,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
+                ground=hit.point;
+                return true;
+            }
+            return false;
+        }
+
+        void EnableCamera()
+        {
+            player.Pause(true);
+            player.Equipment.StowImmediately();
+            player.view.enabled=false;
+            strategic.enabled=true;
+            if(playerListener)
+            {
+                playerListener.enabled=false;
+                strategicListener.enabled=true;
+                AudioListener.pause=false;
+            }
+            groundFog=RenderSettings.fogDensity;
+            ownsFog=true;
+            Cursor.lockState=CursorLockMode.None;
+            Cursor.visible=true;
+        }
+
+        void PlaceOverview()
+        {
+            strategic.transform.SetPositionAndRotation(overview,down);
+            if(ownsFog)ApplyFog();
+        }
+
+        void Enter(Stage state){stage=state;elapsed=0;}
+        static float Smooth(float t)=>Mathf.SmoothStep(0,1,t);
+
+        internal bool Select(string id)
+        {
+            if(stage!=Stage.Selecting&&stage!=Stage.Countdown)return false;
+            var candidate=Array.Find(sites,site=>site.label==id);
+            if(candidate==null||!candidate.available)return false;
+            selected=candidate;
+            Enter(Stage.Countdown);
+            return true;
+        }
+
+        void Update()=>Advance(Time.unscaledDeltaTime);
+
+        internal void Advance(float dt)
+        {
+            if(!Active)return;
+            elapsed+=dt;
+            switch(stage)
+            {
+                case Stage.Selecting:
+                    overview.y=viewHeight=OverviewHeight();
+                    PlaceOverview();
+                    break;
+                case Stage.Countdown:
+                    if(elapsed<Mathf.Max(0,layout.countdown))break;
+                    from=strategic.transform.position;
+                    overSite=new Vector3(selected.ground.x,overview.y,selected.ground.z);
+                    eye=selected.ground+Vector3.up*player.view.transform.localPosition.y;
+                    eyeRotation=Quaternion.LookRotation(layout.North,Vector3.up);
+                    Enter(Stage.Aligning);
+                    break;
+                case Stage.Aligning:
+                    strategic.transform.position=Vector3.Lerp(from,overSite,Smooth(elapsed/.8f));
+                    if(elapsed>=.8f)Enter(Stage.Descending);
+                    break;
+                case Stage.Descending:
+                    strategic.transform.position=Vector3.Lerp(overSite,eye,Smooth(elapsed/3.5f));
+                    strategic.transform.rotation=Quaternion.Slerp(down,eyeRotation,Smooth((elapsed-2.45f)/1.05f));
+                    if(elapsed>=3.5f)FinishDescent();
+                    break;
+                case Stage.Ascending:
+                    var high=new Vector3(from.x,overview.y,from.z);
+                    strategic.transform.position=elapsed<2.6f?Vector3.Lerp(from,high,Smooth(elapsed/2.6f)):
+                        Vector3.Lerp(high,overview,Smooth((elapsed-2.6f)/1.15f));
+                    strategic.transform.rotation=Quaternion.Slerp(fromRotation,down,Smooth(elapsed/2.6f));
+                    if(elapsed>=3.75f)
+                    {
+                        RefreshSites();PlaceOverview();selected=null;Enter(Stage.Selecting);
+                    }
+                    break;
+            }
+            if(ownsFog)ApplyFog();
+        }
+
+        void ApplyFog()
+        {
+            float altitude=strategic.transform.position.y;
+            RenderSettings.fogDensity=groundFog*Mathf.Lerp(1,.22f,Mathf.InverseLerp(90,viewHeight,altitude));
+        }
+
+        void RestoreListenerAndFog()
+        {
+            if(ownsFog)RenderSettings.fogDensity=groundFog;
+            ownsFog=false;
+            if(strategicListener&&strategicListener.enabled)
+            {
+                strategicListener.enabled=false;
+                if(playerListener)playerListener.enabled=true;
+            }
+        }
+
+        void FinishDescent()
+        {
+            float yaw=eyeRotation.eulerAngles.y;
+            if(player.Health<=0)player.RespawnAt(selected.ground,yaw,0);
+            else player.Warp(selected.ground,yaw,0);
+            player.CombatBoundary.Reset();
+            strategic.enabled=false;
+            RestoreListenerAndFog();
+            player.view.enabled=true;
+            Enter(Stage.Inactive);
+            player.PlayTape(fullscreen);
+        }
+
+        void OnGUI()
+        {
+            if(stage is not (Stage.Selecting or Stage.Countdown))return;
+            GUI.Box(new Rect(18,18,240,52),"HWAYANG VALLEY");
+            GUI.Label(new Rect(29,44,212,25),stage==Stage.Countdown?$"DEPLOYING IN {Mathf.Max(0,Mathf.CeilToInt(layout.countdown-elapsed))}":"SELECT A SPAWN POINT");
+            foreach(var site in sites)
+            {
+                var screen=strategic.WorldToScreenPoint(site.marker);
+                if(screen.z<0)continue;
+                float width=site.label.Length>1?63:42;
+                var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-17,width,34);
+                GUI.enabled=site.available;
+                var color=GUI.backgroundColor;
+                GUI.backgroundColor=site==selected?new Color(.26f,.88f,.65f):new Color(.69f,.78f,.85f);
+                if(GUI.Button(rect,site.label))Select(site.label);
+                GUI.backgroundColor=color;
+                GUI.enabled=true;
+            }
+        }
+
+        void OnDestroy()
+        {
+            RestoreListenerAndFog();
+            if(strategic)Destroy(strategic.gameObject);
+        }
+    }
+}

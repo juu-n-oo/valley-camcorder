@@ -10,6 +10,7 @@ namespace ValleyCamcorder
         static readonly int RippleCount=Shader.PropertyToID("_ValleyRippleCount");
         readonly Vector4[] waves=new Vector4[Capacity];
         ValleyManifest map;
+        Texture2D riverFlow;
         ValleyMapInteractions effects;
         ValleyAudio audio;
         int count, next;
@@ -22,6 +23,34 @@ namespace ValleyCamcorder
             effects=world;
             audio=sound;
             Shader.SetGlobalInt(RippleCount,0);
+            BuildFlowMap();
+        }
+
+        void BuildFlowMap()
+        {
+            var banks=map.river;
+            if(banks==null||banks.Length<3)return;
+            riverFlow=new Texture2D(banks.Length,1,TextureFormat.RGBA32,false,true){
+                name="Hwayang river station directions",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            var colors=new Color[banks.Length];
+            for(int i=0;i<banks.Length;i++)
+            {
+                var upstream=banks[Mathf.Min(i+1,banks.Length-1)];
+                var downstream=banks[Mathf.Max(i-1,0)];
+                var flow=new Vector2((downstream.left+downstream.right-upstream.left-upstream.right)*.5f,
+                    upstream.z-downstream.z).normalized;
+                colors[i]=new Color(flow.x*.5f+.5f,flow.y*.5f+.5f,0,1);
+            }
+            riverFlow.SetPixels(colors);
+            riverFlow.Apply(false,true);
+            Shader.SetGlobalTexture("_ValleyRiverFlow",riverFlow);
+            Shader.SetGlobalVector("_ValleyRiverStations",new Vector4(banks[0].z,banks[^1].z,banks.Length,0));
+        }
+
+        void OnDestroy()
+        {
+            Shader.SetGlobalInt(RippleCount,0);
+            if(riverFlow)Destroy(riverFlow);
         }
 
         public void Ripple(Vector3 at,float strength)
@@ -151,6 +180,5 @@ namespace ValleyCamcorder
             }
         }
 
-        void OnDestroy() => Shader.SetGlobalInt(RippleCount,0);
     }
 }
