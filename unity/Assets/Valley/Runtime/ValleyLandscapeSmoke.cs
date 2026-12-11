@@ -125,7 +125,12 @@ namespace ValleyCamcorder
             if(!Assert(player.Health==100&&!player.Rewinding&&map.Walkable(player.transform.position)&&!player.CombatBoundary.Active,
                 "Recorded rewind completes and respawns safely inside the combat area"))yield break;
             player.Warp(bike.transform.position+bike.Right*.78f,0,0);player.Step(.02f,new ValleyPlayer.Controls{range=true});
-            for(var i=0;i<85;i++){player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
+            // The rider is still blending from the mount origin until this duration expires.
+            for(int i=0;i<Mathf.CeilToInt(ValleyCycleReference.MountDuration/.02f)+4;i++)
+            {
+                player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});
+                yield return new WaitForFixedUpdate();
+            }
             if(!Assert(player.Bicycle==bike,"Bicycle remains usable after the landscape rebuild"))yield break;
             var bicycleOutside=GroundPoint(outside+direction*.8f)+Vector3.up*.04f;
             bike.transform.position=bicycleOutside;bike.Body.position=bicycleOutside;

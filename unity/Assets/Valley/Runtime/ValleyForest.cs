@@ -10,6 +10,7 @@ namespace ValleyCamcorder
   public int[] nearVariants,farVariants;
   public Material bark,leaves;
   Material nearLeaves;
+  ValleyManifest.Tree[] recipe;
   Matrix4x4[] trees;Matrix4x4[][] visible;
   readonly int[] counts=new int[6];readonly Plane[] planes=new Plane[6];
   internal static float DetailFactor=1;
@@ -19,16 +20,23 @@ namespace ValleyCamcorder
   void OnDisable()=>RenderPipelineManager.beginCameraRendering-=Render;
   void Start(){
    if(!world||world.Map.forestTrees==null)return;
-   var recipe=world.Map.forestTrees;trees=new Matrix4x4[recipe.Length];visible=new Matrix4x4[6][];
-   for(int i=0;i<6;i++)visible[i]=new Matrix4x4[recipe.Length];
-   for(int i=0;i<trees.Length;i++){var t=recipe[i];trees[i]=Matrix4x4.TRS(new Vector3(t.x,t.y-.035f,-t.z),ValleyManifest.Turn(t.angle),new Vector3(t.height*t.width,t.height,t.height*t.width));}
    bark=new Material(bark){enableInstancing=true};leaves=new Material(leaves){enableInstancing=true};
    nearLeaves=new Material(leaves){name="Individual folded leaves",enableInstancing=true};nearLeaves.SetFloat("_Kind",51);
   }
   void Render(ScriptableRenderContext context,Camera camera){
-   if(trees==null||!camera)return;
+   if(!camera||!world||world.OuterTrees==null||world.Map.forestTrees==null||!nearLeaves)return;
+   if(trees==null){
+    var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
+    recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
+    Array.Copy(main,recipe,main.Length);Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
+    trees=new Matrix4x4[recipe.Length];visible=new Matrix4x4[6][];
+    for(int i=0;i<6;i++)visible[i]=new Matrix4x4[recipe.Length];
+    for(int i=0;i<trees.Length;i++){
+     var t=recipe[i];trees[i]=Matrix4x4.TRS(new Vector3(t.x,t.y-.035f,-t.z),ValleyManifest.Turn(t.angle),new Vector3(t.height*t.width,t.height,t.height*t.width));
+    }
+   }
    GeometryUtility.CalculateFrustumPlanes(camera,planes);Array.Clear(counts,0,6);
-   var eye=camera.transform.position;var recipe=world.Map.forestTrees;
+   var eye=camera.transform.position;
    // The high map camera sees both banks and uses the distant canopy meshes.
    var maxDistance=Mathf.Lerp(420*DetailFactor,1250,Mathf.InverseLerp(55,430,eye.y));
    var detailDistance=48*DetailFactor;
@@ -45,7 +53,7 @@ namespace ValleyCamcorder
      int g=lod*3+variants[m],n=counts[g];if(n==0)continue;
      var style=int.Parse(meshes[m].name.Split('-')[2]);var mat=style==3?bark:lod==0?nearLeaves:leaves;
      var rp=new RenderParams(mat){camera=camera,shadowCastingMode=lod==0?ShadowCastingMode.On:ShadowCastingMode.Off,
-      receiveShadows=true,worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(2200,600,2400))};
+      receiveShadows=true,worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))};
      for(int offset=0;offset<n;offset+=1023)Graphics.RenderMeshInstanced(rp,meshes[m],0,visible[g],Mathf.Min(1023,n-offset),offset);
     }
    }

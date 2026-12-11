@@ -37,6 +37,10 @@ namespace ValleyCamcorder
             var relief=player.world.transform.Find("Scenery beyond the walkable boundary/Interlocking ridges");
             if(!Assert(relief&&relief.GetComponent<MeshFilter>().sharedMesh.name=="Hwayang surrounding ridges from SRTM",
                 "Measured regional relief replaces the distant ridge profile"))yield break;
+            var tail=relief.parent.GetChild(2).GetComponent<MeshFilter>();
+            if(!Assert(tail&&tail.sharedMesh.name=="Downstream channel traced from the extended reference"&&
+                       tail.sharedMesh.bounds.size.magnitude>1500,"Traced downstream mesh extends into the regional terrain"))yield break;
+            if(!Assert(player.world.OuterTrees.Length>1000,"External terrain has a populated canopy"))yield break;
             player.StartValley(false);
             var view=player.StrategicView;
             if(!Assert(view&&view.Active&&player.Paused&&view.Phase=="Selecting",

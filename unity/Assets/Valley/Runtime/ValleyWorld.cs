@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ValleyCamcorder
@@ -121,9 +122,17 @@ namespace ValleyCamcorder
     {
         public TextAsset manifest;
         [NonSerialized] public ValleyManifest Map;
-        Mesh measuredRelief;
+        Mesh measuredRelief,extendedRiver;
+        readonly List<Mesh> carvedTerrain=new();
+        internal ValleyManifest.Tree[] OuterTrees { get; private set; }
+        internal Vector4[] ExtendedChannel { get; private set; }
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
-        void Start()=>measuredRelief=ValleyMeasuredRelief.Apply(this);
-        void OnDestroy(){if(measuredRelief)Destroy(measuredRelief);}
+        void Start()
+        {
+            measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
+            ExtendedChannel=route;
+            OuterTrees=trees;
+        }
+        void OnDestroy(){if(measuredRelief)Destroy(measuredRelief);if(extendedRiver)Destroy(extendedRiver);foreach(var mesh in carvedTerrain)Destroy(mesh);}
     }
 }
