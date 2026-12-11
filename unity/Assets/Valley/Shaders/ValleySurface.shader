@@ -4,6 +4,7 @@ Shader "Valley/Weathered Surface"
     {
         _BaseMap("Albedo", 2D) = "white" {}
         _GroundCover("Leaf litter", 2D) = "white" {}
+        _PaverGravel("Exposed soil grains", 2D) = "white" {}
         _BaseColor("Tint", Color) = (1,1,1,1)
         [HDR] _EmissionColor("Local emission", Color) = (0,0,0,0)
         _Kind("Surface class", Float) = 0
@@ -70,6 +71,7 @@ Shader "Valley/Weathered Surface"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
+            TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _EmissionColor;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
@@ -84,6 +86,7 @@ Shader "Valley/Weathered Surface"
                 float3 normalOS:NORMAL;
                 float2 uv:TEXCOORD0;
                 float4 color:COLOR;
+                float2 pavingEdge:TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -96,6 +99,7 @@ Shader "Valley/Weathered Surface"
                 half fog:TEXCOORD4;
                 float3 positionOS:TEXCOORD5;
                 float lodDistance:TEXCOORD6;
+                float2 pavingEdge:TEXCOORD7;
             };
 
             Varyings Vert(Attributes input)
@@ -129,6 +133,7 @@ Shader "Valley/Weathered Surface"
                 output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);
                 output.color=SRGBToLinear(input.color.rgb);
                 output.positionOS=input.positionOS.xyz;
+                output.pavingEdge=input.pavingEdge;
                 output.fog=ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -195,7 +200,12 @@ Shader "Valley/Weathered Surface"
                     half moss=smoothstep(.56,.77,Noise(p.xz*.57+p.y*.233));
                     half wet=lerp(.38,1,smoothstep(-.15,.52,p.y));
                     albedo*=stone*lerp(half3(1.13,1.07,1.05),half3(.49,.64,.39),moss*.55)*wet;
-                    relief=dot(stone,half3(.30,.58,.12))*.046;
+                    float mineral=Noise(p.xz*27+p.y*float2(19,29));
+                    float strata=abs(frac(p.y*2.7+p.x*.71+p.z*.39+Noise(p.xz*.87)*.36)-.5);
+                    float fissure=smoothstep(.014,.065,strata)*.22+.78;
+                    albedo*=fissure*lerp(.86,1.11,mineral);
+                    relief=dot(stone,half3(.30,.58,.12))*.035+mineral*.004;
+                    rough=lerp(.84,.40,1-smoothstep(-.12,.22,p.y));
                 }
                 else if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {
@@ -231,7 +241,7 @@ Shader "Valley/Weathered Surface"
                     albedo*=bark;
                     relief=dot(bark,half3(.3,.57,.13))*.026;
                 }
-                else if (_Kind==17 || _Kind==18)
+                else if (_Kind==17 || _Kind==18 || _Kind==63)
                 {
                     float2 cell=_Kind==18 ? plane*float2(5.0,13.5) : input.uv*float2(7.1,9.4);
                     cell.x+=frac(floor(cell.y)*.5);
@@ -240,6 +250,24 @@ Shader "Valley/Weathered Surface"
                     half3 fired=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,plane*3.9).rgb;
                     albedo=lerp(albedo*(.52+fired*.76)*(.73+Hash(floor(cell))*.27),_Kind==18 ? half3(.15,.135,.111):half3(.17,.15,.12),mortar*.66);
                     relief=.002*(1-mortar);
+                    if(_Kind==63)
+                    {
+                        float2 ground=p.xz;
+                        float side=max(0,input.pavingEdge.x-abs(input.uv.x));
+                        float edgeMetres=min(side,input.pavingEdge.y);
+                        float disturbance=Noise(ground*.95)*.52+Noise(ground*4.1)*.31+Noise(ground*15)*.17;
+                        float intrusion=lerp(.10,.56,disturbance*disturbance);
+                        float buried=1-smoothstep(intrusion*.35,intrusion,edgeMetres);
+                        float jointDirt=mortar*(1-smoothstep(.1,.9,edgeMetres))*.76;
+                        half3 soil=SAMPLE_TEXTURE2D(_PaverGravel,sampler_PaverGravel,ground*.76).rgb;
+                        half3 litter=SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,ground*.83).rgb;
+                        half3 verge=lerp(soil,litter,smoothstep(.28,.75,disturbance));
+                        verge*=lerp(.70,1.0,Noise(ground*.23));
+                        float grit=Noise(ground*117);
+                        albedo=lerp(albedo*(.89+.18*grit),verge,max(buried,jointDirt));
+                        relief=lerp(relief+.0011*grit,.011*dot(verge,half3(.3,.59,.11)),buried);
+                        rough=lerp(.72,.91,max(buried,jointDirt));
+                    }
                 }
                 else if (_Kind==21)
                 {

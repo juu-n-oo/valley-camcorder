@@ -18,6 +18,7 @@ namespace ValleyCamcorder
         AudioSource breeze;
         AudioClip breezeClip;
         AudioClip[] calls;
+        internal int RecordedCicadaCount=>calls?.Length??0;
         float nextShelterCheck,shelter=1;
 
         internal void Bind(ValleyPlayer owner)
@@ -25,10 +26,11 @@ namespace ValleyCamcorder
             player=owner;
             var trees=player.world.Map.forestTrees;
             if(trees==null||trees.Length==0)return;
-            calls=new[]{BuildClip(true,412),BuildClip(true,771),BuildClip(true,929)};
-            breezeClip=BuildClip(false,340);
+            calls=Resources.LoadAll<AudioClip>("HwayangCicadas");
+            breezeClip=BuildWindClip(340);
             breeze=AddSource("Summer wind",transform.position,false);
             breeze.clip=breezeClip;breeze.loop=true;breeze.volume=0;breeze.Play();
+            if(calls.Length==0)return;
             var occupied=new HashSet<Vector2Int>();
             var origin=ValleyManifest.Point(player.world.Map.spawn);
             // One call site per occupied woodland cell. The source follows the actual trunk position.
@@ -76,46 +78,35 @@ namespace ValleyCamcorder
                 bool nearby=(source.transform.position-listener).sqrMagnitude<source.maxDistance*source.maxDistance;
                 source.volume=Mathf.MoveTowards(source.volume,nearby?insects*shelter:0,Time.unscaledDeltaTime*.8f);
                 if(!nearby||now<canopy.next||source.isPlaying)continue;
-                source.pitch=UnityEngine.Random.Range(.92f,1.085f);
+                source.pitch=UnityEngine.Random.Range(.984f,1.016f);
                 source.PlayOneShot(calls[UnityEngine.Random.Range(0,calls.Length)]);
                 canopy.next=now+UnityEngine.Random.Range(3.8f,12.5f);
             }
         }
 
-        static AudioClip BuildClip(bool insect,int seed)
+        static AudioClip BuildWindClip(int seed)
         {
             const int rate=24000;
-            var samples=new float[(insect?5:11)*rate];
+            var samples=new float[11*rate];
             var random=new System.Random(seed);
-            float phase=0,slow=0,quick=0;
-            float pulseRate=37+seed%19,carrier=2630+seed%631;
+            float slow=0,quick=0;
             for(int i=0;i<samples.Length;i++)
             {
                 float seconds=i/(float)rate;
                 float t=i/(float)(samples.Length-1);
                 float noise=(float)random.NextDouble()*2-1;
-                slow=Mathf.Lerp(slow,noise,.017f);quick=Mathf.Lerp(quick,noise,.5f);
-                if(insect)
-                {
-                    phase+=2*Mathf.PI*(carrier+79*Mathf.Sin(seconds*8))/rate;
-                    float pulse=Mathf.Pow(.5f+.5f*Mathf.Sin(Mathf.PI*2*pulseRate*seconds),3.0f);
-                    float call=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,.19f,t))*
-                        (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.54f,.98f,t)));
-                    float phrasing=.83f+.17f*Mathf.Sin(seconds*4.4f+Mathf.Sin(seconds*2));
-                    samples[i]=(Mathf.Sin(phase)*.52f+Mathf.Sin(phase*1.38f)*.19f+(noise-quick)*.71f)
-                        *pulse*call*phrasing*.32f;
-                }
-                else samples[i]=(slow*.88f+(quick-slow)*.18f)*
+                slow=Mathf.Lerp(slow,noise,.017f);
+                quick=Mathf.Lerp(quick,noise,.5f);
+                samples[i]=(slow*.88f+(quick-slow)*.18f)*
                     Mathf.Min(1,Mathf.Min(t,1-t)*26)*(.68f+.32f*Mathf.Sin(seconds*.78f))*.7f;
             }
-            var audio=AudioClip.Create(insect?"Synthesized cicada chorus":"Synthesized canopy wind",samples.Length,1,rate,false);
+            var audio=AudioClip.Create("Synthesized canopy wind",samples.Length,1,rate,false);
             audio.SetData(samples,0);
             return audio;
         }
 
         void OnDestroy()
         {
-            if(calls!=null)foreach(var clip in calls)if(clip)Destroy(clip);
             if(breezeClip)Destroy(breezeClip);
         }
     }

@@ -71,6 +71,10 @@ namespace ValleyCamcorder
             player=FindAnyObjectByType<ValleyPlayer>();bike=FindAnyObjectByType<ValleyBicycle>();
             if(!Assert(player&&bike,"Current scene contains player and articulated bicycle"))yield break;
             player.PlayTape(false);player.enabled=false;
+            var paving=player.world.GetComponent<ValleyPavingEdges>();
+            if(!Assert(paving&&paving.RebuiltTiles>0,$"Paving soil junctions rebuilt for {paving?.RebuiltTiles} real scene tiles"))yield break;
+            var ambience=player.world.GetComponent<ValleySummerAmbience>();
+            if(!Assert(ambience&&ambience.RecordedCicadaCount==2,"The two heron field recordings load as canopy ambience"))yield break;
             var map=player.world.Map;
             if(!Assert(map.landscape!=null&&map.landscape.trees>10000,"Continuous mountain forest is imported from the current source"))yield break;
             if(!Assert(map.landscape.verges>500&&map.landscape.brokenPavers>50,"Buried soil verges and discontinuous Blender pavers are present"))yield break;
