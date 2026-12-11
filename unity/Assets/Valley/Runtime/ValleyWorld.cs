@@ -122,6 +122,7 @@ namespace ValleyCamcorder
     {
         public TextAsset manifest;
         [NonSerialized] public ValleyManifest Map;
+        Material originalSky, summerSky;
         Mesh measuredRelief,extendedRiver;
         readonly List<Mesh> carvedTerrain=new();
         internal ValleyManifest.Tree[] OuterTrees { get; private set; }
@@ -129,11 +130,38 @@ namespace ValleyCamcorder
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
         void Start()
         {
+            var skyShader=Resources.Load<Shader>("ValleyEffects/SummerSky");
+            if(skyShader && RenderSettings.sun)
+            {
+                originalSky=RenderSettings.skybox;
+                summerSky=new Material(skyShader){name="Hwayang drifting summer clouds"};
+                Shader.SetGlobalVector("_ValleySunDirection",-RenderSettings.sun.transform.forward);
+                RenderSettings.skybox=summerSky;
+            }
             measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
             ExtendedChannel=route;
             OuterTrees=trees;
+            ValleyTreeGrounding.Align(this,carvedTerrain);
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
         }
-        void OnDestroy(){if(measuredRelief)Destroy(measuredRelief);if(extendedRiver){Shader.SetGlobalVector("_ValleyDownstreamJoin",Vector4.zero);Destroy(extendedRiver);}foreach(var mesh in carvedTerrain)Destroy(mesh);}
+        void OnDestroy()
+        {
+            if(summerSky)
+            {
+                if(RenderSettings.skybox==summerSky)
+                {
+                    RenderSettings.skybox=originalSky;
+                    Shader.SetGlobalVector("_ValleySunDirection",Vector4.zero);
+                }
+                Destroy(summerSky);
+            }
+            if(measuredRelief)Destroy(measuredRelief);
+            if(extendedRiver)
+            {
+                Shader.SetGlobalVector("_ValleyDownstreamJoin",Vector4.zero);
+                Destroy(extendedRiver);
+            }
+            foreach(var mesh in carvedTerrain)Destroy(mesh);
+        }
     }
 }

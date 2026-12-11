@@ -19,6 +19,8 @@ Shader "Hidden/Valley/Tape Signal"
             float4 _ValleyTapeSignal;
             float _ValleyBlastExposure;
             #include "ValleySunlight.hlsl"
+            #include "../Resources/ValleyEffects/SummerClouds.hlsl"
+            float4 _ValleySunDirection;
 
             float Hash(float2 p)
             {
@@ -90,8 +92,9 @@ Shader "Hidden/Valley/Tape Signal"
                 if(_ValleySunlight.z>.001)
                 {
                     float2 sun=ValleySunUV();
-                    c+=ValleyShafts(viewUV,uv,sun);
-                    c+=ValleyLensFlare(viewUV,sun,ValleySunVisibility(sun));
+                    float mass=CloudMass(CloudStation(_WorldSpaceCameraPos,_ValleySunDirection.xyz,_Time.y));
+                    float transmission=1-smoothstep(.46,.64,mass)*step(.01,_ValleySunDirection.y);
+                    c+=transmission*(ValleyShafts(viewUV,uv,sun)+ValleyLensFlare(viewUV,sun,ValleySunVisibility(sun)));
                 }
                 c=saturate(lerp(c,float3(1,.928,.79),_ValleyBlastExposure*.73)*vignette);
                 #ifndef UNITY_COLORSPACE_GAMMA

@@ -26,7 +26,8 @@ namespace ValleyCamcorder
         }
 
         Material nearLeaves,nearTwigs,shrubLeaves;
-        Mesh shrubMesh;
+        Mesh shrubMesh, grassMesh;
+        readonly List<(Matrix4x4[] instances,Bounds bounds)> grassTiles=new();
         readonly List<Matrix4x4[]> shrubTiles=new();
         readonly List<Bounds> shrubBounds=new();
         MaterialPropertyBlock drawProperties;
@@ -56,8 +57,8 @@ namespace ValleyCamcorder
             nearLeaves=new Material(leaves){name="Near broadleaf foliage"};
             nearTwigs=new Material(bark){name="Flexible near broadleaf twigs"};
             var canopy=Resources.LoadAll<Mesh>("HwayangNearCanopy");
-            NewCanopy=canopy.Length==9||canopy.Length==13;
-            bool fullCanopy=canopy.Length==13;
+            NewCanopy=canopy.Length==9||canopy.Length==13||canopy.Length==14;
+            bool fullCanopy=canopy.Length>=13;
             nearLeaves.SetFloat("_Kind",NewCanopy?52:51);
             nearTwigs.SetFloat("_Kind",54);
 
@@ -84,6 +85,7 @@ namespace ValleyCamcorder
             {
                 if(!NewCanopy)break;
                 int id=int.Parse(mesh.name.Split('-')[1]);
+                if(id==13){grassMesh=mesh;continue;}
                 if(id==12)
                 {
                     PrepareShrubs(mesh);
@@ -144,8 +146,41 @@ namespace ValleyCamcorder
             }
         }
 
+        void PrepareGroundcover()
+        {
+            if(!grassMesh)return;
+            var terrain=world.transform.Find("Terrain");
+            if(!terrain)return;
+            var cells=new Dictionary<Vector2Int,List<Matrix4x4>>();
+            var random=new System.Random(82612);
+            foreach(var tree in world.Map.forestTrees)
+            {
+                for(int plant=0;plant<4;plant++)
+                {
+                    float x=tree.x+(float)random.NextDouble()*5-2.5f;
+                    float z=-tree.z+(float)random.NextDouble()*5-2.5f;
+                    var ray=new Ray(new Vector3(x,tree.y+3,z),Vector3.down);
+                    if(!Physics.Raycast(ray,out var hit,7,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                        ||!hit.transform.IsChildOf(terrain)||hit.normal.y<.55f||world.Map.RiverAbove(hit.point))continue;
+                    var key=new Vector2Int(Mathf.FloorToInt(x/18),Mathf.FloorToInt(z/18));
+                    if(!cells.TryGetValue(key,out var plants))cells.Add(key,plants=new List<Matrix4x4>());
+                    float scale=.68f+(float)random.NextDouble()*.92f;
+                    var rotation=Quaternion.FromToRotation(Vector3.up,hit.normal)*Quaternion.Euler(0,(float)random.NextDouble()*360,0);
+                    plants.Add(Matrix4x4.TRS(hit.point-hit.normal*.018f,rotation,Vector3.one*scale));
+                }
+            }
+            foreach(var plants in cells.Values)
+            {
+                var bounds=new Bounds(plants[0].GetColumn(3),Vector3.zero);
+                foreach(var plant in plants)bounds.Encapsulate((Vector3)plant.GetColumn(3));
+                bounds.Expand(2);
+                grassTiles.Add((plants.ToArray(),bounds));
+            }
+        }
+
         void PrepareInstances()
         {
+            PrepareGroundcover();
             var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
             recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
             Array.Copy(main,recipe,main.Length);
@@ -157,7 +192,7 @@ namespace ValleyCamcorder
             {
                 var tree=recipe[i];
                 trees[i]=Matrix4x4.TRS(new Vector3(tree.x,tree.y-.035f,-tree.z),ValleyManifest.Turn(tree.angle),
-                    new Vector3(tree.height*tree.width,tree.height,tree.height*tree.width));
+                    new Vector3(tree.height*tree.width*1.26f,tree.height,tree.height*tree.width*1.26f));
             }
         }
 
@@ -183,7 +218,7 @@ namespace ValleyCamcorder
                 bool inside=true;
                 for(int j=0;j<planes.Length;j++)
                 {
-                    if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.64f)continue;
+                    if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
                     inside=false;
                     break;
                 }
@@ -227,6 +262,17 @@ namespace ValleyCamcorder
             float shrubFar=125*DetailFactor;
             drawProperties.SetFloat("_CanopyFade",4);
             drawProperties.SetVector("_CanopyDistances",new Vector4(shrubNear,shrubFar,shrubNear,shrubFar));
+            if(grassMesh)
+            {
+                foreach(var tile in grassTiles)
+                {
+                    if(tile.bounds.SqrDistance(eye)>shrubFar*shrubFar||!GeometryUtility.TestPlanesAABB(planes,tile.bounds))continue;
+                    var parameters=new RenderParams(nearLeaves){camera=camera,receiveShadows=true,matProps=drawProperties,
+                        shadowCastingMode=ShadowCastingMode.Off,worldBounds=tile.bounds};
+                    for(int offset=0;offset<tile.instances.Length;offset+=1023)
+                        Graphics.RenderMeshInstanced(parameters,grassMesh,0,tile.instances,Mathf.Min(1023,tile.instances.Length-offset),offset);
+                }
+            }
             for(int i=0;i<shrubTiles.Count;i++)
             {
                 var bounds=shrubBounds[i];

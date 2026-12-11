@@ -17,6 +17,8 @@ namespace ValleyCamcorder
 
         readonly List<Mesh> meshes=new();
         Material pavement,kerb;
+        internal int RebuiltEntrances { get; private set; }
+        internal int SeatedBenches { get; private set; }
         internal int RebuiltTiles=>meshes.Count;
 
         internal void Prepare(ValleyWorld world)
@@ -28,12 +30,14 @@ namespace ValleyCamcorder
             if(!ground)return;
 
             var strips=new List<Strip>();
+            var entries=new List<Strip>();
             var shoulders=new Dictionary<Vector2Int,List<Vector3>>();
             var endpoints=new Dictionary<Vector3Int,(Vector3 point,int uses)>();
             foreach(var renderer in roads.GetComponentsInChildren<MeshRenderer>())
             {
                 var material=renderer.sharedMaterial;
-                if(!material||!material.HasProperty("_Kind")||material.GetFloat("_Kind")!=17||
+                if(!material||!material.HasProperty("_Kind")||
+                   (material.GetFloat("_Kind")!=17&&material.GetFloat("_Kind")!=19)||
                     !renderer.TryGetComponent<MeshFilter>(out var filter)||!filter.sharedMesh||!filter.sharedMesh.isReadable)continue;
                 var mesh=filter.sharedMesh;
                 var points=mesh.vertices;
@@ -49,6 +53,13 @@ namespace ValleyCamcorder
                     break;
                 }
                 if(!route||uv.Length==0)continue;
+                var strip=new Strip{filter=filter,renderer=renderer,points=points,uv=uv,tint=mesh.colors};
+                if(material.GetFloat("_Kind")==19)
+                {
+                    // Concrete entrance ramps use the same signed cross-path UVs as the paved approaches.
+                    if(uv[0].y<0 && uv[^1].y>=0 && Mathf.Abs(points[0].y-points[3].y)<.015f)entries.Add(strip);
+                    continue;
+                }
                 if(!pavement)
                 {
                     pavement=new Material(material){name="Pavers with soil over the edges"};
@@ -56,7 +67,7 @@ namespace ValleyCamcorder
                     pavement.SetTexture("_PaverGravel",ground.sharedMaterial.GetTexture("_BaseMap"));
                     pavement.SetFloat("_Kind",63);
                 }
-                strips.Add(new Strip{filter=filter,renderer=renderer,points=points,uv=uv,tint=mesh.colors});
+                strips.Add(strip);
                 for(int v=0;v<points.Length;v+=4)
                 {
                     Register(Row(filter,points,v,v+3),endpoints);
@@ -76,7 +87,40 @@ namespace ValleyCamcorder
             var ends=new List<Vector3>();
             foreach(var end in endpoints.Values)if(end.uses==1)ends.Add(end.point);
             foreach(var strip in strips)Rebuild(strip,ends);
+            if(pavement)foreach(var entry in entries){Rebuild(entry,ends);RebuiltEntrances++;}
             RebuildKerbs(roads,shoulders);
+            SeatBenches(world,roads,terrain);
+        }
+
+        void SeatBenches(ValleyWorld world,Transform roads,Transform terrain)
+        {
+            var physicsRoot=world.transform.Find("Terrain and structure physics");
+            if(!physicsRoot)return;
+            var fixtures=roads.GetComponentsInChildren<MeshRenderer>();
+            foreach(var seat in physicsRoot.GetComponentsInChildren<BoxCollider>())
+            {
+                // The roadside seats are 1.69 m boards with two separate iron feet.
+                if((seat.size-new Vector3(.45f,.092f,1.69f)).sqrMagnitude>.000001f)continue;
+                var frame=seat.transform;
+                var board=frame.TransformPoint(seat.center);
+                var destination=board-frame.right*.39f;
+                var ray=new Ray(destination+Vector3.up*2,Vector3.down);
+                foreach(var hit in Physics.RaycastAll(ray,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    if(hit.transform.IsChildOf(terrain)){destination.y=hit.point.y+.44f;break;}
+                var offset=destination-board;
+                var boardsAndFeet=new List<MeshRenderer>(2);
+                foreach(var visual in fixtures)
+                {
+                    var center=frame.InverseTransformPoint(visual.bounds.center)-seat.center;
+                    if(Mathf.Abs(center.x)>.16f||Mathf.Abs(center.z)>.035f||center.y<-.25f||center.y>.20f)continue;
+                    if(visual.bounds.size.y>.58f||visual.bounds.size.y<.40f)continue;
+                    boardsAndFeet.Add(visual);
+                }
+                if(boardsAndFeet.Count!=2)continue;
+                foreach(var visual in boardsAndFeet)visual.transform.position+=offset;
+                frame.position+=offset;
+                SeatedBenches++;
+            }
         }
 
         static Vector2Int ShoulderCell(Vector3 point)=>new(Mathf.FloorToInt(point.x),Mathf.FloorToInt(point.z));
@@ -195,6 +239,12 @@ namespace ValleyCamcorder
             mesh.RecalculateNormals();
             strip.filter.sharedMesh=mesh;
             strip.renderer.sharedMaterial=pavement;
+            var collider=strip.filter.GetComponent<MeshCollider>();
+            if(!collider)collider=strip.filter.gameObject.AddComponent<MeshCollider>();
+            collider.sharedMesh=mesh;
+            if(!collider.TryGetComponent<ValleySurface>(out var surface))
+                surface=collider.gameObject.AddComponent<ValleySurface>();
+            surface.bank="outdoorStone";
             meshes.Add(mesh);
 
             void AddRow(int a,int b)

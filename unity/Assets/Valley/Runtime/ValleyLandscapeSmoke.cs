@@ -73,6 +73,11 @@ namespace ValleyCamcorder
             player.PlayTape(false);player.enabled=false;
             var paving=player.world.GetComponent<ValleyPavingEdges>();
             if(!Assert(paving&&paving.RebuiltTiles>0,$"Paving soil junctions rebuilt for {paving?.RebuiltTiles} real scene tiles"))yield break;
+            if(!Assert(paving.RebuiltEntrances>0 && paving.SeatedBenches==7,
+                $"Paved {paving.RebuiltEntrances} entry ramps and seated {paving.SeatedBenches} benches clear of the fence"))yield break;
+            if(!Assert(RenderSettings.skybox && RenderSettings.skybox.shader.name=="Valley/Hwayang Summer Sky" &&
+                RenderSettings.sun && Shader.GetGlobalVector("_ValleySunDirection").y>0,
+                "Summer clouds use the scene sun direction"))yield break;
             var ambience=player.world.GetComponent<ValleySummerAmbience>();
             if(!Assert(ambience&&ambience.RecordedCicadaCount==2,"The two heron field recordings load as canopy ambience"))yield break;
             var map=player.world.Map;

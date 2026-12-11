@@ -105,12 +105,12 @@ def build(variant):
     branches.append((lean + Vector((.01, .82, -.015)), lean + Vector((.04, .97, -.03))))
     for branch, (fork, tip) in enumerate(branches):
         forward = (tip - fork).normalized()
-        for spray in range(13):
+        for spray in range(16):
             angle = spray * 2.39996 + branch * 1.71 + variant
             origin = fork.lerp(tip, .44 + rng.random() * .54)
             radial = Vector((math.cos(angle), 0, math.sin(angle)))
             aim = (radial * .88 + forward * .36 + UP * rng.uniform(-.24, .38)).normalized()
-            reach = rng.uniform(.062, .153)
+            reach = rng.uniform(.088, .174)
             bend = origin + aim * reach * .52 + UP * .008
             end = origin + aim * reach + UP * rng.uniform(-.013, .012)
             color = (.79, .80, .68)
@@ -131,7 +131,7 @@ def build(variant):
                         petiole = base + heading.normalized() * .0031
                         twigs.twig((base, petiole), (.00027, .00014), color)
                         base = petiole
-                    length = rng.uniform(.009, .019)
+                    length = rng.uniform(.014, .025)
                     tone = rng.uniform(.79, 1.13)
                     tint = (tone, tone * rng.uniform(.91, 1.1), tone * rng.uniform(.71, .98))
                     roll = rng.uniform(-.65, .65)
@@ -148,6 +148,22 @@ def build(variant):
                         far.leaf(base, heading, roll, length * 1.32, width * 1.35,
                                  tint, phase, detail=3)
     return leaves, twigs, middle, far
+
+
+def build_groundcover():
+    geometry = Geometry()
+    rng = Random(82612)
+    for clump in range(7):
+        angle = rng.random() * math.tau
+        base = Vector((math.cos(angle), 0, math.sin(angle))) * rng.uniform(.02, .38)
+        for blade in range(10):
+            azimuth = rng.random() * math.tau
+            radial = Vector((math.cos(azimuth), 0, math.sin(azimuth)))
+            heading = radial * rng.uniform(.20, .95) + UP
+            length = rng.uniform(.16, .48)
+            geometry.leaf(base, heading, rng.uniform(-.6,.6), length,
+                          rng.uniform(.013,.033), (.82,1.08,.66), azimuth, detail=1)
+    return geometry
 
 
 def build_shrub():
@@ -178,6 +194,7 @@ def export(path):
     models = [(variant + kind * 3, (52, 54, 52, 52)[kind], geometry)
               for variant in range(3) for kind, geometry in enumerate(build(variant))]
     models.append((12, 52, build_shrub()))
+    models.append((13, 52, build_groundcover()))
     for index, style, geometry in models:
         mesh = bpy.data.meshes.new(f"Hwayang foliage {index}")
         mesh.from_pydata(geometry.vertices, [], geometry.faces)

@@ -89,6 +89,8 @@ Shader "Valley/Weathered Surface"
                 float2 pavingEdge:TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
+            #include "../Resources/ValleyEffects/SummerClouds.hlsl"
+            float4 _ValleySunDirection;
             struct Varyings
             {
                 float4 positionCS:SV_POSITION;
@@ -100,6 +102,7 @@ Shader "Valley/Weathered Surface"
                 float3 positionOS:TEXCOORD5;
                 float lodDistance:TEXCOORD6;
                 float2 pavingEdge:TEXCOORD7;
+                half cloudLight:TEXCOORD8;
             };
 
             Varyings Vert(Attributes input)
@@ -134,6 +137,8 @@ Shader "Valley/Weathered Surface"
                 output.color=SRGBToLinear(input.color.rgb);
                 output.positionOS=input.positionOS.xyz;
                 output.pavingEdge=input.pavingEdge;
+                float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_Time.y);
+                output.cloudLight=1-.21*smoothstep(.46,.64,CloudNoise(station)*.61+CloudNoise(float2(.83*station.x-.56*station.y,.56*station.x+.83*station.y)*2.07+13.8)*.30+.05)*step(.01,_ValleySunDirection.y);
                 output.fog=ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -169,7 +174,7 @@ Shader "Valley/Weathered Surface"
                 float3 p=input.positionWS;
                 half3 n=normalize(input.normalWS);
                 float2 plane = abs(n.y)>.64 ? p.xz : float2(abs(n.x)>abs(n.z) ? -p.z : p.x,p.y);
-                half3 albedo=input.color*_BaseColor.rgb;
+                half3 albedo=input.color*_BaseColor.rgb*input.cloudLight;
                 half rough=_Smoothness;
                 half alpha=_Opacity;
                 half3 emissions=0;
@@ -177,7 +182,7 @@ Shader "Valley/Weathered Surface"
                 float relief=0;
                 if (_Kind==1)
                 {
-                    float2 ground=p.xz;
+                    float2 ground=p.xz+float2(Noise(p.xz*.18+12.7),Noise(p.xz*.14-23.1))*.86;
                     float2 skew=float2(dot(ground,float2(.82,.57)),dot(ground,float2(-.57,.82)));
                     float patch=smoothstep(.31,.67,Noise(ground*.083));
                     half3 gravel=lerp(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,ground*.76).rgb,

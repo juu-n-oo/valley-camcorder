@@ -10,3 +10,8 @@
 - 현재 고도 데이터는 SRTM 계열의 지역 표고다. 수면과 하상 수심은 자료로 확인할 수 없어 렌더링에 필요한 값으로 근사했다.
 - 주요 작업 파일은 `ValleyMeasuredRelief.cs`, `ValleyWorld.cs`, `ValleyForest.cs`, `HwayangStrategic.json`, `HwayangRelief.bytes`다.
 - 품질 및 배포 판정은 [검증 기록](HWAYANG_MAP_VALIDATION.md)과 [남은 작업](HWAYANG_MAP_TODO.md)을 따른다.
+
+## 2026-12-12 장면 재검수
+
+하류 연결부를 원래 하천 끝으로 옮겼다. 수목 높이와 충돌체를 함께 보정하고 Blender 수관과 하층 풀을 갱신했다. 입구 보도와 충돌, 벤치, 스타렉스 조립 상태를 수정했다. 재생 중 검사 메뉴와 환경 검수 기록을 추가했다.
+

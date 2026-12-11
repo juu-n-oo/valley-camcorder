@@ -110,7 +110,41 @@ namespace ValleyCamcorder
             view.Advance(6);view.Advance(1);view.Advance(4);
             if(!Assert(player.Health==100&&!player.Rewinding&&!player.Paused&&map.Walkable(player.transform.position),
                 "Second deployment restores the player at HQ"))yield break;
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-summer-film")>=0)
+                yield return CaptureSummerFilm(player);
             Exit(0);
+        }
+
+        IEnumerator CaptureSummerFilm(ValleyPlayer player)
+        {
+            var camera=player.view;
+            var previousStep=Time.captureDeltaTime;
+            var original=camera.transform.position;
+            var rotation=camera.transform.rotation;
+            float fov=camera.fieldOfView;
+            var bank=Array.Find(player.world.Map.river,row=>row.z>=485);
+            var riverEye=new Vector3((bank.left+bank.right)*.5f+7,2.1f,-bank.z+14);
+            Directory.CreateDirectory(Path.Combine(folder,"film"));
+            try
+            {
+                Time.captureDeltaTime=1f/16;
+                camera.fieldOfView=62;
+                for(int i=0;i<96;i++)
+                {
+                    yield return null;
+                    float t=Mathf.SmoothStep(0,1,i/95f);
+                    camera.transform.SetPositionAndRotation(riverEye,
+                        Quaternion.Slerp(Quaternion.LookRotation(new Vector3(-11,-1.2f,-28)),
+                            Quaternion.LookRotation(-RenderSettings.sun.transform.forward),t));
+                    Capture(camera,$"film/frame-{i:D3}.png");
+                }
+            }
+            finally
+            {
+                camera.transform.SetPositionAndRotation(original,rotation);
+                camera.fieldOfView=fov;
+                Time.captureDeltaTime=previousStep;
+            }
         }
 
         bool CaptureEnvironment(ValleyPlayer player,ValleyForest forest)

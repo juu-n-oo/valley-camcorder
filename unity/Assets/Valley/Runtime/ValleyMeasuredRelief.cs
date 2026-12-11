@@ -44,7 +44,8 @@ namespace ValleyCamcorder
             mesh.name="Hwayang surrounding ridges from SRTM";
             var vertices=mesh.vertices;
             var banks=world.Map.river;
-            var connection=Array.FindIndex(banks,bank=>bank.z>=463);
+            // Keep the authored channel, its banks and all fixtures together. Overlap only its final 30 metres.
+            var connection=Array.FindIndex(banks,bank=>bank.z>=banks[^1].z-30);
             var route=Downstream(layout,banks[connection<0?banks.Length-1:connection]);
             channelRoute=route;
             var innerTerrain=world.transform.Find("Terrain");
@@ -87,31 +88,31 @@ namespace ValleyCamcorder
                 new(2690,1066,11),new(2790,1015,9)
             };
             var start=new Vector3((bank.left+bank.right)*.5f,0,-bank.z);
-            var track=new Vector4[pixels.Length+1];
-            track[0]=new(start.x,start.y,start.z,(bank.right-bank.left)*.5f);
+            var track=new List<Vector4>{new(start.x,start.y,start.z,(bank.right-bank.left)*.5f)};
+            track.Add(new Vector4(start.x,0,start.z-23,track[0].w));
             const float extendedMetresPerPixel=200f/133;
             var scale=extendedMetresPerPixel/layout.metresPerPixel;
             var offset=new Vector2(1290,805);
             var bridge=new Vector2(1690,940);
-            var referenceStart=layout.World(bridge+(new Vector2(pixels[0].x-25,pixels[0].y-20)-offset)*scale);
+
             for(int i=0;i<pixels.Length;i++)
             {
                 Vector3 pixel=pixels[i];
                 Vector3 world=layout.World(bridge+(new Vector2(pixel.x,pixel.y)-offset)*scale);
-                world+=(start-referenceStart)*(1-Mathf.SmoothStep(0,1,(i+1)/6f));
-                float join=Mathf.SmoothStep(0,1,(i+1)/5f);
+                if(world.z>start.z-45)continue;
+                float join=Mathf.SmoothStep(0,1,(start.z-world.z-23)/110f);
                 float width=Mathf.Lerp(track[0].w,pixel.z*1.27f,join);
-                track[i+1]=new(world.x,-(i+1)*.24f*join,world.z,width);
+                track.Add(new Vector4(Mathf.Lerp(start.x,world.x,join),-(i+1)*.24f*join,world.z,width));
             }
             // Subdivide the survey line before grading or shading it. The
             // same smooth banks define the water ribbon and its underlying bed.
             var stations=new List<Vector4>{track[0]};
-            for(int i=0;i<track.Length-1;i++)
+            for(int i=0;i<track.Count-1;i++)
             {
                 var a=track[Mathf.Max(0,i-1)];
                 var b=track[i];
                 var c=track[i+1];
-                var d=track[Mathf.Min(track.Length-1,i+2)];
+                var d=track[Mathf.Min(track.Count-1,i+2)];
                 int segments=Mathf.CeilToInt(Vector3.Distance(b,c)/6);
                 for(int j=1;j<=segments;j++)
                 {
