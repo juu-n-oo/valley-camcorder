@@ -80,6 +80,12 @@ namespace ValleyCamcorder
                 "Descent ends at the chosen ground position and restores first-person controls"))yield break;
             Capture(player.view,"03-arrival.png");
             if(!Assert(CaptureEnvironment(player,forest),"The ground camera renders the replacement canopy LOD"))yield break;
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-forest-walk")>=0)
+            {
+                if(!Assert(forest.CrossFade&&forest.ReplacedShrubCards>0,
+                    $"Blender far canopy and {forest.ReplacedShrubCards} rounded shrub replacements are active"))yield break;
+                if(!Assert(WalkPastCanopy(player,forest),"Player walked a continuous ground route through both canopy distance bands"))yield break;
+            }
             player.Warp(outside,0,0);
             player.TickCombatBoundary(0);
             if(!Assert(player.CombatBoundary.Active&&player.CombatBoundary.Seconds==10,"Leaving the new rectangle starts the ten-second warning"))yield break;
@@ -152,6 +158,76 @@ namespace ValleyCamcorder
                 camera.transform.SetPositionAndRotation(eye,facing);
                 camera.fieldOfView=fov;
             }
+        }
+
+        bool WalkPastCanopy(ValleyPlayer player,ValleyForest forest)
+        {
+            var map=player.world.Map;
+            var shrine=Array.Find(map.landmarks,landmark=>landmark.id=="shrine");
+            var reference=ValleyManifest.Point(shrine.at);
+            var terrain=player.world.transform.Find("Terrain");
+            Vector3 origin=default, direction=default, treeTop=default;
+            bool FindGround(Vector3 test,out Vector3 result)
+            {
+                result=default;
+                if(!Physics.Raycast(test+Vector3.up*45,Vector3.down,out var hit,85,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+                result=hit.point;
+                return hit.transform.IsChildOf(terrain)&&hit.normal.y>.78f&&map.Walkable(result)&&!map.RiverAbove(result+Vector3.up*.1f);
+            }
+            foreach(var tree in map.forestTrees)
+            {
+                var trunk=new Vector3(tree.x,tree.y,-tree.z);
+                if(Vector3.Distance(trunk,reference)>170||tree.height<4||tree.height>9)continue;
+                for(int bearing=0;bearing<32&&direction==Vector3.zero;bearing++)
+                {
+                    var angle=bearing*Mathf.PI/16;
+                    var heading=new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle));
+                    if(!FindGround(trunk+heading*4,out var start))continue;
+                    var previous=start;
+                    bool clear=true;
+                    for(int metre=1;metre<=78;metre++)
+                    {
+                        if(!FindGround(start+heading*metre,out var next)||Mathf.Abs(next.y-previous.y)>.46f||
+                           Physics.SphereCast(previous+Vector3.up*.67f,.32f,(next-previous).normalized,out _,1.03f,
+                               Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                        {
+                            clear=false;
+                            break;
+                        }
+                        previous=next;
+                    }
+                    if(!clear)continue;
+                    origin=start;direction=heading;treeTop=trunk+Vector3.up*(tree.height*.57f);
+                }
+                if(direction!=Vector3.zero)break;
+            }
+            if(direction==Vector3.zero)return false;
+
+            player.Warp(origin,Quaternion.LookRotation(direction).eulerAngles.y,0);
+            float[] checkpoints={0,12,19,22,25,28,31,34,40,50,54,57,60,63,66,69,72,75};
+            var report=new List<string>();
+            int frame=0;
+            bool crossedNear=false,crossedFar=false;
+            for(int step=0;step<1500&&frame<checkpoints.Length;step++)
+            {
+                float distance=Vector3.Dot(player.transform.position-origin,direction);
+                if(distance>=checkpoints[frame]-.001f)
+                {
+                    var rotation=player.view.transform.rotation;
+                    player.view.transform.rotation=Quaternion.LookRotation(treeTop-player.view.transform.position);
+                    Capture(player.view,$"walk-{frame:D2}.png");
+                    player.view.transform.rotation=rotation;
+                    float crown=Vector3.Distance(treeTop,player.view.transform.position);
+                    crossedNear|=crown>21&&crown<33&&forest.VisibleTransitions>0;
+                    crossedFar|=crown>55&&crown<73&&forest.VisibleTransitions>0;
+                    report.Add(FormattableString.Invariant($"{frame:D2} walked={distance:F2} crown={crown:F2} near={forest.VisibleNear} farther={forest.VisibleFar} blending={forest.VisibleTransitions}"));
+                    frame++;
+                }
+                player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up});
+            }
+            File.WriteAllLines(Path.Combine(folder,"walk.txt"),report);
+            return frame==checkpoints.Length&&crossedNear&&crossedFar&&player.Health==100&&!player.Swimming;
         }
 
         void Capture(Camera source,string file)

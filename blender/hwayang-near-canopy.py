@@ -30,7 +30,7 @@ class Geometry:
         self.colors.append(color)
         return len(self.vertices) - 1
 
-    def leaf(self, base, heading, roll, length, width, color, phase, middle_distance=False):
+    def leaf(self, base, heading, roll, length, width, color, phase, detail=0):
         along = heading.normalized()
         across = along.cross(UP).normalized()
         normal = across.cross(along).normalized()
@@ -38,8 +38,12 @@ class Geometry:
         normal = across.cross(along)
         rows = [(0, 0), (.14, .3), (.31, .49), (.51, .5), (.69, .40), (.85, .24), (1, 0)]
 
-        if middle_distance:
+        if detail==1:
             rows = rows[::2]
+        elif detail==2:
+            rows = (rows[0], rows[2], rows[4], rows[-1])
+        elif detail==3:
+            rows = (rows[0], rows[3], rows[-1])
 
         def point(t, offset):
             arch = math.sin(t * math.pi)
@@ -67,6 +71,28 @@ class Geometry:
                         self.faces.append((b, c, d))
             previous = current
 
+    def lobe(self, center, angle, shape, phase, tint):
+        yaw = Vector((math.cos(angle), 0, math.sin(angle)))
+        tangent = yaw.cross(UP)
+        old = None
+        for i, latitude in enumerate((-math.pi/2, -.78, 0, .78, math.pi/2)):
+            ring = []
+            for j in range(9):
+                longitude = j * math.tau / 9
+                ripple = 1 + .14 * math.sin(3 * longitude + phase + i * 1.3)
+                outward = yaw * (math.cos(longitude) * shape.x) + tangent * (math.sin(longitude) * shape.z)
+                at = center + outward * (math.cos(latitude) * ripple) + UP * (math.sin(latitude) * shape.y)
+                color = (tint, tint * 1.03, tint * .84)
+                ring.append(self.vertex(at, (2 + j / 9, i / 4), color))
+            if old:
+                for j in range(9):
+                    k = (j + 1) % 9
+                    if i != 1:
+                        self.faces.append((old[j], ring[j], old[k]))
+                    if i != 4:
+                        self.faces.append((old[k], ring[j], ring[k]))
+            old = ring
+
     def twig(self, path, radii, color):
         rings = []
         for i, at in enumerate(path):
@@ -87,7 +113,7 @@ class Geometry:
 
 
 def build(variant):
-    leaves, twigs, middle = Geometry(), Geometry(), Geometry()
+    leaves, twigs, middle, far = (Geometry() for _ in range(4))
     anchor_rng = Random(20260516 + variant)
     rng = Random(171754 + variant)
     lean = Vector((-.09 + variant * .085, 0, .04 - variant * .03))
@@ -136,26 +162,62 @@ def build(variant):
                     leaves.leaf(base, heading, roll, length, width, tint, phase)
                     if (node + spray + branch + n) % 2 == 0:
                         middle.leaf(base, heading, roll, length * 1.24, width * 1.24,
-                                    tint, phase, middle_distance=True)
-    return leaves, twigs, middle
+                                    tint, phase, detail=1)
+                    if (node + 2*spray + 3*branch + n) % 6 == 0:
+                        far.leaf(base, heading, roll, length * 2.12, width * 2.18,
+                                 tint, phase, detail=3)
+    canopy_rng = Random(851 + variant)
+    for fork, tip in branches:
+        for j in range(5):
+            angle = j * 2.39996 + canopy_rng.random() * .75
+            shift = Vector((math.cos(angle) * .083, canopy_rng.uniform(-.027, .029), math.sin(angle) * .083))
+            center = fork.lerp(tip, .85) + shift
+            radius = canopy_rng.uniform(.097, .142)
+            shape = Vector((radius, radius * .48, radius * .76))
+            tint = canopy_rng.uniform(.57, .95)
+            far.lobe(center, angle, shape, angle * 1.8, tint)
+            middle.lobe(center, angle, shape * .76, angle * 1.8, tint)
+    return leaves, twigs, middle, far
+
+
+def build_shrub():
+    geometry = Geometry()
+    rng = Random(240611)
+    for shoot in range(10):
+        angle = shoot * 2.39996
+        radial = Vector((math.cos(angle), 0, math.sin(angle)))
+        tangent = Vector((-radial.z, 0, radial.x))
+        tip = radial * rng.uniform(.19, .38) + UP * rng.uniform(.10, .38)
+        base = Vector((0, -.43, 0))
+        for node in range(1, 9):
+            t = node / 9
+            center = base.lerp(tip, t) + tangent * rng.uniform(-.08, .08)
+            side = tangent * (-1 if node % 2 else 1)
+            for blade in range(1 if node % 2 else 2):
+                heading = (radial * .55 + side * (.7 - blade * 1.1) + UP * rng.uniform(-.07, .62))
+                length = rng.uniform(.067, .144)
+                tint = rng.uniform(.69, 1.10)
+                geometry.leaf(center, heading, rng.uniform(-.85, .85), length, length * .55,
+                              (tint, tint * 1.06, tint * .84), rng.random() * math.tau, detail=1)
+    return geometry
 
 
 def export(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     entries = []
-    for variant in range(3):
-        for kind, geometry in enumerate(build(variant)):
-            index = variant + kind * 3
-            style = (52, 54, 52)[kind]
-            mesh = bpy.data.meshes.new(f"Hwayang near canopy {index}")
-            mesh.from_pydata(geometry.vertices, [], geometry.faces)
-            mesh.update()
-            for face in mesh.polygons:
-                face.use_smooth = True
-            obj = bpy.data.objects.new(mesh.name, mesh)
-            bpy.context.collection.objects.link(obj)
-            mesh.calc_loop_triangles()
-            entries.append((index, style, mesh, geometry))
+    models = [(variant + kind * 3, (52, 54, 52, 52)[kind], geometry)
+              for variant in range(3) for kind, geometry in enumerate(build(variant))]
+    models.append((12, 52, build_shrub()))
+    for index, style, geometry in models:
+        mesh = bpy.data.meshes.new(f"Hwayang foliage {index}")
+        mesh.from_pydata(geometry.vertices, [], geometry.faces)
+        mesh.update()
+        for face in mesh.polygons:
+            face.use_smooth = True
+        obj = bpy.data.objects.new(mesh.name, mesh)
+        bpy.context.collection.objects.link(obj)
+        mesh.calc_loop_triangles()
+        entries.append((index, style, mesh, geometry))
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as file, gzip.GzipFile(filename="", fileobj=file, mode="wb", mtime=0) as out:
         out.write(struct.pack("<4si", b"VCM1", len(entries)))

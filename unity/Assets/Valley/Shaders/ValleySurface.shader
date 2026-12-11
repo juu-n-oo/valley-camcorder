@@ -14,6 +14,9 @@ Shader "Valley/Weathered Surface"
         [HideInInspector] _FabricWind("Fabric wind", Vector) = (0,0,0,0)
         [HideInInspector] _FabricTouch("Fabric contact", Vector) = (0,0,0,-2)
         [HideInInspector] _FabricPush("Fabric contact direction", Vector) = (0,0,0,0)
+        [HideInInspector] _CanopyFade("Canopy fade level", Float) = 0
+        [HideInInspector] _CanopyDistances("Canopy fade bands", Vector) = (0,0,0,0)
+        [HideInInspector] _CanopyEye("Canopy camera", Vector) = (0,0,0,0)
         [HideInInspector] _Cull("Cull", Float) = 0
         [HideInInspector] _SrcBlend("Source blend", Float) = 1
         [HideInInspector] _DstBlend("Destination blend", Float) = 0
@@ -22,6 +25,30 @@ Shader "Valley/Weathered Surface"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        float CanopyDistance(float mode,float3 eye)
+        {
+            return mode>0?distance(eye,TransformObjectToWorld(float3(0,mode>3.5?0:.55,0))):0;
+        }
+
+        void ClipCanopy(float mode,float distanceToCrown,float4 bands,float2 pixel)
+        {
+            if(mode<=0)return;
+            float first=smoothstep(bands.x,bands.y,distanceToCrown);
+            float second=smoothstep(bands.z,bands.w,distanceToCrown);
+            float threshold=frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))));
+            if(mode<1.5)clip(threshold-first);
+            else if(mode<2.5)
+            {
+                clip(first-threshold);
+                clip(threshold-second);
+            }
+            else if(mode<3.5)clip(second-threshold);
+            else clip(threshold-first);
+        }
+        ENDHLSL
         Pass
         {
             Name "Weathered surface"
@@ -46,6 +73,8 @@ Shader "Valley/Weathered Surface"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _EmissionColor;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
+                float4 _CanopyDistances, _CanopyEye;
+                float _CanopyFade;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
 
@@ -66,6 +95,7 @@ Shader "Valley/Weathered Surface"
                 half3 color:TEXCOORD3;
                 half fog:TEXCOORD4;
                 float3 positionOS:TEXCOORD5;
+                float lodDistance:TEXCOORD6;
             };
 
             Varyings Vert(Attributes input)
@@ -88,14 +118,15 @@ Shader "Valley/Weathered Surface"
                     float w=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
                     output.positionWS.xz+=float2(.148,.077)*w*input.uv.y*input.uv.y;
                 }
-                if(_Kind==52 || _Kind==54)
+                if(_Kind==52 || _Kind==54 || _Kind==62)
                 {
                     float wind=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
-                    output.positionWS.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y);
+                    output.positionWS.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y+(_Kind==62?.51:0));
                 }
                 output.positionCS=TransformWorldToHClip(output.positionWS);
                 output.normalWS=TransformObjectToWorldNormal(input.normalOS);
                 output.uv=input.uv;
+                output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);
                 output.color=SRGBToLinear(input.color.rgb);
                 output.positionOS=input.positionOS.xyz;
                 output.fog=ComputeFogFactor(output.positionCS.z);
@@ -129,6 +160,7 @@ Shader "Valley/Weathered Surface"
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE front:FRONT_FACE_SEMANTIC):SV_Target
             {
+                ClipCanopy(_CanopyFade,input.lodDistance,_CanopyDistances,input.positionCS.xy);
                 float3 p=input.positionWS;
                 half3 n=normalize(input.normalWS);
                 float2 plane = abs(n.y)>.64 ? p.xz : float2(abs(n.x)>abs(n.z) ? -p.z : p.x,p.y);
@@ -165,12 +197,12 @@ Shader "Valley/Weathered Surface"
                     albedo*=stone*lerp(half3(1.13,1.07,1.05),half3(.49,.64,.39),moss*.55)*wet;
                     relief=dot(stone,half3(.30,.58,.12))*.046;
                 }
-                else if (_Kind==4 || _Kind==51 || _Kind==52)
+                else if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {
                     half4 leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv);
                     if(_Kind==4)clip(leaf.a-_Cutoff);
                     n*=IS_FRONT_VFACE(front,1,-1);
-                    if(_Kind==52)
+                    if(_Kind==52 || _Kind==62)
                     {
                         float2 blade=input.uv;
                         half detail=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,float2(.415,.725)+blade*float2(.065,.047)).g;
@@ -181,7 +213,14 @@ Shader "Valley/Weathered Surface"
                         leaf.rgb=half3(.24,.42,.12)*(.79+.42*detail);
                         leaf.rgb*=1+.21*midrib+.10*veins;
                     }
-                    albedo*=leaf.rgb*(_Kind==52?lerp(.82,1.09,input.uv.y):lerp(.66,1.13,input.uv.y));
+                    if(input.uv.x>1.5&&_Kind==52)
+                    {
+                        float2 patch=p.xz*3.7+p.y*float2(7.4,6.2);
+                        float variation=Noise(patch)*.63+Noise(patch*3.4)*.37;
+                        leaf.rgb=half3(.155,.29,.072)*(.66+variation*.65);
+                    }
+                    if(_Kind==62)leaf.rgb*=half3(.61,.69,.54);
+                    albedo*=leaf.rgb*((_Kind==52 || _Kind==62)?lerp(.82,1.09,input.uv.y):lerp(.66,1.13,input.uv.y));
                     Light sun=GetMainLight(TransformWorldToShadowCoord(p));
                     half opposite=saturate(dot(-n,sun.direction));
                     half through=pow(saturate(dot(normalize(p-_WorldSpaceCameraPos),sun.direction)),2.2);
@@ -346,6 +385,8 @@ Shader "Valley/Weathered Surface"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _EmissionColor;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
+                float4 _CanopyDistances, _CanopyEye;
+                float _CanopyFade;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
             float3 _LightDirection, _LightPosition;
@@ -354,7 +395,7 @@ Shader "Valley/Weathered Surface"
                 float4 positionOS:POSITION; float3 normalOS:NORMAL; float2 uv:TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
-            struct ShadowVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;};
+            struct ShadowVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;float lodDistance:TEXCOORD1;};
             ShadowVaryings ShadowVert(ShadowAttributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -365,10 +406,10 @@ Shader "Valley/Weathered Surface"
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
                 }
-                if(_Kind==52 || _Kind==54)
+                if(_Kind==52 || _Kind==54 || _Kind==62)
                 {
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
-                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,input.positionOS.y);
+                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,input.positionOS.y+(_Kind==62?.51:0));
                 }
                 float3 n=TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -377,10 +418,12 @@ Shader "Valley/Weathered Surface"
                 float3 light=_LightDirection;
                 #endif
                 output.positionCS=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,n,light)));
-                output.uv=input.uv;return output;
+                output.uv=input.uv;
+                output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);return output;
             }
             half4 ShadowFrag(ShadowVaryings input):SV_Target
             {
+                ClipCanopy(_CanopyFade,input.lodDistance,_CanopyDistances,input.positionCS.xy);
                 if(_Kind==4)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).a-_Cutoff);
                 return 0;
             }
@@ -404,6 +447,8 @@ Shader "Valley/Weathered Surface"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _EmissionColor;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
+                float4 _CanopyDistances, _CanopyEye;
+                float _CanopyFade;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
             struct DepthAttributes
@@ -411,7 +456,7 @@ Shader "Valley/Weathered Surface"
                 float4 positionOS:POSITION;float3 normalOS:NORMAL;float2 uv:TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
-            struct DepthVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;};
+            struct DepthVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;float lodDistance:TEXCOORD1;};
             DepthVaryings DepthVert(DepthAttributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -432,15 +477,17 @@ Shader "Valley/Weathered Surface"
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
                 }
-                if(_Kind==52 || _Kind==54)
+                if(_Kind==52 || _Kind==54 || _Kind==62)
                 {
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
-                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y);
+                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y+(_Kind==62?.51:0));
                 }
-                output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;return output;
+                output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;
+                output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);return output;
             }
             half4 DepthFrag(DepthVaryings input):SV_Target
             {
+                ClipCanopy(_CanopyFade,input.lodDistance,_CanopyDistances,input.positionCS.xy);
                 if(_Kind==4)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).a-_Cutoff);
                 return 0;
             }

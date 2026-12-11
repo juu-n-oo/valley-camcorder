@@ -12,29 +12,37 @@ namespace ValleyCamcorder
         public int[] nearVariants,farVariants;
         public Material bark,leaves;
 
-        const int Variants=3, Near=0, Middle=3, Far=6;
+        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9;
         readonly struct Draw
         {
             public readonly Mesh mesh;
             public readonly Material material;
             public readonly int group;
-            public Draw(Mesh mesh,Material material,int group)
+            public readonly int fade;
+            public Draw(Mesh mesh,Material material,int group,int fade=0)
             {
-                this.mesh=mesh;this.material=material;this.group=group;
+                this.mesh=mesh;this.material=material;this.group=group;this.fade=fade;
             }
         }
 
-        Material nearLeaves,nearTwigs;
+        Material nearLeaves,nearTwigs,shrubLeaves;
+        Mesh shrubMesh;
+        readonly List<Matrix4x4[]> shrubTiles=new();
+        readonly List<Bounds> shrubBounds=new();
+        MaterialPropertyBlock drawProperties;
         Draw[] draws;
         ValleyManifest.Tree[] recipe;
         Matrix4x4[] trees;
         Matrix4x4[][] visible;
-        readonly int[] counts=new int[9];
+        readonly int[] counts=new int[12];
         readonly Plane[] planes=new Plane[6];
         internal static float DetailFactor=1;
+        internal bool CrossFade { get; private set; }
         internal bool NewCanopy { get; private set; }
         public int VisibleNear { get; private set; }
         public int VisibleFar { get; private set; }
+        internal int VisibleTransitions { get; private set; }
+        internal int ReplacedShrubCards { get; private set; }
 
         void OnEnable()=>RenderPipelineManager.beginCameraRendering+=Render;
         void OnDisable()=>RenderPipelineManager.beginCameraRendering-=Render;
@@ -42,12 +50,14 @@ namespace ValleyCamcorder
         void Start()
         {
             if(!world||world.Map.forestTrees==null)return;
+            drawProperties=new MaterialPropertyBlock();
             bark=new Material(bark){enableInstancing=true};
             leaves=new Material(leaves){enableInstancing=true};
             nearLeaves=new Material(leaves){name="Near broadleaf foliage"};
             nearTwigs=new Material(bark){name="Flexible near broadleaf twigs"};
             var canopy=Resources.LoadAll<Mesh>("HwayangNearCanopy");
-            NewCanopy=canopy.Length==9;
+            NewCanopy=canopy.Length==9||canopy.Length==13;
+            bool fullCanopy=canopy.Length==13;
             nearLeaves.SetFloat("_Kind",NewCanopy?52:51);
             nearTwigs.SetFloat("_Kind",54);
 
@@ -55,22 +65,83 @@ namespace ValleyCamcorder
             for(int i=0;i<nearMeshes.Length;i++)
             {
                 bool wood=nearMeshes[i].name.EndsWith("-3",StringComparison.Ordinal);
-                if(wood||!NewCanopy)batches.Add(new Draw(nearMeshes[i],wood?bark:nearLeaves,Near+nearVariants[i]));
+                if((wood&&!fullCanopy)||!NewCanopy)batches.Add(new Draw(nearMeshes[i],wood?bark:nearLeaves,Near+nearVariants[i]));
             }
             for(int i=0;i<farMeshes.Length;i++)
             {
                 bool wood=farMeshes[i].name.EndsWith("-3",StringComparison.Ordinal);
-                batches.Add(new Draw(farMeshes[i],wood?bark:leaves,Far+farVariants[i]));
-                if(wood&&NewCanopy)batches.Add(new Draw(farMeshes[i],bark,Middle+farVariants[i]));
+                if(fullCanopy)
+                {
+                    if(wood)batches.Add(new Draw(farMeshes[i],bark,Trunk+farVariants[i]));
+                }
+                else
+                {
+                    batches.Add(new Draw(farMeshes[i],wood?bark:leaves,Far+farVariants[i]));
+                    if(wood&&NewCanopy)batches.Add(new Draw(farMeshes[i],bark,Middle+farVariants[i]));
+                }
             }
             foreach(var mesh in canopy)
             {
                 if(!NewCanopy)break;
                 int id=int.Parse(mesh.name.Split('-')[1]);
+                if(id==12)
+                {
+                    PrepareShrubs(mesh);
+                    continue;
+                }
+                int tier=id<6?Near:id<9?Middle:Far;
                 var material=id>=3&&id<6?nearTwigs:nearLeaves;
-                batches.Add(new Draw(mesh,material,(id<6?Near:Middle)+id%Variants));
+                batches.Add(new Draw(mesh,material,tier+id%Variants,fullCanopy?tier/Variants+1:0));
             }
             draws=batches.ToArray();
+            CrossFade=fullCanopy;
+        }
+
+        void PrepareShrubs(Mesh mesh)
+        {
+            var vegetation=world.transform.Find("Forest and riverbanks");
+            if(!vegetation)return;
+            shrubMesh=mesh;
+            shrubLeaves=new Material(leaves){name="Rounded shrub foliage"};
+            shrubLeaves.SetFloat("_Kind",62);
+            foreach(var renderer in vegetation.GetComponentsInChildren<MeshRenderer>())
+            {
+                var material=renderer.sharedMaterial;
+                if(!material||!material.HasProperty("_Kind")||material.GetFloat("_Kind")!=4||
+                   !renderer.TryGetComponent<MeshFilter>(out var filter)||!filter.sharedMesh||!filter.sharedMesh.isReadable)continue;
+                var source=filter.sharedMesh;
+                var vertices=source.vertices;
+                var indices=source.triangles;
+                if(vertices.Length%4!=0||indices.Length!=vertices.Length/4*6)continue;
+                var instances=new Matrix4x4[vertices.Length/4];
+                bool cards=true;
+                for(int j=0;j<instances.Length;j++)
+                {
+                    int v=j*4,t=j*6;
+                    if(indices[t]!=v||indices[t+1]!=v+2||indices[t+2]!=v+1||
+                       indices[t+3]!=v||indices[t+4]!=v+3||indices[t+5]!=v+2)
+                    {
+                        cards=false;
+                        break;
+                    }
+                    var a=filter.transform.TransformPoint(vertices[v]);
+                    var b=filter.transform.TransformPoint(vertices[v+1]);
+                    var c=filter.transform.TransformPoint(vertices[v+2]);
+                    var d=filter.transform.TransformPoint(vertices[v+3]);
+                    var horizontal=b-a;
+                    var center=(a+b+c+d)*.25f;
+                    var span=horizontal.magnitude;
+                    var rotation=Quaternion.LookRotation(Vector3.Cross(horizontal,Vector3.up));
+                    instances[j]=Matrix4x4.TRS(center,rotation,new Vector3(span,(d-a).magnitude*1.12f,span*.76f));
+                }
+                if(!cards||instances.Length==0)continue;
+                var bounds=renderer.bounds;
+                bounds.Expand(4);
+                shrubBounds.Add(bounds);
+                shrubTiles.Add(instances);
+                ReplacedShrubCards+=instances.Length;
+                renderer.enabled=false;
+            }
         }
 
         void PrepareInstances()
@@ -101,6 +172,8 @@ namespace ValleyCamcorder
             float maxDistance=Mathf.Lerp(420*DetailFactor,1250,altitude);
             float nearDistance=(NewCanopy?27:48)*DetailFactor;
             float middleDistance=64*DetailFactor;
+            var bands=new Vector4(21,33,55,73)*DetailFactor;
+            VisibleTransitions=0;
             for(int i=0;i<trees.Length;i++)
             {
                 var tree=recipe[i];
@@ -116,10 +189,19 @@ namespace ValleyCamcorder
                 }
                 if(!inside)continue;
                 float distance=delta.sqrMagnitude;
-                int lod=distance<nearDistance*nearDistance?Near:
-                    NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
-                int group=lod+tree.variant;
-                visible[group][counts[group]++]=trees[i];
+                if(!CrossFade)
+                {
+                    int lod=distance<nearDistance*nearDistance?Near:
+                        NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
+                    Register(lod+tree.variant,i);
+                    continue;
+                }
+                Register(Trunk+tree.variant,i);
+                float metres=Mathf.Sqrt(distance);
+                if(metres<bands.y)Register(Near+tree.variant,i);
+                if(metres>bands.x&&metres<bands.w)Register(Middle+tree.variant,i);
+                if(metres>bands.z)Register(Far+tree.variant,i);
+                if((metres>bands.x&&metres<bands.y)||(metres>bands.z&&metres<bands.w))VisibleTransitions++;
             }
 
             VisibleNear=counts[0]+counts[1]+counts[2];
@@ -128,21 +210,44 @@ namespace ValleyCamcorder
             {
                 int count=counts[draw.group];
                 if(count==0)continue;
+                drawProperties.SetFloat("_CanopyFade",draw.fade);
+                drawProperties.SetVector("_CanopyDistances",bands);
+                drawProperties.SetVector("_CanopyEye",eye);
                 var parameters=new RenderParams(draw.material)
                 {
-                    camera=camera,receiveShadows=true,
-                    shadowCastingMode=draw.group<Middle?ShadowCastingMode.On:ShadowCastingMode.Off,
+                    camera=camera,receiveShadows=true,matProps=drawProperties,
+                    shadowCastingMode=draw.group<Far||draw.group>=Trunk?ShadowCastingMode.On:ShadowCastingMode.Off,
                     worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))
                 };
                 for(int offset=0;offset<count;offset+=1023)
                     Graphics.RenderMeshInstanced(parameters,draw.mesh,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
             }
+            if(!shrubMesh)return;
+            float shrubNear=82*DetailFactor;
+            float shrubFar=125*DetailFactor;
+            drawProperties.SetFloat("_CanopyFade",4);
+            drawProperties.SetVector("_CanopyDistances",new Vector4(shrubNear,shrubFar,shrubNear,shrubFar));
+            for(int i=0;i<shrubTiles.Count;i++)
+            {
+                var bounds=shrubBounds[i];
+                if(bounds.SqrDistance(eye)>shrubFar*shrubFar||!GeometryUtility.TestPlanesAABB(planes,bounds))continue;
+                var parameters=new RenderParams(shrubLeaves)
+                {
+                    camera=camera,receiveShadows=true,matProps=drawProperties,shadowCastingMode=ShadowCastingMode.Off,worldBounds=bounds
+                };
+                var instances=shrubTiles[i];
+                for(int offset=0;offset<instances.Length;offset+=1023)
+                    Graphics.RenderMeshInstanced(parameters,shrubMesh,0,instances,Mathf.Min(1023,instances.Length-offset),offset);
+            }
         }
+
+        void Register(int group,int index)=>visible[group][counts[group]++]=trees[index];
 
         void OnDestroy()
         {
             if(nearLeaves)Destroy(nearLeaves);
             if(nearTwigs)Destroy(nearTwigs);
+            if(shrubLeaves)Destroy(shrubLeaves);
             if(bark)Destroy(bark);
             if(leaves)Destroy(leaves);
         }
