@@ -162,9 +162,11 @@ namespace ValleyCamcorder
             d.y+=height*.051f;
             Label(d,TapeClock(seconds),stamp);
             CombatWarning(frame);
-            if(gear.ShowReticle && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
+            var body=player.GetComponent<ValleyNajin>();
+            bool thirdPerson=body&&body.ThirdPersonView;
+            if((thirdPerson?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
             {
-                var offset=gear.ReticleOffset;
+                var offset=thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset;
                 Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height);
             }
         }

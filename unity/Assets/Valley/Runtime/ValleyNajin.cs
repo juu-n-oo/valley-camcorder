@@ -296,16 +296,25 @@ namespace ValleyCamcorder
    parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
    if(full)player.hands.HideViewArms();
   }
+  internal bool ThirdPersonView=>owner&&owner.ThirdPerson&&!player.BicycleFall;
+  internal Vector2 ThirdPersonReticleOffset {get;private set;}
+
   void Camera(){
    var attachments=new[]{player.Equipment.PresentationRoot,player.hands.CurrentLeft.frame,player.hands.CurrentRight.frame};
    var positions=new Vector3[attachments.Length];var rotations=new Quaternion[attachments.Length];
    for(int i=0;i<attachments.Length;i++){positions[i]=attachments[i].position;rotations[i]=attachments[i].rotation;}
    var view=player.view.transform;var focus=root.TransformPoint(bones[1].localPosition+Vector3.up*.18f);
-   var at=focus-view.forward*2.6f+Vector3.up*.26f;
-   if(Physics.SphereCast(focus,.12f,(at-focus).normalized,out var hit,2.8f,Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore))
-    at=focus+(at-focus).normalized*Mathf.Max(.30f,hit.distance-.12f);
-   view.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at));
+   var forward=view.forward;
+   var shoulder=-root.right*.46f;
+   var at=focus+shoulder-forward*2.6f+Vector3.up*.26f;
+   var travel=at-focus;
+   if(Physics.SphereCast(focus,.12f,travel.normalized,out var hit,travel.magnitude,
+    Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore))
+    at=focus+travel.normalized*Mathf.Max(.30f,hit.distance-.12f);
+   var lookAt=focus+root.right*Vector3.Dot(at-focus,root.right);
+   view.SetPositionAndRotation(at,Quaternion.LookRotation(lookAt-at));
    for(int i=0;i<attachments.Length;i++)attachments[i].SetPositionAndRotation(positions[i],rotations[i]);
+   ThirdPersonReticleOffset=player.Equipment.ProjectThirdPersonAim();
   }
   void OnDestroy(){if(root)Destroy(root.gameObject);foreach(var m in owned)if(m)Destroy(m);}
  }

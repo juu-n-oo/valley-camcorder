@@ -107,6 +107,17 @@ namespace ValleyCamcorder
         internal ValleyHandContact? SupportHand { get; private set; }
         internal Vector2 ReticleOffset => reticleOffset;
         internal bool ShowReticle => Visible && !Aiming && action==null && pending<0;
+
+        internal Vector2 ProjectThirdPersonAim()
+        {
+            if(!Visible)return Vector2.zero;
+            var distance=Current.model.reach;
+            if(Physics.Raycast(sightRay,out var hit,distance,owner.interactionMask,QueryTriggerInteraction.Ignore))
+                distance=hit.distance;
+            var fitted=camera.WorldToViewportPoint(sightRay.GetPoint(distance));
+            if(fitted.z<=0)return Vector2.zero;
+            return new Vector2(Mathf.Clamp(fitted.x-.5f,-.44f,.44f),Mathf.Clamp(fitted.y-.5f,-.44f,.44f));
+        }
         public float Draw => draw;
         public string Notice => clock<noticeUntil ? notice : "";
         public int Shots => shots;
