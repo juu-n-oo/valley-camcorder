@@ -364,9 +364,9 @@ namespace ValleyCamcorder
             internal void Contacts(Vector3[] targets,bool pinch,float weight=1)
             {
                 if(targets==null || weight<=0)return;
-                if(pinch)for(var finger=2;finger<=3;finger++)for(var joint=0;joint<3;joint++)
-                    digits[finger].bones[joint].localRotation=digits[finger].rest[joint]*Quaternion.AngleAxis(ClosedAngles[finger][joint]*.93f,digits[finger].flex[joint]);
-                for(var i=0;i<5;i++)if(digits[i]!=null&&(!pinch||i<2||i==4))digits[i].ReachPad(Vector3.Lerp(digits[i].Pad,targets[i],weight),i==4,pinch ? 16 : 9);
+                if(pinch)for(var finger=1;finger<=3;finger++)for(var joint=0;joint<3;joint++)
+                    digits[finger].bones[joint].localRotation=digits[finger].rest[joint]*Quaternion.AngleAxis(ClosedAngles[finger][joint]*.64f,digits[finger].flex[joint]);
+                for(var i=0;i<5;i++)if(digits[i]!=null&&(!pinch||i==0||i==4))digits[i].ReachPad(Vector3.Lerp(digits[i].Pad,targets[i],weight),i==4,pinch ? 16 : 9);
             }
 
             internal int FixtureContactCount { get; private set; }
@@ -537,7 +537,7 @@ namespace ValleyCamcorder
             bool useLeft=enabled && item.kind=="door";
             var mainChain=useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
-            ValleyHandContact? main=handle ? tool.MainHand : null;
+            ValleyHandContact? main=handle ? (tool.RifleServiceHand ?? tool.MainHand) : null;
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;
             var across=enabled ? item.transform.right : view.right;
@@ -547,8 +547,10 @@ namespace ValleyCamcorder
                 main=new ValleyHandContact(anchor,Quaternion.LookRotation(item.transform.forward,-across),1,true);
             else if(enabled && item.RoundGrip)
                 main=new ValleyHandContact(anchor,Quaternion.LookRotation(item.transform.forward,-across),1,true);
-            mainChain.Drive(view,anchor+across*wide,handle ? .91f : stroke ? .40f : grasp,
-                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle ? tool.Trigger : -1,pinch);
+            float service=handle?tool.RifleServiceWeight:0;
+            bool loadingPinch=service>.95f&&tool.LoadingCar&&!tool.LoadingPush;
+            mainChain.Drive(view,anchor+across*wide,handle ? Mathf.Lerp(.91f,.40f,service) : stroke ? .40f : grasp,
+                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle && service<.01f ? tool.Trigger : -1,pinch||loadingPinch);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
             if(useLeft && tool.DoorRetention && tool.Visible)
             {
@@ -557,7 +559,7 @@ namespace ValleyCamcorder
                 supportChain.Contacts(tool.FingerTargets(false),false);
             }
             else if(handle && tool.SupportHand is ValleyHandContact support)
-                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : tool.LoadingCar&&!tool.LoadingPush ? .40f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
+                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
             else
@@ -583,17 +585,24 @@ namespace ValleyCamcorder
             }
             if(FemaleWeaponHands)
             {
-                mainChain.Contacts(tool.FingerTargets(false),false,Mathf.SmoothStep(0,1,tool.Draw));
+                float draw=Mathf.SmoothStep(0,1,tool.Draw);
+                if(loadingPinch)
+                {
+                    var targets=tool.FingerTargets(false);
+                    mainChain.Contacts(targets,true);
+                    LoadingIndexError=Vector3.Distance(mainChain.DigitPad(0),targets[0]);
+                    LoadingThumbError=Vector3.Distance(mainChain.DigitPad(4),targets[4]);
+                }
+                else if(tool.RifleDoorPad is Vector3 doorPad) mainChain.PointIndex(doorPad);
+                else if(service>.95f&&tool.LoadingPush) mainChain.PointIndex(tool.LoadingPushPoint);
+                else if(service<.99f&&!tool.LoadingCar) mainChain.Contacts(tool.FingerTargets(false),false,draw*(1-service));
+
                 if(tool.SupportHand.HasValue)
                 {
-                    var targets=tool.FingerTargets(true);
-                    if(tool.LoadingPush)supportChain.PointIndex(tool.LoadingPushPoint);
-                    else supportChain.Contacts(targets,tool.LoadingCar,tool.LoadingCar?1:tool.PistolCartridgeGrip>.001f?tool.PistolCartridgeGrip:Mathf.SmoothStep(0,1,tool.Draw));
-                    if(tool.LoadingCar&&!tool.LoadingPush&&targets!=null)
-                    {
-                        LoadingIndexError=Vector3.Distance(supportChain.DigitPad(0),targets[0]);
-                        LoadingThumbError=Vector3.Distance(supportChain.DigitPad(4),targets[4]);
-                    }
+                    float grip=tool.RifleRearGripWeight;
+                    float contact=1-Mathf.Sin(Mathf.PI*grip);
+                    supportChain.Contacts(tool.FingerTargets(true),false,
+                        tool.PistolCartridgeGrip>.001f?tool.PistolCartridgeGrip:draw*contact);
                 }
             }
         }

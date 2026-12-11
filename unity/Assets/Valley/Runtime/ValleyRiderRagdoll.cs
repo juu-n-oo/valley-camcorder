@@ -64,7 +64,7 @@ namespace ValleyCamcorder
             Head=Bone(bike,"Head","rider_head",At(2,PosePoint(new(0,1.46f,-.15f))),Turn(2,turn),Vector3.one,5,.087f,.19f);
             // The camera is inside the physical head; keep its mesh out of that camera.
             Head.GetComponentInChildren<Renderer>().shadowCastingMode=ShadowCastingMode.ShadowsOnly;
-            Join(Head,torso,At(16,PosePoint(new(0,1.35f,-.15f))),35,28);
+            Join(Head,torso,At(16,PosePoint(new(0,1.35f,-.15f))),27,23,torso.transform.up,torso.transform.right);
             segments[0]=Hips;segments[1]=torso;segments[2]=Head;
             foreach(var side in new[]{-1,1})
             {
@@ -77,29 +77,38 @@ namespace ValleyCamcorder
                 var shin=Limb(bike,"Shin "+side,"rider_shin",knee,foot,.43f,5,.046f);
                 var boot=Bone(bike,"Boot "+side,"rider_boot",foot,turn,Vector3.one,1.4f,.05f,.20f);
                 segments[leg]=thigh;segments[leg+1]=shin;segments[shoe]=boot;
-                Join(thigh,Hips,hip,65,50);Join(shin,thigh,knee,7,72);Join(boot,shin,foot,22,25);
+                Join(thigh,Hips,hip,65,50);JoinBending(shin,thigh,knee,knee-hip,foot-knee,right,6,66);
+                Join(boot,shin,foot,10,24,foot-knee,right,11);
                 var shoulder=At(arm,PosePoint(new(side*.20f,1.26f,-.17f)));
-                var source=(left?rider.hands.left:rider.hands.right).model;
+                var handRig=left?rider.hands.left:rider.hands.right;
+                var source=handRig.model;
                 var elbowPoint=At(arm+1,shoulder);
                 var hand=joints!=null?2*joints[left?23:24].position-elbowPoint:
                     bike?bike.Steered(new(side*.239f,1.015f,.278f)):PosePoint(new Vector3(side*.28f,.87f,0));
                 var elbow=At(arm+1,ValleyBicycleRider.Knee(shoulder,hand,-rider.transform.up+right*(-side*.5f),.325f,.296f));
                 var upper=Limb(bike,"Upper arm "+side,"rider_upper_arm",shoulder,elbow,.325f,3,.043f);
                 var forearm=Limb(bike,"Forearm "+side,"rider_forearm",elbow,hand,.296f,2,.033f);
-                Join(upper,torso,shoulder,75,60);Join(forearm,upper,elbow,8,73);
+                Join(upper,torso,shoulder,75,60);JoinBending(forearm,upper,elbow,elbow-shoulder,hand-elbow,right,9,67);
                 segments[arm]=upper;segments[arm+1]=forearm;
                 var fingers=Instantiate(source,forearm.transform);fingers.name="Articulated fall hand";
-                var wristRotation=source.rotation;
-                if(joints!=null && (hand-elbow).sqrMagnitude>.0001f)
-                    wristRotation=Quaternion.LookRotation(hand-elbow,torso.transform.up);
-                fingers.SetPositionAndRotation(joints!=null?hand:source.position,wristRotation);
+                var forearmDirection=(hand-elbow).normalized;
+                var wristFrame=handRig.frame.rotation;
+                if(forearmDirection.sqrMagnitude>.01f)
+                {
+                    var neutral=Quaternion.FromToRotation(wristFrame*Vector3.forward,forearmDirection)*wristFrame;
+                    wristFrame=Quaternion.RotateTowards(neutral,wristFrame,24);
+                }
+                var modelOffset=Quaternion.Inverse(handRig.frame.rotation)*source.rotation;
+                var modelPosition=handRig.frame.InverseTransformPoint(source.position);
+                fingers.SetPositionAndRotation(hand+wristFrame*Vector3.Scale(modelPosition,handRig.frame.lossyScale),
+                    wristFrame*modelOffset);
                 var parentScale=forearm.transform.lossyScale;
                 var handScale=source.lossyScale;
                 fingers.localScale=new Vector3(handScale.x/parentScale.x,handScale.y/parentScale.y,handScale.z/parentScale.z);
                 var palm=new GameObject("Hand contact").transform;
                 palm.SetParent(forearm.transform,false);
                 palm.localScale=new Vector3(1/parentScale.x,1/parentScale.y,1/parentScale.z);
-                palm.SetPositionAndRotation(hand+wristRotation*Vector3.forward*.066f,wristRotation);
+                palm.SetPositionAndRotation(hand+wristFrame*Vector3.forward*.066f,wristFrame);
                 var palmContact=palm.gameObject.AddComponent<CapsuleCollider>();
                 palmContact.direction=2;palmContact.radius=.039f;palmContact.height=.136f;
                 palmContact.contactOffset=.012f;palmContact.sharedMaterial=groundContact;
@@ -291,13 +300,28 @@ namespace ValleyCamcorder
         }
         Rigidbody Limb(ValleyBicycle bike,string label,string mesh,Vector3 a,Vector3 b,float length,float mass,float radius)
             =>Bone(bike,label,mesh,(a+b)*.5f,Quaternion.FromToRotation(Vector3.up,b-a),new(1,(a-b).magnitude/length,1),mass,radius,(a-b).magnitude);
-        static void Join(Rigidbody child,Rigidbody parent,Vector3 at,float twist,float swing)
+        static void JoinBending(Rigidbody child,Rigidbody parent,Vector3 at,Vector3 proximal,
+            Vector3 distal,Vector3 fallback,float twist,float bend)
+        {
+            var bendAxis=Vector3.Cross(proximal.normalized,distal.normalized);
+            if(bendAxis.sqrMagnitude<.01f)bendAxis=fallback;
+            Join(child,parent,at,twist,bend,distal,bendAxis,10);
+        }
+
+        static void Join(Rigidbody child,Rigidbody parent,Vector3 at,float twist,float swing,
+            Vector3? twistAxis=null,Vector3? bendAxis=null,float? sideSwing=null)
         {
             var joint=child.gameObject.AddComponent<CharacterJoint>();joint.connectedBody=parent;joint.anchor=child.transform.InverseTransformPoint(at);
             joint.autoConfigureConnectedAnchor=false;joint.connectedAnchor=parent.transform.InverseTransformPoint(at);
-            joint.axis=Vector3.right;joint.swingAxis=Vector3.forward;joint.enableProjection=true;joint.projectionDistance=.035f;joint.projectionAngle=12;
+            joint.axis=twistAxis.HasValue&&twistAxis.Value.sqrMagnitude>.0001f
+                ?child.transform.InverseTransformDirection(twistAxis.Value.normalized):Vector3.right;
+            var swingAxis=bendAxis.HasValue?child.transform.InverseTransformDirection(bendAxis.Value):Vector3.forward;
+            joint.swingAxis=Vector3.ProjectOnPlane(swingAxis,joint.axis).normalized;
+            if(joint.swingAxis.sqrMagnitude<.01f)
+                joint.swingAxis=Vector3.ProjectOnPlane(Mathf.Abs(joint.axis.x)<.8f?Vector3.right:Vector3.up,joint.axis).normalized;
+            joint.enableProjection=true;joint.projectionDistance=.035f;joint.projectionAngle=12;
             joint.lowTwistLimit=new SoftJointLimit{limit=-twist};joint.highTwistLimit=new SoftJointLimit{limit=twist};
-            joint.swing1Limit=new SoftJointLimit{limit=swing};joint.swing2Limit=new SoftJointLimit{limit=swing*.7f};
+            joint.swing1Limit=new SoftJointLimit{limit=swing};joint.swing2Limit=new SoftJointLimit{limit=sideSwing??swing*.7f};
         }
         float stillTime;
         internal bool CanRecover => Age>=5.5f && (stillTime>=.75f || Age>=12);

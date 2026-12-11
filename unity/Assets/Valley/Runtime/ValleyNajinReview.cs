@@ -223,14 +223,21 @@ namespace ValleyCamcorder
     equipment.Replenish();
     equipment.ReviewInsertionRetry=true;
     equipment.Reload();
-    bool retried=false;
+    bool retried=false, openedByRight=false, pinchedByRight=false, closedByRight=false;
     for(int frame=0;frame<195&&equipment.Busy;frame++){
      player.Step(.02f,default);yield return null;
+     if(slot==1&&equipment.RifleRearGripWeight>.98f&&equipment.RifleServiceWeight>.98f){
+      openedByRight|=equipment.Action=="open"&&equipment.RifleDoorPad.HasValue;
+      pinchedByRight|=equipment.LoadingCar&&equipment.LoadingGrip>.9f;
+      closedByRight|=equipment.Action=="close"&&equipment.RifleDoorPad.HasValue;
+     }
      if(equipment.RetryOffset>.5f&&!retried){
       retried=true;
       Capture("12-slot-"+slot+"-retry-"+(third?"third":"first"));
      }
     }
+     if(slot==1) Require(openedByRight&&pinchedByRight&&closedByRight&&equipment.RifleRearGripWeight<.01f,
+      "Rifle transfers the rear grip before right-hand door and miniature handling, then returns it in "+(third?"third":"first")+" person");
      Require(retried&&!equipment.Busy&&equipment.Ammo==equipment.Capacity,
       "Slot "+slot+" recovers from an insertion retry in "+(third?"third":"first")+" person");
     }
@@ -379,7 +386,17 @@ namespace ValleyCamcorder
      for(int i=0;i<16;i++){player.Step(.02f,default);yield return null;}
      if(fall){
       var start=fall.Hips.position;
-      for(int i=0;i<42;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+      var limits=fall.GetComponentsInChildren<CharacterJoint>().Where(joint=>
+       joint.gameObject==fall.Head.gameObject||joint.name.StartsWith("Boot ")).ToArray();
+      Quaternion RelativeTurn(CharacterJoint joint)=>Quaternion.Inverse(joint.connectedBody.rotation)*joint.transform.rotation;
+      var initialTurns=limits.Select(RelativeTurn).ToArray();
+      float largestTurn=0;
+      for(int i=0;i<42;i++){
+       player.Step(.02f,default);yield return new WaitForFixedUpdate();
+       for(int joint=0;joint<limits.Length;joint++)
+        largestTurn=Mathf.Max(largestTurn,Quaternion.Angle(initialTurns[joint],RelativeTurn(limits[joint])));
+      }
+      Require(limits.Length==3&&largestTurn<85,"Neck and ankles avoid extreme relative rotation during the tumble: "+largestTurn);
       Require(!fall.CanRecover&&fall.LargestImpact>0,"Rider contacts the road while still in ragdoll");
       Require(Vector3.Distance(start,fall.Hips.position)>.55f,"Rider retains momentum after separating from bicycle");
       Capture("19-skinned-ragdoll");
