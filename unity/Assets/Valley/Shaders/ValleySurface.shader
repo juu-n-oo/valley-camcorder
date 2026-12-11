@@ -213,12 +213,6 @@ Shader "Valley/Weathered Surface"
                         leaf.rgb=half3(.24,.42,.12)*(.79+.42*detail);
                         leaf.rgb*=1+.21*midrib+.10*veins;
                     }
-                    if(input.uv.x>1.5&&_Kind==52)
-                    {
-                        float2 patch=p.xz*3.7+p.y*float2(7.4,6.2);
-                        float variation=Noise(patch)*.63+Noise(patch*3.4)*.37;
-                        leaf.rgb=half3(.155,.29,.072)*(.66+variation*.65);
-                    }
                     if(_Kind==62)leaf.rgb*=half3(.61,.69,.54);
                     albedo*=leaf.rgb*((_Kind==52 || _Kind==62)?lerp(.82,1.09,input.uv.y):lerp(.66,1.13,input.uv.y));
                     Light sun=GetMainLight(TransformWorldToShadowCoord(p));

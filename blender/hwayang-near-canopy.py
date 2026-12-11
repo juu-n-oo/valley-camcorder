@@ -71,28 +71,6 @@ class Geometry:
                         self.faces.append((b, c, d))
             previous = current
 
-    def lobe(self, center, angle, shape, phase, tint):
-        yaw = Vector((math.cos(angle), 0, math.sin(angle)))
-        tangent = yaw.cross(UP)
-        old = None
-        for i, latitude in enumerate((-math.pi/2, -.78, 0, .78, math.pi/2)):
-            ring = []
-            for j in range(9):
-                longitude = j * math.tau / 9
-                ripple = 1 + .14 * math.sin(3 * longitude + phase + i * 1.3)
-                outward = yaw * (math.cos(longitude) * shape.x) + tangent * (math.sin(longitude) * shape.z)
-                at = center + outward * (math.cos(latitude) * ripple) + UP * (math.sin(latitude) * shape.y)
-                color = (tint, tint * 1.03, tint * .84)
-                ring.append(self.vertex(at, (2 + j / 9, i / 4), color))
-            if old:
-                for j in range(9):
-                    k = (j + 1) % 9
-                    if i != 1:
-                        self.faces.append((old[j], ring[j], old[k]))
-                    if i != 4:
-                        self.faces.append((old[k], ring[j], ring[k]))
-            old = ring
-
     def twig(self, path, radii, color):
         rings = []
         for i, at in enumerate(path):
@@ -145,11 +123,11 @@ def build(variant):
                 stem = at + growth * rng.uniform(.022, .051) + UP * rng.uniform(-.003, .006)
                 twig_tip = stem + growth * rng.uniform(.019, .043)
                 twigs.twig((at, stem, twig_tip), (.00092, .00053, .00014), color)
-                for n in range(3):
-                    base = at.lerp(stem, .68 + n * .16) if n < 2 else twig_tip
+                for n in range(4):
+                    base = at.lerp(stem, .68 + n * .16) if n < 2 else stem.lerp(twig_tip, .48 + (n - 2) * .52)
                     side = growth.cross(UP).normalized() * (-1 if n % 2 else 1)
                     heading = growth * .85 + side * rng.uniform(.34, .82) + UP * rng.uniform(-.38, .20)
-                    if n < 2:
+                    if n < 3:
                         petiole = base + heading.normalized() * .0031
                         twigs.twig((base, petiole), (.00027, .00014), color)
                         base = petiole
@@ -157,26 +135,18 @@ def build(variant):
                     tone = rng.uniform(.79, 1.13)
                     tint = (tone, tone * rng.uniform(.91, 1.1), tone * rng.uniform(.71, .98))
                     roll = rng.uniform(-.65, .65)
-                    width = length * rng.uniform(.39, .66)
+                    width = length * rng.uniform(.46, .73)
                     phase = rng.random() * math.tau
                     leaves.leaf(base, heading, roll, length, width, tint, phase)
-                    if (node + spray + branch + n) % 2 == 0:
-                        middle.leaf(base, heading, roll, length * 1.24, width * 1.24,
+                    # Keep an interleaved subset of the same leaves at each
+                    # distance so gaps and silhouettes follow the near crown.
+                    sample = (node * 5 + spray * 3 + branch * 7 + n) % 8
+                    if sample < 6:
+                        middle.leaf(base, heading, roll, length * 1.10, width * 1.12,
                                     tint, phase, detail=1)
-                    if (node + 2*spray + 3*branch + n) % 6 == 0:
-                        far.leaf(base, heading, roll, length * 2.12, width * 2.18,
+                    if sample < 4:
+                        far.leaf(base, heading, roll, length * 1.32, width * 1.35,
                                  tint, phase, detail=3)
-    canopy_rng = Random(851 + variant)
-    for fork, tip in branches:
-        for j in range(5):
-            angle = j * 2.39996 + canopy_rng.random() * .75
-            shift = Vector((math.cos(angle) * .083, canopy_rng.uniform(-.027, .029), math.sin(angle) * .083))
-            center = fork.lerp(tip, .85) + shift
-            radius = canopy_rng.uniform(.097, .142)
-            shape = Vector((radius, radius * .48, radius * .76))
-            tint = canopy_rng.uniform(.57, .95)
-            far.lobe(center, angle, shape, angle * 1.8, tint)
-            middle.lobe(center, angle, shape * .76, angle * 1.8, tint)
     return leaves, twigs, middle, far
 
 
