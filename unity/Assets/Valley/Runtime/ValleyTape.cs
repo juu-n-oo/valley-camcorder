@@ -84,6 +84,14 @@ namespace ValleyCamcorder
             measured=0;
         }
 
+        internal void SelectGraphicsPreset(int preset)
+        {
+            graphicsPreset=preset;
+            scaleLevel=slowFrames=frames=0;
+            measured=recovery=0;
+            ApplyGraphicsPreset();
+        }
+
         void ApplyGraphicsPreset()
         {
             if(!pipeline)return;
@@ -265,9 +273,7 @@ namespace ValleyCamcorder
             Fill(presetButton,navy);
             if(GUI.Button(presetButton,"GRAPHICS "+GraphicsLabels[graphicsPreset],button))
             {
-                graphicsPreset=(graphicsPreset+1)%GraphicsLabels.Length;
-                scaleLevel=0;
-                ApplyGraphicsPreset();
+                SelectGraphicsPreset((graphicsPreset+1)%GraphicsLabels.Length);
             }
             for(int i=0;i<Controls.Length;i++)
             {

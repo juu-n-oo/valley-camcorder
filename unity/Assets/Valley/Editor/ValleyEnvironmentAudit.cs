@@ -19,6 +19,9 @@ namespace ValleyCamcorder.Editor
         [Serializable] sealed class Report
         {
             public int trees, treesWithTerrainContact, terrainMeshesWithCollision, bicycleWheels;
+            public int treesOnVisualTerrain, treesWithoutSurface, outerTrees, outerMissing, outerOffSurface;
+            public int rocks, rocksGrounded, rocksOnOtherStone, rocksWithoutSurface, rockCandidates;
+            public int[] outerTreesPerBand=new int[3];
             public List<Finding> findings=new();
         }
 
@@ -55,6 +58,8 @@ namespace ValleyCamcorder.Editor
             if(GUILayout.Button("현재 장면 검사"))report=Inspect(world);
             if(report==null)return;
             GUILayout.Label($"수목 접지 비교 {report.treesWithTerrainContact}/{report.trees} · 지형 충돌 {report.terrainMeshesWithCollision} · 바퀴 {report.bicycleWheels}");
+            GUILayout.Label($"외곽 수목 {report.outerTrees} · 지표 누락 {report.outerMissing} · 높이 편차 {report.outerOffSurface}");
+            GUILayout.Label($"자연 암석 {report.rocks} · 지면 지지 {report.rocksGrounded} · 암석 지지 {report.rocksOnOtherStone} · 확인 필요 {report.rockCandidates}");
             GUILayout.Label($"확인할 위치 {report.findings.Count}");
             scroll=EditorGUILayout.BeginScrollView(scroll);
             foreach(var issue in report.findings)
@@ -85,6 +90,34 @@ namespace ValleyCamcorder.Editor
                 if(filter.sharedMesh!=collider.sharedMesh)
                     Flag(filter.transform,filter.transform.position,"지면과 충돌 메시 불일치","지형 갱신 후 이전 충돌 메시가 남았는지 확인");
             }
+            var ground=new ValleyGroundSurface();
+            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())ground.Add(filter);
+            var ridge=new ValleyGroundSurface();
+            var ridgeTransform=world.transform.Find("Scenery beyond the walkable boundary/Interlocking ridges");
+            if(ridgeTransform)ridge.Add(ridgeTransform.GetComponent<MeshFilter>());
+            foreach(var tree in world.SurroundingTrees)
+            {
+                var point=new Vector3(tree.x,tree.y,-tree.z);
+                float radius=new Vector2((point.x+110)/555,(point.z+90)/669).magnitude;
+                result.outerTreesPerBand[radius<1.5f?0:radius<2.2f?1:2]++;
+                result.outerTrees++;
+                if(!ridge.Sample(point,out float y))result.outerMissing++;
+                else if(Mathf.Abs(y-point.y)>.28f)result.outerOffSurface++;
+            }
+            var scenery=world.transform.Find("Forest and riverbanks");
+            if(scenery)foreach(var stone in ValleyRockAudit.Inspect(scenery,ground))
+            {
+                result.rocks++;
+                if(float.IsInfinity(stone.groundGap))result.rocksWithoutSurface++;
+                if(stone.groundGap<=.12f)result.rocksGrounded++;
+                else if(stone.supported)result.rocksOnOtherStone++;
+                else
+                {
+                    result.rockCandidates++;
+                    result.findings.Add(new Finding{path=stone.tile,position=stone.bounds.center,
+                        problem="암석 지지면 확인",likelyCause="지표 또는 접지된 인접 암석과 간격",differenceMetres=stone.groundGap});
+                }
+            }
             var hits=new RaycastHit[48];
             foreach(var tree in world.Map.forestTrees)
             {
@@ -98,7 +131,17 @@ namespace ValleyCamcorder.Editor
                     float delta=root.y-hits[i].point.y;
                     if(Mathf.Abs(delta)<Mathf.Abs(gap))gap=delta;
                 }
-                if(float.IsInfinity(gap))continue;
+                if(float.IsInfinity(gap))
+                {
+                    if(!ground.Sample(root,out var height) && !ridge.Sample(root,out height))
+                    {
+                        result.treesWithoutSurface++;
+                        Flag(world.transform,root,"수목 지표 없음","지형 메시 범위 밖");
+                        continue;
+                    }
+                    gap=root.y-height;
+                    result.treesOnVisualTerrain++;
+                }
                 result.treesWithTerrainContact++;
                 if(Mathf.Abs(gap)>.28f)Flag(world.transform,root,gap>0?"수목 뿌리 부유 후보":"수목 뿌리 매몰 후보","수목 배치 높이와 현재 지형 삼각형 비교",gap);
             }

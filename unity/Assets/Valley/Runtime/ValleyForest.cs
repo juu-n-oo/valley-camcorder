@@ -12,7 +12,7 @@ namespace ValleyCamcorder
         public int[] nearVariants,farVariants;
         public Material bark,leaves;
 
-        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9;
+        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9, Horizon=12;
         readonly struct Draw
         {
             public readonly Mesh mesh;
@@ -35,7 +35,7 @@ namespace ValleyCamcorder
         ValleyManifest.Tree[] recipe;
         Matrix4x4[] trees;
         Matrix4x4[][] visible;
-        readonly int[] counts=new int[12];
+        readonly int[] counts=new int[15];
         readonly Plane[] planes=new Plane[6];
         internal static float DetailFactor=1;
         internal bool CrossFade { get; private set; }
@@ -74,6 +74,7 @@ namespace ValleyCamcorder
                 if(fullCanopy)
                 {
                     if(wood)batches.Add(new Draw(farMeshes[i],bark,Trunk+farVariants[i]));
+                    else batches.Add(new Draw(farMeshes[i],leaves,Horizon+farVariants[i]));
                 }
                 else
                 {
@@ -187,7 +188,9 @@ namespace ValleyCamcorder
             Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
             trees=new Matrix4x4[recipe.Length];
             visible=new Matrix4x4[counts.Length][];
-            for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[recipe.Length];
+            var capacities=new int[Variants];
+            foreach(var tree in recipe)capacities[tree.variant]++;
+            for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[capacities[i%Variants]];
             for(int i=0;i<trees.Length;i++)
             {
                 var tree=recipe[i];
@@ -204,7 +207,7 @@ namespace ValleyCamcorder
             Array.Clear(counts,0,counts.Length);
             var eye=camera.transform.position;
             float altitude=Mathf.InverseLerp(55,430,eye.y);
-            float maxDistance=Mathf.Lerp(420*DetailFactor,1250,altitude);
+            float maxDistance=Mathf.Lerp((CrossFade?950:420)*DetailFactor,1250,altitude);
             float nearDistance=(NewCanopy?27:48)*DetailFactor;
             float middleDistance=64*DetailFactor;
             var bands=new Vector4(21,33,55,73)*DetailFactor;
@@ -231,6 +234,13 @@ namespace ValleyCamcorder
                     Register(lod+tree.variant,i);
                     continue;
                 }
+                // Individual twigs and trunks are sub-pixel on the outer slopes.
+                float horizonDistance=145*DetailFactor+tree.variant*5;
+                if(distance>horizonDistance*horizonDistance)
+                {
+                    Register(Horizon+tree.variant,i);
+                    continue;
+                }
                 Register(Trunk+tree.variant,i);
                 float metres=Mathf.Sqrt(distance);
                 if(metres<bands.y)Register(Near+tree.variant,i);
@@ -240,7 +250,7 @@ namespace ValleyCamcorder
             }
 
             VisibleNear=counts[0]+counts[1]+counts[2];
-            VisibleFar=counts[3]+counts[4]+counts[5]+counts[6]+counts[7]+counts[8];
+            VisibleFar=counts[3]+counts[4]+counts[5]+counts[6]+counts[7]+counts[8]+counts[12]+counts[13]+counts[14];
             foreach(var draw in draws)
             {
                 int count=counts[draw.group];
@@ -251,7 +261,7 @@ namespace ValleyCamcorder
                 var parameters=new RenderParams(draw.material)
                 {
                     camera=camera,receiveShadows=true,matProps=drawProperties,
-                    shadowCastingMode=draw.group<Far||draw.group>=Trunk?ShadowCastingMode.On:ShadowCastingMode.Off,
+                    shadowCastingMode=draw.group<Far||(draw.group>=Trunk&&draw.group<Horizon)?ShadowCastingMode.On:ShadowCastingMode.Off,
                     worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))
                 };
                 for(int offset=0;offset<count;offset+=1023)

@@ -53,7 +53,7 @@ namespace ValleyCamcorder
             var view=player.StrategicView;
             if(!Assert(view&&view.Active&&player.Paused&&view.Phase=="Selecting",
                 "Normal start enters the real-world overhead view and locks controls"))yield break;
-            yield return new WaitForEndOfFrame();
+            if(!Application.isBatchMode)yield return new WaitForEndOfFrame();
             ScreenCapture.CaptureScreenshot(Path.Combine(folder,"00-selection-ui.png"));
             yield return null;
             view.enabled=false;
@@ -110,9 +110,76 @@ namespace ValleyCamcorder
             view.Advance(6);view.Advance(1);view.Advance(4);
             if(!Assert(player.Health==100&&!player.Rewinding&&!player.Paused&&map.Walkable(player.transform.position),
                 "Second deployment restores the player at HQ"))yield break;
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-preset-benchmark")>=0)
+                yield return BenchmarkPresets(player,forest);
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-summer-film")>=0)
                 yield return CaptureSummerFilm(player);
             Exit(0);
+        }
+
+        IEnumerator BenchmarkPresets(ValleyPlayer player,ValleyForest forest)
+        {
+            var tape=FindAnyObjectByType<ValleyTape>();
+            var camera=player.view;
+            var previous=camera.transform.rotation;
+            var trees=player.world.Map.forestTrees;
+            var eye=camera.transform.position;
+            // Face a hillside from the same deployed player position for all four measurements.
+            var target=Array.Find(trees,t=>Vector3.Distance(eye,new Vector3(t.x,t.y,-t.z))>160 &&
+                Vector3.Distance(eye,new Vector3(t.x,t.y,-t.z))<220);
+            var aim=target==null?previous:Quaternion.LookRotation(new Vector3(target.x,target.y+target.height*.65f,-target.z)-eye);
+            var rows=new List<string>{"view,preset,width,height,frames,mean_ms,p95_ms,fps,near_instances,far_instances,render_scale,gpu"};
+            var targetTexture=RenderTexture.GetTemporary(1920,1080,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var request=new RenderPipeline.StandardRequest{destination=targetTexture};
+            var pixel=new Texture2D(1,1,TextureFormat.RGB24,false);
+            var previousActive=RenderTexture.active;
+            var previousRect=camera.rect;
+            var previousPosition=camera.transform.position;
+            var bank=Array.Find(player.world.Map.river,row=>row.z>=485);
+            var riverEye=new Vector3((bank.left+bank.right)*.5f+7,2.1f,-bank.z+14);
+            try
+            {
+                foreach(var scene in new[]{"forest","river"})
+                {
+                    string[] names={"LOW","MEDIUM","HIGH","ULTRA"};
+                    for(int preset=0;preset<names.Length;preset++)
+                    {
+                        tape.SelectGraphicsPreset(preset);
+                        var samples=new List<double>();
+                        for(int i=0;i<80;i++)
+                        {
+                            yield return null;
+                            camera.transform.SetPositionAndRotation(scene=="forest"?eye:riverEye,scene=="forest"?aim:
+                                Quaternion.LookRotation(new Vector3(-11,-1.2f,-28)));
+                            camera.rect=new Rect(0,0,1,1);
+                            var start=Time.realtimeSinceStartupAsDouble;
+                            RenderPipeline.SubmitRenderRequest(camera,request);
+                            RenderTexture.active=targetTexture;
+                            // Synchronize the GPU before timing ends, even when the editor game view is hidden.
+                            pixel.ReadPixels(new Rect(960,540,1,1),0,0,false);
+                            if(i>=20)samples.Add((Time.realtimeSinceStartupAsDouble-start)*1000);
+                            RenderTexture.active=previousActive;
+                        }
+                        double total=0;
+                        foreach(var value in samples)total+=value;
+                        samples.Sort();
+                        double mean=total/samples.Count;
+                        var pipeline=GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+                        rows.Add(FormattableString.Invariant($"{scene},{names[preset]},1920,1080,{samples.Count},{mean:F2},{samples[56]:F2},{1000/mean:F1},{forest.VisibleNear},{forest.VisibleFar},{pipeline.renderScale:F2},{SystemInfo.graphicsDeviceName}"));
+                        File.WriteAllLines(Path.Combine(folder,"graphics-presets.csv"),rows);
+                        Capture(camera,scene+"-"+names[preset]+".png");
+                    }
+                }
+            }
+            finally
+            {
+                tape.SelectGraphicsPreset(2);
+                camera.transform.SetPositionAndRotation(previousPosition,previous);
+                camera.rect=previousRect;
+                RenderTexture.active=previousActive;
+                Destroy(pixel);
+                RenderTexture.ReleaseTemporary(targetTexture);
+            }
         }
 
         IEnumerator CaptureSummerFilm(ValleyPlayer player)

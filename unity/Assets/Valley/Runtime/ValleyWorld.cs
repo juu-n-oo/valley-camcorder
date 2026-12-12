@@ -126,6 +126,7 @@ namespace ValleyCamcorder
         Mesh measuredRelief,extendedRiver;
         readonly List<Mesh> carvedTerrain=new();
         internal ValleyManifest.Tree[] OuterTrees { get; private set; }
+        public IReadOnlyList<ValleyManifest.Tree> SurroundingTrees => OuterTrees ?? Array.Empty<ValleyManifest.Tree>();
         internal Vector4[] ExtendedChannel { get; private set; }
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
         void Start()

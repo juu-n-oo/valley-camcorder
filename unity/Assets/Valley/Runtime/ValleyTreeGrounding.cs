@@ -38,6 +38,9 @@ namespace ValleyCamcorder
             var physicsRoot=world.transform.Find("Terrain and structure physics");
             if(!terrain||world.Map.forestTrees==null)return;
             var moved=new Dictionary<Vector2Int,List<Trunk>>();
+            var visualGround=new ValleyGroundSurface();
+            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
+                visualGround.Add(filter);
             var hits=new RaycastHit[48];
             foreach(var tree in world.Map.forestTrees)
             {
@@ -50,6 +53,7 @@ namespace ValleyCamcorder
                     float delta=hits[i].point.y-root.y;
                     if(Mathf.Abs(delta)<Mathf.Abs(correction))correction=delta;
                 }
+                if(float.IsInfinity(correction) && visualGround.Sample(root,out var surface))correction=surface-root.y;
                 if(float.IsInfinity(correction)||Mathf.Abs(correction)<.025f)continue;
                 var key=Cell(root);
                 if(!moved.TryGetValue(key,out var trunks))moved.Add(key,trunks=new List<Trunk>());
