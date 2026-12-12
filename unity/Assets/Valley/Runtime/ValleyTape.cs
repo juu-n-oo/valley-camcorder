@@ -23,7 +23,7 @@ namespace ValleyCamcorder
         static readonly float[] PresetShadows={.46f,.68f,.87f,1};
         static readonly float[] PresetForest={.69f,.84f,1,1.27f};
         static readonly float[] ScaleLevels={1,.89f,.78f,.68f,.58f};
-        readonly Color navy = new(.048f,.035f,.41f,.88f);
+        readonly Color navy=ValleyOsd.Blue;
         readonly Color paper=new(.99f,.99f,.88f,1);
         static Texture2D marbleIcon;
         static readonly Color[] MiniCars={new(.94f,.83f,.56f),new(.96f,.68f,.27f),new(.80f,.35f,.23f),
@@ -124,7 +124,7 @@ namespace ValleyCamcorder
             Fill(new Rect(left,0,width,top),Color.black);
             Fill(new Rect(left,frame.yMax,width,Screen.height-frame.yMax),Color.black);
             if(player.Underwater || player.Paused || player.Rewinding)
-                Fill(frame,player.Rewinding ? new Color(.095f,.042f,.51f,.92f) :
+                Fill(frame,player.Rewinding ? ValleyOsd.Blue :
                     player.Paused ? new Color(.024f,.025f,.046f,.63f) : new Color(.13f,.38f,.26f,.18f));
             if(player.DamageTint>0 && !player.Rewinding)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
@@ -246,7 +246,8 @@ namespace ValleyCamcorder
             stamp.fontSize=Mathf.RoundToInt(height*.040f);
             title.fontSize=Mathf.RoundToInt(height*.102f);
             boundaryText.fontSize=Mathf.RoundToInt(height*.030f);boundaryNumber.fontSize=Mathf.RoundToInt(height*.100f);
-            boundaryText.normal.textColor=boundaryNumber.normal.textColor=paper;
+            boundaryText.normal.textColor=paper;
+            boundaryNumber.normal.textColor=ValleyOsd.Yellow;
         }
 
         void Menu(Rect frame)

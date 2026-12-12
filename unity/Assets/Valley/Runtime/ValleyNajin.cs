@@ -289,7 +289,11 @@ namespace ValleyCamcorder
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
-   if(player.BicycleFall){root.gameObject.SetActive(false);last=transform.position;return;}
+   if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active)){
+    root.gameObject.SetActive(false);
+    last=transform.position;
+    return;
+   }
    root.gameObject.SetActive(true);
    var motion=transform.position-last;last=transform.position;
    speed=dt>0?Mathf.Min(6,Vector3.ProjectOnPlane(motion,Vector3.up).magnitude/dt):0;
@@ -414,6 +418,7 @@ namespace ValleyCamcorder
    parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
    if(full)player.hands.HideViewArms();
   }
+  internal bool BodyVisible=>root&&root.gameObject.activeInHierarchy;
   internal bool ThirdPersonView=>owner&&owner.ThirdPerson&&!player.BicycleFall;
   internal Vector2 ThirdPersonReticleOffset {get;private set;}
 

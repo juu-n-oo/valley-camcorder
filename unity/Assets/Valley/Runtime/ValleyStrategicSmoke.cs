@@ -127,6 +127,11 @@ namespace ValleyCamcorder
             overview.transform.SetPositionAndRotation(savedPosition,savedRotation);
             overview.orthographicSize=savedSize;
             if(!Assert(view.Select("C"),"Point C can be selected"))yield break;
+            view.enabled=true;
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder,"07-countdown.png"));
+            yield return null;
+            view.enabled=false;
+            if(!Assert(view.Select("C"),"Reselecting a site resets its countdown"))yield break;
             view.Advance(4.98f);
             if(!Assert(view.Phase=="Countdown"&&player.Paused,"Five-second deployment countdown holds gameplay"))yield break;
             view.Advance(.04f);
@@ -141,6 +146,16 @@ namespace ValleyCamcorder
                 Vector3.Distance(player.transform.position,view.SelectedGround)<.10f,
                 "Descent ends at the chosen ground position and restores first-person controls"))yield break;
             Capture(player.view,"03-arrival.png");
+            view.enabled=true;
+            var groundRotation=player.view.transform.rotation;
+            var marker=view.MarkerFor("D");
+            player.view.transform.LookAt(marker);
+            int metres=Mathf.RoundToInt(Vector3.Distance(player.transform.position,marker));
+            Debug.Log($"Ground UI expected D at {metres} m");
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder,"08-ground-ui.png"));
+            yield return null;
+            player.view.transform.rotation=groundRotation;
+            view.enabled=false;
             if(!Assert(CaptureEnvironment(player,forest),"The ground camera renders the replacement canopy LOD"))yield break;
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-forest-walk")>=0)
             {
@@ -160,18 +175,29 @@ namespace ValleyCamcorder
             player.TickCombatBoundary(.02f);
             if(!Assert(player.Health==0&&player.CombatBoundary.Expired,"New rectangle kills the player after ten seconds"))yield break;
             player.Step(.02f,default);
+            var najin=player.GetComponent<ValleyNajin>();
+            bool checkedRewind=false;
             var deadline=Time.realtimeSinceStartup+player.sound.RewindDuration+1;
             while(!view.Active&&Time.realtimeSinceStartup<deadline)
             {
                 player.Step(.03f,default);
                 yield return null;
+                if(!checkedRewind&&player.Rewinding&&!view.Active)
+                {
+                    checkedRewind=true;
+                    ScreenCapture.CaptureScreenshot(Path.Combine(folder,"09-rewind.png"));
+                    if(!Assert(najin&&!najin.BodyVisible,"Najin body hidden during recorded rewind"))yield break;
+                }
             }
             if(!Assert(view.Phase=="Ascending"&&player.Paused,"Original death flow hands off to continuous ascent"))yield break;
+            if(!Assert(checkedRewind&&najin&&!najin.BodyVisible,"No body through handoff to aerial camera"))yield break;
             view.Advance(4);
             if(!Assert(view.Phase=="Selecting"&&view.Select("SW HQ"),"Ascent returns to a fresh HQ choice"))yield break;
             view.Advance(6);view.Advance(1);view.Advance(4);
             if(!Assert(player.Health==100&&!player.Rewinding&&!player.Paused&&map.Walkable(player.transform.position),
                 "Second deployment restores the player at HQ"))yield break;
+            yield return null;
+            if(!Assert(najin.BodyVisible,"Najin returns after redeployment"))yield break;
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-preset-benchmark")>=0)
                 yield return BenchmarkPresets(player,forest);
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-summer-film")>=0)

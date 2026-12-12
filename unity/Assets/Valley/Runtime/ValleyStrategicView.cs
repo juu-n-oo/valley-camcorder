@@ -4,6 +4,14 @@ using UnityEngine.Rendering.Universal;
 
 namespace ValleyCamcorder
 {
+    // Slide 41 image101 background and dark trim, image104 selection highlight.
+    internal static class ValleyOsd
+    {
+        internal static readonly Color Blue=new Color32(0,2,200,255);
+        internal static readonly Color Shade=new Color32(1,0,69,255);
+        internal static readonly Color Yellow=new Color32(201,211,84,255);
+    }
+
     // Registers the marked reference to two landmarks already present in the scene.
     // The screenshot supplies horizontal positions only.
     [Serializable]
@@ -79,6 +87,7 @@ namespace ValleyCamcorder
         internal bool RunningSession {get;private set;}
         internal Camera OverviewCamera=>strategic;
         internal int AvailableSites=>sites==null?0:Array.FindAll(sites,item=>item.available).Length;
+        internal Vector3 MarkerFor(string id)=>Array.Find(sites,site=>site.label==id).marker;
         internal Vector3 SelectedGround=>selected?.ground??Vector3.zero;
         internal string Phase=>stage.ToString();
 
@@ -299,29 +308,77 @@ namespace ValleyCamcorder
             player.PlayTape(fullscreen);
         }
 
+        Font korean;
+        GUIStyle caption,digits;
+
+        static void Panel(Rect rect,Color fill,Color edge)
+        {
+            var old=GUI.color;
+            GUI.color=edge;
+            GUI.DrawTexture(rect,Texture2D.whiteTexture);
+            GUI.color=fill;
+            GUI.DrawTexture(new Rect(rect.x+2,rect.y+2,rect.width-4,rect.height-4),Texture2D.whiteTexture);
+            GUI.color=old;
+        }
+
+        static void Print(Rect rect,GUIStyle style,float size,Color color,string value)
+        {
+            style.fontSize=Mathf.RoundToInt(size);
+            style.normal.textColor=color;
+            GUI.Label(rect,value,style);
+        }
+
         void OnGUI()
         {
-            if(stage is not (Stage.Selecting or Stage.Countdown))return;
-            GUI.Box(new Rect(18,18,240,52),"HWAYANG VALLEY");
-            GUI.Label(new Rect(29,44,212,25),stage==Stage.Countdown?$"DEPLOYING IN {Mathf.Max(0,Mathf.CeilToInt(layout.countdown-elapsed))}":"SELECT A SPAWN POINT");
+            bool play=RunningSession&&!Active&&!player.Paused&&player.Health>0&&player.view.enabled;
+            if(!play&&stage is not (Stage.Selecting or Stage.Countdown))return;
+            if(caption==null)
+            {
+                korean=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},24);
+                caption=new GUIStyle{alignment=TextAnchor.MiddleCenter,font=korean,fontStyle=FontStyle.Bold};
+                digits=new GUIStyle{alignment=TextAnchor.MiddleCenter,font=Resources.Load<Font>("ValleyTape/Tape")};
+            }
+            float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);
+            var camera=play?player.view:strategic;
             foreach(var site in sites)
             {
-                var screen=strategic.WorldToScreenPoint(site.marker);
-                if(screen.z<0)continue;
-                float width=site.label.Length>1?63:42;
-                var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-17,width,34);
-                GUI.enabled=site.available;
-                var color=GUI.backgroundColor;
-                GUI.backgroundColor=site==selected?new Color(.26f,.88f,.65f):new Color(.69f,.78f,.85f);
-                if(GUI.Button(rect,site.label))Select(site.label);
-                GUI.backgroundColor=color;
-                GUI.enabled=true;
+                var screen=camera.WorldToScreenPoint(site.marker);
+                if(screen.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(screen.x,screen.y)))continue;
+                float height=(play?26:38)*scale,width=site.label.Length>1?height*2.25f:height;
+                var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-height*.5f,width,height);
+                bool focus=!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
+                var ink=focus?ValleyOsd.Blue:site.available?Color.white:Color.gray;
+                Panel(rect,focus?ValleyOsd.Yellow:ValleyOsd.Blue,ink);
+                Print(rect,digits,height*.6f,ink,site.label);
+                if(play)
+                {
+                    int metres=Mathf.RoundToInt(Vector3.Distance(player.transform.position,site.marker));
+                    var distance=new Rect(screen.x-35*scale,rect.yMax,70*scale,21*scale);
+                    Panel(distance,ValleyOsd.Shade,ValleyOsd.Shade);
+                    Print(distance,digits,15*scale,Color.white,metres+" m");
+                }
+                else if(site.available&&GUI.Button(rect,GUIContent.none,GUIStyle.none))Select(site.label);
             }
+            if(play)return;
+            bool counting=stage==Stage.Countdown;
+            float w=Mathf.Min(Screen.width-12,scale*(counting?490:340)),h=scale*(counting?104:46);
+            var box=new Rect((Screen.width-w)*.5f,Screen.height-h-16*scale,w,h);
+            Panel(box,ValleyOsd.Blue,Color.white);
+            if(!counting)
+            {
+                Print(box,caption,22*scale,Color.white,"리스폰할 거점을 선택하세요");
+                return;
+            }
+            var label=new Rect(box.x,box.y,w,h*.43f);
+            Print(label,caption,24*scale,Color.white,selected.label+" 거점에서 리스폰합니다");
+            var number=new Rect(box.x,label.yMax,w,h*.52f);
+            Print(number,digits,46*scale,ValleyOsd.Yellow,Mathf.CeilToInt(Mathf.Max(0,layout.countdown-elapsed)).ToString());
         }
 
         void OnDestroy()
         {
             RestoreListenerAndFog();
+            if(korean)Destroy(korean);
             if(strategic)Destroy(strategic.gameObject);
         }
     }
