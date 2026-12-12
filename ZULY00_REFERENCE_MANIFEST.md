@@ -1,0 +1,113 @@
+# 화양계곡 참조 자료
+
+원본 ZIP 안의 PPTX와 바탕 화면의 PPTX는 SHA-256이 일치한다. 저장소 상위 References 아래에 슬라이드 순서대로 원본 미디어, 배치 XML과 관계 파일을 보관한다. _work/revision35/index.json에 슬라이드 문구, 도형 범위, 이미지 크기, GIF 프레임별 시간(ms)을 기록했다. 98장 배치 축소본을 검토했다. 원본 전체 확대 대조와 동작별 관절 검토는 진행 중이다.
+
+## 추가 자료
+
+- 14번 스타렉스 ZIP의 FBX와 노멀, RM, 러프니스, 기본색, 금속성 맵. 43906 사진 13~16과 33은 분할 좌석과 접이식 등받이, 17~29는 우드 트림, 이중 계기판, 카세트와 수납함, 30~32는 천장 공조와 조명, 34~41은 후드 흡기구, 세로 그릴, 등화류, 휠과 미러 기준이다.
+- 21~22번 Najin_LookLock 9장. 12_12_08과 12_39_32는 표정, 12_12_12와 12_39_29는 얼굴 회전과 낮은 포니테일, 12_12_09~11과 12_39_28 및 30은 전신 동작과 접촉 비교에 사용한다.
+- 20260516 영상은 시작과 중간 프레임을 표본 확인했다. 170942·171306은 흙길과 역광 수림, 171754·172043은 등과 석축 옆 포장길, 173436·173818은 마을과 굽은 도로, 174508·174702·174850은 가드레일과 상가, 174918·175132·175405는 산 능선과 도로변 시설을 보여준다. 현대 차량과 상호는 시대 검토가 필요하다.
+- 20260603 현장 사진은 얕은 물의 반사, 드러난 돌, 수변 초지, 비포장과 콘크리트 농로, 겹치는 산과 구름 기준이다. 20010818·20010826에서는 녹색 반사와 얕은 하상, 20010817에서는 그늘진 암반과 돌개구멍, 20260603_141340에서는 숲과 얕은 여울, Bandicam에서는 도로와 건물 배치를 각 4시점에서 확인했다. 정확한 위치와 음향 대조는 남았다.
+
+## 슬라이드별 원본
+
+|항목|슬라이드|폴더|미디어와 원본 픽셀, GIF 프레임 수와 길이|
+|---|---|---|---|
+|01|1|References/Hwayang/Issue_01/Slide_01|image1.png 1176×664, image2.png 2756×1347, image3.png 396×275, image4.png 906×784|
+|02|2|References/Hwayang/Issue_02/Slide_02|image1.png 1176×664, image2.png 2756×1347|
+|03|3|References/Hwayang/Issue_03/Slide_03|image5.png 1334×1116, image6.png 1180×662|
+|03|4|References/Hwayang/Issue_03/Slide_04|image7.png 2298×1202, image8.png 2460×1206|
+|04|5|References/Hwayang/Issue_04/Slide_05|image9.png 2854×1352, image10.png 1170×660|
+|05|6|References/Hwayang/Issue_05/Slide_06|image11.png 1162×662, image12.png 1170×658|
+|06|7|References/Hwayang/Issue_06/Slide_07|image12.png 1170×658, image13.png 2880×1656|
+|07|8|References/Hwayang/Issue_07/Slide_08|image14.png 1170×648, image15.png 2732×1346|
+|08|9|References/Hwayang/Issue_08/Slide_09|image16.png 2876×1338, image17.png 1614×1104, image18.png 1176×872|
+|09|10|References/Hwayang/Issue_09/Slide_10|image19.png 1176×656, image20.png 1162×660|
+|10|11|References/Hwayang/Issue_10/Slide_11|image21.png 1160×654, image22.png 1592×1050|
+|10|12|References/Hwayang/Issue_10/Slide_12|image23.png 1098×1120, image24.png 532×782|
+|10|13|References/Hwayang/Issue_10/Slide_13|image25.JPG 966×644, image26.JPG 966×644, image27.JPG 966×644, image28.JPG 966×644, image29.JPG 966×644, image30.JPG 966×644|
+|10|14|References/Hwayang/Issue_10/Slide_14|image31.JPG 966×644, image32.JPG 966×644, image33.JPG 966×644, image34.JPG 966×644, image35.JPG 966×644, image36.JPG 966×644|
+|10|15|References/Hwayang/Issue_10/Slide_15|image37.JPG 966×644, image39.JPG 966×644, image40.JPG 966×644, image41.JPG 966×644, image42.JPG 966×644|
+|11|16|References/Hwayang/Issue_11/Slide_16|image43.png 1816×1146, image44.png 860×624|
+|12|17|References/Hwayang/Issue_12/Slide_17|image45.png 2862×1338, image46.png 2852×1332, image47.jpeg 492×406|
+|13|18|References/Hwayang/Issue_13/Slide_18|image48.png 1176×666, image49.png 1164×654|
+|14|19|References/Hwayang/Issue_14/Slide_19|image50.png 1168×648, image52.png 1168×648, image53.jpg 1280×853|
+|15|20|References/Hwayang/Issue_15/Slide_20|image54.png 1176×658, image55.png 1166×654|
+|15|21|References/Hwayang/Issue_15/Slide_21|image56.jpg 900×675, image57.jpg 900×675, image58.jpg 900×675, image59.jpg 900×675, image60.png 876×582|
+|15|22|References/Hwayang/Issue_15/Slide_22|image61.png 876×292, image62.png 876×588, image63.png 874×596, image64.png 880×402|
+|15|23|References/Hwayang/Issue_15/Slide_23|image65.png 878×290, image66.png 880×290, image67.png 654×438, image68.png 1222×976|
+|16|24|References/Hwayang/Issue_16/Slide_24|image69.png 880×588, image70.png 874×580, image71.png 1704×1108|
+|17|25|References/Hwayang/Issue_17/Slide_25|image72.png 2282×986|
+|18|26|References/Hwayang/Issue_18/Slide_26|image73.png 1160×650, image74.png 2794×1668|
+|19|27|References/Character/Issue_19/Slide_27|image75.png 1152×650, image76.png 1448×1086, image77.png 1448×1086|
+|19|28|References/Character/Issue_19/Slide_28|image76.png 1448×1086, image77.png 1448×1086|
+|19|29|References/Character/Issue_19/Slide_29|image78.png 698×988, image79.png 702×938, image80.png 706×526|
+|20|30|References/Animation/Issue_20/Slide_30|image81.png 1172×652, image82.png 1168×654|
+|21|31|References/Character/Issue_21/Slide_31|image83.png 1166×658, image84.png 1126×634|
+|22|32|References/Animation/Issue_22/Slide_32|image85.png 1178×660|
+|22|33|References/Animation/Issue_22/Slide_33|image86.gif 782×515 (32f, 960ms)|
+|22|34|References/Animation/Issue_22/Slide_34|image87.gif 800×600 (28f, 1120ms), image88.gif 512×512 (14f, 560ms), image89.gif 640×480 (15f, 600ms)|
+|22|35|References/Animation/Issue_22/Slide_35|image90.gif 500×500 (117f, 3550ms), image91.gif 500×500 (238f, 9520ms)|
+|23|36|References/Hwayang/Issue_23/Slide_36|image92.png 1166×658, image93.png 2876×1342|
+|23|37|References/Hwayang/Issue_23/Slide_37|image94.png 2850×1334|
+|24|38|References/Animation/Issue_24/Slide_38|image95.png 1164×656, image96.png 1152×644|
+|25|39|References/Animation/Issue_25/Slide_39|image97.gif 1024×576 (31f, 1240ms), image98.gif 320×160 (24f, 2400ms), image99.gif 320×240 (24f, 2400ms)|
+|26|40|References/UI/Issue_26/Slide_40|image100.png 1182×654|
+|26|41|References/UI/Issue_26/Slide_41|image101.png 716×524, image102.png 1611×1076, image103.png 2320×1304, image104.png 1958×1096|
+|27|42|References/Hwayang/Issue_27/Slide_42|image105.png 750×750, image106.png 750×750, image107.png 750×750|
+|27|43|References/Hwayang/Issue_27/Slide_43|image108.jpg 800×600, image109.jpg 800×600|
+|27|44|References/Hwayang/Issue_27/Slide_44|image110.JPG 800×599, image111.jpg 1000×892|
+|27|45|References/Hwayang/Issue_27/Slide_45|image112.jpeg 399×501, image113.jpg 800×800|
+|27|46|References/Hwayang/Issue_27/Slide_46|image114.jpg 800×600, image115.jpg 400×533|
+|27|47|References/Hwayang/Issue_27/Slide_47|image116.jpeg 399×501, image117.jpg 800×600|
+|27|48|References/Hwayang/Issue_27/Slide_48|image118.jpg 1080×758, image119.jpeg 399×501|
+|27|49|References/Hwayang/Issue_27/Slide_49|image120.jpeg 554×554, image121.jpg 800×800|
+|27|50|References/Hwayang/Issue_27/Slide_50|image122.png 800×637, image123.jpg 400×711|
+|27|51|References/Hwayang/Issue_27/Slide_51|image124.jpg 3024×4032, image125.jpeg 399×501|
+|27|52|References/Hwayang/Issue_27/Slide_52|image126.jpg 900×600, image127.jpeg 399×501|
+|27|53|References/Hwayang/Issue_27/Slide_53|image128.jpeg 201×251, image129.jpeg 516×387|
+|27|54|References/Hwayang/Issue_27/Slide_54|image130.jpeg 388×515, image131.png 703×532|
+|27|55|References/Hwayang/Issue_27/Slide_55|image132.jpeg 740×493, image133.png 640×480|
+|27|56|References/Hwayang/Issue_27/Slide_56|image134.jpg 640×480, image135.jpg 1024×1030|
+|27|57|References/Hwayang/Issue_27/Slide_57|image136.jpg 1200×623|
+|27|58|References/Hwayang/Issue_27/Slide_58|image137.jpg 1000×667, image138.JPG 800×533|
+|27|59|References/Hwayang/Issue_27/Slide_59|image139.jpg 1024×683, image140.jpg 420×315|
+|27|60|References/Hwayang/Issue_27/Slide_60|image141.do 1080×715, image142.do 900×600|
+|27|61|References/Hwayang/Issue_27/Slide_61|image143.jpg 1280×854, image144.jpg 530×706|
+|27|62|References/Hwayang/Issue_27/Slide_62|image145.png 540×405, image146.JPG 1280×960|
+|27|63|References/Hwayang/Issue_27/Slide_63|image147.jpg 626×480, image148.jpg 700×469|
+|27|64|References/Hwayang/Issue_27/Slide_64|image149.jpg 800×528, image150.jpeg 399×501|
+|27|65|References/Hwayang/Issue_27/Slide_65|image151.jpg 836×607, image152.jpg 800×600|
+|27|66|References/Hwayang/Issue_27/Slide_66|image153.jpg 1149×1600, image154.jpeg 3024×4032|
+|28|67|References/Hwayang/Issue_28/Slide_67|image155.jpg 866×650, image156.png 1164×662|
+|28|68|References/Hwayang/Issue_28/Slide_68|image157.jpeg 516×387, image158.jpeg 335×597, image159.jpg 1280×720|
+|28|69|References/Hwayang/Issue_28/Slide_69|image160.png 680×478, image161.jpeg 387×516|
+|29|70|References/Hwayang/Issue_29/Slide_70|image162.jpg 740×491, image163.jpeg 739×415|
+|29|71|References/Hwayang/Issue_29/Slide_71|image164.png&w=768 640×360, image165.jpg 350×467|
+|30|72|References/Animation/Issue_30/Slide_72|image166.gif 320×180 (49f, 3270ms), image167.gif 912×511 (83f, 2180ms)|
+|30|73|References/Animation/Issue_30/Slide_73|image168.gif 580×500 (35f, 1750ms), image169.gif 320×180 (48f, 3190ms)|
+|30|74|References/Animation/Issue_30/Slide_74|image170.gif 320×180 (47f, 3140ms), image171.gif 220×172 (19f, 1900ms)|
+|30|75|References/Animation/Issue_30/Slide_75|image172.gif 480×270 (144f, 9590ms), image173.gif 1020×590 (65f, 3270ms)|
+|30|76|References/Animation/Issue_30/Slide_76|image174.gif 320×180 (40f, 5200ms), image175.gif 220×164 (17f, 1700ms)|
+|30|77|References/Animation/Issue_30/Slide_77|image176.gif 268×268 (16f, 480ms), image177.gif 1297×678 (141f, 4900ms)|
+|30|78|References/Animation/Issue_30/Slide_78|image178.gif 578×326 (77f, 6160ms), image179.gif 480×270 (73f, 2430ms)|
+|30|79|References/Animation/Issue_30/Slide_79|image180.gif 480×270 (56f, 1870ms), image181.gif 480×270 (46f, 1530ms)|
+|30|80|References/Animation/Issue_30/Slide_80|image182.gif 220×124 (22f, 2640ms)|
+|31|81|References/Animation/Issue_31/Slide_81|image183.gif 500×281 (98f, 9800ms)|
+|31|82|References/Animation/Issue_31/Slide_82|image184.gif 480×270 (115f, 3800ms)|
+|31|83|References/Animation/Issue_31/Slide_83|image185.gif 480×270 (100f, 4000ms), image186.gif 500×281 (150f, 4500ms)|
+|31|84|References/Animation/Issue_31/Slide_84|image187.gif 480×270 (301f, 20070ms), image188.gif 400×248 (45f, 2250ms)|
+|31|85|References/Animation/Issue_31/Slide_85|image189.gif 448×336 (21f, 630ms), image190.gif 1920×1080 (33f, 990ms)|
+|31|86|References/Animation/Issue_31/Slide_86|image191.gif 800×450 (119f, 5950ms), image192.gif 480×480 (80f, 3200ms)|
+|31|87|References/Animation/Issue_31/Slide_87|image193.gif 365×498 (84f, 3360ms), image194.gif 450×253 (32f, 960ms)|
+|31|88|References/Animation/Issue_31/Slide_88|image195.gif 480×270 (60f, 3990ms), image196.gif 220×297 (23f, 2300ms)|
+|31|89|References/Animation/Issue_31/Slide_89|image197.gif 374×239 (73f, 2980ms), image198.gif 720×405 (38f, 1140ms)|
+|31|90|References/Animation/Issue_31/Slide_90|image197.gif 374×239 (73f, 2980ms), image198.gif 720×405 (38f, 1140ms)|
+|31|91|References/Animation/Issue_31/Slide_91|image199.gif 480×270 (55f, 3670ms), image200.gif 400×225 (61f, 5490ms)|
+|31|92|References/Animation/Issue_31/Slide_92|image201.gif 320×180 (40f, 5200ms), image202.gif 220×125 (11f, 1100ms)|
+|31|93|References/Animation/Issue_31/Slide_93|image203.gif 320×180 (40f, 4000ms), image204.gif 270×270 (61f, 4070ms)|
+|32|94|References/Animation/Issue_32/Slide_94|image205.gif 295×214 (70f, 4200ms), image206.gif 300×267 (60f, 4200ms), image207.gif 450×253 (34f, 2040ms)|
+|32|95|References/Animation/Issue_32/Slide_95|image208.gif 460×345 (20f, 2000ms), image209.gif 480×360 (95f, 6650ms)|
+|33|96|References/Animation/Issue_33/Slide_96|image210.png 800×800, image211.png 360×360|
+|34|97|References/Animation/Issue_34/Slide_97|image212.jpg 500×375, image213.jpg 453×453|
+|35|98|References/UI/Issue_35/Slide_98|image214.jpg 600×338, image215.png 1920×1080|
