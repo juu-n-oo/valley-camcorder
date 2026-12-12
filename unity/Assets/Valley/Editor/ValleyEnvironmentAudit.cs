@@ -18,6 +18,7 @@ namespace ValleyCamcorder.Editor
 
         [Serializable] sealed class Report
         {
+            public int channelSamples, missingWater, blockedBed, missingBed;
             public int trees, treesWithTerrainContact, terrainMeshesWithCollision, bicycleWheels;
             public int treesOnVisualTerrain, treesWithoutSurface, outerTrees, outerMissing, outerOffSurface;
             public int rocks, rocksGrounded, rocksOnOtherStone, rocksWithoutSurface, rockCandidates;
@@ -92,6 +93,36 @@ namespace ValleyCamcorder.Editor
             }
             var ground=new ValleyGroundSurface();
             foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())ground.Add(filter);
+            var water=new ValleyGroundSurface();
+            var river=world.transform.Find("River and waterfall");
+            if(river)foreach(var filter in river.GetComponentsInChildren<MeshFilter>())water.Add(filter);
+            var horizon=world.transform.Find("Scenery beyond the walkable boundary");
+            if(horizon)foreach(var filter in horizon.GetComponentsInChildren<MeshFilter>())
+                if(filter.name=="River continuation")water.Add(filter);
+            var banks=world.Map.river;
+            for(int i=1;i<banks.Length;i++)
+            {
+                var a=banks[i-1];var b=banks[i];
+                if(b.z<0||b.z>banks[^1].z-30)continue;
+                int steps=Mathf.CeilToInt(b.z-a.z);
+                for(int j=0;j<steps;j++)
+                {
+                    float t=j/(float)steps;
+                    var pos=new Vector3(Mathf.Lerp(a.left+a.right,b.left+b.right,t)*.5f,0,-Mathf.Lerp(a.z,b.z,t));
+                    result.channelSamples++;
+                    if(!water.Sample(pos,out var level))
+                    {
+                        if(++result.missingWater<=5)Flag(terrain,pos,"수면 없음","하천 메시 범위 확인");
+                        level=world.Map.WaterLevel(pos);
+                    }
+                    if(!ground.Sample(pos,out var bed))
+                    {
+                        if(++result.missingBed<=5)Flag(terrain,pos,"하상 없음","지형 타일 범위 확인");
+                    }
+                    else if(bed>=level-.04f && ++result.blockedBed<=5)
+                        Flag(terrain,pos,"물길 단절","중심선의 수심이 4cm 이하",bed-level);
+                }
+            }
             var ridge=new ValleyGroundSurface();
             var ridgeTransform=world.transform.Find("Scenery beyond the walkable boundary/Interlocking ridges");
             if(ridgeTransform)ridge.Add(ridgeTransform.GetComponent<MeshFilter>());

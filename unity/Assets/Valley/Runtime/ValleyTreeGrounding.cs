@@ -11,13 +11,15 @@ namespace ValleyCamcorder
             readonly float radius;
             internal readonly float correction;
             internal readonly ValleyManifest.Tree source;
-            internal Trunk(ValleyManifest.Tree tree,float delta)
+            internal readonly bool hidden;
+            internal Trunk(ValleyManifest.Tree tree,float delta,bool culled)
             {
                 root=new Vector3(tree.x,tree.y-.08f,-tree.z);
                 tip=new Vector3(tree.x+tree.height*.018f,tree.y+tree.height*.52f,-tree.z+tree.height*.015f);
                 radius=tree.height*.024f*tree.width;
                 correction=delta;
                 source=tree;
+                hidden=culled;
             }
 
             internal bool IsRingVertex(Vector3 vertex)
@@ -43,6 +45,7 @@ namespace ValleyCamcorder
             var visualGround=new ValleyGroundSurface();
             foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
                 visualGround.Add(filter);
+            ValleyRockAudit.GroundReach(world.transform.Find("Forest and riverbanks"),physicsRoot,visualGround,owned);
             var hits=new RaycastHit[48];
             foreach(var tree in world.Map.forestTrees)
             {
@@ -59,7 +62,7 @@ namespace ValleyCamcorder
                 if(float.IsInfinity(correction)||Mathf.Abs(correction)<.025f)correction=0;
                 var key=Cell(root);
                 if(!moved.TryGetValue(key,out var trunks))moved.Add(key,trunks=new List<Trunk>());
-                trunks.Add(new Trunk(tree,correction));
+                trunks.Add(new Trunk(tree,correction,ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree)));
                 tree.y+=correction;
             }
             if(!physicsRoot)return;
@@ -69,6 +72,7 @@ namespace ValleyCamcorder
                 if(collider.name!="outdoorWood mesh collision" || !collider.sharedMesh || !collider.sharedMesh.isReadable)continue;
                 var vertices=collider.sharedMesh.vertices;
                 bool changed=false;
+                HashSet<int> hiddenVertices=null;
                 // The exporter stores these independent proxy triangles in 36 m tiles.
                 for(int i=0;i+2<vertices.Length;i+=3)
                 {
@@ -83,6 +87,13 @@ namespace ValleyCamcorder
                         foreach(var trunk in trunks)
                         {
                             if(!trunk.IsRingVertex(a)||!trunk.IsRingVertex(b)||!trunk.IsRingVertex(c))continue;
+                            if(trunk.hidden)
+                            {
+                                hiddenVertices??=new HashSet<int>();
+                                hiddenVertices.Add(i);
+                                matched=changed=true;
+                                break;
+                            }
                             covered.Add(trunk.source);
                             if(trunk.correction==0){matched=true;break;}
                             var shift=collider.transform.InverseTransformVector(Vector3.up*trunk.correction);
@@ -94,6 +105,23 @@ namespace ValleyCamcorder
                 }
                 if(!changed)continue;
                 var mesh=Object.Instantiate(collider.sharedMesh);
+                if(hiddenVertices!=null)
+                {
+                    var indices=mesh.triangles;
+                    var keep=new List<int>(indices.Length);
+                    for(int i=0;i<indices.Length;i+=3)
+                    {
+                        if(hiddenVertices.Contains(indices[i]/3*3))continue;
+                        keep.Add(indices[i]);keep.Add(indices[i+1]);keep.Add(indices[i+2]);
+                    }
+                    if(keep.Count==0)
+                    {
+                        collider.enabled=false;
+                        Object.Destroy(mesh);
+                        continue;
+                    }
+                    mesh.SetTriangles(keep,0);
+                }
                 mesh.vertices=vertices;
                 mesh.RecalculateBounds();
                 collider.sharedMesh=mesh;

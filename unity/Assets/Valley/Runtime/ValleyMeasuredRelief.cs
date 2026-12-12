@@ -44,9 +44,26 @@ namespace ValleyCamcorder
             mesh.name="Hwayang surrounding ridges from SRTM";
             var vertices=mesh.vertices;
             var banks=world.Map.river;
-            // Keep the authored channel, its banks and all fixtures together. Overlap only its final 30 metres.
+            // The last baked water triangles stop near station 493, long before
+            // the end of the bank table. Start the crossfade on intact water.
             var connection=Array.FindIndex(banks,bank=>bank.z>=banks[^1].z-30);
-            var route=Downstream(layout,banks[connection<0?banks.Length-1:connection]);
+            var extension=Downstream(layout,banks[connection<0?banks.Length-1:connection]);
+            var reach=new List<Vector4>();
+            for(int i=0;i<connection;i++)
+            {
+                var bank=banks[i];
+                if(bank.z<470)continue;
+                float center=(bank.left+bank.right)*.5f;
+                float width=(bank.right-bank.left)*.5f;
+                // Stay inside the surveyed banks, varying the wetted section
+                // between the exposed gravel shelves. Match both endpoints.
+                float envelope=Mathf.SmoothStep(0,1,(bank.z-490)/20f)
+                    *Mathf.SmoothStep(0,1,(banks[connection].z-bank.z)/25f);
+                float offset=envelope*(.48f*Mathf.Sin(bank.z*.083f)+.23f*Mathf.Sin(bank.z*.16f));
+                reach.Add(new Vector4(center+offset,0,-bank.z,width-envelope*(.94f+.3f*Mathf.Sin(bank.z*.21f))));
+            }
+            reach.AddRange(extension);
+            var route=reach.ToArray();
             channelRoute=route;
             var innerTerrain=world.transform.Find("Terrain");
             if(innerTerrain)CarveLocalTerrain(innerTerrain,route,carvedTerrain);
@@ -155,8 +172,11 @@ namespace ValleyCamcorder
         static float ChannelGrade(float original,float surface,float width,float distance,float shoulder)
         {
             var bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width*.55f,width*1.06f,distance));
-            var bed=surface-Mathf.Lerp(1.65f,.13f,bank);
-            var blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width*.92f,width+shoulder,distance));
+            float shallows=Mathf.SmoothStep(0,1,Mathf.InverseLerp(7,3,width));
+            var bed=surface-Mathf.Lerp(Mathf.Lerp(1.65f,.58f,shallows),.13f,bank);
+            // A narrow channel crosses coarse relief triangles. Keep the bed
+            // under both vertices of a straddling cell before blending uphill.
+            var blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width*.92f+shallows*3,width+shoulder,distance));
             return Mathf.Lerp(Mathf.Min(original,bed),original,blend);
         }
 
@@ -217,7 +237,8 @@ namespace ValleyCamcorder
                     float edge=Mathf.Abs(cross);
                     int a=i*lanes+j;
                     vertices[a]=center+side*(cross*station.w);
-                    float depth=Mathf.Lerp(1.73f,.035f,Mathf.SmoothStep(0,1,edge*edge));
+                    float depth=Mathf.Lerp(Mathf.Lerp(.58f,1.73f,Mathf.InverseLerp(3,7,station.w)),
+                        .035f,Mathf.SmoothStep(0,1,edge*edge));
                     uv[a]=new(-depth,1+coverage);
                     if(i==0||j==0)continue;
                     indices.Add(a-lanes-1);indices.Add(a-1);indices.Add(a-lanes);

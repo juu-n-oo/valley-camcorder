@@ -78,9 +78,30 @@ namespace ValleyCamcorder
             if(!Assert(forest&&forest.NewCanopy,"Three Blender canopy variants load with near leaves, twigs and mid-distance leaves"))yield break;
             if(!Assert(CheckTrunks(player.world,out int tested,out int failed),
                 $"Trunk side collision at waist height on both axes ({tested} trees, {failed} misses)"))yield break;
+            int added=0,contacts=0;
+            foreach(var collider in player.world.GetComponentsInChildren<MeshCollider>())
+            {
+                if(!collider.sharedMesh||collider.sharedMesh.name!="Grounded reach stone")continue;
+                added++;
+                var box=collider.bounds;
+                var ray=new Ray(box.center+Vector3.up*(box.extents.y+1),Vector3.down);
+                if(collider.Raycast(ray,out var hit,box.size.y+2)&&hit.normal.y>0)contacts++;
+            }
+            if(!Assert(added>0&&contacts==added,$"Reach stone surface contacts ({contacts}/{added})"))yield break;
             var stations=player.world.ExtendedChannel;
-            if(!Assert(stations.Length>200&&Mathf.Abs(stations[0].w-stations[1].w)<.15f,
-                "The join samples the original channel width before tapering downstream"))yield break;
+            var banks=player.world.Map.river;
+            int join=Array.FindIndex(banks,b=>b.z>=banks[^1].z-30);
+            int seam=Array.FindIndex(stations,s=>Mathf.Abs(s.z+banks[join].z)<.01f);
+            bool aligned=stations.Length>200&&seam>1&&seam+1<stations.Length;
+            for(int i=0;i<2&&aligned;i++)
+            {
+                var station=stations[i];
+                var bank=Array.Find(banks,b=>Mathf.Abs(b.z+station.z)<.01f);
+                aligned=bank!=null&&Mathf.Abs(station.x-station.w-bank.left)<.02f
+                    &&Mathf.Abs(station.x+station.w-bank.right)<.02f;
+            }
+            if(!Assert(aligned&&Mathf.Abs(stations[seam].w-stations[seam+1].w)<.15f,
+                "Both banks match the baked reach and preserve width at the original extension seam"))yield break;
             player.StartValley(false);
             var view=player.StrategicView;
             if(!Assert(view&&view.Active&&player.Paused&&view.Phase=="Selecting",
@@ -96,6 +117,15 @@ namespace ValleyCamcorder
             if(!Assert(map.Walkable(probe)&&!map.Walkable(outside),"Combat bounds use the registered reference rectangle"))yield break;
             if(!Assert(view.AvailableSites==7,"Seven points have dry, collision-checked spawn surfaces (found "+view.AvailableSites+")"))yield break;
             Capture(view.OverviewCamera,"01-overhead.png");
+            var overview=view.OverviewCamera;
+            var savedPosition=overview.transform.position;
+            var savedRotation=overview.transform.rotation;
+            var savedSize=overview.orthographicSize;
+            overview.transform.SetPositionAndRotation(new Vector3(-413,150,-545),Quaternion.Euler(90,0,0));
+            overview.orthographicSize=108;
+            Capture(overview,"06-channel.png");
+            overview.transform.SetPositionAndRotation(savedPosition,savedRotation);
+            overview.orthographicSize=savedSize;
             if(!Assert(view.Select("C"),"Point C can be selected"))yield break;
             view.Advance(4.98f);
             if(!Assert(view.Phase=="Countdown"&&player.Paused,"Five-second deployment countdown holds gameplay"))yield break;

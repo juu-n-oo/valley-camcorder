@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace ValleyCamcorder.Editor
+namespace ValleyCamcorder
 {
-    internal static class ValleyRockAudit
+    public static class ValleyRockAudit
     {
         // Export preserves the Blender model's UV sequence across every transformed stamp.
         static readonly (int length,Vector2 first,Vector2 second,Vector2 last)[] stamps={
@@ -30,17 +30,19 @@ namespace ValleyCamcorder.Editor
             (104,new Vector2(-1.96790302f,-1.55947900f),new Vector2(-2.19979811f,-0.369695991f),new Vector2(1.10587800f,-1.09532595f)), // cliff_face_2_collision
         };
 
-        internal sealed class Stone
+        public sealed class Stone
         {
-            internal string tile;
+            public string tile;
             internal Vector3[] points;
+            internal MeshFilter filter;
+            internal int first;
             internal readonly List<int> indices=new();
-            internal Bounds bounds;
-            internal float groundGap;
-            internal bool supported;
+            public Bounds bounds;
+            public float groundGap;
+            public bool supported;
         }
 
-        internal static List<Stone> Inspect(Transform scenery,ValleyGroundSurface surface)
+        public static List<Stone> Inspect(Transform scenery,ValleyGroundSurface surface)
         {
             var stones=new List<Stone>();
             foreach(var filter in scenery.GetComponentsInChildren<MeshFilter>())
@@ -57,7 +59,7 @@ namespace ValleyCamcorder.Editor
                     {
                         int last=first+stamp.length-1;
                         if(last>=uv.Length||!stamp.first.Equals(uv[first])||!stamp.second.Equals(uv[first+1])||!stamp.last.Equals(uv[last]))continue;
-                        var stone=new Stone{tile=filter.name,points=new Vector3[stamp.length],groundGap=float.PositiveInfinity};
+                        var stone=new Stone{filter=filter,first=first,tile=filter.name,points=new Vector3[stamp.length],groundGap=float.PositiveInfinity};
                         for(int j=0;j<stamp.length;j++)
                         {
                             var p=filter.transform.TransformPoint(vertices[first+j]);
@@ -96,6 +98,113 @@ namespace ValleyCamcorder.Editor
                 }
             }while(changed);
             return stones;
+        }
+
+        // A carved bed changes the support height of entire Blender stamps.
+        // Move rigid stones as units and keep the corresponding physics islands intact.
+        internal static void GroundReach(Transform scenery,Transform physicsRoot,ValleyGroundSurface surface,List<Mesh> owned)
+        {
+            if(!scenery||!physicsRoot)return;
+            var moved=new List<Stone>();
+            var edits=new Dictionary<MeshFilter,Vector3[]>();
+            foreach(var stone in Inspect(scenery,surface))
+            {
+                if(stone.supported||float.IsInfinity(stone.groundGap))continue;
+                var at=stone.bounds.center;
+                if(at.z> -445 || at.z< -680 || Mathf.Abs(at.x+413)>45)continue;
+                moved.Add(stone);
+                var filter=stone.filter;
+                if(!edits.TryGetValue(filter,out var vertices))edits[filter]=vertices=filter.sharedMesh.vertices;
+                var offset=filter.transform.InverseTransformVector(Vector3.down*(stone.groundGap+.035f));
+                for(int j=0;j<stone.points.Length;j++)vertices[stone.first+j]+=offset;
+            }
+            foreach(var pair in edits)
+            {
+                var mesh=UnityEngine.Object.Instantiate(pair.Key.sharedMesh);
+                mesh.name=pair.Key.sharedMesh.name;
+                mesh.vertices=pair.Value;
+                mesh.RecalculateBounds();
+                owned.Add(mesh);
+                pair.Key.sharedMesh=mesh;
+            }
+            if(moved.Count==0)return;
+            int shifted=0;
+            var matched=new HashSet<Stone>();
+            foreach(var collider in physicsRoot.GetComponentsInChildren<MeshCollider>())
+            {
+                if(collider.name!="outdoorStone mesh collision"||!collider.sharedMesh||!collider.sharedMesh.isReadable)continue;
+                if(!moved.Exists(s=>s.bounds.Intersects(collider.bounds)))continue;
+                var vertices=collider.sharedMesh.vertices;
+                var indices=collider.sharedMesh.triangles;
+                var parent=new int[vertices.Length];
+                var shared=new Dictionary<Vector3,int>();
+                int Find(int i)
+                {
+                    while(i!=parent[i])i=parent[i]=parent[parent[i]];
+                    return i;
+                }
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    if(!shared.TryGetValue(vertices[i],out var other))shared[vertices[i]]=other=i;
+                    parent[i]=other;
+                }
+                for(int i=0;i<indices.Length;i+=3)
+                {
+                    var a=Find(indices[i]);
+                    parent[Find(indices[i+1])]=a;
+                    parent[Find(indices[i+2])]=a;
+                }
+                var islands=new Dictionary<int,List<int>>();
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    int id=Find(i);
+                    if(!islands.TryGetValue(id,out var group))islands[id]=group=new();
+                    group.Add(i);
+                }
+                bool changed=false;
+                foreach(var group in islands.Values)
+                {
+                    var bounds=new Bounds(collider.transform.TransformPoint(vertices[group[0]]),Vector3.zero);
+                    foreach(int i in group)bounds.Encapsulate(collider.transform.TransformPoint(vertices[i]));
+                    Stone match=null;
+                    float best=.35f;
+                    foreach(var stone in moved)
+                    {
+                        if(!stone.bounds.Intersects(bounds))continue;
+                        float scale=Mathf.Max(.1f,stone.bounds.size.magnitude);
+                        float score=((stone.bounds.center-bounds.center).magnitude+(stone.bounds.size-bounds.size).magnitude)/scale;
+                        if(score<best){match=stone;best=score;}
+                    }
+                    if(match==null)continue;
+                    var offset=collider.transform.InverseTransformVector(Vector3.down*(match.groundGap+.035f));
+                    foreach(int i in group)vertices[i]+=offset;
+                    changed=true;
+                    matched.Add(match);
+                    shifted++;
+                }
+                if(!changed)continue;
+                var mesh=UnityEngine.Object.Instantiate(collider.sharedMesh);
+                mesh.vertices=vertices;
+                mesh.RecalculateBounds();
+                owned.Add(mesh);
+                collider.sharedMesh=mesh;
+            }
+            // Older exports omitted proxies beyond the original road polygon.
+            foreach(var stone in moved)
+            {
+                if(matched.Contains(stone))continue;
+                var vertices=new Vector3[stone.points.Length];
+                var delta=Vector3.down*(stone.groundGap+.035f);
+                for(int i=0;i<vertices.Length;i++)
+                    vertices[i]=physicsRoot.InverseTransformPoint(stone.points[i]+delta);
+                var mesh=new Mesh{name="Grounded reach stone",vertices=vertices,triangles=stone.indices.ToArray()};
+                mesh.RecalculateBounds();
+                owned.Add(mesh);
+                var obj=new GameObject("outdoorStone mesh collision");
+                obj.transform.SetParent(physicsRoot,false);
+                obj.AddComponent<MeshCollider>().sharedMesh=mesh;
+            }
+            Debug.Log($"Channel grounding moved {moved.Count} stone stamps, shifted {shifted} islands and added {moved.Count-matched.Count} missing stone colliders.");
         }
 
         static bool Touches(Stone probe,Stone target)
