@@ -29,6 +29,36 @@ namespace ValleyCamcorder
             return pass;
         }
 
+        static bool CheckTrunks(ValleyWorld world,out int tested,out int failed)
+        {
+            Physics.SyncTransforms();
+            int count=0,missing=0;
+            var hits=new RaycastHit[16];
+            bool Hits(Vector3 center,Vector3 axis,float span)
+            {
+                int n=Physics.RaycastNonAlloc(center-axis*span,axis,hits,span*1.15f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<n;i++)
+                    if(hits[i].collider.name=="outdoorWood mesh collision")return true;
+                return false;
+            }
+            void Check(ValleyManifest.Tree tree)
+            {
+                if(ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree))return;
+                count++;
+                var center=new Vector3(tree.x,tree.y+.9f,-tree.z);
+                float span=tree.height*.024f*tree.width+.24f;
+                if(Hits(center,Vector3.forward,span)&&Hits(center,Vector3.right,span))return;
+                if(++missing<=5)Debug.LogWarning($"No trunk contact at {center}, height {tree.height}");
+            }
+            foreach(var tree in world.Map.forestTrees)Check(tree);
+            foreach(var tree in world.SurroundingTrees)
+                if(world.Map.Walkable(new Vector3(tree.x,tree.y,-tree.z)))Check(tree);
+            failed=missing;
+            tested=count;
+            return count>0&&missing==0;
+        }
+
         IEnumerator Run()
         {
             Directory.CreateDirectory(folder);
@@ -46,6 +76,8 @@ namespace ValleyCamcorder
             if(!Assert(player.world.OuterTrees.Length>1000,"External terrain has a populated canopy"))yield break;
             var forest=FindAnyObjectByType<ValleyForest>();
             if(!Assert(forest&&forest.NewCanopy,"Three Blender canopy variants load with near leaves, twigs and mid-distance leaves"))yield break;
+            if(!Assert(CheckTrunks(player.world,out int tested,out int failed),
+                $"Trunk side collision at waist height on both axes ({tested} trees, {failed} misses)"))yield break;
             var stations=player.world.ExtendedChannel;
             if(!Assert(stations.Length>200&&Mathf.Abs(stations[0].w-stations[1].w)<.15f,
                 "The join samples the original channel width before tapering downstream"))yield break;

@@ -10,12 +10,14 @@ namespace ValleyCamcorder
             readonly Vector3 root,tip;
             readonly float radius;
             internal readonly float correction;
+            internal readonly ValleyManifest.Tree source;
             internal Trunk(ValleyManifest.Tree tree,float delta)
             {
                 root=new Vector3(tree.x,tree.y-.08f,-tree.z);
                 tip=new Vector3(tree.x+tree.height*.018f,tree.y+tree.height*.52f,-tree.z+tree.height*.015f);
                 radius=tree.height*.024f*tree.width;
                 correction=delta;
+                source=tree;
             }
 
             internal bool IsRingVertex(Vector3 vertex)
@@ -54,13 +56,14 @@ namespace ValleyCamcorder
                     if(Mathf.Abs(delta)<Mathf.Abs(correction))correction=delta;
                 }
                 if(float.IsInfinity(correction) && visualGround.Sample(root,out var surface))correction=surface-root.y;
-                if(float.IsInfinity(correction)||Mathf.Abs(correction)<.025f)continue;
+                if(float.IsInfinity(correction)||Mathf.Abs(correction)<.025f)correction=0;
                 var key=Cell(root);
                 if(!moved.TryGetValue(key,out var trunks))moved.Add(key,trunks=new List<Trunk>());
                 trunks.Add(new Trunk(tree,correction));
                 tree.y+=correction;
             }
             if(!physicsRoot)return;
+            var covered=new HashSet<ValleyManifest.Tree>();
             foreach(var collider in physicsRoot.GetComponentsInChildren<MeshCollider>())
             {
                 if(collider.name!="outdoorWood mesh collision" || !collider.sharedMesh || !collider.sharedMesh.isReadable)continue;
@@ -80,6 +83,8 @@ namespace ValleyCamcorder
                         foreach(var trunk in trunks)
                         {
                             if(!trunk.IsRingVertex(a)||!trunk.IsRingVertex(b)||!trunk.IsRingVertex(c))continue;
+                            covered.Add(trunk.source);
+                            if(trunk.correction==0){matched=true;break;}
                             var shift=collider.transform.InverseTransformVector(Vector3.up*trunk.correction);
                             for(int v=0;v<3;v++)vertices[i+v]+=shift;
                             matched=changed=true;
@@ -94,6 +99,52 @@ namespace ValleyCamcorder
                 collider.sharedMesh=mesh;
                 owned.Add(mesh);
             }
+            // The old exporter omitted collisions outside its original playable polygon.
+            // Batch just the missing trunks. Keep leaves, grass and the culled channel clear.
+            var tiles=new Dictionary<Vector2Int,List<ValleyManifest.Tree>>();
+            void Collect(ValleyManifest.Tree tree)
+            {
+                if(covered.Contains(tree)||ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree))return;
+                var key=new Vector2Int(Mathf.FloorToInt(tree.x/36),Mathf.FloorToInt(-tree.z/36));
+                if(!tiles.TryGetValue(key,out var group))tiles.Add(key,group=new());
+                group.Add(tree);
+            }
+            foreach(var tree in world.Map.forestTrees)Collect(tree);
+            foreach(var tree in world.SurroundingTrees)
+                if(world.Map.Walkable(new Vector3(tree.x,tree.y,-tree.z)))Collect(tree);
+            int added=0;
+            foreach(var group in tiles.Values)
+            {
+                const int sides=8;
+                var points=new List<Vector3>();
+                var triangles=new List<int>();
+                foreach(var tree in group)
+                {
+                    int start=points.Count;
+                    float radius=tree.height*.024f*tree.width;
+                    var foot=new Vector3(tree.x,tree.y-.16f,-tree.z);
+                    var top=new Vector3(tree.x+.018f*tree.height,tree.y+.52f*tree.height,-tree.z+.015f*tree.height);
+                    for(int i=0;i<sides;i++)
+                    {
+                        float angle=i*2*Mathf.PI/sides;
+                        var offset=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius;
+                        points.Add(physicsRoot.InverseTransformPoint(foot+offset));
+                        points.Add(physicsRoot.InverseTransformPoint(top+offset*.56f));
+                        int a=start+i*2,b=start+((i+1)%sides)*2;
+                        triangles.Add(a);triangles.Add(a+1);triangles.Add(b);
+                        triangles.Add(b);triangles.Add(a+1);triangles.Add(b+1);
+                    }
+                }
+                var mesh=new Mesh{name="Additional grounded trunk collisions"};
+                mesh.SetVertices(points);
+                mesh.SetTriangles(triangles,0);
+                owned.Add(mesh);
+                var tile=new GameObject("outdoorWood mesh collision");
+                tile.transform.SetParent(physicsRoot,false);
+                tile.AddComponent<MeshCollider>().sharedMesh=mesh;
+                added+=group.Count;
+            }
+            Debug.Log($"Forest trunk coverage: {covered.Count} imported, {added} additional in {tiles.Count} tiles.");
         }
     }
 }
