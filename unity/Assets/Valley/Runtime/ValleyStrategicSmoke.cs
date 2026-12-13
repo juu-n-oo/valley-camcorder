@@ -161,6 +161,9 @@ namespace ValleyCamcorder
             player.view.transform.rotation=groundRotation;
             view.enabled=false;
             if(!Assert(CaptureEnvironment(player,forest),"The ground camera renders the replacement canopy LOD"))yield break;
+            var paving=player.world.GetComponent<ValleyPavingEdges>();
+            if(!Assert(paving&&paving.RebuiltTiles>0&&paving.RebuiltEntrances>0,
+                $"Paving active on {paving?.RebuiltTiles} tiles including {paving?.RebuiltEntrances} entrances"))yield break;
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-forest-walk")>=0)
             {
                 if(!Assert(forest.CrossFade&&forest.ReplacedShrubCards>0,
@@ -369,9 +372,31 @@ namespace ValleyCamcorder
                     Capture(camera,river?$"10-granite-{wet++}.png":$"11-outcrop-{dry++}.png");
                     if(wet==3&&dry==3)break;
                 }
-                camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(
-                    Vector3.ProjectOnPlane(facing*Vector3.forward,Vector3.up).normalized-Vector3.up*1.5f));
-                Capture(camera,"12-pavers.png");
+                var roads=player.world.transform.Find("Roads, buildings and structures");
+                var best=float.PositiveInfinity;
+                var paving=Vector3.zero;
+                foreach(var filter in roads.GetComponentsInChildren<MeshFilter>())
+                {
+                    var mesh=filter.sharedMesh;
+                    if(!mesh||mesh.name!="Subdivided weathered paving edge")continue;
+                    var vertices=mesh.vertices;
+                    var uv=mesh.uv;
+                    for(int i=0;i<vertices.Length;i++)
+                    {
+                        if(Mathf.Abs(uv[i].x)>.28f)continue;
+                        var position=filter.transform.TransformPoint(vertices[i]);
+                        float distance=(position-eye).sqrMagnitude;
+                        if(distance>=best)continue;
+                        best=distance;
+                        paving=position;
+                    }
+                }
+                if(!float.IsInfinity(best))
+                {
+                    var offset=new Vector3(.22f,1.32f,.74f);
+                    camera.transform.SetPositionAndRotation(paving+offset,Quaternion.LookRotation(-offset));
+                    Capture(camera,"12-pavers.png");
+                }
                 return nearCanopy;
             }
             finally

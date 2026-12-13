@@ -266,13 +266,46 @@ Shader "Valley/Weathered Surface"
                 }
                 else if (_Kind==17 || _Kind==18 || _Kind==63)
                 {
-                    float2 cell=_Kind==18 ? plane*float2(5.0,13.5) : input.uv*float2(7.1,9.4);
-                    cell.x+=frac(floor(cell.y)*.5);
-                    float2 edge=.5-abs(frac(cell)-.5);
-                    float mortar=1-smoothstep(.023,.050+max(fwidth(cell.x),fwidth(cell.y))*.64,min(edge.x,edge.y));
                     half3 fired=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,plane*3.9).rgb;
-                    albedo=lerp(albedo*(.52+fired*.76)*(.73+Hash(floor(cell))*.27),_Kind==18 ? half3(.15,.135,.111):half3(.17,.15,.12),mortar*.66);
-                    relief=.002*(1-mortar);
+                    float mortar;
+                    if(_Kind==18)
+                    {
+                        float2 cell=plane*float2(5.0,13.5);
+                        cell.x+=frac(floor(cell.y)*.5);
+                        float2 edge=.5-abs(frac(cell)-.5);
+                        mortar=1-smoothstep(.023,.050+max(fwidth(cell.x),fwidth(cell.y))*.64,min(edge.x,edge.y));
+                        albedo=lerp(albedo*(.52+fired*.76)*(.73+Hash(floor(cell))*.27),half3(.15,.135,.111),mortar*.66);
+                        relief=.002*(1-mortar);
+                    }
+                    else
+                    {
+                        // Slide 17 U blocks. Route UVs are in metres. Shear the shared joint
+                        // lines before indexing blocks so adjacent teeth fit at half offsets.
+                        float2 course=input.uv/.110;
+                        float pixel=max(fwidth(course.x),fwidth(course.y));
+                        float fade=1-smoothstep(.18,.75,pixel);
+                        float tooth=clamp(4*abs(frac(course.x+.18)-.5)-1,-.88,.88);
+                        course.y+=tooth*.087;
+                        course.x+=.082*clamp(4*abs(frac(course.y+.17)-.5)-1,-.88,.88);
+                        float2 cell=float2(.5*course.x+frac(.5*floor(course.y)),course.y);
+                        float2 edge=(.5-abs(frac(cell)-.5))*float2(.22,.11);
+                        float gap=min(edge.x,edge.y);
+                        float wear=Noise(input.uv*49);
+                        float aa=min(.013,pixel*.055);
+                        float joint=.00155+.0012*wear;
+                        mortar=1-smoothstep(joint-aa,joint+.00065+aa,gap);
+                        float bevel=smoothstep(.001,.0055+aa,gap);
+                        half tone=Hash(floor(cell));
+                        half grit=Noise(input.uv*157);
+                        half3 cement=albedo*(.59+fired*.61)*lerp(.79,1.06,tone);
+                        cement*=lerp(half3(.88,.91,.98),half3(1.06,.97,.84),Noise(input.uv*.9));
+                        cement*=.91+.18*grit;
+                        half3 soilJoint=half3(.066,.052,.037)*(.71+.61*wear)*input.cloudLight;
+                        albedo=lerp(albedo*(.54+fired*.52),lerp(cement*(.78+.22*bevel),soilJoint,mortar),fade);
+                        relief=fade*(.0028*bevel+.00038*grit);
+                        mortar*=fade;
+                        rough=.23;
+                    }
                     if(_Kind==63)
                     {
                         float2 ground=p.xz;
@@ -289,7 +322,7 @@ Shader "Valley/Weathered Surface"
                         float grit=Noise(ground*117);
                         albedo=lerp(albedo*(.89+.18*grit),verge,max(buried,jointDirt));
                         relief=lerp(relief+.0011*grit,.011*dot(verge,half3(.3,.59,.11)),buried);
-                        rough=lerp(.72,.91,max(buried,jointDirt));
+                        rough=lerp(.23,.12,max(buried,jointDirt));
                     }
                 }
                 else if (_Kind==64)
