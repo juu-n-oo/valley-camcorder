@@ -94,8 +94,13 @@ namespace ValleyCamcorder
         static bool Contains(float[] bounds, float x, float z) =>
             x >= bounds[0] && x <= bounds[1] && z >= bounds[2] && z <= bounds[3];
 
+        // The continuation bends and drops below the original weir datum.
+        // Index its rendered triangles once, including both changing bank edges.
+        [NonSerialized] internal ValleyGroundSurface continuation;
+        [NonSerialized] internal float continuationJoin;
         public float WaterLevel(Vector3 at)
         {
+            if(continuation!=null&&at.z<=continuationJoin&&continuation.Sample(at,out float level,.00012f))return level;
             float station = -at.z-(at.x-weir.x)*weir.skew;
             return Mathf.Lerp(weir.lower,0,Mathf.InverseLerp(weir.toe,weir.crest,station));
         }
@@ -103,6 +108,8 @@ namespace ValleyCamcorder
         public bool RiverAbove(Vector3 at)
         {
             var z=-at.z;
+            if(continuation!=null&&at.z<=continuationJoin)
+                return continuation.Sample(at,out float level,.00012f)&&at.y<level;
             if (z < river[0].z || z > river[^1].z || at.y >= WaterLevel(at)) return false;
             int i = Mathf.Clamp(Mathf.FloorToInt((z-river[0].z)/(river[1].z-river[0].z)),0,river.Length-2);
             var a=river[i];

@@ -44,7 +44,9 @@ namespace ValleyCamcorder
             }
         }
 
-        public bool Sample(Vector3 point,out float height)
+        // Long ribbons can be kilometres from the origin. Allow sub-millimetre
+        // rounding at their triangle seams without changing land sampling.
+        public bool Sample(Vector3 point,out float height,float tolerance=.00001f)
         {
             height=0;
             if(!cells.TryGetValue(new Vector2Int(Cell(point.x),Cell(point.z)),out var list))return false;
@@ -54,7 +56,7 @@ namespace ValleyCamcorder
                 var d=point-t.a;
                 float u=(d.x*t.ac.z-d.z*t.ac.x)/t.determinant;
                 float v=(t.ab.x*d.z-t.ab.z*d.x)/t.determinant;
-                if(u<-.00001f || v<-.00001f || u+v>1.00001f)continue;
+                if(u< -tolerance || v< -tolerance || u+v>1+tolerance)continue;
                 float y=t.a.y+t.ab.y*u+t.ac.y*v;
                 float gap=Mathf.Abs(y-point.y);
                 if(gap>=best)continue;

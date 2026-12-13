@@ -40,6 +40,7 @@ namespace ValleyCamcorder
             public Bounds bounds;
             public float groundGap;
             public bool supported;
+            public float habitat;
         }
 
         public static List<Stone> Inspect(Transform scenery,ValleyGroundSurface surface)
@@ -50,6 +51,7 @@ namespace ValleyCamcorder
                 var mesh=filter.sharedMesh;
                 if(!mesh||!mesh.isReadable||!mesh.name.EndsWith("-2",StringComparison.Ordinal))continue;
                 var uv=mesh.uv;
+                var habitat=mesh.uv2;
                 var vertices=mesh.vertices;
                 var owners=new Stone[vertices.Length];
                 var localIndices=new int[vertices.Length];
@@ -60,6 +62,7 @@ namespace ValleyCamcorder
                         int last=first+stamp.length-1;
                         if(last>=uv.Length||!stamp.first.Equals(uv[first])||!stamp.second.Equals(uv[first+1])||!stamp.last.Equals(uv[last]))continue;
                         var stone=new Stone{filter=filter,first=first,tile=filter.name,points=new Vector3[stamp.length],groundGap=float.PositiveInfinity};
+                        if(habitat.Length==vertices.Length)stone.habitat=habitat[first].x;
                         for(int j=0;j<stamp.length;j++)
                         {
                             var p=filter.transform.TransformPoint(vertices[first+j]);
@@ -102,15 +105,30 @@ namespace ValleyCamcorder
 
         // A carved bed changes the support height of entire Blender stamps.
         // Move rigid stones as units and keep the corresponding physics islands intact.
-        internal static void GroundReach(Transform scenery,Transform physicsRoot,ValleyGroundSurface surface,List<Mesh> owned)
+        internal static void GroundReach(Transform scenery,Transform physicsRoot,ValleyGroundSurface surface,List<Mesh> owned,ValleyManifest map)
         {
             if(!scenery||!physicsRoot)return;
             var moved=new List<Stone>();
             var edits=new Dictionary<MeshFilter,Vector3[]>();
+            // Store one habitat and local water datum per Blender stamp, not per tile.
+            // TEXCOORD1 is shared with paving, which uses a separate material kind.
+            var habitats=new Dictionary<MeshFilter,Vector2[]>();
+            int riverside=0,upland=0;
             foreach(var stone in Inspect(scenery,surface))
             {
-                if(stone.supported||float.IsInfinity(stone.groundGap))continue;
                 var at=stone.bounds.center;
+                float water=map.WaterLevel(at);
+                var sample=new Vector3(at.x,water-1,at.z);
+                float reach=stone.bounds.extents.x+2.5f;
+                bool nearWater=stone.bounds.min.y<water+1.35f&&
+                    (map.RiverAbove(sample)||map.RiverAbove(sample+Vector3.right*reach)
+                     ||map.RiverAbove(sample-Vector3.right*reach));
+                if(nearWater)riverside++;else upland++;
+                if(!habitats.TryGetValue(stone.filter,out var uv))
+                    habitats[stone.filter]=uv=new Vector2[stone.filter.sharedMesh.vertexCount];
+                var habitat=new Vector2(nearWater?2:-2,water);
+                for(int j=0;j<stone.points.Length;j++)uv[stone.first+j]=habitat;
+                if(stone.supported||float.IsInfinity(stone.groundGap))continue;
                 if(at.z> -445 || at.z< -680 || Mathf.Abs(at.x+413)>45)continue;
                 moved.Add(stone);
                 var filter=stone.filter;
@@ -118,12 +136,17 @@ namespace ValleyCamcorder
                 var offset=filter.transform.InverseTransformVector(Vector3.down*(stone.groundGap+.035f));
                 for(int j=0;j<stone.points.Length;j++)vertices[stone.first+j]+=offset;
             }
-            foreach(var pair in edits)
+            Debug.Log($"Rock habitat: {riverside} river, {upland} hillside.");
+            foreach(var pair in habitats)
             {
                 var mesh=UnityEngine.Object.Instantiate(pair.Key.sharedMesh);
                 mesh.name=pair.Key.sharedMesh.name;
-                mesh.vertices=pair.Value;
-                mesh.RecalculateBounds();
+                mesh.uv2=pair.Value;
+                if(edits.TryGetValue(pair.Key,out var positions))
+                {
+                    mesh.vertices=positions;
+                    mesh.RecalculateBounds();
+                }
                 owned.Add(mesh);
                 pair.Key.sharedMesh=mesh;
             }

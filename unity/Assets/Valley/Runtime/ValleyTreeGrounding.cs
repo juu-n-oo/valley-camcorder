@@ -45,7 +45,7 @@ namespace ValleyCamcorder
             var visualGround=new ValleyGroundSurface();
             foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
                 visualGround.Add(filter);
-            ValleyRockAudit.GroundReach(world.transform.Find("Forest and riverbanks"),physicsRoot,visualGround,owned);
+            ValleyRockAudit.GroundReach(world.transform.Find("Forest and riverbanks"),physicsRoot,visualGround,owned,world.Map);
             var hits=new RaycastHit[48];
             foreach(var tree in world.Map.forestTrees)
             {

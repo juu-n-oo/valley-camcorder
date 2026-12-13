@@ -19,8 +19,10 @@ namespace ValleyCamcorder.Editor
         [Serializable] sealed class Report
         {
             public int channelSamples, missingWater, blockedBed, missingBed;
+            public int wetProbes, dryProbes, falseDry, falseWet, wrongLevel;
             public int trees, treesWithTerrainContact, terrainMeshesWithCollision, bicycleWheels;
             public int treesOnVisualTerrain, treesWithoutSurface, outerTrees, outerMissing, outerOffSurface;
+            public int riverStone, slopeStone, unclassifiedStone;
             public int rocks, rocksGrounded, rocksOnOtherStone, rocksWithoutSurface, rockCandidates;
             public int[] outerTreesPerBand=new int[3];
             public List<Finding> findings=new();
@@ -99,6 +101,37 @@ namespace ValleyCamcorder.Editor
             var horizon=world.transform.Find("Scenery beyond the walkable boundary");
             if(horizon)foreach(var filter in horizon.GetComponentsInChildren<MeshFilter>())
                 if(filter.name=="River continuation")water.Add(filter);
+            // Probe both sides independently of the manifest, directly from the ribbon vertices.
+            if(horizon)foreach(var filter in horizon.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh=filter.sharedMesh;
+                if(!mesh||mesh.name!="Downstream channel traced from the extended reference")continue;
+                var vertices=mesh.vertices;
+                const int lanes=9;
+                for(int i=0;i+lanes<=vertices.Length;i+=lanes)
+                {
+                    var mid=filter.transform.TransformPoint(vertices[i+4]);
+                    if(mid.z> -500)continue;
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var edge=filter.transform.TransformPoint(vertices[i+4+side*4]);
+                        var inside=Vector3.Lerp(mid,edge,.93f);
+                        var outside=edge+(edge-mid).normalized*.35f;
+                        result.wetProbes++;
+                        if(!world.Map.RiverAbove(inside-Vector3.up*.02f))result.falseDry++;
+                        float delta=world.Map.WaterLevel(inside)-inside.y;
+                        if(Mathf.Abs(delta)>.005f&&++result.wrongLevel<=5)
+                            Flag(filter.transform,inside,"수위 편차","연장 수면의 삼각형 경계 확인",delta);
+                        if(world.Map.RiverAbove(inside+Vector3.up*.02f))result.falseWet++;
+                        result.dryProbes++;
+                        if(water.Sample(outside,out _))continue;
+                        result.dryProbes++;
+                        if(world.Map.RiverAbove(outside-Vector3.up*.2f))result.falseWet++;
+                    }
+                }
+                if(result.falseDry+result.falseWet+result.wrongLevel>0)
+                    Flag(filter.transform,filter.transform.position,"수면과 물 판정 불일치","양안의 수위와 수중 판정을 비교");
+            }
             var banks=world.Map.river;
             for(int i=1;i<banks.Length;i++)
             {
@@ -139,6 +172,9 @@ namespace ValleyCamcorder.Editor
             if(scenery)foreach(var stone in ValleyRockAudit.Inspect(scenery,ground))
             {
                 result.rocks++;
+                if(stone.habitat==2)result.riverStone++;
+                else if(stone.habitat==-2)result.slopeStone++;
+                else result.unclassifiedStone++;
                 if(float.IsInfinity(stone.groundGap))result.rocksWithoutSurface++;
                 if(stone.groundGap<=.12f)result.rocksGrounded++;
                 else if(stone.supported)result.rocksOnOtherStone++;

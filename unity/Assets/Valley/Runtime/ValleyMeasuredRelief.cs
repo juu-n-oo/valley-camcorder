@@ -89,6 +89,10 @@ namespace ValleyCamcorder
             {
                 river=BuildRiver(route);
                 tail.sharedMesh=river;
+                world.Map.continuation=new ValleyGroundSurface();
+                world.Map.continuation.Add(tail);
+                // The first 21 m blend into the baked sheet before it ends.
+                world.Map.continuationJoin=route[0].z-21;
                 Shader.SetGlobalVector("_ValleyDownstreamJoin",new Vector4(-route[0].z+12,-route[0].z+29,1,0));
             }
             return mesh;

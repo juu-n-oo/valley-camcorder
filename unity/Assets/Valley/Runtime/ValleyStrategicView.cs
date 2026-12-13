@@ -235,7 +235,11 @@ namespace ValleyCamcorder
             return true;
         }
 
-        void Update()=>Advance(Time.unscaledDeltaTime);
+        internal bool ManualClock { get; set; }
+        void Update()
+        {
+            if(!ManualClock)Advance(Time.unscaledDeltaTime);
+        }
 
         internal void Advance(float dt)
         {

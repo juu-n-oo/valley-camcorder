@@ -202,15 +202,33 @@ Shader "Valley/Weathered Surface"
                 else if (_Kind==2)
                 {
                     half3 stone=Stone(p,n);
-                    half moss=smoothstep(.56,.77,Noise(p.xz*.57+p.y*.233));
-                    half wet=lerp(.38,1,smoothstep(-.15,.52,p.y));
-                    albedo*=stone*lerp(half3(1.13,1.07,1.05),half3(.49,.64,.39),moss*.55)*wet;
+                    // Only the natural rock stamps carry habitat tags.
+                    half river=step(1.5,input.pavingEdge.x);
+                    half natural=step(1.5,abs(input.pavingEdge.x));
+                    float2 q=p.xz+p.y*float2(.41,-.73);
+                    float weather=Noise(q*.66);
+                    half moss=smoothstep(.54,.81,weather)*saturate(.4+n.y*.63);
+                    float stain=Noise(q*3.1);
                     float mineral=Noise(p.xz*27+p.y*float2(19,29));
-                    float strata=abs(frac(p.y*2.7+p.x*.71+p.z*.39+Noise(p.xz*.87)*.36)-.5);
-                    float fissure=smoothstep(.014,.065,strata)*.22+.78;
-                    albedo*=fissure*lerp(.86,1.11,mineral);
-                    relief=dot(stone,half3(.30,.58,.12))*.035+mineral*.004;
-                    rough=lerp(.84,.40,1-smoothstep(-.12,.22,p.y));
+                    float band=p.y*1.65+p.x*.32+p.z*.18+weather*.52+stain*.08;
+                    float seam=abs(frac(band)-.5);
+                    float2 split=q*float2(.82,1.74);
+                    float joint=abs(frac(dot(split,float2(.46,.38))+.17*weather+
+                        .055*Noise(q*4.2)+.013*Noise(q*15))-.5);
+                    float fracture=(1-smoothstep(.004,.023+fwidth(joint),joint))*smoothstep(.28,.66,stain);
+                    half layers=(1-smoothstep(.01,.067,seam))*(1-river);
+                    half wet=river*(1-smoothstep(.015,.31,p.y-input.pavingEdge.y+(stain-.5)*.14));
+                    half3 granite=lerp(half3(.275,.304,.332),half3(.55,.484,.385),weather);
+                    granite*=.79+.34*Noise(q*1.49)+.13*Noise(q*10.7);
+                    half3 slope=lerp(half3(.158,.148,.14),half3(.255,.181,.127),Noise(q*.33));
+                    half3 baseStone=lerp(slope,granite,river);
+                    half grain=dot(stone,half3(.30,.58,.12));
+                    half3 rock=baseStone*(.82+grain*.38+stain*.18)*lerp(.81,1.17,mineral);
+                    rock*=lerp(half3(1,1,1),half3(.47,.67,.32),moss*(1-river*.84));
+                    rock*=(1-.32*fracture-.29*layers)*(1-.51*wet);
+                    albedo=lerp(albedo*stone*lerp(.86,1.11,mineral),rock*input.cloudLight,natural);
+                    relief=grain*.008+mineral*.004-natural*(fracture*.006+layers*.012);
+                    rough=lerp(.26,.76,wet);
                 }
                 else if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {

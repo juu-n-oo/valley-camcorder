@@ -104,6 +104,9 @@ namespace ValleyCamcorder
                 "Both banks match the baked reach and preserve width at the original extension seam"))yield break;
             player.StartValley(false);
             var view=player.StrategicView;
+            // Capturing a frame may block for longer than the deployment timer.
+            // Keep OnGUI active while advancing simulation time explicitly.
+            if(view)view.ManualClock=true;
             if(!Assert(view&&view.Active&&player.Paused&&view.Phase=="Selecting",
                 "Normal start enters the real-world overhead view and locks controls"))yield break;
             if(!Application.isBatchMode)yield return new WaitForEndOfFrame();
@@ -131,6 +134,7 @@ namespace ValleyCamcorder
             ScreenCapture.CaptureScreenshot(Path.Combine(folder,"07-countdown.png"));
             yield return null;
             view.enabled=false;
+            view.Advance(2);
             if(!Assert(view.Select("C"),"Reselecting a site resets its countdown"))yield break;
             view.Advance(4.98f);
             if(!Assert(view.Phase=="Countdown"&&player.Paused,"Five-second deployment countdown holds gameplay"))yield break;
@@ -340,6 +344,34 @@ namespace ValleyCamcorder
                 camera.transform.SetPositionAndRotation(riverEye,
                     Quaternion.LookRotation(new Vector3(-11,-1.2f,-28)));
                 Capture(camera,"05-ground-river.png");
+                var terrain=new ValleyGroundSurface();
+                foreach(var filter in player.world.transform.Find("Terrain").GetComponentsInChildren<MeshFilter>())terrain.Add(filter);
+                var rocks=ValleyRockAudit.Inspect(player.world.transform.Find("Forest and riverbanks"),terrain);
+                int wet=0,dry=0;
+                rocks.Sort((a,b)=>b.bounds.size.y.CompareTo(a.bounds.size.y));
+                foreach(var rock in rocks)
+                {
+                    var bounds=rock.bounds;
+                    var target=bounds.center+Vector3.up*bounds.extents.y*.44f;
+                    float level=map.WaterLevel(target);
+                    bool river=rock.habitat==2;
+                    if(river&&(!map.RiverAbove(new Vector3(target.x,level-1,target.z))||bounds.min.y>=level+.3f))continue;
+                    if(!river&&bounds.size.y>3.5f)continue;
+                    if(river?wet>=3:dry>=3||bounds.center.y<level+1.4f)continue;
+                    if(bounds.size.y<.45f||bounds.size.x>10||target.y<level+.1f)continue;
+                    if(!terrain.Sample(target,out var floor)||floor>target.y-.15f)continue;
+                    var direction=new Vector3(1,1.35f,.8f).normalized;
+                    var offset=direction*(bounds.extents.magnitude+1.6f);
+                    if(terrain.Sample(target+offset,out var high)&&high>(target+offset).y-.25f)continue;
+                    if(Physics.Raycast(target+offset,-direction,offset.magnitude*.59f,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
+                    camera.transform.SetPositionAndRotation(target+offset,Quaternion.LookRotation(-offset));
+                    Debug.Log($"Stone review {target} wet={river}");
+                    Capture(camera,river?$"10-granite-{wet++}.png":$"11-outcrop-{dry++}.png");
+                    if(wet==3&&dry==3)break;
+                }
+                camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(
+                    Vector3.ProjectOnPlane(facing*Vector3.forward,Vector3.up).normalized-Vector3.up*1.5f));
+                Capture(camera,"12-pavers.png");
                 return nearCanopy;
             }
             finally
