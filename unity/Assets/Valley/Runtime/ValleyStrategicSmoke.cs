@@ -389,6 +389,13 @@ namespace ValleyCamcorder
                 RoadView("15-road-south",new Vector3(-283,11,-522),new Vector3(-299,20,-558));
                 RoadView("15-road-north",new Vector3(-252,10,-514),new Vector3(-266,15,-490));
                 RoadView("15-court",new Vector3(-158,7,-475),new Vector3(-140,9,-477));
+                var eaves=player.world.transform.Find("Roads, buildings and structures/Chaeun painted eaves");
+                if(!Assert(eaves && eaves.GetComponent<MeshRenderer>().enabled &&
+                    eaves.GetComponent<MeshFilter>().sharedMesh.bounds.size.x>10,"Painted hall rafters loaded"))return false;
+                var hallEye=eaves.TransformPoint(1.92f,1.6f,-5.65f);
+                camera.transform.SetPositionAndRotation(hallEye,Quaternion.LookRotation(
+                    eaves.TransformPoint(1.05f,2,-3.4f)-hallEye));
+                Capture(camera,"18-hall.png");
                 RoadView("17-pagoda",new Vector3(-158,7,-485),new Vector3(-148,9,-479));
                 var tower=player.world.transform.Find("Roads, buildings and structures/Chaeun stone pagoda");
                 if(!Assert(tower && tower.GetComponent<MeshCollider>().Raycast(

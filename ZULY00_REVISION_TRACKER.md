@@ -143,13 +143,13 @@
 - 슬라이드 · 11~15 · image21.png, image22.png, image23.png, image24.png, image25.JPG, image26.JPG, image27.JPG, image28.JPG, image29.JPG, image30.JPG, image31.JPG, image32.JPG, image33.JPG, image34.JPG, image35.JPG, image36.JPG, image37.JPG, image39.JPG, image40.JPG, image41.JPG, image42.JPG
 - 요구 요약 · 현재 채운암은 실제 건축물에 비해 매우 투박하며 건물과 시설물이 누락되어 있다. 프레젠테이션에 포함된 사진과 위성사진을 모두 참고한다.
 - 원인 · 기존 대웅전 앞에 사진의 석탑이 빠져 있었다.
-- 변경 · 사면 계단, 석주, 난간, 상부 팔각 구조와 상륜부를 Blender에서 제작해 마당에 배치했다.
+- 변경 · 석탑의 사방 계단과 난간, 상륜부, 대웅전 정면 채색 서까래, 공포 장식과 목탁을 제작했다.
 - 파일 · tools/unity/chaeun.py, heritage_mesh.py, Resources/Chaeun.valleymesh, ValleyWorld.cs, ValleyStrategicSmoke.cs
-- 시험 · court1 Unity 검사 39건 통과. 탑 꼭대기 충돌 확인.
+- 시험 · hall1 Unity 검사 42건 통과. 탑 꼭대기 충돌, 처마 메시 로딩, 진입로와 암서재 회귀 검사.
 - 수정 전 이미지 · _work/revision35/road0/15-court.png
-- 수정 후 이미지 · _work/revision35/court1/15-court.png, 17-pagoda.png
+- 수정 후 이미지 · _work/revision35/hall1/15-court.png, 17-pagoda.png, 18-hall.png
 - 테스트 영상 · 미촬영
-- 남은 문제 · 대웅전, 삼성각, 불상, 주변 석축, 화양동2길과 능운대 일대 세부 재현
+- 남은 문제 · 대웅전 실내와 불상, 측면과 후면, 삼성각, 석축, 화양동2길과 능운대 일대. 현판은 기존 한글로 유지.
 - 추가 자료 · PPT 13번 image25~28, 충북 아키비움
 
 ## 11. ABC 구역의 건물 밀집지역 재구축

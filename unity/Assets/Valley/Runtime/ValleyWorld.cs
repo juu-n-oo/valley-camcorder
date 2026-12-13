@@ -226,7 +226,9 @@ namespace ValleyCamcorder
         {
             var hall=Array.Find(Map.landmarks,l=>l.id=="chaeun-hall");
             var buildings=transform.Find("Roads, buildings and structures");
-            var mesh=Resources.Load<Mesh>("Chaeun");
+            var courtyard=Resources.LoadAll<Mesh>("Chaeun");
+            var mesh=Array.Find(courtyard,m=>m.name=="ValleyMesh-0-0");
+            var trim=Array.Find(courtyard,m=>m.name=="ValleyMesh-1-0");
             if(hall==null || !buildings || !mesh)return;
             var material=Array.Find(buildings.GetComponentsInChildren<MeshFilter>(),
                 f=>f.sharedMesh && f.sharedMesh.name=="ValleyMesh-5201-0");
@@ -240,6 +242,12 @@ namespace ValleyCamcorder
             tower.AddComponent<MeshRenderer>().sharedMaterial=material.GetComponent<MeshRenderer>().sharedMaterial;
             tower.AddComponent<MeshCollider>().sharedMesh=mesh;
             tower.AddComponent<ValleySurface>().bank="outdoorStone";
+            if(!trim)return;
+            var eaves=new GameObject("Chaeun painted eaves");
+            eaves.transform.SetParent(buildings,false);
+            eaves.transform.SetPositionAndRotation(ValleyManifest.Point(hall.at),rotation);
+            eaves.AddComponent<MeshFilter>().sharedMesh=trim;
+            eaves.AddComponent<MeshRenderer>().sharedMaterial=material.GetComponent<MeshRenderer>().sharedMaterial;
         }
         void OnDestroy()
         {
