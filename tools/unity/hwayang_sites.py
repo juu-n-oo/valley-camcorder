@@ -120,6 +120,38 @@ for s in (-1,1):
         oval(x+.129*cos(a),1.412+.129*sin(a),2.067,.067,.067,.114,(173,64,54),8)
     beam((x,1.412,1.978),(x,1.412,2.153),.087,gold,12)
     beam((x,1.412,1.853),(x,1.412,1.978),.017,honey)
+# Rear three bays and side two bays around the existing 9.4 x 5.8 m hall.
+for s in (-1,1):
+    for y in (-2.91,0,2.91):
+        beam((s*4.72,y,.01),(s*4.72,y,2.55),.152,coral,14)
+        box(s*4.72,y,.093,.367,.364,.199,ivory)
+        for i,c in enumerate((pine,coral,jade)):
+            box(s*(4.82+.112*i),y,2.25+i*.132,.49,.375+.165*i,.132,c)
+    for z,c in ((.252,wood),(.59,coral),(2.211,pine),(2.31,ivory),(2.39,coral),(2.48,jade)):
+        box(s*4.814,0,z,.102,5.88,.107 if c!=ivory else .039,c)
+    for k in range(25):
+        y=(k-12)*.236
+        beam((s*4.82,y,2.64),(s*5.47,y,2.53),.073,pine,10)
+        beam((s*5.47,y,2.53),(s*5.49,y,2.53),.059,ivory,10)
+    for x in (s*1.55,s*4.65):
+        beam((x,3.024,.01),(x,3.024,2.55),.138,coral,14)
+        for i,c in enumerate((jade,pine,coral)):
+            box(x,3.06+.131*i,2.23+i*.14,.42+i*.19,.45,.139,c)
+    # Frame the pair of rear openings without covering the centre panel.
+    x=2.63*s
+    for k in (-1,1):
+        box(x+k*.699,3.031,1.53,.084,.097,1.448,coral)
+        box(x,3.031,1.53+k*.694,1.483,.091,.08,wood)
+    for k in range(-5,6):
+        box(x+k*.116,3.061,1.53,.024,.04,1.324,pine)
+    for j in (-.49,-.38,0,.38,.49):
+        box(x,3.075,1.53+j,1.327,.03,.027,pine)
+for z,c in ((.252,wood),(.59,coral),(2.23,pine),(2.328,ivory),(2.416,coral)):
+    box(0,3.013,z,9.49,.098,.087,c)
+for k in range(-21,22):
+    x=k*.215
+    beam((x,2.96,2.71),(x,3.71,2.585),.073,jade,10)
+    beam((x,3.71,2.585),(x,3.731,2.585),.055,ivory,10)
 finish(0,'Chaeun altar triad')
 
 def masonry(x,y,z,w,d,h):
@@ -401,6 +433,26 @@ def lodge(x,w,d,h,roof):
     box(x-4.584,.816,1.127,.854,.844,1.881,white)
     box(x-4.584,.383,1.48,.86,.034,.042,black)
     box(x-4.89,.352,1.272,.046,.071,.845,dark)
+    # Backsplash with staggered grout, drainboard, counter appliances and drawer pulls.
+    for row in range(4):
+        for i in range(13):
+            box(x-4.87+i*.284,d/2-.156,1.216+row*.193,.279,.033,.187,
+                (162+3*((row+i)%3),166,153))
+    for i in range(7):
+        box(x-3.14+i*.047,d/2-.56,1.119,.023,.443,.018,white)
+    for i in range(2):
+        box(x+.32+(i-.5)*1.074,d/2-.676,.441,1.054,.04,.417,wood)
+        box(x+.32+(i-.5)*.216,d/2-.706,.51,.172,.031,.026,honey)
+    turned(x-4.385,d/2-.51,1.11,[(0,.106,.106),(.032,.131,.131),(.219,.112,.112),(.26,.081,.081)],white)
+    beam((x-4.39,d/2-.51,1.37),(x-4.39,d/2-.51,1.403),.085,dark)
+    for k in range(3):
+        beam((x-4.295,d/2-.51,1.15+.086*k),(x-4.197,d/2-.51,1.15+.086*k),.014,dark)
+    beam((x-4.197,d/2-.51,1.15),(x-4.197,d/2-.51,1.322),.014,dark)
+    for side in (-1,1):
+        box(x+side*(w/2-.162),0,.251,.048,d-.28,.127,panel)
+        box(x+side*(w/2-.17),0,h-.202,.068,d-.29,.133,panel)
+        for k in range(5):
+            box(x+2.27+(k-2)*.125,-.762+side*.836,.287,.014,.585,.008,ivory)
     # Floor seating, television, folded bedding, wall air conditioner
     box(x+2.27,-.762,.533,1.42,.873,.084,panel)
     for side in (-1,1):
@@ -458,7 +510,9 @@ for i in range(3):
 # Connect the yard to the inside of the bend.
 # Sloped forecourt meets the existing higher approach.
 for x in (1.6,8.4):
-    edge=[(x,-7.26,-.28),(x,-13.66,-.28),(x,-13.66,.21),(x,-7.26,.002)]
+    # Blend below the road at the nose and both lateral seams.
+    edge=[(x,-7.26,-.28),(x,-13.66,-.28),(x,-13.66,-.09),
+          (x,-12.5,.018),(x,-11.55,.081),(x,-7.26,.002)]
     if x==1.6:
         first=edge
         face(edge,(99,94,78))
@@ -483,6 +537,15 @@ for i in range(5):
     box(-5.015,y,.547,.115,.115,.062,honey)
 for z in (.155,.471):
     box(-5.015,0,z,.092,4.04,.076,wood)
+# Column feet and pegged rail tenons on the open maru.
+for x in (-5,-2.75,-.89,.89,2.75):
+    for y in (-3,2.22):
+        turned(x,y,.122,[(0,.176,.176),(.067,.167,.167),(.09,.129,.129)],(123,119,104),12)
+for y in (-1.98,-.99,0,.99,1.98):
+    beam((-5.092,y,.466),(-4.939,y,.466),.019,ink,10)
+for i in range(16):
+    y=-1.93+i*.257
+    box(-5.014,y,.312,.046,.045,.293,wood)
 finish(4,'Amseojae dry laid plinth')
 # Prominent bank outcrop above the existing channel and surrounding talus.
 for x,y,w,d,h in [(0,0,4.3,4.7,10.8),(1,4,3.7,3.4,7.2),(-1,-4,3.9,3.7,6.1),

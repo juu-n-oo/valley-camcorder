@@ -180,7 +180,32 @@ Shader "Valley/Weathered Surface"
                 half3 emissions=0;
                 half occlusion=1;
                 float relief=0;
-                if (_Kind==1)
+                if (_Kind==81)
+                {
+                    // Local projections keep the grain along boards and upright on posts.
+                    float3 local=TransformWorldToObject(p);
+                    float3 axis=abs(TransformWorldToObjectDir(n));
+                    float2 uv=axis.y>.64 ? local.xz : float2(axis.x>axis.z?local.z:local.x,local.y);
+                    float2 boards=axis.y>.64?uv:uv.yx;
+                    half3 pigment=input.color;
+                    float timber=smoothstep(.025,.106,pigment.r-pigment.g)*saturate(4.95-5*pigment.r);
+                    float red=smoothstep(.045,.19,pigment.r-pigment.g);
+                    float warm=Noise(boards*float2(1.2,4.2));
+                    float curl=boards.y+.011*sin(boards.x*3.8)+.018*warm;
+                    float pore=Noise(float2(boards.x*4,curl*91));
+                    float fine=1-smoothstep(.002,.024,fwidth(curl));
+                    float rings=sin(curl*291+warm*8)*fine;
+                    float paper=Noise(uv*90)*.12+Noise(uv*13)*.075;
+                    float worn=.925+paper+.035*Noise(uv*2);
+                    float wood=.83+.27*warm+.21*pore+.06*rings;
+                    albedo*=lerp(worn,wood,timber);
+                    rough=lerp(.13,.34,timber);
+                    half shade=lerp(.04,.19,saturate(timber+red));
+                    emissions=albedo*half3(1,.88,.69)*shade;
+                    if(pigment.r>.966 && pigment.g>.95 && n.y<-.92)
+                        emissions+=half3(.92,.78,.56);
+                }
+                else if (_Kind==1)
                 {
                     float2 ground=p.xz+float2(Noise(p.xz*.18+12.7),Noise(p.xz*.14-23.1))*.86;
                     float2 skew=float2(dot(ground,float2(.82,.57)),dot(ground,float2(-.57,.82)));

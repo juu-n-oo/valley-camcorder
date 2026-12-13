@@ -159,6 +159,7 @@ namespace ValleyCamcorder
                 part.transform.SetParent(study,false);
                 part.AddComponent<MeshFilter>().sharedMesh=mesh;
                 part.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
+                if(mesh==deck)FinishTimber(part);
                 if(mesh==deck)part.AddComponent<MeshCollider>().sharedMesh=mesh;
             }
             var storage=Array.Find(parts,m=>m.name=="ValleyMesh-3-0");
@@ -168,6 +169,7 @@ namespace ValleyCamcorder
                 room.transform.SetParent(study,false);
                 room.AddComponent<MeshFilter>().sharedMesh=storage;
                 room.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
+                FinishTimber(room);
                 var cabinet=room.AddComponent<BoxCollider>();
                 cabinet.center=new Vector3(1.8f,1.3f,1.77f);
                 cabinet.size=new Vector3(1.62f,2.6f,.62f);
@@ -249,6 +251,13 @@ namespace ValleyCamcorder
             return false;
         }
 
+        static void FinishTimber(GameObject part)
+        {
+            var block=new MaterialPropertyBlock();
+            block.SetFloat("_Kind",81);
+            part.GetComponent<MeshRenderer>().SetPropertyBlock(block);
+        }
+
         void PrepareSites(Transform buildings,Material material,Vector3 hall,Quaternion orientation)
         {
             var meshes=Resources.LoadAll<Mesh>("HwayangSites");
@@ -261,6 +270,7 @@ namespace ValleyCamcorder
                 obj.transform.SetPositionAndRotation(at,turn);
                 obj.AddComponent<MeshFilter>().sharedMesh=mesh;
                 obj.AddComponent<MeshRenderer>().sharedMaterial=material;
+                if(id is 0 or 1 or 3 or 4)FinishTimber(obj);
                 if(solid)
                 {
                     obj.AddComponent<MeshCollider>().sharedMesh=mesh;
@@ -311,6 +321,7 @@ namespace ValleyCamcorder
             eaves.transform.SetPositionAndRotation(ValleyManifest.Point(hall.at),rotation);
             eaves.AddComponent<MeshFilter>().sharedMesh=trim;
             eaves.AddComponent<MeshRenderer>().sharedMaterial=material.GetComponent<MeshRenderer>().sharedMaterial;
+            FinishTimber(eaves);
         }
         void OnDestroy()
         {

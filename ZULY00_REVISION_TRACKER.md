@@ -113,11 +113,11 @@
 - 슬라이드 · 9~9 · image16.png, image17.png, image18.png
 - 요구 요약 · 현재 동원식당 인근에서 계곡 건너편을 바라보았을 때 실제 암서재 건물이 제대로 보이지 않는다. 첨부된 위성사진, 로드뷰 및 실제 암서재 사진을 참고하여 다음 사항을 수정한다.
 - 원인 · 기존 실내동의 측벽과 작은 지붕만 보여 개방된 마루와 처마 윤곽이 빠졌다.
-- 변경 · 대청, 툇마루, 팔작지붕, 현판, 미닫이문, 반침과 문방구, 기단에 이어 마루 끝에 널판과 낮은 난간을 추가했다.
-- 파일 · tools/unity/{amseojae,hwayang_sites}.py, Resources/{Amseojae,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyFixture.cs, ValleyStrategicSmoke.cs
-- 시험 · inside5 문 개폐와 계단 왕복, 실내 진입 통과.
+- 변경 · 대청, 툇마루, 팔작지붕, 현판, 미닫이문, 반침, 기단과 마루에 이어 주초, 난간 살대와 결구를 추가하고 마루와 서안 주변 목재에 나뭇결을 적용했다.
+- 파일 · tools/unity/{amseojae,hwayang_sites}.py, Resources/{Amseojae,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyFixture.cs, ValleySurface.shader, ValleyStrategicSmoke.cs
+- 시험 · approach4 계단과 문 개폐, 실내 진입 통과.
 - 수정 전 이미지 · _work/revision35/study0/14-study-{11,16,39}.png
-- 수정 후 이미지 · _work/revision35/inside5/14-study-{11,16,39}.png, 23-overlook.png
+- 수정 후 이미지 · _work/revision35/approach4/14-study-{11,16,39}.png, 16-study-room.png, 23-overlook.png
 - 테스트 영상 · 미촬영
 - 남은 문제 · 동원식당 실제 시점과 실측 평면 미확보. 기존 고정 문짝은 안쪽에 남아 있다.
 - 추가 자료 · 한국민족문화대백과사전 암서재 항목, 실측 도면 미확보
@@ -130,11 +130,11 @@
 - 원인 · 도로를 따라 잘린 33×33 격자에서 인접 정점 고도차 최대 23.26m 확인.
 - 변경 · 타일 연결 경사 완화, 충돌과 수목 높이 보정, 사면 암석 159개와 관목 1,102개 추가
 - 파일 · ValleyMeasuredRelief.cs, ValleyWorld.cs, ValleyRockAudit.cs, ValleyForest.cs, ValleyStrategicSmoke.cs
-- 시험 · inside5 진입로 바위 침범과 굽이의 보행 및 자전거 양방향 검사 통과.
+- 시험 · approach4 채운암 진입로와 굽이 자전거 양방향 99/99. 공사 펜스에서 북쪽 가장자리 경유.
 - 수정 전 이미지 · _work/revision35/road0/15-road-south.png, 15-road-north.png
 - 수정 후 이미지 · _work/revision35/slope3/15-road-south.png, 15-road-north.png
 - 테스트 영상 · 미촬영
-- 남은 문제 · 진입로 전 구간 차량 주행, 침식과 식생 대조. 굽이 통과 결과는 인접 도로 전체를 보증하지 않는다.
+- 남은 문제 · 사면 뿌리와 침식, 우회 구간 현장 대조. 공사 펜스 정면은 원본대로 통행 불가.
 - 추가 자료 · PPT 10, 13~15번과 괴산군 자료. 지형 단면 실측 자료 없음
 
 ## 10. 채운암, 화양동2길 및 능운대 일대 전면 재제작
@@ -143,13 +143,13 @@
 - 슬라이드 · 11~15 · image21.png, image22.png, image23.png, image24.png, image25.JPG, image26.JPG, image27.JPG, image28.JPG, image29.JPG, image30.JPG, image31.JPG, image32.JPG, image33.JPG, image34.JPG, image35.JPG, image36.JPG, image37.JPG, image39.JPG, image40.JPG, image41.JPG, image42.JPG
 - 요구 요약 · 현재 채운암은 실제 건축물에 비해 매우 투박하며 건물과 시설물이 누락되어 있다. 프레젠테이션에 포함된 사진과 위성사진을 모두 참고한다.
 - 원인 · 기존 대웅전 앞에 사진의 석탑이 빠져 있었다.
-- 변경 · 석탑, 목탁, 삼존불과 광배에 연등 추가. 삼성각 중앙칸 개방과 불단, 펜션 두 동의 주방과 좌탁, 침구, 테라스 창을 제작했다. 화양동2길 급커브 갓길을 넓히고 바위 사면에 풀과 덩굴을 배치했다.
-- 파일 · tools/unity/{chaeun,heritage_mesh,hwayang_sites}.py, Resources/{Chaeun,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyTreeGrounding.cs, ValleyStrategicSmoke.cs
-- 시험 · inside5 57건 통과. 세 실내 출입, 지붕 75곳, 굽이 양방향 자전거와 스타렉스 정적 통행 여유 검사.
+- 변경 · 삼존과 연등, 삼성각과 두 펜션 내부에 이어 대웅전 측후면 기둥과 단청, 뒤창 격자, 펜션 주방 타일과 포트, 걸레받이와 수납장 손잡이 추가. 건물별 나뭇결 및 벽 질감 적용. 진입판 단차를 줄였다.
+- 파일 · tools/unity/{chaeun,heritage_mesh,hwayang_sites}.py, Resources/{Chaeun,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyLocation.cs, ValleyTreeGrounding.cs, ValleyStrategicSmoke.cs, ValleySurface.shader
+- 시험 · approach4 Unity 58건 통과. 지붕, 계단과 실내 출입, 공사 펜스 옆을 포함한 자전거 주행 양방향 확인.
 - 수정 전 이미지 · _work/revision35/road0/15-court.png, site0/19~24
-- 수정 후 이미지 · _work/revision35/inside5/17~31 및 interiors-drive.html
+- 수정 후 이미지 · _work/revision35/approach4/17~34 및 approach-review.html
 - 테스트 영상 · 미촬영
-- 남은 문제 · 삼성각 내부 도상과 펜션 평면은 추정이다. 욕실, 열고 닫는 출입문, 대웅전 측후면과 실제 위치 대조, 자동차 동적 주행이 남았다.
+- 남은 문제 · 채운암 실측 도면과 실내 도상, 시기별 펜션 외관과 객실 배치, 욕실과 문 개폐. 공사 펜스와 실제 우회로 대조.
 - 추가 자료 · PPT 11~15, 한국민족문화대백과사전 독성탱화와 채운암 목조 여래 좌상, 능운대펜션 객실 안내, 괴산군 화양구곡
 
 ## 11. ABC 구역의 건물 밀집지역 재구축
@@ -199,18 +199,18 @@
 
 ## 14. 스타렉스 디자인 및 차량 물리 수정
 
-- 상태 · 미착수
+- 상태 · 검증 중
 - 슬라이드 · 19~19 · image50.png, image52.png, image53.jpg
 - 요구 요약 · 현재 스타렉스 디자인은 원본과 비율 및 외형이 다르며 여러 부품의 위치가 어긋나 있다. 사용자가 별도로 제공하는 스타렉스 디자인 파일을 최우선 기준으로 적용한다.
 - 원인 · 미확인
-- 변경 · 없음
+- 변경 · 운전 기능을 추가하지 않고 기존 고정 차량 상태를 유지했다.
 - 파일 · 없음
-- 시험 · 미실행
+- 시험 · fixedvan 기존 스타렉스 검사 26개 통과. 차체와 좌석, 앞문, 미닫이문, 뒷문, 창과 타이어 반응을 확인했다.
 - 수정 전 이미지 · 슬라이드 19 참조, 동일 위치 기준 캡처 미확보
-- 수정 후 이미지 · 없음
+- 수정 후 이미지 · _work/revision35/fixedvan/*.png (현행 모델 검증용)
 - 테스트 영상 · 미촬영
-- 남은 문제 · 구현 및 실기 대조
-- 추가 자료 · 동시점 게임 캡처 및 해당 위치 원본 대조 필요
+- 남은 문제 · 제공된 실제 사진과 모델의 연식 및 치수, 패널 간격, 공중에 뜨는 부품의 전수 대조가 남았다.
+- 추가 자료 · 사용자 정정에 따라 스타렉스는 EF쏘나타와 같은 고정 지형물로 유지한다. 운전 기능은 작업 범위에서 제외한다.
 
 ## 15. 우암 송시열 유적 전면 재제작
 

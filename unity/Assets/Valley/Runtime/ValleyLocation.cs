@@ -40,6 +40,7 @@ namespace ValleyCamcorder
         [SerializeField] float level;
         [SerializeField] Place[] rooms,bridges,zones;
         [SerializeField] Route[] routes;
+        internal float[] Approach=>Array.Find(routes,r=>r.name=="CHAEUNAM ROAD").points;
         public string At(Vector3 point)
         {
             if(rooms==null || level<.1f) return "";

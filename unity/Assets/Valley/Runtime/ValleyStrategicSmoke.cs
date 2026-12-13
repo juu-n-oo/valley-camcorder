@@ -325,15 +325,37 @@ namespace ValleyCamcorder
                 $"Starex clearance {poses} poses, {contacts}/{poses*4} tire points, {blocked} blocked");
         }
 
-        // Follow the bend through steering and pedal inputs, without correcting the pose en route.
+        // Check the real route without repositioning the rider between stations.
+        bool AssertRouteSurface(Vector3 at,out Vector3 point)
+        {
+            bool found=Physics.Raycast(at,Vector3.down,out var hit,13,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            point=hit.point;
+            if(!found)Assert(false,$"Missing approach surface at {at}");
+            return found;
+        }
+
         bool ridePassed;
         IEnumerator RideBend(ValleyPlayer player)
         {
-            var path=(Vector3[])ValleyWorld.Bend.Clone();
+            var road=JsonUtility.FromJson<RoadData>(Resources.Load<TextAsset>("ValleyMap/Fixtures").text).places.Approach;
+            var route=new List<Vector3>();
+            for(int i=ValleyWorld.Bend.Length-1;i>0;i--)route.Add(ValleyWorld.Bend[i]);
+            for(int i=0;i<road.Length;i+=2)
+            {
+                var p=new Vector3(road[i],10,road[i+1]);
+                // The original construction fence spans the centreline at station 24.
+                // Follow the north shoulder without disabling or teleporting through the fence.
+                float along=Mathf.Abs(p.x+311.19259f);
+                if(along<10)p.z+=3.95f*Mathf.SmoothStep(1,0,Mathf.InverseLerp(1,10,along));
+                if(!AssertRouteSurface(p,out var point))yield break;
+                route.Add(point);
+            }
+            var path=route.ToArray();
+            if(!Assert(path.Length==99,"All 90 approach stations and 9 bend stations loaded"))yield break;
             var bike=FindAnyObjectByType<ValleyBicycle>();
             if(!Assert(bike && bike.CanRide,"Scene bicycle ready for Hwayangdong"))yield break;
             player.enabled=false;
-            Time.timeScale=3;
+            Time.timeScale=5;
             var tick=new WaitForFixedUpdate();
             var trace=new List<string>{"tick,x,y,z,speed,contact"};
             for(int direction=0;direction<2;direction++)
@@ -357,12 +379,14 @@ namespace ValleyCamcorder
                     player.Step(.02f,new ValleyPlayer.Controls{range=true});
                 }
                 if(!Assert(player.Bicycle==bike,$"Rider mounted at {bike.transform.position}"))yield break;
+                var prior=bike.Body.position;
                 int target=1,ground=0,total=0;
                 float peak=0;
-                for(int i=0;i<2400;i++)
+                for(int i=0;i<13000;i++)
                 {
                     yield return tick;
                     if(!player.Bicycle)break;
+                    if(i%600==0)Debug.Log($"Approach {direction} {target} at {bike.Body.position} speed {bike.Speed}");
                     var at=bike.Body.position;
                     var delta=path[target]-at;
                     delta.y=0;
@@ -370,6 +394,7 @@ namespace ValleyCamcorder
                     {
                         if(++target==path.Length)break;
                         delta=path[target]-at;
+                        delta.y=0;
                     }
                     var turn=Mathf.Clamp(Vector3.SignedAngle(bike.Forward,delta,Vector3.up)/27,-1,1);
                     float speed=bike.Speed;
@@ -377,7 +402,10 @@ namespace ValleyCamcorder
                     int contact=(bike.wheels[0].isGrounded?1:0)+(bike.wheels[1].isGrounded?1:0);
                     if(bike.Ready){total++;if(contact==2)ground++;}
                     if(i%10==0)trace.Add(FormattableString.Invariant($"{i},{at.x:F3},{at.y:F3},{at.z:F3},{speed:F2},{contact}"));
-                    player.Step(Time.fixedDeltaTime,new ValleyPlayer.Controls{move=new Vector2(turn,speed<3?1:speed>4?-1:0)});
+                    if(i>400 && speed<.05f && i%100==0 && trace.Count>5 &&
+                        (bike.Body.position-prior).sqrMagnitude<.01f)break;
+                    if(i%100==0)prior=bike.Body.position;
+                    player.Step(Time.fixedDeltaTime,new ValleyPlayer.Controls{move=new Vector2(turn,speed<4?1:speed>5?-1:0)});
                 }
                 File.WriteAllLines(Path.Combine(folder,"bend-"+direction+".csv"),trace);
                 trace.RemoveRange(1,trace.Count-1);
@@ -553,6 +581,9 @@ namespace ValleyCamcorder
                     camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
                     Capture(camera,file+".png");
                 }
+                SiteView("32-hall-back",eaves.TransformPoint(5.95f,1.85f,9.1f),eaves.TransformPoint(.71f,1.46f,2.92f));
+                SiteView("33-kitchen",new Vector3(-372.42f,9.85f,-552.15f),new Vector3(-369.1f,9.52f,-554.71f));
+                SiteView("34-fence",new Vector3(-319,10,-526),new Vector3(-311,8,-529));
                 SiteView("19-altar",eaves.TransformPoint(0,1.52f,-1.05f),eaves.TransformPoint(0,1.32f,1.96f));
                 SiteView("20-shrine",new Vector3(-144,9.2f,-491),new Vector3(-131,10,-487));
                 SiteView("21-road",new Vector3(-332,13,-531),new Vector3(-358,10,-534));
