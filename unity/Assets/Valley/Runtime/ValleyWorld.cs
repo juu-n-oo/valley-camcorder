@@ -289,6 +289,12 @@ namespace ValleyCamcorder
             Place(2,"Hwayangdong 2 gil",Vector3.zero,Quaternion.identity,true);
             Place(7,"Hwayangdong bank foliage",Vector3.zero,Quaternion.identity,false);
             Place(3,"Neungundae lodge",LodgeAt,Quaternion.Euler(0,180,0),true);
+            var inn=Array.Find(Map.landmarks,l=>l.id=="geumseong");
+            if(inn!=null)
+            {
+                var turn=ValleyManifest.Turn(inn.yaw);
+                Place(8,"Geumseong shared pantry",ValleyManifest.Point(inn.at)+turn*new Vector3(0,-.055f,8.79f),turn*Quaternion.Euler(0,180,0),true);
+            }
             Place(5,"Neungundae ledge",new Vector3(-401,0,-522),Quaternion.identity,true);
             var study=Array.Find(Map.landmarks,l=>l.id=="amseojae");
             if(study!=null)Place(4,"Amseojae plinth",ValleyManifest.Point(study.at),ValleyManifest.Turn(study.yaw),true);

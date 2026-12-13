@@ -99,6 +99,48 @@ namespace ValleyCamcorder
             return true;
         }
 
+        static System.Collections.Generic.IEnumerable<(Transform,Vector3,int,int,bool,RaycastHit)> RoofSamples(Transform structures)
+        {
+            foreach(var center in new[]{new Vector3(-130,8.97f,-488.1f),
+                new Vector3(-372.6f,8.22f,-551.3f),new Vector3(-359,8.22f,-551.3f)})
+            {
+                bool shrineRoof=center.x> -200;
+                var building=structures.Find(shrineRoof?"Samseonggak":"Neungundae lodge");
+                var roof=building.GetComponent<MeshCollider>();
+                for(int u=-2;u<=2;u++)
+                for(int v=-2;v<=2;v++)
+                {
+                    var at=center+building.rotation*new Vector3(u*.91f,7,v*.69f+.08f);
+                    bool touched=roof.Raycast(new Ray(at,Vector3.down),out var tile,5);
+                    yield return (building,center,u,v,touched,tile);
+                }
+            }
+        }
+
+        bool LandOnRoofs(ValleyPlayer player)
+        {
+            var body=player.GetComponent<CharacterController>();
+            var structures=player.world.transform.Find("Roads, buildings and structures");
+            int landed=0;
+            foreach(var (building,center,u,v,touched,tile) in RoofSamples(structures))
+            {
+                if(!touched)return false;
+                player.Warp(tile.point+Vector3.up*1.6f,building.eulerAngles.y,35);
+                int stable=0;
+                for(int tick=0;tick<65;tick++)
+                {
+                    player.Step(.02f,default);
+                    stable=body.isGrounded ? stable+1 : 0;
+                }
+                var offset=player.transform.position-tile.point;
+                if(stable>=15 && Mathf.Abs(offset.y)<.28f && offset.sqrMagnitude<.25f && !player.Swimming)
+                    landed++;
+                else Debug.LogWarning($"Roof landing {building.name} {center} {u},{v}: offset {offset}, stable {stable}");
+                if(u==0 && v==0)Capture(player.view,$"35-roof-{Mathf.RoundToInt(-center.x)}.png");
+            }
+            return Assert(landed==75,$"Player stable on shrine and both lodge roofs {landed}/75");
+        }
+
         IEnumerator Run()
         {
             Directory.CreateDirectory(folder);
@@ -211,6 +253,18 @@ namespace ValleyCamcorder
                 if(!Assert(WalkPastCanopy(player,forest),"Player walked a continuous ground route through both canopy distance bands"))yield break;
             }
             if(!Assert(TraverseSites(player),"Road and yard round trip, upper stairs, shrine and both lodge interiors"))yield break;
+            if(!LandOnRoofs(player))yield break;
+            var pantry=player.world.transform.Find("Roads, buildings and structures/Geumseong shared pantry");
+            if(!Assert(pantry && pantry.GetComponent<MeshCollider>(),"Geumseong shared pantry loaded"))yield break;
+            foreach(int direction in new[]{1,-1})
+            {
+                player.Warp(pantry.TransformPoint(-3.1f*direction,.23f,-.51f),pantry.eulerAngles.y+90*direction);
+                for(int tick=0;tick<200 && pantry.InverseTransformPoint(player.transform.position).x*direction<3;tick++)
+                    player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up});
+                var exit=pantry.InverseTransformPoint(player.transform.position);
+                if(!Assert(exit.x*direction>=3 && Mathf.Abs(exit.y)<.55f && Mathf.Abs(exit.z+.51f)<.22f,
+                    $"Walk across pantry aisle {exit}"))yield break;
+            }
             var study=player.world.transform.Find("Roads, buildings and structures/Amseojae");
             var screens=study.GetComponentsInChildren<ValleyFixture>();
             player.Warp(study.TransformPoint(0,-.28f,-3.65f),study.eulerAngles.y);
@@ -581,6 +635,16 @@ namespace ValleyCamcorder
                     camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
                     Capture(camera,file+".png");
                 }
+                foreach(var id in new[]{"muljon","geumseong","geumsadam","lecture"})
+                {
+                    var site=Array.Find(map.landmarks,l=>l.id==id);
+                    var pos=ValleyManifest.Point(site.at);
+                    var rot=ValleyManifest.Turn(site.yaw);
+                    SiteView("36-"+id,pos+rot*new Vector3(16,12,-28),pos+Vector3.up*3);
+                    if(id!="geumseong")continue;
+                    SiteView("37-yard",pos+rot*new Vector3(6,3,14),pos+rot*new Vector3(0,1,8));
+                    SiteView("38-counter",pos+rot*new Vector3(1,1.57f,11.34f),pos+rot*new Vector3(0,1,8));
+                }
                 SiteView("32-hall-back",eaves.TransformPoint(5.95f,1.85f,9.1f),eaves.TransformPoint(.71f,1.46f,2.92f));
                 SiteView("33-kitchen",new Vector3(-372.42f,9.85f,-552.15f),new Vector3(-369.1f,9.52f,-554.71f));
                 SiteView("34-fence",new Vector3(-319,10,-526),new Vector3(-311,8,-529));
@@ -615,20 +679,11 @@ namespace ValleyCamcorder
                         }
                 }
                 int roofHits=0;
-                foreach(var center in new[]{new Vector3(-130,8.97f,-488.1f),
-                    new Vector3(-372.6f,8.22f,-551.3f),new Vector3(-359,8.22f,-551.3f)})
+                foreach(var sample in RoofSamples(structures))
                 {
-                    bool shrineRoof=center.x> -200;
-                    var building=structures.Find(shrineRoof?"Samseonggak":"Neungundae lodge");
-                    var roof=building.GetComponent<MeshCollider>();
-                    for(int u=-2;u<=2;u++)
-                    for(int v=-2;v<=2;v++)
-                    {
-                        var at=center+building.rotation*new Vector3(u*.91f,7,v*.69f+.08f);
-                        bool touched=roof.Raycast(new Ray(at,Vector3.down),out var tile,5);
-                        if(touched && tile.point.y>center.y+2.48f && tile.normal.y>.5f)roofHits++;
-                        else Debug.LogWarning($"Roof probe {building.name} {u},{v}: hit {touched} height {tile.point.y-center.y} normal {tile.normal}");
-                    }
+                    var (building,center,u,v,touched,tile)=sample;
+                    if(touched && tile.point.y>center.y+2.48f && tile.normal.y>.5f)roofHits++;
+                    else Debug.LogWarning($"Roof probe {building.name} {u},{v}: hit {touched} height {tile.point.y-center.y} normal {tile.normal}");
                 }
                 if(!Assert(structures.Find("Samseonggak tile ridges") &&
                     structures.Find("Hwayangdong bank foliage"),"Decorative tiles and bank foliage loaded"))return false;

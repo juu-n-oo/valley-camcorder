@@ -145,7 +145,7 @@
 - 원인 · 기존 대웅전 앞에 사진의 석탑이 빠져 있었다.
 - 변경 · 삼존과 연등, 삼성각과 두 펜션 내부에 이어 대웅전 측후면 기둥과 단청, 뒤창 격자, 펜션 주방 타일과 포트, 걸레받이와 수납장 손잡이 추가. 건물별 나뭇결 및 벽 질감 적용. 진입판 단차를 줄였다.
 - 파일 · tools/unity/{chaeun,heritage_mesh,hwayang_sites}.py, Resources/{Chaeun,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyLocation.cs, ValleyTreeGrounding.cs, ValleyStrategicSmoke.cs, ValleySurface.shader
-- 시험 · approach4 Unity 58건 통과. 지붕, 계단과 실내 출입, 공사 펜스 옆을 포함한 자전거 주행 양방향 확인.
+- 시험 · 삼성각 및 능운대펜션 2동에 플레이어 낙하 착지 75/75 통과. approach4 Unity 58건 통과. 지붕, 계단과 실내 출입, 공사 펜스 옆을 포함한 자전거 주행 양방향 확인.
 - 수정 전 이미지 · _work/revision35/road0/15-court.png, site0/19~24
 - 수정 후 이미지 · _work/revision35/approach4/17~34 및 approach-review.html
 - 테스트 영상 · 미촬영
@@ -154,18 +154,18 @@
 
 ## 11. ABC 구역의 건물 밀집지역 재구축
 
-- 상태 · 미착수
+- 상태 · 구현 중
 - 슬라이드 · 16~16 · image43.png, image44.png
 - 요구 요약 · 다음 시설물과 주변 지역을 실제 위성사진 및 로드뷰를 기준으로 재검토한다. 현재 게임에 존재하는 건물의 개수와 배치, 전체적인 형태가 실제 자료보다 단순하다.
-- 원인 · 미확인
-- 변경 · 없음
-- 파일 · 없음
-- 시험 · 미실행
-- 수정 전 이미지 · 슬라이드 16 참조, 동일 위치 기준 캡처 미확보
-- 수정 후 이미지 · 없음
+- 원인 · 금성식당민박 뒤뜰에 공용 주방과 차양이 없었다.
+- 변경 · Blender에서 공용 싱크대 두 곳과 수전, 냉장고, 전자레인지, 차양, 배수관, 바닥 타일을 제작하여 뒷마당에 배치했다.
+- 파일 · tools/unity/hwayang_sites.py, HwayangSites.valleymesh, ValleyWorld.cs, ValleyStrategicSmoke.cs
+- 시험 · Unity에서 공용 주방 충돌체와 통로 양방향 보행 확인. 기존 8개 메시 본문 일치, 새 메시 2,432개 삼각형 퇴화 없음.
+- 수정 전 이미지 · _work/revision35/abc0/37-yard.png
+- 수정 후 이미지 · _work/revision35/abc3/37-yard.png, 38-counter.png 및 abc-review.html
 - 테스트 영상 · 미촬영
-- 남은 문제 · 구현 및 실기 대조
-- 추가 자료 · 동시점 게임 캡처 및 해당 위치 원본 대조 필요
+- 남은 문제 · 주방 집기는 정적 모델이다. 시대별 외관, 부속동 배치, 간판, 물존과 금사담펜션 및 유적의 구조와 식생은 추가 대조가 필요하다.
+- 추가 자료 · PPT 16, 금성식당민박 소개와 방문기, 국가유산 디지털 서비스. 주방 위치와 크기 및 외장은 추정.
 
 ## 12. 펜션 및 시설물 외관과 지그재그 보도블록
 

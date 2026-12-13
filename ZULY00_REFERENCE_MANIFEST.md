@@ -158,3 +158,9 @@ PPT 14번 image29~31, 15번 image34의 정면 기둥과 서까래 채색, 목탁
 
 - PPT 9, 13~15 및 [암서재](https://encykorea.aks.ac.kr/Article/E0035158)의 목구조와 [괴산군 채운암 대웅전](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=657)의 정면 3칸, 측면 2칸 설명을 대조했다. 난간 살대 간격과 단청 색, 뒤창은 게임용 추정이다.
 - [능운대 객실](https://www.0438324281.com/neungundaeroom)의 주방과 커피포트를 반영했다. 2000년대 동일 설비 여부는 미확인이다. 웹 사진 자체를 배포하지 않는다.
+
+## 11 · 화양동길 식당과 민박
+
+- PPT 16의 image43.png(위성사진), image44.png(기존 게임)를 대조했다. 필지 측량이나 연식 확정 자료로 사용하지 않았다.
+- [금성식당민박 소개](https://1004gs.wixsite.com/1004gs/team)와 [방문기](https://www.diningcode.com/profile.php?rid=CCJV4blp7Go9) 참고. 식당 겸 민박, 뒤편 공용 냉장고·싱크대·전자레인지가 근거다. 개수, 캐노피 형태, 배치와 색상은 추정이다.
+- [괴산 송시열 유적](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1333304170000&ctptUid=13898859677813301025) 범위를 참고했다. 유적 구조 변경은 보류했다.

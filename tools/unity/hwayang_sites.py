@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(8)
+begin(9)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -599,5 +599,65 @@ for j in range(5,len(rows)):
                     dst=p+(b-a).normalized()*side*size+V((0,0,-size*.32))
                     oval(*dst,size,size*.86,size*.65,leaves.choice(((44,74,29),(57,88,38),(82,103,44))),5)
 finish(7,'Bank foliage')
+# Geumseong shared wash counter. Local -Y is the uphill rear of the inn.
+steel, enamel, green = (138,149,150), (168,166,149), (53,100,89)
+box(0,0,-.32,5.1,2.35,.66,(109,105,96))
+for i in range(10):
+    for j in range(4):
+        box((i-4.5)*.5,(j-1.5)*.56,.018,.493,.553,.024,(142-3*(i%3),137,122))
+for x in (-2.36,2.36):
+    for y in (-.95,.95):
+        box(x,y,1.17,.075,.075,2.34,green)
+        beam((x,y,1.94),(x,y*.55,2.3),.035,green)
+    box(x,0,2.32,.09,2.4,.1,green)
+for y in (-1.16,0,1.16):
+    box(0,y,2.38,5.3,.085,.12,green)
+# Folded sheet metal with a slight pitch, drip edge and a downpipe.
+for i in range(27):
+    x=(i-13)*.2
+    for j in range(2):
+        a=x-.1+j*.1
+        b=a+.1
+        z=2.46+.044*j
+        end=2.46+.044*(1-j)
+        face([(a,-1.3,z),(b,-1.3,end),(b,1.3,end+.16),(a,1.3,z+.16)],(42,88+16*j,90))
+box(0,0,2.434,5.37,2.56,.042,(93,115,111))
+box(0,-1.29,2.41,5.44,.095,.13,steel)
+beam((2.37,-1.29,.05),(2.37,-1.29,2.43),.047,steel)
+box(0,.95,1.17,4.74,.075,2.29,(131,134,126))
+for i in range(15):
+    for j in range(4):
+        box((i-7)*.193,.902,.96+j*.19,.188,.024,.186,enamel if j!=2 else (115,145,136))
+# Refrigerator, separate doors and recessed seals.
+box(-1.79,.48,.934,.81,.79,1.8,tile)
+for z,h in ((.66,1.22),(1.56,.538)):
+    box(-1.79,.067,z,.795,.093,h,enamel)
+    box(-1.5,.004,z,.044,.05,h*.56,steel)
+box(-1.95,.014,1.685,.26,.02,.045,green)
+box(0,.536,.448,2.62,.711,.823,dark)
+for i in range(6):
+    x=(i-2.5)*.433
+    box(x,.169,.455,.425,.06,.77,green)
+    box(x,.123,.73,.165,.037,.024,steel)
+box(0,.52,.87,2.72,.78,.052,steel)
+for x in (-.59,.59):
+    box(x,.498,.9,.87,.56,.02,(88,99,103))
+    box(x,.498,.914,.76,.48,.016,(58,70,74))
+    beam((x,.5,.923),(x,.5,.93),.055,steel,12)
+    beam((x,.822,.89),(x,.822,1.21),.024,steel)
+    beam((x,.822,1.21),(x,.525,1.21),.023,steel)
+    beam((x,.525,1.21),(x,.525,1.14),.022,steel)
+    for sign in (-1,1):
+        beam((x+.09*sign,.817,.89),(x+.09*sign,.817,.963),.03,coral if sign<0 else (39,75,117))
+box(1.847,.52,.45,.8,.7,.84,wood)
+box(1.847,.52,.89,.86,.72,.055,steel)
+box(1.847,.47,1.105,.66,.48,.37,enamel)
+box(1.784,.222,1.105,.48,.024,.288,ink)
+box(1.784,.205,1.105,.40,.023,.217,(52,61,62))
+for z in (1.04,1.19):
+    beam((2.102,.18,z),(2.102,.239,z),.043,tile,12)
+box(0,.82,1.834,1.24,.18,.063,tile)
+box(0,.82,1.79,1.1,.15,.045,(179,176,159))
+finish(8,'Geumseong shared pantry')
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
