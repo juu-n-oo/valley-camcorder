@@ -350,6 +350,29 @@ namespace ValleyCamcorder
                 var terrain=new ValleyGroundSurface();
                 foreach(var filter in player.world.transform.Find("Terrain").GetComponentsInChildren<MeshFilter>())terrain.Add(filter);
                 var rocks=ValleyRockAudit.Inspect(player.world.transform.Find("Forest and riverbanks"),terrain);
+                var pavilion=Array.Find(map.landmarks,l=>l.id=="amseojae");
+                var anchor=ValleyManifest.Point(pavilion.at);
+                var focus=anchor+new Vector3(-48,-anchor.y,-3);
+                var approach=new Vector3(-32,58,45);
+                camera.transform.SetPositionAndRotation(focus+approach,Quaternion.LookRotation(-approach));
+                Capture(camera,"13-geumsadam.png");
+                var shoal=player.world.transform.Find("Forest and riverbanks/Geumsadam shoal granite");
+                if(shoal)
+                {
+                    var mesh=shoal.GetComponent<MeshFilter>().sharedMesh;
+                    var collider=shoal.GetComponent<MeshCollider>();
+                    int contacts=0;
+                    var points=mesh.vertices;
+                    for(int i=0;i<points.Length;i+=112)
+                    {
+                        var box=new Bounds(shoal.TransformPoint(points[i]),Vector3.zero);
+                        for(int j=1;j<112;j++)box.Encapsulate(shoal.TransformPoint(points[i+j]));
+                        if(collider.Raycast(new Ray(box.center+Vector3.up*(box.extents.y+1),Vector3.down),out _,box.size.y+2))contacts++;
+                    }
+                    if(!Assert(contacts>0&&contacts*112==points.Length&&collider.sharedMesh==mesh,
+                        $"Geumsadam shoal collision contacts {contacts}/{points.Length/112}"))return false;
+                }
+                else if(!Assert(false,"Geumsadam shoal is present"))return false;
                 int wet=0,dry=0;
                 rocks.Sort((a,b)=>b.bounds.size.y.CompareTo(a.bounds.size.y));
                 foreach(var rock in rocks)

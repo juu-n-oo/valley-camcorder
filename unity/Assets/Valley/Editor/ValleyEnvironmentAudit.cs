@@ -19,6 +19,7 @@ namespace ValleyCamcorder.Editor
         [Serializable] sealed class Report
         {
             public int channelSamples, missingWater, blockedBed, missingBed;
+            public int poolBedSamples, exposedSand, shallows, deepWater, missingPoolBed;
             public int wetProbes, dryProbes, falseDry, falseWet, wrongLevel;
             public int trees, treesWithTerrainContact, terrainMeshesWithCollision, bicycleWheels;
             public int treesOnVisualTerrain, treesWithoutSurface, outerTrees, outerMissing, outerOffSurface;
@@ -142,6 +143,20 @@ namespace ValleyCamcorder.Editor
                 {
                     float t=j/(float)steps;
                     var pos=new Vector3(Mathf.Lerp(a.left+a.right,b.left+b.right,t)*.5f,0,-Mathf.Lerp(a.z,b.z,t));
+                    if(b.z>325&&b.z<=385)
+                    {
+                        for(int k=1;k<20;k++)
+                        {
+                            float x=Mathf.Lerp(Mathf.Lerp(a.left,b.left,t),Mathf.Lerp(a.right,b.right,t),k/20f);
+                            var probe=new Vector3(x,0,pos.z);
+                            result.poolBedSamples++;
+                            if(!ground.Sample(probe,out var y)){result.missingPoolBed++;continue;}
+                            float depth=world.Map.WaterLevel(probe)-y;
+                            if(depth<=0)result.exposedSand++;
+                            else if(depth<=.6f)result.shallows++;
+                            else result.deepWater++;
+                        }
+                    }
                     result.channelSamples++;
                     if(!water.Sample(pos,out var level))
                     {

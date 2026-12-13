@@ -66,7 +66,11 @@ namespace ValleyCamcorder
             var route=reach.ToArray();
             channelRoute=route;
             var innerTerrain=world.transform.Find("Terrain");
-            if(innerTerrain)CarveLocalTerrain(innerTerrain,route,carvedTerrain);
+            if(innerTerrain)
+            {
+                CarveLocalTerrain(innerTerrain,route,carvedTerrain);
+                ShapeGeumsadam(innerTerrain,world.Map,carvedTerrain);
+            }
             for(int i=0;i<vertices.Length;i++)
             {
                 var at=vertices[i];
@@ -182,6 +186,60 @@ namespace ValleyCamcorder
             // under both vertices of a straddling cell before blending uphill.
             var blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(width*.92f+shallows*3,width+shoulder,distance));
             return Mathf.Lerp(Mathf.Min(original,bed),original,blend);
+        }
+
+        // Sediment around the Amseojae bend. The measured bank table constrains
+        // the section. Bar outlines are artistic estimates, not bathymetry.
+        static void ShapeGeumsadam(Transform terrain,ValleyManifest map,List<Mesh> owned)
+        {
+            var pavilion=Array.Find(map.landmarks,l=>l.id=="amseojae");
+            if(pavilion==null)return;
+            float station=pavilion.at[2];
+            var banks=map.river;
+            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
+            {
+                if(!filter.TryGetComponent<MeshRenderer>(out var renderer)||!filter.sharedMesh||!filter.sharedMesh.isReadable)continue;
+                var box=renderer.bounds;
+                if(-box.max.z>station+34||-box.min.z<station-26)continue;
+                var vertices=filter.sharedMesh.vertices;
+                var sand=new Vector2[vertices.Length];
+                bool changed=false;
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    var p=filter.transform.TransformPoint(vertices[i]);
+                    float z=-p.z,along=z-station;
+                    if(along< -26||along>34||p.y>.45f)continue;
+                    int j=Mathf.FloorToInt((z-banks[0].z)/(banks[1].z-banks[0].z));
+                    if(j<0||j>=banks.Length-1)continue;
+                    var a=banks[j];var b=banks[j+1];
+                    float t=Mathf.InverseLerp(a.z,b.z,z);
+                    float left=Mathf.Lerp(a.left,b.left,t),right=Mathf.Lerp(a.right,b.right,t);
+                    float cross=Mathf.InverseLerp(left,right,p.x);
+                    if(cross<=.02f||cross>=.98f)continue;
+                    float grain=Mathf.PerlinNoise(p.x*.21f+59,z*.23f);
+                    const float core=.235f;
+                    float ledge=Mathf.Abs(cross-(core+.047f*Mathf.Sin(along*.22f)));
+                    float far=Mathf.Abs(cross-(.81f+.045f*Mathf.Sin(along*.27f)));
+                    float bar=Mathf.Max(1-ledge/.215f,1-far/.193f);
+                    float taper=Mathf.SmoothStep(0,1,(along+26)/12)*Mathf.SmoothStep(0,1,(34-along)/11);
+                    float weight=taper*Mathf.SmoothStep(0,1,bar*1.95f);
+                    if(weight<=0)continue;
+                    float crest=.26f-.74f*(1-bar)+.31f*(grain-.5f)+.12f*Mathf.Sin(p.x*.33f+z*.14f);
+                    p.y=Mathf.Lerp(p.y,Mathf.Max(p.y,crest),weight);
+                    vertices[i]=filter.transform.InverseTransformPoint(p);
+                    sand[i]=new Vector2(weight,-weight);
+                    changed=true;
+                }
+                if(!changed)continue;
+                var mesh=UnityEngine.Object.Instantiate(filter.sharedMesh);
+                mesh.vertices=vertices;
+                mesh.uv2=sand;
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                filter.sharedMesh=mesh;
+                if(filter.TryGetComponent<MeshCollider>(out var collision))collision.sharedMesh=mesh;
+                owned.Add(mesh);
+            }
         }
 
         static void CarveLocalTerrain(Transform terrain,Vector4[] route,List<Mesh> carvedTerrain)

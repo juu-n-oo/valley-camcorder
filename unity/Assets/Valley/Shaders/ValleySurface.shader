@@ -198,6 +198,15 @@ Shader "Valley/Weathered Surface"
                     rough=lerp(.22,.48,wet);
                     occlusion=lerp(.77,1,smoothstep(.09,.61,dot(surface,half3(.3,.59,.11))));
                     relief=dot(surface,half3(.3,.59,.11))*.028;
+                    half deposit=saturate(min(input.pavingEdge.x,-input.pavingEdge.y))*(1-smoothstep(.30,.53,p.y));
+                    if(deposit>0)
+                    {
+                        half grit=Noise(p.xz*93);
+                        half3 sand=lerp(half3(.37,.296,.186),half3(.54,.449,.306),stain);
+                        sand*=.55+grit*.34+gravel*.78;
+                        albedo=lerp(albedo,sand*input.cloudLight*lerp(1,.58,wet),deposit);
+                        relief=lerp(relief,grit*.0014+gravel.g*.008,deposit);
+                    }
                 }
                 else if (_Kind==2)
                 {
