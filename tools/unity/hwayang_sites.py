@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(12)
+begin(17)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -791,5 +791,147 @@ for side in (-1,1):
     for j in range(4):
         box(2.6*side,0,.24+.216*j,.09,4,.125,wood)
 finish(11,'Geumsadam barbecue shelter')
+
+# Slide 17 gives regional construction details, not surveyed elevations.
+def guest_front(w, shop):
+    trim=(32,91,91) if shop else (135,58,38)
+    plaster=(169,157,132) if shop else (159,137,102)
+    jamb=(94,68,44) if shop else (69,45,34)
+    half=w/2
+    wing=half-3.96
+    # Glass veranda, raised stone skirt and a shallow double fascia.
+    for side in (-1,1):
+        for i in range(17):
+            dx=(half-1.27)/17
+            x=side*(1.27+dx*(i+.5))
+            box(x,-9.19,-.175,dx-.011,.135,.31,(105+i%4*6,98+i%4*6,82+i%4*6))
+        for x in (1.29,half*.46,half*.76,half-.05):
+            box(x*side,-9.194,1.17,.094,.10,2.34,jamb)
+            box(x*side,-9.203,.092,.157,.135,.185,ash)
+        # Downspout on the corner with offsets and retaining bands.
+        x=side*(half-.21)
+        stroke([(x,-9.58,2.35),(x,-9.58,2.17),(x,-9.35,1.99),(x,-9.35,.015),
+                (x,-9.55,-.16)],.054,steel)
+        for z in (.26,1.85):
+            box(x,-9.305,z,.148,.205,.044,black)
+        for y in (-6.96,6.96):
+            box(side*(half+.035),y,4.12,.15,.29,8.21,plaster)
+        for i in range(15):
+            box(side*(half+.096),(i-7)*.92,.117,.15,.906,.69,(107+i%3*6,102+i%3*6,91))
+    for z,d,c in ((2.25,.11,jamb),(2.38,.18,plaster),(2.502,.073,trim)):
+        box(0,-9.48,z,w+.57,.255,d,c)
+    for z in (5.46,8.163):
+        box(0,-7.23,z,w+.4,.25,.15,plaster)
+        box(0,-7.33,z-.105,w+.42,.137,.072,trim)
+    # Respect the existing stair, bedroom and bathroom opening centres.
+    windows=[(s*(half-1.98),2.13,.92,2.16) for s in (-1,1)]
+    for left in (-wing,0):
+        windows.extend([(left+1.34,.79,1.482,2.142),(left+(wing-.91)/2,1.45,.946,2.06),
+                        (left+wing-1.43,1.55,.946,2.06)])
+    for base in (2.76,5.52):
+        for x,width,lo,hi in windows:
+            for side in (-1,1):
+                box(x+side*(width/2+.076),-7.20,base+(lo+hi)/2,.099,.129,hi-lo+.17,plaster)
+            box(x,-7.24,base+lo-.076,width+.289,.274,.088,plaster)
+            box(x,-7.26,base+hi+.1,width+.34,.35,.108,trim)
+            if width<1:continue
+            if shop:
+                for j in range(3):
+                    box(x,-7.29-j*.109,base+hi+.109-j*.043,width+.37,.124,.065,trim)
+                box(x,-7.58,base+hi-.033,width+.38,.045,.09,plaster)
+            else:
+                # Shallow window guards, with no walkable balcony behind them.
+                for side in (-1,1):
+                    box(x+side*width*.48,-7.324,base+lo,.054,.413,.077,jamb)
+                for j in range(9):
+                    box(x+width*(j-4)*.12,-7.51,base+lo+.174,.037,.041,.425,jamb)
+                for z in (-.04,.39):
+                    box(x,-7.51,base+lo+z,width+.05,.066,.06,jamb)
+    for i in range(24):
+        box((i-11.5)*w/24,-7.28,8.022,.077,.34,.117,jamb)
+    # Framed sign and exterior lamps, leaving the existing lettering exposed.
+    for side in (-1,1):
+        box(side*2.55,-7.39,3.29,.31,.22,.121,black)
+        box(side*2.55,-7.39,3.20,.258,.193,.071,enamel)
+        box(side*2.55,-7.25,3.29,.079,.32,.07,steel)
+
+guest_front(22.4,True)
+finish(12,'Muljon street elevation')
+guest_front(22,False)
+finish(13,'Geumsadam street elevation')
+
+# Equipment grouping at the side of the shop, facing the approach.
+for side in (-1,1):
+    x=side*.48
+    c=(46,81,121) if side<0 else (149,144,124)
+    box(x,0,.81,.928,.77,1.87,c)
+    box(x,-.396,1.257,.81,.048,.843,black)
+    for j in range(3):
+        for k in range(6):
+            u=x+(k-2.5)*.125
+            z=1.01+j*.258
+            beam((u,-.443,z-.065),(u,-.443,z+.071),.046,(coral,green,ivory,honey)[(k+j)%4])
+            box(u,-.45,z-.104,.071,.04,.032,enamel)
+    box(x,-.401,.374,.635,.06,.191,black)
+    box(x,-.441,.418,.58,.03,.065,steel)
+    box(x+.28,-.406,.668,.178,.065,.206,tile)
+    box(x+.28,-.446,.695,.125,.038,.031,black)
+    for j in range(5):
+        box(x,-.395,.056+j*.026,.74,.035,.014,tile)
+box(0,0,-.182,2.12,1.06,.31,ash)
+finish(14,'Muljon drinks')
+
+# Gate plaques use outlines triangulated in Blender, read from right to left.
+def tablet(text,y,z,w,h):
+    import bpy
+    font=bpy.data.fonts.load('C:/Windows/Fonts/batang.ttc')
+    box(0,y,z,w,.105,h,dark)
+    box(0,y-.058,z,w-.06,.025,h-.058,(32,36,31))
+    for side in (-1,1):
+        box(0,y-.08,z+side*(h/2-.032),w-.045,.036,.019,bronze)
+    for i,char in enumerate(text):
+        curve=bpy.data.curves.new('Character','FONT')
+        curve.body=char
+        curve.font=font
+        curve.resolution_u=4
+        obj=bpy.data.objects.new('Calligraphy',curve)
+        bpy.context.collection.objects.link(obj)
+        bpy.context.view_layer.update()
+        mesh=obj.to_mesh()
+        mesh.calc_loop_triangles()
+        points=[v.co.copy() for v in mesh.vertices]
+        assert len(points)>12,char
+        mid=[(min(p[k] for p in points)+max(p[k] for p in points))*.5 for k in (0,1)]
+        size=h*.708/(max(p.y for p in points)-min(p.y for p in points))
+        for tri in mesh.loop_triangles:
+            if tri.normal.z<.5:continue
+            pts=[((1-i)*w*.298+(points[v].x-mid[0])*size,y-.082,z+(points[v].y-mid[1])*size) for v in tri.vertices]
+            if (V(pts[1])-V(pts[0])).cross(V(pts[2])-V(pts[0])).length>1e-9:face(pts,(178,165,123))
+        obj.to_mesh_clear()
+        bpy.data.objects.remove(obj,do_unlink=True)
+        bpy.data.curves.remove(curve)
+
+tablet('星拱門',-.945,2.421,1.77,.452)
+for x in (-.62,.62):
+    box(x,-.752,2.42,.08,.42,.292,dark)
+finish(15,'Seonggongmun')
+tablet('陽秋門',-2.16,2.385,2.98,.521)
+for x in (-.82,.82):
+    box(x,-1.881,2.43,.115,.56,.297,dark)
+for side in (-1,1):
+    for z in (.323,1.127,1.953):
+        box(side*2.57,-1.652,z,2.071,.092,.078,black)
+        for j in range(9):
+            x=side*(1.624+j*.235)
+            beam((x,-1.69,z),(x,-1.732,z),.029,bronze)
+    for x in (1.47,3.67):
+        box(side*x,-1.475,2.291,.36,.424,.147,pine)
+        box(side*x,-1.475,2.434,.48,.52,.116,coral)
+        box(side*x,-1.475,2.562,.59,.711,.137,jade)
+for j in range(25):
+    x=(j-12)*.318
+    beam((x,-1.33,2.837),(x,-2.292,2.675),.078,redwood)
+    beam((x,-2.293,2.676),(x,-2.317,2.673),.077,ivory)
+finish(16,'Yangchumun')
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

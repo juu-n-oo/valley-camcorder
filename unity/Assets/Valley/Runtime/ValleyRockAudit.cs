@@ -116,6 +116,9 @@ namespace ValleyCamcorder
             int riverside=0,upland=0;
             var source=Inspect(scenery,surface);
             ScatterShoalStones(source,scenery,surface,map,owned);
+            var inn=System.Array.Find(map.landmarks,l=>l.id=="geumsadam");
+            var deck=inn==null?Vector3.zero:ValleyManifest.Point(inn.at)+
+                ValleyManifest.Turn(inn.yaw)*ValleyWorld.BarbecueOffset;
             foreach(var stone in source)
             {
                 var at=stone.bounds.center;
@@ -131,7 +134,10 @@ namespace ValleyCamcorder
                 var habitat=new Vector2(nearWater?2:-2,water);
                 for(int j=0;j<stone.points.Length;j++)uv[stone.first+j]=habitat;
                 if(stone.supported||float.IsInfinity(stone.groundGap))continue;
-                if(at.z> -445 || at.z< -680 || Mathf.Abs(at.x+413)>45)continue;
+                // The local terrace cut can also leave granite above its former support.
+                bool nearDeck=inn!=null && (at-deck).sqrMagnitude<12*12;
+                bool nearChannel=at.z<=-445 && at.z>=-680 && Mathf.Abs(at.x+413)<=45;
+                if(!nearDeck && !nearChannel)continue;
                 moved.Add(stone);
                 var filter=stone.filter;
                 if(!edits.TryGetValue(filter,out var vertices))edits[filter]=vertices=filter.sharedMesh.vertices;

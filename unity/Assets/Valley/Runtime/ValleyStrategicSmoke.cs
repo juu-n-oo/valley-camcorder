@@ -291,6 +291,37 @@ namespace ValleyCamcorder
                 if(!Assert(Cross(end,1) && Cross(start+.3f,-1),
                     $"{name} round trip {place.InverseTransformPoint(player.transform.position)}"))yield break;
             }
+            foreach(var label in new[]{"Muljon street elevation","Geumsadam street elevation",
+                "Muljon drinks","Seonggongmun plaque","Yangchumun detailing"})
+            {
+                var part=player.world.transform.Find("Roads, buildings and structures/"+label);
+                if(!Assert(part && part.GetComponent<MeshCollider>() && part.GetComponent<MeshRenderer>().enabled,
+                    label+" loaded"))yield break;
+            }
+            foreach(var id in new[]{"gate","muljon","geumsadam"})
+            {
+                var site=Array.Find(player.world.Map.landmarks,l=>l.id==id);
+                var pos=ValleyManifest.Point(site.at);
+                var rot=ValleyManifest.Turn(site.yaw);
+                bool gate=id=="gate";
+                float start=gate?-3.5f:-11.7f;
+                float end=gate?2.5f:-7.76f;
+                player.Warp(pos+rot*new Vector3(0,.22f,start),rot.eulerAngles.y);
+                Vector3 LocalPoint()=>Quaternion.Inverse(rot)*(player.transform.position-pos);
+                bool WalkTo(float z,int sign)
+                {
+                    for(int n=0;n<210;n++)
+                    {
+                        var here=LocalPoint();
+                        if(Mathf.Abs(here.x)>.44f || Mathf.Abs(here.y)>1.3f)return false;
+                        if((here.z-z)*sign>=0)return true;
+                        player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up*sign});
+                    }
+                    return false;
+                }
+                bool entered=WalkTo(end,1);
+                if(!Assert(entered && WalkTo(start+.25f,-1),$"{id} front route {entered} {LocalPoint()}"))yield break;
+            }
             var pantry=player.world.transform.Find("Roads, buildings and structures/Geumseong shared pantry");
             if(!Assert(pantry && pantry.GetComponent<MeshCollider>(),"Geumseong shared pantry loaded"))yield break;
             foreach(int direction in new[]{1,-1})
@@ -678,6 +709,17 @@ namespace ValleyCamcorder
                     var pos=ValleyManifest.Point(site.at);
                     var rot=ValleyManifest.Turn(site.yaw);
                     Vector3 Local(float x,float y,float z)=>pos+rot*new Vector3(x,y,z);
+                    if(id=="muljon")
+                        SiteView("43-machine",Local(-12.4f,1.45f,-11.81f),Local(-9.72f,.83f,-9.7f));
+                    if(id=="gate")
+                        SiteView("41-gate",Local(1,1.22f,-10),Local(0,1.6f,0));
+                    if(id=="shrine")
+                        SiteView("41-shrine",Local(.7f,.73f,-12),Local(0,1.55f,-6.88f));
+                    if(id=="muljon" || id=="geumsadam")
+                    {
+                        SiteView("41-"+id,Local(2,3.6f,-19.5f),Local(0,4.1f,-7));
+                        SiteView("42-"+id,Local(-8,1.48f,-13.4f),Local(-12,1.2f,-7.5f));
+                    }
                     if(id=="muljon" || id=="geumsadam")
                         SiteView("40-"+id,Local(-12,1.56f,-12),Local(-15.4f,1.15f,-5.4f));
                     if(id=="shrine")

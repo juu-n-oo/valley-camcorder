@@ -158,11 +158,11 @@
 - 슬라이드 · 16~16 · image43.png, image44.png
 - 요구 요약 · 다음 시설물과 주변 지역을 실제 위성사진 및 로드뷰를 기준으로 재검토한다. 현재 게임에 존재하는 건물의 개수와 배치, 전체적인 형태가 실제 자료보다 단순하다.
 - 원인 · 기존 내삼문과 펜션 부속 시설 누락, 정면 시야를 가리는 수목, 금사담의 경사면 간섭.
-- 변경 · 금성식당민박 공용 주방에 이어 물존 매점, 금사담 바비큐장과 만동묘 내삼문을 배치했다. 기존 본관과 유적 기준점은 유지했다. 수목과 줄기 충돌체를 함께 정리하고 낮은 풀을 보충했다.
+- 변경 · 금성식당민박 공용 주방에 이어 물존 매점, 금사담 바비큐장과 만동묘 내삼문을 배치했다. 기존 본관과 유적 기준점은 유지했다. 수목과 줄기 충돌체를 함께 정리하고 낮은 풀을 보충했다. 물존 매점과 금사담 바비큐장의 이격 거리 조정, 성공문과 양추문 현판 및 양추문 기둥과 문짝 보강.
 - 파일 · tools/unity/hwayang_sites.py, HwayangSites.valleymesh, ValleyWorld.cs, ValleyForest.cs, ValleyMeasuredRelief.cs, ValleyStrategicSmoke.cs
-- 시험 · courtABC2 Unity 63건 통과. 내삼문과 두 부속 시설 왕복, 바닥·가구 노출 198/198, 나무 충돌 15,328개 누락 없음.
+- 시험 · courtABC2 Unity 63건 통과. 내삼문과 두 부속 시설 왕복, 바닥·가구 노출 198/198, 나무 충돌 15,328개 누락 없음. front2 양추문과 두 본관 현관 왕복 확인.
 - 수정 전 이미지 · _work/revision35/abc0/37-yard.png 및 courtABC0/36~39
-- 수정 후 이미지 · _work/revision35/abc-review.html, courtyard-review.html 및 courtABC2/36~40
+- 수정 후 이미지 · _work/revision35/abc-review.html, courtyard-review.html 및 courtABC2/36~40 front-review.html
 - 테스트 영상 · 미촬영
 - 남은 문제 · 부속 시설과 문 치수, 위치, 본관과 부속동 수, 외장 및 시대별 간판과 수목 분포의 현장 대조. 양쪽 문과 집기는 고정 모델이다.
 - 추가 자료 · PPT 16, 금성식당민박 소개와 방문기, 국가유산 디지털 서비스, 연합뉴스 현장 기사, NOL 펜션 안내. 출처는 참고 자료 목록에 기록했다.
@@ -173,11 +173,11 @@
 - 슬라이드 · 17~17 · image45.png, image46.png, image47.jpeg
 - 요구 요약 · 현재 펜션과 시설물의 외관 및 내부가 지나치게 단순하고 매끄럽다. 실제 로드뷰와 위성사진을 참고하여 건물을 재제작한다.
 - 원인 · 도로 재질이 직사각 줄눈을 반복했다.
-- 변경 · 도면의 220×110mm 규격을 기준으로 유닛을 맞물리게 배치하고 모서리와 틈새 풍화를 셰이더로 표현했다.
-- 파일 · ValleySurface.shader, ValleyStrategicSmoke.cs
-- 시험 · Unity 검사 29개 통과. 포장 81개 구간에 출입구 9곳 포함
-- 수정 전 이미지 · _work/revision35/paver0/12-pavers.png
-- 수정 후 이미지 · _work/revision35/paver1/12-pavers.png
+- 변경 · 도면의 220×110mm 규격을 기준으로 유닛을 맞물리게 배치하고 모서리와 틈새 풍화를 셰이더로 표현했다. 창틀, 층간 띠, 석재 하단, 배수관, 물존 차양 및 자판기, 금사담 창 하부 난간 추가.
+- 파일 · ValleySurface.shader, ValleyStrategicSmoke.cs hwayang_sites.py, HwayangSites.valleymesh, ValleyWorld.cs
+- 시험 · Unity 검사 29개 통과. 포장 81개 구간에 출입구 9곳 포함 front2 Unity 71건 통과.
+- 수정 전 이미지 · _work/revision35/paver0/12-pavers.png _work/revision35/frontBase/36,41,42
+- 수정 후 이미지 · _work/revision35/paver1/12-pavers.png _work/revision35/front2/36,41,42
 - 테스트 영상 · 미촬영
 - 남은 문제 · 펜션 건축물과 내부, 출입구별 연결 및 바닥 평면 노출 대조
 - 추가 자료 · 동시점 게임 캡처 및 해당 위치 원본 대조 필요

@@ -233,7 +233,7 @@ namespace ValleyCamcorder
             PrepareCourtyard();
         }
 
-        static readonly Vector3 BarbecueOffset=new(-15.4f,-.24f,-5.4f);
+        internal static readonly Vector3 BarbecueOffset=new(-14.95f,-.24f,-4.8f);
         static readonly Vector3 LodgeAt=new(-366,8.22f,-551.3f);
         static readonly Vector3 ShrineAt=new(-130,8.97f,-488.1f);
         internal static readonly Vector3[] Bend={
@@ -340,11 +340,16 @@ namespace ValleyCamcorder
                 var obj=Place(index,name,ValleyManifest.Point(site.at)+rot*offset,rot,true);
                 if(!obj)return;
                 FinishTimber(obj);
-                if(index!=9)obj.GetComponent<ValleySurface>().bank="outdoorWood";
+                if(index is 10 or 11 or 12 or 13 or 15 or 16)obj.GetComponent<ValleySurface>().bank="outdoorWood";
             }
             Annex("shrine",9,"Mandongmyo inner gate",new Vector3(0,-.36f,-6.88f));
-            Annex("muljon",10,"Muljon shop",new Vector3(-15.4f,-.24f,-5.4f));
+            Annex("muljon",10,"Muljon shop",new Vector3(-14.95f,-.24f,-6.35f));
             Annex("geumsadam",11,"Geumsadam barbecue shelter",BarbecueOffset);
+            Annex("muljon",12,"Muljon street elevation",Vector3.zero);
+            Annex("geumsadam",13,"Geumsadam street elevation",Vector3.zero);
+            Annex("muljon",14,"Muljon drinks",new Vector3(-9.78f,0,-9.72f));
+            Annex("shrine",15,"Seonggongmun plaque",new Vector3(0,-.36f,-6.88f));
+            Annex("gate",16,"Yangchumun detailing",Vector3.zero);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumseong");
             if(inn!=null)
             {
