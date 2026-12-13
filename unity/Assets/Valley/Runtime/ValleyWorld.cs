@@ -135,6 +135,39 @@ namespace ValleyCamcorder
         internal ValleyManifest.Tree[] OuterTrees { get; private set; }
         public IReadOnlyList<ValleyManifest.Tree> SurroundingTrees => OuterTrees ?? Array.Empty<ValleyManifest.Tree>();
         internal Vector4[] ExtendedChannel { get; private set; }
+        void PrepareAmseojae()
+        {
+            var landmark=Array.Find(Map.landmarks,l=>l.id=="amseojae");
+            var buildings=transform.Find("Roads, buildings and structures");
+            if(landmark==null || !buildings)return;
+            var parts=Resources.LoadAll<Mesh>("Amseojae");
+            var deck=Array.Find(parts,m=>m.name=="ValleyMesh-0-0");
+            var roof=Array.Find(parts,m=>m.name=="ValleyMesh-1-0");
+            var filters=buildings.GetComponentsInChildren<MeshFilter>();
+            MeshRenderer FindPart(string id)=>Array.Find(filters,f=>f.sharedMesh && f.sharedMesh.name==id)
+                ?.GetComponent<MeshRenderer>();
+            var oldRoof=FindPart("ValleyMesh-5197-20");
+            var detail=FindPart("ValleyMesh-5194-0");
+            if(!deck || !roof || !oldRoof || !detail || !detail.sharedMaterial)return;
+
+            var study=new GameObject("Amseojae").transform;
+            study.SetParent(buildings,false);
+            study.SetPositionAndRotation(ValleyManifest.Point(landmark.at),ValleyManifest.Turn(landmark.yaw));
+            foreach(var mesh in parts)
+            {
+                var part=new GameObject(mesh==deck?"Maru":"Paljak");
+                part.transform.SetParent(study,false);
+                part.AddComponent<MeshFilter>().sharedMesh=mesh;
+                part.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
+                if(mesh==deck)part.AddComponent<MeshCollider>().sharedMesh=mesh;
+            }
+            // Bring the original sign forward to the new lintel.
+            var sign=FindPart("ValleyMesh-5196-23");
+            if(sign && sign.transform!=buildings)
+                sign.transform.position+=study.rotation*new Vector3(0,-.035f,-.84f);
+            oldRoof.enabled=false;
+        }
+
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
         void Start()
         {
@@ -151,6 +184,7 @@ namespace ValleyCamcorder
             OuterTrees=trees;
             ValleyTreeGrounding.Align(this,carvedTerrain);
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
+            PrepareAmseojae();
         }
         void OnDestroy()
         {

@@ -356,6 +356,25 @@ namespace ValleyCamcorder
                 var approach=new Vector3(-32,58,45);
                 camera.transform.SetPositionAndRotation(focus+approach,Quaternion.LookRotation(-approach));
                 Capture(camera,"13-geumsadam.png");
+                var orientation=ValleyManifest.Turn(pavilion.yaw);
+                var study=player.world.transform.Find("Roads, buildings and structures/Amseojae");
+                var deck=study?study.Find("Maru").GetComponent<MeshCollider>():null;
+                bool DeckAt(float x,float z)=>deck && deck.Raycast(new Ray(
+                    anchor+orientation*new Vector3(x,1,z),Vector3.down),out var hit,1.05f)
+                    && Mathf.Abs(hit.point.y-anchor.y)<.03f;
+                if(!Assert(DeckAt(-4,0) && DeckAt(1.7f,-2.66f)
+                    && !deck.Raycast(new Ray(anchor+orientation*new Vector3(0,1,-4),orientation*Vector3.forward),out _,2)
+                    && study.Find("Paljak").GetComponent<MeshRenderer>().enabled,
+                    "Amseojae hall, front deck, clear approach and roof"))return false;
+                foreach(var shot in new[]{new Vector3(-4,3.7f,-16),new Vector3(-32,2,-39),new Vector3(7,4,-11)})
+                {
+                    var target=anchor+Vector3.up*1.63f;
+                    var position=anchor+orientation*shot;
+                    camera.fieldOfView=shot.z< -30?32:48;
+                    camera.transform.SetPositionAndRotation(position,Quaternion.LookRotation(target-position));
+                    Capture(camera,$"14-study-{Mathf.Abs(shot.z)}.png");
+                }
+                camera.fieldOfView=62;
                 var shoal=player.world.transform.Find("Forest and riverbanks/Geumsadam shoal granite");
                 if(shoal)
                 {

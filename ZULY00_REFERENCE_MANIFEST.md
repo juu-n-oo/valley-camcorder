@@ -117,3 +117,7 @@
 [괴산군 금사담과 암서재](https://www.goesan.go.kr/archive/selectArchv.do?archvNo=184&key=1013)와 [충청북도 화양구곡](https://tour.chungbuk.go.kr/www/selectTourCntnts.do?key=60&searchMainSe=ATTR&tourNo=1046)의 물 아래 모래에 관한 설명을 하상 재질에 반영했다. [괴산군 암서재](https://www.goesan.go.kr/tour/selectTourInfo.do?clgn=&key=885&tourNo=622)를 근거로 게임 내 펜션 대신 암서재 위치를 기준으로 잡았다. 모래톱의 폭과 돌의 높이 및 배치는 게임용 추정치다.
 
 [한봉호 외의 2009년 화양계곡 식생 연구](https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART001341424)는 소나무 군락, 암반 노출, 퇴적과 수목에 따른 경관 변화를 설명한다. 수종별 모델과 2001년 시점의 분포를 검토할 때 참고한다.
+
+## 08번 암서재 외관
+
+PPT 9번과 [한국민족문화대백과사전 암서재](https://encykorea.aks.ac.kr/Article/E0035158)를 대조했다. 정면 네 칸과 측면 두 칸, 왼쪽 대청과 툇마루, 겹처마 팔작 형태를 참고했다. 기존 방과 출입구를 기준으로 기둥 간격, 지붕 높이와 곡률을 추정했다. 실측 복원이나 방 배치 재현은 포함하지 않았다.
