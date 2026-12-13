@@ -60,6 +60,36 @@ namespace ValleyCamcorder
             return count>0&&missing==0;
         }
 
+        bool TraverseSites(ValleyPlayer player)
+        {
+            var path=ValleyWorld.Bend;
+            bool Reach(Vector3 target)
+            {
+                for(int i=0;i<430;i++)
+                {
+                    var delta=target-player.transform.position;
+                    if(Mathf.Abs(delta.y)>1.2f)break;
+                    delta.y=0;
+                    if(delta.sqrMagnitude<.023f)return true;
+                    var local=player.transform.InverseTransformDirection(delta.normalized);
+                    player.Step(.02f,new ValleyPlayer.Controls{move=new Vector2(local.x,local.z)});
+                }
+                Debug.LogWarning($"Site walk stopped {player.transform.position} toward {target}");
+                return false;
+            }
+            player.Warp(new Vector3(-371.6f,8.45f,-539.22f),0);
+            foreach(var point in path)if(!Reach(point))return false;
+            if(!Reach(new Vector3(-385,5.6f,-485.9f)))return false;
+            for(int j=path.Length-1;j>=0;j--)if(!Reach(path[j]))return false;
+            if(!Reach(new Vector3(-371.6f,8.4f,-539.22f)))return false;
+            var yard=new Vector3(-371.6f,8.23f,-544.95f);
+            if(!Reach(yard)||!Reach(new Vector3(-371.6f,8.4f,-539.22f)))return false;
+            player.Warp(new Vector3(-137.95f,6.86f,-488.1f),90);
+            for(int j=0;j<14;j++)
+                if(!Reach(new Vector3(-137.12f+.29f*j,6.89f+.16f*j,-488.1f)))return false;
+            return Reach(new Vector3(-132.68f,8.97f,-488.1f));
+        }
+
         IEnumerator Run()
         {
             Directory.CreateDirectory(folder);
@@ -171,6 +201,7 @@ namespace ValleyCamcorder
                     $"Blender far canopy and {forest.ReplacedShrubCards} rounded shrub replacements are active"))yield break;
                 if(!Assert(WalkPastCanopy(player,forest),"Player walked a continuous ground route through both canopy distance bands"))yield break;
             }
+            if(!Assert(TraverseSites(player),"Hwayangdong road and lodge round trip and upper terrace ascent"))yield break;
             var study=player.world.transform.Find("Roads, buildings and structures/Amseojae");
             var screens=study.GetComponentsInChildren<ValleyFixture>();
             player.Warp(study.TransformPoint(0,-.28f,-3.65f),study.eulerAngles.y);
@@ -401,6 +432,44 @@ namespace ValleyCamcorder
                 if(!Assert(tower && tower.GetComponent<MeshCollider>().Raycast(
                     new Ray(tower.position+Vector3.up*7,Vector3.down),out var cap,3)
                     && cap.point.y>tower.position.y+4.7f,"Chaeun courtyard pagoda finial contact"))return false;
+                void SiteView(string file,Vector3 eye,Vector3 focusAt)
+                {
+                    camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
+                    Capture(camera,file+".png");
+                }
+                SiteView("19-altar",eaves.TransformPoint(0,1.52f,-1.05f),eaves.TransformPoint(0,1.32f,1.96f));
+                SiteView("20-shrine",new Vector3(-144,9.2f,-491),new Vector3(-131,10,-487));
+                SiteView("21-road",new Vector3(-332,13,-531),new Vector3(-358,10,-534));
+                SiteView("22-lodge",new Vector3(-364,16,-517),new Vector3(-368,6,-538));
+                SiteView("25-ledge",new Vector3(-418,5,-512),new Vector3(-401,5,-522));
+                SiteView("26-lodge",new Vector3(-370,10,-537),new Vector3(-368,10,-552));
+                SiteView("23-overlook",new Vector3(-157,5,-315),new Vector3(-112,4,-351));
+                SiteView("24-junction",new Vector3(-346,93,-530),new Vector3(-366,6,-530));
+                var structures=player.world.transform.Find("Roads, buildings and structures");
+                var bend=structures.Find("Hwayangdong 2 gil").GetComponent<MeshCollider>();
+                int samples=0;
+                float largest=0;
+                for(int j=1;j<ValleyWorld.Bend.Length;j++)
+                {
+                    var a=ValleyWorld.Bend[j-1];var b=ValleyWorld.Bend[j];
+                    var right=Vector3.Cross(Vector3.up,b-a).normalized;
+                    for(int t=0;t<16;t++)
+                        for(int lane=-1;lane<=1;lane++)
+                        {
+                            var pos=Vector3.Lerp(a,b,(t+.5f)/16)+right*lane;
+                            if(!bend.Raycast(new Ray(pos+Vector3.up,Vector3.down),out var hit,2))continue;
+                            largest=Mathf.Max(largest,Mathf.Abs(pos.y-hit.point.y));
+                            samples++;
+                        }
+                }
+                if(!Assert(samples>=425 && largest<.24f,$"Road deck samples {samples}/432, max deviation {largest:F3}"))return false;
+                foreach(var label in new[]{"Samseonggak","Neungundae lodge","Amseojae plinth","Neungundae ledge","Chaeun altar"})
+                {
+                    var site=structures.Find(label);
+                    if(!Assert(site && site.GetComponent<MeshRenderer>().enabled &&
+                        (label=="Chaeun altar" || site.GetComponent<MeshCollider>().sharedMesh==site.GetComponent<MeshFilter>().sharedMesh),
+                        label+" geometry active"))return false;
+                }
                 RoadView("15-store",new Vector3(-154,3,-308),new Vector3(-112,4,-351));
                 float steepest=0;
                 int graded=0,groundContacts=0;

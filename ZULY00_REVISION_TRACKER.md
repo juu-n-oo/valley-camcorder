@@ -113,11 +113,11 @@
 - 슬라이드 · 9~9 · image16.png, image17.png, image18.png
 - 요구 요약 · 현재 동원식당 인근에서 계곡 건너편을 바라보았을 때 실제 암서재 건물이 제대로 보이지 않는다. 첨부된 위성사진, 로드뷰 및 실제 암서재 사진을 참고하여 다음 사항을 수정한다.
 - 원인 · 기존 실내동의 측벽과 작은 지붕만 보여 개방된 마루와 처마 윤곽이 빠졌다.
-- 변경 · 대청, 툇마루, 팔작지붕, 현판, 두 짝 격자 미닫이문, 반침과 문방구를 추가했다.
-- 파일 · tools/unity/amseojae.py, Resources/Amseojae.valleymesh, ValleyWorld.cs, ValleyFixture.cs, ValleyStrategicSmoke.cs
-- 시험 · door2 검사 38건 통과. 문 개폐와 계단 왕복, 실내 진입 확인.
+- 변경 · 대청, 툇마루, 팔작지붕, 현판, 격자 미닫이문, 반침과 문방구에 이어 마루와 계단 양쪽에 돌받침을 추가했다.
+- 파일 · tools/unity/{amseojae,hwayang_sites}.py, Resources/{Amseojae,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyFixture.cs, ValleyStrategicSmoke.cs
+- 시험 · site3 49건 통과. 문 개폐, 계단 왕복과 실내 진입 확인.
 - 수정 전 이미지 · _work/revision35/study0/14-study-{11,16,39}.png
-- 수정 후 이미지 · _work/revision35/door2/14-study-{11,16,39}.png, 15-store.png, 16-study-{closed,room}.png
+- 수정 후 이미지 · _work/revision35/site3/14-study-{11,16,39}.png, 15-store.png, 16-study-{closed,room}.png, 23-overlook.png
 - 테스트 영상 · 미촬영
 - 남은 문제 · 동원식당 실제 시점과 실측 평면 미확보. 기존 고정 문짝은 안쪽에 남아 있다.
 - 추가 자료 · 한국민족문화대백과사전 암서재 항목, 실측 도면 미확보
@@ -143,14 +143,14 @@
 - 슬라이드 · 11~15 · image21.png, image22.png, image23.png, image24.png, image25.JPG, image26.JPG, image27.JPG, image28.JPG, image29.JPG, image30.JPG, image31.JPG, image32.JPG, image33.JPG, image34.JPG, image35.JPG, image36.JPG, image37.JPG, image39.JPG, image40.JPG, image41.JPG, image42.JPG
 - 요구 요약 · 현재 채운암은 실제 건축물에 비해 매우 투박하며 건물과 시설물이 누락되어 있다. 프레젠테이션에 포함된 사진과 위성사진을 모두 참고한다.
 - 원인 · 기존 대웅전 앞에 사진의 석탑이 빠져 있었다.
-- 변경 · 석탑의 사방 계단과 난간, 상륜부, 대웅전 정면 채색 서까래, 공포 장식과 목탁을 제작했다.
-- 파일 · tools/unity/chaeun.py, heritage_mesh.py, Resources/Chaeun.valleymesh, ValleyWorld.cs, ValleyStrategicSmoke.cs
-- 시험 · hall1 Unity 검사 42건 통과. 탑 꼭대기 충돌, 처마 메시 로딩, 진입로와 암서재 회귀 검사.
-- 수정 전 이미지 · _work/revision35/road0/15-court.png
-- 수정 후 이미지 · _work/revision35/hall1/15-court.png, 17-pagoda.png, 18-hall.png
+- 변경 · 석탑, 처마와 목탁에 이어 대웅전 삼존과 광배, 삼성각과 석축 계단, 화양동2길 굽이와 난간, 능운대 암반, 펜션 두 동의 외관과 마당을 추가했다.
+- 파일 · tools/unity/{chaeun,heritage_mesh,hwayang_sites}.py, Resources/{Chaeun,HwayangSites}.valleymesh, ValleyWorld.cs, ValleyTreeGrounding.cs, ValleyStrategicSmoke.cs
+- 시험 · site3 Unity 49건 통과. 도로 432지점, 굽이와 마당 왕복, 삼성각 계단 오르기 확인.
+- 수정 전 이미지 · _work/revision35/road0/15-court.png, site0/19~24
+- 수정 후 이미지 · _work/revision35/site3/15-court.png, 17~26 및 compare-sites.html
 - 테스트 영상 · 미촬영
-- 남은 문제 · 대웅전 실내와 불상, 측면과 후면, 삼성각, 석축, 화양동2길과 능운대 일대. 현판은 기존 한글로 유지.
-- 추가 자료 · PPT 13번 image25~28, 충북 아키비움
+- 남은 문제 · 대웅전 측후면과 내부 채색, 삼성각 내부, 마당 주변 사면, 펜션 객실, 실제 지형 및 차량 통행 대조. 한글 현판 유지.
+- 추가 자료 · PPT 11~15, 충북 아키비움, 한국민족문화대백과사전, 괴산군, 능운대펜션 안내
 
 ## 11. ABC 구역의 건물 밀집지역 재구축
 

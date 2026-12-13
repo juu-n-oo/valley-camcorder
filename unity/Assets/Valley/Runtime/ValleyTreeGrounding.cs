@@ -62,7 +62,7 @@ namespace ValleyCamcorder
                 if(float.IsInfinity(correction)||Mathf.Abs(correction)<.025f)correction=0;
                 var key=Cell(root);
                 if(!moved.TryGetValue(key,out var trunks))moved.Add(key,trunks=new List<Trunk>());
-                trunks.Add(new Trunk(tree,correction,ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree)));
+                trunks.Add(new Trunk(tree,correction,world.InSite(tree)||ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree)));
                 tree.y+=correction;
             }
             if(!physicsRoot)return;
@@ -132,7 +132,7 @@ namespace ValleyCamcorder
             var tiles=new Dictionary<Vector2Int,List<ValleyManifest.Tree>>();
             void Collect(ValleyManifest.Tree tree)
             {
-                if(covered.Contains(tree)||ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree))return;
+                if(covered.Contains(tree)||world.InSite(tree)||ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree))return;
                 var key=new Vector2Int(Mathf.FloorToInt(tree.x/36),Mathf.FloorToInt(-tree.z/36));
                 if(!tiles.TryGetValue(key,out var group))tiles.Add(key,group=new());
                 group.Add(tree);

@@ -217,9 +217,69 @@ namespace ValleyCamcorder
             OuterTrees=trees;
             ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
             ValleyTreeGrounding.Align(this,carvedTerrain);
+            Map.forestTrees=Array.FindAll(Map.forestTrees,t=>!InSite(t));
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
             PrepareAmseojae();
             PrepareCourtyard();
+        }
+
+        static readonly Vector3 LodgeAt=new(-366,8.22f,-551.3f);
+        static readonly Vector3 ShrineAt=new(-130,8.97f,-488.1f);
+        internal static readonly Vector3[] Bend={
+            new(-373.32f,8.39f,-539.88f),new(-378,8.18f,-541.57f),new(-381,7.95f,-541.7f),
+            new(-384,7.76f,-540.3f),new(-386,7.57f,-537),new(-387,7.28f,-531),
+            new(-388,6.76f,-517),new(-388,6.16f,-505),new(-387,5.86f,-497),new(-385,5.57f,-486.7f)
+        };
+
+        internal bool InSite(ValleyManifest.Tree tree)
+        {
+            var p=new Vector3(tree.x,0,-tree.z);
+            if(Mathf.Abs(p.x-ShrineAt.x)<5 && Mathf.Abs(p.z-ShrineAt.z)<5)return true;
+            if(p.x< -140 && p.x> -148 && Mathf.Abs(p.z-ShrineAt.z)<1.7f)return true;
+            if(new Vector2(p.x+401,p.z+522).sqrMagnitude<39)return true;
+            if(p.x< -394 || p.x> -350 || p.z> -481 || p.z< -560)return false;
+            if(Mathf.Abs(p.x-LodgeAt.x)<14.8f && Mathf.Abs(p.z-LodgeAt.z)<7.7f)return true;
+            for(int j=1;j<Bend.Length;j++)
+            {
+                var a=Bend[j-1];var d=Bend[j]-a;
+                a.y=d.y=0;
+                var delta=p-a;
+                if((delta-d*Mathf.Clamp01(Vector3.Dot(delta,d)/d.sqrMagnitude)).sqrMagnitude<12)return true;
+            }
+            return false;
+        }
+
+        void PrepareSites(Transform buildings,Material material,Vector3 hall,Quaternion orientation)
+        {
+            var meshes=Resources.LoadAll<Mesh>("HwayangSites");
+            GameObject Place(int id,string label,Vector3 at,Quaternion turn,bool solid)
+            {
+                var mesh=Array.Find(meshes,m=>m.name==$"ValleyMesh-{id}-0");
+                if(!mesh)return null;
+                var obj=new GameObject(label);
+                obj.transform.SetParent(buildings,false);
+                obj.transform.SetPositionAndRotation(at,turn);
+                obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+                obj.AddComponent<MeshRenderer>().sharedMaterial=material;
+                if(solid)
+                {
+                    obj.AddComponent<MeshCollider>().sharedMesh=mesh;
+                    obj.AddComponent<ValleySurface>().bank="outdoorStone";
+                }
+                return obj;
+            }
+            if(Place(0,"Chaeun altar",hall,orientation,false))
+            {
+                var old=Array.Find(buildings.GetComponentsInChildren<MeshFilter>(),
+                    f=>f.sharedMesh && f.sharedMesh.name=="ValleyMesh-5207-15");
+                if(old)old.GetComponent<MeshRenderer>().enabled=false;
+            }
+            Place(1,"Samseonggak",ShrineAt,Quaternion.Euler(0,90,0),true);
+            Place(2,"Hwayangdong 2 gil",Vector3.zero,Quaternion.identity,true);
+            Place(3,"Neungundae lodge",LodgeAt,Quaternion.Euler(0,180,0),true);
+            Place(5,"Neungundae ledge",new Vector3(-401,0,-522),Quaternion.identity,true);
+            var study=Array.Find(Map.landmarks,l=>l.id=="amseojae");
+            if(study!=null)Place(4,"Amseojae plinth",ValleyManifest.Point(study.at),ValleyManifest.Turn(study.yaw),true);
         }
 
         void PrepareCourtyard()
@@ -242,6 +302,7 @@ namespace ValleyCamcorder
             tower.AddComponent<MeshRenderer>().sharedMaterial=material.GetComponent<MeshRenderer>().sharedMaterial;
             tower.AddComponent<MeshCollider>().sharedMesh=mesh;
             tower.AddComponent<ValleySurface>().bank="outdoorStone";
+            PrepareSites(buildings,material.GetComponent<MeshRenderer>().sharedMaterial,ValleyManifest.Point(hall.at),rotation);
             if(!trim)return;
             var eaves=new GameObject("Chaeun painted eaves");
             eaves.transform.SetParent(buildings,false);
