@@ -170,6 +170,36 @@ namespace ValleyCamcorder
                     plants.Add(Matrix4x4.TRS(hit.point-hit.normal*.018f,rotation,Vector3.one*scale));
                 }
             }
+            // Low shrubs follow the new slopes, grouped around hollows and rock margins.
+            if(shrubMesh)
+            {
+                var shrubs=new List<Matrix4x4>();
+                for(int i=0;i<370;i++)
+                {
+                    float Next()=>(float)random.NextDouble();
+                    float x=-325+Next()*129;
+                    float z=i%3==0?-494+Next()*17:-554+(x+286)*.23f+Next()*16;
+                    for(int j=0;j<8;j++)
+                    {
+                        var origin=new Vector3(x+Next()*6-3,44,z+Next()*5-2.5f);
+                        if(!Physics.Raycast(origin,Vector3.down,out var hit,36,Physics.DefaultRaycastLayers,
+                            QueryTriggerInteraction.Ignore)||!hit.transform.IsChildOf(terrain)||
+                            hit.normal.y>.972f||hit.normal.y<.57f||hit.point.y<9)continue;
+                        float span=.55f+Next()*1.62f;
+                        shrubs.Add(Matrix4x4.TRS(hit.point+Vector3.up*(span*.12f),
+                            Quaternion.Euler(0,Next()*360,0),new Vector3(span,span*.77f,span*.9f)));
+                    }
+                }
+                if(shrubs.Count>0)
+                {
+                    var bounds=new Bounds(shrubs[0].GetColumn(3),Vector3.zero);
+                    foreach(var shrub in shrubs)bounds.Encapsulate((Vector3)shrub.GetColumn(3));
+                    bounds.Expand(5);
+                    shrubBounds.Add(bounds);
+                    shrubTiles.Add(shrubs.ToArray());
+                    Debug.Log($"Chaeun slope shrubs: {shrubs.Count}");
+                }
+            }
             foreach(var plants in cells.Values)
             {
                 var bounds=new Bounds(plants[0].GetColumn(3),Vector3.zero);

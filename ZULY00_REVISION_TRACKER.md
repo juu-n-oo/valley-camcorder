@@ -128,13 +128,13 @@
 - 슬라이드 · 10~10 · image19.png, image20.png
 - 요구 요약 · 채운암 진입로에 거대한 수직 흙벽처럼 보이는 부자연스러운 지형이 존재한다. 이러한 지형이 실제 참고 자료와 일치하는지 확인한다.
 - 원인 · 도로를 따라 잘린 33×33 격자에서 인접 정점 고도차 최대 23.26m 확인.
-- 변경 · 타일 경계를 공유하는 경사 제한을 적용하고 충돌면과 수목 높이를 동기화했다.
-- 파일 · ValleyMeasuredRelief.cs, ValleyWorld.cs, ValleyStrategicSmoke.cs
-- 시험 · road2 검사 32건 통과. 변경 타일 15개 충돌 일치.
+- 변경 · 타일 연결 경사 완화, 충돌과 수목 높이 보정, 사면 암석 159개와 관목 1,102개 추가
+- 파일 · ValleyMeasuredRelief.cs, ValleyWorld.cs, ValleyRockAudit.cs, ValleyForest.cs, ValleyStrategicSmoke.cs
+- 시험 · slope3 41건 통과. 신규 암석 정점의 도로 및 숲길 구역 침범 0건.
 - 수정 전 이미지 · _work/revision35/road0/15-road-south.png, 15-road-north.png
-- 수정 후 이미지 · _work/revision35/road2/15-road-south.png, 15-road-north.png
+- 수정 후 이미지 · _work/revision35/slope3/15-road-south.png, 15-road-north.png
 - 테스트 영상 · 미촬영
-- 남은 문제 · 관목과 노출 암석, 침식과 뿌리 묘사 보강
+- 남은 문제 · 뿌리, 덩굴, 침식 표현과 실제 도로 주행 검토
 - 추가 자료 · PPT 10, 13~15번과 괴산군 자료. 지형 단면 실측 자료 없음
 
 ## 10. 채운암, 화양동2길 및 능운대 일대 전면 재제작

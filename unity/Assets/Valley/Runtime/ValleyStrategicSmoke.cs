@@ -9,6 +9,7 @@ namespace ValleyCamcorder
 {
     public sealed class ValleyStrategicSmoke : MonoBehaviour
     {
+        [Serializable] sealed class RoadData { public ValleyLocation places; }
         string folder;
         readonly List<string> checks=new();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -418,6 +419,16 @@ namespace ValleyCamcorder
                 if(!Assert(graded>0 && steepest<1.05f && groundContacts==graded,
                     $"Chaeun terrain {graded} tiles, {groundContacts} colliders, max axial grade {steepest:F3}"))return false;
                 var rocks=ValleyRockAudit.Inspect(player.world.transform.Find("Forest and riverbanks"),terrain);
+                var slope=player.world.transform.Find("Forest and riverbanks/Chaeun slope granite");
+                var slopeStones=rocks.FindAll(s=>slope && s.filter.transform==slope);
+                if(!Assert(slopeStones.Count>30 && slopeStones.TrueForAll(s=>s.supported && s.habitat==-2)
+                    && slope.GetComponent<MeshCollider>().sharedMesh==slope.GetComponent<MeshFilter>().sharedMesh,
+                    $"Chaeun slope rock contacts {slopeStones.Count}"))return false;
+                var trailLocations=JsonUtility.FromJson<RoadData>(Resources.Load<TextAsset>("ValleyMap/Fixtures").text).places;
+                int intrusions=0;
+                foreach(var point in slope.GetComponent<MeshFilter>().sharedMesh.vertices)
+                    if(trailLocations.At(slope.TransformPoint(point)) is "CHAEUNAM ROAD" or "FOREST TRAIL")intrusions++;
+                if(!Assert(intrusions==0,$"Chaeun rock vertices inside road or trail {intrusions}"))return false;
                 var pavilion=Array.Find(map.landmarks,l=>l.id=="amseojae");
                 var anchor=ValleyManifest.Point(pavilion.at);
                 var focus=anchor+new Vector3(-48,-anchor.y,-3);

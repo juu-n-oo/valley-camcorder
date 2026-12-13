@@ -266,41 +266,69 @@ namespace ValleyCamcorder
                     var at=new Vector3(x+Rand()*5-2.5f,0,-z+Rand()*4-2);
                     if(!ground.Sample(at,out float y)||y<-.44f||y>.31f||!map.RiverAbove(at-Vector3.up))continue;
                     if(positions.Exists(v=>new Vector2(v.x-at.x,v.z-at.z).sqrMagnitude<Mathf.Pow((span+v.y)*.48f,2)))continue;
-                    var shape=shapes[random.Next(shapes.Count)];
-                    var size=shape.bounds.size;
-                    float scale=span/Mathf.Max(size.x,size.z);
-                    var rotation=Quaternion.Euler(0,360*Rand(),0);
-                    at.y=y+size.y*scale*.17f;
-                    if(!sourceUV.TryGetValue(shape.filter,out var originalUV))
-                        sourceUV[shape.filter]=originalUV=shape.filter.sharedMesh.uv;
-                    int first=vertices.Count;
-                    for(int i=0;i<shape.points.Length;i++)
-                    {
-                        var point=at+rotation*((shape.points[i]-shape.bounds.center)*scale);
-                        vertices.Add(parent.InverseTransformPoint(point));
-                        tags.Add(new Vector2(2,map.WaterLevel(at)));
-                        uv.Add(originalUV[shape.first+i]);
-                    }
-                    foreach(int i in shape.indices)indices.Add(first+i);
-                    positions.Add(new Vector3(at.x,span,at.z));
+                    Place(at,y,span,false);
                 }
             }
-            if(vertices.Count==0)return;
-            var mesh=new Mesh{name="Geumsadam shoal granite-2"};
-            mesh.SetVertices(vertices);
-            mesh.SetTriangles(indices,0);
-            mesh.SetUVs(0,uv);
-            mesh.SetUVs(1,tags);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            owned.Add(mesh);
-            var obj=new GameObject("Geumsadam shoal granite");
-            obj.transform.SetParent(parent,false);
-            obj.AddComponent<MeshFilter>().sharedMesh=mesh;
-            obj.AddComponent<MeshRenderer>().sharedMaterial=shapes[0].filter.GetComponent<MeshRenderer>().sharedMaterial;
-            obj.AddComponent<MeshCollider>().sharedMesh=mesh;
-            obj.AddComponent<ValleySurface>().bank="outdoorStone";
-            Debug.Log($"Geumsadam shoal rocks: {positions.Count}");
+            Bake("Geumsadam shoal granite");
+            vertices.Clear();indices.Clear();positions.Clear();tags.Clear();uv.Clear();
+            // Sample exposed shoulders only. The flat road and forest path stay clear.
+            for(int group=0;group<125;group++)
+            {
+                float x=-322+Rand()*122;
+                float z=group%3==0 ? -490+Rand()*9 : -552+(x+286)*.23f+Rand()*9;
+                for(int k=0;k<6;k++)
+                {
+                    float span=k==0?1.4f+Rand()*3.5f:.24f+Rand()*1.13f;
+                    var at=new Vector3(x+Rand()*6-3,18,z+Rand()*6-3);
+                    if(!ground.Sample(at,out float y)||y<9||
+                        !ground.Sample(at+Vector3.forward,out float other)||Mathf.Abs(y-other)<.38f)continue;
+                    if(positions.Exists(v=>new Vector2(v.x-at.x,v.z-at.z).sqrMagnitude<Mathf.Pow((span+v.y)*.39f,2)))continue;
+                    Place(at,y,span,true);
+                }
+            }
+            Bake("Chaeun slope granite");
+
+            void Place(Vector3 at,float y,float span,bool slope)
+            {
+                var shape=shapes[random.Next(shapes.Count)];
+                var size=shape.bounds.size;
+                float scale=span/Mathf.Max(size.x,size.z);
+                var rotation=Quaternion.Euler(0,360*Rand(),0);
+                at.y=y+size.y*scale*(slope?.04f:.17f);
+                if(!sourceUV.TryGetValue(shape.filter,out var originalUV))
+                    sourceUV[shape.filter]=originalUV=shape.filter.sharedMesh.uv;
+                int first=vertices.Count;
+                for(int i=0;i<shape.points.Length;i++)
+                {
+                    var point=at+rotation*((shape.points[i]-shape.bounds.center)*scale);
+                    vertices.Add(parent.InverseTransformPoint(point));
+                    tags.Add(new Vector2(slope?-2:2,map.WaterLevel(at)));
+                    uv.Add(originalUV[shape.first+i]);
+                }
+                foreach(int i in shape.indices)indices.Add(first+i);
+                positions.Add(new Vector3(at.x,span,at.z));
+            }
+
+            void Bake(string label)
+            {
+                if(vertices.Count==0)return;
+                var mesh=new Mesh{name=label+"-2"};
+                if(vertices.Count>65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(vertices);
+                mesh.SetTriangles(indices,0);
+                mesh.SetUVs(0,uv);
+                mesh.SetUVs(1,tags);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                owned.Add(mesh);
+                var obj=new GameObject(label);
+                obj.transform.SetParent(parent,false);
+                obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+                obj.AddComponent<MeshRenderer>().sharedMaterial=shapes[0].filter.GetComponent<MeshRenderer>().sharedMaterial;
+                obj.AddComponent<MeshCollider>().sharedMesh=mesh;
+                obj.AddComponent<ValleySurface>().bank="outdoorStone";
+                Debug.Log($"{label}: {positions.Count}");
+            }
         }
 
         static bool Touches(Stone probe,Stone target)
