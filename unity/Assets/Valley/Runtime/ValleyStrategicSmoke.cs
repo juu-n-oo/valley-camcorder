@@ -87,7 +87,16 @@ namespace ValleyCamcorder
             player.Warp(new Vector3(-137.95f,6.86f,-488.1f),90);
             for(int j=0;j<14;j++)
                 if(!Reach(new Vector3(-137.12f+.29f*j,6.89f+.16f*j,-488.1f)))return false;
-            return Reach(new Vector3(-132.68f,8.97f,-488.1f));
+            if(!Reach(new Vector3(-132.68f,8.97f,-488.1f)))return false;
+            if(!Reach(new Vector3(-130.45f,9.04f,-488.1f)) ||
+               !Reach(new Vector3(-132.7f,8.97f,-488.1f)))return false;
+            foreach(float x in new[]{-372.6f,-359f})
+            {
+                player.Warp(new Vector3(x,8.29f,-544.93f),180);
+                if(!Reach(new Vector3(x,8.41f,-551.28f)) ||
+                   !Reach(new Vector3(x,8.22f,-544.93f)))return false;
+            }
+            return true;
         }
 
         IEnumerator Run()
@@ -201,7 +210,7 @@ namespace ValleyCamcorder
                     $"Blender far canopy and {forest.ReplacedShrubCards} rounded shrub replacements are active"))yield break;
                 if(!Assert(WalkPastCanopy(player,forest),"Player walked a continuous ground route through both canopy distance bands"))yield break;
             }
-            if(!Assert(TraverseSites(player),"Hwayangdong road and lodge round trip and upper terrace ascent"))yield break;
+            if(!Assert(TraverseSites(player),"Road and yard round trip, upper stairs, shrine and both lodge interiors"))yield break;
             var study=player.world.transform.Find("Roads, buildings and structures/Amseojae");
             var screens=study.GetComponentsInChildren<ValleyFixture>();
             player.Warp(study.TransformPoint(0,-.28f,-3.65f),study.eulerAngles.y);
@@ -270,7 +279,114 @@ namespace ValleyCamcorder
                 yield return BenchmarkPresets(player,forest);
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-summer-film")>=0)
                 yield return CaptureSummerFilm(player);
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--valley-bend-ride")>=0)
+            {
+                yield return RideBend(player);
+                if(!ridePassed)yield break;
+            }
             Exit(0);
+        }
+
+        // Static Starex model, body dimensions from starex-models.js and axle anchors from starex-datums23.json.
+        bool VanClearance(MeshCollider road)
+        {
+            var path=ValleyWorld.Bend;
+            int poses=0,contacts=0,blocked=0;
+            for(int j=1;j<path.Length;j++)
+            {
+                var a=path[j-1];
+                var b=path[j];
+                int n=Mathf.CeilToInt(Vector3.Distance(a,b)/.25f);
+                for(int k=0;k<n;k++)
+                {
+                    var p=Vector3.Lerp(a,b,(k+.5f)/n);
+                    if(Vector3.Distance(p,path[0])<2.4f || Vector3.Distance(p,path[^1])<2.4f)continue;
+                    var rotation=Quaternion.LookRotation(b-a);
+                    poses++;
+                    foreach(float x in new[]{-.81f,.81f})
+                    foreach(float z in new[]{-1.465f,1.345f})
+                    {
+                        var tire=p+rotation*new Vector3(x,0,z);
+                        if(road.Raycast(new Ray(tire+Vector3.up,Vector3.down),out var hit,2)
+                            && Mathf.Abs(tire.y-hit.point.y)<.18f)contacts++;
+                    }
+                    if(Physics.CheckBox(p+rotation*Vector3.up*1.1175f,new Vector3(.91f,.8675f,2.355f),
+                        rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    {
+                        if(blocked==0)
+                            foreach(var item in Physics.OverlapBox(p+rotation*Vector3.up*1.1175f,
+                                new Vector3(.91f,.8675f,2.355f),rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                                Debug.LogWarning($"First van obstruction {p}: {item.name}");
+                        blocked++;
+                    }
+                }
+            }
+            return Assert(poses>200 && contacts==poses*4 && blocked==0,
+                $"Starex clearance {poses} poses, {contacts}/{poses*4} tire points, {blocked} blocked");
+        }
+
+        // Follow the bend through steering and pedal inputs, without correcting the pose en route.
+        bool ridePassed;
+        IEnumerator RideBend(ValleyPlayer player)
+        {
+            var path=(Vector3[])ValleyWorld.Bend.Clone();
+            var bike=FindAnyObjectByType<ValleyBicycle>();
+            if(!Assert(bike && bike.CanRide,"Scene bicycle ready for Hwayangdong"))yield break;
+            player.enabled=false;
+            Time.timeScale=3;
+            var tick=new WaitForFixedUpdate();
+            var trace=new List<string>{"tick,x,y,z,speed,contact"};
+            for(int direction=0;direction<2;direction++)
+            {
+                if(direction==1)Array.Reverse(path);
+                var heading=(path[1]-path[0]).normalized;
+                bike.StopControls();
+                bike.Body.interpolation=RigidbodyInterpolation.None;
+                bike.transform.SetPositionAndRotation(path[0]+Vector3.up*.08f,Quaternion.LookRotation(-heading));
+                bike.Body.position=path[0]+Vector3.up*.08f;
+                bike.Body.rotation=Quaternion.LookRotation(-heading);
+                bike.Body.linearVelocity=bike.Body.angularVelocity=Vector3.zero;
+                Physics.SyncTransforms();
+                bike.Body.WakeUp();
+                if(direction==0)
+                {
+                    yield return tick;
+                    player.PlayTape(false);
+                    player.Warp(bike.transform.position+bike.Right*.78f,Quaternion.LookRotation(heading).eulerAngles.y,0);
+                    player.Step(.02f,default);
+                    player.Step(.02f,new ValleyPlayer.Controls{range=true});
+                }
+                if(!Assert(player.Bicycle==bike,$"Rider mounted at {bike.transform.position}"))yield break;
+                int target=1,ground=0,total=0;
+                float peak=0;
+                for(int i=0;i<2400;i++)
+                {
+                    yield return tick;
+                    if(!player.Bicycle)break;
+                    var at=bike.Body.position;
+                    var delta=path[target]-at;
+                    delta.y=0;
+                    if(delta.magnitude<(target==path.Length-1?1.2f:1.65f))
+                    {
+                        if(++target==path.Length)break;
+                        delta=path[target]-at;
+                    }
+                    var turn=Mathf.Clamp(Vector3.SignedAngle(bike.Forward,delta,Vector3.up)/27,-1,1);
+                    float speed=bike.Speed;
+                    peak=Mathf.Max(peak,speed);
+                    int contact=(bike.wheels[0].isGrounded?1:0)+(bike.wheels[1].isGrounded?1:0);
+                    if(bike.Ready){total++;if(contact==2)ground++;}
+                    if(i%10==0)trace.Add(FormattableString.Invariant($"{i},{at.x:F3},{at.y:F3},{at.z:F3},{speed:F2},{contact}"));
+                    player.Step(Time.fixedDeltaTime,new ValleyPlayer.Controls{move=new Vector2(turn,speed<3?1:speed>4?-1:0)});
+                }
+                File.WriteAllLines(Path.Combine(folder,"bend-"+direction+".csv"),trace);
+                trace.RemoveRange(1,trace.Count-1);
+                if(!Assert(target==path.Length && total>0 && ground>.85f*total,
+                    $"Bike {direction} reached {target}/{path.Length}, two wheels {ground}/{total}, peak {peak:F2} m/s, end {bike.Body.position}"))yield break;
+
+            }
+            Time.timeScale=1;
+            ridePassed=true;
         }
 
         IEnumerator BenchmarkPresets(ValleyPlayer player,ValleyForest forest)
@@ -442,6 +558,11 @@ namespace ValleyCamcorder
                 SiteView("21-road",new Vector3(-332,13,-531),new Vector3(-358,10,-534));
                 SiteView("22-lodge",new Vector3(-364,16,-517),new Vector3(-368,6,-538));
                 SiteView("25-ledge",new Vector3(-418,5,-512),new Vector3(-401,5,-522));
+                SiteView("27-sanctuary",new Vector3(-131.58f,10.26f,-488.1f),new Vector3(-128.5f,10.21f,-488.1f));
+                SiteView("28-orange",new Vector3(-373.34f,9.87f,-548.07f),new Vector3(-371.8f,9.57f,-553.6f));
+                SiteView("29-green",new Vector3(-355.6f,9.87f,-548.77f),new Vector3(-360.55f,9.41f,-552.25f));
+                SiteView("31-veranda",new Vector3(-359,9.78f,-552),new Vector3(-361,9.48f,-547));
+                SiteView("30-bank",new Vector3(-396,6,-509),new Vector3(-386,4,-511));
                 SiteView("26-lodge",new Vector3(-370,10,-537),new Vector3(-368,10,-552));
                 SiteView("23-overlook",new Vector3(-157,5,-315),new Vector3(-112,4,-351));
                 SiteView("24-junction",new Vector3(-346,93,-530),new Vector3(-366,6,-530));
@@ -462,6 +583,26 @@ namespace ValleyCamcorder
                             samples++;
                         }
                 }
+                int roofHits=0;
+                foreach(var center in new[]{new Vector3(-130,8.97f,-488.1f),
+                    new Vector3(-372.6f,8.22f,-551.3f),new Vector3(-359,8.22f,-551.3f)})
+                {
+                    bool shrineRoof=center.x> -200;
+                    var building=structures.Find(shrineRoof?"Samseonggak":"Neungundae lodge");
+                    var roof=building.GetComponent<MeshCollider>();
+                    for(int u=-2;u<=2;u++)
+                    for(int v=-2;v<=2;v++)
+                    {
+                        var at=center+building.rotation*new Vector3(u*.91f,7,v*.69f+.08f);
+                        bool touched=roof.Raycast(new Ray(at,Vector3.down),out var tile,5);
+                        if(touched && tile.point.y>center.y+2.48f && tile.normal.y>.5f)roofHits++;
+                        else Debug.LogWarning($"Roof probe {building.name} {u},{v}: hit {touched} height {tile.point.y-center.y} normal {tile.normal}");
+                    }
+                }
+                if(!Assert(structures.Find("Samseonggak tile ridges") &&
+                    structures.Find("Hwayangdong bank foliage"),"Decorative tiles and bank foliage loaded"))return false;
+                if(!VanClearance(bend))return false;
+                if(!Assert(roofHits==75,$"Shrine and lodge roof contacts {roofHits}/75"))return false;
                 if(!Assert(samples>=425 && largest<.24f,$"Road deck samples {samples}/432, max deviation {largest:F3}"))return false;
                 foreach(var label in new[]{"Samseonggak","Neungundae lodge","Amseojae plinth","Neungundae ledge","Chaeun altar"})
                 {

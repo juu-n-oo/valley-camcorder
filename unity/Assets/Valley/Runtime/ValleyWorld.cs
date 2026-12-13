@@ -275,7 +275,9 @@ namespace ValleyCamcorder
                 if(old)old.GetComponent<MeshRenderer>().enabled=false;
             }
             Place(1,"Samseonggak",ShrineAt,Quaternion.Euler(0,90,0),true);
+            Place(6,"Samseonggak tile ridges",ShrineAt,Quaternion.Euler(0,90,0),false);
             Place(2,"Hwayangdong 2 gil",Vector3.zero,Quaternion.identity,true);
+            Place(7,"Hwayangdong bank foliage",Vector3.zero,Quaternion.identity,false);
             Place(3,"Neungundae lodge",LodgeAt,Quaternion.Euler(0,180,0),true);
             Place(5,"Neungundae ledge",new Vector3(-401,0,-522),Quaternion.identity,true);
             var study=Array.Find(Map.landmarks,l=>l.id=="amseojae");

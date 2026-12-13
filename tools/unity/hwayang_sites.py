@@ -95,7 +95,8 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(6)
+begin(8)
+ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
 for x in (-.53,.53):
@@ -110,6 +111,15 @@ for x in (-.94,0,.94):
             return (x+r*cos(j*tau/28),2.35,h+r*sin(j*tau/28))
         beam(rim(i),rim(i+1),.016,gold)
     beam((x,2.36,h),(x,2.405,h),r,pine,28)
+# Hanging lotus lamps beyond the two outer statues.
+for s in (-1,1):
+    x=s*1.517
+    beam((x,1.412,2.136),(x,1.412,2.76),.012,bronze)
+    for j in range(10):
+        a=tau*j/10
+        oval(x+.129*cos(a),1.412+.129*sin(a),2.067,.067,.067,.114,(173,64,54),8)
+    beam((x,1.412,1.978),(x,1.412,2.153),.087,gold,12)
+    beam((x,1.412,1.853),(x,1.412,1.978),.017,honey)
 finish(0,'Chaeun altar triad')
 
 def masonry(x,y,z,w,d,h):
@@ -152,13 +162,66 @@ for i in range(14):
     for s in (-1,1):
         masonry(s*1.03,-7.12+i*.29,top-.55,.25,.31,.69)
 box(0,-3.39,-.36,1.96,.4,.72,(127,122,106))
-box(0,0,1.19,5.85,3.68,2.38,(113,48,36))
+# Open central bay, solid side bays and rear wall.
+for s in (-1,1):
+    box(s*2.855,0,1.19,.14,3.68,2.38,coral)
+    box(s*1.92,-1.775,1.19,2.01,.13,2.38,coral)
+    box(s*.881,-1.8,1.02,.113,.15,2.04,wood)
+    # folded leaves along the reveals
+    box(s*.874,-1.401,1.01,.078,.748,1.87,jade)
+    for k in range(7):
+        box(s*.826,-1.69+.094*k,1.19,.024,.032,1.25,ivory)
+box(0,1.77,1.19,5.85,.14,2.38,coral)
+box(0,-1.78,2.16,2.04,.14,.44,wood)
+box(0,0,2.36,5.85,3.68,.11,wood)
+for i in range(21):
+    box((i-10)*.268,0,.032,.265,3.68,.064,(116+i%3*5,77,48))
+for i in range(7):
+    box((i-3)*.81,0,2.24,.107,3.54,.14,pine)
+box(0,1.19,.353,4.96,.79,.6,coral)
+box(0,1.19,.674,5.03,.89,.083,wood)
+for i in range(9):
+    x=(i-4)*.522
+    box(x,.781,.374,.469,.032,.368,pine)
+    oval(x,.752,.374,.131,.028,.097,honey,10)
+# Stylised landscape panels with gold borders, three different motifs.
+for i in (-1,0,1):
+    x=i*1.61
+    box(x,1.64,1.49,1.49,.073,1.45,honey)
+    box(x,1.59,1.49,1.42,.04,1.38,(25,51,66) if not i else pine)
+    for k in range(5):
+        u=x-.53+k*.259
+        oval(u,1.55,1.08,.16,.025,.14+.21*abs(k-2),(44,103,89),9)
+    for k in range(7):
+        u=x+(k-3)*.181
+        h=1.984+.084*sin(k*1.42+i)
+        oval(u,1.543,h,.039 if not i else .077,.023,.038,gold if not i else ivory,8)
+    oval(x,1.509,1.57,.251,.03,.281,gold,16)
+    oval(x,1.465,1.57,.212,.024,.235,jade,16)
+    oval(x,1.416,1.353,.289,.04,.284,coral,12)
+    oval(x,1.37,1.594,.105,.035,.131,honey,12)
+    oval(x,1.354,1.695,.117,.041,.051,ivory if i else black,10)
+    for s in (-1,1):
+        oval(x+s*.131,1.352,1.142,.241,.038,.098,honey,12)
+        oval(x+s*.04,1.376,1.612,.017,.016,.009,ink,6)
+        beam((x+s*.209,1.34,1.41),(x+s*.064,1.34,1.247),.026,gold)
+    if i:
+        oval(x,1.348,1.464,.073,.027,.092,ivory,9)
+    turned(x,.951,.715,[(0,.09,.09),(.047,.066,.066),(.137,.134,.134)],gold)
+    for s in (-1,1):
+        u=x+s*.51
+        beam((u,.98,.715),(u,.98,.818),.057,bronze)
+        beam((u,.98,.818),(u,.98,1.069),.029,ivory)
+        oval(u,.98,1.104,.024,.024,.049,(255,184,55),8)
+for x in (-1.57,0,1.57):
+    box(x,-.021,.091,.84,.63,.052,(120,55,49))
+
 for x in (-2.88,-.96,.96,2.88):
     beam((x,-1.91,.07),(x,-1.91,2.32),.116,coral,16)
     box(x,-1.91,.106,.3,.32,.21,ivory)
     for j in range(4):
         box(x,-2.03-j*.062,2.015+j*.112,.32+.16*j,.42+.13*j,.108,(jade,pine,coral,pine)[j])
-for x in (-1.92,0,1.92):
+for x in (-1.92,1.92):
     for s in (-1,1):
         a=x+.396*s
         box(a,-1.871,1.055,.779,.067,1.81,jade)
@@ -194,7 +257,7 @@ for s in (-1,1):
             p,q,r,t=roof(i,j),roof(i+1,j),roof(i+1,j+1),roof(i,j+1)
             face((p,q,r,t),tile)
             face([v-V((0,0,.061)) for v in (t,r,q,p)],dark)
-            beam(p,t,.041,(68,71,75),6)
+            ribs.append((p,t))
             if j==0:beam(p,q,.073,dark)
             if i==0:beam(p,t,.108,tile)
     for j in range(7):
@@ -223,8 +286,9 @@ for i,(x,y,z) in enumerate(route):
     dx,dy=nxt[0]-prev[0],nxt[1]-prev[1]
     length=sqrt(dx*dx+dy*dy)
     # positive offset is on the left of the path
+    shoulder=2.68 if 2<=i<=4 else 2.12
     row=[(x-dy*r/length,y+dx*r/length,h) for r,h in
-         ((-8.8,-.1),(-2.12,z-.14),(-1.86,z),(1.86,z),(2.12,z-.14),(8.8,-.1))]
+         ((-8.8,-.1),(-shoulder,z-.14),(-1.86,z),(1.86,z),(shoulder,z-.14),(8.8,-.1))]
     if rows:
         for j,color in enumerate(((87,83,60),(115,105,82),(137,130,114),(115,105,82),(87,83,60))):
             face((rows[-1][j],row[j],row[j+1],rows[-1][j+1]),color)
@@ -288,10 +352,73 @@ finish(2,'Hwayangdong 2 gil bend')
 
 # Riverside lodging. Local -Y faces the road. The courtyard is level with the approach.
 def lodge(x,w,d,h,roof):
-    box(x,0,h/2,w,d,h,(160,149,124))
-    box(x,0,.18,w+.09,d+.09,.36,(99,94,83))
+    plaster=(175,161,133)
+    panel=(109,76,52)
+    white=(191,189,175)
+    box(x,0,.088,w,d,.176,panel)
+    box(x,0,h-.056,w,d,.112,plaster)
+    for k in range(24):
+        box(x,(k-11.5)*d/24,.184,w,d/24-.004,.018,(154+k%4*4,118+k%4*3,82))
+    for side in (-1,1):
+        box(x+side*(w/2-.074),0,h/2,.148,d,h,plaster)
+        # Sliding front windows open toward the veranda.
+        center=x+side*w*.301
+        fy=-d/2+.063
+        for left,right in ((.85,w*.301-1.08),(w*.301+1.08,w*.5)):
+            box(x+side*(left+right)/2,fy,h/2,right-left,.126,h,plaster)
+        box(center,fy,.399,2.16,.126,.798,plaster)
+        box(center,fy,(h+2.22)/2,2.16,.126,h-2.22,plaster)
+        for z in (.818,2.195):
+            box(center,fy,z,2.24,.24,.083,panel)
+        for offset in (-1.04,0,1.04):
+            box(center+offset,fy,1.505,.074,.21,1.438,panel)
+        box(center+side*.52,fy,1.505,.986,.077,1.297,(80,111,123))
+        for k in range(6):
+            box(center+side*(.832+k*.073),fy+.165+.026*(k%2),1.54,.087,.078,1.62,
+                (156+k%2*14,132,93))
+        box(center,fy+.143,2.37,2.51,.098,.08,panel)
+        box(x+side*.837,-d/2+.05,1.24,.085,.21,2.48,wood)
+        # Papered sleeping nook and inner trim
+        if side>0:box(x+side*2.46,1.99,h/2,.15,2.83,h,plaster)
+        if side>0:box(x+side*2.46,.575,1.28,.18,.15,2.56,panel)
+    box(x,-d/2+.063,(h+2.48)/2,1.7,.126,h-2.48,panel)
+    box(x,d/2-.068,h/2,w,.136,h,plaster)
+    # Open kitchenette, steel sink, cooktop, refrigerator and upper cupboards.
+    for k in range(5):
+        cx=x-4.61+k*.726
+        box(cx,d/2-.512,.614,.712,.714,.84,panel)
+        box(cx,d/2-.88,.626,.679,.027,.757,white)
+        box(cx,d/2-.906,.876,.234,.045,.037,dark)
+        box(cx,d/2-.364,2.241,.709,.421,.68,white)
+        box(cx,d/2-.591,2.023,.133,.034,.029,dark)
+    box(x-3.16,d/2-.52,1.067,3.7,.78,.082,(125,125,116))
+    box(x-3.6,d/2-.56,1.113,.754,.48,.018,(74,92,99))
+    beam((x-3.6,d/2-.268,1.1),(x-3.6,d/2-.268,1.45),.029,white)
+    beam((x-3.6,d/2-.268,1.45),(x-3.6,d/2-.51,1.45),.029,white)
+    box(x-2.18,d/2-.55,1.112,.84,.53,.015,black)
+    for side in (-1,1):
+        beam((x-2.18+.209*side,d/2-.55,1.12),(x-2.18+.209*side,d/2-.55,1.133),.161,(62,63,64),16)
+    box(x-4.584,.816,1.127,.854,.844,1.881,white)
+    box(x-4.584,.383,1.48,.86,.034,.042,black)
+    box(x-4.89,.352,1.272,.046,.071,.845,dark)
+    # Floor seating, television, folded bedding, wall air conditioner
+    box(x+2.27,-.762,.533,1.42,.873,.084,panel)
+    for side in (-1,1):
+        box(x+2.27+side*.594,-.762,.34,.078,.685,.298,panel)
+        box(x+2.27,-.762+side*.836,.239,.654,.598,.089,jade if roof[0]<100 else coral)
+        box(x+3.705+side*.553,1.955,.26,.946,1.894,.133,ivory)
+        box(x+3.705+side*.553,2.57,.401,.64,.421,.15,white)
+        box(x+3.705+side*.553,1.574,.37,.958,1.12,.107,(69,109,124))
+    box(x+.32,d/2-.214,1.53,1.84,.121,1.04,black)
+    box(x+.32,d/2-.289,1.53,1.735,.037,.938,(35,52,65))
+    box(x+.32,d/2-.392,.441,2.21,.54,.485,panel)
+    box(x+.32,d/2-.369,h-.401,1.26,.331,.365,white)
+    box(x+.32,d/2-.542,h-.501,1.13,.034,.072,dark)
+    for u in (-3.38,0,3.38):
+        box(x+u,0,h-.138,1.19,.592,.058,(239,228,186))
     for s in (-1,1):
         for i in range(3):
+            if s<0:continue
             cx=x+(i-1)*w*.301
             y=s*(d/2+.042)
             box(cx,y,1.51,2.16,.093,1.43,dark)
@@ -317,6 +444,7 @@ def lodge(x,w,d,h,roof):
     beam((x-w*.5-.6,0,h+1.63),(x+w*.5+.6,0,h+1.63),.126,roof)
     box(x,-d*.5-1,.07,w+.36,2,.18,wood)
     for i in range(5):
+        if i==2:continue
         box(x+(i-2)*w*.23,-d*.5-1.83,1.4,.119,2.0*.06,2.68,wood)
     box(x,-d*.5-1,2.69,w+.37,2.3,.116,roof)
 
@@ -346,6 +474,15 @@ wall(1.02,2.91,-2.94,-1.27,3)
 for i in range(7):
     for j in range(3):
         masonry(-4.85,-2.43+i*.678,-1.17+j*.32,.49,.69,.32)
+# Edge boards and low open rails on the river-facing end of the maru.
+for i in range(14):
+    box(-4.91+i*.156,.12,-.009,.15,4.48,.026,(117+i%4*5,78,47))
+for i in range(5):
+    y=-1.98+i*.991
+    box(-5.015,y,.252,.088,.088,.548,wood)
+    box(-5.015,y,.547,.115,.115,.062,honey)
+for z in (.155,.471):
+    box(-5.015,0,z,.092,4.04,.076,wood)
 finish(4,'Amseojae dry laid plinth')
 # Prominent bank outcrop above the existing channel and surrounding talus.
 for x,y,w,d,h in [(0,0,4.3,4.7,10.8),(1,4,3.7,3.4,7.2),(-1,-4,3.9,3.7,6.1),
@@ -357,5 +494,47 @@ for i in range(65):
     size=rng.uniform(.29,1.39)
     granite(cos(a)*r,sin(a)*r,-.18,size,size*.88,1.19+size)
 finish(5,'Neungundae granite ledge')
+# Keep narrow decorative ridges and foliage out of walkable collision meshes.
+for p,t in ribs:
+    beam(p,t,.041,(68,71,75),6)
+finish(6,'Roof tile ribs')
+
+# Groundcover rooted in sloping triangle faces, away from the traffic lane.
+leaves=Random(508)
+for j in range(3,len(rows)):
+    for edge,outer in ((1,0),(4,5)):
+        if j<=5 and edge==1:continue
+        a,b,c,d=[V(p) for p in (rows[j-1][edge],rows[j][edge],rows[j][outer],rows[j-1][outer])]
+        for k in range(int((b-a).length*5)):
+            t=leaves.random()
+            depth=leaves.uniform(.035,.62)
+            p=(a.lerp(b,t).lerp(d.lerp(c,t),depth))
+            h=leaves.uniform(.16,.68)
+            for m in range(9):
+                u=tau*m/9
+                base=p-V((0,0,.12))
+                tip=p+V((cos(u)*.54,sin(u)*.54,leaves.uniform(.4,1.13)))*h
+                mid=p.lerp(tip,.59)+V((0,0,h*.25))
+                side=V((-sin(u),cos(u),0))*h*.123
+                color=leaves.choice(((54,79,36),(81,94,41),(48,73,39),(96,107,57)))
+                blade=(base,mid-side,tip,mid+side)
+                face(blade,color)
+                face(blade[::-1],color)
+# Vine clusters descend from the guardrail toe over the bank.
+for j in range(5,len(rows)):
+    for outer,edge in ((5,4),(0,1)):
+        a,b,c,d=[V(p) for p in (rows[j-1][edge],rows[j][edge],rows[j][outer],rows[j-1][outer])]
+        for i in range(int((b-a).length*.42)):
+            t=leaves.random()
+            size=leaves.uniform(.09,.185)
+            for m in range(leaves.randint(6,18)):
+                u=t+.014*sin(m*.65)
+                p=a.lerp(b,u).lerp(d.lerp(c,u),m*.016)+V((0,0,.075))
+                if m:beam(last,p,.016,(52,64,25),5)
+                last=p
+                for side in (-1,1):
+                    dst=p+(b-a).normalized()*side*size+V((0,0,-size*.32))
+                    oval(*dst,size,size*.86,size*.65,leaves.choice(((44,74,29),(57,88,38),(82,103,44))),5)
+finish(7,'Bank foliage')
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
