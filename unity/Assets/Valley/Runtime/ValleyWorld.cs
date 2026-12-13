@@ -219,6 +219,27 @@ namespace ValleyCamcorder
             ValleyTreeGrounding.Align(this,carvedTerrain);
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
             PrepareAmseojae();
+            PrepareCourtyard();
+        }
+
+        void PrepareCourtyard()
+        {
+            var hall=Array.Find(Map.landmarks,l=>l.id=="chaeun-hall");
+            var buildings=transform.Find("Roads, buildings and structures");
+            var mesh=Resources.Load<Mesh>("Chaeun");
+            if(hall==null || !buildings || !mesh)return;
+            var material=Array.Find(buildings.GetComponentsInChildren<MeshFilter>(),
+                f=>f.sharedMesh && f.sharedMesh.name=="ValleyMesh-5201-0");
+            if(!material)return;
+            var rotation=ValleyManifest.Turn(hall.yaw);
+            var at=ValleyManifest.Point(hall.at)+rotation*new Vector3(1.15f,-1.57f,-10.3f);
+            var tower=new GameObject("Chaeun stone pagoda");
+            tower.transform.SetParent(buildings,false);
+            tower.transform.SetPositionAndRotation(at,rotation);
+            tower.AddComponent<MeshFilter>().sharedMesh=mesh;
+            tower.AddComponent<MeshRenderer>().sharedMaterial=material.GetComponent<MeshRenderer>().sharedMaterial;
+            tower.AddComponent<MeshCollider>().sharedMesh=mesh;
+            tower.AddComponent<ValleySurface>().bank="outdoorStone";
         }
         void OnDestroy()
         {

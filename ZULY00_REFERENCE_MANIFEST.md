@@ -129,3 +129,7 @@ PPT 9번과 [한국민족문화대백과사전 암서재](https://encykorea.aks.
 ## 08 실내
 
 [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0035158)의 방 옆 반침을 참고했다. 고정 수납장, 문방구와 외부 격자문은 게임용 해석이다.
+
+## 10 채운암 마당
+
+PPT 13번의 image25~28을 탑 형태와 배치의 기준으로 삼았다. [충북 아키비움 삼성각 사진 기록](https://archive.chungbuk.re.kr/prog/assetsMediaDetail/Photo/AS0000025037Wf6mE5cx/view.do?assetsId=AS000000009141Pr7oC0&mediaNo=23796)과 [충북나드리 대웅전 안내](https://tour.chungbuk.go.kr/www/selectTourCntnts.do?key=60&searchMainSe=ATTR&tourNo=863)에서 별동과 내부 유물 정보를 확인했다. 탑의 크기와 좌표는 게임용 추정치다.

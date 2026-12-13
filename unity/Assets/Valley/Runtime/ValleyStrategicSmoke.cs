@@ -388,6 +388,11 @@ namespace ValleyCamcorder
                 RoadView("15-road-south",new Vector3(-283,11,-522),new Vector3(-299,20,-558));
                 RoadView("15-road-north",new Vector3(-252,10,-514),new Vector3(-266,15,-490));
                 RoadView("15-court",new Vector3(-158,7,-475),new Vector3(-140,9,-477));
+                RoadView("17-pagoda",new Vector3(-158,7,-485),new Vector3(-148,9,-479));
+                var tower=player.world.transform.Find("Roads, buildings and structures/Chaeun stone pagoda");
+                if(!Assert(tower && tower.GetComponent<MeshCollider>().Raycast(
+                    new Ray(tower.position+Vector3.up*7,Vector3.down),out var cap,3)
+                    && cap.point.y>tower.position.y+4.7f,"Chaeun courtyard pagoda finial contact"))return false;
                 RoadView("15-store",new Vector3(-154,3,-308),new Vector3(-112,4,-351));
                 float steepest=0;
                 int graded=0,groundContacts=0;
