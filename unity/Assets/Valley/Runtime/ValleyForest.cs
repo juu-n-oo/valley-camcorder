@@ -147,6 +147,8 @@ namespace ValleyCamcorder
             }
         }
 
+        internal int CourtyardTufts {get; private set;}
+
         void PrepareGroundcover()
         {
             if(!grassMesh)return;
@@ -168,6 +170,26 @@ namespace ValleyCamcorder
                     float scale=.68f+(float)random.NextDouble()*.92f;
                     var rotation=Quaternion.FromToRotation(Vector3.up,hit.normal)*Quaternion.Euler(0,(float)random.NextDouble()*360,0);
                     plants.Add(Matrix4x4.TRS(hit.point-hit.normal*.018f,rotation,Vector3.one*scale));
+                }
+            }
+            // Regrow low ground cover around former tree roots, leaving paving and structures clear.
+            var meadow=new System.Random(16200);
+            foreach(var root in world.ClearingRoots)
+            {
+                for(int i=0;i<42;i++)
+                {
+                    float angle=(float)meadow.NextDouble()*Mathf.PI*2;
+                    float radius=Mathf.Sqrt((float)meadow.NextDouble())*2.65f;
+                    var origin=root+new Vector3(Mathf.Sin(angle)*radius,3,Mathf.Cos(angle)*radius);
+                    if(!Physics.Raycast(origin,Vector3.down,out var hit,7,Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore)||!hit.transform.IsChildOf(terrain)||
+                        hit.normal.y<.72f||world.Map.RiverAbove(hit.point))continue;
+                    var key=new Vector2Int(Mathf.FloorToInt(origin.x/18),Mathf.FloorToInt(origin.z/18));
+                    if(!cells.TryGetValue(key,out var plants))cells.Add(key,plants=new List<Matrix4x4>());
+                    var rot=Quaternion.FromToRotation(Vector3.up,hit.normal)*Quaternion.Euler(0,angle*Mathf.Rad2Deg,0);
+                    float size=.8f+(float)meadow.NextDouble()*.88f;
+                    plants.Add(Matrix4x4.TRS(hit.point-hit.normal*.018f,rot,new Vector3(size,size*.75f,size)));
+                    CourtyardTufts++;
                 }
             }
             // Low shrubs follow the new slopes, grouped around hollows and rock margins.

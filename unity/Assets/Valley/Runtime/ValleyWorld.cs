@@ -218,6 +218,14 @@ namespace ValleyCamcorder
             ExtendedChannel=route;
             OuterTrees=trees;
             ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
+            var inn=Array.Find(Map.landmarks,l=>l.id=="geumsadam");
+            if(inn!=null)
+            {
+                var turn=ValleyManifest.Turn(inn.yaw);
+                ValleyMeasuredRelief.GradeBarbecue(transform.Find("Terrain"),
+                    ValleyManifest.Point(inn.at)+turn*BarbecueOffset,turn,carvedTerrain);
+            }
+            MarkCourtyards();
             ValleyTreeGrounding.Align(this,carvedTerrain);
             Map.forestTrees=Array.FindAll(Map.forestTrees,t=>!InSite(t));
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
@@ -225,6 +233,7 @@ namespace ValleyCamcorder
             PrepareCourtyard();
         }
 
+        static readonly Vector3 BarbecueOffset=new(-15.4f,-.24f,-5.4f);
         static readonly Vector3 LodgeAt=new(-366,8.22f,-551.3f);
         static readonly Vector3 ShrineAt=new(-130,8.97f,-488.1f);
         internal static readonly Vector3[] Bend={
@@ -233,8 +242,42 @@ namespace ValleyCamcorder
             new(-388,6.76f,-517),new(-388,6.16f,-505),new(-387,5.86f,-497),new(-385,5.57f,-486.7f)
         };
 
+        // Use the same exclusions for visible trees and exported trunk proxies.
+        readonly System.Collections.Generic.List<Vector3> courtyardGrass=new();
+        internal int ClearingCount=>courtyardGrass.Count;
+        internal System.Collections.Generic.IEnumerable<Vector3> ClearingRoots=>courtyardGrass;
+        readonly System.Collections.Generic.HashSet<ValleyManifest.Tree> courtTrees=new();
+
+        void MarkCourtyards()
+        {
+            foreach(var site in Map.landmarks)
+            {
+                bool lodge=site.id is "muljon" or "geumsadam";
+                if(!lodge && site.id!="gate" && site.id!="shrine")continue;
+                var origin=ValleyManifest.Point(site.at);
+                var inverse=Quaternion.Inverse(ValleyManifest.Turn(site.yaw));
+                foreach(var tree in Map.forestTrees)
+                {
+                    var root=new Vector3(tree.x,tree.y,-tree.z);
+                    if((root-origin).sqrMagnitude>42*42)continue;
+                    var p=inverse*(root-origin);
+                    float x=Mathf.Abs(p.x),front=-p.z;
+                    bool open=site.id switch
+                    {
+                        "gate"=>x<14 && front> -27 && front<9,
+                        "shrine"=>x<10.5f && front> -6 && front<14,
+                        _=>(p.x> -20 && p.x< -10 && front> -3 && front<13) ||
+                            (x<14 && front>9 && front<23) ||
+                            (x<11 && front>=23 && front<31 && p.x> -4)
+                    };
+                    if(open && courtTrees.Add(tree))courtyardGrass.Add(root);
+                }
+            }
+        }
+
         internal bool InSite(ValleyManifest.Tree tree)
         {
+            if(courtTrees.Contains(tree))return true;
             var p=new Vector3(tree.x,0,-tree.z);
             if(Mathf.Abs(p.x-ShrineAt.x)<5 && Mathf.Abs(p.z-ShrineAt.z)<5)return true;
             if(p.x< -140 && p.x> -148 && Mathf.Abs(p.z-ShrineAt.z)<1.7f)return true;
@@ -289,6 +332,19 @@ namespace ValleyCamcorder
             Place(2,"Hwayangdong 2 gil",Vector3.zero,Quaternion.identity,true);
             Place(7,"Hwayangdong bank foliage",Vector3.zero,Quaternion.identity,false);
             Place(3,"Neungundae lodge",LodgeAt,Quaternion.Euler(0,180,0),true);
+            void Annex(string id,int index,string name,Vector3 offset)
+            {
+                var site=Array.Find(Map.landmarks,l=>l.id==id);
+                if(site==null)return;
+                var rot=ValleyManifest.Turn(site.yaw);
+                var obj=Place(index,name,ValleyManifest.Point(site.at)+rot*offset,rot,true);
+                if(!obj)return;
+                FinishTimber(obj);
+                if(index!=9)obj.GetComponent<ValleySurface>().bank="outdoorWood";
+            }
+            Annex("shrine",9,"Mandongmyo inner gate",new Vector3(0,-.36f,-6.88f));
+            Annex("muljon",10,"Muljon shop",new Vector3(-15.4f,-.24f,-5.4f));
+            Annex("geumsadam",11,"Geumsadam barbecue shelter",BarbecueOffset);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumseong");
             if(inn!=null)
             {

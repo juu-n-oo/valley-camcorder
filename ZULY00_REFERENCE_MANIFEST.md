@@ -164,3 +164,9 @@ PPT 14번 image29~31, 15번 image34의 정면 기둥과 서까래 채색, 목탁
 - PPT 16의 image43.png(위성사진), image44.png(기존 게임)를 대조했다. 필지 측량이나 연식 확정 자료로 사용하지 않았다.
 - [금성식당민박 소개](https://1004gs.wixsite.com/1004gs/team)와 [방문기](https://www.diningcode.com/profile.php?rid=CCJV4blp7Go9) 참고. 식당 겸 민박, 뒤편 공용 냉장고·싱크대·전자레인지가 근거다. 개수, 캐노피 형태, 배치와 색상은 추정이다.
 - [괴산 송시열 유적](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1333304170000&ctptUid=13898859677813301025) 범위를 참고했다. 유적 구조 변경은 보류했다.
+
+## 11 · 부속 시설과 유적 진입부
+
+- PPT 16 image43.png와 image44.png로 도로, 계곡과 각 건물군의 상대 위치 및 식생을 대조했다. 본관을 옮기지 않고 주차 반대편에 매점과 바비큐장을 추가했다. 단독 부속동 여부, 시기와 치수, 색상, 집기와 정확한 위치는 추정이다.
+- [물존펜션](https://nol.yanolja.com/stay/domestic/3005230?roomTypeId=86923)의 매점·편의점, [금사담펜션](https://nol.yanolja.com/stay/domestic/1000109830)의 바비큐장 안내를 참고했다.
+- [송시열 유적 현장 기사](https://www.yna.co.kr/view/AKR20140912039600805)를 따라 사당 앞 계단 위에 내삼문을 배치했다. 문 너비와 처마, 단청, 담장 길이는 기존 게임의 계단 너비에 맞춘 추정이다.

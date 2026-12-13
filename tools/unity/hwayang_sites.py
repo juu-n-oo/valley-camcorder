@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(9)
+begin(12)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -659,5 +659,137 @@ for z in (1.04,1.19):
 box(0,.82,1.834,1.24,.18,.063,tile)
 box(0,.82,1.79,1.1,.15,.045,(179,176,159))
 finish(8,'Geumseong shared pantry')
+
+# Mandongmyo upper stair gate. The three openings share the existing stair axis.
+redwood=(124,44,31)
+ash=(115,111,102)
+for x in (-3.62,-1.13,1.13,3.62):
+    for y in (-.51,.51):
+        box(x,y,-.47,.46,.44,1.43 if abs(x)>3 else 1.27,ash)
+        beam((x,y,.12),(x,y,2.65),.139,redwood,12)
+        for z,w,h,c in ((2.19,.33,.09,pine),(2.34,.42,.16,jade),(2.49,.55,.10,coral)):
+            box(x,y,z,w,w,h,c)
+    box(x,0,2.59,.21,2.12,.18,pine)
+    box(x,0,2.94,.18,.18,.64,redwood)
+for y in (-.55,.55):
+    box(0,y,2.27,7.64,.17,.18,redwood)
+    box(0,y,2.47,7.75,.16,.17,pine)
+    for i in range(-20,21):
+        box(i*.182,y,2.465,.086,.18,.046,ivory if i%2 else jade)
+for side in (-1,1):
+    # Studded side doors with split leaves, exposed iron cross straps and ring pulls.
+    for i in range(12):
+        x=side*(1.27+(i+.5)*.184)
+        box(x,0,1.135,.179,.12,2.09,(111+i%4*5,38,26))
+        for z in (.38,1.11,1.86):
+            beam((x,-.068,z),(x,-.102,z),.021,bronze)
+    for j in (0,1):
+        x=side*(1.82+1.104*j)
+        for z in (.38,1.11,1.86):
+            box(x,0,z,1.084,.148,.063,black)
+        x=side*(2.25+j*.25)
+        beam((x,-.08,1.14),(x,-.138,1.14),.068,bronze,12)
+        stroke([(x+.066*cos(tau*k/12),-.149,1.078+.078*sin(tau*k/12)) for k in range(13)],.012,black)
+    for i in range(9):
+        x=side*(3.86+(i+.5)*.47)
+        box(x,0,-.39,.47,.41,3.54,(156,141,116))
+        box(x,0,-.72,.473,.48,2.74,ash)
+        box(x,0,1.405,.475,.59,.11,dark)
+        for j in range(3):
+            u=x+(j-1)*.156
+            beam((u,-.36,1.46),(u,0,1.622),.083,tile)
+            beam((u,.36,1.46),(u,0,1.622),.083,tile)
+    box(side*5.975,0,1.647,4.3,.16,.12,tile)
+
+def roof_point(x,y):
+    return (x,y,2.69+.82*(1-abs(y)/1.51)**1.55+.21*(abs(x)/4.32)**4)
+
+for side in (-1,1):
+    for i in range(48):
+        x=-4.32+i*.18
+        for j in range(5):
+            y=side*j*.302
+            yn=side*(j+1)*.302
+            corners=[roof_point(x,y),roof_point(x+.18,y),roof_point(x+.18,yn),roof_point(x,yn)]
+            face(corners if side>0 else corners[::-1],tile)
+            face([(a,b,c-.075) for a,b,c in (corners[::-1] if side>0 else corners)],pine)
+            beam(corners[0],corners[3],.048,(65,68,70),7)
+        if i%2==0:
+            beam((x,0,3.23),(x,1.47*side,roof_point(x,1.47)[2]-.12),.078,redwood)
+            beam((x,side*1.46,roof_point(x,1.47)[2]-.12),(x,side*1.49,roof_point(x,1.47)[2]-.12),.079,ivory)
+    for j in range(16):
+        x=side*j*.27
+        beam(roof_point(x,0),roof_point(x+side*.27,0),.136,tile)
+finish(9,'Mandongmyo inner gate')
+
+# Separate shops and covered dining area on the unparked side of each forecourt.
+def shelter(accent):
+    box(0,0,-.81,5.64,4.4,1.6,ash)
+    for i in range(22):
+        box(0,(i-10.5)*.199,.013,5.61,.194,.046,(115+i%3*4,80,48))
+    for x in (-2.6,2.6):
+        for y in (-1.99,1.99):
+            box(x,y,1.29,.145,.145,2.59,dark)
+            box(x,y,.135,.23,.23,.27,ash)
+            beam((x,y,2),(x*.81,y,2.45),.073,wood)
+        box(x,0,2.52,.15,4.47,.17,wood)
+    for side in (-1,1):
+        box(0,side*2.17,2.51,6.08,.14,.2,accent)
+        for i in range(36):
+            x=(i-18)*.17
+            q=[(x,0,3.31),(x+.17,0,3.31),(x+.17,side*2.38,2.53),(x,side*2.38,2.53)]
+            face(q if side>0 else q[::-1],accent)
+            face([(a,b,c-.055) for a,b,c in (q[::-1] if side>0 else q)],wood)
+            beam(q[0],q[3],.026,accent,6)
+        box(0,side*2.38,2.47,6.14,.075,.16,enamel)
+        for x in (-3.02,-1.5,0,1.5,3.02):
+            beam((x,0,3.22),(x,side*2.39,2.43),.076,dark)
+    beam((-3.1,0,3.31),(3.1,0,3.31),.083,accent)
+    for x in (-1.35,1.35):
+        beam((x,0,3.18),(x,0,2.56),.017,black)
+        box(x,0,2.55,.75,.2,.058,enamel)
+
+shelter((40,99,95))
+box(0,1.99,1.23,5.21,.13,2.43,enamel)
+for side in (-1,1):
+    box(side*2.6,.52,1.23,.12,2.93,2.41,enamel)
+    box(side*2.6,-1.44,.49,.11,1.04,.91,green)
+    box(side*2.02,-.66,.48,1.08,.66,.91,green)
+    box(side*2.02,-.66,.963,1.13,.7,.066,ivory)
+for k in range(3):
+    x=(k-1)*1.57
+    box(x,1.84,1.15,1.51,.1,2.21,dark)
+    for j in range(5):
+        z=.33+j*.36
+        box(x,1.58,z,1.53,.48,.049,ivory)
+        for i in range(8):
+            u=x+(i-3.5)*.173
+            c=(coral,green,honey,ivory,(64,86,133))[(i//3+j+2*k)%5]
+            if j%2:
+                beam((u,1.48,z+.03),(u,1.48,z+.24),.063,c)
+                beam((u,1.48,z+.24),(u,1.48,z+.27),.045,enamel)
+            else:
+                box(u,1.49,z+.145,.148,.19,.242,c)
+                box(u,1.39,z+.16,.105,.015,.074,enamel)
+for i in range(24):
+    box((i-11.5)*.248,-2.4,2.33,.246,.078,.21,green if i%2 else enamel)
+finish(10,'Muljon shop')
+
+shelter((138,57,42))
+for x in (-1.48,1.48):
+    for y in (-.82,0,.82):
+        top=.81 if y==0 else .465
+        for j in (-1,1):
+            box(x,y+j*.102,top,1.78,.198,.067,wood)
+            box(x+j*.65,y,top/2,.11,.25,top,dark)
+    for y in (-.32,.32):
+        box(x,y,.81,1.78,.22,.067,wood)
+    box(x,0,.853,.56,.47,.032,black)
+    for i in range(13):
+        box(x+(i-6)*.04,0,.877,.016,.48,.018,steel)
+for side in (-1,1):
+    for j in range(4):
+        box(2.6*side,0,.24+.216*j,.09,4,.125,wood)
+finish(11,'Geumsadam barbecue shelter')
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

@@ -254,6 +254,43 @@ namespace ValleyCamcorder
             }
             if(!Assert(TraverseSites(player),"Road and yard round trip, upper stairs, shrine and both lodge interiors"))yield break;
             if(!LandOnRoofs(player))yield break;
+            if(!Assert(player.world.ClearingCount>0 && forest.CourtyardTufts>0,
+                $"Courtyards: {player.world.ClearingCount} trees cleared, {forest.CourtyardTufts} low grass clumps"))yield break;
+            foreach(var name in new[]{"Mandongmyo inner gate","Muljon shop","Geumsadam barbecue shelter"})
+            {
+                var place=player.world.transform.Find("Roads, buildings and structures/"+name);
+                if(!Assert(place && place.GetComponent<MeshCollider>(),name+" loaded"))yield break;
+                bool gate=name=="Mandongmyo inner gate";
+                bool shop=name=="Muljon shop";
+                if(!gate)
+                {
+                    var deck=place.GetComponent<MeshCollider>();
+                    int clear=0;
+                    for(int ix=-5;ix<=5;ix++)
+                    for(int iz=-4;iz<=4;iz++)
+                    {
+                        var ray=new Ray(place.TransformPoint(ix*.5f,1.98f,iz*.47f),Vector3.down);
+                        if(Physics.Raycast(ray,out var floor,2.2f,Physics.DefaultRaycastLayers,
+                            QueryTriggerInteraction.Ignore) && floor.collider==deck)clear++;
+                    }
+                    if(!Assert(clear==99,$"{name} deck or furniture exposed {clear}/99"))yield break;
+                }
+                float start=gate?-5:-3.35f, end=gate?2.38f:shop?.87f:2.98f;
+                player.Warp(place.TransformPoint(0,gate?-.38f:.26f,start),place.eulerAngles.y);
+                bool Cross(float target,int direction)
+                {
+                    for(int i=0;i<230;i++)
+                    {
+                        var p=place.InverseTransformPoint(player.transform.position);
+                        if(Mathf.Abs(p.x)>.44f || Mathf.Abs(p.y)>1.5f)return false;
+                        if(direction*(p.z-target)>=0)return true;
+                        player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up*direction});
+                    }
+                    return false;
+                }
+                if(!Assert(Cross(end,1) && Cross(start+.3f,-1),
+                    $"{name} round trip {place.InverseTransformPoint(player.transform.position)}"))yield break;
+            }
             var pantry=player.world.transform.Find("Roads, buildings and structures/Geumseong shared pantry");
             if(!Assert(pantry && pantry.GetComponent<MeshCollider>(),"Geumseong shared pantry loaded"))yield break;
             foreach(int direction in new[]{1,-1})
@@ -634,6 +671,21 @@ namespace ValleyCamcorder
                 {
                     camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
                     Capture(camera,file+".png");
+                }
+                foreach(var id in new[]{"muljon","geumsadam","shrine","gate"})
+                {
+                    var site=Array.Find(map.landmarks,l=>l.id==id);
+                    var pos=ValleyManifest.Point(site.at);
+                    var rot=ValleyManifest.Turn(site.yaw);
+                    Vector3 Local(float x,float y,float z)=>pos+rot*new Vector3(x,y,z);
+                    if(id=="muljon" || id=="geumsadam")
+                        SiteView("40-"+id,Local(-12,1.56f,-12),Local(-15.4f,1.15f,-5.4f));
+                    if(id=="shrine")
+                        SiteView("39-shrine",Local(0,1,-17),Local(0,1.3f,-5));
+                    else if(id=="gate")
+                        SiteView("39-gate",Local(2,23,-19),Local(0,0,19));
+                    else
+                        SiteView("39-"+id,Local(-4,2,-18),Local(-6,1.3f,-8));
                 }
                 foreach(var id in new[]{"muljon","geumseong","geumsadam","lecture"})
                 {

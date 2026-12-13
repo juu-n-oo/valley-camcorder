@@ -269,6 +269,37 @@ namespace ValleyCamcorder
             }
         }
 
+        internal static void GradeBarbecue(Transform terrain,Vector3 center,Quaternion turn,List<Mesh> owned)
+        {
+            // Feather the cut into the uphill edge without raising the road or the lodge.
+            var inverse=Quaternion.Inverse(turn);
+            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
+            {
+                if(!filter.TryGetComponent<MeshRenderer>(out var renderer) ||
+                    renderer.bounds.SqrDistance(center)>144 || !filter.sharedMesh || !filter.sharedMesh.isReadable)continue;
+                var vertices=filter.sharedMesh.vertices;
+                bool changed=false;
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    var at=filter.transform.TransformPoint(vertices[i]);
+                    var p=inverse*(at-center);
+                    float outside=Mathf.Max(Mathf.Abs(p.x)-3.85f,Mathf.Abs(p.z)-3.35f);
+                    if(outside>=3.5f || p.y<=-.12f)continue;
+                    at.y=Mathf.Lerp(center.y-.12f,at.y,Mathf.SmoothStep(0,1,outside/3.5f));
+                    vertices[i]=filter.transform.InverseTransformPoint(at);
+                    changed=true;
+                }
+                if(!changed)continue;
+                var mesh=UnityEngine.Object.Instantiate(filter.sharedMesh);
+                mesh.vertices=vertices;
+                mesh.RecalculateBounds();
+                mesh.RecalculateNormals();
+                filter.sharedMesh=mesh;
+                if(filter.TryGetComponent<MeshCollider>(out var collider))collider.sharedMesh=mesh;
+                owned.Add(mesh);
+            }
+        }
+
         static void ShapeGeumsadam(Transform terrain,ValleyManifest map,List<Mesh> owned)
         {
             var pavilion=Array.Find(map.landmarks,l=>l.id=="amseojae");

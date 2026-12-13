@@ -157,15 +157,15 @@
 - 상태 · 구현 중
 - 슬라이드 · 16~16 · image43.png, image44.png
 - 요구 요약 · 다음 시설물과 주변 지역을 실제 위성사진 및 로드뷰를 기준으로 재검토한다. 현재 게임에 존재하는 건물의 개수와 배치, 전체적인 형태가 실제 자료보다 단순하다.
-- 원인 · 금성식당민박 뒤뜰에 공용 주방과 차양이 없었다.
-- 변경 · Blender에서 공용 싱크대 두 곳과 수전, 냉장고, 전자레인지, 차양, 배수관, 바닥 타일을 제작하여 뒷마당에 배치했다.
-- 파일 · tools/unity/hwayang_sites.py, HwayangSites.valleymesh, ValleyWorld.cs, ValleyStrategicSmoke.cs
-- 시험 · Unity에서 공용 주방 충돌체와 통로 양방향 보행 확인. 기존 8개 메시 본문 일치, 새 메시 2,432개 삼각형 퇴화 없음.
-- 수정 전 이미지 · _work/revision35/abc0/37-yard.png
-- 수정 후 이미지 · _work/revision35/abc3/37-yard.png, 38-counter.png 및 abc-review.html
+- 원인 · 기존 내삼문과 펜션 부속 시설 누락, 정면 시야를 가리는 수목, 금사담의 경사면 간섭.
+- 변경 · 금성식당민박 공용 주방에 이어 물존 매점, 금사담 바비큐장과 만동묘 내삼문을 배치했다. 기존 본관과 유적 기준점은 유지했다. 수목과 줄기 충돌체를 함께 정리하고 낮은 풀을 보충했다.
+- 파일 · tools/unity/hwayang_sites.py, HwayangSites.valleymesh, ValleyWorld.cs, ValleyForest.cs, ValleyMeasuredRelief.cs, ValleyStrategicSmoke.cs
+- 시험 · courtABC2 Unity 63건 통과. 내삼문과 두 부속 시설 왕복, 바닥·가구 노출 198/198, 나무 충돌 15,328개 누락 없음.
+- 수정 전 이미지 · _work/revision35/abc0/37-yard.png 및 courtABC0/36~39
+- 수정 후 이미지 · _work/revision35/abc-review.html, courtyard-review.html 및 courtABC2/36~40
 - 테스트 영상 · 미촬영
-- 남은 문제 · 주방 집기는 정적 모델이다. 시대별 외관, 부속동 배치, 간판, 물존과 금사담펜션 및 유적의 구조와 식생은 추가 대조가 필요하다.
-- 추가 자료 · PPT 16, 금성식당민박 소개와 방문기, 국가유산 디지털 서비스. 주방 위치와 크기 및 외장은 추정.
+- 남은 문제 · 부속 시설과 문 치수, 위치, 본관과 부속동 수, 외장 및 시대별 간판과 수목 분포의 현장 대조. 양쪽 문과 집기는 고정 모델이다.
+- 추가 자료 · PPT 16, 금성식당민박 소개와 방문기, 국가유산 디지털 서비스, 연합뉴스 현장 기사, NOL 펜션 안내. 출처는 참고 자료 목록에 기록했다.
 
 ## 12. 펜션 및 시설물 외관과 지그재그 보도블록
 
