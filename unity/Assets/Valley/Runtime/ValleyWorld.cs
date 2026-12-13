@@ -182,6 +182,7 @@ namespace ValleyCamcorder
             measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
             ExtendedChannel=route;
             OuterTrees=trees;
+            ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
             ValleyTreeGrounding.Align(this,carvedTerrain);
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
             PrepareAmseojae();

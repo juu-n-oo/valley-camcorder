@@ -349,6 +349,40 @@ namespace ValleyCamcorder
                 Capture(camera,"05-ground-river.png");
                 var terrain=new ValleyGroundSurface();
                 foreach(var filter in player.world.transform.Find("Terrain").GetComponentsInChildren<MeshFilter>())terrain.Add(filter);
+                void RoadView(string file,Vector3 eye,Vector3 target)
+                {
+                    terrain.Sample(eye,out float height);
+                    eye.y=height+1.65f;
+                    camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                    Capture(camera,file+".png");
+                }
+                RoadView("15-road-south",new Vector3(-283,11,-522),new Vector3(-299,20,-558));
+                RoadView("15-road-north",new Vector3(-252,10,-514),new Vector3(-266,15,-490));
+                RoadView("15-court",new Vector3(-158,7,-475),new Vector3(-140,9,-477));
+                RoadView("15-store",new Vector3(-154,3,-308),new Vector3(-112,4,-351));
+                float steepest=0;
+                int graded=0,groundContacts=0;
+                foreach(var filter in player.world.transform.Find("Terrain").GetComponentsInChildren<MeshFilter>())
+                {
+                    if(!filter.sharedMesh.name.StartsWith("Chaeun graded "))continue;
+                    graded++;
+                    var verts=filter.sharedMesh.vertices;
+                    for(int i=0;i<verts.Length;i++)
+                    {
+                        var p=filter.transform.TransformPoint(verts[i]);
+                        if(p.x< -341||p.x> -176||p.z< -576||p.z> -475)continue;
+                        void Edge(int j)
+                        {
+                            var d=p-filter.transform.TransformPoint(verts[j]);
+                            steepest=Mathf.Max(steepest,Mathf.Abs(d.y)/new Vector2(d.x,d.z).magnitude);
+                        }
+                        if(i%33!=0)Edge(i-1);
+                        if(i>=33)Edge(i-33);
+                    }
+                    if(filter.TryGetComponent<MeshCollider>(out var c)&&c.sharedMesh==filter.sharedMesh)groundContacts++;
+                }
+                if(!Assert(graded>0 && steepest<1.05f && groundContacts==graded,
+                    $"Chaeun terrain {graded} tiles, {groundContacts} colliders, max axial grade {steepest:F3}"))return false;
                 var rocks=ValleyRockAudit.Inspect(player.world.transform.Find("Forest and riverbanks"),terrain);
                 var pavilion=Array.Find(map.landmarks,l=>l.id=="amseojae");
                 var anchor=ValleyManifest.Point(pavilion.at);

@@ -190,6 +190,85 @@ namespace ValleyCamcorder
 
         // Sediment around the Amseojae bend. The measured bank table constrains
         // the section. Bar outlines are artistic estimates, not bathymetry.
+        // The baked road cut spans several 33x33 tiles. Relax upper vertices
+        // across shared edges, leaving low points and the road bed intact.
+        internal static void GradeChaeun(Transform terrain,List<Mesh> owned)
+        {
+            var area=new Bounds(new Vector3(-256,24,-528),new Vector3(192,100,142));
+            var nodes=new Dictionary<Vector2Int,int>();
+            var heights=new List<float>();
+            var tiles=new List<(MeshFilter filter,int[] ids)>();
+            var edges=new List<(int a,int b,float rise)>();
+            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh=filter.sharedMesh;
+                if(!mesh||!mesh.isReadable||mesh.vertexCount!=1089||
+                   !filter.GetComponent<Renderer>().bounds.Intersects(area))continue;
+                var points=mesh.vertices;
+                var ids=new int[points.Length];
+                for(int i=0;i<points.Length;i++)
+                {
+                    var p=points[i]=filter.transform.TransformPoint(points[i]);
+                    var key=new Vector2Int(Mathf.RoundToInt(p.x*100),Mathf.RoundToInt(p.z*100));
+                    if(!nodes.TryGetValue(key,out int id))
+                    {
+                        id=heights.Count;
+                        nodes.Add(key,id);
+                        heights.Add(p.y);
+                    }
+                    ids[i]=id;
+                    if(!area.Contains(p))continue;
+                    float grade=.68f+.32f*Mathf.PerlinNoise(70+p.x*.12f,81+p.z*.13f);
+                    void Link(int j)
+                    {
+                        var d=p-points[j];
+                        d.y=0;
+                        if(d.sqrMagnitude<6)edges.Add((id,ids[j],grade*d.magnitude));
+                    }
+                    if(i%33>0)Link(i-1);
+                    if(i>=33)
+                    {
+                        Link(i-33);
+                        if(i%33>0)Link(i-34);
+                        if(i%33<32)Link(i-32);
+                    }
+                }
+                tiles.Add((filter,ids));
+            }
+            var level=heights.ToArray();
+            for(int pass=0;pass<32;pass++)
+            {
+                bool changed=false;
+                foreach(var (a,b,rise) in edges)
+                {
+                    if(level[a]>level[b]+rise){level[a]=level[b]+rise;changed=true;}
+                    else if(level[b]>level[a]+rise){level[b]=level[a]+rise;changed=true;}
+                }
+                if(!changed)break;
+            }
+            foreach(var (filter,ids) in tiles)
+            {
+                var points=filter.sharedMesh.vertices;
+                bool changed=false;
+                for(int i=0;i<points.Length;i++)
+                {
+                    float drop=heights[ids[i]]-level[ids[i]];
+                    if(drop<.001f)continue;
+                    points[i]-=filter.transform.InverseTransformVector(Vector3.up*drop);
+                    changed=true;
+                }
+                if(!changed)continue;
+                var mesh=UnityEngine.Object.Instantiate(filter.sharedMesh);
+                mesh.name="Chaeun graded "+filter.sharedMesh.name;
+                mesh.vertices=points;
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                filter.sharedMesh=mesh;
+                if(filter.TryGetComponent<MeshCollider>(out var collider))collider.sharedMesh=mesh;
+                owned.Add(mesh);
+            }
+        }
+
         static void ShapeGeumsadam(Transform terrain,ValleyManifest map,List<Mesh> owned)
         {
             var pavilion=Array.Find(map.landmarks,l=>l.id=="amseojae");
