@@ -280,6 +280,8 @@ namespace ValleyCamcorder
 
         bool BlocksOperator()
         {
+            // World.Start may install the study panels before Player.Start binds facilities.
+            if(!effects && kind=="door")effects=GetComponentInParent<ValleyMapInteractions>();
             if(!effects || !effects.Operator) return false;
             var player=effects.Operator.GetComponent<CharacterController>();
             if(!player.enabled || (transform.position-player.transform.position).sqrMagnitude>9) return false;

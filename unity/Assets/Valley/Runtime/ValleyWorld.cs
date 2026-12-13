@@ -153,13 +153,46 @@ namespace ValleyCamcorder
             var study=new GameObject("Amseojae").transform;
             study.SetParent(buildings,false);
             study.SetPositionAndRotation(ValleyManifest.Point(landmark.at),ValleyManifest.Turn(landmark.yaw));
-            foreach(var mesh in parts)
+            foreach(var mesh in new[]{deck,roof})
             {
                 var part=new GameObject(mesh==deck?"Maru":"Paljak");
                 part.transform.SetParent(study,false);
                 part.AddComponent<MeshFilter>().sharedMesh=mesh;
                 part.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
                 if(mesh==deck)part.AddComponent<MeshCollider>().sharedMesh=mesh;
+            }
+            var storage=Array.Find(parts,m=>m.name=="ValleyMesh-3-0");
+            if(storage)
+            {
+                var room=new GameObject("Study storage");
+                room.transform.SetParent(study,false);
+                room.AddComponent<MeshFilter>().sharedMesh=storage;
+                room.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
+                var cabinet=room.AddComponent<BoxCollider>();
+                cabinet.center=new Vector3(1.8f,1.3f,1.77f);
+                cabinet.size=new Vector3(1.62f,2.6f,.62f);
+            }
+            var panel=Array.Find(parts,m=>m.name=="ValleyMesh-2-0");
+            if(panel)
+            {
+                foreach(int side in new[]{-1,1})
+                {
+                    var leaf=new GameObject(side<0?"Left screen":"Right screen");
+                    leaf.transform.SetParent(study,false);
+                    leaf.transform.localPosition=new Vector3(side*.35f,0,-2.32f);
+                    leaf.AddComponent<MeshFilter>().sharedMesh=panel;
+                    leaf.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
+                    var box=leaf.AddComponent<BoxCollider>();
+                    box.size=new Vector3(.70f,2.04f,.064f);
+                    box.center=Vector3.up*1.065f;
+                    var door=leaf.AddComponent<ValleyFixture>();
+                    door.kind="door";
+                    door.effects=GetComponent<ValleyMapInteractions>();
+                    door.closedAt=leaf.transform.localPosition;
+                    door.travel=Vector3.right*(side*.71f);
+                    door.grip=new Vector3(0,1.01f,-.052f);
+                    door.size=box.size;
+                }
             }
             // Bring the original sign forward to the new lintel.
             var sign=FindPart("ValleyMesh-5196-23");

@@ -170,6 +170,35 @@ namespace ValleyCamcorder
                     $"Blender far canopy and {forest.ReplacedShrubCards} rounded shrub replacements are active"))yield break;
                 if(!Assert(WalkPastCanopy(player,forest),"Player walked a continuous ground route through both canopy distance bands"))yield break;
             }
+            var study=player.world.transform.Find("Roads, buildings and structures/Amseojae");
+            var screens=study.GetComponentsInChildren<ValleyFixture>();
+            player.Warp(study.TransformPoint(0,-.28f,-3.65f),study.eulerAngles.y);
+            bool ToggleScreens()
+            {
+                foreach(var panel in screens)if(!panel.Use())return false;
+                return screens.Length==2;
+            }
+            Capture(player.view,"16-study-closed.png");
+            if(!Assert(ToggleScreens(),"Both Amseojae screens accept interaction"))yield break;
+            yield return new WaitForSeconds(.55f);
+            Physics.SyncTransforms();
+            for(int step=0;step<85 && study.InverseTransformPoint(player.transform.position).z< -1;step++)
+                player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up});
+            var roomPoint=study.InverseTransformPoint(player.transform.position);
+            Capture(player.view,"16-study-room.png");
+            if(!Assert(roomPoint.z> -1.2f && Mathf.Abs(roomPoint.y)<.2f,
+                $"Walk up Amseojae steps into room {roomPoint}"))yield break;
+            if(!Assert(ToggleScreens(),"Close Amseojae screens from inside"))yield break;
+            yield return new WaitForSeconds(.55f);
+            if(!Assert(Array.TrueForAll(screens,s=>(s.transform.localPosition-s.closedAt).sqrMagnitude<.001f),
+                "Amseojae screens return to jambs"))yield break;
+            if(!Assert(ToggleScreens(),"Reopen screens to leave"))yield break;
+            yield return new WaitForSeconds(.55f);
+            Physics.SyncTransforms();
+            for(int step=0;step<85 && study.InverseTransformPoint(player.transform.position).z> -3.65f;step++)
+                player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.down});
+            var landing=study.InverseTransformPoint(player.transform.position);
+            if(!Assert(landing.z< -3.55f && landing.y> -1,$"Walk back down Amseojae steps {landing}"))yield break;
             player.Warp(outside,0,0);
             player.TickCombatBoundary(0);
             if(!Assert(player.CombatBoundary.Active&&player.CombatBoundary.Seconds==10,"Leaving the new rectangle starts the ten-second warning"))yield break;

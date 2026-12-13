@@ -113,13 +113,13 @@
 - 슬라이드 · 9~9 · image16.png, image17.png, image18.png
 - 요구 요약 · 현재 동원식당 인근에서 계곡 건너편을 바라보았을 때 실제 암서재 건물이 제대로 보이지 않는다. 첨부된 위성사진, 로드뷰 및 실제 암서재 사진을 참고하여 다음 사항을 수정한다.
 - 원인 · 기존 실내동의 측벽과 작은 지붕만 보여 개방된 마루와 처마 윤곽이 빠졌다.
-- 변경 · 기존 문과 현판을 보존하고 정면 네 칸 기둥, 왼쪽 대청, 툇마루와 팔작지붕을 추가했다.
-- 파일 · tools/unity/amseojae.py, Resources/Amseojae.valleymesh, ValleyWorld.cs, ValleyStrategicSmoke.cs
-- 시험 · Unity D3D11 대청과 툇마루 충돌 높이, 중앙 접근선, 지붕 렌더러 확인
+- 변경 · 대청, 툇마루, 팔작지붕, 현판, 두 짝 격자 미닫이문, 반침과 문방구를 추가했다.
+- 파일 · tools/unity/amseojae.py, Resources/Amseojae.valleymesh, ValleyWorld.cs, ValleyFixture.cs, ValleyStrategicSmoke.cs
+- 시험 · door2 검사 38건 통과. 문 개폐와 계단 왕복, 실내 진입 확인.
 - 수정 전 이미지 · _work/revision35/study0/14-study-{11,16,39}.png
-- 수정 후 이미지 · _work/revision35/study3/14-study-{11,16,39}.png
+- 수정 후 이미지 · _work/revision35/door2/14-study-{11,16,39}.png, 15-store.png, 16-study-{closed,room}.png
 - 테스트 영상 · 미촬영
-- 남은 문제 · 실내 평면과 실측 치수, 동원식당 실제 시점 정합, 문 개폐와 계단 보행 확인
+- 남은 문제 · 동원식당 실제 시점과 실측 평면 미확보. 기존 고정 문짝은 안쪽에 남아 있다.
 - 추가 자료 · 한국민족문화대백과사전 암서재 항목, 실측 도면 미확보
 
 ## 09. 채운암 진입로의 부자연스러운 흙절벽 제거

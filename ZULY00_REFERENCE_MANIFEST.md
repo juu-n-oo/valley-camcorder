@@ -125,3 +125,7 @@ PPT 9번과 [한국민족문화대백과사전 암서재](https://encykorea.aks.
 ## 09·10 채운암
 
 [괴산군 채운암 안내](https://www.goesan.go.kr/tour/selectTourInfo.do?clgn=&key=887&tourNo=666)에서 화양동2길 위치와 이전 내력을 확인했다. 도로 양쪽 단면은 PPT 10번의 게임 화면 및 13~15번의 현장 사진과 대조해 게임 지형에서 조정했다. 도로 경사 실측값은 확보하지 못했다.
+
+## 08 실내
+
+[한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0035158)의 방 옆 반침을 참고했다. 고정 수납장, 문방구와 외부 격자문은 게임용 해석이다.

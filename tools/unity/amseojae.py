@@ -11,7 +11,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 wood, trim, dark = (102, 64, 43), (131, 90, 58), (71, 44, 32)
 slate, ridge, lime = (50, 56, 62), (71, 78, 83), (171, 160, 135)
 vertices, faces, colors = [], [], []
-bundle = bytearray(struct.pack('<4si', b'VCM1', 2))
+bundle = bytearray(struct.pack('<4si', b'VCM1', 4))
 
 
 def face(points, color):
@@ -154,5 +154,52 @@ for i in range(-18,18):
         return roof(max(-4.15,min(4.15,j*4.15/18)),0)+V((0,0,.08+.16*(j/18)**8))
     beam(crest(i),crest(i+1),.148,ridge)
 finish(1, 'Paljak roof and joinery')
+# Exterior lattice screens slide clear of the fixed inner shutters.
+box(0, 0, 1.065, .68, .025, 2.02, (160, 146, 116))
+for x in (-.322, .322):
+    box(x, 0, 1.065, .055, .061, 2.04, wood)
+for z in (.082, .58, 1.04, 1.99, 2.06):
+    box(0, 0, z, .69, .058, .048, wood)
+for i in range(-3, 4):
+    box(i*.082, 0, 1.31, .016, .041, 1.44, trim)
+for i in range(10):
+    box(0, 0, .655+i*.139, .61, .042, .015, trim)
+box(0, 0, .332, .585, .04, .423, trim)
+for side in (-1, 1):
+    for i in range(12):
+        def handle(j):
+            return (.051*cos(tau*j/12), side*.051, 1.005+.058*sin(tau*j/12))
+        beam(handle(i), handle(i+1), .007, (50, 43, 36))
+    beam((0, 0, 1.06), (0, side*.055, 1.06), .017, dark)
+finish(2, 'Lattice screen')
+# Recessed storage bay with built-in papered panels beside the existing shelf.
+for x in (1.03, 1.8, 2.57):
+    box(x, 1.5, 1.31, .083, .1, 2.62, wood)
+for z in (.08, 1.96, 2.56):
+    box(1.8, 1.5, z, 1.6, .1, .097, wood)
+for x in (1.415, 2.185):
+    for z, h in ((1.02, 1.82), (2.26, .53)):
+        box(x, 1.51, z, .74, .05, h, (152, 131, 98))
+        for side in (-1, 1):
+            box(x+side*.305, 1.472, z, .023, .028, h-.09, trim)
+            box(x, 1.472, z+side*(h/2-.055), .626, .028, .025, trim)
+    box(x, 1.46, .52, .68, .04, .065, wood)
+    for i in range(6):
+        box(x-.25+i*.1, 1.463, 2.26, .018, .04, .42, wood)
+    beam((x,1.46,1), (x,1.4,1), .039, dark)
+box(1.02, 1.78, 1.3, .08, .55, 2.6, trim)
+for x in (-2.58, -.98, .92):
+    box(x, 2.023, 1.32, .093, .077, 2.64, wood)
+for z in (.12, 2.24):
+    box(-.86, 2.012, z, 3.61, .083, .085, wood)
+# Bound volumes, inkstone and brush rest on the existing low desk.
+for i in range(4):
+    box(-.88+.012*i, .68, .383+i*.043, .347, .23, .039, lime)
+    box(-.88+.012*i, .68, .405+i*.043, .352, .234, .007, (57,76,71))
+    box(-1.04+.012*i, .68, .389+i*.043, .02, .235, .044, dark)
+box(.19, .66, .39, .161, .253, .055, (40,39,37))
+beam((-.44,.59,.377),(-.11,.52,.377),.009,trim)
+beam((-.11,.52,.377),(-.066,.511,.377),.011,dark)
+finish(3, 'Study and storage')
 out = repo/'unity/Assets/Valley/Resources/Amseojae.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
