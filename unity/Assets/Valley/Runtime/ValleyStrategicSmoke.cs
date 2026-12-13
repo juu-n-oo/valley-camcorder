@@ -292,12 +292,26 @@ namespace ValleyCamcorder
                     $"{name} round trip {place.InverseTransformPoint(player.transform.position)}"))yield break;
             }
             foreach(var label in new[]{"Muljon street elevation","Geumsadam street elevation",
-                "Muljon drinks","Seonggongmun plaque","Yangchumun detailing"})
+                "Muljon drinks","Seonggongmun plaque","Yangchumun detailing",
+                "Mandongmyo painted frontage","East hall timber","West hall timber",
+                "Lecture hall timber","Muljon covered walk","Geumsadam covered walk"})
             {
                 var part=player.world.transform.Find("Roads, buildings and structures/"+label);
                 if(!Assert(part && part.GetComponent<MeshCollider>() && part.GetComponent<MeshRenderer>().enabled,
                     label+" loaded"))yield break;
             }
+            var shelter=player.world.transform.Find("Roads, buildings and structures/Geumsadam barbecue shelter");
+            var furniture=shelter.GetComponent<MeshCollider>();
+            int surfaces=0;
+            foreach(float x in new[]{-1.48f,1.48f})
+            foreach(float z in new[]{-.82f,0,.82f})
+            {
+                var ray=new Ray(shelter.TransformPoint(x+.43f,1.61f,z+.11f),Vector3.down);
+                if(furniture.Raycast(ray,out var contact,1.5f) &&
+                   Mathf.Abs(shelter.InverseTransformPoint(contact.point).y-(z==0?.8435f:.4985f))<.012f)
+                    surfaces++;
+            }
+            if(!Assert(surfaces==6,"Geumsadam table and bench top contacts "+surfaces+"/6"))yield break;
             foreach(var id in new[]{"gate","muljon","geumsadam"})
             {
                 var site=Array.Find(player.world.Map.landmarks,l=>l.id==id);
@@ -703,7 +717,26 @@ namespace ValleyCamcorder
                     camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
                     Capture(camera,file+".png");
                 }
-                foreach(var id in new[]{"muljon","geumsadam","shrine","gate"})
+                var ledge=player.world.transform.Find("Roads, buildings and structures/Eupgungam granite");
+                if(!Assert(ledge && ledge.GetComponent<MeshCollider>(),"Eupgungam rock collider loaded"))return false;
+                var graniteSurface=ledge.GetComponent<MeshCollider>();
+                float DepthAt(float x,float z)
+                {
+                    var ray=new Ray(ledge.TransformPoint(x,2,z),Vector3.down);
+                    return graniteSurface.Raycast(ray,out var hit,3)?hit.distance:float.NaN;
+                }
+                int hollows=0;
+                foreach(var centre in new[]{new Vector2(-1.21f,-.43f),new Vector2(-.34f,.39f),
+                    new Vector2(.57f,.69f),new Vector2(1.17f,-.41f),new Vector2(.19f,-.84f),new Vector2(-1.72f,.57f)})
+                {
+                    float bottom=DepthAt(centre.x,centre.y);
+                    float rim=DepthAt(centre.x,centre.y+(centre.y>0?.48f:-.48f));
+                    if(bottom-rim>.074f)hollows++;
+                }
+                if(!Assert(hollows==6,$"Eupgungam eroded basins with physical depth {hollows}/6"))return false;
+                SiteView("45-eupgungam",ledge.TransformPoint(-3.3f,2.37f,-3.48f),ledge.TransformPoint(0,.52f,0));
+                SiteView("46-eupgungam",ledge.TransformPoint(-8,2.68f,2.91f),ledge.TransformPoint(0,.28f,0));
+                foreach(var id in new[]{"muljon","geumsadam","shrine","gate","annex-east","annex-west","lecture"})
                 {
                     var site=Array.Find(map.landmarks,l=>l.id==id);
                     var pos=ValleyManifest.Point(site.at);
@@ -715,8 +748,16 @@ namespace ValleyCamcorder
                         SiteView("41-gate",Local(1,1.22f,-10),Local(0,1.6f,0));
                     if(id=="shrine")
                         SiteView("41-shrine",Local(.7f,.73f,-12),Local(0,1.55f,-6.88f));
+                    if(id=="shrine")
+                    {
+                        SiteView("43-shrine",Local(0,1.54f,-5.84f),Local(0,1.48f,-3.25f));
+                        SiteView("44-shrine",Local(4.92f,1.55f,-5.86f),Local(2.5f,1.39f,-3.38f));
+                    }
+                    if(id=="annex-east" || id=="annex-west" || id=="lecture")
+                        SiteView("43-"+id,Local(2,1.63f,-8),Local(0,1.38f,-2.35f));
                     if(id=="muljon" || id=="geumsadam")
                     {
+                        SiteView("43-"+id,Local(.42f,1.46f,-11.52f),Local(4,1.38f,-8.24f));
                         SiteView("41-"+id,Local(2,3.6f,-19.5f),Local(0,4.1f,-7));
                         SiteView("42-"+id,Local(-8,1.48f,-13.4f),Local(-12,1.2f,-7.5f));
                     }

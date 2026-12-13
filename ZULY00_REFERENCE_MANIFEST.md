@@ -176,3 +176,10 @@ PPT 14번 image29~31, 15번 image34의 정면 기둥과 서까래 채색, 목탁
 - PPT 16번의 건물군과 17번의 2014년 거리 사진 image45.png, image46.png를 참고했다. 거리 사진의 차양과 금속 배수관, 석재 하단, 음료 자판기를 지역 사례로 삼았다. 사진 속 업체를 두 펜션과 동일한 건물로 확정하지 않았다.
 - [물존펜션 매점](https://nol.yanolja.com/stay/domestic/3005230?roomTypeId=86923)과 [금사담펜션 바비큐장](https://nol.yanolja.com/stay/domestic/1000109830)은 시설 종류의 근거다. 본관의 기존 층수와 창 위치를 유지했다. 부속동 위치와 간격, 차양과 난간 색상은 게임용 추정이다.
 - [한국민족문화대백과사전 만동묘](https://encykorea.aks.ac.kr/Article/E0017568)와 [현장 답사](https://sm-sunny.tistory.com/entry/괴산송시열유적화양동)를 참고했다. 양추문(陽秋門)과 성공문(星拱門) 명칭을 반영했다. 글자는 Windows 바탕체 윤곽을 Blender에서 삼각형으로 변환했으며 실물 서체 복원은 아니다.
+
+## 13~16 · 차량과 화양동 건축물, 읍궁암
+
+- 스타렉스는 사용자 제공 FBX와 43906 사진 1~6, 35, 38, 40, PPT 19번을 대조했다. SVX 스포일러·휠·흡기구가 기준이며 정확한 연식은 미확정이다. EF쏘나타는 사용자 요청으로 직전 트렁크 장식을 제거했다.
+- PPT 17~18번과 [롯데기공 자판기](https://www.lottelem.co.kr/product/vending_can_type1.asp)를 상품창과 조작부 구조의 참고로 사용했다. 실제 모델과 설치 시기는 미확정이다.
+- PPT 20~23번의 image58과 [괴산군 복원 기록](https://www.goesan.go.kr/tour/selectTourInfo.do?clgn=&key=887&tourNo=638)을 기준으로 만동묘 현판, 창살과 석주를 배치했다. 현판은 바탕체를 사용했다.
+- PPT 24번 image69~71과 [화양구곡](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)을 대조했다. 읍궁암의 위치와 돌개구멍 깊이는 사진에서 추정한 게임용 값이다.

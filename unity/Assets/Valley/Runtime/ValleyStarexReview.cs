@@ -80,6 +80,9 @@ namespace ValleyCamcorder
             if(!Require(facilities.UnderCarRoof(grey.transform.TransformPoint(new Vector3(0,.36f,1.7f))),
                 "Rear cabin aisle lowers the operator beneath the extended van roof"))yield break;
             player.Warp(grey.transform.position+Vector3.up*5,0,0);
+            if(!Require(parts.Count(f=>f.name=="Starex tailgate" && f.transform.Find("Starex tailgate trim"))==8 &&
+                !all.Any(f=>f.name=="Sonata trunk" && f.transform.Find("Sonata trunk trim")),
+                "Eight liftgate visors and original EF trunk appearance"))yield break;
             var sedans=sonatas.GroupBy(f=>f.transform.position).Select(g=>g.First()).OrderBy(f=>f.transform.position.z).ToArray();
             var sedan=sedans.OrderBy(f=>Vector3.Distance(f.transform.position,ValleyManifest.Point(player.world.Map.landmarks.First(l=>l.id=="muljon").at))).First();
             foreach(var car in new[]{grey,sedan})

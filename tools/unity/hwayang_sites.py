@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(21)
+begin(29)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -787,6 +787,15 @@ for x in (-1.48,1.48):
     box(x,0,.853,.56,.47,.032,black)
     for i in range(13):
         box(x+(i-6)*.04,0,.877,.016,.48,.018,steel)
+    for support in (-1,1):
+        u=x+support*.65
+        box(u,0,.244,.092,2.027,.086,dark)
+        for side in (-1,1):
+            beam((u,side*.17,.328),(u,side*.589,.761),.041,wood,8)
+            for y,z in ((side*.82,.244),(side*.082,.727)):
+                beam((u+.047*support,y,z),(u+.073*support,y,z),.019,steel,6)
+        box(x+support*.296,0,.871,.026,.526,.027,steel)
+        box(x,support*.25,.871,.612,.025,.027,steel)
 for side in (-1,1):
     for j in range(4):
         box(2.6*side,0,.24+.216*j,.09,4,.125,wood)
@@ -878,6 +887,30 @@ for side in (-1,1):
     box(x+.28,-.446,.695,.125,.038,.031,black)
     for j in range(5):
         box(x,-.395,.056+j*.026,.74,.035,.014,tile)
+    # Recessed fascia, aluminium glazing beads, cash return and pickup flap.
+    for edge in (-1,1):
+        box(x+edge*.413,-.441,1.257,.024,.094,.891,steel)
+        box(x,-.441,1.257+edge*.434,.835,.095,.024,steel)
+        box(x+edge*.333,-.433,.373,.034,.068,.231,steel)
+        box(x,-.433,.373+edge*.107,.661,.068,.022,steel)
+    for j in range(3):
+        z=1.01+j*.258
+        box(x,-.448,z-.106,.789,.085,.056,tile)
+        for k in range(6):
+            u=x+(k-2.5)*.125
+            for level in (-.061,.067):
+                beam((u,-.443,z+level),(u,-.443,z+level+.005),.048,steel,12)
+            box(u,-.488,z+.011,.054,.008,.043,enamel)
+            box(u,-.497,z-.105,.082,.024,.03,ivory)
+            beam((u+.027,-.51,z-.105),(u+.027,-.517,z-.105),.006,green,8)
+    box(x+.279,-.463,.697,.101,.026,.01,ink)
+    beam((x+.235,-.444,.629),(x+.235,-.476,.629),.036,steel,16)
+    box(x+.235,-.48,.629,.006,.008,.048,ink)
+    beam((x+.294,-.456,.642),(x+.335,-.486,.627),.009,coral)
+    box(x-.263,-.426,.638,.161,.068,.118,steel)
+    box(x-.263,-.464,.633,.132,.021,.074,ink)
+    box(x-.263,-.488,.595,.139,.059,.016,steel)
+    box(x,-.464,.428,.464,.035,.018,enamel)
 box(0,0,-.182,2.12,1.06,.31,ash)
 finish(14,'Muljon drinks')
 
@@ -953,38 +986,272 @@ for i in range(-8,8):
 finish(17,'VanRoofContact')
 
 alloy,light,seal=(120,126,129),(172,175,176),(16,18,21)
-# SVX wheel cover, reference 43906_40. Positive X is outboard on both hubs.
-for i in range(5):
-    ang=i*tau/5
-    def spoke(r,w,x):
-        return (x,r*cos(ang)-w*sin(ang),r*sin(ang)+w*cos(ang))
-    for side in (-1,1):
-        face([spoke(.057,0,.139),spoke(.193,0,.127),spoke(.19,.029*side,.119),
-              spoke(.065,.05*side,.125)][::side],alloy if side<0 else light)
-    beam(spoke(.057,0,.134),spoke(.057,0,.141),.016,seal,12)
-    beam(spoke(.057,0,.141),spoke(.057,0,.145),.008,alloy,6)
-finish(18,'SVXWheelCover')
+# Existing alloy already includes the openings, cap and fasteners. Roll the
+# rim in section and align paired ridges with its five bolt radii (photo 40).
+alloy,bright,seal=(123,128,131),(170,172,174),(12,15,17)
+def rim(angle,radius,depth):
+    return (depth,radius*sin(angle),radius*cos(angle))
 
-# Hood intake follows the bonnet hinge.
-for i in range(12):
-    def scoop(j,y,z,w):
-        u=j/6-1
-        return (.22+u*w,y,z-.023*u**6)
-    a,b,c,d0=[scoop(j,-.52,-.144,.207) for j in (i,i+1)]+[scoop(j,-.09,-.015,.157) for j in (i+1,i)]
-    face([a,b,c,d0],alloy)
-    face([a,(a[0],a[1],-.24),(b[0],b[1],-.24),b],seal)
-for x in (.013,.427):
-    face([(x,-.52,-.167),(x,-.52,-.252),(.22+(x-.22)*.758,-.09,-.038)],alloy)
-box(.22,-.524,-.184,.388,.009,.007,alloy)
+profile=[(.210,.108),(.218,.118),(.222,.121),(.226,.12),(.231,.115)]
+for i in range(72):
+    a,b=tau*i/72,tau*(i+1)/72
+    for j,(inner,outer) in enumerate(zip(profile,profile[1:])):
+        face([rim(a,*inner),rim(b,*inner),rim(b,*outer),rim(a,*outer)],
+             (alloy,bright,bright,alloy)[j])
+for i in range(5):
+    a=tau*i/5
+    for side in (-1,1):
+        stroke([rim(a+side*.228,.119,.117),rim(a+side*.178,.16,.113),
+                rim(a+side*.142,.213,.105)],.0027,bright)
+finish(18,'SVXRim')
+
+# Section through the rounded intake lip. End sections return into the hood.
+def inlet(u,v):
+    y=-.528+.407*v
+    z=-.184+.159*v-.048*v*v+.045*(1-v*v)
+    return (.211+u*(.208-.045*v),y,z-.055*abs(u)**6-.016*u*u)
+
+for i in range(32):
+    a,b=i/16-1,(i+1)/16-1
+    for j in range(10):
+        v,w=j/10,(j+1)/10
+        face([inlet(a,v),inlet(b,v),inlet(b,w),inlet(a,w)],alloy)
+    left,right=inlet(a,0),inlet(b,0)
+    face([left,(left[0],-.528,-.224),(right[0],-.528,-.224),right],seal)
+stroke([inlet(i/16,0) for i in range(-16,17)],.005,bright)
+stroke([(.211+.17*u,-.53,-.167-.009*u*u) for u in (i/12 for i in range(-12,13))],.003,alloy)
 finish(19,'SVXIntake')
 
-# EF boot edge and recessed brightwork, in lid coordinates.
-for i in range(-12,12):
-    def lip(j,h):
-        return (j*.049,.605-.069*(j/12)**2,h-.027*(j/12)**2)
-    for z0,z1,col in ((-.114,-.091,seal),(-.091,-.078,light),(-.078,-.07,alloy)):
-        face([lip(i,z0),lip(i,z1),lip(i+1,z1),lip(i+1,z0)],col)
-finish(20,'EFBootMoulding')
+# Rear visor and high stop lamp travel with the liftgate (photos 4-6).
+# The hinge is 1.894 m above ground and 2.143 m behind the origin.
+def visor(u,j):
+    y,z=[(-.087,.039),(.063,.055),(.164,.041),(.178,.031),
+         (.17,.006),(.042,-.012),(-.087,-.035)][j]
+    return (.683*u,y-.069*u*u,z-.082*u*u-.012*u**6)
 
+for i in range(40):
+    a,b=i/20-1,(i+1)/20-1
+    for j in range(6):
+        face([visor(a,j),visor(b,j),visor(b,j+1),visor(a,j+1)],alloy if j<4 else seal)
+for u in (-1,1):
+    face([visor(u,j) for j in range(7)][::int(-u)],alloy)
+for j in range(28):
+    x=(j-13.5)*.018
+    box(x,.178-.147*x*x,.024-.18*x*x,.018,.012,.029,(136+6*(j%2),16,15))
+finish(20,'SVXLiftgateVisor')
+# PPT 21 and 22: painted leaves flank a working central door.
+mint,deep,hanji=(78,155,124),(44,108,86),(175,173,157)
+granite=(121,119,109)
+for side in (-1,1):
+    for bay in (2.26,4.52):
+        for leaf in range(4):
+            x=side*(bay+(leaf-1.5)*.468)
+            box(x,-3.481,1.184,.463,.087,2.011,mint)
+            for z in (.802,1.633):
+                box(x,-3.53,z,.373,.025,.672,hanji)
+                for i in range(-2,3):
+                    box(x+.066*i,-3.552,z,.014,.022,.675,deep)
+                for i in range(-3,4):
+                    box(x,-3.555,z+.086*i,.378,.019,.014,mint)
+            for z in (.382,1.216,2.04):
+                box(x,-3.548,z,.451,.051,.056,deep)
+            for z in (.299,2.115):
+                box(x,-3.535,z,.341,.023,.079,jade)
+            if leaf in (1,2):
+                beam((x,-3.555,1.212),(x,-3.592,1.212),.031,bronze,12)
+    for base in (1.13,3.39,5.53):
+        x=side*base
+        beam((x,-3.48,.076),(x,-3.48,2.458),.131,redwood,24)
+        beam((x,-3.48,-.09),(x,-3.48,.122),.183,granite,16)
+        for k,col in enumerate((coral,pine,jade,redwood)):
+            box(x,-3.51-.071*k,2.253+.095*k,.277+.087*k,.411+.151*k,.097,col)
+    for bay in (2.26,4.52):
+        x=side*bay
+        box(x,-3.45,.064,2.09,.256,.179,ivory)
+        box(x,-3.55,2.303,1.99,.166,.18,pine)
+        for k in range(-4,5):
+            u=x+.206*k
+            beam((u,-3.641,2.307),(u,-3.659,2.307),.069,coral,8)
+            beam((u,-3.66,2.307),(u,-3.67,2.307),.036,gold,8)
+    # Square stone standards with flared capitals on the upper landing.
+    x=side*1.96
+    rings=[(-.66,.259),(-.345,.256),(-.29,.204),(-.242,.166),
+           (.341,.125),(.397,.167),(.443,.202),(.502,.246),(.559,.247)]
+    def course(z,radius):
+        return [(x+radius*a,-4.42+radius*b,z) for a,b in
+                ((-.77,-1),(.77,-1),(1,-.77),(1,.77),(.77,1),(-.77,1),(-1,.77),(-1,-.77))]
+    for k,(lo,hi) in enumerate(zip(rings,rings[1:])):
+        bottom,top=course(*lo),course(*hi)
+        for j in range(8):
+            face([bottom[j-1],bottom[j],top[j],top[j-1]],(granite,ash,(99,98,93))[k%3])
+    face(top,granite)
+    face(course(*rings[0])[::-1],granite)
+for i in range(-24,25):
+    x=.236*i
+    beam((x,-3.36,2.701),(x,-4.01,2.607),.077,pine,12)
+    beam((x,-4.011,2.607),(x,-4.038,2.603),.075,ivory,12)
+    beam((x,-4.039,2.603),(x,-4.045,2.602),.037,coral,8)
+# Photo 58 reads right to left. Backing conceals the baked Korean sign.
+box(0,-3.704,2.494,3.32,.089,.461,redwood)
+for side in (-1,1):
+    box(side*1.299,-3.764,2.492,.731,.06,.316,pine)
+    for k in range(3):
+        x=side*(1.051+.235*k)
+        beam((x,-3.798,2.486),(x,-3.829,2.486),.093,jade,8)
+        beam((x,-3.829,2.486),(x,-3.841,2.486),.041,gold,8)
+tablet('萬東廟',-3.891,2.487,1.838,.471)
+# Weathered course below the outer bays with paired ventilation openings.
+for side in (-1,1):
+    for bay in (2.26,4.52):
+        for dx in (-.614,.614):
+            x=side*(bay+dx)
+            beam((x,-3.578,.06),(x,-3.603,.06),.044,black,12)
+finish(21,'Mandongmyo painted frontage')
+
+# White infill sits between timber posts. Leave existing windows and doors clear.
+def hall_frame(width,depth):
+    front=-depth/2
+    for side in (-1,1):
+        for y in (front-.085,-front+.085):
+            x=side*(width/2-.074)
+            box(x,y,1.244,.192,.21,2.526,dark)
+            box(x,y,.022,.302,.316,.228,granite)
+        for z in (.32,2.329):
+            box(side*(width/2+.084),0,z,.126,depth+.25,.116,dark)
+        for z in (.19,.379,2.31):
+            box(side*(width/4+.501),front-.129,z,width/2-1,.11,.121,wood)
+        for j in range(5):
+            length=(width/2-1.04)/5
+            box(side*(1.04+(j+.5)*length),front-.155,-.175,length-.012,.38,.336,
+                (110+4*j,106+4*j,96+4*j))
+    for j in range(-12,13):
+        x=j*(width+.55)/25
+        beam((x,front+.026,2.65),(x,front-.661,2.547),.062,dark,10)
+        beam((x,front-.662,2.547),(x,front-.689,2.543),.06,ivory,10)
+# Small extinguisher on the edge of the wooden floor.
+def floor_canister(x,y):
+    for z0,z1,radius,col in ((.012,.052,.086,black),(.052,.37,.081,coral),
+                             (.37,.394,.074,coral),(.394,.411,.058,coral),
+                             (.411,.43,.035,coral),(.43,.468,.017,bronze)):
+        beam((x,y,z0),(x,y,z1),radius,col,16)
+    box(x,y-.08,.223,.092,.009,.14,ivory)
+    for j in range(4):
+        box(x,y-.086,.205+.019*j,.069,.004,.006,ink)
+    for z in (.46,.488):
+        beam((x-.023,y,z),(x+.112,y,z-.023),.009,black)
+    stroke([(x-.021,y,.448),(x-.097,y,.431),(x-.116,y,.369),(x-.107,y,.182)],.011,black)
+    beam((x-.107,y,.197),(x-.095,y,.128),.019,black)
+floor_canister(2.21,-2.208)
+for idx,width,depth,label in ((22,6.3,5.2,'East hall'),(23,5.9,5,'West hall'),(24,9.1,6,'Lecture hall')):
+    hall_frame(width,depth)
+    finish(idx,label)
+
+# Slide 17 regional canopy framing. Keep the full centre opening usable.
+def canopy(width,shop):
+    accent=(43,97,88) if shop else (131,61,39)
+    for side in (-1,1):
+        for x in (1.29,width*.23,width*.38,width/2-.05):
+            u=side*x
+            box(u,-8.24,2.185,.103,2.195,.14,dark)
+            beam((u,-9.18,1.75),(u,-8.69,2.19),.047,wood,10)
+            box(u,-9.184,1.812,.134,.132,.08,accent)
+            for z in (.108,.236,.364,.492):
+                box(u,-9.194,z,.212,.204,.121,(106,103,92))
+            box(u,-9.194,.581,.249,.245,.062,granite)
+        for j in range(10):
+            x=side*(1.41+(width/2-1.53)*j/9)
+            box(x,-8.34,2.318,.057,2.39,.085,accent)
+        for x in (3.06,7.12):
+            u=side*x
+            for z in (2.205,2.137):
+                beam((u,-8.49,z),(u,-8.49,z-.072),.037,seal)
+            beam((u,-8.49,2.07),(u,-8.49,2.004),.154,accent,18)
+            beam((u,-8.49,2.004),(u,-8.49,1.978),.124,ivory,18)
+    # Half-round zinc gutter with a rolled edge feeding the existing outlets.
+    for i in range(10):
+        def channel(k,x):
+            return (x,-9.56+.087*cos(k*pi/10),2.363-.087*sin(k*pi/10))
+        a,b=width/2+.24,-width/2-.24
+        quad=[channel(i,a),channel(i,b),channel(i+1,b),channel(i+1,a)]
+        face(quad,steel)
+        face(quad[::-1],dark)
+    beam((a,-9.647,2.36),(b,-9.647,2.36),.013,steel)
+    for j in range(-8,9):
+        x=j*width/17
+        stroke([(x,-9.46,2.315),(x,-9.571,2.259),(x,-9.643,2.298),(x,-9.65,2.369)],.012,dark)
+canopy(22.4,True)
+finish(25,'Muljon covered walk')
+canopy(22,False)
+finish(26,'Geumsadam covered walk')
+# Slide 24. Eroded stream granite with closed skirts extending into the bed.
+# The footprint and section depths are estimates from the photographs.
+from math import exp, atan2
+pools=[(-1.21,-.43,.56,.37,.244,.22),(-.34,.39,.41,.29,.18,-.38),
+       (.57,.69,.32,.21,.143,.41),(1.17,-.41,.68,.432,.302,-.24),
+       (.19,-.84,.23,.21,.115,.63),(-1.72,.57,.254,.18,.131,-.56)]
+
+def basin(x,y,pool):
+    cx,cy,rx,ry,depth,angle=pool
+    u,v=x-cx,y-cy
+    a=(u*cos(angle)+v*sin(angle))/rx
+    b=(v*cos(angle)-u*sin(angle))/ry
+    t=atan2(b,a)
+    return sqrt(a*a+b*b)*(1+.064*sin(3*t+angle)+.04*cos(5*t))
+
+def slab(x,y):
+    u=x+.24*sin(y*1.8)+.12*y
+    v=y+.15*cos(1.67*x)+.07*x
+    r=(abs(u/3.27)**2.65+abs(v/2.14)**2.65)**(1/2.65)
+    r+=.023*sin(4*y+2*x)+.036*cos(3*x-y)+.026*sin(x-6*y)
+    height=.688-.054*x+.035*y+.021*sin(x*3.4+y)+.014*cos(y*4.6-x)
+    margin=max(0,(r-.74)/.44)
+    height-=2.35*margin**2
+    height-=.09*exp(-((r-.904-.013*sin(5*x))/.027)**2)
+    height+=.06*sin(6*x-3*y)*min(1,margin)
+    split=abs(y+1.46-.134*x-.036*sin(8*x))
+    height-=.062*exp(-split*split/.0031)
+    for pool in pools:
+        distance=basin(x,y,pool)
+        if distance<1:
+            height-=pool[4]*(1-distance**3)**2
+    return max(-2.91,height)
+
+def point(i,j):
+    x,y=i*.055,j*.055
+    x+=.013*sin(i*9.6+j*3.8)
+    y+=.013*cos(i*3.7-j*9.1)
+    return x,y,slab(x,y)
+
+rows=[[point(i,j) for i in range(-76,77)] for j in range(-50,51)]
+for row,next_row in zip(rows,rows[1:]):
+    for i in range(len(row)-1):
+        a,b,c,e=row[i],row[i+1],next_row[i+1],next_row[i]
+        x,y,z=a
+        wet=min(basin(x,y,hole) for hole in pools)
+        grain=4*sin(17*x+3*y)+3*sin(21*y)+rng.uniform(-5,5)
+        shade=min(154,142+grain+min(0,z-.315)*74)
+        if wet<1.04:shade-=34*(1-min(1,max(0,wet-.73)*3))
+        shade=max(53,int(shade))
+        color=(shade,shade-2,shade-8)
+        face([a,b,c],color)
+        face([a,c,e],color)
+finish(27,'Eupgungam granite')
+# A level fill intersects the depression walls; trim it to the basin footprint.
+for hole in pools:
+    cx,cy,rx,ry,depth,angle=hole
+    level=slab(cx,cy)+depth*.56
+    def shoreline(t):
+        lo,hi=0,1.16
+        for step in range(12):
+            radius=(lo+hi)/2
+            u,v=radius*rx*cos(t),radius*ry*sin(t)
+            x,y=cx+u*cos(angle)-v*sin(angle),cy+u*sin(angle)+v*cos(angle)
+            if slab(x,y)<level:lo=radius
+            else:hi=radius
+        return (x,y,level)
+    edge=[shoreline(i*tau/48) for i in range(48)]
+    for i in range(48):
+        face([(cx,cy,level),edge[i-1],edge[i]],(60,74,70))
+finish(28,'Eupgungam rainwater')
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

@@ -326,7 +326,7 @@ namespace ValleyCamcorder
             {
                 int index=part.name switch {
                     "Starex roof"=>17, "Starex hub"=>18,
-                    "Starex hood"=>19, "Sonata trunk"=>20, _=>-1
+                    "Starex hood"=>19, "Starex tailgate"=>20, _=>-1
                 };
                 if(index<0)continue;
                 var mesh=Array.Find(meshes,m=>m.name==$"ValleyMesh-{index}-0");
@@ -371,6 +371,20 @@ namespace ValleyCamcorder
             Annex("muljon",14,"Muljon drinks",new Vector3(-9.78f,0,-9.72f));
             Annex("shrine",15,"Seonggongmun plaque",new Vector3(0,-.36f,-6.88f));
             Annex("gate",16,"Yangchumun detailing",Vector3.zero);
+            Annex("shrine",21,"Mandongmyo painted frontage",Vector3.zero);
+            Annex("annex-east",22,"East hall timber",Vector3.zero);
+            Annex("annex-west",23,"West hall timber",Vector3.zero);
+            Annex("lecture",24,"Lecture hall timber",Vector3.zero);
+            Annex("muljon",25,"Muljon covered walk",Vector3.zero);
+            Annex("geumsadam",26,"Geumsadam covered walk",Vector3.zero);
+            // Slide 24 places the ledge across from the stretch between the inn and information centre.
+            var ledge=new Vector3(43,0,-131);
+            ledge.y=Map.WaterLevel(ledge);
+            var outcrop=Place(27,"Eupgungam granite",ledge,Quaternion.identity,true);
+            var shoal=transform.Find("Forest and riverbanks/Geumsadam shoal granite");
+            if(outcrop && shoal)
+                outcrop.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;
+            Place(28,"Eupgungam rainwater",ledge,Quaternion.identity,false);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumseong");
             if(inn!=null)
             {
