@@ -80,6 +80,53 @@ namespace ValleyCamcorder
             if(!Require(facilities.UnderCarRoof(grey.transform.TransformPoint(new Vector3(0,.36f,1.7f))),
                 "Rear cabin aisle lowers the operator beneath the extended van roof"))yield break;
             player.Warp(grey.transform.position+Vector3.up*5,0,0);
+            var sedans=sonatas.GroupBy(f=>f.transform.position).Select(g=>g.First()).OrderBy(f=>f.transform.position.z).ToArray();
+            var sedan=sedans.OrderBy(f=>Vector3.Distance(f.transform.position,ValleyManifest.Point(player.world.Map.landmarks.First(l=>l.id=="muljon").at))).First();
+            foreach(var car in new[]{grey,sedan})
+            {
+                var tag=car==grey?"van":"ef";
+                Capture(tag+"-face.png",car,new Vector3(1.83f,1.21f,-5.02f),new Vector3(0,.86f,-1.51f),43);
+                Capture(tag+"-rear.png",car,new Vector3(-2.5f,1.53f,5.53f),new Vector3(0,.84f,1.15f),41);
+                Capture(tag+"-side.png",car,new Vector3(5.7f,1.25f,0),new Vector3(0,.89f,0),39);
+            }
+            if(!Require(sedans.Length==11,"Eleven distinct EF locations"))yield break;
+            var controller=player.GetComponent<CharacterController>();
+            int landings=0,panels=0;
+            foreach(var car in vans.Concat(sedans))
+            {
+                bool van=car.name=="Starex body";
+                var frame=car.transform;
+                player.Warp(frame.position+Vector3.up*5+Vector3.right*3,0);
+                Physics.SyncTransforms();
+                foreach(var z in van?new[]{-1.8f}:new[]{-1.6f,2f})
+                {
+                    float expected=van?1.183f:z<0?.848f:.923f;
+                    var start=frame.TransformPoint(0,2.6f,z);
+                    if(!Physics.Raycast(start,Vector3.down,out var panelHit,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                       || Mathf.Abs(frame.InverseTransformPoint(panelHit.point).y-expected)>.115f)
+                    {
+                        Require(false,$"{car.name} at {frame.position} panel {z} hit {panelHit.collider} at {frame.InverseTransformPoint(panelHit.point)}");
+                        yield break;
+                    }
+                    panels++;
+                }
+                foreach(float z in van?new[]{-.36f,.68f,1.8f}:new[]{-.08f,.36f,.78f})
+                foreach(float x in new[]{-.36f,0,.36f})
+                {
+                    var target=new Vector3(x,van?1.95f:1.4f,z);
+                    player.Warp(frame.TransformPoint(target+Vector3.up*1.1f),0);
+                    for(int tick=0;tick<52;tick++)player.Step(.02f,default);
+                    var foot=frame.InverseTransformPoint(player.transform.position);
+                    if(!controller.isGrounded || Mathf.Abs(foot.y-target.y)>.13f || Vector3.Distance(foot,target)>.32f)
+                    {
+                        Require(false,$"{car.name} at {frame.position} expected {target}, landed {foot}, grounded {controller.isGrounded}");
+                        yield break;
+                    }
+                    landings++;
+                }
+            }
+            if(!Require(landings==171&&panels==30,"171 grounded roof landings and 30 hood/trunk contacts"))yield break;
+            player.Warp(grey.transform.position+Vector3.up*5,0,0);
             Capture("grey-front.png",grey,new Vector3(5.9f,2.10f,-7.8f),new Vector3(0,.96f,0),41);
             Capture("white-front.png",white,new Vector3(5.7f,3.0f,-7.2f),new Vector3(0,.96f,0),41);
             Physics.SyncTransforms();

@@ -321,6 +321,27 @@ namespace ValleyCamcorder
                 }
                 return obj;
             }
+            // Keep secondary details on their original moving fixtures.
+            foreach(var part in FindObjectsByType<ValleyFixture>())
+            {
+                int index=part.name switch {
+                    "Starex roof"=>17, "Starex hub"=>18,
+                    "Starex hood"=>19, "Sonata trunk"=>20, _=>-1
+                };
+                if(index<0)continue;
+                var mesh=Array.Find(meshes,m=>m.name==$"ValleyMesh-{index}-0");
+                if(!mesh)continue;
+                var detail=new GameObject(part.name+(index==17?" contact":" trim"));
+                detail.transform.SetParent(part.transform,false);
+                if(index==17)
+                {
+                    detail.AddComponent<MeshCollider>().sharedMesh=mesh;
+                    detail.AddComponent<ValleySurface>().bank="outdoorStone";
+                    continue;
+                }
+                detail.AddComponent<MeshFilter>().sharedMesh=mesh;
+                detail.AddComponent<MeshRenderer>().sharedMaterial=material;
+            }
             if(Place(0,"Chaeun altar",hall,orientation,false))
             {
                 var old=Array.Find(buildings.GetComponentsInChildren<MeshFilter>(),

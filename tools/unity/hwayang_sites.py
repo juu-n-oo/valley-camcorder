@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(17)
+begin(21)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -933,5 +933,58 @@ for j in range(25):
     beam((x,-1.33,2.837),(x,-2.292,2.675),.078,redwood)
     beam((x,-2.293,2.676),(x,-2.317,2.673),.077,ivory)
 finish(16,'Yangchumun')
+# Roof crown from starex-refine24, closed underneath for cabin clearance.
+def crown(i,j,below=0):
+    u,y=i/8,-.685+2.865*j/12
+    edge=1.866-.020*((.65-y)/1.85)**2
+    peak=1.985-.035*((.65-y)/1.95)**2
+    t=edge-1.12
+    k=min(1,max(0,(y-1.65)/.59))
+    return (u*(.902-.105*t-.18*t*t-.018*k*k*(3-2*k)),y,
+            edge+(peak-edge)*(1-u*u)**.63-.046*below)
+
+for i in range(-8,8):
+    for j in range(12):
+        cell=[(i,j),(i+1,j),(i+1,j+1),(i,j+1)]
+        face([crown(*p) for p in cell],black)
+        face([crown(*p,1) for p in reversed(cell)],black)
+        for a,b,border in zip(cell,cell[1:]+cell[:1],(j==0,i==7,j==11,i==-8)):
+            if border:face([crown(*b),crown(*a),crown(*a,1),crown(*b,1)],black)
+finish(17,'VanRoofContact')
+
+alloy,light,seal=(120,126,129),(172,175,176),(16,18,21)
+# SVX wheel cover, reference 43906_40. Positive X is outboard on both hubs.
+for i in range(5):
+    ang=i*tau/5
+    def spoke(r,w,x):
+        return (x,r*cos(ang)-w*sin(ang),r*sin(ang)+w*cos(ang))
+    for side in (-1,1):
+        face([spoke(.057,0,.139),spoke(.193,0,.127),spoke(.19,.029*side,.119),
+              spoke(.065,.05*side,.125)][::side],alloy if side<0 else light)
+    beam(spoke(.057,0,.134),spoke(.057,0,.141),.016,seal,12)
+    beam(spoke(.057,0,.141),spoke(.057,0,.145),.008,alloy,6)
+finish(18,'SVXWheelCover')
+
+# Hood intake follows the bonnet hinge.
+for i in range(12):
+    def scoop(j,y,z,w):
+        u=j/6-1
+        return (.22+u*w,y,z-.023*u**6)
+    a,b,c,d0=[scoop(j,-.52,-.144,.207) for j in (i,i+1)]+[scoop(j,-.09,-.015,.157) for j in (i+1,i)]
+    face([a,b,c,d0],alloy)
+    face([a,(a[0],a[1],-.24),(b[0],b[1],-.24),b],seal)
+for x in (.013,.427):
+    face([(x,-.52,-.167),(x,-.52,-.252),(.22+(x-.22)*.758,-.09,-.038)],alloy)
+box(.22,-.524,-.184,.388,.009,.007,alloy)
+finish(19,'SVXIntake')
+
+# EF boot edge and recessed brightwork, in lid coordinates.
+for i in range(-12,12):
+    def lip(j,h):
+        return (j*.049,.605-.069*(j/12)**2,h-.027*(j/12)**2)
+    for z0,z1,col in ((-.114,-.091,seal),(-.091,-.078,light),(-.078,-.07,alloy)):
+        face([lip(i,z0),lip(i,z1),lip(i+1,z1),lip(i+1,z0)],col)
+finish(20,'EFBootMoulding')
+
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

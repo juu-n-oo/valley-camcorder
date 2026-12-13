@@ -11,6 +11,10 @@
 - Push for other work only when the user explicitly requests it.
 - Obtain explicit approval before running a destructive Git command, such as `git push --force` or `git reset --hard`.
 
-# 3D modeling
+# 3D asset production and in-game verification
 
-- Use Blender to create and edit the game's 3D models. Export or convert Blender assets into a format supported by the existing game engine.
+- Author and revise all game art in Blender, including natural objects, terrain and landmarks, characters, props, buildings, facilities, vehicles, and their parts. Keep editable Blender sources or reproducible Blender scripts and export the assets using the project's existing pipeline.
+- Use Unity for importing and assembling Blender assets in the live game, materials and rendering integration, collision and interaction setup, gameplay, and validation. Create the authored visible geometry in Blender.
+- Before modeling, review the current user brief, the relevant Hwayang revision slides and provided photographs or video. Actively search the web for visual references that fill gaps. Prefer primary sources, site photography and manufacturer references. Record source links and what the images establish. Flag any dimensions or hidden details that had to be inferred. Keep references local unless the rights permit redistribution.
+- Match observed scale, silhouette, proportions, materials, wear and small details. Check several views at player height and at close range. For real locations and objects, preserve the distinguishing features visible in references. For approved character designs, preserve the supplied design and match its proportions and details.
+- Integrate each development increment into the scene or prefab actually used by the game. Verify the result in game through the normal entry point and test affected collisions, traversability and interactions. Keep review scenes for comparison and use the Git workflow above for verified game changes. Record what was integrated, what passed and any outstanding gaps. Treat user visual approval as a separate status from an internal validation pass.
