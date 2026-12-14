@@ -354,9 +354,12 @@ namespace ValleyCamcorder
     for(var i=0;i<presentation.Length;i++){presentationAt[i]=presentation[i].position;presentationTurn[i]=presentation[i].rotation;}
     player.hands.HideViewArms();
     var view=player.view.transform;var focus=player.BicycleFall?player.BicycleFall.Hips.position+Vector3.up*.2f:riding?bike.visualRider.HipCenter+model.up*.20f:model.TransformPoint(new Vector3(0,1.06f,0));
-    var desired=focus-view.forward*2.75f+Vector3.up*.28f;
-    if(Physics.SphereCast(focus,.12f,(desired-focus).normalized,out var hit,2.8f,Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore))desired=Vector3.Lerp(focus,desired,Mathf.Max(.12f,(hit.distance-.1f)/2.8f));
-    view.SetPositionAndRotation(desired,Quaternion.LookRotation(focus-desired));
+    if(riding)player.BicycleOrbit(view,focus);
+    else{
+     var desired=focus-view.forward*2.75f+Vector3.up*.28f;
+     if(Physics.SphereCast(focus,.12f,(desired-focus).normalized,out var hit,2.8f,Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore))desired=Vector3.Lerp(focus,desired,Mathf.Max(.12f,(hit.distance-.1f)/2.8f));
+     view.SetPositionAndRotation(desired,Quaternion.LookRotation(focus-desired));
+    }
     for(var i=0;i<presentation.Length;i++)presentation[i].SetPositionAndRotation(presentationAt[i],presentationTurn[i]);
    }
   }

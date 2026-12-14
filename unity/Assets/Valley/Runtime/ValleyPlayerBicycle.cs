@@ -9,6 +9,47 @@ namespace ValleyCamcorder
         ValleyBicycle nearbyBicycle;
         Vector3 bicycleMountFrom,bicycleExitAt,bicycleViewFrom;
         float bicycleHeadYaw;
+        readonly RaycastHit[] orbitHits=new RaycastHit[32];
+        Quaternion orbitRotation;
+        float orbitRadius,orbitHeight;
+        bool orbitActive;
+        bool orbitRear;
+
+        internal void BicycleOrbit(Transform cameraView,Vector3 riderCenter)
+        {
+            var bike=Bicycle;
+            var dt=Time.deltaTime;
+            var blend=Mathf.SmoothStep(0,1,bike.Dismounting?
+                1-bike.DismountAge/ValleyCycleReference.DismountDuration:
+                bike.MountAge/ValleyCycleReference.MountDuration);
+            var heading=Vector3.ProjectOnPlane(bike.Forward,Vector3.up);
+            if(heading.sqrMagnitude<.001f)heading=transform.forward;
+            var target=Quaternion.LookRotation(heading)*Quaternion.Euler(
+                Mathf.Clamp(pitch+7,-45,72),bicycleHeadYaw+(orbitRear?180:0),0);
+            // Frame both the rider and the tire contact patches.
+            var height=Mathf.Clamp((riderCenter.y-bike.transform.position.y)*.64f,.84f,1.02f);
+            if(!orbitActive){orbitRotation=target;orbitHeight=height;orbitRadius=2.6f;orbitActive=true;}
+            orbitRotation=Quaternion.Slerp(orbitRotation,target,1-Mathf.Exp(-16*dt));
+            orbitHeight=Mathf.Lerp(orbitHeight,height,1-Mathf.Exp(-9*dt));
+            var focus=bike.transform.position+Vector3.up*orbitHeight;
+            focus=Vector3.Lerp(riderCenter,focus,blend);
+            var travel=Vector3.Lerp(-transform.right*.46f-cameraView.forward*2.6f+Vector3.up*.26f,
+                orbitRotation*Vector3.back*2.38f,blend);
+            var radius=travel.magnitude;
+            var ray=travel.normalized;
+            var count=Physics.SphereCastNonAlloc(focus,.16f,ray,orbitHits,radius,
+                Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var surface=orbitHits[i].collider.transform;
+                if(surface.IsChildOf(transform)||surface.IsChildOf(bike.transform))continue;
+                radius=Mathf.Min(radius,Mathf.Max(.02f,orbitHits[i].distance-.04f));
+            }
+            orbitRadius=Mathf.Min(radius,Mathf.Lerp(orbitRadius,radius,1-Mathf.Exp(-8*dt)));
+            var at=focus+ray*orbitRadius;
+            var look=focus-transform.right*(1-blend)*Mathf.Min(.46f,orbitRadius*.5f);
+            cameraView.SetPositionAndRotation(at,Quaternion.LookRotation(look-at));
+        }
         bool bicycleWasDrawn,bicycleHornGate;
 
         bool StepBicycle(float dt,Controls input)
@@ -21,6 +62,7 @@ namespace ValleyCamcorder
                 if(held||Swimming){Prompt="SET DOWN THE OBJECT BEFORE MOUNTING";return true;}
                 if(!nearbyBicycle.Mount(this)){Prompt="BICYCLE NEEDS REPAIR";return true;}
                 Bicycle=nearbyBicycle;bicycleMountFrom=transform.position;bicycleWasDrawn=toyDrawn;
+                orbitActive=false;
                 bicycleViewFrom=GetComponent<ValleyYunmi>()?.ThirdPerson==true?transform.position+Vector3.up*stance:view.transform.position;
                 InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();body.enabled=false;
                 Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
@@ -35,6 +77,8 @@ namespace ValleyCamcorder
             }
             bicycleHeadYaw=Mathf.Repeat(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f+180,360)-180;
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f,-58,78);
+            orbitRear=input.rearView;
+            if(input.inspect)orbitActive=false;
             if(input.inspect && GetComponent<ValleyYunmi>() is ValleyYunmi avatar)avatar.ThirdPerson=!avatar.ThirdPerson;
             if(!input.sirenHeld)bicycleHornGate=false;
             Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate,input.hornHeld,input.run);

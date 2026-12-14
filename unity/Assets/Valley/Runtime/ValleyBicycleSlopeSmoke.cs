@@ -62,6 +62,7 @@ namespace ValleyCamcorder
             player=FindAnyObjectByType<ValleyPlayer>();bike=FindAnyObjectByType<ValleyBicycle>();
             if(!Assert(player&&bike,"Actual scene player and bicycle loaded"))yield break;
             player.PlayTape(false);player.enabled=false;
+            var courtyard=bike.Body.position;var parked=bike.Body.rotation;
             ramp=GameObject.CreatePrimitive(PrimitiveType.Cube);ramp.name="Slope verification road";
             ramp.transform.position=new Vector3(1400,35,1400);ramp.transform.localScale=new Vector3(6,.3f,140);
             var material=new Material(bike.MaterialOf("frame"));material.SetColor("_BaseColor",new Color(.47f,.48f,.43f));
@@ -69,6 +70,54 @@ namespace ValleyCamcorder
             Place(0,0);player.Warp(bike.transform.position+bike.Right*.78f,0,0);
             player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return Drive(Mathf.CeilToInt((ValleyCycleReference.MountDuration+.15f)/Time.fixedDeltaTime));
             if(!Assert(player.Bicycle==bike&&bike.Ready,"F mounts and settles on the physical test road"))yield break;
+            var avatar=player.GetComponent<ValleyYunmi>();
+            var cam=player.view.transform;
+            avatar.ThirdPerson=true;
+            var first=Vector3.zero;
+            for(int quadrant=0;quadrant<=4;quadrant++)
+            {
+                if(quadrant>0)for(int n=0;n<3;n++)
+                    player.Step(.02f,new ValleyPlayer.Controls{look=new Vector2(30/2.14f,0)});
+                yield return Drive(32);
+                yield return null;
+                var direction=Vector3.ProjectOnPlane(cam.forward,Vector3.up).normalized;
+                if(quadrant==0)first=direction;
+                var center=cam.position+cam.forward*2.38f;
+                File.AppendAllText(Path.Combine(folder,"orbit.txt"),quadrant+" "+direction+" center "+(center-bike.transform.position)+"\n");
+                Capture("orbit-"+quadrant+".png",false);
+                if(!Assert(Vector3.Angle(direction,Quaternion.Euler(0,90*quadrant,0)*first)<5&&
+                    Vector3.ProjectOnPlane(center-bike.transform.position,Vector3.up).magnitude<.12f,
+                    "Centered orbit at "+90*quadrant+" degrees"))yield break;
+            }
+            var wall=new GameObject("Camera clearance fixture").AddComponent<BoxCollider>();
+            wall.size=new Vector3(3,3,.1f);wall.transform.SetPositionAndRotation(cam.position+cam.forward,cam.rotation);
+            Physics.SyncTransforms();yield return Drive(8);yield return null;
+            if(!Assert(Vector3.Dot(cam.position-wall.transform.position,wall.transform.forward)>.15f,"Camera retracts before wall"))yield break;
+            Destroy(wall.gameObject);yield return Drive(40);yield return null;
+            if(!Assert(Vector3.Distance(cam.position,bike.transform.position)>1.95f,"Orbit recovers after obstruction"))yield break;
+            var down=cam.forward.y;
+            player.Step(.02f,new ValleyPlayer.Controls{look=new Vector2(0,10)});
+            yield return Drive(32);yield return null;
+            if(!Assert(cam.forward.y>down+.2f,"Vertical orbit follows mouse"))yield break;
+            player.Step(.02f,new ValleyPlayer.Controls{look=new Vector2(0,-10)});
+            avatar.ThirdPerson=false;
+            foreach(int sign in new[]{-1,1})
+            {
+                Place(0,3);yield return Drive(6);
+                var start=bike.Forward;var spin=bike.WheelAngle;
+                for(int n=0;n<20;n++){
+                    player.Step(.02f,new ValleyPlayer.Controls{move=new Vector2(sign*.5f,1)});
+                    yield return new WaitForFixedUpdate();
+                }
+                yield return null;
+                var turn=Vector3.SignedAngle(start,bike.Forward,Vector3.up);
+                var roll=Vector3.Dot(bike.Right,Vector3.up);
+                File.AppendAllText(Path.Combine(folder,"orbit.txt"),"turn "+turn+" steer "+bike.Steer+" roll "+roll+" supports "+bike.wheels[2].isGrounded+" "+bike.wheels[3].isGrounded+"\n");
+                if(!Assert(turn*sign>1&&bike.Steer*sign>0&&Mathf.Abs(roll)<.055f&&
+                    Mathf.Abs(Mathf.DeltaAngle(bike.steering.localEulerAngles.y,bike.wheels[0].steerAngle))<1&&
+                    Mathf.Abs(spin-bike.WheelAngle)>10&&bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded,
+                    "Turn, fork, roll and rolling tires "+sign))yield break;
+            }
             Place(0,3);yield return Drive(250,true);Trace("flat");
             var flatSpeed=bike.Speed;var flatRPM=bike.Motion.Cadence;var flatHip=bike.transform.InverseTransformPoint(bike.visualRider.HipCenter).y;
             if(!Assert(flatSpeed>2&&flatRPM>35&&bike.Motion.Active,"Flat pedaling drives the real wheels"))yield break;
@@ -107,6 +156,32 @@ namespace ValleyCamcorder
             var before=bike.Speed;for(var sample=0;sample<12;sample++){yield return Drive(25,false,true);Trace("downhill brake "+sample);WheelTrace();}Capture("07-downhill-brake.png",true);
             if(!Assert(Mathf.Abs(bike.Speed)<.35f&&!bike.Motion.BackDriven&&bike.Motion.Cadence<.5f,"Braking on a descent slows the wheels and stops passive pedaling"))yield break;
             if(!Assert(bike.Rider==player&&player.Bicycle==bike&&Vector3.Dot(bike.transform.up,ramp.transform.up)>.95f,"Hard braking retains the rider and returns both tyres to the road"))yield break;
+            var sprint=bike.sprintSpeed;var scale=bike.accelerationScale;
+            var baseline=0f;
+            for(int trial=0;trial<2;trial++){
+                bike.sprintSpeed=trial==0?10.3f:sprint;
+                bike.accelerationScale=trial==0?1:scale;
+                Place(0,3);
+                for(int n=0;n<320;n++){
+                    player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up,run=true});
+                    yield return new WaitForFixedUpdate();
+                }
+                Trace("sprint "+trial);
+                if(trial==0)baseline=bike.Speed;
+                else if(!Assert(bike.Speed>baseline+.2f,"Flat sprint exceeds previous drive settings"))yield break;
+            }
+            // StandingPoint requires authored walkable land. Return from the off-map ramp.
+            bike.StopControls();bike.Body.position=courtyard;bike.Body.rotation=parked;
+            bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
+            Physics.SyncTransforms();bike.Body.WakeUp();yield return Drive(55,false,true);
+            avatar.ThirdPerson=true;
+            yield return Drive(25);yield return null;Capture("courtyard-ride.png",false);
+            player.Step(.02f,new ValleyPlayer.Controls{range=true});
+            File.AppendAllText(Path.Combine(folder,"orbit.txt"),"exit "+player.Prompt+" "+bike.transform.position+"\n");
+            for(int n=0;player.Bicycle&&n<Mathf.CeilToInt((ValleyCycleReference.DismountDuration+.2f)/Time.fixedDeltaTime);n++)
+                yield return Drive(1);
+            yield return null;Capture("08-courtyard.png",false);
+            if(!Assert(!player.Bicycle&&!bike.Rider&&avatar.ThirdPerson,"Dismount returns to walking in third person"))yield break;
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live bicycle slope assertions\n"+string.Join("\n",passed));Exit(0);
         }
         void Capture(string name,bool side)

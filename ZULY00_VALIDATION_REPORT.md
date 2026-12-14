@@ -136,3 +136,30 @@ Unity 6000.6.12f1에서 실제 HwayangValley 장면을 로드했다. 아래 기�
 - 기본 설정은 2명, 체력 100, 래그돌 4초 후 제거, 5초 후 재생성 시도다. 공간이 부족하면 다시 시도한다. 설정 가능한 1~4명의 모든 조합과 모든 시야에서 생성 위치를 검증한 것은 아니다.
 - 비교 화면은 _work/revision35/mascot-review.html에 모았다.
 - UnityEditor.Search.SearchDatabase의 시작 시점 인덱싱에서 ArgumentOutOfRangeException이 발생했다. 플레이 장면과 결과 파일 생성은 완료됐으며 편집기 인덱스 문제는 미해결이다.
+
+## 20. 자전거 주행 및 3인칭 카메라
+
+- 상태 · 게임 반영 및 물리 시험 통과, 사용자 시각 검토 대기
+- 슬라이드 · 30 · image81.png, image82.png
+- 원인 · 보조바퀴 유무를 무시한 조향 연동 롤과 측면 회전 때 시선을 이동시키는 보행 카메라
+- 변경 · 지면 법선 기준 복원, 보조바퀴 양쪽 탈락 시에만 뱅킹. 기본/가속 페달 목표 8.6/12.5 m/s, 가속 배율 1.18. 탑승 중 2.38 m 중심 회전과 장애물 회피, 승하차 보간
+- 파일 · ValleyBicycle, ValleyPlayerBicycle, ValleyNajin, ValleyYunmi, ValleyBicycleSlopeSmoke
+- 시험 · PASS 30 live bicycle slope assertions. 같은 초기 속도에서 320 물리 스텝 후 기존 5.65 → 변경 6.66 m/s. 실측 최고속도는 미확정
+- 수정 전 이미지 · 슬라이드 30
+- 수정 후 이미지 · _work/revision35/bicycle-review.html 및 _work/revision35/bike03
+- 테스트 영상 · 미촬영
+- 남은 문제 · 실제 마을길 장거리 주행, 좁은 골목과 불규칙한 노면, 다양한 화면비에서 확인 필요
+- 추가 자료 · 같은 경사와 시점으로 현장 대조
+
+HwayangValley.unity · --valley-bicycle-slopes. 마당에서 생성된 자전거로 시험 경사로에서 승차하고 좌우 회전, 시점, 벽 회피, 10도 상승 및 6도와 12도 하강을 검사했다. 맵 밖 시험로에서는 보행 가능 영역 검사로 하차가 거부되어 마당 원위치로 복귀해 하차를 확인했다. UnityEditor.Search.SearchDatabase 인덱스 예외가 시험 중 기록되어 별도 점검이 필요하다.
+
+~~~
+0 (0.25, 0.00, 0.97) center (0.00, 0.89, 0.00)
+1 (0.97, 0.00, -0.25) center (0.00, 0.89, 0.00)
+2 (-0.25, 0.00, -0.97) center (0.00, 0.89, 0.00)
+3 (-0.97, 0.00, 0.25) center (0.00, 0.89, 0.00)
+4 (0.25, 0.00, 0.97) center (0.00, 0.89, 0.00)
+turn -14.92065 steer -16.17867 roll -0.02211788 supports True True
+turn 13.34986 steer 16.0318 roll 0.02300786 supports True True
+exit DISMOUNTING BICYCLE (-23.93, 2.08, -47.89)
+~~~

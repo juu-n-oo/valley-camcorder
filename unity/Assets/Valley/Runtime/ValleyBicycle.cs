@@ -16,6 +16,10 @@ namespace ValleyCamcorder
         public float Speed => Vector3.Dot(Body.linearVelocity,Forward);
         public Vector3 Forward => -transform.forward;
         public Vector3 Right => -transform.right;
+        [Header("Pedal drive (m/s and torque multiplier)")]
+        [Min(.1f)] public float cruiseSpeed=8.6f;
+        [Min(.1f)] public float sprintSpeed=12.5f;
+        [Min(0)] public float accelerationScale=1.18f;
         public float Steer {get;private set;}
         public float WheelAngle {get;private set;}
         public float CrankAngle {get;private set;}
@@ -213,8 +217,8 @@ namespace ValleyCamcorder
             }
             if(PushAge>=0&&PushAge<ValleyCycleReference.PushDuration)PushAge+=dt;
             var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
-            var topSpeed=(inputSprint?10.3f:7.1f)/(1+5*Mathf.Max(0,Motion.Grade));
-            var motor=pushing&&PushAge>=ValleyCycleReference.PushDuration?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*(19+26*hillLoad):0;
+            var topSpeed=Mathf.Max(.1f,inputSprint?sprintSpeed:cruiseSpeed)/(1+5*Mathf.Max(0,Motion.Grade));
+            var motor=pushing&&PushAge>=ValleyCycleReference.PushDuration?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(19+26*hillLoad):0;
             if(pushing&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
@@ -270,12 +274,13 @@ namespace ValleyCamcorder
             }
             if(Rider&&CanRide&&contacts>0)
             {
-                // Stabilize roll against the road normal while allowing a small inside lean.
+                // Outriggers follow road camber. Only a stripped two-wheeler banks into turns.
                 var rollAxis=Forward;
-                float lean=Mathf.Clamp(-Steer*.45f,-9,9)*Mathf.InverseLerp(.5f,4,Mathf.Abs(speed));
+                bool supported=!Part("training_left").Detached||!Part("training_right").Detached;
+                float lean=supported?0:Mathf.Clamp(-Steer*.45f,-9,9)*Mathf.InverseLerp(.5f,4,Mathf.Abs(speed));
                 var targetUp=Quaternion.AngleAxis(lean,rollAxis)*normal;
                 var upright=Vector3.Cross(transform.up,targetUp);
-                var rollCorrection=Vector3.Project(upright,rollAxis)*43-Vector3.Project(Body.angularVelocity,rollAxis)*10;
+                var rollCorrection=Vector3.Project(upright,rollAxis)*(supported?520:43)-Vector3.Project(Body.angularVelocity,rollAxis)*(supported?40:10);
                 Body.AddTorque(rollCorrection,ForceMode.Acceleration);
             }
             // Recover the parked pitch through contact forces; do not hold a wheelie at rest.
