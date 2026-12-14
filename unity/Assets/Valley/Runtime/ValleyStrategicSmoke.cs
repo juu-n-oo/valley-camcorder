@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -995,6 +996,18 @@ namespace ValleyCamcorder
                     $"Chaeun terrain {graded} tiles, {groundContacts} colliders, max axial grade {steepest:F3}"))return false;
                 var rocks=ValleyRockAudit.Inspect(player.world.transform.Find("Forest and riverbanks"),terrain);
                 var slope=player.world.transform.Find("Forest and riverbanks/Chaeun slope granite");
+                foreach(var label in new[]{"Gravel bar ","Wooded cut ","Shore trace "}){
+                    var group=player.world.transform.Find("Forest and riverbanks").Cast<Transform>()
+                        .Where(t=>t.name.StartsWith(label,StringComparison.Ordinal)).ToArray();
+                    if(!Assert(group.Length>0&&group.All(t=>t.GetComponent<MeshFilter>().sharedMesh&&
+                        terrain.Sample(t.position,out var y)&&Mathf.Abs(t.position.y-y)<.11f),
+                        label+"grounded "+group.Length))return false;
+                    for(int j=0;j<Mathf.Min(4,group.Length);j++){
+                        var t=group[j];var detailFocus=t.position+t.up*(label=="Wooded cut "?.12f:.035f);
+                        float distance=label=="Shore trace "?.39f:.83f;
+                        SiteView("64-"+label.Trim().Replace(' ','-')+j,detailFocus+(t.up*.86f-t.forward*.54f)*distance,detailFocus);
+                    }
+                }
                 var slopeStones=rocks.FindAll(s=>slope && s.filter.transform==slope);
                 if(!Assert(slopeStones.Count>30 && slopeStones.TrueForAll(s=>s.supported && s.habitat==-2)
                     && slope.GetComponent<MeshCollider>().sharedMesh==slope.GetComponent<MeshFilter>().sharedMesh,

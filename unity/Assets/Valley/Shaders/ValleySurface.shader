@@ -252,7 +252,7 @@ Shader "Valley/Weathered Surface"
                     float fracture=(1-smoothstep(.004,.023+fwidth(joint),joint))*smoothstep(.28,.66,stain);
                     half layers=(1-smoothstep(.01,.067,seam))*(1-river);
                     half wet=river*(1-smoothstep(.015,.31,p.y-input.pavingEdge.y+(stain-.5)*.14));
-                    half3 granite=lerp(half3(.275,.304,.332),half3(.55,.484,.385),weather);
+                    half3 granite=lerp(half3(.38,.403,.427),half3(.65,.604,.504),weather);
                     granite*=.79+.34*Noise(q*1.49)+.13*Noise(q*10.7);
                     half3 slope=lerp(half3(.158,.148,.14),half3(.255,.181,.127),Noise(q*.33));
                     half3 baseStone=lerp(slope,granite,river);
@@ -262,7 +262,11 @@ Shader "Valley/Weathered Surface"
                     rock*=(1-.32*fracture-.29*layers)*(1-.51*wet);
                     albedo=lerp(albedo*stone*lerp(.86,1.11,mineral),rock*input.cloudLight,natural);
                     relief=grain*.008+mineral*.004-natural*(fracture*.006+layers*.012);
-                    rough=lerp(.26,.76,wet);
+                    // Discontinuous dark seepage along exposed, steep joints.
+                    float trickle=Noise(q*.16+p.xz*3.7);
+                    half seep=natural*(1-river)*smoothstep(.67,.81,trickle)*saturate(1-abs(n.y)*1.7)*smoothstep(.28,.61,weather);
+                    albedo*=1-.28*seep;
+                    rough=lerp(.26,.76,max(wet,seep));
                 }
                 else if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {

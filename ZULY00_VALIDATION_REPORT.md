@@ -188,3 +188,13 @@ UnityEditor.Search.SearchDatabase에서 인덱스 예외가 다시 발생했다.
 - 시험 · move2 48건 통과. 좌·우·후진 각 48프레임 최소 발목 간격 13.2cm, 무릎 15.3cm. 앞선 drive22 자전거 32건과 npc22 통합 102건 통과, 환경 검사 findings 없음.
 - 화면 · _work/revision35/najin-review.html, move2. 편집본 Gait22.blend, Fit22.blend
 - 남은 문제 · 발 미끄러짐과 비탈 접지는 전 구간 미확인. 달리기 밑단의 교차는 감소했지만 허벅지 경계와 수영 목 늘어짐을 더 확인해야 한다. 모든 NPC 유형에는 아직 확대하지 않았다. 영상 미촬영.
+
+## 23. 계곡 암석과 산사면 암석의 구분
+
+- 상태 · 금사담 여울과 채운암 사면 1차 반영
+- 슬라이드 · 36~37, image92~94
+- 변경 · 밝은 회색과 베이지 화강암의 마른 표면, 수면 경계와 사면의 어두운 물자국. Blender로 자갈과 풀 4종, 층상 암석과 뿌리·이끼 4종, 병·캔·꽁초·봉지 각 1종 제작
+- 파일 · tools/unity/margins23.py, Margins23.valleymesh, ValleySurface.shader, ValleyRockAudit, ValleyStrategicSmoke
+- 시험 · stones3 통합 검사 105건 통과, 환경 검사 findings 없음. 자갈 68곳, 사면 36곳, 생활 흔적 4곳에서 지면 높이 확인. 금사담 251개와 채운암 159개 바위 접촉 확인, 길 안쪽 사면 바위 정점 0개
+- 이미지 · _work/revision35/stones-review.html, 편집본 Margins23.blend
+- 남은 문제 · 장식은 비충돌이며 근접 시 각진 모서리가 보인다. 물자국은 정적이다. 나머지 계곡 전 구간 배치와 영상은 미완료다.

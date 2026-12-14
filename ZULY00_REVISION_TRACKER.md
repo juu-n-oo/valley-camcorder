@@ -326,18 +326,13 @@
 
 ## 23. 계곡 암석과 산사면 암석의 구분
 
-- 상태 · 구현 중
-- 슬라이드 · 36~37 · image92.png, image93.png, image94.png
-- 요구 요약 · 현재 바위의 개수가 지나치게 적으며 대부분 어두운 색상으로 표현되어 있다. 계곡의 암석과 산사면 및 흙절벽에 존재하는 암석을 서로 다른 유형으로 구현한다.
-- 원인 · 자연석 전체에 동일한 색과 고정 수위 적용
-- 변경 · 위치와 인근 수위에 따라 수변의 밝은 화강암과 사면의 층상 암석 구분. 균열과 젖은 부분의 반사 조정
-- 파일 · ValleyRockAudit.cs, ValleyTreeGrounding.cs, ValleySurface.shader
-- 시험 · 수변 1,411개, 사면 519개, 미분류 0개. 근접 캡처 확인
-- 수정 전 이미지 · _work/revision35/banks2/10-granite-1.png
-- 수정 후 이미지 · _work/revision35/rocks3/10-granite-1.png
-- 테스트 영상 · 미촬영
-- 남은 문제 · 암석 형태와 밀도, 잔자갈 및 뿌리와 생활 소품 배치 검토
-- 추가 자료 · 동시점 게임 캡처 및 해당 위치 원본 대조 필요
+- 상태 · 금사담 여울과 채운암 사면 1차 반영
+- 슬라이드 · 36~37, image92~94
+- 변경 · 밝은 회색과 베이지 화강암의 마른 표면, 수면 경계와 사면의 어두운 물자국. Blender로 자갈과 풀 4종, 층상 암석과 뿌리·이끼 4종, 병·캔·꽁초·봉지 각 1종 제작
+- 파일 · tools/unity/margins23.py, Margins23.valleymesh, ValleySurface.shader, ValleyRockAudit, ValleyStrategicSmoke
+- 시험 · stones3 통합 검사 105건 통과, 환경 검사 findings 없음. 자갈 68곳, 사면 36곳, 생활 흔적 4곳에서 지면 높이 확인. 금사담 251개와 채운암 159개 바위 접촉 확인, 길 안쪽 사면 바위 정점 0개
+- 이미지 · _work/revision35/stones-review.html, 편집본 Margins23.blend
+- 남은 문제 · 장식은 비충돌이며 근접 시 각진 모서리가 보인다. 물자국은 정적이다. 나머지 계곡 전 구간 배치와 영상은 미완료다.
 
 ## 24. 수영 자세와 무기 자동 수납
 

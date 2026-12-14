@@ -210,3 +210,7 @@ References/Animation/Issue_20/Slide_30/image81.png 및 image82.png. 보조바퀴
 ## 22 · 보행
 
 References/Animation/Issue_22/Slide_32~35. GIF 여섯 개를 다섯 시점에서 확인했다. [보행 작화 보조 자료](https://www.pinterest.com/pin/370632244354117611/)의 발 각도 차이도 검토했다. 주기와 관절 변화량은 원본 캐릭터에 맞춘 추정값이다.
+
+## 23 · 화양구곡
+
+PPT 36~37과 [한국교육신문 화양구곡 현장 사진](https://www.hangyo.com/news/article_print.html?no=54869)의 밝은 화강암 및 사면 색을 참고했다. 자갈 크기, 식생 위치와 상표 없는 포장은 추정이다.

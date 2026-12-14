@@ -256,6 +256,41 @@ namespace ValleyCamcorder
             var sourceUV=new Dictionary<MeshFilter,Vector2[]>();
             var random=new System.Random(27181);
             float Rand()=> (float)random.NextDouble();
+            var margins=new Mesh[12];
+            foreach(var part in Resources.LoadAll<Mesh>("ValleyMap/Margins23"))
+                margins[int.Parse(part.name.Split('-')[1])]=part;
+            int rubble=0,ledges=0,discarded=0;
+            var detailRandom=new System.Random(2314);
+            void Margin(Vector3 origin,float span,bool slope)
+            {
+                if(slope?ledges>=36:rubble>=68)return;
+                var theta=(float)detailRandom.NextDouble()*Mathf.PI*2;
+                var p=origin+new Vector3(Mathf.Cos(theta),0,Mathf.Sin(theta))*(slope?.66f*span+.31f:.46f*span+.17f);
+                const float d=.24f;
+                if(!ground.Sample(p,out float height)||!ground.Sample(p+Vector3.right*d,out float east)
+                   ||!ground.Sample(p+Vector3.forward*d,out float north)||!ground.Sample(p-Vector3.right*d,out float west)
+                   ||!ground.Sample(p-Vector3.forward*d,out float south))return;
+                var normal=new Vector3(west-east,2*d,south-north).normalized;
+                float water=map.WaterLevel(p);
+                if(slope?(normal.y<.61f||normal.y>.935f||height<8):(height<water-.08f||height>water+.38f||normal.y<.96f))return;
+                if(Mathf.Abs(east+west-2*height)>.075f||Mathf.Abs(north+south-2*height)>.075f)return;
+                p.y=height;
+                int id=(slope?4:0)+detailRandom.Next(4);
+                if(!slope&&height<water+.025f)id&=2;
+                void Instance(int index,Vector3 pos,string label){
+                    var obj=new GameObject(label);
+                    obj.transform.SetParent(parent,false);
+                    obj.transform.SetPositionAndRotation(pos,Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,theta*Mathf.Rad2Deg,0));
+                    obj.AddComponent<MeshFilter>().sharedMesh=margins[index];
+                    obj.AddComponent<MeshRenderer>().sharedMaterial=ValleyYunmi.Colour;
+                }
+                if(!slope&&discarded<4&&height>water+.035f&&rubble>=discarded*7){
+                    Instance(8+discarded,p,"Shore trace "+discarded);
+                    discarded++;
+                    return;
+                }
+                Instance(id,p-normal*(slope?.041f:.003f),slope?"Wooded cut "+ledges++:"Gravel bar "+rubble++);
+            }
             var banks=map.river;
             for(int group=0;group<60;group++)
             {
@@ -296,6 +331,7 @@ namespace ValleyCamcorder
 
             void Place(Vector3 at,float y,float span,bool slope)
             {
+                Margin(at,span,slope);
                 var shape=shapes[random.Next(shapes.Count)];
                 var size=shape.bounds.size;
                 float scale=span/Mathf.Max(size.x,size.z);
