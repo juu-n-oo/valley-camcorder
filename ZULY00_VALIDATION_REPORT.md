@@ -218,3 +218,12 @@ period2 121건 통과, 환경 검사 findings 빈 배열. 책상과 중앙 통�
 ## 28~29 하상과 여울
 
 drop29 통합 122건, dive28 움직임 70건 통과. 환경 보고서 findings 없음. bed1 대비 암반 각짐 및 낙차 반복 무늬를 줄임. Unity 검색 색인 예외는 별도 문제.
+
+## 30~35 · 부분 적용
+
+D 작업 사본의 HwayangValley 게임 진입 후 --valley-marble-review로 확인했다. 자료는 _work/revision35/tag3, 모음은 review27-35.html에 있다. 단독 모형차는 검토 카메라용 임시 인스턴스다. Blender 원본은 Toys34.blend와 Freeze32.blend이다.
+
+PASS 25 live marble assertions
+Inspection palm offsets (m) 0 / 0
+
+기존 반경 하한이 현재 캐릭터 축척과 달라 기존 계산식과의 일치 및 월드 외경을 별도 검사했다. 1인칭의 머리 숨김은 외부 검토 카메라에서 부자연스러워 해당 촬영 시 전신으로 전환했다. UnityEditor.Search.SearchDatabase 열거 중 ArgumentOutOfRangeException이 기록됐다. 런타임 검사 결과와 별도로 에디터 인덱스 점검이 남았다. 기능 통과는 외관 승인이 아니다.

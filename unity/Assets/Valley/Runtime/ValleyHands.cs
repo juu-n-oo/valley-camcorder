@@ -212,10 +212,12 @@ namespace ValleyCamcorder
                 var desiredRotation=Quaternion.LookRotation(approach,controlUp);
                 if(held.HasValue)
                     desiredRotation=Quaternion.Slerp(desiredRotation,held.Value.Rotation,blend);
-                var anchored=held.HasValue && held.Value.Anchored && blend>.98f;
+                var lockWeight=held.HasValue && held.Value.Anchored
+                    ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,.98f,blend)) : 0;
+                var anchored=lockWeight>=1;
                 bool reset=active && !frame.gameObject.activeSelf || Vector3.Distance(frame.position,goal)>1.1f;
                 frame.rotation=reset || anchored ? desiredRotation :
-                    Quaternion.Slerp(frame.rotation,desiredRotation,1-Mathf.Exp(-dt*19));
+                    Quaternion.Slerp(frame.rotation,desiredRotation,1-(1-lockWeight)*Mathf.Exp(-dt*19));
                 var palm=frame.TransformVector(held.HasValue ? contactOffset : palmOffset);
                 var reach=goal-palm-shoulder;
                 if(held.HasValue)
@@ -231,7 +233,11 @@ namespace ValleyCamcorder
                     frame.position=target;
                     damp=Vector3.zero;
                 }
-                else frame.position=Vector3.SmoothDamp(frame.position,target,ref damp,.055f,15,dt);
+                else
+                {
+                    frame.position=Vector3.Lerp(Vector3.SmoothDamp(frame.position,target,ref damp,.055f,15,dt),target,lockWeight);
+                    damp*=1-lockWeight;
+                }
                 var axis=frame.position-shoulder;
                 var length=Mathf.Clamp(axis.magnitude,.101f,UpperLength+LowerLength-.003f);
                 axis=axis.normalized;

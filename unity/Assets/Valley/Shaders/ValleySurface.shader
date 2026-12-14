@@ -28,6 +28,7 @@ Shader "Valley/Weathered Surface"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
    #include "Immersion28.hlsl"
 
         float CanopyDistance(float mode,float3 eye)
@@ -397,8 +398,14 @@ Shader "Valley/Weathered Surface"
                 else if (_Kind==53)
                 {
                     half rim=pow(1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);
-                    alpha*=.12+rim*.50;rough=.96;
-                    emissions=lerp(half3(.12,.31,.23),half3(.70,.86,.90),saturate(n.y*.5+.5))*rim*.28;
+                    float3 viewNormal=TransformWorldToViewDir(n);
+                    float2 screenUV=GetNormalizedScreenSpaceUV(input.positionCS);
+                    float3 transmitted=SampleSceneColor(saturate(screenUV-viewNormal.xy*.006));
+                    float highlight=pow(saturate(dot(viewNormal,normalize(float3(-.43,.61,.67)))),61);
+                    alpha*=.19+rim*.57+highlight*.22;
+                    rough=.97;
+                    albedo*=half3(.52,.92,.83);
+                    emissions=transmitted*half3(.42,.76,.67)+rim*half3(.17,.39,.36)+highlight*.83;
                 }
                 else if (_Kind==6 || _Kind==24 || _Kind==32 || _Kind==41 || _Kind==48)
                 {

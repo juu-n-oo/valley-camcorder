@@ -102,6 +102,19 @@ namespace ValleyCamcorder
                 meshes[id]=mesh;
                 styles[id]=int.Parse(fields[2]);
             }
+            // Blender mesh 12 is the common smooth glass envelope.
+            foreach(var mesh in Resources.LoadAll<Mesh>(folder+"Toys34"))
+            {
+                int i=int.Parse(mesh.name.Split('-')[1]);
+                if(i==12)
+                {
+                    foreach(int key in Data.marbleShells)meshes[key]=mesh;
+                    continue;
+                }
+                var id=i<6?Data.carIds[i]:Data.marbleIds[i-6];
+                meshes[id]=mesh;
+                styles[id]=15;
+            }
             foreach(var part in original.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var material=part.sharedMaterial;

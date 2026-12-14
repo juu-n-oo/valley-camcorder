@@ -194,7 +194,7 @@ namespace ValleyCamcorder
             {
                 var offset=thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset;
                 if(gear.FlagSelected)FlagCaseReticle(frame.center,height,gear.Aim);
-                else Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height);
+                else Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height*Mathf.Lerp(1,.69f,Mathf.SmoothStep(0,1,gear.Aim)));
             }
         }
 

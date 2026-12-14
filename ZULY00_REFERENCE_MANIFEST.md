@@ -234,3 +234,7 @@ PPT 40~41. image104.png 화면에서 상대 위치 (0.20,0.08), (0.79,0.40), (0.
 ## 28~29 하상과 여울
 
 PPT 67~71. 화양계곡 https://kr.trip.com/moments/detail/goesan-gun-1595793-122065197/ 의 화강암과 여울, https://holidayindartmoor.co.uk/okehampton/sandy-ford-upper-west-okement-valley-36718.html 의 젖은 돌과 이끼 참고. 형상은 임의 재구성.
+
+## 30~35 · 제스처와 장난감
+
+PPT 72~98의 동작, 손과 소품의 상대 위치 및 시야를 참고했다. 32번은 실제 기술 재현을 피하고 Playworks의 놀이 규칙 https://www.playworks.org/indiana/wp-content/uploads/sites/8/2026/02/FYE-26-Updated-Playbook.pdf#page=101 에서 멈춤과 해제 개념만 참고했다. 33번은 https://www.ebay.com/itm/405305109357 의 미니어처 실루엣, 34번은 https://www.etsy.com/listing/1376605075/16mm-sc-cats-eye-58-glass-mega-marble 의 색 심과 투명 외피를 보조 참고했다. 판매 사진은 실측 근거로 쓰지 않았다. 사진과 GIF 원본은 저장소에 포함하지 않았다.

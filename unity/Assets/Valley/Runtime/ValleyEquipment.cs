@@ -64,6 +64,7 @@ namespace ValleyCamcorder
         readonly float hipFov;
         readonly List<GameObject> launched=new();
         int selected=Pistol, pending=-1, shots, dropped, rifleBatch;
+        float gaitWeight;
         float draw, aim, actionTime, cycleTime, cycleStart, leftInFrame, press, kick, swayX,swayY,clock;
         float boostCharge;
         Vector2 reticleOffset;
@@ -532,6 +533,7 @@ namespace ValleyCamcorder
             camera.fieldOfView=Mathf.Lerp(hipFov,selected==Rifle ? 43 : 48,aim);
             press=Mathf.MoveTowards(press,cycle ? 1 : 0,dt*16);
             kick*=Mathf.Exp(-dt*18);
+            gaitWeight=Mathf.MoveTowards(gaitWeight,Mathf.Clamp01(owner.LauncherTravelSpeed/1.65f),dt*4.8f);
             swayX=Mathf.Lerp(swayX,Mathf.Clamp(lookX,-.085f,.085f),1-Mathf.Exp(-dt*13));
             swayY=Mathf.Lerp(swayY,Mathf.Clamp(lookY,-.07f,.07f),1-Mathf.Exp(-dt*13));
             var drift=new Vector2(Mathf.Sin(clock*2.31f)*.0015f-swayX*.019f,
@@ -630,8 +632,14 @@ namespace ValleyCamcorder
             var root=Frame(RootPose,progress,jam);
             var away=1-draw;
             var quiet=action!=null ? .12f : Mathf.Lerp(1,.29f,aim);
-            var shift=new Vector3((-swayX+Mathf.Sin(stride*.51f)*.016f)*quiet+away*.12f,
-                (swayY+Mathf.Cos(stride)*.008f)*quiet-kick*.024f-away*.74f,-kick*.084f-away*.04f);
+            // Use the same Blender paths as the character, easing the motion to rest.
+            var breath=ValleyGait.At(3,clock/4.1f);
+            var walk=Vector3.Lerp(ValleyGait.At(0,stride/(Mathf.PI*2)),ValleyGait.At(1,stride/(Mathf.PI*2)),
+                Mathf.InverseLerp(2,5,owner.LauncherTravelSpeed));
+            var drift=Vector3.Lerp(new Vector3(breath.x*.0025f,breath.z*.004f,breath.y*.002f),
+                new Vector3(walk.y*.014f,walk.z*.012f,walk.x*.006f),gaitWeight);
+            var shift=new Vector3(-swayX*quiet+away*.12f,
+                swayY*quiet-kick*.024f-away*.74f,-kick*.084f-away*.04f)+drift*quiet;
             var retry=action!=null?RetryOffset:0;
             float tapTime=action!=null&&incoming!=null
                 ? selected==Pistol?MarkTime("mount")+.17f:MarkTime("tap")
@@ -664,7 +672,9 @@ namespace ValleyCamcorder
                     Pistol => new Vector3(.025f,-.125f,.26f),
                     _ => new Vector3(.13f,-.12f,.29f)
                 };
-                var desired=Vector3.Lerp(hipGrip,sightGrip,aim)+shift*.35f;
+                var framing=Mathf.SmoothStep(0,1,aim);
+                var desired=Vector3.Lerp(hipGrip,sightGrip,framing)+shift*.35f;
+                desired.y-=framing*(selected==Pistol?.009f:.016f);
                 if(DoorRetention)desired+=new Vector3(.035f,-.055f,.025f);
                 gear.root.position+=camera.transform.TransformPoint(desired)-MoldedGrip(gear,gear.model.grip,1).Point;
             }
@@ -716,6 +726,22 @@ namespace ValleyCamcorder
             RifleServiceHand=null;
             RifleDoorPad=null;
             RifleServiceWeight=RifleRearGripWeight=0;
+            // During inspection the detached prop follows the authored animation.
+            // Translate the presentation together to keep both wrists within reach.
+            if(selected==Smg && Action=="inspect")
+            {
+                for(int pass=0;pass<8;pass++)
+                {
+                    var wristOffset=owner.hands.WeaponRight.GripReachCorrection(camera.transform,MainHand);
+                    if(SupportContact(gear,palm) is ValleyHandContact left && left.Anchored)
+                    {
+                        var other=owner.hands.WeaponLeft.GripReachCorrection(camera.transform,left);
+                        if(other.sqrMagnitude>wristOffset.sqrMagnitude)wristOffset=other;
+                    }
+                    if(wristOffset.sqrMagnitude<.000001f)break;
+                    gear.root.position+=Vector3.ClampMagnitude(wristOffset,.06f);
+                }
+            }
             SupportHand=SupportContact(gear,palm);
             if(selected==Pistol && tap>.001f)
             {
@@ -799,6 +825,14 @@ namespace ValleyCamcorder
             // while it is moving. Blend back into the stationary foregrip at the ends.
             var authored=new ValleyHandContact(root.TransformPoint(palm.at),
                 root.rotation*palm.turn*Quaternion.LookRotation(Vector3.right,Vector3.down),palm.scale,false);
+            if(selected==Smg && Action=="inspect")
+            {
+                var prop=gear.magazine;
+                float blend=Mathf.SmoothStep(0,1,Mathf.Min(actionTime,action.duration-actionTime)/.45f);
+                var start=ready?grip:authored;
+                return new ValleyHandContact(Vector3.Lerp(start.Point,prop.TransformPoint(new Vector3(-.055f,-.18f,0)),blend),
+                    Quaternion.Slerp(start.Rotation,Quaternion.LookRotation(prop.forward,prop.right),blend),1,true);
+            }
             if(selected==Smg && incoming!=null && actionTime>=PocketTime())
             {
                 float seat=MarkTime("mount");
@@ -1010,7 +1044,8 @@ namespace ValleyCamcorder
                 var part=new Pose(gear.model.slots,i*Pose.Width);
                 var offset=selected==Smg ? Vector3.up*lift*ElevatorStep : Vector3.forward*(progress*Slot);
                 Assets.ChangeMesh(node.GetComponent<MeshFilter>(),gear.model.looseCars[color]);
-                new Pose(part.at+offset,part.turn,part.scale).Apply(node);
+                // The presentation rig is scaled down. Fit only the visible display copy.
+                new Pose(part.at+offset,part.turn,part.scale*(selected==Smg?2.58f:1)).Apply(node);
             }
         }
 
@@ -1143,7 +1178,8 @@ namespace ValleyCamcorder
         {
             var car=Assets.NewPart(marble?Assets.Data.marbleIds[color%Assets.Data.marbleIds.Length]:Assets.Data.carIds[color],null,marble?"Launched glass marble":"Launched mini-car",true);
             car.SetPositionAndRotation(at,Quaternion.LookRotation(velocity));
-            car.localScale=Vector3.one*scale;
+            // World toys use the Blender metres. Preserve the simulation's independent scale below.
+            car.localScale=Vector3.one;
             var projectile=car.gameObject.AddComponent<ValleyToyCar>();
             projectile.Begin(owner,velocity,drag,opponent,marble?Assets.Data.marbleRadius*scale:0);
             launched.RemoveAll(item=>!item);
