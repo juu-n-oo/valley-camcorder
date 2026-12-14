@@ -192,3 +192,9 @@ PPT 14번 image29~31, 15번 image34의 정면 기둥과 서까래 채색, 목탁
 - [괴산군 관광 안내](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)와 [화양구곡 사진 자료](https://m.everytrail.co.kr/curated/goesan/guides/hwayang-gugok)를 계곡과 암반의 보조 참고로 사용했다. 과거 시설의 배치와 수량은 이 자료로 확정할 수 없다.
 - [운영담 제2곡 사진](https://mynote6800.tistory.com/entry/화양구곡-제2곡-운영담) 및 [보은 강신리 농가 지붕 자료](https://www.boeunpeople.com/news/articleView.html?idxno=57726)를 보조 자료로 조사했다. 강신리 건물은 화양동 현지 건물과 동일하다고 볼 근거가 없다.
 - 슬라이드 27의 공중에 뜬 나무 화면을 기준으로 사격장 지형 메시를 Blender에서 읽고 경계 바깥에 나무를 보강했다.
+
+## 사격장 캐릭터 · 슬라이드 27~29
+
+- image76과 image77의 정면·측면·후면에서 두건 무늬, 상의, 두 권의 책과 고정띠, 청바지, 보호대, 운동화의 색과 위치를 확인했다. 기존 18관절 리그에 맞게 의상의 치수와 팔 간격을 추정했다.
+- image78과 image79에서 2000~2001년 표지의 청색과 노란 글자, 궤도 무늬와 뒤표지 그라데이션을 참고했다. 두 권 모두 앞표지가 바깥을 향한다. 종이 단면은 여러 겹으로 표현했다. image80의 실제 인명과 연락처를 사용하지 않았다.
+- [알라딘 전화번호부 상호편 2003~2004](https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=379939679) 등 인접 연도 자료도 검색했다. 연도와 표지 구성은 사용자 자료를 우선했다. 원본 이미지는 저장소에 포함하지 않았다.

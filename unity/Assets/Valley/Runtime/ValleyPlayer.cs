@@ -245,6 +245,7 @@ namespace ValleyCamcorder
 
         internal void Step(float dt,Controls input)
         {
+            AdvanceAttendants(dt);
             if(Bicycle||BicycleFall||Incapacitated){coverOffset=Vector3.zero;CoverLean=0;}
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
@@ -616,14 +617,82 @@ namespace ValleyCamcorder
         }
 
         internal void FireDamage(int points) => Damage(points);
+        [Header("Practice mascots")]
+        [Range(1,4)] public int practicePopulation=2;
+        [Min(.2f)] public float practiceRespawnSeconds=5f;
+        [Min(.2f)] public float practiceRagdollSeconds=4f;
+        [Range(.7f,1.4f)] public float practicePace=1f;
+        internal readonly ValleyCharacterDemo[] attendants=new ValleyCharacterDemo[4];
+        readonly float[] attendantDownTime=new float[4],retryTime=new float[4];
+        bool managingPractice;
+
+        bool FindPracticeFloor(int slot,bool replacement,out Vector3 floor)
+        {
+            floor=default;
+            var centre=ValleyManifest.Point(world.Map.rangeSpawn);
+            for(int i=0;i<12;i++)
+            {
+                var probe=centre+new Vector3((slot%2==0?-1:1)*(3.5f+i%3*2),
+                    1.2f,6.8f+slot*2.9f+i/3*3.2f);
+                if(!Physics.Raycast(probe,Vector3.down,out var hit,2,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore)||hit.normal.y<.9f||Mathf.Abs(hit.point.y-centre.y)>.19f)continue;
+                var at=hit.point;
+                var offset=at-transform.position;
+                if(!world.Map.InRange(at)||offset.sqrMagnitude<16 ||
+                    Physics.CheckCapsule(at+Vector3.up*.39f,at+Vector3.up*1.77f,.36f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(replacement && offset.sqrMagnitude<144 && Vector3.Dot(view.transform.forward,offset.normalized)>.68f)continue;
+                bool clear=true;
+                foreach(var other in attendants)
+                    if(other && (other.Pelvis.position-at).sqrMagnitude<4)clear=false;
+                if(clear){floor=at;return true;}
+            }
+            return false;
+        }
+
+        internal void AdvanceAttendants(float dt)
+        {
+            if(!managingPractice)return;
+            for(int i=0;i<attendants.Length;i++)
+            {
+                var npc=attendants[i];
+                if(npc && (i>=practicePopulation || npc.Fallen))
+                {
+                    if(i<practicePopulation && (attendantDownTime[i]+=dt)<practiceRagdollSeconds)continue;
+                    npc.gameObject.SetActive(false);
+                    Destroy(npc.gameObject);
+                    attendants[i]=null;
+                    retryTime[i]=practiceRespawnSeconds;
+                    continue;
+                }
+                if(npc || i>=practicePopulation || (retryTime[i]-=dt)>0)continue;
+                if(!FindPracticeFloor(i,attendantDownTime[i]>0,out var spot)){retryTime[i]=.6f;continue;}
+                npc=Facilities.CreateAnimationDemo();
+                npc.BeginPatrol(spot,i%2==1,transform,practicePace);
+                attendants[i]=npc;
+                attendantDownTime[i]=0;
+            }
+        }
+
         internal ValleyCharacterDemo SetAnimationDemo(bool present,bool autonomous=false)
         {
-            if(present && !characterDemo) characterDemo=Facilities.CreateAnimationDemo();
-            if(characterDemo){
-                characterDemo.gameObject.SetActive(present);
-                if(present && autonomous)characterDemo.BeginPatrol();
-            }
-            return characterDemo;
+            managingPractice=present && autonomous;
+            if(!managingPractice)
+                for(int i=0;i<attendants.Length;i++)
+                {
+                    if(attendants[i])
+                    {
+                        attendants[i].gameObject.SetActive(false);
+                        Destroy(attendants[i].gameObject);
+                        attendants[i]=null;
+                    }
+                    attendantDownTime[i]=retryTime[i]=0;
+                }
+            if(present && !autonomous && !characterDemo)characterDemo=Facilities.CreateAnimationDemo();
+            if(characterDemo)characterDemo.gameObject.SetActive(present&&!autonomous);
+            if(!managingPractice)return characterDemo;
+            AdvanceAttendants(0);
+            return attendants[0];
         }
 
         internal void ScoreTarget()

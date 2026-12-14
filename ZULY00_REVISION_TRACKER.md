@@ -274,18 +274,18 @@
 
 ## 19. 사격장 전면 개선 및 NPC 추가
 
-- 상태 · 부분 적용 · 주변 수목 검증
+- 상태 · 부분 적용 · 사격장 수목과 NPC 외형, 이동, 재등장 검증. 사용자 시각 승인 대기
 - 슬라이드 · 27~29 · image75.png, image76.png, image77.png, image78.png, image79.png, image80.png
 - 요구 요약 · 현재 사격장 레인지에도 화양계곡 맵과 동일한 환경 제작 오류가 존재한다. 나무와 바위가 공중에 떠 있으며 전체적인 자연환경이 부자연스럽다.
 - 원인 · 외곽에 기존 나무 74그루가 산재해 수관이 끊겼다.
-- 변경 · Blender에서 원본 지면에 외곽 수목 937그루 배치. 기존 나무 인스턴싱에 통합했다.
-- 파일 · range_woods.py, RangeWoods.json, ValleyForest.cs, ValleyStrategicSmoke.cs
-- 시험 · 기존 74그루와 추가 937그루 지면 높이 비교 및 신규 식재의 플레이 구역 침범 확인
+- 변경 · 외곽 수목 937그루와 원경 분리. 반달곰과 토끼 의상, 전화번호부 두 권, 걷기·달리기 전환, 체력과 래그돌, 빈자리 재생성 적용
+- 파일 · range_woods.py, RangeWoods.json, ValleyForest.cs, mascots.py, Mascots.valleymesh, ValleyCharacterDemo.cs, ValleyPlayer.cs, ValleyStrategicSmoke.cs
+- 시험 · 기존 74그루와 추가 937그루 접지. 사격장 입장과 퇴장, 캐릭터 2종, 이동, 충격 반응, 재생성 검사
 - 수정 전 이미지 · 슬라이드 27 참조, 동일 위치 기준 캡처 미확보
-- 수정 후 이미지 · reach5/56-woods.png, 57-woods.png
+- 수정 후 이미지 · reach5/56-woods.png, 57-woods.png 및 npc5/58-bear.png ~ 63-run.png
 - 테스트 영상 · 미촬영
-- 남은 문제 · 암석 개별 접지, 더 먼 산세, 하늘과 환경음, 캐릭터 외형 등 나머지 항목
-- 추가 자료 · 동시점 게임 캡처 및 해당 위치 원본 대조 필요
+- 남은 문제 · 세부 신체 판정과 추가 행동 상태, 종이 질감과 가상 내지 인쇄, 암석·원경·환경음 추가 검토
+- 추가 자료 · 슬라이드 27~29 원본 및 mascot-review.html 비교 화면
 
 ## 20. 자전거 주행 및 3인칭 카메라
 

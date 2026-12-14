@@ -42,7 +42,7 @@ namespace ValleyCamcorder
                 joints[i]=Node(bone.parent<0 ? body : joints[bone.parent],bone.name);
                 Apply(joints[i],bone.rest,0);
             }
-            var mesh=Object.Instantiate(bind);
+            var mesh=runtimeSkin=Object.Instantiate(bind);
             mesh.name="Skinned Valley character demo";
             var matrices=new Matrix4x4[joints.Length];
             for(int i=0;i<joints.Length;i++) matrices[i]=joints[i].worldToLocalMatrix*body.localToWorldMatrix;
@@ -84,24 +84,60 @@ namespace ValleyCamcorder
         SkinnedMeshRenderer skin;
         Vector3 home,patrolVelocity,impactDirection;
         Rigidbody[] physicalBones;
-        float gait,flinch;
+        float gait,flinch,runBlend;
+        internal bool Running=>runBlend>.5f;
         int destination;
         bool patrol;
         internal bool Fallen=>physicalBones!=null;
         internal float ImpactBlend=>flinch;
         internal Transform Pelvis=>joints[1];
 
-        internal void BeginPatrol()
+        internal bool Rabbit {get;private set;}
+        internal int Health {get;private set;}=100;
+        internal int CostumeParts {get;private set;}
+        internal Transform Figure=>body;
+        Transform visitor;
+        float paceScale,restClock;
+        int laps;
+        Mesh runtimeSkin;
+        void OnDestroy()
+        {
+            if(runtimeSkin)Destroy(runtimeSkin);
+        }
+
+        void FitCostume()
+        {
+            var parts=Resources.LoadAll<Mesh>("ValleyDemo/Mascots");
+            foreach(var mesh in parts)
+            {
+                int id=int.Parse(mesh.name.Split('-')[1]);
+                if(id==(Rabbit?5:18))continue;
+                var item=Node(joints[id==18?5:id],"Mascot "+id);
+                item.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
+                CostumeParts++;
+            }
+            skin.enabled=CostumeParts!=15;
+        }
+
+        internal void BeginPatrol(Vector3 start,bool rabbit,Transform player,float speed)
         {
             if(patrol)return;
             patrol=true;
             Present(0);
-            home=body.position;
+            home=start;
+            visitor=player;
+            Rabbit=rabbit;
+            paceScale=speed;
+            body.SetPositionAndRotation(home,Quaternion.LookRotation(Rabbit?Vector3.left:Vector3.right));
             skin=body.GetComponent<SkinnedMeshRenderer>();
+            FitCostume();
+            joints[6].localPosition+=Vector3.left*.059f;
+            joints[12].localPosition+=Vector3.right*.059f;
             patrolCollider=body.gameObject.AddComponent<CapsuleCollider>();
-            patrolCollider.center=Vector3.up*.86f;
-            patrolCollider.height=1.72f;
-            patrolCollider.radius=.23f;
+            patrolCollider.center=Vector3.up*1.02f;
+            patrolCollider.height=2.04f;
+            patrolCollider.radius=.25f;
             cargo.gameObject.SetActive(false);
         }
 
@@ -119,19 +155,30 @@ namespace ValleyCamcorder
         }
 
         static readonly float[] AvoidanceAngles={0,38,-38,75,-75};
-        void AdvancePatrol(float dt)
+        internal void AdvancePatrol(float dt)
         {
             var at=body.position;
-            var goal=home+Vector3.right*(destination==0?6.5f:0);
+            bool attentive=visitor && (visitor.position-at).sqrMagnitude<7*7;
+            var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
             var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
-            if(offset.magnitude<.42f)destination=1-destination;
+            if(offset.magnitude<.42f)
+            {
+                destination=1-destination;
+                restClock=attentive ? .8f:.24f+.17f*(laps++%3);
+            }
+            restClock=Mathf.Max(0,restClock-dt);
+            if(restClock>0 && attentive)
+            {
+                var gaze=Vector3.ProjectOnPlane(visitor.position-at,Vector3.up);
+                if(gaze.sqrMagnitude>.001f)body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(gaze),dt*235);
+            }
             var desired=Vector3.zero;
-            if(offset.sqrMagnitude>.18f)
+            if(restClock==0 && offset.sqrMagnitude>.18f)
                 foreach(var angle in AvoidanceAngles)
                 {
                     var direction=Quaternion.AngleAxis(angle,Vector3.up)*offset.normalized;
                     if(!ClearStep(at,direction,.56f,out _))continue;
-                    desired=direction*(1.38f*(1-.70f*flinch));
+                    desired=direction*((attentive && offset.magnitude>3 ? 2.55f:1.38f)*paceScale*(1-.70f*flinch));
                     break;
                 }
             patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*4.5f);
@@ -145,19 +192,28 @@ namespace ValleyCamcorder
             }
             else if(speed>.025f)patrolVelocity=Vector3.zero;
             speed=patrolVelocity.magnitude;
+            runBlend=Mathf.MoveTowards(runBlend,Mathf.InverseLerp(1.6f,2.45f,speed),dt*5);
             int previous=(int)gait;
-            gait=Mathf.Repeat(gait+speed*dt*22,25);
+            gait=Mathf.Repeat(gait+speed*dt*Mathf.Lerp(22,16,runBlend),25);
             if(speed>.18f && ((previous<12&&(int)gait>=12)||(int)gait<previous))
-                audio.DemoFoot("outdoorStone",false,at);
+                audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;
             int stride=(2+joints.Length)*PoseWidth;
             float move=Mathf.Clamp01(speed/1.18f);
+            // Frames 93 and 111 are successive contacts of the same foot.
+            float runFrame=93+gait*18/25;
+            int ra=(int)runFrame,rb=ra<110?ra+1:93;
             for(int i=0;i<joints.Length;i++)
             {
                 int address=(i+2)*PoseWidth;
                 var position=Vector3.Lerp(Point(poses,a*stride+address),Point(poses,b*stride+address),gait%1);
                 var rotation=Quaternion.Slerp(Turn(poses,a*stride+address),Turn(poses,b*stride+address),gait%1);
-                joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move),
+                position=Vector3.Lerp(position,Vector3.Lerp(Point(poses,ra*stride+address),
+                    Point(poses,rb*stride+address),runFrame-ra),runBlend);
+                rotation=Quaternion.Slerp(rotation,Quaternion.Slerp(Turn(poses,ra*stride+address),
+                    Turn(poses,rb*stride+address),runFrame-ra),runBlend);
+                Vector3 spacing=i==6?Vector3.left*.059f:i==12?Vector3.right*.059f:Vector3.zero;
+                joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
@@ -169,7 +225,8 @@ namespace ValleyCamcorder
         internal void ReactToImpact(Vector3 point,Vector3 direction,float strength)
         {
             if(!patrol||Fallen)return;
-            if(strength<13)
+            Health=Mathf.Max(0,Health-Mathf.RoundToInt(Mathf.Max(0,strength)*8));
+            if(Health>0)
             {
                 impactDirection=direction.normalized;
                 flinch=Mathf.Max(flinch,Mathf.Clamp01(strength/13));

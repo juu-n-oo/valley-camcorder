@@ -1,0 +1,208 @@
+"""Blender 5.3. Joint-local garments for the two slide 28 mascots."""
+from pathlib import Path
+from math import sin, cos, pi, tau, sqrt
+import sys
+import bpy
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from heritage_mesh import begin, beam, box, face, finish as export, repo, bundle, gzip, vertices, faces
+
+def finish(index, name):
+    # The patrol rig faces Unity +Z, mapped to Blender +Y by the importer.
+    vertices[:]=[(x,-y,z) for x,y,z in vertices]
+    faces[:]=[f[::-1] for f in faces]
+    export(index,name)
+
+
+ivory=(187,179,167)
+skin=(183,141,112)
+blue=(46,71,105)
+ink=(21,21,28)
+rubber=(40,40,47)
+stud=(127,130,131)
+gold=(212,166,42)
+cover=(29,48,113)
+paper=(171,150,114)
+begin(16)
+
+def loft(profile,color,x=0,y=0,n=28):
+    last=None
+    for h,a,b,dx,dy in profile:
+        ring=[(x+dx+a*cos(tau*i/n),y+dy+b*sin(tau*i/n),h) for i in range(n)]
+        if last is None:
+            face(ring[::-1],color)
+        else:
+            for i in range(n):
+                face([last[i-1],last[i],ring[i],ring[i-1]],color)
+        last=ring
+    face(last,color)
+
+def oval(x,y,z,a,b,c,color,n=16):
+    loft([(z+c*sin(i*pi/12),a*cos(i*pi/12),b*cos(i*pi/12),0,0)
+          for i in range(-5,6)],color,x,y,n)
+
+def seam(path,r,color):
+    for a,b in zip(path,path[1:]):
+        beam(a,b,r,color,6)
+
+def band(x,y,z,a,b,h,color):
+    loft([(z-h*.5,a,b,0,0),(z+h*.5,a,b,0,0)],color,x,y,20)
+
+# Cotton shirt, tucked waistband.
+oval(0,0,.004,.208,.142,.117,blue)
+band(0,0,.045,.213,.15,.052,(32,47,69))
+finish(1,"Denim waistband")
+
+loft([(-.46,.191,.123,0,0),(-.33,.17,.12,0,0),(-.07,.21,.137,0,0),
+      (.045,.259,.129,0,0),(.108,.194,.102,0,0),(.129,.109,.094,0,0)],ivory)
+band(0,0,.131,.111,.097,.017,(153,149,140))
+# Two bound directories. Brass clasps, paper signatures, navy spine.
+for side in [-1,1]:
+    y=side*.182
+    box(0,y,-.161,.409,.087,.49,paper)
+    for i in range(16):
+        box(0,y-.039+i*.005,-.161,.412,.0016,.492,(146+i%3*7,131,106))
+    for sign in [-1,1]:
+        box(0,y+sign*.046,-.161,.425,.007,.505,cover)
+    box(-side*.209,y,-.161,.009,.096,.505,(26,39,85))
+    for h in [.046,-.355]:
+        box(-side*.214,y,h,.003,.073,.009,gold)
+    # Inside back cover, night-to-dawn gradient and floating yellow volumes (slide 29).
+    for i in range(32):
+        v=i/31
+        box(0,side*.131,-.405+i*.0156,.415,.002,.0158,
+            (int(162-127*v),int(164-131*v),int(145-60*v)))
+    for i in range(11):
+        x=.15*sin(i*2.17)
+        z=-.19+.136*cos(i*1.21)
+        box(x,side*.128,z,.015,.002,.002,ivory)
+        box(x,side*.128,z,.002,.002,.015,ivory)
+    for i in range(3):
+        box(.089-i*.08,side*.128,-.26+i*.117,.074,.003,.041,gold)
+    # The sheet shows the same blue front cover facing outward on both books.
+    outer=side*.233
+    for i in range(3):
+        box(side*.164,outer,-.338-i*.02,.078,.003,.016,[gold,ivory,(161,81,66)][i])
+    for i in range(42):
+        a=i*tau/42
+        b=(i+1)*tau/42
+        beam((.14*cos(a),outer,-.188+.115*sin(a)),(.14*cos(b),outer,-.188+.115*sin(b)),.0017,(89,111,146),5)
+    for a,b in [((-.077,-.196),(.049,-.196)),((.049,-.196),(.09,-.137)),((-.068,-.264),(-.027,-.196)),((-.027,-.196),(.034,-.26))]:
+        beam((a[0],outer,a[1]),(b[0],outer,b[1]),.0026,ivory)
+    for h in [-.116,-.266]:
+        box(0,side*.245,h,.446,.02,.057,ink)
+        box(0,side*.257,h,.099,.012,.07,rubber)
+        box(0,side*.265,h,.067,.006,.05,ink)
+        for dx in [-.043,.043]:
+            box(dx,side*.265,h,.005,.006,.052,stud)
+        box(side*.223,0,h,.012,.49,.057,ink)
+
+# Vector lettering and fictional print, no scans or contact details in the build.
+font=bpy.data.fonts.load('C:/Windows/Fonts/malgunbd.ttf')
+def label(text,x,z,width,color):
+    curve=bpy.data.curves.new('Print','FONT')
+    curve.font=font
+    curve.body=text
+    curve.resolution_u=2
+    obj=bpy.data.objects.new('Print',curve)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    scale=width/obj.dimensions.x
+    for sign in (-1,1):
+        for poly in mesh.polygons:
+            corners=[mesh.vertices[i].co for i in poly.vertices]
+            if poly.area<1e-8:continue
+            face([(sign*(x+v.x*scale),sign*.234,z+v.y*scale) for v in reversed(corners)],color)
+    bpy.data.objects.remove(obj,do_unlink=True)
+
+label('2000-2001',-.174,.05,.122,ivory)
+label('전화번호부',-.052,-.051,.229,gold)
+label('한국통신   /   상호편',-.038,.008,.186,ivory)
+finish(3,'Shirt and twin directory harness')
+for rabbit in [False,True]:
+    hood=[(-.147,.119,.119,0,0),(-.112,.144,.128,0,0),(-.097,.12,.113,0,0),
+          (-.07,.131,.122,0,0),(-.035,.142,.131,0,0),(.016,.193,.17,0,0),
+          (.08,.213,.196,0,0),(.15,.204,.194,0,0),(.223,.187,.178,0,0),
+          (.289,.149,.145,.01,0),(.331,.102,.103,.04,0),(.367,.041,.057,.107,0),
+          (.359,.019,.037,.152,.014)]
+    loft(hood,ivory,n=48)
+    for i in range(14):
+        a=i*tau/14
+        beam((.132*cos(a),.122*sin(a),-.12),(.127*cos(a+.04),.119*sin(a+.04),-.069),.003,(146,138,125))
+    # Curved screen print across the front of the hood.
+    def wrap(u,v,layer):
+        for low,high in zip(hood,hood[1:]):
+            if low[0]<=v<=high[0]:
+                t=(v-low[0])/(high[0]-low[0])
+                a,b,dx=[low[k]+t*(high[k]-low[k]) for k in [1,2,3]]
+                return (u,-b*sqrt(max(.001,1-((u-dx)/a)**2))-.0012-layer*.25,v)
+        raise ValueError(v)
+    def patch(x,z,w,h,tilt,depth,color):
+        last=None
+        for i in range(1,17):
+            ring=[]
+            for j in range(36):
+                a=tau*j/36
+                v=h*sin(a)*i/16
+                ring.append(wrap(x+w*cos(a)*i/16+tilt*v,z+v,depth))
+            for j in range(36):
+                face(([last[j-1],ring[j-1],ring[j],last[j]] if last else
+                      [wrap(x,z,depth),ring[j-1],ring[j]]),color)
+            last=ring
+    pigment=gold if rabbit else (62,79,151)
+    for sign in [-1,1]:
+        patch(sign*.082,.204 if rabbit else .192,.034 if rabbit else .054,
+              .093 if rabbit else .05,sign*.27 if rabbit else 0,.011,pigment)
+    patch(0,.112,.144,.098,0,.014,pigment)
+    for sign in [-1,1]:
+        patch(.061*sign,.111,.009,.022,0,.018,ink)
+        seam([wrap(sign*.013*(1-cos(i*pi/8)),.082-.014*sin(i*pi/8),.019)
+              for i in range(9)],.004,ink)
+    if not rabbit:patch(0,.091,.014,.008,0,.02,ink)
+    finish(18 if rabbit else 5,'Rabbit hood' if rabbit else 'Bear hood')
+
+for side,base in [(-1,6),(1,12)]:
+    def pad(x,y,z,w,d,h):
+        oval(x,y,z,w,d,h,ink)
+        oval(x,y-.009,z,w*.91,d,h*.89,rubber)
+        for i in [-1,1]:
+            for j in [-1,1]:
+                oval(x+i*w*.52,y-d*.78-.009,z+j*h*.45,.009,.006,.009,stud,8)
+    loft([(-.355,.059,.058,0,.014),(-.224,.063,.066,0,.008),(-.069,.071,.068,0,0),
+          (.015,.061,.062,0,0)],skin)
+    loft([(-.153,.096,.095,.031*side,0),(-.142,.099,.098,.031*side,0),
+          (-.113,.092,.092,.025*side,0),(.016,.087,.074,0,0),(.067,.056,.048,-.009*side,0)],ivory)
+    band(0,.012,-.272,.069,.068,.044,ink)
+    finish(base,'Short sleeve')
+    loft([(-.31,.048,.045,0,-.014),(-.213,.055,.055,0,-.012),
+          (-.083,.063,.06,0,0),(.026,.058,.057,0,0)],skin)
+    band(0,0,-.057,.069,.069,.041,ink)
+    pad(.042*side,-.025,.0,.066,.067,.089)
+    finish(base+1,'Elbow guard')
+    oval(0,0,-.041,.045,.046,.077,skin)
+    for i in range(4):
+        x=(i-1.5)*.019
+        beam((x,0,-.076),(x,-.011,-.149+.009*abs(i-1.3)),.011,skin,10)
+    beam((-.035*side,-.008,-.024),(-.048*side,-.048,-.092),.017,skin,10)
+    finish(base+2,'Hand')
+    loft([(-.454,.093,.087,0,-.026),(-.347,.095,.092,0,-.021),
+          (-.101,.103,.106,0,0),(.063,.101,.091,0,0)],blue)
+    band(0,-.021,-.353,.099,.098,.046,ink)
+    box(0,.098,-.071,.116,.016,.119,(41,63,93))
+    seam([(.105*side,0,-.106),(.098*side,-.021,-.322)],.003,(82,96,112))
+    finish(base+3,'Jeans and back pocket')
+    loft([(-.382,.111,.113,0,.03),(-.353,.121,.118,.003,.03),(-.336,.111,.112,0,.027),
+          (-.31,.113,.106,.009*side,.027),(-.264,.101,.098,0,.024),
+          (-.094,.088,.088,0,.008),(.034,.091,.088,0,0)],blue)
+    band(0,.005,-.052,.098,.094,.047,ink)
+    pad(0,-.079,.003,.098,.054,.106)
+    finish(base+4,'Folded hem and knee guard')
+    loft([(-.088,.108,.171,0,-.053),(-.065,.109,.174,0,-.053),(-.031,.113,.169,0,-.054)],ivory)
+    band(0,-.054,-.032,.114,.17,.01,ink)
+    oval(0,-.042,-.012,.106,.166,.081,rubber)
+    oval(0,-.171,-.015,.085,.052,.041,ivory)
+    for i in range(4):
+        v=-.14+i*.025
+        beam((-.042,v,.048+i*.005),(.042,v,.048+i*.005),.006,ivory,8)
+    finish(base+5,'Canvas sneaker')
+(repo/'unity/Assets/Valley/Resources/ValleyDemo/Mascots.valleymesh').write_bytes(gzip.compress(bundle,mtime=0))
