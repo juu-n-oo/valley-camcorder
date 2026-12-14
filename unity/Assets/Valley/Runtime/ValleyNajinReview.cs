@@ -82,6 +82,53 @@ namespace ValleyCamcorder
    var view=player.view.transform;var p=player.transform.position+player.transform.forward*2.45f+player.transform.right*side+Vector3.up*.96f;
    view.SetPositionAndRotation(p,Quaternion.LookRotation(focus-p));Capture(name);avatar.ThirdPerson=before;
   }
+  void Portrait(string label,float yaw,float pitch=0,bool face=false){
+   var focus=face?body.Joints[2].position+Vector3.up*.09f:body.Joints[1].position;
+   var offset=Quaternion.Euler(pitch,yaw,0)*Vector3.forward*(face?.72f:1.10f);
+   player.view.transform.SetPositionAndRotation(focus+player.transform.rotation*offset,Quaternion.LookRotation(-(player.transform.rotation*offset)));
+   Capture(label);
+  }
+  IEnumerator LookReview(Vector3 spawn,ValleyBicycle bike){
+   avatar.ThirdPerson=true;body.FaceReviewOverride=true;body.Face.SetExpression("neutral");
+   player.Warp(spawn,0,0);yield return Frames(8,default);
+   foreach(int a in new[]{0,-45,45,90,180})Portrait("head"+a,a,0,true);
+   Portrait("above",10,-26,true);Portrait("below",10,24,true);
+   foreach(string expression in new[]{"happy","panic","blink"}){
+    body.Face.SetExpression(expression);Portrait(expression,0,0,true);
+   }
+   body.Face.SetExpression("neutral");
+   foreach(bool fast in new[]{false,true}){
+    player.Warp(spawn,0,0);yield return Frames(24,new ValleyPlayer.Controls{move=Vector2.up,run=fast});
+    Portrait(fast?"run":"walk",20);Portrait(fast?"run-back":"walk-back",135);
+    Require(body.HairDeflection.x>.08f&&body.HairDeflection.x<=1,"Hair response "+body.HairDeflection);
+    Require(body.Pose==(fast?"run":"walk"),"Moving pose "+body.Pose);
+   }
+   var map=player.world.Map;
+   foreach(var bank in map.river.OrderBy(b=>Mathf.Abs(b.z))){
+    var water=new Vector3((bank.left+bank.right)*.5f,0,-bank.z);
+    water.y=map.WaterLevel(water);
+    if(!map.RiverAbove(water-Vector3.up*.2f)||!Physics.Raycast(water,Vector3.down,out var bottom,12,player.interactionMask,QueryTriggerInteraction.Ignore)||bottom.distance<1.4f)continue;
+    player.Warp(water-Vector3.up*.8f,0,0);break;
+   }
+   yield return Frames(28,new ValleyPlayer.Controls{move=Vector2.up});
+   Portrait("swim",30,18);Require(player.Swimming,"River swimming "+body.Pose);
+   player.Warp(bike.transform.position+bike.Right*.78f,0,0);yield return Frames(5,default);
+   player.Step(.02f,new ValleyPlayer.Controls{range=true});
+   yield return Frames(Mathf.CeilToInt(ValleyCycleReference.MountDuration/.02f)+14,default);
+   Require(player.Bicycle==bike&&body.Pose=="cycling","Mounted in courtyard");
+   Portrait("cycle",0);Portrait("cycle-side",65);Portrait("cycle-back",155);
+   player.Step(.02f,new ValleyPlayer.Controls{range=true});
+   yield return Frames(Mathf.CeilToInt(ValleyCycleReference.DismountDuration/.02f)+12,default);
+   Require(!player.Bicycle,"Returned to walking");
+   var bowl=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).FirstOrDefault(f=>f.CanPickup&&f.kind=="bowl");
+   Require(bowl,"Bowl available");
+   if(bowl){
+    player.Warp(bowl.transform.position-Vector3.forward*.45f,0,35);player.SendMessage("BeginPickup",bowl);
+    yield return Frames(14,default);Portrait("reach",25);Require(body.RightContact,"Bowl contact");
+    yield return Frames(35,default);Portrait("carry",-30);
+   }
+   body.FaceReviewOverride=false;Finish();
+  }
   IEnumerator Run(){
    Directory.CreateDirectory(folder);
 #if UNITY_EDITOR
@@ -126,6 +173,7 @@ namespace ValleyCamcorder
      &&body.Face.CurrentExpression=="neutral","Mouth replacement preserves the expression");
     body.Face.ClearFace();Require(body.Face.CurrentExpression=="clear","Face can clear all stamp layers");
     avatar.ThirdPerson=true;player.Warp(spawn,0,0);yield return Frames(4,default);
+    if(Environment.GetCommandLineArgs().Contains("--look21")){yield return LookReview(spawn,parked);yield break;}
     foreach(var id in new[]{"neutral","panic","happy"}){
      body.Face.SetExpression(id);
      foreach(int angle in new[]{0,-30,30,-60,60,-90,90,180}){

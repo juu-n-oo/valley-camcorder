@@ -202,3 +202,7 @@ PPT 14번 image29~31, 15번 image34의 정면 기둥과 서까래 채색, 목탁
 ## 20 · 자전거 시점과 보조바퀴
 
 References/Animation/Issue_20/Slide_30/image81.png 및 image82.png. 보조바퀴 외형 보조 검색 [Rennrad 14](https://cost.twgoodie.com/product/133021-GRY). 제품 이미지와 치수는 게임에 이식하지 않았다. 기존 모델을 유지하고 런타임 동작만 조정했다.
+
+## 21 · 강나진
+
+공식 시트의 정면·양측·후면과 달리기 포니테일, PPT 31을 우선했다. [Blender Artists 어깨 변형 사례](https://blenderartists.org/t/i-need-help-with-character-rigging-shoulder-arm-problems/1637229)는 웨이트 분포 검토에만 참고했다.

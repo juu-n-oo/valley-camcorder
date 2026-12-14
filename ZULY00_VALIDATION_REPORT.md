@@ -163,3 +163,18 @@ turn -14.92065 steer -16.17867 roll -0.02211788 supports True True
 turn 13.34986 steer 16.0318 roll 0.02300786 supports True True
 exit DISMOUNTING BICYCLE (-23.93, 2.08, -47.89)
 ~~~
+
+## 21. 강나진 공식 얼굴, 의상 및 머리카락
+
+- 상태 · 플레이어 반영, 정지 화면 대조 완료, 추가 동작 점검 필요
+- 슬라이드 · 31 · image83.png, image84.png 및 사용자 LookLock 시트 1~9
+- 원인 · 소매와 위팔의 서로 다른 변형 범위, 단순 주기 기반 포니테일, 좁은 표정 배치
+- 변경 · Blender에서 뺨·턱선과 옆머리, 소매 재단선과 팔 안쪽, 반바지 여유분을 수정하고 소매 웨이트를 다시 배분했다. 얼굴 표정 레이어의 눈과 입 비율 조정. 이동, 감속, 회전, 바람에 따라 기존 포니테일 본과 양옆 머리카락 변형 두 개를 감쇠 보간한다.
+- 파일 · tools/unity/najin_look21.py, Look21.bytes, Face22.shader, ValleyNajin, ValleySummerAmbience, ValleyNajinReview
+- 시험 · HwayangValley, --valley-najin-player-review <folder> --look21, 38건 통과. 18개 표정 로딩, 걷기·달리기·수영·자전거·그릇 집기. 동작 상태 판정과 시각 검토는 별도다.
+- 전후 이미지 · _work/revision35/najin-review.html, lookBase 및 look2. 편집본 Look21b.blend
+- 테스트 영상 · 없음
+- 남은 문제 · 앞에서 본 자전거 어깨 피부 노출이 감소했다. 달릴 때 들린 다리에서 반바지 경계가 깨지고 수영 시 목 부분 늘어짐이 보인다. 모든 자세의 관통 방지 및 사용자 외형 승인은 미확정이다.
+- 추가 자료 · 바람 방향은 기존 여름 환경음의 강약과 차폐에 맞춰 추정했다. 실측 풍향 정보는 없다.
+
+UnityEditor.Search.SearchDatabase에서 인덱스 예외가 다시 발생했다. 게임 검사 종료와 캡처 저장을 확인했다. 원본 메시 또는 리그 교체 시 Blender 파생 파일을 다시 생성해야 한다.

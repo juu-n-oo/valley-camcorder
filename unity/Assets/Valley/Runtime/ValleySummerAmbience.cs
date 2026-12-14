@@ -7,6 +7,8 @@ namespace ValleyCamcorder
     public sealed class ValleySummerAmbience : MonoBehaviour
     {
         [SerializeField, Range(0,1)] float insects=.25f,wind=.13f;
+        [SerializeField] Vector3 windDirection=new Vector3(.86f,0,.5f);
+        internal Vector3 LocalBreeze {get;private set;}
         sealed class Canopy
         {
             public AudioSource source;
@@ -71,6 +73,7 @@ namespace ValleyCamcorder
             }
             float height=Mathf.InverseLerp(4,58,listener.y);
             float gust=.80f+.20f*Mathf.Sin(now*.53f+Mathf.Sin(now*.27f));
+            LocalBreeze=Quaternion.Euler(0,25*Mathf.Sin(now*.31f),0)*windDirection.normalized*(gust*shelter*1.22f);
             breeze.volume=Mathf.MoveTowards(breeze.volume,wind*shelter*gust*Mathf.Lerp(.46f,.93f,height),Time.unscaledDeltaTime*.25f);
             foreach(var canopy in canopies)
             {

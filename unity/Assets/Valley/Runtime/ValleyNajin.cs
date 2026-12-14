@@ -37,6 +37,31 @@ namespace ValleyCamcorder
    }
    return result;
   }
+  static byte[] fitData;
+  static void ApplyLook(Mesh mesh,int id,BoneWeight[] weights){
+   if(fitData==null)fitData=Resources.Load<TextAsset>("NajinPlayer/Look21").bytes;
+   using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(fitData,false));
+   Vector3 ReadPoint()=>new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+   if(reader.ReadInt32()!=0x31324A4E)throw new System.IO.InvalidDataException("Najin Look21 header");
+   while(reader.BaseStream.Position<fitData.Length){
+    int part=reader.ReadInt32(),n=reader.ReadInt32(),count=reader.ReadInt32();
+    if(part!=id){reader.BaseStream.Position+=count*(part==14?44:20);continue;}
+    if(n!=mesh.vertexCount)throw new System.IO.InvalidDataException("Look21 bind mesh mismatch "+id);
+    var verts=mesh.vertices;
+    var trail=id==14?new Vector3[n]:null;var drift=id==14?new Vector3[n]:null;
+    for(int i=0;i<count;i++){
+     int v=reader.ReadInt32();verts[v]=ReadPoint();float pin=reader.ReadSingle();
+     if(pin>=0)weights[v]=new BoneWeight{boneIndex0=id==8?3:5,boneIndex1=id==8?17:18,weight0=pin,weight1=1-pin};
+     if(id==14){trail[v]=ReadPoint();drift[v]=ReadPoint();}
+    }
+    mesh.vertices=verts;
+    if(id==14){
+     mesh.AddBlendShapeFrame("Sidelocks trailing",100,trail,null,null);
+     mesh.AddBlendShapeFrame("Sidelocks crosswind",100,drift,null,null);
+    }
+    break;
+   }
+  }
   internal static void Surface(Transform node,int id,Transform[] bones,Joint[] bind,List<Mesh> owned){
    Load();var source=meshes[id];var mesh=UnityEngine.Object.Instantiate(source);owned.Add(mesh);
    var s=skins[id];var jb=Convert.FromBase64String(s.joints);var wb=Convert.FromBase64String(s.weights);
@@ -46,6 +71,7 @@ namespace ValleyCamcorder
    for(int v=0;v<weights.Length;v++){int k=v*4;weights[v]=new BoneWeight{
     boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
     weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
+   if(bind==data.rig)ApplyLook(mesh,id,weights);
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
    for(int i=0;i<bp.Length;i++)bp[i]=Matrix4x4.Translate(-Point(bind[i].at));mesh.bindposes=bp;
    var r=node.gameObject.AddComponent<SkinnedMeshRenderer>();r.sharedMesh=mesh;r.bones=bones;r.rootBone=bones[0].parent;
@@ -163,8 +189,33 @@ namespace ValleyCamcorder
    if(ValleyNajinAssets.Data.faceMap?.Length==4)ValleyNajinAssets.Part("neck_join21",parts["head"],bones,owned);
    Face=root.GetComponentInChildren<NazinFaceStampController>(true);
    sideHair=parts["head"].GetComponentInChildren<SkinnedMeshRenderer>(true);
+   breeze=FindAnyObjectByType<ValleySummerAmbience>();priorYaw=transform.eulerAngles.y;
    BuildSideHairContactShapes();
    PoseBody(0);
+  }
+  ValleySummerAmbience breeze;
+  Vector3 priorVelocity,hairOrigin;
+  Vector2 swing,swingRate;
+  float priorYaw;
+  internal Vector2 HairDeflection=>swing;
+  void StepHair(float dt,Vector3 motion,ValleyBicycle bike){
+   if(dt<=0)return;
+   var v=bike?bike.Body.linearVelocity:motion/dt;
+   v.y=0;
+   var yaw=root.eulerAngles.y;
+   if(motion.sqrMagnitude>1||v.sqrMagnitude>625){
+    priorVelocity=Vector3.zero;priorYaw=yaw;swing=swingRate=Vector2.zero;v=Vector3.zero;
+   }
+   var wind=breeze&&!player.Underwater?breeze.LocalBreeze:Vector3.zero;
+   var apparent=root.InverseTransformDirection(wind-v-Vector3.ClampMagnitude((v-priorVelocity)/dt,12)*.095f);
+   var turn=Mathf.Clamp(Mathf.DeltaAngle(priorYaw,yaw)/dt,-220,220);
+   priorYaw=yaw;priorVelocity=v;
+   var desired=new Vector2(Mathf.Clamp(-apparent.z*.135f,-.08f,1),Mathf.Clamp(apparent.x*.19f+turn*.0025f,-1,1));
+   swing=Vector2.SmoothDamp(swing,desired,ref swingRate,.185f,12,dt);
+   if(sideHair&&sideHair.sharedMesh.GetBlendShapeIndex("Sidelocks trailing")>=0){
+    sideHair.SetBlendShapeWeight(0,100*Mathf.Max(0,swing.x));
+    sideHair.SetBlendShapeWeight(1,100*swing.y);
+   }
   }
   void BuildSideHairContactShapes(){
    if(!sideHair)return;
@@ -393,12 +444,13 @@ namespace ValleyCamcorder
     MaxSegmentError=Mathf.Max(MaxSegmentError,Mathf.Abs(Vector3.Distance(h,knee)-s.thigh),Mathf.Abs(Vector3.Distance(knee,ankle)-s.shin),
      Mathf.Abs(Vector3.Distance(shoulder,elbow)-s.upperArm),Mathf.Abs(Vector3.Distance(elbow,wrist)-s.forearm));
    }
+   StepHair(dt,transform.position-hairOrigin,bike);hairOrigin=transform.position;
    // Keep the free ponytail links behind the upper body and above nearby surfaces.
    var tail=Matrix4x4.TRS(head,Quaternion.Slerp(headTurn,torso,prone),Vector3.one);
    for(int i=11;i<15;i++){
     var delta=Rest(i)-Rest(i==11?2:i-1);
     if(i==11){var tie=head+headTurn*delta;tail.SetColumn(3,new Vector4(tie.x,tie.y,tie.z,1));}else tail*=Matrix4x4.Translate(delta);
-    tail*=Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(Mathf.Sin(age*2.8f-(i-11)*.45f)*(speed*.8f),0,Mathf.Sin(age*1.7f)*speed*.25f),Vector3.one);
+    tail*=Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(swing.x*(i==11?24:6)+Mathf.Sin(age*4-(i-11)*.65f)*swing.magnitude*1.4f,0,swing.y*(i==11?13:5)),Vector3.one);
     Vector3 at=tail.GetColumn(3);
     if(i>11){
      var upper=bones[1].localPosition;
