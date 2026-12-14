@@ -9,7 +9,9 @@ namespace ValleyCamcorder
     {
         internal static readonly Color Blue=new Color32(0,2,200,255);
         internal static readonly Color Shade=new Color32(1,0,69,255);
-        internal static readonly Color Yellow=new Color32(201,211,84,255);
+        internal static readonly Color Yellow=new Color32(234,248,85,255);
+        internal static readonly Color Cyan=new Color32(134,240,221,255);
+        internal static readonly Color Menu=new Color32(26,28,168,255);
     }
 
     // Registers the marked reference to two landmarks already present in the scene.
@@ -64,6 +66,61 @@ namespace ValleyCamcorder
 
     public sealed class ValleyStrategicView : MonoBehaviour
     {
+        [Min(.1f)] public float captureRadius=8, captureSeconds=5;
+        internal sealed class Occupation
+        {
+            public float balance;
+            public int owner;
+            public bool contested;
+            public bool Step(bool friendly,bool hostile,float step)
+            {
+                contested=friendly&&hostile;
+                if(contested)return false;
+                int target=friendly?1:hostile?-1:owner;
+                balance=Mathf.MoveTowards(balance,target,step);
+                if(owner*balance<=0)owner=0;
+                if(Mathf.Abs(balance)<1 || owner==target)return false;
+                owner=target;
+                return true;
+            }
+        }
+
+        readonly System.Collections.Generic.Dictionary<string,Occupation> scores=new();
+        readonly System.Collections.Generic.Dictionary<Transform,bool> participants=new();
+        // Additional actors register on spawn and leave on death or despawn.
+        public void SetParticipant(Transform actor,bool hostile,bool alive)
+        {
+            if(!actor||actor==player.transform)return;
+            if(alive)participants[actor]=hostile;
+            else participants.Remove(actor);
+        }
+        float announcement;
+        string message;
+        internal Occupation Score(string id)=>scores[id];
+
+        void CaptureSites(float dt)
+        {
+            if(!RunningSession||player.Paused)return;
+            announcement=Mathf.Max(0,announcement-dt);
+            float radius2=captureRadius*captureRadius;
+            foreach(var site in sites)
+            {
+                if(!site.available||site.label.Length!=1)continue;
+                bool friendly=player.Health>0&&!player.InRange&&
+                    (player.transform.position-site.marker).sqrMagnitude<=radius2;
+                bool hostile=false;
+                foreach(var entry in participants)
+                {
+                    if(!entry.Key||!entry.Key.gameObject.activeInHierarchy||
+                        (entry.Key.position-site.marker).sqrMagnitude>radius2)continue;
+                    if(entry.Value)hostile=true;else friendly=true;
+                }
+                if(!Score(site.label).Step(friendly,hostile,dt/Mathf.Max(.1f,captureSeconds)))continue;
+                announcement=3;
+                message=site.label+(hostile?" 거점을 상대 팀이 점령했습니다":" 거점을 점령했습니다");
+            }
+        }
+
         enum Stage { Inactive, Selecting, Countdown, Aligning, Descending, Ascending }
         sealed class Site
         {
@@ -130,6 +187,8 @@ namespace ValleyCamcorder
         internal void ReturnAfterDeath()
         {
             if(Active||!RunningSession)return;
+            announcement=0;
+            foreach(var score in scores.Values)score.Step(false,false,2);
             from=player.view.transform.position;
             fromRotation=player.view.transform.rotation;
             EnableCamera();
@@ -145,6 +204,7 @@ namespace ValleyCamcorder
             overview=boundsCenter+Vector3.up*viewHeight;
             sites=Array.ConvertAll(layout.points,point=>
             {
+                scores.TryAdd(point.id,new Occupation());
                 var site=new Site{label=point.id,marker=layout.World(point.pixel)};
                 if(FindGround(site.marker,false,out var surface))
                     site.marker.y=surface.y+.3f;
@@ -243,7 +303,7 @@ namespace ValleyCamcorder
 
         internal void Advance(float dt)
         {
-            if(!Active)return;
+            if(!Active){CaptureSites(dt);return;}
             elapsed+=dt;
             switch(stage)
             {
@@ -353,6 +413,16 @@ namespace ValleyCamcorder
                 bool focus=!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
                 var ink=focus?ValleyOsd.Blue:site.available?Color.white:Color.gray;
                 Panel(rect,focus?ValleyOsd.Yellow:ValleyOsd.Blue,ink);
+                var score=Score(site.label);
+                if(!focus&&score.balance!=0)
+                {
+                    float fill=(height-4)*Mathf.Abs(score.balance);
+                    var old=GUI.color;
+                    GUI.color=score.balance>0?ValleyOsd.Yellow:ValleyOsd.Cyan;
+                    GUI.DrawTexture(new Rect(rect.x+2,rect.yMax-2-fill,width-4,fill),Texture2D.whiteTexture);
+                    GUI.color=old;
+                    if(Mathf.Abs(score.balance)>.5f)ink=ValleyOsd.Shade;
+                }
                 Print(rect,digits,height*.6f,ink,site.label);
                 if(play)
                 {
@@ -363,7 +433,17 @@ namespace ValleyCamcorder
                 }
                 else if(site.available&&GUI.Button(rect,GUIContent.none,GUIStyle.none))Select(site.label);
             }
-            if(play)return;
+            if(play)
+            {
+                if(announcement>0)
+                {
+                    float width=Mathf.Min(Screen.width-8,400*scale);
+                    var notice=new Rect((Screen.width-width)/2,Screen.height*.18f,width,38*scale);
+                    Panel(notice,ValleyOsd.Menu,Color.white);
+                    Print(notice,caption,20*scale,Color.white,message);
+                }
+                return;
+            }
             bool counting=stage==Stage.Countdown;
             float w=Mathf.Min(Screen.width-12,scale*(counting?490:340)),h=scale*(counting?104:46);
             var box=new Rect((Screen.width-w)*.5f,Screen.height-h-16*scale,w,h);

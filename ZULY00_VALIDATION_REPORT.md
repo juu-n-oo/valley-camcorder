@@ -202,3 +202,7 @@ UnityEditor.Search.SearchDatabase에서 인덱스 예외가 다시 발생했다.
 ## 24~25 수영 및 잠수
 
 water4/result.txt 69건 통과. 강나진 수영과 잠수, 수면 복귀, 임시 NPC 수심 전환과 보행 충돌 복원. npc25/result.txt 105건 통과, environment-audit.json findings 빈 배열. Unity 검색 인덱스 예외 별도 점검 필요.
+
+## 26 거점과 캠코더 메뉴
+
+osd26c/result.txt 112건 통과, 환경 검사 findings 없음. 이탈 시 진행 취소, 양 팀 경합, 점령 및 중립화, 재점령. 상대 팀 역할은 임시 오브젝트로 검증. 기존 리와인드와 복귀 통과. 편집기 검색 인덱스 예외는 별도 이슈.

@@ -125,7 +125,7 @@ namespace ValleyCamcorder
             Fill(new Rect(left,frame.yMax,width,Screen.height-frame.yMax),Color.black);
             if(player.Underwater || player.Paused || player.Rewinding)
                 Fill(frame,player.Rewinding ? ValleyOsd.Blue :
-                    player.Paused ? new Color(.024f,.025f,.046f,.63f) : new Color(.13f,.38f,.26f,.18f));
+                    player.Paused ? ValleyOsd.Menu : new Color(.13f,.38f,.26f,.18f));
             if(player.DamageTint>0 && !player.Rewinding)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             Corners(frame);
@@ -162,10 +162,10 @@ namespace ValleyCamcorder
             if(player.Underwater)
             {
                 var breath=Tag(left+inset,top+height*.705f,$"BREATH   {Mathf.CeilToInt(player.Air):00} / 20",pad);
-                Meter(breath,player.Air/20,new Color(.63f,.86f,.95f));
+                Meter(breath,player.Air/20,ValleyOsd.Cyan);
             }
             var health=Tag(left+inset,top+height*.762f,$"HP        {player.Health:00} / 100",pad);
-            Meter(health,player.Health/100f,new Color(1,.95f,.57f));
+            Meter(health,player.Health/100f,ValleyOsd.Yellow);
             if(gear.Visible)
             {
                 var ammo=Tag(left+inset,top+height*.819f,$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
@@ -181,7 +181,7 @@ namespace ValleyCamcorder
             {
                 var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
                 var box=Tag(frame.center.x-TextWidth(caption)*.5f,top+height*.942f,caption,progress>0 ? pad : 0);
-                if(progress>0) Meter(box,progress,new Color(.87f,.87f,.67f));
+                if(progress>0) Meter(box,progress,ValleyOsd.Yellow);
             }
             var d=new Rect(left+width*.69f,top+height*.817f,width*.245f,height*.057f);
             Label(d,"AUG 18 '01",stamp);
@@ -238,7 +238,7 @@ namespace ValleyCamcorder
                 koreanFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},18);
                 boundaryText=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=koreanFont};
                 boundaryNumber=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
-                button=new GUIStyle(GUI.skin.button) {font=tapeFont};
+                button=new GUIStyle {font=tapeFont,alignment=TextAnchor.MiddleCenter};
             }
             text.normal.textColor=stamp.normal.textColor=title.normal.textColor=paper;
             text.fontSize=Mathf.Max(10,Mathf.RoundToInt(height*.022f));
@@ -248,6 +248,16 @@ namespace ValleyCamcorder
             boundaryText.fontSize=Mathf.RoundToInt(height*.030f);boundaryNumber.fontSize=Mathf.RoundToInt(height*.100f);
             boundaryText.normal.textColor=paper;
             boundaryNumber.normal.textColor=ValleyOsd.Yellow;
+        }
+
+        bool MenuChoice(Rect rect,string value)
+        {
+            bool hover=rect.Contains(Event.current.mousePosition);
+            var ink=hover?ValleyOsd.Shade:Color.white;
+            button.normal.textColor=button.hover.textColor=button.active.textColor=button.focused.textColor=ink;
+            Fill(rect,hover?ValleyOsd.Yellow:ValleyOsd.Menu);
+            Fill(new Rect(rect.x,rect.y,Mathf.Max(2,rect.height*.09f),rect.height),hover?ValleyOsd.Shade:ValleyOsd.Cyan);
+            return GUI.Button(rect,value,button);
         }
 
         void Menu(Rect frame)
@@ -261,18 +271,16 @@ namespace ValleyCamcorder
             Label(heading,"VALLEY\nCAMCORDER",title);
             Tag(x,y+frame.height*.340f,"HWAYANG VALLEY, AUGUST 18, 2001");
             var play=new Rect(x,y+frame.height*.405f,frame.width*.235f,frame.height*.068f);
-            Fill(play,new Color(.18f,.105f,.72f,.98f));
+
             var resume=player.PlaybackStarted ? "RESUME" : "PLAY TAPE";
-            if(GUI.Button(play,resume,button)) player.StartValley(true);
+            if(MenuChoice(play,resume)) player.StartValley(true);
             play.x+=play.width+frame.width*.021f;
             play.width=frame.width*.169f;
-            Fill(play,navy);
-            if(GUI.Button(play,"WINDOWED",button)) player.StartValley(false);
+            if(MenuChoice(play,"WINDOWED")) player.StartValley(false);
             var legend=new Rect(x,y+frame.height*.521f,frame.width*.83f,frame.height*.232f);
             Fill(legend,navy);
             var presetButton=new Rect(play.xMax+frame.width*.021f,play.y,frame.width*.235f,play.height);
-            Fill(presetButton,navy);
-            if(GUI.Button(presetButton,"GRAPHICS "+GraphicsLabels[graphicsPreset],button))
+            if(MenuChoice(presetButton,"GRAPHICS "+GraphicsLabels[graphicsPreset]))
             {
                 SelectGraphicsPreset((graphicsPreset+1)%GraphicsLabels.Length);
             }
@@ -333,7 +341,7 @@ namespace ValleyCamcorder
         static void Meter(Rect rect,float fill,Color colour)
         {
             var bar=new Rect(rect.x+8,rect.yMax-10,rect.width-16,6);
-            Fill(bar,new Color(.18f,.15f,.24f));
+            Fill(bar,ValleyOsd.Shade);
             bar.width*=Mathf.Clamp01(fill);
             Fill(bar,colour);
         }

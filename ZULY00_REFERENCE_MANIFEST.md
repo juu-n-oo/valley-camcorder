@@ -218,3 +218,7 @@ PPT 36~37과 [한국교육신문 화양구곡 현장 사진](https://www.hangyo.
 ## 24~25 수영 및 잠수
 
 PPT 38~39 image95~99와 평영 동작 단계 도해 https://www.researchgate.net/figure/llustration-of-the-arm-and-leg-stroke-phases-in-the-breaststroke-The-key-events-that_fig1_236960876 참고. 원본 동작은 Blender Swim25.blend에 작성.
+
+## 26 거점과 캠코더 메뉴
+
+PPT 40~41. image104.png 화면에서 상대 위치 (0.20,0.08), (0.79,0.40), (0.49,0.78) RGB #86F0DD, #EAF855, #1A1CA8 표본 사용.
