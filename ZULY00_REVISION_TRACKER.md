@@ -312,7 +312,8 @@
 - 전후 이미지 · _work/revision35/najin-review.html, lookBase 및 look2. 편집본 Look21b.blend
 - 테스트 영상 · 없음
 - 추가 적용 · Fit21c.blend에서 허벅지 상단 숨김 영역을 연장하고 반바지 밑단 폭과 다리 변형 가중치를 조정했다. fit21c/run.png에서 들린 허벅지의 틈이 사라진 것을 확인했다.
-- 남은 문제 · 자전거 소매와 수영 목선의 변형, 전체 자세별 관통 검토 및 외관 승인
+- 수영 및 자전거 · 목과 몸통의 변형 가중치를 통일하고 Blender에서 양쪽 소매에 둥근 어깨와 접힌 끝단을 만들었다. joinE.blend, joinE/result.txt 80개 검사 통과. review-swim-rooms.html에서 전후를 비교할 수 있다.
+- 남은 문제 · 근접 화면의 목선과 소매 이음새, 전체 동작의 옷·머리카락 관통 검토 및 외관 승인
 - 추가 자료 · 바람 방향은 기존 여름 환경음의 강약과 차폐에 맞춰 추정했다. 실측 풍향 정보는 없다.
 
 ## 22. 전신 리깅과 기본 움직임 개선
@@ -323,7 +324,7 @@
 - 파일 · najin_gait22.py, najin_look21.py, Gait22.json, Look21.bytes, ValleyNajin, ValleyCharacterDemo, ValleyBicycleMotion 및 검사 코드
 - 시험 · move2 48건 통과. 좌·우·후진 각 48프레임 최소 발목 간격 13.2cm, 무릎 15.3cm. 앞선 drive22 자전거 32건과 npc22 통합 102건 통과, 환경 검사 findings 없음.
 - 화면 · _work/revision35/najin-review.html, move2. 편집본 Gait22.blend, Fit22.blend
-- 남은 문제 · 발 미끄러짐과 비탈 접지는 전 구간 미확인. 달리기 대표 자세의 허벅지 경계는 개선했다. 수영 목 늘어짐을 더 확인해야 한다. 모든 NPC 유형에는 아직 확대하지 않았다. 영상 미촬영.
+- 남은 문제 · 발 미끄러짐과 비탈 접지는 전 구간 미확인. 달리기 대표 자세의 허벅지 경계는 개선했다. 수영 목 길이는 검사했으며 근접 이음새가 남았다. 모든 NPC 유형에는 아직 확대하지 않았다. 영상 미촬영.
 
 ## 23. 계곡 암석과 산사면 암석의 구분
 

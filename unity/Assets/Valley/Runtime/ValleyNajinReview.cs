@@ -82,6 +82,17 @@ namespace ValleyCamcorder
    var view=player.view.transform;var p=player.transform.position+player.transform.forward*2.45f+player.transform.right*side+Vector3.up*.96f;
    view.SetPositionAndRotation(p,Quaternion.LookRotation(focus-p));Capture(name);avatar.ThirdPerson=before;
   }
+  void ShoulderView(string label,float yaw,float pitch){
+   var neck=body.Joints[16];
+   var head=body.Joints[2];
+   var rig=ValleyNajinAssets.Data.rig;
+   var length=Vector3.Distance(ValleyNajinAssets.Point(rig[16].at),ValleyNajinAssets.Point(rig[2].at));
+   Require(Mathf.Abs(Vector3.Distance(neck.localPosition,head.localPosition)-length)<.0002f,"Neck span "+label);
+   var focus=Vector3.Lerp(body.Joints[1].position,body.Joints[2].position,.53f);
+   var direction=player.transform.rotation*Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
+   player.view.transform.SetPositionAndRotation(focus+direction*.61f,Quaternion.LookRotation(-direction));
+   Capture(label);
+  }
   void Portrait(string label,float yaw,float pitch=0,bool face=false,bool wide=false){
    var focus=face?body.Joints[2].position+Vector3.up*.09f:body.Joints[1].position;
    if(wide)focus=player.transform.position+Vector3.up*(player.Swimming?.53f:player.Prone?.32f:.86f);
@@ -135,14 +146,14 @@ namespace ValleyCamcorder
     Require(player.HandsFreeInWater,"Free hands on entry");
     for(int i=0;i<4;i++){
      yield return Frames(12,new ValleyPlayer.Controls{move=Vector2.up});
-     Portrait("surface"+i,85,-14,false,true);
+     Portrait("surface"+i,85,-14,false,true);ShoulderView("stroke"+i,83,12);
     }
     player.Step(.02f,new ValleyPlayer.Controls{z=true});
     yield return Frames(32,default);
     Require(player.Diving&&player.Underwater&&player.HandsFreeInWater,"Dive transition");
     Require(Shader.GetGlobalFloat("_ValleyImmersion")>.036f,"Active water lighting on dive");
     for(int i=0;i<4;i++){
-     yield return Frames(17,default);Portrait("dive"+i,70,5,false,true);
+     yield return Frames(17,default);Portrait("dive"+i,70,5,false,true);ShoulderView("under"+i,82,14);
      var a=body.Joints[4].localPosition;
      var b=body.Joints[6].localPosition;
      Require(Mathf.Abs(a.z-b.z)<.045f,"Paired underwater elbows "+i);
@@ -172,7 +183,7 @@ namespace ValleyCamcorder
    player.Step(.02f,new ValleyPlayer.Controls{range=true});
    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.MountDuration/.02f)+14,default);
    Require(player.Bicycle==bike&&body.Pose=="cycling","Mounted in courtyard");
-   Portrait("cycle",0);Portrait("cycle-side",65);Portrait("cycle-back",155);
+   Portrait("cycle",0);Portrait("cycle-side",65);Portrait("cycle-back",155);ShoulderView("shoulder",88,8);ShoulderView("shoulder-front",32,10);
    player.Step(.02f,new ValleyPlayer.Controls{range=true});
    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.DismountDuration/.02f)+12,default);
    Require(!player.Bicycle,"Returned to walking");

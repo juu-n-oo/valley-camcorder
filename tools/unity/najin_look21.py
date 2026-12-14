@@ -23,14 +23,18 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
     k,mat,n,l,w=struct.unpack_from('<5I',b,off)
     o=off+20
     off=o+29*n+l*w
-    if k not in (0,1,2,3,4,5,7,8,9,10,13,14): continue
+    if k not in (0,1,2,3,4,5,7,8,9,10,13,14,15): continue
     points=[scene(*struct.unpack_from('<3f',b,o+i*29)) for i in range(n)]
     idx=struct.iter_unpack('<3'+('I' if w==4 else 'H'),b[o+29*n:off])
     mesh=bpy.data.meshes.new('Bind %02d'%k)
     mesh.from_pydata(points,[],list(idx))
     obj=bpy.data.objects.new(mesh.name,mesh)
     bpy.context.collection.objects.link(obj)
-    if k in (7,13):continue
+    if k in (8,9):
+        obj.hide_render=True
+        obj.hide_set(True)
+        continue
+    if k==13:continue
     obj.shape_key_add(name='Basis')
     fit=obj.shape_key_add(name='LookLock fit')
     fit.value=1
@@ -38,8 +42,12 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
         fly=obj.shape_key_add(name='Sidelocks trailing')
         drift=obj.shape_key_add(name='Sidelocks crosswind')
         fly.relative_key=drift.relative_key=fit
-    if k in (8,9):
-        upper,collar=(3,17) if k==8 else (5,18)
+    if k==7:
+        panel=[obj.vertex_groups.new(name=rig[i]['name']) for i in (3,5,17,18)]
+    if k in (1,15):
+        throat=[obj.vertex_groups.new(name=rig[i]['name']) for i in (2,16)]
+    if k in (2,3):
+        upper,collar=(3,17) if k==2 else (5,18)
         groups=[obj.vertex_groups.new(name=rig[i]['name']) for i in (upper,collar)]
     if k in (0,10):
         cuffs=[obj.vertex_groups.new(name=rig[i]['name']) for i in (7,9,0)]
@@ -48,21 +56,32 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
         side=-1 if x<0 else 1
         ax=abs(x)
         pin=-1.
+        # Bind overlapping collar surfaces to one head/neck transition.
+        if k==7 and y>1.02:
+            # Stabilise the chest panel while letting the armhole follow the sleeve.
+            # Tuck the old sleeve cut behind the new cap along the armhole.
+            seam=ramp(.079,.114,ax)*ramp(1.057,1.117,y)*(1-ramp(1.215,1.279,y))
+            x-=side*.017*seam
+            z+=(-.027-z)*.47*seam
+            pin=.09*ramp(.103,.143,ax)*(1-ramp(1.147,1.249,y))*ramp(1.09,1.145,y)
+            panel[0 if side<0 else 1].add([i],pin,'REPLACE')
+            panel[2 if side<0 else 3].add([i],1-pin,'REPLACE')
+        if k==15 or (k==1 and y>1.256):
+            pin=ramp(1.267,1.327,y)
+            throat[0].add([i],pin,'REPLACE')
+            throat[1].add([i],1-pin,'REPLACE')
+        if k in (2,3):
+            pin=1-ramp(1.158,1.248,y)
+            groups[0].add([i],pin,'REPLACE')
+            groups[1].add([i],1-pin,'REPLACE')
         if k in (2,3,4,5):
             # Taper the hidden deltoid into the cuff rather than deleting the arm.
             t=ramp(1.084,1.155,y)
             center=.119-.18*(y-1.12)
             x=side*(ax+(.006+(.72*(center-ax)))*t)
             z+=(-.024-z)*.74*t
-        elif k in (8,9):
-            # Roll the inner seam into the shirt, keep the hem on the upper arm.
-            x=side*(ax-.017*ramp(.148,.106,ax)+.004*ramp(.145,.17,ax))
-            z+=(z+.023)*.10
-            pin=1-ramp(1.145,1.241,y)
-            groups[0].add([i],pin,'REPLACE')
-            groups[1].add([i],1-pin,'REPLACE')
         elif k==1:
-            x*=1-.23*ramp(.065,.112,ax)*ramp(1.10,1.165,y)
+            x*=1-.32*ramp(.065,.112,ax)*ramp(1.064,1.142,y)
             if y<.83:
                 t=ramp(.83,.76,y)
                 x+=(side*.06-x)*.25*t
@@ -109,6 +128,56 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
     count=len(edits)//(44 if k==14 else 20)
     print(k,n,count)
     blob+=struct.pack('<III',k,n,count)+edits
+# A continuous tailored cap and folded cuff, bound along the upper arm.
+# Use the source sleeve colour and a darker thread band around the return.
+sleeves=bytearray(struct.pack('<4si',b'VCM1',2))
+for part,upper in [(8,3),(9,5)]:
+    base=Vector(scene(*rig[upper]['at']))
+    axis=(Vector(scene(*rig[upper+1]['at']))-base).normalized()
+    across=axis.cross(Vector((0,1,0))).normalized()
+    depth=axis.cross(across)
+    profile=[(-.068,.004),(-.064,.026),(-.054,.044),(-.034,.056),
+             (-.014,.059),(0,.059),(.023,.053),(.049,.052),(.072,.053),
+             (.085,.054),(.087,.055),(.089,.054),(.096,.054),(.098,.053),
+             (.099,.051),(.098,.049),(.089,.048),(.065,.046),(.062,.023),(.062,.008)]
+    # VCM1 importer negates source Z. Unlike the direct Look21 stream,
+    # export the original (lateral, vertical, rearward) axes here.
+    verts,faces=[],[]
+    steps=40
+    for j,(along,radius) in enumerate(profile):
+        for i in range(steps):
+            t=math.tau*i/steps
+            drape=ramp(.015,.085,along)
+            r=radius*(1+drape*(.027*math.cos(5*t)+.016*math.sin(8*t)))
+            verts.append(base+axis*(along+.002*drape*math.sin(3*t))+
+                         r*(math.cos(t)*across+math.sin(t)*depth))
+            if j:
+                a=(j-1)*steps+i
+                b0=(j-1)*steps+(i+1)%steps
+                faces.append((a,b0,b0+steps,a+steps))
+    faces.append(tuple(reversed(range(steps))))
+    mesh=bpy.data.meshes.new('Tailored sleeve %d'%part)
+    mesh.from_pydata(verts,[],faces)
+    mesh.update()
+    obj=bpy.data.objects.new(mesh.name,mesh)
+    bpy.context.collection.objects.link(obj)
+    group=obj.vertex_groups.new(name=rig[upper]['name'])
+    group.add(list(range(len(verts))),1,'REPLACE')
+    for poly in mesh.polygons:
+        poly.use_smooth=True
+    mesh.calc_loop_triangles()
+    for row in (5,14):
+        centre=sum((mesh.vertices[row*steps+j].co for j in range(steps)),Vector())/steps
+        assert (centre-base-axis*profile[row][0]).length < .0002
+    sleeves.extend(struct.pack('<5i',part,52,len(verts),3*len(mesh.loop_triangles),4))
+    for i,v in enumerate(mesh.vertices):
+        row=i//steps
+        col=(136,128,133) if row in (10,15,16,17) else (160,155,158)
+        sleeves.extend(struct.pack('<3f3h2f3B',v.co.x,v.co.z,v.co.y,*(round(c*32767) for c in (v.normal.x,v.normal.z,v.normal.y)),
+                                   i%steps/steps,row/(len(profile)-1),*col))
+    for tri in mesh.loop_triangles:
+        sleeves.extend(struct.pack('<3i',*reversed(tri.vertices)))
+(res/'Sleeves21.valleymesh').write_bytes(gzip.compress(sleeves,mtime=0))
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)
 (res/'Look21.bytes').write_bytes(blob)

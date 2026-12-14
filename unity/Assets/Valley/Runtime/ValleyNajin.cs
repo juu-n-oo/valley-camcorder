@@ -75,7 +75,12 @@ namespace ValleyCamcorder
     for(int i=0;i<count;i++){
      int v=reader.ReadInt32();verts[v]=ReadPoint();float pin=reader.ReadSingle();
      if(pin>=0&&(id==10||id==0))weights[v]=new BoneWeight{boneIndex0=verts[v].x<0?7:9,boneIndex1=0,weight0=pin,weight1=1-pin};
-     else if(pin>=0)weights[v]=new BoneWeight{boneIndex0=id==8?3:5,boneIndex1=id==8?17:18,weight0=pin,weight1=1-pin};
+     else if(pin>=0&&(id==1||id==15))
+      weights[v]=new BoneWeight{boneIndex0=2,boneIndex1=16,weight0=pin,weight1=1-pin};
+     else if(pin>=0){
+      bool left=id==2||id==7&&verts[v].x<0;
+      weights[v]=new BoneWeight{boneIndex0=left?3:5,boneIndex1=left?17:18,weight0=pin,weight1=1-pin};
+     }
      if(id==14){trail[v]=ReadPoint();drift[v]=ReadPoint();}
     }
     mesh.vertices=verts;
@@ -87,15 +92,24 @@ namespace ValleyCamcorder
    }
   }
   internal static void Surface(Transform node,int id,Transform[] bones,Joint[] bind,List<Mesh> owned){
-   Load();var source=meshes[id];var mesh=UnityEngine.Object.Instantiate(source);owned.Add(mesh);
-   var s=skins[id];var jb=Convert.FromBase64String(s.joints);var wb=Convert.FromBase64String(s.weights);
-   var jj=new ushort[jb.Length/2];var ww=new float[wb.Length/4];
-   Buffer.BlockCopy(jb,0,jj,0,jb.Length);Buffer.BlockCopy(wb,0,ww,0,wb.Length);
+   Load();
+   bool sleeve=bind==data.rig && (id==8||id==9);
+   var source=sleeve?Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Sleeves21"),
+       m=>m.name==$"ValleyMesh-{id}-52"):meshes[id];
+   var mesh=UnityEngine.Object.Instantiate(source);owned.Add(mesh);
    var weights=new BoneWeight[mesh.vertexCount];
-   for(int v=0;v<weights.Length;v++){int k=v*4;weights[v]=new BoneWeight{
-    boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
-    weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
-   if(bind==data.rig)ApplyLook(mesh,id,weights);
+   if(sleeve){
+    var arm=new BoneWeight{boneIndex0=id==8?3:5,weight0=1};
+    for(int v=0;v<weights.Length;v++)weights[v]=arm;
+   }else{
+    var s=skins[id];var jb=Convert.FromBase64String(s.joints);var wb=Convert.FromBase64String(s.weights);
+    var jj=new ushort[jb.Length/2];var ww=new float[wb.Length/4];
+    Buffer.BlockCopy(jb,0,jj,0,jb.Length);Buffer.BlockCopy(wb,0,ww,0,wb.Length);
+    for(int v=0;v<weights.Length;v++){int k=v*4;weights[v]=new BoneWeight{
+     boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
+     weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
+    if(bind==data.rig)ApplyLook(mesh,id,weights);
+   }
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
    for(int i=0;i<bp.Length;i++)bp[i]=Matrix4x4.Translate(-Point(bind[i].at));mesh.bindposes=bp;
    var r=node.gameObject.AddComponent<SkinnedMeshRenderer>();r.sharedMesh=mesh;r.bones=bones;r.rootBone=bones[0].parent;
@@ -433,8 +447,13 @@ namespace ValleyCamcorder
    Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone,0,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
    foreach(int i in new[]{1,15,16,17,18})Bone(i,hip+torso*(Rest(i)-Rest(0)),torso);
    Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone,0,0));
-   var head=hip+torso*(Rest(2)-Rest(0));
+
    var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch,0,0);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
+   // Share head pitch across the cervical chain while preserving neck length.
+   var neck=hip+torso*(Rest(16)-Rest(0));
+   var bend=Quaternion.Slerp(torso,headTurn,.42f*waterBlend);
+   Bone(16,neck,bend);
+   var head=neck+bend*(Rest(2)-Rest(16));
    Bone(2,head,headTurn);
    Pose=bike?"cycling":player.Swimming?"swim":player.Prone?(speed>.1f?"crawl":"prone"):player.Seated?"seated":crouch>.5f?(speed>.1f?"crouch_walk":"crouched"):run>.2f?"run":speed>.1f?"walk":"standing";
    MaxSegmentError=0;

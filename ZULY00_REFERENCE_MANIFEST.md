@@ -246,3 +246,7 @@ PPT 42~66 중 식당 자료와 기존 가구의 실내 좌표를 기준으로 �
 ## 27 · 객실 확장
 
 PPT 56~61과 기존 게임 World.json의 층별 출입문, 변기 및 세면대의 배치로 네 객실의 방향을 대조했다. https://www.agoda.com/gallery-jin-hanok-guesthouse/hotel/gyeongju-si-kr.html 의 온돌 객실과 욕실 사진은 참고 사례다. 실제 업소의 배치나 2000년대 제품을 확인할 수 없어 색상, 등기구, 호수는 추정했다.
+
+## 21·25 · 어깨와 소매
+
+사용자 강나진 공식 정면·측면·달리기 시트의 반소매 길이와 흰색을 기준으로 했다. Swim England https://www.swimming.org/justswim/improving-your-breathing-in-front-crawl/ 의 몸통 회전과 머리 돌림 시점을 참고했다. 뼈 회전 배분과 의상 여유량은 캐릭터 비율에 맞춘 추정이다.
