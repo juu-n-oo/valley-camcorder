@@ -206,3 +206,7 @@ References/Animation/Issue_20/Slide_30/image81.png 및 image82.png. 보조바퀴
 ## 21 · 강나진
 
 공식 시트의 정면·양측·후면과 달리기 포니테일, PPT 31을 우선했다. [Blender Artists 어깨 변형 사례](https://blenderartists.org/t/i-need-help-with-character-rigging-shoulder-arm-problems/1637229)는 웨이트 분포 검토에만 참고했다.
+
+## 22 · 보행
+
+References/Animation/Issue_22/Slide_32~35. GIF 여섯 개를 다섯 시점에서 확인했다. [보행 작화 보조 자료](https://www.pinterest.com/pin/370632244354117611/)의 발 각도 차이도 검토했다. 주기와 관절 변화량은 원본 캐릭터에 맞춘 추정값이다.

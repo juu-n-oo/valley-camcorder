@@ -41,6 +41,8 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
     if k in (8,9):
         upper,collar=(3,17) if k==8 else (5,18)
         groups=[obj.vertex_groups.new(name=rig[i]['name']) for i in (upper,collar)]
+    if k==10:
+        cuffs=[obj.vertex_groups.new(name=rig[i]['name']) for i in (7,9,0)]
     edits=bytearray()
     for i,(x,z,y) in enumerate(points):
         side=-1 if x<0 else 1
@@ -72,8 +74,13 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
             z+=(-.054-z)*.50*t
         elif k==10:
             t=ramp(.79,.68,y)
-            x+=(x-side*.076)*.085*t
-            z+=(z+.054)*.10*t
+            # Separate hem loops. Keep only the continuous gusset blended.
+            if y<.681 or ax>.031:
+                pin=1-ramp(.703,.794,y)
+                cuffs[0 if side<0 else 1].add([i],pin,'REPLACE')
+                cuffs[2].add([i],1-pin,'REPLACE')
+            x+=(x-side*.076)*.06*t*ramp(.015,.09,ax)
+            z+=(z+.054)*.08*t
         elif k==14:
             # Slightly fuller lower cheek with a short taper to the chin.
             skin=b[o+29*i+26]>b[o+29*i+27]

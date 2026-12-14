@@ -119,6 +119,7 @@ namespace ValleyCamcorder
                     "Turn, fork, roll and rolling tires "+sign))yield break;
             }
             Place(0,3);yield return Drive(250,true);Trace("flat");
+            if(!Assert(bike.Motion.Transfer>0,"Pedaling acceleration transfers load forward "+bike.Motion.Transfer))yield break;
             var flatSpeed=bike.Speed;var flatRPM=bike.Motion.Cadence;var flatHip=bike.transform.InverseTransformPoint(bike.visualRider.HipCenter).y;
             if(!Assert(flatSpeed>2&&flatRPM>35&&bike.Motion.Active,"Flat pedaling drives the real wheels"))yield break;
             var low=100f;var high=-100f;
@@ -153,7 +154,7 @@ namespace ValleyCamcorder
             Place(-12,1.2f);var crank=bike.CrankAngle;yield return Drive(150);Trace("steep descent");
             if(!Assert(bike.Speed>gentle+.5f&&bike.CrankAngle-crank>90&&bike.Motion.Cadence>10,"Steeper downhill adds more gravity acceleration and passive revolutions"))yield break;
             Capture("06-downhill-view.png",false);
-            var before=bike.Speed;for(var sample=0;sample<12;sample++){yield return Drive(25,false,true);Trace("downhill brake "+sample);WheelTrace();}Capture("07-downhill-brake.png",true);
+            var before=bike.Speed;for(var sample=0;sample<12;sample++){yield return Drive(25,false,true);if(sample==0&&!Assert(bike.Motion.Transfer<0,"Braking shifts hips rearward "+bike.Motion.Transfer))yield break;Trace("downhill brake "+sample);WheelTrace();}Capture("07-downhill-brake.png",true);
             if(!Assert(Mathf.Abs(bike.Speed)<.35f&&!bike.Motion.BackDriven&&bike.Motion.Cadence<.5f,"Braking on a descent slows the wheels and stops passive pedaling"))yield break;
             if(!Assert(bike.Rider==player&&player.Bicycle==bike&&Vector3.Dot(bike.transform.up,ramp.transform.up)>.95f,"Hard braking retains the rider and returns both tyres to the road"))yield break;
             var sprint=bike.sprintSpeed;var scale=bike.accelerationScale;

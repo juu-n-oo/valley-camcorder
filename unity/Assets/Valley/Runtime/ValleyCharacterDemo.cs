@@ -201,6 +201,8 @@ namespace ValleyCamcorder
             int stride=(2+joints.Length)*PoseWidth;
             float move=Mathf.Clamp01(speed/1.18f);
             // Frames 93 and 111 are successive contacts of the same foot.
+            var breath=ValleyGait.At(3,Time.time/4.1f);
+            var sway=Vector3.Lerp(ValleyGait.At(0,gait/25),ValleyGait.At(1,gait/25),runBlend);
             float runFrame=93+gait*18/25;
             int ra=(int)runFrame,rb=ra<110?ra+1:93;
             for(int i=0;i<joints.Length;i++)
@@ -213,6 +215,8 @@ namespace ValleyCamcorder
                 rotation=Quaternion.Slerp(rotation,Quaternion.Slerp(Turn(poses,ra*stride+address),
                     Turn(poses,rb*stride+address),runFrame-ra),runBlend);
                 Vector3 spacing=i==6?Vector3.left*.059f:i==12?Vector3.right*.059f:Vector3.zero;
+                if(i==1)spacing+=Vector3.Lerp(new Vector3(breath.x*.005f,breath.z*.003f,0),
+                    new Vector3(sway.y*.006f,sway.z*.004f,0),move);
                 joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }

@@ -1,0 +1,38 @@
+"""Blender key poses in contact-cycle space. Run with -b -P, optionally -- review.blend."""
+import bpy, json, sys
+from pathlib import Path
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc=bpy.context.scene
+sc.frame_start=1
+sc.frame_end=33
+# x is shoulder counter-rotation, y load transfer, z vertical settling.
+# Pose references: 86 walk, 87-89 sprint, 90-91 low crawl, official Najin sheet 3.
+tracks={
+'Walk':[(1,-.12,.1),(.67,-.9,-1),(0,-1,.38),(-.7,-.58,1)],
+'Run':[(1,-.3,-.35),(.6,-.9,-1),(-.14,-.8,.3),(-.86,-.4,1)],
+'Crawl':[(1,-.25,.1),(.84,-.89,-.72),(.05,-1,-.9),(-.65,-.6,.44)],
+'Rest':[(0,0,-1),(.45,.38,-.6),(.85,.7,.12),(1,.9,.78)]}
+objects=[]
+for name,keys in tracks.items():
+    node=bpy.data.objects.new(name,None)
+    sc.collection.objects.link(node)
+    objects.append(node)
+    for i in range(9):
+        x,y,z=keys[i%4]
+        if name=='Rest' and i>=4:
+            x,y,z=[(0,.84,1),(-.6,.58,.78),(-.89,.29,.12),(-.55,.11,-.6),keys[0]][i-4]
+        elif 4<=i<8:
+            x,y=-x,-y
+        node.location=(x,y,z)
+        node.keyframe_insert(data_path='location',frame=1+i*4)
+    for fc in node.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+        fc.modifiers.new('CYCLES')
+samples=[]
+for i in range(32):
+    sc.frame_set(i+1)
+    for node in objects:
+        samples.extend(round(x,6) for x in node.location)
+path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
+path.write_text(json.dumps(dict(samples=samples),separators=(',',':'))+'\n')
+if '--' in sys.argv:
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

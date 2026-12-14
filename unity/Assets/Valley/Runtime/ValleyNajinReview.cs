@@ -82,9 +82,10 @@ namespace ValleyCamcorder
    var view=player.view.transform;var p=player.transform.position+player.transform.forward*2.45f+player.transform.right*side+Vector3.up*.96f;
    view.SetPositionAndRotation(p,Quaternion.LookRotation(focus-p));Capture(name);avatar.ThirdPerson=before;
   }
-  void Portrait(string label,float yaw,float pitch=0,bool face=false){
+  void Portrait(string label,float yaw,float pitch=0,bool face=false,bool wide=false){
    var focus=face?body.Joints[2].position+Vector3.up*.09f:body.Joints[1].position;
-   var offset=Quaternion.Euler(pitch,yaw,0)*Vector3.forward*(face?.72f:1.10f);
+   if(wide)focus=player.transform.position+Vector3.up*(player.Prone?.32f:.86f);
+   var offset=Quaternion.Euler(pitch,yaw,0)*Vector3.forward*(wide?2.32f:face?.72f:1.10f);
    player.view.transform.SetPositionAndRotation(focus+player.transform.rotation*offset,Quaternion.LookRotation(-(player.transform.rotation*offset)));
    Capture(label);
   }
@@ -99,9 +100,27 @@ namespace ValleyCamcorder
    body.Face.SetExpression("neutral");
    foreach(bool fast in new[]{false,true}){
     player.Warp(spawn,0,0);yield return Frames(24,new ValleyPlayer.Controls{move=Vector2.up,run=fast});
-    Portrait(fast?"run":"walk",20);Portrait(fast?"run-back":"walk-back",135);
+    Portrait(fast?"run-all":"walk-all",20,0,false,true);Portrait(fast?"run":"walk",20);Portrait(fast?"run-back":"walk-back",135);
     Require(body.HairDeflection.x>.08f&&body.HairDeflection.x<=1,"Hair response "+body.HairDeflection);
     Require(body.Pose==(fast?"run":"walk"),"Moving pose "+body.Pose);
+   }
+   if(Environment.GetCommandLineArgs().Contains("--gait22")){
+    foreach(var input in new[]{Vector2.left,Vector2.right,Vector2.down}){
+     player.Warp(spawn,0,0);yield return Frames(8,default);
+     float gap=10,knees=10;
+     for(int i=0;i<48;i++){
+      player.Step(.02f,new ValleyPlayer.Controls{move=input});yield return null;
+      gap=Mathf.Min(gap,body.Joints[20].localPosition.x-body.Joints[19].localPosition.x);
+      knees=Mathf.Min(knees,body.Joints[10].localPosition.x-body.Joints[8].localPosition.x);
+      if(i==14||i==34)Portrait((input.x<0?"left":input.x>0?"right":"reverse")+i,0,0,false,true);
+     }
+     Require(gap>.09f&&knees>.04f,"Foot and knee separation "+input+" "+gap+" "+knees);
+    }
+    player.Warp(spawn,0,0);yield return Frames(10,default);
+    player.Step(.02f,new ValleyPlayer.Controls{z=true});
+    yield return Frames(25,default);Portrait("low",60,-22,false,true);
+    yield return Frames(30,new ValleyPlayer.Controls{move=Vector2.up});Portrait("crawl",60,-22,false,true);
+    Require(body.Pose=="crawl","Low crawl active");
    }
    var map=player.world.Map;
    foreach(var bank in map.river.OrderBy(b=>Mathf.Abs(b.z))){
