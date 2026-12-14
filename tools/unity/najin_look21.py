@@ -41,7 +41,7 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
     if k in (8,9):
         upper,collar=(3,17) if k==8 else (5,18)
         groups=[obj.vertex_groups.new(name=rig[i]['name']) for i in (upper,collar)]
-    if k==10:
+    if k in (0,10):
         cuffs=[obj.vertex_groups.new(name=rig[i]['name']) for i in (7,9,0)]
     edits=bytearray()
     for i,(x,z,y) in enumerate(points):
@@ -68,10 +68,17 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
                 x+=(side*.06-x)*.25*t
                 z+=(-.054-z)*.54*t
         elif k==0:
-            # Keep the covered thigh inside the shorts during flexion.
-            t=ramp(.595,.655,y)*ramp(.84,.76,y)
-            x+= (side*.076-x)*.40*t
-            z+=(-.054-z)*.50*t
+            # The visible leg originally stops just inside the hem. Extend its
+            # last rows along the femur, keeping the knee and ankle unchanged.
+            if .55<y<.72:
+                t=ramp(.558,.657,y)
+                x+=(side*.077-x)*.035*t
+                z+=(-.052-z)*.095*t
+                y+=.067*t
+                if y>.61:
+                    pin=1-ramp(.703,.794,y)
+                    cuffs[0 if side<0 else 1].add([i],pin,'REPLACE')
+                    cuffs[2].add([i],1-pin,'REPLACE')
         elif k==10:
             t=ramp(.79,.68,y)
             # Separate hem loops. Keep only the continuous gusset blended.
@@ -79,8 +86,8 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
                 pin=1-ramp(.703,.794,y)
                 cuffs[0 if side<0 else 1].add([i],pin,'REPLACE')
                 cuffs[2].add([i],1-pin,'REPLACE')
-            x+=(x-side*.076)*.06*t*ramp(.015,.09,ax)
-            z+=(z+.054)*.08*t
+            x-=(x-side*.076)*.13*t*ramp(.005,.042,ax)
+            z-=(z+.054)*.23*t
         elif k==14:
             # Slightly fuller lower cheek with a short taper to the chin.
             skin=b[o+29*i+26]>b[o+29*i+27]

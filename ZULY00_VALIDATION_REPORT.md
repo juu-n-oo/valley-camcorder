@@ -227,3 +227,7 @@ PASS 25 live marble assertions
 Inspection palm offsets (m) 0 / 0
 
 기존 반경 하한이 현재 캐릭터 축척과 달라 기존 계산식과의 일치 및 월드 외경을 별도 검사했다. 1인칭의 머리 숨김은 외부 검토 카메라에서 부자연스러워 해당 촬영 시 전신으로 전환했다. UnityEditor.Search.SearchDatabase 열거 중 ArgumentOutOfRangeException이 기록됐다. 런타임 검사 결과와 별도로 에디터 인덱스 점검이 남았다. 기능 통과는 외관 승인이 아니다.
+
+## 21~22 · 허벅지와 반바지 밑단
+
+Blender najin_look21.py에서 기존 메시의 끝부분만 연장해 상단을 의상 안쪽으로 넣고 다리와 밑단에 같은 변형 기준을 적용했다. 공식 강나진 동작 시트와 기존 dive28/run.png를 기준으로 대조했다. 게임 진입 검증 fit21c/result.txt 70개 통과. run, run-all, cycle-side, dive2를 확인했다. 모든 프레임의 교차를 수치 검사한 결과는 아니다.

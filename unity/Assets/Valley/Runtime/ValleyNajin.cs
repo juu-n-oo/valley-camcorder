@@ -74,7 +74,7 @@ namespace ValleyCamcorder
     var trail=id==14?new Vector3[n]:null;var drift=id==14?new Vector3[n]:null;
     for(int i=0;i<count;i++){
      int v=reader.ReadInt32();verts[v]=ReadPoint();float pin=reader.ReadSingle();
-     if(pin>=0&&id==10)weights[v]=new BoneWeight{boneIndex0=verts[v].x<0?7:9,boneIndex1=0,weight0=pin,weight1=1-pin};
+     if(pin>=0&&(id==10||id==0))weights[v]=new BoneWeight{boneIndex0=verts[v].x<0?7:9,boneIndex1=0,weight0=pin,weight1=1-pin};
      else if(pin>=0)weights[v]=new BoneWeight{boneIndex0=id==8?3:5,boneIndex1=id==8?17:18,weight0=pin,weight1=1-pin};
      if(id==14){trail[v]=ReadPoint();drift[v]=ReadPoint();}
     }
