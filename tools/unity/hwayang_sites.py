@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(46)
+begin(49)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1791,8 +1791,25 @@ def vanity27(x,z,c):
     for i in (-1,1):
         box(x+.241*i,y-.219,z+.595,.457,.05,.149,wood)
         beam((x+.241*i,y-.24,z+.594),(x+.241*i,y-.279,z+.594),.021,bronze)
-    for dy,a,b,col in [(.215,.405,.492,dark),(.196,.366,.454,bronze),(.182,.348,.435,(125,153,160))]:
-        oval(x,y+dy,z+1.24,a,.025,b,col,24)
+    # Rounded bezel, stepped brass lip and inset glass.
+    for dy,a,b,col in [(.215,.405,.492,dark),(.196,.385,.467,bronze),(.182,.367,.452,(125,153,160))]:
+        front=[(x+a*cos(i*tau/48),y+dy-.012,z+1.24+b*sin(i*tau/48)) for i in range(48)]
+        back=[(xx,yy+.021,zz) for xx,yy,zz in front]
+        connect(front,back,col)
+        face(front,col)
+        face(back[::-1],col)
+    for side in (-1,1):
+        sx=x+.412*side
+        beam((sx,y+.232,z+1.41),(sx,y+.139,z+1.41),.022,bronze,12)
+        turned(sx,y+.139,z+1.33,[(0,.049,.049),(.018,.052,.052),(.16,.036,.036),(.17,.033,.033)],cream,20)
+        for h,r in [(1.332,.052),(1.484,.038)]:
+            turned(sx,y+.139,z+h,[(0,r,r),(.008,r,r)],bronze)
+    # Soft stool tucked under the drawers.
+    for dx in (-.119,.119):
+        for dy in (-.095,.095):
+            beam((x+dx*1.19,y-.32+dy*1.18,z+.025),(x+dx,y-.32+dy,z+.326),.019,dark)
+    turned(x,y-.32,z+.315,[(0,.19,.166),(.025,.201,.179),(.066,.205,.185),(.079,.184,.165)],c,28)
+    turned(x,y-.32,z+.359,[(0,.206,.186),(.007,.206,.186)],cream,28)
     phone27(x-.32,y+.038,z+.728)
     for i in range(3):
         turned(x+.24+i*.079,y,z+.728,[(0,.026,.026),(.126,.029,.029),(.133,.013,.013),(.166,.014,.014)],(cream,c,sky27)[i])
@@ -1846,9 +1863,6 @@ for k,(tag,wing,front) in enumerate([('Muljon',7.24,7.1),('Geumseong',7.64,7.4),
     signs27(front,k)
     diner27(front,wing,k)
     console27(3.49,front-.711)
-    for floor27 in (2.76,5.52):
-        suite27(0,-front+2.33,floor27,k)
-        vanity27(wing-2.18,floor27,(rose,ivory,sky27)[k])
     finish(34+k,tag+' period furnishings')
 
 # Separate local meshes so each setting follows its own portable table.
@@ -1968,6 +1982,12 @@ def chair27(k):
 
 for kind in range(3):
     chair27(kind)
+
+# A room is shared by both storeys and the opposite wing uses a half turn.
+for k,(wing,front) in enumerate([(7.24,7.1),(7.64,7.4),(7.04,7.1)]):
+    suite27(0,-front+2.33,0,k)
+    vanity27(wing-2.18,0,(rose,ivory,sky27)[k])
+    finish(46+k,'Guest suite '+str(k))
 
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)

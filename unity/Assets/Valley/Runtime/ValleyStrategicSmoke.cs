@@ -989,6 +989,27 @@ namespace ValleyCamcorder
                     Room("-kitchen",new Vector3(-3.88f,1.51f,3.31f),new Vector3(-3.71f,1.44f,6.64f));
                     Room("-front",new Vector3(-2.3f,1.51f,-14.6f),new Vector3(-3.9f,2.32f,-9.8f));
                     Room("-office",new Vector3(4.15f,1.37f,4.92f),new Vector3(3.55f,.936f,6.47f));
+                    float width=innName=="Muljon"?7.24f:innName=="Geumseong"?7.64f:7.04f;
+                    float depth=innName=="Geumseong"?7.4f:7.1f;
+                    for(int level=2;level<=3;level++)
+                    for(int room=0;room<4;room++)
+                    {
+                        var label=$"{innName.ToLowerInvariant()} suite {level}0{room+1}";
+                        var suite=structures.Find(label);
+                        if(!Assert(suite&&suite.GetComponent<MeshCollider>(),label+" installed"))return false;
+                        var solid=suite.GetComponent<MeshCollider>();
+                        bool Down(float x,float z,float expected)=>solid.Raycast(new Ray(suite.TransformPoint(x,1.18f,z),Vector3.down),out var hit,1.18f)
+                            &&Mathf.Abs(1.18f-hit.distance-expected)<.036f;
+                        if(!Assert(Down(width-2.18f,-1.95f,.728f)&&Down(1.254f,1.913f-depth,.107f),label+" vanity and tub heights"))return false;
+                        var door=suite.TransformPoint(1.95f,1.1f,.75f-depth);
+                        if(!Assert(!Physics.OverlapBox(door,new Vector3(.47f,.84f,.24f),suite.rotation,
+                            1<<suite.gameObject.layer,QueryTriggerInteraction.Ignore).Contains(solid),label+" new fixtures clear bathroom entry"))return false;
+                        if(level==3 && room==3)
+                        {
+                            SiteView("27-"+innName+"-304",suite.TransformPoint(width-2.58f,1.22f,-3.42f),suite.TransformPoint(width-2.18f,1.04f,-1.8f));
+                            SiteView("27-"+innName+"-304-bath",suite.TransformPoint(1.19f,1.24f,.68f-depth),suite.TransformPoint(1.08f,.56f,2.05f-depth));
+                        }
+                    }
                     Room("-bath",new Vector3(1.31f,4.03f,-6.37f),new Vector3(1.2f,3.28f,-4.97f));
                     Room("-vanity",new Vector3(5.24f,4.17f,-3.32f),new Vector3(5.11f,3.88f,-1.75f));
                 }

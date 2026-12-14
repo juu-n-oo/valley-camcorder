@@ -242,3 +242,7 @@ PPT 72~98의 동작, 손과 소품의 상대 위치 및 시야를 참고했다. 
 ## 27 · 좌석과 수저통
 
 PPT 42~66 중 식당 자료와 기존 가구의 실내 좌표를 기준으로 배치했다. https://www.koreaunblocked.com/2026/09/korean-restaurant-door-to-bill.html 의 수저통 칸막이와 뚜껑, https://www.richardsonseating.com/products/cracked-ice-diner-chair-4210 의 관형 다리와 패딩 구조를 참고했다. 당시 업소의 실제 제품·배색을 입증하는 자료는 아니다. 상판과 의자 치수는 게임의 기존 상호작용 범위에 맞췄다. 원본 웹 사진은 포함하지 않았다.
+
+## 27 · 객실 확장
+
+PPT 56~61과 기존 게임 World.json의 층별 출입문, 변기 및 세면대의 배치로 네 객실의 방향을 대조했다. https://www.agoda.com/gallery-jin-hanok-guesthouse/hotel/gyeongju-si-kr.html 의 온돌 객실과 욕실 사진은 참고 사례다. 실제 업소의 배치나 2000년대 제품을 확인할 수 없어 색상, 등기구, 호수는 추정했다.

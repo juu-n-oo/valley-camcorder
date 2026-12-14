@@ -432,6 +432,23 @@ namespace ValleyCamcorder
             Annex("muljon",34,"Muljon period interior",Vector3.zero);
             Annex("geumseong",35,"Geumseong period interior",Vector3.zero);
             Annex("geumsadam",36,"Geumsadam period interior",Vector3.zero);
+            void Suites(string id,int index,float width)
+            {
+                var site=Array.Find(Map.landmarks,l=>l.id==id);
+                if(site==null)return;
+                var rotation=ValleyManifest.Turn(site.yaw);
+                for(int floor=2;floor<=3;floor++)
+                for(int room=0;room<4;room++)
+                {
+                    var facing=rotation*Quaternion.Euler(0,room>=2?180:0,0);
+                    var at=ValleyManifest.Point(site.at)+facing*new Vector3(room%2==0?0:-width,2.76f*(floor-1),0);
+                    var unit=Place(index,$"{id} suite {floor}0{room+1}",at,facing,true);
+                    if(unit)FinishTimber(unit);
+                }
+            }
+            Suites("muljon",46,7.24f);
+            Suites("geumseong",47,7.64f);
+            Suites("geumsadam",48,7.04f);
             Annex("muljon",10,"Muljon shop",new Vector3(-14.95f,-.24f,-6.35f));
             Annex("geumsadam",11,"Geumsadam barbecue shelter",BarbecueOffset);
             Annex("muljon",12,"Muljon street elevation",Vector3.zero);
