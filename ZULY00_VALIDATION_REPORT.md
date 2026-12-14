@@ -231,3 +231,7 @@ Inspection palm offsets (m) 0 / 0
 ## 21~22 · 허벅지와 반바지 밑단
 
 Blender najin_look21.py에서 기존 메시의 끝부분만 연장해 상단을 의상 안쪽으로 넣고 다리와 밑단에 같은 변형 기준을 적용했다. 공식 강나진 동작 시트와 기존 dive28/run.png를 기준으로 대조했다. 게임 진입 검증 fit21c/result.txt 70개 통과. run, run-all, cycle-side, dive2를 확인했다. 모든 프레임의 교차를 수치 검사한 결과는 아니다.
+
+## 27 · 식당 좌석과 상차림
+
+diner27e에서 기존 122개 항목과 업소별 좌석 및 식탁 검사 6개가 통과했다. environment-audit.json의 findings는 비어 있다. 업소별 의자 12개와 방석 12개가 기존 가구에 연결됐으며 6개 식탁·좌탁에 소품이 함께 이동하도록 부모를 지정했다. 기존 충돌체를 유지했다. diner27d의 금속 프레임과 바닥 명도가 유사해 프레임을 어둡게 조정하고 다시 검사했다. 검토 페이지는 _work/revision35/review-fit-dining.html이다. Unity Search 색인 예외가 기록되었으며 게임 검사와 구분했다.

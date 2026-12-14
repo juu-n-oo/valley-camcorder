@@ -972,6 +972,20 @@ namespace ValleyCamcorder
                     if(!Assert(contact&&deskContact.distance<1.46f,"Solid office desk "+innName))return false;
                     bool passage=fixtures.Raycast(new Ray(period.TransformPoint(0,1.35f,-11),period.forward),out _,13);
                     if(!Assert(!passage,"New fixtures clear the main aisle "+innName))return false;
+                    var seats=UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)
+                        .Where(m=>m.name==innName.ToLowerInvariant()+" dining seat").ToArray();
+                    if(!Assert(seats.Length==24 && seats.All(m=>m.GetComponent<MeshRenderer>().enabled &&
+                        m.transform.parent.GetComponent<ValleyFixture>().IsSeat && m.transform.parent.GetComponentInChildren<Collider>()),
+                        innName+" 24 seats keep interaction and collision, found "+seats.Length))return false;
+                    Room("-floor",new Vector3(-3.98f,1.32f,-3.1f),new Vector3(-5.97f,.41f,-4.12f));
+                    var settings=UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)
+                        .Where(m=>m.name==innName.ToLowerInvariant()+" table service").ToArray();
+                    if(!Assert(settings.Length==6&&settings.All(m=>m.transform.parent.GetComponent<ValleyFixture>()?.kind=="table"),
+                        innName+" six tabletop sets follow furniture, found "+settings.Length))return false;
+                    var serving=settings.OrderBy(m=>Vector3.Distance(period.TransformPoint(new Vector3(-2.65f,.76f,2.5f)),m.transform.position)).First();
+                    var center=serving.transform.position+Vector3.up*.06f;
+                    SiteView("27-"+innName+"-service",center+period.TransformDirection(new Vector3(.68f,.52f,-.38f)),center);
+                    Room("-dining",new Vector3(-3.97f,1.33f,.58f),new Vector3(-2.52f,.68f,2.45f));
                     Room("-kitchen",new Vector3(-3.88f,1.51f,3.31f),new Vector3(-3.71f,1.44f,6.64f));
                     Room("-front",new Vector3(-2.3f,1.51f,-14.6f),new Vector3(-3.9f,2.32f,-9.8f));
                     Room("-office",new Vector3(4.15f,1.37f,4.92f),new Vector3(3.55f,.936f,6.47f));

@@ -366,6 +366,29 @@ namespace ValleyCamcorder
             // Keep secondary details on their original moving fixtures.
             foreach(var part in FindObjectsByType<ValleyFixture>())
             {
+                bool chair=part.kind=="chair" && Mathf.Abs(part.size.y-.87f)<.01f;
+                bool cushion=part.kind=="cushion" && Mathf.Abs(part.size.x-.422f)<.01f;
+                if(chair || cushion || part.kind=="table" && (Mathf.Abs(part.size.y-.742f)<.01f || Mathf.Abs(part.size.y-.306f)<.01f))
+                {
+                    foreach(var site in Map.landmarks)
+                    {
+                        int variant=site.id switch {"muljon"=>0,"geumseong"=>1,"geumsadam"=>2,_=>-1};
+                        if(variant<0)continue;
+                        var local=Quaternion.Inverse(ValleyManifest.Turn(site.yaw))*
+                            (part.transform.position-ValleyManifest.Point(site.at));
+                        if(local.x< -7.3f || local.x> -1.8f || local.z< -6.8f || local.z>3.5f || Mathf.Abs(local.y)>.21f)continue;
+                        int group=chair?40:cushion?43:37;
+                        var trim=Place(group+variant,site.id+(group==37?" table service":" dining seat"),part.transform.position,part.transform.rotation,false);
+                        if(!trim)break;
+                        if(group!=37)
+                            foreach(var old in part.GetComponentsInChildren<MeshRenderer>())old.enabled=false;
+                        trim.transform.SetParent(part.transform,false);
+                        trim.transform.localRotation=Quaternion.identity;
+                        trim.transform.localPosition=group==37?new Vector3(-part.size.x*.29f,part.size.y,0):Vector3.zero;
+                        FinishTimber(trim);
+                        break;
+                    }
+                }
                 int index=part.name switch {
                     "Starex roof"=>17, "Starex hub"=>18,
                     "Starex hood"=>19, "Starex tailgate"=>20, _=>-1

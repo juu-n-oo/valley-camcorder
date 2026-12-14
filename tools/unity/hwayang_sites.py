@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(37)
+begin(46)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1850,6 +1850,127 @@ for k,(tag,wing,front) in enumerate([('Muljon',7.24,7.1),('Geumseong',7.64,7.4),
         suite27(0,-front+2.33,floor27,k)
         vanity27(wing-2.18,floor27,(rose,ivory,sky27)[k])
     finish(34+k,tag+' period furnishings')
+
+# Separate local meshes so each setting follows its own portable table.
+def table_service(kind):
+    rim=(dark, (41,79,69), (138,49,35))[kind]
+    body=((153,91,50), (118,157,131), (191,110,64))[kind]
+    # Shallow divided case, runners and a lid slid back to expose the spoons.
+    box(0,0,.006,.284,.138,.012,rim)
+    for side in (-1,1):
+        box(0,.064*side,.032,.284,.009,.054,body)
+        box(.137*side,0,.032,.010,.122,.054,body)
+        box(0,.059*side,.057,.284,.006,.006,rim)
+    box(0,.009,.025,.266,.005,.036,body)
+    for i in range(5):
+        y=.017+i*.008
+        beam((-.107,y,.017),(.115,y,.018),.0028,steel27,8)
+    for i in range(3):
+        z=.018+i*.008
+        beam((-.106,-.026,z),(.063,-.026,z+.004),.004,steel27,8)
+        oval(.088,-.026,z+.005,.034,.022,.004,steel27,12)
+    box(-.124,0,.064,.275,.115,.009,rim)
+    box(-.124,0,.069,.26,.101,.004,body)
+    box(-.225,0,.075,.011,.052,.01,rim)
+    if kind==0:
+        # Folded paper in a square tabletop dispenser.
+        box(.229,0,.061,.14,.124,.122,wood)
+        box(.229,0,.124,.146,.129,.009,dark)
+        box(.229,0,.129,.093,.018,.003,ink)
+        for j in range(3):
+            face([(.19,0,.131),(.27,0,.131),(.274,.016*j-.02,.175+j*.008),(.193,.012*j-.024,.182)],paper27)
+    elif kind==1:
+        for y in (-.058,.058):
+            turned(.226,y,0,[(0,.031,.031),(.009,.034,.034),(.094,.037,.037),(.098,.035,.035),(.098,.032,.032),(.011,.029,.029)],steel27,20)
+            turned(.226,y,.096,[(0,.038,.038),(.003,.038,.038)],paper27,20)
+    else:
+        for y,c in [(-.052,coral),(.052,wood)]:
+            turned(.229,y,0,[(0,.032,.032),(.012,.04,.04),(.102,.038,.038),(.135,.021,.021),(.146,.022,.022)],c)
+            turned(.229,y,.145,[(0,.023,.023),(.022,.023,.023),(.025,.009,.009),(.049,.004,.004)],cream)
+            turned(.229,y,.034,[(0,.041,.041),(.044,.04,.04)],paper27)
+            turned(.229,y,.041,[(0,.042,.042),(.006,.042,.042)],rim)
+    finish(37+kind,'Table service '+str(kind))
+
+
+for kind in range(3):
+    table_service(kind)
+
+def pad27(z,w,d,h,r,c,edge):
+    rings=[]
+    for dz,extra in [(0,-.009),(.008,0),(h*.65,.002),(h-.004,-.004),(h,-.014)]:
+        row=[]
+        for i,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
+            for j in range(5):
+                t=(i+j/4)*pi/2
+                row.append((sx*(w/2-r)+(r+extra)*cos(t),sy*(d/2-r)+(r+extra)*sin(t),z+dz))
+        if rings:
+            connect(rings[-1],row,edge if len(rings)==3 else c)
+        rings.append(row)
+    face(rings[0][::-1],edge)
+    face(rings[-1],c)
+
+
+def chair27(k):
+    frame=[(116,66,35),(68,76,83),(143,41,29)][k]
+    seat=[(81,45,30),(47,77,69),(169,52,39)][k]
+    for sx in (-1,1):
+        for sy in (-1,1):
+            x,y=sx*.18,sy*.175
+            if k==0:
+                box(x,y,.204,.041,.041,.404,frame)
+                box(x,y,.012,.043,.043,.024,dark)
+            else:
+                beam((x*1.12,y*1.12,.012),(x*.9,y*.9,.405),.017 if k==1 else .024,frame,12)
+                if k==1:
+                    beam((x*1.092,y*1.092,.062),(x*1.087,y*1.087,.071),.0185,steel27,12)
+                beam((x*1.12,y*1.12,.002),(x*1.107,y*1.107,.036),.019 if k==1 else .025,black,12)
+        if k==0:
+            box(sx*.18,0,.312,.028,.352,.04,frame)
+            box(sx*.18,-.195,.629,.043,.046,.475,frame)
+        else:
+            stroke([(sx*.165,.16,.39),(sx*.165,-.164,.39),(sx*.175,-.208,.796)],.017 if k==1 else .021,frame)
+    pad27(.384,.445,.405,.058,.044,seat,dark if k!=2 else coral)
+    # Bent backs with recessed faces. Local +Y faces the table.
+    def slat(low,high,width,c):
+        prev=None
+        for i in range(17):
+            t=i/8-1
+            x=width*t
+            y=-.207+.037*t*t
+            h=high-.017*t*t
+            row=[(x,y-.014,low),(x,y+.014,low),(x,y+.014,h),(x,y-.014,h)]
+            if prev:connect(prev,row,c)
+            if i==0:face(row[::-1],c)
+            prev=row
+        face(prev,c)
+    if k==0:
+        for h in (.54,.657,.798):slat(h,h+.068,.199,frame)
+    elif k==1:
+        slat(.634,.861,.201,seat)
+        slat(.659,.671,.204,frame)
+    else:
+        slat(.775,.865,.2,seat)
+        slat(.477,.55,.2,seat)
+        for j in range(-3,4):
+            x=.046*j
+            box(x,-.205+x*x,.664,.03,.019,.245,frame)
+    finish(40+k,'Dining chair '+str(k))
+    pad27(.001,.418,.418,.066,.04,[rose,(61,99,85),(146,72,43)][k],cream)
+    for a in range(4):
+        for j in range(2):
+            for i in range(7):
+                t=-.145+.047*i
+                u=.155+.014*j
+                x,y=[(t,u),(-u,t),(-t,-u),(u,-t)][a]
+                oval(x,y,.067,.006,.006,.0017,cream,6)
+    finish(43+k,'Dining cushion '+str(k))
+
+
+for kind in range(3):
+    chair27(kind)
+
+if '--' in sys.argv:
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)
 
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

@@ -238,3 +238,7 @@ PPT 67~71. 화양계곡 https://kr.trip.com/moments/detail/goesan-gun-1595793-12
 ## 30~35 · 제스처와 장난감
 
 PPT 72~98의 동작, 손과 소품의 상대 위치 및 시야를 참고했다. 32번은 실제 기술 재현을 피하고 Playworks의 놀이 규칙 https://www.playworks.org/indiana/wp-content/uploads/sites/8/2026/02/FYE-26-Updated-Playbook.pdf#page=101 에서 멈춤과 해제 개념만 참고했다. 33번은 https://www.ebay.com/itm/405305109357 의 미니어처 실루엣, 34번은 https://www.etsy.com/listing/1376605075/16mm-sc-cats-eye-58-glass-mega-marble 의 색 심과 투명 외피를 보조 참고했다. 판매 사진은 실측 근거로 쓰지 않았다. 사진과 GIF 원본은 저장소에 포함하지 않았다.
+
+## 27 · 좌석과 수저통
+
+PPT 42~66 중 식당 자료와 기존 가구의 실내 좌표를 기준으로 배치했다. https://www.koreaunblocked.com/2026/09/korean-restaurant-door-to-bill.html 의 수저통 칸막이와 뚜껑, https://www.richardsonseating.com/products/cracked-ice-diner-chair-4210 의 관형 다리와 패딩 구조를 참고했다. 당시 업소의 실제 제품·배색을 입증하는 자료는 아니다. 상판과 의자 치수는 게임의 기존 상호작용 범위에 맞췄다. 원본 웹 사진은 포함하지 않았다.
