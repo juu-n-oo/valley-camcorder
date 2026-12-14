@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(29)
+begin(34)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1253,5 +1253,261 @@ for hole in pools:
     for i in range(48):
         face([(cx,cy,level),edge[i-1],edge[i]],(60,74,70))
 finish(28,'Eupgungam rainwater')
+# Slide 26. Interlocking granite buttresses in world space. Each run retains
+# its own joint inclination and a continuous, slightly undercut waterline.
+rng=Random(26018)
+def buttress(start,end,front,peak,breaks):
+    lean=rng.uniform(-.085,.074)
+    twist=rng.uniform(-.063,.052)
+    bevel=min(.45,(end-start)*.15)
+    levels=[-3,.31]+[peak*f for f in breaks]+[peak]
+    for index,(lo,hi) in enumerate(zip(levels,levels[1:])):
+        inset=rng.uniform(-.53,.38)
+        value=rng.randint(134,167) if index else 86
+        # Fault planes slant across each block. Match the two cut edges.
+        def ring(z,cut):
+            x=front+.107*z+inset+cut
+            y=start+z*lean+cut*.4
+            b=end+z*lean-cut*.4
+            top=twist*z
+            rim=[(x+bevel,y),(x+4.5,y+.16),(x+7,b-.17),
+                 (x+bevel+.39,b),(x+.14,b-bevel),(x-.21+top,y+.55*(b-y)),(x-.14,y+bevel)]
+            return [(u+.21*sin(v*3+z*.72)+.25*cos(z*.88+front),
+                     v+.18*cos(z*.91+v*1.9), z+.122*(v-y)*sin(front*2)+.128*sin(v*1.6+front))
+                    for u,v in rim]
+        bevel_height=rng.uniform(.07,.23)
+        bottom=ring(lo,.17)
+        mid=ring(lo+bevel_height,0)
+        upper=ring(hi-.16,0)
+        cap=ring(hi,.12)
+        face(bottom[::-1],(74,74,72))
+        connect(bottom,mid,(94,92,91))
+        for j in range(len(mid)):
+            if j<4 and j!=0:
+                face([mid[j-1],mid[j],upper[j],upper[j-1]],(value-12,value-12,value-14))
+                continue
+            # Fractured front facets with independent quartz seams and runoff stains.
+            rows=max(3,int((hi-lo)*2))
+            last=None
+            for k in range(rows+1):
+                t=k/rows
+                row=[]
+                for i in range(7):
+                    s=i/6
+                    def at(a):
+                        return (1-t)*((1-s)*mid[j-1][a]+s*mid[j][a])+t*((1-s)*upper[j-1][a]+s*upper[j][a])
+                    u,v,h=map(at, range(3))
+                    relief=sin(pi*s)*sin(pi*t)
+                    row.append((u+relief*(.125*sin(4*v+h)+rng.uniform(-.086,.086)),v,h+.14*relief*cos(v*3)))
+                if last:
+                    for i in range(6):
+                        _,v,h=row[i]
+                        stain=sin(7*v+h*.26)+.56*cos(12*v-h*.48)
+                        c=int(value+min(0,stain)*24+8*sin(h*1.5+v)+rng.randrange(-5,5))
+                        if h<1:c-=17
+                        tint=(c+4,c-3,c-6) if h>1 else (c-4,c,c-7)
+                        face([last[i],last[i+1],row[i+1],row[i]],tint)
+                last=row
+        connect(upper,cap,(119,117,112))
+        face(cap,(109,111,102))
+for a,b,x,h,breaks in [
+    (14,19,28.9,5.9,[.41]),(18.8,23,26.2,8.2,[.51,.81]),
+    (22.8,26,24.4,11.7,[.29,.63]),(25.7,29.5,22.6,15.4,[.52,.76]),
+    (29.3,31.8,21.3,19.7,[.24,.68]),(31.6,34.9,20.9,22.3,[.38,.65,.86]),
+    (34.6,37.7,20.6,21.8,[.22,.57,.82]),(37.5,40.3,20.2,18.9,[.42,.77]),
+    (40.1,43.8,19.9,13.9,[.26,.63]),(43.6,46.5,18.5,15.4,[.47,.76]),
+    (46.3,49.1,17.5,11.3,[.55]),(48.9,52,16,8.3,[.24,.68]),
+    (51.7,55,16.3,6.8,[.41]),(54.7,57.2,17.7,4.4,[])]:
+    buttress(a,b,x,h,breaks)
+finish(29,'Unyeongdam jointed granite')
+
+# A continuous line and white moulded floats share a pivot at the pool surface.
+def float_line(y):
+    return (.66*sin(y*.16),y,.058+.013*cos(y*pi/2))
+stroke([float_line(i*.5) for i in range(-36,37)],.017,(105,99,78))
+for i in range(-4,5):
+    x,y,z=float_line(4*i)
+    turned(x,y,z,[(h,r,r) for h,r in [(-.168,.064),(-.126,.132),(-.063,.173),
+        (0,.184),(.051,.176),(.113,.143),(.151,.081),(.155,.042)]],(178,177,167),16)
+    beam((x,y,z+.15),(x,y,z+.166),.035,(143,144,133),12)
+    for side in (-1,1):
+        beam((x,y+.163*side,z),(x,y+.21*side,z),.042,ivory,10)
+finish(30,'Unyeongdam buoy line')
+# Slide 25. Terrain sample grid from the playable scene, one metre spacing.
+heights=[[float(h) for h in row.split()] for row in
+         Path(__file__).with_name('farm_heights.txt').read_text().splitlines()]
+def field(x,y):
+    u,v=x+76,y+98
+    i,j=int(u),int(v)
+    def line(row):
+        return row[i]+(u-i)*(row[i+1]-row[i])
+    return line(heights[j])*(1-v+j)+line(heights[j+1])*(v-j)
+
+def strip(x0,x1,y0,y1,hue):
+    for y in range(y0,y1):
+        for x in range(x0,x1):
+            points=[(u,v,field(u,v)+.061) for u,v in [(x,y),(x+1,y),(x+1,y+1),(x,y+1)]]
+            shade=rng.randrange(-2,3)
+            face(points,tuple(t+shade for t in hue))
+strip(-63,-40,-81,-68,(99,73,48))
+strip(-63,-40,-94,-85,(91,66,44))
+strip(-67,-33,-85,-81,(141,120,92))
+strip(-64,-63,-94,-85,(132,111,86))
+strip(-64,-63,-81,-68,(132,111,86))
+for y in (-84,-82):
+    for x in range(-66,-33):
+        stroke([(u,y,field(u,y)+.035) for u in (x,x+1)],.073,(121,104,83))
+for start,end in ((-80,-69),(-93,-86)):
+    for row in range(20):
+        x=-61.6+row*1.073
+        for y in range(start,end):
+            def ridge(v):
+                return [(x+u,v,field(x+u,v)+h) for u,h in
+                        [(-.44,.045),(-.29,.187),(.29,.187),(.44,.045)]]
+            a,b=ridge(y),ridge(y+1)
+            for j in range(3):
+                face([a[j],a[j+1],b[j+1],b[j]],(109,82,57) if j==1 else (78,58,41))
+            if row%7==2:continue
+            for n in range(2):
+                v=y+.24+n*.5
+                u=x+rng.uniform(-.081,.081)
+                z=field(u,v)+.176
+                for k in range(6):
+                    angle=tau*k/6+rng.uniform(-.24,.24)
+                    size=rng.uniform(.18,.31)
+                    rise=size*(1.44 if start==-80 else .86)
+                    dx,dy=size*cos(angle),size*sin(angle)
+                    tip=(u+dx,v+dy,z+rise*.82)
+                    left=(u+.52*dx-.32*dy,v+.52*dy+.32*dx,z+rise)
+                    right=(u+.52*dx+.32*dy,v+.52*dy-.32*dx,z+rise)
+                    col=rng.choice([(67,104,39),(91,123,51),(55,89,43),(108,132,61)])
+                    face([(u,v,z),right,tip,left],col)
+                    face([left,tip,right,(u,v,z)],(48,74,38))
+for y in (-80.62,-68.46,-93.51,-85.44):
+    posts=[]
+    for x in range(-62,-40,3):
+        h=field(x,y)
+        beam((x,y,h-.09),(x,y,h+.8),.037,wood)
+        posts.append((x,y,h+.66))
+    stroke(posts,.012,(137,122,83))
+finish(31,'C vegetable plots')
+
+# Raised storage building and a ventilated equipment lean-to facing the lane.
+def farmhouse(x,y,z,half,roof,open_sides):
+    for side in (-1,1):
+        box(x+side*2.31,y,z-1.35,.34,half*2,2.66,granite)
+        for dy in (-half+.12,0,half-.12):
+            if side==1 and dy==0:continue  # Leave the front opening clear.
+            box(x+side*2.31,y+dy,z+1.19,.145,.145,2.46,wood)
+        if not open_sides:
+            box(x,y+side*(half-.08),z+1.17,4.69,.146,2.4,(153,143,117))
+            for j in range(3):
+                box(x,y+side*half,z+.31+j*.127,4.72,.045,.105,dark)
+        else:
+            for j in range(4):
+                box(x,y+side*half,z+.264+j*.199,4.72,.062,.119,wood)
+        box(x+2.346,y+side*(half+.47)*.5,z+1.15,.127,half-.56,2.32,ivory)
+        for j in range(4):
+            box(x+2.418,y+side*(.71+j*.31),z+1.23,.049,.044,2.22,wood)
+        box(x+2.44,y+side*.574,z+1.158,.12,.106,2.354,dark)
+        if side==1:
+            steps=7 if open_sides else 5
+            run=.29
+            rise=(z-field(x+2.46+steps*run,y))/steps
+            for j in range(steps):
+                u=x+2.46+run*(j+.5)
+                top=z-rise*(j+1)
+                base=field(u,y)-.19
+                box(u,y,(top+base)/2,run+.004,1.42,top-base,(94,88,78))
+                box(u,y,top-.021,run+.039,1.46,.042,(142,136,126))
+            for sign in (-1,1):
+                # Vertical siding, joint battens, glazed upper panels and door hardware.
+                for j in range(9):
+                    v=y+sign*(.592+(half-.63)*(j+.5)/9)
+                    shade=rng.randrange(-8,8)
+                    box(x+2.426,v,z+1.12,.057,(half-.63)/9-.012,2.17,
+                        (141+shade,121+shade,91+shade) if open_sides else (113+shade,129+shade,117+shade))
+                for h in (.16,.97,2.11):
+                    box(x+2.468,y+sign*(half+.52)*.5,z+h,.08,half-.53,.096,wood)
+                v=y+sign*(half*.53+.21)
+                box(x+2.49,v,z+1.56,.064,1.34,.93,dark)
+                for a in (-1,1):
+                    for b in (-1,1):
+                        box(x+2.53,v+.313*a,z+1.56+.21*b,.04,.58,.382,(68,82,82))
+                box(x+2.55,v,z+1.055,.22,1.51,.08,wood)
+                box(x+2.535,y+.59*sign,z+1.18,.064,.095,2.31,wood)
+                beam((x+2.575,y+.59*sign,z+1.01),(x+2.575,y+.59*sign,z+1.27),.021,(108,106,99))
+        # Fascia, metal gutter, brackets and downpipe along the eaves.
+        eave=x+side*2.94
+        box(eave,y,z+2.25,.085,2*half+.86,.136,dark)
+        beam((eave+.08*side,y-half-.4,z+2.22),(eave+.08*side,y+half+.4,z+2.18),.068,(97,103,99),10)
+        stroke([(eave+.08*side,y+half+.17,z+2.18),(eave,y+half+.17,z+1.97),
+                (x+2.4*side,y+half+.17,z+1.76),(x+2.4*side,y+half+.17,field(x+2.4*side,y+half+.17)+.18)],.055,(107,113,109))
+        for j in range(7):
+            v=y+(j-3)*half/3
+            beam((x+2.32*side,v,z+2.17),(eave,v,z+2.28),.053,wood,5)
+        for end in (-1,1):
+            beam((x+side*2.44,y+end*half,z+2.34),(x,y+end*half,z+3.28),.086,wood)
+        for j in range(24):
+            v=y+(half+.43)*(j/12-1)
+            length=(half+.43)/12
+            a,b=x,x+side*2.98
+            quad=[(a,v,z+3.33),(b,v,z+2.286),(b,v+length,z+2.286),(a,v+length,z+3.33)]
+            face(quad[::side],roof)
+            face(quad[::-side],dark)
+            beam(quad[0],quad[1],.026,roof,6)
+    box(x,y,z-.104,4.86,half*2,.208,wood)
+    box(x-2.35,y,z+1.17,.127,2*half,2.36,(133,122,99))
+    box(x+2.315,y,z+2.33,.182,2*half+.15,.182,dark)
+    beam((x,y-half-.5,z+3.33),(x,y+half+.5,z+3.33),.091,roof,12)
+    for j in range(3):
+        box(x-1.49,y-1.04+j*.57,z+.319,.75,.54,.63,wood)
+        box(x-1.49,y-1.04+j*.57,z+.56,.784,.56,.086,dark)
+farmhouse(-67,-77,6.26,3.46,(53,95,96),False)
+farmhouse(-67,-89,5.14,3.12,(132,59,40),True)
+finish(32,'C hillside sheds')
+# Wind-shaped pines rooted into individual joints. Render separately from stone collision.
+needle_rng=Random(1801)
+def needle_fan(x,y,z,r):
+    n=9
+    radii=[r*needle_rng.uniform(.64,1.22) for _ in range(n)]
+    def pad(h,scale):
+        return [(x+scale*q*cos(tau*i/n),y+scale*q*.83*sin(tau*i/n),
+                 z+r*h+needle_rng.uniform(-.07,.07)) for i,q in enumerate(radii)]
+    base=pad(-.31,.44)
+    fringe=pad(-.09,1)
+    tips=pad(.21,.68)
+    face(base[::-1],(30,48,26))
+    connect(base,fringe,(36,62,30))
+    connect(fringe,tips,needle_rng.choice([(51,79,34),(43,70,31),(62,86,41)]))
+    for i in range(n):
+        face([tips[i-1],tips[i],(x,y,z+r*.4)],needle_rng.choice([(62,89,37),(73,98,45),(84,109,53)]))
+
+def ledge_pine(x,y,z,size):
+    bark=(64,45,34)
+    skew=needle_rng.uniform(-.5,.5)
+    def point(h):
+        return (x-size*(1.2*h+.33*sin(h*4.5)),y+skew*h*size,z+size*(h*h+.51*h))
+    for i in range(8):
+        a,b=point(i/8),point((i+1)/8)
+        beam(a,b,size*(.047-i*.0046),bark,7)
+        if i<2:continue
+        for j in range(3):
+            phi=i*2.38+j*2.094
+            span=(1.05-.063*i)*size*needle_rng.uniform(.69,1.14)
+            dx,dy=span*cos(phi),span*sin(phi)
+            elbow=(b[0]+dx*.54,b[1]+dy*.54,b[2]-.08*span)
+            tip=(b[0]+dx,b[1]+dy,b[2]+.17*span)
+            beam(b,elbow,.024*size,bark,5)
+            beam(elbow,tip,.014*size,bark,5)
+            for k in (-1,0,1):
+                needle_fan(tip[0]+k*.21*dy,tip[1]-k*.21*dx,tip[2]-.058*abs(k)*size,
+                           needle_rng.uniform(.23,.42)*size)
+for root in [(29,18,4,4),(27,23,5,4.1),(26,25,8,4.4),(25,28,11,3.8),
+             (23,30,16.4,3.6),(24,31,19.6,3.3),(25,36,20,3.7),(24,40,16,4.7),
+             (22,41,11,3.4),(21,42,5,3.1),(20,45,13,3),(19,48,9,3.75),
+             (18,51,3,2.8),(20,54,5,3.4),(19,57,2,2.8)]:
+    ledge_pine(*root)
+finish(33,'Unyeongdam ledge pines')
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

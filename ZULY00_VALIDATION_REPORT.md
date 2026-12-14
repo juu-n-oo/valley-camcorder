@@ -117,3 +117,13 @@ approach4에서 Unity 검사 58개를 통과했다. PPT 9~15와 게임의 같은
 - Unity 6000.6.12f1 D3D11, HwayangValley. svx3에서 스타렉스 8대와 EF쏘나타 11대의 지붕 착지 171회와 보닛·트렁크 접촉 30회를 통과했다.
 - basins47에서 --valley-strategic-smoke 검사 80개 통과. 식탁·벤치 접촉 6곳과 읍궁암 돌개구멍 깊이 6곳을 확인했다. --valley-environment-audit 결과 지적 사항 0건.
 - _work/revision35/review46.html에 비교 화면과 결과를 연결했다. 차량은 svx3 시점, 건물과 암반은 basins47 시점이다.
+
+## 2026-12-14 · C구역, 운영담과 주변 산림
+
+Unity 6000.6.12f1에서 실제 HwayangValley 장면을 로드했다. 아래 기록은 내부 게임 시험 결과이며 사용자의 최종 시각 승인은 별도다.
+
+- reach5/result.txt에서 93개 통과. reach5/environment-audit.json의 findings는 비어 있다. 하천 655지점과 소 1140지점을 검사했다.
+- reach3에서 작업동 출입구 기둥이 이동을 막았다. Blender에서 기둥을 제거한 뒤 농로 보행과 두 작업동 지붕 접촉, 계단을 통한 실내 진입을 검증했다.
+- 운영담의 새 암벽 충돌 8곳과 흰 부표 9개의 위치를 확인했다. 움직임은 밧줄과 함께 상하 이동하는지 검사했다. 기존 지형과 수심은 유지했다.
+- 사격장 경계에서 화양계곡의 원경 지형이 머리 위를 덮었다. reach4에서 해당 지형을 숨긴 뒤에도 원경용 수목은 공중에 떠 있었다. 이후 카메라 위치에 따라 숲의 렌더링 범위를 분리했다. 기존 74그루와 새 937그루를 렌더링 지면과 대조했다.
+- Blender 5.3에서 tools/unity/hwayang_sites.py와 tools/unity/range_woods.py를 실행해 다시 생성할 수 있다. 검증 자료는 작업 루트의 _work/revision35 아래에 보관한다. 전후 캡처는 reach-review.html에 연결했다.

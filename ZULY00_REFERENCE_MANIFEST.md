@@ -183,3 +183,12 @@ PPT 14번 image29~31, 15번 image34의 정면 기둥과 서까래 채색, 목탁
 - PPT 17~18번과 [롯데기공 자판기](https://www.lottelem.co.kr/product/vending_can_type1.asp)를 상품창과 조작부 구조의 참고로 사용했다. 실제 모델과 설치 시기는 미확정이다.
 - PPT 20~23번의 image58과 [괴산군 복원 기록](https://www.goesan.go.kr/tour/selectTourInfo.do?clgn=&key=887&tourNo=638)을 기준으로 만동묘 현판, 창살과 석주를 배치했다. 현판은 바탕체를 사용했다.
 - PPT 24번 image69~71과 [화양구곡](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)을 대조했다. 읍궁암의 위치와 돌개구멍 깊이는 사진에서 추정한 게임용 값이다.
+
+## 화양계곡 C구역 및 운영담 · 슬라이드 25–26
+
+- 슬라이드 25 위성 화면(image72)에서 읽은 장소는 물존펜션과 편의점, 금성식당민박, 관광안내소, 송시열 유적, 만동묘, 화양계곡 곤충농장, 금사담펜션, 개미식당 주변이다. 강 건너 암서재를 방향 기준으로 삼았다. 간판 하나를 독립 건물 한 동으로 집계하지 않았다.
+- 물존펜션 쪽 경작지의 평행한 줄무늬와 안쪽 지붕을 근거로 밭 두 구획과 작업동 두 동을 잡았다. 작물 종류, 동별 용도, 지붕 경사와 정확한 경계는 추정했다. farm_heights.txt는 게임 지면의 높이 표본이다. 첫 행은 z=-98, 첫 열은 x=-76이며 두 축 모두 1씩 증가한다.
+- 슬라이드 26의 기존 게임 화면(image73)과 2001년 8월 18일 촬영 화면(image74)을 대조했다. 왼편 낮은 바위에서 높은 암면으로 이어지는 윤곽, 어두운 수직 틈, 물 위 흰 부표를 기준으로 삼았다. 부표 9개와 줄의 길이, 암벽 뒤편 형상은 추정했다.
+- [괴산군 관광 안내](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)와 [화양구곡 사진 자료](https://m.everytrail.co.kr/curated/goesan/guides/hwayang-gugok)를 계곡과 암반의 보조 참고로 사용했다. 과거 시설의 배치와 수량은 이 자료로 확정할 수 없다.
+- [운영담 제2곡 사진](https://mynote6800.tistory.com/entry/화양구곡-제2곡-운영담) 및 [보은 강신리 농가 지붕 자료](https://www.boeunpeople.com/news/articleView.html?idxno=57726)를 보조 자료로 조사했다. 강신리 건물은 화양동 현지 건물과 동일하다고 볼 근거가 없다.
+- 슬라이드 27의 공중에 뜬 나무 화면을 기준으로 사격장 지형 메시를 Blender에서 읽고 경계 바깥에 나무를 보강했다.

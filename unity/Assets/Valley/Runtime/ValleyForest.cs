@@ -33,6 +33,9 @@ namespace ValleyCamcorder
         MaterialPropertyBlock drawProperties;
         Draw[] draws;
         ValleyManifest.Tree[] recipe;
+        int practiceStart,practiceEnd;
+        internal int VisiblePracticeTrees { get; private set; }
+        internal ValleyManifest.Tree[] PracticeWoods { get; private set; } = Array.Empty<ValleyManifest.Tree>();
         Matrix4x4[] trees;
         Matrix4x4[][] visible;
         readonly int[] counts=new int[15];
@@ -231,13 +234,25 @@ namespace ValleyCamcorder
             }
         }
 
+        static bool IsPracticeTree(ValleyManifest.Tree tree) =>
+            Mathf.Abs(tree.x-1320)<=84 && Mathf.Abs(tree.z-128)<=84;
+
         void PrepareInstances()
         {
             PrepareGroundcover();
             var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
-            recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
-            Array.Copy(main,recipe,main.Length);
-            Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
+            var planting=Resources.Load<TextAsset>("RangeWoods");
+            if(planting)PracticeWoods=JsonUtility.FromJson<ValleyManifest>(planting.text).forestTrees;
+            // Keep the practice clearing and the extended valley ridge in disjoint draw ranges.
+            var local=Array.FindAll(main,IsPracticeTree);
+            var valley=Array.FindAll(main,t=>!IsPracticeTree(t));
+            practiceStart=valley.Length+world.OuterTrees.Length;
+            practiceEnd=practiceStart+local.Length+PracticeWoods.Length;
+            recipe=new ValleyManifest.Tree[practiceEnd];
+            Array.Copy(valley,recipe,valley.Length);
+            Array.Copy(world.OuterTrees,0,recipe,valley.Length,world.OuterTrees.Length);
+            Array.Copy(local,0,recipe,practiceStart,local.Length);
+            Array.Copy(PracticeWoods,0,recipe,practiceStart+local.Length,PracticeWoods.Length);
             trees=new Matrix4x4[recipe.Length];
             visible=new Matrix4x4[counts.Length][];
             var capacities=new int[Variants];
@@ -264,7 +279,10 @@ namespace ValleyCamcorder
             float middleDistance=64*DetailFactor;
             var bands=new Vector4(21,33,55,73)*DetailFactor;
             VisibleTransitions=0;
-            for(int i=0;i<trees.Length;i++)
+            VisiblePracticeTrees=0;
+            bool practice=world.Map.InRange(eye);
+            int end=practice?practiceEnd:practiceStart;
+            for(int i=practice?practiceStart:0;i<end;i++)
             {
                 var tree=recipe[i];
                 var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
@@ -278,6 +296,7 @@ namespace ValleyCamcorder
                     break;
                 }
                 if(!inside)continue;
+                if(practice)VisiblePracticeTrees++;
                 float distance=delta.sqrMagnitude;
                 if(!CrossFade)
                 {

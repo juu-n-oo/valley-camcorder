@@ -203,6 +203,45 @@ namespace ValleyCamcorder
             oldRoof.enabled=false;
         }
 
+        // The far Hwayang terrain overlaps the isolated practice clearing in world space.
+        // Only suppress the distant backdrop for cameras inside that clearing.
+        Renderer[] valleyBackdrop;
+        readonly System.Collections.Generic.Stack<bool[]> backdropState=new();
+        void OnEnable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=BeginBackdrop;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering+=EndBackdrop;
+        }
+        void OnDisable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=BeginBackdrop;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering-=EndBackdrop;
+            while(backdropState.Count>0)EndBackdrop(default,null);
+        }
+        void BeginBackdrop(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera)
+        {
+            if(valleyBackdrop==null || !camera || !Map.InRange(camera.transform.position))
+            {
+                backdropState.Push(null);
+                return;
+            }
+            var saved=new bool[valleyBackdrop.Length];
+            backdropState.Push(saved);
+            for(int i=0;i<saved.Length;i++)
+            {
+                saved[i]=valleyBackdrop[i].forceRenderingOff;
+                valleyBackdrop[i].forceRenderingOff=true;
+            }
+        }
+        void EndBackdrop(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera)
+        {
+            if(backdropState.Count==0)return;
+            var saved=backdropState.Pop();
+            if(saved==null)return;
+            for(int i=0;i<saved.Length;i++)
+                if(valleyBackdrop[i])valleyBackdrop[i].forceRenderingOff=saved[i];
+        }
+
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
         void Start()
         {
@@ -217,6 +256,7 @@ namespace ValleyCamcorder
             measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
             ExtendedChannel=route;
             OuterTrees=trees;
+            valleyBackdrop=transform.Find("Scenery beyond the walkable boundary")?.GetComponentsInChildren<Renderer>();
             ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumsadam");
             if(inn!=null)
@@ -279,6 +319,8 @@ namespace ValleyCamcorder
         {
             if(courtTrees.Contains(tree))return true;
             var p=new Vector3(tree.x,0,-tree.z);
+            if(p.x>=-71 && p.x<=-39 && p.z>=-95 && p.z<=-67)return true;
+            if(p.x>=-39 && p.x<=-32 && p.z>=-85 && p.z<=-81)return true;
             if(Mathf.Abs(p.x-ShrineAt.x)<5 && Mathf.Abs(p.z-ShrineAt.z)<5)return true;
             if(p.x< -140 && p.x> -148 && Mathf.Abs(p.z-ShrineAt.z)<1.7f)return true;
             if(new Vector2(p.x+401,p.z+522).sqrMagnitude<39)return true;
@@ -385,6 +427,16 @@ namespace ValleyCamcorder
             if(outcrop && shoal)
                 outcrop.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;
             Place(28,"Eupgungam rainwater",ledge,Quaternion.identity,false);
+            var bluff=Place(29,"Unyeongdam buttresses",Vector3.zero,Quaternion.identity,true);
+            if(bluff && shoal)
+                bluff.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;
+            buoyAnchor=new Vector3(8,0,38);
+            buoyAnchor.y=Map.WaterLevel(buoyAnchor);
+            var line=Place(30,"Unyeongdam buoy line",buoyAnchor,Quaternion.Euler(0,-18,0),false);
+            if(line)buoyLine=line.transform;
+            Place(31,"C market gardens",Vector3.zero,Quaternion.identity,false);
+            Place(32,"C hillside sheds",Vector3.zero,Quaternion.identity,true);
+            Place(33,"Unyeongdam pines",Vector3.zero,Quaternion.identity,false);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumseong");
             if(inn!=null)
             {
@@ -394,6 +446,17 @@ namespace ValleyCamcorder
             Place(5,"Neungundae ledge",new Vector3(-401,0,-522),Quaternion.identity,true);
             var study=Array.Find(Map.landmarks,l=>l.id=="amseojae");
             if(study!=null)Place(4,"Amseojae plinth",ValleyManifest.Point(study.at),ValleyManifest.Turn(study.yaw),true);
+        }
+
+        Transform buoyLine;
+        Vector3 buoyAnchor;
+        void LateUpdate()
+        {
+            if(!buoyLine)return;
+            float phase=Time.time*1.27f;
+            float heave=.023f*Mathf.Sin(phase)+.009f*Mathf.Sin(phase*1.83f);
+            buoyLine.SetPositionAndRotation(buoyAnchor+Vector3.up*heave,
+                Quaternion.Euler(.071f*Mathf.Sin(.78f*phase),-18,1.4f*Mathf.Sin(phase)));
         }
 
         void PrepareCourtyard()

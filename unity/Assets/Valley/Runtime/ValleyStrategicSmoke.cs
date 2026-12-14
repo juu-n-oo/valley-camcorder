@@ -300,6 +300,55 @@ namespace ValleyCamcorder
                 if(!Assert(part && part.GetComponent<MeshCollider>() && part.GetComponent<MeshRenderer>().enabled,
                     label+" loaded"))yield break;
             }
+            var buildings=player.world.transform.Find("Roads, buildings and structures");
+            var line=buildings.Find("Unyeongdam buoy line");
+            var bluff=buildings.Find("Unyeongdam buttresses");
+            var sheds=buildings.Find("C hillside sheds");
+            if(!Assert(line && bluff && sheds && buildings.Find("C market gardens"),"C farm and pool assets loaded"))yield break;
+            float startHeight=line.position.y;
+            float excursion=0;
+            for(int i=0;i<10;i++)
+            {
+                yield return null;
+                excursion=Mathf.Max(excursion,Mathf.Abs(line.position.y-startHeight));
+            }
+            if(!Assert(excursion>.00001f && excursion<.07f,"Buoys and rope move together near the waterline"))yield break;
+            int afloat=0;
+            for(int i=-4;i<=4;i++)
+            {
+                var centre=line.TransformPoint(.66f*Mathf.Sin(i*.64f),.071f,4*i);
+                float water=player.world.Map.WaterLevel(centre);
+                if(Mathf.Abs(centre.y-water)<.155f && player.world.Map.RiverAbove(centre-Vector3.up*.35f))afloat++;
+            }
+            if(!Assert(afloat==9,$"White floats inside pool {afloat}/9"))yield break;
+            int wallContacts=0;
+            foreach(int z in new[]{20,25,30,35,40,45,50,54})
+            {
+                var ray=new Ray(new Vector3(0,2,z),Vector3.right);
+                if(bluff.GetComponent<MeshCollider>().Raycast(ray,out var wall,35)&&wall.distance>12)wallContacts++;
+            }
+            if(!Assert(wallContacts==8,$"Bluff collision profile {wallContacts}/8"))yield break;
+            foreach(float z in new[]{-77f,-89f})
+            {
+                var ray=new Ray(new Vector3(-66,14,z),Vector3.down);
+                if(!Assert(sheds.GetComponent<MeshCollider>().Raycast(ray,out var roof,8) && roof.point.y>7,
+                    $"C outbuilding roof at {z}"))yield break;
+            }
+            player.Warp(new Vector3(-36,4.35f,-83),-90);
+            for(int i=0;i<590 && player.transform.position.x> -62;i++)
+                player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up});
+            if(!Assert(player.transform.position.x<=-62 && Mathf.Abs(player.transform.position.z+83)<1,
+                $"Walk from C lane to hillside yard {player.transform.position}"))yield break;
+            if(!Assert(buildings.Find("Unyeongdam pines"),"Ledge pines loaded"))yield break;
+            foreach(float z in new[]{-77f,-89f})
+            {
+                player.Warp(new Vector3(-61,z==-77f?5.35f:3.67f,z),-90);
+                for(int i=0;i<170 && player.transform.position.x> -65.6f;i++)
+                    player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up});
+                var foot=player.transform.position;
+                if(!Assert(foot.x<=-65.5f && Mathf.Abs(foot.y-(z==-77f?6.26f:5.14f))<.23f,
+                    $"Walk up C shed steps {foot}"))yield break;
+            }
             var shelter=player.world.transform.Find("Roads, buildings and structures/Geumsadam barbecue shelter");
             var furniture=shelter.GetComponent<MeshCollider>();
             int surfaces=0;
@@ -717,6 +766,44 @@ namespace ValleyCamcorder
                     camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
                     Capture(camera,file+".png");
                 }
+                var woods=player.world.GetComponentInChildren<ValleyForest>().PracticeWoods;
+                var practiceFloor=new ValleyGroundSurface();
+                foreach(var tile in player.world.transform.Find("Terrain").GetComponentsInChildren<MeshFilter>())
+                    if(tile.GetComponent<MeshRenderer>().bounds.max.x>1200)practiceFloor.Add(tile);
+                int seatedTrees=0;
+                foreach(var stem in woods)
+                {
+                    var rootPoint=new Vector3(stem.x,stem.y,-stem.z);
+                    if(!player.world.Map.InRange(rootPoint) && practiceFloor.Sample(rootPoint,out var floorY)
+                        && Mathf.Abs(floorY-stem.y)<.025f)seatedTrees++;
+                }
+                if(!Assert(woods.Length>600 && seatedTrees==woods.Length,
+                    $"Practice woodland outside clearing and grounded {seatedTrees}/{woods.Length}"))return false;
+                int originalTrees=0,groundedOriginals=0;
+                foreach(var stem in player.world.Map.forestTrees)
+                {
+                    if(Mathf.Abs(stem.x-1320)>84 || Mathf.Abs(stem.z-128)>84)continue;
+                    originalTrees++;
+                    var baseAt=new Vector3(stem.x,stem.y,-stem.z);
+                    if(practiceFloor.Sample(baseAt,out var baseY) && Mathf.Abs(baseY-stem.y)<.0251f)
+                        groundedOriginals++;
+                }
+                if(!Assert(originalTrees>0 && groundedOriginals==originalTrees,
+                    $"Existing practice trees grounded {groundedOriginals}/{originalTrees}"))return false;
+                SiteView("56-woods",new Vector3(1320,5.76f,-150),new Vector3(1337,9,-100));
+                SiteView("57-woods",new Vector3(1349,5.76f,-133),new Vector3(1375,11,-140));
+                int visiblePractice=player.world.GetComponentInChildren<ValleyForest>().VisiblePracticeTrees;
+                if(!Assert(visiblePractice>0 && visiblePractice<=woods.Length+originalTrees,
+                    $"Clearing uses its own tree instances {visiblePractice}"))return false;
+                SiteView("47-road",new Vector3(-65,125,-155),new Vector3(-65,0,-155.1f));
+                SiteView("48-fields",new Vector3(-74,67,-96),new Vector3(-74,0,-96.1f));
+                SiteView("49-pool",new Vector3(-6,56,39),new Vector3(-6,0,38.9f));
+                SiteView("50-wall",new Vector3(-32,2.3f,35),new Vector3(22,9,38));
+                SiteView("51-bluff",new Vector3(-4,1.39f,40),new Vector3(23,8,36));
+                SiteView("52-buoys",new Vector3(4,1.01f,31),new Vector3(9,.1f,36));
+                SiteView("53-yard",new Vector3(-47,6.33f,-83),new Vector3(-66,6.81f,-82));
+                SiteView("54-rows",new Vector3(-42,5.6f,-73),new Vector3(-59,5.2f,-77));
+                SiteView("55-sheds",new Vector3(-58,6,-85),new Vector3(-67,6.4f,-89));
                 var ledge=player.world.transform.Find("Roads, buildings and structures/Eupgungam granite");
                 if(!Assert(ledge && ledge.GetComponent<MeshCollider>(),"Eupgungam rock collider loaded"))return false;
                 var graniteSurface=ledge.GetComponent<MeshCollider>();
