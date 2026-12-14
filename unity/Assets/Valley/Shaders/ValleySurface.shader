@@ -28,6 +28,7 @@ Shader "Valley/Weathered Surface"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+   #include "Immersion28.hlsl"
 
         float CanopyDistance(float mode,float3 eye)
         {
@@ -378,8 +379,17 @@ Shader "Valley/Weathered Surface"
                 else if (_Kind==21)
                 {
                     float2 q=input.uv;
-                    half currents=Noise(float2(q.x*64,q.y*13-_Time.y*8.4))*.53+Noise(float2(q.x*26,q.y*23-_Time.y*11))*.47;
-                    half foam=smoothstep(.23,.84,currents);
+                    // Split the sheet into slower glassy channels and aerated streaks.
+                    float lateral=p.x+.15*sin(q.y*4+p.x*2.4)+.05*sin(_Time.y+p.x*6+q.y*7);
+                    float channel=Noise(float2(lateral*.74,.135*_Time.y));
+                    float speed=lerp(1.15,2.02,channel);
+                    float travel=q.y*(1.36-.30*saturate(q.y))-_Time.y*speed;
+                    float ribbon=Noise(float2(lateral*2.6,travel*1.57));
+                    float spray=Noise(float2(lateral*14,travel*5.8));
+                    half foam=smoothstep(.29,.93,.45*ribbon+.24*spray+.31*channel);
+                    half impact=smoothstep(.72,1.12,q.y)*(1-smoothstep(1.18,1.94,q.y));
+                    foam=lerp(foam,.54+.45*spray,impact);
+                    rough=.82+.16*spray;
                     if(q.y>1.16) clip((1-smoothstep(1.22,1.94,q.y))*foam-.075);
                     albedo=lerp(half3(.069,.115,.095),half3(.79,.85,.82),foam);
                     emissions=albedo*.20;
@@ -489,7 +499,7 @@ Shader "Valley/Weathered Surface"
                 material.alpha=alpha;
                 material.emission=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
-                return half4(MixFog(color.rgb,input.fog),alpha);
+                return half4(WaterLight28(MixFog(color.rgb,input.fog),p),alpha);
             }
             ENDHLSL
         }

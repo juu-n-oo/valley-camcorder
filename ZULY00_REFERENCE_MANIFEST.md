@@ -230,3 +230,7 @@ PPT 40~41. image104.png 화면에서 상대 위치 (0.20,0.08), (0.79,0.40), (0.
 ## 27 숙박시설과 식당
 
 슬라이드 42~66을 시대 기준으로 삼았다. 동묘 식당 https://tw.trip.com/moments/detail/seoul-234-119602689/ 의 상차림, 계림모텔 https://www.booking.com/hotel/kr/gyerim-motel.html 욕실 배치, https://www.erpadvisorsgroup.com/blog/microsoft-legacy-software-review 의 구형 컴퓨터 주변기기 형태를 보조 참고했다. 촬영 시기가 2000년대 초라고 확인된 사진은 아니다. 외부 사진은 포함하지 않았다.
+
+## 28~29 하상과 여울
+
+PPT 67~71. 화양계곡 https://kr.trip.com/moments/detail/goesan-gun-1595793-122065197/ 의 화강암과 여울, https://holidayindartmoor.co.uk/okehampton/sandy-ford-upper-west-okement-valley-36718.html 의 젖은 돌과 이끼 참고. 형상은 임의 재구성.

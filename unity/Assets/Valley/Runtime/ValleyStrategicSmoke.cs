@@ -1091,6 +1091,27 @@ namespace ValleyCamcorder
                     Capture(camera,$"14-study-{Mathf.Abs(shot.z)}.png");
                 }
                 camera.fieldOfView=62;
+                var bed=player.world.transform.Find("Forest and riverbanks/Submerged granite");
+                int bedCount=0,solidBed=0;
+                Transform nearest=null;
+                if(bed)foreach(Transform patch in bed)
+                {
+                    if(!map.RiverAbove(patch.position))continue;
+                    bedCount++;
+                    if(!patch.GetComponent<MeshCollider>())continue;
+                    solidBed++;
+                    if(map.WaterLevel(patch.position)-patch.position.y>1.83f&&
+                       (!nearest||Mathf.Abs(patch.position.z)<Mathf.Abs(nearest.position.z)))nearest=patch;
+                }
+                if(!Assert(bed&&bedCount==bed.childCount&&solidBed>0&&nearest,$"Submerged clusters {bedCount}, solid {solidBed}"))return false;
+                var focusBed=nearest.position;
+                var eyeBed=focusBed+new Vector3(.42f,1.19f,1.68f);
+                Shader.SetGlobalFloat("_ValleyImmersion",map.WaterLevel(eyeBed)-eyeBed.y);
+                SiteView("28-bed",eyeBed,focusBed);
+                SiteView("28-sky",eyeBed,eyeBed+new Vector3(1,1,0));
+                Shader.SetGlobalFloat("_ValleyImmersion",0);
+                var drop=map.FallPoint(new Vector3(map.weir.x,0,0));
+                SiteView("29-rapids",drop+new Vector3(2,2.6f,5.4f),drop+Vector3.forward*1.25f);
                 var shoal=player.world.transform.Find("Forest and riverbanks/Geumsadam shoal granite");
                 if(shoal)
                 {

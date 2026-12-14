@@ -140,6 +140,7 @@ namespace ValleyCamcorder
     player.Step(.02f,new ValleyPlayer.Controls{z=true});
     yield return Frames(32,default);
     Require(player.Diving&&player.Underwater&&player.HandsFreeInWater,"Dive transition");
+    Require(Shader.GetGlobalFloat("_ValleyImmersion")>.036f,"Active water lighting on dive");
     for(int i=0;i<4;i++){
      yield return Frames(17,default);Portrait("dive"+i,70,5,false,true);
      var a=body.Joints[4].localPosition;

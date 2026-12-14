@@ -17,13 +17,19 @@ namespace ValleyCamcorder
         internal int Splashes { get; private set; }
         internal int BubbleBursts { get; private set; }
 
-        public void Bind(ValleyManifest manifest,ValleyMapInteractions world,ValleyAudio sound)
+        Camera observer;
+        ParticleSystem silt;
+        float motes;
+        public void Bind(ValleyManifest manifest,ValleyMapInteractions world,ValleyAudio sound,Camera viewer)
         {
+            observer=viewer;
             map=manifest;
             effects=world;
             audio=sound;
             Shader.SetGlobalInt(RippleCount,0);
             BuildFlowMap();
+            var drop=map.weir;
+            Shader.SetGlobalVector("_ValleyDrop",new Vector4(drop.x,drop.skew,drop.toe,drop.crest));
         }
 
         void BuildFlowMap()
@@ -47,9 +53,33 @@ namespace ValleyCamcorder
             Shader.SetGlobalVector("_ValleyRiverStations",new Vector4(banks[0].z,banks[^1].z,banks.Length,0));
         }
 
+        void LateUpdate()
+        {
+            var camera=observer&&observer.enabled?observer:null;
+            var eye=camera?camera.transform.position:Vector3.zero;
+            float depth=camera&&map!=null&&map.RiverAbove(eye)?map.WaterLevel(eye)-eye.y:0;
+            Shader.SetGlobalFloat("_ValleyImmersion",depth);
+            if(depth<.075f)
+            {
+                if(silt&&silt.particleCount>0)silt.Clear();
+                return;
+            }
+            if(!silt)silt=effects.Particles(eye,"Suspended silt",effects.ParticleMaterial,true,
+                1.15f,2.28f,.0021f,.007f,0,0,0,new Color(.77f,.84f,.62f,.26f));
+            motes+=Mathf.Min(Time.deltaTime,.1f)*23;
+            while(motes>=1)
+            {
+                motes--;
+                var point=eye+camera.transform.forward*1.63f+Random.insideUnitSphere*1.55f;
+                if(map.RiverAbove(point+Vector3.up*.08f))
+                    silt.Emit(new ParticleSystem.EmitParams {position=point,velocity=new Vector3(.017f,-.021f,.053f)},1);
+            }
+        }
+
         void OnDestroy()
         {
             Shader.SetGlobalInt(RippleCount,0);
+            Shader.SetGlobalFloat("_ValleyImmersion",0);
             if(riverFlow)Destroy(riverFlow);
         }
 

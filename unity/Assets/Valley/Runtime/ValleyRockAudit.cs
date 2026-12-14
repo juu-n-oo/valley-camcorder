@@ -116,6 +116,7 @@ namespace ValleyCamcorder
             int riverside=0,upland=0;
             var source=Inspect(scenery,surface);
             ScatterShoalStones(source,scenery,surface,map,owned);
+            Riverbed(scenery,surface,map);
             var inn=System.Array.Find(map.landmarks,l=>l.id=="geumsadam");
             var deck=inn==null?Vector3.zero:ValleyManifest.Point(inn.at)+
                 ValleyManifest.Turn(inn.yaw)*ValleyWorld.BarbecueOffset;
@@ -240,6 +241,57 @@ namespace ValleyCamcorder
 
         // Reuse the existing Blender granite stamps as rigid instances. Merge once
         // for the short bend so individual pebbles do not require draw calls.
+        static void Riverbed(Transform parent,ValleyGroundSurface ground,ValleyManifest map)
+        {
+            var parts=new Mesh[8];
+            foreach(var mesh in Resources.LoadAll<Mesh>("ValleyMap/Riverbed28"))
+                parts[int.Parse(mesh.name.Split('-')[1])]=mesh;
+            var rng=new System.Random(2807);
+            float Random01()=>(float)rng.NextDouble();
+            var channel=map.river;
+            var holder=new GameObject("Submerged granite").transform;
+            holder.SetParent(parent,false);
+            var properties=new MaterialPropertyBlock();
+            properties.SetFloat("_RiverStone28",1);
+            int groups=0;
+            // Sample across the wetted width at staggered stations along the surveyed reach.
+            float previous=float.NegativeInfinity;
+            foreach(var station in channel)
+            {
+                if(station.z-previous<2.6f)continue;
+                previous=station.z;
+                for(int lane=0;lane<7;lane++)
+                {
+                    float f=(lane+.12f+.76f*Random01())/7;
+                    var p=new Vector3(Mathf.Lerp(station.left,station.right,f),0,-station.z+Random01()*1.9f);
+                    if(!ground.Sample(p,out var h)||!ground.Sample(p+Vector3.right*.73f,out var east)
+                        ||!ground.Sample(p+Vector3.forward*.73f,out var north)
+                        ||!ground.Sample(p-Vector3.right*.73f,out var west)
+                        ||!ground.Sample(p-Vector3.forward*.73f,out var south))continue;
+                    p.y=h;
+                    float depth=map.WaterLevel(p)-h;
+                    if(depth<.42f||!map.RiverAbove(p)||Mathf.Abs(east+west-2*h)+Mathf.Abs(north+south-2*h)>.23f)continue;
+                    var normal=new Vector3(west-east,1.46f,south-north).normalized;
+                    if(normal.y<.93f)continue;
+                    bool solid=depth>1.12f&&Random01()<.36f;
+                    float scale=Mathf.Min(depth*.91f,.68f+Random01()*.72f);
+                    var obj=new GameObject(solid?"Bedrock":"River gravel");
+                    obj.transform.SetParent(holder,false);
+                    obj.transform.SetPositionAndRotation(p-normal*.026f,Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(0,360*Random01(),0));
+                    obj.transform.localScale=Vector3.one*scale;
+                    var mesh=parts[(solid?0:4)+rng.Next(4)];
+                    obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    var renderer=obj.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial=ValleyYunmi.Colour;
+                    renderer.SetPropertyBlock(properties);
+                    renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                    if(solid)obj.AddComponent<MeshCollider>().sharedMesh=mesh;
+                    groups++;
+                }
+            }
+            Debug.Log($"Underwater clusters {groups}");
+        }
+
         static void ScatterShoalStones(List<Stone> source,Transform parent,ValleyGroundSurface ground,
             ValleyManifest map,List<Mesh> owned)
         {

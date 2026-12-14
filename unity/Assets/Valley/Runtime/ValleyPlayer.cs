@@ -95,7 +95,7 @@ namespace ValleyCamcorder
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
             Facilities.Bind(world.Map,this,sound);
             Water=world.gameObject.AddComponent<ValleyWater>();
-            Water.Bind(world.Map,Facilities,sound);
+            Water.Bind(world.Map,Facilities,sound,view);
             world.gameObject.AddComponent<ValleySummerAmbience>().Bind(this);
             var spawn=world.Map.spawn;
             Warp(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);

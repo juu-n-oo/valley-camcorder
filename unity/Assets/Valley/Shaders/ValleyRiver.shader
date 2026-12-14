@@ -22,6 +22,7 @@ Shader "Valley/River"
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
             float4 _ValleyRiverStations;
+            float4 _ValleyDrop;
             float4 _ValleyDownstreamJoin;
             float4 _ValleyRipples[24];
             int _ValleyRippleCount;
@@ -79,7 +80,14 @@ Shader "Valley/River"
                     station=(.5+station*(_ValleyRiverStations.z-1))/_ValleyRiverStations.z;
                     direction=normalize(SAMPLE_TEXTURE2D(_ValleyRiverFlow,sampler_ValleyRiverFlow,float2(station,.5)).rg*2-1);
                 }
+                float stationDrop=-p.z-(p.x-_ValleyDrop.x)*_ValleyDrop.y;
+                float over=smoothstep(_ValleyDrop.z-.62,_ValleyDrop.z+.15,stationDrop)
+                         *(1-smoothstep(_ValleyDrop.w,_ValleyDrop.w+.38,stationDrop));
+                float scatter=Noise(q*.67);
+                float current=flow*(1+over*2.1);
+                float2 crossFlow=float2(direction.y,-direction.x);
                 float2 moving=q-direction*t*.21*flow;
+                moving+=crossFlow*(scatter-.5)*(.63+.7*over);
                 float eddy=Noise(moving*.43);
 
                 float2 stream=float2(dot(moving,float2(direction.y,-direction.x)),dot(moving,direction));
@@ -153,7 +161,13 @@ Shader "Valley/River"
                 float bubbles=foam*smoothstep(.28,.78,Noise(q*12.3+float2(t*.72,-t*.53)));
                 result*=1-min(.32,trough);
                 result+=half3(.86,.89,.76)*(glint*.42+glints*.15+shore*.22+min(.76,waterRings)+bubbles*.69);
-                if(view.y<0) result=lerp(half3(.05,.095,.039),reflection,.38)+glints*.22;
+                float chute=dot(q,crossFlow)+.23*Noise(q*2.2);
+                float lane=Noise(float2(chute*3.1,dot(q,direction)*.85-t*current*.52));
+                float whitewater=over*smoothstep(.31,.76,lane+.11*shortWave);
+                float toe=exp(-abs(stationDrop-_ValleyDrop.z)*2.7);
+                float riffle=(1-channel)*smoothstep(.63,.85,scatter)*smoothstep(.45,.87,lane);
+                result=lerp(result,half3(.81,.89,.83),saturate(whitewater*.75+toe*lane*.61+riffle*.46));
+                if(view.y<0) result=lerp(half3(.048,.147,.112),skyReflection,.38*saturate(-view.y)+.14*shortWave)+glints*.32;
                 float alpha=saturate(.68+fresnel*.48+visibleDepth*.28+waterRings*.48+bubbles*.29);
                 float coverage=input.coverage;
                 if(coverage<0)
