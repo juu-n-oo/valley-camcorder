@@ -84,7 +84,7 @@ namespace ValleyCamcorder
   }
   void Portrait(string label,float yaw,float pitch=0,bool face=false,bool wide=false){
    var focus=face?body.Joints[2].position+Vector3.up*.09f:body.Joints[1].position;
-   if(wide)focus=player.transform.position+Vector3.up*(player.Prone?.32f:.86f);
+   if(wide)focus=player.transform.position+Vector3.up*(player.Swimming?.53f:player.Prone?.32f:.86f);
    var offset=Quaternion.Euler(pitch,yaw,0)*Vector3.forward*(wide?2.32f:face?.72f:1.10f);
    player.view.transform.SetPositionAndRotation(focus+player.transform.rotation*offset,Quaternion.LookRotation(-(player.transform.rotation*offset)));
    Capture(label);
@@ -126,11 +126,47 @@ namespace ValleyCamcorder
    foreach(var bank in map.river.OrderBy(b=>Mathf.Abs(b.z))){
     var water=new Vector3((bank.left+bank.right)*.5f,0,-bank.z);
     water.y=map.WaterLevel(water);
-    if(!map.RiverAbove(water-Vector3.up*.2f)||!Physics.Raycast(water,Vector3.down,out var bottom,12,player.interactionMask,QueryTriggerInteraction.Ignore)||bottom.distance<1.4f)continue;
+    if(!map.RiverAbove(water-Vector3.up*.2f)||!Physics.Raycast(water,Vector3.down,out var bottom,12,player.interactionMask,QueryTriggerInteraction.Ignore)||bottom.distance<2.25f)continue;
     player.Warp(water-Vector3.up*.8f,0,0);break;
    }
    yield return Frames(28,new ValleyPlayer.Controls{move=Vector2.up});
    Portrait("swim",30,18);Require(player.Swimming,"River swimming "+body.Pose);
+   if(Environment.GetCommandLineArgs().Contains("--water25")){
+    Require(player.HandsFreeInWater,"Free hands on entry");
+    for(int i=0;i<4;i++){
+     yield return Frames(12,new ValleyPlayer.Controls{move=Vector2.up});
+     Portrait("surface"+i,85,-14,false,true);
+    }
+    player.Step(.02f,new ValleyPlayer.Controls{z=true});
+    yield return Frames(32,default);
+    Require(player.Diving&&player.Underwater&&player.HandsFreeInWater,"Dive transition");
+    for(int i=0;i<4;i++){
+     yield return Frames(17,default);Portrait("dive"+i,70,5,false,true);
+     var a=body.Joints[4].localPosition;
+     var b=body.Joints[6].localPosition;
+     Require(Mathf.Abs(a.z-b.z)<.045f,"Paired underwater elbows "+i);
+    }
+    player.Step(.02f,new ValleyPlayer.Controls{jumpHeld=true});
+    yield return Frames(40,default);
+    Require(player.Swimming&&!player.Diving&&!player.Underwater,"Resurface");
+    var visitor=player.Facilities.CreateAnimationDemo();
+    visitor.enabled=false;
+    var surface=player.transform.position;
+    surface.y=map.WaterLevel(surface);
+    visitor.BeginPatrol(surface-Vector3.up*1.1f,false,player.transform,0);
+    for(int i=0;i<25;i++)visitor.AdvancePatrol(.02f);
+    Require(visitor.Swimming&&visitor.Immersion<.01f,"Attendant crawl");
+    visitor.Figure.position=surface-Vector3.up*2.5f;
+    for(int i=0;i<32;i++)visitor.AdvancePatrol(.02f);
+    Require(visitor.Swimming&&visitor.Immersion>.99f,"Attendant paired stroke");
+    visitor.Figure.position=surface-Vector3.up*.81f;
+    visitor.AdvancePatrol(.02f);
+    Require(visitor.Swimming,"Attendant stays afloat near threshold");
+    visitor.Figure.position=surface-Vector3.up*.5f;
+    for(int i=0;i<32;i++)visitor.AdvancePatrol(.02f);
+    Require(!visitor.Swimming&&visitor.Figure.GetComponent<CapsuleCollider>().direction==1,"Attendant wades out");
+    UnityEngine.Object.Destroy(visitor.gameObject);
+   }
    player.Warp(bike.transform.position+bike.Right*.78f,0,0);yield return Frames(5,default);
    player.Step(.02f,new ValleyPlayer.Controls{range=true});
    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.MountDuration/.02f)+14,default);

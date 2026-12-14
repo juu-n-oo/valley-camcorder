@@ -198,3 +198,7 @@ UnityEditor.Search.SearchDatabase에서 인덱스 예외가 다시 발생했다.
 - 시험 · stones3 통합 검사 105건 통과, 환경 검사 findings 없음. 자갈 68곳, 사면 36곳, 생활 흔적 4곳에서 지면 높이 확인. 금사담 251개와 채운암 159개 바위 접촉 확인, 길 안쪽 사면 바위 정점 0개
 - 이미지 · _work/revision35/stones-review.html, 편집본 Margins23.blend
 - 남은 문제 · 장식은 비충돌이며 근접 시 각진 모서리가 보인다. 물자국은 정적이다. 나머지 계곡 전 구간 배치와 영상은 미완료다.
+
+## 24~25 수영 및 잠수
+
+water4/result.txt 69건 통과. 강나진 수영과 잠수, 수면 복귀, 임시 NPC 수심 전환과 보행 충돌 복원. npc25/result.txt 105건 통과, environment-audit.json findings 빈 배열. Unity 검색 인덱스 예외 별도 점검 필요.

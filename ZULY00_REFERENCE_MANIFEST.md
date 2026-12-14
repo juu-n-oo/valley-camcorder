@@ -214,3 +214,7 @@ References/Animation/Issue_22/Slide_32~35. GIF 여섯 개를 다섯 시점에서
 ## 23 · 화양구곡
 
 PPT 36~37과 [한국교육신문 화양구곡 현장 사진](https://www.hangyo.com/news/article_print.html?no=54869)의 밝은 화강암 및 사면 색을 참고했다. 자갈 크기, 식생 위치와 상표 없는 포장은 추정이다.
+
+## 24~25 수영 및 잠수
+
+PPT 38~39 image95~99와 평영 동작 단계 도해 https://www.researchgate.net/figure/llustration-of-the-arm-and-leg-stroke-phases-in-the-breaststroke-The-key-events-that_fig1_236960876 참고. 원본 동작은 Blender Swim25.blend에 작성.

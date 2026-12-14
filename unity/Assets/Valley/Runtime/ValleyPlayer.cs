@@ -32,6 +32,9 @@ namespace ValleyCamcorder
         internal ValleyMapInteractions Facilities { get; private set; }
         internal ValleyWater Water { get; private set; }
         public bool Underwater { get; private set; }
+        internal float StrokeCycle=>swimPhase/(2*Mathf.PI);
+        internal float DivePitch=>Diving?Mathf.Clamp(pitch,-38,38):0;
+        internal bool HandsFreeInWater=>Swimming&&!held&&!toyDrawn;
         public bool Swimming { get; private set; }
         public bool Diving { get; private set; }
         public bool Prone { get; private set; }
@@ -289,7 +292,7 @@ namespace ValleyCamcorder
             Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
             FindTarget();
             BicyclePrompt();
-            if(input.slot>0 && Equipment.Action!="inspect")
+            if(!Swimming && input.slot>0 && Equipment.Action!="inspect")
             {
                 if(held && BeginPlacement()) {pendingSlot=input.slot; drawAfterPlacement=true;}
                 else if(gesture==Gesture.Idle)
@@ -299,7 +302,7 @@ namespace ValleyCamcorder
                     Equipment.Select(input.slot);
                 }
             }
-            if(!Resupply.Busy && Equipment.Action!="inspect") Interact(input);
+            if(!Swimming && !Resupply.Busy && Equipment.Action!="inspect") Interact(input);
             if(gesture==Gesture.Idle && !seated && !Resupply.Active)
             {
                 if(input.reload && !nearSupply && toyDrawn) Equipment.Reload();
@@ -455,6 +458,12 @@ namespace ValleyCamcorder
             else
             {
                 Swimming=true;
+                if(!wasSwimming){
+                    InterruptInteraction();
+                    pendingSlot=0;drawAfterPlacement=false;
+                    SetDrawn(false,false);
+                    Equipment.StowImmediately();
+                }
                 Prone=false;
                 if(controls.z) {Diving=!Diving; targetDepth=Diving ? Mathf.Max(.77f,swimDepth) : 0; swimVelocity=0;}
                 if(controls.jumpHeld) {Diving=false; targetDepth=0;}
@@ -554,7 +563,7 @@ namespace ValleyCamcorder
             if(Swimming)
             {
                 if(!oldSwimming) Water.Splash(at+direction*.38f,direction,1.07f,"stroke");
-                var next=swimPhase+dt*Mathf.Lerp(2.15f,10.1f,Mathf.Clamp01(distance/dt/2.4f));
+                var next=swimPhase+dt*Mathf.Lerp(1.45f,Diving?3.75f:5.6f,Mathf.Clamp01(distance/dt/2.4f));
                 if(!below && distance>.005f && swimPhase<Mathf.PI && next>=Mathf.PI)
                     Water.Splash(at+direction*.57f,direction,.82f,"stroke");
                 swimPhase=next%(2*Mathf.PI);

@@ -127,6 +127,7 @@ namespace ValleyCamcorder
             Present(0);
             home=start;
             visitor=player;
+            guide=player ? player.GetComponent<ValleyPlayer>() : null;
             Rabbit=rabbit;
             paceScale=speed;
             body.SetPositionAndRotation(home,Quaternion.LookRotation(Rabbit?Vector3.left:Vector3.right));
@@ -220,10 +221,64 @@ namespace ValleyCamcorder
                 joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
+            Swim(dt);
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
             if(leanAxis.sqrMagnitude>.001f)
                 joints[2].localRotation=Quaternion.AngleAxis(flinch*18,leanAxis)*joints[2].localRotation;
+        }
+
+        ValleyPlayer guide;
+        float buoyancy,submerged,cycle;
+        bool afloat;
+        internal float Immersion=>submerged;
+        internal bool Swimming=>afloat;
+
+        void Swim(float dt)
+        {
+            if(!guide || !guide.world)return;
+            var at=body.position;
+            var map=guide.world.Map;
+            afloat=map.RiverAbove(at+Vector3.up*(afloat?.73f:.94f));
+            if(!afloat && buoyancy<=0)return;
+            float depth=map.WaterLevel(at)-at.y;
+            buoyancy=Mathf.MoveTowards(buoyancy,afloat?1:0,dt*3);
+            submerged=Mathf.MoveTowards(submerged,afloat?Mathf.InverseLerp(1.55f,2.45f,depth):0,dt*2);
+            cycle=Mathf.Repeat(cycle+dt*Mathf.Lerp(.84f,.61f,submerged),1);
+            float roll=Mathf.Sin(cycle*2*Mathf.PI)*(1-submerged)*13;
+            float lift=depth-.19f-submerged*.82f;
+            patrolCollider.direction=buoyancy>.5f?2:1;
+            patrolCollider.center=Vector3.up*Mathf.Lerp(1.02f,lift,buoyancy);
+            var hips=joints[1];
+            hips.position=Vector3.Lerp(hips.position,at+Vector3.up*lift,buoyancy);
+            hips.rotation=Quaternion.Slerp(hips.rotation,body.rotation*Quaternion.Euler(84,0,0)*Quaternion.Euler(0,roll,0),buoyancy);
+            joints[5].localRotation=Quaternion.Slerp(joints[5].localRotation,
+                Quaternion.Euler(-50+submerged*32,-roll,0),buoyancy);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Paddle(side<0?6:12,side,0,new Vector3(side,.38f-.50f*submerged,-.27f));
+                Paddle(side<0?9:15,side,1,new Vector3(side*.85f*submerged,-1,0));
+            }
+        }
+
+        // Preserve each costume rig's segment lengths when retargeting the Blender paths.
+        void Paddle(int index,int side,int track,Vector3 pole)
+        {
+            var upper=joints[index];
+            var lower=joints[index+1];
+            var end=joints[index+2];
+            if(buoyancy<=0)return;
+            var root=upper.position;
+            float a=Vector3.Distance(root,lower.position),b=Vector3.Distance(lower.position,end.position);
+            var path=body.rotation*ValleyGait.Stroke(side,track,cycle,submerged);
+            var delta=Vector3.Lerp(end.position-root,path*((a+b)/(track==0?.36f:.58f)),buoyancy);
+            float length=Mathf.Clamp(delta.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
+            var axis=delta.normalized;
+            float along=(a*a-b*b+length*length)/(2*length);
+            var bend=Vector3.ProjectOnPlane(body.rotation*pole,axis).normalized;
+            var middle=along*axis+Mathf.Sqrt(Mathf.Max(0,a*a-along*along))*bend;
+            upper.rotation=Quaternion.FromToRotation(lower.position-root,middle)*upper.rotation;
+            lower.rotation=Quaternion.FromToRotation(end.position-lower.position,axis*length-middle)*lower.rotation;
         }
 
         internal void ReactToImpact(Vector3 point,Vector3 direction,float strength)
