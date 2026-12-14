@@ -962,6 +962,12 @@ namespace ValleyCamcorder
                 SiteView("23-overlook",new Vector3(-157,5,-315),new Vector3(-112,4,-351));
                 SiteView("24-junction",new Vector3(-346,93,-530),new Vector3(-366,6,-530));
                 var structures=player.world.transform.Find("Roads, buildings and structures");
+                var lodge=structures.Find("Neungundae lodge");
+                foreach(float x in new[]{-6.68f,6.92f})
+                {
+                    var screen=new Vector3(x,.89f,x<0?2.83f:3.18f);
+                    SiteView(x<0?"27-green-tv":"27-orange-tv",lodge.TransformPoint(screen+new Vector3(.43f,.22f,-1.05f)),lodge.TransformPoint(screen+Vector3.down*.15f));
+                }
                 var bend=structures.Find("Hwayangdong 2 gil").GetComponent<MeshCollider>();
                 int samples=0;
                 float largest=0;

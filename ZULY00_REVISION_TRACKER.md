@@ -372,18 +372,13 @@
 
 ## 27. 식당, 간판, 모텔, 펜션 및 사무실
 
-- 상태 · 미착수
-- 슬라이드 · 42~66 · image105.png, image106.png, image107.png, image108.jpg, image109.jpg, image110.JPG, image111.jpg, image112.jpeg, image113.jpg, image114.jpg, image115.jpg, image116.jpeg, image117.jpg, image118.jpg, image119.jpeg, image120.jpeg, image121.jpg, image122.png, image123.jpg, image124.jpg, image125.jpeg, image126.jpg, image127.jpeg, image128.jpeg, image129.jpeg, image130.jpeg, image131.png, image132.jpeg, image133.png, image134.jpg, image135.jpg, image136.jpg, image137.jpg, image138.JPG, image139.jpg, image140.jpg, image141.do, image142.do, image143.jpg, image144.jpg, image145.png, image146.JPG, image147.jpg, image148.jpg, image149.jpg, image150.jpeg, image151.jpg, image152.jpg, image153.jpg, image154.jpeg
-- 요구 요약 · 프레젠테이션에 포함된 총 25장의 참고 슬라이드를 모두 확인한다. 이번 항목은 ZULY00의 시대적 정체성을 구현하는 데 매우 중요하다.
-- 원인 · 미확인
-- 변경 · 없음
-- 파일 · 없음
-- 시험 · 미실행
-- 수정 전 이미지 · 슬라이드 42 참조, 동일 위치 기준 캡처 미확보
-- 수정 후 이미지 · 없음
-- 테스트 영상 · 미촬영
-- 남은 문제 · 구현 및 실기 대조
-- 추가 자료 · 동시점 게임 캡처 및 해당 위치 원본 대조 필요
+- 상태 · 능운대 두 객실의 영상기기 및 좌탁 소품 게임 반영
+- 슬라이드 · 42~66 사진 50장 일람 검토, 56~61 객실 및 66 영상기기 참고
+- 변경 · 평면 TV와 기존 장식장 교체. 곡면 유리, 후면 하우징, 스피커, 비디오 데크와 테이프, 리모컨, 콘센트 및 배선 추가
+- 파일 · tools/unity/hwayang_sites.py, HwayangSites.valleymesh, ValleyStrategicSmoke.cs
+- 시험 · lodge27b 112건 통과. 34개 메시 중 능운대 묶음 3번만 변경
+- 이미지 · lodge27b/27-green-tv.png, 27-orange-tv.png, 28-orange.png, 29-green.png. 편집본 Lodge27b.blend
+- 남은 문제 · 식당 내외부와 간판, 모텔 및 사무실, 나머지 객실 소품과 재질, 동영상 검증. 영상기기는 정적 소품이다.
 
 ## 28. 계곡 수중 환경 전면 재구축
 

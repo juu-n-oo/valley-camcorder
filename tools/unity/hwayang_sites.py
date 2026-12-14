@@ -383,6 +383,84 @@ for j in range(4,len(route)):
 finish(2,'Hwayangdong 2 gil bend')
 
 # Riverside lodging. Local -Y faces the road. The courtyard is level with the approach.
+def guest_tv(x,back,silver):
+    # Front is -Y. The back shell narrows around the neck of the tube.
+    frame=(151,153,149) if silver else (56,55,52)
+    timber=(109,74,46) if silver else (88,49,29)
+    y=back-.75
+    def part(dx,dy,z,w,d,h,c):
+        box(x+dx,y+dy,z,w,d,h,c)
+    for z in (.269,.61):
+        part(0,.299,z,1.06,.584,.044,timber)
+        part(0,.001,z,1.062,.014,.018,honey)
+    for sign in (-1,1):
+        for pos in (.095,.49):
+            turned(x+sign*.431,y+pos,.193,[(0,.032,.032),(.054,.04,.04)],black)
+        part(sign*.504,.293,.44,.04,.545,.30,timber)
+        part(sign*.325,.30,.44,.027,.51,.30,timber)
+        part(sign*.416,.035,.44,.144,.035,.26,wood)
+        part(sign*.386,.009,.445,.018,.024,.067,bronze)
+    part(0,.55,.44,.985,.019,.30,dark)
+    part(0,.256,.422,.65,.49,.026,timber)
+    # VHS deck, tape slot, LED and eject key
+    part(0,.192,.48,.446,.312,.088,black)
+    part(-.057,.032,.491,.198,.012,.028,tile)
+    part(.103,.031,.474,.086,.014,.02,(16,39,40))
+    for i in range(5):
+        part(.077+i*.013,.022,.475,.006,.004,.009,(91,160,130))
+    part(.19,.032,.487,.027,.015,.015,frame)
+    for i in range(8):
+        part(-.24+i*.034,.17,.354,.031,.204,.12,(tile,black,coral,ivory)[i%4])
+        part(-.24+i*.034,.065,.357,.022,.006,.085,(178,160,133))
+    part(0,.244,.649,.62,.454,.034,black)
+    def rim27(w,h,dy,r,z):
+        points=[]
+        for i in range(4):
+            a=i*pi/2
+            for j in range(5):
+                angle=a+j*pi/8
+                points.append((x+(w-r)*(1 if i in (0,3) else -1)+r*cos(angle),y+dy,
+                               z+(h-r)*(1 if i<2 else -1)+r*sin(angle)))
+        return points
+    prev=None
+    for w,h,dy,r,z,col in [
+        (.161,.121,.521,.032,.898,black),(.18,.142,.481,.034,.898,tile),
+        (.336,.222,.208,.032,.888,tile),(.338,.222,.166,.032,.888,black),
+        (.338,.222,.042,.032,.888,frame),(.324,.21,.025,.03,.888,frame),
+        (.259,.193,.024,.029,.906,frame),(.251,.184,.037,.028,.906,black),
+        (.246,.179,.046,.03,.906,tile)]:
+        ring=rim27(w,h,dy,r,z)
+        if prev:connect(prev,ring,col)
+        else:face(ring[::-1],col)
+        prev=ring
+    for f in (.9,.8,.68,.53,.36,.18):
+        ring=rim27(.246*f,.179*f,.018+.028*f*f,.03*f,.906)
+        connect(prev,ring,(38,53,59))
+        prev=ring
+    face(prev,(38,53,59))
+    for sign in (-1,1):
+        part(sign*.291,.021,.9,.044,.007,.31,tile)
+        for k in range(29):
+            part(sign*.291,.016,.76+k*.01,.043,.004,.005,frame)
+        for k in range(8):
+            part(sign*.338,.063+.012*k,.954,.004,.006,.132,black)
+    for i in range(6):
+        part(-.05+i*.021,.019,.693,.015,.009,.008,black)
+    for i,col in enumerate([(173,139,45),ivory,coral]):
+        oval(x-.215+i*.019,y+.019,.693,.007,.004,.007,col,8)
+    oval(x+.209,y+.02,.693,.014,.006,.012,tile)
+    part(.18,.019,.693,.005,.005,.005,(221,39,23))
+    stroke([(x+.13,y+.5,.86),(x+.3,y+.57,.56),(x+.49,y+.603,.265),
+            (x+.64,y+.607,.20),(x+.73,y+.606,.37)],.006,black)
+    part(.73,.61,.395,.087,.034,.125,ivory)
+    part(.73,.584,.372,.04,.036,.041,black)
+    # Remote on low table
+    box(x+1.951,-.849,.585,.054,.174,.02,black)
+    for j in range(5):
+        for k in range(3):
+            box(x+1.935+k*.016,-.902+j*.025,.598,.01,.014,.006,coral if j==4 and k==0 else tile)
+
+
 def lodge(x,w,d,h,roof):
     plaster=(175,161,133)
     panel=(109,76,52)
@@ -440,9 +518,6 @@ def lodge(x,w,d,h,roof):
                 (162+3*((row+i)%3),166,153))
     for i in range(7):
         box(x-3.14+i*.047,d/2-.56,1.119,.023,.443,.018,white)
-    for i in range(2):
-        box(x+.32+(i-.5)*1.074,d/2-.676,.441,1.054,.04,.417,wood)
-        box(x+.32+(i-.5)*.216,d/2-.706,.51,.172,.031,.026,honey)
     turned(x-4.385,d/2-.51,1.11,[(0,.106,.106),(.032,.131,.131),(.219,.112,.112),(.26,.081,.081)],white)
     beam((x-4.39,d/2-.51,1.37),(x-4.39,d/2-.51,1.403),.085,dark)
     for k in range(3):
@@ -461,9 +536,7 @@ def lodge(x,w,d,h,roof):
         box(x+3.705+side*.553,1.955,.26,.946,1.894,.133,ivory)
         box(x+3.705+side*.553,2.57,.401,.64,.421,.15,white)
         box(x+3.705+side*.553,1.574,.37,.958,1.12,.107,(69,109,124))
-    box(x+.32,d/2-.214,1.53,1.84,.121,1.04,black)
-    box(x+.32,d/2-.289,1.53,1.735,.037,.938,(35,52,65))
-    box(x+.32,d/2-.392,.441,2.21,.54,.485,panel)
+    guest_tv(x+.32,d/2,roof[0]<100)
     box(x+.32,d/2-.369,h-.401,1.26,.331,.365,white)
     box(x+.32,d/2-.542,h-.501,1.13,.034,.072,dark)
     for u in (-3.38,0,3.38):

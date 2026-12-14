@@ -222,3 +222,7 @@ PPT 38~39 image95~99와 평영 동작 단계 도해 https://www.researchgate.net
 ## 26 거점과 캠코더 메뉴
 
 PPT 40~41. image104.png 화면에서 상대 위치 (0.20,0.08), (0.79,0.40), (0.49,0.78) RGB #86F0DD, #EAF855, #1A1CA8 표본 사용.
+
+## 27 능운대 객실
+
+슬라이드 42~66 image105~154. 참고용 CRT 외관 https://www.clasf.co/televisor-samsung-crt-pantalla-plana-de-21-en-neiva-5812086/ . 특정 제품 복제 없이 Blender로 제작.
