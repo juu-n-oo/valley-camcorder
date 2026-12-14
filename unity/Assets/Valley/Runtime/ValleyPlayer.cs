@@ -11,7 +11,7 @@ namespace ValleyCamcorder
         {
             public Vector2 move, look;
             public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,rearView,carryStyle,
-                reload, reloadHeld, inspect, motor, trigger, triggerHeld, aim;
+                reload, reloadHeld, inspect, motor, trigger, triggerHeld, aim, freeze;
             public int slot;
         }
 
@@ -107,6 +107,7 @@ namespace ValleyCamcorder
 
         public void Warp(Vector3 at,float heading,float elevation=0)
         {
+            EndFreeze();
             body??=GetComponent<CharacterController>();
             body.enabled=false;
             transform.position=at+Vector3.up*.025f;
@@ -145,7 +146,7 @@ namespace ValleyCamcorder
                 run=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift),
                 crouch=Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl),
                 jump=Input.GetKeyDown(KeyCode.Space),jumpHeld=Input.GetKey(KeyCode.Space),z=Input.GetKeyDown(KeyCode.Z),
-                range=Input.GetKeyDown(KeyCode.F),hand=Input.GetKeyDown(KeyCode.H),interact=Input.GetKeyDown(KeyCode.E),
+                freeze=Input.GetKeyDown(KeyCode.Q),range=Input.GetKeyDown(KeyCode.F),hand=Input.GetKeyDown(KeyCode.H),interact=Input.GetKeyDown(KeyCode.E),
                 interactHeld=Input.GetKey(KeyCode.E),toss=Input.GetKeyDown(KeyCode.T),
                 sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),
                 reload=Input.GetKeyDown(KeyCode.R),reloadHeld=Input.GetKey(KeyCode.R),
@@ -200,7 +201,7 @@ namespace ValleyCamcorder
             if(!focused && PlaybackStarted && !Application.isBatchMode) Pause(true);
         }
 
-        void OnDisable() {if(Paused) Pause(false);}
+        void OnDisable() {EndFreeze();if(Paused) Pause(false);}
 
         Vector3 coverOffset;
         internal bool KneelingStyle { get; private set; }
@@ -252,8 +253,10 @@ namespace ValleyCamcorder
             if(Bicycle||BicycleFall||Incapacitated){coverOffset=Vector3.zero;CoverLean=0;}
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
+            if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             if(StepBicycle(dt,input)) return;
             if(AdvanceRecovery(dt)) return;
+            if(StepFreeze(dt,input.freeze))return;
             var sensitivity=Mathf.Lerp(1,.71f,Equipment.Aim);
             yaw+=Mathf.Clamp(input.look.x,-40,40)*2.14f*sensitivity;
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f*sensitivity,-68,86);
@@ -292,6 +295,8 @@ namespace ValleyCamcorder
             Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
             FindTarget();
             BicyclePrompt();
+            if(life<freezeNoticeUntil)Prompt=freezeNotice;
+            else if(freezeCandidate)Prompt="Q  FREEZE";
             if(!Swimming && input.slot>0 && Equipment.Action!="inspect")
             {
                 if(held && BeginPlacement()) {pendingSlot=input.slot; drawAfterPlacement=true;}
@@ -657,6 +662,90 @@ namespace ValleyCamcorder
                 if(clear){floor=at;return true;}
             }
             return false;
+        }
+
+        [Range(.95f,2.4f)] public float freezeDistance=1.7f;
+        [Range(1,12)] public float freezeCooldown=4;
+        [Range(.4f,5)] public float freezeReplyDelay=1.5f;
+        public bool allowFreezeReply=true;
+        internal ValleyCharacterDemo FreezePartner {get;private set;}
+        internal bool FrozenByNpc {get;private set;}
+        ValleyCharacterDemo freezeCandidate;
+        float freezeSince,freezeReady,freezeStart,freezeNoticeUntil;
+        bool restoreToy,playingFreeze;
+        string freezeNotice;
+
+        void EndFreeze()
+        {
+            if(!playingFreeze)return;
+            if(FreezePartner)FreezePartner.InExchange=false;
+            FreezePartner=freezeCandidate=null;
+            playingFreeze=false;
+            freezeReady=life+freezeCooldown;
+            SetDrawn(restoreToy,false);
+        }
+
+        bool StepFreeze(float dt,bool pressed)
+        {
+            if(!playingFreeze)
+            {
+                var previous=freezeCandidate;
+                freezeCandidate=null;
+                if(!managingPractice||life<freezeReady||!InRange||Swimming||Prone||held||seated||
+                   !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy||Resupply.Busy)return false;
+                float nearest=freezeDistance;
+                foreach(var npc in attendants)
+                {
+                    if(!npc||npc.Fallen||npc.Swimming||!npc.isActiveAndEnabled)continue;
+                    var delta=npc.Position-transform.position;
+                    if(Mathf.Abs(delta.y)>.28f)continue;
+                    delta.y=0;
+                    float distance=delta.magnitude;
+                    if(distance<.92f||distance>nearest||Vector3.Dot(transform.forward,delta.normalized)<.55f)continue;
+                    if(Physics.Raycast(transform.position+Vector3.up,delta.normalized,out var hit,distance,
+                       interactionMask,QueryTriggerInteraction.Ignore)&&hit.collider.transform!=npc.Figure)continue;
+                    nearest=distance;
+                    freezeCandidate=npc;
+                }
+                if(!freezeCandidate)return false;
+                if(previous!=freezeCandidate)freezeSince=life;
+                if(!pressed&&(!allowFreezeReply||life-freezeSince<freezeReplyDelay))return false;
+                FrozenByNpc=!pressed;
+                FreezePartner=freezeCandidate;
+                FreezePartner.InExchange=playingFreeze=true;
+                freezeStart=life;
+                restoreToy=toyDrawn;
+                SetDrawn(false,false);
+                moveVelocity=Vector3.zero;
+                GetComponent<ValleyYunmi>()?.Perform("wave",1.25f);
+            }
+            var other=FreezePartner;
+            if(!other||!other.isActiveAndEnabled||other.Fallen||other.Swimming||
+               Vector3.Distance(transform.position,other.Position)>freezeDistance+.15f)
+            {
+                EndFreeze();
+                freezeNotice="CANCELLED";
+                freezeNoticeUntil=life+.7f;
+                return false;
+            }
+            float progress=Mathf.Clamp01((life-freezeStart)*.75f);
+            var look=other.Position-transform.position;
+            yaw=Mathf.MoveTowardsAngle(yaw,Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg,dt*260);
+            transform.rotation=Quaternion.Euler(0,yaw,0);
+            pitch=Mathf.MoveTowards(pitch,0,dt*160);
+            view.transform.localRotation=Quaternion.Euler(pitch,0,0);
+            other.ExchangePhase=progress;
+            other.Answering=FrozenByNpc;
+            Prompt=FrozenByNpc?"FROZEN":"FREEZE!";
+            Equipment.Advance(dt,false,false,false,false,0,0,gait);
+            Animate(dt,default);
+            if(progress>=1)
+            {
+                freezeNotice=FrozenByNpc?"NPC WINS":"YOU WIN";
+                freezeNoticeUntil=life+.85f;
+                EndFreeze();
+            }
+            return true;
         }
 
         internal void AdvanceAttendants(float dt)

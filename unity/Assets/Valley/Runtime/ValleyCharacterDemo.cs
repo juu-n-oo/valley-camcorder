@@ -156,8 +156,34 @@ namespace ValleyCamcorder
         }
 
         static readonly float[] AvoidanceAngles={0,38,-38,75,-75};
+        internal bool InExchange,Answering;
+        internal float ExchangePhase;
+        static float[] freezeTracks;
+        void Exchange(float dt)
+        {
+            patrolVelocity=Vector3.zero;
+            restClock=.35f;
+            var gaze=Vector3.ProjectOnPlane(visitor.position-body.position,Vector3.up);
+            if(gaze.sqrMagnitude>.001f)
+                body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(gaze),dt*390);
+            if(freezeTracks==null)
+            {
+                var bytes=Resources.Load<TextAsset>("ValleyDemo/Freeze32").bytes;
+                freezeTracks=new float[bytes.Length/4];
+                Buffer.BlockCopy(bytes,0,freezeTracks,0,bytes.Length);
+            }
+            float sample=40*ExchangePhase;
+            int k=Mathf.Min(39,(int)sample);
+            float At(int i)=>Mathf.Lerp(freezeTracks[4*k+i],freezeTracks[4*k+4+i],sample-k);
+            joints[3].rotation=Quaternion.AngleAxis(At(0),body.right)*joints[3].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(At(1),body.right)*joints[5].rotation;
+            joints[12].rotation=Quaternion.AngleAxis(At(2)+At(3),body.forward)*joints[12].rotation;
+            if(!Answering)joints[6].rotation=Quaternion.AngleAxis(-At(2),body.forward)*joints[6].rotation;
+        }
+
         internal void AdvancePatrol(float dt)
         {
+            if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
             bool attentive=visitor && (visitor.position-at).sqrMagnitude<7*7;
             var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
@@ -221,6 +247,7 @@ namespace ValleyCamcorder
                 joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
+            if(InExchange && visitor)Exchange(dt);
             Swim(dt);
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
