@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(34)
+begin(37)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1582,5 +1582,274 @@ for root in [(29,18,4,4),(27,23,5,4.1),(26,25,8,4.4),(25,28,11,3.8),
              (18,51,3,2.8),(20,54,5,3.4),(19,57,2,2.8)]:
     ledge_pine(*root)
 finish(33,'Unyeongdam ledge pines')
+# Issue 27: local coordinates follow the street elevation. The front is -Y.
+import bpy
+from functools import lru_cache
+cream=(196,187,157)
+paper27=(210,202,181)
+iron=(77,81,79)
+steel27=(146,158,155)
+rose=(186,133,117)
+sky27=(95,139,150)
+red27=(163,47,30)
+font27=bpy.data.fonts.load('C:/Windows/Fonts/malgunbd.ttf')
+
+@lru_cache(None)
+def type27(char):
+    curve=bpy.data.curves.new('Letter','FONT')
+    curve.body=char
+    curve.font=font27
+    curve.resolution_u=3
+    obj=bpy.data.objects.new('Sign',curve)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh=obj.to_mesh()
+    mesh.calc_loop_triangles()
+    pts=[v.co.copy() for v in mesh.vertices]
+    assert pts,char
+    bounds=[(min(p[k] for p in pts),max(p[k] for p in pts)) for k in (0,1)]
+    pts=[tuple((p[k]-sum(bounds[k])*.5)/(bounds[k][1]-bounds[k][0]) for k in (0,1)) for p in pts]
+    result=[[pts[v] for v in t.vertices] for t in mesh.loop_triangles if t.normal.z>.5]
+    obj.to_mesh_clear()
+    bpy.data.objects.remove(obj,do_unlink=True)
+    bpy.data.curves.remove(curve)
+    return result
+
+
+def print27(x,y,z,text,size,c,vertical=False):
+    for i,char in enumerate(text):
+        if char==' ':continue
+        off=(i-(len(text)-1)/2)*size*1.21
+        for tri in type27(char):
+            pts=[(x+(0 if vertical else off)+a*size*(.66 if char.isdigit() else 1),y,
+                  z-(off if vertical else 0)+b*size) for a,b in tri]
+            if (V(pts[1])-V(pts[0])).cross(V(pts[2])-V(pts[0])).length>2e-9:
+                face(pts,c)
+
+
+def panel27(x,y,z,w,h,c):
+    box(x,y,z,w,.084,h,iron)
+    box(x,y-.048,z,w-.044,.024,h-.042,c)
+    for s in (-1,1):
+        box(x,y-.06,z+s*(h/2-.014),w,.028,.021,steel27)
+        for t in (-1,1):
+            beam((x+s*(w/2-.045),y-.06,z+t*(h/2-.045)),(x+s*(w/2-.045),y-.068,z+t*(h/2-.045)),.009,bronze,6)
+
+
+def signs27(front,kind):
+    x=-4.06
+    y=-front-2.58
+    c=[pine,red27,(37,67,108)][kind]
+    name=['물존식당','금성식당','금사담식당'][kind]
+    panel27(x,y,2.37,4.24,.536,c)
+    print27(x,y-.065,2.37,name,.356,paper27)
+    for i in range(3):
+        u=x+(i-1)*1.77
+        box(u,y+.192,2.34,.044,.36,.054,iron)
+        stroke([(u,y,2.61),(u,y,2.77),(u,y-.265,2.77),(u,y-.265,2.72)],.012,iron)
+        turned(u,y-.265,2.65,[(0,.078,.078),(.057,.045,.045),(.077,.021,.021)],iron)
+        oval(u,y-.265,2.648,.055,.055,.018,cream)
+    for i in range(17):
+        box(x-1.96+i*.244,y-.065,2.136+.004*(i%3),.03+.011*(i%6),.004,.008,bronze)
+    # Scalloped striped canvas, projecting from the fascia, stays above the doors.
+    for j in range(24):
+        u=x+(j-11.5)*.179
+        tint=c if j%4<2 else (182,168,130)
+        edge=y-.53
+        face([(u-.09,y,2.157),(u-.09,edge,2.087),(u+.09,edge,2.087),(u+.09,y,2.157)],tint)
+        face([(u-.09,y,2.149),(u+.09,y,2.149),(u+.09,edge,2.079),(u-.09,edge,2.079)],tint)
+        for m in range(6):
+            def hem(q):
+                return (u-.09+.03*q,edge,2.021-.038*sin(q*pi/6))
+            face([hem(m),hem(m+1),(u-.06+.03*m,edge,2.087),(u-.09+.03*m,edge,2.087)],tint)
+    for dx in (-2,0,2):
+        beam((x+dx,y+.16,2.022),(x+dx,y-.528,2.079),.014,iron)
+    for dx in (-4.08,-8.62):
+        v=-front-1.67
+        turned(dx,v,.005,[(0,.136,.136),(.282,.201,.201),(.303,.209,.209),(.331,.203,.203)],wood)
+        turned(dx,v,.335,[(0,.177,.177),(.009,.177,.177)],dark)
+        for i in range(17):
+            a=i*2.399
+            h=.47+(i%7)*.037
+            tip=(dx+.193*cos(a),v+.193*sin(a),h)
+            beam((dx,v,.332),tip,.005,pine,5)
+            oval(*tip,.058,.038,.028,(57+i%3*11,95,42),6)
+            if i%3==1:oval(tip[0],tip[1],tip[2]+.034,.042,.04,.023,coral,7)
+    x=8.75
+    panel27(x,y,2.94,.51,1.57,cream)
+    print27(x,y-.068,2.94,'민박',.36,c,True)
+    for z in (2.33,2.49):
+        box(x,y+.25,z,.075,.51,.064,iron)
+    # Projecting price board behind the serving hatch, facing the dining room.
+    x=-3.84
+    y=front-1.55
+    for dx in (-1.15,1.15):
+        beam((x+dx,y,2.35),(x+dx,y,2.67),.009,iron)
+    panel27(x,y,2.21,2.63,.44,cream)
+    for j,line in enumerate([['산채비빔밥 5000','도토리묵 4000'],['된장찌개 4000','감자전 5000'],['버섯전골 9000','백반 4000']][kind]):
+        print27(x,y-.068,2.303-.187*j,line,.131,ink if not j else red27)
+
+
+def phone27(x,y,z):
+    box(x,y,z+.038,.204,.196,.076,cream)
+    for i in range(12):
+        box(x+.03+(i%3-1)*.026,y-.055+.026*(i//3),z+.082,.021,.019,.012,iron if i<9 else red27)
+    for s in (-1,1):
+        oval(x-.067,y+s*.074,z+.107,.032,.038,.025,paper27)
+    beam((x-.067,y-.072,z+.118),(x-.067,y+.072,z+.118),.019,paper27,10)
+    stroke([(x-.08-.009*cos(i*.88),y-.07-i*.0017,z+.092+.009*sin(i*.88)) for i in range(49)],.0035,tile)
+    stroke([(x-.08,y-.15,z+.092),(x-.115,y-.134,z+.033),(x-.09,y-.04,z+.021)],.0035,tile)
+
+
+def console27(x,y):
+    # Printer and fax workstation next to the existing front desk.
+    box(x,y,.745,1.45,.745,.05,wood)
+    for sign in (-1,1):
+        box(x+sign*.67,y,.373,.048,.675,.742,dark)
+    box(x,y+.303,.52,1.338,.055,.395,wood)
+    box(x+.48,y,.346,.217,.46,.666,cream)
+    for i in range(3):
+        box(x+.48,y-.234,.596-i*.066,.173,.018,.049,ivory)
+        box(x+.48,y-.247,.603-i*.066,.145,.006,.006,ink)
+    for i in range(8):
+        box(x+.48,y-.232,.092+i*.014,.137,.007,.006,tile)
+    beam((x+.48,y-.232,.345),(x+.48,y-.25,.345),.024,iron,12)
+    # A file shelf keep the binders clear of the floor.
+    box(x-.29,y,.033,.667,.341,.055,dark)
+    # Second beige CRT and recessed bezel.
+    turned(x,y+.102,.77,[(0,.156,.13),(.022,.155,.13),(.057,.102,.09)],ivory)
+    for dy,w,h,col in [(.226,.253,.245,ivory),(.119,.343,.31,cream),(.003,.399,.348,cream),(-.068,.36,.282,ivory),(-.08,.326,.249,black),(-.09,.309,.234,(55,73,73))]:
+        box(x,y+dy,1.009,w,.111 if dy>=0 else .022,h,col)
+    for i in range(6):
+        box(x+.052+i*.018,y-.06,.849,.011,.012,.009,iron)
+    for i in range(10):
+        box(x+.171,y+.082+i*.009,1.091,.008,.005,.08,tile)
+    box(x,y-.227,.784,.431,.162,.028,ivory)
+    for j in range(5):
+        for i in range(18):
+            if not j and 4<=i<10:continue
+            box(x+(i-8.5)*.023,y-.286+j*.03,.804,.019,.024,.013,cream if i<14 else steel27)
+    box(x-.058,y-.286,.803,.131,.022,.013,cream)
+    oval(x+.294,y-.21,.79,.036,.052,.021,cream)
+    stroke([(x+.294,y-.161,.784),(x+.316,y,.779),(x+.199,y+.253,.781),(x+.22,y+.39,.723),(x+.46,y+.38,.49),(x+.46,y+.231,.388)],.0045,black)
+    # Paper feed, output tray and thermal fax unit.
+    for side in (-1,1):
+        u=x+side*.466
+        box(u,y+.097,.865,.399,.285,.189,cream)
+        box(u,y-.053,.865,.344,.021,.051,tile)
+        box(u,y-.147,.829,.268,.21,.019,iron)
+        box(u,y-.118,.845,.21,.18,.009,paper27)
+        box(u,y+.199,1.028,.222,.016,.205,paper27)
+        for j in range(5):
+            box(u,y+.188,1.103-.018*j,.16,.005,.004,iron)
+        if side<0:
+            for j in range(12):
+                box(u+.05+j%4*.02,y+.016+j//4*.022,.966,.014,.016,.012,tile)
+            beam((u-.15,y+.035,.988),(u-.15,y+.188,.988),.023,ivory)
+    for i in range(9):
+        u=x-.529+i*.053
+        box(u,y,.236,.05,.27,.349,(pine,sky27,coral)[i%3])
+        box(u,y-.14,.258,.035,.01,.134,paper27)
+        beam((u,y-.142,.138),(u,y-.15,.138),.012,black,8)
+def suite27(x,y,z,kind):
+    # Bathroom on the hall side, with a short sit-down bath below the shower.
+    c=(rose,sky27,ivory)[kind]
+    u=x+1.254
+    v=y-.417
+    def ring(h,a,b):
+        return [(u+a*(1 if cos(t)>=0 else -1)*sqrt(abs(cos(t))),
+                 v+b*(1 if sin(t)>=0 else -1)*sqrt(abs(sin(t))),z+h)
+                for t in [tau*i/32 for i in range(32)]]
+    prev=None
+    for h,a,b,tint in [(.03,.468,.277,c),(.38,.49,.304,c),(.432,.495,.31,paper27),
+                       (.446,.456,.283,paper27),(.415,.411,.245,cream),(.107,.352,.202,c)]:
+        edge=ring(h,a*.88,b*.925)
+        if prev:connect(prev,edge,tint)
+        prev=edge
+    face(prev,c)
+    turned(u+.218,v,z+.107,[(0,.036,.036),(.012,.029,.029)],steel27,12)
+    for i in range(8):
+        for j in range(7):
+            box(x+.18+i*.219,y-.083,z+.143+j*.216,.214,.019,.211,c if j==4 else cream)
+    for i in (-1,1):
+        beam((u+.116*i,y-.104,z+.714),(u+.116*i,y-.206,z+.714),.026,steel27)
+        beam((u+.116*i,y-.207,z+.714),(u+.116*i,y-.223,z+.714),.019,red27 if i<0 else sky27)
+    stroke([(u,y-.094,z+.708),(u,y-.27,z+.708),(u,y-.27,z+.656)],.018,steel27)
+    for i in (-1,1):
+        beam((x+.104,y-1.24+i*.286,z+1.41),(x+.207,y-1.24+i*.286,z+1.41),.019,steel27)
+    beam((x+.207,y-.954,z+1.41),(x+.207,y-1.526,z+1.41),.013,steel27)
+    for i in range(14):
+        box(x+.218+.007*sin(i*1.54),y-1.04-i*.03,z+1.187,.017,.032,.48,paper27)
+        box(x+.23+.007*sin(i*1.54),y-1.04-i*.03,z+.982,.018,.032,.022,c)
+
+
+def vanity27(x,z,c):
+    y=-1.809
+    box(x,y,z+.702,1.034,.507,.052,wood)
+    for sign in (-1,1):
+        box(x+sign*.466,y,z+.342,.045,.451,.676,dark)
+    for i in (-1,1):
+        box(x+.241*i,y-.219,z+.595,.457,.05,.149,wood)
+        beam((x+.241*i,y-.24,z+.594),(x+.241*i,y-.279,z+.594),.021,bronze)
+    for dy,a,b,col in [(.215,.405,.492,dark),(.196,.366,.454,bronze),(.182,.348,.435,(125,153,160))]:
+        oval(x,y+dy,z+1.24,a,.025,b,col,24)
+    phone27(x-.32,y+.038,z+.728)
+    for i in range(3):
+        turned(x+.24+i*.079,y,z+.728,[(0,.026,.026),(.126,.029,.029),(.133,.013,.013),(.166,.014,.014)],(cream,c,sky27)[i])
+    # Wall rail and wire hangers.
+    beam((x-.46,y+.254,z+1.996),(x+.45,y+.254,z+1.996),.021,iron)
+    for dx in (-.194,.124):
+        u=x+dx
+        stroke([(u-.032,y+.254,z+1.976),(u-.017,y+.254,z+2.024),(u+.025,y+.254,z+2.017),
+                (u,y+.254,z+1.932),(u-.195,y+.254,z+1.838),(u+.187,y+.254,z+1.838),(u,y+.254,z+1.932)],.006,bronze)
+
+
+def diner27(front,wing,kind):
+    # Stainless rice cooker on a low workstand.
+    x=-3.071
+    y=front-.476
+    turned(x,y,.913,[(0,.136,.136),(.035,.164,.164),(.226,.17,.17),(.255,.151,.151)],steel27)
+    turned(x,y,1.16,[(0,.176,.176),(.022,.175,.175),(.051,.107,.107)],cream)
+    stroke([(x-.063,y,1.20),(x-.063,y,1.247),(x+.063,y,1.247),(x+.063,y,1.20)],.017,black)
+    box(x,y-.162,1.037,.109,.034,.083,tile)
+    box(x,y-.181,1.055,.036,.012,.023,red27)
+    for i in range(4):
+        turned(-1.94,y,.913+i*.045,[(0,.05,.05),(.064,.095,.095),(.07,.087,.087),(.021,.046,.046)],paper27)
+    # Wall clock above the sink.
+    u=-2.16
+    v=front-.208
+    for j,(rad,col) in enumerate([(.205,wood),(.184,cream)]):
+        beam((u,v-j*.025,2.17),(u,v-.026-j*.025,2.17),rad,col,32)
+    for i in range(12):
+        beam((u+.138*sin(i*pi/6),v-.061,2.17+.138*cos(i*pi/6)),(u+.17*sin(i*pi/6),v-.061,2.17+.17*cos(i*pi/6)),.006,ink)
+    for angle,length in [(1.8,.118),(-.52,.145)]:
+        beam((u,v-.072,2.17),(u+length*sin(angle),v-.072,2.17+length*cos(angle)),.008,black)
+    # Floor water cooler at the kitchen return.
+    x=-1.91
+    y=front-1.39
+    box(x,y,.475,.354,.36,.9,cream)
+    box(x,y-.195,.693,.274,.038,.274,iron)
+    box(x,y-.23,.552,.29,.158,.033,steel27)
+    for i in (-1,1):
+        beam((x+.076*i,y-.258,.76),(x+.076*i,y-.258,.695),.016,red27 if i<0 else sky27)
+        box(x+.076*i,y-.218,.771,.047,.111,.041,cream)
+    turned(x,y,.924,[(0,.054,.054),(.073,.061,.061),(.129,.139,.139),(.39,.139,.139),(.42,.126,.126)],sky27)
+    for h in (1.119,1.244):
+        turned(x,y,h,[(0,.146,.146),(.018,.146,.146)],(125,163,174))
+    for u in (-wing+1.1,-2.75):
+        box(u,1.21,2.554,1.23,.25,.072,iron)
+        for dy in (-.074,.074):
+            beam((u-.539,1.21+dy,2.502),(u+.539,1.21+dy,2.502),.024,(222,220,193),10)
+
+
+for k,(tag,wing,front) in enumerate([('Muljon',7.24,7.1),('Geumseong',7.64,7.4),('Geumsadam',7.04,7.1)]):
+    signs27(front,k)
+    diner27(front,wing,k)
+    console27(3.49,front-.711)
+    for floor27 in (2.76,5.52):
+        suite27(0,-front+2.33,floor27,k)
+        vanity27(wing-2.18,floor27,(rose,ivory,sky27)[k])
+    finish(34+k,tag+' period furnishings')
+
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

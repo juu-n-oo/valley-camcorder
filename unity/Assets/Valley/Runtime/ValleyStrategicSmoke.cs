@@ -962,6 +962,22 @@ namespace ValleyCamcorder
                 SiteView("23-overlook",new Vector3(-157,5,-315),new Vector3(-112,4,-351));
                 SiteView("24-junction",new Vector3(-346,93,-530),new Vector3(-366,6,-530));
                 var structures=player.world.transform.Find("Roads, buildings and structures");
+                foreach(var innName in new[]{"Muljon","Geumseong","Geumsadam"})
+                {
+                    var period=structures.Find(innName+" period interior");
+                    if(!Assert(period&&period.GetComponent<MeshCollider>(),"Period furnishings "+innName))return false;
+                    void Room(string label,Vector3 eye,Vector3 look)=>SiteView("27-"+innName+label,period.TransformPoint(eye),period.TransformPoint(look));
+                    var fixtures=period.GetComponent<MeshCollider>();
+                    bool contact=fixtures.Raycast(new Ray(period.TransformPoint(3.5f,2.11f,6.48f),Vector3.down),out var deskContact,2);
+                    if(!Assert(contact&&deskContact.distance<1.46f,"Solid office desk "+innName))return false;
+                    bool passage=fixtures.Raycast(new Ray(period.TransformPoint(0,1.35f,-11),period.forward),out _,13);
+                    if(!Assert(!passage,"New fixtures clear the main aisle "+innName))return false;
+                    Room("-kitchen",new Vector3(-3.88f,1.51f,3.31f),new Vector3(-3.71f,1.44f,6.64f));
+                    Room("-front",new Vector3(-2.3f,1.51f,-14.6f),new Vector3(-3.9f,2.32f,-9.8f));
+                    Room("-office",new Vector3(4.15f,1.37f,4.92f),new Vector3(3.55f,.936f,6.47f));
+                    Room("-bath",new Vector3(1.31f,4.03f,-6.37f),new Vector3(1.2f,3.28f,-4.97f));
+                    Room("-vanity",new Vector3(5.24f,4.17f,-3.32f),new Vector3(5.11f,3.88f,-1.75f));
+                }
                 var lodge=structures.Find("Neungundae lodge");
                 foreach(float x in new[]{-6.68f,6.92f})
                 {

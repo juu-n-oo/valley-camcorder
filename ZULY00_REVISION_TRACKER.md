@@ -378,7 +378,9 @@
 - 파일 · tools/unity/hwayang_sites.py, HwayangSites.valleymesh, ValleyStrategicSmoke.cs
 - 시험 · lodge27b 112건 통과. 34개 메시 중 능운대 묶음 3번만 변경
 - 이미지 · lodge27b/27-green-tv.png, 27-orange-tv.png, 28-orange.png, 29-green.png. 편집본 Lodge27b.blend
-- 남은 문제 · 식당 내외부와 간판, 모텔 및 사무실, 나머지 객실 소품과 재질, 동영상 검증. 영상기기는 정적 소품이다.
+- 추가 적용 · 물존·금성·금사담 식당 간판, 차양, 메뉴판, 조리대 소품, 프런트 사무기기, 건물별 2층과 3층 각 한 객실 화장대와 욕실. 기존 상호작용 가구는 유지
+- 편집 및 시험 · period2.blend, period2/result.txt 121건 통과, 세 곳의 책상과 중앙 통로 검사. 실내 배치 및 가격은 추정치
+- 남은 문제 · 실제 모텔 별동과 전체 객실, 업소별 좌석 차별화, 유리 반사와 소재 마감, 동영상 및 사용자 검토. 추가 기기는 정적 소품
 
 ## 28. 계곡 수중 환경 전면 재구축
 

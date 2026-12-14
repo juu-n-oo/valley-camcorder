@@ -406,6 +406,9 @@ namespace ValleyCamcorder
                 if(index is 10 or 11 or 12 or 13 or 15 or 16)obj.GetComponent<ValleySurface>().bank="outdoorWood";
             }
             Annex("shrine",9,"Mandongmyo inner gate",new Vector3(0,-.36f,-6.88f));
+            Annex("muljon",34,"Muljon period interior",Vector3.zero);
+            Annex("geumseong",35,"Geumseong period interior",Vector3.zero);
+            Annex("geumsadam",36,"Geumsadam period interior",Vector3.zero);
             Annex("muljon",10,"Muljon shop",new Vector3(-14.95f,-.24f,-6.35f));
             Annex("geumsadam",11,"Geumsadam barbecue shelter",BarbecueOffset);
             Annex("muljon",12,"Muljon street elevation",Vector3.zero);
