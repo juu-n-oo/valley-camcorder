@@ -428,16 +428,21 @@ Shader "Valley/Weathered Surface"
                 }
                 else if (_Kind==53)
                 {
-                    half rim=pow(1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);
-                    float3 viewNormal=TransformWorldToViewDir(n);
+                    float3 eyeDir=GetWorldSpaceNormalizeViewDir(p);
+                    half edge=pow(1-saturate(dot(n,eyeDir)),5);
+                    half fresnel=.04+.96*edge;
+                    Light key=GetMainLight(TransformWorldToShadowCoord(p));
+                    half3 direct=key.color*key.shadowAttenuation*key.distanceAttenuation;
+                    half3 sky=max(SampleSH(reflect(-eyeDir,n)),0);
+                    half3 glint=direct*pow(saturate(dot(reflect(-eyeDir,n),key.direction)),110);
                     float2 screenUV=GetNormalizedScreenSpaceUV(input.positionCS);
-                    float3 transmitted=SampleSceneColor(saturate(screenUV-viewNormal.xy*.006));
-                    float highlight=pow(saturate(dot(viewNormal,normalize(float3(-.43,.61,.67)))),61);
-                    float secondary=pow(saturate(dot(viewNormal,normalize(float3(.57,-.51,.68)))),94);
-                    alpha*=saturate(.23+rim*.55+highlight*.38+secondary*.23);
-                    rough=.97;
-                    albedo*=half3(.52,.92,.83);
-                    emissions=transmitted*half3(.42,.76,.67)+rim*half3(.17,.39,.36)+highlight*.95+secondary*half3(.36,.53,.48);
+                    float2 bend=TransformWorldToViewDir(n).xy*.0035*(1-edge);
+                    half3 transmitted=SampleSceneColor(saturate(screenUV-bend));
+                    // Keep the coloured core legible. Highlights follow the scene light.
+                    alpha*=saturate(.145+.61*fresnel+.24*saturate(dot(glint,half3(.21,.72,.07))));
+                    rough=.965;
+                    albedo*=half3(.19,.32,.29);
+                    emissions=transmitted*half3(.68,.90,.84)*(1-fresnel)+sky*fresnel+min(glint,3)*.46;
                 }
                 else if (_Kind==84)
                 {

@@ -428,7 +428,8 @@
 - NPC · 1번 미니카 조사에 맞춰 가까운 마스코트가 오른손에 미니카를 올려 보여 준다. Blender의 41프레임 동작으로 팔부터 시선까지 연결했다. patrolF/10-patrol-car.png.
 - 추가 변경 · freeze32.py의 Blender 동작을 순찰 NPC에 연결했다. 플레이어의 구슬 보충에 반응하며 왼손 소품을 고정한다. 강나진 다섯 손끝 간격 보정. refillC/11-refill.png 및 refillC/result.txt
 - 독립 보충 · Blender 전용 보관함과 손동작, 입력 없는 순찰 중 12→20개 표시, 독립 주기와 대화 우선 처리. soloE/11-refill.png 및 audit_case30.py
-- 남은 문제 · 다른 소품 교환, 소매와 손목 및 전체 자세의 접촉 검토
+- 추가 변경 · 양팔 소매 안쪽과 손목 단면 수정. 순찰 중 왼손 보관함을 내리고 오른손 미니카를 보여준다. lightA/12-exchange.png 및 wrist30.txt
+- 남은 문제 · 강나진과 다른 캐릭터의 소매, 실시간 전환과 관절 내부, 그 밖의 소품 조합
 
 ## 31. 아이템을 소지한 상태의 움직임
 
@@ -485,7 +486,8 @@
 - 테스트 영상 · 미촬영
 - 추가 변경 · 손 안과 이동 중 표시 지름 16mm 통일. 충돌 반경 유지. refillC/02-full-magazine.png 및 refillC/result.txt
 - 근접 조사 · 투명한 면을 시점에 맞추고 보조 손을 아래에 배치. soloE/04-inspection.png 및 soloE/result.txt
-- 남은 문제 · 다양한 조명과 시야각에서 투명도 및 손 가림 검토
+- 추가 변경 · 광원에 맞춘 반사와 유리 투명도. lightA/13-warm.png, 13-shade.png, 13-noon.png 비교
+- 남은 문제 · 역광 및 물속 가독성과 다른 시야각의 손 가림
 
 ## 35. 정조준 UI 및 아이템 움직임 개선
 

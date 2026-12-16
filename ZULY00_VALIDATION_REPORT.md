@@ -328,3 +328,14 @@ patrolF/result.txt · 4:3, 16:9, 16:10, 21:9, 32:9 화면에서 원점이 이동
 - 20 glass centres framed during first-person inspection
 - Inspection glass to left pad margin 15.97 mm
 - Hand and world diecast length match 0.07682601
+
+### 30 · 34 소품 전환 및 유리 조명
+- Blender 5.3 Sleeve30.blend, PropSwap.blend. audit_case30.py 결과 _work/revision35/wrist30.txt. 소매 안쪽 피부 단면 2개씩을 대조하고 보관함 관련 401개 시점 검사도 재실행했다. 좌우 각 366개 저장 자세에서 손목 중심 36mm 바깥에 세 꼭짓점이 모두 있는 손 삼각형과 팔뚝 교차 0건. 연결부 내부, 보간 자세, 다른 캐릭터는 제외했다.
+- 실제 HwayangValley · Unity 6000.6.12f1 종료 0. _work/revision35/lightA/result.txt. 중앙 56×56 픽셀 평균 밝기를 같은 조명에서 외피를 숨긴 경우와 비교했다. 투과율 실측값은 아니다. 주광 설정과 외피 표시를 복원했다. 화면 색 샘플과 주변광 기반 근사다.
+- PASS 91 live marble assertions
+- NPC glass refill tracked and released over 64 samples
+- Case to diecast exchange on separate hands over 58 samples
+- Glass warm centre luma 0.4667, bare core 0.4520
+- Glass shade centre luma 0.2799, bare core 0.2662
+- Glass noon centre luma 0.5575, bare core 0.5175
+- Glass responds to directional lighting

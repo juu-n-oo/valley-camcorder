@@ -46,3 +46,38 @@ for tick in range(401):
         minimum = min(minimum, min(hand.find_nearest(v)[3] for v in centres)-.008)
 assert minimum > 0, minimum
 print("PASS 401 samples, five hand meshes, 20 glass envelopes. Glass clearance (mm)", minimum*1000)
+
+# Check the rigid costume in hand coordinates. The rounded wrist socket joins
+# the hand inside a 36 mm radius, so exclude only that buried joint region.
+import json
+from mathutils import Quaternion
+
+recipe = json.loads((assets / "Rig.json").read_text(encoding="utf-8-sig"))
+motion = gzip.decompress((assets / "Motion.bytes").read_bytes())
+stride = (len(recipe["bones"]) + 2)*40
+samples = recipe["frames"]
+start = len(motion) - samples*stride
+for base in (6, 12):
+    arm = tree(base+1, Vector())
+    upper, _ = meshes[base]
+    # The two upper skin rings buried under the cloth must stay inside its hem.
+    side = 1 if base == 12 else -1
+    for level, cx, rx, rz in ((-.145,.031,.098,.097),(-.129,.028,.095,.094)):
+        ring = [v for v in upper if abs(v.y-level) < 1e-6]
+        assert len(ring) >= 28
+        ratio = max(((v.x-side*cx)/rx)**2 + (v.z/rz)**2 for v in ring)
+        assert ratio < .98, (level, ratio)
+        print("Upper arm", base, "height", level, "max normalized radius", ratio**.5)
+    verts, faces = meshes[base+2]
+    exposed = [f for f in faces if min(verts[k].length for k in f) > .036]
+    assert exposed
+    hits = []
+    for frame in range(samples):
+        values = struct.unpack_from("<10f", motion, start+frame*stride+(base+4)*40)
+        pos = Vector(values[:3])
+        rot = Quaternion((values[6], *values[3:6]))
+        hand = BVHTree.FromPolygons([pos+rot@v for v in verts], exposed, all_triangles=True)
+        if hand.overlap(arm):
+            hits.append(frame)
+    print("Wrist", base+2, "poses", samples, "outside-socket hits", len(hits), hits[:6])
+    assert not hits

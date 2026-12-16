@@ -193,6 +193,7 @@ namespace ValleyCamcorder
         Mesh caseMesh;
         Transform[] displayGlass;
         float refillDelay;
+        float swapDelay=-1;
         internal int RefillCycles {get;private set;}
         internal int CaseCount {get;private set;}=12;
 
@@ -223,6 +224,7 @@ namespace ValleyCamcorder
             if(refillPhase>=1){
                 refillPhase=0;
                 RefillCycles++;
+                swapDelay=.21f;
                 refillDelay=Rabbit?23:19;
             }
         }
@@ -299,11 +301,19 @@ namespace ValleyCamcorder
             var gear=guide?guide.Equipment:null;
             bool showcase=attentive&&gear!=null&&gear.Selected==1&&gear.Visible&&
                 (gear.Action=="inspect"||gear.LoadingCar)&&(visitor.position-at).sqrMagnitude<16;
+            // Finish the left-hand gesture before presenting the right-hand toy.
+            // An interruption clears the pending presentation, never the visitor's inventory.
+            if(InExchange||Swimming||!attentive||showcase)swapDelay=-1;
+            if(swapDelay>=0){
+                swapDelay-=dt;
+                if(swapDelay<=0){swapDelay=-1;showcase=true;}
+            }
+            if(refillPhase>0)showcase=false;
             // The patrol's own clock runs even when the visitor is empty-handed.
             if(!InExchange&&!Swimming&&!showcase&&showing==0)
                 refillDelay=Mathf.Max(0,refillDelay-dt);
             bool refill=(refillPhase>0||attentive||restClock>0)&&gear!=null&&caseMesh&&!InExchange&&!Swimming&&!showcase&&showing==0&&refillDelay<=0;
-            if(showing>0||showcase||refill||Response==Greeting.Talking)restClock=.35f+dt;
+            if(swapDelay>=0||showing>0||showcase||refill||Response==Greeting.Talking)restClock=.35f+dt;
             var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
             var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
             if(offset.magnitude<.42f)

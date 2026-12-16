@@ -119,6 +119,19 @@ namespace ValleyCamcorder
    }
    if(!Require(visibleFrames>=15&&partner30.RefillVisual&&!partner30.RefillVisual.gameObject.activeSelf,$"NPC glass refill tracked and released over {visibleFrames} samples"))yield break;
    if(!Require(least==12&&most==20,$"NPC cosmetic count {least} to {most}"))yield break;
+   int shown=0;
+   bool exclusive=true;
+   for(int frame=0;frame<220;frame++){
+    yield return Frames(1,default);
+    var diecast=partner30.DisplayCar;
+    if(!diecast||!diecast.gameObject.activeSelf){
+     if(shown>0)break;
+     continue;
+    }
+    exclusive&=!partner30.RefillVisual.gameObject.activeSelf&&diecast.parent.name=="handR";
+    if(++shown==22)CaptureAt("12-exchange.png",diecast.position+partner30.Figure.forward*.52f+Vector3.up*.26f+partner30.Figure.right*.25f,diecast.position,50);
+   }
+   if(!Require(exclusive&&shown>=22&&!partner30.DisplayCar.gameObject.activeSelf,$"Case to diecast exchange on separate hands over {shown} samples"))yield break;
    player.SetAnimationDemo(false,false);
    if(!Require(partner30.RefillCycles==1&&gear.Total==total&&gear.Ammo==untouched&&!gear.Busy,"Autonomous case cycle leaves player inventory and action untouched"))yield break;
    player.Warp(road,180,0);
@@ -170,7 +183,9 @@ namespace ValleyCamcorder
    var at=platform.transform.position;at.y=top+.08f;var resting=gear.SpawnMarble(1,at,Vector3.down*.3f,.0056f,1);
    yield return Frames(30,default);
    if(!Require(resting.AtRest&&Mathf.Abs(resting.transform.position.y-top-resting.CollisionRadius-.001f)<.004f,"A stopped marble rests on its radius above the floor"))yield break;
-   CaptureProjectile("06-landed-marble.png",resting.transform.position,resting.CollisionRadius);Destroy(platform);
+   CaptureProjectile("06-landed-marble.png",resting.transform.position,resting.CollisionRadius);
+   if(!ReviewLighting(resting.transform,resting.CollisionRadius))yield break;
+   Destroy(platform);
    foreach(var slot in new[]{1,2}){
     player.Step(.02f,new ValleyPlayer.Controls{slot=slot});yield return Frames(100,default);
     before=gear.Shots;yield return Frames(1,new ValleyPlayer.Controls{trigger=true,triggerHeld=true});yield return Frames(35,default);
@@ -258,6 +273,33 @@ namespace ValleyCamcorder
    }
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live marble assertions\n"+string.Join("\n",passed));Exit(0);
   }
+  float centreLight;
+  bool ReviewLighting(Transform marble,float radius){
+   var sun=FindObjectsByType<Light>().Where(l=>l.isActiveAndEnabled&&l.type==LightType.Directional)
+    .OrderByDescending(l=>l.intensity).FirstOrDefault();
+   if(!Require(sun!=null,"Directional light available for glass review"))return false;
+   float power=sun.intensity;
+   var tint=sun.color;
+   var rot=sun.transform.rotation;
+   var shell=marble.Find("Marble glass shell").GetComponent<MeshRenderer>();
+   bool enabledBefore=shell.enabled;
+   float min=1,max=0;
+   try{
+    foreach(var sample in new[]{("warm",1.3f,new Color(1,.73f,.47f),25f),("shade",.12f,new Color(.52f,.72f,1),54f),("noon",1.8f,Color.white,74f)}){
+     sun.intensity=sample.Item2;sun.color=sample.Item3;sun.transform.rotation=Quaternion.Euler(sample.Item4,-135,0);
+     string id="13-"+sample.Item1;
+     shell.enabled=false;
+     CaptureProjectile(id+"-core.png",marble.position,radius);
+     float bare=centreLight;
+     shell.enabled=true;
+     CaptureProjectile(id+".png",marble.position,radius);
+     min=Mathf.Min(min,centreLight);max=Mathf.Max(max,centreLight);
+     if(!Require(centreLight>.01f&&centreLight<.99f&&Mathf.Abs(centreLight-bare)<.36f,
+       $"Glass {sample.Item1} centre luma {centreLight:F4}, bare core {bare:F4}"))return false;
+    }
+    return Require(max-min>.002f,"Glass responds to directional lighting");
+   }finally{sun.color=tint;sun.intensity=power;sun.transform.rotation=rot;shell.enabled=enabledBefore;}
+  }
   void CaptureMagazine(string name){
    var gear=player.Equipment;var center=gear.Magazine.TransformPoint(new Vector3(0,-.51f,0));
    var mag=gear.Magazine;
@@ -275,7 +317,12 @@ namespace ValleyCamcorder
    var target=RenderTexture.GetTemporary(1100,825,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
    var pixels=new Texture2D(1100,825,TextureFormat.RGBA32,false);
    try{view.rect=new Rect(0,0,1,1);RenderPipeline.SubmitRenderRequest(view,new RenderPipeline.StandardRequest{destination=target});
-    RenderTexture.active=target;pixels.ReadPixels(new Rect(0,0,1100,825),0,0);pixels.Apply();File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());}
+    RenderTexture.active=target;pixels.ReadPixels(new Rect(0,0,1100,825),0,0);pixels.Apply();
+    if(name.StartsWith("13-")){
+     var patch=pixels.GetPixels(522,384,56,56);
+     centreLight=patch.Average(c=>c.grayscale);
+    }
+    File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());}
    finally{view.rect=rect;RenderTexture.active=previous;Destroy(pixels);RenderTexture.ReleaseTemporary(target);}
   }
   static void Exit(int code){

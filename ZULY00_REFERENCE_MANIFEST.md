@@ -297,3 +297,7 @@ PPT 72~80쪽의 손목과 시선 전환, 96쪽의 미니카, 강나진 상호작
 - References/ZULY00-20261214.txt 및 PPT 72~80, 96~97. GIF는 자세 연결과 손의 접촉에 참고. 구슬 색심과 투명 외피는 97쪽 및 [16mm 유리구슬 사진](https://wondertrail.com/collections/glass-marbles-16mm)을 참고했다.
 - 보관함은 게임용으로 새로 설계했다. 17mm 중심 간격, 두 줄 배치, 금색 테두리와 남색 받침, 반복 주기는 연출상 선택이다.
 - [Blender BVHTree](https://docs.blender.org/api/current/mathutils.bvhtree.html)로 게임에 내보낸 메시의 삼각형 교차와 최근접 거리를 검사했다.
+
+### 30 · 34 손목 및 조명
+- PPT 72~80, 97과 References/ZULY00-20261214.txt를 대조했다. [유리구슬 사진](https://www.cjvimages.com/glass-gallery)에서 투명 외곽과 색심 대비, [Blender 유리 재질](https://docs.blender.org/manual/en/3.0/render/shader_nodes/shader/glass.html)에서 관찰 각도에 따른 반사와 투과를 참고했다.
+- 손목 단면과 소매 접힘, 0.21초 교환 간격은 기존 마스코트 비율에 맞춰 정했다. 장면 비교용 조명은 광원 방향과 색을 바꾼 시험 조건이다.
