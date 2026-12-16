@@ -3,6 +3,7 @@ Shader "Valley/Weathered Surface"
     Properties
     {
         [HideInInspector] _SuiteReflection("Vanity glass", 2D) = "black" {}
+        [HideInInspector] _PaneSize("Pane half extents", Vector) = (0,0,0,0)
         [HideInInspector] _MirrorCenter("Glass center", Vector) = (0,0,0,0)
         _BaseMap("Albedo", 2D) = "white" {}
         _GroundCover("Leaf litter", 2D) = "white" {}
@@ -78,7 +79,7 @@ Shader "Valley/Weathered Surface"
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
             TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _EmissionColor, _MirrorCenter;
+                float4 _BaseColor, _EmissionColor, _MirrorCenter, _PaneSize;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
@@ -429,6 +430,18 @@ Shader "Valley/Weathered Surface"
                     albedo*=half3(.52,.92,.83);
                     emissions=transmitted*half3(.42,.76,.67)+rim*half3(.17,.39,.36)+highlight*.83;
                 }
+                else if (_Kind==84)
+                {
+                    float2 uv=TransformWorldToObject(p).xy;
+                    float2 edge=max(0,_PaneSize.xy-abs(uv));
+                    half rim=1-smoothstep(.004,.042,min(edge.x,edge.y));
+                    half streak=Noise(uv*float2(90,3))*.55+Noise(uv*float2(19,5))*.45;
+                    half dust=saturate(rim*streak+.08*streak);
+                    half grazing=pow(saturate(1-abs(dot(n,GetWorldSpaceNormalizeViewDir(p)))),4);
+                    rough=.93-.36*dust;
+                    albedo=lerp(half3(.21,.29,.31),half3(.48,.45,.37),dust);
+                    alpha=.095+.52*grazing+.22*dust;
+                }
                 else if (_Kind==6 || _Kind==24 || _Kind==32 || _Kind==41 || _Kind==48)
                 {
                     half grazing=pow(1-abs(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);
@@ -550,7 +563,7 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _EmissionColor, _MirrorCenter;
+                float4 _BaseColor, _EmissionColor, _MirrorCenter, _PaneSize;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
@@ -612,7 +625,7 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _EmissionColor, _MirrorCenter;
+                float4 _BaseColor, _EmissionColor, _MirrorCenter, _PaneSize;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;

@@ -366,6 +366,26 @@ namespace ValleyCamcorder
             // Keep secondary details on their original moving fixtures.
             foreach(var part in FindObjectsByType<ValleyFixture>())
             {
+                if(part.kind=="glass")
+                {
+                    foreach(var site in Map.landmarks)
+                    {
+                        if(site.id is not ("muljon" or "geumseong" or "geumsadam"))continue;
+                        var local=Quaternion.Inverse(ValleyManifest.Turn(site.yaw))*
+                            (part.transform.position-ValleyManifest.Point(site.at));
+                        float depth=site.id=="geumseong"?7.4f:7.1f;
+                        if(Mathf.Abs(Mathf.Abs(local.z)-depth)>.04f || Mathf.Abs(local.x)>7.65f ||
+                            local.y<4.1f || local.y>7.5f)continue;
+                        var glass=part.GetComponentInChildren<MeshRenderer>();
+                        if(!glass)break;
+                        var pane=new MaterialPropertyBlock();
+                        glass.GetPropertyBlock(pane);
+                        pane.SetFloat("_Kind",84);
+                        pane.SetVector("_PaneSize",glass.GetComponent<MeshFilter>().sharedMesh.bounds.extents);
+                        glass.SetPropertyBlock(pane);
+                        break;
+                    }
+                }
                 bool chair=part.kind=="chair" && Mathf.Abs(part.size.y-.87f)<.01f;
                 bool cushion=part.kind=="cushion" && Mathf.Abs(part.size.x-.422f)<.01f;
                 if(chair || cushion || part.kind=="table" && (Mathf.Abs(part.size.y-.742f)<.01f || Mathf.Abs(part.size.y-.306f)<.01f))
@@ -429,6 +449,12 @@ namespace ValleyCamcorder
                 if(index is 10 or 11 or 12 or 13 or 15 or 16)obj.GetComponent<ValleySurface>().bank="outdoorWood";
             }
             Annex("shrine",9,"Mandongmyo inner gate",new Vector3(0,-.36f,-6.88f));
+            foreach(var site in Map.landmarks)
+            {
+                int fixtureId=site.id switch {"muljon"=>66,"geumseong"=>67,"geumsadam"=>68,_=>-1};
+                if(fixtureId>=0)Place(fixtureId,site.id+" reception clock",ValleyManifest.Point(site.at),
+                    ValleyManifest.Turn(site.yaw),false);
+            }
             Annex("muljon",34,"Muljon period interior",Vector3.zero);
             Annex("geumseong",35,"Geumseong period interior",Vector3.zero);
             Annex("geumsadam",36,"Geumsadam period interior",Vector3.zero);
@@ -453,6 +479,7 @@ namespace ValleyCamcorder
                     float jamb=id=="muljon"?2.07f:id=="geumseong"?2.32f:1.94f;
                     Place(55+(floor-2)*4+room,$"{id} plate {floor}0{room+1}",
                         at+facing*new Vector3(jamb-.31f,1.53f,-1.35f),facing,false);
+                    Place(63+index-46,$"{id} sashes {floor}0{room+1}",at,facing,false);
                     var linen=Place(49+(index-46)*2+(floor+room)%2,$"{id} linen {floor}0{room+1}",at,facing,false);
                     if(linen)
                     {

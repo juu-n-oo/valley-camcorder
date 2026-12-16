@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(63)
+begin(69)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -2107,6 +2107,119 @@ for floor in (2,3):
         number=floor*100+unit
         room_plate27(number)
         finish(55+(floor-2)*4+unit-1,'Brass room plate %d'%number)
+
+
+def sashes27(wing,front):
+    alloy=(131,126,112)
+    bright=(173,168,152)
+    rubber=(38,36,32)
+    patina=(84,79,70)
+    for cx,cz,width,height in [(1.34,1.81,.79,.66),(wing*.5-.455,1.50,1.45,1.10),
+                               (wing-1.43,1.50,1.55,1.10)]:
+        y=-front
+        low=cz-height/2
+        # Room-facing sill with a rolled nose and two shallow sliding tracks.
+        box(cx,y+.117,low-.022,width+.105,.113,.042,patina)
+        box(cx,y+.12,low+.001,width+.11,.116,.009,alloy)
+        beam((cx-width/2-.055,y+.176,low),(cx+width/2+.055,y+.176,low),.006,bright,10)
+        for dy in (.108,.134):
+            box(cx,y+dy,low+.009,width,.008,.013,bright)
+        for sign in (-1,1):
+            a=cx+sign*(width/2-.022)
+            box(a,y+.112,cz,.031,.014,height,alloy)
+            box(a-sign*.018,y+.116,cz,.006,.012,height,rubber)
+            box(cx+sign*.017,y+.12,cz,.012,.014,height,alloy)
+            box(cx+sign*.026,y+.114,cz,.006,.013,height,rubber)
+            box(cx,y+.108,cz+sign*(height*.5-.021),width,.018,.021,alloy)
+            box(cx,y+.113,cz+sign*(height*.5-.034),width,.009,.005,rubber)
+        # Keeper, escutcheon, rivets and curved thumb lever.
+        box(cx-.016,y+.14,cz,.038,.024,.131,rubber)
+        box(cx+.023,y+.142,cz,.035,.024,.066,alloy)
+        for sign in (-1,1):
+            oval(cx-.016,y+.154,cz+sign*.05,.005,.003,.005,bright,10)
+        beam((cx-.016,y+.15,cz),(cx-.016,y+.172,cz),.019,patina,16)
+        for i in range(12):
+            def point(t):
+                return (cx+.008+.034*cos(t),y+.16,cz+.026*sin(t))
+            beam(point(i*pi/12),point((i+1)*pi/12),.006,bright,8)
+        stroke([(cx-.016,y+.169,cz),(cx-.023,y+.19,cz-.025),
+                (cx-.032,y+.197,cz-.085),(cx-.028,y+.201,cz-.099)],.012,rubber)
+        oval(cx-.028,y+.201,cz-.098,.013,.013,.015,rubber,10)
+
+
+for k,(wing,front) in enumerate([(7.24,7.1),(7.64,7.4),(7.04,7.1)]):
+    sashes27(wing,front)
+    finish(63+k,'Guest sliding window fittings %d'%k)
+
+
+def reception27(front,kind):
+    x=4.61
+    y=front-.105
+    z=1.947
+    trim=[(103,61,41),(92,96,93),(98,57,37)][kind]
+    def disk(r,d,thick,color):
+        beam((x,y-d,z),(x,y-d-thick,z),r,color,64)
+    disk(.195,0,.039,trim)
+    disk(.187,.039,.006,bronze)
+    disk(.18,.045,.005,ink)
+    disk(.17,.05,.003,(190,182,158))
+    for i in range(60):
+        a=tau*i/60
+        def tick(r):return (x+sin(a)*r,y-.054,z+cos(a)*r)
+        beam(tick(.161),tick(.147 if i%5==0 else .155),.002 if i%5==0 else .001,ink,6)
+        if i%5==0:
+            px,_,pz=tick(.126)
+            text=str(i//5 or 12)
+            for j,ch in enumerate(text):
+                for tri in type27(ch):
+                    face([(px+.016*(j-(len(text)-1)*.5)+a*.014,y-.054,pz+b*.025) for a,b in tri],ink)
+    for t,length,r,col,d in [(10.17/12,.089,.006,ink,.059),(10/60,.136,.004,ink,.066),
+                              (37/60,.14,.0018,red27,.072)]:
+        a=t*tau
+        beam((x-.021*sin(a),y-d,z-.021*cos(a)),(x+length*sin(a),y-d,z+length*cos(a)),r,col)
+    disk(.011,.071,.008,bronze)
+    # Wall notices.
+    for j in range(2):
+        u=x+.455+j*.346
+        box(u,y,1.933,.316,.048,.252,trim)
+        box(u,y-.026,1.933,.289,.008,.229,bronze)
+        box(u,y-.032,1.933,.274,.007,.212,paper27)
+        print27(u,y-.036,1.999,['이용 안내','객실 안내'][j],.025,ink)
+        for n in range(6):
+            box(u-.009,y-.036,1.956-n*.016,.207-.019*(n%3),.001,.0025,patina27)
+        box(u+.086,y-.037,1.862,.023,.002,.023,red27)
+
+    # Calculator on the free corner of the printer desk.
+    x=3.49-.66
+    y=front-.711-.232
+    base=.77
+    def key(dx,dy,h,w,l,t,color):
+        box(x+dx,y+dy,base+h,w,l,t,color)
+    key(0,0,.008,.116,.157,.016,iron)
+    key(0,0,.016,.113,.153,.006,patina27)
+    key(0,.047,.023,.114,.058,.016,iron)
+    key(0,.042,.032,.096,.024,.003,(98,116,92))
+    for i in range(4):
+        key(.016+i*.009,.066,.032,.008,.009,.002,(64,44,37))
+    for dx in (-.003,.003):key(.041+dx,.042,.034,.001,.015,.001,black)
+    for dy in (-.007,.007):key(.041,.042+dy,.034,.006,.001,.001,black)
+    for j,row in enumerate(['C0.0=','M123+','M456-','C789x','M%M+/']):
+        for i,ch in enumerate(row):
+            u=(i-2)*.021
+            v=-.063+j*.0176
+            tint=red27 if i==0 and j==0 else tile if i==0 or j==4 else cream
+            key(u,v,.023,.018,.014,.009,tint)
+            if ch=='.':
+                key(u,v,.028,.001,.001,.001,ink)
+            else:
+                for tri in type27(ch):
+                    face([(x+u+a*.0045,y+v+b*.006,base+.028) for a,b in tri],paper27 if tint!=cream else ink)
+
+
+patina27=(86,77,69)
+for k,front in enumerate((7.1,7.4,7.1)):
+    reception27(front,k)
+    finish(66+k,'Front office time and paperwork %d'%k)
 
 
 if '--' in sys.argv:

@@ -258,3 +258,7 @@ PPT 56~61과 기존 객실의 침상·창틀 위치를 기준으로 했다. [영
 ## 27 · 객실 번호판과 출입 동선
 
 슬라이드 56~61의 목재 문틀과 실내 색상, 게임 World.json의 실제 출입문 위치에 맞췄다. [Manital 카탈로그](https://www.theplan.it/media/com_form2content/documents/c/a574/f4/MANITAL_catalogo-parte%202.pdf#page=80)의 타원형 번호판과 양쪽 나사 구성을 참고했다. 이 자료는 시대나 현장 제품을 특정하는 근거가 아니다. 호실 번호, 크기, 부착 위치와 배색은 추정했다.
+
+## 27 · 창호, 프런트, 욕실 및 계단
+
+PPT 56~61의 실내 창과 62~66의 CRT 사무실, 특히 65의 카운터 상부 벽시계와 액자를 참고했다. [Dekkson 카탈로그 28쪽](https://www.dekkson.com/images/brosur/f534a-BROSURE%20ALM_WM_c.pdf#page=28)의 걸쇠·손잡이와 [Casio 탁상 계산기](https://www.casio.com/in/basic-calculators/product.MJ-120D/1000/)의 표시창·키 배열을 형태 참고용으로 보았다. 특정 연식이나 현장에 있었던 제품을 확인한 자료는 아니다. 치수와 색상, 시각, 안내문은 게임용 추정이다. [청천면 숙박 목록](https://bizsurfing.com/충북/괴산군/청천면/숙박)과 기존 맵 및 슬라이드를 대조했으나 별도 모텔의 당시 위치와 외형을 확정하지 못했다.

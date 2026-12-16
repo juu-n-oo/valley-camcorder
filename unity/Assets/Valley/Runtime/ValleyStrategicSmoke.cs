@@ -147,9 +147,52 @@ namespace ValleyCamcorder
             var start=player.transform.position;
             float heading=player.transform.eulerAngles.y;
             var structures=player.world.transform.Find("Roads, buildings and structures");
+            int panes=0;
+            var properties=new MaterialPropertyBlock();
+            foreach(var glass in FindObjectsByType<ValleyFixture>().Where(f=>f.kind=="glass"))
+            {
+                var visual=glass.GetComponentInChildren<MeshRenderer>();
+                if(!visual)continue;
+                visual.GetPropertyBlock(properties);
+                if(properties.GetFloat("_Kind")==84 && visual.GetComponent<MeshCollider>())panes++;
+            }
+            if(!Assert(panes==144,$"Guest panes retain collision {panes}/144"))yield break;
             var doors=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).Where(f=>f.kind=="door").ToArray();
+            foreach(string inn in new[]{"muljon","geumseong","geumsadam"})
+            foreach(int side in new[]{1,-1})
+            {
+                var origin=structures.Find(inn+" suite 201");
+                float hall=inn=="muljon"?8.15f:inn=="geumseong"?8.55f:7.95f;
+                float flight=hall+1.95f;
+                player.Warp(origin.TransformPoint(side*hall,-2.68f,0),origin.eulerAngles.y+(side<0?180:0));
+                Vector3 Here()=>origin.InverseTransformPoint(player.transform.position);
+                bool Reach(float x,float z,float y)
+                {
+                    for(int step=0;step<150;step++)
+                    {
+                        var pos=Here();
+                        var delta=new Vector2(x-side*pos.x,z-side*pos.z);
+                        if(delta.magnitude<.09f&&Mathf.Abs(y-pos.y)<.24f)return true;
+                        player.Step(.02f,new ValleyPlayer.Controls{move=delta.magnitude<.09f?Vector2.zero:delta.normalized});
+                    }
+                    return false;
+                }
+                bool Flight(int level,int dir)
+                {
+                    float from=2.76f*level,to=2.76f*(level+dir);
+                    return Reach(hall,-3.65f*dir,from)&&Reach(flight,-3.65f*dir,from)
+                        &&Reach(flight,3.65f*dir,to)&&Reach(hall,3.65f*dir,to)&&Reach(hall,0,to);
+                }
+                foreach(int dir in new[]{1,-1})
+                for(int level=-dir;level!=dir;level+=dir)
+                {
+                    bool pass=Flight(level,dir);
+                    if(!Assert(pass,$"{inn} stair {side} {level+2} to {level+dir+2} at {Here()}"))yield break;
+                }
+            }
             var entries=new List<(Transform room,ValleyFixture door,float x,float width)>();
             var initiallyOpen=new List<ValleyFixture>();
+            var bathrooms=new List<ValleyFixture>();
             foreach(string id in new[]{"muljon","geumseong","geumsadam"})
             for(int level=2;level<=3;level++)
             for(int n=1;n<=4;n++)
@@ -161,6 +204,13 @@ namespace ValleyCamcorder
                 });
                 if(door&&door.opened)initiallyOpen.Add(door);
                 if(!Assert(door&&(door.opened||door.Use()),room.name+" entry open"))yield break;
+                var bath=doors.FirstOrDefault(f=>{
+                    var hinge=room.InverseTransformPoint(f.transform.position);
+                    return Mathf.Abs(hinge.y)<.1f && Mathf.Abs(hinge.x-1.95f)<.04f && hinge.z< -6.3f && hinge.z> -6.7f;
+                });
+                if(bath&&bath.opened)initiallyOpen.Add(bath);
+                if(!Assert(bath&&(bath.opened||bath.Use()),room.name+" bathroom open"))yield break;
+                bathrooms.Add(bath);
                 entries.Add((room,door,room.InverseTransformPoint(door.transform.position).x+.65f,
                     id=="muljon"?7.24f:id=="geumseong"?7.64f:7.04f));
             }
@@ -196,9 +246,14 @@ namespace ValleyCamcorder
                         room.name+" first person body and mirror"))yield break;
                     Capture(player.view,"27-"+room.name.Split(' ')[0]+"-reflection.png");
                 }
+                float bathZ=width>7.5f?-6.16f:-5.86f;
+                bool visit=Walk(x,-3.03f)&&Walk(x,bathZ)&&Walk(1.34f,bathZ);
+                if(!Assert(visit,$"{room.name} enter bathroom {At()}"))yield break;
+                if(!Assert(Walk(x,bathZ),$"{room.name} leave bathroom {At()}"))yield break;
                 bool left=Walk(x,-3.03f)&&Walk(x,-.51f);
                 if(!Assert(left&&door.Use()&&!door.opened,$"{room.name} return to hall and close {At()}"))yield break;
             }
+            foreach(var bath in bathrooms)bath.Use();
             player.Warp(start-Vector3.up*.025f,heading);
             yield return new WaitForSeconds(.55f);
             Physics.SyncTransforms();
@@ -1059,12 +1114,25 @@ namespace ValleyCamcorder
                     Room("-office",new Vector3(4.15f,1.37f,4.92f),new Vector3(3.55f,.936f,6.47f));
                     float width=innName=="Muljon"?7.24f:innName=="Geumseong"?7.64f:7.04f;
                     float depth=innName=="Geumseong"?7.4f:7.1f;
+                    var clock=structures.Find(innName.ToLowerInvariant()+" reception clock");
+                    if(!Assert(clock&&!clock.GetComponent<Collider>()&&Vector3.Distance(clock.position,period.position)<.001f,
+                        innName+" front office clock and calculator"))return false;
+                    Room("-clock",new Vector3(4.86f,1.84f,depth-1.24f),new Vector3(4.93f,1.93f,depth-.13f));
+                    Room("-calc",new Vector3(2.85f,1.084f,depth-1.18f),new Vector3(2.83f,.795f,depth-.943f));
                     for(int level=2;level<=3;level++)
                     for(int room=0;room<4;room++)
                     {
                         var label=$"{innName.ToLowerInvariant()} suite {level}0{room+1}";
                         var suite=structures.Find(label);
                         if(!Assert(suite&&suite.GetComponent<MeshCollider>(),label+" installed"))return false;
+                        var sash=structures.Find($"{innName.ToLowerInvariant()} sashes {level}0{room+1}");
+                        if(!Assert(sash&&!sash.GetComponent<Collider>(),label+" window trim"))return false;
+                        if(level==2&&room==0)
+                        {
+                            var mid=suite.TransformPoint(width-1.43f,1.5f,.15f-depth);
+                            SiteView("27-"+innName+"-latch",mid+suite.TransformDirection(new Vector3(-.18f,.04f,.51f)),mid);
+                            SiteView("27-"+innName+"-sill",mid+suite.TransformDirection(new Vector3(-.88f,.08f,1.42f)),mid);
+                        }
                         var plate=structures.Find($"{innName.ToLowerInvariant()} plate {level}0{room+1}");
                         int plateId=55+(level-2)*4+room;
                         if(!Assert(plate&&!plate.GetComponent<Collider>()&&
