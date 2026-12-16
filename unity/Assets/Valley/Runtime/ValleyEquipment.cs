@@ -112,7 +112,7 @@ namespace ValleyCamcorder
         ValleyHandContact? supportHand;
         internal ValleyHandContact? SupportHand {get=>flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
         internal Vector2 ReticleOffset => reticleOffset;
-        internal bool ShowReticle => Visible && !Aiming && action==null && pending<0;
+        internal bool ShowReticle => Visible && action==null && pending<0;
 
         internal Vector2 ProjectThirdPersonAim()
         {

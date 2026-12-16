@@ -194,7 +194,7 @@ namespace ValleyCamcorder
             {
                 var offset=thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset;
                 if(gear.FlagSelected)FlagCaseReticle(frame.center,height,gear.Aim);
-                else Reticle(frame.center+new Vector2(offset.x*width,-offset.y*height),height*Mathf.Lerp(1,.69f,Mathf.SmoothStep(0,1,gear.Aim)));
+                else Reticle(frame,offset,gear.Aim,thirdPerson);
             }
         }
 
@@ -311,21 +311,38 @@ namespace ValleyCamcorder
             }
         }
 
-        void Reticle(Vector2 center,float height)
+        internal static Rect MarkerBounds(Rect frame,Vector2 offset,float blend,bool thirdPerson)
         {
-            var radius=height*.026f;
-            var pixel=Mathf.Max(1,height*.0018f);
-            for(int i=-1;i<=1;i+=2)
+            float t=Mathf.SmoothStep(0,1,blend);
+            var center=frame.center+Vector2.Scale(offset,new Vector2(frame.width,-frame.height))*(thirdPerson?1:1-t);
+            float r=Mathf.Min(frame.height,frame.width)*Mathf.Lerp(.024f,.012f,t);
+            return new Rect(center.x-r,center.y-r,2*r,2*r);
+        }
+
+        void Reticle(Rect frame,Vector2 offset,float blend,bool thirdPerson)
+        {
+            var bounds=MarkerBounds(frame,offset,blend,thirdPerson);
+            float radius=bounds.width*.5f;
+            float pixel=Mathf.Max(1,Mathf.Round(Mathf.Min(frame.width,frame.height)*.00155f));
+            var center=bounds.center;
+            float t=Mathf.SmoothStep(0,1,blend);
+            Color edges=paper;
+            edges.a*=1-t;
+            if(t<1)for(int i=-1;i<=1;i+=2)
             {
-                var x=center.x+i*radius;
-                Fill(new Rect(center.x+i*radius*.48f-pixel*2,center.y-pixel,pixel*4,pixel*2),paper);
-                Fill(new Rect(center.x-pixel,center.y+i*radius*.48f-pixel*2,pixel*2,pixel*4),paper);
+                Fill(new Rect(center.x+i*radius*.48f-pixel*2,center.y-pixel,pixel*4,pixel*2),edges);
+                Fill(new Rect(center.x-pixel,center.y+i*radius*.48f-pixel*2,pixel*2,pixel*4),edges);
                 for(int j=-1;j<=1;j+=2)
                 {
-                    var y=center.y+j*radius;
-                    Fill(new Rect(i<0 ? x : x-radius*.38f,y,radius*.38f,pixel),paper);
-                    Fill(new Rect(x,j<0 ? y : y-radius*.38f,pixel,radius*.38f),paper);
+                    float x=center.x+i*radius,y=center.y+j*radius;
+                    Fill(new Rect(i<0?x:x-radius*.38f,j<0?y:y-pixel,radius*.38f,pixel),edges);
+                    Fill(new Rect(i<0?x:x-pixel,j<0?y:y-radius*.38f,pixel,radius*.38f),edges);
                 }
+            }
+            if(t>0){
+                float r=pixel*1.25f;
+                Fill(new Rect(center.x-r,center.y-r,2*r,2*r),new Color(.03f,.06f,.08f,t*.68f));
+                Fill(new Rect(center.x-r*.6f,center.y-r*.6f,1.2f*r,1.2f*r),new Color(paper.r,paper.g,paper.b,t));
             }
         }
 

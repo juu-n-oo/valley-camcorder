@@ -40,6 +40,19 @@ namespace ValleyCamcorder
     }
     if(!Require(peak<=420f/hz+.05f&&error<.05f&&Vector3.Dot(palm*Vector3.up,Vector3.down)>.999f,$"Palm pole crossing at {hz} Hz, max {peak:F2} degrees/frame"))yield break;
    }
+   foreach(float ratio in new[]{4f/3,16f/9,16f/10,21f/9,32f/9}){
+    var viewport=new Rect(23,47,ratio*720,720);
+    var drift=new Vector2(.0035f,-.001f);
+    var startMarker=ValleyTape.MarkerBounds(viewport,drift,0,false);
+    var midpoint=ValleyTape.MarkerBounds(viewport,drift,.5f,false);
+    var focused=ValleyTape.MarkerBounds(viewport,drift,1,false);
+    var third=ValleyTape.MarkerBounds(viewport,drift,1,true);
+    if(!Require(Vector2.Distance(focused.center,viewport.center)<.01f&&
+        Vector2.Distance(third.center,startMarker.center)<.01f&&
+        startMarker.width>midpoint.width&&midpoint.width>focused.width&&
+        Vector2.Distance(midpoint.center,(startMarker.center+viewport.center)*.5f)<.01f,
+        $"HUD focus alignment in offset viewport {ratio:F3}"))yield break;
+   }
    var turn=ValleyGait.Carry(0);
    if(!Require(turn.z>.7f&&ValleyGait.Carry(.5f).z<-.7f&&(ValleyGait.Carry(.99999f)-turn).magnitude<.001f,"Blender carry roll reverses and loops continuously"))yield break;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
