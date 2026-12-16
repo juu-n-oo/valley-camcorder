@@ -165,6 +165,23 @@ namespace ValleyCamcorder
    CaptureAt("09-reply.png",focus+npc.Figure.forward*1.05f+npc.Figure.right*1.62f,focus,55);
    player.Warp(road,180,0);
    if(!Require(!npc.InExchange&&!player.FreezePartner&&npc.Response==ValleyCharacterDemo.Greeting.Patrol,"Warp cancels both roles"))yield break;
+   player.Warp(npc.Position-Vector3.forward*2.2f,0,0);
+   player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(90,default);
+   player.Step(.02f,new ValleyPlayer.Controls{inspect=true});
+   for(int wait=0;wait<85&&(!npc.DisplayCar||!npc.DisplayCar.gameObject.activeSelf);wait++)yield return Frames(1,default);
+   if(!Require(npc.DisplayCar&&npc.DisplayCar.gameObject.activeSelf,"NPC displays its diecast during inspection"))yield break;
+   var toy=npc.DisplayCar;
+   var hand=toy.parent;
+   var socket=toy.localPosition;
+   var toyStart=toy.position;
+   for(int frame=0;frame<15;frame++){
+    yield return Frames(1,default);
+    if(!Require(toy.parent==hand&&Vector3.Distance(toy.position,hand.TransformPoint(socket))<.0001f,"Patrol palm attachment "+frame))yield break;
+   }
+   if(!Require(Vector3.Distance(toy.position,toyStart)>.04f,"Display hand moves with the car"))yield break;
+   CaptureAt("10-patrol-car.png",toy.position+npc.Figure.forward*.23f+npc.Figure.right*.18f+Vector3.up*.13f,toy.position,40);
+   yield return Frames(80,default);
+   if(!Require(!toy.gameObject.activeSelf,"Patrol prop hidden after gesture"))yield break;
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live marble assertions\n"+string.Join("\n",passed));Exit(0);
   }
   void CaptureMagazine(string name){

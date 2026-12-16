@@ -171,6 +171,53 @@ namespace ValleyCamcorder
         internal bool InExchange,Answering;
         internal float ExchangePhase;
         static float[] freezeTracks;
+        const int Channels=14;
+        static float GestureKey(float phase,int channel)
+        {
+            if(freezeTracks==null){
+                var bytes=Resources.Load<TextAsset>("ValleyDemo/Freeze32").bytes;
+                if(bytes.Length!=41*Channels*sizeof(float))throw new InvalidDataException("Patrol track size");
+                freezeTracks=new float[bytes.Length/4];
+                Buffer.BlockCopy(bytes,0,freezeTracks,0,bytes.Length);
+            }
+            float f=40*Mathf.Clamp01(phase);
+            int frame=Mathf.Min(39,(int)f);
+            int start=frame*Channels+channel;
+            return Mathf.Lerp(freezeTracks[start],freezeTracks[start+Channels],f-frame);
+        }
+
+        internal Transform DisplayCar {get;private set;}
+        float showing;
+        bool presented;
+        void ShowToy(bool requested,float dt)
+        {
+            if(!requested)presented=false;
+            if(InExchange||Swimming||!guide){
+                showing=0;
+                if(DisplayCar)DisplayCar.gameObject.SetActive(false);
+                return;
+            }
+            if(requested&&!presented&&showing==0){
+                presented=true;
+                showing=.001f;
+                if(!DisplayCar){
+                    var assets=guide.Equipment.Assets;
+                    DisplayCar=assets.NewPart(assets.Data.carIds[Rabbit?1:0],joints[14],"Patrol diecast");
+                    DisplayCar.localPosition=new Vector3(0,-.064f,.0355f);
+                    DisplayCar.localRotation=Quaternion.Euler(98,0,0);
+                }
+            }
+            if(showing==0)return;
+            showing=Mathf.Min(1,showing+dt*.75f);
+            float At(int i)=>GestureKey(showing,i);
+            joints[12].rotation=Quaternion.AngleAxis(-At(10),body.right)*joints[12].rotation;
+            joints[13].localRotation*=Quaternion.Euler(-At(11),0,0);
+            joints[14].localRotation*=Quaternion.Euler(0,At(12),0);
+            joints[5].rotation=Quaternion.AngleAxis(At(13),body.right)*joints[5].rotation;
+            DisplayCar.gameObject.SetActive(showing>.08f&&showing<.92f);
+            if(showing>=1)showing=0;
+        }
+
         void Exchange(float dt)
         {
             patrolVelocity=Vector3.zero;
@@ -178,15 +225,7 @@ namespace ValleyCamcorder
             var gaze=Vector3.ProjectOnPlane(visitor.position-body.position,Vector3.up);
             if(gaze.sqrMagnitude>.001f)
                 body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(gaze),dt*390);
-            if(freezeTracks==null)
-            {
-                var bytes=Resources.Load<TextAsset>("ValleyDemo/Freeze32").bytes;
-                freezeTracks=new float[bytes.Length/4];
-                Buffer.BlockCopy(bytes,0,freezeTracks,0,bytes.Length);
-            }
-            float sample=40*ExchangePhase;
-            int k=Mathf.Min(39,(int)sample);
-            float At(int i)=>Mathf.Lerp(freezeTracks[10*k+i],freezeTracks[10*k+10+i],sample-k);
+            float At(int i)=>GestureKey(ExchangePhase,i);
             joints[3].rotation=Quaternion.AngleAxis(At(0),body.right)*joints[3].rotation;
             joints[5].rotation=Quaternion.AngleAxis(At(Answering?9:1),body.right)*joints[5].rotation;
             // When initiating, raise one hand. When tagged, show both palms.
@@ -207,6 +246,10 @@ namespace ValleyCamcorder
             if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
             bool attentive=visitor && (visitor.position-at).sqrMagnitude<7*7;
+            var gear=guide?guide.Equipment:null;
+            bool showcase=attentive&&gear!=null&&gear.Selected==1&&gear.Visible&&
+                (gear.Action=="inspect"||gear.LoadingCar)&&(visitor.position-at).sqrMagnitude<16;
+            if(showing>0||showcase)restClock=.35f+dt;
             var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
             var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
             if(offset.magnitude<.42f)
@@ -268,6 +311,7 @@ namespace ValleyCamcorder
                 joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
+            ShowToy(showcase,dt);
             FingerOpening=0;
             if(InExchange && visitor)Exchange(dt);
             else if(Response==Greeting.Talking)
@@ -276,6 +320,7 @@ namespace ValleyCamcorder
                 if(!patrolDigits[i])continue;
                 float opening=Answering&&InExchange&&i<4?0:FingerOpening;
                 float curl=(27+3*(i%4))*(1-opening/27f);
+                if(i>=4&&showing>0)curl*=1-.76f*GestureKey(showing,11)/72;
                 patrolDigits[i].localRotation=Quaternion.Euler(-curl,0,0);
             }
             Swim(dt);
