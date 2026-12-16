@@ -546,6 +546,24 @@ namespace ValleyCamcorder
    parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
    if(full||player.HandsFreeInWater)player.hands.HideViewArms();
   }
+  static readonly string[] MirrorParts={"head","ponytail","arm_left","arm_right","sleeve_left","sleeve_right"};
+  internal int ShowMirrorParts()
+  {
+   int changed=0;
+   if(BodyVisible)
+    for(int i=0;i<MirrorParts.Length;i++)
+     if(parts.TryGetValue(MirrorParts[i],out var part)&&part&&!part.gameObject.activeSelf)
+     {
+      changed|=1<<i;
+      part.gameObject.SetActive(true);
+     }
+   return changed;
+  }
+  internal void RestoreMirrorParts(int changed)
+  {
+   for(int i=0;i<MirrorParts.Length;i++)
+    if((changed&(1<<i))!=0)parts[MirrorParts[i]].gameObject.SetActive(false);
+  }
   internal bool BodyVisible=>root&&root.gameObject.activeInHierarchy;
   internal bool ThirdPersonView=>owner&&owner.ThirdPerson&&!player.BicycleFall;
   internal Vector2 ThirdPersonReticleOffset {get;private set;}

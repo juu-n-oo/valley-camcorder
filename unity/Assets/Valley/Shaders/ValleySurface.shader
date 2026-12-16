@@ -2,6 +2,8 @@ Shader "Valley/Weathered Surface"
 {
     Properties
     {
+        [HideInInspector] _SuiteReflection("Vanity glass", 2D) = "black" {}
+        [HideInInspector] _MirrorCenter("Glass center", Vector) = (0,0,0,0)
         _BaseMap("Albedo", 2D) = "white" {}
         _GroundCover("Leaf litter", 2D) = "white" {}
         _PaverGravel("Exposed soil grains", 2D) = "white" {}
@@ -72,10 +74,11 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_SuiteReflection); SAMPLER(sampler_SuiteReflection);
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
             TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _EmissionColor;
+                float4 _BaseColor, _EmissionColor, _MirrorCenter;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
@@ -182,8 +185,27 @@ Shader "Valley/Weathered Surface"
                 half3 emissions=0;
                 half occlusion=1;
                 float relief=0;
-                if (_Kind==81)
+                if (_Kind==82)
                 {
+                    float3 cloth=TransformWorldToObject(p);
+                    float2 uv=abs(n.y)>.65?cloth.xz:cloth.xy;
+                    float weave=Noise(uv*320)*.09+Noise(uv*48)*.045;
+                    albedo*=.954+weave;
+                    rough=.065;
+                    emissions=albedo*.09;
+                }
+                else if (_Kind==81 || _Kind==83)
+                {
+                    if(_Kind==83)
+                    {
+                        float3 planeDelta=TransformWorldToObject(p)-_MirrorCenter.xyz;
+                        float2 glass=planeDelta.xy/float2(-.367,.452);
+                        if(abs(planeDelta.z)<.002 && dot(glass,glass)<1)
+                        {
+                            half3 reflected=SAMPLE_TEXTURE2D(_SuiteReflection,sampler_SuiteReflection,.5+.5*glass).rgb;
+                            return half4(reflected*half3(.88,.94,.94)+half3(.02,.027,.026),1);
+                        }
+                    }
                     // Local projections keep the grain along boards and upright on posts.
                     float3 local=TransformWorldToObject(p);
                     float3 axis=abs(TransformWorldToObjectDir(n));
@@ -528,7 +550,7 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _EmissionColor;
+                float4 _BaseColor, _EmissionColor, _MirrorCenter;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
@@ -590,7 +612,7 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _EmissionColor;
+                float4 _BaseColor, _EmissionColor, _MirrorCenter;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;

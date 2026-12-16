@@ -432,6 +432,7 @@ namespace ValleyCamcorder
             Annex("muljon",34,"Muljon period interior",Vector3.zero);
             Annex("geumseong",35,"Geumseong period interior",Vector3.zero);
             Annex("geumsadam",36,"Geumsadam period interior",Vector3.zero);
+            var mirrors=gameObject.AddComponent<ValleyGuestMirror>();
             void Suites(string id,int index,float width)
             {
                 var site=Array.Find(Map.landmarks,l=>l.id==id);
@@ -443,7 +444,18 @@ namespace ValleyCamcorder
                     var facing=rotation*Quaternion.Euler(0,room>=2?180:0,0);
                     var at=ValleyManifest.Point(site.at)+facing*new Vector3(room%2==0?0:-width,2.76f*(floor-1),0);
                     var unit=Place(index,$"{id} suite {floor}0{room+1}",at,facing,true);
-                    if(unit)FinishTimber(unit);
+                    if(unit)
+                    {
+                        FinishTimber(unit);
+                        mirrors.Register(unit,width);
+                    }
+                    var linen=Place(49+(index-46)*2+(floor+room)%2,$"{id} linen {floor}0{room+1}",at,facing,false);
+                    if(linen)
+                    {
+                        var properties=new MaterialPropertyBlock();
+                        properties.SetFloat("_Kind",82);
+                        linen.GetComponent<MeshRenderer>().SetPropertyBlock(properties);
+                    }
                 }
             }
             Suites("muljon",46,7.24f);

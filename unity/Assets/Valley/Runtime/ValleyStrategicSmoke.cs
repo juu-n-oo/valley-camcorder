@@ -997,6 +997,10 @@ namespace ValleyCamcorder
                         var label=$"{innName.ToLowerInvariant()} suite {level}0{room+1}";
                         var suite=structures.Find(label);
                         if(!Assert(suite&&suite.GetComponent<MeshCollider>(),label+" installed"))return false;
+                        var fabric=structures.Find($"{innName.ToLowerInvariant()} linen {level}0{room+1}");
+                        if(!Assert(fabric && fabric.GetComponent<MeshRenderer>() && !fabric.GetComponent<Collider>() &&
+                            Vector3.Distance(fabric.position,suite.position)<.001f && Quaternion.Angle(fabric.rotation,suite.rotation)<.05f,
+                            label+" linen shares room axes and preserves existing collision"))return false;
                         var solid=suite.GetComponent<MeshCollider>();
                         bool Down(float x,float z,float expected)=>solid.Raycast(new Ray(suite.TransformPoint(x,1.18f,z),Vector3.down),out var hit,1.18f)
                             &&Mathf.Abs(1.18f-hit.distance-expected)<.036f;
@@ -1010,8 +1014,20 @@ namespace ValleyCamcorder
                             SiteView("27-"+innName+"-304-bath",suite.TransformPoint(1.19f,1.24f,.68f-depth),suite.TransformPoint(1.08f,.56f,2.05f-depth));
                         }
                     }
+                    Room("-bedside",new Vector3(width-2.79f,4.12f,3.02f-depth),new Vector3(width-1.10f,3.17f,1.2f-depth));
+                    Room("-bed",new Vector3(2.39f,4.23f,-3.98f),new Vector3(width-1.5f,3.37f,1.9f-depth));
+                    Room("-window",new Vector3(width-.68f,4.18f,-2.37f),new Vector3(4.22f,3.57f,1.2f-depth));
+                    Room("-reverse",new Vector3(2.55f,4.15f,.67f-depth),new Vector3(width-.98f,3.51f,-2.37f));
                     Room("-bath",new Vector3(1.31f,4.03f,-6.37f),new Vector3(1.2f,3.28f,-4.97f));
-                    Room("-vanity",new Vector3(5.24f,4.17f,-3.32f),new Vector3(5.11f,3.88f,-1.75f));
+                    var mirror=player.world.GetComponent<ValleyGuestMirror>();
+                    foreach(float side in new[]{-.39f,.37f})
+                    {
+                        var glassEye=period.TransformPoint(width-2.18f+side,4.17f,-3.06f);
+                        var aim=period.TransformPoint(width-2.18f,4f,-1.64f);
+                        camera.transform.SetPositionAndRotation(glassEye,Quaternion.LookRotation(aim-glassEye));
+                        if(!Assert(mirror && mirror.Refresh(camera,true),innName+" mirror pass "+side))return false;
+                        Capture(camera,"27-"+innName+(side<0?"-mirror.png":"-vanity.png"));
+                    }
                 }
                 var lodge=structures.Find("Neungundae lodge");
                 foreach(float x in new[]{-6.68f,6.92f})

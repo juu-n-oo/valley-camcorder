@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(49)
+begin(55)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1988,6 +1988,91 @@ for k,(wing,front) in enumerate([(7.24,7.1),(7.64,7.4),(7.04,7.1)]):
     suite27(0,-front+2.33,0,k)
     vanity27(wing-2.18,0,(rose,ivory,sky27)[k])
     finish(46+k,'Guest suite '+str(k))
+
+def bedding27(wing,front,kind,style):
+    # Room-space reference points are measured from the existing platform.
+    x,y=wing-.81,1.34-front
+    hem,quilt,border=[
+        ((124,55,51),(176,143,126),(165,108,87)),
+        ((67,88,90),(151,166,148),(88,127,116)),
+        ((121,69,80),(184,157,149),(157,106,108)),
+    ][(kind+style)%3]
+    linen=(184,177,161)
+    def cloth(cx,cy,rx,ry,bottom,top,n,m,c,pillow=False):
+        # Sample quilt relief on the fabric surface, then turn down all four edges.
+        grid=[]
+        for j in range(m+1):
+            row=[]
+            v=j/m
+            for i in range(n+1):
+                u=i/n
+                dx,dy=2*u-1,2*v-1
+                edge=max(abs(dx),abs(dy))
+                taper=.048*max(0,(edge-.84)/.16)**2
+                xx=cx+dx*rx*(1-.07*abs(dy)**10)+.004*sin(17*v)*dx
+                yy=cy+dy*ry*(1-.06*abs(dx)**10)+.005*sin(11*u)*dy
+                if pillow:
+                    h=top-.059*(dx**4+dy**4)+.005*cos(11*dx+3*dy)
+                else:
+                    ribs=abs(sin(pi*6*u)*sin(pi*7*v))**.62
+                    h=top+.021*ribs+.005*sin(17*u+9*v)-taper
+                row.append((xx,yy,h))
+            grid.append(row)
+        for j in range(m):
+            for i in range(n):
+                tint=c
+                if not pillow:
+                    if j>=m-4:tint=linen
+                    elif j==m-5 or min(i,n-1-i,j)==1:tint=border
+                face([grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]],tint)
+        loop=grid[0][:-1]+[r[-1] for r in grid[:-1]]+grid[-1][:0:-1]+[r[0] for r in grid[:0:-1]]
+        low=[(px,py,bottom) for px,py,h in loop]
+        mid=[(px,py,bottom+.012) for px,py,h in loop]
+        connect(low,mid,hem)
+        connect(mid,loop,c)
+    cloth(x,y+.194,.679,.805,.156,.336,30,35,quilt)
+    for side in (-1,1):
+        cloth(x+side*.302,y-.647,.312,.241,.209,.439,16,12,linen,True)
+    # Pleats drawn to the sides of the existing sliding window.
+    rail=wing-1.43
+    for side in (-1,1):
+        edge=rail+side*.804
+        beam((edge, .115-front,2.16),(edge,.265-front,2.16),.014,bronze)
+        oval(edge,.26-front,2.16,.034,.03,.03,bronze)
+        def fold(u,v):
+            ripple=sin(tau*5*u+.45*v)
+            return (edge+side*(u-.58)*(.271+.057*v)+side*.023*sin(v*pi),
+                    .239-front+.031*ripple+.013*v,2.15-v*(1.421+.011*cos(tau*5*u)))
+        for i in range(40):
+            for j in range(12):
+                tint=border if j in (0,11) else hem
+                face([fold(i/40,j/12),fold((i+1)/40,j/12),
+                      fold((i+1)/40,(j+1)/12),fold(i/40,(j+1)/12)],tint)
+    beam((rail-.94,.26-front,2.16),(rail+.94,.26-front,2.16),.012,bronze)
+    # Soft rectangular folds, with a shadow seam and a rolled selvedge.
+    for j,c in enumerate((border,linen,quilt,linen)):
+        cx=wing-2.44+.012*sin(j*4)
+        cy=.36-front+.007*cos(j*3)
+        last=None
+        for h,w,tint in [(0,.94,c),(.012,1,c),(.038,1.012,c),(.043,1.014,border),
+                         (.047,1.01,c),(.069,.98,c),(.079,.91,c)]:
+            ring=[]
+            for i in range(48):
+                a=tau*i/48
+                u,v=cos(a),sin(a)
+                ring.append((cx+.35*w*u/(abs(u)+1e-8)**.69,
+                             cy+.202*w*v/(abs(v)+1e-8)**.69,
+                             .203+j*.074+h+.004*sin(5*a+j)))
+            if last:connect(last,ring,tint)
+            else:face(ring[::-1],c)
+            last=ring
+        face(last,c)
+
+
+for k,(wing,front) in enumerate([(7.24,7.1),(7.64,7.4),(7.04,7.1)]):
+    for style in range(2):
+        bedding27(wing,front,k,style)
+        finish(49+k*2+style,'Quilt and drapes %d-%d'%(k,style))
 
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)
