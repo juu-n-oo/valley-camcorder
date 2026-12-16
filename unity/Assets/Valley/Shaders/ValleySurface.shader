@@ -438,6 +438,9 @@ Shader "Valley/Weathered Surface"
                     half submerged=lerp(smoothstep(.0,.15,_ValleyImmersion),wet,_GlassWater.z);
                     float pixels=_GlassWater.w*_ScreenParams.y*UNITY_MATRIX_P._m11/max(.001,abs(TransformWorldToView(p).z));
                     half distant=submerged*_GlassWater.z*(1-smoothstep(6,27,pixels));
+                    // Filter the narrow reflected lobe as the diameter falls below six pixels.
+                    half tiny=distant*(1-smoothstep(2,6,pixels));
+                    edge=lerp(edge,.048,tiny);
                     half f0=lerp(.04,.004,submerged);
                     half fresnel=f0+(1-f0)*edge;
                     Light key=GetMainLight(TransformWorldToShadowCoord(p));
@@ -446,13 +449,14 @@ Shader "Valley/Weathered Surface"
                     half3 glint=direct*pow(saturate(dot(reflect(-eyeDir,n),key.direction)),110);
                     float2 screenUV=GetNormalizedScreenSpaceUV(input.positionCS);
                     float2 bend=TransformWorldToViewDir(n).xy*lerp(.0035,.0011,submerged)*(1-edge);
-                    half3 transmitted=SampleSceneColor(saturate(screenUV-bend*(1-.85*distant)));
+                    half3 transmitted=SampleSceneColor(saturate(screenUV-bend*(1-.85*distant)*(1-tiny)));
                     // Keep the coloured core legible. Highlights follow the scene light.
                     half back=pow(saturate(dot(-eyeDir,key.direction)),4);
                     half rimLight=back*smoothstep(.25,.9,1-saturate(dot(n,eyeDir)));
+                    glint=lerp(glint,direct*pow(saturate(dot(reflect(-eyeDir,n),key.direction)),12)*.125,tiny);
                     glint*=1-.65*distant;
                     half waterEdge=submerged*smoothstep(.35,.92,1-saturate(dot(n,eyeDir)));
-                    alpha*=saturate(.105*distant+.16*waterEdge+lerp(.145,.10,submerged)+.61*fresnel+.15*rimLight+.24*saturate(dot(glint,half3(.21,.72,.07))));
+                    alpha*=saturate(.14*tiny+.105*distant+.16*waterEdge+lerp(.145,.10,submerged)+.61*fresnel+.15*rimLight+.24*saturate(dot(glint,half3(.21,.72,.07))));
                     rough=.965;
                     albedo*=half3(.19,.32,.29);
                     // Suppress glass seen across the water plane as the optical path grows.

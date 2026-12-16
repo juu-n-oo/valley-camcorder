@@ -8,14 +8,16 @@ from mathutils.bvhtree import BVHTree
 
 assets = Path(__file__).resolve().parents[2] / "unity/Assets/Valley/Resources/ValleyDemo"
 data = gzip.decompress((assets / "Mascots.valleymesh").read_bytes())
-tracks = list(struct.iter_unpack("<19f", (assets / "Freeze32.bytes").read_bytes()))
+tracks = list(struct.iter_unpack("<21f", (assets / "Freeze32.bytes").read_bytes()))
 meshes = {}
+colors = {}
 offset = 8
 for _ in range(struct.unpack_from("<i", data, 4)[0]):
     index, _, count, size, _ = struct.unpack_from("<5i", data, offset)
     offset += 20
     verts = [Vector((x, y, -z)) for x, y, z in struct.iter_unpack(
         "<3f17x", data[offset:offset+29*count])]
+    colors[index] = list(struct.iter_unpack("<26x3B", data[offset:offset+29*count]))
     offset += count*29
     faces = list(struct.iter_unpack("<3i", data[offset:offset+size*4]))
     offset += size*4
@@ -81,3 +83,84 @@ for base in (6, 12):
             hits.append(frame)
     print("Wrist", base+2, "poses", samples, "outside-socket hits", len(hits), hits[:6])
     assert not hits
+
+
+# The patrol pair uses the first two Blender cars on the right hand.
+data = gzip.decompress((assets.parent / "ValleyGear/Toys34.valleymesh").read_bytes())
+offset = 8
+for car in range(2):
+    index, _, count, size, _ = struct.unpack_from("<5i", data, offset)
+    offset += 20
+    verts = [Vector((x, y, -z)) for x, y, z in struct.iter_unpack("<3f17x", data[offset:offset+29*count])]
+    colors[30+car] = list(struct.iter_unpack("<26x3B", data[offset:offset+29*count]))
+    offset += count*29
+    faces = list(struct.iter_unpack("<3i", data[offset:offset+size*4]))
+    offset += size*4
+    meshes[30+car] = (verts,faces)
+    assert index == car
+    toy = tree(30+car, Vector((0,-.064,.0355)), 98)
+    right_palm = tree(14, Vector())
+    assert not toy.overlap(right_palm)
+    rotation = Matrix.Rotation(radians(98), 3, "X")
+    clearance = min(right_palm.find_nearest(rotation@v+Vector((0,-.064,.0355)))[3] for v in verts)
+    print("Car", car, "nearest vertex to palm mm", clearance*1000)
+    assert clearance < .001
+    old_hits = 0
+    for tick in range(33,368):
+        i = tick//10
+        def channel(n):
+            return tracks[i][n]+(tracks[i+1][n]-tracks[i][n])*(tick/10-i)
+        for digit in range(4):
+            original = (27+3*digit)*(1-.76*channel(11)/72)
+            curl = channel(18+digit) if digit in (1,2) else original
+            if digit in (1,2):
+                old_hits += bool(toy.overlap(tree(24+digit,Vector((0,-.078,0)),-original)))
+            finger = tree(24+digit, Vector((0,-.078,0)), -curl)
+            assert not toy.overlap(finger), (car,tick,digit,curl)
+    print("PASS car",car,"335 visible phases, old overlapping digit samples",old_hits,"new 0")
+
+
+# Optional editable close-up of both animated hands in Blender's Z-up space.
+import sys
+if "--" in sys.argv:
+    import bpy
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    scene.frame_end = 41
+    for car in range(2):
+        for key in (14,24,25,26,27,30+car):
+            points, tris = meshes[key]
+            mesh = bpy.data.meshes.new(f"Patrol {car} part {key}")
+            mesh.from_pydata([(v.x,v.z,v.y) for v in points],[],tris)
+            mesh.update()
+            attr = mesh.color_attributes.new(name="Paint",type="BYTE_COLOR",domain="POINT")
+            for entry, rgb in zip(attr.data,colors[key]):
+                entry.color_srgb = (*[x/255 for x in rgb],1)
+            obj = bpy.data.objects.new(mesh.name,mesh)
+            scene.collection.objects.link(obj)
+            obj.location.x = .18*car-.09
+            if key == 14:
+                continue
+            if key >= 30:
+                obj.location.yz = (.0355,-.064)
+                obj.rotation_euler.x = radians(-98)
+                for frame, hidden in [(1,True),(5,False),(38,True)]:
+                    obj.hide_viewport = obj.hide_render = hidden
+                    obj.keyframe_insert("hide_viewport", frame=frame)
+                    obj.keyframe_insert("hide_render", frame=frame)
+            else:
+                obj.location.z = -.078
+                d = key-24
+                for frame, track in enumerate(tracks,1):
+                    angle = track[18+d] if d in (1,2) else (27+3*d)*(1-.76*track[11]/72)
+                    obj.rotation_euler.x = radians(angle)
+                    obj.keyframe_insert("rotation_euler",frame=frame)
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            space = area.spaces.active
+            space.shading.color_type = "VERTEX"
+            space.region_3d.view_location = (0,.02,-.065)
+            space.region_3d.view_distance = .44
+    scene.frame_set(17)
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[-1]).resolve()))

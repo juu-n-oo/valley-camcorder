@@ -389,8 +389,12 @@ namespace ValleyCamcorder
    int previousSlot=5;
    foreach(int next in new[]{1,2,3,5,2,1,3,2,5,3,1,5}){
     int ready=0,count=0;
+    var heading=player.transform.forward;
+    float peakTurn=0;
     for(;count<170&&ready<10;count++){
-     player.Step(.02f,new ValleyPlayer.Controls{slot=count==0?next:0});
+     float look=(count<9?9.25f:count<18?-9.25f:0)*(previousSlot<next?1:-1);
+     player.Step(.02f,new ValleyPlayer.Controls{slot=count==0?next:0,look=new Vector2(look,0)});
+     peakTurn=Mathf.Max(peakTurn,Vector3.Angle(heading,player.transform.forward));
      yield return new WaitForFixedUpdate();
      Sample(previousSlot,next,count);
      if(count==(next==5?61:previousSlot==5?39:next==2?3:15)){
@@ -399,6 +403,7 @@ namespace ValleyCamcorder
      }
      ready=gear.Selected==next&&gear.Visible&&gear.Draw>.99f&&!gear.Busy?ready+1:0;
     }
+    if(!Require(peakTurn>170&&Vector3.Angle(heading,player.transform.forward)<1,$"Turn {previousSlot} to {next} peak {peakTurn:F1} degrees and return"))yield break;
     if(!Require(ready==10,$"Transition {previousSlot} to {next} settled in {count} steps"))yield break;
     previousSlot=next;
    }
@@ -454,6 +459,11 @@ namespace ValleyCamcorder
    }
    if(!Require(Vector3.Distance(toy.position,toyStart)>.04f,"Display hand moves with the car"))yield break;
    CaptureAt("10-patrol-car.png",toy.position+npc.Figure.forward*.23f+npc.Figure.right*.18f+Vector3.up*.13f,toy.position,40);
+   var direction33=(npc.Figure.forward+.35f*npc.Figure.right+.15f*Vector3.up).normalized;
+   foreach(int range33 in new[]{3,6,9}){
+    var observer=toy.position+direction33*range33;
+    CaptureAt($"20-car-{range33}.png",observer,toy.position,50);
+   }
    yield return Frames(80,default);
    if(!Require(!toy.gameObject.activeSelf,"Patrol prop hidden after gesture"))yield break;
    var poses=new[]{"wave","think","splayed","cover_mouth","open_palm","finger_gun","fist","clasp","rest"};
@@ -522,7 +532,8 @@ namespace ValleyCamcorder
       if(!Require(centreLight>.005f&&centreLight<.98f,$"River glass {depth:F1} m centre {centreLight:F4}"))return false;
      }
      foreach(var (id,depth,range) in new[]{("air",-2*radius,.085f),("line",0f,.085f),("below",2*radius,.085f),
-        ("near",.65f,.45f),("middle",.65f,1.5f),("far",.65f,3f)}){
+        ("near",.65f,.45f),("middle",.65f,1.5f),("far",.65f,3f),
+        ("4p5m",.65f,4.5f),("6m",.65f,6f),("9m",.65f,9f)}){
       var point=new Vector3(origin.x,surface-depth,origin.z);
       var eye=point-Vector3.forward*range;
       if(range<.1f)eye.y=surface+.032f;

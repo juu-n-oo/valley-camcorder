@@ -36,10 +36,21 @@ for label, values in [
     for frame, value in zip((1, 9, 17, 31, 41), values):
         obj['degrees'] = float(value)
         obj.keyframe_insert(data_path='["degrees"]', frame=frame)
+# Middle and ring fingers clear the roof before the car becomes visible.
+for label, values in [
+    ('Middle finger flexion', (30, 19, 17, 10, 8, 18, 30)),
+    ('Ring finger flexion', (33, 19, 18, 12, 10, 19, 33)),
+]:
+    obj = bpy.data.objects.new(label, None)
+    scene.collection.objects.link(obj)
+    tracks.append(obj)
+    for frame, value in zip((1, 4, 9, 17, 31, 38, 41), values):
+        obj['degrees'] = float(value)
+        obj.keyframe_insert(data_path='["degrees"]', frame=frame)
 out = Path(__file__).resolve().parents[2] / 'unity/Assets/Valley/Resources/ValleyDemo/Freeze32.bytes'
 with out.open('wb') as stream:
     for frame in range(1, 42):
         scene.frame_set(frame)
-        stream.write(struct.pack('<19f', *(obj['degrees'] for obj in tracks)))
+        stream.write(struct.pack('<21f', *(obj['degrees'] for obj in tracks)))
 scene.frame_set(17)
 bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[-1]).resolve()))

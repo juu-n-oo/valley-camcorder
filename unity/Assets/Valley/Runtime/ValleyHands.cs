@@ -66,6 +66,9 @@ namespace ValleyCamcorder
             float actingOpposition;
             bool actingReady;
             Vector3 damp;
+            Transform carryView;
+            Quaternion lastView,localWristRotation;
+            Vector3 localWrist;
             Vector3 palmOffset=new(0,0,.122f);
             Vector3 contactOffset;
             float closing, closingSpeed, indexPressure;
@@ -221,6 +224,14 @@ namespace ValleyCamcorder
                 ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
                 var shoulder=Shoulder(view);
+                // During a swap, integrate the free hand in view space. A fast
+                // camera turn must not be interpreted as reaching across the body.
+                bool carrying=active&&held.HasValue&&najinArm;
+                if(carrying&&carryView==view&&frame.gameObject.activeSelf){
+                    damp=(view.rotation*Quaternion.Inverse(lastView))*damp;
+                    frame.SetPositionAndRotation(view.TransformPoint(localWrist),view.rotation*localWristRotation);
+                }
+                carryView=carrying?view:null;
                 var goal=Vector3.Lerp(view.TransformPoint(localIdle),contact,blend);
                 var approach=(goal-shoulder).normalized;
                 var controlUp=view.up*.28f-view.right*side*.93f;
@@ -291,6 +302,11 @@ namespace ValleyCamcorder
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
                 if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,frame.rotation,active,dt);
+                if(carrying){
+                    lastView=view.rotation;
+                    localWrist=view.InverseTransformPoint(frame.position);
+                    localWristRotation=Quaternion.Inverse(lastView)*frame.rotation;
+                }
                 BendFingers(grasp,trigger,held,dt,pinch);
                 if(active)SeparatePads();
                 frame.gameObject.SetActive(active);

@@ -310,3 +310,6 @@ PPT 72~93과 97, References/ZULY00-20261214.txt 및 강나진 공식 시트의 �
 
 ### 30·31·34 전환 추적과 수면 경계
 PPT 72~93, 97과 텍스트 30·31·34, 강나진 공식 동작 시트를 기준으로 삼았다. [Blender Motion Paths](https://docs.blender.org/manual/en/latest/animation/motion_paths.html)의 프레임 단위 경로 비교와 [유리구슬 사진](https://www.cjvimages.com/glass-gallery)의 외곽 반사와 내부 색 띠를 참고했다. 5번 소품의 전환 간격과 수면 부근의 반사 감쇠는 게임에서 조정한 값이다.
+
+### 30·31·33·34 순찰 캐릭터와 급회전, 원거리 유리
+PPT 72~93, 96~97 관련 손동작과 미니카·구슬 이미지, References/ZULY00-20261214.txt를 검토했다. [Blender 관절 제약](https://docs.blender.org/manual/en/4.0/animation/armatures/posing/bone_constraints/introduction.html)을 참고해 중지·약지의 굽힘 범위를 정했고 실제 범위는 두 게임 메시로 검증했다. [Olano와 Baker의 LEAN Mapping](https://userpages.cs.umbc.edu/olano/papers/lean/)에서 원거리 반사광의 공간 필터링 원리를 참고했다. 구면의 예상 화면 지름 2~6픽셀 사이에 간단한 보간을 사용한다. 이 수치와 전환 시간은 게임에 맞춘 값이다.

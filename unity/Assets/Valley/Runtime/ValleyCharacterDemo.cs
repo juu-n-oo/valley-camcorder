@@ -173,7 +173,7 @@ namespace ValleyCamcorder
         internal bool InExchange,Answering;
         internal float ExchangePhase;
         static float[] freezeTracks;
-        const int Channels=19;
+        const int Channels=21;
         static float GestureKey(float phase,int channel)
         {
             if(freezeTracks==null){
@@ -386,7 +386,10 @@ namespace ValleyCamcorder
                 float opening=Answering&&InExchange&&i<4?0:FingerOpening;
                 float curl=(27+3*(i%4))*(1-opening/27f);
                 if(i<4&&refillPhase>0)curl=8+GestureKey(refillPhase,17);
-                if(i>=4&&showing>0)curl*=1-.76f*GestureKey(showing,11)/72;
+                if(i>=4&&showing>0){
+                    if(i==5||i==6)curl=GestureKey(showing,19+i-5);
+                    else curl*=1-.76f*GestureKey(showing,11)/72;
+                }
                 patrolDigits[i].localRotation=Quaternion.Euler(-curl,0,0);
             }
             Swim(dt);
