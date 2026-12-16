@@ -292,3 +292,8 @@ PPT 72~80쪽의 손목과 시선 전환, 96쪽의 미니카, 강나진 상호작
 - 재전송 ZIP 안 PPT와 References의 PPT가 동일하다. 슬라이드 72~80 동작과 97 유리구슬을 검토했다. SHA256 B1C4001ACD997155D295D65242460BF5659349A02965E14976A967A495591F26
 - 재전송 텍스트와 References/ZULY00-20261214.txt 일치. SHA256 8FE1CEEC1924BEB4D848695C1E02FE294C2AD090CD201C90A89FA690DA3A3440
 - [16 mm 색심 구슬](https://jouets-lol-toys.myshopify.com/collections/fine-motor-skills/products/house-of-marbles-cat-eye-16mm) 표시 지름과 색심 참고. [Blender 회전 제한](https://docs.blender.org/UATEST/manual/en/dev/animation/constraints/transform/limit_rotation.html) 관절 회전 범위 참고.
+
+### 30 · 33 · 34 독립 보충 및 근접 조사
+- References/ZULY00-20261214.txt 및 PPT 72~80, 96~97. GIF는 자세 연결과 손의 접촉에 참고. 구슬 색심과 투명 외피는 97쪽 및 [16mm 유리구슬 사진](https://wondertrail.com/collections/glass-marbles-16mm)을 참고했다.
+- 보관함은 게임용으로 새로 설계했다. 17mm 중심 간격, 두 줄 배치, 금색 테두리와 남색 받침, 반복 주기는 연출상 선택이다.
+- [Blender BVHTree](https://docs.blender.org/api/current/mathutils.bvhtree.html)로 게임에 내보낸 메시의 삼각형 교차와 최근접 거리를 검사했다.

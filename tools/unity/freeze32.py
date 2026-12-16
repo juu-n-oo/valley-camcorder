@@ -25,9 +25,9 @@ for label, values in [
     ('Show wrist', [0, 5, 13, -8, 0]),
     ('Show gaze', [0, 5, 20, 14, 0]),
     ('Refill reach', [0, 9, 33, 24, 0]),
-    ('Refill elbow', [0, 31, 63, 72, 0]),
-    ('Refill tilt', [0, -8, 8, -6, 0]),
-    ('Refill fingers', [0, 12, 26, 26, 0]),
+    ('Refill elbow', [0, 24, 70, 64, 0]),
+    ('Refill tilt', [0, -5, 12, 3, 0]),
+    ('Refill fingers', [0, 16, 35, 32, 0]),
     ('Refill glance', [0, 8, 18, 12, 0]),
 ]:
     obj = bpy.data.objects.new(label, None)

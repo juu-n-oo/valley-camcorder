@@ -314,3 +314,17 @@ patrolF/result.txt · 4:3, 16:9, 16:10, 21:9, 32:9 화면에서 원점이 이동
 - NPC 왼손 부착 84표본, 표시 개수 12→20과 소품 해제 확인. 플레이어 보충에 반응하는 연출이며 NPC 소지품은 바꾸지 않는다.
 - 강나진 양손 9자세와 조사 12프레임의 손끝 기준점 간격 11mm 미달량 최대 0.00mm. 피부와 소매, 소품의 전체 메시 교차 여부는 별도 검토가 필요하다.
 - 구슬 20개 표시 지름 16mm와 간격 확인. 이동 시 기존 충돌 반경을 유지한다. 04-inspection의 근접 시점에서는 내부가 여전히 가려진다.
+
+### 순찰 NPC 및 근접 조사 · soloE
+- D 작업 사본 _work/revision35/soloE/result.txt · PASS 85 live marble assertions · Unity 6000.6.12f1 HwayangValley 장면 --valley-marble-review
+- Blender 5.3 · tools/unity/mascots.py, freeze32.py 실행 후 audit_case30.py 검사. 왼손 손바닥과 엄지 통합 메시 및 손가락 4개, 보관함, 지름 16mm 구 20개를 401개 시점에서 대조했다. 교차 0, 손바닥 받침 최소 간격 약 0.10mm, 구슬 표면과 손 사이 최소 여유 약 2.88mm.
+- 이전 실험에서 보관함과 엄지가 겹쳐 손목 방향으로 이동했다. 조사 중 뒷면과 팔이 가리는 문제를 줄이기 위해 소품과 양손이 각각 닿는 위치를 조정했다. 근접 응답과 보충이 겹치는 상황을 줄이기 위해 대화와 상호작용을 우선한다.
+- NPC 전용 반복 연출로 플레이어의 소지품을 변경하지 않는다. 플레이어 손끝은 반경 5.5mm로 근사하며 소매와 손 전체의 교차 검사로 해석할 수 없다.
+- NPC glass refill tracked and released over 70 samples
+- NPC cosmetic count 12 to 20
+- Autonomous case cycle leaves player inventory and action untouched
+- Inspection palm offsets (m) 0 / 0
+- Finger pad overlap over 12 inspection frames 0.00 mm
+- 20 glass centres framed during first-person inspection
+- Inspection glass to left pad margin 15.97 mm
+- Hand and world diecast length match 0.07682601

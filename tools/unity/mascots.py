@@ -22,7 +22,7 @@ stud=(127,130,131)
 gold=(212,166,42)
 cover=(29,48,113)
 paper=(171,150,114)
-begin(24)
+begin(25)
 
 def loft(profile,color,x=0,y=0,n=28):
     last=None
@@ -217,4 +217,17 @@ for side,base in [(-1,6),(1,12)]:
         v=-.14+i*.025
         beam((-.042,v,.048+i*.005),(.042,v,.048+i*.005),.006,ivory,8)
     finish(base+5,'Canvas sneaker')
+# Open two-row glass case, local origin on the centre of the palm support.
+# Axes here are lateral, depth, height. Export without the costume reflection.
+box(0,.001,0,.174,.002,.037,blue)
+for side in (-1,1):
+    beam((-.087,.009,side*.018),(.087,.009,side*.018),.0014,gold,12)
+    box(0,.005,side*.018,.174,.008,.002,cover)
+    box(side*.086,.006,0,.002,.012,.037,ink)
+    for z in (-.013,.013):
+        oval(side*.086,.012,z,.0014,.0012,.0014,stud,10)
+for i in range(11):
+    box((i-5)*.017,.003,0,.0008,.002,.034,ivory)
+box(0,.003,0,.17,.002,.0008,ivory)
+export(28,'Patrol glass case')
 (repo/'unity/Assets/Valley/Resources/ValleyDemo/Mascots.valleymesh').write_bytes(gzip.compress(bundle,mtime=0))

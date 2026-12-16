@@ -115,6 +115,7 @@ namespace ValleyCamcorder
             foreach(var mesh in parts)
             {
                 int id=int.Parse(mesh.name.Split('-')[1]);
+                if(id==28){caseMesh=mesh;continue;}
                 if(id==(Rabbit?5:18))continue;
                 int parent=id>=20?(id<24?8:14):(id==18?5:id);
                 var item=Node(joints[parent],"Mascot "+id);
@@ -139,6 +140,7 @@ namespace ValleyCamcorder
             visitor=player;
             guide=player ? player.GetComponent<ValleyPlayer>() : null;
             Rabbit=rabbit;
+            refillDelay=rabbit?1.1f:.65f;
             paceScale=speed;
             body.SetPositionAndRotation(home,Quaternion.LookRotation(Rabbit?Vector3.left:Vector3.right));
             skin=body.GetComponent<SkinnedMeshRenderer>();
@@ -188,59 +190,50 @@ namespace ValleyCamcorder
 
         internal Transform RefillVisual {get;private set;}
         float refillPhase;
-        bool refillSeen;
+        Mesh caseMesh;
         Transform[] displayGlass;
-        int startCount;
+        float refillDelay;
+        internal int RefillCycles {get;private set;}
+        internal int CaseCount {get;private set;}=12;
 
         void AnimateRefill(bool request,float dt)
         {
-            if(!request)refillSeen=false;
-            if(InExchange||Swimming||!guide||showing>0||!request){
+            if(!request||InExchange||Swimming||showing>0){
+                if(InExchange)refillDelay=12f;
+                else if(refillPhase>0)refillDelay=1.2f;
                 refillPhase=0;
                 if(RefillVisual)RefillVisual.gameObject.SetActive(false);
                 return;
             }
-            if(!refillSeen){
-                refillSeen=true;
-                refillPhase=.001f;
-                // Copy only the visible meshes. No gameplay components or inventory.
-                startCount=guide.Equipment.Ammo;
+            if(refillPhase==0){
                 if(!RefillVisual)BuildRefill();
+                CaseCount=12;
             }
-            if(refillPhase<=0)return;
             refillPhase=Mathf.Min(1,refillPhase+dt*.65f);
             float Key(int i)=>GestureKey(refillPhase,i);
-            int visible=Mathf.RoundToInt(Mathf.Lerp(startCount,displayGlass.Length,
+            CaseCount=Mathf.RoundToInt(Mathf.Lerp(12,displayGlass.Length,
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.67f,refillPhase))));
             for(int i=0;i<displayGlass.Length;i++)
-                if(displayGlass[i].gameObject.activeSelf!=(i<visible))displayGlass[i].gameObject.SetActive(i<visible);
+                if(displayGlass[i].gameObject.activeSelf!=(i<CaseCount))displayGlass[i].gameObject.SetActive(i<CaseCount);
             joints[6].rotation=Quaternion.AngleAxis(-Key(14),body.right)*joints[6].rotation;
             joints[7].localRotation*=Quaternion.Euler(-Key(15),0,0);
             joints[8].localRotation*=Quaternion.Euler(0,Key(16),0);
             joints[5].rotation=Quaternion.AngleAxis(Key(18),body.right)*joints[5].rotation;
             RefillVisual.gameObject.SetActive(refillPhase>.11f&&refillPhase<.91f);
-            if(refillPhase>=1)refillPhase=0;
+            if(refillPhase>=1){
+                refillPhase=0;
+                RefillCycles++;
+                refillDelay=Rabbit?23:19;
+            }
         }
 
         void BuildRefill()
         {
-            var src=guide.Equipment.Magazine;
             RefillVisual=Node(joints[8],"Patrol glass refill");
-            RefillVisual.localPosition=new Vector3(0,-.062f,.045f);
-            RefillVisual.localRotation=Quaternion.Euler(0,0,90);
-            foreach(var mesh in src.GetComponentsInChildren<MeshFilter>()){
-                if(mesh.name=="Loaded glass marble"||mesh.name=="Marble glass shell")continue;
-                var renderer=mesh.GetComponent<MeshRenderer>();
-                if(!renderer||!renderer.enabled)continue;
-                var part=Node(RefillVisual,mesh.name);
-                var local=Quaternion.Inverse(src.rotation)*(mesh.transform.position-src.position);
-                part.localPosition=local+new Vector3(.011f,.119f,0);
-                part.localRotation=Quaternion.Inverse(src.rotation)*mesh.transform.rotation;
-                part.localScale=mesh.transform.lossyScale;
-                part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh.sharedMesh;
-                part.gameObject.AddComponent<MeshRenderer>().sharedMaterials=renderer.sharedMaterials;
-            }
-            displayGlass=guide.Equipment.PatrolGlass(RefillVisual,new Vector3(.011f,.119f,0));
+            RefillVisual.localPosition=new Vector3(0,-.033f,.0251f);
+            RefillVisual.gameObject.AddComponent<MeshFilter>().sharedMesh=caseMesh;
+            RefillVisual.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
+            displayGlass=guide.Equipment.PatrolGlass(RefillVisual);
         }
 
         internal Transform DisplayCar {get;private set;}
@@ -306,10 +299,11 @@ namespace ValleyCamcorder
             var gear=guide?guide.Equipment:null;
             bool showcase=attentive&&gear!=null&&gear.Selected==1&&gear.Visible&&
                 (gear.Action=="inspect"||gear.LoadingCar)&&(visitor.position-at).sqrMagnitude<16;
-            bool refill=attentive&&gear!=null&&gear.Selected==3&&gear.Visible&&gear.Busy&&
-                (gear.Action.StartsWith("stow")||gear.Action.StartsWith("discard"))&&
-                (visitor.position-at).sqrMagnitude<16;
-            if(showing>0||showcase||refill)restClock=.35f+dt;
+            // The patrol's own clock runs even when the visitor is empty-handed.
+            if(!InExchange&&!Swimming&&!showcase&&showing==0)
+                refillDelay=Mathf.Max(0,refillDelay-dt);
+            bool refill=(refillPhase>0||attentive||restClock>0)&&gear!=null&&caseMesh&&!InExchange&&!Swimming&&!showcase&&showing==0&&refillDelay<=0;
+            if(showing>0||showcase||refill||Response==Greeting.Talking)restClock=.35f+dt;
             var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
             var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
             if(offset.magnitude<.42f)

@@ -728,19 +728,26 @@ namespace ValleyCamcorder
             RifleDoorPad=null;
             RifleServiceWeight=RifleRearGripWeight=0;
             // During inspection the detached prop follows the authored animation.
-            // Translate the presentation together to keep both wrists within reach.
+            // Once detached, each prop can stay within its own wrist reach.
             if(selected==Smg && Action=="inspect")
             {
+                var prop=gear.magazine;
+                var eye=camera.transform;
+                float view=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,.68f,
+                    Mathf.Min(actionTime,action.duration-actionTime)));
+                var center=new Vector3(0,-.51f,0);
+                var anchor=Vector3.Lerp(prop.TransformPoint(center),eye.TransformPoint(new Vector3(-.018f,.029f,.32f)),view);
+                prop.rotation=Quaternion.Slerp(prop.rotation,eye.rotation*Quaternion.Euler(0,0,78)*Quaternion.Euler(0,-90,0),view);
+                prop.position+=anchor-prop.TransformPoint(center);
                 for(int pass=0;pass<8;pass++)
                 {
                     var wristOffset=owner.hands.WeaponRight.GripReachCorrection(camera.transform,MainHand);
-                    if(SupportContact(gear,palm) is ValleyHandContact left && left.Anchored)
-                    {
-                        var other=owner.hands.WeaponLeft.GripReachCorrection(camera.transform,left);
-                        if(other.sqrMagnitude>wristOffset.sqrMagnitude)wristOffset=other;
-                    }
-                    if(wristOffset.sqrMagnitude<.000001f)break;
-                    gear.root.position+=Vector3.ClampMagnitude(wristOffset,.06f);
+                    var leftOffset=SupportContact(gear,palm) is ValleyHandContact left && left.Anchored
+                        ? owner.hands.WeaponLeft.GripReachCorrection(eye,left) : Vector3.zero;
+                    if(Mathf.Max(wristOffset.sqrMagnitude,leftOffset.sqrMagnitude)<.000001f)break;
+                    var step=Vector3.ClampMagnitude(wristOffset,.06f);
+                    gear.root.position+=step;
+                    prop.position+=view*(Vector3.ClampMagnitude(leftOffset,.06f)-step);
                 }
             }
             SupportHand=SupportContact(gear,palm);
@@ -831,8 +838,8 @@ namespace ValleyCamcorder
                 var prop=gear.magazine;
                 float blend=Mathf.SmoothStep(0,1,Mathf.Min(actionTime,action.duration-actionTime)/.45f);
                 var start=ready?grip:authored;
-                return new ValleyHandContact(Vector3.Lerp(start.Point,prop.TransformPoint(new Vector3(-.055f,-.18f,0)),blend),
-                    Quaternion.Slerp(start.Rotation,Quaternion.LookRotation(prop.forward,prop.right),blend),1,true);
+                return new ValleyHandContact(Vector3.Lerp(start.Point,prop.TransformPoint(new Vector3(.015f,-.055f,.076f)),blend),
+                    Quaternion.Slerp(start.Rotation,Quaternion.LookRotation(prop.right,-prop.forward),blend),1,true);
             }
             if(selected==Smg && incoming!=null && actionTime>=PocketTime())
             {
@@ -1059,16 +1066,13 @@ namespace ValleyCamcorder
             node.position+=gear.magazine.forward*((index%2==0?1:-1)*stagger);
         }
 
-        internal Transform[] PatrolGlass(Transform visual,Vector3 center)
+        internal Transform[] PatrolGlass(Transform visual)
         {
-            var tray=Child(visual,"Cosmetic glass");
-            tray.localPosition=center;
-            tray.localScale=Current.magazine.lossyScale;
-            var slots=new Transform[Current.slots.Length];
+            var slots=new Transform[20];
             for(int i=0;i<slots.Length;i++){
                 int id=Assets.Data.marbleIds[i%Assets.Data.marbleIds.Length];
-                slots[i]=Assets.NewPart(id,tray,"Patrol marble");
-                PoseDisplaySlot(Current,slots[i],i,0,0);
+                slots[i]=Assets.NewPart(id,visual,"Patrol marble");
+                slots[i].localPosition=new Vector3((i/2-4.5f)*.017f,(i%2-.5f)*.017f,.0102f);
             }
             return slots;
         }

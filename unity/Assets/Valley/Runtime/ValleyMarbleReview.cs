@@ -98,28 +98,32 @@ namespace ValleyCamcorder
    if(!Require(LoadedShells()==gear.Ammo,"The visible magazine loses exactly the rounds that were fired"))yield break;
    if(!Require(Vector3.Dot(gear.LastLaunch,gear.LastRailHeading)>.999f&&Vector3.Distance(rounds.Last().transform.position,gear.LastMuzzle)>.01f,"Marbles travel out of the actual orange feed rail"))yield break;
    CaptureMagazine("03-partial-magazine.png");
+   player.SetAnimationDemo(false,false);
    var partner30=player.SetAnimationDemo(true,true);
    player.Warp(partner30.Position-Vector3.forward*2.4f,0,0);
    yield return Frames(8,default);
-   var total=gear.Total;player.Step(.02f,new ValleyPlayer.Controls{reload=true});
+   var total=gear.Total;var untouched=gear.Ammo;
    int visibleFrames=0,least=20,most=0;
-   for(int i=0;i<170;i++){
+   for(int i=0;i<350&&partner30.RefillCycles==0;i++){
     yield return Frames(1,default);
     var refill=partner30.RefillVisual;
     if(!refill||!refill.gameObject.activeInHierarchy)continue;
-    if(refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.062f,.045f))>.0001f){
+    if(refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.033f,.0251f))>.0001f){
      Require(false,"Refill socket detached");yield break;
     }
     if(visibleFrames%4==0){
      int seen=refill.GetComponentsInChildren<Transform>().Count(t=>t.name=="Marble glass shell");
      least=Math.Min(least,seen);most=Math.Max(most,seen);
     }
-    if(++visibleFrames==32)CaptureAt("11-refill.png",refill.position+partner30.Figure.forward*.62f-partner30.Figure.right*.4f+Vector3.up*.2f,refill.position,46);
+    if(++visibleFrames==32)CaptureAt("11-refill.png",refill.position+partner30.Figure.forward*.24f-partner30.Figure.right*.18f+Vector3.up*.39f,refill.position,46);
    }
    if(!Require(visibleFrames>=15&&partner30.RefillVisual&&!partner30.RefillVisual.gameObject.activeSelf,$"NPC glass refill tracked and released over {visibleFrames} samples"))yield break;
-   if(!Require(least==20-fired&&most==20,$"NPC cosmetic count {least} to {most}"))yield break;
+   if(!Require(least==12&&most==20,$"NPC cosmetic count {least} to {most}"))yield break;
    player.SetAnimationDemo(false,false);
+   if(!Require(partner30.RefillCycles==1&&gear.Total==total&&gear.Ammo==untouched&&!gear.Busy,"Autonomous case cycle leaves player inventory and action untouched"))yield break;
    player.Warp(road,180,0);
+   player.Step(.02f,new ValleyPlayer.Controls{reload=true});
+   yield return Frames(170,default);
    if(!Require(gear.Ammo==20&&gear.Total==total&&LoadedShells()==20,"Reload inserts a full glass-marble magazine and saves the partial one"))yield break;
    for(int wait=0;gear.Busy&&wait<120;wait++)yield return Frames(1,default);
    if(!Require(!gear.Busy,"Previous motion completed before inspection"))yield break;
@@ -131,13 +135,24 @@ namespace ValleyCamcorder
    var leftGap=Vector3.Distance(player.hands.WeaponLeft.PalmContact,gear.SupportHand.Value.Point);
    var rightGap=Vector3.Distance(player.hands.WeaponRight.PalmContact,gear.MainHand.Point);
    if(!Require(leftGap<.01f&&rightGap<.01f,"Inspection palm offsets (m) "+leftGap+" / "+rightGap))yield break;
-   float padDepth=0;
+   float padDepth=0,glassClearance=float.MaxValue;
+   var shellsInView=gear.Magazine.GetComponentsInChildren<Transform>().Where(t=>t.name=="Marble glass shell").ToArray();
    for(int i=0;i<12;i++){
+    foreach(var shell in shellsInView)
+     for(int finger=0;finger<5;finger++)
+      glassClearance=Mathf.Min(glassClearance,Vector3.Distance(player.hands.WeaponLeft.DigitPad(finger),shell.position)-.008f-.0055f);
     padDepth=Mathf.Max(padDepth,Mathf.Max(player.hands.WeaponLeft.PadOverlap(),player.hands.WeaponRight.PadOverlap()));
     yield return Frames(1,default);
    }
    if(!Require(padDepth<.001f,$"Finger pad overlap over 12 inspection frames {padDepth*1000:F2} mm"))yield break;
-   yield return null;Capture("04-inspection.png");avatar.ThirdPerson=true;yield return null;yield return null;
+   yield return null;
+   var points=gear.Magazine.GetComponentsInChildren<Transform>().Where(t=>t.name=="Marble glass shell")
+    .Select(t=>player.view.WorldToViewportPoint(t.position)).ToArray();
+   Debug.Log("Glass framing "+points.First()+" through "+points.Last());
+   Capture("04-inspection.png");
+   if(!Require(points.Length==20&&points.All(v=>v.z>0&&v.x>.03f&&v.x<.97f&&v.y>.03f&&v.y<.97f),"20 glass centres framed during first-person inspection"))yield break;
+   if(!Require(glassClearance>=0,$"Inspection glass to left pad margin {glassClearance*1000:F2} mm"))yield break;
+   avatar.ThirdPerson=true;yield return null;yield return null;
    CaptureMagazine("05-inspected-glass.png");avatar.ThirdPerson=false;yield return Frames(115,default);
    if(!Require(!gear.Busy,"Inspection reseats the filled magazine"))yield break;
    // Sphere sweep catches an edge that its centre ray passes outside.
@@ -202,6 +217,7 @@ namespace ValleyCamcorder
    player.freezeReplyDelay=.4f;
    player.Warp(npc.Position-Vector3.forward*1.38f,0,0);
    yield return Frames(30,default);
+   Debug.Log("Reply check "+npc.Response+" delta "+(npc.Position-player.transform.position)+" busy "+gear.Busy);
    if(!Require(player.FreezePartner==npc&&player.FrozenByNpc,"NPC reply follows proximity dwell"))yield break;
    yield return Frames(20,default);
    if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Calling&&npc.Answering&&npc.FingerOpening>20,"NPC-led single-hand greeting"))yield break;
@@ -215,6 +231,8 @@ namespace ValleyCamcorder
    for(int wait=0;wait<85&&(!npc.DisplayCar||!npc.DisplayCar.gameObject.activeSelf);wait++)yield return Frames(1,default);
    if(!Require(npc.DisplayCar&&npc.DisplayCar.gameObject.activeSelf,"NPC displays its diecast during inspection"))yield break;
    var toy=npc.DisplayCar;
+   float inHand=toy.TransformVector(Vector3.forward*toy.GetComponent<MeshFilter>().sharedMesh.bounds.size.z).magnitude;
+   if(!Require(Mathf.Abs(inHand-length)<.0001f,"Hand and world diecast length match "+inHand))yield break;
    var hand=toy.parent;
    var socket=toy.localPosition;
    var toyStart=toy.position;
@@ -242,7 +260,9 @@ namespace ValleyCamcorder
   }
   void CaptureMagazine(string name){
    var gear=player.Equipment;var center=gear.Magazine.TransformPoint(new Vector3(0,-.51f,0));
-   var mag=gear.Magazine;CaptureAt(name,center-mag.right*.62f+mag.forward*.20f+mag.up*.05f,center,46);
+   var mag=gear.Magazine;
+   var offset=gear.Action=="inspect"?-mag.right*.175f-mag.forward*.09f-mag.up*.095f:-mag.right*.62f+mag.forward*.20f+mag.up*.05f;
+   CaptureAt(name,center+offset,center,gear.Action=="inspect"?72:46);
   }
   void CaptureProjectile(string name,Vector3 at,float radius)=>CaptureAt(name,at+new Vector3(radius*5,radius*3,-radius*5),at,34);
   void CaptureAt(string name,Vector3 at,Vector3 focus,float fov){
