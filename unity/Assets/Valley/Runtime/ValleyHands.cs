@@ -269,12 +269,24 @@ namespace ValleyCamcorder
                     frame.position=Vector3.Lerp(Vector3.SmoothDamp(frame.position,target,ref damp,.055f,15,dt),target,lockWeight);
                     damp*=1-lockWeight;
                 }
+                // Damping can leave the hand outside the reachable interval on a fast turn.
                 var axis=frame.position-shoulder;
+                if(najinArm&&active){
+                    var dir=axis.sqrMagnitude>1e-8f?axis.normalized:view.forward;
+                    axis=dir*Mathf.Clamp(axis.magnitude,.101f,UpperLength+LowerLength-.003f);
+                    frame.position=shoulder+axis;
+                }
                 var length=Mathf.Clamp(axis.magnitude,.101f,UpperLength+LowerLength-.003f);
                 axis=axis.normalized;
                 var projection=(UpperLength*UpperLength-LowerLength*LowerLength+length*length)/(2*length);
                 var pole=Vector3.ProjectOnPlane(-view.up+view.right*side*.54f,axis).normalized;
                 var elbow=shoulder+axis*projection+pole*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-projection*projection));
+                if(active&&najinArm&&!anchored){
+                    // Limit the free wrist too, before palm contact takes over.
+                    var distal=frame.position-elbow;
+                    var turn=Quaternion.FromToRotation(frame.forward,distal);
+                    frame.rotation=Quaternion.RotateTowards(turn,Quaternion.identity,36)*frame.rotation;
+                }
                 Segment(upper,shoulder,elbow,female ? 1f : .53f);
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);

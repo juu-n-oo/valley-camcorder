@@ -49,16 +49,25 @@ namespace ValleyCamcorder
             get
             {
                 var target=button.position+prop.up*.043f-prop.forward*.027f;
+                // Follow the Blender settle curve even when the lid renderer is hidden.
+                float Phase(float start,float end)=>ValleyGait.CarryLowering(Mathf.InverseLerp(start,end,time));
+                var cover=lid.position-prop.right*.11f;
+                var low=view.transform.TransformPoint(new(-.28f,-.48f,.22f));
+                var plug=connector.position-prop.right*.035f;
                 if(State==Stage.Equipping)
                 {
-                    if(time<.90f&&lid.gameObject.activeSelf)target=lid.position-prop.right*.11f;
-                    else if(time<1.06f)target=view.transform.TransformPoint(new(-.28f,-.48f,.22f));
-                    else if(time<1.63f)target=connector.position-prop.right*.035f;
+                    var path=Vector3.Lerp(cover,low,Phase(.74f,.95f));
+                    path=Vector3.Lerp(path,plug,Phase(.95f,1.36f));
+                    target=Vector3.Lerp(path,target,Phase(1.54f,1.77f));
                 }
-                if(State==Stage.Reload)
-                    target=time<.48f?view.transform.TransformPoint(new(-.29f,-.48f,.22f)):
-                        time<1.44f?payload.position-prop.right*.06f:connector.position-prop.right*.04f;
-                if(State==Stage.Unequip&&time<.78f)target=lid.position-prop.right*.11f;
+                if(State==Stage.Reload){
+                    var path=Vector3.Lerp(target,low,Phase(0,.35f));
+                    path=Vector3.Lerp(path,payload.position-prop.right*.06f,Phase(.48f,.82f));
+                    path=Vector3.Lerp(path,plug,Phase(1.32f,1.60f));
+                    target=Vector3.Lerp(path,target,Phase(1.68f,1.94f));
+                }
+                if(State==Stage.Unequip)
+                    target=Vector3.Lerp(target,cover,Phase(0,.33f)*(1-Phase(.76f,1.02f)));
                 return new(target,Quaternion.LookRotation(prop.forward+prop.right*.15f,prop.up),1,true,
                     (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.position+prop.up*.012f:null);
             }
@@ -317,8 +326,11 @@ namespace ValleyCamcorder
             lid.gameObject.SetActive(lift<.995f);
             lid.localPosition=new(-.24f*lift,-.45f*lift,.50f+.20f*Mathf.Sin(lift*Mathf.PI));
             lid.localRotation=Quaternion.Euler(36*lift,0,14*Mathf.Sin(lift*Mathf.PI));
-            connector.localPosition=ignition?new(0,.154f,-.073f):
-                new(-.085f,.048f+.009f*Mathf.Sin(Time.time*10),-.066f);
+            float plugTravel=ignition?1:0;
+            if(State==Stage.Equipping)plugTravel=ValleyGait.CarryLowering(Mathf.InverseLerp(1.36f,1.50f,time));
+            if(State==Stage.Unequip&&ignition)plugTravel=1-ValleyGait.CarryLowering(Mathf.InverseLerp(.08f,.23f,time));
+            connector.localPosition=Vector3.Lerp(new(-.085f,.048f+.009f*Mathf.Sin(Time.time*10),-.066f),
+                new(0,.154f,-.073f),plugTravel);
             var tether=prop.TransformPoint(new(-.048f,.129f,-.163f));
             var end=connector.InverseTransformPoint(tether);
             for(int i=0;i<lanyard.positionCount;i++)

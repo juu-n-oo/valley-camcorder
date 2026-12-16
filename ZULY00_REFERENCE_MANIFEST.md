@@ -307,3 +307,6 @@ PPT 81~93 중 86~91, 텍스트 31번, 강나진 공식 이동 시트와 [Blender
 
 ### 30 · 31 · 34 강나진 자세와 수중 유리
 PPT 72~93과 97, References/ZULY00-20261214.txt 및 강나진 공식 시트의 소매 끝과 손목 연결을 참고했다. [Blender 유리 BSDF](https://docs.blender.org/manual/en/3.3/render/shader_nodes/shader/glass.html)와 [16mm 색심](https://www.cjvimages.com/glass-gallery)을 대조했다. 굴절과 반사는 실시간 표시용 근사이며 23mm는 게임 모델의 손목 연결부를 검사하기 위한 기준으로 정했다.
+
+### 30·31·34 전환 추적과 수면 경계
+PPT 72~93, 97과 텍스트 30·31·34, 강나진 공식 동작 시트를 기준으로 삼았다. [Blender Motion Paths](https://docs.blender.org/manual/en/latest/animation/motion_paths.html)의 프레임 단위 경로 비교와 [유리구슬 사진](https://www.cjvimages.com/glass-gallery)의 외곽 반사와 내부 색 띠를 참고했다. 5번 소품의 전환 간격과 수면 부근의 반사 감쇠는 게임에서 조정한 값이다.

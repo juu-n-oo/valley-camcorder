@@ -28,7 +28,14 @@ namespace ValleyCamcorder
         {
             player=owner;
             incoming=opponent;IsMarble=marbleRadius>0;CollisionRadius=marbleRadius;
-            if(IsMarble)spin=new Vector3(210,-160,130);
+            if(IsMarble){
+                spin=new Vector3(210,-160,130);
+                glass=transform.Find("Marble glass shell")?.GetComponent<Renderer>();
+                if(glass){
+                    glassProperties=new MaterialPropertyBlock();
+                    UpdateGlass(owner,glass,glassProperties);
+                }
+            }
             at=previous=transform.position;
             velocity=movement;
             startSpeed=movement.magnitude;
@@ -265,10 +272,25 @@ namespace ValleyCamcorder
             }
         }
 
+        Renderer glass;
+        MaterialPropertyBlock glassProperties;
+        internal static void UpdateGlass(ValleyPlayer owner, Renderer shell, MaterialPropertyBlock properties)
+        {
+            float radius=owner.Equipment.Assets.Data.marbleRadius;
+            var map=owner.world.Map;
+            var point=shell.transform.position;
+            // Test the bottom, so the surface can bisect the glass before its centre enters.
+            var wet=map.RiverAbove(point-Vector3.up*(radius+.002f));
+            shell.GetPropertyBlock(properties);
+            properties.SetVector("_GlassWater",new Vector4(wet?map.WaterLevel(point):0,wet?1:0,1,radius));
+            shell.SetPropertyBlock(properties);
+        }
+
         void LateUpdate()
         {
             var alpha=Mathf.Clamp01((Time.time-Time.fixedTime)/Time.fixedDeltaTime);
             transform.position=Vector3.Lerp(previous,at,alpha);
+            if(glass&&player)UpdateGlass(player,glass,glassProperties);
         }
     }
 }

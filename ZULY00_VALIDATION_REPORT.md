@@ -372,3 +372,10 @@ patrolF/result.txt · 4:3, 16:9, 16:10, 21:9, 32:9 화면에서 원점이 이동
 - Najin slot 5 frame 94 arms 2, sleeve skin radius 19.34 mm, wrist end 0.74 mm
 - Slot 5 lowered
 - Slot 5 sidestep 0.85 m jump 1.01 m and recover
+
+### 30·31·34 및 35 회귀 검사 · boundaryD
+- HwayangValley 진입 후 --valley-marble-review 검사 155건 통과. 35번 화면 중심은 오프셋 뷰포트 5종에서 확인했다.
+- 1·2·3·5번 각각 좌우 이동, 점프, 포복, 일어서기 120단계와 양방향 교환 12경로 699단계. 50Hz 기준 총 1,179단계에서 손목의 카메라 기준 최대 연속 변위가 boundaryA 512.1mm에서 84.3mm로 감소했다. 비활성 구간을 가로질러 변위를 계산하지 않았다.
+- Blender 5.3 audit_najin30.py로 52개 팔 표본, surfaces.bin에서 복원한 활성 팔 2,145건을 검사했다. 비활성 팔 213건 제외. 소매와 팔 교차 0건, 손목 연결부 삼각형 최대 반경 18.00mm, 손목 기준점 오차 최대 0.065mm. 모든 렌더 프레임과 손가락 대 소품의 교차를 검사한 것은 아니다.
+- 34도 시야각, 1100×825, 같은 위치의 구슬 유무에 따른 중앙 6×6 영역 평균 절대 명도차. 수면 위 0.2316, 경계 0.2499, 바로 아래 0.0402. 수심 0.65m에서 거리 0.45·1.5·3m 순으로 0.1453, 0.1036, 0.0430. 월드 표시 지름 16mm 유지. 저해상도와 다른 각도에서의 시인성은 별도 검토가 필요하다.
+- _work/revision35/review-boundary.html, boundaryD/Transition30.blend 및 result.txt, triangle-audit.txt. 외관 승인 대기.

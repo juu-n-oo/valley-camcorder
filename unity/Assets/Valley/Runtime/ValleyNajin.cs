@@ -615,6 +615,7 @@ namespace ValleyCamcorder
  {
   Transform[] bones;List<Mesh> owned=new();int u=5,l=6;
   float twistAngle;
+  internal Transform ViewElbow=>bones[l];
   internal static ValleyNajinViewArm Create(Transform parent,float side){
    var arm=new GameObject("Najin continuous contact arm").AddComponent<ValleyNajinViewArm>();arm.transform.SetParent(parent,false);
    arm.u=side<0?3:5;arm.l=arm.u+1;

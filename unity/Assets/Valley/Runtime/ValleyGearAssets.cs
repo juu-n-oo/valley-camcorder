@@ -86,7 +86,7 @@ namespace ValleyCamcorder
 
         readonly Dictionary<int,Mesh> meshes=new();
         readonly Dictionary<int,int> styles=new();
-        readonly Material plastic, glass, cardboard, polished, marbleGlass;
+        readonly Material plastic, glass, cardboard, polished, marbleGlass, worldGlass;
         public readonly Manifest Data;
 
         public ValleyGearAssets(GameObject original)
@@ -131,6 +131,8 @@ namespace ValleyCamcorder
             marbleGlass=new Material(glass){name="Pale aqua spherical glass",renderQueue=2990};
             marbleGlass.SetFloat("_Kind",53);marbleGlass.SetFloat("_Smoothness",.96f);marbleGlass.SetFloat("_Opacity",1);
             marbleGlass.SetFloat("_Cull",(float)CullMode.Back);marbleGlass.SetColor("_BaseColor",Color.white);
+            // River composites at 2992. Keep carried shells on their original layer.
+            worldGlass=new Material(marbleGlass){name="River marble glass",renderQueue=2993};
         }
 
         public static Vector3 Point(float[] data) => new(data[0],data[1],data[2]);
@@ -143,6 +145,8 @@ namespace ValleyCamcorder
             var renderer=node.gameObject.AddComponent<MeshRenderer>();
             renderer.shadowCastingMode=world && styles[index]!=6 ? ShadowCastingMode.On : ShadowCastingMode.Off;
             ChangeMesh(filter,index);
+            if(world&&node.Find("Marble glass shell") is Transform surface)
+                surface.GetComponent<MeshRenderer>().sharedMaterial=worldGlass;
             renderer.sharedMaterial=MaterialFor(styles[index]);
             return node;
         }

@@ -221,6 +221,8 @@ namespace ValleyCamcorder
             {
                 if(flagSelected){pending=-1;return;}
                 Cancel();
+                // Let the outgoing prop finish its normal lowering curve.
+                if(draw>.01f){pending=launchers.Length;return;}
                 pending=-1;draw=0;aim=0;
                 RifleServiceHand=null;RifleDoorPad=null;RifleServiceWeight=RifleRearGripWeight=0;
                 Current.root.gameObject.SetActive(false);
@@ -502,6 +504,11 @@ namespace ValleyCamcorder
             if(pending>=0 && draw<=.01f)
             {
                 Current.root.gameObject.SetActive(false);
+                if(pending==launchers.Length){
+                    pending=-1;draw=aim=kick=0;flagSelected=true;
+                    RifleServiceHand=null;RifleDoorPad=null;RifleServiceWeight=RifleRearGripWeight=0;
+                    return;
+                }
                 selected=pending;
                 pending=-1;
                 kick=0;

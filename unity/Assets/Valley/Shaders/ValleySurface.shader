@@ -2,6 +2,7 @@ Shader "Valley/Weathered Surface"
 {
     Properties
     {
+        [HideInInspector] _GlassWater("Surface Y, wet, override, radius",Vector)=(0,0,0,0)
         [HideInInspector] _SuiteReflection("Vanity glass", 2D) = "black" {}
         [HideInInspector] _PaneSize("Pane half extents", Vector) = (0,0,0,0)
         [HideInInspector] _MirrorCenter("Glass center", Vector) = (0,0,0,0)
@@ -83,6 +84,7 @@ Shader "Valley/Weathered Surface"
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
+                float4 _GlassWater;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
 
@@ -431,7 +433,11 @@ Shader "Valley/Weathered Surface"
                     float3 eyeDir=GetWorldSpaceNormalizeViewDir(p);
                     half edge=pow(1-saturate(dot(n,eyeDir)),5);
                     // Less contrast across a water/glass boundary than an air/glass one.
-                    half submerged=smoothstep(.0,.15,_ValleyImmersion);
+                    float band=clamp(fwidth(p.y),.00065,.002);
+                    half wet=_GlassWater.y*smoothstep(-band,band,_GlassWater.x-p.y);
+                    half submerged=lerp(smoothstep(.0,.15,_ValleyImmersion),wet,_GlassWater.z);
+                    float pixels=_GlassWater.w*_ScreenParams.y*UNITY_MATRIX_P._m11/max(.001,abs(TransformWorldToView(p).z));
+                    half distant=submerged*_GlassWater.z*(1-smoothstep(6,27,pixels));
                     half f0=lerp(.04,.004,submerged);
                     half fresnel=f0+(1-f0)*edge;
                     Light key=GetMainLight(TransformWorldToShadowCoord(p));
@@ -440,14 +446,19 @@ Shader "Valley/Weathered Surface"
                     half3 glint=direct*pow(saturate(dot(reflect(-eyeDir,n),key.direction)),110);
                     float2 screenUV=GetNormalizedScreenSpaceUV(input.positionCS);
                     float2 bend=TransformWorldToViewDir(n).xy*lerp(.0035,.0011,submerged)*(1-edge);
-                    half3 transmitted=SampleSceneColor(saturate(screenUV-bend));
+                    half3 transmitted=SampleSceneColor(saturate(screenUV-bend*(1-.85*distant)));
                     // Keep the coloured core legible. Highlights follow the scene light.
                     half back=pow(saturate(dot(-eyeDir,key.direction)),4);
                     half rimLight=back*smoothstep(.25,.9,1-saturate(dot(n,eyeDir)));
+                    glint*=1-.65*distant;
                     half waterEdge=submerged*smoothstep(.35,.92,1-saturate(dot(n,eyeDir)));
-                    alpha*=saturate(.16*waterEdge+lerp(.145,.10,submerged)+.61*fresnel+.15*rimLight+.24*saturate(dot(glint,half3(.21,.72,.07))));
+                    alpha*=saturate(.105*distant+.16*waterEdge+lerp(.145,.10,submerged)+.61*fresnel+.15*rimLight+.24*saturate(dot(glint,half3(.21,.72,.07))));
                     rough=.965;
                     albedo*=half3(.19,.32,.29);
+                    // Suppress glass seen across the water plane as the optical path grows.
+                    float side=(_WorldSpaceCameraPos.y-_GlassWater.x)*(p.y-_GlassWater.x);
+                    float path=abs(p.y-_GlassWater.x)/max(.12,abs(eyeDir.y));
+                    if(_GlassWater.y>.5 && side<0)alpha*=.52*exp(-path*12);
                     emissions=transmitted*half3(.68,.90,.84)*(1-fresnel)+sky*fresnel+min(glint,3)*lerp(.46,.18,submerged)
                         +min(direct,2)*rimLight*half3(.23,.36,.32)
                         +waterEdge*half3(.09,.20,.18)*saturate(.25+n.y);
@@ -589,6 +600,7 @@ Shader "Valley/Weathered Surface"
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
+                float4 _GlassWater;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
             float3 _LightDirection, _LightPosition;
@@ -651,6 +663,7 @@ Shader "Valley/Weathered Surface"
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
+                float4 _GlassWater;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
             struct DepthAttributes

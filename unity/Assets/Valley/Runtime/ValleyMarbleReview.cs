@@ -54,6 +54,34 @@ namespace ValleyCamcorder
    }
    Surface(skin);Surface(sleeve);Surface(hand);
   }
+  // Save topology once per mesh. Only bone transforms change on successive ticks.
+  readonly Dictionary<Mesh,int> recorded=new();
+  void RecordSurface(BinaryWriter stream,SkinnedMeshRenderer skin,Vector3 origin){
+   var mesh=skin.sharedMesh;
+   bool first=!recorded.TryGetValue(mesh,out int id);
+   if(first)recorded.Add(mesh,id=recorded.Count);
+   stream.Write(id);
+   if(first){
+    var vertices=mesh.vertices;
+    var weights=mesh.boneWeights;
+    var triangles=mesh.triangles;
+    stream.Write(vertices.Length);stream.Write(triangles.Length);
+    foreach(var v in vertices){stream.Write(v.x);stream.Write(v.y);stream.Write(v.z);}
+    foreach(var w in weights){
+     stream.Write(w.boneIndex0);stream.Write(w.boneIndex1);stream.Write(w.boneIndex2);stream.Write(w.boneIndex3);
+     stream.Write(w.weight0);stream.Write(w.weight1);stream.Write(w.weight2);stream.Write(w.weight3);
+    }
+    foreach(int i in triangles)stream.Write(i);
+   }
+   var bones=skin.bones;
+   var bind=mesh.bindposes;
+   stream.Write(bind.Length);
+   for(int i=0;i<bind.Length;i++){
+    var m=bones[i].localToWorldMatrix*bind[i];
+    m.m03-=origin.x;m.m13-=origin.y;m.m23-=origin.z;
+    for(int j=0;j<3;j++)for(int k=0;k<4;k++)stream.Write(m[j,k]);
+   }
+  }
   bool CheckArms(string tag){
    int arms=0,inside=0,distal=0;
    float width=0,extension=-1;
@@ -311,7 +339,32 @@ namespace ValleyCamcorder
       Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag run {runPeak:F3}, crawl {crawlPeak:F3}, peak step {stepPeak:F3} degrees, returned to rest"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(120,default);
    player.Warp(road,180,0);
-   foreach(int heldSlot in new[]{1,3,5}){
+   var samples=new System.Text.StringBuilder();
+   using var stream=new BinaryWriter(File.Create(Path.Combine(folder,"surfaces.bin")));
+   void Sample(int from,int to,int tick){
+    foreach(bool left in new[]{true,false}){
+     var chain=left?player.hands.CurrentLeft:player.hands.CurrentRight;
+     var arm=chain.najinArm;
+     if(!arm||!arm.isActiveAndEnabled){
+      samples.AppendLine($"{from},{to},{tick},{(left?0:1)},0");
+      continue;
+     }
+     var elbow=arm.ViewElbow;
+     Vector3 Bind(int i)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[i].at);
+     var axis=elbow.rotation*(2*(Bind(left?23:24)-Bind(left?4:6)));
+     var wrist=elbow.position+axis;
+     stream.Write(from);stream.Write(to);stream.Write(tick);stream.Write(left?0:1);
+     string side=left?"left":"right";
+     RecordSurface(stream,arm.transform.Find("Najin arm_"+side).GetComponentInChildren<SkinnedMeshRenderer>(),wrist);
+     RecordSurface(stream,arm.transform.Find("Najin sleeve_"+side).GetComponentInChildren<SkinnedMeshRenderer>(),wrist);
+     RecordSurface(stream,chain.frame.GetComponentInChildren<SkinnedMeshRenderer>(),wrist);
+     var error=Vector3.Distance(wrist,chain.frame.position);
+     var bend=Vector3.Angle(axis,chain.frame.forward);
+     var pos=player.view.transform.InverseTransformPoint(chain.frame.position);
+     samples.AppendLine(FormattableString.Invariant($"{from},{to},{tick},{(left?0:1)},1,{error:R},{bend:R},{pos.x:R},{pos.y:R},{pos.z:R}"));
+    }
+   }
+   foreach(int heldSlot in new[]{1,2,3,5}){
     player.Warp(road,180,0);
     player.Step(.02f,new ValleyPlayer.Controls{slot=heldSlot});
     yield return Frames(135,default);
@@ -322,6 +375,7 @@ namespace ValleyCamcorder
      var offset=tick<18?Vector2.left:tick<36?Vector2.right:Vector2.zero;
      yield return Frames(1,new ValleyPlayer.Controls{move=offset,jump=tick==38,jumpHeld=tick>=38&&tick<44,
       look=tick<18?new Vector2(.25f,0):tick<36?new Vector2(-.25f,0):Vector2.zero,z=tick==77||tick==103});
+     Sample(heldSlot,heldSlot,tick);
      if(tick<36)sideTravel=Mathf.Max(sideTravel,Vector3.ProjectOnPlane(player.transform.position-initialPosition,Vector3.up).magnitude);
      if(tick>=38)rise=Mathf.Max(rise,player.transform.position.y-initialPosition.y);
      if(tick==16||tick==53||tick==94){
@@ -332,6 +386,24 @@ namespace ValleyCamcorder
     }
     if(!Require(!player.Prone&&gear.Visible&&sideTravel>.15f&&rise>.08f,$"Slot {heldSlot} sidestep {sideTravel:F2} m jump {rise:F2} m and recover"))yield break;
    }
+   int previousSlot=5;
+   foreach(int next in new[]{1,2,3,5,2,1,3,2,5,3,1,5}){
+    int ready=0,count=0;
+    for(;count<170&&ready<10;count++){
+     player.Step(.02f,new ValleyPlayer.Controls{slot=count==0?next:0});
+     yield return new WaitForFixedUpdate();
+     Sample(previousSlot,next,count);
+     if(count==(next==5?61:previousSlot==5?39:next==2?3:15)){
+      if(!CheckArms($"switch {previousSlot} to {next}"))yield break;
+      Capture($"19-{previousSlot}-{next}.png");
+     }
+     ready=gear.Selected==next&&gear.Visible&&gear.Draw>.99f&&!gear.Busy?ready+1:0;
+    }
+    if(!Require(ready==10,$"Transition {previousSlot} to {next} settled in {count} steps"))yield break;
+    previousSlot=next;
+   }
+   stream.Close();
+   File.WriteAllText(Path.Combine(folder,"motion.csv"),samples.ToString());
    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(130,default);
    player.Warp(road,180,0);
    var npc=player.SetAnimationDemo(true,true);
@@ -438,12 +510,32 @@ namespace ValleyCamcorder
      probe.transform.rotation=marble.rotation;
      var origin=patch.position;
      float surface=map.WaterLevel(origin);
+     var waterShell=probe.transform.Find("Marble glass shell").GetComponent<Renderer>();
+     if(!Require(waterShell.sharedMaterial.renderQueue==2993,"World glass draws after river"))return false;
+     var properties=new MaterialPropertyBlock();
      foreach(float depth in new[]{.3f,1.2f}){
       var point=new Vector3(origin.x,surface-depth,origin.z);
       probe.transform.position=point;
+      ValleyToyCar.UpdateGlass(player,waterShell,properties);
       Shader.SetGlobalFloat("_ValleyImmersion",depth-radius*3);
       CaptureProjectile(depth<1?"13-shallow.png":"13-deep.png",point,radius);
       if(!Require(centreLight>.005f&&centreLight<.98f,$"River glass {depth:F1} m centre {centreLight:F4}"))return false;
+     }
+     foreach(var (id,depth,range) in new[]{("air",-2*radius,.085f),("line",0f,.085f),("below",2*radius,.085f),
+        ("near",.65f,.45f),("middle",.65f,1.5f),("far",.65f,3f)}){
+      var point=new Vector3(origin.x,surface-depth,origin.z);
+      var eye=point-Vector3.forward*range;
+      if(range<.1f)eye.y=surface+.032f;
+      probe.transform.position=point;
+      ValleyToyCar.UpdateGlass(player,waterShell,properties);
+      Shader.SetGlobalFloat("_ValleyImmersion",Mathf.Max(0,surface-eye.y));
+      probe.SetActive(false);
+      CaptureAt($"18-{id}-empty.png",eye,point,34);
+      var background=centrePixels;
+      probe.SetActive(true);
+      CaptureAt($"18-{id}.png",eye,point,34);
+      float contrast=centrePixels.Zip(background,(a,b)=>Mathf.Abs(a.grayscale-b.grayscale)).Average();
+      if(!Require(contrast>.002f,$"Water {id} centre difference {contrast:F4}"))return false;
      }
     }finally{probe.SetActive(false);Destroy(probe);Shader.SetGlobalFloat("_ValleyImmersion",saved);}
     return true;
@@ -461,12 +553,14 @@ namespace ValleyCamcorder
    view.transform.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at));view.fieldOfView=fov;view.nearClipPlane=.003f;
    player.view=view;try{Capture(name);}finally{player.view=original;Destroy(go);}
   }
+  Color[] centrePixels;
   void Capture(string name){
    var view=player.view;var previous=RenderTexture.active;var rect=view.rect;
    var target=RenderTexture.GetTemporary(1100,825,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
    var pixels=new Texture2D(1100,825,TextureFormat.RGBA32,false);
    try{view.rect=new Rect(0,0,1,1);RenderPipeline.SubmitRenderRequest(view,new RenderPipeline.StandardRequest{destination=target});
     RenderTexture.active=target;pixels.ReadPixels(new Rect(0,0,1100,825),0,0);pixels.Apply();
+    if(name.StartsWith("18-"))centrePixels=pixels.GetPixels(547,409,6,6);
     if(name.StartsWith("13-")){
      var patch=pixels.GetPixels(522,384,56,56);
      centreLight=patch.Average(c=>c.grayscale);
