@@ -281,3 +281,6 @@ PPT 70~71쪽과 [한국민족문화대백과사전](https://encykorea.aks.ac.kr/
 
 ## 30·32 손가락과 응답 동작
 PPT 72~80, 94~95쪽. [Blender 회전 제한](https://docs.blender.org/UATEST/manual/en/dev/animation/constraints/transform/limit_rotation.html)을 참고했다. 두 마스코트는 비접촉 동작을 사용한다.
+
+## 33·34 장난감 표면
+PPT 96~97 및 [다카라토미 제품 사진](https://www.takaratomy.co.jp/products/tomica/tomicabrand/premium/premium-04-202201/)을 참고했다. 보닛과 창 분할, 투톤 배색을 대조했다. 구슬의 색 심은 PPT 사진을 기준으로 굴곡을 추정했다.

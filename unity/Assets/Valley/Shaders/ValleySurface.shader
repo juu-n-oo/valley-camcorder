@@ -433,10 +433,11 @@ Shader "Valley/Weathered Surface"
                     float2 screenUV=GetNormalizedScreenSpaceUV(input.positionCS);
                     float3 transmitted=SampleSceneColor(saturate(screenUV-viewNormal.xy*.006));
                     float highlight=pow(saturate(dot(viewNormal,normalize(float3(-.43,.61,.67)))),61);
-                    alpha*=.19+rim*.57+highlight*.22;
+                    float secondary=pow(saturate(dot(viewNormal,normalize(float3(.57,-.51,.68)))),94);
+                    alpha*=saturate(.23+rim*.55+highlight*.38+secondary*.23);
                     rough=.97;
                     albedo*=half3(.52,.92,.83);
-                    emissions=transmitted*half3(.42,.76,.67)+rim*half3(.17,.39,.36)+highlight*.83;
+                    emissions=transmitted*half3(.42,.76,.67)+rim*half3(.17,.39,.36)+highlight*.95+secondary*half3(.36,.53,.48);
                 }
                 else if (_Kind==84)
                 {

@@ -38,6 +38,26 @@ def car(idx,paint):
         else:face(row[::-1],rubber)
         last=row
     face(last,chrome)
+    # The hood is painted metal, separate from the dark windshield.
+    face([(-13.64,20.15,5.29),(13.64,20.15,5.29),(13.64,33,5.29),
+          (12.5,34.84,5.29),(-12.5,34.84,5.29),(-13.64,33,5.29)],chrome)
+    for rib in (-6,-3,0,3,6):
+        beam((rib,-27,15.5),(rib,5,15.5),.19,bright,6)
+    for s in (-1,1):
+        beam((s*12.4,19.94,5.57),(s*12.4,33.67,5.48),.25,bright,6)
+        beam((s*13.92,19.98,5.43),(s*12.58,11.08,14.1),.53,chrome,8)
+        beam((s*10,19.41,6.03),(s*.7,19.14,6.28),.22,rubber,7)
+        for y in (-25,-10,3):
+            beam((s*10,y,15.52),(s*10,y,16),.62,rubber,8)
+        for y in (-17.2,-2.1):
+            beam((s*15.08,y,4.02),(s*15.54,y,.96),.14,rubber,5)
+        box(s*15.57,0,-.43,.23,58,.41,bright)
+        box(s*15.49,0,-1.08,.26,58,.33,paint)
+        for y in (-23,23):
+            for j in range(28):
+                a=j*tau/28
+                beam((s*14.2,y+6.88*cos(a),-6.5+6.88*sin(a)),
+                     (s*16.1,y+6.88*cos(a+.055),-6.5+6.88*sin(a+.055)),.12,(39,38,38),5)
     for s in (-1,1):
         for y in (-23,23):
             beam((s*12,y,-6.5),(s*16.3,y,-6.5),6.9,rubber,28)
@@ -79,9 +99,9 @@ def marble(idx):
         prev=None
         for j in range(25):
             t=j/24
-            a=k*tau/4+t*2.12
+            a=k*tau/4+t*(1.80+.137*idx)+.13*sin(5*t+idx)
             z=(2*t-1)*.00718
-            w=.00538*sqrt(max(.016,1-(t*2-1)**2))
+            w=(.00523+.00043*sin(7*t+1.2*k+idx))*sqrt(max(.016,1-(t*2-1)**2))
             ring=[]
             for u,v in ((.08,-.055),(.82,-.093),(1,0),(.84,.112),(.08,.057)):
                 ring.append((w*(u*cos(a)-v*sin(a)),w*(u*sin(a)+v*cos(a)),z))
