@@ -28,7 +28,7 @@ namespace ValleyCamcorder
         readonly List<GameObject> projectiles=new();
         MeshFilter[] parts;
         float time,kick,draw,aim,nextScuff;
-        float lastStride;
+        float lastStride,carryAmount;
         bool fine,loaded=true,show,ignition;
         int reserve=4,shots;
         internal Stage State {get;private set;}
@@ -288,6 +288,8 @@ namespace ValleyCamcorder
             draw=Mathf.MoveTowards(draw,State==Stage.Holstered?0:State==Stage.Unequip&&time>.82f?0:1,dt*5);
             aim=Mathf.MoveTowards(aim,fine&&show?1:0,dt*5);
             kick=Mathf.MoveTowards(kick,0,dt*3.5f);
+            float travel=Mathf.Clamp01(player.LauncherTravelSpeed/1.65f);
+            carryAmount=Mathf.MoveTowards(carryAmount,wanted?travel:0,dt*4.8f);
             lastStride=stride;
             Render(stride);
             if(kick>.01f)view.transform.localRotation*=Quaternion.Euler(-kick*3.5f,
@@ -299,8 +301,13 @@ namespace ValleyCamcorder
             prop.gameObject.SetActive(State!=Stage.Holstered);
             var hold=State==Stage.Reload?Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/1.95f)):0;
             var dip=State==Stage.Reload?Mathf.Sin(time*4.8f)*hold:0;
-            prop.localPosition=new Vector3(.195f,-.18f-(1-draw)*.60f+Mathf.Sin(stride)*.003f*(1-aim),.46f-kick*.075f)/rigScale;
-            prop.localRotation=Quaternion.Euler(14*dip-kick*11,4*(1-aim),-8*hold);
+            float phase=stride/(2*Mathf.PI);
+            float weight=carryAmount*draw*(1-aim)*(1-hold)*(player.Prone?.32f:1);
+            var walk=Vector3.Lerp(ValleyGait.At(0,phase),ValleyGait.At(1,phase),
+                Mathf.InverseLerp(2,5,player.LauncherTravelSpeed));
+            var bob=new Vector3(walk.y*.008f,walk.z*.009f,walk.x*.005f);
+            prop.localPosition=(new Vector3(.195f,-.18f-(1-draw)*.60f,.46f-kick*.075f)+bob*weight)/rigScale;
+            prop.localRotation=Quaternion.Euler(14*dip-kick*11,4*(1-aim),-8*hold)*Quaternion.Euler(ValleyGait.Carry(phase)*weight);
             var opening=State==Stage.Equipping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,.84f,time)):1;
             var closing=State==Stage.Unequip?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.78f,time)):0;
             var lift=State==Stage.Unequip?1-closing:opening;

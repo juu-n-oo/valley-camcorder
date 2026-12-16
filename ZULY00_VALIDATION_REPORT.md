@@ -287,3 +287,6 @@ HwayangValley · _work/revision35/gripC/result.txt · 30개 통과. 30/60/120 Hz
 
 ## 지면 반사 대칭 제거
 Gravel과 ForestFloor의 양축 Mirror를 Repeat로 바꾸고 맵 재생성 설정도 변경했다. riverG와 riverI의 15-soil, 15-court 같은 위치에서 중앙의 네 갈래 명암 반복이 사라졌다. HwayangValley 통합 490개 통과, 환경 검사 지적 0건. 전체 맵 수동 검토는 남아 있다.
+
+## 31 깃발 소품
+gripD/result.txt · 32개 통과. 보행 35틱 중 최대 0.92도, 정지 40틱 후 기준 각도와 차이 0.06도 이내. 손가락과 소품 표면 사이 간격은 별도 확인이 필요하다.

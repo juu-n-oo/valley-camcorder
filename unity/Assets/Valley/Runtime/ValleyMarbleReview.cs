@@ -116,6 +116,18 @@ namespace ValleyCamcorder
    if(!Require(gear.Aim>.8f,"View transition completes"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{aim=true});yield return Frames(30,new ValleyPlayer.Controls{move=Vector2.up});
    Capture("08-walk.png");
+   player.Step(.02f,new ValleyPlayer.Controls{slot=5});yield return Frames(110,default);
+   if(!Require(gear.FlagSelected&&gear.Visible,"Flag case visible for carry review"))yield break;
+   var rest=gear.WeaponRoot.localRotation;
+   float swing=0;
+   for(int tick=0;tick<35;tick++){
+    yield return Frames(1,new ValleyPlayer.Controls{move=Vector2.up});
+    swing=Mathf.Max(swing,Quaternion.Angle(rest,gear.WeaponRoot.localRotation));
+   }
+   Capture("08-flag-walk.png");
+   yield return Frames(40,default);
+   if(!Require(swing>.15f&&swing<2&&Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag walk peak {swing:F2} degrees and return to rest"))yield break;
+   player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(120,default);
    player.Warp(road,180,0);
    var npc=player.SetAnimationDemo(true,true);
    if(!Require(npc!=null,"Practice partner present"))yield break;
