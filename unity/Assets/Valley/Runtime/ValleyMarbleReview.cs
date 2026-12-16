@@ -87,6 +87,12 @@ namespace ValleyCamcorder
    var leftGap=Vector3.Distance(player.hands.WeaponLeft.PalmContact,gear.SupportHand.Value.Point);
    var rightGap=Vector3.Distance(player.hands.WeaponRight.PalmContact,gear.MainHand.Point);
    if(!Require(leftGap<.01f&&rightGap<.01f,"Inspection palm offsets (m) "+leftGap+" / "+rightGap))yield break;
+   float padDepth=0;
+   for(int i=0;i<12;i++){
+    padDepth=Mathf.Max(padDepth,Mathf.Max(player.hands.WeaponLeft.PadOverlap(),player.hands.WeaponRight.PadOverlap()));
+    yield return Frames(1,default);
+   }
+   if(!Require(padDepth<.001f,$"Finger pad overlap over 12 inspection frames {padDepth*1000:F2} mm"))yield break;
    yield return null;Capture("04-inspection.png");avatar.ThirdPerson=true;yield return null;yield return null;
    CaptureMagazine("05-inspected-glass.png");avatar.ThirdPerson=false;yield return Frames(115,default);
    if(!Require(!gear.Busy,"Inspection reseats the filled magazine"))yield break;
@@ -134,6 +140,7 @@ namespace ValleyCamcorder
    player.Warp(npc.Position-Vector3.forward*1.35f,0,0);
    yield return Frames(5,default);
    avatar.ThirdPerson=true;
+   if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Talking,"Proximity greeting before exchange"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{freeze=true});
    if(!Require(player.FreezePartner==npc&&!player.FrozenByNpc,"Dedicated interaction begins"))yield break;
    var pos=player.transform.position;var partner=npc.Position;
@@ -142,6 +149,7 @@ namespace ValleyCamcorder
    var focus=(pos+partner)*.5f+Vector3.up*.98f;
    yield return null;
    if(!Require(Vector3.Dot(npc.Figure.forward,(pos-partner).normalized)>.85f,"Partner turns toward player"))yield break;
+   if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Yielding&&npc.DigitCount==8&&npc.FingerOpening>20&&!npc.Answering,"Both-palm reaction on articulated patrol hands"))yield break;
    CaptureAt("09-freeze.png",focus+Vector3.right*3,focus,45);
    yield return Frames(40,default);
    player.Step(.02f,new ValleyPlayer.Controls{freeze=true});
@@ -151,8 +159,12 @@ namespace ValleyCamcorder
    player.Warp(npc.Position-Vector3.forward*1.38f,0,0);
    yield return Frames(30,default);
    if(!Require(player.FreezePartner==npc&&player.FrozenByNpc,"NPC reply follows proximity dwell"))yield break;
+   yield return Frames(20,default);
+   if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Calling&&npc.Answering&&npc.FingerOpening>20,"NPC-led single-hand greeting"))yield break;
+   focus=npc.Position+Vector3.up*1.27f;
+   CaptureAt("09-reply.png",focus+npc.Figure.forward*1.05f+npc.Figure.right*1.62f,focus,55);
    player.Warp(road,180,0);
-   if(!Require(!npc.InExchange&&!player.FreezePartner,"Warp cancels both roles"))yield break;
+   if(!Require(!npc.InExchange&&!player.FreezePartner&&npc.Response==ValleyCharacterDemo.Greeting.Patrol,"Warp cancels both roles"))yield break;
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live marble assertions\n"+string.Join("\n",passed));Exit(0);
   }
   void CaptureMagazine(string name){

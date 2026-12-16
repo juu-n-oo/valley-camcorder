@@ -105,6 +105,10 @@ namespace ValleyCamcorder
             if(runtimeSkin)Destroy(runtimeSkin);
         }
 
+        readonly Transform[] patrolDigits=new Transform[8];
+        internal int DigitCount {get; private set;}
+        internal float FingerOpening {get; private set;}
+
         void FitCostume()
         {
             var parts=Resources.LoadAll<Mesh>("ValleyDemo/Mascots");
@@ -112,10 +116,16 @@ namespace ValleyCamcorder
             {
                 int id=int.Parse(mesh.name.Split('-')[1]);
                 if(id==(Rabbit?5:18))continue;
-                var item=Node(joints[id==18?5:id],"Mascot "+id);
+                int parent=id>=20?(id<24?8:14):(id==18?5:id);
+                var item=Node(joints[parent],"Mascot "+id);
+                if(id>=20){
+                    patrolDigits[id-20]=item;
+                    item.localPosition=Vector3.down*.078f;
+                    DigitCount++;
+                }
                 item.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
-                CostumeParts++;
+                if(id<20)CostumeParts++;
             }
             skin.enabled=CostumeParts!=15;
         }
@@ -156,6 +166,8 @@ namespace ValleyCamcorder
         }
 
         static readonly float[] AvoidanceAngles={0,38,-38,75,-75};
+        internal enum Greeting { Patrol, Talking, Calling, Yielding }
+        internal Greeting Response {get;set;}
         internal bool InExchange,Answering;
         internal float ExchangePhase;
         static float[] freezeTracks;
@@ -174,11 +186,20 @@ namespace ValleyCamcorder
             }
             float sample=40*ExchangePhase;
             int k=Mathf.Min(39,(int)sample);
-            float At(int i)=>Mathf.Lerp(freezeTracks[4*k+i],freezeTracks[4*k+4+i],sample-k);
+            float At(int i)=>Mathf.Lerp(freezeTracks[10*k+i],freezeTracks[10*k+10+i],sample-k);
             joints[3].rotation=Quaternion.AngleAxis(At(0),body.right)*joints[3].rotation;
-            joints[5].rotation=Quaternion.AngleAxis(At(1),body.right)*joints[5].rotation;
-            joints[12].rotation=Quaternion.AngleAxis(At(2)+At(3),body.forward)*joints[12].rotation;
-            if(!Answering)joints[6].rotation=Quaternion.AngleAxis(-At(2),body.forward)*joints[6].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(At(Answering?9:1),body.right)*joints[5].rotation;
+            // When initiating, raise one hand. When tagged, show both palms.
+            FingerOpening=At(6);
+            for(int side=-1;side<=1;side+=2){
+                if(Answering&&side<0)continue;
+                int arm=side<0?6:12;
+                float lift=Answering?At(7):At(2);
+                joints[arm].rotation=Quaternion.AngleAxis(side*lift,body.forward)*joints[arm].rotation;
+                joints[arm+1].rotation=Quaternion.AngleAxis(side*At(Answering?8:4),body.forward)*
+                    Quaternion.AngleAxis(-At(3)*.35f,body.right)*joints[arm+1].rotation;
+                joints[arm+2].localRotation*=Quaternion.Euler(0,side*At(5),side*At(3)*.42f);
+            }
         }
 
         internal void AdvancePatrol(float dt)
@@ -247,7 +268,16 @@ namespace ValleyCamcorder
                 joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
+            FingerOpening=0;
             if(InExchange && visitor)Exchange(dt);
+            else if(Response==Greeting.Talking)
+                joints[5].localRotation*=Quaternion.Euler(4*Mathf.Sin(Time.time*7),0,3);
+            for(int i=0;i<patrolDigits.Length;i++){
+                if(!patrolDigits[i])continue;
+                float opening=Answering&&InExchange&&i<4?0:FingerOpening;
+                float curl=(27+3*(i%4))*(1-opening/27f);
+                patrolDigits[i].localRotation=Quaternion.Euler(-curl,0,0);
+            }
             Swim(dt);
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));

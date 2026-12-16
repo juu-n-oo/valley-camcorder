@@ -278,3 +278,6 @@ PPT 70~71, [괴산군 화양구곡](https://www.goesan.go.kr/tour/selectTourInfo
 
 ## 29 사면 지류
 PPT 70~71쪽과 [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0075005), [괴산군 관광 안내](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)를 대조했다. 지류 좌표는 자료에 없어 게임 강변 단면 482개를 조사해 선택했다. 첫 배치는 야영장과 겹쳐 제외했다.
+
+## 30·32 손가락과 응답 동작
+PPT 72~80, 94~95쪽. [Blender 회전 제한](https://docs.blender.org/UATEST/manual/en/dev/animation/constraints/transform/limit_rotation.html)을 참고했다. 두 마스코트는 비접촉 동작을 사용한다.

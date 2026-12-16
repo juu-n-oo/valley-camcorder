@@ -296,7 +296,7 @@ namespace ValleyCamcorder
             FindTarget();
             BicyclePrompt();
             if(life<freezeNoticeUntil)Prompt=freezeNotice;
-            else if(freezeCandidate)Prompt="Q  FREEZE";
+            else if(freezeCandidate)Prompt=freezeCandidate.Rabbit?"토끼  ·  같이 놀자!   [Q] 얼음":"곰  ·  준비됐어?   [Q] 얼음";
             if(!Swimming && input.slot>0 && Equipment.Action!="inspect")
             {
                 if(held && BeginPlacement()) {pendingSlot=input.slot; drawAfterPlacement=true;}
@@ -677,8 +677,15 @@ namespace ValleyCamcorder
 
         void EndFreeze()
         {
+            if(freezeCandidate)freezeCandidate.Response=ValleyCharacterDemo.Greeting.Patrol;
+            freezeCandidate=null;
             if(!playingFreeze)return;
-            if(FreezePartner)FreezePartner.InExchange=false;
+            if(FreezePartner){
+                FreezePartner.InExchange=false;
+                FreezePartner.Answering=false;
+                FreezePartner.ExchangePhase=0;
+                FreezePartner.Response=ValleyCharacterDemo.Greeting.Patrol;
+            }
             FreezePartner=freezeCandidate=null;
             playingFreeze=false;
             freezeReady=life+freezeCooldown;
@@ -690,6 +697,7 @@ namespace ValleyCamcorder
             if(!playingFreeze)
             {
                 var previous=freezeCandidate;
+                if(previous)previous.Response=ValleyCharacterDemo.Greeting.Patrol;
                 freezeCandidate=null;
                 if(!managingPractice||life<freezeReady||!InRange||Swimming||Prone||held||seated||
                    !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy||Resupply.Busy)return false;
@@ -709,9 +717,11 @@ namespace ValleyCamcorder
                 }
                 if(!freezeCandidate)return false;
                 if(previous!=freezeCandidate)freezeSince=life;
+                freezeCandidate.Response=ValleyCharacterDemo.Greeting.Talking;
                 if(!pressed&&(!allowFreezeReply||life-freezeSince<freezeReplyDelay))return false;
                 FrozenByNpc=!pressed;
                 FreezePartner=freezeCandidate;
+                FreezePartner.Response=FrozenByNpc?ValleyCharacterDemo.Greeting.Calling:ValleyCharacterDemo.Greeting.Yielding;
                 FreezePartner.InExchange=playingFreeze=true;
                 freezeStart=life;
                 restoreToy=toyDrawn;
@@ -736,7 +746,7 @@ namespace ValleyCamcorder
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             other.ExchangePhase=progress;
             other.Answering=FrozenByNpc;
-            Prompt=FrozenByNpc?"FROZEN":"FREEZE!";
+            Prompt=FrozenByNpc?"얼음!  ·  잠깐 멈춰!":"알았어, 내가 졌어!";
             Equipment.Advance(dt,false,false,false,false,0,0,gait);
             Animate(dt,default);
             if(progress>=1)

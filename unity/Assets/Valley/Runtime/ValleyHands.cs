@@ -382,6 +382,49 @@ namespace ValleyCamcorder
                 frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);if(viewArm)viewArm.gameObject.SetActive(active);if(najinArm)najinArm.gameObject.SetActive(active);if(!active)ContactActive=false;
             }
             internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
+            // Distal pads have finite width even when two IK targets coincide.
+            // Preserve the index and opposed thumb. Spread the other fingers
+            // from their knuckles, without stretching their phalanges.
+            internal float PadOverlap()
+            {
+                float depth=0;
+                for(int i=0;i<4;i++)for(int j=i+1;j<4;j++)
+                    if(digits[i]!=null&&digits[j]!=null)
+                        depth=Mathf.Max(depth,.011f-Vector3.Distance(digits[i].Pad,digits[j].Pad));
+                return depth;
+            }
+
+            internal void SeparatePads()
+            {
+                for(int step=0;step<8;step++){
+                    bool changed=false;
+                    for(int i=1;i<4;i++){
+                        var d=digits[i];
+                        if(d==null)continue;
+                        var root=d.bones[0];
+                        for(int j=0;j<i;j++){
+                            var neighbor=digits[j];
+                            if(neighbor==null)continue;
+                            var from=d.Pad;
+                            var delta=from-neighbor.Pad;
+                            if(delta.sqrMagnitude>=.011f*.011f)continue;
+                            var spread=(root.position-neighbor.bones[0].position).normalized;
+                            var direction=delta.sqrMagnitude<1e-8f?spread:delta.normalized;
+                            var goal=neighbor.Pad+direction*.0113f;
+                            var turn=Quaternion.FromToRotation(from-root.position,goal-root.position);
+                            var previous=root.localRotation;
+                            var goalWorld=Quaternion.RotateTowards(Quaternion.identity,turn,5f)*root.rotation;
+                            root.localRotation=Quaternion.RotateTowards(d.rest[0],
+                                Quaternion.Inverse(root.parent.rotation)*goalWorld,90);
+                            if((d.Pad-neighbor.Pad).sqrMagnitude<=delta.sqrMagnitude)
+                                root.localRotation=previous;
+                            else changed=true;
+                        }
+                    }
+                    if(!changed)break;
+                }
+            }
+
             internal void Contacts(Vector3[] targets,bool pinch,float weight=1)
             {
                 if(targets==null || weight<=0)return;
@@ -626,6 +669,10 @@ namespace ValleyCamcorder
                     supportChain.Contacts(tool.FingerTargets(true),false,
                         tool.PistolCartridgeGrip>.001f?tool.PistolCartridgeGrip:draw*contact);
                 }
+            }
+            if(handle){
+                mainChain.SeparatePads();
+                if(tool.SupportHand.HasValue)supportChain.SeparatePads();
             }
         }
 

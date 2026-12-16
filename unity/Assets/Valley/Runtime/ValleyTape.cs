@@ -12,7 +12,7 @@ namespace ValleyCamcorder
         public bool sunlightEnabled=true;
         [Range(0,2)] public float sunShafts=1,lensFlare=1;
         void Start()=>ValleySunlight.Configure();
-        GUIStyle text,stamp,title,button,boundaryText,boundaryNumber;
+        GUIStyle text,stamp,title,button,boundaryText,boundaryNumber,dialogue;
         Font tapeFont,koreanFont;
         UniversalRenderPipelineAsset pipeline;
         float baseScale,baseShadowDistance,measured,recovery;
@@ -237,6 +237,7 @@ namespace ValleyCamcorder
                 title=new GUIStyle(text);
                 koreanFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},18);
                 boundaryText=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=koreanFont};
+                dialogue=new GUIStyle(boundaryText){wordWrap=false,clipping=TextClipping.Clip};
                 boundaryNumber=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
                 button=new GUIStyle {font=tapeFont,alignment=TextAnchor.MiddleCenter};
             }
@@ -247,6 +248,8 @@ namespace ValleyCamcorder
             title.fontSize=Mathf.RoundToInt(height*.102f);
             boundaryText.fontSize=Mathf.RoundToInt(height*.030f);boundaryNumber.fontSize=Mathf.RoundToInt(height*.100f);
             boundaryText.normal.textColor=paper;
+            dialogue.fontSize=text.fontSize;
+            dialogue.normal.textColor=paper;
             boundaryNumber.normal.textColor=ValleyOsd.Yellow;
         }
 
@@ -328,13 +331,19 @@ namespace ValleyCamcorder
 
         void RightTag(Rect frame,float y,string value)=>Tag(frame.xMax-frame.height*.08f-TextWidth(value),y,value);
 
-        float TextWidth(string value)=>text.CalcSize(new GUIContent(value)).x+22;
+        GUIStyle TagStyle(string value)
+        {
+            foreach(char c in value)if(c>127)return dialogue;
+            return text;
+        }
+        float TextWidth(string value)=>TagStyle(value).CalcSize(new GUIContent(value)).x+22;
         Rect Tag(float x,float y,string value,float extra=0)
         {
-            var size=text.CalcSize(new GUIContent(value));
+            var style=TagStyle(value);
+            var size=style.CalcSize(new GUIContent(value));
             var bg=new Rect(x,y,TextWidth(value),size.y+4+extra);
             Fill(bg,navy);
-            Label(new Rect(x+9,y,bg.width-12,size.y+4),value,text);
+            Label(new Rect(x+9,y,bg.width-12,size.y+4),value,style);
             return bg;
         }
 
