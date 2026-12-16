@@ -71,7 +71,16 @@ namespace ValleyCamcorder
    preview.position=player.transform.position+Vector3.up*8;
    CaptureAt("00-wagon.png",preview.position+new Vector3(.087f,.042f,.075f),preview.position,45);
    Destroy(preview.gameObject);
-   Debug.Log("Display marble diameter "+shells[0].transform.lossyScale.x*bounds.size.x);
+   bool GlassSize(){
+    var glass=gear.Magazine.GetComponentsInChildren<Transform>().Where(t=>t.name=="Marble glass shell").ToArray();
+    if(glass.Length!=20)return false;
+    for(int j=0;j<glass.Length;j++){
+     if((glass[j].lossyScale-Vector3.one).sqrMagnitude>.00001f)return false;
+     for(int k=0;k<j;k++)if(Vector3.Distance(glass[j].position,glass[k].position)<.01596f)return false;
+    }
+    return true;
+   }
+   if(!Require(GlassSize(),"20 display marbles measure 16 mm without mutual overlap"))yield break;
    Capture("01-smg-ready.png");
    var avatar=player.GetComponent<ValleyYunmi>();
    avatar.ThirdPerson=true;yield return Frames(4,default);yield return null;
@@ -89,7 +98,28 @@ namespace ValleyCamcorder
    if(!Require(LoadedShells()==gear.Ammo,"The visible magazine loses exactly the rounds that were fired"))yield break;
    if(!Require(Vector3.Dot(gear.LastLaunch,gear.LastRailHeading)>.999f&&Vector3.Distance(rounds.Last().transform.position,gear.LastMuzzle)>.01f,"Marbles travel out of the actual orange feed rail"))yield break;
    CaptureMagazine("03-partial-magazine.png");
-   var total=gear.Total;player.Step(.02f,new ValleyPlayer.Controls{reload=true});yield return Frames(170,default);
+   var partner30=player.SetAnimationDemo(true,true);
+   player.Warp(partner30.Position-Vector3.forward*2.4f,0,0);
+   yield return Frames(8,default);
+   var total=gear.Total;player.Step(.02f,new ValleyPlayer.Controls{reload=true});
+   int visibleFrames=0,least=20,most=0;
+   for(int i=0;i<170;i++){
+    yield return Frames(1,default);
+    var refill=partner30.RefillVisual;
+    if(!refill||!refill.gameObject.activeInHierarchy)continue;
+    if(refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.062f,.045f))>.0001f){
+     Require(false,"Refill socket detached");yield break;
+    }
+    if(visibleFrames%4==0){
+     int seen=refill.GetComponentsInChildren<Transform>().Count(t=>t.name=="Marble glass shell");
+     least=Math.Min(least,seen);most=Math.Max(most,seen);
+    }
+    if(++visibleFrames==32)CaptureAt("11-refill.png",refill.position+partner30.Figure.forward*.62f-partner30.Figure.right*.4f+Vector3.up*.2f,refill.position,46);
+   }
+   if(!Require(visibleFrames>=15&&partner30.RefillVisual&&!partner30.RefillVisual.gameObject.activeSelf,$"NPC glass refill tracked and released over {visibleFrames} samples"))yield break;
+   if(!Require(least==20-fired&&most==20,$"NPC cosmetic count {least} to {most}"))yield break;
+   player.SetAnimationDemo(false,false);
+   player.Warp(road,180,0);
    if(!Require(gear.Ammo==20&&gear.Total==total&&LoadedShells()==20,"Reload inserts a full glass-marble magazine and saves the partial one"))yield break;
    for(int wait=0;gear.Busy&&wait<120;wait++)yield return Frames(1,default);
    if(!Require(!gear.Busy,"Previous motion completed before inspection"))yield break;
@@ -97,6 +127,7 @@ namespace ValleyCamcorder
    for(int wait=0;!gear.InspectionMotor&&wait<240;wait++)yield return Frames(1,default);
    yield return Frames(5,default);
    if(!Require(gear.InspectionMotor&&LoadedShells()==20,"Inspection keeps all marbles visible in the detached magazine"))yield break;
+   if(!Require(GlassSize(),"Detached glass display keeps 16 mm diameter and spacing"))yield break;
    var leftGap=Vector3.Distance(player.hands.WeaponLeft.PalmContact,gear.SupportHand.Value.Point);
    var rightGap=Vector3.Distance(player.hands.WeaponRight.PalmContact,gear.MainHand.Point);
    if(!Require(leftGap<.01f&&rightGap<.01f,"Inspection palm offsets (m) "+leftGap+" / "+rightGap))yield break;
@@ -195,6 +226,18 @@ namespace ValleyCamcorder
    CaptureAt("10-patrol-car.png",toy.position+npc.Figure.forward*.23f+npc.Figure.right*.18f+Vector3.up*.13f,toy.position,40);
    yield return Frames(80,default);
    if(!Require(!toy.gameObject.activeSelf,"Patrol prop hidden after gesture"))yield break;
+   var poses=new[]{"wave","think","splayed","cover_mouth","open_palm","finger_gun","fist","clasp","rest"};
+   foreach(var side in new[]{player.hands.WeaponLeft,player.hands.WeaponRight}){
+    foreach(string pose in poses){
+     float worst=0;
+     for(int f=1;f<=40;f++){
+      side.ActingPose(pose,Mathf.Clamp01(f/15f),.02f);
+      worst=Mathf.Max(worst,side.PadOverlap());
+     }
+     if(!Require(worst<.001f,$"Acting {side.frame.name} {pose} pad overlap {worst*1000:F2} mm"))yield break;
+    }
+    side.ActingPose("rest",0,.02f);
+   }
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live marble assertions\n"+string.Join("\n",passed));Exit(0);
   }
   void CaptureMagazine(string name){

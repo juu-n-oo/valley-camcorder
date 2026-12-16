@@ -171,7 +171,7 @@ namespace ValleyCamcorder
         internal bool InExchange,Answering;
         internal float ExchangePhase;
         static float[] freezeTracks;
-        const int Channels=14;
+        const int Channels=19;
         static float GestureKey(float phase,int channel)
         {
             if(freezeTracks==null){
@@ -184,6 +184,63 @@ namespace ValleyCamcorder
             int frame=Mathf.Min(39,(int)f);
             int start=frame*Channels+channel;
             return Mathf.Lerp(freezeTracks[start],freezeTracks[start+Channels],f-frame);
+        }
+
+        internal Transform RefillVisual {get;private set;}
+        float refillPhase;
+        bool refillSeen;
+        Transform[] displayGlass;
+        int startCount;
+
+        void AnimateRefill(bool request,float dt)
+        {
+            if(!request)refillSeen=false;
+            if(InExchange||Swimming||!guide||showing>0||!request){
+                refillPhase=0;
+                if(RefillVisual)RefillVisual.gameObject.SetActive(false);
+                return;
+            }
+            if(!refillSeen){
+                refillSeen=true;
+                refillPhase=.001f;
+                // Copy only the visible meshes. No gameplay components or inventory.
+                startCount=guide.Equipment.Ammo;
+                if(!RefillVisual)BuildRefill();
+            }
+            if(refillPhase<=0)return;
+            refillPhase=Mathf.Min(1,refillPhase+dt*.65f);
+            float Key(int i)=>GestureKey(refillPhase,i);
+            int visible=Mathf.RoundToInt(Mathf.Lerp(startCount,displayGlass.Length,
+                Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.67f,refillPhase))));
+            for(int i=0;i<displayGlass.Length;i++)
+                if(displayGlass[i].gameObject.activeSelf!=(i<visible))displayGlass[i].gameObject.SetActive(i<visible);
+            joints[6].rotation=Quaternion.AngleAxis(-Key(14),body.right)*joints[6].rotation;
+            joints[7].localRotation*=Quaternion.Euler(-Key(15),0,0);
+            joints[8].localRotation*=Quaternion.Euler(0,Key(16),0);
+            joints[5].rotation=Quaternion.AngleAxis(Key(18),body.right)*joints[5].rotation;
+            RefillVisual.gameObject.SetActive(refillPhase>.11f&&refillPhase<.91f);
+            if(refillPhase>=1)refillPhase=0;
+        }
+
+        void BuildRefill()
+        {
+            var src=guide.Equipment.Magazine;
+            RefillVisual=Node(joints[8],"Patrol glass refill");
+            RefillVisual.localPosition=new Vector3(0,-.062f,.045f);
+            RefillVisual.localRotation=Quaternion.Euler(0,0,90);
+            foreach(var mesh in src.GetComponentsInChildren<MeshFilter>()){
+                if(mesh.name=="Loaded glass marble"||mesh.name=="Marble glass shell")continue;
+                var renderer=mesh.GetComponent<MeshRenderer>();
+                if(!renderer||!renderer.enabled)continue;
+                var part=Node(RefillVisual,mesh.name);
+                var local=Quaternion.Inverse(src.rotation)*(mesh.transform.position-src.position);
+                part.localPosition=local+new Vector3(.011f,.119f,0);
+                part.localRotation=Quaternion.Inverse(src.rotation)*mesh.transform.rotation;
+                part.localScale=mesh.transform.lossyScale;
+                part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh.sharedMesh;
+                part.gameObject.AddComponent<MeshRenderer>().sharedMaterials=renderer.sharedMaterials;
+            }
+            displayGlass=guide.Equipment.PatrolGlass(RefillVisual,new Vector3(.011f,.119f,0));
         }
 
         internal Transform DisplayCar {get;private set;}
@@ -249,7 +306,10 @@ namespace ValleyCamcorder
             var gear=guide?guide.Equipment:null;
             bool showcase=attentive&&gear!=null&&gear.Selected==1&&gear.Visible&&
                 (gear.Action=="inspect"||gear.LoadingCar)&&(visitor.position-at).sqrMagnitude<16;
-            if(showing>0||showcase)restClock=.35f+dt;
+            bool refill=attentive&&gear!=null&&gear.Selected==3&&gear.Visible&&gear.Busy&&
+                (gear.Action.StartsWith("stow")||gear.Action.StartsWith("discard"))&&
+                (visitor.position-at).sqrMagnitude<16;
+            if(showing>0||showcase||refill)restClock=.35f+dt;
             var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
             var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
             if(offset.magnitude<.42f)
@@ -312,6 +372,7 @@ namespace ValleyCamcorder
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
             ShowToy(showcase,dt);
+            AnimateRefill(refill,dt);
             FingerOpening=0;
             if(InExchange && visitor)Exchange(dt);
             else if(Response==Greeting.Talking)
@@ -320,6 +381,7 @@ namespace ValleyCamcorder
                 if(!patrolDigits[i])continue;
                 float opening=Answering&&InExchange&&i<4?0:FingerOpening;
                 float curl=(27+3*(i%4))*(1-opening/27f);
+                if(i<4&&refillPhase>0)curl=8+GestureKey(refillPhase,17);
                 if(i>=4&&showing>0)curl*=1-.76f*GestureKey(showing,11)/72;
                 patrolDigits[i].localRotation=Quaternion.Euler(-curl,0,0);
             }

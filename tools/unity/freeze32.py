@@ -24,6 +24,11 @@ for label, values in [
     ('Show elbow', [0, 32, 67, 72, 0]),
     ('Show wrist', [0, 5, 13, -8, 0]),
     ('Show gaze', [0, 5, 20, 14, 0]),
+    ('Refill reach', [0, 9, 33, 24, 0]),
+    ('Refill elbow', [0, 31, 63, 72, 0]),
+    ('Refill tilt', [0, -8, 8, -6, 0]),
+    ('Refill fingers', [0, 12, 26, 26, 0]),
+    ('Refill glance', [0, 8, 18, 12, 0]),
 ]:
     obj = bpy.data.objects.new(label, None)
     scene.collection.objects.link(obj)
@@ -35,6 +40,6 @@ out = Path(__file__).resolve().parents[2] / 'unity/Assets/Valley/Resources/Valle
 with out.open('wb') as stream:
     for frame in range(1, 42):
         scene.frame_set(frame)
-        stream.write(struct.pack('<14f', *(obj['degrees'] for obj in tracks)))
+        stream.write(struct.pack('<19f', *(obj['degrees'] for obj in tracks)))
 scene.frame_set(17)
 bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[-1]).resolve()))

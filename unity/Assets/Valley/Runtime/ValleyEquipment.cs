@@ -1042,12 +1042,42 @@ namespace ValleyCamcorder
                 var node=gear.slots[i];
                 node.gameObject.SetActive(color>=0 && !rail);
                 if(!node.gameObject.activeSelf) continue;
-                var part=new Pose(gear.model.slots,i*Pose.Width);
-                var offset=selected==Smg ? Vector3.up*lift*ElevatorStep : Vector3.forward*(progress*Slot);
                 Assets.ChangeMesh(node.GetComponent<MeshFilter>(),gear.model.looseCars[color]);
-                // The presentation rig is scaled down. Fit only the visible display copy.
-                new Pose(part.at+offset,part.turn,part.scale*(selected==Smg?2.58f:1)).Apply(node);
+                PoseDisplaySlot(gear,node,i,lift,progress);
             }
+        }
+
+        void PoseDisplaySlot(Launcher gear,Transform node,int index,float lift,float progress)
+        {
+            var part=new Pose(gear.model.slots,index*Pose.Width);
+            var offset=selected==Smg ? Vector3.up*lift*ElevatorStep : Vector3.forward*(progress*Slot);
+            new Pose(part.at+offset,part.turn,part.scale).Apply(node);
+            if(selected!=Smg)return;
+            FitGlass(node);
+            float pitch=gear.magazine.TransformVector(Vector3.up*ElevatorStep).magnitude;
+            float stagger=.5f*Mathf.Sqrt(Mathf.Max(0,.0162f*.0162f-pitch*pitch));
+            node.position+=gear.magazine.forward*((index%2==0?1:-1)*stagger);
+        }
+
+        internal Transform[] PatrolGlass(Transform visual,Vector3 center)
+        {
+            var tray=Child(visual,"Cosmetic glass");
+            tray.localPosition=center;
+            tray.localScale=Current.magazine.lossyScale;
+            var slots=new Transform[Current.slots.Length];
+            for(int i=0;i<slots.Length;i++){
+                int id=Assets.Data.marbleIds[i%Assets.Data.marbleIds.Length];
+                slots[i]=Assets.NewPart(id,tray,"Patrol marble");
+                PoseDisplaySlot(Current,slots[i],i,0,0);
+            }
+            return slots;
+        }
+
+        static void FitGlass(Transform node)
+        {
+            var scale=node.parent.lossyScale;
+            if(Mathf.Min(Mathf.Abs(scale.x),Mathf.Abs(scale.y),Mathf.Abs(scale.z))<.0001f)return;
+            node.localScale=new Vector3(1/Mathf.Abs(scale.x),1/Mathf.Abs(scale.y),1/Mathf.Abs(scale.z));
         }
 
         static Quaternion PistolRoller(Launcher gear,float feed)
@@ -1065,6 +1095,7 @@ namespace ValleyCamcorder
             Assets.ChangeMesh(gear.railCar.GetComponent<MeshFilter>(),selected==Smg?gear.model.looseCars[cart.cars[0]]:Assets.Data.carIds[cart.cars[0]]);
             var size=selected==Pistol ? Mathf.Lerp(1,gear.model.scale,travel) : gear.model.scale;
             new Pose(at,Quaternion.identity,size).Apply(gear.railCar);
+            if(selected==Smg)FitGlass(gear.railCar);
         }
 
         void ReadTrack(Launcher gear)
@@ -1164,7 +1195,8 @@ namespace ValleyCamcorder
             shots++;
             sound.Cue("shot-"+gear.model.kind,.89f);
             var projectile=CreateProjectile(color,trackExit,trackHeading*gear.model.speed,gear.model.drag,
-                gear.railCar.lossyScale.x/gear.root.localScale.x,false,selected==Smg);
+                // The display marble is now in world metres. Preserve the original simulation scale.
+                selected==Smg?gear.model.scale*rig.lossyScale.x:gear.railCar.lossyScale.x/gear.root.localScale.x,false,selected==Smg);
             if(Line(camera.transform.position,trackStart,out var hit) || Line(trackStart,trackExit,out hit))
                 projectile.Obstructed(hit);
             else if(nearObstruction is RaycastHit obstruction)

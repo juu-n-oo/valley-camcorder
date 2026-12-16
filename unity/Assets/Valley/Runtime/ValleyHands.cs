@@ -264,6 +264,7 @@ namespace ValleyCamcorder
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
                 if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,frame.rotation,active);
                 BendFingers(grasp,trigger,held,dt,pinch);
+                if(active)SeparatePads();
                 frame.gameObject.SetActive(active);
                 upper.gameObject.SetActive(active);
                 forearm.gameObject.SetActive(active);
@@ -273,6 +274,7 @@ namespace ValleyCamcorder
             {
                 frame.SetPositionAndRotation(wrist,PalmFrame(frame.rotation,forward,palmUp,dt,!frame.gameObject.activeSelf));
                 BendFingers(grasp,-1,null,dt);
+                SeparatePads();
                 frame.gameObject.SetActive(true);model.gameObject.SetActive(true);
                 upper.gameObject.SetActive(false);forearm.gameObject.SetActive(false);
                 if(viewArm)viewArm.gameObject.SetActive(false);
@@ -369,6 +371,7 @@ namespace ValleyCamcorder
                         digit.bones[j].localRotation=digit.rest[j]*turn;
                     }
                 }
+                SeparatePads();
             }
 
             internal void PointIndex(Vector3 pad)
@@ -376,6 +379,7 @@ namespace ValleyCamcorder
                 var digit=digits[0];if(digit==null)return;
                 for(var i=0;i<3;i++)digit.bones[i].localRotation=digit.rest[i]*Quaternion.AngleAxis(7,digit.flex[i]);
                 digit.ReachPad(pad,false,18);
+                SeparatePads();
             }
             internal void Visible(bool active)
             {
@@ -383,12 +387,12 @@ namespace ValleyCamcorder
             }
             internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
             // Distal pads have finite width even when two IK targets coincide.
-            // Preserve the index and opposed thumb. Spread the other fingers
+            // Preserve the index contact. Spread the other fingers
             // from their knuckles, without stretching their phalanges.
             internal float PadOverlap()
             {
                 float depth=0;
-                for(int i=0;i<4;i++)for(int j=i+1;j<4;j++)
+                for(int i=0;i<5;i++)for(int j=i+1;j<5;j++)
                     if(digits[i]!=null&&digits[j]!=null)
                         depth=Mathf.Max(depth,.011f-Vector3.Distance(digits[i].Pad,digits[j].Pad));
                 return depth;
@@ -398,7 +402,7 @@ namespace ValleyCamcorder
             {
                 for(int step=0;step<8;step++){
                     bool changed=false;
-                    for(int i=1;i<4;i++){
+                    for(int i=1;i<5;i++){
                         var d=digits[i];
                         if(d==null)continue;
                         var root=d.bones[0];
@@ -415,7 +419,7 @@ namespace ValleyCamcorder
                             var previous=root.localRotation;
                             var goalWorld=Quaternion.RotateTowards(Quaternion.identity,turn,5f)*root.rotation;
                             root.localRotation=Quaternion.RotateTowards(d.rest[0],
-                                Quaternion.Inverse(root.parent.rotation)*goalWorld,90);
+                                Quaternion.Inverse(root.parent.rotation)*goalWorld,i==4?75:90);
                             if((d.Pad-neighbor.Pad).sqrMagnitude<=delta.sqrMagnitude)
                                 root.localRotation=previous;
                             else changed=true;
