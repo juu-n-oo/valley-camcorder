@@ -38,6 +38,17 @@ for i,(pitch,yaw,roll) in enumerate([(.26,-.38,.8),(-.47,-.32,.62),
     carry.keyframe_insert(data_path='rotation_euler',frame=1+i*4)
 for fc in carry.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
     fc.modifiers.new('CYCLES')
+# One-shot lowering curve, sampled with both endpoints for reversible transitions.
+lower=bpy.data.objects.new('Carry31 settle into crawl',None)
+sc.collection.objects.link(lower)
+for frame,amount in [(1,0),(7,.095),(17,.58),(26,.92),(33,1)]:
+    lower.location.z=amount
+    lower.keyframe_insert(data_path='location',index=2,frame=frame)
+settle=[]
+for frame in range(1,34):
+    sc.frame_set(frame)
+    settle.append(round(lower.location.z,6))
+assert all(a<=b for a,b in zip(settle,settle[1:]))
 turns=[]
 samples=[]
 for i in range(32):
@@ -46,6 +57,6 @@ for i in range(32):
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

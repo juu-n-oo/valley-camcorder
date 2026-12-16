@@ -64,7 +64,7 @@ namespace ValleyCamcorder
         readonly float hipFov;
         readonly List<GameObject> launched=new();
         int selected=Pistol, pending=-1, shots, dropped, rifleBatch;
-        float gaitWeight;
+        float gaitWeight,lowerPhase;
         float draw, aim, actionTime, cycleTime, cycleStart, leftInFrame, press, kick, swayX,swayY,clock;
         float boostCharge;
         Vector2 reticleOffset;
@@ -533,6 +533,7 @@ namespace ValleyCamcorder
             camera.fieldOfView=Mathf.Lerp(hipFov,selected==Rifle ? 43 : 48,aim);
             press=Mathf.MoveTowards(press,cycle ? 1 : 0,dt*16);
             kick*=Mathf.Exp(-dt*18);
+            lowerPhase=Mathf.MoveTowards(lowerPhase,owner.Prone?1:0,dt/.32f);
             gaitWeight=Mathf.MoveTowards(gaitWeight,Mathf.Clamp01(owner.LauncherTravelSpeed/1.65f),dt*4.8f);
             swayX=Mathf.Lerp(swayX,Mathf.Clamp(lookX,-.085f,.085f),1-Mathf.Exp(-dt*13));
             swayY=Mathf.Lerp(swayY,Mathf.Clamp(lookY,-.07f,.07f),1-Mathf.Exp(-dt*13));
@@ -636,6 +637,8 @@ namespace ValleyCamcorder
             var breath=ValleyGait.At(3,clock/4.1f);
             var walk=Vector3.Lerp(ValleyGait.At(0,stride/(Mathf.PI*2)),ValleyGait.At(1,stride/(Mathf.PI*2)),
                 Mathf.InverseLerp(2,5,owner.LauncherTravelSpeed));
+            float lowerBlend=ValleyGait.CarryLowering(lowerPhase);
+            walk=Vector3.Lerp(walk,ValleyGait.At(2,stride/(Mathf.PI*2))*.32f,lowerBlend);
             var drift=Vector3.Lerp(new Vector3(breath.x*.0025f,breath.z*.004f,breath.y*.002f),
                 new Vector3(walk.y*.014f,walk.z*.012f,walk.x*.006f),gaitWeight);
             var shift=new Vector3(-swayX*quiet+away*.12f,
@@ -657,7 +660,7 @@ namespace ValleyCamcorder
             // Fit the long toy housings to the first-person arm rig, including
             // the authored contacts and all cartridge parts under this root.
             float viewScale=ValleyNajinAssets.Available?(selected==Smg?.57f:selected==Rifle?.65f:1):1;
-            var carry=ValleyGait.Carry(stride/(2*Mathf.PI))*gaitWeight*quiet*(1-aim)*(1-away);
+            var carry=ValleyGait.Carry(stride/(2*Mathf.PI))*gaitWeight*quiet*(1-aim)*(1-away)*Mathf.Lerp(1,.32f,lowerBlend);
             new Pose(root.at+shift,root.turn*Quaternion.Euler(carry)*Quaternion.Euler(-kick*4.6f+away*13-CastSwing*29,
                 swayX*18*quiet+CastSwing*12-retry*4+3*doorImpulse,CastSwing*17+retry*5),viewScale).Apply(gear.root);
             if(ValleyNajinAssets.Available&&action==null&&Mathf.Abs(CastSwing)<.005f){

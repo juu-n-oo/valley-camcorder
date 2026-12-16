@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] samples,turns;
+  public float[] samples,turns,settle;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -19,6 +19,12 @@ namespace ValleyCamcorder
   public static Vector3 At(int track,float cycle){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    return data.Sample(track,cycle);
+  }
+  public static float CarryLowering(float phase){
+   data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
+   float t=Mathf.Clamp01(phase)*32;
+   int a=Mathf.Min((int)t,31);
+   return Mathf.Lerp(data.settle[a],data.settle[a+1],t-a);
   }
   public static Vector3 Carry(float cycle){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);

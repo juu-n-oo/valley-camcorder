@@ -339,3 +339,9 @@ patrolF/result.txt · 4:3, 16:9, 16:10, 21:9, 32:9 화면에서 원점이 이동
 - Glass shade centre luma 0.2799, bare core 0.2662
 - Glass noon centre luma 0.5575, bare core 0.5175
 - Glass responds to directional lighting
+
+### 31 · 깃발 상자 이동
+- Blender 5.3 Lower31.blend. 33개 전환 표본은 0에서 1까지 단조 증가한다. 원래 Gait22의 samples 및 turns 값은 동일하다.
+- HwayangValley · Unity --valley-marble-review · _work/revision35/lowerC/result.txt · PASS 94 live marble assertions
+- Flag displacement run 1.595 m, crawl 0.772 m · Flag run 0.919, crawl 0.147, peak step 0.413 degrees, returned to rest
+- 0.02초 간격 115회 입력. 회전량은 정지 시 소품의 로컬 회전 기준이다. 깃발 상자의 달리기와 포복, 기립 복귀를 확인했다. 다른 소품의 전체 조합과 손가락 접촉은 별도 검토가 필요하다.

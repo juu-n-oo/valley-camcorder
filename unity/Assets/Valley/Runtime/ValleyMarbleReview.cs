@@ -207,6 +207,34 @@ namespace ValleyCamcorder
    Capture("08-flag-walk.png");
    yield return Frames(40,default);
    if(!Require(swing>.15f&&swing<2&&Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag walk peak {swing:F2} degrees and return to rest"))yield break;
+   // Avoid the near-identity cut-off in Quaternion.Angle on small crawl turns.
+   float CarryAngle(Quaternion a,Quaternion b){
+    var q=Quaternion.Inverse(a)*b;
+    return 2*Mathf.Rad2Deg*Mathf.Atan2(new Vector3(q.x,q.y,q.z).magnitude,Mathf.Abs(q.w));
+   }
+   player.Warp(road,180,0);
+   yield return Frames(10,default);
+   float runPeak=0,crawlPeak=0,stepPeak=0,runMetres=0,crawlMetres=0;
+   for(int tick=0;tick<115;tick++){
+    var previousPosition=player.transform.position;
+    var previousTurn=gear.WeaponRoot.localRotation;
+    yield return Frames(1,new ValleyPlayer.Controls{move=tick<88?Vector2.up:Vector2.zero,run=tick<19,z=tick==19||tick==88});
+    float angle=CarryAngle(rest,gear.WeaponRoot.localRotation);
+    var travel=Vector3.ProjectOnPlane(player.transform.position-previousPosition,Vector3.up).magnitude;
+    if(tick<19)runMetres+=travel;
+    if(tick>=41&&tick<88)crawlMetres+=travel;
+    stepPeak=Mathf.Max(stepPeak,CarryAngle(previousTurn,gear.WeaponRoot.localRotation));
+    if(tick<19)runPeak=Mathf.Max(runPeak,angle);
+    if(tick>=41&&tick<88)crawlPeak=Mathf.Max(crawlPeak,angle);
+    if(tick==16)Capture("14-flag-run.png");
+    if(tick==70){
+     if(!Require(player.Prone,"Flag carry reaches prone state"))yield break;
+     Capture("15-flag-crawl.png");
+    }
+   }
+   if(!Require(runMetres>1&&crawlMetres>.4f,$"Flag displacement run {runMetres:F3} m, crawl {crawlMetres:F3} m"))yield break;
+   if(!Require(!player.Prone&&runPeak>.15f&&crawlPeak>.02f&&crawlPeak<runPeak*.55f&&stepPeak<1.5f&&
+      Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag run {runPeak:F3}, crawl {crawlPeak:F3}, peak step {stepPeak:F3} degrees, returned to rest"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(120,default);
    player.Warp(road,180,0);
    var npc=player.SetAnimationDemo(true,true);

@@ -301,3 +301,6 @@ PPT 72~80쪽의 손목과 시선 전환, 96쪽의 미니카, 강나진 상호작
 ### 30 · 34 손목 및 조명
 - PPT 72~80, 97과 References/ZULY00-20261214.txt를 대조했다. [유리구슬 사진](https://www.cjvimages.com/glass-gallery)에서 투명 외곽과 색심 대비, [Blender 유리 재질](https://docs.blender.org/manual/en/3.0/render/shader_nodes/shader/glass.html)에서 관찰 각도에 따른 반사와 투과를 참고했다.
 - 손목 단면과 소매 접힘, 0.21초 교환 간격은 기존 마스코트 비율에 맞춰 정했다. 장면 비교용 조명은 광원 방향과 색을 바꾼 시험 조건이다.
+
+### 31 · 달리기에서 포복으로 전환
+PPT 81~93 중 86~91, 텍스트 31번, 강나진 공식 이동 시트와 [Blender F-Curve 설명](https://docs.blender.org/manual/en/2.90/editors/graph_editor/fcurves/introduction.html)을 참고했다. 전환 시간 0.32초는 게임에 맞춘 값이다. 기존 보행과 달리기 회전 표본은 유지했다.
