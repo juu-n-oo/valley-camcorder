@@ -27,12 +27,25 @@ for name,keys in tracks.items():
         node.keyframe_insert(data_path='location',frame=1+i*4)
     for fc in node.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
         fc.modifiers.new('CYCLES')
+# Delayed pitch, yaw and roll (degrees) at contact, load, passing and push-off.
+from math import radians, degrees
+carry=bpy.data.objects.new('Carry31',None)
+sc.collection.objects.link(carry)
+for i,(pitch,yaw,roll) in enumerate([(.26,-.38,.8),(-.47,-.32,.62),
+        (-.18,-.09,.21),(.36,.21,-.46),(.26,.38,-.8),(-.47,.32,-.62),
+        (-.18,.09,-.21),(.36,-.21,.46),(.26,-.38,.8)]):
+    carry.rotation_euler=tuple(map(radians,(pitch,yaw,roll)))
+    carry.keyframe_insert(data_path='rotation_euler',frame=1+i*4)
+for fc in carry.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+    fc.modifiers.new('CYCLES')
+turns=[]
 samples=[]
 for i in range(32):
     sc.frame_set(i+1)
+    turns.extend(round(degrees(x),6) for x in carry.rotation_euler)
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

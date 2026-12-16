@@ -266,3 +266,6 @@ PPT 56~61의 실내 창과 62~66의 CRT 사무실, 특히 65의 카운터 상부
 ## 28·29 · 강바닥과 여울
 
 PPT 67~69의 혼합 입도와 이끼·수중 빛, 70~71의 암반에 갈라지는 물줄기와 낙차를 참고했다. [괴산군 화양구곡 안내](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)의 밝은 반석과 [올루미린 계류 사진](https://commons.wikimedia.org/wiki/File:Cascading_Olumirin_Forest_Stream.jpg)의 단차와 작은 소를 비교했다. 후자는 물살 형태만 참고했다. 수면과 경사는 게임에 등록된 보에 맞췄으며 암반 위치와 모래 퇴적, 유속과 소품의 위치는 추정했다. 외부 사진은 게임에 넣지 않았다.
+
+## 30·31
+PPT 72~93의 GIF와 강나진 이동 시트. [Blender Damped Track](https://docs.blender.org/manual/id/4.0/animation/constraints/tracking/damped_track.html) 및 [Locked Track](https://docs.blender.org/manual/en/latest/animation/constraints/tracking/locked_track.html)의 축 정렬 개념을 참고했다. 각도와 시간은 게임용 조정값이다.

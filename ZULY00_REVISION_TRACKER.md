@@ -412,11 +412,11 @@
 - 상태 · 일부 적용, 외관 승인 대기
 - 슬라이드 · 72~80 · image166.gif, image167.gif, image168.gif, image169.gif, image170.gif, image171.gif, image172.gif, image173.gif, image174.gif, image175.gif, image176.gif, image177.gif, image178.gif, image179.gif, image180.gif, image181.gif, image182.gif
 - 요구 요약 · 현재 NPC의 장전 애니메이션은 탄창이 손에 제대로 붙어 있지 않고 공중에 떠 있으며 손목과 손가락이 비정상적으로 꼬여 있다. 첨부 GIF는 게임 캐릭터의 애니메이션 품질, 손 모양, 움직임의 자연스러움 및 소품 상호작용을 위한 시각적 참고 자료로 활용한다.
-- 변경 · 손과 소품의 접촉 전환을 완화하고 조사 자세의 손바닥 오차를 검사한다.
+- 변경 · 손목 방향이 겹치는 구간에서 직전 손바닥 방향을 유지하며 초당 420도 이내로 회전하고 조사 자세의 손바닥 오차를 검사한다.
 - 파일 · ValleyHands.cs, ValleyEquipment.cs
-- 시험 · tag3/result.txt · 부분 회귀 검사
+- 시험 · gripC/result.txt · 30개 통과
 - 수정 전 이미지 · 해당 슬라이드 참조
-- 수정 후 이미지 · tag3/04-inspection.png
+- 수정 후 이미지 · gripC/04-inspection.png
 - 테스트 영상 · 미촬영
 - 남은 문제 · 순찰 마스코트 전용 소품 동작, 전체 자세의 소매와 손목 검토
 
@@ -425,11 +425,11 @@
 - 상태 · 일부 적용, 외관 승인 대기
 - 슬라이드 · 81~93 · image183.gif, image184.gif, image185.gif, image186.gif, image187.gif, image188.gif, image189.gif, image190.gif, image191.gif, image192.gif, image193.gif, image194.gif, image195.gif, image196.gif, image197.gif, image198.gif, image199.gif, image200.gif, image201.gif, image202.gif, image203.gif, image204.gif
 - 요구 요약 · 첨부된 모든 애니메이션 참고 자료를 확인한다. 현재 캐릭터가 무기를 소지한 채 이동하는 모습이 지나치게 경직되어 있다.
-- 변경 · Blender 보행 주기에 시야 속 소품의 흔들림을 동기화하고 정지 구간에서 감쇠했다.
-- 파일 · ValleyEquipment.cs
-- 시험 · tag3/result.txt · 부분 회귀 검사
+- 변경 · Blender에서 32단계로 만든 회전 곡선을 보행 주기에 시야 속 소품의 흔들림을 동기화하고 정지 구간에서 감쇠했다.
+- 파일 · ValleyEquipment.cs, ValleyNajin.cs, najin_gait22.py, Gait22.json
+- 시험 · gripC/result.txt · 30개 통과
 - 수정 전 이미지 · 해당 슬라이드 참조
-- 수정 후 이미지 · tag3/08-walk.png
+- 수정 후 이미지 · gripC/08-walk.png
 - 테스트 영상 · 미촬영
 - 남은 문제 · 깃발 전용 자세, 달리기·엎드리기 등 전체 전환 검토
 

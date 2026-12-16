@@ -29,6 +29,21 @@ namespace ValleyCamcorder
         readonly System.Collections.Generic.List<Mesh> canonicalMeshes=new();
         void OnDestroy(){foreach(var mesh in canonicalMeshes)if(mesh)Destroy(mesh);}
 
+        // Transport the previous palm normal through a pole instead of rebuilding
+        // the frame from a near-zero cross product. Anchored contacts still win.
+        internal static Quaternion PalmFrame(Quaternion last,Vector3 forward,Vector3 up,float dt,bool reset=false)
+        {
+            if(forward.sqrMagnitude<1e-8f)return last;
+            forward.Normalize();
+            var carried=Quaternion.FromToRotation(last*Vector3.forward,forward)*last;
+            var normal=Vector3.ProjectOnPlane(up.normalized,forward);
+            if(normal.sqrMagnitude<1e-6f)return carried;
+            var target=Quaternion.LookRotation(forward,normal);
+            if(reset)return target;
+            var confidence=Mathf.InverseLerp(.025f,.22f,normal.magnitude);
+            return Quaternion.RotateTowards(carried,target,Mathf.Max(0,dt)*420f*confidence);
+        }
+
         [Serializable]
         public sealed class Chain
         {
@@ -208,8 +223,8 @@ namespace ValleyCamcorder
                 var shoulder=Shoulder(view);
                 var goal=Vector3.Lerp(view.TransformPoint(localIdle),contact,blend);
                 var approach=(goal-shoulder).normalized;
-                var controlUp=Vector3.ProjectOnPlane(view.up*.28f-view.right*side*.93f,approach);
-                var desiredRotation=Quaternion.LookRotation(approach,controlUp);
+                var controlUp=view.up*.28f-view.right*side*.93f;
+                var desiredRotation=PalmFrame(frame.rotation,approach,controlUp,dt,!frame.gameObject.activeSelf || Vector3.Distance(frame.position,goal)>1.1f);
                 if(held.HasValue)
                     desiredRotation=Quaternion.Slerp(desiredRotation,held.Value.Rotation,blend);
                 var lockWeight=held.HasValue && held.Value.Anchored
@@ -256,7 +271,7 @@ namespace ValleyCamcorder
 
             internal void FullBodyPose(Vector3 wrist,Vector3 forward,Vector3 palmUp,float grasp,float dt)
             {
-                frame.SetPositionAndRotation(wrist,Quaternion.LookRotation(forward,Vector3.ProjectOnPlane(palmUp,forward)));
+                frame.SetPositionAndRotation(wrist,PalmFrame(frame.rotation,forward,palmUp,dt,!frame.gameObject.activeSelf));
                 BendFingers(grasp,-1,null,dt);
                 frame.gameObject.SetActive(true);model.gameObject.SetActive(true);
                 upper.gameObject.SetActive(false);forearm.gameObject.SetActive(false);

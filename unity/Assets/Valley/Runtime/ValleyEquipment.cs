@@ -657,7 +657,8 @@ namespace ValleyCamcorder
             // Fit the long toy housings to the first-person arm rig, including
             // the authored contacts and all cartridge parts under this root.
             float viewScale=ValleyNajinAssets.Available?(selected==Smg?.57f:selected==Rifle?.65f:1):1;
-            new Pose(root.at+shift,root.turn*Quaternion.Euler(-kick*4.6f+away*13-CastSwing*29,
+            var carry=ValleyGait.Carry(stride/(2*Mathf.PI))*gaitWeight*quiet*(1-aim)*(1-away);
+            new Pose(root.at+shift,root.turn*Quaternion.Euler(carry)*Quaternion.Euler(-kick*4.6f+away*13-CastSwing*29,
                 swayX*18*quiet+CastSwing*12-retry*4+3*doorImpulse,CastSwing*17+retry*5),viewScale).Apply(gear.root);
             if(ValleyNajinAssets.Available&&action==null&&Mathf.Abs(CastSwing)<.005f){
                 var hipGrip=selected switch

@@ -30,6 +30,18 @@ namespace ValleyCamcorder
    UnityEditor.ShaderUtil.allowAsyncCompilation=false;
 #endif
    yield return null;yield return null;
+   foreach(int hz in new[]{30,60,120}){
+    var palm=Quaternion.identity;float peak=0,error=0;
+    for(int n=-hz;n<=hz;n++){
+     var next=ValleyHands.PalmFrame(palm,Vector3.forward,new Vector3(0,-n/(float)hz,1),1f/hz);
+     peak=Mathf.Max(peak,Quaternion.Angle(palm,next));
+     error=Mathf.Max(error,Vector3.Angle(next*Vector3.forward,Vector3.forward));
+     palm=next;
+    }
+    if(!Require(peak<=420f/hz+.05f&&error<.05f&&Vector3.Dot(palm*Vector3.up,Vector3.down)>.999f,$"Palm pole crossing at {hz} Hz, max {peak:F2} degrees/frame"))yield break;
+   }
+   var turn=ValleyGait.Carry(0);
+   if(!Require(turn.z>.7f&&ValleyGait.Carry(.5f).z<-.7f&&(ValleyGait.Carry(.99999f)-turn).magnitude<.001f,"Blender carry roll reverses and loops continuously"))yield break;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
    var road=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(road,180,0);
    player.Step(.02f,new ValleyPlayer.Controls{slot=3});yield return Frames(95,default);
@@ -66,7 +78,11 @@ namespace ValleyCamcorder
    CaptureMagazine("03-partial-magazine.png");
    var total=gear.Total;player.Step(.02f,new ValleyPlayer.Controls{reload=true});yield return Frames(170,default);
    if(!Require(gear.Ammo==20&&gear.Total==total&&LoadedShells()==20,"Reload inserts a full glass-marble magazine and saves the partial one"))yield break;
-   player.Step(.02f,new ValleyPlayer.Controls{inspect=true});yield return Frames(170,default);
+   for(int wait=0;gear.Busy&&wait<120;wait++)yield return Frames(1,default);
+   if(!Require(!gear.Busy,"Previous motion completed before inspection"))yield break;
+   player.Step(.02f,new ValleyPlayer.Controls{inspect=true});
+   for(int wait=0;!gear.InspectionMotor&&wait<240;wait++)yield return Frames(1,default);
+   yield return Frames(5,default);
    if(!Require(gear.InspectionMotor&&LoadedShells()==20,"Inspection keeps all marbles visible in the detached magazine"))yield break;
    var leftGap=Vector3.Distance(player.hands.WeaponLeft.PalmContact,gear.SupportHand.Value.Point);
    var rightGap=Vector3.Distance(player.hands.WeaponRight.PalmContact,gear.MainHand.Point);
