@@ -49,14 +49,26 @@ for frame in range(1,34):
     sc.frame_set(frame)
     settle.append(round(lower.location.z,6))
 assert all(a<=b for a,b in zip(settle,settle[1:]))
+# Chest pitch, delayed shoulder travel and arm drive at the two foot contacts.
+# Author the lead and recovery separately to avoid a mirrored sine wave.
+effort=bpy.data.objects.new('Stride load and arm recovery',None)
+sc.collection.objects.link(effort)
+for i,p in enumerate([(5.5, .75, .91),(8.2,.98,.68),(6.1,.42,-.02),(3.2,-.18,-.79),
+                      (5.5,-.75,-.91),(8.2,-.98,-.68),(6.1,-.42,.02),(3.2,.18,.79),(5.5,.75,.91)]):
+    effort.location=p
+    effort.keyframe_insert(data_path='location',frame=1+i*4)
+for fc in effort.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+    fc.modifiers.new('CYCLES')
+drive=[]
 turns=[]
 samples=[]
 for i in range(32):
     sc.frame_set(i+1)
+    drive.extend(round(x,6) for x in effort.location)
     turns.extend(round(degrees(x),6) for x in carry.rotation_euler)
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

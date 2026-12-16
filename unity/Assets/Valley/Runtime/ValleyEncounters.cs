@@ -1,0 +1,252 @@
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    public sealed partial class ValleyPlayer
+    {
+        [Header("Valley encounters")]
+        [Range(0,4)] public int valleyPopulation=2;
+        [Range(.6f,1.6f)] public float opponentTempo=1;
+        internal readonly ValleyCharacterDemo[] rivals=new ValleyCharacterDemo[4];
+        readonly float[] nextRival={3,8,12,16};
+        int spawnCycle;
+        internal bool BattleLive=>PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
+            (!StrategicView||!StrategicView.Active)&&!animationTest;
+        internal bool TalkingToRival=>playingFreeze;
+        internal Vector3 GameCentre=>transform.TransformPoint(body.center);
+        internal void TakeToyHit(int points){
+            if(BattleLive&&!Incapacitated)Damage(points);
+        }
+
+        bool FindRival(int slot,out Vector3 at)
+        {
+            var map=world.Map;
+            var centre=transform.position;
+            int phase=spawnCycle++;
+            for(int i=0;i<18;i++){
+                var offset=Quaternion.Euler(0,(slot%2==0?1:-1)*(22+i*47+phase*19),0)*transform.forward;
+                var p=centre+offset*(12+(i%4)*2);
+                if(!Physics.Raycast(p+Vector3.up*4,Vector3.down,out var ground,9,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||ground.normal.y<.78f)continue;
+                p=ground.point;
+                if(!map.Walkable(p)||map.InRange(p)||map.RiverAbove(p+Vector3.up*.15f)||
+                    Mathf.Abs(p.y-centre.y)>2.4f||Physics.CheckCapsule(p+Vector3.up*.42f,p+Vector3.up*1.75f,
+                        .34f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(Physics.Linecast(p+Vector3.up*1.25f,GameCentre,out var h,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore)&&h.collider!=body)continue;
+                at=p;return true;
+            }
+            at=default;return false;
+        }
+
+        internal void Encounters(float dt)
+        {
+            if(!BattleLive)return;
+            bool range=InRange;
+            if(range&&managingPractice)
+                foreach(var npc in attendants)if(npc&&!npc.Fallen)npc.ArmForMatch();
+            for(int i=0;i<rivals.Length;i++){
+                var enemy=rivals[i];
+                if(enemy){
+                    if(!range&&i<valleyPopulation&&(enemy.Position-transform.position).sqrMagnitude<65*65&&
+                        (!enemy.Fallen||(nextRival[i]+=dt)<practiceRagdollSeconds))continue;
+                    enemy.gameObject.SetActive(false);Destroy(enemy.gameObject);
+                    rivals[i]=null;nextRival[i]=practiceRespawnSeconds+1.5f*i;
+                }
+                if(range||i>=valleyPopulation||Swimming||(nextRival[i]-=dt)>0)continue;
+                if(!FindRival(i,out var site)){nextRival[i]=1;continue;}
+                enemy=rivals[i]=Facilities.CreateAnimationDemo();
+                enemy.name=i%2==0?"Valley bear":"Valley rabbit";
+                enemy.BeginPatrol(site,i%2==1,transform,practicePace);
+                enemy.ArmForMatch();
+                nextRival[i]=0;
+            }
+        }
+
+        void ClearRivals(){
+            for(int i=0;i<rivals.Length;i++){
+                if(rivals[i]){rivals[i].gameObject.SetActive(false);Destroy(rivals[i].gameObject);}
+                rivals[i]=null;nextRival[i]=3+5*i;
+            }
+        }
+    }
+
+    internal sealed partial class ValleyCharacterDemo
+    {
+        internal enum MatchState { Search, Chase, Attack, Tag, Refill, Interrupted }
+        internal MatchState State { get;private set; }
+        internal int Throws {get;private set;}
+        internal int Swaps {get;private set;}
+        internal Transform MatchProp=>matchProp;
+        Transform matchProp;
+        int item,remaining;
+        Vector3 lastSeen;
+        float memory,cooldown,alert,tagPhase,recoverProp;
+        float searchClock;
+        Vector3 wander;
+        bool tagged;
+        internal void ToyContact(Vector3 point,Vector3 direction,float score){
+            if(!armed){ReactToImpact(point,direction,score);return;}
+            // The blue book is a bonus armour zone on the cartoon costume.
+            var local=body.InverseTransformPoint(point);
+            bool book=local.z>0&&local.y>.97f&&local.y<1.57f;
+            float points=book?20:local.y<.97f?25:34;
+            ReactToImpact(point,direction,Mathf.Min(points,score*8)/8);
+        }
+        bool armed,arena;
+
+        internal void ArmForMatch()
+        {
+            if(armed)return;
+            armed=true;
+            arena=guide.InRange;
+            cooldown=Rabbit?1.6f:1.15f;
+            EquipToy(Rabbit?1:2);
+        }
+
+        void EquipToy(int id)
+        {
+            if(matchProp){
+                matchProp.gameObject.SetActive(false);
+                Destroy(matchProp.gameObject);
+                Swaps++;
+            }
+            item=id;remaining=4;
+            var assets=guide.Equipment.Assets;
+            var model=assets.Data.gears[id];
+            var pose=model.Motion("hip");
+            matchProp=Node(joints[14],"Valley match toy");
+            matchProp.localScale=Vector3.one*(id==1?.53f:.38f);
+            for(int k=0;k<model.shell.Length;k++)
+                pose.At(0,5+k).Apply(assets.NewPart(model.shell[k],matchProp,"Toy shell",true));
+            var pack=Node(matchProp,"Toy pack");
+            pose.At(0,2).Apply(pack);
+            foreach(var part in model.magazine)
+                new ValleyGearAssets.Pose(part.at).Apply(assets.NewPart(part.mesh,pack,"Toy colour",true));
+        }
+
+        bool CanSee(Vector3 target){
+            var origin=body.position+Vector3.up*1.24f;
+            return !Physics.Linecast(origin,target,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                ||hit.collider.GetComponentInParent<ValleyPlayer>()==guide;
+        }
+
+        Vector3 MatchMove(float dt,Vector3 at)
+        {
+            if(!guide.BattleLive||guide.TalkingToRival||InExchange||Swimming||arena!=guide.InRange){
+                tagged=false;tagPhase=0;State=MatchState.Interrupted;cooldown=Mathf.Max(.8f,cooldown);
+                return Vector3.zero;
+            }
+            var delta=visitor.position-at;
+            bool visible=delta.sqrMagnitude<30*30&&CanSee(guide.GameCentre);
+            if(visible){memory=3;lastSeen=visitor.position;}
+            else memory=Mathf.Max(0,memory-dt);
+            cooldown-=dt*guide.opponentTempo;
+            if(memory<=0&&(searchClock-=dt)<=0){
+                searchClock=UnityEngine.Random.Range(2.5f,5f);
+                var offset=UnityEngine.Random.insideUnitCircle*5;
+                wander=home+new Vector3(offset.x,0,offset.y);
+            }
+            var seek=Vector3.ProjectOnPlane((memory>0?lastSeen:wander)-at,Vector3.up);
+            if(tagPhase>0||visible&&seek.magnitude<1.55f&&cooldown<=0){
+                State=MatchState.Tag;
+                tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
+                if(tagPhase>=.54f&&!tagged){
+                    if(visible&&delta.magnitude<1.8f)guide.TakeToyHit(12);
+                    tagged=true;
+                }
+                if(tagPhase>=1){tagged=false;tagPhase=0;cooldown=1.4f;}
+                return Vector3.zero;
+            }
+            if(remaining==0){
+                State=MatchState.Refill;
+                return Vector3.zero;
+            }
+            State=visible&&seek.magnitude<(Rabbit?5.5f:7.5f)?MatchState.Attack:
+                memory>0?MatchState.Chase:MatchState.Search;
+            if(State==MatchState.Attack){
+                if(seek.sqrMagnitude>.001f)
+                    body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(seek),dt*310);
+                return Vector3.zero;
+            }
+            if(seek.magnitude<.45f)return Vector3.zero;
+            foreach(float angle in AvoidanceAngles){
+                var direction=Quaternion.AngleAxis(angle,Vector3.up)*seek.normalized;
+                if(!ClearStep(at,direction,.65f,out var y))continue;
+                var probe=at+direction*.65f;probe.y=y;
+                if(guide.world.Map.InRange(probe)!=arena||guide.world.Map.RiverAbove(probe+Vector3.up*.35f))continue;
+                return direction*(memory>0?3.25f:1.28f)*paceScale*(1-.7f*flinch);
+            }
+            return Vector3.zero;
+        }
+
+        void MatchPose(float dt)
+        {
+            bool ready=State!=MatchState.Interrupted;
+            matchProp.gameObject.SetActive(ready);
+            if(!ready)return;
+            alert=Mathf.MoveTowards(alert,State==MatchState.Attack?1:0,dt*4);
+            var target=guide.GameCentre;
+            // Counter-rotate the head while the Blender stride loads the trunk.
+            var drive=ValleyGait.Drive(gait/25);
+            float weight=Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude);
+            var load=body.rotation*Quaternion.Euler(drive.x*weight,-drive.y*6*weight,drive.y*2*weight)*Quaternion.Inverse(body.rotation);
+            joints[2].rotation=load*joints[2].rotation;
+            joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load),.8f)*joints[5].rotation;
+            var root=joints[12];
+            var forward=body.forward;
+            // Ease through the exchange instead of snapping to rest at the clip boundary.
+            recoverProp=Mathf.MoveTowards(recoverProp,0,dt/.35f);
+            float lower=ValleyGait.CarryLowering(Mathf.Max(recoverProp,refillPhase));
+            var lift=body.up*(.04f-.2f*(1-alert)-.18f*lower);
+            var wrist=root.position+forward*(.41f-.055f*weight)+lift+
+                (body.right*drive.y*.024f+body.up*drive.z*.036f)*weight;
+            ReachMatch(12,wrist,body.right-body.up);
+            var hand=joints[14];
+            hand.rotation=body.rotation*Quaternion.Euler(-72,0,0);
+            var model=guide.Equipment.Assets.Data.gears[item];
+            matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower,-14*lower);
+            matchProp.position=hand.TransformPoint(new Vector3(0,-.058f,.025f))-
+                matchProp.TransformVector(ValleyGearAssets.Point(model.grip));
+            if(State==MatchState.Tag){
+                var reach=GestureKey(tagPhase,2)/82f;
+                ReachMatch(6,joints[6].position+forward*(.22f+.35f*reach)-body.up*(.29f*(1-reach)),-body.right-body.up);
+                return;
+            }
+            if(item==1&&State!=MatchState.Refill&&weight>0){
+                var left=joints[6].position+forward*(.13f-.24f*drive.z)-body.up*(.24f+.07f*drive.z);
+                ReachMatch(6,Vector3.Lerp(joints[8].position,left,weight),-body.right-forward);
+            }
+            if(item!=1&&State!=MatchState.Refill){
+                var goal=matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip));
+                ReachMatch(6,Vector3.Lerp(goal,joints[8].position,lower),-body.right-body.up);
+            }
+            if(State!=MatchState.Attack||cooldown>0||flinch>.45f||dt<=0)return;
+            var origin=matchProp.TransformPoint(ValleyGearAssets.Point(model.muzzle));
+            if(Vector3.Dot(forward,(target-body.position-Vector3.up).normalized)<.68f||
+                Physics.Linecast(body.position+Vector3.up*1.25f,origin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
+            var heading=(target-origin).normalized;
+            if(Throws%4==1)heading=(heading+body.right*.12f).normalized;
+            var toy=item==2?guide.Equipment.SpawnMarble(Throws%6,origin,heading*30,.005f,1,true):
+                guide.Equipment.SpawnProjectile(Throws%6,origin,heading*28,.004f,1,true);
+            toy.MatchOwner=this;
+            Throws++;remaining--;
+            cooldown=Rabbit?.95f:1.15f;
+        }
+
+        void ReachMatch(int i,Vector3 target,Vector3 pole)
+        {
+            var upper=joints[i];var lower=joints[i+1];var hand=joints[i+2];
+            var a=Vector3.Distance(upper.position,lower.position);
+            var b=Vector3.Distance(lower.position,hand.position);
+            var line=target-upper.position;
+            float d=Mathf.Clamp(line.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
+            float along=(a*a-b*b+d*d)/(2*d);
+            var axis=line.normalized;
+            var bend=Vector3.ProjectOnPlane(pole,axis).normalized;
+            var middle=axis*along+bend*Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
+            upper.rotation=Quaternion.FromToRotation(lower.position-upper.position,middle)*upper.rotation;
+            lower.rotation=Quaternion.FromToRotation(hand.position-lower.position,axis*d-middle)*lower.rotation;
+        }
+    }
+}

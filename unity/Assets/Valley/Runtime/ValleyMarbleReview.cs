@@ -121,6 +121,105 @@ namespace ValleyCamcorder
    return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
     $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
   }
+  IEnumerator MatchReview(){
+   Time.timeScale=2;
+   int chaseFrames=0,refillFrames=0;
+   player.valleyPopulation=1;player.opponentTempo=1.5f;
+   bool hurt=false,reloaded=false,rewind=false,chase=false,down=false,again=false;
+   int fallTicks=0;float start=0;ValleyCharacterDemo old=null;
+   for(int i=0;i<4600;i++){
+    player.Encounters(.02f);player.Step(.02f,default);
+    yield return new WaitForFixedUpdate();
+    var actor=player.rivals[0];
+    if(i%100==0)Debug.Log($"MATCH step {i} hp {player.Health} player {player.transform.position} live {player.BattleLive} npc {actor?.Position} state {actor?.State} throws {actor?.Throws} refill {actor?.Swaps}");
+    if(!hurt&&player.Health<100){hurt=true;Capture("hurt.png");}
+    if(player.Rewinding)rewind=true;
+    if(rewind&&player.Health==100)break;
+    if(!actor)continue;
+    if(old!=actor){
+     old=actor;start=Vector3.Distance(actor.Position,player.transform.position);
+     if(down)again=true;
+    }
+    if(actor.Fallen){
+     if(++fallTicks==55)CaptureAt("fallen.png",actor.Pelvis.position+Vector3.up*2.7f+Vector3.right*2,actor.Pelvis.position,55);
+     down=true;continue;
+    }
+    if(!down&&actor.MatchProp){
+     bool movement=actor.State==ValleyCharacterDemo.MatchState.Chase&&actor.Running&&chaseFrames<18;
+     bool exchange=actor.State==ValleyCharacterDemo.MatchState.Refill&&refillFrames<36;
+     if(movement||exchange){
+      var pos=actor.Position+Vector3.up*1.07f;
+      var eye=pos+actor.Figure.forward*2.8f+actor.Figure.right*2.0f+Vector3.up*.27f;
+      CaptureAt(movement?$"track-{chaseFrames++}.png":$"exchange-{refillFrames++}.png",eye,pos,42);
+      yield return null;
+     }
+    }
+    if(!chase&&start-Vector3.Distance(actor.Position,player.transform.position)>1&&actor.MatchProp){
+     chase=true;
+     var focus=actor.Position+Vector3.up*1.1f;
+     CaptureAt("chase.png",focus+actor.Figure.forward*3+actor.Figure.right*1.5f,focus,45);
+    }
+    if(!reloaded&&actor.Swaps>0){
+     reloaded=true;
+     var focus=actor.Position+Vector3.up*1.1f;
+     CaptureAt("swap.png",focus+actor.Figure.forward*3+actor.Figure.right*1.5f,focus,45);
+    }
+    if(reloaded&&!down&&i%10==0){
+     var delta=actor.Position+Vector3.up-player.GameCentre;
+     player.Equipment.SpawnProjectile(0,player.GameCentre+delta.normalized*.65f,delta.normalized*36,.004f,1,false);
+    }
+   }
+   if(!Require(chaseFrames>4&&refillFrames>6,$"Patrol poses chase {chaseFrames} refill {refillFrames}"))yield break;
+   bool respawned=player.Health==100&&rewind;
+   if(respawned){
+    player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),0);
+    var partner=player.SetAnimationDemo(true,true);
+    for(int i=0;i<100;i++){
+     player.Encounters(.02f);player.Step(.02f,default);
+     yield return new WaitForFixedUpdate();
+    }
+    if(!Require(partner&&partner.MatchProp&&player.rivals.All(n=>!n)&&player.attendants.Any(n=>n&&n.Rabbit&&n.MatchProp),"Practice pair active and main valley cleared"))yield break;
+    Capture("range.png");
+    player.SetAnimationDemo(false);
+    player.Equipment.ClearProjectiles();
+    player.RespawnAt(ValleyManifest.Point(player.world.Map.rangeSpawn),0,0);
+    var avatar=player.GetComponent<ValleyYunmi>();
+    avatar.ThirdPerson=true;
+    Time.timeScale=1;
+    player.Step(.02f,new ValleyPlayer.Controls{hand=true});
+    yield return Frames(35,default);
+    int running=0;
+    var najin=player.GetComponent<ValleyNajin>();
+    if(!najin)najin=FindAnyObjectByType<ValleyNajin>();
+    if(!Require(najin!=null,"Najin present"))yield break;
+    najin.ReviewStepSeconds=.02f;
+    for(int i=0;i<52;i++){
+     player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up,run=true});
+     yield return null;
+
+     if(najin&&najin.Pose=="run")running++;
+     if(i>=18&&i<42){
+      var centre=player.transform.position+Vector3.up*.74f;
+      CaptureAt($"run-{i}.png",centre+player.transform.right*2.6f+player.transform.forward*.85f,centre,41);
+     }
+    }
+    if(!Require(running>=34,$"Najin running samples {running}"))yield break;
+    for(int i=0;i<55;i++){
+     player.Step(.02f,new ValleyPlayer.Controls{z=i==0||i==29,move=i<27?Vector2.up:Vector2.zero});
+     yield return null;
+     if(i%3==0){
+      var centre=player.transform.position+Vector3.up*.74f;
+      CaptureAt($"low-{i}.png",centre+player.transform.right*2.8f+player.transform.forward*.7f,centre,41);
+     }
+     if(i==24&&!Require(player.Prone,"Running to prone"))yield break;
+    }
+    najin.ReviewStepSeconds=null;
+    if(!Require(!player.Prone,"Return to standing"))yield break;
+   }
+   if(!Require(chase&&hurt&&reloaded&&down&&again&&respawned,
+    $"chase {chase} hurt {hurt} swap {reloaded} down {down} new rival {again} rewind {rewind} respawn {respawned}"))yield break;
+   File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);
+  }
   IEnumerator Check(){
    Directory.CreateDirectory(folder);
 #if UNITY_EDITOR
@@ -153,6 +252,7 @@ namespace ValleyCamcorder
    var turn=ValleyGait.Carry(0);
    if(!Require(turn.z>.7f&&ValleyGait.Carry(.5f).z<-.7f&&(ValleyGait.Carry(.99999f)-turn).magnitude<.001f,"Blender carry roll reverses and loops continuously"))yield break;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+   if(Environment.GetCommandLineArgs().Contains("--valley-match-review")){yield return MatchReview();yield break;}
    var road=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(road,180,0);
    player.Step(.02f,new ValleyPlayer.Controls{slot=3});yield return Frames(95,default);
    var gear=player.Equipment;

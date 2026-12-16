@@ -313,3 +313,8 @@ PPT 72~93, 97과 텍스트 30·31·34, 강나진 공식 동작 시트를 기준�
 
 ### 30·31·33·34 순찰 캐릭터와 급회전, 원거리 유리
 PPT 72~93, 96~97 관련 손동작과 미니카·구슬 이미지, References/ZULY00-20261214.txt를 검토했다. [Blender 관절 제약](https://docs.blender.org/manual/en/4.0/animation/armatures/posing/bone_constraints/introduction.html)을 참고해 중지·약지의 굽힘 범위를 정했고 실제 범위는 두 게임 메시로 검증했다. [Olano와 Baker의 LEAN Mapping](https://userpages.cs.umbc.edu/olano/papers/lean/)에서 원거리 반사광의 공간 필터링 원리를 참고했다. 구면의 예상 화면 지름 2~6픽셀 사이에 간단한 보간을 사용한다. 이 수치와 전환 시간은 게임에 맞춘 값이다.
+
+### 19 · 30~32 화양계곡 적대 캐릭터와 달리기
+- 사용자가 다시 제공한 화양계곡맵.zip 안 PPT와 D 작업 사본 PPT의 파일명 및 크기 320406032바이트를 확인했다. 27~29의 순찰 캐릭터와 72~80의 손 표현, 81~93의 이동과 95의 근접 반응을 확인했다. References/ZULY00-20261214.txt와 이후 본맵 전투 요청을 함께 적용했다.
+- GIF 175·183·184·186·189·191·194·200에서 시작과 중간, 복귀를 비교했다. 189의 상체 기울기와 팔의 선행·회수, 191의 소품 이동을 참고했다. 강나진의 공식 달리기 시트와 기존 체형에 맞게 Blender에서 새 곡선을 작성했다. [Blender 애니메이션 경로](https://docs.blender.org/manual/en/latest/animation/motion_paths.html)를 동작 분석에 참고했다.
+- 플레이어와 NPC 모두 기존 Blender 메시와 리그를 유지했다. NPC 인원, 시야 거리, 소품 교환 주기와 체력 배분은 게임용 초기 밸런스다. PPT GIF나 원본 자료는 게임 저장소에 넣지 않았다.

@@ -156,6 +156,7 @@ namespace ValleyCamcorder
                 slot=Pressed(KeyCode.Alpha1,KeyCode.Keypad1) ? 1 : Pressed(KeyCode.Alpha2,KeyCode.Keypad2) ? 2 :
                     Pressed(KeyCode.Alpha3,KeyCode.Keypad3) ? 3 : Pressed(KeyCode.Alpha5,KeyCode.Keypad5) ? 5 : 0
             };
+            Encounters(Mathf.Min(Time.deltaTime,.045f));
             Step(Mathf.Min(Time.deltaTime,.045f),controls);
         }
 
@@ -699,10 +700,10 @@ namespace ValleyCamcorder
                 var previous=freezeCandidate;
                 if(previous)previous.Response=ValleyCharacterDemo.Greeting.Patrol;
                 freezeCandidate=null;
-                if(!managingPractice||life<freezeReady||!InRange||Swimming||Prone||held||seated||
+                if((InRange?!managingPractice:!BattleLive)||life<freezeReady||Swimming||Prone||held||seated||
                    !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy||Resupply.Busy)return false;
                 float nearest=freezeDistance;
-                foreach(var npc in attendants)
+                foreach(var npc in (InRange?attendants:rivals))
                 {
                     if(!npc||npc.Fallen||npc.Swimming||!npc.isActiveAndEnabled)continue;
                     var delta=npc.Position-transform.position;
@@ -859,6 +860,7 @@ namespace ValleyCamcorder
             Equipment.RecoverLaunchers();
             toyDrawn=true;
             Air=20;
+            ClearRivals();
             Health=100;
             rewindTime=stumbleTime=drowningTime=0;
             fallenTime=-1;

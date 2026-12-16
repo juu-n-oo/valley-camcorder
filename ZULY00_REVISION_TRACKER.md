@@ -287,7 +287,8 @@
 - 시험 · 기존 74그루와 추가 937그루 접지. 사격장 입장과 퇴장, 캐릭터 2종, 이동, 충격 반응, 재생성 검사
 - 수정 전 이미지 · 슬라이드 27 참조, 동일 위치 기준 캡처 미확보
 - 수정 후 이미지 · reach5/56-woods.png, 57-woods.png 및 npc5/58-bear.png ~ 63-run.png
-- 테스트 영상 · 미촬영
+- 추가 변경 · 본맵과 사격장에 적대 NPC 적용. 탐색·추격·피격·보충·교환·쓰러짐과 재등장을 연결했다. ValleyEncounters.cs, battleF/result.txt 및 battleF/Patrol.mp4
+- 테스트 영상 · _work/revision35/review-encounters.html
 - 남은 문제 · 세부 신체 판정과 추가 행동 상태, 종이 질감과 가상 내지 인쇄, 암석·원경·환경음 추가 검토
 - 추가 자료 · 슬라이드 27~29 원본 및 mascot-review.html 비교 화면
 
@@ -444,7 +445,8 @@
 - 시험 · gripC/result.txt · 30개 통과
 - 수정 전 이미지 · 해당 슬라이드 참조
 - 수정 후 이미지 · gripC/08-walk.png
-- 테스트 영상 · 미촬영
+- 추가 변경 · Blender 보행 곡선에 상체 하중과 팔 회수 채널 추가. 강나진과 순찰 캐릭터에 반영. battleF/Najin-slow.mp4
+- 테스트 영상 · _work/revision35/review-encounters.html
 - 깃발 · ValleyFlagCase.cs에서 보행 회전과 위치를 반영하고 정지 시 감쇠. gripD/08-flag-walk.png
 - 전환 · 달리기에서 포복으로 이동할 때 0.32초 동안 Blender 곡선에 따라 흔들림을 줄이고 포복 경로로 바꾼다. lowerC/14-flag-run.png 및 15-flag-crawl.png
 - 이동 · 1·3·5번 소품을 바꿔가며 옆걸음·회전·점프·포복·복귀 확인. fitF/result.txt
@@ -462,6 +464,7 @@
 - 시험 · tag3/result.txt · 부분 회귀 검사
 - 수정 전 이미지 · 해당 슬라이드 참조
 - 수정 후 이미지 · tag3/09-freeze.png
+- 추가 변경 · 본맵 NPC도 기존 Q 상호작용 대상에 포함하고 반응 중 공격을 중단한다. 본맵 근접 분기의 전체 검증은 남아 있다.
 - 테스트 영상 · 미촬영
 - 추가 · 대화, 양손 항복, 한 손 호출, 순찰 복귀를 구분했다. patrolD/09-freeze.png, 09-reply.png.
 - 남은 문제 · 모든 지형의 관통 확인
@@ -521,3 +524,5 @@
 - 놀이집 배터리카 · Playhouse.txt 및 Playhouse.png
 - 2인승 정찰 배터리카 · Scout.txt 및 Scout.png
 - Child Bicycle NPC 자율 탑승 및 전투 시스템 · ChildBicycle.txt. 기존 디자인과 플레이어 조작을 유지한다. 사격장 레인지에서 자율 승하차, 주행, 사이렌, 낙차와 기상, 회수·재탑승과 도보 복귀를 반복 검증한다. NPC 상태 보존 및 다른 탈것과의 연동을 확인하고 수정 파일, 구현 상태, 검사 결과와 미해결 문제를 기록한다.
+
+- 추가 요청 · PPT 완료 뒤 화양계곡 본맵에서 차량·자전거에 탑승한 적대 NPC 등장, 접근, 하차 및 도보 전투 연속성 구현. 스타렉스·EF쏘나타는 고정 지형물 유지.

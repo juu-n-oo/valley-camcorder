@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] samples,turns,settle;
+  public float[] samples,turns,settle,drive;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -26,11 +26,13 @@ namespace ValleyCamcorder
    int a=Mathf.Min((int)t,31);
    return Mathf.Lerp(data.settle[a],data.settle[a+1],t-a);
   }
-  public static Vector3 Carry(float cycle){
+  public static Vector3 Carry(float cycle)=>StrideCurve(cycle,false);
+  public static Vector3 Drive(float cycle)=>StrideCurve(cycle,true);
+  static Vector3 StrideCurve(float cycle,bool effort){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    var t=Mathf.Repeat(cycle,1)*32;
    Vector3 Frame(int f){
-    int i=3*(f%32);var a=data.turns;
+    int i=3*(f%32);var a=effort?data.drive:data.turns;
     return new Vector3(a[i],a[i+1],a[i+2]);
    }
    return Vector3.Lerp(Frame((int)t),Frame((int)t+1),t-(int)t);
@@ -454,7 +456,10 @@ namespace ValleyCamcorder
    var torso=Quaternion.Euler(Mathf.Lerp((2+run*6)*travel,20,crouch)*(1-seat)*(1-prone)+90*prone,
     -gait.x*(4+3*run)*travel*upright+rest.x*1.4f*idle,
     gait.y*1.8f*travel*upright+rest.y*.8f*idle+crawl.y*6*travel*prone);
-   torso*=Quaternion.Euler(rest.z*.75f*idle,0,0);
+   var drive=ValleyGait.Drive(cycle);
+   float sprint=run*travel*upright;
+   float load=drive.x*sprint;
+   torso*=Quaternion.Euler(rest.z*.75f*idle+load,-drive.y*3.5f*sprint,drive.y*2*sprint);
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
@@ -463,7 +468,7 @@ namespace ValleyCamcorder
    foreach(int i in new[]{1,15,16,17,18})Bone(i,hip+torso*(Rest(i)-Rest(0)),torso);
    Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone,0,0));
 
-   var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch,0,0);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
+   var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch-.82f*load,drive.y*2*sprint,0);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
    // Share head pitch across the cervical chain while preserving neck length.
    var neck=hip+torso*(Rest(16)-Rest(0));
    var bend=Quaternion.Slerp(torso,headTurn,.42f*waterBlend);
@@ -515,6 +520,11 @@ namespace ValleyCamcorder
     var hand=left?player.hands.CurrentLeft:player.hands.CurrentRight;
     bool contact=bike||hand!=null&&hand.ContactActive&&!player.HandsFreeInWater;
     bool waving=!contact&&side>0&&owner.CanonicalGesture=="wave";
+    if(!contact&&!waving&&sprint>0){
+     float swing=side*drive.z*moveDirection.z;
+     var pump=shoulder+new Vector3(side*.046f,-.19f+.105f*swing,.125f+.212f*swing);
+     wrist=Vector3.Lerp(wrist,pump,sprint);
+    }
     if(waving)wrist=shoulder+new Vector3(.08f,.28f,.12f);
     if(bike)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
     float freeStroke=contact?0:waterBlend;

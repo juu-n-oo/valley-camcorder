@@ -17,6 +17,7 @@ namespace ValleyCamcorder
         ValleyPlayer player;
         Motion motion;
         bool incoming,whistled;
+        internal ValleyCharacterDemo MatchOwner;
         HashSet<ValleyFixture> struckTanks;
         internal bool Sinking => motion==Motion.Sink;
         internal bool AtRest => motion==Motion.Rest;
@@ -100,8 +101,9 @@ namespace ValleyCamcorder
 
         bool CastPath(Vector3 path,out RaycastHit hit,float extra=0)
         {
-            if(IsMarble)return Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,path.magnitude+extra,Mask,QueryTriggerInteraction.Ignore);
-            return Physics.Raycast(at,path,out hit,path.magnitude+extra,Mask,QueryTriggerInteraction.Ignore);
+            int layers=MatchOwner?Mask|(1<<player.gameObject.layer):Mask;
+            if(IsMarble)return Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,path.magnitude+extra,layers,QueryTriggerInteraction.Ignore);
+            return Physics.Raycast(at,path,out hit,path.magnitude+extra,layers,QueryTriggerInteraction.Ignore);
         }
 
         void Fly(float dt)
@@ -130,6 +132,11 @@ namespace ValleyCamcorder
                 velocity*=.105f;
                 return;
             }
+            if(contact&&MatchOwner&&hit.collider.GetComponentInParent<ValleyPlayer>()==player){
+                player.TakeToyHit(IsMarble?13:16);
+                at=hit.point;motion=Motion.Rest;Destroy(gameObject);
+                return;
+            }
             if(contact) Resolve(hit);
             else at+=delta;
             if(spin.sqrMagnitude>.01f) transform.Rotate(spin*dt,Space.Self);
@@ -152,7 +159,7 @@ namespace ValleyCamcorder
             var surface=SurfaceOf(hit,fixture);
             if(target)
             {
-                if(!target.Marked)
+                if(!incoming&&!target.Marked)
                 {
                     target.Mark();
                     player.ScoreTarget();
@@ -161,7 +168,8 @@ namespace ValleyCamcorder
             }
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
-                attendant.ReactToImpact(hit.point,aim,speed*energy);retention=.28f;
+                if(!incoming)attendant.ToyContact(hit.point,aim,speed*energy);
+                retention=.28f;
             }
             else if(hit.collider.GetComponentInParent<ValleyBicyclePart>() is ValleyBicyclePart bicyclePart)
             {

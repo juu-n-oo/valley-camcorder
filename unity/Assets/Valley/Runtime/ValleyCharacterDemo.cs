@@ -7,7 +7,7 @@ using Object=UnityEngine.Object;
 
 namespace ValleyCamcorder
 {
-    internal sealed class ValleyCharacterDemo : MonoBehaviour
+    internal sealed partial class ValleyCharacterDemo : MonoBehaviour
     {
         [Serializable] sealed class Bone {public string name; public int parent; public float[] rest;}
         [Serializable] sealed class Foot {public int frame; public bool run; public string bank; public float[] at;}
@@ -224,7 +224,12 @@ namespace ValleyCamcorder
             if(refillPhase>=1){
                 refillPhase=0;
                 RefillCycles++;
-                swapDelay=.21f;
+                if(armed){
+                    if(Swaps==0)EquipToy(item==2?1:2);
+                    else if(UnityEngine.Random.value<.55f)EquipToy((item+UnityEngine.Random.Range(1,3))%3);
+                    else remaining=4;
+                    recoverProp=1;cooldown=.55f;
+                }else swapDelay=.21f;
                 refillDelay=Rabbit?23:19;
             }
         }
@@ -297,7 +302,7 @@ namespace ValleyCamcorder
         {
             if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
-            bool attentive=visitor && (visitor.position-at).sqrMagnitude<7*7;
+            bool attentive=!armed&&visitor && (visitor.position-at).sqrMagnitude<7*7;
             var gear=guide?guide.Equipment:null;
             bool showcase=attentive&&gear!=null&&gear.Selected==1&&gear.Visible&&
                 (gear.Action=="inspect"||gear.LoadingCar)&&(visitor.position-at).sqrMagnitude<16;
@@ -336,6 +341,11 @@ namespace ValleyCamcorder
                     desired=direction*((attentive && offset.magnitude>3 ? 2.55f:1.38f)*paceScale*(1-.70f*flinch));
                     break;
                 }
+            if(armed){
+                desired=MatchMove(dt,at);
+                refill=State==MatchState.Refill;
+                showcase=false;
+            }
             patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*4.5f);
             float speed=patrolVelocity.magnitude;
             if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor))
@@ -393,6 +403,7 @@ namespace ValleyCamcorder
                 patrolDigits[i].localRotation=Quaternion.Euler(-curl,0,0);
             }
             Swim(dt);
+            if(armed)MatchPose(dt);
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
             if(leanAxis.sqrMagnitude>.001f)
@@ -467,6 +478,8 @@ namespace ValleyCamcorder
 
         void Fall(Vector3 point,Vector3 impulse)
         {
+            if(matchProp)matchProp.gameObject.SetActive(false);
+            if(RefillVisual)RefillVisual.gameObject.SetActive(false);
             patrolCollider.enabled=false;
             physicalBones=new Rigidbody[joints.Length];
             var anchors=new Vector3[joints.Length];
