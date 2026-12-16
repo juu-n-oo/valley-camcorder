@@ -93,7 +93,7 @@ namespace ValleyCamcorder
      else if(pin>=0&&(id==1||id==15))
       weights[v]=new BoneWeight{boneIndex0=2,boneIndex1=16,weight0=pin,weight1=1-pin};
      else if(pin>=0){
-      bool left=id==2||id==7&&verts[v].x<0;
+      bool left=id==2||id==4||id==7&&verts[v].x<0;
       weights[v]=new BoneWeight{boneIndex0=left?3:5,boneIndex1=left?17:18,weight0=pin,weight1=1-pin};
      }
      if(id==14){trail[v]=ReadPoint();drift[v]=ReadPoint();}
@@ -123,7 +123,7 @@ namespace ValleyCamcorder
     for(int v=0;v<weights.Length;v++){int k=v*4;weights[v]=new BoneWeight{
      boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
      weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
-    if(bind==data.rig)ApplyLook(mesh,id,weights);
+    if(bind==data.rig||id==6)ApplyLook(mesh,id,weights);
    }
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
    for(int i=0;i<bp.Length;i++)bp[i]=Matrix4x4.Translate(-Point(bind[i].at));mesh.bindposes=bp;
@@ -519,6 +519,10 @@ namespace ValleyCamcorder
     if(bike)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
     float freeStroke=contact?0:waterBlend;
     wrist=Vector3.Lerp(wrist,shoulder+waterTurn*ValleyGait.Stroke(side,0,stroke,diveBlend),freeStroke);
+    if(contact&&!bike){
+     var toWrist=wrist-shoulder;
+     shoulder+=toWrist.normalized*Mathf.Clamp(toWrist.magnitude-s.upperArm-s.forearm+.003f,0,.065f);
+    }
     wrist=Reach(shoulder,wrist,s.upperArm+s.forearm);
     var pole=Vector3.Lerp(new Vector3(side*.7f,-.30f,-.45f),new Vector3(side*.26f,-.58f,-.92f),!bike&&!contact?run*upright:0);
     pole=Vector3.Lerp(pole,waterTurn*new Vector3(side,.38f-.50f*diveBlend,-.27f),freeStroke);
@@ -610,6 +614,7 @@ namespace ValleyCamcorder
  internal sealed class ValleyNajinViewArm : MonoBehaviour
  {
   Transform[] bones;List<Mesh> owned=new();int u=5,l=6;
+  float twistAngle;
   internal static ValleyNajinViewArm Create(Transform parent,float side){
    var arm=new GameObject("Najin continuous contact arm").AddComponent<ValleyNajinViewArm>();arm.transform.SetParent(parent,false);
    arm.u=side<0?3:5;arm.l=arm.u+1;
@@ -617,7 +622,7 @@ namespace ValleyCamcorder
    ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
    ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);arm.gameObject.SetActive(false);return arm;
   }
-  internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active){
+  internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active,float dt){
    // All weighted bones, including hips and neck, must follow the contact shoulder.
    Vector3 Rest(int i)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[i].at);
    transform.SetPositionAndRotation(shoulder-Rest(u),Quaternion.identity);transform.localScale=Vector3.one;
@@ -627,9 +632,12 @@ namespace ValleyCamcorder
    var axis=(wrist-elbow).normalized;
    var forearmUp=Vector3.ProjectOnPlane(bones[l].forward,axis);
    var handUp=Vector3.ProjectOnPlane(handRotation*Vector3.up,axis);
-   float twist=Mathf.Clamp(Vector3.SignedAngle(forearmUp,handUp,axis),-52,52);
+   if(handUp.sqrMagnitude>.0025f&&forearmUp.sqrMagnitude>.0025f){
+    float wanted=Mathf.Clamp(Vector3.SignedAngle(forearmUp,handUp,axis),-52,52);
+    twistAngle=gameObject.activeSelf?Mathf.MoveTowards(twistAngle,wanted,dt*300):wanted;
+   }
    bones[u==3?23:24].SetPositionAndRotation((elbow+wrist)*.5f+axis*.003f,
-    Quaternion.AngleAxis(twist*.40f,axis)*bones[l].rotation);
+    Quaternion.AngleAxis(twistAngle*.40f,axis)*bones[l].rotation);
    bones[u==3?27:28].SetPositionAndRotation(elbow,Quaternion.Slerp(bones[u].rotation,bones[l].rotation,.5f));
    bones[1].SetPositionAndRotation(shoulder-(Rest(u)-Rest(1)),Quaternion.identity);
    gameObject.SetActive(active);

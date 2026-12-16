@@ -24,6 +24,75 @@ namespace ValleyCamcorder
   }
   IEnumerator Frames(int n,ValleyPlayer.Controls c){for(int i=0;i<n;i++){player.Step(.02f,c);yield return new WaitForFixedUpdate();}}
   int LoadedShells()=>player.Equipment.Magazine.GetComponentsInChildren<Transform>().Count(t=>t.name=="Marble glass shell");
+  // Save posed surfaces in wrist space for offline triangle checks in Blender.
+  void WritePose(string tag,bool left,SkinnedMeshRenderer skin,Vector3 wrist){
+   var arm=skin.transform.parent.parent;
+   var sleeve=arm.Find(left?"Najin sleeve_left":"Najin sleeve_right")?.GetComponentInChildren<SkinnedMeshRenderer>();
+   var hand=(left?player.hands.CurrentLeft:player.hands.CurrentRight).frame.GetComponentInChildren<SkinnedMeshRenderer>();
+   if(!sleeve||!hand)throw new InvalidOperationException("Missing Najin pose surface "+tag);
+   using var output=new BinaryWriter(File.Create(Path.Combine(folder,tag.Replace(' ','-')+(left?"-L":"-R")+".pose")));
+   void Surface(SkinnedMeshRenderer piece){
+    // Evaluate in world space, including the negative scale of the left hand
+    // exactly once. BakeMesh can lose the sign when separating scale.
+    var mesh=piece.sharedMesh;
+    var vertices=mesh.vertices;
+    var triangles=mesh.triangles;
+    var weights=mesh.boneWeights;
+    var transforms=piece.bones;
+    var matrices=mesh.bindposes;
+    for(int k=0;k<matrices.Length;k++)matrices[k]=transforms[k].localToWorldMatrix*matrices[k];
+    output.Write(vertices.Length);output.Write(triangles.Length);
+    for(int k=0;k<vertices.Length;k++){
+     var w=weights[k];var local=vertices[k];
+     var v=matrices[w.boneIndex0].MultiplyPoint3x4(local)*w.weight0+
+        matrices[w.boneIndex1].MultiplyPoint3x4(local)*w.weight1+
+        matrices[w.boneIndex2].MultiplyPoint3x4(local)*w.weight2+
+        matrices[w.boneIndex3].MultiplyPoint3x4(local)*w.weight3-wrist;
+     output.Write(v.x);output.Write(v.y);output.Write(v.z);
+    }
+    foreach(int index in triangles)output.Write(index);
+   }
+   Surface(skin);Surface(sleeve);Surface(hand);
+  }
+  bool CheckArms(string tag){
+   int arms=0,inside=0,distal=0;
+   float width=0,extension=-1;
+   var baked=new Mesh();
+   try{
+    foreach(var skin in FindObjectsByType<SkinnedMeshRenderer>()){
+     var parent=skin.transform.parent;
+     if(!parent||!skin.enabled||!(parent.name=="Najin arm_left"||parent.name=="Najin arm_right"))continue;
+     bool left=parent.name=="Najin arm_left";
+     var bones=skin.bones;int upper=left?3:5;
+     var start=bones[upper].position;
+     var axis=(bones[upper+1].position-start).normalized;
+     var elbow=bones[upper+1];
+     Vector3 Rest(int k)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[k].at);
+     var fore=2*(Rest(left?23:24)-Rest(upper+1));
+     var wrist=elbow.position+elbow.rotation*fore;
+     var direction=(elbow.rotation*fore).normalized;
+     skin.BakeMesh(baked);
+     arms++;
+     var bind=skin.sharedMesh.vertices;
+     var vertices=baked.vertices;
+     for(int n=0;n<vertices.Length;n++){
+      var v=skin.transform.TransformPoint(vertices[n]);
+      var along=Vector3.Dot(v-start,axis);
+      if(along>.064f&&along<.094f){
+       inside++;
+       width=Mathf.Max(width,Vector3.ProjectOnPlane(v-start,axis).magnitude);
+      }
+      if(Vector3.Dot(bind[n]-Rest(upper+1),fore.normalized)>fore.magnitude-.014f){
+       distal++;
+       extension=Mathf.Max(extension,Vector3.Dot(v-wrist,direction));
+      }
+     }
+     WritePose(tag,left,skin,wrist);
+    }
+   }finally{Destroy(baked);}
+   return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
+    $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
+  }
   IEnumerator Check(){
    Directory.CreateDirectory(folder);
 #if UNITY_EDITOR
@@ -163,9 +232,14 @@ namespace ValleyCamcorder
     .Select(t=>player.view.WorldToViewportPoint(t.position)).ToArray();
    Debug.Log("Glass framing "+points.First()+" through "+points.Last());
    Capture("04-inspection.png");
+   if(!CheckArms("inspection"))yield break;
    if(!Require(points.Length==20&&points.All(v=>v.z>0&&v.x>.03f&&v.x<.97f&&v.y>.03f&&v.y<.97f),"20 glass centres framed during first-person inspection"))yield break;
    if(!Require(glassClearance>=0,$"Inspection glass to left pad margin {glassClearance*1000:F2} mm"))yield break;
    avatar.ThirdPerson=true;yield return null;yield return null;
+   if(!CheckArms("third person"))yield break;
+   var portrait=player.transform.position+Vector3.up*1.08f;
+   CaptureAt("17-najin-side.png",portrait+player.transform.right*.91f+player.transform.forward*.56f+Vector3.up*.12f,portrait+player.transform.forward*.18f,54);
+   CaptureAt("17-najin-other.png",portrait-player.transform.right*.91f+player.transform.forward*.56f+Vector3.up*.12f,portrait+player.transform.forward*.18f,54);
    CaptureMagazine("05-inspected-glass.png");avatar.ThirdPerson=false;yield return Frames(115,default);
    if(!Require(!gear.Busy,"Inspection reseats the filled magazine"))yield break;
    // Sphere sweep catches an edge that its centre ray passes outside.
@@ -236,6 +310,29 @@ namespace ValleyCamcorder
    if(!Require(!player.Prone&&runPeak>.15f&&crawlPeak>.02f&&crawlPeak<runPeak*.55f&&stepPeak<1.5f&&
       Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag run {runPeak:F3}, crawl {crawlPeak:F3}, peak step {stepPeak:F3} degrees, returned to rest"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(120,default);
+   player.Warp(road,180,0);
+   foreach(int heldSlot in new[]{1,3,5}){
+    player.Warp(road,180,0);
+    player.Step(.02f,new ValleyPlayer.Controls{slot=heldSlot});
+    yield return Frames(135,default);
+    if(!Require(gear.Selected==heldSlot&&gear.Visible,$"Carry slot {heldSlot} ready"))yield break;
+    float rise=0,sideTravel=0;
+    var initialPosition=player.transform.position;
+    for(int tick=0;tick<120;tick++){
+     var offset=tick<18?Vector2.left:tick<36?Vector2.right:Vector2.zero;
+     yield return Frames(1,new ValleyPlayer.Controls{move=offset,jump=tick==38,jumpHeld=tick>=38&&tick<44,
+      look=tick<18?new Vector2(.25f,0):tick<36?new Vector2(-.25f,0):Vector2.zero,z=tick==77||tick==103});
+     if(tick<36)sideTravel=Mathf.Max(sideTravel,Vector3.ProjectOnPlane(player.transform.position-initialPosition,Vector3.up).magnitude);
+     if(tick>=38)rise=Mathf.Max(rise,player.transform.position.y-initialPosition.y);
+     if(tick==16||tick==53||tick==94){
+      if(!CheckArms($"slot {heldSlot} frame {tick}"))yield break;
+      if(tick==94&&!Require(player.Prone,$"Slot {heldSlot} lowered"))yield break;
+      Capture($"16-slot-{heldSlot}-{tick}.png");
+     }
+    }
+    if(!Require(!player.Prone&&gear.Visible&&sideTravel>.15f&&rise>.08f,$"Slot {heldSlot} sidestep {sideTravel:F2} m jump {rise:F2} m and recover"))yield break;
+   }
+   player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(130,default);
    player.Warp(road,180,0);
    var npc=player.SetAnimationDemo(true,true);
    if(!Require(npc!=null,"Practice partner present"))yield break;
@@ -325,7 +422,31 @@ namespace ValleyCamcorder
      if(!Require(centreLight>.01f&&centreLight<.99f&&Mathf.Abs(centreLight-bare)<.36f,
        $"Glass {sample.Item1} centre luma {centreLight:F4}, bare core {bare:F4}"))return false;
     }
-    return Require(max-min>.002f,"Glass responds to directional lighting");
+    if(!Require(max-min>.002f,"Glass responds to directional lighting"))return false;
+    sun.transform.rotation=Quaternion.LookRotation(new Vector3(5,3,5));
+    CaptureProjectile("13-back.png",marble.position,radius);
+    if(!Require(centreLight>.005f&&centreLight<.98f,$"Backlight centre {centreLight:F4}"))return false;
+    sun.transform.rotation=rot;sun.intensity=power;sun.color=tint;
+    var bed=player.world.transform.Find("Forest and riverbanks/Submerged granite");
+    var map=player.world.Map;
+    var patch=bed?bed.Cast<Transform>().Where(t=>map.RiverAbove(t.position)&&map.WaterLevel(t.position)-t.position.y>1.83f)
+     .OrderBy(t=>Mathf.Abs(t.position.z)).FirstOrDefault():null;
+    if(!Require(patch!=null,"Submerged granite reference found"))return false;
+    var saved=Shader.GetGlobalFloat("_ValleyImmersion");
+    var probe=player.Equipment.Assets.NewPart(player.Equipment.Assets.Data.marbleIds[1],null,"Underwater review marble",true).gameObject;
+    try{
+     probe.transform.rotation=marble.rotation;
+     var origin=patch.position;
+     float surface=map.WaterLevel(origin);
+     foreach(float depth in new[]{.3f,1.2f}){
+      var point=new Vector3(origin.x,surface-depth,origin.z);
+      probe.transform.position=point;
+      Shader.SetGlobalFloat("_ValleyImmersion",depth-radius*3);
+      CaptureProjectile(depth<1?"13-shallow.png":"13-deep.png",point,radius);
+      if(!Require(centreLight>.005f&&centreLight<.98f,$"River glass {depth:F1} m centre {centreLight:F4}"))return false;
+     }
+    }finally{probe.SetActive(false);Destroy(probe);Shader.SetGlobalFloat("_ValleyImmersion",saved);}
+    return true;
    }finally{sun.color=tint;sun.intensity=power;sun.transform.rotation=rot;shell.enabled=enabledBefore;}
   }
   void CaptureMagazine(string name){

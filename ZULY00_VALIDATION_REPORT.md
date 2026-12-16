@@ -345,3 +345,30 @@ patrolF/result.txt · 4:3, 16:9, 16:10, 21:9, 32:9 화면에서 원점이 이동
 - HwayangValley · Unity --valley-marble-review · _work/revision35/lowerC/result.txt · PASS 94 live marble assertions
 - Flag displacement run 1.595 m, crawl 0.772 m · Flag run 0.919, crawl 0.147, peak step 0.413 degrees, returned to rest
 - 0.02초 간격 115회 입력. 회전량은 정지 시 소품의 로컬 회전 기준이다. 깃발 상자의 달리기와 포복, 기립 복귀를 확인했다. 다른 소품의 전체 조합과 손가락 접촉은 별도 검토가 필요하다.
+
+### 30 · 31 · 34 강나진 팔과 구슬
+- _work/revision35/fitF/result.txt · PASS 118 live marble assertions · HwayangValley, Unity 6000.6.12f1 --valley-marble-review
+- Blender 5.3에서 najin_look21.py로 저장한 원본을 열고 audit_najin30.py -- <검사 폴더>로 게임에서 변형된 팔·소매·손 삼각형을 대조했다. fitF/triangle-audit.txt에서 22개 팔 표본 모두 소매 교차 0건. 손목은 두 표면이 연결돼야 한다. 각 표본에서 기준점부터 가장 먼 교차 지점까지 거리는 16.79~18.15mm다. 관통 깊이가 아니다.
+- 1·3인칭 조사 및 1, 3, 5번 소품별 측면 이동, 점프, 엎드림 표본이다. 실시간 모든 프레임이나 다른 캐릭터는 포함하지 않는다.
+- 역광은 주광을 카메라 방향으로 맞췄다. 수심 0.3m와 1.2m는 화양계곡 바위 위에 같은 방향의 검사용 구슬을 배치하고 가까이서 촬영했다. 밝기는 중앙 56×56 픽셀의 평균이며 투과율 실측값이 아니다.
+- Inspection palm offsets (m) 0 / 0
+- Najin inspection arms 2, sleeve skin radius 19.35 mm, wrist end 0.73 mm
+- Najin third person arms 2, sleeve skin radius 19.39 mm, wrist end 0.74 mm
+- Backlight centre 0.2641
+- River glass 0.3 m centre 0.3468
+- River glass 1.2 m centre 0.3700
+- Najin slot 1 frame 16 arms 2, sleeve skin radius 19.33 mm, wrist end 0.75 mm
+- Najin slot 1 frame 53 arms 2, sleeve skin radius 19.33 mm, wrist end 0.75 mm
+- Najin slot 1 frame 94 arms 2, sleeve skin radius 19.34 mm, wrist end 0.75 mm
+- Slot 1 lowered
+- Slot 1 sidestep 0.85 m jump 1.01 m and recover
+- Najin slot 3 frame 16 arms 2, sleeve skin radius 19.34 mm, wrist end 0.77 mm
+- Najin slot 3 frame 53 arms 2, sleeve skin radius 19.35 mm, wrist end 0.74 mm
+- Najin slot 3 frame 94 arms 2, sleeve skin radius 19.33 mm, wrist end 0.74 mm
+- Slot 3 lowered
+- Slot 3 sidestep 0.85 m jump 1.01 m and recover
+- Najin slot 5 frame 16 arms 2, sleeve skin radius 19.32 mm, wrist end 0.77 mm
+- Najin slot 5 frame 53 arms 2, sleeve skin radius 19.36 mm, wrist end 0.74 mm
+- Najin slot 5 frame 94 arms 2, sleeve skin radius 19.34 mm, wrist end 0.74 mm
+- Slot 5 lowered
+- Slot 5 sidestep 0.85 m jump 1.01 m and recover

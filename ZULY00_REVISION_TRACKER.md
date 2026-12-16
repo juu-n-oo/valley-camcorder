@@ -429,7 +429,8 @@
 - 추가 변경 · freeze32.py의 Blender 동작을 순찰 NPC에 연결했다. 플레이어의 구슬 보충에 반응하며 왼손 소품을 고정한다. 강나진 다섯 손끝 간격 보정. refillC/11-refill.png 및 refillC/result.txt
 - 독립 보충 · Blender 전용 보관함과 손동작, 입력 없는 순찰 중 12→20개 표시, 독립 주기와 대화 우선 처리. soloE/11-refill.png 및 audit_case30.py
 - 추가 변경 · 양팔 소매 안쪽과 손목 단면 수정. 순찰 중 왼손 보관함을 내리고 오른손 미니카를 보여준다. lightA/12-exchange.png 및 wrist30.txt
-- 남은 문제 · 강나진과 다른 캐릭터의 소매, 실시간 전환과 관절 내부, 그 밖의 소품 조합
+- 강나진 · 소매 안 피부와 손목 연결부 수정. 22개 팔 표본 fitF/triangle-audit.txt
+- 남은 문제 · 다른 캐릭터, 소품 조합과 검사 사이 프레임의 접촉
 
 ## 31. 아이템을 소지한 상태의 움직임
 
@@ -444,7 +445,8 @@
 - 테스트 영상 · 미촬영
 - 깃발 · ValleyFlagCase.cs에서 보행 회전과 위치를 반영하고 정지 시 감쇠. gripD/08-flag-walk.png
 - 전환 · 달리기에서 포복으로 이동할 때 0.32초 동안 Blender 곡선에 따라 흔들림을 줄이고 포복 경로로 바꾼다. lowerC/14-flag-run.png 및 15-flag-crawl.png
-- 남은 문제 · 좌우 방향 전환, 점프, 다른 소품 조합과 손가락 접촉 검토
+- 이동 · 1·3·5번 소품을 바꿔가며 옆걸음·회전·점프·포복·복귀 확인. fitF/result.txt
+- 남은 문제 · 다른 소품 조합, 급회전과 손가락 접촉 검토
 
 ## 32. 근접 상호작용 및 제압 애니메이션
 
@@ -488,7 +490,8 @@
 - 추가 변경 · 손 안과 이동 중 표시 지름 16mm 통일. 충돌 반경 유지. refillC/02-full-magazine.png 및 refillC/result.txt
 - 근접 조사 · 투명한 면을 시점에 맞추고 보조 손을 아래에 배치. soloE/04-inspection.png 및 soloE/result.txt
 - 추가 변경 · 광원에 맞춘 반사와 유리 투명도. lightA/13-warm.png, 13-shade.png, 13-noon.png 비교
-- 남은 문제 · 역광 및 물속 가독성과 다른 시야각의 손 가림
+- 역광과 수중 반사 조정. fitF/13-back.png, 13-shallow.png 및 13-deep.png
+- 남은 문제 · 수면 경계, 장거리 수중 가독성과 다른 시야각의 가림
 
 ## 35. 정조준 UI 및 아이템 움직임 개선
 

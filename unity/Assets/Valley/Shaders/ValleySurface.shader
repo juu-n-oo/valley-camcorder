@@ -430,19 +430,27 @@ Shader "Valley/Weathered Surface"
                 {
                     float3 eyeDir=GetWorldSpaceNormalizeViewDir(p);
                     half edge=pow(1-saturate(dot(n,eyeDir)),5);
-                    half fresnel=.04+.96*edge;
+                    // Less contrast across a water/glass boundary than an air/glass one.
+                    half submerged=smoothstep(.0,.15,_ValleyImmersion);
+                    half f0=lerp(.04,.004,submerged);
+                    half fresnel=f0+(1-f0)*edge;
                     Light key=GetMainLight(TransformWorldToShadowCoord(p));
                     half3 direct=key.color*key.shadowAttenuation*key.distanceAttenuation;
                     half3 sky=max(SampleSH(reflect(-eyeDir,n)),0);
                     half3 glint=direct*pow(saturate(dot(reflect(-eyeDir,n),key.direction)),110);
                     float2 screenUV=GetNormalizedScreenSpaceUV(input.positionCS);
-                    float2 bend=TransformWorldToViewDir(n).xy*.0035*(1-edge);
+                    float2 bend=TransformWorldToViewDir(n).xy*lerp(.0035,.0011,submerged)*(1-edge);
                     half3 transmitted=SampleSceneColor(saturate(screenUV-bend));
                     // Keep the coloured core legible. Highlights follow the scene light.
-                    alpha*=saturate(.145+.61*fresnel+.24*saturate(dot(glint,half3(.21,.72,.07))));
+                    half back=pow(saturate(dot(-eyeDir,key.direction)),4);
+                    half rimLight=back*smoothstep(.25,.9,1-saturate(dot(n,eyeDir)));
+                    half waterEdge=submerged*smoothstep(.35,.92,1-saturate(dot(n,eyeDir)));
+                    alpha*=saturate(.16*waterEdge+lerp(.145,.10,submerged)+.61*fresnel+.15*rimLight+.24*saturate(dot(glint,half3(.21,.72,.07))));
                     rough=.965;
                     albedo*=half3(.19,.32,.29);
-                    emissions=transmitted*half3(.68,.90,.84)*(1-fresnel)+sky*fresnel+min(glint,3)*.46;
+                    emissions=transmitted*half3(.68,.90,.84)*(1-fresnel)+sky*fresnel+min(glint,3)*lerp(.46,.18,submerged)
+                        +min(direct,2)*rimLight*half3(.23,.36,.32)
+                        +waterEdge*half3(.09,.20,.18)*saturate(.25+n.y);
                 }
                 else if (_Kind==84)
                 {

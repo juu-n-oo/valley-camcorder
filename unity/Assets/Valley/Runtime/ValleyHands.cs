@@ -233,6 +233,22 @@ namespace ValleyCamcorder
                 bool reset=active && !frame.gameObject.activeSelf || Vector3.Distance(frame.position,goal)>1.1f;
                 frame.rotation=reset || anchored ? desiredRotation :
                     Quaternion.Slerp(frame.rotation,desiredRotation,1-(1-lockWeight)*Mathf.Exp(-dt*19));
+                if(anchored&&najinArm){
+                    // Predict the elbow for the current palm anchor. Rotate about the
+                    // contact point so correcting a folded wrist doesn't slide the palm.
+                    for(int pass=0;pass<6;pass++){
+                        var line=goal-frame.TransformVector(contactOffset)-shoulder;
+                        var dir=line.normalized;
+                        float distance=Mathf.Clamp(line.magnitude,.101f,UpperLength+LowerLength-.004f);
+                        float foot=(UpperLength*UpperLength-LowerLength*LowerLength+distance*distance)/(2*distance);
+                        var bend=Vector3.ProjectOnPlane(-view.up+view.right*side*.54f,dir).normalized;
+                        var distal=dir*(distance-foot)-bend*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-foot*foot));
+                        float excess=Vector3.Angle(frame.forward,distal)-36;
+                        if(excess<.1f)break;
+                        var delta=Quaternion.FromToRotation(frame.forward,distal);
+                        frame.rotation=Quaternion.RotateTowards(Quaternion.identity,delta,excess*.8f)*frame.rotation;
+                    }
+                }
                 var palm=frame.TransformVector(held.HasValue ? contactOffset : palmOffset);
                 var reach=goal-palm-shoulder;
                 if(held.HasValue)
@@ -262,7 +278,7 @@ namespace ValleyCamcorder
                 Segment(upper,shoulder,elbow,female ? 1f : .53f);
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
-                if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,frame.rotation,active);
+                if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,frame.rotation,active,dt);
                 BendFingers(grasp,trigger,held,dt,pinch);
                 if(active)SeparatePads();
                 frame.gameObject.SetActive(active);

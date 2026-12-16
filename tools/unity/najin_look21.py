@@ -23,7 +23,7 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
     k,mat,n,l,w=struct.unpack_from('<5I',b,off)
     o=off+20
     off=o+29*n+l*w
-    if k not in (0,1,2,3,4,5,7,8,9,10,13,14,15): continue
+    if k not in (0,1,2,3,4,5,6,7,8,9,10,13,14,15): continue
     points=[scene(*struct.unpack_from('<3f',b,o+i*29)) for i in range(n)]
     idx=struct.iter_unpack('<3'+('I' if w==4 else 'H'),b[o+29*n:off])
     mesh=bpy.data.meshes.new('Bind %02d'%k)
@@ -71,7 +71,7 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
             throat[0].add([i],pin,'REPLACE')
             throat[1].add([i],1-pin,'REPLACE')
         if k in (2,3):
-            pin=1-ramp(1.158,1.248,y)
+            pin=1.0  # Shoulder skin and the cap rotate about the same pivot.
             groups[0].add([i],pin,'REPLACE')
             groups[1].add([i],1-pin,'REPLACE')
         if k in (2,3,4,5):
@@ -80,6 +80,43 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
             center=.119-.18*(y-1.12)
             x=side*(ax+(.006+(.72*(center-ax)))*t)
             z+=(-.024-z)*.74*t
+            upper=3 if k in (2,4) else 5
+            shoulder=Vector(scene(*rig[upper]['at']))
+            elbow=Vector(scene(*rig[upper+1]['at']))
+            axis=(elbow-shoulder).normalized()
+            v=Vector(scene(x,y,z))
+            h=(v-shoulder).dot(axis)
+            if -.066<h<.118:
+                # Keep the hidden arm in the sleeve even when the clavicle turns.
+                radial=v-shoulder-h*axis
+                limit=.038-.019*ramp(-.035,-.062,h)
+                if radial.length>limit:
+                    v-=radial.normalized()*(radial.length-limit)*(1-ramp(.097,.118,h))
+                if k in (4,5) and h<.104:
+                    pin=1.
+            if k in (4,5):
+                wrist=2*Vector(scene(*rig[23 if k==4 else 24]['at']))-elbow
+                axis=(wrist-elbow).normalized()
+                h=(v-wrist).dot(axis)
+                if h>-.055:
+                    radial=v-wrist-axis*h
+                    blend=ramp(-.055,-.008,h)
+                    # Round the wrist return without extending the arm into the palm.
+                    if radial.length>.0165:
+                        v-=radial.normalized()*(radial.length-.0165)*blend
+                    if h>.002:
+                        v-=axis*(h-.002)*.92
+            x,z,y=v
+        elif k==6:
+            # Match the palm heel to the forearm neck. Preserve finger pivots.
+            heel=1-ramp(.004,.040,x)
+            radial=math.hypot(y,z)
+            if radial>.016:
+                factor=1-heel*(1-.016/radial)
+                y*=factor
+                z*=factor
+            if x<0:
+                x*=.44
         elif k==1:
             x*=1-.32*ramp(.065,.112,ax)*ramp(1.064,1.142,y)
             if y<.83:
@@ -139,7 +176,7 @@ for part,upper in [(8,3),(9,5)]:
     profile=[(-.068,.004),(-.064,.026),(-.054,.044),(-.034,.056),
              (-.014,.059),(0,.059),(.023,.053),(.049,.052),(.072,.053),
              (.085,.054),(.087,.055),(.089,.054),(.096,.054),(.098,.053),
-             (.099,.051),(.098,.049),(.089,.048),(.065,.046),(.062,.023),(.062,.008)]
+             (.099,.051),(.098,.049),(.089,.048),(.065,.046),(.062,.044),(.061,.043)]
     # VCM1 importer negates source Z. Unlike the direct Look21 stream,
     # export the original (lateral, vertical, rearward) axes here.
     verts,faces=[],[]

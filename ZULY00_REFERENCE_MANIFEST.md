@@ -304,3 +304,6 @@ PPT 72~80쪽의 손목과 시선 전환, 96쪽의 미니카, 강나진 상호작
 
 ### 31 · 달리기에서 포복으로 전환
 PPT 81~93 중 86~91, 텍스트 31번, 강나진 공식 이동 시트와 [Blender F-Curve 설명](https://docs.blender.org/manual/en/2.90/editors/graph_editor/fcurves/introduction.html)을 참고했다. 전환 시간 0.32초는 게임에 맞춘 값이다. 기존 보행과 달리기 회전 표본은 유지했다.
+
+### 30 · 31 · 34 강나진 자세와 수중 유리
+PPT 72~93과 97, References/ZULY00-20261214.txt 및 강나진 공식 시트의 소매 끝과 손목 연결을 참고했다. [Blender 유리 BSDF](https://docs.blender.org/manual/en/3.3/render/shader_nodes/shader/glass.html)와 [16mm 색심](https://www.cjvimages.com/glass-gallery)을 대조했다. 굴절과 반사는 실시간 표시용 근사이며 23mm는 게임 모델의 손목 연결부를 검사하기 위한 기준으로 정했다.
