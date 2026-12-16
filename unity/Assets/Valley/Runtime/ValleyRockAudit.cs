@@ -243,7 +243,7 @@ namespace ValleyCamcorder
         // for the short bend so individual pebbles do not require draw calls.
         static void Riverbed(Transform parent,ValleyGroundSurface ground,ValleyManifest map)
         {
-            var parts=new Mesh[12];
+            var parts=new Mesh[14];
             foreach(var mesh in Resources.LoadAll<Mesh>("ValleyMap/Riverbed28"))
                 parts[int.Parse(mesh.name.Split('-')[1])]=mesh;
             var rng=new System.Random(2807);
@@ -291,11 +291,12 @@ namespace ValleyCamcorder
             }
             // Blender groups follow the measured skew and 1.38 m fall of this weir.
             var drop=map.weir;
-            for(int bank=0;bank<2;bank++)
+            for(int bank=0;bank<3;bank++)
             {
-                float x=bank==0?drop.left+6.5f:drop.right-6.5f;
+                float x=bank==1?drop.right-6.5f:drop.left+6.5f;
                 var anchor=map.FallPoint(new Vector3(x,0,0));
                 anchor.y=0;
+                if(bank==2)anchor+=new Vector3(5.78f,drop.lower,6.10f);
                 for(int layer=0;layer<2;layer++)
                 {
                     var part=new GameObject((layer==0?"Cascade rock ":"Cascade stream ")+bank);
@@ -306,7 +307,7 @@ namespace ValleyCamcorder
                     var renderer=part.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial=ValleyYunmi.Colour;
                     var block=new MaterialPropertyBlock();
-                    block.SetFloat("_RiverStone28",layer==0?2:3);
+                    block.SetFloat("_RiverStone28",bank==2?(layer==0?4:5):(layer==0?2:3));
                     renderer.SetPropertyBlock(block);
                     if(layer==0)part.AddComponent<MeshCollider>().sharedMesh=mesh;
                     else renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -357,7 +358,8 @@ namespace ValleyCamcorder
                     item.transform.SetParent(parent,false);
                     item.AddComponent<MeshFilter>().sharedMesh=margins[8+side];
                     item.AddComponent<MeshRenderer>().sharedMaterial=ValleyYunmi.Colour;
-                    item.AddComponent<ValleyEddy>().Bind(map,pool,margins[8+side],side);
+                    ground.Sample(pool,out var floorHeight);
+                    item.AddComponent<ValleyEddy>().Bind(map,pool,margins[8+side],side,pool.y-floorHeight);
                     break;
                 }
             }

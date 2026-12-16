@@ -949,6 +949,7 @@ namespace ValleyCamcorder
                 }
                 RoadView("15-road-south",new Vector3(-283,11,-522),new Vector3(-299,20,-558));
                 RoadView("15-road-north",new Vector3(-252,10,-514),new Vector3(-266,15,-490));
+                RoadView("15-soil",new Vector3(-152,9,-476),new Vector3(-149,6,-475));
                 RoadView("15-court",new Vector3(-158,7,-475),new Vector3(-140,9,-477));
                 var eaves=player.world.transform.Find("Roads, buildings and structures/Chaeun painted eaves");
                 if(!Assert(eaves && eaves.GetComponent<MeshRenderer>().enabled &&
@@ -1332,18 +1333,46 @@ namespace ValleyCamcorder
                     SiteView("29-fan-"+cascadeSide,cascadeOrigin+new Vector3(1.2f,2.3f,7.8f),cascadeOrigin+new Vector3(0,-.62f,1.48f));
                     SiteView("29-chute-"+cascadeSide,cascadeOrigin+new Vector3(-1.14f,.55f,4.08f),cascadeOrigin+new Vector3(-.2f,-.56f,1.72f));
                 }
+                var bar=bed.parent.Find("Cascade rock 2");
+                var brook=bed.parent.Find("Cascade stream 2");
+                if(!Assert(bar&&brook&&bar.GetComponent<MeshCollider>()&&!brook.GetComponent<Collider>(),"Open side channel"))return false;
+                int wetPoints=0;
+                for(int j=0;j<=28;j++)
+                {
+                    float t=j/28f;
+                    float x=-.28f*t+.29f*Mathf.Sin(t*5.1f)-.16f*Mathf.Sin(t*9.2f);
+                    var point=bar.TransformPoint(x,-.08f,t*7);
+                    if(map.RiverAbove(point)&&terrain.Sample(point,out float floorAt)&&floorAt<point.y&&
+                        !Physics.Raycast(point+Vector3.up*5,Vector3.down,5,~0,QueryTriggerInteraction.Ignore))
+                        wetPoints++;
+                }
+                SiteView("29-branch",bar.TransformPoint(.65f,6.71f,4.41f),bar.TransformPoint(0,0,3.2f));
+                SiteView("29-branch-low",bar.TransformPoint(.03f,1.21f,5.05f),bar.TransformPoint(.24f,0,2.31f));
+                if(!Assert(wetPoints==29,$"Side channel centre clearance {wetPoints}/29"))return false;
                 for(int traceId=0;traceId<2;traceId++)
                 {
                     var floating=bed.parent.Find("Eddy trace "+traceId);
                     if(!Assert(floating&&floating.GetComponent<ValleyEddy>(),"Eddy placement "+traceId))return false;
                     var drift=floating.GetComponent<ValleyEddy>();
                     var bounds=floating.GetComponent<MeshFilter>().sharedMesh.bounds;
+                    float Displacement(float scale)
+                    {
+                        drift.ResetDrift();
+                        var initial=floating.TransformPoint(bounds.center);
+                        drift.Advance(.61f,scale);
+                        var delta=floating.TransformPoint(bounds.center)-initial;
+                        return new Vector2(delta.x,delta.z).magnitude;
+                    }
+                    float still=Displacement(0),slow=Displacement(.5f),fast=Displacement(1.5f);
+                    if(!Assert(still<.0001f&&slow>.005f&&fast>slow*1.5f,
+                        $"Drift {traceId} speed {drift.Speed:F3}, still {still:F4}, half {slow:F4}, fast {fast:F4}"))return false;
+                    drift.ResetDrift();
                     bool immersed=true;
                     Vector3 startDrift=default;
                     float driftSpan=0;
                     for(int sample=0;sample<120;sample++)
                     {
-                        drift.Sample(sample*.1f);
+                        if(sample>0)drift.Advance(.1f,1);
                         var centre=floating.TransformPoint(bounds.center);
                         if(sample==0)startDrift=centre;
                         driftSpan=Mathf.Max(driftSpan,Vector3.Distance(startDrift,centre));
@@ -1353,7 +1382,7 @@ namespace ValleyCamcorder
                         if(sample==0||sample==50)
                             SiteView($"29-drift-{traceId}-{sample}",drift.Pool+new Vector3(.06f,.26f,.64f),drift.Pool);
                     }
-                    drift.Sample(Time.time);
+                    drift.ResetDrift();
                     if(!Assert(immersed&&driftSpan>.25f,$"Eddy {traceId} 120 waterline samples, reach {driftSpan:F3} m"))return false;
                 }
                 var shoal=player.world.transform.Find("Forest and riverbanks/Geumsadam shoal granite");

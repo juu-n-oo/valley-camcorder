@@ -32,6 +32,15 @@ namespace ValleyCamcorder
             Shader.SetGlobalVector("_ValleyDrop",new Vector4(drop.x,drop.skew,drop.toe,drop.crest));
         }
 
+        internal static Vector2 StationFlow(ValleyManifest river,int i)
+        {
+            var banks=river.river;
+            var upstream=banks[Mathf.Min(i+1,banks.Length-1)];
+            var downstream=banks[Mathf.Max(i-1,0)];
+            return new Vector2((downstream.left+downstream.right-upstream.left-upstream.right)*.5f,
+                upstream.z-downstream.z).normalized;
+        }
+
         void BuildFlowMap()
         {
             var banks=map.river;
@@ -41,10 +50,7 @@ namespace ValleyCamcorder
             var colors=new Color[banks.Length];
             for(int i=0;i<banks.Length;i++)
             {
-                var upstream=banks[Mathf.Min(i+1,banks.Length-1)];
-                var downstream=banks[Mathf.Max(i-1,0)];
-                var flow=new Vector2((downstream.left+downstream.right-upstream.left-upstream.right)*.5f,
-                    upstream.z-downstream.z).normalized;
+                var flow=StationFlow(map,i);
                 colors[i]=new Color(flow.x*.5f+.5f,flow.y*.5f+.5f,0,1);
             }
             riverFlow.SetPixels(colors);

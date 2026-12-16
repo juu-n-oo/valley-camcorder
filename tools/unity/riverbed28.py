@@ -121,7 +121,7 @@ def spillway(side):
             last=ring
     finish(9 if side==1 else 11,'Split cascade '+str(side))
 
-begin(12)
+begin(14)
 for k in range(8):
     # Embed the skirt below the local tangent plane. Keep the large and
     # pebble clusters separate to avoid collision on loose gravel.
@@ -138,6 +138,40 @@ for k in range(8):
     finish(k,'Submerged granite %02d'%k)
 spillway(1)
 spillway(-1)
+# A narrow anabranch downstream of the left lip, with two open ends.
+# Local Y points downstream and the water plane is at local Z zero.
+def thalweg(t):
+    return -.28*t+.29*sin(t*5.1)-.16*sin(t*9.2)
+def half_width(t):
+    return .57+.21*cos(7*t)+.14*sin(11*t)
+for side in (-1,1):
+    for j in range(12):
+        t=(j+.5)/12
+        w=R(.43,.78)
+        x=thalweg(t)+side*(half_width(t)+w*.89)
+        y=7*t+R(-.11,.11)
+        h=R(1.31,1.86)
+        slab(x,y,-.44+R(-.12,.13),w,R(.61,.91),h,rng.choice([(94,97,81),(109,108,99),(116,108,93)]))
+        for n in range(3):
+            slab(x+R(-.34,.34),y+R(-.49,.49),-.14,R(.16,.36),R(.18,.44),R(.36,.72),(98,95,79))
+finish(12,'Left bank side channel and rock bar')
+last=[]
+for j in range(85):
+    t=j/84
+    ring=[]
+    for i in range(15):
+        u=i/7-1
+        x=thalweg(t)+u*(half_width(t)+.14)
+        # Short, skewed crests break at different times across the stream.
+        crest=.027*sin(t*29+x*5+1.7*sin(7*u+15*t))+.016*cos(t*73+u*6)
+        crest+=.013*sin(31*u+8*t)*cos(147*t-3*u)
+        h=.023+crest-.061*u**4-.14*max(0,1-min(t,1-t)*12)
+        ring.append((x,t*7,h))
+    if last:
+        for i in range(14):
+            face((last[i],last[i+1],ring[i+1],ring[i]),(163,185,178))
+    last=ring
+finish(13,'Side channel standing waves')
 out=repo/'unity/Assets/Valley/Resources/ValleyMap/Riverbed28.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
 if '--' in sys.argv:bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))
