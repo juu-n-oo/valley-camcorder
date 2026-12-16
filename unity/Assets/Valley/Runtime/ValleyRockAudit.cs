@@ -243,7 +243,7 @@ namespace ValleyCamcorder
         // for the short bend so individual pebbles do not require draw calls.
         static void Riverbed(Transform parent,ValleyGroundSurface ground,ValleyManifest map)
         {
-            var parts=new Mesh[8];
+            var parts=new Mesh[12];
             foreach(var mesh in Resources.LoadAll<Mesh>("ValleyMap/Riverbed28"))
                 parts[int.Parse(mesh.name.Split('-')[1])]=mesh;
             var rng=new System.Random(2807);
@@ -289,6 +289,29 @@ namespace ValleyCamcorder
                     groups++;
                 }
             }
+            // Blender groups follow the measured skew and 1.38 m fall of this weir.
+            var drop=map.weir;
+            for(int bank=0;bank<2;bank++)
+            {
+                float x=bank==0?drop.left+6.5f:drop.right-6.5f;
+                var anchor=map.FallPoint(new Vector3(x,0,0));
+                anchor.y=0;
+                for(int layer=0;layer<2;layer++)
+                {
+                    var part=new GameObject((layer==0?"Cascade rock ":"Cascade stream ")+bank);
+                    part.transform.SetParent(parent,false);
+                    part.transform.position=anchor;
+                    var mesh=parts[8+bank*2+layer];
+                    part.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    var renderer=part.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial=ValleyYunmi.Colour;
+                    var block=new MaterialPropertyBlock();
+                    block.SetFloat("_RiverStone28",layer==0?2:3);
+                    renderer.SetPropertyBlock(block);
+                    if(layer==0)part.AddComponent<MeshCollider>().sharedMesh=mesh;
+                    else renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
             Debug.Log($"Underwater clusters {groups}");
         }
 
@@ -311,6 +334,33 @@ namespace ValleyCamcorder
             var margins=new Mesh[12];
             foreach(var part in Resources.LoadAll<Mesh>("ValleyMap/Margins23"))
                 margins[int.Parse(part.name.Split('-')[1])]=part;
+            // Keep the four shore traces on land. Use a separate bottle and can
+            // downstream of the foam, away from the navigation line.
+            for(int side=0;side<2;side++)
+            {
+                float x=side==0?map.weir.left+6.5f:map.weir.right-6.5f;
+                var lip=map.FallPoint(new Vector3(x,0,0));
+                for(int attempt=0;attempt<12;attempt++)
+                {
+                    var pool=lip+new Vector3((side==0?1:-1)*(.42f+.52f*(attempt%4)),0,5.32f+.68f*(attempt/4));
+                    pool.y=map.WaterLevel(pool);
+                    bool clear=true;
+                    for(int i=-1;i<=1;i++)
+                    for(int j=-1;j<=1;j++)
+                    {
+                        var point=pool+new Vector3(i*.37f,-.04f,j*.31f);
+                        if(!map.RiverAbove(point)||!ground.Sample(point,out var bedHeight)||
+                            pool.y-bedHeight<.54f)clear=false;
+                    }
+                    if(!clear)continue;
+                    var item=new GameObject("Eddy trace "+side);
+                    item.transform.SetParent(parent,false);
+                    item.AddComponent<MeshFilter>().sharedMesh=margins[8+side];
+                    item.AddComponent<MeshRenderer>().sharedMaterial=ValleyYunmi.Colour;
+                    item.AddComponent<ValleyEddy>().Bind(map,pool,margins[8+side],side);
+                    break;
+                }
+            }
             int rubble=0,ledges=0,discarded=0;
             var detailRandom=new System.Random(2314);
             void Margin(Vector3 origin,float span,bool slope)

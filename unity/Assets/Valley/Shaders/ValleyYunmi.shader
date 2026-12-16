@@ -38,7 +38,23 @@ Shader "Valley/Yunmi Ink"
     #ifndef UNITY_COLORSPACE_GAMMA
     c=SRGBToLinear(c);
     #endif
-    if(_RiverStone28>.5)
+    if(_RiverStone28>2.5)
+    {
+     float3 local=TransformWorldToObject(i.w);
+     float run=local.z-.1985617*local.x;
+     float lane=local.x+.07*sin(4.7*run+local.x*3.1);
+     float speed=1.35+.51*sin(lane*2.15)+.54*saturate(run*.54);
+     float drift=run-_Time.y*1.93+.13*sin(lane*6.4+_Time.y*speed);
+     float froth=Mineral(float3(lane*8,drift*2.5,_Time.y*.75));
+     float beads=Mineral(float3(lane*33,drift*14,_Time.y*1.7));
+     float wash=smoothstep(1.94,2.95,run)*(1-smoothstep(3.1,4.58,run));
+     float fleck=Mineral(float3(lane*87,drift*47,_Time.y*2.6));
+     float white=smoothstep(.35,.88,froth*.45+beads*.3+fleck*.25+wash*.133);
+     white*=.52+.48*fleck;
+     float glint=pow(saturate(dot(reflect(-eye,n),normalize(float3(.3,.84,-.5)))),45);
+     c=lerp(float3(.072,.111,.118),float3(.68,.8,.78),white)+glint*.34;
+    }
+    else if(_RiverStone28>.5)
     {
      float3 u=i.w+float3(.18,.53,.22);
      float patches=Mineral(u*3.73);
@@ -49,6 +65,14 @@ Shader "Valley/Yunmi Ink"
      c*=.48+.42*patches+.45*grain+.37*flecks;
      c=lerp(c+vein*.046,float3(.071,.118,.028)*(.36+grain+flecks*.46),moss);
      c*=.62+.48*saturate(dot(n,normalize(float3(.31,.81,.56))));
+     if(_RiverStone28>1.5)
+     {
+      float3 rock=TransformWorldToObject(i.w);
+      float water=-1.38*saturate((rock.z-.1985617*rock.x)/2.8);
+      float wet=1-smoothstep(.02,.46,rock.y-water+.1*(grain-.5));
+      float glint=pow(saturate(dot(reflect(-eye,n),normalize(float3(.31,.81,.56)))),26);
+      c=c*(1-.32*wet)+wet*glint*.31;
+     }
     }
     return half4(WaterLight28(c,i.w),1);
    }

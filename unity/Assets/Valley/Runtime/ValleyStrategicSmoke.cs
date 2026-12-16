@@ -1302,10 +1302,60 @@ namespace ValleyCamcorder
                 var eyeBed=focusBed+new Vector3(.42f,1.19f,1.68f);
                 Shader.SetGlobalFloat("_ValleyImmersion",map.WaterLevel(eyeBed)-eyeBed.y);
                 SiteView("28-bed",eyeBed,focusBed);
+                var gravel=bed.Cast<Transform>().Where(p=>!p.GetComponent<MeshCollider>() &&
+                    map.WaterLevel(p.position)-p.position.y>1.42f).OrderBy(p=>(p.position-focusBed).sqrMagnitude).FirstOrDefault();
+                if(!Assert(gravel,"Fine sediment sample in deep reach"))return false;
+                var grainEye=gravel.TransformPoint(.16f,.69f,.68f);
+                Shader.SetGlobalFloat("_ValleyImmersion",map.WaterLevel(grainEye)-grainEye.y);
+                SiteView("28-gravel",grainEye,gravel.position);
+                Shader.SetGlobalFloat("_ValleyImmersion",map.WaterLevel(eyeBed)-eyeBed.y);
                 SiteView("28-sky",eyeBed,eyeBed+new Vector3(1,1,0));
                 Shader.SetGlobalFloat("_ValleyImmersion",0);
                 var drop=map.FallPoint(new Vector3(map.weir.x,0,0));
                 SiteView("29-rapids",drop+new Vector3(2,2.6f,5.4f),drop+Vector3.forward*1.25f);
+                for(int cascadeSide=0;cascadeSide<2;cascadeSide++)
+                {
+                    var rock=bed.parent.Find("Cascade rock "+cascadeSide);
+                    var flow=bed.parent.Find("Cascade stream "+cascadeSide);
+                    if(!Assert(rock&&flow&&rock.GetComponent<MeshCollider>()&&!flow.GetComponent<Collider>()&&
+                        rock.position==flow.position,"Registered split cascade "+cascadeSide))return false;
+                    var cascadeOrigin=rock.position;
+                    int contacts=0;
+                    for(int dx=-6;dx<=6;dx++)
+                    for(int dz=0;dz<=7;dz++)
+                    {
+                        var probe=cascadeOrigin+new Vector3(dx*.5f,3,dz*.5f);
+                        if(rock.GetComponent<MeshCollider>().Raycast(new Ray(probe,Vector3.down),out var stoneHit,6)
+                            &&stoneHit.point.y>map.WaterLevel(probe))contacts++;
+                    }
+                    if(!Assert(contacts>12,$"Emergent granite {cascadeSide} hits {contacts}"))return false;
+                    SiteView("29-fan-"+cascadeSide,cascadeOrigin+new Vector3(1.2f,2.3f,7.8f),cascadeOrigin+new Vector3(0,-.62f,1.48f));
+                    SiteView("29-chute-"+cascadeSide,cascadeOrigin+new Vector3(-1.14f,.55f,4.08f),cascadeOrigin+new Vector3(-.2f,-.56f,1.72f));
+                }
+                for(int traceId=0;traceId<2;traceId++)
+                {
+                    var floating=bed.parent.Find("Eddy trace "+traceId);
+                    if(!Assert(floating&&floating.GetComponent<ValleyEddy>(),"Eddy placement "+traceId))return false;
+                    var drift=floating.GetComponent<ValleyEddy>();
+                    var bounds=floating.GetComponent<MeshFilter>().sharedMesh.bounds;
+                    bool immersed=true;
+                    Vector3 startDrift=default;
+                    float driftSpan=0;
+                    for(int sample=0;sample<120;sample++)
+                    {
+                        drift.Sample(sample*.1f);
+                        var centre=floating.TransformPoint(bounds.center);
+                        if(sample==0)startDrift=centre;
+                        driftSpan=Mathf.Max(driftSpan,Vector3.Distance(startDrift,centre));
+                        immersed&=map.RiverAbove(centre-Vector3.up*.025f)&&
+                            Mathf.Abs(centre.y-map.WaterLevel(centre))<bounds.extents.y*.5f&&
+                            Vector3.Distance(centre,drift.Pool)<.24f;
+                        if(sample==0||sample==50)
+                            SiteView($"29-drift-{traceId}-{sample}",drift.Pool+new Vector3(.06f,.26f,.64f),drift.Pool);
+                    }
+                    drift.Sample(Time.time);
+                    if(!Assert(immersed&&driftSpan>.25f,$"Eddy {traceId} 120 waterline samples, reach {driftSpan:F3} m"))return false;
+                }
                 var shoal=player.world.transform.Find("Forest and riverbanks/Geumsadam shoal granite");
                 if(shoal)
                 {
