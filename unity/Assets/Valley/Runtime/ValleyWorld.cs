@@ -96,10 +96,12 @@ namespace ValleyCamcorder
 
         // The continuation bends and drops below the original weir datum.
         // Index its rendered triangles once, including both changing bank edges.
+        [NonSerialized] internal ValleyGroundSurface tributary;
         [NonSerialized] internal ValleyGroundSurface continuation;
         [NonSerialized] internal float continuationJoin;
         public float WaterLevel(Vector3 at)
         {
+            if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return Mathf.Max(0,spring);
             if(continuation!=null&&at.z<=continuationJoin&&continuation.Sample(at,out float level,.00012f))return level;
             float station = -at.z-(at.x-weir.x)*weir.skew;
             return Mathf.Lerp(weir.lower,0,Mathf.InverseLerp(weir.toe,weir.crest,station));
@@ -107,6 +109,7 @@ namespace ValleyCamcorder
 
         public bool RiverAbove(Vector3 at)
         {
+            if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return at.y<Mathf.Max(0,spring);
             var z=-at.z;
             if(continuation!=null&&at.z<=continuationJoin)
                 return continuation.Sample(at,out float level,.00012f)&&at.y<level;

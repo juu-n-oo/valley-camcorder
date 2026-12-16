@@ -38,14 +38,14 @@ Shader "Valley/Yunmi Ink"
     #ifndef UNITY_COLORSPACE_GAMMA
     c=SRGBToLinear(c);
     #endif
-    if(_RiverStone28>4.5 || (_RiverStone28>2.5 && _RiverStone28<3.5))
+    if(_RiverStone28>6.5 || (_RiverStone28>4.5 && _RiverStone28<5.5) || (_RiverStone28>2.5 && _RiverStone28<3.5))
     {
      float3 local=TransformWorldToObject(i.w);
      bool branch=_RiverStone28>4.5;
      float run=branch?local.z:local.z-.1985617*local.x;
      float lane=local.x+.07*sin(4.7*run+local.x*3.1);
      float speed=1.35+.51*sin(lane*2.15)+.54*saturate(run*.54);
-     float rate=branch?.67:1.93;
+     float rate=_RiverStone28>6.5?1.45:branch?.67:1.93;
      float drift=run-_Time.y*rate+.13*sin(lane*6.4+_Time.y*speed);
      float froth=Mineral(float3(lane*8,drift*2.5,_Time.y*.75));
      float beads=Mineral(float3(lane*33,drift*14,_Time.y*1.7));
@@ -53,9 +53,17 @@ Shader "Valley/Yunmi Ink"
      float fleck=Mineral(float3(lane*87,drift*47,_Time.y*2.6));
      float white=smoothstep(.35,.88,froth*.45+beads*.3+fleck*.25+wash*.133);
      // Leave gaps between foam trails to reveal the moving river underneath.
-     if(branch)clip(white+.14*fleck+.13*saturate(local.y*19)-.53);
+     if(branch && _RiverStone28<6.5)clip(white+.14*fleck+.13*saturate(local.y*19)-.53);
      white*=(.52+.48*fleck)*(branch?.60:1);
      float glint=pow(saturate(dot(reflect(-eye,n),normalize(float3(.3,.84,-.5)))),45);
+     if(_RiverStone28>6.5)
+     {
+      // Avoid large rectangular highlights from per-face stream normals.
+      float2 ripple=float2(froth-.5,beads-.5);
+      float3 micro=normalize(float3(.29+ripple.x,.94,ripple.y*.68));
+      glint=pow(saturate(dot(reflect(-eye,micro),normalize(float3(.3,.84,-.5)))),28);
+      white*=.55+.42*smoothstep(.34,.73,beads);
+     }
      c=lerp(float3(.072,.111,.118),float3(.68,.8,.78),white)+glint*.34;
     }
     else if(_RiverStone28>.5)
@@ -72,7 +80,7 @@ Shader "Valley/Yunmi Ink"
      if(_RiverStone28>1.5)
      {
       float3 rock=TransformWorldToObject(i.w);
-      float water=_RiverStone28>3.5?0:-1.38*saturate((rock.z-.1985617*rock.x)/2.8);
+      float water=_RiverStone28>5.5?.014*pow(max(0,14-rock.z),2)+.16:_RiverStone28>3.5?0:-1.38*saturate((rock.z-.1985617*rock.x)/2.8);
       float wet=1-smoothstep(.02,.46,rock.y-water+.1*(grain-.5));
       float glint=pow(saturate(dot(reflect(-eye,n),normalize(float3(.31,.81,.56)))),26);
       c=c*(1-.32*wet)+wet*glint*.31;

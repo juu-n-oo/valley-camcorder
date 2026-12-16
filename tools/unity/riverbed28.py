@@ -121,7 +121,7 @@ def spillway(side):
             last=ring
     finish(9 if side==1 else 11,'Split cascade '+str(side))
 
-begin(14)
+begin(16)
 for k in range(8):
     # Embed the skirt below the local tangent plane. Keep the large and
     # pebble clusters separate to avoid collision on loose gravel.
@@ -172,6 +172,39 @@ for j in range(85):
             face((last[i],last[i+1],ring[i+1],ring[i]),(163,185,178))
     last=ring
 finish(13,'Side channel standing waves')
+# Cross section sampled along +X at world Z=-10, from the right shoreline up to the spring.
+profile=[-.030,.065,.186,.245,.368,.512,.660,.832,1.034,1.248,1.500,1.816,2.159,2.514,2.866]
+def stream(s):
+    a=max(0,14-s)
+    i=min(13,int(a))
+    bed=profile[i]+(profile[i+1]-profile[i])*(a-i)
+    head=.22+.10*sin(s*1.47)+.055*cos(s*2.63)
+    level=bed+head if s<=14 else .22*max(0,1-(s-14)/1.8)**2
+    return .27*sin(s*.96)+.12*sin(s*2.24), .51+.1*cos(2*s)+s*.017,level
+for sign in [-1,1]:
+    for j in range(26):
+        s=j*.585
+        x,w,z=stream(s)
+        a=R(.29,.76)
+        slab(x+sign*(w+a*.86+R(-.12,.18)),s,z-.42,a,R(.36,.81),R(.73,1.61),(96,98,90))
+        for k in range(4):
+            slab(x+sign*(w+R(-.09,.83)),s+R(-.31,.31),z-.155,R(.10,.28),R(.14,.34),R(.27,.65),(111,103,89))
+slab(0,-.36,3.02,1.21,.73,1.67,(96,94,84))
+finish(14,'Spring and tributary banks')
+last=[]
+for j in range(161):
+    s=j*.1
+    x,w,z=stream(s)
+    ring=[]
+    for i in range(17):
+        u=(i-8)/8
+        ripple=.023*sin(s*19+6*u)+.017*cos(s*8-14*u)
+        ring.append((x+u*w,s,z+(ripple-.041*u**4)*min(1,max(0,15.85-s))))
+    if last:
+        for i in range(16):
+            face((last[i],last[i+1],ring[i+1],ring[i]),(96,119,109))
+    last=ring
+finish(15,'Tributary water')
 out=repo/'unity/Assets/Valley/Resources/ValleyMap/Riverbed28.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
 if '--' in sys.argv:bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

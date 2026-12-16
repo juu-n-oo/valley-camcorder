@@ -1333,6 +1333,19 @@ namespace ValleyCamcorder
                     SiteView("29-fan-"+cascadeSide,cascadeOrigin+new Vector3(1.2f,2.3f,7.8f),cascadeOrigin+new Vector3(0,-.62f,1.48f));
                     SiteView("29-chute-"+cascadeSide,cascadeOrigin+new Vector3(-1.14f,.55f,4.08f),cascadeOrigin+new Vector3(-.2f,-.56f,1.72f));
                 }
+                var spring=bed.parent.Find("Cascade stream 3");
+                if(!Assert(spring&&map.tributary!=null,"Tributary bound to water queries"))return false;
+                var springOrigin=spring.position;
+                SiteView("29-source",springOrigin+new Vector3(-6,3.2f,.24f),springOrigin+new Vector3(-2,2.15f,0));
+                SiteView("29-mouth",springOrigin+new Vector3(-18,1.71f,-1),springOrigin+new Vector3(-11,.74f,0));
+                SiteView("29-bank",springOrigin+new Vector3(-9,3,1.15f),springOrigin+new Vector3(-6,1.14f,0));
+                int flowing=0;
+                for(int n=0;n<=56;n++){
+                    var q=springOrigin-Vector3.right*(n*.25f);
+                    q.y=map.WaterLevel(q);
+                    if(terrain.Sample(q,out var groundY)&&q.y>groundY&&map.RiverAbove(q-Vector3.up*.02f)&&!map.RiverAbove(q+Vector3.up*.02f))flowing++;
+                }
+                if(!Assert(flowing==57,$"Tributary bed and immersion {flowing}/57"))return false;
                 var bar=bed.parent.Find("Cascade rock 2");
                 var brook=bed.parent.Find("Cascade stream 2");
                 if(!Assert(bar&&brook&&bar.GetComponent<MeshCollider>()&&!brook.GetComponent<Collider>(),"Open side channel"))return false;

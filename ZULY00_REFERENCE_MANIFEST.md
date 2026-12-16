@@ -275,3 +275,6 @@ PPT 72~93의 GIF와 강나진 이동 시트. [Blender Damped Track](https://docs
 
 ## 29 갈래물길
 PPT 70~71, [괴산군 화양구곡](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588), [NPS 물의 흐름](https://npgallery.nps.gov/RTCA/GetAsset/86bb0d45-8417-4904-97ae-771c8eba5a42/original#page=9). 물가의 순환 흐름을 참고했다. 배치와 유속은 게임 수면을 기준으로 추정했다.
+
+## 29 사면 지류
+PPT 70~71쪽과 [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0075005), [괴산군 관광 안내](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588)를 대조했다. 지류 좌표는 자료에 없어 게임 강변 단면 482개를 조사해 선택했다. 첫 배치는 야영장과 겹쳐 제외했다.

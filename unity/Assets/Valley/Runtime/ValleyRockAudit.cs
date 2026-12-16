@@ -243,7 +243,7 @@ namespace ValleyCamcorder
         // for the short bend so individual pebbles do not require draw calls.
         static void Riverbed(Transform parent,ValleyGroundSurface ground,ValleyManifest map)
         {
-            var parts=new Mesh[14];
+            var parts=new Mesh[16];
             foreach(var mesh in Resources.LoadAll<Mesh>("ValleyMap/Riverbed28"))
                 parts[int.Parse(mesh.name.Split('-')[1])]=mesh;
             var rng=new System.Random(2807);
@@ -291,7 +291,7 @@ namespace ValleyCamcorder
             }
             // Blender groups follow the measured skew and 1.38 m fall of this weir.
             var drop=map.weir;
-            for(int bank=0;bank<3;bank++)
+            for(int bank=0;bank<4;bank++)
             {
                 float x=bank==1?drop.right-6.5f:drop.left+6.5f;
                 var anchor=map.FallPoint(new Vector3(x,0,0));
@@ -302,12 +302,17 @@ namespace ValleyCamcorder
                     var part=new GameObject((layer==0?"Cascade rock ":"Cascade stream ")+bank);
                     part.transform.SetParent(parent,false);
                     part.transform.position=anchor;
+                    if(bank==3)part.transform.SetPositionAndRotation(new Vector3(50.592f,0,-10),Quaternion.Euler(0,-90,0));
                     var mesh=parts[8+bank*2+layer];
                     part.AddComponent<MeshFilter>().sharedMesh=mesh;
                     var renderer=part.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial=ValleyYunmi.Colour;
                     var block=new MaterialPropertyBlock();
-                    block.SetFloat("_RiverStone28",bank==2?(layer==0?4:5):(layer==0?2:3));
+                    if(bank==3&&layer==1){
+                        map.tributary=new ValleyGroundSurface();
+                        map.tributary.Add(part.GetComponent<MeshFilter>());
+                    }
+                    block.SetFloat("_RiverStone28",bank==3?(layer==0?6:7):bank==2?(layer==0?4:5):(layer==0?2:3));
                     renderer.SetPropertyBlock(block);
                     if(layer==0)part.AddComponent<MeshCollider>().sharedMesh=mesh;
                     else renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
