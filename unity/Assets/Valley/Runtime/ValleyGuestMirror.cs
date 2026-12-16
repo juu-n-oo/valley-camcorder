@@ -24,6 +24,8 @@ namespace ValleyCamcorder
             rooms.Add((unit.GetComponent<MeshRenderer>(),new Vector3(width-2.18f,1.24f,-1.639f)));
         }
 
+        internal bool Reflecting(Transform room)=>active&&active.transform==room;
+
         void LateUpdate()
         {
             if(!player)player=FindAnyObjectByType<ValleyPlayer>();
@@ -67,7 +69,7 @@ namespace ValleyCamcorder
                 reflection.transform.SetParent(transform,false);
                 reflection.enabled=false;
                 block=new MaterialPropertyBlock();
-                image=new RenderTexture(288,352,24,RenderTextureFormat.ARGB32);
+                image=new RenderTexture(432,528,24,RenderTextureFormat.ARGB32);
                 image.Create();
             }
             var frame=choice.transform;
@@ -94,12 +96,18 @@ namespace ValleyCamcorder
             // Camera-local models have no world-space counterpart in the glass.
             view.GetComponentsInChildren<Renderer>(false,viewOnly);
             var avatar=player?player.GetComponent<ValleyNajin>():null;
+            // The free hand can live under the camera even in the shared body pose.
+            var hands=avatar?player.hands:null;
+            bool SharedHand(Transform t,ValleyHands.Chain hand)=>
+                hand!=null && !hand.ContactActive && hand.frame && t.IsChildOf(hand.frame);
             int changed=avatar?avatar.ShowMirrorParts():0;
             try
             {
                 for(int i=0;i<viewOnly.Count;i++)
                 {
-                    if(viewOnly[i].forceRenderingOff)viewOnly[i]=null;
+                    var t=viewOnly[i].transform;
+                    if(viewOnly[i].forceRenderingOff || hands &&
+                        (SharedHand(t,hands.CurrentLeft)||SharedHand(t,hands.CurrentRight)))viewOnly[i]=null;
                     else viewOnly[i].forceRenderingOff=true;
                 }
                 RenderPipeline.SubmitRenderRequest(reflection,request);

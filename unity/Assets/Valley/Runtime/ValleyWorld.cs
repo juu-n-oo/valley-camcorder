@@ -449,6 +449,10 @@ namespace ValleyCamcorder
                         FinishTimber(unit);
                         mirrors.Register(unit,width);
                     }
+                    // Stand clear of the swinging leaf on the corridor side.
+                    float jamb=id=="muljon"?2.07f:id=="geumseong"?2.32f:1.94f;
+                    Place(55+(floor-2)*4+room,$"{id} plate {floor}0{room+1}",
+                        at+facing*new Vector3(jamb-.31f,1.53f,-1.35f),facing,false);
                     var linen=Place(49+(index-46)*2+(floor+room)%2,$"{id} linen {floor}0{room+1}",at,facing,false);
                     if(linen)
                     {

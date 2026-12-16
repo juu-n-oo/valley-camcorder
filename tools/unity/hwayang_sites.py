@@ -95,7 +95,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(55)
+begin(63)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -2073,6 +2073,41 @@ for k,(wing,front) in enumerate([(7.24,7.1),(7.64,7.4),(7.04,7.1)]):
     for style in range(2):
         bedding27(wing,front,k,style)
         finish(49+k*2+style,'Quilt and drapes %d-%d'%(k,style))
+
+def room_plate27(number):
+    # Corridor wall is the local XZ plane. Positive Y faces the viewer.
+    brass=(180,139,77)
+    glint=(207,174,110)
+    aged=(109,74,37)
+    stain=(52,42,34)
+    def rim(y,w,h):
+        return [(w*cos(tau*i/64),y,-h*sin(tau*i/64)) for i in range(64)]
+    back=rim(-.004,.168,.082)
+    face(back[::-1],stain)
+    for depth,w,h,tint in [
+        (.008,.168,.082,aged),(.012,.165,.079,brass),(.013,.162,.076,glint),
+        (.013,.155,.069,brass),(.011,.153,.067,aged),(.011,.15,.064,stain),
+        (.012,.148,.062,glint),(.012,.144,.058,brass),(.011,.142,.056,aged)]:
+        front=rim(depth,w,h)
+        connect(back,front,tint)
+        back=front
+    face(back,stain)
+    for j,digit in enumerate(str(number)):
+        for tri in type27(digit):
+            # The viewer looks down local -Z, so screen right is local -X.
+            face([((1-j)*.052-a*.043,.0125,b*.065) for a,b in tri],glint)
+    for side in (-1,1):
+        x=side*.126
+        oval(x,.012,0,.008,.0038,.008,brass,16)
+        beam((x-.004,.0156,-.002*side),(x+.004,.0156,.002*side),.0009,stain,6)
+
+
+for floor in (2,3):
+    for unit in range(1,5):
+        number=floor*100+unit
+        room_plate27(number)
+        finish(55+(floor-2)*4+unit-1,'Brass room plate %d'%number)
+
 
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)

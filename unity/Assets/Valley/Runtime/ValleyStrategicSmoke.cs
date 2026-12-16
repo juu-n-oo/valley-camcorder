@@ -142,6 +142,73 @@ namespace ValleyCamcorder
             return Assert(landed==75,$"Player stable on shrine and both lodge roofs {landed}/75");
         }
 
+        IEnumerator CheckGuestRoutes(ValleyPlayer player)
+        {
+            var start=player.transform.position;
+            float heading=player.transform.eulerAngles.y;
+            var structures=player.world.transform.Find("Roads, buildings and structures");
+            var doors=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).Where(f=>f.kind=="door").ToArray();
+            var entries=new List<(Transform room,ValleyFixture door,float x,float width)>();
+            var initiallyOpen=new List<ValleyFixture>();
+            foreach(string id in new[]{"muljon","geumseong","geumsadam"})
+            for(int level=2;level<=3;level++)
+            for(int n=1;n<=4;n++)
+            {
+                var room=structures.Find($"{id} suite {level}0{n}");
+                var door=doors.FirstOrDefault(f=>{
+                    var hinge=room.InverseTransformPoint(f.transform.position);
+                    return Mathf.Abs(hinge.y)<.1f && Mathf.Abs(hinge.z+1.41f)<.04f && hinge.x>1.8f && hinge.x<2.4f;
+                });
+                if(door&&door.opened)initiallyOpen.Add(door);
+                if(!Assert(door&&(door.opened||door.Use()),room.name+" entry open"))yield break;
+                entries.Add((room,door,room.InverseTransformPoint(door.transform.position).x+.65f,
+                    id=="muljon"?7.24f:id=="geumseong"?7.64f:7.04f));
+            }
+            yield return new WaitForSeconds(.55f);
+            Physics.SyncTransforms();
+            foreach(var (room,door,x,width) in entries)
+            {
+                var yaw=room.eulerAngles.y;
+                Vector3 At()=>room.InverseTransformPoint(player.transform.position);
+                bool Walk(float targetX,float targetZ)
+                {
+                    for(int i=0;i<100;i++)
+                    {
+                        var p=At();
+                        if(Mathf.Abs(p.y)>.36f)return false;
+                        var delta=new Vector2(targetX-p.x,targetZ-p.z);
+                        if(delta.magnitude<.095f)return true;
+                        player.Step(.02f,new ValleyPlayer.Controls{move=delta.normalized});
+                    }
+                    return false;
+                }
+                player.Warp(room.TransformPoint(x,.045f,-.51f),yaw,14);
+                bool entered=Walk(x,-3.03f)&&Walk(width-2.18f,-3.03f);
+                if(!Assert(entered,$"{room.name} reach vanity {At()}"))yield break;
+                if(room.name.EndsWith("201"))
+                {
+                    for(int i=0;i<12;i++)player.Step(.02f,default);
+                    yield return null;
+                    yield return null;
+                    var mirror=player.world.GetComponent<ValleyGuestMirror>();
+                    var avatar=player.GetComponent<ValleyNajin>();
+                    if(!Assert(avatar&&avatar.BodyVisible&&mirror.Reflecting(room),
+                        room.name+" first person body and mirror"))yield break;
+                    Capture(player.view,"27-"+room.name.Split(' ')[0]+"-reflection.png");
+                }
+                bool left=Walk(x,-3.03f)&&Walk(x,-.51f);
+                if(!Assert(left&&door.Use()&&!door.opened,$"{room.name} return to hall and close {At()}"))yield break;
+            }
+            player.Warp(start-Vector3.up*.025f,heading);
+            yield return new WaitForSeconds(.55f);
+            Physics.SyncTransforms();
+            foreach(var (room,door,x,width) in entries)
+                if(!Assert(Physics.Raycast(room.TransformPoint(x,1,-.51f),-room.forward,out var hit,1.2f)
+                    &&hit.collider.GetComponentInParent<ValleyFixture>()==door,room.name+" shut door blocks passage"))yield break;
+            foreach(var entry in initiallyOpen)entry.Use();
+            yield return new WaitForSeconds(.55f);
+        }
+
         IEnumerator Run()
         {
             Directory.CreateDirectory(folder);
@@ -271,6 +338,7 @@ namespace ValleyCamcorder
             player.view.transform.rotation=groundRotation;
             view.enabled=false;
             if(!Assert(CaptureEnvironment(player,forest),"The ground camera renders the replacement canopy LOD"))yield break;
+            yield return CheckGuestRoutes(player);
             player.Step(.02f,new ValleyPlayer.Controls{range=true});
             if(!Assert(player.InRange,"Normal practice entrance"))yield break;
             var bear=player.attendants[0];
@@ -997,6 +1065,13 @@ namespace ValleyCamcorder
                         var label=$"{innName.ToLowerInvariant()} suite {level}0{room+1}";
                         var suite=structures.Find(label);
                         if(!Assert(suite&&suite.GetComponent<MeshCollider>(),label+" installed"))return false;
+                        var plate=structures.Find($"{innName.ToLowerInvariant()} plate {level}0{room+1}");
+                        int plateId=55+(level-2)*4+room;
+                        if(!Assert(plate&&!plate.GetComponent<Collider>()&&
+                            plate.GetComponent<MeshFilter>().sharedMesh.name==$"ValleyMesh-{plateId}-0",
+                            label+" numbered hall plate"))return false;
+                        if(level==2&&room==0 || level==3&&room==3)
+                            SiteView($"27-{innName}-{level}0{room+1}-plate",plate.TransformPoint(.24f,.07f,.59f),plate.position);
                         var fabric=structures.Find($"{innName.ToLowerInvariant()} linen {level}0{room+1}");
                         if(!Assert(fabric && fabric.GetComponent<MeshRenderer>() && !fabric.GetComponent<Collider>() &&
                             Vector3.Distance(fabric.position,suite.position)<.001f && Quaternion.Angle(fabric.rotation,suite.rotation)<.05f,
