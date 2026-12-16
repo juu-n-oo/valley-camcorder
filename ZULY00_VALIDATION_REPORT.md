@@ -284,3 +284,6 @@ HwayangValley 진입 검사 486건 통과, 환경 검사 findings 0건. _work/re
 
 ## 30·31 손목과 보행
 HwayangValley · _work/revision35/gripC/result.txt · 30개 통과. 30/60/120 Hz 기준 합성 방향 교차 구간 최대 회전은 프레임당 14/7/3.5도. 조사 자세 양손 오차 각각 0m. 검사 시 고정 170프레임 대기를 동작 종료와 조사 이벤트 대기로 바꿨다. 기존 소품 접촉 고정은 유지한다. 순찰 캐릭터 전용 손가락 동작은 미구현.
+
+## 지면 반사 대칭 제거
+Gravel과 ForestFloor의 양축 Mirror를 Repeat로 바꾸고 맵 재생성 설정도 변경했다. riverG와 riverI의 15-soil, 15-court 같은 위치에서 중앙의 네 갈래 명암 반복이 사라졌다. HwayangValley 통합 490개 통과, 환경 검사 지적 0건. 전체 맵 수동 검토는 남아 있다.

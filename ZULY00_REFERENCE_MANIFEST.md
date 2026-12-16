@@ -269,3 +269,6 @@ PPT 67~69의 혼합 입도와 이끼·수중 빛, 70~71의 암반에 갈라지�
 
 ## 30·31
 PPT 72~93의 GIF와 강나진 이동 시트. [Blender Damped Track](https://docs.blender.org/manual/id/4.0/animation/constraints/tracking/damped_track.html) 및 [Locked Track](https://docs.blender.org/manual/en/latest/animation/constraints/tracking/locked_track.html)의 축 정렬 개념을 참고했다. 각도와 시간은 게임용 조정값이다.
+
+## 공통 지면
+[Forest Ground 04](https://polyhaven.com/a/forest_ground_04)의 마른 흙과 자갈 분포를 참고했다. 직접 만든 두 장의 512px Blender 재질을 사용한다.

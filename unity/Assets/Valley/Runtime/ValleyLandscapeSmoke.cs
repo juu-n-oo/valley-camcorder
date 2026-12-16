@@ -88,7 +88,7 @@ namespace ValleyCamcorder
             var ground=renderers.FirstOrDefault(r=>r.sharedMaterial&&r.sharedMaterial.HasProperty("_Kind")&&r.sharedMaterial.GetFloat("_Kind")==1);
             if(!Assert(leaves.Length>100&&leaves[0].sharedMaterial.GetTexture("_BaseMap").width==1024,
                 "Photographed cutout leaves are bound to the real forest materials"))yield break;
-            if(!Assert(ground&&ground.sharedMaterial.GetTexture("_GroundCover").width==512,"Original forest-floor photograph is bound to terrain"))yield break;
+            if(!Assert(ground&&ground.sharedMaterial.GetTexture("_GroundCover").wrapMode==TextureWrapMode.Repeat&&ground.sharedMaterial.GetTexture("_BaseMap").wrapMode==TextureWrapMode.Repeat,"Terrain soils use seamless repeat without mirrored corners"))yield break;
             var temple=map.landmarks.First(l=>l.id=="chaeun-hall");var templeAt=ValleyManifest.Point(temple.at);
             var nearby=leaves.Count(r=>Vector3.Distance(r.bounds.ClosestPoint(templeAt),templeAt)<85);
             if(!Assert(nearby>8,"Temple slopes have overlapping forest cells instead of a bare mound"))yield break;

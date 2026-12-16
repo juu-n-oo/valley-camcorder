@@ -164,6 +164,16 @@ Shader "Valley/Weathered Surface"
                             lerp(Hash(i+float2(0,1)),Hash(i+1),f.x),f.y);
             }
 
+            // Mix independent orientations at different scales in world space.
+            half3 SoilSample(TEXTURE2D_PARAM(tex,samp),float2 p)
+            {
+                float2 q=float2(.789*p.x+.614*p.y,-.614*p.x+.789*p.y);
+                float blend=.2+.6*Noise(p*.61);
+                half3 a=SAMPLE_TEXTURE2D(tex,samp,p).rgb;
+                half3 b=SAMPLE_TEXTURE2D(tex,samp,q*.723+8.31).rgb;
+                return lerp(a,b,blend);
+            }
+
             half3 Stone(float3 p, half3 n)
             {
                 half3 w=pow(abs(n),3);
@@ -233,13 +243,11 @@ Shader "Valley/Weathered Surface"
                 else if (_Kind==1)
                 {
                     float2 ground=p.xz+float2(Noise(p.xz*.18+12.7),Noise(p.xz*.14-23.1))*.86;
-                    float2 skew=float2(dot(ground,float2(.82,.57)),dot(ground,float2(-.57,.82)));
-                    float patch=smoothstep(.31,.67,Noise(ground*.083));
-                    half3 gravel=lerp(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,ground*.76).rgb,
-                        SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,skew*.49+13.7).rgb,patch);
-                    half3 litter=lerp(SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,ground*.83).rgb,
-                        SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,skew*.56+8.3).rgb,1-patch);
-                    half stain=Noise(ground*.23)*.69+Noise(ground*.69)*.31;
+                    half3 gravel=SoilSample(TEXTURE2D_ARGS(_BaseMap,sampler_BaseMap),ground*.76);
+                    half3 litter=SoilSample(TEXTURE2D_ARGS(_GroundCover,sampler_GroundCover),ground*.83);
+                    half stain=Noise(ground*.23)*.49+Noise(ground*.69)*.31+Noise(ground*2.03)*.20;
+                    half clay=smoothstep(.25,.74,Noise(ground*.47+3.8)*.64+Noise(ground*1.87)*.36);
+                    gravel*=lerp(half3(.78,.80,.81),half3(1.28,1.21,1.12),clay);
                     half wet=1-smoothstep(-.17,.25,p.y);
                     half slope=smoothstep(.34,.83,abs(n.y));
                     half cover=saturate(input.uv.x)*slope;
@@ -378,8 +386,8 @@ Shader "Valley/Weathered Surface"
                         float intrusion=lerp(.10,.56,disturbance*disturbance);
                         float buried=1-smoothstep(intrusion*.35,intrusion,edgeMetres);
                         float jointDirt=mortar*(1-smoothstep(.1,.9,edgeMetres))*.76;
-                        half3 soil=SAMPLE_TEXTURE2D(_PaverGravel,sampler_PaverGravel,ground*.76).rgb;
-                        half3 litter=SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,ground*.83).rgb;
+                        half3 soil=SoilSample(TEXTURE2D_ARGS(_PaverGravel,sampler_PaverGravel),ground*.76);
+                        half3 litter=SoilSample(TEXTURE2D_ARGS(_GroundCover,sampler_GroundCover),ground*.83);
                         half3 verge=lerp(soil,litter,smoothstep(.28,.75,disturbance));
                         verge*=lerp(.70,1.0,Noise(ground*.23));
                         float grit=Noise(ground*117);
@@ -391,7 +399,7 @@ Shader "Valley/Weathered Surface"
                 else if (_Kind==64)
                 {
                     float2 ground=p.xz;
-                    half3 litter=SAMPLE_TEXTURE2D(_GroundCover,sampler_GroundCover,ground*.83).rgb;
+                    half3 litter=SoilSample(TEXTURE2D_ARGS(_GroundCover,sampler_GroundCover),ground*.83);
                     float wear=Noise(ground*1.44)*.54+Noise(ground*9.7)*.30+Noise(ground*36)*.16;
                     float embedded=smoothstep(.27,.73,wear);
                     float aggregate=Noise(ground*90);

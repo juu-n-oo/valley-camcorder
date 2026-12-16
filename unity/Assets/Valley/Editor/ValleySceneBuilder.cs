@@ -419,7 +419,8 @@ namespace ValleyCamcorder.Editor
             var path=Source+"/Textures/"+name+".png";
             if(AssetImporter.GetAtPath(path) is TextureImporter import)
             {
-                var wrap=name is "Leaves" or "RoadSigns" || name.StartsWith("Starex23") ? TextureWrapMode.Clamp : TextureWrapMode.Mirror;
+                var wrap=name is "Gravel" or "ForestFloor" ? TextureWrapMode.Repeat :
+                    name is "Leaves" or "RoadSigns" || name.StartsWith("Starex23") ? TextureWrapMode.Clamp : TextureWrapMode.Mirror;
                 if(name=="Starex23Base"&&import.maxTextureSize<4096){import.maxTextureSize=4096;import.SaveAndReimport();}
                 if(name is "Starex23Normal" or "Starex23Finish" && import.sRGBTexture){import.sRGBTexture=false;import.SaveAndReimport();}
                 if(import.wrapMode!=wrap || import.anisoLevel!=4 || name=="Leaves" && (!import.alphaIsTransparency || !import.mipMapsPreserveCoverage))
