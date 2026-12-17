@@ -327,3 +327,6 @@ PPT 72~93, 96~97 관련 손동작과 미니카·구슬 이미지, References/ZUL
 
 ## 낮은 보행과 접촉 · 2026-12-17
 PPT 81~93번의 이동 참고 GIF 중 image183, image186, image189와 강나진 동작 시트, 텍스트 30~31번을 대조했다. [보행 단계 스케치](https://jackcowardblog.wordpress.com/2015/12/07/final-bi-ped-animation/)의 무릎 굽힘과 지지발 교대도 참고했다. 최대 발 들기 57mm와 마디 중심 간격 11mm는 게임 리그에 맞춘 근삿값이다.
+
+## 31번 달리기와 착지
+공식 시트의 달리기·점프, PPT image183, image184, image189, 텍스트 지시서의 자세 전환 요구와 [점프 단계 도해](https://jasminemasterscaa.blogspot.com/2020/11/week-3-poses-arcs-in-motion-animation.html)를 참고했다. 골반 높이와 무릎 굴곡, 공중에서의 다리 비대칭을 기존 리그에 맞춰 추정했다. 웹 자료는 포함하지 않았다.

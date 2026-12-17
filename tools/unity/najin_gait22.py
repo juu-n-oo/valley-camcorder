@@ -81,17 +81,41 @@ for i,key in enumerate([(1,0,.2),(.54,0,-.85),(.06,0,-.2),(-.47,0,.56),
 for fc in low.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
     fc.modifiers.new('CYCLES')
 duck=[]
+# Vertical speed is mapped to time between takeoff and descent.
+# Tuck height, split reach and arm lift are in metres.
+jump=bpy.data.objects.new('Jump rise apex and descent',None)
+sc.collection.objects.link(jump)
+for f,key in [(1,(0,0,0)),(6,(.053,.071,.079)),(14,(.132,.147,.176)),
+              (19,(.124,.151,.19)),(27,(.044,.102,.112)),(33,(0,0,0))]:
+    jump.location=key
+    jump.keyframe_insert(data_path='location',frame=f)
+leap=[]
+for f in range(1,34):
+    sc.frame_set(f)
+    leap.extend(round(v,6) for v in jump.location)
+assert leap[:3]==leap[-3:]==[0,0,0]
+# Loaded run: compression, lumbar pitch, and shoulder lead in degrees.
+load=bpy.data.objects.new("Loaded run contact and recovery",None)
+sc.collection.objects.link(load)
+for i,key in enumerate([(.083,12,6),(.121,16,8),(.094,13,3),(.064,9,-3),
+                        (.083,12,-6),(.121,16,-8),(.094,13,-3),(.064,9,3),(.083,12,6)]):
+    load.location=key
+    load.keyframe_insert(data_path='location',frame=1+i*4)
+for fc in load.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+    fc.modifiers.new('CYCLES')
+loaded=[]
 drive=[]
 turns=[]
 samples=[]
 for i in range(32):
     sc.frame_set(i+1)
     duck.extend(round(x,6) for x in low.location)
+    loaded.extend(round(v,6) for v in load.location)
     drive.extend(round(x,6) for x in effort.location)
     turns.extend(round(degrees(x),6) for x in carry.rotation_euler)
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

@@ -19,6 +19,17 @@ namespace ValleyCamcorder
             if(BattleLive&&!Incapacitated)Damage(points);
         }
 
+        internal static bool StableFooting(Vector3 at){
+            // A single vertical ray can land on a fence cap or a small branch.
+            for(int k=0;k<4;k++){
+                var dir=Quaternion.Euler(0,90*k,0)*Vector3.forward;
+                if(!Physics.Raycast(at+dir*.29f+Vector3.up*.4f,Vector3.down,out var floor,.8f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                    floor.normal.y<.62f||Mathf.Abs(floor.point.y-at.y)>.23f)return false;
+            }
+            return true;
+        }
+
         bool FindRival(int slot,out Vector3 at)
         {
             var map=world.Map;
@@ -30,7 +41,7 @@ namespace ValleyCamcorder
                 if(!Physics.Raycast(p+Vector3.up*4,Vector3.down,out var ground,9,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||ground.normal.y<.78f)continue;
                 p=ground.point;
-                if(!map.Walkable(p)||map.InRange(p)||map.RiverAbove(p+Vector3.up*.15f)||
+                if(!StableFooting(p)||!map.Walkable(p)||map.InRange(p)||map.RiverAbove(p+Vector3.up*.15f)||
                     Mathf.Abs(p.y-centre.y)>2.4f||Physics.CheckCapsule(p+Vector3.up*.42f,p+Vector3.up*1.75f,
                         .34f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 if(Physics.Linecast(p+Vector3.up*1.25f,GameCentre,out var h,Physics.DefaultRaycastLayers,
@@ -132,6 +143,7 @@ namespace ValleyCamcorder
                 ||hit.collider.GetComponentInParent<ValleyPlayer>()==guide;
         }
 
+        static readonly float[] EscapeAngles={0,38,-38,75,-75,112,-112,150,-150,180};
         Vector3 MatchMove(float dt,Vector3 at)
         {
             if(!guide.BattleLive||guide.TalkingToRival||InExchange||Swimming||arena!=guide.InRange){
@@ -139,7 +151,7 @@ namespace ValleyCamcorder
                 return Vector3.zero;
             }
             var delta=visitor.position-at;
-            bool visible=delta.sqrMagnitude<30*30&&CanSee(guide.GameCentre);
+            bool visible=delta.sqrMagnitude<(memory>0?44*44:30*30)&&CanSee(guide.GameCentre);
             if(visible){memory=7;lastSeen=visitor.position;}
             else memory=Mathf.Max(0,memory-dt);
             cooldown-=dt*guide.opponentTempo;
@@ -172,12 +184,13 @@ namespace ValleyCamcorder
             }
             if(seek.magnitude<.45f)return Vector3.zero;
             var heading=Route(at,memory>0?lastSeen:wander,dt);
-            foreach(float angle in AvoidanceAngles){
+            foreach(float angle in stationary>.18f?EscapeAngles:AvoidanceAngles){
                 var direction=Quaternion.AngleAxis(angle,Vector3.up)*heading;
-                if(!ClearStep(at,direction,.65f,out var y)||!Landing(at,at+direction*.65f,out _))continue;
-                var probe=at+direction*.65f;probe.y=y;
+                float lookahead=stationary>.18f?.31f:.65f;
+                if(!ClearStep(at,direction,lookahead,out var y)||!Landing(at,at+direction*lookahead,out _))continue;
+                var probe=at+direction*lookahead;probe.y=y;
                 if(!guide.world.Map.Walkable(probe)||guide.world.Map.InRange(probe)!=arena||guide.world.Map.RiverAbove(probe+Vector3.up*.35f))continue;
-                return direction*(memory>0?3.25f:1.28f)*paceScale*(1-.7f*flinch);
+                return direction*(memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
             }
             return Vector3.zero;
         }
@@ -200,7 +213,18 @@ namespace ValleyCamcorder
             joints[2].localRotation*=Quaternion.Euler((4-2*settle.z+breath.z)*brace,breath.y*2*brace,0);
             joints[5].localRotation*=Quaternion.Euler(-3*brace,0,0);
             joints[2].position+=body.up*(rise*.014f*weight);
-            var load=body.rotation*Quaternion.Euler((drive.x+2)*weight,-drive.y*8*weight,drive.y*3*weight)*Quaternion.Inverse(body.rotation);
+            var effort=ValleyGait.Loaded(gait/25)*weight;
+            var lf=joints[11].position;
+            var rf=joints[17].position;
+            var lr=joints[11].rotation;var rr=joints[17].rotation;
+            joints[1].position-=body.up*effort.x+body.forward*(weight*.047f);
+            joints[1].rotation=Quaternion.AngleAxis(-effort.z*.74f,body.up)*joints[1].rotation;
+            if(weight>.001f){
+                ReachMatch(9,lf-body.right*.061f*weight,body.forward-body.right*.39f);
+                ReachMatch(15,rf+body.right*.061f*weight,body.forward+body.right*.39f);
+                joints[11].rotation=lr;joints[17].rotation=rr;
+            }
+            var load=body.rotation*Quaternion.Euler((drive.x+6)*weight+effort.y,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
             joints[2].rotation=load*joints[2].rotation;
             joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load),.8f)*joints[5].rotation;
             var root=joints[12];
@@ -209,8 +233,8 @@ namespace ValleyCamcorder
             recoverProp=Mathf.MoveTowards(recoverProp,0,dt/.35f);
             float lower=ValleyGait.CarryLowering(Mathf.Max(recoverProp,refillPhase));
             var lift=body.up*(.04f-.2f*(1-alert)-.18f*lower);
-            var wrist=root.position+forward*(.41f-.055f*weight)+lift+
-                (body.right*drive.y*.024f+body.up*drive.z*.036f)*weight;
+            var wrist=root.position+forward*(.41f-.105f*weight)+lift+
+                (body.right*drive.y*.057f+body.up*drive.z*.058f)*weight;
             ReachMatch(12,wrist,body.right-body.up);
             var hand=joints[14];
             hand.rotation=body.rotation*Quaternion.Euler(-72,0,0);

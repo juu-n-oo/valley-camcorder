@@ -121,6 +121,82 @@ namespace ValleyCamcorder
    return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
     $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
   }
+  IEnumerator StrideReview(){
+   player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+   var najin=FindAnyObjectByType<ValleyNajin>();
+   najin.ReviewStepSeconds=.02f;
+   var road=ValleyManifest.Point(player.world.Map.rangeSpawn);
+   var gear=player.Equipment;
+   using var dump=new BinaryWriter(File.Create(Path.Combine(folder,"pads.bin")));
+   foreach(int slot in new[]{3,1,2,5}){
+    player.Warp(road,180,0);
+    player.Step(.02f,new ValleyPlayer.Controls{slot=slot});
+    yield return Frames(130,default);
+    if(!Require(gear.Selected==slot&&gear.Visible,$"Gear {slot}"))yield break;
+    float penetration=0;
+    for(int i=0;i<66;i++){
+     player.Step(.02f,new ValleyPlayer.Controls{run=true,move=Vector2.up,jump=i==33,jumpHeld=i>=33&&i<40});
+     yield return null;
+     var focus=player.transform.position+Vector3.up*.75f;
+     if((slot==3&&i>=10&&i%2==0)||i==22||i==46)
+      CaptureAt($"side-{slot}-{i}.png",focus+player.transform.right*2.9f+player.transform.forward*.45f,focus,39);
+     if(i==16||i==24)CaptureAt($"front-{slot}-{i}.png",focus+player.transform.forward*2.95f-player.transform.right*.85f,focus,39);
+     var hands=new[]{player.hands.CurrentRight,player.hands.CurrentLeft};
+     foreach(var h in hands)penetration=Mathf.Max(penetration,h.JointOverlap());
+     if(i%4!=0)continue;
+     var root=gear.WeaponRoot;
+     dump.Write(slot);dump.Write(i);
+     foreach(var hand in hands){
+      dump.Write(hand.ContactActive);
+      for(int k=0;k<5;k++){
+       var v=root.InverseTransformPoint(hand.DigitPad(k));
+       dump.Write(v.x);dump.Write(v.y);dump.Write(v.z);
+      }
+     }
+     dump.Write(root.lossyScale.x);
+     if(i!=0)continue;
+     var parts=root.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh&&m.sharedMesh.isReadable&&m.GetComponent<MeshRenderer>().enabled).ToArray();
+     dump.Write(parts.Length);
+     foreach(var part in parts){
+      var vs=part.sharedMesh.vertices;var indices=part.sharedMesh.triangles;
+      dump.Write(vs.Length);dump.Write(indices.Length);
+      var matrix=root.worldToLocalMatrix*part.transform.localToWorldMatrix;
+      foreach(var v in vs){
+       var p=matrix.MultiplyPoint3x4(v);dump.Write(p.x);dump.Write(p.y);dump.Write(p.z);
+      }
+      foreach(var idx in indices)dump.Write(idx);
+     }
+    }
+    Debug.Log($"STRIDE {slot} joint {penetration*1000:F3} mm");
+   }
+   dump.Flush();
+   if(Environment.GetCommandLineArgs().Contains("--also-courses")){
+    player.Warp(ValleyManifest.Point(player.world.Map.spawn),0);
+    player.valleyPopulation=1;player.BeginCrowd();player.Encounters(.02f);
+    var npc=player.rivals[0];
+    if(!Require(npc!=null,"Moving pursuit actor"))yield break;
+    var at=npc.Position+Vector3.up;
+    for(int j=0;j<32;j++){
+     yield return null;
+     if(j%4==0){
+      at=npc.Position+Vector3.up;
+      CaptureAt($"enemy-{j}.png",at+npc.Figure.right*3+npc.Figure.forward*2,at,44);
+     }
+    }
+    var report=npc.RunCourses(folder);
+    Debug.Log(report);
+    passed.Add(report);
+   }
+   File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);
+  }
+  IEnumerator CourseReview(){
+   player.valleyPopulation=1;player.BeginCrowd();player.Encounters(.02f);
+   var npc=player.rivals[0];
+   if(!Require(npc!=null,"Course actor spawned"))yield break;
+   var report=npc.RunCourses(folder);
+   File.WriteAllText(Path.Combine(folder,"result.txt"),report);
+   Debug.Log(report);Exit(0);
+  }
   IEnumerator CrowdReview(){
    player.GetComponent<ValleyYunmi>().ThirdPerson=true;
    player.opponentTempo=.6f;
@@ -362,6 +438,8 @@ namespace ValleyCamcorder
    var turn=ValleyGait.Carry(0);
    if(!Require(turn.z>.7f&&ValleyGait.Carry(.5f).z<-.7f&&(ValleyGait.Carry(.99999f)-turn).magnitude<.001f,"Blender carry roll reverses and loops continuously"))yield break;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+   if(Environment.GetCommandLineArgs().Contains("--valley-stride-review")){yield return StrideReview();yield break;}
+   if(Environment.GetCommandLineArgs().Contains("--valley-course-review")){yield return CourseReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-crowd-review")){yield return CrowdReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-group-review")){yield return GroupReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-match-review")){yield return MatchReview();yield break;}
@@ -805,6 +883,82 @@ namespace ValleyCamcorder
 {
     internal sealed partial class ValleyCharacterDemo
     {
+        internal string RunCourses(string folder){
+            var map=guide.world.Map;
+            var b=map.fieldBounds;
+            var rows=new List<string>{"i,j,x,y,z,heading,travel,progress,npcTravel,range,searchTicks,attackTicks,nodes"};
+            var trace=new List<string>{"i,j,tick,px,pz,nx,nz,state"};
+            int runs=0,passed=0;
+            bool Ground(Vector3 location,out Vector3 floor){
+                floor=default;
+                if(!Physics.Raycast(location+Vector3.up*400,Vector3.down,out var hit,800,
+                   Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.81f)return false;
+                floor=hit.point;
+                return map.Walkable(floor)&&!map.InRange(floor)&&!map.RiverAbove(floor+Vector3.up*.1f)&&
+                   !Physics.CheckCapsule(floor+Vector3.up*.53f,floor+Vector3.up*1.73f,.3f,
+                   Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            }
+            for(int i=0;i<7;i++)for(int j=0;j<7;j++){
+                var origin=new Vector3(Mathf.Lerp(b[0],b[1],(i+.5f)/7),0,-Mathf.Lerp(b[2],b[3],(j+.5f)/7));
+                for(int k=0;k<96+8*121;k++){
+                    float heading=((i+j+k)%8)*45;
+                    var dir=Quaternion.Euler(0,heading,0)*Vector3.forward;
+                    var start=origin+Quaternion.Euler(0,90*(k/8),0)*Vector3.right*(k/8*7);
+                    // Cover diagonals in the same cell when the central cross has no dry route.
+                    if(k>=96){
+                        int sample=(k-96)/8;
+                        start=origin+new Vector3((sample%11-5)*(b[1]-b[0])/77f,0,(sample/11-5)*(b[3]-b[2])/77f);
+                    }
+                    if(!Ground(start,out var a)||!Ground(start+dir*15,out var p)||Mathf.Abs(a.y-p.y)>3)continue;
+                    if(!ValleyPlayer.StableFooting(a)||!ValleyPlayer.StableFooting(p)){
+                        Debug.Log($"Rejected unstable start {i}/{j} at {a} or {p}");continue;
+                    }
+                    bool dry=true;
+                    var last=p;
+                    for(int f=1;f<=6;f++){
+                        if(!Ground(start+dir*(15+f*9),out var next)||Mathf.Abs(next.y-last.y)>3){dry=false;break;}
+                        last=next;
+                    }
+                    if(!dry)continue;
+                    guide.Warp(p,heading);
+                    body.SetPositionAndRotation(a,Quaternion.LookRotation(dir));
+                    Physics.SyncTransforms();
+                    if(!CanSee(guide.GameCentre))continue;
+                    path.Clear();retry=stationary=memory=stale=lastDistance=0;bypass=blocked=patrolVelocity=Vector3.zero;
+                    cooldown=100;remaining=4;CornersPassed=0;afloat=false;buoyancy=0;
+                    int lost=0,attacks=0;
+                    float travel=0,npc=0;
+                    for(int tick=0;tick<500;tick++){
+                        var before=guide.transform.position;var old=body.position;
+                        guide.CourseMove(tick);
+                        Physics.SyncTransforms();
+                        lastPlan=-1;
+                        AdvancePatrol(.04f);
+                        if(tick==230&&npc<20){
+                            var d=dir;
+                            Physics.SphereCast(body.position+Vector3.up*.74f,.26f,d,out var hit,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                            Physics.Raycast(body.position+d*.4f+Vector3.up*.55f,Vector3.down,out var foot,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                            Debug.Log($"STALL {i} {j} pos {body.position} target {lastSeen} blocker {hit.collider?.name} floor {foot.collider?.name} y {foot.point.y} count {nodes.Count} path {path.Count} heading {previousHeading}");
+                        }
+                        travel+=DistanceXZ(before,guide.transform.position);
+                        npc+=DistanceXZ(old,body.position);
+                        if(State==MatchState.Search||State==MatchState.Interrupted)lost++;
+                        if(State==MatchState.Attack)attacks++;
+                        if(tick%10==0)trace.Add(FormattableString.Invariant($"{i},{j},{tick},{guide.transform.position.x},{guide.transform.position.z},{body.position.x},{body.position.z},{State}"));
+                    }
+                    runs++;
+                    var progress=DistanceXZ(p,guide.transform.position);
+                    var gap=DistanceXZ(body.position,guide.transform.position);
+                    if(progress>42&&npc>40&&gap<22&&lost==0)passed++;
+                    rows.Add(FormattableString.Invariant($"{i},{j},{p.x},{p.y},{p.z},{heading},{travel},{progress},{npc},{gap},{lost},{attacks},{CornersPassed}"));
+                    Debug.Log("COURSE "+rows.Last());
+                    break;
+                }
+            }
+            File.WriteAllLines(Path.Combine(folder,"courses.csv"),rows);
+            File.WriteAllLines(Path.Combine(folder,"trace.csv"),trace);
+            return $"Courses {passed}/{runs} of 49 cells";
+        }
         internal string Survey(string folder){
             var map=guide.world.Map;
             var b=map.fieldBounds;
@@ -840,7 +994,7 @@ namespace ValleyCamcorder
                 guide.Warp(goal,0);
                 body.SetPositionAndRotation(a,Quaternion.LookRotation(dir));
                 Physics.SyncTransforms();
-                path.Clear();lastPlan=-1;retry=stationary=0;blocked=patrolVelocity=Vector3.zero;
+                path.Clear();lastPlan=-1;retry=stationary=0;bypass=blocked=patrolVelocity=Vector3.zero;
                 lastSeen=goal;memory=7;cooldown=30;remaining=4;
                 int tick=0;
                 for(;tick<175;tick++){
@@ -886,6 +1040,9 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyPlayer
     {
+        internal void CourseMove(int tick){
+            Move(.04f,new Controls{move=new Vector2(.23f*Mathf.Sin(tick*.045f),1),run=tick%210<35});
+        }
         internal void BeginCrowd(){
             for(int i=0;i<valleyPopulation;i++)nextRival[i]=0;
         }

@@ -590,7 +590,7 @@ namespace ValleyCamcorder
 
         float carryBlend, oneHandBlend;
         bool movementOneHand;
-        bool preferTwoHandRun, pistolOneHand;
+        bool preferTwoHandRun=true, pistolOneHand;
         internal void ToggleCarryStyle()
         {
             if(selected==Pistol)pistolOneHand=!pistolOneHand;
@@ -695,7 +695,13 @@ namespace ValleyCamcorder
                 {
                     var lower=selected==Rifle?(1-carryBlend)*(1-Mathf.SmoothStep(0,1,aim)):0;
                     var pitch=selected==Pistol?18*carryBlend:-65*oneHandBlend+14*(carryBlend-oneHandBlend);
+                    float sprint=Mathf.InverseLerp(2.75f,4.65f,owner.LauncherTravelSpeed)*carryBlend*(1-aim);
+                    var load=ValleyGait.Loaded(stride/(2*Mathf.PI));
                     var grip=MoldedGrip(gear,gear.model.grip,1).Point;
+                    gear.root.RotateAround(grip,camera.transform.forward,-sprint*(9+load.z*.45f));
+                    gear.root.position+=camera.transform.TransformVector(new Vector3(
+                        -.12f-load.z*.003f,-.138f-load.x*.85f,.04f+load.z*.002f)*sprint);
+                    grip=MoldedGrip(gear,gear.model.grip,1).Point;
                     gear.root.RotateAround(grip,camera.transform.right,pitch+lower*10);
                     gear.root.RotateAround(grip,camera.transform.up,-lower*11);
                     gear.root.position+=camera.transform.TransformVector(new Vector3(
@@ -707,6 +713,15 @@ namespace ValleyCamcorder
                 SetRailPresentation(gear,sightWeight);
                 FitForegrip(gear,sightWeight);
                 AlignSight(gear,Mathf.SmoothStep(0,1,aim));
+                if(ValleyNajinAssets.Available&&!cycle&&!DoorRetention&&!owner.Swimming){
+                    float effort=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.8f,4.7f,owner.LauncherTravelSpeed))*(1-aim)*draw;
+                    var beat=ValleyGait.Loaded(stride/(2*Mathf.PI));
+                    var palmAt=MoldedGrip(gear,gear.model.grip,1).Point;
+                    gear.root.RotateAround(palmAt,owner.transform.right,effort*9);
+                    var rest=owner.transform.TransformPoint(new Vector3(.135f-.005f*beat.z,1.054f-beat.x,.39f+.003f*beat.z));
+                    gear.root.position+=(rest-palmAt)*effort;
+                    ReadTrack(gear);
+                }
             }
             else ReadTrack(gear);
             var palm=Frame(SupportPose,progress,jam);
@@ -934,15 +949,25 @@ namespace ValleyCamcorder
             var rotation=Quaternion.Euler(pitch,0,0);
             float side=support?-1:1;
             float row=selected==Pistol?.023f:.026f;
+            // Convert the finger-pad envelope back to model space after view scaling.
+            float gap=Mathf.Lerp(.002f,.00575f/Mathf.Max(.1f,Mathf.Abs(root.lossyScale.x)),
+                action==null?draw:0);
             var pads=new Vector3[5];
             for(int i=0;i<4;i++)
             {
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
                 float across=-side*Mathf.Lerp(.012f,.031f,i/3f);
-                pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+.002f));
+                pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap));
             }
-            if(!support)pads[0]=MainHand.IndexPad ?? pads[0];
-            pads[4]=root.TransformPoint(center+rotation*new Vector3(-side*(half.x+.002f),.060f,-.019f));
+            if(!support){
+                pads[0]=MainHand.IndexPad ?? pads[0];
+                // The pad centre must sit outside the display mesh, even when scaled.
+                if(action==null&&press<.01f){
+                    var clearance=selected==Rifle?.0155f:selected==Smg?.006f:.005f;
+                    pads[0]+=root.right*(clearance*draw);
+                }
+            }
+            pads[4]=root.TransformPoint(center+rotation*new Vector3(-side*(half.x+gap),.060f,-.019f));
             if(support&&selected==Rifle&&RifleRearGripWeight<.5f)pads[4]=root.TransformPoint(new Vector3(-.012f,-.116f,.503f));
             return pads;
         }

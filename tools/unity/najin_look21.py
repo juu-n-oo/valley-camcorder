@@ -130,11 +130,19 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
                 t=ramp(.558,.657,y)
                 x+=(side*.077-x)*.035*t
                 z+=(-.052-z)*.095*t
-                y+=.067*t
+                # Keep the hidden cap within the independent leg of the shorts.
+                y+=.039*t
+                x+=(side*.076-x)*.12*t
+                z+=(-.054-z)*.14*t
                 if y>.61:
                     pin=1-ramp(.703,.794,y)
                     cuffs[0 if side<0 else 1].add([i],pin,'REPLACE')
                     cuffs[2].add([i],1-pin,'REPLACE')
+            elif .72<=y<.79:
+                # Waist stays on the pelvic joint as the thigh swings up.
+                pin=0.
+                x*=.9
+                z+=(-.054-z)*.16
         elif k==10:
             t=ramp(.79,.68,y)
             # Separate hem loops. Keep only the continuous gusset blended.
@@ -142,8 +150,8 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
                 pin=1-ramp(.703,.794,y)
                 cuffs[0 if side<0 else 1].add([i],pin,'REPLACE')
                 cuffs[2].add([i],1-pin,'REPLACE')
-            x-=(x-side*.076)*.13*t*ramp(.005,.042,ax)
-            z-=(z+.054)*.23*t
+            x-=(x-side*.076)*.045*t*ramp(.005,.042,ax)
+            z-=(z+.054)*.10*t
         elif k==14:
             # Slightly fuller lower cheek with a short taper to the chin.
             skin=b[o+29*i+26]>b[o+29*i+27]
@@ -167,7 +175,7 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
     blob+=struct.pack('<III',k,n,count)+edits
 # A continuous tailored cap and folded cuff, bound along the upper arm.
 # Use the source sleeve colour and a darker thread band around the return.
-sleeves=bytearray(struct.pack('<4si',b'VCM1',2))
+sleeves=bytearray(struct.pack('<4si',b'VCM1',4))
 for part,upper in [(8,3),(9,5)]:
     base=Vector(scene(*rig[upper]['at']))
     axis=(Vector(scene(*rig[upper+1]['at']))-base).normalized()
@@ -212,6 +220,34 @@ for part,upper in [(8,3),(9,5)]:
         col=(136,128,133) if row in (10,15,16,17) else (160,155,158)
         sleeves.extend(struct.pack('<3f3h2f3B',v.co.x,v.co.z,v.co.y,*(round(c*32767) for c in (v.normal.x,v.normal.z,v.normal.y)),
                                    i%steps/steps,row/(len(profile)-1),*col))
+    for tri in mesh.loop_triangles:
+        sleeves.extend(struct.pack('<3i',*reversed(tri.vertices)))
+# Inner return of the shorts hem. Close the cut edge during high hip flexion.
+for side,part in [(-1,32),(1,33)]:
+    profile=[(.735,.049),(.698,.060),(.663,.063),(.636,.065),(.627,.066),
+             (.623,.067),(.618,.066),(.616,.062),(.618,.055),(.623,.040),(.63,.026)]
+    steps=48
+    verts=[]; faces=[]
+    for row,(height,radius) in enumerate(profile):
+        for j in range(steps):
+            a=math.tau*j/steps
+            fold=1+.027*math.sin(7*a+.22*row)+.015*math.cos(11*a)
+            verts.append((side*.076+radius*math.cos(a)*fold,-.054+radius*math.sin(a)*1.15*fold,
+                          height+.004*math.cos(2*a)))
+            if row:
+                v=row*steps+j;w=row*steps+(j+1)%steps
+                faces.append((v-steps,v,w,w-steps))
+    mesh=bpy.data.meshes.new('Shorts return '+str(side))
+    mesh.from_pydata(verts,[],faces)
+    mesh.update()
+    ob=bpy.data.objects.new(mesh.name,mesh)
+    bpy.context.collection.objects.link(ob)
+    ob.vertex_groups.new(name=rig[7 if side<0 else 9]['name']).add(list(range(len(verts))),1,'REPLACE')
+    mesh.calc_loop_triangles()
+    sleeves.extend(struct.pack('<5i',part,52,len(verts),3*len(mesh.loop_triangles),4))
+    for i,v in enumerate(mesh.vertices):
+        col=(31,31,54) if i//steps<7 else (17,16,32)
+        sleeves.extend(struct.pack('<3f3h2f3B',v.co.x,v.co.z,v.co.y,*(round(c*32767) for c in (v.normal.x,v.normal.z,v.normal.y)),0,0,*col))
     for tri in mesh.loop_triangles:
         sleeves.extend(struct.pack('<3i',*reversed(tri.vertices)))
 (res/'Sleeves21.valleymesh').write_bytes(gzip.compress(sleeves,mtime=0))

@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] samples,turns,settle,drive,air,duck;
+  public float[] samples,turns,settle,drive,air,duck,leap,loaded;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -28,20 +28,21 @@ namespace ValleyCamcorder
   }
   public static Vector3 Carry(float cycle)=>StrideCurve(cycle,false);
   public static Vector3 Drive(float cycle)=>StrideCurve(cycle,true);
-  internal static Vector3 Flight(float step){
+  internal static Vector3 Flight(float step,bool jumping=false){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    float t=Mathf.Clamp01(step)*32;
    int i=Mathf.Min(31,(int)t);
-   var a=data.air;
+   var a=jumping?data.leap:data.air;
    Vector3 Key(int k)=>new Vector3(a[k],a[k+1],a[k+2]);
    return Vector3.Lerp(Key(3*i),Key(3*i+3),t-i);
   }
   public static Vector3 LowStep(float cycle)=>StrideCurve(cycle,false,true);
-  static Vector3 StrideCurve(float cycle,bool effort,bool low=false){
+  public static Vector3 Loaded(float cycle)=>StrideCurve(cycle,false,false,true);
+  static Vector3 StrideCurve(float cycle,bool effort,bool low=false,bool load=false){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    var t=Mathf.Repeat(cycle,1)*32;
    Vector3 Frame(int f){
-    int i=3*(f%32);var a=low?data.duck:effort?data.drive:data.turns;
+    int i=3*(f%32);var a=load?data.loaded:low?data.duck:effort?data.drive:data.turns;
     return new Vector3(a[i],a[i+1],a[i+2]);
    }
    return Vector3.Lerp(Frame((int)t),Frame((int)t+1),t-(int)t);
@@ -119,13 +120,13 @@ namespace ValleyCamcorder
   }
   internal static void Surface(Transform node,int id,Transform[] bones,Joint[] bind,List<Mesh> owned){
    Load();
-   bool sleeve=bind==data.rig && (id==8||id==9);
+   bool sleeve=bind==data.rig && (id==8||id==9||id==32||id==33);
    var source=sleeve?Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Sleeves21"),
        m=>m.name==$"ValleyMesh-{id}-52"):meshes[id];
    var mesh=UnityEngine.Object.Instantiate(source);owned.Add(mesh);
    var weights=new BoneWeight[mesh.vertexCount];
    if(sleeve){
-    var arm=new BoneWeight{boneIndex0=id==8?3:5,weight0=1};
+    var arm=new BoneWeight{boneIndex0=id==8?3:id==9?5:id==32?7:9,weight0=1};
     for(int v=0;v<weights.Length;v++)weights[v]=arm;
    }else{
     var s=skins[id];var jb=Convert.FromBase64String(s.joints);var wb=Convert.FromBase64String(s.weights);
@@ -250,6 +251,11 @@ namespace ValleyCamcorder
    bones=ValleyNajinAssets.Bones(root,ValleyNajinAssets.Data.rig);
    foreach(string n in new[]{"body","arm_left","arm_right","shirt","sleeve_left","sleeve_right","shorts","shoe_left","shoe_right","ponytail","head"})
     parts[n]=ValleyNajinAssets.Part(n,root,bones,owned);
+   foreach(int id in new[]{32,33}){
+    var hem=new GameObject("Shorts inner hem").transform;
+    hem.SetParent(parts["shorts"],false);
+    ValleyNajinAssets.Surface(hem,id,bones,ValleyNajinAssets.Data.rig,owned);
+   }
    if(ValleyNajinAssets.Data.faceMap?.Length==4)ValleyNajinAssets.Part("neck_join21",parts["head"],bones,owned);
    Face=root.GetComponentInChildren<NazinFaceStampController>(true);
    sideHair=parts["head"].GetComponentInChildren<SkinnedMeshRenderer>(true);
@@ -436,6 +442,7 @@ namespace ValleyCamcorder
    }
    if(owner.ThirdPerson)Camera();
   }
+  float airborne,flightTime,landing,previousDrop;
   void PoseBody(float dt){
    var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson;
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
@@ -451,10 +458,22 @@ namespace ValleyCamcorder
    float upright=(1-prone)*(1-seat)*(1-crouch);
    float idle=(1-travel)*upright;
    float lateral=Mathf.Abs(moveDirection.x);
+   bool flying=!controller.isGrounded&&!player.Swimming&&!bike&&!player.Seated;
+   if(!flying&&airborne>.45f)landing=Mathf.Clamp01(-previousDrop*.22f);
+   previousDrop=controller.velocity.y;
+   airborne=Mathf.MoveTowards(airborne,flying?1:0,dt*9);
+   flightTime=flying?Mathf.Clamp01((5-controller.velocity.y)/10):0;
+   landing=Mathf.MoveTowards(landing,0,dt*4);
+   var leap=ValleyGait.Flight(flightTime,true)*airborne;
+   float effort=run*travel*upright*(1-airborne)*(1-waterBlend);
+   var loaded=ValleyGait.Loaded(cycle)*effort;
    float seatedHeight=player.Seated?(player.Seated.kind=="cushion"?.16f:.52f):.52f;
    var hip=new Vector3(gait.y*.017f*travel+rest.x*.009f*idle,s.hipHeight-.022f*travel-.032f*run+gait.z*(.013f+.014f*run)*travel+rest.z*.003f*idle,0);
    var low=ValleyGait.LowStep(cycle);
    float bent=crouch*travel*(1-seat)*(1-prone);
+   hip.y-=loaded.x+landing*.088f;
+   hip.z-=effort*.048f;
+   hip.x+=gait.y*effort*.017f;
    hip=Vector3.Lerp(hip,new Vector3(gait.y*.024f*travel,.43f+low.z*.018f*travel,-.13f),crouch);
    hip=Vector3.Lerp(hip,new Vector3(0,seatedHeight,0),seat);
    hip=Vector3.Lerp(hip,new Vector3(crawl.y*.025f*travel,.235f+.01f*crawl.z*travel,0),prone);
@@ -471,14 +490,14 @@ namespace ValleyCamcorder
     gait.y*1.8f*travel*upright+rest.y*.8f*idle+crawl.y*6*travel*prone);
    var drive=ValleyGait.Drive(cycle);
    float sprint=run*travel*upright;
-   float load=drive.x*sprint;
-   torso*=Quaternion.Euler(rest.z*.75f*idle+load,-drive.y*3.5f*sprint,drive.y*2*sprint);
+   float load=drive.x*sprint+loaded.y+landing*12;
+   torso*=Quaternion.Euler(rest.z*.75f*idle+load,-drive.y*3.5f*sprint-loaded.z,drive.y*3*sprint);
    torso*=Quaternion.Euler(-low.z*2*bent,-low.x*6*bent,gait.y*3*bent);
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
-   Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone,0,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
+   Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone,loaded.z*.7f,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
    foreach(int i in new[]{1,15,16,17,18})Bone(i,hip+torso*(Rest(i)-Rest(0)),torso);
    Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone,0,0));
 
@@ -500,6 +519,9 @@ namespace ValleyCamcorder
     float footPitch=0;
     var ankle=landGait?MovingAnkle(restingFoot,a,stride,run,out supporting,out footPitch):
      restingFoot+moveDirection*(Mathf.Cos(a)*stride)+Vector3.up*(Mathf.Max(0,-step)*(.055f+run*.045f)*travel);
+    ankle.x+=side*.064f*effort;
+    ankle=Vector3.Lerp(ankle,restingFoot+new Vector3(side*.068f,0,0),airborne)
+        +new Vector3(0,leap.x*(left?1:.63f),leap.y*(left?1:-1));
     var lowFoot=ValleyGait.LowStep(a/(2*Mathf.PI));
     var readyFoot=new Vector3(restingFoot.x,restingFoot.y,.10f);
     var lowTarget=readyFoot+moveDirection*(stride*.58f*lowFoot.x);
@@ -514,12 +536,12 @@ namespace ValleyCamcorder
     if(bike)ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;else ankle=Plant(side,ankle,supporting,dt,a,front);
     if(!bike&&prone<.1f&&seat<.1f){
      // Keep each foot in its own lane, including the held contact after a reversal.
-     float width=Mathf.Lerp(.054f,.076f,lateral);
+     float width=Mathf.Lerp(.054f,.076f,lateral)+.066f*effort;
      ankle.x=side*Mathf.Clamp(side*ankle.x,width,.24f);
     }
-    var h=hip+lyingRotation*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);
+    var h=hip+lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);
     ankle=Reach(h,Vector3.Lerp(ankle,h+waterTurn*ValleyGait.Stroke(side,1,stroke,diveBlend),waterBlend),s.thigh+s.shin);
-    var kneePole=Vector3.Slerp(Vector3.forward+Vector3.right*side*(.06f+.16f*lateral*travel),Vector3.down,prone);
+    var kneePole=Vector3.Slerp(Vector3.forward+Vector3.right*side*(.06f+.16f*lateral*travel+.34f*effort+.24f*airborne),Vector3.down,prone);
     var knee=Knee(h,ankle,Vector3.Lerp(kneePole,waterTurn*new Vector3(side*.85f*diveBlend,-1,0),waterBlend),s.thigh,s.shin);
     Limb(t,t+1,h,knee);Fore(t+1,Rest(footidx),knee,ankle);
     var shoe=Quaternion.Euler(landGait?footPitch:90*prone-Mathf.Max(0,-step)*14*run*(1-crouch-seat-prone),0,0);
@@ -544,6 +566,8 @@ namespace ValleyCamcorder
      var pump=shoulder+new Vector3(side*.046f,-.17f+.137f*swing,.114f+.242f*swing);
      wrist=Vector3.Lerp(wrist,pump,sprint);
     }
+    if(!contact&&!waving&&airborne>0)
+     wrist=Vector3.Lerp(wrist,shoulder+new Vector3(side*.28f,-.11f,.17f),airborne)+Vector3.up*leap.z;
     if(waving)wrist=shoulder+new Vector3(.08f,.28f,.12f);
     if(bike)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
     float freeStroke=contact?0:waterBlend;
@@ -554,6 +578,7 @@ namespace ValleyCamcorder
     }
     wrist=Reach(shoulder,wrist,s.upperArm+s.forearm);
     var pole=Vector3.Lerp(new Vector3(side*.7f,-.30f,-.45f),new Vector3(side*.26f,-.58f,-.92f),!bike&&!contact?run*upright:0);
+    if(contact)pole=Vector3.Lerp(pole,new Vector3(side*(.54f+drive.y*.12f),-.84f,-.73f),effort);
     pole=Vector3.Lerp(pole,waterTurn*new Vector3(side,.38f-.50f*diveBlend,-.27f),freeStroke);
     var elbow=Knee(shoulder,wrist,pole,s.upperArm,s.forearm);
     Limb(u,u+1,shoulder,elbow);Fore(u+1,restWrist,elbow,wrist);
