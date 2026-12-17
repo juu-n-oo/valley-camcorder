@@ -324,3 +324,6 @@ PPT 72~93, 96~97 관련 손동작과 미니카·구슬 이미지, References/ZUL
 - 공식 강나진 달리기 시트와 PPT image183, 186, 189 및 텍스트 31번. 발이 뒤로 접히는 높이, 어깨 교차와 착지 시점 비교. 캐릭터 비율은 유지하고 관절 이동량은 게임 단위로 추정했다.
 - [Run Cycle 스케치](https://cloytoons.wordpress.com/2015/12/06/animation-research-run-cycle/)의 접지, 밀기, 공중 자세를 참고했다.
 - [Red Blob Games의 A* 도해](https://www.redblobgames.com/pathfinding/a-star/introduction.html)를 참고해 높이 변화에 비용을 더하는 8방향 탐색을 구현했다. 격자 0.8m, 탐색 상한 180개와 기억 시간 7초는 게임 설정값이다.
+
+## 낮은 보행과 접촉 · 2026-12-17
+PPT 81~93번의 이동 참고 GIF 중 image183, image186, image189와 강나진 동작 시트, 텍스트 30~31번을 대조했다. [보행 단계 스케치](https://jackcowardblog.wordpress.com/2015/12/07/final-bi-ped-animation/)의 무릎 굽힘과 지지발 교대도 참고했다. 최대 발 들기 57mm와 마디 중심 간격 11mm는 게임 리그에 맞춘 근삿값이다.

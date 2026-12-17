@@ -288,6 +288,7 @@
 - 수정 전 이미지 · 슬라이드 27 참조, 동일 위치 기준 캡처 미확보
 - 수정 후 이미지 · reach5/56-woods.png, 57-woods.png 및 npc5/58-bear.png ~ 63-run.png
 - 추가 변경 · 본맵과 사격장에 적대 NPC 적용. 탐색·추격·피격·보충·교환·쓰러짐과 재등장을 연결했다. ValleyEncounters.cs, battleF/result.txt 및 battleF/Patrol.mp4
+- 동시 전투 · 검증용 출발 시각으로 3명에서 4명까지 참여. 본맵 전역의 142개 표본에서 목표 위치 기억 상태부터 추격 확인. crowdB/pursuit.csv, review-crowd.html
 - 추가 검증 · 반달곰과 토끼의 근접 출발, 장애물 우회, 독립적인 전투 참여. groupF/result.txt
 - 테스트 영상 · _work/revision35/review-agility.html
 - 남은 문제 · 세부 신체 판정과 추가 행동 상태, 종이 질감과 가상 내지 인쇄, 암석·원경·환경음 추가 검토
@@ -417,6 +418,8 @@
 
 ## 30. 플레이어 및 NPC의 장전 애니메이션 개선
 
+- 12월 17일 · 플레이어 손가락의 중간 마디와 끝을 다섯 지점에서 검사하고 검지 고정 후 이웃 마디 분리를 보정한다. NPC 미니카 및 구슬 케이스는 Blender에서 재검사했다. _work/revision35/review-crowd.html
+
 - 상태 · 일부 적용, 외관 승인 대기
 - 슬라이드 · 72~80 · image166.gif, image167.gif, image168.gif, image169.gif, image170.gif, image171.gif, image172.gif, image173.gif, image174.gif, image175.gif, image176.gif, image177.gif, image178.gif, image179.gif, image180.gif, image181.gif, image182.gif
 - 요구 요약 · 현재 NPC의 장전 애니메이션은 탄창이 손에 제대로 붙어 있지 않고 공중에 떠 있으며 손목과 손가락이 비정상적으로 꼬여 있다. 첨부 GIF는 게임 캐릭터의 애니메이션 품질, 손 모양, 움직임의 자연스러움 및 소품 상호작용을 위한 시각적 참고 자료로 활용한다.
@@ -437,6 +440,8 @@
 - 남은 문제 · 다른 의상 및 나머지 휴대 소품 접촉
 
 ## 31. 아이템을 소지한 상태의 움직임
+
+- 12월 17일 · Blender Low31.blend에서 낮은 보행의 접지와 발 들기, 골반 하중 이동을 키프레임으로 작성했다. NPC 정지 직후 상체 전환 및 대기 호흡을 반영했다. _work/revision35/review-crowd.html
 
 - 달리기 · Blender Agility31.blend의 발 회수 곡선 33점, 팔 흔들림과 NPC 체중 이동을 본맵에 적용. battleG/Najin-slow.mp4 및 Patrol.mp4. 전 자세의 소품 접촉과 GIF 일치 여부는 추가 검토 대상.
 

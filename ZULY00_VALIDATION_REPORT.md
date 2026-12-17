@@ -401,3 +401,14 @@ Unity HwayangValley 본맵에서 --valley-group-review --close-pair로 출발 �
 - Najin running samples 49
 - chase True hurt True swap True down True new rival True rewind True respawn True
 벽 거리는 첫 NPC의 몸통 중심 기준이다. Map 항목은 본맵 메시를 가로막는 구간 한 곳에서 계획 경로만 검사했다. 3~4인 군집, 모든 사면, 동작별 손가락 접촉, 최종 시각 승인은 남아 있다.
+
+## 2026-12-17 · 낮은 이동과 다중 NPC
+Blender Low31.blend를 내보내고 캐릭터 런타임에서 사용했다. audit_case30.py로 NPC 손과 구슬 케이스 401표본, 미니카 2종 각 335표본에서 충돌을 찾지 못했다. lowA의 무기용 손에서 최대 5.11mm 겹침이 검출돼 다중 마디 보정을 추가했다. lowB에서 중간 마디 최대 1.158mm가 남아 lowC에서 중간 관절 회전 보정을 추가했다. 무기용 손 끝과 현재 손의 다섯 지점을 별도 측정했다.
+- Bent 121 of 144, weapon pad 0.000 mm, pad 0.000 mm, joint 0.231 mm
+- PASS 170 live marble assertions
+- Crowd 3 gap 1.565 hp 71 actions 1/1/1
+- Crowd 4 gap 0.996 hp 42 actions 2/3/2/1
+- Terrain success bounds -454,114.8384,-374.9136,616 complete 180/182 of 225 pairs, blocked direct 60 chase 142/142
+regressionC/triangle-audit.txt에서 Blender 정지 팔 52개와 전환 중 활성 팔 표면 2,145개를 확인했다. 소매 교차 및 손목 접합부 예외 0건. NPC는 공격 상태 전환 시 상체를 낮추고 호흡을 유지한다.
+--valley-crowd-review에서 생성 시각을 앞당기고 템포를 0.6으로 설정했다. 일반 플레이 설정은 유지했다. 화양계곡 필드 경계 15×15 격자 중 유효한 6.4m 구간 182개를 계산했다. 두 실패 구간은 각각 끝점이 outdoorWood mesh collision, 시작점이 indoorStone collision과 겹쳤다. 좌표 및 충돌 명칭은 crowdB/survey.csv에 있다.
+별도로 유효한 11.2m 구간에서 목표를 마지막으로 본 위치를 지정하고 정지한 플레이어를 향해 40ms 단위로 AdvancePatrol을 호출했다. 7초 이내 공격 상태 도달 여부를 crowdB/pursuit.csv에 기록했다. 최초 발견, 실제 피해, 장거리 및 움직이는 목표 추격은 이 격자 검사의 범위 밖이다. 모든 소품과 손 표면의 전 프레임 무관통 및 시각 승인은 미확정이다.

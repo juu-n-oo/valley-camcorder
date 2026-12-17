@@ -121,6 +121,38 @@ namespace ValleyCamcorder
    return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
     $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
   }
+  IEnumerator CrowdReview(){
+   player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+   player.opponentTempo=.6f;
+   player.valleyPopulation=3;
+   player.BeginCrowd();
+   float gap=100;
+   bool three=false;
+   for(int i=0;i<1250;i++){
+    player.Encounters(.02f);player.Step(.02f,default);
+    yield return new WaitForFixedUpdate();
+    var group=player.rivals.Where(a=>a&&!a.Fallen).ToArray();
+    if(i%100==0)Debug.Log($"CROWD {i} hp {player.Health} "+string.Join(" ",group.Select(a=>$"{a.State}/{a.Throws}/{a.Position}")));
+    foreach(var a in group)foreach(var b in group)
+     if(a!=b)gap=Mathf.Min(gap,Vector3.Distance(a.Position,b.Position));
+    if(group.Length!=player.valleyPopulation||group.Any(a=>a.Throws<1))continue;
+    if(!Require(player.Health>0&&player.Health<100&&gap>=.49f,
+      $"Crowd {group.Length} gap {gap:F3} hp {player.Health} actions "+string.Join("/",group.Select(a=>a.Throws))))yield break;
+    var centre=player.transform.position;
+    CaptureAt($"crowd-{group.Length}.png",centre+new Vector3(1,14,-4),centre,68);
+    if(!three){
+     three=true;
+     player.valleyPopulation=4;
+     player.BeginCrowd();
+     continue;
+    }
+    var summary=group[0].Survey(folder);
+    Debug.Log(summary);
+    if(!Require(summary.Contains("success"),summary))yield break;
+    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);yield break;
+   }
+   Require(false,"Crowd timeout");
+  }
   IEnumerator GroupReview(){
    Time.timeScale=1;
    player.valleyPopulation=2;
@@ -272,6 +304,25 @@ namespace ValleyCamcorder
      }
      if(i==24&&!Require(player.Prone,"Running to prone"))yield break;
     }
+    float depth=0,pads=0,weaponPads=0;
+    int bent=0;
+    for(int i=0;i<144;i++){
+     player.Step(.02f,new ValleyPlayer.Controls{crouch=i<120,move=i<46?Vector2.up:i<88?Vector2.left:Vector2.down,
+      slot=i==34?3:i==82?2:0});
+     yield return null;
+     if(najin.Pose=="crouch_walk")bent++;
+     var l=player.hands.CurrentLeft;var r=player.hands.CurrentRight;
+     if(l.JointOverlap()>.001f||r.JointOverlap()>.001f)
+      Debug.Log($"JOINT {i} female {player.hands.FemaleWeaponHands} left {l.JointOverlap()} right {r.JointOverlap()}");
+     weaponPads=Mathf.Max(weaponPads,Mathf.Max(player.hands.WeaponLeft.PadOverlap(),player.hands.WeaponRight.PadOverlap()));
+     depth=Mathf.Max(depth,Mathf.Max(l.JointOverlap(),r.JointOverlap()));
+     pads=Mathf.Max(pads,Mathf.Max(l.PadOverlap(),r.PadOverlap()));
+     if(i%6==0){
+      var focus=player.transform.position+Vector3.up*.67f;
+      CaptureAt($"duck-{i}.png",focus+player.transform.right*2.3f+player.transform.forward*1.35f,focus,42);
+     }
+    }
+    if(!Require(bent>75&&weaponPads<.001f&&pads<.001f&&depth<.001f,$"Bent {bent} of 144, weapon pad {weaponPads*1000:F3} mm, pad {pads*1000:F3} mm, joint {depth*1000:F3} mm"))yield break;
     najin.ReviewStepSeconds=null;
     if(!Require(!player.Prone,"Return to standing"))yield break;
    }
@@ -311,6 +362,7 @@ namespace ValleyCamcorder
    var turn=ValleyGait.Carry(0);
    if(!Require(turn.z>.7f&&ValleyGait.Carry(.5f).z<-.7f&&(ValleyGait.Carry(.99999f)-turn).magnitude<.001f,"Blender carry roll reverses and loops continuously"))yield break;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+   if(Environment.GetCommandLineArgs().Contains("--valley-crowd-review")){yield return CrowdReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-group-review")){yield return GroupReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-match-review")){yield return MatchReview();yield break;}
    var road=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(road,180,0);
@@ -753,6 +805,56 @@ namespace ValleyCamcorder
 {
     internal sealed partial class ValleyCharacterDemo
     {
+        internal string Survey(string folder){
+            var map=guide.world.Map;
+            var b=map.fieldBounds;
+            var rows=new List<string>{"x,y,z,nodes,route,targetX,targetY,targetZ,sourceOverlap,targetOverlap"};
+            int valid=0,complete=0,detour=0;
+            int trials=0,arrivals=0;
+            var traces=new List<string>{"x,y,z,targetX,targetY,targetZ,steps,remaining,attack"};
+            string Occupied(Vector3 at){
+                var hits=Physics.OverlapCapsule(at+Vector3.up*.46f,at+Vector3.up*1.73f,.26f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                return string.Join("+",hits.Select(h=>h.name.Replace(","," ")));
+            }
+            bool Floor(Vector3 p,out Vector3 floor){
+                floor=default;
+                if(!Physics.Raycast(p+Vector3.up*400,Vector3.down,out var h,800,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||h.normal.y<.8f)return false;
+                floor=h.point;
+                return map.Walkable(floor)&&!map.InRange(floor)&&!map.RiverAbove(floor+Vector3.up*.25f);
+            }
+            for(int i=0;i<15;i++)for(int j=0;j<15;j++){
+                var pos=new Vector3(Mathf.Lerp(b[0],b[1],(i+.5f)/15),0,-Mathf.Lerp(b[2],b[3],(j+.5f)/15));
+                var dir=Quaternion.Euler(0,(i*7+j)*45,0)*Vector3.forward;
+                if(!Floor(pos,out var a)||!Floor(pos+dir*6.4f,out var end)||Mathf.Abs(end.y-a.y)>2)continue;
+                valid++;
+                Plan(a,end);
+                bool reached=path.Count>0&&DistanceXZ(path[0],end)<.68f;
+                if(reached){complete++;if(!Passage(a,dir,6.4f))detour++;}
+                rows.Add(FormattableString.Invariant($"{a.x},{a.y},{a.z},{path.Count},{reached},{end.x},{end.y},{end.z},{Occupied(a)},{Occupied(end)}"));
+                if(!reached)Debug.Log("GRID missed "+rows.Last());
+                if(!Floor(pos+dir*11.2f,out var goal)||Mathf.Abs(goal.y-a.y)>2||
+                    Occupied(a)!=""||Occupied(goal)!="")continue;
+                trials++;
+                guide.Warp(goal,0);
+                body.SetPositionAndRotation(a,Quaternion.LookRotation(dir));
+                Physics.SyncTransforms();
+                path.Clear();lastPlan=-1;retry=stationary=0;blocked=patrolVelocity=Vector3.zero;
+                lastSeen=goal;memory=7;cooldown=30;remaining=4;
+                int tick=0;
+                for(;tick<175;tick++){
+                    // Replay fixed 40 ms simulation ticks without waiting for a render.
+                    lastPlan=-1;
+                    AdvancePatrol(.04f);
+                    if(State==MatchState.Attack){arrivals++;break;}
+                }
+                traces.Add(FormattableString.Invariant($"{a.x},{a.y},{a.z},{goal.x},{goal.y},{goal.z},{tick},{DistanceXZ(body.position,goal)},{State==MatchState.Attack}"));
+            }
+            File.WriteAllLines(Path.Combine(folder,"survey.csv"),rows);
+            File.WriteAllLines(Path.Combine(folder,"pursuit.csv"),traces);
+            return $"Terrain {(complete>=valid*.95f&&trials>50&&arrivals>=trials*.8f?"success":"empty")} bounds {string.Join(",",b)} complete {complete}/{valid} of 225 pairs, blocked direct {detour} chase {arrivals}/{trials}";
+        }
         internal bool ReviewTerrain(out string detail)
         {
             detail="No traversable obstacle found";
@@ -776,6 +878,16 @@ namespace ValleyCamcorder
                 if(++attempts==8)break;
             }
             return false;
+        }
+    }
+}
+
+namespace ValleyCamcorder
+{
+    public sealed partial class ValleyPlayer
+    {
+        internal void BeginCrowd(){
+            for(int i=0;i<valleyPopulation;i++)nextRival[i]=0;
         }
     }
 }

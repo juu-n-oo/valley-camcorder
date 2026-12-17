@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] samples,turns,settle,drive,air;
+  public float[] samples,turns,settle,drive,air,duck;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -36,11 +36,12 @@ namespace ValleyCamcorder
    Vector3 Key(int k)=>new Vector3(a[k],a[k+1],a[k+2]);
    return Vector3.Lerp(Key(3*i),Key(3*i+3),t-i);
   }
-  static Vector3 StrideCurve(float cycle,bool effort){
+  public static Vector3 LowStep(float cycle)=>StrideCurve(cycle,false,true);
+  static Vector3 StrideCurve(float cycle,bool effort,bool low=false){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    var t=Mathf.Repeat(cycle,1)*32;
    Vector3 Frame(int f){
-    int i=3*(f%32);var a=effort?data.drive:data.turns;
+    int i=3*(f%32);var a=low?data.duck:effort?data.drive:data.turns;
     return new Vector3(a[i],a[i+1],a[i+2]);
    }
    return Vector3.Lerp(Frame((int)t),Frame((int)t+1),t-(int)t);
@@ -452,7 +453,9 @@ namespace ValleyCamcorder
    float lateral=Mathf.Abs(moveDirection.x);
    float seatedHeight=player.Seated?(player.Seated.kind=="cushion"?.16f:.52f):.52f;
    var hip=new Vector3(gait.y*.017f*travel+rest.x*.009f*idle,s.hipHeight-.022f*travel-.032f*run+gait.z*(.013f+.014f*run)*travel+rest.z*.003f*idle,0);
-   hip=Vector3.Lerp(hip,new Vector3(0,.43f,-.13f),crouch);
+   var low=ValleyGait.LowStep(cycle);
+   float bent=crouch*travel*(1-seat)*(1-prone);
+   hip=Vector3.Lerp(hip,new Vector3(gait.y*.024f*travel,.43f+low.z*.018f*travel,-.13f),crouch);
    hip=Vector3.Lerp(hip,new Vector3(0,seatedHeight,0),seat);
    hip=Vector3.Lerp(hip,new Vector3(crawl.y*.025f*travel,.235f+.01f*crawl.z*travel,0),prone);
    var stroke=player.StrokeCycle;
@@ -470,6 +473,7 @@ namespace ValleyCamcorder
    float sprint=run*travel*upright;
    float load=drive.x*sprint;
    torso*=Quaternion.Euler(rest.z*.75f*idle+load,-drive.y*3.5f*sprint,drive.y*2*sprint);
+   torso*=Quaternion.Euler(-low.z*2*bent,-low.x*6*bent,gait.y*3*bent);
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
@@ -496,10 +500,15 @@ namespace ValleyCamcorder
     float footPitch=0;
     var ankle=landGait?MovingAnkle(restingFoot,a,stride,run,out supporting,out footPitch):
      restingFoot+moveDirection*(Mathf.Cos(a)*stride)+Vector3.up*(Mathf.Max(0,-step)*(.055f+run*.045f)*travel);
-    ankle=Vector3.Lerp(ankle,new Vector3(Rest(footidx).x,Rest(footidx).y,.10f+Mathf.Cos(a)*stride*.48f),crouch);
+    var lowFoot=ValleyGait.LowStep(a/(2*Mathf.PI));
+    var readyFoot=new Vector3(restingFoot.x,restingFoot.y,.10f);
+    var lowTarget=readyFoot+moveDirection*(stride*.58f*lowFoot.x);
+    if(crouch>.01f&&controller.isGrounded)
+     lowTarget.y=GroundedAnkleHeight(lowTarget)+Mathf.Max(0,lowFoot.y)*travel;
+    ankle=Vector3.Lerp(ankle,lowTarget,crouch);
     ankle=Vector3.Lerp(ankle,new Vector3(Rest(footidx).x,Rest(footidx).y,.28f),seat);
     ankle=Vector3.Lerp(ankle,new Vector3(side*(.105f+.07f*Mathf.Max(0,-side*crawl.x)*travel),Rest(footidx).y,-.58f-side*crawl.x*.1f*travel),prone);
-    var front=Vector3.Lerp(Rest(footidx)+moveDirection*stride,new Vector3(Rest(footidx).x,Rest(footidx).y,.10f+stride*.48f),crouch);
+    var front=Vector3.Lerp(Rest(footidx)+moveDirection*stride,readyFoot+moveDirection*(stride*.58f),crouch);
     if(kneel>.001f)ankle=Vector3.Lerp(ankle,new Vector3(Rest(footidx).x,Rest(footidx).y,left?.27f:-.44f),kneel);
     var cycleArm=bike?(left?BicycleAnatomy.Left:BicycleAnatomy.Right):null;
     if(bike)ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;else ankle=Plant(side,ankle,supporting,dt,a,front);

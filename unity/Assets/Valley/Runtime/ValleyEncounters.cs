@@ -193,6 +193,12 @@ namespace ValleyCamcorder
             var drive=ValleyGait.Drive(gait/25);
             float weight=Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude);
             var rise=ValleyGait.At(1,gait/25).z;
+            // Settle through the spine on arrival, then keep breathing as the arms solve.
+            var settle=ValleyGait.LowStep(alert*.25f);
+            var breath=ValleyGait.At(3,Time.time/3.8f);
+            float brace=alert*(1-weight);
+            joints[2].localRotation*=Quaternion.Euler((4-2*settle.z+breath.z)*brace,breath.y*2*brace,0);
+            joints[5].localRotation*=Quaternion.Euler(-3*brace,0,0);
             joints[2].position+=body.up*(rise*.014f*weight);
             var load=body.rotation*Quaternion.Euler((drive.x+2)*weight,-drive.y*8*weight,drive.y*3*weight)*Quaternion.Inverse(body.rotation);
             joints[2].rotation=load*joints[2].rotation;

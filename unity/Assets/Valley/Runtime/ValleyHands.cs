@@ -442,6 +442,86 @@ namespace ValleyCamcorder
                 return depth;
             }
 
+            // Also test phalanges. A pair of clear tips can still cross at the middle joint.
+            static Vector3 SampleDigit(Digit d,int k){
+                if(k==4)return d.Pad;
+                if(k==3)return (d.bones[2].position+d.Pad)*.5f;
+                if(k==2)return d.bones[2].position;
+                if(k==1)return (d.bones[1].position+d.bones[2].position)*.5f;
+                return d.bones[1].position;
+            }
+
+            static float Closest(Digit a,Digit b,out int ia,out int ib){
+                ia=ib=4;
+                float distance=(a.Pad-b.Pad).sqrMagnitude;
+                if(distance>.055f*.055f)return distance;
+                for(int k=0;k<=4;k++){
+                    var p=SampleDigit(a,k);
+                    for(int j=0;j<=4;j++){
+                        var d=(p-SampleDigit(b,j)).sqrMagnitude;
+                        if(d<distance){distance=d;ia=k;ib=j;}
+                    }
+                }
+                return distance;
+            }
+
+            internal float JointOverlap(){
+                float depth=0;
+                for(int i=1;i<5;i++)for(int j=0;j<i;j++)
+                    if(digits[i]!=null&&digits[j]!=null)
+                        depth=Mathf.Max(depth,.011f-Mathf.Sqrt(Closest(digits[i],digits[j],out _,out _)));
+                return depth;
+            }
+
+            float Crowding(int i){
+                float score=0;
+                for(int j=0;j<5;j++){
+                    if(i==j||digits[j]==null)continue;
+                    float depth=Mathf.Max(0,.0112f-Mathf.Sqrt(Closest(digits[i],digits[j],out _,out _)));
+                    score+=depth*depth;
+                }
+                return score;
+            }
+            static readonly Vector3[] axes={Vector3.right,Vector3.up,Vector3.forward};
+            void RelaxKnuckles(){
+                for(int pass=0;pass<3;pass++){
+                    bool changed=false;
+                    for(int i=4;i>=1;i--){
+                        var d=digits[i];
+                        if(d==null)continue;
+                        float best=Crowding(i);
+                        if(best<1e-8f)continue;
+                        var root=d.bones[0];
+                        var start=root.localRotation;
+                        var choice=start;
+                        for(int angle=3;angle<=15&&best>1e-8f;angle+=3){
+                            foreach(var axis in axes)for(int sign=-1;sign<=1;sign+=2){
+                                var candidate=start*Quaternion.AngleAxis(sign*angle,axis);
+                                float limit=Mathf.Max(i==4?80:96,Quaternion.Angle(start,d.rest[0])+3);
+                                if(Quaternion.Angle(candidate,d.rest[0])>limit)continue;
+                                root.localRotation=candidate;
+                                float score=Crowding(i);
+                                if(score<best){choice=candidate;best=score;changed=true;}
+                            }
+                        }
+                        root.localRotation=choice;
+                        if(best>1e-8f){
+                            var middle=d.bones[1];
+                            var original=middle.localRotation;
+                            var selected=original;
+                            for(int delta=2;delta<=12&&best>1e-8f;delta+=2)
+                                for(int sign=-1;sign<=1;sign+=2){
+                                    middle.localRotation=original*Quaternion.AngleAxis(sign*delta,d.flex[1]);
+                                    float score=Crowding(i);
+                                    if(score<best){selected=middle.localRotation;best=score;changed=true;}
+                                }
+                            middle.localRotation=selected;
+                        }
+                    }
+                    if(!changed||JointOverlap()<.0002f)break;
+                }
+            }
+
             internal void SeparatePads()
             {
                 for(int step=0;step<8;step++){
@@ -453,24 +533,31 @@ namespace ValleyCamcorder
                         for(int j=0;j<i;j++){
                             var neighbor=digits[j];
                             if(neighbor==null)continue;
-                            var from=d.Pad;
-                            var delta=from-neighbor.Pad;
-                            if(delta.sqrMagnitude>=.011f*.011f)continue;
+                            var distance=Closest(d,neighbor,out int k,out int l);
+                            if(distance>=.011f*.011f)continue;
+                            var from=SampleDigit(d,k);
+                            var other=SampleDigit(neighbor,l);
+                            var delta=from-other;
                             var spread=(root.position-neighbor.bones[0].position).normalized;
                             var direction=delta.sqrMagnitude<1e-8f?spread:delta.normalized;
-                            var goal=neighbor.Pad+direction*.0113f;
+                            var goal=other+direction*.0113f;
                             var turn=Quaternion.FromToRotation(from-root.position,goal-root.position);
                             var previous=root.localRotation;
                             var goalWorld=Quaternion.RotateTowards(Quaternion.identity,turn,5f)*root.rotation;
                             root.localRotation=Quaternion.RotateTowards(d.rest[0],
                                 Quaternion.Inverse(root.parent.rotation)*goalWorld,i==4?75:90);
-                            if((d.Pad-neighbor.Pad).sqrMagnitude<=delta.sqrMagnitude)
+                            if(Closest(d,neighbor,out _,out _)<=distance||
+                                (d.Pad-neighbor.Pad).sqrMagnitude<Mathf.Min(distance,.011f*.011f))
                                 root.localRotation=previous;
                             else changed=true;
                         }
                     }
                     if(!changed)break;
                 }
+                // If several joints crowd the same finger, resolve them together.
+                // Keep the anchored index fixed and choose the smallest useful rotation.
+                if(JointOverlap()>.0002f)RelaxKnuckles();
+
             }
 
             internal void Contacts(Vector3[] targets,bool pinch,float weight=1)
