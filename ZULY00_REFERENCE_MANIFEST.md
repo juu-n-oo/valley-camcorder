@@ -318,3 +318,9 @@ PPT 72~93, 96~97 관련 손동작과 미니카·구슬 이미지, References/ZUL
 - 사용자가 다시 제공한 화양계곡맵.zip 안 PPT와 D 작업 사본 PPT의 파일명 및 크기 320406032바이트를 확인했다. 27~29의 순찰 캐릭터와 72~80의 손 표현, 81~93의 이동과 95의 근접 반응을 확인했다. References/ZULY00-20261214.txt와 이후 본맵 전투 요청을 함께 적용했다.
 - GIF 175·183·184·186·189·191·194·200에서 시작과 중간, 복귀를 비교했다. 189의 상체 기울기와 팔의 선행·회수, 191의 소품 이동을 참고했다. 강나진의 공식 달리기 시트와 기존 체형에 맞게 Blender에서 새 곡선을 작성했다. [Blender 애니메이션 경로](https://docs.blender.org/manual/en/latest/animation/motion_paths.html)를 동작 분석에 참고했다.
 - 플레이어와 NPC 모두 기존 Blender 메시와 리그를 유지했다. NPC 인원, 시야 거리, 소품 교환 주기와 체력 배분은 게임용 초기 밸런스다. PPT GIF나 원본 자료는 게임 저장소에 넣지 않았다.
+
+## 2026-12-17 · 달리기와 지형 이동
+
+- 공식 강나진 달리기 시트와 PPT image183, 186, 189 및 텍스트 31번. 발이 뒤로 접히는 높이, 어깨 교차와 착지 시점 비교. 캐릭터 비율은 유지하고 관절 이동량은 게임 단위로 추정했다.
+- [Run Cycle 스케치](https://cloytoons.wordpress.com/2015/12/06/animation-research-run-cycle/)의 접지, 밀기, 공중 자세를 참고했다.
+- [Red Blob Games의 A* 도해](https://www.redblobgames.com/pathfinding/a-star/introduction.html)를 참고해 높이 변화에 비용을 더하는 8방향 탐색을 구현했다. 격자 0.8m, 탐색 상한 180개와 기억 시간 7초는 게임 설정값이다.

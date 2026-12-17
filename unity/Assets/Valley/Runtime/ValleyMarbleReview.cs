@@ -121,6 +121,60 @@ namespace ValleyCamcorder
    return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
     $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
   }
+  IEnumerator GroupReview(){
+   Time.timeScale=1;
+   player.valleyPopulation=2;
+   player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+   bool split=false;
+   bool close=Environment.GetCommandLineArgs().Contains("--close-pair");
+   if(close)player.StartPairReview();
+   bool aligned=false;
+   BoxCollider wall=null;
+   float gap=100,clearance=100;
+   int both=0;
+   for(int i=0;i<1700;i++){
+    player.Encounters(.02f);player.Step(.02f,default);
+    yield return new WaitForFixedUpdate();
+    var a=player.rivals[0];var b=player.rivals[1];
+    if(!a)continue;
+    if(i%100==0)Debug.Log($"GROUP {i} {a.Position} {a.State} plans {a.Plans} passed {a.CornersPassed} throws {a.Throws} b {b?.Position} {b?.State} {b?.Plans}/{b?.CornersPassed} {b?.Throws} hp {player.Health}");
+    if(close&&!aligned&&b){
+     var beside=a.Position+Vector3.right*.91f;
+     if(!Require(Physics.Raycast(beside+Vector3.up,Vector3.down,out var ground,2),"Pair ground"))yield break;
+     b.Figure.position=ground.point;
+     Physics.SyncTransforms();
+     aligned=true;
+    }
+    if(!wall&&(!close||aligned&&b.Running&&b.State==ValleyCharacterDemo.MatchState.Chase)&&a.State==ValleyCharacterDemo.MatchState.Chase&&a.Running){
+     var v=player.transform.position-a.Position;v.y=0;
+     wall=new GameObject("Review only - route blocker").AddComponent<BoxCollider>();
+     wall.size=new Vector3(4.6f,3,.45f);
+     wall.transform.SetPositionAndRotation(a.Position+v.normalized*4+Vector3.up,Quaternion.LookRotation(v));
+     Physics.SyncTransforms();
+    }
+    if(wall){
+     var pt=a.Position+Vector3.up;
+     clearance=Mathf.Min(clearance,Vector3.Distance(wall.ClosestPoint(pt),pt));
+    }
+    if(!b)continue;
+    gap=Mathf.Min(gap,Vector3.Distance(a.Position,b.Position));
+    if(close&&!split&&a.CornersPassed>=5&&b.CornersPassed>=5){
+     var mid=(a.Position+b.Position)*.5f+Vector3.up;
+     CaptureAt("split.png",mid+Vector3.up*4+Vector3.forward*8,mid,50);
+     split=true;
+    }
+    if(a.Throws>0&&b.Throws>0&&player.Health<100&&player.Health>0){
+     if(++both<4)continue;
+     var centre=(a.Position+b.Position)*.5f+Vector3.up;
+     CaptureAt("team.png",centre+(player.transform.position+Vector3.up-centre).normalized*9+Vector3.up*2,centre,50);
+     if(!Require(wall&&a.Plans>0&&a.CornersPassed>0&&clearance>.24f&&gap>.49f&&(!close||gap<1.2f&&b.CornersPassed>0),
+       $"Group route {a.Plans} plans, {a.CornersPassed} nodes, second {b.CornersPassed}, wall clearance {clearance:F3}, pair gap {gap:F3}, actions {a.Throws}/{b.Throws}, hp {player.Health}"))yield break;
+     Destroy(wall.gameObject);
+     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);yield break;
+    }
+   }
+   Require(false,"Group timeout");
+  }
   IEnumerator MatchReview(){
    Time.timeScale=2;
    int chaseFrames=0,refillFrames=0;
@@ -137,6 +191,11 @@ namespace ValleyCamcorder
     if(rewind&&player.Health==100)break;
     if(!actor)continue;
     if(old!=actor){
+     if(!old&&!down){
+      bool route=actor.ReviewTerrain(out var report);
+      Debug.Log(report);
+      if(!Require(route,report))yield break;
+     }
      old=actor;start=Vector3.Distance(actor.Position,player.transform.position);
      if(down)again=true;
     }
@@ -252,6 +311,7 @@ namespace ValleyCamcorder
    var turn=ValleyGait.Carry(0);
    if(!Require(turn.z>.7f&&ValleyGait.Carry(.5f).z<-.7f&&(ValleyGait.Carry(.99999f)-turn).magnitude<.001f,"Blender carry roll reverses and loops continuously"))yield break;
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+   if(Environment.GetCommandLineArgs().Contains("--valley-group-review")){yield return GroupReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-match-review")){yield return MatchReview();yield break;}
    var road=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(road,180,0);
    player.Step(.02f,new ValleyPlayer.Controls{slot=3});yield return Frames(95,default);
@@ -687,4 +747,35 @@ namespace ValleyCamcorder
 #endif
   }
  }
+}
+
+namespace ValleyCamcorder
+{
+    internal sealed partial class ValleyCharacterDemo
+    {
+        internal bool ReviewTerrain(out string detail)
+        {
+            detail="No traversable obstacle found";
+            int attempts=0;
+            for(int i=0;i<72;i++){
+                var ray=Quaternion.Euler(0,i*5,0)*Vector3.forward;
+                if(!Physics.Raycast(body.position+Vector3.up*1.15f,ray,out var hit,25,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.distance<3||
+                    !(hit.collider is MeshCollider)||Mathf.Abs(hit.normal.y)>.5f)continue;
+                var start=hit.point-ray*2.4f;
+                var end=hit.point+ray*2.4f;
+                if(!Physics.Raycast(start+Vector3.up,Vector3.down,out var a,4)||
+                   !Physics.Raycast(end+Vector3.up,Vector3.down,out var b,4)||
+                   a.normal.y<.8f||b.normal.y<.8f||Mathf.Abs(a.point.y-b.point.y)>.9f||
+                   Passage(a.point,ray,4.8f))continue;
+                Plan(a.point,b.point);
+                bool ok=path.Count>0&&DistanceXZ(path[0],b.point)<.68f;
+                detail=$"Map {hit.collider.name} {a.point} -> {b.point}, {path.Count} nodes";
+                path.Clear();Plans=0;retry=0;
+                if(ok)return true;
+                if(++attempts==8)break;
+            }
+            return false;
+        }
+    }
 }

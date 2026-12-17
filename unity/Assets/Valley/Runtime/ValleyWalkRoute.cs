@@ -1,0 +1,128 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    internal sealed partial class ValleyCharacterDemo
+    {
+        // Bounded local A*. Keep the sampled height of each reached cell.
+        struct StepNode {
+            public Vector3 point;
+            public Vector2Int parent;
+            public float cost,estimate;
+            public bool closed;
+        }
+        readonly Dictionary<Vector2Int,StepNode> nodes=new();
+        readonly List<Vector2Int> frontier=new();
+        readonly List<Vector3> path=new();
+        readonly RaycastHit[] sweep=new RaycastHit[16];
+        static int lastPlan=-1;
+        float retry,stationary;
+        Vector3 progress,blocked,previousHeading;
+        Vector3 routeGoal;
+        internal int CornersPassed {get;private set;}
+        internal int Plans {get;private set;}
+
+        bool Passage(Vector3 p,Vector3 dir,float length)
+        {
+            int n=Physics.CapsuleCastNonAlloc(p+Vector3.up*.58f,p+Vector3.up*1.74f,.29f,
+                dir,sweep,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(n==sweep.Length)return false;
+            for(int i=0;i<n;i++){
+                var c=sweep[i].collider;
+                if(!c.GetComponentInParent<ValleyCharacterDemo>()&&!c.GetComponentInParent<ValleyPlayer>())return false;
+            }
+            return true;
+        }
+
+        bool Landing(Vector3 from,Vector3 target,out Vector3 foot)
+        {
+            foot=default;
+            var dir=target-from;dir.y=0;
+            if(!Passage(from,dir.normalized,dir.magnitude))return false;
+            int count=Mathf.CeilToInt(dir.magnitude/.19f);
+            foot=from;
+            for(int j=1;j<=count;j++){
+                var sample=from+dir*(j/(float)count);
+                sample.y=foot.y;
+                if(!Physics.Raycast(sample+Vector3.up*.55f,Vector3.down,out var hit,1.1f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.68f||
+                Mathf.Abs(hit.point.y-foot.y)>.16f||Mathf.Abs(hit.point.y-from.y)>.34f)return false;
+                foot=hit.point;
+            }
+            var map=guide.world.Map;
+            return map.InRange(foot)==arena&&map.Walkable(foot)&&!map.RiverAbove(foot+Vector3.up*.35f);
+        }
+
+        static float DistanceXZ(Vector3 a,Vector3 b){
+            var d=a-b;d.y=0;return d.magnitude;
+        }
+
+        void Plan(Vector3 start,Vector3 goal)
+        {
+            lastPlan=Time.frameCount;Plans++;retry=.75f;
+            nodes.Clear();frontier.Clear();path.Clear();routeGoal=goal;
+            var best=Vector2Int.zero;
+            nodes[best]=new StepNode{point=start};
+            frontier.Add(best);
+            float nearest=DistanceXZ(start,goal);
+            for(int budget=0;budget<180&&frontier.Count>0;budget++){
+                int pick=0;
+                float min=float.PositiveInfinity;
+                for(int i=0;i<frontier.Count;i++){
+                    float score=nodes[frontier[i]].estimate;
+                    if(score<min){pick=i;min=score;}
+                }
+                var key=frontier[pick];frontier.RemoveAt(pick);
+                var cur=nodes[key];cur.closed=true;nodes[key]=cur;
+                float h=DistanceXZ(cur.point,goal);
+                if(h<nearest){best=key;nearest=h;}
+                if(h<.68f)break;
+                for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
+                    var k=key+new Vector2Int(x,z);
+                    bool known=nodes.TryGetValue(k,out var prior);
+                    float cost=cur.cost+(x*z==0?.8f:1.13137f);
+                    if(known&&(prior.closed||prior.cost<=cost))continue;
+                    if(!Landing(cur.point,start+new Vector3(k.x*.8f,0,k.y*.8f),out var point))continue;
+                    cost+=4*Mathf.Abs(point.y-cur.point.y);
+                    if(key==Vector2Int.zero&&Vector3.Dot(blocked,(point-start).normalized)>.45f)cost+=8;
+                    if(known&&prior.cost<=cost)continue;
+                    nodes[k]=new StepNode{point=point,parent=key,cost=cost,estimate=cost+DistanceXZ(point,goal)};
+                    if(!known)frontier.Add(k);
+                }
+            }
+            for(var k=best;k!=Vector2Int.zero;k=nodes[k].parent)path.Add(nodes[k].point);
+        }
+
+        Vector3 Route(Vector3 at,Vector3 goal,float dt)
+        {
+            retry-=dt;
+            if(DistanceXZ(at,progress)>.22f){progress=at;stationary=0;blocked=Vector3.zero;}
+            else stationary+=dt;
+            bool stuck=stationary>.55f;
+            if(stuck){blocked=previousHeading;path.Clear();retry=0;}
+            var offset=goal-at;offset.y=0;
+            if(DistanceXZ(routeGoal,goal)>2)path.Clear();
+            while(path.Count>0&&DistanceXZ(at,path[^1])<.47f){
+                path.RemoveAt(path.Count-1);CornersPassed++;
+            }
+            if(path.Count==0&&retry<=0&&lastPlan!=Time.frameCount&&
+                (stuck||!Passage(at,offset.normalized,Mathf.Min(5,offset.magnitude))||
+                 !Landing(at,at+offset.normalized*.65f,out _))){Plan(at,goal);stationary=0;}
+            if(path.Count>0){
+                offset=path[^1]-at;offset.y=0;
+                if(offset.magnitude>1.85f||retry< -1.8f)path.Clear();
+            }
+            var heading=previousHeading=offset.normalized;
+            foreach(var other in guide.rivals){
+                if(!other||other==this||other.Fallen)continue;
+                var away=at-other.Position;away.y=0;
+                if(away.sqrMagnitude<1.44f){
+                    float strength=1-away.magnitude/1.2f;
+                    heading+=strength*(away.normalized+Vector3.Cross(Vector3.up,away.normalized));
+                }
+            }
+            return heading.normalized;
+        }
+    }
+}

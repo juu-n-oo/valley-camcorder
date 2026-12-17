@@ -59,6 +59,18 @@ for i,p in enumerate([(5.5, .75, .91),(8.2,.98,.68),(6.1,.42,-.02),(3.2,-.18,-.7
     effort.keyframe_insert(data_path='location',frame=1+i*4)
 for fc in effort.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
     fc.modifiers.new('CYCLES')
+# Normalized unsupported foot interval: heel height (m), toe pitch (deg), reach.
+flight=bpy.data.objects.new('Sprint toe off to landing',None)
+sc.collection.objects.link(flight)
+for frame,key in [(1,(0,29,-1)),(6,(.146,49,-.91)),(12,(.239,58,-.49)),
+                  (18,(.208,32,.15)),(24,(.135,6,.75)),(29,(.053,-9,.98)),(33,(0,-12,1))]:
+    flight.location=key
+    flight.keyframe_insert(data_path='location',frame=frame)
+air=[]
+for frame in range(1,34):
+    sc.frame_set(frame)
+    air.extend(round(x,6) for x in flight.location)
+assert min(air[::3])>=0 and air[0]==air[-3]==0
 drive=[]
 turns=[]
 samples=[]
@@ -69,6 +81,6 @@ for i in range(32):
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

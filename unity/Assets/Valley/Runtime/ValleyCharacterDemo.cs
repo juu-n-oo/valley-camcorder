@@ -346,7 +346,7 @@ namespace ValleyCamcorder
                 refill=State==MatchState.Refill;
                 showcase=false;
             }
-            patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*4.5f);
+            patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(armed&&path.Count>0?16f:4.5f));
             float speed=patrolVelocity.magnitude;
             if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor))
             {

@@ -393,3 +393,11 @@ patrolF/result.txt · 4:3, 16:9, 16:10, 21:9, 32:9 화면에서 원점이 이동
 - 강나진 52단계 중 달리기 49단계, 엎드리기와 일어서기 통과. NPC 추격 18장과 보충 17장, 달리기 24장과 낮은 자세 19장을 별도 카메라로 촬영했다. Blender에서 Patrol.mp4 105프레임과 Najin-slow.mp4 162프레임을 다시 열어 1100×824, 25fps로 확인했다. NPC 영상은 등간격 표본 재생, 강나진 영상은 ¼ 배속이다.
 - _work/revision35/review-encounters.html, battleF/result.txt, Pursuit31.blend. 이동은 지면 검사와 국소 회피를 사용하며 복층 건물의 장거리 우회, 근접 반응의 모든 분기, 모든 소품과 손가락의 접촉 및 모든 GIF의 일치는 미검증이다.
 - 최종 회귀 검사 · turnFinal/result.txt 170건 통과. turnFinal/triangle-audit.txt 팔 표본 52건과 활성 팔 2,145건 검사, 교차 예외 0건. 플레이어 급회전 12개 경로 포함.
+
+## 2026-12-17 · 화양계곡 추격과 달리기
+Unity HwayangValley 본맵에서 --valley-group-review --close-pair로 출발 위치와 시각을 맞추고 두 NPC가 달리는 중에만 검사용 충돌벽을 삽입했다. 일반 플레이에서는 이 조건이 적용되지 않는다. groupD에서는 토끼 정체로 실패했다. 지면 샘플 간격을 줄이고 정체 방향 비용과 코너 감속·가속을 수정했다.
+- Group route 2 plans, 9 nodes, second 15, wall clearance 0.342, pair gap 0.911, actions 1/1, hp 87
+- Map outdoorWood mesh collision (-13.96, 0.68, -54.88) -> (-13.54, 0.66, -59.66), 6 nodes
+- Najin running samples 49
+- chase True hurt True swap True down True new rival True rewind True respawn True
+벽 거리는 첫 NPC의 몸통 중심 기준이다. Map 항목은 본맵 메시를 가로막는 구간 한 곳에서 계획 경로만 검사했다. 3~4인 군집, 모든 사면, 동작별 손가락 접촉, 최종 시각 승인은 남아 있다.

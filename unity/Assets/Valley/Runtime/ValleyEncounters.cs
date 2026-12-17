@@ -9,6 +9,7 @@ namespace ValleyCamcorder
         [Range(.6f,1.6f)] public float opponentTempo=1;
         internal readonly ValleyCharacterDemo[] rivals=new ValleyCharacterDemo[4];
         readonly float[] nextRival={3,8,12,16};
+        internal void StartPairReview()=>nextRival[1]=nextRival[0];
         int spawnCycle;
         internal bool BattleLive=>PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
             (!StrategicView||!StrategicView.Active)&&!animationTest;
@@ -139,7 +140,7 @@ namespace ValleyCamcorder
             }
             var delta=visitor.position-at;
             bool visible=delta.sqrMagnitude<30*30&&CanSee(guide.GameCentre);
-            if(visible){memory=3;lastSeen=visitor.position;}
+            if(visible){memory=7;lastSeen=visitor.position;}
             else memory=Mathf.Max(0,memory-dt);
             cooldown-=dt*guide.opponentTempo;
             if(memory<=0&&(searchClock-=dt)<=0){
@@ -170,11 +171,12 @@ namespace ValleyCamcorder
                 return Vector3.zero;
             }
             if(seek.magnitude<.45f)return Vector3.zero;
+            var heading=Route(at,memory>0?lastSeen:wander,dt);
             foreach(float angle in AvoidanceAngles){
-                var direction=Quaternion.AngleAxis(angle,Vector3.up)*seek.normalized;
-                if(!ClearStep(at,direction,.65f,out var y))continue;
+                var direction=Quaternion.AngleAxis(angle,Vector3.up)*heading;
+                if(!ClearStep(at,direction,.65f,out var y)||!Landing(at,at+direction*.65f,out _))continue;
                 var probe=at+direction*.65f;probe.y=y;
-                if(guide.world.Map.InRange(probe)!=arena||guide.world.Map.RiverAbove(probe+Vector3.up*.35f))continue;
+                if(!guide.world.Map.Walkable(probe)||guide.world.Map.InRange(probe)!=arena||guide.world.Map.RiverAbove(probe+Vector3.up*.35f))continue;
                 return direction*(memory>0?3.25f:1.28f)*paceScale*(1-.7f*flinch);
             }
             return Vector3.zero;
@@ -190,7 +192,9 @@ namespace ValleyCamcorder
             // Counter-rotate the head while the Blender stride loads the trunk.
             var drive=ValleyGait.Drive(gait/25);
             float weight=Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude);
-            var load=body.rotation*Quaternion.Euler(drive.x*weight,-drive.y*6*weight,drive.y*2*weight)*Quaternion.Inverse(body.rotation);
+            var rise=ValleyGait.At(1,gait/25).z;
+            joints[2].position+=body.up*(rise*.014f*weight);
+            var load=body.rotation*Quaternion.Euler((drive.x+2)*weight,-drive.y*8*weight,drive.y*3*weight)*Quaternion.Inverse(body.rotation);
             joints[2].rotation=load*joints[2].rotation;
             joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load),.8f)*joints[5].rotation;
             var root=joints[12];
@@ -214,7 +218,7 @@ namespace ValleyCamcorder
                 return;
             }
             if(item==1&&State!=MatchState.Refill&&weight>0){
-                var left=joints[6].position+forward*(.13f-.24f*drive.z)-body.up*(.24f+.07f*drive.z);
+                var left=joints[6].position+forward*(.11f-.29f*drive.z)-body.up*(.21f+.12f*drive.z);
                 ReachMatch(6,Vector3.Lerp(joints[8].position,left,weight),-body.right-forward);
             }
             if(item!=1&&State!=MatchState.Refill){

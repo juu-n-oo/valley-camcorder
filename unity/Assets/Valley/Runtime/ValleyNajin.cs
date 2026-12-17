@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] samples,turns,settle,drive;
+  public float[] samples,turns,settle,drive,air;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -28,6 +28,14 @@ namespace ValleyCamcorder
   }
   public static Vector3 Carry(float cycle)=>StrideCurve(cycle,false);
   public static Vector3 Drive(float cycle)=>StrideCurve(cycle,true);
+  internal static Vector3 Flight(float step){
+   data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
+   float t=Mathf.Clamp01(step)*32;
+   int i=Mathf.Min(31,(int)t);
+   var a=data.air;
+   Vector3 Key(int k)=>new Vector3(a[k],a[k+1],a[k+2]);
+   return Vector3.Lerp(Key(3*i),Key(3*i+3),t-i);
+  }
   static Vector3 StrideCurve(float cycle,bool effort){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    var t=Mathf.Repeat(cycle,1)*32;
@@ -384,10 +392,12 @@ namespace ValleyCamcorder
    supported=u<duty;
    float step=supported?u/duty:(u-duty)/(1-duty);
    float travel=supported?1-2*step:Mathf.SmoothStep(-1,1,step);
+   var air=supported?Vector3.zero:ValleyGait.Flight(step);
+   if(!supported)travel=Mathf.Lerp(travel,air.z,run);
    var foot=rest+moveDirection*(travel*stride);
    foot.y=GroundedAnkleHeight(foot);
-   if(!supported)foot.y+=Mathf.Sin(step*Mathf.PI)*Mathf.Lerp(.055f,.15f,run);
-   pitch=(supported?Mathf.Lerp(-12,29,step):Mathf.Lerp(29,-12,step))*moveDirection.z;
+   if(!supported)foot.y+=Mathf.Lerp(Mathf.Sin(step*Mathf.PI)*.055f,air.x,run);
+   pitch=(supported?Mathf.Lerp(-12,29,step):Mathf.Lerp(Mathf.Lerp(29,-12,step),air.y,run))*moveDirection.z;
    return foot;
   }
   void LateUpdate(){
@@ -522,7 +532,7 @@ namespace ValleyCamcorder
     bool waving=!contact&&side>0&&owner.CanonicalGesture=="wave";
     if(!contact&&!waving&&sprint>0){
      float swing=side*drive.z*moveDirection.z;
-     var pump=shoulder+new Vector3(side*.046f,-.19f+.105f*swing,.125f+.212f*swing);
+     var pump=shoulder+new Vector3(side*.046f,-.17f+.137f*swing,.114f+.242f*swing);
      wrist=Vector3.Lerp(wrist,pump,sprint);
     }
     if(waving)wrist=shoulder+new Vector3(.08f,.28f,.12f);
