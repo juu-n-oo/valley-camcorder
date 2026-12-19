@@ -151,7 +151,7 @@ namespace ValleyCamcorder
                 return Vector3.zero;
             }
             var delta=visitor.position-at;
-            bool visible=delta.sqrMagnitude<(memory>0?44*44:30*30)&&CanSee(guide.GameCentre);
+            bool visible=delta.sqrMagnitude<(memory>0?60*60:30*30)&&CanSee(guide.GameCentre);
             if(visible){memory=7;lastSeen=visitor.position;}
             else memory=Mathf.Max(0,memory-dt);
             cooldown-=dt*guide.opponentTempo;
@@ -195,6 +195,7 @@ namespace ValleyCamcorder
             return Vector3.zero;
         }
 
+        float stridePressure;
         void MatchPose(float dt)
         {
             bool ready=State!=MatchState.Interrupted;
@@ -204,7 +205,9 @@ namespace ValleyCamcorder
             var target=guide.GameCentre;
             // Counter-rotate the head while the Blender stride loads the trunk.
             var drive=ValleyGait.Drive(gait/25);
-            float weight=Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude);
+            stridePressure=Mathf.MoveTowards(stridePressure,Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude),dt*5);
+            var transfer=ValleyGait.Flight(stridePressure,false,true);
+            float weight=transfer.x;
             var rise=ValleyGait.At(1,gait/25).z;
             // Settle through the spine on arrival, then keep breathing as the arms solve.
             var settle=ValleyGait.LowStep(alert*.25f);
@@ -217,16 +220,16 @@ namespace ValleyCamcorder
             var lf=joints[11].position;
             var rf=joints[17].position;
             var lr=joints[11].rotation;var rr=joints[17].rotation;
-            joints[1].position-=body.up*effort.x+body.forward*(weight*.047f);
-            joints[1].rotation=Quaternion.AngleAxis(-effort.z*.74f,body.up)*joints[1].rotation;
+            joints[1].position-=body.up*effort.x+body.forward*(weight*.009f);
+            joints[1].rotation=Quaternion.AngleAxis(effort.y*.65f,body.right)*Quaternion.AngleAxis(-effort.z*.42f,body.up)*joints[1].rotation;
             if(weight>.001f){
                 ReachMatch(9,lf-body.right*.061f*weight,body.forward-body.right*.39f);
                 ReachMatch(15,rf+body.right*.061f*weight,body.forward+body.right*.39f);
                 joints[11].rotation=lr;joints[17].rotation=rr;
             }
-            var load=body.rotation*Quaternion.Euler((drive.x+6)*weight+effort.y,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
+            var load=body.rotation*Quaternion.Euler(ValleyGait.Loaded(gait/25).y*transfer.y-effort.y*.65f,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
             joints[2].rotation=load*joints[2].rotation;
-            joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load),.8f)*joints[5].rotation;
+            joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load*Quaternion.AngleAxis(effort.y*.65f,body.right)),.8f)*joints[5].rotation;
             var root=joints[12];
             var forward=body.forward;
             // Ease through the exchange instead of snapping to rest at the clip boundary.

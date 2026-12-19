@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] samples,turns,settle,drive,air,duck,leap,loaded;
+  public float[] samples,turns,settle,drive,air,duck,leap,loaded,transfer;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -28,11 +28,11 @@ namespace ValleyCamcorder
   }
   public static Vector3 Carry(float cycle)=>StrideCurve(cycle,false);
   public static Vector3 Drive(float cycle)=>StrideCurve(cycle,true);
-  internal static Vector3 Flight(float step,bool jumping=false){
+  internal static Vector3 Flight(float step,bool jumping=false,bool transition=false){
    data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
    float t=Mathf.Clamp01(step)*32;
    int i=Mathf.Min(31,(int)t);
-   var a=jumping?data.leap:data.air;
+   var a=transition?data.transfer:jumping?data.leap:data.air;
    Vector3 Key(int k)=>new Vector3(a[k],a[k+1],a[k+2]);
    return Vector3.Lerp(Key(3*i),Key(3*i+3),t-i);
   }
@@ -231,7 +231,7 @@ namespace ValleyCamcorder
   ValleyPlayer player;CharacterController controller;Transform root;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly List<Mesh> owned=new();
   readonly Dictionary<int,Vector3> planted=new();readonly Dictionary<int,bool> stance=new();
-  Vector3 last,worldVelocity,moveDirection=Vector3.forward;float waterBlend,diveBlend,swimPitch,gaitBlend,phase,phaseRate,age,crouch,prone,seat,speed;
+  Vector3 last,worldVelocity,moveDirection=Vector3.forward;float strideMix,waterBlend,diveBlend,swimPitch,gaitBlend,phase,phaseRate,age,crouch,prone,seat,speed;
   readonly HashSet<int> releasedFoot=new();
   public Transform[] Joints=>bones;
   public ValleyCycleAnatomy.Frame BicycleAnatomy {get;private set;}
@@ -420,7 +420,8 @@ namespace ValleyCamcorder
    root.gameObject.SetActive(true);
    var motion=transform.position-last;last=transform.position;
    speed=dt>0?Mathf.Min(6,Vector3.ProjectOnPlane(motion,Vector3.up).magnitude/dt):0;
-   if(motion.sqrMagnitude>1){speed=0;planted.Clear();stance.Clear();releasedFoot.Clear();gaitBlend=0;}
+   if(motion.sqrMagnitude>1){speed=0;planted.Clear();stance.Clear();releasedFoot.Clear();gaitBlend=strideMix=0;}
+   strideMix=Mathf.MoveTowards(strideMix,Mathf.InverseLerp(2.8f,5.05f,speed),dt*5);
    gaitBlend=Mathf.MoveTowards(gaitBlend,Mathf.Clamp01(speed/.75f),dt*7);
    phaseRate=speed>.07f?speed*Mathf.PI/player.GaitStepDistance:0;
    if(speed>.07f){
@@ -449,7 +450,8 @@ namespace ValleyCamcorder
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
    Vector3 CyclePoint(Vector3 q)=>root.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,q));
-   float run=Mathf.InverseLerp(2.8f,5.05f,speed),stride=Mathf.Min(player.GaitStepDistance*.32f,speed*.115f);
+   var shift=ValleyGait.Flight(strideMix,false,true);
+   float run=shift.x,stride=Mathf.Min(player.GaitStepDistance*.32f,speed*.115f);
    float travel=gaitBlend;
    float cycle=phase/(2*Mathf.PI);
    var gait=Vector3.Lerp(ValleyGait.At(0,cycle),ValleyGait.At(1,cycle),run);
@@ -472,7 +474,7 @@ namespace ValleyCamcorder
    var low=ValleyGait.LowStep(cycle);
    float bent=crouch*travel*(1-seat)*(1-prone);
    hip.y-=loaded.x+landing*.088f;
-   hip.z-=effort*.048f;
+   hip.z-=effort*.009f;
    hip.x+=gait.y*effort*.017f;
    hip=Vector3.Lerp(hip,new Vector3(gait.y*.024f*travel,.43f+low.z*.018f*travel,-.13f),crouch);
    hip=Vector3.Lerp(hip,new Vector3(0,seatedHeight,0),seat);
@@ -485,26 +487,28 @@ namespace ValleyCamcorder
    floorRoll=Mathf.Lerp(floorRoll,floorStyle==1?87:floorStyle==2?180:0,1-Mathf.Exp(-dt*12));
    kneel=Mathf.Lerp(kneel,player.KneelingStyle&&speed<.14f?crouch:0,1-Mathf.Exp(-dt*12));
    if(bike)hip=CyclePoint(BicycleAnatomy.Hip);
-   var torso=Quaternion.Euler(Mathf.Lerp((2+run*6)*travel,20,crouch)*(1-seat)*(1-prone)+90*prone,
+   var torso=Quaternion.Euler(Mathf.Lerp(2*travel,20,crouch)*(1-seat)*(1-prone)+90*prone,
     -gait.x*(4+3*run)*travel*upright+rest.x*1.4f*idle,
     gait.y*1.8f*travel*upright+rest.y*.8f*idle+crawl.y*6*travel*prone);
    var drive=ValleyGait.Drive(cycle);
    float sprint=run*travel*upright;
-   float load=drive.x*sprint+loaded.y+landing*12;
+   // The Blender pitch is the entire lean. Never add arm drive to the spine.
+   float incline=shift.y*travel*upright*(1-waterBlend);
+   float load=(ValleyGait.Loaded(cycle).y-2)*incline+landing*8;
    torso*=Quaternion.Euler(rest.z*.75f*idle+load,-drive.y*3.5f*sprint-loaded.z,drive.y*3*sprint);
    torso*=Quaternion.Euler(-low.z*2*bent,-low.x*6*bent,gait.y*3*bent);
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
-   Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone,loaded.z*.7f,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
+   Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone+load*.8f*upright,loaded.z*.42f,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
    foreach(int i in new[]{1,15,16,17,18})Bone(i,hip+torso*(Rest(i)-Rest(0)),torso);
-   Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone,0,0));
+   Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone+load*.8f*upright,0,0));
 
-   var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch-.82f*load,drive.y*2*sprint,0);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
+   var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch-.78f*load-1.6f*shift.z*upright,drive.y*2*sprint,0);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
    // Share head pitch across the cervical chain while preserving neck length.
    var neck=hip+torso*(Rest(16)-Rest(0));
-   var bend=Quaternion.Slerp(torso,headTurn,.42f*waterBlend);
+   var bend=Quaternion.Slerp(torso,headTurn,.42f*waterBlend+.38f*incline);
    Bone(16,neck,bend);
    var head=neck+bend*(Rest(2)-Rest(16));
    Bone(2,head,headTurn);

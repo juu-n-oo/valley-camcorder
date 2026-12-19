@@ -94,15 +94,25 @@ for f in range(1,34):
     sc.frame_set(f)
     leap.extend(round(v,6) for v in jump.location)
 assert leap[:3]==leap[-3:]==[0,0,0]
-# Loaded run: compression, lumbar pitch, and shoulder lead in degrees.
-load=bpy.data.objects.new("Loaded run contact and recovery",None)
+# Combined sagittal tilt from the hip, settle after the support foot loads.
+load=bpy.data.objects.new("Straight back | contact passing and recovery",None)
 sc.collection.objects.link(load)
-for i,key in enumerate([(.083,12,6),(.121,16,8),(.094,13,3),(.064,9,-3),
-                        (.083,12,-6),(.121,16,-8),(.094,13,-3),(.064,9,3),(.083,12,6)]):
+for i,key in enumerate([(.039,13,3.5),(.056,14.5,4.5),(.042,14,2),(.029,12,-2),
+                        (.039,13,-3.5),(.056,14.5,-4.5),(.042,14,-2),(.029,12,2),(.039,13,3.5)]):
     load.location=key
     load.keyframe_insert(data_path='location',frame=1+i*4)
 for fc in load.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
     fc.modifiers.new('CYCLES')
+# Independent acceleration and release envelopes for pelvis, chest and neck.
+shift=bpy.data.objects.new("Weight shoulder and head lag",None)
+sc.collection.objects.link(shift)
+for frame,key in [(1,(0,0,0)),(7,(.22,.12,.06)),(17,(.75,.59,.47)),(26,(.97,.93,.86)),(33,(1,1,1))]:
+    shift.location=key
+    shift.keyframe_insert(data_path='location',frame=frame)
+transfer=[]
+for frame in range(1,34):
+    sc.frame_set(frame)
+    transfer.extend(round(x,6) for x in shift.location)
 loaded=[]
 drive=[]
 turns=[]
@@ -116,6 +126,6 @@ for i in range(32):
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

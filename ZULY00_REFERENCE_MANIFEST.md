@@ -330,3 +330,6 @@ PPT 81~93번의 이동 참고 GIF 중 image183, image186, image189와 강나진 
 
 ## 31번 달리기와 착지
 공식 시트의 달리기·점프, PPT image183, image184, image189, 텍스트 지시서의 자세 전환 요구와 [점프 단계 도해](https://jasminemasterscaa.blogspot.com/2020/11/week-3-poses-arcs-in-motion-animation.html)를 참고했다. 골반 높이와 무릎 굴곡, 공중에서의 다리 비대칭을 기존 리그에 맞춰 추정했다. 웹 자료는 포함하지 않았다.
+
+## 달리기 자세와 전환 보정
+- PPT에서 추출한 연속 자세 모음 posesMove.jpg, 강나진 공식 시트, ZULY00-20261214.txt를 대조했다. 달리기에서 허리 한 곳이 꺾이지 않게 골반 기울기와 상체 회전을 조정했다. [Animation Mentor 동작 겹침 자료](https://www.animationmentor.com/blog/tutorial-animate-overlap-and-follow-through/)와 [스탠퍼드 강의의 연속 자세 도해](https://gfxcourses.stanford.edu/cs248/winter20content/lectures/11_introanimation/11_introanimation_slides.pdf#page=65)를 참고했다. 기울기 12~14.5도와 0.2초 전환은 화면을 보고 맞춘 근삿값이다. [Blender BVH 문서](https://docs.blender.org/api/current/mathutils.bvhtree.html)에서 광선과 표면 거리 검사를 확인했다.

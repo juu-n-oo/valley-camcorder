@@ -155,10 +155,32 @@ namespace ValleyCamcorder
      }
      dump.Write(root.lossyScale.x);
      if(i!=0)continue;
-     var parts=root.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh&&m.sharedMesh.isReadable&&m.GetComponent<MeshRenderer>().enabled).ToArray();
+     var parts=root.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh&&
+#if !UNITY_EDITOR
+       m.sharedMesh.isReadable&&
+#endif
+       m.GetComponent<MeshRenderer>().enabled).ToArray();
      dump.Write(parts.Length);
      foreach(var part in parts){
-      var vs=part.sharedMesh.vertices;var indices=part.sharedMesh.triangles;
+      Vector3[] vs;int[] indices;
+#if UNITY_EDITOR
+      if(!part.sharedMesh.isReadable){
+       using var snapshot=UnityEditor.MeshUtility.AcquireReadOnlyMeshData(part.sharedMesh);
+       var mesh=snapshot[0];
+       using var pos=new Unity.Collections.NativeArray<Vector3>(mesh.vertexCount,Unity.Collections.Allocator.Temp);
+       mesh.GetVertices(pos);
+       vs=pos.ToArray();
+       var faces=new List<int>();
+       for(int sub=0;sub<mesh.subMeshCount;sub++){
+        if(mesh.GetSubMesh(sub).topology!=MeshTopology.Triangles)continue;
+        using var tri=new Unity.Collections.NativeArray<int>(mesh.GetSubMesh(sub).indexCount,Unity.Collections.Allocator.Temp);
+        mesh.GetIndices(tri,sub);
+        faces.AddRange(tri.ToArray());
+       }
+       indices=faces.ToArray();
+      }else
+#endif
+      {vs=part.sharedMesh.vertices;indices=part.sharedMesh.triangles;}
       dump.Write(vs.Length);dump.Write(indices.Length);
       var matrix=root.worldToLocalMatrix*part.transform.localToWorldMatrix;
       foreach(var v in vs){
@@ -886,6 +908,8 @@ namespace ValleyCamcorder
         internal string RunCourses(string folder){
             var map=guide.world.Map;
             var b=map.fieldBounds;
+            bool endurance=Environment.GetCommandLineArgs().Contains("--endurance");
+            var coverage=new List<string>{"i,j,ground,pair,dry,visible"};
             var rows=new List<string>{"i,j,x,y,z,heading,travel,progress,npcTravel,range,searchTicks,attackTicks,nodes"};
             var trace=new List<string>{"i,j,tick,px,pz,nx,nz,state"};
             int runs=0,passed=0;
@@ -899,8 +923,11 @@ namespace ValleyCamcorder
                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             }
             for(int i=0;i<7;i++)for(int j=0;j<7;j++){
+                int ground=0,pair=0,dryPaths=0,visible=0;
+                // A compact shuttle starts toward the other actor and doubles back every 6.88 seconds.
+                bool shuttle=endurance&&i==0&&j==6;
                 var origin=new Vector3(Mathf.Lerp(b[0],b[1],(i+.5f)/7),0,-Mathf.Lerp(b[2],b[3],(j+.5f)/7));
-                for(int k=0;k<96+8*121;k++){
+                for(int k=0;k<96+8*121+16*31*31;k++){
                     float heading=((i+j+k)%8)*45;
                     var dir=Quaternion.Euler(0,heading,0)*Vector3.forward;
                     var start=origin+Quaternion.Euler(0,90*(k/8),0)*Vector3.right*(k/8*7);
@@ -909,28 +936,40 @@ namespace ValleyCamcorder
                         int sample=(k-96)/8;
                         start=origin+new Vector3((sample%11-5)*(b[1]-b[0])/77f,0,(sample/11-5)*(b[3]-b[2])/77f);
                     }
-                    if(!Ground(start,out var a)||!Ground(start+dir*15,out var p)||Mathf.Abs(a.y-p.y)>3)continue;
+                    if(k>=1064){
+                        int sample=(k-1064)/16;
+                        heading=(k%16)*22.5f;
+                        dir=Quaternion.Euler(0,heading,0)*Vector3.forward;
+                        start=origin+new Vector3((sample%31-15)*(b[1]-b[0])/217f,0,(sample/31-15)*(b[3]-b[2])/217f);
+                    }
+                    if(!Ground(start,out var a))continue;
+                    ground++;
+                    if(!Ground(start+dir*15,out var p)||Mathf.Abs(a.y-p.y)>3)continue;
                     if(!ValleyPlayer.StableFooting(a)||!ValleyPlayer.StableFooting(p)){
                         Debug.Log($"Rejected unstable start {i}/{j} at {a} or {p}");continue;
                     }
-                    bool dry=true;
+                    pair++;bool dry=true;
+                    if(shuttle&&(!Ground(start+dir*5,out _)||!Ground(start+dir*10,out _)))continue;
                     var last=p;
                     for(int f=1;f<=6;f++){
                         if(!Ground(start+dir*(15+f*9),out var next)||Mathf.Abs(next.y-last.y)>3){dry=false;break;}
                         last=next;
                     }
-                    if(!dry)continue;
+                    if(!dry&&!shuttle)continue;
+                    if(dry)dryPaths++;
                     guide.Warp(p,heading);
                     body.SetPositionAndRotation(a,Quaternion.LookRotation(dir));
                     Physics.SyncTransforms();
                     if(!CanSee(guide.GameCentre))continue;
+                    visible++;
                     path.Clear();retry=stationary=memory=stale=lastDistance=0;bypass=blocked=patrolVelocity=Vector3.zero;
-                    cooldown=100;remaining=4;CornersPassed=0;afloat=false;buoyancy=0;
+                    cooldown=float.PositiveInfinity;tagPhase=0;remaining=4;CornersPassed=0;afloat=false;buoyancy=0;
                     int lost=0,attacks=0;
                     float travel=0,npc=0;
-                    for(int tick=0;tick<500;tick++){
+                    for(int tick=0;tick<(endurance?3000:500);tick++){
                         var before=guide.transform.position;var old=body.position;
-                        guide.CourseMove(tick);
+                        if(shuttle)guide.CourseMove(tick%172,(tick/172)%2==0);
+                        else guide.CourseMove(tick%500,endurance&&(tick/500)%2==1);
                         Physics.SyncTransforms();
                         lastPlan=-1;
                         AdvancePatrol(.04f);
@@ -949,12 +988,14 @@ namespace ValleyCamcorder
                     runs++;
                     var progress=DistanceXZ(p,guide.transform.position);
                     var gap=DistanceXZ(body.position,guide.transform.position);
-                    if(progress>42&&npc>40&&gap<22&&lost==0)passed++;
+                    if((endurance?travel>270&&npc>120:progress>42&&npc>40)&&gap<22&&lost==0)passed++;
                     rows.Add(FormattableString.Invariant($"{i},{j},{p.x},{p.y},{p.z},{heading},{travel},{progress},{npc},{gap},{lost},{attacks},{CornersPassed}"));
                     Debug.Log("COURSE "+rows.Last());
                     break;
                 }
+                coverage.Add($"{i},{j},{ground},{pair},{dryPaths},{visible}");
             }
+            File.WriteAllLines(Path.Combine(folder,"coverage.csv"),coverage);
             File.WriteAllLines(Path.Combine(folder,"courses.csv"),rows);
             File.WriteAllLines(Path.Combine(folder,"trace.csv"),trace);
             return $"Courses {passed}/{runs} of 49 cells";
@@ -1040,8 +1081,8 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyPlayer
     {
-        internal void CourseMove(int tick){
-            Move(.04f,new Controls{move=new Vector2(.23f*Mathf.Sin(tick*.045f),1),run=tick%210<35});
+        internal void CourseMove(int tick,bool reverse){
+            Move(.04f,new Controls{move=(reverse?-1:1)*new Vector2(.23f*Mathf.Sin(tick*.045f),1),run=tick%210<35});
         }
         internal void BeginCrowd(){
             for(int i=0;i<valleyPopulation;i++)nextRival[i]=0;
