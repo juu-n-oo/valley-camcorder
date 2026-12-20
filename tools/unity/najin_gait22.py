@@ -62,8 +62,8 @@ for fc in effort.animation_data.action.layers[0].strips[0].channelbags[0].fcurve
 # Normalized unsupported foot interval: heel height (m), toe pitch (deg), reach.
 flight=bpy.data.objects.new('Sprint toe off to landing',None)
 sc.collection.objects.link(flight)
-for frame,key in [(1,(0,29,-1)),(6,(.146,49,-.91)),(12,(.239,58,-.49)),
-                  (18,(.208,32,.15)),(24,(.135,6,.75)),(29,(.053,-9,.98)),(33,(0,-12,1))]:
+for frame,key in [(1,(0,29,-1)),(6,(.164,52,-.97)),(12,(.255,61,-.56)),
+                  (18,(.222,33,.19)),(24,(.141,6,.82)),(29,(.054,-9,1.02)),(33,(0,-12,1))]:
     flight.location=key
     flight.keyframe_insert(data_path='location',frame=frame)
 air=[]

@@ -237,6 +237,13 @@ namespace ValleyCamcorder
   public ValleyCycleAnatomy.Frame BicycleAnatomy {get;private set;}
   public string Pose {get;private set;}="standing";
   public float MaxSegmentError {get;private set;}
+  internal Vector3 ReviewAnkle(int side)=>bones[side<0?19:20].position;
+  internal float ReviewPhase=>phase;
+  internal float ReviewReach(bool left){
+   var hand=left?player.hands.CurrentLeft:player.hands.CurrentRight;
+   if(!hand.ContactActive)return -1;
+   return Vector3.Distance(bones[left?3:5].position,hand.frame.position);
+  }
   public float LeftFootTravel {get;private set;}
   public float RightFootTravel {get;private set;}
   public bool LeftContact=>player&&player.hands.CurrentLeft.ContactActive;
@@ -395,7 +402,7 @@ namespace ValleyCamcorder
 
   Vector3 MovingAnkle(Vector3 rest,float angle,float stride,float run,out bool supported,out float pitch){
    float u=Mathf.Repeat(angle/(Mathf.PI*2),1);
-   float duty=Mathf.Lerp(.56f,.35f,run);
+   float duty=Mathf.Lerp(.42f,.34f,run);
    supported=u<duty;
    float step=supported?u/duty:(u-duty)/(1-duty);
    float travel=supported?1-2*step:Mathf.SmoothStep(-1,1,step);
@@ -451,7 +458,7 @@ namespace ValleyCamcorder
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
    Vector3 CyclePoint(Vector3 q)=>root.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,q));
    var shift=ValleyGait.Flight(strideMix,false,true);
-   float run=shift.x,stride=Mathf.Min(player.GaitStepDistance*.32f,speed*.115f);
+   float run=shift.x,stride=Mathf.Min(player.GaitStepDistance*Mathf.Lerp(.355f,.34f,shift.x),speed*.14f);
    float travel=gaitBlend;
    float cycle=phase/(2*Mathf.PI);
    var gait=Vector3.Lerp(ValleyGait.At(0,cycle),ValleyGait.At(1,cycle),run);
@@ -473,7 +480,7 @@ namespace ValleyCamcorder
    var hip=new Vector3(gait.y*.017f*travel+rest.x*.009f*idle,s.hipHeight-.022f*travel-.032f*run+gait.z*(.013f+.014f*run)*travel+rest.z*.003f*idle,0);
    var low=ValleyGait.LowStep(cycle);
    float bent=crouch*travel*(1-seat)*(1-prone);
-   hip.y-=loaded.x+landing*.088f;
+   hip.y-=loaded.x+landing*.088f+.028f*(1-run)*travel*upright*(1-airborne)*(1-waterBlend);
    hip.z-=effort*.009f;
    hip.x+=gait.y*effort*.017f;
    hip=Vector3.Lerp(hip,new Vector3(gait.y*.024f*travel,.43f+low.z*.018f*travel,-.13f),crouch);
@@ -523,7 +530,7 @@ namespace ValleyCamcorder
     float footPitch=0;
     var ankle=landGait?MovingAnkle(restingFoot,a,stride,run,out supporting,out footPitch):
      restingFoot+moveDirection*(Mathf.Cos(a)*stride)+Vector3.up*(Mathf.Max(0,-step)*(.055f+run*.045f)*travel);
-    ankle.x+=side*.064f*effort;
+    ankle.x+=side*.073f*effort;
     ankle=Vector3.Lerp(ankle,restingFoot+new Vector3(side*.068f,0,0),airborne)
         +new Vector3(0,leap.x*(left?1:.63f),leap.y*(left?1:-1));
     var lowFoot=ValleyGait.LowStep(a/(2*Mathf.PI));
@@ -540,7 +547,7 @@ namespace ValleyCamcorder
     if(bike)ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;else ankle=Plant(side,ankle,supporting,dt,a,front);
     if(!bike&&prone<.1f&&seat<.1f){
      // Keep each foot in its own lane, including the held contact after a reversal.
-     float width=Mathf.Lerp(.054f,.076f,lateral)+.066f*effort;
+     float width=Mathf.Lerp(.054f,.076f,lateral)+.074f*effort;
      ankle.x=side*Mathf.Clamp(side*ankle.x,width,.24f);
     }
     var h=hip+lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);

@@ -17,7 +17,7 @@ namespace ValleyCamcorder
 
         public ValleyWorld world;
         public Camera view;
-        internal float GaitStepDistance { get; private set; }=.79f;
+        internal float GaitStepDistance { get; private set; }=.91f;
         public ValleyHands hands;
         public ValleyAudio sound;
         public GameObject toy;

@@ -121,12 +121,82 @@ namespace ValleyCamcorder
    return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
     $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
   }
+  static void WritePart(BinaryWriter dump,Transform root,MeshFilter part){
+      Vector3[] vs;int[] indices;
+#if UNITY_EDITOR
+      if(!part.sharedMesh.isReadable){
+       using var snapshot=UnityEditor.MeshUtility.AcquireReadOnlyMeshData(part.sharedMesh);
+       var mesh=snapshot[0];
+       using var pos=new Unity.Collections.NativeArray<Vector3>(mesh.vertexCount,Unity.Collections.Allocator.Temp);
+       mesh.GetVertices(pos);
+       vs=pos.ToArray();
+       var faces=new List<int>();
+       for(int sub=0;sub<mesh.subMeshCount;sub++){
+        if(mesh.GetSubMesh(sub).topology!=MeshTopology.Triangles)continue;
+        using var tri=new Unity.Collections.NativeArray<int>(mesh.GetSubMesh(sub).indexCount,Unity.Collections.Allocator.Temp);
+        mesh.GetIndices(tri,sub);
+        faces.AddRange(tri.ToArray());
+       }
+       indices=faces.ToArray();
+      }else
+#endif
+      {vs=part.sharedMesh.vertices;indices=part.sharedMesh.triangles;}
+      dump.Write(vs.Length);dump.Write(indices.Length);
+      var matrix=root.worldToLocalMatrix*part.transform.localToWorldMatrix;
+      foreach(var v in vs){
+       var p=matrix.MultiplyPoint3x4(v);dump.Write(p.x);dump.Write(p.y);dump.Write(p.z);
+      }
+      foreach(var idx in indices)dump.Write(idx);
+  }
+#if UNITY_EDITOR
+  void RecordGloves(ValleyCharacterDemo a,int tick,int slot){
+   if(!a.MatchProp||!a.MatchProp.gameObject.activeInHierarchy)return;
+   var digits=a.Figure.GetComponentsInChildren<MeshFilter>().Where(m=>m.name.StartsWith("Mascot ")&&int.TryParse(m.name.Substring(7),out int n)&&n>=20&&n<28).OrderBy(m=>m.name).ToArray();
+   if(digits.Length!=8)return;
+   var parts=a.MatchProp.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh&&m.GetComponent<MeshRenderer>().enabled).ToArray();
+   using var stream=new BinaryWriter(File.Create(Path.Combine(folder,$"glove-{slot}-{tick}-{a.State}.bin")));
+   stream.Write(parts.Length);
+   foreach(var part in digits)WritePart(stream,a.MatchProp,part);
+   foreach(var part in parts)WritePart(stream,a.MatchProp,part);
+  }
+#endif
   IEnumerator StrideReview(){
    player.GetComponent<ValleyYunmi>().ThirdPerson=true;
    var najin=FindAnyObjectByType<ValleyNajin>();
    najin.ReviewStepSeconds=.02f;
    var road=ValleyManifest.Point(player.world.Map.rangeSpawn);
    var gear=player.Equipment;
+   if(Environment.GetCommandLineArgs().Contains("--measure-pace")){
+    var rows=new List<string>{"mode,tick,x,z,phase,step,spread,leftSlip,rightSlip,leftReach,rightReach,armLength"};
+    var skeleton=ValleyNajinAssets.Data.skeleton;
+    foreach(bool run in new[]{false,true}){
+     player.Warp(road,0,0);
+     player.Step(.02f,new ValleyPlayer.Controls{slot=3});
+     yield return Frames(115,default);
+     var feet=new[]{najin.ReviewAnkle(-1),najin.ReviewAnkle(1)};
+     float prior=najin.ReviewPhase;
+     for(int tick=0;tick<100;tick++){
+      player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up,run=run});
+      yield return null;
+      var pos=player.transform.position;
+      var phase=najin.ReviewPhase;
+      var l=najin.ReviewAnkle(-1);var r=najin.ReviewAnkle(1);
+      float Slip(int index,Vector3 foot){
+       float At(float p)=>Mathf.Repeat(p/(2*Mathf.PI)+index*.5f,1);
+       if(phase<=prior||At(prior)<.06f||At(phase)>(run?.30f:.41f)||At(phase)<At(prior))return -1;
+       return Vector3.ProjectOnPlane(foot-feet[index],Vector3.up).magnitude;
+      }
+      float span=Mathf.Abs(Vector3.Dot(r-l,player.transform.forward));
+      rows.Add(FormattableString.Invariant($"{(run?1:0)},{tick},{pos.x},{pos.z},{phase},{player.GaitStepDistance},{span},{Slip(0,l)},{Slip(1,r)},{najin.ReviewReach(true)},{najin.ReviewReach(false)},{skeleton.upperArm+skeleton.forearm}"));
+      feet[0]=l;feet[1]=r;prior=phase;
+      if(tick>=20&&tick<70&&tick%2==0){
+       var at=pos+Vector3.up*.75f;
+       CaptureAt($"pace-{(run?1:0)}-{tick}.png",at+player.transform.right*2.9f+player.transform.forward*.45f,at,39);
+      }
+     }
+    }
+    File.WriteAllLines(Path.Combine(folder,"pace.csv"),rows);
+   }
    using var dump=new BinaryWriter(File.Create(Path.Combine(folder,"pads.bin")));
    foreach(int slot in new[]{3,1,2,5}){
     player.Warp(road,180,0);
@@ -162,34 +232,26 @@ namespace ValleyCamcorder
        m.GetComponent<MeshRenderer>().enabled).ToArray();
      dump.Write(parts.Length);
      foreach(var part in parts){
-      Vector3[] vs;int[] indices;
-#if UNITY_EDITOR
-      if(!part.sharedMesh.isReadable){
-       using var snapshot=UnityEditor.MeshUtility.AcquireReadOnlyMeshData(part.sharedMesh);
-       var mesh=snapshot[0];
-       using var pos=new Unity.Collections.NativeArray<Vector3>(mesh.vertexCount,Unity.Collections.Allocator.Temp);
-       mesh.GetVertices(pos);
-       vs=pos.ToArray();
-       var faces=new List<int>();
-       for(int sub=0;sub<mesh.subMeshCount;sub++){
-        if(mesh.GetSubMesh(sub).topology!=MeshTopology.Triangles)continue;
-        using var tri=new Unity.Collections.NativeArray<int>(mesh.GetSubMesh(sub).indexCount,Unity.Collections.Allocator.Temp);
-        mesh.GetIndices(tri,sub);
-        faces.AddRange(tri.ToArray());
-       }
-       indices=faces.ToArray();
-      }else
-#endif
-      {vs=part.sharedMesh.vertices;indices=part.sharedMesh.triangles;}
-      dump.Write(vs.Length);dump.Write(indices.Length);
-      var matrix=root.worldToLocalMatrix*part.transform.localToWorldMatrix;
-      foreach(var v in vs){
-       var p=matrix.MultiplyPoint3x4(v);dump.Write(p.x);dump.Write(p.y);dump.Write(p.z);
-      }
-      foreach(var idx in indices)dump.Write(idx);
+      WritePart(dump,root,part);
      }
     }
     Debug.Log($"STRIDE {slot} joint {penetration*1000:F3} mm");
+   }
+   if(Environment.GetCommandLineArgs().Contains("--pace-gloves")){
+    dump.Dispose();
+    najin.ReviewStepSeconds=null;
+    player.Warp(ValleyManifest.Point(player.world.Map.spawn),0);
+    yield return GloveReview();
+    yield break;
+   }
+   if(Environment.GetCommandLineArgs().Contains("--pace-battle")){
+    player.Step(.02f,new ValleyPlayer.Controls{slot=3});
+    yield return Frames(120,default);
+    dump.Dispose();
+    najin.ReviewStepSeconds=null;
+    player.Warp(ValleyManifest.Point(player.world.Map.spawn),0);
+    yield return LiveChase();
+    yield break;
    }
    dump.Flush();
    if(Environment.GetCommandLineArgs().Contains("--also-courses")){
@@ -218,6 +280,75 @@ namespace ValleyCamcorder
    var report=npc.RunCourses(folder);
    File.WriteAllText(Path.Combine(folder,"result.txt"),report);
    Debug.Log(report);Exit(0);
+  }
+  IEnumerator GloveReview(){
+   player.valleyPopulation=2;player.BeginCrowd();
+   for(int tick=0;tick<700;tick++){
+    player.Encounters(.02f);
+    player.Step(.02f,new ValleyPlayer.Controls{move=tick<160?Vector2.up:Vector2.zero,run=tick<65});
+    yield return new WaitForFixedUpdate();
+    if(tick%50!=25)continue;
+    for(int j=0;j<2;j++){
+     var a=player.rivals[j];
+     if(!a||a.Fallen)continue;
+#if UNITY_EDITOR
+     RecordGloves(a,tick,j);
+#endif
+     if(tick==125||tick==425){
+      var at=a.Position+Vector3.up*1.25f;
+      CaptureAt($"hands-{j}-{tick}.png",at+a.Figure.right*1.9f+a.Figure.forward*1.1f,at,39);
+     }
+    }
+   }
+   if(!Require(Directory.GetFiles(folder,"glove-*.bin").Length>=6,"NPC grip samples"))yield break;
+   File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);
+  }
+  IEnumerator LiveChase(){
+   player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+   player.valleyPopulation=2;player.BeginCrowd();
+   var log=new List<string>{"tick,hp,x,z,npc,state,shots,swaps,gap"};
+   int fired=0,loss=0,active=0,chasing=0,rewinds=0;
+   var counts=new Dictionary<ValleyCharacterDemo,int>();
+   float travel=0;
+   var step=new WaitForFixedUpdate();
+   for(int i=0;i<6000;i++){
+    var before=player.transform.position;
+    int hp=player.Health;
+    bool was=player.Rewinding;
+    player.Encounters(.02f);
+    var move=new Vector2(.14f*Mathf.Sin(i*.035f),i%680<340?1:-1);
+    player.Step(.02f,new ValleyPlayer.Controls{move=move,run=i%340<60,slot=i==0?3:0});
+    yield return step;
+    if(!was&&player.Rewinding)rewinds++;
+    if(!was&&!player.Rewinding&&player.BattleLive){
+     active++;
+     travel+=Mathf.Min(.2f,Vector3.Distance(before,player.transform.position));
+    }
+    loss+=Mathf.Max(0,hp-player.Health);
+    bool pursuing=false;
+    foreach(var a in player.rivals){
+     if(!a||a.Fallen)continue;
+     var id=a.GetEntityId();
+     counts.TryGetValue(a,out var previous);
+     fired+=Mathf.Max(0,a.Throws-previous);counts[a]=a.Throws;
+     if(a.State==ValleyCharacterDemo.MatchState.Chase)pursuing=true;
+     if(i%25==0)log.Add(FormattableString.Invariant($"{i},{player.Health},{player.transform.position.x},{player.transform.position.z},{id},{a.State},{a.Throws},{a.Swaps},{Vector3.Distance(a.Position,player.transform.position)}"));
+    }
+    if(pursuing)chasing++;
+    if(i%500==0){
+     Debug.Log($"LIVE {i} shots={fired} damage={loss} metres={travel} chase={chasing}");
+     File.WriteAllLines(Path.Combine(folder,"live.csv"),log);
+    }
+    if(i==130||i==300||i==800){
+     foreach(var a in player.rivals)if(a&&!a.Fallen){
+      var focus=a.Position+Vector3.up;
+      CaptureAt($"rival-{i}-{Array.IndexOf(player.rivals,a)}.png",focus+a.Figure.right*3+a.Figure.forward,focus,45);
+     }
+    }
+   }
+   File.WriteAllLines(Path.Combine(folder,"live.csv"),log);
+   if(!Require(fired>0&&loss>0&&travel>120&&chasing>500,$"Live 6000 steps active={active} chase={chasing} shots={fired} damage={loss} travel={travel:F2} rewinds={rewinds}"))yield break;
+   File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);
   }
   IEnumerator CrowdReview(){
    player.GetComponent<ValleyYunmi>().ThirdPerson=true;
@@ -462,6 +593,8 @@ namespace ValleyCamcorder
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
    if(Environment.GetCommandLineArgs().Contains("--valley-stride-review")){yield return StrideReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-course-review")){yield return CourseReview();yield break;}
+   if(Environment.GetCommandLineArgs().Contains("--glove-review")){yield return GloveReview();yield break;}
+   if(Environment.GetCommandLineArgs().Contains("--live-chase")){yield return LiveChase();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-crowd-review")){yield return CrowdReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-group-review")){yield return GroupReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-match-review")){yield return MatchReview();yield break;}

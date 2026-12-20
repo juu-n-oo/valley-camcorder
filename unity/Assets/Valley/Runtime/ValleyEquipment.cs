@@ -666,7 +666,7 @@ namespace ValleyCamcorder
             shift.x-=gear.model.shoulderRoom*.58f*(1-aim)*(action==null ? 1 : .26f);
             // Fit the long toy housings to the first-person arm rig, including
             // the authored contacts and all cartridge parts under this root.
-            float viewScale=ValleyNajinAssets.Available?(selected==Smg?.57f:selected==Rifle?.65f:1):1;
+            float viewScale=ValleyNajinAssets.Available?(selected==Smg?.665f:selected==Rifle?.735f:1):1;
             var carry=ValleyGait.Carry(stride/(2*Mathf.PI))*gaitWeight*quiet*(1-aim)*(1-away)*Mathf.Lerp(1,.32f,lowerBlend);
             new Pose(root.at+shift,root.turn*Quaternion.Euler(carry)*Quaternion.Euler(-kick*4.6f+away*13-CastSwing*29,
                 swayX*18*quiet+CastSwing*12-retry*4+3*doorImpulse,CastSwing*17+retry*5),viewScale).Apply(gear.root);
@@ -714,11 +714,12 @@ namespace ValleyCamcorder
                 FitForegrip(gear,sightWeight);
                 AlignSight(gear,Mathf.SmoothStep(0,1,aim));
                 if(ValleyNajinAssets.Available&&!cycle&&!DoorRetention&&!owner.Swimming){
-                    float effort=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.8f,4.7f,owner.LauncherTravelSpeed))*(1-aim)*draw;
+                    float rush=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.8f,4.7f,owner.LauncherTravelSpeed));
+                    float effort=Mathf.Max(rush,selected==Pistol?0:carryBlend*(1-oneHandBlend))*(1-aim)*draw;
                     var beat=ValleyGait.Loaded(stride/(2*Mathf.PI));
                     var palmAt=MoldedGrip(gear,gear.model.grip,1).Point;
-                    gear.root.RotateAround(palmAt,owner.transform.right,effort*9);
-                    var rest=owner.transform.TransformPoint(new Vector3(.135f-.005f*beat.z,1.054f-beat.x,.39f+.003f*beat.z));
+                    gear.root.RotateAround(palmAt,owner.transform.right,effort*Mathf.Lerp(4,9,rush));
+                    var rest=owner.transform.TransformPoint(new Vector3(.135f-.005f*beat.z,1.078f-beat.x*rush+.036f*(1-rush),.324f-.043f*(1-rush)+.003f*beat.z));
                     gear.root.position+=(rest-palmAt)*effort;
                     ReadTrack(gear);
                 }
@@ -958,6 +959,7 @@ namespace ValleyCamcorder
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
                 float across=-side*Mathf.Lerp(.012f,.031f,i/3f);
                 if(support&&selected==Smg&&i==3)across+=.008f;
+                if(support&&selected==Rifle&&RifleRearGripWeight<.5f)across+=.005f;
                 pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap));
             }
             if(!support){

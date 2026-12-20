@@ -360,7 +360,7 @@ namespace ValleyCamcorder
             speed=patrolVelocity.magnitude;
             runBlend=Mathf.MoveTowards(runBlend,Mathf.InverseLerp(1.6f,2.45f,speed),dt*5);
             int previous=(int)gait;
-            gait=Mathf.Repeat(gait+speed*dt*Mathf.Lerp(22,16,runBlend),25);
+            gait=Mathf.Repeat(gait+speed*dt*Mathf.Lerp(18.8f,13.4f,runBlend),25);
             if(speed>.18f && ((previous<12&&(int)gait>=12)||(int)gait<previous))
                 audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;

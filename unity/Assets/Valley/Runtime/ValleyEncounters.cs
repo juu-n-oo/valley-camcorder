@@ -128,7 +128,7 @@ namespace ValleyCamcorder
             var model=assets.Data.gears[id];
             var pose=model.Motion("hip");
             matchProp=Node(joints[14],"Valley match toy");
-            matchProp.localScale=Vector3.one*(id==1?.53f:.38f);
+            matchProp.localScale=Vector3.one*(id==1?.56f:.425f);
             for(int k=0;k<model.shell.Length;k++)
                 pose.At(0,5+k).Apply(assets.NewPart(model.shell[k],matchProp,"Toy shell",true));
             var pack=Node(matchProp,"Toy pack");
@@ -219,12 +219,16 @@ namespace ValleyCamcorder
             var effort=ValleyGait.Loaded(gait/25)*weight;
             var lf=joints[11].position;
             var rf=joints[17].position;
+            // Lengthen reach along the direction of travel before solving each knee.
+            float spread=Vector3.Dot(lf-rf,body.forward)*.085f*weight;
+            lf+=body.forward*spread;
+            rf-=body.forward*spread;
             var lr=joints[11].rotation;var rr=joints[17].rotation;
             joints[1].position-=body.up*effort.x+body.forward*(weight*.009f);
             joints[1].rotation=Quaternion.AngleAxis(effort.y*.65f,body.right)*Quaternion.AngleAxis(-effort.z*.42f,body.up)*joints[1].rotation;
             if(weight>.001f){
-                ReachMatch(9,lf-body.right*.061f*weight,body.forward-body.right*.39f);
-                ReachMatch(15,rf+body.right*.061f*weight,body.forward+body.right*.39f);
+                ReachMatch(9,lf-body.right*.073f*weight,body.forward-body.right*.39f);
+                ReachMatch(15,rf+body.right*.073f*weight,body.forward+body.right*.39f);
                 joints[11].rotation=lr;joints[17].rotation=rr;
             }
             var load=body.rotation*Quaternion.Euler(ValleyGait.Loaded(gait/25).y*transfer.y-effort.y*.65f,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
@@ -235,8 +239,8 @@ namespace ValleyCamcorder
             // Ease through the exchange instead of snapping to rest at the clip boundary.
             recoverProp=Mathf.MoveTowards(recoverProp,0,dt/.35f);
             float lower=ValleyGait.CarryLowering(Mathf.Max(recoverProp,refillPhase));
-            var lift=body.up*(.04f-.2f*(1-alert)-.18f*lower);
-            var wrist=root.position+forward*(.41f-.105f*weight)+lift+
+            var lift=body.up*(.04f-.154f*(1-alert)-.18f*lower);
+            var wrist=root.position+forward*(.37f-.126f*weight)+lift+
                 (body.right*drive.y*.057f+body.up*drive.z*.058f)*weight;
             ReachMatch(12,wrist,body.right-body.up);
             var hand=joints[14];
@@ -244,18 +248,18 @@ namespace ValleyCamcorder
             var model=guide.Equipment.Assets.Data.gears[item];
             matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower,-14*lower);
             matchProp.position=hand.TransformPoint(new Vector3(0,-.058f,.025f))-
-                matchProp.TransformVector(ValleyGearAssets.Point(model.grip));
+                matchProp.TransformVector(ValleyGearAssets.Point(model.grip)+
+                    (item==1?new Vector3(0,-.042f,.063f):new Vector3(0,0,.043f)));
             if(State==MatchState.Tag){
                 var reach=GestureKey(tagPhase,2)/82f;
                 ReachMatch(6,joints[6].position+forward*(.22f+.35f*reach)-body.up*(.29f*(1-reach)),-body.right-body.up);
                 return;
             }
-            if(item==1&&State!=MatchState.Refill&&weight>0){
-                var left=joints[6].position+forward*(.11f-.29f*drive.z)-body.up*(.21f+.12f*drive.z);
-                ReachMatch(6,Vector3.Lerp(joints[8].position,left,weight),-body.right-forward);
-            }
-            if(item!=1&&State!=MatchState.Refill){
-                var goal=matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip));
+            if(State!=MatchState.Refill){
+                // The short toy has no front handle. Cup the firing hand at the wrist.
+                var goal=item==1
+                    ? hand.position-body.right*.075f-body.up*.022f+forward*.028f+matchProp.TransformVector(new Vector3(0,0,.030f))
+                    : matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip)+new Vector3(-.06f,0,.02f));
                 ReachMatch(6,Vector3.Lerp(goal,joints[8].position,lower),-body.right-body.up);
             }
             if(State!=MatchState.Attack||cooldown>0||flinch>.45f||dt<=0)return;

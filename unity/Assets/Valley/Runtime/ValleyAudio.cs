@@ -266,7 +266,7 @@ namespace ValleyCamcorder
             return loop;
         }
 
-        internal static float StepDistance(bool running,bool stairs)=>(running?.96f:.79f)*(stairs?.79f:1);
+        internal static float StepDistance(bool running,bool stairs)=>(running?1.14f:.91f)*(stairs?.79f:1);
 
         public void Move(float travelled,float rise,bool running,bool grounded,bool wet,RaycastHit floor,string groundBank)
         {

@@ -333,3 +333,6 @@ PPT 81~93번의 이동 참고 GIF 중 image183, image186, image189와 강나진 
 
 ## 달리기 자세와 전환 보정
 - PPT에서 추출한 연속 자세 모음 posesMove.jpg, 강나진 공식 시트, ZULY00-20261214.txt를 대조했다. 달리기에서 허리 한 곳이 꺾이지 않게 골반 기울기와 상체 회전을 조정했다. [Animation Mentor 동작 겹침 자료](https://www.animationmentor.com/blog/tutorial-animate-overlap-and-follow-through/)와 [스탠퍼드 강의의 연속 자세 도해](https://gfxcourses.stanford.edu/cs248/winter20content/lectures/11_introanimation/11_introanimation_slides.pdf#page=65)를 참고했다. 기울기 12~14.5도와 0.2초 전환은 화면을 보고 맞춘 근삿값이다. [Blender BVH 문서](https://docs.blender.org/api/current/mathutils.bvhtree.html)에서 광선과 표면 거리 검사를 확인했다.
+
+## 보폭 및 장비의 상대 크기
+PPT GIF에서 추출한 posesMove.jpg와 강나진 시트의 접지·회수 단계, ZULY00-20261214.txt의 보행, 달리기와 파지 요구를 검토했다. [Animation Mentor의 키 포즈 사례](https://www.animationmentor.com/blog/tutorial-animating-sneak-walk-cycle-with-personality/)에서 접지와 통과 자세를 나눠 보는 방법을 참고했다. 수치와 장비 축척은 현재 리그에 맞춘 추정이다.
