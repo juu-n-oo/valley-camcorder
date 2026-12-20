@@ -122,6 +122,16 @@ for i,key in enumerate([(-24,.021,.011),(-27,.026,.017),(-25,.019,.009),(-21,.01
     guard.keyframe_insert(data_path='location',frame=1+4*i)
 for fc in guard.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
     fc.modifiers.new('CYCLES')
+# Non-looping transition: push angle (deg), braking hip sink, shoe separation.
+stop=bpy.data.objects.new("Sprint impulse and skid recovery",None)
+sc.collection.objects.link(stop)
+for frame,key in [(1,(0,0,0)),(5,(2,.069,.18)),(10,(5,.162,.377)),(14,(5.6,.177,.385)),(21,(3.2,.115,.29)),(28,(.8,.03,.11)),(33,(0,0,0))]:
+    stop.location=key
+    stop.keyframe_insert(data_path="location",frame=frame)
+impulse=[]
+for frame in range(1,34):
+    sc.frame_set(frame)
+    impulse.extend(round(v,6) for v in stop.location)
 carryPose=[]
 loaded=[]
 drive=[]
@@ -137,6 +147,6 @@ for i in range(32):
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(impulse=impulse,samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

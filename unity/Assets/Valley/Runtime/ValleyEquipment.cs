@@ -890,6 +890,8 @@ namespace ValleyCamcorder
                 Quaternion.Slerp(grip.Rotation,authored.Rotation,transition),1,transition<.50f);
         }
 
+        // Main and support hand solve independently. Refresh all five targets before use.
+        readonly Vector3[] mainPads=new Vector3[5],supportPads=new Vector3[5];
         internal Vector3[] FingerTargets(bool support)
         {
             if(flagSelected)return support?null:flagCase.GripPads();
@@ -956,14 +958,16 @@ namespace ValleyCamcorder
             // Convert the finger-pad envelope back to model space after view scaling.
             float gap=Mathf.Lerp(.002f,(selected==Pistol?.0085f:.007f)/Mathf.Max(.1f,Mathf.Abs(root.lossyScale.x)),
                 action==null?draw:0);
-            var pads=new Vector3[5];
+            var pads=support?supportPads:mainPads;
             for(int i=0;i<4;i++)
             {
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
                 float across=-side*Mathf.Lerp(.012f,.031f,i/3f);
                 if(support&&selected==Smg&&i==3)across+=.008f;
-                if(support&&selected==Rifle&&RifleRearGripWeight<.5f)across+=i==3?.012f:.005f;
-                pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap));
+                if(support&&selected==Rifle&&RifleRearGripWeight<.5f)across+=i==3?.018f:.005f;
+                // During the initial pitch the palm rotates across the front lip.
+                float extra=support&&selected==Smg?Mathf.SmoothStep(0,1,owner.momentum.pose.x/3)*(i==1?.086f:.036f):0;
+                pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap+extra));
             }
             if(!support){
                 pads[0]=MainHand.IndexPad ?? pads[0];
@@ -974,7 +978,8 @@ namespace ValleyCamcorder
                 }
             }
             pads[4]=root.TransformPoint(center+rotation*new Vector3(-side*(half.x+gap+(selected==Rifle?.003f:0)),.060f,-.019f));
-            if(support&&selected==Rifle&&RifleRearGripWeight<.5f)pads[4]=root.TransformPoint(new Vector3(-.020f,-.129f,.492f));
+            if(support&&selected==Rifle&&RifleRearGripWeight<.5f)pads[4]=root.TransformPoint(new Vector3(.002f,-.129f,.492f));
+            if(support&&selected==Smg)pads[4]+=root.right*.006f;
             return pads;
         }
 

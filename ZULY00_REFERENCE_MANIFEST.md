@@ -339,3 +339,6 @@ PPT GIF에서 추출한 posesMove.jpg와 강나진 시트의 접지·회수 단�
 
 ## 이동 파지와 전투 추격
 PPT posesMove.jpg의 정면·측면 연속 동작, 강나진 시트 및 ZULY00-20261214.txt의 자세 전환과 손가락 항목을 대조했다. [Animation Mentor 달리기 동작 자료](https://www.animationmentor.com/blog/animating-dynamic-run-cycles/)의 저점·통과·밀어내기 구분을 참고했다. 무게 이동량과 손잡이 각도는 리그에 맞춰 추정했다. Blender 원본은 _work/revision35/GuardRefit31.blend이고 재생성 코드는 tools/unity/najin_gait22.py이다.
+
+## 가속과 제동, 하천 횡단
+PPT posesMove.jpg의 측면 달리기·양손 파지, 강나진 공식 시트의 제동 자세, 11e434b8 첨부 지시서의 이동 중 접촉 항목을 확인했다. [Animation Mentor의 상태 전환 예시 25쪽](https://content.animationmentor.com/pdfs/AnimationMentor_TipsTricks_EveryAnimator.pdf#page=25)과 [무게중심과 관성 설명](https://newsletters.animationmentor.com/newsletter/0110/feature_geek.html)을 참고했다. 기울기·회복 시간·감속도는 리그와 게임 속도에 맞춘 추정값이다. Blender 소스는 tools/unity/najin_gait22.py 및 _work/revision35/Momentum31.blend. 반복 할당은 [Unity 매뉴얼](https://docs.unity3d.com/ja/current/Manual/performance-reusable-code.html)을 참고했다.

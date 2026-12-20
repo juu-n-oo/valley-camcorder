@@ -146,7 +146,7 @@ namespace ValleyCamcorder
         static readonly float[] EscapeAngles={0,38,-38,75,-75,112,-112,150,-150,180};
         Vector3 MatchMove(float dt,Vector3 at)
         {
-            if(!guide.BattleLive||guide.TalkingToRival||InExchange||Swimming||arena!=guide.InRange){
+            if(!guide.BattleLive||guide.TalkingToRival||InExchange||arena!=guide.InRange){
                 tagged=false;tagPhase=0;State=MatchState.Interrupted;cooldown=Mathf.Max(.8f,cooldown);
                 return Vector3.zero;
             }
@@ -161,7 +161,11 @@ namespace ValleyCamcorder
                 wander=home+new Vector3(offset.x,0,offset.y);
             }
             var seek=Vector3.ProjectOnPlane((memory>0?lastSeen:wander)-at,Vector3.up);
-            if(tagPhase>0||visible&&seek.magnitude<1.55f&&cooldown<=0){
+            if(Swimming){
+                tagged=false;tagPhase=0;cooldown=Mathf.Max(.65f,cooldown);
+                State=memory>0?MatchState.Chase:MatchState.Search;
+            }
+            else if(tagPhase>0||visible&&seek.magnitude<1.55f&&cooldown<=0){
                 State=MatchState.Tag;
                 tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
                 if(tagPhase>=.54f&&!tagged){
@@ -171,11 +175,11 @@ namespace ValleyCamcorder
                 if(tagPhase>=1){tagged=false;tagPhase=0;cooldown=1.4f;}
                 return Vector3.zero;
             }
-            if(remaining==0){
+            if(!Swimming&&remaining==0){
                 State=MatchState.Refill;
                 if(memory<=0||seek.magnitude<4.5f)return Vector3.zero;
             }
-            else State=visible&&seek.magnitude<(Rabbit?5.5f:7.5f)?MatchState.Attack:
+            else if(!Swimming)State=visible&&seek.magnitude<(Rabbit?5.5f:7.5f)?MatchState.Attack:
                 memory>0?MatchState.Chase:MatchState.Search;
             if(State==MatchState.Attack){
                 if(seek.sqrMagnitude>.001f)
@@ -189,16 +193,17 @@ namespace ValleyCamcorder
                 float lookahead=stationary>.18f?.31f:.65f;
                 if(!ClearStep(at,direction,lookahead,out var y)||!Landing(at,at+direction*lookahead,out _))continue;
                 var probe=at+direction*lookahead;probe.y=y;
-                if(!guide.world.Map.Walkable(probe)||guide.world.Map.InRange(probe)!=arena||guide.world.Map.RiverAbove(probe+Vector3.up*.35f))continue;
-                return direction*(State==MatchState.Refill?1.45f:memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
+                if(!guide.world.Map.Walkable(probe)||guide.world.Map.InRange(probe)!=arena)continue;
+                return direction*(Swimming?2.48f:State==MatchState.Refill?1.45f:memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
             }
             return Vector3.zero;
         }
 
+        bool brakeLeft,wasBraking;
         float stridePressure;
         void MatchPose(float dt)
         {
-            bool ready=State!=MatchState.Interrupted;
+            bool ready=!Swimming&&State!=MatchState.Interrupted;
             matchProp.gameObject.SetActive(ready);
             if(!ready)return;
             alert=Mathf.MoveTowards(alert,State==MatchState.Attack?1:0,dt*4);
@@ -223,17 +228,26 @@ namespace ValleyCamcorder
             var rf=joints[17].position;
             // Lengthen reach along the direction of travel before solving each knee.
             float spread=Vector3.Dot(lf-rf,body.forward)*.085f*weight;
+            var impulse=momentum.pose;
             lf+=body.forward*spread;
             rf-=body.forward*spread;
+            if(!wasBraking&&impulse.z>0)brakeLeft=Vector3.Dot(lf-rf,body.forward)>0;
+            wasBraking=impulse.z>0;
+            if(impulse.z>.001f){
+                var center=(lf+rf)*.5f;
+                float t=Mathf.Clamp01(impulse.z*6);
+                lf=Vector3.Lerp(lf,center-body.right*.2f+body.forward*(brakeLeft?1:-.68f)*impulse.z,t);
+                rf=Vector3.Lerp(rf,center+body.right*.2f+body.forward*(brakeLeft?-.68f:1)*impulse.z,t);
+            }
             var lr=joints[11].rotation;var rr=joints[17].rotation;
-            joints[1].position-=body.up*effort.x+body.forward*(weight*.009f);
+            joints[1].position-=body.up*(effort.x+impulse.y)+body.forward*(weight*.009f+impulse.y*.32f-impulse.x*.004f);
             joints[1].rotation=Quaternion.AngleAxis(effort.y*.65f,body.right)*Quaternion.AngleAxis(-effort.z*.42f,body.up)*joints[1].rotation;
-            if(weight>.001f){
+            if(weight>.001f||impulse.z>.001f){
                 ReachMatch(9,lf-body.right*.073f*weight,body.forward-body.right*.39f);
                 ReachMatch(15,rf+body.right*.073f*weight,body.forward+body.right*.39f);
                 joints[11].rotation=lr;joints[17].rotation=rr;
             }
-            var load=body.rotation*Quaternion.Euler(ValleyGait.Loaded(gait/25).y*transfer.y-effort.y*.65f,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
+            var load=body.rotation*Quaternion.Euler(impulse.x-impulse.y*28+ValleyGait.Loaded(gait/25).y*transfer.y-effort.y*.65f,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
             joints[2].rotation=load*joints[2].rotation;
             joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load*Quaternion.AngleAxis(effort.y*.65f,body.right)),.8f)*joints[5].rotation;
             var root=joints[12];
@@ -251,7 +265,7 @@ namespace ValleyCamcorder
             matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
             matchProp.position=hand.TransformPoint(new Vector3(0,-.058f,.025f))-
                 matchProp.TransformVector(ValleyGearAssets.Point(model.grip)+
-                    (item==1?new Vector3(0,-.042f,.063f+.022f*lower):new Vector3(0,0,.043f)));
+                    (item==1?new Vector3(0,-.042f,.072f+.022f*lower):new Vector3(0,0,.043f)));
             if(State==MatchState.Tag){
                 var reach=GestureKey(tagPhase,2)/82f;
                 ReachMatch(6,joints[6].position+forward*(.22f+.35f*reach)-body.up*(.29f*(1-reach)),-body.right-body.up);
@@ -261,7 +275,7 @@ namespace ValleyCamcorder
                 // The short toy has no front handle. Cup the firing hand at the wrist.
                 var goal=item==1
                     ? hand.position-body.right*.075f-body.up*.022f+forward*.028f+matchProp.TransformVector(new Vector3(0,0,.030f))
-                    : matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip)+new Vector3(-.14f,0,-.01f));
+                    : matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip)+new Vector3(-.14f-.066f*weight,0,-.01f));
                 ReachMatch(6,Vector3.Lerp(goal,joints[8].position,lower),-body.right-body.up);
             }
             if(State!=MatchState.Attack||cooldown>0||flinch>.45f||dt<=0)return;

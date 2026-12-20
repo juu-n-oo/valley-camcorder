@@ -57,6 +57,18 @@ namespace ValleyCamcorder
                 if(!worldCues.TryGetValue(key,out var clips)) worldCues[key]=clips=new List<AudioClip>();
                 clips.Add(clip);
             }
+            // These small non-streaming clips otherwise load synchronously on first contact.
+            int warmed=0;
+            void Prepare(AudioClip clip){
+                if(clip&&clip.loadType!=AudioClipLoadType.Streaming&&
+                    clip.loadState==AudioDataLoadState.Unloaded&&clip.LoadAudioData())warmed++;
+            }
+            foreach(var clip in recordings)Prepare(clip);
+            foreach(var clip in effects.Values)Prepare(clip);
+            foreach(var group in worldCues.Values)foreach(var clip in group)Prepare(clip);
+#if UNITY_EDITOR
+            Debug.Log($"Valley audio prepared {warmed} clips before playback");
+#endif
             effects.Remove("rewind");
             var actualRewind=Resources.Load<AudioClip>("ValleyRecorded/camcorder-rewind");
             if(actualRewind)effects["rewind"]=actualRewind;
@@ -203,16 +215,29 @@ namespace ValleyCamcorder
             return source;
         }
 
+        // Reuse short positional voices. Never steal one while it is playing.
+        readonly List<AudioSource> footVoices=new(12);
+        internal int ReusedSteps {get;private set;}
         internal void DemoFoot(string key,bool running,Vector3 at)
         {
             var distance=Vector2.Distance(new Vector2(at.x,at.z),new Vector2(listener.position.x,listener.position.z));
             if(distance>=12 || !banks.TryGetValue(key+(running ? "Run" : "Walk"),out var clips)) return;
             var volume=.45f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,12,distance)));
-            var source=WorldSource("Demo footstep",at,transform,volume);
-            source.maxDistance=12;
+            AudioSource source=null;
+            foreach(var voice in footVoices)
+                if(voice&&!voice.isPlaying){source=voice;ReusedSteps++;break;}
+            bool overflow=false;
+            if(!source){
+                source=WorldSource("Demo footstep",at,transform,volume);
+                source.maxDistance=12;
+                if(footVoices.Count<12)footVoices.Add(source);
+                else overflow=true;
+            }
+            source.transform.position=at;
+            source.volume=volume;
             source.clip=clips[UnityEngine.Random.Range(0,clips.Count)];
             source.Play();
-            Destroy(source.gameObject,source.clip.length+.15f);
+            if(overflow)Destroy(source.gameObject,source.clip.length+.15f);
         }
 
         static AudioSource WorldSource(string key,Vector3 at,Transform parent,float volume)

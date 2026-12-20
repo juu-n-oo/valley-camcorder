@@ -24,14 +24,44 @@ namespace ValleyCamcorder
         internal int BoneCount => joints?.Length??0;
         internal Vector3 Position => body.position;
 
-        public void Bind(Transform map,Material material,ValleyAudio sound)
+        // Shared read-only source data. Each actor still owns its skin and transforms.
+        static Recipe sharedRecipe;
+        static Mesh sourceSkin,sourceBox;
+        static Mesh[] costumes;
+        static BoneWeight[] sourceWeights;
+        static float[] motionFrames;
+        internal static void PrepareActors()
         {
+            if(sourceSkin&&sourceBox&&costumes?.Length>0&&costumes[0])return;
             const string folder="ValleyDemo/";
-            audio=sound;
-            recipe=JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>(folder+"Rig").text);
+            var recipe=JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>(folder+"Rig").text);
             var models=Resources.LoadAll<Mesh>(folder+"Models");
             var bind=Array.Find(models,mesh=>mesh.name.StartsWith("ValleyMesh-0-",StringComparison.Ordinal));
             var box=Array.Find(models,mesh=>mesh.name.StartsWith("ValleyMesh-1-",StringComparison.Ordinal));
+            var weights=new BoneWeight[bind.vertexCount];
+            var data=Resources.Load<TextAsset>(folder+"Motion");
+            using var file=new MemoryStream(data.bytes);
+            using var gzip=new GZipStream(file,CompressionMode.Decompress);
+            using var reader=new BinaryReader(gzip);
+            for(int i=0;i<weights.Length;i++)
+            {
+                weights[i].boneIndex0=reader.ReadUInt16();weights[i].weight0=reader.ReadSingle();
+                weights[i].boneIndex1=reader.ReadUInt16();weights[i].weight1=reader.ReadSingle();
+                weights[i].boneIndex2=reader.ReadUInt16();weights[i].weight2=reader.ReadSingle();
+                weights[i].boneIndex3=reader.ReadUInt16();weights[i].weight3=reader.ReadSingle();
+            }
+            var poses=new float[recipe.frames*(recipe.bones.Length+2)*PoseWidth];
+            for(int i=0;i<poses.Length;i++) poses[i]=reader.ReadSingle();
+            costumes=Resources.LoadAll<Mesh>(folder+"Mascots");
+            sharedRecipe=recipe;sourceSkin=bind;sourceBox=box;
+            sourceWeights=weights;motionFrames=poses;
+        }
+
+        public void Bind(Transform map,Material material,ValleyAudio sound)
+        {
+            PrepareActors();
+            audio=sound;recipe=sharedRecipe;poses=motionFrames;
+            var bind=sourceSkin;var box=sourceBox;
             transform.SetParent(map,false);
             body=Node(transform,"Procedural character");
             cargo=Node(transform,"Two-hand box");
@@ -47,21 +77,7 @@ namespace ValleyCamcorder
             var matrices=new Matrix4x4[joints.Length];
             for(int i=0;i<joints.Length;i++) matrices[i]=joints[i].worldToLocalMatrix*body.localToWorldMatrix;
             mesh.bindposes=matrices;
-            var weights=new BoneWeight[mesh.vertexCount];
-            var data=Resources.Load<TextAsset>(folder+"Motion");
-            using var file=new MemoryStream(data.bytes);
-            using var gzip=new GZipStream(file,CompressionMode.Decompress);
-            using var reader=new BinaryReader(gzip);
-            for(int i=0;i<weights.Length;i++)
-            {
-                weights[i].boneIndex0=reader.ReadUInt16();weights[i].weight0=reader.ReadSingle();
-                weights[i].boneIndex1=reader.ReadUInt16();weights[i].weight1=reader.ReadSingle();
-                weights[i].boneIndex2=reader.ReadUInt16();weights[i].weight2=reader.ReadSingle();
-                weights[i].boneIndex3=reader.ReadUInt16();weights[i].weight3=reader.ReadSingle();
-            }
-            mesh.boneWeights=weights;
-            poses=new float[recipe.frames*(joints.Length+2)*PoseWidth];
-            for(int i=0;i<poses.Length;i++) poses[i]=reader.ReadSingle();
+            mesh.boneWeights=sourceWeights;
             var skin=body.gameObject.AddComponent<SkinnedMeshRenderer>();
             skin.sharedMesh=mesh;
             skin.bones=joints;
@@ -82,12 +98,15 @@ namespace ValleyCamcorder
 
         CapsuleCollider patrolCollider;
         SkinnedMeshRenderer skin;
+        ValleyGait.Momentum momentum;
         Vector3 home,patrolVelocity,impactDirection;
         Rigidbody[] physicalBones;
         float gait,flinch,runBlend;
         internal bool Running=>runBlend>.5f;
         int destination;
         bool patrol;
+        internal bool MeasurePatrol;
+        internal double PatrolMs;
         internal bool Fallen=>physicalBones!=null;
         internal float ImpactBlend=>flinch;
         internal Transform Pelvis=>joints[1];
@@ -111,7 +130,7 @@ namespace ValleyCamcorder
 
         void FitCostume()
         {
-            var parts=Resources.LoadAll<Mesh>("ValleyDemo/Mascots");
+            var parts=costumes;
             foreach(var mesh in parts)
             {
                 int id=int.Parse(mesh.name.Split('-')[1]);
@@ -161,6 +180,7 @@ namespace ValleyCamcorder
             // ground at the prospective foot position before taking each step.
             if(Physics.SphereCast(at+Vector3.up*.74f,.26f,direction,out _,distance,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+            if(SwimFloor(at,at+direction*distance,out floor))return true;
             if(!Physics.Raycast(at+direction*distance+Vector3.up*.55f,Vector3.down,out var hit,1.12f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.62f)return false;
             floor=hit.point.y;
@@ -346,7 +366,8 @@ namespace ValleyCamcorder
                 refill=State==MatchState.Refill;
                 showcase=false;
             }
-            patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(armed&&(path.Count>0||stationary>0)?18f:4.5f));
+            momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange);
+            patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0)?18f:4.5f));
             float speed=patrolVelocity.magnitude;
             if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor)
                 &&(!armed||Passage(at,patrolVelocity.normalized,speed*dt+.035f)))
@@ -536,7 +557,12 @@ namespace ValleyCamcorder
         void Update()
         {
             if(recipe==null||Fallen)return;
-            if(patrol){AdvancePatrol(Mathf.Min(.05f,Time.deltaTime));return;}
+            if(patrol){
+                double start=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
+                AdvancePatrol(Mathf.Min(.05f,Time.deltaTime));
+                if(MeasurePatrol)PatrolMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
+                return;
+            }
             elapsed=Mathf.Repeat(elapsed+Time.deltaTime,recipe.frames/(float)recipe.rate);
             var frame=elapsed*recipe.rate;
             Present(frame);

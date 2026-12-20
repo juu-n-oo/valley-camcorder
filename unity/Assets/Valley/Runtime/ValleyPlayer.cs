@@ -90,6 +90,7 @@ namespace ValleyCamcorder
         void Start()
         {
             body=GetComponent<CharacterController>();
+            ValleyCharacterDemo.PrepareActors();
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
             Resupply=new ValleyResupply(sound,Equipment,world.Map,world.transform);
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
@@ -118,6 +119,7 @@ namespace ValleyCamcorder
             transform.rotation=Quaternion.Euler(0,yaw,0);
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             last=transform.position;
+            momentum=default;
             vertical=swimDepth=targetDepth=swimVelocity=0;
             moveVelocity=Vector3.zero;
             Swimming=Diving=Prone=Underwater=false;
@@ -248,8 +250,13 @@ namespace ValleyCamcorder
             cameraTransform.position+=coverOffset;
         }
 
+        internal double[] frameProbe;
+        void Stamp(int index){
+            if(frameProbe!=null)frameProbe[index]=Time.realtimeSinceStartupAsDouble;
+        }
         internal void Step(float dt,Controls input)
         {
+            Stamp(0);
             AdvanceAttendants(dt);
             if(Bicycle||BicycleFall||Incapacitated){coverOffset=Vector3.zero;CoverLean=0;}
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
@@ -263,7 +270,9 @@ namespace ValleyCamcorder
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f*sensitivity,-68,86);
             transform.rotation=Quaternion.Euler(0,yaw,0);
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
+            Stamp(1);
             Move(dt,input);
+            Stamp(7);
             if(Health<=0) return;
             if(input.range && gesture==Gesture.Idle && !seated && !Swimming && body.isGrounded && !Equipment.Busy)
             {
@@ -294,6 +303,7 @@ namespace ValleyCamcorder
             nearSupply=body.enabled && body.isGrounded && !Swimming && footHeight>=-.065f &&
                 !seated && gesture==Gesture.Idle && Resupply.Near(transform.position,InRange);
             Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
+            Stamp(3);
             FindTarget();
             BicyclePrompt();
             if(life<freezeNoticeUntil)Prompt=freezeNotice;
@@ -340,8 +350,10 @@ namespace ValleyCamcorder
             UpdateCoverPeek(dt,ready);
             Equipment.DoorRetention=toyDrawn && gesture==Gesture.Use && task && task.kind=="door" &&
                 Equipment.Selected!=2 && !releaseUse;
+            Stamp(4);
             Equipment.Advance(dt,ready || casting || Equipment.DoorRetention,ready && input.trigger,ready && input.triggerHeld,
                 ready && input.aim,input.look.x*.014f,-input.look.y*.012f,gait);
+            Stamp(5);
             Animate(dt,input);
         }
 
@@ -437,6 +449,7 @@ namespace ValleyCamcorder
 
         bool TryStand(Vector3 at){if(!StandingPoint(at,out var foot))return false;Warp(foot,yaw,pitch);return true;}
 
+        internal ValleyGait.Momentum momentum;
         void Move(float dt,Controls controls)
         {
             if(seated)
@@ -490,7 +503,11 @@ namespace ValleyCamcorder
             speed*=held ? held.kind=="table" ? .66f : .79f : Equipment.Aiming ? .79f : 1;
             var forward=input.y*(Diving ? Mathf.Cos(pitch*Mathf.Deg2Rad) : 1);
             var wanted=(transform.right*input.x+transform.forward*forward)*speed;
-            moveVelocity=Vector3.Lerp(moveVelocity,wanted,1-Mathf.Exp(-dt*(Swimming ? 8.1f : body.isGrounded ? 13.5f : 4.7f)));
+            momentum.Tick(dt,Vector3.Dot(moveVelocity,transform.forward),wanted.magnitude<.25f?0:Mathf.Max(.3f,Vector3.Dot(wanted,transform.forward)),
+                body.isGrounded&&!Swimming&&!crouch&&!held&&!controls.jump&&ActivePistolFloorStyle==0);
+            if(momentum.Sliding&&wanted.sqrMagnitude<.0625f)
+                moveVelocity=Vector3.MoveTowards(moveVelocity,Vector3.zero,dt*(wet?12f:16.5f));
+            else moveVelocity=Vector3.Lerp(moveVelocity,wanted,1-Mathf.Exp(-dt*(Swimming ? 8.1f : body.isGrounded ? 13.5f : 4.7f)));
             var motion=moveVelocity*dt;
             if(!world.Map.Explorable(at+motion))
             {
@@ -520,7 +537,9 @@ namespace ValleyCamcorder
                 vertical=Mathf.Max(-34,vertical-11.45f*dt);
             }
             var wasGrounded=body.isGrounded;
+            Stamp(2);
             body.Move(motion+Vector3.up*(vertical*dt));
+            Stamp(8);
             var now=transform.position;
             var travel=Vector2.Distance(new Vector2(now.x,now.z),new Vector2(last.x,last.z));
             if(travel/Mathf.Max(dt,.001f)>3.8f) carRamReadyUntil=life+.16f;
@@ -528,7 +547,9 @@ namespace ValleyCamcorder
             var raise=now.y-last.y;
             if(floor.collider) footHeight=floor.point.y;
             wet=Swimming || world.Map.RiverAbove(now+Vector3.up*.065f);
+            Stamp(9);
             sound.Move(travel,raise,run,body.isGrounded,wet,floor,Facilities.GroundBank(now));
+            Stamp(10);
             if(!wasGrounded && body.isGrounded && !Swimming && vertical<-4.1f)
             {
                 if(!wet) sound.Land(floor,-vertical);
@@ -1074,6 +1095,7 @@ namespace ValleyCamcorder
                     if(moment>=.49f) {task=null;gesture=Gesture.Idle;throwLauncher=false;}
                     break;
             }
+            Stamp(6);
             hands.Drive(task,blend,grasp,Equipment,Swimming,Swimming ? swimPhase : gait,dt);
         }
 

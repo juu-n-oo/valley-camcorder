@@ -38,6 +38,20 @@ namespace ValleyCamcorder
             return true;
         }
 
+        // Follow the bed in the shallows and the surface in deep water.
+        // Returns false at a wall or steep bank. The regular sweep still tests obstacles.
+        bool SwimFloor(Vector3 from,Vector3 target,out float floor){
+            floor=from.y;
+            if(!armed||arena||!guide)return false;
+            var map=guide.world.Map;
+            float level=map.WaterLevel(target);
+            if(!map.RiverAbove(new Vector3(target.x,level-.05f,target.z)))return false;
+            if(!Physics.Raycast(new Vector3(target.x,level+.5f,target.z),Vector3.down,out var bed,
+                12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||bed.point.y>level-.5f)return false;
+            floor=Mathf.Max(level-1.05f,bed.point.y);
+            return Mathf.Abs(floor-from.y)<.35f&&(bed.normal.y>.62f||bed.point.y<level-1.05f);
+        }
+
         bool Landing(Vector3 from,Vector3 target,out Vector3 foot)
         {
             foot=default;
@@ -48,13 +62,16 @@ namespace ValleyCamcorder
             for(int j=1;j<=count;j++){
                 var sample=from+dir*(j/(float)count);
                 sample.y=foot.y;
+                if(SwimFloor(foot,sample,out var level)){
+                    sample.y=level;foot=sample;continue;
+                }
                 if(!Physics.Raycast(sample+Vector3.up*.55f,Vector3.down,out var hit,1.1f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.68f||
                 Mathf.Abs(hit.point.y-foot.y)>.255f||Mathf.Abs(hit.point.y-from.y)>.34f)return false;
                 foot=hit.point;
             }
             var map=guide.world.Map;
-            return map.InRange(foot)==arena&&map.Walkable(foot)&&!map.RiverAbove(foot+Vector3.up*.35f);
+            return map.InRange(foot)==arena&&map.Walkable(foot);
         }
 
         static float DistanceXZ(Vector3 a,Vector3 b){
