@@ -336,3 +336,6 @@ PPT 81~93번의 이동 참고 GIF 중 image183, image186, image189와 강나진 
 
 ## 보폭 및 장비의 상대 크기
 PPT GIF에서 추출한 posesMove.jpg와 강나진 시트의 접지·회수 단계, ZULY00-20261214.txt의 보행, 달리기와 파지 요구를 검토했다. [Animation Mentor의 키 포즈 사례](https://www.animationmentor.com/blog/tutorial-animating-sneak-walk-cycle-with-personality/)에서 접지와 통과 자세를 나눠 보는 방법을 참고했다. 수치와 장비 축척은 현재 리그에 맞춘 추정이다.
+
+## 이동 파지와 전투 추격
+PPT posesMove.jpg의 정면·측면 연속 동작, 강나진 시트 및 ZULY00-20261214.txt의 자세 전환과 손가락 항목을 대조했다. [Animation Mentor 달리기 동작 자료](https://www.animationmentor.com/blog/animating-dynamic-run-cycles/)의 저점·통과·밀어내기 구분을 참고했다. 무게 이동량과 손잡이 각도는 리그에 맞춰 추정했다. Blender 원본은 _work/revision35/GuardRefit31.blend이고 재생성 코드는 tools/unity/najin_gait22.py이다.

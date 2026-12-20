@@ -1038,10 +1038,14 @@ namespace ValleyCamcorder
 {
     internal sealed partial class ValleyCharacterDemo
     {
+        List<ValleyToyCar> reviewShots;
         internal string RunCourses(string folder){
+            bool combat=Environment.GetCommandLineArgs().Contains("--combat-courses");
+            if(combat)reviewShots=new List<ValleyToyCar>();
+            var fights=new List<string>{"i,j,seconds,longest,shots,damage,hp,chase,attack,refill,search,travel,pursuer,gap,complete"};
             var map=guide.world.Map;
             var b=map.fieldBounds;
-            bool endurance=Environment.GetCommandLineArgs().Contains("--endurance");
+            bool endurance=combat||Environment.GetCommandLineArgs().Contains("--endurance");
             var coverage=new List<string>{"i,j,ground,pair,dry,visible"};
             var rows=new List<string>{"i,j,x,y,z,heading,travel,progress,npcTravel,range,searchTicks,attackTicks,nodes"};
             var trace=new List<string>{"i,j,tick,px,pz,nx,nz,state"};
@@ -1096,16 +1100,39 @@ namespace ValleyCamcorder
                     if(!CanSee(guide.GameCentre))continue;
                     visible++;
                     path.Clear();retry=stationary=memory=stale=lastDistance=0;bypass=blocked=patrolVelocity=Vector3.zero;
-                    cooldown=float.PositiveInfinity;tagPhase=0;remaining=4;CornersPassed=0;afloat=false;buoyancy=0;
-                    int lost=0,attacks=0;
+                    if(combat){
+                        guide.ResetCourseHealth();
+                        guide.Equipment.ClearProjectiles();
+                        reviewShots.Clear();
+                        UnityEngine.Random.InitState(41000+7*i+j);
+                        if(item!=(Rabbit?1:2))EquipToy(Rabbit?1:2);
+                        Swaps=Throws=0;
+                        stridePressure=alert=runBlend=gait=0;
+                        refillPhase=refillDelay=recoverProp=flinch=searchClock=0;
+                        tagged=false;
+                    }
+                    cooldown=combat?(Rabbit?1.6f:1.15f):float.PositiveInfinity;tagPhase=0;remaining=4;CornersPassed=0;afloat=false;buoyancy=0;
+                    int lost=0,attacks=0,chain=0,longest=0,chasing=0,reloads=0,ticks=0,damage=0,shots=Throws;
                     float travel=0,npc=0;
                     for(int tick=0;tick<(endurance?3000:500);tick++){
                         var before=guide.transform.position;var old=body.position;
+                        int hp=guide.Health;
+                        if(combat)guide.CourseVitals();
                         if(shuttle)guide.CourseMove(tick%172,(tick/172)%2==0);
                         else guide.CourseMove(tick%500,endurance&&(tick/500)%2==1);
                         Physics.SyncTransforms();
                         lastPlan=-1;
                         AdvancePatrol(.04f);
+                        if(combat){
+                            for(int n=reviewShots.Count-1;n>=0;n--)
+                                if(!reviewShots[n].AdvanceShot(.04f))reviewShots.RemoveAt(n);
+                            damage+=Mathf.Max(0,hp-guide.Health);
+                            ticks++;
+                            if(State==MatchState.Chase)chasing++;
+                            if(State==MatchState.Refill)reloads++;
+                            chain=State==MatchState.Search||State==MatchState.Interrupted?0:chain+1;
+                            longest=Mathf.Max(longest,chain);
+                        }
                         if(tick==230&&npc<20){
                             var d=dir;
                             Physics.SphereCast(body.position+Vector3.up*.74f,.26f,d,out var hit,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -1117,16 +1144,27 @@ namespace ValleyCamcorder
                         if(State==MatchState.Search||State==MatchState.Interrupted)lost++;
                         if(State==MatchState.Attack)attacks++;
                         if(tick%10==0)trace.Add(FormattableString.Invariant($"{i},{j},{tick},{guide.transform.position.x},{guide.transform.position.z},{body.position.x},{body.position.z},{State}"));
+                        if(combat&&guide.Health<=0)break;
                     }
                     runs++;
                     var progress=DistanceXZ(p,guide.transform.position);
                     var gap=DistanceXZ(body.position,guide.transform.position);
-                    if((endurance?travel>270&&npc>120:progress>42&&npc>40)&&gap<22&&lost==0)passed++;
+                    bool complete=(endurance?travel>270&&npc>120:progress>42&&npc>40)&&gap<22&&lost==0;
+                    if(combat){
+                        complete&=ticks==3000&&guide.Health>0&&Throws>shots;
+                        fights.Add(FormattableString.Invariant($"{i},{j},{ticks*.04f},{longest*.04f},{Throws-shots},{damage},{guide.Health},{chasing},{attacks},{reloads},{lost},{travel},{npc},{gap},{complete}"));
+                        guide.ResetCourseHealth();
+                    }
+                    if(complete)passed++;
                     rows.Add(FormattableString.Invariant($"{i},{j},{p.x},{p.y},{p.z},{heading},{travel},{progress},{npc},{gap},{lost},{attacks},{CornersPassed}"));
                     Debug.Log("COURSE "+rows.Last());
                     break;
                 }
                 coverage.Add($"{i},{j},{ground},{pair},{dryPaths},{visible}");
+            }
+            if(combat){
+                File.WriteAllLines(Path.Combine(folder,"fights.csv"),fights);
+                reviewShots=null;
             }
             File.WriteAllLines(Path.Combine(folder,"coverage.csv"),coverage);
             File.WriteAllLines(Path.Combine(folder,"courses.csv"),rows);
@@ -1214,6 +1252,8 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyPlayer
     {
+        internal void ResetCourseHealth(){Health=100;recoverAt=recoverStart=life;Air=20;}
+        internal void CourseVitals(){life+=.04f;UpdateBreath(.04f);}
         internal void CourseMove(int tick,bool reverse){
             Move(.04f,new Controls{move=(reverse?-1:1)*new Vector2(.23f*Mathf.Sin(tick*.045f),1),run=tick%210<35});
         }

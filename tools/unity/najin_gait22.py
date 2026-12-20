@@ -113,6 +113,16 @@ transfer=[]
 for frame in range(1,34):
     sc.frame_set(frame)
     transfer.extend(round(x,6) for x in shift.location)
+# Carry across the torso. Yaw (degrees), inward reach and support compression (m).
+guard=bpy.data.objects.new("Diagonal carry and contact compression",None)
+sc.collection.objects.link(guard)
+for i,key in enumerate([(-24,.021,.011),(-27,.026,.017),(-25,.019,.009),(-21,.013,.004),
+                        (-19,.011,.011),(-18,.012,.017),(-19,.015,.009),(-22,.018,.004),(-24,.021,.011)]):
+    guard.location=(key[0]*.24,key[1]*.5,key[2])
+    guard.keyframe_insert(data_path='location',frame=1+4*i)
+for fc in guard.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+    fc.modifiers.new('CYCLES')
+carryPose=[]
 loaded=[]
 drive=[]
 turns=[]
@@ -120,12 +130,13 @@ samples=[]
 for i in range(32):
     sc.frame_set(i+1)
     duck.extend(round(x,6) for x in low.location)
+    carryPose.extend(round(v,6) for v in guard.location)
     loaded.extend(round(v,6) for v in load.location)
     drive.extend(round(x,6) for x in effort.location)
     turns.extend(round(degrees(x),6) for x in carry.rotation_euler)
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

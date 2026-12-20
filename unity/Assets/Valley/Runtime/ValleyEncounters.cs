@@ -173,9 +173,9 @@ namespace ValleyCamcorder
             }
             if(remaining==0){
                 State=MatchState.Refill;
-                return Vector3.zero;
+                if(memory<=0||seek.magnitude<4.5f)return Vector3.zero;
             }
-            State=visible&&seek.magnitude<(Rabbit?5.5f:7.5f)?MatchState.Attack:
+            else State=visible&&seek.magnitude<(Rabbit?5.5f:7.5f)?MatchState.Attack:
                 memory>0?MatchState.Chase:MatchState.Search;
             if(State==MatchState.Attack){
                 if(seek.sqrMagnitude>.001f)
@@ -190,7 +190,7 @@ namespace ValleyCamcorder
                 if(!ClearStep(at,direction,lookahead,out var y)||!Landing(at,at+direction*lookahead,out _))continue;
                 var probe=at+direction*lookahead;probe.y=y;
                 if(!guide.world.Map.Walkable(probe)||guide.world.Map.InRange(probe)!=arena||guide.world.Map.RiverAbove(probe+Vector3.up*.35f))continue;
-                return direction*(memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
+                return direction*(State==MatchState.Refill?1.45f:memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
             }
             return Vector3.zero;
         }
@@ -216,7 +216,9 @@ namespace ValleyCamcorder
             joints[2].localRotation*=Quaternion.Euler((4-2*settle.z+breath.z)*brace,breath.y*2*brace,0);
             joints[5].localRotation*=Quaternion.Euler(-3*brace,0,0);
             joints[2].position+=body.up*(rise*.014f*weight);
+            var guard=ValleyGait.Guard(gait/25);
             var effort=ValleyGait.Loaded(gait/25)*weight;
+            effort.x+=guard.z*weight;
             var lf=joints[11].position;
             var rf=joints[17].position;
             // Lengthen reach along the direction of travel before solving each knee.
@@ -240,16 +242,16 @@ namespace ValleyCamcorder
             recoverProp=Mathf.MoveTowards(recoverProp,0,dt/.35f);
             float lower=ValleyGait.CarryLowering(Mathf.Max(recoverProp,refillPhase));
             var lift=body.up*(.04f-.154f*(1-alert)-.18f*lower);
-            var wrist=root.position+forward*(.37f-.126f*weight)+lift+
+            var wrist=root.position+forward*(.37f-(.126f+guard.y)*weight)+lift+
                 (body.right*drive.y*.057f+body.up*drive.z*.058f)*weight;
             ReachMatch(12,wrist,body.right-body.up);
             var hand=joints[14];
             hand.rotation=body.rotation*Quaternion.Euler(-72,0,0);
             var model=guide.Equipment.Assets.Data.gears[item];
-            matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower,-14*lower);
+            matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
             matchProp.position=hand.TransformPoint(new Vector3(0,-.058f,.025f))-
                 matchProp.TransformVector(ValleyGearAssets.Point(model.grip)+
-                    (item==1?new Vector3(0,-.042f,.063f):new Vector3(0,0,.043f)));
+                    (item==1?new Vector3(0,-.042f,.063f+.022f*lower):new Vector3(0,0,.043f)));
             if(State==MatchState.Tag){
                 var reach=GestureKey(tagPhase,2)/82f;
                 ReachMatch(6,joints[6].position+forward*(.22f+.35f*reach)-body.up*(.29f*(1-reach)),-body.right-body.up);
@@ -259,7 +261,7 @@ namespace ValleyCamcorder
                 // The short toy has no front handle. Cup the firing hand at the wrist.
                 var goal=item==1
                     ? hand.position-body.right*.075f-body.up*.022f+forward*.028f+matchProp.TransformVector(new Vector3(0,0,.030f))
-                    : matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip)+new Vector3(-.06f,0,.02f));
+                    : matchProp.TransformPoint(ValleyGearAssets.Point(model.supportGrip)+new Vector3(-.14f,0,-.01f));
                 ReachMatch(6,Vector3.Lerp(goal,joints[8].position,lower),-body.right-body.up);
             }
             if(State!=MatchState.Attack||cooldown>0||flinch>.45f||dt<=0)return;
@@ -271,6 +273,7 @@ namespace ValleyCamcorder
             var toy=item==2?guide.Equipment.SpawnMarble(Throws%6,origin,heading*30,.005f,1,true):
                 guide.Equipment.SpawnProjectile(Throws%6,origin,heading*28,.004f,1,true);
             toy.MatchOwner=this;
+            reviewShots?.Add(toy);
             Throws++;remaining--;
             cooldown=Rabbit?.95f:1.15f;
         }

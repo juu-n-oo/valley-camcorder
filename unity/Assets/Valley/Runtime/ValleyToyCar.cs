@@ -58,11 +58,18 @@ namespace ValleyCamcorder
             transform.position=previous=at;
         }
 
-        void FixedUpdate()
+        void FixedUpdate()=>StepMotion(Time.fixedDeltaTime);
+
+        internal bool AdvanceShot(float dt){
+            if(motion!=Motion.Flight || age>=5.5f)return false;
+            StepMotion(dt);
+            return motion==Motion.Flight && age<5.5f;
+        }
+
+        void StepMotion(float dt)
         {
             if(!player) return;
             previous=at;
-            var dt=Time.fixedDeltaTime;
             if(motion==Motion.Rest)
             {
                 if(support && (!supportProp || supportProp.IsCarried || supportProp.Broken))
