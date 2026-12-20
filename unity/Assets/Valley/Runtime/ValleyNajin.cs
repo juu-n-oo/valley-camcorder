@@ -8,7 +8,7 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] impulse,samples,turns,settle,drive,air,duck,leap,loaded,transfer,carryPose;
+  public float[] contact,support,impulse,samples,turns,settle,drive,air,duck,leap,loaded,transfer,carryPose;
   static ValleyGait data,water;
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
@@ -39,6 +39,24 @@ namespace ValleyCamcorder
   internal struct Momentum {
    float launch,brake;
    public Vector3 pose;
+   public Vector3 GripCorrection {
+    get {
+     if(data==null)return Vector3.zero;
+     float u=launch*50;
+     int i=Mathf.Min(31,(int)u);
+     var a=data.contact;
+     int k=i*3;
+     return Vector3.Lerp(new Vector3(a[k],a[k+1],a[k+2]),new Vector3(a[k+3],a[k+4],a[k+5]),u-i);
+    }
+   }
+   public float SupportOffset {
+    get {
+     if(launch<=0||data==null)return 0;
+     float u=launch*50;
+     int i=Mathf.Min(31,(int)u);
+     return Mathf.Lerp(data.support[i],data.support[i+1],u-i);
+    }
+   }
    public bool Sliding=>brake>0&&brake<.31f;
    public void Tick(float dt,float speed,float target,bool grounded){
     if(!grounded){this=default;return;}

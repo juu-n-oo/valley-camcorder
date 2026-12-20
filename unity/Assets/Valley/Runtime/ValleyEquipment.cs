@@ -108,7 +108,8 @@ namespace ValleyCamcorder
         public bool Visible => flagSelected?flagCase.Visible:draw>.075f && Current.root.gameObject.activeInHierarchy;
         public Vector3 Grip => MainHand.Point;
         internal ValleyHandContact MainHand => flagSelected?flagCase.Right:MoldedGrip(Current,Current.model.grip,1,
-            Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.trigger)-Vector3.forward*(press*.0045f)));
+            Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.trigger)-Vector3.forward*(press*.0045f)),
+            selected==Pistol&&action==null?owner.momentum.GripCorrection.z*draw:0);
         ValleyHandContact? supportHand;
         internal ValleyHandContact? SupportHand {get=>flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
         internal Vector2 ReticleOffset => reticleOffset;
@@ -798,10 +799,10 @@ namespace ValleyCamcorder
             RenderTrackCar(gear,showing,progress,jam);
         }
 
-        static ValleyHandContact MoldedGrip(Launcher gear,float[] local,float side,Vector3? indexPad=null)
+        static ValleyHandContact MoldedGrip(Launcher gear,float[] local,float side,Vector3? indexPad=null,float lateral=0)
         {
             var root=gear.root;
-            return new ValleyHandContact(root.TransformPoint(ValleyGearAssets.Point(local)),
+            return new ValleyHandContact(root.TransformPoint(ValleyGearAssets.Point(local)+Vector3.right*lateral),
                 Quaternion.LookRotation(root.forward-root.up*.13f-root.right*side*.16f,
                     -root.right*side+root.up*.055f),1,true,indexPad);
         }
@@ -959,12 +960,17 @@ namespace ValleyCamcorder
             float gap=Mathf.Lerp(.002f,(selected==Pistol?.0085f:.007f)/Mathf.Max(.1f,Mathf.Abs(root.lossyScale.x)),
                 action==null?draw:0);
             var pads=support?supportPads:mainPads;
+            var fit=action==null?owner.momentum.GripCorrection:Vector3.zero;
             for(int i=0;i<4;i++)
             {
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
                 float across=-side*Mathf.Lerp(.012f,.031f,i/3f);
                 if(support&&selected==Smg&&i==3)across+=.008f;
-                if(support&&selected==Rifle&&RifleRearGripWeight<.5f)across+=i==3?.018f:.005f;
+                if(support&&selected==Rifle&&RifleRearGripWeight<.5f){
+                    across+=i==3?.018f:.005f;
+                    if(action==null)across+=owner.momentum.SupportOffset+(i==3?fit.x:0);
+                }
+                if(!support&&selected==Pistol&&i==2)across+=fit.z*draw;
                 // During the initial pitch the palm rotates across the front lip.
                 float extra=support&&selected==Smg?Mathf.SmoothStep(0,1,owner.momentum.pose.x/3)*(i==1?.086f:.036f):0;
                 pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap+extra));
@@ -979,7 +985,7 @@ namespace ValleyCamcorder
             }
             pads[4]=root.TransformPoint(center+rotation*new Vector3(-side*(half.x+gap+(selected==Rifle?.003f:0)),.060f,-.019f));
             if(support&&selected==Rifle&&RifleRearGripWeight<.5f)pads[4]=root.TransformPoint(new Vector3(.002f,-.129f,.492f));
-            if(support&&selected==Smg)pads[4]+=root.right*.006f;
+            if(support&&selected==Smg)pads[4]+=root.right*.006f+root.TransformVector(Vector3.forward*fit.y);
             return pads;
         }
 

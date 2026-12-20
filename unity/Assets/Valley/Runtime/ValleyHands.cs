@@ -636,7 +636,16 @@ namespace ValleyCamcorder
         public int ArticulatedJoints { get; private set; }
         public Chain femaleLeft,femaleRight;
         public bool FemaleWeaponHands {get;private set;}
-        internal void HideViewArms(){foreach(var chain in new[]{left,right,femaleLeft,femaleRight})if(chain!=null){chain.upper.gameObject.SetActive(false);chain.forearm.gameObject.SetActive(false);if(chain.viewArm)chain.viewArm.gameObject.SetActive(false);if(chain.najinArm)chain.najinArm.gameObject.SetActive(false);}}
+        internal void HideViewArms(){
+            static void Hide(Chain chain){
+                if(chain==null)return;
+                if(chain.upper.gameObject.activeSelf)chain.upper.gameObject.SetActive(false);
+                if(chain.forearm.gameObject.activeSelf)chain.forearm.gameObject.SetActive(false);
+                if(chain.viewArm&&chain.viewArm.gameObject.activeSelf)chain.viewArm.gameObject.SetActive(false);
+                if(chain.najinArm&&chain.najinArm.gameObject.activeSelf)chain.najinArm.gameObject.SetActive(false);
+            }
+            Hide(left);Hide(right);Hide(femaleLeft);Hide(femaleRight);
+        }
         public float LoadingIndexError {get;private set;}
         public float LoadingThumbError {get;private set;}
         internal Chain CurrentLeft=>FemaleWeaponHands?femaleLeft:left;

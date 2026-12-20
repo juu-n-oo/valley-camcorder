@@ -128,9 +128,33 @@ sc.collection.objects.link(stop)
 for frame,key in [(1,(0,0,0)),(5,(2,.069,.18)),(10,(5,.162,.377)),(14,(5.6,.177,.385)),(21,(3.2,.115,.29)),(28,(.8,.03,.11)),(33,(0,0,0))]:
     stop.location=key
     stop.keyframe_insert(data_path="location",frame=frame)
+# The left fingertips pass the ridge on the rifle during the first push.
+# Model space lateral offset (metres), sampled with the non-looping start.
+release=bpy.data.objects.new("Rifle support hand - lateral clearance",None)
+sc.collection.objects.link(release)
+for frame,x in [(1,0),(4,0),(6,-.024),(7,-.034),(8,-.032),(10,-.012),(13,0),(33,0)]:
+    release.location.x=x
+    release.keyframe_insert(data_path="location",frame=frame)
+for fc in release.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+    for k in fc.keyframe_points:
+        k.handle_left_type=k.handle_right_type="AUTO_CLAMPED"
+# Independent corrections at the finger targets. X: rifle little,
+# Y: SMG thumb (toward wrist), Z: pistol palm (outer edge).
+fit=bpy.data.objects.new("Grip targets - little, thumb, ring",None)
+sc.collection.objects.link(fit)
+for frame,w in [(1,0),(4,0),(6,1),(8,1),(12,0),(33,0)]:
+    fit.location=(-.010*w,-.013*w,.011)
+    fit.keyframe_insert(data_path="location",frame=frame)
+for fc in fit.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
+    for k in fc.keyframe_points:
+        k.handle_left_type=k.handle_right_type="AUTO_CLAMPED"
+contact=[]
+support=[]
 impulse=[]
 for frame in range(1,34):
     sc.frame_set(frame)
+    contact.extend(round(v,6) for v in fit.location)
+    support.append(round(release.location.x,6))
     impulse.extend(round(v,6) for v in stop.location)
 carryPose=[]
 loaded=[]
@@ -147,6 +171,6 @@ for i in range(32):
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(impulse=impulse,samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(contact=contact,support=support,impulse=impulse,samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

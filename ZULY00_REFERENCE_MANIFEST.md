@@ -342,3 +342,8 @@ PPT posesMove.jpg의 정면·측면 연속 동작, 강나진 시트 및 ZULY00-2
 
 ## 가속과 제동, 하천 횡단
 PPT posesMove.jpg의 측면 달리기·양손 파지, 강나진 공식 시트의 제동 자세, 11e434b8 첨부 지시서의 이동 중 접촉 항목을 확인했다. [Animation Mentor의 상태 전환 예시 25쪽](https://content.animationmentor.com/pdfs/AnimationMentor_TipsTricks_EveryAnimator.pdf#page=25)과 [무게중심과 관성 설명](https://newsletters.animationmentor.com/newsletter/0110/feature_geek.html)을 참고했다. 기울기·회복 시간·감속도는 리그와 게임 속도에 맞춘 추정값이다. Blender 소스는 tools/unity/najin_gait22.py 및 _work/revision35/Momentum31.blend. 반복 할당은 [Unity 매뉴얼](https://docs.unity3d.com/ja/current/Manual/performance-reusable-code.html)을 참고했다.
+
+## 전투 이동 중 손끝과 소품 접촉
+PPT 이동 GIF에서 추출한 posesMove.jpg의 보조 손 위치와 11e434b8 지시서 30·31번을 기준으로 Blender GripTransition31.blend의 가속 초반 소총 보조 손 곡선을 조정했다. [Blender BVHTree](https://docs.blender.org/api/current/mathutils.bvhtree.html)로 최근접점, 광선과 삼각형 교차를 확인한다. [Unity 오브젝트 재사용](https://docs.unity3d.com/ja/current/Manual/performance-reusable-code.html)을 참고해 전투 소품 재생성을 줄였다. [셰이더 변형](https://docs.unity3d.com/kr/current/ScriptReference/ShaderVariantCollection.html)은 검토만 했다. 끊김의 원인으로 확정하지 않았다.
+
+[Unity Physics.RaycastNonAlloc](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Physics.RaycastNonAlloc.html)을 참고해 수영 자세의 캡슐을 지면에서 제외하고 버퍼 내 가장 가까운 지형을 찾는다. 결과 순서에 의존하지 않고 버퍼가 가득 차면 진행을 보류한다.

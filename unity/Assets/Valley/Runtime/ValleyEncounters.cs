@@ -91,6 +91,8 @@ namespace ValleyCamcorder
         internal int Swaps {get;private set;}
         internal Transform MatchProp=>matchProp;
         Transform matchProp;
+        // The three toy assemblies share this actor's wrist and lifetime.
+        readonly Transform[] carriedToys=new Transform[3];
         int item,remaining;
         Vector3 lastSeen;
         float memory,cooldown,alert,tagPhase,recoverProp;
@@ -120,14 +122,18 @@ namespace ValleyCamcorder
         {
             if(matchProp){
                 matchProp.gameObject.SetActive(false);
-                Destroy(matchProp.gameObject);
                 Swaps++;
             }
             item=id;remaining=4;
+            if(carriedToys[id]){
+                matchProp=carriedToys[id];
+                matchProp.gameObject.SetActive(true);
+                return;
+            }
             var assets=guide.Equipment.Assets;
             var model=assets.Data.gears[id];
             var pose=model.Motion("hip");
-            matchProp=Node(joints[14],"Valley match toy");
+            matchProp=carriedToys[id]=Node(joints[14],"Valley match toy");
             matchProp.localScale=Vector3.one*(id==1?.56f:.425f);
             for(int k=0;k<model.shell.Length;k++)
                 pose.At(0,5+k).Apply(assets.NewPart(model.shell[k],matchProp,"Toy shell",true));
@@ -191,9 +197,12 @@ namespace ValleyCamcorder
             foreach(float angle in stationary>.18f?EscapeAngles:AvoidanceAngles){
                 var direction=Quaternion.AngleAxis(angle,Vector3.up)*heading;
                 float lookahead=stationary>.18f?.31f:.65f;
-                if(!ClearStep(at,direction,lookahead,out var y)||!Landing(at,at+direction*lookahead,out _))continue;
-                var probe=at+direction*lookahead;probe.y=y;
-                if(!guide.world.Map.Walkable(probe)||guide.world.Map.InRange(probe)!=arena)continue;
+                // Landing samples the whole slope. A single end-point test rejects
+                // a continuous downhill grade as if it were a vertical drop.
+                if(!Landing(at,at+direction*lookahead,out _))continue;
+                // A long sweep along a rising bank can clear a low rock that
+                // still blocks this frame's horizontal body and foot probes.
+                if(!arena&&(!ClearStep(at,direction,.06f,out _)||!Passage(at,direction,.095f)))continue;
                 return direction*(Swimming?2.48f:State==MatchState.Refill?1.45f:memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
             }
             return Vector3.zero;
@@ -204,7 +213,7 @@ namespace ValleyCamcorder
         void MatchPose(float dt)
         {
             bool ready=!Swimming&&State!=MatchState.Interrupted;
-            matchProp.gameObject.SetActive(ready);
+            if(matchProp.gameObject.activeSelf!=ready)matchProp.gameObject.SetActive(ready);
             if(!ready)return;
             alert=Mathf.MoveTowards(alert,State==MatchState.Attack?1:0,dt*4);
             var target=guide.GameCentre;

@@ -178,11 +178,12 @@ namespace ValleyCamcorder
             floor=at.y;
             // This patrol stays on the practice lane. Probe torso clearance and
             // ground at the prospective foot position before taking each step.
-            if(Physics.SphereCast(at+Vector3.up*.74f,.26f,direction,out _,distance,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+            int count=Physics.SphereCastNonAlloc(at+Vector3.up*.74f,.26f,direction,sweep,distance,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(count==sweep.Length)return false;
+            for(int i=0;i<count;i++)if(sweep[i].collider!=patrolCollider)return false;
             if(SwimFloor(at,at+direction*distance,out floor))return true;
-            if(!Physics.Raycast(at+direction*distance+Vector3.up*.55f,Vector3.down,out var hit,1.12f,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.62f)return false;
+            if(!GroundBelow(at+direction*distance+Vector3.up*.55f,1.12f,out var hit)||hit.normal.y<.62f)return false;
             floor=hit.point.y;
             return Mathf.Abs(floor-at.y)<.35f;
         }
@@ -353,7 +354,7 @@ namespace ValleyCamcorder
                 if(gaze.sqrMagnitude>.001f)body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(gaze),dt*235);
             }
             var desired=Vector3.zero;
-            if(restClock==0 && offset.sqrMagnitude>.18f)
+            if(!armed&&restClock==0 && offset.sqrMagnitude>.18f)
                 foreach(var angle in AvoidanceAngles)
                 {
                     var direction=Quaternion.AngleAxis(angle,Vector3.up)*offset.normalized;
@@ -373,7 +374,8 @@ namespace ValleyCamcorder
                 &&(!armed||Passage(at,patrolVelocity.normalized,speed*dt+.035f)))
             {
                 at+=patrolVelocity*dt;
-                at.y=Mathf.MoveTowards(at.y,floor,dt*2.3f);
+                float vertical=armed&&!arena?Mathf.Max(2.3f,speed*1.12f):2.3f;
+                at.y=Mathf.MoveTowards(at.y,floor,dt*vertical);
                 body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,
                     Quaternion.LookRotation(patrolVelocity),dt*480));
             }
