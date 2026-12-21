@@ -22,7 +22,7 @@ namespace ValleyCamcorder
         public ValleyAudio sound;
         public GameObject toy;
         public ValleyTarget[] targets;
-        [Tooltip("Show the legacy full-body animation demonstration in the target range.")]
+        [Tooltip("Enable the animation fixture during character reviews.")]
         public bool animationTest;
         public LayerMask interactionMask = Physics.DefaultRaycastLayers;
         public string Prompt { get; private set; } = "";
@@ -56,11 +56,11 @@ namespace ValleyCamcorder
         CharacterController body;
         Gesture gesture;
         ValleyFixture focus, held, task, seated, placementSupport;
-        Vector3 setDown, setDownFrom, siteReturn, carryVelocity, standAt, moveVelocity, placementLocal;
+        Vector3 setDown, setDownFrom, carryVelocity, standAt, moveVelocity, placementLocal;
         Quaternion carryRotation, setDownTurn;
         Vector3 last;
         float carRamReadyUntil, carRamCooldown;
-        float pitch, yaw, vertical, stance=1.51f, moment, life, gait, siteYaw, sitePitch, swimDepth,
+        float pitch, yaw, vertical, stance=1.51f, moment, life, gait, swimDepth,
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
         bool used, toyDrawn=true, nearSupply, drawAfterPlacement, releaseUse,wasWet,throwLauncher;
@@ -307,27 +307,6 @@ namespace ValleyCamcorder
             Move(dt,input);
             Stamp(7);
             if(Health<=0) return;
-            if(input.range && gesture==Gesture.Idle && !seated && !Swimming && body.isGrounded && !Equipment.Busy)
-            {
-                Equipment.Cancel();
-                Equipment.ClearProjectiles();
-                Resupply.Cancel();
-                if(InRange)
-                {
-                    Warp(siteReturn,siteYaw,sitePitch);
-                    SetAnimationDemo(false);
-                }
-                else
-                {
-                    siteReturn=transform.position; siteYaw=yaw; sitePitch=pitch;
-                    foreach(var target in targets)target.ResetMark();
-                    Warp(ValleyManifest.Point(world.Map.rangeSpawn),0,2.4f);
-                    SetAnimationDemo(true,!animationTest);
-                    rangeStart=life;
-                    rangeEnd=0;
-                }
-            }
-            if(InRange && rangeEnd==0 && MarkedCount==targets.Length) rangeEnd=life-rangeStart;
             if(life>=placeCheck)
             {
                 Location=Facilities.PlaceName(transform.position,Underwater,Swimming,wasWet);
@@ -686,7 +665,7 @@ namespace ValleyCamcorder
         }
 
         internal void FireDamage(int points) => Damage(points);
-        [Header("Practice mascots")]
+        [Header("NPCs and animation reviews")]
         [Range(1,4)] public int practicePopulation=2;
         [Min(.2f)] public float practiceRespawnSeconds=5f;
         [Min(.2f)] public float practiceRagdollSeconds=4f;
@@ -698,7 +677,7 @@ namespace ValleyCamcorder
         bool FindPracticeFloor(int slot,bool replacement,out Vector3 floor)
         {
             floor=default;
-            var centre=ValleyManifest.Point(world.Map.rangeSpawn);
+            var centre=ValleyManifest.Point(world.Map.spawn);
             for(int i=0;i<12;i++)
             {
                 var probe=centre+new Vector3((slot%2==0?-1:1)*(3.5f+i%3*2),
@@ -707,7 +686,7 @@ namespace ValleyCamcorder
                     QueryTriggerInteraction.Ignore)||hit.normal.y<.9f||Mathf.Abs(hit.point.y-centre.y)>.19f)continue;
                 var at=hit.point;
                 var offset=at-transform.position;
-                if(!world.Map.InRange(at)||offset.sqrMagnitude<16 ||
+                if(!world.Map.Walkable(at)||offset.sqrMagnitude<16 ||
                     Physics.CheckCapsule(at+Vector3.up*.39f,at+Vector3.up*1.77f,.36f,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 if(replacement && offset.sqrMagnitude<144 && Vector3.Dot(view.transform.forward,offset.normalized)>.68f)continue;

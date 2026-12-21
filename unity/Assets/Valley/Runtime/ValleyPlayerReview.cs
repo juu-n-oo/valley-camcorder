@@ -61,7 +61,7 @@ namespace ValleyCamcorder
    if(!Require(bike.SirenIndex==index,"An extra H press cannot interrupt the recording"))yield break;
    player.Step(.02f,default);yield return new WaitForSeconds(bike.sirens[index].length+.20f);
    if(!Require(!bike.SirenPlaying&&bike.beacon.intensity==0,"The full recording ends once and the lamp stops"))yield break;
-   var road=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;
+   var road=ValleyManifest.Point(player.world.Map.spawn)+Vector3.right*3+Vector3.up*.04f;
    yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up});var normal=Mathf.Abs(bike.Speed);
    yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up,run=true});var sprint=Mathf.Abs(bike.Speed);
    File.WriteAllText(Path.Combine(folder,"acceleration.txt"),"W="+normal+" Shift W="+sprint);

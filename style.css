@@ -245,22 +245,6 @@ kbd { display: inline-block; border: 1px solid #9e9cf4; background: var(--deep-b
 }
 .location { display: flex; gap: .52em; left: var(--inset); }
 .pause-hint { right: var(--inset); }
-.practice-hint {
-  position: absolute;
-  top: calc(5% + 4.95 * var(--osd-size));
-  right: var(--inset);
-  font-size: var(--osd-size);
-}
-.practice-hud {
-  position: absolute;
-  top: 5%;
-  left: 50%;
-  translate: -50% 0;
-  padding: .50em .65em;
-  font-size: var(--osd-size);
-  white-space: nowrap;
-}
-.practice-hud .status-row { gap: 1.1em; margin-top: .21em; color: var(--yellow); }
 .caption, .interaction {
   z-index: 3;
   position: absolute;

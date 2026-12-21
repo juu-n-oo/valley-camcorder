@@ -34,15 +34,9 @@
   const supplyStatus = document.querySelector("#resupply-status");
   const supplyPercent = document.querySelector("#resupply-percent");
   const supplyMeter = document.querySelector("#resupply-meter");
-  const practiceHud = document.querySelector("#practice-hud");
-  const practiceHint = document.querySelector("#practice-hint");
-  const practiceTitle = document.querySelector("#practice-title");
-  const practiceScore = document.querySelector("#practice-score");
-  const practiceTime = document.querySelector("#practice-time");
-  const { launcher, rifle, spiral, world: terrain, props, camp, practice, lodging, utilities, fire } = Valley;
+  const { launcher, rifle, spiral, world: terrain, props, camp, lodging, utilities, fire } = Valley;
   const {Hands,translation}=Valley.firstPerson;
   const hands=new Hands();
-  const animationTest=new URLSearchParams(window.globalThis.location.search).get("animation-test")==="1";
   while(carSlots.children.length<spiral.carCount) carSlots.append(document.createElement("i"));
   const slots=[...carSlots.children];
   const { weir } = Valley.roadLayout;
@@ -1295,8 +1289,6 @@
   let motorPress = 0;
   let supply = null;
   let doorHold = null, burnerHold = null;
-  let practiceRound = null;
-  let animationDemo = null;
   const resolutionScales=[1,.89,.78,.68,.58];
   let frameAt=0, resolutionLevel=0, performanceSeconds=0, slowFrames=0, measuredFrames=0, recoverySeconds=0;
 
@@ -1331,7 +1323,7 @@
   }
 
   function nearSupply() {
-    const bag=practiceRound ? practice.supply : map.supplyBag;
+    const bag=map.supplyBag;
     return player.grounded && !player.swim.active && Math.abs(player.feet-bag.y)<.65
       && Math.hypot(player.x-bag.x,player.z-bag.z)<=supplyRange;
   }
@@ -1502,54 +1494,6 @@
     stage.dataset.aim="false";
     syncMotor();
     inventory();
-  }
-
-  function updatePracticeHud() {
-    if(!practiceRound) return;
-    const total=map.road.practice.targets.length;
-    const seconds=Math.floor((practiceRound.finished??elapsed)-practiceRound.started);
-    if(practiceRound.displaySecond===seconds && practiceRound.displayHits===practiceRound.hits) return;
-    practiceRound.displaySecond=seconds;
-    practiceRound.displayHits=practiceRound.hits;
-    practiceTitle.textContent=practiceRound.finished===null ? "TARGET RANGE" : "RANGE COMPLETE";
-    practiceScore.textContent=`${pad(practiceRound.hits)} / ${pad(total)}`;
-    practiceTime.textContent=`${pad(Math.floor(seconds/60))}:${pad(seconds%60)}`;
-  }
-
-  function togglePractice() {
-    if(!player.grounded || player.wet || player.swim.active || player.seat || player.carried) {
-      show("USE F ON DRY LAND WITH EMPTY HANDS");
-      return;
-    }
-    if(refill || cycle || handToss || pendingDraw || hands.busy || motor?.switching) return;
-    const destination=practiceRound?.returnTo??practice.spawn;
-    if(practiceRound) practiceRound=null;
-    else {
-      const {x,z,yaw,pitch,feet}=player;
-      practiceRound={returnTo:{x,z,yaw,pitch,feet},started:elapsed,finished:null,hits:0,displaySecond:-1,displayHits:-1};
-      for(const target of map.road.practice.targets) target.hitAt=null;
-      if(animationTest && !animationDemo) {
-        animationDemo=Valley.characterFixture.demo(renderer,practice.spawn,({at,speed,surface,side,stepBank})=>{
-          const distance=Math.hypot(at[0]-player.x,at[2]-player.z);
-          if(distance<12) audio.step(surface,speed>=2.3,.45*(1-smooth(2,12,distance)),side ? 1 : -1,0,stepBank);
-        });
-      }
-    }
-    for(let i=shots.length-1;i>=0;i--) {
-      if(practice.inScene(shots[i].pos[0],shots[i].pos[2])) shots.splice(i,1);
-    }
-    const bed=terrain.height(destination.x,destination.z);
-    const floor=terrain.solidHeight(map,destination.x,destination.z,bed,(destination.feet??bed)+.24);
-    Object.assign(player,{...destination,feet:floor,ground:floor,viewBase:floor,eyeHeight:postures.standing.height,
-      vx:0,vy:0,vz:0,grounded:true,wet:false,prone:false,swim:freshSwim()});
-    keys.clear();
-    stopSupply();
-    stopLauncher();
-    hands.reset();
-    aimAmount=pace=stepDistance=wakeDistance=swayX=swayY=0;
-    practiceHud.hidden=!practiceRound;
-    practiceHint.textContent=practiceRound ? "VALLEY" : "TARGET RANGE";
-    updatePracticeHud();
   }
 
   function letGo(prop) {
@@ -1890,9 +1834,6 @@
     const swim=player.swim;
     if(inspection && !heldKeys.has(e.code) && !(e.code==="KeyZ" && swim.active)) {
       e.preventDefault();
-    } else if(e.code==="KeyF") {
-      e.preventDefault();
-      if(!e.repeat) togglePractice();
     } else if (heldKeys.has(e.code)) {
       keys.add(e.code);
       e.preventDefault();
@@ -1931,7 +1872,7 @@
       if(pendingDraw || (equipped===rifleGear && refill)) return;
       if(nearSupply()) {
         const startedAt=performance.now();
-        const recorded=audio.playSupplyRecording(practiceRound ? "crate" : "duffel");
+        const recorded=audio.playSupplyRecording("duffel");
         supply={time:0,startedAt,recorded};
         if(!recorded) audio.rummageBag(true);
         supplyStatus.textContent="RESUPPLYING";
@@ -2854,9 +2795,6 @@
       seat:null,exit:null,carried:null,ownsLauncher:true,holstered:false});
     death=null;
     knockdown=null;
-    practiceRound=null;
-    practiceHud.hidden=true;
-    practiceHint.textContent="TARGET RANGE";
     delete stage.dataset.life;
     keys.clear();
     pace=phase=stepDistance=wakeDistance=brushDistance=nextBrushAt=0;
@@ -2996,9 +2934,6 @@
     if(bicycle && Math.min(Math.hypot(from[0]-bicycle.sim.x,from[2]-bicycle.sim.z),Math.hypot(to[0]-bicycle.sim.x,to[2]-bicycle.sim.z))<2.2){
       const bikeHit=bicycle.trace(from,to);
       if(bikeHit && bikeHit.fraction<(hit?.fraction??1))hit={...bikeHit,type:"bicycle"};
-    }
-    if(practiceRound && practice.inScene(from[0],from[2])) {
-      return practice.trace(map.road.practice,from,to,hit?.fraction??1,sceneTime) || hit;
     }
     return hit;
   }
@@ -3376,21 +3311,6 @@
       shot.velocity=times(minus(shot.velocity,times(normal,2*Math.min(0,approach))),.31);
       shot.spin=[4,-5,3];return;
     }
-    if(type==="practice") {
-      hit.target.hitAt=sceneTime;
-      practiceRound.hits++;
-      const complete=practiceRound.hits===map.road.practice.targets.length;
-      if(complete) {
-        practiceRound.finished=elapsed;
-      }
-      audio.target(practiceRound.hits,complete);
-      updatePracticeHud();
-      shot.pos=plus(at,times(normal,.045));
-      shot.velocity=times(minus(shot.velocity,times(normal,2*Math.min(0,approach))),.30);
-      shot.spin=[4.1,-3.4,2.9];
-      return;
-    }
-
     if(type==="tank") {
       const tank=hit.fixture, site=tank.service;
       shot.tanks??=new Set();
@@ -3705,7 +3625,6 @@
     updateInterior(dt);
     audio.waterfall(player.x,player.z);
     updateSupply();
-    practice.updateSupplyCrate(map.road.practice,dt,Boolean(practiceRound && supply && supply.time<supplyDuration));
     props.tick(map,dt,sceneTime,packRipples(),ripple,throwImpact);
     if(death) updateDeath(dt,aspect);
     else {
@@ -3729,9 +3648,7 @@
     fire.update(map,fires,sceneTime,collapseTimber);
     updateDiscarded(dt);
     updateParticles(dt);
-    if(practiceRound) animationDemo?.update(dt);
     updateClock();
-    updatePracticeHud();
     if(captionUntil<=elapsed && caption.textContent) caption.textContent="";
   }
 
@@ -3778,7 +3695,6 @@
       else inWorld.push({mesh:toy.cars[s.index],matrix});
     }
     if(bicycle)inWorld.push(...bicycle.draw());
-    if(practiceRound) inWorld.push(...practice.view(map.road.practice,sceneTime));
     for(const gear of launchers) {
       if(gear.prop.picked) continue;
       const distance=gear===spiralGear ? Math.hypot(gear.prop.x-player.x,gear.prop.y-player.feet,gear.prop.z-player.z) : 0;
@@ -3889,7 +3805,7 @@
         }
         const bodyParts=(avatar?.render(player,bicycle,knockdown)||[]).concat(worldHeld);
     renderer.frame(cam,sceneTime,map,inWorld,held,new Float32Array(cloud),packRipples(),glass,
-      utilities.visuals(bursts,fires,sceneTime,cam),interactionParts,bodyParts.concat(practiceRound ? animationDemo?.render()??[] : []));
+      utilities.visuals(bursts,fires,sceneTime,cam),interactionParts,bodyParts);
     requestAnimationFrame(frame);
   }
 

@@ -101,7 +101,7 @@ namespace ValleyCamcorder
             {Fail("A live mini-car did not splash and sink in the river");yield break;}
             player.Equipment.ClearProjectiles();
 
-            var range=ValleyManifest.Point(map.rangeSpawn);
+            var range=ValleyManifest.Point(map.spawn);
             player.Warp(range,0,38);
             var cup=FindObjectsByType<ValleyFixture>().First(item=>item.kind=="cup");
             cup.transform.position=range+new Vector3(.05f,.69f,.78f);
@@ -178,9 +178,6 @@ namespace ValleyCamcorder
                 Capture(player.view,"car-"+label+"-after.png");
                 Destroy(shot);
             }
-            player.targets[0].Mark();
-            if(player.MarkedCount!=1) { Fail("Mini-car range scoring failed"); yield break; }
-
             player.enabled=false;
             string controlsError;
             try { controlsError=CheckControls(player); }
@@ -188,10 +185,6 @@ namespace ValleyCamcorder
             player.enabled=true;
             if(controlsError!=null) {Fail(controlsError);yield break;}
 
-            var target=player.targets[0];
-            target.ResetMark();
-            var center=target.transform.position;
-            LookFrom(player,center-Vector3.forward*4.4f,center+Vector3.up*.03f);
             player.Step(1/60f,new ValleyPlayer.Controls {slot=1});
             var live=player.Equipment;
             var timeout=Time.realtimeSinceStartup+5;
@@ -203,15 +196,6 @@ namespace ValleyCamcorder
             while(live.Shots==previous && Time.realtimeSinceStartup<timeout) yield return null;
             if(live.Shots==previous) {Fail("The live rifle cycle did not release a projectile");yield break;}
             yield return new WaitForSeconds(.47f);
-            if(!target.Marked)
-            {
-                var camera=player.view.transform;
-                Physics.Raycast(camera.position,camera.forward,out var hit,10,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-                Fail($"A live Unity rifle projectile missed. Muzzle {live.LastMuzzle}, heading {live.LastLaunch}, disc {target.transform.position}, view {camera.position} {camera.forward}, sight hit {hit.collider?.name}");
-                yield break;
-            }
-            if(player.sound.LastCue!="target-mark" || !target.name.Contains("Target"))
-            {Fail("The scored target did not emit its original confirmation");yield break;}
             var demo=player.SetAnimationDemo(true);
             var idle=demo.Position;
             demo.Present(132);
@@ -345,7 +329,7 @@ namespace ValleyCamcorder
             Advance(player,.28f);
             if(gear.Selected!=2 || gear.Ammo!=5 || !gear.Visible) return "Pistol not available after spawning";
             player.Step(1/60f,new ValleyPlayer.Controls {range=true});
-            if(!player.InRange || player.MarkedCount!=0) return "F did not start a fresh range round";
+            if(player.InRange || Vector3.Distance(player.transform.position,origin)>.35f) return "F changed maps";
             Advance(player,.28f);
             if(FindObjectsByType<MeshRenderer>().Any(item=>item.name=="Mini-car being loaded"))
                 return "A spare loading mesh was visible on the pistol";
@@ -443,26 +427,6 @@ namespace ValleyCamcorder
             Advance(player,3.25f);
             if(gear.Ammo!=20 || gear.Total!=59 || gear.Discarded!=1) return "Partial SMG cartridge was not saved";
 
-            var crate=player.Resupply.RangeCrate;
-            player.Warp(crate+Vector3.right*1.26f,-90,31);
-            Advance(player,.32f);
-            player.Step(1/60f,new ValleyPlayer.Controls {reload=true,reloadHeld=true});
-            Advance(player,.165f,new ValleyPlayer.Controls {reloadHeld=true});
-            var flaps=GameObject.Find("Target range carton flaps").transform;
-            if(flaps.GetChild(0).TransformDirection(Vector3.back).y<.3f)
-                return "The carton flaps rotated through the box instead of lifting outward";
-            Advance(player,.59f,new ValleyPlayer.Controls {reloadHeld=true});
-            if(player.Resupply.CrateOpen<.95f || player.sound.SearchBank!="crate")
-                return "Range carton did not open or play its recording";
-            Capture(player.view,"valley-range-resupply.png");
-            Advance(player,.53f);
-            if(player.Resupply.CrateOpen>.02f || gear.Total!=55) return "Cancelled resupply changed inventory or left the carton open";
-            player.Step(1/60f,new ValleyPlayer.Controls {reload=true,reloadHeld=true});
-            Advance(player,2.62f,new ValleyPlayer.Controls {reloadHeld=true});
-            if(gear.Total!=95 || player.Resupply.Busy) return "Holding R did not add two magazines after 2.4 seconds";
-            Advance(player,.5f);
-            player.Step(1/60f,new ValleyPlayer.Controls {range=true});
-            if(player.InRange || Vector3.Distance(player.transform.position,origin)>.35f) return "F did not return to the valley";
             player.Step(1/60f,new ValleyPlayer.Controls {z=true});
             Advance(player,.30f);
             if(!player.Prone || player.view.transform.localPosition.y>.69f) return "Z did not toggle prone on dry land";

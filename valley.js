@@ -52,7 +52,6 @@
   }
 
   function height(x,z) {
-    if(Valley.practice.inScene(x,z)) return Valley.practice.height(x,z);
     const s=shore(x,z),station=waterStation(x,z);
     let ground=naturalHeight(x,z,s);
     if(station<weir.crest) ground+=waterLevel(x,z)*(1-smooth(-.2,1.55,s));
@@ -766,8 +765,7 @@
     if(Math.abs(woodTop(world,x,z)-feet)<.044) return {kind:"wood",stepBank:"outdoorWood"};
     const floor=Valley.roadview.floor(world.road,x,z,feet+.041);
     if(Math.abs(floor.top-feet)<.041) return floor;
-    if(Valley.practice.paved(x,z) || feet>height(x,z)+.030) return {kind:"rock",stepBank:"outdoorStone"};
-    if(Valley.practice.contains(x,z)) return {kind:"sand",stepBank:"dirtLeaf"};
+    if(feet>height(x,z)+.030) return {kind:"rock",stepBank:"outdoorStone"};
     const {routes,links}=world.road.layout;
     for(const route of routes) {
       if((route.closest(x,z)?.distance??Infinity)<route.half) {

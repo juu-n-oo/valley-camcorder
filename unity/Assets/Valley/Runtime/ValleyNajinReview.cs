@@ -222,7 +222,7 @@ namespace ValleyCamcorder
    }
    float spawnExtent=body.FarthestVisibleVertex();
    Require(spawnExtent>0 && spawnExtent<3,"Najin body remains inside its local envelope at level spawn: "+spawnExtent);
-   var spawn=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.up*.05f;
+   var spawn=ValleyManifest.Point(player.world.Map.spawn)+Vector3.up*.05f;
    player.Warp(spawn,0,0);yield return Frames(12,default);
    player.Step(.02f,new ValleyPlayer.Controls{hand=true});yield return Frames(35,default);
    player.Warp(spawn,0,86);yield return Frames(4,default);Capture("01-standing-look-down");

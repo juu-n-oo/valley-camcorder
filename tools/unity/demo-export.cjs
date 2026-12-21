@@ -8,7 +8,7 @@ const meshBundle=require("./mesh-bundle.cjs");
 const root=path.resolve(__dirname,"../..");
 const destination=process.argv[2] || path.join(root,"unity/Assets/Valley/Resources/ValleyDemo");
 const context=vm.createContext({atob});
-for(const file of ["render.js","animation.js","character.js","practice.js","character-fixture.js"])
+for(const file of ["render.js","animation.js","character.js","character-fixture.js"])
   vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),context,{filename:file});
 const V=vm.runInContext("Valley",context);
 const A=V.animation;
@@ -25,7 +25,7 @@ const bones=skeleton.bones.map(({name,parent},i)=>({name,parent,rest:reflected(s
 const events=[];
 let frame=0;
 let cargo;
-const demo=V.characterFixture.demo(renderer,V.practice.spawn,event=>{
+const demo=V.characterFixture.demo(renderer,{x:0,z:0,yaw:0,pitch:0},event=>{
   if(event.at && event.name==="footstep")
     events.push({frame,run:event.speed>=2.3,bank:event.stepBank??"dirtLeaf",at:[event.at[0],event.at[1],-event.at[2]]});
 });

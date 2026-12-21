@@ -394,56 +394,6 @@ namespace ValleyCamcorder
             view.enabled=false;
             if(!Assert(CaptureEnvironment(player,forest),"The ground camera renders the replacement canopy LOD"))yield break;
             yield return CheckGuestRoutes(player);
-            player.Step(.02f,new ValleyPlayer.Controls{range=true});
-            if(!Assert(player.InRange,"Normal practice entrance"))yield break;
-            var bear=player.attendants[0];
-            var bunny=player.attendants[1];
-            if(!Assert(bear && bunny && !bear.Rabbit && bunny.Rabbit && bear.CostumeParts==15 &&
-                bunny.CostumeParts==15 && bear.Health==100 && bunny.Health==100,
-                "Both directory mascots loaded on articulated rigs"))yield break;
-            var savedEye=player.view.transform.position;
-            var savedLook=player.view.transform.rotation;
-            void Portrait(ValleyCharacterDemo model,string file,float angle,float distance,float elevation)
-            {
-                var centre=model.Position+Vector3.up*elevation;
-                var arm=Quaternion.AngleAxis(angle,Vector3.up)*model.Figure.forward;
-                player.view.transform.SetPositionAndRotation(centre+arm*distance,Quaternion.LookRotation(-arm));
-                Capture(player.view,file+".png");
-            }
-            Portrait(bear,"58-bear",0,2.15f,1.03f);
-            Portrait(bunny,"59-rabbit",0,2.15f,1.03f);
-            Portrait(bear,"60-profile",87,2.15f,1.03f);
-            Portrait(bunny,"61-back",180,2.15f,1.03f);
-            Portrait(bear,"62-print",-22,1.13f,1.46f);
-            player.view.transform.SetPositionAndRotation(savedEye,savedLook);
-            var startBear=bear.Position;
-            player.Warp(startBear+Vector3.forward*3.4f,180);
-            Physics.SyncTransforms();
-            for(int frame=0;frame<80&&!bear.Running;frame++)
-            {
-                bear.AdvancePatrol(.02f);
-                Physics.SyncTransforms();
-            }
-            if(!Assert(bear.Running,$"Approaching player blends into running cycle {startBear} to {bear.Position} near {player.transform.position}"))yield break;
-            Portrait(bear,"63-run",63,2.45f,1.02f);
-            player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),0);
-            for(int frame=0;frame<55 && Vector3.Distance(startBear,bear.Position)<.19f;frame++)yield return null;
-            if(!Assert(Vector3.Distance(startBear,bear.Position)>.13f,"Mascot walks on the lane"))yield break;
-            bear.ReactToImpact(bear.Pelvis.position,Vector3.right,7);
-            if(!Assert(!bear.Fallen&&bear.Health<100&&bear.ImpactBlend>0,"Mascot flinch and partial health"))yield break;
-            bear.ReactToImpact(bear.Pelvis.position,Vector3.right,19);
-            if(!Assert(bear.Fallen&&bear.Health==0,"Mascot ragdoll handoff"))yield break;
-            player.AdvanceAttendants(player.practiceRagdollSeconds+.1f);
-            if(!Assert(!player.attendants[0] && player.attendants[1]==bunny,"Only fallen slot cleared"))yield break;
-            yield return null;
-            player.AdvanceAttendants(player.practiceRespawnSeconds+.1f);
-            if(!Assert(player.attendants[0] && player.attendants[0].Health==100 &&
-                player.world.Map.InRange(player.attendants[0].Position) && player.attendants[1]==bunny,
-                "Replacement grounded and population restored"))yield break;
-            for(int frame=0;frame<8 && player.InRange;frame++)
-                player.Step(.02f,new ValleyPlayer.Controls{range=true});
-            if(!Assert(!player.InRange&&!player.attendants[0]&&!player.attendants[1],
-                "Leaving practice clears both slots"))yield break;
             var paving=player.world.GetComponent<ValleyPavingEdges>();
             if(!Assert(paving&&paving.RebuiltTiles>0&&paving.RebuiltEntrances>0,
                 $"Paving active on {paving?.RebuiltTiles} tiles including {paving?.RebuiltEntrances} entrances"))yield break;
@@ -969,35 +919,6 @@ namespace ValleyCamcorder
                     camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focusAt-eye));
                     Capture(camera,file+".png");
                 }
-                var woods=player.world.GetComponentInChildren<ValleyForest>().PracticeWoods;
-                var practiceFloor=new ValleyGroundSurface();
-                foreach(var tile in player.world.transform.Find("Terrain").GetComponentsInChildren<MeshFilter>())
-                    if(tile.GetComponent<MeshRenderer>().bounds.max.x>1200)practiceFloor.Add(tile);
-                int seatedTrees=0;
-                foreach(var stem in woods)
-                {
-                    var rootPoint=new Vector3(stem.x,stem.y,-stem.z);
-                    if(!player.world.Map.InRange(rootPoint) && practiceFloor.Sample(rootPoint,out var floorY)
-                        && Mathf.Abs(floorY-stem.y)<.025f)seatedTrees++;
-                }
-                if(!Assert(woods.Length>600 && seatedTrees==woods.Length,
-                    $"Practice woodland outside clearing and grounded {seatedTrees}/{woods.Length}"))return false;
-                int originalTrees=0,groundedOriginals=0;
-                foreach(var stem in player.world.Map.forestTrees)
-                {
-                    if(Mathf.Abs(stem.x-1320)>84 || Mathf.Abs(stem.z-128)>84)continue;
-                    originalTrees++;
-                    var baseAt=new Vector3(stem.x,stem.y,-stem.z);
-                    if(practiceFloor.Sample(baseAt,out var baseY) && Mathf.Abs(baseY-stem.y)<.0251f)
-                        groundedOriginals++;
-                }
-                if(!Assert(originalTrees>0 && groundedOriginals==originalTrees,
-                    $"Existing practice trees grounded {groundedOriginals}/{originalTrees}"))return false;
-                SiteView("56-woods",new Vector3(1320,5.76f,-150),new Vector3(1337,9,-100));
-                SiteView("57-woods",new Vector3(1349,5.76f,-133),new Vector3(1375,11,-140));
-                int visiblePractice=player.world.GetComponentInChildren<ValleyForest>().VisiblePracticeTrees;
-                if(!Assert(visiblePractice>0 && visiblePractice<=woods.Length+originalTrees,
-                    $"Clearing uses its own tree instances {visiblePractice}"))return false;
                 SiteView("47-road",new Vector3(-65,125,-155),new Vector3(-65,0,-155.1f));
                 SiteView("48-fields",new Vector3(-74,67,-96),new Vector3(-74,0,-96.1f));
                 SiteView("49-pool",new Vector3(-6,56,39),new Vector3(-6,0,38.9f));

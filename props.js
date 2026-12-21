@@ -31,7 +31,7 @@
       [.69,.24],[.28,.54],[.04,.83],[-.25,.38],[-.75,.20]]
   ];
   const {bounds:limits,within:valid}=Valley.roadLayout;
-  const boundsAt=(x,z)=>Valley.practice.inScene(x,z) ? Valley.practice.bounds : limits;
+  const boundsAt=(x,z)=>limits;
   const center = p => [p.x,p.y,p.z];
   const limpTube = prop => prop.kind==="tube" && prop.air<.34;
   const canSit = prop => (prop.kind==="chair" || prop.kind==="cushion") && !prop.tipped;

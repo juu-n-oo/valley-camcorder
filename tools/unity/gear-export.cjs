@@ -9,10 +9,10 @@ const root = path.resolve(__dirname, "../..");
 const output = process.argv[2] || path.join(root, "unity/Assets/Valley/Resources/ValleyGear");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const context = vm.createContext({atob});
-for (const file of ["render.js", "blender-models.js", "yunmi-models.js", "marble-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "marbles.js", "spiral.js", "practice.js"])
+for (const file of ["render.js", "blender-models.js", "yunmi-models.js", "marble-models.js", "blender-assets.js", "weapon-hands.js", "launcher.js", "rifle.js", "marbles.js", "spiral.js"])
   vm.runInContext(read(file), context, {filename: file});
 const V = vm.runInContext("Valley", context);
-const {launcher, rifle, spiral, practice, transform, multiply, point} = V;
+const {launcher, rifle, spiral, transform, multiply, point} = V;
 const identity = transform([0,0,0]);
 const motionless = {slide:0,lift:0,twist:0};
 const stillWater = {amount:0,power:0,phase:0};
@@ -177,7 +177,7 @@ const gears = [
 
 const {meshes:asset} = V.blenderAssets;
 const crate = {
-  at:axisPoint([practice.supply.x,practice.supply.y,practice.supply.z]),
+  at:axisPoint([0,0,0]),
   sides:[-1,1,-1,1].map((side,i)=>{
     const outer=i<2;
     const name=outer?"carton_flap_outer":"carton_flap_inner";

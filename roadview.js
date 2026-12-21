@@ -596,10 +596,8 @@
     }
     Valley.vehicles.build(interior,layout.parkedCars,signs,height);
     Valley.starex.build(interior,layout.parkedVans,signs,height);
-    const practice=Valley.practice.build(renderer,{area,material,boundedMesh,boulder,stoneColliders,trees,stairs});
-    solid.push(practice.landscape);
     renderer.roadLabels=signs.texture(renderer);
-    return {finishes,solid,glass,cells,layout,practice,interior,services,routeStepBanks};
+    return {finishes,solid,glass,cells,layout,interior,services,routeStepBanks};
   }
 
   function walkable(road,x,z,feet,rise,clearance) {
@@ -685,7 +683,6 @@
       if(level>=0 && level<b.storeys && Math.abs(u)<b.w/2-.12 && Math.abs(v)<b.d/2-.12
         && Math.abs(feet-b.y-level*storeyHeight)<.46) return b.name+(b.storeys>1 ? ` ${level+1}F` : "");
     }
-    if(Valley.practice.contains(x,z)) return "TARGET RANGE";
     const {main,bridge,lowerBridge,approach,foot,beyond,templeRoad,crossTrail}=road.layout;
     for(const span of [bridge,lowerBridge]) {
       const [u,v]=local(span,x,z);

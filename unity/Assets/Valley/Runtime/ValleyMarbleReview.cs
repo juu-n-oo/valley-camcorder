@@ -192,7 +192,7 @@ namespace ValleyCamcorder
    player.GetComponent<ValleyYunmi>().ThirdPerson=true;
    var najin=FindAnyObjectByType<ValleyNajin>();
    najin.ReviewStepSeconds=.02f;
-   var road=ValleyManifest.Point(player.world.Map.rangeSpawn);
+   var road=ValleyManifest.Point(player.world.Map.spawn);
    var gear=player.Equipment;
    if(Environment.GetCommandLineArgs().Contains("--measure-pace")){
     var rows=new List<string>{"mode,tick,x,z,phase,step,spread,leftSlip,rightSlip,leftReach,rightReach,armLength"};
@@ -571,7 +571,7 @@ namespace ValleyCamcorder
    player.ResetTraverse();player.valleyPopulation=0;
    player.GetComponent<ValleyYunmi>().ThirdPerson=true;
    var najin=FindAnyObjectByType<ValleyNajin>();najin.ReviewStepSeconds=.02f;
-   player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),180,0);
+   player.Warp(ValleyManifest.Point(player.world.Map.spawn),180,0);
    var gear=player.Equipment;
    var rows=new List<string>{"slot,tick,from,to,action,ammo,side"};
    int tick=0;
@@ -622,6 +622,13 @@ namespace ValleyCamcorder
   IEnumerator FieldReview(){
    player.ResetTraverse();
    player.Warp(new Vector3(-90.658f,9.148f,21.001f),90);
+   var beforeRide=player.transform.position;
+   player.Step(.02f,new ValleyPlayer.Controls{range=true});
+   if(!Require(Vector3.Distance(beforeRide,player.transform.position)<.4f&&
+      !player.world.Map.Walkable(new Vector3(1320,4.16f,-150.5f))&&
+      !FindAnyObjectByType<ValleyTarget>()&&!GameObject.Find("Target range carton flaps"),
+      "F keeps field position and no range geometry is active"))yield break;
+   Debug.Log("FIELD valley only");
    player.valleyPopulation=6;
    player.BeginCrowd();
    player.Encounters(.02f);
@@ -1126,17 +1133,6 @@ namespace ValleyCamcorder
    if(!Require(chaseFrames>4&&refillFrames>6,$"Patrol poses chase {chaseFrames} refill {refillFrames}"))yield break;
    bool respawned=player.Health==100&&rewind;
    if(respawned){
-    player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),0);
-    var partner=player.SetAnimationDemo(true,true);
-    for(int i=0;i<100;i++){
-     player.Encounters(.02f);player.Step(.02f,default);
-     yield return new WaitForFixedUpdate();
-    }
-    if(!Require(partner&&partner.MatchProp&&player.rivals.All(n=>!n)&&player.attendants.Any(n=>n&&n.Rabbit&&n.MatchProp),"Practice pair active and main valley cleared"))yield break;
-    Capture("range.png");
-    player.SetAnimationDemo(false);
-    player.Equipment.ClearProjectiles();
-    player.RespawnAt(ValleyManifest.Point(player.world.Map.rangeSpawn),0,0);
     var avatar=player.GetComponent<ValleyYunmi>();
     avatar.ThirdPerson=true;
     Time.timeScale=1;
@@ -1263,7 +1259,7 @@ namespace ValleyCamcorder
    if(Environment.GetCommandLineArgs().Contains("--valley-crowd-review")){yield return CrowdReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-group-review")){yield return GroupReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-match-review")){yield return MatchReview();yield break;}
-   var road=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(road,180,0);
+   var road=ValleyManifest.Point(player.world.Map.spawn);player.Warp(road,180,0);
    player.Step(.02f,new ValleyPlayer.Controls{slot=3});yield return Frames(95,default);
    var gear=player.Equipment;
    if(!Require(gear.Selected==3&&gear.AmmoKind=="marble"&&gear.Ammo==20&&gear.Total==60,"SMG starts with three fully filled twenty-marble magazines"))yield break;

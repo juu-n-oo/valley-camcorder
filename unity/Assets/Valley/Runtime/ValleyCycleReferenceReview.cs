@@ -90,7 +90,7 @@ namespace ValleyCamcorder
    Physics.SyncTransforms();player.Step(.02f,new ValleyPlayer.Controls{range=true});
    if(!Require(player.Bicycle==bike&&!bike.Dismounting,"Blocked landing spaces reject the exit"))yield break;
    foreach(var block in blocks)Destroy(block);yield return null;
-   var road=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;
+   var road=ValleyManifest.Point(player.world.Map.spawn)+Vector3.right*3+Vector3.up*.04f;
    bike.StopControls();bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
    var q=Quaternion.Euler(0,180,0);bike.transform.SetPositionAndRotation(road,q);bike.Body.position=road;bike.Body.rotation=q;Physics.SyncTransforms();
    yield return Frames(50,new ValleyPlayer.Controls{jumpHeld=true});

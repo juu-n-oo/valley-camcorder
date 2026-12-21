@@ -33,7 +33,7 @@ namespace ValleyCamcorder
         {
             Directory.CreateDirectory(folder);yield return null;yield return null;
             player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
-            player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),180,0);
+            player.Warp(ValleyManifest.Point(player.world.Map.spawn),180,0);
             for(var i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             var yunmi=player.GetComponent<ValleyYunmi>();yunmi.ThirdPerson=true;yield return null;yield return null;
             var node=new GameObject("Yunmi external review camera");var review=node.AddComponent<Camera>();review.CopyFrom(player.view);review.enabled=false;
@@ -53,7 +53,7 @@ namespace ValleyCamcorder
             yield return null;yield return null;
             player=FindAnyObjectByType<ValleyPlayer>();
             player.PlayTape(false);player.enabled=false;
-            player.Warp(ValleyManifest.Point(player.world.Map.rangeSpawn),180,0);
+            player.Warp(ValleyManifest.Point(player.world.Map.spawn),180,0);
             for(int i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             var equipment=player.Equipment;
             if(!Assert(Resources.LoadAll<AudioClip>("FlagCase/Audio").Length==13,"All thirteen flag case recordings are imported"))yield break;
@@ -107,7 +107,7 @@ namespace ValleyCamcorder
         {
             Directory.CreateDirectory(folder);yield return null;yield return null;
             player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
-            var at=ValleyManifest.Point(player.world.Map.rangeSpawn);player.Warp(at,180,0);
+            var at=ValleyManifest.Point(player.world.Map.spawn);player.Warp(at,180,0);
             for(var i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(player.hands.femaleRight!=null&&player.hands.femaleLeft!=null,"Yunmi FBX pair is used for weapons and bicycle hands"))yield break;
             var skins=player.hands.femaleRight.model.GetComponentsInChildren<SkinnedMeshRenderer>(true);

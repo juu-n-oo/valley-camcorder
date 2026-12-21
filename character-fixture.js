@@ -211,8 +211,7 @@
   function demo(renderer,spawn,event) {
     const asset=fixture(renderer);
     const ground=(x,z)=>{
-      const paved=V.practice.paved(x,z);
-      return {y:V.practice.height(x,z)+(paved ? .012 : 0),surface:paved ? "rock" : "dirt",stepBank:paved ? "outdoorStone" : undefined};
+      return {y:0,surface:"dirt",stepBank:undefined};
     };
     const actor=new V.Character(asset.skeleton,asset.rig,asset.clips,{ground,event});
     const tool=carryObject(renderer,asset.clips.Carry,asset.rig);

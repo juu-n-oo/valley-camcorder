@@ -180,7 +180,6 @@
     {route:templeRoad,t:48,side:-1,wide:2.62,minimumZ:495}
   ].map(end=>({...end,q:end.route.at(end.t)}));
   function within(x,z) {
-    if(Valley.practice?.contains(x,z)) return true;
     if(x<bounds.left || x>bounds.right || z<bounds.far || z>bounds.near) return false;
     return barriers.every(({q,side,minimumZ})=>(minimumZ!==undefined && z<minimumZ)
       || side*((z-q.z)*q.nx-(x-q.x)*q.nz)<=.13);
@@ -188,7 +187,7 @@
 
   function explorable(x,z) {
     const b=bounds,pad=100;
-    return !!Valley.practice?.contains(x,z) || (x>=b.left-pad && x<=b.right+pad && z>=b.far-pad && z<=b.near+pad);
+    return (x>=b.left-pad && x<=b.right+pad && z>=b.far-pad && z<=b.near+pad);
   }
 
   function crossing(a,b,half,name) {

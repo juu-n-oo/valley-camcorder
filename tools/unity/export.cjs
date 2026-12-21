@@ -141,7 +141,7 @@ function proxy(kind, rows) {
   return [...tiles.values()].map(shape=>meshId(renderer.mesh(shape,kind)));
 }
 
-const ranges = V.roadLayout.bounds, practice = V.practice.bounds;
+const ranges = V.roadLayout.bounds;
 const stone=proxy(2,world.colliders), trunks=proxy(3,world.woodColliders);
 const solids=meshIds(world.solid), water=meshIds(world.water), glass=meshIds(world.road.glass);
 const toy=V.launcher.build(renderer);
@@ -154,9 +154,6 @@ const launcher = {
   cars:meshIds(toy.cars)
 };
 const sleeve=meshId(renderer.mesh(V.blenderAssets.get("sleeve").parts[0].shape,16));
-const practiceScene=world.road.practice;
-const rangeTargets=practiceScene.targets.map(({x,y,z,yaw,radius,travel})=>({at:[x,y,z],yaw,radius,travel}));
-const targetFaces=meshIds([practiceScene.ready,practiceScene.marked]);
 const bicyclePlace=V.bicycle.parking(world);
 const bicycleGeometry=V.bicycle.geometry(renderer);
 const bicycle={at:pos(bicyclePlace.at),yaw:bicyclePlace.yaw,parts:Object.entries(V.bicycle.definitions()).map(([key,d])=>({key,kind:d.kind,parent:d.parent,at:d.at,hp:d.hp,meshes:meshIds(bicycleGeometry[key])}))};
@@ -165,10 +162,8 @@ const data={
   forestTrees:world.forestTrees,forestModels,
   bicycle,
   landscape:{reference:"Original May 2026 footage",trees:world.forestTrees?.length??0,verges:world.road.finishes?.vergeSegments??0,brokenPavers:world.road.finishes?.brokenPavers??0},
-  format:1, solids, water, glass, stone, trunks, objects, boxes, launcher, sleeve, rangeTargets, targetFaces,
+  format:1, solids, water, glass, stone, trunks, objects, boxes, launcher, sleeve,
   spawn:[spawn.x,V.world.height(spawn.x,spawn.z),spawn.z,spawn.yaw,spawn.pitch],
-  rangeSpawn:[V.practice.spawn.x,V.practice.height(V.practice.spawn.x,V.practice.spawn.z),V.practice.spawn.z],
-  rangeBounds:[practice.left,practice.right,practice.far,practice.near],
   fieldBounds:[ranges.left,ranges.right,ranges.far,ranges.near],
   limits:V.roadLayout.barriers.map(({q,side,minimumZ})=>({x:q.x,z:q.z,nx:q.nx,nz:q.nz,side,minZ:minimumZ??-5000})),
   weir:V.roadLayout.weir,

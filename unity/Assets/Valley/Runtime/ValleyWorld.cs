@@ -43,7 +43,7 @@ namespace ValleyCamcorder
         public Bicycle bicycle;
         public int format, sleeve;
         public int[] solids, water, glass, stone, trunks;
-        public float[] spawn, rangeSpawn, rangeBounds, fieldBounds;
+        public float[] spawn, fieldBounds;
         public Cut[] limits;
         public RiverBank[] river;
         public Weir weir;
@@ -51,8 +51,6 @@ namespace ValleyCamcorder
         public Part[] objects;
         public Box[] boxes;
         public Toy launcher;
-        public Target[] rangeTargets;
-        public int[] targetFaces;
 
         public static Vector3 Point(float[] point) => new(point[0], point[1], -point[2]);
         public static Vector3 Size(float[] size) => new(size[0],size[1],size[2]);
@@ -71,13 +69,12 @@ namespace ValleyCamcorder
 
         [NonSerialized] internal ValleyStrategicLayout StrategicBounds;
 
-        public bool InRange(Vector3 at) => Contains(rangeBounds, at.x, -at.z);
+        public bool InRange(Vector3 at) => false;
 
         public bool Walkable(Vector3 at)
         {
             var x = at.x;
             var z = -at.z;
-            if (Contains(rangeBounds,x,z)) return true;
             if(StrategicBounds!=null)return StrategicBounds.Contains(at);
             if (!Contains(fieldBounds,x,z)) return false;
             foreach (var cut in limits)
@@ -88,7 +85,7 @@ namespace ValleyCamcorder
         public bool Explorable(Vector3 at)
         {
             var x=at.x;var z=-at.z;const float pad=100;
-            return InRange(at) || x>=fieldBounds[0]-pad&&x<=fieldBounds[1]+pad&&z>=fieldBounds[2]-pad&&z<=fieldBounds[3]+pad;
+            return x>=fieldBounds[0]-pad&&x<=fieldBounds[1]+pad&&z>=fieldBounds[2]-pad&&z<=fieldBounds[3]+pad;
         }
 
         static bool Contains(float[] bounds, float x, float z) =>
@@ -206,45 +203,6 @@ namespace ValleyCamcorder
             oldRoof.enabled=false;
         }
 
-        // The far Hwayang terrain overlaps the isolated practice clearing in world space.
-        // Only suppress the distant backdrop for cameras inside that clearing.
-        Renderer[] valleyBackdrop;
-        readonly System.Collections.Generic.Stack<bool[]> backdropState=new();
-        void OnEnable()
-        {
-            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=BeginBackdrop;
-            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering+=EndBackdrop;
-        }
-        void OnDisable()
-        {
-            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=BeginBackdrop;
-            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering-=EndBackdrop;
-            while(backdropState.Count>0)EndBackdrop(default,null);
-        }
-        void BeginBackdrop(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera)
-        {
-            if(valleyBackdrop==null || !camera || !Map.InRange(camera.transform.position))
-            {
-                backdropState.Push(null);
-                return;
-            }
-            var saved=new bool[valleyBackdrop.Length];
-            backdropState.Push(saved);
-            for(int i=0;i<saved.Length;i++)
-            {
-                saved[i]=valleyBackdrop[i].forceRenderingOff;
-                valleyBackdrop[i].forceRenderingOff=true;
-            }
-        }
-        void EndBackdrop(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera)
-        {
-            if(backdropState.Count==0)return;
-            var saved=backdropState.Pop();
-            if(saved==null)return;
-            for(int i=0;i<saved.Length;i++)
-                if(valleyBackdrop[i])valleyBackdrop[i].forceRenderingOff=saved[i];
-        }
-
         void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
         void Start()
         {
@@ -259,7 +217,6 @@ namespace ValleyCamcorder
             measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
             ExtendedChannel=route;
             OuterTrees=trees;
-            valleyBackdrop=transform.Find("Scenery beyond the walkable boundary")?.GetComponentsInChildren<Renderer>();
             ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumsadam");
             if(inn!=null)

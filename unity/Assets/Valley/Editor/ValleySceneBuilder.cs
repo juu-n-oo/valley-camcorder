@@ -222,9 +222,7 @@ namespace ValleyCamcorder.Editor
             var min=b.min;
             var max=b.max;
             return max.x>=map.fieldBounds[0]-100 && min.x<=map.fieldBounds[1]+100 &&
-                   -min.z>=map.fieldBounds[2]-100 && -max.z<=map.fieldBounds[3]+100 ||
-                   max.x>=map.rangeBounds[0] && min.x<=map.rangeBounds[1] &&
-                   -min.z>=map.rangeBounds[2] && -max.z<=map.rangeBounds[3];
+                   -min.z>=map.fieldBounds[2]-100 && -max.z<=map.fieldBounds[3]+100;
         }
 
         static Transform Folder(string name, Transform parent=null)
@@ -591,31 +589,9 @@ namespace ValleyCamcorder.Editor
             foreach(var shape in a.map.launcher.parts.Concat(a.map.launcher.glass))
                 ValleyManifest.ApplyMatrix(Draw(a,shape.mesh,toy).transform,shape.matrix);
             player.toy=toy.gameObject;
-            player.targets=BuildRangeTargets(a,world.transform);
+            player.targets=System.Array.Empty<ValleyTarget>();
             var hud=head.gameObject.AddComponent<ValleyTape>();
             hud.view=camera; hud.player=player; hud.exterior=horizon;
-        }
-
-        static ValleyTarget[] BuildRangeTargets(Assembly a,Transform parent)
-        {
-            var range=Folder("Target range discs",parent);
-            return a.map.rangeTargets.Select((recipe,index)=>
-            {
-                var node=Folder("Target "+(index+1),range);
-                node.SetPositionAndRotation(ValleyManifest.Point(recipe.at),ValleyManifest.Turn(recipe.yaw));
-                node.localScale=Vector3.one*recipe.radius;
-                var target=node.gameObject.AddComponent<ValleyTarget>();
-                var render=Draw(a,a.map.targetFaces[0],node);
-                target.face=render.GetComponent<MeshFilter>();
-                target.ready=target.face.sharedMesh;
-                target.hit=a.meshes[a.map.targetFaces[1]].mesh;
-                target.start=node.position;
-                target.travel=recipe.travel;
-                target.phase=index*.82f;
-                var collider=node.gameObject.AddComponent<BoxCollider>();
-                collider.size=new Vector3(1.82f,1.82f,.10f);
-                return target;
-            }).ToArray();
         }
 
         static ValleyHands.Chain MakeHand(Assembly a,GameObject model,Transform parent,float side)
@@ -708,11 +684,10 @@ namespace ValleyCamcorder.Editor
             var player=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<ValleyPlayer>()).Single();
             var map=JsonUtility.FromJson<ValleyManifest>(player.world.manifest.text);
             var spawn=ValleyManifest.Point(map.spawn);
-            if(!map.Walkable(spawn) || map.Walkable(new Vector3(map.fieldBounds[1]+50,0,-15)) ||
-                !map.InRange(ValleyManifest.Point(map.rangeSpawn)))
+            if(!map.Walkable(spawn) || map.Walkable(new Vector3(map.fieldBounds[1]+50,0,-15)))
                 throw new InvalidOperationException("The source map boundaries were lost");
-            if(map.landmarks.Length<10 || player.targets.Length!=8 || player.sound.recordings.Length<60)
-                throw new InvalidOperationException("The imported facilities, range, or recordings are missing");
+            if(map.landmarks.Length<10 || player.targets.Length!=0 || player.sound.recordings.Length<60)
+                throw new InvalidOperationException("The imported facilities or recordings are missing");
             var colliders=scene.GetRootGameObjects().Sum(root=>root.GetComponentsInChildren<Collider>(true).Length);
             if(colliders<4000)throw new InvalidOperationException("Too few imported collision volumes");
             if(player.hands.right.model.GetComponentsInChildren<Transform>(true).Count(t=>

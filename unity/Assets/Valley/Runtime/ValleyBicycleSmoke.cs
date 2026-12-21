@@ -74,7 +74,7 @@ namespace ValleyCamcorder
             Capture("01-parked.png");
             player.Warp(bike.transform.position+bike.Right*.78f,0,0);
             player.Step(.016f,new ValleyPlayer.Controls{range=true});
-            if(!Assert(player.Bicycle==bike&&!player.GetComponent<CharacterController>().enabled,"F mounts the courtyard bicycle before range teleport"))yield break;
+            if(!Assert(player.Bicycle==bike&&!player.GetComponent<CharacterController>().enabled,"F mounts the courtyard bicycle"))yield break;
             for(var i=0;i<MountFrames;i++){player.Step(.016f,new ValleyPlayer.Controls{jumpHeld=true});yield return new WaitForFixedUpdate();}
             Capture("02-mounted.png");
             if(!Assert(bike.Ready&&bike.visualRider.Mode=="rest","Stopped rider has one foot on ground and one on pedal"))yield break;
@@ -165,7 +165,7 @@ namespace ValleyCamcorder
             if(!Assert(!player.Bicycle,"Rider dismounts the damaged bicycle before remount"))yield break;
             // Hold the fixture upright, clear of the previous projectile and accessory debris.
             bike.StopControls();bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;bike.Body.isKinematic=true;
-            var remountAt=ValleyManifest.Point(player.world.Map.rangeSpawn)+new Vector3(12,.04f,12);
+            var remountAt=ValleyManifest.Point(player.world.Map.spawn)+new Vector3(12,.04f,12);
             var remountTurn=Quaternion.Euler(0,180,0);
             bike.transform.SetPositionAndRotation(remountAt,remountTurn);bike.Body.position=remountAt;bike.Body.rotation=remountTurn;Physics.SyncTransforms();
             for(var i=0;i<120&&player.Equipment.Busy;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
@@ -233,7 +233,7 @@ namespace ValleyCamcorder
         IEnumerator SettleOnRoad()
         {
             bike.StopControls();
-            var at=ValleyManifest.Point(player.world.Map.rangeSpawn)+Vector3.right*3+Vector3.up*.04f;
+            var at=ValleyManifest.Point(player.world.Map.spawn)+Vector3.right*3+Vector3.up*.04f;
             var rotation=Quaternion.Euler(0,180,0);
             bike.transform.SetPositionAndRotation(at,rotation);bike.Body.position=at;bike.Body.rotation=rotation;
             bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;

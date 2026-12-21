@@ -230,7 +230,6 @@ namespace ValleyCamcorder
 
         internal string PlaceName(Vector3 at,bool submerged,bool swimming,bool wading)
         {
-            if(player.world.Map.InRange(at)) return "TARGET RANGE";
             if(InsideTent(at)) return "TENT";
             if(submerged) return "UNDERWATER";
             if(swimming) return "DEEP WATER";
@@ -590,7 +589,7 @@ namespace ValleyCamcorder
 
         internal ValleyCharacterDemo CreateAnimationDemo()
         {
-            var demo=new GameObject("Practice range attendant").AddComponent<ValleyCharacterDemo>();
+            var demo=new GameObject("Valley patrol character").AddComponent<ValleyCharacterDemo>();
             demo.Bind(transform,tint,audio);
             return demo;
         }

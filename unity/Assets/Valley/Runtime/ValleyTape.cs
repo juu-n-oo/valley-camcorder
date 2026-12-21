@@ -32,7 +32,7 @@ namespace ValleyCamcorder
         {
             "WASD MOVE","SHIFT RUN","SPACE JUMP","CTRL CROUCH","Z PRONE / DIVE","C INSPECT",
             "MOUSE LOOK","LMB FIRE","RMB AIM","1-3 EQUIP","R RELOAD / RESUPPLY","M PISTOL MOTOR",
-            "H PICK UP / SET DOWN","E USE / SIT","T THROW","F RANGE / VALLEY","ESC PAUSE"
+            "H PICK UP / SET DOWN","E USE / SIT","T THROW","F RIDE / DISMOUNT","ESC PAUSE"
         };
 
         void LateUpdate()
@@ -167,14 +167,6 @@ namespace ValleyCamcorder
 
             Tag(left+inset,top+height*.103f,player.Location);
             RightTag(frame,top+height*.103f,"ESC  PAUSE");
-            RightTag(frame,top+height*.147f,player.InRange ? "F  VALLEY" : "F  TARGET RANGE");
-            var rangeSeconds=Mathf.FloorToInt(player.RangeTime);
-            if(player.InRange)
-            {
-                var score=player.MarkedCount;
-                Tag(left+inset,top+height*.153f,
-                    $"{(score==player.targets.Length ? "RANGE COMPLETE" : "SCORE")}   {score:00}/{player.targets.Length:00}   {rangeSeconds/60:00}:{rangeSeconds%60:00}");
-            }
             var gear=player.Equipment;
             if(player.Underwater)
             {
