@@ -372,3 +372,7 @@ User drawings 1–6 establish the blue case, lid, label, red controls, tether, c
 
 Local reference package ZULY00_Hwayang_All.zip, Hwayang/Index.csv rows 01–29. Use Original for the layout and labels, Target for the summer art direction, Photo for the silhouette and fissures of Unyeongdam. 01 and 02 share a panorama. 02 guides visibility and 03 guides cover. 27 and 28 are game interpretations. No stock images, generated signage, or reference plates were imported. The EF Sonata and Starex keep their existing geometry and positions.
 Supplementary place and statue naming context from [Goesan tourism](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588) and the [Korea Heritage Service](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113301910000&pageNo=1_1_2_0). Unreadable rock inscriptions were omitted.
+
+## Hwayang close-up study
+
+Compared the user-supplied Hwayang Target 03, 04, 10, 11 and 27–29 with the dcba210 renders and user cliff photographs. The 04 view remains the game's original comparison position behind foliage. The [Korea Times photograph of a mountain spirit and tiger](https://www.koreatimes.co.kr/southkorea/globalcommunity/20220125/tigers-significance-in-korean-buddhism) informed the juxtaposition of pine sprays and striped fur. No photographic plate is part of the mesh or texture. The altar ornament, panel details, dimensions of the fittings and plant growth are inferred game art.

@@ -200,7 +200,7 @@ Shader "Valley/Weathered Surface"
                 half3 emissions=0;
                 half occlusion=1;
                 float relief=0;
-                if (_Kind==85)
+                [branch] if (_Kind==85)
                 {
                     // Metre-scale joint shadows and millimetre-scale granite grain.
                     float2 section=float2(p.z+.31*p.x,p.y+.12*p.z);
@@ -210,7 +210,7 @@ Shader "Valley/Weathered Surface"
                     float grain=Noise(graniteUV*48)+.58*Noise(graniteUV*145);
                     float layers=abs(frac(section.y*.61+.073*Noise(section*1.5)+.18*Noise(section*.43))-.5);
                     float splits=abs(frac(p.z*.42+.032*p.y+.11*Noise(section*1.12))-.5);
-                    float seam=(1-smoothstep(.002,.017,min(layers,splits)))*aspect;
+                    float seam=(1-smoothstep(.002,.017,min(layers,splits)))*aspect*(1-step(100,abs(p.z)));
                     float ochre=smoothstep(.57,.92,Noise(section*float2(1.48,.22)))*saturate(mottling);
                     float moss=smoothstep(.92,1.22,mottling+.29*n.y);
                     float wet=1-smoothstep(.01,.58,p.y+grain*.09);
@@ -221,11 +221,25 @@ Shader "Valley/Weathered Surface"
                     float3 weights=pow(abs(n),4);
                     weights/=max(.001,weights.x+weights.y+weights.z);
                     float pores=dot(weights,float3(Noise(p.yz*23),Noise(p.xz*23),Noise(p.xy*23)));
-                    albedo*=lerp(.69,1.17,pores)*lerp(1,.94,.5*forestRock);
+                    float3 stoneNoise=float3(Noise(p.yz*4.7),Noise(p.xz*4.7),Noise(p.xy*4.7));
+                    float minerals=dot(stoneNoise,weights);
+                    albedo*=lerp(.5,1.18,pores)*lerp(.51,1.04,forestRock)*(.71+.55*minerals);
+                    albedo+=half3(.12,.106,.084)*smoothstep(.68,.93,pores+.12*grain);
+                    albedo*=1-.37*forestRock*(1-smoothstep(5.65,6.7,p.y));
                     albedo=lerp(albedo,half3(.064,.093,.038),forestRock*smoothstep(.55,.87,Noise(p.xz*2)+.17*grain)*.52);
                     occlusion=1-.77*seam;
                     rough=lerp(.19+.13*grain,.72,wet);
-                    relief=.004*grain+.019*mottling+.012*(1-seam);
+                    relief=.003*grain+.015*minerals+.006*pores+.012*(1-seam);
+                }
+                else if (_Kind==86)
+                {
+                    n*=IS_FRONT_VFACE(front,1,-1);
+                    float chlorophyll=smoothstep(.001,.025,input.color.g-input.color.r);
+                    float variance=Noise(p.xz*1.9)*.57+Noise(p.xz*17)*.43;
+                    albedo*=lerp(.41,1.06,variance)*half3(.91,.87,.68);
+                    emissions=albedo*.16*chlorophyll;
+                    occlusion=.74+.22*variance;
+                    rough=.17;
                 }
                 else if (_Kind==82)
                 {
@@ -378,8 +392,10 @@ Shader "Valley/Weathered Surface"
                     half3 bark=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,float2(input.uv.x,p.y*.63)).rgb;
                     albedo*=bark;
                     float barkScale=Noise(float2(plane.x*49+p.y*2,p.y*4));
-                    albedo*=.82+.68*barkScale;
-                    relief=dot(bark,half3(.3,.57,.13))*.026+.006*barkScale;
+                    float grooves=Noise(float2(plane.x*25+Noise(plane*3)*2,p.y*2.1));
+                    albedo=albedo*(.67+.59*barkScale)+half3(.044,.032,.021)*(.42+.58*barkScale);
+                    albedo*=.58+.81*grooves;
+                    relief=dot(bark,half3(.3,.57,.13))*.026+.006*barkScale+.014*grooves;
                 }
                 else if (_Kind==17 || _Kind==18 || _Kind==63)
                 {
@@ -651,6 +667,67 @@ Shader "Valley/Weathered Surface"
                         sign(determinant)*(ddx(relief)*a+ddy(relief)*b)/max(abs(determinant),.0003));
                 }
 
+                // Mask fixtures by their room in the existing, rotated lodge frame.
+                float2 bathXZ=abs(roomXZ);
+                float bath=step(6,_HwayangOrigin.w)*step(2.7,offset.y)*room*
+                    (1-smoothstep(1.93,2.12,bathXZ.x))*smoothstep(4.25,4.68,bathXZ.y);
+                float3 tileTint=1;
+                half3 porcelain=0;
+                [branch] if(bath>0){
+                    float wallY=frac((offset.y+.008)/2.76)*2.76;
+                    float corner=min(abs(bathXZ.x-.09),abs(bathXZ.y-4.77));
+                    float falloff=.65+.35*smoothstep(.02,.6,corner);
+                    float foot=1-.38*exp(-wallY*7);
+                    float2 wallNormal=abs(float2(dot(n.xz,_HwayangAxes.xy),dot(n.xz,float2(-_HwayangAxes.y,_HwayangAxes.x))));
+                    float2 tilePlane=abs(n.y)>.7?roomXZ:float2(wallNormal.x>.94?bathXZ.y:bathXZ.x,wallY);
+                    float2 grid=tilePlane/float2(.219,.216);
+                    float2 groutDist=abs(frac(grid+.5)-.5);
+                    float grout=1-smoothstep(.003,.014+min(.055,fwidth(grid.x)*.4),min(groutDist.x,groutDist.y));
+                    float back=abs(_HwayangOrigin.z+112.466)<1?5.07:4.77;
+                    float onSide=step(.995,wallNormal.x)*step(bathXZ.x,.15);
+                    float onBack=step(.995,wallNormal.y)*step(abs(bathXZ.y-back),.13);
+                    float flatWall=saturate(onSide+onBack+step(.98,n.y)*step(wallY,.04));
+                    float enamel=saturate(5*(max(input.color.g,input.color.r)-min(input.color.r,input.color.g))-.4);
+                    float patina=Noise(tilePlane*36)*.16+Noise(tilePlane*7)*.23;
+                    tileTint=lerp(1,half3(.95,.965,1)*foot*falloff*(.78+patina)*(1-grout*flatWall*.45),bath);
+                    albedo*=lerp(1,.58,enamel*bath);
+                    bounce*=1-.72*bath;
+                    emissions*=1-.83*bath;
+                    // Broad ceiling light and contact shadows under the sanitary ware.
+                    float2 floorXY=float2(bathXZ.x,bathXZ.y-back);
+                    float2 tub=max(0,abs(floorXY-float2(1.254,.417))-float2(.39,.245));
+                    float bowl=length((floorXY-float2(.48,.42))*float2(1.35,.92));
+                    float gap=min(length(tub),max(bowl-.24,0));
+                    float ao=1-.61*exp(-gap*10-wallY*9);
+                    float3 localLamp=float3(.95-bathXZ.x,2.45-wallY,back+1.07-bathXZ.y);
+                    float2 lampXZ=localLamp.xz*sign(roomXZ);
+                    float2 lampWorld=lampXZ.x*_HwayangAxes.xy+lampXZ.y*float2(-_HwayangAxes.y,_HwayangAxes.x);
+                    float3 L=normalize(float3(lampWorld.x,localLamp.y,lampWorld.y));
+                    float3 H=normalize(L+GetWorldSpaceNormalizeViewDir(p));
+                    float spec=pow(saturate(dot(n,H)),63);
+                    half3 ceramic=lerp(input.color,albedo,.16);
+                    ceramic*=lerp(half3(.87,.94,1.03),half3(.85,1.01,1),enamel);
+                    porcelain=ao*ceramic*(.54+.42*saturate(dot(n,L)))+spec*.18;
+                    rough=lerp(rough,.46,bath);
+                }
+                float temple=1-smoothstep(3.25,4.8,min(distance(p.xz,float2(-139.78,-477.26)),distance(p.xz,float2(-130,-488.1))));
+                float shrine=1-smoothstep(3.18,3.58,distance(p.xz,float2(-130,-488.1)));
+                temple*=smoothstep(7.85,8.07,p.y)*(1-smoothstep(10.62+shrine*.6,11.12+shrine*.6,p.y));
+                float gilding=0;
+                [branch] if(temple>0){
+                    float3 woodLocal=TransformWorldToObject(p);
+                    float2 surface=abs(n.y)>.69?woodLocal.xz:float2(woodLocal.x+woodLocal.z,woodLocal.y);
+                    float grainFine=Noise(surface*float2(6,93)+Noise(surface*5)*1.9);
+                    float dust=Noise(surface*27)*.37+Noise(surface*96)*.38+.25*Noise(surface*3);
+                    gilding=smoothstep(.13,.43,input.color.r-input.color.b)*smoothstep(.12,.38,input.color.g)*temple;
+                    float carving=smoothstep(.12,.42,input.color.r-input.color.g);
+                    albedo*=lerp(1,.46+.64*dust+.30*grainFine,temple);
+                    albedo=lerp(albedo,half3(.41,.225,.073)*(.44+.82*dust),gilding*(1-.55*shrine));
+                    rough=lerp(rough,.22+.12*carving+.28*gilding+.13*grainFine,temple);
+                    emissions*=1-.87*temple;
+                    bounce*=1-.53*temple;
+                    occlusion*=1-temple*.36*(1-dust);
+                }
                 InputData lighting=(InputData)0;
                 lighting.positionWS=p;
                 lighting.positionCS=input.positionCS;
@@ -664,12 +741,52 @@ Shader "Valley/Weathered Surface"
                 material.albedo=albedo;
                 material.normalTS=half3(0,0,1);
                 material.smoothness=rough;
-                material.metallic=_Metallic;
+                material.metallic=lerp(_Metallic,.64,gilding);
                 material.occlusion=occlusion;
                 material.alpha=alpha;
                 material.emission=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
                 color.rgb*=1+.145*_HwayangExposure*room;
+                [branch] if(bath>0){
+                    float stained=step(.035,input.color.g-input.color.r);
+                    float doorWood=step(.066,input.color.r-input.color.g)*step(.25,bathXZ.y-5.16)*step(1.72,bathXZ.x);
+                    float3 diffuse=color.rgb*.19+porcelain*.79;
+                    diffuse*=lerp(1,half3(.28,.47,.49),stained);
+                    diffuse*=lerp(1,.63,doorWood);
+                    float blush=saturate(4*(input.color.r-input.color.g))*step(input.color.g,input.color.b+.08);
+                    diffuse*=lerp(1,half3(1.11,.82,.91),blush);
+                    color.rgb=lerp(color.rgb,lerp(tileTint,1,.18)*diffuse/(1+diffuse*.44),bath);
+                }
+                [branch] if(temple>0){
+                    float3 muted=color.rgb*lerp(.91,1.07,shrine);
+                    float3 frontNormal=normalize(float3(-.82,.36,.26));
+                    float sunlit=saturate(dot(n,frontNormal));
+                    muted*=lerp(.67,1.23,sunlit);
+                    muted*=lerp(.66,1.08,smoothstep(.024,.29,dot(muted,half3(.3,.6,.1))));
+                    float3 asset=TransformWorldToObject(p);
+                    float3 axisUS=abs(asset);
+                    float altarTop=(1-smoothstep(.75,.86,asset.y))*smoothstep(.57,.65,asset.y)*step(1.2,axisUS.z);
+                    muted*=lerp(1,half3(1,.48,.31),altarTop*(1-shrine));
+                    float giltFleck=Noise(asset.xy*122+asset.z*38)*.58+Noise(asset.yz*31)*.42;
+                    muted*=1+gilding*(giltFleck-.5)*.86;
+                    float2 candleOffset=axisUS.xz-float2(.53,1.59);
+                    if(shrine>.5)candleOffset=float2(abs(asset.x-1.61*round(asset.x/1.61))-.51,axisUS.z-.98);
+                    float candleRadius=length(float3(candleOffset,asset.y-lerp(1.293,1.104,shrine)));
+                    float wax=smoothstep(.34,.65,input.color.r)*step(.18,input.color.g);
+                    float3 sideLight=normalize(float3(-.62,.52,-.3));
+                    float glint=pow(saturate(dot(n,normalize(sideLight+lighting.viewDirectionWS))),23);
+                    muted+=half3(.28,.148,.054)*gilding*(.09+3.9*glint);
+                    muted+=albedo*half3(.65,.43,.25)*exp(-candleRadius*3.9);
+                    muted+=half3(.41,.31,.19)*input.color*(.18+.48*shrine)*saturate(.76+.24*n.y);
+                    float lum=dot(muted,half3(.3,.59,.11));
+                    muted=lerp(muted,lum.xxx,.115+.135*shrine);
+                    float rim=pow(1-abs(dot(n,lighting.viewDirectionWS)),2);
+                    muted+=half3(.24,.14,.044)*gilding*(.35+rim);
+                    float flame=(1-smoothstep(.011,.052,candleRadius))*wax;
+                    muted+=half3(.14,.048,.009)*exp(-18*candleRadius);
+                    muted=pow(max(muted,.0001),1.075);
+                    color.rgb=lerp(color.rgb,muted/(1+.55*muted)+half3(1,.58,.18)*flame,temple);
+                }
                 float haze=smoothstep(65,560,distance(p,_WorldSpaceCameraPos))*.22;
                 color.rgb=lerp(color.rgb,half3(.38,.485,.565),haze);
                 return half4(WaterLight28(MixFog(color.rgb,input.fog),p),alpha);

@@ -91,6 +91,21 @@ def icon(x,scale,central):
             orb(r*cos(a),r*sin(a),1.092+j*.034,.021,.021,.025 if central else .05,hair,6)
     orb(0,0,1.22,.065,.061,.04,hair)
     orb(0,0,1.264,.022,.022,.025,gold)
+    if not central:
+        # Pierced, tiered gilt crown with an inset stone on each crest.
+        for j in range(11):
+            a=pi*(j+.5)/11
+            u,v=.171*cos(a),-.164*sin(a)
+            top=1.195+.051*cos(4*a)+.045*sin(a)
+            line([(u-.035,v,1.115),(u,v-.019,top),(u+.035,v,1.115)],.009,gold)
+            orb(u,v-.016,top,.014,.012,.018,gold,7)
+            orb(u,v-.022,1.151,.011,.012,.015,coral if j%2 else jade,7)
+        for side in (-1,1):
+            for j in range(9):
+                orb(side*(.172+.023*sin(j*.43)),-.083,1.114-.031*j,.012,.011,.016,gold,7)
+        for j in range(23):
+            t=j*pi/22
+            orb(.236*cos(t),-.115-.067*sin(t),.738-.133*sin(t),.012,.012,.012,gold,7)
     # Raised right hand, left resting on the crossed legs.
     line([(-.28,-.15,.49),(-.252,-.225,.563),(-.233,-.215,.69)],.046,gold)
     orb(-.233,-.215,.713,.048,.028,.061,gold)
@@ -102,7 +117,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(74)
+begin(76)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -110,6 +125,9 @@ for x in (-.53,.53):
     turned(x,1.59,.77,[(0,.082,.082),(.044,.08,.08),(.07,.024,.024),
                        (.21,.036,.036),(.235,.078,.078)],gold)
     beam((x,1.59,1.005),(x,1.59,1.271),.032,ivory)
+    turned(x,1.59,1.269,[(0,.007,.006),(.016,.012,.009),(.053,.002,.002)],(254,183,65))
+    for h in (.81,.834,.976,.997):
+        turned(x,1.59,h,[(0,.071,.071),(.009,.076,.076),(.018,.065,.065)],honey,24)
 for x in (-.94,0,.94):
     h=1.81 if not x else 1.565
     r=.326 if not x else .254
@@ -117,7 +135,12 @@ for x in (-.94,0,.94):
         def rim(j):
             return (x+r*cos(j*tau/28),2.35,h+r*sin(j*tau/28))
         beam(rim(i),rim(i+1),.016,gold)
-    beam((x,2.36,h),(x,2.405,h),r,pine,28)
+    beam((x,2.36,h),(x,2.405,h),r,pine,48)
+    for j in range(48):
+        t=j*tau/48
+        beam((x+.80*r*cos(t),2.35,h+.80*r*sin(t)),
+             (x+.95*r*cos(t),2.35,h+.95*r*sin(t)),.004,honey,5)
+        oval(x+.936*r*cos(t),2.346,h+.936*r*sin(t),.009,.006,.009,gold,6)
 # Hanging lotus lamps beyond the two outer statues.
 for s in (-1,1):
     x=s*1.517
@@ -159,7 +182,7 @@ for k in range(-21,22):
     x=k*.215
     beam((x,2.96,2.71),(x,3.71,2.585),.073,jade,10)
     beam((x,3.71,2.585),(x,3.731,2.585),.055,ivory,10)
-finish(0,'Chaeun altar triad')
+finish(0,'Chaeun altar triad',.92)
 
 def masonry(x,y,z,w,d,h):
     # Chamfered faces, varied joints and a recessed upper course.
@@ -222,12 +245,21 @@ box(0,1.19,.674,5.03,.89,.083,wood)
 for i in range(9):
     x=(i-4)*.522
     box(x,.781,.374,.469,.032,.368,pine)
-    oval(x,.752,.374,.131,.028,.097,honey,10)
+    for j in range(12):
+        t=tau*j/12
+        for side in (-1,1):
+            def petal(radius,phi):
+                return (x+radius*cos(phi),.743,.374+radius*sin(phi)*.88)
+            stroke([petal(.03,t),petal(.09,t+side*.19),petal(.141,t)],.008,honey)
+    oval(x,.735,.374,.041,.019,.041,gold,12)
+    for side in (-1,1):
+        box(x+side*.213,.757,.374,.01,.012,.34,honey)
+        box(x,.757,.374+side*.166,.43,.012,.011,honey)
 # Stylised landscape panels with gold borders, three different motifs.
 for i in (-1,0,1):
     x=i*1.61
     box(x,1.64,1.49,1.49,.073,1.45,honey)
-    box(x,1.59,1.49,1.42,.04,1.38,(25,51,66) if not i else pine)
+    box(x,1.59,1.49,1.42,.04,1.38,(39,50,65) if not i else (126,109,76))
     for k in range(5):
         u=x-.53+k*.259
         oval(u,1.55,1.08,.16,.025,.14+.21*abs(k-2),(44,103,89),9)
@@ -246,6 +278,41 @@ for i in (-1,0,1):
         beam((x+s*.209,1.34,1.41),(x+s*.064,1.34,1.247),.026,gold)
     if i:
         oval(x,1.348,1.464,.073,.027,.092,ivory,9)
+    # Pine sprays and scalloped clouds behind the two outer figures.
+    if i:
+        for side in (-1,1):
+            trunk=x+side*.57
+            stroke([(trunk,1.49,1.06),(trunk-side*.104,1.49,1.45),
+                    (trunk,1.49,1.71),(trunk-side*.16,1.49,1.986)],.019,dark)
+            for j in range(15):
+                u=trunk-side*(.003+j*.021)
+                h=1.874+.18*sin(j*.38+side)
+                oval(u,1.459,h,.088,.015,.056,(47+j%3*7,68,49),9)
+                for q in range(5):
+                    beam((u,1.43,h),(u+.053*cos(q*.7),1.428,h+.048*sin(q*.7)),.004,(95,103,61),4)
+    for j in range(32):
+        t=j*tau/32
+        beam((x+.144*cos(t),1.45,1.57+.166*sin(t)),(x+.206*cos(t),1.445,1.57+.222*sin(t)),.003,honey,4)
+    # Painted robes, scalloped nimbus, fine brows, age lines and wisps of beard.
+    for side in (-1,1):
+        for j in range(12):
+            t=j*pi/11
+            oval(x+side*.24*sin(t),1.428,1.57+.261*cos(t),.013,.006,.021,bronze,7)
+        for j in range(6):
+            stroke([(x+side*.08,1.283,1.493-j*.023),
+                    (x+side*(.134+j*.016),1.281,1.418-j*.021),
+                    (x+side*(.201+j*.024),1.281,1.38-j*.032),
+                    (x+side*(.192+j*.027),1.281,1.28-j*.022)],.005,bronze if j%2 else honey)
+        if i:
+            for j in range(5):
+                stroke([(x+side*(.008+j*.015),1.256,1.516),
+                        (x+side*(.023+j*.01),1.255,1.422),
+                        (x+side*(.003+j*.008),1.254,1.345+j*.009)],.005,ivory)
+        for j in range(6):
+            u=x+side*(.38+j*.038)
+            h=1.67+.154*sin(j*1.6)
+            for k in range(3):
+                oval(u+.024*k,1.47,h+.024*sin(k*2),.056,.009,.028,(99,104,77),9)
     # Layered lacquer and gilt relief, each scroll reads differently at room distance.
     for side in (-1,1):
         for k in range(14):
@@ -1602,20 +1669,18 @@ finish(32,'C hillside sheds')
 # Wind-shaped pines rooted into individual joints. Render separately from stone collision.
 needle_rng=Random(1801)
 def needle_fan(x,y,z,r):
-    n=9
-    radii=[r*needle_rng.uniform(.64,1.22) for _ in range(n)]
-    def pad(h,scale):
-        return [(x+scale*q*cos(tau*i/n),y+scale*q*.83*sin(tau*i/n),
-                 z+r*h+needle_rng.uniform(-.07,.07)) for i,q in enumerate(radii)]
-    base=pad(-.31,.44)
-    fringe=pad(-.09,1)
-    tips=pad(.21,.68)
-    face(base[::-1],(30,48,26))
-    connect(base,fringe,(36,62,30))
-    connect(fringe,tips,needle_rng.choice([(51,79,34),(43,70,31),(62,86,41)]))
-    for i in range(n):
-        face([tips[i-1],tips[i],(x,y,z+r*.4)],needle_rng.choice([(62,89,37),(73,98,45),(84,109,53)]))
-
+    # Ragged overlapping sprays. Keep open space between lateral shoots.
+    for j in range(24):
+        a=j*2.4
+        w=r*needle_rng.uniform(.34,1.08)
+        tip=V((x+w*cos(a),y+w*sin(a),z+r*needle_rng.uniform(-.24,.35)))
+        side=V((-sin(a),cos(a),.08))*r*needle_rng.uniform(.09,.22)
+        base=V((x,y,z))
+        mid=base.lerp(tip,.62)+V((0,0,r*.08))
+        col=needle_rng.choice([(37,61,30),(52,75,35),(46,65,33),(60,78,39)])
+        face([base,mid-side,tip,mid+side],col)
+        face([mid+side,tip,mid-side,base],(26,42,22))
+        face([mid-side,tip+V((0,0,.21*r)),mid+side],col)
 def ledge_pine(x,y,z,size):
     bark=(64,45,34)
     skew=needle_rng.uniform(-.5,.5)
@@ -1635,7 +1700,7 @@ def ledge_pine(x,y,z,size):
             beam(elbow,tip,.014*size,bark,5)
             for k in (-1,0,1):
                 needle_fan(tip[0]+k*.21*dy,tip[1]-k*.21*dx,tip[2]-.058*abs(k)*size,
-                           needle_rng.uniform(.23,.42)*size)
+                           needle_rng.uniform(.18,.36)*size)
 for root in [(29,18,4,3),(27,23,5,3),(25,26,9,2.8),(22,30,16.4,2.4),
              (24,33,10,3.3),(23.6,36,6.1,3.2),(22,39,14,2.7),(21,42,6,2.2),
              (24,45,7,3),(19,48,8,2.75),(19,51,3,2.8),(20,54,4,3.4)]:
@@ -1821,11 +1886,27 @@ def suite27(x,y,z,kind):
                 for t in [tau*i/32 for i in range(32)]]
     prev=None
     for h,a,b,tint in [(.03,.468,.277,c),(.38,.49,.304,c),(.432,.495,.31,paper27),
-                       (.446,.456,.283,paper27),(.415,.411,.245,cream),(.107,.352,.202,c)]:
+                       (.446,.456,.283,paper27),(.415,.411,.245,c),(.107,.352,.202,c)]:
         edge=ring(h,a*.88,b*.925)
         if prev:connect(prev,edge,tint)
         prev=edge
     face(prev,c)
+    # Drain grate, tap collars and a glazed rim with a recessed inner wall.
+    for i in (-1,1):
+        beam((u+i*.116,y-.11,z+.714),(u+i*.116,y-.126,z+.714),.049,steel27,20)
+        beam((u+i*.116,y-.185,z+.714),(u+i*.116,y-.207,z+.714),.035,iron,20)
+    box(u+.15,v-.39,z+.009,.141,.14,.012,steel27)
+    for j in range(-3,4):
+        box(u+.15+j*.016,v-.39,z+.016,.007,.102,.003,iron)
+    # Aged ivory shower switch with recessed rocker and screws.
+    box(x+1.687,y-.107,z+1.328,.096,.017,.151,paper27)
+    box(x+1.687,y-.118,z+1.328,.062,.014,.083,cream)
+    for height in (1.269,1.387):
+        beam((x+1.687,y-.114,z+height),(x+1.687,y-.12,z+height),.004,iron,8)
+    for j in range(1,8):
+        box(x+.0705+.219*j,y-.092,z+.785,.003,.004,1.5,(134,129,115))
+    for j in range(1,7):
+        box(x+.946,y-.092,z+.035+j*.216,1.75,.004,.003,(134,129,115))
     turned(u+.218,v,z+.107,[(0,.036,.036),(.012,.029,.029)],steel27,12)
     for i in range(8):
         for j in range(7):
@@ -2046,7 +2127,7 @@ for kind in range(3):
 for k,(wing,front) in enumerate([(7.24,7.1),(7.64,7.4),(7.04,7.1)]):
     suite27(0,-front+2.33,0,k)
     vanity27(wing-2.18,0,(rose,ivory,sky27)[k])
-    finish(46+k,'Guest suite '+str(k))
+    finish(46+k,'Guest suite '+str(k),.94)
 
 def bedding27(wing,front,kind,style):
     # Room-space reference points are measured from the existing platform.
@@ -2284,19 +2365,23 @@ for k,front in enumerate((7.1,7.4,7.1)):
 # Irregular buried stones and a compact forest floor cluster. Local Z is height.
 scatter=Random(41818)
 for k in range(3):
-    n=18+k
-    rim=[(cos(tau*i/n)*scatter.uniform(.86,1.12),sin(tau*i/n)*scatter.uniform(.83,1.12)) for i in range(n)]
+    n=32+2*k
+    rim=[]
+    for i in range(n):
+        t=tau*i/n
+        radius=1+.082*sin(4*t+k)+.062*cos(3*t-k)+scatter.uniform(-.033,.033)
+        rim.append((cos(t)*radius,sin(t)*radius))
     last=None
     for level,(h,w) in enumerate([(-1,.69),(-.16,1.02),(.07,1.04),(.31,.99),(.51,.94),(.68,.86),(.81,.73),(.94,.55),(1,.21)]):
         row=[((x*w+.14*h*sin(k+1))*1.18+scatter.uniform(-.041,.041),y*w*.91+.066*sin(5*x+h*4),h+.092*x+.055*y*cos(k*2)+scatter.uniform(-.041,.041)) for x,y in rim]
         if last:
             for i in range(n):
-                v=scatter.randint(101,129) if level>1 else 80
+                v=scatter.randint(105,117) if level>1 else 80
                 face([last[i-1],last[i],row[i],row[i-1]],(v+7,v+2,v-7))
         else: face(row[::-1],(62,55,51))
         last=row
     face(last,(136,137,123))
-    finish(69+k,'Forest cover granite '+str(k))
+    finish(69+k,'Forest cover granite '+str(k),.87)
 
 for j in range(7):
     a=tau*j/7+scatter.uniform(-.29,.29)
@@ -2308,7 +2393,7 @@ for j in range(7):
         beam(root(t),root(t+1/6),.087*(1-.92*t),(49+2*j,39,27),7)
         if step==3:
             beam(root(t),root(t)+V((.4*sin(a),-.4*cos(a),-.15)),.032,(69,51,35),5)
-finish(72,'Flared lateral roots')
+finish(72,'Flared lateral roots',.94)
 
 for j in range(8):
     a=tau*j/8
@@ -2340,5 +2425,51 @@ finish(73,'Fern and broken litter')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)
 
+# Near field blades bend along curved arcs and narrow toward the tip.
+botany=Random(48021)
+for blade in range(26):
+    angle=blade*2.4
+    along=V((cos(angle),sin(angle),0))
+    root=along*botany.uniform(0,.14)
+    side=V((-along.y,along.x,0))
+    h=botany.uniform(.095,.36)
+    droop=botany.uniform(.18,.92)
+    width=botany.uniform(.003,.009)
+    tint=botany.choice([(69,92,34),(92,108,42),(64,85,38),(118,102,55)])
+    for k in range(6):
+        t=k/5
+        mid=root+along*h*(t*.19+droop*t*t)+side*h*.11*sin(t*3+blade)+V((0,0,h*t*(1-.75*droop*t*t)))
+        edge=side*width*(1-.97*t*t)
+        if k:
+            col=tuple(int(v*(.45+.55*t)) for v in tint)
+            face([left,right,mid+edge,mid-edge],col)
+        left,right=mid-edge,mid+edge
+finish(74,'Bent understory grasses',.93)
+
+# Fine secondary branches in world metres. The near renderer sizes them to each tree.
+for branch in range(9):
+    a=branch*2.4
+    d=V((cos(a),sin(a),0))
+    lateral=V((-d.y,d.x,0))
+    base=V((0,0,2.18+branch*.31))
+    length=botany.uniform(1.16,2.13)
+    def limb(t):
+        return base+d*length*t+lateral*.17*sin(t*5)+V((0,0,.89*t+.18*sin(4*t)))
+    for j in range(5):
+        beam(limb(j/5),limb((j+1)/5),.036-.006*j,(58,43,31),7)
+        if j<2:continue
+        for side in (-1,1):
+            point=limb(j/5)
+            tip=point+lateral*side*botany.uniform(.28,.69)+d*.32+V((0,0,botany.uniform(.03,.46)))
+            beam(point,tip,.012,(55,42,31),5)
+            for k in range(13):
+                t=.25+.75*k/13
+                leaf=point.lerp(tip,t)
+                axis=V((cos(a+k*2.4),sin(a+k*2.4),botany.uniform(-.48,.37)))
+                w=V((-axis.y,axis.x,.12))*botany.uniform(.034,.071)
+                end=leaf+axis*botany.uniform(.12,.235)
+                middle=leaf.lerp(end,.57)+V((0,0,.023))
+                face([leaf,middle-w,end,middle+w],botany.choice([(45,73,25),(55,83,30),(79,97,36)]))
+finish(75,'Intermediate branch fans',.9)
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

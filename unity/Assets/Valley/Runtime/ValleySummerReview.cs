@@ -175,7 +175,11 @@ namespace ValleyCamcorder
                         if(Physics.Raycast(new Vector3(0,2,z),Vector3.right,out var hit,40))
                             check.WriteLine($"{z} {hit.transform.name} {hit.distance}");
                 }
-                var names=("slope grove cover bank fence shrine Muljonkitchen Geumseongtables Geumsadamfood Geumseongbath Muljonbath Geumseongbed Geumseongwindow Muljoncounter Muljondesk Geumseongarrival geumsadamcamp muljoncamp geumsadamwide muljonwide bridge3b bridge3 valley forest3 study court buddha sanctuary lake profile above road0 road1 road2 road3 bank2 bank3 channel shore").Split(' ');
+                Shot("seated",hall.TransformPoint(.21f,1.34f,-1.62f),hall.TransformPoint(0,1.46f,1.99f),38);
+                Shot("scrolls",new(-131.35f,10.33f,-488.1f),new(-128.5f,10.30f,-488.1f),56);
+                Shot("groveSide",grove+dir*3.7f,grove+dir*7+new Vector3(1,-.4f,1),67);
+                Shot("crown",grove,grove+dir*5+Vector3.up*3,68);
+                var names=("slope grove cover bank fence shrine Muljonkitchen Geumseongtables Geumsadamfood Geumseongbath Muljonbath Geumseongbed Geumseongwindow Muljoncounter Muljondesk Geumseongarrival geumsadamcamp muljoncamp geumsadamwide muljonwide bridge3b bridge3 valley forest3 study court buddha sanctuary lake profile above road0 road1 road2 road3 bank2 bank3 channel shore seated scrolls groveSide crown Geumseongbath2 Muljonbath2").Split(' ');
                 using var log=new StreamWriter(Path.Combine(folder,"samples.csv"));
                 log.AutoFlush=true;
                 log.WriteLine("id,x,y,z,fov,median_ms,unity_allocated_bytes");

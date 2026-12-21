@@ -569,3 +569,30 @@ A supply bag obstructed the second-floor landing at Muljon. The diagnostic detou
 Environment audit counted 655 channel stations with continuous water and bed, 15,252 grounded trees and 2,330 supported rocks.
 
 Strategic smoke passed 480 assertions. Local evidence in real41/audit6/result.txt.
+
+## Hwayang close-up study
+
+Compared with dcba210 in HwayangValley using the previous --valley-summer-review invocation, D3D11 and the same 39 camera positions and lenses. The 6 additional shots show both shrines, forest passage and canopy, and oblique views of both baths. Local report under _work/revision35/real41/detailD/index.html. Blender generator hwayang_sites.py uses optional corner-normal averaging in heritage_mesh.py for selected assets only. New blades, foliage and branches are instanced visual meshes. Forest stone collision follows the refined mesh. No vehicle mesh, placement or source was edited. Compared decompressed VCM1 records with dcba210. Only records 0, 1, 33, 46–48, 69–73 and additions 74–75 differ.
+
+Strategic smoke passed 480 checks. Environment audit has no reported findings. Local logs under real41/audit42d. Travel and visibility probes
+
+```text
+walk (-334.05, 4.28, -376.87) metres=69.03285
+bike (-334.06, 4.26, -376.85) mounted=True metres=69.05507
+route (-163.78, 6.06, -454.26) sight=True clear=False path=10 remaining=0.29
+route (-165.46, 6.58, -456.56) sight=False clear=False path=11 remaining=0.93
+route (-161.91, 5.56, -451.69) sight=False clear=False path=12 remaining=0.53
+```
+
+Time in ms as median / p95. Render requests include synchronous ReadPixels. Moving rows are editor coroutine intervals, not GPU frame times. Peak sampled memory in MiB.
+
+| Test | dcba210 | Current |
+|---|---|---|
+| Render 01–29 | 26.52 / 36.24 | 43.97 / 64.62 |
+| Grove | 1.77 / 2.94 | 1.99 / 3.19 |
+| Hall | 1.73 / 2.95 | 1.93 / 3.41 |
+| Bridge | 1.84 / 2.90 | 1.92 / 3.26 |
+| Pool | 1.80 / 2.81 | 2.06 / 3.36 |
+| Peak allocated | 1120.6 | 1134.9 |
+
+The synchronous render/readback median increased from 26.52 to 43.97 ms despite shortening grass render distances and reusing culling results. The scene retains the previous terrain and full-size tree distribution. Wet tile response and gold illumination are approximations. No literal reconstruction of religious paintings or inscriptions. Remaining visual differences include tree spacing, silhouette regularity, stylized small figures and colour under highlights. Visual sign-off and standalone hardware tests are pending.

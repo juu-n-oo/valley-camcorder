@@ -44,7 +44,7 @@ def box(x, y, z, w, d, h, color):
         face([(*p,z-h/2),(*q,z-h/2),(*q,z+h/2),(*p,z+h/2)], color)
 
 
-def finish(index, name):
+def finish(index, name, soften=0):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     assert not mesh.validate()
@@ -57,11 +57,23 @@ def finish(index, name):
     palette = {rgb: i for i, rgb in enumerate(sorted(set(colors)))}
     mesh.calc_loop_triangles()
     bundle.extend(struct.pack('<5i', index, 0, len(vertices), 3*len(mesh.loop_triangles), 4))
+    # VCM duplicates corners for colour seams. Join their shading normals
+    # by position, retaining hard caps and deep folds.
+    if soften:
+        normals={}
+        keys=[tuple(v.co) for v in mesh.vertices]
+        for poly in mesh.polygons:
+            for i in poly.vertices:
+                normals.setdefault(keys[i],[]).append(poly.normal.copy())
     for poly, rgb in zip(mesh.polygons, colors):
         poly.material_index = palette[rgb]
         a,b,c = (round(n*32767) for n in poly.normal)
         assert a or b or c
         for i in poly.vertices:
+            if soften:
+                normal=poly.normal
+                avg=sum((v for v in normals[keys[i]] if normal.dot(v)>.31),V((0,0,0)))
+                a,b,c=(round(v*32767) for v in normal.lerp(avg.normalized(),soften).normalized())
             x,y,z = mesh.vertices[i].co
             bundle.extend(struct.pack('<3f3h2f3B', x,z,-y,a,c,-b,x,y,*rgb))
     for tri in mesh.loop_triangles:
