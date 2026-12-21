@@ -58,9 +58,14 @@ namespace ValleyCamcorder
             var equipment=player.Equipment;
             if(!Assert(Resources.LoadAll<AudioClip>("FlagCase/Audio").Length==13,"All thirteen flag case recordings are imported"))yield break;
             player.Step(.02f,new ValleyPlayer.Controls{slot=5});
+            for(int i=0;i<20&&equipment.Action!="Equipping";i++){
+                player.Step(.02f,default);yield return new WaitForFixedUpdate();
+            }
             if(!Assert(equipment.Selected==5&&equipment.Action=="Equipping","Slot 5 starts the equipment animation"))yield break;
             for(int i=0;i<100;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(equipment.Action=="IdleAimed"&&equipment.Ammo==1&&equipment.Visible,"Flag case is ready with one round"))yield break;
+            if(!Assert(player.hands.FemaleWeaponHands&&player.hands.FlagButtonGap<.004f,"Left index meets red button"))yield break;
+            Debug.Log($"CASE pad {player.hands.FlagButtonGap} female={player.hands.FemaleWeaponHands}");
             Capture("flag-case-ready.png");
             var sticker=equipment.WeaponRoot.Find("Taegeukgi sticker (left face)");
             if(!Assert(sticker&&sticker.localPosition.x<0&&sticker.GetComponent<MeshRenderer>().sharedMaterial.mainTexture,
@@ -90,17 +95,42 @@ namespace ValleyCamcorder
             Destroy(wall);Destroy(prop);
             var reserve=equipment.Reserve;
             player.Step(.02f,new ValleyPlayer.Controls{reload=true});
-            for(int i=0;i<103;i++){
-                player.Step(.02f,new ValleyPlayer.Controls{trigger=i==20});
+            var wires=equipment.WeaponRoot.GetComponentsInChildren<MeshFilter>(true).Where(x=>x.name=="Remnant").ToArray();
+            int Wires()=>wires.Count(x=>x.gameObject.activeInHierarchy);
+            if(!Assert(Wires()==2,"Both remnants stay with the clips after launch"))yield break;
+            for(int i=0;i<194;i++){
+                player.Step(.02f,new ValleyPlayer.Controls{trigger=i==20||i==134});
+                if(i==19&&!Assert(Wires()==1,"First clip releases alone"))yield break;
+                if(i==34&&!Assert(Wires()==0,"Both clips clear before transfer"))yield break;
+                if(i==78||i==99||i==148)CaptureSide("reload-"+i+".png",-1);
+                if(i==14||i==75||i==140)Capture("hands-"+i+".png");
                 yield return new WaitForFixedUpdate();
             }
-            if(!Assert(equipment.Shots==shots+1&&equipment.Ammo==1&&equipment.Reserve==reserve-1,
+            if(!Assert(Wires()==2&&equipment.Shots==shots+1&&equipment.Ammo==1&&equipment.Reserve==reserve-1,
                 "Reload consumes one spare and locks fire during insertion"))yield break;
             player.Step(.02f,new ValleyPlayer.Controls{slot=1});
             if(!Assert(equipment.Action=="Unequip","Slot change plays the closing and stow sequence"))yield break;
             for(int i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             if(!Assert(equipment.Selected==1&&equipment.Visible,"Rifle returns after flag case holster"))yield break;
-            yield return Check();
+            var npc=player.Facilities.CreateAnimationDemo();
+            var site=player.transform.position+player.transform.forward*11;
+            npc.BeginPatrol(site,false,player.transform,1);
+            npc.ArmForMatch();npc.Dispatch(site,2);
+            player.rivals[2]=npc;
+            player.EnduranceHealth();
+            bool dodged=false;
+            for(int i=0;i<450;i++){
+                if(!dodged&&npc.patrolCase&&npc.patrolCase.Shots>0){
+                    dodged=true;
+                    player.Warp(player.transform.position-player.transform.forward*8,180,0);
+                }
+                player.Step(.02f,default);
+                yield return new WaitForFixedUpdate();
+                if(i%75==0)Debug.Log($"CASE npc {npc.State} {npc.Position} {npc.patrolCase?.State} shots={npc.patrolCase?.Shots}");
+                if(npc.patrolCase&&npc.patrolCase.Shots>0&&npc.patrolCase.Ammo>0)break;
+            }
+            if(!Assert(npc.patrolCase&&npc.patrolCase.Shots>0&&npc.patrolCase.Ammo>0,"Patrol fires and reloads slot five"))yield break;
+            Finish(0);yield break;
         }
 
         IEnumerator Check()

@@ -897,7 +897,7 @@ namespace ValleyCamcorder
         // interaction anchors stay fixed. Release the index when pressing.
         internal ValleyHandContact FitPalm(ValleyHandContact hand,bool support)
         {
-            if(!hand.Anchored)return hand;
+            if(!hand.Anchored||flagSelected)return hand;
             if(support&&!flagSelected){
                 float clearance=owner.momentum.LeadClearance*GripWeight;
                 if(clearance<=0||selected==Pistol)return hand;
@@ -933,6 +933,7 @@ namespace ValleyCamcorder
         internal Vector3[] FingerTargets(bool support)
         {
             var pads=RawTargets(support);
+            if(flagSelected)return pads;
             if(pads!=null&&!LoadingCar){
                 var shift=ServiceOffset(support);
                 if(shift.sqrMagnitude>0)for(int i=0;i<pads.Length;i++)pads[i]+=shift;

@@ -576,6 +576,7 @@ namespace ValleyCamcorder
         }
         void Fall(Vector3 point,Vector3 impulse)
         {
+            if(patrolCase)patrolCase.HideImmediately();
             if(matchProp)matchProp.gameObject.SetActive(false);
             if(RefillVisual)RefillVisual.gameObject.SetActive(false);
             hurdleTime=0;ReleaseBike();riseAt=Time.time+2.4f;

@@ -5,6 +5,7 @@ namespace ValleyCamcorder
     public sealed class Projectile_RocketFlagCase : MonoBehaviour
     {
         ValleyPlayer owner;
+        internal ValleyCharacterDemo Shooter;
         Vector3 velocity;
         Transform surface;
         Vector3 surfacePoint;
@@ -23,7 +24,7 @@ namespace ValleyCamcorder
             radius=blastRadius;damage=healthDamage;knockback=impulse;
             var exhaust=new GameObject("Smoke and sparks").transform;
             exhaust.SetParent(transform,false);
-            exhaust.localPosition=new(0,0,-.18f);
+            exhaust.localPosition=new(0,0,-.36f);
             exhaust.localRotation=Quaternion.Euler(0,180,0);
             trail=exhaust.gameObject.AddComponent<ParticleSystem>();
             trail.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -54,21 +55,23 @@ namespace ValleyCamcorder
             age+=dt;
             if(age>7){Explode();return;}
             if(age>=boost&&trail.isEmitting)trail.Stop(true,ParticleSystemStopBehavior.StopEmitting);
-            velocity+=(Physics.gravity+(age<boost?velocity.normalized*5:Vector3.zero))*dt;
+            if(age<boost)velocity+=velocity.normalized*(5*dt);
             var step=velocity*dt;
-            var count=Physics.SphereCastNonAlloc(transform.position,.035f,step.normalized,contacts,step.magnitude,
+            var tip=transform.forward*(.575f*transform.lossyScale.z);
+            var count=Physics.SphereCastNonAlloc(transform.position+tip,.026f,step.normalized,contacts,step.magnitude,
                 owner.interactionMask,QueryTriggerInteraction.Ignore);
             RaycastHit hit=default;
             for(int i=0;i<count;i++)
             {
                 var contact=contacts[i];
-                if(!contact.collider||contact.collider.transform.IsChildOf(owner.transform))continue;
+                if(!contact.collider)continue;
+                if(Shooter?contact.collider.transform.IsChildOf(Shooter.transform):contact.collider.transform.IsChildOf(owner.transform))continue;
                 if(!hit.collider||contact.distance<hit.distance)hit=contact;
             }
             if(hit.collider)
             {
                 stuck=true;
-                transform.position=hit.point-step.normalized*.18f+hit.normal*.024f;
+                transform.position=hit.point-tip*.94f;
                 surface=hit.collider.transform;
                 surfacePoint=surface.InverseTransformPoint(transform.position);
                 surfaceRotation=Quaternion.Inverse(surface.rotation)*transform.rotation;
@@ -84,7 +87,9 @@ namespace ValleyCamcorder
 
         void Explode()
         {
-            owner.Facilities.FlagCaseBlast(transform.position,radius,damage,knockback);
+            bool alive=owner.Health>0;
+            owner.Facilities.FlagCaseBlast(stuck?transform.TransformPoint(0,0,.54f):transform.position,radius,damage,knockback);
+            if(alive&&owner.Health<=0&&Shooter)owner.killer=Shooter;
             Destroy(gameObject);
         }
     }

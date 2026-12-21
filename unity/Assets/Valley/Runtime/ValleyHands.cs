@@ -818,7 +818,19 @@ namespace ValleyCamcorder
                 else if(service>.95f&&tool.LoadingPush) mainChain.PointIndex(tool.LoadingPushPoint);
                 else if(service<.99f&&!tool.LoadingCar) mainChain.Contacts(tool.FingerTargets(false),false,draw*(1-service));
 
-                if(tool.FlagSelected&&tool.SupportHand?.IndexPad is Vector3 flagPad) supportChain.PointIndex(flagPad);
+                if(tool.FlagSelected&&tool.SupportHand?.IndexPad is Vector3 flagPad){
+                    // Resolve a small residual at the wrist, then re-solve the arm and fingertip.
+                    var palm=tool.SupportHand.Value;
+                    for(int pass=0;pass<4;pass++){
+                        supportChain.PointIndex(flagPad);
+                        var error=flagPad-supportChain.DigitPad(0);
+                        FlagButtonGap=error.magnitude;
+                        if(FlagButtonGap<.0015f||pass==3)break;
+                        palm=new ValleyHandContact(palm.Point+Vector3.ClampMagnitude(error,.046f),
+                            palm.Rotation,1,true,flagPad);
+                        supportChain.Drive(view,palm.Point,.72f,1,0,true,palm);
+                    }
+                }
                 if(tool.SupportHand.HasValue)
                 {
                     float grip=tool.RifleRearGripWeight;
@@ -833,6 +845,7 @@ namespace ValleyCamcorder
             }
         }
 
+        internal float FlagButtonGap {get;private set;}
         public float BicycleRightThumbError {get;private set;}
         public float BicycleLeftGripError {get;private set;}
         public float BicycleRightGripError {get;private set;}

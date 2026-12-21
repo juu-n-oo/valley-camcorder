@@ -521,3 +521,7 @@ Unity 6000.6.12f1의 HwayangValley 장면을 배치 실행했다. 검증용 자�
 Unity 기본 씬과 웹에서 사격장 전환, 전용 지형 배치, 표적, 보급 상자와 점수 표시를 제거했다. F는 자전거 조작에 유지했다. 공유 메시 번들의 사용하지 않는 원본 데이터는 보존했다.
 
 Unity 플레이 모드에서 자전거 밖 F 입력 후 위치 유지, 이전 사격장 좌표 이동 불가 및 표적 부재를 확인했다. NPC 6명과 65초간 전투를 실행했다. 웹 테스트 317개 중 315개 통과. 자전거 손가락 접촉과 버튼 조작 검사 두 건은 변경 전 2206d84에서도 같은 실패를 재현했다.
+
+## 2026-12-22 | Slot 5 flag case
+Blender source and FBX integrated into HwayangValley for the player and selected patrols. Unity 6000.6.12f1 PlayTape weapon smoke test with --flag-case-only passed all 16 checks (local revision35/case39d). Verified audio imports, equip, sticker, index contact (0.11 mm ready pose gap), aim, attachment, expiry, impulse, sequential remnant release, ammo, fire lock, stow and NPC fire/reload. The test player retreated after the patrol fired.
+Visual review pending. The transfer drops out of first-person view mid-reload. Side diagnostics of the first-person rig show sleeve separation and arm stretching. Contact throughout reload and all NPC poses remains unverified.

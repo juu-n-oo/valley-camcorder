@@ -364,3 +364,6 @@ PPT 이동 GIF에서 추출한 posesMove.jpg의 보조 손 위치와 11e434b8 �
 - 화양계곡 수정사항 PPT 72번 슬라이드와 장전 GIF, ZULY00-20261214.txt의 30·31번, ChildBicycle.txt를 참고했다. 자전거는 이후 지정한 거점 배치와 NPC 선점 방식을 따른다. EF쏘나타와 스타렉스는 고정 차량이다.
 - 기존 Blender 계단 경로의 디딤판 좌표를 사용했다. 회전 여유와 손목 이동량은 실측치가 아니라 플레이 장면에서 조정한 값이다. 강나진의 변형된 메쉬와 각 소품은 audit_finger_surfaces31.py로, NPC 장갑은 audit_gloves31.py로 Blender에서 비교했다.
 - [Unity Profiler markers](https://docs.unity3d.com/6000.0/Documentation/Manual/profiler-markers.html)에서 프레임 구간을 구분했다. [Rigidbody.Sleep](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Rigidbody.Sleep.html)을 참조해 안정된 빈 자전거의 갱신을 줄였다.
+
+## 2026-12-22 | Slot 5 flag case
+User drawings 1–6 establish the blue case, lid, label, red controls, tether, clips and striped blade pair. User photos 7–22 inform shoulder and arm silhouettes only. The right hand holds the grip and the left index operates C. Proportions, hidden surfaces, cable paths and rig offsets were estimated for the game. [Household flag set](https://store.ohou.se/goods/159773) provided naming context only. Reference images remain local.

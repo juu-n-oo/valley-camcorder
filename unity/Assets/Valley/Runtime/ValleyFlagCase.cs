@@ -21,7 +21,18 @@ namespace ValleyCamcorder
         Transform prop,lid,payload,button,grip,connector;
         LineRenderer lanyard;
         float rigScale;
-        Material blue,red,white,dark,light;
+        Material blue,red,white,dark,light,steel;
+        readonly Transform[] clips=new Transform[2], scraps=new Transform[2], jaws=new Transform[2];
+        readonly bool[] spent=new bool[2];
+        const float ReloadTime=3.65f;
+        float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,time));
+        float Transfer=>State==Stage.Reload?Phase(.80f,1.22f)*(1-Phase(1.75f,2.18f)):0;
+        Vector3 Staged=>new(.045f,-.29f,.14f);
+        Vector3 ClipPoint(int i)=>clips[i].TransformPoint(-.018f,0,0);
+        ValleyCharacterDemo carrier;
+        Vector3 destination;
+        internal bool Servicing=>State==Stage.Reload||(!loaded&&reserve>0&&State is Stage.IdleAimed or Stage.ADS);
+        float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
         AudioSource audioSource;
         AudioClip[] open,close;
         AudioClip switchClick,readyTone,launchWhoosh;
@@ -45,24 +56,26 @@ namespace ValleyCamcorder
         // Local grip axes follow the imported 23 degree handle even during the draw.
         readonly Vector3[] gripPads=new Vector3[5];
         internal Vector3[] GripPads(){
-            gripPads[0]=grip.TransformPoint(.026f,.032f,.046f);
-            gripPads[1]=grip.TransformPoint(.045f,.011f,.014f);
-            gripPads[2]=grip.TransformPoint(.045f,-.012f,.008f);
-            gripPads[3]=grip.TransformPoint(.045f,-.035f,.002f);
-            gripPads[4]=grip.TransformPoint(-.006f,.026f,-.059f);
+            if(Transfer>.01f)return null;
+            gripPads[0]=grip.TransformPoint(-.021f,.032f,.027f);
+            gripPads[1]=grip.TransformPoint(-.032f,.011f,.016f);
+            gripPads[2]=grip.TransformPoint(-.032f,-.012f,.015f);
+            gripPads[3]=grip.TransformPoint(-.023f,-.035f,.026f);
+            gripPads[4]=grip.TransformPoint(-.008f,.026f,-.036f);
             return gripPads;
         }
-        internal ValleyHandContact Right=>new(grip.position+grip.right*.047f,
+        internal ValleyHandContact Right=>new(Vector3.Lerp(grip.position+grip.right*.038f,
+            payload.TransformPoint(.032f,0,-.118f),Transfer),
             Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
         internal ValleyHandContact Left
         {
             get
             {
-                var target=button.position+prop.up*.043f-prop.forward*.027f;
+                var target=button.position+prop.up*.034f-prop.forward*.030f-prop.right*.077f;
                 // Follow the Blender settle curve even when the lid renderer is hidden.
                 float Phase(float start,float end)=>ValleyGait.CarryLowering(Mathf.InverseLerp(start,end,time));
                 var cover=lid.position-prop.right*.11f;
-                var low=view.transform.TransformPoint(new(-.28f,-.48f,.22f));
+                var low=prop.TransformPoint(-.29f,-.33f,.17f);
                 var plug=connector.position-prop.right*.035f;
                 if(State==Stage.Equipping)
                 {
@@ -71,15 +84,17 @@ namespace ValleyCamcorder
                     target=Vector3.Lerp(path,target,Phase(1.54f,1.77f));
                 }
                 if(State==Stage.Reload){
-                    var path=Vector3.Lerp(target,low,Phase(0,.35f));
-                    path=Vector3.Lerp(path,payload.position-prop.right*.06f,Phase(.48f,.82f));
-                    path=Vector3.Lerp(path,plug,Phase(1.32f,1.60f));
-                    target=Vector3.Lerp(path,target,Phase(1.68f,1.94f));
+                    var path=Vector3.Lerp(target,ClipPoint(0),Phase(0,.21f));
+                    path=Vector3.Lerp(path,ClipPoint(1),Phase(.36f,.56f));
+                    path=Vector3.Lerp(path,payload.TransformPoint(-.04f,0,.115f),Phase(.70f,1.38f));
+                    path=Vector3.Lerp(path,ClipPoint(0),Phase(2.17f,2.70f));
+                    path=Vector3.Lerp(path,ClipPoint(1),Phase(2.91f,3.12f));
+                    target=Vector3.Lerp(path,target,Phase(3.31f,ReloadTime));
                 }
                 if(State==Stage.Unequip)
                     target=Vector3.Lerp(target,cover,Phase(0,.33f)*(1-Phase(.76f,1.02f)));
-                return new(target,Quaternion.LookRotation(prop.forward+prop.right*.15f,prop.up),1,true,
-                    (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.position+prop.up*(State==Stage.Fire?.012f:.025f):null);
+                return new(target,Quaternion.LookRotation(prop.forward*.65f+prop.right, -prop.up),1,true,
+                    (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.TransformPoint(0,.006f,0):null);
             }
         }
 
@@ -90,6 +105,25 @@ namespace ValleyCamcorder
             var item=node.AddComponent<ValleyFlagCase>();
             item.Initialize(player,view,rig);
             return item;
+        }
+
+        internal static ValleyFlagCase Issue(ValleyPlayer owner,ValleyCharacterDemo npc)
+        {
+            var mount=new GameObject("Patrol shoulder").transform;
+            mount.SetParent(npc.transform,false);
+            var item=mount.gameObject.AddComponent<ValleyFlagCase>();
+            item.carrier=npc;
+            item.Initialize(owner,owner.view,mount);
+            item.audioSource.spatialBlend=1;
+            return item;
+        }
+
+        internal void PatrolStep(float dt,Vector3 shoulder,Quaternion facing,Vector3 target,bool trigger)
+        {
+            transform.SetPositionAndRotation(shoulder,facing);
+            destination=target;
+            if(!loaded)Reload();
+            Advance(dt,true,trigger&&loaded,false,0);
         }
 
         static Material Surface(Color color,float smooth)
@@ -105,8 +139,8 @@ namespace ValleyCamcorder
         {
             player=owner; view=camera;
             parts=Resources.Load<GameObject>("FlagCase/FlagCase").GetComponentsInChildren<MeshFilter>();
-            blue=Surface(new Color(.038f,.084f,.42f),.32f);
-            red=Surface(new Color(.73f,.075f,.10f),.35f);
+            blue=Surface(new Color(.22f,.28f,.65f),.32f);
+            red=Surface(new Color(.81f,.19f,.244f),.35f);
             white=Surface(new Color(.92f,.91f,.84f),.27f);
             dark=Surface(new Color(.10f,.13f,.22f),.24f);
             light=Surface(new Color(.92f,.44f,.065f),.39f);
@@ -130,16 +164,30 @@ namespace ValleyCamcorder
             prop.localScale=Vector3.one*(.79f/rigScale);
             Part("Case",prop,Vector3.zero,blue);
             lid=Part("Lid",prop,new(0,0,.50f),blue);
-            grip=Part("Grip",prop,new(.021f,-.163f,-.035f),blue,Quaternion.Euler(0,0,23));
-            Part("GripPlate",prop,new(0,-.102f,-.035f),blue);
-            Part("GripRim",grip,new(0,-.078f,0),dark);
+            Part("Lip",lid,new(0,0,-.112f),blue);
+            grip=Part("Grip",prop,new(.029f,-.154f,-.032f),Surface(new Color(.025f,.06f,.37f),.47f),Quaternion.Euler(0,0,23));
+            Part("GripPlate",prop,new(0,-.082f,-.032f),blue);
+            Part("GripRim",grip,new(0,-.076f,0),dark);
             ApplySticker();
-
-            Part("Console",prop,new(0,.12f,-.17f),red);
-            Part("Lamp",prop,new(0,.156f,-.14f),light);
-            button=Part("Console",prop,new(0,.15f,-.21f),dark);
-            button.localScale=new(.43f,.21f,.19f);
-            connector=Part("Lamp",prop,new(-.08f,.025f,-.055f),red);
+            steel=Surface(new Color(.63f,.64f,.67f),.56f);
+            steel.SetFloat("_Metallic",.63f);
+            Part("Console",prop,new(0,.095f,-.10f),red);
+            Part("Socket",prop,new(0,.117f,-.033f),dark);
+            Part("Lamp",prop,new(0,.115f,-.075f),light);
+            Part("Bezel",prop,new(0,.116f,-.122f),dark);
+            button=Part("Button",prop,new(0,.125f,-.122f),Surface(new Color(1,.045f,.055f),.48f));
+            connector=Part("Plug",prop,Vector3.zero,red);
+            Part("Pin",connector,new(0,-.024f,0),steel);
+            for(int i=0;i<2;i++){
+                Part("Loop"+i,prop,Vector3.zero,i==0?red:dark);
+                Part("Tape",prop,new(-.092f,.016f,.035f-i*.249f),white);
+                float y=.025f-i*.054f;
+                var c=clips[i]=Part("Hinge",prop,new(-.116f,y,-.451f),steel,Quaternion.Euler(0,0,90));
+                Part("Sleeve",c,new(0,0,.026f),dark,Quaternion.Euler(90,0,0));
+                Part("Jaw",c,Vector3.zero,steel,Quaternion.Euler(0,0,90));
+                jaws[i]=Part("Jaw",c,Vector3.zero,steel);
+                scraps[i]=Part("Remnant",prop,new(-.143f,y+.007f,-.476f),steel);
+            }
             payload=MakePayload(prop);
             var tetherNode=new GameObject("Decorative lanyard");
             tetherNode.transform.SetParent(connector,false);
@@ -161,8 +209,8 @@ namespace ValleyCamcorder
         {
             var sticker=new GameObject("Taegeukgi sticker (left face)");
             sticker.transform.SetParent(prop,false);
-            sticker.transform.localPosition=new Vector3(-.114f,0,.09f);
-            const float halfWidth=.062f, halfLength=.254f;
+            sticker.transform.localPosition=new Vector3(-.0836f,0,.128f);
+            const float halfWidth=.062f, halfLength=.215f;
             // The top of the printed label faces the lid when the case is upright.
             var mesh=new Mesh{name="Flag case left sticker"};
             mesh.vertices=new Vector3[]{
@@ -234,8 +282,18 @@ namespace ValleyCamcorder
         {
             var root=new GameObject("Fictional rocket").transform;
             root.SetParent(parent,false);
-            Part("Capsule",root,Vector3.zero,white,Quaternion.Euler(90,0,0));
-            Part("Nose",root,new(0,0,.20f),red,Quaternion.Euler(90,0,0));
+            var along=Quaternion.Euler(90,0,0);
+            Part("Capsule",root,Vector3.zero,white,along);
+            Part("Nose",root,new(0,0,.447f),red,along);
+            Part("Tail",root,new(0,0,-.348f),dark,along);
+            foreach(int sign in new[]{-1,1}){
+                Part("Stripe",root,new(0,0,.16f*sign),sign>0?red:dark,along);
+                Part("Trim",root,Vector3.zero,sign>0?red:dark,Quaternion.Euler(0,sign<0?180:0,0));
+                var blade=Part("Blade",root,new(0,.026f*sign,.496f),steel,Quaternion.Euler(0,0,sign<0?180:0));
+                for(int j=-3;j<=3;j++)Part("Score",blade,new(0,0,j*.018f),dark,Quaternion.Euler(-32,0,0));
+            }
+            Part("Rocker",root,new(0,.039f,0),dark);
+            Part("Switch",root,new(0,.048f,0),red,Quaternion.Euler(-9,0,0));
             return root;
         }
 
@@ -287,10 +345,24 @@ namespace ValleyCamcorder
                     if(time>=.45f)Enter(fine?Stage.ADS:Stage.IdleAimed);
                     break;
                 case Stage.Reload:
-                    if(Cross(.46f)||Cross(1.62f))audioSource.PlayOneShot(switchClick,.48f);
-                    if(Cross(1.26f))player.sound.Cue("slide");
-                    if(Cross(1.62f)){loaded=true;reserve--;}
-                    if(time>=1.95f)Enter(Stage.IdleAimed);
+                    for(int i=0;i<2;i++){
+                        if(Cross(.28f+i*.34f)&&spent[i]){
+                            spent[i]=false;
+                            var chip=Instantiate(scraps[i].gameObject,scraps[i].position,scraps[i].rotation);
+                            chip.transform.localScale=scraps[i].lossyScale;
+                            var box=chip.AddComponent<BoxCollider>();
+                            box.center=new(.071f,0,.01f);box.size=new(.14f,.005f,.006f);
+                            chip.layer=2;
+                            var rb=chip.AddComponent<Rigidbody>();
+                            rb.mass=.004f;rb.angularVelocity=prop.forward*7;
+                            Destroy(chip,4);
+                            audioSource.PlayOneShot(switchClick,.45f);
+                        }
+                        if(Cross(2.85f+i*.40f))audioSource.PlayOneShot(switchClick,.58f);
+                    }
+                    if(Cross(1.84f))audioSource.PlayOneShot(switchClick,.34f);
+                    if(Cross(3.26f)){loaded=true;reserve--;}
+                    if(time>=ReloadTime)Enter(Stage.IdleAimed);
                     break;
                 case Stage.Unequip:
                     if(Cross(.23f))ignition=false;
@@ -312,14 +384,14 @@ namespace ValleyCamcorder
             carryAmount=Mathf.MoveTowards(carryAmount,wanted?travel:0,dt*4.8f);
             lastStride=stride;
             Render(stride);
-            if(kick>.01f)view.transform.localRotation*=Quaternion.Euler(-kick*3.5f,
+            if(!carrier&&kick>.01f)view.transform.localRotation*=Quaternion.Euler(-kick*3.5f,
                 Mathf.Sin(kick*26)*kick*.69f,Mathf.Sin(kick*31)*kick*1.7f);
         }
 
         void Render(float stride)
         {
             prop.gameObject.SetActive(State!=Stage.Holstered);
-            var hold=State==Stage.Reload?Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/1.95f)):0;
+            var hold=State==Stage.Reload?Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/ReloadTime)):0;
             var dip=State==Stage.Reload?Mathf.Sin(time*4.8f)*hold:0;
             float phase=stride/(2*Mathf.PI);
             float lower=ValleyGait.CarryLowering(lowerPhase);
@@ -328,8 +400,17 @@ namespace ValleyCamcorder
                 Mathf.InverseLerp(2,5,player.LauncherTravelSpeed));
             walk=Vector3.Lerp(walk,ValleyGait.At(2,phase),lower);
             var bob=new Vector3(walk.y*.008f,walk.z*.009f,walk.x*.005f);
-            prop.localPosition=(new Vector3(.195f,-.18f-(1-draw)*.60f,.46f-kick*.075f)+bob*weight)/rigScale;
-            prop.localRotation=Quaternion.Euler(14*dip-kick*11,4*(1-aim),-8*hold)*Quaternion.Euler(ValleyGait.Carry(phase)*weight);
+            prop.localPosition=(new Vector3(.144f-.027f*aim-.11f*hold,-.206f+.023f*aim-(1-draw)*.60f-.11f*hold,.406f-.23f*hold-kick*.065f)+bob*weight)/rigScale;
+            prop.localRotation=Quaternion.Euler(8*dip-kick*8,2*(1-aim)-57*hold,13*hold)*Quaternion.Euler(ValleyGait.Carry(phase)*weight);
+            if(carrier){
+                prop.localPosition=new(-.08f*hold,.07f-.18f*hold-.29f*(1-draw),.26f-kick*.045f-.1f*hold);
+                prop.localRotation=Quaternion.Euler(8*dip-7*kick,-39*hold,10*hold);
+            }
+            if(ClipView>0){
+                var shift=new Vector3(.098f,-.176f,.412f);
+                prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?shift:shift/rigScale,ClipView);
+                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(10,42,-19),ClipView);
+            }
             var opening=State==Stage.Equipping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,.84f,time)):1;
             var closing=State==Stage.Unequip?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.78f,time)):0;
             var lift=State==Stage.Unequip?1-closing:opening;
@@ -339,39 +420,60 @@ namespace ValleyCamcorder
             float plugTravel=ignition?1:0;
             if(State==Stage.Equipping)plugTravel=ValleyGait.CarryLowering(Mathf.InverseLerp(1.36f,1.50f,time));
             if(State==Stage.Unequip&&ignition)plugTravel=1-ValleyGait.CarryLowering(Mathf.InverseLerp(.08f,.23f,time));
-            connector.localPosition=Vector3.Lerp(new(-.085f,.048f+.009f*Mathf.Sin(Time.time*10),-.066f),
-                new(0,.154f,-.073f),plugTravel);
-            var tether=prop.TransformPoint(new(-.048f,.129f,-.163f));
+            connector.localPosition=Vector3.Lerp(new(-.103f,.016f+.009f*Mathf.Sin(Time.time*10),.063f),
+                new(0,.139f,-.033f),plugTravel)+Vector3.up*(.102f*Mathf.Sin(plugTravel*Mathf.PI));
+            var tether=prop.TransformPoint(new(-.024f,.10f,.008f));
             var end=connector.InverseTransformPoint(tether);
             for(int i=0;i<lanyard.positionCount;i++)
             {
                 float t=i/(float)(lanyard.positionCount-1);
-                lanyard.SetPosition(i,Vector3.Lerp(Vector3.zero,end,t)+
-                    new Vector3(-.027f,-.048f,.014f*Mathf.Sin(Time.time*7))*Mathf.Sin(t*Mathf.PI));
+                lanyard.SetPosition(i,Vector3.Lerp(Vector3.up*.017f,end,t)+
+                    new Vector3(-.125f,.088f*plugTravel-.041f,.09f+.007f*Mathf.Sin(Time.time*7))*Mathf.Sin(t*Mathf.PI));
             }
             var gold=new Color(.92f,.44f,.065f);
             light.color=gold*(ignition?1:.51f);
             light.EnableKeyword("_EMISSION");
             light.SetColor("_EmissionColor",ignition?gold*1.4f:Color.black);
-            button.localPosition=new(0,.150f-(State==Stage.Fire?.006f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/.19f)):0),-.21f);
-            var inserted=State==Stage.Reload&&time>=.48f&&time<1.62f;
-            payload.gameObject.SetActive((loaded&&!lid.gameObject.activeSelf)||inserted);
-            var travel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,1.62f,time));
-            payload.localPosition=inserted?Vector3.Lerp(new(-.23f,-.32f,.66f),new(0,0,.23f),travel):new(0,0,.23f);
+            button.localPosition=new(0,.125f-(State==Stage.Fire?.006f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/.18f)):0),-.122f);
+            bool reload=State==Stage.Reload;
+            payload.gameObject.SetActive(loaded||reload&&time>=.82f);
+            var seated=new Vector3(0,0,-.094f);
+            var slide=Phase(1.71f,2.50f);
+            var align=Phase(1.16f,1.71f);
+            payload.localPosition=reload?Vector3.Lerp(Vector3.Lerp(Staged,new(0,0,.885f),align)+
+                new Vector3(.16f,-.26f,0)*Mathf.Sin(align*Mathf.PI),seated,slide):seated;
+            payload.localRotation=reload?Quaternion.Euler(-16*(1-align),-36*(1-align),0):Quaternion.identity;
+            for(int i=0;i<2;i++){
+                float release=.28f+.34f*i,lockAt=2.85f+.40f*i;
+                float openAmount=reload?Phase(release-.09f,release)*(1-Phase(release,release+.14f))+
+                    Phase(lockAt-.17f,lockAt-.07f)*(1-Phase(lockAt-.07f,lockAt)):0;
+                jaws[i].localRotation=Quaternion.Euler(0,-34*openAmount,-90);
+                scraps[i].gameObject.SetActive(loaded||spent[i]||reload&&time>=2.4f);
+                clips[i].localRotation=Quaternion.Euler(loaded||spent[i]?0:35*(reload?1-Phase(lockAt-.19f,lockAt):1),0,90);
+            }
         }
 
         void Fire()
         {
-            loaded=false;shots++;kick=1;
+            loaded=false;spent[0]=spent[1]=true;shots++;kick=1;
             audioSource.PlayOneShot(switchClick,.46f);
             audioSource.PlayOneShot(launchWhoosh,.95f);
             var model=MakePayload(null);
-            model.position=Muzzle;
-            model.rotation=view.transform.rotation;
+            model.localScale=prop.lossyScale;
+            var heading=carrier?(destination-Muzzle).normalized:view.transform.forward;
+            if(!carrier){
+                var sightRay=view.ViewportPointToRay(new Vector3(.5f,.5f,0));
+                var point=Physics.Raycast(sightRay,out var sight,150,player.interactionMask,QueryTriggerInteraction.Ignore)
+                    ?sight.point:sightRay.GetPoint(150);
+                if(Vector3.Dot(point-Muzzle,sightRay.direction)>0)heading=(point-Muzzle).normalized;
+            }
+            model.position=Muzzle-heading*(.614f*model.localScale.z);
+            model.rotation=Quaternion.LookRotation(heading);
             projectiles.RemoveAll(item=>!item);
             projectiles.Add(model.gameObject);
             var rocket=model.gameObject.AddComponent<Projectile_RocketFlagCase>();
-            rocket.Launch(player,view.transform.forward*flightSpeed,boostTime,fuse,radius,damage,knockback);
+            rocket.Shooter=carrier;
+            rocket.Launch(player,heading*flightSpeed,boostTime,fuse,radius,damage,knockback);
         }
     }
 }

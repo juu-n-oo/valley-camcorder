@@ -583,6 +583,8 @@ namespace ValleyCamcorder
             if(targetTank){State=MatchState.Attack;seek=Vector3.ProjectOnPlane(aimPoint-at,Vector3.up);}
             if(covering&&State!=MatchState.Refill&&!targetTank&&DistanceXZ(coverPoint,at)>.55f)State=MatchState.Chase;
             if((patrolBike||!targetTank&&(firstStep>=0||Mathf.Abs(delta.y)>1.35f))&&State==MatchState.Attack)State=MatchState.Chase;
+            if(patrolCase&&patrolCase.Servicing&&visible&&!Swimming&&!patrolBike&&seek.sqrMagnitude>49)
+                return Vector3.zero;
             if(State==MatchState.Attack){
                 if(seek.sqrMagnitude>.001f)
                     body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(seek),dt*310);
@@ -637,14 +639,44 @@ namespace ValleyCamcorder
         bool brakeLeft,wasBraking;
         float stridePressure;
         internal double SpawnMs;
+        internal ValleyFlagCase patrolCase;
+        void CasePose(float dt, Vector3 target)
+        {
+            matchProp.gameObject.SetActive(false);
+            var shoulder=joints[12].position+body.right*.04f;
+            var facing=Quaternion.LookRotation(Vector3.RotateTowards(body.forward,(target-shoulder).normalized,1.12f,0),body.up);
+            bool fire=State==MatchState.Attack&&cooldown<=0&&flinch<.45f&&dt>0&&
+                (target-shoulder).sqrMagnitude>49&&Vector3.Dot(body.forward,(target-shoulder).normalized)>.72f&&
+                !Physics.Linecast(shoulder,shoulder+facing*Vector3.forward*.72f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            int shots=patrolCase.Shots;
+            patrolCase.PatrolStep(dt,shoulder,facing,target,fire);
+            if(patrolCase.Shots!=shots){Throws++;cooldown=4.4f;}
+            var left=patrolCase.Left;
+            var right=patrolCase.Right;
+            ReachMatch(12,right.Point,body.right-body.up);
+            ReachMatch(6,left.Point,-body.right-body.up);
+            joints[14].rotation=right.Rotation*Quaternion.Euler(-77,0,0);
+            joints[8].rotation=left.Rotation*Quaternion.Euler(-74,0,0);
+            if(left.IndexPad is Vector3 pad&&patrolDigits[0]){
+                var finger=patrolDigits[0];
+                finger.rotation=Quaternion.FromToRotation(-finger.up,pad-finger.position)*finger.rotation;
+            }
+        }
+
         void MatchPose(float dt)
         {
             SpawnMs=0;
+            bool useCase=!arena&&squadSlot%6==2&&!patrolBike&&!Swimming&&
+                State is not (MatchState.Interrupted or MatchState.Tag or MatchState.Refill)&&
+                (patrolCase==null||patrolCase.Ammo+patrolCase.Reserve>0||patrolCase.Busy)&&
+                (Vector3.Distance(body.position,guide.GameCentre)>7||patrolCase&&(patrolCase.Busy||patrolCase.Servicing));
+            if(useCase&&!patrolCase)patrolCase=ValleyFlagCase.Issue(guide,this);
+            if(!useCase&&patrolCase&&!patrolCase.Holstered)patrolCase.HideImmediately();
             if(patrolBike){RidePose();return;}
             if(cooldown>.25f&&remaining>0)
                 guide.Equipment.PrepareShot(Throws%6,item==2);
             bool ready=!Swimming&&State!=MatchState.Interrupted;
-            if(matchProp.gameObject.activeSelf!=ready)matchProp.gameObject.SetActive(ready);
+            if(matchProp.gameObject.activeSelf!=(ready&&!useCase))matchProp.gameObject.SetActive(ready&&!useCase);
             if(!ready)return;
             alert=Mathf.MoveTowards(alert,State==MatchState.Attack?1:0,dt*4);
             var target=tankTarget&&tankTarget.gameObject.activeInHierarchy?aimPoint:guide.GameCentre;
@@ -696,6 +728,7 @@ namespace ValleyCamcorder
             var load=body.rotation*Quaternion.Euler(impulse.x-impulse.y*28+ValleyGait.Loaded(gait/25).y*transfer.y-effort.y*.65f,-drive.y*8*weight-effort.z,drive.y*4*weight)*Quaternion.Inverse(body.rotation);
             joints[2].rotation=load*joints[2].rotation;
             joints[5].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(load*Quaternion.AngleAxis(effort.y*.65f,body.right)),.8f)*joints[5].rotation;
+            if(useCase){CasePose(dt,target);return;}
             var root=joints[12];
             var forward=body.forward;
             // Ease through the exchange instead of snapping to rest at the clip boundary.
