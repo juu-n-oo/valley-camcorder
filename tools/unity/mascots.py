@@ -238,4 +238,5 @@ for i in range(11):
     box((i-5)*.017,.003,0,.0008,.002,.034,ivory)
 box(0,.003,0,.17,.002,.0008,ivory)
 export(28,'Patrol glass case')
-(repo/'unity/Assets/Valley/Resources/ValleyDemo/Mascots.valleymesh').write_bytes(gzip.compress(bundle,mtime=0))
+if __name__=='__main__':
+    (repo/'unity/Assets/Valley/Resources/ValleyDemo/Mascots.valleymesh').write_bytes(gzip.compress(bundle,mtime=0))

@@ -1,0 +1,110 @@
+{
+  "newShare": 0.75,
+  "rabbit": 0.5,
+  "hood": 0.5,
+  "helmet": 0.7,
+  "pants": [
+    30,
+    30,
+    40
+  ],
+  "pads": [
+    20,
+    10,
+    20,
+    50
+  ],
+  "torso": [
+    30,
+    30,
+    40
+  ],
+  "helmets": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "storiesThrough": 0,
+  "covers": [
+    {
+      "mesh": 30,
+      "ad": 34,
+      "year": 2002,
+      "weight": 1
+    },
+    {
+      "mesh": 31,
+      "ad": 35,
+      "year": 2000,
+      "weight": 1
+    },
+    {
+      "mesh": 32,
+      "ad": 36,
+      "year": 1998,
+      "weight": 1
+    },
+    {
+      "mesh": 33,
+      "ad": 37,
+      "year": 1999,
+      "weight": 1
+    }
+  ],
+  "armor": [
+    {
+      "part": "Helmet",
+      "capacity": 60,
+      "rate": 0.4,
+      "cost": 1
+    },
+    {
+      "part": "PhonebookFront",
+      "capacity": 100,
+      "rate": 0.5,
+      "cost": 1
+    },
+    {
+      "part": "PhonebookBack",
+      "capacity": 100,
+      "rate": 0.5,
+      "cost": 1
+    },
+    {
+      "part": "ElbowLeft",
+      "capacity": 35,
+      "rate": 0.3,
+      "cost": 1
+    },
+    {
+      "part": "ElbowRight",
+      "capacity": 35,
+      "rate": 0.3,
+      "cost": 1
+    },
+    {
+      "part": "KneeLeft",
+      "capacity": 45,
+      "rate": 0.35,
+      "cost": 1
+    },
+    {
+      "part": "KneeRight",
+      "capacity": 45,
+      "rate": 0.35,
+      "cost": 1
+    }
+  ],
+  "shirtColors": "FAF9F8 FAEAC9 F8CD35 D9433F F5812A A6CD45 318551 8ECDF0 325FAA 243257 704687 BA98DF E797AE 989A9F 282834 2F948C",
+  "hoodColors": "26427F 202A49 86B9EA 288F96 204E3C 73744E D53D3A 812839 E97B29 F8CE38 BE8B27 604484 B698D7 E68EA4 828693 222434 DDC69C",
+  "pantsColors": "84A6C6 4977A4 294F79 222F4B 21232D 454854 989FA4 A69676 68754F DBC296 B78056 644739 62788B",
+  "helmetColors": "EF2839 FBC620 1AB251 2064D7 F78019 1BBAB8 8139D1 FF78AA",
+  "cameraBob": 1,
+  "weaponMotion": 1,
+  "bookClearance": 0.037
+}

@@ -104,6 +104,27 @@ namespace ValleyCamcorder
         Vector3 home,patrolVelocity,impactDirection;
         Rigidbody[] physicalBones;
         float gait,flinch,runBlend;
+        readonly float[] soleRise=new float[2];
+        void FollowSlope(float dt){
+            if(Swimming||patrolBike||!visitor||(visitor.position-body.position).sqrMagnitude>225)return;
+            for(int side=0;side<2;side++){
+                int thigh=9+side*6;
+                var foot=joints[thigh+2];
+                var heel=foot.position;
+                float dy=0;
+                Vector3 normal=Vector3.up;
+                if(Physics.Raycast(heel+Vector3.up*.22f,Vector3.down,out var hit,.55f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    &&hit.normal.y>.68f&&hit.normal.y<.9999f&&hit.collider!=patrolCollider){
+                    dy=Mathf.Clamp(hit.point.y-body.position.y,-.095f,.105f);
+                    normal=hit.normal;
+                }
+                soleRise[side]=Mathf.MoveTowards(soleRise[side],dy,dt*.9f);
+                if(Mathf.Abs(soleRise[side])<.001f)continue;
+                var rotation=foot.rotation;
+                ReachMatch(thigh,heel+Vector3.up*soleRise[side],body.forward);
+                foot.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(Vector3.up,normal),.75f)*rotation;
+            }
+        }
         internal bool Running=>runBlend>.5f;
         int destination;
         bool patrol;
@@ -114,7 +135,8 @@ namespace ValleyCamcorder
         internal Transform Pelvis=>joints[1];
 
         internal bool Rabbit {get;private set;}
-        internal int Health {get;private set;}=100;
+        float healthExact=100;
+        internal int Health=>Mathf.CeilToInt(healthExact);
         internal int CostumeParts {get;private set;}
         internal Transform Figure=>body;
         Transform visitor;
@@ -138,6 +160,7 @@ namespace ValleyCamcorder
             {
                 int id=int.Parse(mesh.name.Split('-')[1]);
                 if(id==28){caseMesh=mesh;continue;}
+                if(look!=null&&id<20&&id!=8&&id!=14)continue;
                 if(id==(Rabbit?5:18))continue;
                 int parent=id>=20?(id<24?8:14):(id==18?5:id);
                 var item=Node(joints[parent],"Mascot "+id);
@@ -150,10 +173,11 @@ namespace ValleyCamcorder
                 item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
                 if(id<20)CostumeParts++;
             }
-            skin.enabled=CostumeParts!=15;
+            skin.enabled=look==null&&CostumeParts!=15;
+            if(look!=null)Dress(look);
         }
 
-        internal void BeginPatrol(Vector3 start,bool rabbit,Transform player,float speed)
+        internal void BeginPatrol(Vector3 start,bool rabbit,Transform player,float speed,SchoolLook style=null)
         {
             if(patrol)return;
             patrol=true;
@@ -161,7 +185,8 @@ namespace ValleyCamcorder
             home=start;
             visitor=player;
             guide=player ? player.GetComponent<ValleyPlayer>() : null;
-            Rabbit=rabbit;
+            look=style;
+            Rabbit=style?.rabbit??rabbit;
             refillDelay=rabbit?1.1f:.65f;
             paceScale=speed;
             body.SetPositionAndRotation(home,Quaternion.LookRotation(Rabbit?Vector3.left:Vector3.right));
@@ -423,7 +448,8 @@ namespace ValleyCamcorder
             int stride=(2+joints.Length)*PoseWidth;
             float move=Mathf.Clamp01(speed/1.18f);
             // Frames 93 and 111 are successive contacts of the same foot.
-            var breath=ValleyGait.At(3,Time.time/4.1f);
+            float phase=((look?.seed??GetEntityId().GetHashCode())&255)/256f;
+            var breath=ValleyGait.At(3,Time.time/(3.7f+.85f*phase)+phase);
             var sway=Vector3.Lerp(ValleyGait.At(0,gait/25),ValleyGait.At(1,gait/25),runBlend);
             float runFrame=93+gait*18/25;
             int ra=(int)runFrame,rb=ra<110?ra+1:93;
@@ -445,6 +471,27 @@ namespace ValleyCamcorder
             if(MeasurePatrol){
                 double end=Time.realtimeSinceStartupAsDouble;
                 StrideMs=(end-stamp)*1000;stamp=end;
+            }
+            float balance=Mathf.Lerp(breath.x,sway.y,move);
+            joints[1].localRotation*=Quaternion.Euler(0,2*balance,-balance);
+            joints[3].localRotation*=Quaternion.Euler(breath.z*.9f,-3*balance,balance);
+            joints[5].localRotation*=Quaternion.Euler(-.5f*breath.z,balance*.7f,0);
+            if(!armed&&!showcase&&!refill&&!InExchange&&!Swimming&&!patrolBike){
+                float relaxed=1-move;
+                float t=Time.time+phase*23;
+                float glance=Mathf.SmoothStep(0,1,Mathf.Clamp01((Mathf.Sin(t*.91f)-.57f)*3));
+                float settle=Mathf.Sin(t*1.39f)*relaxed;
+                joints[5].localRotation*=Quaternion.Euler(2*settle,relaxed*glance*(phase<.5f?-17:15),0);
+                joints[1].position+=body.right*(.016f*settle);
+                joints[3].rotation=Quaternion.AngleAxis(2*settle,body.up)*joints[3].rotation;
+                for(int side=0;side<2;side++){
+                    int arm=6+side*6;
+                    float sign=side==0?-1:1;
+                    joints[arm].rotation=Quaternion.AngleAxis(sign*8*relaxed,body.forward)*
+                        Quaternion.AngleAxis((5+sign*2)*relaxed,body.right)*joints[arm].rotation;
+                    joints[arm+1].rotation=Quaternion.AngleAxis((-17+sign*4)*relaxed,body.right)*joints[arm+1].rotation;
+                    joints[arm+3].rotation=Quaternion.AngleAxis(sign*4*relaxed,body.forward)*joints[arm+3].rotation;
+                }
             }
             ShowToy(showcase,dt);
             if(MeasurePatrol&&refill){
@@ -469,6 +516,7 @@ namespace ValleyCamcorder
             }
             Swim(dt);
             if(armed)MatchPose(dt);
+            FollowSlope(dt);
             if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-stamp)*1000;
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
@@ -532,7 +580,7 @@ namespace ValleyCamcorder
         internal void ReactToImpact(Vector3 point,Vector3 direction,float strength)
         {
             if(!patrol||Fallen)return;
-            Health=Mathf.Max(0,Health-Mathf.RoundToInt(Mathf.Max(0,strength)*8));
+            healthExact=Mathf.Max(0,healthExact-(look==null?Mathf.RoundToInt(Mathf.Max(0,strength)*8):Mathf.Max(0,strength)*8));
             if(Health>0)
             {
                 impactDirection=direction.normalized;
@@ -545,7 +593,7 @@ namespace ValleyCamcorder
         internal void BikeCrash(Vector3 launch,float speed){
             if(Fallen||!patrol)return;
             ReleaseBike();
-            Health=Mathf.Max(0,Health-Mathf.RoundToInt(speed*speed*1.9f));
+            healthExact=Mathf.Max(0,healthExact-Mathf.RoundToInt(speed*speed*1.9f));
             patrolVelocity=Vector3.ClampMagnitude(launch,12);
             Fall(body.position+Vector3.up,launch);
         }
@@ -554,7 +602,7 @@ namespace ValleyCamcorder
             var d=body.position+Vector3.up*.85f-from;
             float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);
             if(w<.035f)return;
-            Health=Mathf.Max(0,Health-Mathf.RoundToInt(damage*w));
+            healthExact=Mathf.Max(0,healthExact-Mathf.RoundToInt(damage*w));
             if(w*force<3&&Health>0){flinch=w;return;}
             var v=(d.normalized+Vector3.up*.65f).normalized*Mathf.Min(14,w*force);
             ReleaseBike();patrolVelocity=v;

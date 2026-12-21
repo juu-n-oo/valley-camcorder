@@ -110,11 +110,26 @@ namespace ValleyCamcorder
             if(age>5.5f && motion==Motion.Flight) Destroy(gameObject);
         }
 
+        static readonly RaycastHit[] armorHits=new RaycastHit[24];
+        ValleyCharacterDemo lastAttendant;
         bool CastPath(Vector3 path,out RaycastHit hit,float extra=0)
         {
             int layers=MatchOwner?Mask|(1<<player.gameObject.layer):Mask;
-            if(IsMarble)return Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,path.magnitude+extra,layers,QueryTriggerInteraction.Ignore);
-            return Physics.Raycast(at,path,out hit,path.magnitude+extra,layers,QueryTriggerInteraction.Ignore);
+            float distance=path.magnitude+extra;
+            bool found=IsMarble?Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,distance,layers,QueryTriggerInteraction.Ignore)
+                :Physics.Raycast(at,path,out hit,distance,layers,QueryTriggerInteraction.Ignore);
+            if(incoming)return found;
+            if(found)distance=hit.distance;
+            int count=IsMarble?Physics.SphereCastNonAlloc(at,CollisionRadius,path.normalized,armorHits,distance,4,QueryTriggerInteraction.Collide)
+                :Physics.RaycastNonAlloc(at,path,armorHits,distance,4,QueryTriggerInteraction.Collide);
+            for(int i=0;i<count;i++){
+                var h=armorHits[i];
+                if(h.distance>=distance||!h.collider.isTrigger)continue;
+                var owner=h.collider.GetComponentInParent<ValleyCharacterDemo>();
+                if(!owner||owner.Fallen||owner.SlotOf(h.collider)<0)continue;
+                hit=h;found=true;distance=h.distance;
+            }
+            return found;
         }
 
         void Fly(float dt)
@@ -179,7 +194,10 @@ namespace ValleyCamcorder
             }
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
-                if(!incoming)attendant.ToyContact(hit.point,aim,speed*energy);
+                if(!incoming&&lastAttendant!=attendant){
+                    attendant.ToyContact(hit.point,aim,speed*energy,hit.collider);
+                    lastAttendant=attendant;
+                }
                 retention=.28f;
             }
             else if(hit.collider.GetComponentInParent<ValleyBicyclePart>() is ValleyBicyclePart bicyclePart)

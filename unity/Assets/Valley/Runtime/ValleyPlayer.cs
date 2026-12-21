@@ -26,7 +26,7 @@ namespace ValleyCamcorder
         public bool animationTest;
         public LayerMask interactionMask = Physics.DefaultRaycastLayers;
         public string Prompt { get; private set; } = "";
-        public bool InRange => world.Map != null && world.Map.InRange(transform.position);
+        public bool InRange => schoolRange || (world.Map != null && world.Map.InRange(transform.position));
         public ValleyEquipment Equipment { get; private set; }
         public ValleyResupply Resupply { get; private set; }
         internal ValleyMapInteractions Facilities { get; private set; }
@@ -575,6 +575,7 @@ namespace ValleyCamcorder
             stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-(body.height>1.5f?.22f:canonical?.21f:.30f),1-Mathf.Exp(-dt*11));
             var bob=Swimming ? Mathf.Sin(swimPhase+.42f)*(.016f+Mathf.Clamp01(travel/dt/2.4f)*.028f) :
                 body.isGrounded && travel>.004f ? Mathf.Sin(gait*(canonical?2:1))*Mathf.Min(.016f,travel*.15f)*(wet ? .49f : 1) : 0;
+            bob*=SchoolRules.Current.cameraBob;
             view.transform.localPosition=canonical&&Prone?new Vector3(0,.53f+bob,.60f):new Vector3(0,stance+bob,canonical?.20f*Mathf.InverseLerp(35,75,pitch):0);
             UpdateBreath(dt);
             if(now.y < -27) Damage(100);
@@ -678,6 +679,23 @@ namespace ValleyCamcorder
         {
             floor=default;
             var centre=ValleyManifest.Point(world.Map.spawn);
+            if(schoolRange){
+                // The former flat practice pad is now a sloping path beside the water.
+                for(int n=0;n<96;n++){
+                    float angle=slot*90+22.5f*(n%16);
+                    var probe=centre+Quaternion.Euler(0,angle,0)*Vector3.forward*(5.5f+2*(n/16));
+                    if(!Physics.Raycast(probe+Vector3.up*3,Vector3.down,out var hit,7,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.85f)continue;
+                    var at=hit.point;
+                    if((at-transform.position).sqrMagnitude<16||!world.Map.Walkable(at)||
+                        world.Map.RiverAbove(at+Vector3.up*.1f)||!StableFooting(at)||
+                        Physics.CheckCapsule(at+Vector3.up*.46f,at+Vector3.up*1.7f,.35f,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    bool occupied=false;
+                    foreach(var other in attendants)if(other&&(other.Position-at).sqrMagnitude<4)occupied=true;
+                    if(!occupied){floor=at;return true;}
+                }
+            }
             for(int i=0;i<12;i++)
             {
                 var probe=centre+new Vector3((slot%2==0?-1:1)*(3.5f+i%3*2),
@@ -813,7 +831,8 @@ namespace ValleyCamcorder
                 if(npc || i>=practicePopulation || (retryTime[i]-=dt)>0)continue;
                 if(!FindPracticeFloor(i,attendantDownTime[i]>0,out var spot)){retryTime[i]=.6f;continue;}
                 npc=Facilities.CreateAnimationDemo();
-                npc.BeginPatrol(spot,i%2==1,transform,practicePace);
+                var style=PracticeKit(i);
+                npc.BeginPatrol(spot,i%2==1,transform,practicePace,style);
                 attendants[i]=npc;
                 attendantDownTime[i]=0;
             }

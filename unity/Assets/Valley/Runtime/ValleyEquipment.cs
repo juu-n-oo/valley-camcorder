@@ -649,6 +649,8 @@ namespace ValleyCamcorder
             walk=Vector3.Lerp(walk,ValleyGait.At(2,stride/(Mathf.PI*2))*.32f,lowerBlend);
             var drift=Vector3.Lerp(new Vector3(breath.x*.0025f,breath.z*.004f,breath.y*.002f),
                 new Vector3(walk.y*.014f,walk.z*.012f,walk.x*.006f),gaitWeight);
+            drift*=SchoolRules.Current.weaponMotion;
+            drift.x+=.0012f*Mathf.Sin(clock*1.18f)*quiet*(1-gaitWeight)*SchoolRules.Current.weaponMotion;
             var shift=new Vector3(-swayX*quiet+away*.12f,
                 swayY*quiet-kick*.024f-away*.74f,-kick*.084f-away*.04f)+drift*quiet;
             var retry=action!=null?RetryOffset:0;

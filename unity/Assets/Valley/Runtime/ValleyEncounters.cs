@@ -163,7 +163,10 @@ namespace ValleyCamcorder
                 if(!FindRival(i,out var site)){nextRival[i]=1;continue;}
                 enemy=rivals[i]=Facilities.CreateAnimationDemo();
                 enemy.name=(i%2==0?"곰":"토끼")+" "+(i+1);
-                enemy.BeginPatrol(site,i%2==1,transform,practicePace);
+                var rules=SchoolRules.Current;
+                var style=UnityEngine.Random.value<rules.newShare?rules.Draw(ValleyCharacterDemo.NextKitSeed(),rules.storiesThrough):null;
+                enemy.BeginPatrol(site,i%2==1,transform,practicePace,style);
+                if(style!=null)enemy.name=(style.rabbit?"토끼":"곰")+" "+(i+1);
                 enemy.ArmForMatch();
                 enemy.Dispatch(site,i);
                 nextRival[i]=0;
@@ -195,14 +198,17 @@ namespace ValleyCamcorder
         float searchClock;
         Vector3 wander;
         bool tagged;
-        internal void ToyContact(Vector3 point,Vector3 direction,float score){
-            if(!armed){ReactToImpact(point,direction,score);return;}
+        internal void ToyContact(Vector3 point,Vector3 direction,float score,Collider direct=null){
+            if(Fallen)return;
+            if(!armed&&look==null){ReactToImpact(point,direction,score);return;}
             // The blue book is a bonus armour zone on the cartoon costume.
             var local=body.InverseTransformPoint(point);
-            bool book=local.z>0&&local.y>.97f&&local.y<1.57f;
+            bool book=look==null&&local.z>0&&local.y>.97f&&local.y<1.57f;
             float points=book?20:local.y<.97f?25:34;
             if(patrolBike&&score>=3){BikeCrash(patrolBike.Body.linearVelocity+direction*4+Vector3.up*2,4);return;}
-            ReactToImpact(point,direction,Mathf.Min(points,score*8)/8);
+            float raw=armed?Mathf.Min(points,score*8):score*8;
+            if(look!=null)raw=Protect(HitSlot(point,direction,direct),raw,point);
+            ReactToImpact(point,direction,raw/8);
         }
         bool armed,arena;
 
@@ -744,13 +750,16 @@ namespace ValleyCamcorder
             recoverProp=Mathf.MoveTowards(recoverProp,0,dt/.35f);
             float lower=ValleyGait.CarryLowering(Mathf.Max(recoverProp,refillPhase));
             var lift=body.up*(.04f-.154f*(1-alert)-.18f*lower);
+            if(look?.torso==2)lift+=body.forward*SchoolRules.Current.bookClearance;
             var wrist=root.position+forward*(.37f-(.126f+guard.y)*weight)+lift+
                 (body.right*drive.y*.057f+body.up*drive.z*.058f)*weight;
             ReachMatch(12,wrist,body.right-body.up);
             var hand=joints[14];
             hand.rotation=body.rotation*Quaternion.Euler(-72,0,0);
             var model=guide.Equipment.Assets.Data.gears[item];
-            matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
+            var sight=target-hand.position;
+            float elevation=Mathf.Clamp(Mathf.Atan2(sight.y,Mathf.Max(.4f,Vector3.Dot(forward,sight)))*Mathf.Rad2Deg,-29,29);
+            matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower-elevation*alert*(1-lower),12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
             matchProp.position=hand.TransformPoint(new Vector3(0,-.058f,.025f))-
                 matchProp.TransformVector(ValleyGearAssets.Point(model.grip)-
                     Vector3.up*(item==2?.035f*lower:0)+

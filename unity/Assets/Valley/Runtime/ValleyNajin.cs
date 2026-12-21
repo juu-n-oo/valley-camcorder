@@ -554,7 +554,8 @@ namespace ValleyCamcorder
    float bent=crouch*travel*(1-seat)*(1-prone);
    hip.y-=loaded.x+landing*.088f+(.028f*(1-run)+ValleyGait.Guard(cycle).z)*travel*upright*(1-airborne)*(1-waterBlend);
    hip.z-=effort*.009f;
-   hip.x+=gait.y*effort*.017f;
+   float shiftWeight=Mathf.Sin(age*1.18f)*idle*(1-airborne)*(1-waterBlend);
+   hip.x+=gait.y*effort*.017f+shiftWeight*.014f;
    hip=Vector3.Lerp(hip,new Vector3(gait.y*.024f*travel,.43f+low.z*.018f*travel,-.13f),crouch);
    hip=Vector3.Lerp(hip,new Vector3(0,seatedHeight,0),seat);
    hip=Vector3.Lerp(hip,new Vector3(crawl.y*.025f*travel,.235f+.01f*crawl.z*travel,0),prone);
@@ -579,7 +580,7 @@ namespace ValleyCamcorder
    // The Blender pitch is the entire lean. Never add arm drive to the spine.
    float incline=shift.y*travel*upright*(1-waterBlend);
    float load=impulse.x-impulse.y*28+(ValleyGait.Loaded(cycle).y-2)*incline+landing*8;
-   torso*=Quaternion.Euler(rest.z*.75f*idle+load,-drive.y*3.5f*sprint-loaded.z,drive.y*3*sprint);
+   torso*=Quaternion.Euler(rest.z*1.1f*idle+load,-drive.y*3.5f*sprint-loaded.z+shiftWeight*1.7f,drive.y*3*sprint-shiftWeight*.85f);
    torso*=Quaternion.Euler(-low.z*2*bent,-low.x*6*bent,gait.y*3*bent);
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
@@ -654,6 +655,7 @@ namespace ValleyCamcorder
     var hand=left?player.hands.CurrentLeft:player.hands.CurrentRight;
     bool contact=bike||hand!=null&&hand.ContactActive&&!player.HandsFreeInWater;
     bool waving=!contact&&side>0&&owner.CanonicalGesture=="wave";
+    if(!contact&&!waving)wrist+=new Vector3(side*.024f,.024f+side*.009f,.056f+side*.017f)*idle;
     if(!contact&&!waving&&sprint>0){
      float swing=side*drive.z*moveDirection.z;
      var pump=shoulder+new Vector3(side*.046f,-.17f+.137f*swing,.114f+.242f*swing);
