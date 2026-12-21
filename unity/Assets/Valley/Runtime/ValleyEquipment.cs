@@ -922,9 +922,9 @@ namespace ValleyCamcorder
             float edge=Mathf.Min(actionTime,action.duration-actionTime);
             float weight=Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/.09f));
             Vector3 correction=selected switch{
-                Rifle=>support?new Vector3(-.009f,-.010f,0):new Vector3(.012f,0,.004f),
-                Pistol=>support?new Vector3(-.012f,.006f,0):new Vector3(.014f,-.003f,0),
-                Smg=>support?new Vector3(0,0,.012f):new Vector3(.016f,0,0),
+                Rifle=>support?new Vector3(-.028f,-.011f,0):new Vector3(.029f,0,.004f),
+                Pistol=>support?new Vector3(-.024f,.009f,0):new Vector3(.021f,-.003f,0),
+                Smg=>support?new Vector3(-.012f,0,.032f):new Vector3(.019f,0,.018f),
                 _=>Vector3.zero
             };
             return WeaponRoot.rotation*correction*weight;

@@ -746,10 +746,13 @@ namespace ValleyCamcorder
             var mainChain=useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
             ValleyHandContact? main=handle ? (tool.RifleServiceHand ?? tool.MainHand) : null;
-            if(main.HasValue&&FemaleWeaponHands&&!tool.RifleServiceHand.HasValue)
+            if(main.HasValue&&FemaleWeaponHands)
             {
                 var grip=tool.FitPalm(main.Value,false);
-                main=new ValleyHandContact(grip.Point+tool.ServiceOffset(false),grip.Rotation,grip.Weight,grip.Anchored,grip.IndexPad);
+                // Keep the loading pinch and door targets on the prop while the wrist clears the housing.
+                var shift=tool.ServiceOffset(false);
+                if(tool.RifleServiceHand.HasValue)shift*=Mathf.Lerp(1,.5f,tool.RifleServiceWeight);
+                main=new ValleyHandContact(grip.Point+shift,grip.Rotation,grip.Weight,grip.Anchored,grip.IndexPad);
             }
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;
