@@ -26,8 +26,8 @@ namespace ValleyCamcorder
         readonly bool[] spent=new bool[2];
         const float ReloadTime=3.65f;
         float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,time));
-        float Transfer=>State==Stage.Reload?Phase(.80f,1.22f)*(1-Phase(1.75f,2.18f)):0;
-        Vector3 Staged=>new(.045f,-.29f,.14f);
+        float Transfer=>State==Stage.Reload?Phase(.80f,1.22f)*(1-Phase(1.85f,2.28f)):0;
+        Vector3 Staged=>new(.16f,-.12f,.12f);
         Vector3 ClipPoint(int i)=>clips[i].TransformPoint(-.018f,0,0);
         ValleyCharacterDemo carrier;
         Vector3 destination;
@@ -64,8 +64,9 @@ namespace ValleyCamcorder
             gripPads[4]=grip.TransformPoint(-.008f,.026f,-.036f);
             return gripPads;
         }
-        internal ValleyHandContact Right=>new(Vector3.Lerp(grip.position+grip.right*.038f,
-            payload.TransformPoint(.032f,0,-.118f),Transfer),
+        internal ValleyHandContact Right=>new(Vector3.Lerp(grip.position+grip.right*(carrier?.019f:.038f),
+            Vector3.Lerp(payload.TransformPoint(.044f,0,-.311f),prop.TransformPoint(.099f,-.02f,.496f),Phase(1.71f,1.88f)),Transfer)
+            +prop.right*(.073f*Mathf.Sin(Transfer*Mathf.PI)),
             Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
         internal ValleyHandContact Left
         {
@@ -86,7 +87,7 @@ namespace ValleyCamcorder
                 if(State==Stage.Reload){
                     var path=Vector3.Lerp(target,ClipPoint(0),Phase(0,.21f));
                     path=Vector3.Lerp(path,ClipPoint(1),Phase(.36f,.56f));
-                    path=Vector3.Lerp(path,payload.TransformPoint(-.04f,0,.115f),Phase(.70f,1.38f));
+                    path=Vector3.Lerp(path,prop.TransformPoint(-.014f,-.091f,.083f),Phase(.70f,1.15f));
                     path=Vector3.Lerp(path,ClipPoint(0),Phase(2.17f,2.70f));
                     path=Vector3.Lerp(path,ClipPoint(1),Phase(2.91f,3.12f));
                     target=Vector3.Lerp(path,target,Phase(3.31f,ReloadTime));
@@ -400,16 +401,23 @@ namespace ValleyCamcorder
                 Mathf.InverseLerp(2,5,player.LauncherTravelSpeed));
             walk=Vector3.Lerp(walk,ValleyGait.At(2,phase),lower);
             var bob=new Vector3(walk.y*.008f,walk.z*.009f,walk.x*.005f);
-            prop.localPosition=(new Vector3(.144f-.027f*aim-.11f*hold,-.206f+.023f*aim-(1-draw)*.60f-.11f*hold,.406f-.23f*hold-kick*.065f)+bob*weight)/rigScale;
-            prop.localRotation=Quaternion.Euler(8*dip-kick*8,2*(1-aim)-57*hold,13*hold)*Quaternion.Euler(ValleyGait.Carry(phase)*weight);
+            prop.localPosition=(new Vector3(.122f-.017f*aim-.11f*hold,-.178f+.016f*aim-(1-draw)*.60f+.052f*hold,.332f+.066f*hold-kick*.065f)+bob*weight)/rigScale;
+            prop.localRotation=Quaternion.Euler(8*dip-kick*8,2*(1-aim)+45*hold,13*hold)*Quaternion.Euler(ValleyGait.Carry(phase)*weight);
             if(carrier){
-                prop.localPosition=new(-.08f*hold,.07f-.18f*hold-.29f*(1-draw),.26f-kick*.045f-.1f*hold);
-                prop.localRotation=Quaternion.Euler(8*dip-7*kick,-39*hold,10*hold);
+                prop.localPosition=new(-.10f*hold,.07f-.18f*hold-.29f*(1-draw),.26f-kick*.045f+.17f*hold);
+                prop.localRotation=Quaternion.Euler(8*dip-7*kick,45*hold,10*hold);
+            }
+            if(State==Stage.Reload){
+                // Keep the receiver in front of the chest as the right arm feeds the round.
+                float present=Phase(.70f,1.32f)*(1-Phase(2.24f,2.76f));
+                Vector3 cradle=carrier?new(-.275f,-.14f,.394f):new(-.163f,-.088f,.326f);
+                prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?cradle:cradle/rigScale,present);
+                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(-4,77,-8),present);
             }
             if(ClipView>0){
-                var shift=new Vector3(.098f,-.176f,.412f);
-                prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?shift:shift/rigScale,ClipView);
-                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(10,42,-19),ClipView);
+                var shift=new Vector3(.21f,-.116f,.443f);
+                prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?new Vector3(-.062f,-.125f,.391f):shift/rigScale,ClipView);
+                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(4,81,-15),ClipView);
             }
             var opening=State==Stage.Equipping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,.84f,time)):1;
             var closing=State==Stage.Unequip?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.78f,time)):0;
@@ -441,7 +449,7 @@ namespace ValleyCamcorder
             var slide=Phase(1.71f,2.50f);
             var align=Phase(1.16f,1.71f);
             payload.localPosition=reload?Vector3.Lerp(Vector3.Lerp(Staged,new(0,0,.885f),align)+
-                new Vector3(.16f,-.26f,0)*Mathf.Sin(align*Mathf.PI),seated,slide):seated;
+                new Vector3(.046f,.048f,0)*Mathf.Sin(align*Mathf.PI),seated,slide):seated;
             payload.localRotation=reload?Quaternion.Euler(-16*(1-align),-36*(1-align),0):Quaternion.identity;
             for(int i=0;i<2;i++){
                 float release=.28f+.34f*i,lockAt=2.85f+.40f*i;

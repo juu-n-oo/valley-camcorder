@@ -73,10 +73,12 @@ namespace ValleyCamcorder
             Vector3 contactOffset;
             float closing, closingSpeed, indexPressure;
             internal Vector3 PalmContact => frame.TransformPoint(contactOffset);
-            float ShoulderTravel => side<0 ? .14f : .092f;
+            internal bool fixedShoulder;
+            float ShoulderTravel => fixedShoulder?.048f: side<0 ? .14f : .092f;
 
             Vector3 Shoulder(Transform view) {
                 var najin=frame.GetComponentInParent<ValleyNajin>();
+                if(fixedShoulder&&najin)return najin.CaseShoulder(side);
                 if(najin && view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi avatar && !avatar.ThirdPerson)
                     return view.TransformPoint(new Vector3(side*.19f,-.24f,.035f));
                 return najin?najin.Shoulder(side):view.TransformPoint(new Vector3(side*.22f,-.303f,-.077f));
@@ -745,6 +747,7 @@ namespace ValleyCamcorder
             bool useLeft=enabled && item.kind=="door";
             var mainChain=useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
+            mainChain.fixedShoulder=supportChain.fixedShoulder=handle&&tool.FlagSelected;
             ValleyHandContact? main=handle ? (tool.RifleServiceHand ?? tool.MainHand) : null;
             if(main.HasValue&&FemaleWeaponHands)
             {

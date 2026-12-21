@@ -653,10 +653,19 @@ namespace ValleyCamcorder
             if(patrolCase.Shots!=shots){Throws++;cooldown=4.4f;}
             var left=patrolCase.Left;
             var right=patrolCase.Right;
-            ReachMatch(12,right.Point,body.right-body.up);
-            ReachMatch(6,left.Point,-body.right-body.up);
-            joints[14].rotation=right.Rotation*Quaternion.Euler(-77,0,0);
-            joints[8].rotation=left.Rotation*Quaternion.Euler(-74,0,0);
+            // MatchPose drives wrist joints, while the case provides palm contacts.
+            var rightTurn=right.Rotation*Quaternion.Euler(-77,0,0);
+            var leftTurn=left.Rotation*Quaternion.Euler(-74,0,0);
+            var palm=new Vector3(0,-.063f,.018f);
+            ReachMatch(12,right.Point-rightTurn*palm,body.right-body.up);
+            ReachMatch(6,left.Point-leftTurn*palm,-body.right-body.up);
+            joints[14].rotation=rightTurn;
+            joints[8].rotation=leftTurn;
+            for(int i=0;i<patrolDigits.Length;i++){
+                if(!patrolDigits[i])continue;
+                float curl=i>=4?68:patrolCase.Servicing?47:34;
+                patrolDigits[i].localRotation=Quaternion.Euler(-curl-2*(i%4),0,0);
+            }
             if(left.IndexPad is Vector3 pad&&patrolDigits[0]){
                 var finger=patrolDigits[0];
                 finger.rotation=Quaternion.FromToRotation(-finger.up,pad-finger.position)*finger.rotation;

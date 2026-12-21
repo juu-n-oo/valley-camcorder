@@ -8,9 +8,14 @@ using UnityEngine.Rendering;
 
 namespace ValleyCamcorder
 {
+    [DefaultExecutionOrder(320)]
     public sealed class ValleyWeaponSmoke : MonoBehaviour
     {
         string folder;
+        Action afterPose;
+        void LateUpdate(){
+            var shot=afterPose;afterPose=null;shot?.Invoke();
+        }
         ValleyPlayer player;
         readonly List<string> checks=new();
         readonly List<string> contact=new();
@@ -98,14 +103,26 @@ namespace ValleyCamcorder
             var wires=equipment.WeaponRoot.GetComponentsInChildren<MeshFilter>(true).Where(x=>x.name=="Remnant").ToArray();
             int Wires()=>wires.Count(x=>x.gameObject.activeInHierarchy);
             if(!Assert(Wires()==2,"Both remnants stay with the clips after launch"))yield break;
+            float edgeMargin=1;
             for(int i=0;i<194;i++){
                 player.Step(.02f,new ValleyPlayer.Controls{trigger=i==20||i==134});
                 if(i==19&&!Assert(Wires()==1,"First clip releases alone"))yield break;
                 if(i==34&&!Assert(Wires()==0,"Both clips clear before transfer"))yield break;
-                if(i==78||i==99||i==148)CaptureSide("reload-"+i+".png",-1);
-                if(i==14||i==75||i==140)Capture("hands-"+i+".png");
+                // Sample every physics step, including transitions between the review stills.
+                var center=player.view.WorldToViewportPoint(equipment.WeaponRoot.TransformPoint(0,.055f,0));
+                edgeMargin=Mathf.Min(edgeMargin,Mathf.Min(center.z,Mathf.Min(Mathf.Min(center.x,1-center.x),Mathf.Min(center.y,1-center.y))));
+                int frame=i;
+                if(i==78||i==99||i==148||i%15==0||i==14||i==140){
+                    afterPose=()=>{
+                        if(frame==78||frame==99||frame==148)CaptureSide("reload-"+frame+".png",1);
+                        Capture("hands-"+frame+".png");
+                    };
+                    while(afterPose!=null)yield return null;
+                }
                 yield return new WaitForFixedUpdate();
             }
+            Debug.Log($"CASE viewport margin {edgeMargin}");
+            if(!Assert(edgeMargin>.01f,"Case stays in view for the entire reload"))yield break;
             if(!Assert(Wires()==2&&equipment.Shots==shots+1&&equipment.Ammo==1&&equipment.Reserve==reserve-1,
                 "Reload consumes one spare and locks fire during insertion"))yield break;
             player.Step(.02f,new ValleyPlayer.Controls{slot=1});
@@ -118,7 +135,7 @@ namespace ValleyCamcorder
             npc.ArmForMatch();npc.Dispatch(site,2);
             player.rivals[2]=npc;
             player.EnduranceHealth();
-            bool dodged=false;
+            bool dodged=false;int reloadFrame=0;
             for(int i=0;i<450;i++){
                 if(!dodged&&npc.patrolCase&&npc.patrolCase.Shots>0){
                     dodged=true;
@@ -126,6 +143,8 @@ namespace ValleyCamcorder
                 }
                 player.Step(.02f,default);
                 yield return new WaitForFixedUpdate();
+                if(npc.patrolCase&&npc.patrolCase.State==ValleyFlagCase.Stage.Reload&&reloadFrame++%20==0)
+                    CapturePatrol(npc,reloadFrame);
                 if(i%75==0)Debug.Log($"CASE npc {npc.State} {npc.Position} {npc.patrolCase?.State} shots={npc.patrolCase?.Shots}");
                 if(npc.patrolCase&&npc.patrolCase.Shots>0&&npc.patrolCase.Ammo>0)break;
             }
@@ -189,12 +208,26 @@ namespace ValleyCamcorder
             if(next>=0&&next+1<args.Length){player.Equipment.ClearProjectiles();ValleyBicycleSmoke.Run(args[next+1]);Destroy(this);yield break;}
             Finish(0);
         }
+        void CapturePatrol(ValleyCharacterDemo npc,int frame)
+        {
+            var original=player.view;var go=new GameObject("Patrol inspection");var camera=go.AddComponent<Camera>();
+            camera.CopyFrom(original);camera.enabled=false;
+            var mount=npc.patrolCase.transform;
+            var focus=mount.TransformPoint(-.15f,-.17f,.18f);
+            camera.transform.position=focus+mount.TransformDirection(frame%40==1?-.66f:.73f,.55f,1.46f);
+            camera.transform.LookAt(focus);camera.fieldOfView=51;
+            player.view=camera;Capture($"patrol-{frame}.png");player.view=original;Destroy(go);
+        }
         void CaptureSide(string name,float side=1)
         {
             var original=player.view;var go=new GameObject("Weapon inspection camera");var camera=go.AddComponent<Camera>();camera.CopyFrom(original);camera.enabled=false;
             var root=player.Equipment.WeaponRoot;
             camera.transform.position=root.position+root.right*(.80f*side)+root.up*.28f+root.forward*.18f;
             camera.transform.LookAt(root.position+root.forward*.27f-root.up*.04f);camera.fieldOfView=54;
+            if(name.StartsWith("reload-")){
+                camera.transform.position=player.transform.position+player.transform.TransformDirection(.89f,1.85f,1.15f);
+                camera.transform.LookAt(player.transform.TransformPoint(0,1.42f,.31f));camera.fieldOfView=43;
+            }
             player.view=camera;Capture(name);player.view=original;Destroy(go);
         }
         void Capture(string name)
