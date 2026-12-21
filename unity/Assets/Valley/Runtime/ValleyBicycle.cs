@@ -204,10 +204,12 @@ namespace ValleyCamcorder
         }
         public void ReleaseSiren(){SirenHeld=false;if(siren && siren.loop)StopSiren();}
         public void StopSiren(){if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
+        float restTime;
         void FixedUpdate()
         {
             var dt=Time.fixedDeltaTime;
             if(!Body||wheels==null||wheels.Length<4)return;
+            if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
             if(Occupied)MountAge+=dt;
             if(Dismounting){DismountAge+=dt;inputForward=inputTurn=inputBrake=0;inputHard=true;}
             // Contact normals distinguish a road grade from brake-induced rear lift.
@@ -218,6 +220,12 @@ namespace ValleyCamcorder
                 normal.Normalize();var heading=Vector3.ProjectOnPlane(Forward,Vector3.up).normalized;
                 Motion.Sample(dt,-Vector3.Dot(normal,heading)/Mathf.Max(.2f,normal.y));
             }
+            // Allow suspended wheels to settle before skipping idle wheel and chain updates.
+            if(!Occupied&&!Claim&&contacts==2&&Body.linearVelocity.sqrMagnitude<.0004f&&
+                Body.angularVelocity.sqrMagnitude<.0004f&&transform.up.y>.96f){
+                restTime+=dt;
+                if(restTime>=1){Body.Sleep();return;}
+            }else restTime=0;
             var speed=Speed;
             float turnLimit=Mathf.Lerp(35,15,Mathf.InverseLerp(2.4f,8,Mathf.Abs(speed)));
             Steer=Mathf.Lerp(Steer,inputTurn*turnLimit,1-Mathf.Exp(-dt*10));
@@ -333,7 +341,7 @@ namespace ValleyCamcorder
         }
         void LateUpdate()
         {
-            if(!steering)return;
+            if(!steering||(!Occupied&&!Claim&&restTime>=1&&Body&&Body.IsSleeping()))return;
             steering.localRotation=Quaternion.Euler(0,Steer,0);
             for(int axle=0;axle<2;axle++)
             {
@@ -401,6 +409,7 @@ namespace ValleyCamcorder
         }
         public void PartHit(ValleyBicyclePart p,float damage,Vector3 at,Vector3 impulse)
         {
+            restTime=0;if(Body)Body.WakeUp();
             var axle=p.key.StartsWith("front")?0:p.key.StartsWith("rear")?1:-1;
             p.Receive(damage,at,impulse);
             if(axle>=0)

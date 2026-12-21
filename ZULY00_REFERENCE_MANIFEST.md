@@ -358,3 +358,9 @@ PPT 이동 GIF에서 추출한 posesMove.jpg의 보조 손 위치와 11e434b8 �
 - 사용자 제공 화양계곡 수정사항 PPT와 References/Animation/Issue_30의 72~77번 슬라이드, ZULY00-20261214.txt의 30·31번을 손 자세와 동작 전환의 기준으로 삼았다. ChildBicycle.txt의 자율 탑승 항목은 이후 본맵 요청에 맞춰 먼저 연결했다. 두 배터리카는 여전히 별도 후속 항목이다.
 - Blender에서 기존 World.json의 실내 바닥과 계단, HwayangStrategic.json의 두 기준점과 A~E를 사용했다. tools/unity/field_route36.py를 Blender 백그라운드에서 실행할 때 마지막 인자는 편집용 .blend 출력 경로다. 모델은 기존 보급 가방과 기존 자전거를 재사용했다. 좌표 변환 뒤 지면 정렬과 접근 검사는 Unity의 실제 충돌체를 사용한다.
 - [Blender BVHTree](https://docs.blender.org/api/current/mathutils.bvhtree.html)로 손과 소품의 변형 후 삼각형 교차를 비교했다. [Blender IK](https://docs.blender.org/manual/en/5.2/animation/armatures/posing/bone_constraints/inverse_kinematics/introduction.html)는 손목·발목 목표와 관절의 연결 참고 자료다. [Unity ClosestPoint](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Physics.ClosestPoint.html)의 지원 형상에 맞춰 비볼록 차문 메시에는 별도의 광선 검사를 쓴다.
+
+## 37차 손 자세 및 현장 검증 자료
+
+- 화양계곡 수정사항 PPT 72번 슬라이드와 장전 GIF, ZULY00-20261214.txt의 30·31번, ChildBicycle.txt를 참고했다. 자전거는 이후 지정한 거점 배치와 NPC 선점 방식을 따른다. EF쏘나타와 스타렉스는 고정 차량이다.
+- 기존 Blender 계단 경로의 디딤판 좌표를 사용했다. 회전 여유와 손목 이동량은 실측치가 아니라 플레이 장면에서 조정한 값이다. 강나진의 변형된 메쉬와 각 소품은 audit_finger_surfaces31.py로, NPC 장갑은 audit_gloves31.py로 Blender에서 비교했다.
+- [Unity Profiler markers](https://docs.unity3d.com/6000.0/Documentation/Manual/profiler-markers.html)에서 프레임 구간을 구분했다. [Rigidbody.Sleep](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Rigidbody.Sleep.html)을 참조해 안정된 빈 자전거의 갱신을 줄였다.

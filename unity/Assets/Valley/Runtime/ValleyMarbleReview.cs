@@ -386,6 +386,106 @@ namespace ValleyCamcorder
    if(!Require(Directory.GetFiles(folder,"glove-*.bin").Length>=6,"NPC grip samples"))yield break;
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);
   }
+  IEnumerator PatrolReview(){
+   player.ResetTraverse();player.valleyPopulation=0;player.EnduranceHealth();
+   var route=player.field;
+   ValleyCharacterDemo Spawn(Vector3 p){
+    var a=player.Facilities.CreateAnimationDemo();
+    a.BeginPatrol(p,false,player.transform,1);a.ArmForMatch();a.Dispatch(p,1);
+    return a;
+   }
+   void Clear(ValleyCharacterDemo a){
+    a.gameObject.SetActive(false);Destroy(a.gameObject);player.Equipment.ClearProjectiles();
+   }
+   var trace=new List<string>{"test,t,x,y,z,flight,turns,shots"};
+   int climbed=0,descended=0,protectedCars=0,rides=0;
+   for(int i=0;i<12;i++){
+    bool down=i>=6;
+    int j=(i%6)*18;
+    var foot=route.Tread(j+(down?125:0));var exit=route.Tread(j+(down?0:125));
+    var dir=Vector3.ProjectOnPlane(exit-foot,Vector3.up).normalized;
+    var across=route.Tread(((i%6)^1)*18+(down?0:125))-exit;
+    var inward=Vector3.ProjectOnPlane(across,dir).normalized;
+    player.Warp(exit+dir*.78f+inward*2.15f+Vector3.up*.07f,0);
+    var a=Spawn(foot);a.enabled=false;
+    for(int t=0;t<1100;t++){
+     a.AdvancePatrol(.02f);
+     if(t%10==0){
+      var p=a.Position;
+      trace.Add(FormattableString.Invariant($"{i},{t},{p.x:F3},{p.y:F3},{p.z:F3},{a.stairsUsed},{a.turnsPassed},{a.Throws}"));
+      yield return null;
+     }
+     if(a.stairsUsed>=2&&a.Throws>0)break;
+    }
+    if(a.stairsUsed>=2&&a.turnsPassed>=4&&a.Throws>0&&Mathf.Abs(a.Position.y-exit.y)<.5f){
+     if(down)descended++;else climbed++;
+    }
+    Debug.Log($"FIELD tower {i} at={a.Position} exit={exit} turns={a.turnsPassed} floors={a.stairsUsed} shots={a.Throws}");
+    Clear(a);
+   }
+   File.WriteAllLines(Path.Combine(folder,"tower.csv"),trace);
+   var tabs=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).Where(f=>f.kind=="carLock"&&f.window&&f.vehicleDoors!=null).ToArray();
+   foreach(int size in new[]{4,3}){
+    foreach(var tab in tabs.Where(t=>t.vehicleDoors.Length==size).OrderBy(t=>t.transform.position.x).ThenBy(t=>t.transform.position.z)){
+     var door=tab.GetComponentsInParent<ValleyFixture>().FirstOrDefault(c=>c.kind=="carDoor");
+     if(!door||!door.locked)continue;
+     var center=tab.vehicleDoors.Select(c=>c.Contact).Aggregate(Vector3.zero,(u,v)=>u+v)/size;
+     var outward=Vector3.ProjectOnPlane(tab.Contact-center,Vector3.up).normalized;
+     var pos=tab.Contact+outward*1.05f;
+     if(!Physics.Raycast(pos+Vector3.up*.45f,Vector3.down,out var h,2.5f)||h.normal.y<.78f||
+        Physics.CheckCapsule(h.point+Vector3.up*.35f,h.point+Vector3.up*1.7f,.29f))continue;
+     player.Warp(h.point-outward*8,0);var a=Spawn(h.point);
+     bool covered=false,shielded=false;float age=0;
+     while(age<5){
+      yield return null;age+=Time.deltaTime;covered|=a.UsingCover;
+      if(a.UsingCover&&Physics.Linecast(a.Position+Vector3.up*.82f,player.GameCentre,out var hit,
+         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+       var panel=hit.collider.GetComponentInParent<ValleyFixture>();
+       if(panel&&(panel.kind is "carBody" or "carDoor" or "carLid" or "glass" or "carHandle"))shielded=true;
+      }
+     }
+     // A vehicle can be unlocked at one window and used at another door.
+     bool broken=tabs.Any(t=>t.vehicleDoors.Contains(door)&&t.window.Broken);
+     bool opened=a.ActiveCover&&tab.vehicleDoors.Contains(a.ActiveCover)&&a.ActiveCover.opened;
+     if(covered&&shielded&&broken&&!door.locked&&opened)protectedCars++;
+     Debug.Log($"FIELD cover {size} {tab.name} glass={broken} range={Vector3.Distance(h.point+Vector3.up*1.24f,tab.window.Contact)} unlocked={!door.locked} open={opened} cover={covered} shielded={shielded} shots={a.Throws} start={h.point} end={a.Position}");
+     Clear(a);break;
+    }
+   }
+   for(int i=0;i<24;i++){player.FleetTick(.51f);yield return null;}
+   var fleet=player.fleet.ToArray();
+   int trials=0;
+   foreach(var b in fleet){
+    if(!b||!b.CanRide||b.Occupied)continue;
+    var baseAt=b.transform.position;
+    var pos=baseAt+b.Right;
+    if(!Physics.Raycast(pos+Vector3.up,Vector3.down,out var h,2.4f)||h.normal.y<.8f||
+       Physics.CheckCapsule(h.point+Vector3.up*.35f,h.point+Vector3.up*1.7f,.27f))continue;
+    if(!Physics.Raycast(baseAt+b.Forward*29+Vector3.up*10,Vector3.down,out var dest,20))continue;
+    player.Warp(dest.point,0);var a=Spawn(h.point);
+    float age=0,travel=0;bool siren=false;ValleyBicycle ridden=null;
+    while(age<32&&!a.Fallen){
+     yield return null;age+=Time.deltaTime;
+     if(a.patrolBike){
+      if(!ridden){ridden=a.patrolBike;baseAt=ridden.transform.position;}
+      if(a.patrolBike==ridden)travel=Mathf.Max(travel,Vector3.Distance(baseAt,ridden.transform.position));
+      siren|=a.patrolBike.SirenHeld;
+     }
+     if(a.dismounts>0&&a.Throws>0)break;
+    }
+    if(siren&&travel>2&&a.dismounts>0&&a.Throws>0&&!a.Fallen)rides++;
+    Debug.Log($"FIELD ride {(ridden?ridden.name:"none")} mounts={a.mounts} siren={siren} travel={travel:F2} exits={a.dismounts} shots={a.Throws} fallen={a.Fallen} start={baseAt} target={dest.point} end={a.Position}");
+    Clear(a);yield return null;
+    if(++trials>=3)break;
+   }
+   var results=$"climbed={climbed}/6 descended={descended}/6 vehicleBlocked={protectedCars}/2 rides={rides}/3";
+   Debug.Log("FIELD checks "+results);
+   File.WriteAllText(Path.Combine(folder,"patrol.txt"),results);
+#if UNITY_EDITOR
+   if(Environment.GetCommandLineArgs().Contains("--then-exchange")){yield return TransferReview();yield break;}
+#endif
+   Exit(0);
+  }
   IEnumerator FloorReview(){
    player.ResetTraverse();player.valleyPopulation=0;
    var route=player.field;
@@ -540,14 +640,24 @@ namespace ValleyCamcorder
    double Cost(ProfilerRecorder rec)=>rec.Valid&&rec.Count>0?rec.LastValue/1e6:-1;
    foreach(var actor in squad)actor.MeasurePatrol=true;
    int frames=0;
+   bool endurance=Environment.GetCommandLineArgs().Contains("--endurance-review");
+   if(endurance)player.EnduranceHealth();
+   using var editorLoop=ProfilerRecorder.StartNew(ProfilerCategory.Internal,"EditorLoop",2);
+   using var playerLoop=ProfilerRecorder.StartNew(ProfilerCategory.Internal,"PlayerLoop",2);
+   using var renderThread=ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Render Thread",2);
+   using var gcSpike=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC.Collect",2);
+   using var presentWait=ProfilerRecorder.StartNew(ProfilerCategory.Render,"Gfx.WaitForPresentOnGfxThread",2);
+   int gaps=0;
    while(time<65&&player.Health>0){
     var dt=Mathf.Min(Time.deltaTime,.045f);
     double now=Time.realtimeSinceStartupAsDouble;
     if(frames++>0){
      maxGap=Math.Max(maxGap,now-priorFrame);
-     if(now-priorFrame>.1)Debug.Log($"FIELD slow {time} gap={now-priorFrame:F3}s main={Cost(mainThread):F2} physics={Cost(physicsStep):F2} scripts={Cost(scripts):F2} patrol={squad.Where(n=>n).Sum(n=>n.PatrolMs):F2}");
+     if(now-priorFrame>.1)gaps++;
+     if(now-priorFrame>.1)Debug.Log($"FIELD slow {time} gap={now-priorFrame:F3}s main={Cost(mainThread):F2} physics={Cost(physicsStep):F2} scripts={Cost(scripts):F2} editor={Cost(editorLoop):F2} player={Cost(playerLoop):F2} render={Cost(renderThread):F2} present={Cost(presentWait):F2} gc={Cost(gcSpike):F2} patrol={squad.Where(n=>n).Sum(n=>n.PatrolMs):F2} move={squad.Where(n=>n).Sum(n=>n.MoveMs):F2} stride={squad.Where(n=>n).Sum(n=>n.StrideMs):F2} pose={squad.Where(n=>n).Sum(n=>n.PoseMs):F2}");
     }
     priorFrame=now;
+    if(player.StrategicView&&player.StrategicView.ManualClock)player.StrategicView.Advance(dt);
     player.GameplayFrame(dt,new ValleyPlayer.Controls{move=time<18?Vector2.up:Vector2.zero});
     time+=dt;
     if(time>=next){
@@ -564,7 +674,8 @@ namespace ValleyCamcorder
    }
    Time.timeScale=1;
    File.WriteAllLines(Path.Combine(folder,"team.csv"),csv);
-   status+=$" frames={frames} maxGap={maxGap:F3}s time={time} bikes={player.fleet.Count} mounts={squad.Where(a=>a).Sum(a=>a.mounts)} shots={squad.Where(a=>a).Sum(a=>a.Throws)}";
+   status+=$" frames={frames} planPeak={squad.Max(n=>n.PeakSliceMs):F2} refillPeak={squad.Max(n=>n.PeakRefillMs):F2} gapsOver100ms={gaps} maxGap={maxGap:F3}s time={time} bikes={player.fleet.Count} mounts={squad.Where(a=>a).Sum(a=>a.mounts)} shots={squad.Where(a=>a).Sum(a=>a.Throws)}";
+   if(endurance&&player.Health>0)player.ResetCourseHealth();
    if(player.Health>0)player.TakeToyHit(101,squad[0]);
    for(int i=0;i<180&&!player.Rewinding;i++){player.Step(.025f,default);yield return null;}
    if(player.Rewinding){
@@ -1138,6 +1249,7 @@ namespace ValleyCamcorder
     player.rivals[0]=null;guard.gameObject.SetActive(false);Destroy(guard.gameObject);
    }else player.PlayTape(false);
    player.enabled=false;
+   if(Environment.GetCommandLineArgs().Contains("--patrol-review")){yield return PatrolReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-stride-review")){yield return StrideReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--valley-course-review")){yield return CourseReview();yield break;}
    if(Environment.GetCommandLineArgs().Contains("--glove-review")){yield return GloveReview();yield break;}

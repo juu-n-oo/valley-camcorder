@@ -108,7 +108,7 @@ namespace ValleyCamcorder
         int destination;
         bool patrol;
         internal bool MeasurePatrol;
-        internal double PatrolMs,PeakRefillMs;
+        internal double PatrolMs,PeakRefillMs,MoveMs,StrideMs,PoseMs;
         internal bool Fallen=>physicalBones!=null;
         internal float ImpactBlend=>flinch;
         internal Transform Pelvis=>joints[1];
@@ -382,10 +382,15 @@ namespace ValleyCamcorder
                     desired=direction*((attentive && offset.magnitude>3 ? 2.55f:1.38f)*paceScale*(1-.70f*flinch));
                     break;
                 }
+            double stamp=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
             if(armed){
                 if(hurdleTime<=0)desired=MatchMove(dt,at);
                 refill=State==MatchState.Refill;
                 showcase=false;
+            }
+            if(MeasurePatrol){
+                double end=Time.realtimeSinceStartupAsDouble;
+                MoveMs=(end-stamp)*1000;stamp=end;
             }
             momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange);
             patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0)?18f:4.5f));
@@ -437,6 +442,10 @@ namespace ValleyCamcorder
                 joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
+            if(MeasurePatrol){
+                double end=Time.realtimeSinceStartupAsDouble;
+                StrideMs=(end-stamp)*1000;stamp=end;
+            }
             ShowToy(showcase,dt);
             if(MeasurePatrol&&refill){
                 double startRefill=Time.realtimeSinceStartupAsDouble;
@@ -460,6 +469,7 @@ namespace ValleyCamcorder
             }
             Swim(dt);
             if(armed)MatchPose(dt);
+            if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-stamp)*1000;
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
             if(leanAxis.sqrMagnitude>.001f)

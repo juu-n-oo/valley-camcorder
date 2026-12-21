@@ -20,6 +20,16 @@ namespace ValleyCamcorder
         internal readonly System.Collections.Generic.List<ValleyBicycle> fleet=new();
         internal void PrepareField(){
             originalCycle=FindAnyObjectByType<ValleyBicycle>();
+            // Load the shared motion tracks before the first rider or swimmer reaches them.
+            if(originalCycle){
+                _=ValleyCycleReference.MountDuration;
+                // Fleet copies share the clip. First play is otherwise on the
+                // frame the first rider finishes mounting.
+                var clips=originalCycle.sirens;
+                if(clips!=null&&clips.Length>0&&clips[0]&&clips[0].loadState==AudioDataLoadState.Unloaded)
+                    clips[0].LoadAudioData();
+            }
+            ValleyGait.PrepareSwimming();
             field=JsonUtility.FromJson<FieldRoute>(Resources.Load<TextAsset>("FieldRoute").text);
             var points=field.posts;
             for(int i=0;i<points.Length;i+=3){
@@ -234,10 +244,10 @@ namespace ValleyCamcorder
         ValleyBicycle intent;
         float dispatchClock,rideDelay,blockedRide;
         int squadSlot;
-        float think,doorDelay,coverUntil;
+        float think,doorDelay,coverUntil,workingLatchUntil;
         Vector3 flank,coverPoint,aimPoint;
         ValleyFixture tankTarget,coverDoor;
-        readonly Collider[] localFixtures=new Collider[48];
+        readonly Collider[] localFixtures=new Collider[96];
 
         void Think(Vector3 at,bool visible,float distance){
             think=.38f+.033f*squadSlot;
@@ -261,6 +271,8 @@ namespace ValleyCamcorder
             int count=Physics.OverlapSphereNonAlloc(at+Vector3.up,2.3f,localFixtures,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++){
                 var door=localFixtures[i].GetComponentInParent<ValleyFixture>();
+                if(door&&(door.kind is "carLock" or "carHandle" or "glass") &&door.transform.parent)
+                    door=door.transform.parent.GetComponentInParent<ValleyFixture>();
                 if(!door||door.Broken||door.opened||doorDelay>Time.time)continue;
                 if(door.kind!="door"&&door.kind!="carDoor")continue;
                 var shape=localFixtures[i];
@@ -271,7 +283,7 @@ namespace ValleyCamcorder
                 }else edge=shape.ClosestPoint(eye);
                 if((edge-eye).sqrMagnitude>1.55f*1.55f)continue;
                 if(Physics.Linecast(eye,edge,out var block,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    &&block.collider.GetComponentInParent<ValleyFixture>()!=door)continue;
+                    &&!block.collider.transform.IsChildOf(door.transform))continue;
                 if(door.kind=="door"){
                     if(!visible&&Vector3.Dot(edge-eye,lastSeen-at)>0&&door.Use()){doorDelay=Time.time+1;return;}
                     continue;
@@ -283,17 +295,24 @@ namespace ValleyCamcorder
                         if(part.kind=="carLock"){latch=part;break;}
                     if(latch.kind!="carLock")continue;
                     if(latch.window&&!latch.window.Broken){
-                        if(Vector3.Distance(eye,latch.window.transform.position)>1.6f)continue;
-                        latch.window.ToyImpact(2,latch.window.transform.position,body.forward);
-                        doorDelay=Time.time+.65f;return;
+                        var pane=latch.window.GetComponentInChildren<Collider>();
+                        var contact=pane?pane.bounds.center:latch.window.Contact;
+                        if(Vector3.Distance(eye,contact)>1.8f)continue;
+                        if(Physics.Linecast(eye,contact,out var occluder,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                            &&!occluder.transform.IsChildOf(door.transform))continue;
+                        latch.window.ToyImpact(2,contact,body.forward);
+                        doorDelay=Time.time+.45f;workingLatchUntil=Time.time+1.15f;return;
                     }
                     if(!latch.Use())continue;
                 }
-                var behind=edge+Vector3.ProjectOnPlane(edge-visitor.position,Vector3.up).normalized*.9f;
-                if(!GroundBelow(behind+Vector3.up,3,out var ground)||!door.Use())continue;
-                coverPoint=ground.point;coverDoor=door;coverUntil=Time.time+3.4f;doorDelay=Time.time+9;return;
+                var behind=edge+Vector3.ProjectOnPlane(at-edge,Vector3.up).normalized*.83f;
+                behind.y=at.y;
+                if(!GroundBelow(behind+Vector3.up*.4f,1,out var ground)||ground.normal.y<.72f||!door.Use())continue;
+                workingLatchUntil=0;coverPoint=ground.point;coverDoor=door;coverUntil=Time.time+3.4f;doorDelay=Time.time+9;return;
             }
         }
+        internal ValleyFixture ActiveCover=>coverDoor;
+        internal bool UsingCover=>coverDoor&&coverDoor.opened&&Time.time<coverUntil&&DistanceXZ(body.position,coverPoint)<.8f;
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
@@ -425,6 +444,33 @@ namespace ValleyCamcorder
             return false;
         }
         int firstStep=-1,stepDirection;
+        // Traverse both ends of the landing. The next flight is directly above
+        // the previous one, so a straight line to its foot goes under the steps.
+        readonly Vector3[] landingTurns=new Vector3[4];
+        int landingIndex,landingCount;
+        internal int turnsPassed;
+        void LinkFlights(ValleyPlayer.FieldRoute f,int last,Vector3 goal){
+            var exit=f.Tread(last);
+            var start=f.Tread(last-stepDirection*17);
+            var along=Vector3.ProjectOnPlane(exit-start,Vector3.up).normalized;
+            var inward=Vector3.Cross(Vector3.up,along);
+            float nearest=float.MaxValue;
+            int next=-1;
+            for(int i=0;i<f.steps.Length/3;i+=18){
+                int k=stepDirection>0?i:i+17;
+                var entry=f.Tread(k);
+                if(Mathf.Abs(entry.y-exit.y)>.35f)continue;
+                if(DistanceXZ(entry,start)<.35f){next=k;continue;}
+                float gap=DistanceXZ(entry,exit);
+                if(gap<nearest&&gap>7){nearest=gap;if(Vector3.Dot(entry-exit,inward)<0)inward=-inward;}
+            }
+            if(next<0||(goal.y-exit.y)*stepDirection<1.35f)return;
+            landingTurns[0]=exit+along*.76f;
+            landingTurns[1]=landingTurns[0]+inward*1.95f;
+            landingTurns[3]=f.Tread(next)-along*.76f;
+            landingTurns[2]=landingTurns[3]+inward*1.95f;
+            landingIndex=0;landingCount=4;firstStep=next;stairsTimeout=Time.time+18;
+        }
         float stairsTimeout;
         bool FloorMove(Vector3 at,Vector3 goal,out Vector3 speed){
             speed=Vector3.zero;
@@ -442,11 +488,26 @@ namespace ValleyCamcorder
                 }
             }
             if(firstStep<0)return false;
-            if(Time.time>stairsTimeout){firstStep=-1;path.Clear();return false;}
+            if(Time.time>stairsTimeout){firstStep=-1;landingCount=0;path.Clear();return false;}
+            if(landingIndex<landingCount){
+                var corner=landingTurns[landingIndex];
+                float gap=DistanceXZ(corner,at);
+                // Stay clear of the banister until the final turn. If the outer wall
+                // blocks the corner, take the short diagonal onto the tread only
+                // when the capsule can travel there.
+                var toStep=Vector3.ProjectOnPlane(f.Tread(firstStep)-at,Vector3.up);
+                bool enter=stepDirection<0&&landingIndex==3&&gap<.7f&&toStep.sqrMagnitude<1&&
+                    Passage(at,toStep.normalized,toStep.magnitude);
+                if(enter||gap<.45f){landingIndex++;turnsPassed++;patrolVelocity=Vector3.zero;return true;}
+                speed=Vector3.ProjectOnPlane(corner-at,Vector3.up).normalized*Mathf.Clamp(gap*4,.5f,2);
+                return true;
+            }
             var target=f.Tread(firstStep);
             if(DistanceXZ(at,target)<.27f&&Mathf.Abs(at.y-target.y)<.32f){
                 if(firstStep%18==(stepDirection>0?17:0)){
-                    firstStep=-1;stairsUsed++;path.Clear();return false;
+                    int last=firstStep;firstStep=-1;stairsUsed++;path.Clear();
+                    LinkFlights(f,last,goal);
+                    return firstStep>=0;
                 }
                 firstStep+=stepDirection;target=f.Tread(firstStep);
             }
@@ -486,6 +547,9 @@ namespace ValleyCamcorder
                 memory=4;
             }
             if(!arena&&(think-=dt)<=0)Think(at,visible,delta.magnitude);
+            if(Time.time<workingLatchUntil&&!Swimming&&!patrolBike&&delta.magnitude>2){
+                State=MatchState.Search;patrolVelocity=Vector3.zero;return Vector3.zero;
+            }
             bool targetTank=tankTarget&&tankTarget.gameObject.activeInHierarchy&&remaining>0&&!Swimming;
             bool covering=coverDoor&&Time.time<coverUntil&&!Swimming;
             cooldown-=dt*guide.opponentTempo;

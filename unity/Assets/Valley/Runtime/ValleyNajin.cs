@@ -19,8 +19,11 @@ namespace ValleyCamcorder
    turn=new(g[k+6],g[k+7],g[k+8],g[k+9]);
    thumb=new(g[k+10],g[k+11],g[k+12]);
   }
-  public static Vector3 Stroke(int side,int limb,float cycle,float dive){
+  internal static void PrepareSwimming(){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
+  }
+  public static Vector3 Stroke(int side,int limb,float cycle,float dive){
+   PrepareSwimming();
    var point=Vector3.Lerp(water.Sample(limb,cycle+(side<0?.5f:0)),water.Sample(2+limb,cycle),dive);
    point.x*=side;
    return point;
