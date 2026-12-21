@@ -733,10 +733,13 @@ namespace ValleyCamcorder
                 var previous=freezeCandidate;
                 if(previous)previous.Response=ValleyCharacterDemo.Greeting.Patrol;
                 freezeCandidate=null;
-                if((InRange?!managingPractice:!BattleLive)||life<freezeReady||Swimming||Prone||held||seated||
+                // An explicitly spawned practice partner also exists in the map review scene,
+                // where no training range is marked. Keep live matches on the rival roster.
+                bool practice=InRange||(managingPractice&&!BattleLive);
+                if((practice?!managingPractice:!BattleLive)||life<freezeReady||Swimming||Prone||held||seated||
                    !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy||Resupply.Busy)return false;
                 float nearest=freezeDistance;
-                foreach(var npc in (InRange?attendants:rivals))
+                foreach(var npc in (practice?attendants:rivals))
                 {
                     if(!npc||npc.Fallen||npc.Swimming||!npc.isActiveAndEnabled)continue;
                     var delta=npc.Position-transform.position;

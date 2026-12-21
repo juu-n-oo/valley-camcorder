@@ -918,7 +918,7 @@ namespace ValleyCamcorder
 
         // Blender surface sweep in prop space. Offset wrist and fingertip targets together.
         internal Vector3 ServiceOffset(bool support){
-            if(flagSelected||action==null||!WeaponRoot)return Vector3.zero;
+            if(flagSelected||action==null||!WeaponRoot||InspectingMagazine)return Vector3.zero;
             float edge=Mathf.Min(actionTime,action.duration-actionTime);
             float weight=Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/.09f));
             Vector3 correction=selected switch{
@@ -929,7 +929,20 @@ namespace ValleyCamcorder
             };
             return WeaponRoot.rotation*correction*weight;
         }
-        float GripWeight=>action==null||selected==Smg?Mathf.SmoothStep(0,1,Draw):0;
+        // Inspection poses already solve the two props against their palm anchors.
+        // Blend out the idle grip before lifting the magazine, then restore it on seating.
+        bool InspectingMagazine=>selected==Smg&&Action=="inspect";
+        float GripWeight
+        {
+            get
+            {
+                if(action!=null&&selected!=Smg)return 0;
+                float weight=Mathf.SmoothStep(0,1,Draw);
+                if(!InspectingMagazine)return weight;
+                float edge=Mathf.Min(actionTime,action.duration-actionTime);
+                return weight*(1-Mathf.SmoothStep(0,1,edge/.16f));
+            }
+        }
         internal Vector3[] FingerTargets(bool support)
         {
             var pads=RawTargets(support);

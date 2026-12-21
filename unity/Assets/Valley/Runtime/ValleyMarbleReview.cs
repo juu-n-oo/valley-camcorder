@@ -1354,12 +1354,15 @@ namespace ValleyCamcorder
    float padDepth=0,glassClearance=float.MaxValue;
    var shellsInView=gear.Magazine.GetComponentsInChildren<Transform>().Where(t=>t.name=="Marble glass shell").ToArray();
    for(int i=0;i<12;i++){
+    leftGap=Mathf.Max(leftGap,Vector3.Distance(player.hands.WeaponLeft.PalmContact,gear.SupportHand.Value.Point));
+    rightGap=Mathf.Max(rightGap,Vector3.Distance(player.hands.WeaponRight.PalmContact,gear.MainHand.Point));
     foreach(var shell in shellsInView)
      for(int finger=0;finger<5;finger++)
       glassClearance=Mathf.Min(glassClearance,Vector3.Distance(player.hands.WeaponLeft.DigitPad(finger),shell.position)-.008f-.0055f);
     padDepth=Mathf.Max(padDepth,Mathf.Max(player.hands.WeaponLeft.PadOverlap(),player.hands.WeaponRight.PadOverlap()));
     yield return Frames(1,default);
    }
+   if(!Require(leftGap<.01f&&rightGap<.01f,$"Peak inspection contact error over 12 frames (mm) {leftGap*1000:F3} / {rightGap*1000:F3}"))yield break;
    if(!Require(padDepth<.001f,$"Finger pad overlap over 12 inspection frames {padDepth*1000:F2} mm"))yield break;
    yield return null;
    var points=gear.Magazine.GetComponentsInChildren<Transform>().Where(t=>t.name=="Marble glass shell")
@@ -1517,10 +1520,21 @@ namespace ValleyCamcorder
    File.WriteAllText(Path.Combine(folder,"motion.csv"),samples.ToString());
    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(130,default);
    player.Warp(road,180,0);
+   player.animationTest=true;
    var npc=player.SetAnimationDemo(true,true);
    if(!Require(npc!=null,"Practice partner present"))yield break;
-   player.Warp(npc.Position-Vector3.forward*1.35f,0,0);
-   yield return Frames(5,default);
+   // Pick an unobstructed, level approach at the current procedural spawn.
+   Vector3 approach=Vector3.forward;
+   for(int sector=0;sector<8;sector++){
+    var heading=Quaternion.Euler(0,45*sector,0);
+    approach=heading*Vector3.forward;
+    player.Warp(npc.Position-approach*1.35f,45*sector,0);
+    Physics.SyncTransforms();
+    for(int i=0;i<16&&npc.Response!=ValleyCharacterDemo.Greeting.Talking;i++)
+     yield return Frames(1,default);
+    if(npc.Response==ValleyCharacterDemo.Greeting.Talking)break;
+    Debug.Log($"Review approach {sector}: delta {npc.Position-player.transform.position}, busy {gear.Busy}, grounded {player.GetComponent<CharacterController>().isGrounded}, battle {player.BattleLive}, response {npc.Response}");
+   }
    avatar.ThirdPerson=true;
    if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Talking,"Proximity greeting before exchange"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{freeze=true});
@@ -1538,7 +1552,7 @@ namespace ValleyCamcorder
    if(!Require(!player.FreezePartner&&!npc.InExchange,"Release and cooldown"))yield break;
    player.Warp(road,180,0);yield return Frames(210,default);
    player.freezeReplyDelay=.4f;
-   player.Warp(npc.Position-Vector3.forward*1.38f,0,0);
+   player.Warp(npc.Position-approach*1.38f,Quaternion.LookRotation(approach).eulerAngles.y,0);
    yield return Frames(30,default);
    Debug.Log("Reply check "+npc.Response+" delta "+(npc.Position-player.transform.position)+" busy "+gear.Busy);
    if(!Require(player.FreezePartner==npc&&player.FrozenByNpc,"NPC reply follows proximity dwell"))yield break;
