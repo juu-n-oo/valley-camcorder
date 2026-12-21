@@ -33,6 +33,8 @@ namespace ValleyCamcorder
         internal static void PrepareActors()
         {
             if(sourceSkin&&sourceBox&&costumes?.Length>0&&costumes[0])return;
+            // First use otherwise blocks the patrol on its first reload.
+            PrepareGestures();
             const string folder="ValleyDemo/";
             var recipe=JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>(folder+"Rig").text);
             var models=Resources.LoadAll<Mesh>(folder+"Models");
@@ -106,7 +108,7 @@ namespace ValleyCamcorder
         int destination;
         bool patrol;
         internal bool MeasurePatrol;
-        internal double PatrolMs;
+        internal double PatrolMs,PeakRefillMs;
         internal bool Fallen=>physicalBones!=null;
         internal float ImpactBlend=>flinch;
         internal Transform Pelvis=>joints[1];
@@ -195,7 +197,7 @@ namespace ValleyCamcorder
         internal float ExchangePhase;
         static float[] freezeTracks;
         const int Channels=21;
-        static float GestureKey(float phase,int channel)
+        static void PrepareGestures()
         {
             if(freezeTracks==null){
                 var bytes=Resources.Load<TextAsset>("ValleyDemo/Freeze32").bytes;
@@ -203,6 +205,10 @@ namespace ValleyCamcorder
                 freezeTracks=new float[bytes.Length/4];
                 Buffer.BlockCopy(bytes,0,freezeTracks,0,bytes.Length);
             }
+        }
+
+        static float GestureKey(float phase,int channel)
+        {
             float f=40*Mathf.Clamp01(phase);
             int frame=Mathf.Min(39,(int)f);
             int start=frame*Channels+channel;
@@ -410,7 +416,11 @@ namespace ValleyCamcorder
                     Quaternion.Slerp(Turn(poses,address),rotation,move));
             }
             ShowToy(showcase,dt);
-            AnimateRefill(refill,dt);
+            if(MeasurePatrol&&refill){
+                double startRefill=Time.realtimeSinceStartupAsDouble;
+                AnimateRefill(true,dt);
+                PeakRefillMs=Math.Max(PeakRefillMs,(Time.realtimeSinceStartupAsDouble-startRefill)*1000);
+            }else AnimateRefill(refill,dt);
             FingerOpening=0;
             if(InExchange && visitor)Exchange(dt);
             else if(Response==Greeting.Talking)

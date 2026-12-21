@@ -210,8 +210,12 @@ namespace ValleyCamcorder
 
         bool brakeLeft,wasBraking;
         float stridePressure;
+        internal double SpawnMs;
         void MatchPose(float dt)
         {
+            SpawnMs=0;
+            if(cooldown>.25f&&remaining>0)
+                guide.Equipment.PrepareShot(Throws%6,item==2);
             bool ready=!Swimming&&State!=MatchState.Interrupted;
             if(matchProp.gameObject.activeSelf!=ready)matchProp.gameObject.SetActive(ready);
             if(!ready)return;
@@ -293,8 +297,10 @@ namespace ValleyCamcorder
                 Physics.Linecast(body.position+Vector3.up*1.25f,origin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
             var heading=(target-origin).normalized;
             if(Throws%4==1)heading=(heading+body.right*.12f).normalized;
+            double beforeSpawn=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
             var toy=item==2?guide.Equipment.SpawnMarble(Throws%6,origin,heading*30,.005f,1,true):
                 guide.Equipment.SpawnProjectile(Throws%6,origin,heading*28,.004f,1,true);
+            if(MeasurePatrol)SpawnMs=(Time.realtimeSinceStartupAsDouble-beforeSpawn)*1000;
             toy.MatchOwner=this;
             reviewShots?.Add(toy);
             Throws++;remaining--;

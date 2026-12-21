@@ -8,8 +8,17 @@ namespace ValleyCamcorder
 {
  // Contact, loading, passing and rising poses sampled from Blender.
  [Serializable] internal sealed class ValleyGait {
-  public float[] contact,support,impulse,samples,turns,settle,drive,air,duck,leap,loaded,transfer,carryPose;
+  public float[] lead,grips,contact,support,impulse,samples,turns,settle,drive,air,duck,leap,loaded,transfer,carryPose;
   static ValleyGait data,water;
+  internal static void Grip(int index,out Vector3 pivot,out Vector3 delta,out Quaternion turn,out Vector3 thumb){
+   data??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Gait22").text);
+   var g=data.grips;
+   int k=index*13;
+   pivot=new(g[k],g[k+1],g[k+2]);
+   delta=new(g[k+3],g[k+4],g[k+5]);
+   turn=new(g[k+6],g[k+7],g[k+8],g[k+9]);
+   thumb=new(g[k+10],g[k+11],g[k+12]);
+  }
   public static Vector3 Stroke(int side,int limb,float cycle,float dive){
    water??=JsonUtility.FromJson<ValleyGait>(Resources.Load<TextAsset>("NajinPlayer/Swim25").text);
    var point=Vector3.Lerp(water.Sample(limb,cycle+(side<0?.5f:0)),water.Sample(2+limb,cycle),dive);
@@ -47,6 +56,14 @@ namespace ValleyCamcorder
      var a=data.contact;
      int k=i*3;
      return Vector3.Lerp(new Vector3(a[k],a[k+1],a[k+2]),new Vector3(a[k+3],a[k+4],a[k+5]),u-i);
+    }
+   }
+   public float LeadClearance {
+    get {
+     if(launch<=0||data==null)return 0;
+     float u=launch*50;
+     int i=Mathf.Min(31,(int)u);
+     return Mathf.Lerp(data.lead[i],data.lead[i+1],u-i);
     }
    }
    public float SupportOffset {

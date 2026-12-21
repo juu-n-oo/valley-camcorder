@@ -893,13 +893,69 @@ namespace ValleyCamcorder
 
         // Main and support hand solve independently. Refresh all five targets before use.
         readonly Vector3[] mainPads=new Vector3[5],supportPads=new Vector3[5];
+        // Use the same rigid transform for palm and pads. The prop and its
+        // interaction anchors stay fixed. Release the index when pressing.
+        internal ValleyHandContact FitPalm(ValleyHandContact hand,bool support)
+        {
+            if(!hand.Anchored)return hand;
+            if(support&&!flagSelected){
+                float clearance=owner.momentum.LeadClearance*GripWeight;
+                if(clearance<=0||selected==Pistol)return hand;
+                return new ValleyHandContact(hand.Point-WeaponRoot.right*clearance,
+                    hand.Rotation,hand.Weight,true,hand.IndexPad);
+            }
+            float weight=GripWeight;
+            if(weight<=0)return hand;
+            ValleyGait.Grip(flagSelected?(support?4:3):selected,out var pivot,out var delta,out var turn,out _);
+            var basis=WeaponRoot.rotation;
+            var centre=WeaponRoot.position+basis*pivot;
+            var rotation=basis*turn*Quaternion.Inverse(basis);
+            var point=centre+rotation*(hand.Point-centre)+basis*delta;
+            return new ValleyHandContact(Vector3.Lerp(hand.Point,point,weight),
+                Quaternion.Slerp(hand.Rotation,rotation*hand.Rotation,weight),
+                hand.Weight,hand.Anchored,hand.IndexPad);
+        }
+
+        float GripWeight=>action==null?Mathf.SmoothStep(0,1,Draw):0;
         internal Vector3[] FingerTargets(bool support)
+        {
+            var pads=RawTargets(support);
+            if(pads==null||LoadingCar||GripWeight<=0)return pads;
+            if(support){
+                if(!flagSelected&&(selected==Rifle||selected==Smg)){
+                    float clearance=owner.momentum.LeadClearance*GripWeight;
+                    for(int i=0;i<4;i++)pads[i]-=WeaponRoot.right*(clearance*.45f);
+                    // The SMG guard is wider than the thumb's arc at push-off.
+                    pads[4]-=WeaponRoot.right*(clearance*(selected==Smg?2.25f:1.35f));
+                }
+                return pads;
+            }
+            var root=WeaponRoot;
+            ValleyGait.Grip(flagSelected?3:selected,out var pivot,out var delta,out var turn,out var thumb);
+            var centre=root.position+root.rotation*pivot;
+            var rotation=root.rotation*turn*Quaternion.Inverse(root.rotation);
+            for(int i=0;i<5;i++){
+                var goal=centre+rotation*(pads[i]-centre)+root.rotation*delta;
+                if(!flagSelected){
+                    if(i==4)goal+=root.rotation*thumb;
+                    if(i>0&&i<4)goal=pads[i]-root.forward*.002f;
+                    if(i==0){
+                        if(selected==Rifle)goal+=root.rotation*new Vector3(0,-.005f,.005f);
+                        goal=Vector3.Lerp(goal,pads[i],Mathf.Clamp01(press*4));
+                    }
+                }
+                pads[i]=Vector3.Lerp(pads[i],goal,GripWeight);
+            }
+            return pads;
+        }
+
+        Vector3[] RawTargets(bool support)
         {
             if(flagSelected)return support?null:flagCase.GripPads();
             var gear=Current;var root=gear.root;
             if(support&&selected==Pistol&&PistolCartridgeGrip>.001f)
             {
-                var points=new Vector3[5];
+                var points=supportPads;
                 for(int i=0;i<4;i++)
                     points[i]=gear.magazine.TransformPoint(new Vector3(-.061f-i*.002f,.072f,pistolCartridgeHold.z+.028f-i*.020f));
                 float cap=MarkTime("cap");
@@ -920,7 +976,7 @@ namespace ValleyCamcorder
                 bool holding=actionTime<PocketTime()+.18f || actionTime<seat+.08f;
                 if(!holding)return null;
                 var magazine=gear.magazine;
-                var padsOnTube=new Vector3[5];
+                var padsOnTube=supportPads;
                 for(int i=0;i<4;i++)
                     padsOnTube[i]=magazine.TransformPoint(new Vector3(.020f,-.063f-i*.025f,.045f));
                 float cap=MarkTime("cap");
@@ -937,11 +993,12 @@ namespace ValleyCamcorder
             if(!support&&LoadingCar)
             {
                 var car=LoadingCar;
-                return new[]{car.TransformPoint(new Vector3(.0172f,.011f,.018f)),
-                    car.TransformPoint(new Vector3(.014f,.004f,-.009f)),
-                    car.TransformPoint(new Vector3(.013f,.001f,.019f)),
-                    car.TransformPoint(new Vector3(.015f,.001f,.028f)),
-                    car.TransformPoint(new Vector3(-.0172f,.016f,.005f))};
+                mainPads[0]=car.TransformPoint(new Vector3(.0172f,.011f,.018f));
+                mainPads[1]=car.TransformPoint(new Vector3(.014f,.004f,-.009f));
+                mainPads[2]=car.TransformPoint(new Vector3(.013f,.001f,.019f));
+                mainPads[3]=car.TransformPoint(new Vector3(.015f,.001f,.028f));
+                mainPads[4]=car.TransformPoint(new Vector3(-.0172f,.016f,.005f));
+                return mainPads;
             }
             if(support&&(!SupportHand.HasValue||!SupportHand.Value.Anchored||gear.model.supportGrip?.Length!=3))return null;
             // The handles are tapered boxes in the toy meshes. Use their own
@@ -1263,13 +1320,39 @@ namespace ValleyCamcorder
             =>CreateProjectile(color,at,velocity,drag,scale,opponent,false);
         internal ValleyToyCar SpawnMarble(int color,Vector3 at,Vector3 velocity,float drag,float scale,bool opponent=false)
             =>CreateProjectile(color,at,velocity,drag,scale,opponent,true);
+        // Construct an inactive first-use projectile during cooldown, never inside
+        // the firing frame. Once launched it follows the normal lifetime rules.
+        readonly ValleyToyCar[] prepared=new ValleyToyCar[12];
+        int preparedFrame=-1;
+        ValleyToyCar MakeShot(int color,bool marble,bool standby)
+        {
+            var car=Assets.NewPart(marble?Assets.Data.marbleIds[color%Assets.Data.marbleIds.Length]:Assets.Data.carIds[color],
+                standby?owner.transform:null,marble?"Launched glass marble":"Launched mini-car",true);
+            if(standby)car.gameObject.SetActive(false);
+            var shot=car.gameObject.AddComponent<ValleyToyCar>();
+            shot.PrepareTrail();
+            return shot;
+        }
+        internal void PrepareShot(int color,bool marble)
+        {
+            int key=(marble?6:0)+color;
+            if(prepared[key]||preparedFrame==Time.frameCount)return;
+            preparedFrame=Time.frameCount;
+            prepared[key]=MakeShot(color,marble,true);
+        }
+
         ValleyToyCar CreateProjectile(int color,Vector3 at,Vector3 velocity,float drag,float scale,bool opponent,bool marble)
         {
-            var car=Assets.NewPart(marble?Assets.Data.marbleIds[color%Assets.Data.marbleIds.Length]:Assets.Data.carIds[color],null,marble?"Launched glass marble":"Launched mini-car",true);
+            int key=opponent&&color>=0&&color<6?(marble?6:0)+color:-1;
+            var projectile=key>=0?prepared[key]:null;
+            if(projectile){
+                prepared[key]=null;
+                projectile.transform.SetParent(null,false);
+            }else projectile=MakeShot(color,marble,false);
+            var car=projectile.transform;
             car.SetPositionAndRotation(at,Quaternion.LookRotation(velocity));
-            // World toys use the Blender metres. Preserve the simulation's independent scale below.
             car.localScale=Vector3.one;
-            var projectile=car.gameObject.AddComponent<ValleyToyCar>();
+            if(!car.gameObject.activeSelf)car.gameObject.SetActive(true);
             projectile.Begin(owner,velocity,drag,opponent,marble?Assets.Data.marbleRadius*scale:0);
             launched.RemoveAll(item=>!item);
             if(launched.Count>=50) {Object.Destroy(launched[0]); launched.RemoveAt(0);}
@@ -1321,6 +1404,10 @@ namespace ValleyCamcorder
         public void ClearProjectiles()
         {
             flagCase.ClearProjectiles();
+            for(int i=0;i<prepared.Length;i++){
+                if(prepared[i])Object.Destroy(prepared[i].gameObject);
+                prepared[i]=null;
+            }
             foreach(var item in launched) if(item) {item.SetActive(false); Object.Destroy(item);}
             launched.Clear();
         }

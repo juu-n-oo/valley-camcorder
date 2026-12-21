@@ -25,6 +25,10 @@ namespace ValleyCamcorder
         internal float CollisionRadius {get;private set;}
         internal Vector3 Velocity=>velocity;
 
+        internal void PrepareTrail(){
+            if(!wake)wake=gameObject.AddComponent<TrailRenderer>();
+        }
+
         internal void Begin(ValleyPlayer owner,Vector3 movement,float airDrag,bool opponent=false,float marbleRadius=0)
         {
             player=owner;
@@ -41,7 +45,7 @@ namespace ValleyCamcorder
             velocity=movement;
             startSpeed=movement.magnitude;
             drag=airDrag;
-            wake=gameObject.AddComponent<TrailRenderer>();
+            PrepareTrail();
             wake.sharedMaterial=player.Facilities.ParticleMaterial;
             wake.startWidth=IsMarble?marbleRadius*1.1f:.027f;
             wake.endWidth=.009f;

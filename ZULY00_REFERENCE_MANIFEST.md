@@ -2,6 +2,11 @@
 
 원본 ZIP 안의 PPTX와 바탕 화면의 PPTX는 SHA-256이 일치한다. 저장소 상위 References 아래에 슬라이드 순서대로 원본 미디어, 배치 XML과 관계 파일을 보관한다. _work/revision35/index.json에 슬라이드 문구, 도형 범위, 이미지 크기, GIF 프레임별 시간(ms)을 기록했다. 98장 배치 축소본을 검토했다. 원본 전체 확대 대조와 동작별 관절 검토는 진행 중이다.
 
+## 2026-12-21 · 30~31 손과 추격
+- 화양계곡 PPT 동작 모음 posesMove.jpg 및 동봉 텍스트의 손가락 관통 및 자세 전환 요구를 재확인했다. 손바닥 피벗과 엄지 위치는 게임에서 변형된 손과 소품을 Blender로 대조한 추정값이다.
+- [Unity ProfilerRecorder](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Unity.Profiling.ProfilerRecorder.html) · 프레임 카운터와 실제 경과 시간을 별도로 기록한다.
+- [Unity 경로 탐색 분할 원리](https://docs.unity3d.com/kr/current/ScriptReference/AI.NavMesh-pathfindingIterationsPerFrame.html) · 자체 A* 탐색에 노드 단위로 시간을 확인하는 방식을 적용했다. 프레임당 1.5ms는 이 프로젝트의 목표값이다.
+
 ## 추가 자료
 
 - 14번 스타렉스 ZIP의 FBX와 노멀, RM, 러프니스, 기본색, 금속성 맵. 43906 사진 13~16과 33은 분할 좌석과 접이식 등받이, 17~29는 우드 트림, 이중 계기판, 카세트와 수납함, 30~32는 천장 공조와 조명, 34~41은 후드 흡기구, 세로 그릴, 등화류, 휠과 미러 기준이다.

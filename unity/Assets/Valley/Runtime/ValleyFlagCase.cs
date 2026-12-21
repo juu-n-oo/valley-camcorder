@@ -43,13 +43,15 @@ namespace ValleyCamcorder
         internal Vector3 Muzzle=>prop.TransformPoint(new(0,0,.52f));
         internal Transform Root=>prop;
         // Local grip axes follow the imported 23 degree handle even during the draw.
-        internal Vector3[] GripPads()=>new[]{
-            grip.TransformPoint(.026f,.032f,.046f),
-            grip.TransformPoint(.045f,.011f,.014f),
-            grip.TransformPoint(.045f,-.012f,.008f),
-            grip.TransformPoint(.045f,-.035f,.002f),
-            grip.TransformPoint(-.006f,.026f,-.059f)
-        };
+        readonly Vector3[] gripPads=new Vector3[5];
+        internal Vector3[] GripPads(){
+            gripPads[0]=grip.TransformPoint(.026f,.032f,.046f);
+            gripPads[1]=grip.TransformPoint(.045f,.011f,.014f);
+            gripPads[2]=grip.TransformPoint(.045f,-.012f,.008f);
+            gripPads[3]=grip.TransformPoint(.045f,-.035f,.002f);
+            gripPads[4]=grip.TransformPoint(-.006f,.026f,-.059f);
+            return gripPads;
+        }
         internal ValleyHandContact Right=>new(grip.position+grip.right*.047f,
             Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
         internal ValleyHandContact Left
@@ -77,7 +79,7 @@ namespace ValleyCamcorder
                 if(State==Stage.Unequip)
                     target=Vector3.Lerp(target,cover,Phase(0,.33f)*(1-Phase(.76f,1.02f)));
                 return new(target,Quaternion.LookRotation(prop.forward+prop.right*.15f,prop.up),1,true,
-                    (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.position+prop.up*.012f:null);
+                    (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.position+prop.up*(State==Stage.Fire?.012f:.025f):null);
             }
         }
 

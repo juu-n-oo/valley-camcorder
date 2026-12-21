@@ -158,8 +158,39 @@ namespace ValleyCamcorder
                 slot=Pressed(KeyCode.Alpha1,KeyCode.Keypad1) ? 1 : Pressed(KeyCode.Alpha2,KeyCode.Keypad2) ? 2 :
                     Pressed(KeyCode.Alpha3,KeyCode.Keypad3) ? 3 : Pressed(KeyCode.Alpha5,KeyCode.Keypad5) ? 5 : 0
             };
-            Encounters(Mathf.Min(Time.deltaTime,.045f));
-            Step(Mathf.Min(Time.deltaTime,.045f),controls);
+            GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);
+        }
+
+        // Retain only the preceding active frame. No per-frame string formatting
+        // or file writes. Keep time outside Step separate from player work.
+        double lastTick,lastStepEnd,nextHitchLog;
+        int lastTickFrame=-2,lastCollection;
+        static readonly int[] sampleOrder={0,1,2,8,9,10,7,3,4,5,6};
+        static readonly string[] phases={"crowd","beforeMove","prepare","collision","ground",
+            "sound","afterMove","location","interaction","gear","animation","hands"};
+        internal void GameplayFrame(float dt,Controls controls)
+        {
+            frameProbe??=new double[11];
+            double now=Time.realtimeSinceStartupAsDouble;
+            int frame=Time.frameCount;
+            int collections=System.GC.CollectionCount(0);
+            if(frame==lastTickFrame+1&&now-lastTick>=.35&&now>=nextHitchLog&&
+               (Application.isFocused||Application.isBatchMode)){
+                nextHitchLog=now+3;
+                double previous=lastTick,peak=0;
+                string stage="unknown";
+                for(int i=0;i<=sampleOrder.Length;i++){
+                    double t=i==sampleOrder.Length?lastStepEnd:frameProbe[sampleOrder[i]];
+                    if(t<previous||t>lastStepEnd)continue;
+                    if(t-previous>peak){stage=phases[i];peak=t-previous;}
+                    previous=t;
+                }
+                Debug.LogWarning(System.FormattableString.Invariant($"VALLEY HITCH frame={lastTickFrame} intervalMs={(now-lastTick)*1000:F1} playerMs={(lastStepEnd-lastTick)*1000:F1} outsidePlayerMs={(now-lastStepEnd)*1000:F1} largestPlayerPhase={stage} phaseMs={peak*1000:F1} gc={collections-lastCollection} pos={transform.position}"));
+            }
+            lastTick=now;lastTickFrame=frame;lastCollection=collections;
+            Encounters(dt);
+            Step(dt,controls);
+            lastStepEnd=Time.realtimeSinceStartupAsDouble;
         }
 
         static bool Pressed(KeyCode key,KeyCode alternate) => Input.GetKeyDown(key)||Input.GetKeyDown(alternate);
@@ -201,6 +232,7 @@ namespace ValleyCamcorder
 
         void OnApplicationFocus(bool focused)
         {
+            lastTickFrame=-2;
             if(!focused && PlaybackStarted && !Application.isBatchMode) Pause(true);
         }
 

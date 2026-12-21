@@ -132,8 +132,10 @@ for frame,key in [(1,(0,0,0)),(5,(2,.069,.18)),(10,(5,.162,.377)),(14,(5.6,.177,
 # Model space lateral offset (metres), sampled with the non-looping start.
 release=bpy.data.objects.new("Rifle support hand - lateral clearance",None)
 sc.collection.objects.link(release)
-for frame,x in [(1,0),(4,0),(6,-.024),(7,-.034),(8,-.032),(10,-.012),(13,0),(33,0)]:
+for frame,x in [(1,0),(2,0),(4,0),(6,-.024),(7,-.034),(8,-.032),(10,-.012),(13,0),(33,0)]:
     release.location.x=x
+    # Keep the supporting thumb clear during the initial forward pitch.
+    release.location.y={1:0,2:.024,4:.024,6:.022,7:.019,8:.005}.get(frame,0)
     release.keyframe_insert(data_path="location",frame=frame)
 for fc in release.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
     for k in fc.keyframe_points:
@@ -150,11 +152,13 @@ for fc in fit.animation_data.action.layers[0].strips[0].channelbags[0].fcurves:
         k.handle_left_type=k.handle_right_type="AUTO_CLAMPED"
 contact=[]
 support=[]
+lead=[]
 impulse=[]
 for frame in range(1,34):
     sc.frame_set(frame)
     contact.extend(round(v,6) for v in fit.location)
     support.append(round(release.location.x,6))
+    lead.append(round(release.location.y,6))
     impulse.extend(round(v,6) for v in stop.location)
 carryPose=[]
 loaded=[]
@@ -170,7 +174,29 @@ for i in range(32):
     turns.extend(round(degrees(x),6) for x in carry.rotation_euler)
     for node in objects:
         samples.extend(round(x,6) for x in node.location)
+# Corrections measured against posed skin in weapon-local axes.
+# Pivot (mm), palm translation (mm), local Euler rotation, thumb target shift (mm).
+from math import radians
+grips=[]
+for label,pivot,delta,rotation,thumb in [
+    ("Rifle",(3,-44.4,5.8),(21,-13,8),(-7,-4,3),(33,-6,-49)),
+    ("Pistol",(11,-54.7,6.1),(15,-4,2),(0,-7,-2),(25,-5,-48)),
+    ("SMG",(2.3,-46.1,7.1),(22,-5,1),(-12,-1,-5),(25,-5,-48)),
+    ("Case",(48.6,-114.9,-11.1),(11,-5,3),(-10,-3,0),(0,0,0)),
+    ("Case switch",(-14.8,154.5,-194),(.5,10,-.6),(-6,-.5,3),(0,0,0))
+]:
+    centre=bpy.data.objects.new(label+" pivot",None)
+    sc.collection.objects.link(centre)
+    centre.location=[v*.001 for v in pivot]
+    pose=bpy.data.objects.new(label+" palm",None)
+    sc.collection.objects.link(pose)
+    pose.parent=centre
+    pose.location=[v*.001 for v in delta]
+    pose.rotation_euler=[radians(v) for v in rotation]
+    q=pose.rotation_euler.to_quaternion()
+    grips.extend(round(v,7) for v in (*centre.location,*pose.location,q.x,q.y,q.z,q.w))
+    grips.extend(v*.001 for v in thumb)
 path=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/NajinPlayer/Gait22.json'
-path.write_text(json.dumps(dict(contact=contact,support=support,impulse=impulse,samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
+path.write_text(json.dumps(dict(lead=lead,grips=grips,contact=contact,support=support,impulse=impulse,samples=samples,turns=turns,settle=settle,drive=drive,air=air,duck=duck,leap=leap,loaded=loaded,transfer=transfer,carryPose=carryPose),separators=(',',':'))+'\n')
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()))

@@ -5,10 +5,18 @@ import sys
 from pathlib import Path
 from mathutils.bvhtree import BVHTree
 
-folder, baseline = map(Path, sys.argv[-2:])
-with baseline.open(encoding='utf-8-sig') as f:
-    cases = [tuple(int(row[k]) for k in ('slot','tick','hand','finger'))
-             for row in csv.DictReader(f) if row['classification']=='uncertain']
+if '--all' in sys.argv:
+    folder=Path(sys.argv[-1])
+    cases={tuple(map(int,p.stem.split('-'))):range(5) for p in folder.glob('*.fingers')}
+else:
+    folder, baseline = map(Path, sys.argv[-2:])
+    cases={}
+    with baseline.open(encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            if row['classification']=='uncertain':
+                key=tuple(int(row[k]) for k in ('slot','tick','hand'))
+                cases.setdefault(key,[]).append(int(row['finger']))
+assert cases
 
 def surface(stream, hand=False):
     n,k = struct.unpack('<ii',stream.read(8))
@@ -17,29 +25,37 @@ def surface(stream, hand=False):
     return vertices,faces
 
 report = []
-for slot,tick,side,digit in cases:
+for (slot,tick,side),digits in sorted(cases.items()):
     with (folder/f'{slot}-{tick}-{side}.fingers').open('rb') as stream:
-        stream.read(4)  # Uniform scale, unnecessary for intersection tests.
-        hand,faces = surface(stream,True)
-        # Include the boundary triangles where each finger joins the palm.
-        region = [face for face in faces if any(hand[i][3]==digit for i in face)]
-        assert region
-        finger = BVHTree.FromPolygons([v[:3] for v in hand],region,all_triangles=True)
-        parts = struct.unpack('<i',stream.read(4))[0]
-        hits = set()
-        pairs = 0
+        stream.read(4)
+        hand,faces=surface(stream,True)
+        fingers=BVHTree.FromPolygons([v[:3] for v in hand],faces,all_triangles=True)
+        parts=struct.unpack('<i',stream.read(4))[0]
+        hits={}
         for j in range(parts):
-            vertices,tri = surface(stream)
+            vertices,tri=surface(stream)
             if not tri:
                 continue
-            prop = BVHTree.FromPolygons(vertices,tri,all_triangles=True)
-            overlap = finger.overlap(prop)
-            pairs += len(overlap)
-            hits.update(a for a,b in overlap)
+            prop=BVHTree.FromPolygons(vertices,tri,all_triangles=True)
+            for index,_ in fingers.overlap(prop):
+                hits[index]=hits.get(index,0)+1
         assert parts and not stream.read(1)
-        report.append((slot,tick,side,digit,len(region),len(hits),pairs))
+        counts=[0]*5
+        touched=[0]*5
+        pairs=[0]*5
+        for i,(a,b,c) in enumerate(faces):
+            for digit in {hand[a][3],hand[b][3],hand[c][3]}:
+                if digit<0:
+                    continue
+                counts[digit]+=1
+                if i in hits:
+                    touched[digit]+=1
+                    pairs[digit]+=hits[i]
+        for digit in digits:
+            assert counts[digit]
+            report.append((slot,tick,side,digit,counts[digit],touched[digit],pairs[digit]))
 with (folder/'finger-surfaces.csv').open('w',newline='') as target:
     writer = csv.writer(target)
     writer.writerow(('slot','tick','hand','finger','faces','intersectingFaces','trianglePairs'))
     writer.writerows(report)
-print('Posed surfaces',len(cases),'with intersections',sum(bool(r[-1]) for r in report))
+print('Posed surfaces',len(report),'with intersections',sum(bool(r[-1]) for r in report))

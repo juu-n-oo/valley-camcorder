@@ -21,6 +21,8 @@ namespace ValleyCamcorder
         float lastDistance;
         Vector3 bypass;
         Vector3 progress,blocked,previousHeading;
+        float retreatTime;
+        Vector3 retreatDirection;
         Vector3 routeGoal;
         internal int CornersPassed {get;private set;}
         internal int Plans {get;private set;}
@@ -99,15 +101,42 @@ namespace ValleyCamcorder
             var d=a-b;d.y=0;return d.magnitude;
         }
 
+        Vector3 planOrigin,planBlocked;
+        Vector2Int closestNode;
+        float nearest;
+        int remainingNodes;
+        internal int PlanSlices {get;private set;}
+        internal double PeakSliceMs {get;private set;}
+
         void Plan(Vector3 start,Vector3 goal)
         {
             lastPlan=Time.frameCount;Plans++;retry=.75f;
             nodes.Clear();frontier.Clear();path.Clear();routeGoal=goal;
-            var best=Vector2Int.zero;
-            nodes[best]=new StepNode{point=start};
-            frontier.Add(best);
-            float nearest=DistanceXZ(start,goal);
-            for(int budget=0;budget<(stale>1?320:180)&&frontier.Count>0;budget++){
+            planOrigin=start;
+            planBlocked=blocked;
+            closestNode=Vector2Int.zero;
+            nodes[closestNode]=new StepNode{point=start};
+            frontier.Add(closestNode);
+            nearest=DistanceXZ(start,goal);
+            remainingNodes=stale>1?320:180;
+        }
+
+        // Keep the frontier across frames. Finish a node before yielding so
+        // all eight neighbours are considered, even on steep river banks.
+        void AdvancePlan(){
+            double begin=Time.realtimeSinceStartupAsDouble;
+            AdvancePlanUntil(begin+.0015);
+            if(MeasurePatrol){
+                PlanSlices++;
+                PeakSliceMs=System.Math.Max(PeakSliceMs,(Time.realtimeSinceStartupAsDouble-begin)*1000);
+            }
+        }
+        void AdvancePlanUntil(double deadline){
+            var start=planOrigin;
+            var goal=routeGoal;
+            var best=closestNode;
+            while(remainingNodes>0&&frontier.Count>0){
+                remainingNodes--;
                 int pick=0;
                 float min=float.PositiveInfinity;
                 for(int i=0;i<frontier.Count;i++){
@@ -126,12 +155,17 @@ namespace ValleyCamcorder
                     if(known&&(prior.closed||prior.cost<=cost))continue;
                     if(!Landing(cur.point,start+new Vector3(k.x*.8f,0,k.y*.8f),out var point))continue;
                     cost+=1.6f*Mathf.Abs(point.y-cur.point.y);
-                    if(key==Vector2Int.zero&&Vector3.Dot(blocked,(point-start).normalized)>.45f)cost+=8;
+                    if(key==Vector2Int.zero&&Vector3.Dot(planBlocked,(point-start).normalized)>.45f)cost+=8;
                     if(known&&prior.cost<=cost)continue;
                     nodes[k]=new StepNode{point=point,parent=key,cost=cost,estimate=cost+DistanceXZ(point,goal)};
                     if(!known)frontier.Add(k);
                 }
+                if(Time.realtimeSinceStartupAsDouble>=deadline&&remainingNodes>0&&frontier.Count>0){
+                    closestNode=best;
+                    return;
+                }
             }
+            remainingNodes=0;
             // A partial search at a long wall can end with the start as its best cell.
             // Preserve the chosen side until the direct passage opens again.
             if(best==Vector2Int.zero&&nodes.Count>1){
@@ -147,6 +181,7 @@ namespace ValleyCamcorder
             for(var k=best;k!=Vector2Int.zero;k=nodes[k].parent)path.Add(nodes[k].point);
         }
 
+        static readonly float[] BankTurns={90,-90,130,-130,180};
         Vector3 Route(Vector3 at,Vector3 goal,float dt)
         {
             retry-=dt;
@@ -157,16 +192,39 @@ namespace ValleyCamcorder
             if(DistanceXZ(at,progress)>.22f){progress=at;stationary=0;blocked=Vector3.zero;}
             else stationary+=dt;
             bool stuck=stationary>.55f;
-            if(stuck){blocked=previousHeading;path.Clear();retry=0;}
+            if(stuck){
+                blocked=previousHeading;path.Clear();remainingNodes=0;retry=0;
+                // At a concave bank the previous best node can keep attracting
+                // us into the same corner. Take one checked sidestep before replanning.
+                if(!arena&&armed&&distance>2){
+                    var toward=Vector3.ProjectOnPlane(goal-at,Vector3.up).normalized;
+                    foreach(float angle in BankTurns){
+                        var dir=Quaternion.AngleAxis(angle,Vector3.up)*toward;
+                        if(!ClearStep(at,dir,.12f,out _)||!Landing(at,at+dir*.55f,out _))continue;
+                        retreatDirection=dir;retreatTime=.32f;stationary=0;
+                        break;
+                    }
+                }
+            }
+            if(retreatTime>0){
+                retreatTime-=dt;
+                if(distance>2&&Landing(at,at+retreatDirection*.22f,out _))return retreatDirection;
+                retreatTime=0;
+            }
             var offset=goal-at;offset.y=0;
             if(stale<=1&&DistanceXZ(routeGoal,goal)>2&&
                 (path.Count<3||Passage(at,offset.normalized,Mathf.Min(5,offset.magnitude))))path.Clear();
             while(path.Count>0&&DistanceXZ(at,path[^1])<.47f){
                 path.RemoveAt(path.Count-1);CornersPassed++;
             }
-            if(path.Count==0&&retry<=0&&lastPlan!=Time.frameCount&&
+            if(remainingNodes>0&&(DistanceXZ(at,planOrigin)>1.2f||
+                DistanceXZ(routeGoal,goal)>3||retry<0)){
+                remainingNodes=0;retry=0;
+            }
+            if(remainingNodes==0&&path.Count==0&&retry<=0&&lastPlan!=Time.frameCount&&
                 (stuck||!Passage(at,offset.normalized,Mathf.Min(5,offset.magnitude))||
                  !Landing(at,at+offset.normalized*.65f,out _))){Plan(at,goal);stationary=0;}
+            if(remainingNodes>0)AdvancePlan();
             if(path.Count>0){
                 offset=path[^1]-at;offset.y=0;
                 if(offset.magnitude>1.85f||retry< (stale>1?-5f:-1.8f))path.Clear();

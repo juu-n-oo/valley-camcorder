@@ -746,6 +746,8 @@ namespace ValleyCamcorder
             var mainChain=useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
             ValleyHandContact? main=handle ? (tool.RifleServiceHand ?? tool.MainHand) : null;
+            if(main.HasValue&&FemaleWeaponHands&&!tool.RifleServiceHand.HasValue)
+                main=tool.FitPalm(main.Value,false);
             var anchor=enabled ? item.Contact : main?.Point ?? Stroke(1,gait);
             var wide=enabled && item.portable && !item.small ? Mathf.Clamp(item.size.x*.30f,.16f,.31f) : 0;
             var across=enabled ? item.transform.right : view.right;
@@ -766,8 +768,10 @@ namespace ValleyCamcorder
                 supportChain.Drive(view,retained.Point,.91f,tool.Draw,dt,true,retained);
                 supportChain.Contacts(tool.FingerTargets(false),false);
             }
-            else if(handle && tool.SupportHand is ValleyHandContact support)
+            else if(handle && tool.SupportHand is ValleyHandContact support){
+                if(FemaleWeaponHands)support=tool.FitPalm(support,true);
                 supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
+            }
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
             else
