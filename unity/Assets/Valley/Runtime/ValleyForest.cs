@@ -12,7 +12,7 @@ namespace ValleyCamcorder
         public int[] nearVariants,farVariants;
         public Material bark,leaves;
 
-        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9, Horizon=12;
+        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9, Horizon=18;
         readonly struct Draw
         {
             public readonly Mesh mesh;
@@ -35,7 +35,13 @@ namespace ValleyCamcorder
         ValleyManifest.Tree[] recipe;
         Matrix4x4[] trees;
         Matrix4x4[][] visible;
-        readonly int[] counts=new int[15];
+        readonly int[] counts=new int[Horizon+Variants];
+        byte[] habits;
+        readonly Plane[] previousPlanes=new Plane[6];
+        Vector3 previousEye;
+        float previousDetail;
+        int detailCount;
+        bool reusable;
         readonly Plane[] planes=new Plane[6];
         internal static float DetailFactor=1;
         internal bool CrossFade { get; private set; }
@@ -70,13 +76,25 @@ namespace ValleyCamcorder
                 bool wood=nearMeshes[i].name.EndsWith("-3",StringComparison.Ordinal);
                 if((wood&&!fullCanopy)||!NewCanopy)batches.Add(new Draw(nearMeshes[i],wood?bark:nearLeaves,Near+nearVariants[i]));
             }
+            var timber=Resources.LoadAll<Mesh>("HwayangSites");
+            if(fullCanopy)
+                for(int habit=0;habit<Horizon-Trunk;habit++)
+                {
+                    int species=habit%Variants;
+                    var mesh=Array.Find(timber,m=>m.name==$"ValleyMesh-{77+habit}-0");
+                    if(!mesh)
+                        for(int k=0;k<farVariants.Length;k++)
+                            if(farVariants[k]==species&&farMeshes[k].name.EndsWith("-3",StringComparison.Ordinal))
+                                mesh=farMeshes[k];
+                    if(!mesh)continue;
+                    batches.Add(new Draw(mesh,bark,Trunk+habit));
+                }
             for(int i=0;i<farMeshes.Length;i++)
             {
                 bool wood=farMeshes[i].name.EndsWith("-3",StringComparison.Ordinal);
                 if(fullCanopy)
                 {
-                    if(wood)batches.Add(new Draw(farMeshes[i],bark,Trunk+farVariants[i]));
-                    else batches.Add(new Draw(farMeshes[i],leaves,Horizon+farVariants[i]));
+                    if(!wood)batches.Add(new Draw(farMeshes[i],leaves,Horizon+farVariants[i]));
                 }
                 else
                 {
@@ -287,9 +305,21 @@ namespace ValleyCamcorder
             var cells=new Dictionary<Vector2Int,List<int>>();
             stands.Clear();
             visible=new Matrix4x4[counts.Length][];
-            var capacities=new int[Variants];
-            foreach(var tree in recipe)capacities[tree.variant]++;
-            for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[capacities[i%Variants]];
+            reusable=false;
+            habits=new byte[recipe.Length];
+            var capacities=new int[counts.Length];
+            for(int i=0;i<recipe.Length;i++)
+            {
+                var t=recipe[i];
+                int habit=t.variant+3*Mathf.FloorToInt(3*Mathf.Repeat(t.x*.618f+t.z*.787f,1));
+                habits[i]=(byte)habit;
+                capacities[Trunk+habit]++;
+                capacities[Near+t.variant]++;
+                capacities[Middle+t.variant]++;
+                capacities[Far+t.variant]++;
+                capacities[Horizon+t.variant]++;
+            }
+            for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[capacities[i]];
             for(int i=0;i<trees.Length;i++)
             {
                 var tree=recipe[i];
@@ -316,63 +346,74 @@ namespace ValleyCamcorder
             if(!camera||!world||world.OuterTrees==null||draws==null)return;
             if(trees==null)PrepareInstances();
             GeometryUtility.CalculateFrustumPlanes(camera,planes);
-            Array.Clear(counts,0,counts.Length);
             var eye=camera.transform.position;
             float altitude=Mathf.InverseLerp(55,430,eye.y);
             float maxDistance=Mathf.Lerp((CrossFade?950:420)*DetailFactor,1250,altitude);
             float nearDistance=(NewCanopy?27:48)*DetailFactor;
             float middleDistance=64*DetailFactor;
             var bands=new Vector4(21,33,55,73)*DetailFactor;
-            VisibleTransitions=0;
-            int detailCount=0;
-            // Preserve the horizontal range test even when looking down from altitude.
-            foreach(var stand in stands)
+            // Reuse only the instance selection. Wind, lighting and draw submission stay live.
+            bool same=reusable&&previousEye.Equals(eye)&&previousDetail==DetailFactor;
+            for(int j=0;same&&j<planes.Length;j++)
+                same=planes[j].normal.Equals(previousPlanes[j].normal)&&planes[j].distance==previousPlanes[j].distance;
+            if(!same)
             {
-                var projected=new Vector3(eye.x,stand.bounds.center.y,eye.z);
-                if(stand.bounds.SqrDistance(projected)>maxDistance*maxDistance||
-                    !GeometryUtility.TestPlanesAABB(planes,stand.bounds))continue;
-                foreach(int i in stand.indices)
+                Array.Copy(planes,previousPlanes,planes.Length);
+                previousEye=eye;
+                previousDetail=DetailFactor;
+                reusable=true;
+                Array.Clear(counts,0,counts.Length);
+                VisibleTransitions=0;
+                detailCount=0;
+                // Preserve the horizontal range test even when looking down from altitude.
+                foreach(var stand in stands)
                 {
-                    var tree=recipe[i];
-                    var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
-                    var delta=crown-eye;
-                    float horizontal=delta.x*delta.x+delta.z*delta.z;
-                    if(horizontal>maxDistance*maxDistance)continue;
-                    if(horizontal<42*42&&detailCount<detailTrees.Length)detailTrees[detailCount++]=i;
-                    bool inside=true;
-                    for(int j=0;j<planes.Length;j++)
+                    var projected=new Vector3(eye.x,stand.bounds.center.y,eye.z);
+                    if(stand.bounds.SqrDistance(projected)>maxDistance*maxDistance||
+                        !GeometryUtility.TestPlanesAABB(planes,stand.bounds))continue;
+                    foreach(int i in stand.indices)
                     {
-                        if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
-                        inside=false;
-                        break;
+                        var tree=recipe[i];
+                        var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
+                        var delta=crown-eye;
+                        float horizontal=delta.x*delta.x+delta.z*delta.z;
+                        if(horizontal>maxDistance*maxDistance)continue;
+                        if(horizontal<42*42&&detailCount<detailTrees.Length)detailTrees[detailCount++]=i;
+                        bool inside=true;
+                        for(int j=0;j<planes.Length;j++)
+                        {
+                            if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
+                            inside=false;
+                            break;
+                        }
+                        if(!inside)continue;
+                        float distance=delta.sqrMagnitude;
+                        if(!CrossFade)
+                        {
+                            int lod=distance<nearDistance*nearDistance?Near:
+                                NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
+                            Register(lod+tree.variant,i);
+                            continue;
+                        }
+                        // Individual twigs and trunks are sub-pixel on the outer slopes.
+                        float horizonDistance=145*DetailFactor+tree.variant*5;
+                        if(distance>horizonDistance*horizonDistance)
+                        {
+                            Register(Horizon+tree.variant,i);
+                            continue;
+                        }
+                        Register(Trunk+habits[i],i);
+                        float metres=Mathf.Sqrt(distance);
+                        if(metres<bands.y)Register(Near+tree.variant,i);
+                        if(metres>bands.x&&metres<bands.w)Register(Middle+tree.variant,i);
+                        if(metres>bands.z)Register(Far+tree.variant,i);
+                        if((metres>bands.x&&metres<bands.y)||(metres>bands.z&&metres<bands.w))VisibleTransitions++;
                     }
-                    if(!inside)continue;
-                    float distance=delta.sqrMagnitude;
-                    if(!CrossFade)
-                    {
-                        int lod=distance<nearDistance*nearDistance?Near:
-                            NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
-                        Register(lod+tree.variant,i);
-                        continue;
-                    }
-                    // Individual twigs and trunks are sub-pixel on the outer slopes.
-                    float horizonDistance=145*DetailFactor+tree.variant*5;
-                    if(distance>horizonDistance*horizonDistance)
-                    {
-                        Register(Horizon+tree.variant,i);
-                        continue;
-                    }
-                    Register(Trunk+tree.variant,i);
-                    float metres=Mathf.Sqrt(distance);
-                    if(metres<bands.y)Register(Near+tree.variant,i);
-                    if(metres>bands.x&&metres<bands.w)Register(Middle+tree.variant,i);
-                    if(metres>bands.z)Register(Far+tree.variant,i);
-                    if((metres>bands.x&&metres<bands.y)||(metres>bands.z&&metres<bands.w))VisibleTransitions++;
                 }
-            }
 
-            VisibleNear=counts[0]+counts[1]+counts[2];
-            VisibleFar=counts[3]+counts[4]+counts[5]+counts[6]+counts[7]+counts[8]+counts[12]+counts[13]+counts[14];
+                VisibleNear=counts[0]+counts[1]+counts[2];
+                VisibleFar=counts[3]+counts[4]+counts[5]+counts[6]+counts[7]+counts[8]+counts[Horizon]+counts[Horizon+1]+counts[Horizon+2];
+            }
             foreach(var draw in draws)
             {
                 int count=counts[draw.group];

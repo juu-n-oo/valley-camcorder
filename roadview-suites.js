@@ -154,13 +154,13 @@
       [hi-.041,bathHeight+.002,far-.05],[hi-.041,bathHeight+.002,near+.041]],floorTint,
       [[lo,near],[lo,far],[hi,far],[hi,near]]);
     a.box(m.ceramicTile,[lo+.080,height/2,(near+far)/2],[.023,height,far-near-.05],tile);
-    Valley.lodging.bathroomFixtures(scene,a,lo,near,far,0);
-    const sink=lo+.48, mirrorY=1.469, mirrorZ=far-.107;
+    Valley.lodging.bathroomFixtures(scene,a,lo,near,far,0,1.344);
+    const sink=lo+1.344, mirrorY=1.318, mirrorZ=far-.107;
     a.box(m.wood,[sink,mirrorY,mirrorZ],[.672,.683,.033],rgb(0xa98a56),{radius:.008});
     a.box(m.gloss,[sink,mirrorY,mirrorZ-.019],[.612,.621,.013],rgb(0xb5c3c5),{radius:.008});
     a.box(m.gloss,[sink+.22,1.049,far-.183],[.212,.025,.135],steel,{radius:.009});
     a.oval(m.porcelain,[sink+.237,1.078,far-.182],[.059,.020,.034],rgb(0xdcc7ad));
-    const sprayX=hi-.394,sprayZ=near+.123;
+    const sprayX=lo+.528,sprayZ=near+.123;
     a.beam(m.gloss,[sprayX,.829,sprayZ],[sprayX,1.889,sprayZ],.012,.009,steel,8);
     a.beam(m.gloss,[sprayX,1.889,sprayZ],[sprayX,1.84,sprayZ+.129],.012,.014,steel,10);
     a.oval(m.gloss,[sprayX,1.843,sprayZ+.127],[.067,.064,.028],steel);
@@ -171,11 +171,11 @@
     a.beam(m.gloss,[sprayX,.84,sprayZ+.019],[sprayX-.068,.469,sprayZ+.019],.009,.008,steel,8);
     a.beam(m.gloss,[sprayX-.068,.469,sprayZ+.019],[sprayX-.235,.492,sprayZ+.017],.009,.008,steel,8);
     a.beam(m.gloss,[sprayX-.235,.492,sprayZ+.017],[sprayX-.268,.910,sprayZ+.023],.009,.010,steel,8);
-    a.box(m.gloss,[sprayX-.14,.028,near+.64],[.167,.009,.162],steel,{radius:.005});
-    for(let i=0;i<6;i++) a.box(m.plain,[sprayX-.203+i*.025,.034,near+.64],[.009,.006,.133],dark);
-    a.box(m.paint,[lo+.873,.139,far-.321],[.214,.266,.240],rgb(0x5f7d91),{radius:.028});
-    a.box(m.paint,[lo+.873,.272,far-.321],[.218,.038,.245],white,{radius:.015});
-    a.beam(m.porcelain,[lo+.11,.696,near+.49],[lo+.233,.696,near+.49],.048,.048,ivory,14);
+    a.box(m.gloss,[sprayX-.014,.028,near+.64],[.167,.009,.162],steel,{radius:.005});
+    for(let i=0;i<6;i++) a.box(m.plain,[sprayX-.077+i*.025,.034,near+.64],[.009,.006,.133],dark);
+    a.box(m.paint,[lo+1.756,.139,far-.321],[.214,.266,.240],rgb(0x5f7d91),{radius:.028});
+    a.box(m.paint,[lo+1.756,.272,far-.321],[.218,.038,.245],white,{radius:.015});
+    a.beam(m.porcelain,[hi-.11,.696,near+.39],[hi-.233,.696,near+.39],.048,.048,ivory,14);
   }
 
   function build(scene,a,{width,depth,height,number,style,facade,facadeTint}) {

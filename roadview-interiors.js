@@ -195,14 +195,14 @@
       floor:item.at[1]-.004,velocity:direction(item.matrix,velocity),since:null};
   }
 
-  function bathroomFixtures(scene,a,lo,wall,front,level) {
-    const toilet=fixture(scene,a,"ceramic",[lo+.48,level+.032,wall+.49],0,
+  function bathroomFixtures(scene,a,lo,wall,front,level,offset=.48) {
+    const toilet=fixture(scene,a,"ceramic",[lo+offset,level+.032,wall+.46],0,
       blenderMeshes(scene.renderer,"toilet",scene.material));
     toilet.hp=2.48;
     toilet.bounds=body(scene,toilet,[0,.414,-.008],[.438,.822,.629],"ceramic");
     connectPlumbing(scene,toilet,"toilet",[-.143,.218,-.266],[.91,5.05,1.54]);
 
-    const sink=fixture(scene,a,"ceramic",[lo+.48,level+.032,front-.346],Math.PI,
+    const sink=fixture(scene,a,"ceramic",[lo+offset,level+.032,front-.346],Math.PI,
       blenderMeshes(scene.renderer,"bathroom_basin",scene.material));
     sink.hp=2.2;
     sink.bounds=body(scene,sink,[0,.428,-.002],[.568,.856,.456],"ceramic");

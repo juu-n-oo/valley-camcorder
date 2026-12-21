@@ -735,9 +735,9 @@ Shader "Valley/Weathered Surface"
                     emissions*=1-.83*bath;
                     // Broad ceiling light and contact shadows under the sanitary ware.
                     float2 floorXY=float2(bathXZ.x,bathXZ.y-back);
-                    float2 tub=max(0,abs(floorXY-float2(1.254,.417))-float2(.39,.245));
-                    float bowl=length((floorXY-float2(.48,.42))*float2(1.35,.92));
-                    float gap=min(length(tub),max(bowl-.24,0));
+                    float bowl=length((floorXY-float2(1.344,.46))*float2(1.35,.92));
+                    float pedestal=length(floorXY-float2(1.344,1.984));
+                    float gap=max(0,min(min(bowl-.24,pedestal-.115),abs(floorXY.x-.964)-.047));
                     float ao=1-.61*exp(-gap*10-wallY*9);
                     float3 localLamp=float3(.95-bathXZ.x,2.45-wallY,back+1.07-bathXZ.y);
                     float2 lampXZ=localLamp.xz*sign(roomXZ);
@@ -824,6 +824,17 @@ Shader "Valley/Weathered Surface"
                     muted+=half3(.69,.40,.10)*gilding*(1-shrine)*(window+.12*saturate(n.y));
                     muted+=albedo*half3(.65,.43,.25)*exp(-candleRadius*3.9);
                     muted+=half3(.41,.31,.19)*input.color*(.18+.48*shrine)*saturate(.76+.24*n.y);
+                    float iconZone=step(.81,asset.y)*step(1.49,axisUS.z)*step(axisUS.z,2.32)*(1-shrine);
+                    float falloff=smoothstep(-.35,.73,dot(n,normalize(float3(-.87,.33,.35))));
+                    float leafGold=iconZone*gilding;
+                    muted*=lerp(1,half3(1.08,.92,.75)*(.55+.82*falloff),leafGold);
+                    muted+=half3(.42,.30,.12)*leafGold*pow(saturate(dot(reflected,normalize(float3(-.84,.19,-.41)))),39);
+                    // Softer diffuse gilding across the continuous face, polished accents on the robe.
+                    float faceScale=axisUS.x>.48?.78:1;
+                    float3 bust=float3((axisUS.x-(axisUS.x>.48?.94:0))/faceScale,(asset.y-.79)/faceScale,(axisUS.z-1.985)/faceScale);
+                    float skinArea=(1-smoothstep(.145,.17,abs(bust.x)))*smoothstep(.813,.863,bust.y)*(1-smoothstep(1.06,1.098,bust.y))*step(bust.z,-.05);
+                    half3 softGold=half3(.63,.367,.132)*(.38+.56*sunlit+.1*giltFleck+.11*saturate(n.y));
+                    muted=lerp(muted,softGold,skinArea*leafGold*.91);
                     float lum=dot(muted,half3(.3,.59,.11));
                     muted=lerp(muted,lum.xxx,.115+.135*shrine);
                     float rim=pow(1-abs(dot(n,lighting.viewDirectionWS)),2);

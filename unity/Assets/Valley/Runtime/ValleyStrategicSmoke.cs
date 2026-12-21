@@ -249,6 +249,7 @@ namespace ValleyCamcorder
                 float bathZ=width>7.5f?-6.16f:-5.86f;
                 bool visit=Walk(x,-3.03f)&&Walk(x,bathZ)&&Walk(1.34f,bathZ);
                 if(!Assert(visit,$"{room.name} enter bathroom {At()}"))yield break;
+                if(!Assert(Walk(.55f,bathZ)&&Walk(1.34f,bathZ),$"{room.name} cross shower curb both ways {At()}"))yield break;
                 if(!Assert(Walk(x,bathZ),$"{room.name} leave bathroom {At()}"))yield break;
                 bool left=Walk(x,-3.03f)&&Walk(x,-.51f);
                 if(!Assert(left&&door.Use()&&!door.opened,$"{room.name} return to hall and close {At()}"))yield break;
@@ -1075,7 +1076,10 @@ namespace ValleyCamcorder
                         var solid=suite.GetComponent<MeshCollider>();
                         bool Down(float x,float z,float expected)=>solid.Raycast(new Ray(suite.TransformPoint(x,1.18f,z),Vector3.down),out var hit,1.18f)
                             &&Mathf.Abs(1.18f-hit.distance-expected)<.036f;
-                        if(!Assert(Down(width-2.18f,-1.95f,.728f)&&Down(1.254f,1.913f-depth,.107f),label+" vanity and tub heights"))return false;
+                        if(!Assert(Down(width-2.18f,-1.95f,.728f)&&Down(.55f,1.17f-depth,.052f)&&
+                            Down(.964f,1.17f-depth,.125f)&&Down(.964f,.35f-depth,.125f)&&Down(.964f,2.03f-depth,.125f)&&
+                            !solid.Raycast(new Ray(suite.TransformPoint(1.254f,1.18f,1.913f-depth),Vector3.down),out _,1.12f),
+                            $"{label} vanity, wet floor, continuous curb and clear former bath"))return false;
                         var door=suite.TransformPoint(1.95f,1.1f,.75f-depth);
                         if(!Assert(!Physics.OverlapBox(door,new Vector3(.47f,.84f,.24f),suite.rotation,
                             1<<suite.gameObject.layer,QueryTriggerInteraction.Ignore).Contains(solid),label+" new fixtures clear bathroom entry"))return false;

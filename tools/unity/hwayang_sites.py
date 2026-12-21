@@ -42,6 +42,10 @@ def stroke(points,r,color):
 def icon(x,scale,central):
     # Seated figure, facing local -Y. Flanking figures have gilt crowns.
     def pos(a,b,c):
+        if c>.83:
+            a*=.94
+            b-=.17*(c-.83)
+            c+=.085*b*min(1,(c-.83)*15)
         return (x+a*scale,1.985+b*scale,.79+c*scale)
     def orb(a,b,c,w,d,h,col,n=10):
         oval(*pos(a,b,c),w*scale,d*scale,h*scale,col,n)
@@ -51,20 +55,36 @@ def icon(x,scale,central):
         turned(*pos(0,0,0),[(a*scale,b*scale,c*scale) for a,b,c in profile],col,48)
     for i,(w,z,c) in enumerate(((.47,.034,bronze),(.44,.093,coral),(.42,.155,gold),(.45,.194,honey))):
         box(*pos(0,0,z),2*w*scale,.57*scale,.065*scale,c)
-    for j in range(13):
-        orb(.395*cos(j*pi/12),-.275*sin(j*pi/12),.19,.047,.039,.065,gold)
-    lathe([(.2,.32,.2),(.35,.274,.19),(.53,.246,.16),(.72,.31,.155),
+    for j in range(27):
+        orb(.395*cos(j*pi/26),-.274*sin(j*pi/26),.195,.022,.024,.021,honey)
+    lathe([(.2,.32,.2),(.35,.274,.19),(.53,.225,.165),(.72,.278,.155),
            (.78,.267,.136),(.813,.11,.108),(.9,.1,.09)],honey)
     orb(0,-.025,.347,.43,.23,.122,gold,18)
     for s in (-1,1):
         orb(s*.212,-.145,.322,.217,.123,.093,honey)
         orb(s*.099,-.218,.38,.135,.071,.046,gold)
-        orb(s*.275,0,.592,.094,.143,.199,gold)
-        orb(s*.272,-.123,.485,.092,.145,.087,honey)
+        orb(s*.252,0,.592,.095,.143,.193,honey,20)
+        orb(s*.254,-.123,.485,.092,.145,.087,honey,18)
         for j in range(3):
             u=.253+j*.026
             line([(s*u,-.088,.746),(s*(u-.04),-.162,.56),(s*(u-.12),-.184,.412)],.012,gold)
         orb(s*.16,-.008,.986,.029,.046,.083,gold)
+    # Draped shoulder mantles with narrowing, uneven folds.
+    for side in (-1,1):
+        last=None
+        for k in range(29):
+            t=k/28
+            row=[]
+            for j in range(26):
+                f=j/25
+                q=.104+.21*f+.044*sin(t*pi)-.05*t
+                pleat=.011*sin(24*f+3*t+side*.5)+.004*cos(41*f-4*t)
+                row.append(pos(side*q,-.134-.037*sin(t*pi)-.07*t+pleat,
+                            .807-.075*f*f-.369*t+.02*sin(5*f)*t))
+            if last:
+                for j in range(25):
+                    face([last[j],row[j],row[j+1],last[j+1]][::side],honey if j%6==1 else gold)
+            last=row
     # Layered kasaya. The cowl overlaps the chest and gathers above the lap.
     for side in (-1,1):
         for j in range(5):
@@ -82,28 +102,50 @@ def icon(x,scale,central):
         for j in range(4):
             line([(side*(.047+.332*k/16),-.277+.089*(k/16)**3,
                    .284+j*.019+.032*sin(k*pi/16)-.016*k/16) for k in range(17)],.006,honey if j%2 else gold)
-    # Broad cheeks, narrowing jaw, low eyelids and a relaxed mouth.
-    lathe([(.836,.059,.078),(.862,.088,.114),(.883,.112,.129),(.923,.143,.145),
-           (.967,.159,.156),(1.006,.158,.151),(1.049,.161,.16),(1.106,.15,.146),(1.138,.125,.122)],gold)
+    # Sculpted cheek and brow planes.
+    profile=[(.831,.042,.063),(.852,.078,.108),(.885,.115,.132),(.917,.136,.143),
+             (.949,.145,.15),(.983,.146,.149),(1.016,.147,.15),(1.064,.146,.147),(1.113,.133,.138)]
+    from math import exp
+    def skin(u,h):
+        for (a,r,d),(b,s,e) in zip(profile,profile[1:]):
+            if h<=b:
+                t=(h-a)/(b-a)
+                rx=r+(s-r)*t
+                depth=d+(e-d)*t
+                break
+        def bump(x,z,w,l):
+            return exp(-((abs(u)-x)/w)**2-((h-z)/l)**2)
+        return -depth*sqrt(max(0,1-(u/rx)**2))-.006*bump(.074,.943,.042,.041)+.003*bump(.061,.983,.036,.021)-.004*bump(.055,1.011,.052,.022)-.028*bump(0,.952,.018,.049)-.014*bump(0,.941,.029,.012)-.009*bump(0,.902,.046,.016)
+    prev=None
+    for (a,r,d),(b,s,e) in zip(profile,profile[1:]):
+        for j in range(9):
+            h=a+(b-a)*j/9
+            edge=[]
+            for k in range(88):
+                t=tau*k/88
+                u=cos(t)*(r+(s-r)*j/9)
+                edge.append(pos(u,skin(u,h) if k>=44 else sin(t)*(d+(e-d)*j/9),h))
+            if prev:connect(prev,edge,gold)
+            prev=edge
     for side in (-1,1):
-        def face_arc(t,h,offset):
-            u=.026+.087*t
-            return (side*u,-.154*sqrt(1-(u/.16)**2)-offset,h)
-        line([face_arc(k/12,1.018+.015*sin(pi*k/12)+.003*k/12,.004) for k in range(13)],.0037,(70,44,21))
-        line([face_arc(k/12,.998-.009*sin(pi*k/12)+.001*k/12,.003) for k in range(13)],.008,gold)
-        line([face_arc(k/12,.993-.009*sin(pi*k/12)+.001*k/12,.01) for k in range(13)],.0027,ink)
-        orb(side*.014,-.163,.955,.012,.012,.008,honey)
-        line([(side*.008,-.174,.952),(side*.017,-.17,.952)],.002,bronze)
-        orb(side*.156,-.013,.946,.021,.023,.053,honey)
-        orb(side*.162,-.034,.936,.013,.01,.026,gold)
-    orb(0,-.149,.985,.014,.018,.043,gold,16)
-    orb(0,-.165,.961,.018,.019,.014,gold,16)
-    orb(0,-.147,.913,.034,.008,.007,honey,14)
-    line([(t*.036,-.153+.005*t*t,.918+.004*t*t+.002*sin(abs(t)*pi*2)) for t in [j/8 for j in range(-8,9)]],.003,(112,51,28))
-    orb(0,-.162,1.047,.007,.005,.007,ivory)
-    for j in range(19):
-        t=pi*j/18
-        orb(.416*cos(t),-.274*sin(t),.146,.035,.034,.053,honey if j%2 else gold,7)
+        for brow in (0,1):
+            points=[]
+            for j in range(21):
+                t=j/20
+                u=side*(.022+.083*t)
+                h=.978+.005*t-.004*sin(pi*t) if not brow else 1.015+.012*sin(pi*t)-.003*t
+                points.append((u,skin(u,h)-.002,h))
+            line(points,.0023 if brow else .0019,(49,33,22))
+            if not brow:line([(u,v+.001,h+.004) for u,v,h in points],.0035,honey)
+        orb(side*.017,-.169,.943,.01,.011,.007,honey)
+        orb(side*.014,-.18,.94,.004,.002,.0018,bronze)
+        orb(side*.147,-.017,.949,.02,.021,.061,honey)
+    for dz,col,radius in [(-.004,honey,.004),(.003,(154,83,42),.003), (0,(90,42,21),.0016)]:
+        line([(u,skin(u,.901)-.003,.901+dz+.004*(u/.033)**2+.001*sin(abs(u)*148))
+              for u in [.033*j/16 for j in range(-16,17)]],radius,col)
+    orb(0,-.149,1.03,.004,.003,.004,ivory)
+    for z in (.046,.158,.207):
+        line([(.429*cos(t*pi/38),-.301*sin(t*pi/38),z) for t in range(39)],.006,bronze)
     for side in (-1,1):
         for j in range(4):
             line([(side*(.094+.022*j),-.057,.815),(side*(.208+.019*j),-.115,.762),
@@ -156,9 +198,9 @@ def icon(x,scale,central):
             a=pi*(j+.5*(row%2))/17
             def petal(t,span):
                 angle=a+span*.089*sin(pi*t)**.61
-                height=.049+.051*row+.098*t
-                bulge=.032*sin(pi*t)+.007*(1-abs(span))
-                return pos((.423+bulge)*cos(angle),-(.288+bulge)*sin(angle),height)
+                height=.039+.055*row+.097*t
+                bulge=.021*sin(pi*t)+.004*(1-abs(span))
+                return pos((.423+bulge)*cos(angle),-(.302+bulge)*sin(angle),height)
             for k in range(5):
                 for side in (-1,1):
                     tri=[petal(k/5,0),petal((k+1)/5,0)]
@@ -179,7 +221,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(77)
+begin(86)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1804,7 +1846,7 @@ def phone27(x,y,z):
 
 
 def console27(x,y):
-    # Printer and fax workstation next to the existing front desk.
+    # Single printer workstation next to the existing front desk.
     box(x,y,.745,1.45,.745,.05,wood)
     for sign in (-1,1):
         box(x+sign*.67,y,.373,.048,.675,.742,dark)
@@ -1834,58 +1876,58 @@ def console27(x,y):
     box(x-.058,y-.286,.803,.131,.022,.013,cream)
     oval(x+.294,y-.21,.79,.036,.052,.021,cream)
     stroke([(x+.294,y-.161,.784),(x+.316,y,.779),(x+.199,y+.253,.781),(x+.22,y+.39,.723),(x+.46,y+.38,.49),(x+.46,y+.231,.388)],.0045,black)
-    # Paper feed, output tray and thermal fax unit.
-    for side in (-1,1):
-        u=x+side*.466
-        box(u,y+.097,.865,.399,.285,.189,cream)
-        box(u,y-.053,.865,.344,.021,.051,tile)
-        box(u,y-.147,.829,.268,.21,.019,iron)
-        box(u,y-.118,.845,.21,.18,.009,paper27)
-        box(u,y+.199,1.028,.222,.016,.205,paper27)
-        for j in range(5):
-            box(u,y+.188,1.103-.018*j,.16,.005,.004,iron)
-        if side<0:
-            for j in range(12):
-                box(u+.05+j%4*.02,y+.016+j//4*.022,.966,.014,.016,.012,tile)
-            beam((u-.15,y+.035,.988),(u-.15,y+.188,.988),.023,ivory)
+    # One printer on the right of the CRT.
+    u=x+.466
+    box(u,y+.097,.865,.399,.285,.189,cream)
+    box(u,y-.053,.865,.344,.021,.051,tile)
+    box(u,y-.147,.829,.268,.21,.019,iron)
+    box(u,y-.118,.845,.21,.18,.009,paper27)
+    box(u,y+.199,1.028,.222,.016,.205,paper27)
+    for j in range(5):
+        box(u,y+.188,1.103-.018*j,.16,.005,.004,iron)
     for i in range(9):
         u=x-.529+i*.053
         box(u,y,.236,.05,.27,.349,(pine,sky27,coral)[i%3])
         box(u,y-.14,.258,.035,.01,.134,paper27)
         beam((u,y-.142,.138),(u,y-.15,.138),.012,black,8)
 def suite27(x,y,z,kind):
-    # Bathroom on the hall side, with a short sit-down bath below the shower.
+    # Door on the right, continuous water stop across the inner wet bay.
     c=(rose,sky27,ivory)[kind]
-    u=x+1.254
-    v=y-.417
-    def ring(h,a,b):
-        return [(u+a*(1 if cos(t)>=0 else -1)*sqrt(abs(cos(t))),
-                 v+b*(1 if sin(t)>=0 else -1)*sqrt(abs(sin(t))),z+h)
-                for t in [tau*i/32 for i in range(32)]]
-    prev=None
-    for h,a,b,tint in [(.03,.468,.277,c),(.38,.49,.304,c),(.432,.495,.31,paper27),
-                       (.446,.456,.283,paper27),(.415,.411,.245,c),(.107,.352,.202,c)]:
-        edge=ring(h,a*.88,b*.925)
-        if prev:connect(prev,edge,tint)
-        prev=edge
-    face(prev,c)
-    # Drain grate, tap collars and a glazed rim with a recessed inner wall.
+    u=x+.528
+    v=y-.64
+    # Mortar bed below the grout joints, continuous to the curb.
+    box(x+.506,y-1.159,z+.033,.84,2.166,.019,(98,100,98))
+    for i in range(10):
+        start=y-.081-i*.216
+        for j in range(4):
+            left=x+.091+.209*j
+            def tile_corner(b,d):
+                h=.044+.015*abs(d-v)+.012*abs(b-u)
+                return (b,d,z+h)
+            face([tile_corner(left,start),tile_corner(left,start-.214),
+                  tile_corner(left+.207,start-.214),tile_corner(left+.207,start)],(143+i%3*3,155+j*2,156))
+    box(x+.964,y-1.166,z+.068,.084,2.215,.098,c)
+    box(x+.964,y-1.166,z+.119,.092,2.215,.012,paper27)
+    for side in (-1,1):
+        box(x+.964+.043*side,y-1.166,z+.088,.003,2.21,.008,steel27)
+    box(u-.014,v,z+.044,.149,.146,.018,steel27)
+    for j in range(-3,4):
+        box(u-.014+j*.016,v,z+.054,.007,.112,.003,iron)
     for i in (-1,1):
         beam((u+i*.116,y-.11,z+.714),(u+i*.116,y-.126,z+.714),.049,steel27,20)
         beam((u+i*.116,y-.185,z+.714),(u+i*.116,y-.207,z+.714),.035,iron,20)
-    box(u+.15,v-.39,z+.009,.141,.14,.012,steel27)
-    for j in range(-3,4):
-        box(u+.15+j*.016,v-.39,z+.016,.007,.102,.003,iron)
+    # Handset cradle and shower mixer.
+    stroke([(u-.116,y-.176,z+.714),(u+.116,y-.176,z+.714)],.021,steel27)
+    stroke([(u,y-.177,z+.708),(u-.235,y-.177,z+.73),(u-.254,y-.15,z+.904)],.009,steel27)
     # Aged ivory shower switch with recessed rocker and screws.
-    box(x+1.687,y-.107,z+1.328,.096,.017,.151,paper27)
-    box(x+1.687,y-.118,z+1.328,.062,.014,.083,cream)
+    box(x+.823,y-.107,z+1.328,.096,.017,.151,paper27)
+    box(x+.823,y-.118,z+1.328,.062,.014,.083,cream)
     for height in (1.269,1.387):
-        beam((x+1.687,y-.114,z+height),(x+1.687,y-.12,z+height),.004,iron,8)
+        beam((x+.823,y-.114,z+height),(x+.823,y-.12,z+height),.004,iron,8)
     for j in range(1,8):
         box(x+.0705+.219*j,y-.092,z+.785,.003,.004,1.5,(134,129,115))
     for j in range(1,7):
         box(x+.946,y-.092,z+.035+j*.216,1.75,.004,.003,(134,129,115))
-    turned(u+.218,v,z+.107,[(0,.036,.036),(.012,.029,.029)],steel27,12)
     for i in range(8):
         for j in range(7):
             box(x+.18+i*.219,y-.083,z+.143+j*.216,.214,.019,.211,c if j==4 else cream)
@@ -2461,5 +2503,49 @@ for panel in (-1,0,1):
         for k in range(16):
             face([silk(j,k),silk(j+1,k),silk(j+1,k+1),silk(j,k+1)],(255,255,255))
 finish(76,'Samseonggak silk paintings',1)
+# Nine branching habits, in the normalized frame of the leaf clusters.
+for variant in range(9):
+    tree_rng=Random(90511+variant*947)
+    pick=tree_rng.uniform
+    def branch_ring(points,radii,sides):
+        old=None
+        for i,p in enumerate(points):
+            axis=(points[min(i+1,len(points)-1)]-points[max(i-1,0)]).normalized()
+            if i==0: lateral=axis.orthogonal().normalized()
+            cross=axis.cross(lateral).normalized()
+            lateral=cross.cross(axis).normalized()
+            edge=[p+(cos(tau*j/sides)*lateral+sin(tau*j/sides)*cross)*radii[i]*pick(.94,1.06) for j in range(sides)]
+            if old:connect(old,edge,(168,155,136))
+            old=edge
+        face(old,(115,101,83))
+    offset=V((pick(-.052,.052),pick(-.046,.046),0))
+    def core(t):
+        return V((.013*sin(9*t)*t,.012*sin(14*t)*t,t))+offset*t*t
+    stem=[-.04,0,.064,.208,.32,.42,.52,.64,.77,.89]
+    branch_ring([core(t) for t in stem],[.031,.028,.021,.017,.015,.013,.011,.008,.004,.001],9)
+    count=[6,8,5,7,9,6,8,5,7][variant]
+    low=[.295,.38,.43,.28,.405,.345,.36,.435,.32][variant]
+    az=pick(0,tau)
+    for j in range(count):
+        az+=pick(1.21,3.93)
+        h=low+(.748-low)*(j+pick(.02,.87))/count
+        start=core(h)
+        vec=V((cos(az),sin(az),0))
+        side=V((-vec.y,vec.x,0))
+        span=pick(.141,.33)*(.97-.43*h)
+        lift=pick(.16,.31)*(1.18-.62*h)
+        drift=pick(-.058,.058)
+        sag=pick(-.042,.034)
+        pts=[start]
+        for k in range(1,6):
+            t=k/5
+            pts.append(start+vec*(span*t**.82)+side*(drift*sin(t*4)+pick(-.009,.009))+V((0,0,lift*t+sag*sin(5*t)+pick(-.011,.011))))
+        r=pick(.0068,.0113)*(1.18-.66*h)
+        branch_ring(pts,[r,r*.85,r*.67,r*.48,r*.28,.00065],6)
+        for k in range(2,tree_rng.randint(3,5)):
+            turn=side*pick(.045,.111)*(-1 if k%2 else 1)
+            end=pts[k]+turn+vec*pick(.01,.066)+V((0,0,pick(.024,.117)))
+            branch_ring([pts[k],pts[k].lerp(end,.49)+vec*.017,end],[r*.41,r*.25,.0005],4)
+    finish(77+variant,'Summer branching habit '+str(variant),1,indexed=True)
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))

@@ -623,3 +623,34 @@ Time in ms as median / p95. Render requests include synchronous ReadPixels. Movi
 | Peak allocated | 1135.7 | 1141.1 |
 
 Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Tree positions and the underlying three species meshes are unchanged, so some branch patterns remain recognizable. Gilt reflections and the silk lighting are approximations. Visual sign-off and standalone hardware tests are pending.
+
+## Hwayang branching, gilt faces and wet bays
+
+Compared with 3582437 in HwayangValley using the previous --valley-summer-review invocation, D3D11 and the same 43 matched camera positions plus nine new interior views. See _work/revision35/real41/map44/index.html. Blender script hwayang_sites.py builds nine branching patterns, the sculpted triad, the single printer desks and the pitched tile beds with water stops. Shared vertices on the new tree meshes require 6,866 records after normal smoothing and indexing compared with 14,859 unindexed. LOD ranges, shadows, vegetation density and resolution retained. Reuse of instance selection requires identical eye position, planes and detail level.
+
+Compared decompressed site meshes to 3582437. Only groups 0, 34–36, 46–48 and new 77–85 changed. Bathroom static geometry was matched by original mesh payload to avoid unrelated mesh renumbering across map exports. The 120 changed static meshes exclude vehicle meshes. Only 48 sanitary fixture positions, 72 corresponding boxes and 48 linked fixture records changed in the world data. The scene carries those positions on the fixtures and their closed poses. Tested curb mesh height at 201 positions on each of three suite types. Wet floor includes grout backing, drain and continuous curb at 0.125 above room origin. No new fluid simulation.
+
+Strategic smoke passed 504 checks. Environment audit has no reported findings. Local logs under real41/verify44. Travel and visibility probes
+
+```text
+walk (-334.05, 4.28, -376.87) metres=69.03285
+bike (-334.05, 4.26, -376.90) mounted=True metres=69.00436
+route (-163.78, 6.06, -454.26) sight=True clear=False path=10 remaining=0.29
+route (-165.46, 6.58, -456.56) sight=False clear=False path=11 remaining=0.93
+route (-161.91, 5.56, -451.69) sight=False clear=False path=12 remaining=0.53
+```
+
+Time in ms as median / p95. Render requests include synchronous ReadPixels. Moving rows are editor coroutine intervals, not GPU frame times. Peak sampled memory in MiB.
+
+| Test | 3582437 | Current |
+|---|---|---|
+| Render 01–29 | 38.87 / 55.82 | 36.16 / 53.51 |
+| Grove | 2.07 / 3.38 | 1.90 / 3.11 |
+| Hall | 1.94 / 3.25 | 1.89 / 3.30 |
+| Bridge | 1.99 / 3.65 | 1.88 / 3.05 |
+| Pool | 2.02 / 3.46 | 1.85 / 3.24 |
+| Peak allocated | 1141.1 | 1147.6 |
+
+All 24 guest rooms passed walking across the curb and returning. The unrelated marble review was accidentally launched alongside a photo run and stalled at NPC refill. Its separate run under real41/marble44 passed NPC refill over 79 samples, then failed the first-person magazine inspection contact tolerance with 34.2 / 46.7 mm gaps against the 10 mm threshold. This map change does not modify weapon or character assets or logic. No claim of a full animation pass.
+
+Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Some repeated foliage clusters remain because the leaf templates and tree positions are preserved. Gilding is an approximation. Separate visual sign-off and standalone hardware tests pending.

@@ -44,7 +44,7 @@ def box(x, y, z, w, d, h, color):
         face([(*p,z-h/2),(*q,z-h/2),(*q,z+h/2),(*p,z+h/2)], color)
 
 
-def finish(index, name, soften=0):
+def finish(index, name, soften=0, indexed=False):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     assert not mesh.validate()
@@ -56,6 +56,9 @@ def finish(index, name, soften=0):
         mesh.materials.append(mat)
     palette = {rgb: i for i, rgb in enumerate(sorted(set(colors)))}
     mesh.calc_loop_triangles()
+    header=len(bundle)
+    shared={} if indexed else None
+    remap=[0]*len(vertices) if indexed else None
     bundle.extend(struct.pack('<5i', index, 0, len(vertices), 3*len(mesh.loop_triangles), 4))
     # VCM duplicates corners for colour seams. Join their shading normals
     # by position, retaining hard caps and deep folds.
@@ -75,9 +78,19 @@ def finish(index, name, soften=0):
                 avg=sum((v for v in normals[keys[i]] if normal.dot(v)>.31),V((0,0,0)))
                 a,b,c=(round(v*32767) for v in normal.lerp(avg.normalized(),soften).normalized())
             x,y,z = mesh.vertices[i].co
-            bundle.extend(struct.pack('<3f3h2f3B', x,z,-y,a,c,-b,x,y,*rgb))
+            record=struct.pack('<3f3h2f3B', x,z,-y,a,c,-b,x,y,*rgb)
+            if indexed:
+                # Weld only identical packed attributes. Keep sharp edges and colour seams.
+                if record in shared:
+                    remap[i]=shared[record]
+                    continue
+                remap[i]=shared[record]=len(shared)
+            bundle.extend(record)
+    if indexed:
+        struct.pack_into('<i',bundle,header+8,len(shared))
     for tri in mesh.loop_triangles:
-        bundle.extend(struct.pack('<3i', *tri.vertices))
+        corners=[remap[i] for i in tri.vertices] if indexed else tri.vertices
+        bundle.extend(struct.pack('<3i', *corners))
     vertices.clear()
     faces.clear()
     colors.clear()
