@@ -112,6 +112,7 @@ namespace ValleyCamcorder
                     Room("reverse",new(2.55f,4.15f,-6.43f),new(6.15f,3.56f,-2.37f));
                     Room("bath",new(1.31f,4.03f,-6.37f),new(1.2f,3.28f,-4.97f),79);
                     Room("bath2",new(1.831f,4.28f,-5.96f),new(.56f,3.46f,-5.84f),91);
+                    Room("towel",new(.48f,4.25f,-5.74f),new(1.68f,4.06f,-6.83f),75);
                     Room("rail",new(1.66f,4.14f,-6.08f),new(.55f,3.87f,-4.92f),83);
                     Room("wet",new(1.79f,4.4f,-5.95f),new(.78f,2.93f,-5.97f),91);
                 }
@@ -181,7 +182,7 @@ namespace ValleyCamcorder
                 Shot("scrolls",new(-131.35f,10.33f,-488.1f),new(-128.5f,10.30f,-488.1f),56);
                 Shot("groveSide",grove+dir*3.7f,grove+dir*7+new Vector3(1,-.4f,1),67);
                 Shot("crown",grove,grove+dir*5+Vector3.up*3,68);
-                var names=("slope grove cover bank fence shrine Muljonkitchen Geumseongtables Geumsadamfood Geumseongbath Muljonbath Geumseongbed Geumseongwindow Muljoncounter Muljondesk Geumseongarrival geumsadamcamp muljoncamp geumsadamwide muljonwide bridge3b bridge3 valley forest3 study court buddha sanctuary lake profile above road0 road1 road2 road3 bank2 bank3 channel shore seated scrolls groveSide crown Geumseongbath2 Muljonbath2 Geumseongwet Muljonwet Geumsadamwet Geumsadamcounter Geumseongcounter Muljonrail Geumseongrail").Split(' ');
+                var names=("slope grove cover bank fence shrine Muljonkitchen Geumseongtables Geumsadamfood Geumseongbath Muljonbath Geumseongbed Geumseongwindow Muljoncounter Muljondesk Geumseongarrival geumsadamcamp muljoncamp geumsadamwide muljonwide bridge3b bridge3 valley forest3 study court buddha sanctuary lake profile above road0 road1 road2 road3 bank2 bank3 channel shore seated scrolls groveSide crown Geumseongbath2 Muljonbath2 Geumseongwet Muljonwet Geumsadamwet Geumsadamcounter Geumseongcounter Muljonrail Geumseongrail Muljontowel Geumseongtowel Geumsadamtowel").Split(' ');
                 using var log=new StreamWriter(Path.Combine(folder,"samples.csv"));
                 log.AutoFlush=true;
                 log.WriteLine("id,x,y,z,fov,median_ms,unity_allocated_bytes");

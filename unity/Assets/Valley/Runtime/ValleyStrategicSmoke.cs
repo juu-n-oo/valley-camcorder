@@ -1074,6 +1074,8 @@ namespace ValleyCamcorder
                             Vector3.Distance(fabric.position,suite.position)<.001f && Quaternion.Angle(fabric.rotation,suite.rotation)<.05f,
                             label+" linen shares room axes and preserves existing collision"))return false;
                         var solid=suite.GetComponent<MeshCollider>();
+                        if(!Assert(solid.Raycast(new Ray(suite.TransformPoint(1.54f,1.22f,.264f-depth),suite.right),
+                            out var towel,.34f)&&towel.distance<.3f,label+" towel on basin return wall"))return false;
                         bool Down(float x,float z,float expected)=>solid.Raycast(new Ray(suite.TransformPoint(x,1.18f,z),Vector3.down),out var hit,1.18f)
                             &&Mathf.Abs(1.18f-hit.distance-expected)<.036f;
                         if(!Assert(Down(width-2.18f,-1.95f,.728f)&&Down(.55f,1.17f-depth,.052f)&&

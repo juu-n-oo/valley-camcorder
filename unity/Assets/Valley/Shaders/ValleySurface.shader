@@ -45,7 +45,10 @@ Shader "Valley/Weathered Surface"
             float blend=smoothstep(1.9,3.65,height*pos.y);
             float rise=saturate(pos.y);
             pos.xz+=blend*(pos.xz*(habit.xy*.62+.07)+habit.yz*rise*rise*.31);
-            float twist=(rise-.47)*blend*habit.x*2.35;
+            float side=dot(pos.xz,habit.xz);
+            pos.xz*=1+blend*side*1.33;
+            pos.y+=blend*side*habit.y*.76;
+            float twist=(rise-.47)*blend*habit.x*3.17;
             pos.xz+=float2(-pos.z,pos.x)*twist;
             pos.y+=blend*(rise*(1-rise)*habit.z*.79+dot(pos.xz,habit.yz)*.47);
             #endif
@@ -94,6 +97,14 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_HwayangMatter); SAMPLER(sampler_HwayangMatter);
+            // Reflect within each padded quadrant and preserve derivatives across repeats.
+            half3 Matter(float2 st,float2 origin)
+            {
+                float2 q=1-abs(frac(st*.5)*2-1);
+                return SAMPLE_TEXTURE2D_GRAD(_HwayangMatter,sampler_HwayangMatter,
+                    origin+.012+.476*q,ddx(st)*.476,ddy(st)*.476).rgb;
+            }
             TEXTURE2D(_SuiteReflection); SAMPLER(sampler_SuiteReflection);
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
             TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
@@ -259,6 +270,9 @@ Shader "Valley/Weathered Surface"
                     float pores=dot(weights,float3(Noise(p.yz*23),Noise(p.xz*23),Noise(p.xy*23)));
                     float3 stoneNoise=float3(Noise(p.yz*4.7),Noise(p.xz*4.7),Noise(p.xy*4.7));
                     float minerals=dot(stoneNoise,weights);
+                    float3 vein=p*.81+minerals*.042;
+                    half3 granite=Matter(vein.zy,0)*weights.x+Matter(vein.xz,0)*weights.y+Matter(vein.xy,0)*weights.z;
+                    albedo*=clamp(.31+granite*2.78,.41,1.85);
                     albedo*=lerp(.5,1.18,pores)*lerp(.51,1.04,forestRock)*(.71+.55*minerals);
                     albedo+=half3(.12,.106,.084)*smoothstep(.68,.93,pores+.12*grain);
                     albedo*=1-.37*forestRock*(1-smoothstep(5.65,6.7,p.y));
@@ -338,6 +352,7 @@ Shader "Valley/Weathered Surface"
                     half wet=1-smoothstep(-.17,.25,p.y);
                     half slope=smoothstep(.34,.83,abs(n.y));
                     half cover=saturate(input.uv.x)*slope;
+                    litter=lerp(litter,Matter(ground*.78,.5)*1.48,.68);
                     half3 surface=lerp(gravel,litter,cover);
                     albedo*=surface*lerp(.66,1.11,stain)*lerp(1,.64,wet);
                     float flecks=Noise(ground*73);
@@ -396,8 +411,12 @@ Shader "Valley/Weathered Surface"
                 #endif
                 if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {
-                    half4 leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv);
-                    if(_Kind==4)clip(leaf.a-_Cutoff);
+                    half4 leaf=1;
+                    if(_Kind!=52 && _Kind!=62)
+                    {
+                        leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv);
+                        if(_Kind==4)clip(leaf.a-_Cutoff);
+                    }
                     n*=IS_FRONT_VFACE(front,1,-1);
                     if(_Kind==52 || _Kind==62)
                     {
@@ -432,13 +451,18 @@ Shader "Valley/Weathered Surface"
                     float barkScale=Noise(float2(plane.x*49+p.y*2,p.y*4));
                     float grooves=Noise(float2(plane.x*25+Noise(plane*3)*2,p.y*2.1));
                     albedo=albedo*(.67+.59*barkScale)+half3(.044,.032,.021)*(.42+.58*barkScale);
-                    albedo*=.58+.81*grooves;
+                    half3 ridges=Matter(float2(plane.x+.026*grooves,p.y)*.93,float2(0,.5));
+                    albedo*=(.58+.81*grooves)*clamp(.38+4.5*ridges,.42,1.81);
+                    bark=lerp(bark,ridges,.74);
                     relief=dot(bark,half3(.3,.57,.13))*.026+.006*barkScale+.014*grooves;
                 }
                 #if !defined(VALLEY_TREE)
                 else if (_Kind==17 || _Kind==18 || _Kind==63)
                 {
                     half3 fired=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,plane*3.9).rgb;
+                    half3 aggregate=Matter(plane*.84,0);
+                    float streak=Noise(plane*float2(8,.44));
+                    albedo*=clamp(.61+aggregate*1.14+.165*streak,.65,1.32);
                     float mortar;
                     if(_Kind==18)
                     {
@@ -652,6 +676,7 @@ Shader "Valley/Weathered Surface"
                 }
 
                 #endif
+                #if !defined(VALLEY_TREE)
                 // Local coordinates remain fixed as the camera crosses a window or a doorway.
                 float3 offset=p-_HwayangOrigin.xyz;
                 float2 roomXZ=float2(dot(offset.xz,_HwayangAxes.xy),dot(offset.xz,float2(-_HwayangAxes.y,_HwayangAxes.x)));
@@ -668,15 +693,25 @@ Shader "Valley/Weathered Surface"
                     bounce=half3(.35,.341,.33)*room*ambient*(.86+.48*lamp+.38*exp(-abs(edge)*.43));
                     if(_HwayangOrigin.w<6)bounce*=half3(.71,.58,.46);
                     if(_Kind!=33 && _Kind!=23 && _Kind!=84){
-                        albedo*=.886+.23*plaster;
+                        albedo*=(.862+.23*plaster)*(.69+.36*ambient);
+                        if(_Kind==81 || _Kind==83){
+                            half3 wood=Matter(plane*float2(.57,1.42),float2(.5,0));
+                            albedo*=clamp(.62+wood*half3(1.4,2.7,4.4),.61,1.42);
+                            relief+=wood.r*.003;
+                        }
                         relief+=.00081*plaster;
                         if(n.y>.86 && abs(storey)<.12 && _HwayangOrigin.w>6 && _Kind!=81){
                             float2 courses=roomXZ/float2(.31,1.24);
                             courses.y+=floor(courses.x)*.5;
                             float2 jointUV=abs(frac(courses)-.5);
                             float joint=1-smoothstep(.001,.005,min(jointUV.x*.31,jointUV.y*1.24));
-                            albedo*=1-.18*joint;
-                            rough=lerp(.48,.24,joint);
+                            float traffic=Noise(roomXZ*.53)+.16*plaster;
+                            float polish=smoothstep(.12,.74,traffic)*(1-joint);
+                            float3 reflection=reflect(-GetWorldSpaceNormalizeViewDir(p),n);
+                            float sheen=pow(saturate(1-reflection.y),3);
+                            emissions+=half3(.064,.073,.086)*sheen*polish*ambient;
+                            albedo*=(1-.26*joint)*(.83+.19*traffic);
+                            rough=lerp(.34+.18*polish,.24,joint);
                             relief+=.001*(1-joint);
                         }
                     }
@@ -688,7 +723,11 @@ Shader "Valley/Weathered Surface"
                 if(_Kind==0 || _Kind==13 || _Kind==17 || _Kind==18 || _Kind==26){
                     float distPier=min(distance(p.xz,float2(-42.10,165.27)),distance(p.xz,float2(-331.60,-410.82)));
                     if(distPier<32 && p.y<6){
-                        float pits=Noise(plane*54);
+                        half3 ballast=Matter(plane*1.34,0);
+                        float pits=Noise(plane*54)*.54+.46*ballast.g;
+                        float runoff=Noise(plane*float2(6,.36)+pits*.042);
+                        albedo*=clamp(.66+.92*ballast+.19*runoff,.61,1.24);
+                        relief+=ballast.g*.005;
                         float wash=1-smoothstep(.12,.91,p.y+.19*Noise(plane*3));
                         albedo*= (.70+.36*pits+.21*Noise(plane*1.63))*lerp(half3(1,1,1),half3(.44,.52,.34),wash);
                         rough=.22+wash*.4;
@@ -699,6 +738,9 @@ Shader "Valley/Weathered Surface"
                         albedo=lerp(albedo,half3(.235,.155,.088),wear*.48);
                     }
                 }
+                #else
+                half3 bounce=0;
+                #endif
                 if(relief>0)
                 {
                     float3 dx=ddx(p),dy=ddy(p),a=cross(dy,n),b=cross(n,dx);
@@ -707,6 +749,7 @@ Shader "Valley/Weathered Surface"
                         sign(determinant)*(ddx(relief)*a+ddy(relief)*b)/max(abs(determinant),.0003));
                 }
 
+                #if !defined(VALLEY_TREE)
                 // Mask fixtures by their room in the existing, rotated lodge frame.
                 float2 bathXZ=abs(roomXZ);
                 float bath=step(6,_HwayangOrigin.w)*step(2.7,offset.y)*room*
@@ -768,6 +811,9 @@ Shader "Valley/Weathered Surface"
                     bounce*=1-.53*temple;
                     occlusion*=1-temple*.36*(1-dust);
                 }
+                #else
+                float gilding=0;
+                #endif
                 InputData lighting=(InputData)0;
                 lighting.positionWS=p;
                 lighting.positionCS=input.positionCS;
@@ -786,6 +832,7 @@ Shader "Valley/Weathered Surface"
                 material.alpha=alpha;
                 material.emission=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
+                #if !defined(VALLEY_TREE)
                 color.rgb*=1+.145*_HwayangExposure*room;
                 [branch] if(bath>0){
                     float stained=step(.035,input.color.g-input.color.r);
@@ -807,6 +854,9 @@ Shader "Valley/Weathered Surface"
                     float3 axisUS=abs(asset);
                     float altarTop=(1-smoothstep(.75,.86,asset.y))*smoothstep(.57,.65,asset.y)*step(1.2,axisUS.z);
                     muted*=lerp(1,half3(1,.48,.31),altarTop*(1-shrine));
+                    float opening=exp(-abs(asset.x+1.98)*1.04)*(1-shrine);
+                    muted+=half3(.28,.19,.135)*opening*(.44+.56*sunlit)*saturate(1.25-asset.y*.26);
+                    muted+=half3(.125,.041,.02)*altarTop*(.6+.4*n.y)*(1-shrine);
                     float giltFleck=Noise(asset.xy*122+asset.z*38)*.58+Noise(asset.yz*31)*.42;
                     muted*=1+gilding*(giltFleck-.5)*.86;
                     float2 candleOffset=axisUS.xz-float2(.53,1.59);
@@ -834,16 +884,19 @@ Shader "Valley/Weathered Surface"
                     float3 bust=float3((axisUS.x-(axisUS.x>.48?.94:0))/faceScale,(asset.y-.79)/faceScale,(axisUS.z-1.985)/faceScale);
                     float skinArea=(1-smoothstep(.145,.17,abs(bust.x)))*smoothstep(.813,.863,bust.y)*(1-smoothstep(1.06,1.098,bust.y))*step(bust.z,-.05);
                     half3 softGold=half3(.63,.367,.132)*(.38+.56*sunlit+.1*giltFleck+.11*saturate(n.y));
-                    muted=lerp(muted,softGold,skinArea*leafGold*.91);
+                    muted=lerp(muted,softGold,skinArea*leafGold*.68);
                     float lum=dot(muted,half3(.3,.59,.11));
                     muted=lerp(muted,lum.xxx,.115+.135*shrine);
                     float rim=pow(1-abs(dot(n,lighting.viewDirectionWS)),2);
-                    muted+=half3(.24,.14,.044)*gilding*(.35+rim);
+                    muted+=half3(.18,.096,.027)*gilding*(.28+rim);
+                    float key=saturate(dot(n,normalize(float3(-.78,.58,.24))));
+                    muted*=lerp(1,.84+.63*key+.08*n.y,skinArea*leafGold);
                     float flame=(1-smoothstep(.011,.052,candleRadius))*wax;
                     muted+=half3(.14,.048,.009)*exp(-18*candleRadius);
                     muted=pow(max(muted,.0001),1.075);
                     color.rgb=lerp(color.rgb,muted/(1+.55*muted)+half3(1,.58,.18)*flame,temple);
                 }
+                #endif
                 float haze=smoothstep(65,560,distance(p,_WorldSpaceCameraPos))*.22;
                 color.rgb=lerp(color.rgb,half3(.38,.485,.565),haze);
                 return half4(WaterLight28(MixFog(color.rgb,input.fog),p),alpha);

@@ -203,7 +203,11 @@ namespace ValleyCamcorder
             oldRoof.enabled=false;
         }
 
-        void Awake() => Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
+        void Awake()
+        {
+            Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
+            Shader.SetGlobalTexture("_HwayangMatter",Resources.Load<Texture2D>("HwayangMatter"));
+        }
         void Start()
         {
             var skyShader=Resources.Load<Shader>("ValleyEffects/SummerSky");

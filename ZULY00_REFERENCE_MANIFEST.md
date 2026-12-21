@@ -384,3 +384,11 @@ Compared user-supplied Hwayang targets 02, 24, 27 and 28 with game views at grou
 ## Hwayang branching, gilt faces and wet bays
 
 The supplied Hwayang target frames 02, 10, 11, 14, 24 and 27 guided the comparison. The latest user brief supersedes the sit-down tubs and twin devices pictured in 10, 11 and 14. The [National Museum of Korea seated wooden Buddha](https://www.museum.go.kr/MUSEUM/contents/M0502000000.do?relicId=1265&schM=view&searchId=search) and [lowered gaze and shoulders](https://www.museum.go.kr/MUSEUM/contents/M0201080400.do?relicId=27566&schM=view&showHallId=757) informed the carved cheeks, head tilt and robe. The [Korea Forest Service protected tree collection](https://south.forest.go.kr/kfs/images/data/down/bohosu/jeolla_3.pdf#page=1) informed the varying branch heights and spans. No photographs incorporated in the models. Branch dimensions, decorative details, the choice of right printer and the bathroom layout are inferred.
+
+## Hwayang terminal foliage, sculpture, dry towels and inspection contacts
+
+Rechecked the supplied Codex.txt and the Hwayang archive (29 original/target pairs, index and two photographs). Preserve the original sight lines, objects, Korean signage, UI and vehicle geometry. Use the target for surface response, the division of light under the canopy and the carving detail. Bathroom placement follows the later request. The towel and both mounts belong on the dry return beside the sink. Preserve the shower curb and single printer.
+
+- Forest 01–05, 24 and rock 29. Vary the silhouette per instance and generate separate sprays rooted at the actual branch endpoints. Retain the position and branching seeds.
+- Lodges and facilities 07–23. Add fine wall grain, directional weathering, softer floor response and stone staining at the waterline. HwayangMatter is an original imagegen albedo atlas of bark, litter, granite and timber, sampled by Unity. No target image overlays.
+- Main hall 27. Reference for the tilt, face planes and robe layering: [National Museum of Korea, collection object 2390](https://www.museum.go.kr/MUSEUM/contents/M0502000000.do?relicId=2390&schM=view). Original procedural geometry authored through Blender. No museum media redistributed.

@@ -88,6 +88,8 @@ namespace ValleyCamcorder
                                 mesh=farMeshes[k];
                     if(!mesh)continue;
                     batches.Add(new Draw(mesh,bark,Trunk+habit));
+                    var tips=Array.Find(timber,m=>m.name==$"ValleyMesh-{86+habit}-0");
+                    if(tips)batches.Add(new Draw(tips,nearLeaves,Trunk+habit));
                 }
             for(int i=0;i<farMeshes.Length;i++)
             {
@@ -352,6 +354,7 @@ namespace ValleyCamcorder
             float nearDistance=(NewCanopy?27:48)*DetailFactor;
             float middleDistance=64*DetailFactor;
             var bands=new Vector4(21,33,55,73)*DetailFactor;
+            var squared=Vector4.Scale(bands,bands);
             // Reuse only the instance selection. Wind, lighting and draw submission stay live.
             bool same=reusable&&previousEye.Equals(eye)&&previousDetail==DetailFactor;
             for(int j=0;same&&j<planes.Length;j++)
@@ -371,6 +374,16 @@ namespace ValleyCamcorder
                     var projected=new Vector3(eye.x,stand.bounds.center.y,eye.z);
                     if(stand.bounds.SqrDistance(projected)>maxDistance*maxDistance||
                         !GeometryUtility.TestPlanesAABB(planes,stand.bounds))continue;
+                    // A plane that contains the entire stand cannot reject any of its crowns.
+                    int mask=0;
+                    var center=stand.bounds.center;
+                    var extents=stand.bounds.extents;
+                    for(int j=0;j<planes.Length;j++)
+                    {
+                        var normal=planes[j].normal;
+                        float radius=Mathf.Abs(normal.x)*extents.x+Mathf.Abs(normal.y)*extents.y+Mathf.Abs(normal.z)*extents.z;
+                        if(planes[j].GetDistanceToPoint(center)<radius)mask|=1<<j;
+                    }
                     foreach(int i in stand.indices)
                     {
                         var tree=recipe[i];
@@ -382,7 +395,7 @@ namespace ValleyCamcorder
                         bool inside=true;
                         for(int j=0;j<planes.Length;j++)
                         {
-                            if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
+                            if((mask&(1<<j))==0||planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
                             inside=false;
                             break;
                         }
@@ -403,11 +416,10 @@ namespace ValleyCamcorder
                             continue;
                         }
                         Register(Trunk+habits[i],i);
-                        float metres=Mathf.Sqrt(distance);
-                        if(metres<bands.y)Register(Near+tree.variant,i);
-                        if(metres>bands.x&&metres<bands.w)Register(Middle+tree.variant,i);
-                        if(metres>bands.z)Register(Far+tree.variant,i);
-                        if((metres>bands.x&&metres<bands.y)||(metres>bands.z&&metres<bands.w))VisibleTransitions++;
+                        if(distance<squared.y)Register(Near+tree.variant,i);
+                        if(distance>squared.x&&distance<squared.w)Register(Middle+tree.variant,i);
+                        if(distance>squared.z)Register(Far+tree.variant,i);
+                        if((distance>squared.x&&distance<squared.y)||(distance>squared.z&&distance<squared.w))VisibleTransitions++;
                     }
                 }
 
@@ -447,7 +459,7 @@ namespace ValleyCamcorder
                             new Vector3(spread*growth,Mathf.Clamp(tree.height*.092f,.84f,1.49f)*(1.22f-.22f*habit),spread*growth));
                         if(branchCount<branchInstances.Length&&tree.height>6.3f&&d<22*22){
                             float size=spread*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,22,Mathf.Sqrt(d))));
-                            branchInstances[branchCount++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle+1.84f),
+                            branchInstances[branchCount++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle+1.18f+habit*2.23f),
                                 new Vector3(size,tree.height*(.151f+.048f*habit),size));
                         }
                     }

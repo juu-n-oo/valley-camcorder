@@ -654,3 +654,24 @@ Time in ms as median / p95. Render requests include synchronous ReadPixels. Movi
 All 24 guest rooms passed walking across the curb and returning. The unrelated marble review was accidentally launched alongside a photo run and stalled at NPC refill. Its separate run under real41/marble44 passed NPC refill over 79 samples, then failed the first-person magazine inspection contact tolerance with 34.2 / 46.7 mm gaps against the 10 mm threshold. This map change does not modify weapon or character assets or logic. No claim of a full animation pass.
 
 Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Some repeated foliage clusters remain because the leaf templates and tree positions are preserved. Gilding is an approximation. Separate visual sign-off and standalone hardware tests pending.
+
+## Hwayang terminal foliage, sculpture, dry towels and inspection contacts
+
+Unity 6000.6.12f1 D3D11. Blender 5.3.1 regenerated HwayangSites. Compared to 649f700, only groups 0 and 46–48 change, groups 86–94 are new. Source mesh packs 12–15 match. No edits to vehicle models, transforms or materials.
+
+- Strategic smoke: 528 passed. Environment audit: zero findings. Added a mesh ray check beside the sink. Retained checks for the wet bay, threshold and room access.
+- Marble review: PASS 171 live marble assertions. During 12 inspection samples both peak palm anchor errors rounded to 0.000 mm, pad overlap 0.00 mm, all 20 glass centres in frame. Idle offsets fade before inspection and return on seating. Explicit practice partners outside an active match use the practice roster even on a map with no marked range.
+- Summer review: 55 Unity captures. First 52 camera locations and FOV checked against 649f700, followed by three new sink views. Existing quality settings retained. Shader omits interior calculations for tree variants. Stand plane masks and squared distance bands keep the same visibility thresholds.
+
+Timing in ms as median / p95. Render requests include synchronous ReadPixels. Moving rows are editor coroutine intervals, not GPU frame times. Peak sampled memory in MiB.
+
+| Test | 649f700 | Current |
+|---|---|---|
+| Render 01–29 | 36.16 / 53.51 | 20.27 / 29.66 |
+| Grove | 1.90 / 3.11 | 1.77 / 2.94 |
+| Hall | 1.89 / 3.30 | 1.73 / 2.91 |
+| Bridge | 1.88 / 3.05 | 1.73 / 2.95 |
+| Pool | 1.85 / 3.24 | 1.78 / 3.03 |
+| Peak allocated | 1147.6 | 1147.8 |
+
+An earlier pass before adjusting rail clearance measured 31.51 / 61.39 ms. The final pass is faster, but scheduling and warm caches can dominate these differences. Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Some repeated foliage clusters remain because the leaf templates and tree positions are preserved. Gilding is an approximation. Separate visual sign-off and standalone hardware tests pending.
