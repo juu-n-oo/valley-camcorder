@@ -643,12 +643,13 @@ namespace ValleyCamcorder
             var deadline=Time.realtimeSinceStartup+player.sound.RewindDuration+1;
             while(!view.Active&&Time.realtimeSinceStartup<deadline)
             {
-                player.Step(.03f,default);
+                if(checkedRewind)player.Spectate(.03f,true);
+                else player.Step(.03f,default);
                 yield return null;
                 if(!checkedRewind&&player.Rewinding&&!view.Active)
                 {
                     checkedRewind=true;
-                    ScreenCapture.CaptureScreenshot(Path.Combine(folder,"09-rewind.png"));
+                    ScreenCapture.CaptureScreenshot(Path.Combine(folder,"09-spectator.png"));
                     if(!Assert(najin&&!najin.BodyVisible,"Najin body hidden during recorded rewind"))yield break;
                 }
             }

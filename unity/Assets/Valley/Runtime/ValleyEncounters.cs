@@ -5,18 +5,101 @@ namespace ValleyCamcorder
     public sealed partial class ValleyPlayer
     {
         [Header("Valley encounters")]
-        [Range(0,4)] public int valleyPopulation=2;
+        [Range(0,10)] public int valleyPopulation=6;
         [Range(.6f,1.6f)] public float opponentTempo=1;
-        internal readonly ValleyCharacterDemo[] rivals=new ValleyCharacterDemo[4];
-        readonly float[] nextRival={3,8,12,16};
+        internal readonly ValleyCharacterDemo[] rivals=new ValleyCharacterDemo[10];
+        readonly float[] nextRival={2,4,6,8,10,12,15,18,21,24};
         internal void StartPairReview()=>nextRival[1]=nextRival[0];
-        int spawnCycle;
+        [System.Serializable] internal class FieldRoute {
+            public float[] steps,bags,posts;
+            internal static Vector3 Point(float[] a,int i)=>new(a[i],a[i+1],-a[i+2]);
+            internal Vector3 Tread(int index)=>Point(steps,index*3);
+        }
+        internal FieldRoute field;
+        internal readonly System.Collections.Generic.List<Vector3> stations=new();
+        internal readonly System.Collections.Generic.List<ValleyBicycle> fleet=new();
+        internal void PrepareField(){
+            originalCycle=FindAnyObjectByType<ValleyBicycle>();
+            field=JsonUtility.FromJson<FieldRoute>(Resources.Load<TextAsset>("FieldRoute").text);
+            var points=field.posts;
+            for(int i=0;i<points.Length;i+=3){
+                var p=FieldRoute.Point(points,i);
+                if(!Physics.Raycast(p+Vector3.up*75,Vector3.down,out var h,100,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                    h.normal.y<.84f||!StableFooting(h.point)||
+                    !world.Map.Walkable(h.point)||world.Map.RiverAbove(h.point))continue;
+                if(Physics.CheckCapsule(h.point+Vector3.up*.42f,h.point+Vector3.up*1.7f,.39f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                stations.Add(h.point);
+                int index=i/72;
+                if(bays.Count<=index*2+1&&(bays.Count==0||(bays[^1].point-h.point).sqrMagnitude>10)){
+                    var bay=new Bay{point=h.point,site=index};
+                    if(bays.FindAll(b=>b.site==index).Count<2)bays.Add(bay);
+                }
+            }
+            Debug.Log($"FIELD posts {stations.Count} bicycle slots {bays.Count}");
+            Resupply.Distribute(field,world.transform);
+        }
+        sealed class Bay{internal Vector3 point;internal int site;internal ValleyBicycle parked;internal float away;}
+        readonly System.Collections.Generic.List<Bay> bays=new();
+        readonly Vector3[] trail=new Vector3[1024];
+        int trailCount;
+        void RememberTrack(){
+            if(trailCount>0){
+                float gap=(trail[(trailCount-1)%trail.Length]-transform.position).sqrMagnitude;
+                if(gap<.64f)return;
+                if(gap>15*15)trailCount=0;
+            }
+            trail[trailCount++%trail.Length]=transform.position;
+        }
+        internal Vector3 FollowTrack(Vector3 at,Vector3 fallback){
+            // Pick up the runner's trail locally rather than cutting through a bend.
+            if(trailCount<4)return fallback;
+            int end=Mathf.Max(0,trailCount-trail.Length);
+            float nearest=12*12;
+            int closest=-1;
+            for(int k=trailCount-1;k>=end;k--){
+                var sample=trail[k%trail.Length];
+                float distance=(sample-at).sqrMagnitude;
+                if(distance>nearest||Mathf.Abs(sample.y-at.y)>2.4f)continue;
+                nearest=distance;closest=k;
+                if(distance>4.5f*4.5f)continue;
+                return trail[Mathf.Min(k+2,trailCount-1)%trail.Length];
+            }
+            return closest<0?fallback:trail[Mathf.Min(closest+3,trailCount-1)%trail.Length];
+        }
+        internal void StageBicycles(){
+            // One imported assembly per frame during the initial aerial selection.
+            if(fleet.Count<bays.Count)FleetTick(.51f);
+        }
+        float service;
+        internal void FleetTick(float dt){
+            if(!ValleyBicycle.Template)return;
+            service-=dt;if(service>0)return;
+            service=.5f;
+            foreach(var bay in bays){
+                if(bay.parked){
+                    if(bay.parked.CanRide&&(bay.parked.Body.position-bay.point).sqrMagnitude<400){bay.away=0;continue;}
+                    if((bay.away+=.5f)<60)continue;
+                }
+                if(Physics.CheckSphere(bay.point+Vector3.up*.68f,.57f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(fleet.Count>=bays.Count*3){
+                    var old=fleet.Find(b=>!b||(!b.Occupied&&!b.Claim&&
+                        !bays.Exists(slot=>slot.parked==b)&&(b.transform.position-transform.position).sqrMagnitude>80*80));
+                    if(!old&&!fleet.Contains(null))return;
+                    fleet.Remove(old);if(old)Destroy(old.gameObject);
+                }
+                var bike=Instantiate(ValleyBicycle.Template,bay.point+Vector3.up*.1f,Quaternion.identity);
+                bike.name="Field bicycle "+(char)('A'+bay.site);
+                fleet.Add(bike);bay.parked=bike;bay.away=0;
+                bike.gameObject.SetActive(true);
+                return;
+            }
+        }
         internal bool BattleLive=>PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
             (!StrategicView||!StrategicView.Active)&&!animationTest;
         internal bool TalkingToRival=>playingFreeze;
         internal Vector3 GameCentre=>transform.TransformPoint(body.center);
-        internal void TakeToyHit(int points){
-            if(BattleLive&&!Incapacitated)Damage(points);
+        internal void TakeToyHit(int points,ValleyCharacterDemo source=null){
+            if(BattleLive&&!Incapacitated){Damage(points);if(Health==0)killer=source;}
         }
 
         internal static bool StableFooting(Vector3 at){
@@ -32,35 +115,36 @@ namespace ValleyCamcorder
 
         bool FindRival(int slot,out Vector3 at)
         {
-            var map=world.Map;
-            var centre=transform.position;
-            int phase=spawnCycle++;
-            for(int i=0;i<18;i++){
-                var offset=Quaternion.Euler(0,(slot%2==0?1:-1)*(22+i*47+phase*19),0)*transform.forward;
-                var p=centre+offset*(12+(i%4)*2);
-                if(!Physics.Raycast(p+Vector3.up*4,Vector3.down,out var ground,9,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||ground.normal.y<.78f)continue;
-                p=ground.point;
-                if(!StableFooting(p)||!map.Walkable(p)||map.InRange(p)||map.RiverAbove(p+Vector3.up*.15f)||
-                    Mathf.Abs(p.y-centre.y)>2.4f||Physics.CheckCapsule(p+Vector3.up*.42f,p+Vector3.up*1.75f,
-                        .34f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
-                if(Physics.Linecast(p+Vector3.up*1.25f,GameCentre,out var h,Physics.DefaultRaycastLayers,
-                    QueryTriggerInteraction.Ignore)&&h.collider!=body)continue;
-                at=p;return true;
+            at=default;
+            float best=float.MaxValue;
+            foreach(var post in stations){
+                var delta=post-transform.position;delta.y=0;
+                if(delta.sqrMagnitude<32*32)continue;
+                float score=delta.sqrMagnitude;
+                foreach(var other in rivals)if(other&&!other.Fallen){
+                    float gap=(other.Position-post).sqrMagnitude;
+                    if(gap<9){score=float.MaxValue;break;}
+                    if(gap<225)score+=525;
+                }
+                if(score>=best||Physics.CheckCapsule(post+Vector3.up*.43f,post+Vector3.up*1.7f,.38f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                at=post;best=score;
             }
-            at=default;return false;
+            return best<float.MaxValue;
         }
 
         internal void Encounters(float dt)
         {
             if(!BattleLive)return;
             bool range=InRange;
+            if(!range){RememberTrack();FleetTick(dt);}
             if(range&&managingPractice)
                 foreach(var npc in attendants)if(npc&&!npc.Fallen)npc.ArmForMatch();
             for(int i=0;i<rivals.Length;i++){
                 var enemy=rivals[i];
                 if(enemy){
-                    if(!range&&i<valleyPopulation&&(enemy.Position-transform.position).sqrMagnitude<65*65&&
+                    if(!enemy.Fallen)nextRival[i]=0;
+                    if(!range&&i<valleyPopulation&&
                         (!enemy.Fallen||(nextRival[i]+=dt)<practiceRagdollSeconds))continue;
                     enemy.gameObject.SetActive(false);Destroy(enemy.gameObject);
                     rivals[i]=null;nextRival[i]=practiceRespawnSeconds+1.5f*i;
@@ -68,14 +152,16 @@ namespace ValleyCamcorder
                 if(range||i>=valleyPopulation||Swimming||(nextRival[i]-=dt)>0)continue;
                 if(!FindRival(i,out var site)){nextRival[i]=1;continue;}
                 enemy=rivals[i]=Facilities.CreateAnimationDemo();
-                enemy.name=i%2==0?"Valley bear":"Valley rabbit";
+                enemy.name=(i%2==0?"곰":"토끼")+" "+(i+1);
                 enemy.BeginPatrol(site,i%2==1,transform,practicePace);
                 enemy.ArmForMatch();
+                enemy.Dispatch(site,i);
                 nextRival[i]=0;
             }
         }
 
         void ClearRivals(){
+            trailCount=0;
             for(int i=0;i<rivals.Length;i++){
                 if(rivals[i]){rivals[i].gameObject.SetActive(false);Destroy(rivals[i].gameObject);}
                 rivals[i]=null;nextRival[i]=3+5*i;
@@ -105,6 +191,7 @@ namespace ValleyCamcorder
             var local=body.InverseTransformPoint(point);
             bool book=local.z>0&&local.y>.97f&&local.y<1.57f;
             float points=book?20:local.y<.97f?25:34;
+            if(patrolBike&&score>=3){BikeCrash(patrolBike.Body.linearVelocity+direction*4+Vector3.up*2,4);return;}
             ReactToImpact(point,direction,Mathf.Min(points,score*8)/8);
         }
         bool armed,arena;
@@ -143,6 +230,231 @@ namespace ValleyCamcorder
                 new ValleyGearAssets.Pose(part.at).Apply(assets.NewPart(part.mesh,pack,"Toy colour",true));
         }
 
+        internal ValleyBicycle patrolBike;
+        ValleyBicycle intent;
+        float dispatchClock,rideDelay,blockedRide;
+        int squadSlot;
+        float think,doorDelay,coverUntil;
+        Vector3 flank,coverPoint,aimPoint;
+        ValleyFixture tankTarget,coverDoor;
+        readonly Collider[] localFixtures=new Collider[48];
+
+        void Think(Vector3 at,bool visible,float distance){
+            think=.38f+.033f*squadSlot;
+            flank=Vector3.zero;tankTarget=null;
+            if(arena||Swimming||patrolBike||distance>30)return;
+            var eye=at+Vector3.up*1.24f;
+            if(distance<16&&remaining>0){
+                tankTarget=guide.Facilities.Opportunity(eye,guide.GameCentre);
+                if(tankTarget)aimPoint=tankTarget.GetComponentInChildren<Collider>().bounds.center;
+            }
+            if(visible&&distance>5&&distance<15&&squadSlot%3!=0){
+                var drive=Vector3.ProjectOnPlane(guide.transform.forward,Vector3.up).normalized;
+                var wing=Vector3.Cross(Vector3.up,drive)*(squadSlot%3==1?1:-1);
+                // Two wings and a centre pursuer. Check the ground at each
+                // destination and drop the offset if the side is obstructed.
+                var goal=visitor.position+wing*(squadSlot<3?3.5f:5f)+drive*(squadSlot<3?2.8f:-2);
+                if(GroundBelow(goal+Vector3.up,2,out var floor)&&floor.normal.y>.7f&&
+                    guide.world.Map.Walkable(floor.point)&&Passage(visitor.position,(goal-visitor.position).normalized,DistanceXZ(goal,visitor.position)))
+                    flank=floor.point-visitor.position;
+            }
+            int count=Physics.OverlapSphereNonAlloc(at+Vector3.up,2.3f,localFixtures,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++){
+                var door=localFixtures[i].GetComponentInParent<ValleyFixture>();
+                if(!door||door.Broken||door.opened||doorDelay>Time.time)continue;
+                if(door.kind!="door"&&door.kind!="carDoor")continue;
+                var shape=localFixtures[i];
+                Vector3 edge;
+                if(shape is MeshCollider mesh&&!mesh.convex){
+                    if(!shape.Raycast(new Ray(eye,shape.bounds.center-eye),out var impact,1.55f))continue;
+                    edge=impact.point;
+                }else edge=shape.ClosestPoint(eye);
+                if((edge-eye).sqrMagnitude>1.55f*1.55f)continue;
+                if(Physics.Linecast(eye,edge,out var block,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    &&block.collider.GetComponentInParent<ValleyFixture>()!=door)continue;
+                if(door.kind=="door"){
+                    if(!visible&&Vector3.Dot(edge-eye,lastSeen-at)>0&&door.Use()){doorDelay=Time.time+1;return;}
+                    continue;
+                }
+                if(distance<4||squadSlot%2==0||coverUntil>Time.time)continue;
+                if(door.IsLocked){
+                    var latch=door.GetComponentInChildren<ValleyFixture>();
+                    foreach(var part in door.GetComponentsInChildren<ValleyFixture>())
+                        if(part.kind=="carLock"){latch=part;break;}
+                    if(latch.kind!="carLock")continue;
+                    if(latch.window&&!latch.window.Broken){
+                        if(Vector3.Distance(eye,latch.window.transform.position)>1.6f)continue;
+                        latch.window.ToyImpact(2,latch.window.transform.position,body.forward);
+                        doorDelay=Time.time+.65f;return;
+                    }
+                    if(!latch.Use())continue;
+                }
+                var behind=edge+Vector3.ProjectOnPlane(edge-visitor.position,Vector3.up).normalized*.9f;
+                if(!GroundBelow(behind+Vector3.up,3,out var ground)||!door.Use())continue;
+                coverPoint=ground.point;coverDoor=door;coverUntil=Time.time+3.4f;doorDelay=Time.time+9;return;
+            }
+        }
+        internal int mounts,dismounts,stairsUsed;
+        internal void Dispatch(Vector3 site,int index){
+            squadSlot=index;think=.07f*index;
+            memory=4;lastSeen=visitor.position;dispatchClock=1+index*.25f;
+        }
+        void ReleaseBike(){
+            if(intent&&intent.Claim==this)intent.Claim=null;
+            intent=null;
+            if(!patrolBike)return;
+            var bike=patrolBike;patrolBike=null;
+            bike.SetPilot(null);
+            foreach(var c in bike.GetComponentsInChildren<Collider>())
+                if(c&&patrolCollider&&c.enabled)Physics.IgnoreCollision(patrolCollider,c,false);
+            rideDelay=6;dismounts++;
+            if(matchProp)matchProp.gameObject.SetActive(true);
+        }
+        bool CycleMove(float dt,Vector3 at,Vector3 delta,bool visible,out Vector3 speed){
+            speed=Vector3.zero;
+            rideDelay-=dt;
+            if(patrolBike){
+                var bike=patrolBike;
+                var forward=Vector3.ProjectOnPlane(bike.Forward,Vector3.up).normalized;
+                float gap=delta.magnitude;
+                blockedRide=blockedRide>2.6f?blockedRide:bike.Ready&&bike.Body.linearVelocity.sqrMagnitude<.35f?blockedRide+dt:0;
+                bool leave=!bike.CanRide||bike.transform.up.y<.55f||Swimming||blockedRide>2.6f||
+                    (visible&&gap<10)||gap<6||Mathf.Abs(delta.y)>3&&gap<18;
+                if(leave){
+                    bike.Input(0,0,true,true,false,false);
+                    if(bike.Body.linearVelocity.magnitude>2&&bike.CanRide&&bike.transform.up.y>.55f)return true;
+                    for(int k=0;k<4;k++){
+                        var dir=Quaternion.AngleAxis(90*k,Vector3.up)*bike.Right;
+                        if(!GroundBelow(bike.transform.position+dir*.96f+Vector3.up,2,out var h)||
+                            Physics.CheckCapsule(h.point+Vector3.up*.4f,h.point+Vector3.up*1.72f,.28f,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                        body.position=h.point;ReleaseBike();blockedRide=0;break;
+                    }
+                    return true;
+                }
+                var aim=Route(at,lastSeen,dt);
+                if(Physics.SphereCast(at+Vector3.up*.81f,.29f,forward,out var obstacle,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                   &&!obstacle.collider.GetComponentInParent<ValleyCharacterDemo>()&&!obstacle.collider.GetComponentInParent<ValleyBicycle>()&&!obstacle.collider.GetComponentInParent<ValleyPlayer>()){
+                    blockedRide=3;bike.Input(0,0,true,true,false,false);return true;
+                }
+                float turn=Vector3.SignedAngle(forward,aim,Vector3.up);
+                bike.Input(1,Mathf.Clamp(turn/36,-1,1),false,false,true,false,gap>32);
+                return true;
+            }
+            if(intent&&(!intent.CanRide||intent.Occupied||intent.Claim!=this||delta.magnitude<16||Swimming))ReleaseBike();
+            if(!intent&&rideDelay<=0&&!Swimming&&delta.magnitude>24){
+                rideDelay=1;
+                float best=14*14;
+                foreach(var candidate in guide.fleet){
+                    if(!candidate||candidate.Claim||candidate.Occupied||!candidate.CanRide||candidate.transform.up.y<.76f)continue;
+                    float d=(candidate.transform.position-at).sqrMagnitude;
+                    if(d<best){best=d;intent=candidate;}
+                }
+                if(intent){intent.Claim=this;rideDelay=5;}
+            }
+            if(!intent)return false;
+            var to=intent.transform.position-at;
+            if(rideDelay<=0){ReleaseBike();rideDelay=3;return false;}
+            if(to.magnitude>1.45f){speed=Route(at,intent.transform.position,dt)*3.4f;return true;}
+            if(Physics.Linecast(at+Vector3.up*1.24f,intent.transform.position+Vector3.up*1.24f,out var wall)
+                &&!wall.collider.GetComponentInParent<ValleyBicycle>()){ReleaseBike();return false;}
+            patrolBike=intent;intent=null;patrolBike.SetPilot(this);mounts++;blockedRide=0;
+            foreach(var c in patrolBike.GetComponentsInChildren<Collider>())
+                if(c&&c.enabled)Physics.IgnoreCollision(patrolCollider,c);
+            patrolVelocity=Vector3.zero;
+            return true;
+        }
+        void RidePose(){
+            matchProp.gameObject.SetActive(false);
+            var b=patrolBike;
+            body.SetPositionAndRotation(b.transform.position,Quaternion.LookRotation(b.Forward,b.transform.up));
+            float t=Mathf.SmoothStep(0,1,b.MountAge/ValleyCycleReference.MountDuration);
+            joints[1].position=Vector3.Lerp(joints[1].position,b.At(new Vector3(0,.845f,-.26f)),t);
+            joints[2].rotation=Quaternion.AngleAxis(19*t,body.right)*joints[2].rotation;
+            for(int side=-1;side<=1;side+=2){
+                float a=b.CrankAngle*Mathf.Deg2Rad;
+                var pedal=b.At(new Vector3(side*.146f,.37f+side*.116f*Mathf.Cos(a),-.105f+side*.116f*Mathf.Sin(a)));
+                int leg=side<0?9:15,arm=side<0?6:12;
+                ReachMatch(leg,Vector3.Lerp(joints[leg+2].position,pedal,t),body.forward+side*body.right*.35f);
+                var grip=b.Steered(new Vector3(side*.245f,.97f,.304f));
+                ReachMatch(arm,Vector3.Lerp(joints[arm+2].position,grip,t),-body.up+side*body.right);
+            }
+        }
+        Vector3 hurdleFrom,hurdleTo;
+        float hurdleTime,hurdlePeak,hurdleRetry;
+        internal int hops;
+        // A short jump over a low obstacle, only with a clear arc and a stable landing.
+        Vector3 HurdlePoint(float t){
+            float forward=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.78f,t));
+            var point=Vector3.Lerp(hurdleFrom,hurdleTo,forward);
+            point.y=Mathf.Lerp(hurdleFrom.y,hurdleTo.y,t)+4*t*(1-t)*hurdlePeak;
+            return point;
+        }
+        bool TryHurdle(Vector3 at,Vector3 target,float dt){
+            hurdleRetry-=dt;
+            if(hurdleRetry>0||arena||Swimming||patrolBike||firstStep>=0)return false;
+            var dir=Vector3.ProjectOnPlane(target-at,Vector3.up);
+            if(dir.magnitude<2.1f)return false;
+            dir.Normalize();
+            hurdleRetry=.115f;
+            if(!Physics.SphereCast(at+Vector3.up*.47f,.19f,dir,out var block,1.65f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+               block.collider.GetComponentInParent<ValleyCharacterDemo>()||
+               block.collider.GetComponentInParent<ValleyPlayer>())return false;
+            hurdleFrom=at;
+            for(int attempt=0;attempt<3;attempt++){
+                var tip=at+dir*(block.distance+1.24f+attempt*.34f);
+                if(!GroundBelow(tip+Vector3.up*1.25f,2,out var floor)||floor.normal.y<.74f||
+                    Mathf.Abs(floor.point.y-at.y)>.56f||!guide.world.Map.Walkable(floor.point)||
+                    guide.world.Map.InRange(floor.point)||!ValleyPlayer.StableFooting(floor.point))continue;
+                hurdleTo=floor.point;
+                hurdlePeak=1.22f+Mathf.Abs(at.y-hurdleTo.y)*.5f;
+                bool clear=true;
+                for(int j=1;j<=16;j++){
+                    var pos=HurdlePoint(j/16f);
+                    int count=Physics.OverlapCapsuleNonAlloc(pos+Vector3.up*.31f,pos+Vector3.up*1.72f,.24f,localFixtures,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                    if(count==localFixtures.Length)clear=false;
+                    for(int k=0;k<count;k++)if(localFixtures[k]!=patrolCollider)clear=false;
+                    if(!clear)break;
+                }
+                if(!clear)continue;
+                hurdleTime=.001f;hops++;path.Clear();remainingNodes=0;retry=0;
+                return true;
+            }
+            return false;
+        }
+        int firstStep=-1,stepDirection;
+        float stairsTimeout;
+        bool FloorMove(Vector3 at,Vector3 goal,out Vector3 speed){
+            speed=Vector3.zero;
+            if(Swimming||guide.field==null)return false;
+            var f=guide.field;
+            if(firstStep<0&&Mathf.Abs(goal.y-at.y)>1.35f){
+                float best=55;
+                int sign=goal.y>at.y?1:-1;
+                for(int j=0;j<f.steps.Length/3;j+=18){
+                    int k=sign==1?j:j+17;
+                    var entry=f.Tread(k);var exit=f.Tread(k+17*sign);
+                    if(Mathf.Abs(entry.y-at.y)>.65f||DistanceXZ(goal,exit)>24)continue;
+                    float score=DistanceXZ(entry,at)+DistanceXZ(exit,goal);
+                    if(score<best){best=score;firstStep=k;stepDirection=sign;stairsTimeout=Time.time+14;}
+                }
+            }
+            if(firstStep<0)return false;
+            if(Time.time>stairsTimeout){firstStep=-1;path.Clear();return false;}
+            var target=f.Tread(firstStep);
+            if(DistanceXZ(at,target)<.27f&&Mathf.Abs(at.y-target.y)<.32f){
+                if(firstStep%18==(stepDirection>0?17:0)){
+                    firstStep=-1;stairsUsed++;path.Clear();return false;
+                }
+                firstStep+=stepDirection;target=f.Tread(firstStep);
+            }
+            float distance=DistanceXZ(at,target);
+            speed=distance>1.3f?Route(at,target,Time.deltaTime)*2.75f:
+                Vector3.ProjectOnPlane(target-at,Vector3.up).normalized*1.75f;
+            return true;
+        }
         bool CanSee(Vector3 target){
             var origin=body.position+Vector3.up*1.24f;
             return !Physics.Linecast(origin,target,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
@@ -152,7 +464,14 @@ namespace ValleyCamcorder
         static readonly float[] EscapeAngles={0,38,-38,75,-75,112,-112,150,-150,180};
         Vector3 MatchMove(float dt,Vector3 at)
         {
+            if(guide.Rewinding&&guide.killer==this){
+                if(patrolBike){patrolBike.Input(0,0,true,true,false,false);return Vector3.zero;}
+                State=MatchState.Search;
+                var walk=Route(at,home,dt);
+                return DistanceXZ(at,home)>1?walk*1.6f:Vector3.zero;
+            }
             if(!guide.BattleLive||guide.TalkingToRival||InExchange||arena!=guide.InRange){
+                if(patrolBike)patrolBike.Input(0,0,true,true,false,false);
                 tagged=false;tagPhase=0;State=MatchState.Interrupted;cooldown=Mathf.Max(.8f,cooldown);
                 return Vector3.zero;
             }
@@ -160,6 +479,15 @@ namespace ValleyCamcorder
             bool visible=delta.sqrMagnitude<(memory>0?60*60:30*30)&&CanSee(guide.GameCentre);
             if(visible){memory=7;lastSeen=visitor.position;}
             else memory=Mathf.Max(0,memory-dt);
+            if(!arena&&!visible&&(dispatchClock-=dt)<=0){
+                // Last reported position, never a permit to fire through a wall.
+                lastSeen=guide.FollowTrack(at,visitor.position);
+                dispatchClock=DistanceXZ(lastSeen,at)<9?.4f:1.5f;
+                memory=4;
+            }
+            if(!arena&&(think-=dt)<=0)Think(at,visible,delta.magnitude);
+            bool targetTank=tankTarget&&tankTarget.gameObject.activeInHierarchy&&remaining>0&&!Swimming;
+            bool covering=coverDoor&&Time.time<coverUntil&&!Swimming;
             cooldown-=dt*guide.opponentTempo;
             if(memory<=0&&(searchClock-=dt)<=0){
                 searchClock=UnityEngine.Random.Range(2.5f,5f);
@@ -171,11 +499,11 @@ namespace ValleyCamcorder
                 tagged=false;tagPhase=0;cooldown=Mathf.Max(.65f,cooldown);
                 State=memory>0?MatchState.Chase:MatchState.Search;
             }
-            else if(tagPhase>0||visible&&seek.magnitude<1.55f&&cooldown<=0){
+            else if(tagPhase>0||visible&&delta.magnitude<1.55f&&cooldown<=0){
                 State=MatchState.Tag;
                 tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
                 if(tagPhase>=.54f&&!tagged){
-                    if(visible&&delta.magnitude<1.8f)guide.TakeToyHit(12);
+                    if(visible&&delta.magnitude<1.8f)guide.TakeToyHit(12,this);
                     tagged=true;
                 }
                 if(tagPhase>=1){tagged=false;tagPhase=0;cooldown=1.4f;}
@@ -185,15 +513,49 @@ namespace ValleyCamcorder
                 State=MatchState.Refill;
                 if(memory<=0||seek.magnitude<4.5f)return Vector3.zero;
             }
-            else if(!Swimming)State=visible&&seek.magnitude<(Rabbit?5.5f:7.5f)?MatchState.Attack:
+            else if(!Swimming)State=visible&&(arena?seek.magnitude<(Rabbit?5.5f:7.5f):
+                seek.magnitude<4.5f||cooldown<.18f&&seek.magnitude<(item==1?10.5f:13f))?MatchState.Attack:
                 memory>0?MatchState.Chase:MatchState.Search;
+            if(targetTank){State=MatchState.Attack;seek=Vector3.ProjectOnPlane(aimPoint-at,Vector3.up);}
+            if(covering&&State!=MatchState.Refill&&!targetTank&&DistanceXZ(coverPoint,at)>.55f)State=MatchState.Chase;
+            if((patrolBike||!targetTank&&(firstStep>=0||Mathf.Abs(delta.y)>1.35f))&&State==MatchState.Attack)State=MatchState.Chase;
             if(State==MatchState.Attack){
                 if(seek.sqrMagnitude>.001f)
                     body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(seek),dt*310);
                 return Vector3.zero;
             }
+            // One member per three can hold a nearby site. Sight of the player interrupts.
+            if(!arena&&!visible&&!patrolBike&&!Swimming&&firstStep<0&&squadSlot%3==0&&guide.StrategicView&&
+               guide.StrategicView.RaidNearby(at,out var objective)){
+                lastSeen=objective;memory=1;dispatchClock=0;
+                if((objective-at).sqrMagnitude<guide.StrategicView.captureRadius*guide.StrategicView.captureRadius*.60f)
+                    return Vector3.zero;
+                seek=Vector3.ProjectOnPlane(objective-at,Vector3.up);
+            }
+            if(!arena&&firstStep<0&&CycleMove(dt,at,delta,visible,out var ride))return ride;
+            if(!arena&&FloorMove(at,lastSeen,out var stair))return stair;
             if(seek.magnitude<.45f)return Vector3.zero;
-            var heading=Route(at,memory>0?lastSeen:wander,dt);
+            if(covering&&DistanceXZ(at,coverPoint)<.55f)return Vector3.zero;
+            var goal=covering?coverPoint:memory>0?lastSeen+(visible?flank:Vector3.zero):wander;
+            if(!arena&&!covering&&TryHurdle(at,goal,dt))return Vector3.zero;
+            // Waypoints describe the next bend. Use the remaining chase distance for pace.
+            float range=arena?seek.magnitude:Mathf.Max(seek.magnitude,delta.magnitude);
+            float pursuit=arena?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,range+Mathf.Min(4,stale*2))):
+                Mathf.Lerp(3.25f,4.95f,Mathf.InverseLerp(6,17,range));
+            var heading=Route(at,goal,dt);
+            if(!arena){
+                Vector3 separation=Vector3.zero;
+                foreach(var mate in guide.rivals){
+                    if(!mate||mate==this||mate.Fallen)continue;
+                    var away=at-mate.Position;
+                    if(Mathf.Abs(away.y)>1.25f)continue;
+                    away.y=0;
+                    float gap=away.magnitude;
+                    if(gap>=1.15f)continue;
+                    separation+=away.normalized*(1.15f-gap);
+                }
+                if(separation.sqrMagnitude>.001f)heading=(heading+separation*1.85f).normalized;
+            }
             foreach(float angle in stationary>.18f?EscapeAngles:AvoidanceAngles){
                 var direction=Quaternion.AngleAxis(angle,Vector3.up)*heading;
                 float lookahead=stationary>.18f?.31f:.65f;
@@ -203,7 +565,7 @@ namespace ValleyCamcorder
                 // A long sweep along a rising bank can clear a low rock that
                 // still blocks this frame's horizontal body and foot probes.
                 if(!arena&&(!ClearStep(at,direction,.06f,out _)||!Passage(at,direction,.095f)))continue;
-                return direction*(Swimming?2.48f:State==MatchState.Refill?1.45f:memory>0?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,seek.magnitude+Mathf.Min(4,stale*2))):1.28f)*paceScale*(1-.7f*flinch);
+                return direction*(Swimming?2.48f:State==MatchState.Refill?1.45f:memory>0?pursuit:1.28f)*paceScale*(1-.7f*flinch);
             }
             return Vector3.zero;
         }
@@ -214,13 +576,14 @@ namespace ValleyCamcorder
         void MatchPose(float dt)
         {
             SpawnMs=0;
+            if(patrolBike){RidePose();return;}
             if(cooldown>.25f&&remaining>0)
                 guide.Equipment.PrepareShot(Throws%6,item==2);
             bool ready=!Swimming&&State!=MatchState.Interrupted;
             if(matchProp.gameObject.activeSelf!=ready)matchProp.gameObject.SetActive(ready);
             if(!ready)return;
             alert=Mathf.MoveTowards(alert,State==MatchState.Attack?1:0,dt*4);
-            var target=guide.GameCentre;
+            var target=tankTarget&&tankTarget.gameObject.activeInHierarchy?aimPoint:guide.GameCentre;
             // Counter-rotate the head while the Blender stride loads the trunk.
             var drive=ValleyGait.Drive(gait/25);
             stridePressure=Mathf.MoveTowards(stridePressure,Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude),dt*5);
@@ -252,6 +615,12 @@ namespace ValleyCamcorder
                 lf=Vector3.Lerp(lf,center-body.right*.2f+body.forward*(brakeLeft?1:-.68f)*impulse.z,t);
                 rf=Vector3.Lerp(rf,center+body.right*.2f+body.forward*(brakeLeft?-.68f:1)*impulse.z,t);
             }
+            if(hurdleTime>0){
+                float liftKnee=Mathf.Sin(Mathf.PI*hurdleTime);
+                lf+=(body.up*.27f+body.forward*.19f)*liftKnee;
+                rf+=(body.up*.18f-body.forward*.17f)*liftKnee;
+                weight=Mathf.Max(weight,liftKnee);
+            }
             var lr=joints[11].rotation;var rr=joints[17].rotation;
             joints[1].position-=body.up*(effort.x+impulse.y)+body.forward*(weight*.009f+impulse.y*.32f-impulse.x*.004f);
             joints[1].rotation=Quaternion.AngleAxis(effort.y*.65f,body.right)*Quaternion.AngleAxis(-effort.z*.42f,body.up)*joints[1].rotation;
@@ -277,7 +646,8 @@ namespace ValleyCamcorder
             var model=guide.Equipment.Assets.Data.gears[item];
             matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+36*lower,12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
             matchProp.position=hand.TransformPoint(new Vector3(0,-.058f,.025f))-
-                matchProp.TransformVector(ValleyGearAssets.Point(model.grip)+
+                matchProp.TransformVector(ValleyGearAssets.Point(model.grip)-
+                    Vector3.up*(item==2?.035f*lower:0)+
                     (item==1?new Vector3(0,-.042f,.072f+.022f*lower):new Vector3(0,0,.043f)));
             if(State==MatchState.Tag){
                 var reach=GestureKey(tagPhase,2)/82f;

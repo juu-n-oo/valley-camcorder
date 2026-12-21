@@ -352,3 +352,9 @@ PPT posesMove.jpg의 측면 달리기·양손 파지, 강나진 공식 시트의
 PPT 이동 GIF에서 추출한 posesMove.jpg의 보조 손 위치와 11e434b8 지시서 30·31번을 기준으로 Blender GripTransition31.blend의 가속 초반 소총 보조 손 곡선을 조정했다. [Blender BVHTree](https://docs.blender.org/api/current/mathutils.bvhtree.html)로 최근접점, 광선과 삼각형 교차를 확인한다. [Unity 오브젝트 재사용](https://docs.unity3d.com/ja/current/Manual/performance-reusable-code.html)을 참고해 전투 소품 재생성을 줄였다. [셰이더 변형](https://docs.unity3d.com/kr/current/ScriptReference/ShaderVariantCollection.html)은 검토만 했다. 끊김의 원인으로 확정하지 않았다.
 
 [Unity Physics.RaycastNonAlloc](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Physics.RaycastNonAlloc.html)을 참고해 수영 자세의 캡슐을 지면에서 제외하고 버퍼 내 가장 가까운 지형을 찾는다. 결과 순서에 의존하지 않고 버퍼가 가득 차면 진행을 보류한다.
+
+## 36차 거점·자전거·전투 동작 자료
+
+- 사용자 제공 화양계곡 수정사항 PPT와 References/Animation/Issue_30의 72~77번 슬라이드, ZULY00-20261214.txt의 30·31번을 손 자세와 동작 전환의 기준으로 삼았다. ChildBicycle.txt의 자율 탑승 항목은 이후 본맵 요청에 맞춰 먼저 연결했다. 두 배터리카는 여전히 별도 후속 항목이다.
+- Blender에서 기존 World.json의 실내 바닥과 계단, HwayangStrategic.json의 두 기준점과 A~E를 사용했다. tools/unity/field_route36.py를 Blender 백그라운드에서 실행할 때 마지막 인자는 편집용 .blend 출력 경로다. 모델은 기존 보급 가방과 기존 자전거를 재사용했다. 좌표 변환 뒤 지면 정렬과 접근 검사는 Unity의 실제 충돌체를 사용한다.
+- [Blender BVHTree](https://docs.blender.org/api/current/mathutils.bvhtree.html)로 손과 소품의 변형 후 삼각형 교차를 비교했다. [Blender IK](https://docs.blender.org/manual/en/5.2/animation/armatures/posing/bone_constraints/inverse_kinematics/introduction.html)는 손목·발목 목표와 관절의 연결 참고 자료다. [Unity ClosestPoint](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Physics.ClosestPoint.html)의 지원 형상에 맞춰 비볼록 차문 메시에는 별도의 광선 검사를 쓴다.

@@ -4,6 +4,7 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyFixture : MonoBehaviour
     {
+        internal ValleyCharacterDemo lastShooter;
         public string kind;
         public bool portable, small, locked, opened, enabledState;
         public Vector3 grip, size;

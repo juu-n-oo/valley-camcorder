@@ -916,10 +916,27 @@ namespace ValleyCamcorder
                 hand.Weight,hand.Anchored,hand.IndexPad);
         }
 
-        float GripWeight=>action==null?Mathf.SmoothStep(0,1,Draw):0;
+        // Blender surface sweep in prop space. Offset wrist and fingertip targets together.
+        internal Vector3 ServiceOffset(bool support){
+            if(flagSelected||action==null||!WeaponRoot)return Vector3.zero;
+            float edge=Mathf.Min(actionTime,action.duration-actionTime);
+            float weight=Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/.09f));
+            Vector3 correction=selected switch{
+                Rifle=>support?new Vector3(-.009f,-.010f,0):new Vector3(.012f,0,.004f),
+                Pistol=>support?new Vector3(-.012f,.006f,0):new Vector3(.014f,-.003f,0),
+                Smg=>support?new Vector3(0,0,.012f):new Vector3(.016f,0,0),
+                _=>Vector3.zero
+            };
+            return WeaponRoot.rotation*correction*weight;
+        }
+        float GripWeight=>action==null||selected==Smg?Mathf.SmoothStep(0,1,Draw):0;
         internal Vector3[] FingerTargets(bool support)
         {
             var pads=RawTargets(support);
+            if(pads!=null&&!LoadingCar){
+                var shift=ServiceOffset(support);
+                if(shift.sqrMagnitude>0)for(int i=0;i<pads.Length;i++)pads[i]+=shift;
+            }
             if(pads==null||LoadingCar||GripWeight<=0)return pads;
             if(support){
                 if(!flagSelected&&(selected==Rifle||selected==Smg)){

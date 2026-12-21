@@ -43,12 +43,41 @@ namespace ValleyCamcorder
             stumbleTime=.0001f;
         }
 
+        internal ValleyCharacterDemo killer;
+        internal float holdRespawn;
+        float deathFov;
+        Vector3 deathFrom;
+        internal void RunOver(ValleyCharacterDemo source,Vector3 location,float speed){
+            if(Health<=0||Incapacitated)return;
+            HitByBlast(location,Mathf.Clamp01(speed/8),speed>=7.3f,Mathf.RoundToInt(speed*speed*1.9f));
+            if(Health<=0)killer=source;
+        }
+        internal void Spectate(float dt,bool heldKey){
+            rewindTime+=dt;
+            float t=Mathf.SmoothStep(0,1,Mathf.Clamp01(rewindTime/.85f));
+            var target=(killer?killer.Position:transform.position)+Vector3.up*1.12f;
+            var offset=Vector3.ProjectOnPlane(deathFrom-target,Vector3.up).normalized;
+            if(offset.sqrMagnitude<.01f)offset=-transform.forward;
+            var direction=offset*3.7f+Vector3.up*.92f;
+            if(Physics.Linecast(target,target+direction,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                direction=direction.normalized*Mathf.Max(.5f,hit.distance-.18f);
+            var camera=view.transform;
+            camera.position=Vector3.Lerp(deathFrom,target+direction,t);
+            if((target-camera.position).sqrMagnitude>.001f)
+                camera.rotation=Quaternion.Slerp(camera.rotation,Quaternion.LookRotation(target-camera.position),1-Mathf.Exp(-dt*12));
+            view.fieldOfView=Mathf.Lerp(deathFov,34,t);
+            holdRespawn=heldKey?Mathf.Clamp01(holdRespawn+dt):0;
+            if(holdRespawn>=1){
+                view.fieldOfView=deathFov;
+                holdRespawn=0;killer=null;
+                Respawn();
+            }
+        }
         bool AdvanceRecovery(float dt)
         {
             if(Rewinding)
             {
-                rewindTime+=dt;
-                if(sound.RewindFinished&&rewindTime>.10f || rewindTime>=sound.RewindDuration+.5f) Respawn();
+                Spectate(dt,Input.GetKey(KeyCode.Space));
                 return true;
             }
             if(stumbleTime>0)
@@ -160,7 +189,7 @@ namespace ValleyCamcorder
             stumbleTime=drowningTime=0;
             rewindTime=.0001f;
             sound.WaterDepth(0);
-            sound.Cue("rewind");
+            deathFov=view.fieldOfView;deathFrom=view.transform.position;holdRespawn=0;
         }
     }
 }

@@ -66,7 +66,7 @@ namespace ValleyCamcorder
 
     public sealed class ValleyStrategicView : MonoBehaviour
     {
-        [Min(.1f)] public float captureRadius=8, captureSeconds=5;
+        [Min(.1f)] public float captureRadius=8, captureSeconds=15;
         internal sealed class Occupation
         {
             public float balance;
@@ -94,6 +94,40 @@ namespace ValleyCamcorder
             if(alive)participants[actor]=hostile;
             else participants.Remove(actor);
         }
+        internal bool RaidNearby(Vector3 position,out Vector3 goal){
+            goal=position;
+            float nearest=26*26;
+            if(!RunningSession||Active)return false;
+            foreach(var site in sites){
+                if(!site.available||site.label.Length!=1||Score(site.label).owner==-1)continue;
+                float dist=(position-site.marker).sqrMagnitude;
+                if(dist>=nearest)continue;
+                nearest=dist;goal=site.marker;
+            }
+            return nearest<26*26;
+        }
+
+        void CaptureSignal(Site site,float scale){
+            var score=Score(site.label);
+            bool secured=score.balance>=1;
+            bool neutralizing=score.balance<0;
+            float progress=neutralizing?1+score.balance:score.balance;
+            var tint=score.contested?Color.white:ValleyOsd.Yellow;
+            string status=score.contested?"거점 경합 중 · 점령 일시 정지":secured?"거점 점령 완료":neutralizing?"상대 거점 무력화 중":"거점 점령 중";
+            float w=Mathf.Min(Screen.width-12,380*scale);
+            var box=new Rect((Screen.width-w)*.5f,Screen.height*.245f,w,54*scale);
+            Panel(box,ValleyOsd.Shade,tint);
+            Print(new Rect(box.x,box.y,w,40*scale),caption,21*scale,tint,
+                site.label+"   "+status+"   "+Mathf.FloorToInt(progress*100)+"%");
+            var old=GUI.color;
+            GUI.color=ValleyOsd.Blue;
+            var track=new Rect(box.x+12*scale,box.yMax-12*scale,w-24*scale,6*scale);
+            GUI.DrawTexture(track,Texture2D.whiteTexture);
+            track.width*=progress;
+            GUI.color=tint;
+            GUI.DrawTexture(track,Texture2D.whiteTexture);
+            GUI.color=old;
+        }
         float announcement;
         string message;
         internal Occupation Score(string id)=>scores[id];
@@ -109,6 +143,8 @@ namespace ValleyCamcorder
                 bool friendly=player.Health>0&&!player.InRange&&
                     (player.transform.position-site.marker).sqrMagnitude<=radius2;
                 bool hostile=false;
+                foreach(var rival in player.rivals)
+                    if(rival&&!rival.Fallen&&(rival.Position-site.marker).sqrMagnitude<=radius2)hostile=true;
                 foreach(var entry in participants)
                 {
                     if(!entry.Key||!entry.Key.gameObject.activeInHierarchy||
@@ -298,7 +334,10 @@ namespace ValleyCamcorder
         internal bool ManualClock { get; set; }
         void Update()
         {
-            if(!ManualClock)Advance(Time.unscaledDeltaTime);
+            if(!ManualClock){
+                if(Active&&stage!=Stage.Ascending)player.StageBicycles();
+                Advance(Time.unscaledDeltaTime);
+            }
         }
 
         internal void Advance(float dt)
@@ -404,11 +443,22 @@ namespace ValleyCamcorder
             }
             float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);
             var camera=play?player.view:strategic;
+            Site nearby=null;
             foreach(var site in sites)
             {
-                var screen=camera.WorldToScreenPoint(site.marker);
+                // The HUD anchor never changes the ground trigger or aerial spawn point.
+                var anchor=site.marker;
+                if(play){
+                    float range=Vector3.Distance(player.transform.position,anchor);
+                    if(site.available&&site.label.Length==1&&!player.InRange&&range<=captureRadius){
+                        nearby=site;
+                        continue;
+                    }
+                    anchor.y+=Mathf.Clamp(range*.15f,3.5f,35);
+                }
+                var screen=camera.WorldToScreenPoint(anchor);
                 if(screen.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(screen.x,screen.y)))continue;
-                float height=(play?26:38)*scale,width=site.label.Length>1?height*2.25f:height;
+                float height=(play?44:38)*scale,width=site.label.Length>1?height*2.25f:height;
                 var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-height*.5f,width,height);
                 bool focus=!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
                 var ink=focus?ValleyOsd.Blue:site.available?Color.white:Color.gray;
@@ -435,6 +485,7 @@ namespace ValleyCamcorder
             }
             if(play)
             {
+                if(nearby!=null)CaptureSignal(nearby,scale);
                 if(announcement>0)
                 {
                     float width=Mathf.Min(Screen.width-8,400*scale);

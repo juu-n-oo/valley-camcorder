@@ -39,8 +39,34 @@ namespace ValleyCamcorder
             }
         }
 
+        internal readonly System.Collections.Generic.List<Vector3> caches=new();
+        internal void Distribute(ValleyPlayer.FieldRoute layout,Transform world){
+            var source=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
+            if(!source){Debug.LogError("FIELD missing bag");return;}
+            int grounded=0;
+            for(int i=0;i<layout.bags.Length;i+=3){
+                Vector3 p=ValleyPlayer.FieldRoute.Point(layout.bags,i);
+                if(!Physics.Raycast(p+Vector3.up*.55f,Vector3.down,out var hit,1.15f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.93f)continue;
+                p=hit.point;grounded++;
+                bool near=false;
+                foreach(var other in caches)if(Mathf.Abs(other.y-p.y)<2&&(other-p).sqrMagnitude<100){near=true;break;}
+                if(near||Physics.CheckBox(p+Vector3.up*.34f,new Vector3(.6f,.24f,.34f),Quaternion.identity,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                var copy=Object.Instantiate(source,p,Quaternion.identity,world);
+                copy.name="Field resupply "+caches.Count;
+                copy.gameObject.SetActive(true);
+                caches.Add(p);
+            }
+            Debug.Log($"FIELD supply {grounded} of {layout.bags.Length/3} aligned, {caches.Count} free");
+        }
         public bool Near(Vector3 at,bool inRange)
         {
+            if(!inRange)foreach(var pos in caches){
+                var d=pos-at;
+                if(Mathf.Abs(d.y)<.65f&&d.x*d.x+d.z*d.z<=Radius*Radius&&
+                    !Physics.Linecast(at+Vector3.up*.75f,pos+Vector3.up*.65f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return true;
+            }
             var offset=at-(inRange ? range : bag);
             return Mathf.Abs(offset.y)<.65f && offset.x*offset.x+offset.z*offset.z<=Radius*Radius;
         }

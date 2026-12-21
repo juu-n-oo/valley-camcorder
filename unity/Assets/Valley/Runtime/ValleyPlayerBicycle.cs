@@ -5,6 +5,7 @@ namespace ValleyCamcorder
     public sealed partial class ValleyPlayer
     {
         public ValleyBicycle Bicycle {get;private set;}
+        ValleyBicycle originalCycle;
         public ValleyRiderRagdoll BicycleFall {get;private set;}
         ValleyBicycle nearbyBicycle;
         Vector3 bicycleMountFrom,bicycleExitAt,bicycleViewFrom;
@@ -57,7 +58,13 @@ namespace ValleyCamcorder
             if(BicycleFall)return StepBicycleFall(dt);
             if(!Bicycle)
             {
-                if(!nearbyBicycle)nearbyBicycle=FindAnyObjectByType<ValleyBicycle>();
+                if(!originalCycle)originalCycle=FindAnyObjectByType<ValleyBicycle>();
+                nearbyBicycle=originalCycle;
+                float best=nearbyBicycle?(nearbyBicycle.transform.position-transform.position).sqrMagnitude:float.MaxValue;
+                foreach(var bike in fleet)if(bike&&!bike.Occupied&&!bike.Claim){
+                    float gap=(bike.transform.position-transform.position).sqrMagnitude;
+                    if(gap<best){best=gap;nearbyBicycle=bike;}
+                }
                 if(!input.range||!NearBicycle()||Health<=0||Incapacitated)return false;
                 if(held||Swimming){Prompt="SET DOWN THE OBJECT BEFORE MOUNTING";return true;}
                 if(!nearbyBicycle.Mount(this)){Prompt="BICYCLE NEEDS REPAIR";return true;}

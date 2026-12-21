@@ -386,6 +386,8 @@ namespace ValleyCamcorder
         internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback)
         {
             Cue("blast",at,1);
+            foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
+                actor.BlastHit(at,radius,Mathf.Max(115,damage),Mathf.Max(10,knockback));
             BlastAtmosphere(at,radius);
             player.Water.BlastSplash(at);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
@@ -396,7 +398,8 @@ namespace ValleyCamcorder
             var fabrics=new HashSet<ValleyFabric>();
             foreach(var contact in Physics.OverlapSphere(at,radius,player.interactionMask,QueryTriggerInteraction.Ignore))
             {
-                var point=contact.ClosestPoint(at);
+                var point=contact is MeshCollider mesh&&!mesh.convex
+                    ?contact.bounds.ClosestPoint(at):contact.ClosestPoint(at);
                 var falloff=Falloff(point);
                 var direction=(point-at+Vector3.up*.30f).normalized;
                 var fixture=contact.GetComponentInParent<ValleyFixture>();
@@ -418,14 +421,29 @@ namespace ValleyCamcorder
                     body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
             }
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
-            if(exposure>.034f)player.HitByBlast(at,exposure,false,Mathf.RoundToInt(damage*Falloff(player.transform.position)));
+            if(exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt(damage*Falloff(player.transform.position)));
         }
 
+        internal ValleyFixture Opportunity(Vector3 from,Vector3 target){
+            foreach(var pair in tanks){
+                var tank=pair.Key;
+                if(!tank||!tank.gameObject.activeInHierarchy)continue;
+                var p=ValleyManifest.Point(pair.Value.at);
+                float r=pair.Value.radius;
+                if((target-p).sqrMagnitude>r*r*.32f||(from-p).sqrMagnitude<r*r*1.25f)continue;
+                var hitbox=tank.GetComponentInChildren<Collider>();
+                if(hitbox&&Physics.Linecast(from,hitbox.bounds.center,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    &&hit.collider.GetComponentInParent<ValleyFixture>()==tank)return tank;
+            }
+            return null;
+        }
         internal void Burst(ValleyFixture tank)
         {
             if(!tanks.Remove(tank,out var site)) return;
             var at=ValleyManifest.Point(site.at);
             var radius=site.radius;
+            foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
+                actor.BlastHit(at,radius,135,14);
             StartFireResponse(site);
             Cue("blast",at,1);
             BlastAtmosphere(at,radius);
@@ -474,7 +492,11 @@ namespace ValleyCamcorder
             SpreadFromBlast(site,at);
             var rangeToPlayer=Vector3.Distance(player.transform.position,at);
             var exposure=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.35f,radius,rangeToPlayer));
-            if(exposure>.034f) player.HitByBlast(at,exposure,rangeToPlayer<2.33f);
+            if(exposure>.034f){
+                bool alive=player.Health>0;
+                player.HitByBlast(at,exposure,rangeToPlayer<2.33f);
+                if(alive&&player.Health<=0)player.killer=tank.lastShooter;
+            }
         }
 
         internal void Ignite(ValleyFixture item,bool visible=true)

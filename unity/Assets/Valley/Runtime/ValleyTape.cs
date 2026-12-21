@@ -111,6 +111,9 @@ namespace ValleyCamcorder
             measured=recovery=0;
         }
 
+        GUIStyle deathCaption;
+        Font deathFont;
+        void OnDestroy(){if(deathFont)Destroy(deathFont);}
         void OnGUI()
         {
             if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active) return;
@@ -123,16 +126,30 @@ namespace ValleyCamcorder
             Fill(new Rect(frame.xMax,0,Screen.width-frame.xMax,Screen.height),Color.black);
             Fill(new Rect(left,0,width,top),Color.black);
             Fill(new Rect(left,frame.yMax,width,Screen.height-frame.yMax),Color.black);
-            if(player.Underwater || player.Paused || player.Rewinding)
-                Fill(frame,player.Rewinding ? ValleyOsd.Blue :
-                    player.Paused ? ValleyOsd.Menu : new Color(.13f,.38f,.26f,.18f));
+            if(player.Rewinding&&!player.Paused){
+                float w=Mathf.Min(width*.9f,510);
+                var panel=new Rect(frame.center.x-w*.5f,frame.yMax-height*.19f,w,78);
+                Fill(panel,new Color(.025f,.035f,.045f,.88f));
+                if(deathCaption==null){
+                    deathFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},22);
+                    deathCaption=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=deathFont};
+                    deathCaption.normal.textColor=Color.white;
+                }
+                deathCaption.fontSize=Mathf.RoundToInt(Mathf.Clamp(height*.025f,14,22));
+                string who=player.killer?"공격자  "+player.killer.name:"사망";
+                GUI.Label(panel,who+"\n스페이스바를 길게 눌러 리스폰",deathCaption);
+                Fill(new Rect(panel.x,panel.yMax-5,w*player.holdRespawn,5),ValleyOsd.Yellow);
+                return;
+            }
+            if(player.Underwater || player.Paused)
+                Fill(frame,player.Paused ? ValleyOsd.Menu : new Color(.13f,.38f,.26f,.18f));
             if(player.DamageTint>0 && !player.Rewinding)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             Corners(frame);
 
             var seconds=Mathf.FloorToInt(player.TapeTime);
             var inset=height*.08f;
-            var state=player.Rewinding ? "REW" : !player.PlaybackStarted ? "STBY" : player.Paused ? "PAUSE" : "REC";
+            var state=!player.PlaybackStarted ? "STBY" : player.Paused ? "PAUSE" : "REC";
             var pad=height*.013f;
             Tag(left+inset,top+height*.055f,$"   {state}  {seconds/3600:00}:{seconds/60%60:00}:{seconds%60:00}");
             var light=state=="REC" && seconds%2==0 ? new Color(.94f,.32f,.21f) : new Color(.63f,.56f,.79f);
@@ -174,7 +191,7 @@ namespace ValleyCamcorder
                 if(gear.Selected==2) Tag(left+inset,top+height*.921f,gear.Powered ? "M  MOTOR  ON" : "M  MOTOR  OFF");
             }
             var supply=player.Resupply;
-            var caption=player.Rewinding ? "<<  REWIND" : supply!=null && supply.Active ?
+            var caption=supply!=null && supply.Active ?
                 supply.Busy ? $"RESUPPLYING    {Mathf.FloorToInt(supply.Progress*100):00}%" :
                 gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
             if (!string.IsNullOrEmpty(caption))

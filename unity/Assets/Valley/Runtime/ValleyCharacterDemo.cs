@@ -123,6 +123,7 @@ namespace ValleyCamcorder
         Mesh runtimeSkin;
         void OnDestroy()
         {
+            ReleaseBike();
             if(runtimeSkin)Destroy(runtimeSkin);
         }
 
@@ -183,7 +184,15 @@ namespace ValleyCamcorder
             int count=Physics.SphereCastNonAlloc(at+Vector3.up*.74f,.26f,direction,sweep,distance,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(count==sweep.Length)return false;
-            for(int i=0;i<count;i++)if(sweep[i].collider!=patrolCollider)return false;
+            for(int i=0;i<count;i++){
+                var collider=sweep[i].collider;
+                if(collider==patrolCollider)continue;
+                // Let overlapping squadmates separate. Static walls still block.
+                var mate=armed?collider.GetComponentInParent<ValleyCharacterDemo>():null;
+                if(mate&&Vector3.Dot(direction,mate.Position-at)<=.02f)continue;
+                if(armed&&sweep[i].distance==0&&collider.GetComponentInParent<ValleyBicycle>()&&Vector3.Dot(direction,collider.bounds.center-at)<0)continue;
+                return false;
+            }
             if(SwimFloor(at,at+direction*distance,out floor))return true;
             if(!GroundBelow(at+direction*distance+Vector3.up*.55f,1.12f,out var hit)||hit.normal.y<.62f)return false;
             floor=hit.point.y;
@@ -252,7 +261,12 @@ namespace ValleyCamcorder
                 refillPhase=0;
                 RefillCycles++;
                 if(armed){
-                    if(Swaps==0)EquipToy(item==2?1:2);
+                    if(!arena){
+                        float gap=Vector3.Distance(body.position,visitor.position);
+                        int next=gap>13?0:gap<4.4f?1:2;
+                        if(next!=item)EquipToy(next);else remaining=4;
+                    }
+                    else if(Swaps==0)EquipToy(item==2?1:2);
                     else if(UnityEngine.Random.value<.55f)EquipToy((item+UnityEngine.Random.Range(1,3))%3);
                     else remaining=4;
                     recoverProp=1;cooldown=.55f;
@@ -369,14 +383,22 @@ namespace ValleyCamcorder
                     break;
                 }
             if(armed){
-                desired=MatchMove(dt,at);
+                if(hurdleTime<=0)desired=MatchMove(dt,at);
                 refill=State==MatchState.Refill;
                 showcase=false;
             }
             momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange);
             patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0)?18f:4.5f));
             float speed=patrolVelocity.magnitude;
-            if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor)
+            if(hurdleTime>0){
+                hurdleTime=Mathf.Min(1,hurdleTime+dt/.70f);
+                var face=Vector3.ProjectOnPlane(hurdleTo-hurdleFrom,Vector3.up);
+                at=HurdlePoint(hurdleTime);
+                body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(face),dt*480));
+                patrolVelocity=Vector3.zero;
+                if(hurdleTime>=1)hurdleTime=0;
+            }
+            else if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor)
                 &&(!armed||Passage(at,patrolVelocity.normalized,speed*dt+.035f)))
             {
                 at+=patrolVelocity*dt;
@@ -510,10 +532,43 @@ namespace ValleyCamcorder
             Fall(point,direction.normalized*Mathf.Min(strength*.12f,4));
         }
 
+        internal void BikeCrash(Vector3 launch,float speed){
+            if(Fallen||!patrol)return;
+            ReleaseBike();
+            Health=Mathf.Max(0,Health-Mathf.RoundToInt(speed*speed*1.9f));
+            patrolVelocity=Vector3.ClampMagnitude(launch,12);
+            Fall(body.position+Vector3.up,launch);
+        }
+        internal void BlastHit(Vector3 from,float radius,float damage,float force){
+            if(!patrol||Fallen)return;
+            var d=body.position+Vector3.up*.85f-from;
+            float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);
+            if(w<.035f)return;
+            Health=Mathf.Max(0,Health-Mathf.RoundToInt(damage*w));
+            if(w*force<3&&Health>0){flinch=w;return;}
+            var v=(d.normalized+Vector3.up*.65f).normalized*Mathf.Min(14,w*force);
+            ReleaseBike();patrolVelocity=v;
+            Fall(body.position+Vector3.up,v);
+        }
+        float riseAt;
+        void RecoverFall(){
+            if(Health<=0||Time.time<riseAt||!physicalBones[1])return;
+            var origin=physicalBones[1].position;
+            if(!GroundBelow(origin+Vector3.up*.6f,2,out var hit)||hit.normal.y<.65f)return;
+            foreach(var rb in physicalBones)if(rb){
+                int index=System.Array.IndexOf(physicalBones,rb);
+                int parent=recipe.bones[index].parent;
+                joints[index].SetParent(parent>=0?joints[parent]:body,false);
+                rb.gameObject.SetActive(false);Destroy(rb.gameObject);
+            }
+            physicalBones=null;body.position=hit.point;patrolVelocity=Vector3.zero;
+            patrolCollider.enabled=true;rideDelay=5;cooldown=1;flinch=.6f;
+        }
         void Fall(Vector3 point,Vector3 impulse)
         {
             if(matchProp)matchProp.gameObject.SetActive(false);
             if(RefillVisual)RefillVisual.gameObject.SetActive(false);
+            hurdleTime=0;ReleaseBike();riseAt=Time.time+2.4f;
             patrolCollider.enabled=false;
             physicalBones=new Rigidbody[joints.Length];
             var anchors=new Vector3[joints.Length];
@@ -568,7 +623,8 @@ namespace ValleyCamcorder
 
         void Update()
         {
-            if(recipe==null||Fallen)return;
+            if(Fallen){if(Time.timeScale>0)RecoverFall();return;}
+            if(recipe==null)return;
             if(patrol){
                 double start=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
                 AdvancePatrol(Mathf.Min(.05f,Time.deltaTime));

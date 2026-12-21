@@ -144,7 +144,7 @@ namespace ValleyCamcorder
                 return;
             }
             if(contact&&MatchOwner&&hit.collider.GetComponentInParent<ValleyPlayer>()==player){
-                player.TakeToyHit(IsMarble?13:16);
+                player.TakeToyHit(IsMarble?13:16,MatchOwner);
                 at=hit.point;motion=Motion.Rest;Destroy(gameObject);
                 return;
             }
@@ -201,7 +201,7 @@ namespace ValleyCamcorder
                 if(fixture.kind=="tank")
                 {
                     struckTanks??=new HashSet<ValleyFixture>();
-                    if(speed>2 && struckTanks.Add(fixture)) fixture.ToyImpact(energy,hit.point,aim);
+                    if(speed>2 && struckTanks.Add(fixture)){fixture.lastShooter=MatchOwner;fixture.ToyImpact(energy,hit.point,aim);}
                     retention=.52f;
                 }
                 else

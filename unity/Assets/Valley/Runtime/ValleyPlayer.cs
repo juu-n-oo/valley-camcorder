@@ -97,6 +97,7 @@ namespace ValleyCamcorder
             Facilities.Bind(world.Map,this,sound);
             Water=world.gameObject.AddComponent<ValleyWater>();
             Water.Bind(world.Map,Facilities,sound,view);
+            PrepareField();
             world.gameObject.AddComponent<ValleySummerAmbience>().Bind(this);
             var spawn=world.Map.spawn;
             Warp(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);
@@ -904,6 +905,8 @@ namespace ValleyCamcorder
 
         internal void RespawnAt(Vector3 position,float heading,float elevation)
         {
+            if(Rewinding&&deathFov>0)view.fieldOfView=deathFov;
+            killer=null;holdRespawn=0;
             sound.StopRewind();
             if(held) held.Toss(Vector3.zero);
             held=task=null;

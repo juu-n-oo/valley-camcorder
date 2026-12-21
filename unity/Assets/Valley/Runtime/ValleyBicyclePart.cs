@@ -16,6 +16,8 @@ namespace ValleyCamcorder
         public void Bind(ValleyBicycle owner)
         {
             Bicycle=owner;Health=maximum;RestPosition=transform.localPosition;
+            // Only these parts are deformed. Other fragments read their source on break.
+            if(!key.EndsWith("_rim")&&!key.EndsWith("_tire"))return;
             foreach(var filter in GetComponentsInChildren<MeshFilter>())original[filter]=filter.sharedMesh.vertices;
         }
         public void Hit(float damage,Vector3 at,Vector3 impulse)=>Bicycle.PartHit(this,damage,at,impulse);
