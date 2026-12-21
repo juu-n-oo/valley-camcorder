@@ -75,6 +75,13 @@ def icon(x,scale,central):
     orb(0,-.155,.978,.019,.024,.036,gold)
     line([(-.036,-.149,.934),(0,-.154,.929),(.036,-.149,.934)],.005,bronze)
     orb(0,-.16,1.045,.008,.006,.008,ivory)
+    for j in range(19):
+        t=pi*j/18
+        orb(.416*cos(t),-.274*sin(t),.146,.035,.034,.053,honey if j%2 else gold,7)
+    for side in (-1,1):
+        for j in range(4):
+            line([(side*(.094+.022*j),-.057,.815),(side*(.208+.019*j),-.115,.762),
+                  (side*(.24+.021*j),-.129,.67)],.009,gold)
     hair=black if central else honey
     lathe([(1.067,.169,.156),(1.135,.158,.153),(1.192,.104,.1),(1.224,.057,.057)],hair)
     for j in range(3):
@@ -95,7 +102,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(69)
+begin(74)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -239,6 +246,44 @@ for i in (-1,0,1):
         beam((x+s*.209,1.34,1.41),(x+s*.064,1.34,1.247),.026,gold)
     if i:
         oval(x,1.348,1.464,.073,.027,.092,ivory,9)
+    # Layered lacquer and gilt relief, each scroll reads differently at room distance.
+    for side in (-1,1):
+        for k in range(14):
+            h=.89+.093*k
+            oval(x+side*.655,1.548,h,.033,.014,.031,gold,6)
+        for k in range(9):
+            ang=k*pi/8
+            oval(x+side*.33*cos(ang),1.441,1.57+.342*sin(ang),.018,.011,.018,honey,6)
+        for k in range(5):
+            u=x+side*(.39+.051*k)
+            stroke([(u,1.31,1.14),(x+side*(.26+.046*k),1.303,1.29),
+                    (x+side*(.21+k*.025),1.312,1.46)],.008,honey)
+        beam((x+side*.023,1.319,1.603),(x+side*.065,1.319,1.61),.006,ink,5)
+    if i<0:
+        # Mountain spirit, white beard and striped tiger.
+        oval(x,1.30,1.466,.068,.021,.097,ivory)
+        for k in range(4):
+            oval(x-.28+.128*k,1.266,1.065,.116,.035,.083,(185,118,38))
+            for v in (-.027,.013):
+                beam((x-.28+.128*k+v,1.23,1.124),(x-.26+.128*k+v,1.23,1.04),.008,black,5)
+        oval(x+.24,1.23,1.127,.111,.038,.098,gold)
+        for side in (-1,1):
+            oval(x+.24+.078*side,1.22,1.212,.033,.02,.03,bronze,6)
+            oval(x+.24+.046*side,1.19,1.141,.016,.009,.011,black,6)
+        oval(x+.24,1.18,1.096,.034,.01,.018,ink)
+    elif i==0:
+        for k in range(7):
+            u=x+(k-3)*.18
+            h=1.926+.149*sin(pi*k/6)
+            oval(u,1.404,h,.063,.012,.062,honey,10)
+            oval(u,1.386,h,.043,.012,.043,ivory,10)
+            oval(u,1.365,h,.018,.01,.018,coral,7)
+        for j in range(16):
+            oval(x-.48+.064*j,1.284,1.039+.029*(j%2),.055,.018,.052,coral if j%2 else gold,7)
+    else:
+        stroke([(x-.32,1.264,1.03),(x-.29,1.264,1.72),(x-.33,1.264,1.78)],.016,honey)
+        for j in range(12):
+            oval(x+.12+.061*cos(j*tau/12),1.312,1.31+.088*sin(j*tau/12),.014,.013,.015,gold,6)
     turned(x,.951,.715,[(0,.09,.09),(.047,.066,.066),(.137,.134,.134)],gold)
     for s in (-1,1):
         u=x+s*.51
@@ -1330,16 +1375,16 @@ finish(28,'Eupgungam rainwater')
 # its own joint inclination and a continuous, slightly undercut waterline.
 rng=Random(26018)
 def buttress(start,end,front,peak,breaks):
-    lean=rng.uniform(-.085,.074)
+    lean=rng.uniform(-.039,.043)
     twist=rng.uniform(-.063,.052)
     bevel=min(.45,(end-start)*.15)
     levels=[-3,.31]+[peak*f for f in breaks]+[peak]
     for index,(lo,hi) in enumerate(zip(levels,levels[1:])):
-        inset=rng.uniform(-.53,.38)
+        inset=rng.uniform(-.35,.24)
         value=rng.randint(134,167) if index else 86
         # Fault planes slant across each block. Match the two cut edges.
         def ring(z,cut):
-            x=front+.107*z+inset+cut
+            x=front+.047*z+inset+cut
             y=start+z*lean+cut*.4
             b=end+z*lean-cut*.4
             top=twist*z
@@ -1378,19 +1423,34 @@ def buttress(start,end,front,peak,breaks):
                         stain=sin(7*v+h*.26)+.56*cos(12*v-h*.48)
                         c=int(value+min(0,stain)*24+8*sin(h*1.5+v)+rng.randrange(-5,5))
                         if h<1:c-=17
-                        tint=(c+4,c-3,c-6) if h>1 else (c-4,c,c-7)
+                        oxide=max(0,sin(v*1.54+h*.26)+.54*cos(v*5.82+h*.67)-.54)
+                        tint=(c+6+int(28*oxide),c-2-int(9*oxide),c-7-int(36*oxide)) if h>1 else (c-4,c,c-12)
                         face([last[i],last[i+1],row[i+1],row[i]],tint)
                 last=row
         connect(upper,cap,(119,117,112))
         face(cap,(109,111,102))
+# Three foreground masses, seen from the float line looking east (+X).
+# Rear spurs overlap the hillside. The open joints recede behind the caps.
 for a,b,x,h,breaks in [
-    (14,19,28.9,5.9,[.41]),(18.8,23,26.2,8.2,[.51,.81]),
-    (22.8,26,24.4,11.7,[.29,.63]),(25.7,29.5,22.6,15.4,[.52,.76]),
-    (29.3,31.8,21.3,19.7,[.24,.68]),(31.6,34.9,20.9,22.3,[.38,.65,.86]),
-    (34.6,37.7,20.6,21.8,[.22,.57,.82]),(37.5,40.3,20.2,18.9,[.42,.77]),
-    (40.1,43.8,19.9,13.9,[.26,.63]),(43.6,46.5,18.5,15.4,[.47,.76]),
-    (46.3,49.1,17.5,11.3,[.55]),(48.9,52,16,8.3,[.24,.68]),
-    (51.7,55,16.3,6.8,[.41]),(54.7,57.2,17.7,4.4,[])]:
+    (13,22,28.2,6.4,[.36,.71]), (20,26.7,25.4,8.6,[.31,.48,.81]),
+    (24,32,24,13.6,[.35,.58]),(30,39,25,14.5,[.3,.76]),
+    (37,45,23.1,12.8,[.41,.79]),(43,52,23,9.1,[.41,.67]),
+    (49,57.7,20,6.2,[.41,.62]),(54,59,18,4,[.54]),
+    # High, broad face on the right, weathered shelf at the water.
+    (24.5,28.7,21.9,12.7,[.29,.49,.54,.72,.86]),
+    (27.8,33.5,19.8,18.4,[.086,.21,.43,.486,.585,.68,.812]),
+    (26.1,29.8,20.2,17.5,[.22,.59,.77,.86]),
+    (28.5,33.25,18.82,2.16,[.56]),
+    (32.83,35.06,21.12,14.22,[.26,.53,.81]),
+    (34.45,38.17,22.78,11.8,[.33,.63,.75]),
+    # Recessed long vertical cleft, central pillar and thin capstone.
+    (37.32,42.68,18.94,15.7,[.16,.28,.435,.51,.62,.66,.921]),
+    (36.58,39.18,18.23,6.75,[.22,.74]),
+    (41.87,44.57,19.31,9.11,[.42,.56]),
+    (43.81,47.42,21.47,7.65,[.18,.71]),
+    # Narrow western spur.
+    (46.3,49.56,16.72,9.04,[.142,.24,.396,.51,.68,.811]),
+    (48.72,51.1,17.35,6.17,[.27,.72]),(50.8,55,17.02,4.72,[.56,.78])]:
     buttress(a,b,x,h,breaks)
 finish(29,'Unyeongdam jointed granite')
 
@@ -1576,10 +1636,9 @@ def ledge_pine(x,y,z,size):
             for k in (-1,0,1):
                 needle_fan(tip[0]+k*.21*dy,tip[1]-k*.21*dx,tip[2]-.058*abs(k)*size,
                            needle_rng.uniform(.23,.42)*size)
-for root in [(29,18,4,4),(27,23,5,4.1),(26,25,8,4.4),(25,28,11,3.8),
-             (23,30,16.4,3.6),(24,31,19.6,3.3),(25,36,20,3.7),(24,40,16,4.7),
-             (22,41,11,3.4),(21,42,5,3.1),(20,45,13,3),(19,48,9,3.75),
-             (18,51,3,2.8),(20,54,5,3.4),(19,57,2,2.8)]:
+for root in [(29,18,4,3),(27,23,5,3),(25,26,9,2.8),(22,30,16.4,2.4),
+             (24,33,10,3.3),(23.6,36,6.1,3.2),(22,39,14,2.7),(21,42,6,2.2),
+             (24,45,7,3),(19,48,8,2.75),(19,51,3,2.8),(20,54,4,3.4)]:
     ledge_pine(*root)
 finish(33,'Unyeongdam ledge pines')
 # Issue 27: local coordinates follow the street elevation. The front is -Y.
@@ -2221,6 +2280,62 @@ for k,front in enumerate((7.1,7.4,7.1)):
     reception27(front,k)
     finish(66+k,'Front office time and paperwork %d'%k)
 
+
+# Irregular buried stones and a compact forest floor cluster. Local Z is height.
+scatter=Random(41818)
+for k in range(3):
+    n=18+k
+    rim=[(cos(tau*i/n)*scatter.uniform(.86,1.12),sin(tau*i/n)*scatter.uniform(.83,1.12)) for i in range(n)]
+    last=None
+    for level,(h,w) in enumerate([(-1,.69),(-.16,1.02),(.07,1.04),(.31,.99),(.51,.94),(.68,.86),(.81,.73),(.94,.55),(1,.21)]):
+        row=[((x*w+.14*h*sin(k+1))*1.18+scatter.uniform(-.041,.041),y*w*.91+.066*sin(5*x+h*4),h+.092*x+.055*y*cos(k*2)+scatter.uniform(-.041,.041)) for x,y in rim]
+        if last:
+            for i in range(n):
+                v=scatter.randint(101,129) if level>1 else 80
+                face([last[i-1],last[i],row[i],row[i-1]],(v+7,v+2,v-7))
+        else: face(row[::-1],(62,55,51))
+        last=row
+    face(last,(136,137,123))
+    finish(69+k,'Forest cover granite '+str(k))
+
+for j in range(7):
+    a=tau*j/7+scatter.uniform(-.29,.29)
+    def root(t):
+        turn=a+.21*sin(t*4+j)
+        return V(((.1+t*.91)*cos(turn),(.1+t*.91)*sin(turn),.21*(1-t)**3-.275*t*t))
+    for step in range(6):
+        t=step/6
+        beam(root(t),root(t+1/6),.087*(1-.92*t),(49+2*j,39,27),7)
+        if step==3:
+            beam(root(t),root(t)+V((.4*sin(a),-.4*cos(a),-.15)),.032,(69,51,35),5)
+finish(72,'Flared lateral roots')
+
+for j in range(8):
+    a=tau*j/8
+    length=scatter.uniform(.25,.61)
+    def stem(t):
+        return V((cos(a)*length*t,sin(a)*length*t,-.052+length*(1.84*t-1.59*t*t)))
+    for h in range(9):
+        t=h/9
+        mid=stem(t)
+        beam(mid,stem(t+1/9),.005,(93,118,53),4)
+        if h<2: continue
+        for side in (-1,1):
+            end=mid+V((-sin(a)*side,cos(a)*side,.13))*(1-t)*.117
+            face([mid,stem(t+.065),end+stem(t+.08)-mid],(61+6*h,85+7*h,34+2*h))
+for j in range(37):
+    a=scatter.random()*tau
+    p=V((scatter.uniform(-.71,.71),scatter.uniform(-.69,.69),scatter.uniform(.005,.029)))
+    if j%5==0:
+        beam(p+V((0,0,-.04)),p+V((.3*cos(a),.3*sin(a),.019)),.009,(90,67,42),4)
+    elif j%4==0:
+        oval(*p,.047,.035,.041,(119,104,87),5)
+    else:
+        u=V((cos(a),sin(a),.14))*.083
+        v=V((-sin(a),cos(a),-.18))*.035
+        for sign in (-1,1):
+            face([p-u,p+sign*v,p+u],scatter.choice([(144,93,43),(105,67,33),(169,121,65),(87,73,35)]))
+finish(73,'Fern and broken litter')
 
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)

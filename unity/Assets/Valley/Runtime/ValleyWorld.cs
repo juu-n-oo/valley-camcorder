@@ -225,6 +225,15 @@ namespace ValleyCamcorder
                 ValleyMeasuredRelief.GradeBarbecue(transform.Find("Terrain"),
                     ValleyManifest.Point(inn.at)+turn*BarbecueOffset,turn,carvedTerrain);
             }
+            // The same local volume drives diffuse bounce and the camera adaptation curve.
+            foreach(var site in Map.landmarks){
+                if(site.id is not ("muljon" or "geumseong" or "geumsadam" or "amseojae" or "chaeun-hall"))continue;
+                bool isInn=site.id is "muljon" or "geumseong" or "geumsadam";
+                var point=ValleyManifest.Point(site.at);
+                var axis=ValleyManifest.Turn(site.yaw)*Vector3.right;
+                interiorFrames.Add((point,axis,isInn?new Vector3(11.2f,8.29f,7.14f):new Vector3(5.1f,4,3.45f)));
+            }
+            interiorFrames.Add((ShrineAt,Vector3.right,new Vector3(3.5f,3.5f,3.6f)));
             MarkCourtyards();
             ValleyTreeGrounding.Align(this,carvedTerrain);
             Map.forestTrees=Array.FindAll(Map.forestTrees,t=>!InSite(t));
@@ -476,6 +485,32 @@ namespace ValleyCamcorder
             var bluff=Place(29,"Unyeongdam buttresses",Vector3.zero,Quaternion.identity,true);
             if(bluff && shoal)
                 bluff.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;
+            // The imported hull is shared by the renderer, player movement and AI sight rays.
+            if(bluff)SetHabitat(bluff,85);
+            Vector3 origin=hall+new Vector3(-24,0,23);
+            var forward=new Vector3(-11,0,8).normalized;
+            var right=Vector3.Cross(Vector3.up,forward);
+            int rockIndex=0;
+            foreach(var mark in new Vector3[]{new(-2.85f,1.38f,4.7f),new(3.18f,1.62f,5.65f),
+                new(-4.48f,.82f,5.84f),new(4.3f,.78f,6.6f),new(-2.43f,1.21f,10.52f),
+                new(4.92f,1.47f,12.12f),new(-6.24f,1.34f,13.4f),new(2.78f,1.23f,17.24f)}){
+                var at=origin+forward*mark.z+right*mark.x;
+                if(!Physics.Raycast(at+Vector3.up*22,Vector3.down,out var ground,52,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                    !ground.transform.IsChildOf(transform.Find("Terrain")))continue;
+                var stone=Place(69+rockIndex%3,"Chaeun forest cover "+rockIndex,
+                    ground.point-Vector3.up*(mark.y*.14f),Quaternion.Euler(0,37+rockIndex*137,0),true);
+                if(!stone)continue;
+                stone.transform.localScale=new(mark.y*.88f,mark.y*1.23f,mark.y*.81f);
+                if(shoal)stone.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;
+                SetHabitat(stone,85);
+                rockIndex++;
+            }
+            void SetHabitat(GameObject part,float kind){
+                var block=new MaterialPropertyBlock();
+                block.SetFloat("_Kind",kind);
+                part.GetComponent<MeshRenderer>().SetPropertyBlock(block);
+            }
             buoyAnchor=new Vector3(8,0,38);
             buoyAnchor.y=Map.WaterLevel(buoyAnchor);
             var line=Place(30,"Unyeongdam buoy line",buoyAnchor,Quaternion.Euler(0,-18,0),false);
@@ -494,10 +529,36 @@ namespace ValleyCamcorder
             if(study!=null)Place(4,"Amseojae plinth",ValleyManifest.Point(study.at),ValleyManifest.Turn(study.yaw),true);
         }
 
+        readonly List<(Vector3 centre,Vector3 axis,Vector3 half)> interiorFrames=new();
+        float adaptation;
+        Camera observer;
+        void InteriorLight(){
+            if(!observer)observer=Camera.main;
+            if(!observer)return;
+            float nearest=5000;
+            Vector4 origin=Vector4.zero,axes=Vector4.zero;
+            float inside=0;
+            foreach(var (centre,axis,half) in interiorFrames){
+                var delta=observer.transform.position-centre;
+                if(delta.sqrMagnitude>=nearest)continue;
+                nearest=delta.sqrMagnitude;
+                origin=new Vector4(centre.x,centre.y,centre.z,half.y);
+                axes=new Vector4(axis.x,axis.z,half.x,half.z);
+                var edge=Mathf.Min(half.x-Mathf.Abs(Vector3.Dot(axis,delta)),
+                    half.z-Mathf.Abs(Vector3.Dot(Vector3.Cross(axis,Vector3.up),delta)));
+                inside=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.6f,1.1f,edge))*
+                    (delta.y>0&&delta.y<half.y?1:0);
+            }
+            adaptation=Mathf.Lerp(adaptation,inside,1-Mathf.Exp(-Time.unscaledDeltaTime*5));
+            Shader.SetGlobalVector("_HwayangOrigin",origin);
+            Shader.SetGlobalVector("_HwayangAxes",axes);
+            Shader.SetGlobalFloat("_HwayangExposure",adaptation);
+        }
         Transform buoyLine;
         Vector3 buoyAnchor;
         void LateUpdate()
         {
+            InteriorLight();
             if(!buoyLine)return;
             float phase=Time.time*1.27f;
             float heave=.023f*Mathf.Sin(phase)+.009f*Mathf.Sin(phase*1.83f);
@@ -536,6 +597,8 @@ namespace ValleyCamcorder
         }
         void OnDestroy()
         {
+            Shader.SetGlobalVector("_HwayangOrigin",Vector4.zero);
+            Shader.SetGlobalFloat("_HwayangExposure",0);
             if(summerSky)
             {
                 if(RenderSettings.skybox==summerSky)

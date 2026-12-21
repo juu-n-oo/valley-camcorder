@@ -11,8 +11,8 @@ namespace ValleyCamcorder
             var sun=RenderSettings.sun;
             if(!sun)return;
             sun.transform.rotation=Quaternion.LookRotation(-Direction,Vector3.up);
-            sun.color=new Color(1,.927f,.789f);
-            sun.intensity=1.62f;sun.shadows=LightShadows.Soft;sun.shadowStrength=.90f;
+            sun.color=new Color(1,.968f,.897f);
+            sun.intensity=1.62f;sun.shadows=LightShadows.Soft;sun.shadowStrength=.82f;
             RenderSettings.ambientEquatorColor=new Color(.30f,.34f,.29f);
             RenderSettings.ambientGroundColor=new Color(.22f,.22f,.17f);
         }

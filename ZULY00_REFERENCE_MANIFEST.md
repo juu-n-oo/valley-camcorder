@@ -367,3 +367,8 @@ PPT 이동 GIF에서 추출한 posesMove.jpg의 보조 손 위치와 11e434b8 �
 
 ## 2026-12-22 | Slot 5 flag case
 User drawings 1–6 establish the blue case, lid, label, red controls, tether, clips and striped blade pair. User photos 7–22 inform shoulder and arm silhouettes only. The right hand holds the grip and the left index operates C. Proportions, hidden surfaces, cable paths and rig offsets were estimated for the game. [Household flag set](https://store.ohou.se/goods/159773) provided naming context only. Reference images remain local.
+
+## Summer valley | 29 views
+
+Local reference package ZULY00_Hwayang_All.zip, Hwayang/Index.csv rows 01–29. Use Original for the layout and labels, Target for the summer art direction, Photo for the silhouette and fissures of Unyeongdam. 01 and 02 share a panorama. 02 guides visibility and 03 guides cover. 27 and 28 are game interpretations. No stock images, generated signage, or reference plates were imported. The EF Sonata and Starex keep their existing geometry and positions.
+Supplementary place and statue naming context from [Goesan tourism](https://www.goesan.go.kr/tour/selectTourInfo.do?key=858&tourNo=588) and the [Korea Heritage Service](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113301910000&pageNo=1_1_2_0). Unreadable rock inscriptions were omitted.

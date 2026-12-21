@@ -529,3 +529,43 @@ Visual review pending. The transfer drops out of first-person view mid-reload. S
 ## 2026-12-22 | Slot 5 reload follow-up
 Revised the shared case trajectory and patrol wrist targets. The player uses the body rig for both sleeves and arms during slot 5 contact. Unity PlayTape in HwayangValley passed 17 weapon checks (local revision35/case40e). Measured the upper receiver anchor at each of 194 simulation steps, with minimum normalized viewport margin 0.127. Ready index gap was 0.48 mm. Patrol fired and returned to loaded state.
 Reviewed 18 first-person frames, 3 external arm checks after body posing, and 14 patrol frames from alternating angles. The missing case and detached upper sleeves did not recur in those samples. See also case40d/reload-78.png for the unobstructed shoulder angle with the same arm rig. The side camera observes a first-person rig with head hidden. The long case and round can extend past the frame edges. Individual finger contacts and other body poses or aspect ratios have not been exhaustively verified. User visual review pending.
+
+## Summer valley | 29 views
+
+Unity 6000.6.12f1, D3D11, HwayangValley. The site generator in tools/unity/hwayang_sites.py produces the imported HwayangSites mesh library. Runtime changes cover ValleyForest, ValleyWorld, ValleySunlight, ValleyWater, ValleySurface and ValleyRiver. Open the Unity project and play HwayangValley. For the comparison run use an unused absolute directory for OUT and run from the repository with the editor closed.
+
+```text
+Unity.exe -batchmode -force-d3d11 -job-worker-count 1 -projectPath <repo>/unity -executeMethod ValleyCamcorder.Editor.ValleyNajinReviewEditor.Run -screen-width 1280 -screen-height 960 --valley-summer-review <OUT> -logFile <OUT>/unity.log
+```
+
+Repeat with --valley-strategic-smoke in a separate folder. Use --valley-environment-audit <OUT> alongside the strategic smoke for environment-audit.json. The local comparison is in _work/revision35/real41/index.html outside the repository. base and final store matching images 01–29, samples.csv and motion.csv. These views were reconstructed from the originals. The project sun direction is held fixed, with no independent astronomical calibration. 01–05 use 1280×960 and the others 1680×1050. 04 looks through bank vegetation. See 38 for another water view and 30, 31 and 39 for the cliff.
+
+Median / nearest-rank p95 in ms. First row covers the 29 medians of three synchronous render requests including ReadPixels after one warm-up each. Motion rows measure editor coroutine intervals during a 0.85 m move and 21 degree sweep at 1280×960 over 48 frames after 18 warm-ups. These are not GPU timings or standalone player frame rates. Last row is maximum sampled Unity allocated memory, excluding optional views.
+
+| Area | Before | After |
+|---|---|---|
+| 정지 렌더 + 읽기 | 23.03 / 34.78 | 26.52 / 36.24 |
+| 숲 | 1.75 / 2.94 | 1.77 / 2.94 |
+| 숙소 복도 | 1.84 / 2.96 | 1.73 / 2.95 |
+| 교량 | 1.77 / 2.99 | 1.84 / 2.90 |
+| 운영담 | 1.91 / 3.23 | 1.80 / 2.81 |
+| 최대 할당 MiB | 1116.6 | 1120.6 |
+
+The high presets add depth-tested screen reflections. Lower presets retain the analytic fallback. Added vegetation is instanced, with no extra shadow casters and distance limits of 38 and 42 m. Static readback got slower. No standalone or low-end hardware benchmark was performed.
+
+Bridge 3 approach traversal and isolated NPC planner probes from final/crossing.txt
+
+```text
+walk (-334.05, 4.28, -376.87) metres=69.03285
+bike (-334.05, 4.26, -376.85) mounted=True metres=69.05353
+route (-163.78, 6.06, -454.26) sight=True clear=False path=10 remaining=0.29
+route (-165.46, 6.58, -456.56) sight=False clear=False path=13 remaining=0.77
+route (-161.91, 5.56, -451.69) sight=False clear=False path=12 remaining=0.29
+```
+
+At 1.34 m five of eight individual centre rays hit cover and one hit at 1.73 m. NPC sight was open in the centre and blocked on either flank. The route test calls the game's planning and visibility functions. It does not replay a full combat exchange. The left route stops 0.77 m short in one local search. All eight cliff probes hit. Existing parked vehicles have interaction and damage logic but no car driving controller was found. No drive-through test or exhaustive slope sweep was performed. Original room furniture, building shells, menus and rail layout remain in use. Differences from the targets include faceted stone and foliage, bright tile highlights, stylised temple figures and incomplete fine prop and surface detail. Artist approval pending.
+
+A supply bag obstructed the second-floor landing at Muljon. The diagnostic detour also failed. ValleyResupply now orients affected bags along the wall and moves them 68 cm outward on verified level landing surfaces. The gate cache is offset along the deck to clear pedestrian traffic. The strategic test temporarily suspends hardware polling while feeding the simulated respawn key, so empty editor input cannot override the hold. Restored the original stair test without changing tolerances or timing. The gate and stair adjustments retain 64 field supplies. The 29 comparisons were repeated after these changes.
+Environment audit counted 655 channel stations with continuous water and bed, 15,252 grounded trees and 2,330 supported rocks.
+
+Strategic smoke passed 480 assertions. Local evidence in real41/audit6/result.txt.

@@ -231,9 +231,18 @@ namespace ValleyCamcorder
             }
         }
 
+        Mesh roots,ferns;
+        Material understory;
+        readonly Matrix4x4[] closeRoots=new Matrix4x4[1023];
         void PrepareInstances()
         {
             PrepareGroundcover();
+            var detail=Resources.LoadAll<Mesh>("HwayangSites");
+            roots=Array.Find(detail,m=>m.name=="ValleyMesh-72-0");
+            ferns=Array.Find(detail,m=>m.name=="ValleyMesh-73-0");
+            understory=new Material(bark){enableInstancing=true};
+            understory.SetFloat("_Kind",0);
+            understory.SetColor("_BaseColor",Color.white);
             var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
             recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
             Array.Copy(main,recipe,main.Length);
@@ -319,6 +328,36 @@ namespace ValleyCamcorder
                 for(int offset=0;offset<count;offset+=1023)
                     Graphics.RenderMeshInstanced(parameters,draw.mesh,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
             }
+            if(roots&&ferns){
+                // Near instances are keyed to the original deterministic tree positions.
+                int total=0;
+                foreach(var tree in recipe){
+                    var at=new Vector3(tree.x,tree.y-.03f,-tree.z);
+                    float d=(at-eye).sqrMagnitude;
+                    if(d>42*42||!GeometryUtility.TestPlanesAABB(planes,new Bounds(at,Vector3.one*4)))continue;
+                    float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(28,42,Mathf.Sqrt(d)));
+                    float scale=Mathf.Clamp(tree.height*tree.width*2.9f,.68f,1.68f);
+                    closeRoots[total++]=Matrix4x4.TRS(at-Vector3.up*((1-fade)*.6f),ValleyManifest.Turn(tree.angle),
+                        Vector3.one*scale);
+                    if(total==closeRoots.Length)break;
+                }
+                var patch=new RenderParams(understory){camera=camera,receiveShadows=true,
+                    shadowCastingMode=ShadowCastingMode.Off,worldBounds=new Bounds(eye,Vector3.one*100)};
+                if(total>0)Graphics.RenderMeshInstanced(patch,roots,0,closeRoots,total);
+                foreach(var tile in grassTiles){
+                    if(tile.bounds.SqrDistance(eye)>1600||!GeometryUtility.TestPlanesAABB(planes,tile.bounds))continue;
+                    total=0;
+                    foreach(var plant in tile.instances){
+                        Vector3 centre=plant.GetColumn(3);
+                        float d=(centre-eye).sqrMagnitude;
+                        if(d>1444)continue;
+                        float scale=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(26,38,Mathf.Sqrt(d)));
+                        closeRoots[total++]=plant*Matrix4x4.Scale(Vector3.one*scale);
+                        if(total==closeRoots.Length)break;
+                    }
+                    if(total>0)Graphics.RenderMeshInstanced(patch,ferns,0,closeRoots,total);
+                }
+            }
             if(!shrubMesh)return;
             float shrubNear=82*DetailFactor;
             float shrubFar=125*DetailFactor;
@@ -353,6 +392,7 @@ namespace ValleyCamcorder
 
         void OnDestroy()
         {
+            if(understory)Destroy(understory);
             if(nearLeaves)Destroy(nearLeaves);
             if(nearTwigs)Destroy(nearTwigs);
             if(shrubLeaves)Destroy(shrubLeaves);

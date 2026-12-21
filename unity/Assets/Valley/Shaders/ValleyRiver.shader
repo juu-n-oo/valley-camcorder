@@ -21,6 +21,7 @@ Shader "Valley/River"
 
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
+            float _ValleyWaterDetail;
             float4 _ValleyRiverStations;
             float4 _ValleyDrop;
             float4 _ValleyDownstreamJoin;
@@ -151,7 +152,34 @@ Shader "Valley/River"
                 half cloud=smoothstep(.46,.64,CloudMass(cloudStation));
                 half3 skyReflection=lerp(half3(.27,.43,.58),half3(.83,.85,.83),cloud);
                 half3 reflection=lerp(half3(.037,.077,.031)*(.70+.67*haze),skyReflection,sky);
-                half3 water=lerp(half3(.235,.225,.119),half3(.033,.060,.028),smoothstep(.05,1.66,depth));
+                // Fade screen-space hits to the sky and riparian canopy near frame edges.
+                if(_ValleyWaterDetail>.5 && fresnel>.045 && reflected.y>0){
+                    [loop] for(int n=1;n<=9;n++){
+                        float travel=.49*n*n;
+                        float3 ray=p+reflected*travel;
+                        float4 projected=ComputeScreenPos(TransformWorldToHClip(ray));
+                        if(projected.w<=0)break;
+                        float2 st=projected.xy/projected.w;
+                        float edge=min(min(st.x,st.y),min(1-st.x,1-st.y));
+                        if(edge<=0)break;
+                        float delta=-TransformWorldToView(ray).z-ViewDepth(SampleSceneDepth(st));
+                        if(delta<0)continue;
+                        float weight=saturate(edge*12)*saturate(1-delta/(.42+n*.68));
+                        reflection=lerp(reflection,SampleSceneColor(st),weight*.89);
+                        break;
+                    }
+                }
+                // Nearest pier along each generated bridge deck.
+                bool third=q.y< -200;
+                float2 axis=third?float2(.072,-.9974):float2(.8834,.4686);
+                float2 relative=q-(third?float2(-331.603,-410.818):float2(-42.1,165.266));
+                float along=dot(relative,axis)+(third?29.3875:30.1505)-1.1;
+                float2 offset=relative-axis*(dot(relative,axis)-along+6.2*round(along/6.2));
+                float lee=dot(offset,direction);
+                float width=abs(dot(offset,crossFlow));
+                if(along>0 && along<56 && lee>0 && lee<4)
+                    foam=max(foam,.42*(1-lee*.25)*(1-smoothstep(.25,.88,abs(width-.23*lee))));
+                half3 water=lerp(half3(.204,.226,.144),half3(.019,.079,.054),smoothstep(.05,1.66,depth));
                 water=lerp(bottom,water,1-exp(-visibleDepth*1.55));
                 float3 lightDirection=GetMainLight().direction;
                 float glint=pow(max(0,dot(normal,normalize(view+lightDirection))),108);

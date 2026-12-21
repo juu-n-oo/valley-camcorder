@@ -99,6 +99,8 @@ Shader "Valley/Weathered Surface"
             };
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             float4 _ValleySunDirection;
+            float4 _HwayangOrigin, _HwayangAxes;
+            float _HwayangExposure;
             struct Varyings
             {
                 float4 positionCS:SV_POSITION;
@@ -198,7 +200,34 @@ Shader "Valley/Weathered Surface"
                 half3 emissions=0;
                 half occlusion=1;
                 float relief=0;
-                if (_Kind==82)
+                if (_Kind==85)
+                {
+                    // Metre-scale joint shadows and millimetre-scale granite grain.
+                    float2 section=float2(p.z+.31*p.x,p.y+.12*p.z);
+                    float aspect=saturate(1-abs(n.y));
+                    float2 graniteUV=lerp(p.xz,section,aspect);
+                    float mottling=Noise(graniteUV*.87)+.42*Noise(graniteUV*3.5);
+                    float grain=Noise(graniteUV*48)+.58*Noise(graniteUV*145);
+                    float layers=abs(frac(section.y*.61+.073*Noise(section*1.5)+.18*Noise(section*.43))-.5);
+                    float splits=abs(frac(p.z*.42+.032*p.y+.11*Noise(section*1.12))-.5);
+                    float seam=(1-smoothstep(.002,.017,min(layers,splits)))*aspect;
+                    float ochre=smoothstep(.57,.92,Noise(section*float2(1.48,.22)))*saturate(mottling);
+                    float moss=smoothstep(.92,1.22,mottling+.29*n.y);
+                    float wet=1-smoothstep(.01,.58,p.y+grain*.09);
+                    albedo*=lerp(.49,1.66,saturate(.57*mottling+.29*grain))*lerp(half3(1,1,1),half3(1.25,.78,.41),ochre);
+                    albedo=lerp(albedo,half3(.062,.098,.027),moss*.82);
+                    albedo*=1-.46*wet;
+                    float forestRock=step(100,abs(p.z));
+                    float3 weights=pow(abs(n),4);
+                    weights/=max(.001,weights.x+weights.y+weights.z);
+                    float pores=dot(weights,float3(Noise(p.yz*23),Noise(p.xz*23),Noise(p.xy*23)));
+                    albedo*=lerp(.69,1.17,pores)*lerp(1,.94,.5*forestRock);
+                    albedo=lerp(albedo,half3(.064,.093,.038),forestRock*smoothstep(.55,.87,Noise(p.xz*2)+.17*grain)*.52);
+                    occlusion=1-.77*seam;
+                    rough=lerp(.19+.13*grain,.72,wet);
+                    relief=.004*grain+.019*mottling+.012*(1-seam);
+                }
+                else if (_Kind==82)
                 {
                     float3 cloth=TransformWorldToObject(p);
                     float2 uv=abs(n.y)>.65?cloth.xz:cloth.xy;
@@ -236,7 +265,13 @@ Shader "Valley/Weathered Surface"
                     float worn=.925+paper+.035*Noise(uv*2);
                     float wood=.83+.27*warm+.21*pore+.06*rings;
                     albedo*=lerp(worn,wood,timber);
-                    rough=lerp(.13,.34,timber);
+                    albedo*=.81+.27*Noise(uv*2.65)+.24*pore;
+                    float gilt=smoothstep(.22,.48,pigment.r)*smoothstep(.08,.21,pigment.g-pigment.b);
+                    if(gilt>.01 && abs(p.x+140)<16 && abs(p.z+477)<25){
+                        float rim=pow(1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(p))),3);
+                        emissions+=albedo*gilt*(.19+.34*rim);
+                    }
+                    rough=lerp(.13,.34,timber)+gilt*(.32+.1*pore);
                     half shade=lerp(.04,.19,saturate(timber+red));
                     emissions=albedo*half3(1,.88,.69)*shade;
                     if(pigment.r>.966 && pigment.g>.95 && n.y<-.92)
@@ -255,9 +290,13 @@ Shader "Valley/Weathered Surface"
                     half cover=saturate(input.uv.x)*slope;
                     half3 surface=lerp(gravel,litter,cover);
                     albedo*=surface*lerp(.66,1.11,stain)*lerp(1,.64,wet);
-                    rough=lerp(.22,.48,wet);
+                    float flecks=Noise(ground*73);
+                    float fallen=smoothstep(.69,.86,Noise(ground*float2(13,27)))*slope;
+                    albedo=albedo*(.78+.55*flecks)+fallen*half3(.12,.065,.019);
+                    albedo*=lerp(half3(1,1,1),half3(.64,.93,.47),smoothstep(.58,.91,clay)*cover);
+                    rough=lerp(.17+.09*flecks,.62,wet);
                     occlusion=lerp(.77,1,smoothstep(.09,.61,dot(surface,half3(.3,.59,.11))));
-                    relief=dot(surface,half3(.3,.59,.11))*.028;
+                    relief=dot(surface,half3(.3,.59,.11))*.032+flecks*.002+fallen*.006;
                     half deposit=saturate(min(input.pavingEdge.x,-input.pavingEdge.y))*(1-smoothstep(.30,.53,p.y));
                     if(deposit>0)
                     {
@@ -328,14 +367,19 @@ Shader "Valley/Weathered Surface"
                     half thickness=smoothstep(.06,.41,leafLuma);
                     emissions=albedo*half3(.98,1.21,.52)*sun.color*
                         (.036+.36*opposite*through*thickness*lerp(.21,1,sun.shadowAttenuation));
-                    rough=lerp(.21,.44,leafLuma);
+                    float species=Noise(p.xz*.074);
+                    albedo*=lerp(half3(.77,.99,.68),half3(1.24,1.19,.77),species);
+                    emissions+=albedo*half3(.16,.22,.082)*(.47+opposite);
+                    rough=lerp(.18,.33,leafLuma);
                     occlusion=lerp(.65,1,input.uv.y);
                 }
                 else if (_Kind==3 || _Kind==54)
                 {
                     half3 bark=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,float2(input.uv.x,p.y*.63)).rgb;
                     albedo*=bark;
-                    relief=dot(bark,half3(.3,.57,.13))*.026;
+                    float barkScale=Noise(float2(plane.x*49+p.y*2,p.y*4));
+                    albedo*=.82+.68*barkScale;
+                    relief=dot(bark,half3(.3,.57,.13))*.026+.006*barkScale;
                 }
                 else if (_Kind==17 || _Kind==18 || _Kind==63)
                 {
@@ -552,6 +596,53 @@ Shader "Valley/Weathered Surface"
                     }
                 }
 
+                // Local coordinates remain fixed as the camera crosses a window or a doorway.
+                float3 offset=p-_HwayangOrigin.xyz;
+                float2 roomXZ=float2(dot(offset.xz,_HwayangAxes.xy),dot(offset.xz,float2(-_HwayangAxes.y,_HwayangAxes.x)));
+                float2 limits=_HwayangAxes.zw-abs(roomXZ);
+                float edge=min(limits.x,limits.y);
+                float room=smoothstep(-.18,.16,edge)*step(-.12,offset.y)*step(offset.y,_HwayangOrigin.w)*step(.1,_HwayangOrigin.w);
+                half3 bounce=0;
+                if(room>0){
+                    float2 faceUV=abs(n.y)>.65?roomXZ:plane;
+                    float plaster=Noise(faceUV*4.9)*.44+Noise(faceUV*86)*.56;
+                    float storey=_HwayangOrigin.w>6?frac((offset.y+.008)/2.76)*2.76:offset.y;
+                    float ambient=1-.32*exp(-max(0,edge)*7)-.25*exp(-abs(storey)*9)*(1-abs(n.y));
+                    float lamp=pow(saturate(1-length(frac(roomXZ/4.3)-.5)*1.28),2);
+                    bounce=half3(.35,.341,.33)*room*ambient*(.86+.48*lamp+.38*exp(-abs(edge)*.43));
+                    if(_HwayangOrigin.w<6)bounce*=half3(.71,.58,.46);
+                    if(_Kind!=33 && _Kind!=23 && _Kind!=84){
+                        albedo*=.886+.23*plaster;
+                        relief+=.00081*plaster;
+                        if(n.y>.86 && abs(storey)<.12 && _HwayangOrigin.w>6 && _Kind!=81){
+                            float2 courses=roomXZ/float2(.31,1.24);
+                            courses.y+=floor(courses.x)*.5;
+                            float2 jointUV=abs(frac(courses)-.5);
+                            float joint=1-smoothstep(.001,.005,min(jointUV.x*.31,jointUV.y*1.24));
+                            albedo*=1-.18*joint;
+                            rough=lerp(.48,.24,joint);
+                            relief+=.001*(1-joint);
+                        }
+                    }
+                }
+                if(_Kind==84 || _Kind==6 || _Kind==24){
+                    float3 ray=reflect(-GetWorldSpaceNormalizeViewDir(p),n);
+                    emissions+=half3(.052,.082,.092)*smoothstep(-.08,.39,ray.y)*(.4+.6*Noise(ray.xz*18));
+                }
+                if(_Kind==0 || _Kind==13 || _Kind==17 || _Kind==18 || _Kind==26){
+                    float distPier=min(distance(p.xz,float2(-42.10,165.27)),distance(p.xz,float2(-331.60,-410.82)));
+                    if(distPier<32 && p.y<6){
+                        float pits=Noise(plane*54);
+                        float wash=1-smoothstep(.12,.91,p.y+.19*Noise(plane*3));
+                        albedo*= (.70+.36*pits+.21*Noise(plane*1.63))*lerp(half3(1,1,1),half3(.44,.52,.34),wash);
+                        rough=.22+wash*.4;
+                        relief+=.002*pits;
+                    }
+                    if(_Kind==13 || _Kind==26){
+                        float wear=smoothstep(.69,.94,Noise(plane*float2(15,76)))*saturate(.5+n.y);
+                        albedo=lerp(albedo,half3(.235,.155,.088),wear*.48);
+                    }
+                }
                 if(relief>0)
                 {
                     float3 dx=ddx(p),dy=ddy(p),a=cross(dy,n),b=cross(n,dx);
@@ -567,7 +658,7 @@ Shader "Valley/Weathered Surface"
                 lighting.viewDirectionWS=GetWorldSpaceNormalizeViewDir(p);
                 lighting.shadowCoord=TransformWorldToShadowCoord(p);
                 lighting.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(input.positionCS);
-                lighting.bakedGI=SampleSH(n);
+                lighting.bakedGI=SampleSH(n)+bounce+half3(.086,.10,.116)*(.76+.24*n.y);
                 lighting.shadowMask=half4(1,1,1,1);
                 SurfaceData material=(SurfaceData)0;
                 material.albedo=albedo;
@@ -578,6 +669,9 @@ Shader "Valley/Weathered Surface"
                 material.alpha=alpha;
                 material.emission=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
+                color.rgb*=1+.145*_HwayangExposure*room;
+                float haze=smoothstep(65,560,distance(p,_WorldSpaceCameraPos))*.22;
+                color.rgb=lerp(color.rgb,half3(.38,.485,.565),haze);
                 return half4(WaterLight28(MixFog(color.rgb,input.fog),p),alpha);
             }
             ENDHLSL

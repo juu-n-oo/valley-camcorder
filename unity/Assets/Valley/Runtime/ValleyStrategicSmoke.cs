@@ -589,6 +589,10 @@ namespace ValleyCamcorder
             if(!Assert(player.Health==0&&player.CombatBoundary.Expired,"New rectangle kills the player after ten seconds"))yield break;
             player.Step(.02f,default);
             var najin=player.GetComponent<ValleyNajin>();
+            // Supply one input stream. Update would sample an unpressed physical
+            // space bar between scripted hold frames and clear the respawn timer.
+            bool automaticInput=player.enabled;
+            player.enabled=false;
             bool checkedRewind=false;
             var deadline=Time.realtimeSinceStartup+player.sound.RewindDuration+1;
             while(!view.Active&&Time.realtimeSinceStartup<deadline)
@@ -603,6 +607,7 @@ namespace ValleyCamcorder
                     if(!Assert(najin&&!najin.BodyVisible,"Najin body hidden during recorded rewind"))yield break;
                 }
             }
+            player.enabled=automaticInput;
             if(!Assert(view.Phase=="Ascending"&&player.Paused,"Original death flow hands off to continuous ascent"))yield break;
             if(!Assert(checkedRewind&&najin&&!najin.BodyVisible,"No body through handoff to aerial camera"))yield break;
             view.Advance(4);

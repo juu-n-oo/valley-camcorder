@@ -61,6 +61,7 @@ namespace ValleyCamcorder
 
         void LateUpdate()
         {
+            Shader.SetGlobalFloat("_ValleyWaterDetail",ValleyForest.DetailFactor>=1?1:0);
             var camera=observer&&observer.enabled?observer:null;
             var eye=camera?camera.transform.position:Vector3.zero;
             float depth=camera&&map!=null&&map.RiverAbove(eye)?map.WaterLevel(eye)-eye.y:0;
