@@ -196,7 +196,7 @@
     const exterior={surface:facade,tint:facadeTint,thickness:.168,baseboard:false};
     const bedroomX=(divider+hi)/2,loungeX=(bathX+divider)/2;
     wall(scene,a,height,"z",depth,lo,bathX,{...exterior,lining:{surface:m.ceramicTile,tint:tile},
-      windows:[{center:lo+1.34,width:.79,bottom:1.482,top:2.142,frosted:true}]});
+      windows:[{center:lo+.535,width:.68,bottom:1.482,top:2.142,frosted:true}]});
     wall(scene,a,height,"z",depth,bathX,divider,{...exterior,lining:{surface:m.wallpaper,tint:paper},
       windows:[{center:loungeX,width:1.45,bottom:.946,top:2.06}]});
     wall(scene,a,height,"z",depth,divider,hi,{...exterior,lining:{surface:m.wallpaper,tint:paper},

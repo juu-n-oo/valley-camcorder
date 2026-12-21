@@ -675,3 +675,23 @@ Timing in ms as median / p95. Render requests include synchronous ReadPixels. Mo
 | Peak allocated | 1147.6 | 1147.8 |
 
 An earlier pass before adjusting rail clearance measured 31.51 / 61.39 ms. The final pass is faster, but scheduling and warm caches can dominate these differences. Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Some repeated foliage clusters remain because the leaf templates and tree positions are preserved. Gilding is an approximation. Separate visual sign-off and standalone hardware tests pending.
+
+## Oak crowns, seated icons and separated guest bath glazing
+
+Blender 5.3.1 and Unity 6000.6.12f1 D3D11. Revised procedural face, eyelids, lips, robe and oak sprays in tools/unity/hwayang_sites.py. Four intermediate fans with distinct first and second forks are batched by shape. Reuse branch and root matrices for identical visibility and keep the grass staging buffer independent. No changes to resolution, LOD distances or quality presets.
+
+Rebuilt the bathroom opening from roadview-suites.js. Matched changed export records to the previous packed IDs using their uncompressed contents before replacing them. Checked all 136 modified source mesh records against the vehicle registry. The world manifest differs only in the 48 glass transforms. EF Sonata and Starex are unchanged.
+Before the final tuft batch and vertex tint optimization, strategic smoke passed 528 checks and the environment audit returned no findings. Compared the first 55 camera positions and FOVs with 1cdc9d4. Added views 56–58 of the three basin types, 59 of the central figure and 60 of foliage overhead.
+
+Editor median / p95 in ms. The first row includes synchronous pixel readback for 29 scenes. Motion rows report 48 editor coroutine intervals per path. Last row is MiB.
+
+| Test | 1cdc9d4 | Current |
+|---|---|---|
+| Render 01–29 | 20.27 / 29.66 | 20.69 / 36.09 |
+| Grove | 1.77 / 2.94 | 1.80 / 2.96 |
+| Hall | 1.73 / 2.91 | 1.79 / 3.10 |
+| Bridge | 1.73 / 2.95 | 1.75 / 2.83 |
+| Pool | 1.78 / 3.03 | 1.85 / 2.96 |
+| Peak allocated | 1147.8 | 1151.8 |
+
+The first run before pooling visible tufts and calculating leaf hue per vertex measured 24.23 / 35.74 ms. The pooled version nearly recovered the previous median, but the 95th percentile increased compared with 1cdc9d4. Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Some repeated foliage clusters remain because the leaf templates and tree positions are preserved. Gilding is an approximation. Separate visual sign-off and standalone hardware tests pending.

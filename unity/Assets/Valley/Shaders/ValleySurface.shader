@@ -48,6 +48,10 @@ Shader "Valley/Weathered Surface"
             float side=dot(pos.xz,habit.xz);
             pos.xz*=1+blend*side*1.33;
             pos.y+=blend*side*habit.y*.76;
+            float sector=sin(dot(pos.xz,float2(11,8))+habit.z*6+rise*7);
+            pos.xz*=1+blend*(.22+.19*sector);
+            pos.xz+=habit.xy*blend*(rise-.37)*.19;
+            pos.y+=blend*(.07*sector+.09*habit.x)*length(pos.xz);
             float twist=(rise-.47)*blend*habit.x*3.17;
             pos.xz+=float2(-pos.z,pos.x)*twist;
             pos.y+=blend*(rise*(1-rise)*habit.z*.79+dot(pos.xz,habit.yz)*.47);
@@ -179,6 +183,10 @@ Shader "Valley/Weathered Surface"
                 float tone=frac(dot(stem,float2(.197,.739)));
                 output.color*=lerp(half3(.86,1.01,.9),half3(1.42,1.23,.76),tone);
                 #endif
+                if(_Kind==52 || _Kind==62){
+                    float hue=frac(dot(TransformObjectToWorld(float3(0,0,0)).xz,float2(.117,.632)));
+                    output.color*=lerp(half3(.63,.78,.58),half3(1.04,.96,.61),hue);
+                }
                 output.positionOS=input.positionOS.xyz;
                 output.pavingEdge=input.pavingEdge;
                 float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_Time.y);
@@ -286,6 +294,7 @@ Shader "Valley/Weathered Surface"
                     n*=IS_FRONT_VFACE(front,1,-1);
                     float chlorophyll=smoothstep(.001,.025,input.color.g-input.color.r);
                     float variance=Noise(p.xz*1.9)*.57+Noise(p.xz*17)*.43;
+                    albedo*=lerp(1,half3(.74,1.07,.68)*(.82+.54*saturate(n.y)),chlorophyll);
                     albedo*=lerp(.41,1.06,variance)*half3(.91,.87,.68);
                     emissions=albedo*.16*chlorophyll;
                     occlusion=.74+.22*variance;
@@ -882,15 +891,24 @@ Shader "Valley/Weathered Surface"
                     // Softer diffuse gilding across the continuous face, polished accents on the robe.
                     float faceScale=axisUS.x>.48?.78:1;
                     float3 bust=float3((axisUS.x-(axisUS.x>.48?.94:0))/faceScale,(asset.y-.79)/faceScale,(axisUS.z-1.985)/faceScale);
-                    float skinArea=(1-smoothstep(.145,.17,abs(bust.x)))*smoothstep(.813,.863,bust.y)*(1-smoothstep(1.06,1.098,bust.y))*step(bust.z,-.05);
+                    float skinArea=(1-smoothstep(.145,.17,abs(bust.x)))*smoothstep(.813,.863,bust.y)*(1-smoothstep(1.088,1.128,bust.y))*step(bust.z,-.05);
                     half3 softGold=half3(.63,.367,.132)*(.38+.56*sunlit+.1*giltFleck+.11*saturate(n.y));
-                    muted=lerp(muted,softGold,skinArea*leafGold*.68);
+                    muted=lerp(muted,softGold,skinArea*leafGold*.62);
                     float lum=dot(muted,half3(.3,.59,.11));
                     muted=lerp(muted,lum.xxx,.115+.135*shrine);
                     float rim=pow(1-abs(dot(n,lighting.viewDirectionWS)),2);
                     muted+=half3(.18,.096,.027)*gilding*(.28+rim);
                     float key=saturate(dot(n,normalize(float3(-.78,.58,.24))));
-                    muted*=lerp(1,.84+.63*key+.08*n.y,skinArea*leafGold);
+                    muted*=lerp(1,.81+.58*key+.12*n.y,skinArea*leafGold);
+                    float robe=leafGold*(1-smoothstep(.74,.84,bust.y))*smoothstep(.197,.28,bust.y);
+                    float fold=saturate(.57+.39*n.y+.19*key);
+                    muted*=lerp(1,half3(1.05,.91,.74)*(.36+.85*fold+.35*giltFleck),robe);
+                    muted+=half3(.34,.194,.057)*robe*pow(fold,7);
+                    muted*=lerp(1,half3(1,.91,.70),leafGold);
+                    // Sparse vertical staining under old gilding and at the robe seams.
+                    float patina=Noise(asset.xy*float2(96,16)+asset.z*24);
+                    muted*=1-leafGold*(.28*smoothstep(.68,.91,patina)+.15*(1-giltFleck));
+                    muted+=half3(.095,.061,.03)*leafGold*(.4+.6*key);
                     float flame=(1-smoothstep(.011,.052,candleRadius))*wax;
                     muted+=half3(.14,.048,.009)*exp(-18*candleRadius);
                     muted=pow(max(muted,.0001),1.075);

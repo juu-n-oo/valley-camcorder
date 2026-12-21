@@ -172,10 +172,16 @@ namespace ValleyCamcorder
 
         internal int CourtyardTufts {get; private set;}
 
-        void SubmitTufts(RenderParams patch,int count)
+        // Keep one contiguous visible set across cells and reuse it for both meshes.
+        readonly List<Matrix4x4> visibleTufts=new(4092);
+
+        void SubmitTufts(RenderParams patch)
         {
-            Graphics.RenderMeshInstanced(patch,ferns,0,closeRoots,count);
-            if(grassMesh)Graphics.RenderMeshInstanced(patch,grassMesh,0,closeRoots,count);
+            for(int start=0;start<visibleTufts.Count;start+=1023){
+                int count=Mathf.Min(1023,visibleTufts.Count-start);
+                Graphics.RenderMeshInstanced(patch,ferns,0,visibleTufts,count,start);
+                if(grassMesh)Graphics.RenderMeshInstanced(patch,grassMesh,0,visibleTufts,count,start);
+            }
         }
 
         void PrepareGroundcover()
@@ -278,11 +284,14 @@ namespace ValleyCamcorder
             }
         }
 
-        Mesh roots,ferns,branches;
+        Mesh roots,ferns;
+        readonly Mesh[] branches=new Mesh[4];
+        readonly int[] branchCounts=new int[4];
+        int rootCount;
+        readonly Matrix4x4[] cachedRoots=new Matrix4x4[1023];
         readonly int[] detailTrees=new int[1023];
-        readonly Matrix4x4[] branchInstances=new Matrix4x4[1023];
+        readonly Matrix4x4[][] branchInstances=new Matrix4x4[4][];
         Material understory;
-        readonly Matrix4x4[] closeRoots=new Matrix4x4[1023];
         readonly List<(Bounds bounds,int[] indices)> stands=new();
 
         void PrepareInstances()
@@ -291,7 +300,11 @@ namespace ValleyCamcorder
             var detail=Resources.LoadAll<Mesh>("HwayangSites");
             roots=Array.Find(detail,m=>m.name=="ValleyMesh-72-0");
             ferns=Array.Find(detail,m=>m.name=="ValleyMesh-73-0");
-            branches=Array.Find(detail,m=>m.name=="ValleyMesh-75-0");
+            for(int j=0;j<branches.Length;j++){
+                int id=j==0?75:94+j;
+                branches[j]=Array.Find(detail,m=>m.name==$"ValleyMesh-{id}-0");
+                branchInstances[j]??=new Matrix4x4[detailTrees.Length];
+            }
             var curvedGrass=Array.Find(detail,m=>m.name=="ValleyMesh-74-0");
             if(curvedGrass)grassMesh=curvedGrass;
             understory=new Material(bark){enableInstancing=true};
@@ -444,53 +457,65 @@ namespace ValleyCamcorder
             }
             if(roots&&ferns){
                 // Near instances are keyed to the original deterministic tree positions.
-                int total=0,branchCount=0;
-                for(int j=0;j<detailCount;j++){
-                    var tree=recipe[detailTrees[j]];
-                    var at=new Vector3(tree.x,tree.y-.03f,-tree.z);
-                    float d=(at-eye).sqrMagnitude;
-                    if(d>42*42||!GeometryUtility.TestPlanesAABB(planes,new Bounds(at+Vector3.up*3,Vector3.one*9)))continue;
-                    if(branches&&d<24*24&&tree.height>4.4f&&branchCount<branchInstances.Length){
-                        float growth=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(17,24,Mathf.Sqrt(d)));
-                        // Retain the original clearance below the lowest boughs.
-                        float habit=Mathf.Repeat(tree.x*.717f+tree.z*.293f,1f);
-                        float spread=Mathf.Clamp(tree.height*.135f,.77f,1.69f)*(.86f+.14f*habit);
-                        branchInstances[branchCount++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle),
-                            new Vector3(spread*growth,Mathf.Clamp(tree.height*.092f,.84f,1.49f)*(1.22f-.22f*habit),spread*growth));
-                        if(branchCount<branchInstances.Length&&tree.height>6.3f&&d<22*22){
-                            float size=spread*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,22,Mathf.Sqrt(d))));
-                            branchInstances[branchCount++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle+1.18f+habit*2.23f),
-                                new Vector3(size,tree.height*(.151f+.048f*habit),size));
+                if(!same){
+                    Array.Clear(branchCounts,0,branchCounts.Length);
+                    int total=0;
+                    for(int j=0;j<detailCount;j++){
+                        var tree=recipe[detailTrees[j]];
+                        var at=new Vector3(tree.x,tree.y-.03f,-tree.z);
+                        float d=(at-eye).sqrMagnitude;
+                        if(d>42*42||!GeometryUtility.TestPlanesAABB(planes,new Bounds(at+Vector3.up*3,Vector3.one*9)))continue;
+                        float metres=Mathf.Sqrt(d);
+                        if(d<24*24&&tree.height>4.4f){
+                            int fan=detailTrees[j]&3;
+                            float growth=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(17,24,metres));
+                            // Retain the original clearance below the lowest boughs.
+                            float habit=Mathf.Repeat(tree.x*.717f+tree.z*.293f,1f);
+                            float spread=Mathf.Clamp(tree.height*.135f,.77f,1.69f)*(.86f+.14f*habit);
+                            branchInstances[fan][branchCounts[fan]++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle+habit*3.7f),
+                                new Vector3(spread*growth,Mathf.Clamp(tree.height*.092f,.84f,1.49f)*(1.22f-.22f*habit),spread*growth));
+                            if(tree.height>6.3f&&d<22*22){
+                                fan=(fan+1+(int)(habit*3))&3;
+                                float size=spread*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,22,metres)));
+                                branchInstances[fan][branchCounts[fan]++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle+1.18f+habit*2.23f),
+                                    new Vector3(size,tree.height*(.151f+.048f*habit),size));
+                            }
                         }
+                        float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(28,42,metres));
+                        float scale=Mathf.Clamp(tree.height*tree.width*2.9f,.68f,1.68f);
+                        cachedRoots[total++]=Matrix4x4.TRS(at-Vector3.up*((1-fade)*.6f),ValleyManifest.Turn(tree.angle),
+                            Vector3.one*scale);
+                        if(total==cachedRoots.Length)break;
                     }
-                    float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(28,42,Mathf.Sqrt(d)));
-                    float scale=Mathf.Clamp(tree.height*tree.width*2.9f,.68f,1.68f);
-                    closeRoots[total++]=Matrix4x4.TRS(at-Vector3.up*((1-fade)*.6f),ValleyManifest.Turn(tree.angle),
-                        Vector3.one*scale);
-                    if(total==closeRoots.Length)break;
+                    rootCount=total;
                 }
                 var patch=new RenderParams(understory){camera=camera,receiveShadows=true,
                     shadowCastingMode=ShadowCastingMode.Off,worldBounds=new Bounds(eye,Vector3.one*100)};
-                if(branchCount>0)Graphics.RenderMeshInstanced(patch,branches,0,branchInstances,branchCount);
-                if(total>0)Graphics.RenderMeshInstanced(patch,roots,0,closeRoots,total);
+                for(int j=0;j<branches.Length;j++)
+                    if(branchCounts[j]>0&&branches[j])Graphics.RenderMeshInstanced(patch,branches[j],0,branchInstances[j],branchCounts[j]);
+                if(rootCount>0)Graphics.RenderMeshInstanced(patch,roots,0,cachedRoots,rootCount);
                 // Share one culling pass and one matrix batch for both understory meshes.
-                float range=27*DetailFactor;
-                foreach(var tile in grassTiles){
-                    if(tile.bounds.SqrDistance(eye)>range*range||!GeometryUtility.TestPlanesAABB(planes,tile.bounds))continue;
-                    total=0;
-                    foreach(var plant in tile.instances){
-                        Vector3 centre=plant.GetColumn(3);
-                        float d=(centre-eye).sqrMagnitude;
-                        if(d>=range*range)continue;
-                        float scale=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(range*.63f,range,Mathf.Sqrt(d)));
-                        closeRoots[total++]=plant*Matrix4x4.Scale(Vector3.one*scale);
-                        if(total==closeRoots.Length){
-                            SubmitTufts(patch,total);
-                            total=0;
+                if(!same){
+                    visibleTufts.Clear();
+                    float range=27*DetailFactor;
+                    float outer=range*range,inner=outer*(.63f*.63f);
+                    foreach(var tile in grassTiles){
+                        if(tile.bounds.SqrDistance(eye)>outer||!GeometryUtility.TestPlanesAABB(planes,tile.bounds))continue;
+                        foreach(var plant in tile.instances){
+                            Vector3 centre=plant.GetColumn(3);
+                            float d=(centre-eye).sqrMagnitude;
+                            if(d>=outer)continue;
+                            if(d<=inner){visibleTufts.Add(plant);continue;}
+                            float scale=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(range*.63f,range,Mathf.Sqrt(d)));
+                            var faded=plant;
+                            faded.m00*=scale;faded.m01*=scale;faded.m02*=scale;
+                            faded.m10*=scale;faded.m11*=scale;faded.m12*=scale;
+                            faded.m20*=scale;faded.m21*=scale;faded.m22*=scale;
+                            visibleTufts.Add(faded);
                         }
                     }
-                    if(total>0)SubmitTufts(patch,total);
                 }
+                SubmitTufts(patch);
             }
             if(!shrubMesh)return;
             float shrubNear=82*DetailFactor;

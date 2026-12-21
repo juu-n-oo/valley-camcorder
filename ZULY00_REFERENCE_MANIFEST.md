@@ -392,3 +392,7 @@ Rechecked the supplied Codex.txt and the Hwayang archive (29 original/target pai
 - Forest 01–05, 24 and rock 29. Vary the silhouette per instance and generate separate sprays rooted at the actual branch endpoints. Retain the position and branching seeds.
 - Lodges and facilities 07–23. Add fine wall grain, directional weathering, softer floor response and stone staining at the waterline. HwayangMatter is an original imagegen albedo atlas of bark, litter, granite and timber, sampled by Unity. No target image overlays.
 - Main hall 27. Reference for the tilt, face planes and robe layering: [National Museum of Korea, collection object 2390](https://www.museum.go.kr/MUSEUM/contents/M0502000000.do?relicId=2390&schM=view). Original procedural geometry authored through Blender. No museum media redistributed.
+
+## Oak crowns, seated icons and separated guest bath glazing
+
+Compared prior Unity views 02, 10, 24, 27 and 40 with the user's Hwayang targets. For silhouette and the collar framing the inner garment, see the [Korea Heritage Service, seated Amitabha at Beopin-sa](https://www.heritage.go.kr/heri/cul/culGuidePostDetail.do?ccbaCpno=1123816910000&ccgbGbtype=IND&ccgbGbtypeNo=1&pageNo=1_5_0_0). This is a sculptural reference only. No archival images imported. Leaf shape, fork angles, folds and ornament were inferred. The dry basin mirror stays centred. The inferred 0.68 m frosted window is centred at 0.535 m on the adjacent wet side of the same wall.

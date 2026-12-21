@@ -43,9 +43,9 @@ def icon(x,scale,central):
     # Seated figure, facing local -Y. Flanking figures have gilt crowns.
     def pos(a,b,c):
         if c>.83:
-            a*=.84
-            b-=.18*(c-.83)
-            c+=.085*b*min(1,(c-.83)*15)
+            a*=.94
+            b-=.105*(c-.83)
+            c+=.065*b*min(1,(c-.83)*15)+.055*(c-.83)
         return (x+a*scale,1.985+b*scale,.79+c*scale)
     def orb(a,b,c,w,d,h,col,n=10):
         oval(*pos(a,b,c),w*scale,d*scale,h*scale,col,n)
@@ -56,7 +56,7 @@ def icon(x,scale,central):
     lathe([(0,.46,.299),(.03,.46,.299),(.064,.39,.246),(.143,.382,.246),
            (.179,.409,.272),(.211,.411,.266),(.226,.37,.23)],bronze)
     lathe([(.2,.32,.2),(.35,.274,.19),(.53,.225,.165),(.72,.278,.155),
-           (.78,.267,.136),(.813,.11,.108),(.9,.1,.09)],honey)
+           (.78,.235,.136),(.802,.156,.124),(.813,.11,.108),(.9,.1,.09)],honey)
     orb(0,-.025,.347,.43,.23,.122,gold,18)
     for s in (-1,1):
         orb(s*.212,-.145,.322,.217,.123,.093,honey)
@@ -66,7 +66,14 @@ def icon(x,scale,central):
         for j in range(3):
             u=.253+j*.026
             line([(s*u,-.088,.746),(s*(u-.04),-.162,.56),(s*(u-.12),-.184,.412)],.012,gold)
-        orb(s*.16,-.008,.986,.029,.046,.083,gold)
+        orb(s*.16,-.008,.963,.024,.035,.091,gold,16)
+        for j in range(12):
+            t=j/11
+            orb(s*(.161+.019*sin(t*pi)),-.037,.893+.14*t,.008,.009,.012,honey)
+        orb(s*.163,-.025,.879,.017,.021,.033,gold,16)
+    for j in range(3):
+        h=.8+j*.019
+        lathe([(h,.122,.115),(h+.006,.124,.117),(h+.014,.119,.111)],gold)
     # Draped shoulder mantles with narrowing, uneven folds.
     for side in (-1,1):
         last=None
@@ -75,8 +82,8 @@ def icon(x,scale,central):
             row=[]
             for j in range(26):
                 f=j/25
-                q=.104+.21*f+.044*sin(t*pi)-.05*t
-                pleat=.011*sin(24*f+3*t+side*.5)+.004*cos(41*f-4*t)
+                q=.129+.184*f+.023*sin(t*pi)-.044*t
+                pleat=.017*sin(27*f+3*t+side*.5+1.8*sin(t*4+side))+.006*cos(51*f-4*t)
                 row.append(pos(side*q,-.134-.037*sin(t*pi)-.07*t+pleat,
                             .807-.075*f*f-.369*t+.02*sin(5*f)*t))
             if last:
@@ -89,15 +96,15 @@ def icon(x,scale,central):
             curve=[]
             for k in range(21):
                 t=k/20
-                u=.088+.028*j+.069*sin(pi*t)-(.061+.012*j)*t
-                curve.append((side*u,-.171-.029*sin(t*pi)+.052*(u/.24)**2,
+                u=.13+.024*j+.027*sin(pi*t)-(.045+.013*j)*t
+                curve.append((side*u,-.135-.067*sin(t*pi)+.018*(u/.24)**2,
                               .804-.351*t-.034*sin(t*pi+j*.15)))
             line(curve,.009 if j%2 else .015,gold if j%2 else honey)
     def lapel(i,j):
         t=i/36
         f=j/24
-        return pos((t-.5)*.31,-.153-(.039+.027*f)*sin(t*pi)-.009*cos(24*f+t*3),
-                .774-.17*f-(.072+.046*f)*sin(pi*t)+(.028+.065*f)*(t-.5))
+        return pos((t-.5)*.31,-.153-(.039+.027*f)*sin(t*pi)-.008*cos(28*f+t*4)-.003*sin(47*f+6*t),
+                .634-.135*f-(.028+.059*f)*sin(pi*t)+(.011+.038*f)*(t-.5))
     for i in range(36):
         for j in range(24):
             face([lapel(i,j),lapel(i,j+1),lapel(i+1,j+1),lapel(i+1,j)][::-1],gold if j%8 else honey)
@@ -105,8 +112,24 @@ def icon(x,scale,central):
         for j in range(4):
             line([(side*(.047+.332*k/16),-.277+.089*(k/16)**3,
                    .284+j*.019+.032*sin(k*pi/16)-.016*k/16) for k in range(17)],.006,honey if j%2 else gold)
+    # Knotted sash and hanging ends beneath the robe opening.
+    for i in range(2):
+        side=2*i-1
+        line([(0,-.23,.524),(side*.052,-.227,.538),(side*.066,-.22,.52),(0,-.23,.516)],.008,honey)
+        line([(0,-.225,.514),(side*.026,-.221,.482),(side*.035,-.243,.43)],.011,gold)
+    orb(0,-.232,.521,.019,.014,.018,gold,12)
+    # Robe hem hanging over the crossed shins.
+    def drape(i,j):
+        u=i/54*2-1
+        t=j/24
+        fold=.011*cos(22*u+4*t)+.006*cos(43*u+t)
+        return pos(.206*u*(.6+.4*t),-.268-.035*sin(pi*t)+fold-.014*t,
+                   .426-.182*t+.046*u*u+.014*sin(12*u+t)*t)
+    for i in range(54):
+        for j in range(24):
+            face([drape(i,j),drape(i,j+1),drape(i+1,j+1),drape(i+1,j)],honey if j>21 else gold)
     # Sculpted cheek and brow planes.
-    profile=[(.831,.042,.063),(.852,.067,.112),(.885,.105,.135),(.917,.131,.146),
+    profile=[(.831,.042,.063),(.852,.091,.117),(.885,.126,.14),(.917,.137,.146),
              (.949,.145,.15),(.983,.146,.149),(1.016,.147,.15),(1.064,.146,.147),(1.113,.133,.138)]
     from math import exp
     def skin(u,h):
@@ -118,7 +141,7 @@ def icon(x,scale,central):
                 break
         def bump(x,z,w,l):
             return exp(-((abs(u)-x)/w)**2-((h-z)/l)**2)
-        return -depth*sqrt(max(0,1-(u/rx)**2))-.006*bump(.074,.943,.042,.041)+.009*bump(.061,.983,.036,.021)-.004*bump(.055,1.011,.052,.022)-.043*bump(0,.955,.018,.051)-.014*bump(0,.941,.029,.012)-.009*bump(0,.902,.046,.016)
+        return -depth*sqrt(max(0,1-(u/rx)**2))-.012*bump(.074,.943,.042,.041)-.008*bump(0,.867,.044,.02)+.009*bump(.061,.983,.036,.021)-.004*bump(.055,1.011,.052,.022)-.038*bump(0,.955,.021,.048)-.014*bump(0,.941,.029,.012)-.013*bump(0,.902,.046,.016)-.005*bump(.014,.918,.008,.013)
     prev=None
     for (a,r,d),(b,s,e) in zip(profile,profile[1:]):
         for j in range(9):
@@ -131,22 +154,44 @@ def icon(x,scale,central):
             if prev:connect(prev,edge,gold)
             prev=edge
     for side in (-1,1):
-        for brow in (0,1):
-            points=[]
-            for j in range(21):
-                t=j/20
-                u=side*(.023+.075*t)
-                h=.977+.006*t+.002*sin(pi*t) if not brow else 1.007+.008*sin(pi*t)-.003*t
-                points.append((u,skin(u,h)-.003,h))
-            line(points,.0016 if brow else .002,(101,65,32) if brow else (46,31,20))
-            if not brow:line([(u,v+.001,h+.004) for u,v,h in points],.0035,honey)
-        orb(side*.017,-.177,.943,.01,.011,.007,honey)
-        orb(side*.014,-.188,.94,.004,.002,.0018,bronze)
+        # Upper lid rises from the inner corner, with a recessed lower rim.
+        for layer in range(3):
+            prev=None
+            for j in range(29):
+                t=j/28
+                u=side*(.019+.085*t)
+                h=.967+.004*t-.005*sin(pi*t)
+                width=.08+.92*sin(pi*t)**.62
+                row=[]
+                for l in range(5):
+                    f=l/4
+                    v=h+(.012*f*width if layer==0 else (.012+.009*f)*width if layer==1 else .039+.011*sin(pi*t)-.009*t+.003*f*width)
+                    offset=.0015+.001*width+(.005*sin(f*pi)*width if layer==1 else 0)
+                    row.append(pos(u,skin(u,v)-offset,v))
+                if prev:
+                    for l in range(4):
+                        face([prev[l],row[l],row[l+1],prev[l+1]][::side],
+                             (((39,27,18) if l==3 or abs(t-.43)<.105 else (203,178,145)),gold,(72,44,24))[layer])
+                prev=row
+        orb(side*.017,-.174,.941,.011,.012,.007,honey)
+        orb(side*.016,-.184,.938,.004,.002,.0018,bronze)
         orb(side*.147,-.017,.949,.02,.021,.061,honey)
-    for dz,col,radius in [(-.004,honey,.004),(.003,(154,83,42),.003), (0,(90,42,21),.0016)]:
-        line([(u,skin(u,.901)-.003,.901+dz+.001*(u/.033)**2+.001*sin(abs(u)*148))
-              for u in [.033*j/16 for j in range(-16,17)]],radius,col)
-    orb(0,-.149,1.03,.004,.003,.004,ivory)
+    for upper in (-1,1):
+        prev=None
+        for i in range(33):
+            u=(i-16)/16
+            xlip=.041*u
+            h=.9-.001*u*u-.0015*cos(u*8)
+            row=[]
+            for j in range(7):
+                f=j/6
+                v=h+upper*(1-.97*u*u)*f*(.008 if upper<0 else .006)
+                row.append(pos(xlip,skin(xlip,v)-.002-.005*(1-u*u)*sin(f*pi),v))
+            if prev:
+                for j in range(6):
+                    face([prev[j],row[j],row[j+1],prev[j+1]][::upper],(86,38,21) if j==0 else (138,58,40))
+            prev=row
+    orb(0,-.155,1.022,.009,.007,.009,(238,221,193),14)
     for z in (.046,.158,.207):
         line([(.429*cos(t*pi/38),-.301*sin(t*pi/38),z) for t in range(39)],.006,bronze)
     for side in (-1,1):
@@ -155,12 +200,12 @@ def icon(x,scale,central):
                   (side*(.24+.021*j),-.129,.67)],.009,gold)
     hair=black if central else honey
     lathe([(1.067,.169,.156),(1.135,.158,.153),(1.192,.104,.1),(1.224,.057,.057)],hair)
-    for j in range(3):
+    for j in range(0 if central else 3):
         for i in range(19):
             a=tau*(i+j*.5)/19
             r=.164-.016*j
             orb(r*cos(a),r*sin(a),1.092+j*.034,.021,.021,.025 if central else .05,hair,6)
-    orb(0,0,1.22,.065,.061,.04,hair)
+    orb(0,0,1.219,.062,.058,.038,hair)
     orb(0,0,1.264,.022,.022,.025,gold)
     if not central:
         # Pierced, tiered gilt crown with an inset stone on each crest.
@@ -189,19 +234,19 @@ def icon(x,scale,central):
             orb(.046*cos(t),-.224,.556+.046*sin(t),.016,.013,.019,gold,7)
         orb(0,-.225,.556,.031,.017,.033,coral)
     if central:
-        for row in range(4):
-            count=24-row*3
+        for row in range(5):
+            count=32-row*3
             for j in range(count):
                 a=tau*(j+.5*(row%2))/count
-                rr=.159-.017*row
-                orb(rr*cos(a),rr*sin(a),1.084+row*.027,.016,.016,.017,(37,36,45),9)
+                rr=.153-.006*row-.0028*row*row
+                orb(rr*cos(a),rr*sin(a),1.063+row*.030,.016,.016,.016,(37,36,45),9)
     # Three overlapping tiers of pointed lotus petals above the lacquered plinth.
-    for row in range(3):
+    for row in range(2):
         for j in range(17):
             a=pi*(j+.5*(row%2))/17
             def petal(t,span):
                 angle=a+span*.089*sin(pi*t)**.61
-                height=.039+.055*row+.097*t
+                height=.044+.066*row+.113*t
                 bulge=.021*sin(pi*t)+.004*(1-abs(span))
                 return pos((.423+bulge)*cos(angle),-(.302+bulge)*sin(angle),height)
             for k in range(5):
@@ -210,21 +255,37 @@ def icon(x,scale,central):
                     if k<4:tri.append(petal((k+1)/5,side))
                     if k>0:tri.append(petal(k/5,side))
                     face(tri[::side],gold if side==1 else honey)
-    # Raised right hand, left resting on the crossed legs.
-    line([(-.28,-.15,.49),(-.252,-.225,.563),(-.233,-.215,.69)],.046,gold)
-    orb(-.233,-.215,.713,.048,.028,.061,gold)
-    orb(.134,-.215,.465,.092,.058,.035,gold)
+    # Continuous tapered forearm and finger sections with domed tips.
+    def digit(start,bend,end,r):
+        prior=None
+        a,b,c=map(V,(start,bend,end))
+        for j in range(11):
+            t=j/10
+            point=a*(1-t)**2+b*(2*t*(1-t))+c*t*t
+            axis=((b-a)*(1-t)+(c-b)*t).normalized()
+            if j==0:side=axis.orthogonal().normalized()
+            cross=axis.cross(side).normalized()
+            side=cross.cross(axis).normalized()
+            radius=r*(1-.23*t)*sqrt(max(.01,1-max(0,(t-.84)/.16)**2))
+            ring=[pos(*(point+radius*(cos(q*tau/12)*side+sin(q*tau/12)*cross))) for q in range(12)]
+            if prior:connect(prior,ring,gold)
+            prior=ring
+    digit((-.268,-.164,.472),(-.24,-.267,.533),(-.22,-.256,.701),.052)
+    orb(-.22,-.255,.68,.055,.032,.061,gold,24)
     for j in range(4):
-        line([(.132,-.253+j*.012,.462),(.087,-.271+j*.012,.452),(.033+.005*j,-.262+j*.009,.46)],.008,gold)
-    line([(-.209,-.23,.696),(-.182,-.246,.721),(-.178,-.238,.75)],.011,gold)
-    for i in range(4):
-        u=-.267+i*.021
-        line([(u,-.214,.741),(u,-.218,.803-abs(2-i)*.01),(u,-.239,.772 if i==2 else .81-abs(2-i)*.01)],.009,gold)
-        line([(.134,-.188-i*.015,.479),(.068,-.195-i*.015,.488)],.008,gold)
-    line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
+        u=-.255+.022*j
+        h=(.785,.808,.82,.806)[j]
+        digit((u,-.252,.69),(u-.008,-.247,.755),(u-.006,-.259,h),.012)
+    digit((-.189,-.266,.665),(-.151,-.262,.699),(-.16,-.256,.742),.015)
+    digit((.276,-.146,.515),(.282,-.194,.471),(.309,-.216,.431),.048)
+    orb(.317,-.218,.444,.058,.048,.032,gold,20)
+    for j in range(4):
+        u=.29+.022*j
+        digit((u,-.218,.453),(u+.023,-.264,.443),(u+.032,-.261,.372+.008*j),.012)
+    digit((.287,-.213,.446),(.261,-.262,.443),(.266,-.27,.405),.015)
 
 
-begin(95)
+begin(98)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -1043,7 +1104,7 @@ def guest_front(w, shop):
     # Respect the existing stair, bedroom and bathroom opening centres.
     windows=[(s*(half-1.98),2.13,.92,2.16) for s in (-1,1)]
     for left in (-wing,0):
-        windows.extend([(left+1.34,.79,1.482,2.142),(left+(wing-.91)/2,1.45,.946,2.06),
+        windows.extend([(left+.535,.68,1.482,2.142),(left+(wing-.91)/2,1.45,.946,2.06),
                         (left+wing-1.43,1.55,.946,2.06)])
     for base in (2.76,5.52):
         for x,width,lo,hi in windows:
@@ -2284,7 +2345,7 @@ def sashes27(wing,front):
     bright=(173,168,152)
     rubber=(38,36,32)
     patina=(84,79,70)
-    for cx,cz,width,height in [(1.34,1.81,.79,.66),(wing*.5-.455,1.50,1.45,1.10),
+    for cx,cz,width,height in [(.535,1.812,.68,.66),(wing*.5-.455,1.50,1.45,1.10),
                                (wing-1.43,1.50,1.55,1.10)]:
         y=-front
         low=cz-height/2
@@ -2477,30 +2538,42 @@ for blade in range(26):
 finish(74,'Bent understory grasses',.93)
 
 # Fine secondary branches in world metres. The near renderer sizes them to each tree.
-for branch in range(9):
-    a=branch*2.4
-    d=V((cos(a),sin(a),0))
-    lateral=V((-d.y,d.x,0))
-    base=V((0,0,2.18+branch*.31))
-    length=botany.uniform(1.16,2.13)
-    def limb(t):
-        return base+d*length*t+lateral*.17*sin(t*5)+V((0,0,.89*t+.18*sin(4*t)))
-    for j in range(5):
-        beam(limb(j/5),limb((j+1)/5),.036-.006*j,(58,43,31),7)
-        if j<2:continue
-        for side in (-1,1):
-            point=limb(j/5)
-            tip=point+lateral*side*botany.uniform(.28,.69)+d*.32+V((0,0,botany.uniform(.03,.46)))
-            beam(point,tip,.012,(55,42,31),5)
-            for k in range(13):
-                t=.25+.75*k/13
-                leaf=point.lerp(tip,t)
-                axis=V((cos(a+k*2.4),sin(a+k*2.4),botany.uniform(-.48,.37)))
-                w=V((-axis.y,axis.x,.12))*botany.uniform(.034,.071)
-                end=leaf+axis*botany.uniform(.12,.235)
-                middle=leaf.lerp(end,.57)+V((0,0,.023))
-                face([leaf,middle-w,end,middle+w],botany.choice([(45,73,25),(55,83,30),(79,97,36)]))
-finish(75,'Intermediate branch fans',.9)
+def branch_fan(seed):
+    rand=Random(3349+seed*409)
+    pick=rand.uniform
+    angle=pick(0,tau)
+    for j in range([6,8,5,7][seed]):
+        angle+=pick(1.36,3.55)
+        d=V((cos(angle),sin(angle),0))
+        side=V((-d.y,d.x,0))
+        start=V((0,0,pick(2.25,2.76)+.36*j))
+        reach=pick(1.04,2.39)
+        lift=pick(.34,1.57)
+        sag=pick(-.23,.33)
+        def limb(t):
+            return start+d*reach*t+side*(.21*sin(5*t)+.06*sin(9*t))+V((0,0,lift*t+sag*sin(pi*t)))
+        for i in range(6):
+            beam(limb(i/6),limb((i+1)/6),.038-.006*i,(68,51,36),5)
+        for k in range(rand.randint(5,9)):
+            t=pick(.27,1)
+            base=limb(t)
+            tip=base+side*pick(.26,.79)*(-1 if k%2 else 1)+d*pick(.14,.52)+V((0,0,pick(-.13,.65)))
+            elbow=base.lerp(tip,.54)+d*pick(-.14,.15)
+            beam(base,elbow,.013,(65,46,29),4)
+            for m in range(2):
+                end=tip if not m else elbow+d*pick(.13,.47)+V((0,0,pick(.05,.33)))
+                beam(elbow,end,.006,(67,48,34),3)
+                az=pick(0,tau)
+                for l in range(rand.randint(6,11)):
+                    az+=pick(1.9,3.3)
+                    origin=elbow.lerp(end,pick(.03,1))
+                    blade=V((cos(az),sin(az),pick(-.6,.68)))*pick(.102,.219)
+                    w=V((-blade.y,blade.x,blade.length*pick(-.79,.79)))*pick(.215,.37)
+                    middle=origin+blade*.57+V((0,0,pick(.009,.046)))
+                    tone=rand.choice([(44,73,27),(63,91,29),(86,111,36),(70,102,40),(109,123,47)])
+                    face([origin,middle-w,origin+blade,middle+w],tone)
+branch_fan(0)
+finish(75,'Intermediate branch fans',.9,indexed=True)
 # Thin hanging fabrics with a small sag, rolled edges and irregular tension.
 for panel in (-1,0,1):
     def silk(j,k):
@@ -2567,13 +2640,16 @@ for variant,tips in enumerate(sprays):
     fan=Random(7049+variant)
     for tip in tips:
         angle=fan.uniform(0,tau)
-        for j in range(fan.randint(4,8)):
+        for j in range(fan.randint(8,14)):
             angle+=fan.uniform(1.7,3)
-            axis=V((cos(angle),sin(angle),fan.uniform(-.66,.89)))*fan.uniform(.019,.042)
+            axis=V((cos(angle),sin(angle),fan.uniform(-.66,.89)))*fan.uniform(.022,.049)
             width=V((-axis.y,axis.x,axis.length*fan.uniform(-.68,.68)))*.26
-            mid=tip+axis*.51
+            mid=tip+axis*.57+V((0,0,fan.uniform(.002,.009)))
             tint=fan.randint(107,155)
             face([tip,mid-width,tip+axis,mid+width],(tint,tint+26,tint-39))
     finish(86+variant,'Terminal leaves '+str(variant),1,indexed=True)
+for j in range(1,4):
+    branch_fan(j)
+    finish(94+j,'Forked oak spray '+str(j),.9,indexed=True)
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
