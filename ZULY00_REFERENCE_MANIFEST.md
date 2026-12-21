@@ -376,3 +376,7 @@ Supplementary place and statue naming context from [Goesan tourism](https://www.
 ## Hwayang close-up study
 
 Compared the user-supplied Hwayang Target 03, 04, 10, 11 and 27–29 with the dcba210 renders and user cliff photographs. The 04 view remains the game's original comparison position behind foliage. The [Korea Times photograph of a mountain spirit and tiger](https://www.koreatimes.co.kr/southkorea/globalcommunity/20220125/tigers-significance-in-korean-buddhism) informed the juxtaposition of pine sprays and striped fur. No photographic plate is part of the mesh or texture. The altar ornament, panel details, dimensions of the fittings and plant growth are inferred game art.
+
+## Hwayang tree variation and shrine artwork
+
+Compared user-supplied Hwayang targets 02, 24, 27 and 28 with game views at ground level and the closer study views 40, 41 and 43. The [Encyclopedia of Korean Culture](https://encykorea.aks.ac.kr/Article/E0070918) provided comparative context for the silhouette and arrangement of crowned figures. Placement follows the supplied pictures. Garment folds, pendants, petals, face profiles and the painted details are interpretations. The SamseonggakSilk texture is an original generated illustration of Sanshin, Chilseong and Dokseong, applied in thirds to the three cloth meshes. No reference photographs or scans are included.

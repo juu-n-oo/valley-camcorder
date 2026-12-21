@@ -403,6 +403,18 @@ namespace ValleyCamcorder
                 if(old)old.GetComponent<MeshRenderer>().enabled=false;
             }
             Place(1,"Samseonggak",ShrineAt,Quaternion.Euler(0,90,0),true);
+            var silk=Resources.Load<Texture2D>("SamseonggakSilk");
+            if(silk)
+            {
+                var art=Place(76,"Samseonggak silk paintings",ShrineAt,Quaternion.Euler(0,90,0),false);
+                if(art)
+                {
+                    var props=new MaterialPropertyBlock();
+                    props.SetTexture("_BaseMap",silk);
+                    props.SetFloat("_Kind",87);
+                    art.GetComponent<MeshRenderer>().SetPropertyBlock(props);
+                }
+            }
             Place(6,"Samseonggak tile ridges",ShrineAt,Quaternion.Euler(0,90,0),false);
             Place(2,"Hwayangdong 2 gil",Vector3.zero,Quaternion.identity,true);
             Place(7,"Hwayangdong bank foliage",Vector3.zero,Quaternion.identity,false);

@@ -35,6 +35,23 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
    #include "Immersion28.hlsl"
 
+        // Stable across tiers, depth, shadows and wind. Leave the collision trunk fixed.
+        float3 CrownShape(float3 pos)
+        {
+            #if defined(VALLEY_TREE)
+            float2 root=TransformObjectToWorld(float3(0,0,0)).xz;
+            float3 habit=frac(root.xyx*float3(.713,.387,.547)+root.yxy*float3(.253,.671,.319))-.5;
+            float height=length(mul((float3x3)unity_ObjectToWorld,float3(0,1,0)));
+            float blend=smoothstep(1.9,3.65,height*pos.y);
+            float rise=saturate(pos.y);
+            pos.xz+=blend*(pos.xz*(habit.xy*.62+.07)+habit.yz*rise*rise*.31);
+            float twist=(rise-.47)*blend*habit.x*2.35;
+            pos.xz+=float2(-pos.z,pos.x)*twist;
+            pos.y+=blend*(rise*(1-rise)*habit.z*.79+dot(pos.xz,habit.yz)*.47);
+            #endif
+            return pos;
+        }
+
         float CanopyDistance(float mode,float3 eye)
         {
             return mode>0?distance(eye,TransformObjectToWorld(float3(0,mode>3.5?0:.55,0))):0;
@@ -69,6 +86,7 @@ Shader "Valley/Weathered Surface"
             #pragma fragment Frag
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma multi_compile_local _ VALLEY_TREE
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
@@ -119,7 +137,7 @@ Shader "Valley/Weathered Surface"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
-                float3 local=input.positionOS.xyz;
+                float3 local=CrownShape(input.positionOS.xyz);
                 if (_FabricWind.x>0)
                 {
                     float drape=saturate((local.y-_FabricWind.y)*_FabricWind.z);
@@ -145,6 +163,11 @@ Shader "Valley/Weathered Surface"
                 output.uv=input.uv;
                 output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);
                 output.color=SRGBToLinear(input.color.rgb);
+                #if defined(VALLEY_TREE)
+                float2 stem=TransformObjectToWorld(float3(0,0,0)).xz;
+                float tone=frac(dot(stem,float2(.197,.739)));
+                output.color*=lerp(half3(.86,1.01,.9),half3(1.42,1.23,.76),tone);
+                #endif
                 output.positionOS=input.positionOS.xyz;
                 output.pavingEdge=input.pavingEdge;
                 float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_Time.y);
@@ -200,6 +223,19 @@ Shader "Valley/Weathered Surface"
                 half3 emissions=0;
                 half occlusion=1;
                 float relief=0;
+                // Exclude building and prop material paths for instanced trees.
+                #if !defined(VALLEY_TREE)
+                [branch] if (_Kind==87)
+                {
+                    float3 cloth=input.positionOS;
+                    float panel=clamp(round(cloth.x/1.61),-1,1);
+                    float u=(cloth.x-panel*1.61)/1.421+.5;
+                    float v=(cloth.y-1.49+.003*sin(3.14159*u))/1.386+.5;
+                    float2 scrollUV=float2((panel+1+clamp(u,.004,.996))/3,clamp(v,.003,.997));
+                    half3 pigment=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,scrollUV).rgb;
+                    pigment*=(.51+.16*v+.07*Noise(cloth.xy*75))*half3(1,.97,.91);
+                    return half4(WaterLight28(MixFog(pigment,input.fog),p),1);
+                }
                 [branch] if (_Kind==85)
                 {
                     // Metre-scale joint shadows and millimetre-scale granite grain.
@@ -356,7 +392,9 @@ Shader "Valley/Weathered Surface"
                     albedo*=1-.28*seep;
                     rough=lerp(.26,.76,max(wet,seep));
                 }
-                else if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
+                else
+                #endif
+                if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {
                     half4 leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv);
                     if(_Kind==4)clip(leaf.a-_Cutoff);
@@ -397,6 +435,7 @@ Shader "Valley/Weathered Surface"
                     albedo*=.58+.81*grooves;
                     relief=dot(bark,half3(.3,.57,.13))*.026+.006*barkScale+.014*grooves;
                 }
+                #if !defined(VALLEY_TREE)
                 else if (_Kind==17 || _Kind==18 || _Kind==63)
                 {
                     half3 fired=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,plane*3.9).rgb;
@@ -612,6 +651,7 @@ Shader "Valley/Weathered Surface"
                     }
                 }
 
+                #endif
                 // Local coordinates remain fixed as the camera crosses a window or a doorway.
                 float3 offset=p-_HwayangOrigin.xyz;
                 float2 roomXZ=float2(dot(offset.xz,_HwayangAxes.xy),dot(offset.xz,float2(-_HwayangAxes.y,_HwayangAxes.x)));
@@ -776,6 +816,12 @@ Shader "Valley/Weathered Surface"
                     float3 sideLight=normalize(float3(-.62,.52,-.3));
                     float glint=pow(saturate(dot(n,normalize(sideLight+lighting.viewDirectionWS))),23);
                     muted+=half3(.28,.148,.054)*gilding*(.09+3.9*glint);
+                    float3 reflected=reflect(-lighting.viewDirectionWS,n);
+                    float glow=pow(saturate(dot(reflected,normalize(float3(-.72,.23,.65)))),16);
+                    muted+=gilding*half3(.68,.39,.135)*glow;
+                    muted*=1-.32*gilding*(1-saturate(.34+n.y*.73+sunlit*.48));
+                    float window=pow(saturate(dot(reflected,normalize(float3(.48,.28,-.79)))),10);
+                    muted+=half3(.69,.40,.10)*gilding*(1-shrine)*(window+.12*saturate(n.y));
                     muted+=albedo*half3(.65,.43,.25)*exp(-candleRadius*3.9);
                     muted+=half3(.41,.31,.19)*input.color*(.18+.48*shrine)*saturate(.76+.24*n.y);
                     float lum=dot(muted,half3(.3,.59,.11));
@@ -806,6 +852,7 @@ Shader "Valley/Weathered Surface"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local _ VALLEY_TREE
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -829,7 +876,7 @@ Shader "Valley/Weathered Surface"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ShadowVaryings output;
-                float3 p=TransformObjectToWorld(input.positionOS.xyz);
+                float3 p=TransformObjectToWorld(CrownShape(input.positionOS.xyz));
                 if(_Kind==4 || _Kind==51)
                 {
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
@@ -871,6 +918,7 @@ Shader "Valley/Weathered Surface"
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local _ VALLEY_TREE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
@@ -891,7 +939,7 @@ Shader "Valley/Weathered Surface"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 DepthVaryings output;
-                float3 local=input.positionOS.xyz;
+                float3 local=CrownShape(input.positionOS.xyz);
                 if(_FabricWind.x>0)
                 {
                     float drape=saturate((local.y-_FabricWind.y)*_FabricWind.z);

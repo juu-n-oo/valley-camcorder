@@ -54,6 +54,8 @@ namespace ValleyCamcorder
             drawProperties=new MaterialPropertyBlock();
             bark=new Material(bark){enableInstancing=true};
             leaves=new Material(leaves){enableInstancing=true};
+            bark.EnableKeyword("VALLEY_TREE");
+            leaves.EnableKeyword("VALLEY_TREE");
             nearLeaves=new Material(leaves){name="Near broadleaf foliage"};
             nearTwigs=new Material(bark){name="Flexible near broadleaf twigs"};
             var canopy=Resources.LoadAll<Mesh>("HwayangNearCanopy");
@@ -106,6 +108,7 @@ namespace ValleyCamcorder
             if(!vegetation)return;
             shrubMesh=mesh;
             shrubLeaves=new Material(leaves){name="Rounded shrub foliage"};
+            shrubLeaves.DisableKeyword("VALLEY_TREE");
             shrubLeaves.SetFloat("_Kind",62);
             foreach(var renderer in vegetation.GetComponentsInChildren<MeshRenderer>())
             {
@@ -260,6 +263,8 @@ namespace ValleyCamcorder
         readonly Matrix4x4[] branchInstances=new Matrix4x4[1023];
         Material understory;
         readonly Matrix4x4[] closeRoots=new Matrix4x4[1023];
+        readonly List<(Bounds bounds,int[] indices)> stands=new();
+
         void PrepareInstances()
         {
             PrepareGroundcover();
@@ -270,6 +275,7 @@ namespace ValleyCamcorder
             var curvedGrass=Array.Find(detail,m=>m.name=="ValleyMesh-74-0");
             if(curvedGrass)grassMesh=curvedGrass;
             understory=new Material(bark){enableInstancing=true};
+            understory.DisableKeyword("VALLEY_TREE");
             understory.SetFloat("_Kind",86);
             understory.SetFloat("_Cull",0);
             understory.SetColor("_BaseColor",Color.white);
@@ -278,6 +284,8 @@ namespace ValleyCamcorder
             Array.Copy(main,recipe,main.Length);
             Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
             trees=new Matrix4x4[recipe.Length];
+            var cells=new Dictionary<Vector2Int,List<int>>();
+            stands.Clear();
             visible=new Matrix4x4[counts.Length][];
             var capacities=new int[Variants];
             foreach(var tree in recipe)capacities[tree.variant]++;
@@ -285,8 +293,21 @@ namespace ValleyCamcorder
             for(int i=0;i<trees.Length;i++)
             {
                 var tree=recipe[i];
+                var key=new Vector2Int(Mathf.FloorToInt(tree.x/40),Mathf.FloorToInt(tree.z/40));
+                if(!cells.TryGetValue(key,out var cell))cells.Add(key,cell=new List<int>());
+                cell.Add(i);
                 trees[i]=Matrix4x4.TRS(new Vector3(tree.x,tree.y-.035f,-tree.z),ValleyManifest.Turn(tree.angle),
                     new Vector3(tree.height*tree.width*1.26f,tree.height,tree.height*tree.width*1.26f));
+            }
+            foreach(var cell in cells.Values)
+            {
+                var bounds=new Bounds(trees[cell[0]].GetColumn(3),Vector3.zero);
+                foreach(int i in cell)
+                {
+                    var t=recipe[i];
+                    bounds.Encapsulate(new Bounds(new Vector3(t.x,t.y+t.height*.55f,-t.z),Vector3.one*(1.7f*t.height)));
+                }
+                stands.Add((bounds,cell.ToArray()));
             }
         }
 
@@ -304,43 +325,50 @@ namespace ValleyCamcorder
             var bands=new Vector4(21,33,55,73)*DetailFactor;
             VisibleTransitions=0;
             int detailCount=0;
-            for(int i=0;i<recipe.Length;i++)
+            // Preserve the horizontal range test even when looking down from altitude.
+            foreach(var stand in stands)
             {
-                var tree=recipe[i];
-                var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
-                var delta=crown-eye;
-                float horizontal=delta.x*delta.x+delta.z*delta.z;
-                if(horizontal>maxDistance*maxDistance)continue;
-                if(horizontal<42*42&&detailCount<detailTrees.Length)detailTrees[detailCount++]=i;
-                bool inside=true;
-                for(int j=0;j<planes.Length;j++)
+                var projected=new Vector3(eye.x,stand.bounds.center.y,eye.z);
+                if(stand.bounds.SqrDistance(projected)>maxDistance*maxDistance||
+                    !GeometryUtility.TestPlanesAABB(planes,stand.bounds))continue;
+                foreach(int i in stand.indices)
                 {
-                    if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
-                    inside=false;
-                    break;
+                    var tree=recipe[i];
+                    var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
+                    var delta=crown-eye;
+                    float horizontal=delta.x*delta.x+delta.z*delta.z;
+                    if(horizontal>maxDistance*maxDistance)continue;
+                    if(horizontal<42*42&&detailCount<detailTrees.Length)detailTrees[detailCount++]=i;
+                    bool inside=true;
+                    for(int j=0;j<planes.Length;j++)
+                    {
+                        if(planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
+                        inside=false;
+                        break;
+                    }
+                    if(!inside)continue;
+                    float distance=delta.sqrMagnitude;
+                    if(!CrossFade)
+                    {
+                        int lod=distance<nearDistance*nearDistance?Near:
+                            NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
+                        Register(lod+tree.variant,i);
+                        continue;
+                    }
+                    // Individual twigs and trunks are sub-pixel on the outer slopes.
+                    float horizonDistance=145*DetailFactor+tree.variant*5;
+                    if(distance>horizonDistance*horizonDistance)
+                    {
+                        Register(Horizon+tree.variant,i);
+                        continue;
+                    }
+                    Register(Trunk+tree.variant,i);
+                    float metres=Mathf.Sqrt(distance);
+                    if(metres<bands.y)Register(Near+tree.variant,i);
+                    if(metres>bands.x&&metres<bands.w)Register(Middle+tree.variant,i);
+                    if(metres>bands.z)Register(Far+tree.variant,i);
+                    if((metres>bands.x&&metres<bands.y)||(metres>bands.z&&metres<bands.w))VisibleTransitions++;
                 }
-                if(!inside)continue;
-                float distance=delta.sqrMagnitude;
-                if(!CrossFade)
-                {
-                    int lod=distance<nearDistance*nearDistance?Near:
-                        NewCanopy&&distance<middleDistance*middleDistance?Middle:Far;
-                    Register(lod+tree.variant,i);
-                    continue;
-                }
-                // Individual twigs and trunks are sub-pixel on the outer slopes.
-                float horizonDistance=145*DetailFactor+tree.variant*5;
-                if(distance>horizonDistance*horizonDistance)
-                {
-                    Register(Horizon+tree.variant,i);
-                    continue;
-                }
-                Register(Trunk+tree.variant,i);
-                float metres=Mathf.Sqrt(distance);
-                if(metres<bands.y)Register(Near+tree.variant,i);
-                if(metres>bands.x&&metres<bands.w)Register(Middle+tree.variant,i);
-                if(metres>bands.z)Register(Far+tree.variant,i);
-                if((metres>bands.x&&metres<bands.y)||(metres>bands.z&&metres<bands.w))VisibleTransitions++;
             }
 
             VisibleNear=counts[0]+counts[1]+counts[2];
@@ -371,13 +399,15 @@ namespace ValleyCamcorder
                     if(d>42*42||!GeometryUtility.TestPlanesAABB(planes,new Bounds(at+Vector3.up*3,Vector3.one*9)))continue;
                     if(branches&&d<24*24&&tree.height>4.4f&&branchCount<branchInstances.Length){
                         float growth=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(17,24,Mathf.Sqrt(d)));
-                        float spread=Mathf.Clamp(tree.height*.135f,.77f,1.69f);
+                        // Retain the original clearance below the lowest boughs.
+                        float habit=Mathf.Repeat(tree.x*.717f+tree.z*.293f,1f);
+                        float spread=Mathf.Clamp(tree.height*.135f,.77f,1.69f)*(.86f+.14f*habit);
                         branchInstances[branchCount++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle),
-                            new Vector3(spread*growth,Mathf.Clamp(tree.height*.092f,.84f,1.49f),spread*growth));
+                            new Vector3(spread*growth,Mathf.Clamp(tree.height*.092f,.84f,1.49f)*(1.22f-.22f*habit),spread*growth));
                         if(branchCount<branchInstances.Length&&tree.height>6.3f&&d<22*22){
                             float size=spread*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,22,Mathf.Sqrt(d))));
                             branchInstances[branchCount++]=Matrix4x4.TRS(at,ValleyManifest.Turn(tree.angle+1.84f),
-                                new Vector3(size,tree.height*.151f,size));
+                                new Vector3(size,tree.height*(.151f+.048f*habit),size));
                         }
                     }
                     float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(28,42,Mathf.Sqrt(d)));

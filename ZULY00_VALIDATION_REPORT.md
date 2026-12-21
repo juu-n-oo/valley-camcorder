@@ -596,3 +596,30 @@ Time in ms as median / p95. Render requests include synchronous ReadPixels. Movi
 | Peak allocated | 1120.6 | 1134.9 |
 
 The synchronous render/readback median increased from 26.52 to 43.97 ms despite shortening grass render distances and reusing culling results. The scene retains the previous terrain and full-size tree distribution. Wet tile response and gold illumination are approximations. No literal reconstruction of religious paintings or inscriptions. Remaining visual differences include tree spacing, silhouette regularity, stylized small figures and colour under highlights. Visual sign-off and standalone hardware tests are pending.
+
+## Hwayang tree variation and shrine artwork
+
+Compared with 94a7a83 in HwayangValley using the previous --valley-summer-review invocation, D3D11 and the same 45 camera positions and lenses. See _work/revision35/real41/wood43/index.html for the comparison. Blender script hwayang_sites.py builds the hanging surfaces, rails and icons. Compared decompressed HwayangSites entries with 94a7a83. Only 0 and 1 changed and 76 was added. All 74 other entries, including vehicle geometry, are byte identical. The forest rendering pass now tests 40 metre stand bounds before per-tree checks. The tree variant uses stable per-instance crown deformation across colour, shadow and depth passes and excludes unrelated prop material branches. Rechecked the restaurant facade at camera 20 after lifting low decorative branches to restore the view. LOD ranges, density, shadow settings and resolution retained.
+
+Strategic smoke passed 480 checks. Environment audit has no reported findings. Local logs under real41/verify43. Travel and visibility probes
+
+```text
+walk (-334.05, 4.28, -376.87) metres=69.03285
+bike (-334.06, 4.26, -376.84) mounted=True metres=69.07038
+route (-163.78, 6.06, -454.26) sight=True clear=False path=10 remaining=0.29
+route (-165.46, 6.58, -456.56) sight=False clear=False path=11 remaining=0.93
+route (-161.91, 5.56, -451.69) sight=False clear=False path=12 remaining=0.53
+```
+
+Time in ms as median / p95. Render requests include synchronous ReadPixels. Moving rows are editor coroutine intervals, not GPU frame times. Peak sampled memory in MiB.
+
+| Test | 94a7a83 | Current |
+|---|---|---|
+| Render 01–29 | 43.64 / 64.14 | 38.87 / 55.82 |
+| Grove | 2.07 / 3.88 | 2.07 / 3.38 |
+| Hall | 2.09 / 3.51 | 1.94 / 3.25 |
+| Bridge | 2.11 / 3.81 | 1.99 / 3.65 |
+| Pool | 2.04 / 3.59 | 2.02 / 3.46 |
+| Peak allocated | 1135.7 | 1141.1 |
+
+Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Tree positions and the underlying three species meshes are unchanged, so some branch patterns remain recognizable. Gilt reflections and the silk lighting are approximations. Visual sign-off and standalone hardware tests are pending.

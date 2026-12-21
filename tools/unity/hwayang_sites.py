@@ -48,7 +48,7 @@ def icon(x,scale,central):
     def line(coords,r,col):
         stroke([pos(*p) for p in coords],r*scale,col)
     def lathe(profile,col):
-        turned(*pos(0,0,0),[(a*scale,b*scale,c*scale) for a,b,c in profile],col,20)
+        turned(*pos(0,0,0),[(a*scale,b*scale,c*scale) for a,b,c in profile],col,48)
     for i,(w,z,c) in enumerate(((.47,.034,bronze),(.44,.093,coral),(.42,.155,gold),(.45,.194,honey))):
         box(*pos(0,0,z),2*w*scale,.57*scale,.065*scale,c)
     for j in range(13):
@@ -65,16 +65,42 @@ def icon(x,scale,central):
             u=.253+j*.026
             line([(s*u,-.088,.746),(s*(u-.04),-.162,.56),(s*(u-.12),-.184,.412)],.012,gold)
         orb(s*.16,-.008,.986,.029,.046,.083,gold)
-    for j in range(5):
-        line([(.19*t,-.169+.055*t*t,.444+j*.05+.105*t*t) for t in [i/5 for i in range(-5,6)]],.009,gold)
-    lathe([(.842,.066,.072),(.879,.124,.125),(.94,.155,.153),(1.035,.166,.159),
-           (1.098,.155,.151),(1.137,.126,.12)],gold)
-    for s in (-1,1):
-        line([(s*.022,-.158,1.025),(s*.069,-.15,1.04),(s*.113,-.118,1.028)],.006,bronze)
-        line([(s*.031,-.158,.995),(s*.064,-.149,.99),(s*.102,-.129,.998)],.004,ink)
-    orb(0,-.155,.978,.019,.024,.036,gold)
-    line([(-.036,-.149,.934),(0,-.154,.929),(.036,-.149,.934)],.005,bronze)
-    orb(0,-.16,1.045,.008,.006,.008,ivory)
+    # Layered kasaya. The cowl overlaps the chest and gathers above the lap.
+    for side in (-1,1):
+        for j in range(5):
+            curve=[]
+            for k in range(21):
+                t=k/20
+                u=.088+.028*j+.069*sin(pi*t)-(.061+.012*j)*t
+                curve.append((side*u,-.171-.029*sin(t*pi)+.052*(u/.24)**2,
+                              .804-.351*t-.034*sin(t*pi+j*.15)))
+            line(curve,.009 if j%2 else .015,gold if j%2 else honey)
+    for j in range(4):
+        line([(.136*cos(t*pi/22),-.14-.046*sin(t*pi/22),
+               .78-.016*j-(.084+.017*j)*sin(t*pi/22)) for t in range(23)],.008,honey)
+    for side in (-1,1):
+        for j in range(4):
+            line([(side*(.047+.332*k/16),-.277+.089*(k/16)**3,
+                   .284+j*.019+.032*sin(k*pi/16)-.016*k/16) for k in range(17)],.006,honey if j%2 else gold)
+    # Broad cheeks, narrowing jaw, low eyelids and a relaxed mouth.
+    lathe([(.836,.059,.078),(.862,.088,.114),(.883,.112,.129),(.923,.143,.145),
+           (.967,.159,.156),(1.006,.158,.151),(1.049,.161,.16),(1.106,.15,.146),(1.138,.125,.122)],gold)
+    for side in (-1,1):
+        def face_arc(t,h,offset):
+            u=.026+.087*t
+            return (side*u,-.154*sqrt(1-(u/.16)**2)-offset,h)
+        line([face_arc(k/12,1.018+.015*sin(pi*k/12)+.003*k/12,.004) for k in range(13)],.0037,(70,44,21))
+        line([face_arc(k/12,.998-.009*sin(pi*k/12)+.001*k/12,.003) for k in range(13)],.008,gold)
+        line([face_arc(k/12,.993-.009*sin(pi*k/12)+.001*k/12,.01) for k in range(13)],.0027,ink)
+        orb(side*.014,-.163,.955,.012,.012,.008,honey)
+        line([(side*.008,-.174,.952),(side*.017,-.17,.952)],.002,bronze)
+        orb(side*.156,-.013,.946,.021,.023,.053,honey)
+        orb(side*.162,-.034,.936,.013,.01,.026,gold)
+    orb(0,-.149,.985,.014,.018,.043,gold,16)
+    orb(0,-.165,.961,.018,.019,.014,gold,16)
+    orb(0,-.147,.913,.034,.008,.007,honey,14)
+    line([(t*.036,-.153+.005*t*t,.918+.004*t*t+.002*sin(abs(t)*pi*2)) for t in [j/8 for j in range(-8,9)]],.003,(112,51,28))
+    orb(0,-.162,1.047,.007,.005,.007,ivory)
     for j in range(19):
         t=pi*j/18
         orb(.416*cos(t),-.274*sin(t),.146,.035,.034,.053,honey if j%2 else gold,7)
@@ -103,13 +129,49 @@ def icon(x,scale,central):
         for side in (-1,1):
             for j in range(9):
                 orb(side*(.172+.023*sin(j*.43)),-.083,1.114-.031*j,.012,.011,.016,gold,7)
-        for j in range(23):
-            t=j*pi/22
-            orb(.236*cos(t),-.115-.067*sin(t),.738-.133*sin(t),.012,.012,.012,gold,7)
+        for row in range(2):
+            for j in range(33):
+                t=j*pi/32
+                orb(.226*cos(t),-.156-.055*sin(t),.738-(.151+.049*row)*sin(t),
+                    .011,.012,.012,gold if j%4 else jade,7)
+        for side in (-1,1):
+            for k in range(3):
+                line([(side*(.14+.016*k),-.128,.841),(side*(.23+.019*k),-.15,.738),
+                      (side*(.257+.022*k),-.185,.574),(side*(.19+.018*k),-.261,.437)],.012,honey if k==1 else gold)
+            orb(side*.187,-.117,.884,.022,.013,.043,jade)
+        for j in range(10):
+            t=j*tau/10
+            orb(.046*cos(t),-.224,.556+.046*sin(t),.016,.013,.019,gold,7)
+        orb(0,-.225,.556,.031,.017,.033,coral)
+    if central:
+        for row in range(4):
+            count=24-row*3
+            for j in range(count):
+                a=tau*(j+.5*(row%2))/count
+                rr=.159-.017*row
+                orb(rr*cos(a),rr*sin(a),1.084+row*.027,.016,.016,.017,(37,36,45),9)
+    # Three overlapping tiers of pointed lotus petals above the lacquered plinth.
+    for row in range(3):
+        for j in range(17):
+            a=pi*(j+.5*(row%2))/17
+            def petal(t,span):
+                angle=a+span*.089*sin(pi*t)**.61
+                height=.049+.051*row+.098*t
+                bulge=.032*sin(pi*t)+.007*(1-abs(span))
+                return pos((.423+bulge)*cos(angle),-(.288+bulge)*sin(angle),height)
+            for k in range(5):
+                for side in (-1,1):
+                    tri=[petal(k/5,0),petal((k+1)/5,0)]
+                    if k<4:tri.append(petal((k+1)/5,side))
+                    if k>0:tri.append(petal(k/5,side))
+                    face(tri[::side],gold if side==1 else honey)
     # Raised right hand, left resting on the crossed legs.
     line([(-.28,-.15,.49),(-.252,-.225,.563),(-.233,-.215,.69)],.046,gold)
     orb(-.233,-.215,.713,.048,.028,.061,gold)
     orb(.134,-.215,.465,.092,.058,.035,gold)
+    for j in range(4):
+        line([(.132,-.253+j*.012,.462),(.087,-.271+j*.012,.452),(.033+.005*j,-.262+j*.009,.46)],.008,gold)
+    line([(-.209,-.23,.696),(-.182,-.246,.721),(-.178,-.238,.75)],.011,gold)
     for i in range(4):
         u=-.267+i*.021
         line([(u,-.214,.741),(u,-.218,.803-abs(2-i)*.01),(u,-.239,.772 if i==2 else .81-abs(2-i)*.01)],.009,gold)
@@ -117,7 +179,7 @@ def icon(x,scale,central):
     line([(-.192,-.219,.706),(-.205,-.249,.752),(-.224,-.244,.77)],.013,gold)
 
 
-begin(76)
+begin(77)
 ribs=[]
 for x in (-.94,0,.94):
     icon(x,1 if x==0 else .78,x==0)
@@ -259,98 +321,14 @@ for i in range(9):
 for i in (-1,0,1):
     x=i*1.61
     box(x,1.64,1.49,1.49,.073,1.45,honey)
-    box(x,1.59,1.49,1.42,.04,1.38,(39,50,65) if not i else (126,109,76))
-    for k in range(5):
-        u=x-.53+k*.259
-        oval(u,1.55,1.08,.16,.025,.14+.21*abs(k-2),(44,103,89),9)
-    for k in range(7):
-        u=x+(k-3)*.181
-        h=1.984+.084*sin(k*1.42+i)
-        oval(u,1.543,h,.039 if not i else .077,.023,.038,gold if not i else ivory,8)
-    oval(x,1.509,1.57,.251,.03,.281,gold,16)
-    oval(x,1.465,1.57,.212,.024,.235,jade,16)
-    oval(x,1.416,1.353,.289,.04,.284,coral,12)
-    oval(x,1.37,1.594,.105,.035,.131,honey,12)
-    oval(x,1.354,1.695,.117,.041,.051,ivory if i else black,10)
-    for s in (-1,1):
-        oval(x+s*.131,1.352,1.142,.241,.038,.098,honey,12)
-        oval(x+s*.04,1.376,1.612,.017,.016,.009,ink,6)
-        beam((x+s*.209,1.34,1.41),(x+s*.064,1.34,1.247),.026,gold)
-    if i:
-        oval(x,1.348,1.464,.073,.027,.092,ivory,9)
-    # Pine sprays and scalloped clouds behind the two outer figures.
-    if i:
-        for side in (-1,1):
-            trunk=x+side*.57
-            stroke([(trunk,1.49,1.06),(trunk-side*.104,1.49,1.45),
-                    (trunk,1.49,1.71),(trunk-side*.16,1.49,1.986)],.019,dark)
-            for j in range(15):
-                u=trunk-side*(.003+j*.021)
-                h=1.874+.18*sin(j*.38+side)
-                oval(u,1.459,h,.088,.015,.056,(47+j%3*7,68,49),9)
-                for q in range(5):
-                    beam((u,1.43,h),(u+.053*cos(q*.7),1.428,h+.048*sin(q*.7)),.004,(95,103,61),4)
-    for j in range(32):
-        t=j*tau/32
-        beam((x+.144*cos(t),1.45,1.57+.166*sin(t)),(x+.206*cos(t),1.445,1.57+.222*sin(t)),.003,honey,4)
-    # Painted robes, scalloped nimbus, fine brows, age lines and wisps of beard.
+    # Painted silk is separate from the gilded rails and collision backing.
     for side in (-1,1):
-        for j in range(12):
-            t=j*pi/11
-            oval(x+side*.24*sin(t),1.428,1.57+.261*cos(t),.013,.006,.021,bronze,7)
-        for j in range(6):
-            stroke([(x+side*.08,1.283,1.493-j*.023),
-                    (x+side*(.134+j*.016),1.281,1.418-j*.021),
-                    (x+side*(.201+j*.024),1.281,1.38-j*.032),
-                    (x+side*(.192+j*.027),1.281,1.28-j*.022)],.005,bronze if j%2 else honey)
-        if i:
-            for j in range(5):
-                stroke([(x+side*(.008+j*.015),1.256,1.516),
-                        (x+side*(.023+j*.01),1.255,1.422),
-                        (x+side*(.003+j*.008),1.254,1.345+j*.009)],.005,ivory)
-        for j in range(6):
-            u=x+side*(.38+j*.038)
-            h=1.67+.154*sin(j*1.6)
-            for k in range(3):
-                oval(u+.024*k,1.47,h+.024*sin(k*2),.056,.009,.028,(99,104,77),9)
-    # Layered lacquer and gilt relief, each scroll reads differently at room distance.
-    for side in (-1,1):
+        box(x+side*.719,1.562,1.49,.026,.065,1.424,bronze)
+        beam((x-.784,1.557,1.49+side*.703),(x+.784,1.557,1.49+side*.703),.024,dark,12)
+        for end in (-1,1):
+            beam((x+.742*end,1.557,1.49+side*.703),(x+.78*end,1.557,1.49+side*.703),.026,gold,12)
         for k in range(14):
-            h=.89+.093*k
-            oval(x+side*.655,1.548,h,.033,.014,.031,gold,6)
-        for k in range(9):
-            ang=k*pi/8
-            oval(x+side*.33*cos(ang),1.441,1.57+.342*sin(ang),.018,.011,.018,honey,6)
-        for k in range(5):
-            u=x+side*(.39+.051*k)
-            stroke([(u,1.31,1.14),(x+side*(.26+.046*k),1.303,1.29),
-                    (x+side*(.21+k*.025),1.312,1.46)],.008,honey)
-        beam((x+side*.023,1.319,1.603),(x+side*.065,1.319,1.61),.006,ink,5)
-    if i<0:
-        # Mountain spirit, white beard and striped tiger.
-        oval(x,1.30,1.466,.068,.021,.097,ivory)
-        for k in range(4):
-            oval(x-.28+.128*k,1.266,1.065,.116,.035,.083,(185,118,38))
-            for v in (-.027,.013):
-                beam((x-.28+.128*k+v,1.23,1.124),(x-.26+.128*k+v,1.23,1.04),.008,black,5)
-        oval(x+.24,1.23,1.127,.111,.038,.098,gold)
-        for side in (-1,1):
-            oval(x+.24+.078*side,1.22,1.212,.033,.02,.03,bronze,6)
-            oval(x+.24+.046*side,1.19,1.141,.016,.009,.011,black,6)
-        oval(x+.24,1.18,1.096,.034,.01,.018,ink)
-    elif i==0:
-        for k in range(7):
-            u=x+(k-3)*.18
-            h=1.926+.149*sin(pi*k/6)
-            oval(u,1.404,h,.063,.012,.062,honey,10)
-            oval(u,1.386,h,.043,.012,.043,ivory,10)
-            oval(u,1.365,h,.018,.01,.018,coral,7)
-        for j in range(16):
-            oval(x-.48+.064*j,1.284,1.039+.029*(j%2),.055,.018,.052,coral if j%2 else gold,7)
-    else:
-        stroke([(x-.32,1.264,1.03),(x-.29,1.264,1.72),(x-.33,1.264,1.78)],.016,honey)
-        for j in range(12):
-            oval(x+.12+.061*cos(j*tau/12),1.312,1.31+.088*sin(j*tau/12),.014,.013,.015,gold,6)
+            oval(x+side*.719,1.528,.849+.097*k,.007,.005,.012,honey,6)
     turned(x,.951,.715,[(0,.09,.09),(.047,.066,.066),(.137,.134,.134)],gold)
     for s in (-1,1):
         u=x+s*.51
@@ -2471,5 +2449,17 @@ for branch in range(9):
                 middle=leaf.lerp(end,.57)+V((0,0,.023))
                 face([leaf,middle-w,end,middle+w],botany.choice([(45,73,25),(55,83,30),(79,97,36)]))
 finish(75,'Intermediate branch fans',.9)
+# Thin hanging fabrics with a small sag, rolled edges and irregular tension.
+for panel in (-1,0,1):
+    def silk(j,k):
+        u=j/40
+        v=k/16
+        ripple=.0038*sin(34*u+panel+.33*v)+.0022*sin(57*u+.6*v)
+        return (panel*1.61+(u-.5)*1.421,1.551+.013*(2*u-1)**6+ripple*sin(pi*v),
+                1.49+(v-.5)*1.386-.003*sin(u*pi))
+    for j in range(40):
+        for k in range(16):
+            face([silk(j,k),silk(j+1,k),silk(j+1,k+1),silk(j,k+1)],(255,255,255))
+finish(76,'Samseonggak silk paintings',1)
 out=repo/'unity/Assets/Valley/Resources/HwayangSites.valleymesh'
 out.write_bytes(gzip.compress(bundle,mtime=0))
