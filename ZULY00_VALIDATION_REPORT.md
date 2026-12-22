@@ -763,3 +763,7 @@ The --field-check --live-map review starts playback on HwayangValley and advance
 - In live8 the opened EF Sonata panel intercepted the simulated player-to-lower-torso ray on 131 of 131 fully open steps. Starex intercepted 111 of 131. Both defenders fired. Checked the incoming direction because door meshes are one-sided. The tests concern sampled lines, not invulnerability.
 - In live8 six seeded upper window positions broke the glass. Five fired twice and one with obstructed sight left the post. The drill starts inside the rooms and does not establish that every route upstairs succeeds. Room cameras were obstructed in four shots. Two clear room views are in the video.
 - Captures in _work/revision35/real41 include Mounted-NPC, Mounted-POV and Cover-and-Squad. They combine separate scripted takes with no recorded audio.
+
+## Windows player verification
+
+Build 4 succeeded. The standalone --valley-player-review run in real41/launch5 exited with code 0. Updated the checks to wait for the authored mount duration, compare five-second runs on the forest lane and read the active fall face instead of the hidden avatar. Parking, mounting, hand contacts, siren release and queue, acceleration and the physical fall with the panic expression passed. Measured speeds in m/s were W=4.496282 Shift W=7.229515. Unity logged partial convex hull warnings for existing environment meshes.

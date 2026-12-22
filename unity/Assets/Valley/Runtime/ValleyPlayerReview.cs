@@ -48,7 +48,9 @@ namespace ValleyCamcorder
    Capture("04-face.png");yunmi.enabled=true;yunmi.ThirdPerson=false;
    player.Warp(bike.transform.position+bike.Right*.78f,0,0);player.Step(.02f,new ValleyPlayer.Controls{range=true});
    if(!Require(player.Bicycle==bike&&!player.Equipment.Visible,"F mounts with the weapon holstered"))yield break;
-   yield return Frames(85,new ValleyPlayer.Controls{jumpHeld=true});
+   int mountFrames=Mathf.CeilToInt((ValleyCycleReference.MountDuration+.15f)/Time.fixedDeltaTime);
+   yield return Frames(mountFrames,new ValleyPlayer.Controls{jumpHeld=true});
+   if(!Require(bike.Ready,"Mount completed before siren input"))yield break;
    yield return Frames(3,default);
    if(!Require(bike.Part("frame").GetComponentInChildren<MeshRenderer>(true).enabled,"Bicycle remains visible when replacing the rider body"))yield break;
    Capture("05-mounted-hands.png");
@@ -56,25 +58,32 @@ namespace ValleyCamcorder
    if(!Require(player.hands.BicycleLeftGripError<.05f&&player.hands.BicycleRightGripError<.05f,"Both palms remain on the handlebar"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{sirenHeld=true});yield return new WaitForSeconds(.08f);
    var index=bike.SirenIndex;player.Step(.02f,default);
-   if(!Require(bike.SirenPlaying&&!bike.SirenHeld,"Releasing H leaves the recording playing"))yield break;
+   if(!Require(bike.SirenPlaying&&!bike.SirenHeld,"Releasing RMB leaves the recording playing"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{sirenHeld=true});
-   if(!Require(bike.SirenIndex==index,"An extra H press cannot interrupt the recording"))yield break;
+   if(!Require(bike.SirenIndex==index,"An extra RMB press cannot interrupt the recording"))yield break;
    player.Step(.02f,default);yield return new WaitForSeconds(bike.sirens[index].length+bike.sirens[(index+1)%9].length+.20f);
    if(!Require(bike.SirenIndex==(index+1)%9,"Queued tap follows the previous recording"))yield break;
    if(!Require(!bike.SirenPlaying&&bike.beacon.intensity==0,"The full recording ends once and the lamp stops"))yield break;
-   var road=ValleyManifest.Point(player.world.Map.spawn)+Vector3.right*3+Vector3.up*.04f;
-   yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up});var normal=Mathf.Abs(bike.Speed);
-   yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up,run=true});var sprint=Mathf.Abs(bike.Speed);
+   // Same clear forest lane used by the Hwayang mounted-fire pass.
+   // The old spawn courtyard is shorter than a five-second sprint.
+   var road=new Vector3(-51.08f,2.60f,-195.76f);
+   yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up});var normal=Mathf.Abs(bike.Speed);Debug.Log($"Cruise {bike.transform.position} riding={player.Bicycle==bike} rideable={bike.CanRide}");
+   yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up,run=true});var sprint=Mathf.Abs(bike.Speed);Debug.Log($"Sprint {bike.transform.position} riding={player.Bicycle==bike} rideable={bike.CanRide}");
    File.WriteAllText(Path.Combine(folder,"acceleration.txt"),"W="+normal+" Shift W="+sprint);
-   if(!Require(sprint>normal*1.15f,"Shift W accelerates faster than W in real wheel physics"))yield break;
+   if(!Require(player.Bicycle==bike&&bike.CanRide&&normal>0&&sprint>normal*1.15f,"Shift W accelerates faster than W in real wheel physics"))yield break;
    yunmi.ThirdPerson=true;yield return Frames(2,new ValleyPlayer.Controls{move=Vector2.up,run=true});Capture("06-cycling-full-body.png");
    bike.Eject(5,"Yunmi visual verification");yield return Frames(15,default);yield return null;Capture("07-fall.png");
-   if(!Require(player.BicycleFall&&player.BicycleFall.GetComponentsInChildren<Rigidbody>().Length>=12&&(yunmi.Expression=="surprised"||yunmi.Expression=="hurt"),"Yunmi follows the physical fall and changes expression"))yield break;
+   var fall=player.BicycleFall;
+   if(!Require(fall&&fall.GetComponentsInChildren<Rigidbody>().Length>=12,"Rider follows the physical fall"))yield break;
+   // The active Najin face belongs to the ragdoll, not the hidden standing avatar.
+   var face=fall.GetComponentInChildren<ZULY00.FaceStamps.NazinFaceStampController>(true);
+   var reaction=face?face.CurrentExpression:yunmi.Expression;
+   if(!Require(face?reaction=="panic":reaction is "surprised" or "hurt","Fall expression "+reaction))yield break;
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
   }
   IEnumerator Settle(Vector3 at){
    bike.StopControls();bike.Body.linearVelocity=Vector3.zero;bike.Body.angularVelocity=Vector3.zero;
-   var q=Quaternion.Euler(0,180,0);bike.transform.SetPositionAndRotation(at,q);bike.Body.position=at;bike.Body.rotation=q;Physics.SyncTransforms();
+   var q=Quaternion.Euler(0,190,0);bike.transform.SetPositionAndRotation(at,q);bike.Body.position=at;bike.Body.rotation=q;Physics.SyncTransforms();
    yield return Frames(50,new ValleyPlayer.Controls{jumpHeld=true});
   }
   void Capture(string name){
