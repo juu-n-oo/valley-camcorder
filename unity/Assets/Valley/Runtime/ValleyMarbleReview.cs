@@ -1938,6 +1938,7 @@ namespace ValleyCamcorder
             ResetCourseHealth();rewindTime=0;
         }
         internal void EnduranceHealth(){Health=100000;}
+        internal void ReviewEndurance()=>Health=100;
         internal void BeginCrowd(){
             for(int i=0;i<valleyPopulation;i++)nextRival[i]=0;
         }

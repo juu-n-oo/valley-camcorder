@@ -731,9 +731,10 @@ namespace ValleyCamcorder
             if(Fallen){if(Time.timeScale>0)RecoverFall();return;}
             if(recipe==null)return;
             if(patrol){
-                double start=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
+                double start=Time.realtimeSinceStartupAsDouble;
                 AdvancePatrol(Mathf.Min(.05f,Time.deltaTime));
-                if(MeasurePatrol)PatrolMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
+                PatrolMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
+                if(PatrolMs>80)Debug.LogWarning($"PATROL HITCH {name} {PatrolMs:F1}ms {State}");
                 return;
             }
             elapsed=Mathf.Repeat(elapsed+Time.deltaTime,recipe.frames/(float)recipe.rate);

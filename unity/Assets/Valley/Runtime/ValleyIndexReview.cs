@@ -194,6 +194,21 @@ namespace ValleyCamcorder
             }
             yield return new WaitForEndOfFrame();
             if(routeReview){
+                bool impactReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--impact-review")>=0;
+                if(impactReview){
+                    player.HitByBlast(player.transform.position-view.transform.forward*3,.3f,false,1);
+                    float downAt=Time.time;
+                    bool fell=player.BicycleFall;
+                    while(player.BicycleFall&&Time.time-downAt<13)yield return null;
+                    Debug.Log($"IMPACT fell={fell} up={!player.BicycleFall} seconds={Time.time-downAt:F2}");
+                    player.ReviewEndurance();
+                    foreach(var axis in new[]{Vector3.right,Vector3.forward,Vector3.left,-Vector3.forward, new Vector3(1,1,1)}){
+                        player.TakeToyHit(3,null,view.transform.TransformDirection(axis));
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,"Hit"+player.Health,null);
+                        yield return new WaitForSeconds(.55f);
+                    }
+                }
                 player.Encounters(26);
                 int originalRiders=0;
                 var units=new System.Collections.Generic.List<(ValleyCharacterDemo npc,ValleyBicycle cycle,Vector3 start,Vector3 goal)>();
@@ -244,6 +259,27 @@ namespace ValleyCamcorder
                 bool ok=units.Count>=7&&originalRiders>=2&&scans>0&&riding*2>=originalRiders&&
                     progressing*2>=originalRiders&&walkers>=2&&falls==0&&hits<originalRiders&&combat>0;
                 Debug.Log($"ROUTE result {hq} originalRiders={originalRiders} mounted={riding} hits={hits} falls={falls} walkers={walkers} combat={combat} ok={ok}");
+                if(impactReview){
+                    double last=Time.realtimeSinceStartupAsDouble,peak=0;
+                    int slowFrames=0,count=0;
+                    until=Time.time+90;
+                    while(Time.time<until&&player.Health>0){
+                        player.ReviewEndurance();
+                        yield return null;
+                        double now=Time.realtimeSinceStartupAsDouble;
+                        double gap=(now-last)*1000;
+                        count++;
+                        if(gap>100){
+                            slowFrames++;
+                            Debug.Log($"IMPACT gap={gap:F1} frame={Time.frameCount}");
+                        }
+                        peak=System.Math.Max(peak,gap);
+                        last=now;
+                    }
+                    int shots=0;
+                    foreach(var enemy in player.rivals)if(enemy)shots+=enemy.Throws;
+                    Debug.Log($"IMPACT frames={count} peak={peak:F1} over100={slowFrames} shots={shots} hp={player.Health}");
+                }
                 File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
                 Application.Quit(ok?0:1);yield break;
             }
