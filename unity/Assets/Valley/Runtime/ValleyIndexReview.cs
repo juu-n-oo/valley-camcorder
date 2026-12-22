@@ -28,8 +28,17 @@ namespace ValleyCamcorder
             transfer&=bike.AvailableTo(this)&&bike.Register(this)&&bike.Owner==this;
             user.FleetTick(121);
             rideDelay=0;
+            bike.Body.linearVelocity=bike.Forward*4;
             CycleMove(.02f,bike.transform.position,bike.Forward*40,false,out _);
             return transfer&&bike.Owner==this&&bike.Pilot==this&&patrolBike==bike&&!bike.Register(user);
+        }
+        internal bool ReviewRollingExit(){
+            var bike=patrolBike;
+            if(!bike||bike.CatchSpeed<3)return false;
+            bike.LaunchFromHQ();
+            RidePose();
+            CycleMove(.02f,Position,bike.Forward*4,false,out _);
+            return Fallen&&!patrolBike&&!bike.Occupied&&riseAt-Time.time<1.1f;
         }
         internal bool ReviewGuardEquipment(){
             var checks=new System.Collections.Generic.HashSet<string>();
@@ -130,10 +139,25 @@ namespace ValleyCamcorder
                 displayBike.Part("basket").GetComponentInChildren<BoxCollider>(true)&&
                 player.GetComponent<ValleyNajin>()&&player.gadgets.Length==5;
             var map=player.StrategicView;
+            bool rimReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--rim-review")>=0;
+            if(rimReview){
+                map.ToggleMapPause();
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"MapPause",null);
+                pass&=map.MapPaused&&player.Paused&&page==Page.Pause;
+                Back();
+                pass&=!map.MapPaused&&map.Active;
+                Debug.Log($"RIM pause={pass}");
+            }
             foreach(string id in new[]{"A","B","C","D","E"})
                 pass&=!map.Choose(id,true)&&!map.Choose(id,false)&&!map.Select(id);
             pass&=map.Choose("NE HQ",false)&&map.Choose("SW HQ",false);
             SetupFromMap(false);
+            preview.Turn(38,16);
+            var looking=preview.root.rotation;
+            preview.Dress();
+            pass&=Quaternion.Angle(looking,preview.root.rotation)<.1f;
             yield return null;
             Back();
             string hq=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--north-east")>=0?"NE HQ":"SW HQ";
@@ -141,6 +165,13 @@ namespace ValleyCamcorder
             pass&=map.Choose(hq,false)&&map.PickCycle(map.CycleCenter(hq));
             SetupFromMap(true);
             preview.Turn(30,21);
+            looking=preview.root.rotation;
+            var savedAngles=preview.Angles;
+            displayBike.ApplyFinish();
+            Open(Page.Bicycle);
+            preview.SetAngles(savedAngles);
+            pass&=Quaternion.Angle(looking,preview.root.rotation)<.1f;
+            Debug.Log($"RIM setup={pass}");
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Rotate",null);
             Back();
@@ -361,6 +392,11 @@ namespace ValleyCamcorder
                     bool parkedOK=upright&&rider.ReviewParking(player);
                     Debug.Log($"OWNER NPC return={parkedOK} owner={fallen.Owner}");
                     pass&=parkedOK;
+                    if(rimReview){
+                        bool rolledNPC=parkedOK&&rider.ReviewRollingExit();
+                        Debug.Log($"RIM NPC moving mount and roll={rolledNPC}");
+                        pass&=rolledNPC;
+                    }
                     rider.enabled=true;
                     break;
                 }
@@ -422,6 +458,45 @@ namespace ValleyCamcorder
                 bool raised=delayed&&middle>0&&middle<.99f&&player.Bicycle==bike&&bike.transform.up.y>.95f;
                 pass&=raised;
                 Debug.Log($"CYCLE51 lift={raised} delayed={delayed} middle={middle} end={bike.transform.up.y}");
+                if(rimReview&&player.Bicycle){
+                    for(int k=0;k<36;k++){
+                        yield return new WaitForFixedUpdate();
+                        player.Step(.02f,default);
+                    }
+                    bike.Body.linearVelocity=bike.Forward*5;
+                    player.Step(.02f,new ValleyPlayer.Controls{range=true});
+                    var rolled=player.BicycleFall&&!player.Bicycle;
+                    float began=Time.time;
+                    for(int k=0;k<165&&player.BicycleFall;k++){
+                        yield return new WaitForFixedUpdate();
+                        player.Step(.02f,default);
+                        if(k==9){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Roll",null);}
+                    }
+                    Debug.Log($"RIM roll={rolled} recovered={!player.BicycleFall} seconds={Time.time-began}");
+                    pass&=rolled&&!player.BicycleFall;
+                    if(!player.BicycleFall&&!player.Bicycle){
+                        var spot=player.transform.position+player.transform.right*.62f;
+                        var heading=Quaternion.LookRotation(-player.transform.forward);
+                        bike.transform.SetPositionAndRotation(spot,heading);
+                        bike.Body.position=spot;bike.Body.rotation=heading;
+                        bike.Body.angularVelocity=Vector3.zero;
+                        bike.Body.linearVelocity=bike.Forward*4;
+                        Physics.SyncTransforms();
+                        avatar.ThirdPerson=true;
+                        player.Step(.02f,new ValleyPlayer.Controls{range=true});
+                        bool caught=player.Bicycle==bike&&bike.CatchSpeed>3;
+                        for(int k=0;k<32&&player.Bicycle;k++){
+                            yield return new WaitForFixedUpdate();
+                            player.Step(.02f,default);
+                            if(k==6||k==13||k==25){
+                                yield return new WaitForEndOfFrame();
+                                SaveIndexFrame(folder,"Catch"+k,null);
+                            }
+                        }
+                        Debug.Log($"RIM catch={caught} ready={bike.Ready} rider={player.Bicycle==bike}");
+                        pass&=caught&&bike.Ready&&player.Bicycle==bike;
+                    }
+                }
                 if(player.Bicycle)player.ReviewTip();
                 player.Equipment.Replenish();
                 int extra=player.Equipment.Total;
@@ -434,7 +509,46 @@ namespace ValleyCamcorder
                 yield return null;
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,"Shore",null);
+                if(rimReview){
+                    int n=0;
+                    var shed=player.world.transform.Find("Roads, buildings and structures/C hillside sheds").GetComponent<Renderer>().bounds;
+                    Debug.Log($"RIM sheds={shed}");
+                    foreach(var pos in new[]{new Vector3(512,470,-90),new Vector3(-710,470,-90),new Vector3(-90,470,570),new Vector3(-90,470,-750),shed.center+new Vector3(12,10,0)}){
+                        view.transform.SetPositionAndRotation(pos,n==4?Quaternion.LookRotation(new Vector3(-12,-8,0)):Quaternion.Euler(90,0,0));
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,"Edge"+n++,null);
+                        if(n==5){
+                            for(int j=0;j<12;j++){
+                                view.transform.position+=Vector3.forward*.08f;
+                                yield return new WaitForEndOfFrame();
+                                if(j==5||j==11)SaveIndexFrame(folder,"Roof"+j,null);
+                            }
+                        }
+                    }
+                }
                 view.transform.SetPositionAndRotation(saved,turn);
+                if(rimReview){
+                    var attacker=player.Facilities.CreateAnimationDemo();
+                    attacker.name="BEAR PATROL";
+                    attacker.BeginPatrol(player.transform.position+player.transform.forward*5,false,player.transform,1);
+                    attacker.ArmForMatch();
+                    yield return null;
+                    player.RunOver(attacker,player.transform.position-player.transform.forward,8);
+                    float downAt=Time.time;
+                    for(int k=0;k<100&&!player.Rewinding;k++){
+                        yield return new WaitForFixedUpdate();
+                        player.Step(.02f,default);
+                    }
+                    bool focused=player.Rewinding&&attacker&&player.killer==attacker&&
+                        Vector3.Distance(view.transform.position,attacker.Position)<5;
+                    Debug.Log($"RIM death camera={focused} elapsed={Time.time-downAt}");
+                    pass&=focused;
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Death",null);
+                    Destroy(attacker.gameObject);
+                    player.RespawnAt(player.transform.position,0,0);
+                }
                 player.enabled=true;
             }
             map.ReturnAfterDeath();map.Advance(5);
