@@ -71,6 +71,7 @@ namespace ValleyCamcorder
         readonly List<(Light light,ValleyFixture item)> lamps=new();
         readonly List<AudioSource> flows=new();
         ValleyFixture[] indexed, all;
+        internal ValleyFixture[] WatchPoints {get;private set;}
         ValleyPlayer player;
         ValleyAudio audio;
         Debris debris;
@@ -104,6 +105,7 @@ namespace ValleyCamcorder
             floor=recipe.floor;
             if(!string.IsNullOrEmpty(floor?.values)) footBanks=Convert.FromBase64String(floor.values);
             all=FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+            WatchPoints=all.Where(f=>f.kind is "glass" or "faucet" or "valve" or "burner" or "light" or "fridge").ToArray();
             var kinds=all.ToLookup(item=>item.kind);
             indexed=new ValleyFixture[manifest.objects.Length];
             var bound=new HashSet<ValleyFixture>();

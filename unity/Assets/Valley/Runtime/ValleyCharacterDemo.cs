@@ -157,7 +157,7 @@ namespace ValleyCamcorder
         Mesh runtimeSkin;
         void OnDestroy()
         {
-            DropShield();ReleaseBike();
+            StandDown();DropShield();ReleaseBike();
             if(runtimeSkin)Destroy(runtimeSkin);
         }
 
@@ -668,6 +668,7 @@ namespace ValleyCamcorder
             if(patrolCase)patrolCase.HideImmediately();
             if(matchProp)matchProp.gameObject.SetActive(false);
             if(RefillVisual)RefillVisual.gameObject.SetActive(false);
+            StandDown();
             if(shield)DropShield();
             if(disarmed>0&&matchProp){matchProp.SetParent(joints[14],true);disarmed=0;}
             groundShot=Time.time+.52f;

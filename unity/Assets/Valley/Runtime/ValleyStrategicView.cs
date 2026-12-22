@@ -97,6 +97,8 @@ namespace ValleyCamcorder
         readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[10];
         float nextOrders;
         internal bool Retaking {get;private set;}
+        internal bool Secured {get;private set;}
+        internal readonly Vector3[] guardSites=new Vector3[5];
         internal void OrderRaids(){
             nextOrders=Time.time+2;
             int force=0;
@@ -106,6 +108,31 @@ namespace ValleyCamcorder
                 site.assigned=0;
                 if(site.counterUntil>Time.time)Retaking=true;
             }
+            int held=0;
+            foreach(var site in sites)
+                if(site.available&&site.label.Length==1&&Score(site.label).owner==-1)
+                    guardSites[held++]=site.marker;
+            Secured=held==guardSites.Length;
+            if(Secured){
+                Retaking=false;
+                // Reserve the five posts for infantry first, keeping mounted units mobile.
+                // A dismount must not reshuffle the entire squad mid-route.
+                int taken=0;
+                for(int i=0;i<force;i++){
+                    int prior=roster[i].GuardSlot;
+                    if(prior>=0&&prior<force)taken|=1<<prior;
+                }
+                int slot=0;
+                for(int pass=0;pass<2;pass++)
+                    for(int i=0;i<force;i++){
+                        var unit=roster[i];
+                        if(unit.GuardSlot>=0&&unit.GuardSlot<force||(unit.patrolBike!=null)!=(pass==1))continue;
+                        while((taken&(1<<slot))!=0)slot++;
+                        unit.AssignGuard(slot++,guardSites);
+                    }
+                return;
+            }
+            for(int i=0;i<force;i++)roster[i].StandDown();
             int surge=Retaking?Mathf.CeilToInt(force*.6f):0;
             // Riders take the first orders. Spread the reserve across remaining flags.
             for(int i=0;i<force;i++){
@@ -197,7 +224,9 @@ namespace ValleyCamcorder
                         (entry.Key.position-site.marker).sqrMagnitude>radius2)continue;
                     if(entry.Value)hostile=true;else friendly=true;
                 }
-                if(!Score(site.label).Step(friendly,hostile,dt/Mathf.Max(.1f,captureSeconds)))continue;
+                var changed=Score(site.label).Step(friendly,hostile,dt/Mathf.Max(.1f,captureSeconds));
+                if(Secured&&Score(site.label).owner!=-1)nextOrders=0;
+                if(!changed)continue;
                 site.counterUntil=hostile?0:Time.time+90;
                 nextOrders=0;
                 if(!hostile)player.Mobilize();
@@ -269,7 +298,7 @@ namespace ValleyCamcorder
             RefreshSites();
             if(AvailableSites==0)return false;
             Home=null;selected=null;cycleSelected=blocked=false;
-            nextOrders=0;Retaking=false;
+            nextOrders=0;Retaking=Secured=false;
             foreach(var site in sites){scores[site.label]=new Occupation();site.counterUntil=0;}
             RunningSession=true;fullscreen=useFullscreen;
             player.world.Map.StrategicBounds=layout;
@@ -522,20 +551,25 @@ namespace ValleyCamcorder
         bool Runway(){
             var toward=Frontline(selected.ground);
             int longest=0;
-            for(int i=0;i<17;i++){
+            // Keep clearance beyond the camera handoff so the rider has time to steer.
+            const int runwayLength=28;
+            for(int i=0;i<17;i++)
+            for(int lane=0;lane<7;lane++){
                 var dir=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*10,Vector3.up)*toward;
-                if(!FindGround(selected.ground+dir*5,true,out var start))continue;
+                var offset=Vector3.Cross(Vector3.up,dir)*((lane+1)/2)*(lane%2==0?2:-2);
+                if(!FindGround(selected.ground+dir*5+offset,true,out var start))continue;
                 var last=start;
-                for(int j=1;j<=17;j++){
+                for(int j=1;j<=runwayLength;j++){
                     var probe=start+dir*j;
                     if(!layout.Contains(probe)||!FindGround(probe,true,out var point)||
                        Mathf.Abs(last.y-point.y)>.46f||
-                       Physics.CheckCapsule(point+Vector3.up*.5f,point+Vector3.up*1.55f,.4f,
+                       Physics.CapsuleCast(last+Vector3.up*.76f,last+Vector3.up*1.55f,.55f,
+                           (point-last).normalized,Vector3.Distance(point,last),
                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))break;
                     last=point;
                     if(j<=longest)continue;
                     launch=start;heading=dir;longest=j;
-                    if(j==17)return true;
+                    if(j==runwayLength)return true;
                 }
             }
             return longest>=9;
