@@ -102,7 +102,14 @@ namespace ValleyCamcorder
         internal static ValleyBicycle Template;
         internal ValleyCharacterDemo Pilot,Claim;
         internal bool Occupied=>Rider||Pilot;
+        bool heldForBoarding;
+        internal void HoldForBoarding(){
+            Body.linearVelocity=Body.angularVelocity=Vector3.zero;
+            Body.constraints=RigidbodyConstraints.FreezeAll;
+            heldForBoarding=true;
+        }
         internal void SetPilot(ValleyCharacterDemo npc){
+            heldForBoarding=false;
             StopControls();Body.constraints=RigidbodyConstraints.None;Body.WakeUp();Pilot=npc;Claim=npc;
             MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;
             Motion=new(CrankAngle*Mathf.Deg2Rad);
@@ -213,9 +220,13 @@ namespace ValleyCamcorder
         void FixedUpdate()
         {
             var dt=Time.fixedDeltaTime;
-            if(!Body||wheels==null||wheels.Length<4)return;
+            if(!Body||Body.isKinematic||wheels==null||wheels.Length<4)return;
             if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
             if(Occupied)MountAge+=dt;
+            if(heldForBoarding){
+                if(Pilot&&!Ready)return;
+                heldForBoarding=false;Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
+            }
             if(Dismounting){DismountAge+=dt;inputForward=inputTurn=inputBrake=0;inputHard=true;}
             // Contact normals distinguish a road grade from brake-induced rear lift.
             var normal=Vector3.zero;var contacts=0;

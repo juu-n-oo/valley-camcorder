@@ -4,7 +4,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace ValleyCamcorder
 {
-    public sealed class ValleyTape : MonoBehaviour
+    public sealed partial class ValleyTape : MonoBehaviour
     {
         public Camera view;
         public ValleyPlayer player;
@@ -114,7 +114,12 @@ namespace ValleyCamcorder
         GUIStyle deathCaption;
         Font deathFont;
         void OnDestroy(){if(deathFont)Destroy(deathFont);}
-        void OnGUI()
+        void OnGUI(){
+            var matrix=GUI.matrix;
+            try{TapeOsd.Jitter();Overlay();if(player&&(!player.StrategicView||!player.StrategicView.Active))TapeOsd.Dropouts();}
+            finally{GUI.matrix=matrix;}
+        }
+        void Overlay()
         {
             if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active) return;
             var viewport=view.pixelRect;
@@ -131,13 +136,13 @@ namespace ValleyCamcorder
                 var panel=new Rect(frame.center.x-w*.5f,frame.yMax-height*.19f,w,78);
                 Fill(panel,new Color(.025f,.035f,.045f,.88f));
                 if(deathCaption==null){
-                    deathFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},22);
+                    deathFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,22);
                     deathCaption=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=deathFont};
                     deathCaption.normal.textColor=Color.white;
                 }
                 deathCaption.fontSize=Mathf.RoundToInt(Mathf.Clamp(height*.025f,14,22));
                 string who=player.killer?"공격자  "+player.killer.name:"사망";
-                GUI.Label(panel,who+"\n스페이스바를 길게 눌러 리스폰",deathCaption);
+                TapeOsd.Print(panel,who+"\n스페이스바를 길게 눌러 리스폰",deathCaption);
                 Fill(new Rect(panel.x,panel.yMax-5,w*player.holdRespawn,5),ValleyOsd.Yellow);
                 return;
             }
@@ -145,6 +150,8 @@ namespace ValleyCamcorder
                 Fill(frame,player.Paused ? ValleyOsd.Menu : new Color(.13f,.38f,.26f,.18f));
             if(player.DamageTint>0 && !player.Rewinding)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
+            if(player.Paused)Tracking(frame);
+            else trackingEnd=0;
             Corners(frame);
 
             var seconds=Mathf.FloorToInt(player.TapeTime);
@@ -197,6 +204,7 @@ namespace ValleyCamcorder
             d.y+=height*.051f;
             Label(d,TapeClock(seconds),stamp);
             CombatWarning(frame);
+            if(player.CombatScore>0)RightTag(frame,top+height*.153f,"SCORE  "+player.CombatScore);
             var body=player.GetComponent<ValleyNajin>();
             bool thirdPerson=body&&body.ThirdPersonView;
             if(((thirdPerson||gear.FlagSelected)?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
@@ -205,6 +213,7 @@ namespace ValleyCamcorder
                 if(gear.FlagSelected)FlagCaseReticle(frame.center,height,gear.Aim);
                 else Reticle(frame,offset,gear.Aim,thirdPerson);
             }
+            if(Time.unscaledTime<player.ImpactUntil||Time.unscaledTime<player.KillUntil)HitOverlay(frame,gear.FlagSelected?frame.center:MarkerBounds(frame,thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset,gear.Aim,thirdPerson).center);
         }
 
         void FlagCaseReticle(Vector2 center,float height,float aim)
@@ -215,7 +224,7 @@ namespace ValleyCamcorder
             {
                 float span=step*(.85f-.13f*i),y=center.y+step*i;
                 Fill(new Rect(center.x-span,y,span*2,pixel),paper);
-                GUI.Label(new Rect(center.x+span+4,y-step*.48f,72,22),$"{10+i*10} m");
+                Label(new Rect(center.x+span+4,y-step*.48f,72,22),$"{10+i*10} m",text);
             }
         }
 
@@ -244,7 +253,7 @@ namespace ValleyCamcorder
                 text=new GUIStyle(GUI.skin.label) {font=tapeFont,alignment=TextAnchor.MiddleLeft};
                 stamp=new GUIStyle(text) {alignment=TextAnchor.MiddleRight};
                 title=new GUIStyle(text);
-                koreanFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},18);
+                koreanFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,18);
                 boundaryText=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=koreanFont};
                 dialogue=new GUIStyle(boundaryText){wordWrap=false,clipping=TextClipping.Clip};
                 boundaryNumber=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
@@ -414,9 +423,9 @@ namespace ValleyCamcorder
         {
             GUI.color=new Color(.035f,.04f,.053f,.91f);
             var shadow=rect; shadow.position+=new Vector2(1.5f,2);
-            GUI.Label(shadow,value,style);
+            TapeOsd.Print(shadow,value,style);
             GUI.color=Color.white;
-            GUI.Label(rect,value,style);
+            TapeOsd.Print(rect,value,style);
         }
     }
 }

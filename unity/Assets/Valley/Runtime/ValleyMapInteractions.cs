@@ -382,11 +382,15 @@ namespace ValleyCamcorder
             }
         }
 
-        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback)
+        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false)
         {
             Cue("blast",at,1);
             foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
+            {
+                int before=actor.Health;
                 actor.BlastHit(at,radius,Mathf.Max(115,damage),Mathf.Max(10,knockback));
+                if(playerRound)player.RecordHit(actor,before);
+            }
             BlastAtmosphere(at,radius);
             player.Water.BlastSplash(at);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
@@ -442,7 +446,11 @@ namespace ValleyCamcorder
             var at=ValleyManifest.Point(site.at);
             var radius=site.radius;
             foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
+            {
+                int before=actor.Health;
                 actor.BlastHit(at,radius,135,14);
+                if(tank.playerImpact)player.RecordHit(actor,before);
+            }
             StartFireResponse(site);
             Cue("blast",at,1);
             BlastAtmosphere(at,radius);

@@ -497,6 +497,7 @@ namespace ValleyCamcorder
             projectiles.Add(model.gameObject);
             var rocket=model.gameObject.AddComponent<Projectile_RocketFlagCase>();
             rocket.Shooter=carrier;
+            rocket.playerRound=!carrier;
             rocket.Launch(player,heading*flightSpeed,boostTime,fuse,radius,damage,knockback);
         }
     }

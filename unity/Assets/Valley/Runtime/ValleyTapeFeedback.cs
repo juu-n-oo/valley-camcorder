@@ -1,0 +1,165 @@
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    public sealed partial class ValleyPlayer
+    {
+        [Min(0)] public int pointsPerKill=100;
+        internal int CombatScore {get; private set;}
+        internal int ImpactLevel {get; private set;}
+        internal float ImpactUntil,KillUntil;
+        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer){
+            int before=actor.Health;
+            actor.ToyContact(point,direction,power,direct);
+            if(fromPlayer)RecordHit(actor,before);
+        }
+        internal void RecordHit(ValleyCharacterDemo actor,int before){
+            if(!actor||before<=0||actor.Health>=before)return;
+            int level=actor.Health<=0?3:before-actor.Health>=25||actor.Health<=30?2:1;
+            float now=Time.unscaledTime;
+            if(level==3){
+                CombatScore+=pointsPerKill;
+                KillUntil=now+1.45f;
+            }
+            if(now<ImpactUntil&&level<ImpactLevel)return;
+            ImpactLevel=level;
+            ImpactUntil=now+(level==3?.4f:level==2?.26f:.17f);
+        }
+    }
+
+    internal static class TapeOsd
+    {
+        internal static readonly string[] Korean={"DotumChe","돋움체","GulimChe","Gulim","Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"};
+        static Font latin,hangul;
+        static GUIStyle run;
+        internal static void Jitter(){
+            float t=Mathf.Floor(Time.unscaledTime*30);
+            float strength=Mathf.PerlinNoise(Mathf.Floor(t/4)*.73f,.7f)>.69f?3.5f:.75f;
+            var shift=new Vector3(Mathf.Round(strength*Mathf.Sin(t*2.73f)),Mathf.Round(strength*.52f*Mathf.Cos(t*1.4f)),0);
+            GUI.matrix=Matrix4x4.Translate(shift)*GUI.matrix;
+        }
+        internal static void Dropouts(){
+            if(Event.current.type!=EventType.Repaint)return;
+            float tick=Mathf.Floor(Time.unscaledTime*30);
+            if(Mathf.PerlinNoise(Mathf.Floor(tick/4)*.73f,.7f)<=.69f)return;
+            var prior=GUI.color;
+            for(int i=0;i<3;i++){
+                float y=Mathf.Repeat(tick*.073f+i*.331f,1)*Screen.height;
+                for(int j=0;j<10;j++){
+                    GUI.color=new Color(1,1,1,.14f+.12f*Mathf.Sin(tick+j*3));
+                    GUI.DrawTexture(new Rect(j*Screen.width*.1f,y+(j%3),Screen.width*.1f,1+i%2),Texture2D.whiteTexture);
+                }
+            }
+            GUI.color=prior;
+        }
+        static bool IsHangul(char c)=>c>=0x3130&&c<=0x318F||c>=0xAC00&&c<=0xD7A3;
+        internal static void Print(Rect rect,string value,GUIStyle style){
+            if(string.IsNullOrEmpty(value))return;
+            bool mixed=false;
+            foreach(char c in value)if(IsHangul(c)){mixed=true;break;}
+            latin??=Resources.Load<Font>("ValleyTape/Tape");
+            if(!mixed){
+                var previous=style.font;
+                style.font=latin;
+                GUI.Label(rect,value,style);
+                style.font=previous;return;
+            }
+            if(Event.current.type!=EventType.Repaint)return;
+            if(!hangul)hangul=Font.CreateDynamicFontFromOSFont(Korean,16);
+            run??=new GUIStyle{alignment=TextAnchor.MiddleCenter,wordWrap=false};
+            run.normal.textColor=style.normal.textColor;
+            var lines=value.Split('\n');
+            float size=Mathf.Min(style.fontSize,rect.height/lines.Length);
+            foreach(var row in lines){
+                float units=0;
+                foreach(char c in row)units+=IsHangul(c)?1:.61f;
+                if(units>0)size=Mathf.Min(size,rect.width/units);
+            }
+            if(size<1)return;
+            var saved=GUI.matrix;
+            var origin=rect.center;
+            GUIUtility.ScaleAroundPivot(Vector2.one*(size/16),origin);
+            float y=origin.y-lines.Length*9;
+            foreach(var row in lines){
+                float width=0;
+                foreach(char c in row)width+=IsHangul(c)?16:9.76f;
+                float x=origin.x-width/2;
+                foreach(char c in row){
+                    bool ko=IsHangul(c);
+                    float w=ko?16:9.76f;
+                    run.font=ko?hangul:latin;run.fontSize=ko?16:14;
+                    if(c!=' ')GUI.Label(new Rect(Mathf.Round(x)-2,y,w+4,18),c.ToString(),run);
+                    x+=w;
+                }
+                y+=18;
+            }
+            GUI.matrix=saved;
+        }
+    }
+
+    public sealed partial class ValleyTape
+    {
+        Texture2D scenes;
+        float nextFault,trackingEnd;
+        int phase;
+        readonly System.Random playback=new();
+        internal void TapeFault(){
+            trackingEnd=Time.unscaledTime+.42f+(float)playback.NextDouble()*.57f;
+            phase=playback.Next(256);
+        }
+        void Tracking(Rect frame){
+            if(Event.current.type!=EventType.Repaint)return;
+            float t=Time.unscaledTime;
+            if(t>nextFault){
+                nextFault=t+3+(float)playback.NextDouble()*4;
+                if(playback.NextDouble()<.56)TapeFault();
+            }
+            if(t>=trackingEnd)return;
+            if(!scenes)scenes=Resources.Load<Texture2D>("ValleyTape/Tracking");
+            if(!scenes)return;
+            int tick=(int)(t*12);
+            var old=GUI.color;
+            for(int row=0;row<10;row++){
+                int seed=phase+row*23+tick/3;
+                int count=seed%4==0?5:1;
+                for(int col=0;col<count;col++){
+                    int cell=((seed+col*7)%3)*4+(tick+row+col)%4;
+                    float w=1f/count,u=col*w;
+                    float y=(seed%3==0?(row+3)%10:row)*.1f;
+                    GUI.color=new Color(1,1,1,.71f+(seed%4)*.07f);
+                    GUI.DrawTextureWithTexCoords(new Rect(frame.x+u*frame.width,frame.y+row*.1f*frame.height,
+                        frame.width*w+1,frame.height*.1f+1),scenes,
+                        new Rect((cell%4+u)/4,(2-cell/4+.9f-y)/3,w/4,.1f/3));
+                }
+            }
+            GUI.color=old;
+        }
+
+        void HitOverlay(Rect frame,Vector2 center){
+            float now=Time.unscaledTime;
+            if(player.ImpactUntil>now){
+                int level=player.ImpactLevel;
+                float scale=Mathf.Max(1,Mathf.Round(frame.height/600));
+                int length=level==1?6:level==2?12:15;
+                float width=scale*(level==1?2:4);
+                Color ink=level==3?new Color32(255,40,34,255):Color.white;
+                for(int pass=0;pass<2;pass++)
+                    for(int i=0;i<4;i++)
+                        for(int j=0;j<length;j++){
+                            float d=(6+j)*scale;
+                            float w=width+(pass==0?scale*2:0);
+                            Fill(new Rect(Mathf.Round(center.x+(i%2==0?-d:d)-w/2),
+                                Mathf.Round(center.y+(i<2?-d:d)-w/2),w,w),pass==0?Color.black:ink);
+                        }
+            }
+            if(player.KillUntil>now){
+                float h=Mathf.Clamp(frame.height*.059f,32,68);
+                var box=new Rect(frame.center.x-h*1.9f,frame.yMax-frame.height*.22f,h*3.8f,h);
+                Fill(box,new Color32(0,0,170,255));
+                boundaryText.fontSize=Mathf.RoundToInt(h*.58f);
+                boundaryText.normal.textColor=Color.white;
+                TapeOsd.Print(box,"적 사살",boundaryText);
+            }
+        }
+    }
+}

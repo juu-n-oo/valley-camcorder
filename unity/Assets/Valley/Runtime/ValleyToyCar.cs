@@ -195,7 +195,7 @@ namespace ValleyCamcorder
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
                 if(!incoming&&lastAttendant!=attendant){
-                    attendant.ToyContact(hit.point,aim,speed*energy,hit.collider);
+                    player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner);
                     lastAttendant=attendant;
                 }
                 retention=.28f;
@@ -219,7 +219,7 @@ namespace ValleyCamcorder
                 if(fixture.kind=="tank")
                 {
                     struckTanks??=new HashSet<ValleyFixture>();
-                    if(speed>2 && struckTanks.Add(fixture)){fixture.lastShooter=MatchOwner;fixture.ToyImpact(energy,hit.point,aim);}
+                    if(speed>2 && struckTanks.Add(fixture)){fixture.lastShooter=MatchOwner;fixture.playerImpact=!incoming&&!MatchOwner;fixture.ToyImpact(energy,hit.point,aim);}
                     retention=.52f;
                 }
                 else

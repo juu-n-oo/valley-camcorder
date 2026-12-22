@@ -85,7 +85,7 @@ namespace ValleyCamcorder
             run.StartCoroutine(run.Check());
         }
         IEnumerator Check(){
-            var run=Array.IndexOf(Environment.GetCommandLineArgs(),"--patrol-hour")>=0?Battle():Review();
+            var run=Environment.GetCommandLineArgs().Contains("--field-check")?FieldCheck():Environment.GetCommandLineArgs().Contains("--patrol-hour")?Battle():Review();
             while(true){
                 try{if(!run.MoveNext())break;}
                 catch(Exception e){Debug.LogException(e);UnityEditor.EditorApplication.Exit(1);yield break;}
@@ -168,6 +168,129 @@ namespace ValleyCamcorder
         }
 
         static void Test(bool ok,string test){if(!ok)throw new Exception(test);}
+        IEnumerator FieldCheck(){
+            yield return null;yield return null;
+            var player=FindAnyObjectByType<ValleyPlayer>();
+            var tape=FindAnyObjectByType<ValleyTape>();
+            void Note(string value)=>File.AppendAllText(Path.Combine(folder,"field.txt"),value+"\n");
+            void Shot(string name)=>ScreenCapture.CaptureScreenshot(Path.Combine(folder,name+".png"));
+            for(int k=0;k<8;k++)yield return null;
+            if(!Application.isBatchMode){
+                // Exercise a full signal interruption without waiting for a random event.
+                Time.captureDeltaTime=1f/15;
+                for(int frame=0;frame<45;frame++){
+                    if(frame==12||frame==19)tape.TapeFault();
+                    Shot("clip/title"+frame.ToString("D3"));yield return null;
+                }
+                Time.captureDeltaTime=0;
+            }
+            tape.TapeFault();Shot("menu");yield return null;yield return null;
+            player.animationTest=true;player.PlayTape(false);player.enabled=false;
+            for(int i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            player.animationTest=false;
+            var center=player.transform.position;
+            for(int k=0;k<22;k++){player.FleetTick(.51f);yield return null;}
+            Note($"bases {player.bases.Count} posts {player.stations.Count} bikes {player.fleet.Count}");
+            int failures=0;
+            foreach(var label in new[]{"A","B","C","D","E","SW HQ","NE HQ"}){
+                player.SelectPatrolBase(label);
+                player.Warp(player.bases[player.excluded],0);
+                Physics.SyncTransforms();
+                var count=new int[7];
+                for(int i=0;i<10;i++){
+                    if(!player.FindRival(i,out var at,out int id)){failures++;break;}
+                    count[id]++;
+                    var actor=player.Facilities.CreateAnimationDemo();
+                    actor.BeginPatrol(at,false,player.transform,1);
+                    actor.enabled=false;actor.originBase=id;player.rivals[i]=actor;
+                }
+                Note(label+" "+string.Join(",",count));
+                if(count[player.excluded]!=0||count.Max()>2||count.Count(x=>x>0)!=6)failures++;
+                player.ResetTraverse();yield return null;
+            }
+            player.Warp(player.bases[0],0);player.SelectPatrolBase("A");player.cycleShare=1;
+            player.valleyPopulation=10;player.BeginCrowd();player.Encounters(.02f);
+            var squad=player.rivals.Where(n=>n).ToArray();
+            foreach(var n in squad)n.enabled=false;
+            int riders=player.fleet.Count(b=>b&&b.Pilot);
+            Note($"squad {squad.Length} riders {riders}");
+            Test(riders>0,"rider");
+            player.Warp(center,180);
+            var subject=center+Vector3.back*4;
+            if(Physics.Raycast(subject+Vector3.up*2,Vector3.down,out var ground,5,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                subject=ground.point;
+            var npc=player.Facilities.CreateAnimationDemo();
+            var style=SchoolRules.Current.Draw(8917);
+            style.torso=0;style.pads=0;style.helmet=0;
+            npc.BeginPatrol(subject,false,player.transform,1,style);
+            npc.enabled=false;npc.ArmForMatch();
+            npc.Figure.rotation=Quaternion.identity;
+            npc.Dispatch(subject,0);
+            npc.originBase=1;
+            for(int k=0;k<8;k++)npc.AdvancePatrol(.02f);
+            player.view.transform.LookAt(npc.Position+Vector3.up*1.25f);
+            Note($"target state {npc.State}");
+            int step=0;
+            foreach(int power in new[]{1,4,4,4,4}){
+                step++;
+                int before=npc.Health;
+                player.ProjectileContact(npc,npc.Position+Vector3.up*1.65f,Vector3.back,power,null,true);
+                Test(player.ImpactLevel==(step==1?1:step<4?2:3),"marker strength");
+                Note($"hp {npc.Health} level {player.ImpactLevel} score {player.CombatScore}");
+                if(before>0)Shot("hit"+step);
+                yield return null;yield return null;
+            }
+            Test(player.CombatScore==player.pointsPerKill,"score");
+            npc.gameObject.SetActive(false);Destroy(npc.gameObject);
+            var bike=player.fleet.First(b=>b&&b.Pilot);
+            var rider=bike.Pilot;
+            var map=player.world.Map;
+            bool water=false;
+            for(int i=2;i<64&&!water;i++)for(int k=0;k<24;k++){
+                var p=center+Quaternion.Euler(0,k*15,0)*Vector3.forward*i;
+                p.y=map.WaterLevel(p)-1.1f;
+                if(!map.RiverAbove(p+Vector3.up*.7f)||!rider.FindBank(p,out var bank))continue;
+                bike.transform.position=p;bike.Body.position=p;rider.Figure.position=p;Physics.SyncTransforms();
+                Note($"bank {p} {bank}");
+                player.Warp(center+Vector3.forward*50,0);
+                water=rider.RecoverCycle(.02f,p);
+                for(int j=0;j<2400&&rider.tow;j++){
+                    if(j==40){
+                        cam=player.view;
+                        Snap(11,rider.Position+Vector3.up,new Vector3(3,1,3),54);
+                    }
+                    rider.AdvancePatrol(.02f);
+                    yield return new WaitForFixedUpdate();
+                }
+                if(water)Snap(12,rider.Position+Vector3.up,new Vector3(3,1,3),54);
+                Note($"recovery {water} tow {rider.tow!=null} remount {bike.Pilot!=null} final {rider.Position} bike {bike.Body.position}");
+                break;
+            }
+            Test(water&&!rider.tow&&!bike.Body.isKinematic,"bank recovery");
+            if(bike.Pilot){
+                int limit=Mathf.CeilToInt((ValleyCycleReference.MountDuration+.55f)/Time.fixedDeltaTime);
+                for(int i=0;i<limit;i++){
+                    yield return new WaitForFixedUpdate();
+                    rider.AdvancePatrol(.02f);
+                    if(bike.Ready)break;
+                }
+                Note($"mounted {bike.Ready} rideable {bike.CanRide} rider {bike.Pilot!=null} age {bike.MountAge}");
+                Test(bike.Ready&&bike.Pilot==rider,"remount completion");
+                for(int i=0;i<35;i++){
+                    yield return new WaitForFixedUpdate();
+                    rider.AdvancePatrol(Time.fixedDeltaTime);
+                }
+                Note($"after mount {bike.Body.position} wet {map.RiverAbove(bike.Body.position+Vector3.up*.14f)}");
+                Test(!map.RiverAbove(bike.Body.position+Vector3.up*.14f),"rollback into water");
+                Snap(13,rider.Position+Vector3.up,new Vector3(3,1,3),54);
+            }
+            player.Warp(rider.Position+Vector3.forward*5,0);
+            Test(!rider.ChooseRide(bike,rider.Position),"near threat");
+            Note("near threat skip");
+            Test(failures==0,"distribution "+failures);
+            Note("PASS");
+        }
+
         IEnumerator Battle(){
             yield return null;yield return null;
             var player=FindAnyObjectByType<ValleyPlayer>();

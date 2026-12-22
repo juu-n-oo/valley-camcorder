@@ -112,6 +112,16 @@ namespace ValleyCamcorder
         }
         void OnGUI(){
             if(!show||!player)return;
+            var saved=GUI.skin.font;
+            var matrix=GUI.matrix;
+            try{
+                TapeOsd.Jitter();
+                GUI.skin.font=Resources.Load<Font>("ValleyTape/Tape");
+                LabOverlay();
+            }finally{GUI.skin.font=saved;GUI.matrix=matrix;}
+        }
+        void LabOverlay(){
+            if(!show||!player)return;
             GUI.depth=-200;
             GUILayout.BeginArea(new Rect(12,70,475,430),GUI.skin.box);
             GUILayout.Label($"F7 Board   F8 Kit   F9 Nearest   F10 Range {modes[mode]}   Shift F9 Stop");

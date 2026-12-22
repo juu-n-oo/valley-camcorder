@@ -63,13 +63,15 @@ Shader "Hidden/Valley/Tape Signal"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 const float3 weights=float3(.299,.587,.114);
                 float2 uv=input.texcoord;
-                float frame=floor(_ValleyTapeSignal.x*29.97);
+                float frame=floor(_ValleyTapeSignal.w*29.97);
                 float2 tape=max(1,min(_BlitTexture_TexelSize.zw,float2(650,436)));
                 float2 viewUV=(uv-.5)/max(_ValleyTapeSignal.yz,.1)+.5;
                 float scanline=floor(viewUV.y*tape.y);
                 float jog=(Hash(float2(floor(scanline*.48),frame))-.5)*.40/tape.x;
                 float track=smoothstep(.999,1,Hash(float2(floor(scanline*.31),floor(frame*.15))));
-                float2 p=uv+float2(jog+track*.0025,0)+ValleyHeatHaze(uv,viewUV);
+                float loss=smoothstep(.94,.995,Hash(float2(floor(frame/5),13)));
+                float slip=loss*(Hash(float2(floor(scanline/9),frame))-.5)*.014;
+                float2 p=uv+float2(jog+track*.0025+slip,loss*.001*sin(frame))+ValleyHeatHaze(uv,viewUV);
                 float2 dx=float2(1/tape.x,0),dy=float2(0,.83/tape.y);
                 float3 middle=SampleSignal(p);
                 float3 left=SampleSignal(p-dx*1.24),right=SampleSignal(p+dx*1.24);

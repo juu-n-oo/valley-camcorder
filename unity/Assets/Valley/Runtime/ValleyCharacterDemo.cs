@@ -454,7 +454,7 @@ namespace ValleyCamcorder
                 audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;
             int stride=(2+joints.Length)*PoseWidth;
-            float move=Mathf.Clamp01(speed/1.18f);
+            float move=tow?1:Mathf.Clamp01(speed/1.18f);
             // Frames 93 and 111 are successive contacts of the same foot.
             float phase=((look?.seed??GetEntityId().GetHashCode())&255)/256f;
             var breath=ValleyGait.At(3,Time.time/(3.7f+.85f*phase)+phase);

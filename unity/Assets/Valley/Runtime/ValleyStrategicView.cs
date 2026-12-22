@@ -403,6 +403,7 @@ namespace ValleyCamcorder
             float yaw=eyeRotation.eulerAngles.y;
             if(player.Health<=0)player.RespawnAt(selected.ground,yaw,0);
             else player.Warp(selected.ground,yaw,0);
+            player.SelectPatrolBase(selected.label);
             player.CombatBoundary.Reset();
             strategic.enabled=false;
             RestoreListenerAndFog();
@@ -428,17 +429,22 @@ namespace ValleyCamcorder
         {
             style.fontSize=Mathf.RoundToInt(size);
             style.normal.textColor=color;
-            GUI.Label(rect,value,style);
+            TapeOsd.Print(rect,value,style);
         }
 
-        void OnGUI()
+        void OnGUI(){
+            var matrix=GUI.matrix;
+            try{TapeOsd.Jitter();MapOverlay();if(Active)TapeOsd.Dropouts();}
+            finally{GUI.matrix=matrix;}
+        }
+        void MapOverlay()
         {
             bool play=RunningSession&&!Active&&!player.Paused&&player.Health>0&&player.view.enabled;
             if(!play&&stage is not (Stage.Selecting or Stage.Countdown))return;
             if(caption==null)
             {
-                korean=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"},24);
-                caption=new GUIStyle{alignment=TextAnchor.MiddleCenter,font=korean,fontStyle=FontStyle.Bold};
+                korean=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,24);
+                caption=new GUIStyle{alignment=TextAnchor.MiddleCenter,font=korean};
                 digits=new GUIStyle{alignment=TextAnchor.MiddleCenter,font=Resources.Load<Font>("ValleyTape/Tape")};
             }
             float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);

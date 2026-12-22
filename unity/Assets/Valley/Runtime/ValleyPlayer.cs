@@ -101,6 +101,7 @@ namespace ValleyCamcorder
             world.gameObject.AddComponent<ValleySummerAmbience>().Bind(this);
             var spawn=world.Map.spawn;
             Warp(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);
+            SelectPatrolBase(null);
             var launchArguments=System.Environment.GetCommandLineArgs();
             animationTest|=System.Array.IndexOf(launchArguments,"--valley-animation-test")>=0;
             if(System.Array.IndexOf(launchArguments,"--valley-smoke")>=0) PlaybackStarted=true;
