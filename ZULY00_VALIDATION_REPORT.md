@@ -753,3 +753,13 @@ Unity review runs under revision35/real41
 - motion85 recreated 12 loadouts with zero reported faults. Seated height samples were 1.16 and 1.66 m. Reviewed mount and exit checks.
 - field86 passed. Reviewed rider firing, first-person weapon service and grip return. Checked object breakage, bike destruction and melee damage.
 - Controlled review scenes only. Stationary mounted checks cannot establish hand contact through every turn or weapon animation. Full-map squad positioning, upper windows, individual door cover choices and all seating transitions still need live observation. Visual approval pending.
+
+## Hwayang map combat verification
+
+The --field-check --live-map review starts playback on HwayangValley and advances production patrol, equipment and bicycle logic on real terrain at a 20 ms fixed step. The editor harness seeds roles, ammo, camera positions and encounters. The --positions-only option isolates car and upper window checks.
+
+- In live6 all three mounted NPC firearms fired and completed refill cycles. The rider begins each drill with one round. Player slots 1, 2, 3 and 5 each fired once, finished at 6, 5, 20 and 1 rounds and stayed mounted. Rechecked the first-person wrist gap after keeping the corresponding view arm visible and hiding the matching body arm. Slot 5 now releases the right handle during service. NPC slot 5 is an on-foot action.
+- In live6 the high-ground member fired three times while two others moved closer and fired four times each. Reviewed the split from the ridge. This does not measure spontaneous squad frequency.
+- In live8 the opened EF Sonata panel intercepted the simulated player-to-lower-torso ray on 131 of 131 fully open steps. Starex intercepted 111 of 131. Both defenders fired. Checked the incoming direction because door meshes are one-sided. The tests concern sampled lines, not invulnerability.
+- In live8 six seeded upper window positions broke the glass. Five fired twice and one with obstructed sight left the post. The drill starts inside the rooms and does not establish that every route upstairs succeeds. Room cameras were obstructed in four shots. Two clear room views are in the video.
+- Captures in _work/revision35/real41 include Mounted-NPC, Mounted-POV and Cover-and-Squad. They combine separate scripted takes with no recorded audio.

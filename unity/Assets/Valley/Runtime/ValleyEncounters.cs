@@ -369,6 +369,8 @@ namespace ValleyCamcorder
                     continue;
                 }
                 if(distance<4||squadSlot%2==0||coverUntil>Time.time)continue;
+                // An open slider or a hinge behind the actor leaves the shooter exposed.
+                if(Mathf.Abs(door.swing)<1||Vector3.Dot(door.transform.position-at,Vector3.ProjectOnPlane(visitor.position-at,Vector3.up).normalized)<-.2f)continue;
                 if(!door.IsLocked){
                     foreach(var panel in door.GetComponentsInChildren<ValleyFixture>())
                         if(panel.kind=="carLock"&&panel.window&&!panel.window.Broken)panel.window.Break(panel.window.Contact);
@@ -389,14 +391,46 @@ namespace ValleyCamcorder
                     }
                     if(!latch.Use())continue;
                 }
-                var behind=edge+Vector3.ProjectOnPlane(edge-visitor.position,Vector3.up).normalized*.83f;
+                // Stand outside the sill. The surface point on the closed panel can be inside the body once it opens.
+                var outward=Vector3.ProjectOnPlane(at-edge,Vector3.up).normalized;
+                var away=Vector3.ProjectOnPlane(edge-visitor.position,Vector3.up).normalized;
+                var behind=edge+outward*.54f+Vector3.ProjectOnPlane(away,outward)*.62f;
                 behind.y=at.y;
                 if(!GroundBelow(behind+Vector3.up*.4f,1,out var ground)||ground.normal.y<.72f||!door.Use())continue;
-                workingLatchUntil=0;coverPoint=ground.point;coverDoor=door;coverUntil=Time.time+3.4f;doorDelay=Time.time+9;return;
+                workingLatchUntil=exposedSince=checkPanel=0;coverPoint=ground.point;coverDoor=door;coverUntil=Time.time+3.4f;doorDelay=Time.time+9;return;
+            }
+        }
+        float checkPanel,exposedSince;
+        void FollowPanel(Vector3 at){
+            if(!coverDoor.EntryClear||Time.time<checkPanel)return;
+            checkPanel=Time.time+.42f;
+            var target=guide.GameCentre;
+            if(coverDoor.Intercepts(at,target)){coverPoint=at;exposedSince=0;return;}
+            if(exposedSince<=0)exposedSince=Time.time;
+            else if(Time.time-exposedSince>1.3f){coverUntil=0;exposedSince=0;return;}
+            var away=Vector3.ProjectOnPlane(at-target,Vector3.up).normalized;
+            var across=Vector3.Cross(Vector3.up,away);
+            float best=float.PositiveInfinity;
+            // Sample both edges after the hinge finishes moving. Stay on dry, walkable ground.
+            for(int k=-5;k<=5;k++)
+            for(int j=0;j<=3;j++){
+                var offset=across*(k*.16f)+away*(j*.23f);
+                var p=at+offset;
+                if(offset.sqrMagnitude>=best)continue;
+                if(!GroundBelow(p+Vector3.up*.42f,.85f,out var h)||h.normal.y<.8f||guide.world.Map.RiverAbove(h.point))continue;
+                p=h.point;
+                if(!coverDoor.Intercepts(p,target))continue;
+                // Prefer a little clearance inside the silhouette over grazing its outside edge.
+                float cost=offset.sqrMagnitude;
+                if(!coverDoor.Intercepts(p+across*.10f,target)||!coverDoor.Intercepts(p-across*.10f,target))cost+=1;
+                if(cost>=best)continue;
+                if(Physics.CheckCapsule(h.point+Vector3.up*.32f,h.point+Vector3.up*1.29f,.21f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                best=cost;coverPoint=h.point;
             }
         }
         internal ValleyFixture ActiveCover=>coverDoor;
-        internal bool UsingCover=>coverDoor&&coverDoor.opened&&Time.time<coverUntil&&DistanceXZ(body.position,coverPoint)<.8f;
+        internal bool UsingCover=>coverDoor&&coverDoor.opened&&Time.time<coverUntil&&DistanceXZ(body.position,coverPoint)<.8f
+            &&(coverDoor.kind!="carDoor"||coverDoor.EntryClear&&coverDoor.Intercepts(body.position,guide.GameCentre));
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
@@ -774,7 +808,18 @@ namespace ValleyCamcorder
                 memory>0?MatchState.Chase:MatchState.Search;
             if(overwatch&&visible&&remaining>0&&DistanceXZ(at,perch)<1.6f&&Mathf.Abs(at.y-perch.y)<1.4f)State=MatchState.Attack;
             if(targetTank){State=MatchState.Attack;seek=Vector3.ProjectOnPlane(aimPoint-at,Vector3.up);}
-            if(covering&&State!=MatchState.Refill&&!targetTank&&DistanceXZ(coverPoint,at)>.55f)State=MatchState.Chase;
+            if(covering&&!targetTank){
+                bool panel=coverDoor.kind=="carDoor"&&coverDoor.EntryClear;
+                if(panel)FollowPanel(at);
+                float gap=DistanceXZ(at,coverPoint);
+                if(gap<(panel?.032f:.68f)){
+                    patrolVelocity=Vector3.MoveTowards(patrolVelocity,Vector3.zero,dt*18);
+                    if(seek.sqrMagnitude>.001f)body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(seek),dt*310);
+                    if(State!=MatchState.Refill)State=visible?MatchState.Attack:MatchState.Search;
+                    return Vector3.zero;
+                }
+                if(State!=MatchState.Refill)State=MatchState.Chase;
+            }
             if((patrolBike||!targetTank&&!overwatch&&(firstStep>=0||Mathf.Abs(delta.y)>1.35f))&&State==MatchState.Attack)State=MatchState.Chase;
             if(patrolCase&&patrolCase.Servicing&&visible&&!Swimming&&!patrolBike&&seek.sqrMagnitude>49)
                 return Vector3.zero;
@@ -791,17 +836,21 @@ namespace ValleyCamcorder
                     return Vector3.zero;
                 seek=Vector3.ProjectOnPlane(objective-at,Vector3.up);
             }
-            if(!arena&&firstStep<0&&CycleMove(dt,at,visible?delta:seek,visible,out var ride))return ride;
-            if(!arena&&FloorMove(at,overwatch?perch:lastSeen,out var stair))return stair;
+            if(!arena&&!covering&&firstStep<0&&CycleMove(dt,at,visible?delta:seek,visible,out var ride))return ride;
+            if(!arena&&!covering&&FloorMove(at,overwatch?perch:lastSeen,out var stair))return stair;
             if(seek.magnitude<.45f)return Vector3.zero;
-            if(covering&&DistanceXZ(at,coverPoint)<.55f)return Vector3.zero;
-            var goal=overwatch?perch:covering?coverPoint:memory>0?lastSeen+(visible?flank:Vector3.zero):wander;
+            if(covering&&coverDoor.kind=="carDoor"&&coverDoor.EntryClear){
+                var offset=Vector3.ProjectOnPlane(coverPoint-at,Vector3.up);
+                if(offset.sqrMagnitude<1.6f&&ClearStep(at,offset.normalized,.06f,out _))
+                    return Vector3.ClampMagnitude(offset*9,1.28f);
+            }
+            var goal=covering?coverPoint:overwatch?perch:memory>0?lastSeen+(visible?flank:Vector3.zero):wander;
             if(!arena&&!covering&&TryHurdle(at,goal,dt))return Vector3.zero;
             // Waypoints describe the next bend. Use the remaining chase distance for pace.
             float range=arena?seek.magnitude:Mathf.Max(seek.magnitude,delta.magnitude);
             float pursuit=arena?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,range+Mathf.Min(4,stale*2))):
                 Mathf.Lerp(3.25f,4.95f,Mathf.InverseLerp(6,17,range));
-            var heading=Route(at,goal,dt);
+            var heading=covering?Vector3.ProjectOnPlane(goal-at,Vector3.up).normalized:Route(at,goal,dt);
             if(!arena){
                 Vector3 separation=Vector3.zero;
                 foreach(var mate in guide.rivals){

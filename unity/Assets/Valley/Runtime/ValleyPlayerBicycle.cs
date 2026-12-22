@@ -117,7 +117,7 @@ namespace ValleyCamcorder
         bool NearBicycle()=>nearbyBicycle&&Vector3.Distance(transform.position,nearbyBicycle.transform.position)<1.8f
             &&Mathf.Abs(transform.position.y-nearbyBicycle.transform.position.y)<.8f;
         internal bool CycleWeapon=>Bicycle&&Equipment!=null&&Equipment.Visible;
-        internal bool CycleService=>CycleWeapon&&Equipment.Action.Length>0&&!Equipment.FlagSelected;
+        internal bool CycleService=>CycleWeapon&&(Equipment.FlagSelected?Equipment.Action==nameof(ValleyFlagCase.Stage.Reload):Equipment.Action.Length>0);
         void BicyclePrompt()
         {
             if(!Bicycle&&!BicycleFall&&NearBicycle()&&!Swimming)Prompt="F  MOUNT CHILD BICYCLE";

@@ -890,7 +890,7 @@ namespace ValleyCamcorder
                     BicycleRightThumbError=bike.SirenPressure>.98f?Vector3.Distance(hand.Pad(4),bike.Steered(new Vector3(-.218f,1.060f,.298f))):0;
                 }
             }
-            HideViewArms();
+            if(!combat||rider.GetComponent<ValleyYunmi>()?.ThirdPerson==true)HideViewArms();
         }
         internal void HideOnFall(){
             HideCycleHands();HideForThirdPerson();HideViewArms();

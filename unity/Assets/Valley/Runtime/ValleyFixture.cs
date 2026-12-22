@@ -25,6 +25,14 @@ namespace ValleyCamcorder
         bool pushed;
         Rigidbody body;
         Collider[] hitboxes;
+        internal bool Intercepts(Vector3 feet,Vector3 target){
+            var from=feet+Vector3.up*.79f;
+            var line=target-from;
+            var ray=new Ray(target,-line);
+            foreach(var box in hitboxes)
+                if(box&&box.enabled&&!box.isTrigger&&box.Raycast(ray,out _,line.magnitude))return true;
+            return false;
+        }
         GameObject flame, spark, stream;
         AudioSource water;
         internal ValleyMapInteractions effects;

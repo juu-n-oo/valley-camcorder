@@ -690,7 +690,8 @@ namespace ValleyCamcorder
      if(waving)hand.ActingPose("wave",1,dt);
     }
     string arm=left?"arm_left":"arm_right",sleeve=left?"sleeve_left":"sleeve_right";
-    parts[arm].gameObject.SetActive(full||bike||!contact||casePose);parts[sleeve].gameObject.SetActive(full||bike||!contact||casePose);
+    bool bodyArm=full||handlebar||!contact||(!bike&&casePose);
+    parts[arm].gameObject.SetActive(bodyArm);parts[sleeve].gameObject.SetActive(bodyArm);
     MaxSegmentError=Mathf.Max(MaxSegmentError,Mathf.Abs(Vector3.Distance(h,knee)-s.thigh),Mathf.Abs(Vector3.Distance(knee,ankle)-s.shin),
      Mathf.Abs(Vector3.Distance(shoulder,elbow)-s.upperArm),Mathf.Abs(Vector3.Distance(elbow,wrist)-s.forearm));
    }
@@ -718,7 +719,7 @@ namespace ValleyCamcorder
    }
    if(full)UpdateSideHair(sideHair,bones,transform,controller,sideHairHits,player.interactionMask,dt);
    parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
-   if(full||player.HandsFreeInWater||player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
+   if(full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
   }
   static readonly string[] MirrorParts={"head","ponytail","arm_left","arm_right","sleeve_left","sleeve_right"};
   internal int ShowMirrorParts()

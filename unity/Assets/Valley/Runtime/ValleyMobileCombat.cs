@@ -269,7 +269,25 @@ namespace ValleyCamcorder
         void ClearPane(){
             if(!Physics.Linecast(body.position+Vector3.up*1.25f,guide.GameCentre,out var hit))return;
             var pane=hit.collider.GetComponentInParent<ValleyFixture>();
-            if(pane&&pane.kind=="glass"&&hit.distance<4)pane.Break(hit.point);
+            if(!pane||pane.kind!="glass"||hit.distance>=4)return;
+            pane.Break(hit.point);
+            // A low target can disappear behind the sill after the glass goes.
+            // Reposition on the same floor, never blindly advance out of the opening.
+            if(CanSee(guide.GameCentre))return;
+            var at=body.position;
+            var toward=Vector3.ProjectOnPlane(visitor.position-at,Vector3.up).normalized;
+            var across=Vector3.Cross(Vector3.up,toward);
+            for(int i=1;i<=3;i++)
+            for(int j=-1;j<=1;j++){
+                var step=toward*(i*.21f)+across*(j*.36f);
+                if(!GroundBelow(at+step+Vector3.up*.25f,.45f,out var floor)||floor.normal.y<.85f||
+                    !Passage(at,step.normalized,step.magnitude))continue;
+                if(Physics.Linecast(floor.point+Vector3.up*1.24f,guide.GameCentre,out var other,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    &&other.collider.GetComponentInParent<ValleyPlayer>()!=guide)continue;
+                perch=floor.point;path.Clear();return;
+            }
+            // Seek a clearer position if this window faces another obstacle.
+            postUntil=Time.time;
         }
         void ShieldPose(){
             matchProp.gameObject.SetActive(false);
