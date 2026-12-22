@@ -191,6 +191,7 @@ namespace ValleyCamcorder
                 jaws[i]=Part("Jaw",c,Vector3.zero,steel);
                 scraps[i]=Part("Remnant",prop,new(-.143f,y+.007f,-.476f),steel);
             }
+            LineCase();
             payload=MakePayload(prop);
             var tetherNode=new GameObject("Decorative lanyard");
             tetherNode.transform.SetParent(connector,false);
@@ -199,6 +200,7 @@ namespace ValleyCamcorder
             lanyard.positionCount=12;lanyard.widthMultiplier=.007f;
             lanyard.numCornerVertices=3;lanyard.numCapVertices=3;
             lanyard.sharedMaterial=white;
+            PoseCord(0);
             audioSource=gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake=false;
             open=Clips("open",5);close=Clips("close",5);
@@ -281,6 +283,43 @@ namespace ValleyCamcorder
             return node;
         }
 
+        void PoseCord(float plugTravel){
+            connector.localPosition=Vector3.Lerp(new(-.103f,.016f+.009f*Mathf.Sin(Time.time*10),.063f),
+                new(0,.139f,-.033f),plugTravel)+Vector3.up*(.102f*Mathf.Sin(plugTravel*Mathf.PI));
+            var tether=prop.TransformPoint(new(-.024f,.10f,.008f));
+            var end=connector.InverseTransformPoint(tether);
+            for(int i=0;i<lanyard.positionCount;i++)
+            {
+                float t=i/(float)(lanyard.positionCount-1);
+                lanyard.SetPosition(i,Vector3.Lerp(Vector3.up*.017f,end,t)+
+                    new Vector3(-.125f,.088f*plugTravel-.041f,.09f+.007f*Mathf.Sin(Time.time*7))*Mathf.Sin(t*Mathf.PI));
+            }
+        }
+
+        // Reuse the rounded moulding for the inset panels. The rear side
+        // cut-outs stay open and the cap liner follows the detachable lid.
+        void LineCase(){
+            void Panel(Transform frame,string label,Vector3 centre,Vector3 size,Material surface){
+                var part=Part("GripPlate",frame,centre,surface);
+                part.name=label;
+                var b=part.GetComponent<MeshFilter>().sharedMesh.bounds.size;
+                part.localScale=new(size.x/b.x,size.y/b.y,size.z/b.z);
+            }
+            Panel(prop,"Recessed end",new(0,0,-.495f),new(.153f,.142f,.009f),dark);
+            var seat=Part("Stripe",prop,new(0,0,-.485f),steel,Quaternion.Euler(90,0,0));
+            seat.localScale=new(1.24f,1,1.24f);
+            Part("Stripe",prop,new(0,0,-.48f),dark,Quaternion.Euler(90,0,0));
+            Panel(lid,"Cap inset",new(0,0,.108f),new(.166f,.154f,.008f),dark);
+            foreach(int side in new[]{-1,1}){
+                Panel(prop,"Lining",new(0,.070f*side,0),new(.154f,.005f,1.012f),dark);
+                Panel(prop,"Side liner",new(.075f*side,0,.086f),new(.005f,.139f,.838f),dark);
+                Panel(prop,"Moulded rib",new(.071f*side,0,.09f),new(.006f,.012f,.823f),blue);
+                Panel(prop,"Lower rail",new(.039f*side,-.057f,.025f),new(.013f,.023f,.942f),steel);
+                Panel(prop,"Inner rim",new(.072f*side,0,.498f),new(.009f,.136f,.013f),steel);
+                Panel(prop,"Inner rim",new(0,.066f*side,.498f),new(.149f,.008f,.013f),steel);
+            }
+        }
+
         Transform MakePayload(Transform parent)
         {
             var root=new GameObject("Fictional rocket").transform;
@@ -289,6 +328,11 @@ namespace ValleyCamcorder
             Part("Capsule",root,Vector3.zero,white,along);
             Part("Nose",root,new(0,0,.447f),red,along);
             Part("Tail",root,new(0,0,-.348f),dark,along);
+            Part("Stripe",root,new(0,0,.342f),steel,along).localScale=new(1.08f,1.6f,1.08f);
+            Part("Stripe",root,new(0,0,.32f),dark,along);
+            Part("Stripe",root,new(0,0,-.332f),red,along);
+            Part("Tail",root,new(0,0,-.355f),steel,along).localScale=new(.82f,.65f,.82f);
+            Part("Tail",root,new(0,0,-.361f),dark,along).localScale=new(.58f,.38f,.58f);
             foreach(int sign in new[]{-1,1}){
                 Part("Stripe",root,new(0,0,.16f*sign),sign>0?red:dark,along);
                 Part("Trim",root,Vector3.zero,sign>0?red:dark,Quaternion.Euler(0,sign<0?180:0,0));
@@ -448,16 +492,7 @@ namespace ValleyCamcorder
             float plugTravel=ignition?1:0;
             if(State==Stage.Equipping)plugTravel=ValleyGait.CarryLowering(Mathf.InverseLerp(1.36f,1.50f,time));
             if(State==Stage.Unequip&&ignition)plugTravel=1-ValleyGait.CarryLowering(Mathf.InverseLerp(.08f,.23f,time));
-            connector.localPosition=Vector3.Lerp(new(-.103f,.016f+.009f*Mathf.Sin(Time.time*10),.063f),
-                new(0,.139f,-.033f),plugTravel)+Vector3.up*(.102f*Mathf.Sin(plugTravel*Mathf.PI));
-            var tether=prop.TransformPoint(new(-.024f,.10f,.008f));
-            var end=connector.InverseTransformPoint(tether);
-            for(int i=0;i<lanyard.positionCount;i++)
-            {
-                float t=i/(float)(lanyard.positionCount-1);
-                lanyard.SetPosition(i,Vector3.Lerp(Vector3.up*.017f,end,t)+
-                    new Vector3(-.125f,.088f*plugTravel-.041f,.09f+.007f*Mathf.Sin(Time.time*7))*Mathf.Sin(t*Mathf.PI));
-            }
+            PoseCord(plugTravel);
             var gold=new Color(.92f,.44f,.065f);
             light.color=gold*(ignition?1:.51f);
             light.EnableKeyword("_EMISSION");
