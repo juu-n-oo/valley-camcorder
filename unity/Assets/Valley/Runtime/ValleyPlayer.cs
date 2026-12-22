@@ -415,6 +415,7 @@ namespace ValleyCamcorder
             if(input.interact && gesture==Gesture.Idle && !Swimming)
             {
                 if(seated) Stand();
+                else if(registrationTarget&&registrationTarget.Register(this))Prompt="NAZIN KANG";
                 else if(focus && focus.CanUse)
                 {
                     task=focus; moment=0; used=releaseUse=false; gesture=Gesture.Use;

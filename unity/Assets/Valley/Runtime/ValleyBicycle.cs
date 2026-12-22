@@ -104,6 +104,24 @@ namespace ValleyCamcorder
         internal static ValleyBicycle Template;
         internal ValleyCharacterDemo Pilot,Claim;
         internal ValleyPlayer Lifter;
+        // Claim coordinates a short approach or lift. Ownership survives dismounts.
+        internal Vector3 FrameCentre=>transform.TransformPoint(0,.38f,0);
+        Component registeredOwner;
+        internal Component Owner {
+            get {
+                if(!registeredOwner || !CanRide ||
+                    (registeredOwner is ValleyCharacterDemo npc && npc.Health<=0))
+                    registeredOwner=null;
+                return registeredOwner;
+            }
+        }
+        internal bool AvailableTo(Component actor)=>actor&&CanRide&&!Occupied&&
+            (!Claim||Claim==actor||(actor is ValleyPlayer&&!Body.isKinematic));
+        internal bool Register(Component actor){
+            if(!AvailableTo(actor)||Owner==actor)return false;
+            registeredOwner=actor;
+            return true;
+        }
         internal bool Occupied=>Rider||Pilot||Lifter;
         bool heldForBoarding;
         internal void HoldForBoarding(){
@@ -195,7 +213,8 @@ namespace ValleyCamcorder
         public bool CanRide => attached[0]&&attached[1]&&Part("frame").Health>0;
         public bool Mount(ValleyPlayer player)
         {
-            if(Occupied||Claim||!CanRide)return false;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;var origin=transform.InverseTransformPoint(player.transform.position);MountOrigin=new Vector3(origin.x,origin.y,-origin.z);Rider=player;MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;Motion=new(CrankAngle*Mathf.Deg2Rad);
+            if(!AvailableTo(player))return false;
+            Claim=null;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;var origin=transform.InverseTransformPoint(player.transform.position);MountOrigin=new Vector3(origin.x,origin.y,-origin.z);Rider=player;MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;Motion=new(CrankAngle*Mathf.Deg2Rad);
             Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
             visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;

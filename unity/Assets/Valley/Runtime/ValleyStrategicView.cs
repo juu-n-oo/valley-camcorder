@@ -680,6 +680,22 @@ namespace ValleyCamcorder
             }
             float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);
             var camera=play?player.view:strategic;
+            if(play)foreach(var bike in player.fleet){
+                if(!bike||bike.Occupied||!bike.Owner)continue;
+                var anchor=bike.FrameCentre;
+                var screen=camera.WorldToScreenPoint(anchor);
+                if(screen.z<camera.nearClipPlane||screen.x<0||screen.x>Screen.width||
+                   screen.y<0||screen.y>Screen.height||Vector3.Distance(camera.transform.position,anchor)>18)continue;
+                if(Physics.Linecast(camera.transform.position,anchor,out var obstruction,player.interactionMask,
+                    QueryTriggerInteraction.Ignore)&&obstruction.collider.GetComponentInParent<ValleyBicycle>()!=bike)continue;
+                string ownerName=bike.Owner is ValleyPlayer?"NAZIN KANG":bike.Owner.name.ToUpperInvariant();
+                float width=Mathf.Max(150,ownerName.Length*13+20)*scale;
+                float lift=Mathf.Clamp(430/screen.z,38,155)*scale;
+                var tag=new Rect(Mathf.Clamp(screen.x-width*.5f,0,Screen.width-width),
+                    Mathf.Max(0,Screen.height-screen.y-lift),width,26*scale);
+                Panel(tag,ValleyOsd.Blue,Color.white);
+                Print(tag,digits,15*scale,Color.white,ownerName);
+            }
             if(play)foreach(var n in player.rivals){
                 if(!n||!n.HQWarning.Active)continue;
                 var p=camera.WorldToScreenPoint(n.Position+Vector3.up*2.2f);

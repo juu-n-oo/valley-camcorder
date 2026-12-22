@@ -129,9 +129,9 @@ namespace ValleyCamcorder
                     return BoardCycle();
                 }
                 if(!originalCycle)originalCycle=FindAnyObjectByType<ValleyBicycle>();
-                nearbyBicycle=originalCycle&&!originalCycle.Occupied&&!originalCycle.Claim&&originalCycle.gameObject.activeInHierarchy?originalCycle:null;
+                nearbyBicycle=originalCycle&&originalCycle.AvailableTo(this)&&originalCycle.gameObject.activeInHierarchy?originalCycle:null;
                 float best=nearbyBicycle?(nearbyBicycle.transform.position-transform.position).sqrMagnitude:float.MaxValue;
-                foreach(var bike in fleet)if(bike&&!bike.Occupied&&!bike.Claim){
+                foreach(var bike in fleet)if(bike&&bike.AvailableTo(this)){
                     float gap=(bike.transform.position-transform.position).sqrMagnitude;
                     if(gap<best){best=gap;nearbyBicycle=bike;}
                 }
@@ -207,9 +207,34 @@ namespace ValleyCamcorder
             &&Mathf.Abs(transform.position.y-nearbyBicycle.transform.position.y)<.8f;
         internal bool CycleWeapon=>Bicycle&&Equipment!=null&&Equipment.Visible;
         internal bool CycleService=>CycleWeapon&&(Equipment.FlagSelected?Equipment.Action==nameof(ValleyFlagCase.Stage.Reload):Equipment.Action.Length>0);
+        ValleyBicycle registrationTarget;
+        ValleyBicycle AimedCycle(){
+            if(Bicycle||BicycleFall||Swimming||held||seated||Incapacitated||Health<=0||
+               gesture!=Gesture.Idle||Equipment.Busy||Resupply.Active)return null;
+            var eye=view.transform;
+            if(Physics.SphereCast(eye.position,.11f,eye.forward,out var hit,2.4f,
+                interactionMask,QueryTriggerInteraction.Ignore)){
+                var bike=hit.collider.GetComponentInParent<ValleyBicycle>();
+                if(bike)return bike.AvailableTo(this)&&bike.Owner!=this&&
+                    Vector3.Distance(transform.position,bike.transform.position)<2.6f?bike:null;
+            }
+            // The frame is hollow. Accept a sight line through the middle of its tubes.
+            if(!nearbyBicycle||nearbyBicycle.Owner==this||!nearbyBicycle.AvailableTo(this))return null;
+            var centre=nearbyBicycle.FrameCentre;
+            var offset=centre-eye.position;
+            if(offset.sqrMagnitude>2.4f*2.4f||Vector3.Dot(offset,eye.forward)<=0||
+               Vector3.Cross(offset,eye.forward).sqrMagnitude>.28f*.28f)return null;
+            if(Physics.Linecast(eye.position,centre,out var wall,interactionMask,QueryTriggerInteraction.Ignore)
+                &&wall.collider.GetComponentInParent<ValleyBicycle>()!=nearbyBicycle)return null;
+            return nearbyBicycle;
+        }
         void BicyclePrompt()
         {
-            if(!Bicycle&&!BicycleFall&&NearBicycle()&&!Swimming)Prompt="F  MOUNT CHILD BICYCLE";
+            registrationTarget=AimedCycle();
+            if(registrationTarget){
+                nearbyBicycle=registrationTarget;
+                Prompt=(registrationTarget.Owner?"E  TAKE OWNERSHIP":"E  CLAIM")+(NearBicycle()?"    F  MOUNT":"");
+            }else if(!Bicycle&&!BicycleFall&&NearBicycle()&&!Swimming)Prompt="F  MOUNT CHILD BICYCLE";
         }
         bool TryBicycleDismount()
         {

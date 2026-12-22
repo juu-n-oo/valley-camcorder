@@ -106,11 +106,10 @@ namespace ValleyCamcorder
                 if(issue.countdown<0){
                     var bike=issue.bike;
                     if(bike&&bike.CanRide){
-                        if(bike.Occupied||bike.Claim){issue.unattended=0;continue;}
+                        if(bike.Occupied||bike.Owner||bike.Body.isKinematic){issue.unattended=0;continue;}
                         if(Paused||(issue.unattended+=dt)<120)continue;
                         var at=bike.Part("frame").transform.position;
                         bike.Part("frame").Hit(9999,at,Vector3.up*4);
-                        Facilities.FlagCaseBlast(at,3,55,5);
                     }
                     issue.countdown=ReplacementDelay;
                     continue;
@@ -543,6 +542,15 @@ namespace ValleyCamcorder
             rideDelay=6;dismounts++;
             if(matchProp)matchProp.gameObject.SetActive(true);
         }
+        ValleyBicycle parked;
+        void ParkCycle(ValleyBicycle bike){
+            ReleaseBike();
+            if(blockedRide<=2.6f&&!Swimming&&!bike.NeedsService){
+                bike.Register(this);
+                parked=bike;
+            }
+            BeginRegrip();blockedRide=0;
+        }
         bool CycleMove(float dt,Vector3 at,Vector3 delta,bool visible,out Vector3 speed){
             speed=Vector3.zero;
             rideDelay-=dt;
@@ -554,7 +562,7 @@ namespace ValleyCamcorder
                     bike.Input(0,0,true,true,false,false);
                     if(bike.DismountAge>=ValleyCycleReference.DismountDuration){
                         body.position=landingPoint;
-                        ReleaseBike();BeginRegrip();blockedRide=0;
+                        ParkCycle(bike);
                     }
                     return true;
                 }
@@ -578,20 +586,30 @@ namespace ValleyCamcorder
                 RideLane(dt,bike,forward,delta,visible);
                 return true;
             }
-            if(intent&&(!intent.CanRide||intent.Occupied||intent.Claim!=this||delta.magnitude<16||Swimming))ReleaseBike();
+            if(parked&&!parked.CanRide)parked=null;
+            if(intent&&(!intent.AvailableTo(this)||intent.Claim!=this||delta.magnitude<16||Swimming))ReleaseBike();
             if(!intent&&!shield&&!overwatch&&rideDelay<=0&&!Swimming&&delta.magnitude>24){
                 rideDelay=1;
                 float best=14*14;
-                foreach(var candidate in guide.fleet){
-                    if(!candidate||candidate.Claim||candidate.Occupied||!candidate.CanRide||candidate.NeedsService)continue;
+                if(parked){
+                    // Return after a local search, but avoid crossing the map for a bike.
+                    if(parked.AvailableTo(this)&&!parked.NeedsService&&
+                       DistanceXZ(at,parked.transform.position)<65)intent=parked;
+                }
+                if(!intent)foreach(var candidate in guide.fleet){
+                    if(!candidate||!candidate.AvailableTo(this)||candidate.NeedsService)continue;
                     float d=(candidate.transform.position-at).sqrMagnitude;
                     if(d<best){best=d;intent=candidate;}
                 }
-                if(intent){intent.Claim=this;rideDelay=5;}
+                if(intent){
+                    intent.Claim=this;
+                    rideDelay=intent==parked?12+DistanceXZ(at,intent.transform.position)*.7f:5;
+                }
             }
             if(!intent)return false;
             var to=intent.transform.position-at;
             if(rideDelay<=0){ReleaseBike();rideDelay=3;return false;}
+            if(intent==parked&&FloorMove(at,intent.transform.position,out speed))return true;
             if(to.magnitude>1.45f){speed=Route(at,intent.transform.position,dt)*3.4f;return true;}
             if(Physics.Linecast(at+Vector3.up*1.24f,intent.transform.position+Vector3.up*1.24f,out var wall)
                 &&!wall.collider.GetComponentInParent<ValleyBicycle>()){ReleaseBike();return false;}
@@ -614,6 +632,7 @@ namespace ValleyCamcorder
             return pressing;
         }
         void BeginRide(ValleyBicycle bike){
+            if(!bike.AvailableTo(this))return;
             pressing=false;sirenTimer=UnityEngine.Random.Range(.4f,3.6f);
             boardingRotation=body.rotation;
             patrolBike=bike;intent=null;patrolBike.SetPilot(this);mounts++;blockedRide=0;
