@@ -151,8 +151,8 @@ namespace ValleyCamcorder
         internal bool TalkingToRival=>playingFreeze;
         internal Vector3 GameCentre=>Bicycle&&Bicycle.visualRider.HitTarget&&Bicycle.visualRider.HitTarget.enabled
             ?Bicycle.visualRider.HitTarget.bounds.center:transform.TransformPoint(body.center);
-        internal void TakeToyHit(int points,ValleyCharacterDemo source=null){
-            if(BattleLive&&Health>0&&!Rewinding){hitClock=Time.time;Damage(points);if(Health==0)killer=source;}
+        internal void TakeToyHit(int points,ValleyCharacterDemo source=null,Vector3 toward=default){
+            if(BattleLive&&Health>0&&!Rewinding){hitClock=Time.time;Damage(points,source&&toward==Vector3.zero?source.Position-transform.position:toward);if(Health==0)killer=source;}
         }
 
         internal static bool StableFooting(Vector3 at){
@@ -237,7 +237,8 @@ namespace ValleyCamcorder
             }
         }
 
-        internal void Encounters(float dt)
+        int spawnFrame=-1;
+        internal void Encounters(float dt,bool stagger=false)
         {
             if(!BattleLive)return;
             bool range=InRange;
@@ -254,7 +255,9 @@ namespace ValleyCamcorder
                     rivals[i]=null;nextRival[i]=practiceRespawnSeconds+1.5f*i;
                 }
                 if(range||i>=valleyPopulation||Swimming||(nextRival[i]-=dt)>0)continue;
+                if(stagger&&spawnFrame==Time.frameCount)continue;
                 if(!FindRival(i,out var site,out var origin)){nextRival[i]=1;continue;}
+                spawnFrame=Time.frameCount;
                 enemy=rivals[i]=Facilities.CreateAnimationDemo();
                 enemy.name=(i%2==0?"BEAR":"RABBIT")+" "+(i+1);
                 var rules=SchoolRules.Current;
@@ -1401,6 +1404,7 @@ namespace ValleyCamcorder
                 guide.Equipment.SpawnProjectile(Throws%6,origin,heading*speed,.004f,1,true);
             if(MeasurePatrol)SpawnMs=(Time.realtimeSinceStartupAsDouble-beforeSpawn)*1000;
             toy.MatchOwner=this;
+            guide.sound.Shot(guide.Equipment.Assets.Data.gears[item].kind,origin);
             reviewShots?.Add(toy);
             Throws++;remaining--;
             cooldown=arena?(Rabbit?.95f:1.15f):(Rabbit?.68f:.82f);

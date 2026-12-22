@@ -206,19 +206,26 @@ namespace ValleyCamcorder
         {
             var extents=new Bounds[segments.Length];
             var counts=new int[segments.Length];
+            // Convert baked vertices to each rigid segment without crossing the
+            // native Transform boundary for every vertex of the outfit.
+            var toBody=new Matrix4x4[segments.Length];
+            var toLocal=new Matrix4x4[segments.Length];
+            for(int i=0;i<segments.Length;i++)
+                if(segments[i])toBody[i]=Matrix4x4.TRS(segments[i].position,segments[i].rotation,Vector3.one).inverse;
             var baked=new Mesh();
             var vertices=new List<Vector3>();
             foreach(var skin in sources)
             {
                 skin.BakeMesh(baked);
+                var world=skin.transform.localToWorldMatrix;
+                for(int i=0;i<segments.Length;i++)toLocal[i]=toBody[i]*world;
                 baked.GetVertices(vertices);
                 var weights=skin.sharedMesh.boneWeights;
                 for(int i=0;i<vertices.Count;i++)
                 {
                     var w=weights[i];
                     int owner=SkinOwners[w.boneIndex0];
-                    var segment=segments[owner];
-                    var point=Quaternion.Inverse(segment.rotation)*(skin.transform.TransformPoint(vertices[i])-segment.position);
+                    var point=toLocal[owner].MultiplyPoint3x4(vertices[i]);
                     if(counts[owner]++==0)extents[owner]=new Bounds(point,Vector3.zero);
                     else extents[owner].Encapsulate(point);
                 }
@@ -344,8 +351,8 @@ namespace ValleyCamcorder
             }
         }
         internal bool CanRecover => rolling
-            ? Age>=.86f&&Landed&&Mathf.Abs(Hips.linearVelocity.y)<1.6f||Age>=2.1f
-            : Age>=5.5f && (stillTime>=.75f || Age>=12);
+            ? Age>=.56f&&Landed&&Mathf.Abs(Hips.linearVelocity.y)<1.8f||Age>=1.45f&&Landed||Age>=2.1f
+            : Age>=1.35f && Landed && (stillTime>=.28f || Age>=3.5f&&Mathf.Abs(Hips.linearVelocity.y)<2) || Age>=12;
         void FixedUpdate()
         {
             Age+=Time.fixedDeltaTime;

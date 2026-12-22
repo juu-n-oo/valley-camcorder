@@ -299,9 +299,9 @@ namespace ValleyCamcorder
             var hearing=at+delta*along;
             var offset=hearing-view;
             var span=offset.magnitude;
-            if(span<.11f || span>1.18f || Physics.Raycast(view,offset,span,Mask,QueryTriggerInteraction.Ignore)) return;
+            if(span<.11f || span>2.2f || Physics.Raycast(view,offset,span,Mask,QueryTriggerInteraction.Ignore)) return;
             whistled=true;
-            player.sound.WorldCue("flyby",hearing,Mathf.Lerp(1,.35f,span/1.18f));
+            player.sound.WorldCue("flyby",hearing,Mathf.Lerp(1.28f,.55f,span/2.2f));
         }
 
         void Rest(Vector3 point,Vector3 normal,Collider surface)

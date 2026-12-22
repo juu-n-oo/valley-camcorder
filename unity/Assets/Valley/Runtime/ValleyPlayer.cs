@@ -214,7 +214,7 @@ namespace ValleyCamcorder
                 Debug.LogWarning(System.FormattableString.Invariant($"VALLEY HITCH frame={lastTickFrame} intervalMs={(now-lastTick)*1000:F1} playerMs={(lastStepEnd-lastTick)*1000:F1} outsidePlayerMs={(now-lastStepEnd)*1000:F1} largestPlayerPhase={stage} phaseMs={peak*1000:F1} gc={collections-lastCollection} pos={transform.position}"));
             }
             lastTick=now;lastTickFrame=frame;lastCollection=collections;
-            Encounters(dt);
+            Encounters(dt,true);
             Step(dt,controls);
             lastStepEnd=Time.realtimeSinceStartupAsDouble;
         }
@@ -699,10 +699,18 @@ namespace ValleyCamcorder
             }
         }
 
-        void Damage(int points)
+        internal struct HitCue { internal Vector3 direction; internal float until; }
+        internal readonly HitCue[] hits=new HitCue[5];
+        int hitIndex;
+        internal float HitFade(HitCue hit)=>Mathf.Clamp01((hit.until-life)/.47f);
+
+        void Damage(int points,Vector3 toward=default)
         {
+            if(points<=0)return;
+            if(toward.sqrMagnitude>.00001f)
+                hits[hitIndex++%hits.Length]=new HitCue{direction=toward.normalized,until=life+.47f};
+            else flashUntil=life+.47f;
             Health=Mathf.Max(0,Health-points);
-            flashUntil=life+.47f;
             recoverAt=recoverStart=life+4;
         }
 
@@ -947,6 +955,9 @@ namespace ValleyCamcorder
 
         internal void RespawnAt(Vector3 position,float heading,float elevation)
         {
+            flashUntil=0;
+            System.Array.Clear(hits,0,hits.Length);
+            hitIndex=0;
             if(Rewinding&&deathFov>0)view.fieldOfView=deathFov;
             StopLift();
             killer=null;holdRespawn=0;

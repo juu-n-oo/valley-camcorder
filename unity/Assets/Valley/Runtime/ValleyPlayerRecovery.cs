@@ -14,12 +14,12 @@ namespace ValleyCamcorder
         {
             if(Health<=0 || exposure<.035f) return;
             if(BicycleFall){
-                Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure));
+                Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure),at-view.transform.position);
                 var hip=BicycleFall.Hips;
                 hip.AddForce(((hip.position-at).normalized+Vector3.up*.5f)*exposure*9,ForceMode.VelocityChange);
                 return;
             }
-            if(Bicycle) { Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast",at); return; }
+            if(Bicycle) { Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(exposure*35),at-view.transform.position); Bicycle.Eject(3+exposure*9,"blast",at); return; }
             exposureStart=exposure;
             exposureEnd=life+.34f;
             if(seated)
@@ -28,7 +28,7 @@ namespace ValleyCamcorder
                 seated=null;
                 body.enabled=true;
             }
-            Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(12+45*exposure));
+            Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(12+45*exposure),at-view.transform.position);
             if(Health<=0) ReleaseHeld(.49f);
             InterruptInteraction();
             Swimming=Diving=Prone=false;
@@ -122,7 +122,7 @@ namespace ValleyCamcorder
                 }
             }
             else fallenTime+=dt;
-            var recover=fallenTime<0 || Health<=0 ? 0 : Ease(Mathf.InverseLerp(.43f,1.47f,fallenTime));
+            var recover=fallenTime<0 || Health<=0 ? 0 : Ease(Mathf.InverseLerp(.14f,.74f,fallenTime));
             var fall=Ease(stumbleTime/.31f)*(1-recover);
             var rest=fallenTime<0 ? Mathf.Lerp(fallHeight,.48f,Ease(stumbleTime/.38f)) : .34f;
             stance=Mathf.Lerp(rest,1.62f,recover);

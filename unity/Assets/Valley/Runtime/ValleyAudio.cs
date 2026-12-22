@@ -167,11 +167,17 @@ namespace ValleyCamcorder
             booster.volume=mechanism.volume=0;
         }
 
+        readonly List<AudioSource> gunVoices=new(16),passVoices=new(6);
+        internal void Shot(string kind,Vector3 at){
+            WorldCue(kind switch { "pistol"=>"shot-pistol","smg"=>"shot-smg",_=>"shot-rifle" },at,.83f);
+        }
+
         public void WorldCue(string key,Vector3 at,float volume)
         {
             bool blast=key=="blast", water=key is "water-impact" or "water-stroke" or "water-wade";
-            float range=blast ? 105 : key=="water-impact" ? 42 : 20;
-            float distance=blast || water ? Vector3.Distance(at,listener.position) : 0;
+            bool gun=key is "shot-rifle" or "shot-smg" or "shot-pistol";
+            float range=gun ? 165 : blast ? 200 : key=="water-impact" ? 42 : 20;
+            float distance=gun || blast || water ? Vector3.Distance(at,listener.position) : 0;
             if(distance>=range) return;
             AudioClip clip;
             var recording=key=="ceramic" && !worldCues.ContainsKey(key) ? "small" : key;
@@ -179,6 +185,26 @@ namespace ValleyCamcorder
             else if(blast && effects.TryGetValue("blast-body",out var body)) clip=body;
             else if(!effects.TryGetValue(key,out clip)) return;
             LastWorldCue=key;
+            if(gun||key=="flyby"){
+                var pool=gun?gunVoices:passVoices;
+                AudioSource voice=null;
+                foreach(var candidate in pool)
+                    if(!candidate.isPlaying){voice=candidate;break;}
+                if(!voice){
+                    if(pool.Count>=(gun?16:6))return;
+                    voice=WorldSource(key,at,transform,1);
+                    voice.spatialBlend=1;
+                    voice.priority=gun?78:35;
+                    voice.dopplerLevel=0;
+                    voice.maxDistance=gun?range:6;
+                    voice.minDistance=gun?7:2.3f;
+                    pool.Add(voice);
+                }
+                voice.transform.position=at;
+                voice.pitch=UnityEngine.Random.Range(.96f,1.04f);
+                voice.PlayOneShot(clip,volume*Mathf.Lerp(1,.46f,depthTarget/.62f));
+                return;
+            }
             var source=WorldSource(key,at,transform,volume);
             source.clip=clip;
             source.pitch=UnityEngine.Random.Range(blast ? .967f : .92f,blast ? 1.032f : 1.08f)*(key=="ceramic" ? .78f : 1);
@@ -187,12 +213,12 @@ namespace ValleyCamcorder
             {
                 source.spatialBlend=1;
                 source.maxDistance=range;
-                source.minDistance=blast ? 8.5f : key=="water-impact" ? 2.0f : 1.1f;
+                source.minDistance=blast ? 15f : key=="water-impact" ? 2.0f : 1.1f;
                 source.dopplerLevel=0;
                 source.priority=blast ? 43 : 113;
                 var filter=source.gameObject.AddComponent<AudioLowPassFilter>();
                 var air=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3,range,distance));
-                filter.cutoffFrequency=Mathf.Lerp(Mathf.Lerp(14000,1800,air),720,depthTarget/.62f);
+                filter.cutoffFrequency=Mathf.Lerp(Mathf.Lerp(14000,blast?3400:1800,air),720,depthTarget/.62f);
                 source.volume*=Mathf.Lerp(1,.46f,depthTarget/.62f);
             }
             if(blast && effects.TryGetValue("blast-body",out var impact) && clip!=impact)
@@ -221,23 +247,24 @@ namespace ValleyCamcorder
         internal void DemoFoot(string key,bool running,Vector3 at)
         {
             var distance=Vector2.Distance(new Vector2(at.x,at.z),new Vector2(listener.position.x,listener.position.z));
-            if(distance>=12 || !banks.TryGetValue(key+(running ? "Run" : "Walk"),out var clips)) return;
-            var volume=.45f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,12,distance)));
+            if(distance>=34 || !banks.TryGetValue(key+(running ? "Run" : "Walk"),out var clips)) return;
+            var volume=.62f;
             AudioSource source=null;
             foreach(var voice in footVoices)
                 if(voice&&!voice.isPlaying){source=voice;ReusedSteps++;break;}
-            bool overflow=false;
+
             if(!source){
+                if(footVoices.Count>=12)return;
                 source=WorldSource("Demo footstep",at,transform,volume);
-                source.maxDistance=12;
-                if(footVoices.Count<12)footVoices.Add(source);
-                else overflow=true;
+                source.spatialBlend=1;
+                source.minDistance=3;
+                source.maxDistance=34;
+                footVoices.Add(source);
             }
             source.transform.position=at;
             source.volume=volume;
             source.clip=clips[UnityEngine.Random.Range(0,clips.Count)];
             source.Play();
-            if(overflow)Destroy(source.gameObject,source.clip.length+.15f);
         }
 
         static AudioSource WorldSource(string key,Vector3 at,Transform parent,float volume)

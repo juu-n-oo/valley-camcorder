@@ -11,7 +11,47 @@ namespace ValleyCamcorder
         public GameObject exterior;
         public bool sunlightEnabled=true;
         [Range(0,2)] public float sunShafts=1,lensFlare=1;
+        Texture2D hitArc;
+
+        static Texture2D BuildArc(){
+            const int w=256,h=80;
+            var texture=new Texture2D(w,h,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+            var pixels=new Color32[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                float u=Mathf.Abs(2f*x/(w-1)-1),v=1-y/(h-1f);
+                float edge=.16f+.51f*u*u-.14f*Mathf.Max(0,1-u*8);
+                float d=(v-edge)/(.035f+.35f*(1-u*u));
+                float alpha=(1-u*u)*Mathf.SmoothStep(1,0,Mathf.Abs(d)*(d<0?3:1));
+                pixels[y*w+x]=new Color(1,.035f,.012f,alpha);
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(false,true);
+            return texture;
+        }
+
+        void ShowHits(Rect frame){
+            var matrix=GUI.matrix;
+            var color=GUI.color;
+            foreach(var hit in player.hits){
+                float fade=player.HitFade(hit);
+                if(fade<=0)continue;
+                var ray=view.transform.InverseTransformDirection(hit.direction);
+                float elevation=ray.y;
+                float angle=Mathf.Atan2(ray.x,ray.z)*Mathf.Rad2Deg;
+                if(Mathf.Abs(elevation)>.96f)angle=elevation>0?0:180;
+                float radius=frame.height*(.415f-.065f*elevation);
+                float width=frame.height*(.42f-.12f*Mathf.Abs(elevation));
+                float depth=frame.height*(.135f+.085f*Mathf.Abs(elevation));
+                GUIUtility.RotateAroundPivot(angle,frame.center);
+                GUI.color=new Color(1,1,1,Mathf.Sqrt(fade)*(.8f+.2f*Mathf.Cos(12.57f*(1-fade))));
+                GUI.DrawTexture(new Rect(frame.center.x-width*.5f,frame.center.y-radius,width,depth),hitArc);
+                GUI.matrix=matrix;
+            }
+            GUI.color=color;
+        }
+
         void Start(){
+            hitArc=BuildArc();
             ValleySunlight.Configure();
             nextFault=Time.unscaledTime+5;
             var args=System.Environment.GetCommandLineArgs();
@@ -89,6 +129,7 @@ namespace ValleyCamcorder
         GUIStyle deathCaption;
         Font deathFont;
         void OnDestroy(){
+            if(hitArc)Destroy(hitArc);
             if(deathFont)Destroy(deathFont);
             if(volumePreview)Destroy(volumePreview.clip);
         }
@@ -131,7 +172,8 @@ namespace ValleyCamcorder
             }
             if(player.Underwater || player.Paused)
                 Fill(frame,player.Paused ? new Color(tapeBlue.r*brightness,tapeBlue.g*brightness,tapeBlue.b*brightness,1) : new Color(.13f,.38f,.26f,.18f));
-            if(player.DamageTint>0 && !player.Rewinding)
+            if(!player.Paused&&!player.Rewinding)ShowHits(frame);
+            if(player.DamageTint>0 && !player.Rewinding && !player.Paused)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             if(player.Paused)Tracking(frame);
             else trackingEnd=0;
