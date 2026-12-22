@@ -169,6 +169,12 @@ namespace ValleyCamcorder
             bodyReference.localRotation=Quaternion.Euler(0,180,0);
             siren=Source("Actual nine siren recordings",.7f);
             siren.priority=64;
+            siren.maxDistance=145;
+            siren.minDistance=6;
+            siren.SetCustomCurve(AudioSourceCurveType.CustomRolloff,new AnimationCurve(
+                new Keyframe(0,1),new Keyframe(.04f,1),new Keyframe(.25f,.46f),
+                new Keyframe(.65f,.17f),new Keyframe(1,0)));
+            siren.rolloffMode=AudioRolloffMode.Custom;
             effects=Source("Mechanical bicycle sounds",.8f);
             clack=Noise("Plastic spoke bead",.035f,231,.36f,1600);
             crash=Noise("Bicycle metal plastic crash",.78f,912,.9f,700);

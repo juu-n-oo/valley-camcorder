@@ -34,10 +34,12 @@ namespace ValleyCamcorder
         internal bool Servicing=>State==Stage.Reload||(!loaded&&reserve>0&&State is Stage.IdleAimed or Stage.ADS);
         float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
         AudioSource audioSource;
-        AudioClip[] open,close;
-        AudioClip switchClick,readyTone,launchWhoosh;
+        static AudioClip[] open,close;
+        static AudioClip switchClick,readyTone,launchWhoosh;
+        static Texture2D grain,stickerTexture;
+        static readonly System.Collections.Generic.Dictionary<string,AudioClip> cues=new();
         readonly List<GameObject> projectiles=new();
-        MeshFilter[] parts;
+        static MeshFilter[] parts;
         float time,kick,draw,aim,nextScuff;
         float lastStride,carryAmount,lowerPhase;
         bool fine,loaded=true,show,ignition;
@@ -118,6 +120,9 @@ namespace ValleyCamcorder
             item.carrier=npc;
             item.Initialize(owner,owner.view,mount);
             item.audioSource.spatialBlend=1;
+            item.audioSource.rolloffMode=AudioRolloffMode.Linear;
+            item.audioSource.maxDistance=165;
+            item.audioSource.minDistance=7;
             return item;
         }
 
@@ -141,21 +146,23 @@ namespace ValleyCamcorder
         void Initialize(ValleyPlayer owner,Camera camera,Transform rig)
         {
             player=owner; view=camera;
-            parts=Resources.Load<GameObject>("FlagCase/FlagCase").GetComponentsInChildren<MeshFilter>();
+            if(parts==null||!parts[0])parts=Resources.Load<GameObject>("FlagCase/FlagCase").GetComponentsInChildren<MeshFilter>();
             blue=Surface(new Color(.22f,.28f,.65f),.32f);
             red=Surface(new Color(.81f,.19f,.244f),.35f);
             white=Surface(new Color(.92f,.91f,.84f),.27f);
             dark=Surface(new Color(.10f,.13f,.22f),.24f);
             light=Surface(new Color(.92f,.44f,.065f),.39f);
-            var grain=new Texture2D(128,128,TextureFormat.RGBA32,true,true){name="Fine molded plastic grain"};
-            var pixels=new Color32[128*128];
-            var noise=new System.Random(92);
-            for(int i=0;i<pixels.Length;i++)
-            {
-                byte x=(byte)noise.Next(120,137),y=(byte)noise.Next(120,137);
-                pixels[i]=new Color32(x,y,255,x);
+            if(!grain){
+                grain=new Texture2D(128,128,TextureFormat.RGBA32,true,true){name="Fine molded plastic grain"};
+                var pixels=new Color32[128*128];
+                var noise=new System.Random(92);
+                for(int i=0;i<pixels.Length;i++)
+                {
+                    byte x=(byte)noise.Next(120,137),y=(byte)noise.Next(120,137);
+                    pixels[i]=new Color32(x,y,255,x);
+                }
+                grain.SetPixels32(pixels);grain.Apply(true,true);
             }
-            grain.SetPixels32(pixels);grain.Apply(true,true);
             blue.SetTexture("_BumpMap",grain);
             blue.SetTextureScale("_BumpMap",new Vector2(3,3));
             blue.SetFloat("_BumpScale",.38f);
@@ -203,10 +210,12 @@ namespace ValleyCamcorder
             PoseCord(0);
             audioSource=gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake=false;
-            open=Clips("open",5);close=Clips("close",5);
-            switchClick=Sound("Toy switch",.08f,420,.62f);
-            readyTone=Sound("Ready chime",.18f,740,.08f);
-            launchWhoosh=Sound("Rocket whoosh",.48f,93,.77f);
+            open??=Clips("open",5);close??=Clips("close",5);
+            if(cues.Count==0)
+                foreach(var key in new[]{"draw","stow","scuff"})cues[key]=Resources.Load<AudioClip>("FlagCase/Audio/"+key);
+            if(!switchClick)switchClick=Sound("Toy switch",.08f,420,.62f);
+            if(!readyTone)readyTone=Sound("Ready chime",.18f,740,.08f);
+            if(!launchWhoosh)launchWhoosh=Sound("Rocket whoosh",.48f,93,.77f);
             prop.gameObject.SetActive(false);
         }
 
@@ -227,7 +236,8 @@ namespace ValleyCamcorder
             mesh.RecalculateBounds();
             sticker.AddComponent<MeshFilter>().sharedMesh=mesh;
             var material=Surface(Color.white,.25f);
-            material.mainTexture=Resources.Load<Texture2D>("FlagCase/Sticker");
+            if(!stickerTexture)stickerTexture=Resources.Load<Texture2D>("FlagCase/Sticker");
+            material.mainTexture=stickerTexture;
             var renderer=sticker.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=material;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -263,8 +273,7 @@ namespace ValleyCamcorder
 
         void Cue(string name)
         {
-            var clip=Resources.Load<AudioClip>("FlagCase/Audio/"+name);
-            if(clip)audioSource.PlayOneShot(clip,.68f);
+            if(cues.TryGetValue(name,out var clip)&&clip)audioSource.PlayOneShot(clip,.68f);
         }
 
         void Cue(AudioClip[] variants)

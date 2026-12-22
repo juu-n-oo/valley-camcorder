@@ -24,8 +24,9 @@ namespace ValleyCamcorder
         internal void Receive(float damage,Vector3 at,Vector3 impulse)
         {
             if(Detached||damage<=0)return;
+            bool deform=Health>0;
             Health=Mathf.Max(0,Health-damage);
-            if(key.EndsWith("_rim")||key.EndsWith("_tire"))Deform();
+            if(deform&&(key.EndsWith("_rim")||key.EndsWith("_tire")))Deform();
             if(!Broken)return;
             if(kind=="plastic"||kind=="siren"){Fracture(impulse);return;}
             if(key.EndsWith("_rim")&&impulse.magnitude>3.8f)Detach(impulse);
@@ -33,14 +34,17 @@ namespace ValleyCamcorder
         void Deform()
         {
             var amount=1-Health/maximum;
+            bool rim=key.EndsWith("_rim");
             foreach(var entry in original)
             {
                 var filter=entry.Key;var mesh=filter.mesh;var verts=(Vector3[])entry.Value.Clone();
                 for(var i=0;i<verts.Length;i++)
                 {
-                    var p=verts[i];var a=Mathf.Atan2(p.z,p.y);var radius=new Vector2(p.y,p.z).magnitude;
-                    if(key.EndsWith("_rim"))
+                    var p=verts[i];
+                    if(rim)
                     {
+                        var a=Mathf.Atan2(p.z,p.y);
+                        var radius=new Vector2(p.y,p.z).magnitude;
                         var shift=Mathf.Sin(a*2+.4f)*amount*.026f*Mathf.Clamp01(radius/.12f);
                         p.x+=shift;p.y*=1+Mathf.Sin(a*3)*amount*.045f;
                     }
@@ -52,7 +56,8 @@ namespace ValleyCamcorder
                     verts[i]=p;
                 }
                 mesh.vertices=verts;mesh.RecalculateBounds();mesh.RecalculateNormals();
-                if(filter.TryGetComponent<MeshCollider>(out var surface))surface.sharedMesh=mesh;
+                // Suspension and the rigid hub retain their original physics shape.
+                // Recooking the detailed visual mesh during a collision blocks simulation.
             }
         }
         public void Detach(Vector3 impulse)
@@ -80,6 +85,7 @@ namespace ValleyCamcorder
         void Fracture(Vector3 impulse)
         {
             if(Detached)return;Detached=true;
+            var ownColliders=Bicycle.GetComponentsInChildren<Collider>();
             // Split the original triangles into spatial fragments; no substitute cubes.
             foreach(var filter in GetComponentsInChildren<MeshFilter>())
             {
@@ -91,7 +97,8 @@ namespace ValleyCamcorder
                 {
                     var p=(verts[tri[i]]+verts[tri[i+1]]+verts[tri[i+2]])/3;
                     var b=(p.x>bounds.center.x?1:0)+(p.z>bounds.center.z?2:0)+(p.y>bounds.center.y?2:0);
-                    bins[Mathf.Min(5,b)].AddRange(new[]{tri[i],tri[i+1],tri[i+2]});
+                    var target=bins[Mathf.Min(5,b)];
+                    target.Add(tri[i]);target.Add(tri[i+1]);target.Add(tri[i+2]);
                 }
                 foreach(var bin in bins)
                 {
@@ -106,7 +113,7 @@ namespace ValleyCamcorder
                     var box=fragment.AddComponent<BoxCollider>();box.center=mesh.bounds.center;box.size=Vector3.Max(mesh.bounds.size,Vector3.one*.009f);
                     var body=fragment.AddComponent<Rigidbody>();body.mass=.07f;body.linearVelocity=Bicycle.Body.linearVelocity+impulse*.35f+Random.insideUnitSphere*.8f;
                     body.angularVelocity=Random.insideUnitSphere*12;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
-                    foreach(var own in Bicycle.GetComponentsInChildren<Collider>())Physics.IgnoreCollision(box,own);
+                    foreach(var own in ownColliders)Physics.IgnoreCollision(box,own);
                     Destroy(fragment,24);Destroy(mesh,25);
                 }
                 filter.GetComponent<Renderer>().enabled=false;
