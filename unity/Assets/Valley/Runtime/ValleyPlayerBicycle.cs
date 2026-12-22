@@ -10,6 +10,7 @@ namespace ValleyCamcorder
         ValleyBicycle nearbyBicycle;
         Vector3 bicycleMountFrom,bicycleExitAt,bicycleViewFrom;
         float bicycleHeadYaw;
+        internal float BikeLook=>bicycleHeadYaw;
         readonly RaycastHit[] orbitHits=new RaycastHit[32];
         Quaternion orbitRotation;
         float orbitRadius,orbitHeight;

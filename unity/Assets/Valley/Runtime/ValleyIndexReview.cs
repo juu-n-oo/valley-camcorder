@@ -19,8 +19,10 @@ namespace ValleyCamcorder
                 if(preview!=null)SaveIndexFrame(folder,p+"-model",preview.image);
                 if(p==Page.Options){
                     for(int i=0;i<3;i++)AdjustOptions(new Vector2(440,195+i*59),true,false);
+                    SelectGraphicsPreset(3);
+                    float ultra=pipeline.renderScale;
                     SelectGraphicsPreset(0);
-                    settings=pipeline&&pipeline.shadowDistance<baseShadowDistance&&
+                    settings=pipeline&&ultra>pipeline.renderScale&&pipeline.shadowDistance<baseShadowDistance&&
                         Mathf.Approximately(AudioListener.volume,.25f)&&Mathf.Approximately(brightness,.8f)&&
                         Mathf.Approximately(player.mouseGain,.8125f);
                     Debug.Log($"OPTIONS {settings} sound={AudioListener.volume} brightness={brightness} mouse={player.mouseGain} scale={pipeline.renderScale}");
@@ -111,11 +113,39 @@ namespace ValleyCamcorder
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Exhaust",null);
             Destroy(sample.gameObject);
-            var point=map.Score("A");
-            pass&=!map.CanSpawn("A");
-            point.Step(true,false,1);pass&=map.CanSpawn("A");
-            point.Step(false,true,1);pass&=!map.CanSpawn("A");
-            point.Step(false,true,1);pass&=!map.CanSpawn("A")&&map.CanSpawn("A",true);
+            float gain=player.mouseGain;
+            float before=player.BikeLook;
+            player.mouseGain=.5f;
+            player.Step(.016f,new ValleyPlayer.Controls{look=Vector2.right});
+            float slow=Mathf.DeltaAngle(before,player.BikeLook);
+            before=player.BikeLook;
+            player.mouseGain=2;
+            player.Step(.016f,new ValleyPlayer.Controls{look=Vector2.right});
+            float fast=Mathf.DeltaAngle(before,player.BikeLook);
+            player.mouseGain=gain;
+            pass&=slow>0&&Mathf.Abs(fast-4*slow)<.001f;
+            Debug.Log($"LOOK slow={slow} fast={fast}");
+            // Isolate detection from terrain occlusion with a clear approach above the HQ.
+            var scout=player.Facilities.CreateAnimationDemo();
+            Physics.SyncTransforms();
+            var contact=player.transform.position;
+            for(int i=0;i<36;i++){
+                contact=player.transform.position+Quaternion.Euler(0,10*i,0)*Vector3.left*65+Vector3.up*28;
+                if(!Physics.Linecast(contact+Vector3.up*1.24f,player.GameCentre,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                    hit.collider.GetComponentInParent<ValleyPlayer>()==player)break;
+            }
+            scout.BeginPatrol(contact,false,player.transform,1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(contact,0);
+            Physics.SyncTransforms();
+            for(int tick=0;tick<36&&scout.Throws==0;tick++){
+                scout.AdvancePatrol(.02f);
+                if(tick==0)Debug.Log($"CONTACT first={scout.State} sight={scout.ReviewReport(player.transform.position)} swimming={scout.Swimming}");
+            }
+            int fired=scout.Throws;
+            scout.AdvancePatrol(.02f);
+            Debug.Log($"CONTACT range={Vector3.Distance(contact,player.transform.position)} fired={fired} next={scout.State}");
+            pass&=fired>0&&scout.State==ValleyCharacterDemo.MatchState.Chase;
+            scout.gameObject.SetActive(false);Destroy(scout.gameObject);
             var reserve=player.AvailableCycles(map.EnemyHome);
             var testSite=player.ReservePoint(map.EnemyHome);
             var testBike=player.IssueCycle(map.EnemyHome,testSite,Vector3.forward,true);
@@ -128,6 +158,33 @@ namespace ValleyCamcorder
                 pass&=player.AvailableCycles(map.EnemyHome)==reserve;
             }else pass=false;
             Debug.Log($"RESERVE {reserve} after 60s {player.AvailableCycles(map.EnemyHome)} verified={pass}");
+            player.Encounters(26);
+            var goals=new System.Collections.Generic.HashSet<Vector3>();
+            int riders=0;
+            foreach(var n in player.rivals)if(n&&n.raidGoal.HasValue){
+                goals.Add(n.raidGoal.Value);
+                if(n.patrolBike)riders++;
+            }
+            var actor=new GameObject("Capture probe").transform;
+            actor.position=map.MarkerFor("A");
+            map.SetParticipant(actor,false,true);
+            map.Advance(35);
+            int response=0,lead=0;
+            foreach(var n in player.rivals)if(n&&n.retake&&n.raidGoal==actor.position){
+                response++;if(n.patrolBike)lead++;
+            }
+            Debug.Log($"RAID goals={goals.Count} riders={riders} response={response} lead={lead} home={hq}");
+            pass&=goals.Count==5&&riders>=2&&response>=6&&lead==riders&&map.CanSpawn("A");
+            map.SetParticipant(actor,true,true);
+            map.Advance(35);
+            pass&=!map.Retaking&&map.CanSpawn("A",true);
+            map.SetParticipant(actor,true,false);Destroy(actor.gameObject);
+            var point=map.Score("A");
+            point.balance=point.owner=0;
+            pass&=!map.CanSpawn("A");
+            point.Step(true,false,1);pass&=map.CanSpawn("A");
+            point.Step(false,true,1);pass&=!map.CanSpawn("A");
+            point.Step(false,true,1);pass&=!map.CanSpawn("A")&&map.CanSpawn("A",true);
             map.Score("C").Step(true,false,1);
             map.ReturnAfterDeath();map.Advance(5);
             pass&=!map.Choose("A",false)&&!map.Choose("B",false)&&!map.Choose(map.EnemyHome,true)

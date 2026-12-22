@@ -828,3 +828,9 @@ Unity 6000.6.12f1 Windows D3D11 HwayangValley. Evidence in _work/revision48 outs
 ## Stationary bicycle rollover
 
 Windows D3D11 build 2 passed --valley-player-review --rollover with --bank-roll and separately with --on-side. Both tests constrained a mounted frame at zero speed in HwayangValley, without a dismount command. A brief 82 degree lean recovered without release. Inversion near the river rocks released rider and vehicle after 3 steps of 20 ms. A sustained side fall released both after 19 steps. Both runs entered physical fall, restored the controller alive and walked 1.72 m. Evidence in _work/rollover49/granite and sidefinal. These tests imposed the final orientation and did not recreate the original collision trajectory.
+
+## Objective pressure, contact and options
+
+Integrated into the Windows player in unity/Builds/Windows. Build 3 succeeded. D3D11 --index-review passed from SW HQ and --north-east. Logs and screenshots are in _work/offensive50/test3 and testNE. Both runs advanced the spawn timers for ten rivals. Orders covered all five sites. A friendly participant captured A and triggered six immediate retake assignments including all five mounted units. Simulated enemy ownership recovery cleared priority. Stock regenerated after 60 seconds. A clear elevated sight line of 70.77 m produced Attack, one shot and Chase. These are controlled transitions, not a timed full traversal of every route.
+
+Options review exercised the slider handler at 25 percent, checked listener volume 0.25, gain 0.8, mouse factor 0.8125 and low URP scale 0.64 against Ultra. Identical mounted look input at 0.5 and 2 produced yaw changes of 1.07 and 4.28 degrees. No manual window-mode, audio output, persisted preferences or FPS comparison was performed. Visual approval pending.
