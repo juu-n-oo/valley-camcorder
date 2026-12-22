@@ -59,7 +59,7 @@ namespace ValleyCamcorder
             if(!Bicycle)
             {
                 if(!originalCycle)originalCycle=FindAnyObjectByType<ValleyBicycle>();
-                nearbyBicycle=originalCycle;
+                nearbyBicycle=originalCycle&&originalCycle.gameObject.activeInHierarchy?originalCycle:null;
                 float best=nearbyBicycle?(nearbyBicycle.transform.position-transform.position).sqrMagnitude:float.MaxValue;
                 foreach(var bike in fleet)if(bike&&!bike.Occupied&&!bike.Claim){
                     float gap=(bike.transform.position-transform.position).sqrMagnitude;
@@ -109,7 +109,7 @@ namespace ValleyCamcorder
             if(CycleService)Bicycle.ReleaseSiren();
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"H WEAPON   1 2 3 5 SELECT   R RELOAD   W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   RMB SIREN   B LOOK BACK   C CAMERA   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"H WEAPON   SHIFT W SPRINT   S BRAKE   RMB SIREN   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;

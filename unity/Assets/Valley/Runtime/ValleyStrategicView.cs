@@ -113,7 +113,7 @@ namespace ValleyCamcorder
             bool neutralizing=score.balance<0;
             float progress=neutralizing?1+score.balance:score.balance;
             var tint=score.contested?Color.white:ValleyOsd.Yellow;
-            string status=score.contested?"거점 경합 중 · 점령 일시 정지":secured?"거점 점령 완료":neutralizing?"상대 거점 무력화 중":"거점 점령 중";
+            string status=score.contested?"CONTESTED":secured?"SECURED":neutralizing?"NEUTRALIZING":"CAPTURING";
             float w=Mathf.Min(Screen.width-12,380*scale);
             var box=new Rect((Screen.width-w)*.5f,Screen.height*.245f,w,54*scale);
             Panel(box,ValleyOsd.Shade,tint);
@@ -153,11 +153,11 @@ namespace ValleyCamcorder
                 }
                 if(!Score(site.label).Step(friendly,hostile,dt/Mathf.Max(.1f,captureSeconds)))continue;
                 announcement=3;
-                message=site.label+(hostile?" 거점을 상대 팀이 점령했습니다":" 거점을 점령했습니다");
+                message=site.label+(hostile?" LOST":" SECURED");
             }
         }
 
-        enum Stage { Inactive, Selecting, Countdown, Aligning, Descending, Ascending }
+        enum Stage { Inactive, Selecting, Countdown, Aligning, Descending, Riding, Ascending }
         sealed class Site
         {
             public string label;
@@ -335,7 +335,8 @@ namespace ValleyCamcorder
         void Update()
         {
             if(!ManualClock){
-                if(Active&&stage!=Stage.Ascending)player.StageBicycles();
+                if(stage==Stage.Selecting)player.StageBicycles();
+                if(RunningSession&&(Active||!player.Paused))player.FleetTick(Time.unscaledDeltaTime);
                 Advance(Time.unscaledDeltaTime);
             }
         }
@@ -346,6 +347,7 @@ namespace ValleyCamcorder
             elapsed+=dt;
             switch(stage)
             {
+                case Stage.Riding:Chase(dt);break;
                 case Stage.Selecting:
                     overview.y=viewHeight=OverviewHeight();
                     PlaceOverview();
@@ -356,6 +358,11 @@ namespace ValleyCamcorder
                     overSite=new Vector3(selected.ground.x,overview.y,selected.ground.z);
                     eye=selected.ground+Vector3.up*player.view.transform.localPosition.y;
                     eyeRotation=Quaternion.LookRotation(layout.North,Vector3.up);
+                    if(cycleSelected){
+                        overSite=new Vector3(launch.x,overview.y,launch.z);
+                        eye=launch-heading*4+Vector3.up*2;
+                        eyeRotation=Quaternion.LookRotation(heading);
+                    }
                     Enter(Stage.Aligning);
                     break;
                 case Stage.Aligning:
@@ -365,7 +372,7 @@ namespace ValleyCamcorder
                 case Stage.Descending:
                     strategic.transform.position=Vector3.Lerp(overSite,eye,Smooth(elapsed/3.5f));
                     strategic.transform.rotation=Quaternion.Slerp(down,eyeRotation,Smooth((elapsed-2.45f)/1.05f));
-                    if(elapsed>=3.5f)FinishDescent();
+                    if(elapsed>=(cycleSelected?3.24f:3.5f))FinishDescent();
                     break;
                 case Stage.Ascending:
                     var high=new Vector3(from.x,overview.y,from.z);
@@ -400,16 +407,120 @@ namespace ValleyCamcorder
 
         void FinishDescent()
         {
+            var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
+            if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
+            var point=cycleSelected?launch:selected.ground;
             float yaw=eyeRotation.eulerAngles.y;
-            if(player.Health<=0)player.RespawnAt(selected.ground,yaw,0);
-            else player.Warp(selected.ground,yaw,0);
+            if(player.Health<=0)player.RespawnAt(point,yaw,0);
+            else player.Warp(point,yaw,0);
             player.SelectPatrolBase(selected.label);
             player.CombatBoundary.Reset();
+            if(bike){
+                from=strategic.transform.position;fromRotation=strategic.transform.rotation;
+                player.RideOut(bike);
+                Enter(Stage.Riding);
+                player.PlayTape(fullscreen);
+                return;
+            }
             strategic.enabled=false;
             RestoreListenerAndFog();
             player.view.enabled=true;
             Enter(Stage.Inactive);
             player.PlayTape(fullscreen);
+        }
+
+        bool cycleSelected;
+        Vector3 launch,heading;
+        internal bool Riding=>stage==Stage.Riding;
+        ValleyTape Menu=>player.view.GetComponent<ValleyTape>();
+
+        internal bool Choose(string id,bool cycle){
+            if(stage!=Stage.Selecting||cycle&&player.AvailableCycles(id)==0)return false;
+            var site=Array.Find(sites,x=>x.label==id&&x.available);
+            if(site==null)return false;
+            blocked=false;selected=site;
+            cycleSelected=cycle;
+            return true;
+        }
+
+        bool Runway(){
+            var away=Vector3.ProjectOnPlane(selected.ground-overview,Vector3.up).normalized;
+            int longest=0;
+            for(int i=0;i<19;i++){
+                var dir=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*10,Vector3.up)*away;
+                if(!FindGround(selected.ground+dir*5,true,out var start))continue;
+                var last=start;
+                for(int j=1;j<=17;j++){
+                    var probe=start+dir*j;
+                    if(!layout.Contains(probe)||!FindGround(probe,true,out var point)||
+                       Mathf.Abs(last.y-point.y)>.46f||
+                       Physics.CheckCapsule(point+Vector3.up*.5f,point+Vector3.up*1.55f,.4f,
+                           Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))break;
+                    last=point;
+                    if(j<=longest)continue;
+                    launch=start;heading=dir;longest=j;
+                    if(j==17)return true;
+                }
+            }
+            return longest>=9;
+        }
+        bool blocked;
+        internal bool Deploy(){
+            if(stage!=Stage.Selecting||selected==null)return false;
+            blocked=cycleSelected&&(player.AvailableCycles(selected.label)==0||!Runway());
+            return !blocked&&Select(selected.label);
+        }
+
+        void Chase(float dt){
+            if(player.Bicycle)player.RollOut(dt);
+            var fp=player.view.transform;
+            var target=player.transform.position+Vector3.up*1.13f;
+            var chase=target-heading*3.8f+Vector3.up*.8f+Vector3.Cross(Vector3.up,heading)*.85f;
+            float rise=Smooth(elapsed/.85f),blend=Smooth((elapsed-1.3f)/.85f);
+            strategic.transform.SetPositionAndRotation(
+                Vector3.Lerp(Vector3.Lerp(from,chase,rise),fp.position,blend),
+                Quaternion.Slerp(Quaternion.Slerp(fromRotation,Quaternion.LookRotation(target-chase),rise),fp.rotation,blend));
+            if(blend>.73f||!player.Bicycle)player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            if(blend<1&&player.Bicycle)return;
+            strategic.enabled=false;
+            RestoreListenerAndFog();
+            player.view.enabled=true;
+            Enter(Stage.Inactive);
+            cycleSelected=false;
+        }
+
+        void BikeButton(Site site,Rect pin,float scale){
+            int left=player.AvailableCycles(site.label);
+            var r=new Rect(pin.xMax+4*scale,pin.y,100*scale,36*scale);
+            if(r.xMax>Screen.width)r.x=pin.x-r.width-4*scale;
+            var ink=left==0?Color.gray:selected==site&&cycleSelected?ValleyOsd.Yellow:Color.white;
+            Panel(r,ValleyOsd.Blue,ink);
+            var old=GUI.color;GUI.color=ink;
+            void Dot(int x,int y)=>GUI.DrawTexture(new Rect(r.x+(5+x*2)*scale,r.y+(4+y*2)*scale,2.1f*scale,2.1f*scale),Texture2D.whiteTexture);
+            for(int i=0;i<36;i++){
+                int x=Mathf.RoundToInt(3*Mathf.Cos(i*.175f)),y=Mathf.RoundToInt(3*Mathf.Sin(i*.175f));
+                Dot(4+x,9+y);Dot(17+x,9+y);
+            }
+            for(int i=0;i<=6;i++){
+                Dot(4+i,9);Dot(4+i,9-i);Dot(10+i,9-i);Dot(8+i,4);
+                Dot(10-i/2,9-i);Dot(17-i/2,9-i);
+            }
+            Dot(14,2);Dot(13,2);Dot(6,3);Dot(7,3);
+            GUI.color=old;
+            Print(new Rect(r.x+49*scale,r.y,46*scale,r.height),digits,18*scale,ink,left+"/5");
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none))Choose(site.label,true);
+        }
+
+        void Actions(float scale){
+            var setup=new Rect(Screen.width*.5f-220*scale,Screen.height-61*scale,264*scale,44*scale);
+            var deploy=new Rect(setup.xMax+8*scale,setup.y,168*scale,setup.height);
+            Panel(setup,ValleyOsd.Blue,Color.white);
+            Panel(deploy,ValleyOsd.Blue,ValleyOsd.Yellow);
+            Print(setup,digits,19*scale,Color.white,cycleSelected?"VEHICLE SETUP":"PLAYER SETUP");
+            Print(deploy,digits,20*scale,ValleyOsd.Yellow,"DEPLOY");
+            if(GUI.Button(setup,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(cycleSelected);
+            if(GUI.Button(deploy,GUIContent.none,GUIStyle.none))Deploy();
+            if(blocked)Print(new Rect(setup.x,setup.y-32*scale,440*scale,30*scale),digits,17*scale,Color.white,"LAUNCH AREA BLOCKED");
         }
 
         Font korean;
@@ -434,7 +545,8 @@ namespace ValleyCamcorder
 
         void OnGUI(){
             var matrix=GUI.matrix;
-            try{TapeOsd.Jitter();MapOverlay();if(Active)TapeOsd.Dropouts();}
+            if(Active&&Menu&&Menu.InDeploymentSetup)return;
+            try{if(Active)TapeOsd.Jitter();MapOverlay();if(Active)TapeOsd.Dropouts();}
             finally{GUI.matrix=matrix;}
         }
         void MapOverlay()
@@ -487,7 +599,10 @@ namespace ValleyCamcorder
                     Panel(distance,ValleyOsd.Shade,ValleyOsd.Shade);
                     Print(distance,digits,15*scale,Color.white,metres+" m");
                 }
-                else if(site.available&&GUI.Button(rect,GUIContent.none,GUIStyle.none))Select(site.label);
+                else if(site.available&&stage==Stage.Selecting){
+                    if(GUI.Button(rect,GUIContent.none,GUIStyle.none))Choose(site.label,false);
+                    if(site.label.EndsWith(" HQ"))BikeButton(site,rect,scale);
+                }
             }
             if(play)
             {
@@ -504,23 +619,24 @@ namespace ValleyCamcorder
             if(!player.PlaybackStarted){
                 var back=new Rect(Screen.width-182*scale,Screen.height-61*scale,164*scale,44*scale);
                 Panel(back,ValleyOsd.Blue,Color.white);
-                Print(back,caption,21*scale,Color.white,"뒤로 가기");
+                Print(back,caption,21*scale,Color.white,"BACK");
                 if(GUI.Button(back,GUIContent.none,GUIStyle.none)){
                     RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();
-                    player.view.enabled=true;selected=null;Enter(Stage.Inactive);return;
+                    player.view.enabled=true;selected=null;cycleSelected=false;Enter(Stage.Inactive);return;
                 }
             }
+            if(stage==Stage.Selecting&&selected!=null){Actions(scale);return;}
             bool counting=stage==Stage.Countdown;
             float w=Mathf.Min(Screen.width-12,scale*(counting?490:340)),h=scale*(counting?104:46);
             var box=new Rect((Screen.width-w)*.5f,Screen.height-h-16*scale,w,h);
             Panel(box,ValleyOsd.Blue,Color.white);
             if(!counting)
             {
-                Print(box,caption,22*scale,Color.white,"리스폰할 거점을 선택하세요");
+                Print(box,caption,22*scale,Color.white,"SELECT A SPAWN POINT");
                 return;
             }
             var label=new Rect(box.x,box.y,w,h*.43f);
-            Print(label,caption,24*scale,Color.white,selected.label+" 거점에서 리스폰합니다");
+            Print(label,caption,24*scale,Color.white,selected.label+"   DEPLOYING");
             var number=new Rect(box.x,label.yMax,w,h*.52f);
             Print(number,digits,46*scale,ValleyOsd.Yellow,Mathf.CeilToInt(Mathf.Max(0,layout.countdown-elapsed)).ToString());
         }

@@ -17,7 +17,7 @@ Shader "Hidden/Valley/Tape Signal"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             float4 _ValleyTapeSignal;
-            float _ValleyBlastExposure, _IndexGain;
+            float _ValleyBlastExposure, _IndexGain, _TapeNoise;
             #include "ValleySunlight.hlsl"
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             float4 _ValleySunDirection;
@@ -71,7 +71,7 @@ Shader "Hidden/Valley/Tape Signal"
                 float track=smoothstep(.999,1,Hash(float2(floor(scanline*.31),floor(frame*.15))));
                 float loss=smoothstep(.94,.995,Hash(float2(floor(frame/5),13)));
                 float slip=loss*(Hash(float2(floor(scanline/9),frame))-.5)*.014;
-                float2 p=uv+float2(jog+track*.0025+slip,loss*.001*sin(frame))+ValleyHeatHaze(uv,viewUV);
+                float2 p=uv+_TapeNoise*float2(jog+track*.0025+slip,loss*.001*sin(frame))+ValleyHeatHaze(uv,viewUV);
                 float2 dx=float2(1/tape.x,0),dy=float2(0,.83/tape.y);
                 float3 middle=SampleSignal(p);
                 float3 left=SampleSignal(p-dx*1.24),right=SampleSignal(p+dx*1.24);
@@ -90,7 +90,7 @@ Shader "Hidden/Valley/Tape Signal"
                 float chroma=Hash(float2(floor(viewUV.x*tape.x*.44),floor(scanline*.5))+frame*.63)-.5;
                 float raster=(fmod(scanline+fmod(frame,2),2)-.5)*.007;
                 float vignette=1-.102*pow(length((viewUV-.5)*float2(1.20,1.09)),1.7);
-                c+=fine*lerp(.026,.012,luma)+chroma*float3(.008,-.004,.010)+raster;
+                c+=_TapeNoise*(fine*lerp(.026,.012,luma)+chroma*float3(.008,-.004,.010)+raster);
                 if(_ValleySunlight.z>.001)
                 {
                     float2 sun=ValleySunUV();

@@ -347,7 +347,7 @@ namespace ValleyCamcorder
             FindTarget();
             BicyclePrompt();
             if(life<freezeNoticeUntil)Prompt=freezeNotice;
-            else if(freezeCandidate)Prompt=freezeCandidate.Rabbit?"토끼  ·  같이 놀자!   [Q] 얼음":"곰  ·  준비됐어?   [Q] 얼음";
+            else if(freezeCandidate)Prompt=freezeCandidate.Rabbit?"RABBIT   LET US PLAY!   [Q] FREEZE":"BEAR   READY?   [Q] FREEZE";
             if(!Swimming && input.slot>0 && Equipment.Action!="inspect")
             {
                 if(held && BeginPlacement()) {pendingSlot=input.slot; drawAfterPlacement=true;}
@@ -833,7 +833,7 @@ namespace ValleyCamcorder
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             other.ExchangePhase=progress;
             other.Answering=FrozenByNpc;
-            Prompt=FrozenByNpc?"얼음!  ·  잠깐 멈춰!":"알았어, 내가 졌어!";
+            Prompt=FrozenByNpc?"FREEZE!   HOLD STILL!":"OK, YOU WIN!";
             Equipment.Advance(dt,false,false,false,false,0,0,gait);
             Animate(dt,default);
             if(progress>=1)

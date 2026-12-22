@@ -69,12 +69,19 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyBicycle
     {
+        int[] finish;
+        internal void RandomFinish(){
+            finish=new int[9];
+            for(int i=0;i<finish.Length;i++)finish[i]=Random.Range(0,i==3?3:i==5?2:7);
+            ApplyFinish();
+        }
+        internal void KeepFinish()=>finish=(int[])IndexFit.Cycle.Clone();
         MeshFilter shell;
         Light rearLamp;
         readonly Dictionary<MeshFilter,Color[]> stock=new();
         void MountBasket(){
             var basket=Part("basket").transform;
-            foreach(var f in basket.GetComponentsInChildren<MeshFilter>())f.gameObject.SetActive(false);
+            foreach(var f in basket.GetComponentsInChildren<MeshFilter>(true))f.gameObject.SetActive(false);
             // Keep the original lever and brake endpoints. The two housings
             // now run through the space behind the backing plate.
             for(int side=0;side<2;side++){
@@ -98,12 +105,12 @@ namespace ValleyCamcorder
             ApplyFinish();
         }
         internal void ApplyFinish(){
-            var options=IndexFit.Cycle;
+            var options=finish??IndexFit.Cycle;
             shell.sharedMesh=IndexFit.Model(options[0]%3);
             IndexFit.Tint(shell.GetComponent<Renderer>(),IndexFit.Paint[new[]{3,1,2,4,5,1,6}[options[0]]]);
             foreach(var b in beads)b.node.gameObject.SetActive(options[5]==0);
             UpdateBeads(0,0);
-            foreach(var f in Part("backrest").GetComponentsInChildren<MeshFilter>()){
+            foreach(var f in Part("backrest").GetComponentsInChildren<MeshFilter>(true)){
                 if(!f.sharedMesh.name.StartsWith("ValleyMesh-5519-"))continue;
                 var lens=f.GetComponent<Renderer>();
                 var block=new MaterialPropertyBlock();
@@ -117,8 +124,8 @@ namespace ValleyCamcorder
             void PaintPart(string key,int category){
                 var part=Part(key);
                 int choice=options[category];
-                foreach(var f in part.GetComponentsInChildren<MeshFilter>()){
-                    if(f.GetComponentInParent<ValleyBicyclePart>()!=part)continue;
+                foreach(var f in part.GetComponentsInChildren<MeshFilter>(true)){
+                    if(f.GetComponentInParent<ValleyBicyclePart>(true)!=part)continue;
                     if(!stock.TryGetValue(f,out var original)){
                         if(choice==0)continue;
                         stock[f]=original=f.sharedMesh.colors;

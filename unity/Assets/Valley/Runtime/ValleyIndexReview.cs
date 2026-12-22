@@ -22,7 +22,7 @@ namespace ValleyCamcorder
                     IndexFit.Clothes[3]=2;
                     IndexFit.Clothes[7]=1;
                     IndexFit.Clothes[8]=3;
-                    preview.Dress();
+                    preview.Dress();preview.Turn(42,-12);
                     player.GetComponent<ValleyNajin>().Redress();
                     yield return null;
                     yield return new WaitForEndOfFrame();
@@ -46,8 +46,51 @@ namespace ValleyCamcorder
             player.StartValley(false);
             for(int n=0;n<20;n++)yield return null;
             bool pass=player.StrategicView&&player.StrategicView.Active&&
-                displayBike.Part("basket").GetComponentInChildren<BoxCollider>()&&
+                displayBike.Part("basket").GetComponentInChildren<BoxCollider>(true)&&
                 player.GetComponent<ValleyNajin>()&&player.gadgets.Length==5;
+            var map=player.StrategicView;
+            pass&=!map.Choose("A",true)&&map.Choose("A",false);
+            SetupFromMap(false);
+            yield return null;
+            Back();
+            string hq=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--north-east")>=0?"NE HQ":"SW HQ";
+            pass&=map.Choose(hq,true);
+            SetupFromMap(true);
+            preview.Turn(30,21);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Rotate",null);
+            Back();
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Overview",null);
+            bool launched=map.Deploy();
+            var deadline=Time.realtimeSinceStartup+28;
+            bool chase=false;
+            var start=Vector3.zero;
+            while(launched&&map.Active&&Time.realtimeSinceStartup<deadline){
+                yield return new WaitForEndOfFrame();
+                if(!map.Riding)continue;
+                if(start==Vector3.zero)start=player.transform.position;
+                if(!chase&&Vector3.Distance(start,player.transform.position)>5){
+                    SaveIndexFrame(folder,"Chase",null);chase=true;
+                }
+            }
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Arrival",null);
+            Debug.Log($"DEPLOY setup={pass} launched={launched} chase={chase} bike={player.Bicycle} SW={player.AvailableCycles("SW HQ")} NE={player.AvailableCycles("NE HQ")}");
+            pass&=launched&&chase&&!map.Active&&player.Bicycle&&!player.GetComponent<ValleyYunmi>().ThirdPerson&&player.AvailableCycles(hq)==4;
+            var reserve=player.AvailableCycles("NE HQ");
+            var testSite=player.ReservePoint("NE HQ");
+            var testBike=player.IssueCycle("NE HQ",testSite,Vector3.forward,true);
+            if(testBike){
+                testBike.Part("frame").Hit(9999,testSite,Vector3.right);
+                player.FleetTick(.01f);
+                player.FleetTick(59);
+                pass&=player.AvailableCycles("NE HQ")==reserve-1;
+                player.FleetTick(1);
+                pass&=player.AvailableCycles("NE HQ")==reserve;
+            }else pass=false;
+            Debug.Log($"RESERVE {reserve} after 60s {player.AvailableCycles("NE HQ")} verified={pass}");
             File.WriteAllText(Path.Combine(folder,"index.txt"),pass?"PASS":"FAIL");
             Application.Quit(pass?0:1);
         }

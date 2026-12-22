@@ -19,9 +19,13 @@ namespace ValleyCamcorder
             root=new GameObject("Turntable").transform;
             root.SetParent(stand,false);
             if(cycle){
-                foreach(var f in bike.GetComponentsInChildren<MeshFilter>()){
+                foreach(var f in bike.GetComponentsInChildren<MeshFilter>(true)){
                     var source=f.GetComponent<MeshRenderer>();
                     if(!source||!source.enabled||!f.sharedMesh)continue;
+                    bool hidden=false;
+                    for(var node=f.transform;node!=bike.transform;node=node.parent)
+                        if(!node.gameObject.activeSelf){hidden=true;break;}
+                    if(hidden)continue;
                     var part=new GameObject(f.name).transform;
                     part.SetParent(root,false);
                     part.localPosition=bike.transform.InverseTransformPoint(f.transform.position);
@@ -43,12 +47,22 @@ namespace ValleyCamcorder
                 foreach(int side in new[]{-1,1}){
                     var hand=ValleyNajinAssets.Hand(root,owned);
                     hand.localPosition=new(.184f*side,.857f,.042f);
-                    hand.localRotation=Quaternion.Euler(0,0,-90);
+                    hand.localRotation=Quaternion.AngleAxis(180,Vector3.up)*Quaternion.Euler(0,0,-90);
                     hand.localScale=new(1,side,1);
                 }
                 IndexFit.Dress(root,bones);
             }
+            void LightModel(){
             foreach(var t in root.GetComponentsInChildren<Transform>(true))t.gameObject.layer=30;
+            var lighting=new MaterialPropertyBlock();
+            foreach(var renderer in root.GetComponentsInChildren<Renderer>(true)){
+                renderer.GetPropertyBlock(lighting);
+                lighting.SetFloat("_Studio",renderer.transform.parent.name.StartsWith("Najin arm_")?2:1);
+                renderer.SetPropertyBlock(lighting);
+            }
+            }
+            LightModel();
+            lightModel=LightModel;
             camera=new GameObject("INDEX monitor").AddComponent<Camera>();
             camera.transform.SetParent(stand,false);
             camera.transform.localPosition=new(0,cycle?1.03f:.89f,3);
@@ -66,8 +80,19 @@ namespace ValleyCamcorder
             camera.targetTexture=image;
             Turn(cycle?118:-10);
         }
-        internal void Turn(float delta)=>root.Rotate(Vector3.up,delta);
-        internal void Dress()=>IndexFit.Dress(root,bones);
+        float yaw,pitch;
+        internal void Turn(float delta,float tilt=0){
+            yaw=Mathf.Repeat(yaw+delta,360);
+            pitch=Mathf.Clamp(pitch+tilt,-80,80);
+            var pivot=Vector3.up*(cycle?.54f:.87f);
+            root.localRotation=Quaternion.AngleAxis(pitch,Vector3.right)*Quaternion.AngleAxis(yaw,Vector3.up);
+            root.localPosition=pivot-root.localRotation*pivot;
+        }
+        readonly System.Action lightModel;
+        internal void Dress(){
+            IndexFit.Dress(root,bones);
+            lightModel();
+        }
         internal void Close(){
             camera.enabled=false;
             camera.targetTexture=null;

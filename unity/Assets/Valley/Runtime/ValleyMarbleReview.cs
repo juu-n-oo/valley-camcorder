@@ -489,9 +489,8 @@ namespace ValleyCamcorder
   IEnumerator FloorReview(){
    player.ResetTraverse();player.valleyPopulation=0;
    var route=player.field;
-   int warm=0;
-   for(;warm<20&&player.fleet.Count<10;warm++){player.StageBicycles();yield return null;}
-   Debug.Log($"FIELD staged {player.fleet.Count}");
+   player.StageBicycles();
+   yield return null;
    // Test the bank ledge that split the six-actor formation on the westbound leg.
    player.Warp(new Vector3(-175,4,-416),0);
    var pursuer=player.Facilities.CreateAnimationDemo();
@@ -537,15 +536,12 @@ namespace ValleyCamcorder
    if(!Require(victim.Fallen&&victim.Health==0,"blast ragdoll"))yield break;
    Destroy(victim.gameObject);
    for(int k=0;k<24;k++){player.FleetTick(.51f);yield return null;}
-   var parked=player.fleet.First();
-   var bay=parked.transform.position;
-   int initial=player.fleet.Count;
-   parked.transform.position=bay+Vector3.right*24;
-   parked.Body.position=parked.transform.position;
-   Physics.SyncTransforms();
+   var bay=player.ReservePoint("SW HQ");
+   int initial=player.AvailableCycles("SW HQ");
+   var parked=player.IssueCycle("SW HQ",bay,Vector3.right,true);
+   if(!Require(parked&&player.AvailableCycles("SW HQ")==initial-1,"HQ issue"))yield break;
    for(int k=0;k<126;k++)player.FleetTick(.51f);
-   Debug.Log($"FIELD reserve {initial}->{player.fleet.Count} gap={Vector3.Distance(bay,player.fleet.Last().transform.position)}");
-   if(!Require(player.fleet.Count==initial+1&&Vector3.Distance(bay,player.fleet.Last().transform.position)<1,"replacement at original bay"))yield break;
+   if(!Require(player.AvailableCycles("SW HQ")==initial-1,"intact bicycle retains allocation"))yield break;
    var rider=player.Facilities.CreateAnimationDemo();
    rider.BeginPatrol(parked.transform.position,true,player.transform,1);rider.ArmForMatch();rider.enabled=false;
    rider.patrolBike=parked;parked.SetPilot(rider);
@@ -555,6 +551,11 @@ namespace ValleyCamcorder
    var rim=parked.Part("front_rim");
    rim.Hit(rim.maximum*3,rim.transform.position,Vector3.right*4);
    if(!Require(!parked.CanRide,"wheel loss"))yield break;
+   player.FleetTick(.01f);
+   player.FleetTick(59);
+   if(!Require(player.AvailableCycles("SW HQ")==initial-1,"reserve delay"))yield break;
+   player.FleetTick(1);
+   if(!Require(player.AvailableCycles("SW HQ")==initial,"replacement at original HQ"))yield break;
    int accessible=0;
    foreach(var p in player.Resupply.caches){
     for(int k=0;k<4;k++){

@@ -117,12 +117,17 @@ namespace ValleyCamcorder
         void OnDestroy(){if(deathFont)Destroy(deathFont);}
         void OnGUI(){
             var matrix=GUI.matrix;
-            try{TapeOsd.Jitter();Overlay();if(player&&(!player.StrategicView||!player.StrategicView.Active))TapeOsd.Dropouts();}
+            try{
+                bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active);
+                if(menu)TapeOsd.Jitter();
+                Overlay();
+                if(menu)TapeOsd.Dropouts();
+            }
             finally{GUI.matrix=matrix;}
         }
         void Overlay()
         {
-            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active) return;
+            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active&&!InDeploymentSetup) return;
             var viewport=view.pixelRect;
             var frame=new Rect(viewport.xMin,Screen.height-viewport.yMax,viewport.width,viewport.height);
             float left=frame.xMin,top=frame.yMin,width=frame.width,height=frame.height;
@@ -142,8 +147,8 @@ namespace ValleyCamcorder
                     deathCaption.normal.textColor=Color.white;
                 }
                 deathCaption.fontSize=Mathf.RoundToInt(Mathf.Clamp(height*.025f,14,22));
-                string who=player.killer?"공격자  "+player.killer.name:"사망";
-                TapeOsd.Print(panel,who+"\n스페이스바를 길게 눌러 리스폰",deathCaption);
+                string who=player.killer?"DEFEATED BY  "+player.killer.name:"DOWN";
+                TapeOsd.Print(panel,who+"\nHOLD SPACE TO RESPAWN",deathCaption);
                 Fill(new Rect(panel.x,panel.yMax-5,w*player.holdRespawn,5),ValleyOsd.Yellow);
                 return;
             }
@@ -216,8 +221,8 @@ namespace ValleyCamcorder
             if(!player.PlaybackStarted||player.Health<=0||!player.CombatBoundary.Active)return;
             var h=frame.height;var box=new Rect(frame.center.x-frame.width*.35f,frame.center.y-h*.12f,frame.width*.70f,h*.24f);
             Fill(box,navy);
-            Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),"맵을 이탈하고 있습니다!",boundaryText);
-            Label(new Rect(box.x,box.y+h*.063f,box.width,h*.049f),"10초 이내에 플레이 가능 영역으로 돌아오십시오.",boundaryText);
+            Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),"OUT OF BOUNDS",boundaryText);
+            Label(new Rect(box.x,box.y+h*.063f,box.width,h*.049f),"RETURN TO THE PLAY AREA WITHIN 10 SECONDS.",boundaryText);
             Label(new Rect(box.x,box.y+h*.105f,box.width,h*.126f),player.CombatBoundary.Seconds.ToString(),boundaryNumber);
         }
 

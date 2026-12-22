@@ -511,7 +511,7 @@ namespace ValleyCamcorder
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
    if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
-   if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active)){
+   if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.Riding)){
     root.gameObject.SetActive(false);
     if(player.BicycleFall)player.hands.HideOnFall();
     last=transform.position;
@@ -541,7 +541,7 @@ namespace ValleyCamcorder
     if(Face.CurrentExpression!=expression)Face.SetExpression(expression);
     Face.SetBlink(Mathf.Repeat(age,4.1f)>3.98f);
    }
-   if(owner.ThirdPerson)Camera();
+   if(owner.ThirdPerson&&(!player.StrategicView||!player.StrategicView.Riding))Camera();
   }
   float airborne,flightTime,landing,previousDrop;
   void PoseBody(float dt){

@@ -489,6 +489,43 @@ namespace ValleyCamcorder
             int riders=player.fleet.Count(b=>b&&b.Pilot);
             Note($"squad {squad.Length} riders {riders}");
             Test(riders>0,"rider");
+            if(Environment.GetCommandLineArgs().Contains("--hq-check")){
+                Test(failures==0,"distribution "+failures);
+                var bikes=player.fleet.Where(b=>b&&b.Pilot).ToArray();
+                var starts=bikes.Select(b=>b.transform.position).ToArray();
+                Test(bikes.All(b=>b.name.StartsWith("SW HQ")||b.name.StartsWith("NE HQ")),"HQ only");
+                Test(!player.IssueCycle("A",center,Vector3.forward,false),"infantry only");
+                Time.captureDeltaTime=Time.fixedDeltaTime=.02f;
+                float travel=0;
+                for(int i=0;i<260;i++){
+                    foreach(var n in squad)if(n)n.AdvancePatrol(.02f);
+                    yield return new WaitForFixedUpdate();
+                    for(int j=0;j<bikes.Length;j++)
+                        if(bikes[j].Pilot)travel=Mathf.Max(travel,Vector3.Distance(bikes[j].transform.position,starts[j]));
+                }
+                Note($"Mounted travel {travel:F2} m");
+                Test(travel>1,"riding");
+                foreach(var label in new[]{"NE HQ","SW HQ"}){
+                    int available=player.AvailableCycles(label);
+                    Test(available==5-bikes.Count(b=>b.name.StartsWith(label)),"HQ stock");
+                    var spot=player.ReservePoint(label);
+                    ValleyBicycle last=null;
+                    for(int i=0;i<available;i++){
+                        last=player.IssueCycle(label,spot+Vector3.up*(5+i*3),Vector3.forward,false);
+                        Test(last,"issue");
+                    }
+                    Test(!player.IssueCycle(label,spot,Vector3.left,false),"no sixth");
+                    player.FleetTick(61);
+                    Test(player.AvailableCycles(label)==0,"intact");
+                    last.Part("frame").Hit(9999,last.transform.position,Vector3.right);
+                    player.FleetTick(0);player.FleetTick(59);
+                    Test(player.AvailableCycles(label)==0,"early");
+                    player.FleetTick(1);
+                    Test(player.AvailableCycles(label)==1,"replacement");
+                    Note(label+" capacity, destruction and replenishment passed");
+                }
+                Note("PASS");yield break;
+            }
             if(Environment.GetCommandLineArgs().Contains("--live-map")){
                 var chosen=player.fleet.First(x=>x&&x.Pilot);
                 var live=LiveMap(player,chosen);

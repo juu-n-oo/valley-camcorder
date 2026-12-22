@@ -47,7 +47,7 @@ namespace ValleyCamcorder
                 if(Physics.CheckCapsule(h.point+Vector3.up*.42f,h.point+Vector3.up*1.7f,.39f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 stations.Add(h.point);
                 postBase.Add(index);
-                if(bays.Count<=index*2+1&&(bays.Count==0||(bays[^1].point-h.point).sqrMagnitude>10)){
+                if(baseLabels[index].EndsWith(" HQ")&&bays.Count<=index*2+1&&(bays.Count==0||(bays[^1].point-h.point).sqrMagnitude>10)){
                     var bay=new Bay{point=h.point,site=index};
                     if(bays.FindAll(b=>b.site==index).Count<2)bays.Add(bay);
                 }
@@ -56,7 +56,7 @@ namespace ValleyCamcorder
             Debug.Log($"FIELD posts {stations.Count} bicycle slots {bays.Count}");
             Resupply.Distribute(field,world.transform);
         }
-        sealed class Bay{internal Vector3 point;internal int site;internal ValleyBicycle parked;internal float away;}
+        sealed class Bay{internal Vector3 point;internal int site;}
         readonly System.Collections.Generic.List<Bay> bays=new();
         readonly Vector3[] trail=new Vector3[1024];
         int trailCount;
@@ -84,34 +84,63 @@ namespace ValleyCamcorder
             }
             return closest<0?fallback:trail[Mathf.Min(closest+3,trailCount-1)%trail.Length];
         }
+        internal ValleyBicycle Showroom=>originalCycle;
         internal void StageBicycles(){
-            // One imported assembly per frame during the initial aerial selection.
-            if(fleet.Count<bays.Count)FleetTick(.51f);
+            if(originalCycle)originalCycle.gameObject.SetActive(false);
         }
-        float service;
+        internal const float ReplacementDelay=60;
+        sealed class Issue{
+            internal string site;
+            internal ValleyBicycle bike;
+            internal float countdown=-1;
+        }
+        readonly System.Collections.Generic.List<Issue> issued=new();
+        internal Vector3 ReservePoint(string site)=>bays.Find(b=>baseLabels[b.site]==site).point;
+        internal int AvailableCycles(string site){
+            if(site!="NE HQ"&&site!="SW HQ")return 0;
+            int count=5;
+            foreach(var issue in issued)if(issue.site==site)count--;
+            return count;
+        }
         internal void FleetTick(float dt){
-            if(!ValleyBicycle.Template)return;
-            service-=dt;if(service>0)return;
-            service=.5f;
-            foreach(var bay in bays){
-                if(bay.parked){
-                    if(bay.parked.CanRide&&(bay.parked.Body.position-bay.point).sqrMagnitude<400){bay.away=0;continue;}
-                    if((bay.away+=.5f)<60)continue;
+            for(int i=issued.Count-1;i>=0;i--){
+                var issue=issued[i];
+                if(issue.countdown<0){
+                    if(issue.bike&&issue.bike.CanRide)continue;
+                    issue.countdown=ReplacementDelay;
+                    continue;
                 }
-                if(Physics.CheckSphere(bay.point+Vector3.up*.68f,.57f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
-                if(fleet.Count>=bays.Count*3){
-                    var old=fleet.Find(b=>!b||(!b.Occupied&&!b.Claim&&
-                        !bays.Exists(slot=>slot.parked==b)&&(b.transform.position-transform.position).sqrMagnitude>80*80));
-                    if(!old&&!fleet.Contains(null))return;
-                    fleet.Remove(old);if(old)Destroy(old.gameObject);
-                }
-                var bike=Instantiate(ValleyBicycle.Template,bay.point+Vector3.up*.1f,Quaternion.identity);
-                bike.name="Field bicycle "+(char)('A'+bay.site);
-                fleet.Add(bike);bay.parked=bike;bay.away=0;
-                bike.gameObject.SetActive(true);
-                return;
+                issue.countdown-=dt;
+                if(issue.countdown>0)continue;
+                fleet.Remove(issue.bike);
+                if(issue.bike&&!issue.bike.Occupied)Destroy(issue.bike.gameObject);
+                issued.RemoveAt(i);
             }
         }
+        internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc){
+            if(!ValleyBicycle.Template||AvailableCycles(site)==0)return null;
+            var bike=Instantiate(ValleyBicycle.Template,point+Vector3.up*.025f,Quaternion.LookRotation(-direction));
+            bike.name=site+(npc?" patrol":" player")+" bicycle";
+            bike.gameObject.SetActive(true);
+            if(npc)bike.RandomFinish();else bike.KeepFinish();
+            fleet.Add(bike);
+            issued.Add(new Issue{site=site,bike=bike});
+            return bike;
+        }
+        internal void RideOut(ValleyBicycle bike){
+            GetComponent<ValleyYunmi>().ThirdPerson=true;
+            bicycleMountFrom=bike.transform.position;
+            bicycleViewFrom=view.transform.position;
+            bicycleWasDrawn=false;orbitActive=false;
+            InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();
+            body.enabled=false;Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
+            bicycleHeadYaw=0;bicycleHornGate=false;
+            bike.Mount(this);
+            Bicycle=bike;
+            bike.LaunchFromHQ();
+        }
+        internal void RollOut(float dt)=>StepBicycle(dt,new Controls{move=Vector2.up,run=true});
+
         internal bool BattleLive=>PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
             (!StrategicView||!StrategicView.Active)&&!animationTest;
         internal bool TalkingToRival=>playingFreeze;
@@ -177,14 +206,15 @@ namespace ValleyCamcorder
             if(Random.value>=RiderChance||!ValleyBicycle.Template)return;
             foreach(var bay in bays){
                 if(bay.site!=origin)continue;
-                var bike=bay.parked;
-                if(!bike||bike.Occupied||bike.Claim||!bike.CanRide||bike.NeedsService||bike.transform.up.y<.75f||
-                    (bike.transform.position-bay.point).sqrMagnitude>16)continue;
+                string site=baseLabels[origin];
+                if(AvailableCycles(site)<=1||Physics.CheckSphere(bay.point+Vector3.up*.68f,.57f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 foreach(int sign in new[]{1,-1}){
-                    var side=bike.transform.position+bike.Right*sign*.92f;
+                    var side=bay.point+Vector3.right*sign*.92f;
                     if(!Physics.Raycast(side+Vector3.up,Vector3.down,out var h,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                         ||!StableFooting(h.point)||world.Map.RiverAbove(h.point)||(h.point-transform.position).sqrMagnitude<32*32||
                         Physics.CheckCapsule(h.point+Vector3.up*.35f,h.point+Vector3.up*1.7f,.27f))continue;
+                    var bike=IssueCycle(site,bay.point,Vector3.back,true);
+                    if(!bike)return;
                     n.StartCycling(bike,h.point);return;
                 }
             }
@@ -194,7 +224,7 @@ namespace ValleyCamcorder
         {
             if(!BattleLive)return;
             bool range=InRange;
-            if(!range){AssessPursuit(dt);RememberTrack();FleetTick(dt);}
+            if(!range){AssessPursuit(dt);RememberTrack();}
             if(range&&managingPractice)
                 foreach(var npc in attendants)if(npc&&!npc.Fallen)npc.ArmForMatch();
             for(int i=0;i<rivals.Length;i++){
@@ -209,11 +239,11 @@ namespace ValleyCamcorder
                 if(range||i>=valleyPopulation||Swimming||(nextRival[i]-=dt)>0)continue;
                 if(!FindRival(i,out var site,out var origin)){nextRival[i]=1;continue;}
                 enemy=rivals[i]=Facilities.CreateAnimationDemo();
-                enemy.name=(i%2==0?"곰":"토끼")+" "+(i+1);
+                enemy.name=(i%2==0?"BEAR":"RABBIT")+" "+(i+1);
                 var rules=SchoolRules.Current;
                 var style=UnityEngine.Random.value<rules.newShare?rules.Draw(ValleyCharacterDemo.NextKitSeed(),rules.storiesThrough):null;
                 enemy.BeginPatrol(site,i%2==1,transform,practicePace,style);
-                if(style!=null)enemy.name=(style.rabbit?"토끼":"곰")+" "+(i+1);
+                if(style!=null)enemy.name=(style.rabbit?"RABBIT":"BEAR")+" "+(i+1);
                 enemy.ArmForMatch();
                 enemy.Dispatch(site,i);
                 AssignPatrol(enemy,origin);

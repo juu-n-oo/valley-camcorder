@@ -17,15 +17,15 @@ namespace ValleyCamcorder
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
             "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE"};
-        static readonly string[] categories={"근접 무기","권총","PDW","돌격소총","저격총","기관총","런쳐","도구","의상","액세서리"};
-        static readonly string[] clothing={"반팔","민소매","바지","모자","팔찌","귀걸이","목걸이","운동화","양말","머리띠"};
-        static readonly string[] parts={"바구니","핸들 장식","바퀴","후미등","보조바퀴","구슬","안장","체인 커버","몸체"};
-        static readonly string[] colors={"기본","파랑","빨강","노랑","민트","분홍","검정"};
-        static readonly string[] baskets={"노랑 기본형","파랑 가로형","빨강 세로형","민트 기본형","분홍 가로형","파랑 세로형","검정 기본형"};
-        static readonly string[] lamps={"끄기","빨강","주황"};
+        static readonly string[] categories={"MELEE","PISTOLS","PDW","RIFLES","SNIPER","MG","LAUNCHER","TOOLS","CLOTHES","EXTRAS"};
+        static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND"};
+        static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
+        static readonly string[] colors={"STOCK","BLUE","RED","YELLOW","MINT","PINK","BLACK"};
+        static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
+        static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[] byCategory={4,2,3,1,0,0,5,0};
-        static readonly string[] item={"","미니카 소총","미니카 권총","구슬 기관단총","맨손","깃발 케이스"};
-        static readonly string[] levels={"쉬움","보통","어려움"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE"};
+        static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
             new[]{0x0180,0x03c0,0xfffc,0x87ff,0x0d80,0x04c0,0x00c0},
@@ -46,6 +46,7 @@ namespace ValleyCamcorder
             osd.fontSize=size;
             osd.normal.textColor=color;
             if(size<34&&Screen.height<850)osd.fontSize=size+2;
+            osd.fontSize=Mathf.Min(osd.fontSize,Mathf.FloorToInt((rect.width-6)/Mathf.Max(1,value.Length*.63f)));
             if(shadow)Label(rect,value,osd);
             else TapeOsd.Print(rect,value,osd);
         }
@@ -69,11 +70,21 @@ namespace ValleyCamcorder
             page=target;
             if(page==Page.Player)preview=new IndexPreview(null);
             if(page==Page.Bicycle||page==Page.Vehicles){
-                if(!displayBike)displayBike=FindAnyObjectByType<ValleyBicycle>();
+                if(!displayBike)displayBike=player.Showroom;
                 if(displayBike)preview=new IndexPreview(displayBike);
             }
         }
+        internal bool InDeploymentSetup {get;private set;}
+        internal void SetupFromMap(bool cycle){
+            InDeploymentSetup=true;
+            Open(cycle?Page.Bicycle:Page.Player);
+        }
         void Back(){
+            if(InDeploymentSetup){
+                InDeploymentSetup=false;
+                Open(Page.Battle);
+                return;
+            }
             if(page==Page.Pause){player.PlayTape(fullScreen);return;}
             Open(page switch{
                 Page.Single or Page.Credits=>Page.Title,
@@ -82,7 +93,7 @@ namespace ValleyCamcorder
             });
         }
         void Menu(Rect frame){
-            if(player.PlaybackStarted&&page!=Page.Options)page=Page.Pause;
+            if(!InDeploymentSetup&&player.PlaybackStarted&&page!=Page.Options)page=Page.Pause;
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(frame.position,Quaternion.identity,new Vector3(frame.width/960,frame.height/720,1));
             bool index=page>=Page.Maps&&page<=Page.Bicycle;
@@ -98,27 +109,27 @@ namespace ValleyCamcorder
             }
             switch(page){
                 case Page.Title:
-                    if(Row(0,"싱글플레이"))Open(Page.Single);
-                    Row(1,"멀티플레이   준비 중",false);
-                    if(Row(2,"옵션"))Open(Page.Options);
-                    if(Row(3,"크레딧"))Open(Page.Credits);
-                    if(Row(4,"나가기"))Application.Quit();
+                    if(Row(0,"SINGLE PLAYER"))Open(Page.Single);
+                    Row(1,"MULTIPLAYER (N/A)",false);
+                    if(Row(2,"OPTIONS"))Open(Page.Options);
+                    if(Row(3,"CREDITS"))Open(Page.Credits);
+                    if(Row(4,"EXIT"))Application.Quit();
                     break;
                 case Page.Pause:
-                    if(Row(0,"계속하기"))Back();
-                    if(Row(1,"옵션"))Open(Page.Options);
-                    if(Row(2,"나가기"))Application.Quit();
+                    if(Row(0,"RESUME"))Back();
+                    if(Row(1,"OPTIONS"))Open(Page.Options);
+                    if(Row(2,"EXIT"))Application.Quit();
                     break;
                 case Page.Single:
-                    Row(0,"캠페인   준비 중",false);
-                    if(Row(1,"커스텀 전투"))Open(Page.Battle);
+                    Row(0,"CAMPAIGN (N/A)",false);
+                    if(Row(1,"CUSTOM BATTLE"))Open(Page.Battle);
                     break;
                 case Page.Battle:
-                    if(Row(0,"맵 선택   화양계곡"))Open(Page.Maps);
-                    if(Row(1,"플레이어 설정"))Open(Page.Player);
-                    if(Row(2,"탑승장비 설정"))Open(Page.Vehicles);
-                    if(Row(3,"난이도   "+levels[difficulty]))Open(Page.Difficulty);
-                    if(Row(4,"전투 시작",true,true))player.StartValley(fullScreen);
+                    if(Row(0,"MAP   HWAYANG"))Open(Page.Maps);
+                    if(Row(1,"PLAYER SETUP"))Open(Page.Player);
+                    if(Row(2,"VEHICLE SETUP"))Open(Page.Vehicles);
+                    if(Row(3,"NPC LEVEL   "+levels[difficulty]))Open(Page.Difficulty);
+                    if(Row(4,"START BATTLE",true,true))player.StartValley(fullScreen);
                     break;
                 case Page.Difficulty:
                     for(int i=0;i<3;i++)if(Row(i,levels[i],true,difficulty==i)){
@@ -126,22 +137,22 @@ namespace ValleyCamcorder
                     }
                     break;
                 case Page.Options:
-                    AudioListener.volume=Slider(0,"소리",AudioListener.volume,0,1);
-                    brightness=Slider(1,"밝기",brightness,.55f,1.55f);
-                    player.mouseGain=Slider(2,"마우스 감도",player.mouseGain,.25f,2.5f);
-                    if(Row(3,"그래픽   "+GraphicsLabels[graphicsPreset]))SelectGraphicsPreset((graphicsPreset+1)%4);
-                    if(Row(4,fullScreen?"전체 화면":"창 모드"))fullScreen=!fullScreen;
+                    AudioListener.volume=Slider(0,"VOLUME",AudioListener.volume,0,1);
+                    brightness=Slider(1,"BRIGHTNESS",brightness,.55f,1.55f);
+                    player.mouseGain=Slider(2,"MOUSE SPEED",player.mouseGain,.25f,2.5f);
+                    if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset]))SelectGraphicsPreset((graphicsPreset+1)%4);
+                    if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED"))fullScreen=!fullScreen;
                     break;
                 case Page.Credits:
                     Caption(new Rect(120,225,720,80),"ZULY 00",64,paper);
-                    Caption(new Rect(120,320,720,60),"주인공   강나진",30,paper);
-                    Caption(new Rect(120,380,720,60),"게임 엔진   Unity",28,paper);
+                    Caption(new Rect(120,320,720,60),"STARRING   KANG NAJIN",30,paper);
+                    Caption(new Rect(120,380,720,60),"ENGINE   UNITY",28,paper);
                     break;
                 case Page.Maps:case Page.Vehicles:Catalogue();break;
                 case Page.Player:case Page.Bicycle:Fitting();break;
             }
             if(page!=Page.Title&&player.Paused){
-                if(Choice(new Rect(736,650,200,48),"뒤로 가기",false,true,27))Back();
+                if(Choice(new Rect(736,650,200,48),"BACK",false,true,27))Back();
                 if(Event.current.type==EventType.KeyDown&&Event.current.keyCode==KeyCode.Escape){
                     Event.current.Use();Back();
                 }
@@ -187,14 +198,14 @@ namespace ValleyCamcorder
                 Fill(new Rect(r.x+86,r.y+7,203,42),tapeBlue);
                 Caption(new Rect(r.x+7,r.y+7,73,42),(i+1).ToString("00"),31,paper);
                 if(i!=0)continue;
-                Caption(new Rect(r.x+86,r.y+7,203,42),maps?"화양계곡":"자전거",23,paper);
+                Caption(new Rect(r.x+86,r.y+7,203,42),maps?"HWAYANG VALLEY":"BICYCLE",23,paper);
                 Texture photo=maps?mapImage:preview?.image;
                 if(photo)GUI.DrawTexture(new Rect(r.x+8,r.y+56,280,194),photo,maps?ScaleMode.ScaleAndCrop:ScaleMode.ScaleToFit);
                 if(maps?GUI.Button(r,GUIContent.none,GUIStyle.none):Double(r)){
                     Open(maps?Page.Battle:Page.Bicycle);return;
                 }
             }
-            Caption(new Rect(14,648,470,48),maps?"맵을 선택하세요":"두 번 눌러 장비를 설정하세요",22,paper);
+            Caption(new Rect(14,648,470,48),maps?"SELECT MAP":"DOUBLE CLICK TO CUSTOMIZE",22,paper);
         }
         void Fitting(){
             bool bike=page==Page.Bicycle;
@@ -202,11 +213,16 @@ namespace ValleyCamcorder
             Cell(r,false);
             if(preview!=null){
                 GUI.DrawTexture(new Rect(r.x+6,r.y+6,r.width-12,r.height-12),preview.image,ScaleMode.ScaleToFit);
-                if(Event.current.type==EventType.MouseDrag&&r.Contains(Event.current.mousePosition)){
-                    preview.Turn(-Event.current.delta.x*.8f);Event.current.Use();
+                var e=Event.current;
+                int drag=GUIUtility.GetControlID(480,FocusType.Passive);
+                if(e.type==EventType.MouseDown&&e.button==0&&r.Contains(e.mousePosition)){
+                    GUIUtility.hotControl=drag;e.Use();
+                }else if(GUIUtility.hotControl==drag){
+                    if(e.type==EventType.MouseDrag){preview.Turn(-e.delta.x*.65f,e.delta.y*.55f);e.Use();}
+                    if(e.type==EventType.MouseUp){GUIUtility.hotControl=0;e.Use();}
                 }
             }
-            Caption(new Rect(r.x,r.yMax,r.width,38),bike?"자전거":"강나진",23,paper);
+            Caption(new Rect(r.x,r.yMax,r.width,38),bike?"BICYCLE":"KANG NAJIN",23,paper);
             int x=bike?560:394,w=bike?124:106,columns=bike?3:5;
             var list=bike?parts:categories;
             for(int i=0;i<list.Length;i++){
@@ -226,9 +242,9 @@ namespace ValleyCamcorder
                 if(GUI.Button(box,GUIContent.none,GUIStyle.none))slot=i;
             }
             if(!bike&&category<8){
-                Caption(new Rect(20,648,670,48),"칸을 고른 뒤 장비를 두 번 눌러 교체하세요",21,paper);
+                Caption(new Rect(20,648,670,48),"CHOOSE A SLOT AND DOUBLE CLICK AN ITEM",21,paper);
                 int gear=byCategory[category];
-                if(gear==0){Caption(new Rect(x,304,534,52),"등록된 장비 없음",24,paper);return;}
+                if(gear==0){Caption(new Rect(x,304,534,52),"NO ITEMS AVAILABLE",24,paper);return;}
                 var box=new Rect(x,204,255,180);
                 Cell(box,player.gadgets[slot]==gear);
                 Icon(new Rect(x+16,230,222,98),gear);
@@ -251,25 +267,25 @@ namespace ValleyCamcorder
             }
             int group=bike?cycleGroup:styleGroup;
             int[] values=bike?IndexFit.Cycle:IndexFit.Clothes;
-            var names=bike?group switch{0=>baskets,3=>lamps,5=>new[]{"장착","제거"},_=>colors}:colors;
+            var names=bike?group switch{0=>baskets,3=>lamps,5=>new[]{"ON","OFF"},_=>colors}:colors;
             int width=bike?126:177;
             for(int i=0;i<names.Length;i++){
                 var box=new Rect(x+i%3*width,266+i/3*117,width-8,106);
                 Cell(box,values[group]==i);
                 string name=names[i];
-                if(bike&&group==1&&i>0)name+=(i%2==1?" 원형":" 납작형");
+                if(bike&&group==1&&i>0)name+=(i%2==1?" ROUND":" FLAT");
                 Color color=IndexFit.Paint[i];
                 if(bike&&group==0)color=IndexFit.Paint[new[]{3,1,2,4,5,1,6}[i]];
                 if(bike&&group==3)color=i==0?Color.gray:i==1?Color.red:new Color(1,.52f,.04f);
                 if(bike&&group==5)color=i==0?mint:Color.gray;
-                if(!bike&&i==0&&group is 3 or 4 or 5 or 6 or 8 or 9)name="벗기";
-                if(!bike&&i==0&&group==1)name="기본 반팔";
+                if(!bike&&i==0&&group is 3 or 4 or 5 or 6 or 8 or 9)name="NONE";
+                if(!bike&&i==0&&group==1)name="STOCK TEE";
                 Fill(new Rect(box.center.x-33,box.y+17,66,33),color);
                 Caption(new Rect(box.x+3,box.y+56,box.width-6,39),name,19,paper);
                 if(Double(box)){
                     values[group]=i;
                     if(bike){
-                        foreach(var b in FindObjectsByType<ValleyBicycle>())b.ApplyFinish();
+                        displayBike.ApplyFinish();
                         Open(Page.Bicycle);
                     }else{
                         if(group==0)values[1]=0;
@@ -280,7 +296,7 @@ namespace ValleyCamcorder
                     return;
                 }
             }
-            Caption(new Rect(12,648,700,48),"두 번 눌러 적용   /   미리보기를 끌어 회전",21,paper);
+            Caption(new Rect(12,648,700,48),"DOUBLE CLICK TO APPLY   /   DRAG TO ROTATE",21,paper);
         }
     }
 }

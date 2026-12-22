@@ -1,6 +1,6 @@
 Shader "Valley/Yunmi Ink"
 {
- Properties{_BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
+ Properties{_Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
  SubShader{
   Tags{"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry"}
   Pass{
@@ -22,7 +22,7 @@ Shader "Valley/Yunmi Ink"
     return lerp(lerp(k.x,k.y,u.y),lerp(k.z,k.w,u.y),u.z);
    }
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-   CBUFFER_START(UnityPerMaterial) float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; CBUFFER_END
+   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; CBUFFER_END
    struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;UNITY_VERTEX_INPUT_INSTANCE_ID};
    struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;};
    V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);o.c=a.c;return o;}
@@ -35,6 +35,16 @@ Shader "Valley/Yunmi Ink"
     band=lerp(band,characterShade,_DirectionalShade);
     float3 c=lerp(i.c.rgb*_BaseColor.rgb,_SolidTint.rgb,_SolidTint.a)*band;
     float ink=1-smoothstep(.010,.038,abs(dot(n,eye)));c=lerp(c,float3(.065,.065,.055),ink*.52*_Contour);
+    if(_Studio>.5){
+     if(dot(n,eye)<0)n=-n;
+     float3 key=normalize(float3(.65,.87,.7));
+     float wrap=saturate(.25+.75*dot(n,key));
+     float edge=pow(1-saturate(abs(dot(eye,n))),3)*saturate(dot(n,normalize(float3(-1,.41,-.32))));
+     float gloss=pow(saturate(dot(n,normalize(key+eye))),26);
+     if(_Studio>1.5)wrap=.37+.63*wrap;
+     c=lerp(i.c.rgb*_BaseColor.rgb,_SolidTint.rgb,_SolidTint.a)*
+       (float3(.46,.49,.56)+float3(.65,.60,.54)*wrap+.09*n.y)+gloss*.105+edge*float3(.18,.23,.33);
+    }
     #ifndef UNITY_COLORSPACE_GAMMA
     c=SRGBToLinear(c);
     #endif

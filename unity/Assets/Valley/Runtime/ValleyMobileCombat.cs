@@ -84,8 +84,7 @@ namespace ValleyCamcorder
             float best=float.PositiveInfinity;
             var ahead=transform.position+Vector3.ClampMagnitude(moveVelocity,6)*6;
             foreach(var bay in bays){
-                var bike=bay.parked;
-                if(bay.site==excluded||!bike||bike.Claim||!bike.CanRide||bike.Occupied||
+                if(bay.site==excluded||AvailableCycles(baseLabels[bay.site])<=1||
                     (bay.point-transform.position).sqrMagnitude<1024)continue;
                 float d=(bay.point-ahead).sqrMagnitude;
                 if(d<best){best=d;fallback=bay.site;}

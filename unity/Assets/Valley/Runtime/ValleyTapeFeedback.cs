@@ -160,7 +160,10 @@ namespace ValleyCamcorder
                 Fill(box,new Color32(0,0,170,255));
                 boundaryText.fontSize=Mathf.RoundToInt(h*.58f);
                 boundaryText.normal.textColor=Color.white;
-                TapeOsd.Print(box,"적 사살",boundaryText);
+                int size=boundaryText.fontSize;
+                boundaryText.fontSize=Mathf.Min(size,Mathf.FloorToInt(box.width/6.4f));
+                TapeOsd.Print(box,"ENEMY DOWN",boundaryText);
+                boundaryText.fontSize=size;
             }
         }
     }

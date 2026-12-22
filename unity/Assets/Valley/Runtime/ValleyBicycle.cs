@@ -197,6 +197,11 @@ namespace ValleyCamcorder
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
             visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;
         }
+        internal void LaunchFromHQ(){
+            MountAge=ValleyCycleReference.MountDuration+1;
+            Body.linearVelocity=Forward*4.6f;
+            Input(1,0,false,false,false,false,true);
+        }
         public void BeginDismount(float side){ExitPose=ValleyCycleReference.Evaluate(this);MountSide=side;DismountAge=0;StopControls();}
         public void CancelDismount(){DismountAge=-1;}
         public void Dismount()
@@ -427,7 +432,7 @@ namespace ValleyCamcorder
         }
         void UpdateBeads(float dt,float omega)
         {
-            if(IndexFit.Cycle[5]!=0)return;
+            if((finish??IndexFit.Cycle)[5]!=0)return;
             foreach(var b in beads)
             {
                 var a=b.angle+WheelAngle*Mathf.Deg2Rad;
