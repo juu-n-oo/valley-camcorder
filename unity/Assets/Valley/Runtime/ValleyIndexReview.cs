@@ -210,6 +210,49 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
+        IEnumerator ReviewEagle(string folder)
+        {
+            player.enabled=false;
+            player.gadgets[1]=6;
+            player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            var gear=player.Equipment;
+            var eagle=gear.eagle;
+            for(int i=0;i<170;i++){
+                player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?6:0,aim=i>=22&&i<52,trigger=i==43||i==61,reload=i==67});
+                yield return new WaitForEndOfFrame();
+                if(i is 20 or 40 or 45 or 91 or 97 or 116 or 121 or 145 or 169)
+                    SaveIndexFrame(folder,"Eagle"+i,null);
+            }
+            bool ok=gear.Selected==6&&gear.Ammo==12&&gear.Reserve==34&&eagle.shots==2;
+            Debug.Log($"EAGLE pass={ok} id={gear.Selected} shots={eagle.shots} ammo={gear.Ammo} reserve={gear.Reserve}");
+            gear.Select(2);ok&=gear.Selected==2;
+            gear.Select(6);gear.ResetAmmunition();ok&=gear.Reserve==36;
+            gear.StowImmediately();
+            var scout=player.Facilities.CreateAnimationDemo();
+            var start=player.transform.position+player.transform.forward*5;
+            scout.BeginPatrol(start,true,player.transform,1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,1);
+            bool captured=false;
+            for(int i=0;i<520&&scout.RefillCycles==0;i++){
+                scout.AdvancePatrol(.04f);
+                player.ReviewEndurance();
+                bool loading=scout.State==ValleyCharacterDemo.MatchState.Refill;
+                if(i==28||loading&&!captured&&scout.patrolEagle.mag.localPosition.y<-.125f){
+                    var gun=scout.patrolEagle.root;
+                    view.transform.position=gun.TransformPoint(-.59f,.14f,.54f);
+                    view.transform.LookAt(gun.position+Vector3.down*.05f);
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,loading?"Eagle201":"Eagle200",null);
+                    captured|=loading;
+                }
+                yield return null;
+            }
+            Debug.Log($"EAGLE npc shots={scout.patrolEagle.shots} reloads={scout.RefillCycles} state={scout.State}");
+            ok&=scout.patrolEagle.shots>=12&&scout.RefillCycles>0;
+            File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
+            Application.Quit(ok?0:1);
+        }
+
         IEnumerator ReviewWindow(string folder)
         {
             player.enabled=false;
@@ -322,6 +365,7 @@ namespace ValleyCamcorder
             bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){
                 Open(p);
+                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0)category=1;
                 for(int n=0;n<4;n++)yield return null;
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,p.ToString(),null);
@@ -425,7 +469,8 @@ namespace ValleyCamcorder
             SaveIndexFrame(folder,"Overview",null);
             bool routeReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--route-review")>=0;
             bool windowReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--window-review")>=0;
-            if(routeReview||windowReview)map.Choose(hq,false);
+            bool eagleReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0;
+            if(routeReview||windowReview||eagleReview)map.Choose(hq,false);
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
             bool chase=false;
@@ -439,6 +484,7 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(eagleReview){yield return ReviewEagle(folder);yield break;}
             if(windowReview){yield return ReviewWindow(folder);yield break;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fire-review")>=0){
                 yield return ReviewForestFire(folder);
