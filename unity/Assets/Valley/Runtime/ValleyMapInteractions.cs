@@ -411,7 +411,7 @@ namespace ValleyCamcorder
                     if(fixture.kind is "glass" or "ceramic")fixture.Break(point,true,broken.Count<=EffectBudget);
                     else if(fixture.portable&&!fixture.IsCarried)fixture.Nudge(direction*(knockback*falloff),point,1.5f);
                     else if(falloff>.54f&&fixture.kind is ("wallPanel" or "detail"))
-                        Scorch(fixture.gameObject,new Color(.39f,.31f,.27f));
+                        SootAt(fixture.gameObject,at,radius);
                 }
                 var vehicle=contact.GetComponentInParent<ValleyVehicleDamage>();
                 if(vehicle&&vehicles.Add(vehicle))vehicle.Apply(point,direction,damage*falloff*.075f);
@@ -467,7 +467,7 @@ namespace ValleyCamcorder
                     node.rotation=ValleyManifest.Turn(box.yaw);
                     node.gameObject.AddComponent<BoxCollider>().size=ValleyManifest.Size(box.size);
                 }
-                Scorch(wall,new Color(.41f,.34f,.28f));
+                SootAt(wall,at,radius);
             }
             var fragSounds=new HashSet<string>();
             int shards=0;
@@ -494,7 +494,7 @@ namespace ValleyCamcorder
                 else if(item.portable && !item.IsCarried && distance<radius*.72f)
                     item.Nudge((p-at).normalized*8, p+Vector3.up*.54f,1.8f);
                 else if(distance<radius*.43f && (item.kind is "wallPanel" or "detail" or "serviceFittings"))
-                    Scorch(item.gameObject,new Color(.41f,.34f,.28f));
+                    SootAt(item.gameObject,at,radius);
             }
             SpreadFromBlast(site,at);
             var rangeToPlayer=Vector3.Distance(player.transform.position,at);
@@ -581,6 +581,18 @@ namespace ValleyCamcorder
                 var at=center+new Vector3(Random.Range(-width.x,width.x),.12f,Random.Range(-width.z,width.z));
                 Fragment(timber.mesh,timber.material,at,item.transform.rotation*Random.rotation,
                     Vector3.one*Random.Range(.54f,1.7f),Random.insideUnitSphere*.83f+Vector3.down*.60f);
+            }
+        }
+
+        static void SootAt(GameObject item,Vector3 origin,float radius)
+        {
+            var block=new MaterialPropertyBlock();
+            var sphere=new Vector4(origin.x,origin.y,origin.z,Mathf.Max(.5f,radius*.59f));
+            foreach(var renderer in item.GetComponentsInChildren<MeshRenderer>())
+            {
+                renderer.GetPropertyBlock(block);
+                block.SetVector("_SootOrigin",sphere);
+                renderer.SetPropertyBlock(block);
             }
         }
 

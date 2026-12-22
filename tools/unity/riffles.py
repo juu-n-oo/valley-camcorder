@@ -118,8 +118,12 @@ for i,route in enumerate(routes):
             if prev:
                 for k in range(1,len(row)):
                     quad=[prev[k-1],prev[k],row[k],row[k-1]]
-                    if min(v[2] for v in quad)<level+.08:c=(71,72,62)
-                    else:c=rng.choice([(109,98,79),(116,106,90),(105,97,80),(111,101,91)])
+                    # Keep a single sediment base. The shader resolves wetness
+                    # continuously from height instead of classifying whole faces.
+                    # Preserve the original RNG stream for bed relief and prop placement.
+                    if min(v[2] for v in quad)>=level+.08:
+                        rng.randrange(4)
+                    c=(112,102,86)
                     face(quad,c)
             prev=row
         south(2*i+int(water),'Reach '+str(i)+' water '+str(water))

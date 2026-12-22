@@ -111,7 +111,7 @@ namespace ValleyCamcorder
             }
             if(stone){
                 var block=new MaterialPropertyBlock();
-                block.SetFloat("_RiverStone28",1);
+                block.SetFloat("_RiverStone28",label.StartsWith("Gravel")?1.25f:1);
                 renderer.SetPropertyBlock(block);
             }
             if(solid){

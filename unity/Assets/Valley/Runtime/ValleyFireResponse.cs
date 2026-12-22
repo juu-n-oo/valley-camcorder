@@ -237,7 +237,8 @@ namespace ValleyCamcorder
             if(target && (target.Broken || target.IsCarried)) yield break;
             var flame=FireParticles(at,"Spreading fire",size,.74f);
             yield return new WaitForSeconds(.51f);
-            if(target) Scorch(target.gameObject,new Color(.32f,.25f,.18f));
+            if(target&&target.kind=="wallPanel") SootAt(target.gameObject,at,size*2);
+            else if(target) Scorch(target.gameObject,new Color(.32f,.25f,.18f));
             else LeaveScorch(at,normal,size);
             if(target) SpreadToNeighbour(at,1);
             yield return new WaitForSeconds(target ? 8.6f : 2.8f);
@@ -262,6 +263,7 @@ namespace ValleyCamcorder
             if(!scorchDecal)
             {
                 scorchDecal=new Material(particles) {name="Persistent soot",renderQueue=(int)RenderQueue.Transparent-2};
+                scorchDecal.SetShaderPassEnabled("DepthOnly",false);
                 scorchDecal.SetFloat("_Kind",37);
                 scorchDecal.SetFloat("_Opacity",.90f);
             }

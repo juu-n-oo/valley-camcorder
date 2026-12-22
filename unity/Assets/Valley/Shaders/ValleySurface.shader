@@ -9,6 +9,7 @@ Shader "Valley/Weathered Surface"
         _BaseMap("Albedo", 2D) = "white" {}
         _GroundCover("Leaf litter", 2D) = "white" {}
         _PaverGravel("Exposed soil grains", 2D) = "white" {}
+        [HideInInspector] _SootOrigin("Blast centre and radius",Vector)=(0,0,0,0)
         _BaseColor("Tint", Color) = (1,1,1,1)
         [HDR] _EmissionColor("Local emission", Color) = (0,0,0,0)
         _Kind("Surface class", Float) = 0
@@ -113,6 +114,7 @@ Shader "Valley/Weathered Surface"
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
             TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
             CBUFFER_START(UnityPerMaterial)
+                float4 _SootOrigin;
                 float4 _BaseColor, _EmissionColor, _MirrorCenter, _PaneSize;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
@@ -629,6 +631,7 @@ Shader "Valley/Weathered Surface"
                     float2 sootUV=(input.uv-.5)*2;
                     float uneven=Noise(input.uv*16)*.30+Noise(input.uv*49)*.15;
                     alpha*=1-smoothstep(.20,.91,length(sootUV)+uneven);
+                    clip(alpha-.004);
                     albedo=half3(.020h,.017h,.014h)*(1+uneven);
                     rough=.09h;
                 }
@@ -823,6 +826,15 @@ Shader "Valley/Weathered Surface"
                 #else
                 float gilding=0;
                 #endif
+                [branch] if(_SootOrigin.w>0)
+                {
+                    float3 delta=p-_SootOrigin.xyz;
+                    delta.y*=delta.y>0?.73:1.18;
+                    float2 uv=p.xz+float2(.47,.81)*p.y;
+                    float curl=Noise(uv*2.8)*.21+Noise(uv*12)*.11+Noise(uv*43)*.05;
+                    float soot=1-smoothstep(.16,1,length(delta)/_SootOrigin.w+curl-.16);
+                    albedo*=lerp(half3(1,1,1),half3(.16,.13,.10),soot);
+                }
                 InputData lighting=(InputData)0;
                 lighting.positionWS=p;
                 lighting.positionCS=input.positionCS;

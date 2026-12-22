@@ -72,6 +72,14 @@ Shader "Valley/Yunmi Ink"
      float patches=Mineral(u*3.73);
      float grain=Mineral(u*35.3);
      float flecks=Mineral(u*112.5);
+     if(_RiverStone28>1.1 && _RiverStone28<1.4)
+     {
+      // Blend damp gravel continuously across adjacent triangles and bank bends.
+      float elevation=i.w.y-(i.w.z>300 ? -1.358 : .022);
+      float damp=1-smoothstep(-.035,.26,elevation+.13*(patches-.5)+.052*(grain-.5));
+      float strata=Mineral(float3(i.w.xz*.47,2.6));
+      c*=lerp(.86,1.15,strata)*lerp(1,.43,damp);
+     }
      float moss=smoothstep(.49,.72,.60*patches+.26*grain+.14*flecks)*saturate(n.y+.36);
      float vein=1-smoothstep(.012,.06,abs(Mineral(u*float3(2.9,11.3,3.1))+.14*grain-.49));
      c*=.48+.42*patches+.45*grain+.37*flecks;
