@@ -320,6 +320,10 @@ namespace ValleyCamcorder
             prop.gameObject.SetActive(false);
         }
 
+        internal void ResetAmmunition(){
+            HideImmediately();
+            loaded=true;reserve=4;
+        }
         internal void Replenish()=>reserve=Mathf.Min(12,reserve+3);
 
         internal void Advance(float dt,bool wanted,bool fire,bool fineAim,float stride)

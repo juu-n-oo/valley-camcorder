@@ -873,8 +873,10 @@ namespace ValleyCamcorder
             cycleBike=bike;
             var rider=bike.Rider;
             bool combat=rider&&rider.CycleWeapon;
+            // Najin moves the camera after IK. Only refresh bar contacts in that later pass.
             if(combat){
-                Drive(null,0,0,rider.Equipment,false,0,dt,true);
+                if(dt>0||rider.GetComponent<ValleyYunmi>()?.ThirdPerson!=true)
+                    Drive(null,0,0,rider.Equipment,false,0,dt,true);
                 if(!rider.CycleService)CurrentRight.Visible(false);
             }else{UseFemale(false);left.Visible(false);right.Visible(false);}
             var anatomy=ValleyCycleAnatomy.FromBike(bike);BicycleWristCalibrationError=0;
@@ -900,9 +902,9 @@ namespace ValleyCamcorder
             right.Drive(view,at,1,amount,dt,true);
         }
         ValleyBicycle cycleBike;
-        void LateUpdate(){if(cycleBike&&cycleBike.Rider)BicyclePose(cycleBike,0,1);else if(cycleLeft&&cycleLeft.gameObject.activeSelf)HideCycleHands();}
+        void LateUpdate(){if(cycleBike&&cycleBike.Rider)BicyclePose(cycleBike,0,1);else if(cycleBike||cycleLeft&&cycleLeft.gameObject.activeSelf||cycleRight&&cycleRight.gameObject.activeSelf)HideCycleHands();}
         ValleyCycleHand cycleLeft,cycleRight;
-        void HideCycleHands(){cycleBike=null;if(cycleLeft)cycleLeft.gameObject.SetActive(false);if(cycleRight)cycleRight.gameObject.SetActive(false);}
+        internal void HideCycleHands(){cycleBike=null;if(cycleLeft)cycleLeft.gameObject.SetActive(false);if(cycleRight)cycleRight.gameObject.SetActive(false);}
 
         internal void HideForThirdPerson(){left.Visible(false);right.Visible(false);femaleLeft?.Visible(false);femaleRight?.Visible(false);}
 

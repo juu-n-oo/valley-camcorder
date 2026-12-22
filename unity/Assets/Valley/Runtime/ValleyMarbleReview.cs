@@ -1929,7 +1929,7 @@ namespace ValleyCamcorder
     public sealed partial class ValleyPlayer
     {
         internal void ResetCourseHealth(){Health=100;recoverAt=recoverStart=life;Air=20;}
-        internal void CourseVitals(){life+=.04f;UpdateBreath(.04f);}
+        internal void CourseVitals(){life+=.04f;UpdateBreath(.04f);RecoverHealth();}
         internal void CourseMove(int tick,bool reverse){
             Move(.04f,new Controls{move=(reverse?-1:1)*new Vector2(.23f*Mathf.Sin(tick*.045f),1),run=tick%210<35});
         }

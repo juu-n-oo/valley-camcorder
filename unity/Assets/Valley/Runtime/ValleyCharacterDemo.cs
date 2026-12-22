@@ -135,7 +135,19 @@ namespace ValleyCamcorder
         internal Transform Pelvis=>joints[1];
 
         internal bool Rabbit {get;private set;}
-        float healthExact=100;
+        float remainingHealth=100,healDelay;
+        float healthExact{
+            get=>remainingHealth;
+            set{
+                if(value<remainingHealth)healDelay=4;
+                remainingHealth=value;
+            }
+        }
+        internal void RecoverHealth(float dt){
+            if(remainingHealth<=0||remainingHealth>=100)return;
+            healDelay=Mathf.Max(0,healDelay-dt);
+            if(healDelay<=0)remainingHealth=Mathf.MoveTowards(remainingHealth,100,dt*5);
+        }
         internal int Health=>Mathf.CeilToInt(healthExact);
         internal int CostumeParts {get;private set;}
         internal Transform Figure=>body;
@@ -714,6 +726,7 @@ namespace ValleyCamcorder
 
         void Update()
         {
+            if(patrol&&armed&&guide&&guide.BattleLive)RecoverHealth(Time.deltaTime);
             if(Fallen){if(Time.timeScale>0)RecoverFall();return;}
             if(recipe==null)return;
             if(patrol){

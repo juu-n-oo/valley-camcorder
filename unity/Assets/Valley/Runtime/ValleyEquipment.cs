@@ -181,6 +181,20 @@ namespace ValleyCamcorder
             rig.localScale=Vector3.one*(ValleyNajinAssets.Available?.40f:ViewScale);
             flagCase=ValleyFlagCase.Create(owner,camera,rig);
             launchers=Array.ConvertAll(Assets.Data.gears,Build);
+            ResetAmmunition();
+        }
+
+        internal void ResetAmmunition(){
+            Cancel();
+            jammed=emptyRifle=aimAfterClose=waitForRelease=false;
+            power=true;
+            flagCase.ResetAmmunition();
+            foreach(var gear in launchers){
+                gear.loaded=new Cartridge(gear.model.capacity,false);
+                gear.spares.Clear();
+                gear.reserve=gear.nextCar=0;
+                gear.belt=gear.boosterAngle=0;
+            }
             launchers[Rifle].reserve=18;
             for(int i=0;i<4;i++) launchers[Pistol].spares.Add(new Cartridge(5,true));
             launchers[Smg].spares.Add(new Cartridge(20,true));
@@ -814,7 +828,9 @@ namespace ValleyCamcorder
         static ValleyHandContact MoldedGrip(Launcher gear,float[] local,float side,Vector3? indexPad=null,float lateral=0)
         {
             var root=gear.root;
-            return new ValleyHandContact(root.TransformPoint(ValleyGearAssets.Point(local)+Vector3.right*lateral),
+            var anchor=ValleyGearAssets.Point(local);
+            if(side<0&&local==gear.model.grip)anchor.x=-Mathf.Abs(anchor.x);
+            return new ValleyHandContact(root.TransformPoint(anchor+Vector3.right*lateral),
                 Quaternion.LookRotation(root.forward-root.up*.13f-root.right*side*.16f,
                     -root.right*side+root.up*.055f),1,true,indexPad);
         }
@@ -919,6 +935,12 @@ namespace ValleyCamcorder
             float weight=GripWeight;
             if(weight<=0)return hand;
             ValleyGait.Grip(flagSelected?(support?4:3):selected,out var pivot,out var delta,out var turn,out _);
+            if(owner.Bicycle){
+                // Mounted main grip is left-handed. Reflect the authored right palm offset and twist.
+                delta.x=-delta.x;
+                pivot.x=-pivot.x;
+                turn=new Quaternion(turn.x,-turn.y,-turn.z,turn.w);
+            }
             var basis=WeaponRoot.rotation;
             var centre=WeaponRoot.position+basis*pivot;
             var rotation=basis*turn*Quaternion.Inverse(basis);
@@ -975,6 +997,10 @@ namespace ValleyCamcorder
             }
             var root=WeaponRoot;
             ValleyGait.Grip(flagSelected?3:selected,out var pivot,out var delta,out var turn,out var thumb);
+            if(owner.Bicycle){
+                delta.x=-delta.x;pivot.x=-pivot.x;thumb.x=-thumb.x;
+                turn=new Quaternion(turn.x,-turn.y,-turn.z,turn.w);
+            }
             var centre=root.position+root.rotation*pivot;
             var rotation=root.rotation*turn*Quaternion.Inverse(root.rotation);
             for(int i=0;i<5;i++){
@@ -1054,7 +1080,7 @@ namespace ValleyCamcorder
                 _ => (new Vector3(0,-.151f,-.057f),new Vector3(.042f,.0915f,.0455f),9.74f)
             };
             var rotation=Quaternion.Euler(pitch,0,0);
-            float side=support?-1:1;
+            float side=(support?-1:1)*(owner.Bicycle?-1:1);
             float row=selected==Pistol?.023f:.026f;
             // Convert the finger-pad envelope back to model space after view scaling.
             float gap=Mathf.Lerp(.002f,(selected==Pistol?.0085f:.007f)/Mathf.Max(.1f,Mathf.Abs(root.lossyScale.x)),
@@ -1080,7 +1106,7 @@ namespace ValleyCamcorder
                 // The pad centre must sit outside the display mesh, even when scaled.
                 if(action==null&&press<.01f){
                     var clearance=selected==Rifle?.018f:selected==Smg?.009f:.007f;
-                    pads[0]+=root.right*(clearance*draw);
+                    pads[0]+=root.right*(side*clearance*draw);
                 }
             }
             pads[4]=root.TransformPoint(center+rotation*new Vector3(-side*(half.x+gap+(selected==Rifle?.003f:0)),.060f,-.019f));

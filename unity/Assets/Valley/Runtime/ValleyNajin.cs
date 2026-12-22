@@ -611,6 +611,7 @@ namespace ValleyCamcorder
    hip.y-=impulse.y;
    hip.z+=impulse.x*.004f-impulse.y*.32f;
    if(bike)hip=CyclePoint(BicycleAnatomy.Hip);
+   hip.y-=player.LiftBend*.26f;
    var torso=Quaternion.Euler(Mathf.Lerp((2+5*(1-run))*travel,20,crouch)*(1-seat)*(1-prone)+90*prone,
     -gait.x*(4+3*run)*travel*upright+rest.x*1.4f*idle,
     gait.y*1.8f*travel*upright+rest.y*.8f*idle+crawl.y*6*travel*prone);
@@ -623,6 +624,7 @@ namespace ValleyCamcorder
    torso*=Quaternion.Euler(-low.z*2*bent,-low.x*6*bent,gait.y*3*bent);
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
+   if(player.lifting)torso=Quaternion.Euler(50*player.LiftBend,0,0)*torso;
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
    Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone+load*.8f*upright,loaded.z*.42f,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
@@ -693,7 +695,11 @@ namespace ValleyCamcorder
     wrist=Vector3.Lerp(wrist,new Vector3(side*.13f,seatedHeight+.05f,.23f),seat);
     wrist=Vector3.Lerp(wrist,new Vector3(side*.16f,.065f+Mathf.Max(0,side*crawl.y)*.044f*travel,.72f+side*crawl.x*.108f*travel),prone);
     var hand=left?player.hands.CurrentLeft:player.hands.CurrentRight;
-    bool contact=bike||hand!=null&&hand.ContactActive&&!player.HandsFreeInWater;
+    if(player.lifting){
+     var grip=player.lifting.At(new Vector3(left?.16f:-.16f,.96f,.31f));
+     wrist=Vector3.Lerp(wrist,root.InverseTransformPoint(grip),player.LiftGrip);
+    }
+    bool contact=bike||!player.lifting&&hand!=null&&hand.ContactActive&&!player.HandsFreeInWater;
     bool waving=!contact&&side>0&&owner.CanonicalGesture=="wave";
     if(!contact&&!waving)wrist+=new Vector3(side*.024f,.024f+side*.009f,.056f+side*.017f)*idle;
     if(!contact&&!waving&&sprint>0){
@@ -715,7 +721,16 @@ namespace ValleyCamcorder
      var toWrist=wrist-shoulder;
      shoulder+=toWrist.normalized*Mathf.Clamp(toWrist.magnitude-s.upperArm-s.forearm+.003f,0,casePose?.048f:.065f);
     }
+    var requested=wrist;
     wrist=Reach(shoulder,wrist,s.upperArm+s.forearm);
+    if(full&&bike&&!handlebar){
+     var adjust=root.TransformVector(wrist-requested);
+     hand.frame.position+=adjust;
+     if(left){
+      player.Equipment.PresentationRoot.position+=adjust;
+      if(player.CycleService)player.hands.CurrentRight.frame.position+=adjust;
+     }
+    }
     var pole=Vector3.Lerp(new Vector3(side*.7f,-.30f,-.45f),new Vector3(side*.26f,-.58f,-.92f),!bike&&!contact?run*upright:0);
     if(contact)pole=Vector3.Lerp(pole,new Vector3(side*(.54f+drive.y*.12f),-.84f,-.73f),effort);
     pole=Vector3.Lerp(pole,waterTurn*new Vector3(side,.38f-.50f*diveBlend,-.27f),freeStroke);
@@ -724,7 +739,7 @@ namespace ValleyCamcorder
     int helper=left?27:28;Bone(helper,elbow,Quaternion.Slerp(bones[u].localRotation,bones[u+1].localRotation,.5f));
     Bone(left?23:24,Vector3.Lerp(elbow,wrist,.5f),bones[u+1].localRotation);
     if(!contact&&hand!=null){
-     var f=Vector3.Slerp((wrist-elbow).normalized,Vector3.forward,prone*(1-freeStroke));hand.FullBodyPose(root.TransformPoint(wrist),root.TransformDirection(f),root.TransformDirection(Vector3.Slerp(waving?Vector3.forward:new Vector3(-side,.05f,.10f),Vector3.down,prone)),waving?0:Mathf.Lerp(.16f,.72f,run*(1-prone)*(1-seat)),dt);
+     var f=Vector3.Slerp((wrist-elbow).normalized,Vector3.forward,prone*(1-freeStroke));hand.FullBodyPose(root.TransformPoint(wrist),root.TransformDirection(f),root.TransformDirection(Vector3.Slerp(waving?Vector3.forward:new Vector3(-side,.05f,.10f),Vector3.down,prone)),player.lifting?.76f:waving?0:Mathf.Lerp(.16f,.72f,run*(1-prone)*(1-seat)),dt);
      if(waving)hand.ActingPose("wave",1,dt);
     }
     string arm=left?"arm_left":"arm_right",sleeve=left?"sleeve_left":"sleeve_right";
@@ -795,6 +810,16 @@ namespace ValleyCamcorder
    for(int i=0;i<attachments.Length;i++){positions[i]=attachments[i].position;rotations[i]=attachments[i].rotation;}
    var view=player.view.transform;var focus=root.TransformPoint(bones[1].localPosition+Vector3.up*.18f);
    if(player.Bicycle)player.BicycleOrbit(view,focus);
+   else if(player.lifting){
+    var center=player.transform.position+Vector3.up*.76f+player.transform.forward*.28f;
+    var ray=player.transform.right*2.05f-player.transform.forward*1.42f+Vector3.up*1.06f;
+    float distance=ray.magnitude;
+    if(Physics.SphereCast(center,.13f,ray.normalized,out var wall,distance,
+        Physics.DefaultRaycastLayers&~(1<<27),QueryTriggerInteraction.Ignore)&&
+        !wall.transform.IsChildOf(player.transform)&&!wall.transform.IsChildOf(player.lifting.transform))
+     distance=Mathf.Clamp(wall.distance-.12f,.8f,distance);
+    view.SetPositionAndRotation(center+ray.normalized*distance,Quaternion.LookRotation(-ray));
+   }
    else{
     var forward=view.forward;
     var shoulder=-root.right*.46f;

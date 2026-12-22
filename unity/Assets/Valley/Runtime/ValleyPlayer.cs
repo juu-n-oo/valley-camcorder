@@ -258,7 +258,7 @@ namespace ValleyCamcorder
             if(!focused && PlaybackStarted && !Application.isBatchMode) Pause(true);
         }
 
-        void OnDisable() {EndFreeze();if(Paused) Pause(false);}
+        void OnDisable() {StopLift();EndFreeze();if(Paused) Pause(false);}
 
         Vector3 coverOffset;
         internal bool KneelingStyle { get; private set; }
@@ -315,6 +315,7 @@ namespace ValleyCamcorder
             if(Bicycle||BicycleFall||Incapacitated){coverOffset=Vector3.zero;CoverLean=0;}
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
+            RecoverHealth();
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             input.look*=mouseGain;
             if(StepBicycle(dt,input)) return;
@@ -692,10 +693,12 @@ namespace ValleyCamcorder
                 breathTick=0;
             }
             Underwater=below;
+        }
+        internal void RecoverHealth(){
             if(Health>0 && Health<100 && life>=recoverAt && Air>0)
             {
                 Health++;
-                recoverAt=life+Mathf.Lerp(.9f,.2f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,10,life-recoverStart)));
+                recoverAt=life+.2f;
             }
         }
 
@@ -948,6 +951,7 @@ namespace ValleyCamcorder
         internal void RespawnAt(Vector3 position,float heading,float elevation)
         {
             if(Rewinding&&deathFov>0)view.fieldOfView=deathFov;
+            StopLift();
             killer=null;holdRespawn=0;
             sound.StopRewind();
             if(held) held.Toss(Vector3.zero);
@@ -956,6 +960,7 @@ namespace ValleyCamcorder
             Equipment.Cancel();
             Resupply.Cancel();
             Equipment.RecoverLaunchers();
+            Equipment.ResetAmmunition();
             toyDrawn=true;
             Air=20;
             ClearRivals();
