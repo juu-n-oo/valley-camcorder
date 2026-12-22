@@ -136,6 +136,8 @@ namespace ValleyCamcorder
             yield return null;
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Overview",null);
+            bool routeReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--route-review")>=0;
+            if(routeReview)map.Choose(hq,false);
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
             bool chase=false;
@@ -149,6 +151,60 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(routeReview){
+                player.Encounters(26);
+                int originalRiders=0;
+                var units=new System.Collections.Generic.List<(ValleyCharacterDemo npc,ValleyBicycle cycle,Vector3 start,Vector3 goal)>();
+                foreach(var n in player.rivals)if(n&&n.raidGoal.HasValue)
+                    units.Add((n,n.patrolBike,n.Position,n.raidGoal.Value));
+                foreach(var entry in units)if(entry.cycle)originalRiders++;
+                float until=Time.time+12;
+                while(Time.time<until)yield return null;
+                // Put a live opponent on a clear stretch ahead of a moving rider.
+                ValleyCharacterDemo leadRider=null;
+                foreach(var u in units){
+                    if(!u.npc||!u.npc.patrolBike||u.npc.Fallen)continue;
+                    var bike=u.npc.patrolBike;
+                    var front=Vector3.ProjectOnPlane(bike.Forward,Vector3.up).normalized;
+                    for(int j=0;j<9;j++){
+                        var dir=Quaternion.AngleAxis((j%2==0?1:-1)*((j+1)/2)*10,Vector3.up)*front;
+                        if(!u.npc.GroundBelow(u.npc.Position+dir*24+Vector3.up*9,18,out var ground)||
+                            ground.normal.y<.8f||player.world.Map.RiverAbove(ground.point)||
+                            Physics.Linecast(u.npc.Position+Vector3.up*1.24f,ground.point+Vector3.up,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                        leadRider=u.npc;
+                        player.Warp(ground.point,Quaternion.LookRotation(-dir).eulerAngles.y,0);
+                        Physics.SyncTransforms();break;
+                    }
+                    if(leadRider)break;
+                }
+                if(leadRider){
+                    until=Time.time+2;
+                    while(Time.time<until)yield return null;
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Approach",null);
+                }
+                int riding=0,hits=0,falls=0,walkers=0,scans=0,combat=0,progressing=0;
+                foreach(var u in units){
+                    var n=u.npc;
+                    if(!n){falls++;continue;}
+                    combat+=n.CombatScans;
+                    var distance=Vector3.Distance(u.start,n.Position);
+                    var advance=Vector3.Distance(u.start,u.goal)-Vector3.Distance(n.Position,u.goal);
+                    if(u.cycle){
+                        if(advance>5)progressing++;
+                        hits+=u.cycle.HardContacts;
+                        if(n.patrolBike)riding++;
+                        scans+=n.LaneScans;
+                    }else if(advance>5)walkers++;
+                    if(n.Fallen)falls++;
+                    Debug.Log($"ROUTE {n.name} bike={u.cycle!=null} travel={distance:F1} gain={advance:F1} scans={n.LaneScans} avoids={n.Avoided} contacts={u.cycle?.HardContacts} mounted={n.patrolBike!=null} plans={n.Plans} cuts={n.Shortcuts} dodges={n.FootDetours} fallen={n.Fallen}");
+                }
+                bool ok=units.Count>=7&&originalRiders>=2&&scans>0&&riding*2>=originalRiders&&
+                    progressing*2>=originalRiders&&walkers>=2&&falls==0&&hits<originalRiders&&combat>0;
+                Debug.Log($"ROUTE result {hq} originalRiders={originalRiders} mounted={riding} hits={hits} falls={falls} walkers={walkers} combat={combat} ok={ok}");
+                File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
+                Application.Quit(ok?0:1);yield break;
+            }
             SaveIndexFrame(folder,"Arrival",null);
             Debug.Log($"DEPLOY setup={pass} launched={launched} chase={chase} bike={player.Bicycle} SW={player.AvailableCycles("SW HQ")} NE={player.AvailableCycles("NE HQ")}");
             pass&=launched&&chase&&!map.Active&&player.Bicycle&&!player.GetComponent<ValleyYunmi>().ThirdPerson&&player.AvailableCycles(hq)==4;

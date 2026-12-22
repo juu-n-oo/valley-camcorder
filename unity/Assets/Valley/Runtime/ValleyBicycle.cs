@@ -493,6 +493,7 @@ namespace ValleyCamcorder
             var tirePart=Part((axle==0?"front":"rear")+"_tire");
             tirePart.Detach(impulse);
         }
+        internal int HardContacts {get;private set;}
         void OnCollisionEnter(Collision collision)
         {
             if(Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
@@ -507,6 +508,7 @@ namespace ValleyCamcorder
             foreach(var point in collision.contacts)
                 closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,point.normal)));
             if(closing<1.8f)return;
+            if(Pilot)HardContacts++;
             crashAt=Time.time+.21f;effects.PlayOneShot(crash,Mathf.Clamp01(closing/6));
             foreach(var contact in collision.contacts)
             {
