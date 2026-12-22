@@ -360,6 +360,41 @@ namespace ValleyCamcorder
             routeBounds.Encapsulate(new Vector3(1150,0,610));
             routeBounds.Encapsulate(new Vector3(-465,0,-680));
             routeBounds.Expand(new Vector3(92,1000,92));
+            // Preserve the original graded banks under built paths and lookouts.
+            // Index short spans separately so a bend cannot fill the river.
+            var supports=new Dictionary<Vector2Int,List<Vector4>>();
+            Vector2Int Cell(Vector3 p)=>new(Mathf.FloorToInt(p.x/12),Mathf.FloorToInt(p.z/12));
+            void Seat(Vector3 p,float radius){
+                var cell=Cell(p);
+                for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
+                    var key=cell+new Vector2Int(x,z);
+                    if(!supports.TryGetValue(key,out var list))supports[key]=list=new();
+                    list.Add(new Vector4(p.x,p.y,p.z,radius));
+                }
+            }
+            var buildings=terrain.parent.Find("Roads, buildings and structures");
+            foreach(var f in buildings.GetComponentsInChildren<MeshFilter>()){
+                if(!f.sharedMesh||!f.sharedMesh.isReadable)continue;
+                string id=f.sharedMesh.name;
+                if(id is "ValleyMesh-4306-13" or "ValleyMesh-4307-13"){
+                    var bounds=f.GetComponent<Renderer>().bounds;
+                    foreach(var v in f.sharedMesh.vertices)
+                        if(f.transform.TransformPoint(v).y<=bounds.min.y+.07f)Seat(f.transform.TransformPoint(v),1.3f);
+                }
+                if(!id.EndsWith("-17"))continue;
+                var verts=f.sharedMesh.vertices;
+                for(int j=0;j+3<verts.Length;j+=4){
+                    var a=f.transform.TransformPoint(verts[j]);
+                    var b=f.transform.TransformPoint(verts[j+1]);
+                    var c=f.transform.TransformPoint(verts[j+2]);
+                    var d=f.transform.TransformPoint(verts[j+3]);
+                    var first=(a+d)/2;var last=(b+c)/2;
+                    float radius=Mathf.Min(5,(a-d).magnitude*.5f+1.1f);
+                    int steps=Mathf.Max(1,Mathf.CeilToInt((first-last).magnitude/1.5f));
+                    for(int k=0;k<=steps;k++)Seat(Vector3.Lerp(first,last,k/(float)steps),radius);
+                }
+            }
+            Seat(new Vector3(-113.2f,1.46f,-350.5f),6.4f);
             foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
             {
                 if(!filter.sharedMesh||!filter.sharedMesh.isReadable||!filter.TryGetComponent<MeshRenderer>(out var render)
@@ -372,6 +407,17 @@ namespace ValleyCamcorder
                     if(!routeBounds.Contains(at))continue;
                     var distance=DistanceToRiver(route,at,out var surface,out var width);
                     float grade=Mathf.Min(riffles.Grade(at,false),ChannelGrade(at.y,surface,width,distance,19));
+                    if(supports.TryGetValue(Cell(at),out var seats)){
+                        float top=float.NegativeInfinity,weight=0;
+                        foreach(var q in seats){
+                            float dx=q.x-at.x,dz=q.z-at.z;
+                            float t=1-Mathf.SmoothStep(0,1,(Mathf.Sqrt(dx*dx+dz*dz)-q.w)/4.2f);
+                            if(t<=0)continue;
+                            top=Mathf.Max(top,Mathf.Lerp(grade,q.y-.063f,t));
+                            weight=Mathf.Max(weight,t);
+                        }
+                        if(weight>0)grade=Mathf.Max(grade,Mathf.Min(top,Mathf.Max(at.y,1.4f)));
+                    }
                     if(Mathf.Abs(grade-at.y)<.01f)continue;
                     at.y=grade;
                     vertices[i]=filter.transform.InverseTransformPoint(at);

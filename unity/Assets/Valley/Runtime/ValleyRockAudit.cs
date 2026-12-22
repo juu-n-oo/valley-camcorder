@@ -39,7 +39,7 @@ namespace ValleyCamcorder
             internal readonly List<int> indices=new();
             public Bounds bounds;
             public float groundGap;
-            public bool supported;
+            public bool supported,removed;
             public float habitat;
         }
 
@@ -134,11 +134,16 @@ namespace ValleyCamcorder
                     habitats[stone.filter]=uv=new Vector2[stone.filter.sharedMesh.vertexCount];
                 var habitat=new Vector2(nearWater?2:-2,water);
                 for(int j=0;j<stone.points.Length;j++)uv[stone.first+j]=habitat;
-                if(stone.supported||float.IsInfinity(stone.groundGap))continue;
+                bool legacy=at.x>10&&at.x<42&&at.z>8&&at.z<65&&stone.bounds.max.y>2
+                    &&stone.points.Length is 656 or 720 or 104 or 96;
+                if(legacy){
+                    stone.removed=true;
+                    stone.groundGap=stone.bounds.max.y+8;
+                }else if(stone.supported||float.IsInfinity(stone.groundGap))continue;
                 // The local terrace cut can also leave granite above its former support.
                 bool nearDeck=inn!=null && (at-deck).sqrMagnitude<12*12;
                 bool nearChannel=at.z<=-445 && at.z>=-680 && Mathf.Abs(at.x+413)<=45;
-                if(!nearDeck && !nearChannel)continue;
+                if(!nearDeck && !nearChannel && !legacy && !map.riffles.Clear(at))continue;
                 moved.Add(stone);
                 var filter=stone.filter;
                 if(!edits.TryGetValue(filter,out var vertices))edits[filter]=vertices=filter.sharedMesh.vertices;
@@ -224,7 +229,7 @@ namespace ValleyCamcorder
             // Older exports omitted proxies beyond the original road polygon.
             foreach(var stone in moved)
             {
-                if(matched.Contains(stone))continue;
+                if(stone.removed||matched.Contains(stone))continue;
                 var vertices=new Vector3[stone.points.Length];
                 var delta=Vector3.down*(stone.groundGap+.035f);
                 for(int i=0;i<vertices.Length;i++)
