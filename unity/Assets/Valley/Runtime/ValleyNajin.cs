@@ -184,12 +184,34 @@ namespace ValleyCamcorder
     break;
    }
   }
+  // Continue the last inner ring of Sleeves21 under the skin of the upper arm.
+  static void FinishCuff(Mesh mesh,Vector3 shoulder){
+   const int ring=40;
+   int n=mesh.vertexCount;
+   if(n!=20*ring)return;
+   var v=mesh.vertices;var uv=mesh.uv;var col=mesh.colors;var tri=mesh.triangles;
+   Vector3 centre=Vector3.zero;
+   for(int i=n-ring;i<n;i++)centre+=v[i]/ring;
+   Array.Resize(ref v,n+ring);Array.Resize(ref uv,n+ring);Array.Resize(ref col,n+ring);
+   int t=tri.Length;
+   Array.Resize(ref tri,t+6*ring);
+   for(int i=0;i<ring;i++){
+    int a=n-ring+i,b=n-ring+(i+1)%ring;
+    v[n+i]=Vector3.Lerp(centre,shoulder,.2f)+(v[a]-centre)*.51f;
+    uv[n+i]=uv[a];col[n+i]=col[a]*.46f;
+    tri[t++]=a;tri[t++]=b;tri[t++]=a+ring;
+    tri[t++]=b;tri[t++]=b+ring;tri[t++]=a+ring;
+   }
+   mesh.vertices=v;mesh.uv=uv;mesh.colors=col;mesh.triangles=tri;mesh.RecalculateNormals();
+  }
+
   internal static void Surface(Transform node,int id,Transform[] bones,Joint[] bind,List<Mesh> owned){
    Load();
    bool sleeve=bind==data.rig && (id==8||id==9||id==32||id==33);
    var source=sleeve?Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Sleeves21"),
        m=>m.name==$"ValleyMesh-{id}-52"):meshes[id];
    var mesh=UnityEngine.Object.Instantiate(source);owned.Add(mesh);
+   if(sleeve&&id is 8 or 9)FinishCuff(mesh,Point(bind[id==8?3:5].at));
    var weights=new BoneWeight[mesh.vertexCount];
    if(sleeve){
     var arm=new BoneWeight{boneIndex0=id==8?3:id==9?5:id==32?7:9,weight0=1};
@@ -202,13 +224,25 @@ namespace ValleyCamcorder
      boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
      weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
     if(bind==data.rig||id==6)ApplyLook(mesh,id,weights);
-    // The fitted shirt narrows the deltoid inside its sleeve. Blend back to
-    // the original authored shoulder without changing the wrist corrections.
+    // Keep the authored arm volume through the cuff. Only trim the shoulder
+    // where it would break through the cloth, preserving the wrist corrections.
     if(bind==data.rig&&id>=2&&id<=5){
+     int upper=id==2||id==4?3:5;
+     var baseAt=Point(bind[upper].at);
+     var axis=(Point(bind[upper+1].at)-baseAt).normalized;
      var delta=source.vertices;
      var fitted=mesh.vertices;
-     for(int v=0;v<delta.Length;v++)
-      delta[v]=(delta[v]-fitted[v])*Mathf.InverseLerp(1.082f,1.113f,delta[v].y);
+     for(int v=0;v<delta.Length;v++){
+      var skin=Vector3.Lerp(fitted[v],delta[v],Mathf.InverseLerp(1.073f,1.093f,delta[v].y));
+      float along=Vector3.Dot(skin-baseAt,axis);
+      var centre=baseAt+axis*along;
+      var radius=Mathf.Lerp(.018f,.038f,Mathf.InverseLerp(-.061f,-.026f,along));
+      var inside=centre+Vector3.ClampMagnitude(skin-centre,radius);
+      fitted[v]=Vector3.Lerp(inside,skin,Mathf.InverseLerp(.098f,.125f,along));
+      delta[v]=skin-fitted[v];
+     }
+     mesh.vertices=fitted;
+     mesh.RecalculateNormals();
      mesh.AddBlendShapeFrame("Uncovered shoulder",100,delta,null,null);
     }
    }
@@ -245,6 +279,7 @@ namespace ValleyCamcorder
    bool exposedHand=bind==data.handRig||node.parent.name is "Najin arm_left" or "Najin arm_right";
    if(exposedHand)SmoothSkinSeams(mesh);
    r.sharedMaterial=exposedHand?handLight:source.name.EndsWith("-54",StringComparison.Ordinal)?drawingLight:bodyLight;
+   if(bind==data.rig&&id is 11 or 12)IndexFit.SplitFootwear(r,mesh);
   }
   // The source has separate vertices on UV seams. Share their normals and
   // bone weights only on the exposed skin pieces.
@@ -848,7 +883,14 @@ namespace ValleyCamcorder
    var arm=new GameObject("Najin continuous contact arm").AddComponent<ValleyNajinViewArm>();arm.transform.SetParent(parent,false);
    arm.u=side<0?3:5;arm.l=arm.u+1;
    arm.bones=ValleyNajinAssets.Bones(arm.transform,ValleyNajinAssets.Data.rig);
-   ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
+   var skin=ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
+   // Contact arms omit the torso, which normally supplies the upper arm.
+   var upper=new GameObject("Upper arm").transform;upper.SetParent(skin,false);
+   ValleyNajinAssets.Surface(upper,side<0?2:3,arm.bones,ValleyNajinAssets.Data.rig,arm.owned);
+   var upperMesh=upper.GetComponent<SkinnedMeshRenderer>().sharedMesh;
+   var pins=upperMesh.boneWeights;
+   for(int i=0;i<pins.Length;i++)pins[i]=new BoneWeight{boneIndex0=arm.u,weight0=1};
+   upperMesh.boneWeights=pins;
    ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);IndexFit.Dress(arm.transform,arm.bones,true);arm.gameObject.SetActive(false);return arm;
   }
   internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active,float dt){
