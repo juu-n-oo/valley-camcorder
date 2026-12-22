@@ -10,6 +10,8 @@ namespace ValleyCamcorder
         [Serializable] sealed class Route { public Vector3[] points; }
         readonly Dictionary<Vector2Int,List<Vector3>> grid=new();
         readonly ValleyGroundSurface water=new(),bed=new();
+        readonly MeshFilter[] bars=new MeshFilter[2];
+        readonly Vector3[][] routes=new Vector3[2][];
         readonly System.Random random=new(42771);
         readonly Dictionary<Vector2Int,List<CombineInstance>> batches=new();
         readonly Mesh[] props=new Mesh[10];
@@ -50,7 +52,7 @@ namespace ValleyCamcorder
                         list.Add(path[j]);
                     }
                 }
-                bed.Add(Place(parts[i*2],"Gravel bar "+i,true,true));
+                bars[i]=Place(parts[i*2],"Gravel bar "+i,true,true);
                 var stream=UnityEngine.Object.Instantiate(parts[i*2+1]);
                 owned.Add(stream);
                 var uv=stream.uv;
@@ -60,9 +62,48 @@ namespace ValleyCamcorder
                 sheet.GetComponent<MeshRenderer>().SetPropertyBlock(null);
                 sheet.GetComponent<MeshRenderer>().sharedMaterial=original.sharedMaterial;
                 water.Add(sheet);
-                Scatter(path,i);
+                routes[i]=path;
             }
             Place(parts[4],"Gyeongcheon facilities",true,false);
+        }
+        // Feather the baked skirt onto the final graded surface, including collision and prop anchors.
+        internal void BlendBanks(Transform terrain,Transform ridge){
+            var floor=new ValleyGroundSurface();
+            foreach(var tile in terrain.GetComponentsInChildren<MeshFilter>()){
+                var bounds=tile.GetComponent<Renderer>().bounds;
+                bounds.Expand(new Vector3(0,100,0));
+                if(bounds.Intersects(bars[0].GetComponent<Renderer>().bounds)||
+                   bounds.Intersects(bars[1].GetComponent<Renderer>().bounds))floor.Add(tile);
+            }
+            var outer=new ValleyGroundSurface();
+            if(ridge)outer.Add(ridge.GetComponent<MeshFilter>());
+            for(int i=0;i<bars.Length;i++){
+                var bar=bars[i];
+                var mesh=UnityEngine.Object.Instantiate(bar.sharedMesh);
+                owned.Add(mesh);
+                var v=mesh.vertices;
+                int changed=0;
+                var cache=new Dictionary<Vector3,Vector3>();
+                for(int j=0;j<v.Length;j++){
+                    if(cache.TryGetValue(v[j],out var graded)){v[j]=graded;continue;}
+                    var p=bar.transform.TransformPoint(v[j]);
+                    float d=Distance(p,out float width);
+                    if(width<=0||d<width*.77f)continue;
+                    if(!floor.Sample(p,out var y)&&!outer.Sample(p,out y))continue;
+                    float level=i==0?-1.38f:0;
+                    float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.77f,1.14f,d/width));
+                    if(p.y<level-.85f)blend=1;
+                    p.y=Mathf.Lerp(p.y,y-.035f,blend);
+                    v[j]=cache[v[j]]=bar.transform.InverseTransformPoint(p);
+                    changed++;
+                }
+                mesh.vertices=v;mesh.RecalculateNormals();mesh.RecalculateBounds();
+                bar.sharedMesh=mesh;
+                bar.GetComponent<MeshCollider>().sharedMesh=mesh;
+                bed.Add(bar);
+                Scatter(routes[i],i);
+                Debug.Log($"SHORE reach={i} blended={changed}/{v.Length}");
+            }
         }
         internal bool Level(Vector3 p,out float y)=>water.Sample(p,out y,.0001f);
         internal bool Dry(Vector3 p,float y)=>bed.Sample(p,out var floor)&&floor>=y;

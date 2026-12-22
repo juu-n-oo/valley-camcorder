@@ -506,7 +506,11 @@ namespace ValleyCamcorder
                     shadowCastingMode=ShadowCastingMode.Off,worldBounds=new Bounds(eye,Vector3.one*100)};
                 for(int j=0;j<branches.Length;j++)
                     if(branchCounts[j]>0&&branches[j])Graphics.RenderMeshInstanced(patch,branches[j],0,branchInstances[j],branchCounts[j]);
-                if(rootCount>0)Graphics.RenderMeshInstanced(patch,roots,0,cachedRoots,rootCount);
+                if(rootCount>0){
+                    var rootPass=patch;
+                    rootPass.material=bark;
+                    Graphics.RenderMeshInstanced(rootPass,roots,0,cachedRoots,rootCount);
+                }
                 // Share one culling pass and one matrix batch for both understory meshes.
                 if(!same){
                     visibleTufts.Clear();
