@@ -4,6 +4,20 @@ using UnityEngine;
 
 namespace ValleyCamcorder
 {
+    public sealed partial class ValleyPlayer{
+        internal void ReviewTip(){
+            var bike=Bicycle;
+            Bicycle=null;bike.Dismount();
+            var at=bike.transform.position;
+            var line=Quaternion.LookRotation(Vector3.ProjectOnPlane(bike.Forward,Vector3.up));
+            Warp(at+line*Vector3.right*.72f,line.eulerAngles.y);
+            var turn=line*Quaternion.Euler(0,180,90);
+            at.y=ValleyCharacterDemo.TowFloor(bike,at,turn);
+            bike.transform.SetPositionAndRotation(at,turn);
+            bike.Body.position=at;bike.Body.rotation=turn;
+            Physics.SyncTransforms();
+        }
+    }
     public sealed partial class ValleyTape
     {
         // Run only in a separate validation process, using the normal scene and UI.
@@ -132,7 +146,8 @@ namespace ValleyCamcorder
             for(int i=0;i<36;i++){
                 contact=player.transform.position+Quaternion.Euler(0,10*i,0)*Vector3.left*65+Vector3.up*28;
                 if(!Physics.Linecast(contact+Vector3.up*1.24f,player.GameCentre,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
-                    hit.collider.GetComponentInParent<ValleyPlayer>()==player)break;
+                    hit.collider.GetComponentInParent<ValleyPlayer>()==player||
+                    player.Bicycle&&hit.collider.GetComponentInParent<ValleyBicycle>()==player.Bicycle)break;
             }
             scout.BeginPatrol(contact,false,player.transform,1);
             scout.enabled=false;scout.ArmForMatch();scout.Dispatch(contact,0);
@@ -165,6 +180,8 @@ namespace ValleyCamcorder
                 goals.Add(n.raidGoal.Value);
                 if(n.patrolBike)riders++;
             }
+            foreach(var n in player.rivals)if(n&&n.patrolBike)
+                pass&=Vector3.Dot(n.patrolBike.Forward,map.Frontline(n.patrolBike.transform.position))>.9f;
             var actor=new GameObject("Capture probe").transform;
             actor.position=map.MarkerFor("A");
             map.SetParticipant(actor,false,true);
@@ -186,6 +203,84 @@ namespace ValleyCamcorder
             point.Step(false,true,1);pass&=!map.CanSpawn("A");
             point.Step(false,true,1);pass&=!map.CanSpawn("A")&&map.CanSpawn("A",true);
             map.Score("C").Step(true,false,1);
+            if(player.Bicycle&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cycle-life")>=0){
+                player.enabled=false;
+                foreach(var rider in player.rivals){
+                    if(!rider||!rider.patrolBike)continue;
+                    var fallen=rider.patrolBike;
+                    rider.enabled=false;
+                    fallen.Body.rotation*=Quaternion.Euler(0,0,88);
+                    Physics.SyncTransforms();
+                    bool staged=rider.RecoverCycle(.02f,rider.Position)&&!fallen.Pilot;
+                    for(int k=0;k<100&&rider.tow;k++){
+                        yield return new WaitForFixedUpdate();
+                        rider.AdvancePatrol(.02f);
+                    }
+                    bool upright=staged&&!rider.tow&&fallen.Pilot==rider&&fallen.transform.up.y>.96f;
+                    Debug.Log($"CYCLE51 npcLift={upright} staged={staged} end={fallen.transform.up.y}");
+                    pass&=upright;
+                    rider.enabled=true;
+                    break;
+                }
+                var bike=player.Bicycle;
+                float alignment=Vector3.Dot(bike.Forward,map.Frontline(bike.transform.position));
+                bool facing=alignment>0;
+
+                pass&=facing;
+                bike.Body.constraints=RigidbodyConstraints.FreezeAll;
+                var avatar=player.GetComponent<ValleyYunmi>();
+                avatar.ThirdPerson=true;
+                player.FireDamage(5);
+                for(int i=0;i<46;i++)player.Step(.04f,new ValleyPlayer.Controls{slot=i==0?2:0});
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"Mounted",null);
+                var hand=player.hands.CurrentLeft.frame;
+                float gap=Vector3.Distance(hand.position,player.Equipment.MainHand.Point);
+                var palm=player.hands.CurrentLeft.PalmContact;
+                var sideCam=new GameObject("Mounted grip review").AddComponent<Camera>();
+                sideCam.CopyFrom(view);sideCam.enabled=false;
+                var gripTarget=RenderTexture.GetTemporary(960,720,24);
+                sideCam.targetTexture=gripTarget;
+                var look=hand.position+player.transform.forward*.05f;
+                var angle=player.transform.right+player.transform.forward*.32f-Vector3.up*.2f;
+                sideCam.transform.SetPositionAndRotation(look-angle*.84f,Quaternion.LookRotation(angle));
+                sideCam.Render();
+                SaveIndexFrame(folder,"Grip",gripTarget);
+                sideCam.targetTexture=null;RenderTexture.ReleaseTemporary(gripTarget);Destroy(sideCam.gameObject);
+                Debug.Log($"CYCLE51 palm={Vector3.Distance(palm,player.Equipment.Grip)} hand={view.WorldToScreenPoint(hand.position)}");
+                bool held=hand.gameObject.activeInHierarchy&&player.CycleWeapon&&gap<.2f;
+                pass&=held&&player.Health==95;
+                for(int i=0;i<95;i++)player.Step(.04f,default);
+                pass&=player.Health==100;
+                Debug.Log($"CYCLE51 heading={alignment} facing={facing} held={held} wristGrip={gap} hp={player.Health} pass={pass}");
+                player.ReviewTip();
+                player.Step(.02f,new ValleyPlayer.Controls{range=true});
+                bool delayed=player.lifting==bike&&!player.Bicycle;
+                for(int i=0;i<19;i++)player.Step(.02f,default);
+                float middle=bike.transform.up.y;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"Raising",null);
+                for(int i=0;i<23;i++)player.Step(.02f,default);
+                bool raised=delayed&&middle>0&&middle<.99f&&player.Bicycle==bike&&bike.transform.up.y>.95f;
+                pass&=raised;
+                Debug.Log($"CYCLE51 lift={raised} delayed={delayed} middle={middle} end={bike.transform.up.y}");
+                if(player.Bicycle)player.ReviewTip();
+                player.Equipment.Replenish();
+                int extra=player.Equipment.Total;
+                player.RespawnAt(player.transform.position,0,0);
+                Debug.Log($"CYCLE51 ammo={extra} reset={player.Equipment.Total} selected={player.Equipment.Selected}");
+                pass&=extra>player.Equipment.Total&&player.Equipment.Ammo==player.Equipment.Capacity;
+                avatar.ThirdPerson=false;
+                var saved=view.transform.position;var turn=view.transform.rotation;
+                view.transform.SetPositionAndRotation(new Vector3(-290,5,-377),Quaternion.LookRotation(new Vector3(-40,-7,-21)));
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"Shore",null);
+                view.transform.SetPositionAndRotation(saved,turn);
+                player.enabled=true;
+            }
             map.ReturnAfterDeath();map.Advance(5);
             pass&=!map.Choose("A",false)&&!map.Choose("B",false)&&!map.Choose(map.EnemyHome,true)
                 &&!map.Choose(map.EnemyHome,false)&&map.Choose(hq,true)&&map.Choose("C",false);
@@ -233,7 +328,18 @@ namespace ValleyCamcorder
                 pass&=torso.Health==Mathf.Max(0,100-18*i);
             }
             Debug.Log($"TORSO health={torso.Health} prior={pass}");
+            torso.RecoverHealth(.1f);
+            pass&=torso.Health==0;
             Destroy(torso.gameObject);
+            var medic=player.Facilities.CreateAnimationDemo();
+            medic.BeginPatrol(player.transform.position+Vector3.up*10,false,player.transform,1);
+            medic.ReactToImpact(medic.Position,Vector3.forward,1);
+            for(int i=0;i<150;i++)medic.RecoverHealth(.02f);
+            pass&=medic.Health==92;
+            for(int i=0;i<160;i++)medic.RecoverHealth(.02f);
+            pass&=medic.Health==100;
+            Debug.Log($"CYCLE51 npcHP={medic.Health} pass={pass}");
+            Destroy(medic.gameObject);
             var armor=new SchoolLook{helmet=1};
             armor.Reset();
             pass&=armor.Reduce(0,38)<38&&armor.Reduce(1,18)==18;
