@@ -371,7 +371,7 @@ namespace ValleyCamcorder
 
         public void Replenish()
         {
-            if(eagleSelected){eagle.reserve+=24;return;}
+            if(eagleSelected){eagle.reserve+=2*ValleyEagle.Capacity;return;}
             if(flagSelected){flagCase.Replenish();return;}
             if(selected==Rifle) Current.reserve+=12;
             else for(int i=0;i<2;i++) Current.spares.Add(new Cartridge(Capacity,true));

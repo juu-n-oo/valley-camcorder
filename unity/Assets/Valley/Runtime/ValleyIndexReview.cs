@@ -217,23 +217,38 @@ namespace ValleyCamcorder
             player.GetComponent<ValleyYunmi>().ThirdPerson=false;
             var gear=player.Equipment;
             var eagle=gear.eagle;
+            var coil=eagle.mag.Find("Spring");
+            var follower=eagle.mag.Find("Follower");
+            float lastHeight=float.PositiveInfinity;
+            bool feed=true;
+            for(int count=0;count<=27;count++){
+                eagle.Magazine(count,0);
+                int visible=0;
+                foreach(Transform part in eagle.mag)
+                    if(part.name=="BB"&&part.gameObject.activeSelf)visible++;
+                float height=coil.localScale.y*.098f;
+                feed&=visible==count&&height>0&&height<lastHeight
+                    &&Mathf.Abs(coil.localPosition.y+height+.0015f-follower.localPosition.y)<.00001f;
+                lastHeight=height;
+            }
+            Debug.Log($"EAGLE feed 0-27 pass={feed}");
             for(int i=0;i<170;i++){
                 player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?6:0,aim=i>=22&&i<52,trigger=i==43||i==61,reload=i==67});
                 yield return new WaitForEndOfFrame();
                 if(i is 20 or 40 or 45 or 91 or 97 or 116 or 121 or 145 or 169)
                     SaveIndexFrame(folder,"Eagle"+i,null);
             }
-            bool ok=gear.Selected==6&&gear.Ammo==12&&gear.Reserve==34&&eagle.shots==2;
+            bool ok=feed&&gear.Selected==6&&gear.Ammo==27&&gear.Reserve==79&&eagle.shots==2;
             Debug.Log($"EAGLE pass={ok} id={gear.Selected} shots={eagle.shots} ammo={gear.Ammo} reserve={gear.Reserve}");
             gear.Select(2);ok&=gear.Selected==2;
-            gear.Select(6);gear.ResetAmmunition();ok&=gear.Reserve==36;
+            gear.Select(6);gear.ResetAmmunition();ok&=gear.Reserve==81;
             gear.StowImmediately();
             var scout=player.Facilities.CreateAnimationDemo();
             var start=player.transform.position+player.transform.forward*5;
             scout.BeginPatrol(start,true,player.transform,1);
             scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,1);
             bool captured=false;
-            for(int i=0;i<520&&scout.RefillCycles==0;i++){
+            for(int i=0;i<1100&&scout.RefillCycles==0;i++){
                 scout.AdvancePatrol(.04f);
                 player.ReviewEndurance();
                 bool loading=scout.State==ValleyCharacterDemo.MatchState.Refill;
@@ -248,7 +263,7 @@ namespace ValleyCamcorder
                 yield return null;
             }
             Debug.Log($"EAGLE npc shots={scout.patrolEagle.shots} reloads={scout.RefillCycles} state={scout.State}");
-            ok&=scout.patrolEagle.shots>=12&&scout.RefillCycles>0;
+            ok&=scout.patrolEagle.shots>=27&&scout.RefillCycles>0;
             File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
             Application.Quit(ok?0:1);
         }

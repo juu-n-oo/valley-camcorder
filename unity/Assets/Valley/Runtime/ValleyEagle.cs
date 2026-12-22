@@ -6,7 +6,9 @@ namespace ValleyCamcorder
     // Shared by the view rig and the patrol skeleton. Distances are in prop space.
     internal sealed class ValleyEagle
     {
-        internal const int Capacity=12;
+        internal const int Capacity=27;
+        // Fit a single visible column in the existing channel, leaving room for the compressed coil.
+        const float FeedTop=.047f, Pitch=.0032f, FollowerHalf=.0015f, SpringBase=-.049f;
         internal readonly Transform root,mag;
         readonly Transform slide,spring,follower,trigger,hammer;
         readonly Transform[] rounds=new Transform[Capacity];
@@ -69,7 +71,11 @@ namespace ValleyCamcorder
                 if(key=="Spring")spring=t;
                 if(key=="Follower")follower=t;
             }
-            for(int i=0;i<Capacity;i++)rounds[i]=Node(mag,"BB",pellet);
+            for(int i=0;i<Capacity;i++){
+                rounds[i]=Node(mag,"BB",pellet);
+                rounds[i].localScale=Vector3.one*.52f;
+                rounds[i].localPosition=new Vector3(0,FeedTop-(i+.5f)*Pitch,.021f);
+            }
             sound=root.gameObject.AddComponent<AudioSource>();
             sound.playOnAwake=false;sound.spatialBlend=patrol?1:0;sound.minDistance=5;sound.maxDistance=100;
             sound.dopplerLevel=0;
@@ -95,18 +101,15 @@ namespace ValleyCamcorder
         }
         static float Ease(float t,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
         static float Raise(float t)=>Ease(t,0,.2f)*(1-Ease(t,.79f,1));
-        void Magazine(int count,float t)
+        internal void Magazine(int count,float t)
         {
             if(count!=lastCount){
                 lastCount=count;
-                for(int i=0;i<Capacity;i++){
-                    rounds[i].gameObject.SetActive(i<count);
-                    rounds[i].localPosition=new Vector3(0,.045f-i*.00625f,.0195f);
-                }
-                float y=.041f-count*.00625f;
+                for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(i<count);
+                float y=FeedTop-count*Pitch-FollowerHalf;
                 follower.localPosition=new Vector3(0,y,.0195f);
-                spring.localPosition=new Vector3(0,-.049f,.0195f);
-                spring.localScale=new Vector3(1,(y+.049f)/.098f,1);
+                spring.localPosition=new Vector3(0,SpringBase,.0195f);
+                spring.localScale=new Vector3(1,(y-FollowerHalf-SpringBase)/.098f,1);
             }
             float travel=Ease(t,.12f,.29f)*(1-Ease(t,.62f,.76f));
             float pocket=Ease(t,.36f,.45f)*(1-Ease(t,.48f,.56f));
