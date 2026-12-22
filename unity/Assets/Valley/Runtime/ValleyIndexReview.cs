@@ -79,6 +79,14 @@ namespace ValleyCamcorder
                     category=9;styleGroup=10;
                     yield return new WaitForEndOfFrame();
                     SaveIndexFrame(folder,"Armor",null);
+                    if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fit-review")>=0){
+                        yield return ReviewFit(folder);
+                        settings&=fitVerified;
+                        ClosePreview();
+                        File.WriteAllText(Path.Combine(folder,"index.txt"),settings?"PASS":"FAIL");
+                        Application.Quit(settings?0:1);
+                        yield break;
+                    }
                     category=8;styleGroup=0;
                     IndexFit.Clothes[1]=4;
                     IndexFit.Clothes[3]=2;
@@ -418,6 +426,77 @@ namespace ValleyCamcorder
             Destroy(rocket.gameObject);
             File.WriteAllText(Path.Combine(folder,"index.txt"),pass?"PASS":"FAIL");
             Application.Quit(pass?0:1);
+        }
+        bool fitVerified;
+        IEnumerator ReviewFit(string folder){
+            var cam=preview.camera;var root=preview.root;
+            void Focus(Vector3 eye,Vector3 target,float halfHeight){
+                cam.orthographicSize=halfHeight;
+                cam.transform.position=root.TransformPoint(eye);
+                cam.transform.LookAt(root.TransformPoint(target));
+            }
+            bool CheckDyes(int shoe,int sock){
+                int shoes=0,cuffs=0;
+                var block=new MaterialPropertyBlock();
+                foreach(var r in root.GetComponentsInChildren<SkinnedMeshRenderer>()){
+                    var name=r.transform.parent.name;
+                    if(name.StartsWith("Najin sleeve_")&&r.sharedMesh.vertexCount==840)cuffs++;
+                    if(!name.StartsWith("Najin shoe_"))continue;
+                    if(r.sharedMesh.subMeshCount!=2)return false;
+                    for(int i=0;i<2;i++){
+                        r.GetPropertyBlock(block,i);
+                        var expected=IndexFit.Paint[i==0?shoe:sock]*(i==0?1.6f:1.06f);
+                        if(block.GetColor("_BaseColor")!=expected||r.sharedMesh.GetIndexCount(i)==0)return false;
+                    }
+                    shoes++;
+                }
+                return cuffs==2&&shoes==2;
+            }
+            IndexFit.Clothes[7]=1;IndexFit.Clothes[8]=3;
+            preview.Dress();
+            Focus(new(.64f,.37f,.75f),new(0,.125f,.09f),.28f);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Footwear",preview.image);
+            fitVerified=CheckDyes(1,3);
+            IndexFit.Clothes[8]=4;
+            preview.Dress();
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"SocksOnly",preview.image);
+            fitVerified&=CheckDyes(1,4);
+            IndexFit.Clothes[7]=2;
+            preview.Dress();
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Footwear2",preview.image);
+            fitVerified&=CheckDyes(2,4);
+            Focus(new(-.46f,.68f,.26f),new(-.128f,1.123f,.023f),.133f);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Cuff",preview.image);
+            Focus(new(-.45f,1.01f,.33f),new(-.12f,1.135f,.02f),.17f);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Sleeve",preview.image);
+            var original=player.GetComponentInChildren<ValleyFlagCase>(true).Root;
+            var sample=Instantiate(original,root,false);
+            sample.SetLocalPositionAndRotation(Vector3.up*3,Quaternion.identity);
+            sample.localScale=Vector3.one;
+            sample.gameObject.SetActive(true);
+            foreach(var t in sample.GetComponentsInChildren<Transform>(true))t.gameObject.layer=30;
+            sample.Find("Lid").gameObject.SetActive(false);
+            var round=sample.Find("Fictional rocket");round.gameObject.SetActive(true);
+            round.localPosition=new(0,0,-.094f);
+            cam.orthographic=false;cam.fieldOfView=36;cam.nearClipPlane=.01f;
+            Focus(new(.035f,3.033f,.94f),new(0,3,.4f),.18f);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Loaded",preview.image);
+            round.gameObject.SetActive(false);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Empty",preview.image);
+            round.gameObject.SetActive(true);
+            round.localPosition=new(0,3,0);round.localRotation=Quaternion.Euler(0,48,0);
+            Focus(new(0,6,2.2f),new(0,6,0),.6f);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Rocket",preview.image);
+            fitVerified&=sample.Find("Side liner")&&sample.Find("Inner rim")&&round.Find("Nose")&&round.Find("Tail");
+            Debug.Log($"FIT independent dyes, cuff returns and case parts verified={fitVerified}");
         }
         static void SaveIndexFrame(string folder,string name,RenderTexture target){
             var old=RenderTexture.active;
