@@ -24,13 +24,31 @@ namespace ValleyCamcorder
   IEnumerator Frames(int n,ValleyPlayer.Controls input){
    for(int i=0;i<n;i++){player.Step(.02f,input);yield return new WaitForFixedUpdate();}
   }
+  IEnumerator FrameProof(string id){
+   for(int i=0;i<12;i++)yield return null;
+   for(int i=0;i<5;i++){
+    yield return new WaitForEndOfFrame();
+    var shot=ScreenCapture.CaptureScreenshotAsTexture();
+    var pixels=shot.GetPixels32();
+    bool visible=false;
+    for(int n=0;n<pixels.Length;n+=157){
+     var c=pixels[n];if(c.r+c.g+c.b>120){visible=true;break;}
+    }
+    if(visible)File.WriteAllBytes(Path.Combine(folder,id+".png"),shot.EncodeToPNG());
+    Destroy(shot);
+    if(visible)yield break;
+   }
+   Debug.LogWarning("No visible back buffer for "+id);
+  }
   IEnumerator Check(){
    Directory.CreateDirectory(folder);
 #if UNITY_EDITOR
    UnityEditor.ShaderUtil.allowAsyncCompilation=false;
 #endif
    yield return null;yield return null;
+   if(!Application.isBatchMode)yield return FrameProof("title");
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
+   if(!Application.isBatchMode)yield return FrameProof("hud");
    bike=FindAnyObjectByType<ValleyBicycle>();yunmi=player.GetComponent<ValleyYunmi>();
    File.WriteAllText(Path.Combine(folder,"park-trace.txt"),"");for(int i=0;i<150;i++){if(i%10==0)File.AppendAllText(Path.Combine(folder,"park-trace.txt"),i+" "+bike.transform.position+" up="+bike.transform.up+" angular="+bike.Body.angularVelocity+"\n");yield return new WaitForFixedUpdate();}
    var log="position="+bike.transform.position+" up="+bike.transform.up+" speed="+bike.Speed+"\n";

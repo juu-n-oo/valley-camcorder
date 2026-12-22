@@ -12,7 +12,7 @@ namespace ValleyCamcorder
         public bool sunlightEnabled=true;
         [Range(0,2)] public float sunShafts=1,lensFlare=1;
         void Start()=>ValleySunlight.Configure();
-        GUIStyle text,stamp,title,button,boundaryText,boundaryNumber,dialogue;
+        GUIStyle text,title,button,boundaryText,boundaryNumber,dialogue;
         Font tapeFont,koreanFont;
         UniversalRenderPipelineAsset pipeline;
         float baseScale,baseShadowDistance,measured,recovery;
@@ -152,28 +152,14 @@ namespace ValleyCamcorder
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             if(player.Paused)Tracking(frame);
             else trackingEnd=0;
-            Corners(frame);
-
-            var seconds=Mathf.FloorToInt(player.TapeTime);
             var inset=height*.08f;
-            var state=!player.PlaybackStarted ? "STBY" : player.Paused ? "PAUSE" : "REC";
             var pad=height*.013f;
-            Tag(left+inset,top+height*.055f,$"   {state}  {seconds/3600:00}:{seconds/60%60:00}:{seconds%60:00}");
-            var light=state=="REC" && seconds%2==0 ? new Color(.94f,.32f,.21f) : new Color(.63f,.56f,.79f);
-            Fill(new Rect(left+inset+pad*.95f,top+height*.072f,pad*.76f,pad*.76f),light);
-            var monitor=Tag(frame.xMax-inset-height*.115f,top+height*.055f,"SP      ");
-            var battery=new Rect(monitor.xMax-height*.064f,monitor.y+monitor.height*.29f,height*.045f,monitor.height*.43f);
-            Fill(battery,paper);
-            Fill(new Rect(battery.x+1,battery.y+1,battery.width-2,battery.height-2),navy);
-            for(int i=0;i<3;i++) Fill(new Rect(battery.x+2+i*battery.width*.29f,battery.y+2,battery.width*.22f,battery.height-4),paper);
             if(player.Paused)
             {
                 Menu(frame);
                 return;
             }
 
-            Tag(left+inset,top+height*.103f,player.Location);
-            RightTag(frame,top+height*.103f,"ESC  PAUSE");
             var gear=player.Equipment;
             if(player.Underwater)
             {
@@ -199,10 +185,6 @@ namespace ValleyCamcorder
                 var box=Tag(frame.center.x-TextWidth(caption)*.5f,top+height*.942f,caption,progress>0 ? pad : 0);
                 if(progress>0) Meter(box,progress,ValleyOsd.Yellow);
             }
-            var d=new Rect(left+width*.69f,top+height*.817f,width*.245f,height*.057f);
-            Label(d,"AUG 18 '01",stamp);
-            d.y+=height*.051f;
-            Label(d,TapeClock(seconds),stamp);
             CombatWarning(frame);
             if(player.CombatScore>0)RightTag(frame,top+height*.153f,"SCORE  "+player.CombatScore);
             var body=player.GetComponent<ValleyNajin>();
@@ -251,19 +233,17 @@ namespace ValleyCamcorder
             {
                 tapeFont=Resources.Load<Font>("ValleyTape/Tape");
                 text=new GUIStyle(GUI.skin.label) {font=tapeFont,alignment=TextAnchor.MiddleLeft};
-                stamp=new GUIStyle(text) {alignment=TextAnchor.MiddleRight};
-                title=new GUIStyle(text);
+                title=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
                 koreanFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,18);
                 boundaryText=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,font=koreanFont};
                 dialogue=new GUIStyle(boundaryText){wordWrap=false,clipping=TextClipping.Clip};
                 boundaryNumber=new GUIStyle(text){alignment=TextAnchor.MiddleCenter};
                 button=new GUIStyle {font=tapeFont,alignment=TextAnchor.MiddleCenter};
             }
-            text.normal.textColor=stamp.normal.textColor=title.normal.textColor=paper;
+            text.normal.textColor=title.normal.textColor=paper;
             text.fontSize=Mathf.Max(10,Mathf.RoundToInt(height*.022f));
             button.fontSize=Mathf.RoundToInt(height*.024f);
-            stamp.fontSize=Mathf.RoundToInt(height*.040f);
-            title.fontSize=Mathf.RoundToInt(height*.102f);
+            title.fontSize=Mathf.RoundToInt(height*.119f);
             boundaryText.fontSize=Mathf.RoundToInt(height*.030f);boundaryNumber.fontSize=Mathf.RoundToInt(height*.100f);
             boundaryText.normal.textColor=paper;
             dialogue.fontSize=text.fontSize;
@@ -285,15 +265,11 @@ namespace ValleyCamcorder
         {
             var x=frame.x+frame.width*.086f;
             var y=frame.y+frame.height*.193f;
-            Tag(x,y,"FIELD TAPE 01");
-            var heading=new Rect(x,y+frame.height*.058f,frame.width*.73f,frame.height*.251f);
-            Fill(heading,navy);
-            heading.x+=frame.width*.036f;
-            Label(heading,"VALLEY\nCAMCORDER",title);
-            Tag(x,y+frame.height*.340f,"HWAYANG VALLEY, AUGUST 18, 2001");
+            var heading=new Rect(x,y+frame.height*.105f,frame.width*.83f,frame.height*.21f);
+            Label(heading,"ZULY 00",title);
             var play=new Rect(x,y+frame.height*.405f,frame.width*.235f,frame.height*.068f);
 
-            var resume=player.PlaybackStarted ? "RESUME" : "PLAY TAPE";
+            var resume=player.PlaybackStarted ? "RESUME" : "START";
             if(MenuChoice(play,resume)) player.StartValley(true);
             play.x+=play.width+frame.width*.021f;
             play.width=frame.width*.169f;
@@ -310,22 +286,6 @@ namespace ValleyCamcorder
                 var cell=new Rect(legend.x+frame.width*.014f+i%3*legend.width/3,
                     legend.y+frame.height*.008f+i/3*legend.height/6,legend.width/3,legend.height/6);
                 Label(cell,Controls[i],text);
-            }
-        }
-
-        void Corners(Rect frame)
-        {
-            var inset=frame.height*.026f;
-            var length=frame.height*.026f;
-            var line=new Color(.92f,.91f,.72f,.62f);
-            for(int i=0;i<4;i++)
-            {
-                var right=(i&1)!=0;
-                var bottom=(i&2)!=0;
-                var x=right ? frame.xMax-inset : frame.xMin+inset;
-                var y=bottom ? frame.yMax-inset : frame.yMin+inset;
-                Fill(new Rect(right ? x-length : x,y,length,1),line);
-                Fill(new Rect(x,bottom ? y-length : y,1,length),line);
             }
         }
 

@@ -8,9 +8,6 @@
   const playWindowed = document.querySelector("#play-windowed");
   const playLabel = document.querySelector("#play-label");
   const menuNote = document.querySelector("#menu-note");
-  const recordState = document.querySelector("#record-state");
-  const clock = document.querySelector("#counter");
-  const dateTime = document.querySelector("#date-time");
   const reticle = document.querySelector("#aim-mark");
   const count = document.querySelector("#count");
   const carsTotal = document.querySelector("#cars-total");
@@ -25,7 +22,6 @@
   const damageTint = document.querySelector("#damage-tint");
   const power = document.querySelector("#motor-status");
   const carSlots = document.querySelector("#cars");
-  const location = document.querySelector("#location");
   const caption = document.querySelector("#caption");
   const interaction = document.querySelector("#interaction");
   const combatWarning=document.querySelector("#combat-warning"),combatSeconds=document.querySelector("#combat-seconds");
@@ -1268,7 +1264,7 @@
   const rippleData = new Float32Array(waterRipples.limit*4);
   let renderer, map, toy, bicycle, avatar;
   let playing = false, started = false, aim = false, aimAmount = 0;
-  let elapsed = 0, sceneTime = 0, captionUntil = 0, lastSecond = -1, lastMinute = -1;
+  let elapsed = 0, sceneTime = 0, captionUntil = 0;
   let kickAge = .7, kickSide = 0, nextRailKick = null;
   let swayX = 0, swayY = 0, phase = 0, pace = 0, foot = 0, stepDistance = 0, wakeDistance = 0;
   let stowAmount=0, brushDistance=0, nextBrushAt=0;
@@ -1385,19 +1381,6 @@
     power.dataset.powered = String(motor.powered);
   }
 
-  function updateClock() {
-    const second = Math.floor(elapsed);
-    if (second === lastSecond) return;
-    lastSecond = second;
-    clock.textContent = [Math.floor(second/3600),Math.floor(second/60)%60,second%60].map(pad).join(":");
-    const minute = 14*60+41+Math.floor(second/60);
-    if (minute !== lastMinute) {
-      lastMinute = minute;
-      const hour = Math.floor(minute/60)%24;
-      dateTime.textContent = `${hour<12 ? "AM" : "PM"}  ${hour%12 || 12}:${pad(minute%60)}`;
-    }
-  }
-
   function start(fullscreen) {
     if (!toy || playing) return;
     audio.active(true);
@@ -1406,7 +1389,6 @@
     frameAt=performanceSeconds=slowFrames=measuredFrames=recoverySeconds=0;
     syncMotor();
     stage.dataset.mode = "play";
-    recordState.textContent = "REC";
     menuNote.textContent = "";
     try {
       const lock = canvas.requestPointerLock?.();
@@ -1440,7 +1422,6 @@
     triggerHeld = false;
     player.vx = player.vz = 0;
     stage.dataset.mode = "pause";
-    recordState.textContent = "PAUSE";
     playLabel.textContent = "START";
     caption.textContent = "";
     audio.active(false);
@@ -2289,7 +2270,6 @@
       player.eyeHeight=mix(player.eyeHeight,seat.kind==="cushion" ? .70 : postures.seated.height,ease);
       player.wet=terrain.wetAt(seat.x,seat.z,seat.y+.04);
       pace=mix(pace,0,ease);
-      location.textContent=player.wet ? "SHALLOWS" : Valley.roadview.placeName(map.road,seat.x,seat.z,seat.y) || "SANDBAR";
       return 0;
     }
     const forward = bicycle?.pendingMount05?0:Number(keys.has("KeyW"))-Number(keys.has("KeyS"));
@@ -2475,9 +2455,6 @@
       brushDistance+=dist;
     } else brushDistance=0;
     player.wet = wet;
-    const landmark=!wet && Valley.roadview.placeName(map.road,player.x,player.z,player.feet);
-    location.textContent = interior ? "TENT" : under ? "UNDERWATER" : swim.active ? "DEEP WATER" : wet ? "SHALLOWS"
-      : landmark || (footing?.kind==="wood" ? "DECK" : footing?.kind==="rock" ? "ROCKS" : shore>6.4 ? "FOREST EDGE" : "SANDBAR");
     const stride = player.grounded ? clamp(dist/Math.max(.01,dt*3.4),0,1) : 0;
     pace = mix(pace,stride,1-Math.exp(-dt*9));
     if (player.grounded) phase += dist*(run ? 5.45 : 6.65);
@@ -3648,7 +3625,6 @@
     fire.update(map,fires,sceneTime,collapseTimber);
     updateDiscarded(dt);
     updateParticles(dt);
-    updateClock();
     if(captionUntil<=elapsed && caption.textContent) caption.textContent="";
   }
 
@@ -3852,7 +3828,6 @@
       motorStatus();
       updateHealth();
       updateBreathMeter(false);
-      updateClock();
       requestAnimationFrame(frame);
       playLabel.textContent = "START";
       play.disabled = false;

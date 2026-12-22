@@ -1,4 +1,4 @@
-# Valley Camcorder · Unity
+# ZULY 00 · Unity
 
 Unity Hub에서 이 `unity` 폴더를 추가하고 **Unity 6000.6.12f1**로 엽니다. Project 창의 **Assets → Valley → Scenes → HwayangValley**를 열고 **Play**를 누른 다음 Game 창에서 **PLAY TAPE**를 선택합니다. 처음 열 때는 URP와 지형·시설 메시를 가져옵니다.
 

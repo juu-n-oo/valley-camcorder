@@ -105,8 +105,8 @@ namespace ValleyCamcorder.Editor
             CreatePlayer(assembly,world,handAsset,native,horizon.gameObject);
             if(!preserveProjectSettings)
             {
-                PlayerSettings.productName="Valley Camcorder";
-                PlayerSettings.companyName="Valley Camcorder";
+                PlayerSettings.productName="ZULY 00";
+                PlayerSettings.companyName="ZULY 00";
                 PlayerSettings.colorSpace=ColorSpace.Linear;
                 PlayerSettings.defaultScreenWidth=1280;
                 PlayerSettings.defaultScreenHeight=960;
@@ -637,7 +637,7 @@ namespace ValleyCamcorder.Editor
         {
             Directory.CreateDirectory("Builds/Windows");
             var development=EnvironmentArgs.Contains("-valley-test-build") ? BuildOptions.Development : BuildOptions.None;
-            var report=BuildPipeline.BuildPlayer(new[] {ScenePath},"Builds/Windows/Valley Camcorder.exe",
+            var report=BuildPipeline.BuildPlayer(new[] {ScenePath},"Builds/Windows/ZULY 00.exe",
                 BuildTarget.StandaloneWindows64,BuildOptions.StrictMode | development);
             if(report.summary.result!=BuildResult.Succeeded)
                 throw new InvalidOperationException($"Player build ended with {report.summary.result}");

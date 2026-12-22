@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 namespace ValleyCamcorder
@@ -49,6 +50,7 @@ namespace ValleyCamcorder
         IEnumerator Review(){
             yield return null;yield return null;
             var player=FindAnyObjectByType<ValleyPlayer>();
+            if(Application.productName!="ZULY 00")throw new Exception("Incorrect build title");
             player.StartValley(false);
             var view=player.StrategicView;
             view.ManualClock=true;
@@ -112,6 +114,30 @@ namespace ValleyCamcorder
             }
             Debug.Log($"Intruding trees={trees} upper granite contacts={contacts}");
             if(trees!=0||contacts<5)throw new Exception("River obstruction or missing cover");
+            var lodge=ValleyManifest.Point(m.landmarks.First(x=>x.id=="muljon").at);
+            var tank=FindObjectsByType<ValleyFixture>().Where(x=>x.kind=="tank")
+                .OrderBy(x=>(x.transform.position-lodge).sqrMagnitude).First();
+            var origin=tank.transform.position;
+            for(int j=0;j<3;j++)tank.ToyImpact(1.1f);
+            tank.ToyImpact(4.5f);
+            yield return new WaitForSeconds(2.2f);
+            var breached=GameObject.Find("Breached wall");
+            if(!tank.Broken||!breached||player.Facilities.ScorchCount==0)throw new Exception("No blast damage");
+            var block=new MaterialPropertyBlock();
+            int walls=0;
+            foreach(var panel in breached.GetComponentsInChildren<MeshRenderer>()){
+                panel.GetPropertyBlock(block);
+                if(!panel.sharedMaterial.HasProperty("_SootOrigin")||block.GetVector("_SootOrigin").w<=0)continue;
+                walls++;
+                if(walls>2)continue;
+                var box=panel.bounds;
+                var normal=box.size.x<box.size.z?Vector3.right:Vector3.forward;
+                var aim=box.ClosestPoint(origin+Vector3.up*.8f);
+                Snap(12+2*walls,aim,normal*3.6f,64);
+                Snap(13+2*walls,aim,-normal*3.6f,64);
+            }
+            if(walls==0)throw new Exception("Missing soot falloff material");
+            Debug.Log("Localized blast panels "+walls);
             Debug.Log("RIVER REVIEW DONE");
         }
         [Serializable] class Rows {public Vector3[] points;}
