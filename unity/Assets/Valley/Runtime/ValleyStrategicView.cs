@@ -420,9 +420,27 @@ namespace ValleyCamcorder
         }
 
         internal bool ManualClock { get; set; }
+        internal bool MapPaused {get;private set;}
+        internal int PauseFrame {get;private set;}=-1;
+        internal void ToggleMapPause(){
+            if(!Active||!Menu||Menu.InDeploymentSetup)return;
+            PauseFrame=Time.frameCount;
+            MapPaused=!MapPaused;
+            if(MapPaused){
+                player.Pause(true);
+                AudioListener.pause=true;
+                Menu.OpenMapPause();
+            }else{
+                if(Riding)player.PlayTape(fullscreen);
+                AudioListener.pause=false;
+            }
+        }
         void Update()
         {
             if(!ManualClock){
+                if(Active&&Input.GetKeyDown(KeyCode.Escape)&&!MapPaused&&PauseFrame!=Time.frameCount&&Menu&&!Menu.InDeploymentSetup)
+                    ToggleMapPause();
+                if(MapPaused||PauseFrame==Time.frameCount)return;
                 if(stage==Stage.Selecting){
                     player.StageBicycles();
                     if(Input.GetMouseButtonDown(0))
@@ -435,6 +453,7 @@ namespace ValleyCamcorder
 
         internal void Advance(float dt)
         {
+            if(MapPaused)return;
             if(!Active){
                 CaptureSites(dt);
                 if(RunningSession&&!player.Paused)
@@ -601,7 +620,7 @@ namespace ValleyCamcorder
 
         internal Vector2 CycleCenter(string id)=>Array.Find(sites,x=>x.label==id).cycleRect.center;
         internal bool PickCycle(Vector2 pointer){
-            if(stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
+            if(MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
             foreach(var site in sites)
                 if(site.cycleRect.Contains(pointer)&&Choose(site.label,true))return true;
             return false;
@@ -664,7 +683,7 @@ namespace ValleyCamcorder
 
         void OnGUI(){
             var matrix=GUI.matrix;
-            if(Active&&Menu&&Menu.InDeploymentSetup)return;
+            if(MapPaused||Active&&Menu&&Menu.InDeploymentSetup)return;
             try{if(Active)TapeOsd.Jitter();MapOverlay();if(Active)TapeOsd.Dropouts();}
             finally{GUI.matrix=matrix;}
         }

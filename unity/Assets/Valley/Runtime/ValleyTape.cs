@@ -95,7 +95,7 @@ namespace ValleyCamcorder
         void OnGUI(){
             var matrix=GUI.matrix;
             try{
-                bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active);
+                bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active||player.StrategicView.MapPaused);
                 if(menu)TapeOsd.Jitter();
                 Overlay();
                 if(menu)TapeOsd.Dropouts();
@@ -104,7 +104,7 @@ namespace ValleyCamcorder
         }
         void Overlay()
         {
-            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active&&!InDeploymentSetup) return;
+            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.MapPaused&&!InDeploymentSetup) return;
             var viewport=view.pixelRect;
             var frame=new Rect(viewport.xMin,Screen.height-viewport.yMax,viewport.width,viewport.height);
             float left=frame.xMin,top=frame.yMin,width=frame.width,height=frame.height;

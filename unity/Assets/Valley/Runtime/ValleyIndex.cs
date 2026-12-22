@@ -80,7 +80,10 @@ namespace ValleyCamcorder
             InDeploymentSetup=true;
             Open(cycle?Page.Bicycle:Page.Player);
         }
+        internal void OpenMapPause()=>Open(Page.Pause);
+        bool MapPause=>player.StrategicView&&player.StrategicView.MapPaused;
         void Back(){
+            if(MapPause&&page==Page.Pause){player.StrategicView.ToggleMapPause();return;}
             if(InDeploymentSetup){
                 InDeploymentSetup=false;
                 Open(Page.Battle);
@@ -89,7 +92,7 @@ namespace ValleyCamcorder
             if(page==Page.Pause){player.PlayTape(fullScreen);return;}
             Open(page switch{
                 Page.Single or Page.Credits=>Page.Title,
-                Page.Options=>player.PlaybackStarted?Page.Pause:Page.Title,
+                Page.Options=>MapPause||player.PlaybackStarted?Page.Pause:Page.Title,
                 Page.Battle=>Page.Single,Page.Bicycle=>Page.Vehicles,_=>Page.Battle
             });
         }
@@ -165,7 +168,8 @@ namespace ValleyCamcorder
             if(page!=Page.Title&&player.Paused){
                 if(Choice(new Rect(736,650,200,48),"BACK",false,true,27))Back();
                 if(Event.current.type==EventType.KeyDown&&Event.current.keyCode==KeyCode.Escape){
-                    Event.current.Use();Back();
+                    Event.current.Use();
+                    if(!MapPause||player.StrategicView.PauseFrame!=Time.frameCount)Back();
                 }
             }
             GUI.matrix=matrix;
@@ -343,8 +347,10 @@ namespace ValleyCamcorder
                 if(Double(box)){
                     values[group]=i;
                     if(bike){
+                        var angle=preview.Angles;
                         displayBike.ApplyFinish();
                         Open(Page.Bicycle);
+                        preview.SetAngles(angle);
                     }else{
                         if(group==0)values[1]=0;
                         if(group==1&&i!=0)values[0]=0;

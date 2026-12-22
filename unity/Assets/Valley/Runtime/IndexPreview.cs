@@ -87,6 +87,8 @@ namespace ValleyCamcorder
             Turn(cycle?118:-10);
         }
         float yaw,pitch;
+        internal Vector2 Angles=>new(yaw,pitch);
+        internal void SetAngles(Vector2 angles)=>Turn(angles.x-yaw,angles.y-pitch);
         internal void Turn(float delta,float tilt=0){
             yaw=Mathf.Repeat(yaw+delta,360);
             pitch=Mathf.Clamp(pitch+tilt,-80,80);
@@ -96,8 +98,11 @@ namespace ValleyCamcorder
         }
         readonly System.Action lightModel;
         internal void Dress(){
+            var angle=Angles;
+            SetAngles(Vector2.zero);
             IndexFit.Dress(root,bones);
             lightModel();
+            SetAngles(angle);
         }
         internal void Close(){
             if(camera){
