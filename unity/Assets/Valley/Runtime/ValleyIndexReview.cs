@@ -5,6 +5,29 @@ using UnityEngine;
 namespace ValleyCamcorder
 {
     public sealed partial class ValleyPlayer{
+        internal void ClearReviewFall()=>BicycleFall=null;
+        internal bool rideTest;
+        internal Controls rideControls;
+        internal bool RestartRide(Vector3 at,Vector3 forward){
+            if(BicycleFall||Rewinding)return false;
+            var bike=Bicycle;
+            if(!bike){
+                bike=Instantiate(ValleyBicycle.Template,at,Quaternion.LookRotation(-forward));
+                bike.gameObject.SetActive(true);
+                bike.KeepFinish();
+                fleet.Add(bike);
+                Warp(at+Vector3.right*.38f,Quaternion.LookRotation(forward).eulerAngles.y,0);
+                nearbyBicycle=bike;
+                BoardCycle();
+                if(!Bicycle)return false;
+            }
+            bike.Body.position=at;
+            bike.Body.rotation=Quaternion.LookRotation(-forward);
+            bike.Body.linearVelocity=bike.Body.angularVelocity=Vector3.zero;
+            bike.Body.WakeUp();
+            bicycleHeadYaw=pitch=0;
+            return true;
+        }
         internal void ReviewTip(){
             var bike=Bicycle;
             Bicycle=null;bike.Dismount();
@@ -71,6 +94,121 @@ namespace ValleyCamcorder
     public sealed partial class ValleyTape
     {
         // Run only in a separate validation process, using the normal scene and UI.
+        // Diagnostic only. Bracket subsystems so a long physics or render
+        // frame can be distinguished from an actor Update or coroutine.
+        static UnityEngine.LowLevel.PlayerLoopSystem TraceRide(UnityEngine.LowLevel.PlayerLoopSystem root){
+            var stages=new System.Collections.Generic.List<UnityEngine.LowLevel.PlayerLoopSystem>();
+            foreach(var stage in root.subSystemList){
+                if(stage.subSystemList!=null&&stage.subSystemList.Length>0){
+                    stages.Add(TraceRide(stage));continue;
+                }
+                double started=0;
+                stages.Add(new UnityEngine.LowLevel.PlayerLoopSystem{type=typeof(ValleyTape),updateDelegate=()=>started=Time.realtimeSinceStartupAsDouble});
+                stages.Add(stage);
+                stages.Add(new UnityEngine.LowLevel.PlayerLoopSystem{type=typeof(ValleyTape),updateDelegate=()=>{
+                    double duration=Time.realtimeSinceStartupAsDouble-started;
+                    if(duration>.082)Debug.Log($"RIDE stage={stage.type?.Name} frame={Time.frameCount} ms={duration*1000:F1}");
+                }});
+            }
+            root.subSystemList=stages.ToArray();
+            return root;
+        }
+
+        IEnumerator ReviewRide(string folder){
+            var loop=UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(TraceRide(loop));
+            var map=player.StrategicView;
+            var route=new[]{"E","B","A","C","D","B","C","D","E","C","B","A","C"};
+            player.rideTest=true;
+            Application.runInBackground=true;
+            Cursor.lockState=CursorLockMode.None;
+            Cursor.visible=true;
+            player.rideControls=new ValleyPlayer.Controls{move=Vector2.up};
+            double heartbeat=0,lastBike=Time.realtimeSinceStartupAsDouble;
+            float blastAt=10;
+            int blasts=0;
+            int frames=0,slow=0,stops=0,resets=0,leg=-1,enemyShots=0;
+            var counts=new System.Collections.Generic.Dictionary<ValleyCharacterDemo,int>();
+            float elapsed=0,travel=0,stuck=0,nextLog=0,shot=0,legTime=0,remount=0;
+            double prior=Time.realtimeSinceStartupAsDouble,peak=0;
+            Vector3 target=player.transform.position;
+            while(elapsed<615){
+                yield return null;
+                double now=Time.realtimeSinceStartupAsDouble,gap=now-prior;
+                prior=now;frames++;peak=System.Math.Max(peak,gap);
+                if(gap>.1)slow++;
+                if(gap>.5){stops++;Debug.Log($"RIDE stall={gap:F3} at={player.transform.position} frame={Time.frameCount}");}
+                if(now>=heartbeat){
+                    Debug.Log($"RIDE tick time={elapsed:F1} paused={player.Paused} bike={player.Bicycle!=null} down={player.BicycleFall!=null} frame={Time.frameCount} hp={player.Health} blasts={blasts}");
+                    heartbeat=now+20;
+                }
+                if(player.Bicycle)lastBike=now;
+                if(now-lastBike>10){
+                    if(player.BicycleFall){Destroy(player.BicycleFall.gameObject);player.ClearReviewFall();}
+                    player.RespawnAt(target,0,0);
+                    lastBike=now;
+                }
+                player.ReviewEndurance();
+                foreach(var npc in player.rivals)if(npc){
+                    counts.TryGetValue(npc,out int previous);
+                    enemyShots+=Mathf.Max(0,npc.Throws-previous);counts[npc]=npc.Throws;
+                }
+                var bike=player.Bicycle;
+                float dt=Mathf.Min(.05f,Time.deltaTime);
+                if(bike){
+                    elapsed+=dt;legTime+=dt;
+                    travel+=Mathf.Clamp(bike.Speed,0,14)*dt;
+                    stuck=bike.Speed<.5f?stuck+dt:0;
+                }
+                if(elapsed>=nextLog){
+                    Debug.Log($"RIDE seconds={elapsed:F0} metres={travel:F0} pos={player.transform.position} own={player.Equipment.Shots} enemy={enemyShots} peak={peak:F3} resets={resets} frames={frames}");
+                    nextLog+=30;
+                }
+                if(leg<0||legTime>48){leg++;legTime=0;target=map.MarkerFor(route[leg]);Debug.Log($"RIDE target={route[leg]} {target}");}
+                if((!bike||stuck>2||legTime==0&&leg>0)&&Time.time>remount&&!player.BicycleFall){
+                    // Relaunch on open ground near each objective, preserving the live battle.
+                    for(int j=0;j<45;j++){
+                        var dir=Quaternion.Euler(0,j*137+resets*31,0)*Vector3.forward;
+                        var p=target+dir*(24+j%7*6);
+                        if(!Physics.Raycast(p+Vector3.up*45,Vector3.down,out var h,90,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                            h.normal.y<.91f||player.world.Map.RiverAbove(h.point)||!h.collider.GetComponent<ValleySurface>()||
+                            Physics.CheckCapsule(h.point+Vector3.up*.54f,h.point+Vector3.up*1.7f,.49f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                        if(!player.RestartRide(h.point+Vector3.up*.08f,-dir))continue;
+                        resets++;stuck=0;remount=Time.time+1;break;
+                    }
+                    continue;
+                }
+                if(!bike)continue;
+                Vector3 aim=target;float best=95;
+                foreach(var n in player.rivals)if(n&&!n.Fallen){
+                    var offset=n.Position-bike.transform.position;
+                    if(offset.magnitude<best&&Vector3.Dot(bike.Forward,offset.normalized)>.25f){best=offset.magnitude;aim=n.Position;}
+                }
+                var to=aim-bike.transform.position;to.y=0;
+                float steer=Vector3.SignedAngle(bike.Forward,to,Vector3.up);
+                if(to.magnitude<12)steer=45;
+                if(Physics.SphereCast(bike.transform.position+bike.Forward*.95f+Vector3.up*.77f,.32f,bike.Forward,out var obstacle,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    steer=Vector3.Dot(obstacle.normal,bike.transform.right)>0?45:-45;
+                bool fire=Time.time>=shot&&bike.Ready&&player.CycleWeapon;
+                if(fire)shot=Time.time+.46f;
+                if(player.Equipment.Reserve==0)player.Equipment.Replenish();
+                if(elapsed>=blastAt){
+                    blastAt=elapsed+18;
+                    double stamp=Time.realtimeSinceStartupAsDouble;
+                    player.Facilities.FlagCaseBlast(bike.transform.position+bike.Forward*14,5,60,9);
+                    Debug.Log($"RIDE blast={++blasts} cost={(Time.realtimeSinceStartupAsDouble-stamp)*1000:F1} frame={Time.frameCount}");
+                }
+                player.rideControls=new ValleyPlayer.Controls{move=new Vector2(Mathf.Clamp(steer/33,-1,1),bike.Speed<6?1:0),
+                    run=Mathf.Abs(steer)<20,slot=bike.Ready&&!player.CycleWeapon?2:0,
+                    trigger=fire,triggerHeld=fire,reload=player.Equipment.Ammo==0,sirenHeld=elapsed%12<1};
+            }
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(loop);
+            bool pass=travel>1000&&enemyShots>0&&player.Equipment.Shots>0&&stops==0;
+            Debug.Log($"RIDE result pass={pass} seconds={elapsed} metres={travel} frames={frames} peak={peak:F3} over100={slow} stops={stops} own={player.Equipment.Shots} enemy={enemyShots}");
+            File.WriteAllText(Path.Combine(folder,"index.txt"),pass?"PASS":"FAIL");
+            Application.Quit(pass?0:1);
+        }
+
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
@@ -193,6 +331,10 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--ride-review")>=0){
+                yield return ReviewRide(folder);
+                yield break;
+            }
             if(routeReview){
                 bool impactReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--impact-review")>=0;
                 if(impactReview){
@@ -495,6 +637,10 @@ namespace ValleyCamcorder
                 pass&=raised;
                 Debug.Log($"CYCLE51 lift={raised} delayed={delayed} middle={middle} end={bike.transform.up.y}");
                 if(rimReview&&player.Bicycle){
+                    player.Step(.02f,new ValleyPlayer.Controls{move=Vector2.up});
+                    yield return new WaitForFixedUpdate();
+                    Debug.Log($"RIM push torque={bike.DriveTorque} age={bike.MountAge} ready={bike.Ready}");
+                    pass&=bike.DriveTorque>0;
                     for(int k=0;k<36;k++){
                         yield return new WaitForFixedUpdate();
                         player.Step(.02f,default);
@@ -579,7 +725,7 @@ namespace ValleyCamcorder
                     bool focused=player.Rewinding&&attacker&&player.killer==attacker&&
                         Vector3.Distance(view.transform.position,attacker.Position)<5;
                     Debug.Log($"RIM death camera={focused} elapsed={Time.time-downAt}");
-                    pass&=focused;
+                    pass&=focused&&Time.time-downAt>=.38f&&Time.time-downAt<1.65f;
                     yield return new WaitForEndOfFrame();
                     SaveIndexFrame(folder,"Death",null);
                     Destroy(attacker.gameObject);

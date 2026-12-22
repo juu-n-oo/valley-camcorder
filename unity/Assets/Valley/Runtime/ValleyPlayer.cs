@@ -91,6 +91,7 @@ namespace ValleyCamcorder
         {
             body=GetComponent<CharacterController>();
             ValleyCharacterDemo.PrepareActors();
+            SchoolImpact.Prepare();
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
             Resupply=new ValleyResupply(sound,Equipment,world.Map,world.transform);
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
@@ -135,12 +136,15 @@ namespace ValleyCamcorder
         {
             if(StrategicView&&StrategicView.Active)return;
             var click=Input.GetMouseButtonDown(0);
-            if(!Paused && (Input.GetKeyDown(KeyCode.Escape) || hadCursor && Cursor.lockState!=CursorLockMode.Locked))
+            if(!rideTest && !Paused && (Input.GetKeyDown(KeyCode.Escape) || hadCursor && Cursor.lockState!=CursorLockMode.Locked))
             {
                 Pause(true);
                 return;
             }
             if(Paused || Time.deltaTime<=0) return;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            ValleyAssetDrive.Tick();
+#endif
             var locked=Cursor.lockState==CursorLockMode.Locked;
             hadCursor|=locked;
             var controls=new Controls
@@ -171,6 +175,7 @@ namespace ValleyCamcorder
                 controls.melee=true;
                 controls.trigger=controls.triggerHeld=false;
             }
+            if(rideTest)controls=rideControls;
             GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);
         }
 
@@ -955,6 +960,7 @@ namespace ValleyCamcorder
 
         internal void RespawnAt(Vector3 position,float heading,float elevation)
         {
+            deathAge=0;
             flashUntil=0;
             System.Array.Clear(hits,0,hits.Length);
             hitIndex=0;
