@@ -33,7 +33,7 @@ namespace ValleyCamcorder
    }
    return recipe;
   }}
-  const float TransitionRate=1.5f;
+  const float TransitionRate=4.8f;
   public static float MountDuration=>Data.mount.duration/TransitionRate;
   public static float PushDuration=>Data.push.duration;
   public static float PushRelease=>Data.riding.pushRelease;
@@ -103,10 +103,28 @@ namespace ValleyCamcorder
    if(b.Dismounting)return Blend(b.ExitPose,Sample(Data.dismount,b.DismountAge*TransitionRate,side,"dismount"),Smooth(b.DismountAge*TransitionRate/.25f));
    if(b.MountAge<MountDuration)
    {
-    var p=Sample(Data.mount,b.MountAge*TransitionRate,side,"mount");var join=Smooth((b.MountAge*TransitionRate-r.mountPedalJoin)/(Data.mount.duration-r.mountPedalJoin));
+    bool running=b.CatchSpeed>1.6f;
+    float t=b.MountAge/MountDuration;
+    float clock=running?Data.mount.duration*Mathf.Lerp(.12f,1,Mathf.Clamp01((t-.34f)/.66f)):b.MountAge*TransitionRate;
+    var p=Sample(Data.mount,clock,side,"mount");var join=Smooth((clock-r.mountPedalJoin)/(Data.mount.duration-r.mountPedalJoin));
     if(side>0){p.Right=Vector3.Lerp(p.Right,PedalSole(-1,phase),join);p.RightPitch=Mathf.Lerp(p.RightPitch,AnklePitch(-1,phase),join);}
     else {p.Left=Vector3.Lerp(p.Left,PedalSole(1,phase),join);p.LeftPitch=Mathf.Lerp(p.LeftPitch,AnklePitch(1,phase),join);}
     var offset=(b.MountOrigin-new Vector3(side*.54f,0,0))*(1-Smooth(b.MountAge/(MountDuration*.28f)));
+    if(running){
+     // Catch the bars, match the rolling wheel with two steps, then swing across.
+     float grip=Smooth(t/.16f);
+     var pelvis=Vector3.Lerp(b.MountOrigin,new Vector3(side*.39f,0,-.13f),Smooth(t/.29f));
+     float stride=t*Mathf.Clamp(b.CatchSpeed*2.2f,12,18);
+     var run=p;
+     run.Hip=pelvis+Vector3.up*(.85f+.045f*Mathf.Abs(Mathf.Sin(stride)));
+     run.Lean=.38f;run.Seat=0;
+     run.Left=pelvis+new Vector3(.085f,.035f+.2f*Mathf.Max(0,Mathf.Sin(stride)),.34f*Mathf.Cos(stride));
+     run.Right=pelvis+new Vector3(-.085f,.035f+.2f*Mathf.Max(0,-Mathf.Sin(stride)),-.34f*Mathf.Cos(stride));
+     run.LeftGround=run.RightGround=0;
+     p=Blend(run,p,Smooth((t-.3f)/.32f));
+     p.LeftGrip=p.RightGrip=p.Grip=grip;
+     return p;
+    }
     p.Hip+=offset;p.Left+=offset;p.Right+=offset;p.LeftWrist+=offset;p.RightWrist+=offset;return p;
    }
    var m=b.Motion;

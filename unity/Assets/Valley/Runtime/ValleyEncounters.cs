@@ -566,13 +566,26 @@ namespace ValleyCamcorder
                     }
                     return true;
                 }
-                if(!bike.Ready){bike.Input(0,0,true,true,false,false);return true;}
+                if(!bike.Ready){bike.Input(0,0,!bike.Rolling,!bike.Rolling,false,false);return true;}
                 blockedRide=blockedRide>2.6f?blockedRide:bike.Ready&&bike.Body.linearVelocity.sqrMagnitude<.35f?blockedRide+dt:0;
                 bool leave=!bike.CanRide||bike.NeedsService||bike.transform.up.y<.55f||Swimming||blockedRide>2.6f||
                     (visible&&gap<(mountedAim?6:10))||gap<6||Mathf.Abs(delta.y)>3&&gap<18;
                 if(leave){
                     bike.Input(0,0,true,true,false,false);
-                    if(bike.Body.linearVelocity.magnitude>2&&bike.CanRide&&bike.transform.up.y>.55f)return true;
+                    if(bike.Rolling&&bike.CanRide&&bike.transform.up.y>.55f){
+                        if(gap<6&&!Swimming){
+                            var travel=bike.Body.linearVelocity;
+                            Fall(body.position+Vector3.up,travel.normalized);
+                            riseAt=Time.time+.95f;
+                            var spin=Vector3.Cross(Vector3.up,travel.normalized)*6.8f;
+                            foreach(var segment in physicalBones)if(segment){
+                                segment.angularVelocity=spin;
+                                segment.linearVelocity=travel+bike.Right*2.4f+Vector3.up*.85f+
+                                    Vector3.Cross(spin*.42f,segment.position-body.position);
+                            }
+                        }
+                        return true;
+                    }
                     for(int k=0;k<2;k++){
                         var dir=k==0?bike.Right:-bike.Right;
                         if(!GroundBelow(bike.transform.position+dir*.96f+Vector3.up,2,out var h)||
@@ -610,7 +623,18 @@ namespace ValleyCamcorder
             var to=intent.transform.position-at;
             if(rideDelay<=0){ReleaseBike();rideDelay=3;return false;}
             if(intent==parked&&FloorMove(at,intent.transform.position,out speed))return true;
-            if(to.magnitude>1.45f){speed=Route(at,intent.transform.position,dt)*3.4f;return true;}
+            if(to.magnitude>1.45f){
+                var target=intent.transform.position;
+                if(intent.Rolling){
+                    var v=Vector3.ProjectOnPlane(intent.Body.linearVelocity,Vector3.up);
+                    float seconds=Mathf.Clamp(-Vector3.Dot(to,v)/Mathf.Max(.01f,v.sqrMagnitude),0,.75f);
+                    target+=v*seconds;
+                    if(seconds==0&&v.sqrMagnitude>16&&to.sqrMagnitude>16){
+                        ReleaseBike();rideDelay=1;return false;
+                    }
+                }
+                speed=Route(at,target,dt)*3.4f;return true;
+            }
             if(Physics.Linecast(at+Vector3.up*1.24f,intent.transform.position+Vector3.up*1.24f,out var wall)
                 &&!wall.collider.GetComponentInParent<ValleyBicycle>()){ReleaseBike();return false;}
             if(intent.transform.up.y<.76f){RecoverCycle(dt,at);return true;}

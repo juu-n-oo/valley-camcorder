@@ -136,6 +136,8 @@ namespace ValleyCamcorder
                     if(gap<best){best=gap;nearbyBicycle=bike;}
                 }
                 if(!input.range||!NearBicycle()||Health<=0||Incapacitated)return false;
+                if(Physics.Linecast(transform.position+Vector3.up*.96f,nearbyBicycle.FrameCentre,out var block,
+                    interactionMask,QueryTriggerInteraction.Ignore)&&block.collider.GetComponentInParent<ValleyBicycle>()!=nearbyBicycle)return false;
                 if(held||Swimming){Prompt="SET DOWN THE OBJECT BEFORE MOUNTING";return true;}
                 if(nearbyBicycle.CanRide&&nearbyBicycle.transform.up.y<.76f){
                     lifting=nearbyBicycle;lifting.Lifter=this;liftTime=0;weaponOffset=0;
@@ -157,7 +159,15 @@ namespace ValleyCamcorder
             if(Bicycle.Dismounting&&Bicycle.DismountAge>=ValleyCycleReference.DismountDuration)return FinishBicycleDismount();
             if(!Bicycle.Dismounting&&input.range&&Bicycle.MountAge>.35f&&Bicycle.Ready)
             {
-                if(Mathf.Abs(Bicycle.Speed)>1.2f){Prompt="BRAKE BEFORE DISMOUNTING";}
+                if(Bicycle.Rolling){
+                    var moving=Bicycle;
+                    var velocity=moving.Body.linearVelocity;
+                    var side=Physics.Raycast(moving.FrameCentre,moving.Right,1.3f,interactionMask,QueryTriggerInteraction.Ignore)?-1:1;
+                    BeginPhysicalFall(moving,velocity+moving.Right*(side*2.4f)+Vector3.up*.85f,"rolling exit");
+                    BicycleFall.Breakfall(velocity);
+                    moving.Dismount();
+                    return true;
+                }
                 else if(TryBicycleDismount())return true;
             }
             if(!input.rearView)bicycleHeadYaw=Mathf.Clamp(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f,-90,90);
@@ -283,7 +293,7 @@ namespace ValleyCamcorder
             var look=focus-view.transform.position;
             if(look.sqrMagnitude>.001f)view.transform.rotation=Quaternion.LookRotation(look);
             Prompt="";Location="FALLEN";
-            if(!fall.CanRecover)return true;
+            if(Health>0?!fall.CanRecover:!fall.Landed&&fall.Age<1.25f)return true;
             var at=fall.Hips.position;
             if(Health<=0)
             {
@@ -293,7 +303,7 @@ namespace ValleyCamcorder
             foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=false;
             if(world.Map.RiverAbove(at+Vector3.up*.30f))
             {
-                BicycleFall=null;Destroy(fall.gameObject,2);
+                BicycleFall=null;fall.gameObject.SetActive(false);Destroy(fall.gameObject);
                 var afloat=new Vector3(at.x,world.Map.WaterLevel(at)-.74f,at.z);
                 Warp(afloat,yaw,0);Swimming=true;Diving=false;
                 swimDepth=targetDepth=swimVelocity=0;
@@ -303,7 +313,7 @@ namespace ValleyCamcorder
                 foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=true;
                 return true;
             }
-            BicycleFall=null;Destroy(fall.gameObject,2);Warp(foot,yaw,0);SetDrawn(bicycleWasDrawn,true);return true;
+            BicycleFall=null;fall.gameObject.SetActive(false);Destroy(fall.gameObject);Warp(foot,yaw,0);SetDrawn(bicycleWasDrawn,true);return true;
         }
         bool RecoveryPoint(Vector3 at,out Vector3 foot)
         {
@@ -330,6 +340,11 @@ namespace ValleyCamcorder
             var bike=Bicycle;var sway=bike.Motion.CameraOffset;
             var eye=ValleyCycleAnatomy.WorldPoint(bike,anatomy.Eye+new Vector3(sway.x,sway.y,0));
             var enter=Mathf.SmoothStep(0,1,Mathf.Clamp01(bike.MountAge/.45f));
+            if(bike.CatchSpeed>1.6f){
+                // The running start must move with the frame even before the saddle is reached.
+                enter=Mathf.SmoothStep(0,1,bike.MountAge/.105f);
+                bicycleViewFrom=bike.At(bike.MountOrigin)+Vector3.up*stance;
+            }
             eye=Vector3.Lerp(bicycleViewFrom,eye,enter);
             if(bike.Dismounting)
             {

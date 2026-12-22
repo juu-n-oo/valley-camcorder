@@ -333,7 +333,19 @@ namespace ValleyCamcorder
             joint.swing1Limit=new SoftJointLimit{limit=swing};joint.swing2Limit=new SoftJointLimit{limit=sideSwing??swing*.7f};
         }
         float stillTime;
-        internal bool CanRecover => Age>=5.5f && (stillTime>=.75f || Age>=12);
+        bool rolling;
+        internal bool Landed {get;private set;}
+        internal void Breakfall(Vector3 travel){
+            rolling=true;
+            var spin=Vector3.Cross(Vector3.up,travel.normalized)*6.8f;
+            foreach(var segment in bodies){
+                segment.angularVelocity=spin;
+                segment.linearVelocity+=Vector3.Cross(spin*.42f,segment.position-Hips.position);
+            }
+        }
+        internal bool CanRecover => rolling
+            ? Age>=.86f&&Landed&&Mathf.Abs(Hips.linearVelocity.y)<1.6f||Age>=2.1f
+            : Age>=5.5f && (stillTime>=.75f || Age>=12);
         void FixedUpdate()
         {
             Age+=Time.fixedDeltaTime;
@@ -344,7 +356,10 @@ namespace ValleyCamcorder
         }
         internal void Impact(Collision collision)
         {
-            var speed=collision.relativeVelocity.magnitude;LargestImpact=Mathf.Max(LargestImpact,speed);
+            if(collision.contactCount>0&&collision.GetContact(0).normal.y>.42f)Landed=true;
+            var speed=collision.relativeVelocity.magnitude;
+            if(rolling)speed*=.4f;
+            LargestImpact=Mathf.Max(LargestImpact,speed);
             if(Time.time<impactAt||speed<2.8f)return;impactAt=Time.time+.27f;
             owner.FireDamage(Mathf.Clamp(Mathf.RoundToInt((speed-2.4f)*1.8f),1,18));
             if(collision.contactCount>0)owner.sound.WorldCue("floor-land",collision.GetContact(0).point,Mathf.Clamp01(speed/9));

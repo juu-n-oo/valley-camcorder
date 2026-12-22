@@ -129,6 +129,11 @@ namespace ValleyCamcorder
             Body.constraints=RigidbodyConstraints.FreezeAll;
             heldForBoarding=true;
         }
+        internal float CatchSpeed {get;private set;}
+        internal bool Rolling=>Vector3.ProjectOnPlane(Body.linearVelocity,Vector3.up).sqrMagnitude>4;
+        void RememberApproach(){
+            CatchSpeed=Rolling?Mathf.Abs(Vector3.Dot(Body.linearVelocity,Forward)):0;
+        }
         internal void SetPilot(ValleyCharacterDemo npc){
             heldForBoarding=false;
             StopControls();Body.constraints=RigidbodyConstraints.None;Body.WakeUp();Pilot=npc;Claim=npc;
@@ -136,6 +141,7 @@ namespace ValleyCamcorder
             Motion=new(CrankAngle*Mathf.Deg2Rad);
             if(npc){
                 if(SirenIndex<0)SirenNext=UnityEngine.Random.Range(0,9);
+                RememberApproach();
                 var p=transform.InverseTransformPoint(npc.Position);
                 MountOrigin=new Vector3(p.x,p.y,-p.z);
                 MountSide=p.x<0?-1:1;
@@ -214,7 +220,7 @@ namespace ValleyCamcorder
         public bool Mount(ValleyPlayer player)
         {
             if(!AvailableTo(player))return false;
-            Claim=null;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;var origin=transform.InverseTransformPoint(player.transform.position);MountOrigin=new Vector3(origin.x,origin.y,-origin.z);Rider=player;MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;Motion=new(CrankAngle*Mathf.Deg2Rad);
+            RememberApproach();Claim=null;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;var origin=transform.InverseTransformPoint(player.transform.position);MountOrigin=new Vector3(origin.x,origin.y,-origin.z);Rider=player;MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;Motion=new(CrankAngle*Mathf.Deg2Rad);
             Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
             visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;
