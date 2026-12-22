@@ -249,7 +249,7 @@ namespace ValleyCamcorder
     Physics.SyncTransforms();
     scout.AdvancePatrol(.02f);
     Require(wing.ReviewReport(start),"Squad contact shared");
-    player.Warp(start+Vector3.right*90,0);
+    player.Warp(start+Vector3.right*140,0);
     Physics.SyncTransforms();
     for(int j=0;j<12;j++)wing.AdvancePatrol(.02f);
     Require(wing.ReviewReport(start)&&wing.State==ValleyCharacterDemo.MatchState.Chase,

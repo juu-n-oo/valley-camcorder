@@ -72,11 +72,13 @@ namespace ValleyCamcorder
         }
         internal float RiderChance{
             get{
-                if(pressure<.05f)return cycleShare;
+                if(cycleShare<=0)return 0;
+                float share=Mathf.Max(cycleShare,.65f);
                 int active=0;
                 foreach(var b in fleet)if(b&&b.Pilot)active++;
-                return active>=Mathf.CeilToInt(valleyPopulation*Mathf.Lerp(cycleShare,.75f,pressure))?
-                    0:Mathf.Lerp(cycleShare,.95f,pressure);
+                if(StrategicView&&StrategicView.RunningSession&&(active<2||StrategicView.Retaking))return 1;
+                return active>=Mathf.CeilToInt(valleyPopulation*Mathf.Lerp(share,.85f,pressure))?
+                    0:Mathf.Lerp(share,.95f,pressure);
             }
         }
         int InterceptBase(int fallback){

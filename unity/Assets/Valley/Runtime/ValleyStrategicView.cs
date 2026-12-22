@@ -94,17 +94,49 @@ namespace ValleyCamcorder
             if(alive)participants[actor]=hostile;
             else participants.Remove(actor);
         }
-        internal bool RaidNearby(Vector3 position,out Vector3 goal){
-            goal=position;
-            float nearest=26*26;
-            if(!RunningSession||Active)return false;
+        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[10];
+        float nextOrders;
+        internal bool Retaking {get;private set;}
+        internal void OrderRaids(){
+            nextOrders=Time.time+2;
+            int force=0;
+            foreach(var n in player.rivals)if(n&&!n.Fallen&&n.Health>0)roster[force++]=n;
+            Retaking=false;
             foreach(var site in sites){
-                if(!site.available||site.label.Length!=1||Score(site.label).owner==-1)continue;
-                float dist=(position-site.marker).sqrMagnitude;
-                if(dist>=nearest)continue;
-                nearest=dist;goal=site.marker;
+                site.assigned=0;
+                if(site.counterUntil>Time.time)Retaking=true;
             }
-            return nearest<26*26;
+            int surge=Retaking?Mathf.CeilToInt(force*.6f):0;
+            // Riders take the first orders. Spread the reserve across remaining flags.
+            for(int i=0;i<force;i++){
+                int pick=i;
+                float minimum=float.PositiveInfinity;
+                for(int j=i;j<force;j++){
+                    float distance=0;
+                    if(surge>0){
+                        distance=float.PositiveInfinity;
+                        foreach(var site in sites)if(site.counterUntil>Time.time)
+                            distance=Mathf.Min(distance,Vector3.Distance(roster[j].Position,site.marker));
+                    }
+                    float eta=distance/(roster[j].patrolBike?10f:4.95f)+(roster[j].patrolBike?0:1000);
+                    if(eta<minimum){minimum=eta;pick=j;}
+                }
+                var n=roster[pick];roster[pick]=roster[i];roster[i]=null;
+                Site best=null;
+                float cost=float.PositiveInfinity;
+                foreach(var site in sites){
+                    if(!site.available||site.label.Length!=1||Score(site.label).owner==-1)continue;
+                    float distance=Vector3.Distance(n.Position,site.marker);
+                    float rank=distance+site.assigned*2000-(n.raidGoal==site.marker?90:0);
+                    if(surge>0&&site.counterUntil>Time.time)rank-=50000;
+                    if(rank>=cost)continue;
+                    best=site;cost=rank;
+                }
+                n.raidGoal=best?.marker;
+                n.retake=best!=null&&best.counterUntil>Time.time;
+                if(best!=null)best.assigned++;
+                if(n.retake)surge--;
+            }
         }
 
         void CaptureSignal(Site site,float scale){
@@ -166,9 +198,13 @@ namespace ValleyCamcorder
                     if(entry.Value)hostile=true;else friendly=true;
                 }
                 if(!Score(site.label).Step(friendly,hostile,dt/Mathf.Max(.1f,captureSeconds)))continue;
+                site.counterUntil=hostile?0:Time.time+90;
+                nextOrders=0;
+                if(!hostile)player.Mobilize();
                 announcement=3;
                 message=site.label+(hostile?" LOST":" SECURED");
             }
+            if(Time.time>=nextOrders)OrderRaids();
         }
 
         enum Stage { Inactive, Selecting, Countdown, Aligning, Descending, Riding, Ascending }
@@ -177,6 +213,8 @@ namespace ValleyCamcorder
             public string label;
             public Vector3 marker,ground;
             public Rect cycleRect;
+            public int assigned;
+            public float counterUntil;
             public bool available;
         }
         ValleyPlayer player;
@@ -231,7 +269,8 @@ namespace ValleyCamcorder
             RefreshSites();
             if(AvailableSites==0)return false;
             Home=null;selected=null;cycleSelected=blocked=false;
-            foreach(var site in sites)scores[site.label]=new Occupation();
+            nextOrders=0;Retaking=false;
+            foreach(var site in sites){scores[site.label]=new Occupation();site.counterUntil=0;}
             RunningSession=true;fullscreen=useFullscreen;
             player.world.Map.StrategicBounds=layout;
             EnableCamera();
