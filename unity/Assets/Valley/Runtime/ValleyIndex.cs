@@ -336,7 +336,7 @@ namespace ValleyCamcorder
                 if(bike&&group==0)color=IndexFit.Paint[new[]{3,1,2,4,5,1,6}[i]];
                 if(bike&&group==3)color=i==0?Color.gray:i==1?Color.red:new Color(1,.52f,.04f);
                 if(bike&&group==5)color=i==0?mint:Color.gray;
-                if(!bike&&i==0&&group is 3 or 4 or 5 or 6 or 8 or 9)name="NONE";
+                if(!bike&&i==0&&group is 3 or 4 or 5 or 6 or 9)name="NONE";
                 if(!bike&&i==0&&group==1)name="STOCK TEE";
                 Fill(new Rect(box.center.x-33,box.y+17,66,33),color);
                 Caption(new Rect(box.x+3,box.y+56,box.width-6,39),name,19,paper);

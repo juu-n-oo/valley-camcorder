@@ -34,6 +34,24 @@ namespace ValleyCamcorder
             r.SetPropertyBlock(block);
         }
 
+        // The source scan is continuous across the collar. Separate faces, keeping
+        // shared boundary vertices, normals and skin weights identical in both draws.
+        internal static void SplitFootwear(SkinnedMeshRenderer renderer,Mesh mesh){
+            var points=mesh.vertices;var color=mesh.colors;var indices=mesh.triangles;
+            var shoe=new List<int>(indices.Length);var sock=new List<int>();
+            for(int i=0;i<indices.Length;i+=3){
+                int a=indices[i],b=indices[i+1],c=indices[i+2];
+                var p=(points[a]+points[b]+points[c])/3;
+                var dye=(color[a]+color[b]+color[c])/3;
+                // Preserve the white laces on the toe and the pink tongue.
+                bool knit=p.y>.19f||p.y>.11f&&p.z<.086f&&dye.r-dye.g<.06f;
+                var target=knit?sock:shoe;
+                target.Add(a);target.Add(b);target.Add(c);
+            }
+            mesh.subMeshCount=2;
+            mesh.SetTriangles(shoe,0,false);mesh.SetTriangles(sock,1,false);
+            renderer.sharedMaterials=new[]{renderer.sharedMaterial,renderer.sharedMaterial};
+        }
         internal static void Dress(Transform root,Transform[] bones,bool armsOnly=false){
             foreach(var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
                 // Physics copies are direct children named for the original part.
@@ -43,9 +61,15 @@ namespace ValleyCamcorder
                 bool sleeve=name.StartsWith("Najin sleeve_");
                 if(sleeve)r.enabled=Clothes[1]==0;
                 if(sleeve||name=="Najin shirt")Tint(r,Paint[Clothes[1]>0?Clothes[1]:Clothes[0]]);
-                if(name=="Najin shorts"||name.StartsWith("Najin shoe_")){
-                    int c=Clothes[name=="Najin shorts"?2:7];
-                    Tint(r,c==0?Color.white:Paint[c]*(name=="Najin shorts"?4.3f:1.6f));
+                if(name=="Najin shorts")Tint(r,Clothes[2]==0?Color.white:Paint[Clothes[2]]*4.3f);
+                if(name.StartsWith("Najin shoe_")){
+                    var block=new MaterialPropertyBlock();
+                    for(int part=0;part<2;part++){
+                        r.GetPropertyBlock(block,part);
+                        int dye=Clothes[7+part];
+                        block.SetColor("_BaseColor",dye==0?Color.white:Paint[dye]*(part==0?1.6f:1.06f));
+                        r.SetPropertyBlock(block,part);
+                    }
                 }
             }
             void Fit(int bone,int category,int id,Vector3 at,string suffix=""){
@@ -65,8 +89,6 @@ namespace ValleyCamcorder
             Fit(2,5,6,new(.187f,.032f,.049f));
             Fit(2,5,6,new(-.187f,.032f,.049f),"L");
             Fit(16,6,7,new(0,.016f,.022f));
-            Fit(8,8,9,new(-.004f,-.287f,-.008f));
-            Fit(10,8,9,new(.004f,-.287f,-.008f));
         }
     }
 

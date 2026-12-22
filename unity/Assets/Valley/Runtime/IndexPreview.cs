@@ -6,8 +6,8 @@ namespace ValleyCamcorder
     internal sealed class IndexPreview
     {
         readonly List<Mesh> owned=new();
-        readonly Transform root;
-        readonly Camera camera;
+        internal readonly Transform root;
+        internal readonly Camera camera;
         readonly Transform[] bones;
         readonly bool cycle;
         readonly Transform stand;
@@ -59,6 +59,12 @@ namespace ValleyCamcorder
                 renderer.GetPropertyBlock(lighting);
                 lighting.SetFloat("_Studio",renderer.transform.parent.name.StartsWith("Najin arm_")?2:1);
                 renderer.SetPropertyBlock(lighting);
+                if(renderer.transform.parent.name.StartsWith("Najin shoe_"))
+                    for(int part=0;part<2;part++){
+                        renderer.GetPropertyBlock(lighting,part);
+                        lighting.SetFloat("_Studio",1);
+                        renderer.SetPropertyBlock(lighting,part);
+                    }
             }
             }
             LightModel();
@@ -94,9 +100,11 @@ namespace ValleyCamcorder
             lightModel();
         }
         internal void Close(){
-            camera.enabled=false;
-            camera.targetTexture=null;
-            Object.Destroy(stand.gameObject);
+            if(camera){
+                camera.enabled=false;
+                camera.targetTexture=null;
+            }
+            if(stand)Object.Destroy(stand.gameObject);
             Object.Destroy(image);
             foreach(var mesh in owned)Object.Destroy(mesh);
         }
