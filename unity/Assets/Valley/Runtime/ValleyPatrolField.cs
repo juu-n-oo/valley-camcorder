@@ -130,7 +130,7 @@ namespace ValleyCamcorder
             return true;
         }
         internal bool ChooseRide(ValleyBicycle cycle,Vector3 at){
-            if(towAge>60||!cycle.CanRide||Swimming||cycle.transform.up.y<.8f||
+            if(towAge>60||!cycle.CanRide||cycle.NeedsService||Swimming||cycle.transform.up.y<.8f||
                (visitor.position-at).sqrMagnitude<=15*15)return false;
             // Allow a turn along the bank if the direct way ahead is obstructed.
             for(int i=-1;i<=1;i++){

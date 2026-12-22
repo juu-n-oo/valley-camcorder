@@ -413,6 +413,7 @@ namespace ValleyCamcorder
         void OnCollisionEnter(Collision collision)
         {
             if(!body || body.isKinematic || collision.contactCount==0) return;
+            ThrownContact(collision);
             var hit=collision.GetContact(0);
             var speed=collision.relativeVelocity.magnitude;
             var struck=collision.collider.GetComponentInParent<ValleyFixture>();
@@ -441,7 +442,7 @@ namespace ValleyCamcorder
         {
             ReleaseContents(Vector3.down*.12f);
             Detach();
-            IsCarried=true;
+            RaiseGuard();IsCarried=true;
             transform.SetParent(null,true);
             if (body != null) body.isKinematic=true;
             foreach (var hit in hitboxes) hit.enabled=false;
@@ -450,6 +451,7 @@ namespace ValleyCamcorder
         public void SetDown(Vector3 at,ValleyFixture resting=null)
         {
             transform.position=at;
+            if(guard)guard.enabled=false;
             IsCarried=false;
             if(body) body.isKinematic=true;
             foreach (var hit in hitboxes) hit.enabled=true;

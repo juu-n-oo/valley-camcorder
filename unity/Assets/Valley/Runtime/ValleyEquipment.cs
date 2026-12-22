@@ -107,7 +107,7 @@ namespace ValleyCamcorder
         public string Action => flagSelected?flagCase.State.ToString():action?.name ?? "";
         public bool Visible => flagSelected?flagCase.Visible:draw>.075f && Current.root.gameObject.activeInHierarchy;
         public Vector3 Grip => MainHand.Point;
-        internal ValleyHandContact MainHand => flagSelected?flagCase.Right:MoldedGrip(Current,Current.model.grip,1,
+        internal ValleyHandContact MainHand => flagSelected?flagCase.Right:MoldedGrip(Current,Current.model.grip,owner.Bicycle?-1:1,
             Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.trigger)-Vector3.forward*(press*.0045f)),
             selected==Pistol&&action==null?owner.momentum.GripCorrection.z*draw:0);
         ValleyHandContact? supportHand;
@@ -731,6 +731,16 @@ namespace ValleyCamcorder
                 }
             }
             else ReadTrack(gear);
+            if(owner.Bicycle){
+                // Place the physical grip in the left shoulder's reach before reading the feed and magazine targets.
+                var grip=MoldedGrip(gear,gear.model.grip,-1).Point;
+                var eye=camera.transform;
+                var local=eye.InverseTransformPoint(grip);
+                var target=new Vector3(action==null?-.185f:-.115f,Mathf.Clamp(local.y,-.25f,-.115f),
+                    Mathf.Clamp(local.z,.295f,.44f));
+                gear.root.position+=eye.TransformVector(target-local)*Mathf.SmoothStep(0,1,draw);
+                ReadTrack(gear);
+            }
             var palm=Frame(SupportPose,progress,jam);
 
             for(int i=0;i<gear.shell.Length;i++)

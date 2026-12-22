@@ -187,6 +187,7 @@ namespace ValleyCamcorder
             var origin=new Vector3(0,.716f,-.36f);
             return transform.TransformPoint(origin+Quaternion.Euler(0,Steer,0)*(new Vector3(gameLocal.x,gameLocal.y,-gameLocal.z)-origin));
         }
+        internal bool NeedsService=>tire[0]<.2f||tire[1]<.2f||!brakes[0]&&!brakes[1];
         public bool CanRide => attached[0]&&attached[1]&&Part("frame").Health>0;
         public bool Mount(ValleyPlayer player)
         {
@@ -454,7 +455,17 @@ namespace ValleyCamcorder
         {
             restTime=0;if(Body)Body.WakeUp();
             var axle=p.key.StartsWith("front")?0:p.key.StartsWith("rear")?1:-1;
+            bool intact=!p.Broken;
             p.Receive(damage,at,impulse);
+            if(intact&&p.key=="frame"&&p.Broken){
+                if(Occupied)Eject(Mathf.Clamp(Mathf.Abs(Speed)*.7f+impulse.magnitude*.28f,3,9),"frame");
+                for(int i=0;i<2;i++){
+                    var rim=Part(i==0?"front_rim":"rear_rim");
+                    if(!rim.Detached)rim.Detach(impulse+UnityEngine.Random.insideUnitSphere*3);
+                    DetachWheel(i,impulse);
+                }
+                foreach(var part in parts)if(part&&!part.Detached&&part.kind=="plastic")part.Receive(part.maximum,at,impulse);
+            }
             if(axle>=0)
             {
                 if(p.key.EndsWith("_tire"))tire[axle]=Mathf.Clamp(p.Health/p.maximum,.12f,1);

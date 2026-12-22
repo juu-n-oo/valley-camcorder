@@ -118,13 +118,18 @@ namespace ValleyCamcorder
             float distance=path.magnitude+extra;
             bool found=IsMarble?Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,distance,layers,QueryTriggerInteraction.Ignore)
                 :Physics.Raycast(at,path,out hit,distance,layers,QueryTriggerInteraction.Ignore);
-            if(incoming)return found;
+
             if(found)distance=hit.distance;
             int count=IsMarble?Physics.SphereCastNonAlloc(at,CollisionRadius,path.normalized,armorHits,distance,4,QueryTriggerInteraction.Collide)
                 :Physics.RaycastNonAlloc(at,path,armorHits,distance,4,QueryTriggerInteraction.Collide);
             for(int i=0;i<count;i++){
                 var h=armorHits[i];
                 if(h.distance>=distance||!h.collider.isTrigger)continue;
+                var blocker=h.collider.GetComponentInParent<ValleyFixture>();
+                if(blocker&&blocker.GuardHit(h.collider)){
+                    hit=h;found=true;distance=h.distance;continue;
+                }
+                if(incoming)continue;
                 var owner=h.collider.GetComponentInParent<ValleyCharacterDemo>();
                 if(!owner||owner.Fallen||owner.SlotOf(h.collider)<0)continue;
                 hit=h;found=true;distance=h.distance;
@@ -158,8 +163,12 @@ namespace ValleyCamcorder
                 velocity*=.105f;
                 return;
             }
-            if(contact&&MatchOwner&&hit.collider.GetComponentInParent<ValleyPlayer>()==player){
-                player.TakeToyHit(IsMarble?13:16,MatchOwner);
+            if(contact&&hit.collider.GetComponentInParent<ValleyFixture>() is ValleyFixture guard&&guard.GuardHit(hit.collider)){
+                guard.BlockShot(hit.point);motion=Motion.Rest;Destroy(gameObject);return;
+            }
+            if(contact&&MatchOwner&&(hit.collider.GetComponentInParent<ValleyPlayer>()==player||
+                player.BicycleFall&&hit.collider.GetComponentInParent<ValleyRiderRagdoll>()==player.BicycleFall)){
+                player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity);
                 at=hit.point;motion=Motion.Rest;Destroy(gameObject);
                 return;
             }
@@ -207,7 +216,9 @@ namespace ValleyCamcorder
             }
             else if(hit.collider.GetComponentInParent<ValleyBicycleRiderHit>() is ValleyBicycleRiderHit riderHit)
             {
-                riderHit.Hit(energy,velocity.normalized);retention=.26f;
+                if(MatchOwner&&riderHit.bicycle&&riderHit.bicycle.Rider)
+                    player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity);
+                else riderHit.Hit(energy,velocity.normalized);retention=.26f;
             }
             else if(hit.collider.TryGetComponent<ValleyFabric>(out var canvas))
             {

@@ -52,6 +52,17 @@ namespace ValleyCamcorder
             float duck=Phase(.08f,.40f)*(1-Phase(.78f,1));
             joints[2].rotation=Quaternion.AngleAxis(duck*(van?22:16)+sit*(van?26:38),body.right)*joints[2].rotation;
             joints[5].rotation=Quaternion.AngleAxis(duck*9+sit*(van?0:8),body.right)*joints[5].rotation;
+            // Reserve clearance for the helmet during the turn through the door as well as at rest.
+            float top=frame.InverseTransformPoint(joints[5].position).y+.29f;
+            if(plates[0]){
+                var shell=plates[0].GetComponent<MeshFilter>();
+                var bounds=shell.sharedMesh.bounds;
+                for(int k=0;k<8;k++){
+                    var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((k&1)==0?-1:1,(k&2)==0?-1:1,(k&4)==0?-1:1));
+                    top=Mathf.Max(top,frame.InverseTransformPoint(shell.transform.TransformPoint(corner)).y);
+                }
+            }
+            hips.position-=frame.up*Mathf.Max(0,top-(van?1.73f:1.25f))*Phase(.08f,.34f);
             for(int k=0;k<2;k++){
                 float sign=k==0?-1:1;
                 int leg=9+k*6,arm=leg-3;

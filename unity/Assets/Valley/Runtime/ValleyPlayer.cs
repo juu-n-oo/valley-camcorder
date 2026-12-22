@@ -10,7 +10,7 @@ namespace ValleyCamcorder
         internal struct Controls
         {
             public Vector2 move, look;
-            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,rearView,carryStyle,
+            public bool run, crouch, jump, jumpHeld, z, range, hand, interact, interactHeld, toss,sirenHeld,hornHeld,rearView,melee,carryStyle,
                 reload, reloadHeld, inspect, motor, trigger, triggerHeld, aim, freeze;
             public int slot;
         }
@@ -152,7 +152,7 @@ namespace ValleyCamcorder
                 jump=Input.GetKeyDown(KeyCode.Space),jumpHeld=Input.GetKey(KeyCode.Space),z=Input.GetKeyDown(KeyCode.Z),
                 freeze=Input.GetKeyDown(KeyCode.Q),range=Input.GetKeyDown(KeyCode.F),hand=Input.GetKeyDown(KeyCode.H),interact=Input.GetKeyDown(KeyCode.E),
                 interactHeld=Input.GetKey(KeyCode.E),toss=Input.GetKeyDown(KeyCode.T),
-                sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),
+                sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),melee=locked&&Input.GetKeyDown(KeyCode.B),
                 reload=Input.GetKeyDown(KeyCode.R),reloadHeld=Input.GetKey(KeyCode.R),
                 inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),carryStyle=Input.GetKeyDown(KeyCode.X),
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
@@ -297,6 +297,9 @@ namespace ValleyCamcorder
             life+=dt;
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             if(StepBicycle(dt,input)) return;
+            if(held&&held.Broken){held=task=null;gesture=Gesture.Idle;}
+            StepStrike(dt,input.melee);
+            if(StrikeWeight>0)input.trigger=input.triggerHeld=false;
             if(AdvanceRecovery(dt)) return;
             if(StepFreeze(dt,input.freeze))return;
             var sensitivity=Mathf.Lerp(1,.71f,Equipment.Aim);
@@ -368,6 +371,10 @@ namespace ValleyCamcorder
                 ready && input.aim,input.look.x*.014f,-input.look.y*.012f,gait);
             Stamp(5);
             Animate(dt,input);
+            if(StrikeWeight>0){
+                Equipment.PresentationRoot.localPosition+=new Vector3(0,.028f,.20f)*StrikeWeight;
+                if(!toyDrawn&&!Kick)hands.Punch(StrikeWeight,dt);
+            }
         }
 
         void Interact(Controls input)
@@ -1120,7 +1127,7 @@ namespace ValleyCamcorder
                         if(moment>=.19f)
                         {
                             held.transform.position=Equipment.ClearCastPoint(held.transform.position);
-                            held.Toss(view.transform.forward*(7.9f/(1+held.mass*.1f))+Vector3.up+moveVelocity*.44f);
+                            held.CastBy(this,null,view.transform.forward*(7.9f/(1+held.mass*.1f))+Vector3.up+moveVelocity*.44f);
                             held=null;
                         }
                     }

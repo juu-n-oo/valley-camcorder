@@ -133,6 +133,13 @@ namespace ValleyCamcorder
                 var impact=body.gameObject.AddComponent<ValleyRiderImpact>();impact.ragdoll=this;
             }
         }
+        internal void ProjectileSpin(Vector3 point,Vector3 direction,Vector3 speed){
+            var angular=ValleyHitMotion.Spin(Hips.position,point,direction,1);
+            foreach(var rb in bodies){
+                rb.angularVelocity=angular;
+                rb.linearVelocity=speed+Vector3.Cross(angular,rb.position-Hips.position)*.58f;
+            }
+        }
         static bool IgnoreInitialSelfContact(Collider a,Collider b)
         {
             var first=a.attachedRigidbody;

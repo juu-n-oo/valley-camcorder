@@ -88,7 +88,7 @@ namespace ValleyCamcorder
             if(input.inspect)orbitActive=false;
             if(input.inspect && GetComponent<ValleyYunmi>() is ValleyYunmi avatar)avatar.ThirdPerson=!avatar.ThirdPerson;
             if(!input.sirenHeld)bicycleHornGate=false;
-            Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate,input.hornHeld,input.run);
+            Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate&&!CycleService,input.hornHeld&&!CycleService,input.run);
             var t=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/ValleyCycleReference.MountDuration));
             transform.position=Vector3.Lerp(bicycleMountFrom,Bicycle.transform.position,t);
             var facing=Quaternion.LookRotation(Bicycle.Forward,Vector3.up);
@@ -98,15 +98,26 @@ namespace ValleyCamcorder
             view.transform.position=BicycleEye(anatomy);
             view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,
                 bicycleHeadYaw+(input.rearView?180:0),motion.CameraAngles.z);
+            if(Bicycle.Ready&&!Bicycle.Dismounting){
+                if(input.hand&&!Equipment.Busy)SetDrawn(!toyDrawn,true);
+                if(input.slot>0){Equipment.Select(input.slot);SetDrawn(true,false);}
+                if(input.reload&&toyDrawn)Equipment.Reload();
+            }
+            bool armedCycle=toyDrawn&&Bicycle.Ready&&!Bicycle.Dismounting;
+            Equipment.PresentationRoot.localPosition=new Vector3(-.18f,.01f,0);
+            Equipment.Advance(dt,armedCycle,armedCycle&&input.trigger,armedCycle&&input.triggerHeld,false,0,0,gait);
+            if(CycleService)Bicycle.ReleaseSiren();
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   RMB SIREN   B LOOK BACK   C CAMERA   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"H WEAPON   1 2 3 5 SELECT   R RELOAD   W PEDAL   SHIFT W ACCELERATE   S BRAKE / BACK   SPACE HARD BRAKE   RMB SIREN   B LOOK BACK   C CAMERA   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;
         }
         bool NearBicycle()=>nearbyBicycle&&Vector3.Distance(transform.position,nearbyBicycle.transform.position)<1.8f
             &&Mathf.Abs(transform.position.y-nearbyBicycle.transform.position.y)<.8f;
+        internal bool CycleWeapon=>Bicycle&&Equipment!=null&&Equipment.Visible;
+        internal bool CycleService=>CycleWeapon&&Equipment.Action.Length>0&&!Equipment.FlagSelected;
         void BicyclePrompt()
         {
             if(!Bicycle&&!BicycleFall&&NearBicycle()&&!Swimming)Prompt="F  MOUNT CHILD BICYCLE";
@@ -124,7 +135,7 @@ namespace ValleyCamcorder
         bool FinishBicycleDismount()
         {
             if(!StandingPoint(bicycleExitAt,out var foot,Bicycle.visualRider.HitTarget)){Bicycle.CancelDismount();Prompt="NEED ROOM BESIDE THE BICYCLE";return true;}
-            var bike=Bicycle;var lookYaw=yaw+bicycleHeadYaw;Bicycle=null;bike.Dismount();Warp(foot,lookYaw,pitch);
+            Equipment.StowImmediately();var bike=Bicycle;var lookYaw=yaw+bicycleHeadYaw;Bicycle=null;bike.Dismount();Warp(foot,lookYaw,pitch);
             body.enabled=true;stance=1.51f;view.transform.localPosition=Vector3.up*stance;last=foot;
             SetDrawn(bicycleWasDrawn,true);return true;
         }
@@ -141,9 +152,7 @@ namespace ValleyCamcorder
             Equipment.StowImmediately();
             var root=new GameObject("Najin physical fall: "+cause);
             BicycleFall=root.AddComponent<ValleyRiderRagdoll>();BicycleFall.Begin(this,bike,velocity);
-            hands.left.frame.gameObject.SetActive(false);hands.right.frame.gameObject.SetActive(false);
-            hands.left.upper.gameObject.SetActive(false);hands.right.upper.gameObject.SetActive(false);
-            hands.left.forearm.gameObject.SetActive(false);hands.right.forearm.gameObject.SetActive(false);
+            hands.HideOnFall();
         }
         bool StepBicycleFall(float dt)
         {

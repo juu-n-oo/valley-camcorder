@@ -22,7 +22,7 @@ namespace ValleyCamcorder
         int lastFrame;
         internal bool Holding => cargo && cargo.gameObject.activeSelf;
         internal int BoneCount => joints?.Length??0;
-        internal Vector3 Position => body.position;
+        internal Vector3 Position => Fallen&&physicalBones[1]?physicalBones[1].position:body.position;
 
         // Shared read-only source data. Each actor still owns its skin and transforms.
         static Recipe sharedRecipe;
@@ -145,7 +145,7 @@ namespace ValleyCamcorder
         Mesh runtimeSkin;
         void OnDestroy()
         {
-            ReleaseBike();
+            DropShield();ReleaseBike();
             if(runtimeSkin)Destroy(runtimeSkin);
         }
 
@@ -286,7 +286,8 @@ namespace ValleyCamcorder
                 refillPhase=0;
                 RefillCycles++;
                 if(armed){
-                    if(!arena){
+                    if(patrolBike)remaining=4;
+                    else if(!arena){
                         float gap=Vector3.Distance(body.position,visitor.position);
                         int next=gap>13?0:gap<4.4f?1:2;
                         if(next!=item)EquipToy(next);else remaining=4;
@@ -587,15 +588,28 @@ namespace ValleyCamcorder
 
         internal void ReactToImpact(Vector3 point,Vector3 direction,float strength)
         {
-            if(!patrol||Fallen)return;
+            if(!patrol||Health<=0)return;
             healthExact=Mathf.Max(0,healthExact-(look==null?Mathf.RoundToInt(Mathf.Max(0,strength)*8):Mathf.Max(0,strength)*8));
+            if(Fallen){
+                physicalBones[1].AddForceAtPosition(direction.normalized*Mathf.Min(3,strength*.13f),point,ForceMode.VelocityChange);
+                if(Health<=0&&matchProp)matchProp.gameObject.SetActive(false);
+                return;
+            }
             if(Health>0)
             {
                 impactDirection=direction.normalized;
                 flinch=Mathf.Max(flinch,Mathf.Clamp01(strength/13));
                 return;
             }
-            Fall(point,direction.normalized*Mathf.Min(strength*.12f,4));
+            var axis=direction.normalized;
+            float power=Mathf.Clamp01(strength/6);
+            patrolVelocity=ValleyHitMotion.Speed(patrolBike?patrolBike.Body.linearVelocity:patrolVelocity,axis,power);
+            Fall(point,axis*.45f);
+            var spin=ValleyHitMotion.Spin(physicalBones[1].position,point,axis,power);
+            foreach(var part in physicalBones)if(part){
+                part.angularVelocity=spin;
+                part.linearVelocity+=Vector3.Cross(spin,part.position-physicalBones[1].position)*.58f;
+            }
         }
 
         internal void BikeCrash(Vector3 launch,float speed){
@@ -606,19 +620,26 @@ namespace ValleyCamcorder
             Fall(body.position+Vector3.up,launch);
         }
         internal void BlastHit(Vector3 from,float radius,float damage,float force){
-            if(!patrol||Fallen)return;
-            var d=body.position+Vector3.up*.85f-from;
+            if(!patrol||Health<=0)return;
+            var d=Position+Vector3.up*(Fallen?0:.85f)-from;
             float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);
             if(w<.035f)return;
             healthExact=Mathf.Max(0,healthExact-Mathf.RoundToInt(damage*w));
             if(w*force<3&&Health>0){flinch=w;return;}
             var v=(d.normalized+Vector3.up*.65f).normalized*Mathf.Min(14,w*force);
+            if(Fallen){
+                foreach(var part in physicalBones)if(part)part.AddForce(v,ForceMode.VelocityChange);
+                riseAt=Time.time+2.4f;
+                if(Health<=0&&matchProp)matchProp.gameObject.SetActive(false);
+                return;
+            }
             ReleaseBike();patrolVelocity=v;
             Fall(body.position+Vector3.up,v);
         }
         float riseAt;
         void RecoverFall(){
-            if(Health<=0||Time.time<riseAt||!physicalBones[1])return;
+            GroundDefence();
+            if(Health<=0||Time.time<riseAt||!physicalBones[1]||Mathf.Abs(physicalBones[1].linearVelocity.y)>1.4f)return;
             var origin=physicalBones[1].position;
             if(!GroundBelow(origin+Vector3.up*.6f,2,out var hit)||hit.normal.y<.65f)return;
             foreach(var rb in physicalBones)if(rb){
@@ -635,6 +656,9 @@ namespace ValleyCamcorder
             if(patrolCase)patrolCase.HideImmediately();
             if(matchProp)matchProp.gameObject.SetActive(false);
             if(RefillVisual)RefillVisual.gameObject.SetActive(false);
+            if(shield)DropShield();
+            if(disarmed>0&&matchProp){matchProp.SetParent(joints[14],true);disarmed=0;}
+            groundShot=Time.time+.52f;
             hurdleTime=0;ReleaseBike();riseAt=Time.time+2.4f;
             patrolCollider.enabled=false;
             physicalBones=new Rigidbody[joints.Length];
@@ -685,7 +709,7 @@ namespace ValleyCamcorder
             skin.rootBone=transform;
             skin.localBounds=new Bounds(transform.InverseTransformPoint(body.position),Vector3.one*20);
             skin.updateWhenOffscreen=true;
-            closest.AddForceAtPosition(impulse,point,ForceMode.VelocityChange);
+            closest.AddForceAtPosition(impulse,closest.position+Vector3.ClampMagnitude(point-closest.position,.12f),ForceMode.VelocityChange);
         }
 
         void Update()

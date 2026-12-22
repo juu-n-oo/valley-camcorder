@@ -493,6 +493,7 @@ namespace ValleyCamcorder
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
    if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active)){
     root.gameObject.SetActive(false);
+    if(player.BicycleFall)player.hands.HideOnFall();
     last=transform.position;
     return;
    }
@@ -626,6 +627,7 @@ namespace ValleyCamcorder
      skid.y=GroundedAnkleHeight(skid);
      ankle=Vector3.Lerp(ankle,skid,Mathf.Clamp01(impulse.z*6));
     }
+    if(!bike&&!left&&player.Kick)ankle=Vector3.Lerp(ankle,new Vector3(.11f,.85f,.73f),player.StrikeWeight);
     var cycleArm=bike?(left?BicycleAnatomy.Left:BicycleAnatomy.Right):null;
     if(bike)ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;else ankle=Plant(side,ankle,supporting,dt,a,front);
     if(!bike&&prone<.1f&&seat<.1f){
@@ -664,12 +666,14 @@ namespace ValleyCamcorder
     if(!contact&&!waving&&airborne>0)
      wrist=Vector3.Lerp(wrist,shoulder+new Vector3(side*.28f,-.11f,.17f),airborne)+Vector3.up*leap.z;
     if(waving)wrist=shoulder+new Vector3(.08f,.28f,.12f);
-    if(bike)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
+    bool handlebar=bike&&!(player.CycleWeapon&&(left||player.CycleService));
+    if(handlebar)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
     float freeStroke=contact?0:waterBlend;
     wrist=Vector3.Lerp(wrist,shoulder+waterTurn*ValleyGait.Stroke(side,0,stroke,diveBlend),freeStroke);
+    if(!bike&&!left&&!player.Kick)wrist+=Vector3.forward*.23f*player.StrikeWeight;
     if(left)caseLeft=shoulder;else caseRight=shoulder;
     bool casePose=player.Equipment!=null&&player.Equipment.FlagSelected;
-    if(contact&&!bike){
+    if(contact&&!handlebar){
      var toWrist=wrist-shoulder;
      shoulder+=toWrist.normalized*Mathf.Clamp(toWrist.magnitude-s.upperArm-s.forearm+.003f,0,casePose?.048f:.065f);
     }

@@ -8,6 +8,13 @@ using UnityEngine.Rendering;
 
 namespace ValleyCamcorder
 {
+    public sealed partial class ValleyPlayer
+    {
+        internal void ResetImpactReview(Vector3 spot){
+            if(BicycleFall){BicycleFall.gameObject.SetActive(false);Destroy(BicycleFall.gameObject);}
+            BicycleFall=null;body.enabled=true;Health=100;killer=null;Warp(spot,0);
+        }
+    }
     internal sealed partial class ValleyCharacterDemo
     {
         internal float HelmetTop(Transform frame){
@@ -65,6 +72,22 @@ namespace ValleyCamcorder
             CycleMove(.02f,Position,bike.Forward*30,false,out _);
             return patrolBike;
         }
+        internal bool PickingUp=>disarmed>0;
+        internal void ReviewTrauma()=>Wound(joints[7].position,Vector3.right,32,false,true);
+        internal void HitReview(Vector3 axis,bool leg=false){
+            var point=body.position+Vector3.up*(leg?.54f:1.47f);
+            if(leg){ToyContact(point,axis,3,patrolCollider);ToyContact(point,axis,3,patrolCollider);}
+            else ReactToImpact(point,axis,19);
+        }
+        internal Vector3 HipVelocity=>physicalBones[1].linearVelocity;
+        internal void MobilePose(float dt,bool refill){
+            mountedAim=true;cooldown=0;
+            State=refill?MatchState.Refill:MatchState.Chase;
+            if(refill){remaining=0;AnimateRefill(true,dt);}
+            ReviewRide();RideCombat(dt);
+        }
+        internal void ReturnBike()=>ReleaseBike();
+        internal int Rounds=>remaining;
         internal void ReviewRide(){
             for(int j=0;j<joints.Length;j++){
                 int address=(j+2)*PoseWidth;
@@ -195,6 +218,85 @@ namespace ValleyCamcorder
             player.animationTest=true;player.PlayTape(false);player.enabled=false;
             for(int i=0;i<70;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
             player.animationTest=false;
+            if(Environment.GetCommandLineArgs().Contains("--impact-check")){
+                Time.captureDeltaTime=Time.fixedDeltaTime;
+                var platform=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var site=new Vector3(1350,40,1350);
+                platform.transform.position=site-Vector3.up*.1f;
+                platform.transform.localScale=new Vector3(42,.2f,42);
+                cam=player.view;
+                Physics.SyncTransforms();
+                ValleyCharacterDemo MakeActor(Vector3 at){
+                    var demoActor=player.Facilities.CreateAnimationDemo();
+                    demoActor.BeginPatrol(at,false,player.transform,1,SchoolRules.Current.Draw(342));
+                    demoActor.enabled=false;demoActor.ArmForMatch();
+                    demoActor.Figure.rotation=Quaternion.identity;
+                    return demoActor;
+                }
+                for(int k=0;k<2;k++){
+                    var axis=k==0?Vector3.back:Vector3.right;
+                    var point=site+Vector3.left*1.15f;
+                    var other=site+Vector3.right*1.15f;
+                    if(k==1){point=site+Vector3.back*1.25f;other=site+Vector3.forward*1.25f;}
+                    player.ResetImpactReview(other);
+                    var victim=MakeActor(point);
+                    for(int f=0;f<8;f++){player.Step(.02f,default);yield return null;}
+                    for(int frame=0;frame<6;frame++){
+                        var focus=site+axis*.87f+Vector3.up*.65f;
+                        var impactEye=-axis*4.6f+Vector3.up*2.25f+Vector3.Cross(Vector3.up,axis)*1.35f;
+                        Snap(100+k*51+frame,focus,impactEye,52);
+                        yield return null;
+                    }
+                    victim.HitReview(axis);
+                    player.ProjectileWound(125,victim,other+Vector3.up*1.42f,axis);
+                    Test(victim.Fallen&&player.BicycleFall,"fatal fall");
+                    yield return null;
+                    float npcV=Vector3.Dot(victim.HipVelocity,axis),playerV=Vector3.Dot(player.BicycleFall.Hips.linearVelocity,axis);
+                    Note($"impact {axis} start NPC {npcV} player {playerV}");
+                    Test(npcV>1&&playerV>1,"directional inertia");
+                    for(int f=0;f<90;f++){
+                        yield return new WaitForFixedUpdate();
+                        if(f%2==0){
+                            var focus=site+axis*.87f+Vector3.up*.65f;
+                            var impactEye=-axis*4.6f+Vector3.up*2.25f+Vector3.Cross(Vector3.up,axis)*1.35f;
+                            Snap(106+k*51+f/2,focus,impactEye,52);
+                            if(f==12||f==68)Snap(31+2*k+(f==12?0:1),focus,impactEye,52);
+                        }
+                    }
+                    float nTravel=Vector3.Dot(victim.Position-point,axis),pTravel=Vector3.Dot(player.BicycleFall.Hips.position-other,axis);
+                    Note($"travel NPC {nTravel} player {pTravel}");
+                    Test(nTravel>.25f&&pTravel>.25f,"forward displacement");
+                    victim.gameObject.SetActive(false);Destroy(victim.gameObject);
+                }
+                player.ResetImpactReview(site);
+                var low=MakeActor(site+Vector3.forward*4);
+                low.HitReview(Vector3.back,true);
+                int hp=low.Health;
+                Test(low.Fallen&&hp>0,"leg knockdown");
+                low.ToyContact(low.Position,Vector3.back,1);
+                Note($"downed {hp} to {low.Health}");
+                Test(low.Health<hp,"downed damage");
+                low.enabled=true;
+                for(int j=0;j<175;j++)yield return new WaitForFixedUpdate();
+                Note($"recovered {!low.Fallen} shots {low.Throws}");
+                Test(!low.Fallen,"recover");
+                var near=MakeActor(site+Vector3.right*4);
+                var far=MakeActor(site+Vector3.right*10);
+                var epicentre=site+Vector3.right*3+Vector3.up*.85f;
+                near.BlastHit(epicentre,10,110,11);far.BlastHit(epicentre,10,110,11);
+                Note($"blast near {near.Health} far {far.Health}");
+                Test(near.Fallen&&near.Health<far.Health,"blast falloff");
+                var crash=MakeActor(site+Vector3.left*4);
+                crash.BikeCrash(Vector3.left*10,10);
+                Test(crash.Fallen&&crash.Health==0,"high speed collision");
+                var arms=MakeActor(site+Vector3.forward*6);
+                arms.ReviewTrauma();
+                Test(arms.PickingUp,"dropped item");
+                for(int i=0;i<85;i++)arms.AdvancePatrol(.02f);
+                Test(!arms.PickingUp,"recovered item");
+                Note("arm and crash checks passed");
+                Note("PASS");yield break;
+            }
             var center=player.transform.position;
             for(int k=0;k<22;k++){player.FleetTick(.51f);yield return null;}
             Note($"bases {player.bases.Count} posts {player.stations.Count} bikes {player.fleet.Count}");
@@ -251,6 +353,92 @@ namespace ValleyCamcorder
             npc.gameObject.SetActive(false);Destroy(npc.gameObject);
             var bike=player.fleet.First(b=>b&&b.Pilot);
             var rider=bike.Pilot;
+            if(Environment.GetCommandLineArgs().Contains("--mobile-check")){
+                cam=player.view;
+                var pad=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var spot=new Vector3(1350,40,1350);
+                pad.transform.localScale=new Vector3(24,.2f,40);
+                pad.transform.position=spot-Vector3.up*.1f;
+                bike.Body.position=spot+Vector3.up*.06f;
+                bike.Body.rotation=Quaternion.Euler(0,180,0);
+                player.Warp(spot+Vector3.forward*12,180);
+                for(int j=0;j<130;j++)yield return new WaitForFixedUpdate();
+                bike.Body.constraints=RigidbodyConstraints.FreezeAll;
+                Note($"pilot {bike.Pilot==rider} ready {bike.Ready} live {player.BattleLive} start {bike.Body.position}");
+                int priorShots=rider.Throws;
+                for(int j=0;j<30;j++){
+                    rider.MobilePose(.02f,false);
+                    if(j%5==0)yield return null;
+                }
+                Note($"mounted shots {rider.Throws-priorShots} rounds {rider.Rounds}");
+                Snap(21,rider.Position+Vector3.up,new Vector3(-2.7f,.5f,1.7f),45);
+                for(int j=0;j<77;j++){
+                    rider.MobilePose(.02f,true);
+                    if(j==36)Snap(22,rider.Position+Vector3.up,new Vector3(-2.7f,.5f,1.7f),45);
+                }
+                Note($"refill {rider.Rounds}");
+                rider.ReturnBike();
+                rider.Figure.position=spot+Vector3.right*6;
+                player.Warp(bike.Body.position+bike.Right*.82f,0,15);
+                Physics.SyncTransforms();
+                player.Step(.02f,new ValleyPlayer.Controls{range=true});
+                Test(player.Bicycle==bike,"player mount");
+                bike.Body.constraints=RigidbodyConstraints.FreezeAll;
+                for(int j=0;j<110;j++){
+                    player.Step(.02f,default);
+                    yield return new WaitForFixedUpdate();
+                }
+                player.Step(.02f,new ValleyPlayer.Controls{hand=true});
+                for(int j=0;j<45;j++)player.Step(.02f,default);
+                yield return null;
+                Note($"H {player.CycleWeapon} {player.Equipment.Selected} ammo {player.Equipment.Ammo}");
+                int shots=player.Equipment.Shots;
+                int slot=player.Equipment.Selected==2?1:2;
+                player.Step(.02f,new ValleyPlayer.Controls{slot=slot});
+                for(int j=0;j<70;j++)player.Step(.02f,default);
+                yield return null;
+                for(int j=0;j<15;j++)player.Step(.02f,new ValleyPlayer.Controls{trigger=j==0,triggerHeld=true});
+                yield return null;
+                Note($"slot {slot} actual {player.Equipment.Selected} shots {player.Equipment.Shots-shots}");
+                Note($"grip {cam.transform.InverseTransformPoint(player.Equipment.MainHand.Point)} wrist {cam.transform.InverseTransformPoint(player.hands.CurrentLeft.frame.position)}");
+                Snap(23,cam.transform.position+cam.transform.forward,-cam.transform.forward,86);
+                for(int j=0;j<40;j++)player.Step(.02f,default);
+                bool loaded=false;
+                for(int j=0;j<1300;j++){
+                    player.Step(.02f,new ValleyPlayer.Controls{reload=j==0});
+                    if(loaded&&!player.CycleService)break;
+                    loaded|=player.CycleService;
+                    if(j==37||j==85||j==130){
+                        yield return null;
+                        Note($"service {j} {player.Equipment.Action} left {cam.transform.InverseTransformPoint(player.hands.CurrentLeft.frame.position)} right {cam.transform.InverseTransformPoint(player.hands.CurrentRight.frame.position)}");
+                        Snap(j==37?24:j==85?25:26,cam.transform.position+cam.transform.forward,-cam.transform.forward,86);}
+                }
+                Note($"reload {loaded} {player.Equipment.Action} service {player.CycleService} grip {player.hands.BicycleRightGripError}");
+                Test(loaded&&!player.CycleService&&player.Equipment.Shots>shots&&player.Equipment.Selected==slot,"player cycle fire");
+                Test(rider.Throws>priorShots&&rider.Rounds>0,"npc cycle fire");
+                var crate=UnityEngine.Object.FindObjectsByType<ValleyFixture>().First(o=>o.CanShield&&o.GetComponentInChildren<Collider>());
+                crate.Pickup();crate.transform.position=spot+Vector3.up*2;
+                var guard=crate.GetComponentsInChildren<Collider>().FirstOrDefault(c=>crate.GuardHit(c));
+                Test(guard&&guard.isTrigger&&guard.enabled,"shield");
+                for(int i=0;i<10&&!crate.Broken;i++)crate.BlockShot(crate.transform.position);
+                Test(crate.Broken,"shield durability");Note("shield broke");
+                var frame=bike.Part("frame");
+                bike.PartHit(frame,frame.maximum,bike.Body.position,Vector3.back*4);
+                Note($"destruction {frame.Broken} fall {player.BicycleFall!=null}");
+                Test(frame.Broken&&!bike.CanRide&&player.BicycleFall,"critical hit");
+                int prev=player.Health;
+                player.ProjectileWound(6,rider,player.BicycleFall.Hips.position,Vector3.right);
+                Test(player.Health==prev-6,"player airborne damage");
+                player.ResetImpactReview(spot+Vector3.right*5);
+                var close=player.Facilities.CreateAnimationDemo();
+                close.BeginPatrol(player.transform.position+Vector3.forward,false,player.transform,1);
+                close.ArmForMatch();close.enabled=false;Physics.SyncTransforms();
+                int initial=close.Health;
+                for(int i=0;i<22;i++)player.Step(.02f,new ValleyPlayer.Controls{melee=i==0});
+                Note($"B {initial} to {close.Health}");
+                Test(close.Health<initial,"B contact");
+                Note("PASS");yield break;
+            }
             var map=player.world.Map;
             bool water=false;
             for(int i=2;i<64&&!water;i++)for(int k=0;k<24;k++){

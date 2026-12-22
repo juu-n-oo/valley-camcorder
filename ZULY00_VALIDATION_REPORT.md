@@ -742,3 +742,14 @@ Use --valley-patrol-review OUTPUT --field-check with the existing Hwayang review
 * Transition playback runs at 1.5 times the authored rate. Target speeds scale by 1.28. On a 10 degree test ramp, sprint reached 8.00 m/s at the crest. Peak root clearance was 0.35 m above the landing plane and both wheels regained contact 3.90 m beyond the lip along the ramp axis. The wide test surface allows lateral drift. Simulated 1 and 3 m/s² approaches increased launch velocity from 1.91 to 2.94 m/s. Level and unaccelerated controls produced no launch.
 * All nine clips stayed playing across the first repeat, continued with looping disabled on release and ended. Source analysis found no silence over 180 ms at -36 dB. Playback state was sampled per frame without speaker recording. The 120 second NPC input simulation produced 10 taps and 11 long presses.
 * The motion review passed 12 equipment cases, vehicle transitions, respawn and one bicycle mount and dismount with a maximum riding palm error of 0.018 mm. The ramp review sampled four poses below 0.2 mm. Player and NPC use the shared controller. The instrumented ramp used an NPC. Visual approval remains open.
+
+## Mounted combat and directional falls
+
+Integrated projectile travel, impact location and carry-over momentum into player and patrol falls. Updated rider weapon handling, patrol recruitment and positioning, object defense and throws, vehicle seating, injuries and close attacks. Vehicle artwork unchanged.
+
+Unity review runs under revision35/real41
+
+- field84 passed. Front and side travel measured 1.43 and 1.63 m for the player and 1.71 and 1.99 m for the patrol. Reviewed fall frames and exported a half-speed video. Downed health changed from 52 to 44. Recovery, arm injury and collision checks passed. Near and distant blast health ended at 0 and 76.
+- motion85 recreated 12 loadouts with zero reported faults. Seated height samples were 1.16 and 1.66 m. Reviewed mount and exit checks.
+- field86 passed. Reviewed rider firing, first-person weapon service and grip return. Checked object breakage, bike destruction and melee damage.
+- Controlled review scenes only. Stationary mounted checks cannot establish hand contact through every turn or weapon animation. Full-map squad positioning, upper windows, individual door cover choices and all seating transitions still need live observation. Visual approval pending.

@@ -12,7 +12,13 @@ namespace ValleyCamcorder
 
         internal void HitByBlast(Vector3 at,float exposure,bool fatal=false,int? damageOverride=null)
         {
-            if(Health<=0 || BicycleFall || exposure<.035f) return;
+            if(Health<=0 || exposure<.035f) return;
+            if(BicycleFall){
+                Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure));
+                var hip=BicycleFall.Hips;
+                hip.AddForce(((hip.position-at).normalized+Vector3.up*.5f)*exposure*9,ForceMode.VelocityChange);
+                return;
+            }
             if(Bicycle) { Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(exposure*35)); Bicycle.Eject(3+exposure*9,"blast",at); return; }
             exposureStart=exposure;
             exposureEnd=life+.34f;
@@ -48,7 +54,7 @@ namespace ValleyCamcorder
         float deathFov;
         Vector3 deathFrom;
         internal void RunOver(ValleyCharacterDemo source,Vector3 location,float speed){
-            if(Health<=0||Incapacitated)return;
+            if(Health<=0||Rewinding)return;
             HitByBlast(location,Mathf.Clamp01(speed/8),speed>=7.3f,Mathf.RoundToInt(speed*speed*1.9f));
             if(Health<=0)killer=source;
         }

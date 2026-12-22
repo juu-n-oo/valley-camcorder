@@ -735,9 +735,9 @@ namespace ValleyCamcorder
 
         float swimHandBlend;
 
-        public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt)
+        public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt,bool riding=false)
         {
-            HideCycleHands();
+            if(!riding)HideCycleHands();
             bool enabled = item != null && progress>.03f;
             bool handle=!enabled && tool.Visible;
             swimHandBlend=Mathf.MoveTowards(swimHandBlend,swim&&!enabled&&!handle?1:0,dt*4);
@@ -745,9 +745,24 @@ namespace ValleyCamcorder
             FitSleeves(tool.Assets);
             UseFemale(handle);
             bool useLeft=enabled && item.kind=="door";
-            var mainChain=useLeft ? left : FemaleWeaponHands ? femaleRight : right;
-            var supportChain=useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
+            var mainChain=riding?CurrentLeft:useLeft ? left : FemaleWeaponHands ? femaleRight : right;
+            var supportChain=riding?CurrentRight:useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
             mainChain.fixedShoulder=supportChain.fixedShoulder=handle&&tool.FlagSelected;
+            if(riding&&handle&&tool.RifleServiceHand is ValleyHandContact feed){
+                // Leave the stock in the left hand. Only the right hand visits the feed gate.
+                var grip=tool.MainHand;
+                mainChain.Drive(view,grip.Point,.94f,tool.Draw,dt,true,grip);
+                var gate=tool.RifleDoorPad??tool.WeaponRoot.TransformPoint(new Vector3(.075f,.055f,.24f));
+                var weight=tool.RifleServiceWeight;
+                var point=Vector3.Lerp(gate+tool.WeaponRoot.right*.035f,feed.Point,weight);
+                var rightGrip=new ValleyHandContact(point,feed.Rotation,1,true,feed.IndexPad);
+                bool pinchFeed=weight>.95f&&tool.LoadingCar&&!tool.LoadingPush;
+                supportChain.Drive(view,point,.45f,tool.Draw,dt,true,rightGrip,-1,pinchFeed);
+                if(pinchFeed)supportChain.Contacts(tool.FingerTargets(false),true);
+                else if(tool.RifleDoorPad is Vector3 latch)supportChain.PointIndex(latch);
+                else if(tool.LoadingPush)supportChain.PointIndex(tool.LoadingPushPoint);
+                return;
+            }
             ValleyHandContact? main=handle ? (tool.RifleServiceHand ?? tool.MainHand) : null;
             if(main.HasValue&&FemaleWeaponHands)
             {
@@ -856,11 +871,18 @@ namespace ValleyCamcorder
         internal void BicyclePose(ValleyBicycle bike,float dt,float blend)
         {
             cycleBike=bike;
-            UseFemale(false);left.Visible(false);right.Visible(false);
+            var rider=bike.Rider;
+            bool combat=rider&&rider.CycleWeapon;
+            if(combat){
+                Drive(null,0,0,rider.Equipment,false,0,dt,true);
+                if(!rider.CycleService)CurrentRight.Visible(false);
+            }else{UseFemale(false);left.Visible(false);right.Visible(false);}
             var anatomy=ValleyCycleAnatomy.FromBike(bike);BicycleWristCalibrationError=0;
             cycleLeft??=ValleyCycleHand.Create(transform,1);cycleRight??=ValleyCycleHand.Create(transform,-1);
             foreach(var arm in new[]{anatomy.Left,anatomy.Right}){
                 var hand=arm.Side>0?cycleLeft:cycleRight;
+                if(combat&&(arm.Side>0||rider.CycleService)){hand.gameObject.SetActive(false);continue;}
+                hand.gameObject.SetActive(true);
                 hand.Pose(bike,arm,bike.HornPressure,bike.SirenPressure,bike.Brake);
                 var error=Vector3.Distance(hand.PalmSurface,ValleyCycleAnatomy.WorldPoint(bike,arm.PalmContact));
                 if(arm.Side>0)BicycleLeftGripError=error;else {
@@ -869,6 +891,13 @@ namespace ValleyCamcorder
                 }
             }
             HideViewArms();
+        }
+        internal void HideOnFall(){
+            HideCycleHands();HideForThirdPerson();HideViewArms();
+        }
+        internal void Punch(float amount,float dt){
+            var at=view.TransformPoint(.15f,-.21f+.12f*amount,.26f+.38f*amount);
+            right.Drive(view,at,1,amount,dt,true);
         }
         ValleyBicycle cycleBike;
         void LateUpdate(){if(cycleBike&&cycleBike.Rider)BicyclePose(cycleBike,0,1);else if(cycleLeft&&cycleLeft.gameObject.activeSelf)HideCycleHands();}
