@@ -18,7 +18,7 @@ namespace ValleyCamcorder
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
             "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE"};
         static readonly string[] categories={"MELEE","PISTOLS","PDW","RIFLES","SNIPER","MG","LAUNCHER","TOOLS","CLOTHES","EXTRAS"};
-        static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND"};
+        static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND","ARMOR"};
         static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
         static readonly string[] colors={"STOCK","BLUE","RED","YELLOW","MINT","PINK","BLACK"};
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
@@ -65,6 +65,7 @@ namespace ValleyCamcorder
         }
         void ClosePreview(){preview?.Close();preview=null;}
         void Open(Page target){
+            if(page==Page.Options)SaveOptions();
             ClosePreview();
             lastClick=-1;
             page=target;
@@ -137,10 +138,14 @@ namespace ValleyCamcorder
                     }
                     break;
                 case Page.Options:
-                    AudioListener.volume=Slider(0,"VOLUME",AudioListener.volume,0,1);
-                    brightness=Slider(1,"BRIGHTNESS",brightness,.55f,1.55f);
-                    player.mouseGain=Slider(2,"MOUSE SPEED",player.mouseGain,.25f,2.5f);
-                    if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset]))SelectGraphicsPreset((graphicsPreset+1)%4);
+                    Slider(0,"VOLUME",AudioListener.volume,0,1);
+                    Slider(1,"BRIGHTNESS",brightness,.55f,1.55f);
+                    Slider(2,"MOUSE SPEED",player.mouseGain,.25f,2.5f);
+                    if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset])){
+                        SelectGraphicsPreset((graphicsPreset+1)%4);SaveOptions();
+                    }
+                    if(pipeline)Caption(new Rect(160,482,640,36),
+                        $"RENDER {pipeline.renderScale:P0}   SHADOWS {pipeline.shadowDistance:0} M",20,paper);
                     if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED"))fullScreen=!fullScreen;
                     break;
                 case Page.Credits:
@@ -159,22 +164,57 @@ namespace ValleyCamcorder
             }
             GUI.matrix=matrix;
         }
-        float Slider(int n,string label,float value,float min,float max){
+        int draggingOption=-1;
+        bool reviewOptions;
+        AudioSource volumePreview;
+        void ListenToVolume(){
+            if(!volumePreview){
+                volumePreview=gameObject.AddComponent<AudioSource>();
+                volumePreview.playOnAwake=false;
+                volumePreview.ignoreListenerPause=true;
+                volumePreview.spatialBlend=0;
+                var samples=new float[4800];
+                for(int i=0;i<samples.Length;i++){
+                    float t=i/48000f;
+                    samples[i]=.13f*Mathf.Sin(2*Mathf.PI*540*t)*Mathf.Sin(10*Mathf.PI*t);
+                }
+                volumePreview.clip=AudioClip.Create("Volume check",samples.Length,1,48000,false);
+                volumePreview.clip.SetData(samples,0);
+            }
+            volumePreview.Play();
+        }
+        void SaveOptions(){
+            draggingOption=-1;
+            if(reviewOptions)return;
+            PlayerPrefs.SetFloat("Zuly.Volume",AudioListener.volume);
+            PlayerPrefs.SetFloat("Zuly.Gain",brightness);
+            PlayerPrefs.SetFloat("Zuly.Look",player.mouseGain);
+            PlayerPrefs.SetInt("Zuly.Graphics",graphicsPreset);
+            PlayerPrefs.Save();
+        }
+        void AdjustOptions(Vector2 pos,bool down,bool held){
+            if(down){
+                for(int i=0;i<3;i++)
+                    if(new Rect(355,174+i*59,320,46).Contains(pos))draggingOption=i;
+            }
+            if(draggingOption<0)return;
+            float t=Mathf.Clamp01((pos.x-365)/300);
+            switch(draggingOption){
+                case 0:AudioListener.volume=t;break;
+                case 1:brightness=.55f+t;Shader.SetGlobalFloat("_IndexGain",brightness-1);break;
+                case 2:player.mouseGain=Mathf.Lerp(.25f,2.5f,t);break;
+            }
+            if(!held){
+                if(draggingOption==0&&!reviewOptions)ListenToVolume();
+                SaveOptions();
+            }
+        }
+        void Slider(int n,string label,float value,float min,float max){
             float y=174+n*59;
             Caption(new Rect(150,y,200,47),label,28,paper);
-            var bar=new Rect(365,y,300,46);
-            int id=GUIUtility.GetControlID(747+n,FocusType.Passive);
-            var e=Event.current;
-            if(e.type==EventType.MouseDown&&bar.Contains(e.mousePosition))GUIUtility.hotControl=id;
-            if(GUIUtility.hotControl==id&&e.isMouse){
-                value=Mathf.Lerp(min,max,(e.mousePosition.x-bar.x)/bar.width);
-                if(e.type==EventType.MouseUp)GUIUtility.hotControl=0;
-                e.Use();
-            }
             float f=Mathf.InverseLerp(min,max,value);
             for(int i=0;i<30;i++)Fill(new Rect(365+10*i,y+9,8,28),i<f*30?cursor:new Color(0,.09f,.38f));
             Caption(new Rect(680,y,130,47),Mathf.RoundToInt(value*100)+"%",26,paper);
-            return value;
         }
         void Cell(Rect r,bool active){
             Fill(r,active?phosphor:new Color(.46f,.45f,.43f));
@@ -260,14 +300,15 @@ namespace ValleyCamcorder
             }
             if(!bike){
                 int j=0;
-                for(int i=0;i<10;i++){
+                for(int i=0;i<clothing.Length;i++){
                     if((category==8)!=(i<=2||i==7||i==8))continue;
-                    if(Choice(new Rect(x+j++*106,201,102,43),clothing[i],styleGroup==i,true,20)){styleGroup=i;lastClick=-1;}
+                    int span=category==9?90:106;
+                    if(Choice(new Rect(x+j++*span,201,span-4,43),clothing[i],styleGroup==i,true,category==9?16:20)){styleGroup=i;lastClick=-1;}
                 }
             }
             int group=bike?cycleGroup:styleGroup;
             int[] values=bike?IndexFit.Cycle:IndexFit.Clothes;
-            var names=bike?group switch{0=>baskets,3=>lamps,5=>new[]{"ON","OFF"},_=>colors}:colors;
+            var names=bike?group switch{0=>baskets,3=>lamps,5=>new[]{"ON","OFF"},_=>colors}:group==10?new[]{"NONE","LIGHT -20%","HEAVY -40%"}:colors;
             int width=bike?126:177;
             for(int i=0;i<names.Length;i++){
                 var box=new Rect(x+i%3*width,266+i/3*117,width-8,106);
@@ -275,6 +316,7 @@ namespace ValleyCamcorder
                 string name=names[i];
                 if(bike&&group==1&&i>0)name+=(i%2==1?" ROUND":" FLAT");
                 Color color=IndexFit.Paint[i];
+                if(!bike&&group==10)color=i==0?Color.gray:i==1?mint:cursor;
                 if(bike&&group==0)color=IndexFit.Paint[new[]{3,1,2,4,5,1,6}[i]];
                 if(bike&&group==3)color=i==0?Color.gray:i==1?Color.red:new Color(1,.52f,.04f);
                 if(bike&&group==5)color=i==0?mint:Color.gray;

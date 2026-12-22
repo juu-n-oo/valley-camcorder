@@ -10,14 +10,30 @@ namespace ValleyCamcorder
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
+            bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){
                 Open(p);
                 for(int n=0;n<4;n++)yield return null;
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,p.ToString(),null);
                 if(preview!=null)SaveIndexFrame(folder,p+"-model",preview.image);
+                if(p==Page.Options){
+                    for(int i=0;i<3;i++)AdjustOptions(new Vector2(440,195+i*59),true,false);
+                    SelectGraphicsPreset(0);
+                    settings=pipeline&&pipeline.shadowDistance<baseShadowDistance&&
+                        Mathf.Approximately(AudioListener.volume,.25f)&&Mathf.Approximately(brightness,.8f)&&
+                        Mathf.Approximately(player.mouseGain,.8125f);
+                    Debug.Log($"OPTIONS {settings} sound={AudioListener.volume} brightness={brightness} mouse={player.mouseGain} scale={pipeline.renderScale}");
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Adjusted",null);
+                    SelectGraphicsPreset(2);
+                    AudioListener.volume=brightness=player.mouseGain=1;
+                }
                 if(p==Page.Player){
-                    category=8;
+                    category=9;styleGroup=10;
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Armor",null);
+                    category=8;styleGroup=0;
                     IndexFit.Clothes[1]=4;
                     IndexFit.Clothes[3]=2;
                     IndexFit.Clothes[7]=1;
@@ -45,7 +61,7 @@ namespace ValleyCamcorder
             Open(Page.Battle);
             player.StartValley(false);
             for(int n=0;n<20;n++)yield return null;
-            bool pass=player.StrategicView&&player.StrategicView.Active&&
+            bool pass=settings&&player.StrategicView&&player.StrategicView.Active&&
                 displayBike.Part("basket").GetComponentInChildren<BoxCollider>(true)&&
                 player.GetComponent<ValleyNajin>()&&player.gadgets.Length==5;
             var map=player.StrategicView;
@@ -56,7 +72,8 @@ namespace ValleyCamcorder
             yield return null;
             Back();
             string hq=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--north-east")>=0?"NE HQ":"SW HQ";
-            pass&=map.Choose(hq,true);
+            yield return new WaitForEndOfFrame();
+            pass&=map.Choose(hq,false)&&map.PickCycle(map.CycleCenter(hq));
             SetupFromMap(true);
             preview.Turn(30,21);
             yield return new WaitForEndOfFrame();
@@ -82,6 +99,18 @@ namespace ValleyCamcorder
             Debug.Log($"DEPLOY setup={pass} launched={launched} chase={chase} bike={player.Bicycle} SW={player.AvailableCycles("SW HQ")} NE={player.AvailableCycles("NE HQ")}");
             pass&=launched&&chase&&!map.Active&&player.Bicycle&&!player.GetComponent<ValleyYunmi>().ThirdPerson&&player.AvailableCycles(hq)==4;
             pass&=map.Home==hq&&map.CanSpawn(hq)&&!map.CanSpawn(map.EnemyHome)&&map.CanSpawn(map.EnemyHome,true);
+            // Isolate the exhaust visually without detonating a projectile on the route.
+            var sample=new GameObject("Exhaust review").AddComponent<Projectile_RocketFlagCase>();
+            sample.enabled=false;
+            sample.transform.SetPositionAndRotation(view.transform.TransformPoint(-1,.05f,2.3f),view.transform.rotation);
+            sample.Launch(player,Vector3.forward*10,1,1,0,0,0);
+            for(int n=0;n<8;n++){
+                sample.transform.position=view.transform.TransformPoint(-1+n*.32f,.05f+n*.08f,2.3f+n*.45f);
+                yield return null;
+            }
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Exhaust",null);
+            Destroy(sample.gameObject);
             var point=map.Score("A");
             pass&=!map.CanSpawn("A");
             point.Step(true,false,1);pass&=map.CanSpawn("A");
@@ -105,7 +134,61 @@ namespace ValleyCamcorder
                 &&!map.Choose(map.EnemyHome,false)&&map.Choose(hq,true)&&map.Choose("C",false);
             yield return null;
             yield return new WaitForEndOfFrame();
+            pass&=map.PickCycle(map.CycleCenter(hq))&&!map.PickCycle(map.CycleCenter(map.EnemyHome));
+            yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Respawn",null);
+            IndexFit.Clothes[10]=2;
+            pass&=IndexFit.ArmoredHit(20)==12;
+            var doll=new GameObject("Check fall").AddComponent<ValleyRiderRagdoll>();
+            doll.Begin(player,null,Vector3.zero);
+            bool tank=false,cap=false,shirt=false;
+            var block=new MaterialPropertyBlock();
+            foreach(var r in doll.GetComponentsInChildren<Renderer>(true)){
+                if(r.name=="Najin shirt"){
+                    r.GetPropertyBlock(block);
+                    shirt=block.GetColor("_BaseColor")==IndexFit.Paint[4];
+                }
+                if(r.name=="Index 3"&&r.enabled)cap=true;
+                if(r is SkinnedMeshRenderer skin){
+                    int morph=skin.sharedMesh.GetBlendShapeIndex("Uncovered shoulder");
+                    if(morph>=0&&skin.GetBlendShapeWeight(morph)>99)tank=true;
+                }
+            }
+            Debug.Log($"FALL shirt={shirt} tank={tank} cap={cap} prior={pass}");
+            pass&=tank&&cap&&shirt;
+            Destroy(doll.gameObject);
+
+            var probe=player.Facilities.CreateAnimationDemo();
+            probe.BeginPatrol(player.transform.position+Vector3.up*6,false,player.transform,1);
+            probe.ArmForMatch();
+            var target=probe.GetComponentInChildren<CapsuleCollider>();
+            for(int i=1;i<=3;i++){
+                probe.ToyContact(probe.Position+Vector3.up*1.75f,Vector3.forward,50,target);
+                Debug.Log($"HEAD hit={i} health={probe.Health}");
+                pass&=probe.Health==Mathf.Max(0,100-38*i);
+            }
+            Destroy(probe.gameObject);
+            var torso=player.Facilities.CreateAnimationDemo();
+            torso.BeginPatrol(player.transform.position+Vector3.up*10,false,player.transform,1);
+            torso.ArmForMatch();
+            for(int i=1;i<=6;i++){
+                torso.ToyContact(torso.Position+Vector3.up*1.2f,Vector3.forward,50);
+                pass&=torso.Health==Mathf.Max(0,100-18*i);
+            }
+            Debug.Log($"TORSO health={torso.Health} prior={pass}");
+            Destroy(torso.gameObject);
+            var armor=new SchoolLook{helmet=1};
+            armor.Reset();
+            pass&=armor.Reduce(0,38)<38&&armor.Reduce(1,18)==18;
+            var rocket=new GameObject("Smoke test").AddComponent<Projectile_RocketFlagCase>();
+            rocket.transform.position=player.transform.position+Vector3.up*10;
+            rocket.Launch(player,Vector3.forward*10,1,1,0,0,0);
+            var particles=rocket.GetComponentInChildren<ParticleSystem>();
+            var smoke=particles.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+            pass&=smoke.shader==Resources.Load<Shader>("ValleyEffects/Atmosphere")&&smoke.shader.isSupported
+                &&smoke.GetFloat("_Mode")==2&&particles.main.startColor.colorMin.g>.5f;
+            Debug.Log($"SMOKE {smoke.shader.name} supported={smoke.shader.isSupported} final={pass}");
+            Destroy(rocket.gameObject);
             File.WriteAllText(Path.Combine(folder,"index.txt"),pass?"PASS":"FAIL");
             Application.Quit(pass?0:1);
         }

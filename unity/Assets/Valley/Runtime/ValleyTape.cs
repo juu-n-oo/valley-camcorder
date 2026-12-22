@@ -16,6 +16,14 @@ namespace ValleyCamcorder
             nextFault=Time.unscaledTime+5;
             var args=System.Environment.GetCommandLineArgs();
             int i=System.Array.IndexOf(args,"--index-review");
+            reviewOptions=i>=0;
+            if(!reviewOptions){
+                AudioListener.volume=Mathf.Clamp01(PlayerPrefs.GetFloat("Zuly.Volume",1));
+                player.mouseGain=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Look",1),.25f,2.5f);
+                brightness=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Gain",1),.55f,1.55f);
+                graphicsPreset=Mathf.Clamp(PlayerPrefs.GetInt("Zuly.Graphics",2),0,3);
+            }
+            ApplyGraphicsPreset();
             if(i>=0&&i+1<args.Length&&System.IO.Directory.Exists(args[i+1]))
                 StartCoroutine(ReviewIndex(args[i+1]));
         }
@@ -42,20 +50,19 @@ namespace ValleyCamcorder
             view.rect=aspect>tape ? new Rect((1-tape/aspect)*.5f,0,tape/aspect,1) :
                 new Rect(0,(1-aspect/tape)*.5f,1,aspect/tape);
             if (exterior) exterior.SetActive(!player.InRange);
+            if(player.Paused&&page==Page.Options){
+                var rect=view.pixelRect;
+                var pos=new Vector2((Input.mousePosition.x-rect.x)*960/rect.width,
+                    (rect.yMax-Input.mousePosition.y)*720/rect.height);
+                AdjustOptions(pos,Input.GetMouseButtonDown(0),Input.GetMouseButton(0));
+            }
             SampleRenderTime();
         }
 
         void SampleRenderTime()
         {
             if(Application.isBatchMode || !player.PlaybackStarted || player.Paused) return;
-            if(!pipeline)
-            {
-                pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-                if(!pipeline) return;
-                baseScale=pipeline.renderScale;
-                baseShadowDistance=pipeline.shadowDistance;
-                ApplyGraphicsPreset();
-            }
+            if(!pipeline)ApplyGraphicsPreset();
             var wall=Time.unscaledDeltaTime;
             if(wall<=0) return;
             measured+=Mathf.Min(wall,.15f);
@@ -94,7 +101,13 @@ namespace ValleyCamcorder
 
         void ApplyGraphicsPreset()
         {
-            if(!pipeline)return;
+            if(!pipeline)
+            {
+                pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                if(!pipeline) return;
+                baseScale=pipeline.renderScale;
+                baseShadowDistance=pipeline.shadowDistance;
+            }
             int dynamicLevel=graphicsPreset==3?0:scaleLevel;
             pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[graphicsPreset]*ScaleLevels[dynamicLevel],.50f,2);
             pipeline.shadowDistance=baseShadowDistance*PresetShadows[graphicsPreset];
@@ -114,7 +127,10 @@ namespace ValleyCamcorder
 
         GUIStyle deathCaption;
         Font deathFont;
-        void OnDestroy(){if(deathFont)Destroy(deathFont);}
+        void OnDestroy(){
+            if(deathFont)Destroy(deathFont);
+            if(volumePreview)Destroy(volumePreview.clip);
+        }
         void OnGUI(){
             var matrix=GUI.matrix;
             try{
@@ -153,7 +169,7 @@ namespace ValleyCamcorder
                 return;
             }
             if(player.Underwater || player.Paused)
-                Fill(frame,player.Paused ? tapeBlue : new Color(.13f,.38f,.26f,.18f));
+                Fill(frame,player.Paused ? new Color(tapeBlue.r*brightness,tapeBlue.g*brightness,tapeBlue.b*brightness,1) : new Color(.13f,.38f,.26f,.18f));
             if(player.DamageTint>0 && !player.Rewinding)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             if(player.Paused)Tracking(frame);

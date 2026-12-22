@@ -176,6 +176,7 @@ namespace ValleyCamcorder
         {
             public string label;
             public Vector3 marker,ground;
+            public Rect cycleRect;
             public bool available;
         }
         ValleyPlayer player;
@@ -354,7 +355,11 @@ namespace ValleyCamcorder
         void Update()
         {
             if(!ManualClock){
-                if(stage==Stage.Selecting)player.StageBicycles();
+                if(stage==Stage.Selecting){
+                    player.StageBicycles();
+                    if(Input.GetMouseButtonDown(0))
+                        PickCycle(new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y));
+                }
                 if(RunningSession&&(Active||!player.Paused))player.FleetTick(Time.unscaledDeltaTime);
                 Advance(Time.unscaledDeltaTime);
             }
@@ -515,6 +520,13 @@ namespace ValleyCamcorder
             cycleSelected=false;
         }
 
+        internal Vector2 CycleCenter(string id)=>Array.Find(sites,x=>x.label==id).cycleRect.center;
+        internal bool PickCycle(Vector2 pointer){
+            if(stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
+            foreach(var site in sites)
+                if(site.cycleRect.Contains(pointer)&&Choose(site.label,true))return true;
+            return false;
+        }
         void BikeButton(Site site,Rect pin,float scale){
             int left=player.AvailableCycles(site.label);
             var r=new Rect(pin.xMax+4*scale,pin.y,100*scale,36*scale);
@@ -534,7 +546,9 @@ namespace ValleyCamcorder
             Dot(14,2);Dot(13,2);Dot(6,3);Dot(7,3);
             GUI.color=old;
             Print(new Rect(r.x+49*scale,r.y,46*scale,r.height),digits,18*scale,ink,left+"/5");
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none))Choose(site.label,true);
+            // Use the rendered position, including tape jitter, even if the overview shifts before release.
+            if(Event.current.type==EventType.Repaint)
+                site.cycleRect=new Rect(GUI.matrix.MultiplyPoint3x4(r.position),r.size);
         }
 
         void Actions(float scale){
@@ -598,6 +612,7 @@ namespace ValleyCamcorder
             Site nearby=null;
             foreach(var site in sites)
             {
+                if(Event.current.type==EventType.Repaint)site.cycleRect=default;
                 // The HUD anchor never changes the ground trigger or aerial spawn point.
                 var anchor=site.marker;
                 if(play){
