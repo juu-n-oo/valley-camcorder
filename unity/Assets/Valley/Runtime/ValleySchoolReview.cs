@@ -113,7 +113,7 @@ namespace ValleyCamcorder
             Physics.SyncTransforms();
             Test(npc.HitSlot(site+Vector3.up*.76f,Vector3.back,null)<0,"uncovered");
             Test(npc.plates[1].bounds.center.z>npc.plates[2].bounds.center.z,"front");
-            npc.ToyContact(npc.plates[1].bounds.center,Vector3.back,1,npc.plates[1]);
+            npc.ToyContact(npc.plates[1].bounds.center,Vector3.back,8f/4.5f,npc.plates[1]);
             Test(npc.Health==96&&kit.hp[1]==96&&kit.hp[2]==100,"front only");
             Test(JsonUtility.FromJson<SchoolLook>(JsonUtility.ToJson(kit)).hp[1]==96,"snapshot");
             for(int i=0;i<7;i++){

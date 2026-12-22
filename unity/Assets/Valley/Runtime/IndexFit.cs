@@ -5,9 +5,11 @@ namespace ValleyCamcorder
 {
     internal static class IndexFit
     {
-        internal static readonly int[] Clothes=new int[10], Cycle=new int[9];
+        internal static readonly int[] Clothes=new int[11], Cycle=new int[9];
         internal static readonly Color[] Paint={Color.white,new Color32(38,111,228,255),new Color32(242,56,71,255),
             new Color32(255,215,48,255),new Color32(74,211,158,255),new Color32(255,145,191,255),new Color32(37,38,50,255)};
+        internal static int ArmoredHit(int points)=>points<=0?0:
+            Mathf.Max(1,Mathf.RoundToInt(points*(Clothes[10] switch{1=>.8f,2=>.6f,_=>1f})));
         static readonly Dictionary<int,Mesh> models=new();
         internal static Mesh Model(int id){
             if(!models.TryGetValue(id,out var found)||!found)
@@ -34,7 +36,8 @@ namespace ValleyCamcorder
 
         internal static void Dress(Transform root,Transform[] bones,bool armsOnly=false){
             foreach(var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
-                var name=r.transform.parent.name;
+                // Physics copies are direct children named for the original part.
+                var name=r.transform.parent==root?r.name:r.transform.parent.name;
                 int shoulder=r.sharedMesh.GetBlendShapeIndex("Uncovered shoulder");
                 if(shoulder>=0)r.SetBlendShapeWeight(shoulder,Clothes[1]==0?0:100);
                 bool sleeve=name.StartsWith("Najin sleeve_");

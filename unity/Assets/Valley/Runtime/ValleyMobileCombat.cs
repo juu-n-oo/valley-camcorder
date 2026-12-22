@@ -23,7 +23,7 @@ namespace ValleyCamcorder
     {
         internal void ProjectileWound(int points,ValleyCharacterDemo source,Vector3 point,Vector3 incoming){
             if(!BattleLive||Health<=0)return;
-            TakeToyHit(points,source);
+            TakeToyHit(IndexFit.ArmoredHit(points),source);
             var dir=incoming.normalized;
             if(BicycleFall){
                 BicycleFall.Hips.AddForce(dir*1.25f,ForceMode.VelocityChange);return;

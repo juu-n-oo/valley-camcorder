@@ -545,7 +545,7 @@ namespace ValleyCamcorder
    var rider=player.Facilities.CreateAnimationDemo();
    rider.BeginPatrol(parked.transform.position,true,player.transform,1);rider.ArmForMatch();rider.enabled=false;
    rider.patrolBike=parked;parked.SetPilot(rider);
-   rider.ToyContact(rider.Position+Vector3.up,Vector3.forward,4);
+   for(int i=0;i<6;i++)rider.ToyContact(rider.Position+Vector3.up,Vector3.forward,4);
    if(!Require(!parked.Occupied&&rider.Fallen,"critical rider fall"))yield break;
    rider.gameObject.SetActive(false);Destroy(rider.gameObject);
    var rim=parked.Part("front_rim");

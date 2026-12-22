@@ -80,7 +80,7 @@ namespace ValleyCamcorder
         internal void ReviewTrauma()=>Wound(joints[7].position,Vector3.right,32,false,true);
         internal void HitReview(Vector3 axis,bool leg=false){
             var point=body.position+Vector3.up*(leg?.54f:1.47f);
-            if(leg){ToyContact(point,axis,3,patrolCollider);ToyContact(point,axis,3,patrolCollider);}
+            if(leg){for(int i=0;i<3;i++)ToyContact(point,axis,3,patrolCollider);}
             else ReactToImpact(point,axis,19);
         }
         internal Vector3 HipVelocity=>physicalBones[1].linearVelocity;
@@ -548,11 +548,11 @@ namespace ValleyCamcorder
             player.view.transform.LookAt(npc.Position+Vector3.up*1.25f);
             Note($"target state {npc.State}");
             int step=0;
-            foreach(int power in new[]{1,4,4,4,4}){
+            foreach(int power in new[]{1,4,4,4,4,4,4,4}){
                 step++;
                 int before=npc.Health;
                 player.ProjectileContact(npc,npc.Position+Vector3.up*1.65f,Vector3.back,power,null,true);
-                Test(player.ImpactLevel==(step==1?1:step<4?2:3),"marker strength");
+                Test(player.ImpactLevel==(step<5?1:step<7?2:3),"marker strength");
                 Note($"hp {npc.Health} level {player.ImpactLevel} score {player.CombatScore}");
                 if(before>0)Shot("hit"+step);
                 yield return null;yield return null;
