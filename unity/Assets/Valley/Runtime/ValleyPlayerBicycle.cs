@@ -185,7 +185,18 @@ namespace ValleyCamcorder
             var motion=Bicycle.Motion;var pose=ValleyCycleReference.Evaluate(Bicycle);var anatomy=ValleyCycleAnatomy.FromBike(Bicycle);
             var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/.45f));
             view.transform.position=BicycleEye(anatomy);
-            view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,
+            // Frame the bar below the horizon without changing wheel or grip geometry.
+            float cockpit=orbitRear||input.rearView||GetComponent<ValleyYunmi>()?.ThirdPerson==true ? 0 :
+                settle*(1-Mathf.SmoothStep(0,1,Mathf.Abs(bicycleHeadYaw)/78f))*
+                (1-Mathf.SmoothStep(0,1,Mathf.Abs(pitch)/55f));
+            if(normalNearClip<=0)normalNearClip=view.nearClipPlane;
+            view.nearClipPlane=Mathf.Lerp(normalNearClip,.155f,cockpit);
+            view.transform.position-=cockpit*(facing*new Vector3(0,.09f,.105f));
+            var bar=Bicycle.At((anatomy.Left.Contact+anatomy.Right.Contact)*.5f);
+            var offset=bar-view.transform.position;
+            float depression=Mathf.Atan2(-offset.y,Mathf.Max(.1f,Vector3.Dot(offset,facing*Vector3.forward)))*Mathf.Rad2Deg;
+            float tilt=Mathf.Clamp(depression-35f,0,21f);
+            view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x+tilt*cockpit,
                 input.rearView?180:bicycleHeadYaw,motion.CameraAngles.z);
             if(!orbitRear&&Bicycle.Ready&&!Bicycle.Dismounting){
                 if(input.hand&&!Equipment.Busy)SetDrawn(!toyDrawn,true);
@@ -195,6 +206,7 @@ namespace ValleyCamcorder
             bool armedCycle=!orbitRear&&toyDrawn&&Bicycle.Ready&&!Bicycle.Dismounting;
             Equipment.PresentationRoot.localPosition=new Vector3(-.18f,.01f,0);
             Equipment.Advance(dt,armedCycle,armedCycle&&input.trigger,armedCycle&&input.triggerHeld,false,0,0,gait);
+            view.fieldOfView=Mathf.Lerp(view.fieldOfView,Mathf.Max(view.fieldOfView,91f),cockpit);
             if(CycleService)Bicycle.ReleaseSiren();
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
@@ -205,6 +217,7 @@ namespace ValleyCamcorder
         }
         bool BoardCycle(){
             if(!nearbyBicycle.Mount(this)){Prompt="BICYCLE NEEDS REPAIR";return true;}
+            pitch=0;
             Bicycle=nearbyBicycle;bicycleMountFrom=transform.position;bicycleWasDrawn=toyDrawn;
             orbitActive=false;
             bicycleViewFrom=GetComponent<ValleyYunmi>()?.ThirdPerson==true?transform.position+Vector3.up*stance:view.transform.position;
@@ -259,6 +272,7 @@ namespace ValleyCamcorder
         bool FinishBicycleDismount()
         {
             if(!StandingPoint(bicycleExitAt,out var foot,Bicycle.visualRider.HitTarget)){Bicycle.CancelDismount();Prompt="NEED ROOM BESIDE THE BICYCLE";return true;}
+            RestoreRidingLens();
             Equipment.StowImmediately();var bike=Bicycle;var lookYaw=yaw+bicycleHeadYaw;Bicycle=null;bike.Dismount();Warp(foot,lookYaw,pitch);
             body.enabled=true;stance=1.51f;view.transform.localPosition=Vector3.up*stance;last=foot;
             SetDrawn(bicycleWasDrawn,true);return true;
@@ -272,6 +286,7 @@ namespace ValleyCamcorder
         void BeginPhysicalFall(ValleyBicycle bike,Vector3 velocity,string cause)
         {
             if(!bike)bicycleWasDrawn=toyDrawn;
+            RestoreRidingLens();
             Bicycle=null;body.enabled=false;InterruptInteraction();SetDrawn(false,false);
             Equipment.StowImmediately();
             var root=new GameObject("Najin physical fall: "+cause);
@@ -333,6 +348,13 @@ namespace ValleyCamcorder
                     return true;
                 }
             return false;
+        }
+        float normalNearClip;
+        void RestoreRidingLens()
+        {
+            if(normalNearClip<=0)return;
+            view.nearClipPlane=normalNearClip;
+            normalNearClip=0;
         }
         internal Vector3 BicycleFirstPersonEye {get;private set;}
         Vector3 BicycleEye(ValleyCycleAnatomy.Frame anatomy)

@@ -139,7 +139,7 @@ namespace ValleyCamcorder
             bicycleWasDrawn=false;orbitActive=false;
             InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();
             body.enabled=false;Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
-            bicycleHeadYaw=0;bicycleHornGate=false;
+            pitch=0;bicycleHeadYaw=0;bicycleHornGate=false;
             bike.Mount(this);
             Bicycle=bike;
             bike.LaunchFromHQ();

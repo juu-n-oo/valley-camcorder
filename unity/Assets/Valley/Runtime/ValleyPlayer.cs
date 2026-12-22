@@ -118,6 +118,7 @@ namespace ValleyCamcorder
             body.enabled=true;
             if(seated) seated.Occupy(false);
             seated=null;
+            RestoreRidingLens();
             yaw=heading; pitch=elevation;
             transform.rotation=Quaternion.Euler(0,yaw,0);
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
