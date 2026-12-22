@@ -4,7 +4,162 @@ namespace ValleyCamcorder
 {
     internal sealed partial class ValleyCharacterDemo
     {
-        static readonly int[] DryTurns={35,-35,70,-70,110,-110};
+        // Preview curved lanes from the tyre contact plane. Keep the previous
+        // choice briefly so small changes in the target don't cause a slalom.
+        static readonly float[] LaneAngles={0,14,-14,30,-30,54,-54,82,-82,115,-115};
+        float laneAge,laneLimit,laneClear,laneAngle;
+        Vector3 laneHeading;
+        internal int LaneScans {get;private set;}
+        internal int Avoided {get;private set;}
+
+        readonly RaycastHit[] laneHits=new RaycastHit[64];
+        float backUntil,backCooldown,backTurn;
+        internal int CombatScans {get;private set;}
+        bool CycleGround(Vector3 pos,out RaycastHit ground){
+            ground=default;
+            int count=Physics.RaycastNonAlloc(pos+Vector3.up*.78f,Vector3.down,laneHits,1.67f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(count==laneHits.Length)return false;
+            float min=2;
+            for(int i=0;i<count;i++){
+                var hit=laneHits[i];
+                if(hit.distance>=min||hit.collider==patrolCollider||
+                   hit.collider.transform.IsChildOf(patrolBike.transform)||hit.collider.GetComponentInParent<ValleyCharacterDemo>()==this)continue;
+                min=hit.distance;ground=hit;
+            }
+            return min<2&&ground.normal.y>.89f;
+        }
+
+        bool CycleClear(Vector3 from,Vector3 to){
+            var d=to-from;
+            // Protect the tyre from low stones as well as the handlebars and rider.
+            int count=Physics.CapsuleCastNonAlloc(from+Vector3.up*.59f,from+Vector3.up*1.36f,.47f,
+                d.normalized,laneHits,d.magnitude+.18f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(count==laneHits.Length)return false;
+            for(int i=0;i<count;i++){
+                var c=laneHits[i].collider;
+                if(c==patrolCollider||patrolBike&&c.attachedRigidbody==patrolBike.Body)continue;
+                if(c.GetComponentInParent<ValleyCharacterDemo>()==this)continue;
+                if(c.transform.IsChildOf(patrolBike.transform))continue;
+                return false;
+            }
+            return true;
+        }
+
+        float LaneDistance(Vector3 start,Vector3 forward,float bend,float arc,float horizon,out float risk){
+            var at=start;
+            risk=0;
+            var map=guide.world.Map;
+            float run=0;
+            while(run<horizon-.01f){
+                float step=Mathf.Min(run<3?.68f:1.12f,horizon-run);
+                var dir=Quaternion.AngleAxis(bend*Mathf.Min(1,(run+.5f*step)/arc),Vector3.up)*forward;
+                if(!CycleGround(at+dir*step,out var surface))break;
+                var p=surface.point;
+                float grade=Mathf.Abs(p.y-at.y)/step;
+                bool ledge=Mathf.Abs(p.y-at.y)>.16f&&Mathf.Abs(Vector3.Dot(surface.normal,dir))<.09f;
+                if(grade>.38f||ledge||!map.Walkable(p)||map.RiverAbove(p+Vector3.up*.09f)||
+                    guide.StrategicView&&guide.StrategicView.Restricted(p,true)||!CycleClear(at,p))break;
+                float camber=Mathf.Abs(Vector3.Dot(surface.normal,Vector3.Cross(Vector3.up,dir)));
+                if(camber>.32f)break;
+                var bank=surface.collider.GetComponent<ValleySurface>();
+                bool paved=bank&&(bank.bank is "asphalt" or "outdoorPath");
+                risk+=step*(grade*.85f+camber*1.6f+(paved?0:.09f));
+                at=p;run+=step;
+            }
+            return run;
+        }
+
+        void ScanLanes(Vector3 at,Vector3 forward,Vector3 target,float speed,bool fighting){
+            LaneScans++;
+            if(fighting)CombatScans++;
+            float horizon=Mathf.Clamp(6+speed*1.14f,7,17);
+            float arc=Mathf.Clamp(2.7f+speed*.48f,3,7);
+            float desired=Vector3.SignedAngle(forward,target,Vector3.up);
+            float best=float.NegativeInfinity,straight=0,chosen=0,clear=0,difficulty=0;
+            // The last candidate tracks a moving target between fixed samples.
+            for(int i=0;i<=LaneAngles.Length;i++){
+                float turn=i==LaneAngles.Length?Mathf.Clamp(desired,-100,100):LaneAngles[i];
+                if(i==LaneAngles.Length&&Mathf.Abs(turn)<2)continue;
+                float length=LaneDistance(at,forward,turn,arc,horizon,out float risk);
+                if(i==0)straight=length;
+                float error=Mathf.Abs(Mathf.DeltaAngle(turn,desired));
+                float score=Mathf.Min(length,arc+1)*2.1f+length*.56f-risk
+                    -error*.075f-Mathf.Abs(turn)*(.012f+speed*.002f)
+                    -Mathf.Abs(turn-laneAngle)*.012f;
+                if(length<2)score-=20;
+                if(score<=best)continue;
+                best=score;chosen=turn;clear=length;difficulty=risk/Mathf.Max(1,length);
+            }
+            if(Mathf.Abs(chosen)>8&&clear>straight+.5f)Avoided++;
+            laneAngle=chosen;
+            laneHeading=Quaternion.AngleAxis(chosen,Vector3.up)*forward;
+            // Limit speed by stopping distance, lateral acceleration and slope.
+            laneClear=clear;
+            if(straight<arc*.55f&&clear>straight)
+                laneClear=Mathf.Min(clear,straight+Mathf.Clamp(1.9f-speed*.4f,0,1.9f));
+            float safe=Mathf.Sqrt(2*2.6f*Mathf.Max(0,laneClear-1.35f));
+            if(straight<horizon*.65f)safe=Mathf.Min(safe,Mathf.Max(2.2f,straight*.85f));
+            float corner=Mathf.Sqrt(4.2f*arc/Mathf.Max(.05f,Mathf.Abs(chosen)*Mathf.Deg2Rad));
+            laneLimit=Mathf.Min(Mathf.Min(safe,corner),Mathf.Max(2.5f,(fighting?6.3f:8.8f)-difficulty*5));
+        }
+
+        // Predict crossing traffic over the next second. The trailing rider
+        // yields, while head-on approaches still brake on both sides.
+        float TrafficLimit(ValleyBicycle bike,Vector3 forward,float limit){
+            foreach(var mate in guide.rivals){
+                if(!mate||mate==this||mate.Fallen)continue;
+                var gap=mate.Position-bike.transform.position;
+                if(Mathf.Abs(gap.y)>1.65f||gap.sqrMagnitude>14*14)continue;
+                gap.y=0;
+                float ahead=Vector3.Dot(gap,forward);
+                if(ahead<=.2f)continue;
+                var velocity=mate.patrolBike?mate.patrolBike.Body.linearVelocity:mate.patrolVelocity;
+                var closing=bike.Body.linearVelocity-velocity;closing.y=0;
+                float seconds=Vector3.Dot(gap,closing)/Mathf.Max(.01f,closing.sqrMagnitude);
+                if(seconds<=0||seconds>1.15f)continue;
+                float width=mate.patrolBike?1.55f:1.2f;
+                if((gap-closing*seconds).sqrMagnitude>=width*width)continue;
+                float safe=Mathf.Max(0,Vector3.Dot(velocity,forward))+.55f*Mathf.Max(0,ahead-width);
+                limit=Mathf.Min(limit,safe);
+            }
+            return limit;
+        }
+
+        void RideLane(float dt,ValleyBicycle bike,Vector3 forward,Vector3 delta,bool fighting){
+            float speed=Mathf.Max(0,bike.Speed);
+            var at=bike.transform.position;
+            if((laneAge-=dt)<=0){
+                laneAge=.14f-.065f*Mathf.Clamp01(speed/8);
+                if(CycleGround(at,out var floor))
+                    ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(delta,Vector3.up),speed,fighting);
+                else{laneClear=laneLimit=0;laneHeading=forward;}
+            }else laneClear-=speed*dt;
+            float turn=Vector3.SignedAngle(forward,laneHeading,Vector3.up);
+            // Match the steering lock used by ValleyBicycle and the sampled arc.
+            float steerLock=Mathf.Lerp(35,15,Mathf.InverseLerp(2.4f,8,speed));
+            float wheelAngle=Mathf.Atan(.87f*turn*Mathf.Deg2Rad/Mathf.Clamp(2.7f+speed*.48f,3,7))*Mathf.Rad2Deg;
+            float steer=Mathf.Clamp(wheelAngle*1.28f/steerLock,-1,1);
+            if(speed<.25f&&laneLimit<.3f&&blockedRide>.32f&&Time.time>=backCooldown){
+                backUntil=Time.time+1.7f;backCooldown=Time.time+5;
+                backTurn=Mathf.Abs(steer)>.15f?-steer:(squadSlot%2==0?.7f:-.7f);
+            }
+            if(Time.time<backUntil){
+                if(CycleGround(at,out var rear)&&LaneDistance(rear.point,-forward,0,1,1.45f,out _)>=1.4f){
+                    // Holding the soft brake below walking pace starts reverse stepping.
+                    bike.Input(0,backTurn,true,false,false,false);
+                    return;
+                }
+                backUntil=0;
+                bike.Input(0,0,false,true,false,false);return;
+            }
+            float limit=Mathf.Min(laneLimit,Mathf.Max(1.6f,(delta.magnitude-5)*.72f));
+            limit=TrafficLimit(bike,forward,limit);
+            bool emergency=speed>limit+3.5f||laneClear<1.04f+speed*.14f+speed*speed/10||bike.transform.up.y<.79f;
+            bool slow=speed>limit+.35f;
+            bike.Input(!emergency&&speed<limit?1:0,steer,slow,emergency,
+                remaining>0&&refillPhase<=0&&PatrolSiren(dt,bike),false,limit>7&&speed<5);
+        }
         float reportIn,searchAge,towAge;
         internal ValleyBicycle tow;
         Vector3 bank;

@@ -575,23 +575,7 @@ namespace ValleyCamcorder
                     }
                     return true;
                 }
-                var aim=Route(at,lastSeen,dt);
-                float ahead=Mathf.Clamp(2+Mathf.Abs(bike.Speed)*.85f,3,9);
-                if(WetRoad(at+forward*ahead)||WetRoad(at+aim*ahead)){
-                    foreach(int angle in DryTurns){
-                        var alternate=Quaternion.AngleAxis(angle,Vector3.up)*aim;
-                        if(WetRoad(at+alternate*ahead)||WetRoad(at+alternate*2))continue;
-                        bike.Input(.35f,Mathf.Clamp(Vector3.SignedAngle(forward,alternate,Vector3.up)/36,-1,1),
-                            false,Mathf.Abs(bike.Speed)>3,false,false);return true;
-                    }
-                    blockedRide=3;bike.Input(0,0,true,true,false,false);return true;
-                }
-                if(Physics.SphereCast(at+Vector3.up*.81f,.29f,forward,out var obstacle,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                   &&!obstacle.collider.GetComponentInParent<ValleyCharacterDemo>()&&!obstacle.collider.GetComponentInParent<ValleyBicycle>()&&!obstacle.collider.GetComponentInParent<ValleyPlayer>()){
-                    blockedRide=3;bike.Input(0,0,true,true,false,false);return true;
-                }
-                float turn=Vector3.SignedAngle(forward,aim,Vector3.up);
-                bike.Input(1,Mathf.Clamp(turn/36,-1,1),false,false,remaining>0&&refillPhase<=0&&PatrolSiren(dt,bike),false,gap>16);
+                RideLane(dt,bike,forward,delta,visible);
                 return true;
             }
             if(intent&&(!intent.CanRide||intent.Occupied||intent.Claim!=this||delta.magnitude<16||Swimming))ReleaseBike();
@@ -633,6 +617,7 @@ namespace ValleyCamcorder
             pressing=false;sirenTimer=UnityEngine.Random.Range(.4f,3.6f);
             boardingRotation=body.rotation;
             patrolBike=bike;intent=null;patrolBike.SetPilot(this);mounts++;blockedRide=0;
+            backUntil=backCooldown=laneAge=laneAngle=0;path.Clear();remainingNodes=0;retry=0;
             foreach(var c in patrolBike.GetComponentsInChildren<Collider>())
                 if(c&&c.enabled)Physics.IgnoreCollision(patrolCollider,c);
             patrolVelocity=Vector3.zero;
