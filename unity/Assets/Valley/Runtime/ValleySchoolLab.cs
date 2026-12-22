@@ -73,6 +73,13 @@ namespace ValleyCamcorder
             var rules=SchoolRules.Current;
 
             if(!npc||npc.Fallen)return;
+            if(Input.GetKeyDown(KeyCode.F7)){
+                var fixtures=FindObjectsByType<ValleyFixture>();
+                foreach(var car in fixtures){
+                    if(car.kind!="carBody"||Vector3.Distance(car.transform.position,npc.Position)>3)continue;
+                    foreach(var door in fixtures)if(door.EntryClear&&npc.BoardPassenger(car,door))return;
+                }
+            }
             bool adjust=Input.GetKey(KeyCode.LeftShift);
             var a=npc.look;
             if(Input.GetKeyDown(KeyCode.F11)){
@@ -107,7 +114,7 @@ namespace ValleyCamcorder
             if(!show||!player)return;
             GUI.depth=-200;
             GUILayout.BeginArea(new Rect(12,70,475,430),GUI.skin.box);
-            GUILayout.Label($"F8 Kit inspector   F9 Nearest   F10 Range {modes[mode]}   Shift F9 Stop");
+            GUILayout.Label($"F7 Board   F8 Kit   F9 Nearest   F10 Range {modes[mode]}   Shift F9 Stop");
             GUILayout.Label("F11 Save   F12 Load   Num 0 Restore   1-7 Break");
             GUILayout.Label("Num 8 Random   9 Cycle helmets / covers");
             GUILayout.Label("Shift Num 0 No hat   1-7 Wear   8 Torso   9 Pads   +/- Covers");

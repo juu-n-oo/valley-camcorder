@@ -703,3 +703,24 @@ Editor median / p95 in ms. The first row includes synchronous pixel readback for
 | Peak allocated | 1147.8 | 1151.8 |
 
 The first run before pooling visible tufts and calculating leaf hue per vertex measured 24.23 / 35.74 ms. The pooled version nearly recovered the previous median, but the 95th percentile increased compared with 1cdc9d4. Editor timings vary with scheduling and shader warm-up. They do not establish standalone FPS. Some repeated foliage clusters remain because the leaf templates and tree positions are preserved. Gilding is an approximation. Separate visual sign-off and standalone hardware tests pending.
+
+## Hwayang NPC interaction and endurance review
+
+Run the editor against HwayangValley with the existing ValleyNajinReviewEditor.Run entry point and a fresh output directory for each run. Pass --valley-patrol-review OUTPUT for motion and --patrol-hour for combat. Add --patrol-ring for the open initial sightline layout. These tests use the real scene, manual patrol ticks and editor-only controls. They do not change the normal population limit.
+
+| Check | Result |
+| --- | --- |
+| Additional checks | 171 live marble assertions passed. Ten normal encounter respawn timers replaced the previous actor with a fresh seed at 100 HP after 9 s each (new outfit share forced to 100% in the test). Isolated print layer difference at 1.2 m, 1,200 m and 1.2 m again measured 42,442 / 0 / 42,442 changed pixels. |
+| Rifle, pistol, SMG and flag case | Three outfits × four refills. All 12 completed. Grip error under 1 mm. Zero sampled weapon vertices inside the torso and front book proxies. |
+| Cars | EF Sonata and Starex front door, fully open and unlocked. Entry, hold and exit, within 5 cm of the start at 5 seconds. No AI driving. |
+| Bicycle | One mount and dismount, no fall. Maximum mounted palm offset 0.031 mm, maximum root step 2.03 cm per 20 ms including travelling. |
+| Riverbank crowd | 50 alive, 45 fired, 23,812 shots and 5,940 reloads. Failed the all-participants check. Five actors never fired. |
+| Open start | 50 alive. All 50 fired and reloaded, 25,075 shots, 6,252 reloads. Firing windows per actor ranged from 19 to 67 out of 120. |
+| Updating the open group | 20Hz patrol CPU ms per step median 4.534 p95 5.036. This is the average per tick in each four-tick block, including physics transform sync. Rendering and physics simulation outside the block are excluded. |
+| Unity allocated memory | 1248.6 MB initially, 1361.7 MB peak, 1361.7 MB at the end. Includes scene and capture allocations. |
+
+The gun tests evaluate palms during magazine contact (samples 16–59 at 20 ms), checking vertices for the first 77 samples. The case uses 192 samples including hand transfers. A torso ellipse and book box approximate the surfaces. This does not rule out triangle crossings, individual digit or fabric overlap, or contact with all vehicle interiors. Passenger animation temporarily disables the NPC capsule and uses scripted poses, not seat collision simulation.
+
+Both battle tests ran 3,600 game seconds with 50 independent actors against a non-retaliating player repositioned and healed every 15 seconds. The open test took 614.8 seconds of wall time. Shot and refill totals rose in all 120 half-minute intervals. The target test is not a team fight or a standalone FPS benchmark. All participants fired at some point, not continuously. Changing start locations did not resolve crowding at the riverbank.
+
+Output files combat.csv and actors.csv respectively contain simulated seconds, elapsed seconds, survivors, cumulative shooter count, shots, reloads, target health, Unity allocated bytes and cumulative damage, and actor index, seed, shots, reloads and active windows.

@@ -106,6 +106,11 @@ namespace ValleyCamcorder
             StopControls();Body.constraints=RigidbodyConstraints.None;Body.WakeUp();Pilot=npc;Claim=npc;
             MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;
             Motion=new(CrankAngle*Mathf.Deg2Rad);
+            if(npc){
+                var p=transform.InverseTransformPoint(npc.Position);
+                MountOrigin=new Vector3(p.x,p.y,-p.z);
+                MountSide=p.x<0?-1:1;
+            }
         }
         void Awake()
         {

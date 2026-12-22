@@ -281,7 +281,7 @@ namespace ValleyCamcorder
             joints[7].localRotation*=Quaternion.Euler(-Key(15),0,0);
             joints[8].localRotation*=Quaternion.Euler(0,Key(16),0);
             joints[5].rotation=Quaternion.AngleAxis(Key(18),body.right)*joints[5].rotation;
-            RefillVisual.gameObject.SetActive(refillPhase>.11f&&refillPhase<.91f);
+            RefillVisual.gameObject.SetActive(!armed&&refillPhase>.11f&&refillPhase<.91f);
             if(refillPhase>=1){
                 refillPhase=0;
                 RefillCycles++;
@@ -366,6 +366,14 @@ namespace ValleyCamcorder
 
         internal void AdvancePatrol(float dt)
         {
+            if(InTransit){
+                for(int j=0;j<joints.Length;j++){
+                    int address=(j+2)*PoseWidth;
+                    var spacing=j==6?Vector3.left*.059f:j==12?Vector3.right*.059f:Vector3.zero;
+                    joints[j].SetLocalPositionAndRotation(Point(poses,address)+spacing,Turn(poses,address));
+                }
+                PassengerPose(dt);return;
+            }
             if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
             bool attentive=!armed&&visitor && (visitor.position-at).sqrMagnitude<7*7;

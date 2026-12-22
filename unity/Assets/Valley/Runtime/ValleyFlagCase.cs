@@ -27,7 +27,7 @@ namespace ValleyCamcorder
         const float ReloadTime=3.65f;
         float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,time));
         float Transfer=>State==Stage.Reload?Phase(.80f,1.22f)*(1-Phase(1.85f,2.28f)):0;
-        Vector3 Staged=>new(.16f,-.12f,.12f);
+        Vector3 Staged=>new(carrier?-.065f:.16f,-.12f,.12f);
         Vector3 ClipPoint(int i)=>clips[i].TransformPoint(-.018f,0,0);
         ValleyCharacterDemo carrier;
         Vector3 destination;
@@ -85,6 +85,8 @@ namespace ValleyCamcorder
                     target=Vector3.Lerp(path,target,Phase(1.54f,1.77f));
                 }
                 if(State==Stage.Reload){
+                    // Slide down the near edge before reaching across for the clips.
+                    if(carrier)target-=prop.forward*.118f+prop.up*.044f;
                     var path=Vector3.Lerp(target,ClipPoint(0),Phase(0,.21f));
                     path=Vector3.Lerp(path,ClipPoint(1),Phase(.36f,.56f));
                     path=Vector3.Lerp(path,prop.TransformPoint(-.014f,-.091f,.083f),Phase(.70f,1.15f));
@@ -299,6 +301,9 @@ namespace ValleyCamcorder
         }
 
         void Enter(Stage next){State=next;time=0;}
+#if UNITY_EDITOR
+        internal void ReviewEmpty(){loaded=false;Reload();}
+#endif
         internal void Reload()
         {
             if(!loaded&&reserve>0&&State is Stage.IdleAimed or Stage.ADS)
@@ -418,6 +423,17 @@ namespace ValleyCamcorder
                 var shift=new Vector3(.21f,-.116f,.443f);
                 prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?new Vector3(-.062f,-.125f,.391f):shift/rigScale,ClipView);
                 prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(4,81,-15),ClipView);
+            }
+            if(carrier&&State==Stage.Reload){
+                // Pivot about the back rim, outside the chest, then slide the case across both palms.
+                float feed=Phase(.67f,1.22f)*(1-Phase(2.19f,2.75f));
+                // Start clearing the front book as soon as the support hand crosses the chest.
+                float across=Mathf.Lerp(.20f,1,Phase(0,.32f))*(1-Phase(3.29f,ReloadTime));
+                var axis=carrier.Figure;
+                var turn=Quaternion.Slerp(transform.rotation,axis.rotation*Quaternion.Euler(0,90,0),across);
+                var baseAt=carrier.ChestFrame.position+axis.up*(-.09f-.03f*feed)+axis.forward*(.423f+.031f*feed);
+                var rim=baseAt+axis.right*(.39f-.615f*across-.178f*feed);
+                prop.SetPositionAndRotation(rim+turn*Vector3.forward*.346f,turn);
             }
             var opening=State==Stage.Equipping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,.84f,time)):1;
             var closing=State==Stage.Unequip?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.78f,time)):0;
