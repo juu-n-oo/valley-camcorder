@@ -131,7 +131,7 @@ namespace ValleyCamcorder
             Equipment.Advance(dt,false,false,false,false,0,0,0);
             hands.Brace(stumbleTime,fall,dt);
             last=transform.position;
-            if(fallenTime>1.13f && Health<=0) EnterRewind();
+            if(fallenTime>=0 && Health<=0) EnterRewind();
             else if(recover>=1)
             {
                 stumbleTime=0;
@@ -196,6 +196,21 @@ namespace ValleyCamcorder
             rewindTime=.0001f;
             sound.WaterDepth(0);
             deathFov=view.fieldOfView;deathFrom=view.transform.position;holdRespawn=0;
+            if(killer){
+                // Keep the falling body out of the sightline. Pick a clear side once per cut.
+                var target=killer.Position+Vector3.up*1.12f;
+                var toward=Vector3.ProjectOnPlane(deathFrom-target,Vector3.up).normalized;
+                if(toward.sqrMagnitude<.01f)toward=-transform.forward;
+                foreach(float angle in new[]{58f,-58f,105f,-105f,0f}){
+                    var candidate=target+Quaternion.AngleAxis(angle,Vector3.up)*toward*3.7f+Vector3.up*.92f;
+                    if(Physics.Linecast(target,candidate,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    deathFrom=candidate;
+                    break;
+                }
+                rewindTime=.85f;
+                Spectate(0,false);
+                view.transform.LookAt(killer.Position+Vector3.up*1.12f);
+            }
         }
     }
 }
