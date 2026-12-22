@@ -29,9 +29,11 @@ namespace ValleyCamcorder
             return gradient;
         }
 
-        internal ParticleSystem AtmosphereParticles(Vector3 at,string name,ParticleLook look,bool loop,
-            float shortLife,float longLife,float small,float large,float slow,float fast,float gravity,Color color,int rate=0)
-        {
+        internal void PrepareAtmosphere(){
+            foreach(ParticleLook look in System.Enum.GetValues(typeof(ParticleLook)))PrepareLook(look);
+        }
+
+        void PrepareLook(ParticleLook look){
             var index=(int)look;
             if(!atmosphere[index])
             {
@@ -48,6 +50,12 @@ namespace ValleyCamcorder
                     atmosphere[index]=material;
                 }
             }
+        }
+
+        internal ParticleSystem AtmosphereParticles(Vector3 at,string name,ParticleLook look,bool loop,
+            float shortLife,float longLife,float small,float large,float slow,float fast,float gravity,Color color,int rate=0)
+        {
+            var index=(int)look;
             var ps=Particles(at,name,atmosphere[index] ? atmosphere[index] : particles,loop,
                 shortLife,longLife,small,large,slow,fast,gravity,color,rate);
             var main=ps.main;

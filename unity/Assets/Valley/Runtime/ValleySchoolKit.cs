@@ -229,9 +229,10 @@ namespace ValleyCamcorder
         static readonly AudioClip[] clips=new AudioClip[6];
         static AudioSource[] pool;
         static int cursor;
-        internal static void Play(Vector3 at,int slot,bool broken){
-            int key=(slot==0?0:slot<3?1:2)+(broken?3:0);
-            if(!clips[key]){
+        internal static void Prepare(){
+            for(int key=0;key<clips.Length;key++){
+                if(clips[key])continue;
+                bool broken=key>=3;
                 const int rate=22050;
                 var rng=new Random(408+key);
                 float[] samples=new float[broken?4700:2300];
@@ -246,8 +247,8 @@ namespace ValleyCamcorder
                 clips[key].SetData(samples,0);
             }
             pool??=new AudioSource[8];
-            int iSource=cursor++%pool.Length;
-            if(!pool[iSource]){
+            for(int iSource=0;iSource<pool.Length;iSource++){
+                if(pool[iSource])continue;
                 var source=pool[iSource]=new GameObject("School kit impact").AddComponent<AudioSource>();
                 source.spatialBlend=1;source.playOnAwake=false;source.maxDistance=24;
                 var fx=source.gameObject.AddComponent<ParticleSystem>();
@@ -258,7 +259,11 @@ namespace ValleyCamcorder
                 var shader=Shader.Find("Universal Render Pipeline/Particles/Unlit");
                 if(shader)fx.GetComponent<ParticleSystemRenderer>().sharedMaterial=new Material(shader);
             }
-            var audio=pool[iSource];
+        }
+        internal static void Play(Vector3 at,int slot,bool broken){
+            int key=(slot==0?0:slot<3?1:2)+(broken?3:0);
+            if(pool==null||!pool[cursor%pool.Length]||!clips[key])Prepare();
+            var audio=pool[cursor++%pool.Length];
             audio.transform.position=at;
             audio.pitch=.91f+(cursor%7)*.03f;
             audio.PlayOneShot(clips[key],broken?.6f:.32f);

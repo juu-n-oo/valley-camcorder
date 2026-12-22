@@ -35,6 +35,8 @@ namespace ValleyCamcorder
             if(sourceSkin&&sourceBox&&costumes?.Length>0&&costumes[0])return;
             // First use otherwise blocks the patrol on its first reload.
             PrepareGestures();
+            PrepareKit();
+            _=SchoolRules.Current;
             const string folder="ValleyDemo/";
             var recipe=JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>(folder+"Rig").text);
             var models=Resources.LoadAll<Mesh>(folder+"Models");

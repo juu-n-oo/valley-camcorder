@@ -115,10 +115,11 @@ namespace ValleyCamcorder
         internal static ValleyFlagCase Issue(ValleyPlayer owner,ValleyCharacterDemo npc)
         {
             var mount=new GameObject("Patrol shoulder").transform;
-            mount.SetParent(npc.transform,false);
+            // Construct off the live hierarchy to avoid propagating every new part.
             var item=mount.gameObject.AddComponent<ValleyFlagCase>();
             item.carrier=npc;
             item.Initialize(owner,owner.view,mount);
+            mount.SetParent(npc.transform,false);
             item.audioSource.spatialBlend=1;
             item.audioSource.rolloffMode=AudioRolloffMode.Linear;
             item.audioSource.maxDistance=165;

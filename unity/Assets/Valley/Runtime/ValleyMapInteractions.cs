@@ -92,6 +92,7 @@ namespace ValleyCamcorder
         public void Bind(ValleyManifest manifest,ValleyPlayer owner,ValleyAudio sound)
         {
             player=owner; audio=sound;
+            PrepareAtmosphere();
             var file=Resources.Load<TextAsset>("ValleyMap/Fixtures");
             if(!file) return;
             var recipe=JsonUtility.FromJson<Data>(file.text);

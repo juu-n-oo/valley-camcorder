@@ -181,6 +181,8 @@ namespace ValleyCamcorder
             rig.localScale=Vector3.one*(ValleyNajinAssets.Available?.40f:ViewScale);
             flagCase=ValleyFlagCase.Create(owner,camera,rig);
             launchers=Array.ConvertAll(Assets.Data.gears,Build);
+            // Build the first trail and projectile of each colour before first use.
+            for(int key=0;key<prepared.Length;key++)prepared[key]=MakeShot(key%6,key>=6,true);
             ResetAmmunition();
         }
 
@@ -513,6 +515,10 @@ namespace ValleyCamcorder
                 selected=pending;pending=-1;flagSelected=false;
             }
             show=show && OwnsSelection;
+            if(show&&!triggerDown&&Current.loaded.cars.Count>0){
+                int next=Current.loaded.cars[0];
+                if(next>=0&&next<6)PrepareShot(next,selected==Smg);
+            }
             if(!triggerHeld && !triggerDown) waitForRelease=false;
             if(!show && (Busy || aiming) && pending<0) Cancel();
             draw=Mathf.MoveTowards(draw,show && pending<0 ? 1 : 0,dt*(pending>=0 ? 6.5f : 5.5f));
@@ -1412,7 +1418,7 @@ namespace ValleyCamcorder
 
         ValleyToyCar CreateProjectile(int color,Vector3 at,Vector3 velocity,float drag,float scale,bool opponent,bool marble)
         {
-            int key=opponent&&color>=0&&color<6?(marble?6:0)+color:-1;
+            int key=color>=0&&color<6?(marble?6:0)+color:-1;
             var projectile=key>=0?prepared[key]:null;
             if(projectile){
                 prepared[key]=null;
