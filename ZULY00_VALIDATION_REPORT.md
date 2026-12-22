@@ -886,3 +886,8 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 - Broke a tank at Muljon Lodge. Timber ignition confirmed. The count of ignited forest instances rose from 1 to 5 to 34, with 142 smoke particles at the last sample. The strategic camera captured the plume and flames near B. Forest effects use an independent clock during strategic selection. Existing structural collapse uses scaled gameplay time. Spread limited to 10 generations and 84 simultaneous fronts to bound runtime cost.
 - Alarm and sprinkler sources both active near the tank, muted at 55 m and muted in aerial view with the ground camera left beside the tank. Checked source mute and volume flags, not a hardware audio recording.
 - Separate --north-east --cycle-life --rim-review PASS, immediate forward drive, rolling exit and recovery, moving catch and death camera. Evidence in _work/fire59/three and _work/fire59/cycle. User visual approval pending.
+
+## NPC window engagement, Windows
+
+- Unity Windows player --index-review <folder> --north-east --window-review PASS. Used a live glass fixture (durability 0.46) between the patrol at (-41.80, 8.52, -119.06) and the player at (-46.53, 9.79, -117.78). Additional opaque cover behind the glass blocked detection. With that cover removed the NPC saw the player through intact glass and fired one projectile. Glass broke and player HP changed from 100 to 84. No exception logged. Evidence in _work/window60/one.
+- Infantry and mounted aim share the exposed target point. The above test exercised infantry. Mounted firing and every individual window geometry were not separately tested.

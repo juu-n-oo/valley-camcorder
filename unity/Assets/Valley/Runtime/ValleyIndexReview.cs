@@ -43,6 +43,7 @@ namespace ValleyCamcorder
     }
     internal sealed partial class ValleyCharacterDemo
     {
+        internal bool ReviewWindowSight(Vector3 target)=>CanSee(target);
         internal bool ReviewParking(ValleyPlayer user){
             var bike=patrolBike;
             blockedRide=0;
@@ -209,6 +210,63 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
+        IEnumerator ReviewWindow(string folder)
+        {
+            player.enabled=false;
+            var scout=player.Facilities.CreateAnimationDemo();
+            scout.enabled=false;
+            ValleyFixture pane=null;
+            Vector3 start=default,aim=default;
+            var origin=player.transform.position;
+            foreach(var item in FindObjectsByType<ValleyFixture>())
+            {
+                if(item.kind!="glass"||item.Broken||item.durability<=0)continue;
+                var shape=item.GetComponentInChildren<Collider>();
+                if(!shape||shape.bounds.size.y<.65f)continue;
+                var p=shape.bounds.center;
+                var axis=shape.bounds.size.x<shape.bounds.size.z?Vector3.right:Vector3.forward;
+                if(!shape.Raycast(new Ray(p+axis*2,-axis),out var h,4))continue;
+                axis=Vector3.ProjectOnPlane(h.normal,Vector3.up).normalized;
+                if(axis.sqrMagnitude<.9f)continue;
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    var eye=h.point+axis*(sign*3.4f);
+                    var centre=h.point-axis*(sign*1.5f);
+                    if(!Physics.Linecast(eye,centre,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                        ||hit.collider!=shape||Physics.Linecast(centre,h.point-axis*(sign*.15f),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    start=eye-Vector3.up*1.24f;
+                    aim=centre;
+                    pane=item;
+                    break;
+                }
+                if(pane)break;
+            }
+            if(!pane){Debug.LogError("WINDOW no test pane");Application.Quit(1);yield break;}
+            player.Warp(aim-(player.GameCentre-origin),Quaternion.LookRotation(start-aim).eulerAngles.y);
+            scout.BeginPatrol(start,true,player.transform,1);
+            scout.ArmForMatch();scout.Dispatch(start,0);
+            Physics.SyncTransforms();
+            var wall=new GameObject("Window review opaque cover").AddComponent<BoxCollider>();
+            wall.transform.position=Vector3.Lerp(start+Vector3.up*1.24f,aim,.84f);
+            wall.size=new Vector3(.44f,2,.44f);
+            Physics.SyncTransforms();
+            bool blocked=!scout.ReviewWindowSight(aim);
+            wall.enabled=false;Destroy(wall.gameObject);
+            Physics.SyncTransforms();
+            bool seen=scout.ReviewWindowSight(aim)&&!pane.Broken;
+            int hp=player.Health;
+            Debug.Log($"WINDOW {pane.name} hp={pane.durability} blocked={blocked} seen={seen} start={start} target={player.GameCentre}");
+            for(int i=0;i<200&&player.Health==hp;i++)
+            {
+                scout.AdvancePatrol(.02f);
+                yield return null;
+            }
+            bool ok=seen&&blocked&&scout.Throws>0&&pane.Broken&&player.Health<hp;
+            Debug.Log($"WINDOW pass={ok} shots={scout.Throws} state={scout.State} broken={pane.Broken} hp={hp}->{player.Health} pos={scout.Position}");
+            File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
+            Application.Quit(ok?0:1);
+        }
+
         IEnumerator ReviewForestFire(string folder)
         {
             player.enabled=false;
@@ -366,7 +424,8 @@ namespace ValleyCamcorder
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Overview",null);
             bool routeReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--route-review")>=0;
-            if(routeReview)map.Choose(hq,false);
+            bool windowReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--window-review")>=0;
+            if(routeReview||windowReview)map.Choose(hq,false);
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
             bool chase=false;
@@ -380,6 +439,7 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(windowReview){yield return ReviewWindow(folder);yield break;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fire-review")>=0){
                 yield return ReviewForestFire(folder);
                 yield break;
