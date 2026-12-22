@@ -28,7 +28,7 @@ namespace ValleyCamcorder
             var heading=Vector3.ProjectOnPlane(bike.Forward,Vector3.up);
             if(heading.sqrMagnitude<.001f)heading=transform.forward;
             var target=Quaternion.LookRotation(heading)*Quaternion.Euler(
-                Mathf.Clamp(pitch+7,-45,72),bicycleHeadYaw+(orbitRear?180:0),0);
+                Mathf.Clamp(pitch+7,-45,72),orbitRear?180:bicycleHeadYaw,0);
             // Frame both the rider and the tire contact patches.
             var height=Mathf.Clamp((riderCenter.y-bike.transform.position.y)*.64f,.84f,1.02f);
             if(!orbitActive){orbitRotation=target;orbitHeight=height;orbitRadius=2.6f;orbitActive=true;}
@@ -160,7 +160,8 @@ namespace ValleyCamcorder
                 if(Mathf.Abs(Bicycle.Speed)>1.2f){Prompt="BRAKE BEFORE DISMOUNTING";}
                 else if(TryBicycleDismount())return true;
             }
-            bicycleHeadYaw=Mathf.Repeat(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f+180,360)-180;
+            if(!input.rearView)bicycleHeadYaw=Mathf.Clamp(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f,-90,90);
+            if(input.rearView&&!orbitRear){Equipment.StowImmediately();weaponOffset=0;}
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f,-58,78);
             orbitRear=input.rearView;
             if(input.inspect)orbitActive=false;
@@ -175,19 +176,19 @@ namespace ValleyCamcorder
             var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/.45f));
             view.transform.position=BicycleEye(anatomy);
             view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x,
-                bicycleHeadYaw+(input.rearView?180:0),motion.CameraAngles.z);
-            if(Bicycle.Ready&&!Bicycle.Dismounting){
+                input.rearView?180:bicycleHeadYaw,motion.CameraAngles.z);
+            if(!orbitRear&&Bicycle.Ready&&!Bicycle.Dismounting){
                 if(input.hand&&!Equipment.Busy)SetDrawn(!toyDrawn,true);
                 if(input.slot>0){Equipment.Select(input.slot);SetDrawn(true,false);}
                 if(input.reload&&toyDrawn)Equipment.Reload();
             }
-            bool armedCycle=toyDrawn&&Bicycle.Ready&&!Bicycle.Dismounting;
+            bool armedCycle=!orbitRear&&toyDrawn&&Bicycle.Ready&&!Bicycle.Dismounting;
             Equipment.PresentationRoot.localPosition=new Vector3(-.18f,.01f,0);
             Equipment.Advance(dt,armedCycle,armedCycle&&input.trigger,armedCycle&&input.triggerHeld,false,0,0,gait);
             if(CycleService)Bicycle.ReleaseSiren();
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"H WEAPON   SHIFT W SPRINT   S BRAKE   RMB SIREN   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"H WEAPON   SHIFT W SPRINT   S BRAKE   RMB SIREN   B REAR VIEW   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;
@@ -199,7 +200,7 @@ namespace ValleyCamcorder
             bicycleViewFrom=GetComponent<ValleyYunmi>()?.ThirdPerson==true?transform.position+Vector3.up*stance:view.transform.position;
             InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();body.enabled=false;
             Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
-            bicycleHeadYaw=Mathf.DeltaAngle(Quaternion.LookRotation(Bicycle.Forward,Vector3.up).eulerAngles.y,yaw);bicycleHornGate=false;
+            orbitRear=false;bicycleHeadYaw=Mathf.Clamp(Mathf.DeltaAngle(Quaternion.LookRotation(Bicycle.Forward,Vector3.up).eulerAngles.y,yaw),-90,90);bicycleHornGate=false;
             return true;
         }
         bool NearBicycle()=>nearbyBicycle&&Vector3.Distance(transform.position,nearbyBicycle.transform.position)<1.8f

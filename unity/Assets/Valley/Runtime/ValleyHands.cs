@@ -897,10 +897,6 @@ namespace ValleyCamcorder
         internal void HideOnFall(){
             HideCycleHands();HideForThirdPerson();HideViewArms();
         }
-        internal void Punch(float amount,float dt){
-            var at=view.TransformPoint(.15f,-.21f+.12f*amount,.26f+.38f*amount);
-            right.Drive(view,at,1,amount,dt,true);
-        }
         ValleyBicycle cycleBike;
         void LateUpdate(){if(cycleBike&&cycleBike.Rider)BicyclePose(cycleBike,0,1);else if(cycleBike||cycleLeft&&cycleLeft.gameObject.activeSelf||cycleRight&&cycleRight.gameObject.activeSelf)HideCycleHands();}
         ValleyCycleHand cycleLeft,cycleRight;

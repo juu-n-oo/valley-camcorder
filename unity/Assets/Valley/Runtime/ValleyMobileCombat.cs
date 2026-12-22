@@ -40,22 +40,22 @@ namespace ValleyCamcorder
         float strikeAge,pressure,travel,window,hitClock;
         int scoreMark;
         Vector3 pursuitSample;
-        internal bool Kick{get;private set;}
+
         internal float StrikeWeight=>strikeAge>0?Mathf.Sin(Mathf.PI*strikeAge/.54f):0;
         void StepStrike(float dt,bool start){
             if(held||Swimming||seated||Incapacitated||Equipment.Busy||gesture!=Gesture.Idle){strikeAge=0;return;}
-            if(start&&strikeAge<=0){strikeAge=.54f;Kick=Random.value<.4f;}
+            if(start&&strikeAge<=0)strikeAge=.54f;
             var prior=strikeAge;
             strikeAge=Mathf.Max(0,strikeAge-dt);
             if(prior<=.31f||strikeAge>.31f)return;
             var ray=view.transform;
-            var from=ray.position-(Kick?Vector3.up*.57f:Vector3.zero);
-            if(!Physics.SphereCast(from,.18f,ray.forward,out var hit,Kick?1.55f:1.23f,
+            var from=ray.position-Vector3.up*.57f;
+            if(!Physics.SphereCast(from,.18f,ray.forward,out var hit,1.55f,
                 Physics.DefaultRaycastLayers&~(1<<gameObject.layer),QueryTriggerInteraction.Ignore))return;
             var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
             if(!actor)return;
             int before=actor.Health;
-            actor.Struck(from,ray.forward,Kick?24:toyDrawn?21:14,Kick);
+            actor.Struck(from,ray.forward,24,true);
             RecordHit(actor,before);
         }
         void AssessPursuit(float dt){
@@ -154,7 +154,7 @@ namespace ValleyCamcorder
             if(drawRide<=0||!matchProp)return;
             matchProp.gameObject.SetActive(true);
             var target=guide.GameCentre;
-            var ray=(target-joints[6].position).normalized;
+            var ray=Vector3.RotateTowards(bike.Forward,(target-joints[6].position).normalized,Mathf.PI*.5f,0);
             var up=body.up;
             var forward=Vector3.Slerp(body.forward,ray,service?.22f:drawRide);
             var turn=Quaternion.LookRotation(forward,up);
@@ -312,6 +312,9 @@ namespace ValleyCamcorder
     }
     public sealed partial class ValleyFixture
     {
+        internal float GuardCooldown;
+        internal bool CanThrowFromGuard=>mass<=9;
+        internal bool CanBarricade=>CanPickup&&!installed&&!IsCarried&&!Burning&&mass<=35&&kind!="tank"&&Time.time>=GuardCooldown;
         internal bool CanShield=>portable&&!installed&&!occupied&&!IsCarried&&!Broken&&mass<=9&&kind!="tank";
         ValleyPlayer caster;
         ValleyCharacterDemo thrower;
@@ -359,6 +362,8 @@ namespace ValleyCamcorder
             }
             guard.enabled=true;
         }
+        internal Vector3 CarryExtents=>Vector3.Scale(guard.size*.5f,transform.lossyScale);
+        internal Vector3 CarryCentre=>guard.center;
         internal bool GuardHit(Collider c)=>guard&&c==guard&&IsCarried&&!Broken;
         internal void BlockShot(Vector3 point){
             if(++shieldHits>=Mathf.Clamp(Mathf.CeilToInt(mass)+2,3,9)){IsCarried=false;Break(point);}

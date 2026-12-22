@@ -634,6 +634,7 @@ namespace ValleyCamcorder
    var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch-.78f*load-1.6f*shift.z*upright-4*travel*(1-run)*upright,drive.y*2*sprint,0);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
    // Share head pitch across the cervical chain while preserving neck length.
    var neck=hip+torso*(Rest(16)-Rest(0));
+   if(bike)headTurn*=Quaternion.Euler(0,player.BikeLook*.86f,0);
    var bend=Quaternion.Slerp(torso,headTurn,.42f*waterBlend+.38f*incline);
    Bone(16,neck,bend);
    var head=neck+bend*(Rest(2)-Rest(16));
@@ -667,7 +668,7 @@ namespace ValleyCamcorder
      skid.y=GroundedAnkleHeight(skid);
      ankle=Vector3.Lerp(ankle,skid,Mathf.Clamp01(impulse.z*6));
     }
-    if(!bike&&!left&&player.Kick)ankle=Vector3.Lerp(ankle,new Vector3(.11f,.85f,.73f),player.StrikeWeight);
+    if(!bike&&!left)ankle=Vector3.Lerp(ankle,new Vector3(.11f,.85f,.73f),player.StrikeWeight);
     var cycleArm=bike?(left?BicycleAnatomy.Left:BicycleAnatomy.Right):null;
     if(bike)ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;else ankle=Plant(side,ankle,supporting,dt,a,front);
     if(!bike&&prone<.1f&&seat<.1f){
@@ -714,7 +715,6 @@ namespace ValleyCamcorder
     if(handlebar)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
     float freeStroke=contact?0:waterBlend;
     wrist=Vector3.Lerp(wrist,shoulder+waterTurn*ValleyGait.Stroke(side,0,stroke,diveBlend),freeStroke);
-    if(!bike&&!left&&!player.Kick)wrist+=Vector3.forward*.23f*player.StrikeWeight;
     if(left)caseLeft=shoulder;else caseRight=shoulder;
     bool casePose=player.Equipment!=null&&player.Equipment.FlagSelected;
     if(contact&&!handlebar){

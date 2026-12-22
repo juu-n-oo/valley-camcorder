@@ -393,10 +393,6 @@ namespace ValleyCamcorder
                 ready && input.aim,input.look.x*.014f,-input.look.y*.012f,gait);
             Stamp(5);
             Animate(dt,input);
-            if(StrikeWeight>0){
-                Equipment.PresentationRoot.localPosition+=new Vector3(0,.028f,.20f)*StrikeWeight;
-                if(!toyDrawn&&!Kick)hands.Punch(StrikeWeight,dt);
-            }
         }
 
         void Interact(Controls input)
