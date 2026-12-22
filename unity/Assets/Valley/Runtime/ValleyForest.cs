@@ -42,6 +42,34 @@ namespace ValleyCamcorder
         float previousDetail;
         int detailCount;
         bool reusable;
+        bool[] burned;
+        internal void StripCrown(int index)
+        {
+            burned??=new bool[recipe.Length];
+            burned[index]=true;
+            reusable=false;
+        }
+
+        // Reuse the renderer's grounded, channel-filtered tree cells.
+        internal int NextFuel(Vector3 origin,float radius,HashSet<int> used,out Vector3 at,out float height)
+        {
+            at=default; height=0;
+            int nearest=-1;
+            float best=radius*radius;
+            foreach(var stand in stands)
+            {
+                if(stand.bounds.SqrDistance(origin)>best)continue;
+                foreach(int i in stand.indices)
+                {
+                    var tree=recipe[i];
+                    var root=new Vector3(tree.x,tree.y,-tree.z);
+                    float d=(root-origin).sqrMagnitude;
+                    if(d>=best||used.Contains(i))continue;
+                    best=d; nearest=i; at=root; height=tree.height;
+                }
+            }
+            return nearest;
+        }
         readonly Plane[] planes=new Plane[6];
         internal static float DetailFactor=1;
         internal bool CrossFade { get; private set; }
@@ -332,6 +360,7 @@ namespace ValleyCamcorder
             trees=new Matrix4x4[recipe.Length];
             var cells=new Dictionary<Vector2Int,List<int>>();
             stands.Clear();
+            burned=null;
             visible=new Matrix4x4[counts.Length][];
             reusable=false;
             habits=new byte[recipe.Length];
@@ -413,6 +442,11 @@ namespace ValleyCamcorder
                     foreach(int i in stand.indices)
                     {
                         var tree=recipe[i];
+                        if(burned!=null&&burned[i]&&CrossFade)
+                        {
+                            if((new Vector3(tree.x,tree.y,-tree.z)-eye).sqrMagnitude<145*145)Register(Trunk+habits[i],i);
+                            continue;
+                        }
                         var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
                         var delta=crown-eye;
                         float horizontal=delta.x*delta.x+delta.z*delta.z;

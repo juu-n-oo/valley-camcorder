@@ -123,9 +123,21 @@ namespace ValleyCamcorder
                 var gain=Mathf.Min(.77f,.38f+scale*.32f)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.4f,14,distance)));
                 if(gain>fireGain) {fireAt=source;fireGain=gain;}
             }
-            FireLoop(ref alarmSound,"venue-alarm",alarmAt,alarmGain);
-            FireLoop(ref spraySound,"venue-spray",sprayAt,sprayGain);
+            bool aerial=player.StrategicView&&player.StrategicView.Active;
+            FireLoop(ref alarmSound,"venue-alarm",alarmAt,aerial?0:alarmGain);
+            FireLoop(ref spraySound,"venue-spray",sprayAt,aerial?0:sprayGain);
+            CheckVenueAudio();
             FireLoop(ref fireSound,"venue-fire",fireAt,fireGain);
+        }
+
+        internal bool AlarmAudible=>alarmSound&&!alarmSound.mute&&alarmSound.volume>.003f;
+        internal bool SprayAudible=>spraySound&&!spraySound.mute&&spraySound.volume>.003f;
+        void CheckVenueAudio()
+        {
+            bool aerial=player.StrategicView&&player.StrategicView.Active;
+            var ear=player.view.transform.position;
+            if(alarmSound)alarmSound.mute=aerial||SoundDistance(ear,alarmSound.transform.position)>=37;
+            if(spraySound)spraySound.mute=aerial||SoundDistance(ear,spraySound.transform.position)>=15;
         }
 
         void FireLoop(ref AudioSource source,string bank,Vector3 at,float gain)
@@ -138,7 +150,7 @@ namespace ValleyCamcorder
             }
             if(!source) return;
             if(gain>.003f) source.transform.position=at;
-            source.volume=Mathf.Lerp(source.volume,gain,.61f);
+            source.volume=gain>.003f?Mathf.Lerp(source.volume,gain,.61f):0;
         }
 
         static float SoundDistance(Vector3 a,Vector3 b)
@@ -150,6 +162,7 @@ namespace ValleyCamcorder
 
         void SpreadFromBlast(Site site,Vector3 at)
         {
+            StartWildfire(at);
             var surfaces=site.surfaces??Array.Empty<FireSurface>();
             foreach(var surface in surfaces.OrderByDescending(fire=>fire.priority).Take(15))
             {

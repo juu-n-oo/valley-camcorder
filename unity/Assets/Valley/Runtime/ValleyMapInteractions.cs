@@ -311,9 +311,13 @@ namespace ValleyCamcorder
 
         void Update()
         {
-            if(!player || Time.time<nextLampCheck) return;
+            if(!player)return;
+            CheckVenueAudio();
+            UpdateWildfire();
+            if(Time.time<nextLampCheck)return;
             nextLampCheck=Time.time+.13f;
             UpdateFireResponse(Time.time);
+
             foreach(var (light,item) in lamps)
             {
                 if(light && light.gameObject.activeInHierarchy)
