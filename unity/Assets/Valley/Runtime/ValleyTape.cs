@@ -11,7 +11,14 @@ namespace ValleyCamcorder
         public GameObject exterior;
         public bool sunlightEnabled=true;
         [Range(0,2)] public float sunShafts=1,lensFlare=1;
-        void Start()=>ValleySunlight.Configure();
+        void Start(){
+            ValleySunlight.Configure();
+            nextFault=Time.unscaledTime+5;
+            var args=System.Environment.GetCommandLineArgs();
+            int i=System.Array.IndexOf(args,"--index-review");
+            if(i>=0&&i+1<args.Length&&System.IO.Directory.Exists(args[i+1]))
+                StartCoroutine(ReviewIndex(args[i+1]));
+        }
         GUIStyle text,title,button,boundaryText,boundaryNumber,dialogue;
         Font tapeFont,koreanFont;
         UniversalRenderPipelineAsset pipeline;
@@ -28,13 +35,6 @@ namespace ValleyCamcorder
         static Texture2D marbleIcon;
         static readonly Color[] MiniCars={new(.94f,.83f,.56f),new(.96f,.68f,.27f),new(.80f,.35f,.23f),
             new(.70f,.76f,.73f),new(.44f,.70f,.67f),new(.66f,.43f,.65f)};
-        static readonly string[] Controls=
-        {
-            "WASD MOVE","SHIFT RUN","SPACE JUMP","CTRL CROUCH","Z PRONE / DIVE","C INSPECT",
-            "MOUSE LOOK","LMB FIRE","RMB AIM","1-3 EQUIP","R RELOAD / RESUPPLY","M PISTOL MOTOR",
-            "H PICK UP / SET DOWN","E USE / SIT","T THROW","F RIDE / DISMOUNT","ESC PAUSE"
-        };
-
         void LateUpdate()
         {
             var aspect=Screen.width/(float)Mathf.Max(1,Screen.height);
@@ -103,6 +103,7 @@ namespace ValleyCamcorder
 
         void OnDisable()
         {
+            ClosePreview();
             if(pipeline){pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;}
             ValleyForest.DetailFactor=1;
             if(koreanFont)Destroy(koreanFont);
@@ -147,7 +148,7 @@ namespace ValleyCamcorder
                 return;
             }
             if(player.Underwater || player.Paused)
-                Fill(frame,player.Paused ? ValleyOsd.Menu : new Color(.13f,.38f,.26f,.18f));
+                Fill(frame,player.Paused ? tapeBlue : new Color(.13f,.38f,.26f,.18f));
             if(player.DamageTint>0 && !player.Rewinding)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             if(player.Paused)Tracking(frame);
@@ -249,44 +250,6 @@ namespace ValleyCamcorder
             dialogue.fontSize=text.fontSize;
             dialogue.normal.textColor=paper;
             boundaryNumber.normal.textColor=ValleyOsd.Yellow;
-        }
-
-        bool MenuChoice(Rect rect,string value)
-        {
-            bool hover=rect.Contains(Event.current.mousePosition);
-            var ink=hover?ValleyOsd.Shade:Color.white;
-            button.normal.textColor=button.hover.textColor=button.active.textColor=button.focused.textColor=ink;
-            Fill(rect,hover?ValleyOsd.Yellow:ValleyOsd.Menu);
-            Fill(new Rect(rect.x,rect.y,Mathf.Max(2,rect.height*.09f),rect.height),hover?ValleyOsd.Shade:ValleyOsd.Cyan);
-            return GUI.Button(rect,value,button);
-        }
-
-        void Menu(Rect frame)
-        {
-            var x=frame.x+frame.width*.086f;
-            var y=frame.y+frame.height*.193f;
-            var heading=new Rect(x,y+frame.height*.105f,frame.width*.83f,frame.height*.21f);
-            Label(heading,"ZULY 00",title);
-            var play=new Rect(x,y+frame.height*.405f,frame.width*.235f,frame.height*.068f);
-
-            var resume=player.PlaybackStarted ? "RESUME" : "START";
-            if(MenuChoice(play,resume)) player.StartValley(true);
-            play.x+=play.width+frame.width*.021f;
-            play.width=frame.width*.169f;
-            if(MenuChoice(play,"WINDOWED")) player.StartValley(false);
-            var legend=new Rect(x,y+frame.height*.521f,frame.width*.83f,frame.height*.232f);
-            Fill(legend,navy);
-            var presetButton=new Rect(play.xMax+frame.width*.021f,play.y,frame.width*.235f,play.height);
-            if(MenuChoice(presetButton,"GRAPHICS "+GraphicsLabels[graphicsPreset]))
-            {
-                SelectGraphicsPreset((graphicsPreset+1)%GraphicsLabels.Length);
-            }
-            for(int i=0;i<Controls.Length;i++)
-            {
-                var cell=new Rect(legend.x+frame.width*.014f+i%3*legend.width/3,
-                    legend.y+frame.height*.008f+i/3*legend.height/6,legend.width/3,legend.height/6);
-                Label(cell,Controls[i],text);
-            }
         }
 
         internal static Rect MarkerBounds(Rect frame,Vector2 offset,float blend,bool thirdPerson)

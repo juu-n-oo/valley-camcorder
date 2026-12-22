@@ -1,0 +1,146 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    internal static class IndexFit
+    {
+        internal static readonly int[] Clothes=new int[10], Cycle=new int[9];
+        internal static readonly Color[] Paint={Color.white,new Color32(38,111,228,255),new Color32(242,56,71,255),
+            new Color32(255,215,48,255),new Color32(74,211,158,255),new Color32(255,145,191,255),new Color32(37,38,50,255)};
+        static readonly Dictionary<int,Mesh> models=new();
+        internal static Mesh Model(int id){
+            if(!models.TryGetValue(id,out var found)||!found)
+                foreach(var mesh in Resources.LoadAll<Mesh>("ValleyMap/Fitting"))
+                    models[int.Parse(mesh.name.Split('-')[1])]=mesh;
+            return models[id];
+        }
+        internal static MeshRenderer Add(Transform parent,string key,int id,Vector3 position){
+            var t=new GameObject(key).transform;
+            t.SetParent(parent,false);
+            t.localPosition=position;
+            t.gameObject.layer=parent.gameObject.layer;
+            t.gameObject.AddComponent<MeshFilter>().sharedMesh=Model(id);
+            var renderer=t.gameObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=ValleyYunmi.Colour;
+            return renderer;
+        }
+        internal static void Tint(Renderer r,Color color){
+            var block=new MaterialPropertyBlock();
+            r.GetPropertyBlock(block);
+            block.SetColor("_BaseColor",color);
+            r.SetPropertyBlock(block);
+        }
+
+        internal static void Dress(Transform root,Transform[] bones,bool armsOnly=false){
+            foreach(var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+                var name=r.transform.parent.name;
+                int shoulder=r.sharedMesh.GetBlendShapeIndex("Uncovered shoulder");
+                if(shoulder>=0)r.SetBlendShapeWeight(shoulder,Clothes[1]==0?0:100);
+                bool sleeve=name.StartsWith("Najin sleeve_");
+                if(sleeve)r.enabled=Clothes[1]==0;
+                if(sleeve||name=="Najin shirt")Tint(r,Paint[Clothes[1]>0?Clothes[1]:Clothes[0]]);
+                if(name=="Najin shorts"||name.StartsWith("Najin shoe_")){
+                    int c=Clothes[name=="Najin shorts"?2:7];
+                    Tint(r,c==0?Color.white:Paint[c]*(name=="Najin shorts"?4.3f:1.6f));
+                }
+            }
+            void Fit(int bone,int category,int id,Vector3 at,string suffix=""){
+                var t=bones[bone].Find("Index "+category+suffix);
+                int color=Clothes[category];
+                if(!t&&color==0)return;
+                if(!t)t=Add(bones[bone],"Index "+category+suffix,id,at).transform;
+                if(category==3)t.localScale=new(1.075f,1.14f,1.12f);
+                if(category==9)t.localScale=new(1.04f,1,1.07f);
+                t.gameObject.SetActive(color!=0);
+                Tint(t.GetComponent<Renderer>(),Paint[color]);
+            }
+            if(!armsOnly||root.Find("Najin arm_left"))Fit(4,4,5,new(-.039f,-.146f,.007f));
+            if(armsOnly)return;
+            Fit(2,3,4,new(0,.233f,.021f));
+            Fit(2,9,8,new(0,.209f,.021f));
+            Fit(2,5,6,new(.187f,.032f,.049f));
+            Fit(2,5,6,new(-.187f,.032f,.049f),"L");
+            Fit(16,6,7,new(0,.016f,.022f));
+            Fit(8,8,9,new(-.004f,-.287f,-.008f));
+            Fit(10,8,9,new(.004f,-.287f,-.008f));
+        }
+    }
+
+    public sealed partial class ValleyBicycle
+    {
+        MeshFilter shell;
+        Light rearLamp;
+        readonly Dictionary<MeshFilter,Color[]> stock=new();
+        void MountBasket(){
+            var basket=Part("basket").transform;
+            foreach(var f in basket.GetComponentsInChildren<MeshFilter>())f.gameObject.SetActive(false);
+            // Keep the original lever and brake endpoints. The two housings
+            // now run through the space behind the backing plate.
+            for(int side=0;side<2;side++){
+                var f=Part(side==0?"right_cable":"left_cable").GetComponentInChildren<MeshFilter>();
+                f.sharedMesh=IndexFit.Model(10+side);
+                if(f.TryGetComponent<MeshCollider>(out var hit))hit.sharedMesh=f.sharedMesh;
+            }
+            basket.localPosition=new Vector3(0,.061f,0);
+            shell=IndexFit.Add(basket,"Moulded shell",0,Vector3.zero).GetComponent<MeshFilter>();
+            IndexFit.Add(basket,"Clamp",3,Vector3.zero);
+            var box=shell.gameObject.AddComponent<BoxCollider>();
+            box.center=new(0,0,-.155f);
+            box.size=new(.303f,.19f,.206f);
+            var lamp=new GameObject("Rear lens").transform;
+            lamp.SetParent(Part("backrest").transform,false);
+            lamp.localPosition=new(0,.73f,.51f);
+            rearLamp=lamp.gameObject.AddComponent<Light>();
+            rearLamp.type=LightType.Point;
+            rearLamp.range=.48f;
+            rearLamp.shadows=LightShadows.None;
+            ApplyFinish();
+        }
+        internal void ApplyFinish(){
+            var options=IndexFit.Cycle;
+            shell.sharedMesh=IndexFit.Model(options[0]%3);
+            IndexFit.Tint(shell.GetComponent<Renderer>(),IndexFit.Paint[new[]{3,1,2,4,5,1,6}[options[0]]]);
+            foreach(var b in beads)b.node.gameObject.SetActive(options[5]==0);
+            UpdateBeads(0,0);
+            foreach(var f in Part("backrest").GetComponentsInChildren<MeshFilter>()){
+                if(!f.sharedMesh.name.StartsWith("ValleyMesh-5519-"))continue;
+                var lens=f.GetComponent<Renderer>();
+                var block=new MaterialPropertyBlock();
+                lens.GetPropertyBlock(block);
+                block.SetColor("_EmissionColor",options[3]==0?Color.black:options[3]==1?Color.red*2:new Color(2,.5f,0));
+                lens.SetPropertyBlock(block);
+            }
+            rearLamp.enabled=options[3]!=0;
+            rearLamp.color=options[3]==1?Color.red:new Color(1,.35f,.02f);
+            rearLamp.intensity=1.6f;
+            void PaintPart(string key,int category){
+                var part=Part(key);
+                int choice=options[category];
+                foreach(var f in part.GetComponentsInChildren<MeshFilter>()){
+                    if(f.GetComponentInParent<ValleyBicyclePart>()!=part)continue;
+                    if(!stock.TryGetValue(f,out var original)){
+                        if(choice==0)continue;
+                        stock[f]=original=f.sharedMesh.colors;
+                    }
+                    var colors=(Color[])original.Clone();
+                    var points=category==2?f.sharedMesh.vertices:null;
+                    for(int i=0;i<colors.Length&&choice>0;i++){
+                        var c=colors[i];
+                        if(category==2&&Mathf.Sqrt(points[i].y*points[i].y+points[i].z*points[i].z)<.183f)continue;
+                        if(category==6&&choice!=6&&c.maxColorComponent>.5f)continue;
+                        if(category==8&&c.maxColorComponent-Mathf.Min(c.r,c.g,c.b)<.14f)continue;
+                        if(category==4&&c.maxColorComponent<.38f)continue;
+                        colors[i]=IndexFit.Paint[choice]*(.67f+.33f*c.maxColorComponent);
+                    }
+                    f.mesh.colors=colors;
+                }
+            }
+            PaintPart("siren",1);
+            Part("siren").transform.localScale=options[1]==0?Vector3.one:options[1]%2==1?new(.86f,1.2f,1.15f):new(1.13f,.86f,.95f);
+            PaintPart("front_rim",2);PaintPart("rear_rim",2);
+            PaintPart("training_left",4);PaintPart("training_right",4);
+            PaintPart("saddle",6);PaintPart("chain_cover",7);PaintPart("frame",8);
+        }
+    }
+}

@@ -202,6 +202,15 @@ namespace ValleyCamcorder
      boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
      weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
     if(bind==data.rig||id==6)ApplyLook(mesh,id,weights);
+    // The fitted shirt narrows the deltoid inside its sleeve. Blend back to
+    // the original authored shoulder without changing the wrist corrections.
+    if(bind==data.rig&&id>=2&&id<=5){
+     var delta=source.vertices;
+     var fitted=mesh.vertices;
+     for(int v=0;v<delta.Length;v++)
+      delta[v]=(delta[v]-fitted[v])*Mathf.InverseLerp(1.082f,1.113f,delta[v].y);
+     mesh.AddBlendShapeFrame("Uncovered shoulder",100,delta,null,null);
+    }
    }
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
    for(int i=0;i<bp.Length;i++)bp[i]=Matrix4x4.Translate(-Point(bind[i].at));mesh.bindposes=bp;
@@ -335,7 +344,18 @@ namespace ValleyCamcorder
    sideHair=parts["head"].GetComponentInChildren<SkinnedMeshRenderer>(true);
    breeze=FindAnyObjectByType<ValleySummerAmbience>();priorYaw=transform.eulerAngles.y;
    BuildSideHairContactShapes();
+   Redress();
    PoseBody(0);
+  }
+  Renderer[] headwear;
+  internal void Redress(){
+   if(!root)return;
+   IndexFit.Dress(root,bones);
+   headwear=bones[2].GetComponentsInChildren<Renderer>(true);
+   foreach(var arm in FindObjectsByType<ValleyNajinViewArm>(FindObjectsInactive.Include))arm.Redress();
+  }
+  void Headwear(bool visible){
+   if(headwear!=null)foreach(var r in headwear)if(r)r.enabled=visible;
   }
   ValleySummerAmbience breeze;
   Vector3 priorVelocity,hairOrigin;
@@ -718,6 +738,7 @@ namespace ValleyCamcorder
     Bone(i,at,tail.rotation);
    }
    if(full)UpdateSideHair(sideHair,bones,transform,controller,sideHairHits,player.interactionMask,dt);
+   Headwear(full);
    parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
    if(full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
   }
@@ -732,10 +753,12 @@ namespace ValleyCamcorder
       changed|=1<<i;
       part.gameObject.SetActive(true);
      }
+   if((changed&1)!=0)Headwear(true);
    return changed;
   }
   internal void RestoreMirrorParts(int changed)
   {
+   if((changed&1)!=0)Headwear(false);
    for(int i=0;i<MirrorParts.Length;i++)
     if((changed&(1<<i))!=0)parts[MirrorParts[i]].gameObject.SetActive(false);
   }
@@ -777,12 +800,13 @@ namespace ValleyCamcorder
   Transform[] bones;List<Mesh> owned=new();int u=5,l=6;
   float twistAngle;
   internal Transform ViewElbow=>bones[l];
+  internal void Redress()=>IndexFit.Dress(transform,bones,true);
   internal static ValleyNajinViewArm Create(Transform parent,float side){
    var arm=new GameObject("Najin continuous contact arm").AddComponent<ValleyNajinViewArm>();arm.transform.SetParent(parent,false);
    arm.u=side<0?3:5;arm.l=arm.u+1;
    arm.bones=ValleyNajinAssets.Bones(arm.transform,ValleyNajinAssets.Data.rig);
    ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
-   ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);arm.gameObject.SetActive(false);return arm;
+   ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);IndexFit.Dress(arm.transform,arm.bones,true);arm.gameObject.SetActive(false);return arm;
   }
   internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active,float dt){
    // All weighted bones, including hips and neck, must follow the contact shoulder.

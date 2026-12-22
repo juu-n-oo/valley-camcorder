@@ -13,7 +13,7 @@ namespace ValleyCamcorder
         const float ViewScale=.56f, PartLifetime=30, Slot=.086f, ElevatorStep=.051f;
         const float PistolExit=.33f, RifleExit=.62f, SmgExit=.70f;
         const int Rifle=0, Pistol=1, Smg=2;
-        static readonly string[] Labels={"1 RIFLE","2 PISTOL","3 SMG"};
+        static readonly string[] Labels={"RIFLE","PISTOL","SMG"};
         static readonly int[] RifleOrder={5,0,1,2,3,4};
         static readonly float[] FeedTime={.105f,.115f,.081f}, StartTime={.132f,.147f,.119f};
         static readonly float[] BoosterPitch={.97f,1,1.08f};
@@ -84,7 +84,7 @@ namespace ValleyCamcorder
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
         public int Selected => flagSelected?5:selected+1;
-        public string Label => flagSelected?"5 FLAG CASE":Labels[selected];
+        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(flagSelected?"FLAG CASE":Labels[selected]);
         public string AmmoKind=>flagSelected?"rocket":Current.model.ammoKind;
         public int Ammo => flagSelected?flagCase.Ammo:Current.loaded.Count;
         public int Capacity => flagSelected?1:Current.model.capacity;

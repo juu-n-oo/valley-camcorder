@@ -17,7 +17,7 @@ Shader "Hidden/Valley/Tape Signal"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             float4 _ValleyTapeSignal;
-            float _ValleyBlastExposure;
+            float _ValleyBlastExposure, _IndexGain;
             #include "ValleySunlight.hlsl"
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             float4 _ValleySunDirection;
@@ -102,7 +102,7 @@ Shader "Hidden/Valley/Tape Signal"
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=SRGBToLinear(c);
                 #endif
-                return float4(c,1);
+                return float4(saturate(c*(1+_IndexGain)),1);
             }
             ENDHLSL
         }

@@ -29,7 +29,7 @@ namespace ValleyCamcorder
 
     internal static class TapeOsd
     {
-        internal static readonly string[] Korean={"DotumChe","돋움체","GulimChe","Gulim","Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"};
+        internal static readonly string[] Korean={"BatangChe","바탕체","DotumChe","돋움체","GulimChe","Gulim","Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"};
         static Font latin,hangul;
         static GUIStyle run;
         internal static void Jitter(){
@@ -66,6 +66,8 @@ namespace ValleyCamcorder
             }
             if(Event.current.type!=EventType.Repaint)return;
             if(!hangul)hangul=Font.CreateDynamicFontFromOSFont(Korean,16);
+            if(hangul.material.mainTexture)
+                hangul.material.mainTexture.filterMode=Screen.height<900?FilterMode.Bilinear:FilterMode.Point;
             run??=new GUIStyle{alignment=TextAnchor.MiddleCenter,wordWrap=false};
             run.normal.textColor=style.normal.textColor;
             var lines=value.Split('\n');

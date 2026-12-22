@@ -6,7 +6,7 @@ using UnityEngine;
 namespace ValleyCamcorder
 {
     // A physical four-contact child bicycle; the small rear contacts are training wheels.
-    public sealed class ValleyBicycle : MonoBehaviour
+    public sealed partial class ValleyBicycle : MonoBehaviour
     {
         public ValleyManifest.Bicycle recipe;
         public ValleyBicyclePart[] parts;
@@ -172,6 +172,7 @@ namespace ValleyCamcorder
                     mesh.colors=colors;
                 }
             }
+            MountBasket();
             domeRenderers=byKey["dome"].GetComponentsInChildren<Renderer>();
             visualRider=gameObject.AddComponent<ValleyBicycleRider>();visualRider.Bind(this);
         }
@@ -426,6 +427,7 @@ namespace ValleyCamcorder
         }
         void UpdateBeads(float dt,float omega)
         {
+            if(IndexFit.Cycle[5]!=0)return;
             foreach(var b in beads)
             {
                 var a=b.angle+WheelAngle*Mathf.Deg2Rad;

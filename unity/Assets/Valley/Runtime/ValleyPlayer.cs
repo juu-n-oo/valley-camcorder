@@ -157,10 +157,34 @@ namespace ValleyCamcorder
                 inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),carryStyle=Input.GetKeyDown(KeyCode.X),
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
                 aim=locked && Input.GetMouseButtonDown(1),
-                slot=Pressed(KeyCode.Alpha1,KeyCode.Keypad1) ? 1 : Pressed(KeyCode.Alpha2,KeyCode.Keypad2) ? 2 :
-                    Pressed(KeyCode.Alpha3,KeyCode.Keypad3) ? 3 : Pressed(KeyCode.Alpha5,KeyCode.Keypad5) ? 5 : 0
+                slot=GadgetInput()
             };
+            controls.look*=mouseGain;
+            if(controls.slot==4){
+                controls.slot=0;
+                if(!Bicycle&&!Swimming&&!held){
+                    SetDrawn(false,false);
+                    bareHands=true;
+                }
+            }else if(controls.slot>0||controls.hand||Bicycle)bareHands=false;
+            if(bareHands&&controls.trigger&&!held&&!toyDrawn){
+                controls.melee=true;
+                controls.trigger=controls.triggerHeld=false;
+            }
             GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);
+        }
+
+        internal readonly int[] gadgets={1,2,3,4,5};
+        internal float mouseGain=1;
+        bool bareHands;
+        int GadgetInput(){
+            for(int i=0;i<5;i++)
+                if(Pressed(KeyCode.Alpha1+i,KeyCode.Keypad1+i))return gadgets[i];
+            float scroll=Input.mouseScrollDelta.y;
+            if(scroll==0)return 0;
+            int index=System.Array.IndexOf(gadgets,bareHands?4:Equipment.Selected);
+            do index=(index+(scroll>0?4:1))%5;while(Bicycle&&gadgets[index]==4);
+            return gadgets[index];
         }
 
         // Retain only the preceding active frame. No per-frame string formatting

@@ -501,6 +501,15 @@ namespace ValleyCamcorder
                 }
                 return;
             }
+            if(!player.PlaybackStarted){
+                var back=new Rect(Screen.width-182*scale,Screen.height-61*scale,164*scale,44*scale);
+                Panel(back,ValleyOsd.Blue,Color.white);
+                Print(back,caption,21*scale,Color.white,"뒤로 가기");
+                if(GUI.Button(back,GUIContent.none,GUIStyle.none)){
+                    RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();
+                    player.view.enabled=true;selected=null;Enter(Stage.Inactive);return;
+                }
+            }
             bool counting=stage==Stage.Countdown;
             float w=Mathf.Min(Screen.width-12,scale*(counting?490:340)),h=scale*(counting?104:46);
             var box=new Rect((Screen.width-w)*.5f,Screen.height-h-16*scale,w,h);

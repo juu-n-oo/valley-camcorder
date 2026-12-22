@@ -12,6 +12,7 @@ namespace ValleyCamcorder
                 return;
             var viewport=camera.rect;
             Shader.SetGlobalVector("_ValleyTapeSignal",new Vector4(tape.player.TapeTime,viewport.width,viewport.height,Time.unscaledTime));
+            Shader.SetGlobalFloat("_IndexGain",tape.brightness-1);
             Shader.SetGlobalFloat("_ValleyBlastExposure",tape.player.BlastExposure);
             ValleySunlight.Prepare(camera,tape);
             requirements|=ScriptableRenderPassInput.Depth;
