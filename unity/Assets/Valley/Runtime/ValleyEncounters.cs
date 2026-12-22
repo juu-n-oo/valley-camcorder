@@ -831,11 +831,55 @@ namespace ValleyCamcorder
                 Vector3.ProjectOnPlane(target-at,Vector3.up).normalized*1.75f;
             return true;
         }
-        bool CanSee(Vector3 target){
-            var origin=body.position+Vector3.up*1.24f;
-            return !Physics.Linecast(origin,target,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                ||hit.collider.GetComponentInParent<ValleyPlayer>()==guide
-                ||guide.Bicycle&&hit.collider.GetComponentInParent<ValleyBicycle>()==guide.Bicycle;
+        readonly RaycastHit[] sightHits=new RaycastHit[24];
+        bool windowBetween;
+        float exposedHeight;
+        Vector3 VisibleTarget=>guide.GameCentre+Vector3.up*exposedHeight;
+
+        // Keep the fast single-hit path for open terrain. Only vision can
+        // cross a pane. The projectile still has to strike and break it.
+        bool SightLine(Vector3 origin,Vector3 target,out bool glass)
+        {
+            glass=false;
+            if(!Physics.Linecast(origin,target,out var first,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                return true;
+            if(IsPlayer(first.collider))return true;
+            if(!IsPane(first.collider))return false;
+
+            Vector3 ray=target-origin;
+            int n=Physics.RaycastNonAlloc(origin,ray,sightHits,ray.magnitude,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(n==sightHits.Length)return false;
+            float obstacle=float.PositiveInfinity,playerDistance=ray.magnitude;
+            for(int i=0;i<n;i++)
+            {
+                var hit=sightHits[i];
+                if(IsPlayer(hit.collider))playerDistance=Mathf.Min(playerDistance,hit.distance);
+                else if(!IsPane(hit.collider))obstacle=Mathf.Min(obstacle,hit.distance);
+            }
+            glass=true;
+            return obstacle>playerDistance;
+        }
+
+        bool IsPlayer(Collider c)=>c.GetComponentInParent<ValleyPlayer>()==guide||
+            guide.Bicycle&&c.GetComponentInParent<ValleyBicycle>()==guide.Bicycle;
+
+        static bool IsPane(Collider c)
+        {
+            var pane=c.GetComponentInParent<ValleyFixture>();
+            return pane&&pane.kind=="glass"&&!pane.Broken;
+        }
+
+        bool CanSee(Vector3 target)
+        {
+            var eye=body.position+Vector3.up*1.24f;
+            exposedHeight=0;
+            if(SightLine(eye,target,out windowBetween))return true;
+            // A sill can conceal the waist but leave the chest in view.
+            float rise=guide.Bicycle?.24f:Mathf.Min(.46f,Mathf.Max(0,target.y-guide.transform.position.y)*.58f);
+            if(!SightLine(eye,target+Vector3.up*rise,out windowBetween))return false;
+            exposedHeight=rise;
+            return true;
         }
 
         static readonly float[] EscapeAngles={0,38,-38,75,-75,112,-112,150,-150,180};
@@ -1040,6 +1084,7 @@ namespace ValleyCamcorder
             var delta=visitor.position-at;
             bool tracking=memory>0||overwatch;
             float sight=arena?(tracking?60:30):(tracking?115:85);
+            exposedHeight=0;windowBetween=false;
             bool visible=delta.sqrMagnitude<sight*sight&&
                 (!patrolBike||Vector3.Dot(Vector3.ProjectOnPlane(patrolBike.Forward,Vector3.up),delta)>=0)&&CanSee(guide.GameCentre);
             if(overwatch&&DistanceXZ(at,perch)<1.6f&&!visible)ClearPane();
@@ -1103,12 +1148,12 @@ namespace ValleyCamcorder
                 tagged=false;tagPhase=0;cooldown=Mathf.Max(.65f,cooldown);
                 State=memory>0?MatchState.Chase:MatchState.Search;
             }
-            else if(tagPhase>0||visible&&delta.magnitude<1.55f&&cooldown<=0){
+            else if(tagPhase>0||visible&&!windowBetween&&delta.magnitude<1.55f&&cooldown<=0){
                 if(tagPhase==0)strikeStyle=UnityEngine.Random.Range(0,3);
                 State=MatchState.Tag;
                 tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
                 if(tagPhase>=.54f&&!tagged){
-                    if(visible&&delta.magnitude<1.8f){
+                    if(visible&&!windowBetween&&delta.magnitude<1.8f){
                         if(strikeStyle==1)guide.RunOver(this,at,3.4f);
                         else guide.TakeToyHit(strikeStyle==0?14:22,this);
                     }
@@ -1268,7 +1313,7 @@ namespace ValleyCamcorder
             if(matchProp.gameObject.activeSelf!=(ready&&!useCase))matchProp.gameObject.SetActive(ready&&!useCase);
             if(!ready)return;
             alert=Mathf.MoveTowards(alert,State==MatchState.Attack?1:0,dt*4);
-            var target=tankTarget&&tankTarget.gameObject.activeInHierarchy?aimPoint:guide.GameCentre;
+            var target=tankTarget&&tankTarget.gameObject.activeInHierarchy?aimPoint:VisibleTarget;
             // Counter-rotate the head while the Blender stride loads the trunk.
             var drive=ValleyGait.Drive(gait/25);
             stridePressure=Mathf.MoveTowards(stridePressure,Mathf.InverseLerp(.1f,3.1f,patrolVelocity.magnitude),dt*5);

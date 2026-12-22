@@ -153,7 +153,7 @@ namespace ValleyCamcorder
             drawRide=Mathf.MoveTowards(drawRide,bike.Ready&&!bike.Dismounting&&(mountedAim||service)?1:0,dt*3.6f);
             if(drawRide<=0||!matchProp)return;
             matchProp.gameObject.SetActive(true);
-            var target=guide.GameCentre;
+            var target=VisibleTarget;
             var ray=Vector3.RotateTowards(bike.Forward,(target-joints[6].position).normalized,Mathf.PI*.5f,0);
             var up=body.up;
             var forward=Vector3.Slerp(body.forward,ray,service?.22f:drawRide);
