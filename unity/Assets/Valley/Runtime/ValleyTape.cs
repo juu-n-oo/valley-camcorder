@@ -21,6 +21,8 @@ namespace ValleyCamcorder
                 AudioListener.volume=Mathf.Clamp01(PlayerPrefs.GetFloat("Zuly.Volume",1));
                 player.mouseGain=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Look",1),.25f,2.5f);
                 brightness=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Gain",1),.55f,1.55f);
+                fullScreen=PlayerPrefs.GetInt("Zuly.Fullscreen",Screen.fullScreen?1:0)!=0;
+                if(PlayerPrefs.HasKey("Zuly.Fullscreen"))ApplyWindow();
                 graphicsPreset=Mathf.Clamp(PlayerPrefs.GetInt("Zuly.Graphics",2),0,3);
             }
             ApplyGraphicsPreset();
@@ -30,14 +32,14 @@ namespace ValleyCamcorder
         GUIStyle text,title,button,boundaryText,boundaryNumber,dialogue;
         Font tapeFont,koreanFont;
         UniversalRenderPipelineAsset pipeline;
-        float baseScale,baseShadowDistance,measured,recovery;
+        float baseScale,baseShadowDistance;
         int graphicsPreset=2;
-        int slowFrames,frames,scaleLevel;
+
         static readonly string[] GraphicsLabels={"LOW","MEDIUM","HIGH","ULTRA"};
-        static readonly float[] PresetResolution={.67f,.84f,1,1};
+        static readonly float[] PresetResolution={.64f,.82f,1,1.15f};
         static readonly float[] PresetShadows={.46f,.68f,.87f,1};
         static readonly float[] PresetForest={.69f,.84f,1,1.27f};
-        static readonly float[] ScaleLevels={1,.89f,.78f,.68f,.58f};
+
         readonly Color navy=ValleyOsd.Blue;
         readonly Color paper=new(.99f,.99f,.88f,1);
         static Texture2D marbleIcon;
@@ -50,66 +52,26 @@ namespace ValleyCamcorder
             view.rect=aspect>tape ? new Rect((1-tape/aspect)*.5f,0,tape/aspect,1) :
                 new Rect(0,(1-aspect/tape)*.5f,1,aspect/tape);
             if (exterior) exterior.SetActive(!player.InRange);
-            if(player.Paused&&page==Page.Options){
-                var rect=view.pixelRect;
-                var pos=new Vector2((Input.mousePosition.x-rect.x)*960/rect.width,
-                    (rect.yMax-Input.mousePosition.y)*720/rect.height);
-                AdjustOptions(pos,Input.GetMouseButtonDown(0),Input.GetMouseButton(0));
-            }
-            SampleRenderTime();
-        }
-
-        void SampleRenderTime()
-        {
-            if(Application.isBatchMode || !player.PlaybackStarted || player.Paused) return;
-            if(!pipeline)ApplyGraphicsPreset();
-            var wall=Time.unscaledDeltaTime;
-            if(wall<=0) return;
-            measured+=Mathf.Min(wall,.15f);
-            frames++;
-            if(wall>.026f) slowFrames++;
-            if(measured<1.5f || frames<5) return;
-            var before=scaleLevel;
-            var slower=slowFrames/(float)frames;
-            if(slower>.35f)
-            {
-                scaleLevel=Mathf.Min(ScaleLevels.Length-1,scaleLevel+1);
-                recovery=0;
-            }
-            else if(slower<.09f && measured/frames<.021f)
-            {
-                recovery+=measured;
-                if(recovery>=6)
-                {
-                    scaleLevel=Mathf.Max(0,scaleLevel-1);
-                    recovery=0;
-                }
-            }
-            else recovery=0;
-            if(before!=scaleLevel) ApplyGraphicsPreset();
-            frames=slowFrames=0;
-            measured=0;
+            if(pipeline!=GraphicsSettings.currentRenderPipeline)ApplyGraphicsPreset();
         }
 
         internal void SelectGraphicsPreset(int preset)
         {
-            graphicsPreset=preset;
-            scaleLevel=slowFrames=frames=0;
-            measured=recovery=0;
+            graphicsPreset=Mathf.Clamp(preset,0,3);
             ApplyGraphicsPreset();
         }
 
         void ApplyGraphicsPreset()
         {
-            if(!pipeline)
+            if(pipeline!=GraphicsSettings.currentRenderPipeline||!pipeline)
             {
+                if(pipeline){pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;}
                 pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
                 if(!pipeline) return;
                 baseScale=pipeline.renderScale;
                 baseShadowDistance=pipeline.shadowDistance;
             }
-            int dynamicLevel=graphicsPreset==3?0:scaleLevel;
-            pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[graphicsPreset]*ScaleLevels[dynamicLevel],.50f,2);
+            pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[graphicsPreset],.50f,2);
             pipeline.shadowDistance=baseShadowDistance*PresetShadows[graphicsPreset];
             ValleyForest.DetailFactor=PresetForest[graphicsPreset];
         }
@@ -121,8 +83,7 @@ namespace ValleyCamcorder
             ValleyForest.DetailFactor=1;
             if(koreanFont)Destroy(koreanFont);
             pipeline=null;
-            frames=slowFrames=scaleLevel=0;
-            measured=recovery=0;
+
         }
 
         GUIStyle deathCaption;

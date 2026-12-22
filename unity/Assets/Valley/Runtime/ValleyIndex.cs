@@ -138,6 +138,12 @@ namespace ValleyCamcorder
                     }
                     break;
                 case Page.Options:
+                    var e=Event.current;
+                    if(e.button==0&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag||e.type==EventType.MouseUp)){
+                        bool captured=draggingOption>=0;
+                        AdjustOptions(e.mousePosition,e.type==EventType.MouseDown,e.type!=EventType.MouseUp);
+                        if(captured||draggingOption>=0)e.Use();
+                    }
                     Slider(0,"VOLUME",AudioListener.volume,0,1);
                     Slider(1,"BRIGHTNESS",brightness,.55f,1.55f);
                     Slider(2,"MOUSE SPEED",player.mouseGain,.25f,2.5f);
@@ -146,7 +152,7 @@ namespace ValleyCamcorder
                     }
                     if(pipeline)Caption(new Rect(160,482,640,36),
                         $"RENDER {pipeline.renderScale:P0}   SHADOWS {pipeline.shadowDistance:0} M",20,paper);
-                    if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED"))fullScreen=!fullScreen;
+                    if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED")){fullScreen=!fullScreen;ApplyWindow();SaveOptions();}
                     break;
                 case Page.Credits:
                     Caption(new Rect(120,225,720,80),"ZULY 00",64,paper);
@@ -183,12 +189,17 @@ namespace ValleyCamcorder
             }
             volumePreview.Play();
         }
+        void ApplyWindow(){
+            if(!Application.isEditor&&!reviewOptions)
+                Screen.fullScreenMode=fullScreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;
+        }
         void SaveOptions(){
             draggingOption=-1;
             if(reviewOptions)return;
             PlayerPrefs.SetFloat("Zuly.Volume",AudioListener.volume);
             PlayerPrefs.SetFloat("Zuly.Gain",brightness);
             PlayerPrefs.SetFloat("Zuly.Look",player.mouseGain);
+            PlayerPrefs.SetInt("Zuly.Fullscreen",fullScreen?1:0);
             PlayerPrefs.SetInt("Zuly.Graphics",graphicsPreset);
             PlayerPrefs.Save();
         }
@@ -213,6 +224,11 @@ namespace ValleyCamcorder
             float y=174+n*59;
             Caption(new Rect(150,y,200,47),label,28,paper);
             float f=Mathf.InverseLerp(min,max,value);
+            bool less=Choice(new Rect(310,y,45,47),"-");
+            if(less||Choice(new Rect(810,y,45,47),"+")){
+                float next=Mathf.Clamp(value+(less?-.05f:.05f),min,max);
+                AdjustOptions(new Vector2(365+300*Mathf.InverseLerp(min,max,next),y+20),true,false);
+            }
             for(int i=0;i<30;i++)Fill(new Rect(365+10*i,y+9,8,28),i<f*30?cursor:new Color(0,.09f,.38f));
             Caption(new Rect(680,y,130,47),Mathf.RoundToInt(value*100)+"%",26,paper);
         }

@@ -65,14 +65,13 @@ namespace ValleyCamcorder
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
         bool used, toyDrawn=true, nearSupply, drawAfterPlacement, releaseUse,wasWet,throwLauncher;
-        bool fullscreenPlayback, hadCursor;
+        bool hadCursor;
         float placeCheck, flashUntil;
         string interactionNotice="";
         float noticeUntil;
         static readonly float[] StandRadii={.81f,1.14f,1.49f,1.91f};
         static readonly Vector2[] PlacementOffsets={new(0,0),new(0,.38f),new(.65f,0),new(-.65f,0),
             new(.94f,.30f),new(-.94f,.30f)};
-        FullScreenMode previousWindowMode;
         int pendingSlot;
         ValleyCharacterDemo characterDemo;
         internal ValleyStrategicView StrategicView {get;private set;}
@@ -161,7 +160,6 @@ namespace ValleyCamcorder
                 aim=locked && Input.GetMouseButtonDown(1),
                 slot=GadgetInput()
             };
-            controls.look*=mouseGain;
             if(controls.slot==4){
                 controls.slot=0;
                 if(!Bicycle&&!Swimming&&!held){
@@ -227,9 +225,7 @@ namespace ValleyCamcorder
         {
             if(!Paused || Equipment==null) return;
             PlaybackStarted=true;
-            previousWindowMode=Screen.fullScreenMode;
-            fullscreenPlayback=fullscreen && !Application.isEditor;
-            if(fullscreenPlayback) Screen.fullScreenMode=FullScreenMode.FullScreenWindow;
+            if(!Application.isEditor)Screen.fullScreenMode=fullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;
             Pause(false);
             Cursor.lockState=CursorLockMode.Locked;
             Cursor.visible=false;
@@ -246,8 +242,6 @@ namespace ValleyCamcorder
             hadCursor=false;
             Cursor.lockState=CursorLockMode.None;
             Cursor.visible=true;
-            if(fullscreenPlayback) Screen.fullScreenMode=previousWindowMode;
-            fullscreenPlayback=false;
             moveVelocity=Vector3.zero;
             Resupply?.Cancel();
             if(gesture==Gesture.Use && task)
@@ -322,6 +316,7 @@ namespace ValleyCamcorder
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
+            input.look*=mouseGain;
             if(StepBicycle(dt,input)) return;
             if(held&&held.Broken){held=task=null;gesture=Gesture.Idle;}
             StepStrike(dt,input.melee);
