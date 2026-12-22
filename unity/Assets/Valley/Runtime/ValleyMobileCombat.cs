@@ -84,7 +84,8 @@ namespace ValleyCamcorder
             float best=float.PositiveInfinity;
             var ahead=transform.position+Vector3.ClampMagnitude(moveVelocity,6)*6;
             foreach(var bay in bays){
-                if(bay.site==excluded||AvailableCycles(baseLabels[bay.site])<=1||
+                if(bay.site==excluded||AvailableCycles(baseLabels[bay.site])==0||
+                    StrategicView&&StrategicView.RunningSession&&!StrategicView.CanSpawn(baseLabels[bay.site],true)||
                     (bay.point-transform.position).sqrMagnitude<1024)continue;
                 float d=(bay.point-ahead).sqrMagnitude;
                 if(d<best){best=d;fallback=bay.site;}

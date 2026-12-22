@@ -49,7 +49,9 @@ namespace ValleyCamcorder
                 displayBike.Part("basket").GetComponentInChildren<BoxCollider>(true)&&
                 player.GetComponent<ValleyNajin>()&&player.gadgets.Length==5;
             var map=player.StrategicView;
-            pass&=!map.Choose("A",true)&&map.Choose("A",false);
+            foreach(string id in new[]{"A","B","C","D","E"})
+                pass&=!map.Choose(id,true)&&!map.Choose(id,false)&&!map.Select(id);
+            pass&=map.Choose("NE HQ",false)&&map.Choose("SW HQ",false);
             SetupFromMap(false);
             yield return null;
             Back();
@@ -79,18 +81,31 @@ namespace ValleyCamcorder
             SaveIndexFrame(folder,"Arrival",null);
             Debug.Log($"DEPLOY setup={pass} launched={launched} chase={chase} bike={player.Bicycle} SW={player.AvailableCycles("SW HQ")} NE={player.AvailableCycles("NE HQ")}");
             pass&=launched&&chase&&!map.Active&&player.Bicycle&&!player.GetComponent<ValleyYunmi>().ThirdPerson&&player.AvailableCycles(hq)==4;
-            var reserve=player.AvailableCycles("NE HQ");
-            var testSite=player.ReservePoint("NE HQ");
-            var testBike=player.IssueCycle("NE HQ",testSite,Vector3.forward,true);
+            pass&=map.Home==hq&&map.CanSpawn(hq)&&!map.CanSpawn(map.EnemyHome)&&map.CanSpawn(map.EnemyHome,true);
+            var point=map.Score("A");
+            pass&=!map.CanSpawn("A");
+            point.Step(true,false,1);pass&=map.CanSpawn("A");
+            point.Step(false,true,1);pass&=!map.CanSpawn("A");
+            point.Step(false,true,1);pass&=!map.CanSpawn("A")&&map.CanSpawn("A",true);
+            var reserve=player.AvailableCycles(map.EnemyHome);
+            var testSite=player.ReservePoint(map.EnemyHome);
+            var testBike=player.IssueCycle(map.EnemyHome,testSite,Vector3.forward,true);
             if(testBike){
                 testBike.Part("frame").Hit(9999,testSite,Vector3.right);
                 player.FleetTick(.01f);
                 player.FleetTick(59);
-                pass&=player.AvailableCycles("NE HQ")==reserve-1;
+                pass&=player.AvailableCycles(map.EnemyHome)==reserve-1;
                 player.FleetTick(1);
-                pass&=player.AvailableCycles("NE HQ")==reserve;
+                pass&=player.AvailableCycles(map.EnemyHome)==reserve;
             }else pass=false;
-            Debug.Log($"RESERVE {reserve} after 60s {player.AvailableCycles("NE HQ")} verified={pass}");
+            Debug.Log($"RESERVE {reserve} after 60s {player.AvailableCycles(map.EnemyHome)} verified={pass}");
+            map.Score("C").Step(true,false,1);
+            map.ReturnAfterDeath();map.Advance(5);
+            pass&=!map.Choose("A",false)&&!map.Choose("B",false)&&!map.Choose(map.EnemyHome,true)
+                &&!map.Choose(map.EnemyHome,false)&&map.Choose(hq,true)&&map.Choose("C",false);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Respawn",null);
             File.WriteAllText(Path.Combine(folder,"index.txt"),pass?"PASS":"FAIL");
             Application.Quit(pass?0:1);
         }

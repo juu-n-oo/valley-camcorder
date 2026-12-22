@@ -130,6 +130,20 @@ namespace ValleyCamcorder
         }
         float announcement;
         string message;
+        internal string Home {get;private set;}
+        internal string EnemyHome=>Home==null?null:Home=="NE HQ"?"SW HQ":"NE HQ";
+        internal const float ProtectedRadius=50;
+        internal bool Restricted(Vector3 at,bool hostile){
+            if(Home==null||!RunningSession)return false;
+            var delta=at-MarkerFor(hostile?Home:EnemyHome);
+            return delta.x*delta.x+delta.z*delta.z<ProtectedRadius*ProtectedRadius;
+        }
+        internal bool CanSpawn(string id,bool hostile=false){
+            if(!RunningSession||!scores.TryGetValue(id,out var score))return false;
+            if(Home==null)return !hostile&&(id=="SW HQ"||id=="NE HQ");
+            if(id.Length>1)return id==(hostile?EnemyHome:Home);
+            return score.owner==(hostile?-1:1);
+        }
         internal Occupation Score(string id)=>scores[id];
 
         void CaptureSites(float dt)
@@ -180,7 +194,10 @@ namespace ValleyCamcorder
         internal bool RunningSession {get;private set;}
         internal Camera OverviewCamera=>strategic;
         internal int AvailableSites=>sites==null?0:Array.FindAll(sites,item=>item.available).Length;
-        internal Vector3 MarkerFor(string id)=>Array.Find(sites,site=>site.label==id).marker;
+        internal Vector3 MarkerFor(string id){
+            foreach(var site in sites)if(site.label==id)return site.marker;
+            throw new ArgumentException("Unknown strategic point",nameof(id));
+        }
         internal Vector3 SelectedGround=>selected?.ground??Vector3.zero;
         internal string Phase=>stage.ToString();
 
@@ -212,6 +229,8 @@ namespace ValleyCamcorder
             if(!strategic||Active)return false;
             RefreshSites();
             if(AvailableSites==0)return false;
+            Home=null;selected=null;cycleSelected=blocked=false;
+            foreach(var site in sites)scores[site.label]=new Occupation();
             RunningSession=true;fullscreen=useFullscreen;
             player.world.Map.StrategicBounds=layout;
             EnableCamera();
@@ -325,7 +344,7 @@ namespace ValleyCamcorder
         {
             if(stage!=Stage.Selecting&&stage!=Stage.Countdown)return false;
             var candidate=Array.Find(sites,site=>site.label==id);
-            if(candidate==null||!candidate.available)return false;
+            if(candidate==null||!candidate.available||!CanSpawn(id)||cycleSelected&&id.Length==1)return false;
             selected=candidate;
             Enter(Stage.Countdown);
             return true;
@@ -343,7 +362,12 @@ namespace ValleyCamcorder
 
         internal void Advance(float dt)
         {
-            if(!Active){CaptureSites(dt);return;}
+            if(!Active){
+                CaptureSites(dt);
+                if(RunningSession&&!player.Paused)
+                    foreach(var n in player.rivals)if(n)n.CheckHQ(this,Time.deltaTime);
+                return;
+            }
             elapsed+=dt;
             switch(stage)
             {
@@ -407,8 +431,10 @@ namespace ValleyCamcorder
 
         void FinishDescent()
         {
+            if(!CanSpawn(selected.label)){selected=null;cycleSelected=false;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
+            Home??=selected.label;
             var point=cycleSelected?launch:selected.ground;
             float yaw=eyeRotation.eulerAngles.y;
             if(player.Health<=0)player.RespawnAt(point,yaw,0);
@@ -435,7 +461,7 @@ namespace ValleyCamcorder
         ValleyTape Menu=>player.view.GetComponent<ValleyTape>();
 
         internal bool Choose(string id,bool cycle){
-            if(stage!=Stage.Selecting||cycle&&player.AvailableCycles(id)==0)return false;
+            if(stage!=Stage.Selecting||!CanSpawn(id)||cycle&&player.AvailableCycles(id)==0)return false;
             var site=Array.Find(sites,x=>x.label==id&&x.available);
             if(site==null)return false;
             blocked=false;selected=site;
@@ -561,6 +587,14 @@ namespace ValleyCamcorder
             }
             float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);
             var camera=play?player.view:strategic;
+            if(play)foreach(var n in player.rivals){
+                if(!n||!n.HQWarning.Active)continue;
+                var p=camera.WorldToScreenPoint(n.Position+Vector3.up*2.2f);
+                if(p.z<camera.nearClipPlane||p.z>70||Physics.Linecast(camera.transform.position,n.Position+Vector3.up*2.1f,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
+                var warning=new Rect(p.x-107*scale,Screen.height-p.y,214*scale,26*scale);
+                Panel(warning,ValleyOsd.Blue,Color.white);
+                Print(warning,digits,15*scale,Color.white,"OUT OF BOUNDS  "+n.HQWarning.Seconds);
+            }
             Site nearby=null;
             foreach(var site in sites)
             {
@@ -578,18 +612,20 @@ namespace ValleyCamcorder
                 if(screen.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(screen.x,screen.y)))continue;
                 float height=(play?44:38)*scale,width=site.label.Length>1?height*2.25f:height;
                 var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-height*.5f,width,height);
-                bool focus=!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
-                var ink=focus?ValleyOsd.Blue:site.available?Color.white:Color.gray;
-                Panel(rect,focus?ValleyOsd.Yellow:ValleyOsd.Blue,ink);
+                bool allowed=site.available&&CanSpawn(site.label);
+                bool enemy=CanSpawn(site.label,true);
+                bool focus=allowed&&!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
+                var ink=focus?ValleyOsd.Blue:allowed||enemy?Color.white:Color.gray;
+                Panel(rect,focus?ValleyOsd.Yellow:allowed?ValleyOsd.Blue:enemy?new Color(.56f,.055f,.075f):ValleyOsd.Shade,ink);
                 var score=Score(site.label);
                 if(!focus&&score.balance!=0)
                 {
                     float fill=(height-4)*Mathf.Abs(score.balance);
                     var old=GUI.color;
-                    GUI.color=score.balance>0?ValleyOsd.Yellow:ValleyOsd.Cyan;
+                    GUI.color=score.balance>0?ValleyOsd.Yellow:new Color(.78f,.13f,.1f);
                     GUI.DrawTexture(new Rect(rect.x+2,rect.yMax-2-fill,width-4,fill),Texture2D.whiteTexture);
                     GUI.color=old;
-                    if(Mathf.Abs(score.balance)>.5f)ink=ValleyOsd.Shade;
+                    if(score.balance>.5f)ink=ValleyOsd.Shade;
                 }
                 Print(rect,digits,height*.6f,ink,site.label);
                 if(play)
@@ -599,7 +635,7 @@ namespace ValleyCamcorder
                     Panel(distance,ValleyOsd.Shade,ValleyOsd.Shade);
                     Print(distance,digits,15*scale,Color.white,metres+" m");
                 }
-                else if(site.available&&stage==Stage.Selecting){
+                else if(allowed&&stage==Stage.Selecting){
                     if(GUI.Button(rect,GUIContent.none,GUIStyle.none))Choose(site.label,false);
                     if(site.label.EndsWith(" HQ"))BikeButton(site,rect,scale);
                 }
@@ -615,6 +651,11 @@ namespace ValleyCamcorder
                     Print(notice,caption,20*scale,Color.white,message);
                 }
                 return;
+            }
+            if(Home!=null){
+                var legend=new Rect(14*scale,14*scale,425*scale,36*scale);
+                Panel(legend,ValleyOsd.Shade,Color.white);
+                Print(legend,digits,15*scale,Color.white,"BLUE HQ   YELLOW HELD   RED ENEMY");
             }
             if(!player.PlaybackStarted){
                 var back=new Rect(Screen.width-182*scale,Screen.height-61*scale,164*scale,44*scale);
@@ -632,7 +673,7 @@ namespace ValleyCamcorder
             Panel(box,ValleyOsd.Blue,Color.white);
             if(!counting)
             {
-                Print(box,caption,22*scale,Color.white,"SELECT A SPAWN POINT");
+                Print(box,caption,22*scale,Color.white,Home==null?"SELECT YOUR HQ":"SELECT A SPAWN POINT");
                 return;
             }
             var label=new Rect(box.x,box.y,w,h*.43f);

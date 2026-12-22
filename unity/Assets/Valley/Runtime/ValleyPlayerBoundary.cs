@@ -9,7 +9,8 @@ namespace ValleyCamcorder
         internal void TickCombatBoundary(float dt)
         {
             if(!PlaybackStarted||Paused||world==null||world.Map==null)return;
-            if(!CombatBoundary.Step(dt,world.Map.Walkable(transform.position),Health>0&&!Rewinding))return;
+            if(!CombatBoundary.Step(dt,world.Map.Walkable(transform.position)&&
+                (!StrategicView||!StrategicView.Restricted(transform.position,false)),Health>0&&!Rewinding))return;
             Damage(Health);
             if(Bicycle)Bicycle.Eject(3,"outside combat area");
         }

@@ -702,7 +702,7 @@ namespace ValleyCamcorder
 #if UNITY_EDITOR
    if(Environment.GetCommandLineArgs().Contains("--then-exchange")){
     var view=player.StrategicView;
-    if(view&&view.Select("C")){view.Advance(6);view.Advance(1);view.Advance(4);}
+    if(view&&view.Select("SW HQ")){view.Advance(6);view.Advance(1);view.Advance(4);}
     yield return TransferReview();yield break;
    }
 #endif
@@ -1228,7 +1228,7 @@ namespace ValleyCamcorder
     player.StartValley(false);
     var view=player.StrategicView;
     view.ManualClock=true;
-    if(!Require(view.Select("C"),"strategic C"))yield break;
+    if(!Require(view.Select("SW HQ"),"strategic HQ"))yield break;
     view.Advance(6);view.Advance(1);view.Advance(4);
     var flag=view.MarkerFor("C");
     player.Warp(flag,0);

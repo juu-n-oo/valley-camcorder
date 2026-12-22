@@ -118,7 +118,8 @@ namespace ValleyCamcorder
             }
         }
         internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc){
-            if(!ValleyBicycle.Template||AvailableCycles(site)==0)return null;
+            if(!ValleyBicycle.Template||AvailableCycles(site)==0||
+               StrategicView&&StrategicView.RunningSession&&!StrategicView.CanSpawn(site,npc))return null;
             var bike=Instantiate(ValleyBicycle.Template,point+Vector3.up*.025f,Quaternion.LookRotation(-direction));
             bike.name=site+(npc?" patrol":" player")+" bicycle";
             bike.gameObject.SetActive(true);
@@ -178,19 +179,20 @@ namespace ValleyCamcorder
         }
         internal bool FindRival(int slot,out Vector3 at,out int origin){
             at=default;origin=-1;
-            int best=3;slot=InterceptBase(slot);
+            bool teams=StrategicView&&StrategicView.RunningSession;
+            int best=teams?rivals.Length+1:3;slot=InterceptBase(slot);
             for(int k=0;k<bases.Count;k++){
                 int candidate=(slot+k)%bases.Count;
-                if(candidate==excluded)continue;
+                if(teams ? !StrategicView.CanSpawn(baseLabels[candidate],true) : candidate==excluded)continue;
                 int count=0;
                 foreach(var n in rivals)if(n&&!n.Fallen&&n.originBase==candidate)count++;
-                if(count>=best||count>=2)continue;
+                if(count>=best||!teams&&count>=2)continue;
                 int start=Random.Range(0,stations.Count);
                 for(int j=0;j<stations.Count;j++){
                     int t=(start+j)%stations.Count;
                     if(postBase[t]!=candidate)continue;
                     var p=stations[t];
-                    if((p-transform.position).sqrMagnitude<32*32)continue;
+                    if(teams&&StrategicView.Restricted(p,true)||(p-transform.position).sqrMagnitude<32*32)continue;
                     bool near=false;
                     foreach(var n in rivals)if(n&&!n.Fallen&&(n.Position-p).sqrMagnitude<9){near=true;break;}
                     if(near||Physics.CheckCapsule(p+Vector3.up*.43f,p+Vector3.up*1.7f,.38f,
@@ -207,7 +209,7 @@ namespace ValleyCamcorder
             foreach(var bay in bays){
                 if(bay.site!=origin)continue;
                 string site=baseLabels[origin];
-                if(AvailableCycles(site)<=1||Physics.CheckSphere(bay.point+Vector3.up*.68f,.57f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(AvailableCycles(site)==0||Physics.CheckSphere(bay.point+Vector3.up*.68f,.57f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 foreach(int sign in new[]{1,-1}){
                     var side=bay.point+Vector3.right*sign*.92f;
                     if(!Physics.Raycast(side+Vector3.up,Vector3.down,out var h,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
@@ -465,6 +467,13 @@ namespace ValleyCamcorder
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
             memory=0;lastSeen=site;dispatchClock=0;
+        }
+        internal readonly ValleyCombatBoundary HQWarning=new();
+        internal void CheckHQ(ValleyStrategicView map,float dt){
+            if(!HQWarning.Step(dt,!map.Restricted(Position,true),Health>0))return;
+            healthExact=0;
+            passengerCar=null;entryDoor=null;
+            if(!Fallen)Fall(Position+Vector3.up,Vector3.down);
         }
         internal int originBase=-1;
         internal void StartCycling(ValleyBicycle bike,Vector3 at){

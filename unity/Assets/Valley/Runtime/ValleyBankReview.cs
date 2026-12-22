@@ -58,6 +58,48 @@ namespace ValleyCamcorder
             cam=view.OverviewCamera;
             Debug.Log("Available sites "+view.AvailableSites);
             if(view.AvailableSites!=7)throw new Exception("Missing spawn site");
+            if(Environment.GetCommandLineArgs().Contains("--teams")){
+                void Verify(bool test,string key){
+                    Debug.Log($"TEAM {key} {test}");
+                    if(!test)throw new Exception(key);
+                }
+                Verify(!view.Select("A")&&!view.Choose("E",true),"initial lock");
+                Verify(view.Choose("SW HQ",false)&&view.Deploy(),"home");
+                view.Advance(6);view.Advance(1);view.Advance(4);
+                player.enabled=false;
+                var own=view.MarkerFor("SW HQ");
+                var foe=view.MarkerFor("NE HQ");
+                Verify(view.Home=="SW HQ"&&!view.CanSpawn("NE HQ")&&view.CanSpawn("NE HQ",true),"sides");
+                Verify(!player.IssueCycle("NE HQ",foe,Vector3.right,false)&&!player.IssueCycle("SW HQ",own,Vector3.right,true),"vehicle lock");
+                for(int i=0;i<10;i++){
+                    Verify(player.FindRival(i,out var at,out int origin)&&origin==player.bases.Count-1,"enemy HQ origin");
+                }
+                var enemy=player.Facilities.CreateAnimationDemo();
+                enemy.BeginPatrol(own,false,player.transform,1);
+                enemy.ArmForMatch();enemy.enabled=false;
+                enemy.CheckHQ(view,9.6f);
+                Verify(enemy.Health>0&&enemy.HQWarning.Seconds==1,"NPC countdown");
+                enemy.CheckHQ(view,.41f);
+                Verify(enemy.Health==0&&enemy.Fallen,"NPC timeout");
+                Destroy(enemy.gameObject);
+                player.Warp(view.MarkerFor("C"),0);view.Advance(16);
+                Verify(view.CanSpawn("C")&&!view.CanSpawn("C",true),"player captures C");
+                player.Warp(foe,0);player.TickCombatBoundary(.1f);
+                Verify(player.CombatBoundary.Seconds==10,"boundary");
+                player.Warp(own,0);player.TickCombatBoundary(.1f);
+                Verify(!player.CombatBoundary.Active,"return");
+                player.Warp(foe,0);player.TickCombatBoundary(9.9f);
+                Verify(player.Health>0&&player.CombatBoundary.Seconds==1,"player countdown");
+                player.TickCombatBoundary(.11f);
+                Verify(player.Health==0,"player timeout");
+                view.Score("D").Step(false,true,1);
+                view.ReturnAfterDeath();view.Advance(5);
+                Verify(!view.Select("D")&&!view.Select("NE HQ")&&!view.Choose("E",false)&&view.Choose("C",false),"respawn lock");
+                Verify(view.Deploy(),"C deploy");
+                view.Advance(6);view.Advance(1);view.Advance(4);
+                Verify(player.Health>0&&!view.Active&&Vector3.Distance(player.transform.position,view.SelectedGround)<.12f,"C landing");
+                if(!Environment.GetCommandLineArgs().Contains("--heritage"))yield break;
+            }
             var north=cam.transform.up;
             Snap(0,cam.transform.position+cam.transform.forward*500,-cam.transform.forward*500-north*.02f,cam.fieldOfView);
             view.enabled=false;
@@ -82,6 +124,45 @@ namespace ValleyCamcorder
             }
             File.WriteAllLines(Path.Combine(folder,"sites.txt"),lines);
             var study=buildings.Find("Amseojae").position;
+            if(Environment.GetCommandLineArgs().Contains("--heritage")){
+                var report=new System.Collections.Generic.List<string>();
+                foreach(var f in buildings.GetComponentsInChildren<MeshFilter>()){
+                    if(!f.sharedMesh||!f.sharedMesh.isReadable||!f.TryGetComponent<Renderer>(out var r0)||!r0.enabled||
+                       !r0.bounds.Intersects(new Bounds(new Vector3(-73,4,-175),new Vector3(85,9,76))))continue;
+                    int count=0;float peak=-100;Vector3 worst=default;
+                    var verts=f.sharedMesh.vertices;
+                    var tri=f.sharedMesh.triangles;
+                    for(int j=0;j<tri.Length;j+=3){
+                        var x=f.transform.TransformPoint(verts[tri[j]]);
+                        var y=f.transform.TransformPoint(verts[tri[j+1]]);
+                        var z=f.transform.TransformPoint(verts[tri[j+2]]);
+                        var p=(x+y+z)/3;
+                        if(p.x< -111||p.x> -39||p.z< -212||p.z> -141||Vector3.Cross(y-x,z-x).y<.06f||
+                           !ground.Sample(p,out float floor)||p.y-floor>1.2f)continue;
+                        count++;
+                        if(p.y-floor>peak){peak=p.y-floor;worst=p;}
+                    }
+                    if(count>0)report.Add($"{f.name} {f.sharedMesh.name} {count} {peak:F3} {worst:F2}");
+                }
+                File.WriteAllLines(Path.Combine(folder,"support.txt"),report);
+                int number=1;
+                foreach(var site in m.landmarks.Where(x=>new[]{"gate","shrine","lecture","annex-west","annex-east","monument","amseojae"}.Contains(x.id))){
+                    var pos=ValleyManifest.Point(site.at);
+                    var rot=ValleyManifest.Turn(site.yaw);
+                    Debug.Log($"HERITAGE {site.id} {pos} {rot.eulerAngles}");
+                    var target=pos+Vector3.up*.65f;
+                    if(site.id=="amseojae"){
+                        var board=buildings.GetComponentsInChildren<MeshFilter>().First(f=>f.sharedMesh&&f.sharedMesh.name=="ValleyMesh-5196-23");
+                        target=buildings.Find("Amseojae/Study tablet").position;
+                        Debug.Log($"SIGN {study} {target} {rot*Vector3.back}");
+                        Snap(number++,target,rot*new Vector3(0,-.55f,-4),44);
+                        continue;
+                    }
+                    Snap(number++,target,rot*new Vector3(4,.55f,-13),66);
+                    Snap(number++,target,rot*new Vector3(-12,3,-8),66);
+                }
+                yield break;
+            }
             var bluff=buildings.Find("Unyeongdam buttresses").GetComponent<MeshRenderer>().bounds;
             int id=1;
             foreach(var center in new[]{study,bluff.center}){

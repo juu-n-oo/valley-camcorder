@@ -335,13 +335,13 @@ namespace ValleyCamcorder
             Capture(overview,"06-channel.png");
             overview.transform.SetPositionAndRotation(savedPosition,savedRotation);
             overview.orthographicSize=savedSize;
-            if(!Assert(view.Select("C"),"Point C can be selected"))yield break;
+            if(!Assert(!view.Select("C")&&view.Select("SW HQ"),"HQ required before capture"))yield break;
             view.enabled=true;
             ScreenCapture.CaptureScreenshot(Path.Combine(folder,"07-countdown.png"));
             yield return null;
             view.enabled=false;
             view.Advance(2);
-            if(!Assert(view.Select("C"),"Reselecting a site resets its countdown"))yield break;
+            if(!Assert(view.Select("SW HQ"),"Reselecting a site resets its countdown"))yield break;
             view.Advance(4.98f);
             if(!Assert(view.Phase=="Countdown"&&player.Paused,"Five-second deployment countdown holds gameplay"))yield break;
             view.Advance(.04f);
@@ -358,6 +358,7 @@ namespace ValleyCamcorder
             Capture(player.view,"03-arrival.png");
             view.enabled=true;
             var groundRotation=player.view.transform.rotation;
+            player.Warp(view.MarkerFor("C"),0);
             var c=view.Score("C");
             var interrupted=new ValleyStrategicView.Occupation();
             interrupted.Step(true,false,.45f);
