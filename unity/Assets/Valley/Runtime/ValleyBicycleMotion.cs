@@ -12,7 +12,30 @@ namespace ValleyCamcorder
         public float Cadence {get;private set;}
         public float Effort {get;private set;}
         public float Phase {get;private set;}
-        float lastSpeed;
+        float lastSpeed,charge,rampTime,peakGrade,cooldown;
+        bool airborne;
+        // Only arm on a sustained ascent. A brake wheelie or a drop from level ground cannot launch.
+        internal float Crest(float dt,bool drive,float speed,float slope,bool front,bool rear)
+        {
+            cooldown=Mathf.Max(0,cooldown-dt);
+            if(airborne&&front&&rear&&cooldown<=0)airborne=false;
+            if(!drive||airborne||speed<0){
+                charge=rampTime=peakGrade=0;
+                return 0;
+            }
+            charge=Mathf.Clamp(charge*Mathf.Exp(-dt*.64f)+speed-lastSpeed,0,4);
+            if(front&&rear&&slope>.105f&&slope>peakGrade*.55f){
+                peakGrade=Mathf.Max(slope,peakGrade);
+                rampTime+=dt;
+                return 0;
+            }
+            bool takeoff=rampTime>=.08f&&speed>=5.5f&&charge>.18f&&
+                (!front||slope<peakGrade*.55f);
+            rampTime=peakGrade=0;
+            if(!takeoff)return 0;
+            airborne=true;cooldown=.45f;
+            return Mathf.Min(4.2f,1.4f+charge*.7f);
+        }
         public float Transfer {get;private set;}
         public bool Active {get;private set;}
         public bool BackDriven {get;private set;}
@@ -28,7 +51,8 @@ namespace ValleyCamcorder
             Active=ready&&pedaling&&!braking&&speed>-.025f;
             BackDriven=ready&&!pedaling&&!braking&&Grade<-.025f&&speed>.08f;
             Climbing=Active&&Grade>(Climbing ? .018f : .04f);
-            Standing=Mathf.Lerp(Standing,Climbing?1:0,1-Mathf.Exp(-dt*(Climbing?3.8f:3.2f)));
+            float rise=.22f+.58f*Mathf.InverseLerp(.3f,6,speed)+.20f*Mathf.Clamp01(Grade*5+Mathf.Max(0,Transfer));
+            Standing=Mathf.Lerp(Standing,Climbing?rise:0,1-Mathf.Exp(-dt*(Climbing?3.8f:3.2f)));
             var load=Mathf.Clamp01((Grade-.025f)/.15f);
             var target=(Active||BackDriven)?Mathf.Max(0,speed)*60/Gearing*(Active?1-.38f*load:1):0;
             Cadence=Mathf.Lerp(Cadence,target,1-Mathf.Exp(-dt*(braking?18:5)));

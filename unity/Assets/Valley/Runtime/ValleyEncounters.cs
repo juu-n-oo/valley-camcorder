@@ -450,7 +450,7 @@ namespace ValleyCamcorder
                     blockedRide=3;bike.Input(0,0,true,true,false,false);return true;
                 }
                 float turn=Vector3.SignedAngle(forward,aim,Vector3.up);
-                bike.Input(1,Mathf.Clamp(turn/36,-1,1),false,false,true,false,gap>32);
+                bike.Input(1,Mathf.Clamp(turn/36,-1,1),false,false,PatrolSiren(dt,bike),false,gap>32);
                 return true;
             }
             if(intent&&(!intent.CanRide||intent.Occupied||intent.Claim!=this||delta.magnitude<16||Swimming))ReleaseBike();
@@ -458,7 +458,7 @@ namespace ValleyCamcorder
                 rideDelay=1;
                 float best=14*14;
                 foreach(var candidate in guide.fleet){
-                    if(!candidate||candidate.Claim||candidate.Occupied||!candidate.CanRide||candidate.transform.up.y<.76f)continue;
+                    if(!candidate||candidate.Claim||candidate.Occupied||!candidate.CanRide)continue;
                     float d=(candidate.transform.position-at).sqrMagnitude;
                     if(d<best){best=d;intent=candidate;}
                 }
@@ -473,7 +473,22 @@ namespace ValleyCamcorder
             BeginRide(intent);
             return true;
         }
+        float sirenTimer;
+        bool pressing;
+        internal bool PatrolSiren(float dt,ValleyBicycle bike){
+            if((sirenTimer-=dt)<=0){
+                if(pressing){
+                    pressing=false;
+                    sirenTimer=UnityEngine.Random.Range(1.2f,5.2f);
+                }else if(!bike.SirenPlaying){
+                    pressing=true;
+                    sirenTimer=UnityEngine.Random.value<.5f?UnityEngine.Random.Range(.16f,.48f):UnityEngine.Random.Range(2.1f,6.4f);
+                }
+            }
+            return pressing;
+        }
         void BeginRide(ValleyBicycle bike){
+            pressing=false;sirenTimer=UnityEngine.Random.Range(.4f,3.6f);
             boardingRotation=body.rotation;
             patrolBike=bike;intent=null;patrolBike.SetPilot(this);mounts++;blockedRide=0;
             foreach(var c in patrolBike.GetComponentsInChildren<Collider>())
@@ -495,7 +510,20 @@ namespace ValleyCamcorder
             float settle=Mathf.SmoothStep(0,1,(exit-.53f)/.47f);
             float blend=Mathf.SmoothStep(0,1,enter*3)*(1-settle);
             hips.position=Vector3.Lerp(hips.position,b.At(pose.Hip),blend);
-            joints[2].rotation=Quaternion.AngleAxis((Mathf.Clamp(pose.Lean,0,32)+6)*blend,body.right)*joints[2].rotation;
+            joints[2].rotation=Quaternion.AngleAxis((Mathf.Clamp(pose.Lean*Mathf.Rad2Deg,0,52)+6)*blend,body.right)*joints[2].rotation;
+            Quaternion HandTurn(int k)=>body.rotation*Quaternion.Euler(-67,0,0)*
+                (k==0?Quaternion.identity:Quaternion.Euler(0,-9*b.SirenPressure,14*b.SirenPressure));
+            Vector3 Handle(int k)=>b.Steered(new Vector3(k==0?.245f:-.245f,.97f,.304f))-HandTurn(k)*palmOffset;
+            // Bring the shoulder girdle inside both reach spheres before solving the elbows.
+            if(b.Ready&&!b.Dismounting){
+                for(int pass=0;pass<3;pass++){
+                    var left=ReachError(6,Handle(0));
+                    var right=ReachError(12,Handle(1));
+                    var adjustment=left.sqrMagnitude>right.sqrMagnitude?left:right;
+                    if(adjustment.sqrMagnitude<1e-9f)break;
+                    joints[2].position-=adjustment;
+                }
+            }
             for(int k=0;k<2;k++){
                 float side=k==0?1:-1;
                 int leg=k==0?9:15,arm=leg-3;
@@ -504,11 +532,10 @@ namespace ValleyCamcorder
                 var ankle=b.At(k==0?pose.Left:pose.Right)+body.up*.086f;
                 ReachMatch(leg,Vector3.Lerp(foot.position,ankle,blend),body.forward-side*body.right*.35f);
                 foot.rotation=Quaternion.AngleAxis((k==0?pose.LeftPitch:pose.RightPitch)*blend,body.right)*rest;
-                var grip=b.Steered(new Vector3(side*.245f,.97f,.304f));
-                float hold=k==0?pose.LeftGrip:pose.RightGrip;
-                var turn=body.rotation*Quaternion.Euler(-67,0,0);
+                float hold=b.Ready&&!b.Dismounting?1:k==0?pose.LeftGrip:pose.RightGrip;
+                var turn=HandTurn(k);
                 var wrist=joints[arm+2];
-                var goal=Vector3.Lerp(b.At(k==0?pose.LeftWrist:pose.RightWrist),grip-turn*palmOffset,hold);
+                var goal=Vector3.Lerp(b.At(k==0?pose.LeftWrist:pose.RightWrist),Handle(k),hold);
                 var handRotation=Quaternion.Slerp(wrist.rotation,turn,blend);
                 ReachMatch(arm,Vector3.Lerp(wrist.position,goal,blend),-body.up-side*body.right);
                 wrist.rotation=handRotation;

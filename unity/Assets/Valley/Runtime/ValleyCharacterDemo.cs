@@ -528,7 +528,7 @@ namespace ValleyCamcorder
             if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-stamp)*1000;
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
-            if(leanAxis.sqrMagnitude>.001f)
+            if(!patrolBike&&leanAxis.sqrMagnitude>.001f)
                 joints[2].localRotation=Quaternion.AngleAxis(flinch*18,leanAxis)*joints[2].localRotation;
         }
 

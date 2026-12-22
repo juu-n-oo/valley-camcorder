@@ -65,6 +65,13 @@ namespace ValleyCamcorder
             CycleMove(.02f,Position,bike.Forward*30,false,out _);
             return patrolBike;
         }
+        internal void ReviewRide(){
+            for(int j=0;j<joints.Length;j++){
+                int address=(j+2)*PoseWidth;
+                joints[j].SetLocalPositionAndRotation(Point(poses,address),Turn(poses,address));
+            }
+            RidePose();
+        }
         internal float GripGap(){
             if(!patrolBike||!patrolBike.Ready||patrolBike.Dismounting)return 0;
             return Mathf.Max(Vector3.Distance(joints[8].TransformPoint(palmOffset),patrolBike.Steered(new Vector3(.245f,.97f,.304f))),
@@ -250,10 +257,12 @@ namespace ValleyCamcorder
                 var p=center+Quaternion.Euler(0,k*15,0)*Vector3.forward*i;
                 p.y=map.WaterLevel(p)-1.1f;
                 if(!map.RiverAbove(p+Vector3.up*.7f)||!rider.FindBank(p,out var bank))continue;
+                bike.Body.rotation=Quaternion.Euler(0,45,85);
                 bike.transform.position=p;bike.Body.position=p;rider.Figure.position=p;Physics.SyncTransforms();
                 Note($"bank {p} {bank}");
                 player.Warp(center+Vector3.forward*50,0);
                 water=rider.RecoverCycle(.02f,p);
+                float clearance=10;
                 for(int j=0;j<2400&&rider.tow;j++){
                     if(j==40){
                         cam=player.view;
@@ -261,7 +270,11 @@ namespace ValleyCamcorder
                     }
                     rider.AdvancePatrol(.02f);
                     yield return new WaitForFixedUpdate();
+                    if(rider.tow)clearance=Mathf.Min(clearance,bike.Body.position.y-
+                        ValleyCharacterDemo.TowFloor(bike,bike.Body.position,bike.Body.rotation));
                 }
+                Note($"tow support minimum {clearance}");
+                Test(clearance>=-.012f&&clearance<1,"tow contact clearance");
                 if(water)Snap(12,rider.Position+Vector3.up,new Vector3(3,1,3),54);
                 Note($"recovery {water} tow {rider.tow!=null} remount {bike.Pilot!=null} final {rider.Position} bike {bike.Body.position}");
                 break;
@@ -287,6 +300,108 @@ namespace ValleyCamcorder
             player.Warp(rider.Position+Vector3.forward*5,0);
             Test(!rider.ChooseRide(bike,rider.Position),"near threat");
             Note("near threat skip");
+            float SimulateRamp(float accel,float slope){
+                var drive=new ValleyBicycleMotion();
+                float speed=5;
+                for(int j=0;j<70;j++){
+                    drive.Sample(.02f,slope);
+                    drive.Step(.02f,true,false,false,speed);
+                }
+                for(int j=0;j<50;j++){
+                    speed+=.02f*accel;
+                    Test(drive.Crest(.02f,true,speed,slope,true,true)==0,"no early jump");
+                    drive.Step(.02f,true,true,false,speed);
+                }
+                Note($"slope {slope} accel {accel} standing {drive.Standing}");
+                return drive.Crest(.02f,true,speed,0,false,true);
+            }
+            float slow=SimulateRamp(1,.2f),fast=SimulateRamp(3,.2f);
+            Note($"launch {slow} {fast}");
+            Test(slow>0&&fast>slow&&SimulateRamp(3,0)==0&&SimulateRamp(0,.2f)==0,"ramp gating");
+            if(Environment.GetCommandLineArgs().Contains("--cycle-check")){
+                Test(bike.Pilot==rider,"ready for land recovery");
+                player.Warp(center+Vector3.forward*50,0);
+                bike.Body.rotation=Quaternion.Euler(0,45,82);
+                Note($"dry before {bike.Body.rotation*Vector3.up} pilot {bike.Pilot==rider}");
+                Physics.SyncTransforms();
+                Test(rider.RecoverCycle(.02f,rider.Position),"dry lift start");
+                for(int j=0;j<240&&rider.tow;j++){
+                    yield return new WaitForFixedUpdate();
+                    Test(bike.Body.position.y+.012f>=ValleyCharacterDemo.TowFloor(bike,bike.Body.position,bike.Body.rotation),"dry clearance");
+                    rider.AdvancePatrol(.02f);
+                }
+                Note($"dry lift {bike.transform.up.y} pilot {bike.Pilot==rider}");
+                Test(!rider.tow&&bike.Pilot==rider&&bike.transform.up.y>.96f,"dry lift end");
+                for(int k=0;k<160&&!bike.Ready;k++)yield return new WaitForFixedUpdate();
+                Test(bike.Ready,"dry mount");
+                bike.Body.constraints=RigidbodyConstraints.FreezeAll;
+                bike.StopControls();bike.StopSiren();
+                int taps=0,holds=0,on=0;
+                for(int j=0;j<6000;j++){
+                    if(rider.PatrolSiren(.02f,bike))on++;
+                    else if(on>0){if(on<30)taps++;if(on>90)holds++;on=0;}
+                }
+                Note($"npc taps {taps} holds {holds}");
+                Test(taps>0&&holds>0,"npc timing");
+                var ramp=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                var crest=new Vector3(1400,35,1400);
+                ramp.localScale=new Vector3(8,.3f,40);
+                ramp.rotation=Quaternion.Euler(-10,0,0);
+                ramp.position=crest-ramp.forward*20-ramp.up*.15f;
+                var landing=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                landing.position=crest+Vector3.forward*40-Vector3.up*.15f;
+                landing.localScale=new Vector3(120,.3f,80);
+                bike.Body.constraints=RigidbodyConstraints.None;
+                bike.Body.position=crest-ramp.forward*17+ramp.up*.06f;
+                bike.Body.rotation=Quaternion.LookRotation(-ramp.forward,ramp.up);
+                bike.Body.angularVelocity=Vector3.zero;bike.Body.linearVelocity=ramp.forward*3;
+                Physics.SyncTransforms();
+                float peak=0,stand=0,takeoff=0,landed=0,level=0;bool flying=false;
+                for(int j=0;j<350;j++){
+                    bike.Input(1,0,false,false,false,false,true);
+                    yield return new WaitForFixedUpdate();
+                    var pos=bike.Body.position-crest;
+                    if(pos.z<0){stand=Mathf.Max(stand,bike.Motion.Standing);takeoff=bike.Speed;}
+                    else{
+                        peak=Mathf.Max(peak,pos.y);
+                        if(peak>.16f&&landed==0&&bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded)landed=pos.z;
+                        if(bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded)level=Mathf.Max(level,bike.Speed);
+                        Test(pos.y>-.1f,"landing road departure");
+                    }
+                    bool jump=!flying&&pos.y>.25f&&!bike.wheels[0].isGrounded&&!bike.wheels[1].isGrounded;
+                    if(j==10||j==130||jump||j==280){
+                        flying|=jump;
+                        rider.ReviewRide();
+                        Note($"pose {j} hands {rider.GripGap()} lift {bike.Motion.Standing} lean {ValleyCycleReference.Evaluate(bike).Lean}");
+                        Snap(jump?16:j==10?14:j==130?15:17,bike.Body.position+Vector3.up*.85f,bike.Right*3.4f+Vector3.up*.3f,49);
+                    }
+                    if(j%50==0)Note($"drive {j} {pos} {bike.Speed} grade {bike.Motion.Grade}");
+                    if(pos.z>60)break;
+                }
+                Note($"crest speed {takeoff} rise {stand} peak {peak} landing {landed} flat {level}");
+                bike.Body.constraints=RigidbodyConstraints.FreezeAll;
+                bike.StopControls();
+                if(Environment.GetCommandLineArgs().Contains("--tone-check")){
+                    int first=bike.SirenNext;
+                    for(int j=0;j<9;j++){
+                        bike.Input(0,0,false,false,true,false);
+                        int index=(first+j)%9;
+                        float length=bike.sirens[index].length;
+                        float end=Time.realtimeSinceStartup+length+.12f;
+                        while(Time.realtimeSinceStartup<end){
+                            yield return null;
+                            Test(bike.SirenPlaying,"held interruption "+index);
+                        }
+                        Note($"tone {index} held {bike.SirenPlaying} loop {bike.LoopingTone}");
+                        Test(bike.SirenIndex==index&&bike.SirenPlaying&&bike.LoopingTone,"held loop");
+                        bike.Input(0,0,false,false,false,false);
+                        Test(!bike.LoopingTone&&bike.SirenPlaying&&!bike.SirenHeld,"tail");
+                        yield return new WaitForSecondsRealtime(length+.18f);
+                        Test(!bike.SirenPlaying,"tail ended");
+                    }
+                }
+                Test(flying&&stand>.84f&&takeoff>5.5f&&peak>.16f&&landed>0&&level>takeoff,"road physics");
+            }
             Test(failures==0,"distribution "+failures);
             Note("PASS");
         }
@@ -549,9 +664,10 @@ namespace ValleyCamcorder
                 for(int f=0;f<350;f++){
                     if(f==170)player.Warp(bike.transform.position+bike.Forward*4,0);
                     n.AdvancePatrol(.02f);
+                    if(n.GripGap()>.001f&&n.GripGap()>gap)Log($"reach {f} {n.GripGap()} speed {bike.Speed} age {bike.MountAge} pressure {bike.SirenPressure}");
                     gap=Mathf.Max(gap,n.GripGap());
                     jump=Mathf.Max(jump,Vector3.Distance(prior,n.Position));prior=n.Position;
-                    var eye=bike.Right*2.9f+Vector3.up*.42f+bike.Forward*1.65f;
+                    var eye=-bike.Right*2.9f+Vector3.up*.65f+bike.Forward*1.65f;
                     var pivot=bike.transform.position+Vector3.up;
                     if(f==32||f==146||f==212)Snap(f==32?11:f==146?12:13,pivot,eye,48);
                     if(f%3==0)Snap(900+f/3,pivot,eye,52);

@@ -41,12 +41,52 @@ namespace ValleyCamcorder
             if(tow.Body)tow.Body.isKinematic=false;
             tow=null;
         }
+        // Project tire arcs and side contacts at the proposed rotation, before moving the kinematic body.
+        static readonly RaycastHit[] bankHits=new RaycastHit[32];
+        static bool BankFloor(Vector3 at,out float y){
+            y=float.NegativeInfinity;
+            int count=Physics.RaycastNonAlloc(at+Vector3.up*2,Vector3.down,bankHits,9,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++){
+                var hit=bankHits[i];
+                if(hit.normal.y<.25f||hit.point.y<=y||hit.collider.GetComponentInParent<ValleyBicycle>()||
+                    hit.collider.GetComponentInParent<ValleyCharacterDemo>())continue;
+                y=hit.point.y;
+            }
+            return !float.IsNegativeInfinity(y);
+        }
+        internal static float TowFloor(ValleyBicycle bike,Vector3 at,Quaternion rotation){
+            float floor=float.NegativeInfinity;
+            void Support(Vector3 local,float radius){
+                var offset=rotation*local;
+                var sample=at+offset;sample.y=at.y;
+                if(BankFloor(sample,out float y))floor=Mathf.Max(floor,y+radius+.025f-offset.y);
+            }
+            for(int i=0;i<2;i++){
+                var hub=bike.LiftHub(i);
+                for(int k=-2;k<=2;k++){
+                    float angle=k*.49f;
+                    Support(hub+new Vector3(0,-.25f*Mathf.Cos(angle),.25f*Mathf.Sin(angle)),.024f);
+                }
+                float side=i==0?-1:1;
+                Support(new Vector3(.29f*side,.98f,-.32f),.065f);
+                Support(bike.LiftHub(i+2),bike.wheels[i+2].radius);
+                Support(new Vector3(.17f*side,.32f,0),.17f);
+            }
+            Support(new Vector3(0,.13f,0),.08f);
+            return floor;
+        }
         internal bool RecoverCycle(float dt,Vector3 at){
             if(!tow){
-                if(!patrolBike||!guide.world.Map.RiverAbove(patrolBike.Body.position+Vector3.up*.58f))return false;
                 var lost=patrolBike;
+                if(!lost&&intent&&intent.Claim==this&&!intent.Occupied&&
+                   Vector3.Distance(at,intent.Body.position)<1.45f)lost=intent;
+                if(!lost)return false;
+                bool wet=guide.world.Map.RiverAbove(lost.Body.position+Vector3.up*.58f);
+                if(!wet&&(lost.Body.rotation*Vector3.up).y>=.76f)return false;
+                bank=at;
+                if(wet&&!FindBank(at,out bank))return false;
                 ReleaseBike();
-                if(!FindBank(at,out bank))return false;
                 tow=lost;tow.Claim=this;tow.Body.isKinematic=true;towAge=0;
                 if(matchProp)matchProp.gameObject.SetActive(false);
                 if(patrolCase)patrolCase.HideImmediately();
@@ -55,9 +95,16 @@ namespace ValleyCamcorder
             patrolVelocity=Vector3.zero;
             var delta=Vector3.ProjectOnPlane(bank-at,Vector3.up);
             towAge+=dt;
-            if((delta.magnitude<.16f&&Vector3.Distance(tow.Body.position,at)<1.25f)||towAge>60){
+            var face=delta.sqrMagnitude>.001f?Quaternion.LookRotation(delta):body.rotation;
+            var goal=face*Quaternion.Euler(0,180,0);
+            var dock=at+body.right*.51f-body.forward*.25f;
+            float support=delta.magnitude<.16f?TowFloor(tow,dock,goal):float.NegativeInfinity;
+            dock.y=support;
+            if((delta.magnitude<.16f&&Quaternion.Angle(tow.Body.rotation,goal)<2&&
+                Vector3.Distance(tow.Body.position,dock)<.075f)||towAge>60){
                 var cycle=tow;
                 bool ride=ChooseRide(cycle,at);
+                if(towAge<=60){cycle.Body.rotation=goal;cycle.Body.position=dock;}
                 DropTow();
                 if(ride){
                     BeginRide(cycle);
@@ -65,18 +112,21 @@ namespace ValleyCamcorder
                 }else BeginRegrip();
                 return true;
             }
-            var face=delta.sqrMagnitude>.001f?Quaternion.LookRotation(delta):body.rotation;
             var next=at+delta.normalized*Mathf.Min(dt*1.32f,delta.magnitude);
-            if(Physics.Raycast(next+Vector3.up*2,Vector3.down,out var ground,9,Physics.DefaultRaycastLayers,
-               QueryTriggerInteraction.Ignore)&&!ground.collider.GetComponentInParent<ValleyCharacterDemo>()&&
-               !ground.collider.GetComponentInParent<ValleyBicycle>())
-                next.y=Mathf.MoveTowards(at.y,Mathf.Max(ground.point.y,guide.world.Map.WaterLevel(next)-1.02f),dt*2.3f);
+            if(BankFloor(next,out float ground))
+                next.y=Mathf.MoveTowards(at.y,Mathf.Max(ground,guide.world.Map.WaterLevel(next)-1.02f),dt*2.3f);
             body.SetPositionAndRotation(next,Quaternion.RotateTowards(body.rotation,face,dt*210));
             gait=Mathf.Repeat(gait+dt*19,25);
             var dragged=next+body.right*.51f-body.forward*.25f;
-            dragged.y=Mathf.Max(next.y+.06f,guide.world.Map.WaterLevel(next)-.45f);
-            tow.Body.MovePosition(Vector3.MoveTowards(tow.Body.position,dragged,dt*2.8f));
-            tow.Body.MoveRotation(Quaternion.RotateTowards(tow.Body.rotation,face*Quaternion.Euler(0,180,0),dt*220));
+            var rotation=Quaternion.RotateTowards(tow.Body.rotation,goal,dt*220);
+            dragged.y=next.y+.04f;
+            var pos=Vector3.MoveTowards(tow.Body.position,dragged,dt*2.8f);
+            var minY=TowFloor(tow,pos,rotation);
+            var target=minY;
+            if(guide.world.Map.RiverAbove(next))target=Mathf.Max(target,guide.world.Map.WaterLevel(next)-.45f);
+            if(!float.IsInfinity(target))pos.y=Mathf.Max(target,Mathf.MoveTowards(tow.Body.position.y,target,dt*3));
+            tow.Body.MovePosition(pos);
+            tow.Body.MoveRotation(rotation);
             return true;
         }
         internal bool ChooseRide(ValleyBicycle cycle,Vector3 at){

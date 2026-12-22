@@ -114,6 +114,7 @@ namespace ValleyCamcorder
             MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;
             Motion=new(CrankAngle*Mathf.Deg2Rad);
             if(npc){
+                if(SirenIndex<0)SirenNext=UnityEngine.Random.Range(0,9);
                 var p=transform.InverseTransformPoint(npc.Position);
                 MountOrigin=new Vector3(p.x,p.y,-p.z);
                 MountSide=p.x<0?-1:1;
@@ -140,6 +141,7 @@ namespace ValleyCamcorder
             bodyReference.localPosition=new Vector3(0,1.49f,.22f);
             bodyReference.localRotation=Quaternion.Euler(0,180,0);
             siren=Source("Actual nine siren recordings",.7f);
+            siren.priority=64;
             effects=Source("Mechanical bicycle sounds",.8f);
             clack=Noise("Plastic spoke bead",.035f,231,.36f,1600);
             crash=Noise("Bicycle metal plastic crash",.78f,912,.9f,700);
@@ -199,7 +201,7 @@ namespace ValleyCamcorder
         {
             DismountAge=-1;StopControls();Rider=null;visualRider.Hide();
         }
-        public void StopControls(){ReleaseSiren();StopSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
+        public void StopControls(){ReleaseSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
         public void Input(float forward,float turn,bool soft,bool hard,bool h,bool j,bool sprint=false)
         {
             if(Dismounting){inputForward=inputTurn=inputBrake=0;inputHard=true;return;}
@@ -211,11 +213,20 @@ namespace ValleyCamcorder
         public void PressSiren()
         {
             if(SirenHeld||SirenBroken||!Occupied||!Ready||sirens==null||sirens.Length!=9)return;
-            SirenHeld=true;SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
-            siren.clip=sirens[SirenIndex];siren.loop=SirenIndex<8;siren.Play();
+            siren.priority=Pilot?96:32;
+            SirenHeld=true;
+            if(!SirenPlaying)StartTone();
+            else pendingTone=true;
         }
-        public void ReleaseSiren(){SirenHeld=false;if(siren && siren.loop)StopSiren();}
-        public void StopSiren(){if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
+        internal bool LoopingTone=>siren&&siren.loop;
+        bool pendingTone;
+        void StartTone(){
+            pendingTone=false;
+            SirenIndex=SirenNext;SirenNext=(SirenNext+1)%9;lightAge=0;
+            siren.clip=sirens[SirenIndex];siren.loop=SirenHeld;siren.Play();
+        }
+        public void ReleaseSiren(){SirenHeld=false;if(siren)siren.loop=false;}
+        public void StopSiren(){pendingTone=false;if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
         float restTime;
         void FixedUpdate()
         {
@@ -229,12 +240,12 @@ namespace ValleyCamcorder
             }
             if(Dismounting){DismountAge+=dt;inputForward=inputTurn=inputBrake=0;inputHard=true;}
             // Contact normals distinguish a road grade from brake-induced rear lift.
-            var normal=Vector3.zero;var contacts=0;
+            var normal=Vector3.zero;var contacts=0;float slope=0;
             for(var i=0;i<2;i++)if(attached[i]&&wheels[i].GetGroundHit(out var ground)){normal+=ground.normal;contacts++;}
             if(contacts>0)
             {
                 normal.Normalize();var heading=Vector3.ProjectOnPlane(Forward,Vector3.up).normalized;
-                Motion.Sample(dt,-Vector3.Dot(normal,heading)/Mathf.Max(.2f,normal.y));
+                slope=-Vector3.Dot(normal,heading)/Mathf.Max(.2f,normal.y);Motion.Sample(dt,slope);
             }
             // Allow suspended wheels to settle before skipping idle wheel and chain updates.
             if(!Occupied&&!Claim&&contacts==2&&Body.linearVelocity.sqrMagnitude<.0004f&&
@@ -256,8 +267,11 @@ namespace ValleyCamcorder
             }
             if(PushAge>=0&&PushAge<ValleyCycleReference.PushDuration)PushAge+=dt;
             var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
-            var topSpeed=Mathf.Max(.1f,inputSprint?sprintSpeed:cruiseSpeed)/(1+5*Mathf.Max(0,Motion.Grade));
-            var motor=pushing&&PushAge>=ValleyCycleReference.PushDuration?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(19+26*hillLoad):0;
+            var topSpeed=1.28f*Mathf.Max(.1f,inputSprint?sprintSpeed:cruiseSpeed)/(1+1.15f*Mathf.Max(0,Motion.Grade));
+            var motor=pushing&&PushAge>=ValleyCycleReference.PushDuration?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(31+26*hillLoad):0;
+            // Counter most of the uphill gravity at the two driven tire patches.
+            if(motor>0)motor+=Body.mass*.25f*Physics.gravity.magnitude*Mathf.Clamp(Motion.Grade,0,.55f)*
+                Mathf.Clamp01((topSpeed-speed)*2)*.94f;
             if(pushing&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
@@ -332,6 +346,9 @@ namespace ValleyCamcorder
             }
             if(Dismounting&&DismountAge>.12f&&contacts>0)Body.AddForce(-Vector3.ProjectOnPlane(Body.linearVelocity,normal)*Body.mass*12);
             WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
+            float launch=Motion.Crest(dt,pushing&&PushAge>=ValleyCycleReference.PushDuration&&transform.up.y>.73f,
+                speed,slope,wheels[0].isGrounded,wheels[1].isGrounded);
+            if(launch>0)Body.AddForce(Vector3.up*Mathf.Max(0,launch-Body.linearVelocity.y),ForceMode.VelocityChange);
             Motion.Step(dt,Occupied&&Ready,pushing&&PushAge>=ValleyCycleReference.PushDuration,braking,speed);
             CrankAngle=Motion.Phase*Mathf.Rad2Deg;
             if(Mathf.Abs(speed)<.05f&&!pushing){PushAge=-1;PushPlant=null;}
@@ -344,6 +361,7 @@ namespace ValleyCamcorder
             HornPressure=Mathf.Lerp(HornPressure,HornHeld?1:0,1-Mathf.Exp(-Time.deltaTime*18));
             SirenPressure=Mathf.Lerp(SirenPressure,SirenHeld?1:0,1-Mathf.Exp(-Time.deltaTime*22));
             if(!siren)return;
+            if(pendingTone&&!SirenPlaying&&!SirenBroken)StartTone();
             lightAge+=Time.deltaTime;
             if(beacon)beacon.intensity=SirenPlaying&&Mathf.FloorToInt(lightAge*9)%2==0?2.4f:0;
             if(Part("dome") is {Broken:false} && previousBulb!=beacon.intensity)
@@ -355,6 +373,15 @@ namespace ValleyCamcorder
                 }
             }
         }
+        internal Vector3 LiftHub(int index){
+            var wheel=wheels[index];
+            return wheel.transform.localPosition-Vector3.up*(wheel.suspensionDistance*.5f);
+        }
+        Vector3 WheelHub(int index){
+            if(Body.isKinematic||heldForBoarding)return transform.TransformPoint(LiftHub(index));
+            wheels[index].GetWorldPose(out var hub,out _);
+            return hub;
+        }
         void LateUpdate()
         {
             if(!steering||(!Occupied&&!Claim&&restTime>=1&&Body&&Body.IsSleeping()))return;
@@ -362,7 +389,8 @@ namespace ValleyCamcorder
             for(int axle=0;axle<2;axle++)
             {
                 if(!attached[axle])continue;
-                wheels[axle].GetWorldPose(out var hub,out _);
+                // PhysX does not refresh suspension poses while a tow is kinematic.
+                var hub=WheelHub(axle);
                 for(int index=0;index<2;index++)
                 {
                     var p=Part(axle==0?(index==0?"front_rim":"front_tire"):(index==0?"rear_rim":"rear_tire"));if(p.Detached)continue;
@@ -384,8 +412,7 @@ namespace ValleyCamcorder
                 p.transform.localPosition=new Vector3(side*.114f,.288f-side*.125f*Mathf.Cos(CrankAngle*Mathf.Deg2Rad),.105f+side*.125f*Mathf.Sin(CrankAngle*Mathf.Deg2Rad));
                 var training=Part(side>0?"training_left":"training_right");
                 if(!training.Detached){
-                    wheels[side>0?3:2].GetWorldPose(out var support,out _);
-                    training.transform.position=support;
+                    training.transform.position=WheelHub(side>0?3:2);
                     training.transform.localRotation=Quaternion.Euler(-WheelAngle*3,0,0);
                 }
                 var lever=Part(side>0?"left_lever":"right_lever");

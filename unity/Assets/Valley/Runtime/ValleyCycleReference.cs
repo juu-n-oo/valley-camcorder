@@ -33,10 +33,11 @@ namespace ValleyCamcorder
    }
    return recipe;
   }}
-  public static float MountDuration=>Data.mount.duration;
+  const float TransitionRate=1.5f;
+  public static float MountDuration=>Data.mount.duration/TransitionRate;
   public static float PushDuration=>Data.push.duration;
   public static float PushRelease=>Data.riding.pushRelease;
-  public static float DismountDuration=>Data.dismount.duration;
+  public static float DismountDuration=>Data.dismount.duration/TransitionRate;
   static Vector3 Point(float[] a)=>new(a[0],a[1],a[2]);
   static float Smooth(float t)=>Mathf.SmoothStep(0,1,Mathf.Clamp01(t));
   static float Slope(float a,float b)=>a*b<=0?0:2*a*b/(a+b);
@@ -99,10 +100,10 @@ namespace ValleyCamcorder
   public static Pose Evaluate(ValleyBicycle b)
   {
    var side=b.MountSide;var phase=b.CrankAngle*Mathf.Deg2Rad;var r=Data.riding;
-   if(b.Dismounting)return Blend(b.ExitPose,Sample(Data.dismount,b.DismountAge,side,"dismount"),Smooth(b.DismountAge/.25f));
+   if(b.Dismounting)return Blend(b.ExitPose,Sample(Data.dismount,b.DismountAge*TransitionRate,side,"dismount"),Smooth(b.DismountAge*TransitionRate/.25f));
    if(b.MountAge<MountDuration)
    {
-    var p=Sample(Data.mount,b.MountAge,side,"mount");var join=Smooth((b.MountAge-r.mountPedalJoin)/(MountDuration-r.mountPedalJoin));
+    var p=Sample(Data.mount,b.MountAge*TransitionRate,side,"mount");var join=Smooth((b.MountAge*TransitionRate-r.mountPedalJoin)/(Data.mount.duration-r.mountPedalJoin));
     if(side>0){p.Right=Vector3.Lerp(p.Right,PedalSole(-1,phase),join);p.RightPitch=Mathf.Lerp(p.RightPitch,AnklePitch(-1,phase),join);}
     else {p.Left=Vector3.Lerp(p.Left,PedalSole(1,phase),join);p.LeftPitch=Mathf.Lerp(p.LeftPitch,AnklePitch(1,phase),join);}
     var offset=(b.MountOrigin-new Vector3(side*.54f,0,0))*(1-Smooth(b.MountAge/(MountDuration*.28f)));
@@ -112,12 +113,13 @@ namespace ValleyCamcorder
    var p0=new Pose{Hip=Point(r.hip)+m.Hip,Chest=Point(r.chest),Head=Point(r.head),Lean=r.lean,Turn=r.turn,Roll=r.roll,
     Left=PedalSole(1,phase),Right=PedalSole(-1,phase),LeftPitch=AnklePitch(1,phase),RightPitch=AnklePitch(-1,phase),
     LeftWrist=new Vector3(.239f,1.015f,.216f),RightWrist=new Vector3(-.239f,1.015f,.216f),
-    LeftGrip=1,RightGrip=1,Grip=1,Seat=1};
+    LeftGrip=1,RightGrip=1,Grip=1,Seat=1-m.Standing};
    var steer=-b.Steer*Mathf.Deg2Rad;p0.Turn+=steer*r.steerTurn;p0.Lean+=Mathf.Abs(steer)*r.steerLean;p0.Chest.z+=Mathf.Abs(steer)*r.steerChest;p0.Head.y-=p0.Turn;
    var effort=m.Active?Mathf.Clamp01(m.Cadence/35):0;
    p0.Hip.x+=Mathf.Sin(phase)*r.hipSway*effort;p0.Hip.y+=(1-Mathf.Cos(phase*2))*r.hipBob*effort;
    p0.Roll+=Mathf.Sin(phase)*r.torsoSway*effort;p0.Head.z-=p0.Roll*.75f;
-   p0.Lean+=m.Standing*.10f;p0.Head.x-=m.Standing*.06f;
+   p0.Lean+=m.Standing*.32f;p0.Head.x-=m.Standing*.24f;
+   p0.Chest+=new Vector3(0,-.055f,.075f)*m.Standing;
    if(b.Speed<-.025f)
    {
     var a=Time.time*4.5f;p0.Hip.y=.884f;

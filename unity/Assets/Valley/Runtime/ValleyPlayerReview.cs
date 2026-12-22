@@ -59,7 +59,8 @@ namespace ValleyCamcorder
    if(!Require(bike.SirenPlaying&&!bike.SirenHeld,"Releasing H leaves the recording playing"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{sirenHeld=true});
    if(!Require(bike.SirenIndex==index,"An extra H press cannot interrupt the recording"))yield break;
-   player.Step(.02f,default);yield return new WaitForSeconds(bike.sirens[index].length+.20f);
+   player.Step(.02f,default);yield return new WaitForSeconds(bike.sirens[index].length+bike.sirens[(index+1)%9].length+.20f);
+   if(!Require(bike.SirenIndex==(index+1)%9,"Queued tap follows the previous recording"))yield break;
    if(!Require(!bike.SirenPlaying&&bike.beacon.intensity==0,"The full recording ends once and the lamp stops"))yield break;
    var road=ValleyManifest.Point(player.world.Map.spawn)+Vector3.right*3+Vector3.up*.04f;
    yield return Settle(road);yield return Frames(250,new ValleyPlayer.Controls{move=Vector2.up});var normal=Mathf.Abs(bike.Speed);
