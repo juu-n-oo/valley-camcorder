@@ -53,11 +53,29 @@ namespace ValleyCamcorder
         }
         bool bicycleWasDrawn,bicycleHornGate;
 
+        float tippedTime;
+        bool CheckRollover(float dt)
+        {
+            // Test the frame even at zero speed, while boarding, and with no wheel contacts.
+            var bike=Bicycle;
+            float up=(bike.Body.rotation*Vector3.up).y;
+            if(up>.34f){tippedTime=0;return false;}
+            tippedTime+=dt;
+            // Leave a margin around horizontal so small changes in road camber
+            // cannot turn a short side lean into immediate ejection.
+            float delay=up<-.2f ? .06f : .38f;
+            if(tippedTime<delay)return false;
+            tippedTime=0;
+            bike.Eject(Mathf.Clamp(bike.Body.linearVelocity.magnitude,3,10),"rollover");
+            return true;
+        }
+
         bool StepBicycle(float dt,Controls input)
         {
             if(BicycleFall)return StepBicycleFall(dt);
             if(!Bicycle)
             {
+                tippedTime=0;
                 if(!originalCycle)originalCycle=FindAnyObjectByType<ValleyBicycle>();
                 nearbyBicycle=originalCycle&&originalCycle.gameObject.activeInHierarchy?originalCycle:null;
                 float best=nearbyBicycle?(nearbyBicycle.transform.position-transform.position).sqrMagnitude:float.MaxValue;
@@ -75,6 +93,7 @@ namespace ValleyCamcorder
                 Prone=Swimming=Diving=false;seated=null;moveVelocity=Vector3.zero;vertical=0;
                 bicycleHeadYaw=Mathf.DeltaAngle(Quaternion.LookRotation(Bicycle.Forward,Vector3.up).eulerAngles.y,yaw);bicycleHornGate=false;
             }
+            if(CheckRollover(dt))return true;
             if(Health<=0){Bicycle.Eject(Mathf.Max(3,Mathf.Abs(Bicycle.Speed)),"rider hurt");return true;}
             if(Bicycle.Dismounting&&Bicycle.DismountAge>=ValleyCycleReference.DismountDuration)return FinishBicycleDismount();
             if(!Bicycle.Dismounting&&input.range&&Bicycle.MountAge>.35f&&Bicycle.Ready)
@@ -175,7 +194,7 @@ namespace ValleyCamcorder
             {
                 BicycleFall=null;Destroy(fall.gameObject,8);body.enabled=true;EnterRewind();return true;
             }
-            Vector3 foot=default;bool clear=false;
+            Vector3 foot=default;
             foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=false;
             if(world.Map.RiverAbove(at+Vector3.up*.30f))
             {
@@ -185,10 +204,30 @@ namespace ValleyCamcorder
                 swimDepth=targetDepth=swimVelocity=0;
                 SetDrawn(bicycleWasDrawn,true);return true;
             }
-            foreach(var offset in new[]{Vector3.zero,Vector3.right*.75f,Vector3.left*.75f,Vector3.forward*.75f,-Vector3.forward*.75f})
-                if(TryStand(at+offset)){foot=transform.position;clear=true;break;}
-            if(!clear){foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=true;return true;}
+            if(!RecoveryPoint(at,out foot)){
+                foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=true;
+                return true;
+            }
             BicycleFall=null;Destroy(fall.gameObject,2);Warp(foot,yaw,0);SetDrawn(bicycleWasDrawn,true);return true;
+        }
+        bool RecoveryPoint(Vector3 at,out Vector3 foot)
+        {
+            if(StandingPoint(at,out foot))return true;
+            // Search diagonally and beyond the overturned frame, without crossing a wall.
+            foreach(float radius in StandRadii)
+                for(int i=0;i<8;i++){
+                    float angle=i*Mathf.PI*.25f;
+                    var offset=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius;
+                    // The hips can be supported by the frame or a boulder above the path.
+                    var probe=at+offset;
+                    if(!StandingPoint(probe,out var candidate)&&
+                       !StandingPoint(probe-Vector3.up*.75f,out candidate))continue;
+                    if(Physics.Linecast(at+Vector3.up*.45f,candidate+Vector3.up*.85f,
+                        interactionMask,QueryTriggerInteraction.Ignore))continue;
+                    foot=candidate;
+                    return true;
+                }
+            return false;
         }
         internal Vector3 BicycleFirstPersonEye {get;private set;}
         Vector3 BicycleEye(ValleyCycleAnatomy.Frame anatomy)

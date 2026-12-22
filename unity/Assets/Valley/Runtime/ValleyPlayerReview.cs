@@ -71,6 +71,10 @@ namespace ValleyCamcorder
    int mountFrames=Mathf.CeilToInt((ValleyCycleReference.MountDuration+.15f)/Time.fixedDeltaTime);
    yield return Frames(mountFrames,new ValleyPlayer.Controls{jumpHeld=true});
    if(!Require(bike.Ready,"Mount completed before siren input"))yield break;
+   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--rollover")>=0){
+    yield return Rollover();
+    yield break;
+   }
    yield return Frames(3,default);
    if(!Require(bike.Part("frame").GetComponentInChildren<MeshRenderer>(true).enabled,"Bicycle remains visible when replacing the rider body"))yield break;
    Capture("05-mounted-hands.png");
@@ -99,6 +103,52 @@ namespace ValleyCamcorder
    var face=fall.GetComponentInChildren<ZULY00.FaceStamps.NazinFaceStampController>(true);
    var reaction=face?face.CurrentExpression:yunmi.Expression;
    if(!Require(face?reaction=="panic":reaction is "surprised" or "hurt","Fall expression "+reaction))yield break;
+   File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
+  }
+  IEnumerator Rollover(){
+   var rb=bike.Body;
+   var upright=rb.rotation;
+   var hub=rb.position+Vector3.up*1.05f;
+   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bank-roll")>=0){
+    bool bank=false;
+    foreach(var rock in FindObjectsByType<Collider>(FindObjectsSortMode.None)){
+     if(rock.name!="Granite cover"||rock.bounds.size.y<.65f)continue;
+     var edge=rock.bounds.center+Vector3.right*(rock.bounds.extents.x+1.35f);
+     if(!Physics.Raycast(edge+Vector3.up*3,Vector3.down,out var ground,6,player.interactionMask,QueryTriggerInteraction.Ignore)
+        ||ground.normal.y<.85f||player.world.Map.RiverAbove(ground.point+Vector3.up*.15f)
+        ||!player.world.Map.Walkable(ground.point)||Physics.CheckSphere(ground.point+Vector3.up*1.15f,.82f,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
+     hub=ground.point+Vector3.up*1.1f;
+     bank=true;break;
+    }
+    if(!Require(bank,"Riverbank beside granite "+hub))yield break;
+   }
+   rb.linearVelocity=rb.angularVelocity=Vector3.zero;
+   rb.constraints=RigidbodyConstraints.FreezeAll;
+   void Tilt(float degrees){
+    var rotation=upright*Quaternion.AngleAxis(degrees,Vector3.forward);
+    bike.transform.SetPositionAndRotation(hub,rotation);
+    rb.position=hub;rb.rotation=rotation;
+    Physics.SyncTransforms();
+   }
+   Tilt(82);yield return Frames(6,default);
+   Tilt(0);yield return Frames(4,default);
+   if(!Require(player.Bicycle==bike&&!player.BicycleFall,"Brief bank does not eject"))yield break;
+   bool side=Array.IndexOf(Environment.GetCommandLineArgs(),"--on-side")>=0;
+   Tilt(side?90:180);
+   int ticks=0;
+   while(player.Bicycle&&ticks<25){ticks++;yield return Frames(1,default);}
+   if(!Require((side?ticks>=19:ticks==3)&&!player.Bicycle&&!bike.Occupied&&player.BicycleFall&&player.BicycleFall.name.EndsWith("rollover"),
+       $"Stationary rollover released both sides in {ticks} steps"))yield break;
+   yield return Frames(20,default);
+   Capture("rollover.png");
+   for(int i=0;i<670&&player.BicycleFall;i++)yield return Frames(1,default);
+   if(!Require(!player.BicycleFall&&player.Health>0&&player.GetComponent<CharacterController>().enabled,
+       "Recovered on foot"))yield break;
+   var start=player.transform.position;
+   yield return Frames(35,new ValleyPlayer.Controls{move=Vector2.up});
+   var travel=Vector3.ProjectOnPlane(player.transform.position-start,Vector3.up).magnitude;
+   if(!Require(!player.Bicycle&&travel>.2f,$"Walked {travel:F2} m after recovery"))yield break;
+   Capture("walking.png");
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
   }
   IEnumerator Settle(Vector3 at){
