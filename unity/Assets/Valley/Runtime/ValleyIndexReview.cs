@@ -18,6 +18,36 @@ namespace ValleyCamcorder
             Physics.SyncTransforms();
         }
     }
+    internal sealed partial class ValleyCharacterDemo
+    {
+        internal bool ReviewGuardEquipment(){
+            var checks=new System.Collections.Generic.HashSet<string>();
+            foreach(var f in guide.Facilities.WatchPoints){
+                if(!f||!f.isActiveAndEnabled||!f.CanUse||f.IsLocked||f.enabledState||f.opened||checks.Contains(f.kind))continue;
+                if(f.gasValve)f.gasValve.GuardCooldown=0;
+                if(!StartService(f,f.Contact))continue;
+                bool active=f.Igniting||f.enabledState||f.opened;
+                FinishUse();
+                if(active&&!f.Igniting&&!f.enabledState&&!f.opened)checks.Add(f.kind);
+            }
+            var prop=System.Array.Find(FindObjectsByType<ValleyFixture>(),
+                f=>f.CanBarricade&&f.kind=="chair");
+            if(!prop)prop=System.Array.Find(FindObjectsByType<ValleyFixture>(),f=>f.CanBarricade);
+            bool built=false;
+            if(prop){
+                CarryBarrier(prop);
+                placed=1;watchDirection=Vector3.forward;
+                foreach(var p in guide.stations){
+                    GuardGoal=p;
+                    PlaceBarrier(p);
+                    if(!shield){built=!prop.IsCarried;break;}
+                }
+                if(shield)DropShield();
+            }
+            Debug.Log($"GUARD switches={string.Join(",",checks)} barrier={built} prop={prop?.kind}");
+            return built&&checks.Contains("faucet")&&checks.Contains("burner")&&checks.Contains("valve");
+        }
+    }
     public sealed partial class ValleyTape
     {
         // Run only in a separate validation process, using the normal scene and UI.
@@ -139,6 +169,16 @@ namespace ValleyCamcorder
             player.mouseGain=gain;
             pass&=slow>0&&Mathf.Abs(fast-4*slow)<.001f;
             Debug.Log($"LOOK slow={slow} fast={fast}");
+            player.mouseGain=1;
+            for(int j=0;j<3;j++)player.Step(.016f,new ValleyPlayer.Controls{look=Vector2.right*40});
+            float side=player.BikeLook;
+            player.Step(.016f,new ValleyPlayer.Controls{rearView=true,look=Vector2.right*40});
+            float rear=Vector3.Dot(player.view.transform.forward,player.transform.forward);
+            pass&=side==90&&player.BikeLook==90&&rear<0;
+            Debug.Log($"GUARD side={side} rear={rear}");
+            player.Step(.016f,new ValleyPlayer.Controls{look=Vector2.left*40});
+            player.Step(.016f,new ValleyPlayer.Controls{look=Vector2.left*(player.BikeLook/2.14f)});
+            player.mouseGain=gain;
             // Isolate detection from terrain occlusion with a clear approach above the HQ.
             var scout=player.Facilities.CreateAnimationDemo();
             Physics.SyncTransforms();
@@ -160,13 +200,17 @@ namespace ValleyCamcorder
             scout.AdvancePatrol(.02f);
             Debug.Log($"CONTACT range={Vector3.Distance(contact,player.transform.position)} fired={fired} next={scout.State}");
             pass&=fired>0&&scout.State==ValleyCharacterDemo.MatchState.Chase;
+            pass&=scout.ReviewGuardEquipment();
             scout.gameObject.SetActive(false);Destroy(scout.gameObject);
             var reserve=player.AvailableCycles(map.EnemyHome);
             var testSite=player.ReservePoint(map.EnemyHome);
             var testBike=player.IssueCycle(map.EnemyHome,testSite,Vector3.forward,true);
             if(testBike){
-                testBike.Part("frame").Hit(9999,testSite,Vector3.right);
-                player.FleetTick(.01f);
+                player.FleetTick(119);
+                pass&=testBike.CanRide;
+                player.FleetTick(1);
+                pass&=!testBike.CanRide;
+                Debug.Log($"GUARD expiry={!testBike.CanRide} occupied={player.Bicycle&&player.Bicycle.CanRide}");
                 player.FleetTick(59);
                 pass&=player.AvailableCycles(map.EnemyHome)==reserve-1;
                 player.FleetTick(1);
@@ -196,6 +240,26 @@ namespace ValleyCamcorder
             map.Advance(35);
             pass&=!map.Retaking&&map.CanSpawn("A",true);
             map.SetParticipant(actor,true,false);Destroy(actor.gameObject);
+            var flagsBefore=new (int owner,float balance)[5];
+            for(int i=0;i<5;i++){
+                var flag=map.Score("ABCDE"[i].ToString());
+                flagsBefore[i]=(flag.owner,flag.balance);
+                flag.balance=flag.owner=-1;
+            }
+            map.OrderRaids();
+            var roles=new System.Collections.Generic.HashSet<int>();
+            foreach(var n in player.rivals)if(n&&n.GuardSlot>=0)roles.Add(n.GuardSlot);
+            pass&=map.Secured&&roles.Count>=7;
+            map.Score("C").Step(true,false,1);
+            map.OrderRaids();
+            pass&=!map.Secured;
+            foreach(var n in player.rivals)if(n)pass&=n.GuardSlot<0;
+            Debug.Log($"GUARD roles={roles.Count} resumed={!map.Secured} pass={pass}");
+            for(int i=0;i<5;i++){
+                var flag=map.Score("ABCDE"[i].ToString());
+                (flag.owner,flag.balance)=flagsBefore[i];
+            }
+            map.OrderRaids();
             var point=map.Score("A");
             point.balance=point.owner=0;
             pass&=!map.CanSpawn("A");
