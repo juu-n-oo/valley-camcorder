@@ -209,6 +209,55 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
+        IEnumerator ReviewForestFire(string folder)
+        {
+            player.enabled=false;
+            var bike=player.Bicycle;
+            if(!bike){Application.Quit(1);yield break;}
+            bike.Body.constraints=RigidbodyConstraints.FreezeAll;
+            player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            for(int i=0;i<8;i++){player.Step(.02f,default);yield return null;}
+            yield return new WaitForEndOfFrame();
+            var pose=ValleyCycleAnatomy.FromBike(bike);
+            var grip=view.WorldToViewportPoint(bike.At((pose.Left.Contact+pose.Right.Contact)*.5f));
+            Debug.Log($"FIRE grip={grip} fov={view.fieldOfView} rot={view.transform.eulerAngles}");
+            SaveIndexFrame(folder,"Bar",null);
+            var target=Vector3.zero;
+            foreach(var site in player.world.Map.landmarks)if(site.id=="muljon")target=ValleyManifest.Point(site.at);
+            ValleyFixture tank=null;
+            var parts=FindObjectsByType<ValleyFixture>();
+            foreach(var part in parts)if(part.kind=="tank"&&(!tank||
+                (part.transform.position-target).sqrMagnitude<(tank.transform.position-target).sqrMagnitude))tank=part;
+            var at=tank.transform.position;
+            var fx=player.Facilities;
+            for(int i=0;i<3;i++)tank.ToyImpact(1.1f);
+            tank.ToyImpact(4.5f);
+            view.transform.position=at+Vector3.up;
+            yield return new WaitForSeconds(2.8f);
+            int early=fx.ForestBurns;
+            bool wood=false;
+            foreach(var part in parts)if(part&&part.Burning&&part.kind is "woodStair" or "woodFloor")wood=true;
+            Debug.Log($"FIRE near={fx.AlarmAudible}/{fx.SprayAudible} wood={wood} start={early} tank={at}");
+            bool ok=grip.y>.04f&&grip.y<.47f&&wood&&fx.AlarmAudible&&fx.SprayAudible;
+            view.transform.position=at+new Vector3(0,18,-55);
+            view.transform.LookAt(at+Vector3.up*7);
+            yield return new WaitForSeconds(6);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"GroundFire",null);
+            Debug.Log($"FIRE far={fx.AlarmAudible}/{fx.SprayAudible} trees={fx.ForestBurns}");
+            ok&=!fx.AlarmAudible&&!fx.SprayAudible;
+            view.transform.position=at+Vector3.up;
+            yield return new WaitForSeconds(.55f);
+            player.StrategicView.ReturnAfterDeath();
+            yield return new WaitForSecondsRealtime(17);
+            yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"AerialFire",null);
+            Debug.Log($"FIRE aerial={fx.AlarmAudible}/{fx.SprayAudible} trees={fx.ForestBurns} smoke={fx.SmokeCount} map={player.StrategicView.Active}");
+            ok&=player.StrategicView.Active&&!fx.AlarmAudible&&!fx.SprayAudible&&fx.ForestBurns>early+4&&fx.SmokeCount>25;
+            File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
+            Application.Quit(ok?0:1);
+        }
+
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
@@ -331,6 +380,10 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fire-review")>=0){
+                yield return ReviewForestFire(folder);
+                yield break;
+            }
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--ride-review")>=0){
                 yield return ReviewRide(folder);
                 yield break;

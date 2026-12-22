@@ -879,3 +879,10 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 - Active Windows gameplay on USB storage now issues a read-only background sector read every 15 seconds. This may keep the drive spinning. No power settings changed. After this change two early physics gaps remained at 501 and 875 ms. Added advisory engine and Mono page prefetch during startup.
 - Final ride PASS. 615.015 s, 1,596 m, 29,420 frames, 532 player shots, 625 NPC shots, 34 blasts. Zero frames above 500 ms, peak 377 ms, 37 frames above 100 ms. Short hitches remain. Different routes, cache states and combat timing limit direct attribution. Logs under _work/ride58/{drive12,silent,fixed,warm}.
 - Final --north-east --cycle-life --rim-review PASS. Forward torque 36.58 at mount age 0.02 s before Ready, fall visible before killer camera at 0.428 s. See _work/ride58/finalcycle. Visual approval pending.
+
+## Forest fire and bicycle view, Windows
+
+- Unity Windows build 3, --index-review <folder> --north-east --fire-review, PASS. Captured the first-person view without vertical look input. At 1280 x 960 the grip midpoint projected at (0.52, 0.21) from bottom left with both hands, the center console and road visible. Bicycle physics and dimensions unchanged.
+- Broke a tank at Muljon Lodge. Timber ignition confirmed. The count of ignited forest instances rose from 1 to 5 to 34, with 142 smoke particles at the last sample. The strategic camera captured the plume and flames near B. Forest effects use an independent clock during strategic selection. Existing structural collapse uses scaled gameplay time. Spread limited to 10 generations and 84 simultaneous fronts to bound runtime cost.
+- Alarm and sprinkler sources both active near the tank, muted at 55 m and muted in aerial view with the ground camera left beside the tank. Checked source mute and volume flags, not a hardware audio recording.
+- Separate --north-east --cycle-life --rim-review PASS, immediate forward drive, rolling exit and recovery, moving catch and death camera. Evidence in _work/fire59/three and _work/fire59/cycle. User visual approval pending.
