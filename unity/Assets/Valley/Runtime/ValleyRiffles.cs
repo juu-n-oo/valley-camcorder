@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ValleyCamcorder
+{
+    internal sealed class ValleyRiffles
+    {
+        [Serializable] sealed class Route { public Vector3[] points; }
+        readonly Dictionary<Vector2Int,List<Vector3>> grid=new();
+        readonly ValleyGroundSurface water=new(),bed=new();
+        readonly System.Random random=new(42771);
+        readonly Dictionary<Vector2Int,List<CombineInstance>> batches=new();
+        readonly Mesh[] props=new Mesh[10];
+        readonly Transform root;
+        readonly List<Mesh> owned;
+        readonly ValleyManifest map;
+        int cover,floating,trapped,street;
+        internal Vector3 RoadSample,PoolSample,CoverSample,GumSample,SpentSample,PetSample;
+        float R(float a,float b)=>Mathf.Lerp(a,b,(float)random.NextDouble());
+        static Vector2Int Key(Vector3 v)=>new(Mathf.FloorToInt(v.x/32),Mathf.FloorToInt(v.z/32));
+        static void Load(string path,Mesh[] parts)
+        {
+            foreach(var mesh in Resources.LoadAll<Mesh>("ValleyMap/"+path))
+                parts[int.Parse(mesh.name.Split('-')[1])]=mesh;
+        }
+        internal ValleyRiffles(ValleyWorld world,List<Mesh> meshes)
+        {
+            root=new GameObject("Hwayang gravel reaches").transform;
+            root.SetParent(world.transform,false);
+            owned=meshes;
+            map=world.Map;
+            var parts=new Mesh[5];
+            Load("Shoals",parts);
+            Load("Riffles",props);
+            var horizon=world.transform.Find("Scenery beyond the walkable boundary");
+            var original=horizon.GetChild(1).GetComponent<MeshRenderer>();
+            original.enabled=false;
+            for(int i=0;i<2;i++)
+            {
+                var path=JsonUtility.FromJson<Route>(Resources.Load<TextAsset>("ValleyMap/Reach"+i).text).points;
+                for(int j=0;j<path.Length;j+=3)
+                {
+                    var k=Key(new Vector3(path[j].x,0,path[j].y));
+                    for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)
+                    {
+                        var id=k+new Vector2Int(x,z);
+                        if(!grid.TryGetValue(id,out var list))grid[id]=list=new();
+                        list.Add(path[j]);
+                    }
+                }
+                bed.Add(Place(parts[i*2],"Gravel bar "+i,true,true));
+                var stream=UnityEngine.Object.Instantiate(parts[i*2+1]);
+                owned.Add(stream);
+                var uv=stream.uv;
+                Array.Fill(uv,new Vector2(-.32f,3));
+                stream.uv=uv;
+                var sheet=Place(stream,"Shallow run "+i,false,false);
+                sheet.GetComponent<MeshRenderer>().SetPropertyBlock(null);
+                sheet.GetComponent<MeshRenderer>().sharedMaterial=original.sharedMaterial;
+                water.Add(sheet);
+                Scatter(path,i);
+            }
+            Place(parts[4],"Gyeongcheon facilities",true,false);
+        }
+        internal bool Level(Vector3 p,out float y)=>water.Sample(p,out y,.0001f);
+        internal bool Dry(Vector3 p,float y)=>bed.Sample(p,out var floor)&&floor>=y;
+        internal float Distance(Vector3 at,out float width)
+        {
+            width=0;
+            if(!grid.TryGetValue(Key(at),out var list))return float.PositiveInfinity;
+            float best=float.PositiveInfinity;
+            foreach(var p in list)
+            {
+                float dx=p.x-at.x,dz=p.y-at.z,d=dx*dx+dz*dz;
+                if(d>=best)continue;
+                best=d;width=p.z;
+            }
+            return Mathf.Sqrt(best);
+        }
+        internal bool Clear(Vector3 p)=>Distance(p,out float w)<w*1.6f+4 ||
+            (p.x>204&&p.x<269&&p.z>478&&p.z<522);
+        internal float Grade(Vector3 p,bool distant)
+        {
+            float d=Distance(p,out float w);
+            if(w==0)return p.y;
+            float surface=p.z>0?-1.38f:0;
+            float edge=distant?32:1;
+            if(!distant&&p.x>205&&p.x<268&&p.z>481&&p.z<516)
+                return -.13f;
+            float shoulder=p.z< -510||p.z>380?29:5;
+            float factor=Mathf.SmoothStep(0,1,Mathf.InverseLerp(w+edge,w*1.5f+edge+shoulder,d));
+            float bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(w*.79f,w*1.14f,d));
+            float target=surface+Mathf.Lerp(-.83f,.18f,bank);
+            return Mathf.Lerp(distant?Mathf.Min(p.y,target):target,p.y,factor);
+        }
+        MeshFilter Place(Mesh mesh,string label,bool solid,bool stone)
+        {
+            var obj=new GameObject(label);
+            obj.transform.SetParent(root,false);
+            var filter=obj.AddComponent<MeshFilter>();
+            filter.sharedMesh=mesh;
+            var renderer=obj.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=ValleyYunmi.Colour;
+            if(!solid&&!stone){
+                var tint=new MaterialPropertyBlock();
+                tint.SetColor("_BaseColor",new Color(.68f,.68f,.68f,1));
+                tint.SetFloat("_DirectionalShade",1);
+                renderer.SetPropertyBlock(tint);
+            }
+            if(stone){
+                var block=new MaterialPropertyBlock();
+                block.SetFloat("_RiverStone28",1);
+                renderer.SetPropertyBlock(block);
+            }
+            if(solid){
+                obj.AddComponent<MeshCollider>().sharedMesh=mesh;
+                obj.AddComponent<ValleySurface>().bank=label.StartsWith("Gravel")?"outdoorGravel":"outdoorStone";
+            }
+            else renderer.shadowCastingMode=ShadowCastingMode.Off;
+            return filter;
+        }
+        void Add(int id,Vector3 p,Vector3 scale,Quaternion rotation,int group)
+        {
+            var k=Key(p);
+            k.x+=group*1000;
+            if(!batches.TryGetValue(k,out var list))batches[k]=list=new();
+            list.Add(new CombineInstance{mesh=props[id],transform=Matrix4x4.TRS(p,rotation,scale)});
+        }
+        Quaternion Spin()=>Quaternion.Euler(0,R(0,360),0);
+        void Scatter(Vector3[] path,int reach)
+        {
+            for(int j=20;j<path.Length-15;j++)
+            {
+                var row=path[j];
+                var p=new Vector3(row.x,reach==0?-1.358f:.022f,row.y);
+                var tangent=(path[j+1]-path[j-1]);
+                var side=new Vector3(-tangent.y,0,tangent.x).normalized;
+                if(reach==1&&Mathf.Abs(p.x+331)<6)continue;
+                int count=reach==1?10:3;
+                for(int k=0;k<count;k++)
+                {
+                    var at=p+side*R(-.94f,.94f)*row.z;
+                    if(!bed.Sample(at,out var h)||h<p.y-.07f)continue;
+                    at.y=h;
+                    bool big=k<2&&R(0,1)<(reach==1?.48f:.11f)&&Mathf.Abs(at.x+331)>8;
+                    float size=big?R(1.28f,2.55f):R(.24f,1.14f);
+                    var turn=Spin();
+                    float height=big?R(2.65f,4.6f):size*R(.72f,1.36f);
+                    Add(random.Next(7,10),at,new Vector3(size,height,size*R(.62f,1.23f)),turn,size>.58f?0:1);
+                    if(big){cover++;if(cover==1||reach==1&&CoverSample.z>0)CoverSample=at;}
+                    for(int m=0;m<3;m++)
+                    {
+                        var q=at+turn*new Vector3(size*R(.92f,1.27f),0,R(-.28f,.28f));
+                        if(!bed.Sample(q,out var y)||y<p.y+.035f)continue;
+                        q.y=y;
+                        float radius=R(.043f,.19f);
+                        Add(random.Next(7,10),q,new Vector3(radius,radius*.82f,radius*1.22f),Spin(),1);
+                        if(m!=0||k>1||R(0,1)>.54f)continue;
+                        q+=turn*Vector3.right*(radius+.081f);
+                        if(!bed.Sample(q,out y)||y<p.y+.03f)continue;
+                        int id=random.Next(6);
+                        q.y=y+props[id].bounds.extents.y*.87f;
+                        Add(id,q,Vector3.one,Spin(),2);
+                        trapped++;
+                    }
+                }
+                if(j%8!=0)continue;
+                for(int n=0;n<20;n++)
+                {
+                    var q=p+side*R(-.68f,.68f)*row.z;
+                    if(!bed.Sample(q,out var floor)||floor>p.y-.14f||floor<p.y-.35f)continue;
+                    Float(q,p.y-floor);
+                    break;
+                }
+            }
+        }
+        void Float(Vector3 q,float depth)
+        {
+            var mesh=props[random.Next(6)];
+            if(mesh==props[1]&&PetSample==Vector3.zero)PetSample=q;
+            var item=Place(mesh,"Recirculating litter",false,false);
+            item.gameObject.AddComponent<ValleyEddy>().Bind(map,q,mesh,++floating,depth);
+            if(floating==1||PoolSample.z>0&&q.z<0)PoolSample=q;
+        }
+        // Distant trees outside the original play area were baked directly into
+        // bark and foliage tiles. They are absent from the instanced forest list.
+        internal void TrimBakedTrees(Transform vegetation)
+        {
+            int removed=0;
+            foreach(var filter in vegetation.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh=filter.sharedMesh;
+                if(!mesh||!mesh.isReadable||!filter.TryGetComponent<MeshRenderer>(out var renderer))continue;
+                var material=renderer.sharedMaterial;
+                if(!material||!material.HasProperty("_Kind"))continue;
+                float kind=material.GetFloat("_Kind");
+                if(kind!=3&&kind!=4&&kind!=5)continue;
+                var v=mesh.vertices;
+                var triangles=mesh.triangles;
+                var hidden=new bool[v.Length];
+                int count=0;
+                for(int j=0;j<v.Length;j++)
+                {
+                    var p=filter.transform.TransformPoint(v[j]);
+                    if(p.z<300&&p.z> -160||!Clear(p))continue;
+                    hidden[j]=true;
+                    count++;
+                }
+                if(count==0)continue;
+                removed+=count;
+                if(count==v.Length){renderer.enabled=false;continue;}
+                var keep=new List<int>(triangles.Length);
+                for(int j=0;j<triangles.Length;j+=3){
+                    int a=triangles[j],b=triangles[j+1],c=triangles[j+2];
+                    if(hidden[a]||hidden[b]||hidden[c])continue;
+                    keep.Add(a);keep.Add(b);keep.Add(c);
+                }
+                var clipped=UnityEngine.Object.Instantiate(mesh);
+                clipped.SetTriangles(keep,0);
+                filter.sharedMesh=clipped;
+                owned.Add(clipped);
+            }
+            Debug.Log("Baked vegetation vertices excluded "+removed);
+        }
+        internal void Finish(Transform roads,Transform terrain)
+        {
+            var ground=new ValleyGroundSurface();
+            foreach(var tile in terrain.GetComponentsInChildren<MeshFilter>())ground.Add(tile);
+            foreach(var b in map.river)
+            {
+                if(b.z< -310||b.z>175||Mathf.Abs(b.z+128)<10)continue;
+                float x=R(0,1)<.5f?b.left:b.right;
+                for(int i=0;i<12;i++)
+                {
+                    var q=new Vector3(Mathf.Lerp(x,(b.left+b.right)*.5f,R(.09f,.54f)),0,-b.z);
+                    q.y=map.WaterLevel(q);
+                    if(!ground.Sample(q,out var floor)||floor>q.y-.24f)continue;
+                    Float(q,q.y-floor);
+                    break;
+                }
+            }
+            foreach(var strip in roads.GetComponentsInChildren<MeshFilter>())
+            {
+                if(!strip.sharedMesh||strip.sharedMesh.name!="Subdivided weathered paving edge")continue;
+                var v=strip.sharedMesh.vertices;
+                for(int j=0;j+25<v.Length;j+=26)
+                {
+                    var a=strip.transform.TransformPoint(v[j]);
+                    var b=strip.transform.TransformPoint(v[j+13]);
+                    int number=Mathf.CeilToInt(Vector3.Distance(a,b)*1.68f);
+                    for(int n=0;n<number;n++)
+                    {
+                        int k=j+random.Next(1,11);
+                        float t=R(.02f,.98f);
+                        var left=Vector3.Lerp(v[k],v[k+13],t);
+                        var right=Vector3.Lerp(v[k+1],v[k+14],t);
+                        var normal=strip.transform.TransformDirection(Vector3.Cross(right-left,v[k+13]-v[k]).normalized);
+                        if(normal.y<0)normal=-normal;
+                        if(normal.y<.7f)continue;
+                        var pos=strip.transform.TransformPoint(Vector3.Lerp(left,right,R(.07f,.93f)));
+                        int id=random.Next(4,7);
+                        float flat=id==5?.42f:1;
+                        float size=R(.85f,1.36f);
+                        Add(id,pos+normal*(.0016f+(id==6?0:.0046f*flat)),new Vector3(size,flat,size),
+                            Quaternion.FromToRotation(Vector3.up,normal)*Spin(),2);
+                        if(++street==30)RoadSample=pos;
+                        if(id==6&&street<100)GumSample=pos;
+                        if(id==5&&street<160)SpentSample=pos;
+                    }
+                }
+            }
+            foreach(var batch in batches)
+            {
+                int group=Mathf.RoundToInt(batch.Key.x/1000f);
+                var mesh=new Mesh{name="Gravel reach cell",indexFormat=IndexFormat.UInt32};
+                mesh.CombineMeshes(batch.Value.ToArray());
+                owned.Add(mesh);
+                Place(mesh,group==0?"Granite cover":group==1?"Cobbles":"Bank and street litter",group==0,group!=2);
+            }
+            batches.Clear();
+            Debug.Log($"Hwayang riffles cover={cover} floating={floating} trapped={trapped} street={street}");
+        }
+    }
+}

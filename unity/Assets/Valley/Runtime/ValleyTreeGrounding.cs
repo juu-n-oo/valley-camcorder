@@ -79,6 +79,13 @@ namespace ValleyCamcorder
                     var a=collider.transform.TransformPoint(vertices[i]);
                     var b=collider.transform.TransformPoint(vertices[i+1]);
                     var c=collider.transform.TransformPoint(vertices[i+2]);
+                    if(world.Map.riffles!=null&&world.Map.riffles.Clear((a+b+c)/3f))
+                    {
+                        hiddenVertices??=new HashSet<int>();
+                        hiddenVertices.Add(i);
+                        changed=true;
+                        continue;
+                    }
                     var cell=Cell(a);
                     bool matched=false;
                     for(int x=-1;x<=1&&!matched;x++)for(int z=-1;z<=1&&!matched;z++)

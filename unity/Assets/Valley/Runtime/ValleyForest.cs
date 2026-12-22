@@ -296,6 +296,19 @@ namespace ValleyCamcorder
 
         void PrepareInstances()
         {
+            // Shrub cards can be cached before ValleyWorld.Start grades the river.
+            // Filter the final draw lists after both components have started.
+            if(world.Map.riffles!=null)
+            {
+                int removed=0;
+                for(int i=0;i<shrubTiles.Count;i++)
+                {
+                    var batch=shrubTiles[i];
+                    shrubTiles[i]=Array.FindAll(batch,m=>!world.Map.riffles.Clear(m.GetColumn(3)));
+                    removed+=batch.Length-shrubTiles[i].Length;
+                }
+                Debug.Log("River shrub instances removed "+removed);
+            }
             PrepareGroundcover();
             var detail=Resources.LoadAll<Mesh>("HwayangSites");
             roots=Array.Find(detail,m=>m.name=="ValleyMesh-72-0");

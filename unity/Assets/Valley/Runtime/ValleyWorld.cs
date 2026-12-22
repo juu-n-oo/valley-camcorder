@@ -94,10 +94,12 @@ namespace ValleyCamcorder
         // The continuation bends and drops below the original weir datum.
         // Index its rendered triangles once, including both changing bank edges.
         [NonSerialized] internal ValleyGroundSurface tributary;
+        [NonSerialized] internal ValleyRiffles riffles;
         [NonSerialized] internal ValleyGroundSurface continuation;
         [NonSerialized] internal float continuationJoin;
         public float WaterLevel(Vector3 at)
         {
+            if(riffles!=null&&riffles.Level(at,out var run))return run;
             if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return Mathf.Max(0,spring);
             if(continuation!=null&&at.z<=continuationJoin&&continuation.Sample(at,out float level,.00012f))return level;
             float station = -at.z-(at.x-weir.x)*weir.skew;
@@ -106,6 +108,10 @@ namespace ValleyCamcorder
 
         public bool RiverAbove(Vector3 at)
         {
+            if(riffles!=null){
+                if(riffles.Level(at,out var run))return at.y<run&&!riffles.Dry(at,run);
+                if(at.z>330||at.z< -195&&at.z> -650)return false;
+            }
             if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return at.y<Mathf.Max(0,spring);
             var z=-at.z;
             if(continuation!=null&&at.z<=continuationJoin)
@@ -218,9 +224,10 @@ namespace ValleyCamcorder
                 Shader.SetGlobalVector("_ValleySunDirection",-RenderSettings.sun.transform.forward);
                 RenderSettings.skybox=summerSky;
             }
+            Map.riffles=new ValleyRiffles(this,carvedTerrain);
             measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
             ExtendedChannel=route;
-            OuterTrees=trees;
+            OuterTrees=Array.FindAll(trees,t=>!Map.riffles.Clear(new Vector3(t.x,0,-t.z)));
             ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumsadam");
             if(inn!=null)
@@ -238,12 +245,14 @@ namespace ValleyCamcorder
                 interiorFrames.Add((point,axis,isInn?new Vector3(11.2f,8.29f,7.14f):new Vector3(5.1f,4,3.45f)));
             }
             interiorFrames.Add((ShrineAt,Vector3.right,new Vector3(3.5f,3.5f,3.6f)));
+            Map.riffles.TrimBakedTrees(transform.Find("Forest and riverbanks"));
             MarkCourtyards();
             ValleyTreeGrounding.Align(this,carvedTerrain);
             Map.forestTrees=Array.FindAll(Map.forestTrees,t=>!InSite(t));
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
             PrepareAmseojae();
             PrepareCourtyard();
+            Map.riffles.Finish(transform.Find("Roads, buildings and structures"),transform.Find("Terrain"));
         }
 
         internal static readonly Vector3 BarbecueOffset=new(-14.95f,-.24f,-4.8f);
@@ -290,6 +299,7 @@ namespace ValleyCamcorder
 
         internal bool InSite(ValleyManifest.Tree tree)
         {
+            if(Map.riffles!=null&&Map.riffles.Clear(new Vector3(tree.x,0,-tree.z)))return true;
             if(courtTrees.Contains(tree))return true;
             var p=new Vector3(tree.x,0,-tree.z);
             if(p.x>=-71 && p.x<=-39 && p.z>=-95 && p.z<=-67)return true;

@@ -68,7 +68,7 @@ namespace ValleyCamcorder
             var innerTerrain=world.transform.Find("Terrain");
             if(innerTerrain)
             {
-                CarveLocalTerrain(innerTerrain,route,carvedTerrain);
+                CarveLocalTerrain(innerTerrain,route,carvedTerrain,world.Map.riffles);
                 ShapeGeumsadam(innerTerrain,world.Map,carvedTerrain);
             }
             for(int i=0;i<vertices.Length;i++)
@@ -80,7 +80,8 @@ namespace ValleyCamcorder
                 float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.08f,1.49f,edge));
                 var surface=Mathf.Lerp(at.y,elevation,weight);
                 var distance=DistanceToRiver(route,at,out var waterHeight,out var width);
-                vertices[i].y=ChannelGrade(surface,waterHeight,width,distance,38);
+                at.y=ChannelGrade(surface,waterHeight,width,distance,38);
+                vertices[i].y=world.Map.riffles.Grade(at,true);
             }
             mesh.vertices=vertices;
             mesh.RecalculateNormals();
@@ -352,10 +353,12 @@ namespace ValleyCamcorder
             }
         }
 
-        static void CarveLocalTerrain(Transform terrain,Vector4[] route,List<Mesh> carvedTerrain)
+        static void CarveLocalTerrain(Transform terrain,Vector4[] route,List<Mesh> carvedTerrain,ValleyRiffles riffles)
         {
             var routeBounds=new Bounds(new Vector3(route[0].x,0,route[0].z),Vector3.zero);
             foreach(var at in route)routeBounds.Encapsulate(new Vector3(at.x,0,at.z));
+            routeBounds.Encapsulate(new Vector3(1150,0,610));
+            routeBounds.Encapsulate(new Vector3(-465,0,-680));
             routeBounds.Expand(new Vector3(92,1000,92));
             foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
             {
@@ -368,7 +371,7 @@ namespace ValleyCamcorder
                     var at=filter.transform.TransformPoint(vertices[i]);
                     if(!routeBounds.Contains(at))continue;
                     var distance=DistanceToRiver(route,at,out var surface,out var width);
-                    float grade=ChannelGrade(at.y,surface,width,distance,19);
+                    float grade=Mathf.Min(riffles.Grade(at,false),ChannelGrade(at.y,surface,width,distance,19));
                     if(Mathf.Abs(grade-at.y)<.01f)continue;
                     at.y=grade;
                     vertices[i]=filter.transform.InverseTransformPoint(at);

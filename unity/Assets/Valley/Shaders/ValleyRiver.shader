@@ -43,7 +43,7 @@ Shader "Valley/River"
                 o.positionWS=TransformObjectToWorld(v.positionOS.xyz);
                 o.positionCS=TransformWorldToHClip(o.positionWS);
                 o.bed=v.uv.x;
-                o.coverage=v.uv.y<.5?-1:saturate(v.uv.y-1);
+                o.coverage=v.uv.y<.5?-1:v.uv.y-1;
                 o.fog=ComputeFogFactor(o.positionCS.z);
                 return o;
             }
@@ -81,6 +81,8 @@ Shader "Valley/River"
                     station=(.5+station*(_ValleyRiverStations.z-1))/_ValleyRiverStations.z;
                     direction=normalize(SAMPLE_TEXTURE2D(_ValleyRiverFlow,sampler_ValleyRiverFlow,float2(station,.5)).rg*2-1);
                 }
+                if(input.coverage>1.5&&p.z>330)
+                    direction=normalize(lerp(float2(.38,1),float2(1,.05),smoothstep(367,502,p.z)));
                 float stationDrop=-p.z-(p.x-_ValleyDrop.x)*_ValleyDrop.y;
                 float over=smoothstep(_ValleyDrop.z-.62,_ValleyDrop.z+.15,stationDrop)
                          *(1-smoothstep(_ValleyDrop.w,_ValleyDrop.w+.38,stationDrop));
@@ -198,6 +200,8 @@ Shader "Valley/River"
                 if(view.y<0) result=lerp(half3(.048,.147,.112),skyReflection,.38*saturate(-view.y)+.14*shortWave)+glints*.32;
                 float alpha=saturate(.68+fresnel*.48+visibleDepth*.28+waterRings*.48+bubbles*.29);
                 float coverage=input.coverage;
+                if(_ValleyDownstreamJoin.z>.5&&coverage<1.5&&(p.z>330||(p.z< -195&&p.z> -650)))discard;
+                coverage=min(coverage,1);
                 if(coverage<0)
                     coverage=_ValleyDownstreamJoin.z>.5
                         ?1-smoothstep(_ValleyDownstreamJoin.x,_ValleyDownstreamJoin.y,-p.z):1;
