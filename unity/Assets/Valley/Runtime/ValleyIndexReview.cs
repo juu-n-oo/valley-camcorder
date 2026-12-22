@@ -20,6 +20,17 @@ namespace ValleyCamcorder
     }
     internal sealed partial class ValleyCharacterDemo
     {
+        internal bool ReviewParking(ValleyPlayer user){
+            var bike=patrolBike;
+            blockedRide=0;
+            ParkCycle(bike);
+            bool transfer=bike.Owner==this&&bike.AvailableTo(user)&&bike.Register(user)&&bike.Owner==user;
+            transfer&=bike.AvailableTo(this)&&bike.Register(this)&&bike.Owner==this;
+            user.FleetTick(121);
+            rideDelay=0;
+            CycleMove(.02f,bike.transform.position,bike.Forward*40,false,out _);
+            return transfer&&bike.Owner==this&&bike.Pilot==this&&patrolBike==bike&&!bike.Register(user);
+        }
         internal bool ReviewGuardEquipment(){
             var checks=new System.Collections.Generic.HashSet<string>();
             foreach(var f in guide.Facilities.WatchPoints){
@@ -347,6 +358,9 @@ namespace ValleyCamcorder
                     bool upright=staged&&!rider.tow&&fallen.Pilot==rider&&fallen.transform.up.y>.96f;
                     Debug.Log($"CYCLE51 npcLift={upright} staged={staged} end={fallen.transform.up.y}");
                     pass&=upright;
+                    bool parkedOK=upright&&rider.ReviewParking(player);
+                    Debug.Log($"OWNER NPC return={parkedOK} owner={fallen.Owner}");
+                    pass&=parkedOK;
                     rider.enabled=true;
                     break;
                 }
@@ -383,6 +397,20 @@ namespace ValleyCamcorder
                 pass&=player.Health==100;
                 Debug.Log($"CYCLE51 heading={alignment} facing={facing} held={held} wristGrip={gap} hp={player.Health} pass={pass}");
                 player.ReviewTip();
+                avatar.ThirdPerson=false;
+                player.Step(.02f,default);
+                var aimBike=Quaternion.LookRotation(bike.FrameCentre-view.transform.position);
+                var priorOwner=System.Array.Find(player.rivals,n=>n&&n.Health>0);
+                pass&=priorOwner&&bike.Register(priorOwner);
+                player.Warp(player.transform.position,aimBike.eulerAngles.y,aimBike.eulerAngles.x);
+                player.Step(.02f,new ValleyPlayer.Controls{interact=true});
+                player.FleetTick(121);
+                bool registered=bike.Owner==player&&bike.CanRide;
+                Debug.Log($"OWNER player={registered} prompt={player.Prompt} aim={aimBike.eulerAngles} eye={view.transform.position} frame={bike.FrameCentre}");
+                pass&=registered;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"Owner",null);
                 player.Step(.02f,new ValleyPlayer.Controls{range=true});
                 bool delayed=player.lifting==bike&&!player.Bicycle;
                 for(int i=0;i<19;i++)player.Step(.02f,default);
