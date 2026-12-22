@@ -160,7 +160,8 @@ namespace ValleyCamcorder
             Body=GetComponent<Rigidbody>();ConfigureSuspension(false);
             foreach(var contact in wheels)contact.excludeLayers=1<<27;
             for(var i=2;i<4;i++)wheels[i].wheelDampingRate=.004f;
-            for(var layer=0;layer<32;layer++)Physics.IgnoreLayerCollision(27,layer,true);
+            for(var layer=0;layer<32;layer++)
+                if(!Physics.GetIgnoreLayerCollision(27,layer))Physics.IgnoreLayerCollision(27,layer,true);
             foreach(var p in parts){byKey[p.key]=p;p.Bind(this);}
             steering=byKey["steering"].transform;
             bodyReference=new GameObject("Rider body reference, independent from head").transform;
@@ -303,7 +304,8 @@ namespace ValleyCamcorder
             Brake=braking?(inputHard?1:.46f):0;
             var reverse=Occupied&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
             ReverseAge=reverse?ReverseAge+dt:0;
-            var pushing=Occupied&&Ready&&inputForward>0&&!braking&&CanRide;
+            // Start the wheels on input, independently of the rider's foot animation.
+            var pushing=Occupied&&(Ready||Rider)&&inputForward>0&&!braking&&!Dismounting&&CanRide;
             if(pushing&&PushAge<0){
                 PushAge=Mathf.Abs(speed)<.35f?0:ValleyCycleReference.PushDuration;
                 PushPlant=PushAge==0?At(new Vector3(MountSide*.26f,0,-.16f)):null;
@@ -311,11 +313,11 @@ namespace ValleyCamcorder
             if(PushAge>=0&&PushAge<ValleyCycleReference.PushDuration)PushAge+=dt;
             var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
             var topSpeed=1.28f*Mathf.Max(.1f,inputSprint?sprintSpeed:cruiseSpeed)/(1+1.15f*Mathf.Max(0,Motion.Grade));
-            var motor=pushing&&PushAge>=ValleyCycleReference.PushDuration?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(31+26*hillLoad):0;
+            var motor=pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration)?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(31+26*hillLoad):0;
             // Counter most of the uphill gravity at the two driven tire patches.
             if(motor>0)motor+=Body.mass*.25f*Physics.gravity.magnitude*Mathf.Clamp(Motion.Grade,0,.55f)*
                 Mathf.Clamp01((topSpeed-speed)*2)*.94f;
-            if(pushing&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
+            if(pushing&&!Rider&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
             DriveTorque=motor;
@@ -392,7 +394,7 @@ namespace ValleyCamcorder
             float launch=Motion.Crest(dt,pushing&&PushAge>=ValleyCycleReference.PushDuration&&transform.up.y>.73f,
                 speed,slope,wheels[0].isGrounded,wheels[1].isGrounded);
             if(launch>0)Body.AddForce(Vector3.up*Mathf.Max(0,launch-Body.linearVelocity.y),ForceMode.VelocityChange);
-            Motion.Step(dt,Occupied&&Ready,pushing&&PushAge>=ValleyCycleReference.PushDuration,braking,speed);
+            Motion.Step(dt,Occupied&&Ready,pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration),braking,speed);
             CrankAngle=Motion.Phase*Mathf.Rad2Deg;
             if(Mathf.Abs(speed)<.05f&&!pushing){PushAge=-1;PushPlant=null;}
             if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>.42f){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}
@@ -496,6 +498,7 @@ namespace ValleyCamcorder
         }
         public void PartHit(ValleyBicyclePart p,float damage,Vector3 at,Vector3 impulse)
         {
+            if(!p||p.Detached)return;
             restTime=0;if(Body)Body.WakeUp();
             var axle=p.key.StartsWith("front")?0:p.key.StartsWith("rear")?1:-1;
             bool intact=!p.Broken;
@@ -525,6 +528,32 @@ namespace ValleyCamcorder
             tirePart.Detach(impulse);
         }
         internal int HardContacts {get;private set;}
+        // Detached wheels expire independently of the frame. Keep only the
+        // closest three surviving pieces, without sorting or copying contacts.
+        readonly ValleyBicyclePart[] nearestDamage=new ValleyBicyclePart[3];
+        readonly float[] damageDistances=new float[3];
+        void HitNearest(Vector3 at,float damage,Vector3 impulse){
+            int count=0;
+            foreach(var p in parts){
+                if(!p||p.Detached||p.kind=="rider"||!p.gameObject.activeSelf||
+                    p.key.StartsWith("bead_",System.StringComparison.Ordinal))continue;
+                float distance=(p.transform.position-at).sqrMagnitude;
+                int i=count;
+                while(i>0&&distance<damageDistances[i-1]){
+                    if(i<3){
+                        damageDistances[i]=damageDistances[i-1];
+                        nearestDamage[i]=nearestDamage[i-1];
+                    }
+                    i--;
+                }
+                if(i==3)continue;
+                nearestDamage[i]=p;
+                damageDistances[i]=distance;
+                count=Mathf.Min(3,count+1);
+            }
+            for(int i=0;i<count;i++)PartHit(nearestDamage[i],damage,at,impulse);
+        }
+
         void OnCollisionEnter(Collision collision)
         {
             if(Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
@@ -536,22 +565,19 @@ namespace ValleyCamcorder
                 if(walker&&walker!=Rider)walker.RunOver(Pilot,transform.position,impact);
             }
             float closing=0;
-            foreach(var point in collision.contacts)
-                closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,point.normal)));
+            for(int i=0;i<collision.contactCount;i++)
+                closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,collision.GetContact(i).normal)));
             if(closing<1.8f)return;
             if(Pilot)HardContacts++;
             crashAt=Time.time+.21f;effects.PlayOneShot(crash,Mathf.Clamp01(closing/6));
-            foreach(var contact in collision.contacts)
             {
+                var contact=collision.GetContact(0);
                 var local=transform.InverseTransformPoint(contact.point);
-                var nearest=parts.Where(p=>p.gameObject.activeSelf&&!p.Detached&&p.kind!="rider"&&!p.key.StartsWith("bead_"))
-                    .OrderBy(p=>(p.transform.position-contact.point).sqrMagnitude).Take(3);
-                foreach(var p in nearest)PartHit(p,closing*16/3,contact.point,collision.relativeVelocity*.6f);
+                HitNearest(contact.point,closing*16/3,collision.relativeVelocity*.6f);
                 var axle=local.z<0?"front":"rear";
                 PartHit(Part(axle+"_rim"),closing*11,contact.point,collision.relativeVelocity);
                 if(local.y>.46f)PartHit(Part("basket"),closing*12,contact.point,collision.relativeVelocity);
                 if(Occupied&&closing>4.4f)Eject(closing,"collision");
-                break;
             }
         }
         public void Eject(float strength,string cause,Vector3? blastOrigin=null)

@@ -79,6 +79,12 @@ namespace ValleyCamcorder
                 Respawn();
             }
         }
+        float deathAge;
+        bool ShowFallBeforeReplay(float dt,bool grounded){
+            deathAge+=dt;
+            return grounded&&deathAge>=.42f;
+        }
+
         bool AdvanceRecovery(float dt)
         {
             if(Rewinding)
@@ -93,7 +99,10 @@ namespace ValleyCamcorder
             }
             if(Health>0) return false;
             if(drowningTime>0 || Underwater) StepDrowning(dt);
-            else EnterRewind();
+            else if(ValleyNajinAssets.Available&&!seated){
+                BeginPhysicalFall(null,moveVelocity+Vector3.up*vertical,"down");
+            }
+            else if(ShowFallBeforeReplay(dt,true))EnterRewind();
             return true;
         }
 
@@ -131,7 +140,7 @@ namespace ValleyCamcorder
             Equipment.Advance(dt,false,false,false,false,0,0,0);
             hands.Brace(stumbleTime,fall,dt);
             last=transform.position;
-            if(fallenTime>=0 && Health<=0) EnterRewind();
+            if(Health<=0 && ShowFallBeforeReplay(dt,fallenTime>=0)) EnterRewind();
             else if(recover>=1)
             {
                 stumbleTime=0;

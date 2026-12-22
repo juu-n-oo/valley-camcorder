@@ -293,7 +293,7 @@ namespace ValleyCamcorder
             var look=focus-view.transform.position;
             if(look.sqrMagnitude>.001f)view.transform.rotation=Quaternion.LookRotation(look);
             Prompt="";Location="FALLEN";
-            if(Health>0?!fall.CanRecover:!fall.Landed&&fall.Age<1.25f)return true;
+            if(Health>0?!fall.CanRecover:!ShowFallBeforeReplay(dt,fall.Landed||fall.Age>=1.25f))return true;
             var at=fall.Hips.position;
             if(Health<=0)
             {
