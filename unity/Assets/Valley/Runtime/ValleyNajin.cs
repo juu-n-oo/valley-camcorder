@@ -340,6 +340,7 @@ namespace ValleyCamcorder
     ValleyNajinAssets.Surface(hem,id,bones,ValleyNajinAssets.Data.rig,owned);
    }
    if(ValleyNajinAssets.Data.faceMap?.Length==4)ValleyNajinAssets.Part("neck_join21",parts["head"],bones,owned);
+   torsoSurfaces=parts["body"].GetComponentsInChildren<SkinnedMeshRenderer>(true);
    Face=root.GetComponentInChildren<NazinFaceStampController>(true);
    sideHair=parts["head"].GetComponentInChildren<SkinnedMeshRenderer>(true);
    breeze=FindAnyObjectByType<ValleySummerAmbience>();priorYaw=transform.eulerAngles.y;
@@ -348,13 +349,30 @@ namespace ValleyCamcorder
    PoseBody(0);
   }
   Renderer[] headwear;
+  SkinnedMeshRenderer[] torsoSurfaces;
+  MaterialPropertyBlock collarBlock;
+  static readonly int Collar=Shader.PropertyToID("_ViewCollar");
+  void MaskCollar(bool hide){
+   collarBlock??=new MaterialPropertyBlock();
+   var centre=Vector3.Lerp(bones[16].position,bones[2].position,.40f);
+   var mask=new Vector4(centre.x,centre.y,centre.z,hide?.155f:0);
+   foreach(var r in torsoSurfaces){
+    r.GetPropertyBlock(collarBlock);
+    collarBlock.SetVector(Collar,mask);
+    r.SetPropertyBlock(collarBlock);
+   }
+  }
   internal void Redress(){
    if(!root)return;
    IndexFit.Dress(root,bones);
-   headwear=bones[2].GetComponentsInChildren<Renderer>(true);
+   var worn=new List<Renderer>(bones[2].GetComponentsInChildren<Renderer>(true));
+   var necklace=bones[16].Find("Index 6");
+   if(necklace)worn.Add(necklace.GetComponent<Renderer>());
+   headwear=worn.ToArray();
    foreach(var arm in FindObjectsByType<ValleyNajinViewArm>(FindObjectsInactive.Include))arm.Redress();
   }
   void Headwear(bool visible){
+   MaskCollar(!visible);
    if(headwear!=null)foreach(var r in headwear)if(r)r.enabled=visible;
   }
   ValleySummerAmbience breeze;

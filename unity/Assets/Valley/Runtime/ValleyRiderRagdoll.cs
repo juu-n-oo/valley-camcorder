@@ -197,6 +197,8 @@ namespace ValleyCamcorder
                     if(face.Bind(skin))face.SetExpression("panic");
                 }
             }
+            // Restore clothing morphs, tints and bone-mounted accessories on the physics rig.
+            IndexFit.Dress(model,physicalBones);
             foreach(var body in bodies)body.GetComponent<MeshRenderer>().enabled=false;
         }
 

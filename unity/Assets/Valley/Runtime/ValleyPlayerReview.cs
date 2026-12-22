@@ -49,6 +49,8 @@ namespace ValleyCamcorder
    if(!Application.isBatchMode)yield return FrameProof("title");
    player=FindAnyObjectByType<ValleyPlayer>();player.PlayTape(false);player.enabled=false;
    if(!Application.isBatchMode)yield return FrameProof("hud");
+   IndexFit.Clothes[1]=4;IndexFit.Clothes[3]=2;IndexFit.Clothes[4]=3;IndexFit.Clothes[7]=1;
+   player.GetComponent<ValleyNajin>().Redress();
    bike=FindAnyObjectByType<ValleyBicycle>();yunmi=player.GetComponent<ValleyYunmi>();
    File.WriteAllText(Path.Combine(folder,"park-trace.txt"),"");for(int i=0;i<150;i++){if(i%10==0)File.AppendAllText(Path.Combine(folder,"park-trace.txt"),i+" "+bike.transform.position+" up="+bike.transform.up+" angular="+bike.Body.angularVelocity+"\n");yield return new WaitForFixedUpdate();}
    var log="position="+bike.transform.position+" up="+bike.transform.up+" speed="+bike.Speed+"\n";

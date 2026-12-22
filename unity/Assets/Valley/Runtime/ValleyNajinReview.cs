@@ -206,6 +206,56 @@ namespace ValleyCamcorder
    if(!body){Require(false,"canonical Najin backend loaded");Finish();yield break;}
    Time.captureDeltaTime=.02f;
    player.PlayTape(false);player.enabled=false;avatar.ThirdPerson=false;body.ReviewStepSeconds=.02f;
+   if(Environment.GetCommandLineArgs().Contains("--collar-check")){
+    var bikeProbe=FindAnyObjectByType<ValleyBicycle>();
+    var origin=player.transform.position;
+    player.Warp(origin,0,72);
+    yield return Frames(7,new ValleyPlayer.Controls{look=new Vector2(9,0)});
+    Capture("turn");
+    var river=player.world.Map;
+    foreach(var bank in river.river.OrderBy(b=>Mathf.Abs(b.z))){
+     var w=new Vector3((bank.left+bank.right)*.5f,0,-bank.z);
+     w.y=river.WaterLevel(w);
+     if(!river.RiverAbove(w-Vector3.up*.2f)||!Physics.Raycast(w,Vector3.down,out var bed,12,player.interactionMask,QueryTriggerInteraction.Ignore)||bed.distance<2.25f)continue;
+     player.Warp(w-Vector3.up*.8f,0,54);break;
+    }
+    yield return Frames(28,new ValleyPlayer.Controls{move=Vector2.up});
+    Require(player.Swimming,"First person swim");
+    Capture("river");
+    player.Warp(bikeProbe.transform.position+bikeProbe.Right*.78f,0,0);
+    yield return Frames(15,default);
+    player.Step(.02f,new ValleyPlayer.Controls{range=true});
+    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.MountDuration/.04f),default);
+    Capture("mount");
+    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.MountDuration/.02f)+15,default);
+    Require(player.Bicycle==bikeProbe,"Riding after swim");
+    player.Step(.02f,new ValleyPlayer.Controls{range=true});
+    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.DismountDuration/.04f),default);
+    Capture("exit");
+    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.DismountDuration/.02f)+15,default);
+    Require(!player.Bicycle,"Back on foot");
+    player.Warp(origin,0,0);
+    yield return Frames(3,default);
+    var scout=player.Facilities.CreateAnimationDemo();
+    var wing=player.Facilities.CreateAnimationDemo();
+    var start=player.transform.position;
+    scout.BeginPatrol(start+Vector3.forward*4,false,player.transform,1);
+    wing.BeginPatrol(start+Vector3.forward*7,true,player.transform,1);
+    scout.enabled=wing.enabled=false;
+    scout.ArmForMatch();wing.ArmForMatch();
+    scout.Dispatch(scout.Position,0);wing.Dispatch(wing.Position,1);
+    scout.originBase=wing.originBase=1;
+    player.rivals[0]=scout;player.rivals[1]=wing;
+    Physics.SyncTransforms();
+    scout.AdvancePatrol(.02f);
+    Require(wing.ReviewReport(start),"Squad contact shared");
+    player.Warp(start+Vector3.right*90,0);
+    Physics.SyncTransforms();
+    for(int j=0;j<12;j++)wing.AdvancePatrol(.02f);
+    Require(wing.ReviewReport(start)&&wing.State==ValleyCharacterDemo.MatchState.Chase,
+        "Search retains sighting after contact lost "+wing.State);
+    Finish();yield break;
+   }
    Require(avatar.DeformationJoints.Length==32&&player.hands.ArticulatedJoints==16,"32 body joints and both source 16-joint hands imported");
    for(int i=0;i<25;i++)yield return new WaitForFixedUpdate();
    var parked=FindAnyObjectByType<ValleyBicycle>();
@@ -568,5 +618,13 @@ namespace ValleyCamcorder
    Application.Quit(failed?1:0);
 #endif
   }
+ }
+}
+
+namespace ValleyCamcorder
+{
+ internal sealed partial class ValleyCharacterDemo
+ {
+  internal bool ReviewReport(Vector3 point)=>memory>0&&Vector3.Distance(lastSeen,point)<.1f;
  }
 }

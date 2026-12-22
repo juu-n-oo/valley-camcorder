@@ -60,6 +60,7 @@ namespace ValleyCamcorder
         Quaternion carryRotation, setDownTurn;
         Vector3 last;
         float carRamReadyUntil, carRamCooldown;
+        float swimEye;
         float pitch, yaw, vertical, stance=1.51f, moment, life, gait, swimDepth,
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
@@ -122,6 +123,7 @@ namespace ValleyCamcorder
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             last=transform.position;
             momentum=default;
+            swimEye=0;
             vertical=swimDepth=targetDepth=swimVelocity=0;
             moveVelocity=Vector3.zero;
             Swimming=Diving=Prone=Underwater=false;
@@ -608,7 +610,19 @@ namespace ValleyCamcorder
             var bob=Swimming ? Mathf.Sin(swimPhase+.42f)*(.016f+Mathf.Clamp01(travel/dt/2.4f)*.028f) :
                 body.isGrounded && travel>.004f ? Mathf.Sin(gait*(canonical?2:1))*Mathf.Min(.016f,travel*.15f)*(wet ? .49f : 1) : 0;
             bob*=SchoolRules.Current.cameraBob;
-            view.transform.localPosition=canonical&&Prone?new Vector3(0,.53f+bob,.60f):new Vector3(0,stance+bob,canonical?.20f*Mathf.InverseLerp(35,75,pitch):0);
+            // In a horizontal stroke the eyes are ahead of the capsule, not above the waist.
+            swimEye=Mathf.MoveTowards(swimEye,canonical&&Swimming?1:0,dt*5);
+            var eyePosition=canonical&&Prone?new Vector3(0,.53f+bob,.60f):
+                new Vector3(0,stance+bob,canonical?.20f*Mathf.InverseLerp(35,75,pitch):0);
+            if(swimEye>0){
+                var reach=Mathf.Lerp(eyePosition.z,.52f+.11f*Mathf.InverseLerp(25,75,pitch),swimEye);
+                var axis=transform.forward;
+                var pivot=transform.position+Vector3.up*eyePosition.y;
+                if(Physics.SphereCast(pivot,.09f,axis,out var obstacle,reach,interactionMask,QueryTriggerInteraction.Ignore))
+                    reach=Mathf.Max(0,obstacle.distance-.025f);
+                eyePosition.z=reach;
+            }
+            view.transform.localPosition=eyePosition;
             UpdateBreath(dt);
             if(now.y < -27) Damage(100);
         }

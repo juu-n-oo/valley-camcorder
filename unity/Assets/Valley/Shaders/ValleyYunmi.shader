@@ -1,6 +1,6 @@
 Shader "Valley/Yunmi Ink"
 {
- Properties{_Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
+ Properties{[HideInInspector] _ViewCollar("First person collar",Vector)=(0,0,0,0) _Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
  SubShader{
   Tags{"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry"}
   Pass{
@@ -11,6 +11,7 @@ Shader "Valley/Yunmi Ink"
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Immersion28.hlsl"
+   float4 _ViewCollar;
    float _RiverStone28;
    float Mineral(float3 p)
    {
@@ -27,6 +28,7 @@ Shader "Valley/Yunmi Ink"
    struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;};
    V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);o.c=a.c;return o;}
    half4 Frag(V i):SV_Target{
+    if(_ViewCollar.w>0)clip(distance(i.w,_ViewCollar.xyz)-_ViewCollar.w);
     float3 n=normalize(i.n),eye=normalize(_WorldSpaceCameraPos-i.w);
     float band=lerp(1,lerp(.96,1,smoothstep(-.45,.55,dot(n,GetMainLight().direction))),_Contour);
     float light=dot(n,GetMainLight().direction);
@@ -115,9 +117,9 @@ Shader "Valley/Yunmi Ink"
    #pragma fragment Frag
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-   struct A{float4 p:POSITION;UNITY_VERTEX_INPUT_INSTANCE_ID};struct V{float4 p:SV_POSITION;};
-   V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.p=TransformObjectToHClip(a.p.xyz);return o;}
-   half4 Frag(V i):SV_Target{return 0;}
+   struct A{float4 p:POSITION;UNITY_VERTEX_INPUT_INSTANCE_ID};float4 _ViewCollar;struct V{float4 p:SV_POSITION;float3 w:TEXCOORD0;};
+   V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);return o;}
+   half4 Frag(V i):SV_Target{if(_ViewCollar.w>0)clip(distance(i.w,_ViewCollar.xyz)-_ViewCollar.w);return 0;}
    ENDHLSL
   }
  }
