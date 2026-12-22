@@ -517,6 +517,10 @@ namespace ValleyCamcorder
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
+            if(!arena&&index%4==1&&patrolEagle==null){
+                patrolEagle=new ValleyEagle(guide,transform,true);
+                remaining=ValleyEagle.Capacity;
+            }
             memory=0;lastSeen=site;dispatchClock=0;
         }
         internal readonly ValleyCombatBoundary HQWarning=new();
@@ -1289,9 +1293,58 @@ namespace ValleyCamcorder
             cooldown=Mathf.Max(cooldown,regrip);
             if(matchProp)matchProp.gameObject.SetActive(false);
         }
+        internal ValleyEagle patrolEagle;
+        void EaglePose(float dt,bool mounted)
+        {
+            matchProp.gameObject.SetActive(false);
+            bool service=State==MatchState.Refill;
+            bool aiming=mounted?mountedAim:State==MatchState.Attack;
+            alert=Mathf.MoveTowards(alert,aiming||service?1:.48f,dt*5);
+            var target=tankTarget&&tankTarget.gameObject.activeInHierarchy?aimPoint:VisibleTarget;
+            var chest=(joints[6].position+joints[12].position)*.5f;
+            var forward=Vector3.RotateTowards(body.forward,(target-chest).normalized,1.2f,0);
+            var turn=Quaternion.LookRotation(forward,Vector3.up)*Quaternion.Euler(42*(1-alert),0,0);
+            float tuck=Mathf.Sin(Mathf.PI*refillPhase);
+            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,.44f-.16f*tuck);
+            patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
+            var right=patrolEagle.Contact(false,false);
+            var left=patrolEagle.Contact(true,false);
+            var rt=patrolEagle.root.rotation*Quaternion.Euler(-72,0,0);
+            var lt=patrolEagle.root.rotation*Quaternion.Euler(-70,17,0);
+            patrolEagle.root.position+=ReachError(12,right.Point-rt*palmOffset);
+            right=patrolEagle.Contact(false,false);
+            left=patrolEagle.Contact(true,false);
+            ReachMatch(12,right.Point-rt*palmOffset,body.right-body.up);
+            joints[14].rotation=rt;
+            if(!mounted||service){
+                ReachMatch(6,left.Point-lt*palmOffset,-body.right-body.up);
+                joints[8].rotation=lt;
+            }
+            for(int i=0;i<patrolDigits.Length;i++)if(patrolDigits[i])
+                patrolDigits[i].localRotation=Quaternion.Euler(-(service&&i<4?32:61)-2*(i%4),0,0);
+            if(!aiming||service||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
+            var muzzle=patrolEagle.Muzzle;
+            if(Vector3.Dot(forward,body.forward)<.68f||Physics.Linecast(chest,muzzle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
+            float flight=Vector3.Distance(muzzle,target)/74;
+            var heading=(target-muzzle+Vector3.up*(4*flight*flight)).normalized;
+            var shot=patrolEagle.Fire((heading+UnityEngine.Random.insideUnitSphere*(mounted?.04f:.012f)).normalized,this);
+            reviewShots?.Add(shot);
+            Throws++;remaining--;cooldown=.52f;
+        }
+
         void MatchPose(float dt)
         {
             SpawnMs=0;
+            if(patrolEagle!=null){
+                bool active=!tow&&!Swimming&&!shield&&!usingFixture&&disarmed<=0&&
+                    State is not (MatchState.Interrupted or MatchState.Tag)&&(!patrolBike||mountedAim||State==MatchState.Refill);
+                if(active){
+                    if(patrolBike)RidePose();
+                    EaglePose(dt,patrolBike);
+                    return;
+                }
+                if(patrolEagle.Visible)patrolEagle.Hide();
+            }
             if(tow){TowHands();return;}
             bool useCase=!usingFixture&&regrip<=0&&!arena&&!overwatch&&!shield&&squadSlot%6==2&&!patrolBike&&!Swimming&&
                 State is not (MatchState.Interrupted or MatchState.Tag or MatchState.Refill)&&

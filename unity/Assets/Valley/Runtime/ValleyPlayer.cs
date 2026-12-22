@@ -96,6 +96,7 @@ namespace ValleyCamcorder
             Resupply=new ValleyResupply(sound,Equipment,world.Map,world.transform);
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
             Facilities.Bind(world.Map,this,sound);
+            Equipment.PrepareEagle();
             Water=world.gameObject.AddComponent<ValleyWater>();
             Water.Bind(world.Map,Facilities,sound,view);
             PrepareField();

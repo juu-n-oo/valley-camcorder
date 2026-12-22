@@ -300,7 +300,8 @@ namespace ValleyCamcorder
                 refillPhase=0;
                 RefillCycles++;
                 if(armed){
-                    if(patrolBike)remaining=4;
+                    if(patrolEagle!=null)remaining=ValleyEagle.Capacity;
+                    else if(patrolBike)remaining=4;
                     else if(!arena){
                         float gap=Vector3.Distance(body.position,visitor.position);
                         int next=gap>13?0:gap<4.4f?1:2;
@@ -667,6 +668,7 @@ namespace ValleyCamcorder
         }
         void Fall(Vector3 point,Vector3 impulse)
         {
+            patrolEagle?.Hide();
             if(patrolCase)patrolCase.HideImmediately();
             if(matchProp)matchProp.gameObject.SetActive(false);
             if(RefillVisual)RefillVisual.gameObject.SetActive(false);

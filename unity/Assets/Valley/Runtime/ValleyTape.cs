@@ -197,13 +197,13 @@ namespace ValleyCamcorder
             {
                 var ammo=Tag(left+inset,top+height*.819f,$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
-                Tag(left+inset,top+height*.877f,$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                Tag(left+inset,top+height*.877f,$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
                 if(gear.Selected==2) Tag(left+inset,top+height*.921f,gear.Powered ? "M  MOTOR  ON" : "M  MOTOR  OFF");
             }
             var supply=player.Resupply;
             var caption=supply!=null && supply.Active ?
                 supply.Busy ? $"RESUPPLYING    {Mathf.FloorToInt(supply.Progress*100):00}%" :
-                gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
+                gear.Selected==6 ? "+24 STEEL BB" : gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
             if (!string.IsNullOrEmpty(caption))
             {
                 var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
