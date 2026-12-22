@@ -496,7 +496,10 @@ namespace ValleyCamcorder
                         }
                         float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(28,42,metres));
                         float scale=Mathf.Clamp(tree.height*tree.width*2.9f,.68f,1.68f);
-                        cachedRoots[total++]=Matrix4x4.TRS(at-Vector3.up*((1-fade)*.6f),ValleyManifest.Turn(tree.angle),
+                        var normal=tree.groundNormal;
+                        if(normal.y<.48f)continue;
+                        var tilt=Quaternion.FromToRotation(Vector3.up,normal);
+                        cachedRoots[total++]=Matrix4x4.TRS(at-Vector3.up*((1-fade)*.6f+.045f+(1-normal.y)*.22f),tilt*ValleyManifest.Turn(tree.angle),
                             Vector3.one*scale);
                         if(total==cachedRoots.Length)break;
                     }

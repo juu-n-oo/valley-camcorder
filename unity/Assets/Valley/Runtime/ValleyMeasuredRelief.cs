@@ -71,23 +71,93 @@ namespace ValleyCamcorder
                 CarveLocalTerrain(innerTerrain,route,carvedTerrain,world.Map.riffles,world.Map);
                 ShapeGeumsadam(innerTerrain,world.Map,carvedTerrain);
             }
+            // Match the rectangular survey footprint before transitioning to the distant oval.
+            var rim=new ValleyGroundSurface();
+            var tiles=innerTerrain.GetComponentsInChildren<MeshFilter>();
+            var bounds=tiles[0].GetComponent<Renderer>().bounds;
+            foreach(var tile in tiles)bounds.Encapsulate(tile.GetComponent<Renderer>().bounds);
+            var lo=bounds.min;var hi=bounds.max;
+            float Margin(Vector3 p)=>Mathf.Min(Mathf.Min(p.x-lo.x,hi.x-p.x),Mathf.Min(p.z-lo.z,hi.z-p.z));
+            bool Border(MeshFilter f){
+                var box=f.GetComponent<Renderer>().bounds;
+                return Margin(box.min)<80||Margin(box.max)<80;
+            }
+            foreach(var tile in tiles)if(Border(tile))rim.Add(tile);
+            var tint=mesh.colors;
+            int joins=0;
+            const int bearings=257,rows=28;
+            var rays=new Vector3[bearings];
+            var origins=new Vector3[bearings];
+            var heightsAtRim=new float[bearings];
+            if(vertices.Length==bearings*(rows+1)){
+                for(int k=0;k<bearings;k++){
+                    var ray=vertices[k]-new Vector3(-110,-27,-90);
+                    ray.y=0;
+                    float sx=ray.x/(ray.x<0?lo.x+110:hi.x+110);
+                    float sz=ray.z/(ray.z<0?lo.z+90:hi.z+90);
+                    var edgePoint=new Vector3(-110,0,-90)+ray/Mathf.Max(sx,sz);
+                    var dir=ray.normalized;
+                    if(!rim.Sample(edgePoint-dir*18,out heightsAtRim[k]))continue;
+                    origins[k]=edgePoint-dir*48;
+                    rays[k]=vertices[rows*bearings+k]-origins[k];
+                    joins++;
+                }
+            }
             for(int i=0;i<vertices.Length;i++)
             {
                 var at=vertices[i];
+                int row=i/bearings,k=i%bearings;
+                float influence=0;
+                float edgeHeight=heightsAtRim[k];
+                if(joins==bearings){
+                    // Keep all rings on the same rays, including the four diagonal joins.
+                    var v=origins[k]+rays[k]*(row/(float)rows);
+                    at.x=v.x;at.z=v.z;
+                    influence=1-Mathf.SmoothStep(0,1,(row-1)/5f);
+                    if(tint.Length==vertices.Length){
+                        float light=.94f+.07f*Mathf.Cos(at.x*.125f-at.z*.19f)*Mathf.Sin(-at.z*.071f-at.x*.16f);
+                        tint[i]=Color.Lerp(tint[i],new Color(light,light,light,1),influence);
+                    }
+                }
                 var span=layout.metresPerPixel*(layout.Pixel(at)-shrine.pixel);
                 float elevation=Sample(latitude-span.y/111132d,longitude+span.x/eastMetresPerDegree)-datum;
                 float edge=new Vector2((at.x+110)/555,(at.z+90)/669).magnitude;
                 float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.08f,1.49f,edge));
-                var surface=Mathf.Lerp(at.y,elevation,weight);
+                var surface=Mathf.Lerp(Mathf.Lerp(at.y,elevation,weight),edgeHeight+(row==0?-9:row==1?1:5),influence);
                 var distance=DistanceToRiver(route,at,out var waterHeight,out var width);
                 at.y=ChannelGrade(surface,waterHeight,width,distance,38);
-                vertices[i].y=world.Map.riffles.Grade(at,true);
+                at.y=world.Map.riffles.Grade(at,true);
+                vertices[i]=at;
             }
             mesh.vertices=vertices;
+            if(tint.Length==vertices.Length)mesh.colors=tint;
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             filter.sharedMesh=mesh;
-            outerTrees=BuildCanopy(vertices,mesh.triangles,route);
+            var distant=new ValleyGroundSurface();
+            distant.Add(filter);
+            int blended=0;
+            foreach(var tile in tiles){
+                if(!Border(tile)||!tile.sharedMesh.isReadable)continue;
+                var points=tile.sharedMesh.vertices;
+                bool changed=false;
+                for(int j=0;j<points.Length;j++){
+                    var pos=tile.transform.TransformPoint(points[j]);
+                    float margin=Margin(pos);
+                    if(margin>=39||!distant.Sample(pos,out var y))continue;
+                    pos.y=Mathf.Lerp(y-2.2f,pos.y,Mathf.SmoothStep(0,1,margin/39));
+                    points[j]=tile.transform.InverseTransformPoint(pos);
+                    blended++;changed=true;
+                }
+                if(!changed)continue;
+                var copy=UnityEngine.Object.Instantiate(tile.sharedMesh);
+                carvedTerrain.Add(copy);
+                copy.vertices=points;copy.RecalculateNormals();copy.RecalculateBounds();
+                tile.sharedMesh=copy;
+                if(tile.TryGetComponent<MeshCollider>(out var collider))collider.sharedMesh=copy;
+            }
+            Debug.Log($"RIM joins={joins} blended={blended} bounds={lo}..{hi}");
+            outerTrees=BuildCanopy(vertices,mesh.triangles,route,bounds);
             var horizon=ridge.parent;
             if(horizon.childCount>2 && horizon.GetChild(2).TryGetComponent<MeshFilter>(out var tail)
                && tail.name=="River continuation")
@@ -515,7 +585,7 @@ namespace ValleyCamcorder
             return distance<width+3f;
         }
 
-        static ValleyManifest.Tree[] BuildCanopy(Vector3[] vertices,int[] indices,Vector4[] route)
+        static ValleyManifest.Tree[] BuildCanopy(Vector3[] vertices,int[] indices,Vector4[] route,Bounds bounds)
         {
             var trees=new List<ValleyManifest.Tree>();
             var random=new System.Random(61241);
@@ -526,18 +596,20 @@ namespace ValleyCamcorder
                 var c=vertices[indices[i+2]];
                 var center=(a+b+c)/3;
                 var radius=new Vector2((center.x+110)/555,(center.z+90)/669).magnitude;
-                if(radius<1.005f||radius>3.1f)continue;
+                if(radius>3.1f)continue;
                 float area=Mathf.Abs(Vector3.Cross(b-a,c-a).y)*.5f;
-                float spacing=Mathf.Lerp(6.5f,17,Mathf.InverseLerp(1.15f,3.1f,radius));
-                int count=Mathf.Min(32,Mathf.RoundToInt(area/(spacing*spacing)));
+                float spacing=Mathf.Lerp(9.8f,16,Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.35f,3.1f,radius)));
+                int count=Mathf.Min(48,Mathf.FloorToInt(area/(spacing*spacing)+(float)random.NextDouble()));
                 for(int j=0;j<count;j++)
                 {
                     var u=(float)random.NextDouble();
                     var v=(float)random.NextDouble();
                     if(u+v>1){u=1-u;v=1-v;}
                     var at=a+(b-a)*u+(c-a)*v;
-                    if(DistanceToRiver(route,at,out _)<21)continue;
-                    var height=6+8*(float)random.NextDouble();
+                    float inset=Mathf.Min(bounds.extents.x-Mathf.Abs(at.x-bounds.center.x),bounds.extents.z-Mathf.Abs(at.z-bounds.center.z));
+                    float feather=1-Mathf.SmoothStep(0,1,(inset-8)/22);
+                    if(random.NextDouble()>feather||DistanceToRiver(route,at,out _)<21)continue;
+                    var height=7.2f+9.5f*Mathf.Pow((float)random.NextDouble(),.68f);
                     trees.Add(new ValleyManifest.Tree{x=at.x,y=at.y,z=-at.z,height=height,
                         angle=(float)random.NextDouble()*Mathf.PI*2,width=.8f+.45f*(float)random.NextDouble(),
                         variant=random.Next(3)});

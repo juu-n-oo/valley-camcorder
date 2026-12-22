@@ -35,7 +35,7 @@ namespace ValleyCamcorder
         [Serializable] public sealed class Bicycle { public float[] at; public float yaw; public BicyclePart[] parts; }
         [Serializable] public sealed class Target { public float[] at; public float yaw, radius, travel; }
 
-        [Serializable] public sealed class Tree {public float x,y,z,height,angle,width;public int variant;}
+        [Serializable] public sealed class Tree {[NonSerialized] internal Vector3 groundNormal;public float x,y,z,height,angle,width;public int variant;}
         [Serializable] public sealed class ForestGeometry {public int[] near,far;}
         public Tree[] forestTrees;public ForestGeometry[] forestModels;
         [Serializable] public sealed class Landscape {public string reference;public int trees,verges,brokenPavers;}
@@ -344,6 +344,23 @@ namespace ValleyCamcorder
             {
                 var mesh=Array.Find(meshes,m=>m.name==$"ValleyMesh-{id}-0");
                 if(!mesh)return null;
+                if(id==32&&mesh.isReadable){
+                    // Separate the dark underside from each full-span metal roof panel.
+                    var v=mesh.vertices;var triangles=mesh.triangles;
+                    var underside=new System.Collections.Generic.HashSet<int>();
+                    for(int i=0;i<triangles.Length;i+=3){
+                        int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                        var n=Vector3.Cross(v[b]-v[a],v[c]-v[a]).normalized;
+                        if(n.y>-.92f||Mathf.Abs(n.y)>.97f)continue;
+                        float span=Mathf.Max(v[a].x,v[b].x,v[c].x)-Mathf.Min(v[a].x,v[b].x,v[c].x);
+                        if(Mathf.Abs(span-2.98f)>.005f)continue;
+                        underside.Add(a);underside.Add(b);underside.Add(c);
+                    }
+                    foreach(int k in underside)v[k].y-=.045f;
+                    mesh=Instantiate(mesh);carvedTerrain.Add(mesh);
+                    mesh.vertices=v;mesh.RecalculateBounds();
+                    Debug.Log($"RIM shed underside vertices={underside.Count}");
+                }
                 var obj=new GameObject(label);
                 obj.transform.SetParent(buildings,false);
                 obj.transform.SetPositionAndRotation(at,turn);

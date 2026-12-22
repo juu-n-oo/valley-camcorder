@@ -46,6 +46,23 @@ namespace ValleyCamcorder
             foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
                 visualGround.Add(filter);
             ValleyRockAudit.GroundReach(world.transform.Find("Forest and riverbanks"),physicsRoot,visualGround,owned,world.Map);
+            var ridge=new ValleyGroundSurface();
+            var far=world.transform.Find("Scenery beyond the walkable boundary/Interlocking ridges");
+            if(far)ridge.Add(far.GetComponent<MeshFilter>());
+            float Ground(Vector3 p){
+                bool local=visualGround.Sample(p,out float y);
+                if(ridge.Sample(p,out float other))return local?Mathf.Max(y,other):other;
+                return local?y:p.y;
+            }
+            void SeatRoots(ValleyManifest.Tree tree){
+                var at=new Vector3(tree.x,tree.y,-tree.z);
+                tree.groundNormal=new Vector3(Ground(at-Vector3.right*.55f)-Ground(at+Vector3.right*.55f),
+                    1.1f,Ground(at-Vector3.forward*.55f)-Ground(at+Vector3.forward*.55f)).normalized;
+            }
+            foreach(var tree in world.OuterTrees){
+                tree.y=Ground(new Vector3(tree.x,tree.y,-tree.z));
+                SeatRoots(tree);
+            }
             var hits=new RaycastHit[48];
             foreach(var tree in world.Map.forestTrees)
             {
@@ -59,11 +76,12 @@ namespace ValleyCamcorder
                     if(Mathf.Abs(delta)<Mathf.Abs(correction))correction=delta;
                 }
                 if(float.IsInfinity(correction) && visualGround.Sample(root,out var surface))correction=surface-root.y;
+                if(ridge.Sample(root,out var ridgeY))correction=Ground(root)-root.y;
                 if(float.IsInfinity(correction)||Mathf.Abs(correction)<.025f)correction=0;
                 var key=Cell(root);
                 if(!moved.TryGetValue(key,out var trunks))moved.Add(key,trunks=new List<Trunk>());
                 trunks.Add(new Trunk(tree,correction,world.InSite(tree)||ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree)));
-                tree.y+=correction;
+                tree.y+=correction;SeatRoots(tree);
             }
             if(!physicsRoot)return;
             var covered=new HashSet<ValleyManifest.Tree>();
