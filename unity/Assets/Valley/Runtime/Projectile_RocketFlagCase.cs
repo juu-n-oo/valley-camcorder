@@ -15,7 +15,6 @@ namespace ValleyCamcorder
         bool stuck;
         ParticleSystem trail;
         readonly RaycastHit[] contacts=new RaycastHit[24];
-        Material exhaustMaterial;
         internal bool Attached=>stuck;
 
         internal void Launch(ValleyPlayer player,Vector3 initial,float thrust,float delay,
@@ -23,23 +22,15 @@ namespace ValleyCamcorder
         {
             owner=player;velocity=initial;boost=thrust;remaining=delay;
             radius=blastRadius;damage=healthDamage;knockback=impulse;
-            var exhaust=new GameObject("Smoke and sparks").transform;
-            exhaust.SetParent(transform,false);
-            exhaust.localPosition=new(0,0,-.36f);
-            exhaust.localRotation=Quaternion.Euler(0,180,0);
-            trail=exhaust.gameObject.AddComponent<ParticleSystem>();
-            trail.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            trail=player.Facilities.AtmosphereParticles(transform.TransformPoint(0,0,-.36f),
+                "Rocket exhaust",ValleyMapInteractions.ParticleLook.Smoke,true,
+                .46f,1.08f,.15f,.38f,.4f,1.7f,-.035f,Color.white,95);
+            trail.transform.SetParent(transform,true);
+            trail.transform.localRotation=Quaternion.Euler(0,180,0);
             var main=trail.main;
             main.simulationSpace=ParticleSystemSimulationSpace.World;
-            main.startLifetime=new ParticleSystem.MinMaxCurve(.28f,.65f);
-            main.startSpeed=new ParticleSystem.MinMaxCurve(.4f,1.7f);
-            main.startSize=new ParticleSystem.MinMaxCurve(.04f,.15f);
-            main.startColor=new ParticleSystem.MinMaxGradient(new Color(.39f,.39f,.43f,.52f),new Color(1,.51f,.14f,.88f));
-            var emission=trail.emission;emission.rateOverTime=62;
-            var shape=trail.shape;shape.angle=13;shape.radius=.018f;
-            var shader=Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-            if(shader)trail.GetComponent<ParticleSystemRenderer>().sharedMaterial=exhaustMaterial=new Material(shader);
-            trail.Play();
+            main.startColor=new ParticleSystem.MinMaxGradient(new Color(.56f,.57f,.58f,.55f),new Color(.98f,.98f,.96f,.84f));
+            var shape=trail.shape;shape.shapeType=ParticleSystemShapeType.Cone;shape.angle=14;shape.radius=.018f;
         }
 
         void FixedUpdate()
@@ -84,7 +75,7 @@ namespace ValleyCamcorder
             transform.rotation=Quaternion.LookRotation(velocity);
         }
 
-        void OnDestroy(){if(exhaustMaterial)Destroy(exhaustMaterial);}
+
 
         void Explode()
         {
