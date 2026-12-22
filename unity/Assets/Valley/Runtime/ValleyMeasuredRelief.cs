@@ -68,7 +68,7 @@ namespace ValleyCamcorder
             var innerTerrain=world.transform.Find("Terrain");
             if(innerTerrain)
             {
-                CarveLocalTerrain(innerTerrain,route,carvedTerrain,world.Map.riffles);
+                CarveLocalTerrain(innerTerrain,route,carvedTerrain,world.Map.riffles,world.Map);
                 ShapeGeumsadam(innerTerrain,world.Map,carvedTerrain);
             }
             for(int i=0;i<vertices.Length;i++)
@@ -353,13 +353,39 @@ namespace ValleyCamcorder
             }
         }
 
-        static void CarveLocalTerrain(Transform terrain,Vector4[] route,List<Mesh> carvedTerrain,ValleyRiffles riffles)
+        static void CarveLocalTerrain(Transform terrain,Vector4[] route,List<Mesh> carvedTerrain,ValleyRiffles riffles,ValleyManifest map)
         {
             var routeBounds=new Bounds(new Vector3(route[0].x,0,route[0].z),Vector3.zero);
             foreach(var at in route)routeBounds.Encapsulate(new Vector3(at.x,0,at.z));
             routeBounds.Encapsulate(new Vector3(1150,0,610));
             routeBounds.Encapsulate(new Vector3(-465,0,-680));
             routeBounds.Expand(new Vector3(92,1000,92));
+            var entry=System.Array.Find(map.landmarks,l=>l.id=="gate");
+            var shrine=System.Array.Find(map.landmarks,l=>l.id=="shrine");
+            var gate=ValleyManifest.Point(entry.at);
+            var inward=Vector3.ProjectOnPlane(ValleyManifest.Point(shrine.at)-gate,Vector3.up);
+            var depth=inward.magnitude/25.2f;
+            inward.Normalize();
+            var across=Vector3.Cross(Vector3.up,inward);
+            // The imported courtyard has two rows of seven tread stones and two edging strips.
+            // Use the same survey as roadview-layout, leaving the stair rise beyond the last row.
+#if UNITY_EDITOR
+            void MeasureCourt(string stage){
+                var surface=new ValleyGroundSurface();
+                foreach(var f in terrain.GetComponentsInChildren<MeshFilter>())
+                    if(f.TryGetComponent<Renderer>(out var render)&&render.bounds.Intersects(new Bounds(gate,new Vector3(48,16,48))))surface.Add(f);
+                int samples=0;float gap=-100;
+                foreach(int side in new[]{-1,1})for(int j=0;j<7;j++){
+                    var at=gate+inward*((1.1f+j*1.46f)*depth)+across*(side*(1.53f+j%3*.17f));
+                    foreach(float dx in new[]{-.355f,0,.355f})foreach(float dz in new[]{-.36f,0,.36f})
+                        if(surface.Sample(at+across*dx+inward*dz,out float floor)){
+                            samples++;gap=Mathf.Max(gap,gate.y-.0415f-floor);
+                        }
+                }
+                Debug.Log($"COURT {stage} {samples} samples maximum underside gap {gap:F4}");
+            }
+            MeasureCourt("before");
+#endif
             // Preserve the original graded banks under built paths and lookouts.
             // Index short spans separately so a bend cannot fill the river.
             var supports=new Dictionary<Vector2Int,List<Vector4>>();
@@ -418,7 +444,14 @@ namespace ValleyCamcorder
                         }
                         if(weight>0)grade=Mathf.Max(grade,Mathf.Min(top,Mathf.Max(at.y,1.4f)));
                     }
-                    if(Mathf.Abs(grade-at.y)<.01f)continue;
+                    if((at-gate).sqrMagnitude<625){
+                        float along=Vector3.Dot(at-gate,inward);
+                        float lateral=Mathf.Abs(Vector3.Dot(at-gate,across));
+                        float margin=Mathf.Max(Mathf.Max(-along-.6f,along-10.58f*depth),lateral-4.6f);
+                        float blend=1-Mathf.SmoothStep(0,1,margin/1.4f);
+                        grade=Mathf.Max(grade,Mathf.Lerp(grade,gate.y-.012f,blend));
+                    }
+                    if(Mathf.Abs(grade-at.y)<.005f)continue;
                     at.y=grade;
                     vertices[i]=filter.transform.InverseTransformPoint(at);
                     changed=true;
@@ -433,6 +466,9 @@ namespace ValleyCamcorder
                 if(filter.TryGetComponent<MeshCollider>(out var collider))collider.sharedMesh=mesh;
                 carvedTerrain.Add(mesh);
             }
+#if UNITY_EDITOR
+            MeasureCourt("after");
+#endif
         }
 
         static Mesh BuildRiver(Vector4[] route)

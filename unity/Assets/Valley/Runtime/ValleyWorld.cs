@@ -202,10 +202,20 @@ namespace ValleyCamcorder
                     door.size=box.size;
                 }
             }
-            // Bring the original sign forward to the new lintel.
+            // Reuse the surveyed lintel anchor and replace only its lettering board.
             var sign=FindPart("ValleyMesh-5196-23");
-            if(sign && sign.transform!=buildings)
-                sign.transform.position+=study.rotation*new Vector3(0,-.035f,-.84f);
+            if(sign && sign.transform!=buildings){
+                var target=sign.bounds.center+study.rotation*new Vector3(0,-.035f,-.84f);
+                var tablet=Resources.Load<Mesh>("StudyTablet");
+                if(tablet){
+                    var board=new GameObject("Study tablet");
+                    board.transform.SetParent(study,false);
+                    board.transform.SetPositionAndRotation(target,study.rotation);
+                    board.AddComponent<MeshFilter>().sharedMesh=tablet;
+                    board.AddComponent<MeshRenderer>().sharedMaterial=detail.sharedMaterial;
+                    sign.enabled=false;
+                }
+            }
             oldRoof.enabled=false;
         }
 

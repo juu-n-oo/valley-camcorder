@@ -21,6 +21,8 @@ namespace ValleyCamcorder
         internal int SeatedBenches { get; private set; }
         internal int RebuiltTiles=>meshes.Count;
 
+        ValleyGroundSurface heritageGround;
+        readonly Bounds heritageApproach=new(new Vector3(-51,3,-178),new Vector3(25,6,74));
         internal void Prepare(ValleyWorld world)
         {
             var roads=world.transform.Find("Roads, buildings and structures");
@@ -86,8 +88,12 @@ namespace ValleyCamcorder
 
             var ends=new List<Vector3>();
             foreach(var end in endpoints.Values)if(end.uses==1)ends.Add(end.point);
+            heritageGround=new ValleyGroundSurface();
+            foreach(var f in terrain.GetComponentsInChildren<MeshFilter>())
+                if(f.TryGetComponent<Renderer>(out var render)&&render.bounds.Intersects(heritageApproach))heritageGround.Add(f);
             foreach(var strip in strips)Rebuild(strip,ends);
             if(pavement)foreach(var entry in entries){Rebuild(entry,ends);RebuiltEntrances++;}
+            heritageGround=null;
             RebuildKerbs(roads,shoulders);
             SeatBenches(world,roads,terrain);
         }
@@ -260,6 +266,11 @@ namespace ValleyCamcorder
                     float wear=Mathf.PerlinNoise(at.x*1.57f+8,at.z*1.64f+21);
                     float contact=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.32f,Mathf.Min(side,end)));
                     at.y-=contact*(.016f+.027f*wear);
+                    var global=strip.filter.transform.TransformPoint(at);
+                    if(heritageApproach.Contains(global)&&heritageGround.Sample(global,out float floor)&&Mathf.Abs(global.y-floor)<.28f){
+                        global.y=floor+Mathf.Lerp(.018f,-.008f,contact);
+                        at=strip.filter.transform.InverseTransformPoint(global);
+                    }
                     points.Add(at);
                     uv.Add(Vector2.Lerp(strip.uv[a],strip.uv[b],t));
                     edge.Add(new Vector2(half,end));

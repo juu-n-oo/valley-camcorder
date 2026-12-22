@@ -1184,35 +1184,7 @@ box(0,0,-.182,2.12,1.06,.31,ash)
 finish(14,'Muljon drinks')
 
 # Gate plaques use outlines triangulated in Blender, read from right to left.
-def tablet(text,y,z,w,h):
-    import bpy
-    font=bpy.data.fonts.load('C:/Windows/Fonts/batang.ttc')
-    box(0,y,z,w,.105,h,dark)
-    box(0,y-.058,z,w-.06,.025,h-.058,(32,36,31))
-    for side in (-1,1):
-        box(0,y-.08,z+side*(h/2-.032),w-.045,.036,.019,bronze)
-    for i,char in enumerate(text):
-        curve=bpy.data.curves.new('Character','FONT')
-        curve.body=char
-        curve.font=font
-        curve.resolution_u=4
-        obj=bpy.data.objects.new('Calligraphy',curve)
-        bpy.context.collection.objects.link(obj)
-        bpy.context.view_layer.update()
-        mesh=obj.to_mesh()
-        mesh.calc_loop_triangles()
-        points=[v.co.copy() for v in mesh.vertices]
-        assert len(points)>12,char
-        mid=[(min(p[k] for p in points)+max(p[k] for p in points))*.5 for k in (0,1)]
-        size=h*.708/(max(p.y for p in points)-min(p.y for p in points))
-        for tri in mesh.loop_triangles:
-            if tri.normal.z<.5:continue
-            pts=[((1-i)*w*.298+(points[v].x-mid[0])*size,y-.082,z+(points[v].y-mid[1])*size) for v in tri.vertices]
-            if (V(pts[1])-V(pts[0])).cross(V(pts[2])-V(pts[0])).length>1e-9:face(pts,(178,165,123))
-        obj.to_mesh_clear()
-        bpy.data.objects.remove(obj,do_unlink=True)
-        bpy.data.curves.remove(curve)
-
+from heritage_mesh import tablet
 tablet('星拱門',-.945,2.421,1.77,.452)
 for x in (-.62,.62):
     box(x,-.752,2.42,.08,.42,.292,dark)
