@@ -50,7 +50,7 @@ namespace ValleyCamcorder
             for(int i=0;i<count;i++){
                 var hit=bankHits[i];
                 if(hit.normal.y<.25f||hit.point.y<=y||hit.collider.GetComponentInParent<ValleyBicycle>()||
-                    hit.collider.GetComponentInParent<ValleyCharacterDemo>())continue;
+                    hit.collider.GetComponentInParent<ValleyCharacterDemo>()||hit.collider.GetComponentInParent<ValleyPlayer>())continue;
                 y=hit.point.y;
             }
             return !float.IsNegativeInfinity(y);

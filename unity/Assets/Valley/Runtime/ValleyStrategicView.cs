@@ -513,11 +513,17 @@ namespace ValleyCamcorder
             return true;
         }
 
+        internal Vector3 Frontline(Vector3 at){
+            Vector3 sum=Vector3.zero;
+            int count=0;
+            foreach(var site in sites)if(site.available&&site.label.Length==1){sum+=site.marker;count++;}
+            return Vector3.ProjectOnPlane((count>0?sum/count:overview)-at,Vector3.up).normalized;
+        }
         bool Runway(){
-            var away=Vector3.ProjectOnPlane(selected.ground-overview,Vector3.up).normalized;
+            var toward=Frontline(selected.ground);
             int longest=0;
-            for(int i=0;i<19;i++){
-                var dir=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*10,Vector3.up)*away;
+            for(int i=0;i<17;i++){
+                var dir=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*10,Vector3.up)*toward;
                 if(!FindGround(selected.ground+dir*5,true,out var start))continue;
                 var last=start;
                 for(int j=1;j<=17;j++){

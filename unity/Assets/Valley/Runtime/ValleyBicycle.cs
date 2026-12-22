@@ -76,6 +76,7 @@ namespace ValleyCamcorder
 
         void Start()
         {
+            if(Body.isKinematic)return;
             // A regenerated courtyard can be higher than a saved bicycle recipe.
             // Place both suspension contact origins above their actual ground once.
             Physics.SyncTransforms();float offset=float.NegativeInfinity;
@@ -94,14 +95,16 @@ namespace ValleyCamcorder
             if(!float.IsNegativeInfinity(offset)&&Mathf.Abs(offset)>.025f)
             {
                 Body.position+=Vector3.up*offset;transform.position=Body.position;
-                Body.linearVelocity=Body.angularVelocity=Vector3.zero;Physics.SyncTransforms();
+                if(!Occupied)Body.linearVelocity=Body.angularVelocity=Vector3.zero;
+                Physics.SyncTransforms();
             }
         }
 
 
         internal static ValleyBicycle Template;
         internal ValleyCharacterDemo Pilot,Claim;
-        internal bool Occupied=>Rider||Pilot;
+        internal ValleyPlayer Lifter;
+        internal bool Occupied=>Rider||Pilot||Lifter;
         bool heldForBoarding;
         internal void HoldForBoarding(){
             Body.linearVelocity=Body.angularVelocity=Vector3.zero;
@@ -198,6 +201,8 @@ namespace ValleyCamcorder
             visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;
         }
         internal void LaunchFromHQ(){
+            heldForBoarding=false;Body.constraints=RigidbodyConstraints.None;
+            Body.WakeUp();
             MountAge=ValleyCycleReference.MountDuration+1;
             Body.linearVelocity=Forward*4.6f;
             Input(1,0,false,false,false,false,true);

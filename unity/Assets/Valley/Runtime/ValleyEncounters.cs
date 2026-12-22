@@ -143,7 +143,8 @@ namespace ValleyCamcorder
         internal bool BattleLive=>PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
             (!StrategicView||!StrategicView.Active)&&!animationTest;
         internal bool TalkingToRival=>playingFreeze;
-        internal Vector3 GameCentre=>transform.TransformPoint(body.center);
+        internal Vector3 GameCentre=>Bicycle&&Bicycle.visualRider.HitTarget&&Bicycle.visualRider.HitTarget.enabled
+            ?Bicycle.visualRider.HitTarget.bounds.center:transform.TransformPoint(body.center);
         internal void TakeToyHit(int points,ValleyCharacterDemo source=null){
             if(BattleLive&&Health>0&&!Rewinding){hitClock=Time.time;Damage(points);if(Health==0)killer=source;}
         }
@@ -216,13 +217,16 @@ namespace ValleyCamcorder
                 string site=baseLabels[origin];
                 if(AvailableCycles(site)==0||Physics.CheckSphere(bay.point+Vector3.up*.68f,.57f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 foreach(int sign in new[]{1,-1}){
-                    var side=bay.point+Vector3.right*sign*.92f;
+                    var dir=StrategicView&&StrategicView.RunningSession?StrategicView.Frontline(bay.point):Vector3.back;
+                    var side=bay.point+Vector3.Cross(Vector3.up,dir)*sign*.92f;
                     if(!Physics.Raycast(side+Vector3.up,Vector3.down,out var h,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                         ||!StableFooting(h.point)||world.Map.RiverAbove(h.point)||(h.point-transform.position).sqrMagnitude<32*32||
                         Physics.CheckCapsule(h.point+Vector3.up*.35f,h.point+Vector3.up*1.7f,.27f))continue;
-                    var bike=IssueCycle(site,bay.point,Vector3.back,true);
+                    var bike=IssueCycle(site,bay.point,dir,true);
                     if(!bike)return;
-                    n.StartCycling(bike,h.point);return;
+                    n.StartCycling(bike,h.point);
+                    if(StrategicView&&StrategicView.RunningSession)bike.LaunchFromHQ();
+                    return;
                 }
             }
         }
@@ -600,6 +604,7 @@ namespace ValleyCamcorder
             if(to.magnitude>1.45f){speed=Route(at,intent.transform.position,dt)*3.4f;return true;}
             if(Physics.Linecast(at+Vector3.up*1.24f,intent.transform.position+Vector3.up*1.24f,out var wall)
                 &&!wall.collider.GetComponentInParent<ValleyBicycle>()){ReleaseBike();return false;}
+            if(intent.transform.up.y<.76f){RecoverCycle(dt,at);return true;}
             BeginRide(intent);
             return true;
         }
