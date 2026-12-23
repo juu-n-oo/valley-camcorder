@@ -55,11 +55,12 @@ namespace ValleyCamcorder
         readonly Launcher[] launchers;
         readonly ValleyFlagCase flagCase;
         bool flagSelected,eagleSelected;
-        ValleyEagle desert,glock;
+        ValleyEagle desert,glock,revolver;
         internal ValleyEagle eagle {get;private set;}
         internal void PrepareEagle(){
             desert??=new ValleyEagle(owner,rig);
             glock??=new ValleyEagle(owner,rig,glock:true);
+            revolver??=new ValleyEagle(owner,rig,revolver:true);
             eagle??=desert;
         }
         internal bool FlagSelected=>flagSelected;
@@ -90,8 +91,8 @@ namespace ValleyCamcorder
         internal Transform PresentationRoot => rig;
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
-        public int Selected => eagleSelected?(eagle.Glock?7:6):flagSelected?5:selected+1;
-        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
+        public int Selected => eagleSelected?(eagle.Revolver?8:eagle.Glock?7:6):flagSelected?5:selected+1;
+        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.Revolver?"REVOLVER":eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
         public string AmmoKind=>eagleSelected?"marble":flagSelected?"rocket":Current.model.ammoKind;
         public int Ammo => eagleSelected?eagle.ammo:flagSelected?flagCase.Ammo:Current.loaded.Count;
         public int Capacity => eagleSelected?eagle.Capacity:flagSelected?1:Current.model.capacity;
@@ -138,7 +139,7 @@ namespace ValleyCamcorder
         }
         public float Draw => eagleSelected?eagle.draw:flagSelected?flagCase.Draw:draw;
         public string Notice => clock<noticeUntil ? notice : "";
-        public int Shots => shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0);
+        public int Shots => shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0)+(revolver?.shots??0);
         public int Discarded => dropped;
         internal int VisibleLaunchers
         {
@@ -202,7 +203,7 @@ namespace ValleyCamcorder
             jammed=emptyRifle=aimAfterClose=waitForRelease=false;
             power=true;
             flagCase.ResetAmmunition();
-            desert?.Reset();glock?.Reset();
+            desert?.Reset();glock?.Reset();revolver?.Reset();
             if(eagle!=null&&Array.IndexOf(owner.gadgets,Selected)<0){
                 int equipped=Array.Find(owner.gadgets,id=>id!=4);
                 Select(equipped);
@@ -250,11 +251,11 @@ namespace ValleyCamcorder
 
         public void Select(int slot)
         {
-            if(slot is 6 or 7){
+            if(slot is 6 or 7 or 8){
                 if(Selected==slot)return;
                 PrepareEagle();
                 eagle.Hide();
-                eagle=slot==7?glock:desert;
+                eagle=slot==8?revolver:slot==7?glock:desert;
                 Cancel();flagCase.HideImmediately();flagSelected=false;pending=-1;
                 draw=aim=kick=0;
                 Current.root.gameObject.SetActive(false);
