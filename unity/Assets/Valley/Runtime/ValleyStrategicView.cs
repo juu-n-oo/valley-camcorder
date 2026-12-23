@@ -725,7 +725,7 @@ namespace ValleyCamcorder
             }
             Site nearby=null;
             Rect sightClearance=default;
-            if(play&&player.Bicycle&&player.Equipment.Selected==6&&player.Equipment.Visible
+            if(play&&player.Bicycle&&(player.Equipment.Selected is 6 or 7)&&player.Equipment.Visible
                 &&player.GetComponent<ValleyNajin>() is ValleyNajin rider&&rider.ThirdPersonView){
                 var viewport=camera.pixelRect;
                 viewport.y=Screen.height-viewport.yMax;

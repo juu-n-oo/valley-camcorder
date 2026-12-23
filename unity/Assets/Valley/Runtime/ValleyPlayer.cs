@@ -134,6 +134,44 @@ namespace ValleyCamcorder
             sound.WaterDepth(0);
         }
 
+        // Delay only the first edge of a possible Glock chord. A quick tap
+        // still delivers its ordinary action on release, including at supply points.
+        int pendingGlockKey;
+        float glockKeyAge;
+        bool consumedGlockKeys;
+        internal void ResolveGlockKeys(ref Controls input,float dt)
+        {
+            if(consumedGlockKeys){
+                consumedGlockKeys=input.interactHeld||input.reloadHeld;
+                input.interact=input.interactHeld=input.reload=input.reloadHeld=false;
+                return;
+            }
+            if(!toyDrawn||Equipment.Selected!=7||input.slot!=0||input.hand){
+                pendingGlockKey=0;
+                return;
+            }
+            if(pendingGlockKey==0&&(input.interact||input.reload)){
+                pendingGlockKey=input.interact?1:2;
+                glockKeyAge=0;
+            }
+            if(pendingGlockKey==0)return;
+            if(input.interactHeld&&input.reloadHeld){
+                consumedGlockKeys=true;
+                pendingGlockKey=0;
+                input.interact=input.interactHeld=input.reload=input.reloadHeld=false;
+                Equipment.eagle.SwitchMode();
+                return;
+            }
+            bool use=pendingGlockKey==1;
+            if(glockKeyAge>=.085f||!(use?input.interactHeld:input.reloadHeld)){
+                if(use)input.interact=true;else input.reload=true;
+                pendingGlockKey=0;
+                return;
+            }
+            glockKeyAge+=dt;
+            input.interact=input.interactHeld=input.reload=input.reloadHeld=false;
+        }
+
         void Update()
         {
             if(StrategicView&&StrategicView.Active)return;
@@ -178,6 +216,7 @@ namespace ValleyCamcorder
                 controls.trigger=controls.triggerHeld=false;
             }
             if(rideTest)controls=rideControls;
+            else ResolveGlockKeys(ref controls,Time.deltaTime);
             GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);
         }
 

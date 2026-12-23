@@ -300,7 +300,7 @@ namespace ValleyCamcorder
                 refillPhase=0;
                 RefillCycles++;
                 if(armed){
-                    if(patrolEagle!=null)remaining=ValleyEagle.Capacity;
+                    if(patrolEagle!=null)remaining=patrolEagle.Capacity;
                     else if(patrolBike)remaining=4;
                     else if(!arena){
                         float gap=Vector3.Distance(body.position,visitor.position);

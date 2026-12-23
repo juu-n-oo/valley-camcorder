@@ -24,7 +24,7 @@ namespace ValleyCamcorder
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[] byCategory={4,2,3,1,0,0,5,0};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -33,7 +33,8 @@ namespace ValleyCamcorder
             new[]{0x0e10,0x1ff8,0x7ffe,0x48a0,0x0ca0,0x08a0,0x00e0},
             new[]{0x0540,0x1ff0,0x1550,0x1ff8,0x1018,0x0ff0,0x07e0},
             new[]{0x0240,0xfffe,0x8002,0xfffe,0x0900,0x0900,0x0800},
-            new[]{0x2010,0x7ffe,0x7ffe,0x3f80,0x39c0,0x3800,0x7800}
+            new[]{0x2010,0x7ffe,0x7ffe,0x3f80,0x39c0,0x3800,0x7800},
+            new[]{0x7ffc,0x7ffc,0x3b00,0x3f00,0x3800,0x3000,0x6000}
         };
         void Icon(Rect rect,int gear){
             float d=Mathf.Floor(Mathf.Min(rect.width/16,rect.height/7));
@@ -306,12 +307,13 @@ namespace ValleyCamcorder
                 Caption(new Rect(20,648,670,48),"CHOOSE A SLOT AND DOUBLE CLICK AN ITEM",21,paper);
                 int gear=byCategory[category];
                 if(gear==0){Caption(new Rect(x,304,534,52),"NO ITEMS AVAILABLE",24,paper);return;}
-                for(int option=0;option<(category==1?2:1);option++){
-                    if(option==1)gear=6;
-                    var box=new Rect(x+option*269,204,255,180);
+                for(int option=0;option<(category==1?3:1);option++){
+                    if(option>0)gear=5+option;
+                    var itemWidth=category==1?169:255;
+                    var box=new Rect(x+option*(itemWidth+10),204,itemWidth,180);
                     Cell(box,player.gadgets[slot]==gear);
-                    Icon(new Rect(box.x+16,230,222,98),gear);
-                    Caption(new Rect(box.x,330,255,42),item[gear],22,paper);
+                    Icon(new Rect(box.x+10,230,itemWidth-20,98),gear);
+                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],22,paper);
                     if(Double(box)){
                         int other=System.Array.IndexOf(player.gadgets,gear);
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];

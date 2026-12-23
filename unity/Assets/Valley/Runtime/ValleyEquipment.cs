@@ -55,8 +55,13 @@ namespace ValleyCamcorder
         readonly Launcher[] launchers;
         readonly ValleyFlagCase flagCase;
         bool flagSelected,eagleSelected;
-        internal ValleyEagle eagle;
-        internal void PrepareEagle()=>eagle??=new ValleyEagle(owner,rig);
+        ValleyEagle desert,glock;
+        internal ValleyEagle eagle {get;private set;}
+        internal void PrepareEagle(){
+            desert??=new ValleyEagle(owner,rig);
+            glock??=new ValleyEagle(owner,rig,glock:true);
+            eagle??=desert;
+        }
         internal bool FlagSelected=>flagSelected;
         readonly Camera camera;
         readonly ValleyAudio sound;
@@ -85,11 +90,11 @@ namespace ValleyCamcorder
         internal Transform PresentationRoot => rig;
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
-        public int Selected => eagleSelected?6:flagSelected?5:selected+1;
-        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?"DESERT EAGLE":flagSelected?"FLAG CASE":Labels[selected]);
+        public int Selected => eagleSelected?(eagle.Glock?7:6):flagSelected?5:selected+1;
+        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
         public string AmmoKind=>eagleSelected?"marble":flagSelected?"rocket":Current.model.ammoKind;
         public int Ammo => eagleSelected?eagle.ammo:flagSelected?flagCase.Ammo:Current.loaded.Count;
-        public int Capacity => eagleSelected?ValleyEagle.Capacity:flagSelected?1:Current.model.capacity;
+        public int Capacity => eagleSelected?eagle.Capacity:flagSelected?1:Current.model.capacity;
         public int SlotColor(int slot) => eagleSelected?(slot<Ammo?0:-1):flagSelected?(flagCase.Ammo==1?0:-1):slot<Current.loaded.cars.Count ? Current.loaded.cars[slot] : -1;
         public int Reserve => eagleSelected?eagle.reserve:flagSelected?flagCase.Reserve:selected==Rifle ? Current.reserve : Current.spares.Count+(Ammo>0 ? 1 : 0);
         public int Total
@@ -133,7 +138,7 @@ namespace ValleyCamcorder
         }
         public float Draw => eagleSelected?eagle.draw:flagSelected?flagCase.Draw:draw;
         public string Notice => clock<noticeUntil ? notice : "";
-        public int Shots => shots+flagCase.Shots+(eagle?.shots??0);
+        public int Shots => shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0);
         public int Discarded => dropped;
         internal int VisibleLaunchers
         {
@@ -197,7 +202,7 @@ namespace ValleyCamcorder
             jammed=emptyRifle=aimAfterClose=waitForRelease=false;
             power=true;
             flagCase.ResetAmmunition();
-            eagle?.Reset();
+            desert?.Reset();glock?.Reset();
             if(eagle!=null&&Array.IndexOf(owner.gadgets,Selected)<0){
                 int equipped=Array.Find(owner.gadgets,id=>id!=4);
                 Select(equipped);
@@ -245,9 +250,11 @@ namespace ValleyCamcorder
 
         public void Select(int slot)
         {
-            if(slot==6){
-                if(eagleSelected)return;
+            if(slot is 6 or 7){
+                if(Selected==slot)return;
                 PrepareEagle();
+                eagle.Hide();
+                eagle=slot==7?glock:desert;
                 Cancel();flagCase.HideImmediately();flagSelected=false;pending=-1;
                 draw=aim=kick=0;
                 Current.root.gameObject.SetActive(false);
@@ -375,7 +382,7 @@ namespace ValleyCamcorder
 
         public void Replenish()
         {
-            if(eagleSelected){eagle.reserve+=2*ValleyEagle.Capacity;return;}
+            if(eagleSelected){eagle.reserve+=2*eagle.Capacity;return;}
             if(flagSelected){flagCase.Replenish();return;}
             if(selected==Rifle) Current.reserve+=12;
             else for(int i=0;i<2;i++) Current.spares.Add(new Cartridge(Capacity,true));
@@ -408,6 +415,7 @@ namespace ValleyCamcorder
 
         public void ToggleMotor()
         {
+            if(eagleSelected)return;
             if(!flagSelected&&selected==Pistol && CanAct && action==null)
             {
                 cycle=false;
@@ -535,7 +543,7 @@ namespace ValleyCamcorder
         {
             clock+=dt;
             if(eagleSelected){
-                eagle.Advance(dt,show,triggerDown,aimDown,stride);
+                eagle.Advance(dt,show,triggerDown||(eagle.Automatic&&triggerHeld&&eagle.ammo>0),aimDown,stride);
                 camera.fieldOfView=Mathf.Lerp(hipFov,44,eagle.aim);
                 return;
             }

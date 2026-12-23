@@ -6,18 +6,31 @@ namespace ValleyCamcorder
     // Shared by the view rig and the patrol skeleton. Distances are in prop space.
     internal sealed class ValleyEagle
     {
-        internal const int Capacity=27;
+        internal readonly bool Glock;
+        internal int Capacity=>Glock?20:27;
+        internal bool Automatic {get;private set;}
+        float CycleTime=>Glock?.083f:.19f;
+        readonly Transform selector;
+        internal void SwitchMode(){
+            if(!Glock||reload>0)return;
+            Automatic=!Automatic;
+            selector.localRotation=Quaternion.Euler(Automatic?0:64,0,0);
+            selector.localPosition=new Vector3(0,.061f,-.037f)-selector.localRotation*new Vector3(0,.061f,-.037f);
+            Cue("Latch");
+        }
         // Fit a single visible column in the existing channel, leaving room for the compressed coil.
-        const float FeedTop=.047f, Pitch=.0032f, FollowerHalf=.0015f, SpringBase=-.049f;
+        const float FeedTop=.047f,FollowerHalf=.0015f;
+        float Pitch=>Glock?.0062f:.0032f;
+        float SpringBase=>Glock?-.113f:-.049f;
         internal readonly Transform root,mag;
         readonly Transform slide,spring,follower,trigger,hammer;
-        readonly Transform[] rounds=new Transform[Capacity];
+        readonly Transform[] rounds;
         readonly ValleyPlayer owner;
         readonly AudioSource sound;
         readonly ParticleSystem gas;
         readonly float rigScale;
         readonly bool npc;
-        static readonly Dictionary<string,AudioClip> clips=new();
+        readonly Dictionary<string,AudioClip> clips=new();
         static readonly Dictionary<string,Material> paints=new();
         static Mesh pellet;
         internal int ammo,reserve,shots;
@@ -26,7 +39,7 @@ namespace ValleyCamcorder
         int lastCount=-1;
         bool drawn,aimRequested;
         internal readonly Transform spare;
-        readonly Transform[] spareRounds=new Transform[Capacity];
+        readonly Transform[] spareRounds;
         readonly Transform spareFollower,spareSpring;
         bool Tactical=>reload>0&&ammo>0;
         internal float SlideTravel=>-slide.localPosition.z;
@@ -52,7 +65,7 @@ namespace ValleyCamcorder
             return found;
         }
         internal Ray LastShot {get;private set;}
-        internal Vector3 Muzzle=>root.TransformPoint(0,.065f,.199f);
+        internal Vector3 Muzzle=>root.TransformPoint(0,Glock?.064f:.065f,Glock?.151f:.199f);
         internal bool Visible=>root.gameObject.activeInHierarchy&&draw>.04f;
         static Material Finish(string key)
         {
@@ -82,20 +95,25 @@ namespace ValleyCamcorder
             }
             return t;
         }
-        internal ValleyEagle(ValleyPlayer player,Transform parent,bool patrol=false)
+        internal ValleyEagle(ValleyPlayer player,Transform parent,bool patrol=false,bool glock=false)
         {
+            Glock=glock;Automatic=glock;
+            rounds=new Transform[Capacity];spareRounds=new Transform[Capacity];
+            var asset=Glock?"Glock":"Eagle";
             owner=player;npc=patrol;rigScale=parent.lossyScale.x;
-            root=Node(parent,"Desert Eagle GBB");
+            root=Node(parent,Glock?"Glock 18 GBB":"Desert Eagle GBB");
             root.localScale=Vector3.one/rigScale;
             slide=Node(root,"Action");mag=Node(root,"Magazine");
-            foreach(var mesh in Resources.Load<GameObject>("Eagle/Eagle").GetComponentsInChildren<MeshFilter>()){
+            foreach(var mesh in Resources.Load<GameObject>(asset+"/"+asset).GetComponentsInChildren<MeshFilter>()){
                 string key=mesh.name;
                 if(key=="BB"){pellet=mesh.sharedMesh;continue;}
                 var holder=key switch {
                     "Mag" or "Ports" or "Follower" or "Spring"=>mag,
-                    "Slide" or "Ribs" or "Sight" or "Dots"=>slide,
+                    "Slide" or "Ribs" or "Sight" or "Dots" or "Selector"=>slide,
+                    "Dot" when Glock=>slide,
                     _=>root};
-                var t=Node(holder,key,mesh.sharedMesh);
+                var t=Node(holder,key,mesh.sharedMesh,Glock&&key=="Mag"?"Frame":key);
+                if(key=="Selector")selector=t;
                 if(key=="Trigger")trigger=t;
                 if(key=="Hammer")hammer=t;
                 if(key=="Spring")spring=t;
@@ -103,7 +121,7 @@ namespace ValleyCamcorder
             }
             for(int i=0;i<Capacity;i++){
                 rounds[i]=Node(mag,"BB",pellet);
-                rounds[i].localScale=Vector3.one*.52f;
+                rounds[i].localScale=Vector3.one*(Glock?1f:.52f);
                 rounds[i].localPosition=new Vector3(0,FeedTop-(i+.5f)*Pitch,.021f);
             }
             if(!npc){
@@ -119,7 +137,7 @@ namespace ValleyCamcorder
             sound.playOnAwake=false;sound.spatialBlend=patrol?1:0;sound.minDistance=5;sound.maxDistance=100;
             sound.dopplerLevel=0;
             foreach(var k in new[]{"Vent","Draw","Seat","Rack","Fabric","Latch"})
-                if(!clips.TryGetValue(k,out var c)||!c)clips[k]=Resources.Load<AudioClip>("Eagle/"+k);
+                if(!clips.TryGetValue(k,out var c)||!c)clips[k]=Resources.Load<AudioClip>(asset+"/"+k);
             gas=player.Facilities.AtmosphereParticles(Vector3.zero,"GBB chamber vapour",
                 ValleyMapInteractions.ParticleLook.Mist,true,.07f,.23f,.032f,.115f,.37f,1.2f,-.02f,new Color(.93f,.96f,1,.59f));
             gas.transform.SetParent(root,false);
@@ -143,7 +161,7 @@ namespace ValleyCamcorder
         }
         static float Ease(float t,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
         static float Raise(float t)=>Ease(t,0,.2f)*(1-Ease(t,.79f,1));
-        static void Feed(Transform[] rounds,Transform follower,Transform spring,int count)
+        void Feed(Transform[] rounds,Transform follower,Transform spring,int count)
         {
             for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(i<count);
             float y=FeedTop-count*Pitch-FollowerHalf;
@@ -162,8 +180,8 @@ namespace ValleyCamcorder
             float pull=Ease(t,.30f,.45f),outward=Ease(t,.43f,.56f);
             float bring=Ease(t,.12f,.36f),lineUp=Ease(t,.49f,.59f),seat=Ease(t,.59f,.70f);
             float tuck=Ease(t,.72f,.87f);
-            var palm=eye.TransformPoint(-.052f,-.092f,.32f);
-            var display=eye.rotation*Quaternion.Euler(-6,158,-18);
+            var palm=Glock?eye.TransformPoint(-.035f,-.047f,.37f):eye.TransformPoint(-.052f,-.092f,.32f);
+            var display=eye.rotation*Quaternion.Euler(-6,158,Glock?-46:-18);
             mag.position=Vector3.Lerp(Vector3.Lerp(socket,clear,pull),palm-eye.right*.026f,outward)
                 -eye.up*(.27f*tuck);
             mag.rotation=Quaternion.Slerp(seated,display,outward);
@@ -190,20 +208,20 @@ namespace ValleyCamcorder
                 mag.localRotation*=Quaternion.Euler(0,42*present,12*present);
             }else if(present>0){
                 var eye=owner.view.transform;
-                var at=eye.TransformPoint(-.073f,-.09f-.22f*pocket,.282f);
+                var at=Glock?eye.TransformPoint(-.073f,-.044f-.32f*pocket,.345f):eye.TransformPoint(-.073f,-.09f-.22f*pocket,.282f);
                 mag.position=Vector3.Lerp(mag.position,at,present);
-                mag.rotation=Quaternion.Slerp(mag.rotation,eye.rotation*Quaternion.Euler(-8,157,-16),present);
+                mag.rotation=Quaternion.Slerp(mag.rotation,eye.rotation*Quaternion.Euler(-8,157,Glock?-31:-16),present);
             }
         }
         void Animate(float dt,int count,float t)
         {
-            float kickTime=1-kick/.19f;
+            float kickTime=1-kick/CycleTime;
             float back=Ease(kickTime,0,.15f)*(1-Ease(kickTime,.15f,.54f));
             if(count==0&&t<.86f)back=1;
             if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
-            slide.localPosition=Vector3.back*(.042f*back);
+            slide.localPosition=Vector3.back*((Glock?.036f:.042f)*back);
             trigger.localPosition=Vector3.back*(.006f*Press);
-            hammer.localPosition=Vector3.back*(back*.016f);
+            if(hammer)hammer.localPosition=Vector3.back*(back*.016f);
             if(t>0){
                 float latch=Tactical?.30f:.13f,cloth=Tactical?.08f:.39f;
                 if(lastPhase<latch&&t>=latch)Cue("Latch");
@@ -224,7 +242,7 @@ namespace ValleyCamcorder
             owner.Equipment.PrepareShot(0,true);
             if(!drawn){Cue("Draw");drawn=true;}
             if(reload>0){
-                reload+=dt/(Tactical?1.70f:1.86f);
+                reload+=dt/(Glock?(Tactical?1.57f:1.72f):(Tactical?1.70f:1.86f));
                 if(reload>=1){int n=Mathf.Min(reserve,Capacity-ammo);ammo+=n;reserve-=n;reload=0;}
             }
             // Controls.aim is the rising edge of RMB, just like the other weapons.
@@ -233,12 +251,13 @@ namespace ValleyCamcorder
             aim=Mathf.MoveTowards(aim,aimRequested&&reload==0&&show?1:0,dt*6);
             var t=reload;
             float lift=Raise(t),snap=Kick;
-            var pos=Vector3.Lerp(new Vector3(.034f,-.126f,.435f),new Vector3(0,-.089f,.425f),aim);
+            var pos=Glock?Vector3.Lerp(new Vector3(.028f,-.116f,.43f),new Vector3(0,-.077f,.388f),aim):
+                Vector3.Lerp(new Vector3(.034f,-.126f,.435f),new Vector3(0,-.089f,.425f),aim);
             pos+=new Vector3(.004f*Mathf.Sin(gait),.002f*Mathf.Cos(gait),0)*(1-aim);
-            pos+=new Vector3(.078f,.125f,-.046f)*lift;
+            pos+=(Glock?new Vector3(.027f,.109f,-.026f):new Vector3(.078f,.125f,-.046f))*lift;
             pos+=new Vector3(.06f,-.35f,-.12f)*(1-draw)+new Vector3(0,.018f,-.034f)*snap;
             root.localPosition=pos/rigScale;
-            root.localRotation=Quaternion.Euler(-6*(1-aim)-snap*19-lift*23-28*(1-draw),-lift*47-4*(1-aim),lift*32+snap*4);
+            root.localRotation=Quaternion.Euler(-6*(1-aim)-snap*(Glock?10:19)-lift*(Glock?31:23)-28*(1-draw),-lift*(Glock?55:47)-4*(1-aim),lift*(Glock?18:32)+snap*(Glock?1.7f:4));
             var cam=owner.view.transform;
             // Resolve once, before a shot or the orbit camera can move any colliders.
             SightPoint=Trace(cam.position,cam.forward,SightRange,out var hit)
@@ -255,7 +274,7 @@ namespace ValleyCamcorder
             }
             Animate(dt,ammo,t);
         }
-        float Kick=>Mathf.Sin(Mathf.PI*Mathf.Clamp01(kick/.19f));
+        float Kick=>Mathf.Sin(Mathf.PI*Mathf.Clamp01(kick/CycleTime));
         internal ValleyToyCar Fire(Vector3 direction,ValleyCharacterDemo shooter)
         {
             var shot=owner.Equipment.SpawnMarble(0,Muzzle,direction*74,.004f,1,shooter!=null);
@@ -264,25 +283,26 @@ namespace ValleyCamcorder
             shot.GetComponent<MeshRenderer>().sharedMaterial=Finish("BB");
             foreach(Transform child in shot.transform)child.gameObject.SetActive(false);
             shot.transform.localScale=Vector3.one;
-            kick=.19f;shots++;Cue("Vent");gas.Emit(11);
+            kick=CycleTime;shots++;Cue("Vent");gas.Emit(Glock?7:11);
             return shot;
         }
         internal void Patrol(float dt,Vector3 anchor,Quaternion turn,float t,int count)
         {
             draw=1;root.gameObject.SetActive(true);
-            root.SetPositionAndRotation(anchor,turn*Quaternion.Euler(-18*Kick-24*Raise(t),-24*Raise(t),29*Raise(t)));
+            root.SetPositionAndRotation(anchor,turn*Quaternion.Euler(-(Glock?10:18)*Kick-(Glock?32:24)*Raise(t),-24*Raise(t),29*Raise(t)));
             Animate(dt,count,t);
         }
         internal ValleyHandContact Contact(bool support,bool riding)
         {
             float side=(riding?-1:1)*(support?-1:1);
-            var target=root.TransformPoint(side*(support?.025f:.024f),support?-.017f:-.008f,support?.003f:-.035f);
+            var target=root.TransformPoint(side*(support?.025f:.024f),support?-.017f:-.008f,support?.003f:(Glock?-.032f:-.035f));
             float t=lastPhase;
             float hold=Ease(t,.01f,.145f)*(1-Ease(t,.73f,.80f));
             float rack=Tactical?0:Ease(t,.73f,.82f)*(1-Ease(t,.89f,1));
             if(support&&Tactical){
                 var eye=owner.view.transform;
                 var pinch=Vector3.Lerp(spare.position,mag.position,Ease(t,.40f,.55f));
+                if(Glock)pinch+=Vector3.Lerp(spare.up,mag.up,Ease(t,.40f,.55f))*(-.048f)+eye.up*.031f;
                 float grasp=Ease(t,.03f,.15f)*(1-Ease(t,.82f,.985f));
                 var grip=Quaternion.LookRotation(root.forward-root.up*.14f,-root.right*side);
                 return new ValleyHandContact(Vector3.Lerp(target,pinch-eye.right*.018f-eye.up*.031f,grasp),
@@ -290,12 +310,12 @@ namespace ValleyCamcorder
             }
             if(support){
                 target=Vector3.Lerp(target,mag.TransformPoint(side*.023f,-.033f,0),hold);
-                target=Vector3.Lerp(target,slide.TransformPoint(side*.025f,.077f,-.027f),rack);
+                target=Vector3.Lerp(target,slide.TransformPoint(side*.025f,Glock?.069f:.077f,-.027f),rack);
             }
             var rot=Quaternion.LookRotation(root.forward-root.up*.14f,-root.right*side);
             if(support&&hold>0&&!npc){
                 var camera=owner.view.transform;
-                var held=mag.position-camera.right*.021f-camera.up*.035f;
+                var held=Glock?mag.TransformPoint(.018f,-.061f,0):mag.position-camera.right*.021f-camera.up*.035f;
                 target=Vector3.Lerp(target,held,hold);
                 rot=Quaternion.Slerp(rot,Quaternion.LookRotation(camera.forward+camera.up*.35f,camera.right),hold);
             }
@@ -308,6 +328,13 @@ namespace ValleyCamcorder
                 if(Tactical?lastPhase>.14f&&lastPhase<.85f:lastPhase>.21f&&lastPhase<.72f){
                     var eye=owner.view.transform;
                     var center=Tactical?Vector3.Lerp(spare.position,mag.position,Ease(lastPhase,.40f,.55f)):mag.position;
+                    if(Glock){
+                        float exchange=Tactical?Ease(lastPhase,.40f,.55f):1;
+                        var axis=Vector3.Lerp(spare.up,mag.up,exchange);
+                        for(int i=0;i<4;i++)pads[i]=center-axis*(.032f+i*.014f)+eye.forward*.013f+eye.right*.006f;
+                        pads[4]=center-axis*.064f-eye.forward*.018f;
+                        return pads;
+                    }
                     for(int i=0;i<4;i++)pads[i]=center+eye.forward*.012f+eye.right*.007f-eye.up*(.01f+i*.013f);
                     pads[4]=center-eye.forward*.015f-eye.up*.029f;
                     return pads;
