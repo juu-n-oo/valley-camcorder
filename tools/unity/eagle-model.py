@@ -1,48 +1,7 @@
 """Blender visual meshes + original synthesized foley for ZULY 00. Run with bpy, numpy."""
-import bpy,math,sys,wave
-import numpy as np
-from pathlib import Path
+from gbb_art import box, pin, cord, outline, groups, export, foley, bpy, math, sys, Path
 dest=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/Eagle'
 dest.mkdir(exist_ok=True)
-bpy.ops.wm.read_factory_settings(use_empty=True)
-groups={}
-def finish(part,r=0):
- o=bpy.context.object
- if r:
-  m=o.modifiers.new('Edge','BEVEL');m.width=r;m.segments=3
-  o.modifiers.new('Normals','WEIGHTED_NORMAL')
- groups.setdefault(part,[]).append(o)
-def box(part,x,y,z,w,h,d,r=.001,tilt=0):
- bpy.ops.mesh.primitive_cube_add(size=1,location=(-x,-z,y))
- o=bpy.context.object;o.dimensions=(w,d,h)
- bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
- o.rotation_euler.x=tilt
- finish(part,r)
-def pin(part,x,y,z,r,d,side=False):
- bpy.ops.mesh.primitive_cylinder_add(vertices=40,radius=r,depth=d,location=(-x,-z,y),rotation=(0,math.pi/2,0) if side else (math.pi/2,0,0))
- finish(part,.00045)
-def cord(part,points,r):
- data=bpy.data.curves.new(part,'CURVE');data.dimensions='3D';data.bevel_depth=r;data.bevel_resolution=2
- a=data.splines.new('POLY');a.points.add(len(points)-1)
- for p,(x,y,z) in zip(a.points,points):p.co=(-x,-z,y,1)
- o=bpy.data.objects.new(part,data);bpy.context.collection.objects.link(o)
- bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
- bpy.ops.object.convert(target='MESH');finish(part)
-# Bevel the outline as one continuous piece so the silhouette survives close views.
-def outline(part,points,width,x=0,edge=.00065,axial=False):
- import bmesh
- n=len(points)
- verts=[(-a,-u*.001,v*.001) if not axial else (-u*.001,-a,v*.001)
-        for a in (x-width/2,x+width/2) for u,v in points]
- faces=[tuple(range(n)),tuple(range(n,2*n))]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)]
- data=bpy.data.meshes.new(part)
- data.from_pydata(verts,[],faces)
- bm=bmesh.new();bm.from_mesh(data);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
- bm.to_mesh(data);bm.free()
- o=bpy.data.objects.new(part,data);bpy.context.collection.objects.link(o)
- bpy.context.view_layer.objects.active=o
- finish(part,edge)
-
 # Faceted nose, shallow spine and scalloped side channel.
 outline('Barrel',[(-17,43),(-17,59),(-9,79),(-6,82),(6,82),(9,79),(17,59),(17,43),(10,40),(-10,40)],.131,.122, .0014,True)
 box('Barrel',0,.081,.122,.017,.004,.13,.001)
@@ -123,37 +82,12 @@ for s in (-1,1):
 box('Ports',0,0,.016,.008,.101,.001,.0002)
 box('Follower',0,0,0,.008,.003,.006,.0004)
 cord('Spring',[(.0028*math.cos(t*.42),t*.00049,.0028*math.sin(t*.42)) for t in range(201)],.00046)
-bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=12,radius=.003)
-bpy.ops.object.shade_smooth();finish('BB')
-for key,group in groups.items():
- bpy.ops.object.select_all(action='DESELECT')
- for obj in group:obj.select_set(True)
- bpy.context.view_layer.objects.active=group[0]
- bpy.ops.object.convert(target='MESH')
- bpy.ops.object.join()
- bpy.context.object.name=key
- bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
-bpy.ops.export_scene.fbx(filepath=str(dest/'Eagle.fbx'),object_types={'MESH'},axis_forward='-Z',axis_up='Y',bake_space_transform=True,use_metadata=False,add_leaf_bones=False)
-if "--mesh-only" in sys.argv: sys.exit(0)
-# Layered short mechanical transients, filtered cloth and expanding gas.
-rng=np.random.default_rng(608)
-for name,events in {
+export(dest/'Eagle.fbx')
+if '--mesh-only' not in sys.argv:foley(dest,608,{
  'Vent':[(0,.06,230,.85,2),(.002,.086,1600,.68,1),(.026,.034,920,.55,0),(.079,.052,580,.48,0)],
  'Fabric':[(0,.19,420,.38,3),(.066,.18,850,.29,3),(.174,.046,430,.27,0)],
  'Latch':[(0,.039,1450,.52,0),(.032,.086,460,.37,1)],
  'Seat':[(0,.11,380,.32,3),(.09,.061,310,.6,2),(.104,.068,990,.54,0)],
  'Rack':[(0,.095,730,.44,1),(.052,.064,1580,.36,0),(.14,.052,530,.53,0),(.149,.045,1080,.42,1)],
  'Draw':[(0,.21,570,.36,3),(.115,.055,820,.41,0),(.176,.056,1220,.23,0)]
-}.items():
- a=np.zeros(17500)
- for start,dur,hz,amp,kind in events:
-  t=np.arange(int(44100*dur))/44100;x=t/dur
-  n=rng.normal(size=len(t))
-  tone=np.sin(t*6.283*hz*(1-.16*x))
-  if kind==3:
-   n=np.convolve(n,np.ones(17)/6,'same');env=np.sin(np.pi*x)**1.7*(.8+.17*np.cos(110*t))
-  else:env=np.exp(-x*5)*np.minimum(t*5000,1)
-  p=([.37,.065,.59,0][kind]*tone+n*[.32,.52,.29,.37][kind])*amp*env
-  i=int(44100*start);a[i:i+len(p)]+=p
- with wave.open(str(dest/(name+'.wav')),'wb') as f:
-  f.setparams((1,2,44100,0,'NONE','NONE'));f.writeframes((np.tanh(a*1.7)*30000).astype('<i2').tobytes())
+})
