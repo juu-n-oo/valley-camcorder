@@ -210,10 +210,12 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
+        static bool GlockReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--glock")>=0;
         IEnumerator ReviewEagleRide(string folder)
         {
             player.enabled=false;
-            player.gadgets[1]=6;
+            int id=GlockReview?7:6;
+            player.gadgets[1]=id;
             var gear=player.Equipment;
             var avatar=player.GetComponent<ValleyYunmi>();
             var body=player.GetComponent<ValleyNajin>();
@@ -221,11 +223,17 @@ namespace ValleyCamcorder
             bool ok=player.Bicycle!=null;
             int checks=0;
             for(int i=0;i<100&&player.Bicycle;i++){
+                if(GlockReview&&i==24){
+                    var keys=new ValleyPlayer.Controls{interact=true,reload=true,interactHeld=true,reloadHeld=true};
+                    player.ResolveGlockKeys(ref keys,.02f);
+                    ok&=!gear.eagle.Automatic&&!keys.interact&&!keys.reload;
+                    keys=default;player.ResolveGlockKeys(ref keys,.02f);
+                }
                 bool shoot=i==30||i==60||i==90;
                 int before=gear.Shots;
                 player.ReviewEndurance();
                 player.Step(.02f,new ValleyPlayer.Controls{
-                    slot=i<5?6:0,trigger=shoot,move=Vector2.up,
+                    slot=i<5?id:0,trigger=shoot,move=Vector2.up,
                     look=new Vector2(i>=33&&i<43?-1.5f:i>=63&&i<83?1.5f:0,0)});
                 yield return new WaitForEndOfFrame();
                 if(!shoot)continue;
@@ -234,7 +242,7 @@ namespace ValleyCamcorder
                 var screen=view.WorldToViewportPoint(shot.GetPoint(range));
                 var offset=body.ThirdPersonReticleOffset;
                 float error=Vector2.Distance((Vector2)screen,Vector2.one*.5f+offset);
-                ok&=gear.Selected==6&&gear.Shots==before+1&&body.ThirdPersonView&&screen.z>0&&error<.002f
+                ok&=gear.Selected==id&&gear.Shots==before+1&&body.ThirdPersonView&&screen.z>0&&error<.002f
                     &&Vector3.Dot(shot.direction,gear.eagle.root.forward)>.85f;
                 Debug.Log($"EAGLE ride frame={i} offset={offset} range={range:F2} error={error:F5} pass={ok}");
                 SaveIndexFrame(folder,"Ride"+i,null);
@@ -248,15 +256,18 @@ namespace ValleyCamcorder
         IEnumerator ReviewEagle(string folder)
         {
             player.enabled=false;
-            player.gadgets[1]=6;
+            int id=GlockReview?7:6;
+            player.gadgets[1]=id;
             player.GetComponent<ValleyYunmi>().ThirdPerson=false;
             var gear=player.Equipment;
+            gear.Select(id);
             var eagle=gear.eagle;
+            int capacity=GlockReview?20:27;
             var coil=eagle.mag.Find("Spring");
             var follower=eagle.mag.Find("Follower");
             float lastHeight=float.PositiveInfinity;
             bool feed=true;
-            for(int count=0;count<=27;count++){
+            for(int count=0;count<=capacity;count++){
                 eagle.Magazine(count,0);
                 int visible=0;
                 foreach(Transform part in eagle.mag)
@@ -266,34 +277,34 @@ namespace ValleyCamcorder
                     &&Mathf.Abs(coil.localPosition.y+height+.0015f-follower.localPosition.y)<.00001f;
                 lastHeight=height;
             }
-            Debug.Log($"EAGLE feed 0-27 pass={feed}");
+            Debug.Log($"EAGLE feed 0-{capacity} pass={feed}");
             for(int i=0;i<170;i++){
-                player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?6:0,aim=i==22||i==52,trigger=i==43||i==61,reload=i==67});
+                player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?id:0,aim=i==22||i==52,trigger=i==43||i==61,reload=i==67});
                 yield return new WaitForEndOfFrame();
                 if(i==40){
-                    var front=view.WorldToViewportPoint(eagle.root.TransformPoint(0,.089f,.170f));
-                    var rear=view.WorldToViewportPoint(eagle.root.TransformPoint(0,.089f,-.0512f));
+                    var front=view.WorldToViewportPoint(eagle.root.TransformPoint(0,GlockReview?.077f:.089f,GlockReview?.124f:.170f));
+                    var rear=view.WorldToViewportPoint(eagle.root.TransformPoint(0,GlockReview?.077f:.089f,GlockReview?-.046f:-.0512f));
                     feed&=gear.Aim>.99f&&Vector2.Distance((Vector2)front,Vector2.one*.5f)<.002f
                         &&Vector2.Distance((Vector2)rear,(Vector2)front)<.002f;
                     Debug.Log($"EAGLE ADS {gear.Aim} front={front} rear={rear}");
                 }
                 if(i==62)feed&=gear.Aim<.01f;
-                if(i==109)feed&=eagle.spare.gameObject.activeSelf&&gear.Ammo==25;
+                if(i==109)feed&=eagle.spare.gameObject.activeSelf&&gear.Ammo==capacity-2;
                 if(i>=74&&i<=152)feed&=eagle.SlideTravel<.001f;
                 if(i is 20 or 40 or 45 or 91 or 97 or 106 or 109 or 116 or 121 or 132 or 145 or 169)
                     SaveIndexFrame(folder,"Eagle"+i,null);
             }
-            bool ok=feed&&gear.Selected==6&&gear.Ammo==27&&gear.Reserve==79&&eagle.shots==2;
+            bool ok=feed&&gear.Selected==id&&gear.Ammo==capacity&&gear.Reserve==capacity*3-2&&eagle.shots==2;
             Debug.Log($"EAGLE pass={ok} id={gear.Selected} shots={eagle.shots} ammo={gear.Ammo} reserve={gear.Reserve}");
             eagle.ammo=1;
             for(int i=0;i<118;i++){
                 player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,reload=i==12});
                 yield return new WaitForEndOfFrame();
-                if(i==24)ok&=gear.Ammo==0&&eagle.SlideTravel>.04f;
+                if(i==24)ok&=gear.Ammo==0&&eagle.SlideTravel>.034f;
                 if(i==44||i==90)SaveIndexFrame(folder,"Empty"+i,null);
                 ok&=!eagle.spare.gameObject.activeSelf;
             }
-            ok&=gear.Ammo==27&&gear.Reserve==52&&eagle.SlideTravel<.001f;
+            ok&=gear.Ammo==capacity&&gear.Reserve==capacity*2-2&&eagle.SlideTravel<.001f;
             Debug.Log($"EAGLE empty pass={ok} ammo={gear.Ammo} reserve={gear.Reserve}");
             // Isolate the grip silhouette from the hands for side-profile review.
             var profile=new GameObject("Profile review").AddComponent<Camera>();
@@ -301,11 +312,11 @@ namespace ValleyCamcorder
             profile.enabled=false;
             profile.clearFlags=CameraClearFlags.SolidColor;
             profile.backgroundColor=new Color(.52f,.58f,.64f);
-            profile.orthographic=true;profile.orthographicSize=.13f;
+            profile.orthographic=true;profile.orthographicSize=GlockReview?.156f:.13f;
             var prop=Object.Instantiate(eagle.root);
             prop.SetPositionAndRotation(Vector3.up*3000,Quaternion.identity);
             prop.localScale=Vector3.one;
-            profile.transform.position=prop.position+new Vector3(-.5f,.01f,.064f);
+            profile.transform.position=prop.position+new Vector3(-.5f,GlockReview?-.028f:.01f,GlockReview?.046f:.064f);
             profile.transform.rotation=Quaternion.LookRotation(Vector3.right,Vector3.up);
             var rt=RenderTexture.GetTemporary(960,720,24);
             var old=RenderTexture.active;
@@ -315,19 +326,41 @@ namespace ValleyCamcorder
             photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
             File.WriteAllBytes(Path.Combine(folder,"Profile.png"),photo.EncodeToPNG());
             profile.transform.position=prop.position+new Vector3(-.45f,.16f,.36f);
-            profile.transform.LookAt(prop.position+new Vector3(0,.011f,.06f));
+            profile.transform.LookAt(prop.position+new Vector3(0,GlockReview?-.025f:.011f,.06f));
             profile.Render();RenderTexture.active=rt;
             photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
             File.WriteAllBytes(Path.Combine(folder,"Quarter.png"),photo.EncodeToPNG());
             RenderTexture.active=old;profile.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
             Destroy(photo);Destroy(profile.gameObject);Destroy(prop.gameObject);
             gear.Select(2);ok&=gear.Selected==2;
-            gear.Select(6);gear.ResetAmmunition();ok&=gear.Reserve==81;
+            gear.Select(id);gear.ResetAmmunition();ok&=gear.Reserve==capacity*3;
+            if(GlockReview){
+                for(int i=0;i<48;i++)player.Step(.02f,new ValleyPlayer.Controls{triggerHeld=i>=20});
+                int burst=gear.Ammo;
+                ok&=burst<capacity-2;
+                foreach(bool firstE in new[]{true,false,true}){
+                    bool wasAuto=eagle.Automatic;
+                    var keys=new ValleyPlayer.Controls{interact=firstE,interactHeld=firstE,reload=!firstE,reloadHeld=!firstE};
+                    player.ResolveGlockKeys(ref keys,.02f);
+                    ok&=!keys.interact&&!keys.reload&&eagle.Automatic==wasAuto;
+                    for(int frame=0;frame<5;frame++){
+                        keys=new ValleyPlayer.Controls{interactHeld=true,reloadHeld=true,interact=!firstE&&frame==0,reload=firstE&&frame==0};
+                        player.ResolveGlockKeys(ref keys,.02f);
+                        ok&=!keys.interact&&!keys.reload&&!keys.reloadHeld&&!keys.interactHeld&&eagle.Automatic!=wasAuto;
+                    }
+                    keys=default;player.ResolveGlockKeys(ref keys,.02f);
+                }
+                for(int i=0;i<30;i++)player.Step(.02f,new ValleyPlayer.Controls{trigger=i==10,triggerHeld=i>=10});
+                ok&=gear.Ammo==burst-1;
+                gear.Select(6);ok&=gear.Ammo==27;
+                gear.Select(7);ok&=gear.Ammo==burst-1;
+                Debug.Log($"EAGLE GLOCK auto={capacity-burst} semi={burst-gear.Ammo} pass={ok}");
+            }
             gear.StowImmediately();
             var scout=player.Facilities.CreateAnimationDemo();
             var start=player.transform.position+player.transform.forward*5;
             scout.BeginPatrol(start,true,player.transform,1);
-            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,GlockReview?3:1);
             bool captured=false;
             for(int i=0;i<1100&&scout.RefillCycles==0;i++){
                 scout.AdvancePatrol(.04f);
@@ -344,7 +377,7 @@ namespace ValleyCamcorder
                 yield return null;
             }
             Debug.Log($"EAGLE npc shots={scout.patrolEagle.shots} reloads={scout.RefillCycles} state={scout.State}");
-            ok&=scout.patrolEagle.shots>=27&&scout.RefillCycles>0;
+            ok&=scout.patrolEagle.Glock==GlockReview&&scout.patrolEagle.shots>=capacity&&scout.RefillCycles>0;
             File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
             Application.Quit(ok?0:1);
         }
