@@ -210,6 +210,41 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
+        IEnumerator ReviewEagleRide(string folder)
+        {
+            player.enabled=false;
+            player.gadgets[1]=6;
+            var gear=player.Equipment;
+            var avatar=player.GetComponent<ValleyYunmi>();
+            var body=player.GetComponent<ValleyNajin>();
+            avatar.ThirdPerson=true;
+            bool ok=player.Bicycle!=null;
+            int checks=0;
+            for(int i=0;i<100&&player.Bicycle;i++){
+                bool shoot=i==30||i==60||i==90;
+                int before=gear.Shots;
+                player.ReviewEndurance();
+                player.Step(.02f,new ValleyPlayer.Controls{
+                    slot=i<5?6:0,trigger=shoot,move=Vector2.up,
+                    look=new Vector2(i>=33&&i<43?-1.5f:i>=63&&i<83?1.5f:0,0)});
+                yield return new WaitForEndOfFrame();
+                if(!shoot)continue;
+                var shot=gear.eagle.LastShot;
+                var range=Vector3.Distance(shot.origin,gear.eagle.SightPoint);
+                var screen=view.WorldToViewportPoint(shot.GetPoint(range));
+                var offset=body.ThirdPersonReticleOffset;
+                float error=Vector2.Distance((Vector2)screen,Vector2.one*.5f+offset);
+                ok&=gear.Selected==6&&gear.Shots==before+1&&body.ThirdPersonView&&screen.z>0&&error<.002f
+                    &&Vector3.Dot(shot.direction,gear.eagle.root.forward)>.85f;
+                Debug.Log($"EAGLE ride frame={i} offset={offset} range={range:F2} error={error:F5} pass={ok}");
+                SaveIndexFrame(folder,"Ride"+i,null);
+                checks++;
+            }
+            ok&=checks==3;
+            File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
+            Application.Quit(ok?0:1);
+        }
+
         IEnumerator ReviewEagle(string folder)
         {
             player.enabled=false;
@@ -545,6 +580,9 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-ride-review")>=0){
+                yield return ReviewEagleRide(folder);yield break;
+            }
             if(eagleReview){yield return ReviewEagle(folder);yield break;}
             if(windowReview){yield return ReviewWindow(folder);yield break;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fire-review")>=0){

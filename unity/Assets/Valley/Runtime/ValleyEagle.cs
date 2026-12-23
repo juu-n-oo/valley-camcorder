@@ -30,6 +30,28 @@ namespace ValleyCamcorder
         readonly Transform spareFollower,spareSpring;
         bool Tactical=>reload>0&&ammo>0;
         internal float SlideTravel=>-slide.localPosition.z;
+        // Capture before the rider camera moves to its shoulder position in LateUpdate.
+        const float SightRange=80f;
+        readonly RaycastHit[] sightHits=new RaycastHit[16];
+        internal Vector3 SightPoint {get;private set;}
+        bool Trace(Vector3 origin,Vector3 direction,float distance,out RaycastHit nearest)
+        {
+            if(!owner.Bicycle)
+                return Physics.Raycast(origin,direction,out nearest,distance,owner.interactionMask,QueryTriggerInteraction.Ignore);
+            int count=Physics.RaycastNonAlloc(origin,direction,sightHits,distance,owner.interactionMask,QueryTriggerInteraction.Ignore);
+            nearest=default;
+            bool found=false;
+            for(int i=0;i<count;i++){
+                var hit=sightHits[i];
+                if(found&&hit.distance>=nearest.distance)continue;
+                var part=hit.collider.transform;
+                if(part.IsChildOf(owner.transform)||part.IsChildOf(owner.Bicycle.transform))continue;
+                nearest=hit;
+                found=true;
+            }
+            return found;
+        }
+        internal Ray LastShot {get;private set;}
         internal Vector3 Muzzle=>root.TransformPoint(0,.065f,.199f);
         internal bool Visible=>root.gameObject.activeInHierarchy&&draw>.04f;
         static Material Finish(string key)
@@ -217,14 +239,17 @@ namespace ValleyCamcorder
             pos+=new Vector3(.06f,-.35f,-.12f)*(1-draw)+new Vector3(0,.018f,-.034f)*snap;
             root.localPosition=pos/rigScale;
             root.localRotation=Quaternion.Euler(-6*(1-aim)-snap*19-lift*23-28*(1-draw),-lift*47-4*(1-aim),lift*32+snap*4);
+            var cam=owner.view.transform;
+            // Resolve once, before a shot or the orbit camera can move any colliders.
+            SightPoint=Trace(cam.position,cam.forward,SightRange,out var hit)
+                ?hit.point:cam.position+cam.forward*SightRange;
             if(show&&fire&&draw>=.99f&&t==0&&kick<=0){
                 if(ammo==0)Reload();
                 else{
-                    var cam=owner.view.transform;
-                    var end=cam.position+cam.forward*80;
-                    if(Physics.Raycast(cam.position,cam.forward,out var h,80,owner.interactionMask,QueryTriggerInteraction.Ignore))end=h.point;
-                    var shot=Fire((end-Muzzle).normalized,null);
-                    if(Physics.Linecast(cam.position,Muzzle,out var wall,owner.interactionMask,QueryTriggerInteraction.Ignore))shot.Obstructed(wall);
+                    LastShot=new Ray(Muzzle,SightPoint-Muzzle);
+                    var shot=Fire(LastShot.direction,null);
+                    var clearance=Muzzle-cam.position;
+                    if(Trace(cam.position,clearance.normalized,clearance.magnitude,out var wall))shot.Obstructed(wall);
                     ammo--;
                 }
             }

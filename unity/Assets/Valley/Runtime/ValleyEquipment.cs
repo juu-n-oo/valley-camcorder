@@ -119,11 +119,15 @@ namespace ValleyCamcorder
 
         internal Vector2 ProjectThirdPersonAim()
         {
-            if(!Visible||flagSelected||eagleSelected)return Vector2.zero;
-            var distance=Current.model.reach;
-            if(Physics.Raycast(sightRay,out var hit,distance,owner.interactionMask,QueryTriggerInteraction.Ignore))
-                distance=hit.distance;
-            var fitted=camera.WorldToViewportPoint(sightRay.GetPoint(distance));
+            if(!Visible||flagSelected)return Vector2.zero;
+            Vector3 point;
+            if(eagleSelected)point=eagle.SightPoint;
+            else{
+                var distance=Current.model.reach;
+                point=Physics.Raycast(sightRay,out var hit,distance,owner.interactionMask,QueryTriggerInteraction.Ignore)
+                    ?hit.point:sightRay.GetPoint(distance);
+            }
+            var fitted=camera.WorldToViewportPoint(point);
             if(fitted.z<=0)return Vector2.zero;
             return new Vector2(Mathf.Clamp(fitted.x-.5f,-.44f,.44f),Mathf.Clamp(fitted.y-.5f,-.44f,.44f));
         }

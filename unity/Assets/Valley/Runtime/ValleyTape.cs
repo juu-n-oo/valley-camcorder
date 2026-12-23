@@ -304,6 +304,7 @@ namespace ValleyCamcorder
                     Fill(new Rect(i<0?x:x-pixel,j<0?y:y-radius*.38f,pixel,radius*.38f),edges);
                 }
             }
+            if(thirdPerson&&player.Bicycle&&player.Equipment.Selected==6)t=1;
             if(t>0){
                 float r=pixel*1.25f;
                 Fill(new Rect(center.x-r,center.y-r,2*r,2*r),new Color(.03f,.06f,.08f,t*.68f));

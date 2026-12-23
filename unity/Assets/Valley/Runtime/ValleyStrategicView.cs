@@ -724,6 +724,13 @@ namespace ValleyCamcorder
                 Print(warning,digits,15*scale,Color.white,"OUT OF BOUNDS  "+n.HQWarning.Seconds);
             }
             Site nearby=null;
+            Rect sightClearance=default;
+            if(play&&player.Bicycle&&player.Equipment.Selected==6&&player.Equipment.Visible
+                &&player.GetComponent<ValleyNajin>() is ValleyNajin rider&&rider.ThirdPersonView){
+                var viewport=camera.pixelRect;
+                viewport.y=Screen.height-viewport.yMax;
+                sightClearance=ValleyTape.MarkerBounds(viewport,rider.ThirdPersonReticleOffset,player.Equipment.Aim,true);
+            }
             foreach(var site in sites)
             {
                 if(Event.current.type==EventType.Repaint)site.cycleRect=default;
@@ -741,6 +748,11 @@ namespace ValleyCamcorder
                 if(screen.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(screen.x,screen.y)))continue;
                 float height=(play?44:38)*scale,width=site.label.Length>1?height*2.25f:height;
                 var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-height*.5f,width,height);
+                if(sightClearance.width>0){
+                    float half=Mathf.Max(width*.5f,35*scale);
+                    var labelArea=new Rect(screen.x-half,rect.yMin,2*half,height+21*scale);
+                    if(labelArea.Overlaps(sightClearance))continue;
+                }
                 bool allowed=site.available&&CanSpawn(site.label);
                 bool enemy=CanSpawn(site.label,true);
                 bool focus=allowed&&!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
