@@ -384,13 +384,13 @@ namespace ValleyCamcorder
 
         internal void AdvancePatrol(float dt)
         {
-            if(InTransit){
+            if(armor||InTransit){
                 for(int j=0;j<joints.Length;j++){
                     int address=(j+2)*PoseWidth;
                     var spacing=j==6?Vector3.left*.059f:j==12?Vector3.right*.059f:Vector3.zero;
                     joints[j].SetLocalPositionAndRotation(Point(poses,address)+spacing,Turn(poses,address));
                 }
-                PassengerPose(dt);return;
+                if(armor)CrewPose(dt);else PassengerPose(dt);return;
             }
             if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
@@ -637,6 +637,7 @@ namespace ValleyCamcorder
             Fall(body.position+Vector3.up,launch);
         }
         internal void BlastHit(Vector3 from,float radius,float damage,float force){
+            if(armor&&armor.Hull>0)return;
             if(!patrol||Health<=0)return;
             var d=Position+Vector3.up*(Fallen?0:.85f)-from;
             float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);

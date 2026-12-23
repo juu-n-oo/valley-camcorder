@@ -12,6 +12,7 @@ namespace ValleyCamcorder
 
         internal void HitByBlast(Vector3 at,float exposure,bool fatal=false,int? damageOverride=null)
         {
+            if(Car&&Car.Hull>0)return;
             if(Health<=0 || exposure<.035f) return;
             if(BicycleFall){
                 Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure),at-view.transform.position);

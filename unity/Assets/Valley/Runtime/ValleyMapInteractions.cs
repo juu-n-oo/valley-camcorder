@@ -398,6 +398,7 @@ namespace ValleyCamcorder
                 actor.BlastHit(at,radius,Mathf.Max(115,damage),Mathf.Max(10,knockback));
                 if(playerRound)player.RecordHit(actor,before);
             }
+            ValleyHouseArmor.Blast(at,radius,damage);
             BlastAtmosphere(at,radius);
             player.Water.BlastSplash(at);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
@@ -460,6 +461,7 @@ namespace ValleyCamcorder
             }
             StartFireResponse(site);
             Cue("blast",at,1);
+            ValleyHouseArmor.Blast(at,radius,52);
             BlastAtmosphere(at,radius);
             player.Water.BlastSplash(at);
             foreach(var id in site.collapse) Collapse(indexed[id],at,9);

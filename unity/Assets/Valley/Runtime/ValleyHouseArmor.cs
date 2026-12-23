@@ -1,0 +1,171 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace ValleyCamcorder
+{
+ internal sealed class HouseKit
+ {
+  internal int hull=1,cabin=1,wheel=1,main,horn=1;
+  internal bool tracks;
+  internal readonly Dictionary<string,Color> paint=new();
+  internal static Color Hex(string h){ColorUtility.TryParseHtmlString("#"+h,out var c);return c;}
+  internal void Preset(int i){
+   hull=cabin=wheel=horn=i;
+   paint["Body"]=Hex(new[]{"","ff7299","ffbb10","174ce3","006474","ff7714"}[i]);
+   paint["Wall"]=Hex(new[]{"","ffe093","93daad","ffe6ab","ffe5b7","fff7ec"}[i]);
+   paint["Roof"]=Hex(new[]{"","78aac5","ed4536","924ec2","ec2434","c487ea"}[i]);
+   paint["Frame"]=Hex(new[]{"","75be74","ffb613","9e66bd","ffb71b","17e8e4"}[i]);
+   paint["Door"]=Hex("ff6886");paint["Tire"]=Hex("22212a");paint["Rim"]=Hex("b8bfcc");
+  }
+  internal static HouseKit Patrol(){
+   int Roll()=>Random.Range(1,6);
+   var k=new HouseKit();k.Preset(Roll());k.cabin=Roll();k.wheel=Roll();
+   k.horn=Roll();k.main=Random.Range(0,3);k.tracks=Random.value<.48f;
+   k.paint["Body"]=Random.ColorHSV(0,1,.6f,1,.65f,1);return k;
+  }
+ }
+ internal sealed partial class ValleyHouseArmor:MonoBehaviour
+ {
+  static readonly Dictionary<string,Mesh> meshes=new();
+  readonly Dictionary<string,Material> paints=new();
+  readonly List<Transform> wheels=new(),links=new(),trim=new(),lamps=new(),rounds=new();
+  readonly List<Light> beams=new();
+  internal Transform helm,door;
+  Transform mount,gun,foam,seatBack;
+  AudioSource motor,speaker,music;
+  ValleyPlayer owner;
+  ValleyCharacterDemo npc;
+  int primary;
+  bool tracks,lit,popup;
+  float lift,spin;
+  internal bool HasHorn=>music&&music.clip;
+  internal float Hull=100,Speed,Steer,Board;
+  internal bool Leaving;
+  internal bool Ready=>Board>=1&&!Leaving;
+  internal Vector3 Entry=>transform.TransformPoint(-1.67f,0,-.55f);
+  internal Vector3 Seat=>transform.TransformPoint(-.392f,.627f,-.253f);
+  static Transform Node(Transform parent,string key,Vector3 at){
+   var t=new GameObject(key).transform;t.SetParent(parent,false);t.localPosition=at;return t;
+  }
+  Material Ink(string key,Color color){
+   if(paints.TryGetValue(key,out var m))return m;
+   m=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=color};
+   m.SetFloat("_Smoothness",key=="Tire"?.22f:.58f);
+   if(key=="Chrome")m.SetFloat("_Metallic",.68f);
+   return paints[key]=m;
+  }
+  Transform Part(string key,Vector3 at=default,Transform parent=null,string color=null){
+   var t=Node(parent?parent:transform,key,at);
+   foreach(var pair in meshes){
+    if(!pair.Key.StartsWith(key,System.StringComparison.Ordinal))continue;
+    string id=color??pair.Key.Substring(key.Length);
+    var p=Node(t,pair.Key,Vector3.zero);
+    p.gameObject.AddComponent<MeshFilter>().sharedMesh=pair.Value;
+    p.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paints[id];
+   }
+   return t;
+  }
+  void Block(Vector3 center,Vector3 size,Transform parent=null){
+   var b=(parent?parent:transform).gameObject.AddComponent<BoxCollider>();b.center=center;b.size=size;
+  }
+  internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null){
+   if(meshes.Count==0)foreach(var f in Resources.Load<GameObject>("HouseArmor/HouseArmor").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
+   car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
+   car.owner=player;car.npc=driver;car.Build(kit);
+   if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
+   return car;
+  }
+  void Build(HouseKit k){
+   tracks=k.tracks;primary=k.main;popup=k.hull==3;
+   foreach(var p in k.paint)Ink(p.Key,p.Value);
+   Ink("Trim",HouseKit.Hex("343951"));Ink("Dark",HouseKit.Hex("10101a"));Ink("Chrome",HouseKit.Hex("d1d6dc"));
+   Ink("Ivory",HouseKit.Hex("fff6d9"));Ink("Gold",HouseKit.Hex("ffac0c"));Ink("Red",Color.red);Ink("Green",HouseKit.Hex("61ae44"));
+   Part("H"+k.hull);Part("C"+k.cabin);Part("Base");seatBack=Part("Seat");
+   door=Part("Door",new(-.81f,.854f,-1.102f));
+   Part("D"+k.cabin,default,door);
+   helm=Part("Helm",new(-.39f,1.353f,.235f));
+   Block(new(0,.559f,0),new(1.86f,.57f,3.69f));
+   Block(new(0,1.5f,-1.32f),new(1.7f,1.32f,.1f));
+   Block(new(0,2.15f,-.33f),new(1.82f,.22f,2.16f));
+   Block(new(.8f,1.5f,-.78f),new(.11f,1.35f,1.08f));
+   Block(new(0,.63f,.39f),new(.1f,1.26f,.78f),door);
+   foreach(int a in new[]{-1,1}){
+    Block(new(.8f*a,1.016f,.19f),new(.12f,.375f,.94f));
+    foreach(float z in new[]{-.25f,.63f,-1.23f})Block(new(.8f*a,1.5f,z),new(.133f,1.33f,.135f));
+    int count=tracks?6:k.hull==5?3:2;
+    for(int j=0;j<count;j++){
+     float z=Mathf.Lerp(-1.2f,1.2f,j/(count-1f));
+     bool small=tracks&&j>0&&j<count-1;
+     var w=Part("W"+k.wheel,new(.846f*a,small?.234f:.367f,z));
+     if(tracks)w.localScale=Vector3.one*(small?.49f:.875f);
+     wheels.Add(w);
+    }
+    if(tracks)for(int j=0;j<44;j++)links.Add(Part("Track",new(.846f*a,0,0)));
+    float y=new[]{0,.584f,.793f,.668f,.869f,.482f}[k.hull];
+    var lamp=popup?Part("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,1.917f));
+    lamps.Add(lamp);
+    Ink("Beam",Color.white);
+    int bulbs=k.hull==1?2:k.hull==5?3:1;
+    for(int j=0;j<bulbs;j++){
+     var lens=Part(popup?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.039f),lamp,"Beam");
+     if(bulbs>1)lens.localScale=Vector3.one*.514f;
+    }
+    var light=Node(lamp,"Projector",new(0,0,popup?.44f:.13f)).gameObject.AddComponent<Light>();
+    light.type=LightType.Spot;light.range=32;light.spotAngle=48;light.intensity=18;light.enabled=false;beams.Add(light);
+    Ink("Stop",Color.red);Ink("Back",Color.white);Ink("Turn"+a,Color.yellow);
+    for(int j=0;j<(popup?2:1);j++)Part(popup||k.hull==4?"Round":"Lens",new(a*(.684f-.235f*j),popup?.685f:.584f,-1.811f),null,"Stop");
+    Part("Marker",new(.49f*a,.494f,-1.828f),null,"Back");
+    foreach(float z in new[]{-1.836f,1.942f})Part("Marker",new(a*.798f,.491f,z),null,"Turn"+a);
+    trim.Add(Part("Lens",new(a*.57f,.369f,1.941f),null,"Chrome"));
+    trim.Add(Part("Lens",new(a*.672f,.389f,-1.86f),null,"Trim"));
+   }
+   mount=Node(transform,"Primary",new(.389f,1.247f,.655f));
+   if(primary==1){
+    Part("Rack",default,mount);
+    for(int i=0;i<4;i++)rounds.Add(Part("Rocket",new((i-1.5f)*.156f,0,0),mount));
+   }else if(primary==2){
+    Part("Flame",default,mount);Part("Bell",new(0,0,1.132f),mount).localRotation=Quaternion.Euler(90,0,0);
+   }else Part("Cannon",default,mount);
+   gun=Part("Gun",new(.139f,1.168f,.677f));
+   foam=Part("Powder",new(-.035f,1.133f,.682f));
+   motor=gameObject.AddComponent<AudioSource>();motor.loop=true;motor.spatialBlend=.85f;motor.volume=0;
+   motor.clip=Resources.Load<AudioClip>("HouseArmor/Motor");motor.Play();
+   speaker=gameObject.AddComponent<AudioSource>();speaker.spatialBlend=.87f;speaker.minDistance=5;
+   music=gameObject.AddComponent<AudioSource>();music.spatialBlend=.92f;music.minDistance=4;music.volume=.58f;
+   music.clip=Resources.Load<AudioClip>("HouseArmor/Horn"+(k.horn==1?"":k.horn.ToString()));
+   Animate(0,false);
+  }
+  void Cue(string key,float volume=1)=>speaker.PlayOneShot(Resources.Load<AudioClip>("HouseArmor/"+key),volume);
+  void Glow(string key,Color c,bool on){
+   var m=paints[key];m.color=c*(on?1:.23f);m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",on?c*3:Color.black);
+  }
+  void Animate(float dt,bool braking){
+   signalTimer=Mathf.Abs(Steer)>.12f?signalTimer+dt:0;
+   lift=Mathf.MoveTowards(lift,lit?1:0,dt*4);
+   foreach(var b in beams)b.enabled=lit&&(!popup||lift>.7f);
+   if(popup)foreach(var t in lamps)t.localPosition=new(t.localPosition.x,.324f+.344f*lift,1.555f);
+   Glow("Beam",Color.white,lit);Glow("Stop",Color.red,braking);Glow("Back",Color.white,Speed<-.15f);
+   for(int a=-1;a<=1;a+=2)Glow("Turn"+a,new Color(1,.37f,.01f),Steer*a>.12f&&signalTimer%.66f<.36f);
+   motor.pitch=.54f+Mathf.Abs(Speed)*.103f;motor.volume=Mathf.Clamp01(Mathf.Abs(Speed)*.15f)*.31f;
+   // Fold the seat out of the passage until the driver has turned forward.
+   seatBack.localPosition=new(0,0,-.61f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,.93f,Board))));
+   helm.localRotation=Quaternion.Euler(14,0,-Steer*62);
+   spin+=Speed*dt;
+   foreach(var w in wheels){
+    var p=w.localPosition;
+    w.localRotation=Quaternion.Euler(0,(p.x<0?180:0)+(!tracks&&p.z>1?Steer*26:0),0)*Quaternion.Euler(Mathf.Sign(p.x)*spin*157/w.localScale.x,0,0);
+    if(!tracks&&Floor(transform.TransformPoint(p.x,0,p.z),out var f)){
+     p.y=.367f+Mathf.Clamp(transform.InverseTransformPoint(f).y,-.165f,.126f);w.localPosition=p;
+    }
+   }
+   const float arc=.325f*Mathf.PI,len=4.8f+2*arc;
+   for(int i=0;i<links.Count;i++){
+    var t=links[i];float u=Mathf.Repeat((i%44)*len/44+spin,len),z=-1.2f+u,y=.325f,a=0;
+    if(u>4.8f+arc){a=(u-4.8f-arc)/.325f+Mathf.PI;z=-1.2f+.325f*Mathf.Sin(a);y=.325f*Mathf.Cos(a);}
+    else if(u>2.4f+arc){a=Mathf.PI;z=3.6f+arc-u;y=-.325f;}
+    else if(u>2.4f){a=(u-2.4f)/.325f;z=1.2f+.325f*Mathf.Sin(a);y=.325f*Mathf.Cos(a);}
+    t.localPosition=new(t.localPosition.x,.37f+y,z);t.localRotation=Quaternion.Euler(a*Mathf.Rad2Deg,0,0);
+   }
+  }
+ }
+}

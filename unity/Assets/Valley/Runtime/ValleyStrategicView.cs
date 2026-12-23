@@ -64,7 +64,7 @@ namespace ValleyCamcorder
         }
     }
 
-    public sealed class ValleyStrategicView : MonoBehaviour
+    public sealed partial class ValleyStrategicView : MonoBehaviour
     {
         [Min(.1f)] public float captureRadius=8, captureSeconds=15;
         internal sealed class Occupation
@@ -297,7 +297,7 @@ namespace ValleyCamcorder
             if(!strategic||Active)return false;
             RefreshSites();
             if(AvailableSites==0)return false;
-            Home=null;selected=null;cycleSelected=blocked=false;
+            houseSelected=false;Home=null;selected=null;cycleSelected=blocked=false;
             nextOrders=0;Retaking=Secured=false;
             foreach(var site in sites){scores[site.label]=new Occupation();site.counterUntil=0;}
             RunningSession=true;fullscreen=useFullscreen;
@@ -474,7 +474,7 @@ namespace ValleyCamcorder
                     overSite=new Vector3(selected.ground.x,overview.y,selected.ground.z);
                     eye=selected.ground+Vector3.up*player.view.transform.localPosition.y;
                     eyeRotation=Quaternion.LookRotation(layout.North,Vector3.up);
-                    if(cycleSelected){
+                    if(cycleSelected||houseSelected){
                         overSite=new Vector3(launch.x,overview.y,launch.z);
                         eye=launch-heading*4+Vector3.up*2;
                         eyeRotation=Quaternion.LookRotation(heading);
@@ -524,15 +524,17 @@ namespace ValleyCamcorder
         void FinishDescent()
         {
             if(!CanSpawn(selected.label)){selected=null;cycleSelected=false;PlaceOverview();Enter(Stage.Selecting);return;}
+            if(houseSelected&&!ValleyHouseArmor.Room(launch,heading)){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
             Home??=selected.label;
-            var point=cycleSelected?launch:selected.ground;
+            var point=houseSelected?launch+Quaternion.LookRotation(heading)*new Vector3(-1.67f,0,-.55f):cycleSelected?launch:selected.ground;
             float yaw=eyeRotation.eulerAngles.y;
             if(player.Health<=0)player.RespawnAt(point,yaw,0);
             else player.Warp(point,yaw,0);
             player.SelectPatrolBase(selected.label);
             player.CombatBoundary.Reset();
+            if(houseSelected){ValleyHouseArmor.Spawn(player,launch,heading,kit);houseSelected=false;}
             if(bike){
                 from=strategic.transform.position;fromRotation=strategic.transform.rotation;
                 player.RideOut(bike);
@@ -556,7 +558,7 @@ namespace ValleyCamcorder
             if(stage!=Stage.Selecting||!CanSpawn(id)||cycle&&player.AvailableCycles(id)==0)return false;
             var site=Array.Find(sites,x=>x.label==id&&x.available);
             if(site==null)return false;
-            blocked=false;selected=site;
+            houseSelected=false;blocked=false;selected=site;
             cycleSelected=cycle;
             return true;
         }
@@ -577,6 +579,7 @@ namespace ValleyCamcorder
                 var dir=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*10,Vector3.up)*toward;
                 var offset=Vector3.Cross(Vector3.up,dir)*((lane+1)/2)*(lane%2==0?2:-2);
                 if(!FindGround(selected.ground+dir*5+offset,true,out var start))continue;
+                if(houseSelected&&!ValleyHouseArmor.Room(start,dir))continue;
                 var last=start;
                 for(int j=1;j<=runwayLength;j++){
                     var probe=start+dir*j;
@@ -596,7 +599,7 @@ namespace ValleyCamcorder
         bool blocked;
         internal bool Deploy(){
             if(stage!=Stage.Selecting||selected==null)return false;
-            blocked=cycleSelected&&(player.AvailableCycles(selected.label)==0||!Runway());
+            blocked=houseSelected&&!Runway()||cycleSelected&&(player.AvailableCycles(selected.label)==0||!Runway());
             return !blocked&&Select(selected.label);
         }
 
@@ -650,6 +653,7 @@ namespace ValleyCamcorder
         }
 
         void Actions(float scale){
+            Garage(scale);
             var setup=new Rect(Screen.width*.5f-220*scale,Screen.height-61*scale,264*scale,44*scale);
             var deploy=new Rect(setup.xMax+8*scale,setup.y,168*scale,setup.height);
             Panel(setup,ValleyOsd.Blue,Color.white);

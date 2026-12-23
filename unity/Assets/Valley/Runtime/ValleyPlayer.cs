@@ -204,6 +204,7 @@ namespace ValleyCamcorder
                 aim=locked && Input.GetMouseButtonDown(1),
                 slot=GadgetInput()
             };
+            if(Car){GameplayFrame(Mathf.Min(Time.deltaTime,.045f),rideTest?rideControls:controls);return;}
             if(controls.slot==4){
                 controls.slot=0;
                 if(!Bicycle&&!Swimming&&!held){
@@ -364,6 +365,7 @@ namespace ValleyCamcorder
             RecoverHealth();
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             input.look*=mouseGain;
+            if(StepHouse(dt,input))return;
             if(StepBicycle(dt,input)) return;
             if(held&&held.Broken){held=task=null;gesture=Gesture.Idle;}
             StepStrike(dt,input.melee);

@@ -217,6 +217,16 @@ namespace ValleyCamcorder
         }
         internal void AssignPatrol(ValleyCharacterDemo n,int origin){
             n.originBase=origin;
+            if(StrategicView&&StrategicView.RunningSession&&baseLabels[origin].EndsWith(" HQ")&&Random.value<(Car?.86f:.48f)){
+                int deployed=0;
+                foreach(var unit in rivals)if(unit&&unit.armor)deployed++;
+                if(deployed<2)foreach(var pad in bays){
+                    if(pad.site!=origin)continue;
+                    var forward=StrategicView.Frontline(pad.point);
+                    if(!ValleyHouseArmor.Room(pad.point,forward))continue;
+                    ValleyHouseArmor.Spawn(this,pad.point,forward,HouseKit.Patrol(),n);return;
+                }
+            }
             if(Random.value>=RiderChance||!ValleyBicycle.Template)return;
             foreach(var bay in bays){
                 if(bay.site!=origin)continue;
@@ -876,6 +886,7 @@ namespace ValleyCamcorder
 
         bool CanSee(Vector3 target)
         {
+            if(ValleyHouseArmor.Obscured(Position+Vector3.up*1.5f,target))return false;
             var eye=body.position+Vector3.up*1.24f;
             exposedHeight=0;
             if(SightLine(eye,target,out windowBetween))return true;

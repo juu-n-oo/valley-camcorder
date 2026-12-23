@@ -115,6 +115,84 @@ namespace ValleyCamcorder
             return root;
         }
 
+        IEnumerator ReviewHouse(string folder){
+            player.rideTest=true;
+            var car=player.Car;
+            if(!car){Debug.LogError("HOUSE no HQ vehicle");Application.Quit(1);yield break;}
+            yield return new WaitForSeconds(.71f);
+            SaveIndexFrame(folder,"Board",null);
+            yield return new WaitForSeconds(1.2f);
+            var avatar=player.GetComponent<ValleyYunmi>();avatar.ThirdPerson=false;
+            car.Toggle();player.rideControls=new ValleyPlayer.Controls{move=new Vector2(.52f,0)};
+            yield return new WaitForSeconds(.45f);yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Inside",null);
+            bool ok=car.Ready;
+            avatar.ThirdPerson=true;
+            player.rideControls=default;
+            yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"ChaseHouse",null);
+            car.ReviewDrive=true;
+            for(int i=1;i<=5;i++){
+                var p=car.transform.position;var dir=car.transform.forward;
+                var kit=new HouseKit();kit.Preset(i);kit.tracks=i%2==0;kit.main=i%3;
+                player.LeaveHouse(car);car.gameObject.SetActive(false);Destroy(car.gameObject);
+                car=ValleyHouseArmor.Spawn(player,p,dir,kit);car.ReviewDrive=true;car.Board=1;car.Toggle();
+                car.Drive(.35f,0,0,false,false,false,false,false);
+                car.ReviewAngle=true;ok&=car.HasHorn;car.Horn();
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                car.ReviewAngle=false;
+                SaveIndexFrame(folder,"House"+i,null);
+                if(i==1){
+                    for(int n=0;n<4;n++){car.Weapons(true,false);yield return new WaitForSeconds(.34f);}
+                    ok&=car.used[0]==4&&car.reload[0]>Time.time;
+                }
+                if(i==2||i==3){car.Weapons(true,true);ok&=car.used[0]>0;}
+            }
+            car.ReviewDrive=false;
+            var start=car.transform.position;
+            player.rideControls=new ValleyPlayer.Controls{move=Vector2.up,run=true};
+            yield return new WaitForSeconds(1.4f);
+            float dist=Vector3.Distance(start,car.transform.position);
+            player.rideControls=default;
+            car.Damage(40);car.Drive(.02f,0,0,false,true,false,false,false);
+            ok&=!car.Repairing&&car.Hull==60;
+            yield return new WaitForSeconds(2);
+            car.ReviewDrive=true;
+            for(int i=0;i<50;i++)car.Drive(.04f,0,0,false,true,false,false,false);
+            ok&=car.Hull>60;
+            car.slot=1;car.Weapons(false,true);ok&=car.used[1]==1;
+            car.slot=2;car.Weapons(true,false);ok&=car.reload[2]>Time.time;
+            yield return new WaitForSeconds(.55f);yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Powder",null);
+            car.ReviewDrive=false;
+            player.rideControls=new ValleyPlayer.Controls{interact=true};yield return null;yield return null;player.rideControls=default;
+            yield return new WaitForSeconds(2);
+            Debug.Log($"HOUSE pass={ok} distance={dist} exit={!player.Car} HP={car.Hull}");
+            bool exited=!player.Car;
+            player.rideControls=new ValleyPlayer.Controls{interact=true};
+            yield return null;yield return null;player.rideControls=default;
+            yield return new WaitForSeconds(2);
+            bool mounted=player.Car==car&&car.Ready;
+            Debug.Log($"HOUSE remount={mounted}");
+            ok&=mounted;
+            if(player.Car)car.Release();
+            car.Damage(120);
+            yield return new WaitForSeconds(.4f);
+            var scout=player.Facilities.CreateAnimationDemo();
+            var pilotAt=start;
+            scout.BeginPatrol(pilotAt,true,player.transform,1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(pilotAt,1);
+            var testCar=ValleyHouseArmor.Spawn(player,pilotAt,Vector3.forward,HouseKit.Patrol(),scout);
+            for(int i=0;i<45;i++)scout.AdvancePatrol(.04f);
+            yield return new WaitForSeconds(5);testCar.Damage(79);scout.AdvancePatrol(.04f);
+            bool smoke=testCar.reload[2]>Time.time;
+            Debug.Log($"HOUSE pilot ready={testCar.Board} smoke={smoke} speed={testCar.Speed}");
+            bool escape=testCar.Escaping;
+            if(escape){
+                for(int frame=0;frame<80&&scout.armor;frame++)scout.AdvancePatrol(.04f);
+                ok&=!scout.armor&&!scout.Fallen&&scout.Health>0;
+                Debug.Log($"HOUSE infantry={!scout.armor} health={scout.Health}");
+            }
+            Application.Quit(ok&&dist>1&&exited&&smoke?0:1);
+        }
         IEnumerator ReviewRide(string folder){
             var loop=UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
             UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(TraceRide(loop));
@@ -746,6 +824,8 @@ namespace ValleyCamcorder
             bool windowReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--window-review")>=0;
             bool eagleReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0;
             if(routeReview||windowReview||eagleReview)map.Choose(hq,false);
+            bool houseReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--house-review")>=0;
+            if(houseReview){map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
             bool chase=false;
@@ -762,6 +842,7 @@ namespace ValleyCamcorder
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-ride-review")>=0){
                 yield return ReviewEagleRide(folder);yield break;
             }
+            if(houseReview){yield return ReviewHouse(folder);yield break;}
             if(eagleReview){yield return ReviewEagle(folder);yield break;}
             if(windowReview){yield return ReviewWindow(folder);yield break;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fire-review")>=0){
