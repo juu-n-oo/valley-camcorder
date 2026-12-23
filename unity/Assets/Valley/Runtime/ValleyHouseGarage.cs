@@ -85,8 +85,9 @@ namespace ValleyCamcorder
    Equipment.PresentationRoot.gameObject.SetActive(true);
    Warp(car.Outside,car.transform.eulerAngles.y);
   }
+  internal bool CanBoardScout=>!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
   bool StepHouse(float dt,Controls input){
-   if(!Car&&input.interact&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&!input.reloadHeld){
+   if(input.interact&&CanBoardScout&&!input.reloadHeld){
     foreach(var car in FindObjectsByType<ValleyHouseArmor>())
      if(car.Scout){if(car.JoinPlayer()){input.interact=false;break;}}
      else if(!car.Human&&!car.Occupied&&Vector3.Distance(transform.position,car.Entry)<.85f&&car.ExitClear(this)){
@@ -183,7 +184,12 @@ namespace ValleyCamcorder
    shade.SetPixels32(pixels);shade.Apply(false,true);return shade;
   }
   void OnGUI(){
-   if(!Human||!owner||owner.Paused||!Scout&&!Ready||owner.StrategicView&&owner.StrategicView.Active)return;
+   if(!owner||owner.Paused||owner.StrategicView&&owner.StrategicView.Active)return;
+   if(!Human){
+    if(AtPassengerDoor)GUI.Box(new Rect(Screen.width*.5f-104,Screen.height*.68f,208,30),"E   /   BOARD ALLIED SCOUT");
+    return;
+   }
+   if(!Scout&&!Ready)return;
    if(Scout){ScoutHud();return;}
    float w=Screen.width,h=Screen.height;var old=GUI.color;
    if(!outside){

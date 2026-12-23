@@ -116,6 +116,60 @@ namespace ValleyCamcorder
             return root;
         }
 
+        IEnumerator ReviewPickup(string folder){
+            player.rideTest=true;player.ClearFieldReview();player.valleyPopulation=1;
+            var host=player.Car;
+            if(!host||!host.Scout){Debug.LogError("PICKUP missing HQ scout");Application.Quit(1);yield break;}
+            var at=host.transform.position;
+            var forward=host.transform.forward;
+            host.Release();host.gameObject.SetActive(false);Destroy(host.gameObject);
+            var map=player.StrategicView;
+            var kit=new HouseKit();kit.ScoutSet(3);
+            var pilot=player.rivals[0]=player.Facilities.CreateAnimationDemo();
+            pilot.BeginPatrol(at,map.HomeRabbit,player.transform,1);
+            pilot.ArmForMatch();pilot.Dispatch(at,1);
+            var scout=ValleyHouseArmor.Spawn(player,at,forward,kit,pilot);
+            var seat=scout.places[2];
+            var side=-scout.transform.right;
+            var door=scout.Threshold(seat);
+            void Walk(float away){
+                var p=door+side*away;
+                if(scout.Floor(p,out var floor))p=floor;
+                player.Warp(p,Quaternion.LookRotation(-side).eulerAngles.y,0);
+            }
+            Walk(4);yield return new WaitForSeconds(.5f);
+            Walk(2);yield return new WaitForSeconds(.35f);
+            bool cancel=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--walk-away")>=0;
+            bool valid=scout.WaitingForPlayer!=map.Solo;
+            Debug.Log($"PICKUP role={FieldUniform.Role} wait={scout.WaitingForPlayer} expected={!map.Solo}");
+            if(map.Solo){
+                Walk(0);
+                valid&=!scout.JoinPlayer()&&!player.Car;
+            }else if(cancel){
+                Walk(5);yield return new WaitForSeconds(.3f);
+                valid&=!scout.WaitingForPlayer;
+                yield return new WaitForSeconds(3);
+                valid&=!player.Car&&Vector3.Distance(at,scout.transform.position)>.1f;
+            }else{
+                Walk(.25f);
+                yield return new WaitForSeconds(2.5f);
+                valid&=scout.WaitingForPlayer&&scout.AtPassengerDoor&&scout.Speed==0&&scout.places[0].Settled;
+                Debug.Log($"PICKUP door={scout.AtPassengerDoor} stopped={scout.Speed==0} ready={scout.places[0].Settled}");
+                yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Pickup",null);
+                player.rideControls=new ValleyPlayer.Controls{interact=true};yield return null;player.rideControls=default;
+                yield return new WaitForSeconds(.5f);
+                valid&=player.Car==scout&&scout.localSeat==seat&&!seat.Settled&&scout.Speed==0;
+                float limit=Time.time+6;
+                while(player.Car&&Time.time<limit&&!seat.Settled)yield return null;
+                valid&=seat.Settled&&scout.places[0].actor==pilot&&!scout.WaitingForPlayer;
+                yield return new WaitForSeconds(1.25f);
+                valid&=Vector3.Distance(at,scout.transform.position)>.1f;
+                yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"PassengerRide",null);
+            }
+            Debug.Log($"PICKUP cancel={cancel} seated={seat.Settled} distance={Vector3.Distance(at,scout.transform.position)} valid={valid}");
+            Application.Quit(valid?0:1);
+        }
+
         IEnumerator ReviewScout(string folder){
             var car=player.Car;
             if(!car||!car.Scout){Debug.LogError("SCOUT spawn failed");Application.Quit(1);yield break;}
@@ -965,6 +1019,9 @@ namespace ValleyCamcorder
             yield return new WaitForEndOfFrame();
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-ride-review")>=0){
                 yield return ReviewEagleRide(folder);yield break;
+            }
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--pickup-review")>=0){
+                yield return ReviewPickup(folder);yield break;
             }
             if(fieldReview){
                 Debug.Log($"FIELD role={FieldUniform.Role} launched={launched} home={map.Home} live={player.BattleLive}");

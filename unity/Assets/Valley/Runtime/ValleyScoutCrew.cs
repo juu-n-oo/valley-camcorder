@@ -108,7 +108,7 @@ namespace ValleyCamcorder
    if(Mathf.Abs(Speed)>.5f||Time.time<invite||!owner.StrategicView)return;
    invite=Time.time+.4f;
    foreach(var s in places){
-    if(s.index==0||s.Taken)continue;
+    if(s.index==0||s.Taken||s==reservedDoor)continue;
     var entry=Threshold(s);
     ValleyCharacterDemo candidate=null;
     if(enemyTeam){
@@ -179,10 +179,11 @@ namespace ValleyCamcorder
     }
    }
    Scan();
+   CheckPickup(driver);
    if(driver.Taken&&(Time.time<boardingUntil||driver.human))Recruit();
-   bool wait=!driver.Settled;
+   bool wait=!driver.Settled||WaitingForPlayer;
    foreach(var s in places)if(s.Taken&&!s.Settled)wait=true;
-   if(driver.actor&&Occupants<4&&Time.time<checkAt)wait=true;
+   if(driver.actor&&!Human&&Occupants<4&&Time.time<checkAt)wait=true;
    if(wait){Speed=0;Animate(dt,true);return;}
    float gas=input.move.y,steer=input.move.x;
    bool boost=input.run,fix=Input.GetKey(KeyCode.X);

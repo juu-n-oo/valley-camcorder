@@ -102,12 +102,71 @@ namespace ValleyCamcorder
    var actor=c.GetComponentInParent<ValleyCharacterDemo>();
    return actor&&actor.armor==this;
   }
-  internal bool JoinPlayer(){
-   if(Human||enemyTeam&&Occupants>0||Mathf.Abs(Speed)>1)return false;
-   foreach(var s in places)if(!s.Taken&&(Threshold(s)-owner.transform.position).sqrMagnitude<.82f&&Clear(s,owner.transform)){
-    enemyTeam=false;Embark(s,null);return true;
+  const float DoorReach=1.05f;
+  const float PickupRange=11f;
+  Place reservedDoor;
+  Vector3 lastWalker;
+  float waitDeadline,progressDeadline,bestGap;
+  bool sampled,offered;
+  internal bool WaitingForPlayer=>reservedDoor!=null;
+  internal bool AtPassengerDoor=>WaitingForPlayer&&
+   (Threshold(reservedDoor)-owner.transform.position).sqrMagnitude<=DoorReach*DoorReach;
+
+  Place NearestDoor(bool passengerOnly,bool checkClear){
+   Place best=null;
+   float limit=checkClear?DoorReach*DoorReach:float.PositiveInfinity;
+   foreach(var seat in places){
+    if(seat.Taken||passengerOnly&&seat.index==0)continue;
+    float gap=(Threshold(seat)-owner.transform.position).sqrMagnitude;
+    if(gap>limit||checkClear&&!Clear(seat,owner.transform))continue;
+    best=seat;limit=gap;
    }
-   return false;
+   return best;
+  }
+
+  // Sample the pedestrian's own movement, so a passing car cannot trigger a pickup.
+  void CheckPickup(Place driver){
+   var walker=owner.transform.position;
+   var toCar=Vector3.ProjectOnPlane(transform.position-walker,Vector3.up);
+   if(!driver.actor||!owner.Allied(driver.actor)||!owner.CanBoardScout||
+      Occupants>=4||Mathf.Abs(Speed)>1||toCar.sqrMagnitude>PickupRange*PickupRange||
+      Mathf.Abs(walker.y-transform.position.y)>2.25f){
+    reservedDoor=null;sampled=false;
+    if(toCar.sqrMagnitude>PickupRange*PickupRange||!driver.actor)offered=false;
+    return;
+   }
+   if(offered&&!WaitingForPlayer)return;
+   var seat=NearestDoor(true,false);
+   if(seat==null){reservedDoor=null;return;}
+   float gap=Vector3.Distance(walker,Threshold(seat));
+   float now=Time.time;
+   if(!WaitingForPlayer){
+    if(!sampled){lastWalker=walker;sampled=true;}
+    var stride=Vector3.ProjectOnPlane(walker-lastWalker,Vector3.up);
+    if(gap>1.35f){
+     if(stride.sqrMagnitude<.04f)return;
+     lastWalker=walker;
+     if(Vector3.Dot(stride.normalized,toCar.normalized)<.52f)return;
+    }
+    offered=true;
+    waitDeadline=now+6;
+    progressDeadline=now+1.8f;
+    bestGap=gap;
+   }
+   if(gap<bestGap-.18f||gap<=1.35f){
+    bestGap=gap;
+    progressDeadline=now+1.8f;
+   }
+   reservedDoor=now>=waitDeadline||now>=progressDeadline||gap>bestGap+1.25f?null:seat;
+  }
+
+  internal bool JoinPlayer(){
+   if(!owner.CanBoardScout||Human||Mathf.Abs(Speed)>1)return false;
+   if(Occupants>0&&(enemyTeam||places[0].actor&&!owner.Allied(places[0].actor)))return false;
+   var seat=NearestDoor(false,true);
+   if(seat==null)return false;
+   reservedDoor=null;offered=true;
+   enemyTeam=false;Embark(seat,null);return true;
   }
   void Remove(Place s){
    Outside=s.outside;

@@ -186,10 +186,13 @@ namespace ValleyCamcorder
                 var world=car?car.transform.position+Vector3.up*(car.Scout?2.55f:3.38f):unit.Position+Vector3.up*2.42f;
                 var at=player.view.WorldToScreenPoint(world);
                 if(at.z<.5f||at.z>230)continue;
-                float w=(car||unit.patrolBike?86:54)*scale;
+                bool pickup=car&&car.WaitingForPlayer;
+                float w=(pickup?158:car||unit.patrolBike?86:54)*scale;
                 var r=new Rect(at.x-w/2,Screen.height-at.y-22*scale,w,21*scale);
                 Panel(r,new Color(.015f,.16f,.23f,.87f),Color.cyan);
-                Print(r,digits,13*scale,Color.cyan,car?"ALLY  CAR":unit.patrolBike?"ALLY BIKE":"ALLY");
+                string label=pickup?(car.AtPassengerDoor?"E  /  BOARD":"ALLY  /  WAITING"):
+                    car?"ALLY  CAR":unit.patrolBike?"ALLY BIKE":"ALLY";
+                Print(r,digits,13*scale,Color.cyan,label);
             }
         }
 
