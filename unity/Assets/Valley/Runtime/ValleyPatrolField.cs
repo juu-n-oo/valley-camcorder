@@ -126,13 +126,14 @@ namespace ValleyCamcorder
             return limit;
         }
 
+        internal bool DeepCycle(Vector3 position)=>guide&&guide.world.Map.RiverAbove(position+Vector3.up*.65f);
         void RideLane(float dt,ValleyBicycle bike,Vector3 forward,Vector3 delta,bool fighting){
             float speed=Mathf.Max(0,bike.Speed);
             var at=bike.transform.position;
             if((laneAge-=dt)<=0){
                 laneAge=.14f-.065f*Mathf.Clamp01(speed/8);
                 if(CycleGround(at,out var floor))
-                    ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(delta,Vector3.up),speed,fighting);
+                    ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(guide.Facilities.RoadGoal(at,at+delta)-at,Vector3.up),speed,fighting);
                 else{laneClear=laneLimit=0;laneHeading=forward;}
             }else laneClear-=speed*dt;
             float turn=Vector3.SignedAngle(forward,laneHeading,Vector3.up);

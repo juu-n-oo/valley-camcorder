@@ -1005,3 +1005,7 @@ u193 Bear SW HQ scout and u194 independent passed early setup, pause, 5v5 deploy
 
 ## Tree fall reference / Windows u197
 User clip 20240907_134537.mp4, 27.50 to 31.14 motion, audio excerpt 28.06 to 31.14 with 560 ms lead, mono 44.1 kHz, peak at 3.176 s. Previewed the isolated audio without dialogue. Both test trunks had playing positional voices and each removed 42 indices after tilting. The separate water fixture found a bicycle mounting edge case at the swim line.
+
+## Windows 198 / deep water
+--index-review --north-east --breach-review --water-review with --scout-review (u198) and --house-review (u199) both exited 0. Used a deep riverbed placement. Flooded=true, speed 0 under throttle, interact, out=true, swim=true. Underwater bicycle mount was refused and the tow latched. Both selected a bridge approach (-72.27, 2.23, 149.26) for a route crossing the channel at z=115. These tests check the shared route choice, not a full autonomous trip, every occupied seat, or pulling all the way ashore.
+Both heard via active AudioSource checks for two test trees, 42 indices removed each after tipping. Scripted 12 speed thin / thick strikes were 1 / 3 for scout and 1 / 2 for armor, with panel bumper counts 3 and 2 and rocket breakage in both. Flood cutoff .96 above vehicle origin, bike .65. F toggles bicycle recovery. Runtime footage and stills stored outside the repository.

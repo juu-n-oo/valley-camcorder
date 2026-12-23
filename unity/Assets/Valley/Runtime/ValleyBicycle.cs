@@ -226,7 +226,7 @@ namespace ValleyCamcorder
         public bool CanRide => attached[0]&&attached[1]&&Part("frame").Health>0;
         public bool Mount(ValleyPlayer player)
         {
-            if(!AvailableTo(player))return false;
+            if(!AvailableTo(player)||player.Swimming||player.world.Map.RiverAbove(transform.position+Vector3.up*.65f))return false;
             RememberApproach();Claim=null;MountSide=Mathf.Sign(transform.InverseTransformPoint(player.transform.position).x);if(MountSide==0)MountSide=1;var origin=transform.InverseTransformPoint(player.transform.position);MountOrigin=new Vector3(origin.x,origin.y,-origin.z);Rider=player;MountAge=0;DismountAge=-1;PushAge=-1;ReverseAge=0;Motion=new(CrankAngle*Mathf.Deg2Rad);
             Body.constraints=RigidbodyConstraints.None;Body.WakeUp();
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
@@ -277,6 +277,9 @@ namespace ValleyCamcorder
             var dt=Time.fixedDeltaTime;
             if(!Body||Body.isKinematic||wheels==null||wheels.Length<4)return;
             if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
+            if(Pilot&&Pilot.DeepCycle(transform.position)){
+                StopControls();Eject(4,"water");return;
+            }
             if(Occupied)MountAge+=dt;
             if(heldForBoarding){
                 if(Pilot&&!Ready)return;

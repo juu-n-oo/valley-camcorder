@@ -41,6 +41,39 @@ namespace ValleyCamcorder
         [SerializeField] Place[] rooms,bridges,zones;
         [SerializeField] Route[] routes;
         internal float[] Approach=>Array.Find(routes,r=>r.name=="CHAEUNAM ROAD").points;
+        internal Vector3 RoadGoal(ValleyManifest map,Vector3 at,Vector3 target)
+        {
+            if(bridges==null)return target;
+            var dir=Vector3.ProjectOnPlane(target-at,Vector3.up);
+            float distance=dir.magnitude;
+            if(distance<4)return target;
+            dir/=distance;
+            bool across=false;
+            for(float d=2;d<distance;d+=Mathf.Max(2,distance/90)){
+                var probe=at+dir*d;
+                probe.y=map.WaterLevel(probe)-.1f;
+                if(map.RiverAbove(probe)){across=true;break;}
+            }
+            if(!across)return target;
+            float best=float.PositiveInfinity;
+            var goal=target;
+            foreach(var bridge in bridges){
+                var here=bridge.Local(at);
+                var there=bridge.Local(target);
+                float half=bridge.width*.5f;
+                if(here.x*there.x>0&&Mathf.Abs(here.x)>half)continue;
+                var axis=ValleyManifest.Turn(bridge.yaw)*Vector3.right*Mathf.Sign(there.x);
+                var center=ValleyManifest.Point(bridge.at);
+                var entry=center-axis*(half+4);
+                var exit=center+axis*(half+4);
+                float cost=Vector3.Distance(at,entry)+bridge.width+Vector3.Distance(exit,target);
+                if(cost>=best)continue;
+                best=cost;
+                bool aligned=Mathf.Abs(here.z)<bridge.depth*.42f&&Mathf.Abs(here.x)<half+7;
+                goal=aligned?exit:entry;
+            }
+            return goal;
+        }
         public string At(Vector3 point)
         {
             if(rooms==null || level<.1f) return "";

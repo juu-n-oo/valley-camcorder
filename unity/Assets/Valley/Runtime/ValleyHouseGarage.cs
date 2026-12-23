@@ -92,9 +92,10 @@ namespace ValleyCamcorder
   }
   internal bool CanBoardScout=>!Staging&&!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
   bool StepHouse(float dt,Controls input){
-   if(input.interact&&CanBoardScout&&!input.reloadHeld){
+   if(input.interact&&!waterTow&&CanBoardScout&&!input.reloadHeld){
     foreach(var car in FindObjectsByType<ValleyHouseArmor>())
-     if(car.Scout){if(car.JoinPlayer()){input.interact=false;break;}}
+     if(car.Flooded)continue;
+     else if(car.Scout){if(car.JoinPlayer()){input.interact=false;break;}}
      else if(!car.Human&&!car.Occupied&&Vector3.Distance(transform.position,car.Entry)<.85f&&car.ExitClear(this)){
       BoardHouse(car);car.Outside=transform.position;input.interact=false;break;
      }
@@ -102,8 +103,9 @@ namespace ValleyCamcorder
    if(!Car)return false;
    if(input.inspect){var avatar=GetComponent<ValleyYunmi>();avatar.ThirdPerson=!avatar.ThirdPerson;}
    if(Car.Scout)return StepScout(dt,input);
-   if(Input.GetKeyDown(KeyCode.L))Car.Toggle();
-   if(input.hand)Car.Horn();
+   if(Car.Flooded)Prompt="E  OPEN DOOR / SWIM OUT";
+   else if(Input.GetKeyDown(KeyCode.L))Car.Toggle();
+   if(!Car.Flooded&&input.hand)Car.Horn();
    var wheel=Input.mouseScrollDelta.y;
    if(wheel!=0)Car.slot=(Car.slot+(wheel>0?1:2))%3;
    Car.yaw=Mathf.Clamp(Car.yaw+input.look.x*1.45f,-28,28);Car.pitch=Mathf.Clamp(Car.pitch-input.look.y*1.45f,-21,9);

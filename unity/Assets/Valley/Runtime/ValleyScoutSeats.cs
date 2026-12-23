@@ -161,6 +161,7 @@ namespace ValleyCamcorder
   }
 
   internal bool JoinPlayer(){
+   if(Flooded)return false;
    if(!owner.CanBoardScout||Human||Mathf.Abs(Speed)>1)return false;
    if(Occupants>0&&(enemyTeam||places[0].actor&&!owner.Allied(places[0].actor)))return false;
    var seat=NearestDoor(false,true);

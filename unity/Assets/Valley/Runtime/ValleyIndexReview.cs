@@ -374,7 +374,51 @@ namespace ValleyCamcorder
                 }
             }
             Debug.Log($"BREACH small={small} large={large} panel={wall} rocket={blast} bumper={bumper}");
-            Application.Quit(small==1&&large>1&&wall>1&&blast==1&&bumper>0?0:1);
+            bool passed=small==1&&large>1&&wall>1&&blast==1&&bumper>0;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--water-review")>=0){
+                var map=player.world.Map;
+                bool pool=false;
+                foreach(var bank in map.river){
+                    var at=new Vector3((bank.left+bank.right)*.5f,0,-bank.z);
+                    at.y=map.WaterLevel(at)-.65f;
+                    if(!map.Walkable(at)||!map.RiverAbove(at)||!Physics.Raycast(at+Vector3.up*.25f,Vector3.down,out var hit,8,Physics.DefaultRaycastLayers)||hit.point.y>at.y-1.15f)continue;
+                    if(!map.RiverAbove(at+Vector3.left*2)||!map.RiverAbove(at+Vector3.right*2))continue;
+                    pool=true;
+                    var from=new Vector3(bank.left-10,0,-bank.z);
+                    var to=new Vector3(bank.right+10,0,-bank.z);
+                    var waypoint=player.Facilities.RoadGoal(from,to);
+                    Debug.Log($"WATER bridge {from} to {to} via {waypoint}");
+                    passed&=waypoint!=to;
+                    car.transform.SetPositionAndRotation(hit.point,Quaternion.identity);
+                    car.Speed=6;car.ReviewDrive=false;Physics.SyncTransforms();
+                    player.rideControls=new ValleyPlayer.Controls{move=Vector2.up};
+                    yield return new WaitForSeconds(.4f);
+                    passed&=car.Flooded&&car.Speed==0;
+                    player.rideControls=new ValleyPlayer.Controls{interact=true};
+                    yield return null;yield return null;
+                    player.rideControls=default;
+                    yield return new WaitForSeconds(2.6f);
+                    Debug.Log($"WATER flooded={car.Flooded} speed={car.Speed} out={!player.Car} swim={player.Swimming}");
+                    passed&=!player.Car&&player.Swimming;
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Swim",null);
+                    var bikeAt=player.transform.position+Vector3.forward*1.4f;
+                    bikeAt.y=map.WaterLevel(bikeAt)-1.12f;
+                    var cycle=player.IssueCycle(player.StrategicView.Home,bikeAt,Vector3.forward,false);
+                    if(!cycle){passed=false;break;}
+                    Physics.SyncTransforms();
+                    bool prevented=!cycle.Mount(player);
+                    player.rideControls=new ValleyPlayer.Controls{range=true};
+                    yield return null;
+                    player.rideControls=default;
+                    yield return new WaitForSeconds(.32f);
+                    Debug.Log($"WATER mountBlocked={prevented} towing={player.waterTow==cycle} rideTest={player.rideTest} swim={player.Swimming} cycle={cycle.transform.position} player={player.transform.position}");
+                    passed&=prevented&&player.waterTow==cycle;
+                    player.DropTow();
+                    break;
+                }
+                passed&=pool;
+            }
+            Application.Quit(passed?0:1);
         }
         IEnumerator ReviewHouse(string folder){
             player.rideTest=true;

@@ -1008,7 +1008,7 @@ namespace ValleyCamcorder
             System.Array.Clear(hits,0,hits.Length);
             hitIndex=0;
             if(Rewinding&&deathFov>0)view.fieldOfView=deathFov;
-            StopLift();
+            StopLift();DropTow();
             killer=null;holdRespawn=0;
             sound.StopRewind();
             if(held) held.Toss(Vector3.zero);

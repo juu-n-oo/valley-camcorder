@@ -117,12 +117,32 @@ namespace ValleyCamcorder
             return false;
         }
 
+        internal ValleyBicycle waterTow;
+        bool InWaterReach()=>nearbyBicycle&&world.Map.RiverAbove(nearbyBicycle.FrameCentre+Vector3.up*.1f)
+            &&Vector3.ProjectOnPlane(nearbyBicycle.FrameCentre-transform.position,Vector3.up).sqrMagnitude<2.3f*2.3f
+            &&Mathf.Abs(nearbyBicycle.FrameCentre.y-transform.position.y)<4;
+        internal void DropTow(){
+            if(waterTow)waterTow.Lifter=null;
+            waterTow=null;
+        }
         bool StepBicycle(float dt,Controls input)
         {
             if(BicycleFall)return StepBicycleFall(dt);
             if(!Bicycle)
             {
                 tippedTime=0;
+                if(waterTow){
+                    var rb=waterTow.Body;
+                    var gap=rb.position-transform.position;
+                    if(input.range||Health<=0||Incapacitated||gap.sqrMagnitude>25||waterTow.Lifter!=this||!waterTow.CanRide){
+                        DropTow();return false;
+                    }
+                    var line=Vector3.ProjectOnPlane(gap,Vector3.up).normalized;
+                    var target=transform.position+line*1.24f+Vector3.up*(Swimming?.49f:.37f);
+                    rb.linearVelocity=Vector3.ClampMagnitude((target-rb.position)*6,5);
+                    rb.angularVelocity*=.8f;
+                    return false;
+                }
                 if(lifting){
                     if(RaiseBicycle(dt))return true;
                     if(!nearbyBicycle||nearbyBicycle.transform.up.y<.76f||Health<=0||Incapacitated||!NearBicycle())return true;
@@ -134,6 +154,14 @@ namespace ValleyCamcorder
                 foreach(var bike in fleet)if(bike&&bike.AvailableTo(this)){
                     float gap=(bike.transform.position-transform.position).sqrMagnitude;
                     if(gap<best){best=gap;nearbyBicycle=bike;}
+                }
+                if(input.range&&InWaterReach()&&!held&&!Incapacitated&&Health>0){
+                    if(Physics.Linecast(transform.position+Vector3.up*.86f,nearbyBicycle.FrameCentre,out var obstacle,
+                        interactionMask,QueryTriggerInteraction.Ignore)&&obstacle.collider.GetComponentInParent<ValleyBicycle>()!=nearbyBicycle)return false;
+                    waterTow=nearbyBicycle;waterTow.Lifter=this;
+                    waterTow.StopControls();waterTow.Body.isKinematic=false;
+                    waterTow.Body.constraints=RigidbodyConstraints.None;waterTow.Body.WakeUp();
+                    return false;
                 }
                 if(!input.range||!NearBicycle()||Health<=0||Incapacitated)return false;
                 if(Physics.Linecast(transform.position+Vector3.up*.96f,nearbyBicycle.FrameCentre,out var block,
@@ -253,6 +281,10 @@ namespace ValleyCamcorder
         }
         void BicyclePrompt()
         {
+            if(waterTow||InWaterReach()){
+                registrationTarget=null;
+                Prompt=waterTow?"F  RELEASE BICYCLE":"F  PULL BICYCLE";return;
+            }
             registrationTarget=AimedCycle();
             if(registrationTarget){
                 nearbyBicycle=registrationTarget;

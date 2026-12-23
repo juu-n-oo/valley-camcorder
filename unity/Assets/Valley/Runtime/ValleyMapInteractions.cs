@@ -80,6 +80,7 @@ namespace ValleyCamcorder
         Tent[] tents=Array.Empty<Tent>();
         Vehicle[] vehicles=Array.Empty<Vehicle>();
         ValleyLocation places;
+        internal Vector3 RoadGoal(Vector3 at,Vector3 target)=>places?.RoadGoal(player.world.Map,at,target)??target;
         Material tint, painted, particles;
         const int EffectBudget=22;
         float nextLampCheck, nextFireDamage;

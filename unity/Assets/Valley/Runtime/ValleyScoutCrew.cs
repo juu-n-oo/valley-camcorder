@@ -155,7 +155,22 @@ namespace ValleyCamcorder
     }else{s.open=s.hatch=false;s.pan=0;}
    }
   }
+  bool escaping;
   internal void ScoutTick(float dt,ValleyPlayer.Controls input){
+   if(CheckFlood()){
+    DropRequested=false;
+    escaping|=input.interact;
+    foreach(var seat in places)if(seat.Taken){
+     seat.open=seat.hatch=false;
+     if((seat.actor||escaping)&&seat.Inside&&!seat.exit){
+      seat.outside=SwimExit(Threshold(seat));seat.exit=true;Latch();
+     }
+     MoveSeat(seat,dt);
+    }
+    Animate(dt,true);
+    if(Occupants==0&&Time.time>parkUntil)Destroy(gameObject);
+    return;
+   }
    if(launched==2&&Time.time>=rocketReset){
     foreach(var r in rockets)r.gameObject.SetActive(true);
     launched=0;Cue("Slam");
@@ -198,13 +213,14 @@ namespace ValleyCamcorder
     steer=reverse?steerAvoid:Mathf.Clamp(ang/32,-1,1);
     gas=reverse?-1:d.magnitude<(Threat?11:2)?0:Mathf.Abs(ang)>35?.34f:.88f;
     boost=!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
+    Navigate(goal,ref gas,ref steer,ref boost);
     if(Threat&&Mathf.Abs(ang)<16&&d.magnitude>6&&!fix)Launch(ScoutTarget);
    }
    Drive(dt,gas,steer,boost,fix,false,false,false);
   }
   void ScoutHud(){
    var s=localSeat;if(!s.Settled)return;
-   string text=s.hatch||s.open?"E  RETRACT":OnHandle?"E  WINDOW":AlliedPassenger?"E  REQUEST STOP":"E  EXIT";
+   string text=Flooded?"E  OPEN DOOR / SWIM OUT":s.hatch||s.open?"E  RETRACT":OnHandle?"E  WINDOW":AlliedPassenger?"E  REQUEST STOP":"E  EXIT";
    if(Time.time<dropBlockedUntil)text="EXIT BLOCKED  /  TRY AGAIN";
    if(DropRequested)text=dropSearchUntil>0?"FINDING CLEAR EXIT":"STOPPING";
    if(!DropRequested&&s.index>=2)text+=s.hatch?"    SPACE  SIT":roofSeat==null?"    SPACE  ROOF":"    ROOF BUSY";

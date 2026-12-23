@@ -16,7 +16,7 @@ namespace ValleyCamcorder
   internal bool ScoutArmed=>Car&&Car.Personal;
   bool StepScout(float dt,Controls input){
    var car=Car;var s=car.localSeat;
-   if(s.Settled&&!car.DropRequested){
+   if(s.Settled&&!car.DropRequested&&!car.CheckFlood()){
     car.ScoutLook(s,input.look.x*1.7f,input.look.y*1.7f);
     car.ScoutView(false);
     for(int i=0;i<4;i++)if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))&&car.Transfer(s,i))s=car.localSeat;
