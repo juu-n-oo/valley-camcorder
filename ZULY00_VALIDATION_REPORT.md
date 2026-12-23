@@ -899,3 +899,7 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 ## Desert Eagle 27-round magazine, Windows
 - Supersedes initial tuning. 27 rounds, three spare magazines (81), two magazines per resupply. Scaled display BBs to fit the existing channel.
 - Windows --index-review --north-east --eagle-review PASS. All 28 counts verified for visible BBs, positive and decreasing spring height and follower contact. Two shots then reload gave 27/79. NPC reached reload after 27 shots. Reviewed _work/eagle61/mag27/Eagle97.png and Eagle121.png.
+
+## Desert Eagle reference pass and ADS
+- Compared new footage around 20 and 40 seconds for the frame, grip and barrel, 78-80 seconds for empty reload and 101-103 seconds for a retained magazine exchange. Rebuilt the faceted nose, rails, guard, heel and checkering. The grip now follows the magazine angle. Preserved orange tip, 27 silver rounds, gas and existing original effects.
+- Windows --index-review --north-east --eagle-review PASS. Tested individual RMB input edges through Controls, sight centers at (0.50, 0.50), 0-27 feed, two-shot exchange with both magazines and no rack (27/79), last shot then slide lock and empty reload (27/52), NPC 27 shots into refill. See _work/eagle61/final66. Inspected side, oblique and first person views. Timing adapted to the avatar. Some finger intersections remain during exchange. Physical mouse and downrange impacts were not measured.

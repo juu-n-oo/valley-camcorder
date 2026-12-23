@@ -233,13 +233,59 @@ namespace ValleyCamcorder
             }
             Debug.Log($"EAGLE feed 0-27 pass={feed}");
             for(int i=0;i<170;i++){
-                player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?6:0,aim=i>=22&&i<52,trigger=i==43||i==61,reload=i==67});
+                player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?6:0,aim=i==22||i==52,trigger=i==43||i==61,reload=i==67});
                 yield return new WaitForEndOfFrame();
-                if(i is 20 or 40 or 45 or 91 or 97 or 116 or 121 or 145 or 169)
+                if(i==40){
+                    var front=view.WorldToViewportPoint(eagle.root.TransformPoint(0,.089f,.170f));
+                    var rear=view.WorldToViewportPoint(eagle.root.TransformPoint(0,.089f,-.0512f));
+                    feed&=gear.Aim>.99f&&Vector2.Distance((Vector2)front,Vector2.one*.5f)<.002f
+                        &&Vector2.Distance((Vector2)rear,(Vector2)front)<.002f;
+                    Debug.Log($"EAGLE ADS {gear.Aim} front={front} rear={rear}");
+                }
+                if(i==62)feed&=gear.Aim<.01f;
+                if(i==109)feed&=eagle.spare.gameObject.activeSelf&&gear.Ammo==25;
+                if(i>=74&&i<=152)feed&=eagle.SlideTravel<.001f;
+                if(i is 20 or 40 or 45 or 91 or 97 or 106 or 109 or 116 or 121 or 132 or 145 or 169)
                     SaveIndexFrame(folder,"Eagle"+i,null);
             }
             bool ok=feed&&gear.Selected==6&&gear.Ammo==27&&gear.Reserve==79&&eagle.shots==2;
             Debug.Log($"EAGLE pass={ok} id={gear.Selected} shots={eagle.shots} ammo={gear.Ammo} reserve={gear.Reserve}");
+            eagle.ammo=1;
+            for(int i=0;i<118;i++){
+                player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,reload=i==12});
+                yield return new WaitForEndOfFrame();
+                if(i==24)ok&=gear.Ammo==0&&eagle.SlideTravel>.04f;
+                if(i==44||i==90)SaveIndexFrame(folder,"Empty"+i,null);
+                ok&=!eagle.spare.gameObject.activeSelf;
+            }
+            ok&=gear.Ammo==27&&gear.Reserve==52&&eagle.SlideTravel<.001f;
+            Debug.Log($"EAGLE empty pass={ok} ammo={gear.Ammo} reserve={gear.Reserve}");
+            // Isolate the grip silhouette from the hands for side-profile review.
+            var profile=new GameObject("Profile review").AddComponent<Camera>();
+            profile.CopyFrom(view);
+            profile.enabled=false;
+            profile.clearFlags=CameraClearFlags.SolidColor;
+            profile.backgroundColor=new Color(.52f,.58f,.64f);
+            profile.orthographic=true;profile.orthographicSize=.13f;
+            var prop=Object.Instantiate(eagle.root);
+            prop.SetPositionAndRotation(Vector3.up*3000,Quaternion.identity);
+            prop.localScale=Vector3.one;
+            profile.transform.position=prop.position+new Vector3(-.5f,.01f,.064f);
+            profile.transform.rotation=Quaternion.LookRotation(Vector3.right,Vector3.up);
+            var rt=RenderTexture.GetTemporary(960,720,24);
+            var old=RenderTexture.active;
+            profile.targetTexture=rt;profile.Render();
+            RenderTexture.active=rt;
+            var photo=new Texture2D(960,720,TextureFormat.RGB24,false);
+            photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
+            File.WriteAllBytes(Path.Combine(folder,"Profile.png"),photo.EncodeToPNG());
+            profile.transform.position=prop.position+new Vector3(-.45f,.16f,.36f);
+            profile.transform.LookAt(prop.position+new Vector3(0,.011f,.06f));
+            profile.Render();RenderTexture.active=rt;
+            photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
+            File.WriteAllBytes(Path.Combine(folder,"Quarter.png"),photo.EncodeToPNG());
+            RenderTexture.active=old;profile.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
+            Destroy(photo);Destroy(profile.gameObject);Destroy(prop.gameObject);
             gear.Select(2);ok&=gear.Selected==2;
             gear.Select(6);gear.ResetAmmunition();ok&=gear.Reserve==81;
             gear.StowImmediately();

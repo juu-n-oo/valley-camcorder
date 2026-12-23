@@ -24,8 +24,13 @@ namespace ValleyCamcorder
         internal float draw,aim,reload,kick;
         float lastPhase;
         int lastCount=-1;
-        bool drawn;
-        internal Vector3 Muzzle=>root.TransformPoint(0,.064f,.199f);
+        bool drawn,aimRequested;
+        internal readonly Transform spare;
+        readonly Transform[] spareRounds=new Transform[Capacity];
+        readonly Transform spareFollower,spareSpring;
+        bool Tactical=>reload>0&&ammo>0;
+        internal float SlideTravel=>-slide.localPosition.z;
+        internal Vector3 Muzzle=>root.TransformPoint(0,.065f,.199f);
         internal bool Visible=>root.gameObject.activeInHierarchy&&draw>.04f;
         static Material Finish(string key)
         {
@@ -35,12 +40,15 @@ namespace ValleyCamcorder
                 "Orange"=>new Color(1,.32f,.018f),
                 "Dot" or "Dots"=>Color.white,
                 "Spring" or "BB"=>new Color(.83f,.85f,.89f),
-                "Mag" or "Chamber"=>new Color(.47f,.49f,.52f),
+                "Mag"=>new Color(.47f,.49f,.52f),
+                "Chamber"=>new Color(.265f,.274f,.28f),
+                "Barrel" or "Slide"=>new Color(.20f,.207f,.208f),
+                "Inset"=>new Color(.15f,.155f,.156f),
                 "Rubber" or "Bore" or "Ports"=>new Color(.052f,.048f,.047f),
                 "Frame" or "Ribs"=>new Color(.125f,.133f,.15f),
                 _=>new Color(.205f,.215f,.23f)};
             m.SetFloat("_Metallic",key is "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
-            m.SetFloat("_Smoothness",key=="Rubber"?.18f:key=="BB"?.87f:.47f);
+            m.SetFloat("_Smoothness",key=="Rubber"?.24f:key=="BB"?.87f:key=="Chamber"?.63f:.42f);
             return paints[key]=m;
         }
         static Transform Node(Transform parent,string name,Mesh mesh=null,string paint=null)
@@ -76,6 +84,15 @@ namespace ValleyCamcorder
                 rounds[i].localScale=Vector3.one*.52f;
                 rounds[i].localPosition=new Vector3(0,FeedTop-(i+.5f)*Pitch,.021f);
             }
+            if(!npc){
+                spare=Object.Instantiate(mag,root,false);
+                spare.name="Fresh magazine";
+                spareFollower=spare.Find("Follower");
+                spareSpring=spare.Find("Spring");
+                int i=0;
+                foreach(Transform child in spare)if(child.name=="BB")spareRounds[i++]=child;
+                spare.gameObject.SetActive(false);
+            }
             sound=root.gameObject.AddComponent<AudioSource>();
             sound.playOnAwake=false;sound.spatialBlend=patrol?1:0;sound.minDistance=5;sound.maxDistance=100;
             sound.dopplerLevel=0;
@@ -92,25 +109,55 @@ namespace ValleyCamcorder
         internal void Reset(){ammo=Capacity;reserve=Capacity*3;Hide();}
         internal float Press=>Mathf.Clamp01(kick*12);
         internal void Hide(){
-            draw=aim=reload=kick=lastPhase=0;drawn=false;
+            draw=aim=reload=kick=lastPhase=0;drawn=aimRequested=false;
+            if(spare)spare.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
         }
         void Cue(string k){sound.PlayOneShot(clips[k],k=="Vent"?1f:.7f);}
         internal void Reload(){
-            if(draw>.6f&&reload==0&&ammo<Capacity&&reserve>0)reload=.001f;
+            if(draw<=.6f||reload>0||ammo>=Capacity||reserve<=0)return;
+            reload=.001f;
+            if(Tactical)Feed(spareRounds,spareFollower,spareSpring,Mathf.Min(Capacity,ammo+reserve));
         }
         static float Ease(float t,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
         static float Raise(float t)=>Ease(t,0,.2f)*(1-Ease(t,.79f,1));
+        static void Feed(Transform[] rounds,Transform follower,Transform spring,int count)
+        {
+            for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(i<count);
+            float y=FeedTop-count*Pitch-FollowerHalf;
+            follower.localPosition=new Vector3(0,y,.0195f);
+            spring.localPosition=new Vector3(0,SpringBase,.0195f);
+            spring.localScale=new Vector3(1,(y-FollowerHalf-SpringBase)/.098f,1);
+        }
+
+        // Both magazines share the support palm during the short exchange.
+        void Exchange(float t)
+        {
+            var eye=owner.view.transform;
+            var socket=root.TransformPoint(0,-.015f,-.007f);
+            var seated=root.rotation*Quaternion.Euler(11,0,0);
+            var clear=socket+seated*Vector3.down*.118f;
+            float pull=Ease(t,.30f,.45f),outward=Ease(t,.43f,.56f);
+            float bring=Ease(t,.12f,.36f),lineUp=Ease(t,.49f,.59f),seat=Ease(t,.59f,.70f);
+            float tuck=Ease(t,.72f,.87f);
+            var palm=eye.TransformPoint(-.052f,-.092f,.32f);
+            var display=eye.rotation*Quaternion.Euler(-6,158,-18);
+            mag.position=Vector3.Lerp(Vector3.Lerp(socket,clear,pull),palm-eye.right*.026f,outward)
+                -eye.up*(.27f*tuck);
+            mag.rotation=Quaternion.Slerp(seated,display,outward);
+            spare.gameObject.SetActive(true);
+            spare.position=Vector3.Lerp(Vector3.Lerp(palm+eye.right*.018f-eye.up*(.28f*(1-bring)),clear,lineUp),socket,seat);
+            spare.rotation=Quaternion.Slerp(display,seated,lineUp);
+        }
+
         internal void Magazine(int count,float t)
         {
             if(count!=lastCount){
                 lastCount=count;
-                for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(i<count);
-                float y=FeedTop-count*Pitch-FollowerHalf;
-                follower.localPosition=new Vector3(0,y,.0195f);
-                spring.localPosition=new Vector3(0,SpringBase,.0195f);
-                spring.localScale=new Vector3(1,(y-FollowerHalf-SpringBase)/.098f,1);
+                Feed(rounds,follower,spring,count);
             }
+            if(Tactical){Exchange(t);return;}
+            if(spare)spare.gameObject.SetActive(false);
             float travel=Ease(t,.12f,.29f)*(1-Ease(t,.62f,.76f));
             float pocket=Ease(t,.36f,.45f)*(1-Ease(t,.48f,.56f));
             mag.localPosition=new Vector3(0,-.015f-.116f*travel,-.007f-.026f*travel);
@@ -131,18 +178,20 @@ namespace ValleyCamcorder
             float kickTime=1-kick/.19f;
             float back=Ease(kickTime,0,.15f)*(1-Ease(kickTime,.15f,.54f));
             if(count==0&&t<.86f)back=1;
-            if(t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
+            if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
             slide.localPosition=Vector3.back*(.042f*back);
             trigger.localPosition=Vector3.back*(.006f*Press);
             hammer.localPosition=Vector3.back*(back*.016f);
             if(t>0){
-                if(lastPhase<.13f&&t>=.13f)Cue("Latch");
-                if(lastPhase<.39f&&t>=.39f)Cue("Fabric");
+                float latch=Tactical?.30f:.13f,cloth=Tactical?.08f:.39f;
+                if(lastPhase<latch&&t>=latch)Cue("Latch");
+                if(lastPhase<cloth&&t>=cloth)Cue("Fabric");
+                if(Tactical&&lastPhase<.75f&&t>=.75f)Cue("Fabric");
                 if(lastPhase<.685f&&t>=.685f)Cue("Seat");
-                if(lastPhase<.805f&&t>=.805f)Cue("Rack");
+                if(!Tactical&&lastPhase<.805f&&t>=.805f)Cue("Rack");
             }
             lastPhase=t;
-            Magazine(t>.455f?(npc?Capacity:Mathf.Min(Capacity,count+reserve)):count,t);
+            Magazine(!Tactical&&t>.455f?(npc?Capacity:Mathf.Min(Capacity,count+reserve)):count,t);
             kick=Mathf.Max(0,kick-dt);
         }
         internal void Advance(float dt,bool show,bool fire,bool ads,float gait)
@@ -153,18 +202,21 @@ namespace ValleyCamcorder
             owner.Equipment.PrepareShot(0,true);
             if(!drawn){Cue("Draw");drawn=true;}
             if(reload>0){
-                reload+=dt/1.86f;
+                reload+=dt/(Tactical?1.70f:1.86f);
                 if(reload>=1){int n=Mathf.Min(reserve,Capacity-ammo);ammo+=n;reserve-=n;reload=0;}
             }
-            aim=Mathf.MoveTowards(aim,ads&&reload==0&&show?1:0,dt*5);
+            // Controls.aim is the rising edge of RMB, just like the other weapons.
+            if(!show)aimRequested=false;
+            else if(ads)aimRequested=!aimRequested;
+            aim=Mathf.MoveTowards(aim,aimRequested&&reload==0&&show?1:0,dt*6);
             var t=reload;
             float lift=Raise(t),snap=Kick;
-            var pos=Vector3.Lerp(new Vector3(.058f,-.137f,.387f),new Vector3(0,-.089f,.36f),aim);
+            var pos=Vector3.Lerp(new Vector3(.034f,-.126f,.435f),new Vector3(0,-.089f,.425f),aim);
             pos+=new Vector3(.004f*Mathf.Sin(gait),.002f*Mathf.Cos(gait),0)*(1-aim);
-            pos+=new Vector3(.045f,.087f,-.064f)*lift;
+            pos+=new Vector3(.078f,.125f,-.046f)*lift;
             pos+=new Vector3(.06f,-.35f,-.12f)*(1-draw)+new Vector3(0,.018f,-.034f)*snap;
             root.localPosition=pos/rigScale;
-            root.localRotation=Quaternion.Euler(-6*(1-aim)-snap*19-lift*23-28*(1-draw),-lift*29-3*(1-aim),lift*28+snap*4);
+            root.localRotation=Quaternion.Euler(-6*(1-aim)-snap*19-lift*23-28*(1-draw),-lift*47-4*(1-aim),lift*32+snap*4);
             if(show&&fire&&draw>=.99f&&t==0&&kick<=0){
                 if(ammo==0)Reload();
                 else{
@@ -199,10 +251,18 @@ namespace ValleyCamcorder
         internal ValleyHandContact Contact(bool support,bool riding)
         {
             float side=(riding?-1:1)*(support?-1:1);
-            var target=root.TransformPoint(side*(support?.021f:.019f),support?-.012f:0,support?.005f:-.015f);
+            var target=root.TransformPoint(side*(support?.025f:.024f),support?-.017f:-.008f,support?.003f:-.035f);
             float t=lastPhase;
             float hold=Ease(t,.01f,.145f)*(1-Ease(t,.73f,.80f));
-            float rack=Ease(t,.73f,.82f)*(1-Ease(t,.89f,1));
+            float rack=Tactical?0:Ease(t,.73f,.82f)*(1-Ease(t,.89f,1));
+            if(support&&Tactical){
+                var eye=owner.view.transform;
+                var pinch=Vector3.Lerp(spare.position,mag.position,Ease(t,.40f,.55f));
+                float grasp=Ease(t,.03f,.15f)*(1-Ease(t,.82f,.985f));
+                var grip=Quaternion.LookRotation(root.forward-root.up*.14f,-root.right*side);
+                return new ValleyHandContact(Vector3.Lerp(target,pinch-eye.right*.018f-eye.up*.031f,grasp),
+                    Quaternion.Slerp(grip,Quaternion.LookRotation(eye.forward+eye.up*.35f,eye.right),grasp),1,true);
+            }
             if(support){
                 target=Vector3.Lerp(target,mag.TransformPoint(side*.023f,-.033f,0),hold);
                 target=Vector3.Lerp(target,slide.TransformPoint(side*.025f,.077f,-.027f),rack);
@@ -220,17 +280,25 @@ namespace ValleyCamcorder
         internal Vector3[] Pads(bool support,bool riding)
         {
             if(support&&lastPhase>0){
-                if(lastPhase>.21f&&lastPhase<.72f){
+                if(Tactical?lastPhase>.14f&&lastPhase<.85f:lastPhase>.21f&&lastPhase<.72f){
                     var eye=owner.view.transform;
-                    for(int i=0;i<4;i++)pads[i]=mag.position+eye.forward*.012f+eye.right*.007f-eye.up*(.01f+i*.013f);
-                    pads[4]=mag.position-eye.forward*.015f-eye.up*.029f;
+                    var center=Tactical?Vector3.Lerp(spare.position,mag.position,Ease(lastPhase,.40f,.55f)):mag.position;
+                    for(int i=0;i<4;i++)pads[i]=center+eye.forward*.012f+eye.right*.007f-eye.up*(.01f+i*.013f);
+                    pads[4]=center-eye.forward*.015f-eye.up*.029f;
                     return pads;
                 }
                 return null;
             }
             float side=(riding?-1:1)*(support?-1:1);
-            for(int i=0;i<4;i++)pads[i]=root.TransformPoint(-side*.012f,.013f-.017f*i,i==0&&!support?.037f:.021f-i*.003f);
-            pads[4]=root.TransformPoint(-side*.021f,.016f,.007f);
+            // The front strap slopes back with the heel. Keep distal pads on its
+            // surface and let the support hand wrap around the firing fingers.
+            for(int i=0;i<4;i++){
+                float y=.013f-.017f*i-(support?.006f:0);
+                float front=.024f+(y+.015f)*.194f;
+                pads[i]=root.TransformPoint(support?-side*.011f:side*.004f,y,front+(support?.011f:0));
+            }
+            if(!support)pads[0]=root.TransformPoint(side*.006f,.014f,.041f-.006f*Press);
+            pads[4]=root.TransformPoint(support?side*.028f:-side*.021f,support?.009f:.017f,support?.024f:-.005f);
             return pads;
         }
     }
