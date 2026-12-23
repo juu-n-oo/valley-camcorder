@@ -8,9 +8,9 @@ namespace ValleyCamcorder
     {
         internal readonly bool Glock,M9,Mac,Uzi;
         bool Pdw=>Mac||Uzi;
-        internal int Capacity=>Spas?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:27;
+        internal int Capacity=>M1887?5:Shotgun?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:27;
         internal bool Automatic {get;private set;}
-        float CycleTime=>Spas?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
+        float CycleTime=>M1887?.56f:Shotgun?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
         readonly Transform selector;
         readonly MeshRenderer shoulderLoop;
         readonly ValleyYunmi viewpoint;
@@ -69,7 +69,7 @@ namespace ValleyCamcorder
             return found;
         }
         internal Ray LastShot {get;private set;}
-        internal Vector3 Muzzle=>Spas?root.TransformPoint(0,.068f,.722f):Uzi?root.TransformPoint(0,.055f,.251f):Pdw?root.TransformPoint(0,.055f,.178f):M9?root.TransformPoint(0,.064f,.171f):Revolver?root.TransformPoint(0,.069f,.225f):root.TransformPoint(0,Glock?.064f:.065f,Glock?.151f:.199f);
+        internal Vector3 Muzzle=>M1887?root.TransformPoint(0,.068f,.571f):Shotgun?root.TransformPoint(0,.068f,.722f):Uzi?root.TransformPoint(0,.055f,.251f):Pdw?root.TransformPoint(0,.055f,.178f):M9?root.TransformPoint(0,.064f,.171f):Revolver?root.TransformPoint(0,.069f,.225f):root.TransformPoint(0,Glock?.064f:.065f,Glock?.151f:.199f);
         internal bool Visible=>root.gameObject.activeInHierarchy&&draw>.04f;
         static Material Finish(string key)
         {
@@ -83,7 +83,10 @@ namespace ValleyCamcorder
                 "Hull"=>new Color(.82f,.082f,.027f),
                 "StockHole" or "Primer"=>new Color(.055f,.04f,.035f),
                 "Pump" or "Stock"=>new Color(.119f,.118f,.11f),
-                "Brass"=>new Color(.98f,.674f,.205f),
+                "Walnut"=>new Color(.32f,.152f,.081f),
+                "Grain"=>new Color(.275f,.136f,.076f),
+                "SideRed"=>new Color(.63f,.049f,.019f),
+                "SideGold" or "Brass"=>new Color(.98f,.674f,.205f),
                 "Olive"=>new Color(.246f,.249f,.169f),
                 "Grip" or "Cup" or "Loader"=>new Color(.092f,.085f,.076f),
                 "Orange"=>new Color(1,.32f,.018f),
@@ -96,7 +99,7 @@ namespace ValleyCamcorder
                 "Rubber" or "Bore" or "Ports"=>new Color(.052f,.048f,.047f),
                 "Frame" or "Ribs"=>new Color(.125f,.133f,.15f),
                 _=>new Color(.205f,.215f,.23f)};
-            m.SetFloat("_Metallic",key is "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
+            m.SetFloat("_Metallic",key is "Grain" or "Walnut" or "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
             m.SetFloat("_Smoothness",key=="Rubber"?.24f:key=="BB"?.87f:key=="Chamber"?.63f:.42f);
             return paints[key]=m;
         }
@@ -109,28 +112,28 @@ namespace ValleyCamcorder
             }
             return t;
         }
-        internal ValleyEagle(ValleyPlayer player,Transform parent,bool patrol=false,bool glock=false,bool revolver=false,bool m9=false,bool mac=false,bool uzi=false,bool spas=false)
+        internal ValleyEagle(ValleyPlayer player,Transform parent,bool patrol=false,bool glock=false,bool revolver=false,bool m9=false,bool mac=false,bool uzi=false,bool spas=false,bool m1887=false)
         {
-            Spas=spas;Mac=mac;Uzi=uzi;M9=m9;Revolver=revolver;Glock=glock;Automatic=glock||Pdw;
+            Spas=spas;M1887=m1887;Mac=mac;Uzi=uzi;M9=m9;Revolver=revolver;Glock=glock;Automatic=glock||Pdw;
             rounds=new Transform[Capacity];spareRounds=new Transform[Capacity];
-            var asset=Spas?"Spas":Uzi?"Uzi":Pdw?"Mac10":M9?"M9":Revolver?"Revolver":Glock?"Glock":"Eagle";
+            var asset=M1887?"M1887":Shotgun?"Spas":Uzi?"Uzi":Pdw?"Mac10":M9?"M9":Revolver?"Revolver":Glock?"Glock":"Eagle";
             owner=player;npc=patrol;rigScale=parent.lossyScale.x;
-            root=Node(parent,Spas?"SPAS-12 GBB":Uzi?"UZI GBB":Pdw?"MAC-10 GBB":M9?"M9 GBB":Revolver?"Revolver GBB":Glock?"Glock 18 GBB":"Desert Eagle GBB");
+            root=Node(parent,M1887?"M1887 GBB":Shotgun?"SPAS-12 GBB":Uzi?"UZI GBB":Pdw?"MAC-10 GBB":M9?"M9 GBB":Revolver?"Revolver GBB":Glock?"Glock 18 GBB":"Desert Eagle GBB");
             root.localScale=Vector3.one/rigScale;
             slide=Node(root,"Action");mag=Node(root,"Magazine");
             foreach(var mesh in Resources.Load<GameObject>(asset+"/"+asset).GetComponentsInChildren<MeshFilter>()){
                 string key=mesh.name;
                 if(key=="BB"){pellet=mesh.sharedMesh;continue;}
                 var holder=key switch {
-                    "Hull" or "Brass" or "Primer" when Spas=>mag,
+                    "Hull" or "Brass" or "Primer" when Shotgun=>mag,
                     "Mag" or "Ports" or "Follower" or "Spring"=>mag,
                     "Selector" or "Sight" or "Dots" when Pdw=>root,
                     "Safe" or "Slide" or "Ribs" or "Sight" or "Dots" or "Selector"=>slide,
                     "Dot" when Glock=>slide,
                     _=>root};
                 var t=Node(holder,key,mesh.sharedMesh,(Glock||M9||Pdw)&&key=="Mag"?"Frame":key);
-                if(Spas&&key=="StockHole")stockDetail=t.GetComponent<MeshRenderer>();
-                if((Spas||Pdw)&&key=="Stock"&&!npc){
+                if(Shotgun&&key=="StockHole")stockDetail=t.GetComponent<MeshRenderer>();
+                if((Shotgun||Pdw)&&key=="Stock"&&!npc){
                     shoulderLoop=t.GetComponent<MeshRenderer>();
                     viewpoint=owner.GetComponent<ValleyYunmi>();
                 }
@@ -141,12 +144,12 @@ namespace ValleyCamcorder
                 if(key=="Follower")follower=t;
             }
             if(Revolver)cylinder=new Cylinder(this);
-            else if(!Spas)for(int i=0;i<Capacity;i++){
+            else if(!Shotgun)for(int i=0;i<Capacity;i++){
                 rounds[i]=Node(mag,"BB",pellet);
                 rounds[i].localScale=Vector3.one*(Uzi?.82f:Pdw?.98f:M9?.91f:Glock?1f:.52f);
                 rounds[i].localPosition=new Vector3(0,FeedTop-(i+.5f)*Pitch,.021f);
             }
-            if(!npc&&!Revolver&&!Spas){
+            if(!npc&&!Revolver&&!Shotgun){
                 spare=Object.Instantiate(mag,root,false);
                 spare.name="Fresh magazine";
                 spareFollower=spare.Find("Follower");
@@ -167,26 +170,27 @@ namespace ValleyCamcorder
             gas=player.Facilities.AtmosphereParticles(Vector3.zero,"GBB chamber vapour",
                 ValleyMapInteractions.ParticleLook.Mist,true,.07f,.23f,.032f,.115f,.37f,1.2f,-.02f,new Color(.93f,.96f,1,.59f));
             gas.transform.SetParent(root,false);
-            gas.transform.localPosition=Spas?new Vector3(.024f,.061f,.106f):Uzi?new Vector3(.023f,.062f,.014f):Pdw?new Vector3(.022f,.066f,.025f):M9?new Vector3(.004f,.073f,.022f):Revolver?new Vector3(.016f,.069f,.07f):new Vector3(.012f,.074f,.019f);
+            gas.transform.localPosition=M1887?new Vector3(0,.085f,.067f):Shotgun?new Vector3(.024f,.061f,.106f):Uzi?new Vector3(.023f,.062f,.014f):Pdw?new Vector3(.022f,.066f,.025f):M9?new Vector3(.004f,.073f,.022f):Revolver?new Vector3(.016f,.069f,.07f):new Vector3(.012f,.074f,.019f);
             gas.transform.localRotation=Quaternion.LookRotation(new Vector3(.85f,1,.14f));
             var cone=gas.shape;cone.radius=.006f;cone.angle=30;
-            if(Spas)BuildShotgun();
+            if(M1887)gas.transform.localRotation=Quaternion.LookRotation(Vector3.up);
+            if(Shotgun)BuildShotgun();
             Reset();
         }
         internal void Reset(){ammo=Capacity;reserve=Capacity*3;Hide();cylinder?.Reset();}
         internal float Press=>Mathf.Clamp01(kick*12);
         internal void Hide(){
             draw=aim=reload=kick=lastPhase=0;drawn=aimRequested=false;
-            if(Spas){cycling=closing=false;hullAge=1;reach=loadLift=0;spent.gameObject.SetActive(false);mag.gameObject.SetActive(false);}
+            if(Shotgun){LeverOpen=0;cycling=closing=false;hullAge=1;reach=loadLift=0;spent.gameObject.SetActive(false);mag.gameObject.SetActive(false);}
             if(spare)spare.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
         }
         void Cue(string k){sound.PlayOneShot(clips[k],k=="Vent"?1f:.7f);}
         internal void Reload(){
             if(draw<=.6f||reload>0||ammo>=Capacity||reserve<=0)return;
-            if(Spas&&kick>.21f)return;
+            if(Shotgun&&kick>(M1887?.095f:.21f))return;
             reload=.001f;
-            if(Spas)return;
+            if(Shotgun)return;
             if(Tactical)Feed(spareRounds,spareFollower,spareSpring,Mathf.Min(Capacity,ammo+reserve));
         }
         static float Ease(float t,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
@@ -245,7 +249,7 @@ namespace ValleyCamcorder
         }
         void Animate(float dt,int count,float t)
         {
-            if(Spas){ShotgunMotion(dt,npc&&t>0?Mathf.Repeat(t*Capacity,1):t);return;}
+            if(Shotgun){ShotgunMotion(dt,t);return;}
             float kickTime=1-kick/CycleTime;
             if(Revolver){
                 cylinder.Pose(count,t,1-Ease(kickTime,0,.39f));
@@ -281,7 +285,7 @@ namespace ValleyCamcorder
             if(draw==0){Hide();return;}
             owner.Equipment.PrepareShot(0,true);
             if(!drawn){Cue("Draw");drawn=true;}
-            if(Spas)PrepareSpread();
+            if(Shotgun)PrepareSpread();
             else if(reload>0){
                 reload+=dt/(Pdw?(Tactical?1.82f:2.02f):Revolver?2.65f:M9?(Tactical?1.65f:1.91f):Glock?(Tactical?1.57f:1.72f):(Tactical?1.70f:1.86f));
                 if(reload>=1){int n=Mathf.Min(reserve,Capacity-ammo);ammo+=n;reserve-=n;reload=0;}
@@ -292,7 +296,7 @@ namespace ValleyCamcorder
             aim=Mathf.MoveTowards(aim,aimRequested&&reload==0&&show?1:0,dt*6);
             var t=reload;
             float lift=Raise(t),snap=Kick;
-            if(Spas){ShotgunPose(gait,dt,fire);t=reload;}
+            if(Shotgun){ShotgunPose(gait,dt,fire);t=reload;}
             else if(Revolver)RevolverPose(t,snap);
             else if(Pdw){
                 // Keep the shoulder loop behind the first-person sight plane.
@@ -338,7 +342,7 @@ namespace ValleyCamcorder
                     var clearance=Muzzle-cam.position;
                     if(Trace(cam.position,clearance.normalized,clearance.magnitude,out var wall)){
                         shot.Obstructed(wall);
-                        if(Spas)for(int i=1;i<spread.Length;i++)spread[i].Obstructed(wall);
+                        if(Shotgun)for(int i=1;i<spread.Length;i++)spread[i].Obstructed(wall);
                     }
                     ammo--;
                 }
@@ -349,7 +353,7 @@ namespace ValleyCamcorder
         internal ValleyToyCar Fire(Vector3 direction,ValleyCharacterDemo shooter)
         {
             var shot=Launch(direction,shooter,0);
-            if(Spas)Scatter(direction,shooter);
+            if(Shotgun)Scatter(direction,shooter);
             kick=CycleTime;shots++;Cue("Vent");if(Revolver)Cue("Index");gas.Emit(Pdw?4:M9?6:Glock?7:11);
             return shot;
         }
@@ -366,10 +370,11 @@ namespace ValleyCamcorder
         internal void Patrol(float dt,Vector3 anchor,Quaternion turn,float t,int count)
         {
             draw=1;root.gameObject.SetActive(true);
-            if(Spas){
+            if(Shotgun){
                 PrepareSpread();
                 float lift=Raise(t);
-                root.SetPositionAndRotation(anchor,turn*Quaternion.Euler(-14*Kick-32*lift,-12*lift,72*lift));
+                if(M1887)root.SetPositionAndRotation(anchor,turn*Quaternion.Euler(-9*Kick-24*lift,-15*lift,-28*lift));
+                else root.SetPositionAndRotation(anchor,turn*Quaternion.Euler(-14*Kick-32*lift,-12*lift,72*lift));
                 Animate(dt,count,t);
                 return;
             }
@@ -379,7 +384,7 @@ namespace ValleyCamcorder
         internal ValleyHandContact Contact(bool support,bool riding)
         {
             float side=(riding?-1:1)*(support?-1:1);
-            if(Spas)return ShotgunContact(support,side);
+            if(Shotgun)return ShotgunContact(support,side);
             var target=root.TransformPoint(side*(support?.025f:.024f),support?-.017f:-.008f,support?.003f:(Glock?-.032f:-.035f));
             if(Pdw)target=root.TransformPoint(side*(support?.021f:.019f),support?-.012f:-.009f,support?.014f:-.036f);
             if(Uzi&&support)target=root.TransformPoint(side*.022f,.026f,.092f);
@@ -421,7 +426,7 @@ namespace ValleyCamcorder
         readonly Vector3[] pads=new Vector3[5];
         internal Vector3[] Pads(bool support,bool riding)
         {
-            if(Spas)return ShotgunPads(support,(riding?-1:1)*(support?-1:1));
+            if(Shotgun)return ShotgunPads(support,(riding?-1:1)*(support?-1:1));
             if(Revolver){
                 if(support&&lastPhase>0)return null;
                 float sign=(riding?-1:1)*(support?-1:1);

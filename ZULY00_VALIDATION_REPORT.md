@@ -940,3 +940,10 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 - RIFLES, item 12, semi-auto. Eight shells plus 24 reserve. Six silver projectiles per shell is a game design choice. Stock hidden in first person. Patrol slot 8.
 - Windows --index-review --north-east --eagle-review --spas PASS in _work/eagle61/u122. ADS alignment, two shots with 12 pellets and two ejections, 6 to 7 to 8 loading, empty reload, NPC 8 shots and refill. --eagle-ride-review --spas PASS in ride122 at 8.57 and 79.06 with three zero projection errors to five places.
 - All six procedural clips checked for nonzero peaks below clipping. No speaker mix check. Some hand overlap, stock intersection with patrol gear and motion timing differences remain possible. Visual approval pending.
+
+## M1887 GBB
+- Compared Bandicam 22-53-21-514 at 00:05, 05:29–05:34, 06:20 and 07:08–07:13 with shell photos, prior slides 78–80 and the supplied 8.19s lever GIF, especially its last three seconds. Two passes refined the short grip, lever outline, wrist path and first-person visibility.
+- RIFLES item 13. Five shells plus 15 reserve, six silver pellets per shot by game convention. Side carrier is cosmetic. NPC patrol slot 9. Six new offline sound cues checked for nonzero unclipped peaks.
+- Windows --index-review --north-east --eagle-review --m1887 PASS in _work/eagle61/u132. Sight alignment, lever travel, two ejections and 12 pellets, 3 to 5 and empty to 5 reloads, NPC five shots and refill. --eagle-ride-review --m1887 PASS in ride132 with projection error 0.00000 at 79.15, 17.02 and 40.55.
+- Compared in-game captures with the reference. Motion and hand contacts are approximations, with possible overlap at the lever. No speaker mix check or user visual approval.
+- Shared shotgun regression --eagle-review --spas PASS in u133, including eight shots and one patrol refill.
