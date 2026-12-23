@@ -65,7 +65,7 @@ namespace ValleyCamcorder
   }
   void Strike(RaycastHit hit,Vector3 dir,int damage){
    var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
-   if(actor&&!npc){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);owner.RecordHit(actor,before);}
+   if(owner.CanHit(npc,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!npc)owner.RecordHit(actor,before);}
    if(npc&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,npc,-dir);
   }
   IEnumerator Fly(Transform shot,Vector3 dir,bool rocket,ValleyCharacterDemo shooter,ValleyPlayer game){
@@ -78,10 +78,10 @@ namespace ValleyCamcorder
       if(!Self(h.collider)&&(!hit.collider||h.distance<hit.distance))hit=h;
     }else Physics.SphereCast(shot.position,.083f,dir,out hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     if(hit.collider){
-     if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter);
+     if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter,shooter);
      else{
       var target=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
-      if(target&&!shooter){int before=target.Health;target.BlastHit(hit.point,3,95,12);game.RecordHit(target,before);}
+      if(game.CanHit(shooter,target)){int before=target.Health;target.BlastHit(hit.point,3,95,12);if(!shooter)game.RecordHit(target,before);}
       if(shooter&&hit.collider.GetComponentInParent<ValleyPlayer>()==game)game.TakeToyHit(68,shooter,-dir);
       if(hit.rigidbody&&!hit.rigidbody.isKinematic)hit.rigidbody.AddForceAtPosition(dir*9,hit.point,ForceMode.Impulse);
      }
@@ -93,8 +93,12 @@ namespace ValleyCamcorder
    }
    if(shot)Destroy(shot.gameObject);
   }
-  internal static void Blast(Vector3 at,float radius,float damage){
+  internal static void Blast(Vector3 at,float radius,float damage,bool playerRound=false,ValleyCharacterDemo shooter=null){
    foreach(var car in FindObjectsByType<ValleyHouseArmor>()){
+    if(car.owner&&car.owner.Teams){
+     if(shooter&&car.Human&&car.owner.Allied(shooter))continue;
+     if(car.npc&&car.npc!=shooter&&(shooter||playerRound)&&!car.owner.CanHit(shooter,car.npc))continue;
+    }
     float range=radius;
     foreach(var b in car.GetComponentsInChildren<BoxCollider>())range=Mathf.Min(range,Vector3.Distance(at,b.ClosestPoint(at)));
     if(range<radius)car.Damage(Mathf.Max(36,damage)*(1-range/radius));

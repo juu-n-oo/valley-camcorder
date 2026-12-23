@@ -45,8 +45,7 @@ namespace ValleyCamcorder
    ReachMatch(6,patrolEagle.Contact(true,false).Point,-body.right-body.up);
    if(!attack||cooldown>0||remaining<=0)return;
    var dir=(target-patrolEagle.Muzzle).normalized;
-   if(car.Hostile)patrolEagle.Fire(dir,this);
-   else guide.Equipment.SpawnProjectile(Throws%6,patrolEagle.Muzzle,dir*66,.004f,1,false);
+   patrolEagle.Fire(dir,this);
    Throws++;remaining--;cooldown=.39f;
   }
  }
@@ -101,7 +100,7 @@ namespace ValleyCamcorder
    shot.SetPositionAndRotation(dart.position,Quaternion.LookRotation(dir));
    Cue("Jet");rocketGate=Time.time+.26f;
    Puff(dart.position,-dir,Color.white,27,.25f,6,.48f);
-   owner.StartCoroutine(Fly(shot,dir,true,enemyTeam?npc:null,owner));
+   owner.StartCoroutine(Fly(shot,dir,true,npc,owner));
    if(launched==2)rocketReset=Time.time+4.8f;
    return true;
   }
@@ -114,10 +113,16 @@ namespace ValleyCamcorder
     ValleyCharacterDemo candidate=null;
     if(enemyTeam){
      float best=144;
-     foreach(var actor in owner.rivals)if(actor&&actor.CanScout){
+     foreach(var actor in owner.rivals)if(actor&&actor.CanScout&&(!npc||actor.Rabbit==npc.Rabbit)){
       float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
      }
-    }else candidate=owner.StrategicView.FriendNear(entry);
+    }else{
+     candidate=owner.StrategicView.FriendNear(entry);
+     float best=candidate?(candidate.Position-entry).sqrMagnitude:144;
+     foreach(var actor in owner.rivals)if(owner.Allied(actor)&&actor.CanScout){
+      float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
+     }
+    }
     if(!candidate||!Clear(s,candidate.transform))continue;
     var walk=entry-candidate.Position;
     if(Physics.SphereCast(candidate.Position+Vector3.up,.22f,walk.normalized,out var h,walk.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!h.transform.IsChildOf(candidate.transform))continue;
@@ -129,10 +134,10 @@ namespace ValleyCamcorder
    if(Time.time<decision)return;
    decision=Time.time+.24f;
    var eye=transform.TransformPoint(0,1.56f,1.02f);
-   if(enemyTeam)ScoutTarget=owner.GameCentre;
+   if(npc)ScoutTarget=npc.Acquire(eye)?npc.EnemyCentre:eye+transform.forward*150;
    else{
     float best=85*85;ScoutTarget=eye+transform.forward*150;
-    foreach(var actor in owner.rivals)if(actor&&!actor.Fallen&&actor.Health>0){
+    foreach(var actor in owner.rivals)if(actor&&!owner.Allied(actor)&&!actor.Fallen&&actor.Health>0){
      float d=(actor.Position-eye).sqrMagnitude;
      if(d<best){best=d;ScoutTarget=actor.Position+Vector3.up*1.18f;}
     }

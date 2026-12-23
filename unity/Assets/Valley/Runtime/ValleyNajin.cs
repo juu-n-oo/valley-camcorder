@@ -828,7 +828,8 @@ namespace ValleyCamcorder
     parts["shirt"].gameObject.SetActive(!hideTorso);
    }
    Headwear(full);
-   parts["head"].gameObject.SetActive(full);parts["ponytail"].gameObject.SetActive(full);
+   bool plain=full&&FieldUniform.Role==FieldRole.Najin;
+   parts["head"].gameObject.SetActive(plain);parts["ponytail"].gameObject.SetActive(plain);
    if(player.Car||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
   }
   static readonly string[] MirrorParts={"head","ponytail","arm_left","arm_right","sleeve_left","sleeve_right"};

@@ -121,9 +121,9 @@ namespace ValleyCamcorder
                 issued.RemoveAt(i);
             }
         }
-        internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc){
+        internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc,ValleyCharacterDemo rider=null){
             if(!ValleyBicycle.Template||AvailableCycles(site)==0||
-               StrategicView&&StrategicView.RunningSession&&!StrategicView.CanSpawn(site,npc))return null;
+               StrategicView&&StrategicView.RunningSession&&!StrategicView.CanSpawn(site,rider?rider.Opposition:npc))return null;
             var bike=Instantiate(ValleyBicycle.Template,point+Vector3.up*.025f,Quaternion.LookRotation(-direction));
             bike.name=site+(npc?" patrol":" player")+" bicycle";
             bike.gameObject.SetActive(true);
@@ -152,6 +152,7 @@ namespace ValleyCamcorder
         internal Vector3 GameCentre=>Bicycle&&Bicycle.visualRider.HitTarget&&Bicycle.visualRider.HitTarget.enabled
             ?Bicycle.visualRider.HitTarget.bounds.center:transform.TransformPoint(body.center);
         internal void TakeToyHit(int points,ValleyCharacterDemo source=null,Vector3 toward=default){
+            if(Allied(source))return;
             if(BattleLive&&Health>0&&!Rewinding){hitClock=Time.time;Damage(points,source&&toward==Vector3.zero?source.Position-transform.position:toward);if(Health==0)killer=source;}
         }
 
@@ -190,12 +191,17 @@ namespace ValleyCamcorder
         internal bool FindRival(int slot,out Vector3 at,out int origin){
             at=default;origin=-1;
             bool teams=StrategicView&&StrategicView.RunningSession;
+            if(Teams&&StrategicView.TakeContact(slot,out at,out var id)){
+                origin=baseLabels.IndexOf(id);
+                return origin>=0;
+            }
+            bool away=!Teams||slot%2==1;
             int best=teams?rivals.Length+1:3;slot=InterceptBase(slot);
-            bool lead=teams&&StrategicView.EnemyHome!=null&&AvailableCycles(StrategicView.EnemyHome)>0&&RiderChance>=1;
+            bool lead=away&&teams&&StrategicView.EnemyHome!=null&&AvailableCycles(StrategicView.EnemyHome)>0&&RiderChance>=1;
             if(lead)slot=Mathf.Max(0,baseLabels.IndexOf(StrategicView.EnemyHome));
             for(int k=0;k<bases.Count;k++){
                 int candidate=(slot+k)%bases.Count;
-                if(teams ? !StrategicView.CanSpawn(baseLabels[candidate],true) : candidate==excluded)continue;
+                if(teams ? !StrategicView.CanSpawn(baseLabels[candidate],away) : candidate==excluded)continue;
                 int count=0;
                 foreach(var n in rivals)if(n&&!n.Fallen&&n.originBase==candidate)count++;
                 if(count>=best||!teams&&count>=2)continue;
@@ -204,7 +210,7 @@ namespace ValleyCamcorder
                     int t=(start+j)%stations.Count;
                     if(postBase[t]!=candidate)continue;
                     var p=stations[t];
-                    if(teams&&StrategicView.Restricted(p,true)||(p-transform.position).sqrMagnitude<32*32)continue;
+                    if(teams&&StrategicView.Restricted(p,away)||(p-transform.position).sqrMagnitude<(away||!teams||StrategicView.Solo?32*32:9))continue;
                     bool near=false;
                     foreach(var n in rivals)if(n&&!n.Fallen&&(n.Position-p).sqrMagnitude<9){near=true;break;}
                     if(near||Physics.CheckCapsule(p+Vector3.up*.43f,p+Vector3.up*1.7f,.38f,
@@ -238,9 +244,9 @@ namespace ValleyCamcorder
                     var dir=StrategicView&&StrategicView.RunningSession?StrategicView.Frontline(bay.point):Vector3.back;
                     var side=bay.point+Vector3.Cross(Vector3.up,dir)*sign*.92f;
                     if(!Physics.Raycast(side+Vector3.up,Vector3.down,out var h,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                        ||!StableFooting(h.point)||world.Map.RiverAbove(h.point)||(h.point-transform.position).sqrMagnitude<32*32||
+                        ||!StableFooting(h.point)||world.Map.RiverAbove(h.point)||(h.point-transform.position).sqrMagnitude<(Allied(n)?10:32*32)||
                         Physics.CheckCapsule(h.point+Vector3.up*.35f,h.point+Vector3.up*1.7f,.27f))continue;
-                    var bike=IssueCycle(site,bay.point,dir,true);
+                    var bike=IssueCycle(site,bay.point,dir,true,n);
                     if(!bike)return;
                     n.StartCycling(bike,h.point);
                     if(StrategicView&&StrategicView.RunningSession)bike.LaunchFromHQ();
@@ -271,11 +277,13 @@ namespace ValleyCamcorder
                 if(!FindRival(i,out var site,out var origin)){nextRival[i]=1;continue;}
                 spawnFrame=Time.frameCount;
                 enemy=rivals[i]=Facilities.CreateAnimationDemo();
-                enemy.name=(i%2==0?"BEAR":"RABBIT")+" "+(i+1);
                 var rules=SchoolRules.Current;
                 var style=UnityEngine.Random.value<rules.newShare?rules.Draw(ValleyCharacterDemo.NextKitSeed(),rules.storiesThrough):null;
-                enemy.BeginPatrol(site,i%2==1,transform,practicePace,style);
-                if(style!=null)enemy.name=(style.rabbit?"RABBIT":"BEAR")+" "+(i+1);
+                bool rabbit=Teams?StrategicView.HomeRabbit!=(i%2==1):i%2==1;
+                if(Teams&&style!=null)style.rabbit=rabbit;
+                enemy.name=(rabbit?"RABBIT":"BEAR")+" "+(i+1);
+                enemy.BeginPatrol(site,rabbit,transform,practicePace,style);
+                if(!Teams&&style!=null)enemy.name=(style.rabbit?"RABBIT":"BEAR")+" "+(i+1);
                 enemy.ArmForMatch();
                 enemy.Dispatch(site,i);
                 AssignPatrol(enemy,origin);
@@ -422,7 +430,7 @@ namespace ValleyCamcorder
             if(distance>30)return;
             var eye=at+Vector3.up*1.24f;
             if(visible&&distance<16&&remaining>0&&!overwatch){
-                tankTarget=guide.Facilities.Opportunity(eye,guide.GameCentre);
+                tankTarget=guide.Facilities.Opportunity(eye,EnemyCentre);
                 if(tankTarget)aimPoint=tankTarget.GetComponentInChildren<Collider>().bounds.center;
             }
             if(!overwatch&&visible&&distance>5&&distance<26&&squadSlot%3!=0){
@@ -433,8 +441,8 @@ namespace ValleyCamcorder
                 var goal=lastSeen+wing*Mathf.Clamp(distance*.39f,3.5f,8f)+drive*(squadSlot<3?2.8f:-2)
                     +Vector3.ClampMagnitude(observedVelocity*.58f,4);
                 if(GroundBelow(goal+Vector3.up,2,out var floor)&&floor.normal.y>.7f&&
-                    guide.world.Map.Walkable(floor.point)&&Passage(visitor.position,(goal-visitor.position).normalized,DistanceXZ(goal,visitor.position)))
-                    flank=floor.point-visitor.position;
+                    guide.world.Map.Walkable(floor.point)&&Passage(EnemyFeet,(goal-EnemyFeet).normalized,DistanceXZ(goal,EnemyFeet)))
+                    flank=floor.point-EnemyFeet;
             }
             int count=Physics.OverlapSphereNonAlloc(at+Vector3.up,2.3f,localFixtures,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++){
@@ -465,7 +473,7 @@ namespace ValleyCamcorder
                 }
                 if(distance<4||squadSlot%2==0||coverUntil>Time.time)continue;
                 // An open slider or a hinge behind the actor leaves the shooter exposed.
-                if(Mathf.Abs(door.swing)<1||Vector3.Dot(door.transform.position-at,Vector3.ProjectOnPlane(visitor.position-at,Vector3.up).normalized)<-.2f)continue;
+                if(Mathf.Abs(door.swing)<1||Vector3.Dot(door.transform.position-at,Vector3.ProjectOnPlane(EnemyFeet-at,Vector3.up).normalized)<-.2f)continue;
                 if(!door.IsLocked){
                     foreach(var panel in door.GetComponentsInChildren<ValleyFixture>())
                         if(panel.kind=="carLock"&&panel.window&&!panel.window.Broken)panel.window.Break(panel.window.Contact);
@@ -488,7 +496,7 @@ namespace ValleyCamcorder
                 }
                 // Stand outside the sill. The surface point on the closed panel can be inside the body once it opens.
                 var outward=Vector3.ProjectOnPlane(at-edge,Vector3.up).normalized;
-                var away=Vector3.ProjectOnPlane(edge-visitor.position,Vector3.up).normalized;
+                var away=Vector3.ProjectOnPlane(edge-EnemyFeet,Vector3.up).normalized;
                 var behind=edge+outward*.54f+Vector3.ProjectOnPlane(away,outward)*.62f;
                 behind.y=at.y;
                 if(!GroundBelow(behind+Vector3.up*.4f,1,out var ground)||ground.normal.y<.72f||!door.Use())continue;
@@ -499,7 +507,7 @@ namespace ValleyCamcorder
         void FollowPanel(Vector3 at){
             if(!coverDoor.EntryClear||Time.time<checkPanel)return;
             checkPanel=Time.time+.42f;
-            var target=guide.GameCentre;
+            var target=EnemyCentre;
             if(coverDoor.Intercepts(at,target)){coverPoint=at;exposedSince=0;return;}
             if(exposedSince<=0)exposedSince=Time.time;
             else if(Time.time-exposedSince>1.3f){coverUntil=0;exposedSince=0;return;}
@@ -525,7 +533,7 @@ namespace ValleyCamcorder
         }
         internal ValleyFixture ActiveCover=>coverDoor;
         internal bool UsingCover=>coverDoor&&coverDoor.opened&&Time.time<coverUntil&&DistanceXZ(body.position,coverPoint)<.8f
-            &&(coverDoor.kind!="carDoor"||coverDoor.EntryClear&&coverDoor.Intercepts(body.position,guide.GameCentre));
+            &&(coverDoor.kind!="carDoor"||coverDoor.EntryClear&&coverDoor.Intercepts(body.position,EnemyCentre));
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
@@ -537,7 +545,7 @@ namespace ValleyCamcorder
         }
         internal readonly ValleyCombatBoundary HQWarning=new();
         internal void CheckHQ(ValleyStrategicView map,float dt){
-            if(!HQWarning.Step(dt,!map.Restricted(Position,true),Health>0))return;
+            if(!HQWarning.Step(dt,!map.Restricted(Position,Opposition),Health>0))return;
             healthExact=0;
             passengerCar=null;entryDoor=null;
             if(!Fallen)Fall(Position+Vector3.up,Vector3.down);
@@ -850,7 +858,7 @@ namespace ValleyCamcorder
         readonly RaycastHit[] sightHits=new RaycastHit[24];
         bool windowBetween;
         float exposedHeight;
-        Vector3 VisibleTarget=>guide.GameCentre+Vector3.up*exposedHeight;
+        Vector3 VisibleTarget=>EnemyCentre+Vector3.up*exposedHeight;
 
         // Keep the fast single-hit path for open terrain. Only vision can
         // cross a pane. The projectile still has to strike and break it.
@@ -877,7 +885,9 @@ namespace ValleyCamcorder
             return obstacle>playerDistance;
         }
 
-        bool IsPlayer(Collider c)=>c.GetComponentInParent<ValleyPlayer>()==guide||
+        bool IsPlayer(Collider c)=>opponent?c.GetComponentInParent<ValleyCharacterDemo>()==opponent||
+            opponent.armor&&c.GetComponentInParent<ValleyHouseArmor>()==opponent.armor:
+            c.GetComponentInParent<ValleyPlayer>()==guide||
             guide.Bicycle&&c.GetComponentInParent<ValleyBicycle>()==guide.Bicycle;
 
         static bool IsPane(Collider c)
@@ -1098,12 +1108,13 @@ namespace ValleyCamcorder
                 tagged=false;tagPhase=0;State=MatchState.Interrupted;cooldown=Mathf.Max(.8f,cooldown);
                 return Vector3.zero;
             }
-            var delta=visitor.position-at;
+            bool hasEnemy=Acquire(at);
+            var delta=EnemyFeet-at;
             bool tracking=memory>0||overwatch;
             float sight=arena?(tracking?60:30):(tracking?115:85);
             exposedHeight=0;windowBetween=false;
-            bool visible=delta.sqrMagnitude<sight*sight&&
-                (!patrolBike||Vector3.Dot(Vector3.ProjectOnPlane(patrolBike.Forward,Vector3.up),delta)>=0)&&CanSee(guide.GameCentre);
+            bool visible=hasEnemy&&delta.sqrMagnitude<sight*sight&&
+                (!patrolBike||Vector3.Dot(Vector3.ProjectOnPlane(patrolBike.Forward,Vector3.up),delta)>=0)&&CanSee(EnemyCentre);
             if(overwatch&&DistanceXZ(at,perch)<1.6f&&!visible)ClearPane();
             if(shield&&(!shield.IsCarried||shield.Broken))shield=null;
             if(shield&&(Swimming||memory<=0))DropShield();
@@ -1112,12 +1123,12 @@ namespace ValleyCamcorder
                 Vector3.Dot(patrolBike.Forward,delta.normalized)>.36f&&Mathf.Abs(patrolBike.Steer)<21;
             if(visible){
                 if(!arena&&!engaged){engaged=true;cooldown=0;}
-                ObserveContact(visitor.position);
-                memory=7;lastSeen=visitor.position;
+                ObserveContact(EnemyFeet);
+                memory=7;lastSeen=EnemyFeet;
                 if(!arena&&originBase>=0&&(reportIn-=dt)<=0){
                     reportIn=.65f;
                     foreach(var other in guide.rivals)
-                        if(other&&other!=this&&!other.Fallen&&(other.Position-at).sqrMagnitude<55*55&&other.memory<6){
+                        if(other&&other!=this&&(!guide.Teams||other.Rabbit==Rabbit)&&!other.Fallen&&(other.Position-at).sqrMagnitude<55*55&&other.memory<6){
                             other.observedVelocity=observedVelocity;other.observedAt=observedAt;
                             other.previousContact=lastSeen;
                             other.lastSeen=lastSeen;other.memory=5;other.dispatchClock=5;
@@ -1144,7 +1155,7 @@ namespace ValleyCamcorder
                     }
                     searchAge+=3;
                 }else lastSeen=home;
-                if(originBase>=0&&!patrolBike)lastSeen=guide.FollowTrack(at,lastSeen);
+                if(originBase>=0&&!patrolBike&&!guide.Allied(this))lastSeen=guide.FollowTrack(at,lastSeen);
                 dispatchClock=3;memory=3.2f;
             }
             if(!arena&&!raiding&&!guarding&&(think-=dt)<=0)Think(at,visible,delta.magnitude);
@@ -1171,7 +1182,8 @@ namespace ValleyCamcorder
                 tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
                 if(tagPhase>=.54f&&!tagged){
                     if(visible&&!windowBetween&&delta.magnitude<1.8f){
-                        if(strikeStyle==1)guide.RunOver(this,at,3.4f);
+                        if(opponent)opponent.ToyContact(EnemyCentre,delta.normalized,7,null);
+                        else if(strikeStyle==1)guide.RunOver(this,at,3.4f);
                         else guide.TakeToyHit(strikeStyle==0?14:22,this);
                     }
                     tagged=true;
@@ -1362,7 +1374,7 @@ namespace ValleyCamcorder
             bool useCase=!usingFixture&&regrip<=0&&!arena&&!overwatch&&!shield&&squadSlot%6==2&&!patrolBike&&!Swimming&&
                 State is not (MatchState.Interrupted or MatchState.Tag or MatchState.Refill)&&
                 (patrolCase==null||patrolCase.Ammo+patrolCase.Reserve>0||patrolCase.Busy)&&
-                (Vector3.Distance(body.position,guide.GameCentre)>7||patrolCase&&(patrolCase.Busy||patrolCase.Servicing));
+                (Vector3.Distance(body.position,EnemyCentre)>7||patrolCase&&(patrolCase.Busy||patrolCase.Servicing));
             if(useCase&&!patrolCase)patrolCase=ValleyFlagCase.Issue(guide,this);
             if(!useCase&&patrolCase&&!patrolCase.Holstered)patrolCase.HideImmediately();
             if(patrolBike){RidePose();RideCombat(dt);return;}

@@ -22,7 +22,7 @@ namespace ValleyCamcorder
     public sealed partial class ValleyPlayer
     {
         internal void ProjectileWound(int points,ValleyCharacterDemo source,Vector3 point,Vector3 incoming){
-            if(!BattleLive||Health<=0)return;
+            if(!BattleLive||Health<=0||Allied(source))return;
             TakeToyHit(IndexFit.ArmoredHit(points),source,-incoming);
             var dir=incoming.normalized;
             if(BicycleFall){
@@ -190,7 +190,7 @@ namespace ValleyCamcorder
         void GroundDefence(){
             if(!armed||!guide||!guide.BattleLive||Health<=0||!matchProp||!physicalBones[1])return;
             var hip=physicalBones[1];
-            var target=guide.GameCentre;
+            var target=EnemyCentre;
             bool grounded=Mathf.Abs(hip.linearVelocity.y)<1.6f&&GroundBelow(hip.position+Vector3.up*.12f,.62f,out _);
             bool attack=grounded&&disarmed<=0&&remaining>0&&(target-hip.position).sqrMagnitude<100;
             matchProp.gameObject.SetActive(attack);
@@ -225,10 +225,10 @@ namespace ValleyCamcorder
             if(squadSlot%4==2&&range>10&&guide.field!=null){
                 float best=0;
                 void Consider(Vector3 p){
-                    if(p.y<visitor.position.y+1.65f||DistanceXZ(p,at)>38||DistanceXZ(p,visitor.position)>42)return;
-                    float score=p.y-visitor.position.y-.06f*DistanceXZ(p,at);
+                    if(p.y<EnemyFeet.y+1.65f||DistanceXZ(p,at)>38||DistanceXZ(p,EnemyFeet)>42)return;
+                    float score=p.y-EnemyFeet.y-.06f*DistanceXZ(p,at);
                     if(score<=best)return;
-                    if(Physics.Linecast(p+Vector3.up*1.28f,guide.GameCentre,out var h,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    if(Physics.Linecast(p+Vector3.up*1.28f,EnemyCentre,out var h,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                         &&!h.collider.GetComponentInParent<ValleyPlayer>()&&h.collider.GetComponentInParent<ValleyFixture>()?.kind!="glass")return;
                     best=score;perch=p;
                 }
@@ -237,7 +237,7 @@ namespace ValleyCamcorder
                 for(int i=17;i<f.steps.Length/3;i+=18){
                     var exit=f.Tread(i);
                     if(DistanceXZ(exit,at)>35)continue;
-                    var toward=Vector3.ProjectOnPlane(visitor.position-exit,Vector3.up).normalized;
+                    var toward=Vector3.ProjectOnPlane(EnemyFeet-exit,Vector3.up).normalized;
                     for(int k=1;k<=6;k++){
                         var p=exit+toward*k;
                         if(!GroundBelow(p+Vector3.up*.6f,1,out var floor)||floor.normal.y<.8f)break;
@@ -259,32 +259,32 @@ namespace ValleyCamcorder
                     return;
                 }
                 if(obj.portable||obj.kind=="carDoor"||c.bounds.size.y<.85f||c.bounds.size.magnitude>6||coverUntil>Time.time)continue;
-                var away=Vector3.ProjectOnPlane(mid-visitor.position,Vector3.up).normalized;
+                var away=Vector3.ProjectOnPlane(mid-EnemyFeet,Vector3.up).normalized;
                 var side=Vector3.Cross(Vector3.up,away);
                 var spot=mid+away*(c.bounds.extents.magnitude+.35f)+side*.35f;
                 if(GroundBelow(spot+Vector3.up,3,out var ground)&&ground.normal.y>.8f&&
-                    !guide.world.Map.RiverAbove(ground.point)&&Physics.Linecast(ground.point+Vector3.up*.8f,guide.GameCentre,out var wall)&&wall.collider==c){
+                    !guide.world.Map.RiverAbove(ground.point)&&Physics.Linecast(ground.point+Vector3.up*.8f,EnemyCentre,out var wall)&&wall.collider==c){
                     coverPoint=ground.point;coverDoor=obj;coverUntil=Time.time+3.2f;
                 }
             }
         }
         void ClearPane(){
-            if(!Physics.Linecast(body.position+Vector3.up*1.25f,guide.GameCentre,out var hit))return;
+            if(!Physics.Linecast(body.position+Vector3.up*1.25f,EnemyCentre,out var hit))return;
             var pane=hit.collider.GetComponentInParent<ValleyFixture>();
             if(!pane||pane.kind!="glass"||hit.distance>=4)return;
             pane.Break(hit.point);
             // A low target can disappear behind the sill after the glass goes.
             // Reposition on the same floor, never blindly advance out of the opening.
-            if(CanSee(guide.GameCentre))return;
+            if(CanSee(EnemyCentre))return;
             var at=body.position;
-            var toward=Vector3.ProjectOnPlane(visitor.position-at,Vector3.up).normalized;
+            var toward=Vector3.ProjectOnPlane(EnemyFeet-at,Vector3.up).normalized;
             var across=Vector3.Cross(Vector3.up,toward);
             for(int i=1;i<=3;i++)
             for(int j=-1;j<=1;j++){
                 var step=toward*(i*.21f)+across*(j*.36f);
                 if(!GroundBelow(at+step+Vector3.up*.25f,.45f,out var floor)||floor.normal.y<.85f||
                     !Passage(at,step.normalized,step.magnitude))continue;
-                if(Physics.Linecast(floor.point+Vector3.up*1.24f,guide.GameCentre,out var other,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                if(Physics.Linecast(floor.point+Vector3.up*1.24f,EnemyCentre,out var other,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                     &&other.collider.GetComponentInParent<ValleyPlayer>()!=guide)continue;
                 perch=floor.point;path.Clear();return;
             }
@@ -300,7 +300,7 @@ namespace ValleyCamcorder
             ReachMatch(12,center+body.right*.16f,-body.up+body.right);
         }
         void ThrowShield(){
-            var delta=guide.GameCentre-shield.transform.position;
+            var delta=EnemyCentre-shield.transform.position;
             float t=Mathf.Clamp(delta.magnitude/10,.28f,.95f);
             shield.CastBy(guide,this,delta/t-Physics.gravity*t*.5f);
             shield=null;throwAt=Time.time+3;BeginRegrip();

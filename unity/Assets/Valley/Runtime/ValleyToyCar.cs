@@ -129,9 +129,9 @@ namespace ValleyCamcorder
                 if(blocker&&blocker.GuardHit(h.collider)){
                     hit=h;found=true;distance=h.distance;continue;
                 }
-                if(incoming)continue;
+                if(incoming&&(!MatchOwner||!player.Teams))continue;
                 var owner=h.collider.GetComponentInParent<ValleyCharacterDemo>();
-                if(!owner||owner.Fallen||owner.SlotOf(h.collider)<0)continue;
+                if(!owner||!player.CanHit(MatchOwner,owner)||owner.Fallen||owner.SlotOf(h.collider)<0)continue;
                 hit=h;found=true;distance=h.distance;
             }
             return found;
@@ -204,7 +204,7 @@ namespace ValleyCamcorder
             }
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
-                if(!incoming&&lastAttendant!=attendant){
+                if((!incoming||MatchOwner)&&player.CanHit(MatchOwner,attendant)&&lastAttendant!=attendant){
                     player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner);
                     lastAttendant=attendant;
                 }

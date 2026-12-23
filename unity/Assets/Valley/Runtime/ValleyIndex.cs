@@ -292,7 +292,18 @@ namespace ValleyCamcorder
                     if(e.type==EventType.MouseUp){GUIUtility.hotControl=0;e.Use();}
                 }
             }
-            Caption(new Rect(r.x,r.yMax,r.width,38),bike?"BICYCLE":"KANG NAJIN",23,paper);
+            Caption(new Rect(r.x,r.yMax,r.width,38),bike?"BICYCLE":FieldUniform.Role==FieldRole.Najin?"KANG NAJIN":FieldUniform.Role==FieldRole.Bear?"BEAR SOLDIER":"RABBIT SOLDIER",23,paper);
+            if(!bike&&(!player.StrategicView||!player.StrategicView.Locked)){
+                for(int k=0;k<3;k++){
+                    var role=(FieldRole)k;
+                    if(Choice(new Rect(18+k*118,478,116,36),k==0?"NAJIN":k==1?"BEAR":"RABBIT",FieldUniform.Role==role,true,17)){
+                        FieldUniform.Chosen=true;
+                        if(InDeploymentSetup)player.StrategicView.PickRole(role);else FieldUniform.Wear(role,player);
+                        preview?.Dress();
+                        player.GetComponent<ValleyNajin>()?.Redress();
+                    }
+                }
+            }
             int x=bike?560:394,w=bike?124:106,columns=bike?3:5;
             var list=bike?parts:categories;
             for(int i=0;i<list.Length;i++){

@@ -5,6 +5,7 @@ using UnityEngine;
 namespace ValleyCamcorder
 {
     public sealed partial class ValleyPlayer{
+        internal void ClearFieldReview()=>ClearRivals();
         internal void ClearReviewFall()=>BicycleFall=null;
         internal bool rideTest;
         internal Controls rideControls;
@@ -929,6 +930,26 @@ namespace ValleyCamcorder
             bool houseReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--house-review")>=0;
             if(scoutReview){map.Choose(hq,false);map.ChooseHouse();map.kit.ScoutSet(4);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
             if(houseReview){map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
+            bool fieldReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-review")>=0;
+            bool fieldCar=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-car")>=0;
+            if(fieldReview){
+                foreach(var choice in new[]{FieldRole.Bear,FieldRole.Rabbit,FieldRole.Najin}){
+                    map.PickRole(choice);
+                    if(choice!=FieldRole.Najin)map.Choose(hq,false);
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Map"+choice,null);
+                    SetupFromMap(false);
+                    yield return new WaitForSecondsRealtime(.32f);yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Uniform"+choice,null);
+                    Back();yield return null;
+                }
+                var role=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--solo")>=0?FieldRole.Najin:
+                    System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--bear")>=0?FieldRole.Bear:FieldRole.Rabbit;
+                map.PickRole(role);
+                if(role!=FieldRole.Najin)map.Choose(hq,false);
+                player.valleyPopulation=10;
+                if(fieldCar){map.ChooseHouse();map.kit.ScoutSet(3);}
+            }
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
             bool chase=false;
@@ -944,6 +965,65 @@ namespace ValleyCamcorder
             yield return new WaitForEndOfFrame();
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-ride-review")>=0){
                 yield return ReviewEagleRide(folder);yield break;
+            }
+            if(fieldReview){
+                Debug.Log($"FIELD role={FieldUniform.Role} launched={launched} home={map.Home} live={player.BattleLive}");
+                player.Mobilize();
+                yield return new WaitForSecondsRealtime(2);
+                if(map.Solo&&player.rivals[0]&&player.rivals[1]){
+                    float gap=Vector3.Distance(player.rivals[0].Position,player.rivals[1].Position);
+                    Debug.Log($"FIELD advance gap={gap} shots={player.rivals[0].Throws}/{player.rivals[1].Throws} car={player.Car!=null}");
+                }
+                yield return new WaitForSecondsRealtime(4);
+                int friends=0,bears=0,rabbits=0;
+                ValleyCharacterDemo bear=null,rabbit=null;
+                foreach(var n in player.rivals)if(n&&!n.Fallen){
+                    if(n.Rabbit){rabbits++;rabbit=n;}else{bears++;bear=n;}
+                    if(player.Allied(n))friends++;
+                }
+                var valid=launched&&(!fieldCar||player.Car&&player.Car.Scout)&&!map.Active&&bear&&rabbit&&(map.Solo?friends==0:friends>=2);
+                if(bear&&rabbit){
+                    valid&=player.CanHit(bear,rabbit)&&player.CanHit(rabbit,bear)&&!player.CanHit(bear,bear);
+                    valid&=player.CanHit(null,bear)==(FieldUniform.Role!=FieldRole.Bear)&&player.CanHit(null,rabbit)==(FieldUniform.Role!=FieldRole.Rabbit);
+                    var ally=map.HomeRabbit?rabbit:bear;
+                    if(!map.Solo)valid&=ally.Acquire(ally.Position)&&ally.opponent;
+                }
+                Debug.Log($"FIELD bears={bears} rabbits={rabbits} friends={friends} valid={valid}");
+                player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+                yield return new WaitForSecondsRealtime(.5f);yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"Team",null);
+                // Exercise the normal patrol and projectile loop on an unobstructed lane.
+                if(player.Car)player.Car.Release();
+                player.ClearFieldReview();player.valleyPopulation=2;
+                foreach(var car in FindObjectsByType<ValleyHouseArmor>())car.gameObject.SetActive(false);
+                bool lane=false;
+                foreach(var post in player.stations){
+                    if(map.Restricted(post,true)||map.Restricted(post,false)||(post-player.transform.position).sqrMagnitude<60*60)continue;
+                    if(!map.FindSpawn(post,out var a)||!map.FindSpawn(post+Vector3.forward*9,out var b))continue;
+                    if(Mathf.Abs(a.y-b.y)>1||Vector3.Distance(a,b)<6||Physics.Linecast(a+Vector3.up,b+Vector3.up))continue;
+                    for(int k=0;k<2;k++){
+                        var duelist=player.rivals[k]=player.Facilities.CreateAnimationDemo();
+                        duelist.BeginPatrol(k==0?a:b,k==1,player.transform,1);
+                        duelist.ArmForMatch();duelist.Dispatch(k==0?a:b,1);
+                    }
+                    lane=true;break;
+                }
+                bear=player.rivals[0];rabbit=player.rivals[1];
+                if(lane){
+                    yield return new WaitForSecondsRealtime(1);
+                    var focus=(bear.Position+rabbit.Position)*.5f+Vector3.up;
+                    if(map.FindSpawn(focus+Vector3.right*14,out var observer)){
+                        player.Warp(observer,Quaternion.LookRotation(focus-observer).eulerAngles.y,0);
+                        yield return new WaitForSecondsRealtime(.32f);
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,"Contact",null);
+                    }
+                    float end=Time.realtimeSinceStartup+9;
+                    while(Time.realtimeSinceStartup<end&&bear&&rabbit&&(bear.Health+ rabbit.Health>=200||bear.Throws==0||rabbit.Throws==0))yield return null;
+                    Debug.Log($"FIELD duel shots={bear.Throws}/{rabbit.Throws} health={bear.Health}/{rabbit.Health}");
+                    valid&=bear.Throws>0&&rabbit.Throws>0&&bear.Health+rabbit.Health<200;
+                }
+                Application.Quit(valid&&lane?0:1);yield break;
             }
             if(scoutReview){yield return ReviewScout(folder);yield break;}
             if(houseReview){yield return ReviewHouse(folder);yield break;}

@@ -84,6 +84,7 @@ namespace ValleyCamcorder
             }
             if(!armsOnly||root.Find("Najin arm_left"))Fit(4,4,5,new(-.039f,-.146f,.007f));
             if(armsOnly)return;
+            FieldUniform.Mask(root,bones[2]);
             Fit(2,3,4,new(0,.233f,.021f));
             Fit(2,9,8,new(0,.209f,.021f));
             Fit(2,5,6,new(.187f,.032f,.049f));

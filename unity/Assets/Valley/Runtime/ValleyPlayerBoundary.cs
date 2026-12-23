@@ -10,7 +10,7 @@ namespace ValleyCamcorder
         {
             if(!PlaybackStarted||Paused||world==null||world.Map==null)return;
             if(!CombatBoundary.Step(dt,world.Map.Walkable(transform.position)&&
-                (!StrategicView||!StrategicView.Restricted(transform.position,false)),Health>0&&!Rewinding))return;
+                (!StrategicView||!(StrategicView.Restricted(transform.position,false)||StrategicView.Solo&&StrategicView.Restricted(transform.position,true))),Health>0&&!Rewinding))return;
             Damage(Health);
             if(Bicycle)Bicycle.Eject(3,"outside combat area");
         }

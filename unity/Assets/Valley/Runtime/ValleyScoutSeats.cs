@@ -39,7 +39,7 @@ namespace ValleyCamcorder
    return null;
   }
   void BuildScout(HouseKit k){
-   design=k.scout;enemyTeam=npc;
+   design=k.scout;enemyTeam=npc&&!owner.Allied(npc);
    if(!meshes.ContainsKey("CabDark"))foreach(var f in Resources.Load<GameObject>("Scout/Scout").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
    Ink("Accent",k.paint["Rim"]);Ink("Tape",HouseKit.Hex("cb883f"));
    var glass=paints["Glass"]=new Material(owner.Facilities.ParticleMaterial);

@@ -13,7 +13,7 @@ namespace ValleyCamcorder
    houseSelected=true;cycleSelected=false;
   }
   void Garage(float scale){
-   if(selected==null||!selected.label.EndsWith(" HQ"))return;
+   if(selected==null||!Solo&&!selected.label.EndsWith(" HQ"))return;
    float w=Mathf.Clamp(276*scale,212,Screen.width*.36f);
    float h=Mathf.Min(430,Screen.height*.76f);
    var area=new Rect(14,Screen.height-h-79,w,h);

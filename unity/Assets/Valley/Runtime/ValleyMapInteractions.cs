@@ -389,16 +389,17 @@ namespace ValleyCamcorder
             }
         }
 
-        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false)
+        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null)
         {
             Cue("blast",at,1);
             foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
             {
+                if(player.Teams&&(playerRound||shooter)&&actor!=shooter&&!player.CanHit(shooter,actor))continue;
                 int before=actor.Health;
                 actor.BlastHit(at,radius,Mathf.Max(115,damage),Mathf.Max(10,knockback));
                 if(playerRound)player.RecordHit(actor,before);
             }
-            ValleyHouseArmor.Blast(at,radius,damage);
+            ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter);
             BlastAtmosphere(at,radius);
             player.Water.BlastSplash(at);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
@@ -432,7 +433,7 @@ namespace ValleyCamcorder
                     body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
             }
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
-            if(exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt(damage*Falloff(player.transform.position)));
+            if(!player.Allied(shooter)&&exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt(damage*Falloff(player.transform.position)));
         }
 
         internal ValleyFixture Opportunity(Vector3 from,Vector3 target){

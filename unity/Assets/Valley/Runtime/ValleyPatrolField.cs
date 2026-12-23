@@ -59,7 +59,7 @@ namespace ValleyCamcorder
                 float grade=Mathf.Abs(p.y-at.y)/step;
                 bool ledge=Mathf.Abs(p.y-at.y)>.16f&&Mathf.Abs(Vector3.Dot(surface.normal,dir))<.09f;
                 if(grade>.38f||ledge||!map.Walkable(p)||map.RiverAbove(p+Vector3.up*.09f)||
-                    guide.StrategicView&&guide.StrategicView.Restricted(p,true)||!CycleClear(at,p))break;
+                    guide.StrategicView&&guide.StrategicView.Restricted(p,Opposition)||!CycleClear(at,p))break;
                 float camber=Mathf.Abs(Vector3.Dot(surface.normal,Vector3.Cross(Vector3.up,dir)));
                 if(camber>.32f)break;
                 var bank=surface.collider.GetComponent<ValleySurface>();
@@ -286,7 +286,7 @@ namespace ValleyCamcorder
         }
         internal bool ChooseRide(ValleyBicycle cycle,Vector3 at){
             if(towAge>60||!cycle.CanRide||cycle.NeedsService||Swimming||cycle.transform.up.y<.8f||
-               (visitor.position-at).sqrMagnitude<=15*15)return false;
+               (EnemyFeet-at).sqrMagnitude<=15*15)return false;
             // Allow a turn along the bank if the direct way ahead is obstructed.
             for(int i=-1;i<=1;i++){
                 var dir=Quaternion.AngleAxis(i*45,Vector3.up)*body.forward;

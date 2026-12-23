@@ -117,10 +117,10 @@ namespace ValleyCamcorder
   float nextDecision,retreatEnd;
   internal void Patrol(float dt,ValleyCharacterDemo driver){
    if(!owner||driver.Health<=0||driver.Fallen){Release();return;}
-   var p=transform.position;var enemy=owner.GameCentre;
+   var p=transform.position;bool found=driver.Acquire(p);var enemy=driver.EnemyCentre;
    var delta=enemy-p;float range=delta.magnitude;
    var direction=transform.InverseTransformDirection(enemy-mount.position);
-   bool sight=range<58&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*.5f,enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
+   bool sight=found&&range<58&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*.5f,enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
    if(Hull<=45&&order==Order.Assault&&Time.time>=nextDecision){
     nextDecision=Time.time+4;
     float best=-1;

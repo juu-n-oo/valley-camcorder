@@ -155,7 +155,7 @@ namespace ValleyCamcorder
                     float cost=cur.cost+(x*z==0?.8f:1.13137f);
                     if(known&&(prior.closed||prior.cost<=cost))continue;
                     if(!Landing(cur.point,start+new Vector3(k.x*.8f,0,k.y*.8f),out var point))continue;
-                    if(armed&&!arena&&guide.StrategicView&&guide.StrategicView.Restricted(point,true))continue;
+                    if(armed&&!arena&&guide.StrategicView&&guide.StrategicView.Restricted(point,Opposition))continue;
                     cost+=1.6f*Mathf.Abs(point.y-cur.point.y);
                     if(!arena&&armed){
                         // Wading/swimming is slower than running even over a shorter line.
@@ -201,7 +201,7 @@ namespace ValleyCamcorder
             for(int i=1;i<=steps;i++){
                 if(!Landing(foot,Vector3.Lerp(from,to,i/(float)steps),out var next)||
                     guide.world.Map.RiverAbove(next+Vector3.up*.24f)||
-                    guide.StrategicView&&guide.StrategicView.Restricted(next,true))return false;
+                    guide.StrategicView&&guide.StrategicView.Restricted(next,Opposition))return false;
                 foot=next;
             }
             return Mathf.Abs(foot.y-to.y)<.52f;
@@ -239,7 +239,7 @@ namespace ValleyCamcorder
                     float length=Mathf.Min(.85f,reach-run);
                     if(!GroundBelow(prev+dir*length+Vector3.up*.62f,1.25f,out var hit)||hit.normal.y<.7f||
                         Mathf.Abs(hit.point.y-prev.y)>.45f||!guide.world.Map.Walkable(hit.point)||
-                        guide.StrategicView&&guide.StrategicView.Restricted(hit.point,true))break;
+                        guide.StrategicView&&guide.StrategicView.Restricted(hit.point,Opposition))break;
                     var segment=hit.point-prev;
                     if(!Passage(prev,segment.normalized,segment.magnitude,.35f))break;
                     run+=length;prev=hit.point;
