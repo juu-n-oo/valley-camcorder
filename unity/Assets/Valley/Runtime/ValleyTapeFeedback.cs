@@ -7,7 +7,14 @@ namespace ValleyCamcorder
         [Min(0)] public int pointsPerKill=100;
         internal int CombatScore {get; private set;}
         internal int ImpactLevel {get; private set;}
-        internal float ImpactUntil,KillUntil;
+        internal float ImpactUntil,KillUntil,armorUntil;
+        internal int armorImpact;
+        internal void ArmorContact(ValleyHouseArmor vehicle,int severity){
+            if(!vehicle||vehicle==Car)return;
+            if(Time.unscaledTime<armorUntil&&severity<armorImpact)return;
+            armorImpact=severity;
+            armorUntil=Time.unscaledTime+(severity==3?.58f:.29f);
+        }
         internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer){
             int before=actor.Health;
             actor.ToyContact(point,direction,power,direct);
@@ -135,6 +142,23 @@ namespace ValleyCamcorder
                 }
             }
             GUI.color=old;
+        }
+
+        void ArmorOverlay(Rect frame){
+            if(player.armorUntil<=Time.unscaledTime)return;
+            var center=player.Car?new Vector2(Screen.width*.5f,Screen.height*.5f):frame.center;
+            var color=player.armorImpact==3?new Color(1,.22f,.1f):player.armorImpact==2?new Color(1,.72f,.06f):new Color(.25f,.92f,1);
+            int s=Mathf.Max(1,Mathf.RoundToInt(frame.height/575));
+            for(int pass=0;pass<2;pass++){
+                float b=pass==0?s:0;
+                var ink=pass==0?Color.black:color;
+                for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+                    float x=center.x+i*12*s,y=center.y+j*9*s;
+                    Fill(new Rect(x-(i>0?6:1)*s-b,y-s-b,7*s+2*b,2*s+2*b),ink);
+                    Fill(new Rect(x-s-b,y-(j>0?5:1)*s-b,2*s+2*b,6*s+2*b),ink);
+                }
+                for(int i=0;i<player.armorImpact;i++)Fill(new Rect(center.x+(i*4-player.armorImpact*2)*s-b,center.y+12*s-b,3*s+2*b,2*s+2*b),ink);
+            }
         }
 
         void HitOverlay(Rect frame,Vector2 center){

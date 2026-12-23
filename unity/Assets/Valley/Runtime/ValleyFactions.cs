@@ -64,7 +64,7 @@ namespace ValleyCamcorder
         }
         internal bool Opposition=>!guide||!guide.Teams||Rabbit!=guide.StrategicView.HomeRabbit;
         internal ValleyCharacterDemo opponent;
-        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.transform.position+Vector3.up*1.25f:opponent.Position+Vector3.up*1.16f:guide.GameCentre;
+        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.HullTarget:opponent.Position+Vector3.up*.96f:guide.Car?guide.Car.HullTarget:guide.GameCentre;
         Vector3 EnemyFeet=>opponent?opponent.Position:visitor.position;
         float nextScan;
         internal bool Acquire(Vector3 at)
@@ -88,7 +88,8 @@ namespace ValleyCamcorder
             float nearest=playerEnemy?Rank(guide.GameCentre):float.PositiveInfinity;
             foreach(var unit in guide.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0||unit.Rabbit==Rabbit)continue;
-                float d=Rank(unit.Position+Vector3.up*1.16f);
+                float d=Rank(unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.96f);
+                if(armor&&unit.armor&&d<90*90)d*=armor.Scout||armor.MainIndex==1?.32f:1.8f;
                 if(d<nearest){nearest=d;opponent=unit;}
             }
             if(prior!=opponent){memory=0;observedVelocity=Vector3.zero;tankTarget=null;}
@@ -234,7 +235,7 @@ namespace ValleyCamcorder
                 for(int i=0;i<96;i++){
                     var dir=Quaternion.Euler(0,(i%16)*11.25f,0)*axis;
                     var center=flag.marker+Quaternion.Euler(0,i*137,0)*Vector3.forward*(i/16*6);
-                    var offset=dir*(first==4?7.7f:first==2?15:20);
+                    var offset=dir*(first==4?10.8f:first==2?15:20);
                     if(!FindGround(center+offset,true,out var a)||!FindGround(center-offset,true,out var b)||
                        Restricted(a,false)||Restricted(b,true)||Mathf.Abs(a.y-b.y)>3||
                        selected!=null&&Mathf.Min(Vector3.Distance(a,selected.ground),Vector3.Distance(b,selected.ground))<24||
@@ -256,7 +257,7 @@ namespace ValleyCamcorder
         // Join a surviving squad from behind its line rather than crossing the entire valley again.
         internal bool Reinforce(int slot,out Vector3 point,out string label){
             point=default;label=null;
-            if(slot<10||slot>=18||Time.time<nextRelief[slot%2])return false;
+            if(slot<10||slot>=18&&slot<24||Time.time<nextRelief[slot%2])return false;
             bool away=slot%2!=0;
             foreach(var ally in player.rivals){
                 if(!ally||ally.Fallen||ally.Health<=0||ally.Opposition!=away||!ally.raidGoal.HasValue)continue;
@@ -273,8 +274,29 @@ namespace ValleyCamcorder
                         if(Vector3.Distance(unit.Position,p)<(unit.Opposition==away?3:17)){clear=false;break;}
                     }
                     if(!clear)continue;
-                    point=p;label=away?EnemyHome:Home;nextRelief[slot%2]=Time.time+6;
+                    point=p;label=away?EnemyHome:Home;nextRelief[slot%2]=Time.time+(Pressure(away)>=4?3:6);
                     return true;
+                }
+            }
+            // A wiped-out squad cannot rally on a survivor. Send reserves up a
+            // screened approach on their own side, outside the capture perimeter.
+            if(Pressure(away)>=4){
+                var hq=away?EnemyHome:Home;
+                for(int k=0;k<sites.Length;k++){
+                    var site=sites[(k+slot/2)%sites.Length];
+                    if(!site.available||site.label.Length!=1||Score(site.label).owner==(away?-1:1))continue;
+                    var back=Vector3.ProjectOnPlane(MarkerFor(hq)-site.marker,Vector3.up).normalized;
+                    for(int j=0;j<10;j++){
+                        var side=Quaternion.Euler(0,(j%2==0?1:-1)*(12+j*6),0)*back;
+                        if(!FindGround(site.marker+side*(32+j),true,out var p)||Restricted(p,away))continue;
+                        if(!Active&&(Vector3.Distance(player.transform.position,p)<45||
+                           !Physics.Linecast(player.view.transform.position,p+Vector3.up,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)))continue;
+                        bool safe=true;
+                        foreach(var n in player.rivals)if(n&&!n.Fallen&&n.Health>0&&Vector3.Distance(p,n.Position)<(n.Opposition==away?4:23)){safe=false;break;}
+                        if(!safe)continue;
+                        point=p;label=hq;nextRelief[slot%2]=Time.time+4;
+                        return true;
+                    }
                 }
             }
             return false;
@@ -282,9 +304,9 @@ namespace ValleyCamcorder
         readonly float[] nextRelief=new float[2];
         internal bool AdvanceParty(int slot,out Vector3 point,out string label){
             point=default;label=null;
-            if(slot<10||slot>=18||(deployedWings&(1<<slot))!=0)return false;
+            if(slot<10||slot>=18&&slot<24||(deployedWings&(1<<slot))!=0)return false;
             deployedWings|=1<<slot;
-            var flag=Array.Find(sites,s=>s.label==(slot<14?"B":"C")&&s.available);
+            var flag=Array.Find(sites,s=>s.label==(slot>=28?"E":slot>=24?"A":slot<14?"B":"C")&&s.available);
             if(flag==null)return false;
             var axis=Vector3.ProjectOnPlane(MarkerFor(Home)-MarkerFor(EnemyHome),Vector3.up).normalized;
             for(int i=0;i<12;i++){
@@ -296,13 +318,20 @@ namespace ValleyCamcorder
             return false;
         }
 
+        // Keep both armies committed while they are inside the capture area.
+        float ObjectiveCost(ValleyCharacterDemo unit,Site site,int side){
+            float range=Vector3.Distance(unit.Position,site.marker);
+            if(range<ControlRadius)return range-1000;
+            return range+site.assigned*51-(unit.raidGoal==site.marker?78:0)
+                -(Score(site.label).owner==-side?56:0);
+        }
         void HomeOrders(){
             foreach(var n in player.rivals){
                 if(!n||n.Fallen||n.Opposition)continue;
                 Site best=null;float cost=float.MaxValue;
                 foreach(var site in sites){
                     if(!site.available||site.label.Length!=1||Score(site.label).owner==1)continue;
-                    float d=Vector3.Distance(n.Position,site.marker)+site.assigned*61-(site.marker==n.raidGoal?70:0)-(Score(site.label).owner==-1?55:0);
+                    float d=ObjectiveCost(n,site,1);
                     if(d<cost){best=site;cost=d;}
                 }
                 n.raidGoal=best?.marker??MarkerFor(Home);

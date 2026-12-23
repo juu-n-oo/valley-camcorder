@@ -12,13 +12,22 @@ namespace ValleyCamcorder
         readonly bool cycle;
         readonly Transform stand;
         internal readonly RenderTexture image;
-        internal IndexPreview(ValleyBicycle bike){
-            cycle=bike;
+        internal IndexPreview(ValleyBicycle bike,ValleyPlayer owner=null,HouseKit vehicle=null){
+            cycle=bike||vehicle!=null;
             stand=new GameObject("INDEX stage").transform;
             stand.position=new Vector3(0,3200,0);
             root=new GameObject("Turntable").transform;
             root.SetParent(stand,false);
-            if(cycle){
+            if(vehicle!=null){
+                stand.position+=Vector3.right*(vehicle.scout>0?40:20);
+                var car=ValleyHouseArmor.Spawn(owner,stand.position,Vector3.forward,vehicle,null,true);
+                car.transform.SetParent(root,false);
+                car.transform.localPosition=Vector3.zero;
+                var key=new GameObject("Showroom softbox").AddComponent<Light>();
+                key.transform.SetParent(stand,false);
+                key.transform.localPosition=new(-2,3,3);
+                key.type=LightType.Point;key.range=8;key.intensity=12;key.cullingMask=1<<30;
+            }else if(cycle){
                 foreach(var f in bike.GetComponentsInChildren<MeshFilter>(true)){
                     var source=f.GetComponent<MeshRenderer>();
                     if(!source||!source.enabled||!f.sharedMesh)continue;
@@ -84,7 +93,12 @@ namespace ValleyCamcorder
             image.autoGenerateMips=true;
             image.filterMode=FilterMode.Trilinear;
             camera.targetTexture=image;
-            Turn(cycle?118:-10);
+            if(vehicle!=null){
+                camera.transform.localPosition=new(0,1.85f,4);
+                camera.transform.LookAt(stand.position+Vector3.up*.68f);
+                camera.orthographicSize=1.51f;
+                Turn(-54);
+            }else Turn(cycle?118:-10);
         }
         float yaw,pitch;
         internal Vector2 Angles=>new(yaw,pitch);

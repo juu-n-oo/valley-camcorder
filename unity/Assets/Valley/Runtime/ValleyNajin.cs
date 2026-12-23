@@ -604,6 +604,7 @@ namespace ValleyCamcorder
    var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
+   root.localScale=Vector3.one*(player.Car?Mathf.Lerp(1,player.Car.SizeFactor,seat):1);
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
    Vector3 CyclePoint(Vector3 q)=>root.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,q));
    var shift=ValleyGait.Flight(strideMix,false,true);

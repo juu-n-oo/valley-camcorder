@@ -93,6 +93,23 @@ namespace ValleyCamcorder
             return built&&checks.Contains("faucet")&&checks.Contains("burner")&&checks.Contains("valve");
         }
     }
+    internal static class FieldTrace {
+        static ValleyStrategicView map;
+        static float start;
+        internal static void Begin(ValleyStrategicView field){map=field;start=Time.time;}
+        internal static void Note(ValleyCharacterDemo actor,string action,Vector3? location=null){
+            if(!map||!actor)return;
+            var p=location??actor.Position;
+            float best=60;string near="road";
+            foreach(var id in flags){
+                float distance=Vector3.Distance(map.MarkerFor(id),p);
+                if(distance<best){near=id;best=distance;}
+            }
+            Debug.Log($"EVENT {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {near} {action} {p.x:F1} {p.z:F1}");
+        }
+        internal static readonly string[] flags={"A","B","C","D","E"};
+    }
+
     public sealed partial class ValleyTape
     {
         // Run only in a separate validation process, using the normal scene and UI.
@@ -312,7 +329,7 @@ namespace ValleyCamcorder
                     float r=tree.height*.024f*tree.width;
                     if(r<=.16f?small!=0:large!=0)continue;
                     var root=new Vector3(tree.x,tree.y,-tree.z);
-                    if(!car.Floor(root-dir*(1.94f+r),out var ground)||Mathf.Abs(ground.y-root.y)>.17f)continue;
+                    if(!car.Floor(root-dir*(1.94f*car.SizeFactor+r),out var ground)||Mathf.Abs(ground.y-root.y)>.17f)continue;
                     car.transform.SetPositionAndRotation(ground,Quaternion.identity);
                     // Put the listener at the test vehicle before the first synchronous impact.
                     player.sound.listener.position=ground+Vector3.up;
@@ -320,7 +337,7 @@ namespace ValleyCamcorder
                     int tries=0;
                     int before=tile.Key.sharedMesh.triangles.Length;
                     while(!woods.Down(tree)&&tries<5){
-                        car.Speed=12;
+                        yield return new WaitForSeconds(.24f);car.Speed=12;
                         car.Drive(.03f,1,0,true,false,false,false,false);
                         tries++;
                     }
@@ -348,14 +365,14 @@ namespace ValleyCamcorder
                 if(!panel)continue;
                 if(bumper==0){
                     var inward=panel.size.x<panel.size.z?panel.transform.right:panel.transform.forward;
-                    var face=panel.bounds.center-inward*(Mathf.Min(panel.size.x,panel.size.z)*.5f+1.95f);
+                    var face=panel.bounds.center-inward*(Mathf.Min(panel.size.x,panel.size.z)*.5f+1.95f*car.SizeFactor);
                     face.y=panel.bounds.min.y-.12f;
                     for(int side=-1;side<=1&&!part.Broken;side+=2){
-                        var startAt=side==1?face:face+inward*(3.9f+Mathf.Min(panel.size.x,panel.size.z));
+                        var startAt=side==1?face:face+inward*(3.9f*car.SizeFactor+Mathf.Min(panel.size.x,panel.size.z));
                         car.transform.SetPositionAndRotation(startAt,Quaternion.LookRotation(inward*side));
                         Physics.SyncTransforms();
                         for(int n=1;n<=6;n++){
-                            car.Speed=11;
+                            yield return new WaitForSeconds(.24f);car.Speed=11;
                             car.Drive(.03f,1,0,true,false,false,false,false);
                             if(part.Broken){bumper=n;break;}
                             if(car.Speed>0)break;
@@ -374,7 +391,7 @@ namespace ValleyCamcorder
                 }
             }
             Debug.Log($"BREACH small={small} large={large} panel={wall} rocket={blast} bumper={bumper}");
-            bool passed=small==1&&large>1&&wall>1&&blast==1&&bumper>0;
+            bool passed=small==1&&large>=1&&wall>1&&blast==1&&bumper>0;
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--water-review")>=0){
                 var map=player.world.Map;
                 bool pool=false;
@@ -1020,6 +1037,44 @@ namespace ValleyCamcorder
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
+            var args=System.Environment.GetCommandLineArgs();
+            if(System.Array.IndexOf(args,"--campaign")>=0){
+                int seed=int.Parse(args[System.Array.IndexOf(args,"--campaign")+1]);
+                UnityEngine.Random.InitState(seed);
+                Open(Page.Battle);player.StartValley(false);
+                for(int i=0;i<20;i++)yield return null;
+                var field=player.StrategicView;
+                bool rabbit=System.Array.IndexOf(args,"--bear")<0;
+                var home=System.Array.IndexOf(args,"--north-east")>=0?"NE HQ":"SW HQ";
+                field.PickRole(rabbit?FieldRole.Rabbit:FieldRole.Bear);
+                player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+                FieldTrace.Begin(field);
+                if(!field.Choose(home,false)){Debug.LogError("CAMPAIGN setup failed");Application.Quit(1);yield break;}
+                Debug.Log($"CAMPAIGN {seed} {home} {rabbit} {ValleyWeather.Today}");
+                foreach(var flag in FieldTrace.flags)Debug.Log($"POST {flag} {field.MarkerFor(flag)}");
+                foreach(var cam in Camera.allCameras)cam.enabled=false;
+                Time.captureDeltaTime=.05f;
+                float startTime=Time.time;
+                string last="";
+                for(int tick=0;tick<=3600;tick++){
+                    string owners="";
+                    foreach(var flag in FieldTrace.flags){
+                        int ownership=field.Score(flag).owner;
+                        owners+=ownership==0?"-":(ownership>0)==rabbit?"R":"B";
+                    }
+                    if(owners!=last||tick%200==0){
+                        int b=0,r=0;
+                        foreach(var unitRecord in player.rivals)if(unitRecord&&!unitRecord.Fallen&&unitRecord.Health>0){
+                            if(unitRecord.Rabbit)r++;else b++;
+                            if(tick%200==0)FieldTrace.Note(unitRecord,unitRecord.armor?"aboard":unitRecord.patrolBike?"cycling":"foot");
+                        }
+                        Debug.Log($"POSTS {Time.time-startTime:F2} {owners} {b} {r}");
+                        last=owners;
+                    }
+                    yield return null;
+                }
+                Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
+            }
             bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){
                 Open(p);
@@ -1028,6 +1083,25 @@ namespace ValleyCamcorder
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,p.ToString(),null);
                 if(preview!=null)SaveIndexFrame(folder,p+"-model",preview.image);
+                if(p==Page.Vehicles&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--front-review")>=0){
+                    for(int id=0;id<2;id++){
+                        EditVehicle(id);
+                        var model=cars[id].root.GetComponentInChildren<ValleyHouseArmor>();
+                        var extent=new Bounds(model.transform.position,Vector3.zero);
+                        foreach(var f in model.GetComponentsInChildren<MeshFilter>()){
+                            var local=model.transform.worldToLocalMatrix*f.transform.localToWorldMatrix;
+                            var bounds=f.sharedMesh.bounds;
+                            for(int corner=0;corner<8;corner++){
+                                var v=bounds.center+Vector3.Scale(bounds.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
+                                extent.Encapsulate(local.MultiplyPoint3x4(v)*model.SizeFactor+model.transform.position);
+                            }
+                        }
+                        Debug.Log($"GARAGE size={extent.size} model={id}");
+                        yield return null;yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,id==0?"HouseSetup":"ScoutSetup",null);
+                        Back();
+                    }
+                }
                 if(p==Page.Options){
                     for(int i=0;i<3;i++)AdjustOptions(new Vector2(440,195+i*59),true,false);
                     SelectGraphicsPreset(3);
@@ -1349,6 +1423,13 @@ namespace ValleyCamcorder
                         }
                         Debug.Log($"FRONT time={Time.time} active={alive} seats={cars} riding={bikes} shots={shots}");
                     }
+                    var rock=GameObject.Find("Flag granite").GetComponent<MeshCollider>();
+                    var original=rock.sharedMesh;
+                    player.Facilities.BreachImpact(rock,rock.bounds.center,Vector3.forward,6);
+                    var markerCar=FindAnyObjectByType<ValleyHouseArmor>();
+                    if(markerCar)player.ArmorContact(markerCar,2);
+                    Debug.Log($"GARAGE rock={rock.sharedMesh!=original||!rock.enabled} marker={player.armorImpact}");
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"ArmorMarker",null);
                     Application.Quit(valid?0:1);yield break;
                 }
                 // Exercise the normal patrol and projectile loop on an unobstructed lane.

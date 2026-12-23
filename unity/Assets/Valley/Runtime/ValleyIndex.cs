@@ -73,12 +73,46 @@ namespace ValleyCamcorder
             Caption(new Rect(263,r.y,47,47),(n+1).ToString("00"),24,tapeBlue,false);
             return Choice(r,value,selected,available,30);
         }
-        void ClosePreview(){preview?.Close();preview=null;}
+        readonly IndexPreview[] cars=new IndexPreview[2];
+        int editing=-1,paintChannel;
+        static HouseKit ModelKit(int i)=>i==0?ValleyStrategicView.houseProfile:ValleyStrategicView.scoutProfile;
+        void ClosePreview(){
+            preview?.Close();preview=null;editing=-1;
+            for(int i=0;i<2;i++){cars[i]?.Close();cars[i]=null;}
+        }
+        void EditVehicle(int id){
+            editing=id;paintChannel=0;
+            if(player.StrategicView)player.StrategicView.kit=ModelKit(id);
+        }
+        void VehicleEditor(){
+            var view=cars[editing];
+            var area=new Rect(20,86,514,510);
+            Cell(area,true);
+            GUI.DrawTexture(area,view.image,ScaleMode.ScaleToFit);
+            var e=Event.current;
+            if(area.Contains(e.mousePosition)&&e.type==EventType.MouseDrag){view.Turn(-e.delta.x*.65f,e.delta.y*.55f);e.Use();}
+            Caption(new Rect(20,598,514,37),editing==0?"HOUSE ARMOR":"SCOUT   /   4 SEATS",26,paper);
+            Caption(new Rect(20,650,670,44),"DRAG TO ROTATE   /   CHANGES APPLIED",20,paper);
+            var kit=ModelKit(editing);
+            GUILayout.BeginArea(new Rect(555,86,380,540),GUI.skin.box);
+            var before=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn);
+            var paint=kit.paint["Body"];
+            bool prev=GUI.changed;GUI.changed=false;
+            ValleyStrategicView.EquipmentOptions(kit,ref paintChannel);
+            if(GUI.changed||paint!=kit.paint["Body"]||before!=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn)){
+                var angles=view.Angles;view.Close();
+                cars[editing]=new IndexPreview(null,player,kit);
+                cars[editing].SetAngles(angles);
+            }
+            GUI.changed|=prev;
+            GUILayout.EndArea();
+        }
         void Open(Page target){
             if(page==Page.Options)SaveOptions();
             ClosePreview();
             lastClick=-1;
             page=target;
+            if(page==Page.Vehicles)for(int i=0;i<2;i++)cars[i]=new IndexPreview(null,player,ModelKit(i));
             if(page==Page.Player)preview=new IndexPreview(null);
             if(page==Page.Bicycle||page==Page.Vehicles){
                 if(!displayBike)displayBike=player.Showroom;
@@ -93,6 +127,7 @@ namespace ValleyCamcorder
         internal void OpenMapPause()=>Open(Page.Pause);
         bool MapPause=>player.StrategicView&&player.StrategicView.MapPaused;
         void Back(){
+            if(editing>=0){editing=-1;return;}
             if(MapPause&&page==Page.Pause){player.StrategicView.ToggleMapPause();return;}
             if(InDeploymentSetup){
                 InDeploymentSetup=false;
@@ -259,14 +294,21 @@ namespace ValleyCamcorder
             return match;
         }
         void Catalogue(){
+            if(editing>=0){VehicleEditor();return;}
             bool maps=page==Page.Maps;
             if(maps&&!mapImage)mapImage=Resources.Load<Texture2D>("ValleyTape/Hwayang");
             for(int i=0;i<6;i++){
                 var r=new Rect(18+i%3*314,80+i/3*274,296,258);
-                Cell(r,i==0);
+                Cell(r,i==0||!maps&&i<3);
                 Fill(new Rect(r.x+7,r.y+7,73,42),tapeBlue);
                 Fill(new Rect(r.x+86,r.y+7,203,42),tapeBlue);
                 Caption(new Rect(r.x+7,r.y+7,73,42),(i+1).ToString("00"),31,paper);
+                if(!maps&&i>0&&i<3){
+                    Caption(new Rect(r.x+86,r.y+7,203,42),i==1?"HOUSE ARMOR":"SCOUT",22,paper);
+                    GUI.DrawTexture(new Rect(r.x+8,r.y+56,280,194),cars[i-1].image,ScaleMode.ScaleToFit);
+                    if(Double(r)){EditVehicle(i-1);return;}
+                    continue;
+                }
                 if(i!=0)continue;
                 Caption(new Rect(r.x+86,r.y+7,203,42),maps?"HWAYANG VALLEY":"BICYCLE",23,paper);
                 Texture photo=maps?mapImage:preview?.image;

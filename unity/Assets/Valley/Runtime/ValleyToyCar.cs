@@ -193,6 +193,7 @@ namespace ValleyCamcorder
             bool through=false;
             float retention=.65f;
             var surface=SurfaceOf(hit,fixture);
+            if(!incoming&&!MatchOwner)player.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
             if(target)
             {
                 if(!incoming&&!target.Marked)

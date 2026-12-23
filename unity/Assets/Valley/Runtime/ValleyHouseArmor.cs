@@ -67,11 +67,18 @@ namespace ValleyCamcorder
   void Block(Vector3 center,Vector3 size,Transform parent=null){
    var b=(parent?parent:transform).gameObject.AddComponent<BoxCollider>();b.center=center;b.size=size;
   }
-  internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null){
+  internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null,bool display=false){
    if(meshes.Count==0)foreach(var f in Resources.Load<GameObject>("HouseArmor/HouseArmor").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
    var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
    car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
-   car.owner=player;car.npc=driver;car.Build(kit);
+   car.owner=player;car.npc=driver;
+   car.transform.localScale=Vector3.one*(kit.scout>0?.70f:.50f);
+   car.Build(kit);
+   if(display){
+    car.enabled=false;car.motor.Stop();
+    foreach(var c in car.GetComponentsInChildren<Collider>())c.enabled=false;
+    return car;
+   }
    if(car.Scout)car.Embark(car.places[0],driver);else if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
    return car;
   }

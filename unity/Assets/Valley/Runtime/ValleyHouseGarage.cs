@@ -4,7 +4,9 @@ namespace ValleyCamcorder
  public sealed partial class ValleyStrategicView
  {
   internal bool houseSelected;
-  internal readonly HouseKit kit=new();
+  internal static readonly HouseKit houseProfile=new(),scoutProfile=new();
+  static ValleyStrategicView(){houseProfile.Preset(1);scoutProfile.ScoutSet(3);}
+  internal HouseKit kit=houseProfile;
   int channel;
   Vector2 garageScroll;
   static readonly string[] channels={"Body","Wall","Door","Tire","Rim","Roof","Frame"};
@@ -19,8 +21,8 @@ namespace ValleyCamcorder
    bool right=!Solo&&strategic.WorldToScreenPoint(selected.marker).x<Screen.width*.5f;
    var area=new Rect(right?Screen.width-w-14:14,Screen.height-h-79,w,h);
    if(!houseSelected){
-    if(GUI.Button(new Rect(area.x,area.yMax-82,w,38),"SCOUT   /   4 SEATS")){ChooseHouse();kit.ScoutSet(2);}
-    if(GUI.Button(new Rect(area.x,area.yMax-38,w,38),"HOUSE ARMOR   +")){ChooseHouse();if(kit.scout!=0)kit.Preset(1);}
+    if(GUI.Button(new Rect(area.x,area.yMax-82,w,38),"SCOUT   /   4 SEATS")){kit=scoutProfile;ChooseHouse();}
+    if(GUI.Button(new Rect(area.x,area.yMax-38,w,38),"HOUSE ARMOR   +")){kit=houseProfile;ChooseHouse();}
     return;
    }
    GUI.color=new Color(.027f,.05f,.126f,.95f);
@@ -29,9 +31,13 @@ namespace ValleyCamcorder
    garageScroll=GUILayout.BeginScrollView(garageScroll);
    if(GUILayout.Button(kit.scout!=0?"SCOUT    /    BACK TO FOOT":"HOUSE ARMOR    /    BACK TO FOOT"))houseSelected=false;
    GUILayout.BeginHorizontal();
-   if(GUILayout.Toggle(kit.scout==0,"HOUSE ARMOR",GUI.skin.button)&&kit.scout!=0)kit.Preset(1);
-   if(GUILayout.Toggle(kit.scout!=0,"SCOUT",GUI.skin.button)&&kit.scout==0)kit.ScoutSet(2);
+   if(GUILayout.Toggle(kit.scout==0,"HOUSE ARMOR",GUI.skin.button)&&kit.scout!=0)kit=houseProfile;
+   if(GUILayout.Toggle(kit.scout!=0,"SCOUT",GUI.skin.button)&&kit.scout==0)kit=scoutProfile;
    GUILayout.EndHorizontal();
+   EquipmentOptions(kit,ref channel);
+   GUILayout.EndScrollView();GUILayout.EndArea();
+  }
+  internal static void EquipmentOptions(HouseKit kit,ref int channel){
    GUILayout.Label("MATCHING SET");
    GUILayout.BeginHorizontal();
    if(kit.scout>0){
@@ -67,7 +73,6 @@ namespace ValleyCamcorder
    }
    kit.paint[key]=c;
    GUILayout.Label("HOLD X TO REPAIR   /   E TO EXIT");
-   GUILayout.EndScrollView();GUILayout.EndArea();
   }
  }
  public sealed partial class ValleyPlayer
@@ -79,7 +84,7 @@ namespace ValleyCamcorder
    Car=car;Equipment.StowImmediately();SetDrawn(false,false);bareHands=false;
    originalFov=view.fieldOfView;eyeLocal=view.transform.localPosition;
    originalHeight=body.height;originalCenter=body.center;originalRadius=body.radius;
-   body.enabled=false;body.radius=.205f;body.height=.87f;body.center=Vector3.up*.793f;
+   body.enabled=false;body.radius=.205f*car.SizeFactor;body.height=.87f*car.SizeFactor;body.center=Vector3.up*(.793f*car.SizeFactor);
    Equipment.PresentationRoot.gameObject.SetActive(false);
    if(!car.Scout)car.StartRide(true);
   }
@@ -126,7 +131,7 @@ namespace ValleyCamcorder
    patrolEagle?.Hide();if(!car.Scout)car.StartRide(false);
   }
   internal void LeaveHouse(ValleyHouseArmor car){
-   armor=null;patrolCollider.height=2.04f;patrolCollider.center=Vector3.up*1.02f;
+   body.localScale=Vector3.one*.76f;armor=null;patrolCollider.height=2.04f;patrolCollider.center=Vector3.up*1.02f;
    if(Fallen)return;
    body.position=car.Outside;patrolCollider.enabled=true;BeginRegrip();
   }
@@ -135,10 +140,10 @@ namespace ValleyCamcorder
    var car=armor;car.Patrol(dt,this);if(!armor)return;
    body.SetPositionAndRotation(car.Rider,car.Facing);
    patrolCollider.height=.88f;patrolCollider.center=Vector3.up*.819f;patrolCollider.enabled=car.Ready;
-   float sit=car.Sit;
-   joints[1].position=Vector3.Lerp(joints[1].position,body.position+body.up*.49f,sit);
+   float sit=car.Sit;body.localScale=Vector3.one*Mathf.Lerp(.76f,car.SizeFactor,sit);
+   joints[1].position=Vector3.Lerp(joints[1].position,body.position+body.up*(.49f*car.SizeFactor),sit);
    joints[2].rotation=Quaternion.AngleAxis(24*sit,body.right)*joints[2].rotation;
-   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.78f)*sit;
+   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.78f)*sit*car.SizeFactor;
    for(int i=0;i<2;i++){
     int leg=9+i*6,sign=i*2-1;
     ReachMatch(leg,Vector3.Lerp(joints[leg+2].position,body.TransformPoint(sign*.123f,.31f,.421f),sit),body.forward+body.up);

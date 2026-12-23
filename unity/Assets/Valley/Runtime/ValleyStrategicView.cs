@@ -67,6 +67,7 @@ namespace ValleyCamcorder
     public sealed partial class ValleyStrategicView : MonoBehaviour
     {
         [Min(.1f)] public float captureRadius=8, captureSeconds=15;
+        internal float ControlRadius=>player&&player.Teams?captureRadius*1.5f:captureRadius;
         internal sealed class Occupation
         {
             public float balance;
@@ -94,7 +95,7 @@ namespace ValleyCamcorder
             if(alive)participants[actor]=hostile;
             else participants.Remove(actor);
         }
-        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[24];
+        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[32];
         float nextOrders;
         internal bool Retaking {get;private set;}
         internal bool Secured {get;private set;}
@@ -154,9 +155,8 @@ namespace ValleyCamcorder
                 float cost=float.PositiveInfinity;
                 foreach(var site in sites){
                     if(!site.available||site.label.Length!=1||Score(site.label).owner==-1)continue;
-                    float distance=Vector3.Distance(n.Position,site.marker);
-                    float rank=distance+site.assigned*61-(n.raidGoal==site.marker?90:0);
-                    if(surge>0&&site.counterUntil>Time.time)rank-=50000;
+                    float rank=ObjectiveCost(n,site,-1);
+                    if(surge>0&&site.counterUntil>Time.time&&site.assigned<3)rank-=85;
                     if(rank>=cost)continue;
                     best=site;cost=rank;
                 }
@@ -211,7 +211,7 @@ namespace ValleyCamcorder
         {
             if(!RunningSession||player.Paused&&!StagingBattle)return;
             announcement=Mathf.Max(0,announcement-dt);
-            float radius2=captureRadius*captureRadius;
+            float radius2=ControlRadius*ControlRadius;
             foreach(var site in sites)
             {
                 if(!site.available||site.label.Length!=1)continue;
@@ -233,7 +233,7 @@ namespace ValleyCamcorder
                 if(friendly&&hostile&&Mathf.Abs(homeCount-awayCount)>=2){
                     friendly=homeCount>awayCount;hostile=!friendly;
                 }
-                var changed=Score(site.label).Step(friendly,hostile,dt*(fast?1.6f:1)*Mathf.Min(2,1+.28f*Mathf.Max(0,homeCount+awayCount-1))/Mathf.Max(.1f,captureSeconds));
+                var changed=Score(site.label).Step(friendly,hostile,dt*(fast?1.6f:1)*Mathf.Min(2,1+.28f*Mathf.Max(0,homeCount+awayCount-1))/Mathf.Max(.1f,captureSeconds*(player.Teams?.67f:1f)));
                 if(Secured&&Score(site.label).owner!=-1)nextOrders=0;
                 if(!changed)continue;
                 site.counterUntil=hostile?0:Time.time+90;
@@ -564,11 +564,12 @@ namespace ValleyCamcorder
             if(!CanSpawn(selected.label)){selected=null;cycleSelected=false;PlaceOverview();Enter(Stage.Selecting);return;}
             if(OutOfStock){PlaceOverview();Enter(Stage.Selecting);return;}
             // NPC traffic may occupy the chosen bay during the aerial approach.
-            if(houseSelected&&!ValleyHouseArmor.Room(launch,heading)&&!Runway()){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
+            if((houseSelected||cycleSelected)&&(!player.FreeDeparture(launch,heading,false)||
+                houseSelected&&!ValleyHouseArmor.Room(launch,heading))&&!Runway()){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
             player.StageCombat(false);
-            var point=houseSelected?launch+Quaternion.LookRotation(heading)*new Vector3(-1.76f,0,kit.scout>0?.144f:-.55f):cycleSelected?launch:selected.ground;
+            var point=houseSelected||cycleSelected?launch:selected.ground;
             float yaw=eyeRotation.eulerAngles.y;
             if(Solo&&contactSite!=null)yaw=Quaternion.LookRotation((contactSpawns[0]+contactSpawns[1])*.5f-point).eulerAngles.y;
             if(player.Health<=0)player.RespawnAt(point,yaw,0);
@@ -577,9 +578,16 @@ namespace ValleyCamcorder
             player.Mobilize();
             player.CombatBoundary.Reset();
             if(houseSelected){
-                if(Solo)ValleyHouseArmor.Spawn(player,launch,heading,kit);
-                else player.IssueCombat(selected.label,launch,heading,kit);
+                var vehicle=Solo?ValleyHouseArmor.Spawn(player,launch,heading,kit):player.IssueCombat(selected.label,launch,heading,kit);
                 houseSelected=false;
+                if(vehicle){
+                    from=strategic.transform.position;fromRotation=strategic.transform.rotation;
+                    vehicle.RollingStart();
+                    player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+                    Enter(Stage.Riding);
+                    player.PlayTape(fullscreen);
+                    return;
+                }
             }
             if(bike){
                 from=strategic.transform.position;fromRotation=strategic.transform.rotation;
@@ -618,6 +626,9 @@ namespace ValleyCamcorder
             foreach(var site in sites)if(site.available&&site.label.Length==1){sum+=site.marker;count++;}
             return Vector3.ProjectOnPlane((count>0?sum/count:overview)-at,Vector3.up).normalized;
         }
+        internal bool LaunchReserved=>stage is Stage.Countdown or Stage.Aligning or Stage.Descending && (cycleSelected||houseSelected);
+        internal Vector3 LaunchPoint=>launch;
+        internal Vector3 LaunchAxis=>heading;
         bool Runway(){
             var toward=Frontline(selected.ground);
             int longest=0;
@@ -628,13 +639,13 @@ namespace ValleyCamcorder
                 var dir=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*10,Vector3.up)*toward;
                 var offset=Vector3.Cross(Vector3.up,dir)*((lane+1)/2)*(lane%2==0?2:-2);
                 if(!FindGround(selected.ground+dir*5+offset,true,out var start))continue;
-                if(houseSelected&&!ValleyHouseArmor.Room(start,dir))continue;
+                if(!player.FreeDeparture(start,dir,false)||houseSelected&&!ValleyHouseArmor.Room(start,dir))continue;
                 var last=start;
                 for(int j=1;j<=runwayLength;j++){
                     var probe=start+dir*j;
                     if(!layout.Contains(probe)||!FindGround(probe,true,out var point)||
-                       Mathf.Abs(last.y-point.y)>.46f||
-                       Physics.CapsuleCast(last+Vector3.up*.76f,last+Vector3.up*1.55f,.55f,
+                       Mathf.Abs(last.y-point.y)>(houseSelected?.24f:.46f)||
+                       Physics.CapsuleCast(last+Vector3.up*.76f,last+Vector3.up*1.55f,houseSelected?.72f:.55f,
                            (point-last).normalized,Vector3.Distance(point,last),
                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))break;
                     last=point;
@@ -644,13 +655,21 @@ namespace ValleyCamcorder
                 }
             }
             if(longest>=9)return true;
-            // Cars board at rest. Check adjacent parking bays when the outbound lanes are busy.
+            // Check adjacent departure lanes if the centre is occupied.
             if(houseSelected){
                 for(int radius=4;radius<=16;radius+=3)
                 for(int i=0;i<24;i++){
                     var probe=selected.ground+Quaternion.Euler(0,15*i,0)*toward*radius;
                     if(!layout.Contains(probe)||!FindGround(probe,true,out var bay))continue;
-                    if(!ValleyHouseArmor.Room(bay,toward)||!ValleyHouseArmor.Room(bay+toward*2,toward))continue;
+                    if(!player.FreeDeparture(bay,toward,false)||!ValleyHouseArmor.Room(bay,toward))continue;
+                    bool open=true;
+                    var previous=bay;
+                    for(int k=1;k<=8;k++){
+                        if(!FindGround(bay+toward*k,true,out var road)||Mathf.Abs(road.y-previous.y)>.24f||
+                           Physics.CheckBox(road+Vector3.up*.85f,new Vector3(.69f,.57f,.6f),Quaternion.LookRotation(toward),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){open=false;break;}
+                        previous=road;
+                    }
+                    if(!open)continue;
                     launch=bay;heading=toward;return true;
                 }
             }
@@ -668,6 +687,7 @@ namespace ValleyCamcorder
 
         void Chase(float dt){
             if(player.Bicycle)player.RollOut(dt);
+            else if(player.Car)player.Car.RollForward(Mathf.Min(.05f,dt));
             var fp=player.view.transform;
             var target=player.transform.position+Vector3.up*1.13f;
             var chase=target-heading*3.8f+Vector3.up*.8f+Vector3.Cross(Vector3.up,heading)*.85f;
@@ -675,8 +695,9 @@ namespace ValleyCamcorder
             strategic.transform.SetPositionAndRotation(
                 Vector3.Lerp(Vector3.Lerp(from,chase,rise),fp.position,blend),
                 Quaternion.Slerp(Quaternion.Slerp(fromRotation,Quaternion.LookRotation(target-chase),rise),fp.rotation,blend));
-            if(blend>.73f||!player.Bicycle)player.GetComponent<ValleyYunmi>().ThirdPerson=false;
-            if(blend<1&&player.Bicycle)return;
+            if(!player.Car&&(blend>.73f||!player.Bicycle))player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            if(blend<1&&(player.Bicycle||player.Car))return;
+            if(player.Car)Debug.Log($"ROLLOUT scout={player.Car.Scout} speed={player.Car.Speed} advance={Vector3.Dot(player.Car.transform.position-launch,heading)} alignment={Vector3.Dot(heading,Frontline(launch))}");
             strategic.enabled=false;
             RestoreListenerAndFog();
             player.view.enabled=true;
@@ -832,7 +853,7 @@ namespace ValleyCamcorder
                 var anchor=site.marker;
                 if(play){
                     float range=Vector3.Distance(player.transform.position,anchor);
-                    if(site.available&&site.label.Length==1&&!player.InRange&&range<=captureRadius){
+                    if(site.available&&site.label.Length==1&&!player.InRange&&range<=ControlRadius){
                         nearby=site;
                         continue;
                     }

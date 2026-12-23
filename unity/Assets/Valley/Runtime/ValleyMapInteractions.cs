@@ -404,13 +404,190 @@ namespace ValleyCamcorder
             return true;
         }
 
+        // Static scenery is batched separately from its physics proxies. Clip only
+        // the impact volume and keep the rest of each tile and its vertex colours.
+        struct CutVertex {
+            public Vector3 p,n;
+            public Vector2 uv;
+            public Color color;
+            public static CutVertex Mix(CutVertex a,CutVertex b,float t)=>new(){
+                p=Vector3.Lerp(a.p,b.p,t),n=Vector3.Lerp(a.n,b.n,t).normalized,
+                uv=Vector2.Lerp(a.uv,b.uv,t),color=Color.Lerp(a.color,b.color,t)};
+        }
+        readonly HashSet<Mesh> damagedTiles=new();
+        MeshFilter[] scenery;
+        Mesh CutMesh(Mesh source,Transform node,Bounds hole){
+            if(!source||!source.isReadable||source.subMeshCount!=1)return null;
+            var positions=source.vertices;var normals=source.normals;var colors=source.colors32;var uv=source.uv;
+            var indices=source.triangles;
+            var points=new List<Vector3>(positions.Length);
+            var ns=new List<Vector3>();var cs=new List<Color32>();var tex=new List<Vector2>();var faces=new List<int>();
+            var matrix=node.localToWorldMatrix;
+            CutVertex Read(int i)=>new(){p=matrix.MultiplyPoint3x4(positions[i]),n=i<normals.Length?normals[i]:Vector3.up,
+                color=i<colors.Length?colors[i]:Color.white,uv=i<uv.Length?uv[i]:default};
+            var inverse=node.worldToLocalMatrix;
+            void Add(CutVertex v){
+                points.Add(inverse.MultiplyPoint3x4(v.p));ns.Add(v.n);cs.Add(v.color);tex.Add(v.uv);
+            }
+            void Emit(List<CutVertex> poly){
+                if(poly.Count<3)return;
+                int start=points.Count;
+                foreach(var v in poly)Add(v);
+                for(int j=2;j<poly.Count;j++){faces.Add(start);faces.Add(start+j-1);faces.Add(start+j);}
+            }
+            var part=new List<CutVertex>(12);var inside=new List<CutVertex>(12);var outside=new List<CutVertex>(12);
+            bool changed=false;
+            var min=hole.min;var max=hole.max;
+            var reuse=new int[positions.Length];
+            for(int i=0;i<indices.Length;i+=3){
+                var a=Read(indices[i]);var b=Read(indices[i+1]);var c=Read(indices[i+2]);
+                var bounds=new Bounds(a.p,Vector3.zero);bounds.Encapsulate(b.p);bounds.Encapsulate(c.p);
+                if(!bounds.Intersects(hole)){
+                    for(int j=0;j<3;j++){
+                        int id=indices[i+j];
+                        if(reuse[id]==0){Add(j==0?a:j==1?b:c);reuse[id]=points.Count;}
+                        faces.Add(reuse[id]-1);
+                    }
+                    continue;
+                }
+                part.Clear();part.Add(a);part.Add(b);part.Add(c);
+                for(int side=0;side<6&&part.Count>0;side++){
+                    inside.Clear();outside.Clear();
+                    int axis=side/2;
+                    float Distance(Vector3 p)=>side%2==0?p[axis]-min[axis]:max[axis]-p[axis];
+                    var last=part[^1];float prev=Distance(last.p);
+                    foreach(var v in part){
+                        float d=Distance(v.p);
+                        if((prev<0)!=(d<0)){
+                            var intersection=CutVertex.Mix(last,v,prev/(prev-d));
+                            inside.Add(intersection);outside.Add(intersection);
+                        }
+                        (d>=0?inside:outside).Add(v);last=v;prev=d;
+                    }
+                    Emit(outside);(part,inside)=(inside,part);
+                }
+                changed|=part.Count>=3;
+            }
+            if(!changed)return null;
+            var result=new Mesh{name="Breached tile",indexFormat=IndexFormat.UInt32};
+            result.SetVertices(points);result.SetNormals(ns);result.SetColors(cs);result.SetUVs(0,tex);result.SetTriangles(faces,0);
+            damagedTiles.Add(result);
+            return result;
+        }
+        static bool SceneryContact(Collider c){
+            if(!c||!c.TryGetComponent<ValleySurface>(out var surface)||surface.stair||c.GetComponentInParent<ValleyFixture>())return false;
+            if(c is MeshCollider)return surface.bank=="outdoorStone";
+            return c is BoxCollider box&&box.size.y>.36f&&surface.bank is ("indoorStone" or "indoorWood" or "outdoorStone" or "outdoorWood");
+        }
+        void OpenScenery(Collider c,Vector3 at,Vector3 dir){
+            bool stone=c is MeshCollider;
+            var hole=new Bounds(at+Vector3.up*.23f,stone?new Vector3(1.68f,1.91f,1.68f):new Vector3(2.6f,2.67f,2.6f));
+            var direct=c.GetComponent<MeshFilter>();
+            if(c is MeshCollider solid){
+                var old=solid.sharedMesh;
+                var cut=CutMesh(old,c.transform,hole);
+                if(!cut)return;
+                if(cut.vertexCount==0)solid.enabled=false;else solid.sharedMesh=cut;
+                if(direct&&direct.sharedMesh==old)direct.sharedMesh=cut;
+                if(damagedTiles.Remove(old))Destroy(old);
+            }else if(c is BoxCollider box){
+                int axis=box.size.x>box.size.z?0:2;
+                var local=box.transform.InverseTransformPoint(at)-box.center;
+                float half=box.size[axis]*.5f;
+                var center=box.center;var size=box.size;
+                float gap=1.27f/Mathf.Max(.05f,box.transform.lossyScale[axis]);
+                // Split long fence and wall runs. Preserve the lintel above the opening.
+                void Piece(float start,float end,float bottom,float top){
+                    if(end-start<.04f||top-bottom<.04f)return;
+                    var piece=box.gameObject.AddComponent<BoxCollider>();
+                    var pivot=center;var extent=size;
+                    extent[axis]=end-start;pivot[axis]+=(start+end)*.5f;
+                    extent.y=top-bottom;pivot.y+=(bottom+top)*.5f;
+                    piece.size=extent;piece.center=pivot;
+                }
+                float lo=Mathf.Clamp(local[axis]-gap,-half,half),hi=Mathf.Clamp(local[axis]+gap,-half,half);
+                float top=size.y*.5f;
+                Piece(-half,lo,-top,top);Piece(hi,half,-top,top);
+                Piece(lo,hi,local.y+1.565f,top);Piece(lo,hi,-top,local.y-1.105f);
+                box.enabled=false;
+            }
+            if(!direct){
+                scenery??=player.world.GetComponentsInChildren<MeshFilter>(true).Where(f=>
+                    f.name is "Granite" or "Wood" or "Wall finish" or "Finished metal" or "Brick" or "Glazing" or "Walnut" or "Ceramic" or "Solid"
+                    &&!f.GetComponentInParent<ValleyFixture>()).ToArray();
+                foreach(var f in scenery){
+                    if(!f||!f.TryGetComponent<Renderer>(out var renderer)||!renderer.bounds.Intersects(hole))continue;
+                    var old=f.sharedMesh;var cut=CutMesh(old,f.transform,hole);
+                    if(!cut)continue;
+                    f.sharedMesh=cut;
+                    if(damagedTiles.Remove(old))Destroy(old);
+                }
+            }
+            var dust=Particles(at,"Impact debris",tint,false,.58f,1.2f,.05f,.31f,1,4,1,new Color(.62f,.54f,.43f,.92f));
+            dust.Emit(32);
+            if(!stone&&c is BoxCollider support&&support.size.y>1.45f)SupportLost(at,dir);
+        }
+        readonly List<Vector3> lostSupports=new();
+        void SupportLost(Vector3 at,Vector3 dir){
+            int count=1;
+            foreach(var other in lostSupports){
+                if((at-other).sqrMagnitude<1.44f)return;
+                if((at-other).sqrMagnitude<64)count++;
+            }
+            lostSupports.Add(at);
+            if(count>=2)StartCoroutine(CaveIn(at,dir,Mathf.Min(8,2.8f+count*1.2f)));
+        }
+        IEnumerator CaveIn(Vector3 at,Vector3 dir,float radius){
+            var affected=new List<ValleyFixture>();
+            foreach(var item in all){
+                if(!item||item.Broken||!item.gameObject.activeInHierarchy||item.IsCarried)continue;
+                var delta=item.transform.position-at;
+                if(delta.y< -1.35f||delta.y>7||delta.x*delta.x+delta.z*delta.z>radius*radius)continue;
+                if(item.kind is "wallPanel" or "woodFloor" or "woodStair" or "door" or "detail" or "glass" or "table" or "chair" or "desk" or "rack" or "fridge")affected.Add(item);
+            }
+            affected.Sort((a,b)=>a.transform.position.y.CompareTo(b.transform.position.y));
+            int n=0;
+            foreach(var item in affected){
+                if(!item||item.Broken||!item.gameObject.activeInHierarchy)continue;
+                if(n++%4==0)yield return new WaitForSeconds(.11f);
+                if(!item||item.Broken)continue;
+                if(item.portable){item.Toss(dir+Vector3.down*1.5f);continue;}
+                if(item.kind is "table" or "chair" or "desk" or "rack" or "fridge"){
+                    BreakFurniture(item,item.transform.position,dir+Vector3.down);
+                    continue;
+                }
+                if(item.kind=="glass"){item.Break(item.transform.position,true,n<12);continue;}
+                if(item.kind=="woodFloor"){
+                    SpillFloorContents(item);
+                    if(n<=14)foreach(var f in item.GetComponentsInChildren<MeshFilter>()){
+                        if(f.GetComponentInParent<ValleyFixture>()!=item||!f.sharedMesh||f.sharedMesh.bounds.size.magnitude>8)continue;
+                        Fragment(f.sharedMesh,f.GetComponent<MeshRenderer>().sharedMaterial,f.transform.position,
+                            f.transform.rotation,f.transform.lossyScale,dir*.38f+Vector3.down*2.3f);
+                        break;
+                    }
+                }
+                if(n<18)TossTimberFragments(item);
+                Collapse(item,at-dir,7,n<24);
+            }
+            if(n>0)Debug.Log($"FRONT collapse pieces={n}");
+        }
+
         static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "woodFloor" or "woodStair");
         internal static bool Breachable(Collider c,ValleyWorld world)=>
-            c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
+            world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
 
         internal void BreachImpact(Collider c,Vector3 at,Vector3 dir,float energy,float splash=0)
         {
-            if(!c||energy<=0)return;
+            if(!c||!c.enabled||energy<=0)return;
+            if(player.world.GroveTree(c,out var added)){
+                if(!forest)forest=FindAnyObjectByType<ValleyForest>();
+                if(forest&&Fracture(added,energy,1.15f,at,dir,"wood"))forest.Fell(added,dir,audio);
+                return;
+            }
+            if(SceneryContact(c)){
+                if(Fracture(c,energy,c is MeshCollider?3.4f:1.9f,at,dir,"rock"))OpenScenery(c,at,dir);
+                return;
+            }
             if(c is MeshCollider tile&&player.world.timberTiles.TryGetValue(tile,out var entries)){
                 if(!forest)forest=FindAnyObjectByType<ValleyForest>();
                 if(!forest)return;
@@ -442,6 +619,7 @@ namespace ValleyCamcorder
             if(!Fracture(item,energy,resistance,at,dir,panel?"rock":"wood"))return;
             if(item.kind is "woodStair" or "woodFloor")TossTimberFragments(item);
             Collapse(item,at-dir,6);
+            if(panel)SupportLost(at,dir);
         }
 
         internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null)
@@ -470,7 +648,8 @@ namespace ValleyCamcorder
                 var falloff=Falloff(point);
                 var direction=(point-at+Vector3.up*.30f).normalized;
                 var fixture=contact.GetComponentInParent<ValleyFixture>();
-                if(contact is MeshCollider wood&&player.world.timberTiles.ContainsKey(wood))
+                if(SceneryContact(contact)&&falloff>0)BreachImpact(contact,point,direction,damage*falloff/13f);
+                if(player.world.GroveTree(contact,out _)||contact is MeshCollider wood&&player.world.timberTiles.ContainsKey(wood))
                     BreachImpact(contact,at,direction,damage/17f,radius);
                 if(fixture&&broken.Add(fixture)&&!fixture.Broken)
                 {

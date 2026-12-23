@@ -3,6 +3,18 @@ namespace ValleyCamcorder
 {
  internal sealed partial class ValleyHouseArmor
  {
+  internal float SizeFactor=>transform.localScale.x;
+  internal Vector3 HullTarget=>transform.TransformPoint(0,1.03f,0);
+  internal void RollingStart(){
+   if(Scout){localSeat.enter=localSeat.transfer=1;localSeat.door.localRotation=Quaternion.identity;}
+   Board=1;Speed=3.4f;RollForward(0);
+  }
+  internal void RollForward(float dt){
+   Drive(dt,3.4f/(Scout?17:tracks?6:10),0,false,false,false,false,false);
+   if(!owner.Car)return;
+   owner.transform.SetPositionAndRotation(Scout?PositionInCar(localSeat):Rider,transform.rotation);
+   CameraPose(true);
+  }
   internal bool Human;
   internal bool ReviewDrive;
   internal Vector3 Outside;
@@ -51,15 +63,37 @@ namespace ValleyCamcorder
   }
   internal bool ExitClear(ValleyPlayer boarding=null){
    if(Flooded){Outside=SwimExit(Entry);return true;}
-   if(!Floor(Entry,out var p)||Mathf.Abs(p.y-Entry.y)>.48f)return false;
-   foreach(var c in Physics.OverlapBox(p+Vector3.up*1.09f,new(.58f,.94f,.63f),transform.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))if(!Self(c)&&(!boarding||c.GetComponentInParent<ValleyPlayer>()!=boarding))return false;
-   Outside=p;return true;
+   return DoorLanding(Entry,-1,boarding?boarding.transform:null,out Outside);
+  }
+  bool DoorLanding(Vector3 entry,int side,Transform actor,out Vector3 landing){
+   landing=entry;
+   for(int i=0;i<9;i++){
+    var step=entry+transform.right*(side*(i/3)*.35f)+transform.forward*((i%3==0?0:i%3==1?1:-1)*.53f);
+    if(!Floor(step,out var p)||Mathf.Abs(p.y-entry.y)>.48f||owner.world.Map.RiverAbove(p+Vector3.up*.5f))continue;
+    bool blocked=false;
+    int count=Physics.OverlapCapsuleNonAlloc(p+Vector3.up*.31f,p+Vector3.up*1.34f,.29f,solids,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    for(int j=0;j<count;j++)if(!Self(solids[j])&&(!actor||!solids[j].transform.IsChildOf(actor))){blocked=true;break;}
+    if(blocked)continue;
+    var start=entry-transform.right*(side*.37f)+Vector3.up*.82f;
+    var d=p+Vector3.up*.82f-start;
+    int n=Physics.SphereCastNonAlloc(start,.19f,d.normalized,samples,d.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    for(int j=0;j<n;j++)if(!Self(samples[j].collider)&&(!actor||!samples[j].transform.IsChildOf(actor))){blocked=true;break;}
+    if(!blocked){landing=p;return true;}
+   }
+   return false;
+  }
+  float ramAgain;
+  void Ram(Collider obstacle,Vector3 point,Vector3 dir,float throttle){
+   if(Mathf.Abs(throttle)<.05f||Time.time<ramAgain||!ValleyMapInteractions.Breachable(obstacle,owner.world))return;
+   ramAgain=Time.time+.22f;
+   float force=(tracks?1.6f:Scout?.94f:1.25f)+Mathf.Abs(Speed)*.28f;
+   owner.Facilities.BreachImpact(obstacle,point,dir,force);
   }
   internal void StartRide(bool human){
    Human=human;Board=0;Leaving=false;ExitClear();Cue("Slam");lastHealth=human?owner.Health:npc.Health;
   }
   float parkUntil=float.PositiveInfinity;
-  float lastHit=-20,repair,stuck,reverseUntil,steerAvoid,signalTimer;
+  float lastFlank=-5,lastHit=-20,repair,stuck,reverseUntil,steerAvoid,signalTimer;
   int lastHealth;
   internal bool Repairing;
   internal void Drive(float dt,float throttle,float steer,bool boost,bool fix,bool fire,bool hold,bool exit,bool serviceBrake=false){
@@ -81,7 +115,7 @@ namespace ValleyCamcorder
    }
    if(Flooded){Animate(dt,true);return;}
    Repairing=fix&&Hull<100&&Time.time-lastHit>1.8f;
-   if(Repairing){repair+=dt;if(repair>.6f){Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();}throttle=0;}
+   if(Repairing){repair+=dt;if(repair>.6f){if(repair-dt<=.6f)FieldTrace.Note(Scout?places[0].actor:npc,"repair");Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();}throttle=0;}
    else repair=0;
    float max=Scout?Mathf.Lerp(17,8,rough):tracks?6:10;
    if(Hull<=25){max=0;Speed=0;}else if(Hull<=45)max*=.36f;
@@ -92,23 +126,24 @@ namespace ValleyCamcorder
    var at=transform.position+q*Vector3.forward*(Speed*dt);
    float step=tracks?.69f:.235f;
    bool autoDriver=Scout?places[0].actor!=null:npc!=null;
+   float scale=SizeFactor;
    bool ok=true;float y=0;Vector3 normal=Vector3.zero;
    for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
-    var probe=at+q*new Vector3(a*.806f,0,b*1.38f);
+    var probe=at+q*new Vector3(a*.806f,0,b*1.38f)*scale;
     if(!Floor(probe,out var p)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=false;continue;}
     if(autoDriver&&owner.world.Map.RiverAbove(p+Vector3.up*.55f))ok=false;
-    y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f);
+    y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f)/scale;
    }
    if(Scout){
     rough=Mathf.MoveTowards(rough,Mathf.Clamp01(normal.magnitude*3+Mathf.Abs(at.y-y)*4),dt*4);
     q*=Quaternion.Euler(0,rough*Speed*dt*1.8f*Mathf.Sin(spin*1.63f),0);
    }
    // Sweep the leading bumper before floor probes so a stair or raised sill can take a hit.
-   if(Mathf.Abs(Speed)>=4){
+   if(Mathf.Abs(Speed)>.01f){
     var dir=q*Vector3.forward*Mathf.Sign(Speed);
-    float clearance=Mathf.Max(.34f,step+.13f);
-    var center=transform.position+q*Vector3.up*((2.18f+clearance)*.5f)+dir*1.24f;
-    int hits=Physics.BoxCastNonAlloc(center,new(.925f,(2.18f-clearance)*.5f,.06f),dir,samples,q,.55f+Mathf.Abs(Speed)*dt,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    float clearance=.32f;
+    var center=transform.position+q*Vector3.up*((2.18f+clearance)*.5f*scale)+dir*(1.24f*scale);
+    int hits=Physics.BoxCastNonAlloc(center,new Vector3(.925f,(2.18f-clearance)*.5f,.06f)*scale,dir,samples,q,.55f*scale+Mathf.Abs(Speed)*dt,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     RaycastHit first=default;
     for(int i=0;i<hits;i++){
      var h=samples[i];
@@ -116,17 +151,26 @@ namespace ValleyCamcorder
      if(!first.collider||h.distance<first.distance)first=h;
     }
     if(first.collider&&ValleyMapInteractions.Breachable(first.collider,owner.world)){
-     float force=Mathf.Clamp(Mathf.Abs(Speed)*(Scout?.081f:tracks?.172f:.114f),.35f,1.55f);
-     owner.Facilities.BreachImpact(first.collider,first.point,dir,force);
+     Ram(first.collider,first.point,dir,throttle);
      ok=false;
     }
    }
-   if(ok){
+   {
     at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
     var flat=Quaternion.Euler(0,q.eulerAngles.y,0);
     q=Quaternion.Slerp(q,flat*Quaternion.FromToRotation(Vector3.up,(Vector3.up+normal).normalized),dt*12);
-    int count=Physics.OverlapBoxNonAlloc(at+q*Vector3.up*(1.33f+step*.5f),new(.936f,1.20f-step*.5f,1.83f),solids,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-    for(int i=0;i<count;i++)if(!Self(solids[i])){ok=false;break;}
+    int count=Physics.OverlapBoxNonAlloc(at+q*Vector3.up*(1.33f*scale+step*.5f),new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    for(int i=0;i<count;i++)if(!Self(solids[i])){
+     ok=false;
+     var push=q*Vector3.forward*Mathf.Sign(throttle);
+     var probe=at+push*1.6f*scale+Vector3.up*.64f;
+     var c=solids[i];
+     if(c is MeshCollider m&&!m.convex&&owner.world.timberTiles.ContainsKey(m)){
+      if(Mathf.Abs(throttle)>.05f&&Time.time>=ramAgain){
+       ramAgain=Time.time+.22f;owner.Facilities.BreachImpact(m,at+Vector3.up*.65f,push,2.2f,2.15f*scale);
+      }
+     }else Ram(c,c is MeshCollider?probe:c.ClosestPoint(probe),push,throttle);
+    }
    }
    if(autoDriver&&owner.world.Map.RiverAbove(at+Vector3.up*.65f))ok=false;
    if(ok){transform.SetPositionAndRotation(at,q);stuck=0;CheckFlood();}
@@ -184,7 +228,7 @@ namespace ValleyCamcorder
       probe=next;run=d;
      }
      var dir=Quaternion.AngleAxis(angle*.63f,Vector3.up)*forward;
-     int count=Physics.SphereCastNonAlloc(p+Vector3.up*(tracks?1.6f:1.22f),.89f,dir,samples,run+1,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+     int count=Physics.SphereCastNonAlloc(p+Vector3.up*(tracks?1.6f:1.22f)*SizeFactor,.89f*SizeFactor,dir,samples,run+1,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
      for(int j=0;j<count;j++){
       var h=samples[j];
       if(Self(h.collider)||h.normal.y>.65f)continue;
@@ -220,8 +264,10 @@ namespace ValleyCamcorder
    if(CheckFlood()){Drive(dt,0,0,false,false,false,false,true);return;}
    var p=transform.position;bool found=driver.Acquire(p);var enemy=driver.EnemyCentre;
    var delta=enemy-p;float range=delta.magnitude;
-   var direction=transform.InverseTransformDirection(enemy-mount.position);
-   bool sight=found&&range<103&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*1.52f,enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&(hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||driver.opponent.armor&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==driver.opponent.armor)||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
+   var rival=driver.opponent?driver.opponent.armor:owner.Car;
+   var lead=rival&&primary!=2?rival.transform.forward*rival.Speed*Mathf.Min(.85f,range/(primary==1?36:83)):Vector3.zero;
+   var direction=transform.InverseTransformDirection(enemy+lead-mount.position);
+   bool sight=found&&range<103&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*(1.52f*SizeFactor),enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&(hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||driver.opponent.armor&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==driver.opponent.armor)||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
    if(Hull<=45&&order==Order.Assault&&Time.time>=nextDecision){
     nextDecision=Time.time+4;
     float best=-1;
@@ -233,6 +279,7 @@ namespace ValleyCamcorder
     }
     bool danger=sight&&(range<14||Time.time-lastHit<2&&Hull<=25);
     order=best>0&&!danger?Order.Withdraw:ExitClear()&&(!sight||range>6)?Order.Escape:Order.Hold;
+    FieldTrace.Note(driver,order==Order.Withdraw?"withdraw":order==Order.Escape?"abandon":"hold");
     retreatEnd=Time.time+14;Debug.Log("HOUSE crew "+order);
    }
    if(order==Order.Withdraw){
@@ -251,6 +298,11 @@ namespace ValleyCamcorder
    bool backing=retreat&&!reverse&&Mathf.Abs(turn)>98;
    if(backing)turn=Mathf.Sign(turn)*(180-Mathf.Abs(turn));
    float gas=flat.magnitude<(sight&&!retreat&&Mathf.Abs(turn)<25?9:2)||order==Order.Hold||order==Order.Escape?0:reverse||backing?-1:Mathf.Abs(turn)>48?.39f:.86f;
+   if(rival&&sight&&order==Order.Assault&&!reverse&&Mathf.Abs(turn)<24){
+    float stand=primary==1?24:primary==2?10:16;
+    if(range<stand*.62f)gas=-.68f;
+    else if(range<stand&&Time.time>=reload[0])gas=0;
+   }
    bool attack=sight&&Mathf.Abs(turn)<28&&order!=Order.Escape&&!retreat;
    if(attack){
     yaw=Mathf.Clamp(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg,-28,28);
@@ -267,7 +319,12 @@ namespace ValleyCamcorder
    slot=Time.time<reload[0]||primary==2&&range>18?1:0;
    float wheel=reverse?-steerAvoid:Mathf.Clamp(turn/34,-1,1);
    bool accelerate=!sight;
+   if(attack&&rival&&Time.time<reload[0]&&gas>0)
+    goal+=transform.right*((driver.GetHashCode()&2)==0?6:-6);
    Navigate(goal,ref gas,ref wheel,ref accelerate);
+   if(attack&&rival&&Time.time<reload[0]&&gas>0&&Mathf.Abs(wheel)>.2f&&Speed>1&&Time.time-lastFlank>3){
+    lastFlank=Time.time;FieldTrace.Note(driver,"flankDrive");
+   }
    Drive(dt,gas,wheel,accelerate,repairNow,attack&&!screen,attack&&!screen,order==Order.Escape);
   }
   void Update(){

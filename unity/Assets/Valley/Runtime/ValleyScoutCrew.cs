@@ -22,10 +22,10 @@ namespace ValleyCamcorder
    var pos=car.PositionInCar(s);
    body.SetPositionAndRotation(pos,car.RotationInCar(s));
    patrolCollider.enabled=s.Settled;patrolCollider.height=.9f;patrolCollider.center=Vector3.up*(.819f+s.rise*.56f);
-   float sit=car.SitInCar(s);
-   joints[1].position=Vector3.Lerp(joints[1].position,pos+body.up*.49f-car.transform.right*(s.Side*s.lean*.27f),sit);
+   float sit=car.SitInCar(s);body.localScale=Vector3.one*Mathf.Lerp(.76f,car.SizeFactor,sit);
+   joints[1].position=Vector3.Lerp(joints[1].position,pos+(body.up*.49f-car.transform.right*(s.Side*s.lean*.27f))*car.SizeFactor,sit);
    joints[2].rotation=Quaternion.AngleAxis(17*sit,body.right)*joints[2].rotation;
-   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.585f)*sit*(1-s.lean);
+   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.585f)*sit*(1-s.lean)*car.SizeFactor;
    for(int i=0;i<2;i++){
     int leg=9+i*6,sign=i*2-1;
     ReachMatch(leg,Vector3.Lerp(joints[leg+2].position,Vector3.Lerp(body.TransformPoint(sign*.123f,.254f,.386f),car.Foot(s,sign),s.lean),sit),body.forward+body.up);
@@ -46,7 +46,7 @@ namespace ValleyCamcorder
    if(!attack||cooldown>0||remaining<=0)return;
    var dir=(target-patrolEagle.Muzzle).normalized;
    patrolEagle.Fire(dir,this);
-   Throws++;remaining--;cooldown=.39f;
+   FieldTrace.Note(this,"passengerShot");Throws++;remaining--;cooldown=.39f;
   }
  }
  internal sealed partial class ValleyHouseArmor
@@ -71,7 +71,7 @@ namespace ValleyCamcorder
   }
   internal void ScoutView(bool chase){
    var s=localSeat;
-   var eye=PositionInCar(s)+transform.up*(1.134f+.385f*s.rise)+transform.forward*.096f;
+   var eye=PositionInCar(s)+(transform.up*(1.134f+.385f*s.rise)+transform.forward*.096f)*SizeFactor;
    var q=transform.rotation*Quaternion.Euler(s.tilt,s.pan,0);
    if(ReviewAngle){
     var pos=transform.TransformPoint(-3.164f,2.025f,3.312f);
@@ -93,14 +93,15 @@ namespace ValleyCamcorder
   }
   internal bool Launch(Vector3 point){
    if(launched>=2||Time.time<rocketGate||Repairing)return false;
+   FieldTrace.Note(places[0].actor,"scoutLaunch");
    var dart=rockets[launched++];
    dart.gameObject.SetActive(false);
-   var shot=Part("Dart");shot.SetParent(null);shot.localScale=dart.localScale;
+   var shot=Part("Dart");shot.SetParent(null);shot.localScale=dart.lossyScale;
    var dir=(point-dart.position).normalized;
    shot.SetPositionAndRotation(dart.position,Quaternion.LookRotation(dir));
    Cue("Jet");rocketGate=Time.time+.26f;
    Puff(dart.position,-dir,Color.white,27,.25f,6,.48f);
-   owner.StartCoroutine(Fly(shot,dir,true,npc,owner));
+   owner.StartCoroutine(Fly(shot,dir,true,places[0].actor,owner));
    if(launched==2)rocketReset=Time.time+4.8f;
    return true;
   }

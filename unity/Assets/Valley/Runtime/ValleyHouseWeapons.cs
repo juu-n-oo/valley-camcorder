@@ -21,7 +21,7 @@ namespace ValleyCamcorder
   }
   internal Transform Active=>slot==0?mount:slot==1?gun:foam;
   internal int Capacity=>slot==2?1:slot==1?36:primary==0?1:primary==1?4:60;
-  internal Vector3 Muzzle=>Active.position+Active.forward*(slot==1?1.14f:slot==2?.62f:primary==1?1.06f:1.42f);
+  internal Vector3 Muzzle=>Active.position+Active.forward*SizeFactor*(slot==1?1.14f:slot==2?.62f:primary==1?1.06f:1.42f);
   void Puff(Vector3 at,Vector3 forward,Color tint,int count,float width,float velocity,float seconds){
    var look=seconds>2?ValleyMapInteractions.ParticleLook.Mist:tint.g<.7f?ValleyMapInteractions.ParticleLook.Flame:ValleyMapInteractions.ParticleLook.Smoke;
    var ps=owner.Facilities.AtmosphereParticles(at,"Discharge",look,false,seconds*.75f,seconds,width*.55f,width,.42f*velocity,velocity,0,tint);
@@ -60,11 +60,13 @@ namespace ValleyCamcorder
     shot.SetParent(null);shot.SetPositionAndRotation(origin,Quaternion.LookRotation(dir));
     owner.StartCoroutine(Fly(shot,dir,rocket,npc,owner));
    }
+   FieldTrace.Note(npc,slot==2?"smoke":slot==1?"mg":primary==1?"launch":primary==2?"burn":"ball");
    if(npc&&used[slot]==0)Debug.Log($"FRONT volley {npc.name} main={primary} slot={slot}");
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
    if(++used[slot]>=Capacity)reload[slot]=Time.time+(slot==2?28:slot==1?3.1f:flame?5:primary==1?6:2.7f);
   }
   void Strike(RaycastHit hit,Vector3 dir,int damage){
+   if(!npc)owner.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
    var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
    if(owner.CanHit(npc,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!npc)owner.RecordHit(actor,before);}
    if(npc&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,npc,-dir);
@@ -74,11 +76,12 @@ namespace ValleyCamcorder
    while(shot&&distance<180){
     float step=Time.deltaTime*(rocket?36:83);
     RaycastHit hit=default;
-    if(this&&Scout&&distance<5){
+    if(this&&distance<4){
      foreach(var h in Physics.SphereCastAll(shot.position,.083f,dir,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
       if(!Self(h.collider)&&(!hit.collider||h.distance<hit.distance))hit=h;
     }else Physics.SphereCast(shot.position,.083f,dir,out hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     if(hit.collider){
+     if(!shooter)game.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
      if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter,shooter);
      else{
       game.Facilities.BreachImpact(hit.collider,hit.point,dir,1.7f);
@@ -103,7 +106,14 @@ namespace ValleyCamcorder
     }
     float range=radius;
     foreach(var b in car.GetComponentsInChildren<BoxCollider>())range=Mathf.Min(range,Vector3.Distance(at,b.ClosestPoint(at)));
-    if(range<radius)car.Damage(Mathf.Max(36,damage)*(1-range/radius));
+    if(range<radius){
+     float amount=Mathf.Max(36,damage)*(1-range/radius);
+     if(playerRound&&car.owner)car.owner.ArmorContact(car,amount>=car.Hull?3:2);
+     var crew=car.Scout?car.places[0].actor:car.npc;
+     if(shooter&&shooter.armor&&crew&&crew.Rabbit!=shooter.Rabbit)FieldTrace.Note(shooter,"duel");
+     if(shooter&&shooter.armor&&car!=shooter.armor)Debug.Log($"FRONT armour duel {shooter.name} damage={amount:F1}");
+     car.Damage(amount);
+    }
    }
   }
   int lost;
@@ -127,6 +137,7 @@ namespace ValleyCamcorder
    Puff(transform.position+Vector3.up*1.84f,Vector3.up,Color.gray,40,.44f,3,1.35f);
    if(Hull>0)return;
    var at=transform.position+Vector3.up;
+   FieldTrace.Note(Scout?places[0].actor:npc,"wreck");
    if(Scout||Human||npc)Release();
    for(int i=0;i<transform.childCount;i++){
     var part=transform.GetChild(i);if(part.gameObject.activeSelf&&(part.name!="Track"||i%7==0))Scatter(part,6);

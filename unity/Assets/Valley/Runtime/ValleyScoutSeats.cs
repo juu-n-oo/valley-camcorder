@@ -84,11 +84,7 @@ namespace ValleyCamcorder
   }
   internal Vector3 Threshold(Place s)=>transform.TransformPoint(1.76f*s.Side,0,s.Z-.111f);
   internal bool Clear(Place s,Transform actor){
-   var entry=Threshold(s);
-   if(!Floor(entry,out var p)||Mathf.Abs(p.y-entry.y)>.48f)return false;
-   foreach(var hit in Physics.OverlapBox(p+Vector3.up*1.07f,new(.61f,.88f,.61f),transform.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-    if(!Self(hit)&&(!actor||!hit.transform.IsChildOf(actor)))return false;
-   s.outside=p;return true;
+   return DoorLanding(Threshold(s),s.Side,actor,out s.outside);
   }
   internal void Embark(Place s,ValleyCharacterDemo ai){
    s.actor=ai;s.human=!ai;s.enter=0;s.transfer=1;s.pan=s.tilt=0;s.exit=false;

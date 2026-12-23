@@ -203,6 +203,7 @@ namespace ValleyCamcorder
             Rabbit=style?.rabbit??rabbit;
             refillDelay=rabbit?1.1f:.65f;
             paceScale=speed;
+            body.localScale=Vector3.one*.76f;
             body.SetPositionAndRotation(home,Quaternion.LookRotation(Rabbit?Vector3.left:Vector3.right));
             skin=body.GetComponent<SkinnedMeshRenderer>();
             FitCostume();
@@ -671,6 +672,7 @@ namespace ValleyCamcorder
         }
         void Fall(Vector3 point,Vector3 impulse)
         {
+            if(Health<=0)FieldTrace.Note(this,"down");
             patrolEagle?.Hide();
             if(patrolCase)patrolCase.HideImmediately();
             if(matchProp)matchProp.gameObject.SetActive(false);

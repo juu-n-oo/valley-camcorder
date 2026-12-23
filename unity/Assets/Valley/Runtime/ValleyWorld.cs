@@ -149,6 +149,12 @@ namespace ValleyCamcorder
         // Index by the first vertex of each independent triangle or eight-sided trunk.
         internal readonly Dictionary<MeshCollider,ValleyManifest.Tree[]> timberTiles=new();
         readonly Dictionary<ValleyManifest.Tree,CapsuleCollider> groveTrunks=new();
+        internal bool GroveTree(Collider c,out ValleyManifest.Tree tree){
+            tree=null;
+            if(c is not CapsuleCollider trunk||trunk.name!="Bank trunk")return false;
+            foreach(var pair in groveTrunks)if(pair.Value==trunk){tree=pair.Key;return true;}
+            return false;
+        }
         internal void RemoveTrunk(ValleyManifest.Tree tree)
         {
             if(groveTrunks.Remove(tree,out var trunk)&&trunk){

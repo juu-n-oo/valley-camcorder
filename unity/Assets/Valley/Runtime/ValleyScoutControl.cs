@@ -43,7 +43,7 @@ namespace ValleyCamcorder
    if(!Car)return true;
    s=car.localSeat;
    transform.SetPositionAndRotation(car.PositionInCar(s),car.RotationInCar(s));
-   body.center=Vector3.up*(.803f+.52f*s.rise);body.enabled=s.Settled;
+   body.center=Vector3.up*(.803f+.52f*s.rise)*car.SizeFactor;body.enabled=s.Settled;
    car.ScoutView(false);
    bool armed=car.Personal;
    if(armed){
