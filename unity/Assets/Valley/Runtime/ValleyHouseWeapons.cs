@@ -80,6 +80,7 @@ namespace ValleyCamcorder
     if(hit.collider){
      if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter,shooter);
      else{
+      game.Facilities.BreachImpact(hit.collider,hit.point,dir,1.7f);
       var target=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
       if(game.CanHit(shooter,target)){int before=target.Health;target.BlastHit(hit.point,3,95,12);if(!shooter)game.RecordHit(target,before);}
       if(shooter&&hit.collider.GetComponentInParent<ValleyPlayer>()==game)game.TakeToyHit(68,shooter,-dir);

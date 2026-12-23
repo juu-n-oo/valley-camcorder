@@ -82,6 +82,24 @@ namespace ValleyCamcorder
     rough=Mathf.MoveTowards(rough,Mathf.Clamp01(normal.magnitude*3+Mathf.Abs(at.y-y)*4),dt*4);
     q*=Quaternion.Euler(0,rough*Speed*dt*1.8f*Mathf.Sin(spin*1.63f),0);
    }
+   // Sweep the leading bumper before floor probes so a stair or raised sill can take a hit.
+   if(Mathf.Abs(Speed)>=4){
+    var dir=q*Vector3.forward*Mathf.Sign(Speed);
+    float clearance=Mathf.Max(.34f,step+.13f);
+    var center=transform.position+q*Vector3.up*((2.18f+clearance)*.5f)+dir*1.24f;
+    int hits=Physics.BoxCastNonAlloc(center,new(.925f,(2.18f-clearance)*.5f,.06f),dir,samples,q,.55f+Mathf.Abs(Speed)*dt,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    RaycastHit first=default;
+    for(int i=0;i<hits;i++){
+     var h=samples[i];
+     if(h.distance<=0||Self(h.collider)||Mathf.Abs(h.normal.y)>.66f)continue;
+     if(!first.collider||h.distance<first.distance)first=h;
+    }
+    if(first.collider&&ValleyMapInteractions.Breachable(first.collider,owner.world)){
+     float force=Mathf.Clamp(Mathf.Abs(Speed)*(Scout?.081f:tracks?.172f:.114f),.35f,1.55f);
+     owner.Facilities.BreachImpact(first.collider,first.point,dir,force);
+     ok=false;
+    }
+   }
    if(ok){
     at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
     var flat=Quaternion.Euler(0,q.eulerAngles.y,0);

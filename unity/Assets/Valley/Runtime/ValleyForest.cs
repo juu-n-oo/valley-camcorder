@@ -43,6 +43,34 @@ namespace ValleyCamcorder
         int detailCount;
         bool reusable;
         bool[] burned;
+        readonly HashSet<ValleyManifest.Tree> down=new();
+        internal bool Down(ValleyManifest.Tree tree)=>down.Contains(tree);
+        internal void Fell(ValleyManifest.Tree tree,Vector3 direction)
+        {
+            if(trees==null)PrepareInstances();
+            int index=Array.IndexOf(recipe,tree);
+            if(index<0||!down.Add(tree))return;
+            world.RemoveTrunk(tree);
+            StartCoroutine(Tip(index,direction));
+        }
+        System.Collections.IEnumerator Tip(int index,Vector3 direction)
+        {
+            var standing=trees[index];
+            Vector3 root=standing.GetColumn(3);
+            Vector3 axis=Vector3.Cross(Vector3.up,direction).normalized;
+            if(axis.sqrMagnitude<.1f)axis=Vector3.right;
+            float duration=Mathf.Clamp(recipe[index].height*.15f,.85f,2);
+            for(float t=0;t<1;t+=Time.deltaTime/duration){
+                float angle=91*t*t;
+                trees[index]=Matrix4x4.TRS(root,Quaternion.AngleAxis(angle,axis),Vector3.one)
+                    *Matrix4x4.Translate(-root)*standing;
+                reusable=false;
+                yield return null;
+            }
+            trees[index]=Matrix4x4.TRS(root,Quaternion.AngleAxis(87,axis),Vector3.one)
+                *Matrix4x4.Translate(-root)*standing;
+            reusable=false;
+        }
         internal void StripCrown(int index)
         {
             burned??=new bool[recipe.Length];
@@ -64,7 +92,7 @@ namespace ValleyCamcorder
                     var tree=recipe[i];
                     var root=new Vector3(tree.x,tree.y,-tree.z);
                     float d=(root-origin).sqrMagnitude;
-                    if(d>=best||used.Contains(i))continue;
+                    if(d>=best||used.Contains(i)||Down(tree))continue;
                     best=d; nearest=i; at=root; height=tree.height;
                 }
             }
@@ -509,6 +537,7 @@ namespace ValleyCamcorder
                     int total=0;
                     for(int j=0;j<detailCount;j++){
                         var tree=recipe[detailTrees[j]];
+                        if(Down(tree))continue;
                         var at=new Vector3(tree.x,tree.y-.03f,-tree.z);
                         float d=(at-eye).sqrMagnitude;
                         if(d>42*42||!GeometryUtility.TestPlanesAABB(planes,new Bounds(at+Vector3.up*3,Vector3.one*9)))continue;

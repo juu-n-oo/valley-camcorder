@@ -389,6 +389,57 @@ namespace ValleyCamcorder
             }
         }
 
+        readonly Dictionary<object,float> structuralHits=new();
+        bool Fracture(object part,float energy,float strength,Vector3 at,Vector3 dir,string material)
+        {
+            structuralHits.TryGetValue(part,out float total);
+            Contact(at,-dir,dir,material,Mathf.Min(1,energy));
+            if(total+energy<strength){structuralHits[part]=total+energy;return false;}
+            structuralHits.Remove(part);
+            Cue("structure-collapse",at,.78f);
+            return true;
+        }
+
+        static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "woodFloor" or "woodStair");
+        internal static bool Breachable(Collider c,ValleyWorld world)=>
+            c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
+
+        internal void BreachImpact(Collider c,Vector3 at,Vector3 dir,float energy,float splash=0)
+        {
+            if(!c||energy<=0)return;
+            if(c is MeshCollider tile&&player.world.timberTiles.TryGetValue(tile,out var entries)){
+                if(!forest)forest=FindAnyObjectByType<ValleyForest>();
+                if(!forest)return;
+                ValleyManifest.Tree previous=null;
+                foreach(var tree in entries){
+                    if(tree==null||tree==previous||forest.Down(tree))continue;
+                    previous=tree;
+                    var root=new Vector3(tree.x,tree.y,-tree.z);
+                    float radius=tree.height*.024f*tree.width;
+                    var trunk=new Vector3(.018f,.52f,.015f)*tree.height;
+                    var point=root+trunk*Mathf.Clamp01(Vector3.Dot(at-root,trunk)/trunk.sqrMagnitude);
+                    float gap=Mathf.Max(0,Vector3.Distance(point,at)-radius);
+                    if(gap>(splash>0?splash:.19f))continue;
+                    var push=splash>0?(point-at).normalized:dir;
+                    float force=splash>0?energy*(1-gap/splash):energy;
+                    float strength=radius<=.16f?.69f:1.5f+Mathf.Clamp((radius-.16f)*14,0,3);
+                    if(Fracture(tree,force,strength,point,push,"wood"))forest.Fell(tree,push);
+                    if(splash==0)return;
+                }
+                return;
+            }
+            var item=c.GetComponentInParent<ValleyFixture>();
+            if(!Structural(item))return;
+            bool panel=item.kind=="wallPanel";
+            var size=c is BoxCollider box?Vector3.Scale(box.size,box.transform.lossyScale):c.bounds.size;
+            float width=Mathf.Max(size.x,size.z),depth=Mathf.Min(size.x,size.z);
+            float resistance=panel?Mathf.Clamp(depth*8+width*.27f,.8f,5):item.kind=="door"?.6f:2;
+            if(panel&&width<2.6f&&depth<.19f)resistance=.83f;
+            if(!Fracture(item,energy,resistance,at,dir,panel?"rock":"wood"))return;
+            if(item.kind is "woodStair" or "woodFloor")TossTimberFragments(item);
+            Collapse(item,at-dir,6);
+        }
+
         internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null)
         {
             Cue("blast",at,1);
@@ -415,8 +466,12 @@ namespace ValleyCamcorder
                 var falloff=Falloff(point);
                 var direction=(point-at+Vector3.up*.30f).normalized;
                 var fixture=contact.GetComponentInParent<ValleyFixture>();
+                if(contact is MeshCollider wood&&player.world.timberTiles.ContainsKey(wood))
+                    BreachImpact(contact,at,direction,damage/17f,radius);
                 if(fixture&&broken.Add(fixture)&&!fixture.Broken)
                 {
+                    BreachImpact(contact,point,direction,damage*falloff/17f);
+                    if(fixture.Broken)continue;
                     if(fixture.kind is "glass" or "ceramic")fixture.Break(point,true,broken.Count<=EffectBudget);
                     else if(fixture.portable&&!fixture.IsCarried)fixture.Nudge(direction*(knockback*falloff),point,1.5f);
                     else if(falloff>.54f&&fixture.kind is ("wallPanel" or "detail"))

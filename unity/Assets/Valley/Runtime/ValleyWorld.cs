@@ -138,6 +138,29 @@ namespace ValleyCamcorder
         Material originalSky, summerSky;
         Mesh measuredRelief,extendedRiver;
         readonly List<Mesh> carvedTerrain=new();
+        // Index by the first vertex of each independent triangle or eight-sided trunk.
+        internal readonly Dictionary<MeshCollider,ValleyManifest.Tree[]> timberTiles=new();
+        internal void RemoveTrunk(ValleyManifest.Tree tree)
+        {
+            foreach(var tile in timberTiles)
+            {
+                var c=tile.Key;
+                var entries=tile.Value;
+                if(!c||!c.enabled||Array.IndexOf(entries,tree)<0)continue;
+                var mesh=c.sharedMesh;
+                var indices=mesh.triangles;
+                int stride=mesh.vertexCount==entries.Length*16?16:3;
+                int count=0;
+                for(int i=0;i<indices.Length;i+=3){
+                    if(entries[indices[i]/stride]==tree)continue;
+                    for(int j=0;j<3;j++)indices[count++]=indices[i+j];
+                }
+                if(count==0){c.enabled=false;continue;}
+                if(!carvedTerrain.Contains(mesh)){mesh=Instantiate(mesh);carvedTerrain.Add(mesh);}
+                mesh.SetTriangles(indices,0,count,0);
+                c.sharedMesh=mesh;
+            }
+        }
         internal ValleyManifest.Tree[] OuterTrees { get; private set; }
         public IReadOnlyList<ValleyManifest.Tree> SurroundingTrees => OuterTrees ?? Array.Empty<ValleyManifest.Tree>();
         internal Vector4[] ExtendedChannel { get; private set; }

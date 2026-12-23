@@ -554,7 +554,8 @@ namespace ValleyCamcorder
         {
             if(!CanSpawn(selected.label)){selected=null;cycleSelected=false;PlaceOverview();Enter(Stage.Selecting);return;}
             if(OutOfStock){PlaceOverview();Enter(Stage.Selecting);return;}
-            if(houseSelected&&!ValleyHouseArmor.Room(launch,heading)){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
+            // NPC traffic may occupy the chosen bay during the aerial approach.
+            if(houseSelected&&!ValleyHouseArmor.Room(launch,heading)&&!Runway()){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
             player.StageCombat(false);
@@ -633,7 +634,18 @@ namespace ValleyCamcorder
                     if(j==runwayLength)return true;
                 }
             }
-            return longest>=9;
+            if(longest>=9)return true;
+            // Cars board at rest. Check adjacent parking bays when the outbound lanes are busy.
+            if(houseSelected){
+                for(int radius=4;radius<=16;radius+=3)
+                for(int i=0;i<24;i++){
+                    var probe=selected.ground+Quaternion.Euler(0,15*i,0)*toward*radius;
+                    if(!layout.Contains(probe)||!FindGround(probe,true,out var bay))continue;
+                    if(!ValleyHouseArmor.Room(bay,toward)||!ValleyHouseArmor.Room(bay+toward*2,toward))continue;
+                    launch=bay;heading=toward;return true;
+                }
+            }
+            return false;
         }
         bool OutOfStock=>selected!=null&&!Solo&&
             (houseSelected&&player.AvailableCombat(selected.label)==0||cycleSelected&&player.AvailableCycles(selected.label)==0);

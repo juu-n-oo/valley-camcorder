@@ -297,6 +297,76 @@ namespace ValleyCamcorder
             Debug.Log($"SCOUT moved={Vector3.Distance(start,car.transform.position)} ok={ok}");
             Application.Quit(ok?0:1);
         }
+        IEnumerator ReviewBreach(string folder){
+            yield return new WaitForSeconds(2);
+            var car=player.Car;
+            if(!car){Debug.LogError("BREACH missing car");Application.Quit(1);yield break;}
+            car.ReviewDrive=true;car.Board=1;
+            var woods=FindAnyObjectByType<ValleyForest>();
+            int small=0,large=0,wall=0,blast=0,bumper=0;
+            var dir=Vector3.forward;
+            foreach(var tile in player.world.timberTiles){
+                if(!tile.Key.enabled)continue;
+                foreach(var tree in tile.Value){
+                    if(tree==null||woods.Down(tree))continue;
+                    float r=tree.height*.024f*tree.width;
+                    if(r<=.16f?small!=0:large!=0)continue;
+                    var root=new Vector3(tree.x,tree.y,-tree.z);
+                    if(!car.Floor(root-dir*(1.94f+r),out var ground)||Mathf.Abs(ground.y-root.y)>.17f)continue;
+                    car.transform.SetPositionAndRotation(ground,Quaternion.identity);
+                    Physics.SyncTransforms();
+                    int tries=0;
+                    int before=tile.Key.sharedMesh.triangles.Length;
+                    while(!woods.Down(tree)&&tries<5){
+                        car.Speed=12;
+                        car.Drive(.03f,1,0,true,false,false,false,false);
+                        tries++;
+                    }
+                    if(!woods.Down(tree))continue;
+                    int removed=before-(tile.Key.enabled?tile.Key.sharedMesh.triangles.Length:0);
+                    Debug.Log($"BREACH scout={car.Scout} radius={r} hits={tries} removed={removed}");
+                    if(removed<=0)continue;
+                    if(r<=.16f)small=tries;else large=tries;
+                    if(small>0&&large>0)break;
+                }
+                if(small>0&&large>0)break;
+            }
+            yield return new WaitForSeconds(2.1f);yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Breach",null);
+            foreach(var part in FindObjectsByType<ValleyFixture>()){
+                if(part.kind!="wallPanel")continue;
+                var panel=part.GetComponentInChildren<BoxCollider>();
+                if(!panel)continue;
+                if(bumper==0){
+                    var inward=panel.size.x<panel.size.z?panel.transform.right:panel.transform.forward;
+                    var face=panel.bounds.center-inward*(Mathf.Min(panel.size.x,panel.size.z)*.5f+1.95f);
+                    face.y=panel.bounds.min.y-.12f;
+                    for(int side=-1;side<=1&&!part.Broken;side+=2){
+                        var startAt=side==1?face:face+inward*(3.9f+Mathf.Min(panel.size.x,panel.size.z));
+                        car.transform.SetPositionAndRotation(startAt,Quaternion.LookRotation(inward*side));
+                        Physics.SyncTransforms();
+                        for(int n=1;n<=6;n++){
+                            car.Speed=11;
+                            car.Drive(.03f,1,0,true,false,false,false,false);
+                            if(part.Broken){bumper=n;break;}
+                            if(car.Speed>0)break;
+                        }
+                    }
+                    if(part.Broken)continue;
+                }
+                if(wall==0){
+                    int count=0;
+                    while(!part.Broken&&count<7){player.Facilities.BreachImpact(panel,panel.bounds.center,dir,1);count++;}
+                    if(part.Broken&&count>1)wall=count;
+                }else{
+                    var center=panel.bounds.center;
+                    for(int n=0;n<2&&!part.Broken;n++)player.Facilities.FlagCaseBlast(center,5.6f,55,9);
+                    if(part.Broken){blast=1;break;}
+                }
+            }
+            Debug.Log($"BREACH small={small} large={large} panel={wall} rocket={blast} bumper={bumper}");
+            Application.Quit(small==1&&large>1&&wall>1&&blast==1&&bumper>0?0:1);
+        }
         IEnumerator ReviewHouse(string folder){
             player.rideTest=true;
             var car=player.Car;
@@ -1026,7 +1096,7 @@ namespace ValleyCamcorder
                 var role=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--solo")>=0?FieldRole.Najin:
                     System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--bear")>=0?FieldRole.Bear:FieldRole.Rabbit;
                 map.PickRole(role);
-                if(fieldCar&&role!=FieldRole.Najin)map.PickCombat(map.CombatCenter(hq));else if(role!=FieldRole.Najin)map.Choose(hq,false);
+                if(fieldCar&&role!=FieldRole.Najin){yield return new WaitForEndOfFrame();map.PickCombat(map.CombatCenter(hq));}else if(role!=FieldRole.Najin)map.Choose(hq,false);
                 player.valleyPopulation=10;
                 if(fieldCar){map.ChooseHouse();map.kit.ScoutSet(3);}
                 if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--early-review")>=0){
@@ -1111,6 +1181,8 @@ namespace ValleyCamcorder
                 // Exercise the normal patrol and projectile loop on an unobstructed lane.
                 if(player.Car)player.Car.Release();
                 player.ClearFieldReview();player.valleyPopulation=2;
+                // Combat now starts during setup. A stationary observer can die before this separate fixture.
+                if(player.Health<=0||player.Rewinding)player.RespawnAt(player.transform.position,0,0);
                 foreach(var car in FindObjectsByType<ValleyHouseArmor>())car.gameObject.SetActive(false);
                 bool lane=false;
                 foreach(var post in player.stations){
@@ -1177,6 +1249,7 @@ namespace ValleyCamcorder
                 Debug.Log($"STOCK refill={player.AvailableCombat(hq)} pass={pass}");
                 Application.Quit(pass?0:1);yield break;
             }
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--breach-review")>=0){yield return ReviewBreach(folder);yield break;}
             if(scoutReview){yield return ReviewScout(folder);yield break;}
             if(houseReview){yield return ReviewHouse(folder);yield break;}
             if(eagleReview){yield return ReviewEagle(folder);yield break;}

@@ -89,6 +89,7 @@ namespace ValleyCamcorder
             {
                 if(collider.name!="outdoorWood mesh collision" || !collider.sharedMesh || !collider.sharedMesh.isReadable)continue;
                 var vertices=collider.sharedMesh.vertices;
+                var entries=new ValleyManifest.Tree[vertices.Length/3];
                 bool changed=false;
                 HashSet<int> hiddenVertices=null;
                 // The exporter stores these independent proxy triangles in 36 m tiles.
@@ -119,6 +120,7 @@ namespace ValleyCamcorder
                                 matched=changed=true;
                                 break;
                             }
+                            entries[i/3]=trunk.source;
                             covered.Add(trunk.source);
                             if(trunk.correction==0){matched=true;break;}
                             var shift=collider.transform.InverseTransformVector(Vector3.up*trunk.correction);
@@ -128,6 +130,7 @@ namespace ValleyCamcorder
                         }
                     }
                 }
+                world.timberTiles[collider]=entries;
                 if(!changed)continue;
                 var mesh=Object.Instantiate(collider.sharedMesh);
                 if(hiddenVertices!=null)
@@ -194,7 +197,9 @@ namespace ValleyCamcorder
                 owned.Add(mesh);
                 var tile=new GameObject("outdoorWood mesh collision");
                 tile.transform.SetParent(physicsRoot,false);
-                tile.AddComponent<MeshCollider>().sharedMesh=mesh;
+                var proxy=tile.AddComponent<MeshCollider>();
+                proxy.sharedMesh=mesh;
+                world.timberTiles[proxy]=group.ToArray();
                 added+=group.Count;
             }
             Debug.Log($"Forest trunk coverage: {covered.Count} imported, {added} additional in {tiles.Count} tiles.");
