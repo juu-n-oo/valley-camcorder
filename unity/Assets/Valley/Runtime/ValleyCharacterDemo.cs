@@ -285,7 +285,7 @@ namespace ValleyCamcorder
                 if(!RefillVisual)BuildRefill();
                 CaseCount=12;
             }
-            refillPhase=Mathf.Min(1,refillPhase+dt*(patrolEagle?.Revolver==true?1f/2.65f:patrolEagle?.Mac==true?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
+            refillPhase=Mathf.Min(1,refillPhase+dt*(patrolEagle?.Revolver==true?1f/2.65f:(patrolEagle?.Mac==true||patrolEagle?.Uzi==true)?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
             float Key(int i)=>GestureKey(refillPhase,i);
             CaseCount=Mathf.RoundToInt(Mathf.Lerp(12,displayGlass.Length,
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.67f,refillPhase))));

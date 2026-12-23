@@ -928,3 +928,9 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 - PDW second entry, automatic on first selection, E+R for semi/auto. Reserve 90 per game convention. Patrol index 6 modulo 8 uses six-shot bursts.
 - Windows --index-review --north-east --eagle-review --mac10 PASS. All 31 feed positions, ADS, bolt motion, partial and empty reloads, 25/30 visible magazine counts, 7 automatic vs 1 semi under test inputs, NPC 30 shots and refill. --eagle-ride-review --mac10 PASS with three projection errors 0.00000. See _work/eagle61/mac102 and macRide102.
 - Automated inputs. Fingers and magazines can overlap in projection. No speaker mix test, frame-perfect equivalence or user signoff claimed.
+
+## UZI GBB
+- Compared the 13-35-10-784 Bandicam recording at 01:24 and 03:35–03:45 with the supplied photographs and pose70 reference. Revised exposed magazine length, handguard colour and support reach. Stock hidden for first person. Six original offline procedural cues passed nonzero peak and clipping checks.
+- PDW third entry, 25 BBs, 75 reserve, E+R toggles full auto and semi. Patrol slot 0 uses five-shot bursts. Slot 8 keeps its previous equipment.
+- Windows --index-review --north-east --eagle-review --uzi PASS in _work/eagle61/u114. All 26 feed states, centered sights, partial 23 and 20 to full, empty reload, 6 auto versus 1 semi, NPC 100 HP after 25 shots and one refill. Earlier runs spawned the scout in the outgoing burst. The review now allows physics time between stages and isolates this scout.
+- --eagle-ride-review --uzi PASS in ride114, three projected errors 0.00000. Earlier ride113 also covered shorter distances. Inspected in-game captures. Hand contact and timing are approximations, with some overlap during exchange. No speaker mix test or user signoff.

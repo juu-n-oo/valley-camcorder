@@ -146,7 +146,7 @@ namespace ValleyCamcorder
                 input.interact=input.interactHeld=input.reload=input.reloadHeld=false;
                 return;
             }
-            if(!toyDrawn||Equipment.Selected is not (7 or 10)||input.slot!=0||input.hand){
+            if(!toyDrawn||Equipment.Selected is not (7 or 10 or 11)||input.slot!=0||input.hand){
                 pendingGlockKey=0;
                 return;
             }

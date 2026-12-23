@@ -210,14 +210,15 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
-        static bool MacReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--mac10")>=0;
+        static bool UziReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--uzi")>=0;
+        static bool MacReview=>UziReview||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--mac10")>=0;
         static bool M9Review=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--m9")>=0;
         static bool RevolverReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--revolver")>=0;
         static bool GlockReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--glock")>=0;
         IEnumerator ReviewEagleRide(string folder)
         {
             player.enabled=false;
-            int id=MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
+            int id=UziReview?11:MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
             player.gadgets[1]=id;
             var gear=player.Equipment;
             var avatar=player.GetComponent<ValleyYunmi>();
@@ -258,14 +259,16 @@ namespace ValleyCamcorder
 
         IEnumerator ReviewEagle(string folder)
         {
+            // The review dispatches its own scout. Keep ambient patrols out of the line of fire.
+            if(UziReview)player.valleyPopulation=0;
             player.enabled=false;
-            int id=MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
+            int id=UziReview?11:MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
             player.gadgets[1]=id;
             player.GetComponent<ValleyYunmi>().ThirdPerson=false;
             var gear=player.Equipment;
             gear.Select(id);
             var eagle=gear.eagle;
-            int capacity=MacReview?30:M9Review?15:RevolverReview?6:GlockReview?20:27;
+            int capacity=UziReview?25:MacReview?30:M9Review?15:RevolverReview?6:GlockReview?20:27;
             var coil=eagle.mag.Find("Spring");
             var follower=eagle.mag.Find("Follower");
             float lastHeight=float.PositiveInfinity;
@@ -285,8 +288,8 @@ namespace ValleyCamcorder
                 player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?id:0,aim=i==22||i==52,trigger=i==43||i==61,reload=i==67});
                 yield return new WaitForEndOfFrame();
                 if(i==40){
-                    var front=view.WorldToViewportPoint(eagle.root.TransformPoint(0,MacReview?.099f:M9Review?.080f:GlockReview?.077f:.089f,MacReview?.122f:M9Review?.136f:RevolverReview?.197f:GlockReview?.124f:.170f));
-                    var rear=view.WorldToViewportPoint(eagle.root.TransformPoint(0,MacReview?.099f:M9Review?.080f:GlockReview?.077f:.089f,MacReview?-.086f:M9Review?-.0445f:RevolverReview?.004f:GlockReview?-.046f:-.0512f));
+                    var front=view.WorldToViewportPoint(eagle.root.TransformPoint(0,UziReview?.097f:MacReview?.099f:M9Review?.080f:GlockReview?.077f:.089f,UziReview?.155f:MacReview?.122f:M9Review?.136f:RevolverReview?.197f:GlockReview?.124f:.170f));
+                    var rear=view.WorldToViewportPoint(eagle.root.TransformPoint(0,UziReview?.097f:MacReview?.099f:M9Review?.080f:GlockReview?.077f:.089f,UziReview?-.1f:MacReview?-.086f:M9Review?-.0445f:RevolverReview?.004f:GlockReview?-.046f:-.0512f));
                     feed&=gear.Aim>.99f&&Vector2.Distance((Vector2)front,Vector2.one*.5f)<.002f
                         &&Vector2.Distance((Vector2)rear,(Vector2)front)<.002f;
                     Debug.Log($"EAGLE ADS {gear.Aim} front={front} rear={rear}");
@@ -325,7 +328,7 @@ namespace ValleyCamcorder
             if(MacReview)prop.Find("Stock").GetComponent<MeshRenderer>().enabled=true;
             prop.SetPositionAndRotation(Vector3.up*3000,Quaternion.identity);
             prop.localScale=Vector3.one;
-            profile.transform.position=prop.position+new Vector3(-.5f,MacReview?-.023f:GlockReview?-.028f:.01f,MacReview?-.04f:GlockReview?.046f:.064f);
+            profile.transform.position=prop.position+new Vector3(-.5f,MacReview?-.023f:GlockReview?-.028f:.01f,UziReview?.008f:MacReview?-.04f:GlockReview?.046f:.064f);
             profile.transform.rotation=Quaternion.LookRotation(Vector3.right,Vector3.up);
             var rt=RenderTexture.GetTemporary(960,720,24);
             var old=RenderTexture.active;
@@ -335,7 +338,7 @@ namespace ValleyCamcorder
             photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
             File.WriteAllBytes(Path.Combine(folder,"Profile.png"),photo.EncodeToPNG());
             profile.transform.position=prop.position+new Vector3(-.45f,.16f,.36f);
-            profile.transform.LookAt(prop.position+new Vector3(0,MacReview?-.024f:GlockReview?-.025f:.011f,MacReview?-.04f:.06f));
+            profile.transform.LookAt(prop.position+new Vector3(0,MacReview?-.024f:GlockReview?-.025f:.011f,UziReview?.008f:MacReview?-.04f:.06f));
             profile.Render();RenderTexture.active=rt;
             photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
             File.WriteAllBytes(Path.Combine(folder,"Quarter.png"),photo.EncodeToPNG());
@@ -386,10 +389,13 @@ namespace ValleyCamcorder
                 Debug.Log($"EAGLE id={id} auto={capacity-burst} semi={burst-gear.Ammo} pass={ok}");
             }
             gear.StowImmediately();
+            // Mode checks above advance input in one frame. Let FixedUpdate carry
+            // those projectiles past the scout spawn point before dispatch.
+            if(GlockReview||MacReview)yield return new WaitForSeconds(.4f);
             var scout=player.Facilities.CreateAnimationDemo();
             var start=player.transform.position+player.transform.forward*5;
             scout.BeginPatrol(start,true,player.transform,1);
-            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,MacReview?6:M9Review?2:RevolverReview?4:GlockReview?3:1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,UziReview?0:MacReview?6:M9Review?2:RevolverReview?4:GlockReview?3:1);
             bool captured=false;
             for(int i=0;i<1100&&scout.RefillCycles==0;i++){
                 scout.AdvancePatrol(.04f);
@@ -405,8 +411,8 @@ namespace ValleyCamcorder
                 }
                 yield return null;
             }
-            Debug.Log($"EAGLE npc shots={scout.patrolEagle.shots} reloads={scout.RefillCycles} state={scout.State}");
-            ok&=scout.patrolEagle.Mac==MacReview&&scout.patrolEagle.M9==M9Review&&scout.patrolEagle.Revolver==RevolverReview&&scout.patrolEagle.Glock==GlockReview&&scout.patrolEagle.shots>=capacity&&scout.RefillCycles>0;
+            Debug.Log($"EAGLE npc hp={scout.Health} shots={scout.patrolEagle.shots} reloads={scout.RefillCycles} state={scout.State}");
+            ok&=!scout.Fallen&&scout.Health>0&&scout.patrolEagle.Uzi==UziReview&&scout.patrolEagle.Mac==(MacReview&&!UziReview)&&scout.patrolEagle.M9==M9Review&&scout.patrolEagle.Revolver==RevolverReview&&scout.patrolEagle.Glock==GlockReview&&scout.patrolEagle.shots>=capacity&&scout.RefillCycles>0;
             File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
             Application.Quit(ok?0:1);
         }
@@ -523,7 +529,7 @@ namespace ValleyCamcorder
             bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){
                 Open(p);
-                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0)category=1;
+                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0)category=UziReview?2:1;
                 for(int n=0;n<4;n++)yield return null;
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,p.ToString(),null);
