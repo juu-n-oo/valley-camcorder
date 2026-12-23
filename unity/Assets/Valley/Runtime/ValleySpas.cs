@@ -4,11 +4,11 @@ namespace ValleyCamcorder
 {
     internal sealed partial class ValleyEagle
     {
-        internal readonly bool Spas,M1887;
-        internal bool Shotgun=>Spas||M1887;
+        internal readonly bool Spas,M1887,M1897;
+        internal bool Shotgun=>Spas||M1887||M1897;
         internal float LeverOpen {get;private set;}
         Transform lever;
-        internal float ShellSeconds=>M1887?1.04f:.68f;
+        internal float ShellSeconds=>M1897?1.56f:M1887?1.04f:.68f;
         internal int HullsEjected {get;private set;}
         internal int PelletsFired {get;private set;}
         internal bool ShowingShell=>mag.gameObject.activeSelf;
@@ -23,6 +23,13 @@ namespace ValleyCamcorder
 
         void BuildShotgun()
         {
+            if(M1897){
+                var vapour=gas.main;
+                vapour.startLifetime=new ParticleSystem.MinMaxCurve(.14f,.31f);
+                vapour.startSize=new ParticleSystem.MinMaxCurve(.058f,.14f);
+                vapour.startColor=new Color(.93f,.96f,1,.81f);
+                vapour.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;
+            }
             lever=root.Find("Lever");
             pump=root.Find("Pump");
             gate=root.Find("Gate");
@@ -38,7 +45,7 @@ namespace ValleyCamcorder
             }
             mag.gameObject.SetActive(false);
             muzzleMist=Object.Instantiate(gas,root,false);
-            muzzleMist.transform.localPosition=new Vector3(0,.068f,M1887?.572f:.723f);
+            muzzleMist.transform.localPosition=new Vector3(0,.068f,M1897?.686f:M1887?.572f:.723f);
             muzzleMist.transform.localRotation=Quaternion.identity;
             var main=muzzleMist.main;
             main.startSpeed=new ParticleSystem.MinMaxCurve(1.2f,3.6f);
@@ -59,7 +66,7 @@ namespace ValleyCamcorder
             }
             PelletsFired+=spread.Length;
             cycling=true;
-            muzzleMist.Emit(15);
+            muzzleMist.Emit(M1897?26:15);
         }
         void Eject()
         {
@@ -71,13 +78,18 @@ namespace ValleyCamcorder
             spent.gameObject.SetActive(true);
             Cue("Latch");
         }
+        static float PumpStroke(float age)=>Ease(age,.63f,1.01f)*(1-Ease(age,1.105f,1.42f));
         void ShotgunMotion(float dt,float progress)
         {
             float phase=npc?Mathf.Repeat(progress*Capacity,1):progress;
             float age=CycleTime-kick;
             float travel=Ease(age,.025f,.105f)*(1-Ease(age,.14f,.245f));
-            if(cycling&&age>=(M1887?.20f:.084f)){Eject();cycling=false;closing=true;}
-            if(closing&&age>=(M1887?.41f:.185f)){Cue("Rack");closing=false;}
+            if(M1897){
+                travel=PumpStroke(age);
+                Pivot(hammer,new Vector3(0,.056f,.004f),-32*travel);
+            }
+            if(cycling&&age>=(M1897?.94f:M1887?.20f:.084f)){Eject();cycling=false;closing=true;}
+            if(closing&&age>=(M1897?1.31f:M1887?.41f:.185f)){Cue("Rack");closing=false;}
             if(hullAge<.52f){
                 hullAge+=dt;
                 spent.SetPositionAndRotation(hullStart+hullVelocity*hullAge+Physics.gravity*(.5f*hullAge*hullAge),
@@ -86,9 +98,9 @@ namespace ValleyCamcorder
             }
             slide.localPosition=Vector3.back*(.071f*travel);
             trigger.localPosition=Vector3.back*(.006f*Press);
-            if(pump)pump.localPosition=Vector3.back*(.008f*travel);
+            if(pump)pump.localPosition=Vector3.back*((M1897?.078f:.008f)*travel);
             kick=Mathf.Max(0,kick-dt);
-            // The support palm stays on the fore-end. The firing hand carries one shell.
+            // M1897 transfers the support hand from the pump to the loading gate.
             if(phase<lastPhase)lastPhase=0;
             if(phase>0&&lastPhase==0)Cue("Fabric");
             if(lastPhase<.77f&&phase>=.77f){
@@ -98,9 +110,16 @@ namespace ValleyCamcorder
             reach=Ease(phase,0,.21f)*(1-Ease(phase,.8f,1));
             if(M1887){LeverMotion(phase,age,progress);lastPhase=phase;return;}
             float align=Ease(phase,.22f,.62f);
-            mag.localPosition=Vector3.Lerp(new Vector3(.094f,-.133f,.047f),
-                new Vector3(0,.011f,.101f),align)+new Vector3(0,.023f,.061f)*Ease(phase,.55f,.8f);
-            mag.localRotation=Quaternion.Euler(-24*(1-align),38*(1-align),0);
+            if(M1897){
+                // Keep the hull across the palm until the mouth reaches the loading gate.
+                mag.localPosition=Vector3.Lerp(new Vector3(.012f,-.238f,.021f),new Vector3(0,-.006f,.09f),align)
+                    +new Vector3(0,.036f,.063f)*Ease(phase,.61f,.79f);
+                mag.localRotation=Quaternion.Euler(-69*(1-align),4*(1-align),0);
+            }else{
+                mag.localPosition=Vector3.Lerp(new Vector3(.094f,-.133f,.047f),
+                    new Vector3(0,.011f,.101f),align)+new Vector3(0,.023f,.061f)*Ease(phase,.55f,.8f);
+                mag.localRotation=Quaternion.Euler(-24*(1-align),38*(1-align),0);
+            }
             mag.gameObject.SetActive(phase>.145f&&phase<.78f);
             gate.localRotation=Quaternion.Euler(-26*reach,0,0);
             var hinge=new Vector3(0,.021f,.155f);
@@ -157,6 +176,15 @@ namespace ValleyCamcorder
                 root.localRotation=Quaternion.Euler(-4*(1-aim)-12*snap-26*lift-9*cycle-18*(1-draw),
                     -4*(1-aim)-16*lift,-27*lift+5*snap+32*cycle);
             }
+            if(M1897){
+                float stroke=PumpStroke(CycleTime-kick);
+                var hip=new Vector3(.089f,rest.y,.209f);
+                pos=Vector3.Lerp(Vector3.Lerp(hip,new Vector3(0,-.09f,.233f),aim),
+                    new Vector3(.105f,-.17f,.378f),lift);
+                root.localPosition=(pos+new Vector3(-.029f,-.018f,.025f)*stroke+new Vector3(0,.015f,-.044f)*snap+Vector3.down*(.29f*(1-draw)))/rigScale;
+                root.localRotation=Quaternion.Euler(-5*(1-aim)-12*snap-6*stroke-46*lift-21*(1-draw),
+                    -5*(1-aim)-11*lift,-82*lift+4*snap+9*stroke);
+            }
             // Keep the sight axis fixed while bringing the fore-end inside arm reach.
             if(!owner.Bicycle&&draw>.95f&&owner.hands!=null){
                 var eye=owner.view.transform;
@@ -174,6 +202,12 @@ namespace ValleyCamcorder
                 var wrist=support?root.rotation:Quaternion.Slerp(lever.rotation,mag.rotation,reach);
                 return new ValleyHandContact(grip,wrist*Quaternion.LookRotation(Vector3.forward,-Vector3.right*side),1,true);
             }
+            if(M1897){
+                var palm=support?Vector3.Lerp(pump.TransformPoint(side*.009f,.031f,.264f),
+                    mag.TransformPoint(-.011f,-.027f,-.043f),reach):root.TransformPoint(side*.02f,.015f,-.038f);
+                var basis=support?Quaternion.Slerp(root.rotation,mag.rotation,reach):root.rotation;
+                return new ValleyHandContact(palm,basis*Quaternion.LookRotation(Vector3.forward,-Vector3.right*side),1,true);
+            }
             var point=support?pump.TransformPoint(side*.023f,.022f,.274f):
                 Vector3.Lerp(root.TransformPoint(side*.021f,-.015f,-.02f),mag.TransformPoint(.018f,-.024f,-.039f),reach);
             var rotation=Quaternion.LookRotation(root.forward, -root.right*side);
@@ -181,6 +215,16 @@ namespace ValleyCamcorder
         }
         Vector3[] ShotgunPads(bool support,float side)
         {
+            if(M1897){
+                for(int i=0;i<4;i++){
+                    pads[i]=support?Vector3.Lerp(pump.TransformPoint(-side*.02f,.043f,.305f-.017f*i),
+                        mag.TransformPoint(.008f,-.011f,-.012f-.009f*i),reach):
+                        root.TransformPoint(.003f,i==0?.005f:.012f-.005f*i,i==0?.019f-.006f*Press:-.005f-.016f*i);
+                }
+                pads[4]=support?Vector3.Lerp(pump.TransformPoint(side*.021f,.061f,.26f),
+                    mag.TransformPoint(-.009f,0,-.033f),reach):root.TransformPoint(-side*.019f,.038f,-.032f);
+                return pads;
+            }
             for(int i=0;i<4;i++){
                 if(M1887){
                     pads[i]=support?root.TransformPoint(-side*.02f,.048f,.277f-i*.017f):

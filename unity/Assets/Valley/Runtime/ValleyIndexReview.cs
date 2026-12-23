@@ -210,8 +210,9 @@ namespace ValleyCamcorder
             Application.Quit(pass?0:1);
         }
 
+        static bool PumpReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--m1897")>=0;
         static bool LeverReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--m1887")>=0;
-        static bool SpasReview=>LeverReview||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--spas")>=0;
+        static bool SpasReview=>PumpReview||LeverReview||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--spas")>=0;
         static bool UziReview=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--uzi")>=0;
         static bool MacReview=>UziReview||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--mac10")>=0;
         static bool M9Review=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--m9")>=0;
@@ -220,7 +221,7 @@ namespace ValleyCamcorder
         IEnumerator ReviewEagleRide(string folder)
         {
             player.enabled=false;
-            int id=LeverReview?13:SpasReview?12:UziReview?11:MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
+            int id=PumpReview?14:LeverReview?13:SpasReview?12:UziReview?11:MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
             player.gadgets[1]=id;
             var gear=player.Equipment;
             var avatar=player.GetComponent<ValleyYunmi>();
@@ -228,14 +229,14 @@ namespace ValleyCamcorder
             avatar.ThirdPerson=true;
             bool ok=player.Bicycle!=null;
             int checks=0;
-            for(int i=0;i<100&&player.Bicycle;i++){
+            for(int i=0;i<(PumpReview?200:100)&&player.Bicycle;i++){
                 if((GlockReview||MacReview)&&i==24){
                     var keys=new ValleyPlayer.Controls{interact=true,reload=true,interactHeld=true,reloadHeld=true};
                     player.ResolveGlockKeys(ref keys,.02f);
                     ok&=!gear.eagle.Automatic&&!keys.interact&&!keys.reload;
                     keys=default;player.ResolveGlockKeys(ref keys,.02f);
                 }
-                bool shoot=i==30||i==60||i==90;
+                bool shoot=PumpReview?i is 30 or 110 or 190:i is 30 or 60 or 90;
                 int before=gear.Shots;
                 player.ReviewEndurance();
                 player.Step(.02f,new ValleyPlayer.Controls{
@@ -264,40 +265,45 @@ namespace ValleyCamcorder
             // The review dispatches its own scout. Keep ambient patrols out of the line of fire.
             if(UziReview||SpasReview)player.valleyPopulation=0;
             player.enabled=false;
-            int id=LeverReview?13:SpasReview?12:UziReview?11:MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
+            int id=PumpReview?14:LeverReview?13:SpasReview?12:UziReview?11:MacReview?10:M9Review?9:RevolverReview?8:GlockReview?7:6;
             player.gadgets[1]=id;
             player.GetComponent<ValleyYunmi>().ThirdPerson=false;
             var gear=player.Equipment;
             gear.Select(id);
             var eagle=gear.eagle;
-            int capacity=LeverReview?5:SpasReview?8:UziReview?25:MacReview?30:M9Review?15:RevolverReview?6:GlockReview?20:27;
+            int capacity=PumpReview?6:LeverReview?5:SpasReview?8:UziReview?25:MacReview?30:M9Review?15:RevolverReview?6:GlockReview?20:27;
             bool ok=true;
             if(SpasReview){
-                for(int i=0;i<(LeverReview?232:188);i++){
-                    player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?id:0,aim=i==22||i==58,
-                        trigger=i==43||i==74,triggerHeld=i>=43&&i<100,reload=i==104});
+                // Allow both long pump strokes to finish before starting the reload checks.
+                for(int frame=0;frame<(PumpReview?380:LeverReview?232:188);frame++){
+                    int i=PumpReview&&frame>=204?frame-100:frame;
+                    player.Step(.02f,new ValleyPlayer.Controls{slot=i==0?id:0,aim=frame==22||frame==58,
+                        trigger=frame==43||frame==(PumpReview?124:74),triggerHeld=frame>=43&&frame<(PumpReview?200:100),reload=frame==(PumpReview?204:104)});
                     yield return new WaitForEndOfFrame();
                     if(i==40){
-                        foreach(float z in LeverReview?new[]{.11f,.547f}:new[]{.19f,.654f}){
-                            var sight=view.WorldToViewportPoint(eagle.root.TransformPoint(0,LeverReview?.098f:.1f,z));
+                        foreach(float z in PumpReview?new[]{.04f,.648f}:LeverReview?new[]{.11f,.547f}:new[]{.19f,.654f}){
+                            var sight=view.WorldToViewportPoint(eagle.root.TransformPoint(0,PumpReview?.09f:LeverReview?.098f:.1f,z));
                             ok&=gear.Aim>.99f&&Vector2.Distance((Vector2)sight,Vector2.one*.5f)<.002f;
                         }
                     }
                     if(LeverReview&&i==56)ok&=eagle.LeverOpen>.95f&&eagle.HullsEjected==1;
-                    if(!LeverReview&&i==49)ok&=eagle.SlideTravel>.05f&&eagle.HullsEjected==1;
-                    if(i==120)ok&=eagle.ShowingShell&&gear.Ammo==capacity-2;
-                    if(i==(LeverReview?151:135))ok&=gear.Ammo==capacity-1&&gear.Reserve==capacity*3-1;
-                    if(i is 20 or 40 or 49 or 52 or 56 or 58 or 63 or 78 or 82 or 117 or 120 or 125 or 135 or 139 or 154)
+                    if(!LeverReview&&frame==(PumpReview?96:49))ok&=eagle.SlideTravel>.05f&&eagle.HullsEjected==1;
+                    if(PumpReview&&frame==96)ok&=eagle.root.Find("Pump").localPosition.z<-.07f;
+                    if(PumpReview&&frame==80)ok&=eagle.HullsEjected==0;
+                    if(PumpReview&&frame>=104&&frame<204)continue;
+                    if(i==(PumpReview?145:120))ok&=eagle.ShowingShell&&gear.Ammo==capacity-2;
+                    if(i==(PumpReview?171:LeverReview?151:135))ok&=gear.Ammo==capacity-1&&gear.Reserve==capacity*3-1;
+                    if(PumpReview&&(i is 45 or 92 or 96 or 99 or 131)||i is 20 or 40 or 49 or 52 or 56 or 58 or 63 or 78 or 82 or 117 or 120 or 125 or 135 or 139 or 145 or 154 or 160 or 171)
                         SaveIndexFrame(folder,"Eagle"+i,null);
                 }
                 ok&=gear.Selected==id&&gear.Ammo==capacity&&gear.Reserve==capacity*3-2&&eagle.PelletsFired==12&&eagle.HullsEjected==2;
                 Debug.Log($"SHOTGUN id={id} partial={ok} pellets={eagle.PelletsFired} ejected={eagle.HullsEjected} ammo={gear.Ammo} reserve={gear.Reserve}");
                 eagle.ammo=1;
-                for(int i=0;i<322;i++){
-                    player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,reload=i==26});
+                for(int i=0;i<(PumpReview?578:322);i++){
+                    player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,reload=i==(PumpReview?77:26)});
                     yield return new WaitForEndOfFrame();
                     if(i==50)ok&=gear.Ammo==0;
-                    if(i==77)SaveIndexFrame(folder,"Empty",null);
+                    if(i==(PumpReview?113:77))SaveIndexFrame(folder,"Empty",null);
                 }
                 ok&=gear.Ammo==capacity&&gear.Reserve==capacity*2-2&&eagle.HullsEjected==3&&!gear.Busy;
                 Debug.Log($"SHOTGUN id={id} empty={ok} ammo={gear.Ammo} reserve={gear.Reserve}");
@@ -360,10 +366,10 @@ namespace ValleyCamcorder
             profile.orthographic=true;profile.orthographicSize=LeverReview?.296f:SpasReview?.405f:MacReview?.19f:GlockReview?.156f:.13f;
             var prop=Object.Instantiate(eagle.root);
             if(MacReview||SpasReview&&!LeverReview)prop.Find("Stock").GetComponent<MeshRenderer>().enabled=true;
-            if(SpasReview&&!LeverReview)prop.Find("StockHole").GetComponent<MeshRenderer>().enabled=true;
+            if(SpasReview&&!LeverReview&&!PumpReview)prop.Find("StockHole").GetComponent<MeshRenderer>().enabled=true;
             prop.SetPositionAndRotation(Vector3.up*3000,Quaternion.identity);
             prop.localScale=Vector3.one;
-            profile.transform.position=prop.position+new Vector3(-.5f,MacReview?-.023f:GlockReview?-.028f:.01f,SpasReview?.23f:UziReview?.008f:MacReview?-.04f:GlockReview?.046f:.064f);
+            profile.transform.position=prop.position+new Vector3(-.5f,MacReview?-.023f:GlockReview?-.028f:.01f,PumpReview?.17f:SpasReview?.23f:UziReview?.008f:MacReview?-.04f:GlockReview?.046f:.064f);
             profile.transform.rotation=Quaternion.LookRotation(Vector3.right,Vector3.up);
             var rt=RenderTexture.GetTemporary(960,720,24);
             var old=RenderTexture.active;
@@ -373,7 +379,7 @@ namespace ValleyCamcorder
             photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
             File.WriteAllBytes(Path.Combine(folder,"Profile.png"),photo.EncodeToPNG());
             profile.transform.position=prop.position+new Vector3(-.45f,.16f,.36f);
-            profile.transform.LookAt(prop.position+new Vector3(0,MacReview?-.024f:GlockReview?-.025f:.011f,SpasReview?.23f:UziReview?.008f:MacReview?-.04f:.06f));
+            profile.transform.LookAt(prop.position+new Vector3(0,MacReview?-.024f:GlockReview?-.025f:.011f,PumpReview?.17f:SpasReview?.23f:UziReview?.008f:MacReview?-.04f:.06f));
             profile.Render();RenderTexture.active=rt;
             photo.ReadPixels(new Rect(0,0,960,720),0,0);photo.Apply();
             File.WriteAllBytes(Path.Combine(folder,"Quarter.png"),photo.EncodeToPNG());
@@ -430,7 +436,7 @@ namespace ValleyCamcorder
             var scout=player.Facilities.CreateAnimationDemo();
             var start=player.transform.position+player.transform.forward*5;
             scout.BeginPatrol(start,true,player.transform,1);
-            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,LeverReview?9:SpasReview?8:UziReview?0:MacReview?6:M9Review?2:RevolverReview?4:GlockReview?3:1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(start,PumpReview?5:LeverReview?9:SpasReview?8:UziReview?0:MacReview?6:M9Review?2:RevolverReview?4:GlockReview?3:1);
             bool captured=false,leverCaptured=false;
             for(int i=0;i<1100&&scout.RefillCycles==0;i++){
                 scout.AdvancePatrol(.04f);
@@ -444,9 +450,11 @@ namespace ValleyCamcorder
                     SaveIndexFrame(folder,"Lever",null);
                     leverCaptured=true;
                 }
+                if(PumpReview&&scout.patrolEagle.ShowingShell)ok&=scout.patrolEagle.kick<=0;
                 if(i==28||loading&&!captured&&(SpasReview?scout.patrolEagle.ShowingShell&&scout.patrolEagle.mag.localPosition.y>-.056f:RevolverReview?scout.patrolEagle.IncomingCases==6&&scout.patrolEagle.root.Find("Loader").localPosition.z>-.035f:scout.patrolEagle.mag.localPosition.y<-.125f)){
                     var gun=scout.patrolEagle.root;
-                    view.transform.position=SpasReview?gun.TransformPoint(loading?1.05f:-1.05f,.24f,.69f):gun.TransformPoint(-.59f,.14f,.54f);
+                    view.transform.position=PumpReview&&loading?gun.position+scout.transform.TransformDirection(-.92f,.12f,.54f):
+                        SpasReview?gun.TransformPoint(loading?1.05f:-1.05f,.24f,.69f):gun.TransformPoint(-.59f,.14f,.54f);
                     view.transform.LookAt(gun.position+Vector3.down*.05f);
                     yield return new WaitForEndOfFrame();
                     SaveIndexFrame(folder,loading?"Eagle201":"Eagle200",null);
@@ -455,8 +463,9 @@ namespace ValleyCamcorder
                 yield return null;
             }
             Debug.Log($"EAGLE npc hp={scout.Health} shots={scout.patrolEagle.shots} reloads={scout.RefillCycles} state={scout.State}");
+            if(PumpReview)ok&=captured;
             if(LeverReview)ok&=leverCaptured;
-            if(SpasReview)ok&=scout.patrolEagle.Shotgun&&scout.patrolEagle.M1887==LeverReview&&scout.patrolEagle.HullsEjected==capacity;
+            if(SpasReview)ok&=scout.patrolEagle.Shotgun&&scout.patrolEagle.M1897==PumpReview&&scout.patrolEagle.M1887==LeverReview&&scout.patrolEagle.HullsEjected==capacity;
             ok&=!scout.Fallen&&scout.Health>0&&scout.patrolEagle.Uzi==UziReview&&scout.patrolEagle.Mac==(MacReview&&!UziReview)&&scout.patrolEagle.M9==M9Review&&scout.patrolEagle.Revolver==RevolverReview&&scout.patrolEagle.Glock==GlockReview&&scout.patrolEagle.shots>=capacity&&scout.RefillCycles>0;
             File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");
             Application.Quit(ok?0:1);

@@ -274,6 +274,8 @@ namespace ValleyCamcorder
 
         void AnimateRefill(bool request,float dt)
         {
+            // Keep the support hand on the fore-end until the final extraction has finished.
+            if(patrolEagle?.M1897==true&&patrolEagle.kick>0)request=false;
             if(!request||InExchange||Swimming||showing>0){
                 if(InExchange)refillDelay=12f;
                 else if(refillPhase>0)refillDelay=1.2f;

@@ -947,3 +947,10 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 - Windows --index-review --north-east --eagle-review --m1887 PASS in _work/eagle61/u132. Sight alignment, lever travel, two ejections and 12 pellets, 3 to 5 and empty to 5 reloads, NPC five shots and refill. --eagle-ride-review --m1887 PASS in ride132 with projection error 0.00000 at 79.15, 17.02 and 40.55.
 - Compared in-game captures with the reference. Motion and hand contacts are approximations, with possible overlap at the lever. No speaker mix check or user visual approval.
 - Shared shotgun regression --eagle-review --spas PASS in u133, including eight shots and one patrol refill.
+
+## M1897 GBB
+- Compared Bandicam 23-12-42-211 at 180s (six-round HUD), 280s (sight), 327–333s (recoil and delayed stroke), 379–387s and 427–433s (left-hand loading), supplied stills and soldier pose references. Supplementary silhouette and shroud reference [NRA Museum, pages 4–5](https://www.nramuseum.org/media/365270/Sep%2003.pdf#page=4).
+- Blender generator tools/unity/m1897-model.py. Inferred proportions and hidden geometry. Orange tip, dark shells with brass heads chosen from the stills, six steel BBs per shot using the game spread, 18 reserve. Six original synthesized cues. NPC patrol slot 5.
+- First Windows pass u141 and ride141. Compared the screenshots, moved the support palm inward and rearward, adjusted the loading path, delayed pump extraction and separated the two mechanical cues.
+- Final Windows --index-review --north-east --eagle-review --m1897 PASS (_work/eagle61/u144). Centered ADS, delayed extraction, 12 pellets and two hulls, 4 to 6 and empty to 6, NPC six shots with six ejections and refill after the last stroke. Reviewed gas, ejection, pump contact, lifted NPC reload. --eagle-ride-review --m1897 PASS at 29.59, 2.15 and 54.75 with projection errors below 0.002. SPAS-12 regression --eagle-review --spas PASS (u145).
+- Timing, palm contacts and contours are approximations. Fingers may obscure the shell during insertion. Synthesized mix preview in _work/eagle61/M1897.wav. No in-game speaker balance check or user visual approval.

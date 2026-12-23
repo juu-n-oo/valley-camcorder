@@ -55,11 +55,12 @@ namespace ValleyCamcorder
         readonly Launcher[] launchers;
         readonly ValleyFlagCase flagCase;
         bool flagSelected,eagleSelected;
-        ValleyEagle desert,glock,revolver,m9,mac,uzi,spas,m1887;
+        ValleyEagle desert,glock,revolver,m9,mac,uzi,spas,m1887,m1897;
         internal ValleyEagle eagle {get;private set;}
         internal void PrepareEagle(){
             desert??=new ValleyEagle(owner,rig);
             glock??=new ValleyEagle(owner,rig,glock:true);
+            m1897??=new ValleyEagle(owner,rig,m1897:true);
             m1887??=new ValleyEagle(owner,rig,m1887:true);
             spas??=new ValleyEagle(owner,rig,spas:true);
             uzi??=new ValleyEagle(owner,rig,uzi:true);
@@ -96,8 +97,8 @@ namespace ValleyCamcorder
         internal Transform PresentationRoot => rig;
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
-        public int Selected => eagleSelected?(eagle.M1887?13:eagle.Spas?12:eagle.Uzi?11:eagle.Mac?10:eagle.M9?9:eagle.Revolver?8:eagle.Glock?7:6):flagSelected?5:selected+1;
-        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.M1887?"M1887":eagle.Spas?"SPAS-12":eagle.Uzi?"UZI":eagle.Mac?"MAC-10":eagle.M9?"M9":eagle.Revolver?"REVOLVER":eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
+        public int Selected => eagleSelected?(eagle.M1897?14:eagle.M1887?13:eagle.Spas?12:eagle.Uzi?11:eagle.Mac?10:eagle.M9?9:eagle.Revolver?8:eagle.Glock?7:6):flagSelected?5:selected+1;
+        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.M1897?"M1897":eagle.M1887?"M1887":eagle.Spas?"SPAS-12":eagle.Uzi?"UZI":eagle.Mac?"MAC-10":eagle.M9?"M9":eagle.Revolver?"REVOLVER":eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
         public string AmmoKind=>eagleSelected?"marble":flagSelected?"rocket":Current.model.ammoKind;
         public int Ammo => eagleSelected?eagle.ammo:flagSelected?flagCase.Ammo:Current.loaded.Count;
         public int Capacity => eagleSelected?eagle.Capacity:flagSelected?1:Current.model.capacity;
@@ -144,7 +145,7 @@ namespace ValleyCamcorder
         }
         public float Draw => eagleSelected?eagle.draw:flagSelected?flagCase.Draw:draw;
         public string Notice => clock<noticeUntil ? notice : "";
-        public int Shots => shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0)+(revolver?.shots??0)+(m9?.shots??0)+(mac?.shots??0)+(uzi?.shots??0)+(spas?.shots??0)+(m1887?.shots??0);
+        public int Shots => shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0)+(revolver?.shots??0)+(m9?.shots??0)+(mac?.shots??0)+(uzi?.shots??0)+(spas?.shots??0)+(m1887?.shots??0)+(m1897?.shots??0);
         public int Discarded => dropped;
         internal int VisibleLaunchers
         {
@@ -208,7 +209,7 @@ namespace ValleyCamcorder
             jammed=emptyRifle=aimAfterClose=waitForRelease=false;
             power=true;
             flagCase.ResetAmmunition();
-            desert?.Reset();glock?.Reset();revolver?.Reset();m9?.Reset();mac?.Reset();uzi?.Reset();spas?.Reset();m1887?.Reset();
+            desert?.Reset();glock?.Reset();revolver?.Reset();m9?.Reset();mac?.Reset();uzi?.Reset();spas?.Reset();m1887?.Reset();m1897?.Reset();
             if(eagle!=null&&Array.IndexOf(owner.gadgets,Selected)<0){
                 int equipped=Array.Find(owner.gadgets,id=>id!=4);
                 Select(equipped);
@@ -256,11 +257,11 @@ namespace ValleyCamcorder
 
         public void Select(int slot)
         {
-            if(slot is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13){
+            if(slot is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14){
                 if(Selected==slot)return;
                 PrepareEagle();
                 eagle.Hide();
-                eagle=slot==13?m1887:slot==12?spas:slot==11?uzi:slot==10?mac:slot==9?m9:slot==8?revolver:slot==7?glock:desert;
+                eagle=slot==14?m1897:slot==13?m1887:slot==12?spas:slot==11?uzi:slot==10?mac:slot==9?m9:slot==8?revolver:slot==7?glock:desert;
                 Cancel();flagCase.HideImmediately();flagSelected=false;pending=-1;
                 draw=aim=kick=0;
                 Current.root.gameObject.SetActive(false);
