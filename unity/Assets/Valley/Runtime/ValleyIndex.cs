@@ -24,7 +24,7 @@ namespace ValleyCamcorder
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[] byCategory={4,2,3,1,0,0,5,0};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -41,7 +41,8 @@ namespace ValleyCamcorder
             new[]{0x0824,0x0fff,0x7fff,0x4148,0x4180,0x0180,0x0180},
             new[]{0x0000,0x0820,0x3fff,0xc7fe,0x8800,0x0800,0x0000},
             new[]{0,0x0100,0x1fff,0x7ffc,0xe800,0x3000,0},
-            new[]{0,0x0102,0x1fff,0xfffc,0xe8f0,0xc000,0}
+            new[]{0,0x0102,0x1fff,0xfffc,0xe8f0,0xc000,0},
+            new[]{0,0x0102,0x3fff,0xfffe,0xea00,0xc400,0}
         };
         void Icon(Rect rect,int gear){
             float d=Mathf.Floor(Mathf.Min(rect.width/16,rect.height/7));
@@ -314,13 +315,13 @@ namespace ValleyCamcorder
                 Caption(new Rect(20,648,670,48),"CHOOSE A SLOT AND DOUBLE CLICK AN ITEM",21,paper);
                 int gear=byCategory[category];
                 if(gear==0){Caption(new Rect(x,304,534,52),"NO ITEMS AVAILABLE",24,paper);return;}
-                for(int option=0;option<(category==1?5:category==2?3:category==3?4:1);option++){
+                for(int option=0;option<(category==1?5:category==2?3:category==3?5:1);option++){
                     if(option>0)gear=category==3?11+option:category==2?9+option:5+option;
-                    var itemWidth=category==1?100:category==3?124:category==2?169:255;
+                    var itemWidth=category==1?100:category==3?98:category==2?169:255;
                     var box=new Rect(x+option*(itemWidth+10),204,itemWidth,180);
                     Cell(box,player.gadgets[slot]==gear);
                     Icon(new Rect(box.x+10,230,itemWidth-20,98),gear);
-                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],category==1?16:category==3?18:22,paper);
+                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],category==1?16:category==3?16:22,paper);
                     if(Double(box)){
                         int other=System.Array.IndexOf(player.gadgets,gear);
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];

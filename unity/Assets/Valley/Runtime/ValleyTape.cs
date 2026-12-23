@@ -195,9 +195,9 @@ namespace ValleyCamcorder
             Meter(health,player.Health/100f,ValleyOsd.Yellow);
             if(gear.Visible)
             {
-                var ammo=Tag(left+inset,top+height*.819f,$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
+                var ammo=Tag(left+inset,top+height*.819f,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
-                Tag(left+inset,top+height*.877f,$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                Tag(left+inset,top+height*.877f,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
                 if(gear.Selected==13)Tag(left+inset,top+height*.921f,"LEVER  /  SHELLS");
                 if(gear.Selected==12)Tag(left+inset,top+height*.921f,"SEMI  /  SHELLS");
                 if(gear.Selected is 7 or 10 or 11) Tag(left+inset,top+height*.921f,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
@@ -206,7 +206,7 @@ namespace ValleyCamcorder
             var supply=player.Resupply;
             var caption=supply!=null && supply.Active ?
                 supply.Busy ? $"RESUPPLYING    {Mathf.FloorToInt(supply.Progress*100):00}%" :
-                gear.Selected is 12 or 13 or 14 ? $"+{gear.Capacity*2} SHELLS" : gear.Selected is 6 or 7 or 8 or 9 or 10 or 11 ? $"+{gear.Capacity*2} STEEL BB" : gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
+                gear.Selected==15 ? "+4 SG  +2 RF" : gear.Selected is 12 or 13 or 14 ? $"+{gear.Capacity*2} SHELLS" : gear.Selected is 6 or 7 or 8 or 9 or 10 or 11 ? $"+{gear.Capacity*2} STEEL BB" : gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
             if (!string.IsNullOrEmpty(caption))
             {
                 var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
@@ -307,7 +307,7 @@ namespace ValleyCamcorder
                     Fill(new Rect(i<0?x:x-pixel,j<0?y:y-radius*.38f,pixel,radius*.38f),edges);
                 }
             }
-            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14))t=1;
+            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15))t=1;
             if(t>0){
                 float r=pixel*1.25f;
                 Fill(new Rect(center.x-r,center.y-r,2*r,2*r),new Color(.03f,.06f,.08f,t*.68f));

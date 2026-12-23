@@ -5,13 +5,13 @@ namespace ValleyCamcorder
     internal sealed partial class ValleyEagle
     {
         internal readonly bool Spas,M1887,M1897;
-        internal bool Shotgun=>Spas||M1887||M1897;
+        internal bool Shotgun=>M30||Spas||M1887||M1897;
         internal float LeverOpen {get;private set;}
         Transform lever;
-        internal float ShellSeconds=>M1897?1.56f:M1887?1.04f:.68f;
+        internal float ShellSeconds=>M30?4.22f/3:M1897?1.56f:M1887?1.04f:.68f;
         internal int HullsEjected {get;private set;}
         internal int PelletsFired {get;private set;}
-        internal bool ShowingShell=>mag.gameObject.activeSelf;
+        internal bool ShowingShell=>mag.gameObject.activeSelf||M30&&cartridge.gameObject.activeSelf;
         Transform pump,gate,spent;
         readonly MeshRenderer stockDetail;
         ParticleSystem muzzleMist;
@@ -23,7 +23,7 @@ namespace ValleyCamcorder
 
         void BuildShotgun()
         {
-            if(M1897){
+            if(M1897||M30){
                 var vapour=gas.main;
                 vapour.startLifetime=new ParticleSystem.MinMaxCurve(.14f,.31f);
                 vapour.startSize=new ParticleSystem.MinMaxCurve(.058f,.14f);
@@ -66,7 +66,7 @@ namespace ValleyCamcorder
             }
             PelletsFired+=spread.Length;
             cycling=true;
-            muzzleMist.Emit(M1897?26:15);
+            muzzleMist.Emit(M1897||M30?26:15);
         }
         void Eject()
         {
