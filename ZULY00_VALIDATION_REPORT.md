@@ -934,3 +934,9 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 - PDW third entry, 25 BBs, 75 reserve, E+R toggles full auto and semi. Patrol slot 0 uses five-shot bursts. Slot 8 keeps its previous equipment.
 - Windows --index-review --north-east --eagle-review --uzi PASS in _work/eagle61/u114. All 26 feed states, centered sights, partial 23 and 20 to full, empty reload, 6 auto versus 1 semi, NPC 100 HP after 25 shots and one refill. Earlier runs spawned the scout in the outgoing burst. The review now allows physics time between stages and isolates this scout.
 - --eagle-ride-review --uzi PASS in ride114, three projected errors 0.00000. Earlier ride113 also covered shorter distances. Inspected in-game captures. Hand contact and timing are approximations, with some overlap during exchange. No speaker mix test or user signoff.
+
+## SPAS-12 GBB
+- Compared Bandicam 22-29-52-720 at 00:05, 04:03, 04:58–05:05 and 07:30 with the supplied shell and weapon photographs and slides 78–80. Two model passes revised the stock, fore-end, grip reach and visible hull in hand.
+- RIFLES, item 12, semi-auto. Eight shells plus 24 reserve. Six silver projectiles per shell is a game design choice. Stock hidden in first person. Patrol slot 8.
+- Windows --index-review --north-east --eagle-review --spas PASS in _work/eagle61/u122. ADS alignment, two shots with 12 pellets and two ejections, 6 to 7 to 8 loading, empty reload, NPC 8 shots and refill. --eagle-ride-review --spas PASS in ride122 at 8.57 and 79.06 with three zero projection errors to five places.
+- All six procedural clips checked for nonzero peaks below clipping. No speaker mix check. Some hand overlap, stock intersection with patrol gear and motion timing differences remain possible. Visual approval pending.

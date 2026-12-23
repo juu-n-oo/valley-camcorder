@@ -517,8 +517,8 @@ namespace ValleyCamcorder
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
-            if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6||index==0)&&patrolEagle==null){
-                patrolEagle=new ValleyEagle(guide,transform,true,index%4==3,index%8==4,index%8==2,index%8==6,index==0);
+            if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6||index==0||index==8)&&patrolEagle==null){
+                patrolEagle=new ValleyEagle(guide,transform,true,index%4==3,index%8==4,index%8==2,index%8==6,index==0,index==8);
                 remaining=patrolEagle.Capacity;
             }
             memory=0;lastSeen=site;dispatchClock=0;
@@ -1304,8 +1304,8 @@ namespace ValleyCamcorder
             var chest=(joints[6].position+joints[12].position)*.5f;
             var forward=Vector3.RotateTowards(body.forward,(target-chest).normalized,1.2f,0);
             var turn=Quaternion.LookRotation(forward,Vector3.up)*Quaternion.Euler(42*(1-alert),0,0);
-            float tuck=Mathf.Sin(Mathf.PI*refillPhase);
-            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,(patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
+            float tuck=Mathf.Sin(Mathf.PI*refillPhase)*(patrolEagle.Spas?.29f:1);
+            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,(patrolEagle.Spas?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
             patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
             var right=patrolEagle.Contact(false,false);
             var left=patrolEagle.Contact(true,false);
@@ -1329,7 +1329,7 @@ namespace ValleyCamcorder
             var heading=(target-muzzle+Vector3.up*(4*flight*flight)).normalized;
             var shot=patrolEagle.Fire((heading+UnityEngine.Random.insideUnitSphere*(mounted?.04f:.012f)).normalized,this);
             reviewShots?.Add(shot);
-            Throws++;remaining--;cooldown=patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
+            Throws++;remaining--;cooldown=patrolEagle.Spas?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
         }
 
         void MatchPose(float dt)
