@@ -1321,6 +1321,36 @@ namespace ValleyCamcorder
                 player.GetComponent<ValleyYunmi>().ThirdPerson=true;
                 yield return new WaitForSecondsRealtime(.5f);yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,"Team",null);
+                if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--front-review")>=0){
+                    player.GetComponent<ValleyYunmi>().ThirdPerson=false;player.rideTest=true;
+                    player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+                    var scenes=player.world.transform.Find("Roads, buildings and structures");
+                    foreach(var name in new[]{"Painted lotus rafter ends","Broad waterline granite","Eupgungam granite"}){
+                        var t=scenes.Find(name);
+                        var focus=t.position+Vector3.up*(name.StartsWith("Painted")?1.7f:name.StartsWith("Broad")?2.65f:.6f);
+                        var eye=focus+t.rotation*(name.StartsWith("Painted")?new Vector3(0,.25f,-9):name.StartsWith("Broad")?new Vector3(-15,4,9):new Vector3(12,10,7));
+                        for(int k=0;k<6;k++){
+                            yield return null;
+                            player.view.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focus-eye));
+                        }
+                        yield return new WaitForEndOfFrame();SaveIndexFrame(folder,name,null);
+                    }
+                    player.rideTest=false;Time.timeScale=3;
+                    for(int k=0;k<8;k++){
+                        yield return new WaitForSecondsRealtime(5);
+                        int shots=0,cars=0,bikes=0,alive=0;
+                        foreach(var unit in player.rivals)if(unit){
+                            shots+=unit.Throws;
+                            if(unit.Fallen)continue;
+                            alive++;
+                            if(unit.armor)cars++;
+                            if(unit.patrolBike)bikes++;
+                            if(k==0||k==7)Debug.Log($"UNIT {unit.name} at={unit.Position} goal={unit.raidGoal} car={unit.armor!=null} bike={unit.patrolBike!=null} shots={unit.Throws}");
+                        }
+                        Debug.Log($"FRONT time={Time.time} active={alive} seats={cars} riding={bikes} shots={shots}");
+                    }
+                    Application.Quit(valid?0:1);yield break;
+                }
                 // Exercise the normal patrol and projectile loop on an unobstructed lane.
                 if(player.Car)player.Car.Release();
                 player.ClearFieldReview();player.valleyPopulation=2;

@@ -208,7 +208,14 @@ namespace ValleyCamcorder
     var goal=Threat?ScoutTarget:driver.actor.raidGoal??(enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20);
     var d=Vector3.ProjectOnPlane(goal-transform.position,Vector3.up);
     float ang=Vector3.SignedAngle(transform.forward,d,Vector3.up);
-    if(stuck>.31f){reverseUntil=Time.time+1.15f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
+    bool stranded=RoadBlocked(dt,Threat||d.magnitude<4||Hull<54||AlliedPassenger,ang);
+    if(stranded&&Mathf.Abs(Speed)<1){
+     foreach(var passenger in places)if(passenger.actor&&passenger.Settled){
+      passenger.open=passenger.hatch=false;
+      if(passenger.Inside&&Clear(passenger,passenger.actor.transform)){passenger.exit=true;Latch();}
+     }
+    }
+    if(stuck>.31f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.15f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
     bool reverse=Time.time<reverseUntil;
     steer=reverse?steerAvoid:Mathf.Clamp(ang/32,-1,1);
     gas=reverse?-1:d.magnitude<(Threat?11:2)?0:Mathf.Abs(ang)>35?.34f:.88f;

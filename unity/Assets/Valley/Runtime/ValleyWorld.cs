@@ -148,8 +148,14 @@ namespace ValleyCamcorder
         readonly List<Mesh> carvedTerrain=new();
         // Index by the first vertex of each independent triangle or eight-sided trunk.
         internal readonly Dictionary<MeshCollider,ValleyManifest.Tree[]> timberTiles=new();
+        readonly Dictionary<ValleyManifest.Tree,CapsuleCollider> groveTrunks=new();
         internal void RemoveTrunk(ValleyManifest.Tree tree)
         {
+            if(groveTrunks.Remove(tree,out var trunk)&&trunk){
+                trunk.enabled=false;
+                Destroy(trunk.gameObject);
+                return;
+            }
             foreach(var tile in timberTiles)
             {
                 var c=tile.Key;
@@ -559,14 +565,82 @@ namespace ValleyCamcorder
             Annex("lecture",24,"Lecture hall timber",Vector3.zero);
             Annex("muljon",25,"Muljon covered walk",Vector3.zero);
             Annex("geumsadam",26,"Geumsadam covered walk",Vector3.zero);
-            // Slide 24 places the ledge across from the stretch between the inn and information centre.
-            var ledge=new Vector3(43,0,-131);
+            // Inn bank at station 131. Keep the basins registered with the rock.
+            var ledge=new Vector3(16.2f,0,-131);
             ledge.y=Map.WaterLevel(ledge);
             var outcrop=Place(27,"Eupgungam granite",ledge,Quaternion.identity,true);
             var shoal=transform.Find("Forest and riverbanks/Geumsadam shoal granite");
             if(outcrop && shoal)
                 outcrop.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;
             Place(28,"Eupgungam rainwater",ledge,Quaternion.identity,false);
+            var front=Resources.LoadAll<Mesh>("HwayangFront");
+            var forest=new List<ValleyManifest.Tree>(Map.forestTrees);
+            var terrain=transform.Find("Terrain");
+            var rng=new System.Random(3118);
+            float Roll()=> (float)rng.NextDouble();
+            int clusters=0;
+            void Detail(int id,string label,Vector3 p,Quaternion turn,Vector3 scale,bool solid){
+                var mesh=Array.Find(front,m=>m.name==$"ValleyMesh-{id}-0");
+                if(!mesh)throw new InvalidOperationException(label);
+                var node=new GameObject(label);
+                node.transform.SetParent(buildings,false);
+                node.transform.SetPositionAndRotation(p,turn);
+                node.transform.localScale=scale;
+                node.AddComponent<MeshFilter>().sharedMesh=mesh;
+                node.AddComponent<MeshRenderer>().sharedMaterial=id==4||!shoal?material:shoal.GetComponent<MeshRenderer>().sharedMaterial;
+                if(id==4)FinishTimber(node);
+                if(solid){
+                    node.AddComponent<MeshCollider>().sharedMesh=mesh;
+                    node.AddComponent<ValleySurface>().bank="outdoorStone";
+                }
+            }
+            void Grove(Vector3 centre,int attempts,float inner,float outer){
+                int rocks=0,count=0;
+                for(int i=0;i<attempts;i++){
+                    var p=centre+Quaternion.Euler(0,Roll()*360,0)*Vector3.forward*Mathf.Lerp(inner,outer,Roll());
+                    if(!Physics.Raycast(p+Vector3.up*110,Vector3.down,out var hit,150,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                       !hit.transform.IsChildOf(terrain)||hit.normal.y<.68f||Map.RiverAbove(hit.point+Vector3.up*.08f))continue;
+                    p=hit.point;
+                    var bank=hit.collider.GetComponent<ValleySurface>();
+                    if(bank&&bank.bank is "asphalt" or "outdoorPath")continue;
+                    if(Physics.CheckSphere(p+Vector3.up*1.7f,1.19f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    if(i%4==0&&rocks<9){
+                        Detail(rng.Next(3),"Flag granite",p+Vector3.up*.28f,Quaternion.Euler(0,Roll()*360,0),
+                            new Vector3(.79f+Roll()*.6f,.85f+Roll()*.55f,.84f+Roll()*.45f),true);
+                        rocks++;clusters++;
+                    }else if(count<34){
+                        var tree=new ValleyManifest.Tree{x=p.x,y=p.y,z=-p.z,height=5+Roll()*6,width=.85f+Roll()*.26f,variant=rng.Next(3),angle=Roll()*6.28f};
+                        forest.Add(tree);count++;
+                        var trunk=new GameObject("Bank trunk");
+                        trunk.transform.SetParent(buildings,false);trunk.transform.position=p;
+                        var col=trunk.AddComponent<CapsuleCollider>();col.center=Vector3.up*1.7f;col.height=3.4f;col.radius=.13f;groveTrunks[tree]=col;
+                    }
+                }
+                Debug.Log($"GROVE {centre} granite={rocks} trees={count}");
+            }
+            var gate=Array.Find(Map.landmarks,l=>l.id=="gate");
+            var gateTurn=ValleyManifest.Turn(gate.yaw);
+            var entrance=ValleyManifest.Point(gate.at);
+            Detail(4,"Painted lotus rafter ends",entrance,gateTurn,Vector3.one,false);
+            for(int k=0;k<3;k++){
+                var p=entrance+gateTurn*new Vector3(0,0,-4-k*2.2f);
+                if(Physics.Raycast(p+Vector3.up*2,Vector3.down,out var h,5))
+                    Detail(5,"Approach stones",h.point,gateTurn,Vector3.one,false);
+            }
+            var pavilion=Array.Find(Map.landmarks,l=>l.id=="amseojae");
+            var cliff=ValleyManifest.Point(pavilion.at);
+            var axis=ValleyManifest.Turn(pavilion.yaw);
+            // At station 349 the stream is west of the study. Leave the steps dry.
+            var shelf=cliff+new Vector3(-7.8f,0,2.3f);
+            shelf.y=Map.WaterLevel(shelf)+.25f;
+            Detail(3,"Broad waterline granite",shelf,Quaternion.identity,new Vector3(1.16f,1,1.19f),true);
+            Detail(3,"Layered study bluff",cliff+new Vector3(-3.6f,-1.33f,1.1f),axis,new Vector3(1.06f,.84f,.62f),true);
+            Grove(cliff,110,9,27);
+            var layout=JsonUtility.FromJson<ValleyStrategicLayout>(Resources.Load<TextAsset>("HwayangStrategic").text);
+            if(layout.Register(Map))foreach(var point in layout.points)if(point.available)
+                Grove(layout.World(point.pixel),85,point.id.Length==1?5.8f:14,point.id.Length==1?19:28);
+            Map.forestTrees=forest.ToArray();
+            Debug.Log($"FRONT ledge={ledge} gate={entrance} shelf={shelf} clusters={clusters}");
             var bluff=Place(29,"Unyeongdam buttresses",Vector3.zero,Quaternion.identity,true);
             if(bluff && shoal)
                 bluff.GetComponent<MeshRenderer>().sharedMaterial=shoal.GetComponent<MeshRenderer>().sharedMaterial;

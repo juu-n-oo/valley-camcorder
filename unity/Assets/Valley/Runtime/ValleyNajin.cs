@@ -772,6 +772,11 @@ namespace ValleyCamcorder
      wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,((player.Car.Scout?player.Car.localSeat.enter:player.Car.Board)-.60f)*3));
     }
     var requested=wrist;
+    if(full&&FieldUniform.Role!=FieldRole.Najin&&!contact&&!bike&&!player.Car&&prone<.2f&&freeStroke<.2f){
+     var local=Quaternion.Inverse(torso)*(wrist-hip);
+     local.x=side*Mathf.Max(.286f,local.x*side);
+     wrist=hip+torso*local;
+    }
     wrist=Reach(shoulder,wrist,s.upperArm+s.forearm);
     if(full&&bike&&!handlebar){
      var adjust=root.TransformVector(wrist-requested);
@@ -828,6 +833,10 @@ namespace ValleyCamcorder
     parts["shirt"].gameObject.SetActive(!hideTorso);
    }
    Headwear(full);
+   if(FieldUniform.Role!=FieldRole.Najin){
+    var rig=root.Find("Patrol arms");
+    if(rig)rig.GetComponent<ValleyUniformArms>().Pose(bones,full);
+   }
    bool plain=full&&FieldUniform.Role==FieldRole.Najin;
    parts["head"].gameObject.SetActive(plain);parts["ponytail"].gameObject.SetActive(plain);
    if(player.Car||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();

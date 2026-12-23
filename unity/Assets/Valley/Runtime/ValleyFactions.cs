@@ -15,32 +15,36 @@ namespace ValleyCamcorder
             if(Role==role)return;
             IndexFit.Clothes.CopyTo(kits[(int)Role],0);
             Role=role;
+            RollUniform();
             kits[(int)role].CopyTo(IndexFit.Clothes,0);
             player.GetComponent<ValleyNajin>()?.Redress();
         }
 
-        internal static void Mask(Transform root,Transform head)
-        {
-            var part=head.Find("Field mask");
-            bool show=Role!=FieldRole.Najin;
-            if(part)part.gameObject.SetActive(show);
+        static SchoolLook uniform;
+        internal static void RollUniform(){
+            if(Role==FieldRole.Najin){uniform=null;return;}
+            uniform=SchoolRules.Current.Draw(ValleyCharacterDemo.NextKitSeed(),SchoolRules.Current.storiesThrough);
+            uniform.rabbit=Role==FieldRole.Rabbit;
+        }
+        internal static void Dress(Transform root,Transform[] bones){
+            foreach(var bone in bones){
+                if(!bone)continue;
+                var old=bone.Find("Patrol uniform");
+                if(old){old.gameObject.SetActive(false);old.SetParent(null);UnityEngine.Object.Destroy(old.gameObject);}
+            }
+            var rig=root.Find("Patrol arms");
+            if(rig){rig.gameObject.SetActive(false);rig.SetParent(null);UnityEngine.Object.Destroy(rig.gameObject);}
+            bool soldier=Role!=FieldRole.Najin;
+            foreach(var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                r.forceRenderingOff=soldier;
             foreach(string name in new[]{"Najin head","Najin ponytail"}){
                 var piece=root.Find(name);
-                if(piece)piece.gameObject.SetActive(!show);
+                if(piece)piece.gameObject.SetActive(!soldier);
             }
-            if(!show)return;
-            if(!part){
-                part=new GameObject("Field mask").transform;
-                part.SetParent(head,false);
-                part.gameObject.layer=head.gameObject.layer;
-                part.gameObject.AddComponent<MeshFilter>();
-                part.gameObject.AddComponent<MeshRenderer>().sharedMaterial=ValleyYunmi.Colour;
-            }
-            var mesh=ValleyCharacterDemo.MaskMesh(Role==FieldRole.Rabbit);
-            part.GetComponent<MeshFilter>().sharedMesh=mesh;
-            float scale=.409f/mesh.bounds.size.x;
-            part.localScale=Vector3.one*scale;
-            part.localPosition=new Vector3(0,.105f,.026f)-scale*new Vector3(mesh.bounds.center.x,mesh.bounds.min.y+.18f/scale,mesh.bounds.center.z);
+            if(!soldier)return;
+            if(uniform==null)RollUniform();
+            ValleyCharacterDemo.PlayerUniform(root,bones,uniform);
+            Debug.Log($"FIELD outfit {Role} top={uniform.top} pants={uniform.pants} helmet={uniform.helmet}");
         }
     }
 
@@ -60,7 +64,7 @@ namespace ValleyCamcorder
         }
         internal bool Opposition=>!guide||!guide.Teams||Rabbit!=guide.StrategicView.HomeRabbit;
         internal ValleyCharacterDemo opponent;
-        internal Vector3 EnemyCentre=>opponent?opponent.Position+Vector3.up*1.16f:guide.GameCentre;
+        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.transform.position+Vector3.up*1.25f:opponent.Position+Vector3.up*1.16f:guide.GameCentre;
         Vector3 EnemyFeet=>opponent?opponent.Position:visitor.position;
         float nextScan;
         internal bool Acquire(Vector3 at)
@@ -214,13 +218,91 @@ namespace ValleyCamcorder
             }
         }
 
+        int deployedWings;
+        readonly Vector3[] forwardPads=new Vector3[8],forwardAxes=new Vector3[8];
+        // Opening armour pairs still consume stock at their own HQ.
+        internal bool ForwardArmor(int slot,out Vector3 point,out Vector3 heading){
+            point=heading=default;
+            if(slot<2||slot>=8||(deployedWings&(1<<slot))!=0)return false;
+            deployedWings|=1<<slot;
+            int first=slot&~1;
+            if((deployedWings&(1<<(slot^1)))==0){
+                forwardAxes[first]=forwardAxes[first+1]=default;
+                var flag=Array.Find(sites,x=>x.available&&x.label==(first==2?"B":first==4?"D":"C"));
+                if(flag==null)return false;
+                var axis=Vector3.ProjectOnPlane(MarkerFor(Home)-MarkerFor(EnemyHome),Vector3.up).normalized;
+                for(int i=0;i<96;i++){
+                    var dir=Quaternion.Euler(0,(i%16)*11.25f,0)*axis;
+                    var center=flag.marker+Quaternion.Euler(0,i*137,0)*Vector3.forward*(i/16*6);
+                    var offset=dir*(first==4?7.7f:first==2?15:20);
+                    if(!FindGround(center+offset,true,out var a)||!FindGround(center-offset,true,out var b)||
+                       Restricted(a,false)||Restricted(b,true)||Mathf.Abs(a.y-b.y)>3||
+                       selected!=null&&Mathf.Min(Vector3.Distance(a,selected.ground),Vector3.Distance(b,selected.ground))<24||
+                       !ValleyHouseArmor.Room(a,-dir)||!ValleyHouseArmor.Room(b,dir)||
+                       Physics.Linecast(a+Vector3.up*1.3f,b+Vector3.up*1.3f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    forwardPads[first]=a;forwardPads[first+1]=b;
+                    forwardAxes[first]=-dir;forwardAxes[first+1]=dir;
+                    break;
+                }
+            }
+            point=forwardPads[slot];heading=forwardAxes[slot];
+            return heading!=Vector3.zero&&ValleyHouseArmor.Room(point,heading);
+        }
+        internal int Pressure(bool away){
+            int count=0;
+            foreach(var site in sites)if(site.available&&site.label.Length==1&&Score(site.label).owner!=(away?-1:1))count++;
+            return count;
+        }
+        // Join a surviving squad from behind its line rather than crossing the entire valley again.
+        internal bool Reinforce(int slot,out Vector3 point,out string label){
+            point=default;label=null;
+            if(slot<10||slot>=18||Time.time<nextRelief[slot%2])return false;
+            bool away=slot%2!=0;
+            foreach(var ally in player.rivals){
+                if(!ally||ally.Fallen||ally.Health<=0||ally.Opposition!=away||!ally.raidGoal.HasValue)continue;
+                var goal=ally.raidGoal.Value;
+                if(Vector3.Distance(ally.Position,goal)>38)continue;
+                var rear=Vector3.ProjectOnPlane(MarkerFor(away?EnemyHome:Home)-goal,Vector3.up).normalized;
+                for(int i=0;i<10;i++){
+                    var offset=Quaternion.Euler(0,(i%2==0?1:-1)*i*6,0)*rear;
+                    if(!FindGround(ally.Position+offset*(16+i),true,out var p)||Restricted(p,away)||
+                       Vector3.Distance(player.transform.position,p)<38)continue;
+                    bool clear=true;
+                    foreach(var unit in player.rivals){
+                        if(!unit||unit.Health<=0||unit.Fallen)continue;
+                        if(Vector3.Distance(unit.Position,p)<(unit.Opposition==away?3:17)){clear=false;break;}
+                    }
+                    if(!clear)continue;
+                    point=p;label=away?EnemyHome:Home;nextRelief[slot%2]=Time.time+6;
+                    return true;
+                }
+            }
+            return false;
+        }
+        readonly float[] nextRelief=new float[2];
+        internal bool AdvanceParty(int slot,out Vector3 point,out string label){
+            point=default;label=null;
+            if(slot<10||slot>=18||(deployedWings&(1<<slot))!=0)return false;
+            deployedWings|=1<<slot;
+            var flag=Array.Find(sites,s=>s.label==(slot<14?"B":"C")&&s.available);
+            if(flag==null)return false;
+            var axis=Vector3.ProjectOnPlane(MarkerFor(Home)-MarkerFor(EnemyHome),Vector3.up).normalized;
+            for(int i=0;i<12;i++){
+                var offset=Quaternion.Euler(0,(slot%4<2?-1:1)*(13+i*6),0)*axis*(slot%2==0?1:-1);
+                if(!FindSpawn(flag.marker+offset*(13+i*.75f),out var p)||Restricted(p,slot%2!=0)||
+                    selected!=null&&Vector3.Distance(p,selected.ground)<22)continue;
+                point=p;label=flag.label;return true;
+            }
+            return false;
+        }
+
         void HomeOrders(){
             foreach(var n in player.rivals){
                 if(!n||n.Fallen||n.Opposition)continue;
                 Site best=null;float cost=float.MaxValue;
                 foreach(var site in sites){
                     if(!site.available||site.label.Length!=1||Score(site.label).owner==1)continue;
-                    float d=Vector3.Distance(n.Position,site.marker)+site.assigned*180;
+                    float d=Vector3.Distance(n.Position,site.marker)+site.assigned*61-(site.marker==n.raidGoal?70:0)-(Score(site.label).owner==-1?55:0);
                     if(d<cost){best=site;cost=d;}
                 }
                 n.raidGoal=best?.marker??MarkerFor(Home);

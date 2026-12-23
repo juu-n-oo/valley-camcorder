@@ -141,21 +141,26 @@ namespace ValleyCamcorder
             if(a==null)return;
             PrepareKit();
             Rabbit=a.rabbit;
+            Assemble(a,Piece,Plate);
+        }
+
+        // Player and NPC share the same outfit recipe, including masks and armour.
+        static void Assemble(SchoolLook a,Func<Mesh,int,Color,int,bool,Transform> piece,Action<Transform,int,bool> plate){
             var rules=SchoolRules.Current;
             int h=a.hood?1:0,b=a.pants==0?0:1;
             Color shirt=rules.dyes[h][a.top],jeans=rules.dyes[2][a.bottom];
             Transform Add(int id,int bone,Color? color=null,int slot=-1,bool paper=false)
-                =>Piece(kitMeshes[id],bone,color??Color.white,slot,paper);
+                =>piece(kitMeshes[id],bone,color??Color.white,slot,paper);
             foreach(var mesh in costumes){
                 int id=int.Parse(mesh.name.Split('-')[1]);
-                if(id==(a.rabbit?18:5))Piece(mesh,5,Color.white);
-                if(id==11||id==17)Piece(mesh,id,Color.white);
+                if(id==(a.rabbit?18:5))piece(mesh,5,Color.white,-1,false);
+                if(id==11||id==17)piece(mesh,id,Color.white,-1,false);
             }
             Add(10,1,jeans);
             Add(h,3,shirt);
             if(a.hood)Add(13,5,shirt);
             if(a.helmet>0){
-                Plate(Add(14,5,rules.dyes[3][a.helmet-1],0),0);
+                plate(Add(14,5,rules.dyes[3][a.helmet-1],0),0,false);
                 Add(15,5);
                 Add(15+a.helmet,5,null,0);
             }
@@ -173,7 +178,7 @@ namespace ValleyCamcorder
                     var pad=Add(24+v,bone,null,slot);
                     pad.localPosition=v==1?new Vector3(0,0,.118f):new Vector3(k==0?-.074f:.074f,0,-.032f);
                     if(v==0)pad.localRotation=Quaternion.Euler(0,k==0?-115:115,0);
-                    Plate(pad,slot);
+                    plate(pad,slot,false);
                 }
                 if(a.torso!=2)continue;
                 var edition=rules.covers[k==0?a.front:a.back];
@@ -181,11 +186,44 @@ namespace ValleyCamcorder
                     var part=Add(id,3,null,k+1,true);
                     part.localPosition=new Vector3(0,-.159f,k==0?.195f:-.195f);
                     if(k==1)part.localRotation=Quaternion.Euler(0,180,0);
-                    if(id==28)Plate(part,k+1,true);
+                    if(id==28)plate(part,k+1,true);
                 }
             }
             if(a.torso==2)Add(29,3);
             if(a.torso==1)Add(38,3);
+        }
+        internal static void PlayerUniform(Transform root,Transform[] bones,SchoolLook outfit){
+            PrepareActors();
+            int[] map={0,0,1,1,16,2,3,4,4,7,8,19,5,6,6,9,10,20};
+            var arms=Node(root,"Patrol arms").gameObject.AddComponent<ValleyUniformArms>();
+            for(int i=0;i<6;i++)arms.links[i]=Node(arms.transform,"Sleeve joint "+i);
+            Transform Attach(Mesh mesh,int i,Color tint,int slot,bool paper){
+                var bone=bones[map[i]];
+                int link=i>=6&&i<=8?i-6:i>=12&&i<=14?i-9:-1;
+                var anchor=link>=0?arms.links[link]:bone.Find("Patrol uniform");
+                if(!anchor){
+                    anchor=Node(bone,"Patrol uniform");
+                    anchor.localScale=Vector3.one*.8f;
+                    if(i==9||i==15)anchor.localScale=new(.76f,.69f,.76f);
+                    if(i==3)anchor.localPosition=Vector3.up*.043f;
+                }
+                var part=Node(anchor,mesh.name);
+                part.gameObject.layer=bone.gameObject.layer;
+                part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var render=part.gameObject.AddComponent<MeshRenderer>();
+                render.sharedMaterial=ink;
+                paint.Clear();paint.SetColor("_Tint",tint);paint.SetFloat("_Paper",paper?1:0);
+                render.SetPropertyBlock(paint);
+                return part;
+            }
+            Assemble(outfit,Attach,(_,_,_)=>{});
+            foreach(var mesh in costumes){
+                int id=int.Parse(mesh.name.Split('-')[1]);
+                if(id!=8&&id!=14&&(id<20||id>=28))continue;
+                var hand=Attach(mesh,id<20?id:id<24?8:14,Color.white,-1,false);
+                if(id>=20)hand.localPosition=Vector3.down*.078f;
+            }
+            arms.Pose(bones,true,true);
         }
         internal void Repaint(int slot){
             foreach(var item in painted)if(item.slot==slot){
@@ -273,6 +311,32 @@ namespace ValleyCamcorder
             for(int j=0;j<(broken?12:4);j++){
                 drop.velocity=new Vector3(Mathf.Cos(j*4),.45f+j*.08f,Mathf.Sin(j*4))*.8f;
                 dust.Emit(drop,1);
+            }
+        }
+    }
+    // Fit the wider mascot silhouette to the animated elbows and grip targets.
+    internal sealed class ValleyUniformArms : MonoBehaviour {
+        internal readonly Transform[] links=new Transform[6];
+        internal void Pose(Transform[] bones,bool full,bool preview=false){
+            gameObject.SetActive(full);
+            if(!full)return;
+            var chest=bones[1];
+            for(int k=0;k<2;k++){
+                int side=k*2-1;
+                var shoulder=new Vector3(side*.222f,.091f,0);
+                var elbow=preview?new Vector3(side*.27f,-.165f,0):chest.InverseTransformPoint(bones[4+k*2].position);
+                var wrist=preview?new Vector3(side*.29f,-.398f,.054f):2*chest.InverseTransformPoint(bones[23+k].position)-elbow;
+                elbow.x=side*Mathf.Max(.268f,elbow.x*side);
+                void Segment(Transform joint,Vector3 a,Vector3 b,float length){
+                    joint.SetPositionAndRotation(chest.TransformPoint(a),chest.rotation*Quaternion.FromToRotation(Vector3.down,b-a));
+                    joint.localScale=new(.83f,(b-a).magnitude/length,.83f);
+                }
+                Segment(links[k*3],shoulder,elbow,.327f);
+                Segment(links[k*3+1],elbow,wrist,.294f);
+                var palm=links[k*3+2];
+                palm.gameObject.SetActive(preview);
+                palm.SetPositionAndRotation(chest.TransformPoint(wrist),links[k*3+1].rotation);
+                palm.localScale=Vector3.one*.84f;
             }
         }
     }

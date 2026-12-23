@@ -94,7 +94,7 @@ namespace ValleyCamcorder
             if(alive)participants[actor]=hostile;
             else participants.Remove(actor);
         }
-        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[10];
+        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[24];
         float nextOrders;
         internal bool Retaking {get;private set;}
         internal bool Secured {get;private set;}
@@ -155,7 +155,7 @@ namespace ValleyCamcorder
                 foreach(var site in sites){
                     if(!site.available||site.label.Length!=1||Score(site.label).owner==-1)continue;
                     float distance=Vector3.Distance(n.Position,site.marker);
-                    float rank=distance+site.assigned*2000-(n.raidGoal==site.marker?90:0);
+                    float rank=distance+site.assigned*61-(n.raidGoal==site.marker?90:0);
                     if(surge>0&&site.counterUntil>Time.time)rank-=50000;
                     if(rank>=cost)continue;
                     best=site;cost=rank;
@@ -217,10 +217,11 @@ namespace ValleyCamcorder
                 if(!site.available||site.label.Length!=1)continue;
                 bool friendly=!Active&&!Solo&&player.Health>0&&!player.InRange&&
                     (player.transform.position-site.marker).sqrMagnitude<=radius2;
+                int homeCount=friendly?1:0,awayCount=0;
                 bool hostile=false,fast=friendly&&player.Car&&player.Car.Scout;
                 foreach(var rival in player.rivals){
                     if(!rival||rival.Fallen||rival.Health<=0||(rival.Position-site.marker).sqrMagnitude>radius2)continue;
-                    if(rival.Opposition)hostile=true;else friendly=true;
+                    if(rival.Opposition){hostile=true;awayCount++;}else{friendly=true;homeCount++;}
                     if(rival.armor&&rival.armor.Scout)fast=true;
                 }
                 foreach(var entry in participants)
@@ -229,12 +230,16 @@ namespace ValleyCamcorder
                         (entry.Key.position-site.marker).sqrMagnitude>radius2)continue;
                     if(entry.Value)hostile=true;else friendly=true;
                 }
-                var changed=Score(site.label).Step(friendly,hostile,dt*(fast?1.6f:1)/Mathf.Max(.1f,captureSeconds));
+                if(friendly&&hostile&&Mathf.Abs(homeCount-awayCount)>=2){
+                    friendly=homeCount>awayCount;hostile=!friendly;
+                }
+                var changed=Score(site.label).Step(friendly,hostile,dt*(fast?1.6f:1)*Mathf.Min(2,1+.28f*Mathf.Max(0,homeCount+awayCount-1))/Mathf.Max(.1f,captureSeconds));
                 if(Secured&&Score(site.label).owner!=-1)nextOrders=0;
                 if(!changed)continue;
                 site.counterUntil=hostile?0:Time.time+90;
                 nextOrders=0;
-                if(!hostile)player.Mobilize();
+                player.Mobilize();
+                Debug.Log($"FRONT capture {site.label} side={Score(site.label).owner} time={Time.time:F1}");
                 announcement=3;
                 message=Solo?site.label+(hostile?" RABBIT":" BEAR"):site.label+(hostile?" LOST":" SECURED");
             }
@@ -305,7 +310,9 @@ namespace ValleyCamcorder
         void StartField(){
             if(!RunningSession||Home!=null||selected==null)return;
             Home=Solo?"SW HQ":selected.label;
-            PrepareContact();
+            FieldUniform.RollUniform();
+            player.GetComponent<ValleyNajin>()?.Redress();
+            deployedWings=0;nextRelief[0]=nextRelief[1]=Time.time+12;PrepareContact();
             player.SelectPatrolBase(selected.label);
             player.Mobilize();
             player.StageCombat(true);

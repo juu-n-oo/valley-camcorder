@@ -60,6 +60,7 @@ namespace ValleyCamcorder
     shot.SetParent(null);shot.SetPositionAndRotation(origin,Quaternion.LookRotation(dir));
     owner.StartCoroutine(Fly(shot,dir,rocket,npc,owner));
    }
+   if(npc&&used[slot]==0)Debug.Log($"FRONT volley {npc.name} main={primary} slot={slot}");
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
    if(++used[slot]>=Capacity)reload[slot]=Time.time+(slot==2?28:slot==1?3.1f:flame?5:primary==1?6:2.7f);
   }

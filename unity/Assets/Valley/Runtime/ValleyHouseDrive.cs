@@ -201,13 +201,27 @@ namespace ValleyCamcorder
    if(laneSpeed<2){gas=0;reverseUntil=Time.time+.75f;steerAvoid=laneTurn>=0?-1:1;}
    else if(laneSpeed<7||Mathf.Abs(laneTurn)>32)gas=Mathf.Min(gas,.38f);
   }
+  internal int MainIndex=>primary;
+  Vector3 lastRoad;
+  float roadDelay;
+  int failedTurns;
+  bool RoadBlocked(float dt,bool stopped,float angle){
+   var p=transform.position;
+   if(stopped||(p-lastRoad).sqrMagnitude>25){
+    failedTurns=0;roadDelay=0;lastRoad=p;
+   }else if((roadDelay+=dt)>4){
+    failedTurns++;roadDelay=0;scanAt=0;reverseUntil=Time.time+1.74f;
+    steerAvoid=(angle>=0?1:-1)*(failedTurns%2==0?-1:1);
+   }
+   return failedTurns>=4;
+  }
   internal void Patrol(float dt,ValleyCharacterDemo driver){
    if(!owner||driver.Health<=0||driver.Fallen){Release();return;}
    if(CheckFlood()){Drive(dt,0,0,false,false,false,false,true);return;}
    var p=transform.position;bool found=driver.Acquire(p);var enemy=driver.EnemyCentre;
    var delta=enemy-p;float range=delta.magnitude;
    var direction=transform.InverseTransformDirection(enemy-mount.position);
-   bool sight=found&&range<58&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*.5f,enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
+   bool sight=found&&range<103&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*1.52f,enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&(hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||driver.opponent.armor&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==driver.opponent.armor)||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
    if(Hull<=45&&order==Order.Assault&&Time.time>=nextDecision){
     nextDecision=Time.time+4;
     float best=-1;
@@ -230,18 +244,20 @@ namespace ValleyCamcorder
    var flat=Vector3.ProjectOnPlane(goal-p,Vector3.up);
    float turn=Vector3.SignedAngle(transform.forward,flat,Vector3.up);
    bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||order==Order.Assault&&Hull<76&&!sight;
-   if(stuck>.32f){reverseUntil=Time.time+1.26f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
+   if(RoadBlocked(dt,repairNow||flat.magnitude<4||sight&&Mathf.Abs(turn)<25,turn)
+      &&order==Order.Assault&&ExitClear())order=Order.Escape;
+   if(stuck>.32f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.26f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
    bool reverse=Time.time<reverseUntil;
    bool backing=retreat&&!reverse&&Mathf.Abs(turn)>98;
    if(backing)turn=Mathf.Sign(turn)*(180-Mathf.Abs(turn));
-   float gas=flat.magnitude<(sight&&!retreat?9:2)||order==Order.Hold||order==Order.Escape?0:reverse||backing?-1:Mathf.Abs(turn)>48?.39f:.86f;
+   float gas=flat.magnitude<(sight&&!retreat&&Mathf.Abs(turn)<25?9:2)||order==Order.Hold||order==Order.Escape?0:reverse||backing?-1:Mathf.Abs(turn)>48?.39f:.86f;
    bool attack=sight&&Mathf.Abs(turn)<28&&order!=Order.Escape&&!retreat;
    if(attack){
     yaw=Mathf.Clamp(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg,-28,28);
     pitch=Mathf.Clamp(-Mathf.Atan2(direction.y,new Vector2(direction.x,direction.z).magnitude)*Mathf.Rad2Deg,-21,9);
    }
    // Screen a withdrawal, a bail-out, or an exposed driver under fire.
-   bool threat=sight&&(range<12||Hull<80&&Time.time-lastHit<2);
+   bool threat=sight&&Hull<90&&(range<12||Time.time-lastHit<2);
    bool screen=(retreat||order==Order.Escape||threat||Time.time-lastHit<1.5f&&Hull<=25)&&!Obscured(p+Vector3.up,enemy)
     &&Time.time>=reload[2]&&Ready;
    if(screen){
