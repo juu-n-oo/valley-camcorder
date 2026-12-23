@@ -1030,6 +1030,19 @@ namespace ValleyCamcorder
                 player.valleyPopulation=10;
                 if(fieldCar){map.ChooseHouse();map.kit.ScoutSet(3);}
             }
+            bool stockReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--hq-stock-review")>=0;
+            if(stockReview){
+                player.valleyPopulation=0;
+                foreach(var depot in new[]{"NE HQ","SW HQ"}){
+                    pass&=player.AvailableCombat(depot)==5&&player.AvailableCycles(depot)==5;
+                    pass&=map.PickCombat(map.CombatCenter(depot))&&map.houseSelected;
+                    pass&=map.PickCycle(map.CycleCenter(depot))&&!map.houseSelected;
+                }
+                pass&=map.PickCombat(map.CombatCenter(hq))&&map.houseSelected;
+                map.kit.ScoutSet(4);
+                yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"CombatHQ",null);
+                Debug.Log($"STOCK icons={pass}");
+            }
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
             bool chase=false;
@@ -1107,6 +1120,42 @@ namespace ValleyCamcorder
                     valid&=bear.Throws>0&&rabbit.Throws>0&&bear.Health+rabbit.Health<200;
                 }
                 Application.Quit(valid&&lane?0:1);yield break;
+            }
+            if(stockReview){
+                pass&=launched&&!map.Active&&player.Car&&player.Car.Scout&&player.AvailableCombat(hq)==4;
+                if(!player.Car){Debug.LogError("STOCK no vehicle");Application.Quit(1);yield break;}
+                var depotOther=map.EnemyHome;
+                var originPoint=player.Car.transform.position;
+                ValleyHouseArmor lastCar=null;
+                var preset=new HouseKit();
+                for(int k=1;k<=4;k++){
+                    var testPad=originPoint+Vector3.right*(12*k);
+                    var driver=player.Facilities.CreateAnimationDemo();
+                    driver.BeginPatrol(testPad,map.HomeRabbit,player.transform,1);
+                    driver.enabled=false;
+                    if(k%2==1)preset.ScoutSet(3);else preset.Preset(2);
+                    lastCar=player.IssueCombat(hq,testPad,Vector3.forward,preset,driver);
+                    pass&=lastCar&&player.AvailableCombat(hq)==4-k;
+                }
+                pass&=!player.IssueCombat(hq,originPoint,Vector3.forward,preset)
+                    &&player.AvailableCombat(depotOther)==5&&player.AvailableCycles(hq)==5;
+                for(int k=0;k<5;k++)
+                    pass&=player.IssueCycle(hq,originPoint+Vector3.back*(7+k*3),Vector3.forward,false)!=null;
+                pass&=player.AvailableCycles(hq)==0&&!player.IssueCycle(hq,originPoint,Vector3.forward,false)
+                    &&player.AvailableCombat(hq)==0&&player.AvailableCycles(depotOther)==5;
+                Debug.Log($"STOCK {hq} cars={player.AvailableCombat(hq)} bikes={player.AvailableCycles(hq)} other={player.AvailableCombat(depotOther)}/{player.AvailableCycles(depotOther)} pass={pass}");
+                if(lastCar){
+                    lastCar.Release();
+                    player.FleetTick(1);
+                    pass&=player.AvailableCombat(hq)==0;
+                    lastCar.Damage(150);
+                    player.FleetTick(59);
+                    pass&=player.AvailableCombat(hq)==0;
+                    player.FleetTick(1);
+                    pass&=player.AvailableCombat(hq)==1&&player.AvailableCycles(hq)==0;
+                }else pass=false;
+                Debug.Log($"STOCK refill={player.AvailableCombat(hq)} pass={pass}");
+                Application.Quit(pass?0:1);yield break;
             }
             if(scoutReview){yield return ReviewScout(folder);yield break;}
             if(houseReview){yield return ReviewHouse(folder);yield break;}

@@ -246,7 +246,7 @@ namespace ValleyCamcorder
         {
             public string label;
             public Vector3 marker,ground;
-            public Rect cycleRect;
+            public Rect cycleRect,combatRect;
             public int assigned;
             public float counterUntil;
             public bool available;
@@ -450,8 +450,10 @@ namespace ValleyCamcorder
                 if(MapPaused||PauseFrame==Time.frameCount)return;
                 if(stage==Stage.Selecting){
                     player.StageBicycles();
-                    if(Input.GetMouseButtonDown(0))
-                        PickCycle(new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y));
+                    if(Input.GetMouseButtonDown(0)){
+                        var pointer=new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y);
+                        if(!PickCombat(pointer))PickCycle(pointer);
+                    }
                 }
                 if(RunningSession&&(Active||!player.Paused))player.FleetTick(Time.unscaledDeltaTime);
                 Advance(Time.unscaledDeltaTime);
@@ -531,6 +533,7 @@ namespace ValleyCamcorder
         void FinishDescent()
         {
             if(!CanSpawn(selected.label)){selected=null;cycleSelected=false;PlaceOverview();Enter(Stage.Selecting);return;}
+            if(OutOfStock){PlaceOverview();Enter(Stage.Selecting);return;}
             if(houseSelected&&!ValleyHouseArmor.Room(launch,heading)){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
@@ -545,7 +548,11 @@ namespace ValleyCamcorder
             player.SelectPatrolBase(selected.label);
             player.Mobilize();
             player.CombatBoundary.Reset();
-            if(houseSelected){ValleyHouseArmor.Spawn(player,launch,heading,kit);houseSelected=false;}
+            if(houseSelected){
+                if(Solo)ValleyHouseArmor.Spawn(player,launch,heading,kit);
+                else player.IssueCombat(selected.label,launch,heading,kit);
+                houseSelected=false;
+            }
             if(bike){
                 from=strategic.transform.position;fromRotation=strategic.transform.rotation;
                 player.RideOut(bike);
@@ -609,10 +616,13 @@ namespace ValleyCamcorder
             }
             return longest>=9;
         }
+        bool OutOfStock=>selected!=null&&!Solo&&
+            (houseSelected&&player.AvailableCombat(selected.label)==0||cycleSelected&&player.AvailableCycles(selected.label)==0);
         bool blocked;
         internal bool Deploy(){
             if(stage!=Stage.Selecting||selected==null)return false;
-            blocked=houseSelected&&!Runway()||cycleSelected&&(player.AvailableCycles(selected.label)==0||!Runway());
+            if(OutOfStock)return false;
+            blocked=(houseSelected||cycleSelected)&&!Runway();
             return !blocked&&Select(selected.label);
         }
 
@@ -635,34 +645,58 @@ namespace ValleyCamcorder
         }
 
         internal Vector2 CycleCenter(string id)=>Array.Find(sites,x=>x.label==id).cycleRect.center;
+        internal Vector2 CombatCenter(string id)=>Array.Find(sites,x=>x.label==id).combatRect.center;
+        internal bool PickCombat(Vector2 pointer){
+            if(Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
+            foreach(var site in sites){
+                if(!site.combatRect.Contains(pointer)||player.AvailableCombat(site.label)==0||!Choose(site.label,false))continue;
+                ChooseHouse();return true;
+            }
+            return false;
+        }
         internal bool PickCycle(Vector2 pointer){
             if(Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
             foreach(var site in sites)
                 if(site.cycleRect.Contains(pointer)&&Choose(site.label,true))return true;
             return false;
         }
-        void BikeButton(Site site,Rect pin,float scale){
-            int left=player.AvailableCycles(site.label);
-            var r=new Rect(pin.xMax+4*scale,pin.y,100*scale,36*scale);
-            if(r.xMax>Screen.width)r.x=pin.x-r.width-4*scale;
-            var ink=left==0?Color.gray:selected==site&&cycleSelected?ValleyOsd.Yellow:Color.white;
-            Panel(r,ValleyOsd.Blue,ink);
-            var old=GUI.color;GUI.color=ink;
-            void Dot(int x,int y)=>GUI.DrawTexture(new Rect(r.x+(5+x*2)*scale,r.y+(4+y*2)*scale,2.1f*scale,2.1f*scale),Texture2D.whiteTexture);
-            for(int i=0;i<36;i++){
-                int x=Mathf.RoundToInt(3*Mathf.Cos(i*.175f)),y=Mathf.RoundToInt(3*Mathf.Sin(i*.175f));
-                Dot(4+x,9+y);Dot(17+x,9+y);
+        void FleetButtons(Site site,Rect pin,float scale){
+            float gap=4*scale,w=106*scale;
+            float x=pin.xMax+gap;
+            if(x+2*w+gap>Screen.width)x=pin.xMin-2*(w+gap);
+            for(int slot=0;slot<2;slot++){
+                bool combat=slot==1;
+                int left=combat?player.AvailableCombat(site.label):player.AvailableCycles(site.label);
+                bool active=site==selected&&(combat?houseSelected:cycleSelected);
+                var r=new Rect(x+slot*(w+gap),pin.y,w,pin.height);
+                var ink=left==0?Color.gray:active?ValleyOsd.Yellow:Color.white;
+                Panel(r,left==0?ValleyOsd.Shade:ValleyOsd.Blue,ink);
+                var old=GUI.color;GUI.color=ink;
+                void Pixels(int px,int py,int width,int height)=>GUI.DrawTexture(
+                    new Rect(r.x+(6+px*2)*scale,r.y+(5+py*2)*scale,width*2*scale+.1f,height*2*scale+.1f),Texture2D.whiteTexture);
+                void Dot(int px,int py)=>Pixels(px,py,1,1);
+                if(combat){
+                    Pixels(6,1,7,2);Pixels(13,2,7,1);
+                    Pixels(4,4,10,1);Pixels(4,5,2,2);Pixels(9,5,1,2);Pixels(13,5,2,2);
+                    Pixels(1,7,19,3);Pixels(2,10,17,1);
+                    for(int k=3;k<=15;k+=6){Pixels(k,11,4,2);Pixels(k+1,13,2,1);}
+                }else{
+                    for(int i=0;i<36;i++){
+                        int dx=Mathf.RoundToInt(3*Mathf.Cos(i*.175f)),y=Mathf.RoundToInt(3*Mathf.Sin(i*.175f));
+                        Dot(4+dx,9+y);Dot(17+dx,9+y);
+                    }
+                    for(int i=0;i<=6;i++){
+                        Dot(4+i,9);Dot(4+i,9-i);Dot(10+i,9-i);Dot(8+i,4);
+                        Dot(10-i/2,9-i);Dot(17-i/2,9-i);
+                    }
+                    Dot(14,2);Dot(13,2);Dot(6,3);Dot(7,3);
+                }
+                GUI.color=old;
+                Print(new Rect(r.x+51*scale,r.y,49*scale,r.height),digits,18*scale,ink,left+"/"+ValleyPlayer.HqCapacity);
+                if(Event.current.type!=EventType.Repaint)continue;
+                var hit=new Rect(GUI.matrix.MultiplyPoint3x4(r.position),r.size);
+                if(combat)site.combatRect=hit;else site.cycleRect=hit;
             }
-            for(int i=0;i<=6;i++){
-                Dot(4+i,9);Dot(4+i,9-i);Dot(10+i,9-i);Dot(8+i,4);
-                Dot(10-i/2,9-i);Dot(17-i/2,9-i);
-            }
-            Dot(14,2);Dot(13,2);Dot(6,3);Dot(7,3);
-            GUI.color=old;
-            Print(new Rect(r.x+49*scale,r.y,46*scale,r.height),digits,18*scale,ink,left+"/5");
-            // Use the rendered position, including tape jitter, even if the overview shifts before release.
-            if(Event.current.type==EventType.Repaint)
-                site.cycleRect=new Rect(GUI.matrix.MultiplyPoint3x4(r.position),r.size);
         }
 
         void Actions(float scale){
@@ -672,10 +706,10 @@ namespace ValleyCamcorder
             if(Solo)deploy.x=(Screen.width-deploy.width)*.5f;
             if(!Solo)Panel(setup,ValleyOsd.Blue,Color.white);
             Panel(deploy,ValleyOsd.Blue,ValleyOsd.Yellow);
-            if(!Solo)Print(setup,digits,19*scale,Color.white,cycleSelected?"VEHICLE SETUP":"PLAYER SETUP");
-            Print(deploy,digits,20*scale,ValleyOsd.Yellow,"DEPLOY");
+            if(!Solo)Print(setup,digits,19*scale,Color.white,cycleSelected?"BICYCLE SETUP":"PLAYER SETUP");
+            Print(deploy,digits,20*scale,OutOfStock?Color.gray:ValleyOsd.Yellow,OutOfStock?"EMPTY":"DEPLOY");
             if(!Solo&&GUI.Button(setup,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(cycleSelected);
-            if(GUI.Button(deploy,GUIContent.none,GUIStyle.none))Deploy();
+            if(!OutOfStock&&GUI.Button(deploy,GUIContent.none,GUIStyle.none))Deploy();
             if(blocked)Print(new Rect(setup.x,setup.y-32*scale,440*scale,30*scale),digits,17*scale,Color.white,"LAUNCH AREA BLOCKED");
         }
 
@@ -752,7 +786,7 @@ namespace ValleyCamcorder
             }
             foreach(var site in sites)
             {
-                if(Event.current.type==EventType.Repaint)site.cycleRect=default;
+                if(Event.current.type==EventType.Repaint)site.cycleRect=site.combatRect=default;
                 // The HUD anchor never changes the ground trigger or aerial spawn point.
                 var anchor=site.marker;
                 if(play){
@@ -797,7 +831,7 @@ namespace ValleyCamcorder
                 }
                 else if(allowed&&stage==Stage.Selecting&&!(Locked&&Solo)){
                     if(GUI.Button(rect,GUIContent.none,GUIStyle.none))Choose(site.label,false);
-                    if(!Solo&&site.label.EndsWith(" HQ"))BikeButton(site,rect,scale);
+                    if(!Solo&&site.label.EndsWith(" HQ"))FleetButtons(site,rect,scale);
                 }
             }
             if(play)

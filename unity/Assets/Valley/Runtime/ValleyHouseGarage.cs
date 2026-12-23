@@ -13,10 +13,11 @@ namespace ValleyCamcorder
    houseSelected=true;cycleSelected=false;
   }
   void Garage(float scale){
-   if(selected==null||!Solo&&!selected.label.EndsWith(" HQ"))return;
+   if(selected==null||!Solo&&!houseSelected)return;
    float w=Mathf.Clamp(276*scale,212,Screen.width*.36f);
    float h=Mathf.Min(430,Screen.height*.76f);
-   var area=new Rect(14,Screen.height-h-79,w,h);
+   bool right=!Solo&&strategic.WorldToScreenPoint(selected.marker).x<Screen.width*.5f;
+   var area=new Rect(right?Screen.width-w-14:14,Screen.height-h-79,w,h);
    if(!houseSelected){
     if(GUI.Button(new Rect(area.x,area.yMax-82,w,38),"SCOUT   /   4 SEATS")){ChooseHouse();kit.ScoutSet(2);}
     if(GUI.Button(new Rect(area.x,area.yMax-38,w,38),"HOUSE ARMOR   +")){ChooseHouse();if(kit.scout!=0)kit.Preset(1);}
@@ -27,6 +28,10 @@ namespace ValleyCamcorder
    GUILayout.BeginArea(area,GUI.skin.box);
    garageScroll=GUILayout.BeginScrollView(garageScroll);
    if(GUILayout.Button(kit.scout!=0?"SCOUT    /    BACK TO FOOT":"HOUSE ARMOR    /    BACK TO FOOT"))houseSelected=false;
+   GUILayout.BeginHorizontal();
+   if(GUILayout.Toggle(kit.scout==0,"HOUSE ARMOR",GUI.skin.button)&&kit.scout!=0)kit.Preset(1);
+   if(GUILayout.Toggle(kit.scout!=0,"SCOUT",GUI.skin.button)&&kit.scout==0)kit.ScoutSet(2);
+   GUILayout.EndHorizontal();
    GUILayout.Label("MATCHING SET");
    GUILayout.BeginHorizontal();
    if(kit.scout>0){

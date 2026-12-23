@@ -86,7 +86,27 @@ namespace ValleyCamcorder
         internal void StageBicycles(){
             if(originalCycle)originalCycle.gameObject.SetActive(false);
         }
+        internal const int HqCapacity=5;
         internal const float ReplacementDelay=60;
+        sealed class CombatIssue{
+            internal string site;
+            internal ValleyHouseArmor vehicle;
+            internal float countdown=ReplacementDelay;
+        }
+        readonly System.Collections.Generic.List<CombatIssue> combatIssued=new();
+        internal int AvailableCombat(string site){
+            if(site!="NE HQ"&&site!="SW HQ")return 0;
+            int count=HqCapacity;
+            foreach(var issue in combatIssued)if(issue.site==site)count--;
+            return count;
+        }
+        internal ValleyHouseArmor IssueCombat(string site,Vector3 at,Vector3 heading,HouseKit kit,ValleyCharacterDemo driver=null){
+            if(AvailableCombat(site)<=0||StrategicView&&StrategicView.RunningSession&&
+               !StrategicView.CanSpawn(site,driver&&driver.Opposition))return null;
+            var vehicle=ValleyHouseArmor.Spawn(this,at,heading,kit,driver);
+            if(vehicle)combatIssued.Add(new CombatIssue{site=site,vehicle=vehicle});
+            return vehicle;
+        }
         sealed class Issue{
             internal string site;
             internal ValleyBicycle bike;
@@ -96,11 +116,17 @@ namespace ValleyCamcorder
         internal Vector3 ReservePoint(string site)=>bays.Find(b=>baseLabels[b.site]==site).point;
         internal int AvailableCycles(string site){
             if(site!="NE HQ"&&site!="SW HQ")return 0;
-            int count=5;
+            int count=HqCapacity;
             foreach(var issue in issued)if(issue.site==site)count--;
             return count;
         }
         internal void FleetTick(float dt){
+            for(int i=combatIssued.Count-1;i>=0;i--){
+                var issue=combatIssued[i];
+                // Dismounting leaves a usable vehicle in the field, so retain its slot.
+                if(issue.vehicle&&issue.vehicle.Hull>0)continue;
+                if((issue.countdown-=dt)<=0)combatIssued.RemoveAt(i);
+            }
             for(int i=issued.Count-1;i>=0;i--){
                 var issue=issued[i];
                 if(issue.countdown<0){
@@ -224,15 +250,13 @@ namespace ValleyCamcorder
         internal void AssignPatrol(ValleyCharacterDemo n,int origin){
             n.originBase=origin;
             if(StrategicView&&StrategicView.RunningSession&&baseLabels[origin].EndsWith(" HQ")&&Random.value<(Car?.86f:.48f)){
-                int deployed=0;
-                foreach(var unit in rivals)if(unit&&unit.armor)deployed++;
-                if(deployed<2)foreach(var pad in bays){
+                if(AvailableCombat(baseLabels[origin])>0)foreach(var pad in bays){
                     if(pad.site!=origin)continue;
                     var forward=StrategicView.Frontline(pad.point);
                     if(!ValleyHouseArmor.Room(pad.point,forward))continue;
                     var kit=HouseKit.Patrol();
                     if(Random.value<.55f)kit.ScoutSet(Random.Range(2,8));
-                    ValleyHouseArmor.Spawn(this,pad.point,forward,kit,n);return;
+                    if(IssueCombat(baseLabels[origin],pad.point,forward,kit,n))return;
                 }
             }
             if(Random.value>=RiderChance||!ValleyBicycle.Template)return;
