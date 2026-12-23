@@ -26,7 +26,7 @@ namespace ValleyCamcorder
         public bool animationTest;
         public LayerMask interactionMask = Physics.DefaultRaycastLayers;
         public string Prompt { get; private set; } = "";
-        public bool InRange => schoolRange || (world.Map != null && world.Map.InRange(transform.position));
+        public bool InRange => !Staging&&(schoolRange || (world.Map != null && world.Map.InRange(transform.position)));
         public ValleyEquipment Equipment { get; private set; }
         public ValleyResupply Resupply { get; private set; }
         internal ValleyMapInteractions Facilities { get; private set; }
@@ -754,7 +754,7 @@ namespace ValleyCamcorder
 
         void Damage(int points,Vector3 toward=default)
         {
-            if(points<=0)return;
+            if(points<=0||Staging)return;
             if(toward.sqrMagnitude>.00001f)
                 hits[hitIndex++%hits.Length]=new HitCue{direction=toward.normalized,until=life+.47f};
             else flashUntil=life+.47f;
@@ -1020,7 +1020,7 @@ namespace ValleyCamcorder
             Equipment.ResetAmmunition();
             toyDrawn=true;
             Air=20;
-            ClearRivals();
+            if(!Teams)ClearRivals();
             Health=100;
             rewindTime=stumbleTime=drowningTime=0;
             fallenTime=-1;

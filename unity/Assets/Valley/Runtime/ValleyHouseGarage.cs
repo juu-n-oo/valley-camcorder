@@ -90,7 +90,7 @@ namespace ValleyCamcorder
    Equipment.PresentationRoot.gameObject.SetActive(true);
    Warp(car.Outside,car.transform.eulerAngles.y);
   }
-  internal bool CanBoardScout=>!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
+  internal bool CanBoardScout=>!Staging&&!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
   bool StepHouse(float dt,Controls input){
    if(input.interact&&CanBoardScout&&!input.reloadHeld){
     foreach(var car in FindObjectsByType<ValleyHouseArmor>())

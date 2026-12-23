@@ -66,7 +66,7 @@ namespace ValleyCamcorder
         internal bool Acquire(Vector3 at)
         {
             if(!guide.Teams||arena){opponent=null;return true;}
-            bool playerEnemy=!guide.Allied(this)&&guide.Health>0;
+            bool playerEnemy=!guide.Staging&&!guide.Allied(this)&&guide.Health>0;
             if(Time.time<nextScan){
                 if(opponent&&!opponent.Fallen&&opponent.Health>0&&opponent.Rabbit!=Rabbit)return true;
                 if(!opponent&&playerEnemy)return true;
@@ -108,7 +108,7 @@ namespace ValleyCamcorder
             return true;
         }
         void PrepareContact(){
-            contactMask=0;
+            contactMask=0;contactSite=null;
             if(!Solo||selected==null)return;
             var drop=selected.ground;
             foreach(var site in sites){
@@ -127,9 +127,9 @@ namespace ValleyCamcorder
                 }
             }
         }
-        internal void PickRole(FieldRole role)
+        internal void PickRole(FieldRole role,bool preview=false)
         {
-            if(Locked&&role!=FieldUniform.Role)return;
+            if(Locked&&(role!=FieldUniform.Role||selected!=null))return;
             FieldUniform.Wear(role,player);
             if(stage!=Stage.Selecting)return;
             if(!Solo){if(selected!=null&&selected.label=="NAJIN")selected=null;return;}
@@ -142,6 +142,7 @@ namespace ValleyCamcorder
                     if(!layout.Contains(probe)||!FindSpawn(probe,out var p))continue;
                     if(Vector3.Distance(p,MarkerFor("NE HQ"))<65||Vector3.Distance(p,MarkerFor("SW HQ"))<65)continue;
                     selected=new Site{label="NAJIN",available=true,ground=p,marker=p};
+                    if(!preview)StartField();
                     return;
                 }
             }
@@ -174,6 +175,23 @@ namespace ValleyCamcorder
                 if(GUI.Button(setup,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(false);
                 if(GUI.Button(vehicle,GUIContent.none,GUIStyle.none)){if(houseSelected)houseSelected=false;else ChooseHouse();}
             }
+        }
+
+        void FieldMarkers(float scale){
+            int bears=0,rabbits=0;
+            foreach(var unit in player.rivals){
+                if(!unit||unit.Fallen||unit.Health<=0)continue;
+                if(unit.Rabbit)rabbits++;else bears++;
+                if(unit.armor&&unit.armor.Scout&&unit.armor.places[0].actor!=unit)continue;
+                var screen=strategic.WorldToScreenPoint(unit.Position);
+                if(screen.z<=0)continue;
+                float size=(unit.armor?11:unit.patrolBike?8:6)*scale;
+                var r=new Rect(screen.x-size*.5f,Screen.height-screen.y-size*.5f,size,size);
+                Panel(r,unit.Opposition?new Color(1,.24f,.18f):Color.cyan,Color.black);
+            }
+            var bar=new Rect(12*scale,12*scale,224*scale,32*scale);
+            Panel(bar,ValleyOsd.Shade,Color.white);
+            Print(bar,digits,14*scale,Color.white,$"LIVE   BEAR {bears}   RABBIT {rabbits}");
         }
 
         void AlliedMarkers(float scale){

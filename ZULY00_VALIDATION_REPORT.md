@@ -995,3 +995,6 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 ## Independent HQ fleets
 - Each HQ has five bikes and five combat vehicles. NPCs and soldiers share issues at the same HQ. Scouts and house armor share a pool. Independent solo drops bypass HQ inventory. Destruction or despawn begins a 60 second combat replacement delay.
 - u185 --index-review <folder> --north-east --hq-stock-review PASS. Both icons at each HQ selected successfully. NE mixed player/NPC issues reached 0/5 for both groups, sixth issues denied, SW remained 5/5 each. Release retained the slot and destruction replenished just one car after 60 simulated seconds. Overview.png and CombatHQ.png reviewed.
+
+## Deployment timing / Windows
+--index-review --field-review --early-review on Rabbit NE (u186) and --solo (u187): both teams mobilized before playback, setup kept the simulation live, explicit pause froze game time. After deployment both had 5+5 with 5 and 0 allies respectively. An inherited Najin selection now previews until explicit selection or deployment. The last requested HQ unit is reserved during staging.

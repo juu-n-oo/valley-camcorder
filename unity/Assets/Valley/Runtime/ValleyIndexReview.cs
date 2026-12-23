@@ -976,7 +976,7 @@ namespace ValleyCamcorder
             }
             foreach(string id in new[]{"A","B","C","D","E"})
                 pass&=!map.Choose(id,true)&&!map.Choose(id,false)&&!map.Select(id);
-            pass&=map.Choose("NE HQ",false)&&map.Choose("SW HQ",false);
+            pass&=map.Choose("NE HQ",false,true)&&map.Choose("SW HQ",false,true);
             SetupFromMap(false);
             preview.Turn(38,16);
             var looking=preview.root.rotation;
@@ -986,7 +986,7 @@ namespace ValleyCamcorder
             Back();
             string hq=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--north-east")>=0?"NE HQ":"SW HQ";
             yield return new WaitForEndOfFrame();
-            pass&=map.Choose(hq,false)&&map.PickCycle(map.CycleCenter(hq));
+            pass&=map.Choose(hq,false,true)&&map.PickCycle(map.CycleCenter(hq),true);
             SetupFromMap(true);
             preview.Turn(30,21);
             looking=preview.root.rotation;
@@ -1014,8 +1014,8 @@ namespace ValleyCamcorder
             bool fieldCar=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-car")>=0;
             if(fieldReview){
                 foreach(var choice in new[]{FieldRole.Bear,FieldRole.Rabbit,FieldRole.Najin}){
-                    map.PickRole(choice);
-                    if(choice!=FieldRole.Najin)map.Choose(hq,false);
+                    map.PickRole(choice,true);
+                    if(choice!=FieldRole.Najin)map.Choose(hq,false,true);
                     yield return new WaitForEndOfFrame();
                     SaveIndexFrame(folder,"Map"+choice,null);
                     SetupFromMap(false);
@@ -1026,17 +1026,37 @@ namespace ValleyCamcorder
                 var role=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--solo")>=0?FieldRole.Najin:
                     System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--bear")>=0?FieldRole.Bear:FieldRole.Rabbit;
                 map.PickRole(role);
-                if(role!=FieldRole.Najin)map.Choose(hq,false);
+                if(fieldCar&&role!=FieldRole.Najin)map.PickCombat(map.CombatCenter(hq));else if(role!=FieldRole.Najin)map.Choose(hq,false);
                 player.valleyPopulation=10;
                 if(fieldCar){map.ChooseHouse();map.kit.ScoutSet(3);}
+                if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--early-review")>=0){
+                    yield return new WaitForSecondsRealtime(3);
+                    int eb=0,er=0;
+                    foreach(var unit in player.rivals)if(unit&&!unit.Fallen){if(unit.Rabbit)er++;else eb++;}
+                    bool earlyOK=map.Active&&player.Paused&&player.BattleLive&&!player.PlaybackStarted&&player.Staging&&eb>0&&er>0;
+                    Debug.Log($"EARLY {role} ready={earlyOK} teams={eb}/{er} live={player.BattleLive} paused={player.Paused} playback={player.PlaybackStarted}");
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Early",null);
+                    SetupFromMap(false);
+                    float earlyTime=Time.time;
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    earlyOK&=Time.time>earlyTime&&player.BattleLive;
+                    Back();yield return null;
+                    map.ToggleMapPause();yield return null;
+                    earlyTime=Time.time;
+                    yield return new WaitForSecondsRealtime(.35f);
+                    earlyOK&=Time.time==earlyTime;
+                    map.ToggleMapPause();
+                    Debug.Log($"EARLY setup and pause={earlyOK}");
+                    if(!earlyOK){Application.Quit(1);yield break;}
+                }
             }
             bool stockReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--hq-stock-review")>=0;
             if(stockReview){
                 player.valleyPopulation=0;
                 foreach(var depot in new[]{"NE HQ","SW HQ"}){
                     pass&=player.AvailableCombat(depot)==5&&player.AvailableCycles(depot)==5;
-                    pass&=map.PickCombat(map.CombatCenter(depot))&&map.houseSelected;
-                    pass&=map.PickCycle(map.CycleCenter(depot))&&!map.houseSelected;
+                    pass&=map.PickCombat(map.CombatCenter(depot),true)&&map.houseSelected;
+                    pass&=map.PickCycle(map.CycleCenter(depot),true)&&!map.houseSelected;
                 }
                 pass&=map.PickCombat(map.CombatCenter(hq))&&map.houseSelected;
                 map.kit.ScoutSet(4);

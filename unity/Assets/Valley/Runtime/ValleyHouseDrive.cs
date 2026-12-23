@@ -167,7 +167,7 @@ namespace ValleyCamcorder
   void Update(){
    if(!owner){Destroy(gameObject);return;}
    if(!Scout&&!Human&&!npc&&Board==0&&Time.time>parkUntil)Destroy(gameObject);
-   if(Scout){if(!Human&&!owner.Paused&&Time.deltaTime>0&&!ReviewDrive)ScoutTick(Mathf.Min(.045f,Time.deltaTime),default);return;}
+   if(Scout){if(!Human&&(!owner.Paused||owner.Staging)&&Time.deltaTime>0&&!ReviewDrive)ScoutTick(Mathf.Min(.045f,Time.deltaTime),default);return;}
    if(Human&&owner.Health<=0||npc&&(npc.Fallen||npc.Health<=0))Release();
    if(!Human&&!npc&&Board>0)Release();
   }

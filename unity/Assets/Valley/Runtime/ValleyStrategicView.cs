@@ -209,13 +209,13 @@ namespace ValleyCamcorder
 
         void CaptureSites(float dt)
         {
-            if(!RunningSession||player.Paused)return;
+            if(!RunningSession||player.Paused&&!StagingBattle)return;
             announcement=Mathf.Max(0,announcement-dt);
             float radius2=captureRadius*captureRadius;
             foreach(var site in sites)
             {
                 if(!site.available||site.label.Length!=1)continue;
-                bool friendly=!Solo&&player.Health>0&&!player.InRange&&
+                bool friendly=!Active&&!Solo&&player.Health>0&&!player.InRange&&
                     (player.transform.position-site.marker).sqrMagnitude<=radius2;
                 bool hostile=false,fast=friendly&&player.Car&&player.Car.Scout;
                 foreach(var rival in player.rivals){
@@ -297,6 +297,21 @@ namespace ValleyCamcorder
             return true;
         }
 
+        internal bool StagingBattle=>Locked&&Active&&!Riding&&!MapPaused;
+        internal bool Reserved(string site,bool combat)=>StagingBattle&&!Solo&&selected!=null&&
+            selected.label==site&&(combat?houseSelected:cycleSelected);
+
+        // Start once on selection. Changing the kit or closing the setup menu keeps the same match.
+        void StartField(){
+            if(!RunningSession||Home!=null||selected==null)return;
+            Home=Solo?"SW HQ":selected.label;
+            PrepareContact();
+            player.SelectPatrolBase(selected.label);
+            player.Mobilize();
+            player.StageCombat(true);
+            nextOrders=0;
+        }
+
         internal bool Begin(bool useFullscreen)
         {
             if(!strategic||Active)return false;
@@ -311,7 +326,7 @@ namespace ValleyCamcorder
             EnableCamera();
             PlaceOverview();
             Enter(Stage.Selecting);
-            if(Solo)PickRole(FieldRole.Najin);
+            if(Solo)PickRole(FieldRole.Najin,true);
             return true;
         }
 
@@ -325,6 +340,7 @@ namespace ValleyCamcorder
             EnableCamera();
             strategic.transform.SetPositionAndRotation(from,fromRotation);
             Enter(Stage.Ascending);
+            player.StageCombat(true);
         }
 
         void RefreshSites()
@@ -422,6 +438,7 @@ namespace ValleyCamcorder
             var candidate=id=="NAJIN"?selected:Array.Find(sites,site=>site.label==id);
             if(candidate==null||!candidate.available||!CanSpawn(id)||cycleSelected&&id.Length==1)return false;
             selected=candidate;
+            StartField();
             Enter(Stage.Countdown);
             return true;
         }
@@ -435,10 +452,12 @@ namespace ValleyCamcorder
             MapPaused=!MapPaused;
             if(MapPaused){
                 player.Pause(true);
+                Time.timeScale=0;
                 AudioListener.pause=true;
                 Menu.OpenMapPause();
             }else{
                 if(Riding)player.PlayTape(fullscreen);
+                else if(StagingBattle)Time.timeScale=1;
                 AudioListener.pause=false;
             }
         }
@@ -463,11 +482,12 @@ namespace ValleyCamcorder
         internal void Advance(float dt)
         {
             if(MapPaused)return;
-            if(!Active){
+            if(StagingBattle)player.Encounters(Mathf.Min(.05f,dt),true);
+            if(!Active||StagingBattle){
                 CaptureSites(dt);
-                if(RunningSession&&!player.Paused)
+                if(RunningSession&&(!player.Paused||StagingBattle))
                     foreach(var n in player.rivals)if(n)n.CheckHQ(this,Time.deltaTime);
-                return;
+                if(!Active)return;
             }
             elapsed+=dt;
             switch(stage)
@@ -537,12 +557,10 @@ namespace ValleyCamcorder
             if(houseSelected&&!ValleyHouseArmor.Room(launch,heading)){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
-            bool opening=Home==null;
-            Home??=Solo?"SW HQ":selected.label;
-            if(opening)PrepareContact();
+            player.StageCombat(false);
             var point=houseSelected?launch+Quaternion.LookRotation(heading)*new Vector3(-1.76f,0,kit.scout>0?.144f:-.55f):cycleSelected?launch:selected.ground;
             float yaw=eyeRotation.eulerAngles.y;
-            if(Solo&&contactMask!=0)yaw=Quaternion.LookRotation((contactSpawns[0]+contactSpawns[1])*.5f-point).eulerAngles.y;
+            if(Solo&&contactSite!=null)yaw=Quaternion.LookRotation((contactSpawns[0]+contactSpawns[1])*.5f-point).eulerAngles.y;
             if(player.Health<=0)player.RespawnAt(point,yaw,0);
             else player.Warp(point,yaw,0);
             player.SelectPatrolBase(selected.label);
@@ -572,7 +590,7 @@ namespace ValleyCamcorder
         internal bool Riding=>stage==Stage.Riding;
         ValleyTape Menu=>player.view.GetComponent<ValleyTape>();
 
-        internal bool Choose(string id,bool cycle){
+        internal bool Choose(string id,bool cycle,bool preview=false){
             if(Solo&&Locked)return false;
             if(stage!=Stage.Selecting||!CanSpawn(id)||cycle&&player.AvailableCycles(id)==0)return false;
             var site=Array.Find(sites,x=>x.label==id&&x.available);
@@ -580,6 +598,7 @@ namespace ValleyCamcorder
             if(Solo)PickRole(FieldRole.Bear);
             houseSelected=false;blocked=false;selected=site;
             cycleSelected=cycle;
+            if(!preview)StartField();
             return true;
         }
 
@@ -646,18 +665,18 @@ namespace ValleyCamcorder
 
         internal Vector2 CycleCenter(string id)=>Array.Find(sites,x=>x.label==id).cycleRect.center;
         internal Vector2 CombatCenter(string id)=>Array.Find(sites,x=>x.label==id).combatRect.center;
-        internal bool PickCombat(Vector2 pointer){
+        internal bool PickCombat(Vector2 pointer,bool preview=false){
             if(Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
             foreach(var site in sites){
-                if(!site.combatRect.Contains(pointer)||player.AvailableCombat(site.label)==0||!Choose(site.label,false))continue;
+                if(!site.combatRect.Contains(pointer)||player.AvailableCombat(site.label)==0||!Choose(site.label,false,preview))continue;
                 ChooseHouse();return true;
             }
             return false;
         }
-        internal bool PickCycle(Vector2 pointer){
+        internal bool PickCycle(Vector2 pointer,bool preview=false){
             if(Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
             foreach(var site in sites)
-                if(site.cycleRect.Contains(pointer)&&Choose(site.label,true))return true;
+                if(site.cycleRect.Contains(pointer)&&Choose(site.label,true,preview))return true;
             return false;
         }
         void FleetButtons(Site site,Rect pin,float scale){
@@ -752,6 +771,7 @@ namespace ValleyCamcorder
             float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);
             var camera=play?player.view:strategic;
             if(play)AlliedMarkers(scale);
+            if(StagingBattle&&stage==Stage.Selecting)FieldMarkers(scale);
             if(play)foreach(var bike in player.fleet){
                 if(!bike||bike.Occupied||!bike.Owner)continue;
                 var anchor=bike.FrameCentre;
@@ -856,7 +876,8 @@ namespace ValleyCamcorder
                 Panel(back,ValleyOsd.Blue,Color.white);
                 Print(back,caption,21*scale,Color.white,"BACK");
                 if(GUI.Button(back,GUIContent.none,GUIStyle.none)){
-                    RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();
+                    if(Locked)player.CancelField();
+                    Home=null;RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();
                     player.view.enabled=true;selected=null;cycleSelected=false;Enter(Stage.Inactive);return;
                 }
             }

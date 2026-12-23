@@ -101,7 +101,7 @@ namespace ValleyCamcorder
             return count;
         }
         internal ValleyHouseArmor IssueCombat(string site,Vector3 at,Vector3 heading,HouseKit kit,ValleyCharacterDemo driver=null){
-            if(AvailableCombat(site)<=0||StrategicView&&StrategicView.RunningSession&&
+            if(AvailableCombat(site)<=(driver&&StrategicView&&StrategicView.Reserved(site,true)?1:0)||StrategicView&&StrategicView.RunningSession&&
                !StrategicView.CanSpawn(site,driver&&driver.Opposition))return null;
             var vehicle=ValleyHouseArmor.Spawn(this,at,heading,kit,driver);
             if(vehicle)combatIssued.Add(new CombatIssue{site=site,vehicle=vehicle});
@@ -133,7 +133,7 @@ namespace ValleyCamcorder
                     var bike=issue.bike;
                     if(bike&&bike.CanRide){
                         if(bike.Occupied||bike.Owner||bike.Body.isKinematic){issue.unattended=0;continue;}
-                        if(Paused||(issue.unattended+=dt)<120)continue;
+                        if(Paused&&!Staging||(issue.unattended+=dt)<120)continue;
                         var at=bike.Part("frame").transform.position;
                         bike.Part("frame").Hit(9999,at,Vector3.up*4);
                     }
@@ -148,7 +148,7 @@ namespace ValleyCamcorder
             }
         }
         internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc,ValleyCharacterDemo rider=null){
-            if(!ValleyBicycle.Template||AvailableCycles(site)==0||
+            if(!ValleyBicycle.Template||AvailableCycles(site)<=(npc&&StrategicView&&StrategicView.Reserved(site,false)?1:0)||
                StrategicView&&StrategicView.RunningSession&&!StrategicView.CanSpawn(site,rider?rider.Opposition:npc))return null;
             var bike=Instantiate(ValleyBicycle.Template,point+Vector3.up*.025f,Quaternion.LookRotation(-direction));
             bike.name=site+(npc?" patrol":" player")+" bicycle";
@@ -172,7 +172,26 @@ namespace ValleyCamcorder
         }
         internal void RollOut(float dt)=>StepBicycle(dt,new Controls{move=Vector2.up,run=true});
 
-        internal bool BattleLive=>PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
+        internal bool Staging=>StrategicView&&StrategicView.StagingBattle;
+        internal void StageCombat(bool active){
+            // Keep menu input and the local controller paused while NPC physics advances.
+            if(body)body.enabled=!active;
+            if(active)Time.timeScale=1;
+        }
+        internal void CancelField(){
+            foreach(var issue in combatIssued)if(issue.vehicle)Destroy(issue.vehicle.gameObject);
+            combatIssued.Clear();
+            foreach(var issue in issued){
+                fleet.Remove(issue.bike);
+                if(issue.bike)Destroy(issue.bike.gameObject);
+            }
+            issued.Clear();
+            ClearRivals();
+            StageCombat(false);
+            Time.timeScale=0;
+        }
+
+        internal bool BattleLive=>Staging||PlaybackStarted&&!Paused&&Health>0&&!Rewinding&&
             (!StrategicView||!StrategicView.Active)&&!animationTest;
         internal bool TalkingToRival=>playingFreeze;
         internal Vector3 GameCentre=>Bicycle&&Bicycle.visualRider.HitTarget&&Bicycle.visualRider.HitTarget.enabled
@@ -236,7 +255,7 @@ namespace ValleyCamcorder
                     int t=(start+j)%stations.Count;
                     if(postBase[t]!=candidate)continue;
                     var p=stations[t];
-                    if(teams&&StrategicView.Restricted(p,away)||(p-transform.position).sqrMagnitude<(away||!teams||StrategicView.Solo?32*32:9))continue;
+                    if(teams&&StrategicView.Restricted(p,away)||!Staging&&(p-transform.position).sqrMagnitude<(away||!teams||StrategicView.Solo?32*32:9))continue;
                     bool near=false;
                     foreach(var n in rivals)if(n&&!n.Fallen&&(n.Position-p).sqrMagnitude<9){near=true;break;}
                     if(near||Physics.CheckCapsule(p+Vector3.up*.43f,p+Vector3.up*1.7f,.38f,
@@ -268,7 +287,7 @@ namespace ValleyCamcorder
                     var dir=StrategicView&&StrategicView.RunningSession?StrategicView.Frontline(bay.point):Vector3.back;
                     var side=bay.point+Vector3.Cross(Vector3.up,dir)*sign*.92f;
                     if(!Physics.Raycast(side+Vector3.up,Vector3.down,out var h,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                        ||!StableFooting(h.point)||world.Map.RiverAbove(h.point)||(h.point-transform.position).sqrMagnitude<(Allied(n)?10:32*32)||
+                        ||!StableFooting(h.point)||world.Map.RiverAbove(h.point)||!Staging&&(h.point-transform.position).sqrMagnitude<(Allied(n)?10:32*32)||
                         Physics.CheckCapsule(h.point+Vector3.up*.35f,h.point+Vector3.up*1.7f,.27f))continue;
                     var bike=IssueCycle(site,bay.point,dir,true,n);
                     if(!bike)return;
@@ -284,7 +303,7 @@ namespace ValleyCamcorder
         {
             if(!BattleLive)return;
             bool range=InRange;
-            if(!range){AssessPursuit(dt);RememberTrack();}
+            if(!range&&!Staging){AssessPursuit(dt);RememberTrack();}
             if(range&&managingPractice)
                 foreach(var npc in attendants)if(npc&&!npc.Fallen)npc.ArmForMatch();
             for(int i=0;i<rivals.Length;i++){
@@ -296,7 +315,7 @@ namespace ValleyCamcorder
                     enemy.gameObject.SetActive(false);Destroy(enemy.gameObject);
                     rivals[i]=null;nextRival[i]=practiceRespawnSeconds+1.5f*i;
                 }
-                if(range||i>=valleyPopulation||Swimming||(nextRival[i]-=dt)>0)continue;
+                if(range||i>=valleyPopulation||!Staging&&Swimming||(nextRival[i]-=dt)>0)continue;
                 if(stagger&&spawnFrame==Time.frameCount)continue;
                 if(!FindRival(i,out var site,out var origin)){nextRival[i]=1;continue;}
                 spawnFrame=Time.frameCount;
@@ -1121,7 +1140,7 @@ namespace ValleyCamcorder
             aimShock=Mathf.MoveTowards(aimShock,0,dt*1.35f);
             if(disarmed>0){State=MatchState.Interrupted;return Vector3.zero;}
             if(guide.BattleLive&&!arena&&RecoverCycle(dt,at))return Vector3.zero;
-            if(guide.Rewinding&&guide.killer==this){
+            if(!guide.Staging&&guide.Rewinding&&guide.killer==this){
                 if(patrolBike){patrolBike.Input(0,0,true,true,false,false);return Vector3.zero;}
                 State=MatchState.Search;
                 var walk=Route(at,home,dt);
