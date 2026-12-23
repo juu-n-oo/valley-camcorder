@@ -224,7 +224,10 @@ namespace ValleyCamcorder
                         (entry.Key.position-site.marker).sqrMagnitude>radius2)continue;
                     if(entry.Value)hostile=true;else friendly=true;
                 }
-                var changed=Score(site.label).Step(friendly,hostile,dt/Mathf.Max(.1f,captureSeconds));
+                bool fast=friendly&&player.Car&&player.Car.Scout;
+                if(hostile)foreach(var rival in player.rivals)
+                    if(rival&&!rival.Fallen&&rival.armor&&rival.armor.Scout&&(rival.Position-site.marker).sqrMagnitude<=radius2)fast=true;
+                var changed=Score(site.label).Step(friendly,hostile,dt*(fast?1.6f:1)/Mathf.Max(.1f,captureSeconds));
                 if(Secured&&Score(site.label).owner!=-1)nextOrders=0;
                 if(!changed)continue;
                 site.counterUntil=hostile?0:Time.time+90;
@@ -528,7 +531,7 @@ namespace ValleyCamcorder
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
             Home??=selected.label;
-            var point=houseSelected?launch+Quaternion.LookRotation(heading)*new Vector3(-1.67f,0,-.55f):cycleSelected?launch:selected.ground;
+            var point=houseSelected?launch+Quaternion.LookRotation(heading)*new Vector3(-1.76f,0,kit.scout>0?.144f:-.55f):cycleSelected?launch:selected.ground;
             float yaw=eyeRotation.eulerAngles.y;
             if(player.Health<=0)player.RespawnAt(point,yaw,0);
             else player.Warp(point,yaw,0);

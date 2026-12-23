@@ -588,9 +588,9 @@ namespace ValleyCamcorder
    diveBlend=Mathf.Lerp(diveBlend,player.Diving?1:0,1-Mathf.Exp(-dt*7));
    swimPitch=Mathf.Lerp(swimPitch,player.DivePitch,1-Mathf.Exp(-dt*6));
    prone=Mathf.Lerp(prone,player.Prone||player.Swimming?1:0,alpha);seat=Mathf.Lerp(seat,player.Seated?1:0,alpha);
-   if(player.Car){seat=player.Car.Sit;airborne=0;speed=0;gaitBlend=0;crouch=prone=waterBlend=0;}
+   if(player.Car){seat=player.Car.Scout?player.Car.SitInCar(player.Car.localSeat):player.Car.Sit;airborne=0;speed=0;gaitBlend=0;crouch=prone=waterBlend=0;}
    PoseBody(dt);
-   if(player.Car){player.Car.CameraPose(owner.ThirdPerson);return;}
+   if(player.Car){if(owner.ThirdPerson&&player.ScoutArmed)Camera();else player.Car.CameraPose(owner.ThirdPerson);return;}
    if(Face&&!FaceReviewOverride){
     var expression=player.BlastExposure>.08f?"surprised":player.Health<35?"tired":player.Equipment.Aiming?"determined":"neutral";
     if(Face.CurrentExpression!=expression)Face.SetExpression(expression);
@@ -601,7 +601,7 @@ namespace ValleyCamcorder
   bool cockpitHidden;
   float airborne,flightTime,landing,previousDrop;
   void PoseBody(float dt){
-   var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.Car&&!player.Car.Ready;
+   var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
@@ -666,6 +666,12 @@ namespace ValleyCamcorder
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
    Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone+load*.8f*upright,loaded.z*.42f,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
+   var scoutSeat=player.Car&&player.Car.Scout?player.Car.localSeat:null;
+   if(scoutSeat!=null&&scoutSeat.lean>0){
+    var outside=root.InverseTransformDirection(player.Car.transform.right*scoutSeat.Side);
+    hip-=outside*(.27f*scoutSeat.lean);
+    torso=Quaternion.AngleAxis(28*scoutSeat.lean,Vector3.Cross(Vector3.up,outside))*torso;
+   }
    foreach(int i in torsoBones)Bone(i,hip+torso*(Rest(i)-Rest(0)),torso);
    Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone+load*.8f*upright,0,0));
 
@@ -714,6 +720,8 @@ namespace ValleyCamcorder
      float width=Mathf.Lerp(.054f,.076f,lateral)+.074f*effort;
      ankle.x=side*Mathf.Clamp(side*ankle.x,width,.24f);
     }
+    if(scoutSeat!=null&&scoutSeat.lean>0)
+     ankle=Vector3.Lerp(ankle,root.InverseTransformPoint(player.Car.Foot(scoutSeat,side)),scoutSeat.lean);
     var h=hip+lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);
     ankle=Reach(h,Vector3.Lerp(ankle,h+waterTurn*ValleyGait.Stroke(side,1,stroke,diveBlend),waterBlend),s.thigh+s.shin);
     var kneePole=Vector3.Slerp(Vector3.forward+Vector3.right*side*(.06f+.16f*lateral*travel+.34f*effort+.24f*airborne),Vector3.down,prone);
@@ -759,9 +767,9 @@ namespace ValleyCamcorder
      var toWrist=wrist-shoulder;
      shoulder+=toWrist.normalized*Mathf.Clamp(toWrist.magnitude-s.upperArm-s.forearm+.003f,0,casePose?.048f:.065f);
     }
-    if(player.Car){
+    if(player.Car&&!player.ScoutArmed){
      contact=false;
-     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.Grip(left?-1:1)),Mathf.SmoothStep(0,1,(player.Car.Board-.60f)*3));
+     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,((player.Car.Scout?player.Car.localSeat.enter:player.Car.Board)-.60f)*3));
     }
     var requested=wrist;
     wrist=Reach(shoulder,wrist,s.upperArm+s.forearm);
@@ -857,7 +865,8 @@ namespace ValleyCamcorder
    attachments[2]=player.hands.CurrentRight.frame;
    for(int i=0;i<attachments.Length;i++){positions[i]=attachments[i].position;rotations[i]=attachments[i].rotation;}
    var view=player.view.transform;var focus=root.TransformPoint(bones[1].localPosition+Vector3.up*.18f);
-   if(player.Bicycle)player.BicycleOrbit(view,focus);
+   if(player.ScoutArmed)player.Car.ScoutView(true);
+   else if(player.Bicycle)player.BicycleOrbit(view,focus);
    else if(player.lifting){
     var center=player.transform.position+Vector3.up*.76f+player.transform.forward*.28f;
     var ray=player.transform.right*2.05f-player.transform.forward*1.42f+Vector3.up*1.06f;

@@ -72,7 +72,12 @@ namespace ValleyCamcorder
    float distance=0;
    while(shot&&distance<180){
     float step=Time.deltaTime*(rocket?36:83);
-    if(Physics.SphereCast(shot.position,.083f,dir,out var hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+    RaycastHit hit=default;
+    if(this&&Scout&&distance<5){
+     foreach(var h in Physics.SphereCastAll(shot.position,.083f,dir,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+      if(!Self(h.collider)&&(!hit.collider||h.distance<hit.distance))hit=h;
+    }else Physics.SphereCast(shot.position,.083f,dir,out hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    if(hit.collider){
      if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter);
      else{
       var target=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
@@ -112,11 +117,11 @@ namespace ValleyCamcorder
    if(Hull<=0||amount<=0)return;
    Interrupt();Hull=Mathf.Max(0,Hull-amount);
    if(lost<trim.Count)Scatter(trim[lost++],3);
-   else if(Hull>0)door.localRotation*=Quaternion.Euler(0,-7,0);
+   else if(Hull>0&&!Scout)door.localRotation*=Quaternion.Euler(0,-7,0);
    Puff(transform.position+Vector3.up*1.84f,Vector3.up,Color.gray,40,.44f,3,1.35f);
    if(Hull>0)return;
    var at=transform.position+Vector3.up;
-   if(Human||npc)Release();
+   if(Scout||Human||npc)Release();
    for(int i=0;i<transform.childCount;i++){
     var part=transform.GetChild(i);if(part.gameObject.activeSelf&&(part.name!="Track"||i%7==0))Scatter(part,6);
    }

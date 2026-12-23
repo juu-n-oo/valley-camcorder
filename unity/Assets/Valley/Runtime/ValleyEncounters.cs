@@ -224,7 +224,9 @@ namespace ValleyCamcorder
                     if(pad.site!=origin)continue;
                     var forward=StrategicView.Frontline(pad.point);
                     if(!ValleyHouseArmor.Room(pad.point,forward))continue;
-                    ValleyHouseArmor.Spawn(this,pad.point,forward,HouseKit.Patrol(),n);return;
+                    var kit=HouseKit.Patrol();
+                    if(Random.value<.55f)kit.ScoutSet(Random.Range(2,8));
+                    ValleyHouseArmor.Spawn(this,pad.point,forward,kit,n);return;
                 }
             }
             if(Random.value>=RiderChance||!ValleyBicycle.Template)return;

@@ -2,14 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 namespace ValleyCamcorder
 {
- internal sealed class HouseKit
+ internal sealed partial class HouseKit
  {
   internal int hull=1,cabin=1,wheel=1,main,horn=1;
   internal bool tracks;
   internal readonly Dictionary<string,Color> paint=new();
   internal static Color Hex(string h){ColorUtility.TryParseHtmlString("#"+h,out var c);return c;}
   internal void Preset(int i){
-   hull=cabin=wheel=horn=i;
+   scout=0;hull=cabin=wheel=horn=i;
    paint["Body"]=Hex(new[]{"","ff7299","ffbb10","174ce3","006474","ff7714"}[i]);
    paint["Wall"]=Hex(new[]{"","ffe093","93daad","ffe6ab","ffe5b7","fff7ec"}[i]);
    paint["Roof"]=Hex(new[]{"","78aac5","ed4536","924ec2","ec2434","c487ea"}[i]);
@@ -72,7 +72,7 @@ namespace ValleyCamcorder
    var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
    car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
    car.owner=player;car.npc=driver;car.Build(kit);
-   if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
+   if(car.Scout)car.Embark(car.places[0],driver);else if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
    return car;
   }
   void Build(HouseKit k){
@@ -80,6 +80,8 @@ namespace ValleyCamcorder
    foreach(var p in k.paint)Ink(p.Key,p.Value);
    Ink("Trim",HouseKit.Hex("343951"));Ink("Dark",HouseKit.Hex("10101a"));Ink("Chrome",HouseKit.Hex("d1d6dc"));
    Ink("Ivory",HouseKit.Hex("fff6d9"));Ink("Gold",HouseKit.Hex("ffac0c"));Ink("Red",Color.red);Ink("Green",HouseKit.Hex("61ae44"));
+   if(k.scout>0)BuildScout(k);
+   else{
    Part("H"+k.hull);Part("C"+k.cabin);Part("Base");seatBack=Part("Seat");
    door=Part("Door",new(-.81f,.854f,-1.102f));
    Part("D"+k.cabin,default,door);
@@ -89,36 +91,44 @@ namespace ValleyCamcorder
    Block(new(0,2.15f,-.33f),new(1.82f,.22f,2.16f));
    Block(new(.8f,1.5f,-.78f),new(.11f,1.35f,1.08f));
    Block(new(0,.63f,.39f),new(.1f,1.26f,.78f),door);
+   }
    foreach(int a in new[]{-1,1}){
+    if(!Scout){
     Block(new(.8f*a,1.016f,.19f),new(.12f,.375f,.94f));
     foreach(float z in new[]{-.25f,.63f,-1.23f})Block(new(.8f*a,1.5f,z),new(.133f,1.33f,.135f));
+    }
     int count=tracks?6:k.hull==5?3:2;
     for(int j=0;j<count;j++){
      float z=Mathf.Lerp(-1.2f,1.2f,j/(count-1f));
      bool small=tracks&&j>0&&j<count-1;
      var w=Part("W"+k.wheel,new(.846f*a,small?.234f:.367f,z));
+     if(Scout){
+      w.localPosition=new(.849f*a,.367f,Mathf.Sign(z)*1.34f);
+      if(design!=2)Part("Badge",default,w);
+     }
      if(tracks)w.localScale=Vector3.one*(small?.49f:.875f);
      wheels.Add(w);
     }
     if(tracks)for(int j=0;j<44;j++)links.Add(Part("Track",new(.846f*a,0,0)));
-    float y=new[]{0,.584f,.793f,.668f,.869f,.482f}[k.hull];
+    float y=Scout?(design==4?.78f:.695f):new[]{0,.584f,.793f,.668f,.869f,.482f}[k.hull];
     var lamp=popup?Part("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,1.917f));
     lamps.Add(lamp);
     Ink("Beam",Color.white);
-    int bulbs=k.hull==1?2:k.hull==5?3:1;
+    int bulbs=Scout?1:k.hull==1?2:k.hull==5?3:1;
     for(int j=0;j<bulbs;j++){
-     var lens=Part(popup?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.039f),lamp,"Beam");
+     var lens=Part(popup||Scout&&design is 2 or 6?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.039f),lamp,"Beam");
      if(bulbs>1)lens.localScale=Vector3.one*.514f;
     }
     var light=Node(lamp,"Projector",new(0,0,popup?.44f:.13f)).gameObject.AddComponent<Light>();
     light.type=LightType.Spot;light.range=32;light.spotAngle=48;light.intensity=18;light.enabled=false;beams.Add(light);
     Ink("Stop",Color.red);Ink("Back",Color.white);Ink("Turn"+a,Color.yellow);
-    for(int j=0;j<(popup?2:1);j++)Part(popup||k.hull==4?"Round":"Lens",new(a*(.684f-.235f*j),popup?.685f:.584f,-1.811f),null,"Stop");
-    Part("Marker",new(.49f*a,.494f,-1.828f),null,"Back");
-    foreach(float z in new[]{-1.836f,1.942f})Part("Marker",new(a*.798f,.491f,z),null,"Turn"+a);
+    for(int j=0;j<(popup?2:1);j++)Part(popup||k.hull==4?"Round":"Lens",new(a*(.684f-.235f*j),popup?.685f:.584f,Scout?-1.917f:-1.811f),null,"Stop");
+    Part("Marker",new(.49f*a,.494f,Scout?-1.968f:-1.828f),null,"Back");
+    foreach(float z in new[]{Scout?-1.958f:-1.836f,Scout?2.002f:1.942f})Part("Marker",new(a*.798f,.491f,z),null,"Turn"+a);
     trim.Add(Part("Lens",new(a*.57f,.369f,1.941f),null,"Chrome"));
     trim.Add(Part("Lens",new(a*.672f,.389f,-1.86f),null,"Trim"));
    }
+   if(!Scout){
    mount=Node(transform,"Primary",new(.389f,1.247f,.655f));
    if(primary==1){
     Part("Rack",default,mount);
@@ -128,6 +138,7 @@ namespace ValleyCamcorder
    }else Part("Cannon",default,mount);
    gun=Part("Gun",new(.139f,1.168f,.677f));
    foam=Part("Powder",new(-.035f,1.133f,.682f));
+   }
    motor=gameObject.AddComponent<AudioSource>();motor.loop=true;motor.spatialBlend=.85f;motor.volume=0;
    motor.clip=Resources.Load<AudioClip>("HouseArmor/Motor");motor.Play();
    speaker=gameObject.AddComponent<AudioSource>();speaker.spatialBlend=.87f;speaker.minDistance=5;
@@ -148,7 +159,7 @@ namespace ValleyCamcorder
    for(int a=-1;a<=1;a+=2)Glow("Turn"+a,new Color(1,.37f,.01f),Steer*a>.12f&&signalTimer%.66f<.36f);
    motor.pitch=.54f+Mathf.Abs(Speed)*.103f;motor.volume=Mathf.Clamp01(Mathf.Abs(Speed)*.15f)*.31f;
    // Fold the seat out of the passage until the driver has turned forward.
-   seatBack.localPosition=new(0,0,-.61f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,.93f,Board))));
+   if(seatBack)seatBack.localPosition=new(0,0,-.61f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,.93f,Board))));
    helm.localRotation=Quaternion.Euler(14,0,-Steer*62);
    spin+=Speed*dt;
    foreach(var w in wheels){

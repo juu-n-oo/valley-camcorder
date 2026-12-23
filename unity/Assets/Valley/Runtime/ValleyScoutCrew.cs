@@ -1,0 +1,216 @@
+using UnityEngine;
+namespace ValleyCamcorder
+{
+ public sealed partial class ValleyStrategicView
+ {
+  internal ValleyCharacterDemo FriendNear(Vector3 at){
+   ValleyCharacterDemo best=null;float distance=100;
+   foreach(var entry in participants){
+    if(!entry.Key||entry.Value)continue;
+    var actor=entry.Key.GetComponentInParent<ValleyCharacterDemo>();
+    if(!actor||!actor.CanScout)continue;
+    float d=(actor.Position-at).sqrMagnitude;if(d<distance){best=actor;distance=d;}
+   }
+   return best;
+  }
+ }
+ internal sealed partial class ValleyCharacterDemo
+ {
+  internal bool CanScout=>patrol&&Health>0&&!Fallen&&!armor&&!patrolBike&&!InTransit&&!Swimming&&!InExchange;
+  internal void ScoutPose(float dt){
+   var car=armor;var s=car.FindSeat(this);if(s==null)return;
+   var pos=car.PositionInCar(s);
+   body.SetPositionAndRotation(pos,car.RotationInCar(s));
+   patrolCollider.enabled=s.Settled;patrolCollider.height=.9f;patrolCollider.center=Vector3.up*(.819f+s.rise*.56f);
+   float sit=car.SitInCar(s);
+   joints[1].position=Vector3.Lerp(joints[1].position,pos+body.up*.49f-car.transform.right*(s.Side*s.lean*.27f),sit);
+   joints[2].rotation=Quaternion.AngleAxis(17*sit,body.right)*joints[2].rotation;
+   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.585f)*sit*(1-s.lean);
+   for(int i=0;i<2;i++){
+    int leg=9+i*6,sign=i*2-1;
+    ReachMatch(leg,Vector3.Lerp(joints[leg+2].position,Vector3.Lerp(body.TransformPoint(sign*.123f,.254f,.386f),car.Foot(s,sign),s.lean),sit),body.forward+body.up);
+    ReachMatch(leg-3,Vector3.Lerp(joints[leg-1].position,car.Palm(s,sign),sit),body.right*sign-body.up);
+   }
+   if(!s.Exposed){patrolEagle?.Hide();return;}
+   cooldown-=dt;
+   if(patrolEagle==null){patrolEagle=new ValleyEagle(guide,transform,true,true);remaining=patrolEagle.Capacity;}
+   if(remaining<=0&&cooldown<=0){remaining=patrolEagle.Capacity;cooldown=1.55f;}
+   var target=car.ScoutTarget;
+   var heading=target-(body.position+body.up*1.21f);
+   bool attack=car.Threat&&Vector3.Dot(heading.normalized,body.forward)>.72f;
+   var turn=attack?Quaternion.LookRotation(heading):body.rotation;
+   var chest=(joints[6].position+joints[12].position)*.5f;
+   patrolEagle.Patrol(dt,chest+turn*new Vector3(.07f,.012f,.413f),turn,0,remaining);
+   ReachMatch(12,patrolEagle.Contact(false,false).Point,body.right-body.up);
+   ReachMatch(6,patrolEagle.Contact(true,false).Point,-body.right-body.up);
+   if(!attack||cooldown>0||remaining<=0)return;
+   var dir=(target-patrolEagle.Muzzle).normalized;
+   if(car.Hostile)patrolEagle.Fire(dir,this);
+   else guide.Equipment.SpawnProjectile(Throws%6,patrolEagle.Muzzle,dir*66,.004f,1,false);
+   Throws++;remaining--;cooldown=.39f;
+  }
+ }
+ internal sealed partial class ValleyHouseArmor
+ {
+  internal int Salvo=>launched;
+  internal bool BrokenGlass=>!screen.gameObject.activeSelf;
+  internal bool Hostile=>enemyTeam;
+  internal bool Threat;
+  internal Vector3 ScoutTarget;
+  float invite,decision;
+  internal bool ScoutDriver=>localSeat==places[0];
+  internal bool OnHandle=>localSeat!=null&&Vector3.Angle(owner.view.transform.forward,localSeat.crank.position-owner.view.transform.position)<17;
+  internal void Window(Place s){
+   if(!s.Settled||s.hatch||s.rise>0)return;
+   s.open=!s.open;Cue("Slam",.32f);
+   if(s.open){s.pan=s.Side*68;s.tilt=0;}
+  }
+  internal void ScoutLook(Place s,float dx,float dy){
+   s.pan=Mathf.DeltaAngle(0,s.pan+dx);
+   if(s.open)s.pan=s.Side*Mathf.Clamp(s.Side*s.pan,0,120);
+   s.tilt=Mathf.Clamp(s.tilt-dy,-68,73);
+  }
+  internal void ScoutView(bool chase){
+   var s=localSeat;
+   var eye=PositionInCar(s)+transform.up*(1.134f+.385f*s.rise)+transform.forward*.096f;
+   var q=transform.rotation*Quaternion.Euler(s.tilt,s.pan,0);
+   if(ReviewAngle){
+    var pos=transform.TransformPoint(-3.164f,2.025f,3.312f);
+    owner.view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(transform.TransformPoint(0,1,0)-pos));return;
+   }
+   if(chase||!s.Settled){
+    Vector3 focus=transform.TransformPoint(0,1.27f,0);
+    Vector3 offset=s.Settled?q*new Vector3(0,1.449f,-5.12f):transform.TransformVector(s.Side*3.39f,1.08f,-2.47f);
+    float length=offset.magnitude;
+    foreach(var h in Physics.SphereCastAll(focus,.112f,offset.normalized,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+     if(!Self(h.collider))length=Mathf.Min(length,Mathf.Max(.31f,h.distance-.1f));
+    var at=focus+offset.normalized*length;
+    owner.view.transform.SetPositionAndRotation(at,Quaternion.LookRotation((s.Settled?eye+q*Vector3.forward*35:focus+transform.right*s.Side*.71f)-at));
+   }else owner.view.transform.SetPositionAndRotation(eye,q);
+  }
+  internal void BreakScreen(){
+   if(!screen.gameObject.activeSelf)return;
+   screen.gameObject.SetActive(false);Cue("Slam");Puff(transform.TransformPoint(0,1.49f,.91f),transform.forward,Color.cyan,18,.056f,4,.42f);
+  }
+  internal bool Launch(Vector3 point){
+   if(launched>=2||Time.time<rocketGate||Repairing)return false;
+   var dart=rockets[launched++];
+   dart.gameObject.SetActive(false);
+   var shot=Part("Dart");shot.SetParent(null);shot.localScale=dart.localScale;
+   var dir=(point-dart.position).normalized;
+   shot.SetPositionAndRotation(dart.position,Quaternion.LookRotation(dir));
+   Cue("Jet");rocketGate=Time.time+.26f;
+   Puff(dart.position,-dir,Color.white,27,.25f,6,.48f);
+   owner.StartCoroutine(Fly(shot,dir,true,enemyTeam?npc:null,owner));
+   if(launched==2)rocketReset=Time.time+4.8f;
+   return true;
+  }
+  void Recruit(){
+   if(Mathf.Abs(Speed)>.5f||Time.time<invite||!owner.StrategicView)return;
+   invite=Time.time+.4f;
+   foreach(var s in places){
+    if(s.index==0||s.Taken)continue;
+    var entry=Threshold(s);
+    ValleyCharacterDemo candidate=null;
+    if(enemyTeam){
+     float best=144;
+     foreach(var actor in owner.rivals)if(actor&&actor.CanScout){
+      float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
+     }
+    }else candidate=owner.StrategicView.FriendNear(entry);
+    if(!candidate||!Clear(s,candidate.transform))continue;
+    var walk=entry-candidate.Position;
+    if(Physics.SphereCast(candidate.Position+Vector3.up,.22f,walk.normalized,out var h,walk.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!h.transform.IsChildOf(candidate.transform))continue;
+    Embark(s,candidate);s.outside=candidate.Position;
+    return;
+   }
+  }
+  void Scan(){
+   if(Time.time<decision)return;
+   decision=Time.time+.24f;
+   var eye=transform.TransformPoint(0,1.56f,1.02f);
+   if(enemyTeam)ScoutTarget=owner.GameCentre;
+   else{
+    float best=85*85;ScoutTarget=eye+transform.forward*150;
+    foreach(var actor in owner.rivals)if(actor&&!actor.Fallen&&actor.Health>0){
+     float d=(actor.Position-eye).sqrMagnitude;
+     if(d<best){best=d;ScoutTarget=actor.Position+Vector3.up*1.18f;}
+    }
+   }
+   var delta=ScoutTarget-eye;
+   Threat=delta.magnitude<78&&!Obscured(eye,ScoutTarget);
+   if(Threat)foreach(var h in Physics.RaycastAll(eye,delta.normalized,delta.magnitude-.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+    if(!Self(h.collider)&&!h.collider.GetComponentInParent<ValleyCharacterDemo>()&&!h.collider.GetComponentInParent<ValleyPlayer>()){Threat=false;break;}
+   float angle=Vector3.SignedAngle(transform.forward,Vector3.ProjectOnPlane(delta,transform.up),transform.up);
+   foreach(var s in places)if(s.actor&&s.index!=0&&s.Settled){
+    if(Threat&&places[0].Taken){
+     if(s.index>=2&&!s.hatch&&roofSeat==null&&s.Inside)Roof(s);
+     if(!s.hatch&&s.rise==0)s.open=angle*s.Side>=0&&angle*s.Side<121;
+     s.pan=angle;
+    }else{s.open=s.hatch=false;s.pan=0;}
+   }
+  }
+  internal void ScoutTick(float dt,ValleyPlayer.Controls input){
+   if(launched==2&&Time.time>=rocketReset){
+    foreach(var r in rockets)r.gameObject.SetActive(true);
+    launched=0;Cue("Slam");
+   }
+   button.localPosition=new(0,Time.time<rocketGate?1.275f:1.299f,.75f);
+   foreach(var s in places){
+    if(!s.Taken){if(s.enter>0)Remove(s);continue;}
+    if(s.human?owner.Health<=0:s.actor.Health<=0||s.actor.Fallen){Remove(s);continue;}
+    if(s.actor&&s.enter==0&&Vector3.Distance(s.outside,Threshold(s))>.25f){
+     s.outside=Vector3.MoveTowards(s.outside,Threshold(s),dt*3.45f);continue;
+    }
+    MoveSeat(s,dt);
+   }
+   if(Occupants==0){if(Time.time>parkUntil)Destroy(gameObject);return;}
+   var driver=places[0];
+   if(!driver.Taken&&(localSeat==null||replaceDriver)){
+    Speed=0;
+    foreach(var s in places)if(s.actor&&s.Settled){
+     s.open=s.hatch=false;
+     if(s.Inside&&Transfer(s,0))break;
+    }
+   }
+   Scan();
+   if(driver.Taken&&(Time.time<boardingUntil||driver.human))Recruit();
+   bool wait=!driver.Settled;
+   foreach(var s in places)if(s.Taken&&!s.Settled)wait=true;
+   if(driver.actor&&Occupants<4&&Time.time<checkAt)wait=true;
+   if(wait){Speed=0;Animate(dt,true);return;}
+   float gas=input.move.y,steer=input.move.x;
+   bool boost=input.run,fix=Input.GetKey(KeyCode.X);
+   if(driver.actor){
+    var goal=Threat?ScoutTarget:driver.actor.raidGoal??(enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20);
+    var d=Vector3.ProjectOnPlane(goal-transform.position,Vector3.up);
+    float ang=Vector3.SignedAngle(transform.forward,d,Vector3.up);
+    if(stuck>.31f){reverseUntil=Time.time+1.15f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
+    bool reverse=Time.time<reverseUntil;
+    steer=reverse?steerAvoid:Mathf.Clamp(ang/32,-1,1);
+    gas=reverse?-1:d.magnitude<(Threat?11:2)?0:Mathf.Abs(ang)>35?.34f:.88f;
+    boost=!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
+    if(Threat&&Mathf.Abs(ang)<16&&d.magnitude>6&&!fix)Launch(ScoutTarget);
+   }
+   Drive(dt,gas,steer,boost,fix,false,false,false);
+  }
+  void ScoutHud(){
+   var s=localSeat;if(!s.Settled)return;
+   string text=s.open?"E  RETRACT":OnHandle?"E  WINDOW":"E  EXIT";
+   if(s.index>=2)text+=s.hatch?"    SPACE  SIT":roofSeat==null?"    SPACE  ROOF":"    ROOF BUSY";
+   float x=Screen.width*.5f,y=Screen.height*.5f;
+   if(s.index==0&&!s.open){
+    var color=GUI.color;
+    GUI.color=new Color(1,.83f,.19f);
+    for(int sign=-1;sign<=1;sign+=2){
+     GUI.DrawTexture(new Rect(x+sign*11-4,y-1,8,2),Texture2D.whiteTexture);
+     GUI.DrawTexture(new Rect(x-1,y+sign*11-4,2,8),Texture2D.whiteTexture);
+    }
+    GUI.DrawTexture(new Rect(x-1,y-1,3,3),Texture2D.whiteTexture);
+    GUI.color=color;
+   }
+   string weapon=s.index==0&&!s.open?(launched<2?$"ROCKET  {2-launched}/2":$"LOAD  {rocketReset-Time.time:F1}s"):Personal?$"AMMO  {owner.Equipment.Ammo}":"";
+   GUI.Box(new Rect(x-216,Screen.height-73,432,54),$"SCOUT {design}    SEAT {s.index+1}    {Occupants}/4    {Hull:F0}%    {Speed*3.6f:F0} km/h    {weapon}\n1-4  SEAT    C/V  VIEW    {text}");
+  }
+ }
+}

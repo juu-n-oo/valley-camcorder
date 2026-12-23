@@ -182,6 +182,7 @@ namespace ValleyCamcorder
         void Resolve(RaycastHit hit)
         {
             wake.Clear();
+            if(hit.collider.name=="Screen"&&hit.collider.GetComponentInParent<ValleyHouseArmor>() is ValleyHouseArmor scout&&scout.Scout)scout.BreakScreen();
             var speed=velocity.magnitude;
             var aim=velocity.normalized;
             var incidence=Mathf.Clamp01(-Vector3.Dot(aim,hit.normal));

@@ -29,7 +29,7 @@ namespace ValleyCamcorder
    }
    return best<9;
   }
-  bool Self(Collider c)=>c.transform.IsChildOf(transform)||Human&&c.GetComponentInParent<ValleyPlayer>()==owner||npc&&c.GetComponentInParent<ValleyCharacterDemo>()==npc;
+  bool Self(Collider c)=>c.transform.IsChildOf(transform)||Scout&&CrewCollider(c)||Human&&c.GetComponentInParent<ValleyPlayer>()==owner||npc&&c.GetComponentInParent<ValleyCharacterDemo>()==npc;
   internal static bool Room(Vector3 at,Vector3 dir){
    var q=Quaternion.LookRotation(dir);
    return !Physics.CheckBox(at+Vector3.up*1.49f,new(1.02f,1.17f,2.03f),q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
@@ -49,12 +49,12 @@ namespace ValleyCamcorder
   int lastHealth;
   internal bool Repairing;
   internal void Drive(float dt,float throttle,float steer,bool boost,bool fix,bool fire,bool hold,bool exit){
-   int hp=Human?owner.Health:npc.Health;
+   int hp=Human?owner.Health:npc?npc.Health:100;
    if(hp<lastHealth)Interrupt();
    lastHealth=hp;
    if(Board==0&&!Leaving)Outside=Human?owner.transform.position:Outside;
    if(exit&&Ready&&Mathf.Abs(Speed)<1&&ExitClear()){Leaving=true;Cue("Slam");}
-   if(!Ready){
+   if(!Scout&&!Ready){
     Speed=0;Board=Mathf.MoveTowards(Board,Leaving?0:1,dt*.69f);
     door.localRotation=Quaternion.Euler(0,-97*Mathf.SmoothStep(0,1,Mathf.Min(Board,1-Board)*5.6f),0);
     if(Board==1||Board==0)Cue("Slam");
@@ -64,10 +64,10 @@ namespace ValleyCamcorder
    Repairing=fix&&Hull<100&&Time.time-lastHit>1.8f;
    if(Repairing){repair+=dt;if(repair>.6f){Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();}throttle=0;}
    else repair=0;
-   float max=tracks?6:10;
+   float max=Scout?Mathf.Lerp(17,8,rough):tracks?6:10;
    if(Hull<=25){max=0;Speed=0;}else if(Hull<=45)max*=.36f;
    bool brake=Speed*throttle<0||Repairing;
-   Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:7));
+   Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:Scout?11:7));
    Steer=Mathf.MoveTowards(Steer,steer,dt*5);
    var q=transform.rotation*Quaternion.Euler(0,max>0?Steer*dt*(tracks?68:Mathf.Clamp(Speed*33,-73,73)):0,0);
    var at=transform.position+q*Vector3.forward*(Speed*dt);
@@ -77,6 +77,10 @@ namespace ValleyCamcorder
     var probe=at+q*new Vector3(a*.806f,0,b*1.38f);
     if(!Floor(probe,out var p)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=false;continue;}
     y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f);
+   }
+   if(Scout){
+    rough=Mathf.MoveTowards(rough,Mathf.Clamp01(normal.magnitude*3+Mathf.Abs(at.y-y)*4),dt*4);
+    q*=Quaternion.Euler(0,rough*Speed*dt*1.8f*Mathf.Sin(spin*1.63f),0);
    }
    if(ok){
     at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
@@ -88,10 +92,11 @@ namespace ValleyCamcorder
    if(ok&&!owner.world.Map.RiverAbove(at)){transform.SetPositionAndRotation(at,q);stuck=0;}
    else {Speed=0;stuck+=dt;}
    Animate(dt,brake);
-   Weapons(fire&&!fix,hold&&!fix);
+   if(!Scout)Weapons(fire&&!fix,hold&&!fix);
   }
   internal void Interrupt(){lastHit=Time.time;repair=0;Repairing=false;}
   internal void Release(){
+   if(Scout){foreach(var s in places)if(s.Taken)Remove(s);return;}
    Speed=Steer=0;Repairing=false;motor.volume=0;door.localRotation=Quaternion.identity;
    lit=false;Animate(.5f,false);
    if(!ExitClear())Outside=Entry;
@@ -161,7 +166,8 @@ namespace ValleyCamcorder
   }
   void Update(){
    if(!owner){Destroy(gameObject);return;}
-   if(!Human&&!npc&&Board==0&&Time.time>parkUntil)Destroy(gameObject);
+   if(!Scout&&!Human&&!npc&&Board==0&&Time.time>parkUntil)Destroy(gameObject);
+   if(Scout){if(!Human&&!owner.Paused&&Time.deltaTime>0&&!ReviewDrive)ScoutTick(Mathf.Min(.045f,Time.deltaTime),default);return;}
    if(Human&&owner.Health<=0||npc&&(npc.Fallen||npc.Health<=0))Release();
    if(!Human&&!npc&&Board>0)Release();
   }

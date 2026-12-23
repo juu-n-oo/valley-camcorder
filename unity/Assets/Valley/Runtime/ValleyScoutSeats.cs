@@ -1,0 +1,169 @@
+using UnityEngine;
+namespace ValleyCamcorder
+{
+ internal sealed partial class ValleyHouseArmor
+ {
+  internal sealed class Place
+  {
+   internal int index;
+   internal int Side=>index%2==0?-1:1;
+   internal float Z=>index<2?.255f:-.676f;
+   internal Vector3 Cushion=>new(.415f*Side,.345f,Z);
+   internal Transform door,pane,crank;
+   internal ValleyCharacterDemo actor;
+   internal bool human,exit,open,hatch;
+   internal bool Taken=>human||actor;
+   internal float enter,glass,lean,rise,transfer,pan,tilt;
+   internal Vector3 outside,from;
+   internal bool Settled=>Taken&&enter>=1&&transfer>=1&&!exit;
+   internal bool Exposed=>open&&lean>.94f||hatch&&rise>.94f;
+   internal bool Inside=>rise==0&&lean==0&&glass==0&&!open&&!hatch;
+   internal void CopyOccupant(Place source,Vector3 start){
+    human=source.human;actor=source.actor;source.human=false;source.actor=null;
+    source.enter=0;enter=1;transfer=0;from=start;pan=tilt=0;
+   }
+  }
+  internal readonly Place[] places=new Place[4];
+  internal Place localSeat,roofSeat;
+  internal bool Scout=>design!=0;
+  internal bool Personal=>Scout&&localSeat!=null&&localSeat.Settled&&(localSeat.Exposed||localSeat.index==1&&localSeat.Inside&&Mathf.Abs(localSeat.pan)<52);
+  int design;
+  Transform screen,button;
+  readonly Transform[] rockets=new Transform[2];
+  float boardingUntil,checkAt,rocketReset,rocketGate,rough;
+  int launched;
+  bool enemyTeam,replaceDriver;
+  internal int Occupants{get{int count=0;foreach(var s in places)if(s.Taken)count++;return count;}}
+  internal Place FindSeat(ValleyCharacterDemo actor){
+   foreach(var s in places)if(s.actor==actor)return s;
+   return null;
+  }
+  void BuildScout(HouseKit k){
+   design=k.scout;enemyTeam=npc;
+   if(!meshes.ContainsKey("CabDark"))foreach(var f in Resources.Load<GameObject>("Scout/Scout").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   Ink("Accent",k.paint["Rim"]);Ink("Tape",HouseKit.Hex("cb883f"));
+   var glass=paints["Glass"]=new Material(owner.Facilities.ParticleMaterial);
+   glass.SetColor("_BaseColor",new Color(.035f,.055f,.09f,1));
+   glass.SetFloat("_Opacity",.14f);glass.SetFloat("_Cull",2);
+   glass.SetShaderPassEnabled("ShadowCaster",false);
+   Part("S"+design);Part("Cab");
+   screen=Part("Screen");Block(new(0,1.465f,.809f),new(1.66f,.595f,.027f),screen);
+   button=Part("Switch",new(0,1.299f,.75f));
+   helm=Part("Helm",new(-.415f,1.018f,.62f));
+   Block(new(0,.341f,0),new(1.83f,.33f,3.77f));
+   Block(new(0,.768f,1.344f),new(1.78f,.586f,1.101f));
+   Block(new(0,.788f,-1.49f),new(1.78f,.635f,.797f));
+   Block(new(0,1.831f,.197f),new(1.758f,.119f,1.093f));
+   Block(new(0,1.494f,design<=4?-1.61f:-1.108f),new(1.736f,.81f,.085f));
+   for(int a=-1;a<=1;a+=2){
+    Block(new(.684f*a,1.827f,-.723f),new(.423f,.113f,.83f));
+    var rocket=rockets[(a+1)/2]=Part("Dart",new(a*.876f,1.144f,1.073f));
+    rocket.localScale=new(1,1,1.215f);
+    if(design!=2&&a==1)continue;
+    var grill=Part("Bonnet",design==2?new(.391f*a,.023f,.337f):Vector3.zero);
+    if(design==2)grill.localScale=new(.834f,1,.781f);
+    trim.Add(grill);
+
+   }
+
+   for(int i=0;i<4;i++){
+    var s=places[i]=new Place{index=i};
+    var d=s.door=Node(transform,"Door "+i,new(.879f*s.Side,0,s.Z+.548f));
+    var skin=Node(d,"Shell",default);skin.localScale=new(s.Side,1,1);
+    var panel=Part("Panel",default,skin);
+    if(design==3)panel.Find("PanelBody").GetComponent<Renderer>().sharedMaterial=paints[i<2?"Front":"Rear"];
+    s.pane=Node(d,"Glass guide",default);Part("Slide",default,s.pane);
+    s.crank=Part("Winder",new(-.113f,.939f,-.265f),skin);
+    trim.Add(Part(design==2?"Shield":"Vent",default,skin));
+    Part("Chair",new(.415f*s.Side,0,s.Z));
+    Block(new(0,.805f,-.45f),new(.096f,.71f,.89f),d);
+    Block(new(0,1.46f,-.45f),new(.031f,.57f,.806f),s.pane);
+   }
+   door=places[0].door;
+   boardingUntil=Time.time+8;checkAt=Time.time+1.8f;
+  }
+  internal Vector3 Threshold(Place s)=>transform.TransformPoint(1.76f*s.Side,0,s.Z-.111f);
+  internal bool Clear(Place s,Transform actor){
+   var entry=Threshold(s);
+   if(!Floor(entry,out var p)||Mathf.Abs(p.y-entry.y)>.48f)return false;
+   foreach(var hit in Physics.OverlapBox(p+Vector3.up*1.07f,new(.61f,.88f,.61f),transform.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+    if(!Self(hit)&&(!actor||!hit.transform.IsChildOf(actor)))return false;
+   s.outside=p;return true;
+  }
+  internal void Embark(Place s,ValleyCharacterDemo ai){
+   s.actor=ai;s.human=!ai;s.enter=0;s.transfer=1;s.pan=s.tilt=0;s.exit=false;
+   if(ai){ai.BoardHouse(this);if(s.index==0)npc=ai;}
+   else{localSeat=s;Human=true;owner.BoardHouse(this);}
+   if(!Clear(s,ai?ai.transform:owner.transform))s.outside=Threshold(s);
+   if(!ai)s.outside=owner.transform.position;
+   Cue("Slam");checkAt=Mathf.Min(boardingUntil,Time.time+2.25f);
+  }
+  internal bool CrewCollider(Collider c){
+   var actor=c.GetComponentInParent<ValleyCharacterDemo>();
+   return actor&&actor.armor==this;
+  }
+  internal bool JoinPlayer(){
+   if(Human||enemyTeam&&Occupants>0||Mathf.Abs(Speed)>1)return false;
+   foreach(var s in places)if(!s.Taken&&(Threshold(s)-owner.transform.position).sqrMagnitude<.82f&&Clear(s,owner.transform)){
+    enemyTeam=false;Embark(s,null);return true;
+   }
+   return false;
+  }
+  void Remove(Place s){
+   Outside=s.outside;
+   if(s==roofSeat)roofSeat=null;
+   if(s.human){owner.LeaveHouse(this);Human=false;localSeat=null;}
+   if(s.actor)s.actor.LeaveHouse(this);
+   s.actor=null;s.human=s.exit=s.open=s.hatch=false;
+   s.rise=s.lean=s.enter=s.glass=0;
+   s.door.localRotation=Quaternion.identity;s.pane.localPosition=Vector3.zero;s.crank.localRotation=Quaternion.identity;
+   if(s.index==0){replaceDriver=Occupants>0;npc=null;Speed=0;checkAt=Time.time+1.2f;}
+   if(Occupants==0){parkUntil=Time.time+180;motor.volume=0;lit=false;Animate(.5f,false);}
+  }
+  internal bool Transfer(Place s,int to){
+   var dest=places[to];
+   if(dest.Taken||!s.Settled||!s.Inside||Mathf.Abs(Speed)>1)return false;
+   bool drove=s.index==0;
+   dest.CopyOccupant(s,s.Cushion);
+   if(dest.human)localSeat=dest;
+   if(drove)npc=null;
+   if(to==0){replaceDriver=false;npc=dest.actor;}
+   return true;
+  }
+  internal bool Roof(Place s){
+   if(s.index<2||!s.Settled||s.glass>0||s.open||roofSeat!=null&&roofSeat!=s)return false;
+   s.hatch=!s.hatch;roofSeat=s;return true;
+  }
+  internal Vector3 PositionInCar(Place s){
+   float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,s.enter));
+   var edge=new Vector3(1.177f*s.Side,.34f,s.Z-.053f);
+   var start=transform.InverseTransformPoint(s.outside);
+   var p=Vector3.Lerp(Vector3.Lerp(start,edge,Phase(.16f,.42f)),s.Cushion,Phase(.42f,.81f));
+   if(s.transfer<1)p=Vector3.Lerp(s.from,s.Cushion,Mathf.SmoothStep(0,1,s.transfer))+Vector3.up*(.13f*Mathf.Sin(s.transfer*Mathf.PI));
+   p+=new Vector3(.556f*s.Side,.324f,0)*s.lean;
+   p=Vector3.Lerp(p,new(0,.775f,-.652f),s.rise);
+   return transform.TransformPoint(p);
+  }
+  internal Quaternion RotationInCar(Place s)=>transform.rotation*Quaternion.Euler(0,
+   Mathf.Lerp(-s.Side*86,0,Mathf.SmoothStep(0,1,(s.enter-.5f)*3))+s.pan*Mathf.Max(s.lean,s.rise),0);
+  internal float SitInCar(Place s)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.51f,s.enter))*(1-s.rise);
+  internal Vector3 Foot(Place s,float side)=>transform.TransformPoint(.415f*s.Side+side*.11f,.55f,s.Z+.267f);
+  internal Vector3 Palm(Place s,int side){
+   if(side==s.Side&&s.glass>0&&s.glass<1)return s.crank.TransformPoint(-.07f,-.119f,0);
+   if(s.index==0&&s.enter>.8f&&s.lean==0)return Grip(side);
+   return PositionInCar(s)+RotationInCar(s)*new Vector3(.18f*side,.619f,.32f);
+  }
+  void MoveSeat(Place s,float dt){
+   s.transfer=Mathf.MoveTowards(s.transfer,1,dt*1.48f);
+   s.enter=Mathf.MoveTowards(s.enter,s.exit?0:1,dt*.71f);
+   s.door.localRotation=Quaternion.Euler(0,-s.Side*79*Mathf.SmoothStep(0,1,Mathf.Min(s.enter,1-s.enter)*5.45f),0);
+   if(s.exit&&s.enter==0){Cue("Slam");Remove(s);return;}
+   if(!s.open||s.glass>=1)s.lean=Mathf.MoveTowards(s.lean,s.open?1:0,dt*2.24f);
+   if(s.lean==0)s.glass=Mathf.MoveTowards(s.glass,s.open?1:0,dt*1.07f);
+   s.pane.localPosition=Vector3.down*(s.glass*.628f);
+   s.crank.localRotation=Quaternion.Euler(720*s.glass,0,0);
+   s.rise=Mathf.MoveTowards(s.rise,s.hatch?1:0,dt*1.24f);
+   if(s==roofSeat&&!s.hatch&&s.rise==0)roofSeat=null;
+  }
+ }
+}
