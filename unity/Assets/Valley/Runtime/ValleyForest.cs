@@ -45,31 +45,47 @@ namespace ValleyCamcorder
         bool[] burned;
         readonly HashSet<ValleyManifest.Tree> down=new();
         internal bool Down(ValleyManifest.Tree tree)=>down.Contains(tree);
-        internal void Fell(ValleyManifest.Tree tree,Vector3 direction)
+        // Measured from 27.50 s in the reference. The first wood cracks start at
+        // +0.56 s, the crown sweeps through the brush, then the trunk lands at +3.176 s.
+        static readonly AnimationCurve fallAngle=new(
+            new Keyframe(0,0,0,4),new Keyframe(.5f,7,16,16),
+            new Keyframe(1,16,19,19),new Keyframe(1.5f,27,24,24),
+            new Keyframe(2,43,34,34),new Keyframe(2.5f,62,41,41),
+            new Keyframe(3,84,42,42),new Keyframe(3.176f,91,26,0),
+            new Keyframe(3.32f,88,0,0),new Keyframe(3.57f,89,0,0));
+        internal void Fell(ValleyManifest.Tree tree,Vector3 direction,ValleyAudio sound)
         {
             if(trees==null)PrepareInstances();
             int index=Array.IndexOf(recipe,tree);
             if(index<0||!down.Add(tree))return;
-            world.RemoveTrunk(tree);
-            StartCoroutine(Tip(index,direction));
+            StartCoroutine(Tip(index,direction,sound));
         }
-        System.Collections.IEnumerator Tip(int index,Vector3 direction)
+        System.Collections.IEnumerator Tip(int index,Vector3 direction,ValleyAudio sound)
         {
+            var tree=recipe[index];
             var standing=trees[index];
             Vector3 root=standing.GetColumn(3);
-            Vector3 axis=Vector3.Cross(Vector3.up,direction).normalized;
-            if(axis.sqrMagnitude<.1f)axis=Vector3.right;
-            float duration=Mathf.Clamp(recipe[index].height*.15f,.85f,2);
-            for(float t=0;t<1;t+=Time.deltaTime/duration){
-                float angle=91*t*t;
+            var horizontal=Vector3.ProjectOnPlane(direction,Vector3.up).normalized;
+            if(horizontal.sqrMagnitude<.1f)horizontal=Vector3.forward;
+            var axis=Vector3.Cross(Vector3.up,horizontal);
+            float slope=Mathf.Asin(Mathf.Clamp(Vector3.Dot(tree.groundNormal,horizontal),-.38f,.38f))*Mathf.Rad2Deg;
+            float rate=Mathf.Lerp(1.18f,.97f,Mathf.InverseLerp(4,12,tree.height));
+            var voice=sound?sound.TreeFall(root+Vector3.up,rate):null;
+            bool cleared=false;
+            float t=0;
+            while(true){
+                float angle=fallAngle.Evaluate(t)*(89+slope)/89;
                 trees[index]=Matrix4x4.TRS(root,Quaternion.AngleAxis(angle,axis),Vector3.one)
                     *Matrix4x4.Translate(-root)*standing;
                 reusable=false;
+                if(!cleared&&angle>54){
+                    world.RemoveTrunk(tree);
+                    cleared=true;
+                }
+                if(t>=3.57f)break;
                 yield return null;
+                t=voice&&voice.isPlaying&&!AudioListener.pause?Mathf.Max(t,voice.time):t+Time.deltaTime*rate;
             }
-            trees[index]=Matrix4x4.TRS(root,Quaternion.AngleAxis(87,axis),Vector3.one)
-                *Matrix4x4.Translate(-root)*standing;
-            reusable=false;
         }
         internal void StripCrown(int index)
         {

@@ -314,6 +314,8 @@ namespace ValleyCamcorder
                     var root=new Vector3(tree.x,tree.y,-tree.z);
                     if(!car.Floor(root-dir*(1.94f+r),out var ground)||Mathf.Abs(ground.y-root.y)>.17f)continue;
                     car.transform.SetPositionAndRotation(ground,Quaternion.identity);
+                    // Put the listener at the test vehicle before the first synchronous impact.
+                    player.sound.listener.position=ground+Vector3.up;
                     Physics.SyncTransforms();
                     int tries=0;
                     int before=tile.Key.sharedMesh.triangles.Length;
@@ -323,6 +325,13 @@ namespace ValleyCamcorder
                         tries++;
                     }
                     if(!woods.Down(tree))continue;
+                    var voice=GameObject.Find("Timber sound")?.GetComponent<AudioSource>();
+                    bool recorded=voice&&voice.clip&&voice.isPlaying;
+                    yield return new WaitForSeconds(1.5f);
+                    if(r>.16f){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Tilting",null);}
+                    yield return new WaitForSeconds(2.4f);
+                    Debug.Log($"TIMBER recorded={recorded} angle settled after impact");
+                    if(!recorded){Application.Quit(1);yield break;}
                     int removed=before-(tile.Key.enabled?tile.Key.sharedMesh.triangles.Length:0);
                     Debug.Log($"BREACH scout={car.Scout} radius={r} hits={tries} removed={removed}");
                     if(removed<=0)continue;

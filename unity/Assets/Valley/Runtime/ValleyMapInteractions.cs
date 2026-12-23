@@ -396,7 +396,7 @@ namespace ValleyCamcorder
             Contact(at,-dir,dir,material,Mathf.Min(1,energy));
             if(total+energy<strength){structuralHits[part]=total+energy;return false;}
             structuralHits.Remove(part);
-            Cue("structure-collapse",at,.78f);
+            if(part is not ValleyManifest.Tree)Cue("structure-collapse",at,.78f);
             return true;
         }
 
@@ -423,7 +423,7 @@ namespace ValleyCamcorder
                     var push=splash>0?(point-at).normalized:dir;
                     float force=splash>0?energy*(1-gap/splash):energy;
                     float strength=radius<=.16f?.69f:1.5f+Mathf.Clamp((radius-.16f)*14,0,3);
-                    if(Fracture(tree,force,strength,point,push,"wood"))forest.Fell(tree,push);
+                    if(Fracture(tree,force,strength,point,push,"wood"))forest.Fell(tree,push,audio);
                     if(splash==0)return;
                 }
                 return;

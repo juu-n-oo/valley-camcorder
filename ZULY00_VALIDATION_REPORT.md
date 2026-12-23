@@ -1002,3 +1002,6 @@ Map pause and resume were driven by the pause handler, with the ESC mapping chec
 ## Windows build 192 — vehicle breaches and deployment regression
 u192 / u195 --breach-review on house armor and scout. At a reset approach speed of 12, radius .0865 tree fell in 1/1 strikes and radius .244 in 2/3. Both lost exactly 42 mesh indices per trunk. In a separate scripted bumper approach a wall broke in 3/1 attempts, and another panel failed under rocket blast testing. Individual authored fixtures only, no structural simulation for baked scenery.
 u193 Bear SW HQ scout and u194 independent passed early setup, pause, 5v5 deployment, team damage and duel. Initial SW run had an occupied bay, now rechecked at handoff. Earlier independent observer had died before the separate duel, now respawned for that fixture if needed.
+
+## Tree fall reference / Windows u197
+User clip 20240907_134537.mp4, 27.50 to 31.14 motion, audio excerpt 28.06 to 31.14 with 560 ms lead, mono 44.1 kHz, peak at 3.176 s. Previewed the isolated audio without dialogue. Both test trunks had playing positional voices and each removed 42 indices after tilting. The separate water fixture found a bicycle mounting edge case at the swim line.

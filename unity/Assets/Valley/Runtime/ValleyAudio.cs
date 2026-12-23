@@ -172,6 +172,24 @@ namespace ValleyCamcorder
             WorldCue(kind switch { "pistol"=>"shot-pistol","smg"=>"shot-smg",_=>"shot-rifle" },at,.83f);
         }
 
+        AudioClip treeRecording;
+        internal AudioSource TreeFall(Vector3 at,float rate)
+        {
+            if((at-listener.position).sqrMagnitude>64*64||AudioListener.pause)return null;
+            if(!treeRecording)treeRecording=Resources.Load<AudioClip>("HouseArmor/TreeFall");
+            if(!treeRecording)return null;
+            var voice=WorldSource("Timber",at,transform,.98f);
+            voice.spatialBlend=1;
+            voice.dopplerLevel=0;
+            voice.minDistance=5;
+            voice.maxDistance=64;
+            voice.clip=treeRecording;
+            voice.pitch=rate;
+            voice.Play();
+            Destroy(voice.gameObject,treeRecording.length/rate+.25f);
+            return voice;
+        }
+
         public void WorldCue(string key,Vector3 at,float volume)
         {
             bool blast=key=="blast", water=key is "water-impact" or "water-stroke" or "water-wade";
