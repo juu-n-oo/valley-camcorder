@@ -165,6 +165,32 @@ namespace ValleyCamcorder
                 yield return new WaitForSeconds(1.25f);
                 valid&=Vector3.Distance(at,scout.transform.position)>.1f;
                 yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"PassengerRide",null);
+                if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--drop-review")>=0){
+                    float rolling=Mathf.Abs(scout.Speed);
+                    valid&=rolling>1&&!scout.OnHandle&&scout.AlliedPassenger;
+                    player.rideControls=new ValleyPlayer.Controls{interact=true};
+                    yield return null;player.rideControls=default;
+                    bool braking=scout.DropRequested&&Mathf.Abs(scout.Speed)<rolling&&!seat.exit;
+                    valid&=braking;
+                    limit=Time.time+10;
+                    while(player.Car&&!seat.exit&&Time.time<limit)yield return null;
+                    var stoppedAt=scout.transform.position;
+                    bool held=seat.exit&&scout.Speed==0;
+                    bool opened=false;
+                    while(player.Car&&Time.time<limit){
+                        held&=scout.Speed==0&&Vector3.Distance(stoppedAt,scout.transform.position)<.01f;
+                        if(!opened&&seat.enter<.72f&&seat.enter>.32f){
+                            opened=Quaternion.Angle(seat.door.localRotation,Quaternion.identity)>45;
+                            yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"DropDoor",null);
+                        }
+                        yield return null;
+                    }
+                    bool closed=!player.Car&&!seat.Taken&&Quaternion.Angle(seat.door.localRotation,Quaternion.identity)<.1f;
+                    yield return new WaitForSeconds(1.6f);
+                    float resumed=Vector3.Distance(stoppedAt,scout.transform.position);
+                    valid&=held&&opened&&closed&&resumed>.1f&&!scout.WaitingForPlayer&&scout.places[0].actor==pilot;
+                    Debug.Log($"DROP initial={rolling} braking={braking} stationary={held} opened={opened} closed={closed} resumed={resumed} valid={valid}");
+                }
             }
             Debug.Log($"PICKUP cancel={cancel} seated={seat.Settled} distance={Vector3.Distance(at,scout.transform.position)} valid={valid}");
             Application.Quit(valid?0:1);

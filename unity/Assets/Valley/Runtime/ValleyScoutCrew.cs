@@ -179,6 +179,8 @@ namespace ValleyCamcorder
     }
    }
    Scan();
+   if(DropRequested&&!AlliedPassenger)DropRequested=false;
+   if(DropRequested){StopForPassenger(dt);return;}
    CheckPickup(driver);
    if(driver.Taken&&(Time.time<boardingUntil||driver.human))Recruit();
    bool wait=!driver.Settled||WaitingForPlayer;
@@ -202,8 +204,10 @@ namespace ValleyCamcorder
   }
   void ScoutHud(){
    var s=localSeat;if(!s.Settled)return;
-   string text=s.open?"E  RETRACT":OnHandle?"E  WINDOW":"E  EXIT";
-   if(s.index>=2)text+=s.hatch?"    SPACE  SIT":roofSeat==null?"    SPACE  ROOF":"    ROOF BUSY";
+   string text=s.hatch||s.open?"E  RETRACT":OnHandle?"E  WINDOW":AlliedPassenger?"E  REQUEST STOP":"E  EXIT";
+   if(Time.time<dropBlockedUntil)text="EXIT BLOCKED  /  TRY AGAIN";
+   if(DropRequested)text=dropSearchUntil>0?"FINDING CLEAR EXIT":"STOPPING";
+   if(!DropRequested&&s.index>=2)text+=s.hatch?"    SPACE  SIT":roofSeat==null?"    SPACE  ROOF":"    ROOF BUSY";
    float x=Screen.width*.5f,y=Screen.height*.5f;
    if(s.index==0&&!s.open){
     var color=GUI.color;

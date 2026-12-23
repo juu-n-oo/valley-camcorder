@@ -168,10 +168,48 @@ namespace ValleyCamcorder
    reservedDoor=null;offered=true;
    enemyTeam=false;Embark(seat,null);return true;
   }
+  internal bool AlliedPassenger=>localSeat!=null&&localSeat.index!=0&&owner.Allied(places[0].actor);
+  internal bool DropRequested {get;private set;}
+  float dropSearchUntil,dropBlockedUntil;
+  internal void RequestDrop(){
+   DropRequested=true;
+   dropSearchUntil=dropBlockedUntil=0;
+  }
+  void StopForPassenger(float dt){
+   // Brake to zero before using the same floor and doorway test as a manual exit.
+   // If the first stop is obstructed, creep forward briefly and check again.
+   bool searching=dropSearchUntil>0;
+   if(searching&&Time.time>=dropSearchUntil){
+    DropRequested=false;dropBlockedUntil=Time.time+2;
+    return;
+   }
+   if(searching&&!Clear(localSeat,owner.transform)){
+    Drive(dt,.09f,0,false,false,false,false,false);
+    return;
+   }
+   if(Speed!=0){
+    Drive(dt,0,0,false,false,false,false,false,serviceBrake:true);
+    return;
+   }
+   Animate(dt,true);
+   if(!Clear(localSeat,owner.transform)){
+    if(!searching)dropSearchUntil=Time.time+5;
+    return;
+   }
+   DropRequested=false;
+   localSeat.exit=true;
+   Latch();
+  }
+
   void Remove(Place s){
    Outside=s.outside;
    if(s==roofSeat)roofSeat=null;
-   if(s.human){owner.LeaveHouse(this);Human=false;localSeat=null;}
+   if(s.human){
+    DropRequested=false;dropBlockedUntil=0;
+    // Do not treat the passenger stepping down as a fresh pickup.
+    offered=true;reservedDoor=null;
+    owner.LeaveHouse(this);Human=false;localSeat=null;
+   }
    if(s.actor)s.actor.LeaveHouse(this);
    s.actor=null;s.human=s.exit=s.open=s.hatch=false;
    s.rise=s.lean=s.enter=s.glass=0;

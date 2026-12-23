@@ -48,7 +48,7 @@ namespace ValleyCamcorder
   float lastHit=-20,repair,stuck,reverseUntil,steerAvoid,signalTimer;
   int lastHealth;
   internal bool Repairing;
-  internal void Drive(float dt,float throttle,float steer,bool boost,bool fix,bool fire,bool hold,bool exit){
+  internal void Drive(float dt,float throttle,float steer,bool boost,bool fix,bool fire,bool hold,bool exit,bool serviceBrake=false){
    int hp=Human?owner.Health:npc?npc.Health:100;
    if(hp<lastHealth)Interrupt();
    lastHealth=hp;
@@ -66,7 +66,7 @@ namespace ValleyCamcorder
    else repair=0;
    float max=Scout?Mathf.Lerp(17,8,rough):tracks?6:10;
    if(Hull<=25){max=0;Speed=0;}else if(Hull<=45)max*=.36f;
-   bool brake=Speed*throttle<0||Repairing;
+   bool brake=serviceBrake||Speed*throttle<0||Repairing;
    Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:Scout?11:7));
    Steer=Mathf.MoveTowards(Steer,steer,dt*5);
    var q=transform.rotation*Quaternion.Euler(0,max>0?Steer*dt*(tracks?68:Mathf.Clamp(Speed*33,-73,73)):0,0);
