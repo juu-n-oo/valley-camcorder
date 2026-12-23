@@ -40,7 +40,7 @@ namespace ValleyCamcorder
             Pose();
         }
 
-        void LateUpdate()=>Advance(Time.deltaTime,1);
+        void LateUpdate()=>Advance(Time.deltaTime,1+map.rise*1.4f);
 
         internal void Advance(float dt,float flowScale)
         {

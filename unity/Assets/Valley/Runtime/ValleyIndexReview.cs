@@ -1125,6 +1125,11 @@ namespace ValleyCamcorder
             yield return null;
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Overview",null);
+            bool weatherReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--weather-review")>=0;
+            if(weatherReview){
+                player.valleyPopulation=0;
+                map.Choose(hq,false);
+            }
             bool routeReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--route-review")>=0;
             bool windowReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--window-review")>=0;
             bool eagleReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0;
@@ -1199,6 +1204,91 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(weatherReview){
+                var climate=player.GetComponent<ValleyWeather>();
+                var river=player.world.Map;
+                bool validWeather=launched&&!map.Active&&climate;
+                foreach(var (surface,wet,crawl,run,key) in new[]{
+                    ("grass",false,true,false,"grassCrawl"),("indoorWood",false,true,false,"woodCrawl"),
+                    ("dirtLeaf",false,true,false,"leafCrawl"),("asphalt",false,true,false,"roadCrawl"),
+                    ("grass",true,true,false,"poolCrawl"),("asphalt",true,false,true,"poolRun"),
+                    ("terrain",true,false,false,"poolWalk")}){
+                    validWeather &= ValleyAudio.Contact(surface,wet,crawl,run)==key && player.sound.RecordedContact(key);
+                }
+                Debug.Log($"Recorded locomotion banks + routing: {validWeather}");
+                var cam=player.view;
+                var at=new Vector3(-31,2,115);
+                var row=river.river[river.river.Length/2];
+                at.x=(row.left+row.right)/2;at.z=-row.z;
+                float level=river.WaterLevel(at)-river.rise;
+                player.rideTest=true;
+                foreach(ValleyWeather.Sky mode in System.Enum.GetValues(typeof(ValleyWeather.Sky))){
+                    climate.SetSky(mode);
+                    validWeather&=river.rise==0;
+                    var eye=new Vector3(at.x,level+3.3f,at.z);
+                    void Aim(){
+                        cam.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(-RenderSettings.sun.transform.forward+Vector3.down*.29f));
+                    }
+                    if(ValleyWeather.Storm){
+                        climate.AdvanceFlood(180);
+                        validWeather&=river.rise>.9f&&river.rise<1.1f;
+                        climate.AdvanceFlood(181);
+                    }
+                    var endTime=Time.realtimeSinceStartup+3;
+                    do{yield return null;Aim();}while(Time.realtimeSinceStartup<endTime);
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Weather"+mode,null);
+                    Debug.Log($"WEATHER {mode} fog={RenderSettings.fogDensity} rise={river.rise} current={river.Current(at)} flotsam={climate.FloatingCount} eye={cam.transform.position}");
+                    if(!ValleyWeather.ClearSky){
+                        Debug.Log($"WEATHER mist={climate.FogCount}");
+                        validWeather&=climate.FogCount>0;
+                    }
+                    if(ValleyWeather.Storm){
+                        validWeather&=river.rise>1.9f&&climate.FloatingCount>2&&river.Current(at).magnitude>1;
+                        var facing=-RenderSettings.sun.transform.forward;
+                        climate.Strike(Mathf.Atan2(facing.z,facing.x));
+                        yield return null;Aim();yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Flash",null);
+                        var rainCylinder=System.Array.Find(FindObjectsByType<ValleyFixture>(),f=>f.kind=="tank");
+                        for(int n=0;n<3;n++)rainCylinder.ToyImpact(1.1f);
+                        rainCylinder.ToyImpact(4.5f);
+                        var (outlet,normalOut)=climate.Outlet;
+                        var drainView=normalOut*1.27f+Vector3.Cross(normalOut,Vector3.up)*.47f+Vector3.up*.47f;
+                        float until=Time.time+5.6f;
+                        bool heard=false;
+                        while(Time.time<until){
+                            yield return null;
+                            if(!heard && climate.ThunderPlaying)Debug.Log($"WEATHER recorded thunder after {Time.time-until+5.6f:F2}s");
+                            heard|=climate.ThunderPlaying;
+                            cam.transform.SetPositionAndRotation(outlet+drainView,Quaternion.LookRotation(-drainView-Vector3.up*.08f));
+                        }
+                        yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Drain",null);
+                        int burning=0;
+                        foreach(var obj in FindObjectsByType<ValleyFixture>())if(obj.Burning)burning++;
+                        Debug.Log($"WEATHER drain={climate.DrainDrops} thunder={heard} burning={burning} trees={player.Facilities.ForestBurns} tankBroken={rainCylinder.Broken}");
+                        var parts=FindObjectsByType<ValleyFixture>();
+                        foreach(string vehicle in new[]{"Starex","Sonata","Room"}){
+                            bool room=vehicle=="Room";
+                            var car=room?null:System.Array.Find(parts,f=>f.kind=="carBody"&&f.name.StartsWith(vehicle));
+                            var pos=room?outlet-normalOut*1.75f-Vector3.Cross(normalOut,Vector3.up)*1.6f+Vector3.up*1.32f:
+                                car.transform.TransformPoint(vehicle=="Starex"?new Vector3(0,1.43f,-.35f):new Vector3(0,1.07f,0));
+                            float stop=Time.time+1.65f;
+                            while(Time.time<stop){
+                                yield return null;
+                                cam.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(room?normalOut:-car.transform.forward+car.transform.right*.22f));
+                            }
+                            yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,"Rain"+vehicle,null);
+                            validWeather &= room?climate.RoofVolume>.3f:climate.MetalVolume>.3f;
+                            Debug.Log($"RAIN {vehicle} roof={climate.RoofVolume} metal={climate.MetalVolume}");
+                        }
+                        validWeather&=heard&&climate.DrainDrops>0&&burning==0&&player.Facilities.ForestBurns==0;
+                    }
+                }
+                climate.SetSky(ValleyWeather.Sky.Fair);
+                validWeather&=river.rise==0&&climate.FloatingCount==0;
+                Debug.Log($"WEATHER pass={validWeather}");
+                Application.Quit(validWeather?0:1);yield break;
+            }
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-ride-review")>=0){
                 yield return ReviewEagleRide(folder);yield break;
             }

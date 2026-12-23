@@ -150,7 +150,7 @@ namespace ValleyCamcorder
             }
             var surfaceY=height-.035f+tubeAir*.079f+Mathf.Sin(Time.time*2.3f+point.x)*.018f;
             var lift=-Physics.gravity.y+(surfaceY-point.y)*23-body.linearVelocity.y*3.4f;
-            body.AddForce(Vector3.up*lift,ForceMode.Acceleration);
+            body.AddForce(Vector3.up*lift+map.Current(point)*1.8f,ForceMode.Acceleration);
             body.AddTorque(Vector3.Cross(transform.up,Vector3.up)*7.3f,ForceMode.Acceleration);
             if((point-wakeAt).sqrMagnitude>.34f*.34f)
             {

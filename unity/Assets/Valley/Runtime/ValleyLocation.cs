@@ -41,6 +41,15 @@ namespace ValleyCamcorder
         [SerializeField] Place[] rooms,bridges,zones;
         [SerializeField] Route[] routes;
         internal float[] Approach=>Array.Find(routes,r=>r.name=="CHAEUNAM ROAD").points;
+        internal void Drains(System.Collections.Generic.List<(Vector3 point,Vector3 facing)> outlets){
+            foreach(var room in rooms)for(int side=-1;side<=1;side+=2){
+                // The traditional halls use tiled eaves without metal downpipes.
+                if(room.storeys<=1&&room.name is not ("RESTROOMS" or "VISITOR CENTER" or "VALLEY STORE" or "RIVERSIDE SHELTER"))continue;
+                var local=new Vector3(side*(room.width*.5f-.24f),.104f,-side*(room.depth*.5f+.183f));
+                var turn=ValleyManifest.Turn(room.yaw);
+                outlets.Add((ValleyManifest.Point(room.at)+turn*local,turn*Vector3.back*side));
+            }
+        }
         internal Vector3 RoadGoal(ValleyManifest map,Vector3 at,Vector3 target)
         {
             if(bridges==null)return target;
@@ -74,6 +83,16 @@ namespace ValleyCamcorder
             }
             return goal;
         }
+        internal bool BeneathRoof(Vector3 eye){
+            if(rooms==null||level<.1f)return false;
+            foreach(var room in rooms){
+                var p=room.Local(eye);
+                if(p.y>.02f && p.y<room.storeys*level && Mathf.Abs(p.x)<room.width*.5f-.12f &&
+                   Mathf.Abs(p.z)<room.depth*.5f-.12f)return true;
+            }
+            return false;
+        }
+
         public string At(Vector3 point)
         {
             if(rooms==null || level<.1f) return "";

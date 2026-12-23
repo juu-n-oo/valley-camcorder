@@ -22,6 +22,9 @@ Shader "Valley/River"
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
             float _ValleyWaterDetail;
+            float4 _HwayangWeather;
+            float _CurrentClock;
+            TEXTURE2D(_RiverBanks); SAMPLER(sampler_RiverBanks);
             float4 _ValleyRiverStations;
             float4 _ValleyDrop;
             float4 _ValleyDownstreamJoin;
@@ -41,6 +44,16 @@ Shader "Valley/River"
             {
                 Varyings o;
                 o.positionWS=TransformObjectToWorld(v.positionOS.xyz);
+                if(_HwayangWeather.y>0){
+                    float station=(-o.positionWS.z-_ValleyRiverStations.x)/max(.1,_ValleyRiverStations.y-_ValleyRiverStations.x);
+                    if(station>=0&&station<=1){
+                        float u=(.5+station*(_ValleyRiverStations.z-1))/_ValleyRiverStations.z;
+                        float2 banks=SAMPLE_TEXTURE2D_LOD(_RiverBanks,sampler_RiverBanks,float2(u,.5),0).rg;
+                        float lateral=(o.positionWS.x-banks.x)/max(.5,banks.y-banks.x);
+                        o.positionWS.x+=clamp(lateral*2-1,-1,1)*3*_HwayangWeather.y;
+                    }
+                    o.positionWS.y+=_HwayangWeather.y;
+                }
                 o.positionCS=TransformWorldToHClip(o.positionWS);
                 o.bed=v.uv.x;
                 o.coverage=v.uv.y<.5?-1:v.uv.y-1;
@@ -68,7 +81,7 @@ Shader "Valley/River"
                 float3 p=input.positionWS;
                 float2 uv=GetNormalizedScreenSpaceUV(input.positionCS);
                 float2 q=p.xz;
-                float t=_Time.y;
+                float t=_Time.y+_CurrentClock;
                 float depth=max(.005,-input.bed);
                 float channel=smoothstep(.12,1.6,depth);
                 // Deep pools move slowly while the discontinuous shoals break into ripples.
@@ -205,6 +218,10 @@ Shader "Valley/River"
                 if(coverage<0)
                     coverage=_ValleyDownstreamJoin.z>.5
                         ?1-smoothstep(_ValleyDownstreamJoin.x,_ValleyDownstreamJoin.y,-p.z):1;
+                float silt=saturate(_HwayangWeather.x*.5+_HwayangWeather.y*.42);
+                float churn=CloudNoise(p.xz*.81-float2(.1,t*.94));
+                result=lerp(result,float3(.31,.164,.066)*(.59+churn*.75)+result*.29,silt);
+                alpha=lerp(alpha,.98,silt);
                 return half4(MixFog(result,input.fog),alpha*coverage);
             }
             ENDHLSL

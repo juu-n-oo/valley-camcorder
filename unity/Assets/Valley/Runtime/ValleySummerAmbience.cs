@@ -73,12 +73,12 @@ namespace ValleyCamcorder
             }
             float height=Mathf.InverseLerp(4,58,listener.y);
             float gust=.80f+.20f*Mathf.Sin(now*.53f+Mathf.Sin(now*.27f));
-            LocalBreeze=Quaternion.Euler(0,25*Mathf.Sin(now*.31f),0)*windDirection.normalized*(gust*shelter*1.22f);
-            breeze.volume=Mathf.MoveTowards(breeze.volume,wind*shelter*gust*Mathf.Lerp(.46f,.93f,height),Time.unscaledDeltaTime*.25f);
+            LocalBreeze=Quaternion.Euler(0,25*Mathf.Sin(now*.31f),0)*windDirection.normalized*(gust*shelter*(ValleyWeather.Storm?4.8f:1.22f));
+            breeze.volume=Mathf.MoveTowards(breeze.volume,wind*shelter*gust*Mathf.Lerp(.46f,.93f,height)*(ValleyWeather.Storm?3:1),Time.unscaledDeltaTime*.25f);
             foreach(var canopy in canopies)
             {
                 var source=canopy.source;
-                bool nearby=(source.transform.position-listener).sqrMagnitude<source.maxDistance*source.maxDistance;
+                bool nearby=ValleyWeather.ClearSky&&(source.transform.position-listener).sqrMagnitude<source.maxDistance*source.maxDistance;
                 source.volume=Mathf.MoveTowards(source.volume,nearby?insects*shelter:0,Time.unscaledDeltaTime*.8f);
                 if(!nearby||now<canopy.next||source.isPlaying)continue;
                 source.pitch=UnityEngine.Random.Range(.984f,1.016f);

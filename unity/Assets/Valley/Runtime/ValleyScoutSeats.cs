@@ -44,7 +44,7 @@ namespace ValleyCamcorder
    Ink("Accent",k.paint["Rim"]);Ink("Tape",HouseKit.Hex("cb883f"));
    var glass=paints["Glass"]=new Material(owner.Facilities.ParticleMaterial);
    glass.SetColor("_BaseColor",new Color(.035f,.055f,.09f,1));
-   glass.SetFloat("_Opacity",.14f);glass.SetFloat("_Cull",2);
+   glass.SetFloat("_Kind",41);glass.SetFloat("_Opacity",.14f);glass.SetFloat("_Cull",2);
    glass.SetShaderPassEnabled("ShadowCaster",false);
    Part("S"+design);Part("Cab");
    screen=Part("Screen");Block(new(0,1.465f,.809f),new(1.66f,.595f,.027f),screen);

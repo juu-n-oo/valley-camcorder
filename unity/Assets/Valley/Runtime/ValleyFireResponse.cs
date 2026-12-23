@@ -164,7 +164,7 @@ namespace ValleyCamcorder
         {
             StartWildfire(at);
             var surfaces=site.surfaces??Array.Empty<FireSurface>();
-            foreach(var surface in surfaces.OrderByDescending(fire=>fire.priority).Take(15))
+            foreach(var surface in surfaces.OrderByDescending(fire=>fire.priority).Take(ValleyWeather.Storm?3:15))
             {
                 var center=ValleyManifest.Point(surface.at);
                 var normal=ValleyManifest.Point(surface.normal);
@@ -172,7 +172,7 @@ namespace ValleyCamcorder
                 StartCoroutine(BurnSpot(center,normal,surface.size, .30f+Vector3.Distance(at,center)*.14f,null));
             }
             if(site.reception!=null)
-                foreach(var id in site.reception.Take(5))
+                foreach(var id in site.reception.Take(ValleyWeather.Storm?1:5))
                 {
                     var fixture=indexed[id];
                     if(!fixture || !fixture.gameObject.activeInHierarchy || fixture.IsCarried) continue;
@@ -186,7 +186,7 @@ namespace ValleyCamcorder
             // present. Subsequent pieces catch from their burning neighbours.
             var stairs=timbers.FirstOrDefault(item=>item.kind=="woodStair");
             if(stairs) QueueFire(stairs,.08f,0);
-            foreach(var part in timbers.Where(item=>item.kind=="woodFloor").Take(7))
+            foreach(var part in timbers.Where(item=>item.kind=="woodFloor").Take(ValleyWeather.Storm?1:7))
                 QueueFire(part,.32f+Vector3.Distance(at,part.transform.position)*.14f,0);
 
             for(int i=0;i<nearbyTrees.Length;i++)
@@ -194,7 +194,7 @@ namespace ValleyCamcorder
                 var tree=nearbyTrees[i];
                 var p=ValleyManifest.Point(tree.at);
                 var radius=Vector3.Distance(p,at);
-                if(radius>=14.9f || !burnedTrees.Add(i)) continue;
+                if(ValleyWeather.Storm||radius>=14.9f || !burnedTrees.Add(i)) continue;
                 StartCoroutine(BurnTree(tree,.75f+radius*.28f));
                 if(burnedTrees.Count>24) break;
             }
@@ -228,7 +228,7 @@ namespace ValleyCamcorder
 
         void SpreadToNeighbour(Vector3 origin,int generation)
         {
-            if(generation>2 || queuedFires.Count>105) return;
+            if(ValleyWeather.Storm||generation>2 || queuedFires.Count>105) return;
             foreach(var item in all.Where(part=>part && !part.Broken && IsTimber(part) && !queuedFires.Contains(part))
                 .Where(part=>Mathf.Abs(part.transform.position.y-origin.y)<1.2f &&
                     (part.transform.position-origin).sqrMagnitude<2.5f*2.5f)
@@ -254,7 +254,7 @@ namespace ValleyCamcorder
             else if(target) Scorch(target.gameObject,new Color(.32f,.25f,.18f));
             else LeaveScorch(at,normal,size);
             if(target) SpreadToNeighbour(at,1);
-            yield return new WaitForSeconds(target ? 8.6f : 2.8f);
+            yield return new WaitForSeconds(ValleyWeather.Storm?1.1f:target ? 8.6f : 2.8f);
             StopFire(flame);
         }
 

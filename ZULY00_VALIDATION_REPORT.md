@@ -1009,3 +1009,13 @@ User clip 20240907_134537.mp4, 27.50 to 31.14 motion, audio excerpt 28.06 to 31.
 ## Windows 198 / deep water
 --index-review --north-east --breach-review --water-review with --scout-review (u198) and --house-review (u199) both exited 0. Used a deep riverbed placement. Flooded=true, speed 0 under throttle, interact, out=true, swim=true. Underwater bicycle mount was refused and the tow latched. Both selected a bridge approach (-72.27, 2.23, 149.26) for a route crossing the channel at z=115. These tests check the shared route choice, not a full autonomous trip, every occupied seat, or pulling all the way ashore.
 Both heard via active AudioSource checks for two test trees, 42 indices removed each after tipping. Scripted 12 speed thin / thick strikes were 1 / 3 for scout and 1 / 2 for armor, with panel bumper counts 3 and 2 and rocket breakage in both. Flood cutoff .96 above vehicle origin, bike .65. F toggles bicycle recovery. Runtime footage and stills stored outside the repository.
+
+## Windows Hwayang weather, location sound and rain on glass
+
+Windows player, D3D11, --index-review --north-east --weather-review. The test enters a battle, then selects each weather explicitly for comparison. Accelerated flood checkpoints at 180 and 361 seconds test water elevation, current and debris. Additional checks cover fog emitters, forced strike playback, tank ignition in rain, rainwater outlet particles and cleanup on clear weather. Player contact routing checks seven named banks with at least three clips per bank. The 23 edited clips use all eight supplied recordings. The crawl fallback for hard surfaces uses both asphalt recordings. Walk and run continue to use normal surface banks on dry ground. Swimming keeps the stroke bank.
+
+July 5 storm recordings start at 31.68, 45.55 and 68.52 seconds. Each is paired with its own flash pattern and onset delay. The July 29 canopy recording uses seconds 6–26. Roof impacts are synthesized independently for sheet metal and building roofs. Rain streaks use the glazed mesh and two moving layers.
+
+Approximate high water uses 1.96 m over six minutes. Puddles and runoff are shader effects. Floating wood is spawned as debris. Tests do not cover every window, player animation, room or route.
+
+Run 207 passed with exit 0. Roof/metal gains were 0.62/0 in the room and 0/0.65 inside both parked vehicles. Both windshields showed streaks. The room camera faced a wall, so building pane appearance was not visually verified. Recorded thunder played after 1.22 s in this run. Drain particles 164, flotsam 17, burning fixtures and trees both 0. Evidence in _work/eagle61/u207.

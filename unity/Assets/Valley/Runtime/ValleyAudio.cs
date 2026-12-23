@@ -35,7 +35,13 @@ namespace ValleyCamcorder
 
         void Awake()
         {
-            foreach(var clip in recordings)
+            var movement=new List<AudioClip>(recordings);
+            foreach(var clip in Resources.LoadAll<AudioClip>("ValleyEffects")){
+                effects[clip.name]=clip;
+                if(clip.name.StartsWith("pool",StringComparison.Ordinal)||clip.name.Contains("Crawl-"))
+                    movement.Add(clip);
+            }
+            foreach(var clip in movement)
             {
                 var dash=clip.name.LastIndexOf('-');
                 var key=dash>=0 && int.TryParse(clip.name[(dash+1)..],out _) ? clip.name[..dash] : clip.name;
@@ -50,7 +56,7 @@ namespace ValleyCamcorder
             var breathHiss=breath.gameObject.AddComponent<AudioLowPassFilter>();
             breathHiss.cutoffFrequency=7800;
             breathHiss.lowpassResonanceQ=.75f;
-            foreach(var clip in Resources.LoadAll<AudioClip>("ValleyEffects")) effects[clip.name]=clip;
+
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyFixtureAudio"))
             {
                 var key=clip.name[..clip.name.LastIndexOf('-')];
@@ -338,17 +344,54 @@ namespace ValleyCamcorder
 
         internal static float StepDistance(bool running,bool stairs)=>(running?1.14f:.91f)*(stairs?.79f:1);
 
-        public void Move(float travelled,float rise,bool running,bool grounded,bool wet,RaycastHit floor,string groundBank)
+        // Mirror SummerClouds.hlsl and the puddle mask in ValleySurface.
+        static float Cell(float x,float z){
+            static float Frac(float f)=>f-Mathf.Floor(f);
+            float a=Frac(x*.1031f),b=Frac(z*.1030f),c=Frac(x*.0973f);
+            float d=a*(b+33.33f)+b*(a+33.33f)+c*(c+33.33f);
+            return Frac(((a+d)+(b+d))*(c+d));
+        }
+        static float PoolNoise(Vector2 q){
+            float x=Mathf.Floor(q.x),z=Mathf.Floor(q.y);
+            float u=Mathf.SmoothStep(0,1,q.x-x),v=Mathf.SmoothStep(0,1,q.y-z);
+            return Mathf.Lerp(Mathf.Lerp(Cell(x,z),Cell(x+1,z),u),Mathf.Lerp(Cell(x,z+1),Cell(x+1,z+1),u),v);
+        }
+        internal static bool Puddle(Vector3 p, float up){
+            var q=new Vector2(p.x*.68f,p.z*.37f);
+            return up>.93f && PoolNoise(q)*.79f+PoolNoise(q*3.7f)*.21f>.64f;
+        }
+        internal static string Contact(string material,bool shallow,bool prone,bool running){
+            if(shallow)return prone?"poolCrawl":running?"poolRun":"poolWalk";
+            if(!prone)return null;
+            return material switch{
+                "grass"=>"grassCrawl",
+                "dirtLeaf" or "dirt" or "outdoorGravel"=>"leafCrawl",
+                "indoorWood" or "outdoorWood" or "mat"=>"woodCrawl",
+                _=>"roadCrawl"
+            };
+        }
+        internal bool RecordedContact(string key)=>banks.TryGetValue(key,out var clips)&&clips.Count>=3;
+        string lastContact;
+
+        public void Move(float travelled,float rise,bool running,bool grounded,bool wet,RaycastHit floor,string groundBank,bool prone,bool swimming)
         {
             var dt=Time.deltaTime;
-            if (travelled>.005f && grounded && !wet)
+            if (travelled>.0001f && grounded && !swimming)
             {
                 distance+=travelled;
                 var marker=floor.collider ? floor.collider.GetComponent<ValleySurface>() : null;
                 var material=marker?.bank ?? "outdoorStone";
                 if(material=="terrain") material=groundBank;
                 if(material=="indoorWood") material="outdoorWood";
-                if(material=="grass")
+                bool pool=wet || (ValleyWeather.Storm && marker && !marker.stair &&
+                    (marker.bank is "terrain" or "outdoorPath" or "outdoorWood" or "asphalt") &&
+                    Puddle(floor.point,floor.normal.y));
+                var contact=Contact(material,pool,prone,running);
+                if(contact!=lastContact){
+                    distance=contact==null?0:prone?.52f:StepDistance(running,false)*.73f;
+                    lastContact=contact;
+                }
+                if(contact==null && material=="grass")
                 {
                     brushDistance+=travelled;
                     if(brushDistance>.73f)
@@ -358,7 +401,7 @@ namespace ValleyCamcorder
                     }
                 }
                 else brushDistance=0;
-                var stride=StepDistance(running,marker&&marker.stair);
+                var stride=prone?.73f:StepDistance(running,marker&&marker.stair);
                 if (distance>=stride)
                 {
                     distance-=stride;
@@ -366,7 +409,7 @@ namespace ValleyCamcorder
                     if(marker && marker.stair)
                         name=(material.Contains("Wood",StringComparison.OrdinalIgnoreCase) ? "wood" : "rock")+
                             (rise<-.001f ? "StairDown" : "StairUp");
-                    Play(steps,name,running ? .50f : .39f, .96f+UnityEngine.Random.value*.08f);
+                    Play(steps,contact??name,prone?.41f:running ? .50f : .39f, .96f+UnityEngine.Random.value*.08f);
                 }
             }
             else distance=Mathf.Max(0,distance-dt*.7f);

@@ -37,6 +37,8 @@ Shader "Valley/Weathered Surface"
    #include "Immersion28.hlsl"
 
         // Stable across tiers, depth, shadows and wind. Leave the collision trunk fixed.
+        float4 _HwayangWeather;
+        float _SkyClock;
         float3 CrownShape(float3 pos)
         {
             #if defined(VALLEY_TREE)
@@ -45,6 +47,8 @@ Shader "Valley/Weathered Surface"
             float height=length(mul((float3x3)unity_ObjectToWorld,float3(0,1,0)));
             float blend=smoothstep(1.9,3.65,height*pos.y);
             float rise=saturate(pos.y);
+            float gust=sin(_Time.y*2.36+dot(root,float2(.127,.081)))+.4*sin(_Time.y*4.1+habit.y*6);
+            pos.xz+=_HwayangWeather.x*rise*rise*float2(.069,.037)*(.85+gust);
             pos.xz+=blend*(pos.xz*(habit.xy*.62+.07)+habit.yz*rise*rise*.31);
             float side=dot(pos.xz,habit.xz);
             pos.xz*=1+blend*side*1.33;
@@ -191,8 +195,8 @@ Shader "Valley/Weathered Surface"
                 }
                 output.positionOS=input.positionOS.xyz;
                 output.pavingEdge=input.pavingEdge;
-                float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_Time.y);
-                output.cloudLight=1-.21*smoothstep(.46,.64,CloudNoise(station)*.61+CloudNoise(float2(.83*station.x-.56*station.y,.56*station.x+.83*station.y)*2.07+13.8)*.30+.05)*step(.01,_ValleySunDirection.y);
+                float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_SkyClock);
+                output.cloudLight=1-.42*smoothstep(.46,.64,CloudNoise(station)*.61+CloudNoise(float2(.83*station.x-.56*station.y,.56*station.x+.83*station.y)*2.07+13.8)*.30+.05)*step(.01,_ValleySunDirection.y);
                 output.fog=ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -230,6 +234,22 @@ Shader "Valley/Weathered Surface"
                 return SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,p.zy*float2(.45,.29)).rgb*w.x+
                     SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,p.xz*.51).rgb*w.y+
                     SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,p.xy*float2(.45,.29)).rgb*w.z;
+            }
+
+            // Gravity along the pane. The head advances into a narrow, fading trail.
+            float RainGlass(float2 pane, float time, float seed)
+            {
+                float lane=floor(pane.x);
+                float phase=Hash(float2(lane,seed));
+                float y=pane.y+time*(.42+.92*phase)+phase*13;
+                float drift=.075*sin(pane.y*4+phase*17)+.023*sin(pane.y*12+phase*8);
+                float x=frac(pane.x)-.25-.5*phase+drift;
+                float t=frac(y)-.09;
+                float width=max(.012,fwidth(pane.x)*.58);
+                float bead=length(float2(x,t*7));
+                float head=1-smoothstep(.038,.064+width,bead);
+                float tail=(1-smoothstep(.006,.023+width,abs(x)))*smoothstep(-.014,.02,t)*(1-smoothstep(.05,.68,t));
+                return saturate(head+.64*tail)*saturate(.2/width);
             }
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE front:FRONT_FACE_SEMANTIC):SV_Target
@@ -847,6 +867,28 @@ Shader "Valley/Weathered Surface"
                 SurfaceData material=(SurfaceData)0;
                 material.albedo=albedo;
                 material.normalTS=half3(0,0,1);
+                if(_HwayangWeather.x>.5 && n.y>.68 && (_Kind==0||_Kind==13||_Kind==17||_Kind==18||_Kind==22||_Kind==26)){
+                    float2 q=p.xz*float2(.68,.37);
+                    float pool=smoothstep(.55,.74,CloudNoise(q)*.79+.21*CloudNoise(q*3.7))*smoothstep(.87,.99,n.y);
+                    float2 slope=normalize(n.xz+float2(.001,.001));
+                    float2 flow=float2(dot(p.xz,slope),dot(p.xz,float2(-slope.y,slope.x)));
+                    float run=(1-smoothstep(.03,.13,abs(sin(flow.y*2.7+CloudNoise(p.xz*.83)*3))))*(1-smoothstep(.925,.999,n.y));
+                    float ripple=CloudNoise(p.xz*8-_Time.y*slope*4);
+                    float water=saturate(pool+run);
+                    material.albedo=lerp(material.albedo*.57,half3(.16,.21,.23)*(.65+ripple*.56),water*.71);
+                    rough=lerp(.56,.985,water);
+                    material.emission+=water*half3(.08,.108,.128)*ripple;
+                }
+                if(_HwayangWeather.x>.5 && (_Kind==6||_Kind==24||_Kind==32||_Kind==41||_Kind==84)){
+                    float3 localNormal=normalize(TransformWorldToObjectNormal(n));
+                    float2 pane=float2(abs(localNormal.x)>abs(localNormal.z)?input.positionOS.z:input.positionOS.x,input.positionOS.y);
+                    float drops=RainGlass(pane*float2(13,1.45),_Time.y,8)+.56*RainGlass(pane*float2(24,2.6),_Time.y*1.32,31);
+                    drops=saturate(drops)*(1-smoothstep(6,19,distance(_WorldSpaceCameraPos,p)));
+                    alpha=lerp(alpha,.87,drops);
+                    albedo=lerp(albedo,half3(.49,.67,.83),drops);
+                    emissions+=half3(.16,.22,.28)*drops;
+                    rough=lerp(rough,.99,drops);
+                }
                 material.smoothness=rough;
                 material.metallic=lerp(_Metallic,.64,gilding);
                 material.occlusion=occlusion;

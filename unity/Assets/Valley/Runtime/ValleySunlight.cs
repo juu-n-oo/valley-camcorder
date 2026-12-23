@@ -34,7 +34,7 @@ namespace ValleyCamcorder
             if(!tape.sunlightEnabled||!sun||!sun.enabled||!tape.player.PlaybackStarted||
                 tape.player.Underwater||tape.player.Health<=0||tape.player.Rewinding)value.z=0;
             Shader.SetGlobalVector("_ValleySunlight",value);
-            Shader.SetGlobalVector("_ValleySunStrength",new Vector4(tape.sunShafts,tape.lensFlare,0,0));
+            Shader.SetGlobalVector("_ValleySunStrength",new Vector4(tape.sunShafts*ValleyWeather.Shafts,tape.lensFlare*ValleyWeather.Flare,0,0));
         }
     }
 }

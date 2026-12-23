@@ -75,13 +75,13 @@ namespace ValleyCamcorder
             {
                 var f=fronts[i];
                 float age=now-f.started;
-                if(age>36)
+                if(age>(ValleyWeather.Storm?3:36))
                 {
-                    if(f.tree>=0)forest.StripCrown(f.tree);
+                    if(!ValleyWeather.Storm&&f.tree>=0)forest.StripCrown(f.tree);
                     fronts.RemoveAt(i);
                     continue;
                 }
-                if(budget>0&&now>=f.nextSpread&&f.depth<10&&fronts.Count<84)
+                if(!ValleyWeather.Storm&&budget>0&&now>=f.nextSpread&&f.depth<10&&fronts.Count<84)
                 {
                     budget--;
                     SpreadFront(f,now);

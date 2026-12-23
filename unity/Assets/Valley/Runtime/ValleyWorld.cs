@@ -97,7 +97,15 @@ namespace ValleyCamcorder
         [NonSerialized] internal ValleyRiffles riffles;
         [NonSerialized] internal ValleyGroundSurface continuation;
         [NonSerialized] internal float continuationJoin;
-        public float WaterLevel(Vector3 at)
+        [NonSerialized] internal float rise;
+        internal Vector3 Current(Vector3 at){
+            if(rise<=0||river==null||river.Length<2)return Vector3.zero;
+            int i=Mathf.Clamp(Mathf.RoundToInt((-at.z-river[0].z)/(river[1].z-river[0].z)),0,river.Length-1);
+            var flow=ValleyWater.StationFlow(this,i);
+            return new Vector3(flow.x,0,flow.y)*rise*1.12f;
+        }
+        public float WaterLevel(Vector3 at)=>BaseLevel(at)+rise;
+        float BaseLevel(Vector3 at)
         {
             if(riffles!=null&&riffles.Level(at,out var run))return run;
             if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return Mathf.Max(0,spring);
@@ -109,19 +117,19 @@ namespace ValleyCamcorder
         public bool RiverAbove(Vector3 at)
         {
             if(riffles!=null){
-                if(riffles.Level(at,out var run))return at.y<run&&!riffles.Dry(at,run);
+                if(riffles.Level(at,out var run))return at.y<run+rise&&!riffles.Dry(at,run+rise);
                 if(at.z>330||at.z< -195&&at.z> -650)return false;
             }
-            if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return at.y<Mathf.Max(0,spring);
+            if(tributary!=null&&tributary.Sample(at,out float spring,.00012f))return at.y<Mathf.Max(0,spring)+rise;
             var z=-at.z;
             if(continuation!=null&&at.z<=continuationJoin)
-                return continuation.Sample(at,out float level,.00012f)&&at.y<level;
+                return continuation.Sample(at,out float level,.00012f)&&at.y<level+rise;
             if (z < river[0].z || z > river[^1].z || at.y >= WaterLevel(at)) return false;
             int i = Mathf.Clamp(Mathf.FloorToInt((z-river[0].z)/(river[1].z-river[0].z)),0,river.Length-2);
             var a=river[i];
             var b=river[i+1];
             var t=Mathf.InverseLerp(a.z,b.z,z);
-            return at.x > Mathf.Lerp(a.left,b.left,t) && at.x < Mathf.Lerp(a.right,b.right,t);
+            return at.x > Mathf.Lerp(a.left,b.left,t)-rise*3 && at.x < Mathf.Lerp(a.right,b.right,t)+rise*3;
         }
 
         public Vector3 FallPoint(Vector3 listener)

@@ -596,6 +596,7 @@ namespace ValleyCamcorder
                 moveVelocity=Vector3.MoveTowards(moveVelocity,Vector3.zero,dt*(wet?12f:16.5f));
             else moveVelocity=Vector3.Lerp(moveVelocity,wanted,1-Mathf.Exp(-dt*(Swimming ? 8.1f : body.isGrounded ? 13.5f : 4.7f)));
             var motion=moveVelocity*dt;
+            if(Swimming)motion+=world.Map.Current(at)*dt;
             if(!world.Map.Explorable(at+motion))
             {
                 if(!world.Map.Explorable(at+Vector3.right*motion.x)) motion.x=0;
@@ -635,7 +636,7 @@ namespace ValleyCamcorder
             if(floor.collider) footHeight=floor.point.y;
             wet=Swimming || world.Map.RiverAbove(now+Vector3.up*.065f);
             Stamp(9);
-            sound.Move(travel,raise,run,body.isGrounded,wet,floor,Facilities.GroundBank(now));
+            sound.Move(travel,raise,run,body.isGrounded,wet,floor,Facilities.GroundBank(now),Prone,Swimming);
             Stamp(10);
             if(!wasGrounded && body.isGrounded && !Swimming && vertical<-4.1f)
             {
@@ -699,9 +700,9 @@ namespace ValleyCamcorder
             else if(body.isGrounded)
             {
                 wadeSteps+=distance;
-                if(!wasWet || landed || wadeSteps>=(running ? .92f : .72f))
+                if(!wasWet || landed || wadeSteps>=(Prone?.73f:ValleyAudio.StepDistance(running,false)))
                 {
-                    Water.Splash(at+direction*.28f,direction,landed ? 1.04f : running ? .81f : .63f,"wade");
+                    Water.Splash(at+direction*.28f,direction,landed ? 1.04f : running ? .81f : .63f,"wade",landed);
                     wadeSteps=0;
                 }
             }

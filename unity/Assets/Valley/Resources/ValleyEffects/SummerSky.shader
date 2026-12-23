@@ -11,7 +11,9 @@ Shader "Valley/Hwayang Summer Sky"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "SummerClouds.hlsl"
-            float4 _ValleySunDirection;
+            float4 _ValleySunDirection,_HwayangWeather;
+            float _SkyClock,_SkyFlash;
+            float4 _LightningAxis;
             struct SkyVertex {float4 position:SV_POSITION; float3 direction:TEXCOORD0;};
             SkyVertex vert(float4 vertex:POSITION)
             {
@@ -27,13 +29,31 @@ Shader "Valley/Hwayang Summer Sky"
                 float3 clear=lerp(unity_FogColor.rgb,float3(.18,.40,.76),sqrt(skyHeight));
                 float alignment=saturate(dot(ray,sun));
                 clear+=float3(1,.82,.59)*(.25*pow(alignment,36)+3*smoothstep(.99994,.99999,alignment));
-                float2 p=CloudStation(_WorldSpaceCameraPos,ray,_Time.y);
+                float2 p=CloudStation(_WorldSpaceCameraPos,ray,_SkyClock);
                 float mass=CloudMass(p);
                 float cover=smoothstep(.46,.64,mass)*smoothstep(.008,.085,ray.y);
                 float edge=saturate(.62+(mass-CloudMass(p+sun.xz*.22))*3.8);
                 float3 cloud=lerp(float3(.39,.48,.58),float3(1.1,1.07,1.01),edge);
                 cloud=lerp(unity_FogColor.rgb,cloud,smoothstep(0,.3,ray.y));
-                return half4(lerp(clear,cloud,cover),1);
+                float3 sky=lerp(clear,cloud,cover);
+                float3 bank=lerp(float3(.52,.57,.63),float3(.066,.084,.116),_HwayangWeather.x);
+                bank*=.45+mass*1.04+edge*.28;
+                bank=lerp(unity_FogColor.rgb,bank,smoothstep(0,.46,skyHeight));
+                bank+=_HwayangWeather.z*float3(1,.62,.17)*(.57*pow(alignment,14)+1.7*pow(alignment,190))*(1.2-cover*.55);
+                float3 light=0;
+                if(_SkyFlash>0 && ray.y>.015 && dot(ray.xz,_LightningAxis.xy)>.45){
+                    float y=ray.y;
+                    float x=dot(ray.xz,float2(-_LightningAxis.y,_LightningAxis.x));
+                    float2 uv=float2(y*29,_LightningAxis.z);
+                    float kink=(CloudNoise(uv)-.5)*.059+(CloudNoise(uv*4)-.5)*.016;
+                    float path=x+kink+sin(y*16)*.048;
+                    float branch=abs(path+.37*(.32-y)+kink*.48);
+                    float channel=min(abs(path),branch+.16*max(0,y-.32));
+                    float bolt=(1-smoothstep(.37,.57,y))*smoothstep(.02,.085,y);
+                    light=_SkyFlash*float3(.67,.79,1)*bolt*(3.3*exp(-channel*615)+.5*exp(-channel*51));
+                }
+                return half4(lerp(sky,bank,_HwayangWeather.w)+light
+                    +_SkyFlash*float3(.28,.48,1)*(.29+1.6*pow(saturate(dot(ray.xz,_LightningAxis.xy)),4)*(.42+mass)),1);
             }
             ENDCG
         }

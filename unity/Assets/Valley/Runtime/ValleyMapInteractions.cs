@@ -80,6 +80,7 @@ namespace ValleyCamcorder
         Tent[] tents=Array.Empty<Tent>();
         Vehicle[] vehicles=Array.Empty<Vehicle>();
         ValleyLocation places;
+        internal void Drains(List<(Vector3 point,Vector3 facing)> outlets)=>places?.Drains(outlets);
         internal Vector3 RoadGoal(Vector3 at,Vector3 target)=>places?.RoadGoal(player.world.Map,at,target)??target;
         Material tint, painted, particles;
         const int EffectBudget=22;
@@ -216,6 +217,8 @@ namespace ValleyCamcorder
             ramp.gameObject.AddComponent<BoxCollider>().size=new Vector3(path[3]*2,.034f,Vector3.Distance(a,b));
             ramp.gameObject.AddComponent<ValleySurface>().bank="mat";
         }
+
+        internal bool UnderBuildingRoof(Vector3 eye)=>places?.BeneathRoof(eye)==true;
 
         internal bool UnderCarRoof(Vector3 at)
         {
@@ -587,7 +590,7 @@ namespace ValleyCamcorder
                 flame=FireParticles(p,"Burning timber",item.kind=="woodStair" ? .88f : .69f,.94f);
             var delay=item.kind=="woodStair" ? Random.Range(8.0f,11.0f) : Random.Range(10.0f,14.0f);
             Scorch(item.gameObject,new Color(.49f,.34f,.21f));
-            var time=Time.time+delay;
+            var time=Time.time+(ValleyWeather.Storm?2.3f:delay);
             while(item && item.gameObject.activeSelf && Time.time<time)
             {
                 if(Time.time>=nextFireDamage && Vector3.Distance(item.transform.position,player.transform.position)<1.25f)
@@ -598,6 +601,7 @@ namespace ValleyCamcorder
                 yield return null;
             }
             StopFire(flame);
+            if(ValleyWeather.Storm&&item){item.Burning=false;yield break;}
             if(item && item.gameObject.activeSelf) Collapse(item,p,4,visible);
         }
 

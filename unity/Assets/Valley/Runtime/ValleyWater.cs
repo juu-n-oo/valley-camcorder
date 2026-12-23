@@ -150,13 +150,13 @@ namespace ValleyCamcorder
                 Splash(closest,closest-at,Mathf.Lerp(1.56f,.79f,distance/reach),"impact");
         }
 
-        public void Splash(Vector3 at,Vector3 direction,float strength,string kind)
+        public void Splash(Vector3 at,Vector3 direction,float strength,string kind,bool playSound=true)
         {
             at.y=map.WaterLevel(at);
             if(!map.RiverAbove(at-Vector3.up*.075f)) return;
             Splashes++;
             Ripple(at,strength);
-            audio.WorldCue("water-"+kind,at,Mathf.Clamp(Mathf.Sqrt(strength),.22f,1.17f));
+            if(playSound)audio.WorldCue("water-"+kind,at,Mathf.Clamp(Mathf.Sqrt(strength),.22f,1.17f));
             var distance=(audio.listener.position-at).sqrMagnitude;
             if(distance>41*41) return;
             var scale=Mathf.Clamp(Mathf.Pow(strength,.66f),.32f,1.52f);

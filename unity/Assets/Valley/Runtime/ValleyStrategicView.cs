@@ -321,6 +321,8 @@ namespace ValleyCamcorder
             nextOrders=0;Retaking=Secured=false;
             foreach(var site in sites){scores[site.label]=new Occupation();site.counterUntil=0;}
             RunningSession=true;fullscreen=useFullscreen;
+            var climate=GetComponent<ValleyWeather>()??gameObject.AddComponent<ValleyWeather>();
+            climate.Roll(player);
             if(!FieldUniform.Chosen)FieldUniform.Wear(FieldRole.Bear,player);
             player.world.Map.StrategicBounds=layout;
             EnableCamera();
@@ -536,7 +538,7 @@ namespace ValleyCamcorder
         void ApplyFog()
         {
             float altitude=strategic.transform.position.y;
-            RenderSettings.fogDensity=groundFog*Mathf.Lerp(1,.22f,Mathf.InverseLerp(90,viewHeight,altitude));
+            RenderSettings.fogDensity=Mathf.Lerp(groundFog,Mathf.Min(.00046f,groundFog*.22f),Mathf.InverseLerp(90,viewHeight,altitude));
         }
 
         void RestoreListenerAndFog()
@@ -889,7 +891,7 @@ namespace ValleyCamcorder
                 Print(back,caption,21*scale,Color.white,"BACK");
                 if(GUI.Button(back,GUIContent.none,GUIStyle.none)){
                     if(Locked)player.CancelField();
-                    Home=null;RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();
+                    Home=null;RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();GetComponent<ValleyWeather>()?.ClearWeather();
                     player.view.enabled=true;selected=null;cycleSelected=false;Enter(Stage.Inactive);return;
                 }
             }
