@@ -517,8 +517,8 @@ namespace ValleyCamcorder
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
-            if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2)&&patrolEagle==null){
-                patrolEagle=new ValleyEagle(guide,transform,true,index%4==3,index%8==4,index%8==2);
+            if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6)&&patrolEagle==null){
+                patrolEagle=new ValleyEagle(guide,transform,true,index%4==3,index%8==4,index%8==2,index%8==6);
                 remaining=patrolEagle.Capacity;
             }
             memory=0;lastSeen=site;dispatchClock=0;
@@ -1329,7 +1329,7 @@ namespace ValleyCamcorder
             var heading=(target-muzzle+Vector3.up*(4*flight*flight)).normalized;
             var shot=patrolEagle.Fire((heading+UnityEngine.Random.insideUnitSphere*(mounted?.04f:.012f)).normalized,this);
             reviewShots?.Add(shot);
-            Throws++;remaining--;cooldown=patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
+            Throws++;remaining--;cooldown=patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
         }
 
         void MatchPose(float dt)
