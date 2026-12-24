@@ -25,7 +25,7 @@ namespace ValleyCamcorder
      if(s.hatch)car.Roof(s);
      else if(s.open||car.OnHandle)car.Window(s);
      else if(s.Inside&&car.AlliedPassenger)car.RequestDrop();
-     else if(s.Inside&&Mathf.Abs(car.Speed)<1&&car.Clear(s,transform)){s.exit=true;car.Latch();}
+     else if(s.Inside&&Mathf.Abs(car.Speed)<1&&car.Clear(s,transform)){s.exit=true;}
     }
     if(s.Settled&&s.index==0){
      if(Input.GetKeyDown(KeyCode.L))car.Toggle();
@@ -64,7 +64,7 @@ namespace ValleyCamcorder
  }
  internal sealed partial class ValleyHouseArmor
  {
-  internal void Latch()=>Cue("Slam");
+
   internal Vector3 HandTarget(int side)=>ContactPoint(Scout?localSeat:null,side);
  }
 }

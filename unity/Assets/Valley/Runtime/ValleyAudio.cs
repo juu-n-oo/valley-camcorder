@@ -33,8 +33,44 @@ namespace ValleyCamcorder
         internal float BoosterCharge { get; private set; }
         internal string FeederCue { get; private set; }
 
+        readonly Dictionary<string,List<AudioClip>> actions=new();
+        readonly Dictionary<string,int> previousAction=new();
+        readonly System.Random actionRandom=new();
+        internal AudioClip ActionClip(string key){
+            if(!actions.TryGetValue(key,out var bank))return null;
+            int i;
+            if(bank.Count>1&&previousAction.TryGetValue(key,out int skip)){
+                i=actionRandom.Next(bank.Count-1);
+                if(i>=skip)i++;
+            }else i=actionRandom.Next(bank.Count);
+            previousAction[key]=i;
+            return bank[i];
+        }
+        internal void DoorCue(Vector3 at,bool opening,bool sliding=false){
+            if(!listener||(listener.position-at).sqrMagnitude>18*18)return;
+            void Play(string key,float delay,float amount){
+                var clip=ActionClip(key);
+                if(!clip)return;
+                var speaker=WorldSource(key,at,transform,amount);
+                speaker.clip=clip;
+                speaker.dopplerLevel=0;
+                speaker.spatialBlend=1;
+                speaker.minDistance=2.4f;
+                speaker.maxDistance=18;
+                speaker.PlayDelayed(delay);
+                Destroy(speaker.gameObject,delay+clip.length+.1f);
+            }
+            Play(opening?"Open":"Close",0,opening?.61f:.78f);
+            if(sliding&&opening)Play("Slide",.115f,.4f);
+        }
+
         void Awake()
         {
+            foreach(var sample in Resources.LoadAll<AudioClip>("ActionAudio")){
+                var key=sample.name.Split('-')[0];
+                if(!actions.TryGetValue(key,out var group))actions[key]=group=new List<AudioClip>();
+                group.Add(sample);
+            }
             var movement=new List<AudioClip>(recordings);
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyEffects")){
                 effects[clip.name]=clip;
@@ -69,6 +105,7 @@ namespace ValleyCamcorder
                 if(clip&&clip.loadType!=AudioClipLoadType.Streaming&&
                     clip.loadState==AudioDataLoadState.Unloaded&&clip.LoadAudioData())warmed++;
             }
+            foreach(var group in actions.Values)foreach(var sample in group)Prepare(sample);
             foreach(var clip in recordings)Prepare(clip);
             foreach(var clip in effects.Values)Prepare(clip);
             foreach(var group in worldCues.Values)foreach(var clip in group)Prepare(clip);

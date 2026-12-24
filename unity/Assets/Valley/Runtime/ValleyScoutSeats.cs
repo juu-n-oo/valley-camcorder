@@ -97,7 +97,7 @@ namespace ValleyCamcorder
    else{localSeat=s;Human=true;owner.BoardHouse(this);}
    if(!Clear(s,ai?ai.transform:owner.transform))s.outside=Threshold(s);
    if(!ai)s.outside=owner.transform.position;
-   Cue("Slam");checkAt=Mathf.Min(boardingUntil,Time.time+2.25f);
+   checkAt=Mathf.Min(boardingUntil,Time.time+2.25f);
   }
   internal bool CrewCollider(Collider c){
    var actor=c.GetComponentInParent<ValleyCharacterDemo>();
@@ -200,7 +200,7 @@ namespace ValleyCamcorder
    }
    DropRequested=false;
    localSeat.exit=true;
-   Latch();
+
   }
 
   void Remove(Place s){
@@ -262,9 +262,14 @@ namespace ValleyCamcorder
   }
   void MoveSeat(Place s,float dt){
    s.transfer=Mathf.MoveTowards(s.transfer,1,dt*1.48f);
+   float before=s.enter;
    s.enter=Mathf.MoveTowards(s.enter,s.exit?0:1,dt*.613f);
+   if(before!=s.enter&&owner.sound){
+    if(before==0||before==1)owner.sound.DoorCue(s.door.position,true);
+    if(s.enter==0||s.enter==1)owner.sound.DoorCue(s.door.position,false);
+   }
    s.door.localRotation=Quaternion.Euler(0,-s.Side*79*Mathf.SmoothStep(0,1,Mathf.Min(s.enter,1-s.enter)*5.45f),0);
-   if(s.exit&&s.enter==0){Cue("Slam");Remove(s);return;}
+   if(s.exit&&s.enter==0){Remove(s);return;}
    if(!s.open||s.glass>=1)s.lean=Mathf.MoveTowards(s.lean,s.open?1:0,dt*2.24f);
    if(s.lean==0)s.glass=Mathf.MoveTowards(s.glass,s.open?1:0,dt*1.07f);
    s.pane.localPosition=Vector3.down*(s.glass*.628f);

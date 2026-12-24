@@ -76,7 +76,7 @@ namespace ValleyCamcorder
             hullVelocity=M1887?root.TransformDirection(-.45f,1.18f,-.27f):root.TransformDirection(1.4f,1.22f,-.46f);
             hullTurn=root.rotation;
             spent.gameObject.SetActive(true);
-            Cue("Latch");
+            Cue(M1897||M1887?"Pump":"Eject");
         }
         static float PumpStroke(float age)=>Ease(age,.63f,1.01f)*(1-Ease(age,1.105f,1.42f));
         void ShotgunMotion(float dt,float progress)

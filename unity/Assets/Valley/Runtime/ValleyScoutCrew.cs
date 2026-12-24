@@ -163,7 +163,7 @@ namespace ValleyCamcorder
     foreach(var seat in places)if(seat.Taken){
      seat.open=seat.hatch=false;
      if((seat.actor||escaping)&&seat.Inside&&!seat.exit){
-      seat.outside=SwimExit(Threshold(seat));seat.exit=true;Latch();
+      seat.outside=SwimExit(Threshold(seat));seat.exit=true;
      }
      MoveSeat(seat,dt);
     }
@@ -212,7 +212,7 @@ namespace ValleyCamcorder
     if(stranded&&Mathf.Abs(Speed)<1){
      foreach(var passenger in places)if(passenger.actor&&passenger.Settled){
       passenger.open=passenger.hatch=false;
-      if(passenger.Inside&&Clear(passenger,passenger.actor.transform)){passenger.exit=true;Latch();}
+      if(passenger.Inside&&Clear(passenger,passenger.actor.transform)){passenger.exit=true;}
      }
     }
     if(stuck>.31f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.15f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}

@@ -286,6 +286,11 @@ namespace ValleyCamcorder
                 opening=lastOpening;
                 transform.SetLocalPositionAndRotation(lastPosition,lastRotation);
             }
+            // Trigger only after the obstruction check accepts an actual hinge/slider step.
+            if(kind=="carDoor"&&opening!=lastOpening&&effects&&effects.Operator&&effects.Operator.sound){
+                if(lastOpening==0)effects.Operator.sound.DoorCue(transform.position,true,travel.sqrMagnitude>.1f);
+                if(opening==0)effects.Operator.sound.DoorCue(transform.position,false);
+            }
         }
 
         bool BlocksOperator()

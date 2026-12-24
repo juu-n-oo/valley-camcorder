@@ -118,7 +118,7 @@ namespace ValleyCamcorder
    owner.Facilities.BreachImpact(obstacle,point,dir,force);
   }
   internal void StartRide(bool human){
-   Human=human;Board=0;Leaving=false;ExitClear();Cue("Slam");lastHealth=human?owner.Health:npc.Health;
+   Human=human;Board=0;Leaving=false;ExitClear();lastHealth=human?owner.Health:npc.Health;
   }
   float parkUntil=float.PositiveInfinity;
   float lastFlank=-5,lastHit=-20,repair,stuck,reverseUntil,steerAvoid,signalTimer;
@@ -133,11 +133,14 @@ namespace ValleyCamcorder
    if(hp<lastHealth)Interrupt();
    lastHealth=hp;
    if(Board==0&&!Leaving)Outside=Human?owner.transform.position:Outside;
-   if(exit&&Ready&&Mathf.Abs(Speed)<1&&ExitClear()){Leaving=true;Cue("Slam");}
+   if(exit&&Ready&&Mathf.Abs(Speed)<1&&ExitClear()){Leaving=true;}
    if(!Scout&&!Ready){
-    Speed=0;Board=Mathf.MoveTowards(Board,Leaving?0:1,dt*.61f);
+    Speed=0;float previousBoard=Board;Board=Mathf.MoveTowards(Board,Leaving?0:1,dt*.61f);
     door.localRotation=Quaternion.Euler(0,-97*Mathf.SmoothStep(0,1,Mathf.Min(Board,1-Board)*5.6f),0);
-    if(Board==1||Board==0)Cue("Slam");
+    if(Board!=previousBoard&&owner.sound){
+     if(previousBoard==0||previousBoard==1)owner.sound.DoorCue(door.position,true);
+     if(Board==1||Board==0)owner.sound.DoorCue(door.position,false);
+    }
     if(Board==0&&Leaving){Release();return;}
     Animate(dt,false);return;
    }

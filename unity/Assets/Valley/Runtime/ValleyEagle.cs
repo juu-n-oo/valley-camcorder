@@ -201,7 +201,25 @@ namespace ValleyCamcorder
             if(Long){supportReach=boltReach=handLoad=0;}
             root.gameObject.SetActive(false);
         }
-        void Cue(string k){sound.PlayOneShot(clips[k],k=="Vent"?1f:.7f);}
+        void Cue(string k){
+            // One attack per actual shot, even for automatic fire. Keep the GBB valve underneath.
+            string key=k switch{
+                "Single"=>"Rifle",
+                "Vent" when Shotgun=>"Scatter",
+                "Vent" when Pdw||field==21=>"Auto",
+                "Vent" when Long=>"Rifle",
+                "Vent"=>"Light",
+                "Pump"=>"Pump",
+                "Eject"=>"Eject",
+                "Latch" or "Seat" or "Rack" or "Draw"=>k,
+                _=>null
+            };
+            var sample=key!=null&&owner.sound?owner.sound.ActionClip(key):null;
+            bool shot=k=="Vent"||k=="Single";
+            if(sample)sound.PlayOneShot(sample,shot?.87f:k=="Draw"?.32f:.54f);
+            if((!sample||shot)&&clips.TryGetValue(k,out var old)&&old)
+                sound.PlayOneShot(old,sample?.3f:shot?1:.7f);
+        }
         internal void Reload(){
             if(draw<=.6f||reload>0||ammo>=Capacity||reserve<=0)return;
             if(M30){if(kick>0)return;PlanDrill();if(refillMask==0)return;}

@@ -1132,6 +1132,18 @@ namespace ValleyCamcorder
                 Debug.Log($"ARMS id={id} ok={valid} fired={fired} shots={gun.shots-before} ammo={gun.ammo}/{gun.Capacity} reserve={stock}->{gun.reserve} center={center:F4} role={FieldUniform.Role} reach={reach:F3} main={mainGap:F4} load={loadGap:F4}");
                 pass&=valid;
             }
+            var actionSet=new System.Collections.Generic.HashSet<AudioClip>();
+            int bad=0;
+            foreach(var name in new[]{"Auto","Rifle","Scatter","Light","Pump","Rack","Seat","Draw","Latch","Eject","Open","Close","Slide"}){
+                AudioClip previous=null;
+                for(int j=0;j<128;j++){
+                    var sample=player.sound.ActionClip(name);
+                    if(!sample||sample==previous||sample.length<=0)bad++;
+                    actionSet.Add(sample);previous=sample;
+                }
+            }
+            Debug.Log($"ACTIONS clips={actionSet.Count} invalidOrRepeated={bad}");
+            pass&=actionSet.Count==40&&bad==0;
             var playlist=new System.Collections.Generic.HashSet<AudioClip>();
             AudioClip previousBlast=null;
             int repeats=0;

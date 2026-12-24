@@ -1142,3 +1142,49 @@ blast-18.wav,gen_01kgezgne2fh1amq0gs5bs7wyf.mp4,6.873,8.980
 - Under EXPLOSIVES choose MAGIC WAND, BREAD BANK or PIG TIMER. Press and release primary to throw the wand. Bread uses primary to throw and secondary to trigger charges in order. A soldier can have three bread charges including deployed charges. Place the pig on a supporting surface within 2.45 m and set 1–180 seconds. One pig can be carried, replenishment restores one. Defaults and balance are provisional.
 - First-person contact uses a shared solver for Najin and the faction outfits. Magazine feed changes at the lowest part of a single continuous palm path. Existing NPC reach code now considers both wrists. This isn't a new skeletal rig. Palm error is measured to authored contact anchors, not a signed distance to the skin. These checks do not certify every fingertip, mount, avatar, moving vehicle, NPC decision or timing combination.
 - Windows run 32 passed the 22 shot and reload cases, including a 3 mm peak palm anchor threshold for main hand and the sampled central reload phase, plus sight centering for IDs 18–29. The launcher returned loaded with three in reserve. One wand and three bank charges were released. Reviewed timed placement at 173 s, stock limits, fuse ordering and open vs closed scout glass for both projectiles. No long-duration NPC match or full timer expiry in this review. Unity still reports pre-existing scene collider and atmosphere/river shader warnings. Player visual approval pending.
+
+## Recorded weapon handling and vehicle doors
+- Reviewed nine supplied weapon and four door clips. Extracted 30 gun and 10 door sounds. Group assignment and cuts inferred from action. Each WAV verified against ZULY00-actions.zip and checked for mono 44.1 kHz PCM, peak below full scale and zero first/last samples.
+- Windows 33 passed all 22 gun cases and explosive item checks. All 40 action clips selected across 13 banks, no missing or adjacent repeats in 128 selections per bank. Door sounds tied to the scout and house boarding cycle and accepted parked door travel. Not all seat paths individually auditioned.
+
+    File,Source,Start,End
+    Scatter-0.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,0.56,1.32
+    Scatter-1.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,1.46,2.23
+    Scatter-2.wav,gen_01k8str8gmfwcapbk9h84677nc.mp4,0.287,1.04
+    Scatter-3.wav,gen_01k8str8gmfwcapbk9h84677nc.mp4,2.391,3.02
+    Pump-0.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,2.37,2.684
+    Pump-1.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,6.703,7.051
+    Pump-2.wav,gen_01k8str8gmfwcapbk9h84677nc.mp4,1.336,1.73
+    Rack-0.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,7.73,8.25
+    Rack-1.wav,gen_01k8str8gmfwcapbk9h84677nc.mp4,1.825,2.181
+    Rack-2.wav,gen_01kef499q5eqdv372xzn38j79k.mp4,13.658,14.12
+    Rack-3.wav,gen_01k8ag3k85f03rgw71868vqy3p.mp4,5.19,5.57
+    Seat-0.wav,gen_01k8ahcvc5e2s914gdk84z4vcj.mp4,9.3,9.64
+    Seat-1.wav,gen_01k8ajv5gcf3s8t34zydb59vz0.mp4,11.11,11.34
+    Seat-2.wav,gen_01k8am6257e7e95j9nwpw9c5v7.mp4,7.54,7.99
+    Seat-3.wav,gen_01kef499q5eqdv372xzn38j79k.mp4,12.92,13.46
+    Latch-0.wav,gen_01k8agyyp1ej2ayrh2tmq2ern5.mp4,7.28,7.536
+    Latch-1.wav,gen_01k8str8gmfwcapbk9h84677nc.mp4,6.798,7.07
+    Latch-2.wav,gen_01k8am6257e7e95j9nwpw9c5v7.mp4,10.53,10.94
+    Light-0.wav,gen_01k8agyyp1ej2ayrh2tmq2ern5.mp4,6.221,6.503
+    Light-1.wav,gen_01k8agyyp1ej2ayrh2tmq2ern5.mp4,6.554,6.77
+    Auto-0.wav,gen_01k8agfa4nep89mpd3ywd94vm3.mp4,1.075,1.158
+    Auto-1.wav,gen_01k8am6257e7e95j9nwpw9c5v7.mp4,2.962,3.061
+    Auto-2.wav,gen_01k8ahcvc5e2s914gdk84z4vcj.mp4,4.68,4.814
+    Rifle-0.wav,gen_01k8ahcvc5e2s914gdk84z4vcj.mp4,10.056,10.292
+    Rifle-1.wav,gen_01k8ahcvc5e2s914gdk84z4vcj.mp4,10.319,10.56
+    Rifle-2.wav,gen_01k8ag3k85f03rgw71868vqy3p.mp4,10.747,10.91
+    Eject-0.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,3.831,4.276
+    Eject-1.wav,gen_01k8st3fdyey7ar8gkja992vfe.mp4,4.74,5.02
+    Draw-0.wav,gen_01k8ajv5gcf3s8t34zydb59vz0.mp4,10.371,10.859
+    Draw-1.wav,gen_01k8str8gmfwcapbk9h84677nc.mp4,7.788,8.016
+    Open-0.wav,gen_01k7yag501f46bbhdy5g9dk192.mp4,5.466,5.815
+    Open-1.wav,gen_01k7yayppjfxhvpqbtzcvxrry3.mp4,2.141,2.54
+    Open-2.wav,gen_01k7y9xftjenbaafghkyeh9zf1.mp4,6.509,6.868
+    Open-3.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,4.219,4.89
+    Close-0.wav,gen_01k7y9xftjenbaafghkyeh9zf1.mp4,4.12,4.48
+    Close-1.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,3.541,3.96
+    Close-2.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,9.361,9.916
+    Close-3.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,11.33,11.77
+    Slide-0.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,4.97,5.51
+    Slide-1.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,10.06,10.46
