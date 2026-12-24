@@ -137,7 +137,7 @@ namespace ValleyCamcorder
         internal Transform Pelvis=>joints[1];
 
         internal bool Rabbit {get;private set;}
-        float remainingHealth=100,healDelay;
+        float remainingHealth=100,healDelay,aidTick,nextAidAttempt;
         float healthExact{
             get=>remainingHealth;
             set{
@@ -147,6 +147,10 @@ namespace ValleyCamcorder
         }
         internal void RecoverHealth(float dt){
             if(remainingHealth<=0||remainingHealth>=100)return;
+            if(guide&&guide.Teams&&wallet!=null){
+                int hp=guide.Resupply.Treat(Position,Health,dt,ref aidTick,this);
+                if(hp>0){remainingHealth=Mathf.Min(100,remainingHealth+hp);healDelay=.2f;return;}
+            }
             healDelay=Mathf.Max(0,healDelay-dt);
             if(healDelay<=0)remainingHealth=Mathf.MoveTowards(remainingHealth,100,dt*5);
         }
@@ -390,6 +394,10 @@ namespace ValleyCamcorder
                 stockTime=0;usingBag=null;return false;
             }
             var supply=guide.Resupply;
+            if(carriesAid&&Time.time>=nextAidAttempt&&Time.time>=wallet.nextAid){
+                nextAidAttempt=Time.time+1;
+                if(Health<90||supply.InjuredAlly(this))supply.Place(this,true);
+            }
             if(carriesBag&&Time.time>=nextDrop&&Time.time>=wallet.nextDuffel&&Throws>0){
                 nextDrop=Time.time+5;
                 supply.Place(this);

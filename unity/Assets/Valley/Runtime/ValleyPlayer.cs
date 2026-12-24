@@ -225,12 +225,16 @@ namespace ValleyCamcorder
         internal float mouseGain=1;
         bool bareHands;
         internal bool bagSelected;
+        int fieldSlot=ValleyResupply.Slot;
+        float aidTick;
         internal string BagHint{
             get{
-                int seconds=Resupply.Seconds(account);
-                int cooldown=ValleyResupply.CooldownSeconds(account);
-                if(seconds>0)return $"DUFFEL {seconds}s  /  READY IN {cooldown}s";
-                return cooldown>0?$"DUFFEL READY IN {cooldown}s":"LMB  PLACE DUFFEL  /  120s";
+                bool aid=fieldSlot==ValleyResupply.AidSlot;
+                string name=aid?"FIRST AID":"DUFFEL";
+                int seconds=Resupply.Seconds(account,aid);
+                int cooldown=ValleyResupply.CooldownSeconds(account,aid);
+                if(seconds>0)return $"{name} {seconds}s  /  READY IN {cooldown}s";
+                return cooldown>0?$"{name} READY IN {cooldown}s":$"LMB  PLACE {name}  /  120s";
             }
         }
         int GadgetInput(){
@@ -238,8 +242,8 @@ namespace ValleyCamcorder
                 if(Pressed(KeyCode.Alpha1+i,KeyCode.Keypad1+i))return gadgets[i];
             float scroll=Input.mouseScrollDelta.y;
             if(scroll==0)return 0;
-            int index=System.Array.IndexOf(gadgets,bagSelected?ValleyResupply.Slot:bareHands?4:Equipment.Selected);
-            do index=(index+(scroll>0?4:1))%5;while((Bicycle||Car)&&(gadgets[index]==4||gadgets[index]==ValleyResupply.Slot));
+            int index=System.Array.IndexOf(gadgets,bagSelected?fieldSlot:bareHands?4:Equipment.Selected);
+            do index=(index+(scroll>0?4:1))%5;while((Bicycle||Car)&&(gadgets[index]==4||ValleyResupply.IsFieldItem(gadgets[index])));
             return gadgets[index];
         }
 
@@ -371,13 +375,14 @@ namespace ValleyCamcorder
             if(Bicycle||BicycleFall||Incapacitated){coverOffset=Vector3.zero;CoverLean=0;}
             if(Equipment!=null)Equipment.PresentationRoot.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             life+=dt;
-            RecoverHealth();
+            RecoverHealth(dt);
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             input.look*=mouseGain;
-            if(input.slot==ValleyResupply.Slot){
+            if(ValleyResupply.IsFieldItem(input.slot)){
+                fieldSlot=input.slot;
                 input.slot=0;
                 if(Teams&&!held&&!Car&&!Bicycle&&!Swimming&&!seated&&!Incapacitated&&gesture==Gesture.Idle&&
-                   System.Array.IndexOf(gadgets,ValleyResupply.Slot)>=0){
+                   System.Array.IndexOf(gadgets,fieldSlot)>=0){
                     SetDrawn(false,false);bareHands=false;bagSelected=true;
                 }
             }else if(input.slot>0||input.hand||bareHands||Car||Bicycle||Swimming||Equipment==null)bagSelected=false;
@@ -407,7 +412,7 @@ namespace ValleyCamcorder
             nearSupply=body.enabled && body.isGrounded && !Swimming && footHeight>=-.065f &&
                 !seated && gesture==Gesture.Idle && Resupply.Near(transform.position,InRange);
             if(placing&&!held&&!seated&&!Swimming&&gesture==Gesture.Idle&&body.isGrounded&&!Resupply.Active)
-                Resupply.Place();
+                Resupply.Place(null,fieldSlot==ValleyResupply.AidSlot);
             Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
             Stamp(3);
             FindTarget();
@@ -745,7 +750,11 @@ namespace ValleyCamcorder
             }
             Underwater=below;
         }
-        internal void RecoverHealth(){
+        internal void RecoverHealth(float dt=0){
+            if(Teams&&Health>0&&Health<100&&Air>0){
+                int hp=Resupply.Treat(transform.position,Health,dt,ref aidTick);
+                if(hp>0){Health+=hp;recoverAt=life+.2f;return;}
+            }
             if(Health>0 && Health<100 && life>=recoverAt && Air>0)
             {
                 Health++;

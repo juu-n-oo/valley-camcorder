@@ -24,7 +24,7 @@ namespace ValleyCamcorder
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[] byCategory={4,2,3,1,0,0,5,ValleyResupply.Slot};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -43,7 +43,8 @@ namespace ValleyCamcorder
             new[]{0,0x0100,0x1fff,0x7ffc,0xe800,0x3000,0},
             new[]{0,0x0102,0x1fff,0xfffc,0xe8f0,0xc000,0},
             new[]{0,0x0102,0x3fff,0xfffe,0xea00,0xc400,0},
-            new[]{0x07e0,0x0810,0x3ffc,0x6db6,0xeff7,0x6db6,0x3ffc}
+            new[]{0x07e0,0x0810,0x3ffc,0x6db6,0xeff7,0x6db6,0x3ffc},
+            new[]{0x07e0,0x0420,0x3ffc,0x3e7c,0x381c,0x3e7c,0x3ffc}
         };
         void Icon(Rect rect,int gear){
             float d=Mathf.Floor(Mathf.Min(rect.width/16,rect.height/7));
@@ -369,8 +370,8 @@ namespace ValleyCamcorder
                 Caption(new Rect(20,648,670,48),"CHOOSE A SLOT AND DOUBLE CLICK AN ITEM",21,paper);
                 int gear=byCategory[category];
                 if(gear==0){Caption(new Rect(x,304,534,52),"NO ITEMS AVAILABLE",24,paper);return;}
-                for(int option=0;option<(category==1?5:category==2?3:category==3?5:1);option++){
-                    if(option>0)gear=category==3?11+option:category==2?9+option:5+option;
+                for(int option=0;option<(category==1?5:category==2?3:category==3?5:category==7?2:1);option++){
+                    if(option>0)gear=category==7?ValleyResupply.AidSlot:category==3?11+option:category==2?9+option:5+option;
                     var itemWidth=category==1?100:category==3?98:category==2?169:255;
                     var box=new Rect(x+option*(itemWidth+10),204,itemWidth,180);
                     Cell(box,player.gadgets[slot]==gear);
@@ -381,12 +382,18 @@ namespace ValleyCamcorder
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];
                         player.gadgets[slot]=gear;
                         if(System.Array.IndexOf(player.gadgets,player.Equipment.Selected)<0)
-                            player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&id!=ValleyResupply.Slot));
+                            player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&!ValleyResupply.IsFieldItem(id)));
                     }
                 }
-                if(category==7)Caption(new Rect(x+258,236,279,90),"LMB  PLACE / 120 SEC\nCOOLDOWN  180 SEC\nHOLD R  RESUPPLY",17,paper);
+                if(category==7){
+                    Caption(new Rect(x,385,255,30),"HOLD R  RESUPPLY",16,paper);
+                    Caption(new Rect(x+265,385,255,30),"AUTO HEAL  3 M",16,paper);
+                    Caption(new Rect(x+310,430,205,36),"LMB  PLACE",17,paper);
+                    Caption(new Rect(x+310,470,205,36),"ACTIVE  120 SEC",17,paper);
+                    Caption(new Rect(x+310,510,205,36),"COOLDOWN  180 SEC",17,paper);
+                }
                 for(int i=0;i<5;i++)
-                    Caption(new Rect(x,405+40*i,310,38),(i+1)+"   "+item[player.gadgets[i]],21,i==slot?cursor:paper);
+                    Caption(new Rect(x,415+40*i,310,38),(i+1)+"   "+item[player.gadgets[i]],21,i==slot?cursor:paper);
                 return;
             }
             if(!bike){

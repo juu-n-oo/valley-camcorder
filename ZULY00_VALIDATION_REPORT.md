@@ -1052,3 +1052,7 @@ Run 207 passed with exit 0. Roof/metal gains were 0.62/0 in the room and 0/0.65 
 ## Infantry duffel cooldown and weapon retention — Windows 226
 
 Unity Windows build and --index-review --supply-review exited 0 (ride226s/player.log). Tested the 180s individual cooldown after removing the 120s bag for both player and NPC, then advanced each deadline to the boundary and verified a fresh placement. No real-time three-minute wait. With a launcher drawn and view angled down 65 degrees, T retained the weapon, H stowed it and H drew it again. Simulated control inputs. NPCs do not process H/T directly. World prop throwing, crash disarm and horn bindings remain separate and were not play-tested here. Prior supply, score and purchase checks also passed.
+
+## Field first aid — Windows 227
+
+Built and ran --supply-review, exit 0. Verified separate kit and duffel slots, single active first aid kit per owner, 25 HP/s and 100 HP cap, no self or enemy reward, one allied reward for 25 HP, dead/full/outside radius excluded, forced expiration and NPC placement. Timing and teams were set by the test. Setup capture reviewed. Retake the in-world frame after camera reset on the next build.

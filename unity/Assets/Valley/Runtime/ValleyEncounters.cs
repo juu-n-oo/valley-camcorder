@@ -406,6 +406,7 @@ namespace ValleyCamcorder
                 enemy.ArmForMatch();
                 enemy.wallet=soldiers[i]??=new Wallet();
                 enemy.carriesBag=Teams&&(i/2)%4==1;
+                enemy.carriesAid=Teams&&(i/2)%4==2;
                 enemy.Dispatch(site,i);
                 if(!Teams||baseLabels[origin].EndsWith(" HQ")&&(i<10||i>=18&&i<24||Vector3.Distance(site,StrategicView.MarkerFor(baseLabels[origin]))<45))AssignPatrol(enemy,origin,i);else {
                     enemy.originBase=origin;
@@ -439,7 +440,7 @@ namespace ValleyCamcorder
         internal bool retake;
         bool engaged;
         internal ValleyPlayer.Wallet wallet;
-        internal bool carriesBag;
+        internal bool carriesBag,carriesAid;
         int item,remaining;
         Vector3 lastSeen;
         float memory,cooldown,alert,tagPhase,recoverProp;

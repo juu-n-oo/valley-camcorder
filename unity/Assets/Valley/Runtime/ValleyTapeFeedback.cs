@@ -7,7 +7,8 @@ namespace ValleyCamcorder
         [Min(0)] public int pointsPerKill=100;
         internal sealed class Wallet{
             internal int balance=350;
-            internal float nextDuffel;
+            internal float nextDuffel,nextAid;
+            internal int healed,healingAwards;
             internal int kills,neutral,captures,supplies,spent,drops;
             internal void Spend(int price){balance-=price;spent+=price;}
         }
@@ -17,7 +18,8 @@ namespace ValleyCamcorder
         internal void BeginAccounts(){
             System.Array.Clear(soldiers,0,soldiers.Length);
             account.balance=350;
-            account.nextDuffel=0;
+            account.nextDuffel=account.nextAid=0;
+            account.healed=account.healingAwards=0;
             scoreMark=account.drops=account.kills=account.neutral=account.captures=account.supplies=account.spent=0;
             Resupply?.ClearField();
         }
@@ -32,7 +34,7 @@ namespace ValleyCamcorder
                 Debug.Log($"ECON {team} {i} {w.balance} {w.spent} {w.kills} {w.neutral} {w.captures} {w.supplies} {w.drops}");
             }
         }
-        internal enum Credit{Kill,Neutral,Capture,Supply}
+        internal enum Credit{Kill,Neutral,Capture,Supply,Heal}
         internal string rewardText;
         internal float rewardUntil;
         internal void Award(Wallet wallet,bool rabbit,Credit reason){
@@ -42,6 +44,7 @@ namespace ValleyCamcorder
                 case Credit.Kill:wallet.kills++;points=pointsPerKill;break;
                 case Credit.Neutral:wallet.neutral++;points=40;break;
                 case Credit.Capture:wallet.captures++;points=65;break;
+                case Credit.Heal:wallet.healingAwards++;points=10;break;
                 default:wallet.supplies++;points=20;break;
             }
             if(Teams&&(wallet!=account||!StrategicView.Solo)){
