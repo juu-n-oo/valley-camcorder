@@ -64,7 +64,7 @@ namespace ValleyCamcorder
         float pitch, yaw, vertical, stance=1.51f, moment, life, gait, swimDepth,
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
-        bool used, toyDrawn=true, nearSupply, drawAfterPlacement, releaseUse,wasWet,throwLauncher;
+        bool used, toyDrawn=true, nearSupply, drawAfterPlacement, releaseUse,wasWet;
         bool hadCursor;
         float placeCheck, flashUntil;
         string interactionNotice="";
@@ -228,7 +228,9 @@ namespace ValleyCamcorder
         internal string BagHint{
             get{
                 int seconds=Resupply.Seconds(account);
-                return seconds>0?"DUFFEL DEPLOYED  "+seconds+"s":"LMB  PLACE DUFFEL  /  120s";
+                int cooldown=ValleyResupply.CooldownSeconds(account);
+                if(seconds>0)return $"DUFFEL {seconds}s  /  READY IN {cooldown}s";
+                return cooldown>0?$"DUFFEL READY IN {cooldown}s":"LMB  PLACE DUFFEL  /  120s";
             }
         }
         int GadgetInput(){
@@ -448,14 +450,11 @@ namespace ValleyCamcorder
                 if(input.motor && toyDrawn) Equipment.ToggleMotor();
             }
             var ready=toyDrawn && gesture==Gesture.Idle && !Resupply.Busy;
-            var casting=gesture==Gesture.Throw && throwLauncher && toyDrawn;
-            Equipment.CastSwing=casting ? Ease(Mathf.InverseLerp(.081f,.198f,moment+dt))-
-                .45f*Mathf.Sin(Mathf.PI*Ease((moment+dt)/.102f))*(moment+dt<.102f ? 1 : 0) : 0;
             UpdateCoverPeek(dt,ready);
             Equipment.DoorRetention=toyDrawn && gesture==Gesture.Use && task && task.kind=="door" &&
                 Equipment.Selected!=2 && !releaseUse;
             Stamp(4);
-            Equipment.Advance(dt,ready || casting || Equipment.DoorRetention,ready && input.trigger,ready && input.triggerHeld,
+            Equipment.Advance(dt,ready || Equipment.DoorRetention,ready && input.trigger,ready && input.triggerHeld,
                 ready && input.aim,input.look.x*.014f,-input.look.y*.012f,gait);
             Stamp(5);
             Animate(dt,input);
@@ -471,11 +470,7 @@ namespace ValleyCamcorder
                     BeginPickup(focus);
                 else if(gesture==Gesture.Idle && input.hand && Equipment.OwnsSelection)
                 {
-                    if(toyDrawn && !Swimming && !seated && pitch>42 && Physics.Raycast(view.transform.position,
-                        view.transform.forward,out var floor,2.25f,interactionMask,QueryTriggerInteraction.Ignore) &&
-                        floor.normal.y>.62f && Equipment.SetOnGround(floor.point,Quaternion.Euler(0,yaw,92)))
-                        SetDrawn(false,false);
-                    else SetDrawn(!toyDrawn,true);
+                    SetDrawn(!toyDrawn,true);
                 }
             }
             if(input.interact && gesture==Gesture.Idle && !Swimming)
@@ -491,15 +486,6 @@ namespace ValleyCamcorder
             }
             if(input.toss && held && gesture==Gesture.Carry)
             {
-                moment=0;
-                throwLauncher=false;
-                sound.Cue("cast");
-                gesture=Gesture.Throw;
-            }
-            else if(input.toss && gesture==Gesture.Idle && toyDrawn && Equipment.Visible && Equipment.CanAct && !Equipment.Busy)
-            {
-                Equipment.Cancel();
-                throwLauncher=true;
                 moment=0;
                 sound.Cue("cast");
                 gesture=Gesture.Throw;
@@ -1247,12 +1233,7 @@ namespace ValleyCamcorder
                             held=null;
                         }
                     }
-                    else if(throwLauncher && toyDrawn && moment>=.19f)
-                    {
-                        if(Equipment.Toss(view.transform.forward*6.6f+Vector3.up*.96f+moveVelocity*.44f))
-                            SetDrawn(false,false);
-                    }
-                    if(moment>=.49f) {task=null;gesture=Gesture.Idle;throwLauncher=false;}
+                    if(moment>=.49f) {task=null;gesture=Gesture.Idle;}
                     break;
             }
             Stamp(6);

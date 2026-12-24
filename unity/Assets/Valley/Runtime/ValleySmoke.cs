@@ -458,13 +458,9 @@ namespace ValleyCamcorder
             if(player.Diving || player.Underwater || player.Air<19.9f) return "Z did not surface and recover breath";
             player.Warp(origin,0);
             Advance(player,.36f);
-            var grip=gear.Grip;
             player.Step(1/60f,new ValleyPlayer.Controls {toss=true});
-            Advance(player,.13f);
-            if(!gear.OwnsSelection || Vector3.Distance(grip,gear.Grip)<.04f) return "T skipped the launcher throw motion";
-            Advance(player,.40f);
-            if(gear.OwnsSelection || gear.Visible) return "The launcher did not leave the player's hands";
-            gear.RecoverLaunchers();
+            Advance(player,.55f);
+            if(!gear.OwnsSelection || !gear.Visible) return "T discarded the equipped launcher";
             return null;
         }
 

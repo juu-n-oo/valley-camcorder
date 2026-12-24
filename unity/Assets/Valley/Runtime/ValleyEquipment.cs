@@ -321,9 +321,6 @@ namespace ValleyCamcorder
             return true;
         }
 
-        public bool SetOnGround(Vector3 at,Quaternion rotation)
-            => DropLauncher(at,rotation,Vector3.zero,false);
-
         public bool Toss(Vector3 velocity)
             => DropLauncher(ClearCastPoint(HandleNearPlayer()+camera.transform.forward*CastSwing*.21f),
                 Current.root.rotation,velocity,true);

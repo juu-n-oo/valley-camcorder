@@ -7,6 +7,7 @@ namespace ValleyCamcorder
         [Min(0)] public int pointsPerKill=100;
         internal sealed class Wallet{
             internal int balance=350;
+            internal float nextDuffel;
             internal int kills,neutral,captures,supplies,spent,drops;
             internal void Spend(int price){balance-=price;spent+=price;}
         }
@@ -16,6 +17,7 @@ namespace ValleyCamcorder
         internal void BeginAccounts(){
             System.Array.Clear(soldiers,0,soldiers.Length);
             account.balance=350;
+            account.nextDuffel=0;
             scoreMark=account.drops=account.kills=account.neutral=account.captures=account.supplies=account.spent=0;
             Resupply?.ClearField();
         }

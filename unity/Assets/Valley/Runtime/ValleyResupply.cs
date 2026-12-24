@@ -7,7 +7,7 @@ namespace ValleyCamcorder
         internal const int Slot=16;
         // Keep authored supply points dormant. Only placed bags are playable.
         internal static readonly bool BagsEnabled=false;
-        internal const float Lifetime=120;
+        internal const float Lifetime=120, Cooldown=180;
         readonly ValleyPlayer player;
         readonly Transform root;
         ValleyFixture template;
@@ -43,9 +43,11 @@ namespace ValleyCamcorder
             foreach(var d in deployed)if(d.account==owner)return Mathf.CeilToInt(d.until-Time.time);
             return 0;
         }
+        internal static int CooldownSeconds(ValleyPlayer.Wallet owner)
+            => Mathf.Max(0,Mathf.CeilToInt(owner.nextDuffel-Time.time));
         internal bool Place(ValleyCharacterDemo npc=null){
             var account=npc?npc.wallet:player.account;
-            if(account==null||Seconds(account)>0||!player.Teams)return false;
+            if(account==null||CooldownSeconds(account)>0||Seconds(account)>0||!player.Teams)return false;
             if(npc?!npc.carriesBag:System.Array.IndexOf(player.gadgets,Slot)<0)return false;
             if(!template)template=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
             if(!template)return false;
@@ -70,6 +72,7 @@ namespace ValleyCamcorder
                 var d=new Drop{model=copy.gameObject,account=account,point=at,until=Time.time+Lifetime,
                     rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&player.StrategicView.Solo};
                 deployed.Add(d);account.drops++;
+                account.nextDuffel=Time.time+Cooldown;
                 Object.Destroy(copy.gameObject,Lifetime);
                 sound.DuffelDrop(at);
                 return true;

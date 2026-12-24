@@ -384,7 +384,7 @@ namespace ValleyCamcorder
                             player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&id!=ValleyResupply.Slot));
                     }
                 }
-                if(category==7)Caption(new Rect(x+258,236,279,90),"LMB  PLACE / 120 SEC\nHOLD R  RESUPPLY",17,paper);
+                if(category==7)Caption(new Rect(x+258,236,279,90),"LMB  PLACE / 120 SEC\nCOOLDOWN  180 SEC\nHOLD R  RESUPPLY",17,paper);
                 for(int i=0;i<5;i++)
                     Caption(new Rect(x,405+40*i,310,38),(i+1)+"   "+item[player.gadgets[i]],21,i==slot?cursor:paper);
                 return;

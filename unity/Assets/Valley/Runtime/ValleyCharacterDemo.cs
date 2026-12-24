@@ -390,9 +390,9 @@ namespace ValleyCamcorder
                 stockTime=0;usingBag=null;return false;
             }
             var supply=guide.Resupply;
-            if(carriesBag&&Time.time>=nextDrop&&Throws>0){
+            if(carriesBag&&Time.time>=nextDrop&&Time.time>=wallet.nextDuffel&&Throws>0){
                 nextDrop=Time.time+5;
-                if(supply.Place(this))nextDrop=Time.time+ValleyResupply.Lifetime;
+                supply.Place(this);
             }
             int cap=patrolEagle?.Capacity??4;
             if(Time.time<nextSupply||refillPhase>0||remaining>=cap&&(!patrolCase||patrolCase.Reserve>=4)){
