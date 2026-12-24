@@ -678,8 +678,8 @@ namespace ValleyCamcorder
         internal int mounts,dismounts,stairsUsed;
         internal void Dispatch(Vector3 site,int index){
             squadSlot=index;think=.07f*index;
-            if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6||index==0||index==8)&&patrolEagle==null){
-                patrolEagle=new ValleyEagle(guide,transform,true,index%4==3&&index!=7,index%8==4,index%8==2,index%8==6,index==0,index==8,index==9,index==5,index==7);
+            if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6||index==0||index==8||index==16)&&patrolEagle==null){
+                patrolEagle=index>=10&&index<=21?new ValleyEagle(guide,transform,true,model:index+8):new ValleyEagle(guide,transform,true,index%4==3&&index!=7,index%8==4,index%8==2,index%8==6,index==0,index==8,index==9,index==5,index==7);
                 remaining=patrolEagle.Capacity;
             }
             memory=0;lastSeen=site;dispatchClock=0;
@@ -1514,6 +1514,47 @@ namespace ValleyCamcorder
             if(matchProp)matchProp.gameObject.SetActive(false);
         }
         internal ValleyEagle patrolEagle;
+        ValleyThrowKit explosives;
+        Transform throwRig;
+        float nextThrow,signalAt;
+        bool ThrowPose(float dt,Vector3 chest,Quaternion turn,Vector3 target,bool attack){
+            int type=squadSlot%6;
+            if(type>2||arena||!guide.BattleLive||dt<=0)return false;
+            var delta=target-chest;
+            bool signal=type==1&&signalAt>0&&Time.time>=signalAt;
+            bool start=attack&&Time.time>nextThrow&&delta.magnitude>(type==2?3:8)&&delta.magnitude<(type==2?7:19)
+                &&(explosives==null||explosives.Ready)&&Vector3.Dot(body.forward,delta.normalized)>.65f;
+            if(!start&&!signal&&!(explosives?.Busy??false))return false;
+            if(explosives==null){
+                throwRig=new GameObject("Field ordnance").transform;
+                throwRig.SetParent(transform,false);throwRig.localScale=Vector3.one/transform.lossyScale.x;
+                explosives=new ValleyThrowKit(guide,throwRig,30+type,this);
+                explosives.Clear();
+            }
+            throwRig.gameObject.SetActive(true);
+            throwRig.SetPositionAndRotation(chest,turn);
+            if(start){
+                nextThrow=Time.time+16;
+                if(type==2&&Physics.Raycast(chest+body.forward*.48f,Vector3.down,out var floor,2,guide.interactionMask,QueryTriggerInteraction.Ignore))explosives.Place(floor);
+            }
+            if(signal)signalAt=0;
+            float flight=Mathf.Max(.55f,delta.magnitude/13);
+            var velocity=(target-throwRig.TransformPoint(.12f,-.065f,.445f))/flight-Physics.gravity*(flight*.5f);
+            if(explosives.Step(dt,start&&type!=2,false,signal,velocity,Time.time*5)){
+                Throws++;
+                if(type==1)signalAt=Time.time+flight+.17f;
+            }
+            if(!explosives.Busy){explosives.Hide();return false;}
+            patrolEagle.Hide();
+            for(int i=0;i<(type==0?1:2);i++){
+                var hold=explosives.Grip(i==1);
+                var r=turn*Quaternion.Euler(-68,0,0);
+                int j=i==0?12:6;
+                ReachMatch(j,hold.Point-r*palmOffset,body.right*(i==0?1:-1)-body.up);
+                joints[j+2].rotation=r;
+            }
+            return true;
+        }
         void EaglePose(float dt,bool mounted)
         {
             matchProp.gameObject.SetActive(false);
@@ -1524,15 +1565,24 @@ namespace ValleyCamcorder
             var chest=(joints[6].position+joints[12].position)*.5f;
             var forward=Vector3.RotateTowards(body.forward,(target-chest).normalized,1.2f,0);
             var turn=Quaternion.LookRotation(forward,Vector3.up)*Quaternion.Euler(42*(1-alert),0,0);
+            if(!mounted&&!service&&ThrowPose(dt,chest,turn,target,aiming))return;
+            if(throwRig&&throwRig.gameObject.activeSelf)explosives.Hide();
             float tuck=Mathf.Sin(Mathf.PI*refillPhase)*(patrolEagle.Shotgun?.29f:1);
-            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,(patrolEagle.Shotgun?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
+            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,(patrolEagle.Shotgun||patrolEagle.field!=0?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
             patrolEagle.mechanism=exposure;
             patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
             var right=patrolEagle.Contact(false,false);
             var left=patrolEagle.Contact(true,false);
             var rt=patrolEagle.root.rotation*Quaternion.Euler(-72-(patrolEagle.M1887&&!service?66*patrolEagle.LeverOpen:0),0,0);
             var lt=patrolEagle.root.rotation*Quaternion.Euler(-70,17,0);
-            patrolEagle.root.position+=ReachError(12,right.Point-rt*palmOffset);
+            if(patrolEagle.field!=0){
+                rt*=Quaternion.Euler(13*patrolEagle.OperatingGrip,0,34*patrolEagle.OperatingGrip);
+                lt*=Quaternion.Euler(-10*patrolEagle.LoadGrip,0,24*patrolEagle.LoadGrip);
+            }
+            for(int pass=0;pass<3;pass++){
+                patrolEagle.root.position+=ReachError(12,patrolEagle.Contact(false,false).Point-rt*palmOffset);
+                if(!mounted||service)patrolEagle.root.position+=ReachError(6,patrolEagle.Contact(true,false).Point-lt*palmOffset);
+            }
             right=patrolEagle.Contact(false,false);
             left=patrolEagle.Contact(true,false);
             ReachMatch(12,right.Point-rt*palmOffset,body.right-body.up);
@@ -1542,15 +1592,15 @@ namespace ValleyCamcorder
                 joints[8].rotation=lt;
             }
             for(int i=0;i<patrolDigits.Length;i++)if(patrolDigits[i])
-                patrolDigits[i].localRotation=Quaternion.Euler(-(service&&i<4?32:61)-2*(i%4),0,0);
-            if(!aiming||service||patrolEagle.Shotgun&&patrolEagle.kick>0||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
+                patrolDigits[i].localRotation=Quaternion.Euler(-Mathf.Lerp(service&&i<4?32:61,41,i<4?patrolEagle.LoadGrip:patrolEagle.OperatingGrip)-2*(i%4),0,0);
+            if(!aiming||service||(patrolEagle.Shotgun||patrolEagle.field!=0)&&patrolEagle.kick>0||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
             var muzzle=patrolEagle.Muzzle;
             if(Vector3.Dot(forward,body.forward)<.68f||Physics.Linecast(chest,muzzle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
             float flight=Vector3.Distance(muzzle,target)/74;
             var heading=(target-muzzle+Vector3.up*(4*flight*flight)).normalized;
             var shot=patrolEagle.Fire((heading+UnityEngine.Random.insideUnitSphere*(mounted?.04f:.012f)).normalized,this);
             reviewShots?.Add(shot);
-            FieldTrace.Note(this,"shot");Throws++;remaining--;cooldown=patrolEagle.M30?1.12f:patrolEagle.M1897?1.68f:patrolEagle.M1887?1.06f:patrolEagle.Shotgun?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
+            FieldTrace.Note(this,"shot");Throws++;remaining--;cooldown=patrolEagle.field!=0?(patrolEagle.Automatic&&remaining%4!=0?.08f:.41f):patrolEagle.M30?1.12f:patrolEagle.M1897?1.68f:patrolEagle.M1887?1.06f:patrolEagle.Shotgun?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
         }
 
         void MatchPose(float dt)
@@ -1564,6 +1614,7 @@ namespace ValleyCamcorder
                     EaglePose(dt,patrolBike);
                     return;
                 }
+                if(throwRig&&throwRig.gameObject.activeSelf)explosives.Hide();
                 if(patrolEagle.Visible)patrolEagle.Hide();
             }
             if(tow){TowHands();return;}

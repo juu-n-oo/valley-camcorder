@@ -1,0 +1,326 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    internal sealed class ValleyThrowKit
+    {
+        readonly ValleyPlayer game;
+        readonly ValleyCharacterDemo actor;
+        readonly Transform item,remote;
+        readonly bool bank;
+        readonly bool pig;
+        internal int seconds=30;
+        internal bool Menu {get;private set;}
+        internal bool Placing=>pig&&casting;
+        internal Vector3 Lean(Vector3 eye,Vector3 forward){
+            var aim=point+Vector3.up*.094f;
+            var delta=aim-eye-forward*.394f;
+            delta=Vector3.ClampMagnitude(delta,.56f);
+            if(Physics.SphereCast(eye,.08f,delta.normalized,out var block,delta.magnitude,game.interactionMask,QueryTriggerInteraction.Ignore))
+                delta=delta.normalized*Mathf.Max(0,block.distance-.015f);
+            return eye+delta*S(clock,.02f,.52f);
+        }
+        Vector3 point;
+        Quaternion orientation;
+        float tap;
+        int key;
+        bool confirmed;
+        TextMesh readout;
+        static TextMesh Display(Transform parent){
+            var label=new GameObject("Stopwatch digits").AddComponent<TextMesh>();
+            label.transform.SetParent(parent,false);
+            label.transform.localPosition=new Vector3(.454f,.49f,-.08f);
+            label.transform.localRotation=Quaternion.Euler(0,-90,0);
+            label.anchor=TextAnchor.MiddleCenter;
+            label.font=Resources.Load<Font>("ValleyTape/Tape");
+            label.GetComponent<MeshRenderer>().sharedMaterial=label.font.material;
+            label.fontSize=44;label.characterSize=.026f;
+            label.color=new Color(.61f,1,.8f);label.text="000";
+            return label;
+        }
+        void Unlock(bool menu){
+            Menu=menu;
+            if(actor)return;
+            Cursor.lockState=menu?CursorLockMode.None:CursorLockMode.Locked;
+            Cursor.visible=menu;
+        }
+        internal void Confirm(){
+            if(!Menu)return;
+            seconds=Mathf.Clamp(seconds,1,180);
+            Unlock(false);confirmed=true;
+        }
+        internal void Abort(){
+            if(Menu)Unlock(false);
+            casting=confirmed=false;clock=tap=0;key=0;
+            if(readout){readout.text="000";readout.transform.localRotation=Quaternion.Euler(0,-90,0);}
+        }
+        internal bool Place(RaycastHit hit){
+            if(!Ready||hit.normal.y<.55f||hit.collider.GetComponentInParent<ValleyCharacterDemo>()||hit.collider.GetComponentInParent<ValleyPlayer>())return false;
+            point=hit.point+.003f*hit.normal;
+            var along=Vector3.ProjectOnPlane(rig.forward,hit.normal);
+            if(along.sqrMagnitude<.001f)along=Vector3.Cross(rig.right,hit.normal);
+            orientation=Quaternion.LookRotation(along,hit.normal)*Quaternion.Euler(0,90,0);
+            casting=true;clock=tap=0;key=0;
+            return true;
+        }
+        bool PlaceStep(float dt,bool click){
+            item.gameObject.SetActive(stock>0);
+            if(click&&Physics.Raycast(rig.position,rig.forward,out var hit,2.45f,game.interactionMask,QueryTriggerInteraction.Ignore))Place(hit);
+            clock=casting?clock+dt:0;
+            float lower=S(clock,0,.54f);
+            var start=rig.TransformPoint(0,-.158f,.381f);
+            item.position=Vector3.Lerp(start,point,lower)+rig.forward*(.062f*Mathf.Sin(lower*Mathf.PI));
+            item.rotation=Quaternion.Slerp(rig.rotation*Quaternion.Euler(12,90,-7),orientation,lower);
+            if(casting&&readout)readout.transform.rotation=Quaternion.LookRotation(readout.transform.position-rig.position,rig.up);
+            if(lower<1)return false;
+            if(!confirmed&&!Menu){
+                game.sound.DuffelDrop(point);
+                if(actor){seconds=8;confirmed=true;}else Unlock(true);
+            }
+            if(!confirmed)return false;
+            tap+=dt;
+            int n=Mathf.Min(3,Mathf.FloorToInt((tap+.11f)/.24f));
+            if(n>key){
+                key=n;
+                readout.text=seconds.ToString("D3").Substring(0,n).PadRight(3,'0');
+                water.PlayOneShot(ValleyFlagCase.TimerTone,.45f);
+            }
+            if(tap<.84f)return false;
+            var shot=Spawn();shot.Install(item,seconds);
+            Abort();
+            return true;
+        }
+        Vector3 PigPalm(bool left)=>item.TransformPoint(.04f,.315f,left?-.449f:.46f);
+        Vector3 TapPoint=>item.TransformPoint(.45f,.39f,-.055f);
+        float Touch=>confirmed?S(tap,0,.12f)*(1-S(tap,.7f,.84f)):0;
+
+        readonly List<ValleyThrown> live=new();
+        readonly AudioSource water;
+        readonly Renderer shell;
+        readonly MaterialPropertyBlock wave=new();
+        readonly Vector3[] fingers=new Vector3[5];
+        readonly Transform rig;
+        static readonly Dictionary<string,Material> skins=new();
+        internal int stock=3;
+        internal int Active=>live.Count;
+        internal ValleyThrown Charge(int index)=>live[index];
+        internal bool Ready=>stock>0&&!armed&&!casting&&recover<=0;
+        internal bool Busy=>armed||casting||recover>0||button>0;
+        ValleyThrown armed;
+        bool casting,release,pending;
+        float clock,recover,button,tilt,speed,nextSound;
+        Vector3 last;
+        internal ValleyThrowKit(ValleyPlayer player,Transform root,int id,ValleyCharacterDemo npc=null){
+            game=player;rig=root;actor=npc;bank=id==31;pig=id==32;
+            bool bread=bank;
+            item=pig?Model(root,"Pig",.202f):Model(root,bread?"Bread":"Wand",bread?.132f:.287f);
+            if(pig)readout=Display(item);
+            if(bank||pig){
+                if(bank)remote=Model(root,"Remote",.159f);
+                shell=item.GetComponentInChildren<Renderer>();
+                water=rig.gameObject.AddComponent<AudioSource>();
+                water.spatialBlend=npc?1:0;water.maxDistance=11;water.playOnAwake=false;
+                water.clip=Resources.Load<AudioClip>("ValleyEffects/water-stroke");
+            }
+        }
+        static Transform Model(Transform parent,string key,float size){
+            var pivot=new GameObject(key+" contact frame").transform;
+            pivot.SetParent(parent,false);
+            var t=Object.Instantiate(Resources.Load<GameObject>(key+"/"+key),pivot,false).transform;
+            if(key=="Remote"||key=="Wand")t.localRotation=Quaternion.Euler(0,180,0)*t.localRotation;
+            var r=t.GetComponentInChildren<Renderer>();
+            if(!skins.TryGetValue(key,out var mat)||!mat){
+                var shader=key=="Bread"?Resources.Load<Shader>("Bread/Liquid"):Shader.Find("Universal Render Pipeline/Lit");
+                skins[key]=mat=new Material(shader);
+                mat.SetTexture("_BaseMap",Resources.Load<Texture2D>(key+"/"+key));
+            }
+            r.sharedMaterial=mat;
+            // Normalize authored extents while preserving the FBX hierarchy and UVs.
+            var extent=r.localBounds.size;
+            pivot.localScale=Vector3.one*(size/(Mathf.Max(extent.x,extent.y,extent.z)*r.transform.lossyScale.x));
+            return pivot;
+        }
+        internal bool Supply(){
+            int n=stock;
+            stock=Mathf.Max(n,pig?1:3-(bank?Active:0));
+            return stock>n;
+        }
+        internal void Clear(){
+            foreach(var shot in live)if(shot)Object.Destroy(shot.gameObject);
+            live.Clear();armed=null;casting=release=pending=false;clock=recover=button=0;stock=pig?1:3;if(pig)Abort();
+        }
+        internal void Hide(){
+            if(pig)Abort();
+            if(armed)armed.Release(item,Vector3.down);
+            armed=null;casting=pending=release=false;clock=button=recover=0;
+            rig.gameObject.SetActive(false);
+        }
+        ValleyThrown Spawn(){
+            var shot=new GameObject(bank?"Bread charge":"Singing wand").AddComponent<ValleyThrown>();
+            shot.Init(game,actor,item,bank||pig,live);stock--;return shot;
+        }
+        static float S(float x,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
+        internal bool Step(float dt,bool click,bool held,bool signal,Vector3 direction,float gait){
+            live.RemoveAll(x=>!x);
+            if(pig){
+                if(stock>0&&!casting&&Time.time>nextSound&&water.clip&&(item.position-last).sqrMagnitude>.00003f){
+                    water.PlayOneShot(water.clip,.17f);nextSound=Time.time+1.4f;
+                }
+                last=item.position;
+                return PlaceStep(dt,click);
+            }
+            if(click&&Ready){casting=true;clock=0;release=false;}
+            if(signal&&bank&&button<=0&&Active>0){button=.32f;pending=true;}
+            button=Mathf.Max(0,button-dt);
+            if(bank&&pending&&button<=.19f){
+                int n=0;
+                foreach(var charge in live)if(charge.Waiting)charge.Delay(n++*.26f);
+                pending=false;
+            }
+            recover=Mathf.Max(0,recover-dt);
+            if(casting){
+                release|=!held;
+                clock=release||bank?clock+dt:Mathf.Min(.18f,clock+dt);
+                if(!bank&&clock>=.14f&&!armed&&stock>0&&!pending){armed=Spawn();pending=true;}
+                if(!bank&&pending&&!armed){casting=pending=false;clock=0;}
+            }
+            float wind=S(clock,.18f,.42f),swing=S(clock,.42f,.61f);
+            float back=wind-swing;
+            item.localPosition=new Vector3(.122f+.043f*back,-(bank?.142f:.16f)+.12f*back+.078f*swing-.19f*S(recover,0,.3f),.333f-.13f*back+.113f*swing);
+            item.localRotation=Quaternion.Euler((bank?-11:-19)-45*back+50*swing,-16,8-21*back);
+            item.gameObject.SetActive((stock>0||armed)&&recover<.23f);
+            if(armed)armed.Follow(item);
+            if(bank){
+                remote.localPosition=new Vector3(-.121f,-.14f,.315f);
+                remote.localRotation=Quaternion.Euler(29,11,-12);
+                var velocity=rig.InverseTransformDirection(item.position-last)/Mathf.Max(.001f,dt);
+                last=item.position;
+                speed+=(Mathf.Clamp(velocity.x*4+velocity.z*2,-7,7)+1.4f*Mathf.Sin(gait)-tilt*65-speed*5)*dt;
+                tilt=Mathf.Clamp(tilt+speed*dt,-.16f,.16f);
+                shell.GetPropertyBlock(wave);wave.SetFloat("_Tilt",tilt);shell.SetPropertyBlock(wave);
+                if(item.gameObject.activeInHierarchy&&water.clip&&Time.time>nextSound&&(Mathf.Abs(speed)>.12f||velocity.sqrMagnitude>.35f)){
+                    water.PlayOneShot(water.clip,.16f);nextSound=Time.time+1.4f;
+                }
+            }
+            if(!casting||clock<.6f)return false;
+            var thrown=bank?Spawn():armed;
+            if(thrown){
+                // A hand swung through glass must not bypass the pane collision.
+                var reach=item.position-rig.position;
+                if(Physics.SphereCast(rig.position,bank?.047f:.028f,reach.normalized,out var wall,reach.magnitude,game.interactionMask,QueryTriggerInteraction.Ignore))
+                    item.position=wall.point+wall.normal*(bank?.05f:.032f);
+                thrown.Release(item,direction);
+            }
+            armed=null;casting=pending=false;recover=.32f;clock=0;return true;
+        }
+        internal ValleyHandContact Grip(bool left){
+            if(pig)return new ValleyHandContact(Vector3.Lerp(PigPalm(left),TapPoint-rig.forward*.065f,left?Touch:0),Quaternion.LookRotation(item.right*-1,item.forward*(left?1:-1)),1,true);
+            var t=left&&bank?remote:item;
+            var p=left&&bank?new Vector3(-.157f,.405f,.025f):bank?new Vector3(.43f,.22f,.015f):new Vector3(.055f,.332f,.012f);
+            return new ValleyHandContact(t.TransformPoint(p),Quaternion.LookRotation(t.forward,t.right*(left?1:-1)),1,true);
+        }
+        internal Vector3[] Pads(bool left){
+            if(pig){
+                float sign=left?-1:1;
+                for(int i=0;i<4;i++)fingers[i]=item.TransformPoint(-.14f,.39f-.054f*i,sign*.37f);
+                fingers[4]=item.TransformPoint(.29f,.415f,sign*.297f);
+                if(left)fingers[0]=Vector3.Lerp(fingers[0],TapPoint-rig.forward*(.012f*(1+Mathf.Cos(tap*26.18f))),Touch);
+                return fingers;
+            }
+            if(left&&!bank)return null;
+            var t=left?remote:item;
+            for(int i=0;i<4;i++)fingers[i]=t.TransformPoint(left?new Vector3(.11f,.555f-.087f*i,.063f):
+                bank?new Vector3(.095f,.37f-i*.096f,.275f):new Vector3(-.032f,.392f-.042f*i,.035f));
+            fingers[4]=t.TransformPoint(left?Vector3.Lerp(new(-.13f,.61f,-.088f),new(-.086f,.906f,-.061f),Mathf.Sin(Mathf.PI*button/.32f)):
+                bank?new Vector3(.23f,.34f,-.265f):Vector3.Lerp(new(.055f,.385f,-.063f),new(0,.442f,-.049f),S(clock,0,.14f)*(1-S(clock,.25f,.43f))));
+            return fingers;
+        }
+    }
+
+    internal sealed class ValleyThrown : MonoBehaviour
+    {
+        ValleyPlayer game;
+        ValleyCharacterDemo actor;
+        List<ValleyThrown> list;
+        ValleyHouseArmor car;
+        Vector3 local,velocity;
+        bool released,bank,settled,inside;
+        float fuse=float.PositiveInfinity;
+        AudioSource cue;
+        internal bool Waiting=>float.IsPositiveInfinity(fuse);
+        internal bool Inside=>inside;
+        internal float TimeLeft=>fuse;
+        readonly Collider[] candidates=new Collider[32];
+        internal void Delay(float delay)=>fuse=delay;
+        internal void Init(ValleyPlayer owner,ValleyCharacterDemo npc,Transform prop,bool bread,List<ValleyThrown> items){
+            game=owner;actor=npc;bank=bread;list=items;items.Add(this);
+            Follow(prop);
+            if(!bank){
+                cue=gameObject.AddComponent<AudioSource>();cue.spatialBlend=1;cue.minDistance=4;cue.maxDistance=47;
+                cue.clip=Resources.Load<AudioClip>("Wand/ThreeChimes");
+                fuse=cue.clip.length;cue.Play();
+            }
+        }
+        internal void Follow(Transform prop)=>transform.SetPositionAndRotation(prop.position,prop.rotation);
+        internal void Release(Transform prop,Vector3 v){
+            Follow(prop);released=true;velocity=v;
+            var copy=Instantiate(prop,transform,false);
+            copy.localPosition=Vector3.zero;copy.localRotation=Quaternion.identity;copy.localScale=prop.lossyScale;copy.gameObject.SetActive(true);
+        }
+        TextMesh counter;
+        int pulses;
+        internal void Install(Transform prop,int seconds){
+            Release(prop,Vector3.zero);settled=true;fuse=seconds;
+            counter=GetComponentInChildren<TextMesh>();
+            counter.transform.localRotation=Quaternion.Euler(0,-90,0);
+            cue=gameObject.AddComponent<AudioSource>();cue.spatialBlend=1;cue.minDistance=3;cue.maxDistance=22;
+        }
+        void Update(){
+            if(!game){Destroy(gameObject);return;}
+            if(game.Paused){if(cue&&cue.isPlaying)cue.Pause();return;}
+            if(cue&&!cue.isPlaying)cue.UnPause();
+            Advance(Time.deltaTime);
+        }
+        internal void Advance(float dt){
+            if(car)transform.position=car.transform.TransformPoint(local);
+            else if(released&&!settled){
+                int steps=Mathf.Clamp(Mathf.CeilToInt(velocity.magnitude*dt/.055f),1,96);
+                for(int i=0;i<steps&&!settled;i++)Move(dt/steps);
+            }
+            fuse-=dt;
+            if(counter){
+                counter.text=Mathf.Max(0,Mathf.CeilToInt(fuse)).ToString("D3");
+                if(fuse<=0&&-fuse>=pulses*.096f&&pulses<6){cue.PlayOneShot(ValleyFlagCase.TimerTone,.85f);pulses++;}
+                if(fuse>-.62f)return;
+            }else if(fuse>0)return;
+            list.Remove(this);
+            Destroy(gameObject);
+            game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,!actor,actor,!counter);
+        }
+        void Move(float dt){
+            velocity+=Physics.gravity*dt;
+            var delta=velocity*dt;
+            float radius=bank?.047f:.028f;
+            if(Physics.SphereCast(transform.position,radius,delta.normalized,out var hit,delta.magnitude,game.interactionMask,QueryTriggerInteraction.Ignore)){
+                transform.position=hit.point+hit.normal*(radius+.002f);
+                velocity=Vector3.Reflect(velocity,hit.normal)*.32f;
+                settled=hit.normal.y>.55f&&velocity.sqrMagnitude<.7f;
+                return;
+            }
+            transform.position+=delta;
+            transform.Rotate(350*dt,35*dt,0);
+            int nearby=Physics.OverlapSphereNonAlloc(transform.position,.39f,candidates,game.interactionMask,QueryTriggerInteraction.Ignore);
+            for(int index=0;index<nearby;index++){
+                var c=candidates[index];
+                var vehicle=c.GetComponentInParent<ValleyHouseArmor>();
+                if(!vehicle)continue;
+                var p=vehicle.transform.InverseTransformPoint(transform.position);
+                if(Mathf.Abs(p.x)>.70f||p.z<-.96f||p.z>(vehicle.Scout?.71f:.55f)||p.y<1.17f||p.y>(vehicle.Scout?1.75f:2))continue;
+                car=vehicle;inside=settled=true;local=new Vector3(p.x*.72f,vehicle.Scout?.65f:.96f,p.z*.7f);
+                transform.position=car.transform.TransformPoint(local);
+                break;
+            }
+        }
+    }
+}

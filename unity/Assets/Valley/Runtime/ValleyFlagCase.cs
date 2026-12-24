@@ -26,8 +26,8 @@ namespace ValleyCamcorder
         readonly bool[] spent=new bool[2];
         const float ReloadTime=3.65f;
         float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,time));
-        float Transfer=>State==Stage.Reload?Phase(.80f,1.22f)*(1-Phase(1.85f,2.28f)):0;
-        Vector3 Staged=>new(carrier?-.065f:.16f,-.12f,.12f);
+        float Transfer=>State==Stage.Reload?Phase(.56f,.82f)*(1-Phase(2.12f,2.48f)):0;
+        Vector3 Staged=>carrier?new(-.065f,-.12f,.12f):new(.096f,-.058f,.672f);
         Vector3 ClipPoint(int i)=>clips[i].TransformPoint(-.018f,0,0);
         ValleyCharacterDemo carrier;
         Vector3 destination;
@@ -35,6 +35,7 @@ namespace ValleyCamcorder
         float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
         AudioSource audioSource;
         static AudioClip[] open,close;
+        internal static AudioClip TimerTone=>readyTone;
         static AudioClip switchClick,readyTone,launchWhoosh;
         static Texture2D grain,stickerTexture;
         static readonly System.Collections.Generic.Dictionary<string,AudioClip> cues=new();
@@ -58,6 +59,12 @@ namespace ValleyCamcorder
         // Local grip axes follow the imported 23 degree handle even during the draw.
         readonly Vector3[] gripPads=new Vector3[5];
         internal Vector3[] GripPads(){
+            if(Transfer>=.99f){
+                var contact=Right.Point;
+                for(int i=0;i<4;i++)gripPads[i]=contact+payload.rotation*new Vector3(-.028f,-.026f,.022f-.014f*i);
+                gripPads[4]=contact+payload.rotation*new Vector3(-.022f,.029f,.01f);
+                return gripPads;
+            }
             if(Transfer>.01f)return null;
             gripPads[0]=grip.TransformPoint(-.021f,.032f,.027f);
             gripPads[1]=grip.TransformPoint(-.032f,.011f,.016f);
@@ -67,9 +74,9 @@ namespace ValleyCamcorder
             return gripPads;
         }
         internal ValleyHandContact Right=>new(Vector3.Lerp(grip.position+grip.right*(carrier?.019f:.038f),
-            Vector3.Lerp(payload.TransformPoint(.044f,0,-.311f),prop.TransformPoint(.099f,-.02f,.496f),Phase(1.71f,1.88f)),Transfer)
+            Vector3.Lerp(payload.TransformPoint(.044f,0,-.311f),prop.TransformPoint(.099f,-.02f,.496f),Phase(1.86f,2.12f)),Transfer)
             +prop.right*(.073f*Mathf.Sin(Transfer*Mathf.PI)),
-            Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
+            Quaternion.Slerp(Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),Quaternion.LookRotation(payload.forward,-payload.right),Transfer),1,true);
         internal ValleyHandContact Left
         {
             get
@@ -200,6 +207,13 @@ namespace ValleyCamcorder
                 scraps[i]=Part("Remnant",prop,new(-.143f,y+.007f,-.476f),steel);
             }
             LineCase();
+            foreach(var part in Resources.Load<GameObject>("FlagCase/Fittings").GetComponentsInChildren<MeshFilter>()){
+                if(part.name=="BB")continue;
+                var fitting=new GameObject(part.name).transform;
+                fitting.SetParent(prop,false);
+                fitting.gameObject.AddComponent<MeshFilter>().sharedMesh=part.sharedMesh;
+                fitting.gameObject.AddComponent<MeshRenderer>().sharedMaterial=part.name=="Pins"?steel:part.name=="Blue"?blue:dark;
+            }
             payload=MakePayload(prop);
             var tetherNode=new GameObject("Decorative lanyard");
             tetherNode.transform.SetParent(connector,false);
@@ -472,10 +486,10 @@ namespace ValleyCamcorder
             }
             if(State==Stage.Reload){
                 // Keep the receiver in front of the chest as the right arm feeds the round.
-                float present=Phase(.70f,1.32f)*(1-Phase(2.24f,2.76f));
-                Vector3 cradle=carrier?new(-.275f,-.14f,.394f):new(-.163f,-.088f,.326f);
+                float present=Phase(.63f,1.12f)*(1-Phase(2.24f,2.76f));
+                Vector3 cradle=carrier?new(-.275f,-.14f,.394f):new(-.313f,-.026f,.354f);
                 prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?cradle:cradle/rigScale,present);
-                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(-4,77,-8),present);
+                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(1,73,-12),present);
             }
             if(ClipView>0){
                 var shift=new Vector3(.21f,-.116f,.443f);

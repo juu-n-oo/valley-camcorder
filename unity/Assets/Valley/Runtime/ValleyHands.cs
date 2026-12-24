@@ -819,6 +819,27 @@ namespace ValleyCamcorder
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
             else
                 supportChain.Drive(view,anchor-across*wide,grasp,progress,dt,enabled && wide>0);
+            // The whole prop follows the reachable palms, including magazine and slide.
+            // Re-solve after moving it: wrist limits can change the reachable interval.
+            if(handle&&!riding&&tool.Draw>=.999f&&tool.Selected>=6&&tool.Selected<32){
+                for(int iteration=0;iteration<4;iteration++){
+                    var hold=tool.MainHand;
+                    var delta=mainChain.PalmContact-hold.Point;
+                    if(tool.SupportHand is ValleyHandContact other&&other.Anchored&&other.Weight>=.999f){
+                        var off=supportChain.PalmContact-other.Point;
+                        if(off.sqrMagnitude>delta.sqrMagnitude)delta=off;
+                    }
+                    if(delta.sqrMagnitude<.00000025f)break;
+                    // Keep the sight on the camera axis. Bring the receiver closer
+                    // instead of dragging the reticle towards the support shoulder.
+                    if(tool.Aim>.01f)delta=Vector3.Lerp(delta,-view.forward*delta.magnitude,tool.Aim);
+                    tool.WeaponRoot.position+=delta;
+                    hold=tool.MainHand;
+                    mainChain.Drive(view,hold.Point,.91f,1,dt,true,hold,tool.Trigger);
+                    if(tool.SupportHand is ValleyHandContact second)
+                        supportChain.Drive(view,second.Point,.91f,second.Weight,dt,true,second);
+                }
+            }
             if(enabled && item.portable)
             {
                 float touch=Mathf.SmoothStep(0,1,Mathf.Min(Mathf.InverseLerp(.50f,.95f,progress),Mathf.InverseLerp(.12f,.58f,grasp)));

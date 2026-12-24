@@ -99,8 +99,9 @@ namespace ValleyCamcorder
         internal Transform PresentationRoot => rig;
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
-        public int Selected => eagleSelected?(eagle.M30?15:eagle.M1897?14:eagle.M1887?13:eagle.Spas?12:eagle.Uzi?11:eagle.Mac?10:eagle.M9?9:eagle.Revolver?8:eagle.Glock?7:6):flagSelected?5:selected+1;
-        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.M30?(eagle.RifleMode?"M30 RF":"M30 SG"):eagle.M1897?"M1897":eagle.M1887?"M1887":eagle.Spas?"SPAS-12":eagle.Uzi?"UZI":eagle.Mac?"MAC-10":eagle.M9?"M9":eagle.Revolver?"REVOLVER":eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
+        readonly ValleyEagle[] fieldKit=new ValleyEagle[ValleyEagle.LastField+1];
+        public int Selected => eagleSelected?(eagle.field!=0?eagle.field:eagle.M30?15:eagle.M1897?14:eagle.M1887?13:eagle.Spas?12:eagle.Uzi?11:eagle.Mac?10:eagle.M9?9:eagle.Revolver?8:eagle.Glock?7:6):flagSelected?5:selected+1;
+        public string Label => (Array.IndexOf(owner.gadgets,Selected)+1)+" "+(eagleSelected?(eagle.field!=0?ValleyEagle.FieldName(eagle.field):eagle.M30?(eagle.RifleMode?"M30 RF":"M30 SG"):eagle.M1897?"M1897":eagle.M1887?"M1887":eagle.Spas?"SPAS-12":eagle.Uzi?"UZI":eagle.Mac?"MAC-10":eagle.M9?"M9":eagle.Revolver?"REVOLVER":eagle.Glock?"GLOCK 18":"DESERT EAGLE"):flagSelected?"FLAG CASE":Labels[selected]);
         public string AmmoKind=>eagleSelected?"marble":flagSelected?"rocket":Current.model.ammoKind;
         public int Ammo => eagleSelected?eagle.ammo:flagSelected?flagCase.Ammo:Current.loaded.Count;
         public int Capacity => eagleSelected?eagle.Capacity:flagSelected?1:Current.model.capacity;
@@ -127,7 +128,7 @@ namespace ValleyCamcorder
             Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.trigger)-Vector3.forward*(press*.0045f)),
             selected==Pistol&&action==null?owner.momentum.GripCorrection.z*draw:0);
         ValleyHandContact? supportHand;
-        internal ValleyHandContact? SupportHand {get=>eagleSelected?eagle.Contact(true,owner.Bicycle):flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
+        internal ValleyHandContact? SupportHand {get=>eagleSelected?eagle.field==30?(ValleyHandContact?)null:eagle.Contact(true,owner.Bicycle):flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
         internal Vector2 ReticleOffset => eagleSelected?Vector2.zero:reticleOffset;
         internal bool ShowReticle => Visible && (!eagleSelected||!Busy&&Aim<.8f) && action==null && pending<0;
 
@@ -211,6 +212,7 @@ namespace ValleyCamcorder
             jammed=emptyRifle=aimAfterClose=waitForRelease=false;
             power=true;
             flagCase.ResetAmmunition();
+            foreach(var field in fieldKit)field?.Reset();
             desert?.Reset();glock?.Reset();revolver?.Reset();m9?.Reset();mac?.Reset();uzi?.Reset();spas?.Reset();m1887?.Reset();m1897?.Reset();m30?.Reset();
             if(eagle!=null&&Array.IndexOf(owner.gadgets,Selected)<0){
                 int equipped=Array.Find(owner.gadgets,id=>id!=4&&!ValleyResupply.IsFieldItem(id));
@@ -260,11 +262,11 @@ namespace ValleyCamcorder
         public void Select(int slot)
         {
             if(ValleyResupply.IsFieldItem(slot))return;
-            if(slot is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15){
+            if(slot is >=6 and <=15 or >=ValleyEagle.FirstField and <=ValleyEagle.LastField){
                 if(Selected==slot)return;
                 PrepareEagle();
                 eagle.Hide();
-                eagle=slot==15?m30:slot==14?m1897:slot==13?m1887:slot==12?spas:slot==11?uzi:slot==10?mac:slot==9?m9:slot==8?revolver:slot==7?glock:desert;
+                eagle=slot>=ValleyEagle.FirstField?(fieldKit[slot]??=new ValleyEagle(owner,rig,model:slot)):slot==15?m30:slot==14?m1897:slot==13?m1887:slot==12?spas:slot==11?uzi:slot==10?mac:slot==9?m9:slot==8?revolver:slot==7?glock:desert;
                 Cancel();flagCase.HideImmediately();flagSelected=false;pending=-1;
                 draw=aim=kick=0;
                 Current.root.gameObject.SetActive(false);
@@ -395,8 +397,9 @@ namespace ValleyCamcorder
                     int before=flagCase.Reserve;flagCase.Replenish();
                     if(flagCase.Reserve>before)changed++;
                 }else if(id>=6){
-                    var gun=id switch{6=>desert,7=>glock,8=>revolver,9=>m9,10=>mac,11=>uzi,12=>spas,13=>m1887,14=>m1897,15=>m30,_=>null};
+                    var gun=id switch{6=>desert,7=>glock,8=>revolver,9=>m9,10=>mac,11=>uzi,12=>spas,13=>m1887,14=>m1897,15=>m30,>=ValleyEagle.FirstField and <=ValleyEagle.LastField=>fieldKit[id],_=>null};
                     if(gun==null)continue;
+                    if(gun.kit!=null){if(gun.kit.Supply())changed++;gun.ammo=gun.kit.stock;continue;}
                     if(gun.M30){if(gun.SupplyMixed())changed++;continue;}
                     int add=Mathf.Min(gun.Capacity,gun.Capacity*5-gun.reserve);
                     if(add>0){gun.reserve+=add;changed++;}
@@ -418,6 +421,7 @@ namespace ValleyCamcorder
 
         public void Replenish()
         {
+            if(eagleSelected&&eagle.kit!=null){eagle.kit.Supply();eagle.ammo=eagle.kit.stock;return;}
             if(eagleSelected&&eagle.M30){eagle.SupplyDrill();return;}
             if(eagleSelected){eagle.reserve+=2*eagle.Capacity;return;}
             if(flagSelected){flagCase.Replenish();return;}
@@ -580,8 +584,8 @@ namespace ValleyCamcorder
         {
             clock+=dt;
             if(eagleSelected){
-                eagle.Advance(dt,show,triggerDown||(eagle.Automatic&&triggerHeld&&eagle.ammo>0),aimDown,stride);
-                camera.fieldOfView=Mathf.Lerp(hipFov,44,eagle.aim);
+                eagle.Advance(dt,show,triggerDown||(eagle.Automatic&&triggerHeld&&eagle.ammo>0),aimDown,stride,triggerHeld);
+                camera.fieldOfView=Mathf.Lerp(hipFov,eagle.Scoped?19:44,eagle.aim);
                 return;
             }
             if(flagSelected)
@@ -1557,6 +1561,7 @@ namespace ValleyCamcorder
         public void ClearProjectiles()
         {
             flagCase.ClearProjectiles();
+            foreach(var gun in fieldKit)gun?.kit?.Clear();
             for(int i=0;i<prepared.Length;i++){
                 if(prepared[i])Object.Destroy(prepared[i].gameObject);
                 prepared[i]=null;

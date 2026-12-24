@@ -5,7 +5,7 @@ namespace ValleyCamcorder
     internal sealed partial class ValleyEagle
     {
         internal readonly bool Spas,M1887,M1897;
-        internal bool Shotgun=>M30||Spas||M1887||M1897;
+        internal bool Shotgun=>field==28||M30||Spas||M1887||M1897;
         internal float LeverOpen {get;private set;}
         Transform lever;
         internal float ShellSeconds=>M30?4.22f/3:M1897?1.56f:M1887?1.04f:.68f;
@@ -163,7 +163,7 @@ namespace ValleyCamcorder
             float lift=Mathf.SmoothStep(0,1,loadLift);
             float snap=Mathf.Sin(Mathf.PI*Mathf.Clamp01((CycleTime-kick)/.29f));
             var rest=new Vector3(.069f,-.145f+.003f*Mathf.Sin(gait),.224f);
-            var pos=Vector3.Lerp(rest,new Vector3(0,M1887?-.098f:-.10f,.246f),aim);
+            var pos=Vector3.Lerp(rest,new Vector3(0,field==28?-.125f:M1887?-.098f:-.10f,.246f),aim);
             pos=Vector3.Lerp(pos,new Vector3(.031f,-.118f,.277f),lift);
             root.localPosition=(pos+new Vector3(0,.012f,-.037f)*snap+Vector3.down*(.29f*(1-draw)))/rigScale;
             root.localRotation=Quaternion.Euler(-4*(1-aim)-14*snap-33*lift-25*(1-draw),

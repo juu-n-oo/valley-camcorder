@@ -139,6 +139,26 @@ namespace ValleyCamcorder
                 bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active||player.StrategicView.MapPaused);
                 if(menu)TapeOsd.Jitter();
                 Overlay();
+                if(player&&!player.Paused&&player.Equipment?.Selected==32&&player.Equipment.eagle.kit.Menu){
+                    var kit=player.Equipment.eagle.kit;
+                    float x=Screen.width*.5f-182,y=Screen.height*.5f-106;
+                    Fill(new Rect(x,y,364,212),tapeBlue);
+                    Caption(new Rect(x,y+6,364,34),"PIG BANK  /  TIMER",22,paper);
+                    if(Choice(new Rect(x+12,y+48,58,42),"-10"))kit.seconds-=10;
+                    if(Choice(new Rect(x+72,y+48,38,42),"-"))kit.seconds--;
+                    if(Choice(new Rect(x+254,y+48,38,42),"+"))kit.seconds++;
+                    if(Choice(new Rect(x+294,y+48,58,42),"+10"))kit.seconds+=10;
+                    kit.seconds=Mathf.Clamp(kit.seconds,1,180);
+                    Caption(new Rect(x+111,y+48,142,42),$"{kit.seconds:000} SEC",25,mint);
+                    Fill(new Rect(x+24,y+113,316,4),paper);
+                    Fill(new Rect(x+24+306*(kit.seconds-1)/179f,y+104,10,22),cursor);
+                    var e=Event.current;
+                    if((e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&new Rect(x+22,y+98,320,34).Contains(e.mousePosition)){
+                        kit.seconds=1+Mathf.RoundToInt(179*Mathf.InverseLerp(x+29,x+335,e.mousePosition.x));e.Use();
+                    }
+                    if(Choice(new Rect(x+24,y+145,142,45),"CANCEL"))kit.Abort();
+                    if(Choice(new Rect(x+194,y+145,146,45),"DEPLOY",true))kit.Confirm();
+                }
                 if(menu)TapeOsd.Dropouts();
             }
             finally{GUI.matrix=matrix;}
@@ -198,10 +218,11 @@ namespace ValleyCamcorder
             {
                 var ammo=Tag(left+inset,top+height*.819f,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
-                Tag(left+inset,top+height*.877f,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                if(gear.Selected>=30)Tag(left+inset,top+height*.877f,gear.Selected==30?"HOLD / RELEASE":gear.Selected==31?$"RMB  DETONATE  {gear.eagle.kit.Active}":"LMB  PLACE");
+                else Tag(left+inset,top+height*.877f,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
                 if(gear.Selected==13)Tag(left+inset,top+height*.921f,"LEVER  /  SHELLS");
                 if(gear.Selected==12)Tag(left+inset,top+height*.921f,"SEMI  /  SHELLS");
-                if(gear.Selected is 7 or 10 or 11) Tag(left+inset,top+height*.921f,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
+                if(gear.Selected is 7 or 10 or 11||gear.Selected>=18&&gear.eagle.Selective) Tag(left+inset,top+height*.921f,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
                 if(gear.Selected==2) Tag(left+inset,top+height*.921f,gear.Powered ? "M  MOTOR  ON" : "M  MOTOR  OFF");
             }
             var supply=player.Resupply;
@@ -309,7 +330,7 @@ namespace ValleyCamcorder
                     Fill(new Rect(i<0?x:x-pixel,j<0?y:y-radius*.38f,pixel,radius*.38f),edges);
                 }
             }
-            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15))t=1;
+            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29))t=1;
             if(t>0){
                 float r=pixel*1.25f;
                 Fill(new Rect(center.x-r,center.y-r,2*r,2*r),new Color(.03f,.06f,.08f,t*.68f));

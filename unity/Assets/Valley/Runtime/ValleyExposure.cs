@@ -46,8 +46,8 @@ namespace ValleyCamcorder
         Vector3 last;
         float next,elapsed,burnTick;
         internal FieldFinish surface;
-        readonly FieldFinish[] guns=new FieldFinish[16];
-        int slot=>local?Mathf.Clamp(owner.Equipment.Selected,0,15):0;
+        readonly FieldFinish[] guns=new FieldFinish[ValleyEagle.LastField+1];
+        int slot=>local?Mathf.Clamp(owner.Equipment.Selected,0,ValleyEagle.LastField):0;
         internal float Stroke(float phase)=>guns[slot].Stroke(phase);
         internal float GunDirt=>guns[slot].Grit;
         readonly List<Renderer> parts=new();

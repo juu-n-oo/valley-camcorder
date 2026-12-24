@@ -17,14 +17,17 @@ namespace ValleyCamcorder
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
             "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE"};
-        static readonly string[] categories={"MELEE","PISTOLS","PDW","RIFLES","SNIPER","MG","LAUNCHER","MISC","CLOTHES","EXTRAS"};
+        static readonly string[] categories={"MELEE","PISTOLS","PDW","ASSAULT","SNIPER","SHOTGUNS","LAUNCHER","MISC","CLOTHES","EXTRAS","RIFLES","EXPLOSIVES"};
         static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND","ARMOR"};
         static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
         static readonly string[] colors={"STOCK","BLUE","RED","YELLOW","MINT","PINK","BLACK"};
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
-        static readonly int[] byCategory={4,2,3,1,0,0,5,ValleyResupply.Slot};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT"};
+        static readonly int[][] byCategory={
+            new[]{4},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
+            new[]{19,26,27,29},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
+            null,null,new[]{1,18},new[]{30,31,32}};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -47,6 +50,28 @@ namespace ValleyCamcorder
             new[]{0x07e0,0x0420,0x3ffc,0x3e7c,0x381c,0x3e7c,0x3ffc}
         };
         void Icon(Rect rect,int gear){
+            if(gear>=18){
+                float u=Mathf.Min(rect.width/26,rect.height/11);
+                float left=rect.center.x-u*13,top=rect.center.y-u*5;
+                void Ink(float x,float y,float w,float h)=>Fill(new Rect(left+u*x,top+u*y,w*u,h*u),paper);
+                if(gear==30){Ink(12,4,2,6);Ink(9,2,8,2);Ink(11,1,4,5);Ink(12,0,2,1);return;}
+                if(gear==31){Ink(5,3,10,6);Ink(7,1,6,2);Ink(18,1,3,8);return;}
+                if(gear==32){Ink(6,2,13,6);Ink(18,4,3,3);Ink(15,1,2,2);Ink(7,8,2,2);Ink(15,8,2,2);return;}
+                bool glass=gear is 19 or 26 or 27 or 29;
+                float end=gear==21?19:gear==23?21:25;
+                Ink(1,4,glass?15:18,2);Ink(14,4,end-14,1);Ink(end-1,3.5f,1,2);
+                Ink(1,5,4,2);Ink(1,6,1,2);Ink(7,5,2,4);
+                if(glass){Ink(7,1,8,1);Ink(14,0,2,3);Ink(9,2,1,2);Ink(12,2,1,2);}
+                else {Ink(7,3,5,1);Ink(end-4,2,1,2);}
+                if(gear==20){Ink(7,2,1,2);Ink(7,1,5,1);Ink(11,1,1,3);}
+                if(gear==28)Ink(14,5,9,1);
+                else if(gear!=19){
+                    int mx=gear==25?4:11;
+                    Ink(mx,5,2,glass?2:4);
+                    if(gear is 23 or 24 or 21)Ink(mx+1,8,2,2);
+                }
+                return;
+            }
             float d=Mathf.Floor(Mathf.Min(rect.width/16,rect.height/7));
             for(int y=0;y<7;y++)
                 for(int x=0;x<16;x++)
@@ -347,12 +372,12 @@ namespace ValleyCamcorder
                     }
                 }
             }
-            int x=bike?560:394,w=bike?124:106,columns=bike?3:5;
+            int x=bike?560:394,w=bike?124:89,columns=bike?3:6;
             var list=bike?parts:categories;
             for(int i=0;i<list.Length;i++){
                 var tab=new Rect(x+i%columns*w,82+i/columns*50,w-4,44);
                 Fill(tab,tapeBlue);
-                if(Choice(tab,list[i],i==(bike?cycleGroup:category),true,19)){
+                if(Choice(tab,list[i],i==(bike?cycleGroup:category),true,bike?19:15)){
                     lastClick=-1;
                     if(bike)cycleGroup=i;
                     else{category=i;styleGroup=category==9?3:0;}
@@ -365,17 +390,16 @@ namespace ValleyCamcorder
                 Icon(new Rect(box.x+3,box.y+26,62,42),player.gadgets[i]);
                 if(GUI.Button(box,GUIContent.none,GUIStyle.none))slot=i;
             }
-            if(!bike&&category<8){
+            if(!bike&&byCategory[category]!=null){
                 Caption(new Rect(20,648,670,48),"CHOOSE A SLOT AND DOUBLE CLICK AN ITEM",21,paper);
-                int gear=byCategory[category];
-                if(gear==0){Caption(new Rect(x,304,534,52),"NO ITEMS AVAILABLE",24,paper);return;}
-                for(int option=0;option<(category==1?5:category==2?3:category==3?5:category==7?2:1);option++){
-                    if(option>0)gear=category==7?ValleyResupply.AidSlot:category==3?11+option:category==2?9+option:5+option;
-                    var itemWidth=category==1?100:category==3?98:category==2?169:255;
+                var choices=byCategory[category];
+                for(int option=0;option<choices.Length;option++){
+                    int gear=choices[option];
+                    int itemWidth=Mathf.Min(255,530/choices.Length-10);
                     var box=new Rect(x+option*(itemWidth+10),204,itemWidth,180);
                     Cell(box,player.gadgets[slot]==gear);
                     Icon(new Rect(box.x+10,230,itemWidth-20,98),gear);
-                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],category==1?16:category==3?16:22,paper);
+                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
                     if(Double(box)){
                         int other=System.Array.IndexOf(player.gadgets,gear);
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];

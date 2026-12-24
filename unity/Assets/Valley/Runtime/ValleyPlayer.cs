@@ -151,7 +151,7 @@ namespace ValleyCamcorder
                 input.interact=input.interactHeld=input.reload=input.reloadHeld=false;
                 return;
             }
-            if(!toyDrawn||Equipment.Selected is not (7 or 10 or 11 or 15)||input.slot!=0||input.hand){
+            if(!toyDrawn||(Equipment.Selected is not (7 or 10 or 11 or 15)&&Equipment.eagle?.Selective!=true)||input.slot!=0||input.hand){
                 pendingGlockKey=0;
                 return;
             }
@@ -180,6 +180,14 @@ namespace ValleyCamcorder
         void Update()
         {
             if(StrategicView&&StrategicView.Active)return;
+            var timer=Equipment?.Selected==32?Equipment.eagle.kit:null;
+            if(timer!=null&&timer.Placing&&!Paused){
+                if(Input.GetKeyDown(KeyCode.Escape)){timer.Abort();return;}
+                hadCursor=false;
+                Encounters(Time.deltaTime,true);
+                Step(Time.deltaTime,new Controls{crouch=true});
+                return;
+            }
             var click=Input.GetMouseButtonDown(0);
             if(!rideTest && !Paused && (Input.GetKeyDown(KeyCode.Escape) || hadCursor && Cursor.lockState!=CursorLockMode.Locked))
             {
@@ -686,6 +694,8 @@ namespace ValleyCamcorder
                 eyePosition.z=reach;
             }
             view.transform.localPosition=eyePosition;
+            if(Equipment?.Selected==32&&Equipment.eagle.kit.Placing)
+                view.transform.position=Equipment.eagle.kit.Lean(view.transform.position,view.transform.forward);
             UpdateBreath(dt);
             if(now.y < -27) Damage(100);
         }

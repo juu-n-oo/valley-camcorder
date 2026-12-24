@@ -1,0 +1,191 @@
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    internal sealed partial class ValleyEagle
+    {
+        internal readonly int field;
+        internal const int FirstField=18,LastField=32;
+        internal readonly struct Profile
+        {
+            internal readonly string asset;
+            internal readonly float tip,well,fore,period;
+            internal readonly int capacity;
+            internal Profile(string name,float muzzle,float magazine,float end,int rounds,float seconds){
+                asset=name;tip=muzzle;well=magazine;fore=end;capacity=rounds;period=seconds;
+            }
+        }
+        static readonly Profile[] fieldData={
+            new Profile("FAL",0.79f,0.106f,0.48f,20,0.11f),
+            new Profile("Kar98",0.83f,0.04f,0.46f,5,1.32f),
+            new Profile("M16",0.71f,0.105f,0.46f,20,0.095f),
+            new Profile("MP5",0.356f,0.104f,0.29f,30,0.079f),
+            new Profile("ACR",0.63f,0.105f,0.422f,30,0.093f),
+            new Profile("AK74U",0.415f,0.11f,0.31f,30,0.096f),
+            new Profile("AKM",0.66f,0.11f,0.39f,30,0.105f),
+            new Profile("AUG",0.55f,-0.132f,0.29f,30,0.089f),
+            new Profile("AWM",0.92f,0.107f,0.47f,5,1.45f),
+            new Profile("Barrett",1.04f,0.11f,0.51f,10,0.46f),
+            new Profile("M4",0.722f,0.11f,0.355f,7,0.34f),
+            new Profile("CheyTac",1.02f,0.104f,0.48f,7,1.53f),
+        };
+        internal static string FieldName(int id)=>id switch{
+            30=>"MAGIC WAND",31=>"BREAD BANK",32=>"PIG TIMER",19=>"KAR98",27=>"BARRETT .50",28=>"BENELLI M4",29=>"CHEYTAC",_=>fieldData[id-FirstField].asset};
+        Profile Spec=>fieldData[field-FirstField];
+        internal bool Scoped=>field is 19 or 26 or 27 or 29;
+        internal bool Manual=>field is 19 or 26 or 29;
+        internal bool Selective=>field is 18 or 20 or 21 or 22 or 23 or 24 or 25;
+        bool Long=>field>=FirstField&&field<=29&&field!=28;
+        internal ValleyThrowKit kit;
+        MeshRenderer scopeBody;
+        internal float LoadGrip=>handLoad;
+        internal float OperatingGrip=>boltReach;
+        Transform handle,fieldSpring,fieldFollower;
+        float FieldHeight=>Scoped?.08f:field is 21 or 23 or 24?.153f:field==18?.108f:.131f;
+        float FieldPitch=>Mathf.Min(.0057f,(FieldHeight-.012f)/Capacity);
+        float FeedZ(float fraction)=>Spec.well+fraction*fraction*(field is 23 or 24?.049f:field==21?.028f:.011f);
+        void BuildFieldMagazine(){
+            // Reuse the existing Blender-authored GBB follower and spring, set into the inspection channel.
+            foreach(var mesh in Resources.Load<GameObject>("Uzi/Uzi").GetComponentsInChildren<MeshFilter>()){
+                if(mesh.name=="Follower")fieldFollower=Node(mag,"Follower",mesh.sharedMesh,"Orange");
+                if(mesh.name=="Spring")fieldSpring=Node(mag,"Spring",mesh.sharedMesh,"Steel");
+            }
+            for(int i=0;i<Capacity;i++){
+                var bb=rounds[i]=Node(mag,"BB",pellet);
+                float y=(i+.5f)*FieldPitch;
+                bb.localScale=Vector3.one*(FieldPitch/.006f);
+                bb.localPosition=new Vector3(-.0147f,.03f-y,FeedZ(y/FieldHeight));
+            }
+            UpdateFieldFeed(Capacity);
+        }
+        void UpdateFieldFeed(int count){
+            if(lastCount==count)return;
+            for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(i<count);
+            float used=count*FieldPitch+.003f;
+            var head=new Vector3(-.0147f,.03f-used,FeedZ(used/FieldHeight));
+            var foot=new Vector3(-.0147f,.036f-FieldHeight,FeedZ(.96f));
+            fieldFollower.localPosition=head;
+            fieldSpring.localPosition=foot;
+            fieldSpring.localRotation=Quaternion.FromToRotation(Vector3.up,head-foot);
+            fieldSpring.localScale=new Vector3(.81f,(head-foot).magnitude/.098f,.81f);
+            lastCount=count;
+        }
+        float supportReach,boltReach,handLoad;
+        Vector3 loadPoint=>mag.TransformPoint(-.021f,field==19?.061f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
+        Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
+        Vector3 handleAnchor;
+        bool emptyStart;
+        float ChangeSeconds=>field==19?.92f:field==25?2.58f:field==27?3.26f:Manual?2.83f:field==21?2.36f:2.12f;
+        static float Window(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
+        string FieldPaint(string key)=>key switch{
+            "Optic" or "Ocular"=>"Grip",
+            "Reticle"=>"Bore",
+            "Stock" or "Pump" when field is 18 or 19 or 23=>"Walnut",
+            "Stock" or "Pump" or "Frame" when field is 25 or 26=>"Olive",
+            "Mag" when field==23=>"Olive",
+            "Handle" or "Mag"=>"Inset",
+            _=>key
+        };
+        void FieldPose(float t,float gait){
+            if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
+            float lift=Raise(t),snap=Window(1-kick/CycleTime,0,.11f,.12f,Manual?.34f:.95f);
+            float hand=Manual?Window(1-kick/CycleTime,.14f,.29f,.78f,.94f):0;
+            float ads=aim*(1-hand*.72f);
+            // In ADS the eyepiece frames the magnified view and physical reticle.
+            if(scopeBody)scopeBody.enabled=ads<.94f||viewpoint&&viewpoint.ThirdPerson;
+            var idle=new Vector3(.076f+.003f*Mathf.Sin(gait),-.16f+.003f*Mathf.Cos(gait),field==25?.336f:.265f);
+            var pose=Vector3.Lerp(idle,new Vector3(0,Scoped?-.135f:-.125f,Scoped?.296f:.272f),ads);
+            pose+=new Vector3(.033f,.069f,.025f)*lift+new Vector3(.04f,-.31f,-.12f)*(1-draw)
+                 +new Vector3(0,.006f,Scoped?-.044f:-.017f)*snap;
+            root.localPosition=pose/rigScale;
+            root.localRotation=Quaternion.Euler(-5*(1-ads)-snap*(Scoped?8:3)-18*lift-24*(1-draw),
+                -8*(1-ads)-19*lift, (field==25?-42:field==19?28:23)*lift-10*hand+snap*1.2f);
+            if(!owner.Bicycle&&draw>.95f&&owner.hands!=null){
+                var eye=owner.view.transform;
+                var offset=eye.InverseTransformDirection(owner.hands.WeaponLeft.GripReachCorrection(eye,Contact(true,false)));
+                offset.x*=1-aim;offset.y*=1-aim;
+                root.localPosition+=Vector3.ClampMagnitude(offset,.06f)/rigScale;
+            }
+        }
+        void FieldMotion(float dt,int count,float t){
+            float cycle=1-kick/CycleTime;
+            float pull=Manual?Window(cycle,.35f,.5f,.54f,.71f):Window(cycle,0,.24f,.31f,.86f);
+            float lift=Manual?Window(cycle,.24f,.35f,.7f,.82f):0;
+            bool slap=field==21&&t>0;
+            float rack=slap?Window(t,.08f,.14f,.86f,.885f):Window(t,.79f,.86f,.88f,.94f);
+            bool charge=emptyStart||Manual||field==21;
+            boltReach=Manual?Window(cycle,.13f,.25f,.82f,.98f):0;
+            float grip=charge?Window(t,.71f,.79f,.94f,1):0;
+            if(slap)grip=Window(t,.01f,.075f,.14f,.21f)+Window(t,.71f,.82f,.88f,.94f);
+            if(Manual){boltReach=Mathf.Max(boltReach,grip);lift=Mathf.Max(lift,grip);}
+            if(charge)pull=Mathf.Max(pull,rack);
+            if(count==0&&!Manual&&t<.62f&&field is not (23 or 24))pull=Mathf.Max(pull,Ease(cycle,0,.25f));
+            if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
+            slide.localPosition=Vector3.back*pull*(Manual?.095f:.059f);
+            var pivot=new Vector3(0,.069f,.014f);
+            handle.localRotation=Quaternion.Euler(0,0,lift*61);
+            handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
+            handleAnchor=Manual?new Vector3(.064f,.033f,-.011f):
+                new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==21?.21f:field is 20 or 22?-.048f:.09f);
+            trigger.localPosition=Vector3.back*(Press*.005f);
+            bool single=field==19;
+            handLoad=Window(t,slap?.155f:.015f,slap?.26f:.155f,.65f,.75f);
+            supportReach=Manual?0:grip;
+            var well=new Vector3(0,.021f,Spec.well);
+            if(single){
+                float travel=Window(t,.16f,.4f,.44f,.65f);
+                mag.localRotation=Quaternion.Euler(7*travel,0,-9*travel);
+                mag.localPosition=well-mag.localRotation*well+new Vector3(-.083f,.086f,-.024f)*travel;
+                mag.gameObject.SetActive(t>.25f&&t<.71f);
+            }else{
+                // Withdraw only after the fingers close. Change the feed at the bottom of the stroke.
+                float withdraw=Window(t,slap?.26f:.16f,.36f,.5f,.65f);
+                float stow=Window(t,.325f,.425f,.438f,.54f);
+                float tilt=field is 23 or 24?24:field==25?-19:7;
+                mag.localRotation=Quaternion.Euler(withdraw*tilt,-22*stow,-9*withdraw);
+                mag.localPosition=well-mag.localRotation*well+Vector3.down*(FieldHeight+.025f)*withdraw
+                    +new Vector3(-.108f,-.224f,-.065f)*stow;
+                UpdateFieldFeed(t>.43f?(npc?Capacity:Mathf.Min(Capacity,count+reserve)):count);
+            }
+
+            if(t>lastPhase){
+                if(lastPhase<.16f&&t>=.16f)Cue("Latch");
+                if(lastPhase<.4f&&t>=.4f)Cue("Fabric");
+                if(lastPhase<.65f&&t>=.65f)Cue("Seat");
+                if(charge&&lastPhase<.87f&&t>=.87f)Cue("Rack");
+            }
+            if(Manual&&cycle<.5f&&cycle+dt*DragAt(cycle)/CycleTime>=.5f)Cue("Rack");
+            lastPhase=t;
+            kick=Mathf.Max(0,kick-dt*(Manual?DragAt(cycle):1));
+        }
+        ValleyHandContact FieldGrip(bool support,float side){
+            float z=field==25?.22f:Mathf.Min(.245f,Spec.fore-.047f);
+            var p=support?root.TransformPoint(side*.023f,field==25?-.004f:.022f,z):
+                root.TransformPoint(side*.024f,-.009f,-.034f);
+            if(support)p=Vector3.Lerp(p,loadPoint,handLoad);
+            float grasp=support?supportReach:boltReach;
+            p=Vector3.Lerp(p,handlePoint+root.right*side*.024f,grasp);
+            if(support&&field is 23 or 24)p+=root.up*.066f*Window(lastPhase,.67f,.75f,.79f,.89f);
+            if(support&&field==21)p+=root.up*.076f*Window(lastPhase,.72f,.81f,.82f,.87f);
+            var rot=Quaternion.LookRotation(root.forward,-root.right*side);
+            return new ValleyHandContact(p,support?Quaternion.Slerp(rot,mag.rotation*Quaternion.Euler(0,0,90),handLoad):rot*Quaternion.Euler(0,-16*grasp,grasp*28),1,true);
+        }
+        Vector3[] FieldPads(bool support,float side){
+            var grip=FieldGrip(support,side).Point;
+            for(int i=0;i<5;i++){
+                bool thumb=i==4;
+                var d=thumb?new Vector3(-side*.045f,.025f,.007f):
+                    support&&field!=25?new Vector3(-side*.043f,.012f,.027f-.014f*i):
+                    new Vector3(-side*.022f,.024f-.014f*i,i==0&& !support?.063f:.033f);
+                var pad=grip+root.rotation*d;
+                if(support)pad=Vector3.Lerp(pad,grip+mag.rotation*new Vector3(thumb?.005f:.029f,thumb?.019f:.021f-.014f*i,thumb?-.025f:.029f),handLoad);
+                if(field==21&&support&&lastPhase>.7f){
+                    pads[i]=grip+root.rotation*new Vector3(.024f,-.008f,.046f-.014f*i);
+                    continue;
+                }
+                pads[i]=Vector3.Lerp(pad,handlePoint+root.rotation*new Vector3(side*(thumb?-.007f:.006f),.012f-i*.006f,thumb?-.009f:.009f),support?supportReach:boltReach);
+            }
+            return pads;
+        }
+    }
+}

@@ -131,7 +131,7 @@ namespace ValleyCamcorder
    crewAccessories=null;armor=car;patrolCollider.enabled=false;
    if(matchProp)matchProp.gameObject.SetActive(false);
    if(patrolCase)patrolCase.HideImmediately();
-   patrolEagle?.Hide();if(!car.Scout)car.StartRide(false);
+   explosives?.Hide();patrolEagle?.Hide();if(!car.Scout)car.StartRide(false);
   }
   internal void LeaveHouse(ValleyHouseArmor car){
    armor=null;patrolCollider.height=2.04f;patrolCollider.center=Vector3.up*1.02f;

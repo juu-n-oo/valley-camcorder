@@ -282,7 +282,7 @@ namespace ValleyCamcorder
         void AnimateRefill(bool request,float dt)
         {
             // Keep the support hand on the fore-end until the final extraction has finished.
-            if((patrolEagle?.Shotgun==true||patrolEagle?.M30==true)&&patrolEagle.kick>0)request=false;
+            if((patrolEagle?.Shotgun==true||patrolEagle?.Manual==true)&&patrolEagle.kick>0)request=false;
             if(!request||InExchange||Swimming||showing>0){
                 if(InExchange)refillDelay=12f;
                 else if(refillPhase>0)refillDelay=1.2f;
@@ -405,7 +405,7 @@ namespace ValleyCamcorder
                 supply.Place(this);
             }
             int cap=patrolEagle?.Capacity??4;
-            if(refillPhase>0||remaining>=cap&&(!patrolCase||patrolCase.Reserve>=4)){
+            if(refillPhase>0||remaining>=cap&&(explosives==null||explosives.stock>=(squadSlot%6==2?1:3))&&(!patrolCase||patrolCase.Reserve>=4)){
                 stockTime=0;usingBag=null;return false;
             }
             var bag=supply.Find(Position);
@@ -424,7 +424,7 @@ namespace ValleyCamcorder
                 int previous=remaining,reserve=patrolCase?patrolCase.Reserve:0;
                 remaining=Mathf.Max(remaining,cap);
                 if(patrolCase)patrolCase.Replenish();
-                if(remaining>previous||patrolCase&&patrolCase.Reserve>reserve)supply.Credit(bag,this);
+                if((explosives?.Supply()??false)||remaining>previous||patrolCase&&patrolCase.Reserve>reserve)supply.Credit(bag,this);
                 stockTime%=ValleyResupply.Duration;
             }
             return false;
@@ -732,6 +732,7 @@ namespace ValleyCamcorder
         void Fall(Vector3 point,Vector3 impulse)
         {
             if(Health<=0)FieldTrace.Note(this,"down");
+            explosives?.Hide();
             patrolEagle?.Hide();
             if(patrolCase)patrolCase.HideImmediately();
             if(matchProp)matchProp.gameObject.SetActive(false);

@@ -1092,6 +1092,118 @@ namespace ValleyCamcorder
             Application.Quit(ok?0:1);
         }
 
+        IEnumerator ReviewFieldArms(string folder){
+            player.valleyPopulation=0;player.enabled=false;
+            player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            var gear=player.Equipment;
+            bool pass=true;
+            for(int id=6;id<=29;id++){
+                if(id==16||id==17)continue;
+                FieldUniform.Wear((FieldRole)(id%3),player);
+                player.gadgets[1]=id;
+                gear.Select(id);
+                var gun=gear.eagle;gun.Reset();
+                int before=gun.shots,stock=gun.reserve;
+                float center=0,mainGap=0,loadGap=0;
+                var avatar=player.GetComponent<ValleyNajin>();
+                float reach=0;
+                bool fired=false;
+                for(int i=0;i<213;i++){
+                    player.ReviewEndurance();
+                    player.Step(.03f,new ValleyPlayer.Controls{slot=i==0?id:0,aim=i==15||i==32,trigger=i==30,reload=i==90});
+                    if(i>15){
+                        var hands=player.hands;
+                        mainGap=Mathf.Max(mainGap,Vector3.Distance(hands.WeaponRight.PalmContact,gun.Contact(false,false).Point));
+                        if(gun.reload>=.15f&&gun.reload<=.7f)
+                            loadGap=Mathf.Max(loadGap,Vector3.Distance(hands.WeaponLeft.PalmContact,gun.Contact(true,false).Point));
+                    }
+                    if(i==26&&id>=18){
+                        var target=view.WorldToViewportPoint(gun.root.TransformPoint(0,gun.Scoped?.135f:.125f,.18f));
+                        center=Vector2.Distance((Vector2)target,Vector2.one*.5f);
+                    }
+                    if(i==33)fired=gun.ammo==gun.Capacity-1;
+                    if(i==13||i==26||i==46||i==111||((id==6||id==21||id==25)&&i>95&&i<154&&i%6==0)||i%27==0){
+                        yield return new WaitForEndOfFrame();
+                        if(i>5&&avatar)reach=Mathf.Max(reach,Mathf.Max(avatar.ReviewReach(true),avatar.ReviewReach(false)));
+                        if(i==13||i==26||i==46||i==111||((id==6||id==21||id==25)&&i>95&&i<154&&i%6==0))SaveIndexFrame(folder,$"Gun{id:D2}_{i:D3}",null);
+                    }
+                }
+                bool valid=gear.Selected==id&&gun.shots==before+1&&fired&&gun.ammo==gun.Capacity&&gun.reload==0&&gun.reserve<stock&&center<.015f&&mainGap<.003f&&loadGap<.003f;
+                Debug.Log($"ARMS id={id} ok={valid} fired={fired} shots={gun.shots-before} ammo={gun.ammo}/{gun.Capacity} reserve={stock}->{gun.reserve} center={center:F4} role={FieldUniform.Role} reach={reach:F3} main={mainGap:F4} load={loadGap:F4}");
+                pass&=valid;
+            }
+            var playlist=new System.Collections.Generic.HashSet<AudioClip>();
+            AudioClip previousBlast=null;
+            int repeats=0;
+            for(int j=0;j<1900;j++){
+                var clip=player.sound.NextBlast();
+                if(!clip||previousBlast==clip||clip.length<=0)repeats++;
+                playlist.Add(clip);previousBlast=clip;
+            }
+            Debug.Log($"BLAST variants={playlist.Count} invalidOrRepeated={repeats}");
+            pass&=playlist.Count>=19&&repeats==0;
+            var weatherCounts=new int[4];
+            for(int j=0;j<3000;j++)weatherCounts[(int)ValleyWeather.RollBattleSky()]++;
+            pass&=weatherCounts[0]>0&&weatherCounts[1]>0&&weatherCounts[2]>0&&weatherCounts[3]==0;
+            Debug.Log("SKY fair/fog/honey/storm "+string.Join("/",weatherCounts));
+            foreach(int id in new[]{5,30,31,32}){
+                player.gadgets[1]=id;
+                gear.Select(id);
+                for(int i=0;i<222;i++){
+                    player.ReviewEndurance();
+                    if(id==32&&i==34)player.Warp(player.transform.position,player.transform.eulerAngles.y,62);
+                    bool trigger=id==5?i==73:id==30?i==32:id==31&&(i==24||i==62||i==100||i==138);
+                    player.Step(.03f,new ValleyPlayer.Controls{slot=i==0?id:0,trigger=trigger,triggerHeld=id==30&&i>=32&&i<59,aim=id==31&&i==212,reload=id==5&&i==94});
+                    if(id==32&&i==42&&Physics.Raycast(view.transform.position,view.transform.forward,out var floor,4,player.interactionMask,QueryTriggerInteraction.Ignore))gear.eagle.kit.Place(floor);
+                    if(id==32&&i==81){gear.eagle.kit.seconds=173;gear.eagle.kit.Confirm();}
+                    if(i==27||i==48||i==66||i==100||i==141||i==172||i==215||i==149||i==157){
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,$"Prop{id}_{i}",null);
+                    }
+                }
+                if(id==5){
+                    Debug.Log($"LAUNCHER selected={gear.Selected} loaded={gear.Ammo} reserve={gear.Reserve}");
+                    pass&=gear.Selected==5&&gear.Ammo==1&&gear.Reserve<4;
+                    continue;
+                }
+                var kit=gear.eagle.kit;
+                bool good=gear.Selected==id&&gear.Ammo==(id==30?2:0);
+                if(id==31){
+                    good&=!kit.Supply()&&kit.Active==3;
+                    if(kit.Active==3){
+                        var a=kit.Charge(0);var b=kit.Charge(1);var c=kit.Charge(2);
+                        good&=a.TimeLeft<b.TimeLeft&&b.TimeLeft<c.TimeLeft&&!c.Waiting;
+                    }
+                }
+                if(id==32)good&=kit.Active==1&&kit.Supply()&&!kit.Supply();
+                Debug.Log($"PROP id={id} ok={good} stock={gear.Ammo} live={kit.Active}");
+                pass&=good;
+                kit.Clear();
+            }
+            // Exercise the actual pane colliders, away from terrain and ambient traffic.
+            var preset=new HouseKit();preset.ScoutSet(4);
+            var scout=ValleyHouseArmor.Spawn(player,player.transform.position+Vector3.up*60,Vector3.forward,preset,null,true);
+            foreach(var c in scout.GetComponentsInChildren<BoxCollider>())c.enabled=true;
+            var seat=scout.places[0];
+            foreach(bool open in new[]{false,true}){
+                seat.pane.localPosition=Vector3.down*(open?.628f:0);
+                Physics.SyncTransforms();
+                foreach(bool bank in new[]{false,true}){
+                    var t=new GameObject("Review prop").transform;
+                    t.position=scout.transform.TransformPoint(-1.5f,1.48f,seat.Z+.098f);
+                    var shot=new GameObject("Review throw").AddComponent<ValleyThrown>();
+                    shot.Init(player,null,t,bank,new System.Collections.Generic.List<ValleyThrown>());
+                    shot.Release(t,scout.transform.right*16);
+                    shot.Advance(.054f);
+                    pass&=shot.Inside==open;
+                    Debug.Log($"WINDOW bank={bank} open={open} inside={shot.Inside}");
+                    Destroy(t.gameObject);Destroy(shot.gameObject);
+                }
+            }
+            Destroy(scout.gameObject);
+            Debug.Log($"ARMS pass={pass}");
+            Application.Quit(pass?0:1);
+        }
         IEnumerator ReviewEagle(string folder)
         {
             // The review dispatches its own scout. Keep ambient patrols out of the line of fire.
@@ -1222,7 +1334,7 @@ namespace ValleyCamcorder
                     if(MacReview&&i==44)feed&=eagle.SlideTravel>.01f;
                     if(M9Review&&i==45)feed&=eagle.SlideTravel>.01f;
                     if(i==62)feed&=gear.Aim<.01f;
-                    if(i==109)feed&=gear.Ammo==capacity-2&&(RevolverReview?eagle.VisibleCases==6&&eagle.VisibleBalls==4:eagle.spare.gameObject.activeSelf);
+                    if(i==109)feed&=gear.Ammo==capacity-2&&(RevolverReview?eagle.VisibleCases==6&&eagle.VisibleBalls==4:eagle.mag.gameObject.activeSelf);
                     if(RevolverReview&&i==152)feed&=eagle.IncomingCases==6;
                     if(i>=74&&i<=152)feed&=eagle.SlideTravel<.001f;
                     if(i is 20 or 40 or 45 or 91 or 97 or 106 or 109 or 116 or 121 or 132 or 145 or 169||RevolverReview&&(i is 112 or 113 or 114 or 115 or 119 or 135 or 149 or 160))
@@ -1238,7 +1350,7 @@ namespace ValleyCamcorder
                     yield return new WaitForEndOfFrame();
                     if(i==(RevolverReview?54:24))ok&=gear.Ammo==0&&(RevolverReview?eagle.VisibleCases==6&&eagle.VisibleBalls==0:eagle.SlideTravel>.034f);
                     if(i==44||i==90||RevolverReview&&(i is 54 or 59 or 86))SaveIndexFrame(folder,"Empty"+i,null);
-                    if(!RevolverReview)ok&=!eagle.spare.gameObject.activeSelf;
+                    if(!RevolverReview)ok&=eagle.mag.localPosition.y>-.02f;
                 }
                 ok&=gear.Ammo==capacity&&gear.Reserve==capacity*2-2&&eagle.SlideTravel<.001f;
                 Debug.Log($"EAGLE empty pass={ok} ammo={gear.Ammo} reserve={gear.Reserve}");
@@ -1294,7 +1406,7 @@ namespace ValleyCamcorder
                                 if(part.name=="BB"&&part.gameObject.activeInHierarchy)n++;
                             return n;
                         }
-                        ok&=CountBalls(eagle.mag)==capacity-5&&CountBalls(eagle.spare)==capacity;
+                        ok&=CountBalls(eagle.mag)==(eagle.reload>.455f?capacity:capacity-5)&&eagle.mag.localPosition.y<-.02f;
                         yield return new WaitForEndOfFrame();
                         SaveIndexFrame(folder,"Exchange",null);
                     }
@@ -1522,7 +1634,7 @@ namespace ValleyCamcorder
                     player.gadgets[3]=ValleyResupply.Slot;category=7;slot=3;
                     yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"SupplySetup",null);
                 }
-                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0)category=SpasReview?3:UziReview?2:1;
+                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0)category=SpasReview?5:UziReview?2:1;
                 for(int n=0;n<4;n++)yield return null;
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,p.ToString(),null);
@@ -1746,7 +1858,9 @@ namespace ValleyCamcorder
             }
             bool routeReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--route-review")>=0;
             bool windowReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--window-review")>=0;
-            bool eagleReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0;
+            bool armsReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--arms-review")>=0;
+            if(armsReview)player.valleyPopulation=0;
+            bool eagleReview=armsReview||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0;
             if(routeReview||windowReview||eagleReview)map.Choose(hq,false);
             bool scoutReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--scout-review")>=0;
             bool houseReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--house-review")>=0;
@@ -2076,6 +2190,7 @@ namespace ValleyCamcorder
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--breach-review")>=0){yield return ReviewBreach(folder);yield break;}
             if(scoutReview){yield return ReviewScout(folder);yield break;}
             if(houseReview){yield return ReviewHouse(folder);yield break;}
+            if(armsReview){yield return ReviewFieldArms(folder);yield break;}
             if(eagleReview){yield return ReviewEagle(folder);yield break;}
             if(windowReview){yield return ReviewWindow(folder);yield break;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fire-review")>=0){
