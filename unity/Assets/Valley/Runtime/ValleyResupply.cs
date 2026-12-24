@@ -4,6 +4,7 @@ namespace ValleyCamcorder
 {
     public sealed class ValleyResupply
     {
+        internal static readonly bool BagsEnabled=false;
         const float Duration=2.4f, Radius=1.6f;
         readonly ValleyAudio sound;
         readonly ValleyEquipment gear;
@@ -20,12 +21,14 @@ namespace ValleyCamcorder
             gate=System.Array.Find(map.landmarks,s=>s.id=="gate");
             this.sound=sound;
             this.gear=gear;
+            if(!BagsEnabled)return;
             var supply=System.Array.Find(map.objects,item=>item.kind=="supply");
             bag=new Vector3(supply.matrix[12],supply.matrix[13],-supply.matrix[14]);
         }
 
         internal readonly System.Collections.Generic.List<Vector3> caches=new();
         internal void Distribute(ValleyPlayer.FieldRoute layout,Transform world){
+            if(!BagsEnabled)return;
             var source=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
             if(!source){Debug.LogError("FIELD missing bag");return;}
             int grounded=0;
@@ -80,6 +83,7 @@ namespace ValleyCamcorder
         }
         public bool Near(Vector3 at,bool inRange)
         {
+            if(!BagsEnabled)return false;
             foreach(var pos in caches){
                 var d=pos-at;
                 if(Mathf.Abs(d.y)<.65f&&d.x*d.x+d.z*d.z<=Radius*Radius&&
@@ -91,7 +95,7 @@ namespace ValleyCamcorder
 
         public void Advance(float dt,bool valid,bool freshPress,bool held,bool inRange)
         {
-            if(!valid || !held) Cancel();
+            if(!BagsEnabled || !valid || !held) Cancel();
             else if(freshPress && !active && !gear.Busy)
             {
                 active=true;

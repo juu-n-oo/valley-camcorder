@@ -637,6 +637,13 @@ namespace ValleyCamcorder
             patrolVelocity=Vector3.ClampMagnitude(launch,12);
             Fall(body.position+Vector3.up,launch);
         }
+        internal void BilliardHit(Vector3 point,Vector3 direction){
+            if(!patrol||Health<=0||armor)return;
+            healthExact=0;
+            ReleaseBike();
+            patrolVelocity=direction*9+Vector3.up*2;
+            if(!Fallen)Fall(point,patrolVelocity);
+        }
         internal void BlastHit(Vector3 from,float radius,float damage,float force){
             if(armor&&armor.Hull>0)return;
             if(!patrol||Health<=0)return;

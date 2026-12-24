@@ -61,14 +61,27 @@ namespace ValleyCamcorder
    if(Floor(point,out var bed))point.y=Mathf.Max(bed.y,surface-1.08f);
    return point;
   }
+  internal bool CanReachDoor(ValleyPlayer player){
+   var delta=player.transform.position-Entry;
+   if(delta.sqrMagnitude>1.75f*1.75f||Mathf.Abs(delta.y)>.56f||Vector3.Dot(delta,transform.right)>.25f)return false;
+   var start=Entry+transform.right*.37f+Vector3.up*.82f;
+   var path=player.transform.position+Vector3.up*.82f-start;
+   int n=Physics.SphereCastNonAlloc(start,.19f,path.normalized,samples,path.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+   for(int j=0;j<n;j++)if(!Self(samples[j].collider)&&!samples[j].transform.IsChildOf(player.transform))return false;
+   return true;
+  }
   internal bool ExitClear(ValleyPlayer boarding=null){
    if(Flooded){Outside=SwimExit(Entry);return true;}
    return DoorLanding(Entry,-1,boarding?boarding.transform:null,out Outside);
   }
   bool DoorLanding(Vector3 entry,int side,Transform actor,out Vector3 landing){
    landing=entry;
-   for(int i=0;i<9;i++){
-    var step=entry+transform.right*(side*(i/3)*.35f)+transform.forward*((i%3==0?0:i%3==1?1:-1)*.53f);
+   // Search farther along the vehicle if a tree blocks the first landing.
+   // Each additional candidate still needs a clear path from the doorway.
+   for(int i=0;i<20;i++){
+    int lane=i%5;
+    float offset=((lane+1)/2)*(lane%2==1?.53f:-.53f);
+    var step=entry+transform.right*(side*(i/5)*.35f)+transform.forward*offset;
     if(!Floor(step,out var p)||Mathf.Abs(p.y-entry.y)>.48f||owner.world.Map.RiverAbove(p+Vector3.up*.5f))continue;
     bool blocked=false;
     int count=Physics.OverlapCapsuleNonAlloc(p+Vector3.up*.31f,p+Vector3.up*1.34f,.29f,solids,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -123,6 +136,11 @@ namespace ValleyCamcorder
    Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:Scout?11:7));
    Steer=Mathf.MoveTowards(Steer,steer,dt*5);
    var q=transform.rotation*Quaternion.Euler(0,max>0?Steer*dt*(tracks?68:Mathf.Clamp(Speed*33,-73,73)):0,0);
+   // Decaying pitch impulse around the axles, settled by the terrain suspension.
+   if(kickTime>0){
+    kickTime=Mathf.Max(0,kickTime-dt);
+    q*=Quaternion.Euler(-kickTime*dt*105,0,0);
+   }
    var at=transform.position+q*Vector3.forward*(Speed*dt);
    float step=tracks?.69f:.235f;
    bool autoDriver=Scout?places[0].actor!=null:npc!=null;
@@ -265,7 +283,7 @@ namespace ValleyCamcorder
    var p=transform.position;bool found=driver.Acquire(p);var enemy=driver.EnemyCentre;
    var delta=enemy-p;float range=delta.magnitude;
    var rival=driver.opponent?driver.opponent.armor:owner.Car;
-   var lead=rival&&primary!=2?rival.transform.forward*rival.Speed*Mathf.Min(.85f,range/(primary==1?36:83)):Vector3.zero;
+   var lead=rival&&primary!=2?rival.transform.forward*rival.Speed*Mathf.Min(.85f,range/(primary==1?36:110)):Vector3.zero;
    var direction=transform.InverseTransformDirection(enemy+lead-mount.position);
    bool sight=found&&range<103&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*(1.52f*SizeFactor),enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&(hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||driver.opponent.armor&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==driver.opponent.armor)||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
    if(Hull<=45&&order==Order.Assault&&Time.time>=nextDecision){
@@ -299,7 +317,7 @@ namespace ValleyCamcorder
    if(backing)turn=Mathf.Sign(turn)*(180-Mathf.Abs(turn));
    float gas=flat.magnitude<(sight&&!retreat&&Mathf.Abs(turn)<25?9:2)||order==Order.Hold||order==Order.Escape?0:reverse||backing?-1:Mathf.Abs(turn)>48?.39f:.86f;
    if(rival&&sight&&order==Order.Assault&&!reverse&&Mathf.Abs(turn)<24){
-    float stand=primary==1?24:primary==2?10:16;
+    float stand=primary==1?24:primary==2?8:21;
     if(range<stand*.62f)gas=-.68f;
     else if(range<stand&&Time.time>=reload[0])gas=0;
    }

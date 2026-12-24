@@ -138,8 +138,13 @@ namespace ValleyCamcorder
    if(!Scout){
    mount=Node(transform,"Primary",new(.389f,1.247f,.655f));
    if(primary==1){
-    Part("Rack",default,mount);
-    for(int i=0;i<4;i++)rounds.Add(Part("Rocket",new((i-1.5f)*.156f,0,0),mount));
+    // Store rounds in firing order, upper rack first.
+    for(int row=1;row>=0;row--){
+     float height=row*.19f;
+     Part("Rack",new(0,height,0),mount);
+     for(int column=0;column<4;column++)
+      rounds.Add(Part("Rocket",new((column-1.5f)*.156f,height,0),mount));
+    }
    }else if(primary==2){
     Part("Flame",default,mount);Part("Bell",new(0,0,1.132f),mount).localRotation=Quaternion.Euler(90,0,0);
    }else Part("Cannon",default,mount);

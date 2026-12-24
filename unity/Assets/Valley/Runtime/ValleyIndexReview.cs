@@ -447,7 +447,10 @@ namespace ValleyCamcorder
             var avatar=player.GetComponent<ValleyYunmi>();avatar.ThirdPerson=false;
             car.Toggle();player.rideControls=new ValleyPlayer.Controls{move=new Vector2(.52f,0)};
             yield return new WaitForSeconds(.45f);yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Inside",null);
-            bool ok=car.Ready;
+            int bags=0;
+            foreach(var f in FindObjectsByType<ValleyFixture>())if(f.kind=="supply")bags++;
+            Debug.Log($"SUPPLY active={bags} caches={player.Resupply.caches.Count}");
+            bool ok=car.Ready&&bags==0&&player.Resupply.caches.Count==0;
             avatar.ThirdPerson=true;
             player.rideControls=default;
             yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"ChaseHouse",null);
@@ -464,10 +467,55 @@ namespace ValleyCamcorder
                 car.ReviewAngle=false;
                 SaveIndexFrame(folder,"House"+i,null);
                 if(i==1){
-                    for(int n=0;n<4;n++){car.Weapons(true,false);yield return new WaitForSeconds(.34f);}
-                    ok&=car.used[0]==4&&car.reload[0]>Time.time;
+                    int Loaded(){
+                        int visible=0;
+                        foreach(Transform t in car.Active)if(t.name=="Rocket"&&t.gameObject.activeSelf)visible++;
+                        return visible;
+                    }
+                    bool rack=car.Capacity==8&&Loaded()==8;
+                    for(int n=1;n<=8;n++){
+                        car.Weapons(true,false);
+                        rack&=Loaded()==8-n&&car.used[0]==n&&(car.reload[0]>Time.time)==(n==8);
+                        yield return new WaitForSeconds(.34f);
+                    }
+                    car.Weapons(true,false);
+                    rack&=car.used[0]==8;
+                    yield return new WaitForSeconds(6);
+                    car.Weapons(false,false);
+                    rack&=Loaded()==8&&car.used[0]==0&&car.reload[0]==0;
+                    Debug.Log($"RACK 8 reload={rack}");
+                    ok&=rack;
                 }
+                if(i==3)Time.captureDeltaTime=.045f;
                 if(i==2||i==3){car.Weapons(true,true);ok&=car.used[0]>0;}
+                if(i==3){
+                    var before=car.transform.position;
+                    var axis=car.transform.forward;
+                    bool kicked=car.Speed<0;
+                    car.ReviewAngle=true;
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"HunterFlash",null);
+                    Time.captureDeltaTime=0;
+                    car.ReviewAngle=false;
+                    for(int tick=0;tick<18;tick++)car.Drive(.02f,0,0,false,false,false,false,false);
+                    float travel=Vector3.Dot(before-car.transform.position,axis);
+                    car.HullHit(ValleyHouseArmor.HeatDamage,false,null);
+                    float heat=100-car.Hull;
+                    car.HullHit(ValleyHouseArmor.SalvoDamage,false,null);
+                    float salvo=100-heat-car.Hull;
+                    car.HullHit(ValleyHouseArmor.PiercingDamage,false,null,true);
+                    float ap=100-heat-salvo-car.Hull;
+                    Debug.Log($"HUNTER impulse={kicked} travel={travel:F3} heat={heat:F2} salvo={salvo:F2} ap={ap:F2}");
+                    ok&=kicked&&heat>0&&heat<salvo&&salvo<ap;
+                    var dummy=player.Facilities.CreateAnimationDemo();
+                    var mark=car.transform.position+car.transform.right*4;
+                    dummy.BeginPatrol(mark,true,player.transform,1);
+                    dummy.enabled=false;
+                    dummy.BilliardHit(mark+Vector3.up,axis);
+                    Debug.Log($"HUNTER direct hp={dummy.Health}");
+                    ok&=dummy.Health==0;
+                    Destroy(dummy.gameObject);
+                }
             }
             car.ReviewDrive=false;
             var start=car.transform.position;
@@ -673,7 +721,7 @@ namespace ValleyCamcorder
             var gear=player.Equipment;
             gear.Select(id);
             var eagle=gear.eagle;
-            int capacity=DrillReview?3:PumpReview?6:LeverReview?5:SpasReview?8:UziReview?25:MacReview?30:M9Review?15:RevolverReview?6:GlockReview?20:27;
+            int capacity=DrillReview?3:PumpReview?6:LeverReview?5:SpasReview?8:UziReview?25:MacReview?30:M9Review?15:RevolverReview?6:GlockReview?20:7;
             bool ok=true;
             if(DrillReview){
                 void Toggle(){
@@ -843,6 +891,15 @@ namespace ValleyCamcorder
             Destroy(photo);Destroy(profile.gameObject);Destroy(prop.gameObject);
             gear.Select(2);ok&=gear.Selected==2;
             gear.Select(id);gear.ResetAmmunition();ok&=gear.Reserve==capacity*3;
+            if(id==6){
+                int before=eagle.shots;
+                for(int i=0;i<160;i++)player.Step(.02f,new ValleyPlayer.Controls{trigger=i>=24&&(i-24)%17==0});
+                bool seven=gear.Ammo==0&&eagle.shots-before==7;
+                for(int i=0;i<135;i++)player.Step(.02f,new ValleyPlayer.Controls{reload=i==2});
+                seven&=gear.Ammo==7;
+                Debug.Log($"DEAGLE fired={eagle.shots-before} refill={gear.Ammo} pass={seven}");
+                ok&=seven;
+            }
             if(M9Review||MacReview){
                 for(int i=0;i<180;i++){
                     player.Step(.02f,new ValleyPlayer.Controls{
@@ -881,14 +938,14 @@ namespace ValleyCamcorder
                 }
                 for(int i=0;i<30;i++)player.Step(.02f,new ValleyPlayer.Controls{trigger=i==10,triggerHeld=i>=10});
                 ok&=gear.Ammo==burst-1;
-                gear.Select(6);ok&=gear.Ammo==27;
+                gear.Select(6);ok&=gear.Ammo==7;
                 gear.Select(id);ok&=gear.Ammo==burst-1;
                 Debug.Log($"EAGLE id={id} auto={capacity-burst} semi={burst-gear.Ammo} pass={ok}");
             }
             gear.StowImmediately();
             // Mode checks above advance input in one frame. Let FixedUpdate carry
             // those projectiles past the scout spawn point before dispatch.
-            if(GlockReview||MacReview)yield return new WaitForSeconds(.4f);
+            if(GlockReview||MacReview||id==6)yield return new WaitForSeconds(.5f);
             var scout=player.Facilities.CreateAnimationDemo();
             var start=player.transform.position+player.transform.forward*5;
             scout.BeginPatrol(start,true,player.transform,1);

@@ -8,7 +8,7 @@ namespace ValleyCamcorder
     {
         internal readonly bool Glock,M9,Mac,Uzi;
         bool Pdw=>Mac||Uzi;
-        internal int Capacity=>M30?3:M1897?6:M1887?5:Shotgun?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:27;
+        internal int Capacity=>M30?3:M1897?6:M1887?5:Shotgun?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:7;
         internal bool Automatic {get;private set;}
         float CycleTime=>M30?.39f:M1897?1.48f:M1887?.56f:Shotgun?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
         readonly Transform selector;

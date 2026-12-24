@@ -85,11 +85,12 @@ namespace ValleyCamcorder
                     &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider))d+=115*115;
                 return d;
             }
-            float nearest=playerEnemy?Rank(guide.GameCentre):float.PositiveInfinity;
+            float armorWeight=!armor?1:armor.Scout?.65f:armor.MainIndex==0?.22f:armor.MainIndex==1?2.4f:5;
+            float nearest=playerEnemy?Rank(guide.Car?guide.Car.HullTarget:guide.GameCentre)*(guide.Car?armorWeight:1):float.PositiveInfinity;
             foreach(var unit in guide.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0||unit.Rabbit==Rabbit)continue;
                 float d=Rank(unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.96f);
-                if(armor&&unit.armor&&d<90*90)d*=armor.Scout||armor.MainIndex==1?.32f:1.8f;
+                if(armor&&unit.armor&&d<90*90)d*=armorWeight;
                 if(d<nearest){nearest=d;opponent=unit;}
             }
             if(prior!=opponent){memory=0;observedVelocity=Vector3.zero;tankTarget=null;}

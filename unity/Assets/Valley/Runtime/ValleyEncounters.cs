@@ -333,7 +333,8 @@ namespace ValleyCamcorder
                     var kit=HouseKit.Patrol();
                     if(scouts==0&&cars>=1)kit.ScoutSet(Random.Range(2,8));
                     else{
-                        int main=hostileCars>0?1:0;
+                        // Break ties with a hunter against armour or a salvo against infantry.
+                        int main=hostileCars>0?0:1;
                         foreach(int option in new[]{0,2,1})if(battery[option]<battery[main])main=option;
                         kit.main=main;
                         kit.tracks=cars%2==0&&pressure<4;

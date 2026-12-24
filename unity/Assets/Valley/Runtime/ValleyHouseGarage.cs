@@ -37,6 +37,10 @@ namespace ValleyCamcorder
    EquipmentOptions(kit,ref channel);
    GUILayout.EndScrollView();GUILayout.EndArea();
   }
+  internal const string HunterName="차량 사냥 장갑차",FlameName="화염방사 장갑차";
+  internal const string RocketArmorName="몰살 장갑차";
+  static Font armorFont;
+  internal static Font ArmorFont=>armorFont?armorFont:armorFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,16);
   internal static void EquipmentOptions(HouseKit kit,ref int channel){
    GUILayout.Label("MATCHING SET");
    GUILayout.BeginHorizontal();
@@ -47,7 +51,8 @@ namespace ValleyCamcorder
    int Row(string name,int value,int count){
     GUILayout.BeginHorizontal();
     if(GUILayout.Button("<",GUILayout.Width(33)))value=(value+count-1)%count;
-    GUILayout.Label(name,GUILayout.ExpandWidth(true));
+    if(name==RocketArmorName||name==HunterName||name==FlameName)GUILayout.Label(name==RocketArmorName?name+"  /  8":name,new GUIStyle(GUI.skin.label){font=ArmorFont},GUILayout.ExpandWidth(true));
+    else GUILayout.Label(name,GUILayout.ExpandWidth(true));
     if(GUILayout.Button(">",GUILayout.Width(33)))value=(value+1)%count;
     GUILayout.EndHorizontal();return value;
    }
@@ -60,7 +65,7 @@ namespace ValleyCamcorder
    kit.cabin=1+Row(new[]{"","COTTAGE","SUN","CASTLE","MUSHROOM","ORBIT"}[kit.cabin],kit.cabin-1,5);
    kit.wheel=1+Row("WHEELS   0"+kit.wheel,kit.wheel-1,5);
    if(GUILayout.Button(kit.tracks?"TRACKS":"TIRES"))kit.tracks=!kit.tracks;
-   kit.main=Row(new[]{"BILLIARD","ROCKET","FLAME"}[kit.main],kit.main,3);
+   kit.main=Row(new[]{HunterName,RocketArmorName,FlameName}[kit.main],kit.main,3);
    }
    kit.horn=1+Row("HORN   /   0"+kit.horn,kit.horn-1,5);
    var palette=kit.scout==0?channels:kit.scout==3?new[]{"Body","Front","Rear","Roof","Rim","Tire"}:new[]{"Body","Roof","Rim","Tire"};
@@ -101,7 +106,7 @@ namespace ValleyCamcorder
     foreach(var car in FindObjectsByType<ValleyHouseArmor>())
      if(car.Flooded)continue;
      else if(car.Scout){if(car.JoinPlayer()){input.interact=false;break;}}
-     else if(!car.Human&&!car.Occupied&&Vector3.Distance(transform.position,car.Entry)<.85f&&car.ExitClear(this)){
+     else if(!car.Human&&!car.Occupied&&car.CanReachDoor(this)){
       BoardHouse(car);car.Outside=transform.position;input.interact=false;break;
      }
    }
@@ -210,12 +215,14 @@ namespace ValleyCamcorder
    }
    GUI.color=Color.white;
    GUI.Label(new Rect(w/2-5,h/2-11,20,22),"+");
-   var mode=slot==1?"MG":slot==2?"SMOKE":primary==0?"CANNON":primary==1?"ROCKET":"FLAME";
+   var mode=slot==1?"MG":slot==2?"SMOKE":primary==0?ValleyStrategicView.HunterName:primary==1?ValleyStrategicView.RocketArmorName:ValleyStrategicView.FlameName;
    var state=Repairing?"REPAIR":Hull<=25?"DISABLED":tracks?"TRACK":"EV";
    var ammo=reload[slot]>Time.time?$"{reload[slot]-Time.time:F1}s":$"{Capacity-used[slot]} / {Capacity}";
    var hud=new Rect(w*.5f-203,h-76,406,55);
    GUI.color=new Color(.023f,.05f,.16f,.9f);GUI.DrawTexture(hud,Texture2D.whiteTexture);GUI.color=Color.white;
-   GUI.Box(hud,$"{state}    {Hull:F0}%     {Speed*3.6f:F0} km/h      {mode}   {ammo}\nE  EXIT     C / V  VIEW     X  REPAIR     L  LIGHTS     H  HORN");
+   var style=GUI.skin.box;
+   if(slot==0)style=new GUIStyle(style){font=ValleyStrategicView.ArmorFont,fontSize=13};
+   GUI.Box(hud,$"{state}    {Hull:F0}%     {Speed*3.6f:F0} km/h      {mode}   {ammo}\nE  EXIT     C / V  VIEW     X  REPAIR     L  LIGHTS     H  HORN",style);
    GUI.color=old;
   }
  }
