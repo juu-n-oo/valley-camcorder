@@ -1571,6 +1571,59 @@ namespace ValleyCamcorder
             yield return null;
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Overview",null);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--phone-review")>=0){
+                player.valleyPopulation=0;player.rideTest=true;
+                map.Choose(hq,false);
+                player.Equipment.Select(player.gadgets[0]);
+                bool phoneOk=map.Deploy();
+                var rngPhone=new System.Random(1103);
+                int daysPhone=0,datesPhone=0;
+                for(int samplePhone=0;samplePhone<4096;samplePhone++){
+                    bool morningPhone=samplePhone%2==0;
+                    var stampPhone=ValleyRoundClock.Pick(morningPhone,rngPhone);
+                    phoneOk&=stampPhone.Year==2004&&(int)stampPhone.DayOfWeek==(stampPhone.Day+3)%7&&stampPhone.Month==7&&
+                        (morningPhone?stampPhone.Hour>=6&&stampPhone.Hour<=10:stampPhone.Hour>=12&&stampPhone.Hour<=17);
+                    datesPhone|=1<<(stampPhone.Day-1);
+                    daysPhone|=1<<(int)stampPhone.DayOfWeek;
+                }
+                var screenPhone=new PhoneDisplay();
+                var smsPhone=new Texture2D(176,220);var outerPhone=new Texture2D(148,102);
+                var bodiesPhone=PhoneDisplay.Messages();
+                phoneOk&=datesPhone==int.MaxValue&&ValleyRoundClock.Start.Year==2004&&daysPhone==127&&bodiesPhone.Length==10;
+                int pagesPhone=0;
+                foreach(var bodyPhone in bodiesPhone){
+                    screenPhone.Wrap(bodyPhone);
+                    for(int idxPhone=0;idxPhone<screenPhone.Pages;idxPhone++){
+                        screenPhone.Read(smsPhone,idxPhone,ValleyRoundClock.Now.AddMinutes(-15));
+                        pagesPhone++;
+                    }
+                }
+                for(int dayPhone=1;dayPhone<=31;dayPhone++)
+                    screenPhone.Clock(outerPhone,new System.DateTime(2004,7,dayPhone,dayPhone%24,59,0));
+                Destroy(smsPhone);Destroy(outerPhone);
+                Debug.Log($"PHONE calendar={daysPhone} pages={pagesPhone} checks={phoneOk}");
+                float phoneUntil=Time.realtimeSinceStartup+50;
+                var phoneFrames=new System.Collections.Generic.Dictionary<string,int>();
+                int phoneAmmo=-1;
+                while(phoneOk&&Time.realtimeSinceStartup<phoneUntil){
+                    yield return new WaitForEndOfFrame();
+                    if(map.Active)continue;
+                    if(!player.PhoneActive)break;
+                    if(phoneAmmo<0)phoneAmmo=player.Equipment.Ammo;
+                    string phonePhase=player.PhoneStage;
+                    phoneFrames.TryGetValue(phonePhase,out int phoneCount);
+                    phoneFrames[phonePhase]=phoneCount+1;
+                    if(phoneCount==0||phoneCount==4||phoneCount==9||phoneCount==16)SaveIndexFrame(folder,"Phone"+phonePhase+phoneCount,null);
+                }
+                phoneOk&=phoneFrames.ContainsKey("Clock")&&phoneFrames.ContainsKey("Read")&&!player.PhoneActive&&phoneAmmo==player.Equipment.Ammo;
+                player.BeginPhone(false);phoneOk&=!player.PhoneActive;
+                yield return new WaitForSeconds(1.6f);yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"PhoneReady",null);
+                Debug.Log($"PHONE finalSlot={player.Equipment.Selected} finalAmmo={player.Equipment.Ammo} date={ValleyRoundClock.Now:yyyy-MM-dd}");
+                phoneOk&=player.Equipment.Selected==player.gadgets[0]&&player.Equipment.Draw>.95f;
+                Debug.Log($"PHONE pass={phoneOk} phoneAmmo={phoneAmmo} drawn={player.Equipment.Draw}");
+                Application.Quit(phoneOk?0:1);yield break;
+            }
             bool weatherReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--weather-review")>=0;
             if(weatherReview){
                 var skies=player.GetComponent<ValleyWeather>();

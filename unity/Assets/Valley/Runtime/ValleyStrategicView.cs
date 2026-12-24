@@ -348,6 +348,7 @@ namespace ValleyCamcorder
             RunningSession=true;fullscreen=useFullscreen;
             var climate=GetComponent<ValleyWeather>()??gameObject.AddComponent<ValleyWeather>();
             climate.Roll(player);
+            player.ResetPhone();ValleyRoundClock.Begin(climate);
             if(!FieldUniform.Chosen)FieldUniform.Wear(FieldRole.Bear,player);
             player.world.Map.StrategicBounds=layout;
             EnableCamera();
@@ -623,6 +624,7 @@ namespace ValleyCamcorder
             player.view.enabled=true;
             Enter(Stage.Inactive);
             player.PlayTape(fullscreen);
+            player.BeginPhone(Solo);
         }
 
         bool cycleSelected;
@@ -831,6 +833,7 @@ namespace ValleyCamcorder
         }
         void MapOverlay()
         {
+            if(player&&player.PhoneActive&&!player.Paused)return;
             bool play=RunningSession&&!Active&&!player.Paused&&player.Health>0&&player.view.enabled;
             if(!play&&stage is not (Stage.Selecting or Stage.Countdown))return;
             if(caption==null)
@@ -948,7 +951,7 @@ namespace ValleyCamcorder
                 Print(back,caption,21*scale,Color.white,"BACK");
                 if(GUI.Button(back,GUIContent.none,GUIStyle.none)){
                     if(Locked)player.CancelField();
-                    Home=null;RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();GetComponent<ValleyWeather>()?.ClearWeather();
+                    player.EndPhone(false);Home=null;RunningSession=false;strategic.enabled=false;RestoreListenerAndFog();GetComponent<ValleyWeather>()?.ClearWeather();
                     player.view.enabled=true;selected=null;cycleSelected=false;Enter(Stage.Inactive);return;
                 }
             }

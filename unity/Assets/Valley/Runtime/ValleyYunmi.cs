@@ -263,8 +263,8 @@ namespace ValleyCamcorder
   void LateUpdate(){
    if(canonical)return;
    if(!model||!player)return;
-   if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.V))ThirdPerson=!ThirdPerson;
-   if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.G))Perform("wave");
+   if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.V))ThirdPerson=!ThirdPerson;
+   if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))Perform("wave");
    var dt=Mathf.Min(.1f,Time.deltaTime);age+=dt;cooldown=Mathf.Max(0,cooldown-dt);hurt=Mathf.Max(0,hurt-dt);relief=Mathf.Max(0,relief-dt);annoyed=Mathf.Max(0,annoyed-dt);
    var velocity=dt>.00001f?(player.transform.position-last)/dt:Vector3.zero;last=player.transform.position;
    var bike=player.Bicycle;bool riding=bike!=null,falling=player.Incapacitated||player.BicycleFall;

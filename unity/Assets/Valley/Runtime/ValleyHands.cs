@@ -735,6 +735,20 @@ namespace ValleyCamcorder
             else {femaleLeft?.Visible(false);femaleRight?.Visible(false);}
         }
 
+        internal void HoldPhone(Transform phone,Vector3[] tips,float dt,ValleyGearAssets gear)
+        {
+            FitSleeves(gear);
+            UseFemale(true);
+            CurrentRight.Visible(false);
+            float roll=Mathf.InverseLerp(-.122f,.003f,phone.InverseTransformPoint(tips[4]).x);
+            var palm=phone.TransformPoint(-.107f-.031f*roll,-.217f,-.016f-.029f*roll);
+            var rotation=Quaternion.LookRotation(phone.TransformDirection(new Vector3(.7f,.68f,.16f)),-phone.forward);
+            // Rotate around the left edge so the index through little fingers stay behind the keypad.
+            rotation=Quaternion.AngleAxis(-24*roll,phone.up)*rotation;
+            CurrentLeft.Drive(view,palm,.52f,1,dt,true,new ValleyHandContact(palm,rotation,1,true));
+            CurrentLeft.Contacts(tips,false);
+        }
+
         float swimHandBlend;
 
         public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt,bool riding=false)

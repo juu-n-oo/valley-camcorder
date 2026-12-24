@@ -566,8 +566,8 @@ namespace ValleyCamcorder
   }
   void LateUpdate(){
    if(!root||!player)return;
-   if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
-   if(player.PlaybackStarted&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
+   if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
+   if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
    if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.Riding)){
     root.gameObject.SetActive(false);

@@ -145,6 +145,7 @@ namespace ValleyCamcorder
         }
         void Overlay()
         {
+            if(player&&player.PhoneActive&&!player.Paused)return;
             if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.MapPaused&&!InDeploymentSetup) return;
             var viewport=view.pixelRect;
             var frame=new Rect(viewport.xMin,Screen.height-viewport.yMax,viewport.width,viewport.height);

@@ -116,6 +116,7 @@ namespace ValleyCamcorder
 
         public void Warp(Vector3 at,float heading,float elevation=0)
         {
+            EndPhone(false);
             EndFreeze();
             body??=GetComponent<CharacterController>();
             body.enabled=false;
@@ -189,6 +190,11 @@ namespace ValleyCamcorder
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             ValleyAssetDrive.Tick();
 #endif
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if(Input.GetKeyDown(KeyCode.F8)&&StrategicView&&!StrategicView.Active&&StrategicView.RunningSession)
+                BeginPhone(StrategicView.Solo,Mathf.Clamp(phonePreview,1,10));
+#endif
+            if(PhoneActive){PhoneFrame();return;}
             var locked=Cursor.lockState==CursorLockMode.Locked;
             hadCursor|=locked;
             var controls=new Controls
@@ -322,7 +328,7 @@ namespace ValleyCamcorder
             if(!focused && PlaybackStarted && !Application.isBatchMode) Pause(true);
         }
 
-        void OnDisable() {StopLift();EndFreeze();if(Paused) Pause(false);}
+        void OnDisable() {EndPhone(false);StopLift();EndFreeze();if(Paused) Pause(false);}
 
         Vector3 coverOffset;
         internal bool KneelingStyle { get; private set; }
@@ -774,7 +780,7 @@ namespace ValleyCamcorder
 
         void Damage(int points,Vector3 toward=default)
         {
-            if(points<=0||Staging)return;
+            if(points<=0||Staging||PhoneActive)return;
             if(toward.sqrMagnitude>.00001f)
                 hits[hitIndex++%hits.Length]=new HitCue{direction=toward.normalized,until=life+.47f};
             else flashUntil=life+.47f;
