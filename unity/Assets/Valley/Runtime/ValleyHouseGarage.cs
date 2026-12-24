@@ -7,9 +7,9 @@ namespace ValleyCamcorder
   internal static readonly HouseKit houseProfile=new(),scoutProfile=new();
   static ValleyStrategicView(){houseProfile.Preset(1);scoutProfile.ScoutSet(3);}
   internal HouseKit kit=houseProfile;
-  int channel;
   Vector2 garageScroll;
-  static readonly string[] channels={"Body","Wall","Door","Tire","Rim","Roof","Frame"};
+  static readonly string[] modelNames={"","COTTAGE","SUN","CASTLE","MUSHROOM","ORBIT"};
+  static readonly string[] weapons={HunterName,RocketArmorName+"  /  8",FlameName};
   internal void ChooseHouse(){
    if(kit.paint.Count==0)kit.Preset(1);
    houseSelected=true;cycleSelected=false;
@@ -35,50 +35,43 @@ namespace ValleyCamcorder
    if(GUILayout.Toggle(kit.scout!=0,"SCOUT",GUI.skin.button)&&kit.scout==0)kit=scoutProfile;
    GUILayout.EndHorizontal();
    GUILayout.Label($"COST  {DeploymentPrice}    /    SCORE  {player.CombatScore}");
-   EquipmentOptions(kit,ref channel);
+   EquipmentOptions(kit);
    GUILayout.EndScrollView();GUILayout.EndArea();
   }
   internal const string HunterName="차량 사냥 장갑차",FlameName="화염방사 장갑차";
   internal const string RocketArmorName="몰살 장갑차";
   static Font armorFont;
   internal static Font ArmorFont=>armorFont?armorFont:armorFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,16);
-  internal static void EquipmentOptions(HouseKit kit,ref int channel){
-   GUILayout.Label("MATCHING SET");
-   GUILayout.BeginHorizontal();
-   if(kit.scout>0){
-    for(int i=2;i<=7;i++)if(GUILayout.Button(i.ToString()))kit.ScoutSet(i);
-   }else for(int i=1;i<=5;i++)if(GUILayout.Button(i.ToString()))kit.Preset(i);
-   GUILayout.EndHorizontal();
-   int Row(string name,int value,int count){
+  internal static void EquipmentOptions(HouseKit kit){
+   bool scout=kit.scout!=0;
+   GUILayout.Label(scout?"SCOUT MODEL":"HOUSE MODEL");
+   void Models(bool tracked){
     GUILayout.BeginHorizontal();
-    if(GUILayout.Button("<",GUILayout.Width(33)))value=(value+count-1)%count;
-    if(name==RocketArmorName||name==HunterName||name==FlameName)GUILayout.Label(name==RocketArmorName?name+"  /  8":name,new GUIStyle(GUI.skin.label){font=ArmorFont},GUILayout.ExpandWidth(true));
-    else GUILayout.Label(name,GUILayout.ExpandWidth(true));
-    if(GUILayout.Button(">",GUILayout.Width(33)))value=(value+1)%count;
-    GUILayout.EndHorizontal();return value;
+    for(int i=scout?2:1;i<=(scout?7:5);i++){
+     bool active=scout?kit.scout==i:kit.hull==i&&kit.tracks==tracked;
+     string label=(scout?"":tracked?"T":"W")+i;
+     if(GUILayout.Toggle(active,label,GUI.skin.button,GUILayout.Height(29))&&!active){
+      if(scout)kit.ScoutSet(i);else kit.Preset(i,tracked);
+     }
+    }
+    GUILayout.EndHorizontal();
    }
-   if(kit.scout!=0){
+   Models(false);
+   if(scout){
     GUILayout.Label("SCOUT 0"+kit.scout+"    /    2 ROCKETS");
     GUILayout.Label("1-4   SEATS      SPACE   ROOF");
     GUILayout.Label("E   LOOK AT WINDOW CRANK");
    }else{
-   kit.hull=1+Row("CHASSIS   0"+kit.hull,kit.hull-1,5);
-   kit.cabin=1+Row(new[]{"","COTTAGE","SUN","CASTLE","MUSHROOM","ORBIT"}[kit.cabin],kit.cabin-1,5);
-   kit.wheel=1+Row("WHEELS   0"+kit.wheel,kit.wheel-1,5);
-   if(GUILayout.Button(kit.tracks?"TRACKS":"TIRES"))kit.tracks=!kit.tracks;
-   kit.main=Row(new[]{HunterName,RocketArmorName,FlameName}[kit.main],kit.main,3);
+    Models(true);
+    GUILayout.Label(modelNames[kit.hull]+(kit.tracks?"   /   TRACKS":"   /   WHEELS"));
+    GUILayout.Space(8);
+    GUILayout.Label("PRIMARY WEAPON");
+    var style=new GUIStyle(GUI.skin.button){font=ArmorFont,fontSize=15};
+    for(int i=0;i<weapons.Length;i++){
+     if(GUILayout.Toggle(kit.main==i,weapons[i],style,GUILayout.Height(32)))kit.main=i;
+    }
    }
-   kit.horn=1+Row("HORN   /   0"+kit.horn,kit.horn-1,5);
-   var palette=kit.scout==0?channels:kit.scout==3?new[]{"Body","Front","Rear","Roof","Rim","Tire"}:new[]{"Body","Roof","Rim","Tire"};
-   channel%=palette.Length;
-   channel=Row("PAINT   /   "+palette[channel],channel,palette.Length);
-   var key=palette[channel];var c=kit.paint[key];
-   var old=GUI.color;GUI.color=c;GUILayout.Box(Texture2D.whiteTexture,GUILayout.ExpandWidth(true),GUILayout.Height(14));GUI.color=old;
-   for(int i=0;i<3;i++){
-    GUILayout.BeginHorizontal();GUILayout.Label("RGB"[i].ToString(),GUILayout.Width(21));c[i]=GUILayout.HorizontalSlider(c[i],0,1);GUILayout.EndHorizontal();
-   }
-   kit.paint[key]=c;
-   GUILayout.Label("HOLD X TO REPAIR   /   E TO EXIT");
+      GUILayout.Label("HOLD X TO REPAIR   /   E TO EXIT");
   }
  }
  public sealed partial class ValleyPlayer

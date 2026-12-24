@@ -450,6 +450,16 @@ namespace ValleyCamcorder
             var drop=supply.Find(p);
             if(drop==null){Debug.LogError("SUPPLY cannot reach");Application.Quit(1);yield break;}
             bool ok=!supply.Place()&&drop.model.GetComponentInChildren<Renderer>()!=null;
+            var variant=new HouseKit();
+            for(int id=1;id<=5;id++)for(int drive=0;drive<2;drive++)for(int weapon=0;weapon<3;weapon++){
+                variant.Preset(id,drive==1);variant.main=weapon;
+                ok&=variant.hull==id&&variant.cabin==id&&variant.wheel==id&&variant.horn==id&&variant.tracks==(drive==1);
+            }
+            for(int id=2;id<=7;id++){
+                variant.ScoutSet(id);
+                ok&=variant.scout==id&&!variant.tracks&&variant.main==1;
+            }
+            Debug.Log($"SUPPLY fixed variants={ok}");
             var view=player.view.transform;
             var pos=view.position;var rot=view.rotation;
             view.position=drop.point+Vector3.Cross(Vector3.up,player.transform.forward).normalized*1.65f+Vector3.up*1.1f;
@@ -570,7 +580,7 @@ namespace ValleyCamcorder
             car.ReviewDrive=true;
             for(int i=1;i<=5;i++){
                 var p=car.transform.position;var dir=car.transform.forward;
-                var kit=new HouseKit();kit.Preset(i);kit.tracks=i%2==0;kit.main=i%3;
+                var kit=new HouseKit();kit.Preset(i,i%2==0);kit.main=i%3;
                 player.LeaveHouse(car);car.gameObject.SetActive(false);Destroy(car.gameObject);
                 car=ValleyHouseArmor.Spawn(player,p,dir,kit);car.ReviewDrive=true;car.Board=1;car.Toggle();
                 car.Drive(.35f,0,0,false,false,false,false,false);
@@ -1257,7 +1267,7 @@ namespace ValleyCamcorder
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,p.ToString(),null);
                 if(preview!=null)SaveIndexFrame(folder,p+"-model",preview.image);
-                if(p==Page.Vehicles&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--front-review")>=0){
+                if(p==Page.Vehicles&&(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--supply-review")>=0||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--front-review")>=0)){
                     for(int id=0;id<2;id++){
                         EditVehicle(id);
                         var model=cars[id].root.GetComponentInChildren<ValleyHouseArmor>();

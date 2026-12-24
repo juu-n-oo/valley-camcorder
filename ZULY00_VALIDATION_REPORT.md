@@ -1056,3 +1056,7 @@ Unity Windows build and --index-review --supply-review exited 0 (ride226s/player
 ## Field first aid — Windows 227
 
 Built and ran --supply-review, exit 0. Verified separate kit and duffel slots, single active first aid kit per owner, 25 HP/s and 100 HP cap, no self or enemy reward, one allied reward for 25 HP, dead/full/outside radius excluded, forced expiration and NPC placement. Timing and teams were set by the test. Setup capture reviewed. Retake the in-world frame after camera reset on the next build.
+
+## Fixed vehicle subtypes — Windows 228
+
+Windows build and --supply-review exited 0. Reviewed HouseSetup, ScoutSetup, SupplyPrice, SupplySetup and FirstAid in ride228s. Checked preset data for five matching body/house sets on wheels or tracks with each of three main weapons, plus scout 2–7 with rockets. Shared configuration in both setup screens. Wheel/track variants retain their drive-specific price. NPCs select matching presets. Repeated supply, healing, H/T, reservation and purchase checks passed. Only default models were visually reviewed. No full campaign or interactive drive for each variant in this pass.

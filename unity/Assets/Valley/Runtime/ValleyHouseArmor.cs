@@ -4,12 +4,16 @@ namespace ValleyCamcorder
 {
  internal sealed partial class HouseKit
  {
-  internal int hull=1,cabin=1,wheel=1,main,horn=1;
-  internal bool tracks;
+  internal int hull {get;private set;}=1;
+  internal int cabin=>hull;
+  internal int wheel=>scout==0?hull:scout==2?1:2;
+  internal int horn=>scout==0?hull:Mathf.Clamp(scout-1,1,5);
+  internal int main;
+  internal bool tracks {get;private set;}
   internal readonly Dictionary<string,Color> paint=new();
   internal static Color Hex(string h){ColorUtility.TryParseHtmlString("#"+h,out var c);return c;}
-  internal void Preset(int i){
-   scout=0;hull=cabin=wheel=horn=i;
+  internal void Preset(int i,bool tracked=false){
+   scout=0;hull=i;tracks=tracked;
    paint["Body"]=Hex(new[]{"","ff7299","ffbb10","174ce3","006474","ff7714"}[i]);
    paint["Wall"]=Hex(new[]{"","ffe093","93daad","ffe6ab","ffe5b7","fff7ec"}[i]);
    paint["Roof"]=Hex(new[]{"","78aac5","ed4536","924ec2","ec2434","c487ea"}[i]);
@@ -17,10 +21,10 @@ namespace ValleyCamcorder
    paint["Door"]=Hex("ff6886");paint["Tire"]=Hex("22212a");paint["Rim"]=Hex("b8bfcc");
   }
   internal static HouseKit Patrol(){
-   int Roll()=>Random.Range(1,6);
-   var k=new HouseKit();k.Preset(Roll());k.cabin=Roll();k.wheel=Roll();
-   k.horn=Roll();k.main=Random.Range(0,3);k.tracks=Random.value<.48f;
-   k.paint["Body"]=Random.ColorHSV(0,1,.6f,1,.65f,1);return k;
+   var k=new HouseKit();
+   k.Preset(Random.Range(1,6),Random.value<.48f);
+   k.main=Random.Range(0,3);
+   return k;
   }
  }
  internal sealed partial class ValleyHouseArmor:MonoBehaviour

@@ -314,7 +314,7 @@ namespace ValleyCamcorder
             if(Teams&&slot>=0&&openingAxes[slot]!=Vector3.zero){
                 var forwardKit=HouseKit.Patrol();
                 forwardKit.main=slot<4?0:slot<6?2:1;
-                forwardKit.tracks=slot<6;
+                forwardKit.Preset(forwardKit.hull,slot<6);
                 if(IssueCombat(baseLabels[origin],n.Position,openingAxes[slot],forwardKit,n))return;
             }
             int cars=0,bikes=0,scouts=0,hostileCars=0;
@@ -342,10 +342,10 @@ namespace ValleyCamcorder
                         int main=hostileCars>0?0:1;
                         foreach(int option in new[]{0,2,1})if(battery[option]<battery[main])main=option;
                         kit.main=main;
-                        kit.tracks=cars%2==0&&pressure<4;
+                        kit.Preset(kit.hull,cars%2==0&&pressure<4);
                     }
                     if(n.wallet.balance<Price(kit)){
-                        kit.tracks=false;
+                        if(kit.tracks)kit.Preset(kit.hull);
                         if(n.wallet.balance<Price(kit)&&n.wallet.balance>=160)kit.ScoutSet(Random.Range(2,Mathf.Min(8,3+(n.wallet.balance-160)/10)));
                     }
                     if(IssueCombat(baseLabels[origin],pad.point,forward,kit,n))return;

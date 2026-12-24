@@ -3,9 +3,9 @@ namespace ValleyCamcorder
 {
  internal sealed partial class HouseKit
  {
-  internal int scout;
+  internal int scout {get;private set;}
   internal void ScoutSet(int n){
-   Preset(1);scout=n;wheel=n==2?1:2;tracks=false;horn=Mathf.Clamp(n-1,1,5);
+   Preset(1);scout=n;main=1;
    string[] colors=new[]{"","","28282f 34343d 33333a","4db8b9 ffc03b ffb929","d73130 ffe5ac 354e91","e898da e698da d9ec34","fa7724 ff882d 54c8ec","ffbd17 255742 245c40"}[n].Split(' ');
    paint["Body"]=Hex(colors[0]);paint["Roof"]=Hex(colors[1]);paint["Rim"]=Hex(colors[2]);
    paint["Front"]=Hex("f16e62");paint["Rear"]=Hex("c58ce8");

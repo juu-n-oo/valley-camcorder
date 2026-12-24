@@ -76,14 +76,14 @@ namespace ValleyCamcorder
             return Choice(r,value,selected,available,30);
         }
         readonly IndexPreview[] cars=new IndexPreview[2];
-        int editing=-1,paintChannel;
+        int editing=-1;
         static HouseKit ModelKit(int i)=>i==0?ValleyStrategicView.houseProfile:ValleyStrategicView.scoutProfile;
         void ClosePreview(){
             preview?.Close();preview=null;editing=-1;
             for(int i=0;i<2;i++){cars[i]?.Close();cars[i]=null;}
         }
         void EditVehicle(int id){
-            editing=id;paintChannel=0;
+            editing=id;
             if(player.StrategicView)player.StrategicView.kit=ModelKit(id);
         }
         void VehicleEditor(){
@@ -98,10 +98,9 @@ namespace ValleyCamcorder
             var kit=ModelKit(editing);
             GUILayout.BeginArea(new Rect(555,86,380,540),GUI.skin.box);
             var before=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn);
-            var paint=kit.paint["Body"];
             bool prev=GUI.changed;GUI.changed=false;
-            ValleyStrategicView.EquipmentOptions(kit,ref paintChannel);
-            if(GUI.changed||paint!=kit.paint["Body"]||before!=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn)){
+            ValleyStrategicView.EquipmentOptions(kit);
+            if(before!=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn)){
                 var angles=view.Angles;view.Close();
                 cars[editing]=new IndexPreview(null,player,kit);
                 cars[editing].SetAngles(angles);
