@@ -65,10 +65,10 @@ namespace ValleyCamcorder
             }
             pursuitSample=transform.position;window+=dt;
             if(window<15)return;
-            var kills=(CombatScore-scoreMark)/Mathf.Max(1,pointsPerKill);
+            var kills=account.kills-scoreMark;
             float evasion=Mathf.Clamp01(travel/55)*Mathf.Clamp01((Time.time-hitClock)/12);
             pressure=Mathf.Clamp01(pressure*.62f+evasion*Mathf.Clamp01(kills*.5f));
-            scoreMark=CombatScore;travel=window=0;
+            scoreMark=account.kills;travel=window=0;
         }
         internal float RiderChance{
             get{
@@ -335,7 +335,7 @@ namespace ValleyCamcorder
             if(npc&&npc!=thrower){
                 int before=npc.Health;
                 npc.Struck(transform.position,(npc.Position+Vector3.up-transform.position).normalized,points,power>10);
-                if(!thrower)caster.RecordHit(npc,before);
+                if(!thrower)caster.RecordHit(npc,before);else caster.NpcKill(thrower,npc,before);
             }else if(player&&thrower){
                 if(power>10)player.RunOver(thrower,transform.position,Mathf.Sqrt(points/1.9f));
                 else player.TakeToyHit(points,thrower);

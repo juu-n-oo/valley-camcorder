@@ -206,7 +206,7 @@ namespace ValleyCamcorder
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
                 if((!incoming||MatchOwner)&&player.CanHit(MatchOwner,attendant)&&lastAttendant!=attendant){
-                    player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner);
+                    player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner,MatchOwner);
                     lastAttendant=attendant;
                 }
                 retention=.28f;

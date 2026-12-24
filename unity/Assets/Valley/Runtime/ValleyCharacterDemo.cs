@@ -383,6 +383,42 @@ namespace ValleyCamcorder
             }
         }
 
+        float nextDrop,nextSupply,stockTime;
+        ValleyResupply.Drop usingBag;
+        bool FieldSupply(float dt,ref Vector3 desired){
+            if(!guide||!guide.Teams||wallet==null||patrolBike||Swimming||InExchange||hurdleTime>0||Health<=0||Fallen){
+                stockTime=0;usingBag=null;return false;
+            }
+            var supply=guide.Resupply;
+            if(carriesBag&&Time.time>=nextDrop&&Throws>0){
+                nextDrop=Time.time+5;
+                if(supply.Place(this))nextDrop=Time.time+ValleyResupply.Lifetime;
+            }
+            int cap=patrolEagle?.Capacity??4;
+            if(Time.time<nextSupply||refillPhase>0||remaining>=cap&&(!patrolCase||patrolCase.Reserve>=4)){
+                stockTime=0;usingBag=null;return false;
+            }
+            var bag=supply.Find(Position);
+            if(bag!=usingBag){usingBag=bag;stockTime=0;}
+            if(bag==null){
+                if(remaining>cap/2)return false;
+                var near=supply.Find(Position,6f);
+                if(near==null||near.solo||near.rabbit!=Rabbit)return false;
+                var dir=Vector3.ProjectOnPlane(near.point-Position,Vector3.up).normalized;
+                if(!ClearStep(Position,dir,.56f,out _))return false;
+                desired=dir*2.8f;
+                return true;
+            }
+            desired=Vector3.zero;
+            stockTime+=dt;
+            if(stockTime>=2.4f){
+                remaining=cap;
+                if(patrolCase)patrolCase.Replenish();
+                supply.Credit(bag,this);
+                stockTime=0;nextSupply=Time.time+12;
+            }
+            return true;
+        }
         internal void AdvancePatrol(float dt)
         {
             if(armor||InTransit){
@@ -436,7 +472,10 @@ namespace ValleyCamcorder
                 }
             double stamp=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
             if(armed){
-                if(hurdleTime<=0)desired=MatchMove(dt,at);
+                if(FieldSupply(dt,ref desired)){
+                    State=MatchState.Search;
+                    cooldown=Mathf.Max(cooldown,.2f);
+                }else if(hurdleTime<=0)desired=MatchMove(dt,at);
                 refill=State==MatchState.Refill;
                 showcase=false;
             }

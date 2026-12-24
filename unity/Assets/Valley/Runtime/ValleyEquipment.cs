@@ -212,7 +212,7 @@ namespace ValleyCamcorder
             flagCase.ResetAmmunition();
             desert?.Reset();glock?.Reset();revolver?.Reset();m9?.Reset();mac?.Reset();uzi?.Reset();spas?.Reset();m1887?.Reset();m1897?.Reset();m30?.Reset();
             if(eagle!=null&&Array.IndexOf(owner.gadgets,Selected)<0){
-                int equipped=Array.Find(owner.gadgets,id=>id!=4);
+                int equipped=Array.Find(owner.gadgets,id=>id!=4&&id!=ValleyResupply.Slot);
                 Select(equipped);
             }
             foreach(var gear in launchers){
@@ -258,6 +258,7 @@ namespace ValleyCamcorder
 
         public void Select(int slot)
         {
+            if(slot==ValleyResupply.Slot)return;
             if(slot is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15){
                 if(Selected==slot)return;
                 PrepareEagle();
@@ -386,6 +387,35 @@ namespace ValleyCamcorder
                 if(gear.onGround) Object.Destroy(gear.onGround);
                 gear.onGround=null;
             }
+        }
+
+        internal int SupplyLoadout(){
+            int changed=0;
+            foreach(int id in owner.gadgets){
+                if(id==4||id==ValleyResupply.Slot)continue;
+                if(id==5){
+                    int before=flagCase.Reserve;flagCase.Replenish();
+                    if(flagCase.Reserve>before)changed++;
+                }else if(id>=6){
+                    var gun=id switch{6=>desert,7=>glock,8=>revolver,9=>m9,10=>mac,11=>uzi,12=>spas,13=>m1887,14=>m1897,15=>m30,_=>null};
+                    if(gun==null)continue;
+                    if(gun.M30){if(gun.SupplyMixed())changed++;continue;}
+                    int add=Mathf.Min(gun.Capacity,gun.Capacity*5-gun.reserve);
+                    if(add>0){gun.reserve+=add;changed++;}
+                }else if(id>=1){
+                    var g=launchers[id-1];
+                    if(g.onGround)continue;
+                    if(id==1){
+                        if(g.reserve>=30)continue;
+                        g.reserve=Mathf.Min(30,g.reserve+6);
+                    }else{
+                        if(g.spares.Count>=(id==2?6:4))continue;
+                        g.spares.Add(new Cartridge(g.model.capacity,true));
+                    }
+                    changed++;
+                }
+            }
+            return changed;
         }
 
         public void Replenish()

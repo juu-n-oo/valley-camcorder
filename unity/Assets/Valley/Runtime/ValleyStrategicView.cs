@@ -207,6 +207,18 @@ namespace ValleyCamcorder
         }
         internal Occupation Score(string id)=>scores[id];
 
+        internal int ScoreGap(bool rabbit){
+            int gap=0;
+            foreach(var s in sites)if(s.available&&s.label.Length==1)
+                gap+=Score(s.label).owner*(rabbit==HomeRabbit?-1:1);
+            return gap;
+        }
+        void CreditSite(Site site,bool away,bool present,float radius2,ValleyPlayer.Credit reason){
+            if(!away&&present)player.Award(player.account,HomeRabbit,reason);
+            foreach(var n in player.rivals)
+                if(n&&!n.Fallen&&n.Health>0&&n.Opposition==away&&(n.Position-site.marker).sqrMagnitude<=radius2)
+                    player.Award(n.wallet,n.Rabbit,reason);
+        }
         void CaptureSites(float dt)
         {
             if(!RunningSession||player.Paused&&!StagingBattle)return;
@@ -217,6 +229,7 @@ namespace ValleyCamcorder
                 if(!site.available||site.label.Length!=1)continue;
                 bool friendly=!Active&&!Solo&&player.Health>0&&!player.InRange&&
                     (player.transform.position-site.marker).sqrMagnitude<=radius2;
+                bool present=friendly;
                 int homeCount=friendly?1:0,awayCount=0;
                 bool hostile=false,fast=friendly&&player.Car&&player.Car.Scout;
                 foreach(var rival in player.rivals){
@@ -233,7 +246,11 @@ namespace ValleyCamcorder
                 if(friendly&&hostile&&Mathf.Abs(homeCount-awayCount)>=2){
                     friendly=homeCount>awayCount;hostile=!friendly;
                 }
+                int previous=Score(site.label).owner;
                 var changed=Score(site.label).Step(friendly,hostile,dt*(fast?1.6f:1)*Mathf.Min(2,1+.28f*Mathf.Max(0,homeCount+awayCount-1))/Mathf.Max(.1f,captureSeconds*(player.Teams?.67f:1f)));
+                if(previous!=0&&Score(site.label).owner!=previous)
+                    CreditSite(site,previous>0,present,radius2,ValleyPlayer.Credit.Neutral);
+                if(changed)CreditSite(site,hostile,present,radius2,ValleyPlayer.Credit.Capture);
                 if(Secured&&Score(site.label).owner!=-1)nextOrders=0;
                 if(!changed)continue;
                 site.counterUntil=hostile?0:Time.time+90;
@@ -327,6 +344,7 @@ namespace ValleyCamcorder
             houseSelected=false;Home=null;selected=null;cycleSelected=blocked=false;
             nextOrders=0;Retaking=Secured=false;
             foreach(var site in sites){scores[site.label]=new Occupation();site.counterUntil=0;}
+            player.BeginAccounts();
             RunningSession=true;fullscreen=useFullscreen;
             var climate=GetComponent<ValleyWeather>()??gameObject.AddComponent<ValleyWeather>();
             climate.Roll(player);
@@ -478,7 +496,7 @@ namespace ValleyCamcorder
                 if(MapPaused||PauseFrame==Time.frameCount)return;
                 if(stage==Stage.Selecting){
                     player.StageBicycles();
-                    if(Input.GetMouseButtonDown(0)){
+                    if(Input.GetMouseButtonDown(0)||Input.GetMouseButton(0)&&!houseSelected&&!cycleSelected){
                         var pointer=new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y);
                         if(!PickCombat(pointer))PickCycle(pointer);
                     }
@@ -562,11 +580,12 @@ namespace ValleyCamcorder
         void FinishDescent()
         {
             if(!CanSpawn(selected.label)){selected=null;cycleSelected=false;PlaceOverview();Enter(Stage.Selecting);return;}
-            if(OutOfStock){PlaceOverview();Enter(Stage.Selecting);return;}
+            if(OutOfStock||TooExpensive){PlaceOverview();Enter(Stage.Selecting);return;}
             // NPC traffic may occupy the chosen bay during the aerial approach.
             if((houseSelected||cycleSelected)&&(!player.FreeDeparture(launch,heading,false)||
                 houseSelected&&!ValleyHouseArmor.Room(launch,heading))&&!Runway()){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             var bike=cycleSelected?player.IssueCycle(selected.label,launch,heading,false):null;
+            if(cycleSelected&&!bike){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
             if(cycleSelected&&!bike){PlaceOverview();Enter(Stage.Selecting);return;}
             player.StageCombat(false);
             var point=houseSelected||cycleSelected?launch:selected.ground;
@@ -579,6 +598,8 @@ namespace ValleyCamcorder
             player.CombatBoundary.Reset();
             if(houseSelected){
                 var vehicle=Solo?ValleyHouseArmor.Spawn(player,launch,heading,kit):player.IssueCombat(selected.label,launch,heading,kit);
+                if(!vehicle){blocked=true;PlaceOverview();Enter(Stage.Selecting);return;}
+                if(Solo)player.account.Spend(DeploymentPrice);
                 houseSelected=false;
                 if(vehicle){
                     from=strategic.transform.position;fromRotation=strategic.transform.rotation;
@@ -675,12 +696,14 @@ namespace ValleyCamcorder
             }
             return false;
         }
+        internal int DeploymentPrice=>houseSelected?ValleyPlayer.Price(kit):cycleSelected?ValleyPlayer.BicyclePrice:0;
+        bool TooExpensive=>DeploymentPrice>player.CombatScore;
         bool OutOfStock=>selected!=null&&!Solo&&
             (houseSelected&&player.AvailableCombat(selected.label)==0||cycleSelected&&player.AvailableCycles(selected.label)==0);
         bool blocked;
         internal bool Deploy(){
             if(stage!=Stage.Selecting||selected==null)return false;
-            if(OutOfStock)return false;
+            if(OutOfStock||TooExpensive)return false;
             blocked=(houseSelected||cycleSelected)&&!Runway();
             return !blocked&&Select(selected.label);
         }
@@ -768,9 +791,14 @@ namespace ValleyCamcorder
             if(!Solo)Panel(setup,ValleyOsd.Blue,Color.white);
             Panel(deploy,ValleyOsd.Blue,ValleyOsd.Yellow);
             if(!Solo)Print(setup,digits,19*scale,Color.white,cycleSelected?"BICYCLE SETUP":"PLAYER SETUP");
-            Print(deploy,digits,20*scale,OutOfStock?Color.gray:ValleyOsd.Yellow,OutOfStock?"EMPTY":"DEPLOY");
+            bool disabled=OutOfStock||TooExpensive;
+            Print(deploy,digits,18*scale,disabled?Color.gray:ValleyOsd.Yellow,
+                OutOfStock?"EMPTY":TooExpensive?"LOW SCORE":DeploymentPrice>0?"BUY  "+DeploymentPrice:"DEPLOY");
+            string wallet="SCORE  "+player.CombatScore;
+            if(DeploymentPrice>0)wallet+="    /    "+(Solo?"COST":"RESERVED")+"  "+DeploymentPrice;
+            Print(new Rect(setup.x,setup.y-61*scale,460*scale,28*scale),digits,17*scale,TooExpensive?Color.red:Color.white,wallet);
             if(!Solo&&GUI.Button(setup,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(cycleSelected);
-            if(!OutOfStock&&GUI.Button(deploy,GUIContent.none,GUIStyle.none))Deploy();
+            if(!disabled&&GUI.Button(deploy,GUIContent.none,GUIStyle.none))Deploy();
             if(blocked)Print(new Rect(setup.x,setup.y-32*scale,440*scale,30*scale),digits,17*scale,Color.white,"LAUNCH AREA BLOCKED");
         }
 

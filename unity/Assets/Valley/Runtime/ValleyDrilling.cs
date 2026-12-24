@@ -21,6 +21,12 @@ namespace ValleyCamcorder
         static Vector3 Channel(int i,float z)=>new Vector3(i==2?0:i==0?-.014f:.014f,i==2?.043f:.067f,z);
         Vector3 DrillMuzzle=>slide.TransformPoint(Channel(NextBore,.765f));
         internal int VisibleSeats=>(seats[0].gameObject.activeSelf?1:0)|(seats[1].gameObject.activeSelf?2:0)|(seats[2].gameObject.activeSelf?4:0);
+        internal bool SupplyMixed(){
+            int shells=Mathf.Clamp(10-(reserve-pocketRifle),0,2);
+            int rifles=Mathf.Clamp(5-pocketRifle,0,1);
+            pocketRifle+=rifles;reserve+=shells+rifles;
+            return shells+rifles>0;
+        }
         internal void SupplyDrill(){reserve+=6;pocketRifle+=2;}
 
         void BuildDrill(){

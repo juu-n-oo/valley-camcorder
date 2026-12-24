@@ -206,7 +206,7 @@ namespace ValleyCamcorder
             var supply=player.Resupply;
             var caption=supply!=null && supply.Active ?
                 supply.Busy ? $"RESUPPLYING    {Mathf.FloorToInt(supply.Progress*100):00}%" :
-                gear.Selected==15 ? "+4 SG  +2 RF" : gear.Selected is 12 or 13 or 14 ? $"+{gear.Capacity*2} SHELLS" : gear.Selected is 6 or 7 or 8 or 9 or 10 or 11 ? $"+{gear.Capacity*2} STEEL BB" : gear.FlagSelected ? "+3 ROCKETS" : gear.Selected==1 ? "+12 MINICARS" : "+2 CARTRIDGES" : player.Prompt;
+                supply.Result : player.Prompt;
             if (!string.IsNullOrEmpty(caption))
             {
                 var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
@@ -214,7 +214,8 @@ namespace ValleyCamcorder
                 if(progress>0) Meter(box,progress,ValleyOsd.Yellow);
             }
             CombatWarning(frame);
-            if(player.CombatScore>0)RightTag(frame,top+height*.153f,"SCORE  "+player.CombatScore);
+            if(Time.time<player.rewardUntil)RightTag(frame,top+height*.197f,player.rewardText);
+            if(player.Teams||player.CombatScore>0)RightTag(frame,top+height*.153f,"SCORE  "+player.CombatScore);
             var body=player.GetComponent<ValleyNajin>();
             bool thirdPerson=body&&body.ThirdPersonView;
             if(((thirdPerson||gear.FlagSelected)?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)

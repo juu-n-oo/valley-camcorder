@@ -634,7 +634,7 @@ namespace ValleyCamcorder
                 if(player.Teams&&(playerRound||shooter)&&actor!=shooter&&!player.CanHit(shooter,actor))continue;
                 int before=actor.Health;
                 actor.BlastHit(at,radius,antiPersonnel?145:Mathf.Max(115,damage),Mathf.Max(10,knockback));
-                if(playerRound)player.RecordHit(actor,before);
+                if(playerRound)player.RecordHit(actor,before);else player.NpcKill(shooter,actor,before);
             }
             ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter,antiPersonnel);
             BlastAtmosphere(at,radius);
@@ -675,7 +675,9 @@ namespace ValleyCamcorder
                     body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
             }
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
+            bool wasAlive=player.Health>0;
             if(!player.Allied(shooter)&&exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt((antiPersonnel?145:damage)*Falloff(player.transform.position)));
+            if(shooter&&wasAlive&&player.Health<=0)player.Award(shooter.wallet,shooter.Rabbit,ValleyPlayer.Credit.Kill);
         }
 
         internal ValleyFixture Opportunity(Vector3 from,Vector3 target){

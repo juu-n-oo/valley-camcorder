@@ -109,7 +109,7 @@ namespace ValleyCamcorder
   void Strike(RaycastHit hit,Vector3 dir,int damage){
    if(!npc)owner.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
    var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
-   if(owner.CanHit(npc,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!npc)owner.RecordHit(actor,before);}
+   if(owner.CanHit(npc,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!npc)owner.RecordHit(actor,before);else owner.NpcKill(npc,actor,before);}
    if(npc&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,npc,-dir);
   }
   IEnumerator Fly(Transform shot,Vector3 dir,bool rocket,ValleyCharacterDemo shooter,ValleyPlayer game,bool antiPersonnel=false){
@@ -134,7 +134,7 @@ namespace ValleyCamcorder
        if(game.CanHit(shooter,target)){
         int before=target.Health;
         target.BilliardHit(hit.point,dir);
-        if(!shooter)game.RecordHit(target,before);
+        if(!shooter)game.RecordHit(target,before);else game.NpcKill(shooter,target,before);
        }
       }else if(shooter&&playerHit)game.TakeToyHit(game.Health,shooter,-dir);
       else game.Facilities.BreachImpact(hit.collider,hit.point,dir,1.7f);

@@ -34,6 +34,7 @@ namespace ValleyCamcorder
    if(GUILayout.Toggle(kit.scout==0,"HOUSE ARMOR",GUI.skin.button)&&kit.scout!=0)kit=houseProfile;
    if(GUILayout.Toggle(kit.scout!=0,"SCOUT",GUI.skin.button)&&kit.scout==0)kit=scoutProfile;
    GUILayout.EndHorizontal();
+   GUILayout.Label($"COST  {DeploymentPrice}    /    SCORE  {player.CombatScore}");
    EquipmentOptions(kit,ref channel);
    GUILayout.EndScrollView();GUILayout.EndArea();
   }

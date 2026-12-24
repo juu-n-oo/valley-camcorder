@@ -450,6 +450,16 @@ namespace ValleyCamcorder
             }
         }
 
+        internal void DuffelDrop(Vector3 at){
+            if(!banks.TryGetValue("supply-duffel",out var clips)||clips.Count==0)return;
+            var source=WorldSource("Duffel landing",at,transform,1);
+            source.clip=clips[0];
+            source.pitch=.79f;
+            // Reuse the recorded bag impact between the two zipper strokes.
+            source.time=Mathf.Min(1.24f,source.clip.length*.52f);
+            source.Play();
+            UnityEngine.Object.Destroy(source.gameObject,.62f);
+        }
         public void Search(string kind)
         {
             resupply.Stop();

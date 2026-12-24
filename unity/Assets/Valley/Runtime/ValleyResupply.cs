@@ -4,7 +4,95 @@ namespace ValleyCamcorder
 {
     public sealed class ValleyResupply
     {
+        internal const int Slot=16;
+        // Keep authored supply points dormant. Only placed bags are playable.
         internal static readonly bool BagsEnabled=false;
+        internal const float Lifetime=120;
+        readonly ValleyPlayer player;
+        readonly Transform root;
+        ValleyFixture template;
+        internal sealed class Drop {
+            internal GameObject model;
+            internal ValleyPlayer.Wallet account;
+            internal bool rabbit,solo;
+            internal float until;
+            internal Vector3 point;
+        }
+        readonly System.Collections.Generic.List<Drop> deployed=new();
+        Drop nearby,opened;
+        internal int Count {get{Prune();return deployed.Count;}}
+        internal string Result{get;private set;}
+        internal void ClearField(){
+            Cancel();
+            foreach(var drop in deployed)if(drop.model)Object.Destroy(drop.model);
+            deployed.Clear();nearby=null;
+            player.bagSelected=false;
+        }
+        void Prune(){
+            for(int i=deployed.Count-1;i>=0;i--){
+                var d=deployed[i];
+                if(d.model&&Time.time<d.until)continue;
+                if(d.model)Object.Destroy(d.model);
+                deployed.RemoveAt(i);
+                if(opened==d)Cancel();
+                if(nearby==d)nearby=null;
+            }
+        }
+        internal int Seconds(ValleyPlayer.Wallet owner){
+            Prune();
+            foreach(var d in deployed)if(d.account==owner)return Mathf.CeilToInt(d.until-Time.time);
+            return 0;
+        }
+        internal bool Place(ValleyCharacterDemo npc=null){
+            var account=npc?npc.wallet:player.account;
+            if(account==null||Seconds(account)>0||!player.Teams)return false;
+            if(npc?!npc.carriesBag:System.Array.IndexOf(player.gadgets,Slot)<0)return false;
+            if(!template)template=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
+            if(!template)return false;
+            var p=npc?npc.Position:player.transform.position;
+            var forward=Vector3.ProjectOnPlane(npc?npc.transform.forward:player.view.transform.forward,Vector3.up).normalized;
+            if(forward.sqrMagnitude<.5f)forward=Vector3.forward;
+            for(int i=0;i<5;i++){
+                var dir=Quaternion.Euler(0,((i+1)/2)*(i%2==0?27:-27),0)*forward;
+                var facing=Quaternion.LookRotation(dir);
+                if(!Physics.Raycast(p+dir*1.13f+Vector3.up*.82f,Vector3.down,out var hit,1.36f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.88f)continue;
+                var at=hit.point;
+                if(Mathf.Abs(at.y-p.y)>.45f||player.world.Map.RiverAbove(at+Vector3.up*.08f)||
+                   Physics.Linecast(p+Vector3.up*.62f,at+Vector3.up*.33f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                   Physics.CheckBox(at+Vector3.up*.33f,new Vector3(.51f,.22f,.29f),facing,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(deployed.Exists(x=>(x.point-at).sqrMagnitude<1.4f))continue;
+                var copy=Object.Instantiate(template,at,facing,root);
+                copy.name="Deployed supply duffel";
+                foreach(var c in copy.GetComponentsInChildren<Collider>(true))c.enabled=false;
+                copy.enabled=false;
+                copy.gameObject.SetActive(true);
+                var d=new Drop{model=copy.gameObject,account=account,point=at,until=Time.time+Lifetime,
+                    rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&player.StrategicView.Solo};
+                deployed.Add(d);account.drops++;
+                Object.Destroy(copy.gameObject,Lifetime);
+                sound.DuffelDrop(at);
+                return true;
+            }
+            return false;
+        }
+        internal Drop Find(Vector3 at,float reach=Radius){
+            Prune();
+            Drop best=null;float range=reach*reach;
+            foreach(var d in deployed){
+                var offset=d.point-at;
+                if(Mathf.Abs(offset.y)>.65f||offset.sqrMagnitude>=range||
+                   Physics.Linecast(at+Vector3.up*.73f,d.point+Vector3.up*.32f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                range=offset.sqrMagnitude;best=d;
+            }
+            return best;
+        }
+        internal void Credit(Drop d,ValleyCharacterDemo user=null){
+            var beneficiary=user?user.wallet:player.account;
+            if(d.account==beneficiary||d.solo||!user&&player.StrategicView.Solo)return;
+            if(d.rabbit==(user?user.Rabbit:player.StrategicView.HomeRabbit))
+                player.Award(d.account,d.rabbit,ValleyPlayer.Credit.Supply);
+        }
         const float Duration=2.4f, Radius=1.6f;
         readonly ValleyAudio sound;
         readonly ValleyEquipment gear;
@@ -16,9 +104,10 @@ namespace ValleyCamcorder
         public bool Active => active;
         public float Progress => time/Duration;
 
-        public ValleyResupply(ValleyAudio sound,ValleyEquipment gear,ValleyManifest map,Transform world)
+        public ValleyResupply(ValleyPlayer player,ValleyAudio sound,ValleyEquipment gear,ValleyManifest map,Transform world)
         {
             gate=System.Array.Find(map.landmarks,s=>s.id=="gate");
+            this.player=player;root=world;
             this.sound=sound;
             this.gear=gear;
             if(!BagsEnabled)return;
@@ -83,6 +172,8 @@ namespace ValleyCamcorder
         }
         public bool Near(Vector3 at,bool inRange)
         {
+            nearby=Find(at);
+            if(nearby!=null)return true;
             if(!BagsEnabled)return false;
             foreach(var pos in caches){
                 var d=pos-at;
@@ -95,24 +186,28 @@ namespace ValleyCamcorder
 
         public void Advance(float dt,bool valid,bool freshPress,bool held,bool inRange)
         {
-            if(!BagsEnabled || !valid || !held) Cancel();
+            if(!valid||!held||nearby==null||active&&opened!=nearby)Cancel();
             else if(freshPress && !active && !gear.Busy)
             {
-                active=true;
+                active=true;opened=nearby;Result=null;
                 time=0;
                 sound.Search("duffel");
             }
             if(Busy)
             {
                 time=Mathf.Min(Duration,time+dt);
-                if(time>=Duration) gear.Replenish();
+                if(time>=Duration){
+                    int changed=gear.SupplyLoadout();
+                    Result=changed>0?"RESUPPLIED  "+changed+" WEAPONS":"AMMO FULL";
+                    if(changed>0)Credit(opened);
+                }
             }
         }
 
         public void Cancel()
         {
             if(active) sound.Search(null);
-            active=false;
+            active=false;opened=null;
             time=0;
         }
     }

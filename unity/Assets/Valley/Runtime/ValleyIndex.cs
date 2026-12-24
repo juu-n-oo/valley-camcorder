@@ -17,14 +17,14 @@ namespace ValleyCamcorder
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
             "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE"};
-        static readonly string[] categories={"MELEE","PISTOLS","PDW","RIFLES","SNIPER","MG","LAUNCHER","TOOLS","CLOTHES","EXTRAS"};
+        static readonly string[] categories={"MELEE","PISTOLS","PDW","RIFLES","SNIPER","MG","LAUNCHER","MISC","CLOTHES","EXTRAS"};
         static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND","ARMOR"};
         static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
         static readonly string[] colors={"STOCK","BLUE","RED","YELLOW","MINT","PINK","BLACK"};
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
-        static readonly int[] byCategory={4,2,3,1,0,0,5,0};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30"};
+        static readonly int[] byCategory={4,2,3,1,0,0,5,ValleyResupply.Slot};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -42,7 +42,8 @@ namespace ValleyCamcorder
             new[]{0x0000,0x0820,0x3fff,0xc7fe,0x8800,0x0800,0x0000},
             new[]{0,0x0100,0x1fff,0x7ffc,0xe800,0x3000,0},
             new[]{0,0x0102,0x1fff,0xfffc,0xe8f0,0xc000,0},
-            new[]{0,0x0102,0x3fff,0xfffe,0xea00,0xc400,0}
+            new[]{0,0x0102,0x3fff,0xfffe,0xea00,0xc400,0},
+            new[]{0x07e0,0x0810,0x3ffc,0x6db6,0xeff7,0x6db6,0x3ffc}
         };
         void Icon(Rect rect,int gear){
             float d=Mathf.Floor(Mathf.Min(rect.width/16,rect.height/7));
@@ -379,10 +380,11 @@ namespace ValleyCamcorder
                         int other=System.Array.IndexOf(player.gadgets,gear);
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];
                         player.gadgets[slot]=gear;
-                        if(System.Array.IndexOf(player.gadgets,player.Equipment.Selected)<0&&gear!=4)
-                            player.Equipment.Select(gear);
+                        if(System.Array.IndexOf(player.gadgets,player.Equipment.Selected)<0)
+                            player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&id!=ValleyResupply.Slot));
                     }
                 }
+                if(category==7)Caption(new Rect(x+258,236,279,90),"LMB  PLACE / 120 SEC\nHOLD R  RESUPPLY",17,paper);
                 for(int i=0;i<5;i++)
                     Caption(new Rect(x,405+40*i,310,38),(i+1)+"   "+item[player.gadgets[i]],21,i==slot?cursor:paper);
                 return;

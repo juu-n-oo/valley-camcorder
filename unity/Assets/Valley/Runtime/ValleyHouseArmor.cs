@@ -33,7 +33,7 @@ namespace ValleyCamcorder
   Transform mount,gun,foam,seatBack;
   AudioSource motor,speaker,music;
   ValleyPlayer owner;
-  ValleyCharacterDemo npc;
+  internal ValleyCharacterDemo npc;
   int primary;
   bool tracks,lit,popup;
   float lift,spin;

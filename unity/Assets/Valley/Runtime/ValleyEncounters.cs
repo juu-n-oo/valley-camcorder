@@ -125,8 +125,11 @@ namespace ValleyCamcorder
         internal ValleyHouseArmor IssueCombat(string site,Vector3 at,Vector3 heading,HouseKit kit,ValleyCharacterDemo driver=null){
             if(AvailableCombat(site)<=(driver&&StrategicView&&StrategicView.Reserved(site,true)?1:0)||StrategicView&&StrategicView.RunningSession&&
                !StrategicView.CanSpawn(site,driver&&driver.Opposition))return null;
-            if(Teams&&!FreeDeparture(at,heading,driver!=null))return null;
+            var buyer=driver?driver.wallet:account;
+            int price=Price(kit);
+            if(Teams&&(buyer==null||buyer.balance<price||!FreeDeparture(at,heading,driver!=null)))return null;
             var vehicle=ValleyHouseArmor.Spawn(this,at,heading,kit,driver);
+            if(vehicle&&Teams)buyer.Spend(price);
             if(vehicle&&Teams)departures.Add((at,heading,Time.time+4));
             if(vehicle&&driver)FieldTrace.Note(driver,kit.scout>0?"scout"+kit.scout:(kit.main==0?"cannon":kit.main==1?"rocket":"flame")+(kit.tracks?"Track":"Wheel")+"_"+kit.hull+"_"+kit.cabin,at);
             if(vehicle)combatIssued.Add(new CombatIssue{site=site,vehicle=vehicle});
@@ -175,13 +178,15 @@ namespace ValleyCamcorder
         internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc,ValleyCharacterDemo rider=null){
             if(!ValleyBicycle.Template||AvailableCycles(site)<=(npc&&StrategicView&&StrategicView.Reserved(site,false)?1:0)||
                StrategicView&&StrategicView.RunningSession&&!StrategicView.CanSpawn(site,rider?rider.Opposition:npc))return null;
-            if(Teams&&!FreeDeparture(point,direction,npc))return null;
+            var buyer=rider?rider.wallet:account;
+            if(Teams&&(buyer==null||buyer.balance<BicyclePrice||!FreeDeparture(point,direction,npc)))return null;
             if(Teams)departures.Add((point,direction,Time.time+4));
             var bike=Instantiate(ValleyBicycle.Template,point+Vector3.up*.025f,Quaternion.LookRotation(-direction));
             bike.name=site+(npc?" patrol":" player")+" bicycle";
             bike.gameObject.SetActive(true);
             if(npc)bike.RandomFinish();else bike.KeepFinish();
             fleet.Add(bike);
+            if(Teams)buyer.Spend(BicyclePrice);
             if(rider)FieldTrace.Note(rider,"cycle",point);
             issued.Add(new Issue{site=site,bike=bike});
             return bike;
@@ -208,7 +213,7 @@ namespace ValleyCamcorder
         }
         internal void CancelField(){
             foreach(var issue in combatIssued)if(issue.vehicle)Destroy(issue.vehicle.gameObject);
-            combatIssued.Clear();departures.Clear();
+            combatIssued.Clear();departures.Clear();Resupply?.ClearField();
             foreach(var issue in issued){
                 fleet.Remove(issue.bike);
                 if(issue.bike)Destroy(issue.bike.gameObject);
@@ -226,7 +231,7 @@ namespace ValleyCamcorder
             ?Bicycle.visualRider.HitTarget.bounds.center:transform.TransformPoint(body.center);
         internal void TakeToyHit(int points,ValleyCharacterDemo source=null,Vector3 toward=default){
             if(Allied(source))return;
-            if(BattleLive&&Health>0&&!Rewinding){hitClock=Time.time;Damage(points,source&&toward==Vector3.zero?source.Position-transform.position:toward);if(Health==0)killer=source;}
+            if(BattleLive&&Health>0&&!Rewinding){hitClock=Time.time;Damage(points,source&&toward==Vector3.zero?source.Position-transform.position:toward);if(Health==0){killer=source;if(source)Award(source.wallet,source.Rabbit,Credit.Kill);}}
         }
 
         internal static bool StableFooting(Vector3 at){
@@ -339,6 +344,10 @@ namespace ValleyCamcorder
                         kit.main=main;
                         kit.tracks=cars%2==0&&pressure<4;
                     }
+                    if(n.wallet.balance<Price(kit)){
+                        kit.tracks=false;
+                        if(n.wallet.balance<Price(kit)&&n.wallet.balance>=160)kit.ScoutSet(Random.Range(2,Mathf.Min(8,3+(n.wallet.balance-160)/10)));
+                    }
                     if(IssueCombat(baseLabels[origin],pad.point,forward,kit,n))return;
                 }
             }
@@ -395,6 +404,8 @@ namespace ValleyCamcorder
                 enemy.BeginPatrol(site,rabbit,transform,practicePace,style);
                 if(!Teams&&style!=null)enemy.name=(style.rabbit?"RABBIT":"BEAR")+" "+(i+1);
                 enemy.ArmForMatch();
+                enemy.wallet=soldiers[i]??=new Wallet();
+                enemy.carriesBag=Teams&&(i/2)%4==1;
                 enemy.Dispatch(site,i);
                 if(!Teams||baseLabels[origin].EndsWith(" HQ")&&(i<10||i>=18&&i<24||Vector3.Distance(site,StrategicView.MarkerFor(baseLabels[origin]))<45))AssignPatrol(enemy,origin,i);else {
                     enemy.originBase=origin;
@@ -427,6 +438,8 @@ namespace ValleyCamcorder
         internal Vector3? raidGoal;
         internal bool retake;
         bool engaged;
+        internal ValleyPlayer.Wallet wallet;
+        internal bool carriesBag;
         int item,remaining;
         Vector3 lastSeen;
         float memory,cooldown,alert,tagPhase,recoverProp;
@@ -1314,7 +1327,7 @@ namespace ValleyCamcorder
                 tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
                 if(tagPhase>=.54f&&!tagged){
                     if(visible&&!windowBetween&&delta.magnitude<1.8f){
-                        if(opponent)opponent.ToyContact(EnemyCentre,delta.normalized,7,null);
+                        if(opponent){int hp=opponent.Health;opponent.ToyContact(EnemyCentre,delta.normalized,7,null);guide.NpcKill(this,opponent,hp);}
                         else if(strikeStyle==1)guide.RunOver(this,at,3.4f);
                         else guide.TakeToyHit(strikeStyle==0?14:22,this);
                     }

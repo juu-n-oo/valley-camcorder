@@ -93,7 +93,7 @@ namespace ValleyCamcorder
             ValleyCharacterDemo.PrepareActors();
             SchoolImpact.Prepare();
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
-            Resupply=new ValleyResupply(sound,Equipment,world.Map,world.transform);
+            Resupply=new ValleyResupply(this,sound,Equipment,world.Map,world.transform);
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
             Facilities.Bind(world.Map,this,sound);
             Equipment.PrepareEagle();
@@ -224,13 +224,20 @@ namespace ValleyCamcorder
         internal readonly int[] gadgets={1,2,3,4,5};
         internal float mouseGain=1;
         bool bareHands;
+        internal bool bagSelected;
+        internal string BagHint{
+            get{
+                int seconds=Resupply.Seconds(account);
+                return seconds>0?"DUFFEL DEPLOYED  "+seconds+"s":"LMB  PLACE DUFFEL  /  120s";
+            }
+        }
         int GadgetInput(){
             for(int i=0;i<5;i++)
                 if(Pressed(KeyCode.Alpha1+i,KeyCode.Keypad1+i))return gadgets[i];
             float scroll=Input.mouseScrollDelta.y;
             if(scroll==0)return 0;
-            int index=System.Array.IndexOf(gadgets,bareHands?4:Equipment.Selected);
-            do index=(index+(scroll>0?4:1))%5;while(Bicycle&&gadgets[index]==4);
+            int index=System.Array.IndexOf(gadgets,bagSelected?ValleyResupply.Slot:bareHands?4:Equipment.Selected);
+            do index=(index+(scroll>0?4:1))%5;while((Bicycle||Car)&&(gadgets[index]==4||gadgets[index]==ValleyResupply.Slot));
             return gadgets[index];
         }
 
@@ -365,6 +372,15 @@ namespace ValleyCamcorder
             RecoverHealth();
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             input.look*=mouseGain;
+            if(input.slot==ValleyResupply.Slot){
+                input.slot=0;
+                if(Teams&&!held&&!Car&&!Bicycle&&!Swimming&&!seated&&!Incapacitated&&gesture==Gesture.Idle&&
+                   System.Array.IndexOf(gadgets,ValleyResupply.Slot)>=0){
+                    SetDrawn(false,false);bareHands=false;bagSelected=true;
+                }
+            }else if(input.slot>0||input.hand||bareHands||Car||Bicycle||Swimming||Equipment==null)bagSelected=false;
+            bool placing=bagSelected&&input.trigger;
+            if(bagSelected)input.trigger=input.triggerHeld=false;
             if(StepHouse(dt,input))return;
             if(StepBicycle(dt,input)) return;
             if(held&&held.Broken){held=task=null;gesture=Gesture.Idle;}
@@ -388,6 +404,8 @@ namespace ValleyCamcorder
             }
             nearSupply=body.enabled && body.isGrounded && !Swimming && footHeight>=-.065f &&
                 !seated && gesture==Gesture.Idle && Resupply.Near(transform.position,InRange);
+            if(placing&&!held&&!seated&&!Swimming&&gesture==Gesture.Idle&&body.isGrounded&&!Resupply.Active)
+                Resupply.Place();
             Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
             Stamp(3);
             FindTarget();
@@ -490,6 +508,7 @@ namespace ValleyCamcorder
 
         void SetDrawn(bool value,bool cue)
         {
+            if(value)bagSelected=false;
             if(toyDrawn==value) return;
             toyDrawn=value;
             if(cue) sound.Cue((Equipment.Selected==1 ? "rifle-" : "")+(value ? "draw" : "stow"));
@@ -1038,6 +1057,7 @@ namespace ValleyCamcorder
             if(held != null) {if(Prompt.Length==0) Prompt="H  SET DOWN     T  TOSS"; return;}
             if(Resupply.Active || Equipment.Busy || gesture==Gesture.Throw) return;
             if(nearSupply) {Prompt="HOLD R  RESUPPLY"; return;}
+            if(bagSelected){Prompt=BagHint;return;}
             if(!Physics.Raycast(view.transform.position,view.transform.forward,out var hit,2.26f,interactionMask,QueryTriggerInteraction.Collide))
             {
                 if(Facilities.NearTentDoor(transform.position)) Prompt="CTRL  CROUCH TO ENTER";

@@ -5,7 +5,65 @@ namespace ValleyCamcorder
     public sealed partial class ValleyPlayer
     {
         [Min(0)] public int pointsPerKill=100;
-        internal int CombatScore {get; private set;}
+        internal sealed class Wallet{
+            internal int balance=350;
+            internal int kills,neutral,captures,supplies,spent,drops;
+            internal void Spend(int price){balance-=price;spent+=price;}
+        }
+        internal readonly Wallet account=new(){balance=0};
+        readonly Wallet[] soldiers=new Wallet[32];
+        internal int CombatScore=>account.balance;
+        internal void BeginAccounts(){
+            System.Array.Clear(soldiers,0,soldiers.Length);
+            account.balance=350;
+            scoreMark=account.drops=account.kills=account.neutral=account.captures=account.supplies=account.spent=0;
+            Resupply?.ClearField();
+        }
+        internal const int BicyclePrice=60;
+        internal static int Price(HouseKit k)=>k.scout>0?160+(k.scout-2)*10:
+            205+k.hull*10+(k.main==0?35:k.main==1?25:0)+(k.tracks?45:0);
+        internal void ReportWallets(){
+            for(int i=0;i<soldiers.Length;i++){
+                var w=soldiers[i];
+                if(w==null)continue;
+                string team=StrategicView.HomeRabbit!=(i%2==1)?"R":"B";
+                Debug.Log($"ECON {team} {i} {w.balance} {w.spent} {w.kills} {w.neutral} {w.captures} {w.supplies} {w.drops}");
+            }
+        }
+        internal enum Credit{Kill,Neutral,Capture,Supply}
+        internal string rewardText;
+        internal float rewardUntil;
+        internal void Award(Wallet wallet,bool rabbit,Credit reason){
+            if(wallet==null)return;
+            int points;
+            switch(reason){
+                case Credit.Kill:wallet.kills++;points=pointsPerKill;break;
+                case Credit.Neutral:wallet.neutral++;points=40;break;
+                case Credit.Capture:wallet.captures++;points=65;break;
+                default:wallet.supplies++;points=20;break;
+            }
+            if(Teams&&(wallet!=account||!StrategicView.Solo)){
+                int gap=StrategicView.ScoreGap(rabbit);
+                foreach(var entry in combatIssued){
+                    var car=entry.vehicle;
+                    if(!car||car.Hull<=25||car.Flooded)continue;
+                    var driver=car.Scout?car.places[0].actor:car.npc;
+                    if(!driver&&!car.Human)continue;
+                    bool team=driver?driver.Rabbit:StrategicView.HomeRabbit;
+                    gap+=team==rabbit?-1:1;
+                }
+                points=Mathf.RoundToInt(points*Mathf.Clamp(1+.08f*gap,.7f,1.45f));
+            }
+            wallet.balance+=points;
+            if(wallet==account){
+                rewardText=reason.ToString().ToUpperInvariant()+"  +"+points;
+                rewardUntil=Time.time+2.25f;
+            }
+        }
+        internal void NpcKill(ValleyCharacterDemo shooter,ValleyCharacterDemo target,int before){
+            if(shooter&&target&&before>0&&target.Health<=0&&target.Rabbit!=shooter.Rabbit)
+                Award(shooter.wallet,shooter.Rabbit,Credit.Kill);
+        }
         internal int ImpactLevel {get; private set;}
         internal float ImpactUntil,KillUntil,armorUntil;
         internal int armorImpact;
@@ -15,17 +73,17 @@ namespace ValleyCamcorder
             armorImpact=severity;
             armorUntil=Time.unscaledTime+(severity==3?.58f:.29f);
         }
-        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer){
+        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer,ValleyCharacterDemo shooter=null){
             int before=actor.Health;
             actor.ToyContact(point,direction,power,direct);
-            if(fromPlayer)RecordHit(actor,before);
+            if(fromPlayer)RecordHit(actor,before);else NpcKill(shooter,actor,before);
         }
         internal void RecordHit(ValleyCharacterDemo actor,int before){
             if(!actor||before<=0||actor.Health>=before)return;
             int level=actor.Health<=0?3:before-actor.Health>=25||actor.Health<=30?2:1;
             float now=Time.unscaledTime;
             if(level==3){
-                CombatScore+=pointsPerKill;
+                if(!Allied(actor))Award(account,StrategicView&&StrategicView.HomeRabbit,Credit.Kill);
                 KillUntil=now+1.45f;
             }
             if(now<ImpactUntil&&level<ImpactLevel)return;

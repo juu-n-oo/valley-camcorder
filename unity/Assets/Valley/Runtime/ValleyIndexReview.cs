@@ -437,6 +437,58 @@ namespace ValleyCamcorder
             }
             Application.Quit(passed?0:1);
         }
+        IEnumerator ReviewSupply(string folder,string hq){
+            yield return new WaitForSeconds(.5f);
+            var supply=player.Resupply;
+            player.gadgets[3]=ValleyResupply.Slot;
+            player.Step(.02f,new ValleyPlayer.Controls{slot=ValleyResupply.Slot});
+            player.Step(.02f,new ValleyPlayer.Controls{trigger=true});
+            bool placed=supply.Count==1;
+            Debug.Log($"SUPPLY player={placed} selected={player.bagSelected} score={player.CombatScore}");
+            if(!placed){Application.Quit(1);yield break;}
+            var p=player.transform.position;
+            var drop=supply.Find(p);
+            if(drop==null){Debug.LogError("SUPPLY cannot reach");Application.Quit(1);yield break;}
+            bool ok=!supply.Place()&&drop.model.GetComponentInChildren<Renderer>()!=null;
+            var view=player.view.transform;
+            var pos=view.position;var rot=view.rotation;
+            view.position=drop.point+Vector3.Cross(Vector3.up,player.transform.forward).normalized*1.65f+Vector3.up*1.1f;
+            view.LookAt(drop.point+Vector3.up*.22f);
+            yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"SupplyBag",null);
+            view.SetPositionAndRotation(pos,rot);
+            int before=player.CombatScore;
+            supply.Near(p,false);supply.Advance(.8f,true,true,true,false);
+            supply.Advance(.1f,true,false,false,false);
+            ok&=!supply.Active;
+            supply.Near(p,false);supply.Advance(2.5f,true,true,true,false);
+            Debug.Log($"SUPPLY result={supply.Result} noSelf={before==player.CombatScore}");
+            ok&=supply.Result=="RESUPPLIED  4 WEAPONS"&&before==player.CombatScore;
+            supply.Cancel();
+            var ally=player.Facilities.CreateAnimationDemo();
+            ally.BeginPatrol(p,true,player.transform,1);ally.enabled=false;
+            ally.wallet=new ValleyPlayer.Wallet();
+            supply.Credit(drop,ally);
+            bool enemy=before==player.CombatScore;
+            drop.rabbit=ally.Rabbit;
+            supply.Credit(drop,ally);
+            bool paid=player.CombatScore>before;
+            ok&=enemy&&paid;
+            drop.until=Time.time-.1f;
+            bool expired=!supply.Near(p,false)&&supply.Count==0;
+            ok&=expired;
+            var wallet=ally.wallet;ally.carriesBag=true;
+            bool npcBag=supply.Place(ally);
+            Debug.Log($"SUPPLY enemyBlocked={enemy} allyPaid={paid} expired={expired} npcPlaced={npcBag}");
+            ok&=npcBag;
+            supply.ClearField();Destroy(ally.gameObject);
+            before=player.CombatScore;
+            var bike=player.IssueCycle(hq,p+Vector3.right*4,Vector3.forward,false);
+            bool bought=bike&&player.CombatScore==before-ValleyPlayer.BicyclePrice;
+            bool collision=!player.IssueCycle(hq,p+Vector3.right*4,Vector3.forward,false)&&player.CombatScore==before-ValleyPlayer.BicyclePrice;
+            Debug.Log($"BUY charged={bought} failedFree={collision} pass={ok&&bought&&collision}");
+            Application.Quit(ok&&bought&&collision?0:1);
+        }
+
         IEnumerator ReviewHouse(string folder){
             player.rideTest=true;
             var car=player.Car;
@@ -1130,11 +1182,15 @@ namespace ValleyCamcorder
                     }
                     yield return null;
                 }
-                Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
+                player.ReportWallets();Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
             }
             bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){
                 Open(p);
+                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--supply-review")>=0){
+                    player.gadgets[3]=ValleyResupply.Slot;category=7;slot=3;
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"SupplySetup",null);
+                }
                 if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--eagle-review")>=0)category=SpasReview?3:UziReview?2:1;
                 for(int n=0;n<4;n++)yield return null;
                 yield return new WaitForEndOfFrame();
@@ -1311,6 +1367,7 @@ namespace ValleyCamcorder
             }
             bool stockReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--hq-stock-review")>=0;
             if(stockReview){
+                player.account.balance=10000;
                 player.valleyPopulation=0;
                 foreach(var depot in new[]{"NE HQ","SW HQ"}){
                     pass&=player.AvailableCombat(depot)==5&&player.AvailableCycles(depot)==5;
@@ -1321,6 +1378,21 @@ namespace ValleyCamcorder
                 map.kit.ScoutSet(4);
                 yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"CombatHQ",null);
                 Debug.Log($"STOCK icons={pass}");
+            }
+            bool supplyReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--supply-review")>=0;
+            if(supplyReview){
+                player.valleyPopulation=0;
+                map.PickRole(FieldRole.Bear);
+                map.Choose(hq,false);map.ChooseHouse();
+                bool held=map.Reserved(hq,true);
+                player.account.balance=0;
+                bool denied=!map.Deploy()&&player.AvailableCombat(hq)==5;
+                player.account.balance=350;
+                yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"SupplyPrice",null);
+                map.Choose(hq,false);
+                bool released=!map.Reserved(hq,true);
+                Debug.Log($"BUY hold={held} denied={denied} released={released}");
+                if(!(held&&denied&&released)){Application.Quit(1);yield break;}
             }
             bool launched=map.Deploy();
             var deadline=Time.realtimeSinceStartup+28;
@@ -1335,6 +1407,10 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(supplyReview){
+                yield return ReviewSupply(folder,hq);
+                yield break;
+            }
             if(weatherReview){
                 var climate=player.GetComponent<ValleyWeather>();
                 var river=player.world.Map;
