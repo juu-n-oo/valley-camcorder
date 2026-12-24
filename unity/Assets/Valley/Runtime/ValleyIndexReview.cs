@@ -121,6 +121,107 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyTape
     {
+        System.Collections.IEnumerator ReviewFlood(string folder,string hq){
+            var map=player.StrategicView;
+                var rain=player.GetComponent<ValleyWeather>();
+                var streamMap=player.world.Map;
+                rain.SetSky(ValleyWeather.Sky.Monsoon);
+                player.rideTest=true;
+                bool floodOK=true;
+                var wear=new FieldFinish();
+                wear.Advance(95,4,false,false,true,false);
+                float Cycle(FieldFinish state,float seconds){
+                    int frames=0;
+                    for(float phase=0;phase<1&&frames<1200;frames++)phase+=state.Stroke(phase)/(seconds*120);
+                    return frames/120f;
+                }
+                float dust=wear.dust,sticky=wear.Stroke(.29f);
+                float dirtyPump=Cycle(wear,1.48f),dirtyMag=Cycle(wear,1.86f);
+                wear.Advance(22,3,true,false,true,false);
+                float mud=wear.mud;
+                wear.Advance(1,0,false,true,true,false);
+                floodOK&=dust>.8f&&sticky<.4f&&mud>.5f&&wear.Grit==0&&wear.Stroke(.29f)==1;
+                float cleanPump=Cycle(wear,1.48f),cleanMag=Cycle(wear,1.86f);
+                Debug.Log($"EXPOSURE simulated pump={dirtyPump:F2}->{cleanPump:F2} magazine={dirtyMag:F2}->{cleanMag:F2}");
+                floodOK&=dirtyPump>cleanPump*1.3f&&dirtyMag>cleanMag*1.3f;
+                wear.Advance(90,0,false,false,false,false);wear.fire=3;
+                wear.Advance(1,0,false,false,true,false);
+                floodOK&=wear.charred>0&&wear.fire>0;
+                wear.Advance(.2f,0,false,true,true,false);
+                floodOK&=wear.fire==0;
+                Debug.Log($"EXPOSURE sand={dust} mud={mud} dirtyStroke={sticky} clean={wear.Stroke(.29f)} burn={wear.charred} pass={floodOK}");
+                var channel=streamMap.river;
+                var bankRow=channel[channel.Length/2];
+                var leftBank=new Vector3(bankRow.left-15,2,-bankRow.z);
+                var rightBank=new Vector3(bankRow.right+15,2,-bankRow.z);
+                int wetBefore=0,wetAfter=0,shallow=0;
+                var bankSamples=new System.Collections.Generic.List<Vector3>();
+                for(int side=-1;side<=1;side+=2)for(int test=0;test<240;test++){
+                    var q=new Vector3((side<0?bankRow.left:bankRow.right)+test*.2f*side,10,-bankRow.z);
+                    if(!Physics.Raycast(q,Vector3.down,out var bed,18,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    bankSamples.Add(bed.point);
+                    if(streamMap.RiverAbove(bed.point))wetBefore++;
+                }
+                rain.AdvanceFlood(365);
+                foreach(var q in bankSamples)if(streamMap.RiverAbove(q)){
+                    wetAfter++;if(streamMap.WaterLevel(q)-q.y<.45f)shallow++;
+                }
+                var bend=player.Facilities.RoadGoal(leftBank,rightBank);
+                float drift=streamMap.HullDrift((leftBank+rightBank)*.5f).magnitude;
+                Debug.Log($"FLOOD transect={bankSamples.Count} dryStageWet={wetBefore} crestWet={wetAfter} shallow={shallow} via={bend} goal={rightBank} drift={drift}");
+                floodOK&=wetAfter>wetBefore&&drift>1&&drift<4&&bend!=rightBank;
+                var pool=(leftBank+rightBank)*.5f;
+                pool.y=streamMap.WaterLevel(pool)-.16f;
+                var kit=new HouseKit();kit.Preset(5,true);
+                var ship=ValleyHouseArmor.Spawn(player,pool,Vector3.right,kit,null,true);
+                ship.Board=1;
+                for(int j=0;j<36;j++)ship.Drive(.04f,1,0,false,false,false,false,false);
+                var delta=ship.transform.position-pool;
+                Debug.Log($"FLOOD carrier displacement={delta} stalled={ship.CheckFlood()}");
+                floodOK&=!ship.CheckFlood()&&delta.x>.1f&&Mathf.Abs(delta.z)>.15f;
+                Destroy(ship.gameObject);
+                map.Choose(hq,false);
+                floodOK&=map.Deploy();
+                float timeout=Time.realtimeSinceStartup+50;
+                while(map.Active&&Time.realtimeSinceStartup<timeout)yield return null;
+                var seen=new System.Collections.Generic.HashSet<ValleyCharacterDemo>();
+                int swims=0,observations=0,bikes=0,cars=0;
+                for(int tick=0;tick<30;tick++){
+                    yield return new WaitForSeconds(1);
+                    foreach(var unit in player.rivals){
+                        if(!unit||unit.Fallen)continue;
+                        observations++;if(unit.Swimming){
+                            swims++;
+                            if(seen.Add(unit))Debug.Log($"FLOOD rescue t={tick} actor={unit.name} at={unit.Position} mounted={unit.armor!=null}");
+                        }
+                        if(unit.armor)cars++;
+                    }
+                    foreach(var bike in player.fleet)if(bike&&bike.Pilot)bikes++;
+                    if(tick==0||tick==25){
+                        var eyeCam=player.view.transform;
+                        var saveAt=eyeCam.position;var saveQ=eyeCam.rotation;
+                        eyeCam.SetPositionAndRotation(rightBank+Vector3.up*8+Vector3.right*24,Quaternion.LookRotation(Vector3.left+Vector3.down*.49f));
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,"HighBank"+tick,null);
+                        eyeCam.SetPositionAndRotation(saveAt,saveQ);
+                    }
+                }
+                floodOK&=observations>0&&swims==0&&shallow>0;
+                var coat=player.exposure;
+                if(coat){
+                    coat.enabled=false;
+                    for(int stage=0;stage<3;stage++){
+                        coat.ReviewSurface(stage);
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,new[]{"Sand","Mud","Rinsed"}[stage],null);
+                        Debug.Log($"EXPOSURE player stage={stage} slot={player.Equipment.Selected} drawn={player.Equipment.Visible} grit={coat.GunDirt} stroke={player.StrokeSpeed(.73f)}");
+                        floodOK&=stage==2?coat.GunDirt==0:coat.GunDirt>.9f;
+                    }
+                }else floodOK=false;
+                Debug.Log($"FLOOD pass={floodOK} observations={observations} swimming={swims} bicycle={bikes} mounted={cars}");
+                Application.Quit(floodOK?0:1);yield break;
+        }
+
         // Run only in a separate validation process, using the normal scene and UI.
         // Diagnostic only. Bracket subsystems so a long physics or render
         // frame can be distinguished from an actor Update or coroutine.
@@ -1623,6 +1724,9 @@ namespace ValleyCamcorder
                 phoneOk&=player.Equipment.Selected==player.gadgets[0]&&player.Equipment.Draw>.95f;
                 Debug.Log($"PHONE pass={phoneOk} phoneAmmo={phoneAmmo} drawn={player.Equipment.Draw}");
                 Application.Quit(phoneOk?0:1);yield break;
+            }
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--flood-review")>=0){
+                yield return ReviewFlood(folder,hq);yield break;
             }
             bool weatherReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--weather-review")>=0;
             if(weatherReview){

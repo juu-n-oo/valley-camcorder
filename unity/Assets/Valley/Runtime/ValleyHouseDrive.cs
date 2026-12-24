@@ -157,6 +157,7 @@ namespace ValleyCamcorder
     q*=Quaternion.Euler(-kickTime*dt*105,0,0);
    }
    var at=transform.position+q*Vector3.forward*(Speed*dt);
+   if(Afloat(transform.position))at+=owner.world.Map.HullDrift(transform.position)*dt;
    float step=tracks?.69f:.235f;
    bool autoDriver=Scout?places[0].actor!=null:npc!=null;
    float scale=SizeFactor;
@@ -164,7 +165,7 @@ namespace ValleyCamcorder
    for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
     var probe=at+q*new Vector3(a*.806f,0,b*1.38f)*scale;
     if(!DriveSurface(probe,out var p)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=false;continue;}
-    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*.55f))ok=false;
+    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))ok=false;
     y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f)/scale;
    }
    if(FlightSurface(at,out var ramp)){
@@ -221,7 +222,7 @@ namespace ValleyCamcorder
      }else Ram(c,c is MeshCollider?probe:c.ClosestPoint(probe),push,throttle);
     }
    }
-   if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(at+Vector3.up*.65f))ok=false;
+   if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(at+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))ok=false;
    if(ok){transform.SetPositionAndRotation(at,q);stuck=0;CheckFlood();}
    else {Speed=0;stuck+=dt;}
    Animate(dt,brake);
@@ -255,14 +256,20 @@ namespace ValleyCamcorder
    var p=transform.position;
    var forward=Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized;
    if(gas<0){
-    if(!DriveSurface(p-forward*3,out var back)||!amphibious&&owner.world.Map.RiverAbove(back+Vector3.up*.48f)){
+    if(!DriveSurface(p-forward*3,out var back)||!amphibious&&owner.world.Map.RiverAbove(back+Vector3.up*(ValleyWeather.Storm?.055f:.48f))){
      gas=0;reverseUntil=0;
     }
     return;
    }
    if(Time.time>=scanAt){
     scanAt=Time.time+.13f;
-    var target=(amphibious||(goal-p).sqrMagnitude<324?goal:owner.Facilities.RoadGoal(p,goal))-p;
+    var target=(amphibious||!ValleyWeather.Storm&&(goal-p).sqrMagnitude<324?goal:owner.Facilities.RoadGoal(p,goal))-p;
+    if(ValleyWeather.Storm&&Afloat(p)){
+     var flow=owner.world.Map.HullDrift(p);
+     var course=Vector3.ProjectOnPlane(target,Vector3.up).normalized;
+     target-=Vector3.ProjectOnPlane(flow,course)*(target.magnitude/(tracks?4f:5f));
+     boost=false;
+    }
     float desired=Vector3.SignedAngle(forward,Vector3.ProjectOnPlane(target,Vector3.up),Vector3.up);
     float best=float.NegativeInfinity;
     float horizon=Mathf.Clamp(6+Speed*1.3f,7,25);
@@ -273,7 +280,7 @@ namespace ValleyCamcorder
      for(float d=1;d<=horizon;d++){
       var way=Quaternion.AngleAxis(angle*Mathf.Min(1,d/Mathf.Max(3,Speed*.75f)),Vector3.up)*forward;
       if(!DriveSurface(probe+way,out var next)||Mathf.Abs(next.y-probe.y)>(tracks?.68f:.38f)
-       ||!amphibious&&owner.world.Map.RiverAbove(next+Vector3.up*.47f)||!owner.world.Map.Walkable(next))break;
+       ||!amphibious&&owner.world.Map.RiverAbove(next+Vector3.up*(ValleyWeather.Storm?.055f:.47f))||!owner.world.Map.Walkable(next))break;
       penalty+=Mathf.Abs(next.y-probe.y);
       probe=next;run=d;
      }
@@ -291,7 +298,7 @@ namespace ValleyCamcorder
     }
    }
    steer=Mathf.Clamp(laneTurn/32,-1,1);
-   boost&=laneSpeed>15&&Mathf.Abs(laneTurn)<9;
+   boost&=!(ValleyWeather.Storm&&Afloat(p))&&laneSpeed>15&&Mathf.Abs(laneTurn)<9;
    if(laneSpeed<2){gas=0;reverseUntil=Time.time+.75f;steerAvoid=laneTurn>=0?-1:1;}
    else if(laneSpeed<7||Mathf.Abs(laneTurn)>32)gas=Mathf.Min(gas,.38f);
   }

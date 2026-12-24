@@ -64,6 +64,7 @@ namespace ValleyCamcorder
             floor=from.y;
             if(!armed||arena||!guide)return false;
             var map=guide.world.Map;
+            if(ValleyWeather.Storm&&!map.UnsafeBank(from))return false;
             float level=map.WaterLevel(target);
             if(!map.RiverAbove(new Vector3(target.x,level-.05f,target.z)))return false;
             if(!GroundBelow(new Vector3(target.x,level+.5f,target.z),12,out var bed)||bed.point.y>level-.5f)return false;
@@ -87,6 +88,7 @@ namespace ValleyCamcorder
                 }
                 if(!GroundBelow(sample+Vector3.up*.55f,1.1f,out var hit)||hit.normal.y<.68f||
                 Mathf.Abs(hit.point.y-foot.y)>.255f||Mathf.Abs(hit.point.y-from.y)>(field?.85f:.34f))return false;
+                if(field&&guide.world.Map.UnsafeBank(hit.point))return false;
                 foot=hit.point;
             }
             // Sweep along the grade so the bank itself does not block the chest.

@@ -79,7 +79,7 @@ namespace ValleyCamcorder
         static int CountBits(int bits)=>(bits&1)+((bits>>1)&1)+(bits>>2);
         void DrillPose(float gait,float dt){
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
-            if(reload>0)reload=Mathf.Min(1,reload+dt/loadTime);
+            if(reload>0)reload=Mathf.Min(1,reload+dt*DragAt(reload)/loadTime);
             float lift=Raise(reload);
             var hip=new Vector3(.093f,-.138f+.003f*Mathf.Sin(gait),.21f);
             var p=Vector3.Lerp(hip,new Vector3(0,-.09f,.211f),aim);

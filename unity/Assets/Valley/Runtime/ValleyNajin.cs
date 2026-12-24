@@ -342,6 +342,7 @@ namespace ValleyCamcorder
   internal const float ChildScale=.70f;
   internal const float PatrolScale=.795f*ChildScale;
   internal float ActorScale=>root?root.lossyScale.y:0;
+  internal Transform FieldBody=>root;
   ValleyPlayer player;CharacterController controller;Transform root;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly List<Mesh> owned=new();
   readonly Dictionary<int,Vector3> planted=new();readonly Dictionary<int,bool> stance=new();

@@ -10,6 +10,7 @@ Shader "Valley/School Ink"
   HLSLINCLUDE
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "../Shaders/FieldFinish.hlsl"
   CBUFFER_START(UnityPerMaterial)
     half4 _Tint;
     float _Wear, _Paper;
@@ -48,7 +49,7 @@ Shader "Valley/School Ink"
         c=lerp(c,_Paper>.5?half3(.92,.82,.65):half3(.38,.34,.31),wear);
         c*=1-.33*step(3.5,_Wear);
     }
-    return half4(MixFog(c,i.fog),1);
+    return half4(MixFog(FieldFinish(c,i.ws,n),i.fog),1);
   }
   ENDHLSL
   Pass {

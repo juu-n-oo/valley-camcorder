@@ -186,6 +186,7 @@ namespace ValleyCamcorder
             bike.gameObject.SetActive(true);
             if(npc)bike.RandomFinish();else bike.KeepFinish();
             fleet.Add(bike);
+            ValleyExposure.Bind(this,bike);
             if(Teams)buyer.Spend(BicyclePrice);
             if(rider)FieldTrace.Note(rider,"cycle",point);
             issued.Add(new Issue{site=site,bike=bike});
@@ -273,21 +274,22 @@ namespace ValleyCamcorder
             openingAxes[slot]=default;
             if(Teams&&LodgeStart(slot,out at,out openingAxes[slot])){
                 origin=baseLabels.IndexOf(slot%2==1?StrategicView.EnemyHome:StrategicView.Home);
-                return origin>=0;
+                if(origin>=0&&!world.Map.UnsafeBank(at))return true;
             }
             if(Teams&&StrategicView.ForwardArmor(slot,out at,out openingAxes[slot])){
                 origin=baseLabels.IndexOf(slot%2==1?StrategicView.EnemyHome:StrategicView.Home);
-                return origin>=0;
+                if(origin>=0&&!world.Map.UnsafeBank(at))return true;
             }
             if(Teams&&StrategicView.TakeContact(slot,out at,out var id)){
                 origin=baseLabels.IndexOf(id);
-                return origin>=0;
+                if(origin>=0&&!world.Map.UnsafeBank(at))return true;
             }
             bool away=!Teams||slot%2==1;
             if(Teams&&(StrategicView.AdvanceParty(slot,out at,out var flag)||StrategicView.Reinforce(slot,out at,out flag))){
                 origin=baseLabels.IndexOf(flag);
-                if(origin>=0)return true;
+                if(origin>=0&&!world.Map.UnsafeBank(at))return true;
             }
+            origin=-1;openingAxes[slot]=default;
             int best=teams?rivals.Length+1:3;slot=InterceptBase(slot);
             bool lead=away&&teams&&StrategicView.EnemyHome!=null&&AvailableCycles(StrategicView.EnemyHome)>0&&RiderChance>=1;
             if(lead)slot=Mathf.Max(0,baseLabels.IndexOf(StrategicView.EnemyHome));
@@ -302,6 +304,7 @@ namespace ValleyCamcorder
                     int t=(start+j)%stations.Count;
                     if(postBase[t]!=candidate)continue;
                     var p=stations[t];
+                    if(world.Map.UnsafeBank(p))continue;
                     if(teams&&StrategicView.Restricted(p,away)||!Staging&&(p-transform.position).sqrMagnitude<(away||!teams||StrategicView.Solo?32*32:9))continue;
                     bool near=false;
                     foreach(var n in rivals)if(n&&!n.Fallen&&(n.Position-p).sqrMagnitude<9){near=true;break;}
@@ -408,6 +411,7 @@ namespace ValleyCamcorder
                 enemy.BeginPatrol(site,rabbit,transform,practicePace,style);
                 if(!Teams&&style!=null)enemy.name=(style.rabbit?"RABBIT":"BEAR")+" "+(i+1);
                 enemy.ArmForMatch();
+                enemy.exposure=ValleyExposure.Bind(this,enemy,true);
                 enemy.wallet=soldiers[i]??=new Wallet();
                 enemy.carriesBag=Teams&&(i/2)%4==1;
                 enemy.carriesAid=Teams&&(i/2)%4==2;
@@ -885,6 +889,32 @@ namespace ValleyCamcorder
             point.y=Mathf.Lerp(hurdleFrom.y,hurdleTo.y,t)+4*t*(1-t)*hurdlePeak;
             return point;
         }
+        Vector3 bankGoal,bridgeGoal,bridgeTarget;
+        float bankRetry,bridgeRetry;
+        Vector3 LeaveFlood(Vector3 at,float dt)
+        {
+            if((bankRetry-=dt)<=0){
+                bankRetry=.75f;
+                if(!FindBank(at,out bankGoal))bankGoal=at+Vector3.ProjectOnPlane(home-at,Vector3.up);
+                path.Clear();remainingNodes=0;
+            }
+            var toward=Vector3.ProjectOnPlane(bankGoal-at,Vector3.up).normalized;
+            foreach(float turn in EscapeAngles){
+                var dir=Quaternion.Euler(0,turn,0)*toward;
+                if(ClearStep(at,dir,.2f,out _))return dir*2.7f;
+            }
+            return Vector3.zero;
+        }
+
+        Vector3 DryGoal(Vector3 at,Vector3 goal,float dt)
+        {
+            if((bridgeRetry-=dt)<=0||DistanceXZ(goal,bridgeTarget)>5||DistanceXZ(at,bridgeGoal)<1){
+                bridgeRetry=.48f;bridgeTarget=goal;
+                bridgeGoal=guide.Facilities.RoadGoal(at,goal);
+            }
+            return bridgeGoal==bridgeTarget?goal:bridgeGoal;
+        }
+
         bool TryHurdle(Vector3 at,Vector3 target,float dt){
             hurdleRetry-=dt;
             if(hurdleRetry>0||arena||Swimming||patrolBike||firstStep>=0)return false;
@@ -892,16 +922,20 @@ namespace ValleyCamcorder
             if(dir.magnitude<2.1f)return false;
             dir.Normalize();
             hurdleRetry=.115f;
+            bool gap=ValleyWeather.Storm&&GroundBelow(at+dir*.92f+Vector3.up*.42f,6,out var gapFloor)&&guide.world.Map.UnsafeBank(gapFloor.point);
             if(!Physics.SphereCast(at+Vector3.up*.47f,.19f,dir,out var block,1.65f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
-               block.collider.GetComponentInParent<ValleyCharacterDemo>()||
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+                if(!gap)return false;
+            }else if(block.collider.GetComponentInParent<ValleyCharacterDemo>()||
                block.collider.GetComponentInParent<ValleyPlayer>())return false;
             hurdleFrom=at;
             for(int attempt=0;attempt<3;attempt++){
-                var tip=at+dir*(block.distance+1.24f+attempt*.34f);
+                var tip=at+dir*((gap?.6f:block.distance)+1.24f+attempt*.34f);
                 if(!GroundBelow(tip+Vector3.up*1.25f,2,out var floor)||floor.normal.y<.74f||
                     Mathf.Abs(floor.point.y-at.y)>.56f||!guide.world.Map.Walkable(floor.point)||
                     guide.world.Map.InRange(floor.point)||!ValleyPlayer.StableFooting(floor.point))continue;
+                if(ValleyWeather.Storm&&(guide.world.Map.RiverAbove(floor.point-Vector3.up*.1f)||
+                    !GroundBelow(floor.point+dir*.32f+Vector3.up*.35f,.58f,out var edge)||guide.world.Map.UnsafeBank(edge.point)))continue;
                 hurdleTo=floor.point;
                 hurdlePeak=1.22f+Mathf.Abs(at.y-hurdleTo.y)*.5f;
                 bool clear=true;
@@ -1393,6 +1427,7 @@ namespace ValleyCamcorder
             }
             var goal=covering?coverPoint:overwatch?perch:memory>0?lastSeen+flank:wander;
             if(!arena&&!covering&&TryHurdle(at,goal,dt))return Vector3.zero;
+            if(ValleyWeather.Storm&&!arena&&!covering&&!RoomAssault&&firstStep<0)goal=DryGoal(at,goal,dt);
             // Waypoints describe the next bend. Use the remaining chase distance for pace.
             float range=arena?seek.magnitude:Mathf.Max(seek.magnitude,delta.magnitude);
             float pursuit=arena?Mathf.Lerp(3.25f,4.65f,Mathf.InverseLerp(14,19,range+Mathf.Min(4,stale*2))):
@@ -1491,6 +1526,7 @@ namespace ValleyCamcorder
             var turn=Quaternion.LookRotation(forward,Vector3.up)*Quaternion.Euler(42*(1-alert),0,0);
             float tuck=Mathf.Sin(Mathf.PI*refillPhase)*(patrolEagle.Shotgun?.29f:1);
             var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,(patrolEagle.Shotgun?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
+            patrolEagle.mechanism=exposure;
             patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
             var right=patrolEagle.Contact(false,false);
             var left=patrolEagle.Contact(true,false);
@@ -1507,7 +1543,7 @@ namespace ValleyCamcorder
             }
             for(int i=0;i<patrolDigits.Length;i++)if(patrolDigits[i])
                 patrolDigits[i].localRotation=Quaternion.Euler(-(service&&i<4?32:61)-2*(i%4),0,0);
-            if(!aiming||service||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
+            if(!aiming||service||patrolEagle.Shotgun&&patrolEagle.kick>0||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
             var muzzle=patrolEagle.Muzzle;
             if(Vector3.Dot(forward,body.forward)<.68f||Physics.Linecast(chest,muzzle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
             float flight=Vector3.Distance(muzzle,target)/74;

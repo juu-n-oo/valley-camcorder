@@ -99,7 +99,7 @@ namespace ValleyCamcorder
             slide.localPosition=Vector3.back*(.071f*travel);
             trigger.localPosition=Vector3.back*(.006f*Press);
             if(pump)pump.localPosition=Vector3.back*((M1897?.078f:.008f)*travel);
-            kick=Mathf.Max(0,kick-dt);
+            kick=Mathf.Max(0,kick-dt*DragAt(age/CycleTime));
             // M1897 transfers the support hand from the pump to the loading gate.
             if(phase<lastPhase)lastPhase=0;
             if(phase>0&&lastPhase==0)Cue("Fabric");
@@ -153,7 +153,7 @@ namespace ValleyCamcorder
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
             if(stockDetail)stockDetail.enabled=shoulderLoop.enabled;
             if(reload>0){
-                reload+=dt/ShellSeconds;
+                reload+=dt*DragAt(reload)/ShellSeconds;
                 if(reload>=1){
                     reload=ammo<Capacity&&reserve>0&&!fire?Mathf.Max(.001f,reload-1):0;
                     lastPhase=0;

@@ -23,6 +23,7 @@ Shader "Valley/Yunmi Ink"
     return lerp(lerp(k.x,k.y,u.y),lerp(k.z,k.w,u.y),u.z);
    }
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "FieldFinish.hlsl"
    CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; CBUFFER_END
    struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;UNITY_VERTEX_INPUT_INSTANCE_ID};
    struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;};
@@ -106,7 +107,7 @@ Shader "Valley/Yunmi Ink"
       c=c*(1-.32*wet)+wet*glint*.31;
      }
     }
-    return half4(WaterLight28(c,i.w),1);
+    return half4(WaterLight28(FieldFinish(c,i.w,n),i.w),1);
    }
    ENDHLSL
   }

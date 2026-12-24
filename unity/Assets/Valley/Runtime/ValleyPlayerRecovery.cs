@@ -14,6 +14,7 @@ namespace ValleyCamcorder
         {
             if(Car&&Car.Hull>0)return;
             if(Health<=0 || exposure<.035f) return;
+            if(exposure>.25f&&this.exposure)this.exposure.Ignite();
             if(BicycleFall){
                 Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure),at-view.transform.position);
                 var hip=BicycleFall.Hips;

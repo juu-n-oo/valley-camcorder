@@ -348,6 +348,7 @@ namespace ValleyCamcorder
             RunningSession=true;fullscreen=useFullscreen;
             var climate=GetComponent<ValleyWeather>()??gameObject.AddComponent<ValleyWeather>();
             climate.Roll(player);
+            player.exposure=ValleyExposure.Bind(player,player,true);
             player.ResetPhone();ValleyRoundClock.Begin(climate);
             if(!FieldUniform.Chosen)FieldUniform.Wear(FieldRole.Bear,player);
             player.world.Map.StrategicBounds=layout;

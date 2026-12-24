@@ -35,6 +35,8 @@ namespace ValleyCamcorder
         readonly ParticleSystem gas;
         readonly float rigScale;
         readonly bool npc;
+        internal ValleyExposure mechanism;
+        float DragAt(float phase)=>npc?(mechanism?mechanism.Stroke(phase):1):owner.StrokeSpeed(phase);
         readonly Dictionary<string,AudioClip> clips=new();
         static readonly Dictionary<string,Material> paints=new();
         static Mesh pellet;
@@ -297,7 +299,7 @@ namespace ValleyCamcorder
             if(!drawn){Cue("Draw");drawn=true;}
             if(Shotgun)PrepareSpread();
             else if(reload>0){
-                reload+=dt/(Pdw?(Tactical?1.82f:2.02f):Revolver?2.65f:M9?(Tactical?1.65f:1.91f):Glock?(Tactical?1.57f:1.72f):(Tactical?1.70f:1.86f));
+                reload+=dt*DragAt(reload)/(Pdw?(Tactical?1.82f:2.02f):Revolver?2.65f:M9?(Tactical?1.65f:1.91f):Glock?(Tactical?1.57f:1.72f):(Tactical?1.70f:1.86f));
                 if(reload>=1){int n=Mathf.Min(reserve,Capacity-ammo);ammo+=n;reserve-=n;reload=0;}
             }
             // Controls.aim is the rising edge of RMB, just like the other weapons.

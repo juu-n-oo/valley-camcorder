@@ -39,7 +39,11 @@ namespace ValleyCamcorder
     if(!car)car=actor?actor.armor:playerHit?owner.Car:null;
     if(car){
      if(car!=this&&heated.Add(car.transform))car.HullHit(HeatDamage,!npc,npc);
-    }else if(actor&&heated.Add(actor.transform)||playerHit&&heated.Add(owner.transform))Strike(hit,ray,7);
+    }else if(actor&&heated.Add(actor.transform)||playerHit&&heated.Add(owner.transform)){
+     Strike(hit,ray,7);
+     if(actor&&owner.CanHit(npc,actor)&&actor.exposure)actor.exposure.Ignite();
+     if(playerHit&&npc&&!owner.Allied(npc)&&owner.exposure)owner.exposure.Ignite();
+    }
    }
   }
   void CannonFlash(Vector3 at,Vector3 dir){

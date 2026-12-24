@@ -85,6 +85,7 @@ namespace ValleyCamcorder
         Vector2 reticleOffset;
         Vector3 trackStart,trackExit,trackHeading;
         internal Vector3 VisibleMuzzle => trackExit;
+        internal Vector3 WashPoint => eagleSelected?eagle.Muzzle:trackExit;
         internal bool DoorRetention {get;set;}
         Ray sightRay;
         RaycastHit? nearObstruction;
@@ -617,7 +618,7 @@ namespace ValleyCamcorder
                 else if(action==null && aimDown) aiming=!aiming;
             }
 
-            if(action!=null) AdvanceMotion(dt);
+            if(action!=null) AdvanceMotion(dt*owner.StrokeSpeed(actionTime/Mathf.Max(.01f,action.duration)));
             if(!cycle && action==null && show && CanAct && !waitForRelease && (triggerDown || triggerHeld || warm))
             {
                 if((selected!=Pistol || !jammed) && (Ammo>0 || triggerDown))

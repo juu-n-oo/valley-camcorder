@@ -41,6 +41,17 @@ namespace ValleyCamcorder
         readonly List<MeshFilter> scraps=new();
         ValleyForest forest;
         internal int FloatingCount=>floating.Count;
+        internal bool UnderRunoff(Vector3 point,float radius){
+            foreach(var (p,facing) in outlets){
+                var h=p.y-point.y;
+                if(h<0||h>14||(point-p).sqrMagnitude>210)continue;
+                float time=(Mathf.Sqrt(2.89f+19.62f*h)-1.7f)/9.81f;
+                var offset=point-p-facing*(time*1.4f);
+                float spread=radius+.12f+.32f*time;
+                if(offset.x*offset.x+offset.z*offset.z<spread*spread)return true;
+            }
+            return false;
+        }
         internal (Vector3 point,Vector3 facing) Outlet=>outlets[0];
         internal int DrainDrops=>runoff?runoff.particleCount:0;
         internal int FogCount=>mist?mist.particleCount:0;
@@ -70,7 +81,7 @@ namespace ValleyCamcorder
         internal void SetSky(Sky sky)
         {
             ClearWeather();
-            Today=sky;enabled=true;
+            Today=sky;enabled=true;player.world.FloodSurface(Storm);
             skyTime=Random.Range(0,600f);
             elapsed=flowTime=flash=fogTick=wetTick=checkRoof=0;
             strikeTime=float.NegativeInfinity;nextWave=12;flashAt=Random.Range(8,19);thunderAt=float.PositiveInfinity;
@@ -104,6 +115,7 @@ namespace ValleyCamcorder
             enabled=false;Today=Sky.Fair;
             if(map==null)return;
             map.rise=flowTime=flash=0;Publish();
+            if(player&&player.world)player.world.FloodSurface(false);
             if(rain){rain.Stop();rumble.Stop();ceiling.Stop();metal.Stop();}
             foreach(var ps in new[]{drops,mist,runoff})if(ps)ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             foreach(var item in floating)Destroy(item.node);

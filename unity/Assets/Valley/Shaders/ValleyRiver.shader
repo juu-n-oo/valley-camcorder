@@ -44,16 +44,7 @@ Shader "Valley/River"
             {
                 Varyings o;
                 o.positionWS=TransformObjectToWorld(v.positionOS.xyz);
-                if(_HwayangWeather.y>0){
-                    float station=(-o.positionWS.z-_ValleyRiverStations.x)/max(.1,_ValleyRiverStations.y-_ValleyRiverStations.x);
-                    if(station>=0&&station<=1){
-                        float u=(.5+station*(_ValleyRiverStations.z-1))/_ValleyRiverStations.z;
-                        float2 banks=SAMPLE_TEXTURE2D_LOD(_RiverBanks,sampler_RiverBanks,float2(u,.5),0).rg;
-                        float lateral=(o.positionWS.x-banks.x)/max(.5,banks.y-banks.x);
-                        o.positionWS.x+=clamp(lateral*2-1,-1,1)*3*_HwayangWeather.y;
-                    }
-                    o.positionWS.y+=_HwayangWeather.y;
-                }
+                o.positionWS.y+=_HwayangWeather.y;
                 o.positionCS=TransformWorldToHClip(o.positionWS);
                 o.bed=v.uv.x;
                 o.coverage=v.uv.y<.5?-1:v.uv.y-1;
@@ -82,7 +73,10 @@ Shader "Valley/River"
                 float2 uv=GetNormalizedScreenSpaceUV(input.positionCS);
                 float2 q=p.xz;
                 float t=_Time.y+_CurrentClock;
-                float depth=max(.005,-input.bed);
+                bool flood=input.coverage>3.5;
+                float rise=_HwayangWeather.y;
+                if(flood)clip(rise-input.bed);
+                float depth=max(.005,rise-input.bed);
                 float channel=smoothstep(.12,1.6,depth);
                 // Deep pools move slowly while the discontinuous shoals break into ripples.
                 float flow=lerp(1.23,.70,channel)*lerp(.87,1.19,Noise(q*.038));
@@ -222,6 +216,12 @@ Shader "Valley/River"
                 float churn=CloudNoise(p.xz*.81-float2(.1,t*.94));
                 result=lerp(result,float3(.31,.164,.066)*(.59+churn*.75)+result*.29,silt);
                 alpha=lerp(alpha,.98,silt);
+                // Fade the contact at the actual submerged slope, even in turbid water.
+                if(rise>0 && view.y>=0){
+                    float shoreDepth=max(0,scene-eye)*max(.12,abs(view.y));
+                    alpha*=smoothstep(.001,.145,shoreDepth);
+                    if(flood)alpha*=smoothstep(0,.065,rise-input.bed);
+                }
                 return half4(ValleyCloudLight(MixFog(result,input.fog),input.positionWS,_HwayangWeather,_SkyClock),alpha*coverage);
             }
             ENDHLSL

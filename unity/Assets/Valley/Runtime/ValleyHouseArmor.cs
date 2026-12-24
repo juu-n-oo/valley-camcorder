@@ -98,6 +98,7 @@ namespace ValleyCamcorder
     foreach(var c in car.GetComponentsInChildren<Collider>())c.enabled=false;
     return car;
    }
+   ValleyExposure.Bind(player,car);
    if(car.Scout)car.Embark(car.places[0],driver);else if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
    return car;
   }

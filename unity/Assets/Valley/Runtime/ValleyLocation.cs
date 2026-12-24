@@ -55,27 +55,45 @@ namespace ValleyCamcorder
             if(bridges==null)return target;
             var dir=Vector3.ProjectOnPlane(target-at,Vector3.up);
             float distance=dir.magnitude;
-            if(distance<4)return target;
+            if(distance<(ValleyWeather.Storm?1:4))return target;
             dir/=distance;
             bool across=false;
-            for(float d=2;d<distance;d+=Mathf.Max(2,distance/90)){
+            float stride=ValleyWeather.Storm?Mathf.Clamp(distance/90,.8f,3):Mathf.Max(2,distance/90);
+            for(float d=stride;d<distance;d+=stride){
                 var probe=at+dir*d;
                 probe.y=map.WaterLevel(probe)-.1f;
-                if(map.RiverAbove(probe)){across=true;break;}
+                if(map.RiverAbove(probe)){
+                    if(ValleyWeather.Storm&&Physics.Raycast(probe+Vector3.up*4,Vector3.down,out var ground,7,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&ground.point.y>probe.y+.16f&&ground.normal.y>.7f)continue;
+                    across=true;break;
+                }
             }
             if(!across)return target;
+            // Compare both ends against the curved channel rather than the
+            // infinite perpendicular bisector of a distant bridge.
+            int Bank(Vector3 point){
+                var rows=map.river;
+                if(rows==null||rows.Length<2||-point.z<rows[0].z||-point.z>rows[^1].z)return 0;
+                int i=Mathf.Clamp(Mathf.RoundToInt((-point.z-rows[0].z)/(rows[1].z-rows[0].z)),0,rows.Length-1);
+                return point.x<(rows[i].left+rows[i].right)*.5f?-1:1;
+            }
+            int from=Bank(at),to=Bank(target);
             float best=float.PositiveInfinity;
             var goal=target;
             foreach(var bridge in bridges){
                 var here=bridge.Local(at);
                 var there=bridge.Local(target);
                 float half=bridge.width*.5f;
-                if(here.x*there.x>0&&Mathf.Abs(here.x)>half)continue;
-                var axis=ValleyManifest.Turn(bridge.yaw)*Vector3.right*Mathf.Sign(there.x);
+                var line=ValleyManifest.Turn(bridge.yaw)*Vector3.right;
+                bool crossChannel=ValleyWeather.Storm&&from*to<0&&Mathf.Abs(line.x)>.6f;
+                if(!crossChannel&&here.x*there.x>0&&Mathf.Abs(here.x)>half)continue;
+                var axis=line*(crossChannel?to*Mathf.Sign(line.x):Mathf.Sign(there.x));
                 var center=ValleyManifest.Point(bridge.at);
+                if(ValleyWeather.Storm&&(map.UnsafeBank(center)||map.UnsafeBank(center-axis*half)||map.UnsafeBank(center+axis*half)))continue;
                 var entry=center-axis*(half+4);
                 var exit=center+axis*(half+4);
                 float cost=Vector3.Distance(at,entry)+bridge.width+Vector3.Distance(exit,target);
+                if(ValleyWeather.Storm&&Mathf.Abs(here.z)<bridge.depth*.45f&&Mathf.Abs(here.x)<=half+1)return exit;
                 if(cost>=best)continue;
                 best=cost;
                 bool aligned=Mathf.Abs(here.z)<bridge.depth*.42f&&Mathf.Abs(here.x)<half+7;

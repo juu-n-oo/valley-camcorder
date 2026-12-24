@@ -390,6 +390,7 @@ namespace ValleyCamcorder
                 if(remnant) remnant.transform.rotation=item.transform.rotation;
                 var outlet=ValleyManifest.Point(spec.leakAt);
                 var direction=ValleyManifest.Point(spec.leakVelocity);
+                leaks.Add((outlet,direction));
                 var water=AtmosphereParticles(outlet,"Damaged pipe spray",ParticleLook.Drop,true,.47f,1.43f,.018f,.065f,
                     direction.magnitude*.79f,direction.magnitude*1.38f,1.15f,new Color(.67f,.86f,.94f,.86f),90);
                 water.transform.rotation=Quaternion.LookRotation(direction);

@@ -58,7 +58,7 @@ namespace ValleyCamcorder
                 var p=surface.point;
                 float grade=Mathf.Abs(p.y-at.y)/step;
                 bool ledge=Mathf.Abs(p.y-at.y)>.16f&&Mathf.Abs(Vector3.Dot(surface.normal,dir))<.09f;
-                if(grade>.38f||ledge||!map.Walkable(p)||map.RiverAbove(p+Vector3.up*.09f)||
+                if(grade>.38f||ledge||!map.Walkable(p)||map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.015f:.09f))||
                     guide.StrategicView&&guide.StrategicView.Restricted(p,Opposition)||!CycleClear(at,p))break;
                 float camber=Mathf.Abs(Vector3.Dot(surface.normal,Vector3.Cross(Vector3.up,dir)));
                 if(camber>.32f)break;
@@ -156,7 +156,7 @@ namespace ValleyCamcorder
             }
             float limit=Mathf.Min(laneLimit,Mathf.Max(1.6f,(delta.magnitude-5)*.72f));
             limit=TrafficLimit(bike,forward,limit);
-            bool emergency=speed>limit+3.5f||laneClear<1.04f+speed*.14f+speed*speed/10||bike.transform.up.y<.79f;
+            bool emergency=ValleyWeather.Storm&&laneClear<1.8f+speed*.26f+speed*speed/8||speed>limit+3.5f||laneClear<1.04f+speed*.14f+speed*speed/10||bike.transform.up.y<.79f;
             bool slow=speed>limit+.35f;
             bike.Input(!emergency&&speed<limit?1:0,steer,slow,emergency,
                 remaining>0&&refillPhase<=0&&PatrolSiren(dt,bike),false,limit>7&&speed<5);
@@ -239,6 +239,7 @@ namespace ValleyCamcorder
                    Vector3.Distance(at,intent.Body.position)<1.45f)lost=intent;
                 if(!lost)return false;
                 bool wet=guide.world.Map.RiverAbove(lost.Body.position+Vector3.up*.58f);
+                if(wet&&ValleyWeather.Storm){ReleaseBike();return false;}
                 if(!wet&&(lost.Body.rotation*Vector3.up).y>=.76f)return false;
                 bank=at;
                 if(wet&&!FindBank(at,out bank))return false;

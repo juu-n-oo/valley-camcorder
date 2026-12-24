@@ -1029,6 +1029,7 @@ namespace ValleyCamcorder
 
         internal void RespawnAt(Vector3 position,float heading,float elevation)
         {
+            if(exposure)exposure.ResetFinish();
             deathAge=0;
             flashUntil=0;
             System.Array.Clear(hits,0,hits.Length);

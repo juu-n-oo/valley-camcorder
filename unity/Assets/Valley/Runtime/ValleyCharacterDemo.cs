@@ -240,6 +240,7 @@ namespace ValleyCamcorder
             }
             if(SwimFloor(at,at+direction*distance,out floor))return true;
             if(!GroundBelow(at+direction*distance+Vector3.up*.55f,1.12f,out var hit)||hit.normal.y<.62f)return false;
+            if(armed&&guide&&guide.world.Map.UnsafeBank(hit.point)&&!guide.world.Map.UnsafeBank(at))return false;
             floor=hit.point.y;
             return Mathf.Abs(floor-at.y)<.35f;
         }
@@ -281,7 +282,7 @@ namespace ValleyCamcorder
         void AnimateRefill(bool request,float dt)
         {
             // Keep the support hand on the fore-end until the final extraction has finished.
-            if((patrolEagle?.M1897==true||patrolEagle?.M30==true)&&patrolEagle.kick>0)request=false;
+            if((patrolEagle?.Shotgun==true||patrolEagle?.M30==true)&&patrolEagle.kick>0)request=false;
             if(!request||InExchange||Swimming||showing>0){
                 if(InExchange)refillDelay=12f;
                 else if(refillPhase>0)refillDelay=1.2f;
@@ -293,7 +294,7 @@ namespace ValleyCamcorder
                 if(!RefillVisual)BuildRefill();
                 CaseCount=12;
             }
-            refillPhase=Mathf.Min(1,refillPhase+dt*(patrolEagle?.Shotgun==true?1f/(patrolEagle.ShellSeconds*patrolEagle.Capacity):patrolEagle?.Revolver==true?1f/2.65f:(patrolEagle?.Mac==true||patrolEagle?.Uzi==true)?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
+            refillPhase=Mathf.Min(1,refillPhase+dt*(exposure?exposure.Stroke(refillPhase):1)*(patrolEagle?.Shotgun==true?1f/(patrolEagle.ShellSeconds*patrolEagle.Capacity):patrolEagle?.Revolver==true?1f/2.65f:(patrolEagle?.Mac==true||patrolEagle?.Uzi==true)?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
             float Key(int i)=>GestureKey(refillPhase,i);
             CaseCount=Mathf.RoundToInt(Mathf.Lerp(12,displayGlass.Length,
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.67f,refillPhase))));
@@ -481,7 +482,9 @@ namespace ValleyCamcorder
                 }
             double stamp=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
             if(armed){
-                if(FieldSupply(dt,ref desired)){
+                if(!arena&&!armor&&!patrolBike&&hurdleTime<=0&&ValleyWeather.Storm&&guide.world.Map.UnsafeBank(at)){
+                    desired=LeaveFlood(at,dt);
+                }else if(FieldSupply(dt,ref desired)){
                     State=MatchState.Search;
                     cooldown=Mathf.Max(cooldown,.2f);
                 }else if(hurdleTime<=0)desired=MatchMove(dt,at);
@@ -698,6 +701,7 @@ namespace ValleyCamcorder
             var d=Position+Vector3.up*(Fallen?0:.85f)-from;
             float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);
             if(w<.035f)return;
+            if(w>.25f&&exposure)exposure.Ignite();
             healthExact=Mathf.Max(0,healthExact-Mathf.RoundToInt(damage*w));
             if(w*force<3&&Health>0){flinch=w;return;}
             var v=(d.normalized+Vector3.up*.65f).normalized*Mathf.Min(14,w*force);

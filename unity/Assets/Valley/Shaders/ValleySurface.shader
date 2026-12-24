@@ -104,6 +104,7 @@ Shader "Valley/Weathered Surface"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "FieldFinish.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_HwayangMatter); SAMPLER(sampler_HwayangMatter);
@@ -275,7 +276,7 @@ Shader "Valley/Weathered Surface"
                     float2 scrollUV=float2((panel+1+clamp(u,.004,.996))/3,clamp(v,.003,.997));
                     half3 pigment=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,scrollUV).rgb;
                     pigment*=(.51+.16*v+.07*Noise(cloth.xy*75))*half3(1,.97,.91);
-                    return half4(ValleyCloudLight(WaterLight28(MixFog(pigment,input.fog),p),p,_HwayangWeather,_SkyClock),1);
+                    return half4(ValleyCloudLight(WaterLight28(MixFog(FieldFinish(pigment,p,n),input.fog),p),p,_HwayangWeather,_SkyClock),1);
                 }
                 [branch] if (_Kind==85)
                 {
@@ -971,7 +972,7 @@ Shader "Valley/Weathered Surface"
                 #endif
                 float haze=smoothstep(65,560,distance(p,_WorldSpaceCameraPos))*.22;
                 color.rgb=lerp(color.rgb,half3(.38,.485,.565),haze);
-                return half4(ValleyCloudLight(WaterLight28(MixFog(color.rgb,input.fog),p),p,_HwayangWeather,_SkyClock),alpha);
+                return half4(ValleyCloudLight(WaterLight28(MixFog(FieldFinish(color.rgb,p,n),input.fog),p),p,_HwayangWeather,_SkyClock),alpha);
             }
             ENDHLSL
         }
