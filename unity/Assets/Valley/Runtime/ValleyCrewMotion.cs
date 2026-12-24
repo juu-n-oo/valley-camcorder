@@ -4,7 +4,7 @@ namespace ValleyCamcorder
  internal sealed partial class ValleyHouseArmor
  {
   internal float Headroom=>Scout?fit.s[9]:1.88f;
-  internal float InnerWidth=>Scout?fit.s[3]-.027f:fit.s[3]-.061f;
+  internal float InnerWidth=>Scout?Mathf.Min(.788f,fit.s[3]-.067f):Mathf.Min(.721f,fit.s[3]-.085f);
   internal float FrontLimit=>Scout?Mathf.Max(.365f,fit.s[4]-.139f):.18f;
   static float PhaseRide(float a,float b,float t)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
   internal float RideStage(Place s)=>s==null?Board:s.enter;
@@ -105,10 +105,15 @@ namespace ValleyCamcorder
     }
    }
    float ceiling=car.Headroom-.046f;
-   float margin=car.InnerWidth-.048f;
+   // Sloping pillars leave less clearance at the crown than at the beltline.
+   float margin=car.InnerWidth-.038f-.048f*Mathf.InverseLerp(ceiling-.32f,ceiling,bounds.max.y);
    float top=Mathf.Max(0,bounds.max.y-ceiling);
    float outer=side>0?bounds.max.x:-bounds.min.x;
    float shift=inside*Mathf.Max(0,outer-margin);
+   if(scout&&place.transfer>=1&&inside>.98f){
+    float inner=side>0?bounds.min.x:-bounds.max.x;
+    shift=Mathf.Min(shift,inner-.021f);
+   }
    float front=scout?(place.index<2?car.FrontLimit:-.145f):.164f;
    float aft=Mathf.Max(0,bounds.max.z-front);
    // Fold forward only while crossing the door. Leaning and rising use the openings.
@@ -124,11 +129,30 @@ namespace ValleyCamcorder
     var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
     Vector3 foot=h.TransformPoint(seat+new Vector3(sign*.112f,.135f,wheel?.39f:.341f));
     if(s!=null)foot=Vector3.Lerp(foot,car.Foot(s,sign),s.lean);
-    float seated=sit*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.47f,.84f,s==null?car.Board:s.enter));
+    bool inSeat=car.RideStage(s)>.985f&&(s==null||s.transfer>=1&&s.rise<.02f&&s.lean<.02f);
+    float clearance=car.InnerWidth-.086f;
+    Vector3 Constrain(Vector3 goal,float reach){
+     var p=h.InverseTransformPoint(goal);
+     p.x=side*Mathf.Clamp(p.x*side,.037f,clearance);
+     p.z=Mathf.Min(p.z,seat.z+reach);
+     return h.TransformPoint(p);
+    }
+    if(inSeat)foot=Constrain(foot,.42f);
     ReachMatch(leg,car.Toe(s,sign,foot),h.forward+.47f*h.up);
     var hand=car.ContactPoint(s,sign);
+    if(inSeat&&!wheel)hand=Constrain(hand,.429f);
     var close=joints[leg-3].position+h.forward*.12f-h.up*.26f;
     ReachMatch(leg-3,Vector3.Lerp(close,hand,Mathf.Clamp01(car.RideStage(s)*6)),h.right*(sign*.18f-side*.12f)-h.up);
+    // Solve again with an inward bend when the elbow or knee touches the door.
+    if(inSeat){
+     for(int joint=leg-3;joint<=leg;joint+=3){
+      var mid=h.InverseTransformPoint(joints[joint+1].position);
+      if(side*mid.x<=clearance&&side*mid.x>=.048f)continue;
+      var inward=side*(side*mid.x>clearance?-1:1);
+      var pole=(joint==leg?h.forward+h.up*.47f:-h.up)+h.right*(inward*.82f);
+      ReachMatch(joint,joints[joint+2].position,pole);
+     }
+    }
    }
   }
   internal Bounds OccupantBounds(Transform frame){

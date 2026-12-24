@@ -1,10 +1,84 @@
 using UnityEngine;
 namespace ValleyCamcorder
 {
+ public sealed partial class ValleyPlayer
+ {
+  // Advance sections enter from opposite ends of a lodge. Use actual walkable
+  // floor hits, and never place reinforcements in a room after the opening.
+  readonly int[] breachFlight=new int[32];
+  int breachDeployed;
+  bool LodgeStart(int slot,out Vector3 point,out Vector3 axis){
+   point=axis=default;
+   if(field?.steps==null||slot is not (4 or 5 or 24 or 25 or 26 or 27)||(breachDeployed&(1<<slot))!=0)return false;
+   breachDeployed|=1<<slot;
+   bool vehicle=slot<6;
+   for(int k=0;k+17<field.steps.Length/3;k+=18){
+    var a=field.Tread(k);
+    var run=Vector3.ProjectOnPlane(field.Tread(k+17)-a,Vector3.up).normalized;
+    int pair=-1;
+    for(int j=k+18;j+17<field.steps.Length/3;j+=18){
+     var d=field.Tread(j)-a;
+     if(Mathf.Abs(d.y)<.35f&&d.magnitude>8&&d.magnitude<28){pair=j;break;}
+    }
+    if(pair<0||a.y>4.6f)continue;
+    int flight=slot%2==0?k:pair;
+    var foot=field.Tread(flight);
+    run=Vector3.ProjectOnPlane(field.Tread(flight+17)-foot,Vector3.up).normalized;
+    var side=Vector3.Cross(Vector3.up,run);
+    if(Vector3.Dot(field.Tread(slot%2==0?pair:k)-foot,side)<0)side=-side;
+    for(int i=0;i<(vehicle?64:24);i++){
+     var p=vehicle?foot-run*(1.72f+.54f*(i%16))+side*(i/16*.91f):
+      foot+side*(2.1f+i%6*.47f)+run*((slot<26?1:4.2f)+i/6*.5f);
+     if(!Physics.Raycast(p+Vector3.up*.75f,Vector3.down,out var hit,1.55f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||hit.normal.y<.88f)continue;
+     if(vehicle){
+      // Same scaled chassis as the drive sweep. An unscaled 4 m
+      // clearance test wrongly rejects covered approaches and low lintels.
+      if(Physics.CheckBox(hit.point+Vector3.up*.91f,new Vector3(.71f,.73f,1.40f),Quaternion.LookRotation(run),
+          Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+      if(world.Map.RiverAbove(hit.point+Vector3.up*.48f))continue;
+      bool supported=true;
+      for(int edge=-1;edge<=1;edge+=2)
+       if(!Physics.Raycast(hit.point+side*(edge*.59f)+Vector3.up*.46f,Vector3.down,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))supported=false;
+      if(!supported)continue;
+     }else if(!hit.collider.TryGetComponent<ValleySurface>(out var floor)||floor.bank is not ("indoorStone" or "indoorWood")||
+       Physics.CheckCapsule(hit.point+Vector3.up*.35f,hit.point+Vector3.up*1.18f,.31f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+     bool clear=true;
+     foreach(var unit in rivals)if(unit&&(unit.Position-hit.point).sqrMagnitude<(vehicle?12:1.5f)){clear=false;break;}
+     if(!clear)continue;
+     breachFlight[slot]=flight+1;
+     point=hit.point;axis=vehicle?run:default;
+     StrategicView.MarkLodgeSection(slot);
+     return true;
+    }
+   }
+   return false;
+  }
+ }
+ public sealed partial class ValleyStrategicView
+ {
+  internal void MarkLodgeSection(int slot)=>deployedWings|=1<<slot;
+ }
  internal sealed partial class ValleyCharacterDemo
  {
   Vector3 roomMarker;
   float roomUntil,roomRest;
+  internal void Breach(int index,bool tracked){
+   var f=guide.field;
+   var a=f.Tread(index);var b=f.Tread(index+17);
+   var axis=Vector3.ProjectOnPlane(b-a,Vector3.up).normalized;
+   if(tracked)roomMarker=b+axis*.67f;
+   else{
+    var side=Vector3.Cross(Vector3.up,axis);
+    roomMarker=a+axis*2;
+    for(int j=0;j+17<f.steps.Length/3;j+=18){
+     var d=f.Tread(j)-a;
+     if(Mathf.Abs(d.y)>.4f||d.magnitude<8||d.magnitude>28)continue;
+     roomMarker+=side*Vector3.Dot(side,d)*.54f;break;
+    }
+   }
+   roomUntil=Time.time+32;
+   FieldTrace.Note(this,tracked?"stormStairs":"sweepRooms",roomMarker);
+  }
   internal bool RoomAssault=>Time.time<roomUntil;
   internal Vector3 RoomOrder(Vector3 goal){
    if(!guide||guide.field?.steps==null||patrolBike||Swimming||Time.time<roomRest)return goal;
@@ -15,9 +89,9 @@ namespace ValleyCamcorder
    if(roomUntil>0){roomUntil=0;roomRest=Time.time+18+squadSlot%5;return goal;}
    // Keep assault groups on the flags. Send a rotating pair of sections into nearby lodgings.
    int phase=(int)(Time.time/45);
-   if(!armor&&(squadSlot+phase)%5>1||armor&&(squadSlot+phase)%3==2)return goal;
+   if(!armor&&(squadSlot/2+phase)%5>2||armor&&!armor.Tracked&&(squadSlot+phase)%3==2)return goal;
    int n=guide.field.steps.Length/3;
-   float best=armor?88:74;
+   float best=armor?125:97;
    int start=-1;
    for(int k=0;k+17<n;k+=18){
     var foot=guide.field.Tread(k);
@@ -81,18 +155,19 @@ namespace ValleyCamcorder
    return FlightSurface(top,out var at)&&Mathf.Abs(at.y-top.y)<.14f&&Mathf.Abs(top.y-point.y)<.85f;
   }
   int flight=-1,landing;
-  float flightExpiry;
+  float flightExpiry,approachHeight,holdLandingUntil;
   bool ClimbOrder(Vector3 goal,ref float gas,ref float steer,ref bool boost){
-   if(!tracks||owner.field?.steps==null||gas<0)return false;
+   if(!tracks||owner.field?.steps==null||gas<0&&flight<0)return false;
    var f=owner.field;var pos=transform.position;
    if(Time.time>flightExpiry)flight=-1;
    if(flight<0&&goal.y>pos.y+.86f){
-    float best=17;
+    float best=25;
     for(int k=0;k+17<f.steps.Length/3;k+=18){
      var entry=f.Tread(k);
-     if(Mathf.Abs(entry.y-pos.y)>.55f||Vector3.ProjectOnPlane(f.Tread(k+17)-goal,Vector3.up).magnitude>6)continue;
+     if(Mathf.Abs(entry.y-pos.y)>1.05f||Vector3.ProjectOnPlane(f.Tread(k+17)-goal,Vector3.up).magnitude>6)continue;
      float d=Vector3.Distance(entry,pos);
-     if(d<best){flight=k;best=d;landing=0;flightExpiry=Time.time+24;}
+     if(d<best){flight=k;best=d;landing=0;approachHeight=pos.y;flightExpiry=Time.time+28;
+      if(FlightSurface(pos,out _)&&Vector3.Dot(pos-entry,f.Tread(k+17)-entry)>0)landing=1;}
     }
    }
    if(flight<0)return false;
@@ -106,21 +181,49 @@ namespace ValleyCamcorder
      break;
     }
    }
+   if(landing==5){
+    // Hold the firing position, then back down along the tread centreline.
+    // A U-turn on the narrow run traps the hull against the outer wall.
+    boost=false;steer=gas=0;
+    if(Time.time<holdLandingUntil)return true;
+    var cross=Vector3.Dot(pos-a,side);
+    float heading=Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward,Vector3.up),
+        run+side*Mathf.Clamp(cross*.65f,-.20f,.20f),Vector3.up);
+    steer=Mathf.Clamp(heading/19,-1,1);
+    if(Mathf.Abs(heading)<22)gas=-.67f;
+    if(Vector3.Dot(pos-a,run)<-1.15f){
+     FieldTrace.Note(npc,"returnGround",pos);
+     gas=0;flight=-1;stuck=0;reverseUntil=0;
+    }
+    return true;
+   }
    Vector3 target=landing switch {
-    0=>a-run*.94f,1=>b+run*.89f,2=>b+run*.89f+side*1.92f,
+    0=>a-run*.67f,1=>b+run*.89f,2=>b+run*.89f+side*1.92f,
     3=>a-run*.89f+side*1.92f,_=>a-run*.89f};
+   if(landing==0&&Vector3.Dot(pos-a,run)>-.78f&&Mathf.Abs(Vector3.Dot(pos-a,side))<.36f){
+    landing=1;FieldTrace.Note(npc,"treadEntry",pos);
+   }
    if(landing==1){
     float across=Vector3.Dot(pos-a,run);
     target=a+run*Mathf.Min(Vector3.Dot(b-a,run)+.89f,across+1.17f);
    }
    var delta=Vector3.ProjectOnPlane(target-pos,Vector3.up);
-   if(delta.magnitude<.35f){
-    if(landing==1&&goal.y<b.y+.8f||landing==4){flight=-1;gas=0;return true;}
+   if(landing==1&&pos.y>b.y-.23f&&Vector3.Dot(pos-b,run)>-.12f){
+    if(pos.y-approachHeight>2.1f)FieldTrace.Note(npc,"upperLanding",pos);
+    if(goal.y<b.y+.8f){
+     landing=5;holdLandingUntil=Time.time+5;flightExpiry=Time.time+16;
+     gas=0;steer=0;return true;
+    }
+    landing=2;
+   }else if(delta.magnitude<(landing==0?.27f:.32f)){
+    if(landing==1||landing==4){flight=-1;gas=0;return true;}
+    if(landing==0)FieldTrace.Note(npc,"treadEntry",pos);
     landing++;
    }
    float yaw=Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward,Vector3.up),delta,Vector3.up);
    boost=false;steer=Mathf.Clamp(yaw/24,-1,1);
-   gas=Mathf.Abs(yaw)>22?0:Mathf.Min(.45f,delta.magnitude*.29f);
+   gas=Mathf.Abs(yaw)>19?0:Mathf.Min(.52f,delta.magnitude*.38f);
+   if(Mathf.Abs(yaw)>19||landing!=1&&delta.magnitude<1)Speed=Mathf.MoveTowards(Speed,0,Time.deltaTime*14);
    return true;
   }
  }

@@ -29,4 +29,38 @@ float CloudMass(float2 p)
     }
     return total;
 }
+// Integrate distinct wind-sheared cloud heights along the camera ray.
+// Low views fall back to the existing ground fog. No camera-facing cards.
+float3 ValleyCloudLight(float3 rgb,float3 world,float4 weather,float clock)
+{
+    float3 eye=_WorldSpaceCameraPos.xyz;
+    float height=eye.y-world.y;
+    if(height<28) return rgb;
+    float strength=smoothstep(28,165,height);
+    float2 wind=clock*float2(3.9,1.47);
+    if(weather.w<.5)
+    {
+        float2 p=(world.xz-wind)*.0042;
+        float m=CloudMass(p+.29*CloudNoise(p*1.4));
+        float shade=smoothstep(.34,.63,m);
+        return rgb*lerp(1.0,float3(.47,.54,.63),strength*shade);
+    }
+    float transmission=1;
+    float3 glow=0;
+    float3 ray=(eye-world)/max(height,1);
+    float3 tint=lerp(float3(.67,.73,.77),float3(.24,.30,.38),weather.x);
+    tint=lerp(tint,float3(.95,.75,.42),weather.z);
+    [unroll] for(int i=0;i<6;i++)
+    {
+        float level=64+42*i;
+        float2 p=(world.xz+ray.xz*(level-world.y)-wind*(.46+.09*i))*.006;
+        p+=.22*CloudNoise(p*1.5+float2(i*.19,0));
+        float m=CloudNoise(p+i*.11)*.61+CloudNoise(p*2.14+i*.16)*.28+CloudNoise(p*5.1)*.11;
+        float a=smoothstep(.35,.77,m)*smoothstep(level-42,level+28,eye.y)
+               *smoothstep(0,34,level-world.y)*(.28+.08*weather.x);
+        glow+=transmission*a*tint*(1.23-.55*m-.046*i);
+        transmission*=1-a;
+    }
+    return lerp(rgb,rgb*transmission+glow,strength);
+}
 #endif

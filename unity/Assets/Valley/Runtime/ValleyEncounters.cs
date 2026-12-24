@@ -271,6 +271,10 @@ namespace ValleyCamcorder
             at=default;origin=-1;
             bool teams=StrategicView&&StrategicView.RunningSession;
             openingAxes[slot]=default;
+            if(Teams&&LodgeStart(slot,out at,out openingAxes[slot])){
+                origin=baseLabels.IndexOf(slot%2==1?StrategicView.EnemyHome:StrategicView.Home);
+                return origin>=0;
+            }
             if(Teams&&StrategicView.ForwardArmor(slot,out at,out openingAxes[slot])){
                 origin=baseLabels.IndexOf(slot%2==1?StrategicView.EnemyHome:StrategicView.Home);
                 return origin>=0;
@@ -408,6 +412,10 @@ namespace ValleyCamcorder
                 enemy.carriesBag=Teams&&(i/2)%4==1;
                 enemy.carriesAid=Teams&&(i/2)%4==2;
                 enemy.Dispatch(site,i);
+                if(Teams&&breachFlight[i]>0){
+                    enemy.Breach(breachFlight[i]-1,i<6);
+                    breachFlight[i]=0;
+                }
                 if(!Teams||baseLabels[origin].EndsWith(" HQ")&&(i<10||i>=18&&i<24||Vector3.Distance(site,StrategicView.MarkerFor(baseLabels[origin]))<45))AssignPatrol(enemy,origin,i);else {
                     enemy.originBase=origin;
                     if(baseLabels[origin].EndsWith(" HQ"))FieldTrace.Note(enemy,"relief",site);
@@ -418,6 +426,8 @@ namespace ValleyCamcorder
         }
 
         void ClearRivals(){
+            breachDeployed=0;
+            System.Array.Clear(breachFlight,0,breachFlight.Length);
             trailCount=0;
             for(int i=0;i<rivals.Length;i++){
                 if(rivals[i]){rivals[i].gameObject.SetActive(false);Destroy(rivals[i].gameObject);}
@@ -1286,7 +1296,7 @@ namespace ValleyCamcorder
             if(!guarding&&usingFixture)FinishUse();
             if(!guarding&&shield&&carryUntil>0&&!shield.CanThrowFromGuard){DropShield();carryUntil=0;}
             if(guarding&&GuardMove(at,dt))return Vector3.zero;
-            bool raiding=!arena&&!visible&&raidGoal.HasValue&&(retake||Time.time-observedAt>3);
+            bool raiding=!arena&&!visible&&raidGoal.HasValue&&(RoomAssault||retake||Time.time-observedAt>3);
             if(raiding){
                 lastSeen=Time.time<escapeUntil?escapeGoal:RoomOrder(raidGoal.Value);memory=1;overwatch=false;flank=Vector3.zero;
                 coverUntil=0;tankTarget=null;
@@ -1361,6 +1371,10 @@ namespace ValleyCamcorder
             if((patrolBike||!targetTank&&!overwatch&&firstStep>=0)&&State==MatchState.Attack)State=MatchState.Chase;
             if(patrolCase&&patrolCase.Servicing&&visible&&!Swimming&&!patrolBike&&seek.sqrMagnitude>49)
                 return Vector3.zero;
+            if(RoomAssault&&visible&&!targetTank&&!covering&&cooldown>.25f&&delta.magnitude>5&&firstStep<0){
+                var push=Vector3.ProjectOnPlane(delta,Vector3.up).normalized;
+                if(ClearStep(at,push,.58f,out _))return push*1.46f;
+            }
             if(State==MatchState.Attack){
                 if(seek.sqrMagnitude>.001f)
                     body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(seek),dt*310);

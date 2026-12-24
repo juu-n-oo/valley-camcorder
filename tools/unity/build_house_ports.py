@@ -125,6 +125,42 @@ band(2,.05,.024,.055)
 lathe(4,[(.068,.048),(.086,.049),(.143,.071),(.157,.071),(.16,.064),(.158,.058)])
 lathe(0,[(.158,.058),(.09,.036),(.076,.001)])
 
+# Rounded replacement skins fitted over the apertures left by the FBX weapons.
+# Take a median enamel swatch from each donor, excluding dark fittings and chrome.
+import statistics, io
+from PIL import Image
+for number in range(1,6):
+    for track in (0,1):
+        section=10+2*(number-1)+track
+        path=out.with_name('H'+str(number)+('T' if track else '')+'.bytes')
+        with path.open('rb') as file:
+            img=Image.open(io.BytesIO(file.read(struct.unpack('<i',file.read(4))[0]))).convert('RGB')
+            w,h=img.size
+            _,_,_,_,lip,height,*_=struct.unpack('<10f',file.read(40))
+            n,_=struct.unpack('<ii',file.read(8))
+            points=list(struct.iter_unpack('<5f',file.read(20*n)))
+        colors=[img.getpixel((int(u*w)%w,int((1-v)*h)%h)) for x,y,z,u,v in points
+                if abs(x)<.7 and z>.65 and height-.145<y<height+.05]
+        rgb=[int(statistics.median(channel)) for channel in zip(*(c for c in colors if max(c)-min(c)>42))]
+        paint=(rgb[0]<<16)+(rgb[1]<<8)+rgb[2]
+        end=(1.26,1.73,1.14,1.56,1.54)[number-1]
+        width=(.80,.83,.59,.51,.83)[number-1]
+        crown=(.018,.015,.026,.016,.019)[number-1]
+        verts=[];faces=[]
+        for row in range(41):
+            t=row/40
+            for col in range(65):
+                a=col/32-1
+                edge=max(0,(abs(a)-.84)/.16)
+                nose=max(0,(t-.80)/.2)
+                fall=(.052,.018,.088+.027*track,.009,.017)[number-1]
+                y=height+.022+crown*(1-a*a)-fall*t*t-.12*edge**2-.12*nose**2
+                z=lip-.089+(end-lip+.089)*t-.055*a*a*t
+                verts.append((a*width*(1-.042*t*t),y,z))
+                j=len(verts)-1
+                if row and col:faces.append((j-66,j-1,j,j-65))
+        raw(paint,verts,faces)
+
 with out.open('wb') as stream:
     stream.write(struct.pack('<i',len(pieces)))
     for (group,paint),(v,f) in pieces.items():

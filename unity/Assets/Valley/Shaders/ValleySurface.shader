@@ -196,7 +196,7 @@ Shader "Valley/Weathered Surface"
                 output.positionOS=input.positionOS.xyz;
                 output.pavingEdge=input.pavingEdge;
                 float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_SkyClock);
-                output.cloudLight=1-.42*smoothstep(.46,.64,CloudNoise(station)*.61+CloudNoise(float2(.83*station.x-.56*station.y,.56*station.x+.83*station.y)*2.07+13.8)*.30+.05)*step(.01,_ValleySunDirection.y);
+                output.cloudLight=1-(1-smoothstep(30,160,_WorldSpaceCameraPos.y-output.positionWS.y))*.42*smoothstep(.46,.64,CloudNoise(station)*.61+CloudNoise(float2(.83*station.x-.56*station.y,.56*station.x+.83*station.y)*2.07+13.8)*.30+.05)*step(.01,_ValleySunDirection.y);
                 output.fog=ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -275,7 +275,7 @@ Shader "Valley/Weathered Surface"
                     float2 scrollUV=float2((panel+1+clamp(u,.004,.996))/3,clamp(v,.003,.997));
                     half3 pigment=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,scrollUV).rgb;
                     pigment*=(.51+.16*v+.07*Noise(cloth.xy*75))*half3(1,.97,.91);
-                    return half4(WaterLight28(MixFog(pigment,input.fog),p),1);
+                    return half4(ValleyCloudLight(WaterLight28(MixFog(pigment,input.fog),p),p,_HwayangWeather,_SkyClock),1);
                 }
                 [branch] if (_Kind==85)
                 {
@@ -971,7 +971,7 @@ Shader "Valley/Weathered Surface"
                 #endif
                 float haze=smoothstep(65,560,distance(p,_WorldSpaceCameraPos))*.22;
                 color.rgb=lerp(color.rgb,half3(.38,.485,.565),haze);
-                return half4(WaterLight28(MixFog(color.rgb,input.fog),p),alpha);
+                return half4(ValleyCloudLight(WaterLight28(MixFog(color.rgb,input.fog),p),p,_HwayangWeather,_SkyClock),alpha);
             }
             ENDHLSL
         }

@@ -337,7 +337,10 @@ namespace ValleyCamcorder
     else if(Time.time>retreatEnd&&Hull<55)order=ExitClear()?Order.Escape:Order.Hold;
    }
    bool retreat=order==Order.Withdraw;
-   var goal=retreat?refuge:sight?enemy:driver.RoomOrder(driver.raidGoal??enemy);
+   var objective=retreat?refuge:driver.RoomOrder(driver.raidGoal??enemy);
+   bool storm=tracks&&order==Order.Assault&&(flight>=0||driver.RoomAssault&&objective.y>p.y+.65f);
+   if(retreat||order!=Order.Assault)flight=-1;
+   var goal=storm?objective:retreat?refuge:sight?enemy:objective;
    var flat=Vector3.ProjectOnPlane(goal-p,Vector3.up);
    float turn=Vector3.SignedAngle(transform.forward,flat,Vector3.up);
    bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||order==Order.Assault&&Hull<76&&!sight;
@@ -347,14 +350,14 @@ namespace ValleyCamcorder
    bool reverse=Time.time<reverseUntil;
    bool backing=retreat&&!reverse&&Mathf.Abs(turn)>98;
    if(backing)turn=Mathf.Sign(turn)*(180-Mathf.Abs(turn));
-   bool indoors=driver.RoomAssault&&!sight&&!retreat;
+   bool indoors=storm||driver.RoomAssault&&!sight&&!retreat;
    float gas=flat.magnitude<(sight&&!retreat&&Mathf.Abs(turn)<25?9:indoors?.85f:2)||order==Order.Hold||order==Order.Escape?0:reverse||backing?-1:Mathf.Abs(turn)>48?.39f:.86f;
-   if(rival&&sight&&order==Order.Assault&&!reverse&&Mathf.Abs(turn)<24){
+   if(!storm&&rival&&sight&&order==Order.Assault&&!reverse&&Mathf.Abs(turn)<24){
     float stand=primary==1?24:primary==2?8:21;
     if(range<stand*.62f)gas=-.68f;
     else if(range<stand&&Time.time>=reload[0])gas=0;
    }
-   bool attack=sight&&Mathf.Abs(turn)<28&&order!=Order.Escape&&!retreat;
+   bool attack=sight&&Mathf.Abs(Vector3.SignedAngle(transform.forward,Vector3.ProjectOnPlane(delta,Vector3.up),Vector3.up))<28&&order!=Order.Escape&&!retreat;
    if(attack){
     yaw=Mathf.Clamp(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg,-28,28);
     pitch=Mathf.Clamp(-Mathf.Atan2(direction.y,new Vector2(direction.x,direction.z).magnitude)*Mathf.Rad2Deg,-21,9);
@@ -371,7 +374,7 @@ namespace ValleyCamcorder
    float wheel=reverse?-steerAvoid:Mathf.Clamp(turn/34,-1,1);
    bool accelerate=!sight&&!indoors;
    if(indoors&&flat.magnitude<9)gas=Mathf.Min(gas,.48f);
-   if(attack&&rival&&Time.time<reload[0]&&gas>0)
+   if(!storm&&attack&&rival&&Time.time<reload[0]&&gas>0)
     goal+=transform.right*((driver.GetHashCode()&2)==0?6:-6);
    Navigate(goal,ref gas,ref wheel,ref accelerate);
    if(attack&&rival&&Time.time<reload[0]&&gas>0&&Mathf.Abs(wheel)>.2f&&Speed>1&&Time.time-lastFlank>3){

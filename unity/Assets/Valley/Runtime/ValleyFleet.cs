@@ -121,13 +121,11 @@ namespace ValleyCamcorder
    Cabin();
    Upholstery();
    if(!Scout){
-    var panel=new TrimBuilder(this,transform,key+" Bonnet");
-    panel.Bonnet(k.hull,h[4],h[5]);panel.Finish();
-    InstallPorts();
+    InstallPorts(10+2*(k.hull-1)+(tracks?1:0));
    }
   }
   static readonly List<(int group,int finish,Mesh mesh)> ports=new();
-  void InstallPorts(){
+  void InstallPorts(int bonnet){
    if(ports.Count==0){
     using var reader=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Fleet/PortSet").bytes));
     int count=reader.ReadInt32();
@@ -138,6 +136,8 @@ namespace ValleyCamcorder
      var pos=new Vector3[size];var normals=new Vector3[size];
      for(int j=0;j<size;j++){pos[j]=ReadVector();normals[j]=ReadVector();}
      for(int j=0;j<indices.Length;j++)indices[j]=reader.ReadInt32();
+     // The Blender roof-facing grids use Unity local axes without the lathe reflection.
+     if(group>=10)System.Array.Reverse(indices);
      var mesh=new Mesh{name="Bay "+group,vertices=pos,normals=normals,triangles=indices};
      mesh.RecalculateBounds();
      ports.Add((group,paint,mesh));
@@ -152,6 +152,11 @@ namespace ValleyCamcorder
    }
    void Fit(int id,Transform parent){
     foreach(var part in ports)if(part.group==id)RenderPart(Node(parent,"Bay "+id,default),part.mesh,finishes[part.finish]);
+   }
+   foreach(var part in ports)if(part.group==bonnet){
+    var enamel=Ink("Bonnet",HouseKit.Hex(part.finish.ToString("X6")));
+    enamel.SetFloat("_Smoothness",.38f);
+    RenderPart(Node(transform,"Bonnet shell",default),part.mesh,enamel);
    }
    var sill=new Vector3(0,fit.s[5]+.018f,fit.s[4]);
    Fit(0,Node(transform,"Sill cradle",sill));

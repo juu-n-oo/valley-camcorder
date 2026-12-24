@@ -560,10 +560,11 @@ namespace ValleyCamcorder
             if(ownsFog)ApplyFog();
         }
 
+        internal void RefreshReviewFog(){groundFog=RenderSettings.fogDensity;ApplyFog();}
         void ApplyFog()
         {
             float altitude=strategic.transform.position.y;
-            RenderSettings.fogDensity=Mathf.Lerp(groundFog,Mathf.Min(.00046f,groundFog*.22f),Mathf.InverseLerp(90,viewHeight,altitude));
+            RenderSettings.fogDensity=Mathf.Lerp(groundFog,Mathf.Min(.00046f,groundFog*.22f),1-Mathf.Exp(-Mathf.Max(0,altitude-12)/56f));
         }
 
         void RestoreListenerAndFog()

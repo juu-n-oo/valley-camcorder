@@ -91,6 +91,7 @@ namespace ValleyCamcorder
             Publish();
             Debug.Log($"WEATHER selected {sky} outlets={outlets.Count} fabric={hems.Count} debris={scraps.Count}");
         }
+        internal void ReviewDrift(float seconds){skyTime+=seconds;Publish();}
         void Publish()
         {
             Shader.SetGlobalFloat("_SkyClock",skyTime);

@@ -51,17 +51,6 @@ namespace ValleyCamcorder
     var d=b-a;
     Add(mat,Shape(PrimitiveType.Cylinder),(a+b)*.5f,new(diameter,d.magnitude*.5f,diameter),Quaternion.FromToRotation(Vector3.up,d));
    }
-   public void Bonnet(int hull,float start,float height){
-    // Close the aperture left by the baked-in donor weapons. Roll the lip into the surviving paint.
-    float end=hull switch{1=>1.24f,2=>1.73f,3=>1.14f,4=>1.55f,_=>1.49f};
-    float width=hull switch{3=>.58f,4=>.51f,_=>.82f};
-    Add("Body",Patch(id+"Crown",48,32,(u,v)=>{
-     float a=u*2-1,b=Mathf.Max(0,(v-.8f)*5),edge=Mathf.Abs(a);
-     float arch=.046f*(1-a*a)+.016f*Mathf.Sin(v*Mathf.PI);
-     float fall=hull==3?.12f*v*v:hull==1?.064f*v*v:.024f*v*v;
-     return new Vector3(a*width*(1-.048f*b*b),height+.017f+arch-fall-.125f*Mathf.Pow(edge,12)-.125f*b*b,Mathf.Lerp(start-.075f,end,v));
-    },true),Vector3.zero,Vector3.one,Quaternion.identity);
-   }
    public void Glass(string label,System.Func<float,float,Vector3> sample,bool reverse){
     Add("Shade",Patch(id+label,20,12,sample,reverse),Vector3.zero,Vector3.one,Quaternion.identity);
    }

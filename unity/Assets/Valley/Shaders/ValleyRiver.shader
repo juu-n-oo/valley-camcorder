@@ -23,7 +23,7 @@ Shader "Valley/River"
             TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
             float _ValleyWaterDetail;
             float4 _HwayangWeather;
-            float _CurrentClock;
+            float _CurrentClock,_SkyClock;
             TEXTURE2D(_RiverBanks); SAMPLER(sampler_RiverBanks);
             float4 _ValleyRiverStations;
             float4 _ValleyDrop;
@@ -222,7 +222,7 @@ Shader "Valley/River"
                 float churn=CloudNoise(p.xz*.81-float2(.1,t*.94));
                 result=lerp(result,float3(.31,.164,.066)*(.59+churn*.75)+result*.29,silt);
                 alpha=lerp(alpha,.98,silt);
-                return half4(MixFog(result,input.fog),alpha*coverage);
+                return half4(ValleyCloudLight(MixFog(result,input.fog),input.positionWS,_HwayangWeather,_SkyClock),alpha*coverage);
             }
             ENDHLSL
         }
