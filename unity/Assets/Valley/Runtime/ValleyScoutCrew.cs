@@ -22,15 +22,9 @@ namespace ValleyCamcorder
    var pos=car.PositionInCar(s);
    body.SetPositionAndRotation(pos,car.RotationInCar(s));
    patrolCollider.enabled=s.Settled;patrolCollider.height=.9f;patrolCollider.center=Vector3.up*(.819f+s.rise*.56f);
-   float sit=car.SitInCar(s);body.localScale=Vector3.one*Mathf.Lerp(.76f,car.SizeFactor,sit);
-   joints[1].position=Vector3.Lerp(joints[1].position,pos+(body.up*.49f-car.transform.right*(s.Side*s.lean*.27f))*car.SizeFactor,sit);
-   joints[2].rotation=Quaternion.AngleAxis(17*sit,body.right)*joints[2].rotation;
-   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.585f)*sit*(1-s.lean)*car.SizeFactor;
-   for(int i=0;i<2;i++){
-    int leg=9+i*6,sign=i*2-1;
-    ReachMatch(leg,Vector3.Lerp(joints[leg+2].position,Vector3.Lerp(body.TransformPoint(sign*.123f,.254f,.386f),car.Foot(s,sign),s.lean),sit),body.forward+body.up);
-    ReachMatch(leg-3,Vector3.Lerp(joints[leg-1].position,car.Palm(s,sign),sit),body.right*sign-body.up);
-   }
+   float sit=car.SitInCar(s);
+   FitCrew(car,s,sit);
+   CrewLimbs(car,s,sit);
    if(!s.Exposed){patrolEagle?.Hide();return;}
    cooldown-=dt;
    if(patrolEagle==null){patrolEagle=new ValleyEagle(guide,transform,true,true);remaining=patrolEagle.Capacity;}
@@ -73,6 +67,11 @@ namespace ValleyCamcorder
    var s=localSeat;
    var eye=PositionInCar(s)+(transform.up*(1.134f+.385f*s.rise)+transform.forward*.096f)*SizeFactor;
    var q=transform.rotation*Quaternion.Euler(s.tilt,s.pan,0);
+   // Turn around the shoulder so the headrest stays behind the eye.
+   float glance=Mathf.SmoothStep(0,1,Mathf.InverseLerp(115,164,Mathf.Abs(Mathf.DeltaAngle(0,s.pan))))*(1-s.lean)*(1-s.rise);
+   eye-=transform.right*(s.Side*.415f*glance*SizeFactor);
+   if(s.index<2)eye-=transform.forward*(.41f*glance*glance*SizeFactor);
+   eye+=s.rise*SizeFactor*(q*Vector3.forward*.229f-transform.forward*.096f);
    if(ReviewAngle){
     var pos=transform.TransformPoint(-3.164f,2.025f,3.312f);
     owner.view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(transform.TransformPoint(0,1,0)-pos));return;
@@ -206,7 +205,7 @@ namespace ValleyCamcorder
    float gas=input.move.y,steer=input.move.x;
    bool boost=input.run,fix=Input.GetKey(KeyCode.X);
    if(driver.actor){
-    var goal=Threat?ScoutTarget:driver.actor.raidGoal??(enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20);
+    var goal=Threat?ScoutTarget:driver.actor.RoomOrder(driver.actor.raidGoal??(enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20));
     var d=Vector3.ProjectOnPlane(goal-transform.position,Vector3.up);
     float ang=Vector3.SignedAngle(transform.forward,d,Vector3.up);
     bool stranded=RoadBlocked(dt,Threat||d.magnitude<4||Hull<54||AlliedPassenger,ang);
@@ -219,14 +218,19 @@ namespace ValleyCamcorder
     if(stuck>.31f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.15f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
     bool reverse=Time.time<reverseUntil;
     steer=reverse?steerAvoid:Mathf.Clamp(ang/32,-1,1);
-    gas=reverse?-1:d.magnitude<(Threat?11:2)?0:Mathf.Abs(ang)>35?.34f:.88f;
-    boost=!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
+    bool indoors=driver.actor.RoomAssault&&!Threat;
+    gas=reverse?-1:d.magnitude<(Threat?11:indoors?.83f:2)?0:Mathf.Abs(ang)>35?.34f:.88f;
+    if(indoors&&d.magnitude<9)gas=Mathf.Min(gas,.28f);
+    boost=!indoors&&!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
     Navigate(goal,ref gas,ref steer,ref boost);
-    if(Threat&&Mathf.Abs(ang)<16&&d.magnitude>6&&!fix)Launch(ScoutTarget);
+    if(Threat&&Mathf.Abs(ang)<16&&!fix){
+     if(assault&&(launched==2||d.magnitude<14))AimScout(ScoutTarget,true,true);
+     else if(d.magnitude>6)Launch(ScoutTarget);
+    }
    }
    Drive(dt,gas,steer,boost,fix,false,false,false);
   }
-  void ScoutHud(){
+  void ScoutHud(string supplies){
    var s=localSeat;if(!s.Settled)return;
    string text=Flooded?"E  OPEN DOOR / SWIM OUT":s.hatch||s.open?"E  RETRACT":OnHandle?"E  WINDOW":AlliedPassenger?"E  REQUEST STOP":"E  EXIT";
    if(Time.time<dropBlockedUntil)text="EXIT BLOCKED  /  TRY AGAIN";
@@ -243,8 +247,9 @@ namespace ValleyCamcorder
     GUI.DrawTexture(new Rect(x-1,y-1,3,3),Texture2D.whiteTexture);
     GUI.color=color;
    }
-   string weapon=s.index==0&&!s.open?(launched<2?$"ROCKET  {2-launched}/2":$"LOAD  {rocketReset-Time.time:F1}s"):Personal?$"AMMO  {owner.Equipment.Ammo}":"";
-   GUI.Box(new Rect(x-216,Screen.height-73,432,54),$"SCOUT {design}    SEAT {s.index+1}    {Occupants}/4    {Hull:F0}%    {Speed*3.6f:F0} km/h    {weapon}\n1-4  SEAT    C/V  VIEW    {text}");
+   string weapon=s.index==0&&!s.open?scoutPrimary?(slot==1?"MG  ":"FLAME  ")+(reload[slot]>Time.time?$"LOAD {reload[slot]-Time.time:F1}s":$"{Capacity-used[slot]}/{Capacity}"):(launched<2?$"ROCKET  {2-launched}/2":$"LOAD  {rocketReset-Time.time:F1}s"):Personal?$"AMMO  {owner.Equipment.Ammo}":"";
+   owner.view.GetComponent<ValleyTape>().VehiclePanel($"SCOUT {design}   SEAT {s.index+1}   {Occupants}/4   {Hull:F0}%   {Speed*3.6f:F0} KM/H   {weapon}",
+    $"1-4 SEAT    V VIEW    {text}",supplies);
   }
  }
 }

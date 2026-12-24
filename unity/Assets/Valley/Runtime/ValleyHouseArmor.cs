@@ -9,6 +9,12 @@ namespace ValleyCamcorder
   internal int wheel=>scout==0?hull:scout==2?1:2;
   internal int horn=>scout==0?hull:Mathf.Clamp(scout-1,1,5);
   internal int main;
+  internal bool flameScout;
+  internal bool Assault=>scout==4||scout==5;
+  internal bool Support=>scout==3||scout==7||scout==0&&hull<=2;
+  internal static readonly int[] Scouts={5,4,7,3};
+  internal static readonly int[] Houses={3,4,1,2,5};
+  internal string Role=>scout!=0?Assault?"ASSAULT":"SUPPORT":Support?"SUPPORT":hull==5?"AMPHIBIOUS":"HIGH SPEED";
   internal bool tracks {get;private set;}
   internal readonly Dictionary<string,Color> paint=new();
   internal static Color Hex(string h){ColorUtility.TryParseHtmlString("#"+h,out var c);return c;}
@@ -40,7 +46,16 @@ namespace ValleyCamcorder
   internal ValleyCharacterDemo npc;
   int primary;
   bool tracks,lit,popup;
-  float lift,spin;
+  float lift,spin,leftRun,rightRun;
+  internal bool amphibious,fastHull,support,assault;
+  internal bool scoutPrimary;
+  internal void AimScout(Vector3 point,bool click,bool hold){
+   if(!assault)return;
+   var dir=transform.InverseTransformDirection(point-mount.position).normalized;
+   yaw=Mathf.Clamp(Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg,-32,32);
+   pitch=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(dir.y,-1,1))*Mathf.Rad2Deg,-19,9);
+   Weapons(click,hold);
+  }
   internal bool HasHorn=>music&&music.clip;
   internal float Hull=100,Speed,Steer,Board;
   internal bool Leaving;
@@ -76,7 +91,7 @@ namespace ValleyCamcorder
    var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
    car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
    car.owner=player;car.npc=driver;
-   car.transform.localScale=Vector3.one*(kit.scout>0?.70f:.50f);
+   car.transform.localScale=Vector3.one*.70f;
    car.Build(kit);
    if(display){
     car.enabled=false;car.motor.Stop();
@@ -87,7 +102,10 @@ namespace ValleyCamcorder
    return car;
   }
   void Build(HouseKit k){
-   tracks=k.tracks;primary=k.main;popup=k.hull==3;
+   tracks=k.tracks;primary=k.main;popup=k.scout==0&&k.hull==3;
+   amphibious=k.scout==0&&k.hull==5;
+   fastHull=k.scout==0&&(k.hull==3||k.hull==4);
+   support=k.Support;assault=k.Assault;
    foreach(var p in k.paint)Ink(p.Key,p.Value);
    Ink("Trim",HouseKit.Hex("343951"));Ink("Dark",HouseKit.Hex("10101a"));Ink("Chrome",HouseKit.Hex("d1d6dc"));
    Ink("Ivory",HouseKit.Hex("fff6d9"));Ink("Gold",HouseKit.Hex("ffac0c"));Ink("Red",Color.red);Ink("Green",HouseKit.Hex("61ae44"));
@@ -122,12 +140,12 @@ namespace ValleyCamcorder
     }
     if(tracks)for(int j=0;j<44;j++)links.Add(Part("Track",new(.846f*a,0,0)));
     float y=Scout?(design==4?.78f:.695f):new[]{0,.584f,.793f,.668f,.869f,.482f}[k.hull];
-    var lamp=popup?Part("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,1.917f));
+    var lamp=popup?Part("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,Scout?1.858f:1.838f));
     lamps.Add(lamp);
     Ink("Beam",Color.white);
     int bulbs=Scout?1:k.hull==1?2:k.hull==5?3:1;
     for(int j=0;j<bulbs;j++){
-     var lens=Part(popup||Scout&&design is 2 or 6?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.039f),lamp,"Beam");
+     var lens=Part(popup||Scout&&design is 2 or 6?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.019f),lamp,"Beam");
      if(bulbs>1)lens.localScale=Vector3.one*.514f;
     }
     var light=Node(lamp,"Projector",new(0,0,popup?.44f:.13f)).gameObject.AddComponent<Light>();
@@ -136,25 +154,24 @@ namespace ValleyCamcorder
     for(int j=0;j<(popup?2:1);j++)Part(popup||k.hull==4?"Round":"Lens",new(a*(.684f-.235f*j),popup?.685f:.584f,Scout?-1.917f:-1.811f),null,"Stop");
     Part("Marker",new(.49f*a,.494f,Scout?-1.968f:-1.828f),null,"Back");
     foreach(float z in new[]{Scout?-1.958f:-1.836f,Scout?2.002f:1.942f})Part("Marker",new(a*.798f,.491f,z),null,"Turn"+a);
-    trim.Add(Part("Lens",new(a*.57f,.369f,1.941f),null,"Chrome"));
+    trim.Add(Part("Lens",new(a*.57f,.369f,1.843f),null,"Chrome"));
     trim.Add(Part("Lens",new(a*.672f,.389f,-1.86f),null,"Trim"));
    }
    if(!Scout){
    mount=Node(transform,"Primary",new(.389f,1.247f,.655f));
-   if(primary==1){
-    // Store rounds in firing order, upper rack first.
-    for(int row=1;row>=0;row--){
-     float height=row*.19f;
-     Part("Rack",new(0,height,0),mount);
-     for(int column=0;column<4;column++)
-      rounds.Add(Part("Rocket",new((column-1.5f)*.156f,height,0),mount));
-    }
-   }else if(primary==2){
-    Part("Flame",default,mount);Part("Bell",new(0,0,1.132f),mount).localRotation=Quaternion.Euler(90,0,0);
-   }else Part("Cannon",default,mount);
-   gun=Part("Gun",new(.139f,1.168f,.677f));
-   foam=Part("Powder",new(-.035f,1.133f,.682f));
+   if(primary==1)for(int i=0;i<8;i++)rounds.Add(Node(mount,"Round "+i,default));
+   gun=Node(transform,"Secondary",default);
+   foam=Node(transform,"Extinguisher nozzle",default);
    }
+   if(assault){
+    primary=k.flameScout?2:1;slot=k.flameScout?0:1;
+    mount=gun=foam=Node(transform,"Grille gun",new(0,.724f,1.863f));
+    if(k.flameScout){
+     Part("Flame",default,mount);Part("Bell",new(0,0,1.132f),mount).localRotation=Quaternion.Euler(90,0,0);
+    }else Part("Gun",default,mount);
+    mount.localScale=Vector3.one*.42f;
+   }
+   Outfit(k);
    motor=gameObject.AddComponent<AudioSource>();motor.loop=true;motor.spatialBlend=.85f;motor.volume=0;
    motor.clip=Resources.Load<AudioClip>("HouseArmor/Motor");motor.Play();
    speaker=gameObject.AddComponent<AudioSource>();speaker.spatialBlend=.87f;speaker.minDistance=5;
@@ -164,13 +181,13 @@ namespace ValleyCamcorder
   }
   void Cue(string key,float volume=1)=>speaker.PlayOneShot(Resources.Load<AudioClip>("HouseArmor/"+key),volume);
   void Glow(string key,Color c,bool on){
-   var m=paints[key];m.color=c*(on?1:.23f);m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",on?c*3:Color.black);
+   var m=paints[key];m.color=HasSkin?Color.white:c*(on?1:.23f);m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",on?c*3:Color.black);
   }
   void Animate(float dt,bool braking){
    signalTimer=Mathf.Abs(Steer)>.12f?signalTimer+dt:0;
    lift=Mathf.MoveTowards(lift,lit?1:0,dt*4);
    foreach(var b in beams)b.enabled=lit&&(!popup||lift>.7f);
-   if(popup)foreach(var t in lamps)t.localPosition=new(t.localPosition.x,.324f+.344f*lift,1.555f);
+   if(popup)foreach(var t in lamps)t.localPosition=new(t.localPosition.x,.43f+.238f*lift,1.555f);
    Glow("Beam",Color.white,lit);Glow("Stop",Color.red,braking);Glow("Back",Color.white,Speed<-.15f);
    for(int a=-1;a<=1;a+=2)Glow("Turn"+a,new Color(1,.37f,.01f),Steer*a>.12f&&signalTimer%.66f<.36f);
    motor.pitch=.54f+Mathf.Abs(Speed)*.103f;motor.volume=Mathf.Clamp01(Mathf.Abs(Speed)*.15f)*.31f;
@@ -178,20 +195,23 @@ namespace ValleyCamcorder
    if(seatBack)seatBack.localPosition=new(0,0,-.61f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,.93f,Board))));
    helm.localRotation=Quaternion.Euler(14,0,-Steer*62);
    spin+=Speed*dt;
+   float turn=tracks&&Hull>25?Steer*68*Mathf.Deg2Rad*.846f*SizeFactor:0;
+   leftRun+=(Speed+turn)*dt/SizeFactor;
+   rightRun+=(Speed-turn)*dt/SizeFactor;
    foreach(var w in wheels){
     var p=w.localPosition;
-    w.localRotation=Quaternion.Euler(0,(p.x<0?180:0)+(!tracks&&p.z>1?Steer*26:0),0)*Quaternion.Euler(Mathf.Sign(p.x)*spin*157/w.localScale.x,0,0);
-    if(!tracks&&Floor(transform.TransformPoint(p.x,0,p.z),out var f)){
-     p.y=.367f+Mathf.Clamp(transform.InverseTransformPoint(f).y,-.165f,.126f);w.localPosition=p;
+    w.localRotation=Quaternion.Euler(0,(p.x<0?180:0)+(!tracks&&p.z>1?Steer*26:0),0)*Quaternion.Euler(Mathf.Sign(p.x)*(p.x<0?leftRun:rightRun)*157/w.localScale.x,0,0);
+    if(!tracks&&!Afloat(transform.position)&&Floor(transform.TransformPoint(p.x,0,p.z),out var f)){
+     p.y=(fit==null?.367f:fit.s[2])+Mathf.Clamp(transform.InverseTransformPoint(f).y,-.165f,.126f);w.localPosition=p;
     }
    }
    const float arc=.325f*Mathf.PI,len=4.8f+2*arc;
    for(int i=0;i<links.Count;i++){
-    var t=links[i];float u=Mathf.Repeat((i%44)*len/44+spin,len),z=-1.2f+u,y=.325f,a=0;
+    var t=links[i];float u=Mathf.Repeat((i%44)*len/44+(t.localPosition.x<0?leftRun:rightRun),len),z=-1.2f+u,y=.325f,a=0;
     if(u>4.8f+arc){a=(u-4.8f-arc)/.325f+Mathf.PI;z=-1.2f+.325f*Mathf.Sin(a);y=.325f*Mathf.Cos(a);}
     else if(u>2.4f+arc){a=Mathf.PI;z=3.6f+arc-u;y=-.325f;}
     else if(u>2.4f){a=(u-2.4f)/.325f;z=1.2f+.325f*Mathf.Sin(a);y=.325f*Mathf.Cos(a);}
-    t.localPosition=new(t.localPosition.x,.37f+y,z);t.localRotation=Quaternion.Euler(a*Mathf.Rad2Deg,0,0);
+    t.localPosition=new(t.localPosition.x,.37f+y,Rail(z));t.localRotation=Quaternion.Euler(a*Mathf.Rad2Deg,0,0);
    }
   }
  }

@@ -3,6 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 namespace ValleyCamcorder
 {
+ public sealed partial class ValleyPlayer
+ {
+  internal void FatalWreck(){if(Health>0)Damage(Health);}
+ }
+
  internal sealed partial class ValleyHouseArmor
  {
   internal float yaw,pitch;
@@ -55,7 +60,7 @@ namespace ValleyCamcorder
   }
   internal Transform Active=>slot==0?mount:slot==1?gun:foam;
   internal int Capacity=>slot==2?1:slot==1?36:primary==0?1:primary==1?rounds.Count:60;
-  internal Vector3 Muzzle=>Active.position+Active.forward*SizeFactor*(slot==1?1.14f:slot==2?.62f:primary==1?1.06f:1.42f);
+  internal Vector3 Muzzle=>Active.position+Active.forward*SizeFactor*(assault?.45f:slot==1?.247f:slot==2?.162f:primary==1?.243f:primary==2?.347f:.368f);
   void Puff(Vector3 at,Vector3 forward,Color tint,int count,float width,float velocity,float seconds){
    var look=seconds>2?ValleyMapInteractions.ParticleLook.Mist:tint.g<.7f?ValleyMapInteractions.ParticleLook.Flame:ValleyMapInteractions.ParticleLook.Smoke;
    var ps=owner.Facilities.AtmosphereParticles(at,"Discharge",look,false,seconds*.75f,seconds,width*.55f,width,.42f*velocity,velocity,0,tint);
@@ -71,7 +76,10 @@ namespace ValleyCamcorder
   }
   internal void Weapons(bool click,bool held){
    var aim=Quaternion.Euler(pitch,yaw,0);
+   if(assault)mount.localRotation=aim;
+   else{
    mount.localRotation=slot==0?aim:Quaternion.identity;gun.localRotation=slot==1?aim:Quaternion.identity;foam.localRotation=slot==2?aim:Quaternion.identity;
+   }
    for(int i=0;i<3;i++)if(reload[i]>0&&Time.time>=reload[i]){
     used[i]=0;reload[i]=0;if(i==0)foreach(var r in rounds)r.gameObject.SetActive(true);
     Cue("Slam",.48f);
@@ -86,7 +94,12 @@ namespace ValleyCamcorder
     if(flame){Puff(origin,dir,new Color(1,.65f,.09f),57,1.53f,40,.5f);if(used[0]%3==0)Cue("Jet");}
     else {Cue("Pop",.53f);Puff(origin,dir,Color.yellow,6,.083f,29,.09f);}
     if(flame)SweepFlame(origin,dir);
-    else if(Physics.SphereCast(origin,.029f,dir,out var hit,106,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))Strike(hit,dir,9);
+    else{
+     int hits=Physics.SphereCastNonAlloc(origin,.029f,dir,samples,106,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+     RaycastHit closest=default;
+     for(int i=0;i<hits;i++)if(!Self(samples[i].collider)&&(!closest.collider||samples[i].distance<closest.distance))closest=samples[i];
+     if(closest.collider)Strike(closest,dir,9);
+    }
    }else{
     bool rocket=primary==1;
     if(rocket){
@@ -129,7 +142,11 @@ namespace ValleyCamcorder
       var target=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
       bool playerHit=hit.collider.GetComponentInParent<ValleyPlayer>()==game;
       if(!car)car=target?target.armor:playerHit?game.Car:null;
-      if(car)car.HullHit(PiercingDamage,!shooter,shooter,true);
+      if(car){
+       bool plate=hit.transform.name is "Bonnet" or "Vent" or "Shield";
+       car.HullHit(PiercingDamage*(plate?.55f:1),!shooter,shooter,true);
+       if(plate)car.Puff(hit.point,Vector3.Reflect(dir,hit.normal),Color.yellow,10,.04f,6,.23f);
+      }
       else if(target){
        if(game.CanHit(shooter,target)){
         int before=target.Health;
@@ -182,7 +199,7 @@ namespace ValleyCamcorder
   internal void Damage(float amount,bool piercing=false){
    if(Hull<=0||amount<=0)return;
    Interrupt();Hull=Mathf.Max(0,Hull-amount);
-   if(amount<=HeatDamage&&Mathf.FloorToInt((Hull+amount)/10)==Mathf.FloorToInt(Hull/10))return;
+   if(Hull>0&&amount<=HeatDamage&&Mathf.FloorToInt((Hull+amount)/10)==Mathf.FloorToInt(Hull/10))return;
    int parts=piercing?3:1;
    while(parts-->0&&lost<trim.Count)Scatter(trim[lost++],piercing?6:3);
    if(lost>=trim.Count&&Hull>0&&!Scout)door.localRotation=Quaternion.Euler(0,-7,0);
@@ -190,13 +207,24 @@ namespace ValleyCamcorder
    if(Hull>0)return;
    var at=transform.position+Vector3.up;
    FieldTrace.Note(Scout?places[0].actor:npc,"wreck");
+   // Snapshot the occupied seats before Release clears all four references.
+   bool aboard=Human&&owner.Car==this;
+   var passengers=new ValleyCharacterDemo[4];
+   if(Scout){
+    foreach(var seat in places)if(seat.Taken){
+     passengers[seat.index]=seat.actor;
+     seat.outside=PositionInCar(seat);
+    }
+   }else passengers[0]=npc;
    if(Scout||Human||npc)Release();
+   if(aboard)owner.FatalWreck();
+   foreach(var rider in passengers)if(rider&&rider.Health>0)rider.ReactToImpact(at,Vector3.up,100);
    for(int i=0;i<transform.childCount;i++){
     var part=transform.GetChild(i);if(part.gameObject.activeSelf&&(part.name!="Track"||i%7==0))Scatter(part,6);
    }
    gameObject.SetActive(false);Destroy(gameObject,7);
    owner.Facilities.FlagCaseBlast(at,4,56,10);
   }
-  void OnDestroy(){foreach(var m in paints.Values)Destroy(m);}
+  void OnDestroy(){if(poolMesh)Destroy(poolMesh);if(dropMesh)Destroy(dropMesh);foreach(var m in paints.Values)Destroy(m,7.2f);}
  }
 }

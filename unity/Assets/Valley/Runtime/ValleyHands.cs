@@ -48,6 +48,7 @@ namespace ValleyCamcorder
         public sealed class Chain
         {
             public Transform frame, model, upper, forearm;
+            internal Vector3 sleeveElbow;
             internal ValleyYunmiViewArm viewArm;
             internal ValleyNajinViewArm najinArm;
             internal bool ContactActive {get;private set;}
@@ -301,6 +302,7 @@ namespace ValleyCamcorder
                     frame.rotation=Quaternion.RotateTowards(turn,Quaternion.identity,36)*frame.rotation;
                 }
                 Segment(upper,shoulder,elbow,female ? 1f : .53f);
+                sleeveElbow=elbow;
                 Segment(forearm,elbow,frame.position,female ? 1f : .67f);
                 if(viewArm)viewArm.Pose(shoulder,elbow,frame.position,active);
                 if(najinArm)najinArm.Pose(shoulder,elbow,frame.position,frame.rotation,active,dt);

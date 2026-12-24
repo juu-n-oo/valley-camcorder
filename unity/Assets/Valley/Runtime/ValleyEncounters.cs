@@ -336,7 +336,7 @@ namespace ValleyCamcorder
                     var forward=StrategicView.Frontline(pad.point);
                     if(!ValleyHouseArmor.Room(pad.point,forward))continue;
                     var kit=HouseKit.Patrol();
-                    if(scouts==0&&cars>=1)kit.ScoutSet(Random.Range(2,8));
+                    if(scouts==0&&cars>=1){kit.ScoutSet(HouseKit.Scouts[Random.Range(0,4)]);kit.flameScout=Random.value<.5f;}
                     else{
                         // Break ties with a hunter against armour or a salvo against infantry.
                         int main=hostileCars>0?0:1;
@@ -346,7 +346,7 @@ namespace ValleyCamcorder
                     }
                     if(n.wallet.balance<Price(kit)){
                         if(kit.tracks)kit.Preset(kit.hull);
-                        if(n.wallet.balance<Price(kit)&&n.wallet.balance>=160)kit.ScoutSet(Random.Range(2,Mathf.Min(8,3+(n.wallet.balance-160)/10)));
+                        if(n.wallet.balance<Price(kit)&&n.wallet.balance>=170)kit.ScoutSet(3);
                     }
                     if(IssueCombat(baseLabels[origin],pad.point,forward,kit,n))return;
                 }
@@ -555,7 +555,7 @@ namespace ValleyCamcorder
                 flank=SearchOffset(at,DistanceXZ(at,lastSeen));
             }else ChoosePosition(at,distance);
             if(distance>30)return;
-            var eye=at+Vector3.up*1.24f;
+            var eye=at+Vector3.up*.91f;
             if(visible&&distance<16&&remaining>0&&!overwatch){
                 tankTarget=guide.Facilities.Opportunity(eye,EnemyCentre);
                 if(tankTarget)aimPoint=tankTarget.GetComponentInChildren<Collider>().bounds.center;
@@ -1025,8 +1025,8 @@ namespace ValleyCamcorder
 
         bool CanSee(Vector3 target)
         {
-            if(ValleyHouseArmor.Obscured(Position+Vector3.up*1.5f,target))return false;
-            var eye=body.position+Vector3.up*1.24f;
+            if(ValleyHouseArmor.Obscured(Position+Vector3.up*.98f,target))return false;
+            var eye=body.position+Vector3.up*.91f;
             exposedHeight=0;
             if(SightLine(eye,target,out windowBetween))return true;
             // A sill can conceal the waist but leave the chest in view.
@@ -1160,7 +1160,7 @@ namespace ValleyCamcorder
             }
             if(Time.time<scanAt)return false;
             scanAt=Time.time+.42f;
-            var eye=at+Vector3.up*1.15f;
+            var eye=at+Vector3.up*.85f;
             int count=Physics.OverlapSphereNonAlloc(eye,1.8f,localFixtures,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             ValleyFixture cargo=null;
             Bounds bounds=default;
@@ -1288,7 +1288,7 @@ namespace ValleyCamcorder
             if(guarding&&GuardMove(at,dt))return Vector3.zero;
             bool raiding=!arena&&!visible&&raidGoal.HasValue&&(retake||Time.time-observedAt>3);
             if(raiding){
-                lastSeen=Time.time<escapeUntil?escapeGoal:raidGoal.Value;memory=1;overwatch=false;flank=Vector3.zero;
+                lastSeen=Time.time<escapeUntil?escapeGoal:RoomOrder(raidGoal.Value);memory=1;overwatch=false;flank=Vector3.zero;
                 coverUntil=0;tankTarget=null;
             }
             if(!arena&&!visible&&memory<=0&&(dispatchClock-=dt)<=0){
@@ -1366,10 +1366,10 @@ namespace ValleyCamcorder
                     body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(seek),dt*310);
                 return Vector3.zero;
             }
-            if(raiding&&!patrolBike&&!Swimming&&firstStep<0&&
+            if(raiding&&!RoomAssault&&!patrolBike&&!Swimming&&firstStep<0&&
                 (lastSeen-at).sqrMagnitude<guide.StrategicView.ControlRadius*guide.StrategicView.ControlRadius*.60f)
                 return Vector3.zero;
-            if(!arena&&!covering&&(!guarding||patrolBike||GuardSlot>=7)&&firstStep<0&&CycleMove(dt,at,visible?delta:seek,visible,out var ride))return ride;
+            if(!arena&&!covering&&(!RoomAssault||patrolBike)&&(!guarding||patrolBike||GuardSlot>=7)&&firstStep<0&&CycleMove(dt,at,visible?delta:seek,visible,out var ride))return ride;
             if(!arena&&!covering&&FloorMove(at,overwatch?perch:lastSeen,out var stair))return stair;
             if(seek.magnitude<.45f)return Vector3.zero;
             if(covering&&coverDoor.kind=="carDoor"&&coverDoor.EntryClear){
@@ -1658,7 +1658,7 @@ namespace ValleyCamcorder
             if(State!=MatchState.Attack||cooldown>0||flinch>.45f||dt<=0)return;
             var origin=matchProp.TransformPoint(ValleyGearAssets.Point(model.muzzle));
             if(Vector3.Dot(forward,(target-body.position-Vector3.up).normalized)<.68f||
-                Physics.Linecast(body.position+Vector3.up*1.25f,origin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
+                Physics.Linecast(body.position+Vector3.up*.92f,origin,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
             ShootAt(origin,target,0);
         }
         void ShootAt(Vector3 origin,Vector3 target,float drift){

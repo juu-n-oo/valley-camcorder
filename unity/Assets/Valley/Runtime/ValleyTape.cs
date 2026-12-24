@@ -316,6 +316,31 @@ namespace ValleyCamcorder
             }
         }
 
+        internal void VehiclePanel(string status,string controls=null,string supplies=null)
+        {
+            Styles(Screen.height);
+            var prior=GUI.color;
+            int old=text.fontSize;
+            float w=Screen.width,h=Screen.height;
+            text.fontSize=Mathf.Clamp(Mathf.RoundToInt(h*.019f),11,22);
+            float Width()=>Mathf.Max(TextWidth(status),controls==null?0:TextWidth(controls),supplies==null?0:TextWidth(supplies));
+            while(text.fontSize>8&&Width()>w*.82f)text.fontSize--;
+            float width=Mathf.Ceil(Width())+6;
+            float line=Mathf.Ceil(text.CalcSize(new GUIContent("HP")).y)+4;
+            int rows=1+(controls==null?0:1)+(supplies==null?0:1);
+            float y=h-Mathf.Max(10,h*.025f)-line*rows;
+            var box=new Rect(Mathf.Round((w-width)*.5f),Mathf.Round(y),width,line*rows);
+            Fill(box,navy);
+            void Row(string value){
+                if(value==null)return;
+                float size=text.CalcSize(new GUIContent(value)).x;
+                Label(new Rect(Mathf.Round((w-size)*.5f),Mathf.Round(y),size+6,line),value,text);
+                y+=line;
+            }
+            Row(status);Row(controls);Row(supplies);
+            text.fontSize=old;GUI.color=prior;
+        }
+
         void RightTag(Rect frame,float y,string value)=>Tag(frame.xMax-frame.height*.08f-TextWidth(value),y,value);
 
         GUIStyle TagStyle(string value)

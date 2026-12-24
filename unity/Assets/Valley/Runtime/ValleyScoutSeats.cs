@@ -62,6 +62,7 @@ namespace ValleyCamcorder
     if(design!=2&&a==1)continue;
     var grill=Part("Bonnet",design==2?new(.391f*a,.023f,.337f):Vector3.zero);
     if(design==2)grill.localScale=new(.834f,1,.781f);
+    Block(new(0,1.101f,1.366f),new(.94f,.062f,.839f),grill);
     trim.Add(grill);
 
    }
@@ -74,7 +75,11 @@ namespace ValleyCamcorder
     if(design==3)panel.Find("PanelBody").GetComponent<Renderer>().sharedMaterial=paints[i<2?"Front":"Rear"];
     s.pane=Node(d,"Glass guide",default);Part("Slide",default,s.pane);
     s.crank=Part("Winder",new(-.113f,.939f,-.265f),skin);
-    trim.Add(Part(design==2?"Shield":"Vent",default,skin));
+    // Mirror the artwork only. BoxCollider requires positive world scale.
+    var plate=Node(d,design==2?"Shield":"Vent",default);
+    Part(plate.name,default,plate).localScale=new(s.Side,1,1);
+    Block(new(s.Side*.064f,.814f,-.473f),new(.05f,.361f,.628f),plate);
+    trim.Add(plate);
     Part("Chair",new(.415f*s.Side,0,s.Z));
     Block(new(0,.805f,-.45f),new(.096f,.71f,.89f),d);
     Block(new(0,1.46f,-.45f),new(.031f,.57f,.806f),s.pane);
@@ -235,28 +240,36 @@ namespace ValleyCamcorder
    var p=Vector3.Lerp(Vector3.Lerp(start,edge,Phase(.16f,.42f)),s.Cushion,Phase(.42f,.81f));
    if(s.transfer<1)p=Vector3.Lerp(s.from,s.Cushion,Mathf.SmoothStep(0,1,s.transfer))+Vector3.up*(.13f*Mathf.Sin(s.transfer*Mathf.PI));
    p+=new Vector3(.556f*s.Side,.324f,0)*s.lean;
-   p=Vector3.Lerp(p,new(0,.775f,-.652f),s.rise);
+   if(s.transfer<1&&Mathf.Abs(s.from.z-s.Cushion.z)>.4f){
+    float u=s.transfer;
+    p=Vector3.Lerp(s.from,new(0,.39f,s.from.z),PhaseRide(0,.31f,u));
+    p=Vector3.Lerp(p,new(0,.39f,s.Cushion.z),PhaseRide(.31f,.69f,u));
+    p=Vector3.Lerp(p,s.Cushion,PhaseRide(.69f,1,u));
+   }
+   p.x=Mathf.Lerp(p.x,0,PhaseRide(.12f,.52f,s.rise));
+   p.z=Mathf.Lerp(p.z,-.605f,PhaseRide(.12f,.52f,s.rise));
+   p.y=Mathf.Lerp(p.y,.668f,PhaseRide(.35f,.94f,s.rise));
    return transform.TransformPoint(p);
   }
   internal Quaternion RotationInCar(Place s)=>transform.rotation*Quaternion.Euler(0,
    Mathf.Lerp(-s.Side*86,0,Mathf.SmoothStep(0,1,(s.enter-.5f)*3))+s.pan*Mathf.Max(s.lean,s.rise),0);
-  internal float SitInCar(Place s)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.51f,s.enter))*(1-s.rise);
+  internal float SitInCar(Place s)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.51f,s.enter))*(1-PhaseRide(.31f,.9f,s.rise));
   internal Vector3 Foot(Place s,float side)=>transform.TransformPoint(.415f*s.Side+side*.11f,.55f,s.Z+.267f);
   internal Vector3 Palm(Place s,int side){
    if(side==s.Side&&s.glass>0&&s.glass<1)return s.crank.TransformPoint(-.07f,-.119f,0);
    if(s.index==0&&s.enter>.8f&&s.lean==0)return Grip(side);
-   return PositionInCar(s)+RotationInCar(s)*new Vector3(.18f*side,.619f,.32f);
+   return PositionInCar(s)+RotationInCar(s)*new Vector3(.16f*side,.346f,.228f)*SizeFactor;
   }
   void MoveSeat(Place s,float dt){
    s.transfer=Mathf.MoveTowards(s.transfer,1,dt*1.48f);
-   s.enter=Mathf.MoveTowards(s.enter,s.exit?0:1,dt*.71f);
+   s.enter=Mathf.MoveTowards(s.enter,s.exit?0:1,dt*.613f);
    s.door.localRotation=Quaternion.Euler(0,-s.Side*79*Mathf.SmoothStep(0,1,Mathf.Min(s.enter,1-s.enter)*5.45f),0);
    if(s.exit&&s.enter==0){Cue("Slam");Remove(s);return;}
    if(!s.open||s.glass>=1)s.lean=Mathf.MoveTowards(s.lean,s.open?1:0,dt*2.24f);
    if(s.lean==0)s.glass=Mathf.MoveTowards(s.glass,s.open?1:0,dt*1.07f);
    s.pane.localPosition=Vector3.down*(s.glass*.628f);
-   s.crank.localRotation=Quaternion.Euler(720*s.glass,0,0);
-   s.rise=Mathf.MoveTowards(s.rise,s.hatch?1:0,dt*1.24f);
+   s.crank.localRotation=Quaternion.Euler(720*Mathf.SmoothStep(0,1,s.glass),0,0);
+   s.rise=Mathf.MoveTowards(s.rise,s.hatch?1:0,dt*.862f);
    if(s==roofSeat&&!s.hatch&&s.rise==0)roofSeat=null;
   }
  }

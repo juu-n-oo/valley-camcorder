@@ -1,0 +1,258 @@
+using UnityEngine;
+using System.Collections.Generic;
+using System.IO;
+namespace ValleyCamcorder
+{
+ internal sealed partial class ValleyHouseArmor
+ {
+  sealed class Skin {
+   internal Material paint;
+   internal Mesh[] pieces=new Mesh[32];
+   internal float[] s=new float[10];
+  }
+  static readonly Dictionary<string,Skin> skins=new();
+  static Skin LoadShell(string id){
+   if(skins.TryGetValue(id,out var skin))return skin;
+   var data=Resources.Load<TextAsset>("Fleet/"+id);
+   if(!data)return null;
+   using var stream=new BinaryReader(new MemoryStream(data.bytes));
+   var tex=new Texture2D(2,2,TextureFormat.RGB24,true){name=id+" enamel",anisoLevel=4};
+   tex.LoadImage(stream.ReadBytes(stream.ReadInt32()),true);
+   skin=new Skin{paint=new Material(Shader.Find("Universal Render Pipeline/Lit")){mainTexture=tex}};
+   skin.paint.SetFloat("_Smoothness",.38f);
+   for(int i=0;i<10;i++)skin.s[i]=stream.ReadSingle();
+   for(int i=0;i<skin.pieces.Length;i++){
+    int n=stream.ReadInt32(),count=stream.ReadInt32();
+    if(n==0)continue;
+    var points=new Vector3[n];var uv=new Vector2[n];
+    for(int j=0;j<n;j++){
+     points[j]=new(stream.ReadSingle(),stream.ReadSingle(),stream.ReadSingle());
+     uv[j]=new(stream.ReadSingle(),stream.ReadSingle());
+    }
+    var triangles=new int[count];
+    for(int j=0;j<count;j+=3){
+     triangles[j]=stream.ReadInt32();triangles[j+2]=stream.ReadInt32();triangles[j+1]=stream.ReadInt32();
+    }
+    var m=new Mesh{indexFormat=UnityEngine.Rendering.IndexFormat.UInt32,name=id+" shell "+i,vertices=points,uv=uv,triangles=triangles};
+    m.RecalculateNormals();m.RecalculateBounds();skin.pieces[i]=m;
+   }
+   Resources.UnloadAsset(data);
+   return skins[id]=skin;
+  }
+  static void RenderPart(Transform node,Mesh mesh,Material paint){
+   node.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+   node.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
+  }
+  internal bool HasSkin {get;private set;}
+  Skin fit;
+  float Rail(float z)=>fit==null?z:Mathf.LerpUnclamped(fit.s[1],fit.s[0],(z+1.2f)/2.4f);
+  void Outfit(HouseKit k){
+   string key=Scout?"S"+design:"H"+k.hull+(tracks?"T":"");
+   fit=LoadShell(key);
+   if(support)cargoDoor=Node(transform,"Cargo hatch",new(0,1.11f,-1.74f));
+   if(fit==null){Cabin();return;}
+   HasSkin=true;
+   float[] h=fit.s;
+   // Use the donor's physical pivots. Mesh coordinates themselves stay in the FBX basis.
+   void Hide(Transform old){
+    if(old)foreach(var r in old.GetComponentsInChildren<Renderer>())r.enabled=false;
+   }
+   if(Scout){
+    Hide(transform.Find("S"+design));Hide(screen);
+    foreach(var s in places){
+     var d=s.door;
+     Hide(d);
+     d.localPosition=new(s.Side*(h[3]+.026f),0,s.index<2?h[6]:h[7]);
+    }
+    foreach(Transform t in transform)if(t.name is "Chair" or "Bonnet")Hide(t);
+    foreach(var rocket in rockets){
+     var p=rocket.localPosition;
+     rocket.localPosition=new(Mathf.Sign(p.x)*(h[3]+.065f),h[5]+.035f,p.z);
+    }
+   }else{
+    Hide(transform.Find("Base"));Hide(transform.Find("H"+k.hull));Hide(transform.Find("C"+k.hull));Hide(door);
+    door.localPosition=new(-h[3],.854f,-1.325f);
+    Hide(seatBack);
+   }
+   Hide(helm);
+   foreach(var wheel in wheels){
+    var p=wheel.localPosition;
+    wheel.localPosition=new(Mathf.Sign(p.x)*h[3],tracks?p.y:h[2],Rail(Scout?p.z*1.2f/1.34f:p.z));
+    if(!tracks){
+     Hide(wheel);
+     wheel.localRotation=Quaternion.Euler(0,p.x<0?180:0,0);
+    }
+   }
+   foreach(var link in links)link.localPosition=new(Mathf.Sign(link.localPosition.x)*h[3],0,0);
+   if(Scout){
+    for(int j=0;j<2;j++)if(fit.pieces[22+j]){
+     Hide(rockets[j]);
+     var b=fit.pieces[22+j].bounds;
+     rockets[j].localPosition=new(b.center.x,b.center.y,b.min.z);
+    }
+   }
+   // Keep the original lens contours, including the lift-up housings on F1.
+   foreach(var lamp in lamps)Hide(lamp);
+   foreach(Transform t in transform)if(t.name is "Lens" or "Round" or "Marker")Hide(t);
+   foreach(string id in new[]{"Beam","Turn-1","Turn1","Stop","Back"}){
+    paints[id].mainTexture=fit.paint.mainTexture;
+    paints[id].color=Color.white;
+   }
+   for(int i=0;i<fit.pieces.Length;i++)if(fit.pieces[i]){
+    Transform parent=transform;
+    Material surface=fit.paint;
+    if(i>=26){
+     surface=paints[i<28?"Beam":i==28?"Stop":i==29?"Back":i==30?"Turn-1":"Turn1"];
+     if(popup&&i<28)parent=lamps[i-26];
+    }
+    else if(i>=24)parent=lamps[i-24];
+    else if(i>=22)parent=rockets[i-22];
+    else if(i>=16)parent=wheels[(i-16)/3*(wheels.Count/2)+(i-16)%3];
+    else if(i>=12)parent=places[i-12].door.Find("Vent");
+    else if(i==11)parent=transform.Find("Bonnet");
+    else if(i==10)parent=screen;
+    else if(i>=6)parent=places[i-6].pane;
+    else if(i==5)parent=cargoDoor;
+    else if(i>0)parent=Scout?places[i-1].door:door;
+    var t=Node(transform,key+" enamel "+i,Vector3.zero);
+    if(parent!=transform&&parent)t.SetParent(parent,true);
+    RenderPart(t,fit.pieces[i],surface);
+   }
+   Cabin();
+   Upholstery();
+   if(!Scout){
+    var panel=new TrimBuilder(this,transform,key+" Bonnet");
+    panel.Bonnet(k.hull,h[4],h[5]);panel.Finish();
+    InstallPorts();
+   }
+  }
+  static readonly List<(int group,int finish,Mesh mesh)> ports=new();
+  void InstallPorts(){
+   if(ports.Count==0){
+    using var reader=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Fleet/PortSet").bytes));
+    int count=reader.ReadInt32();
+    Vector3 ReadVector()=>new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+    for(int i=0;i<count;i++){
+     int group=reader.ReadInt32(),paint=reader.ReadInt32(),size=reader.ReadInt32();
+     var indices=new int[reader.ReadInt32()];
+     var pos=new Vector3[size];var normals=new Vector3[size];
+     for(int j=0;j<size;j++){pos[j]=ReadVector();normals[j]=ReadVector();}
+     for(int j=0;j<indices.Length;j++)indices[j]=reader.ReadInt32();
+     var mesh=new Mesh{name="Bay "+group,vertices=pos,normals=normals,triangles=indices};
+     mesh.RecalculateBounds();
+     ports.Add((group,paint,mesh));
+    }
+   }
+   string[] swatches={"08090e","bfc5d2","343a47","dc8845","be3721","eee7d6","7cabb9"};
+   var finishes=new Material[swatches.Length];
+   for(int i=0;i<finishes.Length;i++){
+    finishes[i]=Ink("Bay "+i,HouseKit.Hex(swatches[i]));
+    finishes[i].SetFloat("_Smoothness",i==0?.06f:i==1?.74f:.44f);
+    finishes[i].SetFloat("_Metallic",i is 1 or 2 or 3?.59f:0);
+   }
+   void Fit(int id,Transform parent){
+    foreach(var part in ports)if(part.group==id)RenderPart(Node(parent,"Bay "+id,default),part.mesh,finishes[part.finish]);
+   }
+   var sill=new Vector3(0,fit.s[5]+.018f,fit.s[4]);
+   Fit(0,Node(transform,"Sill cradle",sill));
+   mount.localPosition=sill+new Vector3(.42f,.211f,-.061f);
+   gun.localPosition=sill+new Vector3(.057f,.167f,-.047f);
+   foam.localPosition=sill+new Vector3(-.141f,.162f,-.056f);
+   Fit(primary==0?1:primary==1?3:2,mount);
+   Fit(5,gun);Fit(6,foam);
+   for(int i=0;i<rounds.Count;i++){
+    rounds[i].localPosition=new((i%4-1.5f)*.136f,i<4?.077f:-.077f,0);
+    Fit(4,rounds[i]);
+   }
+  }
+
+  static Mesh cubeShape,rodShape;
+  static Mesh Shape(PrimitiveType type){
+   ref Mesh saved=ref (type==PrimitiveType.Cube?ref cubeShape:ref rodShape);
+   if(!saved){
+    var go=GameObject.CreatePrimitive(type);go.SetActive(false);
+    saved=go.GetComponent<MeshFilter>().sharedMesh;Destroy(go);
+   }
+   return saved;
+  }
+  static readonly Dictionary<string,Mesh> tooling=new();
+  void Cabin(){
+   Ink("Tape",HouseKit.Hex("cb883f"));Ink("Rubber",HouseKit.Hex("12161c"));Ink("Vinyl",HouseKit.Hex("252933"));
+   Ink("Wire",HouseKit.Hex("b6331d"));Ink("Dial",HouseKit.Hex("b9dfcc"));
+   Ink("Seam",HouseKit.Hex("646972"));
+   var parts=new Dictionary<string,List<CombineInstance>>();
+   void Add(string mat,Vector3 p,Vector3 scale,Quaternion rot,PrimitiveType shape=PrimitiveType.Cube){
+    if(!parts.TryGetValue(mat,out var batch))parts[mat]=batch=new();
+    batch.Add(new CombineInstance{mesh=Shape(shape),transform=Matrix4x4.TRS(p,rot,scale)});
+   }
+   void Box(string mat,Vector3 p,Vector3 scale,float tilt=0)=>Add(mat,p,scale,Quaternion.Euler(tilt,0,0));
+   void Line(string mat,Vector3 start,Vector3 end,float width){
+    var d=end-start;
+    Add(mat,(start+end)*.5f,new(width,d.magnitude*.5f,width),Quaternion.FromToRotation(Vector3.up,d),PrimitiveType.Cylinder);
+   }
+   void Cable(string mat,Vector3 a,Vector3 b,Vector3 c,Vector3 d,float width){
+    var last=a;
+    for(int i=1;i<=14;i++){
+     float t=i/14f,u=1-t;
+     var next=u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;
+     Line(mat,last,next,width);last=next;
+    }
+   }
+   float y=Scout?1.067f:(fit?.s[5]??1f)+.008f,z=Scout?.755f:(fit?.s[4]??.52f)-.131f;
+   var center=new Vector3(0,y,z);
+   Box("Vinyl",center+new Vector3(0,-.103f,0),new(1.66f,.21f,.223f));
+   Box("Rubber",center,new(1.68f,.063f,.254f));
+   Box("Seam",center+new Vector3(0,-.15f,-.116f),new(1.58f,.008f,.012f));
+   for(int n=-1;n<=1;n++){
+    var dial=center+new Vector3(-.409f+n*.118f,-.064f,-.132f);
+    Line("Seam",dial,dial+Vector3.back*.014f,.112f);
+    Line("Rubber",dial+Vector3.back*.014f,dial+Vector3.back*.018f,.10f);
+    for(int j=0;j<=10;j++){
+     var r=Quaternion.Euler(0,0,-122+j*24)*Vector3.up;
+     var origin=dial+Vector3.back*.020f;
+     Line("Dial",origin+r*.036f,origin+r*.044f,.003f);
+    }
+    Line("Wire",dial+Vector3.back*.022f,dial+new Vector3(n*.024f,.031f,-.022f),.005f);
+   }
+   for(int a=-1;a<=1;a+=2){
+    for(int j=0;j<6;j++)Box("Rubber",center+new Vector3(.688f*a,-.038f-j*.013f,-.115f),new(.159f,.008f,.018f));
+    Box("Rubber",center+new Vector3(-.406f+.093f*a,-.39f,-.09f),new(.084f,.132f,.028f),-28);
+    for(int j=-2;j<=2;j++)Box("Seam",center+new Vector3(-.406f+.093f*a,-.39f+j*.019f,-.108f-j*.010f),new(.073f,.005f,.009f),-28);
+   }
+   if(Scout){
+    foreach(float a in new[]{-1f,1f}){
+     Line("Rubber",new(.75f*a,1.149f,.964f),new(.21f*a,1.19f,.941f),.022f);
+     Line("Rubber",new(.27f*a,1.145f,.973f),new(.61f*a,1.18f,.951f),.016f);
+    }
+   }
+   if(!Scout){
+    Box("Rubber",new(0,1.32f,-1.19f),new(1.38f,1.02f,.036f));
+    Box("Rubber",new(0,1.825f,-.33f),new(1.38f,.025f,1.21f));
+    Box("Vinyl",new(0,.828f,-.31f),new(1.62f,.065f,1.91f));
+
+    Line("Seam",new(.55f,.916f,.19f),new(.55f,1.22f,.19f),.19f);
+    Line("Wire",new(.55f,.927f,.19f),new(.55f,1.20f,.19f),.201f);
+    Cable("Rubber",new(.55f,1.23f,.19f),new(.46f,1.53f,.1f),new(.60f,1.07f,-.45f),new(.56f,(fit?.s[5]??1)+.218f,(fit?.s[4]??.45f)-.51f),.032f);
+    for(int i=0;i<7;i++)Box("Rubber",new((i-3)*.19f,1.33f,-1.157f),new(.164f,.91f,.042f));
+    Box("Rubber",new(.736f,1.374f,-.39f),new(.03f,.86f,1.03f));
+   }
+   if(!Scout&&primary==1){
+    var console=center+new Vector3(-.083f,.083f,-.077f);
+    Box("Rubber",console+Vector3.down*.048f,new(.163f,.084f,.136f));
+    Line("Wire",console,console+Vector3.up*.025f,.07f);
+    for(int side=-1;side<=1;side+=2){
+     Box("Tape",console+new Vector3(.061f*side,-.035f,0),new(.025f,.102f,.155f));
+     var tip=new Vector3(.39f+.11f*side,1.245f,.68f);
+     Cable(side<0?"Wire":"Rubber",console+Vector3.right*(.074f*side),console+new Vector3(.325f*side,.024f,-.12f),tip+new Vector3(-.08f*side,.14f,-.16f),tip,.015f);
+    }
+   }
+   foreach(var pair in parts){
+    string id=(Scout?"scout":"house"+primary+"_"+fit?.s[4]+"_"+fit?.s[5])+pair.Key;
+    if(!tooling.TryGetValue(id,out var mesh)){
+     mesh=new Mesh{name=id};mesh.CombineMeshes(pair.Value.ToArray());tooling[id]=mesh;
+    }
+    RenderPart(Node(transform,id,Vector3.zero),mesh,paints[pair.Key]);
+   }
+  }
+ }
+}

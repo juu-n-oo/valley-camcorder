@@ -44,25 +44,27 @@ namespace ValleyCamcorder
   internal static Font ArmorFont=>armorFont?armorFont:armorFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,16);
   internal static void EquipmentOptions(HouseKit kit){
    bool scout=kit.scout!=0;
-   GUILayout.Label(scout?"SCOUT MODEL":"HOUSE MODEL");
-   void Models(bool tracked){
-    GUILayout.BeginHorizontal();
-    for(int i=scout?2:1;i<=(scout?7:5);i++){
-     bool active=scout?kit.scout==i:kit.hull==i&&kit.tracks==tracked;
-     string label=(scout?"":tracked?"T":"W")+i;
-     if(GUILayout.Toggle(active,label,GUI.skin.button,GUILayout.Height(29))&&!active){
-      if(scout)kit.ScoutSet(i);else kit.Preset(i,tracked);
-     }
+   GUILayout.Label(kit.Role+"   /   "+(scout?"SCOUT":"HOUSE"));
+   GUILayout.BeginHorizontal();
+   foreach(int i in scout?HouseKit.Scouts:HouseKit.Houses){
+    bool active=scout?kit.scout==i:kit.hull==i;
+    string label=scout?i==5?"A1":i==4?"A2":i==7?"S1":"S2":i==3?"F1":i==4?"F2":i==1?"S1":i==2?"S2":"AMP";
+    if(GUILayout.Toggle(active,label,GUI.skin.button,GUILayout.Height(29))&&!active){
+     if(scout)kit.ScoutSet(i);else kit.Preset(i,kit.tracks);
     }
-    GUILayout.EndHorizontal();
    }
-   Models(false);
+   GUILayout.EndHorizontal();
    if(scout){
     GUILayout.Label("SCOUT 0"+kit.scout+"    /    2 ROCKETS");
+    if(kit.Assault){
+     kit.flameScout=GUILayout.SelectionGrid(kit.flameScout?1:0,new[]{"MG","FLAME"},2)==1;
+     GUILayout.Label("WHEEL   /   SWITCH WEAPON");
+    }
     GUILayout.Label("1-4   SEATS      SPACE   ROOF");
     GUILayout.Label("E   LOOK AT WINDOW CRANK");
    }else{
-    Models(true);
+    bool tracks=GUILayout.SelectionGrid(kit.tracks?1:0,new[]{"WHEELS","TRACKS"},2)==1;
+    if(tracks!=kit.tracks)kit.Preset(kit.hull,tracks);
     GUILayout.Label(modelNames[kit.hull]+(kit.tracks?"   /   TRACKS":"   /   WHEELS"));
     GUILayout.Space(8);
     GUILayout.Label("PRIMARY WEAPON");
@@ -71,26 +73,28 @@ namespace ValleyCamcorder
      if(GUILayout.Toggle(kit.main==i,weapons[i],style,GUILayout.Height(32)))kit.main=i;
     }
    }
-      GUILayout.Label("HOLD X TO REPAIR   /   E TO EXIT");
+   if(kit.Support)GUILayout.Label("J  SUPPLY     K  FIRST AID");
+   GUILayout.Label("HOLD X TO REPAIR   /   E TO EXIT");
   }
  }
  public sealed partial class ValleyPlayer
  {
   internal ValleyHouseArmor Car;
-  float originalFov,originalHeight,originalRadius;
+  float vehicleNear,originalFov,originalHeight,originalRadius;
   Vector3 originalCenter,eyeLocal;
   internal void BoardHouse(ValleyHouseArmor car){
    Car=car;Equipment.StowImmediately();SetDrawn(false,false);bareHands=false;
-   originalFov=view.fieldOfView;eyeLocal=view.transform.localPosition;
+   vehicleNear=view.nearClipPlane;originalFov=view.fieldOfView;eyeLocal=view.transform.localPosition;
    originalHeight=body.height;originalCenter=body.center;originalRadius=body.radius;
    body.enabled=false;body.radius=.205f*car.SizeFactor;body.height=.87f*car.SizeFactor;body.center=Vector3.up*(.793f*car.SizeFactor);
    Equipment.PresentationRoot.gameObject.SetActive(false);
    if(!car.Scout)car.StartRide(true);
   }
   internal void LeaveHouse(ValleyHouseArmor car){
+   car.HideCuffs();
    if(car.Scout)Equipment.StowImmediately();
    Car=null;body.enabled=false;body.height=originalHeight;body.radius=originalRadius;body.center=originalCenter;
-   view.fieldOfView=originalFov;view.transform.localPosition=eyeLocal;
+   view.nearClipPlane=vehicleNear;view.fieldOfView=originalFov;view.transform.localPosition=eyeLocal;
    Equipment.PresentationRoot.gameObject.SetActive(true);
    Warp(car.Outside,car.transform.eulerAngles.y);
   }
@@ -124,13 +128,13 @@ namespace ValleyCamcorder
  {
   internal ValleyHouseArmor armor;
   internal void BoardHouse(ValleyHouseArmor car){
-   armor=car;patrolCollider.enabled=false;
+   crewAccessories=null;armor=car;patrolCollider.enabled=false;
    if(matchProp)matchProp.gameObject.SetActive(false);
    if(patrolCase)patrolCase.HideImmediately();
    patrolEagle?.Hide();if(!car.Scout)car.StartRide(false);
   }
   internal void LeaveHouse(ValleyHouseArmor car){
-   body.localScale=Vector3.one*.76f;armor=null;patrolCollider.height=2.04f;patrolCollider.center=Vector3.up*1.02f;
+   armor=null;patrolCollider.height=2.04f;patrolCollider.center=Vector3.up*1.02f;
    if(Fallen)return;
    body.position=car.Outside;patrolCollider.enabled=true;BeginRegrip();
   }
@@ -139,15 +143,9 @@ namespace ValleyCamcorder
    var car=armor;car.Patrol(dt,this);if(!armor)return;
    body.SetPositionAndRotation(car.Rider,car.Facing);
    patrolCollider.height=.88f;patrolCollider.center=Vector3.up*.819f;patrolCollider.enabled=car.Ready;
-   float sit=car.Sit;body.localScale=Vector3.one*Mathf.Lerp(.76f,car.SizeFactor,sit);
-   joints[1].position=Vector3.Lerp(joints[1].position,body.position+body.up*(.49f*car.SizeFactor),sit);
-   joints[2].rotation=Quaternion.AngleAxis(24*sit,body.right)*joints[2].rotation;
-   joints[1].position-=body.up*Mathf.Max(0,car.transform.InverseTransformPoint(joints[5].position).y-1.78f)*sit*car.SizeFactor;
-   for(int i=0;i<2;i++){
-    int leg=9+i*6,sign=i*2-1;
-    ReachMatch(leg,Vector3.Lerp(joints[leg+2].position,body.TransformPoint(sign*.123f,.31f,.421f),sit),body.forward+body.up);
-    ReachMatch(leg-3,Vector3.Lerp(joints[leg-1].position,car.Grip(sign),Mathf.SmoothStep(0,1,(car.Board-.6f)*3)),body.right*sign-body.up);
-   }
+   float sit=car.Sit;
+   FitCrew(car,null,sit);
+   CrewLimbs(car,null,sit);
   }
  }
  internal sealed partial class ValleyHouseArmor
@@ -174,7 +172,7 @@ namespace ValleyCamcorder
      if(!Self(h.collider)&&h.distance<(pos-focus).magnitude)pos=focus+(pos-focus).normalized*Mathf.Max(.25f,h.distance-.12f);
     v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos));
    }else{
-    var pos=transform.TransformPoint(-.386f,1.589f,-.264f);
+    var pos=transform.TransformPoint(-.386f,1.63f,-.15f);
     v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos,transform.up));
    }
   }
@@ -197,11 +195,16 @@ namespace ValleyCamcorder
   void OnGUI(){
    if(!owner||owner.Paused||owner.StrategicView&&owner.StrategicView.Active)return;
    if(!Human){
-    if(AtPassengerDoor)GUI.Box(new Rect(Screen.width*.5f-104,Screen.height*.68f,208,30),"E   /   BOARD ALLIED SCOUT");
+    if(AtPassengerDoor)owner.view.GetComponent<ValleyTape>().VehiclePanel("E   /   BOARD ALLIED SCOUT");
     return;
    }
    if(!Scout&&!Ready)return;
-   if(Scout){ScoutHud();return;}
+   string supplies=null;
+   if(support&&(!Scout||ScoutDriver)){
+    string TimeLeft(int i)=>cargoReady[i]<=Time.time?"READY":Mathf.CeilToInt(cargoReady[i]-Time.time)+"s";
+    supplies=$"J  SUPPLY  {TimeLeft(0)}      K  FIRST AID  {TimeLeft(1)}";
+   }
+   if(Scout){ScoutHud(supplies);return;}
    float w=Screen.width,h=Screen.height;var old=GUI.color;
    if(!outside){
     GUI.color=Color.white;
@@ -209,14 +212,11 @@ namespace ValleyCamcorder
    }
    GUI.color=Color.white;
    GUI.Label(new Rect(w/2-5,h/2-11,20,22),"+");
-   var mode=slot==1?"MG":slot==2?"SMOKE":primary==0?ValleyStrategicView.HunterName:primary==1?ValleyStrategicView.RocketArmorName:ValleyStrategicView.FlameName;
+   var mode=slot==1?"MG":slot==2?"SMOKE":primary==0?"CANNON":primary==1?"ROCKET":"FLAME";
    var state=Repairing?"REPAIR":Hull<=25?"DISABLED":tracks?"TRACK":"EV";
-   var ammo=reload[slot]>Time.time?$"{reload[slot]-Time.time:F1}s":$"{Capacity-used[slot]} / {Capacity}";
-   var hud=new Rect(w*.5f-203,h-76,406,55);
-   GUI.color=new Color(.023f,.05f,.16f,.9f);GUI.DrawTexture(hud,Texture2D.whiteTexture);GUI.color=Color.white;
-   var style=GUI.skin.box;
-   if(slot==0)style=new GUIStyle(style){font=ValleyStrategicView.ArmorFont,fontSize=13};
-   GUI.Box(hud,$"{state}    {Hull:F0}%     {Speed*3.6f:F0} km/h      {mode}   {ammo}\nE  EXIT     C / V  VIEW     X  REPAIR     L  LIGHTS     H  HORN",style);
+   var ammo=reload[slot]>Time.time?$"{reload[slot]-Time.time:F1}S":$"{Capacity-used[slot]} / {Capacity}";
+   owner.view.GetComponent<ValleyTape>().VehiclePanel($"{state}   {Hull:F0}%    {Speed*3.6f:F0} KM/H    {mode}   {ammo}",
+    "E EXIT    V VIEW    X REPAIR    L LIGHTS    H HORN",supplies);
    GUI.color=old;
   }
  }

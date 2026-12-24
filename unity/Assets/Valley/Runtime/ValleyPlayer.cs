@@ -61,7 +61,7 @@ namespace ValleyCamcorder
         Vector3 last;
         float carRamReadyUntil, carRamCooldown;
         float swimEye;
-        float pitch, yaw, vertical, stance=1.51f, moment, life, gait, swimDepth,
+        float pitch, yaw, vertical, stance=1.51f*ValleyNajin.ChildScale, moment, life, gait, swimDepth,
             targetDepth, swimVelocity, bubbleAt, breathTick, recoverAt, rangeStart, rangeEnd, footHeight, rewindTime,
             wakeDistance,wadeSteps,swimPhase;
         bool used, toyDrawn=true, nearSupply, drawAfterPlacement, releaseUse,wasWet;
@@ -90,6 +90,10 @@ namespace ValleyCamcorder
         void Start()
         {
             body=GetComponent<CharacterController>();
+            body.radius=.24f*ValleyNajin.ChildScale;
+            body.height=1.73f*ValleyNajin.ChildScale;
+            body.center=Vector3.up*(body.height*.5f+.02f);
+            view.transform.localPosition=Vector3.up*stance;
             ValleyCharacterDemo.PrepareActors();
             SchoolImpact.Prepare();
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
@@ -410,10 +414,10 @@ namespace ValleyCamcorder
                 placeCheck=life+.18f;
             }
             nearSupply=body.enabled && body.isGrounded && !Swimming && footHeight>=-.065f &&
-                !seated && gesture==Gesture.Idle && Resupply.Near(transform.position,InRange);
-            if(placing&&!held&&!seated&&!Swimming&&gesture==Gesture.Idle&&body.isGrounded&&!Resupply.Active)
+                !seated && Resupply.Near(transform.position,InRange);
+            if(placing&&!held&&!seated&&!Swimming&&gesture==Gesture.Idle&&body.isGrounded)
                 Resupply.Place(null,fieldSlot==ValleyResupply.AidSlot);
-            Resupply.Advance(dt,nearSupply,input.reload,input.reloadHeld,InRange);
+            Resupply.Advance(dt,nearSupply&&Health>0);
             Stamp(3);
             FindTarget();
             BicyclePrompt();
@@ -429,10 +433,10 @@ namespace ValleyCamcorder
                     Equipment.Select(input.slot);
                 }
             }
-            if(!Swimming && !Resupply.Busy && Equipment.Action!="inspect") Interact(input);
-            if(gesture==Gesture.Idle && !seated && !Resupply.Active)
+            if(!Swimming && Equipment.Action!="inspect") Interact(input);
+            if(gesture==Gesture.Idle && !seated)
             {
-                if(input.reload && !nearSupply && toyDrawn) Equipment.Reload();
+                if(input.reload && toyDrawn) Equipment.Reload();
                 if(input.carryStyle && toyDrawn && !Equipment.Busy && !Swimming)
                 {
                     if(Prone && Equipment.Selected==2)
@@ -454,7 +458,7 @@ namespace ValleyCamcorder
                 if(input.inspect && toyDrawn) Equipment.Inspect();
                 if(input.motor && toyDrawn) Equipment.ToggleMotor();
             }
-            var ready=toyDrawn && gesture==Gesture.Idle && !Resupply.Busy;
+            var ready=toyDrawn && gesture==Gesture.Idle;
             UpdateCoverPeek(dt,ready);
             Equipment.DoorRetention=toyDrawn && gesture==Gesture.Use && task && task.kind=="door" &&
                 Equipment.Selected!=2 && !releaseUse;
@@ -586,14 +590,15 @@ namespace ValleyCamcorder
             }
             var crouch=controls.crouch || Prone || Facilities.InsideTent(at) || Facilities.UnderCarRoof(at);
             var canonical=ValleyNajinAssets.Available;
-            var height=Swimming ? .89f : Prone ? (canonical?.72f:.49f) : crouch ? (canonical?1.34f:.85f) : 1.73f;
+            const float size=ValleyNajin.ChildScale;
+            var height=Swimming ? .89f : size*(Prone ? (canonical?.72f:.49f) : crouch ? (canonical?1.34f:.85f) : 1.73f);
             if(height>body.height &&
                 Physics.CheckCapsule(at+Vector3.up*(body.height-body.radius),
                     at+Vector3.up*(height-body.radius),body.radius*.94f,interactionMask,QueryTriggerInteraction.Ignore))
                 height=body.height;
-            body.radius=Mathf.MoveTowards(body.radius,Prone ? .17f : .24f,dt*2);
+            body.radius=Mathf.MoveTowards(body.radius,size*(Prone ? .17f : .24f),dt*2);
             body.height=Mathf.MoveTowards(body.height,height,dt*5.3f);
-            body.center=Vector3.up*(body.height*.5f+.02f)+(canonical&&Prone?Vector3.forward*.28f:Vector3.zero);
+            body.center=Vector3.up*(body.height*.5f+.02f)+(canonical&&Prone?Vector3.forward*(.28f*size):Vector3.zero);
             body.stepOffset=Swimming ? .30f : Prone ? .14f : .32f;
             var run=!Swimming && !crouch && !held && controls.run;
             var speed=Swimming ? Diving ? 2.13f : 2.47f : (run ? 5.05f : Prone ? .82f : crouch ? 1.44f : 2.75f)*(wet ? .64f : 1);
@@ -658,14 +663,14 @@ namespace ValleyCamcorder
             var surface=floor.collider?floor.collider.GetComponent<ValleySurface>():null;
             GaitStepDistance=ValleyAudio.StepDistance(run,surface&&surface.stair);
             gait+=travel*(canonical?Mathf.PI/GaitStepDistance:run?7:5.5f);
-            stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-(body.height>1.5f?.22f:canonical?.21f:.30f),1-Mathf.Exp(-dt*11));
+            stance=Mathf.Lerp(stance,Swimming ? .98f : body.height-size*(body.height>1.5f*size?.22f:canonical?.21f:.30f),1-Mathf.Exp(-dt*11));
             var bob=Swimming ? Mathf.Sin(swimPhase+.42f)*(.016f+Mathf.Clamp01(travel/dt/2.4f)*.028f) :
                 body.isGrounded && travel>.004f ? Mathf.Sin(gait*(canonical?2:1))*Mathf.Min(.016f,travel*.15f)*(wet ? .49f : 1) : 0;
             bob*=SchoolRules.Current.cameraBob;
             // In a horizontal stroke the eyes are ahead of the capsule, not above the waist.
             swimEye=Mathf.MoveTowards(swimEye,canonical&&Swimming?1:0,dt*5);
-            var eyePosition=canonical&&Prone?new Vector3(0,.53f+bob,.60f):
-                new Vector3(0,stance+bob,canonical?.20f*Mathf.InverseLerp(35,75,pitch):0);
+            var eyePosition=canonical&&Prone?new Vector3(0,.53f*size+bob,.60f*size):
+                new Vector3(0,stance+bob,canonical?.20f*size*Mathf.InverseLerp(35,75,pitch):0);
             if(swimEye>0){
                 var reach=Mathf.Lerp(eyePosition.z,.52f+.11f*Mathf.InverseLerp(25,75,pitch),swimEye);
                 var axis=transform.forward;
@@ -867,7 +872,7 @@ namespace ValleyCamcorder
                 // where no training range is marked. Keep live matches on the rival roster.
                 bool practice=InRange||(managingPractice&&!BattleLive);
                 if((practice?!managingPractice:!BattleLive)||life<freezeReady||Swimming||Prone||held||seated||
-                   !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy||Resupply.Busy)return false;
+                   !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy)return false;
                 float nearest=freezeDistance;
                 foreach(var npc in (practice?attendants:rivals))
                 {
@@ -1050,8 +1055,7 @@ namespace ValleyCamcorder
             if(Paused) return;
             if(seated) {if(Prompt.Length==0) Prompt="E  STAND"; return;}
             if(held != null) {if(Prompt.Length==0) Prompt="H  SET DOWN     T  TOSS"; return;}
-            if(Resupply.Active || Equipment.Busy || gesture==Gesture.Throw) return;
-            if(nearSupply) {Prompt="HOLD R  RESUPPLY"; return;}
+            if(Equipment.Busy || gesture==Gesture.Throw) return;
             if(bagSelected){Prompt=BagHint;return;}
             if(!Physics.Raycast(view.transform.position,view.transform.forward,out var hit,2.26f,interactionMask,QueryTriggerInteraction.Collide))
             {

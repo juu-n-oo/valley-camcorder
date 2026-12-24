@@ -97,10 +97,10 @@ namespace ValleyCamcorder
             Caption(new Rect(20,650,670,44),"DRAG TO ROTATE   /   CHANGES APPLIED",20,paper);
             var kit=ModelKit(editing);
             GUILayout.BeginArea(new Rect(555,86,380,540),GUI.skin.box);
-            var before=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn);
+            var before=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.flameScout);
             bool prev=GUI.changed;GUI.changed=false;
             ValleyStrategicView.EquipmentOptions(kit);
-            if(before!=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.horn)){
+            if(before!=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.flameScout)){
                 var angles=view.Angles;view.Close();
                 cars[editing]=new IndexPreview(null,player,kit);
                 cars[editing].SetAngles(angles);
@@ -385,7 +385,7 @@ namespace ValleyCamcorder
                     }
                 }
                 if(category==7){
-                    Caption(new Rect(x,385,255,30),"HOLD R  RESUPPLY",16,paper);
+                    Caption(new Rect(x,385,255,30),"AUTO RESUPPLY  /  3 M",16,paper);
                     Caption(new Rect(x+265,385,255,30),"AUTO HEAL  3 M",16,paper);
                     Caption(new Rect(x+310,430,205,36),"LMB  PLACE",17,paper);
                     Caption(new Rect(x+310,470,205,36),"ACTIVE  120 SEC",17,paper);

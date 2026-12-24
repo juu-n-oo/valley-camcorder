@@ -15,7 +15,7 @@ namespace ValleyCamcorder
         internal sealed class Drop {
             internal GameObject model;
             internal ValleyPlayer.Wallet account;
-            internal bool rabbit,solo,aid;
+            internal bool rabbit,solo,aid,inFlight;
             internal float until;
             internal Vector3 point;
         }
@@ -46,14 +46,20 @@ namespace ValleyCamcorder
         }
         internal static int CooldownSeconds(ValleyPlayer.Wallet owner,bool aid=false)
             => Mathf.Max(0,Mathf.CeilToInt((aid?owner.nextAid:owner.nextDuffel)-Time.time));
-        internal bool Place(ValleyCharacterDemo npc=null,bool aid=false){
+        internal bool Place(ValleyCharacterDemo npc=null,bool aid=false,ValleyHouseArmor vehicle=null){
             var account=npc?npc.wallet:player.account;
-            if(account==null||CooldownSeconds(account,aid)>0||Seconds(account,aid)>0||!player.Teams)return false;
-            if(npc?!(aid?npc.carriesAid:npc.carriesBag):System.Array.IndexOf(player.gadgets,aid?AidSlot:Slot)<0)return false;
+            if(account==null||!player.Teams||Seconds(account,aid)>0)return false;
+            if(vehicle){if(!vehicle.support||!vehicle.CargoReady(aid))return false;}
+            else if(CooldownSeconds(account,aid)>0)return false;
+            if(!vehicle&&(npc?!(aid?npc.carriesAid:npc.carriesBag):System.Array.IndexOf(player.gadgets,aid?AidSlot:Slot)<0))return false;
             if(!aid&&!template)template=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
             if(!aid&&!template)return false;
             var p=npc?npc.Position:player.transform.position;
             var forward=Vector3.ProjectOnPlane(npc?npc.transform.forward:player.view.transform.forward,Vector3.up).normalized;
+            if(vehicle){
+                forward=-vehicle.transform.forward;
+                p=vehicle.transform.position+forward*(2.12f*vehicle.SizeFactor);
+            }
             if(forward.sqrMagnitude<.5f)forward=Vector3.forward;
             for(int i=0;i<5;i++){
                 var dir=Quaternion.Euler(0,((i+1)/2)*(i%2==0?27:-27),0)*forward;
@@ -75,22 +81,42 @@ namespace ValleyCamcorder
                     model=copy.gameObject;
                     model.SetActive(true);
                 }
-                var d=new Drop{model=model,aid=aid,account=account,point=at,until=Time.time+Lifetime,
+                var d=new Drop{model=model,aid=aid,account=account,point=at,until=Time.time+(vehicle?180:Lifetime),
                     rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&player.StrategicView.Solo};
                 deployed.Add(d);
-                if(aid)account.nextAid=Time.time+Cooldown;
+                if(vehicle){
+                    d.inFlight=true;
+                    vehicle.DropCargo(aid);
+                    player.StartCoroutine(Unload(d,vehicle));
+                }
+                else if(aid)account.nextAid=Time.time+Cooldown;
                 else{account.drops++;account.nextDuffel=Time.time+Cooldown;}
-                Object.Destroy(model,Lifetime);
-                sound.DuffelDrop(at);
+                Object.Destroy(model,vehicle?180:Lifetime);
+                if(!vehicle)sound.DuffelDrop(at);
                 return true;
             }
             return false;
+        }
+        System.Collections.IEnumerator Unload(Drop d,ValleyHouseArmor car){
+            var start=car.transform.TransformPoint(0,1,-1.89f);
+            d.model.SetActive(false);
+            yield return new WaitForSeconds(.32f);
+            if(!d.model)yield break;
+            d.model.SetActive(true);
+            for(float t=0;t<1;t+=Time.deltaTime*1.8f){
+                if(!d.model)yield break;
+                d.model.transform.position=Vector3.Lerp(start,d.point,t)+Vector3.up*(1.1f*t*(1-t));
+                yield return null;
+            }
+            if(!d.model)yield break;
+            d.model.transform.position=d.point;d.inFlight=false;
+            sound.DuffelDrop(d.point);
         }
         internal Drop Find(Vector3 at,float reach=Radius,bool aid=false){
             Prune();
             Drop best=null;float range=reach*reach;
             foreach(var d in deployed){
-                if(d.aid!=aid)continue;
+                if(d.inFlight||d.aid!=aid)continue;
                 var offset=d.point-at;
                 if(Mathf.Abs(offset.y)>.65f||offset.sqrMagnitude>=range||
                    Physics.Linecast(at+Vector3.up*.73f,d.point+Vector3.up*.32f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
@@ -172,14 +198,15 @@ namespace ValleyCamcorder
             if(d.rabbit==(user?user.Rabbit:player.StrategicView.HomeRabbit))
                 player.Award(d.account,d.rabbit,ValleyPlayer.Credit.Supply);
         }
-        const float Duration=2.4f, Radius=1.6f;
+        internal const float Duration=2.4f;
+        const float Radius=3f;
         readonly ValleyAudio sound;
         readonly ValleyEquipment gear;
         readonly Vector3 bag;
         readonly ValleyManifest.Landmark gate;
         float time;
         bool active;
-        public bool Busy => active && time<Duration;
+        public bool Busy => active && Result==null;
         public bool Active => active;
         public float Progress => time/Duration;
 
@@ -263,29 +290,25 @@ namespace ValleyCamcorder
             return Mathf.Abs(offset.y)<.65f && offset.x*offset.x+offset.z*offset.z<=Radius*Radius;
         }
 
-        public void Advance(float dt,bool valid,bool freshPress,bool held,bool inRange)
+        // One periodic transfer per recipient, regardless of overlapping bags.
+        public void Advance(float dt,bool valid)
         {
-            if(!valid||!held||nearby==null||active&&opened!=nearby)Cancel();
-            else if(freshPress && !active && !gear.Busy)
-            {
-                active=true;opened=nearby;Result=null;
-                time=0;
-                sound.Search("duffel");
+            if(!valid||nearby==null){Cancel();return;}
+            if(!active||opened!=nearby){
+                opened=nearby;active=true;time=0;Result=null;
             }
-            if(Busy)
-            {
-                time=Mathf.Min(Duration,time+dt);
-                if(time>=Duration){
-                    int changed=gear.SupplyLoadout();
-                    Result=changed>0?"RESUPPLIED  "+changed+" WEAPONS":"AMMO FULL";
-                    if(changed>0)Credit(opened);
-                }
-            }
+            time+=dt;
+            if(time>=Duration){
+                time%=Duration;
+                int changed=gear.SupplyLoadout();
+                Result=changed>0?"RESUPPLIED  "+changed+" WEAPONS":"AMMO FULL";
+                if(changed>0)Credit(opened);
+            }else if(time>1)Result=null;
         }
 
         public void Cancel()
         {
-            if(active) sound.Search(null);
+            Result=null;
             active=false;opened=null;
             time=0;
         }

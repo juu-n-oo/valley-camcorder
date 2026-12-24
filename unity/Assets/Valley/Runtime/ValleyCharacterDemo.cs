@@ -22,6 +22,7 @@ namespace ValleyCamcorder
         int lastFrame;
         internal bool Holding => cargo && cargo.gameObject.activeSelf;
         internal int BoneCount => joints?.Length??0;
+        internal float ActorScale=>body.lossyScale.y;
         internal Vector3 Position => Fallen&&physicalBones[1]?physicalBones[1].position:body.position;
 
         // Shared read-only source data. Each actor still owns its skin and transforms.
@@ -207,7 +208,7 @@ namespace ValleyCamcorder
             Rabbit=style?.rabbit??rabbit;
             refillDelay=rabbit?1.1f:.65f;
             paceScale=speed;
-            body.localScale=Vector3.one*.76f;
+            body.localScale=Vector3.one*ValleyNajin.PatrolScale;
             body.SetPositionAndRotation(home,Quaternion.LookRotation(Rabbit?Vector3.left:Vector3.right));
             skin=body.GetComponent<SkinnedMeshRenderer>();
             FitCostume();
@@ -387,7 +388,7 @@ namespace ValleyCamcorder
             }
         }
 
-        float nextDrop,nextSupply,stockTime;
+        float nextDrop,stockTime;
         ValleyResupply.Drop usingBag;
         bool FieldSupply(float dt,ref Vector3 desired){
             if(!guide||!guide.Teams||wallet==null||patrolBike||Swimming||InExchange||hurdleTime>0||Health<=0||Fallen){
@@ -403,7 +404,7 @@ namespace ValleyCamcorder
                 supply.Place(this);
             }
             int cap=patrolEagle?.Capacity??4;
-            if(Time.time<nextSupply||refillPhase>0||remaining>=cap&&(!patrolCase||patrolCase.Reserve>=4)){
+            if(refillPhase>0||remaining>=cap&&(!patrolCase||patrolCase.Reserve>=4)){
                 stockTime=0;usingBag=null;return false;
             }
             var bag=supply.Find(Position);
@@ -417,15 +418,15 @@ namespace ValleyCamcorder
                 desired=dir*2.8f;
                 return true;
             }
-            desired=Vector3.zero;
             stockTime+=dt;
-            if(stockTime>=2.4f){
-                remaining=cap;
+            if(stockTime>=ValleyResupply.Duration){
+                int previous=remaining,reserve=patrolCase?patrolCase.Reserve:0;
+                remaining=Mathf.Max(remaining,cap);
                 if(patrolCase)patrolCase.Replenish();
-                supply.Credit(bag,this);
-                stockTime=0;nextSupply=Time.time+12;
+                if(remaining>previous||patrolCase&&patrolCase.Reserve>reserve)supply.Credit(bag,this);
+                stockTime%=ValleyResupply.Duration;
             }
-            return true;
+            return false;
         }
         internal void AdvancePatrol(float dt)
         {

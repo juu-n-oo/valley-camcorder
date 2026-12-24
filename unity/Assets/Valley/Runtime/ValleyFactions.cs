@@ -64,7 +64,7 @@ namespace ValleyCamcorder
         }
         internal bool Opposition=>!guide||!guide.Teams||Rabbit!=guide.StrategicView.HomeRabbit;
         internal ValleyCharacterDemo opponent;
-        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.HullTarget:opponent.Position+Vector3.up*.96f:guide.Car?guide.Car.HullTarget:guide.GameCentre;
+        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.HullTarget:opponent.Position+Vector3.up*.704f:guide.Car?guide.Car.HullTarget:guide.GameCentre;
         Vector3 EnemyFeet=>opponent?opponent.Position:visitor.position;
         float nextScan;
         internal bool Acquire(Vector3 at)
@@ -80,7 +80,7 @@ namespace ValleyCamcorder
             opponent=null;
             float Rank(Vector3 point){
                 float d=(point-at).sqrMagnitude;
-                if(d<115*115&&Physics.Linecast(at+Vector3.up*1.25f,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                if(d<115*115&&Physics.Linecast(at+Vector3.up*.915f,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                     &&!hit.collider.GetComponentInParent<ValleyCharacterDemo>()&&!hit.collider.GetComponentInParent<ValleyPlayer>()
                     &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider))d+=115*115;
                 return d;
@@ -89,7 +89,7 @@ namespace ValleyCamcorder
             float nearest=playerEnemy?Rank(guide.Car?guide.Car.HullTarget:guide.GameCentre)*(guide.Car?armorWeight:1):float.PositiveInfinity;
             foreach(var unit in guide.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0||unit.Rabbit==Rabbit)continue;
-                float d=Rank(unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.96f);
+                float d=Rank(unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.704f);
                 if(armor&&unit.armor&&d<90*90)d*=armorWeight;
                 if(d<nearest){nearest=d;opponent=unit;}
             }

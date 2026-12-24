@@ -1,0 +1,154 @@
+using UnityEngine;
+namespace ValleyCamcorder
+{
+ internal sealed partial class ValleyHouseArmor
+ {
+  internal float Headroom=>Scout?fit.s[9]:1.88f;
+  internal float InnerWidth=>Scout?fit.s[3]-.027f:fit.s[3]-.061f;
+  internal float FrontLimit=>Scout?Mathf.Max(.365f,fit.s[4]-.139f):.18f;
+  static float PhaseRide(float a,float b,float t)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+  internal float RideStage(Place s)=>s==null?Board:s.enter;
+  internal float BendIn(Place s){
+   float stage=RideStage(s);
+   return PhaseRide(.075f,.32f,stage)*(1-PhaseRide(.58f,.89f,stage));
+  }
+  internal Vector3 Toe(Place s,int sign,Vector3 seated){
+   int side=s==null?-1:s.Side;
+   float phase=RideStage(s);
+   var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
+   var outside=transform.InverseTransformPoint(s==null?Outside:s.outside);
+   outside.x+=sign*.107f;
+   outside.y+=.088f;
+   float u=sign==side?PhaseRide(.52f,.815f,phase):PhaseRide(.215f,.51f,phase);
+   var step=new Vector3(side*InnerWidth,seat.y+.171f,seat.z+.095f);
+   var p=Vector3.Lerp(outside,step,PhaseRide(0,.5f,u));
+   p=Vector3.Lerp(p,transform.InverseTransformPoint(seated),PhaseRide(.5f,1,u));
+   if(s!=null&&s.rise>0)
+    p=Vector3.Lerp(p,new Vector3(.132f*sign,.44f,-.548f),PhaseRide(0,.54f,s.rise));
+   return transform.TransformPoint(p);
+  }
+  internal Vector3 ContactPoint(Place s,int sign){
+   float t=RideStage(s);
+   int side=s==null?-1:s.Side;
+   var hinge=s==null?door:s.door;
+   float span=s==null?.91f:s.index<2?fit.s[6]-fit.s[7]:fit.s[7]-fit.s[8];
+   var outer=hinge.TransformPoint(side*.077f,s==null?.645f:1.079f,s==null?.693f:-span*.808f);
+   var inner=hinge.TransformPoint(-side*.088f,s==null?.69f:1.034f,s==null?.64f:-span*.642f);
+   var pillar=transform.TransformPoint(side*(InnerWidth-.034f),Headroom-.204f,s==null?-.391f:hinge.localPosition.z-.071f);
+   var hand=s==null?Grip(sign):Palm(s,sign);
+   if(t<1){
+    var hold=sign==side?Vector3.Lerp(outer,inner,PhaseRide(.304f,.546f,t)):pillar;
+    return Vector3.Lerp(hold,hand,PhaseRide(sign==side?.841f:.656f,sign==side?.993f:.899f,t));
+   }
+   if(s!=null&&s.rise>0){
+    var lip=transform.TransformPoint(.369f*sign,Headroom+.061f,-.471f);
+    var grasp=PhaseRide(0,.214f,s.rise)*(1-PhaseRide(.819f,.985f,s.rise));
+    return Vector3.Lerp(hand,lip,grasp);
+   }
+   return hand;
+  }
+  internal float GripBlend(Place s,int sign){
+   float stage=RideStage(s);
+   int side=s==null?-1:s.Side;
+   if(stage<.91f)return PhaseRide(0,sign==side?.1f:.28f,stage);
+   if(s!=null&&s.rise>0)return PhaseRide(0,.21f,s.rise)*(1-PhaseRide(.84f,.99f,s.rise));
+   if(s!=null&&s.Side==sign&&s.glass>0&&s.glass<1)return 1;
+   if(s!=null&&s.index!=0)return 1-PhaseRide(.91f,.99f,stage)*.79f;
+   return .96f-.13f*Mathf.Max(0,sign*Steer);
+  }
+  internal Vector3 PalmUp(Place s,int sign){
+   var up=-transform.right*sign;
+   if(s!=null&&s.rise>0)return -transform.up;
+   if(s!=null&&s.Side==sign&&s.glass>0&&s.glass<1)return s.crank.up;
+   return RideStage(s)>.91f&&(s==null||s.index==0)?-helm.right*sign:up;
+  }
+ }
+ internal sealed partial class ValleyCharacterDemo
+ {
+  // Measurements in vehicle space. Re-evaluate after each change of outfit or pose.
+  MeshFilter[] crewAccessories;
+  void FitCrew(ValleyHouseArmor car,ValleyHouseArmor.Place place,float sit){
+   if(sit<=0)return;
+   var h=car.transform;
+   bool scout=place!=null;
+   float side=scout?place.Side:-1;
+   float lean=scout?place.lean:0;
+   float rise=scout?place.rise:0;
+   float inside=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.74f,scout?place.enter:car.Board));
+   float tuck=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.72f,.96f,scout?place.enter:car.Board));
+   var hip=joints[1];
+   float scale=car.SizeFactor;
+   // Reserve space for the seat back, dashboard, neighbour and window sill.
+   Vector3 seat=scout?place.Cushion:new Vector3(-.392f,.627f,-.253f);
+   var target=h.InverseTransformPoint(body.position);
+   target.y=seat.y+.12f+lean*.24f;
+   if(scout&&place.transfer<1)target.y+=.05f*Mathf.Sin(place.transfer*Mathf.PI);
+   target.x-=side*(.039f*inside+.43f*lean);
+   target.z+=.036f;
+   hip.position=Vector3.Lerp(hip.position,h.TransformPoint(target),sit);
+   joints[2].rotation=Quaternion.AngleAxis((8+22*tuck)*sit,h.right)*joints[2].rotation;
+   if(lean>0)joints[2].rotation=Quaternion.AngleAxis(-side*44*lean,h.forward)*joints[2].rotation;
+   // Include mask ears, helmet, hood and shoulder gear when measuring the headroom.
+   var head=h.InverseTransformPoint(joints[5].position);
+   var bounds=new Bounds(head,new Vector3(.329f,.39f,.345f));
+   crewAccessories??=body.GetComponentsInChildren<MeshFilter>(true);
+   foreach(var part in crewAccessories){
+    if(!part||!part.gameObject.activeInHierarchy||!part.sharedMesh||!part.transform.IsChildOf(joints[5]))continue;
+    var local=h.worldToLocalMatrix*part.transform.localToWorldMatrix;
+    var box=part.sharedMesh.bounds;
+    for(int corner=0;corner<8;corner++){
+     var v=box.extents;
+     if((corner&1)==0)v.x=-v.x;
+     if((corner&2)==0)v.y=-v.y;
+     if((corner&4)==0)v.z=-v.z;
+     bounds.Encapsulate(local.MultiplyPoint3x4(box.center+v));
+    }
+   }
+   float ceiling=car.Headroom-.046f;
+   float margin=car.InnerWidth-.048f;
+   float top=Mathf.Max(0,bounds.max.y-ceiling);
+   float outer=side>0?bounds.max.x:-bounds.min.x;
+   float shift=inside*Mathf.Max(0,outer-margin);
+   float front=scout?(place.index<2?car.FrontLimit:-.145f):.164f;
+   float aft=Mathf.Max(0,bounds.max.z-front);
+   // Fold forward only while crossing the door. Leaning and rising use the openings.
+   float closed=sit*(1-Mathf.SmoothStep(0,1,lean*2))*(1-Mathf.SmoothStep(0,1,rise*2));
+   hip.position-=scale*closed*(h.up*top+h.right*side*shift+h.forward*inside*aft);
+  }
+  void CrewLimbs(ValleyHouseArmor car,ValleyHouseArmor.Place s,float sit){
+   var h=car.transform;
+   for(int k=0;k<2;k++){
+    int leg=9+k*6,sign=k*2-1;
+    float side=s!=null?s.Side:-1;
+    bool wheel=s==null||s.index==0;
+    var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
+    Vector3 foot=h.TransformPoint(seat+new Vector3(sign*.112f,.135f,wheel?.39f:.341f));
+    if(s!=null)foot=Vector3.Lerp(foot,car.Foot(s,sign),s.lean);
+    float seated=sit*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.47f,.84f,s==null?car.Board:s.enter));
+    ReachMatch(leg,car.Toe(s,sign,foot),h.forward+.47f*h.up);
+    var hand=car.ContactPoint(s,sign);
+    var close=joints[leg-3].position+h.forward*.12f-h.up*.26f;
+    ReachMatch(leg-3,Vector3.Lerp(close,hand,Mathf.Clamp01(car.RideStage(s)*6)),h.right*(sign*.18f-side*.12f)-h.up);
+   }
+  }
+  internal Bounds OccupantBounds(Transform frame){
+   var bounds=new Bounds(frame.InverseTransformPoint(joints[1].position),Vector3.zero);
+   foreach(var node in joints)bounds.Encapsulate(frame.InverseTransformPoint(node.position));
+   foreach(var part in body.GetComponentsInChildren<MeshFilter>()){
+    var relative=frame.worldToLocalMatrix*part.transform.localToWorldMatrix;
+    if(!part.sharedMesh||!part.sharedMesh.isReadable)continue;
+    foreach(var point in part.sharedMesh.vertices)bounds.Encapsulate(relative.MultiplyPoint3x4(point));
+   }
+   var skin=body.GetComponent<SkinnedMeshRenderer>();
+   if(skin&&skin.enabled){
+    var baked=new Mesh();
+    skin.BakeMesh(baked);
+    var relative=frame.worldToLocalMatrix*body.localToWorldMatrix;
+    foreach(var point in baked.vertices)bounds.Encapsulate(relative.MultiplyPoint3x4(point));
+    Destroy(baked);
+   }
+   return bounds;
+  }
+
+ }
+}

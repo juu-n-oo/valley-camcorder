@@ -100,6 +100,13 @@ namespace ValleyCamcorder
         internal static void Note(ValleyCharacterDemo actor,string action,Vector3? location=null){
             if(!map||!actor)return;
             var p=location??actor.Position;
+            if(action is ("shot" or "passengerShot" or "mg" or "burn" or "ball" or "launch" or "scoutLaunch" or "foot" or "aboard")){
+                foreach(var hit in Physics.RaycastAll(p+Vector3.up*.37f,Vector3.down,1.2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+                    if(!hit.collider.TryGetComponent<ValleySurface>(out var surface)||surface.stair||surface.bank is not ("indoorStone" or "indoorWood")||hit.normal.y<.8f)continue;
+                    Debug.Log($"ROOM {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {action} {p}");
+                    break;
+                }
+            }
             float best=60;string near="road";
             foreach(var id in flags){
                 float distance=Vector3.Distance(map.MarkerFor(id),p);
@@ -227,7 +234,7 @@ namespace ValleyCamcorder
             }
             yield return Until(()=>car.localSeat.Settled);yield return Snap("Driver",2.1f);
             var seat=car.localSeat;
-            bool ok=seat.Settled&&car.Occupants==1;
+            bool ok=seat.Settled&&car.Occupants==1&&FixedSize("scout");Debug.Log($"SCOUT initial={ok} passengers={car.Occupants}");
             player.rideControls=new ValleyPlayer.Controls{trigger=true};yield return null;player.rideControls=default;
             yield return Snap("One",.4f);
             player.rideControls=new ValleyPlayer.Controls{trigger=true};yield return null;player.rideControls=default;
@@ -238,20 +245,22 @@ namespace ValleyCamcorder
             yield return Snap("Crank",.26f);
             var aim=car.transform.InverseTransformDirection(seat.crank.position-player.view.transform.position);
             var rot=Quaternion.LookRotation(aim).eulerAngles;
-            seat.pan=Mathf.DeltaAngle(0,rot.y);seat.tilt=rot.x;
+            seat.pan=Mathf.DeltaAngle(0,rot.y);seat.tilt=rot.x;yield return Snap("Handle",.24f);
+            if(!car.OnHandle){Debug.LogError("SCOUT crank outside ray");Application.Quit(1);yield break;}
             yield return null;
             player.rideControls=new ValleyPlayer.Controls{interact=true};yield return null;player.rideControls=default;
             yield return Until(()=>seat.Exposed);yield return Snap("Side",1.95f);
             Debug.Log($"SCOUT side={seat.lean} glass={seat.glass} armed={player.ScoutArmed}");
             ok&=seat.Exposed&&player.ScoutArmed;
-            avatar.ThirdPerson=true;yield return Snap("Lean",.2f);
+            if(car.localSeat==null||!car.localSeat.Settled){Application.Quit(1);yield break;}
+            seat.pan=-37;seat.tilt=0;yield return Snap("WindowAim",.4f);avatar.ThirdPerson=true;yield return Snap("Lean",.2f);
             if(seat.open)car.Window(seat);
             yield return Until(()=>seat.Inside&&car.Salvo==0);yield return Snap("Closed",2.35f);
             ok&=seat.Inside&&car.Salvo==0;
             avatar.ThirdPerson=false;
             ok&=car.Transfer(seat,1);seat=car.localSeat;
             player.Equipment.Select(7);
-            yield return Until(()=>seat.Settled);yield return Snap("Passenger",1.7f);
+            yield return Until(()=>seat.Settled);yield return Snap("Passenger",1.7f);Debug.Log($"SCOUT passenger={seat.index} armed={car.Personal} visible={player.Equipment.Visible} ok={ok}");
             player.rideControls=new ValleyPlayer.Controls{trigger=true,triggerHeld=true};yield return null;player.rideControls=default;
             yield return Snap("Front",.46f);
             Debug.Log($"SCOUT broken={car.BrokenGlass} ammo={player.Equipment.Ammo}");
@@ -278,10 +287,10 @@ namespace ValleyCamcorder
             }
             ok&=car.places[0].actor==pilot;
             Debug.Log($"SCOUT driverAI={car.places[0].actor!=null} ok={ok}");
-            for(int i=2;i<=7;i++){
+            foreach(int i in HouseKit.Scouts){
                 var p=car.transform.position;var d=car.transform.forward;
                 car.Release();car.gameObject.SetActive(false);Destroy(car.gameObject);
-                if(i==2&&pilot){pilot.gameObject.SetActive(false);Destroy(pilot.gameObject);}
+                if(i==HouseKit.Scouts[0]&&pilot){pilot.gameObject.SetActive(false);Destroy(pilot.gameObject);}
                 var kit=new HouseKit();kit.ScoutSet(i);
                 car=ValleyHouseArmor.Spawn(player,p,d,kit);
                 avatar.ThirdPerson=true;car.ReviewAngle=true;
@@ -303,15 +312,29 @@ namespace ValleyCamcorder
             foreach(var ally in allies)if(ally.armor==car)ally.enabled=true;
             yield return Until(()=>System.Array.TrueForAll(car.places,p=>p.Settled));
             ok&=car.Occupants==4&&System.Array.TrueForAll(car.places,p=>p.Settled);
+            foreach(var ally in allies)if(ally.armor==car){
+                Debug.Log($"CABIN {ally.OccupantBounds(car.transform)} scale={ally.ActorScale}");
+                ok&=Mathf.Abs(ally.ActorScale-ValleyNajin.PatrolScale)<.0001f;
+            }
+            car.ReviewAngle=true;yield return Snap("Occupied",.2f);car.ReviewAngle=false;
             Debug.Log($"SCOUT full={car.Occupants} ok={ok}");
-            avatar.ThirdPerson=false;car.localSeat.pan=145;
+            avatar.ThirdPerson=false;car.localSeat.pan=171;car.localSeat.tilt=22;
             yield return Snap("Crew",.3f);
-            car.localSeat.pan=0;avatar.ThirdPerson=true;
+            car.localSeat.pan=0;car.localSeat.tilt=0;avatar.ThirdPerson=true;
             var start=car.transform.position;
             player.rideControls=new ValleyPlayer.Controls{move=Vector2.up,run=true};
             yield return new WaitForSeconds(1.4f);player.rideControls=default;
             ok&=Vector3.Distance(start,car.transform.position)>1;
             Debug.Log($"SCOUT moved={Vector3.Distance(start,car.transform.position)} ok={ok}");
+            player.GetComponent<ValleyWeather>()?.SetSky(ValleyWeather.Sky.Monsoon);
+            for(int tick=0;tick<90;tick++)car.CabinRain(.5f,true);
+            Debug.Log($"CABIN water={car.RainDepth}");
+            avatar.ThirdPerson=false;car.localSeat.pan=180;car.localSeat.tilt=66;
+            yield return Snap("Puddle",.4f);
+            car.Damage(105);
+            bool fatal=player.Health==0&&!player.Car&&System.Array.TrueForAll(allies,a=>a.Health==0&&!a.armor);
+            Debug.Log($"WRECK scout health={player.Health} allDown={fatal}");
+            ok&=fatal;
             Application.Quit(ok?0:1);
         }
         IEnumerator ReviewBreach(string folder){
@@ -437,6 +460,63 @@ namespace ValleyCamcorder
             }
             Application.Quit(passed?0:1);
         }
+        IEnumerator ReviewLodging(string folder){
+            int passed=0;
+            for(int model=0;model<3;model++){
+                var kit=new HouseKit();
+                if(model==0)kit.ScoutSet(4);else kit.Preset(1,model==2);
+                var rig=ValleyHouseArmor.Spawn(player,player.field.Tread(0),Vector3.forward,kit,null,true);
+                rig.Board=1;
+                int attempts=0;
+                bool crossed=false;
+                foreach(var skin in FindObjectsByType<ValleySurface>()){
+                    if(skin.stair||skin.bank!="indoorStone"||skin.GetComponentInParent<ValleyFixture>())continue;
+                    var box=skin.GetComponent<BoxCollider>();
+                    if(!box||!box.enabled||box.size.y<2.1f||Mathf.Max(box.size.x,box.size.z)<3.4f)continue;
+                    var center=box.bounds.center;
+                    float closest=99;
+                    for(int k=0;k<player.field.steps.Length/3;k+=18)closest=Mathf.Min(closest,Vector3.Distance(center,player.field.Tread(k)));
+                    if(closest>13)continue;
+                    // Require a grade-level entry, not an isolated balcony or upstairs partition.
+                    bool groundLevel=false;
+                    for(int k=0;k<player.field.steps.Length/3;k+=18){
+                        var foot=player.field.Tread(k);
+                        if(Vector3.Distance(foot,center)>14)continue;
+                        if(foot.y<box.bounds.min.y-1){groundLevel=false;break;}
+                        if(Mathf.Abs(foot.y-box.bounds.min.y)<.5f)groundLevel=true;
+                    }
+                    if(!groundLevel)continue;
+                    var dir=box.size.x<box.size.z?skin.transform.right:skin.transform.forward;
+                    if(Vector3.Dot(center-player.field.Tread(0),dir)<0)dir=-dir;
+                    for(int side=-1;side<=1;side+=2){
+                        var axis=dir*side;
+                        center.y=box.bounds.min.y+.08f;
+                        var start=center-axis*(2.02f*rig.SizeFactor+.15f);
+                        if(!rig.Floor(start,out var from)||!rig.Floor(center+axis*1.5f,out var to)||Mathf.Abs(from.y-center.y)>.21f||Mathf.Abs(to.y-from.y)>.25f)continue;
+                        var rotation=Quaternion.LookRotation(axis);
+                        if(Physics.CheckBox(from+Vector3.up*.76f,new(.79f*rig.SizeFactor,.51f,1.61f*rig.SizeFactor),rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                        attempts++;
+                        rig.transform.SetPositionAndRotation(from,rotation);
+                        rig.Speed=11;
+                        for(int step=0;step<54;step++){
+                            rig.Drive(.04f,.68f,0,false,false,false,false,false);
+                            if(!box.enabled&&Vector3.Dot(rig.transform.position-center,axis)>rig.SizeFactor*1.85f){crossed=true;break;}
+                            if(rig.Speed==0){
+                                if(step>19)break;
+                                yield return new WaitForSeconds(.24f);
+                            }
+                        }
+                        Debug.Log($"LODGE {model} at={center} broken={!box.enabled} travel={Vector3.Dot(rig.transform.position-from,axis)} crossed={crossed}");
+                        if(crossed||!box.enabled||attempts>=9)break;
+                    }
+                    if(crossed||attempts>=9)break;
+                }
+                if(crossed)passed++;
+                Destroy(rig.gameObject);
+            }
+            Debug.Log($"LODGE passed={passed}/3");
+            Application.Quit(passed==3?0:1);
+        }
         IEnumerator ReviewSupply(string folder,string hq){
             yield return new WaitForSeconds(.5f);
             var supply=player.Resupply;
@@ -467,12 +547,15 @@ namespace ValleyCamcorder
             yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"SupplyBag",null);
             view.SetPositionAndRotation(pos,rot);
             int before=player.CombatScore;
-            supply.Near(p,false);supply.Advance(.8f,true,true,true,false);
-            supply.Advance(.1f,true,false,false,false);
+            supply.Near(p,false);supply.Advance(.8f,true);
+            supply.Advance(.1f,false);
             ok&=!supply.Active;
-            supply.Near(p,false);supply.Advance(2.5f,true,true,true,false);
+            supply.Near(p,false);supply.Advance(2.5f,true);
             Debug.Log($"SUPPLY result={supply.Result} noSelf={before==player.CombatScore}");
             ok&=supply.Result=="RESUPPLIED  4 WEAPONS"&&before==player.CombatScore;
+            for(int refill=0;refill<12;refill++)supply.Advance(2.4f,true);
+            Debug.Log($"DUFFEL full={supply.Result} unchanged={before==player.CombatScore}");
+            ok&=supply.Result=="AMMO FULL"&&before==player.CombatScore;
             supply.Cancel();
             var ally=player.Facilities.CreateAnimationDemo();
             ally.BeginPatrol(p,true,player.transform,1);ally.enabled=false;
@@ -556,10 +639,65 @@ namespace ValleyCamcorder
             var bike=player.IssueCycle(hq,p+Vector3.right*4,Vector3.forward,false);
             bool bought=bike&&player.CombatScore==before-ValleyPlayer.BicyclePrice;
             bool collision=!player.IssueCycle(hq,p+Vector3.right*4,Vector3.forward,false)&&player.CombatScore==before-ValleyPlayer.BicyclePrice;
+            supply.ClearField();
+            var carrierKit=new HouseKit();carrierKit.Preset(1);
+            var carrier=ValleyHouseArmor.Spawn(player,p,Vector3.forward,carrierKit,null,true);
+            bool cargo=false;
+            for(int turn=0;turn<8&&!cargo;turn++){
+                carrier.transform.rotation=Quaternion.Euler(0,turn*45,0);
+                cargo=supply.Place(null,true,carrier);
+            }
+            cargo&=supply.Seconds(player.account,true)>=179&&!carrier.CargoReady(true)&&!supply.Place(null,true,carrier);
+            yield return new WaitForSeconds(1.6f);
+            cargo&=!carrier.CargoReady(true)&&carrier.CargoReady(false);
+            Debug.Log($"SUPPLY carrier={cargo}");
+            ok&=cargo;
+            Destroy(carrier.gameObject);
+            bool afloat=false;
+            foreach(var bank in player.world.Map.river){
+                var pool=new Vector3((bank.left+bank.right)*.5f,0,-bank.z);
+                float water=player.world.Map.WaterLevel(pool);
+                pool.y=water-.16f;
+                if(!player.world.Map.Walkable(pool)||!player.world.Map.RiverAbove(pool+Vector3.up*.08f))continue;
+                if(!Physics.Raycast(pool+Vector3.up*.3f,Vector3.down,out var bed,9)||bed.point.y>water-1.7f)continue;
+                carrierKit.Preset(5,true);
+                var rover=ValleyHouseArmor.Spawn(player,pool,Vector3.forward,carrierKit,null,true);
+                rover.Board=1;
+                for(int j=0;j<12;j++)rover.Drive(.04f,1,0,false,false,false,false,false);
+                afloat=!rover.CheckFlood()&&Mathf.Abs(rover.transform.position.y-pool.y)<.1f&&rover.transform.position.z>pool.z+.1f;
+                Destroy(rover.gameObject);
+                if(afloat)break;
+            }
+            Debug.Log($"SUPPLY amphibious={afloat}");
+            ok&=afloat;
+            if(player.field?.steps!=null){
+                var stairKit=new HouseKit();stairKit.Preset(1,true);
+                var crawler=ValleyHouseArmor.Spawn(player,player.field.Tread(0),Vector3.forward,stairKit,null,true);
+                crawler.Board=1;
+                for(int k=0;k+17<player.field.steps.Length/3;k+=18){
+                    var foot=player.field.Tread(k);
+                    var run=Vector3.ProjectOnPlane(player.field.Tread(k+17)-foot,Vector3.up).normalized;
+                    crawler.transform.SetPositionAndRotation(foot+Vector3.up*.08f,Quaternion.LookRotation(run));
+                    crawler.Speed=0;
+                    for(int j=0;j<75;j++){
+                        crawler.Drive(.04f,.48f,0,false,false,false,false,false);
+                        if(Vector3.Dot(crawler.transform.position-foot,run)>5.55f)break;
+                    }
+                    var rise=crawler.transform.position-foot;
+                    ok&=rise.y>2.5f&&Vector3.Dot(rise,run)>5.2f;
+                    Debug.Log($"STAIR {k} run={Vector3.Dot(rise,run)} rise={rise.y}");
+                }
+                Destroy(crawler.gameObject);
+            }
             Debug.Log($"BUY charged={bought} failedFree={collision} pass={ok&&bought&&collision}");
             Application.Quit(ok&&bought&&collision?0:1);
         }
 
+        bool FixedSize(string state){
+            float value=player.GetComponent<ValleyNajin>().ActorScale;
+            Debug.Log($"SCALE {state} {value} height={player.GetComponent<CharacterController>().height}");
+            return Mathf.Abs(value-ValleyNajin.ChildScale)<.0001f;
+        }
         IEnumerator ReviewHouse(string folder){
             player.rideTest=true;
             var car=player.Car;
@@ -571,7 +709,7 @@ namespace ValleyCamcorder
             car.Toggle();player.rideControls=new ValleyPlayer.Controls{move=new Vector2(.52f,0)};
             yield return new WaitForSeconds(.45f);yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Inside",null);
             int bags=0;
-            foreach(var f in FindObjectsByType<ValleyFixture>())if(f.kind=="supply")bags++;
+            foreach(var f in FindObjectsByType<ValleyFixture>())if(f.kind=="supply"&&f.enabled)bags++;
             Debug.Log($"SUPPLY active={bags} caches={player.Resupply.caches.Count}");
             bool ok=car.Ready&&bags==0&&player.Resupply.caches.Count==0;
             avatar.ThirdPerson=true;
@@ -592,7 +730,7 @@ namespace ValleyCamcorder
                 if(i==1){
                     int Loaded(){
                         int visible=0;
-                        foreach(Transform t in car.Active)if(t.name=="Rocket"&&t.gameObject.activeSelf)visible++;
+                        foreach(Transform t in car.Active)if(t.name.StartsWith("Round ",System.StringComparison.Ordinal)&&t.gameObject.activeSelf&&t.GetComponentInChildren<MeshRenderer>())visible++;
                         return visible;
                     }
                     bool rack=car.Capacity==8&&Loaded()==8;
@@ -659,15 +797,16 @@ namespace ValleyCamcorder
             player.rideControls=new ValleyPlayer.Controls{interact=true};yield return null;yield return null;player.rideControls=default;
             yield return new WaitForSeconds(2);
             Debug.Log($"HOUSE pass={ok} distance={dist} exit={!player.Car} HP={car.Hull}");
-            bool exited=!player.Car;
+            bool exited=!player.Car;ok&=FixedSize("outside");
             player.rideControls=new ValleyPlayer.Controls{interact=true};
             yield return null;yield return null;player.rideControls=default;
             yield return new WaitForSeconds(2);
             bool mounted=player.Car==car&&car.Ready;
             Debug.Log($"HOUSE remount={mounted}");
-            ok&=mounted;
-            if(player.Car)car.Release();
+            ok&=mounted&&FixedSize("house");
             car.Damage(120);
+            Debug.Log($"WRECK house health={player.Health}");
+            ok&=player.Health==0&&!player.Car;
             yield return new WaitForSeconds(.4f);
             var scout=player.Facilities.CreateAnimationDemo();
             var pilotAt=start;
@@ -1286,6 +1425,35 @@ namespace ValleyCamcorder
                         Back();
                     }
                 }
+                if(p==Page.Vehicles&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--supply-review")>=0){
+                    for(int i=0;i<14;i++){
+                        var kit=new HouseKit();
+                        if(i<10){kit.Preset(i%5+1,i>=5);kit.main=i%3;}
+                        else{kit.ScoutSet(HouseKit.Scouts[i-10]);kit.flameScout=i==11;}
+                        var check=new IndexPreview(null,player,kit);
+                        check.root.parent.position+=Vector3.right*80;
+                        var car=check.root.GetComponentInChildren<ValleyHouseArmor>();
+                        if(!car.HasSkin){Debug.LogError("SUPPLY missing skin "+i);Application.Quit(1);yield break;}
+                        check.SetAngles(new Vector2(55,10));
+                        yield return null;yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,"Fleet"+i.ToString("00"),check.image);
+                        if(i<10){
+                            check.SetAngles(new Vector2(0,1));
+                            yield return null;yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,"Ports"+i.ToString("00"),check.image);
+                        }
+                        if(i==4||i==9||i>=10){
+                            check.SetAngles(new Vector2(180,0));
+                            yield return null;yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,"Back"+i.ToString("00"),check.image);
+                            check.SetAngles(new Vector2(94,31));
+                            yield return null;yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,"Detail"+i.ToString("00"),check.image);
+                        }
+                        check.Close();
+                    }
+                    Debug.Log("SUPPLY all fleet shells ready");
+                }
                 if(p==Page.Options){
                     for(int i=0;i<3;i++)AdjustOptions(new Vector2(440,195+i*59),true,false);
                     SelectGraphicsPreset(3);
@@ -1394,8 +1562,8 @@ namespace ValleyCamcorder
             if(routeReview||windowReview||eagleReview)map.Choose(hq,false);
             bool scoutReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--scout-review")>=0;
             bool houseReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--house-review")>=0;
-            if(scoutReview){map.Choose(hq,false);map.ChooseHouse();map.kit.ScoutSet(4);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
-            if(houseReview){map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
+            if(scoutReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.ScoutSet(4);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
+            if(houseReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
             bool fieldReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-review")>=0;
             bool fieldCar=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-car")>=0;
             if(fieldReview){
@@ -1479,6 +1647,7 @@ namespace ValleyCamcorder
             }
             yield return new WaitForEndOfFrame();
             if(supplyReview){
+                if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--lodge-review")>=0){yield return ReviewLodging(folder);yield break;}
                 yield return ReviewSupply(folder,hq);
                 yield break;
             }

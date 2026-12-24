@@ -193,8 +193,16 @@ namespace ValleyCamcorder
             bool through=false;
             float retention=.65f;
             var surface=SurfaceOf(hit,fixture);
-            if(!incoming&&!MatchOwner)player.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
-            if(target)
+            var armor=hit.collider.GetComponentInParent<ValleyHouseArmor>();
+            if(armor&&armor!=player.Car&&!MatchOwner&&!incoming)player.ArmorContact(armor,1);
+            if(armor){
+                bool shield=hit.transform.name is "Bonnet" or "Vent" or "Shield";
+                bool local=!incoming&&!MatchOwner;
+                if(speed>3&&(local&&armor!=player.Car||MatchOwner&&armor!=MatchOwner.armor))
+                    armor.HullHit(energy*(shield?.36f:1.2f),local,MatchOwner);
+                retention=shield?.59f:.33f;
+            }
+            else if(target)
             {
                 if(!incoming&&!target.Marked)
                 {

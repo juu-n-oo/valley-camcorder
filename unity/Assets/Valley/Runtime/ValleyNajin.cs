@@ -338,6 +338,10 @@ namespace ValleyCamcorder
   SkinnedMeshRenderer sideHair;
   readonly Collider[] sideHairHits=new Collider[12];
   float floorRoll,kneel;
+  // Both rigs keep their authored proportions. Only pose and contact targets change in vehicles.
+  internal const float ChildScale=.70f;
+  internal const float PatrolScale=.795f*ChildScale;
+  internal float ActorScale=>root?root.lossyScale.y:0;
   ValleyPlayer player;CharacterController controller;Transform root;Transform[] bones;
   readonly Dictionary<string,Transform> parts=new();readonly List<Mesh> owned=new();
   readonly Dictionary<int,Vector3> planted=new();readonly Dictionary<int,bool> stance=new();
@@ -366,6 +370,7 @@ namespace ValleyCamcorder
   void Start(){
    player=GetComponent<ValleyPlayer>();controller=GetComponent<CharacterController>();last=transform.position;
    root=new GameObject("Kang Najin - shared first and third person body").transform;
+   root.localScale=Vector3.one*ChildScale;
    bones=ValleyNajinAssets.Bones(root,ValleyNajinAssets.Data.rig);
    foreach(string n in new[]{"body","arm_left","arm_right","shirt","sleeve_left","sleeve_right","shorts","shoe_left","shoe_right","ponytail","head"})
     parts[n]=ValleyNajinAssets.Part(n,root,bones,owned);
@@ -604,7 +609,6 @@ namespace ValleyCamcorder
    var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
-   root.localScale=Vector3.one*(player.Car?Mathf.Lerp(1,player.Car.SizeFactor,seat):1);
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
    Vector3 CyclePoint(Vector3 q)=>root.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,q));
    var shift=ValleyGait.Flight(strideMix,false,true);
@@ -626,7 +630,7 @@ namespace ValleyCamcorder
    var leap=ValleyGait.Flight(flightTime,true)*airborne;
    float effort=run*travel*upright*(1-airborne)*(1-waterBlend);
    var loaded=ValleyGait.Loaded(cycle)*effort;
-   float seatedHeight=player.Seated?(player.Seated.kind=="cushion"?.16f:.52f):.52f;
+   float seatedHeight=player.Car?.14f:player.Seated?(player.Seated.kind=="cushion"?.16f:.52f):.52f;
    var hip=new Vector3(gait.y*.017f*travel+rest.x*.009f*idle,s.hipHeight-.022f*travel-.032f*run+gait.z*(.013f+.014f*run)*travel+rest.z*.003f*idle,0);
    var low=ValleyGait.LowStep(cycle);
    float bent=crouch*travel*(1-seat)*(1-prone);
@@ -668,6 +672,10 @@ namespace ValleyCamcorder
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
    Bone(0,hip,Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone+load*.8f*upright,loaded.z*.42f,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
    var scoutSeat=player.Car&&player.Car.Scout?player.Car.localSeat:null;
+   if(player.Car){
+    float tuck=player.Car.BendIn(scoutSeat);
+    torso=Quaternion.Euler(34*tuck+(scoutSeat!=null?16*Mathf.Sin(scoutSeat.rise*Mathf.PI):0),0,0)*torso;
+   }
    if(scoutSeat!=null&&scoutSeat.lean>0){
     var outside=root.InverseTransformDirection(player.Car.transform.right*scoutSeat.Side);
     hip-=outside*(.27f*scoutSeat.lean);
@@ -723,6 +731,8 @@ namespace ValleyCamcorder
     }
     if(scoutSeat!=null&&scoutSeat.lean>0)
      ankle=Vector3.Lerp(ankle,root.InverseTransformPoint(player.Car.Foot(scoutSeat,side)),scoutSeat.lean);
+    if(player.Car&&player.Car.RideStage(scoutSeat)<1)
+     ankle=root.InverseTransformPoint(player.Car.Toe(scoutSeat,side,root.TransformPoint(ankle)));
     var h=hip+lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);
     ankle=Reach(h,Vector3.Lerp(ankle,h+waterTurn*ValleyGait.Stroke(side,1,stroke,diveBlend),waterBlend),s.thigh+s.shin);
     var kneePole=Vector3.Slerp(Vector3.forward+Vector3.right*side*(.06f+.16f*lateral*travel+.34f*effort+.24f*airborne),Vector3.down,prone);
@@ -770,7 +780,7 @@ namespace ValleyCamcorder
     }
     if(player.Car&&!player.ScoutArmed){
      contact=false;
-     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,((player.Car.Scout?player.Car.localSeat.enter:player.Car.Board)-.60f)*3));
+     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,player.Car.RideStage(scoutSeat)*5));
     }
     var requested=wrist;
     if(full&&FieldUniform.Role!=FieldRole.Najin&&!contact&&!bike&&!player.Car&&prone<.2f&&freeStroke<.2f){
@@ -795,9 +805,17 @@ namespace ValleyCamcorder
     int helper=left?27:28;Bone(helper,elbow,Quaternion.Slerp(bones[u].localRotation,bones[u+1].localRotation,.5f));
     Bone(left?23:24,Vector3.Lerp(elbow,wrist,.5f),bones[u+1].localRotation);
     if(!contact&&hand!=null){
-     var f=Vector3.Slerp((wrist-elbow).normalized,Vector3.forward,prone*(1-freeStroke));hand.FullBodyPose(root.TransformPoint(wrist),root.TransformDirection(f),root.TransformDirection(Vector3.Slerp(waving?Vector3.forward:new Vector3(-side,.05f,.10f),Vector3.down,prone)),player.Car?.84f:player.lifting?.76f:waving?0:Mathf.Lerp(.16f,.72f,run*(1-prone)*(1-seat)),dt);
+     var f=Vector3.Slerp((wrist-elbow).normalized,Vector3.forward,prone*(1-freeStroke));if(!player.Car||player.ScoutArmed)hand.FullBodyPose(root.TransformPoint(wrist),root.TransformDirection(f),root.TransformDirection(Vector3.Slerp(waving?Vector3.forward:new Vector3(-side,.05f,.10f),Vector3.down,prone)),player.Car?.84f:player.lifting?.76f:waving?0:Mathf.Lerp(.16f,.72f,run*(1-prone)*(1-seat)),dt);
+     if(player.Car&&!player.ScoutArmed){
+      var palm=player.Car.PalmUp(scoutSeat,side);
+      float grip=player.Car.GripBlend(scoutSeat,side);
+      var towards=Vector3.Slerp(root.TransformDirection(f),player.Car.transform.forward,.42f);
+      hand.FullBodyPose(root.TransformPoint(wrist),towards,palm,grip,dt);
+     }
      if(waving)hand.ActingPose("wave",1,dt);
     }
+    if(player.Car&&hand!=null)
+     player.Car.CoverWrist(left,contact?hand.sleeveElbow:root.TransformPoint(elbow),hand.frame,!full&&hand.frame.gameObject.activeInHierarchy);
     string arm=left?"arm_left":"arm_right",sleeve=left?"sleeve_left":"sleeve_right";
     bool bodyArm=full||handlebar||!contact||(!bike&&casePose);
     parts[arm].gameObject.SetActive(bodyArm);parts[sleeve].gameObject.SetActive(bodyArm);
@@ -830,6 +848,10 @@ namespace ValleyCamcorder
    bool hideTorso=player.Car&&!full;
    if(cockpitHidden!=hideTorso){
     cockpitHidden=hideTorso;
+    foreach(var bone in bones)if(bone){
+     var uniform=bone.Find("Patrol uniform");
+     if(uniform)uniform.gameObject.SetActive(!hideTorso);
+    }
     parts["body"].gameObject.SetActive(!hideTorso);
     parts["shirt"].gameObject.SetActive(!hideTorso);
    }
@@ -840,7 +862,7 @@ namespace ValleyCamcorder
    }
    bool plain=full&&FieldUniform.Role==FieldRole.Najin;
    parts["head"].gameObject.SetActive(plain);parts["ponytail"].gameObject.SetActive(plain);
-   if(player.Car||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
+   if(player.Car&&!player.ScoutArmed||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
   }
   static readonly string[] MirrorParts={"head","ponytail","arm_left","arm_right","sleeve_left","sleeve_right"};
   internal int ShowMirrorParts()

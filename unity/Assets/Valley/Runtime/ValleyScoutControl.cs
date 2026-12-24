@@ -30,12 +30,13 @@ namespace ValleyCamcorder
     if(s.Settled&&s.index==0){
      if(Input.GetKeyDown(KeyCode.L))car.Toggle();
      if(input.hand)car.Horn();
-     if(input.trigger&&s.Inside&&!s.exit&&Mathf.Abs(s.pan)<32&&Mathf.Abs(s.tilt)<24){
+     if(car.assault&&s.Inside&&Input.mouseScrollDelta.y!=0)car.scoutPrimary=!car.scoutPrimary;
+     if((car.scoutPrimary||input.trigger)&&s.Inside&&!s.exit&&Mathf.Abs(s.pan)<32&&Mathf.Abs(s.tilt)<24){
       var ray=new Ray(view.transform.position,view.transform.forward);
       var point=ray.GetPoint(146);float best=146;
       foreach(var h in Physics.RaycastAll(ray,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
        if(h.distance<best&&!h.transform.IsChildOf(car.transform)&&!h.transform.IsChildOf(transform)){point=h.point;best=h.distance;}
-      car.Launch(point);
+      if(car.scoutPrimary)car.AimScout(point,input.trigger&&!car.Repairing,input.triggerHeld&&!car.Repairing);else car.Launch(point);
      }
     }
    }
@@ -46,6 +47,7 @@ namespace ValleyCamcorder
    body.center=Vector3.up*(.803f+.52f*s.rise)*car.SizeFactor;body.enabled=s.Settled;
    car.ScoutView(false);
    bool armed=car.Personal;
+   view.nearClipPlane=armed?Mathf.Max(.165f,vehicleNear):vehicleNear;
    if(armed){
     if(!Equipment.PresentationRoot.gameObject.activeSelf)Equipment.PresentationRoot.gameObject.SetActive(true);
     if(input.reload)Equipment.Reload();
@@ -63,6 +65,6 @@ namespace ValleyCamcorder
  internal sealed partial class ValleyHouseArmor
  {
   internal void Latch()=>Cue("Slam");
-  internal Vector3 HandTarget(int side)=>Scout?Palm(localSeat,side):Grip(side);
+  internal Vector3 HandTarget(int side)=>ContactPoint(Scout?localSeat:null,side);
  }
 }

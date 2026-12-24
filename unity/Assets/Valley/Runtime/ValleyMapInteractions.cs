@@ -576,7 +576,7 @@ namespace ValleyCamcorder
             if(n>0)Debug.Log($"FRONT collapse pieces={n}");
         }
 
-        static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "woodFloor" or "woodStair");
+        static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "woodFloor" or "woodStair" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
         internal static bool Breachable(Collider c,ValleyWorld world)=>
             world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
 
@@ -618,7 +618,7 @@ namespace ValleyCamcorder
             bool panel=item.kind=="wallPanel";
             var size=c is BoxCollider box?Vector3.Scale(box.size,box.transform.lossyScale):c.bounds.size;
             float width=Mathf.Max(size.x,size.z),depth=Mathf.Min(size.x,size.z);
-            float resistance=panel?Mathf.Clamp(depth*8+width*.27f,.8f,5):item.kind=="door"?.6f:2;
+            float resistance=panel?Mathf.Clamp(depth*8+width*.27f,.8f,5):item.kind is ("door" or "glass" or "chair" or "table" or "desk" or "rack")?.6f:2;
             if(panel&&width<2.6f&&depth<.19f)resistance=.83f;
             if(!Fracture(item,energy,resistance,at,dir,panel?"rock":"wood"))return;
             if(item.kind is "woodStair" or "woodFloor")TossTimberFragments(item);

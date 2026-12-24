@@ -261,7 +261,7 @@ namespace ValleyCamcorder
         ValleyBicycle registrationTarget;
         ValleyBicycle AimedCycle(){
             if(Bicycle||BicycleFall||Swimming||held||seated||Incapacitated||Health<=0||
-               gesture!=Gesture.Idle||Equipment.Busy||Resupply.Active)return null;
+               gesture!=Gesture.Idle||Equipment.Busy)return null;
             var eye=view.transform;
             if(Physics.SphereCast(eye.position,.11f,eye.forward,out var hit,2.4f,
                 interactionMask,QueryTriggerInteraction.Ignore)){
