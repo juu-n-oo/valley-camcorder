@@ -6,6 +6,7 @@ namespace ValleyCamcorder
 {
     public sealed class ValleyWeather : MonoBehaviour
     {
+        static readonly Sky[] BattleSkies={Sky.Fair,Sky.Whiteout,Sky.Honey};
         internal enum Sky { Fair, Whiteout, Honey, Monsoon }
         internal static Sky Today {get; private set;}
         internal static bool Storm=>Today==Sky.Monsoon;
@@ -75,9 +76,11 @@ namespace ValleyCamcorder
                 for(int i=0;i<rows.Length;i++)banks.SetPixel(i,0,new Color(rows[i].left,rows[i].right,0));
                 banks.Apply(false,true);Shader.SetGlobalTexture("_RiverBanks",banks);
             }
-            SetSky((Sky)Random.Range(0,4));
+            // Monsoon is retained for future campaigns and explicit internal reviews.
+            SetSky(RollBattleSky());
         }
 
+        internal static Sky RollBattleSky()=>BattleSkies[Random.Range(0,BattleSkies.Length)];
         internal void SetSky(Sky sky)
         {
             ClearWeather();

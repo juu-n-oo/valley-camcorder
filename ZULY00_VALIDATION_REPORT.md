@@ -1104,3 +1104,7 @@ Windows Unity 6000.6.12f1 BuildWindows build24 succeeded. Normal game entry with
 * Both runs exited 0. Swimming 0/825 and 0/855, bike pilot samples 143 and 111, mounted character samples 300 and 294. Home captures C/D and C/E/D. Vehicle volley log entries 8 and 3. These short samples cannot establish long-term balance. Frame hitches and partial convex hull warnings persist.
 * Sand.png, Mud.png and Rinsed.png show accelerated exposure of the same drawn slot 2. Grit 1/1/0 and stroke at 73 percent 0.1/0.1/1. The 120 Hz timing probe using FieldFinish.Stroke measured dirty/clean 3.19/1.48 s for a pump and 4.01/1.87 s for a magazine. A separate numeric sweep at 20, 30, 60 and 120 Hz had finite and non-decreasing durations over 101 fouling levels. These are timing model checks, not recorded full reloads.
 * Char reached 0.19 after one second of fire and washing extinguished it. Individual sprinkler, pipe, clothing fire, NPC damage, all weapon variants and every bank segment still need visual play review. Existing atmosphere and river shader warnings noted. Visual approval pending.
+
+## Hwayang regular battle weather
+- Limited normal battle draws to Fair, Whiteout and Honey. Monsoon, flood logic and explicit review presets remain available for future campaign work.
+- Windows review run 31 sampled the gameplay picker 3,000 times. Fair 1,018, Whiteout 999, Honey 983, Monsoon 0. No sky lighting preset was retuned.
