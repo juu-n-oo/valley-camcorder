@@ -1108,3 +1108,29 @@ Windows Unity 6000.6.12f1 BuildWindows build24 succeeded. Normal game entry with
 ## Hwayang regular battle weather
 - Limited normal battle draws to Fair, Whiteout and Honey. Monsoon, flood logic and explicit review presets remain available for future campaign work.
 - Windows review run 31 sampled the gameplay picker 3,000 times. Fair 1,018, Whiteout 999, Honey 983, Monsoon 0. No sky lighting preset was retuned.
+
+## Supplied explosion recordings
+- Listened to the 21 submitted Sora exports. Chose 16 excerpts for the blast bank, omitting overlapping narration and unsuitable material. Decoded the originals via FFmpeg to mono PCM at 44.1 kHz. Removed DC, level-matched and tapered edges. A short burst may still contain incidental debris or background sound.
+- The existing three blast variations and the new clips share the existing 3D sound stage, occlusion, distance attenuation and bass impact. A shuffle bag plays every clip once, guarding against repetition at shuffle boundaries.
+- Source edit list in seconds
+
+```csv
+file,source,start_seconds,end_seconds
+blast-3.wav,gen_01kgf02ef7eers0p1e3b7kask8.mp4,6.260,8.680
+blast-4.wav,gen_01kghakk7jfgebnse879va7zvt.mp4,8.360,9.360
+blast-5.wav,gen_01kgcwgej9fcpr42xzmj51t657.mp4,8.270,11.900
+blast-6.wav,gen_01kgf0dd44eqst2bx5r1z546yy.mp4,8.270,10.100
+blast-7.wav,gen_01kgh7fk9hesqtv81ewsx91esb.mp4,5.470,8.890
+blast-8.wav,gen_01kgh8hw5sff7an9f5f04akfd1.mp4,9.600,10.150
+blast-9.wav,gen_01kgcx20ncfb8tqk8kjarb93tk.mp4,10.490,12.290
+blast-10.wav,gen_01kgf1j9d3ecwt9a1et6a0tcp1.mp4,5.460,8.320
+blast-11.wav,gen_01kgf1ta4gffp9ckq1vt702ngt.mp4,7.185,9.200
+blast-12.wav,gen_01kgh82kd9fr1tpek6vcb5a2cw.mp4,7.730,10.120
+blast-13.wav,gen_01kgctvbr3e0g81ax931zyw605.mp4,5.320,7.290
+blast-14.wav,gen_01kgcvcqkjfx4twqxyk5y33g6p.mp4,9.787,10.540
+blast-15.wav,gen_01kgcvwdktet7a5v5x5wcz5bky.mp4,7.780,11.560
+blast-16.wav,gen_01kgcwrx7qf3dtaz7nstekhkyc.mp4,5.205,6.220
+blast-17.wav,gen_01kgf0r0qxenjb8c7n4ffp5kcs.mp4,7.830,8.870
+blast-18.wav,gen_01kgezgne2fh1amq0gs5bs7wyf.mp4,6.873,8.980
+```
+- Windows run 32 selected 19 distinct clips over 1,900 calls with zero missing clips or adjacent repeats.

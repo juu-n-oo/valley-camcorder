@@ -196,6 +196,27 @@ namespace ValleyCamcorder
             return voice;
         }
 
+        // Keep the spatial mixer, falloff and body layer shared across explosions.
+        // Shuffle in place and guard the boundary between two complete passes.
+        int blastsLeft;
+        AudioClip lastBlast;
+        internal AudioClip NextBlast(){
+            var clips=worldCues["blast"];
+            if(blastsLeft==0){
+                for(int i=clips.Count-1;i>0;i--){
+                    int j=UnityEngine.Random.Range(0,i+1);
+                    (clips[i],clips[j])=(clips[j],clips[i]);
+                }
+                blastsLeft=clips.Count;
+                int last=blastsLeft-1;
+                if(last>0&&clips[last]==lastBlast){
+                    int n=UnityEngine.Random.Range(0,last);
+                    (clips[last],clips[n])=(clips[n],clips[last]);
+                }
+            }
+            return lastBlast=clips[--blastsLeft];
+        }
+
         public void WorldCue(string key,Vector3 at,float volume)
         {
             bool blast=key=="blast", water=key is "water-impact" or "water-stroke" or "water-wade";
@@ -205,7 +226,7 @@ namespace ValleyCamcorder
             if(distance>=range) return;
             AudioClip clip;
             var recording=key=="ceramic" && !worldCues.ContainsKey(key) ? "small" : key;
-            if(worldCues.TryGetValue(recording,out var choices)) clip=choices[UnityEngine.Random.Range(0,choices.Count)];
+            if(worldCues.TryGetValue(recording,out var choices)) clip=blast?NextBlast():choices[UnityEngine.Random.Range(0,choices.Count)];
             else if(blast && effects.TryGetValue("blast-body",out var body)) clip=body;
             else if(!effects.TryGetValue(key,out clip)) return;
             LastWorldCue=key;
