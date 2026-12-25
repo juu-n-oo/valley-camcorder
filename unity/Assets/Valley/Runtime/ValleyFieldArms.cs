@@ -23,7 +23,7 @@ namespace ValleyCamcorder
             new Profile("ACR",0.63f,0.105f,0.422f,30,0.093f),
             new Profile("AK74U",0.415f,0.11f,0.31f,30,0.096f),
             new Profile("AKM",0.66f,0.11f,0.39f,30,0.105f),
-            new Profile("AUG",0.55f,-0.132f,0.29f,30,0.089f),
+            new Profile("AUG",0.32f,-0.132f,0.22f,30,0.089f),
             new Profile("AWM",0.92f,0.107f,0.47f,5,1.45f),
             new Profile("Barrett",1.04f,0.11f,0.51f,10,0.46f),
             new Profile("M4",0.722f,0.11f,0.355f,7,0.34f),
@@ -41,9 +41,9 @@ namespace ValleyCamcorder
         internal float LoadGrip=>handLoad;
         internal float OperatingGrip=>boltReach;
         Transform handle,fieldSpring,fieldFollower;
-        float FieldHeight=>Scoped?.08f:field is 21 or 23 or 24?.153f:field==18?.108f:.131f;
+        float FieldHeight=>field==25?.186f:Scoped?.08f:field is 21 or 23 or 24?.153f:field==18?.108f:.131f;
         float FieldPitch=>Mathf.Min(.0057f,(FieldHeight-.012f)/Capacity);
-        float FeedZ(float fraction)=>Spec.well+fraction*fraction*(field is 23 or 24?.049f:field==21?.028f:.011f);
+        float FeedZ(float fraction)=>field==25?Spec.well:Spec.well+fraction*fraction*(field is 23 or 24?.049f:field==21?.028f:.011f);
         void BuildFieldMagazine(){
             // Reuse the existing Blender-authored GBB follower and spring, set into the inspection channel.
             foreach(var mesh in Resources.Load<GameObject>("Uzi/Uzi").GetComponentsInChildren<MeshFilter>()){
@@ -56,11 +56,16 @@ namespace ValleyCamcorder
                 bb.localScale=Vector3.one*(FieldPitch/.006f);
                 bb.localPosition=new Vector3(-.0147f,.03f-y,FeedZ(y/FieldHeight));
             }
+            if(field==25){
+                // The reference has an opaque straight lower magazine.
+                fieldSpring.gameObject.SetActive(false);
+                fieldFollower.gameObject.SetActive(false);
+            }
             UpdateFieldFeed(Capacity);
         }
         void UpdateFieldFeed(int count){
             if(lastCount==count)return;
-            for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(i<count);
+            for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(field!=25&&i<count);
             float used=count*FieldPitch+.003f;
             var head=new Vector3(-.0147f,.03f-used,FeedZ(used/FieldHeight));
             var foot=new Vector3(-.0147f,.036f-FieldHeight,FeedZ(.96f));
@@ -71,7 +76,7 @@ namespace ValleyCamcorder
             lastCount=count;
         }
         float supportReach,boltReach,handLoad;
-        Vector3 loadPoint=>mag.TransformPoint(-.021f,field==19?.061f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
+        Vector3 loadPoint=>mag.TransformPoint(-.021f,field==19?.061f:field==25?-.108f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
         Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
         Vector3 handleAnchor;
         bool emptyStart;
@@ -82,6 +87,8 @@ namespace ValleyCamcorder
             "Reticle"=>"Bore",
             "Stock" or "Pump" when field is 18 or 19 or 23=>"Walnut",
             "Stock" or "Pump" or "Frame" when field is 25 or 26=>"Olive",
+            "Handle" when field==25=>"Khaki",
+            "Mag" when field==25=>"OliveMetal",
             "Mag" when field==23=>"Olive",
             "Handle" or "Mag"=>"Inset",
             _=>key
@@ -93,7 +100,7 @@ namespace ValleyCamcorder
             float ads=aim*(1-hand*.72f);
             // In ADS the eyepiece frames the magnified view and physical reticle.
             if(scopeBody)scopeBody.enabled=ads<.94f||viewpoint&&viewpoint.ThirdPerson;
-            var idle=new Vector3(.076f+.003f*Mathf.Sin(gait),-.16f+.003f*Mathf.Cos(gait),field==25?.336f:.265f);
+            var idle=new Vector3(.076f+.003f*Mathf.Sin(gait),-.16f+.003f*Mathf.Cos(gait),field==25?.366f:.265f);
             var pose=Vector3.Lerp(idle,new Vector3(0,Scoped?-.135f:-.125f,Scoped?.296f:.272f),ads);
             pose+=new Vector3(.033f,.069f,.025f)*lift+new Vector3(.04f,-.31f,-.12f)*(1-draw)
                  +new Vector3(0,.006f,Scoped?-.044f:-.017f)*snap;
@@ -126,7 +133,7 @@ namespace ValleyCamcorder
             handle.localRotation=Quaternion.Euler(0,0,lift*61);
             handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
             handleAnchor=Manual?new Vector3(.064f,.033f,-.011f):
-                new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==21?.21f:field is 20 or 22?-.048f:.09f);
+                new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==25?.176f:field==21?.21f:field is 20 or 22?-.048f:.09f);
             trigger.localPosition=Vector3.back*(Press*.005f);
             bool single=field==19;
             handLoad=Window(t,slap?.155f:.015f,slap?.26f:.155f,.65f,.75f);
@@ -160,7 +167,7 @@ namespace ValleyCamcorder
         }
         ValleyHandContact FieldGrip(bool support,float side){
             float z=field==25?.22f:Mathf.Min(.245f,Spec.fore-.047f);
-            var p=support?root.TransformPoint(side*.023f,field==25?-.004f:.022f,z):
+            var p=support?root.TransformPoint(side*.023f,field==25?-.023f:.022f,z):
                 root.TransformPoint(side*.024f,-.009f,-.034f);
             if(support)p=Vector3.Lerp(p,loadPoint,handLoad);
             float grasp=support?supportReach:boltReach;

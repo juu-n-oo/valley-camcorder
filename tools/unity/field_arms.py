@@ -24,7 +24,9 @@ def build(name,L,mag,fore):
  bolt=name in ('Kar98','AWM','CheyTac')
  optic=bolt or name=='Barrett'
  wood=name in ('AKM','FAL','Kar98')
- bull=name=='AUG'
+ if name=='AUG':
+  from aug_visual import model
+  return model(dest/'AUG.fbx')
  tube=name=='M4'
  mp=name=='MP5'
  # Cast upper, recessed ejection window and pinned lower
@@ -45,12 +47,7 @@ def build(name,L,mag,fore):
  for i in range(8):box('Rubber',0,-.008-i*.008,-.014-i*.0019,.037,.003,.036)
  cord('Frame',[(0,.024,.01),(0,-.004,.023),(0,-.006,.051),(0,.025,.066)],.004)
  cord('Trigger',[(0,.028,.026),(0,.014,.024),(0,.004,.031)],.003)
- if bull:
-  outline('Stock',[(-301,69),(-290,80),(35,80),(102,47),(35,21),(-54,0),(-202,2),(-278,-53),(-301,-49)],.054,edge=.007)
-  cord('Olive',[(0,.04,.116),(0,-.058,.06),(0,-.069,-.012)],.014)
-  pin('Olive',0,-.006,.222,.016,.06)
-  box('Olive',0,-.006,.222,.033,.115,.036,.009)
- elif mp or name in ('CheyTac','AWM','ACR'):
+ if mp or name in ('CheyTac','AWM','ACR'):
   for x in (-.016,.016):pin('Frame',x,.05,-.153,.007,.238)
   outline('Stock',[(-273,76),(-158,76),(-120,52),(-168,31),(-222,22),(-254,-34),(-273,-33)],.04,edge=.005)
   if optic:box('Stock',0,.078,-.206,.047,.022,.136,.008)
@@ -83,17 +80,13 @@ def build(name,L,mag,fore):
   box('Mag',0,.032-h/1000,edge(10)/1000,.032,.007,d*.0022)
  # Fore-end, heat shield, vents, top rail and barrel
  pin('Bore',0,.068,(L+.14)/2,.011,L-.14)
- if not bull:
-  box('Pump',0,.057,(fore+.146)/2,.053,.055,fore-.146,.01)
-  for i in range(int((fore-.16)/.014)):
-   z=.162+i*.014
-   if name=='M16':pin('Grip',0,.059,z,.034,.007)
-   elif not wood:box('Ribs',0,.057,z,.056,.055,.005,.002)
-   for side in (-1,1):
-    if i%2==0:pin('Bore',side*.027,.069,z,.004,.002,True)
- if bull:
-  box('Olive',0,.061,.222,.049,.048,.169,.009)
-  for i in range(14):box('Grip',0,.09,.118+i*.01,.027,.009,.006)
+ box('Pump',0,.057,(fore+.146)/2,.053,.055,fore-.146,.01)
+ for i in range(int((fore-.16)/.014)):
+  z=.162+i*.014
+  if name=='M16':pin('Grip',0,.059,z,.034,.007)
+  elif not wood:box('Ribs',0,.057,z,.056,.055,.005,.002)
+  for side in (-1,1):
+   if i%2==0:pin('Bore',side*.027,.069,z,.004,.002,True)
  if ak:
   for i in range(11):box('Grip',0,.086,-.033+i*.011,.026,.004,.006,.001)
  if ak or mp:pin('Frame',0,.084,(fore+.113)/2,.01,fore-.113)
@@ -148,7 +141,7 @@ def build(name,L,mag,fore):
   z=fore if not mp else fore+.024
   if name=='M16':
    outline('Grip',[(-53,81),(-35,115),(75,115),(102,79),(90,79),(69,103),(-30,103),(-42,81)],.023)
-  if ak or bull:
+  if ak:
    box('Frame',0,.096,.092,.032,.023,.098,.003)
    for i in range(6):box('Chamber',0,.109,.066+i*.012,.022,.004,.006)
    for side in (-1,1):
@@ -167,6 +160,6 @@ def build(name,L,mag,fore):
   if tube:pin('SideRed',0,.125,z,.002,.003)
  export(dest/(name+'.fbx'))
 
-for model in [["FAL",0.79,0.106,0.48],["Kar98",0.83,0.04,0.46],["M16",0.71,0.105,0.46],["MP5",0.356,0.104,0.29],["ACR",0.63,0.105,0.422],["AK74U",0.415,0.11,0.31],["AKM",0.66,0.11,0.39],["AUG",0.55,-0.132,0.29],["AWM",0.92,0.107,0.47],["Barrett",1.04,0.11,0.51],["M4",0.722,0.11,0.355],["CheyTac",1.02,0.104,0.48]]:
+for model in [["FAL",0.79,0.106,0.48],["Kar98",0.83,0.04,0.46],["M16",0.71,0.105,0.46],["MP5",0.356,0.104,0.29],["ACR",0.63,0.105,0.422],["AK74U",0.415,0.11,0.31],["AKM",0.66,0.11,0.39],["AUG",0.32,-0.132,0.22],["AWM",0.92,0.107,0.47],["Barrett",1.04,0.11,0.51],["M4",0.722,0.11,0.355],["CheyTac",1.02,0.104,0.48]]:
  print(model,flush=True)
  build(*model)

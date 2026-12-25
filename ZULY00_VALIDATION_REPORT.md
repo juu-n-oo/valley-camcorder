@@ -1228,3 +1228,7 @@ blast-18.wav,gen_01kgezgne2fh1amq0gs5bs7wyf.mp4,6.873,8.980
     Wreck-0,gen_01k8r1y7y0fvtb7g4cqfahd5b7.mp4,11.31,15
     Wreck-1,gen_01k8pxtreces498hs6w8xespmj.mp4,11.17,14.99
     Wreck-2,gen_01k8r1m96de97vyq6a4gvm1esa.mp4,9.57,14.76
+
+## AUG appearance correction
+- Compared the supplied AUG.mp4 at 5, 12, 19, 34 and 524 s with Windows 34. Replaced the shared long-barrel outline with a dedicated bpy asset including a shorter slotted muzzle, olive-tan comb, straight narrow detachable magazine and fixed adapter, folding grip, side panels, charging lever, shoulder loop and sight rail. Keep the body visible in first person. Dimensions, colors and occluded faces inferred. Existing capacity and damage retained.
+- Reimported FBX for a studio view. Windows 36 firing, sight and reload checks passed (ID 25, aim error 0.0002). Reviewed 013, 026 and 111. Pending player approval.

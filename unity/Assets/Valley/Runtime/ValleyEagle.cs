@@ -93,6 +93,11 @@ namespace ValleyCamcorder
                 "Grain"=>new Color(.275f,.136f,.076f),
                 "SideRed"=>new Color(.63f,.049f,.019f),
                 "SideGold" or "Brass"=>new Color(.98f,.674f,.205f),
+                "Khaki"=>new Color(.58f,.565f,.43f),
+                "EdgeTan"=>new Color(.475f,.457f,.346f),
+                "OliveMetal"=>new Color(.32f,.32f,.265f),
+                "Carbon"=>new Color(.115f,.115f,.102f),
+                "SightDot"=>new Color(.68f,.88f,.48f),
                 "Olive"=>new Color(.246f,.249f,.169f),
                 "Grip" or "Cup" or "Loader"=>new Color(.092f,.085f,.076f),
                 "Orange"=>new Color(1,.32f,.018f),
@@ -105,7 +110,7 @@ namespace ValleyCamcorder
                 "Rubber" or "Bore" or "Ports"=>new Color(.052f,.048f,.047f),
                 "Frame" or "Ribs"=>new Color(.125f,.133f,.15f),
                 _=>new Color(.205f,.215f,.23f)};
-            m.SetFloat("_Metallic",key is "Grain" or "Walnut" or "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
+            m.SetFloat("_Metallic",key is "Khaki" or "EdgeTan" or "Grain" or "Walnut" or "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
             m.SetFloat("_Smoothness",key=="Rubber"?.24f:key=="BB"?.87f:key=="Chamber"?.63f:.42f);
             return paints[key]=m;
         }
@@ -184,7 +189,7 @@ namespace ValleyCamcorder
             gas=player.Facilities.AtmosphereParticles(Vector3.zero,"GBB chamber vapour",
                 ValleyMapInteractions.ParticleLook.Mist,true,.07f,.23f,.032f,.115f,.37f,1.2f,-.02f,new Color(.93f,.96f,1,.59f));
             gas.transform.SetParent(root,false);
-            gas.transform.localPosition=M1887?new Vector3(0,.085f,.067f):Shotgun?new Vector3(.024f,.061f,.106f):Uzi?new Vector3(.023f,.062f,.014f):Pdw?new Vector3(.022f,.066f,.025f):M9?new Vector3(.004f,.073f,.022f):Revolver?new Vector3(.016f,.069f,.07f):new Vector3(.012f,.074f,.019f);
+            gas.transform.localPosition=field==25?new Vector3(.03f,.065f,-.117f):M1887?new Vector3(0,.085f,.067f):Shotgun?new Vector3(.024f,.061f,.106f):Uzi?new Vector3(.023f,.062f,.014f):Pdw?new Vector3(.022f,.066f,.025f):M9?new Vector3(.004f,.073f,.022f):Revolver?new Vector3(.016f,.069f,.07f):new Vector3(.012f,.074f,.019f);
             gas.transform.localRotation=Quaternion.LookRotation(new Vector3(.85f,1,.14f));
             var cone=gas.shape;cone.radius=.006f;cone.angle=30;
             if(M1887)gas.transform.localRotation=Quaternion.LookRotation(Vector3.up);
