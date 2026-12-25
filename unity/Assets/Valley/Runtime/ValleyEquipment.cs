@@ -129,7 +129,7 @@ namespace ValleyCamcorder
             Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.trigger)-Vector3.forward*(press*.0045f)),
             selected==Pistol&&action==null?owner.momentum.GripCorrection.z*draw:0);
         ValleyHandContact? supportHand;
-        internal ValleyHandContact? SupportHand {get=>eagleSelected?eagle.field==30?(ValleyHandContact?)null:eagle.Contact(true,owner.Bicycle):flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
+        internal ValleyHandContact? SupportHand {get=>owner.Prone&&owner.CrawlCamera>.2f&&!Busy&&Aim<.05f&&Selected==2&&!flagSelected&&!eagleSelected?(ValleyHandContact?)null:eagleSelected?eagle.field==30?(ValleyHandContact?)null:eagle.Contact(true,owner.Bicycle):flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
         internal Vector2 ReticleOffset => eagleSelected?Vector2.zero:reticleOffset;
         internal bool ShowReticle => Visible && (!eagleSelected||!Busy&&Aim<.8f) && action==null && pending<0;
 
@@ -707,7 +707,7 @@ namespace ValleyCamcorder
             var speed=owner.LauncherTravelSpeed;
             var eligible=show && action==null && !cycle && owner.LauncherStanceAllowed && Mathf.Abs(CastSwing)<.005f;
             var freeAim=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,.78f,aim));
-            var carry=eligible?freeAim*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.65f,speed)):0;
+            var carry=eligible?freeAim*(1-Mathf.SmoothStep(0,1,clearancePose.water*2.5f))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.65f,speed)):0;
             var running=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.2f,4.15f,speed));
             var free=selected==Pistol?carry:preferTwoHandRun?0:carry*running;
             carryBlend=Mathf.Lerp(carryBlend,carry,1-Mathf.Exp(-dt*11));
@@ -828,7 +828,7 @@ namespace ValleyCamcorder
                     float across=selected==Pistol?0:effort*(1-oneHandBlend);
                     gear.root.RotateAround(palmAt,owner.transform.up,guard.x*across);
                     gear.root.RotateAround(palmAt,owner.transform.right,effort*Mathf.Lerp(4,9,rush));
-                    var rest=owner.transform.TransformPoint(new Vector3(.135f-.005f*beat.z,1.078f-beat.x*rush+.036f*(1-rush),.324f-.043f*(1-rush)+.003f*beat.z));
+                    var rest=owner.transform.TransformPoint(new Vector3(.135f-.005f*beat.z,ValleyNajin.ChildScale*(1.078f-beat.x*rush+.036f*(1-rush)),.324f-.043f*(1-rush)+.003f*beat.z));
                     gear.root.position+=(rest-palmAt)*effort-owner.transform.forward*(guard.y*across);
                     ReadTrack(gear);
                 }
@@ -1213,6 +1213,116 @@ namespace ValleyCamcorder
             return float.PositiveInfinity;
         }
 
+        internal struct ObstaclePose {
+            RaycastHit[] hits;
+            public float wall,water;
+            float wallRate,waterRate;
+            public void Step(ValleyPlayer player,Transform actor,Vector3 chest,Vector3 tip,float dt,bool active){
+                if(dt<=0)return;
+                float block=0,lift=0;
+                if(active&&player&&player.world){
+                    hits??=new RaycastHit[14];
+                    var map=player.world.Map;
+                    if(map.RiverAbove(actor.position+Vector3.up*.08f))
+                        lift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.075f,.63f,map.WaterLevel(actor.position)-actor.position.y));
+                    var axis=Vector3.ProjectOnPlane(actor.forward,Vector3.up).normalized;
+                    float length=Mathf.Clamp(Vector3.Dot(tip-chest,axis),.32f,1.14f);
+                    var start=chest-axis*.06f;
+                    int count=Physics.SphereCastNonAlloc(start,.049f,axis,hits,length+.19f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                    for(int i=0;i<count;i++){
+                        var hit=hits[i];
+                        if(hit.transform.IsChildOf(actor)||Vector3.Dot(hit.normal,axis)>-.32f||hit.normal.y>.63f)continue;
+                        block=Mathf.Max(block,Mathf.SmoothStep(0,1,Mathf.InverseLerp(length+.18f,.21f,hit.distance)));
+                    }
+                }
+                wall=Mathf.SmoothDamp(wall,block,ref wallRate,block>wall?.065f:.154f,12,dt);
+                water=Mathf.SmoothDamp(water,lift,ref waterRate,.182f,7,dt);
+            }
+        }
+        internal ObstaclePose clearancePose;
+        float priorBearing,loadSpeed,disturbance,groundLift,groundVelocity,oldHeight;
+        bool bearingValid,wasTouching;
+        Vector2 inertial,loadVelocity;
+        internal float CarDeflection {get;private set;}
+        internal float ContactLift=>groundLift;
+        internal void SettleLoad(float dt){
+            CarDeflection=0;
+            if(!Visible||dt<=0||owner.Car||owner.Bicycle||owner.Swimming){
+                clearancePose=default;
+                bearingValid=wasTouching=false;
+                groundLift=groundVelocity=disturbance=0;
+                inertial=loadVelocity=Vector2.zero;
+                return;
+            }
+            float bearing=owner.transform.eulerAngles.y,velocity=owner.LauncherTravelSpeed;
+            float turn=bearingValid?Mathf.Clamp(Mathf.DeltaAngle(priorBearing,bearing)/dt,-440,440):0;
+            float accel=bearingValid?Mathf.Clamp((velocity-loadSpeed)/dt,-10,10):0;
+            bearingValid=true;priorBearing=bearing;loadSpeed=velocity;
+            float pace=Mathf.Clamp01(velocity/4.8f);
+            float stroke=owner.CrawlCycle*Mathf.PI*2;
+            float crawl=owner.Prone&&!Busy?owner.CrawlCamera*(1-Aim):0;
+            float penetration=0;
+            var muzzle=flagSelected?flagCase.Muzzle:eagleSelected?eagle.Muzzle:trackExit;
+            var anchor=MainHand.Point;
+            var chest=owner.transform.position+Vector3.up*Mathf.Clamp(anchor.y-owner.transform.position.y,.18f,1.12f);
+            clearancePose.Step(owner,owner.transform,chest,muzzle,dt,!Busy);
+            float block=clearancePose.wall,high=clearancePose.water*(1-block);
+            float ready=Busy?0:Mathf.Clamp01(1-Aim*.72f);
+            float pitch=block*(owner.Prone?19:49)-high*24*ready;
+            var q=Quaternion.AngleAxis(pitch,owner.transform.right);
+            var carry=Vector3.up*(high*.119f*ready-block*(owner.Prone?0:.023f))
+                      -owner.transform.forward*(block*.077f+high*.026f);
+            if(Busy){q=Quaternion.identity;carry=Vector3.zero;}
+            if(Selected==2&&!flagSelected)carry-=owner.transform.right*(.064f*crawl);
+            var tipPoint=anchor+carry+q*(muzzle-anchor);
+            Vector3 pivot=WeaponRoot.position;
+            if(crawl>0){
+                var palm=anchor+carry;
+                var tip=tipPoint;
+                for(int i=0;i<3;i++){
+                    var at=Vector3.Lerp(palm,tip,i*.5f);
+                    if(!owner.CrawlGround(at,out var ground,out var up))continue;
+                    float clearance=Vector3.Dot(at-ground,up)-(i==0?.067f:i==1?.054f:.029f);
+                    penetration=Mathf.Max(penetration,-clearance);
+                }
+            }
+            float pressure=Mathf.Clamp01(penetration*56)*crawl;
+            float knock=wasTouching?Mathf.Clamp01(Mathf.Abs(oldHeight-penetration)*80):1;
+            oldHeight=penetration;wasTouching=pressure>0;
+            disturbance=Mathf.Max(disturbance*Mathf.Exp(-dt*17),knock*pressure);
+            groundLift=Mathf.SmoothDamp(groundLift,Mathf.Min(.085f,penetration)*crawl,ref groundVelocity,.035f,3,dt);
+            if(crawl>0||!Busy&&(block>.0001f||high>.0001f)){
+                // Offset the assembled prop before the hands sample their grips.
+                var shift=owner.transform.right*(.008f*Mathf.Sin(stroke)*crawl)
+                    +owner.transform.forward*(.013f*Mathf.Cos(stroke)*crawl)
+                    +Vector3.up*(groundLift+.004f*disturbance+.0017f*pressure*Mathf.Sin(31*stroke)+.004f*crawl*Mathf.Sin(2*stroke));
+                shift+=carry;
+                Vector3 MoveContact(Vector3 point)=>anchor+q*(point-anchor)+shift;
+                WeaponRoot.SetPositionAndRotation(MoveContact(pivot),q*WeaponRoot.rotation);
+                if(!eagleSelected&&!flagSelected)ReadTrack(Current);
+                if(!eagleSelected&&!flagSelected&&supportHand is ValleyHandContact h)
+                    supportHand=new ValleyHandContact(MoveContact(h.Point),q*h.Rotation,h.Weight,h.Anchored,h.IndexPad.HasValue?MoveContact(h.IndexPad.Value):null);
+            }
+            if(eagleSelected||flagSelected||selected==Smg)return;
+            var gear=Current;
+            float step=owner.Prone?stroke:clock*(9.2f+pace*2.2f);
+            Vector2 load=new Vector2(-turn/340f+.36f*pace*Mathf.Sin(step),-accel*.074f+.45f*pace*Mathf.Cos(step*2));
+            inertial=Vector2.SmoothDamp(inertial,Vector2.ClampMagnitude(load,1),ref loadVelocity,.069f,20,dt);
+            for(int i=0;i<gear.slots.Length;i++){
+                var car=gear.slots[i];
+                if(!car.gameObject.activeInHierarchy&&(selected!=Rifle||i>=gear.loaded.cars.Count))continue;
+                // RenderCartridge and RenderRifle restore the authored slot every frame.
+                // Keep the feed mouth locked when the next car is already entering the rail.
+                float slack=i==0&&cycle?0:Mathf.Lerp(.64f,1,(i*7%11)/10f);
+                float bounce=Mathf.Max(0,Mathf.Sin(step*2-i*.37f))*pace;
+                float rise=Mathf.Clamp01(.54f*bounce+.4f*inertial.magnitude+.61f*disturbance);
+                var local=new Vector3(.0013f*inertial.x,.0019f*rise,.00066f*inertial.y)*slack;
+                car.position+=car.parent.TransformDirection(local);
+                car.localRotation*=Quaternion.Euler(new Vector3(inertial.y*.78f,inertial.x*1.32f,-inertial.x*1.56f)*slack);
+                CarDeflection=Mathf.Max(CarDeflection,local.magnitude);
+            }
+        }
+
         void RenderRifle(Launcher gear)
         {
             var hatchOpen=gear.shell[1].localPosition.z>.006f;
@@ -1221,10 +1331,8 @@ namespace ValleyCamcorder
                 var node=gear.slots[i];
                 node.gameObject.SetActive(hatchOpen && i<gear.loaded.cars.Count);
                 if(node.gameObject.activeSelf)
-                {
                     Assets.ChangeMesh(node.GetComponent<MeshFilter>(),gear.model.looseCars[gear.loaded.cars[i]]);
-                    new Pose(gear.model.slots,i*Pose.Width).Apply(node);
-                }
+                if(i<gear.loaded.cars.Count)new Pose(gear.model.slots,i*Pose.Width).Apply(node);
             }
             var hand=Frame(HandCarPose,0,false);
             if(hand.scale>.001f)

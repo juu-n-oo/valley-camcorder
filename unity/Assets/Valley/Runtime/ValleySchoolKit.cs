@@ -348,7 +348,7 @@ namespace ValleyCamcorder
     // Fit the wider mascot silhouette to the animated elbows and grip targets.
     internal sealed class ValleyUniformArms : MonoBehaviour {
         internal readonly Transform[] links=new Transform[6];
-        internal void Pose(Transform[] bones,bool full,bool preview=false,bool physical=false){
+        internal void Pose(Transform[] bones,bool full,bool preview=false,bool physical=false,bool hideLeft=false,bool hideRight=false,bool lowView=false){
             gameObject.SetActive(full);
             if(!full)return;
             var chest=bones[1];
@@ -362,6 +362,9 @@ namespace ValleyCamcorder
                     joint.SetPositionAndRotation(chest.TransformPoint(a),chest.rotation*Quaternion.FromToRotation(Vector3.down,b-a));
                     joint.localScale=new(.83f,(b-a).magnitude/length,.83f);
                 }
+                bool show=k==0?!hideLeft:!hideRight;
+                links[k*3].gameObject.SetActive(show&&!lowView);
+                links[k*3+1].gameObject.SetActive(show);
                 Segment(links[k*3],shoulder,elbow,.327f);
                 Segment(links[k*3+1],elbow,wrist,.294f);
                 var palm=links[k*3+2];

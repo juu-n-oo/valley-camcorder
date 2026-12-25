@@ -33,6 +33,23 @@ namespace ValleyCamcorder
         internal ValleyWater Water { get; private set; }
         public bool Underwater { get; private set; }
         internal float StrokeCycle=>swimPhase/(2*Mathf.PI);
+        internal float LookElevation=>pitch;
+        internal float CrawlCamera {get;private set;}
+        internal float CrawlCycle {get;private set;}
+        readonly RaycastHit[] proneHits=new RaycastHit[16];
+        internal bool CrawlGround(Vector3 at,out Vector3 point,out Vector3 normal){
+            normal=Vector3.up;point=at;point.y=transform.position.y;
+            int count=Physics.RaycastNonAlloc(at+Vector3.up*.32f,Vector3.down,proneHits,.88f,interactionMask,QueryTriggerInteraction.Ignore);
+            float best=1;
+            Transform prop=Equipment!=null?Equipment.PresentationRoot:null;
+            for(int i=0;i<count;i++){
+                var hit=proneHits[i];
+                if(hit.normal.y<.53f||hit.distance>=best||hit.collider==body||hit.transform.IsChildOf(transform)||
+                   (prop&&hit.transform.IsChildOf(prop))||hit.point.y-transform.position.y>.31f)continue;
+                point=hit.point;normal=hit.normal;best=hit.distance;
+            }
+            return best<1;
+        }
         internal float DivePitch=>Diving?Mathf.Clamp(pitch,-38,38):0;
         internal bool HandsFreeInWater=>Swimming&&!held&&!toyDrawn;
         public bool Swimming { get; private set; }
@@ -164,7 +181,7 @@ namespace ValleyCamcorder
             swimEye=0;
             vertical=swimDepth=targetDepth=swimVelocity=0;
             moveVelocity=Vector3.zero;
-            Swimming=Diving=Prone=Underwater=false;
+            Swimming=Diving=Prone=Underwater=false;CrawlCycle=CrawlCamera=0;
             wakeDistance=wadeSteps=swimPhase=0;
             wasWet=false;
             sound.WaterDepth(0);
@@ -254,6 +271,7 @@ namespace ValleyCamcorder
                 slot=GadgetInput()
             };
             if(Car){GameplayFrame(Mathf.Min(Time.deltaTime,.045f),rideTest?rideControls:controls);return;}
+            if(rideTest)controls=rideControls;
             if(controls.slot==4){
                 controls.slot=0;
                 if(!Bicycle&&!Swimming&&!held){
@@ -265,8 +283,7 @@ namespace ValleyCamcorder
                 controls.melee=true;
                 controls.trigger=controls.triggerHeld=false;
             }
-            if(rideTest)controls=rideControls;
-            else ResolveGlockKeys(ref controls,Time.deltaTime);
+            if(!rideTest)ResolveGlockKeys(ref controls,Time.deltaTime);
             GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);
         }
 
@@ -364,7 +381,7 @@ namespace ValleyCamcorder
         void OnApplicationFocus(bool focused)
         {
             lastTickFrame=-2;
-            if(!focused && PlaybackStarted && !Application.isBatchMode) Pause(true);
+            if(!focused && !rideTest && PlaybackStarted && !Application.isBatchMode) Pause(true);
         }
 
         void OnDisable() {EndPhone(false);StopLift();EndFreeze();if(Paused) Pause(false);}
@@ -758,6 +775,18 @@ namespace ValleyCamcorder
                 eyePosition.y=Mathf.Lerp(1.51f*size,Prone?.53f*size:1.13f*size,down)
                     +size*(.049f*lowEntry.Float-.052f*lowEntry.Brace);
                 eyePosition.z*=down;
+            }
+            if(canonical&&Prone&&!Swimming&&!lowEntry.Active)CrawlCycle=Mathf.Repeat(CrawlCycle+travel/.475f,1);
+            float crawling=canonical&&Prone&&!Swimming&&!lowEntry.Active&&!seated?
+                Mathf.Clamp01(travel/Mathf.Max(dt*.37f,.0001f)):0;
+            CrawlCamera=Mathf.MoveTowards(CrawlCamera,crawling,dt*5);
+            if(canonical&&Prone&&!Swimming&&!lowEntry.Active&&CrawlCamera>0){
+                float weight=Mathf.SmoothStep(0,1,CrawlCamera)*(1-Equipment.Aim);
+                float stroke=CrawlCycle*2*Mathf.PI;
+                var low=new Vector3(.009f*Mathf.Sin(stroke),(toyDrawn?.183f:.158f)+.006f*Mathf.Cos(stroke*2),.125f);
+                if(CrawlGround(transform.TransformPoint(low),out var ground,out _))
+                    low.y+=Mathf.Clamp(ground.y-transform.position.y,-.045f,.111f);
+                eyePosition=Vector3.Lerp(eyePosition,low,weight);
             }
             if(swimEye>0){
                 var reach=Mathf.Lerp(eyePosition.z,.52f+.11f*Mathf.InverseLerp(25,75,pitch),swimEye);
@@ -1341,6 +1370,7 @@ namespace ValleyCamcorder
                     break;
             }
             Stamp(6);
+            Equipment.SettleLoad(dt);
             hands.Drive(task,blend,grasp,Equipment,Swimming,Swimming ? swimPhase : gait,dt);
         }
 

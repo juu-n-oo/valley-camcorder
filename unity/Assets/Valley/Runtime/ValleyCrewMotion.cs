@@ -124,6 +124,8 @@ namespace ValleyCamcorder
    hip.position=Vector3.Lerp(hip.position,h.TransformPoint(target),sit);
    joints[2].rotation=Quaternion.AngleAxis((8+22*tuck)*sit,h.right)*joints[2].rotation;
    if(lean>0)joints[2].rotation=Quaternion.AngleAxis(-side*44*lean,h.forward)*joints[2].rotation;
+   float glance=Mathf.Sin(Time.time*1.21f+side*1.68f+(place==null?0:place.index));
+   OrientHead(new Vector3(8*tuck,side*16*tuck+glance*5,-side*3*tuck-glance)*sit);
    // Include mask ears, helmet, hood and shoulder gear when measuring the headroom.
    var head=h.InverseTransformPoint(joints[5].position);
    var bounds=new Bounds(head,new Vector3(.329f,.39f,.345f));

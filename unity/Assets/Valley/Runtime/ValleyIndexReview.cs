@@ -2105,6 +2105,13 @@ namespace ValleyCamcorder
             if(scoutReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.ScoutSet(4);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
             if(houseReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
             if(houseReview&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--slide-review")>=0){
+                var clouds=player.GetComponent<ValleyWeather>();
+                foreach(ValleyWeather.Sky sky in System.Enum.GetValues(typeof(ValleyWeather.Sky))){
+                    clouds.SetSky(sky);map.RefreshReviewFog();
+                    yield return null;yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Sky-"+sky,null);
+                }
+                clouds.SetSky(ValleyWeather.Sky.Fair);map.RefreshReviewFog();
                 SetupVehicle(false);
                 for(int i=0;i<2;i++){
                     EditVehicle(i);yield return null;yield return new WaitForEndOfFrame();
@@ -3143,12 +3150,12 @@ namespace ValleyCamcorder
                     player.CombatBoundary.Reset();player.ReviewEndurance();
                     player.rideControls=new ValleyPlayer.Controls{
                         hand=eye==1&&n==0,move=n>=14&&n<42?Vector2.up:Vector2.zero,run=n<42,
-                        look=new Vector2(n>=45&&n<51?5:n>=55&&n<61?-5:0,0)};
+                        look=new Vector2(n>=45&&n<51?5:n>=55&&n<61?-5:0,n>=45&&n<51?2:n>=55&&n<61?-2:0)};
                     yield return null;
-                    if(n==13||n==39||n==51||n==62||n==82){
+                    if(n==13||n==39||n==48||n==51||n==58||n==62||n==82){
                         yield return new WaitForEndOfFrame();
                         SaveIndexFrame(folder,$"Hair-{eye}-{n}",null);
-                        Debug.Log($"HAIR angle={eye} step={n} swing={rig.HairDeflection:F3}");
+                        Debug.Log($"HAIR angle={eye} step={n} swing={rig.HairDeflection:F3} head={rig.ReviewHead:F2} gaze={rig.ReviewGaze:F3}");
                     }
                 }
             }
@@ -3162,6 +3169,87 @@ namespace ValleyCamcorder
                 if(n==12||n>=20){
                     yield return new WaitForEndOfFrame();
                     SaveIndexFrame(folder,n==12?"FitFront":"Run-"+n,null);
+                }
+            }
+            rig.ReviewSlide=false;
+            var yun=player.GetComponent<ValleyYunmi>();
+            yun.ThirdPerson=false;
+            var tool=player.Equipment;
+            for(int k=0;k<5;k++){
+                FieldUniform.ReviewDress(k<3?0:(k-2)*3,player);
+                player.Warp(at,heading);
+                float cars=0,lift=0;
+                for(int n=0;n<=66;n++){
+                    player.CombatBoundary.Reset();player.ReviewEndurance();
+                    player.rideControls=new ValleyPlayer.Controls{
+                        slot=n==1?(k==0||k==3?4:k==2?1:2):0,z=n==17,
+                        move=n>=25?Vector2.up:Vector2.zero};
+                    yield return null;
+                    cars=Mathf.Max(cars,tool.CarDeflection);lift=Mathf.Max(lift,tool.ContactLift);
+                    if(n==32||n==38||n==44||n==50||n==56||n==62){
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,$"Crawl-{k}-{n}",null);
+                    }
+                }
+                Debug.Log($"CRAWL mode={k} prone={player.Prone} drawn={tool.Visible} slot={tool.Selected} travel={Vector3.Distance(at,player.transform.position):F2} lift={lift:F4} cars={cars:F5}");
+            }
+            FieldUniform.ReviewDress(0,player);
+            player.Warp(at,heading);
+            var obstacle=new GameObject("Review clearance plane").AddComponent<BoxCollider>();
+            obstacle.size=new Vector3(2,2,.05f);
+            obstacle.transform.rotation=Quaternion.Euler(0,heading,0);
+            float wall=0,jitter=0;
+            for(int n=0;n<68;n++){
+                player.CombatBoundary.Reset();player.ReviewEndurance();
+                player.rideControls=new ValleyPlayer.Controls{slot=n==1?1:0,look=new Vector2(n>=51&&n<55?6:0,0)};
+                obstacle.transform.position=at+Vector3.up*.81f+obstacle.transform.forward*(n>=23&&n<48?.26f:2);
+                Physics.SyncTransforms();
+                yield return null;
+                wall=Mathf.Max(wall,tool.clearancePose.wall);jitter=Mathf.Max(jitter,tool.CarDeflection);
+                if(n==21||n==43||n==54||n==67){
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,$"Wall-{n}",null);
+                }
+            }
+            obstacle.enabled=false;Destroy(obstacle.gameObject);
+            Debug.Log($"CLEARANCE wall={wall:F3} cars={jitter:F5}");
+            for(int slot=1;slot<=2;slot++){
+                player.Warp(at,heading);
+                var displacement=new float[3];
+                for(int n=0;n<90;n++){
+                    player.CombatBoundary.Reset();player.ReviewEndurance();
+                    int phase=n/30;
+                    player.rideControls=new ValleyPlayer.Controls{slot=n==1?slot:0,move=Vector2.up,run=phase==1,
+                        look=new Vector2(phase==2&&n<68?7:0,0)};
+                    yield return null;
+                    if(n==25||n==53||n==65){
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,$"Load-{slot}-{phase}",null);
+                    }
+                    if(n>=16)displacement[phase]=Mathf.Max(displacement[phase],tool.CarDeflection);
+                }
+                Debug.Log($"MOTIONLOAD slot={tool.Selected} drawn={tool.Visible} walk={displacement[0]:F5} run={displacement[1]:F5} turn={displacement[2]:F5}");
+            }
+            var river=player.world.Map;
+            bool inspected=false;
+            foreach(var row in river.river){
+                if(inspected)break;
+                for(int sample=1;sample<20;sample++){
+                    var bank=new Vector3(Mathf.Lerp(row.left,row.right,sample*.05f),0,-row.z);
+                    float level=river.WaterLevel(bank);
+                    bank.y=level+.8f;
+                    if(!Physics.Raycast(bank,Vector3.down,out var bottom,1.5f,player.interactionMask,QueryTriggerInteraction.Ignore)||
+                       bottom.normal.y<.84f||level-bottom.point.y<.36f||level-bottom.point.y>.61f||!river.RiverAbove(bottom.point+Vector3.up*.15f))continue;
+                    player.Warp(bottom.point+Vector3.up*.02f,0);
+                    for(int n=0;n<35;n++){
+                        player.CombatBoundary.Reset();player.ReviewEndurance();
+                        player.rideControls=new ValleyPlayer.Controls{slot=n==0?1:0,move=n>26?Vector2.up:Vector2.zero};
+                        yield return null;
+                        if(n==25||n==34){
+                            yield return new WaitForEndOfFrame();SaveIndexFrame(folder,$"Wade-{n}",null);
+                            Debug.Log($"WADE height={level-player.transform.position.y:F2} water={tool.clearancePose.water:F3} swimming={player.Swimming}");
+                        }
+                    }
+                    inspected=true;break;
                 }
             }
             Time.captureDeltaTime=0;

@@ -130,6 +130,14 @@ namespace ValleyCamcorder
         }
         internal bool Running=>runBlend>.5f;
         internal ValleyGait.ShotMotion shotMotion;
+        Vector3 attentionAngles,attentionVelocity;
+        void OrientHead(Vector3 angles){
+            var head=joints[5];
+            // Split between the cervical joint and skull only on the linked hierarchy.
+            float neck=head.parent==joints[4]?.38f:0;
+            if(neck>0)joints[4].localRotation*=Quaternion.Euler(angles*neck);
+            head.localRotation*=Quaternion.Euler(angles*(1-neck));
+        }
         void RecoilPose(float dt){
             var p=shotMotion.Step(dt)*(1-lowAim*(attackEntry.dive?.6f:.36f));
             if(p.sqrMagnitude<.000001f)return;
@@ -773,6 +781,21 @@ namespace ValleyCamcorder
                 if(focus&&gap>.17f){
                     joints[5].localRotation*=Quaternion.Euler(4.6f*cheek,1.4f*cheek,-4*cheek);
                 }
+            }
+            float scan=Time.time*1.43f+phase*18;
+            float lookYaw=turn.x*1.7f+Mathf.Sin(scan)*(move>.1f?4:7);
+            float lookDown=1.7f*Mathf.Sin(scan*1.32f)+ease*Mathf.Sin(beat*2)*1.3f;
+            if(refill||InExchange||Answering)lookDown+=refill?15:8;
+            else if(armed&&guide&&(State==MatchState.Attack||State==MatchState.Chase)){
+                var delta=body.InverseTransformDirection(EnemyCentre-joints[5].position);
+                float angle=Mathf.Atan2(delta.x,Mathf.Max(.05f,delta.z))*Mathf.Rad2Deg;
+                lookYaw=Mathf.Clamp(angle,-31,31)*(State==MatchState.Attack?.24f:.68f);
+                lookDown-=Mathf.Clamp(Mathf.Atan2(delta.y,new Vector2(delta.x,delta.z).magnitude)*Mathf.Rad2Deg,-25,25)*.28f;
+            }
+            var attention=new Vector3(lookDown,lookYaw,-.13f*lookYaw+.9f*Mathf.Cos(scan));
+            if(!armor&&dt>0){
+                attentionAngles=Vector3.SmoothDamp(attentionAngles,attention,ref attentionVelocity,.148f,150,dt);
+                OrientHead(attentionAngles);
             }
             FlexGloves(dt);
             FollowSlope(dt);

@@ -1474,7 +1474,10 @@ namespace ValleyCamcorder
                 (target-shoulder).sqrMagnitude>49&&Vector3.Dot(body.forward,(target-shoulder).normalized)>.72f&&
                 !Physics.Linecast(shoulder,shoulder+facing*Vector3.forward*.72f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             int shots=patrolCase.Shots;
-            patrolCase.PatrolStep(dt,shoulder,facing,target,fire);
+            carrySpace.Step(guide,body,shoulder,shoulder+body.forward*.62f,dt,true);
+            shoulder+=body.up*(carrySpace.water*.09f)-body.forward*(carrySpace.wall*.075f);
+            facing=Quaternion.AngleAxis(carrySpace.wall*50-carrySpace.water*18,body.right)*facing;
+            patrolCase.PatrolStep(dt,shoulder,facing,target,fire&&carrySpace.wall<.12f);
             if(patrolCase.Shots!=shots){FieldTrace.Note(this,"shot");Throws++;cooldown=4.4f;}
             var left=patrolCase.Left;
             var right=patrolCase.Right;
@@ -1570,6 +1573,9 @@ namespace ValleyCamcorder
             float tuck=Mathf.Sin(Mathf.PI*refillPhase)*(patrolEagle.Shotgun?.29f:1);
             var anchor=chest+turn*new Vector3(mounted?.115f:.025f,-.072f+.081f*alert,(patrolEagle.Shotgun||patrolEagle.field!=0?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
             patrolEagle.mechanism=exposure;
+            carrySpace.Step(guide,body,chest,anchor+forward*(patrolEagle.Shotgun?.39f:.19f),dt,!mounted&&!service);
+            anchor+=body.up*(.119f*carrySpace.water-.05f*carrySpace.wall)-body.forward*.111f*carrySpace.wall;
+            turn=Quaternion.AngleAxis(58*carrySpace.wall-23*carrySpace.water,body.right)*turn;
             patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
             var right=patrolEagle.Contact(false,false);
             var left=patrolEagle.Contact(true,false);
@@ -1603,6 +1609,7 @@ namespace ValleyCamcorder
             FieldTrace.Note(this,"shot");Throws++;remaining--;cooldown=patrolEagle.field!=0?(patrolEagle.Automatic&&remaining%4!=0?.08f:.41f):patrolEagle.M30?1.12f:patrolEagle.M1897?1.68f:patrolEagle.M1887?1.06f:patrolEagle.Shotgun?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
         }
 
+        ValleyEquipment.ObstaclePose carrySpace;
         void MatchPose(float dt)
         {
             SpawnMs=0;
@@ -1698,6 +1705,8 @@ namespace ValleyCamcorder
             float service=State==MatchState.Refill?Mathf.SmoothStep(0,1,Mathf.Min(refillPhase,1-refillPhase)*5):0;
             lift+=body.up*(.135f*lower)-body.right*(.16f+.063f*service);
             if(item==0)lift+=forward*.133f;
+            carrySpace.Step(guide,body,root.position,root.position+forward*(item==1?.44f:.65f),dt,!patrolBike&&service<.01f);
+            lift+=body.up*(carrySpace.water*.117f-carrySpace.wall*.041f)-forward*(carrySpace.wall*.104f);
             var wrist=root.position+forward*(.37f-(.126f+guard.y)*weight*(1-service))+lift+
                 (body.right*drive.y*.057f+body.up*drive.z*.058f)*weight;
             ReachMatch(12,wrist,body.right-body.up);
@@ -1707,7 +1716,7 @@ namespace ValleyCamcorder
             var model=guide.Equipment.Assets.Data.gears[item];
             var sight=target-hand.position;
             float elevation=Mathf.Clamp(Mathf.Atan2(sight.y,Mathf.Max(.4f,Vector3.Dot(forward,sight)))*Mathf.Rad2Deg,-29,29);
-            matchProp.rotation=body.rotation*Quaternion.Euler(18*(1-alert)+12*lower-elevation*alert*(1-lower),12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
+            matchProp.rotation=body.rotation*Quaternion.Euler(57*carrySpace.wall-22*carrySpace.water+18*(1-alert)+12*lower-elevation*alert*(1-lower),12*lower+(item==1?0:guard.x)*weight*(1-alert)*(1-lower),-14*lower);
             matchProp.position=hand.TransformPoint(palmOffset)-matchProp.TransformVector(ValleyGearAssets.Point(model.grip));
             var magazine=magazines[item];
             float pull=service*Mathf.SmoothStep(0,1,Mathf.Min((refillPhase-.22f)*5,(.78f-refillPhase)*5));

@@ -364,6 +364,16 @@ namespace ValleyCamcorder
                 forearm.gameObject.SetActive(active);
             }
 
+            internal void GroundPads(Vector3 surface,Vector3 normal,float load){
+                if(load<.001f)return;
+                for(int d=0;d<digits.Length;d++){
+                    var finger=digits[d];if(finger==null)continue;
+                    var pad=finger.Pad;
+                    float gap=Vector3.Dot(pad-surface,normal);
+                    float settle=Mathf.SmoothStep(0,1,Mathf.Clamp01(load*1.35f-.07f*d));
+                    finger.FollowButton(pad+normal*Mathf.Clamp(.006f-gap,-.013f,.019f),settle);
+                }
+            }
             internal void FullBodyPose(Vector3 wrist,Vector3 forward,Vector3 palmUp,float grasp,float dt)
             {
                 frame.SetPositionAndRotation(wrist,PalmFrame(frame.rotation,forward,palmUp,dt,!frame.gameObject.activeSelf));
