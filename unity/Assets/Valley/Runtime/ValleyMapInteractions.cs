@@ -622,7 +622,8 @@ namespace ValleyCamcorder
 
         internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false)
         {
-            Cue(wreck?"wreck":"blast",at,1);
+            bool submerged=player.world.Map.RiverAbove(at);
+            if(!submerged)Cue(wreck?"wreck":"blast",at,1);
             foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
             {
                 if(player.Teams&&(playerRound||shooter)&&actor!=shooter&&!player.CanHit(shooter,actor))continue;
@@ -631,9 +632,9 @@ namespace ValleyCamcorder
                 if(playerRound)player.RecordHit(actor,before);else player.NpcKill(shooter,actor,before);
             }
             ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter,antiPersonnel);
-            BlastAtmosphere(at,radius);
+            if(submerged)WaterColumn(at,radius);
+            else {BlastAtmosphere(at,radius);player.Water.BlastSplash(at);}
             BlastPoles(at,radius);
-            player.Water.BlastSplash(at);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
             var moved=new HashSet<Rigidbody>();
             var broken=new HashSet<ValleyFixture>();
@@ -894,29 +895,109 @@ namespace ValleyCamcorder
             return ps;
         }
 
+        internal void WaterColumn(Vector3 origin,float radius){
+            player.Water.Shock(origin,radius);
+            float level=player.world.Map.WaterLevel(origin);
+            float size=Mathf.Clamp(radius/5.6f,.66f,1.32f)/(1+.16f*Mathf.Max(0,level-origin.y));
+            origin.y=level;
+            player.Water.Splash(origin,Vector3.up,2.15f*size,"impact");
+            if((player.view.transform.position-origin).sqrMagnitude>90*90)return;
+            var jet=AtmosphereParticles(origin,"Burst water column",ParticleLook.Drop,false,.7f,2.6f,.041f,.168f,0,0,1,new Color(.78f,.92f,1,.94f));
+            var foam=AtmosphereParticles(origin,"Foam crown",ParticleLook.Mist,false,.47f,1.26f,.28f,1.16f,0,0,.47f,new Color(.89f,.98f,1,.83f));
+            var haze=AtmosphereParticles(origin,"Spray drift",ParticleLook.Mist,false,1.12f,2.25f,.42f,1.52f,0,0,.12f,new Color(.78f,.89f,.93f,.44f));
+            for(int i=0;i<120;i++){
+                float angle=i*2.39996f;
+                var radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                float r=Random.value;
+                var start=origin+radial*r*.57f*size;
+                float rise=(12.6f-7*r)*Random.Range(.8f,1.07f)*Mathf.Sqrt(size);
+                jet.Emit(new ParticleSystem.EmitParams{position=start,velocity=Vector3.up*rise+radial*(.4f+3*r)*size,startLifetime=2*rise/9.81f},1);
+                if(i<90)foam.Emit(new ParticleSystem.EmitParams{position=start,velocity=(radial*r*2.5f+Vector3.up*rise*.68f)*size},1);
+                if(i<42)haze.Emit(new ParticleSystem.EmitParams{position=start,velocity=(radial*r*2.3f+Vector3.up*rise*.32f)*size+ValleyFlight.Wind*.12f},1);
+            }
+        }
+
+        internal string ShotSurface(RaycastHit hit,ValleyFixture fixture){
+            if(fixture)return fixture.ImpactMaterial;
+            if(hit.collider.GetComponentInParent<ValleyVehicleDamage>())return "metal";
+            var bank=hit.collider.GetComponent<ValleySurface>()?.bank;
+            if(bank=="terrain")bank=GroundBank(hit.point);
+            return bank switch{
+                "outdoorWood" or "indoorWood"=>"wood",
+                "sand" or "riverSand"=>"sand",
+                "dirtLeaf" or "grass" or "dirt" or "mud"=>"soil",
+                "metal" or "steel"=>"metal",
+                _=>"rock"
+            };
+        }
+
+        Mesh gritMesh;
+        Mesh Grit(){
+            if(gritMesh)return gritMesh;
+            // Split the faces so each facet keeps its own normal and tint in flight.
+            var corners=new Vector3[]{new(.04f,.31f,-.07f),new(-.11f,-.21f,.06f),
+                new(-.5f,.02f,-.13f),new(-.08f,.04f,.41f),new(.47f,-.06f,.23f),
+                new(.35f,.07f,-.25f),new(-.19f,-.04f,-.33f)};
+            var v=new Vector3[30];var c=new Color[30];var indices=new int[30];
+            for(int j=0;j<10;j++){
+                int a=j%5+2,b=(j+1)%5+2;
+                v[j*3]=corners[j/5];v[j*3+1]=corners[j<5?a:b];v[j*3+2]=corners[j<5?b:a];
+                float tintValue=(j<5?.78f:.48f)+.044f*(j%5);
+                for(int k=3*j;k<3*j+3;k++){indices[k]=k;c[k]=new Color(tintValue,tintValue,tintValue,1);}
+            }
+            gritMesh=new Mesh{name="Fractured grit",vertices=v,colors=c,triangles=indices};
+            gritMesh.RecalculateNormals();gritMesh.RecalculateBounds();
+            return gritMesh;
+        }
+
         internal void Contact(Vector3 at,Vector3 normal,Vector3 direction,string surface,float energy,bool small=false)
         {
             if(energy<.10f || (audio.listener.position-at).sqrMagnitude>52*52) return;
+            if(player.world.Map.RiverAbove(at))return;
             var bank=surface switch
             {
-                "wood"=>"wood-splinter","metal"=>"metal-ricochet","sand"=>"sand-contact",
+                "wood"=>"wood-splinter","metal"=>"metal-ricochet","sand" or "soil"=>"sand-contact",
                 "paper"=>"paper-contact","cloth"=>"cloth-contact","vinyl"=>"vinyl-contact",
                 "plastic"=>"plastic-contact",_=>"rock-contact"
             };
             Cue(bank,at,Mathf.Min(.98f,energy*(small ? .43f : .74f)));
             if(energy<.28f || surface is "paper" or "cloth" or "vinyl") return;
-            bool spark=surface is "metal" or "rock";
-            var colour=spark ? new Color(1,.68f,.27f) : surface=="wood" ?
-                new Color(.64f,.43f,.27f) : new Color(.58f,.49f,.37f);
-            var dust=Particles(at+normal*.023f,spark ? "Impact sparks" : "Impact chips",
-                spark ? tint : particles,false,.11f,spark ? .40f : .63f,spark ? .013f : .030f,.051f,.4f,3.5f,.72f,colour);
+            bool spark=surface=="metal",stone=surface=="rock",soft=surface is "sand" or "soil";
+            bool near=(player.transform.position-at).sqrMagnitude<144;
+            var colour=surface switch {
+                "metal"=>new Color(1,.74f,.36f),"rock"=>new Color(.48f,.46f,.45f),
+                "wood"=>new Color(.64f,.43f,.27f),"soil"=>new Color(.31f,.215f,.135f),
+                _=>new Color(.78f,.65f,.43f)};
+            var dust=Particles(at+normal*.023f,spark?"Metal skips":"Impact "+surface,
+                spark||stone||soft?tint:particles,false,.10f,spark?.29f:.61f,spark?.007f:.012f,stone?.081f:spark?.019f:surface=="sand"?.032f:.052f,0,0,spark?.58f:1,colour);
+            if(soft||stone){
+                var chip=dust.GetComponent<ParticleSystemRenderer>();
+                chip.renderMode=ParticleSystemRenderMode.Mesh;chip.mesh=Grit();
+                var main=dust.main;main.startRotation3D=true;
+                main.startRotationX=main.startRotationY=main.startRotationZ=new ParticleSystem.MinMaxCurve(0,6.28f);
+                var spin=dust.rotationOverLifetime;spin.enabled=true;spin.separateAxes=true;
+                spin.x=new ParticleSystem.MinMaxCurve(-16,16);
+                spin.y=new ParticleSystem.MinMaxCurve(-23,23);
+                spin.z=new ParticleSystem.MinMaxCurve(-12,12);
+            }
+            if(spark){
+                var streak=dust.GetComponent<ParticleSystemRenderer>();
+                streak.renderMode=ParticleSystemRenderMode.Stretch;streak.velocityScale=.028f;streak.lengthScale=1.7f;
+            }
             var tangent=Vector3.ProjectOnPlane(direction,normal).normalized;
-            int count=Mathf.Clamp(Mathf.RoundToInt(7+energy*15),7,30);
-            for(int i=0;i<count;i++)
-            {
-                var fan=normal*.74f+tangent*.42f+Random.insideUnitSphere*.63f;
+            int count=Mathf.Clamp(Mathf.RoundToInt(7+energy*15),7,near?31:10);
+            for(int i=0;i<count;i++){
+                var fan=normal*(spark?.42f:.84f)+tangent*(spark?1.1f:.48f)+Random.insideUnitSphere*(spark?.39f:.77f);
                 dust.Emit(new ParticleSystem.EmitParams {position=at+normal*.023f,
-                    velocity=fan.normalized*Random.Range(.83f,3.9f)*Mathf.Min(1.28f,energy)},1);
+                    startColor=Color.Lerp(colour,Color.white,Random.value*(spark?.75f:.22f)),
+                    velocity=fan.normalized*Random.Range(1.4f,spark?9.4f:4.25f)*Mathf.Clamp(energy,.6f,1.28f)},1);
+            }
+            if(near&&(soft||stone)){
+                colour.a=soft?.35f:.23f;
+                var haze=AtmosphereParticles(at,"Surface dust",ParticleLook.Mist,false,.28f,soft?.91f:.57f,
+                    .12f,soft?.55f:.34f,0,0,.042f,colour);
+                for(int i=0;i<(soft?12:6);i++)haze.Emit(new ParticleSystem.EmitParams{
+                    position=at+normal*.048f+Random.insideUnitSphere*.072f,velocity=normal*Random.Range(.49f,1.71f)+tangent*.91f+Random.insideUnitSphere*.94f},1);
             }
         }
 

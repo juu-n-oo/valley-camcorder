@@ -196,6 +196,7 @@ namespace ValleyCamcorder
             if(player.Underwater || player.Paused)
                 Fill(frame,player.Paused ? new Color(tapeBlue.r*brightness,tapeBlue.g*brightness,tapeBlue.b*brightness,1) : new Color(.13f,.38f,.26f,.18f));
             if(!player.Paused&&!player.Rewinding){ShowHits(frame);ArmorOverlay(frame);}
+            if(!player.Rewinding&&!player.Paused&&player.PassTint>0)Fill(frame,new Color(.012f,.017f,.024f,player.PassTint));
             if(player.DamageTint>0 && !player.Rewinding && !player.Paused)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
             if(player.Paused)Tracking(frame);

@@ -83,6 +83,68 @@ namespace ValleyCamcorder
             }
         }
 
+        ParticleSystem wake,shock;
+        ParticleSystem Foam(ref ParticleSystem pool,Vector3 at,string label,int budget){
+            if(pool)return pool;
+            pool=effects.AtmosphereParticles(at,label,ValleyMapInteractions.ParticleLook.Mist,true,
+                .32f,.91f,.02f,.08f,0,0,0,Color.white);
+            var main=pool.main;main.maxParticles=budget;
+            main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;
+            var col=pool.colorOverLifetime;
+            var fade=new Gradient();
+            fade.SetKeys(new[]{new GradientColorKey(new Color(1.6f,1.8f,1.9f),0),new GradientColorKey(new Color(.74f,.91f,1),1)},
+                new[]{new GradientAlphaKey(.97f,0),new GradientAlphaKey(.62f,.36f),new GradientAlphaKey(0,1)});
+            col.color=fade;
+            return pool;
+        }
+        internal void Wake(Vector3 start,Vector3 end,bool rocket){
+            if(!observer||(observer.transform.position-start).sqrMagnitude>36*36)return;
+            float length=Vector3.Distance(start,end);
+            if(length<.001f||(!map.RiverAbove(start)&&!map.RiverAbove(end)))return;
+            var pool=Foam(ref wake,start,"Submerged projectile foam",2400);
+            int n=Mathf.Clamp(Mathf.CeilToInt(length/(rocket?.045f:.017f)),1,480);
+            for(int i=0;i<n;i++){
+                var p=Vector3.Lerp(start,end,(i+.5f)/n);
+                if(!map.RiverAbove(p))continue;
+                float width=rocket?.225f:.061f;
+                for(int k=0;k<(rocket?3:2);k++){
+                    var drift=Random.insideUnitSphere;
+                    var offset=drift*width*(k==0?.06f:.44f);
+                    float life=Random.Range(.38f,.81f)*(rocket?1.45f:1);
+                    var velocity=k==0?Vector3.up*.065f:drift*width*.8f+Vector3.up*Random.Range(.043f,.21f);
+                    if(velocity.y>0)life=Mathf.Min(life,(map.WaterLevel(p)-p.y-offset.y)/velocity.y);
+                    if(life<.025f)continue;
+                    pool.Emit(new ParticleSystem.EmitParams{position=p+offset,velocity=velocity,
+                        startSize=width*(k==0?1.4f:Random.Range(.23f,.82f)),startLifetime=life},1);
+                }
+            }
+        }
+        internal void Shock(Vector3 p,float radius){
+            if(!observer||(observer.transform.position-p).sqrMagnitude>42*42)return;
+            var pool=Foam(ref shock,p,"Submerged pressure front",2300);
+            float speed=Mathf.Clamp(radius*1.7f,6,13);
+            float depth=map.WaterLevel(p)-p.y;
+            var axis=(observer.transform.position-p).normalized;
+            var right=Vector3.Cross(axis,Mathf.Abs(axis.y)<.98f?Vector3.up:Vector3.forward).normalized;
+            var up=Vector3.Cross(right,axis);
+            // A translucent shell with a dense grazing edge; clip travel at the free surface.
+            for(int i=0;i<920;i++){
+                float a=2.399963f*i;
+                float y=i<640?1-(i+.5f)/320f:Random.Range(-.043f,.043f);
+                var dir=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*Mathf.Sqrt(1-y*y)+Vector3.up*y;
+                if(i>=640)dir=(right*Mathf.Cos(a)+up*Mathf.Sin(a)+axis*y).normalized;
+                var v=dir*(speed*Random.Range(.97f,1.03f));
+                float life=Random.Range(.39f,.68f);
+                if(v.y>0)life=Mathf.Min(life,depth/v.y);
+                if(life>.02f)pool.Emit(new ParticleSystem.EmitParams{position=p,velocity=v,startLifetime=life,
+                    startColor=new Color(.84f,.96f,1,i<640?.13f:.38f),
+                    startSize=Random.Range(.12f,.27f)},1);
+            }
+            for(int i=0;i<72;i++)pool.Emit(new ParticleSystem.EmitParams{position=p,
+                velocity=Random.insideUnitSphere*1.8f+Vector3.up*.28f,startLifetime=Mathf.Clamp(depth*.4f,.06f,.94f),
+                startColor=new Color(.8f,.94f,1,.18f),startSize=Random.Range(.075f,.28f)},1);
+        }
+
         void OnDestroy()
         {
             Shader.SetGlobalInt(RippleCount,0);

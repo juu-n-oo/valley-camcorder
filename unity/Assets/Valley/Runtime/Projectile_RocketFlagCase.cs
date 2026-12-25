@@ -45,6 +45,7 @@ namespace ValleyCamcorder
                 Advance(span,powered);
             }
         }
+        bool passed;
         void Advance(float dt,bool powered){
             var step=ValleyFlight.Step(ref velocity,dt,.0031f,ValleyFlight.Wind,thrust:powered?5:0);
             var tip=transform.forward*(.575f*transform.lossyScale.z);
@@ -58,6 +59,12 @@ namespace ValleyCamcorder
                 if(Shooter?contact.collider.transform.IsChildOf(Shooter.transform):contact.collider.transform.IsChildOf(owner.transform))continue;
                 if(!hit.collider||contact.distance<hit.distance)hit=contact;
             }
+            var from=transform.position+tip;
+            var to=hit.collider?from+step.normalized*hit.distance:from+step;
+            owner.Water.Wake(from,to,true);
+            if(owner.Water.Crossing(from,to,out var splash,out _))owner.Water.Splash(splash,step,1.5f,"impact");
+            if(!playerRound&&!passed&&step.sqrMagnitude>1e-10f)
+                passed=owner.NearPass(transform.position+tip,step,hit.collider?hit.distance/step.magnitude:1,true);
             if(hit.collider)
             {
                 stuck=true;

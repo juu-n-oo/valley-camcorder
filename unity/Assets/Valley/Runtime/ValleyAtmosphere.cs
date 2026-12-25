@@ -171,6 +171,7 @@ namespace ValleyCamcorder
                 var flag=rocket.GetComponent<Projectile_RocketFlagCase>();
                 for(float t=0;rocket&&t<duration&&(!flag||!flag.Attached);t+=Time.deltaTime){
                     var p=rocket.position-rocket.forward*tail;
+                    if(player.world.Map.RiverAbove(p))break;
                     var q=Quaternion.LookRotation(-rocket.forward);
                     plume.transform.SetPositionAndRotation(p,q);
                     yield return null;
@@ -270,6 +271,7 @@ namespace ValleyCamcorder
         {
             foreach(var finish in finishes.Values)Destroy(finish);
             foreach(var mesh in damagedTiles)if(mesh)Destroy(mesh);
+            if(gritMesh)Destroy(gritMesh);
             if(jetWhite)Destroy(jetWhite);if(coneMesh)Destroy(coneMesh);if(streamSkin)Destroy(streamSkin);if(rocketSkin)Destroy(rocketSkin);
             foreach(var material in atmosphere) if(material) Destroy(material);
         }

@@ -124,13 +124,16 @@ namespace ValleyCamcorder
                 if (!banks.TryGetValue(key,out var clips)) banks[key]=clips=new List<AudioClip>();
                 clips.Add(clip);
             }
-            steps=gameObject.AddComponent<AudioSource>();
-            breath=Source("Najin breathing");
+            steps=Source("Ground contact");
+            steps.volume=.60f;
+            var tread=steps.gameObject.AddComponent<AudioLowPassFilter>();
+            tread.cutoffFrequency=5100;tread.lowpassResonanceQ=.62f;
+            breath=Source("Najin breathing");breath.volume=.54f;
             var breathRumble=breath.gameObject.AddComponent<AudioHighPassFilter>();
             breathRumble.cutoffFrequency=175;
             breathRumble.highpassResonanceQ=.72f;
             var breathHiss=breath.gameObject.AddComponent<AudioLowPassFilter>();
-            breathHiss.cutoffFrequency=7800;
+            breathHiss.cutoffFrequency=4600;
             breathHiss.lowpassResonanceQ=.75f;
 
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyFixtureAudio"))
@@ -308,12 +311,13 @@ namespace ValleyCamcorder
             if(distance>=range) return;
             AudioClip clip;
             var recording=key=="ceramic" && !worldCues.ContainsKey(key) ? "small" : key;
-            if(key=="wreck")clip=ActionClip("Wreck")??NextBlast();
+            if(key=="flyby"&&effects.TryGetValue("BulletPass",out var pass))clip=pass;
+            else if(key=="wreck")clip=ActionClip("Wreck")??NextBlast();
             else if(worldCues.TryGetValue(recording,out var choices)) clip=blast?NextBlast():choices[UnityEngine.Random.Range(0,choices.Count)];
             else if(blast && effects.TryGetValue("blast-body",out var body)) clip=body;
             else if(!effects.TryGetValue(key,out clip)) return;
             LastWorldCue=key;
-            if(gun||key=="flyby"){
+            if(gun||key=="flyby"||key=="RocketPass"){
                 var pool=gun?gunVoices:passVoices;
                 AudioSource voice=null;
                 foreach(var candidate in pool)

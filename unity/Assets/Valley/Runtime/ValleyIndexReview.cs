@@ -839,6 +839,126 @@ namespace ValleyCamcorder
             player.rideControls=default;
             yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"ChaseHouse",null);
             car.ReviewDrive=true;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--boarding-review")>=0){
+                player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+                var at=car.transform.position;var direction=car.transform.forward;
+                bool waterOnly=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--foam-review")>=0;
+                for(int model=0;model<(waterOnly?1:14);model++){
+                    var kit=new HouseKit();
+                    if(model<10)kit.Preset(5-model/2,model%2==0);else kit.ScoutSet(HouseKit.Scouts[model-10]);
+                    string id=model<10?"H"+kit.hull+(kit.tracks?"T":"W"):"S"+kit.scout;
+                    car.Release();car.gameObject.SetActive(false);Destroy(car.gameObject);
+                    car=ValleyHouseArmor.Spawn(player,at,direction,kit);car.ReviewDrive=true;
+                    var s=car.localSeat;
+                    car.Outside=car.Entry;
+                    if(s!=null)s.outside=car.Threshold(s);
+                    player.transform.position=s==null?car.Entry:s.outside;
+                    car.ReviewBoard=true;
+                    if(model==0){
+                        car.slot=1;ok&=car.Capacity==108;
+                        foreach(var fx in new[]{"RocketPass","BulletPass","JetRoar","ArmorPing"}){
+                            var clip=Resources.Load<AudioClip>("ValleyEffects/"+fx);
+                            ok&=clip&&clip.length>.1f;
+                            Debug.Log($"CUE {fx} seconds={(clip?clip.length:0)}");
+                        }
+                        var point=car.transform.TransformPoint(-1,1,0);
+                        car.HullHit(10,false,null,false,point,Vector3.left,Vector3.right,true);
+                        float direct=100-car.Hull;
+                        car.HullHit(10,false,null,false,point,Vector3.left,new Vector3(.18f,0,1),true);
+                        float glance=100-car.Hull-direct;
+                        Debug.Log($"ARMOUR direct={direct} glance={glance} capacity={car.Capacity}");
+                        ok&=glance>0&&glance<direct*.25f;
+                        car.Hull=100;car.slot=0;
+                        int hits=0;
+                        while(car.Hull>25&&hits<6){car.HullHit(55,false,null);hits++;}
+                        Debug.Log($"ARMOUR disabled after {hits} hits hull={car.Hull}");
+                        ok&=hits==4;car.Hull=100;
+                    }
+                    for(int pass=0;pass<2;pass++){
+                        if(pass==1){if(s==null)car.Leaving=true;else s.exit=true;}
+                        for(int n=1;n<=40;n++){
+                            if(s==null)car.Drive(1/(40*.61f),0,0,false,false,false,false,false);
+                            else car.MoveSeat(s,1/(40*.613f));
+                            yield return null;
+                            if(n==9||n==18||n==26||n==36){
+                                yield return new WaitForEndOfFrame();
+                                SaveIndexFrame(folder,id+(pass==0?"In":"Out")+n,null);
+                                if(model<2&&pass==0&&n==18){
+                                    car.ReviewLiner=true;yield return null;yield return new WaitForEndOfFrame();
+                                    SaveIndexFrame(folder,id+"Door",null);car.ReviewLiner=false;
+                                }
+                            }
+                        }
+                        if(player.Car){
+                            if(s==null)car.Drive(.005f,0,0,false,false,false,false,false);
+                            else car.MoveSeat(s,.005f);
+                        }
+                        bool settled=pass==0?(s==null?car.Ready:s.Settled):!player.Car;
+                        Debug.Log($"BOARD {id} pass={pass} complete={settled}");ok&=settled;
+                    }
+                }
+                car.gameObject.SetActive(false);
+                avatar.ThirdPerson=false;
+                yield return null;
+                var ear=player.GetComponent<ValleyNajin>().Joints[2].position;
+                bool bullet=player.NearPass(ear+Vector3.up*.44f-Vector3.right,Vector3.right*2,1,false);
+                bool stopped=player.NearPass(ear+Vector3.up*.44f-Vector3.right,Vector3.right*2,.25f,false);
+                bool fly=player.NearPass(ear+Vector3.up*.66f-Vector3.right,Vector3.right*2,1,true);
+                Debug.Log($"PASS bullet={bullet} stopped={stopped} rocket={fly}");ok&=bullet&&!stopped&&fly;
+                if(Physics.Raycast(player.transform.position+Vector3.up*.55f,Vector3.down,out var floorHit,2)){
+                    var materials=new[]{"rock","soil","sand","metal"};
+                    for(int m=0;m<4;m++){
+                        var centre=floorHit.point+Vector3.forward*2.1f;
+                        var cameraPos=centre+new Vector3(0,.69f,-1.75f);
+                        Time.captureDeltaTime=.023f;
+                        for(int frame=0;frame<7;frame++){
+                            yield return null;
+                            player.view.transform.SetPositionAndRotation(cameraPos,Quaternion.LookRotation(centre+Vector3.up*.24f-cameraPos));
+                            if(frame==2)player.Facilities.Contact(centre,Vector3.up,new Vector3(.56f,-.7f,.24f),materials[m],1.22f);
+                            yield return new WaitForEndOfFrame();
+                        }
+                        SaveIndexFrame(folder,"Impact"+materials[m],null);
+                        Time.captureDeltaTime=0;
+                        yield return new WaitForSeconds(1);
+                    }
+                }
+                var map=player.world.Map;
+                float depth=0;
+                Vector3 pool=default;
+                foreach(var row in map.river){
+                    var q=new Vector3((row.left+row.right)*.5f,0,-row.z);q.y=map.WaterLevel(q);
+                    if(!map.RiverAbove(q-Vector3.up*.16f)||!Physics.Raycast(q+Vector3.up*.1f,Vector3.down,out var bed,9,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    if(q.y-bed.point.y>depth){depth=q.y-bed.point.y;pool=q;}
+                }
+                var focus=pool-Vector3.up*Mathf.Min(1.49f,depth*.5f);
+                var camera=player.view.transform;
+                Debug.Log($"WATER station={pool} depth={depth}");
+                player.Warp(pool+Vector3.right*10,0);
+                for(int mode=0;mode<4;mode++){
+                    Time.captureDeltaTime=mode==2?.064f:mode==1?.045f:.024f;
+                    var eye=mode==2?pool+new Vector3(0,2,-9):focus-Vector3.forward*(mode==1?4.18f:3.5f);
+                    for(int frame=0;frame<6;frame++){
+                        yield return null;
+                        camera.SetPositionAndRotation(eye,Quaternion.LookRotation((mode==2?pool+Vector3.up*2:focus)-eye));
+                        if(frame==0&&mode==3){
+                            player.Equipment.SpawnMarble(0,pool+new Vector3(-1.68f,.34f,0),new Vector3(64,-41,0),.003f,1,false);
+                        }
+                        if(frame==1&&mode<3){
+                            if(mode==0){
+                                for(int j=0;j<2;j++){
+                                    var o=focus+Vector3.up*(.44f-j*.89f);
+                                    player.Water.Wake(o-Vector3.right*2.7f,o+Vector3.right*2.7f,j==1);
+                                }
+                            }else player.Facilities.FlagCaseBlast(focus,5.6f,55,9);
+                        }
+                        yield return new WaitForEndOfFrame();
+                    }
+                    SaveIndexFrame(folder,new[]{"Wake","Shock","Fountain","MarbleEntry"}[mode],null);
+                    Time.captureDeltaTime=0;
+                    yield return new WaitForSeconds(1.6f);
+                }
+                Debug.Log($"BOARD complete={ok}");Application.Quit(ok?0:1);yield break;
+            }
             for(int i=1;i<=5;i++){
                 var p=car.transform.position;var dir=car.transform.forward;
                 var kit=new HouseKit();kit.Preset(i,i%2==0);kit.main=i%3;

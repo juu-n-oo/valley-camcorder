@@ -123,10 +123,17 @@ namespace ValleyCamcorder
             if(motion==Motion.Sink)
             {
                 age+=dt;
-                var drift=new Vector3(velocity.x,-(.22f+age*.21f),velocity.z);
-                velocity*=Mathf.Exp(-dt*6.5f);
-                var path=drift*dt;
-                if(CastPath(path,out var bed,.008f))
+                // A metal ball retains its entry angle as the water arrests it.
+                // Integrate the decaying entry velocity separately from settling.
+                float dragRate=IsMarble?5.35f:6.5f;
+                float damping=Mathf.Exp(-dt*dragRate);
+                var path=IsMarble?velocity*((1-damping)/dragRate):new Vector3(velocity.x,0,velocity.z)*dt;
+                path.y-=(.22f+age*.21f)*dt;
+                velocity*=damping;
+                bool grounded=CastPath(path,out var bed,.008f);
+                if(IsMarble&&age<.9f&&path.sqrMagnitude>1e-6f)
+                    player.Water.Wake(at,at+path.normalized*(grounded?Mathf.Min(path.magnitude,bed.distance):path.magnitude),false);
+                if(grounded)
                 {
                     Rest(bed.point,bed.normal,bed.collider);
                     player.Water.Bubbles(bed.point+Vector3.up*.048f,4);
@@ -183,6 +190,7 @@ namespace ValleyCamcorder
             var intoWater=player.Water.Crossing(at,at+delta,out var wet,out var fraction);
             var limit=contact ? hit.distance/span : 1;
             if(intoWater && fraction<limit) limit=fraction;
+            if(below)player.Water.Wake(at,at+delta*limit,false);
             distance+=span*limit;
             if(incoming && !whistled && speed>10 && span>.003f) Flyby(delta,limit);
             velocity=Vector3.Lerp(velocity,nextVelocity,limit);
@@ -194,7 +202,7 @@ namespace ValleyCamcorder
                 age=0;
                 wake.Clear();
                 wake.emitting=false;
-                velocity*=.105f;
+                velocity*=IsMarble?.32f:.105f;
                 return;
             }
             if(contact&&hit.collider.GetComponentInParent<ValleyFixture>() is ValleyFixture guard&&guard.GuardHit(hit.collider)){
@@ -226,7 +234,7 @@ namespace ValleyCamcorder
             var target=hit.collider.GetComponentInParent<ValleyTarget>();
             bool through=false;
             float retention=.65f;
-            var surface=SurfaceOf(hit,fixture);
+            var surface=player.Facilities.ShotSurface(hit,fixture);
             var armor=hit.collider.GetComponentInParent<ValleyHouseArmor>();
             if(armor&&armor!=player.Car&&!MatchOwner&&!incoming)player.ArmorContact(armor,1);
             if(armor){
@@ -287,7 +295,7 @@ namespace ValleyCamcorder
                         fixture.kind is "tube" or "carTire" ? .24f : .42f;
                 }
             }
-            else if(surface=="sand" || speed<2.15f && hit.normal.y>.56f)
+            else if(surface is "sand" or "soil" || speed<2.15f && hit.normal.y>.56f)
             {
                 player.Facilities.Contact(hit.point,hit.normal,aim,surface,energy);
                 Rest(hit.point,hit.normal,hit.collider);
@@ -318,34 +326,9 @@ namespace ValleyCamcorder
             spin=new Vector3(Random.Range(-470,470),Random.Range(-390,390),Random.Range(-530,530));
         }
 
-        string SurfaceOf(RaycastHit hit,ValleyFixture fixture)
-        {
-            if(fixture) return fixture.ImpactMaterial;
-            var bank=hit.collider.GetComponent<ValleySurface>()?.bank;
-            return bank switch
-            {
-                "outdoorWood" or "indoorWood"=>"wood",
-                "terrain"=>player.Facilities.GroundBank(hit.point) switch
-                {
-                    "outdoorStone" or "indoorStone" or "asphalt"=>"rock",
-                    "outdoorWood"=>"wood",
-                    _=>"sand"
-                },
-                _=>"rock"
-            };
-        }
-
         void Flyby(Vector3 delta,float limit)
         {
-            var view=player.view.transform.position;
-            var along=Vector3.Dot(view-at,delta)/delta.sqrMagnitude;
-            if(along<0 || along>=limit) return;
-            var hearing=at+delta*along;
-            var offset=hearing-view;
-            var span=offset.magnitude;
-            if(span<.11f || span>2.2f || Physics.Raycast(view,offset,span,Mask,QueryTriggerInteraction.Ignore)) return;
-            whistled=true;
-            player.sound.WorldCue("flyby",hearing,Mathf.Lerp(1.28f,.55f,span/2.2f));
+            whistled=player.NearPass(at,delta,limit,false);
         }
 
         void Rest(Vector3 point,Vector3 normal,Collider surface)

@@ -45,6 +45,37 @@ namespace ValleyCamcorder
         public string Location { get; private set; }="SANDBAR";
         public float DoorProgress => gesture==Gesture.Use && task && task.kind=="door" && !releaseUse
             ? Mathf.Clamp01(moment/.48f) : 0;
+        ValleyNajin earRig;
+        float passStart=-10,passGain,nextBulletPass,nextRocketPass;
+        internal float PassTint {
+            get {
+                float t=Time.time-passStart;
+                return passGain*Mathf.SmoothStep(0,1,t/.035f)*(1-Mathf.SmoothStep(0,1,(t-.035f)/.32f));
+            }
+        }
+        internal bool NearPass(Vector3 start,Vector3 delta,float limit,bool rocket){
+            if(!view||!sound||Health<=0||delta.sqrMagnitude<1e-10f||limit<=0)return false;
+            // Test the actual segment, clipped at the first obstruction, once per projectile.
+            if(!earRig)earRig=GetComponent<ValleyNajin>();
+            var eye=earRig&&earRig.Joints!=null&&earRig.Joints.Length>2&&earRig.Joints[2]?
+                earRig.Joints[2].position:view.transform.position;
+            var u=Vector3.Dot(eye-start,delta)/delta.sqrMagnitude;
+            if(u<0||u>=limit)return false;
+            var at=start+delta*u;
+            var offset=at-eye;
+            float range=rocket?3.45f:2.2f,d=offset.magnitude;
+            if(d<.14f||d>range)return false;
+            if(Physics.Raycast(eye,offset.normalized,out var wall,d,interactionMask,QueryTriggerInteraction.Ignore)
+                &&!wall.transform.IsChildOf(transform))return false;
+            if(Time.time<(rocket?nextRocketPass:nextBulletPass))return true;
+            if(rocket)nextRocketPass=Time.time+.32f;else nextBulletPass=Time.time+.115f;
+            float gain=1-Mathf.SmoothStep(0,1,d/range);
+            sound.WorldCue(rocket?"RocketPass":"flyby",view.transform.position+offset.normalized*Mathf.Min(d,1.6f),Mathf.Lerp(.19f,.89f,gain));
+            if(Time.time-passStart>.13f){
+                passStart=Time.time;passGain=(rocket?.19f:.14f)*gain;
+            }
+            return true;
+        }
         public float DamageTint => Mathf.SmoothStep(0,1,Mathf.Clamp01((flashUntil-life)/.47f));
         public bool Rewinding => rewindTime>0;
         public float Air { get; private set; }=20;
