@@ -75,7 +75,7 @@ namespace ValleyCamcorder
             fieldSpring.localScale=new Vector3(.81f,(head-foot).magnitude/.098f,.81f);
             lastCount=count;
         }
-        float supportReach,boltReach,handLoad;
+        float supportReach,boltReach,handLoad,coverOpen;
         Vector3 loadPoint=>mag.TransformPoint(-.021f,field==19?.061f:field==25?-.108f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
         Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
         Vector3 handleAnchor;
@@ -85,7 +85,7 @@ namespace ValleyCamcorder
         string FieldPaint(string key)=>key switch{
             "Optic" or "Ocular"=>"Grip",
             "Reticle"=>"Bore",
-            "Stock" or "Pump" when field is 18 or 19 or 23=>"Walnut",
+            "Stock" or "Pump" when field is 18 or 19 or 24=>"Walnut",
             "Stock" or "Pump" or "Frame" when field is 25 or 26=>"Olive",
             "Handle" when field==25=>"Khaki",
             "Mag" when field==25=>"OliveMetal",
@@ -129,6 +129,13 @@ namespace ValleyCamcorder
             if(count==0&&!Manual&&t<.62f&&field is not (21 or 23 or 24))pull=Mathf.Max(pull,Ease(cycle,0,.25f));
             if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
             slide.localPosition=Vector3.back*pull*(Manual?.095f:.059f);
+            if(portCover){
+                // The stamped cover stays down after the first visible action.
+                if(pull>.001f||coverOpen>0)coverOpen=Mathf.MoveTowards(coverOpen,1,dt*12);
+                var pin=new Vector3(.027f,.044f,.068f);
+                portCover.localRotation=Quaternion.Euler(0,0,-163*Mathf.SmoothStep(0,1,coverOpen));
+                portCover.localPosition=pin-portCover.localRotation*pin;
+            }
             var pivot=new Vector3(0,.069f,.014f);
             // Rotate the MP5 grip up into its resting notch only after the
             // rearward stroke. Release the rotation before the return travel.
@@ -137,6 +144,8 @@ namespace ValleyCamcorder
                 lift=Window(t,.14f,.185f,.812f,.86f);
             }
             handle.localRotation=Quaternion.Euler(0,0,field==21?-48*lift:lift*61);
+            // The visible knob follows the carrier on the AK family. The
+            // non-reciprocating handles stay with the hand on a reload.
             handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
             handleAnchor=Manual?new Vector3(.064f,.033f,-.011f):
                 new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==25?.176f:field==21?.21f:field is 20 or 22?-.048f:.09f);
@@ -178,7 +187,7 @@ namespace ValleyCamcorder
             kick=Mathf.Max(0,kick-dt*(Manual?DragAt(cycle):1));
         }
         ValleyHandContact FieldGrip(bool support,float side){
-            float z=field==25?.22f:Mathf.Min(.245f,Spec.fore-.047f);
+            float z=field==25?.22f:Mathf.Min(.245f,Spec.fore-.071f);
             var p=support?root.TransformPoint(side*.023f,field==25?-.023f:.022f,z):
                 root.TransformPoint(side*.024f,-.009f,-.034f);
             if(support)p=Vector3.Lerp(p,loadPoint,handLoad);
@@ -196,6 +205,20 @@ namespace ValleyCamcorder
                 var d=thumb?new Vector3(-side*.045f,.025f,.007f):
                     support&&field!=25?new Vector3(-side*(.038f-.004f*i),.010f,.024f-.014f*i):
                     new Vector3(-side*.022f,.024f-.014f*i,.033f);
+                // Stagger ring and little fingers along the tapered grip, leaving
+                // enough space for the last knuckle in the scaled third-person pose.
+                if(!support&&field!=25){
+                    if(i==2)d+=new Vector3(side*.003f,-.0035f,0);
+                    if(i==3)d+=new Vector3(side*.002f,-.007f,.001f);
+                }
+                // The supporting thumb stays on the palm side of the fore-end.
+                // A mirrored firing grip put it through the opposite wall.
+                if(support&&field!=25){
+                    float under=field switch{21=>-.008f,26=>-.007f,29=>-.006f,_=>-.005f};
+                    d=thumb?new Vector3(side*(field==29?.015f:.011f),.024f,.031f):
+                        new Vector3(-side*(.044f-.003f*i),under,.024f-.014f*i);
+                    if(field==29&&!thumb)d=new Vector3(-side*(.038f-.004f*i),.010f,.024f-.014f*i);
+                }
                 var pad=grip+root.rotation*d;
                 if(!support&&i==0){
                     var fingertip=trigger.TransformPoint(side*.002f,.014f,field==25?.042f:.029f);

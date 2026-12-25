@@ -15,6 +15,8 @@ namespace ValleyCamcorder
         readonly MeshRenderer shoulderLoop;
         internal bool ShoulderEnd(out Vector3 end){
             end=default;
+            // AUG has an integral shell, not the separate Stock renderer.
+            if(field==25&&!npc){end=root.TransformPoint(0,-.007f,-.308f);return true;}
             if(!shoulderLoop)return false;
             var b=shoulderLoop.localBounds;
             end=shoulderLoop.transform.TransformPoint(b.center.x,b.center.y,b.min.z);
@@ -32,7 +34,7 @@ namespace ValleyCamcorder
                 return;
             }
             var pivot=Selective?new Vector3(0,.044f,-.012f):Uzi?new Vector3(-.023f,.027f,.006f):Pdw?new Vector3(-.023f,.046f,.087f):new Vector3(0,.061f,-.037f);
-            selector.localRotation=Quaternion.Euler((Selective?53:64)*u,0,0);
+            selector.localRotation=Quaternion.Euler(field is 23 or 24?Mathf.Lerp(-4,4,u):(Selective?53:64)*u,0,0);
             selector.localPosition=pivot-selector.localRotation*pivot;
         }
         internal void SwitchMode(){
@@ -46,7 +48,7 @@ namespace ValleyCamcorder
         float Pitch=>Uzi?.005f:Pdw?.006f:M9?.0056f:Glock?.0062f:.0032f;
         float SpringBase=>Uzi?-.089f:Pdw?-.146f:Glock?-.113f:-.049f;
         internal readonly Transform root,mag;
-        readonly Transform slide,spring,follower,trigger,hammer,barrelGroup;
+        readonly Transform slide,spring,follower,trigger,hammer,barrelGroup,portCover;
         readonly Transform[] rounds;
         readonly ValleyPlayer owner;
         readonly AudioSource sound;
@@ -182,6 +184,7 @@ namespace ValleyCamcorder
                     viewpoint=owner.GetComponent<ValleyYunmi>();
                 }
                 if(key=="Optic")scopeBody=t.GetComponent<MeshRenderer>();
+                if(key=="Cover")portCover=t;
                 if(key=="Handle")handle=t;
                 if(key=="Selector")selector=t;
                 if(key=="Trigger")trigger=t;
@@ -231,7 +234,7 @@ namespace ValleyCamcorder
             if(M30)BuildDrill();
             Reset();
         }
-        internal void Reset(){kit?.Clear();ammo=Capacity;reserve=kit!=null?0:Capacity*3;if(M30){Live=7;fired=0;pocketRifle=3;RifleMode=false;}Hide();cylinder?.Reset();}
+        internal void Reset(){coverOpen=0;kit?.Clear();ammo=Capacity;reserve=kit!=null?0:Capacity*3;if(M30){Live=7;fired=0;pocketRifle=3;RifleMode=false;}Hide();cylinder?.Reset();}
         internal float Press=>M1897?1-Ease(CycleTime-kick,.14f,.36f):Mathf.Clamp01(kick*12);
         internal void Hide(){
             kit?.Hide();draw=aim=reload=kick=lastPhase=0;drawn=aimRequested=false;
@@ -580,7 +583,7 @@ namespace ValleyCamcorder
                 pads[i]=root.TransformPoint(support?-side*.011f:side*.004f,y,front+(support?.011f:0));
             }
             if(!support)pads[0]=trigger.TransformPoint(side*.006f,Uzi?.010f:.014f,Glock?.044f:.041f);
-            pads[4]=root.TransformPoint(support?side*.028f:-side*.021f,support?.009f:.017f,support?.024f:M9?-.0127f:-.005f);
+            pads[4]=root.TransformPoint(support?side*.028f:-side*.021f,support?.009f:.017f,support?.024f:M9?-.0127f:Glock||Pdw?-.005f:-.0145f);
             return pads;
         }
     }

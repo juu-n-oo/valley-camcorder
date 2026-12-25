@@ -39,8 +39,13 @@ line('M9','ASSY 9346442-65490   PM',15.09,55,65,69,3.5)
 line('UZI','SMG UZI',-21.09,69,-84,27,4.5)
 line('UZI','9mm',-21.09,52,-84,12,3.1)
 line('UZI','IMI-ISRAEL',-21.09,38,-84,29,3.5)
-for i,(label,width) in enumerate([('COLT',14),('M16A1',19),('CAL. 5.56 MM.',34)]):
-    line('M16',label,-22.09,51-6*i,108,width,3.6)
+# Colt military receiver layout. No specimen-specific serials.
+for i,(label,width) in enumerate([('PROPERTY',22),('OF U.S. GOVT',29),('M-16A1',19),('CAL 5.56 MM',28)]):
+    line('M16',label,-22.12,55-5*i,108,width,3.3)
+for i,label in enumerate(("COLT'S FIREARMS DIVISION","COLT INDUSTRIES","HARTFORD, CONN.","U.S.A.")):
+    line('M16',label,-22.12,55-4*i,48,len(label)*1.88,2.65)
+for text,y,z in [('SAFE',44,-38),('SEMI',60,-12),('AUTO',44,10)]:
+    line('M16',text,-22.12,y,z,11,3)
 # Compact labels for the reference variants listed in the validation log.
 # Side measurements are specific to these Blender shells, not the original items.
 line('Eagle','DESERT EAGLE',-18.22,52,86,55,4.3)
@@ -85,14 +90,17 @@ for sign in (-1,1):
             v.co.z=.067+r*sin(angle)
         mesh.update()
 line('Drill','9,3 x 74. R.',-5.62,78,143,43,2.4)
-line('FAL','F.A.L.',-22.15,59,65,27,5)
+line('FAL','F.A.L. cal. 7,62',-22.15,59,65,48,4.1)
+line('FAL','FABRIQUE NATIONALE D’ARMES DE GUERRE',22.15,42,77,92,2.6)
+line('FAL','HERSTAL BELGIQUE',22.15,33,82,41,2.6)
 line('Kar98','Mod.98',-22.15,60,58,28,5)
-line('MP5','HK MP5',-22.15,60,54,31,4.6)
+line('MP5','HK MP 5',-22.15,63,34,28,4.4)
+line('MP5','Kal. 9 mm x 19',-22.15,63,82,44,3.8)
 line('ACR','BUSHMASTER',-22.15,62,62,50,4.2)
 line('ACR','ACR',-22.15,54,62,16,4.5)
 for key in ('AK74U','AKM'):
-    line(key,'АВ',22.15,52,11,9,4)
-    line(key,'ОД',22.15,42,11,9,4)
+    line(key,'АВ',22.15,52,58,9,4)
+    line(key,'ОД',22.15,34,58,9,4)
 line('AUG','STEYR-MANNLICHER GES.M.B.H. AUSTRIA',30.15,42,-162,104,4)
 line('AWM','ACCURACY INTERNATIONAL ENGLAND',-22.15,57,66,97,3.8)
 line('Barrett','BARRETT',-22.15,62,64,40,4.7)
