@@ -11,6 +11,37 @@ namespace ValleyCamcorder
    internal float[] s=new float[10];
   }
   static readonly Dictionary<string,Skin> skins=new();
+  // Generated from the original mesh by tools/unity/bake_fleet_fairings.py.
+  // Apply before caching so all instances and the impact mesh share the new finish.
+  static void Fair(string id,ref Vector3[] points,ref Vector2[] uv,int[] triangles,out Vector3[] normals){
+   normals=null;
+   var data=Resources.Load<TextAsset>("Fleet/Fairings");
+   if(!data)return;
+   using var r=new BinaryReader(new MemoryStream(data.bytes));
+   int index=(id[1]-'1')*2+(id.EndsWith("T")?1:0);
+   for(int k=0;k<=index;k++){
+    int n=r.ReadInt32(),count=r.ReadInt32(),moves=r.ReadInt32(),patch=r.ReadInt32();
+    if(k!=index){r.BaseStream.Position+=16L*moves+8L*patch;continue;}
+    if(n!=points.Length||count!=triangles.Length)return;
+    for(int j=0;j<moves;j++)points[r.ReadInt32()]+=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+    // Compute normals before splitting UV corners to preserve a continuous highlight.
+    normals=new Vector3[n+patch*3];
+    for(int j=0;j<count;j+=3){
+     int a=triangles[j],b=triangles[j+1],c=triangles[j+2];
+     var normal=Vector3.Cross(points[b]-points[a],points[c]-points[a]);
+     normals[a]+=normal;normals[b]+=normal;normals[c]+=normal;
+    }
+    for(int j=0;j<n;j++)normals[j]=normals[j].normalized;
+    System.Array.Resize(ref points,n+patch*3);
+    System.Array.Resize(ref uv,n+patch*3);
+    for(int j=0;j<patch;j++){
+     int start=r.ReadInt32();var paint=uv[r.ReadInt32()];
+     for(int a=0;a<3;a++){
+      normals[n]=normals[triangles[start+a]];points[n]=points[triangles[start+a]];uv[n]=paint;triangles[start+a]=n++;
+     }
+    }
+   }
+  }
   static Skin LoadShell(string id){
    if(skins.TryGetValue(id,out var skin))return skin;
    var data=Resources.Load<TextAsset>("Fleet/"+id);
@@ -33,8 +64,23 @@ namespace ValleyCamcorder
     for(int j=0;j<count;j+=3){
      triangles[j]=stream.ReadInt32();triangles[j+2]=stream.ReadInt32();triangles[j+1]=stream.ReadInt32();
     }
+    Vector3[] normals=null;
+    if(i==0&&id[0]=='H'){
+     Fair(id,ref points,ref uv,triangles,out normals);
+     if(id[1] is '1' or '2' or '3'){
+      // Remove the donor's sealed interior volume, never the roof or outer pillars.
+      int end=0;
+      for(int j=0;j<count;j+=3){
+       var p=(points[triangles[j]]+points[triangles[j+1]]+points[triangles[j+2]])/3;
+       if(Mathf.Abs(p.x)<.706f&&p.z> -1.184f&&p.z<skin.s[4]-.075f&&p.y>.795f&&p.y<1.847f)continue;
+       for(int a=0;a<3;a++)triangles[end++]=triangles[j+a];
+      }
+      System.Array.Resize(ref triangles,end);
+     }
+    }
     var m=new Mesh{indexFormat=UnityEngine.Rendering.IndexFormat.UInt32,name=id+" shell "+i,vertices=points,uv=uv,triangles=triangles};
-    m.RecalculateNormals();m.RecalculateBounds();skin.pieces[i]=m;
+    if(normals==null)m.RecalculateNormals();else m.normals=normals;
+    m.RecalculateBounds();skin.pieces[i]=m;
    }
    Resources.UnloadAsset(data);
    return skins[id]=skin;
@@ -123,11 +169,15 @@ namespace ValleyCamcorder
     else if(i>0)parent=Scout?places[i-1].door:door;
     var t=Node(transform,key+" enamel "+i,Vector3.zero);
     if(parent!=transform&&parent)t.SetParent(parent,true);
+    // The enamel atlas contains black window blanks. Use the separate
+    // moving glass skins and frame reveals in their place.
+    if(Scout&&i>=6&&i<=10){Destroy(t.gameObject);continue;}
     RenderPart(t,fit.pieces[i],surface);
     if(i<5||i==11)panels.Add(t.GetComponent<MeshFilter>());
     if(i>=26)trim.Add(t);
    }
    Cabin();
+   Inside(key);
    Upholstery();
    if(!Scout){
     InstallPorts(10+2*(k.hull-1)+(tracks?1:0));
@@ -214,9 +264,9 @@ namespace ValleyCamcorder
    }
    float y=Scout?DashboardY:(fit?.s[5]??1f)+.008f,z=Scout?DashboardZ:(fit?.s[4]??.52f)-.131f;
    var center=new Vector3(0,y,z);
-   Box("Vinyl",center+new Vector3(0,-.103f,0),new(1.66f,.21f,.223f));
-   Box("Rubber",center,new(1.68f,.063f,.254f));
-   Box("Seam",center+new Vector3(0,-.15f,-.116f),new(1.58f,.008f,.012f));
+   Box("Vinyl",center+new Vector3(0,-.103f,0),new(1.48f,.21f,.223f));
+   Box("Rubber",center,new(1.49f,.063f,.254f));
+   Box("Seam",center+new Vector3(0,-.15f,-.116f),new(1.46f,.008f,.012f));
    for(int n=-1;n<=1;n++){
     var dial=center+new Vector3(-.409f+n*.118f,-.064f,-.132f);
     Line("Seam",dial,dial+Vector3.back*.014f,.112f);
@@ -241,14 +291,15 @@ namespace ValleyCamcorder
    }
    if(!Scout){
     Box("Rubber",new(0,1.32f,-1.19f),new(1.38f,1.02f,.036f));
-    Box("Rubber",new(0,1.825f,-.33f),new(1.38f,.025f,1.21f));
+
     Box("Vinyl",new(0,.49f,-.31f),new(1.62f,.065f,1.91f));
 
-    Line("Seam",new(.55f,.916f,.19f),new(.55f,1.22f,.19f),.19f);
-    Line("Wire",new(.55f,.927f,.19f),new(.55f,1.20f,.19f),.201f);
-    Cable("Rubber",new(.55f,1.23f,.19f),new(.46f,1.53f,.1f),new(.60f,1.07f,-.45f),new(.56f,(fit?.s[5]??1)+.218f,(fit?.s[4]??.45f)-.51f),.032f);
+    float bottle=z-.241f;
+    Line("Seam",new(.55f,.916f,bottle),new(.55f,1.22f,bottle),.19f);
+    Line("Wire",new(.55f,.927f,bottle),new(.55f,1.20f,bottle),.201f);
+    Cable("Rubber",new(.55f,1.23f,bottle),new(.46f,1.53f,bottle-.06f),new(.60f,1.07f,-.45f),new(.56f,(fit?.s[5]??1)+.218f,(fit?.s[4]??.45f)-.51f),.032f);
     for(int i=0;i<7;i++)Box("Rubber",new((i-3)*.19f,1.33f,-1.157f),new(.164f,.91f,.042f));
-    Box("Rubber",new(.736f,1.374f,-.39f),new(.03f,.86f,1.03f));
+
    }
    if(!Scout&&primary==1){
     var console=center+new Vector3(-.083f,.083f,-.077f);

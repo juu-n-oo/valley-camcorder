@@ -52,7 +52,7 @@ namespace ValleyCamcorder
     Add(mat,Shape(PrimitiveType.Cylinder),(a+b)*.5f,new(diameter,d.magnitude*.5f,diameter),Quaternion.FromToRotation(Vector3.up,d));
    }
    public void Glass(string label,System.Func<float,float,Vector3> sample,bool reverse){
-    Add("Shade",Patch(id+label,20,12,sample,reverse),Vector3.zero,Vector3.one,Quaternion.identity);
+    Add("Glass",Patch(id+label,20,12,sample,reverse),Vector3.zero,Vector3.one,Quaternion.identity);
    }
    public void Finish(){
     foreach(var item in groups){
@@ -63,7 +63,7 @@ namespace ValleyCamcorder
      }
      var node=Node(pivot,key,default);
      RenderPart(node,mesh,car.paints[item.Key]);
-     if(item.Key=="Shade")node.GetComponent<Renderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+     if(item.Key=="Glass")node.GetComponent<Renderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
     }
    }
   }
@@ -147,12 +147,188 @@ namespace ValleyCamcorder
     box.size=new(.196f,1.04f,.886f);
    }
   }
-  void Upholstery(){
-   Ink("Shade",HouseKit.Hex("151720")).SetFloat("_Smoothness",.36f);
+  // Use the donor sill, glass rake and hinge stations. All door returns live in
+  // hinge space, glazing travels separately. Keep the scout roof hatch clear.
+  readonly Transform[] roofPanels=new Transform[2];
+  internal void OpenLiner(float rise){
+   float open=PhaseRide(0,.32f,rise);
+   for(int i=0;i<2;i++)if(roofPanels[i]){
+    var leaf=roofPanels[i];
+    leaf.localPosition=new Vector3((2*i-1)*(.181f+.351f*open),Headroom-.026f,-.691f);
+   }
+  }
+  void Overhead(TrimBuilder b,string key){
+   float roof=Scout?Headroom:1.833f;
+   float nose=Scout?Mathf.Clamp(fit.s[6]-.125f,.316f,.51f):fit.s[4]-.085f;
+   float rear=Scout?(design==7?-1.11f:-1.631f):-1.245f;
+   // Tuck the perimeter bead behind the side window seals.
+   foreach(int sign in new[]{-1,1}){
+    float x=sign*(Scout?.69f:.694f);
+    b.Rod("Binding",new(x,roof-.02f,rear),new(x,roof-.02f,nose),.052f);
+    b.Rod("Stitch",new(x*.965f,roof-.036f,rear+.06f),new(x*.965f,roof-.036f,nose-.03f),.005f);
+   }
+   foreach(float z in new[]{nose-.018f,rear+.027f}){
+    b.Pad("Binding",new(0,roof-.018f,z),new(1.418f,.068f,.091f));
+    b.Rod("Piping",new(-.64f,roof-.051f,z),new(.64f,roof-.051f,z),.007f);
+   }
+   if(Scout){
+    b.Pad("Felt",new(0,roof+.012f,(nose+.113f)*.5f),new(1.429f,.064f,nose-.034f));
+    b.Pad("Felt",new(0,roof+.012f,rear+.061f),new(1.427f,.064f,.171f));
+    for(int i=0;i<2;i++){
+     int sign=i*2-1;
+     var panel=roofPanels[i]=Node(transform,"Hatch liner "+i,default);
+     var leaf=new TrimBuilder(this,panel,key+" shutter "+i);
+     leaf.Pad("Felt",default,new(.367f,.024f,.61f));
+     leaf.Pad("Binding",new(-sign*.168f,-.007f,0),new(.031f,.026f,.61f));
+     leaf.Pad("Rubber",new(-sign*.103f,-.015f,.174f),new(.081f,.013f,.079f));
+     leaf.Pad("Piping",new(-sign*.103f,-.023f,.174f),new(.052f,.009f,.012f));
+     leaf.Finish();
+    }
+    OpenLiner(0);
+   }else{
+    foreach(float z in new[]{-.88f,-.41f}){
+     b.Rod("Binding",new(-.69f,roof-.011f,z),new(.69f,roof-.011f,z),.038f);
+     b.Rod("Piping",new(-.659f,roof-.03f,z),new(.659f,roof-.03f,z),.005f);
+    }
+    foreach(float x in new[]{-.389f,.389f}){
+     b.Pad("Binding",new(x,roof-.028f,nose-.13f),new(.507f,.043f,.202f));
+     b.Pad("Felt",new(x,roof-.045f,nose-.13f),new(.469f,.019f,.171f));
+    }
+   }
+  }
+  void Inside(string key){
    Ink("Leather",HouseKit.Hex("24212a"));
    Ink("Piping",HouseKit.Hex("918676"));
    Ink("Stitch",HouseKit.Hex("bba78e"));
    Ink("Steel",HouseKit.Hex("878c91")).SetFloat("_Metallic",.74f);
+   var h=fit.s;
+   var tint=Scout?paints["Accent"].color:paints["Frame"].color;
+   Ink("Binding",Color.Lerp(HouseKit.Hex("404453"),tint,.34f)).SetFloat("_Smoothness",.42f);
+   Ink("Felt",Color.Lerp(HouseKit.Hex("605d63"),Scout?tint:paints["Wall"].color,.21f)).SetFloat("_Smoothness",.16f);
+   if(!Scout){
+    var g=paints["Glass"]=new Material(owner.Facilities.ParticleMaterial);
+    g.SetColor("_BaseColor",new Color(.05f,.087f,.12f,1));g.SetFloat("_Kind",41);
+    g.SetFloat("_Opacity",.12f);g.SetShaderPassEnabled("ShadowCaster",false);
+   }
+   paints["Glass"].SetFloat("_Cull",0);
+   var b=new TrimBuilder(this,transform,"Cabin returns "+key);
+   Overhead(b,key);
+   float lampZ=Scout?.012f:-.185f;
+   b.Pad("Binding",new(0,Headroom-.065f,lampZ),new(.225f,.037f,.093f));
+   b.Pad("Stitch",new(0,Headroom-.083f,lampZ),new(.171f,.011f,.063f));
+   // Wrap the instrument beam all the way to the cowl and each kick panel.
+   float deck=Scout?DashboardY:h[5]+.008f;
+   float dashZ=Scout?DashboardZ:h[4]-.131f;
+   float floor=Scout?.242f:.525f;
+   var hub=helm.localPosition;
+   var column=new Vector3(hub.x,deck-.132f,dashZ+.035f);
+   b.Pad("Vinyl",new(0,deck-.18f,dashZ+.039f),new(1.477f,.321f,.249f));
+   b.Pad("Leather",new(0,deck+.012f,dashZ+.026f),new(1.494f,.059f,.284f));
+   b.Pad("Binding",new(0,deck-.206f,dashZ-.096f),new(1.451f,.027f,.038f));
+   b.Pad("Leather",new(-.405f,deck+.049f,dashZ-.062f),new(.477f,.084f,.199f));
+   b.Rod("Steel",hub,column,.053f);
+   b.Rod("Rubber",Vector3.Lerp(hub,column,.17f),column,.097f);
+   b.Rod("Binding",Vector3.Lerp(hub,column,.19f),Vector3.Lerp(hub,column,.24f),.101f);
+   b.Pad("Vinyl",column+Vector3.back*.112f,new(.235f,.16f,.151f));
+   foreach(int a in new[]{-1,1}){
+    b.Pad("Vinyl",new(a*.692f,(deck+floor)*.5f,dashZ),new(.088f,deck-floor,.256f));
+    b.Pad("Binding",new(a*.732f,deck-.135f,dashZ+.01f),new(.046f,.283f,.236f));
+    b.Pad("Leather",new(a*.748f,deck-.137f,dashZ+.01f),new(.022f,.235f,.194f));
+    for(int j=0;j<4;j++)b.Pad("Rubber",new(a*.76f,deck-.107f-.019f*j,dashZ+.01f),new(.01f,.01f,.114f));
+    b.Rod("Steel",new(a*.757f,deck-.221f,dashZ),new(a*.763f,deck-.221f,dashZ),.015f);
+    for(int j=0;j<4;j++)b.Pad("Rubber",new(a*.606f,deck+.041f,dashZ+.035f+j*.017f),new(.245f,.008f,.009f));
+   }
+   if(!Scout){
+    // Recess the extinguisher on the passenger side, clear of the cowl.
+    float ez=dashZ-.241f;
+    b.Pad("Rubber",new(.55f,.895f,ez),new(.24f,.053f,.249f));
+    b.Pad("Vinyl",new(.55f,.702f,ez),new(.199f,.376f,.192f));
+    foreach(float yy in new[]{.966f,1.148f}){
+     b.Rod("Steel",new(.55f,yy-.012f,ez),new(.55f,yy+.012f,ez),.214f);
+     b.Pad("Rubber",new(.55f,yy,ez+.122f),new(.123f,.051f,.115f));
+    }
+    b.Pad("Rubber",new(.55f,1.243f,ez),new(.121f,.06f,.085f));
+    b.Pad("Steel",new(.55f,1.274f,ez),new(.176f,.019f,.042f),0,9);
+    b.Pad("Rubber",new(.11f,deck+.034f,h[4]-.064f),new(1.047f,.042f,.171f));
+    foreach(float xx in new[]{-.141f,.057f,.42f}){
+     b.Pad("Binding",new(xx,deck+.069f,h[4]-.055f),new(.152f,.055f,.155f));
+     b.Rod("Steel",new(xx,deck+.08f,h[4]-.052f),new(xx,deck+.168f,h[4]-.052f),.072f);
+    }
+   }else{
+    b.Pad("Leather",new(0,deck+.05f,.573f),new(.212f,.112f,.277f));
+    b.Pad("Binding",new(0,deck+.096f,.499f),new(.142f,.037f,.132f));
+   }
+   if(Scout){
+    float roof=h[9],rear=design==7?-1.087f:-1.73f;
+    b.Pad("Felt",new(0,roof+.015f,-.118f),new(1.51f,.058f,.574f));
+    float back=Mathf.Min(-1.085f,rear+.12f);
+    b.Pad("Felt",new(0,roof+.015f,(back-.97f)*.5f),new(1.46f,.059f,-back-.93f));
+    b.Rod("Binding",new(-.361f,roof-.019f,-.392f),new(.361f,roof-.019f,-.392f),.037f);
+    b.Rod("Binding",new(-.361f,roof-.019f,-.991f),new(.361f,roof-.019f,-.991f),.037f);
+    b.Rod("Rubber",new(-.716f,roof-.007f,back),new(.716f,roof-.007f,back),.041f);
+    b.Pad("Leather",new(0,.72f,(rear-1.12f)*.5f),new(1.56f,.11f,Mathf.Abs(rear+1.12f)+.12f));
+    b.Pad("Vinyl",new(0,(h[5]+.65f)*.5f,rear+.048f),new(1.51f,h[5]-.61f,.1f));
+    foreach(int a in new[]{-1,1}){
+     float x=a*(h[3]-.084f);
+     b.Rod("Binding",new(a*.361f,roof-.019f,-.392f),new(a*.361f,roof-.019f,-.991f),.037f);
+     b.Pad("Rubber",new(a*.51f,roof-.032f,-.715f),new(.059f,.04f,.284f));
+     b.Rod("Steel",new(a*.511f,roof-.067f,-.802f),new(a*.511f,roof-.067f,-.628f),.017f);
+     foreach(float end in new[]{-.802f,-.628f})
+      b.Rod("Steel",new(a*.511f,roof-.068f,end),new(a*.511f,roof-.037f,end),.018f);
+     b.Pad("Felt",new(a*.56f,roof+.011f,-.684f),new(.363f,.058f,.638f));
+     b.Pad("Rubber",new(x,.445f,(h[6]+h[8])*.5f),new(.105f,.119f,h[6]-h[8]+.09f));
+     b.Pad("Binding",new(x,.493f,(h[6]+h[8])*.5f),new(.064f,.024f,h[6]-h[8]));
+     b.Pad("Vinyl",new(x,(h[5]+.42f)*.5f,(h[8]+rear)*.5f),new(.113f,h[5]-.38f,Mathf.Abs(h[8]-rear)+.14f));
+     b.Rod("Felt",new(x,h[5],h[8]),new(a*.698f,roof,h[8]+.05f),.086f);
+     b.Rod("Rubber",new(x,h[5],h[7]),new(x-a*.067f,roof,h[7]),.038f);
+     b.Rod("Binding",new(x-a*.067f,roof-.028f,h[6]-.29f),new(a*.70f,roof-.028f,h[8]),.046f);
+     if(rear<h[8]-.14f){
+      b.Glass("quarter"+a,(u,v)=>new(a*Mathf.Lerp(.775f,.696f,v),Mathf.Lerp(h[5],roof,v),Mathf.Lerp(h[8],rear+.17f*v,u)),a<0);
+      b.Rod("Felt",new(a*.753f,h[5],rear+.055f),new(a*.685f,roof,rear+.19f),.107f);
+     }
+    }
+   }else{
+    float z=h[4]-.05f,y=h[5],w=.701f;
+    b.Pad("Felt",new(0,1.855f,(z-1.24f)*.5f),new(1.443f,.072f,z+1.31f));
+    b.Pad("Vinyl",new(0,1.15f,-1.211f),new(1.442f,1.39f,.094f));
+    b.Pad("Rubber",new(0,.525f,(z-1.25f)*.5f),new(1.451f,.038f,z+1.31f));
+    b.Pad("Vinyl",new(0,(y+.46f)*.5f,z),new(1.45f,y-.41f,.088f));
+    b.Pad("Vinyl",new(w,.831f,(z-1.24f)*.5f),new(.088f,.72f,z+1.32f));
+    b.Pad("Felt",new(-w,(y+.46f)*.5f,(z-.36f)*.5f),new(.076f,y-.41f,z+.39f));
+    b.Pad("Felt",new(-w,(y+1.81f)*.5f,-.363f),new(.081f,1.85f-y,.072f));
+    b.Rod("Rubber",new(-w,y,-.354f),new(-w,y,z),.043f);
+    b.Glass("vent",(u,v)=>new(-w,Mathf.Lerp(y,1.815f,v),Mathf.Lerp(-.365f,z,u)),true);
+    b.Pad("Rubber",new(-w,.65f,-.806f),new(.14f,.256f,.984f));
+    b.Pad("Binding",new(-w,.781f,-.806f),new(.126f,.027f,.95f));
+    b.Pad("Felt",new(-w,1.33f,-1.21f),new(.101f,1.1f,.175f));
+    foreach(int a in new[]{-1,1}){
+     b.Pad("Felt",new(w*a,(1.84f+y)*.5f,z-.025f),new(.112f,1.91f-y,.154f));
+     b.Rod("Rubber",new(a*.703f,y,z-.041f),new(a*.703f,1.818f,z-.041f),.026f);
+     b.Rod("Binding",new(a*.71f,1.795f,-1.187f),new(a*.71f,1.795f,z),.041f);
+    }
+    b.Glass("windshield",(u,v)=>new((u-.5f)*1.444f,Mathf.Lerp(y,1.834f,v),z-.026f-.08f*v*v),true);
+    b.Glass("right",(u,v)=>new(.75f,1.13f+.697f*v,Mathf.Lerp(-1.176f,z,u)),false);
+    b.Pad("Binding",new(.704f,1.15f,(z-1.16f)*.5f),new(.08f,.063f,z+1.22f));
+    b.Pad("Felt",new(.751f,1.454f,-1.145f),new(.122f,.764f,.13f));
+    if(!amphibious){
+     var d=new TrimBuilder(this,door,key+" inner leaf");
+     float x=h[3]-.86f;
+     d.Pad("Rubber",new(x,.462f,.51f),new(.078f,1.076f,.954f));
+     d.Pad("Felt",new(x+.034f,.46f,.51f),new(.061f,1.023f,.91f));
+     d.Pad("Vinyl",new(x+.062f,.194f,.51f),new(.041f,.372f,.778f));
+     d.Pad("Binding",new(x+.081f,.381f,.51f),new(.093f,.06f,.81f));
+     d.Pad("Binding",new(x+.064f,.691f,.51f),new(.026f,.512f,.772f));
+     d.Pad("Leather",new(x+.077f,.691f,.51f),new(.02f,.472f,.725f));
+     for(int i=0;i<3;i++)d.Pad("Seam",new(x+.083f,.132f+.054f*i,.51f),new(.011f,.008f,.61f-.032f*i));
+     d.Pad("Rubber",new(x+.095f,.69f,.636f),new(.031f,.108f,.273f));
+     d.Pad("Steel",new(x+.127f,.69f,.64f),new(.037f,.029f,.19f),7);
+     d.Finish();
+    }
+   }
+   b.Finish();
+  }
+  void Upholstery(){
+
    var wheel=new TrimBuilder(this,helm,"Leather helm");
    wheel.Rim("Leather",default,.193f,.021f);
    wheel.Rim("Seam",new(0,0,-.012f),.177f,.002f);
@@ -254,6 +430,23 @@ namespace ValleyCamcorder
    crank.Pad("Rubber",new(-.063f,-.119f,0),new(.071f,.049f,.049f));
    crank.Rim("Seam",new(-.088f,-.119f,0),.021f,.0024f,true);
    crank.Finish();
+   var frame=new TrimBuilder(this,s.door,"Reveal "+design+" "+s.index);
+   // Follow the curved glass at each height without bridging across the opening.
+   Vector3 RailAt(float v,bool rear){
+    float z=rear?length-.015f:s.index<2?Mathf.Lerp(.01f,design==4?.16f:.341f,v):.012f;
+    return new(a*(-.04f-.068f*v*v),Mathf.Lerp(h[5]-.06f,h[9],v),-z);
+   }
+   for(int j=0;j<8;j++)foreach(bool aft in new[]{false,true}){
+    var p=RailAt(j/8f,aft);var q=RailAt((j+1)/8f,aft);
+    frame.Rod("Rubber",p,q,.034f);
+    frame.Rod("Binding",p-Vector3.right*(a*.017f),q-Vector3.right*(a*.017f),.016f);
+   }
+   frame.Rod("Rubber",RailAt(1,false),RailAt(1,true),.043f);
+   frame.Pad("Vinyl",new(-.021f*a,(h[5]+1.053f)*.5f,-length*.5f),new(.077f,Mathf.Max(.04f,h[5]-1.04f),length*.985f));
+   frame.Pad("Rubber",new(-.037f*a,h[5]-.009f,-length*.5f),new(.073f,.029f,length*.979f));
+   frame.Pad("Binding",new(-.068f*a,h[5]-.028f,-length*.5f),new(.021f,.023f,length*.952f));
+   for(int j=0;j<12;j++)frame.Rod("Stitch",new(-.062f*a,.714f,-length*(.138f+.06f*j)),new(-.062f*a,.714f,-length*(.17f+.06f*j)),.0028f);
+   frame.Finish();
    var glass=new TrimBuilder(this,s.pane,"Side glass "+design+" "+s.index);
    glass.Glass("window",(u,v)=>{
     float front=s.index<2?Mathf.Lerp(.01f,design==4?.16f:.341f,v):.012f;
