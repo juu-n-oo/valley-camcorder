@@ -1235,3 +1235,6 @@ blast-18.wav,gen_01kgezgne2fh1amq0gs5bs7wyf.mp4,6.873,8.980
 
 ## Windows review 37
 ARMS pass=True. 101 action variants, 23 blast samples (2300 picks without adjacent repeats), 4 jump and 12 landing cues grouped by timbre. JUMP 1/1. Flag case left feed with right grip, insert, plug, switch once each. Timer key sounds and six pulses (+5 semitones). POLE 98 fixtures, six wire cuts, 88.7 degrees fallen. Rural reference https://jungwa686.tistory.com/15974341 for context, dimensions estimated. Feed hand visibility needs further review.
+
+## Starex review 39
+Rebuilt from supplied 1,888,151 triangle FBX, SHA-256 9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4. Retain original UV frontage under weighted reduction (390,450 triangles in partition). Removed replacement grille and disabled eight obsolete Solid overlays remaining in the serialized scene after review 38. Photo 24 walnut atlas and sky response updated. 35 vehicle tests and 4 mesh export tests passed. Windows Starex inspection passed. Cabin controls and interior geometry remain estimates from photos, not a measured interior scan.

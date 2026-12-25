@@ -50,6 +50,20 @@ Shader "Valley/Starex Reference Surface"
     half gloss=pow(saturate(dot(n,normalize(light.direction+view))),lerp(90,12,rough));
     half rim=pow(1-saturate(dot(n,view)),4);
     colour+=light.color*gloss*(_Kind==61?.18:.08+metal*.17)+half3(.56,.64,.66)*rim*(_Kind<60?.07:0);
+    // Clear coat follows the reflected sky and the current weather lighting.
+    half3 ray=reflect(-view,n);
+    half fresnel=.04+.96*pow(1-saturate(dot(view,n)),5);
+    half polish=1-saturate(rough);
+    half3 bounce=max(0,SampleSH(ray));
+    half sky=smoothstep(-.08,.34,ray.y);
+    half3 reflected=bounce+half3(.20,.26,.32)*sky*light.color*visibility;
+    if(_Kind<60){
+     half amount=(.12+.63*polish)*(.15+fresnel*.65+.19*metal);
+     colour=lerp(colour,reflected,amount);
+     colour+=light.color*visibility*pow(saturate(dot(ray,light.direction)),134)*.22*polish;
+    }else if(_Kind==61){
+     colour+=reflected*(.042+.18*fresnel);
+    }
     return half4(MixFog(colour*_BaseColor.rgb,i.fog),1);
    }
    ENDHLSL

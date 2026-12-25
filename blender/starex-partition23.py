@@ -1,5 +1,5 @@
 
-import bpy,json,numpy as np,math
+import bpy,json,numpy as np,math,sys
 from pathlib import Path
 R=Path(sys.argv[sys.argv.index("--work-dir")+1])
 bpy.ops.wm.open_mainfile(filepath=str(R/"02_WORK/source23.blend"))
@@ -13,7 +13,11 @@ mask=(abs(p[:,1])<.8)&(p[:,2]>.70)&(p[:,2]<1.20)
 sx=.910/np.quantile(abs(p[mask,0]),.96);p[:,0]*=sx
 obj.data.vertices.foreach_set("co",p.ravel());obj.data.update()
 mod=obj.modifiers.new("Preserve original FBX silhouette and UV / runtime reduction","DECIMATE")
-mod.ratio=.16;mod.use_collapse_triangulate=True
+# Protect the hood, grille, lamp and bumper detail during distant body reduction.
+front=obj.vertex_groups.new(name="Preserve fascia")
+front.add(np.flatnonzero((p[:,1]<-1.56)&(p[:,2]>.31)).tolist(),1.0,'REPLACE')
+mod.vertex_group=front.name;mod.invert_vertex_group=True;mod.vertex_group_factor=35
+mod.ratio=.155;mod.use_collapse_triangulate=True
 bpy.ops.object.modifier_apply(modifier=mod.name)
 me=obj.data;me.calc_loop_triangles()
 p=np.empty(len(me.vertices)*3,np.float32);me.vertices.foreach_get("co",p);p=p.reshape(-1,3)

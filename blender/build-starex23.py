@@ -26,7 +26,7 @@ spec=[
 ("clock",25,(561,287,785,663)),("doorswitch",18,(528,407,970,658)),
 ("underdash",19,(406,439,787,606)),("seatlabel",15,(721,705,903,939)),
 ("battery",34,(945,366,1055,420)),("coolant",34,(1100,296,1177,314)),
-("wood",24,(206,455,218,590)),("release",19,(387,628,544,700))]
+("wood",24,(227,405,288,566)),("release",19,(387,628,544,700))]
 tiles={}
 for k,(label,no,(x0,y0,x1,y1)) in enumerate(spec):
     im=bpy.data.images.load(str(R/f"00_INPUTS/PHOTOS/43906_{no}_img.jpg"),check_existing=True)
@@ -36,6 +36,12 @@ for k,(label,no,(x0,y0,x1,y1)) in enumerate(spec):
     col=k%4;row=k//4;xx=col*512+4;yy=N-(row+1)*512+4;size=504
     yi=np.minimum((np.arange(size)*len(crop)/size).astype(int),len(crop)-1)
     xi=np.minimum((np.arange(size)*crop.shape[1]/size).astype(int),crop.shape[1]-1)
+    if label=="wood":
+        # Reflect the actual veneer rather than stretching one narrow column into blocks.
+        def mirror(n,f):
+            u=np.arange(size)*f*n/size
+            return np.minimum((n-np.abs((u%(2*n))-n)).astype(int),n-1)
+        xi=mirror(crop.shape[1],6);yi=mirror(crop.shape[0],2)
     atlas[yy:yy+size,xx:xx+size]=crop[yi[:,None],xi[None,:]][::-1]
     # Extend colour across the gutter.
     atlas[yy-4:yy,xx:xx+size]=atlas[yy:yy+1,xx:xx+size]

@@ -88,8 +88,6 @@ def refine_shell24():
                 clip24(ob,lambda p:p[1]>1.193 or (abs(p[0])<.285 and .49<p[1]<.91 and p[2]<-2.18))
             if key=="body":
                 clip24(ob,lambda p:abs(p[0])<.29 and .325<p[1]<.685 and p[2]>2.19)
-            if key=="hood":
-                clip24(ob,lambda p:abs(p[0])<.565 and p[2]>2.155 and p[1]<1.13)
             if key in("body","hood","tailgate","door_front_left","door_front_right","door_sliding_right"):
                 smooth_scan24(ob);ob["clean_surface24"]=key
     delete24("starex_roof",lambda o:True)
@@ -187,18 +185,7 @@ def hardware24():
         _letter(door,"carLens","SVX",p(z-.08,1.208,.004),.021,rgb(0xe8e9e1),right=(0,0,-side),up=(0,1,0),rise=0)
         _letter(door,"plain","TURBO INTERCOOLER",p(.74,.762,.004),.019,BLACK,right=(0,0,-side),up=(0,1,0),rise=0)
     # Grille: thirteen real chrome blades, open dark slots and the correct oval emblem.
-    hood="starex_hood"
-    outline=rounded_loop([(-.515,.903),(-.472,1.075),(.472,1.075),(.515,.903)],.045,10)
-    project=lambda x,y,d:(x,y,2.255-.135*x*x+d)
-    center=(0,.989)
-    local=[(x,y-center[1])for x,y in outline]
-    _bezel(hood,"carMetal","Clean chrome grille surround",local,lambda x,y,d:project(x,y+center[1],d),[(1,0),(.97,.007),(.89,.003)],CHROME,False)
-    _perforated_surface(hood,"plain","Dark grille depth",outline,[],[],lambda x,y:project(x,y,-.025),BLACK)
-    for k in range(13):
-        x=-.444+k*.074
-        _cord(hood,"carMetal","Thirteen polished grille blades",[project(x-.012,.920,.007),project(x,.992,.013),project(x+.011,1.058,.005)],.0065,CHROME,sides=10)
-    _pill(hood,"plain","Hyundai grille emblem seat",project(0,.972,.025),.140,.079,.010,BLACK,"z",1)
-    _badge(hood,project(0,.972,.033),.126,"z",CHROME)
+    # Keep the complete, UV-matched grille, badge, hood and lens seams from 9684791b.
     # Wiper arms and rubber blades replace the melted source islands.
     delete24("starex_wipers",lambda o:True)
     for x in(-.32,.35):
