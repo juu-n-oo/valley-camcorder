@@ -163,12 +163,12 @@ namespace ValleyCamcorder
         }
         Vector3[] DrillPads(bool support,float side){
             for(int i=0;i<4;i++){
-                pads[i]=support?Vector3.Lerp(slide.TransformPoint(-side*.023f,i==3?.032f:.045f,i==3?.228f:.27f-.017f*i),
+                pads[i]=support?Vector3.Lerp(slide.TransformPoint(-side*.023f,i==3?.029f:.045f,i==3?.232f:.27f-.017f*i),
                     carrier.TransformPoint(.008f,-.007f,(carrier==mag?.008f:.038f)-i*.013f),reach):
-                    i==0?Vector3.Lerp(trigger.TransformPoint(.004f,.003f,.034f),rearShoe.TransformPoint(.004f,.003f,.008f),
-                        Mathf.SmoothStep(0,1,rearIndex)):root.TransformPoint(.004f,.009f-.007f*i,-.012f-.016f*i);
+                    i==0?Vector3.Lerp(trigger.TransformPoint(-.004f,.001f,.035f),rearShoe.TransformPoint(.004f,.003f,.008f),
+                        Mathf.SmoothStep(0,1,rearIndex)):root.TransformPoint(i==2?-.002f:i==3?.007f:.004f,.009f-.007f*i-(i==3?.006f:i==2?.003f:0),-.012f-.016f*i);
             }
-            pads[4]=support?Vector3.Lerp(slide.TransformPoint(side*.024f,.051f,.245f),
+            pads[4]=support?Vector3.Lerp(slide.TransformPoint(side*.022f,.052f,.255f),
                 carrier.TransformPoint(-.007f,.003f,carrier==mag?-.033f:0),reach):root.TransformPoint(-side*.018f,.04f,-.024f);
             if(support&&unlatchReach>0){
                 for(int i=0;i<5;i++)pads[i]=Vector3.Lerp(pads[i],root.TransformPoint(i==4?-.02f:.006f,.08f,.014f+i*.012f),unlatchReach);

@@ -66,20 +66,20 @@ sys.path.insert(0, str(Path(__file__).parent))
 from heritage_mesh import face, begin, finish, bundle
 from math import tau, sin, cos, pi
 begin(1)
+# One continuous shoulder-to-biceps sleeve of skin. Longitudinal
+# coordinates are also the bind distances of the runtime guide bones.
 last = []
-for j in range(33):
-    a = (j/32-.5)*pi
-    h = sin(a)
-    # Ease the arm end under the upper-arm skin so the cap does not
-    # make a second highlight ring above the biceps.
-    r = max(.001,cos(a))*(1-.08*h)*(.88-.22*smooth(-.19,.73,h))
-    ring = [(.038*r*cos(i*tau/56),.039*r*sin(i*tau/56)-.003*h,.044*h-.008) for i in range(56)]
+profile = [(-.060,.002),(-.049,.020),(-.035,.028),(-.018,.033),
+           (0,.034),(.024,.033),(.062,.031),(.092,.030),
+           (.106,.029),(.119,.025),(.129,.012),(.133,.002)]
+for j,(h,r) in enumerate(profile):
+    ring = [(r*cos(i*tau/48),r*.97*sin(i*tau/48),h) for i in range(48)]
     if last:
-        for i in range(56):
+        for i in range(48):
             face([last[i-1],last[i],ring[i],ring[i-1]],(171,140,119))
-    if j in (0,32):
-        for i in range(56):
-            cap=[ring[i-1],ring[i],(0,-.003*h,.044*h-.008)]
+    if j in (0,len(profile)-1):
+        for i in range(48):
+            cap=[ring[i-1],ring[i],(0,0,h)]
             face(cap if j else cap[::-1],(171,140,119))
     last=ring
 finish(0,'Deltoid',1,True)

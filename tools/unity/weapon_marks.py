@@ -55,8 +55,23 @@ rim.from_pydata(verts,[],[(i,i+1,(i+3)%128,(i+2)%128) for i in range(0,128,2)])
 badge=bpy.data.objects.new('Border',rim)
 bpy.context.collection.objects.link(badge)
 groups['W87'].append(badge)
-line('W97','WINCHESTER',-19.14,58,98,47,4.5)
-line('W97','MODEL 1897',-19.14,51,98,35,3.4)
+# Separate the engraved travelling bar from the fixed barrel markings.
+# The in-game pump moves into the receiver, so the bar fits inside its wall.
+bpy.ops.mesh.primitive_cube_add(size=1,location=(.0146,-.206,.034))
+bar=bpy.context.object
+bar.name='W97Bar'
+bar.dimensions=(.003,.096,.015)
+bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+bevel=bar.modifiers.new('Rounded edges','BEVEL')
+bevel.width=.00065
+bevel.segments=3
+bpy.ops.object.modifier_apply(modifier=bevel.name)
+bar.select_set(False)
+groups['W97Bar']=[bar]
+line('W97','MODEL 1897',-16.21,38,201,27,3)
+line('W97','-WINCHESTER-',-16.21,34,201,41,3.5)
+line('W97','TRADE MARK REG. IN U.S.',-16.21,30,201,52,2.6)
+line('W97Gauge','12 GA.   CYL',-13.12,68,203,41,3.1)
 # Wrap both barrel legends around the existing twin barrel meshes.
 for sign in (-1,1):
     for text,z,width in [('J.P.SAUER & SOHN, SUHL',146,92),('KRUPP-LAUFSTAHL',236,68)]:

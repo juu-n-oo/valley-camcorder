@@ -358,6 +358,7 @@ namespace ValleyCamcorder
    }
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
    for(int i=0;i<bp.Length;i++)bp[i]=Matrix4x4.Translate(-Point(bind[i].at));mesh.bindposes=bp;
+   if(bind==data.rig&&id is 2 or 3)node.name=id==2?"Left shoulder skin":"Right shoulder skin";
    var r=node.gameObject.AddComponent<SkinnedMeshRenderer>();r.sharedMesh=mesh;r.bones=bones;r.rootBone=bones[0].parent;
    r.quality=SkinQuality.Bone4;r.updateWhenOffscreen=true;r.localBounds=new Bounds(new Vector3(0,.75f,0),Vector3.one*4);
    if(source.name.EndsWith("-62",StringComparison.Ordinal)){
@@ -386,7 +387,7 @@ namespace ValleyCamcorder
     handLight.SetFloat("_DirectionalShade",.74f);
    }
    r.shadowCastingMode=ShadowCastingMode.Off;
-   bool exposedHand=bind==data.handRig||node.parent.name is "Najin arm_left" or "Najin arm_right";
+   bool exposedHand=bind==data.handRig||(bind==data.rig&&id is 2 or 3)||node.parent.name is "Najin arm_left" or "Najin arm_right";
    if(exposedHand)SmoothSkinSeams(mesh);
    r.sharedMaterial=exposedHand?handLight:source.name.EndsWith("-54",StringComparison.Ordinal)?drawingLight:bodyLight;
    if(bind==data.rig&&id is 11 or 12)IndexFit.SplitFootwear(r,mesh);
@@ -524,6 +525,34 @@ namespace ValleyCamcorder
   readonly List<(SkinnedMeshRenderer surface,int trail,int lateral)> hems=new();
   readonly List<Transform> innerBody=new();
   readonly Transform[] deltoid=new Transform[2];
+  readonly Transform[][] shoulderGuide=new Transform[2][];
+  readonly Renderer[] originalShoulder=new Renderer[2];
+  static readonly float[] shoulderBind={-.060f,-.018f,.024f,.062f,.133f};
+  SkinnedMeshRenderer BindShoulder(GameObject node,Mesh source,int side){
+   var mesh=UnityEngine.Object.Instantiate(source);
+   owned.Add(mesh);
+   var guide=shoulderGuide[side]=new Transform[shoulderBind.Length];
+   var bind=new Matrix4x4[guide.Length];
+   for(int j=0;j<guide.Length;j++){
+    guide[j]=new GameObject("Deltoid guide "+j).transform;
+    guide[j].SetParent(node.transform,false);
+    bind[j]=Matrix4x4.Translate(Vector3.down*shoulderBind[j]);
+   }
+   var points=mesh.vertices;
+   var skin=new BoneWeight[points.Length];
+   for(int v=0;v<points.Length;v++){
+    float h=points[v].y;
+    int j=0;
+    while(j<guide.Length-2&&h>shoulderBind[j+1])j++;
+    float w=Mathf.InverseLerp(shoulderBind[j],shoulderBind[j+1],h);
+    skin[v]=new BoneWeight{boneIndex0=j,boneIndex1=j+1,weight0=1-w,weight1=w};
+   }
+   mesh.bindposes=bind;mesh.boneWeights=skin;
+   var surface=node.AddComponent<SkinnedMeshRenderer>();
+   surface.sharedMesh=mesh;surface.bones=guide;surface.rootBone=root;
+   surface.localBounds=new Bounds(Vector3.up*1.15f,Vector3.one*1.8f);
+   return surface;
+  }
   readonly Renderer[][] shoulderSurfaces=new Renderer[2][];
   MaterialPropertyBlock shoulderLight;
   static readonly int ShoulderOrigin=Shader.PropertyToID("_ShoulderOrigin");
@@ -533,9 +562,8 @@ namespace ValleyCamcorder
    var axis=bones[joint+1].position-start;
    var origin=new Vector4(start.x,start.y,start.z,active?axis.magnitude:0);
    foreach(var surface in shoulderSurfaces[i]){
-    // Carry the same exposure and wet/dust parameters over the join,
-    // even on the first frame after removing the sleeve.
-    shoulderSurfaces[i][0].GetPropertyBlock(shoulderLight);
+    // Preserve each renderer's view clipping and surface state.
+    surface.GetPropertyBlock(shoulderLight);
     shoulderLight.SetVector(ShoulderOrigin,origin);
     shoulderLight.SetVector(ShoulderAxis,axis.normalized);
     surface.SetPropertyBlock(shoulderLight);
@@ -567,12 +595,14 @@ namespace ValleyCamcorder
     node.layer=root.gameObject.layer;
     var tr=deltoid[i]=node.transform;
     tr.SetParent(root,false);
-    node.AddComponent<MeshFilter>().sharedMesh=shoulderMesh;
-    var surface=node.AddComponent<MeshRenderer>();
+    var surface=BindShoulder(node,shoulderMesh,i);
     var arm=parts[i==0?"arm_left":"arm_right"].GetComponentsInChildren<SkinnedMeshRenderer>(true);
     surface.sharedMaterial=arm[0].sharedMaterial;
     surface.shadowCastingMode=ShadowCastingMode.Off;
-    shoulderSurfaces[i]=new Renderer[arm.Length+1];
+    // The proximal patch is a child of the body, not the elbow mesh.
+    var upper=parts["body"].Find(i==0?"Left shoulder skin":"Right shoulder skin");
+    shoulderSurfaces[i]=new Renderer[arm.Length+(upper?2:1)];
+    if(upper)originalShoulder[i]=shoulderSurfaces[i][arm.Length+1]=upper.GetComponent<SkinnedMeshRenderer>();
     Array.Copy(arm,shoulderSurfaces[i],arm.Length);
     shoulderSurfaces[i][arm.Length]=surface;
    }
@@ -1388,7 +1418,11 @@ namespace ValleyCamcorder
      // The first frames of a dive can precede the prone blend. Reserve a small
      // amount of clavicle travel for a locked grip even during that transition.
      float limit=casePose?.067f:(DisplayFactor<1?.089f:.065f)+.013f*prone;
-     if(full&&!player.Car&&!bike)limit+=.011f;
+     if(full&&!player.Car&&!bike){
+      // Running with the weapon seated can reach the constraint before
+      // the dive starts. The clamp uses only the glide actually required.
+      limit+=.027f;
+     }
      shoulder+=toWrist.normalized*Mathf.Clamp(toWrist.magnitude-s.upperArm-s.forearm+.003f,0,limit);
     }
     if(player.Car&&!player.ScoutArmed){
@@ -1537,18 +1571,32 @@ namespace ValleyCamcorder
     bool show=full&&plain&&IndexFit.Clothes[1]!=0;
     if(show||deltoidPart.gameObject.activeSelf)LightShoulder(i,i==0?3:5,show);
     if(deltoidPart.gameObject.activeSelf!=show)deltoidPart.gameObject.SetActive(show);
+    if(originalShoulder[i])originalShoulder[i].enabled=!show;
     if(!show)continue;
     int u=i==0?3:5;
     var joint=bones[u].localPosition;
     var baseJoint=hip+torso*(Rest(u)-Rest(0));
-    var inner=baseJoint+torso*new Vector3(i==0?.020f:-.020f,.002f,0);
-    var outer=joint+bones[u].localRotation*(Rest(u+1)-Rest(u)).normalized*.017f;
-    var span=outer-inner;
-    var direction=span.sqrMagnitude>.000001f?span.normalized:torso*Vector3.down;
-    deltoidPart.localRotation=Quaternion.FromToRotation(Vector3.up,direction);
-    float stretch=(.033f+.5f*span.magnitude)/.044f;
-    deltoidPart.localScale=new Vector3(1,stretch,1);
-    deltoidPart.localPosition=(inner+outer)*.5f+direction*(.005f*stretch);
+    // A curved, continuous surface instead of overlapping the upper
+    // arm with a separate ball. The final two guides follow the humerus.
+    var axis=(bones[u+1].localPosition-joint).normalized;
+    var inside=baseJoint+torso*new Vector3(i==0?.034f:-.034f,.006f,0);
+    var start=Vector3.Lerp(inside,joint,.76f);
+    var end=joint+axis*.040f;
+    var guide=shoulderGuide[i];
+    var orient=Quaternion.FromToRotation(Vector3.up,axis);
+    for(int j=0;j<guide.Length;j++){
+     if(j>2){
+      guide[j].localPosition=joint+axis*shoulderBind[j];
+      guide[j].localRotation=orient;
+      continue;
+     }
+     float t=(shoulderBind[j]+.060f)/.100f;
+     var a=Vector3.Lerp(inside,start,t);
+     var b=Vector3.Lerp(start,end,t);
+     guide[j].localPosition=Vector3.Lerp(a,b,t);
+     var tangent=Vector3.Slerp((b-a).normalized,axis,t);
+     guide[j].localRotation=Quaternion.FromToRotation(axis,tangent)*orient;
+    }
    }
    parts["head"].gameObject.SetActive(plain);parts["ponytail"].gameObject.SetActive(plain);
    if(player.Car&&!player.ScoutArmed||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
@@ -1612,7 +1660,7 @@ namespace ValleyCamcorder
      float axial=id switch{6=>.086f,8=>.15f,10=>-.046f,11=>-.076f,14=>.098f,15=>.156f,20=>.108f,23 or 24=>-.03f,25=>-.175f,_=>.056f};
      float elevation=id switch{8 or 15=>.068f,25=>.033f,23 or 24=>.045f,_=>.056f};
      center=weapon.TransformPoint(0,elevation,axial);
-     var mark=weapon.Find("Lettering")??weapon.Find("Action/Lettering");
+     var mark=weapon.Find("Lettering")??weapon.Find("Action/Lettering")??weapon.Find("Pump/Lettering");
      if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
      float zoom=id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
      offset=weapon.right*(id is 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);

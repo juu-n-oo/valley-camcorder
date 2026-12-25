@@ -3187,6 +3187,7 @@ namespace ValleyCamcorder
                 tool.ResetAmmunition();
                 for(int id=1;id<=ValleyEagle.LastField;id++){
                     if(drillOnly&&id!=15&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--all-parts")<0)continue;
+                    if(p>0&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--part-focus")>=0&&id!=3&&id!=15)continue;
                     if(smgOnly&&id!=3)continue;
                     if(id==4||ValleyResupply.IsFieldItem(id))continue;
                     orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
@@ -3219,6 +3220,14 @@ namespace ValleyCamcorder
                         if(chain==null||pads==null)continue;
                         for(int i=0;i<5;i++)errors+=" "+Vector3.Distance(chain.DigitPad(i),rig.DisplayFactor<1?chain.DisplayPad(i)+rig.DisplayCorrection:pads[i]).ToString("F5");
                         errors+=" "+chain.JointOverlap().ToString("F5");
+                        if(p==0&&rig.DisplayFactor<1){
+                            string residual="";
+                            for(int j=0;j<5;j++){
+                                var v=tool.WeaponRoot.InverseTransformVector(chain.DigitPad(j)-chain.DisplayPad(j)-rig.DisplayCorrection);
+                                residual+=" "+v.ToString("F5");
+                            }
+                            Debug.Log($"PADOFFSET {key} side={side}{residual}");
+                        }
                     }
                     Debug.Log($"MATRIX {key} selected={tool.Selected} draw={tool.Draw:F2} pass={ok} palm={rig.PalmGap:F5} wrist={rig.WristGap:F5} stock={rig.StockGap:F5} scale={rig.DisplayFactor:F2} pads{errors}");
                     if(exits){
@@ -3375,6 +3384,8 @@ namespace ValleyCamcorder
                     yield return null;
                     yield return new WaitForEndOfFrame();
                     if(step>=-30){
+                        if(rig.WristGap>.0001f&&rig.WristGap>gap)
+                            Debug.Log($"REACH model={model} dive={dive} frame={step} gap={rig.WristGap:F5}");
                         gap=Mathf.Max(gap,rig.WristGap);
                         palmGap=Mathf.Max(palmGap,rig.PalmGap);
                         if(step<=5)height=Mathf.Max(height,rig.CarryHeight);
@@ -3557,6 +3568,7 @@ namespace ValleyCamcorder
                 site=ground.point;normal=ground.normal;best=grade;
             }
             Debug.Log($"GRADE site={site} angle={best}");
+            bool crossSeats=terrainGrid&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--seat-grid")>=0;
             if(terrainGrid)Debug.Log($"LEVEL site={flat} present={hasFlat}");
             if(best<5||terrainGrid&&!hasFlat){Application.Quit(1);yield break;}
             int total=0,failed=0;
@@ -3591,6 +3603,11 @@ namespace ValleyCamcorder
                         var ai=crew[i];ai.gameObject.SetActive(rig.Scout&&i!=slot);
                         if(rig.Scout&&i!=slot){rig.Embark(rig.places[i],ai);rig.places[i].enter=1;}
                     }
+                    // Each seat number sees the complete switch grid per role and grade.
+                    // Distribute it over the available hulls for that seat.
+                    int variants=slot==0?14:4;
+                    int variant=slot==0?model:model-10;
+                    for(int batch=0;batch<(crossSeats?(64+variants-1)/variants:1);batch++)
                     for(int outfit=0;outfit<(terrainGrid?3:9);outfit++){
                         if(seats&&outfit%3!=2)continue;
                         if((quick||cabinPass)&&outfit%3!=2)continue;
@@ -3598,6 +3615,11 @@ namespace ValleyCamcorder
                         for(int slope=0;slope<(terrainGrid?3:2);slope++){
                             if(seats&&slope!=0)continue;
                             int mask=((seatIndex*3+slope)*37+outfit*11)%64;
+                            if(crossSeats){
+                                int code=batch*variants+variant;
+                                if(code>=64)continue;
+                                mask=(code*37+outfit*11+slope*7+slot*5)%64;
+                            }
                             if(terrainGrid)ReviewFit(outfit,mask);
                             var up=slope==2?flatUp:normal;
                             var dir=Quaternion.AngleAxis(slope==0?26:206,up)*Vector3.ProjectOnPlane(downhill,up);
@@ -3611,11 +3633,15 @@ namespace ValleyCamcorder
                             float closest=10,top=-10;
                             for(int pass=0;pass<2;pass++){
                                 if(pass==1){if(s==null)rig.Leaving=true;else s.exit=true;}
-                                for(int n=1;n<=10;n++){
-                                    if(s==null)rig.Drive(.10001f/.61f,0,0,false,false,false,false,false);
-                                    else rig.MoveSeat(s,.10001f/.613f);
+                                int step=crossSeats?2:1;
+                                for(int n=step;n<=10;n+=step){
+                                    // Keep the simulation increments identical in both grids.
+                                    for(int tick=0;tick<step;tick++){
+                                        if(s==null)rig.Drive(.10001f/.61f,0,0,false,false,false,false,false);
+                                        else rig.MoveSeat(s,.10001f/.613f);
+                                    }
                                     if(s!=null)for(int i=0;i<4;i++)if(i!=slot)crew[i].ScoutPose(.04f);
-                                    bool peek=n==2&&pass==0&&slot==0&&outfit==2&&slope==0;
+                                    bool peek=!crossSeats&&n==2&&pass==0&&slot==0&&outfit==2&&slope==0;
                                     if(peek)rig.InspectCabin=5;
                                     player.EnduranceHealth();player.CombatBoundary.Reset();
                                     yield return null;
@@ -3626,7 +3652,7 @@ namespace ValleyCamcorder
                                     var head=tr.InverseTransformPoint(naj.Joints[2].position);
                                     if(Mathf.Abs(head.x)<rig.InnerWidth)top=Mathf.Max(top,head.y-rig.Headroom);
                                     if(s!=null)for(int i=0;i<4;i++)if(i!=slot)closest=Mathf.Min(closest,crew[i].ReviewGap(naj.Joints)/rig.SizeFactor);
-                                    if(pass==1&&n==4&&slot==0&&slope==0&&outfit==5){
+                                    if(!crossSeats&&pass==1&&n==4&&slot==0&&slope==0&&outfit==5){
                                         var parts=rig.GetComponentsInChildren<MeshRenderer>();
                                         var muted=new System.Collections.Generic.List<MeshRenderer>();
                                         foreach(var r in parts)if(r.enabled&&!r.name.Contains("enamel")){r.enabled=false;muted.Add(r);}
@@ -3638,7 +3664,14 @@ namespace ValleyCamcorder
                                         RenderTexture.ReleaseTemporary(target);
                                         foreach(var r in muted)r.enabled=true;
                                     }
-                                    if(n==(pass==0?5:4))SaveIndexFrame(folder,key+(pass==0?"-In":"-Out"),null);
+                                    if(n==(pass==0?(crossSeats?6:5):4)){
+                                        var label=key+(pass==0?"-In":"-Out");
+                                        if(crossSeats){
+                                            var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                                            File.WriteAllBytes(Path.Combine(folder,label+".jpg"),shot.EncodeToJPG(93));
+                                            Destroy(shot);
+                                        }else SaveIndexFrame(folder,label,null);
+                                    }
                                 }
                                 if(seats&&pass==0&&s!=null){
                                     avatar.ThirdPerson=false;rig.ReviewBoard=false;
@@ -3666,7 +3699,7 @@ namespace ValleyCamcorder
                                     rig.ReviewBoard=avatar.ThirdPerson=true;
                                     Time.captureDeltaTime=.0125f;
                                 }
-                                if(!seats&&pass==0&&slot==0&&outfit==2&&slope==0){
+                                if(!seats&&!crossSeats&&pass==0&&slot==0&&outfit==2&&slope==0){
                                     avatar.ThirdPerson=false;
                                     for(int eye=1;eye<=6;eye++){
                                         if(eye==5)continue;

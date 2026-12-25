@@ -45,7 +45,7 @@ Shader "Valley/Yunmi Ink"
      float3 d=(i.w-_ShoulderOrigin.xyz)/_ShoulderOrigin.w;
      float3 axis=_ShoulderAxis.xyz;
      float3 radial=d-axis*max(0,dot(d,axis));
-     float weight=1-smoothstep(.31,.63,length(d));
+     float weight=1-smoothstep(.82,1.14,length(d));
      float3 soft=SafeNormalize(radial+eye*.13+float3(0,.025,0));
      n=SafeNormalize(lerp(n,soft,weight));
     }

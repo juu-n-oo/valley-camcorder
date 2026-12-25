@@ -1214,7 +1214,15 @@ namespace ValleyCamcorder
                 if(support&&selected==Smg){
                     // Keep the ring finger on the broad part of the grip and
                     // taper the little finger back toward the palm.
-                    across=-side*(i==0?.012f:i==1?.010f:i==2?.012f:.004f);
+                    across=-side*(i==0?.012f:i==1?-.003f:i==2?-.015f:.024f);
+                    height-=i==1?.009f:i*.013f;
+                }else if(selected==Smg&&i>=2){
+                    height-=i==2?.013f:.022f;
+                    across=-side*(i==2?.029f:.035f);
+                }
+                if(selected==Rifle&&action==null){
+                    // Fan the pads down the grip, preserving the face depth.
+                    height-=draw*(support?i*.006f:Mathf.Max(0,i-1)*.009f);
                 }
                 if(support&&selected==Rifle&&RifleRearGripWeight<.5f){
                     across+=i==3?.018f:.005f;

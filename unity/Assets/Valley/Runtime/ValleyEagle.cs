@@ -187,8 +187,14 @@ namespace ValleyCamcorder
                 Revolver?"Revolver":M30?"Drill":M1887?"W87":M1897?"W97":Spas?"SPAS":"Eagle";
             if(label!=null){
                 var marks=Resources.Load<GameObject>("FieldArms/Inscription");
-                if(marks)foreach(var part in marks.GetComponentsInChildren<MeshFilter>())
-                    if(part.name==label)Node(Glock||M9||M30||label=="Eagle"?slide:root,"Lettering",part.sharedMesh,"Etched");
+                if(marks)foreach(var part in marks.GetComponentsInChildren<MeshFilter>()){
+                    if(M1897&&(part.name=="W97Bar"||part.name=="W97")){
+                        bool bar=part.name=="W97Bar";
+                        Node(root.Find("Pump"),bar?"Slide bar":"Lettering",part.sharedMesh,bar?"Frame":"Etched");
+                    }else if(M1897&&part.name=="W97Gauge"){
+                        Node(root,"Gauge mark",part.sharedMesh,"Etched");
+                    }else if(part.name==label)Node(Glock||M9||M30||label=="Eagle"?slide:root,"Lettering",part.sharedMesh,"Etched");
+                }
             }
             if(Long&&field!=19)BuildFieldMagazine();
             if(Revolver)cylinder=new Cylinder(this);
@@ -308,7 +314,13 @@ namespace ValleyCamcorder
                 var hinge=new Vector3(0,.044f,-.052f);
                 hammer.localRotation=Quaternion.Euler(-35*back,0,0);
                 hammer.localPosition=hinge-hammer.localRotation*hinge;
-            }else if(hammer)hammer.localPosition=Vector3.back*(back*.016f);
+            }else if(hammer){
+                // The rear spur sweeps about the pin at the base of the mesh.
+                // Keep the same local attachment through recoil and slide return.
+                var hinge=new Vector3(0,.048f,-.058f);
+                hammer.localRotation=Quaternion.Euler(-28*back,0,0);
+                hammer.localPosition=hinge-hammer.localRotation*hinge;
+            }
             if(t>0){
                 float latch=.15f,cloth=.42f;
                 if(lastPhase<latch&&t>=latch)Cue("Latch");

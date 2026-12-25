@@ -85,8 +85,10 @@ namespace ValleyCamcorder
                             for(int j=0;j<4;j++)fittedPads[j]+=dir*((1.5f-j)*(sign*pitch-width/3)+drift);
                         }
                     }
-                    if(size>factor&&GripLocked){
-                        Contacts(fittedPads,false);
+                    if(GripLocked){
+                        // A display hand at the same scale can still retain the
+                        // previous draw frame's incomplete finger curl.
+                        if(size>factor)Contacts(fittedPads,false);
                         SeparatePads();
                         Settle(fittedPads);
                     }
