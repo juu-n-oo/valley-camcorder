@@ -3104,25 +3104,59 @@ namespace ValleyCamcorder
             Debug.Log($"GRIT soil mud sand wash={ok}");
             Application.Quit(ok&&tap.written>0&&travel>5?0:1);
         }
+        IEnumerator CheckViewHandling(string folder,Vector3 at,float heading){
+            var tool=player.Equipment;
+            for(int profile=0;profile<9;profile++){
+                FieldUniform.ReviewDress(profile,player);
+                player.Warp(at,heading);tool.ResetAmmunition();
+                int before=tool.Shots;
+                bool reloading=false;
+                for(int f=0;f<188;f++){
+                    player.CombatBoundary.Reset();player.ReviewEndurance();
+                    player.rideControls=new ValleyPlayer.Controls{
+                        slot=f==1?2:0,aim=f==25||f==51,trigger=f==44,triggerHeld=f==44,
+                        reload=f==61,reloadHeld=f>=61&&f<68,
+                        crouch=f>=142&&f<=174,
+                        look=f>=68&&f<=76?new Vector2(0,-3):f>=143&&f<=154?new Vector2(0,3):Vector2.zero};
+                    yield return null;
+                    if(f>=62&&tool.Busy)reloading=true;
+                    if(f==20||f==41||f==46||f==73||f==85||f==102||f==122||f==138||f==149||f==166||f==186){
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,$"Handle-{profile}-{f}",null);
+                    }
+                }
+                Debug.Log($"HANDLE profile={profile} shots={tool.Shots-before} reload={reloading}");
+            }
+        }
         bool shootingReview;
         IEnumerator CheckSlides(string folder,Vector3 at,float heading){
             var rig=player.GetComponent<ValleyNajin>();
             player.GetComponent<ValleyYunmi>().ThirdPerson=true;
             rig.ReviewSlide=shootingReview=true;
             Time.captureDeltaTime=.025f;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--handling-only")>=0){
+                rig.ReviewSlide=false;
+                player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+                yield return CheckViewHandling(folder,at,heading);
+                Time.captureDeltaTime=0;
+                Application.Quit(0);
+                yield break;
+            }
             int failures=0;
-            for(int model=0;model<3;model++)for(int kind=0;kind<2;kind++){
-                FieldUniform.ReviewDress(model*3,player);
+            bool wardrobe=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wardrobe")>=0;
+            for(int model=0;model<(wardrobe?9:3);model++)for(int kind=0;kind<2;kind++){
+                FieldUniform.ReviewDress(wardrobe?model:model*3,player);
                 bool dive=kind==1;
                 player.Warp(at,heading);
                 player.Equipment.ResetAmmunition();float gap=0,palmGap=0,height=-10;
                 var launch=at;
                 bool active=false;float kick=0;int prior=player.Equipment.Shots;
-                for(int step=-55;step<=45;step++){
+                for(int step=-55;step<=(wardrobe&&dive?69:45);step++){
+                    rig.ReviewOverhead=wardrobe&&(step==-21||step==29||step==65);
                     player.CombatBoundary.Reset();player.ReviewEndurance();
                     player.rideControls=new ValleyPlayer.Controls{
-                        slot=step==-51?2:0,run=step<0,move=step<0?Vector2.up:Vector2.zero,
-                        aim=step==16,look=step>=31&&step<38?new Vector2(5,0):Vector2.zero,trigger=step==27,triggerHeld=step==27,z=step==0&&dive,crouch=step>=0&&!dive};
+                        slot=step==-51?(wardrobe&&dive?1:2):0,run=step<0,move=step<0||wardrobe&&dive&&step>=38?Vector2.up:Vector2.zero,
+                        aim=step==16||wardrobe&&dive&&step==38,look=step>=31&&step<38?new Vector2(5,0):Vector2.zero,trigger=step==27,triggerHeld=step==27,z=step==0&&dive,crouch=step>=0&&!dive};
                     if(step==0)launch=player.transform.position;
                     yield return null;
                     yield return new WaitForEndOfFrame();
@@ -3132,11 +3166,11 @@ namespace ValleyCamcorder
                         if(step<=5)height=Mathf.Max(height,rig.CarryHeight);
                     }
                     active|=player.lowEntry.Active;kick=Mathf.Max(kick,player.shotMotion.Push);
-                    if(step==-1||step==4||step==9||step==14||step==21||step==28||step==32||step==41)
+                    if(wardrobe&&(step==-31||step==-21||step==29||step==54||step==65)||step==-1||step==4||step==9||step==14||step==21||step==28||step==32||step==41)
                         SaveIndexFrame(folder,$"Slide-{model}-{kind}-{step+1:D2}",null);
                 }
                 float distance=Vector3.Distance(player.transform.position,launch);
-                bool ok=active&&player.Prone==dive&&!player.lowEntry.Active&&distance>.43f&&distance<2.1f&&player.Equipment.Shots>prior&&kick>.01f&&gap<.017f&&palmGap<.003f&&height<.12f;
+                bool ok=active&&player.Prone==dive&&!player.lowEntry.Active&&distance>.43f&&distance<(wardrobe&&dive?3.2f:2.1f)&&player.Equipment.Shots>prior&&kick>.01f&&gap<.017f&&palmGap<.003f&&height<.12f;
                 if(!ok)failures++;
                 Debug.Log($"SLIDE model={model} dive={dive} moved={distance:F3} active={active} shots={player.Equipment.Shots-prior} kick={kick:F3} wrist={gap:F4} palm={palmGap:F4} carry={height:F3} pass={ok}");
             }
@@ -3175,23 +3209,27 @@ namespace ValleyCamcorder
             var yun=player.GetComponent<ValleyYunmi>();
             yun.ThirdPerson=false;
             var tool=player.Equipment;
-            for(int k=0;k<5;k++){
-                FieldUniform.ReviewDress(k<3?0:(k-2)*3,player);
+            for(int k=0;k<(wardrobe?27:5);k++){
+                int load=wardrobe?k%3:k==0||k==3?0:k==2?2:1;
+                FieldUniform.ReviewDress(wardrobe?k/3:k<3?0:(k-2)*3,player);
                 player.Warp(at,heading);
-                float cars=0,lift=0;
+                float cars=0,lift=0,gripGap=0;
                 for(int n=0;n<=66;n++){
                     player.CombatBoundary.Reset();player.ReviewEndurance();
                     player.rideControls=new ValleyPlayer.Controls{
-                        slot=n==1?(k==0||k==3?4:k==2?1:2):0,z=n==17,
+                        slot=n==1?(load==0?4:load==2?1:2):0,z=n==17,
+                        look=wardrobe&&n>=46&&n<=54?new Vector2(0,-3):Vector2.zero,
                         move=n>=25?Vector2.up:Vector2.zero};
                     yield return null;
+                    if(n>=32&&tool.Visible)
+                        gripGap=Mathf.Max(gripGap,Mathf.Max(player.hands.CurrentLeft.PalmError.magnitude,player.hands.CurrentRight.PalmError.magnitude));
                     cars=Mathf.Max(cars,tool.CarDeflection);lift=Mathf.Max(lift,tool.ContactLift);
-                    if(n==32||n==38||n==44||n==50||n==56||n==62){
+                    if(wardrobe&&(n==10||n==20||n==26)||n==32||n==38||n==44||n==50||n==56||n==62){
                         yield return new WaitForEndOfFrame();
                         SaveIndexFrame(folder,$"Crawl-{k}-{n}",null);
                     }
                 }
-                Debug.Log($"CRAWL mode={k} prone={player.Prone} drawn={tool.Visible} slot={tool.Selected} travel={Vector3.Distance(at,player.transform.position):F2} lift={lift:F4} cars={cars:F5}");
+                Debug.Log($"CRAWL mode={k} prone={player.Prone} drawn={tool.Visible} slot={tool.Selected} travel={Vector3.Distance(at,player.transform.position):F2} lift={lift:F4} cars={cars:F5} grip={gripGap:F4}");
             }
             FieldUniform.ReviewDress(0,player);
             player.Warp(at,heading);
@@ -3212,6 +3250,8 @@ namespace ValleyCamcorder
             }
             obstacle.enabled=false;Destroy(obstacle.gameObject);
             Debug.Log($"CLEARANCE wall={wall:F3} cars={jitter:F5}");
+            if(wardrobe)yield return CheckViewHandling(folder,at,heading);
+            FieldUniform.ReviewDress(0,player);
             for(int slot=1;slot<=2;slot++){
                 player.Warp(at,heading);
                 var displacement=new float[3];

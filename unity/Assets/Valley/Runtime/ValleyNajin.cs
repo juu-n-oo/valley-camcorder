@@ -418,6 +418,7 @@ namespace ValleyCamcorder
   internal float ActorScale=>root?root.lossyScale.y:0;
   internal Transform FieldBody=>root;
   ValleyPlayer player;CharacterController controller;Transform root;Transform[] bones;
+  readonly Transform[] freeUpper=new Transform[2];
   readonly Dictionary<string,Transform> parts=new();readonly List<Mesh> owned=new();
   readonly Dictionary<int,Vector3> planted=new();readonly Dictionary<int,bool> stance=new();
   bool brakeLeft,wasBraking;
@@ -449,6 +450,10 @@ namespace ValleyCamcorder
    bones=ValleyNajinAssets.Bones(root,ValleyNajinAssets.Data.rig);
    foreach(string n in new[]{"body","arm_left","arm_right","shirt","sleeve_left","sleeve_right","shorts","shoe_left","shoe_right","ponytail","head"})
     parts[n]=ValleyNajinAssets.Part(n,root,bones,owned);
+   for(int k=0;k<2;k++){
+    freeUpper[k]=ValleyNajinViewArm.UpperSkin(root,k==0?-1:1,bones,owned);
+    freeUpper[k].gameObject.SetActive(false);
+   }
    foreach(int id in new[]{32,33}){
     var hem=new GameObject("Shorts inner hem").transform;
     hem.SetParent(parts["shorts"],false);
@@ -596,13 +601,14 @@ namespace ValleyCamcorder
   }
 
   internal static void UpdateSideHair(SkinnedMeshRenderer sideHair,Transform[] bones,Transform actor,
-   Collider ignored,Collider[] hits,LayerMask environment,float dt){
+   Collider ignored,Collider[] hits,LayerMask environment,float dt,float stock=0){
    if(!sideHair)return;
    var head=bones[2];
    for(int side=-1;side<=1;side+=2){
     var tip=head.TransformPoint(new Vector3(side*.122f,-.149f,.097f));
     var shoulder=bones[side<0?3:5].position;
     float contact=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.080f,Vector3.Distance(tip,shoulder)));
+    if(side>0)contact=Mathf.Max(contact,stock);
     float drift=sideHair.GetBlendShapeWeight(1)*.01f;
     contact=Mathf.Max(contact,Mathf.Clamp01(-side*drift)*.44f);
     int count=Physics.OverlapSphereNonAlloc(tip,.035f,hits,environment,QueryTriggerInteraction.Ignore);
@@ -997,6 +1003,13 @@ namespace ValleyCamcorder
      float rise=Mathf.Clamp(sightDir.y*(rear.z-eye.z),-.20f,.20f);
      float ceiling=eye.y+rise-Mathf.Lerp(.147f,.026f,gear.Aim)-.081f*carry;
      reachShift.y-=Mathf.Max(0,rear.y-ceiling);
+     // Reserve cheek clearance for the stock, especially with a bulky hood.
+     // Move the complete grip pair before constraining either wrist.
+     if(prone>.01f&&gear.Selected==1){
+      float sideRoom=FieldUniform.Role==FieldRole.Najin?.141f:.169f;
+      reachShift.x+=Mathf.Clamp(sideRoom+eye.x-rear.x,0,.16f)*prone;
+      reachShift.y-=Mathf.Clamp(rear.y-eye.y+.10f,0,.074f)*prone;
+     }
     }
     float span=s.upperArm+s.forearm+.034f;
     for(int pass=0;pass<8;pass++)for(int i=0;i<2;i++){
@@ -1206,7 +1219,7 @@ namespace ValleyCamcorder
      // Keep the planted wrist fixed and lead the forearm out of the lower
      // frame. Preserve both link lengths even during the recovery stroke.
      var along=new Vector3(side*.51f,.025f-liftHand*.25f,-1).normalized;
-     var upper=new Vector3(side*.045f,.18f,-1).normalized;
+     var upper=new Vector3(side*.21f,.09f,-1).normalized;
      float blend=Mathf.SmoothStep(0,1,Mathf.Clamp01(plant*1.7f));
      var back=Vector3.Slerp((shoulder-elbow).normalized,upper,blend);
      elbow=wrist+Vector3.Slerp((elbow-wrist).normalized,along,blend)*s.forearm;
@@ -1241,6 +1254,7 @@ namespace ValleyCamcorder
      player.Car.CoverWrist(left,contact?hand.sleeveElbow:root.TransformPoint(elbow),hand.frame,!full&&hand.frame.gameObject.activeInHierarchy);
     string arm=left?"arm_left":"arm_right",sleeve=left?"sleeve_left":"sleeve_right";
     bool bodyArm=full||handlebar||!contact||(!bike&&casePose);
+    freeUpper[left?0:1].gameObject.SetActive(bodyArm&&!full&&!bike&&!player.Car&&!player.Swimming&&FieldUniform.Role==FieldRole.Najin&&(player.Prone||prone>.15f));
     parts[arm].gameObject.SetActive(bodyArm);parts[sleeve].gameObject.SetActive(bodyArm&&(full||!player.Prone));
     MaxSegmentError=Mathf.Max(MaxSegmentError,Mathf.Abs(Vector3.Distance(h,knee)-s.thigh),Mathf.Abs(Vector3.Distance(knee,ankle)-s.shin),
      Mathf.Abs(Vector3.Distance(shoulder,elbow)-s.upperArm),Mathf.Abs(Vector3.Distance(elbow,wrist)-s.forearm));
@@ -1268,7 +1282,7 @@ namespace ValleyCamcorder
     }
     Bone(i,at,tail.rotation);
    }
-   if(full)UpdateSideHair(sideHair,bones,transform,controller,sideHairHits,player.interactionMask,dt);
+   if(full)UpdateSideHair(sideHair,bones,transform,controller,sideHairHits,player.interactionMask,dt,gear!=null&&gear.Visible&&gear.Selected==1?prone:0);
    bool lowView=!full&&!player.Car&&!bike&&!player.Swimming&&(player.Prone||prone>.15f);
    bool hideTorso=player.Car&&!full||lowView;
    if(cockpitHidden!=hideTorso){
@@ -1285,8 +1299,10 @@ namespace ValleyCamcorder
     var rig=root.Find("Patrol arms");
     if(rig){
      bool crawling=!full&&player.Prone&&player.CrawlCamera>.001f;
-     rig.GetComponent<ValleyUniformArms>().Pose(bones,full||crawling,false,crawling,
-      crawling&&player.hands.CurrentLeft.ContactActive,crawling&&player.hands.CurrentRight.ContactActive,crawling);
+     var uniformArms=rig.GetComponent<ValleyUniformArms>();
+     uniformArms.ShowFrontCover(full||gear==null||!gear.Visible);
+     uniformArms.Pose(bones,full||crawling,false,crawling,
+      crawling&&player.hands.CurrentLeft.ContactActive,crawling&&player.hands.CurrentRight.ContactActive);
     }
    }
    bool plain=full&&FieldUniform.Role==FieldRole.Najin;
@@ -1323,7 +1339,7 @@ namespace ValleyCamcorder
   readonly Vector3[] positions=new Vector3[3];
   readonly Quaternion[] rotations=new Quaternion[3];
   internal int HairAngle;
-  internal bool ReviewSlide;
+  internal bool ReviewSlide,ReviewOverhead;
   internal float WristGap,PalmGap,CarryHeight;
   void Camera(){
    attachments[0]=player.Equipment.PresentationRoot;
@@ -1340,6 +1356,7 @@ namespace ValleyCamcorder
    else if(ReviewSlide){
     var center=transform.position+Vector3.up*.493f;
     var offset=transform.right*1.77f+Vector3.up*.192f+transform.forward*.59f;
+    if(ReviewOverhead)offset=-transform.right*1.17f+Vector3.up*1.24f+transform.forward*.73f;
     view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }
    else if(player.ScoutArmed)player.Car.ScoutView(true);
@@ -1378,18 +1395,22 @@ namespace ValleyCamcorder
   float twistAngle;
   internal Transform ViewElbow=>bones[l];
   internal void Redress()=>IndexFit.Dress(transform,bones,true);
+  internal static Transform UpperSkin(Transform parent,float side,Transform[] bones,List<Mesh> owned){
+   var upper=new GameObject("Upper arm").transform;upper.SetParent(parent,false);
+   ValleyNajinAssets.Surface(upper,side<0?2:3,bones,ValleyNajinAssets.Data.rig,owned);
+   var upperMesh=upper.GetComponent<SkinnedMeshRenderer>().sharedMesh;
+   var pins=upperMesh.boneWeights;
+   for(int i=0;i<pins.Length;i++)pins[i]=new BoneWeight{boneIndex0=side<0?3:5,weight0=1};
+   upperMesh.boneWeights=pins;
+   return upper;
+  }
   internal static ValleyNajinViewArm Create(Transform parent,float side){
    var arm=new GameObject("Najin continuous contact arm").AddComponent<ValleyNajinViewArm>();arm.transform.SetParent(parent,false);
    arm.u=side<0?3:5;arm.l=arm.u+1;
    arm.bones=ValleyNajinAssets.Bones(arm.transform,ValleyNajinAssets.Data.rig);
    var skin=ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
    // Contact arms omit the torso, which normally supplies the upper arm.
-   var upper=new GameObject("Upper arm").transform;upper.SetParent(skin,false);
-   ValleyNajinAssets.Surface(upper,side<0?2:3,arm.bones,ValleyNajinAssets.Data.rig,arm.owned);
-   var upperMesh=upper.GetComponent<SkinnedMeshRenderer>().sharedMesh;
-   var pins=upperMesh.boneWeights;
-   for(int i=0;i<pins.Length;i++)pins[i]=new BoneWeight{boneIndex0=arm.u,weight0=1};
-   upperMesh.boneWeights=pins;
+   UpperSkin(skin,side,arm.bones,arm.owned);
    ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);IndexFit.Dress(arm.transform,arm.bones,true);arm.gameObject.SetActive(false);return arm;
   }
   internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active,float dt){

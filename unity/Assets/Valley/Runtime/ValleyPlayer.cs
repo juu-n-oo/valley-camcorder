@@ -39,7 +39,9 @@ namespace ValleyCamcorder
         readonly RaycastHit[] proneHits=new RaycastHit[16];
         internal bool CrawlGround(Vector3 at,out Vector3 point,out Vector3 normal){
             normal=Vector3.up;point=at;point.y=transform.position.y;
-            int count=Physics.RaycastNonAlloc(at+Vector3.up*.32f,Vector3.down,proneHits,.88f,interactionMask,QueryTriggerInteraction.Ignore);
+            var start=at;
+            start.y=Mathf.Max(at.y,transform.position.y)+.32f;
+            int count=Physics.RaycastNonAlloc(start,Vector3.down,proneHits,.88f,interactionMask,QueryTriggerInteraction.Ignore);
             float best=1;
             Transform prop=Equipment!=null?Equipment.PresentationRoot:null;
             for(int i=0;i<count;i++){

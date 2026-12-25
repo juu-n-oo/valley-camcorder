@@ -584,6 +584,8 @@ namespace ValleyCamcorder
 
         public void Advance(float dt,bool show,bool triggerDown,bool triggerHeld,bool aimDown,float lookX,float lookY,float stride)
         {
+            // Fit the authored pose in camera space before the current frame's ground solve.
+            CrawlPivot=Quaternion.identity;
             clock+=dt;
             if(eagleSelected){
                 eagle.Advance(dt,show,triggerDown||(eagle.Automatic&&triggerHeld&&eagle.ammo>0),aimDown,stride,triggerHeld);
@@ -1245,8 +1247,9 @@ namespace ValleyCamcorder
         Vector2 inertial,loadVelocity;
         internal float CarDeflection {get;private set;}
         internal float ContactLift=>groundLift;
+        internal Quaternion CrawlPivot {get;private set;}=Quaternion.identity;
         internal void SettleLoad(float dt){
-            CarDeflection=0;
+            CrawlPivot=Quaternion.identity;CarDeflection=0;
             if(!Visible||dt<=0||owner.Car||owner.Bicycle||owner.Swimming){
                 clearancePose=default;
                 bearingValid=wasTouching=false;
@@ -1274,6 +1277,14 @@ namespace ValleyCamcorder
                       -owner.transform.forward*(block*.077f+high*.026f);
             if(Busy){q=Quaternion.identity;carry=Vector3.zero;}
             if(Selected==2&&!flagSelected)carry-=owner.transform.right*(.064f*crawl);
+            // The camera can look down past the planted weapon. Pivot its entire
+            // contact frame about the eye instead of driving the wrists into the ground.
+            if(crawl>0&&owner.LookElevation>0){
+                var eye=owner.view.transform.position;
+                var stop=CrawlPivot=Quaternion.AngleAxis(-owner.LookElevation*crawl,owner.transform.right);
+                carry+=stop*(anchor-eye)-(anchor-eye);
+                q=stop*q;
+            }
             var tipPoint=anchor+carry+q*(muzzle-anchor);
             Vector3 pivot=WeaponRoot.position;
             if(crawl>0){

@@ -27,7 +27,10 @@ namespace ValleyCamcorder
     var approach=new Vector3(-1.63f,start.y,-.805f);
     var p=Vector3.Lerp(start,approach,Fade(0,.215f));
     p=Vector3.Lerp(p,new Vector3(-.392f,.627f,-.805f),Fade(.308f,.695f));
-    p.y+=.627f*(1-Fade(.308f,.695f))*Fade(.16f,.395f)+.106f*Fade(.21f,.39f)*(1-Fade(.52f,.74f));
+    // Transfer height into the vehicle frame before crossing. A downhill
+    // landing must not pull the hips through the raised track housing.
+    p.y=Mathf.Lerp(start.y,.627f,Fade(.16f,.395f));
+    p.y+=.106f*Fade(.21f,.39f)*(1-Fade(.52f,.74f))+SillLift(Board);
     return Vector3.Lerp(transform.TransformPoint(p),Seat,Fade(.59f,.858f));
    }
   }

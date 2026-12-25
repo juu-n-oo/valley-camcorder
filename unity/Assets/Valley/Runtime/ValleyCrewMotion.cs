@@ -8,6 +8,10 @@ namespace ValleyCamcorder
   internal float FrontLimit=>Scout?Mathf.Max(.365f,fit.s[4]-.139f):.18f;
   static float PhaseRide(float a,float b,float t)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
   internal float RideStage(Place s)=>s==null?Board:s.enter;
+  internal float SillLift(float stage){
+   float clearance=Scout?.108f:amphibious?.137f:.074f;
+   return clearance*PhaseRide(.315f,.47f,stage)*(1-PhaseRide(.59f,.775f,stage));
+  }
   internal float BendIn(Place s){
    float stage=RideStage(s);
    return PhaseRide(.075f,.32f,stage)*(1-PhaseRide(.58f,.89f,stage));
@@ -39,7 +43,7 @@ namespace ValleyCamcorder
    p=Vector3.Lerp(p,foot,PhaseRide(.53f,1,u));
    // Wait for the heel to clear the sill before lowering it.
    float onSill=PhaseRide(.35f,.53f,u)*(1-PhaseRide(.61f,.83f,phase));
-   float clearance=seat.y+.283f;
+   float clearance=seat.y+.283f+SillLift(phase)*.57f;
    p.y+=onSill*Mathf.Max(0,clearance-p.y);
    if(s!=null&&s.rise>0)
     p=Vector3.Lerp(p,new Vector3(.132f*sign,.44f,-.548f),PhaseRide(0,.54f,s.rise));

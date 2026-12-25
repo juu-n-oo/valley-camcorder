@@ -239,7 +239,7 @@ namespace ValleyCamcorder
    var edge=new Vector3(1.47f*s.Side,.305f,s.door.localPosition.z-.5f*(s.index<2?fit.s[6]-fit.s[7]:fit.s[7]-fit.s[8]));
    var start=transform.InverseTransformPoint(s.outside);
    var p=Vector3.Lerp(Vector3.Lerp(start,edge,Phase(.125f,.325f)),s.Cushion,Phase(.30f,.762f));
-   p.y+=.055f*Phase(.21f,.37f)*(1-Phase(.56f,.78f));
+   p.y+=.055f*Phase(.21f,.37f)*(1-Phase(.56f,.78f))+SillLift(s.enter);
    if(s.transfer<1)p=Vector3.Lerp(s.from,s.Cushion,Mathf.SmoothStep(0,1,s.transfer))+Vector3.up*(.13f*Mathf.Sin(s.transfer*Mathf.PI));
    p+=new Vector3(.556f*s.Side,.324f,0)*s.lean;
    if(s.transfer<1&&Mathf.Abs(s.from.z-s.Cushion.z)>.4f){

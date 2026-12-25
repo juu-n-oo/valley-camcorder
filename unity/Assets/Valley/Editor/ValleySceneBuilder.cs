@@ -11,6 +11,78 @@ using UnityEngine.Rendering.Universal;
 
 namespace ValleyCamcorder.Editor
 {
+    public static class BicycleContactBake
+    {
+        const string Bundle="Assets/Valley/Source/Meshes/Meshes-Bicycle.valleymesh";
+        static string PathFor(Mesh mesh)=>"Assets/Valley/Source/Contact-"+mesh.name+".asset";
+        internal static Mesh ColliderFor(Mesh source){
+            if(source.name is not ("ValleyMesh-5518-0" or "ValleyMesh-5529-0" or "ValleyMesh-5537-0"))return source;
+            var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(PathFor(source));
+            if(!mesh||mesh.vertexCount>98||(mesh.bounds.size-source.bounds.size).sqrMagnitude>1e-7f)
+                throw new InvalidOperationException("Rebuild bicycle contacts for "+source.name);
+            return mesh;
+        }
+
+        [MenuItem("Valley/Rebuild Bicycle Contacts")]
+        public static void Bake(){
+            var assets=AssetDatabase.LoadAllAssetsAtPath(Bundle).OfType<Mesh>().ToArray();
+            foreach(int id in new[]{5518,5529,5537}){
+                var source=assets.Single(mesh=>mesh.name==$"ValleyMesh-{id}-0");
+                string path=PathFor(source);
+                var existing=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                var fresh=Fit(source);
+                if(!existing)AssetDatabase.CreateAsset(fresh,path);
+                else{
+                    EditorUtility.CopySerialized(fresh,existing);
+                    EditorUtility.SetDirty(existing);
+                    UnityEngine.Object.DestroyImmediate(fresh);
+                }
+                AssetDatabase.SaveAssetIfDirty(ColliderFor(source));
+            }
+        }
+
+        // Support points on a cube grid include the six axis extrema.
+        // <= 98 hull vertices imply <= 192 triangular convex faces.
+        internal static Mesh Fit(Mesh source)
+        {
+            var points=source.vertices;
+            var samples=new List<Vector3>();
+            var triangles=new List<int>();
+            int Support(Vector3 direction){
+                float best=float.NegativeInfinity;
+                Vector3 p=default;
+                foreach(var v in points){
+                    float d=Vector3.Dot(direction,v);
+                    if(d>best){best=d;p=v;}
+                }
+                int index=samples.IndexOf(p);
+                if(index>=0)return index;
+                samples.Add(p);
+                return samples.Count-1;
+            }
+            void Face(int a,int b,int c){
+                if(a==b||b==c||c==a)return;
+                triangles.Add(a);triangles.Add(b);triangles.Add(c);
+            }
+            foreach(var axis in new[]{Vector3.right,Vector3.left,Vector3.up,Vector3.down,Vector3.forward,Vector3.back}){
+                var u=axis.y==0?Vector3.up:Vector3.right;
+                var v=Vector3.Cross(axis,u);
+                var grid=new int[5,5];
+                for(int i=0;i<=4;i++)for(int j=0;j<=4;j++){
+                    int k=grid[i,j]=Support(2*axis+(i-2)*u+(j-2)*v);
+                    if(i==0||j==0)continue;
+                    Face(grid[i-1,j-1],grid[i,j-1],k);
+                    Face(grid[i-1,j-1],k,grid[i-1,j]);
+                }
+            }
+            var mesh=new Mesh{name="Bike contact "+source.name};
+            mesh.SetVertices(samples);mesh.SetTriangles(triangles,0);
+            if(samples.Count<4||samples.Count>98||(mesh.bounds.size-source.bounds.size).sqrMagnitude>1e-7f)
+                throw new InvalidOperationException("Invalid bicycle contact envelope "+source.name);
+            Debug.Log($"BIKE CONTACT {source.name} vertices={points.Length}->{samples.Count} size={mesh.bounds.size}");
+            return mesh;
+        }
+    }
     public static class ValleySceneBuilder
     {
         const string Root="Assets/Valley";
@@ -187,7 +259,8 @@ namespace ValleyCamcorder.Editor
                     if(mesh.vertexCount<4)continue;
                     var wheelSurface=item.key.EndsWith("_rim")||item.key.EndsWith("_tire")||item.key.StartsWith("training_")&&!item.key.Contains("arm");
                     if(wheelSurface){var queryBody=filter.gameObject.AddComponent<Rigidbody>();queryBody.isKinematic=true;queryBody.useGravity=false;}
-                    var col=filter.gameObject.AddComponent<MeshCollider>();col.sharedMesh=mesh;col.convex=!wheelSurface;
+                    var col=filter.gameObject.AddComponent<MeshCollider>();col.sharedMesh=BicycleContactBake.ColliderFor(mesh);
+                    col.convex=!wheelSurface;
                     // Ray-test surfaces coexist with WheelCollider contact patches.
                     if(wheelSurface||item.kind=="brake"||item.kind=="cable"||item.key=="siren_wire")
                         filter.gameObject.layer=27;

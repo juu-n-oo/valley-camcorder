@@ -212,6 +212,9 @@ namespace ValleyCamcorder
                     if(i==3)anchor.localPosition=Vector3.up*.043f;
                 }
                 var part=Node(anchor,mesh.name);
+                // The harness wraps the front plate. Leaving it behind exposes a
+                // cut edge in the lower view during a downward reload.
+                if(i==3&&((paper&&slot==1)||mesh==kitMeshes[29]))arms.frontCover.Add(part.gameObject);
                 part.gameObject.layer=bone.gameObject.layer;
                 part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var render=part.gameObject.AddComponent<MeshRenderer>();
@@ -348,7 +351,11 @@ namespace ValleyCamcorder
     // Fit the wider mascot silhouette to the animated elbows and grip targets.
     internal sealed class ValleyUniformArms : MonoBehaviour {
         internal readonly Transform[] links=new Transform[6];
-        internal void Pose(Transform[] bones,bool full,bool preview=false,bool physical=false,bool hideLeft=false,bool hideRight=false,bool lowView=false){
+        internal readonly List<GameObject> frontCover=new();
+        internal void ShowFrontCover(bool show){
+            foreach(var piece in frontCover)if(piece&&piece.activeSelf!=show)piece.SetActive(show);
+        }
+        internal void Pose(Transform[] bones,bool full,bool preview=false,bool physical=false,bool hideLeft=false,bool hideRight=false){
             gameObject.SetActive(full);
             if(!full)return;
             var chest=bones[1];
@@ -363,7 +370,7 @@ namespace ValleyCamcorder
                     joint.localScale=new(.83f,(b-a).magnitude/length,.83f);
                 }
                 bool show=k==0?!hideLeft:!hideRight;
-                links[k*3].gameObject.SetActive(show&&!lowView);
+                links[k*3].gameObject.SetActive(show);
                 links[k*3+1].gameObject.SetActive(show);
                 Segment(links[k*3],shoulder,elbow,.327f);
                 Segment(links[k*3+1],elbow,wrist,.294f);

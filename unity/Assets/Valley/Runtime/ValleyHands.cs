@@ -97,8 +97,14 @@ namespace ValleyCamcorder
             Vector3 Shoulder(Transform view) {
                 var najin=frame.GetComponentInParent<ValleyNajin>();
                 if(fixedShoulder&&najin)return najin.CaseShoulder(side);
-                if(najin && view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi avatar && !avatar.ThirdPerson)
-                    return view.TransformPoint(new Vector3(side*.19f,-.24f,.035f));
+                if(najin && view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi avatar && !avatar.ThirdPerson){
+                    var offset=view.TransformVector(new Vector3(side*.19f,-.24f,.035f));
+                    var player=najin.GetComponent<ValleyPlayer>();
+                    // The weapon can pivot independently of a downward glance.
+                    // Follow it with the view shoulders before solving the elbow.
+                    if(player&&player.Equipment!=null)offset=player.Equipment.CrawlPivot*offset;
+                    return view.position+offset;
+                }
                 return najin?najin.Shoulder(side):view.TransformPoint(new Vector3(side*.22f,-.303f,-.077f));
             }
 
@@ -295,6 +301,16 @@ namespace ValleyCamcorder
                     // foregrip without stretching either visible arm segment.
                     shoulder+=reach.normalized*Mathf.Clamp(reach.magnitude-(UpperLength+LowerLength-.008f),0,ShoulderTravel)*blend;
                     reach=goal-palm-shoulder;
+                }
+                if(anchored&&active&&najinArm&&view.GetComponentInParent<ValleyPlayer>() is ValleyPlayer crawler
+                    &&crawler.Prone&&crawler.CrawlCamera>0&&!crawler.Swimming&&!crawler.Car
+                    &&crawler.GetComponent<ValleyYunmi>() is ValleyYunmi viewer&&!viewer.ThirdPerson){
+                    // The hidden view shoulder can slide as the palm clears the terrain.
+                    // Keep the physical upper and lower lengths and the visible grip fixed.
+                    var direction=reach.sqrMagnitude>1e-8f?reach.normalized:view.forward;
+                    var solved=direction*Mathf.Clamp(reach.magnitude,.103f,UpperLength+LowerLength-.007f);
+                    shoulder+=reach-solved;
+                    reach=solved;
                 }
                 var target=shoulder+Vector3.ClampMagnitude(reach,UpperLength+LowerLength-.004f);
                 if(reset || anchored || active && blend>.99f && !held.HasValue)
