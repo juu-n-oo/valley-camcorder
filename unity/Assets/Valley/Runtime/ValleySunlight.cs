@@ -12,9 +12,9 @@ namespace ValleyCamcorder
             if(!sun)return;
             sun.transform.rotation=Quaternion.LookRotation(-Direction,Vector3.up);
             sun.color=new Color(1,.968f,.897f);
-            sun.intensity=1.62f;sun.shadows=LightShadows.Soft;sun.shadowStrength=.82f;
-            RenderSettings.ambientEquatorColor=new Color(.30f,.34f,.29f);
-            RenderSettings.ambientGroundColor=new Color(.22f,.22f,.17f);
+            sun.intensity=1.62f;sun.shadows=LightShadows.Soft;sun.shadowStrength=.89f;
+            RenderSettings.ambientEquatorColor=new Color(.34f,.375f,.396f);
+            RenderSettings.ambientGroundColor=new Color(.243f,.214f,.18f);
         }
         public static Vector4 Project(Camera camera,Vector3 direction)
         {

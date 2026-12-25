@@ -69,6 +69,19 @@ namespace ValleyCamcorder
             Vector3 damp;
             Transform carryView;
             Quaternion lastView,localWristRotation;
+            readonly Collider[] elbowHits=new Collider[12];
+            float elbowAngle;
+            ValleyNajin.BendPlane elbowPlane;
+            Transform actorRoot;
+            bool Blocked(Vector3 elbow,Vector3 wrist){
+                int count=Physics.OverlapCapsuleNonAlloc(elbow,Vector3.Lerp(elbow,wrist,.73f),.042f,
+                    elbowHits,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<count;i++){
+                    var tr=elbowHits[i].transform;
+                    if(!tr.IsChildOf(actorRoot)&&!tr.IsChildOf(frame))return true;
+                }
+                return false;
+            }
             Vector3 localWrist;
             Vector3 palmOffset=new(0,0,.122f);
             Vector3 contactOffset;
@@ -291,10 +304,28 @@ namespace ValleyCamcorder
                     frame.position=shoulder+axis;
                 }
                 var length=Mathf.Clamp(axis.magnitude,.101f,UpperLength+LowerLength-.003f);
-                axis=axis.normalized;
+                axis=axis.sqrMagnitude<1e-10f?view.forward:axis.normalized;
                 var projection=(UpperLength*UpperLength-LowerLength*LowerLength+length*length)/(2*length);
-                var pole=Vector3.ProjectOnPlane(-view.up+view.right*side*.54f,axis).normalized;
-                var elbow=shoulder+axis*projection+pole*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-projection*projection));
+                if(reset)elbowPlane=default;
+                var pole=elbowPlane.Resolve(axis,-view.up+view.right*side*.54f,dt);
+                // Rotate the elbow on its IK circle so wall avoidance cannot stretch either bone.
+                var pivot=shoulder+axis*projection;
+                var radial=pole*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-projection*projection));
+                float avoid=0;
+                if(active&&axis.sqrMagnitude>.99f){
+                    if(!actorRoot)actorRoot=view.GetComponentInParent<ValleyPlayer>()?.transform??view;
+                    if(Blocked(pivot+radial,frame.position)){
+                        avoid=elbowAngle;
+                        float preferred=Mathf.Abs(elbowAngle)>5?Mathf.Sign(elbowAngle):side;
+                        for(int j=0;j<8;j++){
+                            float angle=(1+j/2)*16*preferred*(j%2==0?1:-1);
+                            if(Blocked(pivot+Quaternion.AngleAxis(angle,axis)*radial,frame.position))continue;
+                            avoid=angle;break;
+                        }
+                    }
+                }
+                elbowAngle=reset||!active?avoid:Mathf.Lerp(elbowAngle,avoid,1-Mathf.Exp(-dt*(avoid==0?12:28)));
+                var elbow=pivot+Quaternion.AngleAxis(elbowAngle,axis)*radial;
                 if(active&&najinArm&&!anchored){
                     // Limit the free wrist too, before palm contact takes over.
                     var distal=frame.position-elbow;
@@ -895,6 +926,8 @@ namespace ValleyCamcorder
                 }
             }
             if(handle){
+                Shader.SetGlobalVector("_PalmShadeRight",(Vector4)mainChain.PalmContact);
+                Shader.SetGlobalVector("_PalmShadeLeft",tool.SupportHand.HasValue?(Vector4)supportChain.PalmContact:new Vector4(0,0,0,1));
                 mainChain.SeparatePads();
                 if(tool.SupportHand.HasValue)supportChain.SeparatePads();
             }

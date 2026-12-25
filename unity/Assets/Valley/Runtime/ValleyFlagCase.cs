@@ -113,8 +113,8 @@ namespace ValleyCamcorder
                     var path=Vector3.Lerp(target,ClipPoint(0),Phase(0,.21f));
                     path=Vector3.Lerp(path,ClipPoint(1),Phase(.36f,.56f));
                     // The left palm rides the exposed tube. Slide the grip to the nose as the tail enters.
-                    var carry=payload.TransformPoint(-.047f,-.012f,-.296f);
-                    var guide=prop.TransformPoint(-.073f,-.012f,.556f);
+                    var carry=payload.TransformPoint(-.043f,-.023f,-.327f);
+                    var guide=prop.TransformPoint(-.052f,-.03f,.531f);
                     var contact=Vector3.Lerp(carry,guide,Phase(1.70f,1.89f));
                     path=Vector3.Lerp(path,contact,Transfer);
                     path-=prop.up*(.088f*Mathf.Sin(Transfer*Mathf.PI));
@@ -531,7 +531,7 @@ namespace ValleyCamcorder
                 // Hold the grip on the right. Turn the mouth toward the left for feeding.
                 float present=Phase(.61f,1.08f)*(1-Phase(2.33f,2.70f));
                 float clipsWeight=ClipView*(1-present);
-                Vector3 cradle=carrier?new(.238f,-.086f,.397f):new(.268f,-.086f,.414f);
+                Vector3 cradle=carrier?new(.238f,-.086f,.397f):new(.235f,-.062f,.415f);
                 Vector3 rear=carrier?new(.158f,-.08f,.421f):new(.21f,-.116f,.443f);
                 var rest=carrier?new Vector3(.13f,-.087f,.39f):new Vector3(.135f,-.126f,.37f);
                 var at=Vector3.Lerp(Vector3.Lerp(rest,rear,clipsWeight),cradle,present);

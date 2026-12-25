@@ -1252,6 +1252,21 @@ namespace ValleyCamcorder
                 Debug.Log($"POLE count={poles.Length} severed={mast.Severed} angle={angle} lamp={lamp.Down}");
                 pass&=mast.Severed>=3&&lamp.Down&&angle>70;
             }else{Debug.Log($"POLE missing count={poles.Length}");pass=false;}
+            // Cross the yaw wrap at three sample rates and verify settling without overshoot.
+            foreach(int hz in new[]{30,60,120}){
+                var response=new ValleyNajin.TurnResponse();
+                float dt=1f/hz;
+                response.Step(350,dt,true);
+                Vector2 atSpeed=default,settled=default;
+                for(int i=1;i<=hz;i++)atSpeed=response.Step((350+180f*i/hz)%360,dt,true);
+                for(int i=1;i<=hz;i++)settled=response.Step(170,dt,true);
+                bool stable=Mathf.Abs(atSpeed.x-3.96f)<.02f&&Mathf.Abs(atSpeed.y-6.48f)<.02f&&settled.magnitude<.01f;
+                Debug.Log($"TURN hz={hz} response={atSpeed} settled={settled} stable={stable}");
+                pass&=stable;
+            }
+            var bendPlane=new ValleyNajin.BendPlane();
+            var bent=bendPlane.Resolve(Vector3.forward,Vector3.forward,.02f);
+            pass&=Mathf.Abs(bent.sqrMagnitude-1)<.001f&&Mathf.Abs(bent.z)<.001f;
             Debug.Log($"ARMS pass={pass}");
             Application.Quit(pass?0:1);
         }

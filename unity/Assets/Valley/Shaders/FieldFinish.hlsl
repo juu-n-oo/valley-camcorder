@@ -1,6 +1,7 @@
 #ifndef VALLEY_FIELD_FINISH
 #define VALLEY_FIELD_FINISH
 float4 _FieldCoat, _FieldType;
+float4 _PalmShadeLeft, _PalmShadeRight;
 float GrainHash(float2 p){
     float3 h=frac(float3(p.xyx)*float3(.1031,.1030,.0973));
     h+=dot(h,h.yzx+33.33);
@@ -41,6 +42,30 @@ half3 FieldFinish(half3 base,float3 ws,float3 normal){
     float3 key=GetMainLight().color;
     float3 light=clamp(.24+ambient*.58+key*(.22+.54*nl),.32,1.39);
     float3 color=base*light+(.025+wet*(.13+detail*.35))*(key*shine+rim*.39*ambient);
+    // Sky irradiance, warm bounce and a broad soft reflection stay readable in fog.
+    float sky=saturate(.5+.5*n.y);
+    float3 reflected=reflect(-eye,n);
+    float softbox=smoothstep(-.22,.82,reflected.y);
+    float wrap=saturate(.39+.61*dot(n,sun));
+    float3 fill=lerp(float3(.76,.66,.55),float3(.87,.96,1.07),sky);
+    if(person){
+        float flesh=skin?1:0;
+        float3 warm=float3(.14,.053,.023)*(1-wrap)*flesh;
+        float3 diffuse=base*(fill*(.35+.3*sky)+key*(.10+.31*wrap)+warm);
+        float grazing=pow(1-saturate(dot(n,eye)),3);
+        float satin=pow(saturate(dot(SafeNormalize(sun+eye),n)),22);
+        color=lerp(color,diffuse,.83)+(.008+.032*flesh)*satin*key+
+              (.028+.018*wet)*grazing*fill*sky;
+    }else{
+        float polished=saturate(1-dot(base,float3(.28,.6,.12))*3);
+        float3 sheen=float3(.74,.85,1)*(.009+.052*softbox+.033*rim)*(.36+.64*sky);
+        color=color*fill*(.7+.36*wrap+.11*sky)+sheen*(.48+polished)*(1-.75*dirt);
+        if(_FieldType.w>.5 && _FieldType.x>2.5){
+            float gap=min(distance(ws,_PalmShadeLeft.xyz)+_PalmShadeLeft.w,
+                          distance(ws,_PalmShadeRight.xyz)+_PalmShadeRight.w);
+            color*=.59+.41*smoothstep(.029,.102,gap);
+        }
+    }
     if(person&&!skin&&_FieldCoat.w>0){
         float scar=mark+_FieldCoat.w*.6;
         color=lerp(color,float3(.019,.013,.011)*(.35+detail),smoothstep(.79,.9,scar));

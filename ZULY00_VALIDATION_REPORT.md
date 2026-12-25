@@ -1238,3 +1238,6 @@ ARMS pass=True. 101 action variants, 23 blast samples (2300 picks without adjace
 
 ## Starex review 39
 Rebuilt from supplied 1,888,151 triangle FBX, SHA-256 9137f78c12ede2d062a0d2a3aa980ac55002027b6af7d5ab1cd09867caaa7ae4. Retain original UV frontage under weighted reduction (390,450 triangles in partition). Removed replacement grille and disabled eight obsolete Solid overlays remaining in the serialized scene after review 38. Photo 24 walnut atlas and sky response updated. 35 vehicle tests and 4 mesh export tests passed. Windows Starex inspection passed. Cabin controls and interior geometry remain estimates from photos, not a measured interior scan.
+
+## Movement and materials 39
+Windows build succeeded. 43 supporting JS tests passed. Corrected crouch threshold after both movement checks failed in 38. Najin look21/gait22 rerun passed walk, run, lateral and backward motion with separated feet/knees and preserved limb spans. ARMS pass=True. A 180 degree/s turn at 30/60/120 Hz returned (3.96,6.48) and settled to zero. Player and NPC turn responses, singular bend protection, first-person forearm avoidance, constant actor and house/scout scale .60, wider Najin eye stamps and revised shading. Scene and interactions are sampled, not exhaustive. River gradient warning remains.

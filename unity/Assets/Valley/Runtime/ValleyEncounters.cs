@@ -1785,6 +1785,7 @@ namespace ValleyCamcorder
             float length=Vector3.Distance(shoulder,joints[i+1].position)+Vector3.Distance(joints[i+1].position,joints[i+2].position)-.002f;
             return Vector3.ClampMagnitude(wrist-shoulder,length)-(wrist-shoulder);
         }
+        readonly ValleyNajin.BendPlane[] matchPlanes=new ValleyNajin.BendPlane[4];
         void ReachMatch(int i,Vector3 target,Vector3 pole)
         {
             var upper=joints[i];var lower=joints[i+1];var hand=joints[i+2];
@@ -1793,8 +1794,8 @@ namespace ValleyCamcorder
             var line=target-upper.position;
             float d=Mathf.Clamp(line.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
             float along=(a*a-b*b+d*d)/(2*d);
-            var axis=line.normalized;
-            var bend=Vector3.ProjectOnPlane(pole,axis).normalized;
+            var axis=line.sqrMagnitude<1e-10f?-body.up:line.normalized;
+            var bend=matchPlanes[(i-6)/3].Resolve(axis,pole,Time.deltaTime);
             var middle=axis*along+bend*Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
             upper.rotation=Quaternion.FromToRotation(lower.position-upper.position,middle)*upper.rotation;
             lower.rotation=Quaternion.FromToRotation(hand.position-lower.position,axis*d-middle)*lower.rotation;

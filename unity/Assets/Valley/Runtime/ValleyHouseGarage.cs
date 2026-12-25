@@ -81,6 +81,7 @@ namespace ValleyCamcorder
  {
   internal ValleyHouseArmor Car;
   float vehicleNear,originalFov,originalHeight,originalRadius;
+  internal float CabinNear=>vehicleNear;
   Vector3 originalCenter,eyeLocal;
   internal void BoardHouse(ValleyHouseArmor car){
    Car=car;Equipment.StowImmediately();SetDrawn(false,false);bareHands=false;
@@ -159,6 +160,7 @@ namespace ValleyCamcorder
    if(Scout){ScoutView(chase);return;}
    var v=owner.view.transform;
    outside=chase||!Ready;
+   owner.view.nearClipPlane=outside?owner.CabinNear:Mathf.Min(.045f,owner.CabinNear);
    var target=Muzzle+Active.forward*34;
    if(outside){
     var focus=transform.TransformPoint(0,1.44f,0);

@@ -91,7 +91,7 @@ namespace ValleyCamcorder
    var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
    car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
    car.owner=player;car.npc=driver;
-   car.transform.localScale=Vector3.one*.70f;
+   car.transform.localScale=Vector3.one*ValleyNajin.ChildScale;
    car.Build(kit);
    if(display){
     car.enabled=false;car.motor.Stop();

@@ -754,6 +754,18 @@ Shader "Valley/Weathered Surface"
                     emissions+=half3(.052,.082,.092)*smoothstep(-.08,.39,ray.y)*(.4+.6*Noise(ray.xz*18));
                 }
                 if(_Kind==0 || _Kind==13 || _Kind==17 || _Kind==18 || _Kind==26){
+                    // Band-limit gravel relief so distant terrain does not shimmer on turns.
+                    float footprint=max(length(ddx(plane)),length(ddy(plane)));
+                    float nearby=1-smoothstep(.006,.029,footprint);
+                    float chips=Noise(plane*28.7);
+                    float fleck=Noise(plane*85.1)*(1-smoothstep(.002,.009,footprint));
+                    float basinNoise=Noise(plane*.58+.12*chips);
+                    float hollows=smoothstep(.33,.8,basinNoise+.14*(chips-.5));
+                    albedo*=lerp(half3(1.06,1.02,.97),half3(.78,.81,.79),hollows);
+                    albedo*=1+nearby*(.31*(chips-.48)+.16*fleck);
+                    occlusion*=1-.13*nearby*(1-chips);
+                    rough=clamp(rough+.12*hollows-.075*chips,.06,.78);
+                    relief+=nearby*(.0031*chips+.00094*fleck);
                     float distPier=min(distance(p.xz,float2(-42.10,165.27)),distance(p.xz,float2(-331.60,-410.82)));
                     if(distPier<32 && p.y<6){
                         half3 ballast=Matter(plane*1.34,0);

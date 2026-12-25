@@ -70,8 +70,16 @@ namespace ValleyCamcorder
    // Turn around the shoulder so the headrest stays behind the eye.
    float glance=Mathf.SmoothStep(0,1,Mathf.InverseLerp(115,164,Mathf.Abs(Mathf.DeltaAngle(0,s.pan))))*(1-s.lean)*(1-s.rise);
    eye-=transform.right*(s.Side*.415f*glance*SizeFactor);
-   if(s.index<2)eye-=transform.forward*(.41f*glance*glance*SizeFactor);
-   eye+=s.rise*SizeFactor*(q*Vector3.forward*.229f-transform.forward*.096f);
+   if(s.index<2)eye-=transform.forward*(.30f*PhaseRide(.75f,1,glance)*SizeFactor);
+   eye-=transform.up*(.18f*s.lean*SizeFactor);
+   eye+=s.rise*SizeFactor*(q*Vector3.forward*(.09f+.115f*PhaseRide(.84f,1,s.rise))-transform.forward*.096f);
+   if(s.rise>0){
+    var local=transform.InverseTransformPoint(eye);
+    float clearance=PhaseRide(1.55f,1.695f,local.y)*(1-PhaseRide(1.98f,2.11f,local.y));
+    local.x=Mathf.Lerp(local.x,Mathf.Clamp(local.x,-.29f,.29f),clearance);
+    local.z=Mathf.Lerp(local.z,Mathf.Clamp(local.z,-.94f,-.515f),clearance);
+    eye=transform.TransformPoint(local);
+   }
    if(ReviewAngle){
     var pos=transform.TransformPoint(-3.164f,2.025f,3.312f);
     owner.view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(transform.TransformPoint(0,1,0)-pos));return;

@@ -429,6 +429,8 @@ namespace ValleyCamcorder
             }
             return false;
         }
+        ValleyNajin.TurnResponse patrolTurn;
+        float locomotionWeight;
         internal void AdvancePatrol(float dt)
         {
             if(armor||InTransit){
@@ -524,7 +526,10 @@ namespace ValleyCamcorder
                 audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;
             int stride=(2+joints.Length)*PoseWidth;
-            float move=tow?1:Mathf.Clamp01(speed/1.18f);
+            float desiredMove=tow?1:Mathf.Clamp01(speed/1.18f);
+            locomotionWeight=Mathf.Lerp(locomotionWeight,desiredMove,1-Mathf.Exp(-dt*16));
+            float move=locomotionWeight;
+            var turn=patrolTurn.Step(body.eulerAngles.y,dt,!tow&&!Swimming&&!patrolBike&&!InExchange&&!refill&&!showcase);
             // Frames 93 and 111 are successive contacts of the same foot.
             float phase=((look?.seed??GetEntityId().GetHashCode())&255)/256f;
             var breath=ValleyGait.At(3,Time.time/(3.7f+.85f*phase)+phase);
@@ -550,6 +555,10 @@ namespace ValleyCamcorder
                 double end=Time.realtimeSinceStartupAsDouble;
                 StrideMs=(end-stamp)*1000;stamp=end;
             }
+            // Counterrotate up the chain, leaving authored foot positions and weapon grips alone.
+            if(armed)turn*=.38f;
+            joints[3].rotation=Quaternion.AngleAxis(-turn.x,body.up)*joints[3].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(1.6f*turn.x,body.up)*joints[5].rotation;
             float balance=Mathf.Lerp(breath.x,sway.y,move);
             joints[1].localRotation*=Quaternion.Euler(0,2*balance,-balance);
             joints[3].localRotation*=Quaternion.Euler(breath.z*.9f,-3*balance,balance);
@@ -565,9 +574,9 @@ namespace ValleyCamcorder
                 for(int side=0;side<2;side++){
                     int arm=6+side*6;
                     float sign=side==0?-1:1;
-                    joints[arm].rotation=Quaternion.AngleAxis(sign*8*relaxed,body.forward)*
-                        Quaternion.AngleAxis((5+sign*2)*relaxed,body.right)*joints[arm].rotation;
-                    joints[arm+1].rotation=Quaternion.AngleAxis((-17+sign*4)*relaxed,body.right)*joints[arm+1].rotation;
+                    joints[arm].rotation=Quaternion.AngleAxis(sign*8*relaxed-.21f*turn.y,body.forward)*
+                        Quaternion.AngleAxis((5+sign*2)*relaxed-sign*.58f*turn.y,body.right)*joints[arm].rotation;
+                    joints[arm+1].rotation=Quaternion.AngleAxis((-17+sign*4)*relaxed-.36f*Mathf.Abs(turn.y),body.right)*joints[arm+1].rotation;
                     joints[arm+3].rotation=Quaternion.AngleAxis(sign*4*relaxed,body.forward)*joints[arm+3].rotation;
                 }
             }
@@ -590,7 +599,10 @@ namespace ValleyCamcorder
                     if(i==5||i==6)curl=GestureKey(showing,19+i-5);
                     else curl*=1-.76f*GestureKey(showing,11)/72;
                 }
-                patrolDigits[i].localRotation=Quaternion.Euler(-curl,0,0);
+                var goalCurl=Quaternion.Euler(-curl,0,0);
+                bool precise=armed||tow||patrolBike||refillPhase>0||showing>0||InExchange;
+                patrolDigits[i].localRotation=precise?goalCurl:Quaternion.Slerp(
+                    patrolDigits[i].localRotation,goalCurl,1-Mathf.Exp(-dt*(23-2*(i%4))));
             }
             Swim(dt);
             if(armed)MatchPose(dt);

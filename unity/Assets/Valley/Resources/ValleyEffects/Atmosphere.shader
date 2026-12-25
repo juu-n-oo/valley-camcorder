@@ -84,7 +84,7 @@ Shader "Valley/Atmosphere"
                     else if(_Mode<1.5)
                     {
                         float spine=(curl-.5)*.59*uv.y;
-                        float width=lerp(.84,.08,pow(uv.y,.82))*(.63+.68*billow);
+                        float width=lerp(.84,.08,pow(saturate(uv.y),.82))*(.63+.68*billow);
                         float tongue=abs(p.x-spine)+(.47-billow)*.32;
                         float tip=.76+.22*curl;
                         opacity=(1-smoothstep(width*.52,width,tongue))*smoothstep(0,.18,uv.y)

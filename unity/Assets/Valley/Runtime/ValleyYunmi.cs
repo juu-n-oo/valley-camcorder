@@ -293,7 +293,7 @@ namespace ValleyCamcorder
    model.SetPositionAndRotation(riding?bike.transform.position:player.transform.position-(ThirdPerson?Vector3.zero:player.transform.forward*.14f),riding?Quaternion.LookRotation(bike.Forward,bike.transform.up):player.transform.rotation);
    if(riding){PoseCycle(bike,dt,speed);}else{
    var lengths=recipe.skeleton;var run=Mathf.InverseLerp(2.8f,5,speed);var stride=riding?0:Mathf.Min(.58f,speed*.12f);var wave=Mathf.Sin(phase);
-   var duck=player.Prone?0:controller&&controller.height<1.2f?.36f:0;
+   var duck=player.Prone?0:ValleyNajin.Crouched(controller)?.36f:0;
    var idle=!riding&&!falling?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,1.1f,speed)):0;
    var hip=new Vector3((-.008f+Mathf.Sin(age*.43f)*.004f)*idle,(player.Prone?.27f:lengths.hipHeight-.005f*idle-duck)+Mathf.Abs(wave)*stride*.020f+Mathf.Sin(age*1.9f)*.0024f,-.004f*idle);
    actingWeight=!riding&&!falling&&!player.Prone?idle*(gesture=="idle"||ReviewGesture!=null?1:gestureAmount):0;

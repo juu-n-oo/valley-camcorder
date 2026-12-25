@@ -94,7 +94,7 @@ namespace ValleyCamcorder
             Shader.SetGlobalVector("_ValleySunDirection",dir);
             sun.color=gold?new Color(1,.71f,.29f):ClearSky?new Color(1,.925f,.78f):new Color(.71f,.8f,1);
             baseLight=ClearSky?1.76f:gold?1.51f:Storm?.28f:.49f;
-            sun.intensity=baseLight;sun.shadowStrength=ClearSky?.85f:gold?.49f:.24f;
+            sun.intensity=baseLight;sun.shadowStrength=ClearSky?.89f:gold?.56f:.24f;
             RenderSettings.fogDensity=ClearSky?.0017f:gold?.039f:Storm?.034f:.052f;
             RenderSettings.fogColor=ClearSky?new Color(.64f,.74f,.82f):gold?new Color(.76f,.67f,.46f):
                 Storm?new Color(.224f,.274f,.341f):new Color(.51f,.567f,.576f);

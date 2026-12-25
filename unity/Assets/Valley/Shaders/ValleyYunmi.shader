@@ -38,6 +38,12 @@ Shader "Valley/Yunmi Ink"
     band=lerp(band,characterShade,_DirectionalShade);
     float3 c=lerp(i.c.rgb*_BaseColor.rgb,_SolidTint.rgb,_SolidTint.a)*band;
     float ink=1-smoothstep(.010,.038,abs(dot(n,eye)));c=lerp(c,float3(.065,.065,.055),ink*.52*_Contour);
+    if(_Studio<.5 && _RiverStone28<.5 && _FieldType.x<.5 && _SolidTint.a>.5){
+     float sky=saturate(.5+.5*n.y);
+     float wrap=saturate(.38+.62*light);
+     c*=lerp(float3(.47,.37,.32),float3(.72,.78,.84),sky)+GetMainLight().color*(.065+.23*wrap);
+     c+=.035*pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),20);
+    }
     if(_Studio>.5){
      if(dot(n,eye)<0)n=-n;
      float3 key=normalize(float3(.65,.87,.7));

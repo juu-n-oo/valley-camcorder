@@ -47,7 +47,7 @@ namespace ValleyCamcorder
    body.center=Vector3.up*(.803f+.52f*s.rise)*car.SizeFactor;body.enabled=s.Settled;
    car.ScoutView(false);
    bool armed=car.Personal;
-   view.nearClipPlane=armed?Mathf.Max(.165f,vehicleNear):vehicleNear;
+   view.nearClipPlane=armed?Mathf.Max(.065f,vehicleNear):Mathf.Min(.045f,vehicleNear);
    if(armed){
     if(!Equipment.PresentationRoot.gameObject.activeSelf)Equipment.PresentationRoot.gameObject.SetActive(true);
     if(input.reload)Equipment.Reload();

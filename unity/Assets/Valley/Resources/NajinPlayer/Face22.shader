@@ -19,10 +19,12 @@ Shader "Valley/Najin Face22" {
   float mask=i.skin*i.ink.z*all(stamp>=0)*all(stamp<=1);
   // Shift each eye around its own center without splitting continuous expressions.
   float2 eyeUV=stamp;
-  eyeUV.x-=.011*smoothstep(0,.075,abs(stamp.x-.5))*sign(stamp.x-.5);
+  float dx=stamp.x-.5;
+  float offset=.029*smoothstep(0,.078,abs(dx))*(1-smoothstep(.16,.39,abs(dx)))*sign(dx);
+  eyeUV.x-=offset;
   eyeUV.y=.49+(stamp.y-.50)*.85;
   float2 lipUV=float2(stamp.x,.24+(stamp.y-.24)*1.12);
-  half4 eyes=tex2D(_EyesTex,eyeUV),brows=tex2D(_BrowsTex,stamp),mouth=tex2D(_MouthTex,lipUV);
+  half4 eyes=tex2D(_EyesTex,eyeUV),brows=tex2D(_BrowsTex,stamp-float2(.43*offset,0)),mouth=tex2D(_MouthTex,lipUV);
   half3 color=lerp(base,eyes.rgb,eyes.a*mask);
   color=lerp(color,brows.rgb,brows.a*mask);
   color=lerp(color,mouth.rgb,mouth.a*mask);
