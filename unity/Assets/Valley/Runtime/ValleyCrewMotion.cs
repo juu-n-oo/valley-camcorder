@@ -17,12 +17,14 @@ namespace ValleyCamcorder
    float phase=RideStage(s);
    var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
    var outside=transform.InverseTransformPoint(s==null?Outside:s.outside);
-   outside.x+=sign*.107f;
+   outside.z-=side*sign*.107f;
    outside.y+=.088f;
-   float u=sign==side?PhaseRide(.52f,.815f,phase):PhaseRide(.215f,.51f,phase);
-   var step=new Vector3(side*InnerWidth,seat.y+.171f,seat.z+.095f);
-   var p=Vector3.Lerp(outside,step,PhaseRide(0,.5f,u));
-   p=Vector3.Lerp(p,transform.InverseTransformPoint(seated),PhaseRide(.5f,1,u));
+   float u=sign==side?PhaseRide(.321f,.631f,phase):PhaseRide(.175f,.502f,phase);
+   var step=new Vector3(side*(InnerWidth+.21f),seat.y+.271f,s==null?-.81f:s.Z-.045f);
+   // Lift first, cross the sill second. The same arc runs backwards on exit.
+   var p=Vector3.Lerp(outside,step,PhaseRide(.135f,.53f,u));
+   p.y=Mathf.Lerp(outside.y,step.y,PhaseRide(0,.402f,u))+.06f*Mathf.Sin(Mathf.PI*u);
+   p=Vector3.Lerp(p,transform.InverseTransformPoint(seated),PhaseRide(.53f,1,u));
    if(s!=null&&s.rise>0)
     p=Vector3.Lerp(p,new Vector3(.132f*sign,.44f,-.548f),PhaseRide(0,.54f,s.rise));
    return transform.TransformPoint(p);
@@ -34,11 +36,26 @@ namespace ValleyCamcorder
    float span=s==null?.91f:s.index<2?fit.s[6]-fit.s[7]:fit.s[7]-fit.s[8];
    var outer=hinge.TransformPoint(side*.077f,s==null?.645f:1.079f,s==null?.693f:-span*.808f);
    var inner=hinge.TransformPoint(-side*.088f,s==null?.69f:1.034f,s==null?.64f:-span*.642f);
-   var pillar=transform.TransformPoint(side*(InnerWidth-.034f),Headroom-.204f,s==null?-.391f:hinge.localPosition.z-.071f);
    var hand=s==null?Grip(sign):Palm(s,sign);
    if(t<1){
-    var hold=sign==side?Vector3.Lerp(outer,inner,PhaseRide(.304f,.546f,t)):pillar;
-    return Vector3.Lerp(hold,hand,PhaseRide(sign==side?.841f:.656f,sign==side?.993f:.899f,t));
+    // Rear-hinged house doors swing toward the trailing hand. Front-hinged
+    // scout doors open toward the other hand. Release before crossing the jamb.
+    bool latch=sign==(s==null?-side:side);
+    var origin=s==null?Rider:PositionInCar(s);
+    var facing=s==null?Facing:RotationInCar(s);
+    float sit=s==null?Sit:SitInCar(s);
+    var folded=origin+facing*new Vector3(sign*.128f,Mathf.Lerp(.91f,.435f,sit),.326f)*SizeFactor;
+    var local=transform.InverseTransformPoint(folded);
+    float crossing=PhaseRide(.19f,.37f,t)*(1-PhaseRide(.62f,.79f,t));
+    float center=s==null?-.805f:hinge.localPosition.z-span*.5f;
+    float room=Mathf.Max(.11f,span*.5f-.17f);
+    local.z=Mathf.Lerp(local.z,Mathf.Clamp(local.z,center-room,center+room),crossing);
+    folded=transform.TransformPoint(local);
+    if(latch){
+     var handle=Vector3.Lerp(outer,inner,PhaseRide(.11f,.22f,t));
+     folded=Vector3.Lerp(folded,handle,PhaseRide(0,.078f,t)*(1-PhaseRide(.115f,.29f,t)));
+    }
+    return Vector3.Lerp(folded,hand,PhaseRide(latch?.76f:.71f,latch?.975f:.93f,t));
    }
    if(s!=null&&s.rise>0){
     var lip=transform.TransformPoint(.369f*sign,Headroom+.061f,-.471f);
@@ -50,7 +67,10 @@ namespace ValleyCamcorder
   internal float GripBlend(Place s,int sign){
    float stage=RideStage(s);
    int side=s==null?-1:s.Side;
-   if(stage<.91f)return PhaseRide(0,sign==side?.1f:.28f,stage);
+   if(stage<.91f){
+    float grasp=sign==(s==null?-side:side)?PhaseRide(0,.08f,stage)*(1-PhaseRide(.13f,.28f,stage)):0;
+    return Mathf.Lerp(.35f,.96f,Mathf.Max(grasp,PhaseRide(.72f,.91f,stage)));
+   }
    if(s!=null&&s.rise>0)return PhaseRide(0,.21f,s.rise)*(1-PhaseRide(.84f,.99f,s.rise));
    if(s!=null&&s.Side==sign&&s.glass>0&&s.glass<1)return 1;
    if(s!=null&&s.index!=0)return 1-PhaseRide(.91f,.99f,stage)*.79f;
@@ -142,7 +162,7 @@ namespace ValleyCamcorder
     var hand=car.ContactPoint(s,sign);
     if(inSeat&&!wheel)hand=Constrain(hand,.429f);
     var close=joints[leg-3].position+h.forward*.12f-h.up*.26f;
-    ReachMatch(leg-3,Vector3.Lerp(close,hand,Mathf.Clamp01(car.RideStage(s)*6)),h.right*(sign*.18f-side*.12f)-h.up);
+    ReachMatch(leg-3,Vector3.Lerp(close,hand,Mathf.Clamp01(car.RideStage(s)*6)),Vector3.Lerp(body.right*sign*.13f+body.forward*.19f-h.up,h.right*(sign*.18f-side*.12f)-h.up,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.61f,.86f,car.RideStage(s)))));
     // Solve again with an inward bend when the elbow or knee touches the door.
     if(inSeat){
      for(int joint=leg-3;joint<=leg;joint+=3){

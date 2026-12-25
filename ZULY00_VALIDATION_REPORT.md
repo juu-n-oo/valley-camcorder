@@ -1252,3 +1252,8 @@ Shared RK4 integration for toy BBs, marbles, rail toys, flag case rocket, thrown
 - Updated cockpit surfaces, controller clearance, seat poses and ragdoll arm following. run43scout launched twice and recorded allDown. run42fire retained 338 floor/stair objects and 542 colliders with zero missing. These checks sample selected scenes and do not rule out all intersections.
 - Revised daylight and surface response, continuous flame mesh, rocket exhaust and smoke. Added Launch (Sound, 4.2 s) and DroneRotor (user REC_Video_00000007.mp4, 94.30–97.38 s crossfaded loop) with pitch ramp for three launcher motors.
 - unit42b: 317 JS tests passed after grip adjustment. Existing Unity convex hull and graphics diagnostics remain.
+
+## Crew motion review 47–49
+
+- Door-side reach now depends on the hinge. The wrist comes back to the torso before the shoulders cross the jamb. Timing of foot lift, knee flexion and body rotation was revised after examining the tracked amphibious model. Seat transfer, roof and exposed poses keep separate controls.
+- Windows run49boarding verified 14 driver variants (five wheeled, five tracked, four scouts), four sampled phases in each direction, plus H5T/H5W door closeups. All 28 transitions reached their intended state. Earlier builds 47 and 48 provided comparisons. This samples one outfit per run, not every costume, passenger, slope, frame or obstacle. No claim of zero mesh penetration in untested cases.

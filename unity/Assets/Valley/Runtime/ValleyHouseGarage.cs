@@ -155,8 +155,13 @@ namespace ValleyCamcorder
   internal void Toggle()=>lit=!lit;
   internal void Horn(){music.Stop();music.Play();}
   bool outside;
-  internal bool ReviewAngle,ReviewStream,ReviewLiner;
+  internal bool ReviewAngle,ReviewStream,ReviewLiner,ReviewBoard;
   internal void CameraPose(bool chase){
+   if(ReviewBoard&&!ReviewLiner){
+    var focus=transform.TransformPoint(-.81f,1.06f,Scout?.12f:-.64f);
+    var pos=transform.TransformPoint(-3.44f,1.59f,Scout?-1.28f:.81f);
+    owner.view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(focus-pos));return;
+   }
    if(Scout){ScoutView(chase);return;}
    var v=owner.view.transform;
    outside=chase||!Ready;

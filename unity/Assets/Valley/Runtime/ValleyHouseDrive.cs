@@ -23,12 +23,17 @@ namespace ValleyCamcorder
   internal Vector3 Rider {
    get{
     float Fade(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,Board));
-    var edge=transform.TransformPoint(-1.23f,.646f,-.657f);
-    var inside=transform.TransformPoint(-.39f,.635f,-.657f);
-    return Vector3.Lerp(Vector3.Lerp(Vector3.Lerp(Outside,edge,Fade(.12f,.36f)),inside,Fade(.36f,.64f)),Seat,Fade(.64f,.84f));
+    var start=transform.InverseTransformPoint(Outside);
+    var approach=new Vector3(-1.63f,start.y,-.805f);
+    var p=Vector3.Lerp(start,approach,Fade(0,.215f));
+    p=Vector3.Lerp(p,new Vector3(-.392f,.627f,-.805f),Fade(.308f,.695f));
+    p.y+=.627f*(1-Fade(.308f,.695f))*Fade(.16f,.395f)+.106f*Fade(.21f,.39f)*(1-Fade(.52f,.74f));
+    return Vector3.Lerp(transform.TransformPoint(p),Seat,Fade(.59f,.858f));
    }
   }
-  internal Quaternion Facing=>transform.rotation*Quaternion.Euler(0,82*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,.8f,Board))),0);
+  float arrivalYaw;
+  internal Quaternion Facing=>transform.rotation*Quaternion.Euler(0,
+   Mathf.DeltaAngle(0,Mathf.LerpAngle(Leaving?0:arrivalYaw,82,PhaseRide(0,.185f,Board)))*(1-PhaseRide(.505f,.759f,Board)),0);
   readonly RaycastHit[] samples=new RaycastHit[24];
   readonly Collider[] solids=new Collider[32];
   internal bool Floor(Vector3 at,out Vector3 ground){
@@ -118,6 +123,7 @@ namespace ValleyCamcorder
    owner.Facilities.BreachImpact(obstacle,point,dir,force);
   }
   internal void StartRide(bool human){
+   arrivalYaw=Mathf.DeltaAngle(transform.eulerAngles.y,(human?owner.transform:npc.transform).eulerAngles.y);
    Human=human;Board=0;Leaving=false;ExitClear();lastHealth=human?owner.Health:npc.Health;
   }
   float parkUntil=float.PositiveInfinity;

@@ -13,7 +13,7 @@ namespace ValleyCamcorder
    internal ValleyCharacterDemo actor;
    internal bool human,exit,open,hatch;
    internal bool Taken=>human||actor;
-   internal float enter,glass,lean,rise,transfer,pan,tilt;
+   internal float arrivalYaw,enter,glass,lean,rise,transfer,pan,tilt;
    internal Vector3 outside,from;
    internal bool Settled=>Taken&&enter>=1&&transfer>=1&&!exit;
    internal bool Exposed=>open&&lean>.94f||hatch&&rise>.94f;
@@ -92,6 +92,7 @@ namespace ValleyCamcorder
    return DoorLanding(Threshold(s),s.Side,actor,out s.outside);
   }
   internal void Embark(Place s,ValleyCharacterDemo ai){
+   s.arrivalYaw=Mathf.DeltaAngle(transform.eulerAngles.y,(ai?ai.transform:owner.transform).eulerAngles.y);
    s.actor=ai;s.human=!ai;s.enter=0;s.transfer=1;s.pan=s.tilt=0;s.exit=false;
    if(ai){ai.BoardHouse(this);if(s.index==0)npc=ai;}
    else{localSeat=s;Human=true;owner.BoardHouse(this);}
@@ -235,9 +236,10 @@ namespace ValleyCamcorder
   }
   internal Vector3 PositionInCar(Place s){
    float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,s.enter));
-   var edge=new Vector3(1.177f*s.Side,.34f,s.Z-.053f);
+   var edge=new Vector3(1.47f*s.Side,.305f,s.door.localPosition.z-.5f*(s.index<2?fit.s[6]-fit.s[7]:fit.s[7]-fit.s[8]));
    var start=transform.InverseTransformPoint(s.outside);
-   var p=Vector3.Lerp(Vector3.Lerp(start,edge,Phase(.16f,.42f)),s.Cushion,Phase(.42f,.81f));
+   var p=Vector3.Lerp(Vector3.Lerp(start,edge,Phase(.125f,.325f)),s.Cushion,Phase(.30f,.762f));
+   p.y+=.055f*Phase(.21f,.37f)*(1-Phase(.56f,.78f));
    if(s.transfer<1)p=Vector3.Lerp(s.from,s.Cushion,Mathf.SmoothStep(0,1,s.transfer))+Vector3.up*(.13f*Mathf.Sin(s.transfer*Mathf.PI));
    p+=new Vector3(.556f*s.Side,.324f,0)*s.lean;
    if(s.transfer<1&&Mathf.Abs(s.from.z-s.Cushion.z)>.4f){
@@ -252,15 +254,15 @@ namespace ValleyCamcorder
    return transform.TransformPoint(p);
   }
   internal Quaternion RotationInCar(Place s)=>transform.rotation*Quaternion.Euler(0,
-   Mathf.Lerp(-s.Side*86,0,Mathf.SmoothStep(0,1,(s.enter-.5f)*3))+s.pan*Mathf.Max(s.lean,s.rise),0);
+   Mathf.DeltaAngle(0,Mathf.LerpAngle(s.exit?0:s.arrivalYaw,-s.Side*86,PhaseRide(0,.185f,s.enter)))*(1-PhaseRide(.50f,.81f,s.enter))+s.pan*Mathf.Max(s.lean,s.rise),0);
   internal float SitInCar(Place s)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.51f,s.enter))*(1-PhaseRide(.31f,.9f,s.rise));
   internal Vector3 Foot(Place s,float side)=>transform.TransformPoint(.415f*s.Side+side*.11f,.55f,s.Z+.267f);
   internal Vector3 Palm(Place s,int side){
    if(side==s.Side&&s.glass>0&&s.glass<1)return s.crank.TransformPoint(-.07f,-.119f,0);
-   if(s.index==0&&s.enter>.8f&&s.lean==0)return Grip(side);
+   if(s.index==0&&s.lean==0)return Grip(side);
    return PositionInCar(s)+RotationInCar(s)*new Vector3(.16f*side,.43f,.228f)*SizeFactor;
   }
-  void MoveSeat(Place s,float dt){
+  internal void MoveSeat(Place s,float dt){
    s.transfer=Mathf.MoveTowards(s.transfer,1,dt*1.48f);
    float before=s.enter;
    s.enter=Mathf.MoveTowards(s.enter,s.exit?0:1,dt*.613f);

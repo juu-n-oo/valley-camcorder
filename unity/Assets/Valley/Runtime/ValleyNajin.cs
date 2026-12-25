@@ -783,6 +783,11 @@ namespace ValleyCamcorder
     var h=hip+lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);
     ankle=Reach(h,Vector3.Lerp(ankle,h+waterTurn*ValleyGait.Stroke(side,1,stroke,diveBlend),waterBlend),s.thigh+s.shin);
     var kneePole=Vector3.Slerp(Vector3.forward+Vector3.right*side*(.06f+.16f*lateral*travel+.34f*effort+.24f*airborne),Vector3.down,prone);
+    if(player.Car){
+     float phaseIn=player.Car.RideStage(scoutSeat);
+     float lift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.27f,.436f,phaseIn))*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.56f,.73f,phaseIn)));
+     kneePole+=Vector3.up*lift*1.36f;
+    }
     var knee=Knee(left?0:1,dt,h,ankle,Vector3.Lerp(kneePole,waterTurn*new Vector3(side*.85f*diveBlend,-1,0),waterBlend),s.thigh,s.shin);
     Limb(t,t+1,h,knee);Fore(t+1,Rest(footidx),knee,ankle);
     var shoe=Quaternion.Euler(landGait?footPitch:90*prone-Mathf.Max(0,-step)*14*run*(1-crouch-seat-prone),0,0);
@@ -833,7 +838,7 @@ namespace ValleyCamcorder
     }
     if(player.Car&&!player.ScoutArmed){
      contact=false;
-     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,player.Car.RideStage(scoutSeat)*5));
+     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,player.Car.RideStage(scoutSeat)*12));
     }
     var requested=wrist;
     if(full&&FieldUniform.Role!=FieldRole.Najin&&!contact&&!bike&&!player.Car&&prone<.2f&&freeStroke<.2f){
@@ -854,7 +859,7 @@ namespace ValleyCamcorder
     if(contact)pole=Vector3.Lerp(pole,new Vector3(side*(.54f+drive.y*.12f),-.84f,-.73f),effort);
     pole=Vector3.Lerp(pole,waterTurn*new Vector3(side,.38f-.50f*diveBlend,-.27f),freeStroke);
     if(player.Car&&!player.ScoutArmed)
-     pole=Vector3.Lerp(pole,new Vector3(side*.15f,-.95f,-.48f),seat);
+     pole=Vector3.Lerp(new Vector3(side*.12f,-1,.22f),new Vector3(side*.15f,-.95f,-.48f),Mathf.SmoothStep(0,1,Mathf.InverseLerp(.61f,.86f,player.Car.RideStage(scoutSeat))));
     var elbow=Knee(left?2:3,dt,shoulder,wrist,pole,s.upperArm,s.forearm);
     Limb(u,u+1,shoulder,elbow);Fore(u+1,restWrist,elbow,wrist);
     int helper=left?27:28;Bone(helper,elbow,Quaternion.Slerp(bones[u].localRotation,bones[u+1].localRotation,.5f));
