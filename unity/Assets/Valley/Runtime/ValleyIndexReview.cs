@@ -281,6 +281,7 @@ namespace ValleyCamcorder
                 Walk(.25f);
                 yield return new WaitForSeconds(2.5f);
                 valid&=scout.WaitingForPlayer&&scout.AtPassengerDoor&&scout.Speed==0&&scout.places[0].Settled;
+                player.GetComponent<ValleyYunmi>().ThirdPerson=false;
                 Debug.Log($"PICKUP door={scout.AtPassengerDoor} stopped={scout.Speed==0} ready={scout.places[0].Settled}");
                 yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Pickup",null);
                 player.rideControls=new ValleyPlayer.Controls{interact=true};yield return null;player.rideControls=default;
@@ -291,6 +292,7 @@ namespace ValleyCamcorder
                 valid&=seat.Settled&&scout.places[0].actor==pilot&&!scout.WaitingForPlayer;
                 yield return new WaitForSeconds(1.25f);
                 valid&=Vector3.Distance(at,scout.transform.position)>.1f;
+                Debug.Log($"PICKUP motor={scout.ReviewMotor} cruise={scout.ReviewCruise} open={player.sound.OpenedDoors} close={player.sound.ClosedDoors}");
                 yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"PassengerRide",null);
                 if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--drop-review")>=0){
                     float rolling=Mathf.Abs(scout.Speed);
@@ -319,6 +321,7 @@ namespace ValleyCamcorder
                     Debug.Log($"DROP initial={rolling} braking={braking} stationary={held} opened={opened} closed={closed} resumed={resumed} valid={valid}");
                 }
             }
+            Debug.Log($"PICKUP final open={player.sound.OpenedDoors} close={player.sound.ClosedDoors}");
             Debug.Log($"PICKUP cancel={cancel} seated={seat.Settled} distance={Vector3.Distance(at,scout.transform.position)} valid={valid}");
             Application.Quit(valid?0:1);
         }
@@ -1132,18 +1135,30 @@ namespace ValleyCamcorder
                 Debug.Log($"ARMS id={id} ok={valid} fired={fired} shots={gun.shots-before} ammo={gun.ammo}/{gun.Capacity} reserve={stock}->{gun.reserve} center={center:F4} role={FieldUniform.Role} reach={reach:F3} main={mainGap:F4} load={loadGap:F4}");
                 pass&=valid;
             }
+            // Check the live melee contact frame against a temporary collision target.
+            var footTarget=new GameObject("Review foot contact");
+            footTarget.layer=player.gameObject.layer==0?1:0;
+            footTarget.transform.position=player.view.transform.position-Vector3.up*.57f+player.view.transform.forward*.96f;
+            footTarget.AddComponent<BoxCollider>().size=Vector3.one*.38f;
+            Physics.SyncTransforms();
+            var audioReview=player.sound;
+            int swingsBefore=audioReview.Swings,hitsBefore=audioReview.Impacts;
+            for(int j=0;j<30;j++)player.Step(.02f,new ValleyPlayer.Controls{melee=j==0});
+            footTarget.SetActive(false);Destroy(footTarget);
+            Debug.Log($"KICK swing={audioReview.Swings-swingsBefore} impact={audioReview.Impacts-hitsBefore}");
+            pass&=audioReview.Swings==swingsBefore+1&&audioReview.Impacts==hitsBefore+1;
             var actionSet=new System.Collections.Generic.HashSet<AudioClip>();
             int bad=0;
-            foreach(var name in new[]{"Auto","Rifle","Scatter","Light","Pump","Rack","Seat","Draw","Latch","Eject","Open","Close","Slide"}){
+            foreach(var name in new[]{"Auto","Rifle","Scatter","Light","Pump","Rack","Seat","Draw","Latch","Eject","Open","Close","Slide","Idle","Cruise","Pass","Shift","Pedal","Skid","Wreck","Ignition"}){
                 AudioClip previous=null;
                 for(int j=0;j<128;j++){
                     var sample=player.sound.ActionClip(name);
-                    if(!sample||sample==previous||sample.length<=0)bad++;
+                    if(!sample||(name!="Ignition"&&sample==previous)||sample.length<=0)bad++;
                     actionSet.Add(sample);previous=sample;
                 }
             }
             Debug.Log($"ACTIONS clips={actionSet.Count} invalidOrRepeated={bad}");
-            pass&=actionSet.Count==40&&bad==0;
+            pass&=actionSet.Count==74&&bad==0;
             var playlist=new System.Collections.Generic.HashSet<AudioClip>();
             AudioClip previousBlast=null;
             int repeats=0;
@@ -1175,6 +1190,9 @@ namespace ValleyCamcorder
                 }
                 if(id==5){
                     Debug.Log($"LAUNCHER selected={gear.Selected} loaded={gear.Ammo} reserve={gear.Reserve}");
+                    var jaws=gear.ReviewFlagCase;
+                    Debug.Log($"JAW release={jaws.ReleasedSounds} grip={jaws.GrippedSounds}");
+                    pass&=jaws.ReleasedSounds==2&&jaws.GrippedSounds==2;
                     pass&=gear.Selected==5&&gear.Ammo==1&&gear.Reserve<4;
                     continue;
                 }
@@ -1846,6 +1864,7 @@ namespace ValleyCamcorder
                 SaveIndexFrame(folder,"PhoneReady",null);
                 Debug.Log($"PHONE finalSlot={player.Equipment.Selected} finalAmmo={player.Equipment.Ammo} date={ValleyRoundClock.Now:yyyy-MM-dd}");
                 phoneOk&=player.Equipment.Selected==player.gadgets[0]&&player.Equipment.Draw>.95f;
+                Debug.Log($"PHONE button sounds={player.sound.SmsPresses}");
                 Debug.Log($"PHONE pass={phoneOk} phoneAmmo={phoneAmmo} drawn={player.Equipment.Draw}");
                 Application.Quit(phoneOk?0:1);yield break;
             }

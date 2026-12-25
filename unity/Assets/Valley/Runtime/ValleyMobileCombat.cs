@@ -47,12 +47,14 @@ namespace ValleyCamcorder
             if(start&&strikeAge<=0)strikeAge=.54f;
             var prior=strikeAge;
             strikeAge=Mathf.Max(0,strikeAge-dt);
+            if(prior>.46f&&strikeAge<=.46f)sound.FootStrike();
             if(prior<=.31f||strikeAge>.31f)return;
             var ray=view.transform;
             var from=ray.position-Vector3.up*.57f;
             if(!Physics.SphereCast(from,.18f,ray.forward,out var hit,1.55f,
                 Physics.DefaultRaycastLayers&~(1<<gameObject.layer),QueryTriggerInteraction.Ignore))return;
             var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
+            sound.FootStrike(true,!actor);
             if(!actor)return;
             int before=actor.Health;
             actor.Struck(from,ray.forward,24,true);

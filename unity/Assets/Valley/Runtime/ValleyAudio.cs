@@ -46,6 +46,7 @@ namespace ValleyCamcorder
             previousAction[key]=i;
             return bank[i];
         }
+        internal int OpenedDoors,ClosedDoors;
         internal void DoorCue(Vector3 at,bool opening,bool sliding=false){
             if(!listener||(listener.position-at).sqrMagnitude>18*18)return;
             void Play(string key,float delay,float amount){
@@ -60,13 +61,35 @@ namespace ValleyCamcorder
                 speaker.PlayDelayed(delay);
                 Destroy(speaker.gameObject,delay+clip.length+.1f);
             }
+            if(opening)OpenedDoors++;else ClosedDoors++;
             Play(opening?"Open":"Close",0,opening?.61f:.78f);
             if(sliding&&opening)Play("Slide",.115f,.4f);
         }
 
+        AudioClip phoneKey,swing,softImpact,hardImpact;
+        internal int Swings,Impacts;
+        internal void FootStrike(bool hit=false,bool solid=false){
+            var clip=hit?(solid?hardImpact:softImpact):swing;
+            if(!clip)return;
+            if(hit)Impacts++;else Swings++;
+            cues.pitch=1;
+            cues.PlayOneShot(clip,hit?.73f:.39f);
+        }
+        internal int SmsPresses {get;private set;}
+        internal void SmsButton(){
+            if(!phoneKey)return;
+            SmsPresses++;
+            cues.pitch=1;
+            cues.PlayOneShot(phoneKey,.31f);
+        }
         void Awake()
         {
-            foreach(var sample in Resources.LoadAll<AudioClip>("ActionAudio")){
+            swing=Resources.Load<AudioClip>("FootStrike/Swing1");
+            softImpact=Resources.Load<AudioClip>("FootStrike/Impact1");
+            hardImpact=Resources.Load<AudioClip>("FootStrike/Impact2");
+            phoneKey=Resources.Load<AudioClip>("MotherSmsKey");
+            foreach(var folder in new[]{"ActionAudio","DriveAudio"})
+            foreach(var sample in Resources.LoadAll<AudioClip>(folder)){
                 var key=sample.name.Split('-')[0];
                 if(!actions.TryGetValue(key,out var group))actions[key]=group=new List<AudioClip>();
                 group.Add(sample);
@@ -256,14 +279,15 @@ namespace ValleyCamcorder
 
         public void WorldCue(string key,Vector3 at,float volume)
         {
-            bool blast=key=="blast", water=key is "water-impact" or "water-stroke" or "water-wade";
+            bool blast=key is "blast" or "wreck", water=key is "water-impact" or "water-stroke" or "water-wade";
             bool gun=key is "shot-rifle" or "shot-smg" or "shot-pistol";
             float range=gun ? 165 : blast ? 200 : key=="water-impact" ? 42 : 20;
             float distance=gun || blast || water ? Vector3.Distance(at,listener.position) : 0;
             if(distance>=range) return;
             AudioClip clip;
             var recording=key=="ceramic" && !worldCues.ContainsKey(key) ? "small" : key;
-            if(worldCues.TryGetValue(recording,out var choices)) clip=blast?NextBlast():choices[UnityEngine.Random.Range(0,choices.Count)];
+            if(key=="wreck")clip=ActionClip("Wreck")??NextBlast();
+            else if(worldCues.TryGetValue(recording,out var choices)) clip=blast?NextBlast():choices[UnityEngine.Random.Range(0,choices.Count)];
             else if(blast && effects.TryGetValue("blast-body",out var body)) clip=body;
             else if(!effects.TryGetValue(key,out clip)) return;
             LastWorldCue=key;

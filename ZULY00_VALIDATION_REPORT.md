@@ -1188,3 +1188,43 @@ blast-18.wav,gen_01kgezgne2fh1amq0gs5bs7wyf.mp4,6.873,8.980
     Close-3.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,11.33,11.77
     Slide-0.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,4.97,5.51
     Slide-1.wav,gen_01k7ya65cke63v04tax4agyt5c.mp4,10.06,10.46
+
+## Recorded motion, engine and contact sounds
+- DriveAudio includes 34 cuts from 17 of 18 additional clips. One soundtrack-heavy recording omitted. Shift bands, pedal labels and mix are inferred. Engine loops use a 150 ms overlap. Three wreck samples replace the general blast choice at vehicle destruction. No change to blast damage.
+- Windows 35 passed 74 action samples across 21 groups, including one unique ignition recording. Repeated selection check excludes singleton. Scout pickup test observed engine and interior travel playback, 3 door opens and closes, a stop from 8.98 m/s and 14.78 m of travel after drop-off. Phone test played the filtered 12.42–12.69 s key once on a two-page text. One kick swing and impact, two jaw releases and two grips confirmed in arms review. No exhaustive in-world listening pass for all combinations.
+- Jaw metal from gen_01k8jb6nx4ef1atqpv751c3gvc, kicks from gen_01k8tpgpwtf04aqc2xc7pc0pzn, phone from gen_01k9mmzwhnewfvbj8mvvjaj3eh. Vehicle source windows follow.
+
+    Open-0,gen_01k8r1y7y0fvtb7g4cqfahd5b7.mp4,3.88,4.25
+    Open-1,gen_01k8pwqk0nfcv94y5r5wmckn16.mp4,2.81,3.2
+    Open-2,gen_01k8pxtreces498hs6w8xespmj.mp4,0.19,0.87
+    Open-3,gen_01k8r1m96de97vyq6a4gvm1esa.mp4,4.68,5.06
+    Close-0,gen_01k8r1y7y0fvtb7g4cqfahd5b7.mp4,5.46,5.92
+    Close-1,gen_01k8pwqk0nfcv94y5r5wmckn16.mp4,4.47,4.93
+    Close-2,gen_01k8pxtreces498hs6w8xespmj.mp4,3.83,4.3
+    Close-3,gen_01k8r1m96de97vyq6a4gvm1esa.mp4,6.49,7.21
+    Close-4,19700121_1805_68f2894121dc8191b22860cb73330e5d.mp4,1.86,2.21
+    Idle-0,gen_01k801s9f3f4188z1680qtwy0x.mp4,4.55,8.58
+    Idle-1,gen_01k8r1y8y1ezv97ezj7jb3473g.mp4,10.61,14.89
+    Cruise-0,gen_01k7vz4d7pez0934xd0bsebr5v.mp4,8.4,14.69
+    Cruise-1,19700121_1807_68f4c669b9c0819189383e952201805a.mp4,4.78,6.38
+    Cruise-2,20251019_2337_01k7y2d6mgecarc6s3w3qv8kmk.mp4,0.22,1.92
+    Pass-0,gen_01k83np6fhehzt487xc2m7mg67.mp4,8.95,11.89
+    Pass-1,gen_01k83p3vc1ecet1jtavdxrtfsk.mp4,10.71,14.71
+    Pass-2,gen_01k83pv76jf7a9rgy8pq6katr0.mp4,1.32,4.6
+    Pass-3,gen_01k8r1y8y1ezv97ezj7jb3473g.mp4,3.25,5.03
+    Pass-4,19700121_1807_68f4c7bf4d588191af6188ae8b7bf3da.mp4,4.68,6.9
+    Shift-0,gen_01k801s9f3f4188z1680qtwy0x.mp4,3.57,3.92
+    Shift-1,gen_01k7vz4d7pez0934xd0bsebr5v.mp4,5.24,5.57
+    Shift-2,19700121_1807_68f4c669b9c0819189383e952201805a.mp4,1.76,2.4
+    Shift-3,19700121_1807_68f4c669b9c0819189383e952201805a.mp4,2.55,3.18
+    Shift-4,20251019_2337_01k7y2d6mgecarc6s3w3qv8kmk.mp4,3.32,3.74
+    Pedal-0,gen_01k8fvehfqe0kbkrfjvhn5tfdk.mp4,2.07,2.33
+    Pedal-1,gen_01k8fvehfqe0kbkrfjvhn5tfdk.mp4,11.35,11.59
+    Pedal-2,20251019_2337_01k7y2d6mgecarc6s3w3qv8kmk.mp4,2.41,2.69
+    Skid-0,19700121_1805_68f287db86448191ac740c546ebe8b93 (1).mp4,2.28,3.95
+    Skid-1,19700121_1805_68f287db86448191ac740c546ebe8b93 (1).mp4,4.37,5.97
+    Skid-2,gen_01k8ftyzxmeh8bzppyjazwvqen.mp4,6.58,7.65
+    Ignition-0,19700121_1805_68f2894121dc8191b22860cb73330e5d.mp4,4.05,5.97
+    Wreck-0,gen_01k8r1y7y0fvtb7g4cqfahd5b7.mp4,11.31,15
+    Wreck-1,gen_01k8pxtreces498hs6w8xespmj.mp4,11.17,14.99
+    Wreck-2,gen_01k8r1m96de97vyq6a4gvm1esa.mp4,9.57,14.76

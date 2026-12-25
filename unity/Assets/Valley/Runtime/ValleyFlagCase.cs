@@ -34,7 +34,16 @@ namespace ValleyCamcorder
         internal bool Servicing=>State==Stage.Reload||(!loaded&&reserve>0&&State is Stage.IdleAimed or Stage.ADS);
         float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
         AudioSource audioSource;
-        static AudioClip[] open,close;
+        static AudioClip[] open,close,releaseJaw,gripJaw;
+        int lastRelease=-1,lastGrip=-1;
+        internal int ReleasedSounds,GrippedSounds;
+        void JawSound(AudioClip[] clips,ref int last,ref int count){
+            if(clips.Length==0)return;
+            int pick=Random.Range(0,clips.Length-(last>=0&&clips.Length>1?1:0));
+            if(pick>=last&&last>=0&&clips.Length>1)pick++;
+            audioSource.PlayOneShot(clips[pick],.56f);
+            last=pick;count++;
+        }
         internal static AudioClip TimerTone=>readyTone;
         static AudioClip switchClick,readyTone,launchWhoosh;
         static Texture2D grain,stickerTexture;
@@ -225,6 +234,7 @@ namespace ValleyCamcorder
             PoseCord(0);
             audioSource=gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake=false;
+            releaseJaw??=Clips("jawRelease",4);gripJaw??=Clips("jawGrip",4);
             open??=Clips("open",5);close??=Clips("close",5);
             if(cues.Count==0)
                 foreach(var key in new[]{"draw","stow","scuff"})cues[key]=Resources.Load<AudioClip>("FlagCase/Audio/"+key);
@@ -434,9 +444,9 @@ namespace ValleyCamcorder
                             var rb=chip.AddComponent<Rigidbody>();
                             rb.mass=.004f;rb.angularVelocity=prop.forward*7;
                             Destroy(chip,4);
-                            audioSource.PlayOneShot(switchClick,.45f);
+                            JawSound(releaseJaw,ref lastRelease,ref ReleasedSounds);
                         }
-                        if(Cross(2.85f+i*.40f))audioSource.PlayOneShot(switchClick,.58f);
+                        if(Cross(2.85f+i*.40f))JawSound(gripJaw,ref lastGrip,ref GrippedSounds);
                     }
                     if(Cross(1.84f))audioSource.PlayOneShot(switchClick,.34f);
                     if(Cross(3.26f)){loaded=true;reserve--;}

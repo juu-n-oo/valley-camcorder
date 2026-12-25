@@ -54,6 +54,7 @@ namespace ValleyCamcorder
 
         readonly Launcher[] launchers;
         readonly ValleyFlagCase flagCase;
+        internal ValleyFlagCase ReviewFlagCase=>flagCase;
         bool flagSelected,eagleSelected;
         ValleyEagle desert,glock,revolver,m9,mac,uzi,spas,m1887,m1897,m30;
         internal ValleyEagle eagle {get;private set;}

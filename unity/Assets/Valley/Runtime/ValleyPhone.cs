@@ -144,7 +144,7 @@ namespace ValleyCamcorder
             float fold=time-foldStart;
             float push=page<display.Pages-1?(read-display.Duration(page))/Press:-1;
             if(push>=.5f&&!pressed){
-                pressed=true;display.Read(sms,page+1,received);player.sound.Cue("latch",.13f);
+                pressed=true;display.Read(sms,page+1,received);player.sound.SmsButton();
             }
             if(push>=1){pageStart+=display.Duration(page)+Press;page++;pressed=false;}
             float curl=Ease(fold/Close),away=Ease((fold-Close-Check)/Away);

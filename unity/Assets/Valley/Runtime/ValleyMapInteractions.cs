@@ -627,9 +627,9 @@ namespace ValleyCamcorder
             if(panel)SupportLost(at,dir);
         }
 
-        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false)
+        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false)
         {
-            Cue("blast",at,1);
+            Cue(wreck?"wreck":"blast",at,1);
             foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
             {
                 if(player.Teams&&(playerRound||shooter)&&actor!=shooter&&!player.CanHit(shooter,actor))continue;

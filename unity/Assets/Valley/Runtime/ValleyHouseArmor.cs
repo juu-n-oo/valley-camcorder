@@ -184,6 +184,95 @@ namespace ValleyCamcorder
   void Glow(string key,Color c,bool on){
    var m=paints[key];m.color=HasSkin?Color.white:c*(on?1:.23f);m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",on?c*3:Color.black);
   }
+  AudioSource idleVoice,roadVoice,engineEvents,cabinEvents;
+  internal bool ReviewMotor=>running&&idleVoice&&idleVoice.isPlaying;
+  internal bool ReviewCruise=>roadVoice&&roadVoice.isPlaying&&roadVoice.volume>0;
+  ValleyYunmi perspective;
+  int driveGear,pedalInput,lastPedal;
+  bool running,passing;
+  float nextShift,nextPass,nextPedal,nextSkid,startedAt,lastVelocity;
+  AudioSource DriveVoice(string bank,bool exterior){
+   var voice=gameObject.AddComponent<AudioSource>();
+   voice.playOnAwake=false;voice.spatialBlend=exterior?1:0;
+   voice.rolloffMode=AudioRolloffMode.Linear;voice.minDistance=3;voice.maxDistance=36;
+   voice.dopplerLevel=0;
+   if(bank!=null){
+    voice.loop=true;voice.volume=0;voice.clip=owner.sound.ActionClip(bank);
+   }
+   return voice;
+  }
+  void LateUpdate(){
+   if(!owner||!owner.sound||!motor||owner.Paused)return;
+   bool drive=!Flooded&&Hull>25&&(Scout?places[0]!=null&&places[0].Settled:Ready&&(Human||npc));
+   if(!drive){
+    if(running){
+     running=passing=false;driveGear=lastPedal=0;
+     idleVoice.Stop();roadVoice.Stop();engineEvents.Stop();cabinEvents.Stop();
+    }
+    motor.volume=0;
+    return;
+   }
+   float now=Time.time,v=Mathf.Abs(Speed);
+   Vector3 delta=owner.sound.listener.position-transform.position;
+   bool near=delta.sqrMagnitude<36*36;
+   bool onboard=owner.Car==this;
+   if(!running){
+    if(!idleVoice){
+     idleVoice=DriveVoice("Idle",true);roadVoice=DriveVoice("Cruise",false);
+     engineEvents=DriveVoice(null,true);cabinEvents=DriveVoice(null,false);
+     perspective=owner.GetComponent<ValleyYunmi>();
+    }
+    running=true;lastVelocity=v;startedAt=now;
+    if(near&&v<.8f)engineEvents.PlayOneShot(owner.sound.ActionClip("Ignition"),.43f);
+    else startedAt-=2;
+    idleVoice.Play();
+   }
+   bool cabin=onboard&&perspective&&!perspective.ThirdPerson&&(!Scout||localSeat!=null&&localSeat.Settled&&localSeat.Inside);
+   float step=Time.deltaTime*2.4f;
+   float travel=Mathf.InverseLerp(.2f,4,v);
+   float mix=Mathf.MoveTowards(1-idleVoice.spatialBlend,cabin?1:0,step*3);
+   idleVoice.spatialBlend=1-mix;
+   idleVoice.volume=.24f*(1-travel)*Mathf.InverseLerp(.4f,1.35f,now-startedAt);
+   idleVoice.pitch=.94f+travel*.24f;
+   if(cabin&&!roadVoice.isPlaying)roadVoice.Play();
+   roadVoice.volume=mix*travel*.28f;
+   cabinEvents.volume=mix;
+   if(!cabin&&mix==0){if(roadVoice.isPlaying)roadVoice.Stop();if(cabinEvents.isPlaying)cabinEvents.Stop();}
+   // Speed bands with hysteresis follow each chassis without changing the driving model.
+   float band=Scout?5:tracks?2.7f:3.8f;
+   int gear=driveGear;
+   if(v<.7f)gear=0;
+   else if(now>=nextShift){
+    if(v>(gear+1)*band+.45f&&gear<4)gear++;
+    else if(v<gear*band-.65f&&gear>0)gear--;
+   }
+   if(gear!=driveGear){
+    if(cabin&&v>1&&now-startedAt>.5f)cabinEvents.PlayOneShot(owner.sound.ActionClip("Shift"),.41f);
+    driveGear=gear;nextShift=now+.46f;
+   }
+   float rpm=Mathf.Clamp01(v/band-driveGear);
+   roadVoice.pitch=.83f+.36f*rpm;
+   motor.pitch=.68f+.48f*rpm+.028f*v;
+   motor.volume=travel*Mathf.Lerp(.32f,.046f,mix);
+   if(pedalInput!=lastPedal&&pedalInput!=0){
+    if(cabin&&now>=nextPedal){
+     cabinEvents.PlayOneShot(owner.sound.ActionClip("Pedal"),.21f);nextPedal=now+.38f;
+    }
+    if(near&&!tracks&&pedalInput<0&&lastVelocity>5&&v<lastVelocity&&now>=nextSkid){
+     engineEvents.PlayOneShot(owner.sound.ActionClip("Skid"),.39f);nextSkid=now+2.2f;
+    }
+   }
+   lastPedal=pedalInput;lastVelocity=v;
+   // Only approaching cars on a near pass. Rearm once the car has cleared the listener.
+   if(delta.sqrMagnitude>22*22)passing=false;
+   if(!onboard&&!passing&&v>5&&now>=nextPass&&delta.sqrMagnitude<16*16){
+    float ahead=Vector3.Dot(transform.forward,delta)*Mathf.Sign(Speed);
+    if(ahead>0&&ahead<v*1.3f&&delta.sqrMagnitude-ahead*ahead<81){
+     engineEvents.PlayOneShot(owner.sound.ActionClip("Pass"),.33f);
+     passing=true;nextPass=now+4;
+    }
+   }
+  }
   void Animate(float dt,bool braking){
    signalTimer=Mathf.Abs(Steer)>.12f?signalTimer+dt:0;
    lift=Mathf.MoveTowards(lift,lit?1:0,dt*4);
@@ -191,7 +280,7 @@ namespace ValleyCamcorder
    if(popup)foreach(var t in lamps)t.localPosition=new(t.localPosition.x,.43f+.238f*lift,1.555f);
    Glow("Beam",Color.white,lit);Glow("Stop",Color.red,braking);Glow("Back",Color.white,Speed<-.15f);
    for(int a=-1;a<=1;a+=2)Glow("Turn"+a,new Color(1,.37f,.01f),Steer*a>.12f&&signalTimer%.66f<.36f);
-   motor.pitch=.54f+Mathf.Abs(Speed)*.103f;motor.volume=Mathf.Clamp01(Mathf.Abs(Speed)*.15f)*.31f;
+
    // Fold the seat out of the passage until the driver has turned forward.
    if(seatBack)seatBack.localPosition=new(0,0,-.61f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,.93f,Board))));
    helm.localRotation=Quaternion.Euler(14,0,-Steer*62);

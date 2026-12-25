@@ -227,7 +227,7 @@ namespace ValleyCamcorder
     var part=transform.GetChild(i);if(part.gameObject.activeSelf&&(part.name!="Track"||i%7==0))Scatter(part,6);
    }
    gameObject.SetActive(false);Destroy(gameObject,7);
-   owner.Facilities.FlagCaseBlast(at,4,56,10);
+   owner.Facilities.FlagCaseBlast(at,4,56,10,wreck:true);
   }
   void OnDestroy(){if(poolMesh)Destroy(poolMesh);if(dropMesh)Destroy(dropMesh);foreach(var m in paints.Values)Destroy(m,7.2f);}
  }

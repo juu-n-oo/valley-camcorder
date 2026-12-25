@@ -151,6 +151,7 @@ namespace ValleyCamcorder
    float max=Scout?Mathf.Lerp(17,8,rough):Afloat(transform.position)?(tracks?4:5):fastHull?(tracks?8:13):tracks?6:10;
    if(Hull<=25){max=0;Speed=0;}else if(Hull<=45)max*=.36f;
    bool brake=serviceBrake||Speed*throttle<0||Repairing;
+   pedalInput=brake?-1:Mathf.Abs(throttle)>.18f?1:0;
    Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:Scout?11:7));
    Steer=Mathf.MoveTowards(Steer,steer,dt*5);
    var q=transform.rotation*Quaternion.Euler(0,max>0?Steer*dt*(tracks?68:Mathf.Clamp(Speed*33,-73,73)):0,0);
