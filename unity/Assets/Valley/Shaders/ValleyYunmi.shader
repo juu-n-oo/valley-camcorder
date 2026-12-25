@@ -2,6 +2,7 @@ Shader "Valley/Yunmi Ink"
 {
  Properties{
  [HideInInspector] _ShoulderOrigin("Shoulder centre and arm length",Vector)=(0,0,0,0)
+ [HideInInspector] _ElbowDirection("Forearm direction",Vector)=(0,0,0,0)
  [HideInInspector] _ShoulderAxis("Upper arm direction",Vector)=(0,0,0,0)
  [HideInInspector] _ViewCollar("First person collar",Vector)=(0,0,0,0) _Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
  SubShader{
@@ -31,7 +32,7 @@ Shader "Valley/Yunmi Ink"
    }
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "FieldFinish.hlsl"
-   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; float4 _ShoulderOrigin; float4 _ShoulderAxis; CBUFFER_END
+   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; float4 _ShoulderOrigin; float4 _ShoulderAxis; float4 _ElbowDirection; CBUFFER_END
    struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;UNITY_VERTEX_INPUT_INSTANCE_ID};
    struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;half fog:TEXCOORD2;};
    V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);
@@ -44,8 +45,14 @@ Shader "Valley/Yunmi Ink"
     if(_ShoulderOrigin.w>0){
      float3 d=(i.w-_ShoulderOrigin.xyz)/_ShoulderOrigin.w;
      float3 axis=_ShoulderAxis.xyz;
-     float3 radial=d-axis*max(0,dot(d,axis));
-     float weight=1-smoothstep(.82,1.14,length(d));
+     // Blend the two closest axis points across the elbow rather than
+     // returning to unrelated split mesh normals at the joint.
+     float3 offset=d-axis;
+     float3 proximal=d-axis*saturate(dot(d,axis));
+     float3 distal=offset-_ElbowDirection*max(0,dot(offset,_ElbowDirection));
+     float towardForearm=smoothstep(-.18,.18,length(proximal)-length(distal));
+     float3 radial=lerp(proximal,distal,towardForearm);
+     float weight=1-smoothstep(.35,.78,dot(offset,_ElbowDirection))*smoothstep(.92,1.23,dot(d,axis)+dot(offset,_ElbowDirection));
      float3 soft=SafeNormalize(radial+eye*.13+float3(0,.025,0));
      n=SafeNormalize(lerp(n,soft,weight));
     }

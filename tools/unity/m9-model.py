@@ -3,10 +3,10 @@ from gbb_art import bpy,math,box,pin,outline,cord,export,foley,groups,finish,Pat
 dest=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/M9'
 dest.mkdir(exist_ok=True)
 pin('Barrel',0,.064,.091,.009,.139)
-pin('Chamber',0,.064,.029,.0096,.021)
+pin('Hood',0,.064,.029,.0096,.021)
 pin('Orange',0,.064,.165,.0077,.012)
-pin('Bore',0,.064,.171,.0058,.0006)
-pin('Barrel',0,.046,.105,.0053,.083)
+pin('MuzzleDark',0,.064,.171,.0058,.0006)
+pin('Guide',0,.046,.105,.0053,.083)
 pin('Slide',0,.064,.144,.013,.013)
 pin('Slide',0,.046,.144,.009,.013)
 pin('Slide',0,.064,-.018,.013,.078)
@@ -29,7 +29,7 @@ for s in (-1,1):
  pin('Inset',s*.015,.006,.011,.005,.003,True)
  box('Inset',s*.015,.044,.004,.004,.006,.032,.0015)
  box('Sight',s*.006,.079,-.04,.007,.009,.009,.0008)
- pin('Dots',s*.0055,.08,-.0445,.00135,.0006)
+
  outline('Grip',[(-34,28),(8,29),(-9,-58),(-46,-58),(-45,-42),(-31,12)],.004,s*.015,.001)
  for y,z in [(.022,-.009),(-.048,-.028)]:
   pin('Chamber',s*.017,y,z,.004,.0018,True)
@@ -50,6 +50,9 @@ for s in (-1,1):
  mesh=bpy.data.meshes.new('Checkering');mesh.from_pydata(verts,[],faces)
  obj=bpy.data.objects.new('Relief',mesh);bpy.context.collection.objects.link(obj)
  groups['Grip'].append(obj)
+# M9 has a single centre mark below the rear notch.
+box('Sight',0,.076,-.04,.017,.004,.009,.00055)
+box('Dots',0,.076,-.0446,.0026,.0031,.0004,.00015)
 outline('Sight',[(135,76),(136,82),(141,82),(148,76)],.004)
 pin('Dots',0,.080,.136,.00135,.001)
 # Witness channel remains open between the two lips.

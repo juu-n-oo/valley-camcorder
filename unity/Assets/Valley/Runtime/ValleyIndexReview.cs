@@ -3210,7 +3210,11 @@ namespace ValleyCamcorder
                         yield return null;
                         yield return new WaitForEndOfFrame();
                         SaveIndexFrame(folder,key+"-marks",null);
-                        rig.ReviewLetters=false;
+                        rig.ReviewReverse=true;
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,key+"-reverse",null);
+                        rig.ReviewReverse=rig.ReviewLetters=false;
                     }
                     string errors="";
                     for(int side=0;side<2;side++){
@@ -3220,10 +3224,10 @@ namespace ValleyCamcorder
                         if(chain==null||pads==null)continue;
                         for(int i=0;i<5;i++)errors+=" "+Vector3.Distance(chain.DigitPad(i),rig.DisplayFactor<1?chain.DisplayPad(i)+rig.DisplayCorrection:pads[i]).ToString("F5");
                         errors+=" "+chain.JointOverlap().ToString("F5");
-                        if(p==0&&rig.DisplayFactor<1){
+                        if(p==0){
                             string residual="";
                             for(int j=0;j<5;j++){
-                                var v=tool.WeaponRoot.InverseTransformVector(chain.DigitPad(j)-chain.DisplayPad(j)-rig.DisplayCorrection);
+                                var v=tool.WeaponRoot.InverseTransformVector(chain.DigitPad(j)-(rig.DisplayFactor<1?chain.DisplayPad(j)+rig.DisplayCorrection:pads[j]));
                                 residual+=" "+v.ToString("F5");
                             }
                             Debug.Log($"PADOFFSET {key} side={side}{residual}");
@@ -3366,8 +3370,10 @@ namespace ValleyCamcorder
             int failures=0;
             bool dressMoves=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--dress-moves")>=0;
             bool wardrobe=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wardrobe")>=0;
-            for(int model=0;model<(wardrobe?9:3);model++)for(int kind=0;kind<2;kind++){
-                if(dressMoves)ReviewFit(model/3,(model*17+kind*27+1)%64);
+            bool fullDress=dressMoves&&wardrobe&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--all-dress-moves")>=0;
+            for(int model=0;model<(fullDress?192:wardrobe?9:3);model++)for(int kind=0;kind<2;kind++){
+                if(fullDress)ReviewFit(model/64,model%64);
+                else if(dressMoves)ReviewFit(model/3,(model*17+kind*27+1)%64);
                 else FieldUniform.ReviewDress(wardrobe?model:model*3,player);
                 bool dive=kind==1;
                 player.Warp(at,heading);
@@ -3439,9 +3445,10 @@ namespace ValleyCamcorder
             var yun=player.GetComponent<ValleyYunmi>();
             yun.ThirdPerson=false;
             var tool=player.Equipment;
-            for(int k=0;k<(wardrobe?27:5);k++){
+            for(int k=0;k<(fullDress?576:wardrobe?27:5);k++){
                 int load=wardrobe?k%3:k==0||k==3?0:k==2?2:1;
-                if(dressMoves)ReviewFit(k/9,(k*31+7)%64);
+                if(fullDress)ReviewFit(k/192,(k/3)%64);
+                else if(dressMoves)ReviewFit(k/9,(k*31+7)%64);
                 else FieldUniform.ReviewDress(wardrobe?k/3:k<3?0:(k-2)*3,player);
                 player.Warp(at,heading);
                 float cars=0,lift=0,gripGap=0;
@@ -3568,7 +3575,8 @@ namespace ValleyCamcorder
                 site=ground.point;normal=ground.normal;best=grade;
             }
             Debug.Log($"GRADE site={site} angle={best}");
-            bool crossSeats=terrainGrid&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--seat-grid")>=0;
+            bool fullFleet=terrainGrid&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--full-fleet")>=0;
+            bool crossSeats=fullFleet||terrainGrid&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--seat-grid")>=0;
             if(terrainGrid)Debug.Log($"LEVEL site={flat} present={hasFlat}");
             if(best<5||terrainGrid&&!hasFlat){Application.Quit(1);yield break;}
             int total=0,failed=0;
@@ -3605,8 +3613,8 @@ namespace ValleyCamcorder
                     }
                     // Each seat number sees the complete switch grid per role and grade.
                     // Distribute it over the available hulls for that seat.
-                    int variants=slot==0?14:4;
-                    int variant=slot==0?model:model-10;
+                    int variants=fullFleet?1:slot==0?14:4;
+                    int variant=fullFleet?0:slot==0?model:model-10;
                     for(int batch=0;batch<(crossSeats?(64+variants-1)/variants:1);batch++)
                     for(int outfit=0;outfit<(terrainGrid?3:9);outfit++){
                         if(seats&&outfit%3!=2)continue;

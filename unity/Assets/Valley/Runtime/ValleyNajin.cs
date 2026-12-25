@@ -557,15 +557,18 @@ namespace ValleyCamcorder
   MaterialPropertyBlock shoulderLight;
   static readonly int ShoulderOrigin=Shader.PropertyToID("_ShoulderOrigin");
   static readonly int ShoulderAxis=Shader.PropertyToID("_ShoulderAxis");
+  static readonly int ElbowDirection=Shader.PropertyToID("_ElbowDirection");
   void LightShoulder(int i,int joint,bool active){
    var start=bones[joint].position;
    var axis=bones[joint+1].position-start;
    var origin=new Vector4(start.x,start.y,start.z,active?axis.magnitude:0);
+   var lower=(bones[i==0?23:24].position-bones[joint+1].position).normalized;
    foreach(var surface in shoulderSurfaces[i]){
     // Preserve each renderer's view clipping and surface state.
     surface.GetPropertyBlock(shoulderLight);
     shoulderLight.SetVector(ShoulderOrigin,origin);
     shoulderLight.SetVector(ShoulderAxis,axis.normalized);
+    shoulderLight.SetVector(ElbowDirection,lower);
     surface.SetPropertyBlock(shoulderLight);
    }
   }
@@ -1630,7 +1633,7 @@ namespace ValleyCamcorder
   readonly Vector3[] positions=new Vector3[3];
   readonly Quaternion[] rotations=new Quaternion[3];
   internal int HairAngle;
-  internal bool ReviewSlide,ReviewOverhead,ReviewGrip,ReviewLetters;
+  internal bool ReviewSlide,ReviewOverhead,ReviewGrip,ReviewLetters,ReviewReverse;
   internal float WristGap,PalmGap,CarryHeight;
   void Camera(){
    attachments[0]=player.Equipment.PresentationRoot;
@@ -1664,6 +1667,13 @@ namespace ValleyCamcorder
      if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
      float zoom=id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
      offset=weapon.right*(id is 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);
+     if(ReviewReverse){
+      offset-=weapon.right*(2*Vector3.Dot(weapon.right,offset));
+      if(id==9){
+       center=weapon.TransformPoint(0,.049f,.066f);
+       offset=weapon.right*.122f;
+      }
+     }
     }
     view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }

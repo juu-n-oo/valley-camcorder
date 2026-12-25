@@ -46,7 +46,7 @@ namespace ValleyCamcorder
         float Pitch=>Uzi?.005f:Pdw?.006f:M9?.0056f:Glock?.0062f:.0032f;
         float SpringBase=>Uzi?-.089f:Pdw?-.146f:Glock?-.113f:-.049f;
         internal readonly Transform root,mag;
-        readonly Transform slide,spring,follower,trigger,hammer;
+        readonly Transform slide,spring,follower,trigger,hammer,barrelGroup;
         readonly Transform[] rounds;
         readonly ValleyPlayer owner;
         readonly AudioSource sound;
@@ -151,11 +151,14 @@ namespace ValleyCamcorder
             root=Node(parent,field!=0?Spec.asset+" GBB":M30?"M30 Luftwaffe Drilling":M1897?"M1897 GBB":M1887?"M1887 GBB":Shotgun?"SPAS-12 GBB":Uzi?"UZI GBB":Pdw?"MAC-10 GBB":M9?"M9 GBB":Revolver?"Revolver GBB":Glock?"Glock 18 GBB":"Desert Eagle GBB");
             root.localScale=Vector3.one/rigScale;
             slide=Node(root,"Action");mag=Node(root,"Magazine");
+            if(M9||Glock)barrelGroup=Node(root,"Barrel group");
             foreach(var mesh in Resources.Load<GameObject>(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset).GetComponentsInChildren<MeshFilter>()){
                 string key=mesh.name;
                 if(Scoped&&key=="Dots")continue;
                 if(key=="BB"){pellet=mesh.sharedMesh;continue;}
                 var holder=key switch {
+                    "Hood" or "MuzzleDark" or "Barrel" or "Orange" when barrelGroup!=null=>barrelGroup,
+                    "PortEdge" or "PortShadow" or "Backplate" when Glock=>slide,
                     "Ribs" or "Sight" or "Dots" or "Selector" when field!=0=>root,
                     "Brass" when field==19=>mag,
                     "Barrel" or "Bore" or "Collar" or "Rib" or "Orange" or "Bead" or "Leaf" or "Check" or "Fore" when M30=>slide,
@@ -166,6 +169,9 @@ namespace ValleyCamcorder
                     "Dot" when Glock=>slide,
                     _=>root};
                 var t=Node(holder,key,mesh.sharedMesh,
+                    barrelGroup&&key is ("MuzzleDark" or "PortShadow" or "Backplate")?"Bore":
+                    barrelGroup&&key is ("PortEdge" or "Hood")?"Chamber":
+                    M9&&key=="Guide"?"Barrel":
                     field!=0?FieldPaint(key):M30?key switch{
                         "Stock" or "Fore"=>"Walnut","Check"=>"Grain","Case" or "Bead"=>"Brass",
                         "Rib" or "Leaf" or "Switch" or "Latch"=>"Frame","Cap"=>"Primer","Collar"=>"Steel",_=>key}:
@@ -188,7 +194,9 @@ namespace ValleyCamcorder
             if(label!=null){
                 var marks=Resources.Load<GameObject>("FieldArms/Inscription");
                 if(marks)foreach(var part in marks.GetComponentsInChildren<MeshFilter>()){
-                    if(M1897&&(part.name=="W97Bar"||part.name=="W97")){
+                    if(M9&&part.name=="M9Frame"){
+                        Node(root,"Frame legend",part.sharedMesh,"Etched");
+                    }else if(M1897&&(part.name=="W97Bar"||part.name=="W97")){
                         bool bar=part.name=="W97Bar";
                         Node(root.Find("Pump"),bar?"Slide bar":"Lettering",part.sharedMesh,bar?"Frame":"Etched");
                     }else if(M1897&&part.name=="W97Gauge"){
@@ -305,6 +313,15 @@ namespace ValleyCamcorder
             if(count==0&&t<.86f)back=1;
             if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
             slide.localPosition=Vector3.back*((Pdw?.056f:M9?.039f:Glock?.036f:.042f)*back);
+            // The hood and muzzle move together. Leave grip screws and the guide
+            // on the frame, and carry port trim on the slide.
+            if(barrelGroup){
+                float start=Ease(back,0,.22f);
+                float rock=Glock?Ease(back,.12f,.55f):0;
+                var tip=new Vector3(0,.064f,.144f);
+                barrelGroup.localRotation=Quaternion.Euler(-3.1f*rock,0,0);
+                barrelGroup.localPosition=tip-barrelGroup.localRotation*tip+Vector3.back*((Glock?.004f:.005f)*start);
+            }
             // Pin the top of each authored trigger, including the safety tab.
             var hingePoint=Glock?new Vector3(0,.029f,.036f):M9?new Vector3(0,.034f,.033f):
                 Uzi?new Vector3(0,.023f,.035f):Mac?new Vector3(0,.026f,.035f):new Vector3(0,.030f,.038f);
@@ -563,7 +580,7 @@ namespace ValleyCamcorder
                 pads[i]=root.TransformPoint(support?-side*.011f:side*.004f,y,front+(support?.011f:0));
             }
             if(!support)pads[0]=trigger.TransformPoint(side*.006f,Uzi?.010f:.014f,Glock?.044f:.041f);
-            pads[4]=root.TransformPoint(support?side*.028f:-side*.021f,support?.009f:.017f,support?.024f:-.005f);
+            pads[4]=root.TransformPoint(support?side*.028f:-side*.021f,support?.009f:.017f,support?.024f:M9?-.0127f:-.005f);
             return pads;
         }
     }
