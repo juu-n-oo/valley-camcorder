@@ -45,11 +45,12 @@ for i,(label,width) in enumerate([('PROPERTY',22),('OF U.S. GOVT',29),('M-16A1',
 for i,label in enumerate(("COLT'S FIREARMS DIVISION","COLT INDUSTRIES","HARTFORD, CONN.","U.S.A.")):
     line('M16',label,-22.12,55-4*i,48,len(label)*1.88,2.65)
 for text,y,z in [('SAFE',44,-38),('SEMI',60,-12),('AUTO',44,10)]:
-    line('M16',text,-22.12,y,z,11,3)
+    line('M16',text,-22.27,y,z,11,3)
 # Compact labels for the reference variants listed in the validation log.
 # Side measurements are specific to these Blender shells, not the original items.
 line('Eagle','DESERT EAGLE',-18.22,52,86,55,4.3)
-line('Revolver','.357 MAGNUM',-12.94,69,151,48,3.2)
+line('Revolver','.357 MAGNUM',-12.98,69,151,48,3.2)
+line('Revolver','.357 MAGNUM',12.98,69,151,48,3.2)
 line('MAC','INGRAM   M10',-21.65,67,-46,47,4.2)
 line('MAC','POWDER SPRINGS, GA.',-21.65,59,-46,48,3.1)
 line('SPAS','FRANCHI   SPAS-12',-20.64,53,62,74,5)
@@ -99,9 +100,9 @@ line('MP5','Kal. 9 mm x 19',-22.15,63,82,44,3.8)
 line('ACR','BUSHMASTER',-22.15,62,62,50,4.2)
 line('ACR','ACR',-22.15,54,62,16,4.5)
 for key in ('AK74U','AKM'):
-    line(key,'АВ',22.15,52,58,9,4)
-    line(key,'ОД',22.15,34,58,9,4)
-line('AUG','STEYR-MANNLICHER GES.M.B.H. AUSTRIA',30.15,42,-162,104,4)
+    line(key,'АВ',22.15,44,96,10,4)
+    line(key,'ОД',22.15,33,96,10,4)
+line('AUG','STEYR-MANNLICHER GES.M.B.H. AUSTRIA',30.32,40,-162,96,3.6)
 line('AWM','ACCURACY INTERNATIONAL ENGLAND',-22.15,57,66,97,3.8)
 line('Barrett','BARRETT',-22.15,62,64,40,4.7)
 line('Barrett','M82A1   .50 BMG',-22.15,54,64,53,3.7)
@@ -109,6 +110,7 @@ line('M4','M4',22.15,56,-28,12,5)
 line('M4','BENELLI',22.15,65,-13,37,4.3)
 line('CheyTac','CHEYTAC',-22.15,61,62,43,5.4)
 line('CheyTac','M200',-22.15,53,62,22,3.8)
+
 for name,parts in groups.items():
     for ob in parts:ob.select_set(True)
     bpy.context.view_layer.objects.active=parts[0]

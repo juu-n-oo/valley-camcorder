@@ -130,10 +130,15 @@ namespace ValleyCamcorder
             root.SetPositionAndRotation(pivot,turn);
             for(int i=0;i<4;i++)tips[i]=pivot+turn*new Vector3(-side*.014f,-.006f,.026f-i*.017f);
             tips[4]=pivot+turn*new Vector3(side*.008f,.014f,.023f);
-            hand.Contacts(tips,false);hand.SeparatePads();hand.Settle(tips);
+            hand.Contacts(tips,false);
+            hand.SeparatePads();
+            hand.WrapHandle(tips,pivot,turn*Vector3.forward);
+            PadError=0;
+            for(int k=0;k<5;k++)PadError=Mathf.Max(PadError,Vector3.Distance(hand.DigitPad(k),tips[k]));
             pendingContact=true;
             mounted=bike;
         }
+        internal float PadError{get;private set;}
         bool pendingContact,mounted;
         internal void ResolveContact(){
             if(!pendingContact)return;

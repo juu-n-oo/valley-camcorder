@@ -89,7 +89,7 @@ namespace ValleyCamcorder
             return found;
         }
         internal Ray LastShot {get;private set;}
-        internal Vector3 Muzzle=>kit!=null?root.position:field!=0?root.TransformPoint(0,.068f,Spec.tip):M30?DrillMuzzle:M1897?root.TransformPoint(0,.068f,.686f):M1887?root.TransformPoint(0,.068f,.571f):Shotgun?root.TransformPoint(0,.068f,.722f):Uzi?root.TransformPoint(0,.055f,.251f):Pdw?root.TransformPoint(0,.055f,.178f):M9?root.TransformPoint(0,.064f,.171f):Revolver?root.TransformPoint(0,.069f,.225f):root.TransformPoint(0,Glock?.064f:.065f,Glock?.151f:.199f);
+        internal Vector3 Muzzle=>kit!=null?root.position:field!=0?(field==27?barrelGroup:root).TransformPoint(0,.068f,Spec.tip):M30?DrillMuzzle:M1897?root.TransformPoint(0,.068f,.686f):M1887?root.TransformPoint(0,.068f,.571f):Shotgun?root.TransformPoint(0,.068f,.722f):Uzi?root.TransformPoint(0,.055f,.251f):Pdw?root.TransformPoint(0,.055f,.178f):M9?root.TransformPoint(0,.064f,.171f):Revolver?root.TransformPoint(0,.069f,.225f):root.TransformPoint(0,Glock?.064f:.065f,Glock?.151f:.199f);
         internal bool Visible=>root.gameObject.activeInHierarchy&&draw>.04f;
         static Material Finish(string key)
         {
@@ -120,12 +120,13 @@ namespace ValleyCamcorder
                 "Mag"=>new Color(.47f,.49f,.52f),
                 "Chamber"=>new Color(.265f,.274f,.28f),
                 "Barrel" or "Slide"=>new Color(.20f,.207f,.208f),
-                "Etched"=>new Color(.66f,.65f,.61f),
+                "Etched"=>new Color(.78f,.765f,.715f),
+                "Dark stamp"=>new Color(.035f,.028f,.022f),
                 "Inset"=>new Color(.15f,.155f,.156f),
                 "Rubber" or "Bore" or "Ports"=>new Color(.052f,.048f,.047f),
                 "Frame" or "Ribs"=>new Color(.125f,.133f,.15f),
                 _=>new Color(.205f,.215f,.23f)};
-            m.SetFloat("_Metallic",key is "Khaki" or "EdgeTan" or "Grain" or "Walnut" or "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
+            m.SetFloat("_Metallic",key=="Dark stamp"||key=="Etched"?.16f:key is "Khaki" or "EdgeTan" or "Grain" or "Walnut" or "Orange" or "Rubber" or "Dots" or "Dot"?0:.55f);
             m.SetFloat("_Smoothness",key=="Rubber"?.24f:key=="BB"?.87f:key=="Chamber"?.63f:.42f);
             return paints[key]=m;
         }
@@ -153,12 +154,14 @@ namespace ValleyCamcorder
             root=Node(parent,field!=0?Spec.asset+" GBB":M30?"M30 Luftwaffe Drilling":M1897?"M1897 GBB":M1887?"M1887 GBB":Shotgun?"SPAS-12 GBB":Uzi?"UZI GBB":Pdw?"MAC-10 GBB":M9?"M9 GBB":Revolver?"Revolver GBB":Glock?"Glock 18 GBB":"Desert Eagle GBB");
             root.localScale=Vector3.one/rigScale;
             slide=Node(root,"Action");mag=Node(root,"Magazine");
-            if(M9||Glock)barrelGroup=Node(root,"Barrel group");
+            if(M9||Glock||field==27)barrelGroup=Node(root,"Barrel group");
             foreach(var mesh in Resources.Load<GameObject>(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset).GetComponentsInChildren<MeshFilter>()){
                 string key=mesh.name;
+                bool movingBarrel=field==27&&key.StartsWith("Recoil",System.StringComparison.Ordinal);
+                if(movingBarrel)key=key.Substring(6);
                 if(Scoped&&key=="Dots")continue;
                 if(key=="BB"){pellet=mesh.sharedMesh;continue;}
-                var holder=key switch {
+                var holder=movingBarrel?barrelGroup:key switch {
                     "Hood" or "MuzzleDark" or "Barrel" or "Orange" when barrelGroup!=null=>barrelGroup,
                     "PortEdge" or "PortShadow" or "Backplate" when Glock=>slide,
                     "Ribs" or "Sight" or "Dots" or "Selector" when field!=0=>root,
@@ -186,6 +189,7 @@ namespace ValleyCamcorder
                 if(key=="Optic")scopeBody=t.GetComponent<MeshRenderer>();
                 if(key=="Cover")portCover=t;
                 if(key=="Handle")handle=t;
+                if(key=="Slide"&&field==27)handle=t;
                 if(key=="Selector")selector=t;
                 if(key=="Trigger")trigger=t;
                 if(key=="Hammer")hammer=t;
@@ -204,7 +208,7 @@ namespace ValleyCamcorder
                         Node(root.Find("Pump"),bar?"Slide bar":"Lettering",part.sharedMesh,bar?"Frame":"Etched");
                     }else if(M1897&&part.name=="W97Gauge"){
                         Node(root,"Gauge mark",part.sharedMesh,"Etched");
-                    }else if(part.name==label)Node(Glock||M9||M30||label=="Eagle"?slide:root,"Lettering",part.sharedMesh,"Etched");
+                    }else if(part.name==label)Node(Glock||M9||M30||label=="Eagle"?slide:root,"Lettering",part.sharedMesh,field==25||Revolver?"Dark stamp":"Etched");
                 }
             }
             if(Long&&field!=19)BuildFieldMagazine();

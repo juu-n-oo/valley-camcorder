@@ -1,4 +1,5 @@
 """Rebuild from tools/unity with the project's bpy and gbb_art helpers."""
+import sys
 from gbb_art import bpy,groups,box,pin,outline,cord,export,math,Path
 dest=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/FieldArms'
 dest.mkdir(exist_ok=True)
@@ -143,7 +144,8 @@ def build(name,L,mag,fore):
     cord('Ports',[(side*.014,.032-i*h/10000,edge(i)/1000+z) for i in range(2,11)],.0016)
   box('Mag',0,.032-h/1000,edge(10)/1000,.032,.007,d*.0022)
  # Fore-end, heat shield, vents, top rail and barrel
- pin('Bore',0,.068,(L+.14)/2,.011,L-.14)
+ def moving(key):return 'Recoil'+key if name=='Barrett' else key
+ pin(moving('Bore'),0,.068,(L+.14)/2,.011,L-.14)
  end=fore*1000
  if name=='M16':
   # Triangular taper with recessed vents and a narrow front collar.
@@ -199,14 +201,14 @@ def build(name,L,mag,fore):
  if mp:pin('Frame',0,.084,(fore+.113)/2,.01,fore-.113)
  if name in ('AWM','Barrett','CheyTac','M4','ACR'):
   for i in range(21):box('Inset',0,.09,-.044+i*.009,.023,.008,.005)
- for z in (fore,L-.066,L-.042,L-.01):pin('Chamber',0,.068,z,.015,.009)
- pin('Frame',0,.068,L-.024,.016,.048)
- for i in range(4):box('Bore',0,.068,L-.01-i*.009,.033,.011,.005)
- ring('Steel',.068,L,.012,.002)
- pin('Bore',0,.068,L,.009,.001)
+ for z in (fore,L-.066,L-.042,L-.01):pin(moving('Chamber'),0,.068,z,.015,.009)
+ pin(moving('Frame'),0,.068,L-.024,.016,.048)
+ for i in range(4):box(moving('Bore'),0,.068,L-.01-i*.009,.033,.011,.005)
+ ring(moving('Steel'),.068,L,.012,.002)
+ pin(moving('Bore'),0,.068,L,.009,.001)
  if name in ('Barrett','CheyTac'):
-  box('Frame',0,.068,L-.03,.071,.042,.07,.005)
-  for i in range(3):box('Bore',0,.068,L-.012-i*.019,.072,.029,.009)
+  box(moving('Frame'),0,.068,L-.03,.071,.042,.07,.005)
+  for i in range(3):box(moving('Bore'),0,.068,L-.012-i*.019,.072,.029,.009)
   for sign in (-1,1):cord('Grip',[(sign*.017,.04,fore-.04),(sign*.033,.009,fore-.03),(sign*.034,.007,fore+.156)],.008)
  if tube:
   for i in range(6):
@@ -220,6 +222,15 @@ def build(name,L,mag,fore):
  if bolt:
   cord('Handle',[(0,.069,.014),(.041,.076,.014),(.063,.034,-.011)],.006)
   pin('Handle',.062,.034,-.011,.012,.024,True)
+ elif name=='M16':
+  box('Handle',0,.081,-.053,.012,.007,.071,.001)
+  box('Handle',0,.081,-.088,.055,.009,.011,.002)
+  for side in [-1,1]:
+   box('Handle',side*.024,.081,-.083,.008,.01,.013,.0018)
+   for i in range(4):box('Handle',side*(.012+.003*i),.081,-.094,.001,.007,.001,.00025)
+ elif name=='Barrett':
+  # The exposed knob is part of the travelling action.
+  pass
  elif not tube:
   z=.21 if mp else -.048 if name in ('ACR','M16') else .09
   pin('Handle',.031 if ak else -.031,.073,z,.006,.039,True)
@@ -268,5 +279,6 @@ def build(name,L,mag,fore):
  export(dest/(name+'.fbx'))
 
 for model in [["FAL",0.79,0.106,0.48],["Kar98",0.83,0.04,0.46],["M16",0.71,0.105,0.46],["MP5",0.356,0.104,0.29],["ACR",0.63,0.105,0.422],["AK74U",0.415,0.11,0.31],["AKM",0.66,0.11,0.39],["AUG",0.32,-0.132,0.22],["AWM",0.92,0.107,0.47],["Barrett",1.04,0.11,0.51],["M4",0.722,0.11,0.355],["CheyTac",1.02,0.104,0.48]]:
+ if "--only" in sys.argv and model[0] not in sys.argv[sys.argv.index("--only")+1:]:continue
  print(model,flush=True)
  build(*model)

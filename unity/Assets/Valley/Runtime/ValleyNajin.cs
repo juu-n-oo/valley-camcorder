@@ -1232,7 +1232,7 @@ namespace ValleyCamcorder
     if((stock||tube)&&rightGrip!=null&&leftGrip!=null){
      var id=gear.Selected;
      if(tube)butt=gear.WeaponRoot.TransformPoint(0,-.081f,-.245f);
-     float factor=id switch{1=>.70f,3=>.78f,5=>.53f,10 or 11=>.52f,25=>.465f,14 or 15 or 28=>.355f,_=>.39f};
+     float factor=id switch{1=>.70f,3=>.78f,5=>.53f,10 or 11=>.52f,14 or 15 or 28=>.355f,_=>.39f};
      FitDisplay(gear,leftGrip,rightGrip,butt,factor);
      var point=root.InverseTransformPoint(butt);
      mount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,.96f,gear.Draw));
@@ -1691,6 +1691,8 @@ namespace ValleyCamcorder
      if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
      float zoom=id==5?.165f:id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
      offset=weapon.right*(id is 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);
+     // A high viewpoint puts the charging knob between the camera and both markings.
+     if(id is 23 or 24)offset=weapon.right*.052f-weapon.up*.007f;
      if(ReviewProfile){
       var stock=weapon.Find(id==25?"Khaki":"Stock");
       var nose=weapon.Find("Bore");

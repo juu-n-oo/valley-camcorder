@@ -1867,6 +1867,30 @@ namespace ValleyCamcorder
                     Debug.Log($"MELEE role={role} id={id} wrist={peak:F5} radius={reach:F3} valid={valid}");
                 }
             }
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--hand-fits")>=0){
+                orbit.ThirdPerson=rig.ReviewSlide=true;
+                int failed=0;
+                foreach(int id in new[]{33,34}){
+                    for(int role=0;role<3;role++)for(int mask=0;mask<64;mask++){
+                        ReviewFit(role,mask);
+                        rig.ReviewOverhead=(mask&1)!=0;
+                        for(int frame=0;frame<(role==0&&mask==0?15:3);frame++){
+                            player.CombatBoundary.Reset();
+                            player.rideControls=new ValleyPlayer.Controls{slot=frame==0?id:0};
+                            yield return null;
+                        }
+                        yield return new WaitForEndOfFrame();
+                        bool fits=player.CloseWeapon&&player.melee.id==id&&rig.WristGap<.003f&&player.melee.PadError<.003f;
+                        if(!fits)failed++;
+                        string tag=$"HandFit-{role}-{mask:D2}-{id}";
+                        SaveIndexFrame(folder,tag,null);
+                        Debug.Log($"HANDFIT {tag} pass={fits} wrist={rig.WristGap:F5} pads={player.melee.PadError:F5}");
+                    }
+                }
+                pass&=failed==0;
+                Debug.Log($"MELEE apparel failures={failed}");
+                rig.ReviewOverhead=orbit.ThirdPerson=rig.ReviewSlide=false;
+            }
             var brassTap=player.view.gameObject.AddComponent<ValleyMixTap>();
             brassTap.StartTap();
             var brass=player.sound.BrassRings;var landings=player.sound.BrassLandings;
@@ -3318,6 +3342,7 @@ namespace ValleyCamcorder
 
                 for(int weapon=allWeapons?1:0;weapon<=(allWeapons?ValleyEagle.LastField:0);weapon++){
                  if(drillOnly&&weapon!=15)continue;
+                 if(weapon!=25&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--aug-grid")>=0)continue;
                  if(smgOnly&&weapon!=3)continue;
                  if(weapon==4||weapon!=0&&ValleyResupply.IsFieldItem(weapon))continue;
                  for(int role=0;role<3;role++)for(int mask=0;mask<64;mask++){
@@ -3340,7 +3365,7 @@ namespace ValleyCamcorder
                         File.WriteAllBytes(Path.Combine(folder,tag+".jpg"),shot.EncodeToJPG(94));
                         Destroy(shot);
                     }else SaveIndexFrame(folder,tag,null);
-                    bool held=tool.Selected==slot&&tool.Draw>.98f&&rig.WristGap<.005f&&rig.PalmGap<.003f;
+                    bool held=tool.Selected==slot&&tool.Draw>.98f&&rig.WristGap<.005f&&rig.PalmGap<.003f&&rig.StockGap<.005f;
                     if(!held)failed++;
                     Debug.Log($"CUSTOM {tag} outfit={string.Join(",",clothes)} pass={held} stock={rig.StockGap:F5} wrist={rig.WristGap:F5} palm={rig.PalmGap:F5}");
                  }
@@ -3489,7 +3514,7 @@ namespace ValleyCamcorder
                         var moving=new System.Collections.Generic.HashSet<string>();
                         float[] marks={.08f,.28f,.46f,.64f,.78f,.84f,.92f,.98f};
                         for(int frame=0;frame<146;frame++){
-                            Time.captureDeltaTime=frame<6?.0125f:.05f;
+                            Time.captureDeltaTime=frame<6?.0125f:phase>=6?.015f:.05f;
                             bool load=frame>=6&&!tool.Busy&&tool.eagle.kick<=0&&phase==0;
                             player.CombatBoundary.Reset();player.ReviewEndurance();
                             player.rideControls=new ValleyPlayer.Controls{trigger=frame==0,triggerHeld=frame==0,reload=load,reloadHeld=load};
@@ -3508,6 +3533,8 @@ namespace ValleyCamcorder
                             }
                             if(!tool.Busy&&phase>0)break;
                         }
+                        if(tool.Shots==prior||phase!=marks.Length||tool.Busy||!moving.Contains("Trigger")||
+                                !moving.Contains(id==8?"Drum":"Action")||id==27&&!moving.Contains("Barrel group"))failed++;
                         Debug.Log($"MOVING {key} {string.Join(",",moving)}");
                         Debug.Log($"PARTS {key} shots={tool.Shots-prior} phases={phase} busy={tool.Busy}");
                         Time.captureDeltaTime=.05f;

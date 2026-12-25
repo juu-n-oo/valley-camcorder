@@ -5,6 +5,26 @@ from pathlib import Path
 import bpy,sys,shutil,numpy as np
 src,out=map(Path,sys.argv[-2:])
 out.mkdir(parents=True,exist_ok=True)
+def wood(coords,indices,original=None):
+    # One longitudinal projection in object space for both halves, including
+    # the overlap. Use the unpainted atlas island. Keep the painted red band.
+    q=np.asarray(coords)[indices]
+    result=np.stack((.607+q[:,:,0]*1.55+q[:,:,2]*1.33,
+                     .147+(.093-q[:,:,1])*.382),axis=2)
+    if original is not None:
+        bitmap=bpy.data.images.load(str(src/'Club'/'basecolor.jpg'))
+        bitmap.colorspace_settings.name='Non-Color'
+        width,height=bitmap.size
+        pixels=np.empty(width*height*4,np.float32)
+        bitmap.pixels.foreach_get(pixels)
+        atlas=pixels.reshape(height,width,4)
+        xi,yi=(original.mean(axis=1)*[width,height]).astype(int).T
+        rgb=atlas[yi%height,xi%width,:3]
+        keep=(rgb[:,0]>rgb[:,1]*1.25)&(-q[:,:,1].mean(axis=1)>.205)
+        result[keep]=original[keep]
+        print('Original band faces',keep.sum())
+        assert keep.sum()>500
+    return result
 def part(name,coords,faces,uv):
     mesh=bpy.data.meshes.new(name)
     mesh.vertices.add(len(coords))
@@ -79,13 +99,17 @@ for name in (('Club',) if '--club' in sys.argv else ('Club','Yedo')):
             q[:,1:3]=join*(1-w)+q[:,1:3]*w
             print('Neck radius',np.percentile(np.linalg.norm(q[q[:,0]<.102,1:3],axis=1),[0,50,100]))
             print('Club metres',q.min(axis=0),q.max(axis=0))
-        part(label,np.stack((q[:,1],-q[:,0],q[:,2]),axis=1),local.reshape(-1,3),uv[t[mask]])
+        coords=np.stack((q[:,1],-q[:,0],q[:,2]),axis=1)
+        faces_local=local.reshape(-1,3)
+        tex=uv[t[mask]]
+        if label=='Barrel':tex=wood(coords,faces_local,tex)
+        part(label,coords,faces_local,tex)
     if name=='Club':
         # The scan includes a human forearm. Keep the barrel, match a turned wooden tang at its cut.
         selected('Barrel',xyz[faces,0].max(axis=1)>-.036,[-.155,.003,.566],[.91,.58,.58])
         from math import pi,cos,sin
-        rings=[(-.113,.010),(-.111,.021),(-.106,.026),(-.099,.026),(-.095,.021),(-.089,.016),(-.075,.015),(0,.0155),(.063,.01565),(.083,.01575),(.102,.0159),(.113,.016),(.117,.01545),(.124,.01395)]
-        v=[];f=[];tex=[]
+        rings=[(-.113,.010),(-.111,.021),(-.106,.026),(-.099,.026),(-.095,.021),(-.089,.016),(-.075,.015),(0,.0155),(.063,.01565),(.083,.01575),(.102,.0159),(.113,.01594),(.117,.01584),(.124,.01395)]
+        v=[];f=[]
         for k,(z,r) in enumerate(rings):
             for i in range(64):
                 a=2*pi*i/64
@@ -96,17 +120,7 @@ for name in (('Club',) if '--club' in sys.argv else ('Club','Yedo')):
         for j in range(1,63):
             a=(len(rings)-1)*64
             f.extend([(0,j+1,j),(a,a+j,a+j+1)])
-        # Reuse the uninterrupted light wood patch of the supplied barrel atlas.
-        # Map per loop so the circumference seam does not interpolate across the atlas.
-        tex=[]
-        for face in f:
-            wrap=any(index%64==63 for index in face)
-            for index in face:
-                u=index%64
-                if wrap and u==0: u=64
-                t=(rings[index//64][0]+.113)/.237
-                tex.append((.535+.155*u/64,.145+.155*t))
-        part('TurnedGrip',v,np.array(f),tex)
+        part('TurnedGrip',v,np.array(f),wood(v,np.array(f)))
     else:
         blade=xyz[faces,2].mean(axis=1)>.108
         selected('Blade',blade,[-.398,0,.216],[.90,.90,.90])

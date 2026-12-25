@@ -128,7 +128,13 @@ namespace ValleyCamcorder
             if(charge)pull=Mathf.Max(pull,rack);
             if(count==0&&!Manual&&t<.62f&&field is not (21 or 23 or 24))pull=Mathf.Max(pull,Ease(cycle,0,.25f));
             if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
-            slide.localPosition=Vector3.back*pull*(Manual?.095f:.059f);
+            // Visual travel is fitted to the individual game meshes.
+            float distance=field switch{19=>.087f,21=>.051f,23=>.061f,24=>.067f,26=>.096f,27=>.106f,29=>.104f,_=>.059f};
+            slide.localPosition=Vector3.back*pull*distance;
+            if(field==27){
+                float pulse=Window(cycle,0,.11f,.155f,.46f);
+                barrelGroup.localPosition=Vector3.back*(.016f*pulse);
+            }
             if(portCover){
                 // The stamped cover stays down after the first visible action.
                 if(pull>.001f||coverOpen>0)coverOpen=Mathf.MoveTowards(coverOpen,1,dt*12);
@@ -143,11 +149,14 @@ namespace ValleyCamcorder
                 pivot=new Vector3(0,.073f,.21f);
                 lift=Window(t,.14f,.185f,.812f,.86f);
             }
-            handle.localRotation=Quaternion.Euler(0,0,field==21?-48*lift:lift*61);
-            // The visible knob follows the carrier on the AK family. The
-            // non-reciprocating handles stay with the hand on a reload.
-            handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
-            handleAnchor=Manual?new Vector3(.064f,.033f,-.011f):
+            if(field!=27){
+                float roll=field switch{21=>-48,19=>84,26=>60,29=>59,_=>0};
+                handle.localRotation=Quaternion.Euler(0,0,roll*lift);
+                // The visible knob follows the carrier on the AK family. The
+                // non-reciprocating handles stay with the hand on a reload.
+                handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
+            }
+            handleAnchor=field==27?new Vector3(.047f,.062f,.096f):field==20?new Vector3(-.021f,.081f,-.088f):Manual?new Vector3(.064f,.033f,-.011f):
                 new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==25?.176f:field==21?.21f:field is 20 or 22?-.048f:.09f);
             // Keep the crown of the curved Blender trigger pinned. The AUG shoe slides instead.
             float squeeze=1-Ease(CycleTime-kick,Mathf.Min(.027f,CycleTime*.3f),Mathf.Min(.14f,CycleTime*.92f));
@@ -211,13 +220,24 @@ namespace ValleyCamcorder
                     if(i==2)d+=new Vector3(side*.003f,-.0035f,0);
                     if(i==3)d+=new Vector3(side*.002f,-.007f,.001f);
                 }
+                if(field==25){
+                    // Both AUG grips are vertical. Spread the lower fingers down the
+                    // grip instead of using the same flat row as a horizontal fore-end.
+                    if(support&&i==1)d+=new Vector3(0,-.0025f,.0035f);
+                    if(i==2)d+=support?new Vector3(0,-.005f,-.002f):new Vector3(0,-.0035f,.004f);
+                    if(i==3)d+=support?new Vector3(-side*.003f,-.008f,.003f):new Vector3(0,-.0065f,.001f);
+                }
                 // The supporting thumb stays on the palm side of the fore-end.
                 // A mirrored firing grip put it through the opposite wall.
                 if(support&&field!=25){
                     float under=field switch{21=>-.008f,26=>-.007f,29=>-.006f,_=>-.005f};
                     d=thumb?new Vector3(side*(field==29?.015f:.011f),.024f,.031f):
                         new Vector3(-side*(.044f-.003f*i),under,.024f-.014f*i);
-                    if(field==29&&!thumb)d=new Vector3(-side*(.038f-.004f*i),.010f,.024f-.014f*i);
+                    if(field==29){
+                        if(!thumb)d=new Vector3(-side*(.038f-.004f*i),.010f,.024f-.014f*i);
+                        if(i==3)d+=new Vector3(0,-.0055f,.0045f);
+                        if(thumb)d+=new Vector3(-side*.0041f,0,.0053f);
+                    }
                 }
                 var pad=grip+root.rotation*d;
                 if(!support&&i==0){

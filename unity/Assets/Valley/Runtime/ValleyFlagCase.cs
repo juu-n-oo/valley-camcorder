@@ -75,7 +75,7 @@ namespace ValleyCamcorder
         // Local grip axes follow the imported 23 degree handle even during the draw.
         readonly Vector3[] gripPads=new Vector3[5];
         internal Vector3[] GripPads(){
-            gripPads[0]=grip.TransformPoint(-.021f,.032f,.027f);
+            gripPads[0]=grip.TransformPoint(-.017f,.0335f,.028f);
             gripPads[1]=grip.TransformPoint(-.032f,.011f,.016f);
             gripPads[2]=grip.TransformPoint(-.032f,-.012f,.015f);
             gripPads[3]=grip.TransformPoint(-.023f,-.035f,.026f);
@@ -87,7 +87,7 @@ namespace ValleyCamcorder
         readonly Vector3[] feedPads=new Vector3[5];
         internal Vector3[] FeedPads(){
             if(cradle>.98f){
-                for(int i=0;i<4;i++)feedPads[i]=prop.TransformPoint(.088f,-.057f,.158f-i*.027f);
+                for(int i=0;i<4;i++)feedPads[i]=prop.TransformPoint(i==0?.081f:.088f,i==0?-.061f:-.057f,.158f-i*.027f);
                 feedPads[4]=prop.TransformPoint(-.087f,-.021f,.126f);
                 return feedPads;
             }

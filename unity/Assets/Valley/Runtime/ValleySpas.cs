@@ -223,7 +223,7 @@ namespace ValleyCamcorder
                         mag.TransformPoint(.008f,-.011f,-.012f-.009f*i),reach):
                         i==0?trigger.TransformPoint(.003f,.005f,.019f):root.TransformPoint(i==2?-.004f:.003f,.012f-.005f*i-(i==3?.012f:i==2?.004f:0),-.005f-.016f*i);
                 }
-                pads[4]=support?Vector3.Lerp(pump.TransformPoint(side*.020f,.065f,.270f),
+                pads[4]=support?Vector3.Lerp(pump.TransformPoint(side*.018f,.0665f,.272f),
                     mag.TransformPoint(-.009f,0,-.033f),reach):root.TransformPoint(-side*.019f,.038f,-.032f);
                 return pads;
             }
@@ -232,14 +232,14 @@ namespace ValleyCamcorder
                     pads[i]=support?root.TransformPoint(-side*.02f,.048f,.277f-i*.017f):
                         Vector3.Lerp(i==0?Vector3.Lerp(trigger.TransformPoint(.002f,-.005f,.018f),
                                 lever.TransformPoint(.002f,-.005f,.018f),Ease(LeverOpen,0,.23f)):
-                                lever.TransformPoint(.002f,-.022f-i*.006f-(i==3?.006f:0),-.014f-.016f*i),
+                                lever.TransformPoint(i==2?.0075f:.002f,-.022f-i*.006f-(i==3?.006f:0),-.014f-.016f*i),
                             mag.TransformPoint(-.009f,0,.009f-i*.012f),reach);
                 }else if(support)pads[i]=pump.TransformPoint(-side*.026f,.028f,.316f-.017f*i);
                 else pads[i]=Vector3.Lerp(i==0?trigger.TransformPoint(.004f,.014f,.04f):root.TransformPoint(.004f,.014f-.017f*i,.019f-.005f*i),
                     mag.TransformPoint(-.007f,-.009f,-.002f-.011f*i),reach);
             }
             if(M1887){
-                pads[4]=support?root.TransformPoint(side*.021f,.061f,.245f):
+                pads[4]=support?root.TransformPoint(side*.017f,.061f,.251f):
                     Vector3.Lerp(lever.TransformPoint(-side*.018f,.003f,-.048f),mag.TransformPoint(.008f,0,-.023f),reach);
                 return pads;
             }

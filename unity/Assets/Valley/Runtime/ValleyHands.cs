@@ -224,6 +224,28 @@ namespace ValleyCamcorder
                     return overlap;
                 }
 
+                // Solve the distance first. Near full extension, angular CCD alone
+                // converges slowly and can leave an air gap even on a reachable grip.
+                public void FoldToRadius(Vector3 point,bool thumb,int variant)
+                {
+                    var root=bones[0];
+                    var goal=root.InverseTransformVector(point-root.position);
+                    float lo=0,hi=1;
+                    for(int k=0;k<11;k++){
+                        float t=(lo+hi)*.5f;
+                        float bend=variant==1?t*t:variant==2?Mathf.Sqrt(t):t;
+                        float middle=Mathf.Lerp(2,thumb?58:102,bend);
+                        float end=Mathf.Lerp(2,thumb?76:77,t);
+                        if(!thumb)end=Mathf.Min(end,10+.68f*middle);
+                        bones[1].localRotation=rest[1]*Quaternion.AngleAxis(middle,flex[1]);
+                        bones[2].localRotation=rest[2]*Quaternion.AngleAxis(end,flex[2]);
+                        if(root.InverseTransformVector(Pad-root.position).sqrMagnitude>goal.sqrMagnitude)lo=t;
+                        else hi=t;
+                    }
+                    var swing=Quaternion.FromToRotation(root.InverseTransformVector(Pad-root.position),goal);
+                    root.localRotation=Quaternion.RotateTowards(rest[0],root.localRotation*swing,thumb?75:90);
+                }
+
                 public void ReachPad(Vector3 point,bool thumb,int iterations,ValleyFixture dish=null)
                 {
                     for(var pass=0;pass<iterations;pass++)for(var joint=2;joint>=0;joint--)
@@ -614,6 +636,44 @@ namespace ValleyCamcorder
                 return distance;
             }
 
+            // A round handle permits slight tangential travel. Keep the grip radius
+            // fixed, preserve digit order and reject candidates that crowd a neighbour.
+            internal void WrapHandle(Vector3[] targets, Vector3 center, Vector3 axis){
+                Settle(targets);
+                for(int i=0;i<5;i++){
+                    var d=digits[i];
+                    if(d==null)continue;
+                    var original=targets[i];
+                    float best=(d.Pad-original).sqrMagnitude;
+                    const float tolerance=.00028f;
+                    if(best<tolerance*tolerance)continue;
+                    var offset=original-center;
+                    var slide=Vector3.Dot(d.Pad-original,axis)>=0?.0035f:-.0035f;
+                    var arc=Vector3.Dot(d.Pad-original,Vector3.Cross(axis,offset))>=0?14f:-14f;
+                    for(int k=0;k<8;k++){
+                        float spin=k==0||k==5?0:k==1||k==2||k==6?arc:-arc;
+                        float shift=k==0||k==2||k==4?slide:k<5?0:-slide;
+                        Vector3 point=center+Quaternion.AngleAxis(spin,axis)*offset+axis*shift;
+                        var a=d.bones[0].localRotation;
+                        var b=d.bones[1].localRotation;
+                        var c=d.bones[2].localRotation;
+                        float allowed=Mathf.Max(1e-9f,Crowding(i));
+                        d.FoldToRadius(point,i==4,k%3);
+                        d.ReachPad(point,i==4,8);
+                        float error=(d.Pad-point).sqrMagnitude;
+                        if(error<best&&Crowding(i)<=allowed){
+                            targets[i]=point;
+                            best=error;
+                            if(best<tolerance*tolerance)break;
+                        }else{
+                            d.bones[0].localRotation=a;
+                            d.bones[1].localRotation=b;
+                            d.bones[2].localRotation=c;
+                        }
+                    }
+                }
+            }
+
             internal void Settle(Vector3[] targets){
                 if(targets==null)return;
                 // Choose a feasible fold before aiming the base joint. The same
@@ -624,25 +684,26 @@ namespace ValleyCamcorder
                     if(d==null)continue;
                     var point=targets[i];
                     float best=(d.Pad-point).sqrMagnitude;
-                    float tolerance=.0006f*digitScale;
-                    if(best<tolerance*tolerance||pass>0&&best<.000004f*digitScale*digitScale)continue;
+                    float tolerance=.00038f*digitScale;
+                    if(best<tolerance*tolerance||pass>0&&best<.000001f*digitScale*digitScale)continue;
                     var a=d.bones[0].localRotation;
                     var b=d.bones[1].localRotation;
                     var c=d.bones[2].localRotation;
                     float allowed=Mathf.Max(1e-9f,Crowding(i));
-                    for(int trial=0;trial<4;trial++){
+                    for(int trial=0;trial<9;trial++){
                         d.bones[0].localRotation=a;
                         d.bones[1].localRotation=b;
                         d.bones[2].localRotation=c;
-                        if(trial>0){
-                            float curl=trial==1?.45f:trial==2?.93f:.14f;
+                        if(trial>=6)d.FoldToRadius(point,i==4,trial-6);
+                        else if(trial>0){
+                            float curl=trial==1?.45f:trial==2?.93f:trial==3?.14f:trial==4?.67f:.31f;
                             for(int j=0;j<3;j++)d.bones[j].localRotation=d.rest[j]*Quaternion.AngleAxis(ClosedAngles[i][j]*curl,d.flex[j]);
                         }
-                        if(i==4&&trial>0){
-                            float opposition=trial==1?27:trial==2?42:-18;
+                        if(i==4&&trial>0&&trial<6){
+                            float opposition=trial==1?27:trial==2?42:trial==3?-18:trial==4?12:52;
                             d.bones[0].localRotation*=Quaternion.AngleAxis(opposition,d.opposition);
                         }
-                        d.ReachPad(point,i==4,18);
+                        if(trial<6)d.ReachPad(point,i==4,trial<4?18:28);
                         var x=d.bones[0].localRotation;
                         var y=d.bones[1].localRotation;
                         var z=d.bones[2].localRotation;
