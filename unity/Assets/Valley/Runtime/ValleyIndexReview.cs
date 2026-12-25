@@ -3128,11 +3128,163 @@ namespace ValleyCamcorder
                 Debug.Log($"HANDLE profile={profile} shots={tool.Shots-before} reload={reloading}");
             }
         }
+        IEnumerator CheckGrips(string folder,Vector3 at,float heading){
+            var tool=player.Equipment;
+            var rig=player.GetComponent<ValleyNajin>();
+            var orbit=player.GetComponent<ValleyYunmi>();
+            Time.captureDeltaTime=.05f;
+            int count=0,failed=0;
+            bool shortRun=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fit-only")>=0;
+            bool exits=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--exit-review")>=0;
+            for(int p=0;p<(exits?1:shortRun?2:12);p++){
+                FieldUniform.ReviewDress(p<9?p:0,player);
+                if(p>=9){
+                    for(int j=0;j<10;j++)IndexFit.Clothes[j]=1+(p+j)%6;
+                    IndexFit.Clothes[10]=p-9;
+                    rig.Redress();
+                }
+                player.Warp(at,heading);
+                tool.ResetAmmunition();
+                for(int id=1;id<=ValleyEagle.LastField;id++){
+                    if(id==4||ValleyResupply.IsFieldItem(id))continue;
+                    orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
+                    rig.ReviewOverhead=p%2==1;
+                    int steps=0;
+                    do{
+                        player.CombatBoundary.Reset();player.ReviewEndurance();
+                        player.rideControls=new ValleyPlayer.Controls{slot=steps==0?id:0};
+                        yield return null;
+                        steps++;
+                    }while(steps<3||(steps<45&&(tool.Selected!=id||tool.Draw<.99f||id==5&&tool.Busy)));
+                    yield return new WaitForEndOfFrame();
+                    bool ok=tool.Selected==id&&tool.Draw>.98f&&rig.PalmGap<.003f&&rig.WristGap<.005f;
+                    if(!ok)failed++;
+                    count++;
+                    string key=$"Grip-{p:D2}-{id:D2}";
+                    SaveIndexFrame(folder,key+"-side",null);
+                    string errors="";
+                    for(int side=0;side<2;side++){
+                        if(side==1&&!tool.SupportHand.HasValue)continue;
+                        var chain=side==0?player.hands.CurrentRight:player.hands.CurrentLeft;
+                        var pads=tool.FingerTargets(side==1);
+                        if(chain==null||pads==null)continue;
+                        for(int i=0;i<5;i++)errors+=" "+Vector3.Distance(chain.DigitPad(i),rig.DisplayFactor<1?chain.DisplayPad(i)+rig.DisplayCorrection:pads[i]).ToString("F5");
+                        errors+=" "+chain.JointOverlap().ToString("F5");
+                    }
+                    Debug.Log($"MATRIX {key} selected={tool.Selected} draw={tool.Draw:F2} pass={ok} palm={rig.PalmGap:F5} wrist={rig.WristGap:F5} stock={rig.StockGap:F5} scale={rig.DisplayFactor:F2} pads{errors}");
+                    if(exits){
+                        if(id>29)continue;
+                        int prior=tool.ExitSamples;
+                        for(int frame=0;frame<60;frame++){
+                            player.CombatBoundary.Reset();player.ReviewEndurance();
+                            player.rideControls=new ValleyPlayer.Controls{aim=frame==0,trigger=frame==10,triggerHeld=frame>=10};
+                            yield return null;
+                            yield return new WaitForEndOfFrame();
+                            if(tool.ExitSamples>prior){
+                                SaveIndexFrame(folder,key+"-exit",null);
+                                break;
+                            }
+                        }
+                        bool aligned=tool.ExitSamples>prior&&tool.LastExitError<.0001f;
+                        Debug.Log($"EXIT {key} samples={tool.ExitSamples-prior} shift={tool.LastExitShift:F6} error={tool.LastExitError:F6} pass={aligned}");
+                        if(!aligned)failed++;
+                        player.rideControls=default;
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,key+"-flight",null);
+                        continue;
+                    }
+                    if(id==1||id==5||id==9||id==18){
+                        rig.ReviewGrip=false;
+                        rig.ReviewOverhead=false;
+                        for(int f=0;f<24;f++){
+                            rig.ReviewOverhead=f==11;
+                            player.rideControls=new ValleyPlayer.Controls{aim=f==0||f==14,trigger=f==10&&id!=5,triggerHeld=f==10&&id!=5};
+                            yield return null;
+                            if(f==2||f==5||f==9||f==11||f==16||f==23){
+                                yield return new WaitForEndOfFrame();
+                                SaveIndexFrame(folder,$"Stand-{p:D2}-{id:D2}-{f:D2}",null);
+                                var feet=rig.Joints[19].position-rig.Joints[20].position;
+                                Debug.Log($"STAND {key} f={f} aim={tool.Aim:F2} width={Mathf.Abs(Vector3.Dot(feet,player.transform.right)):F4} split={Vector3.Dot(feet,player.transform.forward):F4} hip={rig.Joints[0].position.y-player.transform.position.y:F4} wrist={rig.WristGap:F4} stock={rig.StockGap:F4} palm={rig.PalmGap:F5}");
+                            }
+                        }
+                    }
+                    orbit.ThirdPerson=rig.ReviewOverhead=rig.ReviewGrip=rig.ReviewSlide=false;
+                    for(int t=0;t<4;t++){
+                        player.rideControls=new ValleyPlayer.Controls{aim=t==0};
+                        yield return null;
+                    }
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,key+"-aim",null);
+                    if(p==0&&id>=18&&id<=29&&id!=28&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--action-parts")>=0){
+                        int prior=tool.Shots,phase=0;
+                        float[] marks={.08f,.28f,.46f,.64f,.78f,.84f,.92f,.98f};
+                        for(int frame=0;frame<146;frame++){
+                            Time.captureDeltaTime=frame<6?.0125f:.05f;
+                            bool load=frame>=6&&!tool.Busy&&tool.eagle.kick<=0&&phase==0;
+                            player.CombatBoundary.Reset();player.ReviewEndurance();
+                            player.rideControls=new ValleyPlayer.Controls{trigger=frame==0,triggerHeld=frame==0,reload=load,reloadHeld=load};
+                            yield return null;
+                            yield return new WaitForEndOfFrame();
+                            if(frame==1||frame==3||frame==5)SaveIndexFrame(folder,key+"-kick"+frame,null);
+                            if(phase<marks.Length&&tool.eagle.reload>=marks[phase]){
+                                SaveIndexFrame(folder,key+"-load"+phase,null);
+                                phase++;
+                            }
+                            if(!tool.Busy&&phase>0)break;
+                        }
+                        Debug.Log($"PARTS {key} shots={tool.Shots-prior} phases={phase} busy={tool.Busy}");
+                        Time.captureDeltaTime=.05f;
+                    }
+                    player.rideControls=new ValleyPlayer.Controls{aim=true};
+                    yield return null;
+                }
+            }
+            Debug.Log($"MATRIX total={count} failed={failed}");
+            Time.captureDeltaTime=0;
+            Application.Quit(failed==0?0:1);
+        }
         bool shootingReview;
         IEnumerator CheckSlides(string folder,Vector3 at,float heading){
             var rig=player.GetComponent<ValleyNajin>();
             player.GetComponent<ValleyYunmi>().ThirdPerson=true;
             rig.ReviewSlide=shootingReview=true;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--foot-review")>=0){
+                for(int profile=0;profile<9;profile++){
+                    FieldUniform.ReviewDress(profile,player);
+                    player.Warp(at,heading);
+                    float peak=0,total=0;
+                    int samples=0;
+                    Vector3[] last=new Vector3[2];
+                    float previous=-1;
+                    for(int tick=-12;tick<84;tick++){
+                        player.CombatBoundary.Reset();player.ReviewEndurance();
+                        player.rideControls=new ValleyPlayer.Controls{slot=tick==-10?4:0,
+                            move=tick>=0&&tick<75?Vector2.up:Vector2.zero,run=tick>=36};
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        float phase=rig.ReviewPhase/(2*Mathf.PI);
+                        for(int i=0;i<2;i++){
+                            var foot=rig.ReviewAnkle(i*2-1);
+                            float u=Mathf.Repeat(phase+i*.5f,1);
+                            float old=Mathf.Repeat(previous+i*.5f,1);
+                            if(tick>9&&tick<74&&u>old&&u<rig.ReviewDuty&&old>.005f){
+                                float slip=Vector3.ProjectOnPlane(foot-last[i],Vector3.up).magnitude;
+                                peak=Mathf.Max(peak,slip);total+=slip;samples++;
+                            }
+                            last[i]=foot;
+                        }
+                        previous=phase;
+                        if(tick>=12&&tick%2==0)SaveIndexFrame(folder,$"Step-{profile}-{tick:D2}",null);
+                        if(tick==30||tick==66)Debug.Log($"PACE profile={profile} tick={tick} lean={rig.ReviewLean:F2} duty={rig.ReviewDuty:F3}");
+                    }
+                    Debug.Log($"FOOT profile={profile} samples={samples} mean={total/Mathf.Max(1,samples):F5} peak={peak:F5}");
+                }
+            }
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--grip-matrix")>=0){
+                yield return CheckGrips(folder,at,heading);
+                yield break;
+            }
             Time.captureDeltaTime=.025f;
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--handling-only")>=0){
                 rig.ReviewSlide=false;
@@ -3177,6 +3329,11 @@ namespace ValleyCamcorder
             player.rideControls=default;
             FieldUniform.ReviewDress(0,player);
             player.Warp(at,heading);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--entry-only")>=0){
+                Time.captureDeltaTime=0;
+                Application.Quit(failures==0?0:1);
+                yield break;
+            }
             for(int eye=1;eye<=2;eye++){
                 rig.HairAngle=eye;
                 player.Warp(at,heading);
@@ -3327,6 +3484,8 @@ namespace ValleyCamcorder
             var downhill=Vector3.ProjectOnPlane(Vector3.down,normal).normalized;
             bool quick=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--quick")>=0;
             bool cabinPass=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cabin-pass")>=0;
+            bool seats=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--seat-grips")>=0;
+            if(seats)shootingReview=true;
             var crew=new ValleyCharacterDemo[4];
             for(int i=0;i<4;i++){
                 var ai=crew[i]=player.Facilities.CreateAnimationDemo();
@@ -3337,6 +3496,7 @@ namespace ValleyCamcorder
             }
             Application.targetFrameRate=-1;QualitySettings.vSyncCount=0;Time.captureDeltaTime=.0125f;
             for(int model=0;model<14;model++){
+                if(seats&&model<10)continue;
                 if(quick&&model!=0&&model!=10)continue;
                 var kit=new HouseKit();
                 if(model<10)kit.Preset(5-model/2,model%2==0);else kit.ScoutSet(HouseKit.Scouts[model-10]);
@@ -3351,9 +3511,11 @@ namespace ValleyCamcorder
                         if(rig.Scout&&i!=slot){rig.Embark(rig.places[i],ai);rig.places[i].enter=1;}
                     }
                     for(int outfit=0;outfit<9;outfit++){
+                        if(seats&&outfit%3!=2)continue;
                         if((quick||cabinPass)&&outfit%3!=2)continue;
                         FieldUniform.ReviewDress(outfit,player);
                         for(int slope=0;slope<2;slope++){
+                            if(seats&&slope!=0)continue;
                             var dir=Quaternion.AngleAxis(slope==0?26:206,normal)*downhill;
                             rig.transform.SetPositionAndRotation(site,Quaternion.LookRotation(dir,normal));
                             var entry=s==null?rig.Entry:rig.Threshold(s);
@@ -3394,7 +3556,33 @@ namespace ValleyCamcorder
                                     }
                                     if(n==(pass==0?5:4))SaveIndexFrame(folder,key+(pass==0?"-In":"-Out"),null);
                                 }
-                                if(pass==0&&slot==0&&outfit==2&&slope==0){
+                                if(seats&&pass==0&&s!=null){
+                                    avatar.ThirdPerson=false;rig.ReviewBoard=false;
+                                    Time.captureDeltaTime=.045f;
+                                    if(slot==0||slot==3)rig.Window(s);
+                                    if(slot==2)rig.Roof(s);
+                                    for(int j=0;j<16;j++)rig.MoveSeat(s,.1f);
+                                    for(int w=1;w<=ValleyEagle.LastField;w++){
+                                        if(w==4||ValleyResupply.IsFieldItem(w)||(w+slot+model)%3!=outfit/3)continue;
+                                        player.Equipment.Select(w);
+                                        for(int f=0;f<45;f++){
+                                            player.EnduranceHealth();player.CombatBoundary.Reset();
+                                            yield return null;
+                                            if(f>=3&&player.Equipment.Selected==w&&player.Equipment.Draw>.99f)break;
+                                        }
+                                        yield return new WaitForEndOfFrame();
+                                        bool ready=player.ScoutArmed&&player.Equipment.Selected==w&&player.Equipment.Draw>.98f;
+                                        if(!ready)failed++;
+                                        Debug.Log($"SEATED {key} gun={w} ready={ready}");
+                                        SaveIndexFrame(folder,$"Seated-{key}-{w:D2}",null);
+                                    }
+                                    if(s.open)rig.Window(s);
+                                    if(s.hatch)rig.Roof(s);
+                                    for(int j=0;j<16;j++)rig.MoveSeat(s,.1f);
+                                    rig.ReviewBoard=avatar.ThirdPerson=true;
+                                    Time.captureDeltaTime=.0125f;
+                                }
+                                if(!seats&&pass==0&&slot==0&&outfit==2&&slope==0){
                                     avatar.ThirdPerson=false;
                                     for(int eye=1;eye<=6;eye++){
                                         if(eye==5)continue;

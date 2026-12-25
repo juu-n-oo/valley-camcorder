@@ -65,6 +65,7 @@ namespace ValleyCamcorder
         public float DoorProgress => gesture==Gesture.Use && task && task.kind=="door" && !releaseUse
             ? Mathf.Clamp01(moment/.48f) : 0;
         ValleyNajin earRig;
+        internal bool FitThirdPersonShot=>earRig&&earRig.isActiveAndEnabled&&earRig.ThirdPersonView;
         float passStart=-10,passGain,nextBulletPass,nextRocketPass;
         internal float PassTint {
             get {
@@ -229,6 +230,8 @@ namespace ValleyCamcorder
 
         void Update()
         {
+            if(!earRig)earRig=GetComponent<ValleyNajin>();
+            if(earRig)earRig.RestoreDisplay();
             if(StrategicView&&StrategicView.Active)return;
             var timer=Equipment?.Selected==32?Equipment.eagle.kit:null;
             if(timer!=null&&timer.Placing&&!Paused){

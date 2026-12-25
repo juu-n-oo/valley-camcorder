@@ -56,7 +56,8 @@ namespace ValleyCamcorder
         static readonly System.Collections.Generic.Dictionary<string,AudioClip> cues=new();
         readonly List<GameObject> projectiles=new();
         static MeshFilter[] parts;
-        float time,kick,draw,aim,nextScuff;
+        float time,kick,draw,aim,nextScuff,cradle;
+        internal float Cradle=>cradle;
         float lastStride,carryAmount,lowerPhase;
         bool fine,loaded=true,show,ignition;
         int reserve=4,shots;
@@ -85,6 +86,11 @@ namespace ValleyCamcorder
             Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
         readonly Vector3[] feedPads=new Vector3[5];
         internal Vector3[] FeedPads(){
+            if(cradle>.98f){
+                for(int i=0;i<4;i++)feedPads[i]=prop.TransformPoint(.088f,-.057f,.158f-i*.027f);
+                feedPads[4]=prop.TransformPoint(-.087f,-.021f,.126f);
+                return feedPads;
+            }
             if(!Feeding)return null;
             var center=Left.Point;
             for(int i=0;i<4;i++)feedPads[i]=center+payload.rotation*new Vector3(.044f,-.026f,.022f-.014f*i);
@@ -124,7 +130,14 @@ namespace ValleyCamcorder
                 }
                 if(State==Stage.Unequip)
                     target=Vector3.Lerp(target,cover,Phase(0,.33f)*(1-Phase(.76f,1.02f)));
-                return new(target,Quaternion.Slerp(Quaternion.LookRotation(prop.forward*.65f+prop.right,-prop.up),Quaternion.LookRotation(payload.forward,payload.right),Transfer),1,true,
+                var angle=Quaternion.Slerp(Quaternion.LookRotation(prop.forward*.65f+prop.right,-prop.up),Quaternion.LookRotation(payload.forward,payload.right),Transfer);
+                if(cradle>0){
+                    float w=Mathf.SmoothStep(0,1,cradle);
+                    var under=prop.TransformPoint(-.036f,-.087f,.103f);
+                    var path=Vector3.Lerp(target,under,w)-prop.right*(.073f*Mathf.Sin(w*Mathf.PI));
+                    return new(path,Quaternion.Slerp(angle,Quaternion.LookRotation(prop.forward*.64f+prop.right,prop.up),w),1,true);
+                }
+                return new(target,angle,1,true,
                     (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.TransformPoint(0,.006f,0):null);
             }
         }
@@ -412,7 +425,7 @@ namespace ValleyCamcorder
 
         internal void HideImmediately()
         {
-            fine=false;ignition=false;draw=aim=0;
+            fine=false;ignition=false;draw=aim=cradle=0;
             Enter(Stage.Holstered);
             prop.gameObject.SetActive(false);
         }
@@ -425,6 +438,9 @@ namespace ValleyCamcorder
 
         internal void Advance(float dt,bool wanted,bool fire,bool fineAim,float stride)
         {
+            bool shoulder=!carrier&&player&&player.GetComponent<ValleyYunmi>() is ValleyYunmi avatar&&avatar.ThirdPerson
+                &&!player.Bicycle&&!player.Car&&wanted&&(State is Stage.IdleAimed or Stage.ADS or Stage.Fire||State==Stage.Equipping&&time>1.46f);
+            cradle=Mathf.MoveTowards(cradle,shoulder?1:0,dt*(shoulder?4.8f:7));
             show=wanted;
             if(show&&State==Stage.Holstered){Enter(Stage.Equipping);Cue("draw");}
             if(!show&&State is not (Stage.Holstered or Stage.Unequip)){Enter(Stage.Unequip);fine=false;}
@@ -579,18 +595,22 @@ namespace ValleyCamcorder
             audioSource.PlayOneShot(launchWhoosh,.95f);
             var model=MakePayload(null);
             model.localScale=prop.lossyScale;
+            var focus=destination;
             var heading=carrier?(destination-Muzzle).normalized:view.transform.forward;
             if(!carrier){
                 var sightRay=view.ViewportPointToRay(new Vector3(.5f,.5f,0));
                 var point=Physics.Raycast(sightRay,out var sight,150,player.interactionMask,QueryTriggerInteraction.Ignore)
                     ?sight.point:sightRay.GetPoint(150);
-                if(Vector3.Dot(point-Muzzle,sightRay.direction)>0)heading=(point-Muzzle).normalized;
+                focus=Vector3.Dot(point-Muzzle,sightRay.direction)>0?point:Muzzle+heading*150;
+                heading=(focus-Muzzle).normalized;
             }
-            model.position=Muzzle-heading*(.614f*model.localScale.z);
+            model.position=Muzzle;
             model.rotation=Quaternion.LookRotation(heading);
             projectiles.RemoveAll(item=>!item);
             projectiles.Add(model.gameObject);
             var rocket=model.gameObject.AddComponent<Projectile_RocketFlagCase>();
+            rocket.PlaceNose(Muzzle);
+            if(!carrier)player.Equipment.TrackExit(prop,Muzzle,heading,focus,null,rocket);
             rocket.Shooter=carrier;
             rocket.playerRound=!carrier;
             rocket.Launch(player,heading*flightSpeed,boostTime,fuse,radius,damage,knockback);

@@ -98,6 +98,27 @@ namespace ValleyCamcorder
         Pose[] closingFrom;
 
         internal Transform PresentationRoot => rig;
+        internal bool ShoulderEnd(out Vector3 end){
+            end=default;
+            if(flagSelected||!Visible)return false;
+            if(eagleSelected)return eagle.ShoulderEnd(out end);
+            if(selected==Pistol)return false;
+            float rear=float.PositiveInfinity;
+            foreach(var part in Current.shell){
+                if(!part.TryGetComponent<MeshRenderer>(out var shell))continue;
+                var bounds=shell.localBounds;
+                var c=bounds.center;
+                var e=bounds.extents;
+                var axis=part.InverseTransformDirection(Current.root.forward);
+                float z=Vector3.Dot(part.TransformPoint(c)-Current.root.position,Current.root.forward)
+                    -Vector3.Dot(Vector3.Scale(e,part.lossyScale),new Vector3(Mathf.Abs(axis.x),Mathf.Abs(axis.y),Mathf.Abs(axis.z)));
+                if(z>=rear)continue;
+                rear=z;
+                end=part.TransformPoint(c);
+                end+=Current.root.forward*(z-Vector3.Dot(end-Current.root.position,Current.root.forward));
+            }
+            return rear<float.PositiveInfinity;
+        }
         public ValleyGearAssets Assets { get; }
         Launcher Current => launchers[selected];
         readonly ValleyEagle[] fieldKit=new ValleyEagle[ValleyEagle.LastField+1];
@@ -149,7 +170,14 @@ namespace ValleyCamcorder
         }
         public float Draw => eagleSelected?eagle.draw:flagSelected?flagCase.Draw:draw;
         public string Notice => clock<noticeUntil ? notice : "";
-        public int Shots => shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0)+(revolver?.shots??0)+(m9?.shots??0)+(mac?.shots??0)+(uzi?.shots??0)+(spas?.shots??0)+(m1887?.shots??0)+(m1897?.shots??0)+(m30?.shots??0);
+        int FieldShots {
+            get {
+                int total=0;
+                for(int i=ValleyEagle.FirstField;i<=ValleyEagle.LastField;i++)total+=fieldKit[i]?.shots??0;
+                return total;
+            }
+        }
+        public int Shots => FieldShots+shots+flagCase.Shots+(desert?.shots??0)+(glock?.shots??0)+(revolver?.shots??0)+(m9?.shots??0)+(mac?.shots??0)+(uzi?.shots??0)+(spas?.shots??0)+(m1887?.shots??0)+(m1897?.shots??0)+(m30?.shots??0);
         public int Discarded => dropped;
         internal int VisibleLaunchers
         {
@@ -1548,10 +1576,12 @@ namespace ValleyCamcorder
             ReadTrack(gear);
         }
 
+        Vector3 trackFocus;
         void AlignTrack(Launcher gear,float sightWeight)
         {
             ReadTrack(gear);
             nearObstruction=null;
+            trackFocus=trackExit+trackHeading*gear.model.reach;
             if(sightWeight<=.001f)return;
             var distance=gear.model.reach;
             var ahead=Vector3.Dot(trackExit-sightRay.origin,sightRay.direction);
@@ -1568,6 +1598,7 @@ namespace ValleyCamcorder
                 var seconds=Mathf.Min(.58f,(Mathf.Exp(drag*length)-1)/(drag*gear.model.speed));
                 focus.y+=.5f*ValleyToyCar.AirGravity*seconds*seconds;
             }
+            if(sightWeight>.995f)trackFocus=focus;
             // The muzzle follows the visible track. Rotate about the rear grip so
             // the controls remain planted in the hand while convergence changes.
             var pivot=gear.root.TransformPoint(ValleyGearAssets.Point(gear.model.grip));
@@ -1580,6 +1611,61 @@ namespace ValleyCamcorder
             }
         }
 
+        // Fire is requested during Update. Only the avatar knows the final shoulder fit in LateUpdate.
+        readonly List<ValleyToyCar> pendingPellets=new List<ValleyToyCar>(12);
+        int exitFrame=-1;
+        Transform exitAnchor;
+        Vector3 exitLocal,originalAxis,focusPoint;
+        Projectile_RocketFlagCase pendingRocket;
+        internal int ExitSamples;
+        internal float LastExitShift,LastExitError;
+        internal void TrackExit(Transform anchor,Vector3 origin,Vector3 axis,Vector3 focus,
+            ValleyToyCar pellet,Projectile_RocketFlagCase rocket=null){
+            if(!owner.FitThirdPersonShot)return;
+            if(exitFrame!=Time.frameCount){
+                pendingPellets.Clear();
+                pendingRocket=null;
+                exitFrame=Time.frameCount;
+                exitAnchor=anchor;
+                exitLocal=anchor.InverseTransformPoint(origin);
+                originalAxis=axis.normalized;
+                focusPoint=focus;
+                LastExitShift=LastExitError=0;
+            }
+            if(pellet)pendingPellets.Add(pellet);
+            if(rocket)pendingRocket=rocket;
+        }
+        internal void FinishLaunchPose(){
+            if(exitFrame!=Time.frameCount||!exitAnchor)return;
+            exitFrame=-1;
+            var origin=exitAnchor.TransformPoint(exitLocal);
+            var delta=focusPoint-origin;
+            var turn=Vector3.Dot(delta,originalAxis)>.01f?Quaternion.FromToRotation(originalAxis,delta):Quaternion.identity;
+            if(pendingRocket){
+                LastExitShift=Vector3.Distance(pendingRocket.NosePoint,origin);
+                pendingRocket.SeatAtExit(origin,turn,exitAnchor.lossyScale);
+                LastExitError=Vector3.Distance(pendingRocket.NosePoint,origin);
+                ExitSamples++;
+            }
+            foreach(var shot in pendingPellets){
+                if(!shot)continue;
+                LastExitShift=Mathf.Max(LastExitShift,Vector3.Distance(shot.transform.position,origin));
+                if(!shot.SeatAtExit(origin,turn))continue;
+                LastExitError=Mathf.Max(LastExitError,Vector3.Distance(shot.transform.position,origin));
+                ExitSamples++;
+                if(eagleSelected)eagle.AlignRay(origin,turn*originalAxis,shot);
+                else{
+                    LastMuzzle=trackExit=origin;
+                    LastLaunch=LastRailHeading=trackHeading=turn*originalAxis;
+                    trackStart=Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.railStart));
+                    if(Line(camera.transform.position,trackStart,out var hit)||Line(trackStart,origin,out hit))shot.Obstructed(hit);
+                    else if(nearObstruction is RaycastHit wall&&wall.distance<Vector3.Distance(camera.transform.position,origin))shot.Obstructed(wall);
+                }
+            }
+            pendingPellets.Clear();
+            pendingRocket=null;
+        }
+
         void Launch(int color)
         {
             var gear=Current;
@@ -1590,6 +1676,8 @@ namespace ValleyCamcorder
             var projectile=CreateProjectile(color,trackExit,trackHeading*gear.model.speed,gear.model.drag,
                 // The display marble is now in world metres. Preserve the original simulation scale.
                 selected==Smg?gear.model.scale*rig.lossyScale.x:gear.railCar.lossyScale.x/gear.root.localScale.x,false,selected==Smg);
+            TrackExit(gear.root,trackExit,trackHeading,trackFocus,projectile);
+            if(owner.FitThirdPersonShot)return;
             if(Line(camera.transform.position,trackStart,out var hit) || Line(trackStart,trackExit,out hit))
                 projectile.Obstructed(hit);
             else if(nearObstruction is RaycastHit obstruction)

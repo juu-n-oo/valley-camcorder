@@ -13,20 +13,32 @@ namespace ValleyCamcorder
         float CycleTime=>field!=0?Spec.period:M30?.39f:M1897?1.48f:M1887?.56f:Shotgun?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
         readonly Transform selector;
         readonly MeshRenderer shoulderLoop;
+        internal bool ShoulderEnd(out Vector3 end){
+            end=default;
+            if(!shoulderLoop)return false;
+            var b=shoulderLoop.localBounds;
+            end=shoulderLoop.transform.TransformPoint(b.center.x,b.center.y,b.min.z);
+            return true;
+        }
         readonly ValleyYunmi viewpoint;
+        float selectorTravel;
+        void AnimateSelector(float dt){
+            if(!selector||!(Glock||Pdw||Selective))return;
+            selectorTravel=Mathf.MoveTowards(selectorTravel,Automatic?0:1,dt*10);
+            float u=Mathf.SmoothStep(0,1,selectorTravel);
+            if(field==25){
+                // The two faces of this cross bar are one mesh.
+                selector.localPosition=Vector3.right*(.005f*u);
+                return;
+            }
+            var pivot=Selective?new Vector3(0,.044f,-.012f):Uzi?new Vector3(-.023f,.027f,.006f):Pdw?new Vector3(-.023f,.046f,.087f):new Vector3(0,.061f,-.037f);
+            selector.localRotation=Quaternion.Euler((Selective?53:64)*u,0,0);
+            selector.localPosition=pivot-selector.localRotation*pivot;
+        }
         internal void SwitchMode(){
             if(M30&&reload==0){SelectBore(!RifleMode);return;}
             if(!(Glock||Pdw||Selective)||reload>0)return;
             Automatic=!Automatic;
-            if(Selective){
-                var center=new Vector3(0,.044f,-.012f);
-                selector.localRotation=Quaternion.Euler(Automatic?0:53,0,0);
-                selector.localPosition=center-selector.localRotation*center;
-                Cue("Latch");return;
-            }
-            selector.localRotation=Quaternion.Euler(Automatic?0:64,0,0);
-            var pivot=Uzi?new Vector3(-.023f,.027f,.006f):Pdw?new Vector3(-.023f,.046f,.087f):new Vector3(0,.061f,-.037f);
-            selector.localPosition=pivot-selector.localRotation*pivot;
             Cue("Latch");
         }
         // Fit a single visible column in the existing channel, leaving room for the compressed coil.
@@ -158,7 +170,7 @@ namespace ValleyCamcorder
                         "Rib" or "Leaf" or "Switch" or "Latch"=>"Frame","Cap"=>"Primer","Collar"=>"Steel",_=>key}:
                     M1897&&(key is "Pump" or "Stock")?"Walnut":M1897&&key=="Hull"?"Frame":(Glock||M9||Pdw)&&key=="Mag"?"Frame":key);
                 if(Shotgun&&key=="StockHole")stockDetail=t.GetComponent<MeshRenderer>();
-                if((Shotgun||Pdw||Long)&&key=="Stock"&&!npc){
+                if((Shotgun||Pdw||Long||M30)&&key=="Stock"&&!npc){
                     shoulderLoop=t.GetComponent<MeshRenderer>();
                     viewpoint=owner.GetComponent<ValleyYunmi>();
                 }
@@ -265,6 +277,7 @@ namespace ValleyCamcorder
         float PalmHeight=>Uzi?-.067f:Pdw?-.083f:-.045f;
         void Animate(float dt,int count,float t)
         {
+            AnimateSelector(dt);
             if(Long){FieldMotion(dt,count,t);return;}
             if(M30){DrillMotion(dt,t);return;}
             if(Shotgun){ShotgunMotion(dt,t);return;}
@@ -377,7 +390,7 @@ namespace ValleyCamcorder
                     LastShot=new Ray(Muzzle,SightPoint-Muzzle);
                     var shot=Fire(LastShot.direction,null);
                     var clearance=Muzzle-cam.position;
-                    if(Trace(cam.position,clearance.normalized,clearance.magnitude,out var wall)){
+                    if(!owner.FitThirdPersonShot&&Trace(cam.position,clearance.normalized,clearance.magnitude,out var wall)){
                         shot.Obstructed(wall);
                         if(Shotgun&&!(M30&&RifleMode))for(int i=1;i<spread.Length;i++)spread[i].Obstructed(wall);
                     }
@@ -412,10 +425,17 @@ namespace ValleyCamcorder
                     M9?(70,.0056f):Revolver?(71,.0053f):(74,.005f);
             }
         }
+        internal void AlignRay(Vector3 origin,Vector3 axis,ValleyToyCar projectile){
+            LastShot=new Ray(origin,axis);
+            var eye=owner.view.transform.position;
+            var toExit=origin-eye;
+            if(Trace(eye,toExit.normalized,toExit.magnitude,out var hit))projectile.Obstructed(hit);
+        }
         ValleyToyCar Launch(Vector3 direction,ValleyCharacterDemo shooter,int color)
         {
             var profile=PelletProfile;
             var shot=owner.Equipment.SpawnMarble(color,Muzzle,direction.normalized*profile.speed,profile.drag,1,shooter!=null);
+            if(!shooter&&!npc)owner.Equipment.TrackExit(root,Muzzle,LastShot.direction,SightPoint,shot);
             shot.MatchOwner=shooter;
             shot.GetComponent<MeshFilter>().sharedMesh=pellet;
             shot.GetComponent<MeshRenderer>().sharedMaterial=Finish("BB");

@@ -126,7 +126,7 @@ namespace ValleyCamcorder
             if(slap)grip=Window(t,.01f,.075f,.14f,.21f)+Window(t,.71f,.82f,.88f,.94f);
             if(Manual){boltReach=Mathf.Max(boltReach,grip);lift=Mathf.Max(lift,grip);}
             if(charge)pull=Mathf.Max(pull,rack);
-            if(count==0&&!Manual&&t<.62f&&field is not (23 or 24))pull=Mathf.Max(pull,Ease(cycle,0,.25f));
+            if(count==0&&!Manual&&t<.62f&&field is not (21 or 23 or 24))pull=Mathf.Max(pull,Ease(cycle,0,.25f));
             if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
             slide.localPosition=Vector3.back*pull*(Manual?.095f:.059f);
             var pivot=new Vector3(0,.069f,.014f);
@@ -134,7 +134,12 @@ namespace ValleyCamcorder
             handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
             handleAnchor=Manual?new Vector3(.064f,.033f,-.011f):
                 new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==25?.176f:field==21?.21f:field is 20 or 22?-.048f:.09f);
-            trigger.localPosition=Vector3.back*(Press*.005f);
+            // Keep the crown of the curved Blender trigger pinned. The AUG shoe slides instead.
+            float squeeze=1-Ease(CycleTime-kick,Mathf.Min(.027f,CycleTime*.3f),Mathf.Min(.14f,CycleTime*.92f));
+            var crown=new Vector3(0,.028f,.026f);
+            trigger.localRotation=Quaternion.Euler(field==25?0:18*squeeze,0,0);
+            trigger.localPosition=field==25?Vector3.back*(squeeze*(Automatic?.005f:.0025f)):
+                crown-trigger.localRotation*crown;
             bool single=field==19;
             handLoad=Window(t,slap?.155f:.015f,slap?.26f:.155f,.65f,.75f);
             supportReach=Manual?0:grip;
@@ -183,14 +188,20 @@ namespace ValleyCamcorder
                 bool thumb=i==4;
                 var d=thumb?new Vector3(-side*.045f,.025f,.007f):
                     support&&field!=25?new Vector3(-side*.043f,.012f,.027f-.014f*i):
-                    new Vector3(-side*.022f,.024f-.014f*i,i==0&& !support?.063f:.033f);
+                    new Vector3(-side*.022f,.024f-.014f*i,.033f);
                 var pad=grip+root.rotation*d;
-                if(support)pad=Vector3.Lerp(pad,grip+mag.rotation*new Vector3(thumb?.005f:.029f,thumb?.019f:.021f-.014f*i,thumb?-.025f:.029f),handLoad);
-                if(field==21&&support&&lastPhase>.7f){
-                    pads[i]=grip+root.rotation*new Vector3(.024f,-.008f,.046f-.014f*i);
-                    continue;
+                if(!support&&i==0){
+                    var fingertip=trigger.TransformPoint(side*.002f,.014f,field==25?.042f:.029f);
+                    var indexed=root.TransformPoint(side*.021f,.031f,.032f);
+                    pad=Vector3.Lerp(fingertip,indexed,Window(lastPhase,0,.09f,.89f,1));
                 }
+                if(support)pad=Vector3.Lerp(pad,grip+mag.rotation*new Vector3(thumb?.005f:.029f,thumb?.019f:.021f-.014f*i,thumb?-.025f:.029f),handLoad);
                 pads[i]=Vector3.Lerp(pad,handlePoint+root.rotation*new Vector3(side*(thumb?-.007f:.006f),.012f-i*.006f,thumb?-.009f:.009f),support?supportReach:boltReach);
+                if(field==21&&support){
+                    float spread=Window(lastPhase,.68f+.009f*i,.79f,.86f,.98f);
+                    var open=grip+root.rotation*new Vector3(.024f,-.008f,.046f-.014f*i);
+                    pads[i]=Vector3.Lerp(pads[i],open,spread);
+                }
             }
             return pads;
         }

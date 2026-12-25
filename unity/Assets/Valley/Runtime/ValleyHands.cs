@@ -53,6 +53,28 @@ namespace ValleyCamcorder
             internal ValleyNajinViewArm najinArm;
             internal bool ContactActive {get;private set;}
             internal bool GripLocked {get;private set;}
+            Vector3 savedGrip;
+            float digitScale=1;
+            internal void RestoreGrip(){gripPoint=savedGrip;digitScale=1;}
+            readonly Vector3[] fittedPads=new Vector3[5];
+            internal Vector3 DisplayPad(int i)=>fittedPads[i];
+            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads){
+                savedGrip=gripPoint;
+                var centre=anchor+(PalmContact-anchor)*factor;
+                float size=Mathf.Max(.60f,factor);
+                digitScale=size;
+                frame.localScale*=size;
+                frame.position+=centre-PalmContact;
+                if(pads!=null){
+                    for(int i=0;i<5;i++)fittedPads[i]=anchor+(pads[i]-anchor)*factor;
+                    if(size>factor&&GripLocked){
+                        Contacts(fittedPads,false);
+                        SeparatePads();
+                        Settle(fittedPads);
+                    }
+                }
+                gripPoint=anchor+(gripPoint-anchor)*factor;
+            }
             internal Vector3 PalmError=>GripLocked&&ContactActive?gripPoint-frame.TransformPoint(contactOffset):Vector3.zero;
             Vector3 gripPoint;
             public float side;
@@ -92,6 +114,27 @@ namespace ValleyCamcorder
             readonly float[] fingerDrive=new float[5];
             internal Vector3 PalmContact => frame.TransformPoint(contactOffset);
             internal bool fixedShoulder;
+            Vector3 palmRoll;
+
+            // Offsets in the calibrated palm frame. Unwind before the hand
+            // leaves for a feed gate, magazine or bolt, without moving the pad.
+            internal void ShapeGrip(int slot,bool support,float dt){
+                Vector3 goal=support?slot switch{
+                    1=>new(0,0,12),10=>new(0,-12,0),11=>new(-12,12,24),
+                    12 or 28=>new(-12,24,24),13=>new(-24,12,24),
+                    14=>new(-12,-12,12),15=>new(0,12,12),
+                    25=>default,>=18 and <=29=>new(-12,24,12),
+                    31=>new(-12,0,12),32=>new(12,12,0),_=>default
+                }:slot switch{
+                    1 or 2 or 31=>new(-12,0,-12),3=>new(-12,-12,-12),
+                    8=>new(12,-12,12),11 or 13=>new(0,-12,0),
+                    12 or 28=>new(12,-12,0),14=>new(-12,-24,12),
+                    15=>new(-12,-24,-12),25=>new(12,0,0),
+                    >=18 and <=29=>new(0,0,12),30=>new(-24,12,-24),
+                    32=>new(-12,0,0),_=>default
+                };
+                palmRoll=Vector3.Lerp(palmRoll,goal,1-Mathf.Exp(-dt*(slot==0?40:25)));
+            }
             float ShoulderTravel => fixedShoulder?.048f: side<0 ? .14f : .092f;
 
             Vector3 Shoulder(Transform view) {
@@ -293,6 +336,8 @@ namespace ValleyCamcorder
                         frame.rotation=Quaternion.RotateTowards(Quaternion.identity,delta,excess*.8f)*frame.rotation;
                     }
                 }
+                if(held.HasValue&&lockWeight>0&&palmRoll.sqrMagnitude>.001f)
+                    frame.rotation*=Quaternion.Euler(palmRoll*lockWeight);
                 var palm=frame.TransformVector(held.HasValue ? contactOffset : palmOffset);
                 var reach=goal-palm-shoulder;
                 if(held.HasValue)
@@ -521,7 +566,7 @@ namespace ValleyCamcorder
                 float depth=0;
                 for(int i=0;i<5;i++)for(int j=i+1;j<5;j++)
                     if(digits[i]!=null&&digits[j]!=null)
-                        depth=Mathf.Max(depth,.011f-Vector3.Distance(digits[i].Pad,digits[j].Pad));
+                        depth=Mathf.Max(depth,.011f*digitScale-Vector3.Distance(digits[i].Pad,digits[j].Pad));
                 return depth;
             }
 
@@ -548,11 +593,39 @@ namespace ValleyCamcorder
                 return distance;
             }
 
+            internal void Settle(Vector3[] targets){
+                if(targets==null)return;
+                for(int i=1;i<5;i++){
+                    var d=digits[i];
+                    if(d==null||(d.Pad-targets[i]).sqrMagnitude<.000064f*digitScale*digitScale)continue;
+                    var a=d.bones[0].localRotation;
+                    var b=d.bones[1].localRotation;
+                    var c=d.bones[2].localRotation;
+                    float best=(d.Pad-targets[i]).sqrMagnitude;
+                    // If a knuckle folded past its neighbour, start from a
+                    // relaxed curl. Keep it only when the swept pad has room.
+                    if(best>.0004f*digitScale*digitScale){
+                        for(int j=0;j<3;j++)
+                            d.bones[j].localRotation=d.rest[j]*Quaternion.AngleAxis(ClosedAngles[i][j]*.45f,d.flex[j]);
+                    }
+                    d.ReachPad(targets[i],i==4,14);
+                    var x=d.bones[0].localRotation;
+                    var y=d.bones[1].localRotation;
+                    var z=d.bones[2].localRotation;
+                    for(int n=4;n>=0;n--){
+                        float t=n*.25f;
+                        d.bones[0].localRotation=Quaternion.Slerp(a,x,t);
+                        d.bones[1].localRotation=Quaternion.Slerp(b,y,t);
+                        d.bones[2].localRotation=Quaternion.Slerp(c,z,t);
+                        if((d.Pad-targets[i]).sqrMagnitude<best&&Crowding(i)<1e-8f)break;
+                    }
+                }
+            }
             internal float JointOverlap(){
                 float depth=0;
                 for(int i=1;i<5;i++)for(int j=0;j<i;j++)
                     if(digits[i]!=null&&digits[j]!=null)
-                        depth=Mathf.Max(depth,.011f-Mathf.Sqrt(Closest(digits[i],digits[j],out _,out _)));
+                        depth=Mathf.Max(depth,.011f*digitScale-Mathf.Sqrt(Closest(digits[i],digits[j],out _,out _)));
                 return depth;
             }
 
@@ -560,7 +633,7 @@ namespace ValleyCamcorder
                 float score=0;
                 for(int j=0;j<5;j++){
                     if(i==j||digits[j]==null)continue;
-                    float depth=Mathf.Max(0,.0112f-Mathf.Sqrt(Closest(digits[i],digits[j],out _,out _)));
+                    float depth=Mathf.Max(0,.0112f*digitScale-Mathf.Sqrt(Closest(digits[i],digits[j],out _,out _)));
                     score+=depth*depth;
                 }
                 return score;
@@ -617,20 +690,20 @@ namespace ValleyCamcorder
                             var neighbor=digits[j];
                             if(neighbor==null)continue;
                             var distance=Closest(d,neighbor,out int k,out int l);
-                            if(distance>=.011f*.011f)continue;
+                            if(distance>=.011f*.011f*digitScale*digitScale)continue;
                             var from=SampleDigit(d,k);
                             var other=SampleDigit(neighbor,l);
                             var delta=from-other;
                             var spread=(root.position-neighbor.bones[0].position).normalized;
                             var direction=delta.sqrMagnitude<1e-8f?spread:delta.normalized;
-                            var goal=other+direction*.0113f;
+                            var goal=other+direction*(.0113f*digitScale);
                             var turn=Quaternion.FromToRotation(from-root.position,goal-root.position);
                             var previous=root.localRotation;
                             var goalWorld=Quaternion.RotateTowards(Quaternion.identity,turn,5f)*root.rotation;
                             root.localRotation=Quaternion.RotateTowards(d.rest[0],
                                 Quaternion.Inverse(root.parent.rotation)*goalWorld,i==4?75:90);
                             if(Closest(d,neighbor,out _,out _)<=distance||
-                                (d.Pad-neighbor.Pad).sqrMagnitude<Mathf.Min(distance,.011f*.011f))
+                                (d.Pad-neighbor.Pad).sqrMagnitude<Mathf.Min(distance,.011f*.011f*digitScale*digitScale))
                                 root.localRotation=previous;
                             else changed=true;
                         }
@@ -648,7 +721,14 @@ namespace ValleyCamcorder
                 if(targets==null || weight<=0)return;
                 if(pinch)for(var finger=1;finger<=3;finger++)for(var joint=0;joint<3;joint++)
                     digits[finger].bones[joint].localRotation=digits[finger].rest[joint]*Quaternion.AngleAxis(ClosedAngles[finger][joint]*.64f,digits[finger].flex[joint]);
-                for(var i=0;i<5;i++)if(digits[i]!=null&&(!pinch||i==0||i==4))digits[i].ReachPad(Vector3.Lerp(digits[i].Pad,targets[i],weight),i==4,pinch ? 16 : 9);
+                for(var i=0;i<5;i++){
+                    var digit=digits[i];
+                    if(digit==null||pinch&&i!=0&&i!=4)continue;
+                    // Fingers arrive in sequence rather than closing as a rigid clamp.
+                    float delay=i==4?.135f:i==0?.085f:(3-i)*.024f;
+                    float amount=pinch?weight:Mathf.SmoothStep(0,1,Mathf.InverseLerp(delay,1,weight));
+                    digit.ReachPad(Vector3.Lerp(digit.Pad,targets[i],amount),i==4,pinch?16:12);
+                }
             }
 
             internal int FixtureContactCount { get; private set; }
@@ -842,6 +922,9 @@ namespace ValleyCamcorder
             bool useLeft=enabled && item.kind=="door";
             var mainChain=riding?CurrentLeft:useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=riding?CurrentRight:useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
+            int shape=handle&&!riding&&!tool.Busy&&!tool.LoadingCar?tool.Selected:0;
+            mainChain.ShapeGrip(shape,false,dt);
+            supportChain.ShapeGrip(shape,true,dt);
             mainChain.fixedShoulder=supportChain.fixedShoulder=handle&&tool.FlagSelected;
             if(riding&&handle&&tool.RifleServiceHand is ValleyHandContact feed){
                 // Leave the stock in the left hand. Only the right hand visits the feed gate.
@@ -977,7 +1060,11 @@ namespace ValleyCamcorder
                 Shader.SetGlobalVector("_PalmShadeRight",(Vector4)mainChain.PalmContact);
                 Shader.SetGlobalVector("_PalmShadeLeft",tool.SupportHand.HasValue?(Vector4)supportChain.PalmContact:new Vector4(0,0,0,1));
                 mainChain.SeparatePads();
-                if(tool.SupportHand.HasValue)supportChain.SeparatePads();
+                if(tool.SupportHand.HasValue){
+                    supportChain.SeparatePads();
+                    if(shape is >=11 and <=29&&tool.Draw>.99f)
+                        supportChain.Settle(tool.FingerTargets(true));
+                }
             }
         }
 

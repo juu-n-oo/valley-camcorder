@@ -89,6 +89,16 @@ namespace ValleyCamcorder
             wake.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        internal bool SeatAtExit(Vector3 origin,Quaternion turn){
+            if(age!=0||motion!=Motion.Flight)return false;
+            velocity=turn*velocity;
+            transform.SetPositionAndRotation(origin,turn*transform.rotation);
+            previous=at=origin;
+            wake.Clear();
+            wake.AddPosition(origin);
+            return true;
+        }
+
         internal void Obstructed(RaycastHit hit)
         {
             Resolve(hit);

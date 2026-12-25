@@ -169,11 +169,28 @@ namespace ValleyCamcorder
             StartCoroutine(Follow());
             System.Collections.IEnumerator Follow(){
                 var flag=rocket.GetComponent<Projectile_RocketFlagCase>();
+                var start=flag?flag.NosePoint:at;
+                var full=tongue.localScale;
+                bool venting=!flag;
+                if(flag){
+                    fire.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                    plume.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
                 for(float t=0;rocket&&t<duration&&(!flag||!flag.Attached);t+=Time.deltaTime){
                     var p=rocket.position-rocket.forward*tail;
                     if(player.world.Map.RiverAbove(p))break;
                     var q=Quaternion.LookRotation(-rocket.forward);
                     plume.transform.SetPositionAndRotation(p,q);
+                    if(flag){
+                        // Limit the bright core to the trail already outside the tube.
+                        float clear=Vector3.Dot(p-start,rocket.forward);
+                        float open=Mathf.Clamp01(clear/1.38f);
+                        tongue.localScale=new Vector3(full.x*Mathf.Sqrt(open),full.y*Mathf.Sqrt(open),full.z*open);
+                        glow.intensity=4*open;
+                        if(!venting&&clear>1.16f){
+                            venting=true;fire.Play();plume.Play();
+                        }
+                    }
                     yield return null;
                 }
                 if(tongue)Destroy(tongue.gameObject);if(fire)Destroy(fire.gameObject);plume.Stop(true,ParticleSystemStopBehavior.StopEmitting);

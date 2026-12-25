@@ -15,18 +15,44 @@ namespace ValleyCamcorder
         bool stuck;
         readonly RaycastHit[] contacts=new RaycastHit[24];
         internal bool Attached=>stuck;
+        float noseLength=.575f; // Fallback for the meshless smoke review.
+        internal Vector3 NosePoint=>transform.TransformPoint(0,0,noseLength);
+        internal void PlaceNose(Vector3 origin){
+            var nose=transform.Find("Nose");
+            var mesh=nose.GetComponent<MeshFilter>().sharedMesh;
+            var bounds=mesh.bounds;
+            var axis=Quaternion.Inverse(nose.localRotation)*Vector3.forward;
+            noseLength=nose.localPosition.z+Vector3.Dot(axis,bounds.center)
+                +Vector3.Dot(new Vector3(Mathf.Abs(axis.x),Mathf.Abs(axis.y),Mathf.Abs(axis.z)),bounds.extents);
+            transform.position+=origin-NosePoint;
+        }
+        internal void SeatAtExit(Vector3 origin,Quaternion turn,Vector3 scale){
+            if(age>0||stuck)return;
+            transform.localScale=scale;
+            transform.rotation=turn*transform.rotation;
+            velocity=turn*velocity;
+            transform.position+=origin-NosePoint;
+            BeginExhaust();
+        }
 
         internal void Launch(ValleyPlayer player,Vector3 initial,float thrust,float delay,
             float blastRadius,float healthDamage,float impulse)
         {
             owner=player;velocity=initial;boost=thrust;remaining=delay;
             radius=blastRadius;damage=healthDamage;knockback=impulse;
-            player.Facilities.Exhaust(transform,.36f,boost);
+            if(!playerRound||!player.FitThirdPersonShot)BeginExhaust();
+        }
+        bool lit;
+        void BeginExhaust(){
+            if(lit)return;
+            lit=true;
+            owner.Facilities.Exhaust(transform,.36f*transform.lossyScale.z,boost);
         }
 
         void FixedUpdate()
         {
             if(!owner){Destroy(gameObject);return;}
+            if(!lit)BeginExhaust();
             var dt=Time.fixedDeltaTime;
             if(stuck)
             {
@@ -48,7 +74,7 @@ namespace ValleyCamcorder
         bool passed;
         void Advance(float dt,bool powered){
             var step=ValleyFlight.Step(ref velocity,dt,.0031f,ValleyFlight.Wind,thrust:powered?5:0);
-            var tip=transform.forward*(.575f*transform.lossyScale.z);
+            var tip=NosePoint-transform.position;
             var count=Physics.SphereCastNonAlloc(transform.position+tip,.026f,step.normalized,contacts,step.magnitude,
                 owner.interactionMask,QueryTriggerInteraction.Ignore);
             RaycastHit hit=default;
