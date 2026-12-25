@@ -187,7 +187,7 @@ namespace ValleyCamcorder
             for(int i=0;i<5;i++){
                 bool thumb=i==4;
                 var d=thumb?new Vector3(-side*.045f,.025f,.007f):
-                    support&&field!=25?new Vector3(-side*.043f,.012f,.027f-.014f*i):
+                    support&&field!=25?new Vector3(-side*(.038f-.004f*i),.010f,.024f-.014f*i):
                     new Vector3(-side*.022f,.024f-.014f*i,.033f);
                 var pad=grip+root.rotation*d;
                 if(!support&&i==0){

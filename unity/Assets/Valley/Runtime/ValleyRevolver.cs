@@ -59,7 +59,7 @@ namespace ValleyCamcorder
                 gun.hammer.localRotation=Quaternion.Euler(-29*recoil,0,0);
                 var hinge=new Vector3(0,.055f,0);
                 gun.hammer.localPosition=hinge-gun.hammer.localRotation*hinge;
-                gun.trigger.localPosition=Vector3.back*(.006f*gun.Press);
+                Pivot(gun.trigger,new Vector3(0,.027f,.035f),21*gun.Press);
                 var offset=new Vector3(-.126f,-.101f,-.09f)*(1-Ease(t,.41f,.55f)+remove)
                     +Vector3.back*(.074f*(1-seat+remove));
                 loader.gameObject.SetActive(t>.41f&&t<.81f);

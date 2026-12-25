@@ -324,6 +324,12 @@ namespace ValleyCamcorder
       var radius=Mathf.Lerp(.018f,.038f,Mathf.InverseLerp(-.061f,-.026f,along));
       var inside=centre+Vector3.ClampMagnitude(skin-centre,radius);
       fitted[v]=Vector3.Lerp(inside,skin,Mathf.InverseLerp(.098f,.125f,along));
+      // Hide the pointed seam allowance inside the deltoid while leaving
+      // the distal upper arm, elbow and hand weights unchanged.
+      if(id==2||id==3){
+       float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.009f,.042f,along));
+       skin=Vector3.Lerp(baseAt+Vector3.ClampMagnitude(skin-baseAt,.022f),skin,blend);
+      }
       delta[v]=skin-fitted[v];
      }
      mesh.vertices=fitted;
@@ -498,6 +504,7 @@ namespace ValleyCamcorder
   Renderer[] headwear;
   readonly List<(SkinnedMeshRenderer surface,int trail,int lateral)> hems=new();
   readonly List<Transform> innerBody=new();
+  readonly Transform[] deltoid=new Transform[2];
   Transform pendant,bracelet,cap;
   Vector2 fabric,fabricSpeed;
   void FitLayers(){
@@ -514,6 +521,17 @@ namespace ValleyCamcorder
     if(model==12)part.localScale=Vector3.Scale(part.localScale,new Vector3(.57f,1,.67f));
     if(model==13)part.localScale=Vector3.Scale(part.localScale,new Vector3(.84f,1,.84f));
     innerBody.Add(part);
+   }
+   // The shoulder bridge shares the upper arm's skin colour and follows
+   // the clavicle without exposing the open proximal ring on raised arms.
+   var shoulderMesh=Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Deltoid"),m=>m!=null);
+   if(shoulderMesh)for(int i=0;i<2;i++){
+    var node=new GameObject("Sleeveless deltoid");
+    node.layer=root.gameObject.layer;
+    var tr=deltoid[i]=node.transform;
+    tr.SetParent(root,false);
+    node.AddComponent<MeshFilter>().sharedMesh=shoulderMesh;
+    node.AddComponent<MeshRenderer>().sharedMaterial=parts["body"].GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMaterial;
    }
    Lining(15,12,new Vector3(0,.021f,0),0);
    Lining(3,13,default,-11);Lining(5,13,default,11);
@@ -925,7 +943,7 @@ namespace ValleyCamcorder
    }
    var rig=displayParts[0];
    l.FitDisplay(anchor,factor,gear.SupportHand.HasValue?gear.FingerTargets(true):null,
-    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25);
+    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25,gear.Selected==15);
    r.FitDisplay(anchor,factor,gear.FingerTargets(false));
    rig.position=anchor+(rig.position-anchor)*factor;
    rig.localScale*=factor;
@@ -1471,6 +1489,23 @@ namespace ValleyCamcorder
    }
    bool plain=full&&FieldUniform.Role==FieldRole.Najin;
    Drape(dt,plain);
+   for(int i=0;i<2;i++){
+    var deltoidPart=deltoid[i];if(!deltoidPart)continue;
+    bool show=full&&plain&&IndexFit.Clothes[1]!=0;
+    if(deltoidPart.gameObject.activeSelf!=show)deltoidPart.gameObject.SetActive(show);
+    if(!show)continue;
+    int u=i==0?3:5;
+    var joint=bones[u].localPosition;
+    var baseJoint=hip+torso*(Rest(u)-Rest(0));
+    var inner=baseJoint+torso*new Vector3(i==0?.020f:-.020f,.002f,0);
+    var outer=joint+bones[u].localRotation*(Rest(u+1)-Rest(u)).normalized*.017f;
+    var span=outer-inner;
+    var direction=span.sqrMagnitude>.000001f?span.normalized:torso*Vector3.down;
+    deltoidPart.localRotation=Quaternion.FromToRotation(Vector3.up,direction);
+    float stretch=(.033f+.5f*span.magnitude)/.044f;
+    deltoidPart.localScale=new Vector3(1,stretch,1);
+    deltoidPart.localPosition=(inner+outer)*.5f+direction*(.005f*stretch);
+   }
    parts["head"].gameObject.SetActive(plain);parts["ponytail"].gameObject.SetActive(plain);
    if(player.Car&&!player.ScoutArmed||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
   }
@@ -1530,8 +1565,13 @@ namespace ValleyCamcorder
     if(ReviewLetters){
      var weapon=player.Equipment.WeaponRoot;
      var id=player.Equipment.Selected;
-     center=weapon.TransformPoint(0,.055f,id==11?-.076f:id==20?.108f:.044f);
-     offset=-weapon.right*(id==20?.076f:.135f)+weapon.up*(id is 20 or 11?.052f:0);
+     float axial=id switch{6=>.086f,8=>.15f,10=>-.046f,11=>-.076f,14=>.098f,15=>.156f,20=>.108f,23 or 24=>-.03f,25=>-.175f,_=>.056f};
+     float elevation=id switch{8 or 15=>.068f,25=>.033f,23 or 24=>.045f,_=>.056f};
+     center=weapon.TransformPoint(0,elevation,axial);
+     var mark=weapon.Find("Lettering")??weapon.Find("Action/Lettering");
+     if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
+     float zoom=id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
+     offset=weapon.right*(id is 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.065f:id>=12?.043f:id==11?.036f:0);
     }
     view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }

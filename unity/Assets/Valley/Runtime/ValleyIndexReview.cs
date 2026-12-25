@@ -3137,11 +3137,16 @@ namespace ValleyCamcorder
             bool shortRun=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fit-only")>=0;
             bool exits=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--exit-review")>=0;
             bool custom=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--custom-grips")>=0;
-            if(custom){
+            bool allWeapons=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wardrobe-grid")>=0;
+            bool smgOnly=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--smg-grid")>=0;
+            if(custom||allWeapons){
                 // Exhaust the six geometry switches independently of tint, on each role.
                 int[] slots={14,18,25,5,1,15,9,28,3,11,21,12};
                 int[] groups={1,3,4,5,6,9};
-                for(int role=0;role<3;role++)for(int mask=0;mask<64;mask++){
+                for(int weapon=allWeapons?1:0;weapon<=(allWeapons?ValleyEagle.LastField:0);weapon++){
+                 if(smgOnly&&weapon!=3)continue;
+                 if(weapon==4||weapon!=0&&ValleyResupply.IsFieldItem(weapon))continue;
+                 for(int role=0;role<3;role++)for(int mask=0;mask<64;mask++){
                     FieldUniform.ReviewDress(role*3+(mask%3),player);
                     var clothes=IndexFit.Clothes;
                     for(int j=0;j<10;j++)clothes[j]=(mask+j+role)%7;
@@ -3152,19 +3157,24 @@ namespace ValleyCamcorder
                     player.Warp(at,heading);
                     orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
                     rig.ReviewOverhead=(mask&1)!=0;
-                    int slot=slots[mask*slots.Length/64];
+                    int slot=allWeapons?weapon:slots[mask*slots.Length/64];
                     for(int frame=0;frame<60;frame++){
                         player.CombatBoundary.Reset();player.ReviewEndurance();
                         player.rideControls=new ValleyPlayer.Controls{slot=tool.Selected!=slot&&frame==0?slot:0};
                         yield return null;
-                        if(frame>=3&&tool.Selected==slot&&tool.Draw>.99f&&!tool.Busy)break;
+                        if(frame>=(allWeapons?1:3)&&tool.Selected==slot&&tool.Draw>.99f&&!tool.Busy)break;
                     }
                     yield return new WaitForEndOfFrame();
                     string tag=$"Fit-{role}-{mask:D2}-{slot:D2}";
-                    SaveIndexFrame(folder,tag,null);
+                    if(allWeapons){
+                        var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                        File.WriteAllBytes(Path.Combine(folder,tag+".jpg"),shot.EncodeToJPG(94));
+                        Destroy(shot);
+                    }else SaveIndexFrame(folder,tag,null);
                     bool held=tool.Selected==slot&&tool.Draw>.98f&&rig.WristGap<.005f&&rig.PalmGap<.003f;
                     if(!held)failed++;
                     Debug.Log($"CUSTOM {tag} outfit={string.Join(",",clothes)} pass={held} stock={rig.StockGap:F5} wrist={rig.WristGap:F5} palm={rig.PalmGap:F5}");
+                 }
                 }
                 rig.ReviewGrip=rig.ReviewSlide=rig.ReviewOverhead=orbit.ThirdPerson=false;
                 tool.ResetAmmunition();
@@ -3179,6 +3189,7 @@ namespace ValleyCamcorder
                 player.Warp(at,heading);
                 tool.ResetAmmunition();
                 for(int id=1;id<=ValleyEagle.LastField;id++){
+                    if(smgOnly&&id!=3)continue;
                     if(id==4||ValleyResupply.IsFieldItem(id))continue;
                     orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
                     rig.ReviewOverhead=p%2==1;
@@ -3195,7 +3206,7 @@ namespace ValleyCamcorder
                     count++;
                     string key=$"Grip-{p:D2}-{id:D2}";
                     SaveIndexFrame(folder,key+"-side",null);
-                    if(p==0&&id is 7 or 9 or 11 or 20){
+                    if(p==0&&id>=6&&id<=29){
                         rig.ReviewLetters=true;
                         yield return null;
                         yield return new WaitForEndOfFrame();
@@ -3256,7 +3267,7 @@ namespace ValleyCamcorder
                     }
                     yield return new WaitForEndOfFrame();
                     SaveIndexFrame(folder,key+"-aim",null);
-                    if(p==0&&id>=18&&id<=29&&id!=28&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--action-parts")>=0){
+                    if(p==0&&id>=6&&id<=29&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--action-parts")>=0){
                         int prior=tool.Shots,phase=0;
                         float[] marks={.08f,.28f,.46f,.64f,.78f,.84f,.92f,.98f};
                         for(int frame=0;frame<146;frame++){

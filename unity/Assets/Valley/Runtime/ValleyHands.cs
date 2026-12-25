@@ -58,7 +58,7 @@ namespace ValleyCamcorder
             internal void RestoreGrip(){gripPoint=savedGrip;digitScale=1;}
             readonly Vector3[] fittedPads=new Vector3[5];
             internal Vector3 DisplayPad(int i)=>fittedPads[i];
-            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads,bool foreEnd=false){
+            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads,bool foreEnd=false,bool fixedRow=false){
                 savedGrip=gripPoint;
                 var centre=anchor+(PalmContact-anchor)*factor;
                 float size=Mathf.Max(.60f,factor);
@@ -77,8 +77,12 @@ namespace ValleyCamcorder
                             // Order the contacts in the reflected hand's own direction.
                             var row=digits[0].bones[0].position-digits[3].bones[0].position;
                             float sign=Vector3.Dot(row,dir)<0?-1:1;
-                            float pitch=Mathf.Max(width/3,.019f*size);
-                            for(int j=0;j<4;j++)fittedPads[j]+=dir*((1.5f-j)*(sign*pitch-width/3));
+                            float pitch=Mathf.Max(width/3,(fixedRow?.019f:.0188f)*size);
+                            // Slide the whole row along the fore-end to meet the little
+                            // finger's shorter reach without compressing the knuckles.
+                            var little=fittedPads[3]-dir*(1.5f*(sign*pitch-width/3));
+                            float drift=fixedRow?0:Mathf.Clamp(Vector3.Dot(digits[3].bones[0].position-little,dir),-.005f,.005f);
+                            for(int j=0;j<4;j++)fittedPads[j]+=dir*((1.5f-j)*(sign*pitch-width/3)+drift);
                         }
                     }
                     if(size>factor&&GripLocked){

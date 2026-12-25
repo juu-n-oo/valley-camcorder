@@ -97,7 +97,9 @@ namespace ValleyCamcorder
                 if(hullAge>=.52f)spent.gameObject.SetActive(false);
             }
             slide.localPosition=Vector3.back*(.071f*travel);
-            trigger.localPosition=Vector3.back*(.006f*Press);
+            var triggerPin=M1897?new Vector3(0,.017f,.016f):M1887?
+                new Vector3(0,.012f,.019f):new Vector3(0,.026f,.031f);
+            Pivot(trigger,triggerPin,(M1887?16:21)*Press);
             if(pump)pump.localPosition=Vector3.back*((M1897?.078f:.008f)*travel);
             kick=Mathf.Max(0,kick-dt*DragAt(age/CycleTime));
             // M1897 transfers the support hand from the pump to the loading gate.
@@ -219,7 +221,7 @@ namespace ValleyCamcorder
                 for(int i=0;i<4;i++){
                     pads[i]=support?Vector3.Lerp(pump.TransformPoint(-side*.02f,.043f,.305f-.017f*i),
                         mag.TransformPoint(.008f,-.011f,-.012f-.009f*i),reach):
-                        root.TransformPoint(.003f,i==0?.005f:.012f-.005f*i,i==0?.019f-.006f*Press:-.005f-.016f*i);
+                        i==0?trigger.TransformPoint(.003f,.005f,.019f):root.TransformPoint(.003f,.012f-.005f*i,-.005f-.016f*i);
                 }
                 pads[4]=support?Vector3.Lerp(pump.TransformPoint(side*.021f,.061f,.26f),
                     mag.TransformPoint(-.009f,0,-.033f),reach):root.TransformPoint(-side*.019f,.038f,-.032f);
@@ -228,10 +230,12 @@ namespace ValleyCamcorder
             for(int i=0;i<4;i++){
                 if(M1887){
                     pads[i]=support?root.TransformPoint(-side*.02f,.048f,.277f-i*.017f):
-                        Vector3.Lerp(lever.TransformPoint(.002f,i==0?-.005f:-.022f-i*.006f,i==0?.018f:-.014f-.016f*i),
+                        Vector3.Lerp(i==0?Vector3.Lerp(trigger.TransformPoint(.002f,-.005f,.018f),
+                                lever.TransformPoint(.002f,-.005f,.018f),Ease(LeverOpen,0,.23f)):
+                                lever.TransformPoint(.002f,-.022f-i*.006f,-.014f-.016f*i),
                             mag.TransformPoint(-.009f,0,.009f-i*.012f),reach);
                 }else if(support)pads[i]=pump.TransformPoint(-side*.026f,.028f,.316f-.017f*i);
-                else pads[i]=Vector3.Lerp(root.TransformPoint(.004f,.014f-.017f*i,i==0?.04f:.019f-.005f*i),
+                else pads[i]=Vector3.Lerp(i==0?trigger.TransformPoint(.004f,.014f,.04f):root.TransformPoint(.004f,.014f-.017f*i,.019f-.005f*i),
                     mag.TransformPoint(-.007f,-.009f,-.002f-.011f*i),reach);
             }
             if(M1887){
@@ -239,7 +243,7 @@ namespace ValleyCamcorder
                     Vector3.Lerp(lever.TransformPoint(-side*.018f,.003f,-.048f),mag.TransformPoint(.008f,0,-.023f),reach);
                 return pads;
             }
-            pads[4]=support?pump.TransformPoint(side*.029f,.056f,.279f):
+            pads[4]=support?pump.TransformPoint(side*.029f,.046f,.295f):
                 Vector3.Lerp(root.TransformPoint(-side*.02f,.01f,-.01f),mag.TransformPoint(.009f,0,-.031f),reach);
             return pads;
         }

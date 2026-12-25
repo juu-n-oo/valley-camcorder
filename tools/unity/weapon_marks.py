@@ -9,6 +9,8 @@ out=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/FieldArms
 groups={}
 def line(key,text,x,y,z,width,height):
     curve=bpy.data.curves.new(key,'FONT')
+    if not text.isascii():
+        curve.font=bpy.data.fonts.load("C:/Windows/Fonts/arial.ttf",check_existing=True)
     curve.body=text
     curve.resolution_u=4
     curve.extrude=.014
@@ -38,6 +40,40 @@ line('UZI','9mm',-21.09,52,-84,12,3.1)
 line('UZI','IMI-ISRAEL',-21.09,38,-84,29,3.5)
 for i,(label,width) in enumerate([('COLT',14),('M16A1',19),('CAL. 5.56 MM.',34)]):
     line('M16',label,-22.09,51-6*i,108,width,3.6)
+# Compact labels for the reference variants listed in the validation log.
+# Side measurements are specific to these Blender shells, not the original items.
+line('Eagle','DESERT EAGLE',-18.22,52,86,55,4.3)
+line('Revolver','.357 MAGNUM',-12.94,69,151,48,3.2)
+line('MAC','INGRAM   M10',-21.65,67,-46,47,4.2)
+line('MAC','POWDER SPRINGS, GA.',-21.65,59,-46,48,3.1)
+line('SPAS','FRANCHI   SPAS-12',-20.64,53,62,74,5)
+line('W87','WRA',-20.14,47,51,22,7)
+from math import sin,cos,tau
+verts=[(.02014,-.051+cos(tau*i/64)*rx,.047+sin(tau*i/64)*ry) for i in range(64) for rx,ry in ((.017,.009),(.0164,.0084))]
+rim=bpy.data.meshes.new('Border')
+rim.from_pydata(verts,[],[(i,i+1,(i+3)%128,(i+2)%128) for i in range(0,128,2)])
+badge=bpy.data.objects.new('Border',rim)
+bpy.context.collection.objects.link(badge)
+groups['W87'].append(badge)
+line('W97','WINCHESTER',-19.14,58,98,47,4.5)
+line('W97','MODEL 1897',-19.14,51,98,35,3.4)
+line('Drill','J.P. SAUER & SOHN, SUHL',-27.64,67,156,95,3.3)
+line('FAL','F.A.L.',-22.15,59,65,27,5)
+line('Kar98','Mod.98',-22.15,60,58,28,5)
+line('MP5','HK MP5',-22.15,60,54,31,4.6)
+line('ACR','BUSHMASTER',-22.15,62,62,50,4.2)
+line('ACR','ACR',-22.15,54,62,16,4.5)
+for key in ('AK74U','AKM'):
+    line(key,'АВ',22.15,52,11,9,4)
+    line(key,'ОД',22.15,42,11,9,4)
+line('AUG','STEYR-MANNLICHER GES.M.B.H. AUSTRIA',30.15,42,-162,104,4)
+line('AWM','ACCURACY INTERNATIONAL ENGLAND',-22.15,57,66,97,3.8)
+line('Barrett','BARRETT',-22.15,62,64,40,4.7)
+line('Barrett','M82A1   .50 BMG',-22.15,54,64,53,3.7)
+line('M4','M4',22.15,56,-28,12,5)
+line('M4','BENELLI',22.15,65,-13,37,4.3)
+line('CheyTac','CHEYTAC',-22.15,61,62,43,5.4)
+line('CheyTac','M200',-22.15,53,62,22,3.8)
 for name,parts in groups.items():
     for ob in parts:ob.select_set(True)
     bpy.context.view_layer.objects.active=parts[0]

@@ -1212,9 +1212,9 @@ namespace ValleyCamcorder
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
                 float across=-side*Mathf.Lerp(.012f,.031f,i/3f);
                 if(support&&selected==Smg){
-                    // The fingers wrap the same flat face. Let the shorter ulnar
-                    // fingers land nearer the palm instead of stretching to the edge.
-                    across=-side*(i==0?.012f:i==1?.010f:i==2?.002f:-.010f);
+                    // Keep the ring finger on the broad part of the grip and
+                    // taper the little finger back toward the palm.
+                    across=-side*(i==0?.012f:i==1?.010f:i==2?.012f:.004f);
                 }
                 if(support&&selected==Rifle&&RifleRearGripWeight<.5f){
                     across+=i==3?.018f:.005f;

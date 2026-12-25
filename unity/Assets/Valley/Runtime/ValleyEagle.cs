@@ -183,11 +183,12 @@ namespace ValleyCamcorder
                 if(key=="Spring")spring=t;
                 if(key=="Follower")follower=t;
             }
-            string label=Glock?"G18":M9?"M9":Uzi?"UZI":field==20?"M16":null;
+            string label=field!=0?Spec.asset:Glock?"G18":M9?"M9":Uzi?"UZI":Mac?"MAC":
+                Revolver?"Revolver":M30?"Drill":M1887?"W87":M1897?"W97":Spas?"SPAS":"Eagle";
             if(label!=null){
                 var marks=Resources.Load<GameObject>("FieldArms/Inscription");
                 if(marks)foreach(var part in marks.GetComponentsInChildren<MeshFilter>())
-                    if(part.name==label)Node(Glock||M9?slide:root,"Lettering",part.sharedMesh,"Etched");
+                    if(part.name==label)Node(Glock||M9||M30||label=="Eagle"?slide:root,"Lettering",part.sharedMesh,"Etched");
             }
             if(Long&&field!=19)BuildFieldMagazine();
             if(Revolver)cylinder=new Cylinder(this);
@@ -524,6 +525,7 @@ namespace ValleyCamcorder
                 float sign=(riding?-1:1)*(support?-1:1);
                 for(int i=0;i<4;i++)pads[i]=root.TransformPoint(sign*.004f,.014f-.016f*i,
                     i==0&&!support?.041f:(support?.017f:.009f)-i*.0045f);
+                if(!support)pads[0]=trigger.TransformPoint(sign*.004f,.014f,.041f);
                 pads[4]=root.TransformPoint(-sign*.021f,.015f,-.005f);
                 return pads;
             }

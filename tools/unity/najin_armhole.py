@@ -42,8 +42,12 @@ for part in (1, 7):
         # Taper the shirt edge towards the collar, retaining the underarm seam.
         # Allow extra room for the skin beneath the seam during clavicle travel.
         w = smooth(.965,1.079,y)*(1-smooth(1.244,1.284,y))
-        limit = .047 if part == 1 else .067
-        edge = limit + max(0,abs(x)-limit)*.08
+        if part == 7:
+            # Carry the cut all the way up to the neck. The old taper left
+            # a strip of the sleeve cap crossing the raised deltoid.
+            w = smooth(1.064,1.172,y)
+        limit = .047 if part == 1 else .048 + .025*(1-smooth(1.12,1.233,y))
+        edge = limit + max(0,abs(x)-limit)*.12
         p = fit.data[i].co
         p.x = x - (1 if x>0 else -1)*w*max(0,abs(x)-edge)
         if part == 1:
@@ -54,3 +58,27 @@ for part in (1, 7):
     bpy.data.meshes.remove(mesh)
 (res/"Armhole.bytes").write_bytes(out)
 print(len(out))
+
+# Smooth shoulder volume between the clavicle and upper arm. Kept in a
+# separate mesh so sleeve-on and first-person rigs can retain their fit.
+import sys
+sys.path.insert(0, str(Path(__file__).parent))
+from heritage_mesh import face, begin, finish, bundle
+from math import tau, sin, cos, pi
+begin(1)
+last = []
+for j in range(33):
+    a = (j/32-.5)*pi
+    h = sin(a)
+    r = max(.001,cos(a))*(1-.08*h)
+    ring = [(.038*r*cos(i*tau/56),.039*r*sin(i*tau/56)-.003*h,.044*h-.005) for i in range(56)]
+    if last:
+        for i in range(56):
+            face([last[i-1],last[i],ring[i],ring[i-1]],(171,140,119))
+    if j in (0,32):
+        for i in range(56):
+            cap=[ring[i-1],ring[i],(0,-.003*h,.044*h-.005)]
+            face(cap if j else cap[::-1],(171,140,119))
+    last=ring
+finish(0,'Deltoid',1,True)
+(res/'Deltoid.valleymesh').write_bytes(gzip.compress(bundle,mtime=0))

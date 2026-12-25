@@ -15,7 +15,9 @@ namespace ValleyCamcorder
         internal int RifleReserve=>pocketRifle;
         internal float BreakAngle {get;private set;}
         Transform[] seats,empties;
-        Transform latch,leaf,modeKey,cartridge,carrier;
+        Transform latch,leaf,modeKey,cartridge,carrier,rearShoe;
+        bool rearStroke;
+        float rearIndex;
         float modeLift,loadTime,unlatchReach;
         readonly static Vector3 hinge=new Vector3(0,.024f,.137f);
         static Vector3 Channel(int i,float z)=>new Vector3(i==2?0:i==0?-.014f:.014f,i==2?.043f:.067f,z);
@@ -31,7 +33,7 @@ namespace ValleyCamcorder
 
         void BuildDrill(){
             foreach(var cue in new[]{"Single","Select","Eject"})clips[cue]=Resources.Load<AudioClip>("M30/"+cue);
-            latch=root.Find("Latch");modeKey=root.Find("Switch");leaf=slide.Find("Leaf");
+            rearShoe=root.Find("RearShoe");latch=root.Find("Latch");modeKey=root.Find("Switch");leaf=slide.Find("Leaf");
             cartridge=Node(root,"Rifle shell");
             root.Find("Case").SetParent(cartridge,false);
             root.Find("Cap").SetParent(cartridge,false);
@@ -58,7 +60,7 @@ namespace ValleyCamcorder
             Cue("Select");
         }
         void DrillShot(Vector3 direction,ValleyCharacterDemo shooter){
-            int i=NextBore;
+            int i=NextBore;rearStroke=i==1;
             muzzleMist.transform.localPosition=Channel(i,.766f);
             gas.transform.localPosition=Channel(i,.075f)+Vector3.up*.012f;
             if(i==2){PelletsFired++;muzzleMist.Emit(14);}
@@ -99,7 +101,11 @@ namespace ValleyCamcorder
             latch.localPosition=pin-latch.localRotation*pin;
             BreakAngle=54*Ease(t,.075f,.225f)*(1-Ease(t,.835f,.97f));
             Pivot(slide,hinge,BreakAngle);
-            trigger.localPosition=Vector3.back*(.005f*Press);
+            // Follow the last shot through release before reaching for the next shoe.
+            bool rear=Press>.01f?rearStroke:NextBore==1&&(Live&2)!=0;
+            rearIndex=Mathf.MoveTowards(rearIndex,rear?1:0,dt*9);
+            Pivot(trigger,new Vector3(0,.018f,.034f),rearStroke?0:18*Press);
+            Pivot(rearShoe,new Vector3(0,.018f,.008f),rearStroke?18*Press:0);
             kick=Mathf.Max(0,kick-dt);
             if(lastPhase==0&&t>0)Cue("Latch");
             if(lastPhase<.23f&&t>=.23f&&fired!=0){
@@ -156,9 +162,10 @@ namespace ValleyCamcorder
             for(int i=0;i<4;i++){
                 pads[i]=support?Vector3.Lerp(slide.TransformPoint(-side*.023f,.045f,.27f-.017f*i),
                     carrier.TransformPoint(.008f,-.007f,(carrier==mag?.008f:.038f)-i*.013f),reach):
-                    root.TransformPoint(.004f,i==0?.003f:.009f-.007f*i,i==0?.031f-.005f*Press:-.012f-.016f*i);
+                    i==0?Vector3.Lerp(trigger.TransformPoint(.004f,.003f,.034f),rearShoe.TransformPoint(.004f,.003f,.008f),
+                        Mathf.SmoothStep(0,1,rearIndex)):root.TransformPoint(.004f,.009f-.007f*i,-.012f-.016f*i);
             }
-            pads[4]=support?Vector3.Lerp(slide.TransformPoint(side*.024f,.06f,.234f),
+            pads[4]=support?Vector3.Lerp(slide.TransformPoint(side*.024f,.051f,.245f),
                 carrier.TransformPoint(-.007f,.003f,carrier==mag?-.033f:0),reach):root.TransformPoint(-side*.018f,.04f,-.024f);
             if(support&&unlatchReach>0){
                 for(int i=0;i<5;i++)pads[i]=Vector3.Lerp(pads[i],root.TransformPoint(i==4?-.02f:.006f,.08f,.014f+i*.012f),unlatchReach);

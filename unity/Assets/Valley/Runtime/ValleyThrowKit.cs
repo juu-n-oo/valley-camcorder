@@ -224,7 +224,7 @@ namespace ValleyCamcorder
             if(pig){
                 float sign=left?-1:1;
                 for(int i=0;i<4;i++)fingers[i]=item.TransformPoint(-.14f,.39f-.054f*i,sign*.37f);
-                fingers[4]=item.TransformPoint(.29f,.415f,sign*.297f);
+                fingers[4]=item.TransformPoint(left?.324f:.29f,left?.420f:.415f,sign*(left?.254f:.297f));
                 if(left)fingers[0]=Vector3.Lerp(fingers[0],TapPoint-rig.forward*(.012f*(1+Mathf.Cos(tap*26.18f))),Touch);
                 return fingers;
             }
