@@ -334,7 +334,26 @@ namespace ValleyCamcorder
      }
      mesh.vertices=fitted;
      mesh.RecalculateNormals();
-     mesh.AddBlendShapeFrame("Uncovered shoulder",100,delta,null,null);
+     // The sleeveless blend changes the shoulder curvature. Retaining the
+     // fitted sleeve normals leaves a dark band in glancing light.
+     var restNormals=mesh.normals;
+     var exposed=new Vector3[fitted.Length];
+     for(int v=0;v<exposed.Length;v++)exposed[v]=fitted[v]+delta[v];
+     mesh.vertices=exposed;
+     mesh.RecalculateNormals();
+     var normalDelta=mesh.normals;
+     for(int v=0;v<normalDelta.Length;v++){
+      var offset=exposed[v]-baseAt;
+      float along=Vector3.Dot(offset,axis);
+      var radial=offset-axis*along;
+      float blend=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.036f,.084f,along));
+      if(radial.sqrMagnitude>.000001f&&along>0)
+       normalDelta[v]=Vector3.Slerp(normalDelta[v],radial.normalized,.82f*blend);
+      normalDelta[v]-=restNormals[v];
+     }
+     mesh.vertices=fitted;
+     mesh.normals=restNormals;
+     mesh.AddBlendShapeFrame("Uncovered shoulder",100,delta,normalDelta,null);
     }
    }
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
@@ -505,6 +524,23 @@ namespace ValleyCamcorder
   readonly List<(SkinnedMeshRenderer surface,int trail,int lateral)> hems=new();
   readonly List<Transform> innerBody=new();
   readonly Transform[] deltoid=new Transform[2];
+  readonly Renderer[][] shoulderSurfaces=new Renderer[2][];
+  MaterialPropertyBlock shoulderLight;
+  static readonly int ShoulderOrigin=Shader.PropertyToID("_ShoulderOrigin");
+  static readonly int ShoulderAxis=Shader.PropertyToID("_ShoulderAxis");
+  void LightShoulder(int i,int joint,bool active){
+   var start=bones[joint].position;
+   var axis=bones[joint+1].position-start;
+   var origin=new Vector4(start.x,start.y,start.z,active?axis.magnitude:0);
+   foreach(var surface in shoulderSurfaces[i]){
+    // Carry the same exposure and wet/dust parameters over the join,
+    // even on the first frame after removing the sleeve.
+    shoulderSurfaces[i][0].GetPropertyBlock(shoulderLight);
+    shoulderLight.SetVector(ShoulderOrigin,origin);
+    shoulderLight.SetVector(ShoulderAxis,axis.normalized);
+    surface.SetPropertyBlock(shoulderLight);
+   }
+  }
   Transform pendant,bracelet,cap;
   Vector2 fabric,fabricSpeed;
   void FitLayers(){
@@ -524,6 +560,7 @@ namespace ValleyCamcorder
    }
    // The shoulder bridge shares the upper arm's skin colour and follows
    // the clavicle without exposing the open proximal ring on raised arms.
+   shoulderLight=new MaterialPropertyBlock();
    var shoulderMesh=Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Deltoid"),m=>m!=null);
    if(shoulderMesh)for(int i=0;i<2;i++){
     var node=new GameObject("Sleeveless deltoid");
@@ -531,7 +568,13 @@ namespace ValleyCamcorder
     var tr=deltoid[i]=node.transform;
     tr.SetParent(root,false);
     node.AddComponent<MeshFilter>().sharedMesh=shoulderMesh;
-    node.AddComponent<MeshRenderer>().sharedMaterial=parts["body"].GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMaterial;
+    var surface=node.AddComponent<MeshRenderer>();
+    var arm=parts[i==0?"arm_left":"arm_right"].GetComponentsInChildren<SkinnedMeshRenderer>(true);
+    surface.sharedMaterial=arm[0].sharedMaterial;
+    surface.shadowCastingMode=ShadowCastingMode.Off;
+    shoulderSurfaces[i]=new Renderer[arm.Length+1];
+    Array.Copy(arm,shoulderSurfaces[i],arm.Length);
+    shoulderSurfaces[i][arm.Length]=surface;
    }
    Lining(15,12,new Vector3(0,.021f,0),0);
    Lining(3,13,default,-11);Lining(5,13,default,11);
@@ -1492,6 +1535,7 @@ namespace ValleyCamcorder
    for(int i=0;i<2;i++){
     var deltoidPart=deltoid[i];if(!deltoidPart)continue;
     bool show=full&&plain&&IndexFit.Clothes[1]!=0;
+    if(show||deltoidPart.gameObject.activeSelf)LightShoulder(i,i==0?3:5,show);
     if(deltoidPart.gameObject.activeSelf!=show)deltoidPart.gameObject.SetActive(show);
     if(!show)continue;
     int u=i==0?3:5;
@@ -1571,7 +1615,7 @@ namespace ValleyCamcorder
      var mark=weapon.Find("Lettering")??weapon.Find("Action/Lettering");
      if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
      float zoom=id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
-     offset=weapon.right*(id is 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.065f:id>=12?.043f:id==11?.036f:0);
+     offset=weapon.right*(id is 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);
     }
     view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }

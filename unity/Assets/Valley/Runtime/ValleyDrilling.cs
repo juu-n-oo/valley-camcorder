@@ -92,8 +92,11 @@ namespace ValleyCamcorder
         void DrillMotion(float dt,float t){
             if(npc&&t>0&&(lastPhase==0||t<lastPhase))PlanDrill();
             modeLift=Mathf.MoveTowards(modeLift,RifleMode?1:0,dt*6);
-            Pivot(leaf,new Vector3(0,.082f,.237f),88*(1-modeLift));
-            modeKey.localPosition=Vector3.forward*(.014f*modeLift);
+            // Let the selector take up a little travel before the sight lifts.
+            float selectorTravel=Mathf.SmoothStep(0,1,modeLift);
+            float sightTravel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,.96f,modeLift));
+            Pivot(leaf,new Vector3(0,.082f,.237f),88*(1-sightTravel));
+            modeKey.localPosition=Vector3.forward*(.014f*selectorTravel);
             unlatchReach=Ease(t,.006f,.094f)*(1-Ease(t,.135f,.218f));
             float unlock=Ease(t,.01f,.11f)*(1-Ease(t,.89f,.98f));
             latch.localRotation=Quaternion.Euler(0,29*unlock,0);
@@ -160,7 +163,7 @@ namespace ValleyCamcorder
         }
         Vector3[] DrillPads(bool support,float side){
             for(int i=0;i<4;i++){
-                pads[i]=support?Vector3.Lerp(slide.TransformPoint(-side*.023f,.045f,.27f-.017f*i),
+                pads[i]=support?Vector3.Lerp(slide.TransformPoint(-side*.023f,i==3?.032f:.045f,i==3?.228f:.27f-.017f*i),
                     carrier.TransformPoint(.008f,-.007f,(carrier==mag?.008f:.038f)-i*.013f),reach):
                     i==0?Vector3.Lerp(trigger.TransformPoint(.004f,.003f,.034f),rearShoe.TransformPoint(.004f,.003f,.008f),
                         Mathf.SmoothStep(0,1,rearIndex)):root.TransformPoint(.004f,.009f-.007f*i,-.012f-.016f*i);

@@ -130,7 +130,13 @@ namespace ValleyCamcorder
             if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
             slide.localPosition=Vector3.back*pull*(Manual?.095f:.059f);
             var pivot=new Vector3(0,.069f,.014f);
-            handle.localRotation=Quaternion.Euler(0,0,lift*61);
+            // Rotate the MP5 grip up into its resting notch only after the
+            // rearward stroke. Release the rotation before the return travel.
+            if(field==21){
+                pivot=new Vector3(0,.073f,.21f);
+                lift=Window(t,.14f,.185f,.812f,.86f);
+            }
+            handle.localRotation=Quaternion.Euler(0,0,field==21?-48*lift:lift*61);
             handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
             handleAnchor=Manual?new Vector3(.064f,.033f,-.011f):
                 new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==25?.176f:field==21?.21f:field is 20 or 22?-.048f:.09f);
@@ -164,7 +170,8 @@ namespace ValleyCamcorder
                 if(lastPhase<.16f&&t>=.16f)Cue("Latch");
                 if(lastPhase<.4f&&t>=.4f)Cue("Fabric");
                 if(lastPhase<.65f&&t>=.65f)Cue("Seat");
-                if(charge&&lastPhase<.87f&&t>=.87f)Cue("Rack");
+                float release=slap?.86f:.88f;
+                if(charge&&lastPhase<release&&t>=release)Cue("Rack");
             }
             if(Manual&&cycle<.5f&&cycle+dt*DragAt(cycle)/CycleTime>=.5f)Cue("Rack");
             lastPhase=t;
@@ -199,7 +206,9 @@ namespace ValleyCamcorder
                 pads[i]=Vector3.Lerp(pad,handlePoint+root.rotation*new Vector3(side*(thumb?-.007f:.006f),.012f-i*.006f,thumb?-.009f:.009f),support?supportReach:boltReach);
                 if(field==21&&support){
                     float spread=Window(lastPhase,.68f+.009f*i,.79f,.86f,.98f);
-                    var open=grip+root.rotation*new Vector3(.024f,-.008f,.046f-.014f*i);
+                    // The open palm follows the moving handle, not the magazine.
+                    float arc=.076f*Window(lastPhase,.72f,.81f,.82f,.87f);
+                    var open=handlePoint+root.rotation*new Vector3(thumb?-.016f:.005f,arc+.009f,thumb?-.026f:.024f-.014f*i);
                     pads[i]=Vector3.Lerp(pads[i],open,spread);
                 }
             }

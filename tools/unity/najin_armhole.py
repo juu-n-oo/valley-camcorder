@@ -70,14 +70,16 @@ last = []
 for j in range(33):
     a = (j/32-.5)*pi
     h = sin(a)
-    r = max(.001,cos(a))*(1-.08*h)
-    ring = [(.038*r*cos(i*tau/56),.039*r*sin(i*tau/56)-.003*h,.044*h-.005) for i in range(56)]
+    # Ease the arm end under the upper-arm skin so the cap does not
+    # make a second highlight ring above the biceps.
+    r = max(.001,cos(a))*(1-.08*h)*(.88-.22*smooth(-.19,.73,h))
+    ring = [(.038*r*cos(i*tau/56),.039*r*sin(i*tau/56)-.003*h,.044*h-.008) for i in range(56)]
     if last:
         for i in range(56):
             face([last[i-1],last[i],ring[i],ring[i-1]],(171,140,119))
     if j in (0,32):
         for i in range(56):
-            cap=[ring[i-1],ring[i],(0,-.003*h,.044*h-.005)]
+            cap=[ring[i-1],ring[i],(0,-.003*h,.044*h-.008)]
             face(cap if j else cap[::-1],(171,140,119))
     last=ring
 finish(0,'Deltoid',1,True)

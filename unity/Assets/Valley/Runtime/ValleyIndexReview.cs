@@ -3139,21 +3139,18 @@ namespace ValleyCamcorder
             bool custom=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--custom-grips")>=0;
             bool allWeapons=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wardrobe-grid")>=0;
             bool smgOnly=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--smg-grid")>=0;
+            bool drillOnly=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--m30-grid")>=0;
             if(custom||allWeapons){
                 // Exhaust the six geometry switches independently of tint, on each role.
                 int[] slots={14,18,25,5,1,15,9,28,3,11,21,12};
-                int[] groups={1,3,4,5,6,9};
+
                 for(int weapon=allWeapons?1:0;weapon<=(allWeapons?ValleyEagle.LastField:0);weapon++){
+                 if(drillOnly&&weapon!=15)continue;
                  if(smgOnly&&weapon!=3)continue;
                  if(weapon==4||weapon!=0&&ValleyResupply.IsFieldItem(weapon))continue;
                  for(int role=0;role<3;role++)for(int mask=0;mask<64;mask++){
-                    FieldUniform.ReviewDress(role*3+(mask%3),player);
+                    ReviewFit(role,mask);
                     var clothes=IndexFit.Clothes;
-                    for(int j=0;j<10;j++)clothes[j]=(mask+j+role)%7;
-                    for(int j=0;j<groups.Length;j++)clothes[groups[j]]=(mask&(1<<j))==0?0:1+(mask+role+j)%6;
-                    if(clothes[1]!=0)clothes[0]=0;
-                    clothes[10]=(mask+role)%3;
-                    rig.Redress();
                     player.Warp(at,heading);
                     orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
                     rig.ReviewOverhead=(mask&1)!=0;
@@ -3189,6 +3186,7 @@ namespace ValleyCamcorder
                 player.Warp(at,heading);
                 tool.ResetAmmunition();
                 for(int id=1;id<=ValleyEagle.LastField;id++){
+                    if(drillOnly&&id!=15&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--all-parts")<0)continue;
                     if(smgOnly&&id!=3)continue;
                     if(id==4||ValleyResupply.IsFieldItem(id))continue;
                     orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
@@ -3269,6 +3267,10 @@ namespace ValleyCamcorder
                     SaveIndexFrame(folder,key+"-aim",null);
                     if(p==0&&id>=6&&id<=29&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--action-parts")>=0){
                         int prior=tool.Shots,phase=0;
+                        var pieces=tool.eagle.root.GetComponentsInChildren<Transform>(true);
+                        var baseline=System.Array.ConvertAll(pieces,x=>x.localPosition);
+                        var angles=System.Array.ConvertAll(pieces,x=>x.localRotation);
+                        var moving=new System.Collections.Generic.HashSet<string>();
                         float[] marks={.08f,.28f,.46f,.64f,.78f,.84f,.92f,.98f};
                         for(int frame=0;frame<146;frame++){
                             Time.captureDeltaTime=frame<6?.0125f:.05f;
@@ -3277,6 +3279,12 @@ namespace ValleyCamcorder
                             player.rideControls=new ValleyPlayer.Controls{trigger=frame==0,triggerHeld=frame==0,reload=load,reloadHeld=load};
                             yield return null;
                             yield return new WaitForEndOfFrame();
+                            for(int j=0;j<pieces.Length;j++){
+                                var part=pieces[j];
+                                if(!part||part==tool.eagle.root)continue;
+                                if((part.localPosition-baseline[j]).sqrMagnitude>1e-8f||Quaternion.Angle(part.localRotation,angles[j])>.2f)
+                                    moving.Add(part.name);
+                            }
                             if(frame==1||frame==3||frame==5)SaveIndexFrame(folder,key+"-kick"+frame,null);
                             if(phase<marks.Length&&tool.eagle.reload>=marks[phase]){
                                 SaveIndexFrame(folder,key+"-load"+phase,null);
@@ -3284,6 +3292,7 @@ namespace ValleyCamcorder
                             }
                             if(!tool.Busy&&phase>0)break;
                         }
+                        Debug.Log($"MOVING {key} {string.Join(",",moving)}");
                         Debug.Log($"PARTS {key} shots={tool.Shots-prior} phases={phase} busy={tool.Busy}");
                         Time.captureDeltaTime=.05f;
                     }
@@ -3346,9 +3355,11 @@ namespace ValleyCamcorder
                 yield break;
             }
             int failures=0;
+            bool dressMoves=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--dress-moves")>=0;
             bool wardrobe=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wardrobe")>=0;
             for(int model=0;model<(wardrobe?9:3);model++)for(int kind=0;kind<2;kind++){
-                FieldUniform.ReviewDress(wardrobe?model:model*3,player);
+                if(dressMoves)ReviewFit(model/3,(model*17+kind*27+1)%64);
+                else FieldUniform.ReviewDress(wardrobe?model:model*3,player);
                 bool dive=kind==1;
                 player.Warp(at,heading);
                 player.Equipment.ResetAmmunition();float gap=0,palmGap=0,height=-10;
@@ -3419,7 +3430,8 @@ namespace ValleyCamcorder
             var tool=player.Equipment;
             for(int k=0;k<(wardrobe?27:5);k++){
                 int load=wardrobe?k%3:k==0||k==3?0:k==2?2:1;
-                FieldUniform.ReviewDress(wardrobe?k/3:k<3?0:(k-2)*3,player);
+                if(dressMoves)ReviewFit(k/9,(k*31+7)%64);
+                else FieldUniform.ReviewDress(wardrobe?k/3:k<3?0:(k-2)*3,player);
                 player.Warp(at,heading);
                 float cars=0,lift=0,gripGap=0;
                 for(int n=0;n<=66;n++){
@@ -3506,6 +3518,17 @@ namespace ValleyCamcorder
         float nextFoot;
     }
     public sealed partial class ValleyTape {
+        // Cycle the six independent visual switches without correlating them to a single seat.
+        void ReviewFit(int role,int mask){
+            FieldUniform.ReviewDress(role*3+mask%3,player);
+            var clothes=IndexFit.Clothes;
+            int[] switches={1,3,4,5,6,9};
+            for(int j=0;j<10;j++)clothes[j]=(mask+j+role)%7;
+            for(int j=0;j<switches.Length;j++)clothes[switches[j]]=(mask&(1<<j))==0?0:1+(mask+role+j)%6;
+            if(clothes[1]!=0)clothes[0]=0;
+            clothes[10]=(mask+role)%3;
+            player.GetComponent<ValleyNajin>().Redress();
+        }
         IEnumerator CheckInclines(string folder,ValleyHouseArmor car){
             var origin=car.transform.position;
             car.Release();car.gameObject.SetActive(false);
@@ -3514,12 +3537,15 @@ namespace ValleyCamcorder
             player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
             Vector3 site=default,normal=Vector3.up;
             float best=0;
+            bool terrainGrid=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--terrain-grid")>=0;
+            Vector3 flat=default,flatUp=Vector3.up;
+            bool hasFlat=false;
             for(int i=0;i<1800;i++){
                 float a=i*2.39996f,r=5+.026f*i;
                 var search=origin+new Vector3(Mathf.Sin(a)*r,12,Mathf.Cos(a)*r);
                 if(!Physics.Raycast(search,Vector3.down,out var ground,29,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 float grade=Vector3.Angle(Vector3.up,ground.normal);
-                if(!player.world.Map.Walkable(ground.point)||grade<5||grade>16||grade<=best||player.world.Map.RiverAbove(ground.point))continue;
+                if(!player.world.Map.Walkable(ground.point)||(!(terrainGrid&&!hasFlat&&grade<2)&&(grade<5||grade>16||grade<=best))||player.world.Map.RiverAbove(ground.point))continue;
                 bool good=true;
                 for(int j=0;j<12&&good;j++){
                     var d=new Vector3(Mathf.Cos(j*Mathf.PI/6),0,Mathf.Sin(j*Mathf.PI/6))*1.52f;
@@ -3527,10 +3553,12 @@ namespace ValleyCamcorder
                        Mathf.Abs(Vector3.Dot(edge.point-ground.point,ground.normal))>.115f)good=false;
                 }
                 if(!good||Physics.CheckBox(ground.point+ground.normal*1.05f,new Vector3(1.95f,.86f,1.95f),Quaternion.FromToRotation(Vector3.up,ground.normal),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(grade<2){flat=ground.point;flatUp=ground.normal;hasFlat=true;continue;}
                 site=ground.point;normal=ground.normal;best=grade;
             }
             Debug.Log($"GRADE site={site} angle={best}");
-            if(best<5){Application.Quit(1);yield break;}
+            if(terrainGrid)Debug.Log($"LEVEL site={flat} present={hasFlat}");
+            if(best<5||terrainGrid&&!hasFlat){Application.Quit(1);yield break;}
             int total=0,failed=0;
             var downhill=Vector3.ProjectOnPlane(Vector3.down,normal).normalized;
             bool quick=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--quick")>=0;
@@ -3546,6 +3574,7 @@ namespace ValleyCamcorder
                 if(ai.GloveHinges!=20)failed++;
             }
             Application.targetFrameRate=-1;QualitySettings.vSyncCount=0;Time.captureDeltaTime=.0125f;
+            int seatIndex=-1;
             for(int model=0;model<14;model++){
                 if(seats&&model<10)continue;
                 if(quick&&model!=0&&model!=10)continue;
@@ -3557,24 +3586,28 @@ namespace ValleyCamcorder
                 rig.Release();
                 for(int slot=0;slot<(rig.Scout?4:1);slot++){
                     var s=rig.Scout?rig.places[slot]:null;
+                    seatIndex++;
                     for(int i=0;i<4;i++){
                         var ai=crew[i];ai.gameObject.SetActive(rig.Scout&&i!=slot);
                         if(rig.Scout&&i!=slot){rig.Embark(rig.places[i],ai);rig.places[i].enter=1;}
                     }
-                    for(int outfit=0;outfit<9;outfit++){
+                    for(int outfit=0;outfit<(terrainGrid?3:9);outfit++){
                         if(seats&&outfit%3!=2)continue;
                         if((quick||cabinPass)&&outfit%3!=2)continue;
-                        FieldUniform.ReviewDress(outfit,player);
-                        for(int slope=0;slope<2;slope++){
+                        if(!terrainGrid)FieldUniform.ReviewDress(outfit,player);
+                        for(int slope=0;slope<(terrainGrid?3:2);slope++){
                             if(seats&&slope!=0)continue;
-                            var dir=Quaternion.AngleAxis(slope==0?26:206,normal)*downhill;
-                            rig.transform.SetPositionAndRotation(site,Quaternion.LookRotation(dir,normal));
+                            int mask=((seatIndex*3+slope)*37+outfit*11)%64;
+                            if(terrainGrid)ReviewFit(outfit,mask);
+                            var up=slope==2?flatUp:normal;
+                            var dir=Quaternion.AngleAxis(slope==0?26:206,up)*Vector3.ProjectOnPlane(downhill,up);
+                            rig.transform.SetPositionAndRotation(slope==2?flat:site,Quaternion.LookRotation(dir,up));
                             var entry=s==null?rig.Entry:rig.Threshold(s);
                             if(!rig.Floor(entry,out var landing)){failed++;Debug.LogError("No slope landing");continue;}
                             player.Warp(landing,rig.transform.eulerAngles.y);
                             if(s==null)player.BoardHouse(rig);else rig.Embark(s,null);
                             rig.Outside=landing;if(s!=null)s.outside=landing;
-                            string key=id+"-"+slot+"-"+outfit+"-"+slope;
+                            string key=id+"-"+slot+"-"+outfit+"-"+slope+(terrainGrid?$"-C{mask:D2}":"");
                             float closest=10,top=-10;
                             for(int pass=0;pass<2;pass++){
                                 if(pass==1){if(s==null)rig.Leaving=true;else s.exit=true;}

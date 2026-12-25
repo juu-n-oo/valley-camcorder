@@ -1,6 +1,9 @@
 Shader "Valley/Yunmi Ink"
 {
- Properties{[HideInInspector] _ViewCollar("First person collar",Vector)=(0,0,0,0) _Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
+ Properties{
+ [HideInInspector] _ShoulderOrigin("Shoulder centre and arm length",Vector)=(0,0,0,0)
+ [HideInInspector] _ShoulderAxis("Upper arm direction",Vector)=(0,0,0,0)
+ [HideInInspector] _ViewCollar("First person collar",Vector)=(0,0,0,0) _Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
  SubShader{
   Tags{"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry"}
   Pass{
@@ -28,13 +31,24 @@ Shader "Valley/Yunmi Ink"
    }
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "FieldFinish.hlsl"
-   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; CBUFFER_END
+   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; float4 _ShoulderOrigin; float4 _ShoulderAxis; CBUFFER_END
    struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;UNITY_VERTEX_INPUT_INSTANCE_ID};
    struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;half fog:TEXCOORD2;};
-   V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);o.c=a.c;o.fog=ComputeFogFactor(o.p.z);return o;}
+   V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);
+    o.c=a.c;o.fog=ComputeFogFactor(o.p.z);return o;}
    half4 Frag(V i):SV_Target{
     if(_ViewCollar.w>0)clip(distance(i.w,_ViewCollar.xyz)-_ViewCollar.w);
     float3 n=normalize(i.n),eye=normalize(_WorldSpaceCameraPos-i.w);
+    // Both sides of the deltoid seam use the same rounded light field.
+    // Evaluate in world space to avoid a facet boundary at different mesh densities.
+    if(_ShoulderOrigin.w>0){
+     float3 d=(i.w-_ShoulderOrigin.xyz)/_ShoulderOrigin.w;
+     float3 axis=_ShoulderAxis.xyz;
+     float3 radial=d-axis*max(0,dot(d,axis));
+     float weight=1-smoothstep(.31,.63,length(d));
+     float3 soft=SafeNormalize(radial+eye*.13+float3(0,.025,0));
+     n=SafeNormalize(lerp(n,soft,weight));
+    }
     float band=lerp(1,lerp(.96,1,smoothstep(-.45,.55,dot(n,GetMainLight().direction))),_Contour);
     float light=dot(n,GetMainLight().direction);
     float characterShade=lerp(.70,.88,smoothstep(-.34,.10,light));

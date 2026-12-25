@@ -57,7 +57,18 @@ bpy.context.collection.objects.link(badge)
 groups['W87'].append(badge)
 line('W97','WINCHESTER',-19.14,58,98,47,4.5)
 line('W97','MODEL 1897',-19.14,51,98,35,3.4)
-line('Drill','J.P. SAUER & SOHN, SUHL',-27.64,67,156,95,3.3)
+# Wrap both barrel legends around the existing twin barrel meshes.
+for sign in (-1,1):
+    for text,z,width in [('J.P.SAUER & SOHN, SUHL',146,92),('KRUPP-LAUFSTAHL',236,68)]:
+        line('Drill',text,sign*27.64,67,z,width,3.2)
+        mesh=groups['Drill'][-1].data
+        for v in mesh.vertices:
+            angle=(v.co.z-.067)/.0135
+            r=abs(v.co.x)-.014
+            v.co.x=-sign*(.014+r*cos(angle))
+            v.co.z=.067+r*sin(angle)
+        mesh.update()
+line('Drill','9,3 x 74. R.',-5.62,78,143,43,2.4)
 line('FAL','F.A.L.',-22.15,59,65,27,5)
 line('Kar98','Mod.98',-22.15,60,58,28,5)
 line('MP5','HK MP5',-22.15,60,54,31,4.6)
