@@ -150,7 +150,11 @@ namespace ValleyCamcorder
             int h=a.hood?1:0,b=a.pants==0?0:1;
             Color shirt=rules.dyes[h][a.top],jeans=rules.dyes[2][a.bottom];
             Transform Add(int id,int bone,Color? color=null,int slot=-1,bool paper=false)
-                =>piece(kitMeshes[id],bone,color??Color.white,slot,paper);
+            {
+                var part=piece(kitMeshes[id],bone,color??Color.white,slot,paper);
+                if(id<=9)part.gameObject.AddComponent<ValleyClothEdge>().Init(kitMeshes[id].bounds,id);
+                return part;
+            }
             foreach(var mesh in costumes){
                 int id=int.Parse(mesh.name.Split('-')[1]);
                 if(id==(a.rabbit?18:5))piece(mesh,5,Color.white,-1,false);
@@ -262,6 +266,33 @@ namespace ValleyCamcorder
         internal static int NextKitSeed()=>unchecked(++serial*1664525+1013904223);
     }
 
+    [DefaultExecutionOrder(240)]
+    internal sealed class ValleyClothEdge:MonoBehaviour {
+        Renderer surface;
+        MaterialPropertyBlock block;
+        Vector3 point,previous,trail;
+        float neck;
+        bool tracking;
+        internal void Init(Bounds bounds,int id){
+            surface=GetComponent<Renderer>();
+            point=bounds.center;point.y=bounds.min.y;
+            neck=id<=1?bounds.max.y:0;
+        }
+        void OnDisable()=>tracking=false;
+        void LateUpdate(){
+            float dt=Time.deltaTime;
+            if(!surface||!surface.isVisible||dt<=0){tracking=false;return;}
+            var at=transform.TransformPoint(point);
+            var speed=tracking?transform.InverseTransformDirection(at-previous)/dt:Vector3.zero;
+            previous=at;tracking=true;
+            trail=Vector3.Lerp(trail,Vector3.ClampMagnitude(-speed*.002f,.012f),1-Mathf.Exp(-dt*14));
+            block??=new MaterialPropertyBlock();
+            surface.GetPropertyBlock(block);
+            block.SetVector("_Hem",new Vector4(trail.x,trail.y,trail.z,point.y));
+            block.SetFloat("_Neck",neck);
+            surface.SetPropertyBlock(block);
+        }
+    }
     internal static class SchoolImpact
     {
         static readonly AudioClip[] clips=new AudioClip[6];

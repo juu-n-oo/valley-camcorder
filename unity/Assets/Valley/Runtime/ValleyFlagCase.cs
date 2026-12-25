@@ -574,6 +574,7 @@ namespace ValleyCamcorder
         void Fire()
         {
             loaded=false;spent[0]=spent[1]=true;shots++;kick=1;
+            if(carrier)carrier.shotMotion.Pulse(1.2f);else if(player)player.shotMotion.Pulse(1.2f);
             if(!fireSwitch)audioSource.PlayOneShot(switchClick,.46f);
             audioSource.PlayOneShot(launchWhoosh,.95f);
             var model=MakePayload(null);

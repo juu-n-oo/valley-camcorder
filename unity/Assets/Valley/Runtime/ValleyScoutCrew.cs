@@ -256,8 +256,8 @@ namespace ValleyCamcorder
     GUI.color=color;
    }
    string weapon=s.index==0&&!s.open?scoutPrimary?(slot==1?"MG  ":"FLAME  ")+(reload[slot]>Time.time?$"LOAD {reload[slot]-Time.time:F1}s":$"{Capacity-used[slot]}/{Capacity}"):(launched<2?$"ROCKET  {2-launched}/2":$"LOAD  {rocketReset-Time.time:F1}s"):Personal?$"AMMO  {owner.Equipment.Ammo}":"";
-   owner.view.GetComponent<ValleyTape>().VehiclePanel($"SCOUT {design}   SEAT {s.index+1}   {Occupants}/4   {Hull:F0}%   {Speed*3.6f:F0} KM/H   {weapon}",
-    $"1-4 SEAT    V VIEW    {text}",supplies);
+   owner.view.GetComponent<ValleyTape>().DrivePanel($"S{design}  SEAT {s.index+1}  {Occupants}/4",Speed,Hull,Repairing,repair,weapon,
+    $"1-4 SEAT    V VIEW    {text}"+(s.index==0?"    X REPAIR":""),supplies);
   }
  }
 }

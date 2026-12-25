@@ -129,6 +129,73 @@ namespace ValleyCamcorder
             }
         }
         internal bool Running=>runBlend>.5f;
+        internal ValleyGait.ShotMotion shotMotion;
+        void RecoilPose(float dt){
+            var p=shotMotion.Step(dt)*(1-lowAim*(attackEntry.dive?.6f:.36f));
+            if(p.sqrMagnitude<.000001f)return;
+            joints[2].rotation=body.rotation*Quaternion.Euler(-5.8f*p.x,2.35f*p.x+1.9f*p.y,2.6f*p.y)*Quaternion.Inverse(body.rotation)*joints[2].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(4.7f*p.x-1.52f*p.z,body.right)*joints[5].rotation;
+        }
+        ValleyPlayer.LowEntry attackEntry;
+        float lowAim,cheek;
+        ValleyGait.LowTurn patrolLowTurn;
+        bool lowCollider;
+        void StopLowAim(){
+            attackEntry=default;lowAim=0;
+            if(!lowCollider)return;
+            lowCollider=false;
+            patrolCollider.direction=1;patrolCollider.height=2.04f;
+            patrolCollider.center=Vector3.up*1.02f;
+        }
+        void AttackSlide(float dt,Vector3 desired,bool afloat){
+            if(!armed||afloat||patrolBike||armor||InExchange||tow||hurdleTime>0||shield||usingFixture||flinch>.35f){
+                StopLowAim();return;
+            }
+            bool aiming=State==MatchState.Attack&&desired.sqrMagnitude<.16f;
+            if(!attackEntry.Active&&lowAim<=.001f&&aiming&&patrolVelocity.sqrMagnitude>2.43f*2.43f){
+                // Only extend prone where the ground ahead and behind is clear.
+                bool dive=(squadSlot&1)==0&&ClearStep(body.position,body.forward,.95f,out var y)&&
+                    Mathf.Abs(y-body.position.y)<.115f&&ClearStep(body.position,-body.forward,.53f,out _);
+                attackEntry=new ValleyPlayer.LowEntry{launch=patrolVelocity,dive=dive,span=dive?.61f:.48f};
+            }
+            if(attackEntry.span<=0)return;
+            if(attackEntry.Active){
+                attackEntry.age+=dt;
+                lowAim=attackEntry.Lower;
+            }else{
+                lowAim=Mathf.MoveTowards(lowAim,aiming?1:0,dt*3.3f);
+                if(lowAim<=0)StopLowAim();
+            }
+        }
+        void LowAimPose(float dt){
+            float yaw=body.eulerAngles.y;
+            patrolLowTurn.Step(yaw,dt,lowAim,attackEntry.dive);
+            if(lowAim<=0)return;
+            float down=lowAim;
+            bool prone=attackEntry.dive;
+            var root=joints[1];
+            var left=joints[11].position;var right=joints[17].position;
+            float reach=attackEntry.Float,land=attackEntry.Brace;
+            var hip=body.InverseTransformPoint(root.position);
+            hip.y=Mathf.Lerp(hip.y,prone?.32f:.545f,down)+.08f*reach-.039f*land;
+            hip.z+=.10f*reach-(prone?.205f:.12f)*down;
+            root.position=body.TransformPoint(hip);
+            float pitch=(prone?79:12)*down+15*reach;
+            root.rotation=Quaternion.AngleAxis(pitch,body.right)*root.rotation;
+            var lag=Quaternion.AngleAxis(patrolLowTurn.Lag,body.up);
+            root.rotation=lag*root.rotation;
+            joints[2].rotation=Quaternion.Inverse(lag)*joints[2].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(-pitch*.88f,body.right)*joints[5].rotation;
+            for(int i=0;i<2;i++){
+                var rot=patrolLowTurn.Foot(i==0,yaw,down,out float lift);
+                var foot=i==0?new Vector3(-.164f,.105f,prone?-.93f:.25f):new Vector3(.164f,.106f,prone?-1.02f:-.60f);
+                var pos=body.TransformPoint(rot*foot+Vector3.up*lift*(prone||i>0?.023f:.073f));
+                ReachMatch(i==0?9:15,Vector3.Lerp(i==0?left:right,pos,down),lag*(body.forward+body.right*(i==0?-.20f:.22f)));
+            }
+            lowCollider=true;
+            patrolCollider.height=Mathf.Lerp(2.04f,prone?.68f:1.54f,down);
+            patrolCollider.center=Vector3.up*(patrolCollider.height*.5f)+Vector3.forward*((prone?.245f:0)*down);
+        }
         int destination;
         bool patrol;
         internal bool MeasurePatrol;
@@ -168,9 +235,85 @@ namespace ValleyCamcorder
             if(runtimeSkin)Destroy(runtimeSkin);
         }
 
+        static readonly int[] freeElbows={7,13};
         readonly Transform[] patrolDigits=new Transform[8];
         internal int DigitCount {get; private set;}
         internal float FingerOpening {get; private set;}
+
+        // Bind the existing mascot lofts at their authored knuckle stations.
+        // Bind matrices are in each digit's local space, shared across outfits.
+        static readonly System.Collections.Generic.Dictionary<Mesh,Mesh> gloveSkins=new();
+        readonly Transform[] middleHinges=new Transform[10],tipHinges=new Transform[10];
+        readonly float[] gloveCurl=new float[10];
+        internal int GloveHinges {get;private set;}
+
+        bool BindGlove(int id,Transform item,Mesh source)
+        {
+            if(!source.isReadable)return false;
+            bool thumb=id==8||id==14;
+            int i=thumb?(id==8?8:9):id-20;
+            float side=thumb?(id==8?-1:1):(i<4?-1:1);
+            float length=-source.bounds.min.y;
+            var pivot=thumb?new Vector3(-side*.031f,-.034f,0):
+                new Vector3((i%4-1.5f)*.020f*side,-length*.415f,.002f);
+            var distal=thumb?new Vector3(-side*.053f,-.063f,.016f):
+                new Vector3(pivot.x,-length*.70f,.009f);
+            var mid=middleHinges[i]=Node(item,thumb?"Thumb opposition":"PIP");
+            mid.localPosition=pivot;
+            var tip=tipHinges[i]=Node(mid,thumb?"Thumb IP":"DIP");
+            tip.localPosition=distal-pivot;
+            if(!gloveSkins.TryGetValue(source,out var bound)){
+                bound=Instantiate(source);
+                bound.name=source.name+" articulated";
+                bound.bindposes=new[]{Matrix4x4.identity,Matrix4x4.Translate(-pivot),Matrix4x4.Translate(-distal)};
+                var v=source.vertices;
+                var weights=new BoneWeight[v.Length];
+                for(int j=0;j<v.Length;j++){
+                    float d=-v[j].y;
+                    float a=thumb?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.032f,.047f,-side*v[j].x)):
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(.31f,.51f,d/length));
+                    float b=a*Mathf.SmoothStep(0,1,thumb?Mathf.InverseLerp(.054f,.072f,d):
+                        Mathf.InverseLerp(.61f,.79f,d/length));
+                    weights[j]=new BoneWeight{boneIndex0=0,weight0=1-a,boneIndex1=1,weight1=a-b,boneIndex2=2,weight2=b};
+                }
+                bound.boneWeights=weights;
+                gloveSkins[source]=bound;
+            }
+            var glove=item.gameObject.AddComponent<SkinnedMeshRenderer>();
+            glove.bones=new[]{item,mid,tip};glove.rootBone=item;glove.sharedMesh=bound;
+            glove.quality=SkinQuality.Bone4;
+            glove.localBounds=new Bounds(Vector3.zero,Vector3.one*.26f);
+            glove.sharedMaterial=skin.sharedMaterial;
+            GloveHinges+=2;
+            return true;
+        }
+
+        void FlexGloves(float dt,ValleyHouseArmor car=null,ValleyHouseArmor.Place place=null)
+        {
+            for(int i=0;i<10;i++){
+                if(!middleHinges[i])continue;
+                int first=i<8?i/4*4:(i-8)*4;
+                int sign=first==0?-1:1;
+                float curl;
+                if(car)curl=car.GripBlend(place,sign);
+                else{
+                    var digit=patrolDigits[i<8?i:first+1];
+                    curl=digit?Mathf.InverseLerp(5,66,-Mathf.DeltaAngle(0,digit.localEulerAngles.x)):0;
+                }
+                if(!car&&armed&&i==4&&State==MatchState.Attack)
+                    curl=Mathf.Lerp(.36f,.84f,Mathf.Clamp01(shotMotion.Push*2));
+                var w=gloveCurl[i]=Mathf.Lerp(gloveCurl[i],curl,1-Mathf.Exp(-dt*(26-i%4)));
+                if(i>=8){
+                    middleHinges[i].localRotation=Quaternion.Euler(-10*w,sign*9*w,sign*14*w);
+                    tipHinges[i].localRotation=Quaternion.Euler(-18*w,0,sign*12*w);
+                }else{
+                    if(car)patrolDigits[i].localRotation=Quaternion.Euler(-Mathf.Lerp(7,44+2*(i%4),w),0,0);
+                    float flex=(i%4==0?21:31+2*(i%4))*w;
+                    middleHinges[i].localRotation=Quaternion.Euler(-flex,0,0);
+                    tipHinges[i].localRotation=Quaternion.Euler(-.62f*flex,0,0);
+                }
+            }
+        }
 
         void FitCostume()
         {
@@ -189,7 +332,8 @@ namespace ValleyCamcorder
                     DigitCount++;
                 }
                 item.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-                item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
+                if(!(id==8||id==14||id>=20)||!BindGlove(id,item,mesh))
+                    item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
                 if(id<20)CostumeParts++;
             }
             skin.enabled=look==null&&CostumeParts!=15;
@@ -497,8 +641,10 @@ namespace ValleyCamcorder
                 double end=Time.realtimeSinceStartupAsDouble;
                 MoveMs=(end-stamp)*1000;stamp=end;
             }
-            momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange);
-            patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0)?18f:4.5f));
+            AttackSlide(dt,desired,afloat);
+            momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange&&lowAim<=0);
+            if(attackEntry.Active)patrolVelocity=attackEntry.Coast(desired);
+            else patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0)?18f:4.5f));
             float speed=patrolVelocity.magnitude;
             if(hurdleTime>0){
                 hurdleTime=Mathf.Min(1,hurdleTime+dt/.70f);
@@ -522,7 +668,7 @@ namespace ValleyCamcorder
             runBlend=Mathf.MoveTowards(runBlend,Mathf.InverseLerp(1.6f,2.45f,speed),dt*5);
             int previous=(int)gait;
             gait=Mathf.Repeat(gait+speed*dt*Mathf.Lerp(18.8f,13.4f,runBlend),25);
-            if(speed>.18f && ((previous<12&&(int)gait>=12)||(int)gait<previous))
+            if(!attackEntry.Active&&speed>.18f && ((previous<12&&(int)gait>=12)||(int)gait<previous))
                 audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;
             int stride=(2+joints.Length)*PoseWidth;
@@ -534,6 +680,8 @@ namespace ValleyCamcorder
             float phase=((look?.seed??GetEntityId().GetHashCode())&255)/256f;
             var breath=ValleyGait.At(3,Time.time/(3.7f+.85f*phase)+phase);
             var sway=Vector3.Lerp(ValleyGait.At(0,gait/25),ValleyGait.At(1,gait/25),runBlend);
+            float beat=gait*(2*Mathf.PI/25);
+            float ease=move*runBlend*(Swimming||patrolBike||tow||InExchange||attackEntry.Active?0:1);
             float runFrame=93+gait*18/25;
             int ra=(int)runFrame,rb=ra<110?ra+1:93;
             for(int i=0;i<joints.Length;i++)
@@ -554,6 +702,18 @@ namespace ValleyCamcorder
             if(MeasurePatrol){
                 double end=Time.realtimeSinceStartupAsDouble;
                 StrideMs=(end-stamp)*1000;stamp=end;
+            }
+            // Carry weight through the spine, allowing the head to lag by a few degrees.
+            float swing=Mathf.Cos(beat-.42f);
+            joints[1].localRotation*=Quaternion.Euler(0,3.4f*swing*ease,-1.6f*Mathf.Sin(beat)*ease);
+            joints[3].localRotation*=Quaternion.Euler((3.3f+1.1f*Mathf.Sin(2*beat))*ease,-5.6f*swing*ease,1.9f*Mathf.Sin(beat-.23f)*ease);
+            joints[5].localRotation*=Quaternion.Euler(-2.4f*ease,2.3f*swing*ease,0);
+            if(!armed&&!showcase&&!refill){
+                foreach(int index in freeElbows){
+                    float lift=Mathf.Cos(beat-.64f)*(index==7?1:-1);
+                    joints[index].localRotation*=Quaternion.Euler((-6-5*lift)*ease,0,0);
+                    joints[index+1].localRotation*=Quaternion.Euler(3*lift*ease,0,3*ease*Mathf.Sin(beat));
+                }
             }
             // Counterrotate up the chain, leaving authored foot positions and weapon grips alone.
             if(armed)turn*=.38f;
@@ -605,7 +765,16 @@ namespace ValleyCamcorder
                     patrolDigits[i].localRotation,goalCurl,1-Mathf.Exp(-dt*(23-2*(i%4))));
             }
             Swim(dt);
-            if(armed)MatchPose(dt);
+            if(armed){
+                LowAimPose(dt);RecoilPose(dt);MatchPose(dt);
+                bool focus=State==MatchState.Attack&&!Swimming&&!patrolBike&&!InExchange&&FieldGun&&FieldGun.gameObject.activeInHierarchy;
+                float gap=focus?Vector3.Distance(joints[5].position,FieldGun.position):0;
+                cheek=Mathf.Lerp(cheek,Mathf.InverseLerp(.17f,.33f,gap),1-Mathf.Exp(-dt*13));
+                if(focus&&gap>.17f){
+                    joints[5].localRotation*=Quaternion.Euler(4.6f*cheek,1.4f*cheek,-4*cheek);
+                }
+            }
+            FlexGloves(dt);
             FollowSlope(dt);
             if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-stamp)*1000;
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);

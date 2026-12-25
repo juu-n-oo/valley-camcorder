@@ -160,7 +160,7 @@ namespace ValleyCamcorder
             transform.rotation=Quaternion.Euler(0,yaw,0);
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             last=transform.position;
-            momentum=default;
+            momentum=default;shotMotion=default;ClearEntry();
             swimEye=0;
             vertical=swimDepth=targetDepth=swimVelocity=0;
             moveVelocity=Vector3.zero;
@@ -596,10 +596,33 @@ namespace ValleyCamcorder
         bool TryStand(Vector3 at){if(!StandingPoint(at,out var foot))return false;Warp(foot,yaw,pitch);return true;}
 
         internal ValleyGait.Momentum momentum;
+        // Capture the horizontal velocity before lowering the capsule. The same
+        // clock drives the body, weapon view and eye, including the landing.
+        internal struct LowEntry {
+            internal float age,span;
+            internal bool dive;
+            internal Vector3 launch;
+            internal bool Active=>span>0&&age<span;
+            internal float Phase=>Active?age/span:1;
+            internal float Lower=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,dive?.65f:.59f,Phase));
+            internal float Float=>Active?Mathf.Sin(Mathf.PI*Mathf.Clamp01(Phase/.59f)):0;
+            internal float Brace=>Active?Mathf.Sin(Mathf.PI*Mathf.InverseLerp(.43f,.98f,Phase)):0;
+            internal Vector3 Coast(Vector3 target){
+                float handoff=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.69f,1,Phase));
+                float slowing=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.045f,.86f,Phase));
+                return Vector3.Lerp(launch*(1-slowing),target,handoff);
+            }
+        }
+        internal ValleyGait.ShotMotion shotMotion;
+        internal LowEntry lowEntry;
+        internal bool SlideKnee {get;private set;}
+        bool sprintStep;
+        void ClearEntry(){lowEntry=default;SlideKnee=sprintStep=false;}
         void Move(float dt,Controls controls)
         {
             if(seated)
             {
+                ClearEntry();
                 transform.position=Vector3.Lerp(transform.position,seated.transform.position,1-Mathf.Exp(-dt*11));
                 stance=Mathf.Lerp(stance,seated.kind=="cushion" ? .84f : 1.20f,1-Mathf.Exp(-dt*11));
                 view.transform.localPosition=new Vector3(0,stance,ValleyNajinAssets.Available?.20f*Mathf.InverseLerp(35,75,pitch):0);
@@ -635,15 +658,26 @@ namespace ValleyCamcorder
             }
             var crouch=controls.crouch || Prone || Facilities.InsideTent(at) || Facilities.UnderCarRoof(at);
             var canonical=ValleyNajinAssets.Available;
+            bool canCoast=canonical&&body.isGrounded&&!held&&!Swimming&&!controls.jump&&ActivePistolFloorStyle==0;
+            if(!canCoast||!crouch||lowEntry.dive!=Prone)lowEntry=default;
+            if(!controls.crouch||Prone||!canCoast)SlideKnee=false;
+            if(canCoast&&sprintStep&&(Prone&&controls.z||!Prone&&controls.crouch)&&
+               moveVelocity.sqrMagnitude>3.23f*3.23f&&Vector3.Dot(moveVelocity,transform.forward)>2.15f){
+                lowEntry=new LowEntry{launch=Vector3.ClampMagnitude(moveVelocity,5.05f),span=Prone?.63f:.49f,dive=Prone};
+                SlideKnee=!Prone;
+            }
+            sprintStep=canCoast&&controls.run&&!crouch&&input.y>.4f;
+            if(lowEntry.Active)lowEntry.age+=dt;
             const float size=ValleyNajin.ChildScale;
             var height=Swimming ? .89f : size*(Prone ? (canonical?.72f:.49f) : crouch ? (canonical?1.34f:.85f) : 1.73f);
+            if(lowEntry.Active)height=Mathf.Lerp(size*1.73f,height,lowEntry.Lower);
             if(height>body.height &&
                 Physics.CheckCapsule(at+Vector3.up*(body.height-body.radius),
                     at+Vector3.up*(height-body.radius),body.radius*.94f,interactionMask,QueryTriggerInteraction.Ignore))
                 height=body.height;
             body.radius=Mathf.MoveTowards(body.radius,size*(Prone ? .17f : .24f),dt*2);
             body.height=Mathf.MoveTowards(body.height,height,dt*5.3f);
-            body.center=Vector3.up*(body.height*.5f+.02f)+(canonical&&Prone?Vector3.forward*(.28f*size):Vector3.zero);
+            body.center=Vector3.up*(body.height*.5f+.02f)+(canonical&&Prone?Vector3.forward*(.28f*size*lowEntry.Lower):Vector3.zero);
             body.stepOffset=Swimming ? .30f : Prone ? .14f : .32f;
             var run=!Swimming && !crouch && !held && controls.run;
             var speed=Swimming ? Diving ? 2.13f : 2.47f : (run ? 5.05f : Prone ? .82f : crouch ? 1.44f : 2.75f)*(wet ? .64f : 1);
@@ -652,7 +686,8 @@ namespace ValleyCamcorder
             var wanted=(transform.right*input.x+transform.forward*forward)*speed;
             momentum.Tick(dt,Vector3.Dot(moveVelocity,transform.forward),wanted.magnitude<.25f?0:Mathf.Max(.3f,Vector3.Dot(wanted,transform.forward)),
                 body.isGrounded&&!Swimming&&!crouch&&!held&&!controls.jump&&ActivePistolFloorStyle==0);
-            if(momentum.Sliding&&wanted.sqrMagnitude<.0625f)
+            if(lowEntry.Active)moveVelocity=lowEntry.Coast(wanted);
+            else if(momentum.Sliding&&wanted.sqrMagnitude<.0625f)
                 moveVelocity=Vector3.MoveTowards(moveVelocity,Vector3.zero,dt*(wet?12f:16.5f));
             else moveVelocity=Vector3.Lerp(moveVelocity,wanted,1-Mathf.Exp(-dt*(Swimming ? 8.1f : body.isGrounded ? 13.5f : 4.7f)));
             var motion=moveVelocity*dt;
@@ -697,7 +732,8 @@ namespace ValleyCamcorder
             wet=Swimming || world.Map.RiverAbove(now+Vector3.up*.065f);
             Stamp(9);
             var landingSurface=Facilities.GroundBank(now);
-            sound.Move(travel,raise,run,body.isGrounded,wet,floor,landingSurface,Prone,Swimming);
+            if(lowEntry.Active&&travel<moveVelocity.magnitude*dt*.28f)lowEntry.launch=Vector3.zero;
+            sound.Move(lowEntry.Active?0:travel,raise,run,body.isGrounded,wet,floor,landingSurface,Prone,Swimming);
             Stamp(10);
             if(!wasGrounded && body.isGrounded && !Swimming && vertical<-4.1f)
             {
@@ -717,6 +753,12 @@ namespace ValleyCamcorder
             swimEye=Mathf.MoveTowards(swimEye,canonical&&Swimming?1:0,dt*5);
             var eyePosition=canonical&&Prone?new Vector3(0,.53f*size+bob,.60f*size):
                 new Vector3(0,stance+bob,canonical?.20f*size*Mathf.InverseLerp(35,75,pitch):0);
+            if(lowEntry.Active){
+                float down=lowEntry.Lower;
+                eyePosition.y=Mathf.Lerp(1.51f*size,Prone?.53f*size:1.13f*size,down)
+                    +size*(.049f*lowEntry.Float-.052f*lowEntry.Brace);
+                eyePosition.z*=down;
+            }
             if(swimEye>0){
                 var reach=Mathf.Lerp(eyePosition.z,.52f+.11f*Mathf.InverseLerp(25,75,pitch),swimEye);
                 var axis=transform.forward;

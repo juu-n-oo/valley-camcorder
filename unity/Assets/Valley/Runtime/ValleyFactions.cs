@@ -21,6 +21,24 @@ namespace ValleyCamcorder
         }
 
         static SchoolLook uniform;
+        internal static void ReviewDress(int profile,ValleyPlayer player){
+            Role=(FieldRole)(profile/3);
+            int option=profile%3;
+            Array.Clear(IndexFit.Clothes,0,IndexFit.Clothes.Length);
+            uniform=null;
+            if(Role==FieldRole.Najin){
+                if(option==1){IndexFit.Clothes[1]=2;IndexFit.Clothes[3]=1;IndexFit.Clothes[4]=1;}
+                if(option==2){IndexFit.Clothes[5]=2;IndexFit.Clothes[6]=1;IndexFit.Clothes[9]=4;}
+            }else{
+                var rules=SchoolRules.Current;
+                uniform=rules.Draw(370+profile,rules.storiesThrough);
+                uniform.rabbit=Role==FieldRole.Rabbit;uniform.hood=option==1;
+                uniform.helmet=option==2?1:0;uniform.top=0;
+                uniform.pants=option;uniform.pads=option==0?0:3;uniform.torso=option;
+                uniform.Reset();
+            }
+            player.GetComponent<ValleyNajin>().Redress();
+        }
         internal static void RollUniform(){
             if(Role==FieldRole.Najin){uniform=null;return;}
             uniform=SchoolRules.Current.Draw(ValleyCharacterDemo.NextKitSeed(),SchoolRules.Current.storiesThrough);
@@ -179,7 +197,10 @@ namespace ValleyCamcorder
                 Print(vehicle,digits,16*scale,Color.white,"VEHICLE SETUP");
                 Print(setup,digits,16*scale,Color.white,"PLAYER SETUP");
                 if(GUI.Button(setup,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(false);
-                if(GUI.Button(vehicle,GUIContent.none,GUIStyle.none)){if(houseSelected)houseSelected=false;else ChooseHouse();}
+                if(GUI.Button(vehicle,GUIContent.none,GUIStyle.none)){
+                    ChooseHouse();
+                    Menu.SetupVehicle(kit.scout!=0);
+                }
             }
         }
 

@@ -12,19 +12,35 @@ namespace ValleyCamcorder
    float stage=RideStage(s);
    return PhaseRide(.075f,.32f,stage)*(1-PhaseRide(.58f,.89f,stage));
   }
+  // Keep heel targets behind the padded lower dash and the next seat.
+  internal Vector3 RestFoot(Place s,int sign){
+   var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
+   float forward=s==null?Mathf.Min(.37f,fit.s[4]-.278f-seat.z):
+    s.index<2?Mathf.Min(.385f,DashboardZ-.197f-seat.z):.311f;
+   return transform.TransformPoint(seat+new Vector3(sign*.111f,s==null?.042f:.025f,forward));
+  }
   internal Vector3 Toe(Place s,int sign,Vector3 seated){
    int side=s==null?-1:s.Side;
    float phase=RideStage(s);
    var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
    var outside=transform.InverseTransformPoint(s==null?Outside:s.outside);
    outside.z-=side*sign*.107f;
-   outside.y+=.088f;
+   if(phase<.64f){
+    var stance=transform.TransformPoint(outside);
+    if(Floor(stance,out var hit)&&Mathf.Abs(hit.y-stance.y)<.19f)stance=hit;
+    outside=transform.InverseTransformPoint(stance+Vector3.up*(.088f*SizeFactor));
+   }
    float u=sign==side?PhaseRide(.321f,.631f,phase):PhaseRide(.175f,.502f,phase);
    var step=new Vector3(side*(InnerWidth+.21f),seat.y+.271f,s==null?-.81f:s.Z-.045f);
    // Lift first, cross the sill second. The same arc runs backwards on exit.
    var p=Vector3.Lerp(outside,step,PhaseRide(.135f,.53f,u));
    p.y=Mathf.Lerp(outside.y,step.y,PhaseRide(0,.402f,u))+.06f*Mathf.Sin(Mathf.PI*u);
-   p=Vector3.Lerp(p,transform.InverseTransformPoint(seated),PhaseRide(.53f,1,u));
+   var foot=transform.InverseTransformPoint(seated);
+   p=Vector3.Lerp(p,foot,PhaseRide(.53f,1,u));
+   // Wait for the heel to clear the sill before lowering it.
+   float onSill=PhaseRide(.35f,.53f,u)*(1-PhaseRide(.61f,.83f,phase));
+   float clearance=seat.y+.283f;
+   p.y+=onSill*Mathf.Max(0,clearance-p.y);
    if(s!=null&&s.rise>0)
     p=Vector3.Lerp(p,new Vector3(.132f*sign,.44f,-.548f),PhaseRide(0,.54f,s.rise));
    return transform.TransformPoint(p);
@@ -141,13 +157,14 @@ namespace ValleyCamcorder
    hip.position-=scale*closed*(h.up*top+h.right*side*shift+h.forward*inside*aft);
   }
   void CrewLimbs(ValleyHouseArmor car,ValleyHouseArmor.Place s,float sit){
+   FlexGloves(Time.deltaTime,car,s);
    var h=car.transform;
    for(int k=0;k<2;k++){
     int leg=9+k*6,sign=k*2-1;
     float side=s!=null?s.Side:-1;
     bool wheel=s==null||s.index==0;
     var seat=s==null?new Vector3(-.392f,.627f,-.253f):s.Cushion;
-    Vector3 foot=h.TransformPoint(seat+new Vector3(sign*.112f,.135f,wheel?.39f:.341f));
+    Vector3 foot=car.RestFoot(s,sign);
     if(s!=null)foot=Vector3.Lerp(foot,car.Foot(s,sign),s.lean);
     bool inSeat=car.RideStage(s)>.985f&&(s==null||s.transfer>=1&&s.rise<.02f&&s.lean<.02f);
     float clearance=car.InnerWidth-.086f;

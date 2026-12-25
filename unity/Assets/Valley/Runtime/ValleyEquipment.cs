@@ -577,6 +577,7 @@ namespace ValleyCamcorder
                     break;
             }
             sound.Cue(selected==Rifle ? "rifle-"+cue : cue);
+            if(owner.exposure&&cue=="seat")sound.GritLayer(owner.exposure.GunFinish);
         }
 
         internal void StowImmediately(){DoorRetention=false;Cancel();eagle?.Hide();if(eagleSelected)camera.fieldOfView=hipFov;flagCase.HideImmediately();draw=0;carryBlend=oneHandBlend=0;movementOneHand=false;Render(0,false,0);}
@@ -799,18 +800,18 @@ namespace ValleyCamcorder
                 if(ValleyNajinAssets.Available && owner.LauncherStanceAllowed && !cycle)
                 {
                     var lower=selected==Rifle?(1-carryBlend)*(1-Mathf.SmoothStep(0,1,aim)):0;
-                    var pitch=selected==Pistol?18*carryBlend:-65*oneHandBlend+14*(carryBlend-oneHandBlend);
+                    var pitch=selected==Pistol?18*carryBlend:-24*oneHandBlend+14*(carryBlend-oneHandBlend);
                     float sprint=Mathf.InverseLerp(2.75f,4.65f,owner.LauncherTravelSpeed)*carryBlend*(1-aim);
                     var load=ValleyGait.Loaded(stride/(2*Mathf.PI));
                     var grip=MoldedGrip(gear,gear.model.grip,1).Point;
                     gear.root.RotateAround(grip,camera.transform.forward,-sprint*(9+load.z*.45f));
                     gear.root.position+=camera.transform.TransformVector(new Vector3(
-                        -.12f-load.z*.003f,-.138f-load.x*.85f,.04f+load.z*.002f)*sprint);
+                        -.12f-load.z*.003f,-.138f-Mathf.Clamp(load.x*.85f,-.032f,.032f),.04f+load.z*.002f)*sprint);
                     grip=MoldedGrip(gear,gear.model.grip,1).Point;
                     gear.root.RotateAround(grip,camera.transform.right,pitch+lower*10);
                     gear.root.RotateAround(grip,camera.transform.up,-lower*11);
                     gear.root.position+=camera.transform.TransformVector(new Vector3(
-                        .035f*lower+.028f*carryBlend,-.025f*lower+(selected==Pistol?-.075f*carryBlend:.09f*oneHandBlend),.025f*lower));
+                        .035f*lower+.028f*carryBlend,-.025f*lower+(selected==Pistol?-.075f*carryBlend:-.045f*oneHandBlend),.025f*lower));
                 }
                 // Keep the authored hip orientation at rest. Converge the rail
                 // smoothly as the sights rise, or while a launch cycle is active.
@@ -1396,6 +1397,8 @@ namespace ValleyCamcorder
         }
 
         // Rifle: aperture and post. Pistol and SMG: center marks on the raised housing and rail.
+        internal Vector3 AimAnchor=>eagleSelected||flagSelected?
+            WeaponRoot.position+WeaponRoot.up*.081f:RearSight;
         internal Vector3 RearSight => Current.root.TransformPoint(selected switch
         {
             Rifle => new Vector3(0,.167f,-.098f),
@@ -1463,7 +1466,7 @@ namespace ValleyCamcorder
             var gear=Current;
             LastMuzzle=trackExit;
             LastLaunch=LastRailHeading=trackHeading;
-            shots++;
+            shots++;owner.shotMotion.Pulse(selected==Smg?.46f:selected==Rifle?.96f:.66f);
             sound.Cue("shot-"+gear.model.kind,.89f);
             var projectile=CreateProjectile(color,trackExit,trackHeading*gear.model.speed,gear.model.drag,
                 // The display marble is now in world metres. Preserve the original simulation scale.

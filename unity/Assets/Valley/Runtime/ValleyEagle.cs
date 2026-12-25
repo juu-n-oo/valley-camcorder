@@ -220,6 +220,10 @@ namespace ValleyCamcorder
                 _=>null
             };
             var sample=key!=null&&owner.sound?owner.sound.ActionClip(key):null;
+            if((k=="Seat"||k=="Rack"||k=="Pump")&&owner.sound){
+                var coat=npc?mechanism:owner.exposure;
+                if(coat)owner.sound.GritLayer(coat.GunFinish,sound,k!="Seat");
+            }
             bool shot=k=="Vent"||k=="Single";
             if(sample)sound.PlayOneShot(sample,shot?.87f:k=="Draw"?.32f:.54f);
             if((!sample||shot)&&clips.TryGetValue(k,out var old)&&old)
@@ -388,6 +392,9 @@ namespace ValleyCamcorder
             var shot=Launch(direction,shooter,0);
             if(M30)DrillShot(direction,shooter);
             else if(Shotgun)Scatter(direction,shooter);
+            float force=Shotgun?1.29f:Long?1.05f:Pdw?.55f:.79f;
+            if(shooter)shooter.shotMotion.Pulse(force);
+            else if(!npc)owner.shotMotion.Pulse(force);
             kick=CycleTime;shots++;Cue(M30&&RifleMode?"Single":"Vent");if(Revolver)Cue("Index");gas.Emit(Pdw?4:M9?6:Glock?7:11);
             return shot;
         }

@@ -134,6 +134,7 @@ namespace ValleyCamcorder
             if(volumePreview)Destroy(volumePreview.clip);
         }
         void OnGUI(){
+            if(shootingReview||player&&player.Car&&player.Car.ReviewBoard&&player.Car.ReviewDrive)return;
             var matrix=GUI.matrix;
             try{
                 bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active||player.StrategicView.MapPaused);
@@ -212,12 +213,12 @@ namespace ValleyCamcorder
             var gear=player.Equipment;
             if(player.Underwater)
             {
-                var breath=Tag(left+inset,top+height*.705f,$"BREATH   {Mathf.CeilToInt(player.Air):00} / 20",pad);
+                var breath=Tag(left+inset,top+height*(player.Car?.60f:.705f),$"BREATH   {Mathf.CeilToInt(player.Air):00} / 20",pad);
                 Meter(breath,player.Air/20,ValleyOsd.Cyan);
             }
-            var health=Tag(left+inset,top+height*.762f,$"HP        {player.Health:00} / 100",pad);
+            var health=Tag(left+inset,top+height*(player.Car?.66f:.762f),$"HP        {player.Health:00} / 100",pad);
             Meter(health,player.Health/100f,ValleyOsd.Yellow);
-            if(gear.Visible)
+            if(gear.Visible&&!player.Car)
             {
                 var ammo=Tag(left+inset,top+height*.819f,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
@@ -235,7 +236,7 @@ namespace ValleyCamcorder
             if (!string.IsNullOrEmpty(caption))
             {
                 var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
-                var box=Tag(frame.center.x-TextWidth(caption)*.5f,top+height*.942f,caption,progress>0 ? pad : 0);
+                var box=Tag(frame.center.x-TextWidth(caption)*.5f,top+height*(player.Car?.53f:.942f),caption,progress>0 ? pad : 0);
                 if(progress>0) Meter(box,progress,ValleyOsd.Yellow);
             }
             CombatWarning(frame);
@@ -341,6 +342,38 @@ namespace ValleyCamcorder
             }
         }
 
+        internal void DrivePanel(string state,float speed,float hull,bool fixing,float elapsed,string ammo,string keys,string supply){
+            Styles(Screen.height);
+            var previous=GUI.matrix;var color=GUI.color;
+            float scale=Mathf.Min(Screen.width/960f,Screen.height/720f);
+            GUI.matrix=previous*Matrix4x4.TRS(new Vector3((Screen.width-960*scale)/2,Screen.height-720*scale,0),Quaternion.identity,new Vector3(scale,scale,1));
+            var health=hull<=25?new Color(1,.31f,.22f):hull<55?cursor:mint;
+            Fill(new Rect(94,589,772,107),new Color(.015f,.026f,.11f,.92f));
+            Fill(new Rect(94,589,772,3),health);
+            Caption(new Rect(104,598,220,32),state,20,paper);
+            Caption(new Rect(324,598,163,32),$"{Mathf.Abs(speed)*3.6f:F0} KM/H",22,mint);
+            Caption(new Rect(487,598,212,32),ammo,21,cursor);
+            Caption(new Rect(700,598,156,32),$"HULL {hull:F0}%",20,health);
+            for(int i=0;i<40;i++){
+                var cell=new Rect(120+i*18,636,16,8);
+                Fill(cell,new Color(.22f,.24f,.32f));
+                cell.width*=Mathf.Clamp01(hull*.4f-i);
+                if(cell.width>0)Fill(cell,health);
+            }
+            Caption(new Rect(106,649,748,42),keys,18,paper);
+            if(!string.IsNullOrEmpty(supply)){
+                Fill(new Rect(250,549,460,40),navy);
+                Caption(new Rect(250,549,460,40),supply,18,mint);
+            }
+            if(fixing){
+                float progress=elapsed<.6f?elapsed/.6f:Mathf.Clamp01((elapsed-.6f)/Mathf.Max(.001f,elapsed-.6f+(100-hull)/10));
+                Fill(new Rect(304,469,352,65),navy);
+                Caption(new Rect(304,474,352,36),elapsed<.6f?"PREPARING REPAIR":$"REPAIRING   {progress:P0}",21,cursor);
+                Fill(new Rect(322,514,316,9),black);
+                Fill(new Rect(322,514,316*progress,9),cursor);
+            }
+            GUI.matrix=previous;GUI.color=color;
+        }
         internal void VehiclePanel(string status,string controls=null,string supplies=null)
         {
             Styles(Screen.height);

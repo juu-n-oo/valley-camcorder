@@ -1568,7 +1568,7 @@ namespace ValleyCamcorder
             if(!mounted&&!service&&ThrowPose(dt,chest,turn,target,aiming))return;
             if(throwRig&&throwRig.gameObject.activeSelf)explosives.Hide();
             float tuck=Mathf.Sin(Mathf.PI*refillPhase)*(patrolEagle.Shotgun?.29f:1);
-            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,.005f+.027f*alert,(patrolEagle.Shotgun||patrolEagle.field!=0?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
+            var anchor=chest+turn*new Vector3(mounted?.115f:.025f,-.072f+.081f*alert,(patrolEagle.Shotgun||patrolEagle.field!=0?.295f:patrolEagle.Uzi?.35f:patrolEagle.Glock?.46f:.44f)-.16f*tuck);
             patrolEagle.mechanism=exposure;
             patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
             var right=patrolEagle.Contact(false,false);
@@ -1774,6 +1774,7 @@ namespace ValleyCamcorder
                 guide.Equipment.SpawnProjectile(Throws%6,origin,heading*speed,.004f,1,true);
             if(MeasurePatrol)SpawnMs=(Time.realtimeSinceStartupAsDouble-beforeSpawn)*1000;
             toy.MatchOwner=this;
+            shotMotion.Pulse(item==2?.46f:.85f);
             guide.sound.Shot(guide.Equipment.Assets.Data.gears[item].kind,origin);
             reviewShots?.Add(toy);
             FieldTrace.Note(this,"shot");Throws++;remaining--;

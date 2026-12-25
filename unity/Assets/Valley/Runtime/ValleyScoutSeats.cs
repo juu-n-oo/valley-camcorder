@@ -206,7 +206,7 @@ namespace ValleyCamcorder
 
   void Remove(Place s){
    Outside=s.outside;
-   if(s==roofSeat)roofSeat=null;
+   if(s==roofSeat){roofSeat=null;OpenLiner(0);}
    if(s.human){
     DropRequested=false;dropBlockedUntil=0;
     // Do not treat the passenger stepping down as a fresh pickup.
@@ -253,7 +253,7 @@ namespace ValleyCamcorder
    p.y=Mathf.Lerp(p.y,.668f,PhaseRide(.35f,.94f,s.rise));
    return transform.TransformPoint(p);
   }
-  internal Quaternion RotationInCar(Place s)=>transform.rotation*Quaternion.Euler(0,
+  internal Quaternion RotationInCar(Place s)=>BoardingBasis(s.enter)*Quaternion.Euler(0,
    Mathf.DeltaAngle(0,Mathf.LerpAngle(s.exit?0:s.arrivalYaw,-s.Side*86,PhaseRide(0,.185f,s.enter)))*(1-PhaseRide(.50f,.81f,s.enter))+s.pan*Mathf.Max(s.lean,s.rise),0);
   internal float SitInCar(Place s)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.51f,s.enter))*(1-PhaseRide(.31f,.9f,s.rise));
   internal Vector3 Foot(Place s,float side)=>transform.TransformPoint(.415f*s.Side+side*.11f,.55f,s.Z+.267f);
@@ -277,7 +277,7 @@ namespace ValleyCamcorder
    s.pane.localPosition=Vector3.down*(s.glass*.628f);
    s.crank.localRotation=Quaternion.Euler(720*Mathf.SmoothStep(0,1,s.glass),0,0);
    s.rise=Mathf.MoveTowards(s.rise,s.hatch?1:0,dt*.862f);
-   if(s==roofSeat&&!s.hatch&&s.rise==0)roofSeat=null;
+   if(s==roofSeat){OpenLiner(s.rise);if(!s.hatch&&s.rise==0)roofSeat=null;}
   }
  }
 }

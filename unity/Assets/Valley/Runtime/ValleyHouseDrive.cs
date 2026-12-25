@@ -32,7 +32,12 @@ namespace ValleyCamcorder
    }
   }
   float arrivalYaw;
-  internal Quaternion Facing=>transform.rotation*Quaternion.Euler(0,
+  Quaternion BoardingBasis(float t){
+   var flat=Vector3.ProjectOnPlane(transform.forward,Vector3.up);
+   if(flat.sqrMagnitude<.001f)return transform.rotation;
+   return Quaternion.Slerp(Quaternion.LookRotation(flat),transform.rotation,PhaseRide(.14f,.56f,t));
+  }
+  internal Quaternion Facing=>BoardingBasis(Board)*Quaternion.Euler(0,
    Mathf.DeltaAngle(0,Mathf.LerpAngle(Leaving?0:arrivalYaw,82,PhaseRide(0,.185f,Board)))*(1-PhaseRide(.505f,.759f,Board)),0);
   readonly RaycastHit[] samples=new RaycastHit[24];
   readonly Collider[] solids=new Collider[32];

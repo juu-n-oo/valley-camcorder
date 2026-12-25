@@ -7,74 +7,9 @@ namespace ValleyCamcorder
   internal static readonly HouseKit houseProfile=new(),scoutProfile=new();
   static ValleyStrategicView(){houseProfile.Preset(1);scoutProfile.ScoutSet(3);}
   internal HouseKit kit=houseProfile;
-  Vector2 garageScroll;
-  static readonly string[] modelNames={"","COTTAGE","SUN","CASTLE","MUSHROOM","ORBIT"};
-  static readonly string[] weapons={HunterName,RocketArmorName+"  /  8",FlameName};
   internal void ChooseHouse(){
    if(kit.paint.Count==0)kit.Preset(1);
    houseSelected=true;cycleSelected=false;
-  }
-  void Garage(float scale){
-   if(selected==null||!Solo&&!houseSelected)return;
-   float w=Mathf.Clamp(276*scale,212,Screen.width*.36f);
-   float h=Mathf.Min(430,Screen.height*.76f);
-   bool right=!Solo&&strategic.WorldToScreenPoint(selected.marker).x<Screen.width*.5f;
-   var area=new Rect(right?Screen.width-w-14:14,Screen.height-h-79,w,h);
-   if(!houseSelected){
-    if(GUI.Button(new Rect(area.x,area.yMax-82,w,38),"SCOUT   /   4 SEATS")){kit=scoutProfile;ChooseHouse();}
-    if(GUI.Button(new Rect(area.x,area.yMax-38,w,38),"HOUSE ARMOR   +")){kit=houseProfile;ChooseHouse();}
-    return;
-   }
-   GUI.color=new Color(.027f,.05f,.126f,.95f);
-   GUI.DrawTexture(area,Texture2D.whiteTexture);GUI.color=Color.white;
-   GUILayout.BeginArea(area,GUI.skin.box);
-   garageScroll=GUILayout.BeginScrollView(garageScroll);
-   if(GUILayout.Button(kit.scout!=0?"SCOUT    /    BACK TO FOOT":"HOUSE ARMOR    /    BACK TO FOOT"))houseSelected=false;
-   GUILayout.BeginHorizontal();
-   if(GUILayout.Toggle(kit.scout==0,"HOUSE ARMOR",GUI.skin.button)&&kit.scout!=0)kit=houseProfile;
-   if(GUILayout.Toggle(kit.scout!=0,"SCOUT",GUI.skin.button)&&kit.scout==0)kit=scoutProfile;
-   GUILayout.EndHorizontal();
-   GUILayout.Label($"COST  {DeploymentPrice}    /    SCORE  {player.CombatScore}");
-   EquipmentOptions(kit);
-   GUILayout.EndScrollView();GUILayout.EndArea();
-  }
-  internal const string HunterName="차량 사냥 장갑차",FlameName="화염방사 장갑차";
-  internal const string RocketArmorName="몰살 장갑차";
-  static Font armorFont;
-  internal static Font ArmorFont=>armorFont?armorFont:armorFont=Font.CreateDynamicFontFromOSFont(TapeOsd.Korean,16);
-  internal static void EquipmentOptions(HouseKit kit){
-   bool scout=kit.scout!=0;
-   GUILayout.Label(kit.Role+"   /   "+(scout?"SCOUT":"HOUSE"));
-   GUILayout.BeginHorizontal();
-   foreach(int i in scout?HouseKit.Scouts:HouseKit.Houses){
-    bool active=scout?kit.scout==i:kit.hull==i;
-    string label=scout?i==5?"A1":i==4?"A2":i==7?"S1":"S2":i==3?"F1":i==4?"F2":i==1?"S1":i==2?"S2":"AMP";
-    if(GUILayout.Toggle(active,label,GUI.skin.button,GUILayout.Height(29))&&!active){
-     if(scout)kit.ScoutSet(i);else kit.Preset(i,kit.tracks);
-    }
-   }
-   GUILayout.EndHorizontal();
-   if(scout){
-    GUILayout.Label("SCOUT 0"+kit.scout+"    /    2 ROCKETS");
-    if(kit.Assault){
-     kit.flameScout=GUILayout.SelectionGrid(kit.flameScout?1:0,new[]{"MG","FLAME"},2)==1;
-     GUILayout.Label("WHEEL   /   SWITCH WEAPON");
-    }
-    GUILayout.Label("1-4   SEATS      SPACE   ROOF");
-    GUILayout.Label("E   LOOK AT WINDOW CRANK");
-   }else{
-    bool tracks=GUILayout.SelectionGrid(kit.tracks?1:0,new[]{"WHEELS","TRACKS"},2)==1;
-    if(tracks!=kit.tracks)kit.Preset(kit.hull,tracks);
-    GUILayout.Label(modelNames[kit.hull]+(kit.tracks?"   /   TRACKS":"   /   WHEELS"));
-    GUILayout.Space(8);
-    GUILayout.Label("PRIMARY WEAPON");
-    var style=new GUIStyle(GUI.skin.button){font=ArmorFont,fontSize=15};
-    for(int i=0;i<weapons.Length;i++){
-     if(GUILayout.Toggle(kit.main==i,weapons[i],style,GUILayout.Height(32)))kit.main=i;
-    }
-   }
-   if(kit.Support)GUILayout.Label("J  SUPPLY     K  FIRST AID");
-   GUILayout.Label("HOLD X TO REPAIR   /   E TO EXIT");
   }
  }
  public sealed partial class ValleyPlayer
@@ -84,7 +19,7 @@ namespace ValleyCamcorder
   internal float CabinNear=>vehicleNear;
   Vector3 originalCenter,eyeLocal;
   internal void BoardHouse(ValleyHouseArmor car){
-   Car=car;Equipment.StowImmediately();SetDrawn(false,false);bareHands=false;
+   ClearEntry();Car=car;Equipment.StowImmediately();SetDrawn(false,false);bareHands=false;
    vehicleNear=view.nearClipPlane;originalFov=view.fieldOfView;eyeLocal=view.transform.localPosition;
    originalHeight=body.height;originalCenter=body.center;originalRadius=body.radius;
    body.enabled=false;body.radius=.205f*car.SizeFactor;body.height=.87f*car.SizeFactor;body.center=Vector3.up*(.793f*car.SizeFactor);
@@ -92,7 +27,7 @@ namespace ValleyCamcorder
    if(!car.Scout)car.StartRide(true);
   }
   internal void LeaveHouse(ValleyHouseArmor car){
-   car.HideCuffs();
+   car.HideCuffs();car.ExtinguishCourtesy();
    if(car.Scout)Equipment.StowImmediately();
    Car=null;body.enabled=false;body.height=originalHeight;body.radius=originalRadius;body.center=originalCenter;
    view.nearClipPlane=vehicleNear;view.fieldOfView=originalFov;view.transform.localPosition=eyeLocal;
@@ -155,22 +90,47 @@ namespace ValleyCamcorder
   internal void Toggle()=>lit=!lit;
   internal void Horn(){music.Stop();music.Play();}
   bool outside;
+  internal void ExtinguishCourtesy(){if(cabinBounce)cabinBounce.enabled=false;}
+  internal int InspectCabin;
   internal bool ReviewAngle,ReviewStream,ReviewLiner,ReviewBoard;
   internal void CameraPose(bool chase){
+   // A dim roof courtesy lamp follows the open door. Ease toward bounced
+   // windshield light for a seated first-person view.
+   if(!cabinBounce){
+    cabinBounce=Node(transform,"Interior bounce",new(-.074f,Headroom-.158f,Scout?.044f:-.375f)).gameObject.AddComponent<Light>();
+    cabinBounce.range=1.58f*SizeFactor;cabinBounce.color=new(1,.935f,.843f);
+    cabinBounce.intensity=0;cabinBounce.shadows=LightShadows.None;
+   }
+   float entry=Scout&&localSeat!=null?localSeat.enter:Board;
+   float open=Mathf.SmoothStep(0,1,Mathf.Clamp01(Mathf.Min(entry,1-entry)*5.4f));
+   cabinBounce.intensity=Mathf.Lerp(chase&&InspectCabin==0?0:.156f,.36f,open);
+   cabinBounce.enabled=cabinBounce.intensity>.001f;
+   if(InspectCabin!=0){
+    var at=Scout?new Vector3(-.062f,Headroom-.23f,.008f):new Vector3(-.09f,1.60f,-.412f);
+    if(InspectCabin==2)at=Scout?new Vector3(-.39f,Headroom-.24f,.337f):new Vector3(-.395f,1.55f,-.118f);
+    var aim=InspectCabin==1?new Vector3(-.21f,1.22f,.56f):InspectCabin==2?new Vector3(-.84f,1.19f,Scout?.16f:-.79f):
+       InspectCabin==3?new Vector3(.83f,1.20f,-.46f):new Vector3(0,1.38f,-1.32f);
+    if(InspectCabin==6){
+     at=new Vector3(0,Headroom-.714f,-.32f);
+     aim=new Vector3(0,Headroom,-.574f);
+    }
+    if(InspectCabin==5){
+     at=Scout?new Vector3(-1.025f,1.341f,-.084f):new Vector3(-1.087f,1.455f,-.718f);
+     aim=helm.localPosition;
+    }
+    owner.view.nearClipPlane=.024f;
+    owner.view.transform.SetPositionAndRotation(transform.TransformPoint(at),transform.rotation*Quaternion.LookRotation(aim-at));return;
+   }
    if(ReviewBoard&&!ReviewLiner){
-    var focus=transform.TransformPoint(-.81f,1.06f,Scout?.12f:-.64f);
-    var pos=transform.TransformPoint(-3.44f,1.59f,Scout?-1.28f:.81f);
+    float side=Scout?localSeat.Side:-1;
+    float z=Scout?localSeat.Z:-.64f;
+    var focus=transform.TransformPoint(side*.81f,1.06f,z);
+    var pos=transform.TransformPoint(side*2.64f,1.48f,z+(Scout?-.98f:.85f));
     owner.view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(focus-pos));return;
    }
    if(Scout){ScoutView(chase);return;}
    var v=owner.view.transform;
    outside=chase||!Ready;
-   if(!outside&&!cabinBounce){
-    cabinBounce=Node(transform,"Windshield bounce",new(-.21f,1.55f,.053f)).gameObject.AddComponent<Light>();
-    cabinBounce.range=1.03f;cabinBounce.color=new(.84f,.91f,1f);
-    cabinBounce.intensity=.094f;cabinBounce.shadows=LightShadows.None;
-   }
-   if(cabinBounce)cabinBounce.enabled=!outside;
    owner.view.nearClipPlane=outside?owner.CabinNear:Mathf.Min(.045f,owner.CabinNear);
    var target=Muzzle+Active.forward*34;
    if(outside){
@@ -215,6 +175,7 @@ namespace ValleyCamcorder
    shade.SetPixels32(pixels);shade.Apply(false,true);return shade;
   }
   void OnGUI(){
+   if(InspectCabin!=0)return;
    if(!owner||owner.Paused||owner.StrategicView&&owner.StrategicView.Active)return;
    if(!Human){
     if(AtPassengerDoor)owner.view.GetComponent<ValleyTape>().VehiclePanel("E   /   BOARD ALLIED SCOUT");
@@ -235,9 +196,9 @@ namespace ValleyCamcorder
    GUI.color=Color.white;
    GUI.Label(new Rect(w/2-5,h/2-11,20,22),"+");
    var mode=slot==1?"MG":slot==2?"SMOKE":primary==0?"CANNON":primary==1?"ROCKET":"FLAME";
-   var state=Repairing?"REPAIR":Hull<=25?"DISABLED":tracks?"TRACK":"EV";
+   var state=Hull<=25?"DISABLED":tracks?"TRACK":"EV";
    var ammo=reload[slot]>Time.time?$"{reload[slot]-Time.time:F1}S":$"{Capacity-used[slot]} / {Capacity}";
-   owner.view.GetComponent<ValleyTape>().VehiclePanel($"{state}   {Hull:F0}%    {Speed*3.6f:F0} KM/H    {mode}   {ammo}",
+   owner.view.GetComponent<ValleyTape>().DrivePanel(state,Speed,Hull,Repairing,repair,mode+"  "+ammo,
     "E EXIT    V VIEW    X REPAIR    L LIGHTS    H HORN",supplies);
    GUI.color=old;
   }

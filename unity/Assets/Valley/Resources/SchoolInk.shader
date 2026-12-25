@@ -13,12 +13,16 @@ Shader "Valley/School Ink"
     #include "../Shaders/FieldFinish.hlsl"
   CBUFFER_START(UnityPerMaterial)
     half4 _Tint;
-    float _Wear, _Paper;
+    float _Wear, _Paper, _Neck;
+    float4 _Hem;
   CBUFFER_END
   struct A { float3 p:POSITION; float3 n:NORMAL; half3 c:COLOR; };
   struct V {float4 p:SV_POSITION; half3 c:COLOR; float3 os:TEXCOORD0; float3 normal:TEXCOORD1; float3 ws:TEXCOORD2; float fog:TEXCOORD3;};
   V vert(A a){
     V o;
+    float edge=1-smoothstep(0,.085,a.p.y-_Hem.w);
+    if(_Neck>0)edge=max(edge,.32*smoothstep(_Neck-.062,_Neck,a.p.y));
+    a.p+=_Hem.xyz*edge*(.8+.2*sin(49*a.p.x+34*a.p.z));
     o.os=a.p;
     o.ws=TransformObjectToWorld(a.p);
     o.p=TransformWorldToHClip(o.ws);

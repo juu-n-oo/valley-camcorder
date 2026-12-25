@@ -788,20 +788,28 @@ namespace ValleyCamcorder
         }
 
         void Actions(float scale){
-            Garage(scale);
+
             var setup=new Rect(Screen.width*.5f-220*scale,Screen.height-61*scale,264*scale,44*scale);
             var deploy=new Rect(setup.xMax+8*scale,setup.y,168*scale,setup.height);
             if(Solo)deploy.x=(Screen.width-deploy.width)*.5f;
+            else if(houseSelected){
+                var actor=new Rect(setup.x-166*scale,setup.y,158*scale,setup.height);
+                Panel(actor,ValleyOsd.Blue,Color.white);
+                Print(actor,digits,17*scale,Color.white,"PLAYER SETUP");
+                if(GUI.Button(actor,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(false);
+            }
             if(!Solo)Panel(setup,ValleyOsd.Blue,Color.white);
             Panel(deploy,ValleyOsd.Blue,ValleyOsd.Yellow);
-            if(!Solo)Print(setup,digits,19*scale,Color.white,cycleSelected?"BICYCLE SETUP":"PLAYER SETUP");
+            if(!Solo)Print(setup,digits,19*scale,Color.white,houseSelected?"VEHICLE SETUP":cycleSelected?"BICYCLE SETUP":"PLAYER SETUP");
             bool disabled=OutOfStock||TooExpensive;
             Print(deploy,digits,18*scale,disabled?Color.gray:ValleyOsd.Yellow,
                 OutOfStock?"EMPTY":TooExpensive?"LOW SCORE":DeploymentPrice>0?"BUY  "+DeploymentPrice:"DEPLOY");
             string wallet="SCORE  "+player.CombatScore;
             if(DeploymentPrice>0)wallet+="    /    "+(Solo?"COST":"RESERVED")+"  "+DeploymentPrice;
             Print(new Rect(setup.x,setup.y-61*scale,460*scale,28*scale),digits,17*scale,TooExpensive?Color.red:Color.white,wallet);
-            if(!Solo&&GUI.Button(setup,GUIContent.none,GUIStyle.none))Menu.SetupFromMap(cycleSelected);
+            if(!Solo&&GUI.Button(setup,GUIContent.none,GUIStyle.none)){
+                if(houseSelected)Menu.SetupVehicle(kit.scout!=0);else Menu.SetupFromMap(cycleSelected);
+            }
             if(!disabled&&GUI.Button(deploy,GUIContent.none,GUIStyle.none))Deploy();
             if(blocked)Print(new Rect(setup.x,setup.y-32*scale,440*scale,30*scale),digits,17*scale,Color.white,"LAUNCH AREA BLOCKED");
         }

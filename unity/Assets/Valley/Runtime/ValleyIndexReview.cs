@@ -2104,6 +2104,14 @@ namespace ValleyCamcorder
             bool houseReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--house-review")>=0;
             if(scoutReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.ScoutSet(4);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
             if(houseReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
+            if(houseReview&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--slide-review")>=0){
+                SetupVehicle(false);
+                for(int i=0;i<2;i++){
+                    EditVehicle(i);yield return null;yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"Setup"+i,null);
+                }
+                EditVehicle(0);Back();
+            }
             bool fieldReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-review")>=0;
             bool fieldCar=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--field-car")>=0;
             if(fieldReview){
@@ -2427,7 +2435,12 @@ namespace ValleyCamcorder
             }
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--breach-review")>=0){yield return ReviewBreach(folder);yield break;}
             if(scoutReview){yield return ReviewScout(folder);yield break;}
-            if(houseReview){yield return ReviewHouse(folder);yield break;}
+            if(houseReview){
+                if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--mix-review")>=0)yield return CheckMix(folder,player.Car);
+                else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--slopes-review")>=0)yield return CheckInclines(folder,player.Car);
+                else yield return ReviewHouse(folder);
+                yield break;
+            }
             if(armsReview){yield return ReviewFieldArms(folder);yield break;}
             if(eagleReview){yield return ReviewEagle(folder);yield break;}
             if(windowReview){yield return ReviewWindow(folder);yield break;}
@@ -2995,6 +3008,305 @@ namespace ValleyCamcorder
             if(!shot)return;
             File.WriteAllBytes(Path.Combine(folder,name+".png"),shot.EncodeToPNG());
             Destroy(shot);
+        }
+    }
+    // Opt-in listener tap for --mix-review. No microphone, system volume changes or files during regular play.
+    internal sealed class ValleyMixTap : MonoBehaviour {
+        float[] samples;
+        int rate,channels;
+        internal volatile int written;
+        internal void StartTap(){
+            rate=AudioSettings.outputSampleRate;
+            samples=new float[rate*24*2];
+        }
+        void OnAudioFilterRead(float[] input,int count){
+            var dst=samples;if(dst==null)return;
+            channels=count;
+            int size=System.Math.Min(input.Length,dst.Length-written);
+            System.Array.Copy(input,0,dst,written,size);written+=size;
+        }
+        internal void Flush(string filename){
+            int n=written;
+            if(n==0)return;
+            using var w=new BinaryWriter(File.Create(filename));
+            w.Write(0x46464952);w.Write(36+n*2);w.Write(0x45564157);w.Write(0x20746D66);w.Write(16);
+            w.Write((short)1);w.Write((short)channels);w.Write(rate);w.Write(rate*channels*2);
+            w.Write((short)(channels*2));w.Write((short)16);w.Write(0x61746164);w.Write(n*2);
+            for(int i=0;i<n;i++)w.Write((short)Mathf.Clamp(samples[i]*32767,-32768,32767));
+        }
+    }
+    public sealed partial class ValleyTape {
+        IEnumerator CheckMix(string folder,ValleyHouseArmor vehicle){
+            vehicle.Release();vehicle.gameObject.SetActive(false);
+            player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+            var map=player.world.Map;
+            var at=ValleyManifest.Point(map.spawn);
+            float best=0,heading=0;
+            for(int k=0;k<32;k++){
+                var axis=Quaternion.Euler(0,k*11.25f,0)*Vector3.forward;
+                for(int i=0;i<48;i++){
+                    var p=at+axis*i;
+                    if(!Physics.Raycast(p+Vector3.up*1.5f,Vector3.down,out var floor,3)||map.RiverAbove(floor.point)||floor.normal.y<.85f||
+                       Physics.CheckCapsule(floor.point+Vector3.up*.36f,floor.point+Vector3.up*1.05f,.24f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))break;
+                    if(i>best){best=i;heading=k*11.25f;}
+                }
+            }
+            player.Warp(at,heading);
+            yield return new WaitForSeconds(1);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--slide-review")>=0){
+                yield return CheckSlides(folder,at,heading);
+                yield break;
+            }
+            var tap=player.view.gameObject.AddComponent<ValleyMixTap>();
+            tap.StartTap();
+            float start=Time.time,travel=0,next=2;
+            var prev=player.transform.position;
+            while(Time.time-start<17){
+                float t=Time.time-start;
+                player.rideControls=new ValleyPlayer.Controls{move=t<2||t>12?Vector2.zero:Vector2.up,run=t>5};
+                travel+=Vector3.Distance(prev,player.transform.position);prev=player.transform.position;
+                if(t>next){
+                    Debug.Log($"MIX t={t:F2} path={travel:F2} run={player.sound.BreathBank} samples={tap.written}");
+                    next+=2;
+                }
+                if(t>12.5f&&t<15.7f&&nextFoot<t){
+                    nextFoot=t+.48f;
+                    player.sound.DemoFoot("outdoorStone",true,player.transform.position+player.transform.right*(2+(t-12.5f)*3));
+                }
+                yield return null;
+            }
+            player.rideControls=default;
+            tap.Flush(Path.Combine(folder,"Gameplay.wav"));
+            Debug.Log($"MIX path={travel} samples={tap.written} heading={heading} clearance={best}");
+            var check=new FieldFinish();
+            bool ok=player.sound.GritLayer(check)==-1;
+            var grit=player.view.gameObject.AddComponent<ValleyMixTap>();
+            grit.StartTap();
+            for(int i=0;i<3;i++){
+                check=default;
+                check.Advance(60,6,i==1,false,true,true,i==2);
+                player.sound.Cue("seat");
+                int kind=player.sound.GritLayer(check);
+                ok&=kind==i;
+                yield return new WaitForSeconds(1.12f);
+                check.Advance(1,0,false,true,false,false);
+                ok&=player.sound.GritLayer(check)==-1;
+            }
+            grit.Flush(Path.Combine(folder,"Grit.wav"));
+            Debug.Log($"GRIT soil mud sand wash={ok}");
+            Application.Quit(ok&&tap.written>0&&travel>5?0:1);
+        }
+        bool shootingReview;
+        IEnumerator CheckSlides(string folder,Vector3 at,float heading){
+            var rig=player.GetComponent<ValleyNajin>();
+            player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+            rig.ReviewSlide=shootingReview=true;
+            Time.captureDeltaTime=.025f;
+            int failures=0;
+            for(int model=0;model<3;model++)for(int kind=0;kind<2;kind++){
+                FieldUniform.ReviewDress(model*3,player);
+                bool dive=kind==1;
+                player.Warp(at,heading);
+                player.Equipment.ResetAmmunition();float gap=0,palmGap=0,height=-10;
+                var launch=at;
+                bool active=false;float kick=0;int prior=player.Equipment.Shots;
+                for(int step=-55;step<=45;step++){
+                    player.CombatBoundary.Reset();player.ReviewEndurance();
+                    player.rideControls=new ValleyPlayer.Controls{
+                        slot=step==-51?2:0,run=step<0,move=step<0?Vector2.up:Vector2.zero,
+                        aim=step==16,look=step>=31&&step<38?new Vector2(5,0):Vector2.zero,trigger=step==27,triggerHeld=step==27,z=step==0&&dive,crouch=step>=0&&!dive};
+                    if(step==0)launch=player.transform.position;
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    if(step>=-30){
+                        gap=Mathf.Max(gap,rig.WristGap);
+                        palmGap=Mathf.Max(palmGap,rig.PalmGap);
+                        if(step<=5)height=Mathf.Max(height,rig.CarryHeight);
+                    }
+                    active|=player.lowEntry.Active;kick=Mathf.Max(kick,player.shotMotion.Push);
+                    if(step==-1||step==4||step==9||step==14||step==21||step==28||step==32||step==41)
+                        SaveIndexFrame(folder,$"Slide-{model}-{kind}-{step+1:D2}",null);
+                }
+                float distance=Vector3.Distance(player.transform.position,launch);
+                bool ok=active&&player.Prone==dive&&!player.lowEntry.Active&&distance>.43f&&distance<2.1f&&player.Equipment.Shots>prior&&kick>.01f&&gap<.017f&&palmGap<.003f&&height<.12f;
+                if(!ok)failures++;
+                Debug.Log($"SLIDE model={model} dive={dive} moved={distance:F3} active={active} shots={player.Equipment.Shots-prior} kick={kick:F3} wrist={gap:F4} palm={palmGap:F4} carry={height:F3} pass={ok}");
+            }
+            player.rideControls=default;
+            FieldUniform.ReviewDress(0,player);
+            player.Warp(at,heading);
+            for(int eye=1;eye<=2;eye++){
+                rig.HairAngle=eye;
+                player.Warp(at,heading);
+                for(int n=0;n<83;n++){
+                    player.CombatBoundary.Reset();player.ReviewEndurance();
+                    player.rideControls=new ValleyPlayer.Controls{
+                        hand=eye==1&&n==0,move=n>=14&&n<42?Vector2.up:Vector2.zero,run=n<42,
+                        look=new Vector2(n>=45&&n<51?5:n>=55&&n<61?-5:0,0)};
+                    yield return null;
+                    if(n==13||n==39||n==51||n==62||n==82){
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,$"Hair-{eye}-{n}",null);
+                        Debug.Log($"HAIR angle={eye} step={n} swing={rig.HairDeflection:F3}");
+                    }
+                }
+            }
+            IndexFit.Clothes[3]=2;IndexFit.Clothes[4]=3;IndexFit.Clothes[6]=3;IndexFit.Clothes[8]=2;
+            rig.Redress();player.Warp(at,heading);
+            for(int n=0;n<=37;n++){
+                rig.HairAngle=n<13?1:0;
+                player.CombatBoundary.Reset();player.ReviewEndurance();
+                player.rideControls=new ValleyPlayer.Controls{run=n>=13,move=n>=13?Vector2.up:Vector2.zero};
+                yield return null;
+                if(n==12||n>=20){
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,n==12?"FitFront":"Run-"+n,null);
+                }
+            }
+            Time.captureDeltaTime=0;
+            Application.Quit(failures==0?0:1);
+        }
+        float nextFoot;
+    }
+    public sealed partial class ValleyTape {
+        IEnumerator CheckInclines(string folder,ValleyHouseArmor car){
+            var origin=car.transform.position;
+            car.Release();car.gameObject.SetActive(false);
+            var avatar=player.GetComponent<ValleyYunmi>();avatar.ThirdPerson=true;
+            var naj=player.GetComponent<ValleyNajin>();
+            player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+            Vector3 site=default,normal=Vector3.up;
+            float best=0;
+            for(int i=0;i<1800;i++){
+                float a=i*2.39996f,r=5+.026f*i;
+                var search=origin+new Vector3(Mathf.Sin(a)*r,12,Mathf.Cos(a)*r);
+                if(!Physics.Raycast(search,Vector3.down,out var ground,29,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                float grade=Vector3.Angle(Vector3.up,ground.normal);
+                if(!player.world.Map.Walkable(ground.point)||grade<5||grade>16||grade<=best||player.world.Map.RiverAbove(ground.point))continue;
+                bool good=true;
+                for(int j=0;j<12&&good;j++){
+                    var d=new Vector3(Mathf.Cos(j*Mathf.PI/6),0,Mathf.Sin(j*Mathf.PI/6))*1.52f;
+                    if(!Physics.Raycast(ground.point+d+Vector3.up,Vector3.down,out var edge,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                       Mathf.Abs(Vector3.Dot(edge.point-ground.point,ground.normal))>.115f)good=false;
+                }
+                if(!good||Physics.CheckBox(ground.point+ground.normal*1.05f,new Vector3(1.95f,.86f,1.95f),Quaternion.FromToRotation(Vector3.up,ground.normal),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                site=ground.point;normal=ground.normal;best=grade;
+            }
+            Debug.Log($"GRADE site={site} angle={best}");
+            if(best<5){Application.Quit(1);yield break;}
+            int total=0,failed=0;
+            var downhill=Vector3.ProjectOnPlane(Vector3.down,normal).normalized;
+            bool quick=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--quick")>=0;
+            bool cabinPass=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cabin-pass")>=0;
+            var crew=new ValleyCharacterDemo[4];
+            for(int i=0;i<4;i++){
+                var ai=crew[i]=player.Facilities.CreateAnimationDemo();
+                ai.BeginPatrol(site,i%2==0,player.transform,1);
+                ai.ArmForMatch();ai.Dispatch(site,i);ai.enabled=false;
+                Debug.Log($"GLOVE npc={i} hinges={ai.GloveHinges}");
+                if(ai.GloveHinges!=20)failed++;
+            }
+            Application.targetFrameRate=-1;QualitySettings.vSyncCount=0;Time.captureDeltaTime=.0125f;
+            for(int model=0;model<14;model++){
+                if(quick&&model!=0&&model!=10)continue;
+                var kit=new HouseKit();
+                if(model<10)kit.Preset(5-model/2,model%2==0);else kit.ScoutSet(HouseKit.Scouts[model-10]);
+                string id=model<10?"H"+kit.hull+(kit.tracks?"T":"W"):"S"+kit.scout;
+                var rig=ValleyHouseArmor.Spawn(player,site,downhill,kit);
+                rig.ReviewDrive=true;rig.ReviewBoard=true;
+                rig.Release();
+                for(int slot=0;slot<(rig.Scout?4:1);slot++){
+                    var s=rig.Scout?rig.places[slot]:null;
+                    for(int i=0;i<4;i++){
+                        var ai=crew[i];ai.gameObject.SetActive(rig.Scout&&i!=slot);
+                        if(rig.Scout&&i!=slot){rig.Embark(rig.places[i],ai);rig.places[i].enter=1;}
+                    }
+                    for(int outfit=0;outfit<9;outfit++){
+                        if((quick||cabinPass)&&outfit%3!=2)continue;
+                        FieldUniform.ReviewDress(outfit,player);
+                        for(int slope=0;slope<2;slope++){
+                            var dir=Quaternion.AngleAxis(slope==0?26:206,normal)*downhill;
+                            rig.transform.SetPositionAndRotation(site,Quaternion.LookRotation(dir,normal));
+                            var entry=s==null?rig.Entry:rig.Threshold(s);
+                            if(!rig.Floor(entry,out var landing)){failed++;Debug.LogError("No slope landing");continue;}
+                            player.Warp(landing,rig.transform.eulerAngles.y);
+                            if(s==null)player.BoardHouse(rig);else rig.Embark(s,null);
+                            rig.Outside=landing;if(s!=null)s.outside=landing;
+                            string key=id+"-"+slot+"-"+outfit+"-"+slope;
+                            float closest=10,top=-10;
+                            for(int pass=0;pass<2;pass++){
+                                if(pass==1){if(s==null)rig.Leaving=true;else s.exit=true;}
+                                for(int n=1;n<=10;n++){
+                                    if(s==null)rig.Drive(.10001f/.61f,0,0,false,false,false,false,false);
+                                    else rig.MoveSeat(s,.10001f/.613f);
+                                    if(s!=null)for(int i=0;i<4;i++)if(i!=slot)crew[i].ScoutPose(.04f);
+                                    bool peek=n==2&&pass==0&&slot==0&&outfit==2&&slope==0;
+                                    if(peek)rig.InspectCabin=5;
+                                    player.EnduranceHealth();player.CombatBoundary.Reset();
+                                    yield return null;
+                                    if(n==10&&pass==1)continue;
+                                    yield return new WaitForEndOfFrame();
+                                    if(peek){SaveIndexFrame(folder,"Cab-"+id+"-5",null);rig.InspectCabin=0;player.view.nearClipPlane=player.CabinNear;}
+                                    var tr=rig.transform;
+                                    var head=tr.InverseTransformPoint(naj.Joints[2].position);
+                                    if(Mathf.Abs(head.x)<rig.InnerWidth)top=Mathf.Max(top,head.y-rig.Headroom);
+                                    if(s!=null)for(int i=0;i<4;i++)if(i!=slot)closest=Mathf.Min(closest,crew[i].ReviewGap(naj.Joints)/rig.SizeFactor);
+                                    if(pass==1&&n==4&&slot==0&&slope==0&&outfit==5){
+                                        var parts=rig.GetComponentsInChildren<MeshRenderer>();
+                                        var muted=new System.Collections.Generic.List<MeshRenderer>();
+                                        foreach(var r in parts)if(r.enabled&&!r.name.Contains("enamel")){r.enabled=false;muted.Add(r);}
+                                        var cam=player.view;
+                                        var target=RenderTexture.GetTemporary(Screen.width,Screen.height,24);
+                                        var old=cam.targetTexture;
+                                        cam.targetTexture=target;cam.Render();cam.targetTexture=old;
+                                        SaveIndexFrame(folder,"Shell-"+id,target);
+                                        RenderTexture.ReleaseTemporary(target);
+                                        foreach(var r in muted)r.enabled=true;
+                                    }
+                                    if(n==(pass==0?5:4))SaveIndexFrame(folder,key+(pass==0?"-In":"-Out"),null);
+                                }
+                                if(pass==0&&slot==0&&outfit==2&&slope==0){
+                                    avatar.ThirdPerson=false;
+                                    for(int eye=1;eye<=6;eye++){
+                                        if(eye==5)continue;
+                                        rig.InspectCabin=eye;
+                                        yield return null;
+                                        yield return new WaitForEndOfFrame();
+                                        SaveIndexFrame(folder,"Cab-"+id+"-"+eye,null);
+                                    }
+                                    if(quick){
+                                        rig.InspectCabin=0;
+                                        rig.Hull=52;
+                                        for(int tick=0;tick<24;tick++)rig.Drive(.1f,0,0,false,true,false,false,false);
+                                        yield return null;
+                                        yield return new WaitForEndOfFrame();
+                                        SaveIndexFrame(folder,"Repair-"+id,null);
+                                        rig.Hull=100;rig.Drive(.01f,0,0,false,false,false,false,false);
+                                    }
+                                    rig.InspectCabin=0;avatar.ThirdPerson=true;
+                                    player.view.nearClipPlane=player.CabinNear;
+                                }
+                                bool done=pass==0?(s==null?rig.Ready:s.Settled):!player.Car;
+                                total++;if(!done||top<-5||top>0||player.Health<=0)failed++;
+                            }
+                            if(top<-5||top>0)Debug.LogWarning($"Blocked {key} rewind={player.Rewinding} paused={player.Paused} map={player.StrategicView.Active} down={player.Incapacitated} t={Time.time}");
+                            Debug.Log($"FIT {key} gap={closest:F3} roof={top:F3} others={(rig.Scout?rig.Occupants:0)}");
+                        }
+                    }
+                    if(rig.Scout)rig.Release();
+                }
+                rig.gameObject.SetActive(false);Destroy(rig.gameObject);
+            }
+            Time.captureDeltaTime=0;
+            Debug.Log($"GRADE total={total} failed={failed}");Application.Quit(failed==0?0:1);
+        }
+    }
+    internal sealed partial class ValleyCharacterDemo {
+        internal float ReviewGap(Transform[] b){
+            float d=100;
+            for(int i=0;i<9;i++)for(int j=1;j<=17;j++)d=Mathf.Min(d,(b[i].position-joints[j].position).sqrMagnitude);
+            return Mathf.Sqrt(d);
         }
     }
 }

@@ -52,6 +52,9 @@ namespace ValleyCamcorder
             internal ValleyYunmiViewArm viewArm;
             internal ValleyNajinViewArm najinArm;
             internal bool ContactActive {get;private set;}
+            internal bool GripLocked {get;private set;}
+            internal Vector3 PalmError=>GripLocked&&ContactActive?gripPoint-frame.TransformPoint(contactOffset):Vector3.zero;
+            Vector3 gripPoint;
             public float side;
             public bool female;
             float UpperLength=>ValleyNajinAssets.Available?ValleyNajinAssets.Data.skeleton.upperArm:.325f;
@@ -86,6 +89,7 @@ namespace ValleyCamcorder
             Vector3 palmOffset=new(0,0,.122f);
             Vector3 contactOffset;
             float closing, closingSpeed, indexPressure;
+            readonly float[] fingerDrive=new float[5];
             internal Vector3 PalmContact => frame.TransformPoint(contactOffset);
             internal bool fixedShoulder;
             float ShoulderTravel => fixedShoulder?.048f: side<0 ? .14f : .092f;
@@ -173,8 +177,14 @@ namespace ValleyCamcorder
                         {
                             var axis=flex[joint];
                             var delta=Vector3.SignedAngle(Vector3.ProjectOnPlane(now,axis),Vector3.ProjectOnPlane(goal,axis),axis);
-                            var angle=Quaternion.Angle(rest[joint],node.localRotation);
-                            delta=Mathf.Clamp(angle+delta,4,joint==1 ? 102 : 77)-angle;
+                            // Flexion is signed. Keep the distal hinge coupled to the middle
+                            // phalanx while allowing the thumb IP to oppose independently.
+                            var relative=Quaternion.Inverse(rest[joint])*node.localRotation;
+                            float angle=2*Mathf.Atan2(Vector3.Dot(new Vector3(relative.x,relative.y,relative.z),axis),relative.w)*Mathf.Rad2Deg;
+                            angle=Mathf.DeltaAngle(0,angle);
+                            float limit=thumb?(joint==1?58:76):joint==1?102:
+                                Mathf.Min(77,10+.68f*Quaternion.Angle(rest[1],bones[1].localRotation));
+                            delta=Mathf.Clamp(angle+delta,2,limit)-angle;
                             node.localRotation*=Quaternion.AngleAxis(Mathf.Clamp(delta,-11,11),axis);
                         }
                         if(dish && DishOverlap(dish)>Mathf.Max(.0007f,overlap))
@@ -257,6 +267,7 @@ namespace ValleyCamcorder
                 var lockWeight=held.HasValue && held.Value.Anchored
                     ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,.98f,blend)) : 0;
                 var anchored=lockWeight>=1;
+                GripLocked=anchored;gripPoint=goal;
                 bool reset=active && !frame.gameObject.activeSelf || Vector3.Distance(frame.position,goal)>1.1f;
                 frame.rotation=reset || anchored ? desiredRotation :
                     Quaternion.Slerp(frame.rotation,desiredRotation,1-(1-lockWeight)*Mathf.Exp(-dt*19));
@@ -342,8 +353,12 @@ namespace ValleyCamcorder
                     localWrist=view.InverseTransformPoint(frame.position);
                     localWristRotation=Quaternion.Inverse(lastView)*frame.rotation;
                 }
-                BendFingers(grasp,trigger,held,dt,pinch);
-                if(active)SeparatePads();
+                // When released, FullBodyPose owns this hand. Two opposing
+                // flexion targets in one frame flatten the running grasp.
+                if(active){
+                    BendFingers(grasp,trigger,held,dt,pinch);
+                    SeparatePads();
+                }
                 frame.gameObject.SetActive(active);
                 upper.gameObject.SetActive(active);
                 forearm.gameObject.SetActive(active);
@@ -378,11 +393,18 @@ namespace ValleyCamcorder
                         // The index meets the thumb while the other fingers fold into the palm.
                         curl*=i==0?.56f:i==4?.81f:1f;
                     }
+                    // Flexors close from the little finger inwards. The index
+                    // leads on release. Isolate the trigger and pinch pair.
+                    float response=pinch&&(i==0||thumb)?47:thumb?26:curl>fingerDrive[i]?24+4*i:39-4*i;
+                    fingerDrive[i]=Mathf.Lerp(fingerDrive[i],curl,1-Mathf.Exp(-response*dt));
+                    curl=fingerDrive[i];
                     if(trigger>=0 && i==0) curl=Mathf.Lerp(.32f,.80f,indexPressure);
                     for(var joint=0;joint<3;joint++)
                     {
                         var follow=joint==0 ? curl : Mathf.SmoothStep(0,1,Mathf.InverseLerp(joint*.09f,1,curl));
                         var angle=Mathf.Lerp(joint==0 ? 4 : 7,ClosedAngles[i][joint],follow);
+                        // The fingertip follows the moving PIP, including when releasing the grip.
+                        if(!thumb&&joint==2)angle=Mathf.Lerp(7,ClosedAngles[i].z,Mathf.InverseLerp(7,ClosedAngles[i].y,digit.angle[1]));
                         digit.angle[joint]=Mathf.Lerp(digit.angle[joint],angle,1-Mathf.Exp(-dt*(joint==0 ? 29 : 23-joint)));
                         var bend=Quaternion.AngleAxis(digit.angle[joint],digit.flex[joint]);
                         if(joint==0)

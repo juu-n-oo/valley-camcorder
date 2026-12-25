@@ -111,27 +111,75 @@ namespace ValleyCamcorder
             editing=id;
             if(player.StrategicView)player.StrategicView.kit=ModelKit(id);
         }
+        internal void SetupVehicle(bool scout){
+            InDeploymentSetup=true;
+            Open(Page.Vehicles);
+            EditVehicle(scout?1:0);
+        }
+        static readonly string[] series={"","COTTAGE","SUN","CASTLE","MUSHROOM","ORBIT"};
+        static readonly string[] loadout={"HUNTER CANNON","ROCKET   /   8","FLAMETHROWER"};
         void VehicleEditor(){
             var view=cars[editing];
             var area=new Rect(20,86,514,510);
             Cell(area,true);
-            GUI.DrawTexture(area,view.image,ScaleMode.ScaleToFit);
+            GUI.DrawTexture(new Rect(area.x+5,area.y+5,area.width-10,area.height-10),view.image,ScaleMode.ScaleToFit);
             var e=Event.current;
             if(area.Contains(e.mousePosition)&&e.type==EventType.MouseDrag){view.Turn(-e.delta.x*.65f,e.delta.y*.55f);e.Use();}
             Caption(new Rect(20,598,514,37),editing==0?"HOUSE ARMOR":"SCOUT   /   4 SEATS",26,paper);
-            Caption(new Rect(20,650,670,44),"DRAG TO ROTATE   /   CHANGES APPLIED",20,paper);
+            Caption(new Rect(20,650,514,44),"DRAG TO ROTATE   /   AUTO APPLY",20,paper);
             var kit=ModelKit(editing);
-            GUILayout.BeginArea(new Rect(555,86,380,540),GUI.skin.box);
+
             var before=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.flameScout);
             bool prev=GUI.changed;GUI.changed=false;
-            ValleyStrategicView.EquipmentOptions(kit);
+            bool scout=editing==1;
+            bool Key(int x,int y,int width,string label,bool active){
+                var r=new Rect(x,y,width,44);
+                Fill(r,active?cursor:tapeBlue);
+                return Choice(r,label,active,true,21);
+            }
+            void Section(int y,string label){
+                Fill(new Rect(555,y+13,14,14),mint);
+                Caption(new Rect(578,y,355,38),label,20,mint);
+            }
+            if(Key(555,86,185,"HOUSE ARMOR",!scout)&&scout){EditVehicle(0);return;}
+            if(Key(749,86,185,"SCOUT",scout)&&!scout){EditVehicle(1);return;}
+            Section(147,"01   /   "+kit.Role);
+            int col=0;
+            foreach(int i in scout?HouseKit.Scouts:HouseKit.Houses){
+                int width=scout?97:77;
+                string tag=scout?i==5?"A1":i==4?"A2":i==7?"S1":"S2":i==3?"F1":i==4?"F2":i==1?"S1":i==2?"S2":"AMP";
+                bool active=scout?kit.scout==i:kit.hull==i;
+                if(Key(555+width*col++,190,width-8,tag,active)&&!active){
+                    if(scout)kit.ScoutSet(i);else kit.Preset(i,kit.tracks);
+                }
+            }
+            Section(251,scout?"02   /   SCOUT 0"+kit.scout:"02   /   "+series[kit.hull]);
+            if(!scout){
+                if(Key(555,294,185,"WHEELS",!kit.tracks)&&kit.tracks)kit.Preset(kit.hull,false);
+                if(Key(749,294,185,"TRACKS",kit.tracks)&&!kit.tracks)kit.Preset(kit.hull,true);
+                Section(354,"03   /   PRIMARY");
+                for(int i=0;i<3;i++)if(Key(555,397+51*i,379,loadout[i],kit.main==i))kit.main=i;
+            }else{
+                Caption(new Rect(555,294,379,44),"4 SEATS   /   2 ROCKETS",22,paper);
+                Section(354,kit.Assault?"03   /   AUXILIARY":"03   /   SUPPORT");
+                if(kit.Assault){
+                    if(Key(555,397,185,"MG",!kit.flameScout))kit.flameScout=false;
+                    if(Key(749,397,185,"FLAME",kit.flameScout))kit.flameScout=true;
+                }else Caption(new Rect(555,397,379,44),"J SUPPLY   K FIRST AID",20,paper);
+                Caption(new Rect(555,458,379,44),"1-4 SEAT   SPACE ROOF",20,paper);
+                Caption(new Rect(555,505,379,44),"E WINDOW   X REPAIR",20,paper);
+            }
+            Caption(new Rect(555,563,379,44),$"COST {ValleyPlayer.Price(kit)}   /   SCORE {player.CombatScore}",20,mint);
+            if(InDeploymentSetup&&Key(555,652,160,"ON FOOT",false)){
+                player.StrategicView.houseSelected=false;Back();return;
+            }
             if(before!=(kit.hull,kit.cabin,kit.wheel,kit.main,kit.tracks,kit.scout,kit.flameScout)){
                 var angles=view.Angles;view.Close();
                 cars[editing]=new IndexPreview(null,player,kit);
                 cars[editing].SetAngles(angles);
             }
             GUI.changed|=prev;
-            GUILayout.EndArea();
+
         }
         void Open(Page target){
             if(page==Page.Options)SaveOptions();
@@ -153,7 +201,7 @@ namespace ValleyCamcorder
         internal void OpenMapPause()=>Open(Page.Pause);
         bool MapPause=>player.StrategicView&&player.StrategicView.MapPaused;
         void Back(){
-            if(editing>=0){editing=-1;return;}
+            if(editing>=0&&!InDeploymentSetup){editing=-1;return;}
             if(MapPause&&page==Page.Pause){player.StrategicView.ToggleMapPause();return;}
             if(InDeploymentSetup){
                 InDeploymentSetup=false;
@@ -236,8 +284,8 @@ namespace ValleyCamcorder
                 case Page.Maps:case Page.Vehicles:Catalogue();break;
                 case Page.Player:case Page.Bicycle:Fitting();break;
             }
-            if(page!=Page.Title&&player.Paused){
-                if(Choice(new Rect(736,650,200,48),"BACK",false,true,27))Back();
+            if(page!=Page.Title&&(player.Paused||InDeploymentSetup)){
+                if(Choice(new Rect(736,650,200,48),editing>=0?"DONE":"BACK",false,true,27))Back();
                 if(Event.current.type==EventType.KeyDown&&Event.current.keyCode==KeyCode.Escape){
                     Event.current.Use();
                     if(!MapPause||player.StrategicView.PauseFrame!=Time.frameCount)Back();

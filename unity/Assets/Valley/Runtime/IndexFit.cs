@@ -48,6 +48,15 @@ namespace ValleyCamcorder
                 var target=knit?sock:shoe;
                 target.Add(a);target.Add(b);target.Add(c);
             }
+            // Keep the ribbed cuff shading in rest space, so the knit travels with the ankle.
+            for(int i=0;i<points.Length;i++){
+                var p=points[i];
+                if(p.y<.152f)continue;
+                float fibre=Mathf.Sin(760*p.y)*.021f+Mathf.Cos(490*p.x+230*p.z)*.037f;
+                float cuff=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.167f,.198f,p.y));
+                color[i]*=1+fibre-.085f*cuff*(.5f+.5f*Mathf.Cos(710*p.x));
+            }
+            mesh.colors=color;
             mesh.subMeshCount=2;
             mesh.SetTriangles(shoe,0,false);mesh.SetTriangles(sock,1,false);
             renderer.sharedMaterials=new[]{renderer.sharedMaterial,renderer.sharedMaterial};
