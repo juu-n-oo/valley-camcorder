@@ -99,10 +99,7 @@ namespace ValleyCamcorder
     else {Cue("Pop",.53f);Puff(origin,dir,Color.yellow,6,.083f,29,.09f);}
     if(flame)SweepFlame(origin,dir);
     else{
-     int hits=Physics.SphereCastNonAlloc(origin,.029f,dir,samples,106,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-     RaycastHit closest=default;
-     for(int i=0;i<hits;i++)if(!Self(samples[i].collider)&&(!closest.collider||samples[i].distance<closest.distance))closest=samples[i];
-     if(closest.collider)Strike(closest,dir,9);
+     owner.StartCoroutine(FlyBurst(origin,dir));
     }
    }else{
     bool rocket=primary==1;
@@ -123,6 +120,27 @@ namespace ValleyCamcorder
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
    if(++used[slot]>=Capacity)reload[slot]=Time.time+(slot==2?28:slot==1?3.1f:flame?5:primary==1?6:2.7f);
   }
+  IEnumerator FlyBurst(Vector3 origin,Vector3 dir){
+   var v=dir*89;
+   float distance=0;
+   while(this&&distance<106){
+    float frame=Time.deltaTime;
+    while(frame>0){
+     float dt=Mathf.Min(frame,ValleyFlight.MaxStep);
+     frame-=dt;
+     var delta=ValleyFlight.Step(ref v,dt,.0046f,ValleyFlight.Wind);
+     float length=Mathf.Min(delta.magnitude,106-distance);
+     if(length<1e-7f)yield break;
+     dir=delta.normalized;
+     int hits=Physics.SphereCastNonAlloc(origin,.029f,dir,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+     RaycastHit closest=default;
+     for(int i=0;i<hits;i++)if(!Self(samples[i].collider)&&(!closest.collider||samples[i].distance<closest.distance))closest=samples[i];
+     if(closest.collider){Strike(closest,dir,9);yield break;}
+     distance+=length;origin+=dir*length;
+    }
+    yield return null;
+   }
+  }
   void Strike(RaycastHit hit,Vector3 dir,int damage){
    if(!npc)owner.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
    var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
@@ -131,8 +149,17 @@ namespace ValleyCamcorder
   }
   IEnumerator Fly(Transform shot,Vector3 dir,bool rocket,ValleyCharacterDemo shooter,ValleyPlayer game,bool antiPersonnel=false){
    float distance=0;
-   while(shot&&distance<180){
-    float step=Time.deltaTime*(rocket?36:110);
+   var velocity=dir.normalized*(rocket?36:110);
+   float age=0,remaining=0;
+   while(shot&&distance<180&&age<8){
+    if(remaining<=0)remaining=Time.deltaTime;
+    if(remaining<=0){yield return null;continue;}
+    float dt=Mathf.Min(remaining,ValleyFlight.MaxStep);
+    remaining-=dt;age+=dt;
+    var travel=ValleyFlight.Step(ref velocity,dt,rocket?.0028f:.0019f,ValleyFlight.Wind);
+    float step=travel.magnitude;
+    if(step<1e-7f)continue;
+    dir=travel/step;
     RaycastHit hit=default;
     if(this&&distance<4){
      foreach(var h in Physics.SphereCastAll(shot.position,.083f,dir,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
@@ -164,8 +191,9 @@ namespace ValleyCamcorder
      break;
     }
     distance+=step;shot.position+=dir*step;
-    if(!rocket)shot.Rotate(600*Time.deltaTime,0,0);
-    yield return null;
+    if(!rocket)shot.Rotate(600*dt,0,0);
+    else shot.rotation=Quaternion.FromToRotation(shot.forward,dir)*shot.rotation;
+    if(remaining<=0)yield return null;
    }
    if(shot)Destroy(shot.gameObject);
   }

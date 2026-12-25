@@ -1267,6 +1267,21 @@ namespace ValleyCamcorder
             var bendPlane=new ValleyNajin.BendPlane();
             var bent=bendPlane.Resolve(Vector3.forward,Vector3.forward,.02f);
             pass&=Mathf.Abs(bent.sqrMagnitude-1)<.001f&&Mathf.Abs(bent.z)<.001f;
+            foreach(int rate in new[]{30,60,120,144}){
+                Vector3 p=default,d=default,windy=default;
+                var v=new Vector3(0,3,10);var slow=v;var blown=v;
+                int subdivisions=Mathf.CeilToInt(1f/(rate*ValleyFlight.MaxStep));
+                int steps=rate*subdivisions;
+                for(int n=0;n<steps;n++){
+                    p+=ValleyFlight.Step(ref v,1f/steps,0,Vector3.zero);
+                    d+=ValleyFlight.Step(ref slow,1f/steps,.02f,Vector3.zero);
+                    windy+=ValleyFlight.Step(ref blown,1f/steps,.02f,Vector3.right*3);
+                }
+                float error=Vector3.Distance(p,new Vector3(0,3-.5f*ValleyToyCar.AirGravity,10));
+                bool valid=error<.0001f&&d.z<10&&d.z>0&&windy.x>.01f;
+                Debug.Log($"FLIGHT hz={rate} vacuumError={error} drag={d} wind={windy} valid={valid}");
+                pass&=valid;
+            }
             Debug.Log($"ARMS pass={pass}");
             Application.Quit(pass?0:1);
         }

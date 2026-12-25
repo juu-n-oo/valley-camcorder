@@ -285,7 +285,7 @@ namespace ValleyCamcorder
         internal void Advance(float dt){
             if(car)transform.position=car.transform.TransformPoint(local);
             else if(released&&!settled){
-                int steps=Mathf.Clamp(Mathf.CeilToInt(velocity.magnitude*dt/.055f),1,96);
+                int steps=Mathf.Clamp(Mathf.CeilToInt(dt*Mathf.Max(1/ValleyFlight.MaxStep,velocity.magnitude/.055f)),1,96);
                 for(int i=0;i<steps&&!settled;i++)Move(dt/steps);
             }
             fuse-=dt;
@@ -299,8 +299,7 @@ namespace ValleyCamcorder
             game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,!actor,actor,!counter);
         }
         void Move(float dt){
-            velocity+=Physics.gravity*dt;
-            var delta=velocity*dt;
+            var delta=ValleyFlight.Step(ref velocity,dt,bank?.019f:.012f,ValleyFlight.Wind);
             float radius=bank?.047f:.028f;
             if(Physics.SphereCast(transform.position,radius,delta.normalized,out var hit,delta.magnitude,game.interactionMask,QueryTriggerInteraction.Ignore)){
                 transform.position=hit.point+hit.normal*(radius+.002f);

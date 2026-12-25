@@ -1596,8 +1596,8 @@ namespace ValleyCamcorder
             if(!aiming||service||(patrolEagle.Shotgun||patrolEagle.field!=0)&&patrolEagle.kick>0||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
             var muzzle=patrolEagle.Muzzle;
             if(Vector3.Dot(forward,body.forward)<.68f||Physics.Linecast(chest,muzzle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;
-            float flight=Vector3.Distance(muzzle,target)/74;
-            var heading=(target-muzzle+Vector3.up*(4*flight*flight)).normalized;
+            float flight=Vector3.Distance(muzzle,target)/patrolEagle.PelletProfile.speed;
+            var heading=(target-muzzle+Vector3.up*(.5f*ValleyToyCar.AirGravity*flight*flight)).normalized;
             var shot=patrolEagle.Fire((heading+UnityEngine.Random.insideUnitSphere*(mounted?.04f:.012f)).normalized,this);
             reviewShots?.Add(shot);
             FieldTrace.Note(this,"shot");Throws++;remaining--;cooldown=patrolEagle.field!=0?(patrolEagle.Automatic&&remaining%4!=0?.08f:.41f):patrolEagle.M30?1.12f:patrolEagle.M1897?1.68f:patrolEagle.M1887?1.06f:patrolEagle.Shotgun?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
@@ -1766,7 +1766,7 @@ namespace ValleyCamcorder
             if(remaining<=0||Health<=0||!guide.BattleLive)return;
             float speed=arena?(item==2?30:28):66;
             float flight=Vector3.Distance(origin,target)/speed;
-            var heading=((target-origin+Vector3.up*(arena?0:3.6f*flight*flight)).normalized+deflection*aimShock*.32f+
+            var heading=((target-origin+Vector3.up*(arena?0:.5f*ValleyToyCar.AirGravity*flight*flight)).normalized+deflection*aimShock*.32f+
                 (drift>0?UnityEngine.Random.insideUnitSphere*drift:Vector3.zero)).normalized;
             if(Throws%4==1&&!overwatch)heading=(heading+body.right*.12f).normalized;
             double beforeSpawn=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;

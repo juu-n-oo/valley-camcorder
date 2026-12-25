@@ -3,12 +3,45 @@ using UnityEngine;
 
 namespace ValleyCamcorder
 {
+    // Shared world-space flight model for the game's toy ammunition. Distances in metres.
+    internal static class ValleyFlight
+    {
+        internal const float MaxStep=1f/120;
+        internal static Vector3 Wind {
+            get {
+                float t=Time.fixedTime;
+                float strength=ValleyWeather.Storm?4:ValleyWeather.ClearSky?1.25f:2.1f;
+                return new Vector3(strength*(1+.38f*Mathf.Sin(1.56f*t)),0,
+                    strength*(.5f+.21f*Mathf.Sin(.71f*t)));
+            }
+        }
+        static Vector3 Force(Vector3 v,Vector3 wind,float k,float g,float linear,float thrust){
+            var relative=v-wind;
+            var acceleration=Vector3.down*g-relative*(linear+k*relative.magnitude);
+            return thrust>0?acceleration+v.normalized*thrust:acceleration;
+        }
+        // Integrate displacement and velocity together. Each chord is swept by its caller.
+        internal static Vector3 Step(ref Vector3 v,float dt,float k,Vector3 wind,
+            float gravity=ValleyToyCar.AirGravity,float linear=0,float thrust=0){
+            var a=Force(v,wind,k,gravity,linear,thrust);
+            var mid1=v+a*(dt*.5f);
+            var b=Force(mid1,wind,k,gravity,linear,thrust);
+            var mid2=v+b*(dt*.5f);
+            var c=Force(mid2,wind,k,gravity,linear,thrust);
+            var end=v+c*dt;
+            var d=Force(end,wind,k,gravity,linear,thrust);
+            var delta=(v+2*(mid1+mid2)+end)*(dt/6);
+            v+=(a+2*(b+c)+d)*(dt/6);
+            return delta;
+        }
+    }
+
     public sealed class ValleyToyCar : MonoBehaviour
     {
         enum Motion { Flight, Sink, Rest }
         const int Mask=Physics.DefaultRaycastLayers;
-        const float MaximumStep=.009f, RestLifetime=30;
-        internal const float AirGravity=7.2f;
+        const float MaximumStep=ValleyFlight.MaxStep, RestLifetime=30;
+        internal const float AirGravity=9.81f;
         float drag,startSpeed,age,distance,soundAt;
         Vector3 at,previous,velocity,spin,restOffset;
         Transform support;
@@ -141,9 +174,10 @@ namespace ValleyCamcorder
         {
             var speed=velocity.magnitude;
             var below=player.world.Map.RiverAbove(at);
-            var resistance=below ? speed*.036f+3.95f : speed*drag;
-            var nextVelocity=velocity*Mathf.Exp(-resistance*dt)-Vector3.up*(below ? 3.9f : AirGravity)*dt;
-            var delta=(velocity+nextVelocity)*(.5f*dt);
+            var nextVelocity=velocity;
+            var delta=ValleyFlight.Step(ref nextVelocity,dt,below?.036f:drag,
+                below?Vector3.zero:ValleyFlight.Wind,below?3.9f:AirGravity,below?3.95f:0);
+            if(delta.sqrMagnitude<1e-14f){velocity=nextVelocity;return;}
             var span=delta.magnitude;
             var contact=CastPath(delta,out var hit);
             var intoWater=player.Water.Crossing(at,at+delta,out var wet,out var fraction);

@@ -391,9 +391,24 @@ namespace ValleyCamcorder
             kick=CycleTime;shots++;Cue(M30&&RifleMode?"Single":"Vent");if(Revolver)Cue("Index");gas.Emit(Pdw?4:M9?6:Glock?7:11);
             return shot;
         }
+        // Fictional BB settings for the field props, not firearm specifications.
+        internal (float speed,float drag) PelletProfile {
+            get {
+                if(M30&&RifleMode)return (86,.0038f);
+                if(Shotgun)return (field==28?71:M1897?65:M1887?62:M30?67:69,.0068f);
+                if(field>=FirstField&&field<=29)return field switch{
+                    18=>(86,.0042f),19=>(90,.0037f),20=>(85,.0043f),21=>(76,.0052f),
+                    22=>(84,.0044f),23=>(79,.0049f),24=>(82,.0045f),25=>(83,.0044f),
+                    26=>(94,.0035f),27=>(96,.0033f),_=>(95,.0034f)
+                };
+                return Uzi?(75,.0051f):Mac?(72,.0054f):Glock?(68,.0057f):
+                    M9?(70,.0056f):Revolver?(71,.0053f):(74,.005f);
+            }
+        }
         ValleyToyCar Launch(Vector3 direction,ValleyCharacterDemo shooter,int color)
         {
-            var shot=owner.Equipment.SpawnMarble(color,Muzzle,direction*74,.004f,1,shooter!=null);
+            var profile=PelletProfile;
+            var shot=owner.Equipment.SpawnMarble(color,Muzzle,direction.normalized*profile.speed,profile.drag,1,shooter!=null);
             shot.MatchOwner=shooter;
             shot.GetComponent<MeshFilter>().sharedMesh=pellet;
             shot.GetComponent<MeshRenderer>().sharedMaterial=Finish("BB");

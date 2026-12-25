@@ -1241,3 +1241,6 @@ Rebuilt from supplied 1,888,151 triangle FBX, SHA-256 9137f78c12ede2d062a0d2a3aa
 
 ## Movement and materials 39
 Windows build succeeded. 43 supporting JS tests passed. Corrected crouch threshold after both movement checks failed in 38. Najin look21/gait22 rerun passed walk, run, lateral and backward motion with separated feet/knees and preserved limb spans. ARMS pass=True. A 180 degree/s turn at 30/60/120 Hz returned (3.96,6.48) and settled to zero. Player and NPC turn responses, singular bend protection, first-person forearm avoidance, constant actor and house/scout scale .60, wider Najin eye stamps and revised shading. Scene and interactions are sampled, not exhaustive. River gradient warning remains.
+
+## Flight 40
+Shared RK4 integration for toy BBs, marbles, rail toys, flag case rocket, thrown props, vehicle ball, burst and rocket. Fictional prop values, weather wind and swept contacts. Windows ARMS and HOUSE passed. One second vacuum displacement error <0.00002 m at 30, 60, 120 and 144 Hz. Drag and crosswind checks passed. This measures numerical integration only. No real ammunition calibration.

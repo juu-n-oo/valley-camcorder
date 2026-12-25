@@ -44,11 +44,19 @@ namespace ValleyCamcorder
                 if(remaining<=0)Explode();
                 return;
             }
-            age+=dt;
-            if(age>7){Explode();return;}
-            if(age>=boost&&trail.isEmitting)trail.Stop(true,ParticleSystemStopBehavior.StopEmitting);
-            if(age<boost)velocity+=velocity.normalized*(5*dt);
-            var step=velocity*dt;
+            while(dt>0&&!stuck){
+                float span=Mathf.Min(dt,ValleyFlight.MaxStep);
+                bool powered=age<boost;
+                if(powered)span=Mathf.Min(span,boost-age);
+                dt-=span;
+                age+=span;
+                if(age>7){Explode();return;}
+                if(age>=boost&&trail.isEmitting)trail.Stop(true,ParticleSystemStopBehavior.StopEmitting);
+                Advance(span,powered);
+            }
+        }
+        void Advance(float dt,bool powered){
+            var step=ValleyFlight.Step(ref velocity,dt,.0031f,ValleyFlight.Wind,thrust:powered?5:0);
             var tip=transform.forward*(.575f*transform.lossyScale.z);
             var count=Physics.SphereCastNonAlloc(transform.position+tip,.026f,step.normalized,contacts,step.magnitude,
                 owner.interactionMask,QueryTriggerInteraction.Ignore);
