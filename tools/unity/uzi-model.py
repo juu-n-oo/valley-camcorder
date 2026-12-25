@@ -1,5 +1,5 @@
 """UZI GBB. Blender groups are the moving parts consumed by ValleyEagle."""
-from gbb_art import math,box,pin,outline,cord,export,foley,Path
+from gbb_art import sys,math,box,pin,outline,cord,export,foley,Path
 dest=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/Uzi'
 dest.mkdir(exist_ok=True)
 box('Body',0,.054,.027,.042,.048,.294,.003)
@@ -8,7 +8,7 @@ outline('Body',[(-97,75),(-68,82),(106,82),(133,78),(141,75)],.038)
 box('Inset',0,.082,.034,.014,.001,.129)
 box('Bore',.021,.062,.016,.001,.024,.061)
 box('Slide',.0218,.062,.016,.001,.021,.057)
-box('Slide',0,.085,.078,.019,.006,.017,.002)
+box('ChargingHandle',0,.085,.078,.019,.006,.017,.002)
 pin('Barrel',0,.055,.21,.009,.075)
 pin('Frame',0,.055,.184,.016,.021)
 for i in range(8):pin('Inset',0,.055,.176+i*.0023,.0165,.0013)
@@ -34,7 +34,7 @@ for s in (-1,1):
  for z in (-100,155):
   outline('Frame',[(z-15,76),(z-15,93)]+[(z+15*math.cos(a*math.pi/12),93+15*math.sin(a*math.pi/12)) for a in range(12,-1,-1)]+[(z+15,76)],.003,s*.013)
   pin('Chamber',s*.015,.088,z*.001,.003,.002,True)
- box('Slide',s*.007,.09,.078,.006,.009,.017,.002)
+ box('ChargingHandle',s*.007,.09,.078,.006,.009,.017,.002)
  for j in range(7):box('Ribs',s*.01,.09,.071+j*.0023,.001,.007,.001,.00025)
  box('Stock',s*.014,.057,-.166,.006,.025,.108,.002)
  pin('Stock',s*.016,.057,-.125,.009,.005,True)
@@ -55,7 +55,7 @@ box('Follower',0,0,0,.007,.003,.006,.0004)
 cord('Spring',[(.0028*math.cos(t*.54),t*.00035,.0028*math.sin(t*.54)) for t in range(281)],.00034)
 export(dest/'Uzi.fbx')
 # Air impulse, valve chatter and the two bolt stops. Each cue is rendered offline.
-foley(dest,3510784,{
+if '--mesh-only' not in sys.argv:foley(dest,3510784,{
  'Vent':[(0,.026,1680,.39,0),(.001,.079,211,.83,2),(.003,.091,3290,.73,1),(.019,.036,911,.44,0),(.047,.052,326,.52,2),(.051,.033,2290,.25,0)],
  'Draw':[(0,.21,350,.43,3),(.09,.09,309,.54,2),(.173,.049,817,.52,0),(.201,.051,1130,.25,0)],
  'Fabric':[(0,.153,400,.77,3),(.082,.247,630,.64,3),(.237,.064,1270,.19,1),(.283,.046,724,.21,0)],

@@ -1020,8 +1020,8 @@ namespace ValleyCamcorder
    }
    var rig=displayParts[0];
    l.FitDisplay(anchor,factor,gear.SupportHand.HasValue?gear.FingerTargets(true):null,
-    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25,gear.Selected==15);
-   r.FitDisplay(anchor,factor,gear.FingerTargets(false));
+    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25,gear.Selected==15,gear.Selected is 1 or 2 or 3 or 32);
+   r.FitDisplay(anchor,factor,gear.FingerTargets(false),refit:gear.Selected is 1 or 2 or 3 or 32);
    rig.position=anchor+(rig.position-anchor)*factor;
    rig.localScale*=factor;
 
@@ -1689,8 +1689,8 @@ namespace ValleyCamcorder
      center=weapon.TransformPoint(0,elevation,axial);
      var mark=weapon.Find("Lettering")??weapon.Find("Action/Lettering")??weapon.Find("Pump/Lettering");
      if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
-     float zoom=id==5?.165f:id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
-     offset=weapon.right*(id is 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);
+     float zoom=id==5?.165f:id==10?.085f:id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
+     offset=weapon.right*(id is 10 or 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);
      // A high viewpoint puts the charging knob between the camera and both markings.
      if(id is 23 or 24)offset=weapon.right*.052f-weapon.up*.007f;
      if(ReviewProfile){

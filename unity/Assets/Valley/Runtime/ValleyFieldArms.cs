@@ -233,6 +233,7 @@ namespace ValleyCamcorder
                     float under=field switch{21=>-.008f,26=>-.007f,29=>-.006f,_=>-.005f};
                     d=thumb?new Vector3(side*(field==29?.015f:.011f),.024f,.031f):
                         new Vector3(-side*(.044f-.003f*i),under,.024f-.014f*i);
+                    if(thumb&&field is 21 or 26)d+=new Vector3(-side*.0027f,0,.0031f);
                     if(field==29){
                         if(!thumb)d=new Vector3(-side*(.038f-.004f*i),.010f,.024f-.014f*i);
                         if(i==3)d+=new Vector3(0,-.0055f,.0045f);

@@ -836,6 +836,7 @@ namespace ValleyCamcorder
         void OnGUI(){
             var matrix=GUI.matrix;
             if(MapPaused||Active&&Menu&&Menu.InDeploymentSetup)return;
+            if(!Active&&player&&player.TryGetComponent<ValleyNajin>(out var rig)&&rig.ReviewLetters)return;
             try{if(Active)TapeOsd.Jitter();MapOverlay();if(Active)TapeOsd.Dropouts();}
             finally{GUI.matrix=matrix;}
         }

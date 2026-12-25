@@ -223,7 +223,13 @@ namespace ValleyCamcorder
         internal Vector3[] Pads(bool left){
             if(pig){
                 float sign=left?-1:1;
-                for(int i=0;i<4;i++)fingers[i]=item.TransformPoint(-.14f,.39f-.054f*i,sign*.37f);
+                for(int i=0;i<4;i++){
+                    // Let the pads fan along the curved flank while keeping the
+                    // tapping index and both palm anchors where they were.
+                    float arc=left?(i==1?.014f:0):-.001f*i;
+                    float depth=left?.37f:.37f-.0025f*i;
+                    fingers[i]=item.TransformPoint(-.14f+arc,.39f-.054f*i,sign*depth);
+                }
                 fingers[4]=item.TransformPoint(left?.324f:.29f,left?.420f:.415f,sign*(left?.254f:.297f));
                 if(left)fingers[0]=Vector3.Lerp(fingers[0],TapPoint-rig.forward*(.012f*(1+Mathf.Cos(tap*26.18f))),Touch);
                 return fingers;

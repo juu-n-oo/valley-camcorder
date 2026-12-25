@@ -11,7 +11,7 @@ namespace ValleyCamcorder
         internal int Capacity=>field==32?1:field>=30?3:field!=0?Spec.capacity:M30?3:M1897?6:M1887?5:Shotgun?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:7;
         internal bool Automatic {get;private set;}
         float CycleTime=>field!=0?Spec.period:M30?.39f:M1897?1.48f:M1887?.56f:Shotgun?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
-        readonly Transform selector;
+        readonly Transform selector,chargingHandle;
         readonly MeshRenderer shoulderLoop;
         internal bool ShoulderEnd(out Vector3 end){
             end=default;
@@ -154,6 +154,7 @@ namespace ValleyCamcorder
             root=Node(parent,field!=0?Spec.asset+" GBB":M30?"M30 Luftwaffe Drilling":M1897?"M1897 GBB":M1887?"M1887 GBB":Shotgun?"SPAS-12 GBB":Uzi?"UZI GBB":Pdw?"MAC-10 GBB":M9?"M9 GBB":Revolver?"Revolver GBB":Glock?"Glock 18 GBB":"Desert Eagle GBB");
             root.localScale=Vector3.one/rigScale;
             slide=Node(root,"Action");mag=Node(root,"Magazine");
+            if(Uzi)chargingHandle=Node(root,"Top handle");
             if(M9||Glock||field==27)barrelGroup=Node(root,"Barrel group");
             foreach(var mesh in Resources.Load<GameObject>(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset).GetComponentsInChildren<MeshFilter>()){
                 string key=mesh.name;
@@ -169,6 +170,7 @@ namespace ValleyCamcorder
                     "Barrel" or "Bore" or "Collar" or "Rib" or "Orange" or "Bead" or "Leaf" or "Check" or "Fore" when M30=>slide,
                     "Hull" or "Brass" or "Primer" when Shotgun=>mag,
                     "Mag" or "Ports" or "Follower" or "Spring"=>mag,
+                    "ChargingHandle" or "Ribs" when Uzi=>chargingHandle,
                     "Selector" or "Sight" or "Dots" when Pdw=>root,
                     "Safe" or "Slide" or "Ribs" or "Sight" or "Dots" or "Selector"=>slide,
                     "Dot" when Glock=>slide,
@@ -176,7 +178,7 @@ namespace ValleyCamcorder
                 var t=Node(holder,key,mesh.sharedMesh,
                     barrelGroup&&key is ("MuzzleDark" or "PortShadow" or "Backplate")?"Bore":
                     barrelGroup&&key is ("PortEdge" or "Hood")?"Chamber":
-                    M9&&key=="Guide"?"Barrel":
+                    key=="ChargingHandle"?"Slide":M9&&key=="Guide"?"Barrel":
                     field!=0?FieldPaint(key):M30?key switch{
                         "Stock" or "Fore"=>"Walnut","Check"=>"Grain","Case" or "Bead"=>"Brass",
                         "Rib" or "Leaf" or "Switch" or "Latch"=>"Frame","Cap"=>"Primer","Collar"=>"Steel",_=>key}:
@@ -320,6 +322,12 @@ namespace ValleyCamcorder
             if(count==0&&t<.86f)back=1;
             if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
             slide.localPosition=Vector3.back*((Pdw?.056f:M9?.039f:Glock?.036f:.042f)*back);
+            if(Uzi){
+                // The top handle stays put during fire. Its ribbed cap and the
+                // support hand share the empty-reload stroke.
+                float pull=Tactical?0:Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f));
+                chargingHandle.localPosition=Vector3.back*(.056f*pull);
+            }
             // The hood and muzzle move together. Leave grip screws and the guide
             // on the frame, and carry port trim on the slide.
             if(barrelGroup){
@@ -543,7 +551,7 @@ namespace ValleyCamcorder
             }
             if(support){
                 target=Vector3.Lerp(target,mag.TransformPoint(side*.017f,PalmHeight,0),hold);
-                target=Vector3.Lerp(target,Pdw?slide.TransformPoint(side*.018f,.094f,.081f):slide.TransformPoint(side*.025f,M9?.063f:Glock?.069f:.077f,-.027f),rack);
+                target=Vector3.Lerp(target,Pdw?(Uzi?chargingHandle:slide).TransformPoint(side*.018f,.094f,Uzi?.078f:.081f):slide.TransformPoint(side*.025f,M9?.063f:Glock?.069f:.077f,-.027f),rack);
             }
             var rot=Quaternion.LookRotation(root.forward-root.up*.14f,-root.right*side);
             if(support)rot=Quaternion.Slerp(rot,Quaternion.LookRotation(mag.forward,-mag.right*side),hold);

@@ -1234,6 +1234,16 @@ namespace ValleyCamcorder
                     if(action==null)across+=owner.momentum.SupportOffset+(i==3?fit.x:0);
                 }
                 if(!support&&selected==Pistol&&i==2)across+=fit.z*draw;
+                // Follow the face of the molded grip. Spread along the surface,
+                // keeping the original stand-off and the trigger contact.
+                if(action==null&&i>0){
+                    float down=selected==Smg?(support?.002f:.0025f):
+                        selected==Rifle&&support?.003f:.0018f;
+                    height-=draw*down*i;
+                    if(selected==Rifle&&support&&RifleRearGripWeight<.5f)
+                        across+=draw*(i==3?.007f:i==2?.005f:0);
+                    if(selected==Smg&&!support&&i==3)across+=side*.004f*draw;
+                }
                 // During the initial pitch the palm rotates across the front lip.
                 float extra=support&&selected==Smg?Mathf.SmoothStep(0,1,owner.momentum.pose.x/3)*(i==1?.086f:.036f):0;
                 pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap+extra));
@@ -1247,7 +1257,7 @@ namespace ValleyCamcorder
                 }
             }
             pads[4]=root.TransformPoint(center+rotation*new Vector3(-side*(half.x+gap+(selected==Rifle?.003f:0)),.060f,-.019f));
-            if(support&&selected==Rifle&&RifleRearGripWeight<.5f)pads[4]=root.TransformPoint(new Vector3(.002f,-.129f,.492f));
+            if(support&&selected==Rifle&&RifleRearGripWeight<.5f)pads[4]=root.TransformPoint(new Vector3(.009f,-.130f,.494f));
             if(support&&selected==Smg)pads[4]+=root.right*.006f+root.TransformVector(Vector3.forward*fit.y);
             return pads;
         }

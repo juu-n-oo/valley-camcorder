@@ -235,7 +235,7 @@ namespace ValleyCamcorder
                                 lever.TransformPoint(i==2?.0075f:.002f,-.022f-i*.006f-(i==3?.006f:0),-.014f-.016f*i),
                             mag.TransformPoint(-.009f,0,.009f-i*.012f),reach);
                 }else if(support)pads[i]=pump.TransformPoint(-side*.026f,.028f,.316f-.017f*i);
-                else pads[i]=Vector3.Lerp(i==0?trigger.TransformPoint(.004f,.014f,.04f):root.TransformPoint(.004f,.014f-.017f*i,.019f-.005f*i),
+                else pads[i]=Vector3.Lerp(i==0?trigger.TransformPoint(.004f,.014f,.04f):root.TransformPoint(.004f,.014f-.017f*i-(field==28&&i==3?.0033f:0),.019f-.005f*i),
                     mag.TransformPoint(-.007f,-.009f,-.002f-.011f*i),reach);
             }
             if(M1887){
@@ -243,7 +243,9 @@ namespace ValleyCamcorder
                     Vector3.Lerp(lever.TransformPoint(-side*.018f,.003f,-.048f),mag.TransformPoint(.008f,0,-.023f),reach);
                 return pads;
             }
-            pads[4]=support?pump.TransformPoint(side*.029f,.046f,.295f):
+            // M4 uses its own fore-end but shares the shotgun animation.
+            pads[4]=support?pump.TransformPoint(field==28?new Vector3(side*.0262f,.044f,.3005f):
+                new Vector3(side*.029f,.046f,.295f)):
                 Vector3.Lerp(root.TransformPoint(-side*.02f,.01f,-.01f),mag.TransformPoint(.009f,0,-.031f),reach);
             return pads;
         }

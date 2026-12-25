@@ -58,7 +58,7 @@ namespace ValleyCamcorder
             internal void RestoreGrip(){gripPoint=savedGrip;digitScale=1;}
             readonly Vector3[] fittedPads=new Vector3[5];
             internal Vector3 DisplayPad(int i)=>fittedPads[i];
-            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads,bool foreEnd=false,bool fixedRow=false){
+            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads,bool foreEnd=false,bool fixedRow=false,bool refit=false){
                 savedGrip=gripPoint;
                 var centre=anchor+(PalmContact-anchor)*factor;
                 float size=Mathf.Max(.60f,factor);
@@ -91,6 +91,7 @@ namespace ValleyCamcorder
                         if(size>factor)Contacts(fittedPads,false);
                         SeparatePads();
                         Settle(fittedPads);
+                        if(refit&&PadDistance(fittedPads)>.0025f)RefitRow(fittedPads);
                     }
                 }
                 gripPoint=anchor+(gripPoint-anchor)*factor;
@@ -139,19 +140,23 @@ namespace ValleyCamcorder
             // Offsets in the calibrated palm frame. Unwind before the hand
             // leaves for a feed gate, magazine or bolt, without moving the pad.
             internal void ShapeGrip(int slot,bool support,float dt){
+                // Per-grip wrist poses sampled with fixed contacts and joint separation.
                 Vector3 goal=support?slot switch{
-                    1=>new(0,0,12),10=>new(0,-12,0),11=>new(-12,12,24),
-                    12 or 28=>new(-12,24,24),13=>new(-24,12,24),
-                    14=>new(-12,-12,12),15=>new(0,12,12),
-                    25=>default,>=18 and <=29=>new(-12,24,12),
-                    31=>new(-12,0,12),32=>new(12,12,0),_=>default
+                    1=>new(0,4,24),3=>new(2,-2,2),5=>new(-8,0,0),
+                    10=>new(8,-20,8),11=>new(-12,12,32),
+                    12=>new(-4,16,32),13=>new(-20,8,36),
+                    14=>new(-16,-26,22),15=>new(0,4,24),
+                    25=>default,21 or 26=>new(-12,24,12),28=>new(-12,24,24),
+                    29=>new(-12,24,12),>=18 and <=27=>new(-4,24,20),
+                    31=>new(-20,0,20),32=>new(12,12,0),_=>default
                 }:slot switch{
-                    1 or 2 or 31=>new(-12,0,-12),3=>new(-12,-12,-12),
-                    8=>new(12,-12,12),11 or 13=>new(0,-12,0),
-                    12 or 28=>new(12,-12,0),14=>new(-12,-24,12),
-                    15=>new(-12,-24,-12),25=>new(12,0,0),
-                    >=18 and <=29=>new(0,0,12),30=>new(-24,12,-24),
-                    32=>new(-12,0,0),_=>default
+                    1=>new(-12,-10,-12),2=>new(-12,0,-12),3=>new(-12,-12,-12),
+                    5=>new(-8,0,0),7=>new(0,-8,0),
+                    8=>new(12,-12,12),11=>new(0,-12,0),13=>new(-8,-12,0),
+                    12=>new(12,-12,0),14=>new(-20,-32,12),
+                    15=>new(-12,-32,-4),25=>new(12,0,0),28=>new(8,-12,2),
+                    >=18 and <=29=>new(0,0,12),30=>new(-36,8,-20),
+                    31=>new(-20,8,-20),32=>new(-14,6,8),_=>default
                 };
                 palmRoll=Vector3.Lerp(palmRoll,goal,1-Mathf.Exp(-dt*(slot==0?40:25)));
             }
@@ -600,10 +605,76 @@ namespace ValleyCamcorder
             {
                 frame.gameObject.SetActive(active);upper.gameObject.SetActive(active);forearm.gameObject.SetActive(active);if(viewArm)viewArm.gameObject.SetActive(active);if(najinArm)najinArm.gameObject.SetActive(active);if(!active)ContactActive=false;
             }
+            readonly Quaternion[] savedFold=new Quaternion[15];
+            float PadDistance(Vector3[] targets){
+                float worst=0;
+                for(int j=0;j<5;j++)worst=Mathf.Max(worst,Vector3.Distance(DigitPad(j),targets[j]));
+                return worst;
+            }
+            // A single blocked finger cannot pass its neighbour. Try a simultaneous
+            // fold from the open hand, committing only a closer, uncrowded solution.
+            void RefitRow(Vector3[] targets){
+                for(int i=0;i<5;i++)if(digits[i]==null)return;
+                float before=PadDistance(targets),overlap=JointOverlap();
+                for(int k=0;k<15;k++){
+                    var d=digits[k/3];
+                    int j=k%3;
+                    savedFold[k]=d.bones[j].localRotation;
+                    d.bones[j].localRotation=d.rest[j]*Quaternion.AngleAxis(ClosedAngles[k/3][j]*.36f,d.flex[j]);
+                }
+                Contacts(targets,false);
+                SeparatePads();
+                Settle(targets);
+                if(PadDistance(targets)>=before||JointOverlap()>overlap+.00001f){
+                    for(int k=0;k<15;k++)digits[k/3].bones[k%3].localRotation=savedFold[k];
+                }
+            }
             internal Vector3 DigitPad(int digit)=>digits[digit]?.Pad ?? PalmContact;
             // Distal pads have finite width even when two IK targets coincide.
             // Preserve the index contact. Spread the other fingers
             // from their knuckles, without stretching their phalanges.
+            // Review-only search. Keep every authored contact fixed and rotate the
+            // wrist around the palm. Restore the complete pose before rendering.
+            internal Vector3 ReviewWrist(Vector3[] targets,out float peak){
+                var start=frame.rotation;
+                var position=frame.position;
+                var anchor=PalmContact;
+                var pose=new Quaternion[15];
+                for(int k=0;k<15;k++)pose[k]=digits[k/3].bones[k%3].localRotation;
+                void Restore(){
+                    frame.SetPositionAndRotation(position,start);
+                    for(int k=0;k<15;k++)digits[k/3].bones[k%3].localRotation=pose[k];
+                }
+                float Worst(){
+                    float gap=JointOverlap()*2;
+                    for(int j=0;j<5;j++)gap=Mathf.Max(gap,Vector3.Distance(DigitPad(j),targets[j]));
+                    return gap;
+                }
+                peak=Worst();
+                float score=peak;
+                var best=palmRoll;
+                var basis=start*Quaternion.Inverse(Quaternion.Euler(palmRoll));
+                try{
+                    for(int step=8;step>=2&&peak>.00027f;step/=2){
+                        var center=best;
+                        for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){
+                            var candidate=center+new Vector3(a,b,c)*step;
+                            if(candidate.sqrMagnitude>42*42||(candidate-palmRoll).sqrMagnitude>18*18)continue;
+                            Restore();
+                            frame.rotation=basis*Quaternion.Euler(candidate);
+                            frame.position+=anchor-PalmContact;
+                            Contacts(targets,false);
+                            SeparatePads();
+                            Settle(targets);
+                            float gap=Worst();
+                            float cost=gap+.000009f*(candidate-palmRoll).magnitude;
+                            if(cost<score){score=cost;peak=gap;best=candidate;}
+                        }
+                    }
+                    return best;
+                }finally{Restore();}
+            }
+
             internal float PadOverlap()
             {
                 float depth=0;

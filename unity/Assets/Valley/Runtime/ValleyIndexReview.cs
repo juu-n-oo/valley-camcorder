@@ -1559,6 +1559,7 @@ namespace ValleyCamcorder
                         Debug.Log($"EAGLE ADS {gear.Aim} front={front} rear={rear}");
                     }
                     if(MacReview&&i==44)feed&=eagle.SlideTravel>.01f;
+                    if(UziReview)feed&=eagle.root.Find("Top handle").localPosition.sqrMagnitude<1e-6f;
                     if(M9Review&&i==45)feed&=eagle.SlideTravel>.01f;
                     if(i==62)feed&=gear.Aim<.01f;
                     if(i==109)feed&=gear.Ammo==capacity-2&&(RevolverReview?eagle.VisibleCases==6&&eagle.VisibleBalls==4:eagle.mag.gameObject.activeSelf);
@@ -1572,12 +1573,25 @@ namespace ValleyCamcorder
                 if(RevolverReview){
                     for(int i=0;i<95;i++)player.Step(.02f,new ValleyPlayer.Controls{trigger=i%19==0});
                 }else eagle.ammo=1;
+                bool extracted=false;
+                float rackTravel=0;
+                var top=UziReview?eagle.root.Find("Top handle"):null;
                 for(int i=0;i<(RevolverReview?158:118);i++){
                     player.Step(.02f,new ValleyPlayer.Controls{trigger=i==0,reload=i==12});
                     yield return new WaitForEndOfFrame();
                     if(i==(RevolverReview?54:24))ok&=gear.Ammo==0&&(RevolverReview?eagle.VisibleCases==6&&eagle.VisibleBalls==0:eagle.SlideTravel>.034f);
                     if(i==44||i==90||RevolverReview&&(i is 54 or 59 or 86))SaveIndexFrame(folder,"Empty"+i,null);
-                    if(!RevolverReview)ok&=eagle.mag.localPosition.y>-.02f;
+                    if(!RevolverReview&&eagle.mag.localPosition.y<-.02f)extracted=true;
+                    if(top){
+                        rackTravel=Mathf.Max(rackTravel,-top.localPosition.z);
+                        if(i==98)SaveIndexFrame(folder,"Handle",null);
+                    }
+                }
+                // A detachable magazine must leave the well before it can reseat.
+                if(!RevolverReview)ok&=extracted&&eagle.mag.localPosition.y>-.02f;
+                if(UziReview){
+                    ok&=top&&rackTravel>.04f&&top.localPosition.sqrMagnitude<1e-6f;
+                    Debug.Log($"TOP extracted={extracted} peak={rackTravel:F5} seated={eagle.mag.localPosition.y:F4}");
                 }
                 ok&=gear.Ammo==capacity&&gear.Reserve==capacity*2-2&&eagle.SlideTravel<.001f;
                 Debug.Log($"EAGLE empty pass={ok} ammo={gear.Ammo} reserve={gear.Reserve}");
@@ -3333,6 +3347,7 @@ namespace ValleyCamcorder
             bool shortRun=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fit-only")>=0;
             bool exits=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--exit-review")>=0;
             bool custom=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--custom-grips")>=0;
+            bool toys=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--toy-grid")>=0;
             bool allWeapons=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wardrobe-grid")>=0;
             bool smgOnly=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--smg-grid")>=0;
             bool drillOnly=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--m30-grid")>=0;
@@ -3341,6 +3356,9 @@ namespace ValleyCamcorder
                 int[] slots={14,18,25,5,1,15,9,28,3,11,21,12};
 
                 for(int weapon=allWeapons?1:0;weapon<=(allWeapons?ValleyEagle.LastField:0);weapon++){
+                 if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--focus-grips")>=0&&
+                    weapon is not (1 or 2 or 3 or 21 or 26 or 28 or 32))continue;
+                 if(toys&&weapon>3&&weapon!=32)continue;
                  if(drillOnly&&weapon!=15)continue;
                  if(weapon!=25&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--aug-grid")>=0)continue;
                  if(smgOnly&&weapon!=3)continue;
@@ -3365,9 +3383,31 @@ namespace ValleyCamcorder
                         File.WriteAllBytes(Path.Combine(folder,tag+".jpg"),shot.EncodeToJPG(94));
                         Destroy(shot);
                     }else SaveIndexFrame(folder,tag,null);
+                    float padPeak=0,overlap=0;
+                    for(int hand=0;hand<2;hand++){
+                        if(hand==1&&!tool.SupportHand.HasValue)continue;
+                        var fingers=hand==0?player.hands.CurrentRight:player.hands.CurrentLeft;
+                        var goals=tool.FingerTargets(hand==1);
+                        if(fingers==null||goals==null)continue;
+                        for(int finger=0;finger<5;finger++){
+                            var goal=rig.DisplayFactor<1?fingers.DisplayPad(finger)+rig.DisplayCorrection:goals[finger];
+                            padPeak=Mathf.Max(padPeak,Vector3.Distance(fingers.DigitPad(finger),goal));
+                        }
+                        overlap=Mathf.Max(overlap,fingers.JointOverlap());
+                        if(toys&&role==1&&mask==21){
+                            var targets=new Vector3[5];
+                            string residual="";
+                            for(int j=0;j<5;j++){
+                                targets[j]=rig.DisplayFactor<1?fingers.DisplayPad(j)+rig.DisplayCorrection:goals[j];
+                                residual+=" "+tool.WeaponRoot.InverseTransformVector(fingers.DigitPad(j)-targets[j]).ToString("F5");
+                            }
+                            var pose=fingers.ReviewWrist(targets,out var err);
+                            Debug.Log($"TRIAL {slot} {hand} {pose:F1} {err:F5} {residual}");
+                        }
+                    }
                     bool held=tool.Selected==slot&&tool.Draw>.98f&&rig.WristGap<.005f&&rig.PalmGap<.003f&&rig.StockGap<.005f;
                     if(!held)failed++;
-                    Debug.Log($"CUSTOM {tag} outfit={string.Join(",",clothes)} pass={held} stock={rig.StockGap:F5} wrist={rig.WristGap:F5} palm={rig.PalmGap:F5}");
+                    Debug.Log($"CUSTOM {tag} pads={padPeak:F5} joints={overlap:F5} outfit={string.Join(",",clothes)} pass={held} stock={rig.StockGap:F5} wrist={rig.WristGap:F5} palm={rig.PalmGap:F5}");
                  }
                 }
                 rig.ReviewGrip=rig.ReviewSlide=rig.ReviewOverhead=orbit.ThirdPerson=false;
@@ -3452,6 +3492,12 @@ namespace ValleyCamcorder
                         if(chain==null||pads==null)continue;
                         for(int i=0;i<5;i++)errors+=" "+Vector3.Distance(chain.DigitPad(i),rig.DisplayFactor<1?chain.DisplayPad(i)+rig.DisplayCorrection:pads[i]).ToString("F5");
                         errors+=" "+chain.JointOverlap().ToString("F5");
+                        if(p==0&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--tune-grip")>=0){
+                            var targets=new Vector3[5];
+                            for(int j=0;j<5;j++)targets[j]=rig.DisplayFactor<1?chain.DisplayPad(j)+rig.DisplayCorrection:pads[j];
+                            var best=chain.ReviewWrist(targets,out var peak);
+                            Debug.Log($"TUNE {id} {side} {best:F1} {peak:F5}");
+                        }
                         if(p==0){
                             string residual="";
                             for(int j=0;j<5;j++){

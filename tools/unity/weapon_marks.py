@@ -51,8 +51,10 @@ for text,y,z in [('SAFE',44,-38),('SEMI',60,-12),('AUTO',44,10)]:
 line('Eagle','DESERT EAGLE',-18.22,52,86,55,4.3)
 line('Revolver','.357 MAGNUM',-12.98,69,151,48,3.2)
 line('Revolver','.357 MAGNUM',12.98,69,151,48,3.2)
-line('MAC','INGRAM   M10',-21.65,67,-46,47,4.2)
-line('MAC','POWDER SPRINGS, GA.',-21.65,59,-46,48,3.1)
+line('Eagle','MAGNUM RESEARCH INC. PILLAGER, MN USA',18.22,52,76,104,3.3)
+line('MAC','INGRAM   M10',22.13,44,68,28,3)
+line('MAC','MILITARY ARMAMENT CORP.',22.13,38,68,51,3)
+line('MAC','POWDER SPRINGS, GA.',22.13,32,68,43,3)
 line('SPAS','FRANCHI   SPAS-12',-20.64,53,62,74,5)
 line('W87','WRA',-20.14,47,51,22,7)
 from math import sin,cos,tau
