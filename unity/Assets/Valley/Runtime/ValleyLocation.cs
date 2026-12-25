@@ -40,6 +40,7 @@ namespace ValleyCamcorder
         [SerializeField] float level;
         [SerializeField] Place[] rooms,bridges,zones;
         [SerializeField] Route[] routes;
+        internal float[] MainRoad=>Array.Find(routes,r=>r.name=="HWAYANGDONG ROAD")?.points;
         internal float[] Approach=>Array.Find(routes,r=>r.name=="CHAEUNAM ROAD").points;
         internal void Drains(System.Collections.Generic.List<(Vector3 point,Vector3 facing)> outlets){
             foreach(var room in rooms)for(int side=-1;side<=1;side+=2){

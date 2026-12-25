@@ -1109,7 +1109,7 @@ namespace ValleyCamcorder
 
         Vector3[] RawTargets(bool support)
         {
-            if(flagSelected)return support?null:flagCase.GripPads();
+            if(flagSelected)return support?flagCase.FeedPads():flagCase.GripPads();
             var gear=Current;var root=gear.root;
             if(support&&selected==Pistol&&PistolCartridgeGrip>.001f)
             {

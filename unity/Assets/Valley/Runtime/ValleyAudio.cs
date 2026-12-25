@@ -36,6 +36,23 @@ namespace ValleyCamcorder
         readonly Dictionary<string,List<AudioClip>> actions=new();
         readonly Dictionary<string,int> previousAction=new();
         readonly System.Random actionRandom=new();
+        float nextAdjustment;
+        internal void AdjustTimer(){
+            if(Time.unscaledTime<nextAdjustment)return;
+            nextAdjustment=Time.unscaledTime+.086f;
+            cues.pitch=1;
+            cues.PlayOneShot(ActionClip("Press"),.46f);
+        }
+
+        internal void WorldArc(Vector3 at){
+            if(!listener||(listener.position-at).sqrMagnitude>55*55)return;
+            var sample=ActionClip("Arc");
+            if(!sample)return;
+            var source=WorldSource("Broken line",at,transform,.8f);
+            source.minDistance=5;source.maxDistance=55;source.spatialBlend=1;
+            source.clip=sample;source.Play();Destroy(source.gameObject,sample.length+.15f);
+        }
+
         internal AudioClip ActionClip(string key){
             if(!actions.TryGetValue(key,out var bank))return null;
             int i;
@@ -88,7 +105,7 @@ namespace ValleyCamcorder
             softImpact=Resources.Load<AudioClip>("FootStrike/Impact1");
             hardImpact=Resources.Load<AudioClip>("FootStrike/Impact2");
             phoneKey=Resources.Load<AudioClip>("MotherSmsKey");
-            foreach(var folder in new[]{"ActionAudio","DriveAudio"})
+            foreach(var folder in new[]{"ActionAudio","DriveAudio","JumpAudio","Street","TimerAudio"})
             foreach(var sample in Resources.LoadAll<AudioClip>(folder)){
                 var key=sample.name.Split('-')[0];
                 if(!actions.TryGetValue(key,out var group))actions[key]=group=new List<AudioClip>();
@@ -390,11 +407,31 @@ namespace ValleyCamcorder
 
         public void WaterDepth(float amount) => depthTarget=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.012f,.205f,amount))*.62f;
 
-        public void Land(RaycastHit floor,float speed)
+        internal int TakeOffs,Landings;
+        internal void TakeOff(){
+            var air=ActionClip("Jump");
+            if(air){steps.PlayOneShot(air,.42f);TakeOffs++;}
+        }
+        internal static string LandingBank(string ground,string fixture){
+            if(fixture=="metal"||ground=="metal")return "Ring";
+            if(fixture=="wood"||ground is "indoorWood" or "outdoorWood" or "mat")return "Hollow";
+            if(ground is "grass" or "dirt" or "dirtLeaf" or "outdoorGravel" or "sand")return "Soil";
+            return "Paved";
+        }
+        public void Land(RaycastHit floor,float speed,string ground)
         {
-            var bank=floor.collider ? floor.collider.GetComponent<ValleySurface>()?.bank : null;
-            var wood=bank!=null && bank.Contains("Wood",StringComparison.OrdinalIgnoreCase);
-            Play(steps,wood ? "woodLand" : speed>=5.6f ? "rockHeavyLand" : "rockLand",.50f,.94f);
+            var marker=floor.collider?floor.collider.GetComponent<ValleySurface>():null;
+            var material=marker?marker.bank:"outdoorStone";
+            var fixture=floor.collider?floor.collider.GetComponentInParent<ValleyFixture>():null;
+            if(ValleyWeather.Storm&&marker&&!marker.stair&&
+                (material is "terrain" or "outdoorPath" or "outdoorWood" or "asphalt")&&Puddle(floor.point,floor.normal.y))
+                Play(steps,"poolRun",.52f,.96f);
+            else{
+                var bank=LandingBank(material=="terrain"?ground:material,fixture?fixture.ImpactMaterial:null);
+                var contact=ActionClip(bank);
+                if(contact){steps.PlayOneShot(contact,Mathf.Lerp(.45f,.82f,Mathf.InverseLerp(4,9,speed)));Landings++;}
+                if(speed>=6&&bank=="Paved")Play(steps,"rockHeavyLand",.26f,.94f);
+            }
             if(speed>6.15f) Play(breath,"landingEffort",.38f,.96f);
         }
 

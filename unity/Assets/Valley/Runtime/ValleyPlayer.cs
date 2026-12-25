@@ -650,7 +650,7 @@ namespace ValleyCamcorder
             else
             {
                 if(body.isGrounded && vertical<0) vertical=-2.1f;
-                if(body.isGrounded && controls.jump && !held && !crouch) vertical=wet ? 4.15f : 4.93f;
+                if(body.isGrounded && controls.jump && !held && !crouch){vertical=wet ? 4.15f : 4.93f;sound.TakeOff();}
                 vertical=Mathf.Max(-34,vertical-11.45f*dt);
             }
             var wasGrounded=body.isGrounded;
@@ -665,11 +665,12 @@ namespace ValleyCamcorder
             if(floor.collider) footHeight=floor.point.y;
             wet=Swimming || world.Map.RiverAbove(now+Vector3.up*.065f);
             Stamp(9);
-            sound.Move(travel,raise,run,body.isGrounded,wet,floor,Facilities.GroundBank(now),Prone,Swimming);
+            var landingSurface=Facilities.GroundBank(now);
+            sound.Move(travel,raise,run,body.isGrounded,wet,floor,landingSurface,Prone,Swimming);
             Stamp(10);
             if(!wasGrounded && body.isGrounded && !Swimming && vertical<-4.1f)
             {
-                if(!wet) sound.Land(floor,-vertical);
+                if(!wet) sound.Land(floor,-vertical,landingSurface);
                 if(vertical<-8.5f) Damage(Mathf.RoundToInt((-vertical-8.5f)*5));
             }
             RiverMovement(dt,now,now-last,travel,wet,wasSwimming,run,!wasGrounded && body.isGrounded);

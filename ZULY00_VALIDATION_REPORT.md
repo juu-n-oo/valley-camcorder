@@ -1232,3 +1232,6 @@ blast-18.wav,gen_01kgezgne2fh1amq0gs5bs7wyf.mp4,6.873,8.980
 ## AUG appearance correction
 - Compared the supplied AUG.mp4 at 5, 12, 19, 34 and 524 s with Windows 34. Replaced the shared long-barrel outline with a dedicated bpy asset including a shorter slotted muzzle, olive-tan comb, straight narrow detachable magazine and fixed adapter, folding grip, side panels, charging lever, shoulder loop and sight rail. Keep the body visible in first person. Dimensions, colors and occluded faces inferred. Existing capacity and damage retained.
 - Reimported FBX for a studio view. Windows 36 firing, sight and reload checks passed (ID 25, aim error 0.0002). Reviewed 013, 026 and 111. Pending player approval.
+
+## Windows review 37
+ARMS pass=True. 101 action variants, 23 blast samples (2300 picks without adjacent repeats), 4 jump and 12 landing cues grouped by timbre. JUMP 1/1. Flag case left feed with right grip, insert, plug, switch once each. Timer key sounds and six pulses (+5 semitones). POLE 98 fixtures, six wire cuts, 88.7 degrees fallen. Rural reference https://jungwa686.tistory.com/15974341 for context, dimensions estimated. Feed hand visibility needs further review.

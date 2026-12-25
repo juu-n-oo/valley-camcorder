@@ -26,14 +26,20 @@ namespace ValleyCamcorder
         readonly bool[] spent=new bool[2];
         const float ReloadTime=3.65f;
         float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,time));
-        float Transfer=>State==Stage.Reload?Phase(.56f,.82f)*(1-Phase(2.12f,2.48f)):0;
-        Vector3 Staged=>carrier?new(-.065f,-.12f,.12f):new(.096f,-.058f,.672f);
+        float Transfer=>State==Stage.Reload?Phase(.64f,1.10f)*(1-Phase(2.21f,2.59f)):0;
+        internal int InsertSounds;
+        internal bool Feeding=>Transfer>.96f;
+        AudioClip loadSeat;
+        Vector3 Staged=>new(-.094f,-.186f,.791f);
         Vector3 ClipPoint(int i)=>clips[i].TransformPoint(-.018f,0,0);
         ValleyCharacterDemo carrier;
         Vector3 destination;
         internal bool Servicing=>State==Stage.Reload||(!loaded&&reserve>0&&State is Stage.IdleAimed or Stage.ADS);
         float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
-        AudioSource audioSource;
+        AudioSource audioSource,plugVoice;
+        internal int PlugSounds;
+        // The final detent in the recorded connector movement peaks 536 ms into the clip.
+        const float PlugLocked=1.50f,PlugStart=PlugLocked-.536f;
         static AudioClip[] open,close,releaseJaw,gripJaw;
         int lastRelease=-1,lastGrip=-1;
         internal int ReleasedSounds,GrippedSounds;
@@ -44,8 +50,8 @@ namespace ValleyCamcorder
             audioSource.PlayOneShot(clips[pick],.56f);
             last=pick;count++;
         }
-        internal static AudioClip TimerTone=>readyTone;
-        static AudioClip switchClick,readyTone,launchWhoosh;
+        static AudioClip switchClick,readyTone,launchWhoosh,fireSwitch;
+        internal int FireClicks;
         static Texture2D grain,stickerTexture;
         static readonly System.Collections.Generic.Dictionary<string,AudioClip> cues=new();
         readonly List<GameObject> projectiles=new();
@@ -68,13 +74,6 @@ namespace ValleyCamcorder
         // Local grip axes follow the imported 23 degree handle even during the draw.
         readonly Vector3[] gripPads=new Vector3[5];
         internal Vector3[] GripPads(){
-            if(Transfer>=.99f){
-                var contact=Right.Point;
-                for(int i=0;i<4;i++)gripPads[i]=contact+payload.rotation*new Vector3(-.028f,-.026f,.022f-.014f*i);
-                gripPads[4]=contact+payload.rotation*new Vector3(-.022f,.029f,.01f);
-                return gripPads;
-            }
-            if(Transfer>.01f)return null;
             gripPads[0]=grip.TransformPoint(-.021f,.032f,.027f);
             gripPads[1]=grip.TransformPoint(-.032f,.011f,.016f);
             gripPads[2]=grip.TransformPoint(-.032f,-.012f,.015f);
@@ -82,10 +81,16 @@ namespace ValleyCamcorder
             gripPads[4]=grip.TransformPoint(-.008f,.026f,-.036f);
             return gripPads;
         }
-        internal ValleyHandContact Right=>new(Vector3.Lerp(grip.position+grip.right*(carrier?.019f:.038f),
-            Vector3.Lerp(payload.TransformPoint(.044f,0,-.311f),prop.TransformPoint(.099f,-.02f,.496f),Phase(1.86f,2.12f)),Transfer)
-            +prop.right*(.073f*Mathf.Sin(Transfer*Mathf.PI)),
-            Quaternion.Slerp(Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),Quaternion.LookRotation(payload.forward,-payload.right),Transfer),1,true);
+        internal ValleyHandContact Right=>new(grip.position+grip.right*(carrier?.019f:.038f),
+            Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
+        readonly Vector3[] feedPads=new Vector3[5];
+        internal Vector3[] FeedPads(){
+            if(!Feeding)return null;
+            var center=Left.Point;
+            for(int i=0;i<4;i++)feedPads[i]=center+payload.rotation*new Vector3(.044f,-.026f,.022f-.014f*i);
+            feedPads[4]=center+payload.rotation*new Vector3(.022f,.029f,.01f);
+            return feedPads;
+        }
         internal ValleyHandContact Left
         {
             get
@@ -107,14 +112,19 @@ namespace ValleyCamcorder
                     if(carrier)target-=prop.forward*.118f+prop.up*.044f;
                     var path=Vector3.Lerp(target,ClipPoint(0),Phase(0,.21f));
                     path=Vector3.Lerp(path,ClipPoint(1),Phase(.36f,.56f));
-                    path=Vector3.Lerp(path,prop.TransformPoint(-.014f,-.091f,.083f),Phase(.70f,1.15f));
-                    path=Vector3.Lerp(path,ClipPoint(0),Phase(2.17f,2.70f));
+                    // The left palm rides the exposed tube. Slide the grip to the nose as the tail enters.
+                    var carry=payload.TransformPoint(-.047f,-.012f,-.296f);
+                    var guide=prop.TransformPoint(-.073f,-.012f,.556f);
+                    var contact=Vector3.Lerp(carry,guide,Phase(1.70f,1.89f));
+                    path=Vector3.Lerp(path,contact,Transfer);
+                    path-=prop.up*(.088f*Mathf.Sin(Transfer*Mathf.PI));
+                    path=Vector3.Lerp(path,ClipPoint(0),Phase(2.29f,2.70f));
                     path=Vector3.Lerp(path,ClipPoint(1),Phase(2.91f,3.12f));
                     target=Vector3.Lerp(path,target,Phase(3.31f,ReloadTime));
                 }
                 if(State==Stage.Unequip)
                     target=Vector3.Lerp(target,cover,Phase(0,.33f)*(1-Phase(.76f,1.02f)));
-                return new(target,Quaternion.LookRotation(prop.forward*.65f+prop.right, -prop.up),1,true,
+                return new(target,Quaternion.Slerp(Quaternion.LookRotation(prop.forward*.65f+prop.right,-prop.up),Quaternion.LookRotation(payload.forward,payload.right),Transfer),1,true,
                     (State is Stage.IdleAimed or Stage.ADS or Stage.Fire)?button.TransformPoint(0,.006f,0):null);
             }
         }
@@ -234,10 +244,16 @@ namespace ValleyCamcorder
             PoseCord(0);
             audioSource=gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake=false;
+            plugVoice=gameObject.AddComponent<AudioSource>();
+            plugVoice.playOnAwake=false;
+            plugVoice.clip=Resources.Load<AudioClip>("FlagCase/Audio/plugSeat");
+            plugVoice.volume=.77f;
+            loadSeat=Resources.Load<AudioClip>("FlagCase/Audio/loadSeat");
             releaseJaw??=Clips("jawRelease",4);gripJaw??=Clips("jawGrip",4);
             open??=Clips("open",5);close??=Clips("close",5);
             if(cues.Count==0)
                 foreach(var key in new[]{"draw","stow","scuff"})cues[key]=Resources.Load<AudioClip>("FlagCase/Audio/"+key);
+            if(!fireSwitch)fireSwitch=Resources.Load<AudioClip>("FlagCase/Audio/fireSwitch");
             if(!switchClick)switchClick=Sound("Toy switch",.08f,420,.62f);
             if(!readyTone)readyTone=Sound("Ready chime",.18f,740,.08f);
             if(!launchWhoosh)launchWhoosh=Sound("Rocket whoosh",.48f,93,.77f);
@@ -378,7 +394,10 @@ namespace ValleyCamcorder
             return root;
         }
 
-        void Enter(Stage next){State=next;time=0;}
+        void Enter(Stage next){
+            if(State==Stage.Equipping&&next!=Stage.IdleAimed&&plugVoice)plugVoice.Stop();
+            State=next;time=0;
+        }
 #if UNITY_EDITOR
         internal void ReviewEmpty(){loaded=false;Reload();}
 #endif
@@ -416,7 +435,16 @@ namespace ValleyCamcorder
             {
                 case Stage.Equipping:
                     if(Cross(.36f))Cue(open);
-                    if(Cross(1.50f)){ignition=true;audioSource.PlayOneShot(switchClick,.55f);audioSource.PlayOneShot(readyTone,.38f);}
+                    if(Cross(PlugStart)&&plugVoice.clip){
+                        plugVoice.time=Mathf.Min(time-PlugStart,.536f);
+                        plugVoice.Play();
+                        PlugSounds++;
+                    }
+                    if(Cross(PlugLocked)){
+                        ignition=true;
+                        if(!plugVoice.clip)audioSource.PlayOneShot(switchClick,.55f);
+                        audioSource.PlayOneShot(readyTone,.29f);
+                    }
                     if(time>=1.78f)Enter(Stage.IdleAimed);
                     break;
                 case Stage.IdleAimed:
@@ -429,6 +457,10 @@ namespace ValleyCamcorder
                     }
                     break;
                 case Stage.Fire:
+                    if(Cross(.045f)&&fireSwitch){
+                        audioSource.PlayOneShot(fireSwitch,.88f);
+                        FireClicks++;
+                    }
                     if(Cross(.09f))Fire();
                     if(time>=.45f)Enter(fine?Stage.ADS:Stage.IdleAimed);
                     break;
@@ -448,7 +480,8 @@ namespace ValleyCamcorder
                         }
                         if(Cross(2.85f+i*.40f))JawSound(gripJaw,ref lastGrip,ref GrippedSounds);
                     }
-                    if(Cross(1.84f))audioSource.PlayOneShot(switchClick,.34f);
+                    // 10.823 s on the supplied recording lines up with full seating at 2.50 s.
+                    if(Cross(1.932f)&&loadSeat){audioSource.PlayOneShot(loadSeat,.77f);InsertSounds++;}
                     if(Cross(3.26f)){loaded=true;reserve--;}
                     if(time>=ReloadTime)Enter(Stage.IdleAimed);
                     break;
@@ -495,27 +528,15 @@ namespace ValleyCamcorder
                 prop.localRotation=Quaternion.Euler(8*dip-7*kick,45*hold,10*hold);
             }
             if(State==Stage.Reload){
-                // Keep the receiver in front of the chest as the right arm feeds the round.
-                float present=Phase(.63f,1.12f)*(1-Phase(2.24f,2.76f));
-                Vector3 cradle=carrier?new(-.275f,-.14f,.394f):new(-.313f,-.026f,.354f);
-                prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?cradle:cradle/rigScale,present);
-                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(1,73,-12),present);
-            }
-            if(ClipView>0){
-                var shift=new Vector3(.21f,-.116f,.443f);
-                prop.localPosition=Vector3.Lerp(prop.localPosition,carrier?new Vector3(-.062f,-.125f,.391f):shift/rigScale,ClipView);
-                prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(4,81,-15),ClipView);
-            }
-            if(carrier&&State==Stage.Reload){
-                // Pivot about the back rim, outside the chest, then slide the case across both palms.
-                float feed=Phase(.67f,1.22f)*(1-Phase(2.19f,2.75f));
-                // Start clearing the front book as soon as the support hand crosses the chest.
-                float across=Mathf.Lerp(.20f,1,Phase(0,.32f))*(1-Phase(3.29f,ReloadTime));
-                var axis=carrier.Figure;
-                var turn=Quaternion.Slerp(transform.rotation,axis.rotation*Quaternion.Euler(0,90,0),across);
-                var baseAt=carrier.ChestFrame.position+axis.up*(-.09f-.03f*feed)+axis.forward*(.423f+.031f*feed);
-                var rim=baseAt+axis.right*(.39f-.615f*across-.178f*feed);
-                prop.SetPositionAndRotation(rim+turn*Vector3.forward*.346f,turn);
+                // Hold the grip on the right. Turn the mouth toward the left for feeding.
+                float present=Phase(.61f,1.08f)*(1-Phase(2.33f,2.70f));
+                float clipsWeight=ClipView*(1-present);
+                Vector3 cradle=carrier?new(.238f,-.086f,.397f):new(.268f,-.086f,.414f);
+                Vector3 rear=carrier?new(.158f,-.08f,.421f):new(.21f,-.116f,.443f);
+                var rest=carrier?new Vector3(.13f,-.087f,.39f):new Vector3(.135f,-.126f,.37f);
+                var at=Vector3.Lerp(Vector3.Lerp(rest,rear,clipsWeight),cradle,present);
+                prop.localPosition=carrier?at:at/rigScale;
+                prop.localRotation=Quaternion.Euler(3,Mathf.Lerp(78*clipsWeight,-72,present),Mathf.Lerp(-10*clipsWeight,8,present));
             }
             var opening=State==Stage.Equipping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,.84f,time)):1;
             var closing=State==Stage.Unequip?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.78f,time)):0;
@@ -524,7 +545,7 @@ namespace ValleyCamcorder
             lid.localPosition=new(-.24f*lift,-.45f*lift,.50f+.20f*Mathf.Sin(lift*Mathf.PI));
             lid.localRotation=Quaternion.Euler(36*lift,0,14*Mathf.Sin(lift*Mathf.PI));
             float plugTravel=ignition?1:0;
-            if(State==Stage.Equipping)plugTravel=ValleyGait.CarryLowering(Mathf.InverseLerp(1.36f,1.50f,time));
+            if(State==Stage.Equipping)plugTravel=ValleyGait.CarryLowering(Mathf.InverseLerp(1.36f,PlugLocked,time));
             if(State==Stage.Unequip&&ignition)plugTravel=1-ValleyGait.CarryLowering(Mathf.InverseLerp(.08f,.23f,time));
             PoseCord(plugTravel);
             var gold=new Color(.92f,.44f,.065f);
@@ -533,13 +554,13 @@ namespace ValleyCamcorder
             light.SetColor("_EmissionColor",ignition?gold*1.4f:Color.black);
             button.localPosition=new(0,.125f-(State==Stage.Fire?.006f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/.18f)):0),-.122f);
             bool reload=State==Stage.Reload;
-            payload.gameObject.SetActive(loaded||reload&&time>=.82f);
+            payload.gameObject.SetActive(loaded||reload&&time>=1.085f);
             var seated=new Vector3(0,0,-.094f);
             var slide=Phase(1.71f,2.50f);
-            var align=Phase(1.16f,1.71f);
+            var align=Phase(1.10f,1.71f);
             payload.localPosition=reload?Vector3.Lerp(Vector3.Lerp(Staged,new(0,0,.885f),align)+
-                new Vector3(.046f,.048f,0)*Mathf.Sin(align*Mathf.PI),seated,slide):seated;
-            payload.localRotation=reload?Quaternion.Euler(-16*(1-align),-36*(1-align),0):Quaternion.identity;
+                new Vector3(-.046f,.048f,0)*Mathf.Sin(align*Mathf.PI),seated,slide):seated;
+            payload.localRotation=reload?Quaternion.Euler(-13*(1-align),22*(1-align),0):Quaternion.identity;
             for(int i=0;i<2;i++){
                 float release=.28f+.34f*i,lockAt=2.85f+.40f*i;
                 float openAmount=reload?Phase(release-.09f,release)*(1-Phase(release,release+.14f))+
@@ -553,7 +574,7 @@ namespace ValleyCamcorder
         void Fire()
         {
             loaded=false;spent[0]=spent[1]=true;shots++;kick=1;
-            audioSource.PlayOneShot(switchClick,.46f);
+            if(!fireSwitch)audioSource.PlayOneShot(switchClick,.46f);
             audioSource.PlayOneShot(launchWhoosh,.95f);
             var model=MakePayload(null);
             model.localScale=prop.lossyScale;

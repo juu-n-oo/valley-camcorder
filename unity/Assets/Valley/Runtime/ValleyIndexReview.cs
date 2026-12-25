@@ -1147,28 +1147,33 @@ namespace ValleyCamcorder
             footTarget.SetActive(false);Destroy(footTarget);
             Debug.Log($"KICK swing={audioReview.Swings-swingsBefore} impact={audioReview.Impacts-hitsBefore}");
             pass&=audioReview.Swings==swingsBefore+1&&audioReview.Impacts==hitsBefore+1;
+            int jumped=audioReview.TakeOffs,landed=audioReview.Landings;
+            for(int j=0;j<62;j++)player.Step(.02f,new ValleyPlayer.Controls{jump=j==3});
+            Debug.Log($"JUMP takeoff={audioReview.TakeOffs-jumped} land={audioReview.Landings-landed}");
             var actionSet=new System.Collections.Generic.HashSet<AudioClip>();
             int bad=0;
-            foreach(var name in new[]{"Auto","Rifle","Scatter","Light","Pump","Rack","Seat","Draw","Latch","Eject","Open","Close","Slide","Idle","Cruise","Pass","Shift","Pedal","Skid","Wreck","Ignition"}){
+            foreach(var name in new[]{"Auto","Rifle","Scatter","Light","Pump","Rack","Seat","Draw","Latch","Eject","Open","Close","Slide","Idle","Cruise","Pass","Shift","Pedal","Skid","Wreck","Ignition","Jump","Soil","Hollow","Paved","Ring","Arc","Press","Alarm"}){
                 AudioClip previous=null;
                 for(int j=0;j<128;j++){
                     var sample=player.sound.ActionClip(name);
-                    if(!sample||(name!="Ignition"&&sample==previous)||sample.length<=0)bad++;
+                    if(!sample||(name!="Ignition"&&name!="Alarm"&&sample==previous)||sample.length<=0)bad++;
                     actionSet.Add(sample);previous=sample;
                 }
             }
             Debug.Log($"ACTIONS clips={actionSet.Count} invalidOrRepeated={bad}");
-            pass&=actionSet.Count==74&&bad==0;
+            pass&=actionSet.Count==101&&bad==0;
+            pass&=ValleyAudio.LandingBank("asphalt",null)=="Paved"&&ValleyAudio.LandingBank("grass",null)=="Soil"
+                &&ValleyAudio.LandingBank("indoorWood",null)=="Hollow"&&ValleyAudio.LandingBank("outdoorStone","metal")=="Ring";
             var playlist=new System.Collections.Generic.HashSet<AudioClip>();
             AudioClip previousBlast=null;
             int repeats=0;
-            for(int j=0;j<1900;j++){
+            for(int j=0;j<2300;j++){
                 var clip=player.sound.NextBlast();
                 if(!clip||previousBlast==clip||clip.length<=0)repeats++;
                 playlist.Add(clip);previousBlast=clip;
             }
             Debug.Log($"BLAST variants={playlist.Count} invalidOrRepeated={repeats}");
-            pass&=playlist.Count>=19&&repeats==0;
+            pass&=playlist.Count>=23&&repeats==0;
             var weatherCounts=new int[4];
             for(int j=0;j<3000;j++)weatherCounts[(int)ValleyWeather.RollBattleSky()]++;
             pass&=weatherCounts[0]>0&&weatherCounts[1]>0&&weatherCounts[2]>0&&weatherCounts[3]==0;
@@ -1176,6 +1181,7 @@ namespace ValleyCamcorder
             foreach(int id in new[]{5,30,31,32}){
                 player.gadgets[1]=id;
                 gear.Select(id);
+                float separation=10;
                 for(int i=0;i<222;i++){
                     player.ReviewEndurance();
                     if(id==32&&i==34)player.Warp(player.transform.position,player.transform.eulerAngles.y,62);
@@ -1183,7 +1189,11 @@ namespace ValleyCamcorder
                     player.Step(.03f,new ValleyPlayer.Controls{slot=i==0?id:0,trigger=trigger,triggerHeld=id==30&&i>=32&&i<59,aim=id==31&&i==212,reload=id==5&&i==94});
                     if(id==32&&i==42&&Physics.Raycast(view.transform.position,view.transform.forward,out var floor,4,player.interactionMask,QueryTriggerInteraction.Ignore))gear.eagle.kit.Place(floor);
                     if(id==32&&i==81){gear.eagle.kit.seconds=173;gear.eagle.kit.Confirm();}
-                    if(i==27||i==48||i==66||i==100||i==141||i==172||i==215||i==149||i==157){
+                    if(id==5&&gear.ReviewFlagCase.Feeding){
+                        var launcher=gear.ReviewFlagCase;
+                        separation=Mathf.Min(separation,Vector3.Dot(launcher.Right.Point-launcher.Left.Point,player.view.transform.right));
+                    }
+                    if(id==5&&(i==132||i==137||i==153||i==164||i==177)||i==27||i==48||i==66||i==100||i==141||i==172||i==215||i==149||i==157){
                         yield return new WaitForEndOfFrame();
                         SaveIndexFrame(folder,$"Prop{id}_{i}",null);
                     }
@@ -1191,8 +1201,8 @@ namespace ValleyCamcorder
                 if(id==5){
                     Debug.Log($"LAUNCHER selected={gear.Selected} loaded={gear.Ammo} reserve={gear.Reserve}");
                     var jaws=gear.ReviewFlagCase;
-                    Debug.Log($"JAW release={jaws.ReleasedSounds} grip={jaws.GrippedSounds}");
-                    pass&=jaws.ReleasedSounds==2&&jaws.GrippedSounds==2;
+                    Debug.Log($"JAW separation={separation} insert={jaws.InsertSounds} plug={jaws.PlugSounds} fireClicks={jaws.FireClicks} release={jaws.ReleasedSounds} grip={jaws.GrippedSounds}");
+                    pass&=separation>0&&separation<2&&jaws.InsertSounds==1&&jaws.PlugSounds==1&&jaws.FireClicks==1&&jaws.ReleasedSounds==2&&jaws.GrippedSounds==2;
                     pass&=gear.Selected==5&&gear.Ammo==1&&gear.Reserve<4;
                     continue;
                 }
@@ -1231,6 +1241,17 @@ namespace ValleyCamcorder
                 }
             }
             Destroy(scout.gameObject);
+            var poles=UnityEngine.Object.FindObjectsByType<ValleyRoadPole>(FindObjectsSortMode.None);
+            var mast=System.Array.Find(poles,p=>p.Wired&&!p.Down);
+            var lamp=System.Array.Find(poles,p=>p.Lamp&&!p.Down);
+            if(mast&&lamp){
+                player.Facilities.BreachImpact(mast.Mast,mast.transform.position,Vector3.forward,4);
+                player.Facilities.FlagCaseBlast(lamp.transform.position+Vector3.up,3,55,9);
+                yield return new WaitForSeconds(2);
+                float angle=Vector3.Angle(mast.transform.up,Vector3.up);
+                Debug.Log($"POLE count={poles.Length} severed={mast.Severed} angle={angle} lamp={lamp.Down}");
+                pass&=mast.Severed>=3&&lamp.Down&&angle>70;
+            }else{Debug.Log($"POLE missing count={poles.Length}");pass=false;}
             Debug.Log($"ARMS pass={pass}");
             Application.Quit(pass?0:1);
         }

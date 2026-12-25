@@ -144,6 +144,7 @@ namespace ValleyCamcorder
                     float x=Screen.width*.5f-182,y=Screen.height*.5f-106;
                     Fill(new Rect(x,y,364,212),tapeBlue);
                     Caption(new Rect(x,y+6,364,34),"PIG BANK  /  TIMER",22,paper);
+                    int previousSeconds=kit.seconds;
                     if(Choice(new Rect(x+12,y+48,58,42),"-10"))kit.seconds-=10;
                     if(Choice(new Rect(x+72,y+48,38,42),"-"))kit.seconds--;
                     if(Choice(new Rect(x+254,y+48,38,42),"+"))kit.seconds++;
@@ -156,6 +157,7 @@ namespace ValleyCamcorder
                     if((e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&new Rect(x+22,y+98,320,34).Contains(e.mousePosition)){
                         kit.seconds=1+Mathf.RoundToInt(179*Mathf.InverseLerp(x+29,x+335,e.mousePosition.x));e.Use();
                     }
+                    if(previousSeconds!=kit.seconds)player.sound.AdjustTimer();
                     if(Choice(new Rect(x+24,y+145,142,45),"CANCEL"))kit.Abort();
                     if(Choice(new Rect(x+194,y+145,146,45),"DEPLOY",true))kit.Confirm();
                 }

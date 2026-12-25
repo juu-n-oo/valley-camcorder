@@ -178,6 +178,7 @@ namespace ValleyCamcorder
 
         void OnDestroy()
         {
+            foreach(var finish in finishes.Values)Destroy(finish);
             foreach(var mesh in damagedTiles)if(mesh)Destroy(mesh);
             foreach(var material in atmosphere) if(material) Destroy(material);
         }

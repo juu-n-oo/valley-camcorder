@@ -84,7 +84,7 @@ namespace ValleyCamcorder
             if(n>key){
                 key=n;
                 readout.text=seconds.ToString("D3").Substring(0,n).PadRight(3,'0');
-                water.PlayOneShot(ValleyFlagCase.TimerTone,.45f);
+                water.PlayOneShot(game.sound.ActionClip("Press"),.45f);
             }
             if(tap<.84f)return false;
             var shot=Spawn();shot.Install(item,seconds);
@@ -291,7 +291,7 @@ namespace ValleyCamcorder
             fuse-=dt;
             if(counter){
                 counter.text=Mathf.Max(0,Mathf.CeilToInt(fuse)).ToString("D3");
-                if(fuse<=0&&-fuse>=pulses*.096f&&pulses<6){cue.PlayOneShot(ValleyFlagCase.TimerTone,.85f);pulses++;}
+                if(fuse<=0&&-fuse>=pulses*.096f&&pulses<6){cue.PlayOneShot(game.sound.ActionClip("Alarm"),.78f);pulses++;}
                 if(fuse>-.62f)return;
             }else if(fuse>0)return;
             list.Remove(this);

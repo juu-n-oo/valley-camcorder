@@ -105,6 +105,8 @@ namespace ValleyCamcorder
             if(recipe.services is {Length:>0} && recipe.services[0].fragments is {Length:>0})
                 timberFragment=recipe.services[0].fragments[^1];
             places=recipe.places;
+            PlacePoles(places?.MainRoad);
+            PlacePoles(places?.Approach);
             floor=recipe.floor;
             if(!string.IsNullOrEmpty(floor?.values)) footBanks=Convert.FromBase64String(floor.values);
             all=FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include,FindObjectsSortMode.None);
@@ -579,11 +581,12 @@ namespace ValleyCamcorder
 
         static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "woodFloor" or "woodStair" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
         internal static bool Breachable(Collider c,ValleyWorld world)=>
-            world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
+            c.TryGetComponent<ValleyRoadPole>(out _)||world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
 
         internal void BreachImpact(Collider c,Vector3 at,Vector3 dir,float energy,float splash=0)
         {
             if(!c||!c.enabled||energy<=0)return;
+            if(c.TryGetComponent<ValleyRoadPole>(out var pole)){pole.Strike(dir,energy);return;}
             if(player.world.GroveTree(c,out var added)){
                 if(!forest)forest=FindAnyObjectByType<ValleyForest>();
                 if(forest&&Fracture(added,energy,1.15f,at,dir,"wood"))forest.Fell(added,dir,audio);
@@ -639,6 +642,7 @@ namespace ValleyCamcorder
             }
             ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter,antiPersonnel);
             BlastAtmosphere(at,radius);
+            BlastPoles(at,radius);
             player.Water.BlastSplash(at);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
             var moved=new HashSet<Rigidbody>();
@@ -709,6 +713,7 @@ namespace ValleyCamcorder
             Cue("blast",at,1);
             ValleyHouseArmor.Blast(at,radius,52);
             BlastAtmosphere(at,radius);
+            BlastPoles(at,radius);
             player.Water.BlastSplash(at);
             foreach(var id in site.collapse) Collapse(indexed[id],at,9);
             foreach(var breach in site.breaches)
