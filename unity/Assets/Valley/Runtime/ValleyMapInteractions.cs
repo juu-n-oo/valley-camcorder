@@ -931,6 +931,41 @@ namespace ValleyCamcorder
             };
         }
 
+        readonly Queue<GameObject> cuts=new();
+        Material fibreCut;
+        internal void MeleeImpact(RaycastHit hit,Vector3 swing,bool blade,ValleyCharacterDemo attacker){
+            var fixture=hit.collider.GetComponentInParent<ValleyFixture>();
+            string surface=ShotSurface(hit,fixture);
+            var normal=hit.normal;var at=hit.point;
+            var direction=(swing.normalized-normal).normalized;
+            Contact(at,normal,direction,surface,blade?.82f:1);
+            if(fixture&&fixture.kind=="carTire"){
+                if(blade&&fixture.durability>0)fixture.ToyImpact(fixture.durability+.01f,at,direction);
+                return;
+            }
+            var vehicle=hit.collider.GetComponentInParent<ValleyHouseArmor>();
+            if(vehicle){vehicle.HullHit(1.2f,!attacker,attacker,false,at,normal,direction);return;}
+            if(blade&&surface=="rock")Contact(at,normal,direction,"metal",.38f,true);
+            if(fixture&&fixture.kind is "carDoor" or "carBody" or "carLid" or "glass" or "carLens")
+                fixture.ToyImpact(.52f,at,direction);
+            else if(fixture&&surface is "metal" or "plastic"){
+                var damage=fixture.GetComponent<ValleyVehicleDamage>()??fixture.gameObject.AddComponent<ValleyVehicleDamage>();
+                damage.Apply(at,-normal,surface=="plastic"?1.65f:.36f);
+            }
+            if(!blade||surface is not ("wood" or "plastic"))return;
+            // Retain a bounded number of tapered grooves in the struck object's frame.
+            while(cuts.Count>=80)Destroy(cuts.Dequeue());
+            if(!fibreCut)fibreCut=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=new Color(.081f,.044f,.026f)};
+            var groove=new GameObject("Cut grain");
+            var along=Vector3.ProjectOnPlane(swing,normal);
+            if(along.sqrMagnitude<.00001f)along=Vector3.Cross(normal,Mathf.Abs(normal.y)>.9f?Vector3.right:Vector3.up);
+            groove.transform.SetPositionAndRotation(at+normal*.0015f,Quaternion.LookRotation(along,normal)*Quaternion.Euler(0,90,0));
+            groove.transform.localScale=new Vector3(.19f,.009f,.014f);
+            groove.transform.SetParent(hit.collider.transform,true);
+            groove.AddComponent<MeshFilter>().sharedMesh=Grit();
+            groove.AddComponent<MeshRenderer>().sharedMaterial=fibreCut;cuts.Enqueue(groove);
+        }
+
         Mesh gritMesh;
         Mesh Grit(){
             if(gritMesh)return gritMesh;
@@ -962,11 +997,12 @@ namespace ValleyCamcorder
             };
             Cue(bank,at,Mathf.Min(.98f,energy*(small ? .43f : .74f)));
             if(energy<.28f || surface is "paper" or "cloth" or "vinyl") return;
-            bool spark=surface=="metal",stone=surface=="rock",soft=surface is "sand" or "soil";
+            bool spark=surface=="metal",stone=surface=="rock",soft=surface is "sand" or "soil" or "wood" or "plastic";
             bool near=(player.transform.position-at).sqrMagnitude<144;
             var colour=surface switch {
                 "metal"=>new Color(1,.74f,.36f),"rock"=>new Color(.48f,.46f,.45f),
-                "wood"=>new Color(.64f,.43f,.27f),"soil"=>new Color(.31f,.215f,.135f),
+                "wood"=>new Color(.66f,.39f,.18f),"plastic"=>new Color(.72f,.79f,.85f),
+                "soil"=>new Color(.31f,.215f,.135f),
                 _=>new Color(.78f,.65f,.43f)};
             var dust=Particles(at+normal*.023f,spark?"Metal skips":"Impact "+surface,
                 spark||stone||soft?tint:particles,false,.10f,spark?.29f:.61f,spark?.007f:.012f,stone?.081f:spark?.019f:surface=="sand"?.032f:.052f,0,0,spark?.58f:1,colour);

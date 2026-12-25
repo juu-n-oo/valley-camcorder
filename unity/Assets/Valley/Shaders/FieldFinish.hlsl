@@ -66,9 +66,18 @@ half3 FieldFinish(half3 base,float3 ws,float3 normal){
             color*=.59+.41*smoothstep(.029,.102,gap);
         }
     }
-    if(person&&!skin&&_FieldCoat.w>0){
-        float scar=mark+_FieldCoat.w*.6;
-        color=lerp(color,float3(.019,.013,.011)*(.35+detail),smoothstep(.79,.9,scar));
+    if(person&&_FieldCoat.w>0){
+        float heat=saturate(_FieldCoat.w);
+        float scar=mark+heat*1.11-.14;
+        float edge=smoothstep(.68,.83,scar)*saturate(heat*10);
+        float3 ash=float3(.019,.015,.014)*(.45+detail+.3*sky);
+        if(!skin){
+            // Frayed, discoloured weave remains visible after the flame goes out.
+            float seam=smoothstep(.52,.68,scar)*(1-edge)*saturate(heat*8);
+            color=lerp(color,float3(.17,.072,.029)*(.58+detail+.17*fibre),seam);
+            ash*=.85+.26*fibre+.46*smoothstep(.71,.83,detail);
+        }
+        color=lerp(color,ash,edge);
         color+=_FieldType.y*float3(1.7,.29,.012)*saturate(1-abs(scar-.82)*34)*(.45+.42*sin(_Time.y*21+q.y*124));
     }
     result=color;

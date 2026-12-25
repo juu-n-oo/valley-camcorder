@@ -43,6 +43,30 @@ for name in (('Club',) if '--club' in sys.argv else ('Club','Yedo')):
             # Shorten from the ferrule, preserving tang diameter and original UVs.
             q[:,0]=.098+(q[:,0]-.112)*.415
             q[:,1:]*=(1-.315*np.clip((q[:,0]-.098)/.063,0,1))[:,None]
+            # Register the scan to the turned grip axis without rotating UVs.
+            # Section extrema are insensitive to uneven vertex density on the stripe.
+            z=q[:,0].copy()
+            knots=np.linspace(.1,.298,100)
+            samples=np.argsort(z)
+            bounds=np.searchsorted(z[samples],np.stack((knots-.0011,knots+.0011),axis=1))
+            def centres():
+                out=[]
+                for lo,hi in bounds:
+                    pts=q[samples[lo:hi],1:3]
+                    out.append((pts.min(axis=0)+pts.max(axis=0))*.5)
+                return np.array(out)
+            def report(label):
+                c=centres()[knots>=.235]
+                print(label,'head drift mm',np.round(np.linalg.norm(c,axis=1).max()*1000,4),
+                      'middle mm',np.round(c[len(c)//2]*1000,3))
+            report('original')
+            # Remove slow lateral drift, preserving the original rounded tip and surface detail.
+            for n in range(2):
+                offsets=centres()
+                for i in range(2):
+                    line=np.convolve(np.pad(offsets[:,i],2,mode='edge'),[.08,.24,.36,.24,.08],mode='valid')
+                    q[:,i+1]-=np.interp(z,knots,line)
+            report('aligned')
             # Ease the scan into the straight grip, avoiding a raised collar.
             band=q[(q[:,0]>=.096)&(q[:,0]<.106),1:3]
             centre=(band.min(axis=0)+band.max(axis=0))*.5

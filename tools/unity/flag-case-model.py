@@ -35,7 +35,19 @@ def hollow(o,c,at):
 
 case=box("Case",.166,.155,1.02,.009)
 hollow(case,box("Interior",.155,.144,1.09,.006),(0,-.044,0))
-hollow(case,box("Window",.23,.103,.195,.038),(0,.435,0))
+# Right shoulder carry. Blender +X becomes Unity -X (cheek and clips).
+# A rounded slot opens at the back edge of this wall only.
+arc=[(.057*math.cos(i*math.pi/48),-.057*math.sin(i*math.pi/48)) for i in range(49)]
+# Sweep from the rear edge toward the muzzle, leaving the opposite wall solid.
+profile_yz=[(.082,.057)]+[(z,y) for y,z in arc]+[(.082,-.057)]
+n=len(profile_yz)
+mesh=bpy.data.meshes.new('Port cutter')
+mesh.from_pydata([(x,y,z) for x in [-.021,.021] for y,z in profile_yz],[],
+                 [tuple(reversed(range(n))),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)])
+mesh.update()
+cut=bpy.data.objects.new('Port',mesh)
+bpy.context.collection.objects.link(cut)
+hollow(case,cut,(.082,.446,0))
 lid=box("Lid",.18,.169,.241,.009)
 hollow(lid,box("Cap lining",.17,.159,.26,.007),(0,.018,0))
 lip=box("Lip",.185,.174,.014)

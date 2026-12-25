@@ -268,7 +268,7 @@ namespace ValleyCamcorder
                 jump=Input.GetKeyDown(KeyCode.Space),jumpHeld=Input.GetKey(KeyCode.Space),z=Input.GetKeyDown(KeyCode.Z),
                 freeze=Input.GetKeyDown(KeyCode.Q),range=Input.GetKeyDown(KeyCode.F),hand=Input.GetKeyDown(KeyCode.H),interact=Input.GetKeyDown(KeyCode.E),
                 interactHeld=Input.GetKey(KeyCode.E),toss=Input.GetKeyDown(KeyCode.T),
-                sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),melee=locked&&Input.GetKeyDown(KeyCode.B),
+                sirenHeld=locked && Input.GetMouseButton(1),rearView=Input.GetKey(KeyCode.B),melee=locked&&Input.GetKeyDown(KeyCode.LeftAlt),
                 reload=Input.GetKeyDown(KeyCode.R),reloadHeld=Input.GetKey(KeyCode.R),
                 inspect=Input.GetKeyDown(KeyCode.C),motor=Input.GetKeyDown(KeyCode.M),carryStyle=Input.GetKeyDown(KeyCode.X),
                 trigger=locked && click,triggerHeld=locked && Input.GetMouseButton(0),
@@ -313,7 +313,7 @@ namespace ValleyCamcorder
                 if(Pressed(KeyCode.Alpha1+i,KeyCode.Keypad1+i))return gadgets[i];
             float scroll=Input.mouseScrollDelta.y;
             if(scroll==0)return 0;
-            int index=System.Array.IndexOf(gadgets,bagSelected?fieldSlot:bareHands?4:Equipment.Selected);
+            int index=System.Array.IndexOf(gadgets,CloseWeapon?melee.id:bagSelected?fieldSlot:bareHands?4:Equipment.Selected);
             do index=(index+(scroll>0?4:1))%5;while((Bicycle||Car)&&(gadgets[index]==4||ValleyResupply.IsFieldItem(gadgets[index])));
             return gadgets[index];
         }
@@ -449,6 +449,7 @@ namespace ValleyCamcorder
             RecoverHealth(dt);
             if(playingFreeze && (Incapacitated || Bicycle || BicycleFall))EndFreeze();
             input.look*=mouseGain;
+            StepMelee(dt,ref input);
             if(ValleyResupply.IsFieldItem(input.slot)){
                 fieldSlot=input.slot;
                 input.slot=0;
@@ -570,7 +571,7 @@ namespace ValleyCamcorder
 
         void SetDrawn(bool value,bool cue)
         {
-            if(value)bagSelected=false;
+            if(value){bagSelected=false;melee?.Hide();}
             if(toyDrawn==value) return;
             toyDrawn=value;
             if(cue) sound.Cue((Equipment.Selected==1 ? "rifle-" : "")+(value ? "draw" : "stow"));
@@ -1147,6 +1148,7 @@ namespace ValleyCamcorder
 
         internal void RespawnAt(Vector3 position,float heading,float elevation)
         {
+            melee?.Hide();meleeLean=0;
             if(exposure)exposure.ResetFinish();
             deathAge=0;
             flashUntil=0;
@@ -1181,6 +1183,7 @@ namespace ValleyCamcorder
             if(seated) {if(Prompt.Length==0) Prompt="E  STAND"; return;}
             if(held != null) {if(Prompt.Length==0) Prompt="H  SET DOWN     T  TOSS"; return;}
             if(Equipment.Busy || gesture==Gesture.Throw) return;
+            if(CloseWeapon){Prompt=melee.id==ValleyMelee.Club?"GYM CLUB   LMB SWING   RMB OVERHEAD":"PARENTS YEDO   LMB SLASH   RMB CUT / THRUST";return;}
             if(bagSelected){Prompt=BagHint;return;}
             if(!Physics.Raycast(view.transform.position,view.transform.forward,out var hit,2.26f,interactionMask,QueryTriggerInteraction.Collide))
             {

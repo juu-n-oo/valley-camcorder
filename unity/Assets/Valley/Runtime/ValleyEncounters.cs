@@ -1367,10 +1367,10 @@ namespace ValleyCamcorder
                 State=memory>0?MatchState.Chase:MatchState.Search;
             }
             else if(tagPhase>0||visible&&!windowBetween&&delta.magnitude<1.55f&&cooldown<=0){
-                if(tagPhase==0)strikeStyle=UnityEngine.Random.Range(0,3);
+                if(tagPhase==0)strikeStyle=UnityEngine.Random.Range(0,squadSlot%3!=2?4:3);
                 State=MatchState.Tag;
                 tagPhase=Mathf.Min(1,tagPhase+dt*1.45f);
-                if(tagPhase>=.54f&&!tagged){
+                if(squadSlot%3==2&&tagPhase>=.54f&&!tagged){
                     if(visible&&!windowBetween&&delta.magnitude<1.8f){
                         if(opponent){int hp=opponent.Health;opponent.ToyContact(EnemyCentre,delta.normalized,7,null);guide.NpcKill(this,opponent,hp);}
                         else if(strikeStyle==1)guide.RunOver(this,at,3.4f);
@@ -1613,6 +1613,11 @@ namespace ValleyCamcorder
         void MatchPose(float dt)
         {
             SpawnMs=0;
+            RecoilMelee(dt);
+            if(State==MatchState.Tag&&tagPhase>0&&squadSlot%3!=2&&!Swimming&&!armor&&!shield&&!tow&&!usingFixture){
+                ClubPose(dt);return;
+            }
+            if(melee!=null&&melee.Active)melee.Hide();
             if(patrolEagle!=null){
                 bool active=!tow&&!Swimming&&!shield&&!usingFixture&&disarmed<=0&&
                     State is not (MatchState.Interrupted or MatchState.Tag)&&(!patrolBike||mountedAim||State==MatchState.Refill);

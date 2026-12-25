@@ -24,17 +24,17 @@ namespace ValleyCamcorder
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[][] byCategory={
-            new[]{4},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
+            new[]{4,ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
             new[]{19,26,27,29},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
             null,null,new[]{1,18},new[]{30,31,32}};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","BARE HANDS","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","KICK  [L ALT]","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
             new[]{0x0180,0x03c0,0xfffc,0x87ff,0x0d80,0x04c0,0x00c0},
             new[]{0x1010,0x3ff8,0x3ff8,0x1f00,0x1d00,0x3800,0x3800},
             new[]{0x0e10,0x1ff8,0x7ffe,0x48a0,0x0ca0,0x08a0,0x00e0},
-            new[]{0x0540,0x1ff0,0x1550,0x1ff8,0x1018,0x0ff0,0x07e0},
+            new[]{0x0780,0x3790,0x07c4,0xe7e0,0x07fe,0x37ff,0x073f},
             new[]{0x0240,0xfffe,0x8002,0xfffe,0x0900,0x0900,0x0800},
             new[]{0x2010,0x7ffe,0x7ffe,0x3f80,0x39c0,0x3800,0x7800},
             new[]{0x7ffc,0x7ffc,0x3b00,0x3f00,0x3800,0x3000,0x6000},
@@ -54,6 +54,8 @@ namespace ValleyCamcorder
                 float u=Mathf.Min(rect.width/26,rect.height/11);
                 float left=rect.center.x-u*13,top=rect.center.y-u*5;
                 void Ink(float x,float y,float w,float h)=>Fill(new Rect(left+u*x,top+u*y,w*u,h*u),paper);
+                if(gear==ValleyMelee.Club){Ink(2,5,18,2);Ink(1,4,2,4);Ink(10,4,13,4);Ink(14,3,8,6);Ink(23,5,1,2);return;}
+                if(gear==ValleyMelee.Yedo){Ink(1,5,23,1);Ink(7,2,1,7);Ink(8,4,15,1);Ink(2,6,1,3);Ink(3,8,4,1);Ink(24,4,1,1);return;}
                 if(gear==30){Ink(12,4,2,6);Ink(9,2,8,2);Ink(11,1,4,5);Ink(12,0,2,1);return;}
                 if(gear==31){Ink(5,3,10,6);Ink(7,1,6,2);Ink(18,1,3,8);return;}
                 if(gear==32){Ink(6,2,13,6);Ink(18,4,3,3);Ink(15,1,2,2);Ink(7,8,2,2);Ink(15,8,2,2);return;}
@@ -282,7 +284,14 @@ namespace ValleyCamcorder
                     Caption(new Rect(120,380,720,60),"ENGINE   UNITY",28,paper);
                     break;
                 case Page.Maps:case Page.Vehicles:Catalogue();break;
-                case Page.Player:case Page.Bicycle:Fitting();break;
+                case Page.Player:case Page.Bicycle:
+                    if(pendingTap!=null&&Event.current.type==EventType.Layout){
+                        var layout=Event.current;
+                        var tap=pendingTap;pendingTap=null;
+                        try{Event.current=tap;Event.current.mousePosition=pendingPosition;Fitting();}
+                        finally{Event.current=layout;}
+                    }else Fitting();
+                    break;
             }
             if(page!=Page.Title&&(player.Paused||InDeploymentSetup)){
                 if(Choice(new Rect(736,650,200,48),editing>=0?"DONE":"BACK",false,true,27))Back();
@@ -396,12 +405,16 @@ namespace ValleyCamcorder
         void Fitting(){
             bool bike=page==Page.Bicycle;
             var r=new Rect(18,82,bike?524:354,bike?514:436);
-            Cell(r,false);
+            bool roleTabs=!bike&&(!player.StrategicView||!player.StrategicView.Locked);
+            var viewport=r;
+            // Reserve the tabs for GUI.Button, including the initial press.
+            if(roleTabs)viewport.yMax=474;
+            Cell(viewport,false);
             if(preview!=null){
-                GUI.DrawTexture(new Rect(r.x+6,r.y+6,r.width-12,r.height-12),preview.image,ScaleMode.ScaleToFit);
+                GUI.DrawTexture(new Rect(r.x+6,r.y+6,r.width-12,viewport.height-12),preview.image,ScaleMode.ScaleToFit);
                 var e=Event.current;
                 int drag=GUIUtility.GetControlID(480,FocusType.Passive);
-                if(e.type==EventType.MouseDown&&e.button==0&&r.Contains(e.mousePosition)){
+                if(e.type==EventType.MouseDown&&e.button==0&&viewport.Contains(e.mousePosition)){
                     GUIUtility.hotControl=drag;e.Use();
                 }else if(GUIUtility.hotControl==drag){
                     if(e.type==EventType.MouseDrag){preview.Turn(-e.delta.x*.65f,e.delta.y*.55f);e.Use();}
@@ -409,14 +422,13 @@ namespace ValleyCamcorder
                 }
             }
             Caption(new Rect(r.x,r.yMax,r.width,38),bike?"BICYCLE":FieldUniform.Role==FieldRole.Najin?"KANG NAJIN":FieldUniform.Role==FieldRole.Bear?"BEAR SOLDIER":"RABBIT SOLDIER",23,paper);
-            if(!bike&&(!player.StrategicView||!player.StrategicView.Locked)){
+            if(roleTabs){
                 for(int k=0;k<3;k++){
                     var role=(FieldRole)k;
                     if(Choice(new Rect(18+k*118,478,116,36),k==0?"NAJIN":k==1?"BEAR":"RABBIT",FieldUniform.Role==role,true,17)){
-                        FieldUniform.Chosen=true;
+                        FieldUniform.Chosen=true;lastClick=-1;
                         if(InDeploymentSetup)player.StrategicView.PickRole(role);else FieldUniform.Wear(role,player);
                         preview?.Dress();
-                        player.GetComponent<ValleyNajin>()?.Redress();
                     }
                 }
             }
@@ -447,13 +459,13 @@ namespace ValleyCamcorder
                     var box=new Rect(x+option*(itemWidth+10),204,itemWidth,180);
                     Cell(box,player.gadgets[slot]==gear);
                     Icon(new Rect(box.x+10,230,itemWidth-20,98),gear);
-                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
+                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],category==0?16:choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
                     if(Double(box)){
                         int other=System.Array.IndexOf(player.gadgets,gear);
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];
                         player.gadgets[slot]=gear;
                         if(System.Array.IndexOf(player.gadgets,player.Equipment.Selected)<0)
-                            player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&!ValleyResupply.IsFieldItem(id)));
+                            player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&!ValleyMelee.IsWeapon(id)&&!ValleyResupply.IsFieldItem(id)));
                     }
                 }
                 if(category==7){

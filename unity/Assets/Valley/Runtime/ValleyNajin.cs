@@ -913,6 +913,7 @@ namespace ValleyCamcorder
    }
    if(player.Car){seat=player.Car.Scout?player.Car.SitInCar(player.Car.localSeat):player.Car.Sit;airborne=0;speed=0;gaitBlend=0;crouch=prone=waterBlend=0;}
    PoseBody(dt);
+   if(dt>0&&player.CloseWeapon)player.melee.ResolveContact();
    player.Equipment?.FinishLaunchPose();
 
    if(Face&&!FaceReviewOverride){
@@ -1136,6 +1137,8 @@ namespace ValleyCamcorder
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
    if(player.lifting)torso=Quaternion.Euler(50*player.LiftBend,0,0)*torso;
    if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
+   if(player.CloseWeapon)torso=Quaternion.Euler(7*Mathf.Abs(player.melee.Twist),player.melee.Twist*(bike?-22:38),0)*torso;
+   if(Mathf.Abs(player.meleeLean)>.002f)torso=Quaternion.Euler(-8*Mathf.Abs(player.meleeLean),0,-14*player.meleeLean)*torso;
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
    if(entry.Active){
     float catchWeight=entry.Brace;
@@ -1452,6 +1455,12 @@ namespace ValleyCamcorder
       shoulder+=line.normalized*Mathf.Clamp(line.magnitude-s.upperArm-s.forearm+.005f,0,.073f)*plant;
      }else plant=0;
     }
+    bool cap=full&&!bike&&left&&contact&&casePose&&!player.Car&&(gear.ReviewFlagCase.State is ValleyFlagCase.Stage.Equipping or ValleyFlagCase.Stage.Unequip);
+    bool carried=false;
+    if(cap){
+     carried=gear.ReviewFlagCase.PocketLid(root,hip,torso,hand);
+     wrist=root.InverseTransformPoint(hand.frame.position);
+    }
     var requested=wrist;
     if(full&&FieldUniform.Role!=FieldRole.Najin&&!contact&&!bike&&!player.Car&&prone<.2f&&freeStroke<.2f){
      var local=Quaternion.Inverse(torso)*(wrist-hip);
@@ -1459,11 +1468,25 @@ namespace ValleyCamcorder
      wrist=hip+torso*local;
     }
     wrist=Reach(shoulder,wrist,s.upperArm+s.forearm);
+    if(cap){
+     var lidDelta=root.TransformVector(wrist-requested);
+     hand.frame.position+=lidDelta;
+     if(carried)gear.ReviewFlagCase.FollowLid(lidDelta);
+     requested=root.InverseTransformPoint(hand.frame.position);
+    }
+    if(contact&&!bike&&player.CloseWeapon&&!left){
+     // Keep grip, fingers and collision sweep in the same solved wrist frame.
+     var correction=root.TransformVector(wrist-requested);
+     hand.frame.position+=correction;
+     player.melee.root.position+=correction;
+     requested=root.InverseTransformPoint(hand.frame.position);
+    }
     if(contact&&!bike)WristGap=Mathf.Max(WristGap,Vector3.Distance(wrist,requested));
     if(full&&bike&&!handlebar){
      var adjust=root.TransformVector(wrist-requested);
      hand.frame.position+=adjust;
-     if(left){
+     if(left&&player.CloseWeapon)player.melee.root.position+=adjust;
+     else if(left){
       player.Equipment.PresentationRoot.position+=adjust;
       if(player.CycleService)player.hands.CurrentRight.frame.position+=adjust;
      }
@@ -1633,7 +1656,8 @@ namespace ValleyCamcorder
   readonly Vector3[] positions=new Vector3[3];
   readonly Quaternion[] rotations=new Quaternion[3];
   internal int HairAngle;
-  internal bool ReviewSlide,ReviewOverhead,ReviewGrip,ReviewLetters,ReviewReverse;
+  internal int ReviewClubSide;
+  internal bool ReviewSlide,ReviewOverhead,ReviewGrip,ReviewLetters,ReviewReverse,ReviewProfile;
   internal float WristGap,PalmGap,CarryHeight;
   void Camera(){
    attachments[0]=player.Equipment.PresentationRoot;
@@ -1660,14 +1684,27 @@ namespace ValleyCamcorder
     if(ReviewLetters){
      var weapon=player.Equipment.WeaponRoot;
      var id=player.Equipment.Selected;
-     float axial=id switch{6=>.086f,8=>.15f,10=>-.046f,11=>-.076f,14=>.098f,15=>.156f,20=>.108f,23 or 24=>-.03f,25=>-.175f,_=>.056f};
-     float elevation=id switch{8 or 15=>.068f,25=>.033f,23 or 24=>.045f,_=>.056f};
+     float axial=id switch{5=>-.445f,6=>.086f,8=>.15f,10=>-.046f,11=>-.076f,14=>.098f,15=>.156f,20=>.108f,23 or 24=>-.03f,25=>-.175f,_=>.056f};
+     float elevation=id switch{5=>0,8 or 15=>.068f,25=>.033f,23 or 24=>.045f,_=>.056f};
      center=weapon.TransformPoint(0,elevation,axial);
      var mark=weapon.Find("Lettering")??weapon.Find("Action/Lettering")??weapon.Find("Pump/Lettering");
      if(mark)center=mark.GetComponent<MeshRenderer>().bounds.center;
-     float zoom=id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
+     float zoom=id==5?.165f:id==25?.098f:id is 23 or 24 or 28?.041f:id>=12?.057f:.11f;
      offset=weapon.right*(id is 15 or 23 or 24 or 25 or 28?zoom:-zoom)+weapon.up*(id==15?.019f:id>=12?.043f:id==11?.036f:0);
-     if(ReviewReverse){
+     if(ReviewProfile){
+      var stock=weapon.Find(id==25?"Khaki":"Stock");
+      var nose=weapon.Find("Bore");
+      if(stock&&nose){
+       var bounds=stock.GetComponent<MeshRenderer>().bounds;
+       bounds.Encapsulate(nose.GetComponent<MeshRenderer>().bounds);
+       center=bounds.center;
+       offset=(weapon.right+weapon.up*.275f)*(bounds.size.magnitude*.81f);
+       if(ReviewReverse){
+        center=weapon.TransformPoint(0,.038f,id==21?.219f:id==25?.22f:.245f);
+        offset=(weapon.right-weapon.up*.28f)*.112f;
+       }
+      }
+     }else if(ReviewReverse){
       offset-=weapon.right*(2*Vector3.Dot(weapon.right,offset));
       if(id==9){
        center=weapon.TransformPoint(0,.049f,.066f);
@@ -1675,7 +1712,14 @@ namespace ValleyCamcorder
       }
      }
     }
-    view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
+    if(ReviewLetters&&player.Equipment.Selected==5&&!ReviewReverse)
+     offset-=player.Equipment.WeaponRoot.forward*.122f;
+    if(ReviewClubSide>0&&player.CloseWeapon){
+     var item=player.melee.root;
+     center=item.position+item.forward*.111f;
+     offset=(ReviewClubSide==1?item.right:item.up)*.33f;
+     view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset,item.forward));
+    }else view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }
    else if(player.ScoutArmed)player.Car.ScoutView(true);
    else if(player.Bicycle)player.BicycleOrbit(view,focus);

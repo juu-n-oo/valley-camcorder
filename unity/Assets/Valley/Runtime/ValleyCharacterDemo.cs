@@ -935,6 +935,7 @@ namespace ValleyCamcorder
         }
         void Fall(Vector3 point,Vector3 impulse)
         {
+            kneelTime=0;melee?.Hide();
             if(Health<=0)FieldTrace.Note(this,"down");
             explosives?.Hide();
             patrolEagle?.Hide();
@@ -1000,6 +1001,7 @@ namespace ValleyCamcorder
 
         void Update()
         {
+            if(kneelTime>0){Kneel(Time.deltaTime);return;}
             if(patrol&&armed&&guide&&guide.BattleLive)RecoverHealth(Time.deltaTime);
             if(Fallen){if(Time.timeScale>0)RecoverFall();return;}
             if(recipe==null)return;

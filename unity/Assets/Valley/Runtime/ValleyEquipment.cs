@@ -293,6 +293,7 @@ namespace ValleyCamcorder
             if(ValleyResupply.IsFieldItem(slot))return;
             if(slot is >=6 and <=15 or >=ValleyEagle.FirstField and <=ValleyEagle.LastField){
                 if(Selected==slot)return;
+                if(flagSelected&&!flagCase.Holstered){pending=slot;return;}
                 PrepareEagle();
                 eagle.Hide();
                 eagle=slot>=ValleyEagle.FirstField?(fieldKit[slot]??=new ValleyEagle(owner,rig,model:slot)):slot==15?m30:slot==14?m1897:slot==13?m1887:slot==12?spas:slot==11?uzi:slot==10?mac:slot==9?m9:slot==8?revolver:slot==7?glock:desert;
@@ -625,6 +626,10 @@ namespace ValleyCamcorder
                 flagCase.Advance(dt,show&&pending<0,triggerDown,aimDown,stride);
                 camera.fieldOfView=Mathf.Lerp(hipFov,48,flagCase.Aim);
                 if(pending<0||!flagCase.Holstered)return;
+                if(pending>=6){
+                    int slot=pending;pending=-1;flagSelected=false;
+                    Select(slot);return;
+                }
                 selected=pending;pending=-1;flagSelected=false;
             }
             show=show && OwnsSelection;

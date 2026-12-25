@@ -15,6 +15,8 @@ namespace ValleyCamcorder
             readonly Quaternion[] turns=new Quaternion[6];
             int loaded=6;
             bool spilled;
+            readonly float[] floorY=new float[6];
+            int landed;
             internal int Cases {get;private set;}
             internal int Live {get;private set;}
             internal int Incoming {get;private set;}
@@ -46,7 +48,7 @@ namespace ValleyCamcorder
                 if(t==0){
                     if(gun.lastPhase>.95f&&count>0)loaded=count;
                     loaded=Mathf.Max(count,loaded);
-                    spilled=false;
+                    spilled=false;landed=0;
                 }
                 float open=Ease(t,.08f,.21f)*(1-Ease(t,.81f,.92f));
                 float eject=Ease(t,.245f,.321f);
@@ -82,8 +84,19 @@ namespace ValleyCamcorder
                         float age=Mathf.Max(0,(t-.321f)*2.65f-i*.013f);
                         // Let the extractor fan the cases clear of the wrist, then fall independently.
                         var v=turns[i]*(Slot(i)*36+Vector3.left*.38f-Vector3.forward*.39f);
-                        shell.SetPositionAndRotation(origins[i]+v*age+Vector3.down*(4.9f*age*age),
-                            turns[i]*Quaternion.Euler(age*(620+i*57),age*(i-2)*216,0));
+                        var at=origins[i]+v*age+Vector3.down*(4.9f*age*age);
+                        if(!spilled&&t>=.321f){
+                            floorY[i]=Physics.Raycast(origins[i]+Vector3.ProjectOnPlane(v,Vector3.up)*.39f,Vector3.down,out var floor,2.8f,
+                                gun.owner.interactionMask,QueryTriggerInteraction.Ignore)?floor.point.y+.006f:float.NegativeInfinity;
+                        }
+                        if(t>=.321f&&at.y<=floorY[i]){
+                            at.y=floorY[i];
+                            if((landed&(1<<i))==0){
+                                landed|=1<<i;
+                                if(i%2==0&&!gun.owner.world.Map.RiverAbove(at))gun.owner.sound.CaseRing(at,true,i);
+                            }
+                        }
+                        shell.SetPositionAndRotation(at,turns[i]*Quaternion.Euler(age*(620+i*57),age*(i-2)*216,0));
                     }
                     bool insert=t>.41f&&i<next;
                     fresh[i].gameObject.SetActive(insert);
@@ -93,6 +106,11 @@ namespace ValleyCamcorder
                     }
                 }
                 if(t>=.321f)spilled=true;
+                // Stagger the metal contacts as pairs clear the ejector star.
+                for(int pair=1;pair<loaded;pair+=2){
+                    float moment=.321f+(.013f*pair+.008f)/2.65f;
+                    if(t>=moment&&gun.lastPhase<moment)gun.owner.sound.CaseRing(cases[pair].position,false,pair);
+                }
                 void At(float phase,string clip){if(gun.lastPhase<phase&&t>=phase)gun.Cue(clip);}
                 At(.10f,"Latch");At(.28f,"Spill");At(.405f,"Fabric");At(.635f,"Seat");At(.865f,"Rack");
             }

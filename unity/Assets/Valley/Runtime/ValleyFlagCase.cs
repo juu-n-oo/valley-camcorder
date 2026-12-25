@@ -347,6 +347,28 @@ namespace ValleyCamcorder
             return node;
         }
 
+        // The lid follows the final, outfit-scaled grip, after the launcher
+        // has been placed on the right shoulder. One path plays both ways.
+        internal bool PocketLid(Transform body,Vector3 hip,Quaternion torso,ValleyHands.Chain hand){
+            if(carrier||State is not (Stage.Equipping or Stage.Unequip))return false;
+            bool opening=State==Stage.Equipping;
+            float phase=opening?Mathf.InverseLerp(.34f,1.02f,time):1-Mathf.InverseLerp(.18f,.79f,time);
+            float take=opening?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.34f,time))*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.02f,1.36f,time))):
+                Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.18f,time))*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.79f,.99f,time)));
+            float pull=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.27f,phase));
+            float tuck=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.24f,1,phase));
+            var pocket=body.TransformPoint(hip+torso*new Vector3(-.181f,.012f,.061f));
+            var arch=body.TransformDirection(torso*new Vector3(-.109f,.118f,.132f));
+            var forward=prop.TransformPoint(0,0,.50f+.207f*pull);
+            var center=Vector3.Lerp(forward,pocket,tuck)+arch*Mathf.Sin(Mathf.PI*tuck);
+            var rot=Quaternion.Slerp(prop.rotation,body.rotation*torso*Quaternion.Euler(86,0,11),tuck);
+            lid.gameObject.SetActive(phase<.989f);
+            lid.SetPositionAndRotation(center,rot);
+            var grasp=lid.TransformPoint(-.092f,.012f,-.013f);
+            hand.frame.position+=take*(grasp-hand.PalmContact);
+            return phase>.16f&&phase<.985f;
+        }
+        internal void FollowLid(Vector3 correction){lid.position+=correction;}
         void PoseCord(float plugTravel){
             connector.localPosition=Vector3.Lerp(new(-.103f,.016f+.009f*Mathf.Sin(Time.time*10),.063f),
                 new(0,.139f,-.033f),plugTravel)+Vector3.up*(.102f*Mathf.Sin(plugTravel*Mathf.PI));
@@ -504,7 +526,7 @@ namespace ValleyCamcorder
                     break;
                 case Stage.Unequip:
                     if(Cross(.23f))ignition=false;
-                    if(Cross(.59f))Cue(close);
+                    if(Cross(.74f))Cue(close);
                     if(Cross(.83f))Cue("stow");
                     if(time>=1.12f)HideImmediately();
                     break;

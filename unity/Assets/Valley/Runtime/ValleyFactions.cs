@@ -14,12 +14,15 @@ namespace ValleyCamcorder
         {
             if(Role==role)return;
             IndexFit.Clothes.CopyTo(kits[(int)Role],0);
+            looks[(int)Role]=uniform;
             Role=role;
-            RollUniform();
+            uniform=looks[(int)role];
+            if(uniform==null)RollUniform();
             kits[(int)role].CopyTo(IndexFit.Clothes,0);
             player.GetComponent<ValleyNajin>()?.Redress();
         }
 
+        static readonly SchoolLook[] looks=new SchoolLook[3];
         static SchoolLook uniform;
         internal static bool HelmetWorn=>Role!=FieldRole.Najin&&uniform!=null&&uniform.helmet>0;
         internal static bool HoodWorn=>Role!=FieldRole.Najin&&uniform!=null&&uniform.hood;

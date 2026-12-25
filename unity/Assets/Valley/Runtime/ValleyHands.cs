@@ -157,6 +157,7 @@ namespace ValleyCamcorder
             }
             float ShoulderTravel => fixedShoulder?.048f: side<0 ? .14f : .092f;
 
+            internal Vector3 MeleeShoulder(Transform view)=>Shoulder(view);
             Vector3 Shoulder(Transform view) {
                 var najin=frame.GetComponentInParent<ValleyNajin>();
                 if(fixedShoulder&&najin)return najin.CaseShoulder(side);
@@ -976,6 +977,12 @@ namespace ValleyCamcorder
             swimHandBlend=Mathf.MoveTowards(swimHandBlend,swim&&!enabled&&!handle?1:0,dt*4);
             bool stroke=!enabled && !handle && swimHandBlend>.001f;
             FitSleeves(tool.Assets);
+            if(!enabled&&!swim&&view.GetComponentInParent<ValleyPlayer>() is ValleyPlayer wielder&&wielder.CloseWeapon){
+                UseFemale(true);
+                (riding?CurrentRight:CurrentLeft).Visible(false);
+                wielder.melee.Hands(riding?CurrentLeft:CurrentRight,view,dt,riding,gait);
+                return;
+            }
             UseFemale(handle);
             bool useLeft=enabled && item.kind=="door";
             var mainChain=riding?CurrentLeft:useLeft ? left : FemaleWeaponHands ? femaleRight : right;

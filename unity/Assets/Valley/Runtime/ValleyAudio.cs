@@ -92,6 +92,32 @@ namespace ValleyCamcorder
             cues.pitch=1;
             cues.PlayOneShot(clip,hit?.73f:.39f);
         }
+        internal int BrassRings,BrassLandings;
+        double nextBrassContact;
+        internal void CaseRing(Vector3 point,bool ground,int ordinal){
+            if(!listener||(point-listener.position).sqrMagnitude>18*18)return;
+            var clip=ActionClip("Eject")??ActionClip("Latch");
+            if(!clip)return;
+            var voice=WorldSource("Tumbling brass",point,transform,ground?.26f:.17f);
+            voice.pitch=(ground?1.37f:1.79f)+.055f*(ordinal%4);
+            var filter=voice.gameObject.AddComponent<AudioHighPassFilter>();
+            filter.cutoffFrequency=ground?950:1800;
+            // Keep individual transients distinct even when several cases clear in one frame.
+            double now=AudioSettings.dspTime;
+            double when=System.Math.Max(now+.008,nextBrassContact);
+            nextBrassContact=when+(ground?.033:.024);
+            voice.clip=clip;
+            voice.PlayScheduled(when);
+            if(ground)BrassLandings++;else BrassRings++;
+            Destroy(voice.gameObject,(float)(when-now)+clip.length+.12f);
+        }
+        internal void MeleeCue(Vector3 at,bool hit,bool blade){
+            var clip=hit?softImpact:swing;
+            if(!clip||Vector3.Distance(at,listener.position)>22)return;
+            var source=WorldSource("Melee",at,transform,hit?.71f:.43f);
+            source.pitch=(blade?1.17f:.88f)*UnityEngine.Random.Range(.94f,1.06f);
+            source.clip=clip;source.Play();Destroy(source.gameObject,clip.length/.8f+.12f);
+        }
         internal int SmsPresses {get;private set;}
         internal void SmsButton(){
             if(!phoneKey)return;
@@ -125,11 +151,11 @@ namespace ValleyCamcorder
                 clips.Add(clip);
             }
             steps=Source("Ground contact");
-            steps.volume=.53f;
+            steps.volume=.465f;
             var contactFilter=steps.gameObject.AddComponent<AudioHighPassFilter>();
             contactFilter.cutoffFrequency=82;contactFilter.highpassResonanceQ=.66f;
             var tread=steps.gameObject.AddComponent<AudioLowPassFilter>();
-            tread.cutoffFrequency=4440;tread.lowpassResonanceQ=.62f;
+            tread.cutoffFrequency=3850;tread.lowpassResonanceQ=.62f;
             breath=Source("Najin breathing");breath.volume=.54f;
             var breathRumble=breath.gameObject.AddComponent<AudioHighPassFilter>();
             breathRumble.cutoffFrequency=175;
@@ -628,7 +654,7 @@ namespace ValleyCamcorder
             var clip=clips[UnityEngine.Random.Range(0,clips.Count)];
             if (clips.Count>1 && clip==previous) clip=clips[(clips.IndexOf(clip)+1)%clips.Count];
             previous=clip;
-            source.pitch=source==breath?pitch*1.25f:pitch;
+            source.pitch=source==breath?pitch*1.16f:pitch;
             source.PlayOneShot(clip,volume);
             return clip.length/source.pitch;
         }

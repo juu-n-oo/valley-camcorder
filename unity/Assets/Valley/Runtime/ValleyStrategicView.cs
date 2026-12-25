@@ -327,7 +327,6 @@ namespace ValleyCamcorder
         void StartField(){
             if(!RunningSession||Home!=null||selected==null)return;
             Home=Solo?"SW HQ":selected.label;
-            FieldUniform.RollUniform();
             player.GetComponent<ValleyNajin>()?.Redress();
             deployedWings=0;nextRelief[0]=nextRelief[1]=Time.time+12;PrepareContact();
             player.SelectPatrolBase(selected.label);

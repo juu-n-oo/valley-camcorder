@@ -219,6 +219,11 @@ namespace ValleyCamcorder
                 part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var render=part.gameObject.AddComponent<MeshRenderer>();
                 render.sharedMaterial=ink;
+                var dyes=IndexFit.Clothes;
+                int dye=i==3||i==6||i==7||i==12||i==13?(dyes[1]>0?dyes[1]:dyes[0]):
+                    i==1||i==9||i==10||i==15||i==16?dyes[2]:i==11||i==17?dyes[7]:0;
+                if(slot<0&&dye>0&&mesh!=kitMeshes[26]&&mesh!=kitMeshes[27]&&mesh!=kitMeshes[29])
+                    tint=IndexFit.Paint[dye];
                 paint.Clear();paint.SetColor("_Tint",tint);paint.SetFloat("_Paper",paper?1:0);
                 render.SetPropertyBlock(paint);
                 return part;

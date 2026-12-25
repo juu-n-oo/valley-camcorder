@@ -1822,6 +1822,147 @@ namespace ValleyCamcorder
             Application.Quit(ok?0:1);
         }
 
+        Event pendingTap;
+        Vector2 pendingPosition;
+        IEnumerator ReviewTap(float x,float y){
+            foreach(var type in new[]{EventType.MouseDown,EventType.MouseUp}){
+                pendingPosition=new Vector2(x,y);
+                pendingTap=new Event{type=type,button=0,mousePosition=new Vector2(x,y),clickCount=1};
+                for(int i=0;i<12&&pendingTap!=null;i++)yield return null;
+                if(pendingTap!=null){pendingTap=null;Debug.LogError("Tab review did not see a GUI update");}
+            }
+        }
+        IEnumerator ReviewHandWeapons(string folder){
+            var rig=player.GetComponent<ValleyNajin>();
+            var orbit=player.GetComponent<ValleyYunmi>();
+            player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+            Time.captureDeltaTime=.04f;
+            player.gadgets[0]=33;player.gadgets[1]=34;player.gadgets[2]=8;
+            var start=ValleyManifest.Point(player.world.Map.spawn);
+            player.Warp(start,270);
+            yield return new WaitForSeconds(.6f);
+            bool pass=true;
+            for(int role=0;role<3;role++){
+                FieldUniform.ReviewDress(role*3,player);
+                foreach(int id in new[]{33,34}){
+                    float peak=0,reach=0;
+                    for(int i=0;i<=107;i++){
+                        orbit.ThirdPerson=rig.ReviewSlide=i<84;
+                        player.CombatBoundary.Reset();player.ReviewEndurance();
+                        rig.ReviewClubSide=id==33&&role==0?(i==14?1:i==15?2:0):0;
+                        player.rideControls=new ValleyPlayer.Controls{slot=i==0?id:0,trigger=i==16||i==37,aim=i==59||i==84};
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        if(i>=2&&!player.CloseWeapon){Debug.LogError("MELEE selection "+id);Application.Quit(1);yield break;}
+                        if(i>=13&&i<84){
+                            peak=Mathf.Max(peak,rig.WristGap);
+                            reach=Mathf.Max(reach,Vector3.Distance(player.melee.Tip,player.transform.position));
+                        }
+                        if(rig.ReviewClubSide>0)SaveIndexFrame(folder,"Club-axis-"+rig.ReviewClubSide,null);
+                        if(i is 4 or 13 or 21 or 24 or 28 or 45 or 70 or 87 or 94 or 105)
+                            SaveIndexFrame(folder,$"Melee-{role}-{id}-{i:D3}",null);
+                    }
+                    bool valid=player.CloseWeapon&&player.melee.id==id&&reach>.65f&&peak<.04f;
+                    pass&=valid;
+                    Debug.Log($"MELEE role={role} id={id} wrist={peak:F5} radius={reach:F3} valid={valid}");
+                }
+            }
+            var brassTap=player.view.gameObject.AddComponent<ValleyMixTap>();
+            brassTap.StartTap();
+            var brass=player.sound.BrassRings;var landings=player.sound.BrassLandings;
+            for(int i=0;i<120;i++){
+                player.CombatBoundary.Reset();player.ReviewEndurance();
+                    player.rideControls=new ValleyPlayer.Controls{slot=i==0?8:0,trigger=i==22,triggerHeld=i==22,reload=i==36};
+                yield return null;
+                if(i==60||i==67){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Revolver-"+i,null);}
+            }
+            brassTap.Flush(Path.Combine(folder,"Revolver.wav"));
+            Destroy(brassTap);
+            int rings=player.sound.BrassRings-brass;
+            Debug.Log($"MELEE ejection rings={rings} landings={player.sound.BrassLandings-landings}");pass&=rings==3&&player.sound.BrassLandings>landings;
+            player.rideControls=default;
+            foreach(int id in new[]{33,34}){
+                var enemy=player.Facilities.CreateAnimationDemo();
+                var target=player.transform.position+player.transform.forward*(id==33?.55f:.62f);
+                enemy.BeginPatrol(target,true,player.transform,1);enemy.enabled=false;enemy.ArmForMatch();
+                enemy.exposure=ValleyExposure.Bind(player,enemy,true);
+                FieldUniform.ReviewDress(0,player);
+                orbit.ThirdPerson=rig.ReviewSlide=true;
+                int confirmed=0;
+                int remaining=enemy.Health;
+                for(int i=0;i<210;i++){
+                    player.CombatBoundary.Reset();player.ReviewEndurance();
+                    player.rideControls=new ValleyPlayer.Controls{slot=i==0?id:0,trigger=remaining>0&&(i is 20 or 44 or 68 or 92 or 116 or 140 or 164 or 188)};
+                    yield return null;
+                    if(enemy.Health<remaining){confirmed++;remaining=enemy.Health;Debug.Log($"CONTACT id={id} frame={i} remaining={remaining}");}
+                    if(i is 29 or 53 or 76 or 115){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,$"Duel-{id}-{i}",null);}
+                }
+                Debug.Log($"MELEE duel={id} health={enemy.Health} fallen={enemy.Fallen} landed={confirmed}");
+                pass&=enemy.Fallen&&enemy.Health==0&&confirmed is 3 or 4;
+                Destroy(enemy.gameObject);yield return null;
+            }
+            Time.captureDeltaTime=0;
+            Debug.Log($"MELEE end={pass}");Application.Quit(pass?0:1);
+        }
+        IEnumerator ReviewBurn(string folder){
+            player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+            var origin=player.transform.position;
+            player.GetComponent<ValleyYunmi>().ThirdPerson=false;
+            ValleyCharacterDemo Scout(float x,bool rabbit){
+                var unit=player.Facilities.CreateAnimationDemo();
+                var style=SchoolRules.Current.Draw(rabbit?375:374,SchoolRules.Current.storiesThrough);
+                style.rabbit=rabbit;
+                unit.BeginPatrol(origin+Vector3.right*x,rabbit,player.transform,1,style);
+                unit.enabled=false;unit.ArmForMatch();
+                unit.exposure=ValleyExposure.Bind(player,unit,true);
+                return unit;
+            }
+            var left=Scout(.49f,false);var right=Scout(1.03f,true);var far=Scout(2.6f,true);
+            var suit=player.exposure;
+            IEnumerator Frame(string key){
+                var target=origin+new Vector3(1.36f,.54f,0);
+                player.Equipment.PresentationRoot.gameObject.SetActive(false);
+                player.view.transform.position=target+new Vector3(0,1.15f,2.85f);
+                player.view.transform.LookAt(target);
+                yield return new WaitForEndOfFrame();
+                SaveIndexFrame(folder,"Burn-"+key,null);
+            }
+            yield return Frame("Dry");
+            left.exposure.Ignite();
+            yield return new WaitForSeconds(1.65f);
+            bool spread=right.exposure.surface.fire>0&&suit.surface.fire>0&&far.exposure.surface.fire==0;
+            Debug.Log($"BURN spread={spread} player={suit.surface.fire} left={left.exposure.surface.fire} right={right.exposure.surface.fire} far={far.exposure.surface.fire} dist={(left.Position-origin).magnitude}");
+            yield return Frame("Flame");
+            float scar=suit.surface.charred;
+            player.Facilities.ReviewSpray(origin+Vector3.up*.71f);
+            yield return new WaitForSeconds(.42f);
+            bool wash=suit.surface.fire==0&&suit.surface.charred>=scar&&scar>0;
+            int hp=player.Health;
+            yield return new WaitForSeconds(1.1f);
+            wash&=player.Health>=hp&&suit.surface.charred>=scar;
+            yield return Frame("Wash");
+            player.RespawnAt(origin,0,0);
+            bool fresh=suit.surface.charred==0&&suit.surface.fire==0;
+            var river=player.world.Map;
+            var row=river.river[river.river.Length/2];
+            var at=new Vector3((row.left+row.right)/2,0,-row.z);
+            at.y=river.WaterLevel(at)-.45f;
+            player.Warp(origin+Vector3.right*4,0);
+            suit.Ignite();
+            yield return new WaitForSeconds(.55f);
+            float before=suit.surface.charred;
+            player.Warp(at,0);
+            yield return new WaitForSeconds(.35f);
+            bool riverWash=before>0&&suit.surface.fire==0&&suit.surface.charred>=before;
+            Debug.Log($"BURN river={riverWash} before={before} after={suit.surface.charred}");
+            wash&=riverWash;
+            player.RespawnAt(origin,0,0);
+            yield return new WaitForSeconds(4.5f);
+            yield return Frame("After");
+            bool death=right.Health==0&&right.exposure.surface.charred==1&&far.Health==100;
+            Debug.Log($"BURN wash={wash} scar={scar} fresh={fresh} death={death} hp={left.Health}/{right.Health}/{far.Health}");
+            Application.Quit(spread&&wash&&fresh&&death?0:1);
+        }
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
@@ -1867,6 +2008,32 @@ namespace ValleyCamcorder
             bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){
                 Open(p);
+                if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--tabs-review")>=0){
+                    category=0;
+                    for(int i=0;i<4;i++)yield return null;
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Kick",null);
+                    Debug.Log($"TABS ready {Screen.width}x{Screen.height}");
+                    bool verified=true;
+                    foreach(var role in new[]{FieldRole.Bear,FieldRole.Rabbit,FieldRole.Najin,FieldRole.Bear}){
+                        yield return ReviewTap(76+118*(int)role,496);
+                        if(role==FieldRole.Bear&&IndexFit.Clothes[0]==0){
+                            yield return ReviewTap(606,154);
+                            yield return ReviewTap(649,311);
+                            yield return ReviewTap(649,311);
+                        }
+                        float stop=Time.realtimeSinceStartup+.5f;
+                        while((FieldUniform.Role!=role||role==FieldRole.Bear&&IndexFit.Clothes[0]!=1)&&Time.realtimeSinceStartup<stop)yield return null;
+                        verified&=FieldUniform.Role==role&&(role==FieldRole.Bear?IndexFit.Clothes[0]==1:IndexFit.Clothes[0]==0);
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,"Tabs-"+role,null);
+                        Debug.Log($"TABS selected {FieldUniform.Role} shirt={IndexFit.Clothes[0]} pass={verified}");
+                        if(!verified)break;
+                    }
+                    Open(Page.Single);Open(Page.Player);
+                    yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Reopen",null);
+                    verified&=FieldUniform.Role==FieldRole.Bear&&IndexFit.Clothes[0]==1;
+                    Debug.Log($"TABS reopen={verified}");Application.Quit(verified?0:1);yield break;
+                }
                 if(p==Page.Player&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--supply-review")>=0){
                     player.gadgets[3]=ValleyResupply.Slot;category=7;slot=3;
                     yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"SupplySetup",null);
@@ -2094,6 +2261,9 @@ namespace ValleyCamcorder
                 player.valleyPopulation=0;
                 map.Choose(hq,false);
             }
+            bool handReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--duel-review")>=0;
+            bool fireReview=handReview||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--burn-review")>=0;
+            if(fireReview){player.valleyPopulation=0;player.rideTest=true;map.PickRole(FieldRole.Bear);map.Choose(hq,false);}
             bool routeReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--route-review")>=0;
             bool windowReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--window-review")>=0;
             bool armsReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--arms-review")>=0;
@@ -2210,6 +2380,8 @@ namespace ValleyCamcorder
                 }
             }
             yield return new WaitForEndOfFrame();
+            if(handReview){yield return ReviewHandWeapons(folder);yield break;}
+            if(fireReview){yield return ReviewBurn(folder);yield break;}
             if(supplyReview){
                 if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--lodge-review")>=0){yield return ReviewLodging(folder);yield break;}
                 yield return ReviewSupply(folder,hq);
@@ -3176,7 +3348,9 @@ namespace ValleyCamcorder
                 rig.ReviewGrip=rig.ReviewSlide=rig.ReviewOverhead=orbit.ThirdPerson=false;
                 tool.ResetAmmunition();
             }
+            bool portReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--port-review")>=0;
             for(int p=0;p<(exits?1:shortRun?2:12);p++){
+                if(portReview&&p%3!=0)continue;
                 FieldUniform.ReviewDress(p<9?p:0,player);
                 if(p>=9){
                     for(int j=0;j<10;j++)IndexFit.Clothes[j]=1+(p+j)%6;
@@ -3186,6 +3360,7 @@ namespace ValleyCamcorder
                 player.Warp(at,heading);
                 tool.ResetAmmunition();
                 for(int id=1;id<=ValleyEagle.LastField;id++){
+                    if(portReview&&id!=5&&id!=29)continue;
                     if(drillOnly&&id!=15&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--all-parts")<0)continue;
                     if(p>0&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--part-focus")>=0&&id!=3&&id!=15)continue;
                     if(smgOnly&&id!=3)continue;
@@ -3196,16 +3371,32 @@ namespace ValleyCamcorder
                     do{
                         player.CombatBoundary.Reset();player.ReviewEndurance();
                         player.rideControls=new ValleyPlayer.Controls{slot=steps==0?id:0};
+                        if(portReview){rig.ReviewGrip=false;rig.ReviewOverhead=true;}
                         yield return null;
+                        if(portReview&&tool.FlagSelected&&tool.ReviewFlagCase.Busy&&steps%2==0){
+                            yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,$"Lid-{p}-{tool.ReviewFlagCase.State}-{steps:D2}",null);
+                        }
                         steps++;
                     }while(steps<3||(steps<45&&(tool.Selected!=id||tool.Draw<.99f||id==5&&tool.Busy)));
                     yield return new WaitForEndOfFrame();
+                    rig.ReviewGrip=true;rig.ReviewOverhead=p%2==1;
+                    if(portReview){yield return null;yield return new WaitForEndOfFrame();}
                     bool ok=tool.Selected==id&&tool.Draw>.98f&&rig.PalmGap<.003f&&rig.WristGap<.005f;
                     if(!ok)failed++;
                     count++;
                     string key=$"Grip-{p:D2}-{id:D2}";
                     SaveIndexFrame(folder,key+"-side",null);
-                    if(p==0&&id>=6&&id<=29){
+                    if(portReview&&id==5){
+                        var prop=tool.ReviewFlagCase.Root;
+                        var head=player.transform.position+Vector3.up*1.25f;
+                        float face=prop.InverseTransformPoint(head).x;
+                        var hinges=prop.Find("Hinge");
+                        bool near=hinges&&face*hinges.localPosition.x>0;
+                        Debug.Log($"PORT {key} face={face} near={near}");
+                        if(!near)failed++;
+                    }
+                    if(p==0&&(id>=6||portReview&&id==5)&&id<=29){
                         rig.ReviewLetters=true;
                         yield return null;
                         yield return new WaitForEndOfFrame();
@@ -3214,7 +3405,19 @@ namespace ValleyCamcorder
                         yield return null;
                         yield return new WaitForEndOfFrame();
                         SaveIndexFrame(folder,key+"-reverse",null);
-                        rig.ReviewReverse=rig.ReviewLetters=false;
+                        rig.ReviewReverse=false;
+                        if(id>=18){
+                            rig.ReviewProfile=true;
+                            yield return null;
+                            yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,key+"-profile",null);
+                            rig.ReviewReverse=true;
+                            yield return null;
+                            yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,key+"-contact",null);
+                            rig.ReviewReverse=rig.ReviewProfile=false;
+                        }
+                        rig.ReviewLetters=false;
                     }
                     string errors="";
                     for(int side=0;side<2;side++){

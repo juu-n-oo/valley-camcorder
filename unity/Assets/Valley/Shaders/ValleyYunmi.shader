@@ -49,10 +49,10 @@ Shader "Valley/Yunmi Ink"
      // returning to unrelated split mesh normals at the joint.
      float3 offset=d-axis;
      float3 proximal=d-axis*saturate(dot(d,axis));
-     float3 distal=offset-_ElbowDirection*max(0,dot(offset,_ElbowDirection));
+     float3 distal=offset-_ElbowDirection.xyz*max(0,dot(offset,_ElbowDirection.xyz));
      float towardForearm=smoothstep(-.18,.18,length(proximal)-length(distal));
      float3 radial=lerp(proximal,distal,towardForearm);
-     float weight=1-smoothstep(.35,.78,dot(offset,_ElbowDirection))*smoothstep(.92,1.23,dot(d,axis)+dot(offset,_ElbowDirection));
+     float weight=1-smoothstep(.35,.78,dot(offset,_ElbowDirection.xyz))*smoothstep(.92,1.23,dot(d,axis)+dot(offset,_ElbowDirection.xyz));
      float3 soft=SafeNormalize(radial+eye*.13+float3(0,.025,0));
      n=SafeNormalize(lerp(n,soft,weight));
     }
