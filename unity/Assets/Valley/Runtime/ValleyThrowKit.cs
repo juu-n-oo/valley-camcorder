@@ -233,7 +233,7 @@ namespace ValleyCamcorder
             for(int i=0;i<4;i++)fingers[i]=t.TransformPoint(left?new Vector3(.11f,.555f-.087f*i,.063f):
                 bank?new Vector3(.095f,.37f-i*.096f,.275f):new Vector3(-.032f,.392f-.042f*i,.035f));
             fingers[4]=t.TransformPoint(left?Vector3.Lerp(new(-.13f,.61f,-.088f),new(-.086f,.906f,-.061f),Mathf.Sin(Mathf.PI*button/.32f)):
-                bank?new Vector3(.23f,.34f,-.265f):Vector3.Lerp(new(.055f,.385f,-.063f),new(0,.442f,-.049f),S(clock,0,.14f)*(1-S(clock,.25f,.43f))));
+                bank?new Vector3(.23f,.34f,-.265f):Vector3.Lerp(new(.008f,.406f,-.083f),new(0,.442f,-.049f),S(clock,0,.14f)*(1-S(clock,.25f,.43f))));
             return fingers;
         }
     }

@@ -1211,7 +1211,11 @@ namespace ValleyCamcorder
             {
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
                 float across=-side*Mathf.Lerp(.012f,.031f,i/3f);
-                if(support&&selected==Smg&&i==3)across+=.008f;
+                if(support&&selected==Smg){
+                    // The fingers wrap the same flat face. Let the shorter ulnar
+                    // fingers land nearer the palm instead of stretching to the edge.
+                    across=-side*(i==0?.012f:i==1?.010f:i==2?.002f:-.010f);
+                }
                 if(support&&selected==Rifle&&RifleRearGripWeight<.5f){
                     across+=i==3?.018f:.005f;
                     if(action==null)across+=owner.momentum.SupportOffset+(i==3?fit.x:0);

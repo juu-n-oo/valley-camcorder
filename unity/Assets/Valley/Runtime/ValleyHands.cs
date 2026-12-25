@@ -58,7 +58,7 @@ namespace ValleyCamcorder
             internal void RestoreGrip(){gripPoint=savedGrip;digitScale=1;}
             readonly Vector3[] fittedPads=new Vector3[5];
             internal Vector3 DisplayPad(int i)=>fittedPads[i];
-            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads){
+            internal void FitDisplay(Vector3 anchor,float factor,Vector3[] pads,bool foreEnd=false){
                 savedGrip=gripPoint;
                 var centre=anchor+(PalmContact-anchor)*factor;
                 float size=Mathf.Max(.60f,factor);
@@ -67,6 +67,20 @@ namespace ValleyCamcorder
                 frame.position+=centre-PalmContact;
                 if(pads!=null){
                     for(int i=0;i<5;i++)fittedPads[i]=anchor+(pads[i]-anchor)*factor;
+                    // The four supporting fingertips share a continuous fore-end.
+                    // Preserve finger pitch when the prop scales more than the hand.
+                    if(foreEnd&&GripLocked&&size>factor){
+                        var axis=fittedPads[0]-fittedPads[3];
+                        float width=axis.magnitude;
+                        if(width>.009f&&width<.06f){
+                            var dir=axis/width;
+                            // Order the contacts in the reflected hand's own direction.
+                            var row=digits[0].bones[0].position-digits[3].bones[0].position;
+                            float sign=Vector3.Dot(row,dir)<0?-1:1;
+                            float pitch=Mathf.Max(width/3,.019f*size);
+                            for(int j=0;j<4;j++)fittedPads[j]+=dir*((1.5f-j)*(sign*pitch-width/3));
+                        }
+                    }
                     if(size>factor&&GripLocked){
                         Contacts(fittedPads,false);
                         SeparatePads();
@@ -595,30 +609,68 @@ namespace ValleyCamcorder
 
             internal void Settle(Vector3[] targets){
                 if(targets==null)return;
-                for(int i=1;i<5;i++){
+                // Choose a feasible fold before aiming the base joint. The same
+                // fingertip can be reached by several folds, some crossing a neighbour.
+                for(int pass=0;pass<2;pass++)for(int n=0;n<5;n++){
+                    int i=pass==0?n:4-n;
                     var d=digits[i];
-                    if(d==null||(d.Pad-targets[i]).sqrMagnitude<.000064f*digitScale*digitScale)continue;
+                    if(d==null)continue;
+                    var point=targets[i];
+                    float best=(d.Pad-point).sqrMagnitude;
+                    float tolerance=.0006f*digitScale;
+                    if(best<tolerance*tolerance||pass>0&&best<.000004f*digitScale*digitScale)continue;
                     var a=d.bones[0].localRotation;
                     var b=d.bones[1].localRotation;
                     var c=d.bones[2].localRotation;
-                    float best=(d.Pad-targets[i]).sqrMagnitude;
-                    // If a knuckle folded past its neighbour, start from a
-                    // relaxed curl. Keep it only when the swept pad has room.
-                    if(best>.0004f*digitScale*digitScale){
-                        for(int j=0;j<3;j++)
-                            d.bones[j].localRotation=d.rest[j]*Quaternion.AngleAxis(ClosedAngles[i][j]*.45f,d.flex[j]);
+                    float allowed=Mathf.Max(1e-9f,Crowding(i));
+                    for(int trial=0;trial<4;trial++){
+                        d.bones[0].localRotation=a;
+                        d.bones[1].localRotation=b;
+                        d.bones[2].localRotation=c;
+                        if(trial>0){
+                            float curl=trial==1?.45f:trial==2?.93f:.14f;
+                            for(int j=0;j<3;j++)d.bones[j].localRotation=d.rest[j]*Quaternion.AngleAxis(ClosedAngles[i][j]*curl,d.flex[j]);
+                        }
+                        if(i==4&&trial>0){
+                            float opposition=trial==1?27:trial==2?42:-18;
+                            d.bones[0].localRotation*=Quaternion.AngleAxis(opposition,d.opposition);
+                        }
+                        d.ReachPad(point,i==4,18);
+                        var x=d.bones[0].localRotation;
+                        var y=d.bones[1].localRotation;
+                        var z=d.bones[2].localRotation;
+                        for(int step=4;step>0;step--){
+                            float t=step*.25f;
+                            d.bones[0].localRotation=Quaternion.Slerp(a,x,t);
+                            d.bones[1].localRotation=Quaternion.Slerp(b,y,t);
+                            d.bones[2].localRotation=Quaternion.Slerp(c,z,t);
+                            float error=(d.Pad-point).sqrMagnitude;
+                            if(error>=best)continue;
+                            float crowd=Crowding(i);
+                            if(crowd>allowed){
+                                // Swivel the curved finger around its own root-to-pad ray.
+                                // The tip stays in place as the middle joint clears its neighbour.
+                                var pivot=d.bones[0];
+                                var ray=pivot.InverseTransformVector(d.Pad-pivot.position).normalized;
+                                var start=pivot.localRotation;
+                                for(int k=1;k<=6&&crowd>allowed;k++){
+                                    float swing=((k+1)/2)*8*(k%2==0?-1:1);
+                                    var angle=start*Quaternion.AngleAxis(swing,ray);
+                                    if(Quaternion.Angle(angle,d.rest[0])>(i==4?75:90))continue;
+                                    pivot.localRotation=angle;
+                                    crowd=Crowding(i);
+                                }
+                                if(crowd>allowed)continue;
+                                error=(d.Pad-point).sqrMagnitude;
+                                if(error>=best)continue;
+                            }
+                            best=error;allowed=Mathf.Max(1e-9f,crowd);
+                            a=d.bones[0].localRotation;b=d.bones[1].localRotation;c=d.bones[2].localRotation;
+                            break;
+                        }
+                        if(best<tolerance*tolerance)break;
                     }
-                    d.ReachPad(targets[i],i==4,14);
-                    var x=d.bones[0].localRotation;
-                    var y=d.bones[1].localRotation;
-                    var z=d.bones[2].localRotation;
-                    for(int n=4;n>=0;n--){
-                        float t=n*.25f;
-                        d.bones[0].localRotation=Quaternion.Slerp(a,x,t);
-                        d.bones[1].localRotation=Quaternion.Slerp(b,y,t);
-                        d.bones[2].localRotation=Quaternion.Slerp(c,z,t);
-                        if((d.Pad-targets[i]).sqrMagnitude<best&&Crowding(i)<1e-8f)break;
-                    }
+                    d.bones[0].localRotation=a;d.bones[1].localRotation=b;d.bones[2].localRotation=c;
                 }
             }
             internal float JointOverlap(){
@@ -1060,9 +1112,10 @@ namespace ValleyCamcorder
                 Shader.SetGlobalVector("_PalmShadeRight",(Vector4)mainChain.PalmContact);
                 Shader.SetGlobalVector("_PalmShadeLeft",tool.SupportHand.HasValue?(Vector4)supportChain.PalmContact:new Vector4(0,0,0,1));
                 mainChain.SeparatePads();
+                if(shape>0&&tool.Draw>.99f)mainChain.Settle(tool.FingerTargets(false));
                 if(tool.SupportHand.HasValue){
                     supportChain.SeparatePads();
-                    if(shape is >=11 and <=29&&tool.Draw>.99f)
+                    if(shape>0&&tool.Draw>.99f)
                         supportChain.Settle(tool.FingerTargets(true));
                 }
             }

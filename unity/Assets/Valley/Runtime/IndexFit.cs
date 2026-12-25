@@ -70,7 +70,7 @@ namespace ValleyCamcorder
                 bool sleeve=name.StartsWith("Najin sleeve_");
                 if(sleeve)r.enabled=Clothes[1]==0;
                 if(sleeve||name=="Najin shirt")Tint(r,Paint[Clothes[1]>0?Clothes[1]:Clothes[0]]);
-                if(name=="Najin shorts")Tint(r,Clothes[2]==0?Color.white:Paint[Clothes[2]]*4.3f);
+                if(name=="Najin shorts")Tint(r,Clothes[2]==0?Color.white:Paint[Clothes[2]]);
                 if(name.StartsWith("Najin shoe_")){
                     var block=new MaterialPropertyBlock();
                     for(int part=0;part<2;part++){
@@ -86,8 +86,16 @@ namespace ValleyCamcorder
                 int color=Clothes[category];
                 if(!t&&color==0)return;
                 if(!t)t=Add(bones[bone],"Index "+category+suffix,id,at).transform;
-                if(category==3)t.localScale=new(1.075f,1.14f,1.12f);
-                if(category==9)t.localScale=new(1.04f,1,1.07f);
+                if(category==3){
+                    // The visor sits below the helmet rim. A hood needs extra crown clearance.
+                    t.localPosition=at+Vector3.up*(FieldUniform.HelmetWorn?-.035f:FieldUniform.HoodWorn?.016f:0);
+                    t.localScale=FieldUniform.HelmetWorn?new Vector3(1,.93f,1.09f):
+                        FieldUniform.HoodWorn?new Vector3(1.13f,1.16f,1.16f):new Vector3(1.075f,1.14f,1.12f);
+                }
+                if(category==9){
+                    t.localScale=new(1.04f,1,1.07f);
+                    t.localPosition=at-Vector3.up*(FieldUniform.HelmetWorn?.048f:Clothes[3]>0?.018f:0);
+                }
                 t.gameObject.SetActive(color!=0);
                 Tint(t.GetComponent<Renderer>(),Paint[color]);
             }

@@ -11,6 +11,28 @@ using UnityEngine.Rendering.Universal;
 
 namespace ValleyCamcorder.Editor
 {
+    // Only request the collision data used by actual scene colliders. The same
+    // source mesh can appear on both a static object and a convex movable part.
+    public sealed class ValleyCollisionBuild : UnityEditor.Build.IProcessSceneWithReport
+    {
+        public int callbackOrder=>100;
+        public void OnProcessScene(UnityEngine.SceneManagement.Scene scene,BuildReport report)
+        {
+            if(report==null||scene.name!="HwayangValley")return;
+            var seen=new HashSet<(Mesh,bool)>();
+            int enabled=0;
+            foreach(var root in scene.GetRootGameObjects())
+            foreach(var collider in root.GetComponentsInChildren<MeshCollider>(true)){
+                var mesh=collider.sharedMesh;
+                if(!mesh||!seen.Add((mesh,collider.convex)))continue;
+                if(PhysicsEditorMeshExtensions.HasPreBakeCollisionMesh(mesh,collider.convex))continue;
+                PhysicsEditorMeshExtensions.SetPreBakeCollisionMesh(mesh,collider.convex,true);
+                enabled++;
+            }
+            Debug.Log($"VALLEY COLLISION inspected={seen.Count} enabled={enabled}");
+        }
+    }
+
     public static class BicycleContactBake
     {
         const string Bundle="Assets/Valley/Source/Meshes/Meshes-Bicycle.valleymesh";

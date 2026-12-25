@@ -118,6 +118,7 @@ namespace ValleyCamcorder
                 "Mag"=>new Color(.47f,.49f,.52f),
                 "Chamber"=>new Color(.265f,.274f,.28f),
                 "Barrel" or "Slide"=>new Color(.20f,.207f,.208f),
+                "Etched"=>new Color(.66f,.65f,.61f),
                 "Inset"=>new Color(.15f,.155f,.156f),
                 "Rubber" or "Bore" or "Ports"=>new Color(.052f,.048f,.047f),
                 "Frame" or "Ribs"=>new Color(.125f,.133f,.15f),
@@ -181,6 +182,12 @@ namespace ValleyCamcorder
                 if(key=="Hammer")hammer=t;
                 if(key=="Spring")spring=t;
                 if(key=="Follower")follower=t;
+            }
+            string label=Glock?"G18":M9?"M9":Uzi?"UZI":field==20?"M16":null;
+            if(label!=null){
+                var marks=Resources.Load<GameObject>("FieldArms/Inscription");
+                if(marks)foreach(var part in marks.GetComponentsInChildren<MeshFilter>())
+                    if(part.name==label)Node(Glock||M9?slide:root,"Lettering",part.sharedMesh,"Etched");
             }
             if(Long&&field!=19)BuildFieldMagazine();
             if(Revolver)cylinder=new Cylinder(this);
@@ -291,7 +298,11 @@ namespace ValleyCamcorder
             if(count==0&&t<.86f)back=1;
             if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
             slide.localPosition=Vector3.back*((Pdw?.056f:M9?.039f:Glock?.036f:.042f)*back);
-            trigger.localPosition=Vector3.back*(.006f*Press);
+            // Pin the top of each authored trigger, including the safety tab.
+            var hingePoint=Glock?new Vector3(0,.029f,.036f):M9?new Vector3(0,.034f,.033f):
+                Uzi?new Vector3(0,.023f,.035f):Mac?new Vector3(0,.026f,.035f):new Vector3(0,.030f,.038f);
+            trigger.localRotation=Quaternion.Euler((Uzi?24:M9?15:19)*Press,0,0);
+            trigger.localPosition=hingePoint-trigger.localRotation*hingePoint;
             if(M9){
                 var hinge=new Vector3(0,.044f,-.052f);
                 hammer.localRotation=Quaternion.Euler(-35*back,0,0);
@@ -537,7 +548,7 @@ namespace ValleyCamcorder
                 float front=Pdw?(support?.031f:.022f):.024f+(y+.015f)*.194f;
                 pads[i]=root.TransformPoint(support?-side*.011f:side*.004f,y,front+(support?.011f:0));
             }
-            if(!support)pads[0]=root.TransformPoint(side*.006f,.014f,.041f-.006f*Press);
+            if(!support)pads[0]=trigger.TransformPoint(side*.006f,Uzi?.010f:.014f,Glock?.044f:.041f);
             pads[4]=root.TransformPoint(support?side*.028f:-side*.021f,support?.009f:.017f,support?.024f:-.005f);
             return pads;
         }

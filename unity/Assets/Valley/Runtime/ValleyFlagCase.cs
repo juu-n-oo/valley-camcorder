@@ -133,7 +133,8 @@ namespace ValleyCamcorder
                 var angle=Quaternion.Slerp(Quaternion.LookRotation(prop.forward*.65f+prop.right,-prop.up),Quaternion.LookRotation(payload.forward,payload.right),Transfer);
                 if(cradle>0){
                     float w=Mathf.SmoothStep(0,1,cradle);
-                    var under=prop.TransformPoint(-.036f,-.087f,.103f);
+                    // Centre the supporting palm under the rail so the index can wrap its far edge.
+                    var under=prop.TransformPoint(-.012f,-.087f,.113f);
                     var path=Vector3.Lerp(target,under,w)-prop.right*(.073f*Mathf.Sin(w*Mathf.PI));
                     return new(path,Quaternion.Slerp(angle,Quaternion.LookRotation(prop.forward*.64f+prop.right,prop.up),w),1,true);
                 }

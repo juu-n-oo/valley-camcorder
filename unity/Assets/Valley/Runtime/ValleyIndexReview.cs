@@ -3136,6 +3136,39 @@ namespace ValleyCamcorder
             int count=0,failed=0;
             bool shortRun=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fit-only")>=0;
             bool exits=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--exit-review")>=0;
+            bool custom=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--custom-grips")>=0;
+            if(custom){
+                // Exhaust the six geometry switches independently of tint, on each role.
+                int[] slots={14,18,25,5,1,15,9,28,3,11,21,12};
+                int[] groups={1,3,4,5,6,9};
+                for(int role=0;role<3;role++)for(int mask=0;mask<64;mask++){
+                    FieldUniform.ReviewDress(role*3+(mask%3),player);
+                    var clothes=IndexFit.Clothes;
+                    for(int j=0;j<10;j++)clothes[j]=(mask+j+role)%7;
+                    for(int j=0;j<groups.Length;j++)clothes[groups[j]]=(mask&(1<<j))==0?0:1+(mask+role+j)%6;
+                    if(clothes[1]!=0)clothes[0]=0;
+                    clothes[10]=(mask+role)%3;
+                    rig.Redress();
+                    player.Warp(at,heading);
+                    orbit.ThirdPerson=rig.ReviewGrip=rig.ReviewSlide=true;
+                    rig.ReviewOverhead=(mask&1)!=0;
+                    int slot=slots[mask*slots.Length/64];
+                    for(int frame=0;frame<60;frame++){
+                        player.CombatBoundary.Reset();player.ReviewEndurance();
+                        player.rideControls=new ValleyPlayer.Controls{slot=tool.Selected!=slot&&frame==0?slot:0};
+                        yield return null;
+                        if(frame>=3&&tool.Selected==slot&&tool.Draw>.99f&&!tool.Busy)break;
+                    }
+                    yield return new WaitForEndOfFrame();
+                    string tag=$"Fit-{role}-{mask:D2}-{slot:D2}";
+                    SaveIndexFrame(folder,tag,null);
+                    bool held=tool.Selected==slot&&tool.Draw>.98f&&rig.WristGap<.005f&&rig.PalmGap<.003f;
+                    if(!held)failed++;
+                    Debug.Log($"CUSTOM {tag} outfit={string.Join(",",clothes)} pass={held} stock={rig.StockGap:F5} wrist={rig.WristGap:F5} palm={rig.PalmGap:F5}");
+                }
+                rig.ReviewGrip=rig.ReviewSlide=rig.ReviewOverhead=orbit.ThirdPerson=false;
+                tool.ResetAmmunition();
+            }
             for(int p=0;p<(exits?1:shortRun?2:12);p++){
                 FieldUniform.ReviewDress(p<9?p:0,player);
                 if(p>=9){
@@ -3162,6 +3195,13 @@ namespace ValleyCamcorder
                     count++;
                     string key=$"Grip-{p:D2}-{id:D2}";
                     SaveIndexFrame(folder,key+"-side",null);
+                    if(p==0&&id is 7 or 9 or 11 or 20){
+                        rig.ReviewLetters=true;
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        SaveIndexFrame(folder,key+"-marks",null);
+                        rig.ReviewLetters=false;
+                    }
                     string errors="";
                     for(int side=0;side<2;side++){
                         if(side==1&&!tool.SupportHand.HasValue)continue;

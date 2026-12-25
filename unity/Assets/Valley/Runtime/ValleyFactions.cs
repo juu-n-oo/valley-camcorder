@@ -21,6 +21,8 @@ namespace ValleyCamcorder
         }
 
         static SchoolLook uniform;
+        internal static bool HelmetWorn=>Role!=FieldRole.Najin&&uniform!=null&&uniform.helmet>0;
+        internal static bool HoodWorn=>Role!=FieldRole.Najin&&uniform!=null&&uniform.hood;
         internal static void ReviewDress(int profile,ValleyPlayer player){
             Role=(FieldRole)(profile/3);
             int option=profile%3;

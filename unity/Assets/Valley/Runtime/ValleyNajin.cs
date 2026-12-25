@@ -212,6 +212,20 @@ namespace ValleyCamcorder
    return result;
   }
   static byte[] fitData;
+  static readonly Dictionary<int,Vector3[]> armholes=new();
+  static void FitArmhole(Mesh mesh,int id){
+   if(armholes.Count==0){
+    var bytes=Resources.Load<TextAsset>("NajinPlayer/Armhole").bytes;
+    using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(bytes,false));
+    while(reader.BaseStream.Position<bytes.Length){
+     int part=reader.ReadInt32();
+     var offsets=new Vector3[reader.ReadInt32()];
+     for(int i=0;i<offsets.Length;i++)offsets[i]=new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+     armholes.Add(part,offsets);
+    }
+   }
+   mesh.AddBlendShapeFrame("Uncovered shoulder",100,armholes[id],null,null);
+  }
   static void ApplyLook(Mesh mesh,int id,BoneWeight[] weights){
    if(fitData==null)fitData=Resources.Load<TextAsset>("NajinPlayer/Look21").bytes;
    using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(fitData,false));
@@ -282,6 +296,19 @@ namespace ValleyCamcorder
      boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
      weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
     if(bind==data.rig||id==6)ApplyLook(mesh,id,weights);
+    if(bind==data.rig&&id is 1 or 7)FitArmhole(mesh,id);
+    if(bind==data.rig&&id==1){
+     // Follow the shirt's clavicle binding under the armhole. Retain the
+     // neck transition and the existing hip weights outside the chest band.
+     var points=mesh.vertices;
+     for(int v=0;v<points.Length;v++){
+      var p=points[v];
+      if(p.y<1.02f||p.y>=1.256f)continue;
+      float w=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.02f,1.11f,p.y))
+             *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.218f,1.256f,p.y)));
+      weights[v]=new BoneWeight{boneIndex0=p.x<0?17:18,boneIndex1=1,weight0=w,weight1=1-w};
+     }
+    }
     // Keep the authored arm volume through the cuff. Only trim the shoulder
     // where it would break through the cloth, preserving the wrist corrections.
     if(bind==data.rig&&id>=2&&id<=5){
@@ -482,6 +509,10 @@ namespace ValleyCamcorder
    void Lining(int joint,int model,Vector3 at,float angle){
     var part=IndexFit.Add(bones[joint],"Inner skin",model,at).transform;
     part.localRotation=Quaternion.Euler(0,0,angle);
+    // This closed liner sits under both the skinned torso and the narrower
+    // sleeveless armhole. Preserve its height while clearing the side seams.
+    if(model==12)part.localScale=Vector3.Scale(part.localScale,new Vector3(.57f,1,.67f));
+    if(model==13)part.localScale=Vector3.Scale(part.localScale,new Vector3(.84f,1,.84f));
     innerBody.Add(part);
    }
    Lining(15,12,new Vector3(0,.021f,0),0);
@@ -893,7 +924,8 @@ namespace ValleyCamcorder
     displayPositions[i]=displayParts[i].localPosition;
    }
    var rig=displayParts[0];
-   l.FitDisplay(anchor,factor,gear.SupportHand.HasValue?gear.FingerTargets(true):null);
+   l.FitDisplay(anchor,factor,gear.SupportHand.HasValue?gear.FingerTargets(true):null,
+    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25);
    r.FitDisplay(anchor,factor,gear.FingerTargets(false));
    rig.position=anchor+(rig.position-anchor)*factor;
    rig.localScale*=factor;
@@ -1119,7 +1151,10 @@ namespace ValleyCamcorder
      var offset=pocket-point;
      reachShift=Vector3.Lerp(reachShift,offset,mount);
     }
-    float span=s.upperArm+s.forearm+(stock||tube?.053f:.034f);
+    // Use the same clavicle allowance as the arm solve below. Otherwise
+    // the support hand unnecessarily pulls the stock away from its pocket.
+    float allowance=tube?.067f:(DisplayFactor<1?.089f:.065f)+.013f*prone;
+    float span=s.upperArm+s.forearm+(stock||tube?allowance+(full&&!player.Car&&!bike?.011f:0)-.003f:.034f);
     for(int pass=0;pass<8;pass++)for(int i=0;i<2;i++){
      var grip=i==0?leftGrip:rightGrip;
      if(grip==null||!grip.ContactActive)continue;
@@ -1468,7 +1503,7 @@ namespace ValleyCamcorder
   readonly Vector3[] positions=new Vector3[3];
   readonly Quaternion[] rotations=new Quaternion[3];
   internal int HairAngle;
-  internal bool ReviewSlide,ReviewOverhead,ReviewGrip;
+  internal bool ReviewSlide,ReviewOverhead,ReviewGrip,ReviewLetters;
   internal float WristGap,PalmGap,CarryHeight;
   void Camera(){
    attachments[0]=player.Equipment.PresentationRoot;
@@ -1491,6 +1526,12 @@ namespace ValleyCamcorder
      if(player.Equipment.SupportHand.HasValue&&player.hands.CurrentLeft!=null)
       center=Vector3.Lerp(center,player.hands.CurrentLeft.PalmContact,.45f);
      offset=transform.right*(ReviewOverhead?-.46f:.46f)+Vector3.up*.075f+transform.forward*.19f;
+    }
+    if(ReviewLetters){
+     var weapon=player.Equipment.WeaponRoot;
+     var id=player.Equipment.Selected;
+     center=weapon.TransformPoint(0,.055f,id==11?-.076f:id==20?.108f:.044f);
+     offset=-weapon.right*(id==20?.076f:.135f)+weapon.up*(id is 20 or 11?.052f:0);
     }
     view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }
