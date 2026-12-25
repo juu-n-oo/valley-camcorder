@@ -125,15 +125,17 @@ namespace ValleyCamcorder
                 clips.Add(clip);
             }
             steps=Source("Ground contact");
-            steps.volume=.60f;
+            steps.volume=.53f;
+            var contactFilter=steps.gameObject.AddComponent<AudioHighPassFilter>();
+            contactFilter.cutoffFrequency=82;contactFilter.highpassResonanceQ=.66f;
             var tread=steps.gameObject.AddComponent<AudioLowPassFilter>();
-            tread.cutoffFrequency=5100;tread.lowpassResonanceQ=.62f;
+            tread.cutoffFrequency=4440;tread.lowpassResonanceQ=.62f;
             breath=Source("Najin breathing");breath.volume=.54f;
             var breathRumble=breath.gameObject.AddComponent<AudioHighPassFilter>();
             breathRumble.cutoffFrequency=175;
             breathRumble.highpassResonanceQ=.72f;
             var breathHiss=breath.gameObject.AddComponent<AudioLowPassFilter>();
-            breathHiss.cutoffFrequency=4600;
+            breathHiss.cutoffFrequency=3900;
             breathHiss.lowpassResonanceQ=.75f;
 
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyFixtureAudio"))
@@ -162,6 +164,9 @@ namespace ValleyCamcorder
             rewindRecording=Source("Original camcorder rewind recording");
             rewindRecording.loop=false;rewindRecording.pitch=1;rewindRecording.volume=.8f;
             cues=Source("Toy effects");
+            gritSounds[0]=Resources.Load<AudioClip>("GritSoil");
+            gritSounds[1]=Resources.Load<AudioClip>("GritMud");
+            gritSounds[2]=Resources.Load<AudioClip>("GritSand");
             mechanism=Source("Toy feeder motor");
             booster=Source("Toy booster motor");
             cueFilter=cues.gameObject.AddComponent<AudioLowPassFilter>();
@@ -212,6 +217,19 @@ namespace ValleyCamcorder
             source.volume=Mathf.MoveTowards(source.volume,target,dt*(target>0 ? 8 : 6));
             if(target>0 && !source.isPlaying && source.clip) source.Play();
             if(target==0 && source.volume<.001f && source.isPlaying) source.Stop();
+        }
+
+        readonly AudioClip[] gritSounds=new AudioClip[3];
+        internal int GritLayer(FieldFinish finish,AudioSource at=null,bool rack=false)
+        {
+            float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.91f,finish.Grit));
+            if(amount<=0)return -1;
+            int kind=finish.mud>finish.dust*.72f?1:finish.sand>finish.dust*.5f?2:0;
+            var sample=gritSounds[kind];
+            if(!sample)return -2;
+            var voice=at?at:cues;
+            if(voice&&voice.isActiveAndEnabled)voice.PlayOneShot(sample,amount*(rack?.17f:.38f)*(kind==2?1.45f:1));
+            return kind;
         }
 
         public void Cue(string name,float volume=1)
@@ -378,9 +396,10 @@ namespace ValleyCamcorder
         internal int ReusedSteps {get;private set;}
         internal void DemoFoot(string key,bool running,Vector3 at)
         {
-            var distance=Vector2.Distance(new Vector2(at.x,at.z),new Vector2(listener.position.x,listener.position.z));
-            if(distance>=34 || !banks.TryGetValue(key+(running ? "Run" : "Walk"),out var clips)) return;
-            var volume=.62f;
+            var distance=Vector3.Distance(at,listener.position);
+            if(distance>=24 || !banks.TryGetValue(key+(running ? "Run" : "Walk"),out var clips)) return;
+            float far=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.8f,18f,distance));
+            var volume=(running?.228f:.17f)*Mathf.Lerp(1f,.39f,far);
             AudioSource source=null;
             foreach(var voice in footVoices)
                 if(voice&&!voice.isPlaying){source=voice;ReusedSteps++;break;}
@@ -389,10 +408,14 @@ namespace ValleyCamcorder
                 if(footVoices.Count>=12)return;
                 source=WorldSource("Demo footstep",at,transform,volume);
                 source.spatialBlend=1;
-                source.minDistance=3;
-                source.maxDistance=34;
+                source.minDistance=1.6f;
+                source.maxDistance=24;
+                source.gameObject.AddComponent<AudioLowPassFilter>().lowpassResonanceQ=.64f;
+                var ground=source.gameObject.AddComponent<AudioHighPassFilter>();
+                ground.cutoffFrequency=95;ground.highpassResonanceQ=.66f;
                 footVoices.Add(source);
             }
+            source.GetComponent<AudioLowPassFilter>().cutoffFrequency=Mathf.Lerp(4100,1850,far);
             source.transform.position=at;
             source.volume=volume;
             source.clip=clips[UnityEngine.Random.Range(0,clips.Count)];
@@ -542,14 +565,16 @@ namespace ValleyCamcorder
             }
             else distance=Mathf.Max(0,distance-dt*.7f);
 
-            fatigue=Mathf.Clamp01(fatigue+dt*(running && travelled>.008f ? .17f : -.13f));
+            bool exerting=running&&travelled>.008f;
+            fatigue=Mathf.Clamp01(fatigue+dt*(exerting ? .17f : -.13f));
+            breath.volume=Mathf.Lerp(breath.volume,exerting?.49f:.405f,1-Mathf.Exp(-dt*2.4f));
             nextBreath-=dt;
             if (wet || nextBreath>0) return;
             if (fatigue>.15f)
             {
                 hadEffort=true;
-                var key = running ? fatigue>.65f ? "runBreathHard" : fatigue>.39f ? "runBreathMedium" : "runBreathLight" : "recoveryBreath";
-                nextBreath=Play(breath,key,Mathf.Lerp(.22f,.54f,fatigue),running ? 1.05f : .90f);
+                var key = exerting ? fatigue>.65f ? "runBreathHard" : fatigue>.39f ? "runBreathMedium" : "runBreathLight" : "recoveryBreath";
+                nextBreath=Play(breath,key,Mathf.Lerp(.205f,.50f,Mathf.SmoothStep(0,1,fatigue)),exerting ? 1.05f : .90f);
             }
             else if (hadEffort)
             {
@@ -560,6 +585,7 @@ namespace ValleyCamcorder
 
         public void CycleBreath(float dt,float effort)
         {
+            breath.volume=Mathf.Lerp(breath.volume,.49f,1-Mathf.Exp(-dt*2.4f));
             var previousFatigue=fatigue;
             fatigue=Mathf.Lerp(fatigue,Mathf.Clamp01(effort*.90f),1-Mathf.Exp(-dt*(effort>fatigue?1.8f:.65f)));
             // Upgrade the next recorded breath as the rider begins a steep climb.

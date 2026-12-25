@@ -6,10 +6,11 @@ namespace ValleyCamcorder
     // Local dirt follows a spawned actor. Drying alone does not clean the surface.
     internal struct FieldFinish
     {
-        internal float wet,dust,mud,charred,fire;
+        internal float wet,dust,mud,charred,fire,sand;
         internal float Grit=>Mathf.Clamp01(dust+mud);
-        internal void Advance(float dt,float speed,bool rain,bool wash,bool outdoors,bool prone)
+        internal void Advance(float dt,float speed,bool rain,bool wash,bool outdoors,bool prone,bool sandy=false)
         {
+            float oldDust=dust;
             wet=Mathf.MoveTowards(wet,wash||rain?1:0,dt*(wash?5:rain?.092f:.013f));
             if(wash){
                 dust=Mathf.MoveTowards(dust,0,dt*1.7f);
@@ -21,6 +22,9 @@ namespace ValleyCamcorder
                 dust=Mathf.Min(1-mud,dust-convert+load*(1-wet));
                 mud=Mathf.Min(1-dust,mud+convert+load*wet*1.55f);
             }
+            // Sand belongs to the dry fraction. Preserve it after leaving the bank.
+            if(dust<oldDust)sand*=dust/oldDust;
+            else if(sandy)sand+=dust-oldDust;
             if(fire>0){
                 charred=Mathf.Min(1,charred+.19f*dt);
                 fire=Mathf.Max(0,fire-dt*(1+wet*3));
@@ -50,6 +54,7 @@ namespace ValleyCamcorder
         int slot=>local?Mathf.Clamp(owner.Equipment.Selected,0,ValleyEagle.LastField):0;
         internal float Stroke(float phase)=>guns[slot].Stroke(phase);
         internal float GunDirt=>guns[slot].Grit;
+        internal FieldFinish GunFinish=>guns[slot];
         readonly List<Renderer> parts=new();
         MaterialPropertyBlock block;
         void Awake()=>block=new MaterialPropertyBlock();
@@ -102,7 +107,8 @@ namespace ValleyCamcorder
                 bool drawn=!local||owner.Equipment.Visible;
                 bool washed=wash||drawn&&!inside&&(muzzle-p).sqrMagnitude<9&&
                     (map.RiverAbove(muzzle)||Spray(muzzle,.18f));
-                guns[slot].Advance(dt,speed,rain&&drawn,washed,outdoors&&drawn,crawl);
+                bool sandy=outdoors&&drawn&&(owner.Facilities.GroundBank(p) is "sand" or "riverSand");
+                guns[slot].Advance(dt,speed,rain&&drawn,washed,outdoors&&drawn,crawl,sandy);
                 Burn(dt,p);
             }
             if(local||near||surface.fire>0)Paint();
