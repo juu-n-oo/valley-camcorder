@@ -8,9 +8,13 @@ Shader "Valley/Yunmi Ink"
    HLSLPROGRAM
    #pragma vertex Vert
    #pragma fragment Frag
+   #pragma multi_compile_fog
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Immersion28.hlsl"
+   #include "../Resources/ValleyEffects/SummerClouds.hlsl"
+   float4 _HwayangWeather;
+   float _SkyClock;
    float4 _ViewCollar;
    float _RiverStone28;
    float Mineral(float3 p)
@@ -26,8 +30,8 @@ Shader "Valley/Yunmi Ink"
     #include "FieldFinish.hlsl"
    CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; CBUFFER_END
    struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;UNITY_VERTEX_INPUT_INSTANCE_ID};
-   struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;};
-   V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);o.c=a.c;return o;}
+   struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;half fog:TEXCOORD2;};
+   V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);o.c=a.c;o.fog=ComputeFogFactor(o.p.z);return o;}
    half4 Frag(V i):SV_Target{
     if(_ViewCollar.w>0)clip(distance(i.w,_ViewCollar.xyz)-_ViewCollar.w);
     float3 n=normalize(i.n),eye=normalize(_WorldSpaceCameraPos-i.w);
@@ -113,7 +117,10 @@ Shader "Valley/Yunmi Ink"
       c=c*(1-.32*wet)+wet*glint*.31;
      }
     }
-    return half4(WaterLight28(FieldFinish(c,i.w,n),i.w),1);
+    half3 pigment=FieldFinish(c,i.w,n);
+    float aerial=smoothstep(12,48,_WorldSpaceCameraPos.y-i.w.y);
+    pigment=lerp(pigment,MixFog(pigment,i.fog),aerial);
+    return half4(ValleyCloudLight(WaterLight28(pigment,i.w),i.w,_HwayangWeather,_SkyClock),1);
    }
    ENDHLSL
   }
