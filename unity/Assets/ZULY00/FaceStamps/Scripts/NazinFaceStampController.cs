@@ -98,11 +98,26 @@ namespace ZULY00.FaceStamps
             if (!initialized) return;
             eyes = brows = mouth = clear; IsBlinking = false; CurrentExpression = "clear"; Apply();
         }
+        static readonly int GazeId=Shader.PropertyToID("_Gaze");
+        Vector2 gaze;
+        public void SetGaze(Vector2 value){
+            if(!initialized||!faceOverlay)return;
+            gaze=value;
+            faceOverlay.GetPropertyBlock(block,materialIndex);
+            WriteGaze();
+            faceOverlay.SetPropertyBlock(block,materialIndex);
+        }
+        void WriteGaze(){
+            int pose=IsBlinking?0:CurrentExpression switch{
+                "neutral"=>1,"determined"=>2,"surprised"=>3,"tired"=>4,_=>0};
+            block.SetVector(GazeId,new Vector4(gaze.x,gaze.y,pose,0));
+        }
         private void Apply()
         {
             if (!initialized || !faceOverlay) return;
             // Preserve unrelated per-renderer properties; overwrite every expression slot atomically.
             faceOverlay.GetPropertyBlock(block, materialIndex);
+            WriteGaze();
             block.SetTexture(EyesId, IsBlinking ? Load("blink__eyes") : eyes);
             block.SetTexture(BrowsId, brows);
             block.SetTexture(MouthId, mouth);
