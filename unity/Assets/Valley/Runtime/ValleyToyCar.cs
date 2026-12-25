@@ -233,7 +233,7 @@ namespace ValleyCamcorder
                 bool shield=hit.transform.name is "Bonnet" or "Vent" or "Shield";
                 bool local=!incoming&&!MatchOwner;
                 if(speed>3&&(local&&armor!=player.Car||MatchOwner&&armor!=MatchOwner.armor))
-                    armor.HullHit(energy*(shield?.36f:1.2f),local,MatchOwner);
+                    armor.HullHit(energy*(shield?.36f:1.2f),local,MatchOwner,false,hit.point,hit.normal,aim,shield);
                 retention=shield?.59f:.33f;
             }
             else if(target)
@@ -293,7 +293,7 @@ namespace ValleyCamcorder
                 Rest(hit.point,hit.normal,hit.collider);
                 return;
             }
-            if(!target && Time.time>=soundAt && surface!="glass" && surface!="ceramic")
+            if(!armor&&!target && Time.time>=soundAt && surface!="glass" && surface!="ceramic")
             {
                 player.Facilities.Contact(hit.point,hit.normal,aim,surface,energy);
                 soundAt=Time.time+.067f;

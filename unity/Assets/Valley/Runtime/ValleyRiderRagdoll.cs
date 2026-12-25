@@ -17,6 +17,7 @@ namespace ValleyCamcorder
         ValleyPlayer owner;
         SkinnedMeshRenderer fallSideHair;
         Transform[] fallSkinBones;
+        ValleyUniformArms fallArms;
         readonly Collider[] hairHits=new Collider[12];
         readonly RaycastHit[] tailHits=new RaycastHit[16];
         readonly Vector3[] tailRest=new Vector3[4];
@@ -24,6 +25,7 @@ namespace ValleyCamcorder
         void LateUpdate()
         {
             if(fallSkinBones==null||!owner)return;
+            if(fallArms)fallArms.Pose(fallSkinBones,true,false,true);
             ValleyNajin.UpdateSideHair(fallSideHair,fallSkinBones,transform,null,hairHits,owner.interactionMask,Time.deltaTime);
             for(int i=12;i<=14;i++)
             {
@@ -80,7 +82,7 @@ namespace ValleyCamcorder
                 Join(thigh,Hips,hip,65,50);JoinBending(shin,thigh,knee,knee-hip,foot-knee,right,6,66);
                 Join(boot,shin,foot,10,24,foot-knee,right,11);
                 var shoulder=At(arm,PosePoint(new(side*.20f,1.26f,-.17f)));
-                var handRig=left?rider.hands.left:rider.hands.right;
+                var handRig=left?rider.hands.CurrentLeft:rider.hands.CurrentRight;
                 var source=handRig.model;
                 var elbowPoint=At(arm+1,shoulder);
                 var hand=joints!=null?2*joints[left?23:24].position-elbowPoint:
@@ -166,13 +168,15 @@ namespace ValleyCamcorder
                 node.SetParent(segments[SkinOwners[i]].transform,false);
                 node.SetPositionAndRotation(bones[i].position,bones[i].rotation);
                 var scale=node.parent.lossyScale;
-                node.localScale=new Vector3(1/scale.x,1/scale.y,1/scale.z);
+                var src=bones[i].lossyScale;
+                node.localScale=new Vector3(src.x/scale.x,src.y/scale.y,src.z/scale.z);
                 physicalBones[i]=node;
             }
             fallSkinBones=physicalBones;
             for(int i=0;i<tailRest.Length;i++)tailRest[i]=physicalBones[11+i].localPosition;
             var model=new GameObject("Najin skinned fall").transform;
             model.SetParent(transform,false);
+            model.localScale=Vector3.one*ValleyNajin.ChildScale;
             foreach(var source in sources)
             {
                 var node=new GameObject(source.transform.parent.name);
@@ -199,6 +203,8 @@ namespace ValleyCamcorder
             }
             // Restore clothing morphs, tints and bone-mounted accessories on the physics rig.
             IndexFit.Dress(model,physicalBones);
+            fallArms=model.GetComponentInChildren<ValleyUniformArms>(true);
+            if(fallArms)fallArms.Pose(physicalBones,true,false,true);
             foreach(var body in bodies)body.GetComponent<MeshRenderer>().enabled=false;
         }
 

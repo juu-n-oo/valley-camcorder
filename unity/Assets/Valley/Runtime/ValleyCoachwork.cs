@@ -92,6 +92,61 @@ namespace ValleyCamcorder
    sleeve.localScale=new(scale,scale,Mathf.Clamp(d.magnitude,.09f,.45f)/SizeFactor);
   }
   internal void HideCuffs(){foreach(var cuff in cuffs)if(cuff)cuff.gameObject.SetActive(false);}
+  // H5 and H5T share the shell profile but use different hinge coordinates.
+  void AmphibiousLiner(){
+   var b=new TrimBuilder(this,door,tracks?"H5T watertight liner":"H5 watertight liner");
+   Vector3 P(float x,float y,float z)=>new Vector3(x,y,z)-door.localPosition;
+   void Pad(string mat,float x,float y,float z,float thick,float tall,float wide)=>
+    b.Pad(mat,P(x,y,z),new(thick,tall,wide));
+   // Keep the door card inside the donor's curved outer skin. Echo the
+   // eight-sided window and the narrow moulding around the original cabin.
+   Ink("Pearl",Color.Lerp(paints["Wall"].color,HouseKit.Hex("eacbac"),.32f)).SetFloat("_Smoothness",.38f);
+   Ink("Seafoam",Color.Lerp(paints["Frame"].color,HouseKit.Hex("6de3b4"),.54f)).SetFloat("_Smoothness",.52f);
+   Ink("Lagoon",HouseKit.Hex("22636a")).SetFloat("_Smoothness",.32f);
+   Ink("Storm blue",HouseKit.Hex("323951")).SetFloat("_Smoothness",.34f);
+   Pad("Rubber",-.968f,1.321f,-.814f,.109f,.987f,.859f);
+   Pad("Pearl",-.919f,1.324f,-.814f,.087f,.957f,.829f);
+   Pad("Seafoam",-.880f,1.523f,-.812f,.046f,.488f,.722f);
+   Pad("Lagoon",-.856f,1.523f,-.812f,.025f,.438f,.671f);
+   Pad("Storm blue",-.850f,1.523f,-.812f,.026f,.402f,.633f);
+   Vector3 Seal(float a){
+    float Round(float v)=>Mathf.Sign(v)*Mathf.Pow(Mathf.Abs(v),.30f);
+    return P(-.890f,1.322f+.465f*Round(Mathf.Cos(a)),-.814f+.398f*Round(Mathf.Sin(a)));
+   }
+   for(int k=0;k<64;k++)b.Rod("Lagoon",Seal(k*Mathf.PI/32),Seal((k+1)*Mathf.PI/32),.013f);
+   // Thin return lips, a pair of hinge barrels and a flush scuff plate.
+   foreach(float z in new[]{-1.158f,-.47f}){
+    foreach(float y in new[]{.944f,1.698f}){
+     b.Rod("Steel",P(-.904f,y,z),P(-.868f,y,z),.016f);
+     b.Rod("Seam",P(-.867f,y-.004f,z),P(-.867f,y+.004f,z),.002f);
+    }
+   }
+   Pad("Lagoon",-.872f,1.06f,-.814f,.037f,.266f,.673f);
+   Pad("Storm blue",-.856f,1.065f,-.814f,.032f,.212f,.62f);
+   for(int i=0;i<3;i++)Pad("Lagoon",-.840f,1.018f+i*.041f,-.814f,.011f,.011f,.496f-i*.029f);
+   Pad("Seafoam",-.843f,1.27f,-.814f,.100f,.064f,.61f);
+   Pad("Lagoon",-.828f,1.289f,-.814f,.092f,.039f,.555f);
+   Pad("Piping",-.782f,1.287f,-.814f,.003f,.003f,.496f);
+   // Curved grab handle, with a brushed inset and recessed thumb release.
+   Pad("Rubber",-.835f,1.501f,-.727f,.024f,.097f,.30f);
+   Vector3 GripPoint(float t)=>P(-.824f+.069f*Mathf.Pow(Mathf.Max(0,Mathf.Sin(t*Mathf.PI)),.48f),
+       1.492f+.025f*Mathf.Sin(t*Mathf.PI),-.847f+.24f*t);
+   for(int k=0;k<16;k++)b.Rod(k<3||k>12?"Steel":"Pearl",GripPoint(k/16f),GripPoint((k+1)/16f),.029f);
+   Pad("Lagoon",-.829f,1.509f,-.985f,.036f,.082f,.112f);
+   Pad("Steel",-.811f,1.509f,-.985f,.023f,.047f,.081f);
+   Pad("Door",-.798f,1.509f,-.963f,.008f,.023f,.021f);
+   foreach(float y in new[]{1.08f,1.641f}){
+    b.Rod("Steel",P(door.localPosition.x,y-.063f,-1.317f),P(door.localPosition.x,y+.063f,-1.317f),.041f);
+    Pad("Lagoon",door.localPosition.x,y,-1.239f,.05f,.091f,.172f);
+    Pad("Steel",door.localPosition.x+.023f,y,-1.234f,.017f,.032f,.12f);
+   }
+   b.Finish();
+   var box=door.GetComponentInChildren<BoxCollider>();
+   if(box&&box.transform==door){
+    box.center=P(-.97f,1.317f,-.814f);
+    box.size=new(.196f,1.04f,.886f);
+   }
+  }
   void Upholstery(){
    Ink("Shade",HouseKit.Hex("151720")).SetFloat("_Smoothness",.36f);
    Ink("Leather",HouseKit.Hex("24212a"));
@@ -119,6 +174,7 @@ namespace ValleyCamcorder
    wheel.Finish();
    if(!Scout){
     Bucket(seatBack,new(-.392f,.614f,-.28f));
+    if(amphibious){AmphibiousLiner();return;}
     var latch=new TrimBuilder(this,door,"Door pulls");
     latch.Pad("Rubber",new(.046f,.69f,.64f),new(.044f,.096f,.24f));
     latch.Pad("Steel",new(.088f,.69f,.64f),new(.036f,.028f,.187f),7);
@@ -129,15 +185,26 @@ namespace ValleyCamcorder
    else{
     var old=transform.Find("Cab/CabDark");
     if(old)old.GetComponent<Renderer>().enabled=false;
-    var liner=new TrimBuilder(this,transform,"Recessed footwell");
+    var liner=new TrimBuilder(this,transform,"Recessed footwell "+design);
     liner.Pad("Rubber",new(0,.191f,-.169f),new(1.735f,.083f,2.26f));
-    liner.Pad("Vinyl",new(0,1.209f,.75f),new(.254f,.123f,.218f));
-    liner.Rod("Steel",new(0,1.65f,.686f),new(0,1.79f,.686f),.011f);
+    float dash=DashboardY,depth=DashboardZ;
+    liner.Pad("Vinyl",new(0,dash-.024f,(depth+.39f)*.5f),new(.24f,.105f,depth-.39f));
+    liner.Pad("Rubber",new(0,dash+.068f,.49f),new(.224f,.082f,.17f));
+    liner.Pad("Vinyl",new(0,dash*.5f,depth+.085f),new(1.6f,dash-.16f,.105f));
+    liner.Pad("Vinyl",new(0,.57f,-1.205f),new(1.57f,.79f,.076f));
+    foreach(int side in new[]{-1,1}){
+     liner.Pad("Tape",new(side*.087f,dash+.11f,.49f),new(.021f,.006f,.157f));
+     liner.Pad("Rubber",new(side*.757f,.34f,-.19f),new(.076f,.32f,2.04f));
+     liner.Pad("Vinyl",new(side*.68f,fit.s[9]-.018f,-.45f),new(.212f,.054f,1.36f));
+    }
+    liner.Rod("Rubber",new(0,dash+.075f,.57f),new(.128f,dash+.03f,depth),.01f);
     liner.Finish();
     foreach(var s in places){Bucket(transform,s.Cushion);DoorTrim(s);}
     var h=fit.s;
     var front=new TrimBuilder(this,screen,"Windshield "+design);
     float top=design==4?.316f:design==7?.203f:design==3?.082f:.167f;
+    foreach(int side in new[]{-1,1})
+     front.Rod("Vinyl",new(side*.8f,h[5]-.04f,h[4]-.149f),new(side*.749f,h[9],top-.107f),.037f);
     front.Glass("front",(u,v)=>new((u-.5f)*Mathf.Lerp(1.625f,1.503f,v),Mathf.Lerp(h[5]-.045f,h[9]+.022f,v),
        Mathf.Lerp(h[4]-.042f,top,v)-.107f*Mathf.Pow(2*u-1,2)),false);
     front.Finish();

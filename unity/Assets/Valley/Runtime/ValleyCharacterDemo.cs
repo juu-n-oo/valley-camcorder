@@ -773,7 +773,7 @@ namespace ValleyCamcorder
                 var node=new GameObject(recipe.bones[i].name+" physics").transform;
                 node.SetParent(transform,true);
                 node.SetPositionAndRotation((anchors[i]+end)*.5f,Quaternion.FromToRotation(Vector3.up,delta.normalized));
-                float radius=i<=5?.105f:i is 9 or 10 or 15 or 16?.065f:.047f;
+                float radius=ValleyNajin.PatrolScale*(i<=5?.105f:i is 9 or 10 or 15 or 16?.065f:.047f);
                 var capsule=node.gameObject.AddComponent<CapsuleCollider>();
                 capsule.radius=radius;capsule.height=Mathf.Max(2*radius,delta.magnitude+radius);
                 foreach(var other in colliders)Physics.IgnoreCollision(capsule,other);

@@ -233,7 +233,9 @@ namespace ValleyCamcorder
    if(!Scout&&!Flooded)Weapons(fire&&!fix,hold&&!fix);
   }
   internal void Interrupt(){lastHit=Time.time;repair=0;Repairing=false;}
+  Light cabinBounce;
   internal void Release(){
+   if(cabinBounce)cabinBounce.enabled=false;
    if(Scout){foreach(var s in places)if(s.Taken)Remove(s);return;}
    Speed=Steer=0;Repairing=false;motor.volume=0;door.localRotation=Quaternion.identity;
    lit=false;Animate(.5f,false);

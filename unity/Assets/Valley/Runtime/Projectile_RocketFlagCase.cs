@@ -13,7 +13,6 @@ namespace ValleyCamcorder
         Quaternion surfaceRotation;
         float age,remaining,boost,radius,damage,knockback;
         bool stuck;
-        ParticleSystem trail;
         readonly RaycastHit[] contacts=new RaycastHit[24];
         internal bool Attached=>stuck;
 
@@ -22,15 +21,7 @@ namespace ValleyCamcorder
         {
             owner=player;velocity=initial;boost=thrust;remaining=delay;
             radius=blastRadius;damage=healthDamage;knockback=impulse;
-            trail=player.Facilities.AtmosphereParticles(transform.TransformPoint(0,0,-.36f),
-                "Rocket exhaust",ValleyMapInteractions.ParticleLook.Smoke,true,
-                .46f,1.08f,.15f,.38f,.4f,1.7f,-.035f,Color.white,95);
-            trail.transform.SetParent(transform,true);
-            trail.transform.localRotation=Quaternion.Euler(0,180,0);
-            var main=trail.main;
-            main.simulationSpace=ParticleSystemSimulationSpace.World;
-            main.startColor=new ParticleSystem.MinMaxGradient(new Color(.56f,.57f,.58f,.55f),new Color(.98f,.98f,.96f,.84f));
-            var shape=trail.shape;shape.shapeType=ParticleSystemShapeType.Cone;shape.angle=14;shape.radius=.018f;
+            player.Facilities.Exhaust(transform,.36f,boost);
         }
 
         void FixedUpdate()
@@ -51,7 +42,6 @@ namespace ValleyCamcorder
                 dt-=span;
                 age+=span;
                 if(age>7){Explode();return;}
-                if(age>=boost&&trail.isEmitting)trail.Stop(true,ParticleSystemStopBehavior.StopEmitting);
                 Advance(span,powered);
             }
         }
@@ -75,7 +65,6 @@ namespace ValleyCamcorder
                 surface=hit.collider.transform;
                 surfacePoint=surface.InverseTransformPoint(transform.position);
                 surfaceRotation=Quaternion.Inverse(surface.rotation)*transform.rotation;
-                trail.Stop(true,ParticleSystemStopBehavior.StopEmitting);
                 owner.sound.WorldCue("slide",hit.point,.55f);
                 return;
             }

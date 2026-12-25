@@ -155,16 +155,31 @@ namespace ValleyCamcorder
   internal void Toggle()=>lit=!lit;
   internal void Horn(){music.Stop();music.Play();}
   bool outside;
-  internal bool ReviewAngle;
+  internal bool ReviewAngle,ReviewStream,ReviewLiner;
   internal void CameraPose(bool chase){
    if(Scout){ScoutView(chase);return;}
    var v=owner.view.transform;
    outside=chase||!Ready;
+   if(!outside&&!cabinBounce){
+    cabinBounce=Node(transform,"Windshield bounce",new(-.21f,1.55f,.053f)).gameObject.AddComponent<Light>();
+    cabinBounce.range=1.03f;cabinBounce.color=new(.84f,.91f,1f);
+    cabinBounce.intensity=.094f;cabinBounce.shadows=LightShadows.None;
+   }
+   if(cabinBounce)cabinBounce.enabled=!outside;
    owner.view.nearClipPlane=outside?owner.CabinNear:Mathf.Min(.045f,owner.CabinNear);
    var target=Muzzle+Active.forward*34;
    if(outside){
     var focus=transform.TransformPoint(0,1.44f,0);
     var pos=Ready?transform.TransformPoint(0,3.23f,-5.63f):transform.TransformPoint(-4.37f,2.14f,1.83f);
+    if(ReviewLiner){
+     pos=transform.TransformPoint(-2.31f,1.53f,.03f);target=door.TransformPoint(.065f,.46f,.52f);
+     v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos));return;
+    }
+    if(ReviewStream){
+     pos=transform.TransformPoint(-2.91f,1.72f,3.29f);
+     target=Muzzle+Active.forward*.78f;
+     v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos));return;
+    }
     if(ReviewAngle){
      pos=transform.TransformPoint(-2.91f,1.72f,3.29f);target=transform.TransformPoint(0,1.21f,0);
      v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos));return;
@@ -175,7 +190,7 @@ namespace ValleyCamcorder
     v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos));
    }else{
     var pos=transform.TransformPoint(-.386f,1.63f,-.15f);
-    v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos,transform.up));
+    v.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos,transform.up));ApplyShock(v);
    }
   }
   static Texture2D shade;

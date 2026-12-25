@@ -90,6 +90,96 @@ namespace ValleyCamcorder
             return ps;
         }
 
+        Mesh coneMesh;
+        Material jetWhite,streamSkin,rocketSkin;
+        internal Transform StreamBody(bool rocket){
+            if(!coneMesh){
+                const int steps=56,sides=16;
+                var v=new Vector3[(steps+1)*sides];var uv=new Vector2[v.Length];
+                var indices=new int[steps*sides*6];
+                for(int j=0;j<=steps;j++)for(int i=0;i<sides;i++){
+                    int k=j*sides+i;
+                    float t=(float)j/steps,a=i*Mathf.PI*2/sides;
+                    v[k]=new Vector3(Mathf.Cos(a),Mathf.Sin(a),t);
+                    uv[k]=new Vector2((float)i/sides,t);
+                    if(j==steps)continue;
+                    int b=j*sides+(i+1)%sides;
+                    indices[k*6]=k;indices[k*6+1]=b;indices[k*6+2]=k+sides;
+                    indices[k*6+3]=k+sides;indices[k*6+4]=b;indices[k*6+5]=b+sides;
+                }
+                coneMesh=new Mesh{name="Turbulent flow",vertices=v,uv=uv,triangles=indices};
+                coneMesh.bounds=new Bounds(Vector3.forward*.5f,new(4,4,1.2f));
+                streamSkin=new Material(atmosphere[0]);streamSkin.SetFloat("_Mode",-2);
+                rocketSkin=new Material(atmosphere[0]);rocketSkin.SetFloat("_Mode",-3);
+            }
+            var obj=new GameObject("Incandescent stream");
+            obj.transform.SetParent(transform,true);
+            obj.AddComponent<MeshFilter>().sharedMesh=coneMesh;
+            var r=obj.AddComponent<MeshRenderer>();r.sharedMaterial=rocket?rocketSkin:streamSkin;
+            r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            return obj.transform;
+        }
+        internal ParticleSystem JetLayer(Vector3 at,ParticleLook look,int rate,float minLife,float maxLife,float spread,float size){
+            bool smoke=look==ParticleLook.Smoke,white=look==ParticleLook.Fireball;
+            var ps=AtmosphereParticles(at,"Jet "+look,look,true,minLife,maxLife,size*.72f,size,0,0,smoke?-.47f:-.095f,Color.white,rate);
+            if(white&&atmosphere[(int)look]){
+                if(!jetWhite){
+                    jetWhite=new Material(atmosphere[(int)look]){name="Pressurized core"};
+                    jetWhite.SetFloat("_Mode",-1);
+                    jetWhite.SetFloat("_Softness",.065f);
+                }
+                ps.GetComponent<ParticleSystemRenderer>().sharedMaterial=jetWhite;
+            }
+            var main=ps.main;main.maxParticles=320;
+            var cone=ps.shape;cone.enabled=true;cone.shapeType=ParticleSystemShapeType.Cone;cone.radius=.023f;cone.angle=spread;
+            var grow=ps.sizeOverLifetime;
+            grow.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.EaseInOut(0,.075f,1,1.4f));
+            var noise=ps.noise;noise.enabled=true;noise.quality=ParticleSystemNoiseQuality.Low;
+            noise.strength=smoke?.69f:white?.14f:.48f;noise.frequency=.84f;noise.scrollSpeed=1.6f;
+            var fade=ps.colorOverLifetime;var g=new Gradient();
+            Color hot=smoke?new Color(.78f,.8f,.85f):white?new Color(3,2.6f,1.7f):new Color(1,.64f,.11f);
+            Color cool=smoke?new Color(.42f,.44f,.48f):new Color(1,.19f,.025f);
+            float alpha=smoke?.24f:white?1:.71f;
+            g.SetKeys(new[]{new GradientColorKey(hot,0),new GradientColorKey(hot,.57f),new GradientColorKey(cool,1)},
+                new[]{new GradientAlphaKey(smoke?0:alpha,0),new GradientAlphaKey(alpha,.52f),new GradientAlphaKey(0,1)});
+            fade.color=g;
+            return ps;
+        }
+        float recentLaunch=-10;
+        internal void Exhaust(Transform rocket,float tail,float duration){
+            var at=rocket.position-rocket.forward*tail;
+            var source=new GameObject("Rocket launch").AddComponent<AudioSource>();
+            source.transform.position=at;source.spatialBlend=.94f;source.minDistance=6;
+            source.clip=Resources.Load<AudioClip>("HouseArmor/Launch")??Resources.Load<AudioClip>("HouseArmor/Jet");
+            source.volume=Time.time-recentLaunch<.62f?.26f:.72f;recentLaunch=Time.time;source.Play();Destroy(source.gameObject,source.clip.length+.15f);
+            var tongue=StreamBody(true);
+            tongue.localScale=new(.126f,.126f,1.38f);
+            var fire=JetLayer(at,ParticleLook.Fireball,165,.055f,.085f,5,.38f);
+            var plume=JetLayer(at,ParticleLook.Smoke,118,.64f,1.19f,11,.86f);
+            var glow=fire.gameObject.AddComponent<Light>();glow.range=2.65f;glow.intensity=4;glow.color=new(1,.43f,.1f);
+            void Attach(ParticleSystem ps,float speed){
+                ps.transform.SetPositionAndRotation(at,Quaternion.LookRotation(-rocket.forward));
+                var main=ps.main;main.startSpeed=speed;main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;
+                if(ps==fire)main.simulationSpace=ParticleSystemSimulationSpace.Local;
+            }
+            Attach(fire,14);Attach(plume,1.55f);
+            // Keep the hot core on the nozzle even when flight advances after this coroutine.
+            tongue.SetPositionAndRotation(at,Quaternion.LookRotation(-rocket.forward));
+            tongue.SetParent(rocket,true);fire.transform.SetParent(rocket,true);
+            StartCoroutine(Follow());
+            System.Collections.IEnumerator Follow(){
+                var flag=rocket.GetComponent<Projectile_RocketFlagCase>();
+                for(float t=0;rocket&&t<duration&&(!flag||!flag.Attached);t+=Time.deltaTime){
+                    var p=rocket.position-rocket.forward*tail;
+                    var q=Quaternion.LookRotation(-rocket.forward);
+                    plume.transform.SetPositionAndRotation(p,q);
+                    yield return null;
+                }
+                if(tongue)Destroy(tongue.gameObject);if(fire)Destroy(fire.gameObject);plume.Stop(true,ParticleSystemStopBehavior.StopEmitting);
+                Destroy(plume.gameObject,1.3f);
+            }
+        }
+
         void BlastAtmosphere(Vector3 at,float radius)
         {
             if((player.view.transform.position-at).sqrMagnitude>112*112) return;
@@ -180,6 +270,7 @@ namespace ValleyCamcorder
         {
             foreach(var finish in finishes.Values)Destroy(finish);
             foreach(var mesh in damagedTiles)if(mesh)Destroy(mesh);
+            if(jetWhite)Destroy(jetWhite);if(coneMesh)Destroy(coneMesh);if(streamSkin)Destroy(streamSkin);if(rocketSkin)Destroy(rocketSkin);
             foreach(var material in atmosphere) if(material) Destroy(material);
         }
     }

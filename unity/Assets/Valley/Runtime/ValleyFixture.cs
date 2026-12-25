@@ -381,6 +381,7 @@ namespace ValleyCamcorder
 
         internal void Disable()
         {
+            if(kind is "woodStair" or "woodFloor")return;
             ReleaseContents(Vector3.down*.26f);
             Detach();
             Broken=true;

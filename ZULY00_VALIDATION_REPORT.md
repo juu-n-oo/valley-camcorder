@@ -1244,3 +1244,11 @@ Windows build succeeded. 43 supporting JS tests passed. Corrected crouch thresho
 
 ## Flight 40
 Shared RK4 integration for toy BBs, marbles, rail toys, flag case rocket, thrown props, vehicle ball, burst and rocket. Fictional prop values, weather wind and swept contacts. Windows ARMS and HOUSE passed. One second vacuum displacement error <0.00002 m at 30, 60, 120 and 144 Hz. Drag and crosswind checks passed. This measures numerical integration only. No real ammunition calibration.
+
+## Vehicle and world review 41–46
+
+- Windows build 46 succeeded. run46house passed boarding, exit, remount, rack reload and wreck checks. Compare AmphibiousDoor.png with House5.png in _work/tripo/run46house. The thinner H5/H5T door card uses existing frame and body colours, rounded trim, seal, scuff plate, hinges and curved pull. Only wheeled H5 was captured. Mid-entry arms can still visually overlap the cabin in this close view.
+- Local mesh damage recorded depth 0.079 in mesh units, two detached parts and 18 friction streaks. Material selection is heuristic. Short cockpit shake and layered impact clips accompany damage. The captured frame does not resolve all fast particles.
+- Updated cockpit surfaces, controller clearance, seat poses and ragdoll arm following. run43scout launched twice and recorded allDown. run42fire retained 338 floor/stair objects and 542 colliders with zero missing. These checks sample selected scenes and do not rule out all intersections.
+- Revised daylight and surface response, continuous flame mesh, rocket exhaust and smoke. Added Launch (Sound, 4.2 s) and DroneRotor (user REC_Video_00000007.mp4, 94.30–97.38 s crossfaded loop) with pitch ramp for three launcher motors.
+- unit42b: 317 JS tests passed after grip adjustment. Existing Unity convex hull and graphics diagnostics remain.

@@ -168,7 +168,8 @@ namespace ValleyCamcorder
             depth=Source("Underwater sound");
             depth.loop=mechanism.loop=booster.loop=true;
             depth.volume=mechanism.volume=booster.volume=0;
-            if(effects.TryGetValue("booster",out var rotor)) booster.clip=rotor;
+            if(effects.TryGetValue("DroneRotor",out var drone)) booster.clip=drone;
+            else if(effects.TryGetValue("booster",out var rotor)) booster.clip=rotor;
             if(effects.TryGetValue("underwater",out var underwater)) depth.clip=underwater;
             falls=new GameObject("Waterfall audio").AddComponent<AudioSource>();
             falls.transform.SetParent(transform,false);
@@ -221,12 +222,14 @@ namespace ValleyCamcorder
 
         public void StopRewind(){if(rewindRecording)rewindRecording.Stop();rewindPlayed=false;}
 
+        float spindle;
         public void LauncherMotors(string feeder,float feedLevel,float charge,float pitch,float dt)
         {
             FeederCue=feeder;
             mechanismTarget=0;
             if(feeder!=null && effects.TryGetValue(feeder,out var belt))
             {
+                if(effects.TryGetValue("DroneRotor",out var rotor))belt=rotor;
                 mechanismTarget=feedLevel;
                 if(mechanism.clip!=belt)
                 {
@@ -235,16 +238,18 @@ namespace ValleyCamcorder
                     mechanism.volume=0;
                 }
             }
+            spindle=Mathf.MoveTowards(spindle,mechanismTarget>0?1:0,dt*(mechanismTarget>0?3.6f:5f));
+            mechanism.pitch=Mathf.SmoothStep(1.04f,feeder=="motor-smg-test"||feeder=="motor-smg"?1.93f:1.69f,spindle)*pitch;
             BoosterCharge=Mathf.Clamp01(charge);
             boosterTarget=charge>0 ? Mathf.Lerp(.10f,.62f,Mathf.Pow(BoosterCharge,1.55f)) : 0;
-            if(charge>0) booster.pitch=Mathf.Lerp(.40f,1.34f,BoosterCharge)*pitch;
+            if(charge>0) booster.pitch=Mathf.SmoothStep(.94f,2.14f,BoosterCharge)*pitch;
             Fade(mechanism,mechanismTarget,dt);
             Fade(booster,boosterTarget,dt*1.65f);
         }
 
         public void StopLauncherMotors()
         {
-            LauncherMotors(null,0,0,1,0);
+            LauncherMotors(null,0,0,1,0);spindle=0;
             booster.Stop();
             mechanism.Stop();
             booster.volume=mechanism.volume=0;

@@ -7,7 +7,7 @@ namespace ValleyCamcorder
   {
    internal int index;
    internal int Side=>index%2==0?-1:1;
-   internal float Z=>index<2?.255f:-.676f;
+   internal float Z=>index<2?.155f:-.676f;
    internal Vector3 Cushion=>new(.415f*Side,.345f,Z);
    internal Transform door,pane,crank;
    internal ValleyCharacterDemo actor;
@@ -258,7 +258,7 @@ namespace ValleyCamcorder
   internal Vector3 Palm(Place s,int side){
    if(side==s.Side&&s.glass>0&&s.glass<1)return s.crank.TransformPoint(-.07f,-.119f,0);
    if(s.index==0&&s.enter>.8f&&s.lean==0)return Grip(side);
-   return PositionInCar(s)+RotationInCar(s)*new Vector3(.16f*side,.346f,.228f)*SizeFactor;
+   return PositionInCar(s)+RotationInCar(s)*new Vector3(.16f*side,.43f,.228f)*SizeFactor;
   }
   void MoveSeat(Place s,float dt){
    s.transfer=Mathf.MoveTowards(s.transfer,1,dt*1.48f);

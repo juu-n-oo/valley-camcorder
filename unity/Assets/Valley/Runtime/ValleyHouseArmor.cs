@@ -202,6 +202,7 @@ namespace ValleyCamcorder
    return voice;
   }
   void LateUpdate(){
+   CoolJet();
    if(!owner||!owner.sound||!motor||owner.Paused)return;
    bool drive=!Flooded&&Hull>25&&(Scout?places[0]!=null&&places[0].Settled:Ready&&(Human||npc));
    if(!drive){

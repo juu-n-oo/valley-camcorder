@@ -45,6 +45,9 @@ namespace ValleyCamcorder
   }
   internal bool HasSkin {get;private set;}
   Skin fit;
+  float DashboardY=>Mathf.Clamp((fit?.s[5]??1.13f)-.087f,1f,1.155f);
+  float DashboardZ=>Mathf.Clamp((fit?.s[4]??.8f)-.014f,.696f,.82f);
+  Vector3 SwitchAt=>new(0,DashboardY+.128f,.49f);
   float Rail(float z)=>fit==null?z:Mathf.LerpUnclamped(fit.s[1],fit.s[0],(z+1.2f)/2.4f);
   void Outfit(HouseKit k){
    string key=Scout?"S"+design:"H"+k.hull+(tracks?"T":"");
@@ -58,7 +61,8 @@ namespace ValleyCamcorder
     if(old)foreach(var r in old.GetComponentsInChildren<Renderer>())r.enabled=false;
    }
    if(Scout){
-    Hide(transform.Find("S"+design));Hide(screen);
+    Hide(transform.Find("S"+design));Hide(screen);Hide(transform.Find("Cab"));
+    button.localPosition=SwitchAt;
     foreach(var s in places){
      var d=s.door;
      Hide(d);
@@ -75,6 +79,9 @@ namespace ValleyCamcorder
     Hide(seatBack);
    }
    Hide(helm);
+   fit.paint.SetFloat("_Cull",0);
+   helm.localPosition=Scout?new(-.415f,DashboardY-.024f,.48f):new(-.39f,1.29f,Mathf.Min(.215f,h[4]-.21f));
+   trim.RemoveAll(t=>!t||t.name=="Lens");
    foreach(var wheel in wheels){
     var p=wheel.localPosition;
     wheel.localPosition=new(Mathf.Sign(p.x)*h[3],tracks?p.y:h[2],Rail(Scout?p.z*1.2f/1.34f:p.z));
@@ -117,6 +124,8 @@ namespace ValleyCamcorder
     var t=Node(transform,key+" enamel "+i,Vector3.zero);
     if(parent!=transform&&parent)t.SetParent(parent,true);
     RenderPart(t,fit.pieces[i],surface);
+    if(i<5||i==11)panels.Add(t.GetComponent<MeshFilter>());
+    if(i>=26)trim.Add(t);
    }
    Cabin();
    Upholstery();
@@ -203,7 +212,7 @@ namespace ValleyCamcorder
      Line(mat,last,next,width);last=next;
     }
    }
-   float y=Scout?1.067f:(fit?.s[5]??1f)+.008f,z=Scout?.755f:(fit?.s[4]??.52f)-.131f;
+   float y=Scout?DashboardY:(fit?.s[5]??1f)+.008f,z=Scout?DashboardZ:(fit?.s[4]??.52f)-.131f;
    var center=new Vector3(0,y,z);
    Box("Vinyl",center+new Vector3(0,-.103f,0),new(1.66f,.21f,.223f));
    Box("Rubber",center,new(1.68f,.063f,.254f));
@@ -233,7 +242,7 @@ namespace ValleyCamcorder
    if(!Scout){
     Box("Rubber",new(0,1.32f,-1.19f),new(1.38f,1.02f,.036f));
     Box("Rubber",new(0,1.825f,-.33f),new(1.38f,.025f,1.21f));
-    Box("Vinyl",new(0,.828f,-.31f),new(1.62f,.065f,1.91f));
+    Box("Vinyl",new(0,.49f,-.31f),new(1.62f,.065f,1.91f));
 
     Line("Seam",new(.55f,.916f,.19f),new(.55f,1.22f,.19f),.19f);
     Line("Wire",new(.55f,.927f,.19f),new(.55f,1.20f,.19f),.201f);
@@ -252,7 +261,7 @@ namespace ValleyCamcorder
     }
    }
    foreach(var pair in parts){
-    string id=(Scout?"scout":"house"+primary+"_"+fit?.s[4]+"_"+fit?.s[5])+pair.Key;
+    string id=(Scout?"scout"+design:"house"+primary+"_"+fit?.s[4]+"_"+fit?.s[5])+pair.Key;
     if(!tooling.TryGetValue(id,out var mesh)){
      mesh=new Mesh{name=id};mesh.CombineMeshes(pair.Value.ToArray());tooling[id]=mesh;
     }

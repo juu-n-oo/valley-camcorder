@@ -65,14 +65,14 @@ namespace ValleyCamcorder
   }
   internal void ScoutView(bool chase){
    var s=localSeat;
-   var eye=PositionInCar(s)+(transform.up*(1.134f+.385f*s.rise)+transform.forward*.096f)*SizeFactor;
+   var eye=PositionInCar(s)+(transform.up*(Mathf.Lerp(Mathf.Min(1.134f,(fit?.s[9]??1.7f)-.525f),1.519f,s.rise))+transform.forward*.025f)*SizeFactor;
    var q=transform.rotation*Quaternion.Euler(s.tilt,s.pan,0);
    // Turn around the shoulder so the headrest stays behind the eye.
    float glance=Mathf.SmoothStep(0,1,Mathf.InverseLerp(115,164,Mathf.Abs(Mathf.DeltaAngle(0,s.pan))))*(1-s.lean)*(1-s.rise);
    eye-=transform.right*(s.Side*.415f*glance*SizeFactor);
    if(s.index<2)eye-=transform.forward*(.30f*PhaseRide(.75f,1,glance)*SizeFactor);
    eye-=transform.up*(.18f*s.lean*SizeFactor);
-   eye+=s.rise*SizeFactor*(q*Vector3.forward*(.09f+.115f*PhaseRide(.84f,1,s.rise))-transform.forward*.096f);
+   eye+=s.rise*SizeFactor*(q*Vector3.forward*(.09f+.115f*PhaseRide(.84f,1,s.rise))-transform.forward*.025f);
    if(s.rise>0){
     var local=transform.InverseTransformPoint(eye);
     float clearance=PhaseRide(1.55f,1.695f,local.y)*(1-PhaseRide(1.98f,2.11f,local.y));
@@ -92,7 +92,7 @@ namespace ValleyCamcorder
      if(!Self(h.collider))length=Mathf.Min(length,Mathf.Max(.31f,h.distance-.1f));
     var at=focus+offset.normalized*length;
     owner.view.transform.SetPositionAndRotation(at,Quaternion.LookRotation((s.Settled?eye+q*Vector3.forward*35:focus+transform.right*s.Side*.71f)-at));
-   }else owner.view.transform.SetPositionAndRotation(eye,q);
+   }else {owner.view.transform.SetPositionAndRotation(eye,q);ApplyShock(owner.view.transform);}
   }
   internal void BreakScreen(){
    if(!screen.gameObject.activeSelf)return;
@@ -106,7 +106,7 @@ namespace ValleyCamcorder
    var shot=Part("Dart");shot.SetParent(null);shot.localScale=dart.lossyScale;
    var dir=(point-dart.position).normalized;
    shot.SetPositionAndRotation(dart.position,Quaternion.LookRotation(dir));
-   Cue("Jet");rocketGate=Time.time+.26f;
+   rocketGate=Time.time+.26f;
    Puff(dart.position,-dir,Color.white,27,.25f,6,.48f);
    owner.StartCoroutine(Fly(shot,dir,true,places[0].actor,owner));
    if(launched==2)rocketReset=Time.time+4.8f;
@@ -183,7 +183,7 @@ namespace ValleyCamcorder
     foreach(var r in rockets)r.gameObject.SetActive(true);
     launched=0;Cue("Slam");
    }
-   button.localPosition=new(0,Time.time<rocketGate?1.275f:1.299f,.75f);
+   button.localPosition=SwitchAt-Vector3.up*(Time.time<rocketGate?.014f:0);
    foreach(var s in places){
     if(!s.Taken){if(s.enter>0)Remove(s);continue;}
     if(s.human?owner.Health<=0:s.actor.Health<=0||s.actor.Fallen){Remove(s);continue;}

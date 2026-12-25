@@ -33,7 +33,11 @@ SubShader {
         half3 pigment=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb*_BaseColor.rgb;
         half3 body=FieldFinish(pigment,i.w,n);
         float shine=pow(saturate(dot(n,normalize(v+l.direction))),lerp(12,98,_Smoothness));
-        body*=.53+.47*l.shadowAttenuation;
+        half3 fill=lerp(half3(.49,.438,.391),half3(.49,.544,.626),saturate(.5+n.y*.5));
+        body*=lerp(fill,half3(1,1,1),l.shadowAttenuation);
+        float grazing=pow(1-saturate(dot(n,v)),5);
+        half3 reflected=SampleSH(reflect(-v,n));
+        body+=max(0,reflected)*(.03+.24*grazing)*_Smoothness*(.34+.66*l.shadowAttenuation);
         body+=shine*l.color*l.shadowAttenuation*lerp(.05,.39,_Metallic)*_Smoothness;
         return half4(MixFog(body,i.fog),1);
     }

@@ -41,11 +41,22 @@ Shader "Valley/Atmosphere"
                 float3 world:TEXCOORD1;
                 float depth:TEXCOORD2;
                 half fog:TEXCOORD3;
+                float3 jetNormal:TEXCOORD4;
                 half4 color:COLOR;
             };
             Varyings Vert(Attributes v)
             {
                 Varyings o;
+                if(_Mode < -1.5){
+                    float t=v.positionOS.z;
+                    float phase=t*72-_Time.y*47;
+                    float2 axis=v.positionOS.xy;
+                    float wave=sin(phase+axis.x*4)+.61*sin(phase*2.7+axis.y*6)+.41*cos(phase*4-axis.x*9);
+                    float bend=sin(phase*.54+axis.y*2.7);
+                    float radius=_Mode < -2.5 ? (.18+.88*sin(t*2.98))*(1-.68*t) : .029+1.24*t;
+                    v.positionOS.xy=radius*(axis*(.83+.153*wave+.08*bend)+.15*float2(sin(phase*.45),cos(phase*.57)));
+                    o.jetNormal=TransformObjectToWorldDir(float3(axis,0));
+                }else o.jetNormal=0;
                 o.world=TransformObjectToWorld(v.positionOS);
                 o.positionCS=TransformWorldToHClip(o.world);
                 o.depth=-TransformWorldToView(o.world).z;
@@ -68,14 +79,34 @@ Shader "Valley/Atmosphere"
                 float radial=length(p);
                 float opacity=0;
                 half3 color=input.color.rgb;
-                if(_Mode<2.5)
+                if(_Mode < -1.5){
+                    float t=uv.y;
+                    float3 n=normalize(input.jetNormal);
+                    float facing=abs(dot(n,GetWorldSpaceNormalizeViewDir(input.world)));
+                    float2 q=float2(t*24-_Time.y*29,dot(n,float3(3,6,4)));
+                    float swirl=Noise(q)+.44*Noise(q*2.7+2.1);
+                    float lobes=Noise(q*float2(3,1.4)+swirl*2.2);
+                    float edge=facing+.43*(swirl-.76)+.34*(lobes-.5)-.24*t-.36*t*t;
+                    color=lerp(half3(1.48,.16,.009),half3(2,1.23,.31),smoothstep(.02,.53,edge));
+                    color=lerp(color,half3(3.4,2.95,2.43),smoothstep(.52,.91,edge));
+                    opacity=smoothstep(.03,.59,edge)*(1-smoothstep(.51,1,t))*(.58+.35*lobes);
+                    opacity*=saturate(input.depth*4);
+                }
+                else if(_Mode<2.5)
                 {
                     float2 q=p*3.5+input.world.xz*.31+float2(.0,-_Time.y*(_Mode<1.5 ? 3.9 : .36));
                     float curl=Noise(q*.71+float2(3.7,9.1));
                     float billow=.55*Noise(q+curl*.72)+.32*Noise(q*2.2)+.13*Noise(q*4.7);
                     float edge=radial+(.52-billow)*.77;
                     float bounds=1-smoothstep(.86,1,max(abs(p.x),abs(p.y)));
-                    if(_Mode<.5)
+                    if(_Mode<-.5)
+                    {
+                        float heat=1-smoothstep(.22,1.08,edge);
+                        float radialGlow=exp(-3.6*radial*radial);
+                        color=lerp(half3(1.5,.25,.018),half3(3.1,2.62,1.78),heat*heat);
+                        opacity=bounds*(.66*heat+.21*radialGlow)*(.84+.16*curl);
+                    }
+                    else if(_Mode<.5)
                     {
                         float heat=(1-smoothstep(.06,.97,edge))*(.64+.55*curl);
                         opacity=(1-smoothstep(.32,1,edge))*(.71+.29*billow)*bounds;
@@ -117,8 +148,8 @@ Shader "Valley/Atmosphere"
                 }
                 float2 screen=GetNormalizedScreenSpaceUV(input.positionCS);
                 float scene=LinearEyeDepth(SampleSceneDepth(screen),_ZBufferParams);
-                float fade=saturate((scene-input.depth)/_Softness);
-                opacity*=input.color.a*fade;
+                float fade=saturate((scene-input.depth)/(_Mode < -1.5 ? .055 : _Softness));
+                opacity*=(_Mode < -1.5 ? 1 : input.color.a)*fade;
                 if(_Mode>2.5 && _Mode<4.5) opacity*=smoothstep(.14,.49,input.depth);
                 clip(opacity-.006);
                 return half4(MixFog(color,input.fog),opacity);

@@ -290,6 +290,8 @@ namespace ValleyCamcorder
             tank.ToyImpact(4.5f);
             yield return new WaitForSeconds(2.10f);
             var stairs=items.Where(item=>item.kind=="woodStair" && item.Burning).ToArray();
+            var routes=items.Where(item=>item && item.gameObject.activeInHierarchy && item.kind is ("woodFloor" or "woodStair")).ToArray();
+            var supports=routes.SelectMany(item=>item.GetComponentsInChildren<Collider>()).Where(c=>c.enabled&&!c.isTrigger&&c.GetComponentInParent<ValleyFixture>() is {kind:"woodFloor" or "woodStair"}).ToArray();
             if(!tank.Broken || stairs.Length==0 || !GameObject.Find("Breached wall") ||
                 player.Facilities.ActiveAlarms==0 || player.Facilities.ActiveSprinklers==0 || player.Facilities.ScorchCount==0)
             {Fail("The breach, timber fire, fire alarm, sprinklers or persistent soot were missing");yield break;}
@@ -304,8 +306,8 @@ namespace ValleyCamcorder
             {Fail("The atmosphere or water shader failed compilation");yield break;}
 #endif
             yield return new WaitForSeconds(9.4f);
-            if(!stairs.Any(item=>item.Broken) || player.Facilities.ScorchCount==0)
-            {Fail("The burning stairs did not collapse or the soot did not persist");yield break;}
+            if(routes.Any(item=>!item||item.Broken||!item.gameObject.activeInHierarchy) || supports.Any(c=>!c||!c.enabled||!c.gameObject.activeInHierarchy) || player.Facilities.ScorchCount==0)
+            {Fail("Lost a walkable floor, stair, support collider or persistent soot");yield break;}
             player.FireDamage(100);
             yield return new WaitForSeconds(.17f);
             if(!player.Rewinding || player.sound.LastCue!="rewind") {Fail("The death rewind and sound did not start");yield break;}

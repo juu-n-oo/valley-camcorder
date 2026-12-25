@@ -550,7 +550,7 @@ namespace ValleyCamcorder
                 if(!item||item.Broken||!item.gameObject.activeInHierarchy||item.IsCarried)continue;
                 var delta=item.transform.position-at;
                 if(delta.y< -1.35f||delta.y>7||delta.x*delta.x+delta.z*delta.z>radius*radius)continue;
-                if(item.kind is "wallPanel" or "woodFloor" or "woodStair" or "door" or "detail" or "glass" or "table" or "chair" or "desk" or "rack" or "fridge")affected.Add(item);
+                if(item.kind is "wallPanel" or "door" or "detail" or "glass" or "table" or "chair" or "desk" or "rack" or "fridge")affected.Add(item);
             }
             affected.Sort((a,b)=>a.transform.position.y.CompareTo(b.transform.position.y));
             int n=0;
@@ -564,22 +564,13 @@ namespace ValleyCamcorder
                     continue;
                 }
                 if(item.kind=="glass"){item.Break(item.transform.position,true,n<12);continue;}
-                if(item.kind=="woodFloor"){
-                    SpillFloorContents(item);
-                    if(n<=14)foreach(var f in item.GetComponentsInChildren<MeshFilter>()){
-                        if(f.GetComponentInParent<ValleyFixture>()!=item||!f.sharedMesh||f.sharedMesh.bounds.size.magnitude>8)continue;
-                        Fragment(f.sharedMesh,f.GetComponent<MeshRenderer>().sharedMaterial,f.transform.position,
-                            f.transform.rotation,f.transform.lossyScale,dir*.38f+Vector3.down*2.3f);
-                        break;
-                    }
-                }
                 if(n<18)TossTimberFragments(item);
                 Collapse(item,at-dir,7,n<24);
             }
             if(n>0)Debug.Log($"FRONT collapse pieces={n}");
         }
 
-        static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "woodFloor" or "woodStair" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
+        static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
         internal static bool Breachable(Collider c,ValleyWorld world)=>
             c.TryGetComponent<ValleyRoadPole>(out _)||world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
 
@@ -625,7 +616,6 @@ namespace ValleyCamcorder
             float resistance=panel?Mathf.Clamp(depth*8+width*.27f,.8f,5):item.kind is ("door" or "glass" or "chair" or "table" or "desk" or "rack")?.6f:2;
             if(panel&&width<2.6f&&depth<.19f)resistance=.83f;
             if(!Fracture(item,energy,resistance,at,dir,panel?"rock":"wood"))return;
-            if(item.kind is "woodStair" or "woodFloor")TossTimberFragments(item);
             Collapse(item,at-dir,6);
             if(panel)SupportLost(at,dir);
         }
@@ -792,13 +782,13 @@ namespace ValleyCamcorder
                 yield return null;
             }
             StopFire(flame);
-            if(ValleyWeather.Storm&&item){item.Burning=false;yield break;}
+            if(item&&(ValleyWeather.Storm||IsTimber(item))){item.Burning=false;yield break;}
             if(item && item.gameObject.activeSelf) Collapse(item,p,4,visible);
         }
 
         void Collapse(ValleyFixture item,Vector3 from,float force,bool visible=true)
         {
-            if(!item || item.Broken || !item.gameObject.activeSelf) return;
+            if(!item || IsTimber(item) || item.Broken || !item.gameObject.activeSelf) return;
             var p=item.transform.position;
             if(visible)
             {

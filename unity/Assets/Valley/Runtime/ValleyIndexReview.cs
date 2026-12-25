@@ -850,6 +850,15 @@ namespace ValleyCamcorder
                 yield return new WaitForEndOfFrame();
                 car.ReviewAngle=false;
                 SaveIndexFrame(folder,"House"+i,null);
+                if(i==5){
+                    car.Board=.48f;car.Drive(.02f,0,0,false,false,false,false,false);
+                    car.ReviewLiner=true;
+                    yield return null;yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"AmphibiousDoor",null);
+                    car.ReviewLiner=false;
+                    for(int step=0;step<50&&car.Board<1;step++)car.Drive(.023f,0,0,false,false,false,false,false);
+                    ok&=car.Board==1;
+                }
                 if(i==1){
                     int Loaded(){
                         int visible=0;
@@ -858,7 +867,13 @@ namespace ValleyCamcorder
                     }
                     bool rack=car.Capacity==8&&Loaded()==8;
                     for(int n=1;n<=8;n++){
+                        if(n==1){Time.captureDeltaTime=.014f;car.ReviewStream=true;yield return null;}
                         car.Weapons(true,false);
+                        if(n==1){
+                            for(int k=0;k<3;k++)yield return null;
+                            yield return new WaitForEndOfFrame();
+                            SaveIndexFrame(folder,"LaunchFlash",null);car.ReviewStream=false;Time.captureDeltaTime=0;
+                        }
                         rack&=Loaded()==8-n&&car.used[0]==n&&(car.reload[0]>Time.time)==(n==8);
                         yield return new WaitForSeconds(.34f);
                     }
@@ -872,6 +887,12 @@ namespace ValleyCamcorder
                 }
                 if(i==3)Time.captureDeltaTime=.045f;
                 if(i==2||i==3){car.Weapons(true,true);ok&=car.used[0]>0;}
+                if(i==2){
+                    car.ReviewStream=true;
+                    for(int frame=0;frame<5;frame++){car.Weapons(true,true);yield return new WaitForSeconds(.083f);}
+                    yield return new WaitForEndOfFrame();
+                    SaveIndexFrame(folder,"JetFire",null);car.ReviewStream=false;
+                }
                 if(i==3){
                     var before=car.transform.position;
                     var axis=car.transform.forward;
@@ -907,8 +928,13 @@ namespace ValleyCamcorder
             yield return new WaitForSeconds(1.4f);
             float dist=Vector3.Distance(start,car.transform.position);
             player.rideControls=default;
-            car.Damage(40);car.Drive(.02f,0,0,false,true,false,false,false);
-            ok&=!car.Repairing&&car.Hull==60;
+            car.ReviewAngle=true;Time.captureDeltaTime=.014f;
+            yield return null;
+            car.Damage(40,false,car.transform.TransformPoint(-1.18f,.91f,.51f),-car.transform.right,car.transform.forward,true);car.Drive(.02f,0,0,false,true,false,false,false);
+            yield return null;yield return new WaitForEndOfFrame();
+            SaveIndexFrame(folder,"Friction",null);Time.captureDeltaTime=0;car.ReviewAngle=false;
+            Debug.Log($"DENT depth={car.DentDepth} shed={car.ShedCount} friction={car.FrictionCount}");
+            ok&=!car.Repairing&&car.Hull==60&&car.DentDepth>0&&car.ShedCount>0&&car.FrictionCount>0;
             yield return new WaitForSeconds(2);
             car.ReviewDrive=true;
             for(int i=0;i<50;i++)car.Drive(.04f,0,0,false,true,false,false,false);
@@ -1637,6 +1663,12 @@ namespace ValleyCamcorder
             foreach(var part in parts)if(part.kind=="tank"&&(!tank||
                 (part.transform.position-target).sqrMagnitude<(tank.transform.position-target).sqrMagnitude))tank=part;
             var at=tank.transform.position;
+            var walkable=new System.Collections.Generic.List<ValleyFixture>();
+            var supports=new System.Collections.Generic.List<Collider>();
+            foreach(var f in parts)if(f.kind is "woodFloor" or "woodStair"){
+                walkable.Add(f);
+                foreach(var c in f.GetComponentsInChildren<Collider>())if(c.enabled&&!c.isTrigger&&c.GetComponentInParent<ValleyFixture>()==f)supports.Add(c);
+            }
             var fx=player.Facilities;
             for(int i=0;i<3;i++)tank.ToyImpact(1.1f);
             tank.ToyImpact(4.5f);
@@ -1660,6 +1692,10 @@ namespace ValleyCamcorder
             yield return new WaitForSecondsRealtime(17);
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"AerialFire",null);
+            int failed=walkable.FindAll(f=>!f||f.Broken||!f.gameObject.activeInHierarchy).Count;
+            int missing=supports.FindAll(c=>!c||!c.enabled||!c.gameObject.activeInHierarchy).Count;
+            Debug.Log($"ROUTES floorsAndStairs={walkable.Count} missing={failed} colliders={supports.Count} missing={missing}");
+            ok&=walkable.Count>0&&failed==0&&missing==0;
             Debug.Log($"FIRE aerial={fx.AlarmAudible}/{fx.SprayAudible} trees={fx.ForestBurns} smoke={fx.SmokeCount} map={player.StrategicView.Active}");
             ok&=player.StrategicView.Active&&!fx.AlarmAudible&&!fx.SprayAudible&&fx.ForestBurns>early+4&&fx.SmokeCount>25;
             File.WriteAllText(Path.Combine(folder,"index.txt"),ok?"PASS":"FAIL");

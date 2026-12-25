@@ -875,7 +875,10 @@ Shader "Valley/Weathered Surface"
                 lighting.viewDirectionWS=GetWorldSpaceNormalizeViewDir(p);
                 lighting.shadowCoord=TransformWorldToShadowCoord(p);
                 lighting.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(input.positionCS);
-                lighting.bakedGI=SampleSH(n)+bounce+half3(.086,.10,.116)*(.76+.24*n.y);
+                // Separate cool sky fill from warm reflected light on downward faces.
+                half skyWeight=saturate(.5+.5*n.y);
+                half3 indirect=lerp(half3(.082,.064,.049),half3(.073,.093,.122),skyWeight);
+                lighting.bakedGI=max(0,SampleSH(n))+bounce+indirect*lerp(.57,1.,saturate(occlusion));
                 lighting.shadowMask=half4(1,1,1,1);
                 SurfaceData material=(SurfaceData)0;
                 material.albedo=albedo;
@@ -902,11 +905,14 @@ Shader "Valley/Weathered Surface"
                     emissions+=half3(.16,.22,.28)*drops;
                     rough=lerp(rough,.99,drops);
                 }
-                material.smoothness=rough;
+                // Reduce subpixel glints on distant bumpy terrain and curved polished trim.
+                float3 nxAA=ddx(n),nyAA=ddy(n);
+                float varianceAA=min(.12,.19*(dot(nxAA,nxAA)+dot(nyAA,nyAA)));
+                material.smoothness=1-sqrt(saturate((1-rough)*(1-rough)+varianceAA));
                 material.metallic=lerp(_Metallic,.64,gilding);
                 material.occlusion=occlusion;
                 material.alpha=alpha;
-                material.emission=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
+                material.emission+=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
                 #if !defined(VALLEY_TREE)
                 color.rgb*=1+.145*_HwayangExposure*room;
