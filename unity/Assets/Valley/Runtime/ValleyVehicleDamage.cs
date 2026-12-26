@@ -31,7 +31,7 @@ namespace ValleyCamcorder
                 var mesh=filter.mesh;
                 skins.Add(new Skin {mesh=mesh,rest=mesh.vertices,current=mesh.vertices,
                     collider=filter.GetComponent<MeshCollider>(),transform=filter.transform,
-                    painted=render.sharedMaterial.GetInt("_Kind") is 39 or 58 or 59});
+                    painted=render.sharedMaterial.HasProperty("_Kind")&&render.sharedMaterial.GetInt("_Kind") is 39 or 58 or 59});
             }
         }
 

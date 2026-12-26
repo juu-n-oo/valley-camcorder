@@ -136,9 +136,18 @@ namespace ValleyCamcorder
                     _=>Vector4.zero};
                 if(offset.w!=0){
                     var block=new MaterialPropertyBlock();
+                    bool pearl=false;
+                    foreach(var skin in GetComponentsInChildren<MeshRenderer>(true))
+                        if(skin.sharedMaterial&&skin.sharedMaterial.HasProperty("_Kind")&&skin.sharedMaterial.GetInt("_Kind")==59){pearl=true;break;}
+                    bool fitted=ValleyVanPanels.Fit(this,offset,pearl);
                     foreach(var part in GetComponentsInChildren<MeshRenderer>(true)){
                         if(part.GetComponentInParent<ValleyFixture>()!=this)continue;
                         if(!part.sharedMaterial||!part.sharedMaterial.HasProperty("_PanelPivot"))continue;
+                        if(fitted&&name!="Starex body"&&part.sharedMaterial.GetInt("_Kind") is 58 or 59){
+                            part.forceRenderingOff=true;
+                            continue;
+                        }
+                        if(fitted)offset.w=2;
                         part.GetPropertyBlock(block);block.SetVector("_PanelPivot",offset);part.SetPropertyBlock(block);
                     }
                 }

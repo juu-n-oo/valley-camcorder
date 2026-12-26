@@ -50,6 +50,14 @@ Shader "Valley/Starex Reference Surface"
     if(_PanelPivot.w>.5 && _Kind<60){
      float3 p=i.panel;
      float x=abs(p.x);
+     if(_PanelPivot.w>1.5){
+      // Only remove fragments covered by the replacement body panels.
+      if(p.z>2.172 && p.y<1.193 && p.y>.255)discard;
+      if(x>.807&&p.z> -1.415&&p.z<2.2&&p.y<1.193&&p.y>.327){
+       float dz=min(abs(p.z+1.435),abs(p.z-1.315));
+       if(p.y>.327+sqrt(max(0,.157609-dz*dz)))discard;
+      }
+     }
      float side=smoothstep(.76,.84,x)*(1-smoothstep(1.73,1.89,-p.z));
      float rear=smoothstep(2.08,2.21,p.z);
      float sheet=max(side,rear)*smoothstep(.27,.34,p.y)*(1-smoothstep(1.08,1.14,p.y));

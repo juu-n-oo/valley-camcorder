@@ -68,6 +68,19 @@ namespace ValleyCamcorder
             var sonatas=all.Where(f=>f.kind=="carBody"&&f.name.StartsWith("Sonata ")).ToArray();
             var parts=all.Where(f=>f.name.StartsWith("Starex ")).ToArray();
             if(!Require(vans.Length==8&&sonatas.Length==22,"Eight Starex vans retain all eleven Sonatas"))yield break;
+            bool Aligned(ValleyFixture fixture){
+                string panel=fixture.name switch{
+                    "Starex tailgate"=>"Tail_Ruby",
+                    "Starex door front left"=>"Left_Paint",
+                    "Starex door front right"=>"Right_Paint",
+                    _=>null};
+                if(panel==null)return true;
+                var node=fixture.transform.Find(panel);
+                if(!node)return false;
+                var centre=node.localPosition+Vector3.Scale(node.localScale,node.GetComponent<MeshFilter>().sharedMesh.bounds.center);
+                return panel=="Tail_Ruby"?centre.z>0&&centre.z<.3f:Mathf.Abs(centre.x)<.1f&&centre.z>.2f&&centre.z<1;
+            }
+            if(!Require(parts.All(Aligned),"Rear lamp and front door skins match their hinge frames"))yield break;
             if(!Require(vans.Select(Paint).Distinct().Count()==2,"Separate grey and white baked paint variants"))yield break;
             if(!Require(parts.Count(p=>p.kind=="carDoor")==24&&parts.Count(p=>p.kind=="carLock")==24,
                 "Two front doors and one right sliding door per van"))yield break;
