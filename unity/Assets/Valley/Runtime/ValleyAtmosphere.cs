@@ -146,11 +146,17 @@ namespace ValleyCamcorder
             return ps;
         }
         float recentLaunch=-10;
+        static AudioClip launchSound;
+        internal static void PrepareLaunch(){
+            if(!launchSound)launchSound=Resources.Load<AudioClip>("HouseArmor/Launch")??Resources.Load<AudioClip>("HouseArmor/Jet");
+            if(launchSound&&launchSound.loadState==AudioDataLoadState.Unloaded)launchSound.LoadAudioData();
+        }
         internal void Exhaust(Transform rocket,float tail,float duration){
             var at=rocket.position-rocket.forward*tail;
             var source=new GameObject("Rocket launch").AddComponent<AudioSource>();
             source.transform.position=at;source.spatialBlend=.94f;source.minDistance=6;
-            source.clip=Resources.Load<AudioClip>("HouseArmor/Launch")??Resources.Load<AudioClip>("HouseArmor/Jet");
+            if(!launchSound)PrepareLaunch();
+            source.clip=launchSound;
             source.volume=Time.time-recentLaunch<.62f?.26f:.72f;recentLaunch=Time.time;source.Play();Destroy(source.gameObject,source.clip.length+.15f);
             var tongue=StreamBody(true);
             tongue.localScale=new(.126f,.126f,1.38f);

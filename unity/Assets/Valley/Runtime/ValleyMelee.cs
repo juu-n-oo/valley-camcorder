@@ -29,6 +29,12 @@ namespace ValleyCamcorder
         bool Stab=>id==Yedo&&style==3;
         bool Guard=>Swinging&&!spent&&phase>.27f&&phase<.66f&&stun<=0;
         internal ValleyMelee(ValleyPlayer p,ValleyCharacterDemo npc=null){owner=p;actor=npc;}
+        static GameObject wood,steel;
+        internal static void Prepare(){
+            if(!wood)wood=Resources.Load<GameObject>("HandWeapons/Club");
+            if(!steel)steel=Resources.Load<GameObject>("HandWeapons/Yedo");
+            Paint("Club");Paint("Yedo");
+        }
         static Material Paint(string name){
             string key=name;
             if(finish.TryGetValue(key,out var m)&&m)return m;
@@ -54,7 +60,8 @@ namespace ValleyCamcorder
             Hide();
             string name=item==Club?"Club":"Yedo";
             if(!models.TryGetValue(item,out root)||!root){
-                var prefab=Resources.Load<GameObject>("HandWeapons/"+name);
+                if(!wood||!steel)Prepare();
+                var prefab=item==Club?wood:steel;
                 if(!prefab){Debug.LogError("Missing melee "+name);return;}
                 root=Object.Instantiate(prefab,actor?actor.transform:owner.transform).transform;
                 foreach(var r in root.GetComponentsInChildren<MeshRenderer>()){

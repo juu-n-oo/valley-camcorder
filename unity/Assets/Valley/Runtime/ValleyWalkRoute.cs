@@ -292,6 +292,7 @@ namespace ValleyCamcorder
                 // us into the same corner. Take one checked sidestep before replanning.
                 if(!arena&&armed&&distance>2){
                     var toward=Vector3.ProjectOnPlane(goal-at,Vector3.up).normalized;
+                    stationary=0;
                     foreach(float angle in BankTurns){
                         var dir=Quaternion.AngleAxis(angle,Vector3.up)*toward;
                         if(!ClearStep(at,dir,.12f,out _)||!Landing(at,at+dir*.55f,out _))continue;

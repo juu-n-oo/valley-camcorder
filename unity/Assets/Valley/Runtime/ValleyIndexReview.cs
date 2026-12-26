@@ -2026,6 +2026,16 @@ namespace ValleyCamcorder
                 Debug.Log($"CAMPAIGN {seed} {home} {rabbit} {ValleyWeather.Today}");
                 foreach(var flag in FieldTrace.flags)Debug.Log($"POST {flag} {field.MarkerFor(flag)}");
                 bool renderBattle=System.Array.IndexOf(args,"--render-battle")>=0;
+                bool ground=System.Array.IndexOf(args,"--ground")>=0;
+                ValleyCharacterDemo.fullRatePlanning=System.Array.IndexOf(args,"--full-planning")>=0;
+                if(ground){
+                    if(!field.Deploy()){Debug.LogError("DEPLOY failed");Application.Quit(1);yield break;}
+                    for(int i=0;i<1100&&field.Active;i++)yield return null;
+                    if(field.Active||!player.view.enabled){Debug.LogError("GROUND unavailable");Application.Quit(1);yield break;}
+                    Debug.Log("GROUND "+player.transform.position);
+                }
+                double bikeCost=0,footCost=0,otherCost=0;
+                double aiTotal=0,moveTotal=0,strideTotal=0,poseTotal=0,peakAI=0;
                 if(!renderBattle)foreach(var cam in Camera.allCameras)cam.enabled=false;
                 else{Application.targetFrameRate=-1;QualitySettings.vSyncCount=0;}
                 Time.captureDeltaTime=renderBattle?0:.05f;
@@ -2036,6 +2046,17 @@ namespace ValleyCamcorder
                 int duration=renderBattle?450:3600;
                 for(int tick=0;tick<=duration;tick++){
                     double now=Time.realtimeSinceStartupAsDouble;
+                    double ai=0;
+                    foreach(var unit in player.rivals)if(unit&&!unit.Fallen){
+                        unit.MeasurePatrol=true;
+                        if(tick<=60)continue;
+                        ai+=unit.PatrolMs;
+                        if(unit.patrolBike)bikeCost+=unit.MoveMs;
+                        else if(unit.armor)otherCost+=unit.PatrolMs;
+                        else footCost+=unit.MoveMs;
+                        moveTotal+=unit.MoveMs;strideTotal+=unit.StrideMs;poseTotal+=unit.PoseMs;
+                    }
+                    aiTotal+=ai;peakAI=System.Math.Max(peakAI,ai);
                     if(tick>60)times.Add((now-previous)*1000);
                     previous=now;
                     string owners="";
@@ -2057,6 +2078,7 @@ namespace ValleyCamcorder
                 }
                 times.Sort();double totalMs=0;int stalls=0;
                 foreach(double ms in times){totalMs+=ms;if(ms>50)stalls++;}
+                Debug.Log($"COST foot={footCost/times.Count:F2} bikes={bikeCost/times.Count:F2} armor={otherCost/times.Count:F2} ground={ground} ai={aiTotal/times.Count:F2} peak={peakAI:F2} move={moveTotal/times.Count:F2} stride={strideTotal/times.Count:F2} pose={poseTotal/times.Count:F2}");
                 Debug.Log($"PACE render={renderBattle} n={times.Count} mean={totalMs/times.Count:F2}ms p95={times[(int)(times.Count*.95)]:F2}ms max={times[^1]:F2}ms over50={stalls}");
                 if(renderBattle){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"LiveBattle",null);}
                 player.ReportWallets();Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
@@ -3508,7 +3530,16 @@ namespace ValleyCamcorder
                         var chain=side==0?player.hands.CurrentRight:player.hands.CurrentLeft;
                         var pads=tool.FingerTargets(side==1);
                         if(chain==null||pads==null)continue;
-                        for(int i=0;i<5;i++)errors+=" "+Vector3.Distance(chain.DigitPad(i),rig.DisplayFactor<1?chain.DisplayPad(i)+rig.DisplayCorrection:pads[i]).ToString("F5");
+                        float peakPad=0;
+                        for(int i=0;i<5;i++){
+                            float gap=Vector3.Distance(chain.DigitPad(i),rig.DisplayFactor<1?chain.DisplayPad(i)+rig.DisplayCorrection:pads[i]);
+                            errors+=" "+gap.ToString("F5");
+                            peakPad=Mathf.Max(peakPad,gap);
+                        }
+                        if(peakPad>.003f&&ok){
+                            ok=false;failed++;
+                            Debug.LogWarning($"PAD GAP {key} side={side} peak={peakPad:F5}");
+                        }
                         errors+=" "+chain.JointOverlap().ToString("F5");
                         if(p==0&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--tune-grip")>=0){
                             var targets=new Vector3[5];

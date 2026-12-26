@@ -139,6 +139,10 @@ namespace ValleyCamcorder
                 .GroupBy(pair=>pair.car).ToDictionary(group=>group.Key,group=>group.Select(pair=>pair.item).ToArray());
             for(int i=0;i<indexed.Length;i++)
                 if(indexed[i] && interiors.TryGetValue(manifest.objects[i].car,out var carSupports)) indexed[i].vehicleInterior=carSupports;
+            // Bind the static tiles during scene setup, before actors spawn.
+            scenery=player.world.GetComponentsInChildren<MeshFilter>(true).Where(f=>
+                f.name is "Granite" or "Wood" or "Wall finish" or "Finished metal" or "Brick" or "Glazing" or "Walnut" or "Ceramic" or "Solid"
+                &&!f.GetComponentInParent<ValleyFixture>()).ToArray();
             var materials=new Dictionary<int,Material>();
             foreach(var part in FindObjectsByType<MeshRenderer>())
             {
@@ -322,6 +326,7 @@ namespace ValleyCamcorder
         void Update()
         {
             if(!player)return;
+            TrimFinishes();
             if(pools.Count>0&&!player.Paused)WaterTick(Time.deltaTime);
             CheckVenueAudio();
             UpdateWildfire();
@@ -425,15 +430,53 @@ namespace ValleyCamcorder
         }
         readonly HashSet<Mesh> damagedTiles=new();
         MeshFilter[] scenery;
+        // Structural changes and direct hits stay synchronous. Only the
+        // decorative overlays of a breached box share a frame budget.
+        readonly Queue<(MeshFilter tile,Bounds hole)> pendingFinishes=new();
+        void TrimFinishes(){
+            if(pendingFinishes.Count==0)return;
+            double until=Time.realtimeSinceStartupAsDouble+.0016;
+            do{
+                var (tile,hole)=pendingFinishes.Dequeue();
+                if(!tile||!tile.sharedMesh)continue;
+                var old=tile.sharedMesh;
+                var cut=CutMesh(old,tile.transform,hole);
+                if(!cut)continue;
+                tile.sharedMesh=cut;
+                if(damagedTiles.Remove(old))Destroy(old);
+            }while(pendingFinishes.Count>0&&Time.realtimeSinceStartupAsDouble<until);
+        }
+        readonly List<Vector3> cutPositions=new(),cutNormals=new(),outPositions=new(),outNormals=new();
+        readonly List<Color32> cutColors=new(),outColors=new();
+        readonly List<Vector2> cutUV=new(),outUV=new();
+        readonly List<int> cutTriangles=new(),outTriangles=new();
+        byte[] cutMasks=Array.Empty<byte>();
+        int[] cutReuse=Array.Empty<int>();
         Mesh CutMesh(Mesh source,Transform node,Bounds hole){
             if(!source||!source.isReadable||source.subMeshCount!=1)return null;
-            var positions=source.vertices;var normals=source.normals;var colors=source.colors32;var uv=source.uv;
-            var indices=source.triangles;
-            var points=new List<Vector3>(positions.Length);
-            var ns=new List<Vector3>();var cs=new List<Color32>();var tex=new List<Vector2>();var faces=new List<int>();
+            var positions=cutPositions;var normals=cutNormals;var colors=cutColors;var uv=cutUV;
+            var indices=cutTriangles;
+            source.GetVertices(positions);source.GetNormals(normals);source.GetColors(colors);
+            source.GetUVs(0,uv);source.GetTriangles(indices,0);
+            var points=outPositions;points.Clear();
+            if(cutMasks.Length<positions.Count){
+                cutMasks=new byte[positions.Count];
+                cutReuse=new int[positions.Count];
+            }else Array.Clear(cutReuse,0,positions.Count);
+            // Classify each vertex once. A shared separating plane means the
+            // complete face survives unchanged, including its local normals.
+            var masks=cutMasks;
+            var min=hole.min;var max=hole.max;
             var matrix=node.localToWorldMatrix;
-            CutVertex Read(int i)=>new(){p=matrix.MultiplyPoint3x4(positions[i]),n=i<normals.Length?normals[i]:Vector3.up,
-                color=i<colors.Length?colors[i]:Color.white,uv=i<uv.Length?uv[i]:default};
+            for(int j=0;j<positions.Count;j++){
+                var w=matrix.MultiplyPoint3x4(positions[j]);
+                masks[j]=(byte)((w.x<min.x?1:w.x>max.x?2:0)|
+                    (w.y<min.y?4:w.y>max.y?8:0)|(w.z<min.z?16:w.z>max.z?32:0));
+            }
+            var ns=outNormals;var cs=outColors;var tex=outUV;var faces=outTriangles;
+            ns.Clear();cs.Clear();tex.Clear();faces.Clear();
+            CutVertex Read(int i)=>new(){p=matrix.MultiplyPoint3x4(positions[i]),n=i<normals.Count?normals[i]:Vector3.up,
+                color=i<colors.Count?colors[i]:Color.white,uv=i<uv.Count?uv[i]:default};
             var inverse=node.worldToLocalMatrix;
             void Add(CutVertex v){
                 points.Add(inverse.MultiplyPoint3x4(v.p));ns.Add(v.n);cs.Add(v.color);tex.Add(v.uv);
@@ -446,20 +489,22 @@ namespace ValleyCamcorder
             }
             var part=new List<CutVertex>(12);var inside=new List<CutVertex>(12);var outside=new List<CutVertex>(12);
             bool changed=false;
-            var min=hole.min;var max=hole.max;
-            var reuse=new int[positions.Length];
-            for(int i=0;i<indices.Length;i+=3){
-                var a=Read(indices[i]);var b=Read(indices[i+1]);var c=Read(indices[i+2]);
-                var bounds=new Bounds(a.p,Vector3.zero);bounds.Encapsulate(b.p);bounds.Encapsulate(c.p);
-                if(!bounds.Intersects(hole)){
+            var reuse=cutReuse;
+            for(int i=0;i<indices.Count;i+=3){
+                if((masks[indices[i]]&masks[indices[i+1]]&masks[indices[i+2]])!=0){
                     for(int j=0;j<3;j++){
                         int id=indices[i+j];
-                        if(reuse[id]==0){Add(j==0?a:j==1?b:c);reuse[id]=points.Count;}
+                        if(reuse[id]==0){
+                            points.Add(positions[id]);ns.Add(id<normals.Count?normals[id]:Vector3.up);
+                            cs.Add(id<colors.Count?colors[id]:(Color32)Color.white);
+                            tex.Add(id<uv.Count?uv[id]:default);
+                            reuse[id]=points.Count;
+                        }
                         faces.Add(reuse[id]-1);
                     }
                     continue;
                 }
-                part.Clear();part.Add(a);part.Add(b);part.Add(c);
+                part.Clear();part.Add(Read(indices[i]));part.Add(Read(indices[i+1]));part.Add(Read(indices[i+2]));
                 for(int side=0;side<6&&part.Count>0;side++){
                     inside.Clear();outside.Clear();
                     int axis=side/2;
@@ -521,15 +566,9 @@ namespace ValleyCamcorder
                 box.enabled=false;
             }
             if(!direct){
-                scenery??=player.world.GetComponentsInChildren<MeshFilter>(true).Where(f=>
-                    f.name is "Granite" or "Wood" or "Wall finish" or "Finished metal" or "Brick" or "Glazing" or "Walnut" or "Ceramic" or "Solid"
-                    &&!f.GetComponentInParent<ValleyFixture>()).ToArray();
                 foreach(var f in scenery){
                     if(!f||!f.TryGetComponent<Renderer>(out var renderer)||!renderer.bounds.Intersects(hole))continue;
-                    var old=f.sharedMesh;var cut=CutMesh(old,f.transform,hole);
-                    if(!cut)continue;
-                    f.sharedMesh=cut;
-                    if(damagedTiles.Remove(old))Destroy(old);
+                    pendingFinishes.Enqueue((f,hole));
                 }
             }
             var dust=Particles(at,"Impact debris",tint,false,.58f,1.2f,.05f,.31f,1,4,1,new Color(.62f,.54f,.43f,.92f));

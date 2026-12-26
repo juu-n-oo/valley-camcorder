@@ -147,6 +147,8 @@ namespace ValleyCamcorder
             view.transform.localPosition=Vector3.up*stance;
             ValleyCharacterDemo.PrepareActors();
             SchoolImpact.Prepare();
+            ValleyMelee.Prepare();
+            ValleyMapInteractions.PrepareLaunch();
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
             Resupply=new ValleyResupply(this,sound,Equipment,world.Map,world.transform);
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();

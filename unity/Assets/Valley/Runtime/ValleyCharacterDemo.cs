@@ -107,6 +107,8 @@ namespace ValleyCamcorder
         Vector3 home,patrolVelocity,impactDirection;
         Rigidbody[] physicalBones;
         float gait,flinch,runBlend;
+        Vector2 runningLoad,runningLoadRate;
+        float previousSpeed;
         readonly float[] soleRise=new float[2];
         void FollowSlope(float dt){
             if(Swimming||patrolBike||!visitor||(visitor.position-body.position).sqrMagnitude>225)return;
@@ -583,6 +585,30 @@ namespace ValleyCamcorder
         }
         ValleyNajin.TurnResponse patrolTurn;
         float locomotionWeight;
+        internal static bool fullRatePlanning;
+        Vector3 plannedVelocity,decisionPoint;
+        float decisionAge;
+        int decisionFrame=-100;
+        Vector3 DecideMovement(float dt,Vector3 at){
+            // Only distant walking decisions are shared across display frames.
+            // Integrate collision, contact, firing, stance and gait every step.
+            bool distant=guide.Staging||(guide.transform.position-at).sqrMagnitude>48*48;
+            bool periodic=!fullRatePlanning&&distant&&!arena&&!patrolBike&&!tow&&!Swimming&&
+                !InExchange&&!intent&&firstStep<0&&!shield&&!coverDoor&&
+                !attackEntry.Active&&tagPhase<=0&&State is MatchState.Search or MatchState.Chase;
+            decisionAge+=dt;
+            int elapsed=Time.frameCount-decisionFrame;
+            if(periodic&&elapsed>0&&elapsed<5&&decisionAge<.22f&&
+                ((Time.frameCount+squadSlot)&3)!=0&&(decisionPoint-at).sqrMagnitude<.81f){
+                if(remainingNodes>0)AdvancePlan();
+                return plannedVelocity;
+            }
+            decisionPoint=at;decisionFrame=Time.frameCount;
+            float interval=Mathf.Min(decisionAge,.25f);
+            decisionAge=0;
+            return plannedVelocity=MatchMove(interval,at);
+        }
+
         internal void AdvancePatrol(float dt)
         {
             if(armor||InTransit){
@@ -641,7 +667,7 @@ namespace ValleyCamcorder
                 }else if(FieldSupply(dt,ref desired)){
                     State=MatchState.Search;
                     cooldown=Mathf.Max(cooldown,.2f);
-                }else if(hurdleTime<=0)desired=MatchMove(dt,at);
+                }else if(hurdleTime<=0)desired=DecideMovement(dt,at);
                 refill=State==MatchState.Refill;
                 showcase=false;
             }
@@ -671,7 +697,10 @@ namespace ValleyCamcorder
                 body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,
                     Quaternion.LookRotation(patrolVelocity),dt*480));
             }
-            else if(speed>.025f)patrolVelocity=Vector3.zero;
+            else if(speed>.025f){
+                patrolVelocity=Vector3.zero;
+                plannedVelocity=Vector3.zero;
+            }
             speed=patrolVelocity.magnitude;
             runBlend=Mathf.MoveTowards(runBlend,Mathf.InverseLerp(1.6f,2.45f,speed),dt*5);
             int previous=(int)gait;
@@ -712,6 +741,16 @@ namespace ValleyCamcorder
                 StrideMs=(end-stamp)*1000;stamp=end;
             }
             // Carry weight through the spine, allowing the head to lag by a few degrees.
+            // Feed acceleration into the spine before the armed grip solve.
+            // Let the neck compensate without changing the planted leg chain.
+            float drive=Mathf.Clamp((speed-previousSpeed)/Mathf.Max(.001f,dt),-6,6);
+            previousSpeed=speed;
+            float load=ease*(1-lowAim);
+            var targetLoad=new Vector2((2.4f+drive*.55f)*load,Mathf.Clamp(turn.x,-5,5)*load*.42f);
+            if(dt>0)runningLoad=Vector2.SmoothDamp(runningLoad,targetLoad,ref runningLoadRate,.14f,55,dt);
+            joints[3].rotation=Quaternion.AngleAxis(runningLoad.x,body.right)*
+                Quaternion.AngleAxis(-runningLoad.y,body.forward)*joints[3].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(-runningLoad.x*.56f,body.right)*joints[5].rotation;
             float swing=Mathf.Cos(beat-.42f);
             joints[1].localRotation*=Quaternion.Euler(0,3.4f*swing*ease,-1.6f*Mathf.Sin(beat)*ease);
             joints[3].localRotation*=Quaternion.Euler((3.3f+1.1f*Mathf.Sin(2*beat))*ease,-5.6f*swing*ease,1.9f*Mathf.Sin(beat-.23f)*ease);
@@ -1008,21 +1047,22 @@ namespace ValleyCamcorder
             if(recipe==null)return;
             if(patrol){
                 double start=Time.realtimeSinceStartupAsDouble;
+                if(MeasurePatrol)MoveMs=StrideMs=PoseMs=0;
                 float step=Time.deltaTime;
                 if(step<=0)return;
                 // Decimate only distant walking searches. Vehicles, transitions,
                 // close combat and attacks always advance on the display clock.
-                if(armed&&guide&&guide.view&&State==MatchState.Search&&!armor&&!patrolBike&&!InTransit&&
+                if(fullRatePlanning&&armed&&guide&&guide.view&&State==MatchState.Search&&!armor&&!patrolBike&&!InTransit&&
                     !InExchange&&hurdleTime<=0&&!afloat&&!attackEntry.Active&&
                     (body.position-guide.view.transform.position).sqrMagnitude>80*80){
                     patrolDebt+=step;
-                    if(patrolDebt<.039f){PatrolMs=0;return;}
+                    if(patrolDebt<.039f+(GetEntityId().GetHashCode()&7)*.002f){PatrolMs=0;return;}
                     step=patrolDebt;
                 }else step+=patrolDebt;
                 patrolDebt=0;
                 AdvancePatrol(Mathf.Min(.064f,step));
                 PatrolMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
-                if(PatrolMs>80)Debug.LogWarning($"PATROL HITCH {name} {PatrolMs:F1}ms {State}");
+                if(PatrolMs>80)Debug.LogWarning($"PATROL HITCH {name} {PatrolMs:F1}ms {State} move={MoveMs:F1} stride={StrideMs:F1} pose={PoseMs:F1} bike={(bool)patrolBike} armor={(bool)armor}");
                 return;
             }
             elapsed=Mathf.Repeat(elapsed+Time.deltaTime,recipe.frames/(float)recipe.rate);

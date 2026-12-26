@@ -214,8 +214,11 @@ namespace ValleyCamcorder
     owner.Facilities.Contact(hit.point,hit.normal,dir,owner.Facilities.ShotSurface(hit,hit.collider.GetComponentInParent<ValleyFixture>()),.94f);
    if(npc&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,npc,-dir);
   }
+  internal static readonly Dictionary<Transform,bool> airRockets=new();
   IEnumerator Fly(Transform shot,Vector3 dir,bool rocket,ValleyCharacterDemo shooter,ValleyPlayer game,bool antiPersonnel=false){
    if(rocket){
+    airRockets[shot]=shooter&&!game.Allied(shooter);
+    Projectile_RocketFlagCase.Trail(shot.gameObject,game);
     float back=float.MaxValue;
     foreach(var mesh in shot.GetComponentsInChildren<MeshFilter>()){
      var b=mesh.sharedMesh.bounds;
@@ -276,6 +279,7 @@ namespace ValleyCamcorder
     else shot.rotation=Quaternion.FromToRotation(shot.forward,dir)*shot.rotation;
     if(remaining<=0)yield return null;
    }
+   if(rocket)airRockets.Remove(shot);
    if(shot)Destroy(shot.gameObject);
   }
   internal static void Blast(Vector3 at,float radius,float damage,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false){

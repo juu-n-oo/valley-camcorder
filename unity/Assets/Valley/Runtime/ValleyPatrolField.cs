@@ -77,10 +77,22 @@ namespace ValleyCamcorder
             float arc=Mathf.Clamp(2.7f+speed*.48f,3,7);
             float desired=Vector3.SignedAngle(forward,target,Vector3.up);
             float best=float.NegativeInfinity,straight=0,chosen=0,clear=0,difficulty=0;
-            // The last candidate tracks a moving target between fixed samples.
+            // Score the direct lane and the target bend first. Once a lane
+            // beats the theoretical score of an untested arc, skip its casts.
+            int tested=0;
             for(int i=0;i<=LaneAngles.Length;i++){
-                float turn=i==LaneAngles.Length?Mathf.Clamp(desired,-100,100):LaneAngles[i];
-                if(i==LaneAngles.Length&&Mathf.Abs(turn)<2)continue;
+                // Preserve full evasive search when no safe path exists.
+                // On a clear route sample the other bends on later updates.
+                if(!fullRatePlanning&&tested>=4&&clear>=horizon-.01f&&straight>arc)break;
+                float turn=i==1?Mathf.Clamp(desired,-100,100):LaneAngles[i==0?0:i-1];
+                if(i==1&&Mathf.Abs(turn)<2)continue;
+                if(!fullRatePlanning&&i>1){
+                    float bound=Mathf.Min(horizon,arc+1)*2.1f+horizon*.56f
+                       -Mathf.Abs(Mathf.DeltaAngle(turn,desired))*.075f
+                       -Mathf.Abs(turn)*(.012f+speed*.002f)-Mathf.Abs(turn-laneAngle)*.012f;
+                    if(bound<=best)continue;
+                }
+                tested++;
                 float length=LaneDistance(at,forward,turn,arc,horizon,out float risk);
                 if(i==0){
                     straight=length;
@@ -138,6 +150,7 @@ namespace ValleyCamcorder
             var at=bike.transform.position;
             if((laneAge-=dt)<=0){
                 laneAge=Mathf.Lerp(.19f,.078f,Mathf.Clamp01(speed/8))*(laneClear<4?.75f:1);
+                if(!fullRatePlanning&&laneClear>5)laneAge+=.065f+.009f*(squadSlot%5);
                 if(CycleGround(at,out var floor))
                     ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(guide.Facilities.RoadGoal(at,at+delta)-at,Vector3.up),speed,fighting);
                 else{laneClear=laneLimit=0;laneHeading=forward;}

@@ -142,6 +142,7 @@ namespace ValleyCamcorder
         static readonly Dictionary<string,Material> scannedFinishes=new();
         static readonly Dictionary<string,MeshFilter[]> scannedParts=new();
         MeshRenderer scannedStock,scannedScope;
+        readonly System.Collections.Generic.List<MeshRenderer> feedInterior=new();
         void FitScan(string label){
             string id=label switch{
                 "Eagle"=>"deagle","G18"=>"glock18","MAC"=>"mac10","W87"=>"m1887",
@@ -167,6 +168,12 @@ namespace ValleyCamcorder
                 if(old.name is "BB" or "Hull" or "Brass" or "Primer" or "Case" or "Cap" or "Cup" or "Loader" or "Yoke" or "Gate" or "Switch" or "Latch" or "Handle" or "Cover" or "Selector")continue;
                 if(old.name=="Trigger"&&!(Glock||M9||Revolver||id=="deagle"))continue;
                 if(old.name=="Orange"&&M30)continue;
+                if(!Long&&!Shotgun&&!Revolver&&old.name is "Mag" or "Ports" or "Spring" or "Follower"){
+                    // The imported scan only contains the exposed base. Reveal the
+                    // existing interior as the magazine leaves the grip.
+                    feedInterior.Add(old);
+                }
+                if(old.name=="Hammer"&&(M9||Revolver||id=="deagle"))continue;
                 old.forceRenderingOff=true;
             }
             foreach(var part in parts){
@@ -176,6 +183,13 @@ namespace ValleyCamcorder
                     "Rotor"=>root.Find("Swing arm/Drum"),"Linkage"=>lever,"PumpGrip"=>pump,
                     "Safety"=>M30?slide:barrelGroup?barrelGroup:root,_=>root};
                 var t=Node(holder?holder:root,"Scan "+part.name,part.sharedMesh,"Slide");
+                if(part.name=="Clip"&&!Long){
+                    // Scan vertices are in receiver space. Cancel the authored
+                    // seating transform once; the full reload remains relative.
+                    var seated=Pdw?Quaternion.identity:Quaternion.Euler(11,0,0);
+                    t.localRotation=Quaternion.Inverse(seated);
+                    t.localPosition=t.localRotation*new Vector3(0,.015f,Pdw?.002f:M9?.021f:.007f);
+                }
                 if(part.name=="Rotor")t.localPosition=new Vector3(0,-.056f,-.045f);
                 var r=t.GetComponent<MeshRenderer>();
                 r.sharedMaterial=part.name=="Safety"?Finish("Orange"):coat;
@@ -356,6 +370,7 @@ namespace ValleyCamcorder
             }
             float travel=Window(t,.15f,.33f,.54f,.7f);
             float pocket=Window(t,.31f,.44f,.47f,.58f);
+            foreach(var piece in feedInterior)piece.forceRenderingOff=travel<.02f;
             var axis=Pdw?Quaternion.identity:Quaternion.Euler(11,0,0);
             mag.localPosition=new Vector3(0,-.015f,Pdw?-.002f:M9?-.021f:-.007f)
                 +axis*Vector3.down*((Pdw?.15f:.116f)*travel)+new Vector3(-.12f,-.21f,-.038f)*pocket;
@@ -594,9 +609,15 @@ namespace ValleyCamcorder
             }
             if(Shotgun)return ShotgunContact(support,side);
             var target=root.TransformPoint(side*(support?.025f:.024f),support?-.017f:-.008f,support?.003f:(Glock?-.032f:-.035f));
+            if(!support&&!Pdw&&!Revolver){
+                // Resolve the palm against the narrow waist below the slide.
+                // The slide width overextends the little finger at the heel.
+                if(M9)target=root.TransformPoint(side*.015f,-.009f,-.042f);
+                else if(Glock)target=root.TransformPoint(side*.026f,-.011f,-.032f);
+            }
             if(Pdw)target=root.TransformPoint(side*(support?.021f:.019f),support?-.012f:-.009f,support?.014f:-.036f);
             if(Uzi&&support)target=root.TransformPoint(side*.022f,.026f,.092f);
-            if(M9)target=root.TransformPoint(side*(support?.022f:.015f),support?-.014f:-.009f,support?-.010f:-.042f);
+            if(M9&&support)target=root.TransformPoint(side*.022f,-.014f,-.010f);
             float t=lastPhase;
             float hold=Ease(t,.01f,.145f)*(1-Ease(t,.73f,.80f));
             float rack=Tactical?0:Ease(t,.73f,.82f)*(1-Ease(t,.89f,1));

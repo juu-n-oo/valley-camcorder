@@ -6,6 +6,18 @@ namespace ValleyCamcorder
     {
         internal static readonly System.Collections.Generic.HashSet<Projectile_RocketFlagCase> Live=new();
         internal bool Hostile {get;private set;}
+        internal static void Trail(GameObject round,ValleyPlayer game){
+            if(!round.TryGetComponent<TrailRenderer>(out var trail))trail=round.AddComponent<TrailRenderer>();
+            trail.Clear();
+            trail.sharedMaterial=game.Facilities.ParticleMaterial;
+            trail.time=.14f;
+            trail.minVertexDistance=.085f;
+            trail.startWidth=.063f;trail.endWidth=.016f;
+            trail.startColor=new Color(1,.82f,.45f,.75f);
+            trail.endColor=new Color(.90f,.87f,.81f,0);
+            trail.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows=false;
+        }
         void OnDestroy()=>Live.Remove(this);
         ValleyPlayer owner;
         internal ValleyCharacterDemo Shooter;
@@ -43,6 +55,7 @@ namespace ValleyCamcorder
         {
             Hostile=Shooter&&!player.Allied(Shooter);
             Live.Add(this);
+            Trail(gameObject,player);
             owner=player;velocity=initial;boost=thrust;remaining=delay;
             radius=blastRadius;damage=healthDamage;knockback=impulse;
             if(!playerRound||!player.FitThirdPersonShot)BeginExhaust();

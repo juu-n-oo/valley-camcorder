@@ -99,7 +99,8 @@ namespace ValleyCamcorder
                 if(opponent&&!opponent.Fallen&&opponent.Health>0&&opponent.Rabbit!=Rabbit)return true;
                 if(!opponent&&playerEnemy)return true;
             }
-            nextScan=Time.time+.28f;
+            // Desynchronise the squad after a common spawn time.
+            nextScan=Time.time+.24f+.006f*(GetEntityId().GetHashCode()&15);
             var prior=opponent;
             opponent=null;
             float Rank(Vector3 point){
@@ -113,7 +114,13 @@ namespace ValleyCamcorder
             float nearest=playerEnemy?Rank(guide.Car?guide.Car.HullTarget:guide.GameCentre)*(guide.Car?armorWeight:1):float.PositiveInfinity;
             foreach(var unit in guide.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0||unit.Rabbit==Rabbit)continue;
-                float d=Rank(unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.704f);
+                var point=unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.704f;
+                // Occlusion only adds cost. Never raycast a candidate whose best
+                // possible weighted distance already loses to a tested target.
+                float lower=(point-at).sqrMagnitude;
+                if(armor&&unit.armor&&lower<90*90)lower*=Mathf.Min(1,armorWeight);
+                if(lower>=nearest)continue;
+                float d=Rank(point);
                 if(armor&&unit.armor&&d<90*90)d*=armorWeight;
                 if(d<nearest){nearest=d;opponent=unit;}
             }
@@ -231,6 +238,8 @@ namespace ValleyCamcorder
             if(Event.current.type!=EventType.Repaint)return;
             foreach(var shot in Projectile_RocketFlagCase.Live)
                 if(shot&&shot.isActiveAndEnabled)Mark(shot.transform.position,shot.Hostile,"RKT");
+            foreach(var pair in ValleyHouseArmor.airRockets)
+                if(pair.Key&&pair.Key.gameObject.activeInHierarchy)Mark(pair.Key.position,pair.Value,"RKT");
             foreach(var item in ValleyThrown.Live)
                 if(item&&item.isActiveAndEnabled)Mark(item.transform.position,item.Hostile,item.Symbol);
             void Mark(Vector3 pos,bool hostile,string symbol){

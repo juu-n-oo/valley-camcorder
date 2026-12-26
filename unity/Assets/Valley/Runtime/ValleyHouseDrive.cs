@@ -123,10 +123,30 @@ namespace ValleyCamcorder
    return false;
   }
   float ramAgain;
+  // Try a tangent on a shallow strike. The original overlap test below
+  // still rejects any surviving trunk, wall, other vehicle or occupant.
+  bool Scrape(ref Vector3 at,Quaternion q,RaycastHit hit,float step,float scale,bool ai){
+   var normal=Vector3.ProjectOnPlane(hit.normal,Vector3.up).normalized;
+   var travel=at-transform.position;
+   if(travel.sqrMagnitude<.000001f||normal.sqrMagnitude<.9f)return false;
+   float closing=-Vector3.Dot(travel.normalized,normal);
+   if(closing<.001f||closing>.53f)return false;
+   var candidate=transform.position+Vector3.ProjectOnPlane(travel,normal)*.89f;
+   candidate+=normal*Mathf.Min(.025f,travel.magnitude*.16f);
+   for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+    var probe=candidate+q*new Vector3(i*.806f,0,j*1.38f)*scale;
+    if(!DriveSurface(probe,out var p)||p.y-probe.y>step||probe.y-p.y>step+.41f)return false;
+    if(ai&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))return false;
+   }
+   at=candidate;Speed*=1-.17f*closing;
+   return true;
+  }
   void Ram(Collider obstacle,Vector3 point,Vector3 dir,float throttle){
    if(Mathf.Abs(throttle)<.05f||Time.time<ramAgain||!ValleyMapInteractions.Breachable(obstacle,owner.world))return;
    ramAgain=Time.time+.22f;
    float force=(tracks?1.6f:Scout?.94f:1.25f)+Mathf.Abs(Speed)*.28f;
+   if(obstacle is MeshCollider trunk&&owner.world.timberTiles.ContainsKey(trunk))
+    force+=Mathf.Min(3.5f,Speed*Speed*(tracks?.13f:.085f));
    if(obstacle is BoxCollider&&obstacle.bounds.size.y>1.7f)point.y=transform.position.y+.86f;
    owner.Facilities.BreachImpact(obstacle,point,dir,force);
   }
@@ -212,9 +232,19 @@ namespace ValleyCamcorder
     if(StairContact(h.collider,at)||h.collider.name=="Loose fragment")continue;
      if(!first.collider||h.distance<first.distance)first=h;
     }
-    if(first.collider&&ValleyMapInteractions.Breachable(first.collider,owner.world)){
-     Ram(first.collider,first.point,dir,throttle);
-     ok=false;
+    if(first.collider&&(!ok||!Scrape(ref at,q,first,step,scale,autoDriver))
+       &&ValleyMapInteractions.Breachable(first.collider,owner.world)){
+     var obstacle=first.collider;
+     Ram(obstacle,first.point,dir,throttle);
+     // Fracture may disable a wall or remove just one tree from a shared
+     // collider. Do not stop the hull if the lane has actually cleared.
+     if(obstacle&&obstacle.enabled&&obstacle.gameObject.activeInHierarchy){
+      int check=Physics.BoxCastNonAlloc(center,new Vector3(.925f,(2.18f-clearance)*.5f,.06f)*scale,
+       dir,samples,q,.55f*scale+Mathf.Abs(Speed)*dt,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+      if(check==samples.Length)ok=false;
+      for(int i=0;i<check;i++)if(samples[i].collider==obstacle&&samples[i].distance>0&&Mathf.Abs(samples[i].normal.y)<=.66f)ok=false;
+     }
+     if(ok)Speed*=tracks?.89f:.76f;
     }
    }
    {
