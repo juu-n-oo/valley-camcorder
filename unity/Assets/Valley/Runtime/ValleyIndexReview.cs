@@ -2044,6 +2044,12 @@ namespace ValleyCamcorder
                 float startTime=Time.time;
                 string last="";
                 int duration=renderBattle?450:3600;
+                int lengthArg=System.Array.IndexOf(args,"--battle-frames");
+                if(lengthArg>=0&&lengthArg+1<args.Length&&int.TryParse(args[lengthArg+1],out int requested))
+                    duration=Mathf.Clamp(requested,450,108000);
+                if(duration>times.Capacity)times.Capacity=duration;
+                double rolling=0,slowest=0;
+                int lateFrames=0;
                 for(int tick=0;tick<=duration;tick++){
                     double now=Time.realtimeSinceStartupAsDouble;
                     double ai=0;
@@ -2057,7 +2063,15 @@ namespace ValleyCamcorder
                         moveTotal+=unit.MoveMs;strideTotal+=unit.StrideMs;poseTotal+=unit.PoseMs;
                     }
                     aiTotal+=ai;peakAI=System.Math.Max(peakAI,ai);
-                    if(tick>60)times.Add((now-previous)*1000);
+                    if(tick>60){
+                        double elapsed=(now-previous)*1000;
+                        times.Add(elapsed);rolling+=elapsed;slowest=System.Math.Max(slowest,elapsed);
+                        if(elapsed>50)lateFrames++;
+                        if(times.Count%600==0){
+                            Debug.Log($"WINDOW frame={tick} t={Time.time-startTime:F1} mean={rolling/600:F2} max={slowest:F2} over50={lateFrames} gc={System.GC.CollectionCount(0)}");
+                            rolling=slowest=lateFrames=0;
+                        }
+                    }
                     previous=now;
                     string owners="";
                     foreach(var flag in FieldTrace.flags){
@@ -3920,6 +3934,7 @@ namespace ValleyCamcorder
             }
             Application.targetFrameRate=-1;QualitySettings.vSyncCount=0;Time.captureDeltaTime=.0125f;
             int seatIndex=-1;
+            bool sweep=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--seat-sweep")>=0;
             for(int model=0;model<14;model++){
                 if(seats&&model<10)continue;
                 if(quick&&model!=0&&model!=10)continue;
@@ -3940,7 +3955,7 @@ namespace ValleyCamcorder
                     // Distribute it over the available hulls for that seat.
                     int variants=fullFleet?1:slot==0?14:4;
                     int variant=fullFleet?0:slot==0?model:model-10;
-                    for(int batch=0;batch<(crossSeats?(64+variants-1)/variants:1);batch++)
+                    for(int batch=0;batch<(crossSeats&&!sweep?(64+variants-1)/variants:1);batch++)
                     for(int outfit=0;outfit<(terrainGrid?3:9);outfit++){
                         if(seats&&outfit%3!=2)continue;
                         if((quick||cabinPass)&&outfit%3!=2)continue;
@@ -3949,7 +3964,7 @@ namespace ValleyCamcorder
                             if(seats&&slope!=0)continue;
                             int mask=((seatIndex*3+slope)*37+outfit*11)%64;
                             if(crossSeats){
-                                int code=batch*variants+variant;
+                                int code=sweep?(seatIndex*9+slope*3+outfit)%64:batch*variants+variant;
                                 if(code>=64)continue;
                                 mask=(code*37+outfit*11+slope*7+slot*5)%64;
                             }
@@ -3997,7 +4012,7 @@ namespace ValleyCamcorder
                                         RenderTexture.ReleaseTemporary(target);
                                         foreach(var r in muted)r.enabled=true;
                                     }
-                                    if(n==(pass==0?(crossSeats?6:5):4)){
+                                    if(n==(crossSeats?(pass==0?4:8):(pass==0?5:4))){
                                         var label=key+(pass==0?"-In":"-Out");
                                         if(crossSeats){
                                             var shot=ScreenCapture.CaptureScreenshotAsTexture();

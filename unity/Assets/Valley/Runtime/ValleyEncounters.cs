@@ -1811,6 +1811,14 @@ namespace ValleyCamcorder
             float d=Mathf.Clamp(line.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
             float along=(a*a-b*b+d*d)/(2*d);
             var axis=line.sqrMagnitude<1e-10f?-body.up:line.normalized;
+            // Push a tucked elbow out of the rib cage before solving the
+            // two bones. Keep wrist targets fixed during grip and reload.
+            if(i is 6 or 12){
+                var outward=body.right*(i==6?-1:1);
+                float inward=Mathf.Clamp01(-Vector3.Dot(axis,outward)*1.8f);
+                float low=Mathf.Clamp01(-Vector3.Dot(axis,body.up));
+                pole+=outward*(inward*.42f+low*.16f);
+            }
             var bend=matchPlanes[(i-6)/3].Resolve(axis,pole,Time.deltaTime);
             var middle=axis*along+bend*Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
             upper.rotation=Quaternion.FromToRotation(lower.position-upper.position,middle)*upper.rotation;

@@ -145,6 +145,20 @@ namespace ValleyCamcorder
         }
 
         internal bool DeepCycle(Vector3 position)=>guide&&guide.world.Map.RiverAbove(position+Vector3.up*.65f);
+        Vector3 routeOrigin,routeEnd,routeBend;
+        bool stormRoute;
+        float routeDue;
+        Vector3 RouteBend(Vector3 at,Vector3 target){
+            // Cache only the distant bridge decision. Near obstacles and
+            // traffic remain live. Avoid a stale endpoint for direct routes.
+            if(Time.time>=routeDue||stormRoute!=ValleyWeather.Storm||
+                (routeOrigin-at).sqrMagnitude>6.25f||(routeEnd-target).sqrMagnitude>9){
+                routeOrigin=at;routeEnd=target;stormRoute=ValleyWeather.Storm;
+                routeBend=guide.Facilities.RoadGoal(at,target);
+                routeDue=Time.time+(stormRoute?.2f:.45f);
+            }
+            return routeBend==routeEnd?target:routeBend;
+        }
         void RideLane(float dt,ValleyBicycle bike,Vector3 forward,Vector3 delta,bool fighting){
             float speed=Mathf.Max(0,bike.Speed);
             var at=bike.transform.position;
@@ -152,7 +166,7 @@ namespace ValleyCamcorder
                 laneAge=Mathf.Lerp(.19f,.078f,Mathf.Clamp01(speed/8))*(laneClear<4?.75f:1);
                 if(!fullRatePlanning&&laneClear>5)laneAge+=.065f+.009f*(squadSlot%5);
                 if(CycleGround(at,out var floor))
-                    ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(guide.Facilities.RoadGoal(at,at+delta)-at,Vector3.up),speed,fighting);
+                    ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(RouteBend(at,at+delta)-at,Vector3.up),speed,fighting);
                 else{laneClear=laneLimit=0;laneHeading=forward;}
             }else laneClear-=speed*dt;
             float turn=Vector3.SignedAngle(forward,laneHeading,Vector3.up);

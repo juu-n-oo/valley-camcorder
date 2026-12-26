@@ -323,8 +323,14 @@ namespace ValleyCamcorder
     float desired=Vector3.SignedAngle(forward,Vector3.ProjectOnPlane(target,Vector3.up),Vector3.up);
     float best=float.NegativeInfinity;
     float horizon=Mathf.Clamp(6+Speed*1.3f,7,25);
-    for(int i=-4;i<=5;i++){
-     float angle=i==5?Mathf.Clamp(desired,-88,88):i*22;
+    // Probe the intended route first. Unobstructed level ground gives
+    // an upper score bound before any terrain samples or broadphase casts.
+    float direct=Mathf.Clamp(desired,-88,88);
+    for(int i=-5;i<=4;i++){
+     float angle=i==-5?direct:i*22;
+     if(i!=-5&&Mathf.Abs(angle-direct)<.01f)continue;
+     float limit=Mathf.Floor(horizon);
+     if(Mathf.Min(limit,6)*2+limit*.5f-Mathf.Abs(Mathf.DeltaAngle(angle,desired))*.087f<=best)continue;
      var probe=p;
      float run=0,penalty=0;
      for(float d=1;d<=horizon;d++){

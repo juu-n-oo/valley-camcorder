@@ -695,12 +695,20 @@ namespace ValleyCamcorder
 
             static float Closest(Digit a,Digit b,out int ia,out int ib){
                 ia=ib=4;
-                float distance=(a.Pad-b.Pad).sqrMagnitude;
+                // The solver changes bones between trials, never within a pair test.
+                // Read each transform once and keep all 25 distances in the same order.
+                var endA=a.Pad;
+                var endB=b.Pad;
+                float distance=(endA-endB).sqrMagnitude;
                 if(distance>.055f*.055f)return distance;
+                var a1=a.bones[1].position;var a2=a.bones[2].position;
+                var b1=b.bones[1].position;var b2=b.bones[2].position;
+                System.ReadOnlySpan<Vector3> rowA=stackalloc Vector3[5]{a1,(a1+a2)*.5f,a2,(a2+endA)*.5f,endA};
+                System.ReadOnlySpan<Vector3> rowB=stackalloc Vector3[5]{b1,(b1+b2)*.5f,b2,(b2+endB)*.5f,endB};
                 for(int k=0;k<=4;k++){
-                    var p=SampleDigit(a,k);
+                    var p=rowA[k];
                     for(int j=0;j<=4;j++){
-                        var d=(p-SampleDigit(b,j)).sqrMagnitude;
+                        var d=(p-rowB[j]).sqrMagnitude;
                         if(d<distance){distance=d;ia=k;ib=j;}
                     }
                 }

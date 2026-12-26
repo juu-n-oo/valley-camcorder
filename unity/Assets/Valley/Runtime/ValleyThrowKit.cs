@@ -111,7 +111,10 @@ namespace ValleyCamcorder
         bool casting,release,pending;
         float clock,recover,button,tilt,speed,nextSound;
         Vector3 last;
+        static AudioClip wandChimes;
+        internal static AudioClip Chimes=>wandChimes?wandChimes:(wandChimes=Resources.Load<AudioClip>("Wand/ThreeChimes"));
         internal ValleyThrowKit(ValleyPlayer player,Transform root,int id,ValleyCharacterDemo npc=null){
+            if(id==30)_=Chimes;
             game=player;rig=root;actor=npc;bank=id==31;pig=id==32;
             bool bread=bank;
             item=pig?Model(root,"Pig",.202f):Model(root,bread?"Bread":"Wand",bread?.132f:.287f);
@@ -264,7 +267,7 @@ namespace ValleyCamcorder
             Follow(prop);
             if(!bank){
                 cue=gameObject.AddComponent<AudioSource>();cue.spatialBlend=1;cue.minDistance=4;cue.maxDistance=47;
-                cue.clip=Resources.Load<AudioClip>("Wand/ThreeChimes");
+                cue.clip=ValleyThrowKit.Chimes;
                 fuse=cue.clip.length;cue.Play();
             }
         }

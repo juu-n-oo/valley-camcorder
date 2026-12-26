@@ -484,14 +484,16 @@ namespace ValleyCamcorder
             void Emit(List<CutVertex> poly){
                 if(poly.Count<3)return;
                 int start=points.Count;
-                foreach(var v in poly)Add(v);
-                for(int j=2;j<poly.Count;j++){faces.Add(start);faces.Add(start+j-1);faces.Add(start+j);}
+                for(int j=2;j<poly.Count;j++){
+                    if(Vector3.Cross(poly[j-1].p-poly[0].p,poly[j].p-poly[0].p).sqrMagnitude<=1e-12f)continue;
+                    if(start==points.Count)foreach(var v in poly)Add(v);
+                    faces.Add(start);faces.Add(start+j-1);faces.Add(start+j);
+                }
             }
             var part=new List<CutVertex>(12);var inside=new List<CutVertex>(12);var outside=new List<CutVertex>(12);
             bool changed=false;
             var reuse=cutReuse;
-            for(int i=0;i<indices.Count;i+=3){
-                if((masks[indices[i]]&masks[indices[i+1]]&masks[indices[i+2]])!=0){
+            void Keep(int i){
                     for(int j=0;j<3;j++){
                         int id=indices[i+j];
                         if(reuse[id]==0){
@@ -502,8 +504,12 @@ namespace ValleyCamcorder
                         }
                         faces.Add(reuse[id]-1);
                     }
-                    continue;
+            }
+            for(int i=0;i<indices.Count;i+=3){
+                if((masks[indices[i]]&masks[indices[i+1]]&masks[indices[i+2]])!=0){
+                    Keep(i);continue;
                 }
+                int first=points.Count,face=faces.Count;
                 part.Clear();part.Add(Read(indices[i]));part.Add(Read(indices[i+1]));part.Add(Read(indices[i+2]));
                 for(int side=0;side<6&&part.Count>0;side++){
                     inside.Clear();outside.Clear();
@@ -520,7 +526,20 @@ namespace ValleyCamcorder
                     }
                     Emit(outside);(part,inside)=(inside,part);
                 }
-                changed|=part.Count>=3;
+                // AABB overlap is not proof that any part of the face was cut.
+                // Roll back trial splits when the clipped polygon only touches
+                // the hole. Otherwise repeated ramming grows the mesh forever.
+                bool removed=false;
+                for(int j=2;j<part.Count;j++)
+                    if(Vector3.Cross(part[j-1].p-part[0].p,part[j].p-part[0].p).sqrMagnitude>1e-12f){
+                        removed=true;break;
+                    }
+                if(removed){changed=true;continue;}
+                int added=points.Count-first;
+                points.RemoveRange(first,added);ns.RemoveRange(first,added);
+                tex.RemoveRange(first,added);cs.RemoveRange(first,added);
+                faces.RemoveRange(face,faces.Count-face);
+                Keep(i);
             }
             if(!changed)return null;
             var result=new Mesh{name="Breached tile",indexFormat=IndexFormat.UInt32};

@@ -317,6 +317,9 @@ namespace ValleyCamcorder
      var axis=(Point(bind[upper+1].at)-baseAt).normalized;
      var delta=source.vertices;
      var fitted=mesh.vertices;
+     var bend=Point(bind[upper+1].at);
+     int twist=upper==3?23:24;
+     var downArm=(axis+(Point(bind[twist].at)-bend).normalized).normalized;
      for(int v=0;v<delta.Length;v++){
       var skin=Vector3.Lerp(fitted[v],delta[v],Mathf.InverseLerp(1.073f,1.093f,delta[v].y));
       float along=Vector3.Dot(skin-baseAt,axis);
@@ -329,6 +332,13 @@ namespace ValleyCamcorder
       if(id==2||id==3){
        float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.009f,.042f,along));
        skin=Vector3.Lerp(baseAt+Vector3.ClampMagnitude(skin-baseAt,.022f),skin,blend);
+      }
+      // Both mesh halves must use the same bend plane at the elbow seam.
+      float axial=Vector3.Dot(fitted[v]-bend,downArm);
+      if(Mathf.Abs(axial)<.052f){
+       float middle=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.004f,.052f,Mathf.Abs(axial)));
+       weights[v]=new BoneWeight{boneIndex0=upper==3?27:28,boneIndex1=axial<0?upper:upper+1,
+         weight0=middle,weight1=1-middle};
       }
       delta[v]=skin-fitted[v];
      }
@@ -349,6 +359,14 @@ namespace ValleyCamcorder
       float blend=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.036f,.084f,along));
       if(radial.sqrMagnitude>.000001f&&along>0)
        normalDelta[v]=Vector3.Slerp(normalDelta[v],radial.normalized,.82f*blend);
+      var atJoint=fitted[v]-bend;
+      float alongJoint=Vector3.Dot(atJoint,downArm);
+      var outward=atJoint-downArm*alongJoint;
+      if(outward.sqrMagnitude>.00015f&&Mathf.Abs(alongJoint)<.047f){
+       float soften=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.006f,.047f,Mathf.Abs(alongJoint)));
+       restNormals[v]=Vector3.Slerp(restNormals[v],outward.normalized,soften);
+       normalDelta[v]=Vector3.Slerp(normalDelta[v],outward.normalized,soften);
+      }
       normalDelta[v]-=restNormals[v];
      }
      mesh.vertices=fitted;
@@ -1499,6 +1517,13 @@ namespace ValleyCamcorder
     if(player.Car&&!player.ScoutArmed)
      pole=Vector3.Lerp(new Vector3(side*.12f,-1,.22f),new Vector3(side*.15f,-.95f,-.48f),Mathf.SmoothStep(0,1,Mathf.InverseLerp(.61f,.86f,player.Car.RideStage(scoutSeat))));
     pole=Vector3.Lerp(pole,new Vector3(side*.77f,-.39f,-.26f),plant);
+    if(full&&contact&&!bike&&!player.Car&&!casePose&&!player.CloseWeapon){
+     // Rotate the bend plane away from the ribs on cross-body reaches.
+     // Leave the wrist target and both segment lengths unchanged.
+     var acrossBody=Quaternion.Inverse(torso)*(wrist-shoulder);
+     float tuck=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.216f,-side*acrossBody.x));
+     pole+=torso*Vector3.right*(side*.32f*tuck);
+    }
     var elbow=Knee(left?2:3,dt,shoulder,wrist,pole,s.upperArm,s.forearm);
     if(!full&&plant>0){
      // Keep the planted wrist fixed and lead the forearm out of the lower

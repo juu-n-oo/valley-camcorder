@@ -57,6 +57,18 @@ namespace ValleyCamcorder
         readonly bool npc;
         internal ValleyExposure mechanism;
         float DragAt(float phase)=>npc?(mechanism?mechanism.Stroke(phase):1):owner.StrokeSpeed(phase);
+        static readonly Dictionary<string,AudioClip> sharedEffects=new();
+        static readonly Dictionary<string,MeshFilter[]> weaponParts=new();
+        static MeshFilter[] PartsFor(string path){
+            if(!weaponParts.TryGetValue(path,out var parts)||parts.Length==0||!parts[0])
+                weaponParts[path]=parts=Resources.Load<GameObject>(path).GetComponentsInChildren<MeshFilter>();
+            return parts;
+        }
+        static AudioClip EffectFor(string path){
+            if(!sharedEffects.TryGetValue(path,out var clip)||(!ReferenceEquals(clip,null)&&!clip))
+                sharedEffects[path]=clip=Resources.Load<AudioClip>(path);
+            return clip;
+        }
         readonly Dictionary<string,AudioClip> clips=new();
         static readonly Dictionary<string,Material> paints=new();
         static Mesh pellet;
@@ -196,6 +208,16 @@ namespace ValleyCamcorder
                 if(part.name=="Glass")scannedScope=r;
                 if(part.name=="Rear")scannedStock=r;
             }
+            if(id=="deagle"){
+                var detail=Resources.Load<GameObject>("ScanArms/EagleDetail");
+                if(detail)foreach(var glyph in detail.GetComponentsInChildren<MeshFilter>()){
+                    var text=glyph.name=="Legend";
+                    var engraving=Node(slide,glyph.name,glyph.sharedMesh,text?"Dark stamp":"Slide");
+                    var surface=engraving.GetComponent<MeshRenderer>();
+                    if(!text)surface.sharedMaterial=coat;
+                    surface.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
             if(!npc)Debug.Log($"SCAN {id} parts={parts.Length}");
         }
         void ScanVisibility(){
@@ -219,7 +241,7 @@ namespace ValleyCamcorder
             slide=Node(root,"Action");mag=Node(root,"Magazine");
             if(Uzi)chargingHandle=Node(root,"Top handle");
             if(M9||Glock||field==27)barrelGroup=Node(root,"Barrel group");
-            foreach(var mesh in Resources.Load<GameObject>(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset).GetComponentsInChildren<MeshFilter>()){
+            foreach(var mesh in PartsFor(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset)){
                 string key=mesh.name;
                 bool movingBarrel=field==27&&key.StartsWith("Recoil",System.StringComparison.Ordinal);
                 if(movingBarrel)key=key.Substring(6);
@@ -287,10 +309,10 @@ namespace ValleyCamcorder
             sound.playOnAwake=false;sound.spatialBlend=patrol?1:0;sound.minDistance=5;sound.maxDistance=100;
             sound.dopplerLevel=0;
             foreach(var k in new[]{"Vent","Draw","Seat","Rack","Fabric","Latch"})
-                if(!clips.TryGetValue(k,out var c)||!c)clips[k]=Resources.Load<AudioClip>(asset+"/"+k);
+                clips[k]=EffectFor(asset+"/"+k);
             if(Revolver){
-                clips["Spill"]=Resources.Load<AudioClip>("Revolver/Spill");
-                clips["Index"]=Resources.Load<AudioClip>("Revolver/Index");
+                clips["Spill"]=EffectFor("Revolver/Spill");
+                clips["Index"]=EffectFor("Revolver/Index");
             }
             gas=player.Facilities.AtmosphereParticles(Vector3.zero,"GBB chamber vapour",
                 ValleyMapInteractions.ParticleLook.Mist,true,.07f,.23f,.032f,.115f,.37f,1.2f,-.02f,new Color(.93f,.96f,1,.59f));
@@ -389,7 +411,11 @@ namespace ValleyCamcorder
                 lastPhase=t;kick=Mathf.Max(0,kick-dt);
                 return;
             }
-            float back=Ease(kickTime,0,.15f)*(1-Ease(kickTime,.15f,.54f));
+            // Normalized action curves leave time for return to battery
+            // at low refresh rates, without changing the firing cadence.
+            float openAt=Uzi?.22f:Mac?.19f:Glock?.16f:M9?.15f:.14f;
+            float seatedAt=Uzi?.78f:Mac?.74f:Glock?.69f:M9?.61f:.54f;
+            float back=Ease(kickTime,0,openAt)*(1-Ease(kickTime,openAt+.035f,seatedAt));
             if(count==0&&t<.86f)back=1;
             if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
             slide.localPosition=Vector3.back*((Pdw?.056f:M9?.039f:Glock?.036f:.042f)*back);
@@ -415,13 +441,13 @@ namespace ValleyCamcorder
             trigger.localPosition=hingePoint-trigger.localRotation*hingePoint;
             if(M9){
                 var hinge=new Vector3(0,.044f,-.052f);
-                hammer.localRotation=Quaternion.Euler(-35*back,0,0);
+                hammer.localRotation=Quaternion.Euler(-35*Ease(back,0,.48f),0,0);
                 hammer.localPosition=hinge-hammer.localRotation*hinge;
             }else if(hammer){
                 // The rear spur sweeps about the pin at the base of the mesh.
                 // Keep the same local attachment through recoil and slide return.
                 var hinge=new Vector3(0,.048f,-.058f);
-                hammer.localRotation=Quaternion.Euler(-28*back,0,0);
+                hammer.localRotation=Quaternion.Euler(-28*Ease(back,0,.54f),0,0);
                 hammer.localPosition=hinge-hammer.localRotation*hinge;
             }
             if(t>0){

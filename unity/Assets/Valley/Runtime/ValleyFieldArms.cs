@@ -117,7 +117,16 @@ namespace ValleyCamcorder
         }
         void FieldMotion(float dt,int count,float t){
             float cycle=1-kick/CycleTime;
-            float pull=Manual?Window(cycle,.35f,.5f,.54f,.71f):Window(cycle,0,.24f,.31f,.86f);
+            // Synchronize the visible breech with each animation family.
+            // The lock/unlock interval is nested inside the lifted handle.
+            float pull=field switch{
+                19=>Window(cycle,.35f,.48f,.57f,.7f),
+                26=>Window(cycle,.36f,.51f,.55f,.69f),
+                29=>Window(cycle,.35f,.5f,.54f,.7f),
+                21=>Window(cycle,0,.20f,.26f,.77f),
+                23 or 24=>Window(cycle,0,.27f,.33f,.89f),
+                27=>Window(cycle,.08f,.29f,.35f,.84f),
+                _=>Window(cycle,0,.24f,.31f,.86f)};
             float lift=Manual?Window(cycle,.24f,.35f,.7f,.82f):0;
             bool slap=field==21&&t>0;
             float rack=slap?Window(t,.08f,.14f,.86f,.885f):Window(t,.79f,.86f,.88f,.94f);

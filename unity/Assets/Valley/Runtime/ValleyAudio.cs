@@ -131,6 +131,7 @@ namespace ValleyCamcorder
             softImpact=Resources.Load<AudioClip>("FootStrike/Impact1");
             hardImpact=Resources.Load<AudioClip>("FootStrike/Impact2");
             phoneKey=Resources.Load<AudioClip>("MotherSmsKey");
+            treeRecording=Resources.Load<AudioClip>("HouseArmor/TreeFall");
             foreach(var folder in new[]{"ActionAudio","DriveAudio","JumpAudio","Street","TimerAudio"})
             foreach(var sample in Resources.LoadAll<AudioClip>(folder)){
                 var key=sample.name.Split('-')[0];

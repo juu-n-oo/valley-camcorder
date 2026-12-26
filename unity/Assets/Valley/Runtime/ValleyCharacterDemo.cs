@@ -765,7 +765,11 @@ namespace ValleyCamcorder
             // Counterrotate up the chain, leaving authored foot positions and weapon grips alone.
             if(armed)turn*=.38f;
             joints[3].rotation=Quaternion.AngleAxis(-turn.x,body.up)*joints[3].rotation;
-            joints[5].rotation=Quaternion.AngleAxis(1.6f*turn.x,body.up)*joints[5].rotation;
+            // Spread counterrotation across the neck and head rather than
+            // twisting at the skull while the neck stays rigid.
+            float neckShare=joints[4]&&joints[5].parent==joints[4]?.58f:0;
+            if(neckShare>0)joints[4].rotation=Quaternion.AngleAxis(neckShare*turn.x,body.up)*joints[4].rotation;
+            joints[5].rotation=Quaternion.AngleAxis((1.6f-neckShare)*turn.x,body.up)*joints[5].rotation;
             float balance=Mathf.Lerp(breath.x,sway.y,move);
             joints[1].localRotation*=Quaternion.Euler(0,2*balance,-balance);
             joints[3].localRotation*=Quaternion.Euler(breath.z*.9f,-3*balance,balance);

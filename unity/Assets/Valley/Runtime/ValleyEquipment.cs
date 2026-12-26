@@ -69,6 +69,9 @@ namespace ValleyCamcorder
             mac??=new ValleyEagle(owner,rig,mac:true);
             m9??=new ValleyEagle(owner,rig,m9:true);
             revolver??=new ValleyEagle(owner,rig,revolver:true);
+            // Warm the same instances used by the inventory before patrols draw them.
+            if(eagle==null)
+                for(int i=ValleyEagle.FirstField;i<=ValleyEagle.LastField;i++)fieldKit[i]??=new ValleyEagle(owner,rig,model:i);
             eagle??=desert;
         }
         internal bool FlagSelected=>flagSelected;
