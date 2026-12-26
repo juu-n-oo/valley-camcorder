@@ -13,7 +13,7 @@ namespace ValleyCamcorder
             internal void Spend(int price){balance-=price;spent+=price;}
         }
         internal readonly Wallet account=new(){balance=0};
-        readonly Wallet[] soldiers=new Wallet[32];
+        readonly Wallet[] soldiers=new Wallet[PatrolCapacity];
         internal int CombatScore=>account.balance;
         internal void BeginAccounts(){
             System.Array.Clear(soldiers,0,soldiers.Length);

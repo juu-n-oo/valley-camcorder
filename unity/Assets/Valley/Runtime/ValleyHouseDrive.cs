@@ -334,7 +334,7 @@ namespace ValleyCamcorder
     failedTurns++;roadDelay=0;scanAt=0;reverseUntil=Time.time+1.74f;
     steerAvoid=(angle>=0?1:-1)*(failedTurns%2==0?-1:1);
    }
-   return failedTurns>=4;
+   return failedTurns>=7;
   }
   internal void Patrol(float dt,ValleyCharacterDemo driver){
    if(!owner||driver.Health<=0||driver.Fallen){Release();return;}
@@ -372,8 +372,8 @@ namespace ValleyCamcorder
    float turn=Vector3.SignedAngle(transform.forward,flat,Vector3.up);
    bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||order==Order.Assault&&Hull<76&&!sight;
    if(RoadBlocked(dt,repairNow||flat.magnitude<4||sight&&Mathf.Abs(turn)<25,turn)
-      &&order==Order.Assault&&ExitClear())order=Order.Escape;
-   if(stuck>.32f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.26f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
+      &&order==Order.Assault&&Hull<=45&&ExitClear())order=Order.Escape;
+   if(stuck>.32f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.26f;steerAvoid=Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):failedTurns%2==0?1:-1;scanAt=0;stuck=0;}
    bool reverse=Time.time<reverseUntil;
    bool backing=retreat&&!reverse&&Mathf.Abs(turn)>98;
    if(backing)turn=Mathf.Sign(turn)*(180-Mathf.Abs(turn));

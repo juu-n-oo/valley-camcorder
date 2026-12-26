@@ -4,6 +4,9 @@ namespace ValleyCamcorder
 {
     public sealed class Projectile_RocketFlagCase : MonoBehaviour
     {
+        internal static readonly System.Collections.Generic.HashSet<Projectile_RocketFlagCase> Live=new();
+        internal bool Hostile {get;private set;}
+        void OnDestroy()=>Live.Remove(this);
         ValleyPlayer owner;
         internal ValleyCharacterDemo Shooter;
         internal bool playerRound;
@@ -38,6 +41,8 @@ namespace ValleyCamcorder
         internal void Launch(ValleyPlayer player,Vector3 initial,float thrust,float delay,
             float blastRadius,float healthDamage,float impulse)
         {
+            Hostile=Shooter&&!player.Allied(Shooter);
+            Live.Add(this);
             owner=player;velocity=initial;boost=thrust;remaining=delay;
             radius=blastRadius;damage=healthDamage;knockback=impulse;
             if(!playerRound||!player.FitThirdPersonShot)BeginExhaust();

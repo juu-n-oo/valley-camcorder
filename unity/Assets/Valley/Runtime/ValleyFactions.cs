@@ -85,6 +85,7 @@ namespace ValleyCamcorder
             PrepareActors();
             return Array.Find(costumes,m=>int.Parse(m.name.Split('-')[1])==(rabbit?18:5));
         }
+        internal Vector3 OverheadAnchor=>joints[5].position+Vector3.up*(.34f*ActorScale+.065f);
         internal bool Opposition=>!guide||!guide.Teams||Rabbit!=guide.StrategicView.HomeRabbit;
         internal ValleyCharacterDemo opponent;
         internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.HullTarget:opponent.Position+Vector3.up*.704f:guide.Car?guide.Car.HullTarget:guide.GameCentre;
@@ -226,6 +227,24 @@ namespace ValleyCamcorder
             Print(bar,digits,14*scale,Color.white,$"LIVE   BEAR {bears}   RABBIT {rabbits}");
         }
 
+        void OrdnanceMarkers(float scale){
+            if(Event.current.type!=EventType.Repaint)return;
+            foreach(var shot in Projectile_RocketFlagCase.Live)
+                if(shot&&shot.isActiveAndEnabled)Mark(shot.transform.position,shot.Hostile,"RKT");
+            foreach(var item in ValleyThrown.Live)
+                if(item&&item.isActiveAndEnabled)Mark(item.transform.position,item.Hostile,item.Symbol);
+            void Mark(Vector3 pos,bool hostile,string symbol){
+                var pt=player.view.WorldToScreenPoint(pos);
+                if(pt.z<.35f||pt.z>135||pt.x<0||pt.x>Screen.width||pt.y<0||pt.y>Screen.height)return;
+                var tint=hostile?new Color(1,.32f,.16f):Color.cyan;
+                float w=58*scale,h=22*scale;
+                var rect=new Rect(Mathf.Clamp(pt.x-w*.5f,0,Screen.width-w),
+                    Mathf.Clamp(Screen.height-pt.y-h-8*scale,0,Screen.height-h),w,h);
+                Panel(rect,new Color(.025f,.025f,.05f,.88f),tint);
+                Print(rect,digits,14*scale,tint,(hostile?"! ":"+ ")+symbol);
+            }
+        }
+
         void AlliedMarkers(float scale){
             if(Solo)return;
             foreach(var unit in player.rivals){
@@ -233,7 +252,7 @@ namespace ValleyCamcorder
                 var car=unit.armor;
                 if(car&&(player.Car==car||car.Scout&&!car.places[0].Taken))continue;
                 if(car&&car.Scout&&car.places[0].actor!=unit)continue;
-                var world=car?car.transform.position+Vector3.up*(car.Scout?2.55f:3.38f):unit.Position+Vector3.up*2.42f;
+                var world=car?car.transform.position+Vector3.up*(car.Scout?2.55f:3.38f):unit.OverheadAnchor;
                 var at=player.view.WorldToScreenPoint(world);
                 if(at.z<.5f||at.z>230)continue;
                 bool pickup=car&&car.WaitingForPlayer;
@@ -246,15 +265,15 @@ namespace ValleyCamcorder
             }
         }
 
-        int deployedWings;
+        long deployedWings;
         readonly Vector3[] forwardPads=new Vector3[8],forwardAxes=new Vector3[8];
         // Opening armour pairs still consume stock at their own HQ.
         internal bool ForwardArmor(int slot,out Vector3 point,out Vector3 heading){
             point=heading=default;
-            if(slot<2||slot>=8||(deployedWings&(1<<slot))!=0)return false;
-            deployedWings|=1<<slot;
+            if(slot<2||slot>=8||(deployedWings&(1L<<slot))!=0)return false;
+            deployedWings|=1L<<slot;
             int first=slot&~1;
-            if((deployedWings&(1<<(slot^1)))==0){
+            if((deployedWings&(1L<<(slot^1)))==0){
                 forwardAxes[first]=forwardAxes[first+1]=default;
                 var flag=Array.Find(sites,x=>x.available&&x.label==(first==2?"B":first==4?"D":"C"));
                 if(flag==null)return false;
@@ -331,9 +350,9 @@ namespace ValleyCamcorder
         readonly float[] nextRelief=new float[2];
         internal bool AdvanceParty(int slot,out Vector3 point,out string label){
             point=default;label=null;
-            if(slot<10||slot>=18&&slot<24||(deployedWings&(1<<slot))!=0)return false;
-            deployedWings|=1<<slot;
-            var flag=Array.Find(sites,s=>s.label==(slot>=28?"E":slot>=24?"A":slot<14?"B":"C")&&s.available);
+            if(slot<10||slot>=18&&slot<24||(deployedWings&(1L<<slot))!=0)return false;
+            deployedWings|=1L<<slot;
+            var flag=Array.Find(sites,s=>s.label==(slot>=32?"D":slot>=28?"E":slot>=24?"A":slot<14?"B":"C")&&s.available);
             if(flag==null)return false;
             var axis=Vector3.ProjectOnPlane(MarkerFor(Home)-MarkerFor(EnemyHome),Vector3.up).normalized;
             for(int i=0;i<12;i++){

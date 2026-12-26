@@ -152,6 +152,7 @@ namespace ValleyCamcorder
 
         void ShotgunPose(float gait,float dt,bool fire)
         {
+            ScanVisibility();
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
             if(stockDetail)stockDetail.enabled=shoulderLoop.enabled;
             if(reload>0){

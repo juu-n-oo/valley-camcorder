@@ -139,6 +139,55 @@ namespace ValleyCamcorder
             }
             return t;
         }
+        static readonly Dictionary<string,Material> scannedFinishes=new();
+        static readonly Dictionary<string,MeshFilter[]> scannedParts=new();
+        MeshRenderer scannedStock,scannedScope;
+        void FitScan(string label){
+            string id=label switch{
+                "Eagle"=>"deagle","G18"=>"glock18","MAC"=>"mac10","W87"=>"m1887",
+                "W97"=>"m1897","Drill"=>"m30drill","SPAS"=>"spas12","M4"=>"benellim4",
+                "Kar98"=>"kar98k","AUG"=>"auga3","FAL"=>null,_=>label.ToLowerInvariant()};
+            if(id==null)return;
+            if(!scannedParts.TryGetValue(id,out var parts)||parts.Length==0||!parts[0]){
+                var prefab=Resources.Load<GameObject>("ScanArms/"+id);
+                if(!prefab)return;
+                parts=scannedParts[id]=prefab.GetComponentsInChildren<MeshFilter>(true);
+            }
+            if(!scannedFinishes.TryGetValue(id,out var coat)||!coat){
+                coat=new Material(Finish("Slide"));
+                coat.mainTexture=Resources.Load<Texture2D>("ScanArms/"+id+"_albedo");
+                coat.color=field is 22 or 25 or 26?new Color(.81f,.87f,.73f):
+                    M30||M1897||M1887?new Color(.99f,.87f,.78f):new Color(.81f,.88f,.94f);
+                coat.SetFloat("_Metallic",.27f);coat.SetFloat("_Smoothness",.38f);
+                coat.SetFloat("_Cull",0);
+                scannedFinishes[id]=coat;
+            }
+            // Keep the original sockets, ammunition and control transforms for the pose solver.
+            foreach(var old in root.GetComponentsInChildren<MeshRenderer>(true)){
+                if(old.name is "BB" or "Hull" or "Brass" or "Primer" or "Case" or "Cap" or "Cup" or "Loader" or "Yoke" or "Gate" or "Switch" or "Latch" or "Handle" or "Cover" or "Selector")continue;
+                if(old.name=="Trigger"&&!(Glock||M9||Revolver||id=="deagle"))continue;
+                if(old.name=="Orange"&&M30)continue;
+                old.forceRenderingOff=true;
+            }
+            foreach(var part in parts){
+                var holder=part.name switch{
+                    "Moving" or "BoltFace"=>slide,"Top"=>chargingHandle?chargingHandle:slide,
+                    "Clip"=>mag,"Shoe"=>trigger,"Tube"=>barrelGroup,
+                    "Rotor"=>root.Find("Swing arm/Drum"),"Linkage"=>lever,"PumpGrip"=>pump,
+                    "Safety"=>M30?slide:barrelGroup?barrelGroup:root,_=>root};
+                var t=Node(holder?holder:root,"Scan "+part.name,part.sharedMesh,"Slide");
+                if(part.name=="Rotor")t.localPosition=new Vector3(0,-.056f,-.045f);
+                var r=t.GetComponent<MeshRenderer>();
+                r.sharedMaterial=part.name=="Safety"?Finish("Orange"):coat;
+                if(part.name=="Glass")scannedScope=r;
+                if(part.name=="Rear")scannedStock=r;
+            }
+            if(!npc)Debug.Log($"SCAN {id} parts={parts.Length}");
+        }
+        void ScanVisibility(){
+            if(scannedStock)scannedStock.enabled=npc||viewpoint&&viewpoint.ThirdPerson;
+            if(scannedScope)scannedScope.enabled=npc||aim<.90f||viewpoint&&viewpoint.ThirdPerson;
+        }
         internal ValleyEagle(ValleyPlayer player,Transform parent,bool patrol=false,bool glock=false,bool revolver=false,bool m9=false,bool mac=false,bool uzi=false,bool spas=false,bool m1887=false,bool m1897=false,bool m30=false,int model=0)
         {
             field=model;M30=m30;M1897=m1897;Spas=spas;M1887=m1887;Mac=mac;Uzi=uzi;M9=m9;Revolver=revolver;Glock=glock;Automatic=glock||Pdw||Selective;
@@ -238,6 +287,7 @@ namespace ValleyCamcorder
             if(M1887)gas.transform.localRotation=Quaternion.LookRotation(Vector3.up);
             if(Shotgun)BuildShotgun();
             if(M30)BuildDrill();
+            FitScan(label);
             Reset();
         }
         internal void Reset(){coverOpen=0;kit?.Clear();ammo=Capacity;reserve=kit!=null?0:Capacity*3;if(M30){Live=7;fired=0;pocketRifle=3;RifleMode=false;}Hide();cylinder?.Reset();}
@@ -268,7 +318,13 @@ namespace ValleyCamcorder
                 if(coat)owner.sound.GritLayer(coat.GunFinish,sound,k!="Seat");
             }
             bool shot=k=="Vent"||k=="Single";
-            if(sample)sound.PlayOneShot(sample,shot?.87f:k=="Draw"?.32f:.54f);
+            if(sample){
+                sound.pitch=(M30||field is 27 or 29?.91f:Pdw||Glock?1.075f:Shotgun?.952f:1f)
+                    *(1+.017f*Mathf.Sin(2.39f*shots+Time.time*19));
+                sound.PlayOneShot(sample,shot?.82f:k=="Draw"?.32f:.5f);
+                if(!shot&&k is ("Seat" or "Rack" or "Latch")&&clips.TryGetValue(k,out var mechanismClip)&&mechanismClip&&mechanismClip!=sample)
+                    sound.PlayOneShot(mechanismClip,.24f);
+            }
             if((!sample||shot)&&clips.TryGetValue(k,out var old)&&old)
                 sound.PlayOneShot(old,sample?.3f:shot?1:.7f);
         }
@@ -406,7 +462,8 @@ namespace ValleyCamcorder
             else if(Revolver)RevolverPose(t,snap);
             else if(Pdw){
                 // Keep the shoulder loop behind the first-person sight plane.
-                if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
+                ScanVisibility();
+            if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
                 var rest=Uzi?new Vector3(.063f+.002f*Mathf.Sin(gait),-.132f+.003f*Mathf.Cos(gait),.324f):new Vector3(.052f+.003f*Mathf.Sin(gait),-.128f+.003f*Mathf.Cos(gait),.354f);
                 var pos=Vector3.Lerp(rest,Uzi?new Vector3(0,-.097f,.336f):new Vector3(0,-.099f,.378f),aim);
                 float tilt=Ease(t,.16f,.37f)*(1-Ease(t,.57f,.77f));

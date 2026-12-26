@@ -95,17 +95,25 @@ namespace ValleyCamcorder
             float pitch=-49-12*back+37*drive+8*swing;
             if(style>=2){yaw=12+23*back-29*swing;pitch=-48-74*back+84*swing;}
             if(Stab){yaw=10+16*back-12*drive;pitch=-49+47*Ease(.1f,.35f)*(1-Ease(.68f,.95f));}
+            // Let wrist rotation trail the elbow. The grip stays fixed in hand space.
+            float lag=Ease(.36f,.72f)*(1-Ease(.74f,1));
+            float follow=Ease(.58f,.74f)*(1-Ease(.74f,.97f));
+            if(!Stab){
+                yaw+=sign*((style>=2?8:19)*(swing-lag)-9*follow);
+                pitch+=12*follow-6*(drive-lag);
+            }
             float idle=1-Mathf.Sin(phase*Mathf.PI);
             Vector3 local=new(.075f+sign*(.24f*back-.42f*swing),-.36f+.28f*drive+.12f*back,.69f+.30f*drive-.27f*back);
             // Bring the shortened club across the midline on a returning sweep.
             if(style==1)local.x-=(id==Club?.46f:.19f)*drive;
             if(style>=2)local=new Vector3(.08f+.27f*back-.25f*swing,-.34f+.72f*back+.21f*drive-.2f*swing,.66f-.43f*back+.31f*drive);
             if(Stab)local=new Vector3(.11f-.22f*drive,-.31f+.19f*drive,.63f-.24f*back+.37f*drive);
+            local+=new Vector3(-sign*.044f*follow,-.072f*follow,.055f*Mathf.Sin(Mathf.PI*drive)*swing);
             local+=new Vector3(.04f*rebound,.08f*rebound+.025f*idle*Mathf.Sin(gait),-.33f*rebound);
             local=Vector3.Lerp(new Vector3(-.38f,-.62f,.31f),local,unsheath)+new Vector3(0,.21f,.17f)*lift;
             local.x*=side;
             palm=shoulder+aim*(Vector3.ClampMagnitude(local,1)*reach);
-            rotation=aim*Quaternion.Euler(Mathf.Lerp(-16,pitch-28*rebound,unsheath),side*Mathf.Lerp(-58,yaw,unsheath),side*(12+12*back));
+            rotation=aim*Quaternion.Euler(Mathf.Lerp(-16,pitch-28*rebound,unsheath),side*Mathf.Lerp(-58,yaw,unsheath),side*(12+12*back-14*lag+6*follow));
         }
         internal void Hands(ValleyHands.Chain hand,Transform view,float dt,bool bike,float gait){
             float side=bike?-1:1;

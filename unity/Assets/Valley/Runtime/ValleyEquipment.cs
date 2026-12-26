@@ -618,7 +618,7 @@ namespace ValleyCamcorder
             clock+=dt;
             if(eagleSelected){
                 eagle.Advance(dt,show,triggerDown||(eagle.Automatic&&triggerHeld&&eagle.ammo>0),aimDown,stride,triggerHeld);
-                camera.fieldOfView=Mathf.Lerp(hipFov,eagle.Scoped?19:44,eagle.aim);
+                camera.fieldOfView=Mathf.Lerp(hipFov,eagle.Scoped?23:44,eagle.aim);
                 return;
             }
             if(flagSelected)

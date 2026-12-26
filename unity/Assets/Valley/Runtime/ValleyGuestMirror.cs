@@ -24,6 +24,18 @@ namespace ValleyCamcorder
             rooms.Add((unit.GetComponent<MeshRenderer>(),new Vector3(width-2.18f,1.24f,-1.639f)));
         }
 
+        internal bool Locate(Vector3 point,out Transform suite,out float width,out float depth){
+            foreach(var entry in rooms){
+                if(!entry.surface)continue;
+                var room=entry.surface.transform;
+                var p=room.InverseTransformPoint(point);
+                depth=room.name.StartsWith("geumseong")?7.4f:7.1f;
+                if(p.x<0||p.x>1.95f||p.z< -depth||p.z> -depth+2.33f||p.y<-.05f||p.y>1.25f)continue;
+                suite=room;width=entry.center.x+2.18f;return true;
+            }
+            suite=null;width=depth=0;return false;
+        }
+
         internal bool Reflecting(Transform room)=>active&&active.transform==room;
 
         void LateUpdate()
@@ -61,8 +73,7 @@ namespace ValleyCamcorder
             }
             if(choice!=active)Clear();
             if(!choice)return false;
-            if(!force && active && (Time.unscaledTime<nextFrame || (previousEye-eye).sqrMagnitude<.00001f &&
-                Time.unscaledTime<nextFrame+.15f))return true;
+            if(!force && active && (Time.unscaledTime<nextFrame))return true;
             if(!reflection)
             {
                 reflection=new GameObject("Guest mirror camera").AddComponent<Camera>();
@@ -123,8 +134,8 @@ namespace ValleyCamcorder
             block.SetVector("_MirrorCenter",center);
             block.SetTexture("_SuiteReflection",image);
             active.SetPropertyBlock(block);
+            nextFrame=Time.unscaledTime+((previousEye-eye).sqrMagnitude<.00001f?.067f:.042f);
             previousEye=eye;
-            nextFrame=Time.unscaledTime+.083f;
             return true;
         }
 

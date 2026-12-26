@@ -21,11 +21,11 @@ Shader "Valley/Najin Face22" {
   // Shift each eye around its own center without splitting continuous expressions.
   float2 eyeUV=stamp;
   float dx=stamp.x-.5;
-  float offset=.029*smoothstep(0,.078,abs(dx))*(1-smoothstep(.16,.39,abs(dx)))*sign(dx);
+  float offset=.045*smoothstep(0,.096,abs(dx))*(1-smoothstep(.17,.41,abs(dx)))*sign(dx);
   eyeUV.x-=offset;
   eyeUV.y=.49+(stamp.y-.50)*.85;
   float2 lipUV=float2(stamp.x,.24+(stamp.y-.24)*1.12);
-  half4 eyes=tex2D(_EyesTex,eyeUV),brows=tex2D(_BrowsTex,stamp-float2(.43*offset,0)),mouth=tex2D(_MouthTex,lipUV);
+  half4 eyes=tex2D(_EyesTex,eyeUV),brows=tex2D(_BrowsTex,stamp-float2(.62*offset,0)),mouth=tex2D(_MouthTex,lipUV);
   // Per-expression white interior, in the atlas coordinates of the paired stamp.
   // Inverse-warp the pupil ring only, reducing the offset at the eyelid.
   if(_Gaze.z>.5 && abs(eyeUV.x-.5)<.29){

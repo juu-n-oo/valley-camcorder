@@ -5,7 +5,7 @@ namespace ValleyCamcorder
  {
   // Advance sections enter from opposite ends of a lodge. Use actual walkable
   // floor hits, and never place reinforcements in a room after the opening.
-  readonly int[] breachFlight=new int[32];
+  readonly int[] breachFlight=new int[PatrolCapacity];
   int breachDeployed;
   bool LodgeStart(int slot,out Vector3 point,out Vector3 axis){
    point=axis=default;
@@ -56,7 +56,7 @@ namespace ValleyCamcorder
  }
  public sealed partial class ValleyStrategicView
  {
-  internal void MarkLodgeSection(int slot)=>deployedWings|=1<<slot;
+  internal void MarkLodgeSection(int slot)=>deployedWings|=1L<<slot;
  }
  internal sealed partial class ValleyCharacterDemo
  {

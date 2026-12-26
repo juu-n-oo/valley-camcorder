@@ -80,11 +80,12 @@ namespace ValleyCamcorder
             drag=airDrag;
             PrepareTrail();
             wake.sharedMaterial=player.Facilities.ParticleMaterial;
-            wake.startWidth=IsMarble?marbleRadius*1.1f:.027f;
+            wake.Clear();
+            wake.startWidth=IsMarble?Mathf.Max(.016f,marbleRadius*1.55f):.031f;
             wake.endWidth=.009f;
-            wake.time=.061f;
+            wake.time=Mathf.Clamp(5.8f/Mathf.Max(1,startSpeed),.046f,.105f);
             wake.minVertexDistance=.04f;
-            wake.startColor=new Color(.82f,.83f,.76f,.29f);
+            wake.startColor=new Color(1,.88f,.58f,.59f);
             wake.endColor=new Color(.81f,.83f,.74f,0);
             wake.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }

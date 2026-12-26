@@ -322,6 +322,7 @@ namespace ValleyCamcorder
         void Update()
         {
             if(!player)return;
+            if(pools.Count>0&&!player.Paused)WaterTick(Time.deltaTime);
             CheckVenueAudio();
             UpdateWildfire();
             if(Time.time<nextLampCheck)return;
@@ -393,6 +394,7 @@ namespace ValleyCamcorder
                 var outlet=ValleyManifest.Point(spec.leakAt);
                 var direction=ValleyManifest.Point(spec.leakVelocity);
                 leaks.Add((outlet,direction));
+                BrokenPipe(outlet);
                 var water=AtmosphereParticles(outlet,"Damaged pipe spray",ParticleLook.Drop,true,.47f,1.43f,.018f,.065f,
                     direction.magnitude*.79f,direction.magnitude*1.38f,1.15f,new Color(.67f,.86f,.94f,.86f),90);
                 water.transform.rotation=Quaternion.LookRotation(direction);
@@ -532,6 +534,7 @@ namespace ValleyCamcorder
             }
             var dust=Particles(at,"Impact debris",tint,false,.58f,1.2f,.05f,.31f,1,4,1,new Color(.62f,.54f,.43f,.92f));
             dust.Emit(32);
+            Chips(at,dir,false);
             if(!stone&&c is BoxCollider support&&support.size.y>1.45f)SupportLost(at,dir);
         }
         readonly List<Vector3> lostSupports=new();
@@ -798,9 +801,10 @@ namespace ValleyCamcorder
                 var push=(p-from).normalized+Vector3.up*.23f;
                 dust.transform.rotation=Quaternion.LookRotation(push);
                 dust.Emit(19);
+                Chips(p,push,false);
                 if(item.Burning)
                 {
-                    Cue("structure-collapse",p,.68f);
+                    // The local chip burst also schedules the collapse sound.
                     SpillFloorContents(item);
                     TossTimberFragments(item);
                 }

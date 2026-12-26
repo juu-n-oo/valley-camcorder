@@ -125,6 +125,24 @@ namespace ValleyCamcorder
         void Awake()
         {
             opening = opened ? 1 : 0;
+            if(name.StartsWith("Starex ") && kind is "carBody" or "carDoor" or "carLid"){
+                // Recover the FBX coordinates at rest even as doors rotate about their own pivots.
+                Vector4 offset=name switch{
+                    "Starex body"=>new Vector4(0,0,0,1),
+                    "Starex door front left"=>new Vector4(.871465f,1.08634f,-1.41602f,1),
+                    "Starex door front right"=>new Vector4(-.871465f,1.08634f,-1.41602f,1),
+                    "Starex door sliding right"=>new Vector4(-.897537f,1.09931f,-.21233f,1),
+                    "Starex tailgate"=>new Vector4(0,1.89408f,2.14259f,1),
+                    _=>Vector4.zero};
+                if(offset.w!=0){
+                    var block=new MaterialPropertyBlock();
+                    foreach(var part in GetComponentsInChildren<MeshRenderer>(true)){
+                        if(part.GetComponentInParent<ValleyFixture>()!=this)continue;
+                        if(!part.sharedMaterial||!part.sharedMaterial.HasProperty("_PanelPivot"))continue;
+                        part.GetPropertyBlock(block);block.SetVector("_PanelPivot",offset);part.SetPropertyBlock(block);
+                    }
+                }
+            }
             var colliders=GetComponentsInChildren<Collider>(true);
             hitboxes=System.Array.FindAll(colliders,hit=>hit.GetComponentInParent<ValleyFixture>()==this);
             previousPosition=wakeAt=transform.position;
@@ -349,6 +367,10 @@ namespace ValleyCamcorder
                 if(!Fragile && durability<=0) return;
                 if(portable && durability<=0) durability=recordedHealth>0 ? recordedHealth : .72f;
                 durability-=impulse;
+                if(kind=="ceramic"&&durability>0&&effects&&impulse>.025f){
+                    effects.Chips(at,-direction,true);
+                    effects.Cue("ceramic",at,Mathf.Clamp(impulse*.45f,.18f,.58f));
+                }
                 if(durability<=0) {Break(at);return;}
             }
             if(kind=="table" || kind=="chair")

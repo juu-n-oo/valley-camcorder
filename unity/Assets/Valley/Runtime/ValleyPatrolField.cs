@@ -82,7 +82,13 @@ namespace ValleyCamcorder
                 float turn=i==LaneAngles.Length?Mathf.Clamp(desired,-100,100):LaneAngles[i];
                 if(i==LaneAngles.Length&&Mathf.Abs(turn)<2)continue;
                 float length=LaneDistance(at,forward,turn,arc,horizon,out float risk);
-                if(i==0)straight=length;
+                if(i==0){
+                    straight=length;
+                    // A full, flat, unobstructed lane needs no side probes.
+                    if(length>=horizon-.01f&&Mathf.Abs(desired)<3&&risk<length*.12f){
+                        clear=length;difficulty=risk/length;break;
+                    }
+                }
                 float error=Mathf.Abs(Mathf.DeltaAngle(turn,desired));
                 float score=Mathf.Min(length,arc+1)*2.1f+length*.56f-risk
                     -error*.075f-Mathf.Abs(turn)*(.012f+speed*.002f)
@@ -114,11 +120,11 @@ namespace ValleyCamcorder
                 gap.y=0;
                 float ahead=Vector3.Dot(gap,forward);
                 if(ahead<=.2f)continue;
-                var velocity=mate.patrolBike?mate.patrolBike.Body.linearVelocity:mate.patrolVelocity;
+                var velocity=mate.armor?mate.armor.transform.forward*mate.armor.Speed:mate.patrolBike?mate.patrolBike.Body.linearVelocity:mate.patrolVelocity;
                 var closing=bike.Body.linearVelocity-velocity;closing.y=0;
                 float seconds=Vector3.Dot(gap,closing)/Mathf.Max(.01f,closing.sqrMagnitude);
-                if(seconds<=0||seconds>1.15f)continue;
-                float width=mate.patrolBike?1.55f:1.2f;
+                if(seconds<=0||seconds>1.65f)continue;
+                float width=mate.armor?2.4f:mate.patrolBike?1.65f:1.2f;
                 if((gap-closing*seconds).sqrMagnitude>=width*width)continue;
                 float safe=Mathf.Max(0,Vector3.Dot(velocity,forward))+.55f*Mathf.Max(0,ahead-width);
                 limit=Mathf.Min(limit,safe);
@@ -131,7 +137,7 @@ namespace ValleyCamcorder
             float speed=Mathf.Max(0,bike.Speed);
             var at=bike.transform.position;
             if((laneAge-=dt)<=0){
-                laneAge=.14f-.065f*Mathf.Clamp01(speed/8);
+                laneAge=Mathf.Lerp(.19f,.078f,Mathf.Clamp01(speed/8))*(laneClear<4?.75f:1);
                 if(CycleGround(at,out var floor))
                     ScanLanes(floor.point,forward,Vector3.ProjectOnPlane(guide.Facilities.RoadGoal(at,at+delta)-at,Vector3.up),speed,fighting);
                 else{laneClear=laneLimit=0;laneHeading=forward;}

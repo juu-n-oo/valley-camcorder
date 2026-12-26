@@ -744,7 +744,19 @@ namespace ValleyCamcorder
             }
             var wasGrounded=body.isGrounded;
             Stamp(2);
-            body.Move(motion+Vector3.up*(vertical*dt));
+            // Keep each sweep smaller than the stair tread on slow frames.
+            var displacement=motion+Vector3.up*(vertical*dt);
+            int slices=Mathf.Clamp(Mathf.CeilToInt(displacement.magnitude/.22f),1,12);
+            var beforeMove=transform.position;
+            for(int slice=0;slice<slices;slice++)body.Move(displacement/slices);
+            float corrected=transform.position.y-beforeMove.y-displacement.y;
+            if(wasGrounded&&!Swimming&&Mathf.Abs(corrected)>Mathf.Max(1.18f,1.1f*motion.magnitude+.42f)){
+                body.enabled=false;
+                transform.position=beforeMove;
+                body.enabled=true;
+                vertical=-2.1f;
+                Debug.LogWarning($"Rejected unexpected controller floor change {corrected:F2}");
+            }
             Stamp(8);
             var now=transform.position;
             var travel=Vector2.Distance(new Vector2(now.x,now.z),new Vector2(last.x,last.z));

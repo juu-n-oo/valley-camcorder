@@ -94,6 +94,7 @@ namespace ValleyCamcorder
             _=>key
         };
         void FieldPose(float t,float gait){
+            ScanVisibility();
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
             float lift=Raise(t),snap=Window(1-kick/CycleTime,0,.11f,.12f,Manual?.34f:.95f);
             float hand=Manual?Window(1-kick/CycleTime,.14f,.29f,.78f,.94f):0;
@@ -101,9 +102,9 @@ namespace ValleyCamcorder
             // In ADS the eyepiece frames the magnified view and physical reticle.
             if(scopeBody)scopeBody.enabled=ads<.94f||viewpoint&&viewpoint.ThirdPerson;
             var idle=new Vector3(.076f+.003f*Mathf.Sin(gait),-.16f+.003f*Mathf.Cos(gait),field==25?.366f:.265f);
-            var pose=Vector3.Lerp(idle,new Vector3(0,Scoped?-.135f:-.125f,Scoped?.296f:.272f),ads);
+            var pose=Vector3.Lerp(idle,new Vector3(0,Scoped?-.135f:-.125f,Scoped?.369f:.272f),ads);
             pose+=new Vector3(.033f,.069f,.025f)*lift+new Vector3(.04f,-.31f,-.12f)*(1-draw)
-                 +new Vector3(0,.006f,Scoped?-.044f:-.017f)*snap;
+                 +new Vector3(0,.006f,Scoped?-.026f:-.017f)*snap;
             root.localPosition=pose/rigScale;
             root.localRotation=Quaternion.Euler(-5*(1-ads)-snap*(Scoped?8:3)-18*lift-24*(1-draw),
                 -8*(1-ads)-19*lift, (field==25?-42:field==19?28:23)*lift-10*hand+snap*1.2f);

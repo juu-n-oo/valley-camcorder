@@ -269,7 +269,13 @@ namespace ValleyCamcorder
             }
         }
         internal void Follow(Transform prop)=>transform.SetPositionAndRotation(prop.position,prop.rotation);
+        internal static readonly System.Collections.Generic.HashSet<ValleyThrown> Live=new();
+        internal bool Hostile {get;private set;}
+        internal string Symbol=>counter?"TMR":bank?"BMB":"GND";
+        void OnDestroy()=>Live.Remove(this);
         internal void Release(Transform prop,Vector3 v){
+            Hostile=actor&&!game.Allied(actor);
+            Live.Add(this);
             Follow(prop);released=true;velocity=v;
             var copy=Instantiate(prop,transform,false);
             copy.localPosition=Vector3.zero;copy.localRotation=Quaternion.identity;copy.localScale=prop.lossyScale;copy.gameObject.SetActive(true);

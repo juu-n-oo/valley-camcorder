@@ -126,9 +126,28 @@ namespace ValleyCamcorder
 
         // Keep the frontier across frames. Finish a node before yielding so
         // all eight neighbours are considered, even on steep river banks.
+        // Share the search budget across squads. A waiting actor moves to the
+        // front on the next frame, even with a fixed MonoBehaviour update order.
+        static int planFrame=-1;
+        static double spentPlanning;
+        static readonly System.Collections.Generic.Queue<ValleyCharacterDemo> waitingPlans=new();
+        bool queuedPlan;
+        int lastRequest;
         void AdvancePlan(){
+            lastRequest=Time.frameCount;
+            if(!queuedPlan){waitingPlans.Enqueue(this);queuedPlan=true;}
+            if(planFrame!=Time.frameCount){planFrame=Time.frameCount;spentPlanning=0;}
+            while(waitingPlans.Count>0){
+                var head=waitingPlans.Peek();
+                if(head&&head.isActiveAndEnabled&&head.remainingNodes>0&&!head.Fallen&&
+                    !head.armor&&!head.patrolBike&&!head.InTransit&&head.lastRequest>=Time.frameCount-1)break;
+                waitingPlans.Dequeue();if(head)head.queuedPlan=false;
+            }
+            if(!queuedPlan||waitingPlans.Count==0||waitingPlans.Peek()!=this||spentPlanning>=.0024)return;
+            waitingPlans.Dequeue();queuedPlan=false;
             double begin=Time.realtimeSinceStartupAsDouble;
-            AdvancePlanUntil(begin+.0015);
+            AdvancePlanUntil(begin+System.Math.Min(.00065,.0024-spentPlanning));
+            spentPlanning+=Time.realtimeSinceStartupAsDouble-begin;
             if(MeasurePatrol){
                 PlanSlices++;
                 PeakSliceMs=System.Math.Max(PeakSliceMs,(Time.realtimeSinceStartupAsDouble-begin)*1000);

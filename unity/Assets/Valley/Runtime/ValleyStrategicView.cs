@@ -95,7 +95,7 @@ namespace ValleyCamcorder
             if(alive)participants[actor]=hostile;
             else participants.Remove(actor);
         }
-        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[32];
+        readonly ValleyCharacterDemo[] roster=new ValleyCharacterDemo[ValleyPlayer.PatrolCapacity];
         float nextOrders;
         internal bool Retaking {get;private set;}
         internal bool Secured {get;private set;}
@@ -853,7 +853,7 @@ namespace ValleyCamcorder
             }
             float scale=Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.65f,3f);
             var camera=play?player.view:strategic;
-            if(play)AlliedMarkers(scale);
+            if(play){AlliedMarkers(scale);OrdnanceMarkers(scale);}
             if(StagingBattle&&stage==Stage.Selecting)FieldMarkers(scale);
             if(play)foreach(var bike in player.fleet){
                 if(!bike||bike.Occupied||!bike.Owner)continue;

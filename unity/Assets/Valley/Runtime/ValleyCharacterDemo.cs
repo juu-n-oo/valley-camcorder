@@ -999,6 +999,7 @@ namespace ValleyCamcorder
             closest.AddForceAtPosition(impulse,closest.position+Vector3.ClampMagnitude(point-closest.position,.12f),ForceMode.VelocityChange);
         }
 
+        float patrolDebt;
         void Update()
         {
             if(kneelTime>0){Kneel(Time.deltaTime);return;}
@@ -1007,7 +1008,19 @@ namespace ValleyCamcorder
             if(recipe==null)return;
             if(patrol){
                 double start=Time.realtimeSinceStartupAsDouble;
-                AdvancePatrol(Mathf.Min(.05f,Time.deltaTime));
+                float step=Time.deltaTime;
+                if(step<=0)return;
+                // Decimate only distant walking searches. Vehicles, transitions,
+                // close combat and attacks always advance on the display clock.
+                if(armed&&guide&&guide.view&&State==MatchState.Search&&!armor&&!patrolBike&&!InTransit&&
+                    !InExchange&&hurdleTime<=0&&!afloat&&!attackEntry.Active&&
+                    (body.position-guide.view.transform.position).sqrMagnitude>80*80){
+                    patrolDebt+=step;
+                    if(patrolDebt<.039f){PatrolMs=0;return;}
+                    step=patrolDebt;
+                }else step+=patrolDebt;
+                patrolDebt=0;
+                AdvancePatrol(Mathf.Min(.064f,step));
                 PatrolMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
                 if(PatrolMs>80)Debug.LogWarning($"PATROL HITCH {name} {PatrolMs:F1}ms {State}");
                 return;

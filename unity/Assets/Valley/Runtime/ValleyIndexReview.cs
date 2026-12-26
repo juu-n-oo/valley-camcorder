@@ -2015,15 +2015,29 @@ namespace ValleyCamcorder
                 var home=System.Array.IndexOf(args,"--north-east")>=0?"NE HQ":"SW HQ";
                 field.PickRole(rabbit?FieldRole.Rabbit:FieldRole.Bear);
                 player.GetComponent<ValleyWeather>().SetSky(ValleyWeather.Sky.Fair);
+                if(System.Array.IndexOf(args,"--room-water")>=0){
+                    bool ok=player.Facilities.ReviewRoomWater();
+                    Debug.Log("FLOOD passed="+ok);
+                    Application.Quit(ok?0:1);yield break;
+                }
+                if(System.Array.IndexOf(args,"--original-count")>=0)player.valleyPopulation=32;
                 FieldTrace.Begin(field);
                 if(!field.Choose(home,false)){Debug.LogError("CAMPAIGN setup failed");Application.Quit(1);yield break;}
                 Debug.Log($"CAMPAIGN {seed} {home} {rabbit} {ValleyWeather.Today}");
                 foreach(var flag in FieldTrace.flags)Debug.Log($"POST {flag} {field.MarkerFor(flag)}");
-                foreach(var cam in Camera.allCameras)cam.enabled=false;
-                Time.captureDeltaTime=.05f;
+                bool renderBattle=System.Array.IndexOf(args,"--render-battle")>=0;
+                if(!renderBattle)foreach(var cam in Camera.allCameras)cam.enabled=false;
+                else{Application.targetFrameRate=-1;QualitySettings.vSyncCount=0;}
+                Time.captureDeltaTime=renderBattle?0:.05f;
+                var times=new System.Collections.Generic.List<double>(3601);
+                double previous=Time.realtimeSinceStartupAsDouble;
                 float startTime=Time.time;
                 string last="";
-                for(int tick=0;tick<=3600;tick++){
+                int duration=renderBattle?450:3600;
+                for(int tick=0;tick<=duration;tick++){
+                    double now=Time.realtimeSinceStartupAsDouble;
+                    if(tick>60)times.Add((now-previous)*1000);
+                    previous=now;
                     string owners="";
                     foreach(var flag in FieldTrace.flags){
                         int ownership=field.Score(flag).owner;
@@ -2041,6 +2055,10 @@ namespace ValleyCamcorder
                     }
                     yield return null;
                 }
+                times.Sort();double totalMs=0;int stalls=0;
+                foreach(double ms in times){totalMs+=ms;if(ms>50)stalls++;}
+                Debug.Log($"PACE render={renderBattle} n={times.Count} mean={totalMs/times.Count:F2}ms p95={times[(int)(times.Count*.95)]:F2}ms max={times[^1]:F2}ms over50={stalls}");
+                if(renderBattle){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"LiveBattle",null);}
                 player.ReportWallets();Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
             }
             bool settings=true;

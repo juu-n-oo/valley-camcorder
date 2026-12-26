@@ -5,11 +5,12 @@ namespace ValleyCamcorder
     public sealed partial class ValleyPlayer
     {
         [Header("Valley encounters")]
-        [Range(0,32)] public int valleyPopulation=10;
-        int FieldStrength=>Teams&&valleyPopulation==10?32:valleyPopulation;
+        internal const int PatrolCapacity=36;
+        [Range(0,PatrolCapacity)] public int valleyPopulation=10;
+        int FieldStrength=>Teams&&valleyPopulation==10?PatrolCapacity:Mathf.Clamp(valleyPopulation,0,PatrolCapacity);
         [Range(.6f,1.6f)] public float opponentTempo=1;
-        internal readonly ValleyCharacterDemo[] rivals=new ValleyCharacterDemo[32];
-        readonly float[] nextRival={2,4,6,8,10,12,15,18,21,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46};
+        internal readonly ValleyCharacterDemo[] rivals=new ValleyCharacterDemo[PatrolCapacity];
+        readonly float[] nextRival={2,4,6,8,10,12,15,18,21,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50};
         internal void StartPairReview()=>nextRival[1]=nextRival[0];
         [System.Serializable] internal class FieldRoute {
             public float[] steps,bags,posts;
@@ -267,7 +268,7 @@ namespace ValleyCamcorder
             for(int i=0;i<nextRival.Length&&i<FieldStrength;i++)
                 if(!rivals[i])nextRival[i]=Mathf.Min(nextRival[i],.12f*waiting++);
         }
-        readonly Vector3[] openingAxes=new Vector3[32];
+        readonly Vector3[] openingAxes=new Vector3[PatrolCapacity];
         internal bool FindRival(int slot,out Vector3 at,out int origin){
             at=default;origin=-1;
             bool teams=StrategicView&&StrategicView.RunningSession;

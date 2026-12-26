@@ -19,7 +19,7 @@ namespace ValleyCamcorder
             var args=Environment.GetCommandLineArgs();var i=Array.IndexOf(args,"--valley-starex-review");
             if(i<0||i+1>=args.Length)return;
             var review=new GameObject("Starex integration review").AddComponent<ValleyStarexReview>();
-            review.folder=args[i+1];review.StartCoroutine(review.GuardedCheck());
+            Application.runInBackground=true;review.folder=args[i+1];review.StartCoroutine(review.GuardedCheck());
         }
         IEnumerator GuardedCheck()
         {
@@ -42,7 +42,11 @@ namespace ValleyCamcorder
         }
         IEnumerator Frames(int count)
         {
-            for(int i=0;i<count;i++){player.Step(.02f,default);yield return new WaitForFixedUpdate();}
+            for(int i=0;i<count;i++){
+                Time.timeScale=1;
+                player.Step(.02f,default);
+                yield return new WaitForFixedUpdate();
+            }
         }
         static byte Paint(ValleyFixture body)
         {

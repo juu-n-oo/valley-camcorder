@@ -377,13 +377,22 @@ namespace ValleyCamcorder
                     pool.Add(voice);
                 }
                 voice.transform.position=at;
-                voice.pitch=UnityEngine.Random.Range(.96f,1.04f);
-                voice.PlayOneShot(clip,volume*Mathf.Lerp(1,.46f,depthTarget/.62f));
+                voice.pitch=gun?UnityEngine.Random.Range(.96f,1.04f):
+                    key=="RocketPass"?UnityEngine.Random.Range(.78f,1.07f):UnityEngine.Random.Range(.88f,1.22f);
+                float level=volume*Mathf.Lerp(1,.46f,depthTarget/.62f);
+                voice.PlayOneShot(clip,level);
+                if(key=="RocketPass"&&effects.TryGetValue("BulletPass",out var edge))
+                    voice.PlayOneShot(edge,level*.28f);
                 return;
             }
             var source=WorldSource(key,at,transform,volume);
             source.clip=clip;
             source.pitch=UnityEngine.Random.Range(blast ? .967f : .92f,blast ? 1.032f : 1.08f)*(key=="ceramic" ? .78f : 1);
+            if(key=="ArmorPing"||key=="metal-ricochet"){
+                source.pitch=UnityEngine.Random.Range(.78f,1.18f);
+                source.maxDistance=46;
+                if(effects.TryGetValue("BulletPass",out var whine))source.PlayOneShot(whine,.27f);
+            }
             float seconds=clip.length;
             if(blast || water)
             {

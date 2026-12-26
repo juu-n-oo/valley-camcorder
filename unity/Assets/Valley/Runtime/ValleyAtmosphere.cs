@@ -286,6 +286,7 @@ namespace ValleyCamcorder
 
         void OnDestroy()
         {
+            if(waterSheet)Destroy(waterSheet);
             foreach(var finish in finishes.Values)Destroy(finish);
             foreach(var mesh in damagedTiles)if(mesh)Destroy(mesh);
             if(gritMesh)Destroy(gritMesh);
