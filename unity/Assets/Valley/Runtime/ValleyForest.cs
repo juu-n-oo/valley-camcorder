@@ -38,6 +38,7 @@ namespace ValleyCamcorder
         readonly int[] counts=new int[Horizon+Variants];
         byte[] habits;
         readonly Plane[] previousPlanes=new Plane[6];
+        readonly Plane[] paddedPlanes=new Plane[6];
         Vector3 previousEye;
         float previousDetail;
         int detailCount;
@@ -455,12 +456,21 @@ namespace ValleyCamcorder
             var bands=new Vector4(21,33,55,73)*DetailFactor;
             var squared=Vector4.Scale(bands,bands);
             // Reuse only the instance selection. Wind, lighting and draw submission stay live.
-            bool same=reusable&&previousEye.Equals(eye)&&previousDetail==DetailFactor;
+            // Compare to the last full cull, never the last frame. Tiny hand-held
+            // camera movements should not rescan the entire forest. Compare plane
+            // offsets at the original eye so world position cannot amplify yaw.
+            bool same=reusable&&(previousEye-eye).sqrMagnitude<.0016f&&previousDetail==DetailFactor;
             for(int j=0;same&&j<planes.Length;j++)
-                same=planes[j].normal.Equals(previousPlanes[j].normal)&&planes[j].distance==previousPlanes[j].distance;
+                same=(planes[j].normal-previousPlanes[j].normal).sqrMagnitude<.00000016f&&
+                    Mathf.Abs(planes[j].GetDistanceToPoint(previousEye)-previousPlanes[j].GetDistanceToPoint(previousEye))<.06f;
             if(!same)
             {
                 Array.Copy(planes,previousPlanes,planes.Length);
+                // Cover the 0.06 m offset and 0.0004 rad drift out to the far stands.
+                for(int j=0;j<planes.Length;j++){
+                    paddedPlanes[j]=planes[j];
+                    paddedPlanes[j].distance+=.08f+.0004f*(maxDistance+Mathf.Abs(eye.y)+240);
+                }
                 previousEye=eye;
                 previousDetail=DetailFactor;
                 reusable=true;
@@ -472,7 +482,7 @@ namespace ValleyCamcorder
                 {
                     var projected=new Vector3(eye.x,stand.bounds.center.y,eye.z);
                     if(stand.bounds.SqrDistance(projected)>maxDistance*maxDistance||
-                        !GeometryUtility.TestPlanesAABB(planes,stand.bounds))continue;
+                        !GeometryUtility.TestPlanesAABB(paddedPlanes,stand.bounds))continue;
                     // A plane that contains the entire stand cannot reject any of its crowns.
                     int mask=0;
                     var center=stand.bounds.center;
@@ -481,7 +491,7 @@ namespace ValleyCamcorder
                     {
                         var normal=planes[j].normal;
                         float radius=Mathf.Abs(normal.x)*extents.x+Mathf.Abs(normal.y)*extents.y+Mathf.Abs(normal.z)*extents.z;
-                        if(planes[j].GetDistanceToPoint(center)<radius)mask|=1<<j;
+                        if(paddedPlanes[j].GetDistanceToPoint(center)<radius)mask|=1<<j;
                     }
                     foreach(int i in stand.indices)
                     {
@@ -499,7 +509,7 @@ namespace ValleyCamcorder
                         bool inside=true;
                         for(int j=0;j<planes.Length;j++)
                         {
-                            if((mask&(1<<j))==0||planes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
+                            if((mask&(1<<j))==0||paddedPlanes[j].GetDistanceToPoint(crown)>=-tree.height*.85f)continue;
                             inside=false;
                             break;
                         }

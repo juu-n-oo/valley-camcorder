@@ -352,7 +352,11 @@ namespace ValleyCamcorder
             bool blast=key is "blast" or "wreck", water=key is "water-impact" or "water-stroke" or "water-wade";
             bool gun=key is "shot-rifle" or "shot-smg" or "shot-pistol";
             float range=gun ? 165 : blast ? 200 : key=="water-impact" ? 42 : 20;
-            float distance=gun || blast || water ? Vector3.Distance(at,listener.position) : 0;
+            // Do not allocate scene objects for distant impact and collapse clips.
+            if(key is "ArmorPing" or "metal-ricochet")range=46;
+            else if(key=="structure-collapse")range=85;
+            else if(!gun&&!blast&&!water)range=32;
+            float distance=listener?Vector3.Distance(at,listener.position):0;
             if(distance>=range) return;
             AudioClip clip;
             var recording=key=="ceramic" && !worldCues.ContainsKey(key) ? "small" : key;
@@ -388,6 +392,7 @@ namespace ValleyCamcorder
             }
             var source=WorldSource(key,at,transform,volume);
             source.clip=clip;
+            if(key=="structure-collapse"){source.spatialBlend=1;source.maxDistance=range;}
             source.pitch=UnityEngine.Random.Range(blast ? .967f : .92f,blast ? 1.032f : 1.08f)*(key=="ceramic" ? .78f : 1);
             if(key=="ArmorPing"||key=="metal-ricochet"){
                 source.pitch=UnityEngine.Random.Range(.78f,1.18f);

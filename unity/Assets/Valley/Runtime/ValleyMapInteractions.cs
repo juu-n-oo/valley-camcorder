@@ -116,6 +116,8 @@ namespace ValleyCamcorder
             }
             WatchPoints=all.Where(f=>f.kind is "glass" or "faucet" or "valve" or "burner" or "light" or "fridge").ToArray();
             var kinds=all.ToLookup(item=>item.kind);
+            floodDoors=kinds["door"].ToArray();
+            collapseCandidates=all.Where(f=>f.kind is "wallPanel" or "door" or "detail" or "glass" or "table" or "chair" or "desk" or "rack" or "fridge").ToArray();
             indexed=new ValleyFixture[manifest.objects.Length];
             var bound=new HashSet<ValleyFixture>();
             for(int i=0;i<indexed.Length;i++)
@@ -378,7 +380,7 @@ namespace ValleyCamcorder
             var spec=item.Recipe;
             var ceramic=item.kind!="glass";
             var source=ceramic ? debris?.ceramic : debris?.glass;
-            if(fragments && source?.Length>0)
+            if(fragments && source?.Length>0 && NearbyDebris(at))
             {
                 var (mesh,material)=meshes[source[Random.Range(0,source.Length)]];
                 var particles=Particles(at,"Glass and ceramic fragments",material,false,.25f,1.2f,.036f,.13f,2.2f,7,1);
@@ -605,14 +607,20 @@ namespace ValleyCamcorder
             lostSupports.Add(at);
             if(count>=2)StartCoroutine(CaveIn(at,dir,Mathf.Min(8,2.8f+count*1.2f)));
         }
+        ValleyFixture[] collapseCandidates,floodDoors;
+        bool NearbyDebris(Vector3 at)=>!player||!player.view||(player.view.transform.position-at).sqrMagnitude<105*105;
         IEnumerator CaveIn(Vector3 at,Vector3 dir,float radius){
             var affected=new List<ValleyFixture>();
-            foreach(var item in all){
+            int slice=0;
+            foreach(var item in collapseCandidates){
+                // Multiple supports can fail in one blast. Spread secondary surveys over frames.
+                if(++slice==512){slice=0;yield return null;}
                 if(!item||item.Broken||!item.gameObject.activeInHierarchy||item.IsCarried)continue;
                 var delta=item.transform.position-at;
                 if(delta.y< -1.35f||delta.y>7||delta.x*delta.x+delta.z*delta.z>radius*radius)continue;
-                if(item.kind is "wallPanel" or "door" or "detail" or "glass" or "table" or "chair" or "desk" or "rack" or "fridge")affected.Add(item);
+                affected.Add(item);
             }
+            affected.RemoveAll(f=>!f||f.Broken);
             affected.Sort((a,b)=>a.transform.position.y.CompareTo(b.transform.position.y));
             int n=0;
             foreach(var item in affected){
@@ -683,9 +691,11 @@ namespace ValleyCamcorder
 
         internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false)
         {
+            double impactStart=Time.realtimeSinceStartupAsDouble;
             bool submerged=player.world.Map.RiverAbove(at);
             if(!submerged)Cue(wreck?"wreck":"blast",at,1);
-            foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
+            foreach(var actor in ValleyCharacterDemo.BlastActors())
+                if(actor&&actor.gameObject.activeInHierarchy)
             {
                 if(player.Teams&&(playerRound||shooter)&&actor!=shooter&&!player.CanHit(shooter,actor))continue;
                 int before=actor.Health;
@@ -697,6 +707,7 @@ namespace ValleyCamcorder
             else {BlastAtmosphere(at,radius);player.Water.BlastSplash(at);}
             BlastPoles(at,radius);
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
+            double impactBodies=Time.realtimeSinceStartupAsDouble;
             var moved=new HashSet<Rigidbody>();
             var broken=new HashSet<ValleyFixture>();
             var damaged=new HashSet<ValleyBicyclePart>();
@@ -731,6 +742,9 @@ namespace ValleyCamcorder
                 if(body&&!body.isKinematic&&moved.Add(body))
                     body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
             }
+            double impactEnd=Time.realtimeSinceStartupAsDouble;
+            if(impactEnd-impactStart>.03)
+                Debug.LogWarning($"BLAST HITCH targets={(impactBodies-impactStart)*1000:F1} scenery={(impactEnd-impactBodies)*1000:F1} fixtures={broken.Count}");
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
             bool wasAlive=player.Health>0;
             if(!player.Allied(shooter)&&exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt((antiPersonnel?145:damage)*Falloff(player.transform.position)));
@@ -755,7 +769,8 @@ namespace ValleyCamcorder
             if(!tanks.Remove(tank,out var site)) return;
             var at=ValleyManifest.Point(site.at);
             var radius=site.radius;
-            foreach(var actor in UnityEngine.Object.FindObjectsByType<ValleyCharacterDemo>())
+            foreach(var actor in ValleyCharacterDemo.BlastActors())
+                if(actor&&actor.gameObject.activeInHierarchy)
             {
                 int before=actor.Health;
                 actor.BlastHit(at,radius,135,14);
@@ -852,7 +867,7 @@ namespace ValleyCamcorder
         {
             if(!item || IsTimber(item) || item.Broken || !item.gameObject.activeSelf) return;
             var p=item.transform.position;
-            if(visible)
+            if(visible&&(item.Burning||NearbyDebris(p)))
             {
                 var dust=Particles(p,"Collapsing structure",tint,false,.55f,1.7f,.05f,.43f,
                     force*.31f,force,1.14f,new Color(.46f,.29f,.18f,.94f));
@@ -1114,6 +1129,7 @@ namespace ValleyCamcorder
 
         void Fragment(Mesh mesh,Material material,Vector3 at,Quaternion turn,Vector3 scale,Vector3 force)
         {
+            if(!NearbyDebris(at))return;
             var part=Create("Loose fragment",at);
             part.SetPositionAndRotation(at,turn);
             part.localScale=scale;

@@ -46,7 +46,7 @@ namespace ValleyCamcorder
         float FeedZ(float fraction)=>field==25?Spec.well:Spec.well+fraction*fraction*(field is 23 or 24?.049f:field==21?.028f:.011f);
         void BuildFieldMagazine(){
             // Reuse the existing Blender-authored GBB follower and spring, set into the inspection channel.
-            foreach(var mesh in Resources.Load<GameObject>("Uzi/Uzi").GetComponentsInChildren<MeshFilter>()){
+            foreach(var mesh in PartsFor("Uzi/Uzi")){
                 if(mesh.name=="Follower")fieldFollower=Node(mag,"Follower",mesh.sharedMesh,"Orange");
                 if(mesh.name=="Spring")fieldSpring=Node(mag,"Spring",mesh.sharedMesh,"Steel");
             }
@@ -124,7 +124,12 @@ namespace ValleyCamcorder
                 26=>Window(cycle,.36f,.51f,.55f,.69f),
                 29=>Window(cycle,.35f,.5f,.54f,.7f),
                 21=>Window(cycle,0,.20f,.26f,.77f),
-                23 or 24=>Window(cycle,0,.27f,.33f,.89f),
+                18=>Window(cycle,.035f,.24f,.34f,.83f),
+                20=>Window(cycle,.025f,.22f,.28f,.81f),
+                22=>Window(cycle,.03f,.23f,.30f,.84f),
+                23=>Window(cycle,0,.255f,.32f,.865f),
+                24=>Window(cycle,0,.27f,.33f,.89f),
+                25=>Window(cycle,.045f,.25f,.32f,.85f),
                 27=>Window(cycle,.08f,.29f,.35f,.84f),
                 _=>Window(cycle,0,.24f,.31f,.86f)};
             float lift=Manual?Window(cycle,.24f,.35f,.7f,.82f):0;
@@ -136,7 +141,11 @@ namespace ValleyCamcorder
             if(slap)grip=Window(t,.01f,.075f,.14f,.21f)+Window(t,.71f,.82f,.88f,.94f);
             if(Manual){boltReach=Mathf.Max(boltReach,grip);lift=Mathf.Max(lift,grip);}
             if(charge)pull=Mathf.Max(pull,rack);
-            if(count==0&&!Manual&&t<.62f&&field is not (21 or 23 or 24))pull=Mathf.Max(pull,Ease(cycle,0,.25f));
+            if(count==0&&!Manual&&field is not (21 or 23 or 24)){
+                // Blend out the latched state as the reload animation takes over.
+                float held=Ease(cycle,0,.25f)*(1-Ease(t,.62f,.71f));
+                pull=Mathf.Max(pull,held);
+            }
             if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
             // Visual travel is fitted to the individual game meshes.
             float distance=field switch{19=>.087f,21=>.051f,23=>.061f,24=>.067f,26=>.096f,27=>.106f,29=>.104f,_=>.059f};

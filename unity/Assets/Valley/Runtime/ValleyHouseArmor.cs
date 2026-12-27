@@ -36,6 +36,22 @@ namespace ValleyCamcorder
  internal sealed partial class ValleyHouseArmor:MonoBehaviour
  {
   static readonly Dictionary<string,Mesh> meshes=new();
+  static readonly Dictionary<string,AudioClip> vehicleSounds=new();
+  internal static void PrepareVehicles(){
+   if(meshes.Count==0)foreach(var f in Resources.Load<GameObject>("HouseArmor/HouseArmor").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   if(!meshes.ContainsKey("CabDark"))foreach(var f in Resources.Load<GameObject>("Scout/Scout").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   // Decode the finite set of packed cabins and build their fairings during map load.
+   // Late reinforcements must never decode a texture on the combat thread.
+   foreach(var id in new[]{"H1","H2","H3","H4","H5","H1T","H2T","H3T","H4T","H5T","S3","S4","S5","S7"})LoadShell(id);
+   foreach(var clip in Resources.LoadAll<AudioClip>("HouseArmor")){
+    vehicleSounds[clip.name]=clip;
+    if(clip.loadState==AudioDataLoadState.Unloaded)clip.LoadAudioData();
+   }
+  }
+  static AudioClip VehicleSound(string key){
+   if(!vehicleSounds.TryGetValue(key,out var clip)||!clip)vehicleSounds[key]=clip=Resources.Load<AudioClip>("HouseArmor/"+key);
+   return clip;
+  }
   readonly Dictionary<string,Material> paints=new();
   readonly List<Transform> wheels=new(),links=new(),trim=new(),lamps=new(),rounds=new();
   readonly List<Light> beams=new();
@@ -72,13 +88,18 @@ namespace ValleyCamcorder
    if(key=="Chrome")m.SetFloat("_Metallic",.68f);
    return paints[key]=m;
   }
+  static readonly Dictionary<string,List<(string name,string ink,Mesh mesh)>> sections=new();
   Transform Part(string key,Vector3 at=default,Transform parent=null,string color=null){
    var t=Node(parent?parent:transform,key,at);
-   foreach(var pair in meshes){
-    if(!pair.Key.StartsWith(key,System.StringComparison.Ordinal))continue;
-    string id=color??pair.Key.Substring(key.Length);
-    var p=Node(t,pair.Key,Vector3.zero);
-    p.gameObject.AddComponent<MeshFilter>().sharedMesh=pair.Value;
+   if(!sections.TryGetValue(key,out var pieces)){
+    sections[key]=pieces=new();
+    foreach(var pair in meshes)if(pair.Key.StartsWith(key,System.StringComparison.Ordinal))
+     pieces.Add((pair.Key,pair.Key.Substring(key.Length),pair.Value));
+   }
+   foreach(var piece in pieces){
+    string id=color??piece.ink;
+    var p=Node(t,piece.name,Vector3.zero);
+    p.gameObject.AddComponent<MeshFilter>().sharedMesh=piece.mesh;
     p.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paints[id];
    }
    return t;
@@ -87,7 +108,7 @@ namespace ValleyCamcorder
    var b=(parent?parent:transform).gameObject.AddComponent<BoxCollider>();b.center=center;b.size=size;
   }
   internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null,bool display=false){
-   if(meshes.Count==0)foreach(var f in Resources.Load<GameObject>("HouseArmor/HouseArmor").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   if(meshes.Count==0)PrepareVehicles();
    var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
    car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
    car.owner=player;car.npc=driver;
@@ -174,13 +195,13 @@ namespace ValleyCamcorder
    }
    Outfit(k);
    motor=gameObject.AddComponent<AudioSource>();motor.loop=true;motor.spatialBlend=.85f;motor.volume=0;
-   motor.clip=Resources.Load<AudioClip>("HouseArmor/Motor");motor.Play();
+   motor.clip=VehicleSound("Motor");motor.Play();
    speaker=gameObject.AddComponent<AudioSource>();speaker.spatialBlend=.87f;speaker.minDistance=5;
    music=gameObject.AddComponent<AudioSource>();music.spatialBlend=.92f;music.minDistance=4;music.volume=.58f;
-   music.clip=Resources.Load<AudioClip>("HouseArmor/Horn"+(k.horn==1?"":k.horn.ToString()));
+   music.clip=VehicleSound("Horn"+(k.horn==1?"":k.horn.ToString()));
    Animate(0,false);
   }
-  void Cue(string key,float volume=1)=>speaker.PlayOneShot(Resources.Load<AudioClip>("HouseArmor/"+key),volume);
+  void Cue(string key,float volume=1)=>speaker.PlayOneShot(VehicleSound(key),volume);
   void Glow(string key,Color c,bool on){
    var m=paints[key];m.color=HasSkin?Color.white:c*(on?1:.23f);m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",on?c*3:Color.black);
   }

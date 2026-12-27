@@ -146,6 +146,7 @@ namespace ValleyCamcorder
             body.center=Vector3.up*(body.height*.5f+.02f);
             view.transform.localPosition=Vector3.up*stance;
             ValleyCharacterDemo.PrepareActors();
+            ValleyHouseArmor.PrepareVehicles();
             SchoolImpact.Prepare();
             ValleyMelee.Prepare();
             ValleyMapInteractions.PrepareLaunch();

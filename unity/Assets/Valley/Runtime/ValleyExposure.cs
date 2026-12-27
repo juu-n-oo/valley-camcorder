@@ -79,6 +79,9 @@ namespace ValleyCamcorder
             unit.anchor=item.transform;
             if(soldier&&unit.isActiveAndEnabled)people.Add(unit);
             unit.ResetFinish();
+            // Keep the first weather samples of a newly spawned platoon out of lockstep.
+            // Ignite resets next to zero immediately.
+            if(!unit.local)unit.next=.007f*(unit.GetEntityId().GetHashCode()&31);
             return unit;
         }
         Vector3 Point=>actor?actor.Position:local&&owner.BicycleFall&&owner.BicycleFall.Hips?
@@ -187,6 +190,7 @@ namespace ValleyCamcorder
         }
         void Paint()
         {
+            float groundY=Point.y;
             anchor.GetComponentsInChildren(false,parts);
             if(local&&owner.BicycleFall&&!owner.BicycleFall.transform.IsChildOf(anchor))
                 parts.AddRange(owner.BicycleFall.GetComponentsInChildren<Renderer>());
@@ -211,7 +215,7 @@ namespace ValleyCamcorder
                 var state=weapon?guns[slot]:surface;
                 part.GetPropertyBlock(block);
                 var coat=new Vector4(state.wet,state.dust,state.mud,state.charred);
-                var kind=new Vector4(weapon?3:infantry?1:2,state.fire>0?1:0,Point.y,local?1:0);
+                var kind=new Vector4(weapon?3:infantry?1:2,state.fire>0?1:0,groundY,local?1:0);
                 block.SetVector(Coat,coat);block.SetVector(Type,kind);
                 part.SetPropertyBlock(block);
                 // The two individually dyed shoe materials override the renderer block.

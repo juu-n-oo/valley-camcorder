@@ -37,7 +37,7 @@ namespace ValleyCamcorder {
    if(!sheet)return;
    if(!waterSheet)waterSheet=new Material(Resources.Load<Shader>("RoomWater"));
    var spill=new Spill{width=width,depth=depth,room=room,feeds=1};
-   foreach(var door in all){
+   foreach(var door in floodDoors){
     if(!door||door.kind!="door")continue;
     var hinge=room.InverseTransformPoint(door.transform.position);
     if(Mathf.Abs(hinge.y)<.17f&&Mathf.Abs(hinge.x-1.95f)<.12f&&Mathf.Abs(hinge.z+6.5f)<.35f){

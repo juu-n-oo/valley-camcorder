@@ -84,6 +84,8 @@ namespace ValleyCamcorder
             float phase=npc?Mathf.Repeat(progress*Capacity,1):progress;
             float age=CycleTime-kick;
             float travel=Ease(age,.025f,.105f)*(1-Ease(age,.14f,.245f));
+            if(field==28)travel=Ease(age,.014f,.081f)*(1-Ease(age,.113f,.208f));
+            if(M1887)travel=Ease(age,.085f,.224f)*(1-Ease(age,.29f,.446f));
             if(M1897){
                 travel=PumpStroke(age);
                 Pivot(hammer,new Vector3(0,.056f,.004f),-32*travel);
@@ -96,7 +98,7 @@ namespace ValleyCamcorder
                     hullTurn*Quaternion.Euler(730*hullAge,990*hullAge,0));
                 if(hullAge>=.52f)spent.gameObject.SetActive(false);
             }
-            slide.localPosition=Vector3.back*(.071f*travel);
+            slide.localPosition=Vector3.back*((field==28?.064f:M1887?.066f:.071f)*travel);
             var triggerPin=M1897?new Vector3(0,.017f,.016f):M1887?
                 new Vector3(0,.012f,.019f):new Vector3(0,.026f,.031f);
             Pivot(trigger,triggerPin,(M1887?16:21)*Press);

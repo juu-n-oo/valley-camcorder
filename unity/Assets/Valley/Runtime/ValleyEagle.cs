@@ -61,7 +61,11 @@ namespace ValleyCamcorder
         static readonly Dictionary<string,MeshFilter[]> weaponParts=new();
         static MeshFilter[] PartsFor(string path){
             if(!weaponParts.TryGetValue(path,out var parts)||parts.Length==0||!parts[0])
-                weaponParts[path]=parts=Resources.Load<GameObject>(path).GetComponentsInChildren<MeshFilter>();
+                {
+                    var asset=Resources.Load<GameObject>(path);
+                    if(!asset)return System.Array.Empty<MeshFilter>();
+                    weaponParts[path]=parts=asset.GetComponentsInChildren<MeshFilter>();
+                }
             return parts;
         }
         static AudioClip EffectFor(string path){
@@ -152,6 +156,7 @@ namespace ValleyCamcorder
             return t;
         }
         static readonly Dictionary<string,Material> scannedFinishes=new();
+        static Material eagleSteel;
         static readonly Dictionary<string,MeshFilter[]> scannedParts=new();
         MeshRenderer scannedStock,scannedScope;
         readonly System.Collections.Generic.List<MeshRenderer> feedInterior=new();
@@ -188,6 +193,13 @@ namespace ValleyCamcorder
                 if(old.name=="Hammer"&&(M9||Revolver||id=="deagle"))continue;
                 old.forceRenderingOff=true;
             }
+            if(id=="deagle"&&!eagleSteel){
+                var flank=Resources.Load<Shader>("ScanArms/Flank");
+                if(flank&&flank.isSupported){
+                    eagleSteel=new Material(flank){mainTexture=coat.mainTexture,color=coat.color};
+                    eagleSteel.SetFloat("_Metallic",.27f);eagleSteel.SetFloat("_Smoothness",.38f);
+                }
+            }
             foreach(var part in parts){
                 var holder=part.name switch{
                     "Moving" or "BoltFace"=>slide,"Top"=>chargingHandle?chargingHandle:slide,
@@ -204,14 +216,14 @@ namespace ValleyCamcorder
                 }
                 if(part.name=="Rotor")t.localPosition=new Vector3(0,-.056f,-.045f);
                 var r=t.GetComponent<MeshRenderer>();
-                r.sharedMaterial=part.name=="Safety"?Finish("Orange"):coat;
+                r.sharedMaterial=part.name=="Safety"?Finish("Orange"):id=="deagle"&&eagleSteel?eagleSteel:coat;
                 if(part.name=="Glass")scannedScope=r;
                 if(part.name=="Rear")scannedStock=r;
             }
             if(id=="deagle"){
-                var detail=Resources.Load<GameObject>("ScanArms/EagleDetail");
-                if(detail)foreach(var glyph in detail.GetComponentsInChildren<MeshFilter>()){
+                foreach(var glyph in PartsFor("ScanArms/EagleDetail")){
                     var text=glyph.name=="Legend";
+                    if(!text&&eagleSteel)continue;
                     var engraving=Node(slide,glyph.name,glyph.sharedMesh,text?"Dark stamp":"Slide");
                     var surface=engraving.GetComponent<MeshRenderer>();
                     if(!text)surface.sharedMaterial=coat;
@@ -286,8 +298,7 @@ namespace ValleyCamcorder
             string label=field!=0?Spec.asset:Glock?"G18":M9?"M9":Uzi?"UZI":Mac?"MAC":
                 Revolver?"Revolver":M30?"Drill":M1887?"W87":M1897?"W97":Spas?"SPAS":"Eagle";
             if(label!=null){
-                var marks=Resources.Load<GameObject>("FieldArms/Inscription");
-                if(marks)foreach(var part in marks.GetComponentsInChildren<MeshFilter>()){
+                foreach(var part in PartsFor("FieldArms/Inscription")){
                     if(M9&&part.name=="M9Frame"){
                         Node(root,"Frame legend",part.sharedMesh,"Etched");
                     }else if(M1897&&(part.name=="W97Bar"||part.name=="W97")){
@@ -336,6 +347,9 @@ namespace ValleyCamcorder
             root.gameObject.SetActive(false);
         }
         void Cue(string k){
+            // Cull remote mechanical layers before allocating voices outside source range.
+            if(npc&&owner&&owner.view&&(owner.view.transform.position-root.position).sqrMagnitude>110*110)return;
+            double cueStart=npc?Time.realtimeSinceStartupAsDouble:0;
             // One attack per actual shot, even for automatic fire. Keep the GBB valve underneath.
             string key=k switch{
                 "Single"=>"Rifle",
@@ -363,6 +377,8 @@ namespace ValleyCamcorder
             }
             if((!sample||shot)&&clips.TryGetValue(k,out var old)&&old)
                 sound.PlayOneShot(old,sample?.3f:shot?1:.7f);
+            if(npc&&Time.realtimeSinceStartupAsDouble-cueStart>.025)
+                Debug.LogWarning($"CUE HITCH {k} ms={(Time.realtimeSinceStartupAsDouble-cueStart)*1000:F1}");
         }
         internal void Reload(){
             if(draw<=.6f||reload>0||ammo>=Capacity||reserve<=0)return;
@@ -416,7 +432,8 @@ namespace ValleyCamcorder
             float openAt=Uzi?.22f:Mac?.19f:Glock?.16f:M9?.15f:.14f;
             float seatedAt=Uzi?.78f:Mac?.74f:Glock?.69f:M9?.61f:.54f;
             float back=Ease(kickTime,0,openAt)*(1-Ease(kickTime,openAt+.035f,seatedAt));
-            if(count==0&&t<.86f)back=1;
+            // Do not teleport to slide lock on the final shot.
+            if(count==0&&t<.86f)back=Mathf.Max(back,Ease(kickTime,0,openAt));
             if(!Tactical&&t>.77f)back=Mathf.Max(back,Ease(t,.77f,.86f)*(1-Ease(t,.86f,.92f)));
             slide.localPosition=Vector3.back*((Pdw?.056f:M9?.039f:Glock?.036f:.042f)*back);
             if(Uzi){

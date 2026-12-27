@@ -283,7 +283,8 @@ namespace ValleyCamcorder
    if(shot)Destroy(shot.gameObject);
   }
   internal static void Blast(Vector3 at,float radius,float damage,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false){
-   foreach(var car in FindObjectsByType<ValleyHouseArmor>()){
+   foreach(var car in blastVehicles.ToArray()){
+    if(!car||!car.gameObject.activeInHierarchy||car.Hull<=0)continue;
     float range=radius;var nearest=at;
     foreach(var b in car.GetComponentsInChildren<BoxCollider>())if(b.enabled&&!b.isTrigger){
      var p=b.ClosestPoint(at);float d=Vector3.Distance(at,p);
@@ -500,6 +501,8 @@ namespace ValleyCamcorder
    gameObject.SetActive(false);Destroy(gameObject,7);
    owner.Facilities.FlagCaseBlast(at,4,56,10,wreck:true);
   }
-  void OnDestroy(){if(filings)Destroy(filings.gameObject);if(coreFire){Destroy(streamBody.gameObject);Destroy(coreFire.gameObject);Destroy(outerFire.gameObject);Destroy(soot.gameObject);}ResetPanels();if(poolMesh)Destroy(poolMesh);if(dropMesh)Destroy(dropMesh);foreach(var m in paints.Values)Destroy(m,7.2f);}
+  static readonly System.Collections.Generic.List<ValleyHouseArmor> blastVehicles=new();
+  void Awake()=>blastVehicles.Add(this);
+  void OnDestroy(){blastVehicles.Remove(this);if(filings)Destroy(filings.gameObject);if(coreFire){Destroy(streamBody.gameObject);Destroy(coreFire.gameObject);Destroy(outerFire.gameObject);Destroy(soot.gameObject);}ResetPanels();if(poolMesh)Destroy(poolMesh);if(dropMesh)Destroy(dropMesh);foreach(var m in paints.Values)Destroy(m,7.2f);}
  }
 }

@@ -28,8 +28,8 @@ namespace ValleyCamcorder
                 // Fleet copies share the clip. First play is otherwise on the
                 // frame the first rider finishes mounting.
                 var clips=originalCycle.sirens;
-                if(clips!=null&&clips.Length>0&&clips[0]&&clips[0].loadState==AudioDataLoadState.Unloaded)
-                    clips[0].LoadAudioData();
+                if(clips!=null)foreach(var sample in clips)
+                    if(sample&&sample.loadState==AudioDataLoadState.Unloaded)sample.LoadAudioData();
             }
             ValleyGait.PrepareSwimming();
             field=JsonUtility.FromJson<FieldRoute>(Resources.Load<TextAsset>("FieldRoute").text);
@@ -380,6 +380,11 @@ namespace ValleyCamcorder
         }
 
         int spawnFrame=-1;
+        static void CheckJoinCost(int slot,ref double stamp,string phase){
+            double now=Time.realtimeSinceStartupAsDouble;
+            if(now-stamp>.035)Debug.LogWarning($"JOIN spike slot={slot} stage={phase} ms={(now-stamp)*1000:F1}");
+            stamp=now;
+        }
         internal void Encounters(float dt,bool stagger=false)
         {
             if(!BattleLive)return;
@@ -401,7 +406,10 @@ namespace ValleyCamcorder
                 }
                 if(range||i>=FieldStrength||!Teams&&!Staging&&Swimming||(nextRival[i]-=dt)>0)continue;
                 if(stagger&&spawnFrame==Time.frameCount)continue;
-                if(!FindRival(i,out var site,out var origin)){nextRival[i]=1;continue;}
+                double stamp=Time.realtimeSinceStartupAsDouble;
+                bool found=FindRival(i,out var site,out var origin);
+                CheckJoinCost(i,ref stamp,"site");
+                if(!found){nextRival[i]=1;continue;}
                 spawnFrame=Time.frameCount;
                 enemy=rivals[i]=Facilities.CreateAnimationDemo();
                 var rules=SchoolRules.Current;
@@ -413,10 +421,12 @@ namespace ValleyCamcorder
                 if(!Teams&&style!=null)enemy.name=(style.rabbit?"RABBIT":"BEAR")+" "+(i+1);
                 enemy.ArmForMatch();
                 enemy.exposure=ValleyExposure.Bind(this,enemy,true);
+                CheckJoinCost(i,ref stamp,"actor");
                 enemy.wallet=soldiers[i]??=new Wallet();
                 enemy.carriesBag=Teams&&(i/2)%4==1;
                 enemy.carriesAid=Teams&&(i/2)%4==2;
                 enemy.Dispatch(site,i);
+                CheckJoinCost(i,ref stamp,"equipment");
                 if(Teams&&breachFlight[i]>0){
                     enemy.Breach(breachFlight[i]-1,i<6);
                     breachFlight[i]=0;
@@ -425,7 +435,9 @@ namespace ValleyCamcorder
                     enemy.originBase=origin;
                     if(baseLabels[origin].EndsWith(" HQ"))FieldTrace.Note(enemy,"relief",site);
                 }
+                CheckJoinCost(i,ref stamp,"transport");
                 if(StrategicView&&StrategicView.RunningSession)StrategicView.OrderRaids();
+                CheckJoinCost(i,ref stamp,"orders");
                 nextRival[i]=0;
             }
         }
@@ -1577,7 +1589,9 @@ namespace ValleyCamcorder
             carrySpace.Step(guide,body,chest,anchor+forward*(patrolEagle.Shotgun?.39f:.19f),dt,!mounted&&!service);
             anchor+=body.up*(.119f*carrySpace.water-.05f*carrySpace.wall)-body.forward*.111f*carrySpace.wall;
             turn=Quaternion.AngleAxis(58*carrySpace.wall-23*carrySpace.water,body.right)*turn;
+            PoseCheck("space");
             patrolEagle.Patrol(dt,anchor,turn,refillPhase,remaining);
+            PoseCheck("action");
             var right=patrolEagle.Contact(false,false);
             var left=patrolEagle.Contact(true,false);
             var rt=patrolEagle.root.rotation*Quaternion.Euler(-72-(patrolEagle.M1887&&!service?66*patrolEagle.LeverOpen:0),0,0);
@@ -1590,6 +1604,7 @@ namespace ValleyCamcorder
                 patrolEagle.root.position+=ReachError(12,patrolEagle.Contact(false,false).Point-rt*palmOffset);
                 if(!mounted||service)patrolEagle.root.position+=ReachError(6,patrolEagle.Contact(true,false).Point-lt*palmOffset);
             }
+            PoseCheck("reach");
             right=patrolEagle.Contact(false,false);
             left=patrolEagle.Contact(true,false);
             ReachMatch(12,right.Point-rt*palmOffset,body.right-body.up);
@@ -1600,6 +1615,7 @@ namespace ValleyCamcorder
             }
             for(int i=0;i<patrolDigits.Length;i++)if(patrolDigits[i])
                 patrolDigits[i].localRotation=Quaternion.Euler(-Mathf.Lerp(service&&i<4?32:61,41,i<4?patrolEagle.LoadGrip:patrolEagle.OperatingGrip)-2*(i%4),0,0);
+            PoseCheck("grip");
             if(!aiming||service||(patrolEagle.Shotgun||patrolEagle.field!=0)&&patrolEagle.kick>0||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
             var muzzle=patrolEagle.Muzzle;
             if(Vector3.Dot(forward,body.forward)<.68f||Physics.Linecast(chest,muzzle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return;

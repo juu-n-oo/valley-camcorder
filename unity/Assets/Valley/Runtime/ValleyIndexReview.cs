@@ -96,7 +96,16 @@ namespace ValleyCamcorder
     internal static class FieldTrace {
         static ValleyStrategicView map;
         static float start;
-        internal static void Begin(ValleyStrategicView field){map=field;start=Time.time;}
+        static System.Text.StringBuilder events;
+        internal static void Begin(ValleyStrategicView field){
+            map=field;start=Time.time;
+            events=new System.Text.StringBuilder(1024*1024);
+        }
+        internal static void Finish(string folder){
+            map=null;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"battle-events.log"),events.ToString());
+            events=null;
+        }
         internal static void Note(ValleyCharacterDemo actor,string action,Vector3? location=null){
             if(!map||!actor)return;
             var p=location??actor.Position;
@@ -104,8 +113,8 @@ namespace ValleyCamcorder
                 foreach(var hit in Physics.RaycastAll(p+Vector3.up*.37f,Vector3.down,1.2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
                     if(!hit.collider.TryGetComponent<ValleySurface>(out var surface)||surface.stair||surface.bank is not ("indoorStone" or "indoorWood")||hit.normal.y<.8f)continue;
                     if(Physics.Raycast(p+Vector3.up*1.26f,Vector3.up,3.7f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                        Debug.Log($"COVERED {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {action} {p}");
-                    Debug.Log($"ROOM {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {action} {p}");
+                        events.AppendLine($"COVERED {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {action} {p}");
+                    events.AppendLine($"ROOM {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {action} {p}");
                     break;
                 }
             }
@@ -114,7 +123,7 @@ namespace ValleyCamcorder
                 float distance=Vector3.Distance(map.MarkerFor(id),p);
                 if(distance<best){near=id;best=distance;}
             }
-            Debug.Log($"EVENT {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {near} {action} {p.x:F1} {p.z:F1}");
+            events.AppendLine($"EVENT {Time.time-start:F1} {(actor.Rabbit?"R":"B")} {near} {action} {p.x:F1} {p.z:F1}");
         }
         internal static readonly string[] flags={"A","B","C","D","E"};
     }
@@ -2008,6 +2017,9 @@ namespace ValleyCamcorder
             if(System.Array.IndexOf(args,"--campaign")>=0){
                 int seed=int.Parse(args[System.Array.IndexOf(args,"--campaign")+1]);
                 UnityEngine.Random.InitState(seed);
+                // Unattended campaigns must not count a paused menu as combat.
+                player.rideTest=true;
+                Application.runInBackground=true;
                 Open(Page.Battle);player.StartValley(false);
                 for(int i=0;i<20;i++)yield return null;
                 var field=player.StrategicView;
@@ -2051,6 +2063,10 @@ namespace ValleyCamcorder
                 double rolling=0,slowest=0;
                 int lateFrames=0;
                 for(int tick=0;tick<=duration;tick++){
+                    if(ground&&(player.Paused||Time.timeScale<=0)){
+                        Debug.LogError($"Invalid campaign at tick {tick}: game paused");
+                        Application.Quit(1);yield break;
+                    }
                     double now=Time.realtimeSinceStartupAsDouble;
                     double ai=0;
                     foreach(var unit in player.rivals)if(unit&&!unit.Fallen){
@@ -2065,6 +2081,7 @@ namespace ValleyCamcorder
                     aiTotal+=ai;peakAI=System.Math.Max(peakAI,ai);
                     if(tick>60){
                         double elapsed=(now-previous)*1000;
+                        if(elapsed>=65)Debug.Log($"SPIKE tick={tick} t={Time.time-startTime:F2} ms={elapsed:F2} ai={ai:F2} gc={System.GC.CollectionCount(0)}");
                         times.Add(elapsed);rolling+=elapsed;slowest=System.Math.Max(slowest,elapsed);
                         if(elapsed>50)lateFrames++;
                         if(times.Count%600==0){
@@ -2095,7 +2112,7 @@ namespace ValleyCamcorder
                 Debug.Log($"COST foot={footCost/times.Count:F2} bikes={bikeCost/times.Count:F2} armor={otherCost/times.Count:F2} ground={ground} ai={aiTotal/times.Count:F2} peak={peakAI:F2} move={moveTotal/times.Count:F2} stride={strideTotal/times.Count:F2} pose={poseTotal/times.Count:F2}");
                 Debug.Log($"PACE render={renderBattle} n={times.Count} mean={totalMs/times.Count:F2}ms p95={times[(int)(times.Count*.95)]:F2}ms max={times[^1]:F2}ms over50={stalls}");
                 if(renderBattle){yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"LiveBattle",null);}
-                player.ReportWallets();Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
+                FieldTrace.Finish(folder);player.ReportWallets();Debug.Log("CAMPAIGN complete");Application.Quit(0);yield break;
             }
             bool settings=true;
             foreach(var p in new[]{Page.Title,Page.Options,Page.Single,Page.Battle,Page.Maps,Page.Player,Page.Vehicles,Page.Bicycle}){

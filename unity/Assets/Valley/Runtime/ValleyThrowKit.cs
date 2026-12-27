@@ -127,10 +127,13 @@ namespace ValleyCamcorder
                 water.clip=Resources.Load<AudioClip>("ValleyEffects/water-stroke");
             }
         }
+        static readonly System.Collections.Generic.Dictionary<string,GameObject> modelSources=new();
         static Transform Model(Transform parent,string key,float size){
             var pivot=new GameObject(key+" contact frame").transform;
             pivot.SetParent(parent,false);
-            var t=Object.Instantiate(Resources.Load<GameObject>(key+"/"+key),pivot,false).transform;
+            if(!modelSources.TryGetValue(key,out var prefab)||!prefab)
+                modelSources[key]=prefab=Resources.Load<GameObject>(key+"/"+key);
+            var t=Object.Instantiate(prefab,pivot,false).transform;
             if(key=="Remote"||key=="Wand")t.localRotation=Quaternion.Euler(0,180,0)*t.localRotation;
             var r=t.GetComponentInChildren<Renderer>();
             if(!skins.TryGetValue(key,out var mat)||!mat){

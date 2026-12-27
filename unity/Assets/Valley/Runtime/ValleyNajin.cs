@@ -821,7 +821,10 @@ namespace ValleyCamcorder
      prior.Normalize();
      float confidence=Mathf.InverseLerp(.035f,.24f,wanted.magnitude);
      float angle=Vector3.SignedAngle(prior,wanted,axis);
-     float limit=dt*680*confidence;
+     // Parallel transport the preceding plane. A late frame must not
+     // flip a nearly straight knee or elbow through the opposite side.
+     float limit=Mathf.Clamp(dt,0,.047f)*680*confidence;
+     angle*=1-Mathf.Exp(-Mathf.Max(0,dt)*46);
      wanted=Quaternion.AngleAxis(Mathf.Clamp(angle,-limit,limit),axis)*prior;
     }
     if(wanted.sqrMagnitude<.00001f){
@@ -849,8 +852,11 @@ namespace ValleyCamcorder
     }
     var held=root.InverseTransformPoint(planted[side]);held.y=foot.y;
     // Limited release also handles strafing and fast turns without knee overreach.
-    if(Vector3.Distance(held,foot)>.23f){releasedFoot.Add(side);return foot;}
-    stance[side]=true;return held;
+    float slip=Vector3.Distance(held,foot);
+    if(slip>=.23f){releasedFoot.Add(side);return foot;}
+    // Transfer weight off the planted foot before releasing it on a turn.
+    var release=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.127f,.23f,slip));
+    stance[side]=true;return Vector3.Lerp(held,foot,release);
    }
    stance[side]=false;releasedFoot.Remove(side);return foot;
   }

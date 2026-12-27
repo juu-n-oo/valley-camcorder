@@ -29,7 +29,7 @@ namespace ValleyCamcorder
         float Transfer=>State==Stage.Reload?Phase(.64f,1.10f)*(1-Phase(2.21f,2.59f)):0;
         internal int InsertSounds;
         internal bool Feeding=>Transfer>.96f;
-        AudioClip loadSeat;
+        static AudioClip loadSeat;
         Vector3 Staged=>new(-.094f,-.186f,.791f);
         Vector3 ClipPoint(int i)=>clips[i].TransformPoint(-.018f,0,0);
         ValleyCharacterDemo carrier;
@@ -175,10 +175,17 @@ namespace ValleyCamcorder
             Advance(dt,true,trigger&&loaded,false,0);
         }
 
-        static Material Surface(Color color,float smooth)
+        // Shell finishes are immutable after assembly. Lamps have per-case state.
+        static readonly System.Collections.Generic.Dictionary<(Color,float),Material> finishes=new();
+        static MeshFilter[] fittings;
+        static Mesh stickerMesh;
+        static AudioClip plugSeat;
+        static Material Surface(Color color,float smooth,bool unique=false)
         {
             var shader=Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if(!unique&&finishes.TryGetValue((color,smooth),out var cached)&&cached)return cached;
             var material=new Material(shader){color=color};
+            if(!unique)finishes[(color,smooth)]=material;
             material.SetFloat("_Smoothness",smooth);
             material.SetFloat("_Glossiness",smooth);
             return material;
@@ -192,7 +199,7 @@ namespace ValleyCamcorder
             red=Surface(new Color(.81f,.19f,.244f),.35f);
             white=Surface(new Color(.92f,.91f,.84f),.27f);
             dark=Surface(new Color(.10f,.13f,.22f),.24f);
-            light=Surface(new Color(.92f,.44f,.065f),.39f);
+            light=Surface(new Color(.92f,.44f,.065f),.39f,true);
             if(!grain){
                 grain=new Texture2D(128,128,TextureFormat.RGBA32,true,true){name="Fine molded plastic grain"};
                 var pixels=new Color32[128*128];
@@ -240,7 +247,8 @@ namespace ValleyCamcorder
                 scraps[i]=Part("Remnant",prop,new(-.143f,y+.007f,-.476f),steel);
             }
             LineCase();
-            foreach(var part in Resources.Load<GameObject>("FlagCase/Fittings").GetComponentsInChildren<MeshFilter>()){
+            if(fittings==null||!fittings[0])fittings=Resources.Load<GameObject>("FlagCase/Fittings").GetComponentsInChildren<MeshFilter>();
+            foreach(var part in fittings){
                 if(part.name=="BB")continue;
                 var fitting=new GameObject(part.name).transform;
                 fitting.SetParent(prop,false);
@@ -260,9 +268,10 @@ namespace ValleyCamcorder
             audioSource.playOnAwake=false;
             plugVoice=gameObject.AddComponent<AudioSource>();
             plugVoice.playOnAwake=false;
-            plugVoice.clip=Resources.Load<AudioClip>("FlagCase/Audio/plugSeat");
+            if(!plugSeat)plugSeat=Resources.Load<AudioClip>("FlagCase/Audio/plugSeat");
+            plugVoice.clip=plugSeat;
             plugVoice.volume=.77f;
-            loadSeat=Resources.Load<AudioClip>("FlagCase/Audio/loadSeat");
+            if(!loadSeat)loadSeat=Resources.Load<AudioClip>("FlagCase/Audio/loadSeat");
             releaseJaw??=Clips("jawRelease",4);gripJaw??=Clips("jawGrip",4);
             open??=Clips("open",5);close??=Clips("close",5);
             if(cues.Count==0)
@@ -274,6 +283,8 @@ namespace ValleyCamcorder
             prop.gameObject.SetActive(false);
         }
 
+        void OnDestroy(){if(light)Destroy(light);}
+
         void ApplySticker()
         {
             var sticker=new GameObject("Taegeukgi sticker (left face)");
@@ -281,15 +292,18 @@ namespace ValleyCamcorder
             sticker.transform.localPosition=new Vector3(-.0836f,0,.128f);
             const float halfWidth=.062f, halfLength=.215f;
             // The top of the printed label faces the lid when the case is upright.
-            var mesh=new Mesh{name="Flag case left sticker"};
-            mesh.vertices=new Vector3[]{
-                new(0,-halfWidth,-halfLength),new(0,halfWidth,-halfLength),
-                new(0,-halfWidth,halfLength),new(0,halfWidth,halfLength)};
-            mesh.uv=new Vector2[]{new(0,0),new(1,0),new(0,1),new(1,1)};
-            mesh.triangles=new[]{0,2,1,2,3,1};
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            sticker.AddComponent<MeshFilter>().sharedMesh=mesh;
+            if(!stickerMesh){
+                var mesh=new Mesh{name="Flag case left sticker"};
+                mesh.vertices=new Vector3[]{
+                    new(0,-halfWidth,-halfLength),new(0,halfWidth,-halfLength),
+                    new(0,-halfWidth,halfLength),new(0,halfWidth,halfLength)};
+                mesh.uv=new Vector2[]{new(0,0),new(1,0),new(0,1),new(1,1)};
+                mesh.triangles=new[]{0,2,1,2,3,1};
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                stickerMesh=mesh;
+            }
+            sticker.AddComponent<MeshFilter>().sharedMesh=stickerMesh;
             var material=Surface(Color.white,.25f);
             if(!stickerTexture)stickerTexture=Resources.Load<Texture2D>("FlagCase/Sticker");
             material.mainTexture=stickerTexture;

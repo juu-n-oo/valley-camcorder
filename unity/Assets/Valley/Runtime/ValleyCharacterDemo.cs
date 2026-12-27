@@ -27,7 +27,7 @@ namespace ValleyCamcorder
 
         // Shared read-only source data. Each actor still owns its skin and transforms.
         static Recipe sharedRecipe;
-        static Mesh sourceSkin,sourceBox;
+        static Mesh sourceSkin,sourceBox,patrolSkin;
         static Mesh[] costumes;
         static BoneWeight[] sourceWeights;
         static float[] motionFrames;
@@ -77,14 +77,18 @@ namespace ValleyCamcorder
                 joints[i]=Node(bone.parent<0 ? body : joints[bone.parent],bone.name);
                 Apply(joints[i],bone.rest,0);
             }
-            var mesh=runtimeSkin=Object.Instantiate(bind);
-            mesh.name="Skinned Valley character demo";
-            var matrices=new Matrix4x4[joints.Length];
-            for(int i=0;i<joints.Length;i++) matrices[i]=joints[i].worldToLocalMatrix*body.localToWorldMatrix;
-            mesh.bindposes=matrices;
-            mesh.boneWeights=sourceWeights;
+            // All actors use the same rest pose. Renderers still own independent bones.
+            if(!patrolSkin){
+                var mesh=Object.Instantiate(bind);
+                mesh.name="Skinned Valley character demo";
+                var matrices=new Matrix4x4[joints.Length];
+                for(int i=0;i<joints.Length;i++) matrices[i]=joints[i].worldToLocalMatrix*body.localToWorldMatrix;
+                mesh.bindposes=matrices;
+                mesh.boneWeights=sourceWeights;
+                patrolSkin=mesh;
+            }
             var skin=body.gameObject.AddComponent<SkinnedMeshRenderer>();
-            skin.sharedMesh=mesh;
+            skin.sharedMesh=patrolSkin;
             skin.bones=joints;
             skin.rootBone=joints[0];
             skin.sharedMaterial=material;
@@ -210,6 +214,13 @@ namespace ValleyCamcorder
         bool patrol;
         internal bool MeasurePatrol;
         internal double PatrolMs,PeakRefillMs,MoveMs,StrideMs,PoseMs;
+        double poseStamp;
+        void PoseCheck(string stage){
+            if(!MeasurePatrol||poseStamp<=0)return;
+            double now=Time.realtimeSinceStartupAsDouble;
+            if(now-poseStamp>.025)Debug.LogWarning($"POSE HITCH {name} {stage} ms={(now-poseStamp)*1000:F1}");
+            poseStamp=now;
+        }
         internal bool Fallen=>physicalBones!=null;
         internal float ImpactBlend=>flinch;
         internal Transform Pelvis=>joints[1];
@@ -238,11 +249,15 @@ namespace ValleyCamcorder
         Transform visitor;
         float paceScale,restClock;
         int laps;
-        Mesh runtimeSkin;
+        // Blast callbacks can disable actors or trigger another blast. Iterate a
+        // snapshot of live candidates, without searching every scene object.
+        static readonly List<ValleyCharacterDemo> blastActors=new();
+        internal static ValleyCharacterDemo[] BlastActors()=>blastActors.ToArray();
+        void Awake()=>blastActors.Add(this);
         void OnDestroy()
         {
+            blastActors.Remove(this);
             StandDown();DropShield();ReleaseBike();
-            if(runtimeSkin)Destroy(runtimeSkin);
         }
 
         static readonly int[] freeElbows={7,13};
@@ -445,20 +460,21 @@ namespace ValleyCamcorder
                 return;
             }
             if(refillPhase==0){
-                if(!RefillVisual)BuildRefill();
+                // Armed patrols use the weapon magazine, never the demo tray and its 40 renderers.
+                if(!armed&&!RefillVisual)BuildRefill();
                 CaseCount=12;
             }
             refillPhase=Mathf.Min(1,refillPhase+dt*(exposure?exposure.Stroke(refillPhase):1)*(patrolEagle?.Shotgun==true?1f/(patrolEagle.ShellSeconds*patrolEagle.Capacity):patrolEagle?.Revolver==true?1f/2.65f:(patrolEagle?.Mac==true||patrolEagle?.Uzi==true)?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
             float Key(int i)=>GestureKey(refillPhase,i);
-            CaseCount=Mathf.RoundToInt(Mathf.Lerp(12,displayGlass.Length,
+            CaseCount=Mathf.RoundToInt(Mathf.Lerp(12,displayGlass?.Length??20,
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.67f,refillPhase))));
-            for(int i=0;i<displayGlass.Length;i++)
+            if(!armed&&displayGlass!=null)for(int i=0;i<displayGlass.Length;i++)
                 if(displayGlass[i].gameObject.activeSelf!=(i<CaseCount))displayGlass[i].gameObject.SetActive(i<CaseCount);
             joints[6].rotation=Quaternion.AngleAxis(-Key(14),body.right)*joints[6].rotation;
             joints[7].localRotation*=Quaternion.Euler(-Key(15),0,0);
             joints[8].localRotation*=Quaternion.Euler(0,Key(16),0);
             joints[5].rotation=Quaternion.AngleAxis(Key(18),body.right)*joints[5].rotation;
-            RefillVisual.gameObject.SetActive(!armed&&refillPhase>.11f&&refillPhase<.91f);
+            if(RefillVisual)RefillVisual.gameObject.SetActive(!armed&&refillPhase>.11f&&refillPhase<.91f);
             if(refillPhase>=1){
                 refillPhase=0;
                 RefillCycles++;
@@ -738,7 +754,7 @@ namespace ValleyCamcorder
             }
             if(MeasurePatrol){
                 double end=Time.realtimeSinceStartupAsDouble;
-                StrideMs=(end-stamp)*1000;stamp=end;
+                StrideMs=(end-stamp)*1000;poseStamp=stamp=end;
             }
             // Carry weight through the spine, allowing the head to lag by a few degrees.
             // Feed acceleration into the spine before the armed grip solve.
@@ -791,11 +807,14 @@ namespace ValleyCamcorder
                     joints[arm+3].rotation=Quaternion.AngleAxis(sign*4*relaxed,body.forward)*joints[arm+3].rotation;
                 }
             }
+            PoseCheck("spine");
             ShowToy(showcase,dt);
             if(MeasurePatrol&&refill){
                 double startRefill=Time.realtimeSinceStartupAsDouble;
                 AnimateRefill(true,dt);
-                PeakRefillMs=Math.Max(PeakRefillMs,(Time.realtimeSinceStartupAsDouble-startRefill)*1000);
+                var spent=(Time.realtimeSinceStartupAsDouble-startRefill)*1000;
+                PeakRefillMs=Math.Max(PeakRefillMs,spent);
+                if(spent>25)Debug.LogWarning($"REFILL HITCH {name} ms={spent:F2} phase={refillPhase:F2}");
             }else AnimateRefill(refill,dt);
             FingerOpening=0;
             if(InExchange && visitor)Exchange(dt);
@@ -817,7 +836,7 @@ namespace ValleyCamcorder
             }
             Swim(dt);
             if(armed){
-                LowAimPose(dt);RecoilPose(dt);MatchPose(dt);
+                LowAimPose(dt);RecoilPose(dt);PoseCheck("gesture");MatchPose(dt);PoseCheck("match");
                 bool focus=State==MatchState.Attack&&!Swimming&&!patrolBike&&!InExchange&&FieldGun&&FieldGun.gameObject.activeInHierarchy;
                 float gap=focus?Vector3.Distance(joints[5].position,FieldGun.position):0;
                 cheek=Mathf.Lerp(cheek,Mathf.InverseLerp(.17f,.33f,gap),1-Mathf.Exp(-dt*13));
@@ -842,6 +861,7 @@ namespace ValleyCamcorder
             }
             FlexGloves(dt);
             FollowSlope(dt);
+            PoseCheck("head-gloves");poseStamp=0;
             if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-stamp)*1000;
             flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
             var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
