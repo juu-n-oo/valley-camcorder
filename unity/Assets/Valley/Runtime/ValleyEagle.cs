@@ -70,7 +70,11 @@ namespace ValleyCamcorder
         }
         static AudioClip EffectFor(string path){
             if(!sharedEffects.TryGetValue(path,out var clip)||(!ReferenceEquals(clip,null)&&!clip))
+            {
                 sharedEffects[path]=clip=Resources.Load<AudioClip>(path);
+                if(clip&&clip.loadState==AudioDataLoadState.Unloaded&&clip.loadType!=AudioClipLoadType.Streaming)
+                    clip.LoadAudioData();
+            }
             return clip;
         }
         readonly Dictionary<string,AudioClip> clips=new();
@@ -400,19 +404,22 @@ namespace ValleyCamcorder
             spring.localScale=new Vector3(1,(y-FollowerHalf-SpringBase)/.098f,1);
         }
 
+        float MagazineOut=>Uzi?.167f:Mac?.161f:Glock?.143f:M9?.147f:.15f;
+        float MagazineIn=>Uzi?.724f:Mac?.713f:Glock?.672f:M9?.688f:.7f;
         internal void Magazine(int count,float t)
         {
             if(count!=lastCount){
                 lastCount=count;
                 Feed(rounds,follower,spring,count);
             }
-            float travel=Window(t,.15f,.33f,.54f,.7f);
+            float travel=Window(t,MagazineOut,Pdw?.35f:.33f,Pdw?.53f:.54f,MagazineIn);
+            float tilt=Window(t,.305f,.39f,.51f,.57f);
             float pocket=Window(t,.31f,.44f,.47f,.58f);
             foreach(var piece in feedInterior)piece.forceRenderingOff=travel<.02f;
             var axis=Pdw?Quaternion.identity:Quaternion.Euler(11,0,0);
             mag.localPosition=new Vector3(0,-.015f,Pdw?-.002f:M9?-.021f:-.007f)
                 +axis*Vector3.down*((Pdw?.15f:.116f)*travel)+new Vector3(-.12f,-.21f,-.038f)*pocket;
-            mag.localRotation=axis*Quaternion.Euler(0,36*pocket,12*pocket);
+            mag.localRotation=axis*Quaternion.Euler((Pdw?-7:4)*tilt,(Uzi?24:Mac?30:36)*pocket,(M9?9:12)*pocket);
         }
         float PalmHeight=>Uzi?-.067f:Pdw?-.083f:-.045f;
         void Animate(float dt,int count,float t)
@@ -468,11 +475,11 @@ namespace ValleyCamcorder
                 hammer.localPosition=hinge-hammer.localRotation*hinge;
             }
             if(t>0){
-                float latch=.15f,cloth=.42f;
+                float latch=MagazineOut,cloth=.42f;
                 if(lastPhase<latch&&t>=latch)Cue("Latch");
                 if(lastPhase<cloth&&t>=cloth)Cue("Fabric");
                 if(Tactical&&lastPhase<.75f&&t>=.75f)Cue("Fabric");
-                if(lastPhase<.685f&&t>=.685f)Cue("Seat");
+                if(lastPhase<MagazineIn&&t>=MagazineIn)Cue("Seat");
                 if(!Tactical&&lastPhase<.805f&&t>=.805f)Cue("Rack");
             }
             lastPhase=t;

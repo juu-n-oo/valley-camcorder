@@ -1491,6 +1491,7 @@ namespace ValleyCamcorder
             shoulder+=body.up*(carrySpace.water*.09f)-body.forward*(carrySpace.wall*.075f);
             facing=Quaternion.AngleAxis(carrySpace.wall*50-carrySpace.water*18,body.right)*facing;
             patrolCase.PatrolStep(dt,shoulder,facing,target,fire&&carrySpace.wall<.12f);
+            PoseCheck("case-motion");
             if(patrolCase.Shots!=shots){FieldTrace.Note(this,"shot");Throws++;cooldown=4.4f;}
             var left=patrolCase.Left;
             var right=patrolCase.Right;
@@ -1571,6 +1572,8 @@ namespace ValleyCamcorder
             }
             return true;
         }
+        readonly float[] gripCurl=new float[8];
+        float lastGripAt=-10;
         void EaglePose(float dt,bool mounted)
         {
             matchProp.gameObject.SetActive(false);
@@ -1613,8 +1616,18 @@ namespace ValleyCamcorder
                 ReachMatch(6,left.Point-lt*palmOffset,-body.right-body.up);
                 joints[8].rotation=lt;
             }
-            for(int i=0;i<patrolDigits.Length;i++)if(patrolDigits[i])
-                patrolDigits[i].localRotation=Quaternion.Euler(-Mathf.Lerp(service&&i<4?32:61,41,i<4?patrolEagle.LoadGrip:patrolEagle.OperatingGrip)-2*(i%4),0,0);
+            float gap=Time.time-lastGripAt;
+            lastGripAt=Time.time;
+            for(int i=0;i<patrolDigits.Length;i++){
+                if(!patrolDigits[i])continue;
+                int digit=i%4;
+                float grasp=i<4?patrolEagle.LoadGrip:patrolEagle.OperatingGrip;
+                float targetCurl=Mathf.Lerp(service&&i<4?32:61,41,grasp)+2*digit;
+                if(i==4)targetCurl=Mathf.Lerp(service||!aiming?25:53,64,patrolEagle.Press);
+                float blend=gap>.25f?1:1-Mathf.Exp(-(37-4*digit)*Mathf.Max(dt,gap));
+                gripCurl[i]=Mathf.Lerp(gripCurl[i],targetCurl,blend);
+                patrolDigits[i].localRotation=Quaternion.Euler(-gripCurl[i],0,0);
+            }
             PoseCheck("grip");
             if(!aiming||service||(patrolEagle.Shotgun||patrolEagle.field!=0)&&patrolEagle.kick>0||cooldown>0||flinch>.45f||dt<=0||remaining<=0||!guide.BattleLive)return;
             var muzzle=patrolEagle.Muzzle;
@@ -1651,7 +1664,11 @@ namespace ValleyCamcorder
                 State is not (MatchState.Interrupted or MatchState.Tag or MatchState.Refill)&&
                 (patrolCase==null||patrolCase.Ammo+patrolCase.Reserve>0||patrolCase.Busy)&&
                 (Vector3.Distance(body.position,EnemyCentre)>7||patrolCase&&(patrolCase.Busy||patrolCase.Servicing));
-            if(useCase&&!patrolCase)patrolCase=ValleyFlagCase.Issue(guide,this);
+            if(useCase&&!patrolCase){
+                PoseCheck("case-start");
+                patrolCase=ValleyFlagCase.Issue(guide,this);
+                PoseCheck("case-build");
+            }
             if(!useCase&&patrolCase&&!patrolCase.Holstered)patrolCase.HideImmediately();
             if(patrolBike){RidePose();RideCombat(dt);return;}
             if(disarmed>0){PickupPose(dt);return;}

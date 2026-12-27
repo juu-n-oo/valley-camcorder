@@ -143,7 +143,7 @@ namespace ValleyCamcorder
             if(charge)pull=Mathf.Max(pull,rack);
             if(count==0&&!Manual&&field is not (21 or 23 or 24)){
                 // Blend out the latched state as the reload animation takes over.
-                float held=Ease(cycle,0,.25f)*(1-Ease(t,.62f,.71f));
+                float held=Ease(cycle,0,.25f)*(1-Ease(t,.88f,.94f));
                 pull=Mathf.Max(pull,held);
             }
             if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
@@ -196,15 +196,22 @@ namespace ValleyCamcorder
                 // Withdraw only after the fingers close. Change the feed at the bottom of the stroke.
                 float withdraw=Window(t,slap?.26f:.16f,.36f,.5f,.65f);
                 float stow=Window(t,.325f,.425f,.438f,.54f);
-                float tilt=field is 23 or 24?24:field==25?-19:7;
-                mag.localRotation=Quaternion.Euler(withdraw*tilt,-22*stow,-9*withdraw);
+                // Keep the pivot at the well. Rock the forward lug clear before the hand drops.
+                float rock=Window(t,.158f,.245f,.59f,.65f);
+                float pitch=field switch{
+                    18=>11*rock+5*withdraw,23=>16*rock+8*withdraw,24=>14*rock+12*withdraw,
+                    25=>-19*withdraw,21=>3*withdraw,20=>4*withdraw,22=>6*withdraw,
+                    26=>-6*withdraw,27=>-10*withdraw,29=>-4*withdraw,_=>7*withdraw};
+                float bank=field switch{25=>12,27=>-4,21=>-6,_=>-9};
+                mag.localRotation=Quaternion.Euler(pitch,-22*stow,bank*withdraw);
                 mag.localPosition=well-mag.localRotation*well+Vector3.down*(FieldHeight+.025f)*withdraw
                     +new Vector3(-.108f,-.224f,-.065f)*stow;
                 UpdateFieldFeed(t>.43f?(npc?Capacity:Mathf.Min(Capacity,count+reserve)):count);
             }
 
             if(t>lastPhase){
-                if(lastPhase<.16f&&t>=.16f)Cue("Latch");
+                float latch=slap?.26f:.16f;
+                if(lastPhase<latch&&t>=latch)Cue("Latch");
                 if(lastPhase<.4f&&t>=.4f)Cue("Fabric");
                 if(lastPhase<.65f&&t>=.65f)Cue("Seat");
                 float release=slap?.86f:.88f;

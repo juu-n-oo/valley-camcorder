@@ -571,6 +571,7 @@ namespace ValleyCamcorder
    surface.localBounds=new Bounds(Vector3.up*1.15f,Vector3.one*1.8f);
    return surface;
   }
+  readonly bool[] shoulderLit=new bool[2];
   readonly Renderer[][] shoulderSurfaces=new Renderer[2][];
   MaterialPropertyBlock shoulderLight;
   static readonly int ShoulderOrigin=Shader.PropertyToID("_ShoulderOrigin");
@@ -1626,7 +1627,10 @@ namespace ValleyCamcorder
    for(int i=0;i<2;i++){
     var deltoidPart=deltoid[i];if(!deltoidPart)continue;
     bool show=full&&plain&&IndexFit.Clothes[1]!=0;
-    if(show||deltoidPart.gameObject.activeSelf)LightShoulder(i,i==0?3:5,show);
+    // A short sleeve hides only the top of the arm. Keep both elbow surfaces
+    // in the same lighting frame even when the deltoid patch is hidden.
+    if(plain||shoulderLit[i])LightShoulder(i,i==0?3:5,plain);
+    shoulderLit[i]=plain;
     if(deltoidPart.gameObject.activeSelf!=show)deltoidPart.gameObject.SetActive(show);
     if(originalShoulder[i])originalShoulder[i].enabled=!show;
     if(!show)continue;

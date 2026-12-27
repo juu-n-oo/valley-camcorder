@@ -52,9 +52,16 @@ Shader "Valley/Yunmi Ink"
      float3 distal=offset-_ElbowDirection.xyz*max(0,dot(offset,_ElbowDirection.xyz));
      float towardForearm=smoothstep(-.18,.18,length(proximal)-length(distal));
      float3 radial=lerp(proximal,distal,towardForearm);
-     float weight=1-smoothstep(.35,.78,dot(offset,_ElbowDirection.xyz))*smoothstep(.92,1.23,dot(d,axis)+dot(offset,_ElbowDirection.xyz));
-     float3 soft=SafeNormalize(radial+eye*.13+float3(0,.025,0));
-     n=SafeNormalize(lerp(n,soft,weight));
+     // Smooth the inner fold when the forearm doubles back across the upper arm.
+     float joint=1-smoothstep(.16,.43,length(offset));
+     radial=lerp(radial,offset,.35*joint);
+     // Use distance along the forearm alone for the return to the wrist.
+     // A flexed elbow can place the wrist behind the upper arm projection.
+     float distalT=dot(offset,_ElbowDirection.xyz);
+     float weight=1-smoothstep(.9,1.25,distalT);
+     float3 soft=SafeNormalize(radial+eye*(.069+.021*joint)+float3(0,.012,0));
+     float3 bendNormal=SafeNormalize(lerp(n,soft,.84));
+     n=SafeNormalize(lerp(n,bendNormal,weight));
     }
     float band=lerp(1,lerp(.96,1,smoothstep(-.45,.55,dot(n,GetMainLight().direction))),_Contour);
     float light=dot(n,GetMainLight().direction);
