@@ -1437,3 +1437,18 @@ Local review folder is D:/ZULY00-Workspace/_work/tripo. See Requests.md and Revi
 - Rendered 768x576, 36 NPC slots, first 60 frames excluded. Seed 54 rabbit 17940 samples mean 17.02 ms p95 27.79 max 517.73 over50 73 (baseline 32), end 306.84s BBBRR. Seed 71 bear 35940 samples mean 15.84 ms p95 25.70 max 460.50 over50 30 (baseline 120), end 570.70s RRBBB. Remaining stalls outside the player update, NPC slot 33 and scenery processing need investigation. Runs are not deterministic. The 147 rabbit trial reached 1248 ms. No sustained frame guarantee.
 - Removed experimental distant patrol throttling after inconsistent results. Optional D3D11 trial crashed. Retained default D3D12. Excluded paused 146 trials and added an unattended campaign pause guard. Buffered battle events go to battle-events.log in review output.
 - Local Review150.html links gameplay captures and tracks all 29 items including open work. Full customization, weapon reference parity, every point of contact and visual acceptance remain open.
+
+## Windows player review 156
+
+Ran rendered ground battles at 768×576 with 36 NPC slots. The timing interval excludes the first 60 frames. Frame statistics include all subsequent outliers. Campaign log messages now flush after measurement, so comparisons with earlier diagnostics also reflect less synchronous logging. Each run plays out differently.
+
+| Side / seed | Measured frames | Mean ms | P95 ms | Max ms | Over 50 ms |
+|---|---:|---:|---:|---:|---:|
+| Rabbit 54 A | 17940 | 16.42 | 24.60 | 278.91 | 11 |
+| Rabbit 54 B | 17940 | 17.09 | 30.09 | 65.29 | 44 |
+| Rabbit 54 extended | 71940 | 17.30 | 28.96 | 157.90 | 92 |
+| Bear 71 | 35940 | 15.44 | 23.37 | 66.60 | 6 |
+
+All four completed. The earlier 1248.47 ms stall did not recur here. A separate 354.1 ms frame during initialization and shorter battle spikes remain. Parked-car dents keep the original collision hull. Blast deformation and stationary prop work may unfold over subsequent frames.
+
+Review 155 passed 348 equipped-pose and 5568 wardrobe checks. Maximum recorded pad offset was 2.40 mm and estimated finger overlap 0.13 mm. Review 152 passed 29952 entry/exit checks across 14976 configurations. These checks sample selected anchors. They do not guarantee collision-free movement throughout the animation. Visual review sampled actual frames and still shows lighting-dependent seams on the slide. Complete reference, wardrobe and gameplay acceptance remains open. Local comparison gallery and the 29-item status list are in _work/tripo/Review156.html in the workspace.
