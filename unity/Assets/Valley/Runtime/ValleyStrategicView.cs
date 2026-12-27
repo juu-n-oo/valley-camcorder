@@ -256,7 +256,7 @@ namespace ValleyCamcorder
                 site.counterUntil=hostile?0:Time.time+90;
                 nextOrders=0;
                 player.Mobilize();
-                Debug.Log($"FRONT capture {site.label} side={Score(site.label).owner} time={Time.time:F1}");
+                FieldTrace.Record($"FRONT capture {site.label} side={Score(site.label).owner} time={Time.time:F1}");
                 announcement=3;
                 message=Solo?site.label+(hostile?" RABBIT":" BEAR"):site.label+(hostile?" LOST":" SECURED");
             }

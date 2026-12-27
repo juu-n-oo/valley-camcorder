@@ -171,7 +171,7 @@ namespace ValleyCamcorder
     owner.StartCoroutine(Fly(shot,dir,rocket,npc,owner,rocket));
    }
    FieldTrace.Note(npc,slot==2?"smoke":slot==1?"mg":primary==1?"launch":primary==2?"burn":"ball");
-   if(npc&&used[slot]==0)Debug.Log($"FRONT volley {npc.name} main={primary} slot={slot}");
+   if(npc&&used[slot]==0)FieldTrace.Record($"FRONT volley {npc.name} main={primary} slot={slot}");
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
    if(++used[slot]>=Capacity)reload[slot]=Time.time+(slot==2?28:slot==1?3.1f:flame?5:primary==1?6:2.7f);
   }
@@ -396,7 +396,8 @@ namespace ValleyCamcorder
     if(!f||!f.gameObject.activeInHierarchy||!f.sharedMesh)continue;
     var q=f.transform.InverseTransformPoint(world);
     if(f.sharedMesh.bounds.SqrDistance(q)>best)continue;
-    var verts=damageMeshes.TryGetValue(f,out var state)?state.shape:f.sharedMesh.vertices;
+    var verts=damageMeshes.TryGetValue(f,out var state)?state.shape:
+     fit.restPanels.TryGetValue(f.sharedMesh,out var rest)?rest:f.sharedMesh.vertices;
     foreach(var v in verts){
      float d=(v-q).sqrMagnitude;
      if(d<best){best=d;panel=f;center=v;}
@@ -405,7 +406,8 @@ namespace ValleyCamcorder
    if(panel&&Hull>0){
     if(!damageMeshes.TryGetValue(panel,out var m)){
      var mesh=panel.sharedMesh;
-     m=(mesh,Instantiate(mesh),mesh.vertices,mesh.vertices);
+     var source=fit.restPanels.TryGetValue(mesh,out var rest)?rest:mesh.vertices;
+     m=(mesh,Instantiate(mesh),source,(Vector3[])source.Clone());
      panel.sharedMesh=m.bent;damageMeshes.Add(panel,m);
     }
     var anchor=transform.InverseTransformPoint(panel.transform.TransformPoint(center));

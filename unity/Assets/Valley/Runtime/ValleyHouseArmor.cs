@@ -40,6 +40,7 @@ namespace ValleyCamcorder
   internal static void PrepareVehicles(){
    if(meshes.Count==0)foreach(var f in Resources.Load<GameObject>("HouseArmor/HouseArmor").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
    if(!meshes.ContainsKey("CabDark"))foreach(var f in Resources.Load<GameObject>("Scout/Scout").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   PrepareCoats();
    // Decode the finite set of packed cabins and build their fairings during map load.
    // Late reinforcements must never decode a texture on the combat thread.
    foreach(var id in new[]{"H1","H2","H3","H4","H5","H1T","H2T","H3T","H4T","H5T","S3","S4","S5","S7"})LoadShell(id);

@@ -37,6 +37,10 @@ namespace ValleyCamcorder
         internal bool Servicing=>State==Stage.Reload||(!loaded&&reserve>0&&State is Stage.IdleAimed or Stage.ADS);
         float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
         AudioSource audioSource,plugVoice;
+        bool Audible=>!carrier||!view||(view.transform.position-transform.position).sqrMagnitude<=165*165;
+        void PlayClip(AudioClip clip,float gain){
+            if(clip&&Audible)audioSource.PlayOneShot(clip,gain);
+        }
         internal int PlugSounds;
         // The final detent in the recorded connector movement peaks 536 ms into the clip.
         const float PlugLocked=1.50f,PlugStart=PlugLocked-.536f;
@@ -47,7 +51,7 @@ namespace ValleyCamcorder
             if(clips.Length==0)return;
             int pick=Random.Range(0,clips.Length-(last>=0&&clips.Length>1?1:0));
             if(pick>=last&&last>=0&&clips.Length>1)pick++;
-            audioSource.PlayOneShot(clips[pick],.56f);
+            PlayClip(clips[pick],.56f);
             last=pick;count++;
         }
         static AudioClip switchClick,readyTone,launchWhoosh,fireSwitch;
@@ -164,6 +168,10 @@ namespace ValleyCamcorder
             item.audioSource.rolloffMode=AudioRolloffMode.Linear;
             item.audioSource.maxDistance=165;
             item.audioSource.minDistance=7;
+            item.plugVoice.spatialBlend=1;
+            item.plugVoice.rolloffMode=AudioRolloffMode.Linear;
+            item.plugVoice.minDistance=2;
+            item.plugVoice.maxDistance=45;
             return item;
         }
 
@@ -182,8 +190,8 @@ namespace ValleyCamcorder
         static AudioClip plugSeat;
         static Material Surface(Color color,float smooth,bool unique=false)
         {
-            var shader=Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if(!unique&&finishes.TryGetValue((color,smooth),out var cached)&&cached)return cached;
+            var shader=Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var material=new Material(shader){color=color};
             if(!unique)finishes[(color,smooth)]=material;
             material.SetFloat("_Smoothness",smooth);
@@ -277,6 +285,11 @@ namespace ValleyCamcorder
             if(cues.Count==0)
                 foreach(var key in new[]{"draw","stow","scuff"})cues[key]=Resources.Load<AudioClip>("FlagCase/Audio/"+key);
             if(!fireSwitch)fireSwitch=Resources.Load<AudioClip>("FlagCase/Audio/fireSwitch");
+            if(!carrier){
+                foreach(var clip in Resources.LoadAll<AudioClip>("FlagCase/Audio"))
+                    if(clip&&clip.loadState==AudioDataLoadState.Unloaded&&clip.loadType!=AudioClipLoadType.Streaming)
+                        clip.LoadAudioData();
+            }
             if(!switchClick)switchClick=Sound("Toy switch",.08f,420,.62f);
             if(!readyTone)readyTone=Sound("Ready chime",.18f,740,.08f);
             if(!launchWhoosh)launchWhoosh=Sound("Rocket whoosh",.48f,93,.77f);
@@ -342,12 +355,12 @@ namespace ValleyCamcorder
 
         void Cue(string name)
         {
-            if(cues.TryGetValue(name,out var clip)&&clip)audioSource.PlayOneShot(clip,.68f);
+            if(cues.TryGetValue(name,out var clip)&&clip)PlayClip(clip,.68f);
         }
 
         void Cue(AudioClip[] variants)
         {
-            if(variants.Length>0)audioSource.PlayOneShot(variants[Random.Range(0,variants.Length)],.68f);
+            if(variants.Length>0)PlayClip(variants[Random.Range(0,variants.Length)],.68f);
         }
 
         Transform Part(string name,Transform parent,Vector3 position,Material material,Quaternion? rotation=null)
@@ -488,15 +501,15 @@ namespace ValleyCamcorder
             {
                 case Stage.Equipping:
                     if(Cross(.36f))Cue(open);
-                    if(Cross(PlugStart)&&plugVoice.clip){
+                    if(Cross(PlugStart)&&plugVoice.clip&&Audible){
                         plugVoice.time=Mathf.Min(time-PlugStart,.536f);
                         plugVoice.Play();
                         PlugSounds++;
                     }
                     if(Cross(PlugLocked)){
                         ignition=true;
-                        if(!plugVoice.clip)audioSource.PlayOneShot(switchClick,.55f);
-                        audioSource.PlayOneShot(readyTone,.29f);
+                        if(!plugVoice.clip)PlayClip(switchClick,.55f);
+                        PlayClip(readyTone,.29f);
                     }
                     if(time>=1.78f)Enter(Stage.IdleAimed);
                     break;
@@ -511,7 +524,7 @@ namespace ValleyCamcorder
                     break;
                 case Stage.Fire:
                     if(Cross(.045f)&&fireSwitch){
-                        audioSource.PlayOneShot(fireSwitch,.88f);
+                        PlayClip(fireSwitch,.88f);
                         FireClicks++;
                     }
                     if(Cross(.09f))Fire();
@@ -521,6 +534,7 @@ namespace ValleyCamcorder
                     for(int i=0;i<2;i++){
                         if(Cross(.28f+i*.34f)&&spent[i]){
                             spent[i]=false;
+                            if(!Audible)continue;
                             var chip=Instantiate(scraps[i].gameObject,scraps[i].position,scraps[i].rotation);
                             chip.transform.localScale=scraps[i].lossyScale;
                             var box=chip.AddComponent<BoxCollider>();
@@ -534,7 +548,7 @@ namespace ValleyCamcorder
                         if(Cross(2.85f+i*.40f))JawSound(gripJaw,ref lastGrip,ref GrippedSounds);
                     }
                     // 10.823 s on the supplied recording lines up with full seating at 2.50 s.
-                    if(Cross(1.932f)&&loadSeat){audioSource.PlayOneShot(loadSeat,.77f);InsertSounds++;}
+                    if(Cross(1.932f)&&loadSeat){PlayClip(loadSeat,.77f);InsertSounds++;}
                     if(Cross(3.26f)){loaded=true;reserve--;}
                     if(time>=ReloadTime)Enter(Stage.IdleAimed);
                     break;
@@ -628,8 +642,8 @@ namespace ValleyCamcorder
         {
             loaded=false;spent[0]=spent[1]=true;shots++;kick=1;
             if(carrier)carrier.shotMotion.Pulse(1.2f);else if(player)player.shotMotion.Pulse(1.2f);
-            if(!fireSwitch)audioSource.PlayOneShot(switchClick,.46f);
-            audioSource.PlayOneShot(launchWhoosh,.95f);
+            if(!fireSwitch)PlayClip(switchClick,.46f);
+            PlayClip(launchWhoosh,.95f);
             var model=MakePayload(null);
             model.localScale=prop.lossyScale;
             var focus=destination;

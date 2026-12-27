@@ -10,7 +10,6 @@ namespace ValleyCamcorder
         {
             public Mesh mesh;
             public Vector3[] rest, current;
-            public MeshCollider collider;
             public Transform transform;
             public bool painted;
         }
@@ -30,7 +29,7 @@ namespace ValleyCamcorder
                 if(!render || !render.sharedMaterial) continue;
                 var mesh=filter.mesh;
                 skins.Add(new Skin {mesh=mesh,rest=mesh.vertices,current=mesh.vertices,
-                    collider=filter.GetComponent<MeshCollider>(),transform=filter.transform,
+                    transform=filter.transform,
                     painted=render.sharedMaterial.HasProperty("_Kind")&&render.sharedMaterial.GetInt("_Kind") is 39 or 58 or 59});
             }
         }
@@ -69,11 +68,8 @@ namespace ValleyCamcorder
                 skin.mesh.vertices=skin.current;
                 skin.mesh.RecalculateNormals();
                 skin.mesh.RecalculateBounds();
-                if(skin.collider)
-                {
-                    skin.collider.sharedMesh=null;
-                    skin.collider.sharedMesh=skin.mesh;
-                }
+                // Keep the imported collision hull independent of the cosmetic
+                // mesh. A fresh cook of every panel can stall the physics tick.
             }
         }
 

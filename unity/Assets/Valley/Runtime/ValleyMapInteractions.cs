@@ -328,6 +328,7 @@ namespace ValleyCamcorder
         void Update()
         {
             if(!player)return;
+            if(!player.Paused)DrainBlastDebris();
             TrimFinishes();
             if(pools.Count>0&&!player.Paused)WaterTick(Time.deltaTime);
             CheckVenueAudio();
@@ -636,7 +637,7 @@ namespace ValleyCamcorder
                 if(n<18)TossTimberFragments(item);
                 Collapse(item,at-dir,7,n<24);
             }
-            if(n>0)Debug.Log($"FRONT collapse pieces={n}");
+            if(n>0)FieldTrace.Record($"FRONT collapse pieces={n}");
         }
 
         static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
@@ -689,6 +690,46 @@ namespace ValleyCamcorder
             if(panel)SupportLost(at,dir);
         }
 
+        // Snapshot contact geometry at detonation. Only static scenery can be deferred;
+        // actors, moving bodies, vehicles and their impulses stay on the simulation tick.
+        readonly Queue<(Collider contact,ValleyFixture fixture,Vector3 point,Vector3 direction,
+            Vector3 origin,float radius,float damage,float falloff,float knockback,bool fragments)> blastDebris=new();
+        // Impulses and combat health are synchronous. Cosmetic parked-car dents
+        // retain their local anchor if a door swings before the visual update.
+        readonly Queue<(ValleyVehicleDamage target,Vector3 at,Vector3 direction,float strength)> dentWork=new();
+        void DrainDents(){
+            if(dentWork.Count==0)return;
+            double until=Time.realtimeSinceStartupAsDouble+.0012;
+            do{
+                var dent=dentWork.Dequeue();
+                if(!dent.target||!dent.target.isActiveAndEnabled)continue;
+                var node=dent.target.transform;
+                dent.target.Apply(node.TransformPoint(dent.at),node.TransformDirection(dent.direction),dent.strength);
+            }while(dentWork.Count>0&&Time.realtimeSinceStartupAsDouble<until);
+        }
+        void DrainBlastDebris(){
+            DrainDents();
+            if(blastDebris.Count==0)return;
+            double until=Time.realtimeSinceStartupAsDouble+.0015;
+            do{
+                var hit=blastDebris.Dequeue();
+                var c=hit.contact;
+                if(!c||!c.enabled||!c.gameObject.activeInHierarchy)continue;
+                var f=hit.fixture;
+                if(!f){
+                    if(SceneryContact(c))BreachImpact(c,hit.point,hit.direction,hit.damage*hit.falloff/13f);
+                    else BreachImpact(c,hit.origin,hit.direction,hit.damage/17f,hit.radius);
+                    continue;
+                }
+                if(f.Broken||f.IsCarried)continue;
+                BreachImpact(c,hit.point,hit.direction,hit.damage*hit.falloff/17f);
+                if(f.Broken)continue;
+                if(f.kind is "glass" or "ceramic")f.Break(hit.point,true,hit.fragments);
+                else if(f.portable&&!f.IsCarried)f.Nudge(hit.direction*(hit.knockback*hit.falloff),hit.point,1.5f);
+                else if(hit.falloff>.54f&&f.kind is ("wallPanel" or "detail"))SootAt(f.gameObject,hit.origin,hit.radius);
+            }while(blastDebris.Count>0&&Time.realtimeSinceStartupAsDouble<until);
+        }
+
         internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false)
         {
             double impactStart=Time.realtimeSinceStartupAsDouble;
@@ -713,38 +754,82 @@ namespace ValleyCamcorder
             var damaged=new HashSet<ValleyBicyclePart>();
             var vehicles=new HashSet<ValleyVehicleDamage>();
             var fabrics=new HashSet<ValleyFabric>();
-            foreach(var contact in Physics.OverlapSphere(at,radius,player.interactionMask,QueryTriggerInteraction.Ignore))
+            var overlaps=Physics.OverlapSphere(at,radius,player.interactionMask,QueryTriggerInteraction.Ignore);
+            double queryEnd=Time.realtimeSinceStartupAsDouble,cycleCost=0,propCost=0;
+            double longest=0,geometry=0,skinTime=0,clothTime=0;
+            Collider slowest=null,prior=null;
+            double last=queryEnd;
+            void SampleContact(Collider current){
+                double now=Time.realtimeSinceStartupAsDouble;
+                if(now-last>longest){slowest=prior;longest=now-last;}
+                last=now;prior=current;
+            }
+            foreach(var contact in overlaps)
             {
+                SampleContact(contact);
+                if(!contact||!contact.enabled)continue;
                 var point=contact is MeshCollider mesh&&!mesh.convex
                     ?contact.bounds.ClosestPoint(at):contact.ClosestPoint(at);
+                geometry+=Time.realtimeSinceStartupAsDouble-last;
                 var falloff=Falloff(point);
                 var direction=(point-at+Vector3.up*.30f).normalized;
                 var fixture=contact.GetComponentInParent<ValleyFixture>();
+                if(!contact.attachedRigidbody&&falloff>0){
+                    if(fixture&&!fixture.IsCarried&&(fixture.portable||fixture.kind is ("wallPanel" or "detail" or "glass" or "ceramic"))
+                        &&!contact.GetComponentInParent<ValleyVehicleDamage>()&&!contact.GetComponentInParent<ValleyBicyclePart>()
+                        &&!contact.GetComponent<ValleyFabric>()){
+                        if(!fixture.Broken&&broken.Add(fixture))
+                            blastDebris.Enqueue((contact,fixture,point,direction,at,radius,damage,falloff,knockback,broken.Count<=EffectBudget));
+                        continue;
+                    }
+                    if(!fixture&&(SceneryContact(contact)||player.world.GroveTree(contact,out _)||
+                        contact is MeshCollider trunk&&player.world.timberTiles.ContainsKey(trunk))){
+                        blastDebris.Enqueue((contact,null,point,direction,at,radius,damage,falloff,knockback,false));
+                        continue;
+                    }
+                }
                 if(SceneryContact(contact)&&falloff>0)BreachImpact(contact,point,direction,damage*falloff/13f);
                 if(player.world.GroveTree(contact,out _)||contact is MeshCollider wood&&player.world.timberTiles.ContainsKey(wood))
                     BreachImpact(contact,at,direction,damage/17f,radius);
                 if(fixture&&broken.Add(fixture)&&!fixture.Broken)
                 {
+                    double propStart=Time.realtimeSinceStartupAsDouble;
                     BreachImpact(contact,point,direction,damage*falloff/17f);
-                    if(fixture.Broken)continue;
+                    if(fixture.Broken){propCost+=Time.realtimeSinceStartupAsDouble-propStart;continue;}
                     if(fixture.kind is "glass" or "ceramic")fixture.Break(point,true,broken.Count<=EffectBudget);
                     else if(fixture.portable&&!fixture.IsCarried)fixture.Nudge(direction*(knockback*falloff),point,1.5f);
                     else if(falloff>.54f&&fixture.kind is ("wallPanel" or "detail"))
                         SootAt(fixture.gameObject,at,radius);
+                    propCost+=Time.realtimeSinceStartupAsDouble-propStart;
                 }
                 var vehicle=contact.GetComponentInParent<ValleyVehicleDamage>();
-                if(vehicle&&vehicles.Add(vehicle))vehicle.Apply(point,direction,damage*falloff*.075f);
+                if(vehicle&&vehicles.Add(vehicle)){
+                    double startSkin=Time.realtimeSinceStartupAsDouble;
+                    float strength=damage*falloff*.075f;
+                    if(strength>.17f)dentWork.Enqueue((vehicle,vehicle.transform.InverseTransformPoint(point),
+                        vehicle.transform.InverseTransformDirection(direction),strength));
+                    skinTime+=Time.realtimeSinceStartupAsDouble-startSkin;
+                }
                 var fabric=contact.GetComponent<ValleyFabric>();
-                if(fabric&&fabrics.Add(fabric))fabric.Hit(point,direction,knockback*falloff);
+                if(fabric&&fabrics.Add(fabric)){
+                    double startCloth=Time.realtimeSinceStartupAsDouble;
+                    fabric.Hit(point,direction,knockback*falloff);
+                    clothTime+=Time.realtimeSinceStartupAsDouble-startCloth;
+                }
                 var bikePart=contact.GetComponentInParent<ValleyBicyclePart>();
-                if(bikePart&&damaged.Add(bikePart))bikePart.Hit(damage*falloff,point,direction*(knockback*falloff));
+                if(bikePart&&damaged.Add(bikePart)){
+                    double startCycle=Time.realtimeSinceStartupAsDouble;
+                    bikePart.Hit(damage*falloff,point,direction*(knockback*falloff));
+                    cycleCost+=Time.realtimeSinceStartupAsDouble-startCycle;
+                }
                 var body=contact.attachedRigidbody;
                 if(body&&!body.isKinematic&&moved.Add(body))
                     body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
             }
+            SampleContact(null);
             double impactEnd=Time.realtimeSinceStartupAsDouble;
             if(impactEnd-impactStart>.03)
-                Debug.LogWarning($"BLAST HITCH targets={(impactBodies-impactStart)*1000:F1} scenery={(impactEnd-impactBodies)*1000:F1} fixtures={broken.Count}");
+                Debug.LogWarning($"BLAST HITCH targets={(impactBodies-impactStart)*1000:F1} scenery={(impactEnd-impactBodies)*1000:F1} fixtures={broken.Count} query={(queryEnd-impactBodies)*1000:F1} props={propCost*1000:F1} cycle={cycleCost*1000:F1} contacts={overlaps.Length} geometry={geometry*1000:F1} metal={skinTime*1000:F1} cloth={clothTime*1000:F1} max={longest*1000:F1} object={slowest}");
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
             bool wasAlive=player.Health>0;
             if(!player.Allied(shooter)&&exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt((antiPersonnel?145:damage)*Falloff(player.transform.position)));

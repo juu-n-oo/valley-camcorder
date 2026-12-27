@@ -85,6 +85,14 @@ namespace ValleyCamcorder
         void Fracture(Vector3 impulse)
         {
             if(Detached)return;Detached=true;
+            // Offscreen scraps expire before they can be inspected. Keep part health,
+            // detachment and wheel physics, but skip transient rigidbodies at distance.
+            var observer=Camera.main;
+            if(observer&&(observer.transform.position-transform.position).sqrMagnitude>105*105){
+                foreach(var surface in GetComponentsInChildren<Renderer>())surface.enabled=false;
+                foreach(var shape in GetComponentsInChildren<Collider>())shape.enabled=false;
+                return;
+            }
             var ownColliders=Bicycle.GetComponentsInChildren<Collider>();
             // Split the original triangles into spatial fragments; no substitute cubes.
             foreach(var filter in GetComponentsInChildren<MeshFilter>())

@@ -97,12 +97,23 @@ namespace ValleyCamcorder
         static ValleyStrategicView map;
         static float start;
         static System.Text.StringBuilder events;
+        // The player log can be on slow removable storage. Keep every sample,
+        // including outliers, and issue the writes after the final measured frame.
+        static readonly System.Collections.Generic.List<string> traceLines=new(2048);
+        internal static void Record(string line){
+            if(map)traceLines.Add(line);
+            else if(Debug.isDebugBuild)Debug.Log(line);
+        }
+        internal static void Flush(){
+            foreach(string line in traceLines)Debug.Log(line);
+            traceLines.Clear();
+        }
         internal static void Begin(ValleyStrategicView field){
-            map=field;start=Time.time;
+            traceLines.Clear();map=field;start=Time.time;
             events=new System.Text.StringBuilder(1024*1024);
         }
         internal static void Finish(string folder){
-            map=null;
+            Flush();map=null;
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"battle-events.log"),events.ToString());
             events=null;
         }
@@ -2064,6 +2075,7 @@ namespace ValleyCamcorder
                 int lateFrames=0;
                 for(int tick=0;tick<=duration;tick++){
                     if(ground&&(player.Paused||Time.timeScale<=0)){
+                        FieldTrace.Flush();
                         Debug.LogError($"Invalid campaign at tick {tick}: game paused");
                         Application.Quit(1);yield break;
                     }
@@ -2081,11 +2093,11 @@ namespace ValleyCamcorder
                     aiTotal+=ai;peakAI=System.Math.Max(peakAI,ai);
                     if(tick>60){
                         double elapsed=(now-previous)*1000;
-                        if(elapsed>=65)Debug.Log($"SPIKE tick={tick} t={Time.time-startTime:F2} ms={elapsed:F2} ai={ai:F2} gc={System.GC.CollectionCount(0)}");
+                        if(elapsed>=65)FieldTrace.Record($"SPIKE tick={tick} t={Time.time-startTime:F2} ms={elapsed:F2} ai={ai:F2} gc={System.GC.CollectionCount(0)}");
                         times.Add(elapsed);rolling+=elapsed;slowest=System.Math.Max(slowest,elapsed);
                         if(elapsed>50)lateFrames++;
                         if(times.Count%600==0){
-                            Debug.Log($"WINDOW frame={tick} t={Time.time-startTime:F1} mean={rolling/600:F2} max={slowest:F2} over50={lateFrames} gc={System.GC.CollectionCount(0)}");
+                            FieldTrace.Record($"WINDOW frame={tick} t={Time.time-startTime:F1} mean={rolling/600:F2} max={slowest:F2} over50={lateFrames} gc={System.GC.CollectionCount(0)}");
                             rolling=slowest=lateFrames=0;
                         }
                     }
@@ -2099,14 +2111,15 @@ namespace ValleyCamcorder
                         int b=0,r=0;
                         foreach(var unitRecord in player.rivals)if(unitRecord&&!unitRecord.Fallen&&unitRecord.Health>0){
                             if(unitRecord.Rabbit)r++;else b++;
-                            if(tick%200==0&&unitRecord.armor&&unitRecord.armor.Tracked)Debug.Log($"TRACKPOS {Time.time-startTime:F1} {unitRecord.name} {unitRecord.armor.transform.position} {unitRecord.armor.Speed:F2}");
+                            if(tick%200==0&&unitRecord.armor&&unitRecord.armor.Tracked)FieldTrace.Record($"TRACKPOS {Time.time-startTime:F1} {unitRecord.name} {unitRecord.armor.transform.position} {unitRecord.armor.Speed:F2}");
                             if(tick%200==0)FieldTrace.Note(unitRecord,unitRecord.armor?"aboard":unitRecord.patrolBike?"cycling":"foot");
                         }
-                        Debug.Log($"POSTS {Time.time-startTime:F2} {owners} {b} {r}");
+                        FieldTrace.Record($"POSTS {Time.time-startTime:F2} {owners} {b} {r}");
                         last=owners;
                     }
                     yield return null;
                 }
+                FieldTrace.Flush();
                 times.Sort();double totalMs=0;int stalls=0;
                 foreach(double ms in times){totalMs+=ms;if(ms>50)stalls++;}
                 Debug.Log($"COST foot={footCost/times.Count:F2} bikes={bikeCost/times.Count:F2} armor={otherCost/times.Count:F2} ground={ground} ai={aiTotal/times.Count:F2} peak={peakAI:F2} move={moveTotal/times.Count:F2} stride={strideTotal/times.Count:F2} pose={poseTotal/times.Count:F2}");

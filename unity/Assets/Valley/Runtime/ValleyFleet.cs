@@ -7,6 +7,7 @@ namespace ValleyCamcorder
  {
   sealed class Skin {
    internal Material paint;
+   internal readonly Dictionary<Mesh,Vector3[]> restPanels=new();
    internal Mesh[] pieces=new Mesh[32];
    internal float[] s=new float[10];
   }
@@ -42,13 +43,29 @@ namespace ValleyCamcorder
     }
    }
   }
+  static readonly Dictionary<string,Texture2D> coats=new();
+  static void PrepareCoats(){
+   if(coats.Count!=0||!SystemInfo.SupportsTextureFormat(TextureFormat.BC7))return;
+   long bytes=0;
+   foreach(var tex in Resources.LoadAll<Texture2D>("Fleet/Coats")){
+    coats[tex.name]=tex;
+    for(int level=0;level<tex.mipmapCount;level++)
+     bytes+=UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipmapSize(
+      Mathf.Max(1,tex.width>>level),Mathf.Max(1,tex.height>>level),tex.graphicsFormat);
+   }
+   Debug.Log($"FLEET finishes={coats.Count} mipBytes={bytes}");
+  }
   static Skin LoadShell(string id){
    if(skins.TryGetValue(id,out var skin))return skin;
    var data=Resources.Load<TextAsset>("Fleet/"+id);
    if(!data)return null;
    using var stream=new BinaryReader(new MemoryStream(data.bytes));
-   var tex=new Texture2D(2,2,TextureFormat.RGB24,true){name=id+" enamel",anisoLevel=4};
-   tex.LoadImage(stream.ReadBytes(stream.ReadInt32()),true);
+   int size=stream.ReadInt32();
+   if(coats.TryGetValue(id,out var tex)&&tex)stream.BaseStream.Seek(size,SeekOrigin.Current);
+   else{
+    tex=new Texture2D(2,2,TextureFormat.RGB24,true){name=id+" enamel",anisoLevel=4};
+    tex.LoadImage(stream.ReadBytes(size),true);
+   }
    skin=new Skin{paint=new Material(Shader.Find("Universal Render Pipeline/Lit")){mainTexture=tex}};
    skin.paint.SetFloat("_Smoothness",.38f);
    for(int i=0;i<10;i++)skin.s[i]=stream.ReadSingle();
@@ -81,6 +98,7 @@ namespace ValleyCamcorder
     var m=new Mesh{indexFormat=UnityEngine.Rendering.IndexFormat.UInt32,name=id+" shell "+i,vertices=points,uv=uv,triangles=triangles};
     if(normals==null)m.RecalculateNormals();else m.normals=normals;
     m.RecalculateBounds();skin.pieces[i]=m;
+    if(i<5||i==11)skin.restPanels[m]=points;
    }
    Resources.UnloadAsset(data);
    return skins[id]=skin;
