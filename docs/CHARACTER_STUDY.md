@@ -1,9 +1,10 @@
 # 캐릭터 동작과 신체 표현 검증
 
-대상은 Unity Windows 개발본의 강나진·곰 병사·토끼 병사다. 170~173은 실게임 실행 기록, 174는 적용한 변경과 독립 계산을 구분했다. 이 문서의 빌드 번호는 검사 회차다. 웹판 재현 여부와 정식 배포 여부는 따로 확인해야 한다.
+대상은 Unity Windows 개발본의 강나진·곰 병사·토끼 병사다. 170~178b의 실행 기록과 179의 모델·수식 검사를 구분했다. 이 문서의 빌드 번호는 검사 회차다. 웹판 재현 여부와 정식 배포 여부는 따로 확인해야 한다.
 
-**현재 판단**  
-173에서 낙차 뒤 캐릭터가 다시 보이는지 확인한 21건은 통과했다. 같은 회차의 손끝과 발 접지 검사 중 일부가 실패했다. 검사 도구의 배율 오류를 수정했으므로 같은 자세와 장비로 다시 확인해야 한다. 그 전까지 접촉 문제가 해결됐다고 판정하지 않는다.
+**현재 판단**
+
+173의 낙차 후 복귀 검사 21건은 통과했다. 손끝과 신발은 측정 좌표의 배율을 바로잡아 175에서 다시 검사했다. 3개 도구의 손끝과 8개 보행 조건의 수치 검사는 모두 통과했다. 175의 저장 화면은 대부분 비어 있어 외관 판정을 보류했다. 177에서 제복의 손목·무릎과 경사 보행의 안정 구간은 통과했다. 강나진이 오르막에서 첫발을 뗄 때 밑창이 14.65mm 잠겨 종합 검사는 실패했다. 178b 재검사에서는 같은 조건의 잠김이 1.16mm로 줄어 26건 모두 통과했다. 제복 손목의 밝기와 허리 관통, 자전거 왼팔, S3 운전석과 조수석 접촉은 추가 확인이 필요하다. Windows 결과는 18절, 179 변경과 재검사 방법은 19절에 있다.
 
 ## 1. 참고 분야와 적용 원칙
 
@@ -11,28 +12,35 @@
 
 | 분야 | 자료와 출처 | 해석 및 주의점 |
 | --- | --- | --- |
-|01 인체, 02 근골격, 03 기능, 05 운동|McClure 외의 [생체 내 견갑골 3차원 계측](https://pubmed.ncbi.nlm.nih.gov/11408911/)은 팔을 올릴 때 견갑골도 함께 회전함을 보인다. Hagert의 [요척관절](https://pubmed.ncbi.nlm.nih.gov/1735234/)은 회전축과 자뼈·노뼈 관계를 설명한다.|견갑대와 위팔 움직임을 연동하고 전완 회전을 손목 한 점에 집중시키지 않는다. 성인 관절각을 아동에게 그대로 쓰지 않는다.|
-|04 표면해부, 12 손|Sun 외 [손톱과 주변 피부색으로 손끝 하중 추정](https://pubmed.ncbi.nlm.nih.gov/18838361/)에서 피부 영역마다 압력에 따른 변화 폭이 다르다. Santello 외 [도구를 쥐기 전 손 자세](https://pubmed.ncbi.nlm.nih.gov/9822764/)에서 손가락 관절의 협응을 다룬다.|손끝 접촉점, 엄지의 맞섬, 손바닥과 개별 마디의 접촉 순서를 확인한다. 색 변화로 힘을 실제 계측했다고 해석하지 않는다.|
-|06 생체역학, 08 발달, 10 보행 분석|Ganley·Powers [7세와 성인의 보행 비교](https://pubmed.ncbi.nlm.nih.gov/15639392/)는 연령대별 신체계측값을 썼다. [보행 속도에 따른 아동 연구](https://pubmed.ncbi.nlm.nih.gov/18466909/)는 속도가 변할 때 운동학적 변인도 변함을 다룬다.|보폭·지지 시간·체중 이동과 관절 크기를 별도 검사한다. 전체 배율만으로 아동의 보행을 규정하지 않는다.|
+|01 인체, 02 근골격, 03 기능, 05 운동|McClure 외의 [Direct 3-dimensional measurement of scapular kinematics during dynamic movements in vivo](https://pubmed.ncbi.nlm.nih.gov/11408911/)은 팔을 올릴 때 견갑골도 함께 회전함을 보인다. Hagert의 [The distal radioulnar joint in relation to the whole forearm](https://pubmed.ncbi.nlm.nih.gov/1735234/)은 회전축과 자뼈·노뼈 관계를 설명한다.|견갑대와 위팔 움직임을 연동하고 전완 회전을 손목 한 점에 집중시키지 않는다. 성인 관절각을 아동에게 그대로 쓰지 않는다.|
+|04 표면해부, 12 손|Sun 외 [Predicting fingertip forces by imaging coloration changes in the fingernail and surrounding skin](https://pubmed.ncbi.nlm.nih.gov/18838361/)에서 피부 영역마다 압력에 따른 변화 폭이 다르다. Santello 외 [Postural hand synergies for tool use](https://pubmed.ncbi.nlm.nih.gov/9822764/)에서 손가락 관절의 협응을 다룬다.|손끝 접촉점, 엄지의 맞섬, 손바닥과 개별 마디의 접촉 순서를 확인한다. 색 변화로 힘을 실제 계측했다고 해석하지 않는다.|
+|06 생체역학, 08 발달, 10 보행 분석|Ganley·Powers [Gait kinematics and kinetics of 7-year-old children: a comparison to adults using age-specific anthropometric data](https://pubmed.ncbi.nlm.nih.gov/15639392/)는 연령대별 신체계측값을 썼다. Schwartz·Rozumalski·Trost의 [The effect of walking speed on the gait of typically developing children](https://pubmed.ncbi.nlm.nih.gov/18466909/)는 속도가 변할 때 운동학적 변인도 변함을 다룬다.|보폭·지지 시간·체중 이동과 관절 크기를 별도 검사한다. 전체 배율만으로 아동의 보행을 규정하지 않는다.|
 |07 인체측정|국가기술표준원 [Size Korea 보고서 개요](https://sizekorea.kr/human-info/meas-report/intro)와 [8차 조사](https://sizekorea.kr/human-info/meas-report?measDegree=8)에서 연령 범위를 확인했다. 2023년 3D 조사 대상은 7~19세다.|유아 연령으로 수치를 외삽하지 않는다. 원자료 파일·3D 스캔의 콘텐츠 이용허락은 미확인이다.|
-|09 이동, 11 운동 조절|Whitall·Getchell [보행과 달리기 간 전환](https://pubmed.ncbi.nlm.nih.gov/7555229/), Evinger 외 [시선 도약과 깜박임](https://pubmed.ncbi.nlm.nih.gov/7813670/).|걷기에서 달리기로 바뀔 때 주기 연속성을 검토하고 시선 변화마다 기계적으로 깜빡이는 동작은 피한다.|
-|13 얼굴, 14 FACS|[안면 근육 초음파 계측](https://pubmed.ncbi.nlm.nih.gov/23519888/), Gosselin 외 [표정 행동단위 조절 연구](https://pubmed.ncbi.nlm.nih.gov/20364903/), Bartlett 외 [안면 움직임 분석](https://pubmed.ncbi.nlm.nih.gov/10194972/).|눈썹, 눈꺼풀, 볼과 입 주변의 연동을 개별적으로 보고 공식 표정을 유지한다. FACS 매뉴얼과 인증 자료는 미사용이다.|
-|15 피부 생리|Walters 외 [영유아 피부 장벽 변화](https://pubmed.ncbi.nlm.nih.gov/27161444/)에서 나이와 개인차를 구별한다.|균일한 모공이나 젖음 표현을 피한다. 건조 시간은 게임 조절값이다.|
-|16 피부 광학, 19 물리 기반 재질|Donner 외 [층상 피부 반사 모델](https://www.cs.columbia.edu/cg/pdfs/150_donner08hskin.pdf), [GPU Gems 3의 실시간 피부 기법](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-14-advanced-techniques-realistic-real-time-skin), Jensen 외 [젖은 재질 렌더링](https://graphics.stanford.edu/~henrik/papers/egwr99/)에서 표면 반사, 투과, 산란 및 재질별 젖음 차이를 다룬다.|표면의 광택과 피부의 확산광을 분리한다. 실시간 저비용 근사는 조직층 물리 시뮬레이션을 대체하지 않는다.|
-|17 머리카락|Marschner 외 [모발 섬유의 광산란](https://www.cs.cornell.edu/~srm/publications/SG03-hair-abstract.html), Pixar [모발 군집의 체적 해석](https://graphics.pixar.com/library/Hair/paper.pdf).|가닥 방향의 광택과 묶인 다발의 지연을 구별한다. 개별 모발을 모두 계산하는 방식은 측정 없이 채택하지 않는다.|
-|18 직물|Baraff·Witkin [의복 시뮬레이션](https://graphics.cs.cmu.edu/?p=712)은 내력과 시간 적분 안정성을 다룬다.|고정점과 옷단의 상대 변위를 제한하고 긴 프레임에서 진동이 폭주하지 않게 한다.|
-|20 리깅|Kavan 외 [이중 사원수 스키닝](https://users.cs.utah.edu/~ladislav/dq/index.html)은 스키닝 변형과 스케일 보정 비용을 다룬다. [Unity SetParent](https://docs.unity3d.com/cn/current/ScriptReference/Transform.SetParent.html), [SetLocalPositionAndRotation](https://docs.unity3d.com/kr/current/ScriptReference/Transform.SetLocalPositionAndRotation.html)에서 월드 크기 보존과 로컬 회전·위치 적용 범위를 확인했다.|낙상 직전의 로컬 위치·회전·배율을 보존하고 계층 복구 후 월드 배율을 검사한다. DQS 코드 이식은 하지 않았다.|
-|21 모션캡처와 매칭|[CMU Graphics Lab](https://mocap.cs.cmu.edu/)은 모든 용도의 사용을 허용한다고 안내한다. [AMASS](https://amass.is.tue.mpg.de/license.html)는 비상업 과학연구용이어서 게임에서 제외한다. Holden 외 [학습 기반 모션 매칭](https://static-wordpress.ubisoft.com/montreal.ubisoft.com/wp-content/uploads/2020/07/09154101/Learned_Motion_Matching.pdf)은 대규모 동작 데이터에서 제어기를 만드는 연구다.|데이터셋 다운로드·학습·재배포 없음. 클립별 성인 체형 및 리타기팅 적합성 미검증이다.|
-|22 절차적 애니메이션|Kovar 외 [발 미끄러짐 보정](https://graphics.cs.wisc.edu/Papers/2002/KSG02/), Pejsa 외 [캐릭터 시선 연출](https://graphics.cs.wisc.edu/Papers/2013/PMG13/eg13-pejsa_preprint.pdf).|지지 구간의 접지점을 고정하고 시선은 눈과 머리의 시간차를 분리한다.|
-|23 물리 애니메이션|Yin 외 [SIMBICON](https://www.cs.ubc.ca/~van/papers/simbicon.htm)은 두 발 보행에서 균형 제어를 다룬다.|발 지지와 무게중심을 비교한다. 관절 기반 래그돌을 능동 균형 제어기로 부르지 않는다.|
-|24 지각|Saygin 외 [사람·로봇 동작의 지각 연구](https://pubmed.ncbi.nlm.nih.gov/21515639/)는 외형과 움직임 사이의 불일치를 다룬다.|정지 화면만으로 자연스러움을 판정하지 않는다. 표정과 실루엣을 유지하면서 전환 프레임을 검토한다.|
+|09 이동, 11 운동 조절|Whitall·Getchell [From walking to running: applying a dynamical systems approach to the development of locomotor skills](https://pubmed.ncbi.nlm.nih.gov/7555229/), Evinger 외 [Not looking while leaping: the linkage of blinking and saccadic gaze shifts](https://pubmed.ncbi.nlm.nih.gov/7813670/).|걷기에서 달리기로 바뀔 때 주기 연속성을 검토하고 시선 변화마다 기계적으로 깜빡이는 동작은 피한다.|
+|13 얼굴, 14 FACS|Volk 외 [Quantitative ultrasonography of facial muscles](https://pubmed.ncbi.nlm.nih.gov/23519888/), Gosselin 외 [The voluntary control of facial action units in adults](https://pubmed.ncbi.nlm.nih.gov/20364903/), Bartlett 외 [Measuring facial expressions by computer image analysis](https://pubmed.ncbi.nlm.nih.gov/10194972/).|눈썹, 눈꺼풀, 볼과 입 주변의 연동을 개별적으로 보고 공식 표정을 유지한다. FACS 매뉴얼과 인증 자료는 미사용이다.|
+|15 피부 생리|Walters 외 [Developmental Changes in Skin Barrier and Structure during the First 5 Years of Life](https://pubmed.ncbi.nlm.nih.gov/27161444/)에서 나이와 개인차를 구별한다.|균일한 모공이나 젖음 표현을 피한다. 건조 시간은 게임 조절값이다.|
+|16 피부 광학, 19 물리 기반 재질|Donner 외 [A Layered, Heterogeneous Reflectance Model for Acquiring and Rendering Human Skin](https://www.cs.columbia.edu/cg/pdfs/150_donner08hskin.pdf), d’Eon·Luebke의 GPU Gems 3 제14장 [Advanced Techniques for Realistic Real-Time Skin Rendering](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-14-advanced-techniques-realistic-real-time-skin), Jensen 외 [Rendering of Wet Materials](https://graphics.stanford.edu/~henrik/papers/egwr99/)에서 표면 반사, 투과, 산란 및 재질별 젖음 차이를 다룬다.|표면의 광택과 피부의 확산광을 분리한다. 실시간 저비용 근사는 조직층 물리 시뮬레이션을 대체하지 않는다.|
+|17 머리카락|Marschner 외 [Light Scattering from Human Hair Fibers](https://www.cs.cornell.edu/~srm/publications/SG03-hair-abstract.html), Pixar Petrovic·Henne·Anderson의 [Volumetric Methods for Simulation and Rendering of Hair](https://graphics.pixar.com/library/Hair/paper.pdf).|가닥 방향의 광택과 묶인 다발의 지연을 구별한다. 개별 모발을 모두 계산하는 방식은 측정 없이 채택하지 않는다.|
+|18 직물|Baraff·Witkin [Large Steps in Cloth Simulation](https://graphics.cs.cmu.edu/?p=712)은 내력과 시간 적분 안정성을 다룬다.|고정점과 옷단의 상대 변위를 제한하고 긴 프레임에서 진동이 폭주하지 않게 한다.|
+|20 리깅|Kavan 외 [Skinning with Dual Quaternions](https://users.cs.utah.edu/~ladislav/dq/index.html)은 스키닝 변형과 스케일 보정 비용을 다룬다. [Unity SetParent](https://docs.unity3d.com/cn/current/ScriptReference/Transform.SetParent.html), [SetLocalPositionAndRotation](https://docs.unity3d.com/ja/6000.0/ScriptReference/Transform.SetLocalPositionAndRotation.html)에서 월드 크기 보존과 로컬 회전·위치 적용 범위를 확인했다.|낙상 직전의 로컬 위치·회전·배율을 보존하고 계층 복구 후 월드 배율을 검사한다. DQS 코드 이식은 하지 않았다.|
+|21 모션캡처와 매칭|[CMU Graphics Lab](https://mocap.cs.cmu.edu/)은 모든 용도의 사용을 허용한다고 안내한다. [AMASS](https://amass.is.tue.mpg.de/license.html)는 비상업 과학연구용이어서 게임에서 제외한다. Holden 외 [Learned Motion Matching](https://static-wordpress.ubisoft.com/montreal.ubisoft.com/wp-content/uploads/2020/07/09154101/Learned_Motion_Matching.pdf)은 대규모 동작 데이터에서 제어기를 만드는 연구다.|데이터셋 다운로드·학습·재배포 없음. 클립별 성인 체형 및 리타기팅 적합성 미검증이다.|
+|22 절차적 애니메이션|Kovar 외 [Footskate cleanup for motion capture editing](https://graphics.cs.wisc.edu/Papers/2002/KSG02/), Pejsa 외 [Stylized and Performative Gaze for Character Animation](https://graphics.cs.wisc.edu/Papers/2013/PMG13/eg13-pejsa_preprint.pdf).|지지 구간의 접지점을 고정하고 시선은 눈과 머리의 시간차를 분리한다.|
+|23 물리 애니메이션|Yin 외 [SIMBICON: Simple Biped Locomotion Control](https://www.cs.ubc.ca/~van/papers/simbicon.htm)은 두 발 보행에서 균형 제어를 다룬다.|발 지지와 무게중심을 비교한다. 관절 기반 래그돌을 능동 균형 제어기로 부르지 않는다.|
+|24 지각|Saygin 외 [The thing that should not be: predictive coding and the uncanny valley in perceiving human and humanoid robot actions](https://pubmed.ncbi.nlm.nih.gov/21515639/)는 외형과 움직임 사이의 불일치를 다룬다.|정지 화면만으로 자연스러움을 판정하지 않는다. 표정과 실루엣을 유지하면서 전환 프레임을 검토한다.|
 
 [Unity BakeMesh 문서](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/skinnedmeshrenderer/bakemesh)에 따르면 두 번째 인수를 true로 둔 베이크는 트랜스폼 배율을 보정한다. 베이크 좌표에 다시 전체 월드 변환을 적용하는 검사에서는 이 차이가 중요하다.
+
+의학·운동학 논문은 주로 PubMed의 서지와 공개 초록을 확인했다. 그래픽스 자료는 저자·연구기관이 공개한 원문과 기술 소개를 구분해 참고했다. Pixar 모발 논문의 예전 PDF 주소는 연구 목록으로 연결될 수 있다. Unity 6000.0 및 온라인 문서는 API의 의미를 확인하는 용도다. 실제 결과는 아래의 Windows 개발본과 해당 검사의 입력 범위에 한한다.
+
+- 관절의 상대 회전으로 보정 형태를 선택하는 기준은 Lewis·Cordner·Fong의 [Pose Space Deformation](https://www.scribblethink.org/Work/PSD/PSD.pdf#page=1)에서 참고했다. 반바지는 좌우 대퇴의 회전량에 따라 두 개의 국소 보정 형태를 섞는다. 논문의 보간기를 이식하지 않았다.
+- 변형된 표면의 조명 방향은 [Unity Mesh.AddBlendShapeFrame](https://docs.unity3d.com/ja/current/ScriptReference/Mesh.AddBlendShapeFrame.html)의 `deltaNormals`를 사용한다. 옆머리와 반바지에서 무게가 실린 정점 주변의 면 회전을 먼저 계산한다.
+- 책가방이 감쇠하며 돌아오는 움직임은 [MIT OpenCourseWare 18.03SC 감쇠 진동 해설](https://live.ocw.mit.edu/courses/18-03sc-differential-equations-fall-2011/7e212064ad281d00e1dac893b1f722a7_MIT18_03SCF11_s13_2text.pdf#page=1)의 저감쇠 해를 참고했다. 진동수와 최대 이동량은 장비 형태에 맞춘 값이다. 실제 책가방의 질량이나 직물 물성은 측정하지 않았다.
 
 ## 2. 기존 문제와 진단 방법
 
 | 신고 현상 | 원인 확인 범위 | 확인 방법 |
 | --- | --- | --- |
+| 오르내릴 때 몸을 평지처럼 세우거나 발이 뜸 | 기존 바닥 높이 보정만으로는 이동 방향에 따른 추진과 제동을 구분할 수 없었다. | 같은 비탈의 왕복 이동에서 목과 골반을 잇는 각도, 지지발의 앞뒤 거리, 밑창과 지면의 간격을 따로 기록한다. |
 | 달릴 때 허공에서 페달을 밟듯 보임 | 지지발의 수평 이동과 접지 시간이 속도에 맞지 않았다. | 같은 발이 두 틱 연속 지지 중일 때만 좌우·앞뒤 이동량을 계산했다. |
 | 운전대 반대편에서 손목이 끊어짐 | 171 조향 중 손목 오차가 86.27mm까지 커졌다. | 손목과 그립 사이 거리, 한 프레임의 손 이동, 팔 길이와 팔꿈치를 따로 측정했다. |
 | 낙차 후 몸이 사라지거나 기상 시 튐 | 낙상 리그의 기준 위치, 카메라 전환, 물리 자세 복원 순서가 서로 달랐다. | 실제 렌더러 활성 상태와 인물만 제외한 대조 화면의 픽셀 차이를 함께 조사했다. |
@@ -56,10 +64,17 @@
 | --- | --- |
 | 주인공 뼈대·얼굴·머리·관절 | [ValleyNajin.cs](../unity/Assets/Valley/Runtime/ValleyNajin.cs), ValleyNajinReview.cs, IndexFit.cs |
 | 병사 보행·장비와 손·복장 | ValleyCharacterDemo.cs, ValleyPatrolAnatomy.cs, ValleyIdleCare.cs, ValleyHands.cs, ValleySchoolKit.cs |
+| 오르막·내리막과 밑창 | [ValleyGrade.cs](../unity/Assets/Valley/Runtime/ValleyGrade.cs), ValleyPlayer.cs, ValleyNajin.cs, ValleyCharacterDemo.cs, ValleyPatrolAnatomy.cs, ValleyEncounters.cs |
 | 차량·자전거 | ValleySteeringGrip.cs, ValleyCabinPose.cs, ValleyRiderReach.cs, ValleyPlayerBicycle.cs |
 | 플레이어 낙상·기상 | ValleyPlayer.cs, ValleyPlayerRise.cs, ValleyPlayerRecovery.cs, ValleyRiderRagdoll.cs |
 | 피부와 오염 | ValleyExposure.cs, [FieldFinish.hlsl](../unity/Assets/Valley/Shaders/FieldFinish.hlsl), [ValleyYunmi.shader](../unity/Assets/Valley/Shaders/ValleyYunmi.shader), [SchoolInk.shader](../unity/Assets/Valley/Resources/SchoolInk.shader) |
-| 검증 전용 | ValleyHumanLab.cs, ValleyHumanChannels.cs, ValleyHumanFidelity.cs, ValleyHumanAtlas.cs, ValleyClothCutReview.cs, ValleyHumanRecoveryReview.cs, ValleyBodyWatch.cs, ValleyIndexReview.cs, [HumanDiagnostics.shader](../unity/Assets/Valley/Resources/HumanDiagnostics.shader) |
+| 검증 전용 | [ValleyGradeReview.cs](../unity/Assets/Valley/Runtime/ValleyGradeReview.cs), ValleyHumanLab.cs, ValleyHumanChannels.cs, ValleyHumanFidelity.cs, ValleyHumanAtlas.cs, ValleyClothCutReview.cs, ValleyHumanRecoveryReview.cs, ValleyBodyWatch.cs, ValleyIndexReview.cs, [HumanDiagnostics.shader](../unity/Assets/Valley/Resources/HumanDiagnostics.shader) |
+
+### 176~178에서 직접 손본 전신 동작과 검사
+
+- 176에서 [ValleyGrade.cs](../unity/Assets/Valley/Runtime/ValleyGrade.cs)와 [ValleyGradeReview.cs](../unity/Assets/Valley/Runtime/ValleyGradeReview.cs)에 경사 계산과 재현 경로를 넣었다. 플레이어 이동은 ValleyPlayer.cs, 강나진의 포즈와 접지는 ValleyNajin.cs, 병사 포즈는 ValleyCharacterDemo.cs와 ValleyPatrolAnatomy.cs, 실제 적 이동은 ValleyEncounters.cs와 연결된다.
+- 177에서 접지 시점과 발끝 회전, 중립 시선, 옆머리, 투영할 신체 부위, 무릎·손목 경계를 수정했다. ValleyNajin.cs, ValleySchoolKit.cs와 [Face22.shader](../unity/Assets/Valley/Resources/NajinPlayer/Face22.shader), SchoolInk.shader가 관련된다. [ValleyScoutClearance.cs](../unity/Assets/Valley/Runtime/ValleyScoutClearance.cs)는 차량 내부 손·차체의 간섭 검사다.
+- 178에서 [ValleyPackSpring.cs](../unity/Assets/Valley/Runtime/ValleyPackSpring.cs), [ValleyCarryReview.cs](../unity/Assets/Valley/Runtime/ValleyCarryReview.cs), [ValleyLockContact.cs](../unity/Assets/Valley/Runtime/ValleyLockContact.cs)와 Unity 메타파일을 추가했다. ValleyNajin.cs, ValleyExposure.cs, ValleySchoolKit.cs, ValleyHumanLab.cs, ValleyHumanFidelity.cs, ValleyClothCutReview.cs, ValleyGradeReview.cs, Face22.shader, SchoolInk.shader와 ValleyYunmi.shader의 팔·다리 조명 경로를 수정했다. 공용 조명과 차량, 무기, 경기 관련 변경 사항은 해당 시스템과 파일을 공유한다.
 
 ## 5. 모델과 리깅 자료
 
@@ -71,16 +86,45 @@
 | 병사 운동화 | [Blender 생성 스크립트](../tools/unity/mascots.py)의 11번·17번 신발에서 끈의 곡률과 앞코를 고쳤다. [Mascots.valleymesh](../unity/Assets/Valley/Resources/ValleyDemo/Mascots.valleymesh)의 다른 23개 메시는 바이트가 같다. 발 하나당 삼각형은 1,048개에서 1,256개로 늘었다. |
 | 강나진 운동화 | 기존 정점색으로 갑피와 끈·밑창을 구분한다. 별도 재질 드로우를 추가하지 않고 갑피에만 사용자 색을 적용한다. |
 
+### 모델 파일을 다시 센 결과
+
+`VCM1` 헤더의 메시마다 정점 수와 삼각형 수를 읽었다. 한 파일에 포함된 변형과 선택 파츠를 한 번씩 센 값이므로 전투 프레임의 제출량과 구분해야 한다. 좌우 손은 한 손 모델을 재사용하고, 일부 복장은 서로 배타적이다.
+
+| 원본과 부분 번호 | 메시 수 | 정점 | 삼각형 |
+| --- | ---: | ---: | ---: |
+| 강나진 Meshes.valleymesh 전체 | 16 | 253,941 | 339,251 |
+| 그중 몸통·하체 0~3 | 4 | 29,715 | 59,394 |
+| 팔 4 또는 5 한 쪽 | 1 | 12,262 | 24,520 |
+| 손 6 한 쪽 | 1 | 18,702 | 37,400 |
+| 두상 14 | 1 | 64,429 | 114,000 |
+| Sleeves21.valleymesh | 6 | 3,680 | 7,076 |
+| Deltoid.valleymesh | 1 | 1,578 | 1,152 |
+| 곰·토끼 공용 Mascots.valleymesh | 25 | 63,839 | 43,928 |
+| 그중 운동화 11 또는 17 한 쪽 | 1 | 2,368 | 1,256 |
+| SchoolKit.valleymesh 177 | 40 | 33,794 | 19,840 |
+| [SchoolKit.valleymesh](../unity/Assets/Valley/Resources/SchoolKit.valleymesh) 178 | 42 | 42,303 | 35,108 |
+| 그중 후드 13 | 1 | 2,312 | 1,260 |
+| 턱끈 15 | 1 | 2,952 | 1,544 |
+| 덮개 안에 접은 곰 가면 40 | 1 | 4,543 | 8,260 |
+| 덮개 안에 접은 토끼 가면 41 | 1 | 3,966 | 7,144 |
+| 책가방 38 | 1 | 1,044 | 580 |
+
+- [Character.json](../unity/Assets/Valley/Resources/NajinPlayer/Character.json)의 이전 `audit` 항목에는 몸통 16,325개, 손 3,527개 정점이 기록돼 있다. 이 보고서에서는 현재 메시 파일에서 다시 센 값을 사용했다. 얼굴의 기본 이미지 Base22.png는 4,096×4,096, EyesOpen22와 EyesClosed22는 각각 1,024×1,024다.
+- 강나진의 원본 전신 리그는 32개 관절이다. 목·쇄골, 발과 발끝, 전완과 정강이 비틀림 보조 관절, 팔꿈치와 무릎 부피 보조 관절, 포니테일 네 마디와 옷 앞부분을 포함한다. 손 리그는 손목 하나, 네 손가락의 세 마디씩, 엄지 세 마디로 16개다. 이 수는 원본 리그의 항목 수다. 화면에서 동시 활성화된 관절 수는 인물과 거리, 복장에 따라 다르다.
+- 강나진의 모델 단위에서 키 1.73m, 위팔 0.19252m, 전완 0.17874m, 허벅지 0.28120m, 정강이 0.33281m다. `ChildScale=0.60`을 적용한 키는 단순 환산 시 1.038m다. 이 길이는 뼈의 기준점 간 거리와 게임 배율이다. 실제 아동의 신체계측 표준이나 애니메이션 중 머리카락까지 포함한 높이로 읽지 않는다.
+- 곰과 토끼 병사의 `PatrolFit`은 고정 난수로 가슴과 허리의 폭, 깊이, 후드, 좌우 폭과 동작 위상을 나눈다. 기본 가슴 폭의 편차는 ±4.7%, 가방 또는 책 갑옷 착용 시 ±1.8%다. 제복 외형에 따른 변화로 팔다리 뼈 길이와 피격 판정은 바꾸지 않는다.
+
 ## 6. 애니메이션별 진행 상태
 
 | 동작 | 확인한 범위 | 남은 조건 |
 | --- | --- | --- |
-| 걷기·달리기·저속 보행 | 173에서 0.90·1.28m/s의 무지지 표본은 0, 양발 동시 지지는 10·4였다. | 강나진 신발의 실제 수직 위치, 불규칙 경사와 빠른 전환 |
+| 걷기·달리기·저속 보행 | 175에서 0.90·1.28m/s 각 66틱 중 양발이 모두 뜬 틱은 0, 양발 동시 지지는 10·4틱이었다. | 급격한 방향 전환 및 착지 순간의 실루엣 |
+| 오르막·내리막 | 이동 방향과 바닥의 기울기에 따라 체중을 싣는 시점, 상체와 골반의 각도, 보폭, 신발 각도를 조절했다. | 강나진의 오르막 출발, 다른 경사로와 포장·계단, 옆 경사와 전투 장비의 간섭 |
 | 달리기 후 무릎·포복·방향 전환 | 발과 골반의 전환, 상체 회전 및 땅 짚기 경로가 있다. | 벽·내리막·총 길이에 따른 바닥 겹침과 팔꿈치 |
 | 사격·장전·장비 조작 | 173 장비 검사 ARMS 통과, 투척물 30·31·32의 동작 확인 | 각 총의 개별 손가락·손목·개머리판과 모서리에서의 접촉 |
-| 손으로 물체 다루기 | 3종 도구의 손끝을 두 좌표 경로로 측정했다. | 173 검사 실패 후 재측정, 손바닥과 중간 마디 판정 |
+| 손으로 물체 다루기 | 175에서 도구 세 종류 모두 손끝의 두 좌표 경로가 0.004mm 이내로 일치했다. | 접촉면 전체와 손바닥·중간 마디의 관통 판정 |
 | 승하차·조향 | 173에서 13개 조향 구간을 65표본으로 검사했다. | 좌석·경사·동승자 조합, 운전자의 시야에 들어온 팔과 무릎 |
-| 자전거 탑승·공격 | 오른손은 핸들에 남기고 왼손과 요술봉·곤봉·예도를 같이 이동시키는 경로를 추가했다. | 인물별 1·3인칭 전환, 손목 거리, 실제 소지 상태 |
+| 자전거 탑승·공격 | 오른손은 핸들에 남기고 왼손과 요술봉·곤봉·예도를 같이 이동시키는 경로를 추가했다. | 177의 3인물·2시점·3물품 고정 경로 외 급회전과 경사, 주행 중 소지품 교체 |
 | 낙차·기상·피격 | 173 플레이어 9건과 NPC 12건 회복, 제어 6개 조건 통과 | 장시간 다인 전투와 가시성 경계에서의 순간 소실 |
 | 머리·시선·의복 | 15°·37°·67° 정면 부근과 측면을 촬영했다. 두 복장의 원단 좌표를 검사했다. | 실제 회전 중 옆머리·발광 경계와 젖은 옷단, 모든 장신구 |
 
@@ -104,6 +148,28 @@
 
 지지발의 수평 이동은 줄었지만 네 조건의 포즈 계산 중앙값은 모두 늘었다. 보정으로 지지 표본 수가 달라져 전후 모집단도 달라졌다. 이 수치에서 전투 FPS나 전체 게임의 최대 정지 시간을 환산할 수 없다. 진단용 베이크·캡처·가시성 감시는 실전 성능 시험에서 제외한다.
 
+### 175 평지 재측정
+
+검사실의 `Human.csv`에서 인물·동작별로 좌우가 중복된 시간을 한 번만 집계했다. 조건당 68틱이며, 보행 거리 보정 전과 후 순서다. 검사실 포즈 계산에는 발과 손의 자세 처리가 포함된다.
+
+| 인물·동작 | 중앙값 ms | 95백분위 ms | 지지발 수평 이동 평균 mm | 연속 지지 쌍 |
+| --- | --- | --- | --- | --- |
+| 곰 걷기 | 0.02955 → 0.03510 | 0.05278 → 0.05906 | 15.550 → 0.002 | 29 → 55 |
+| 토끼 걷기 | 0.03180 → 0.03540 | 0.05666 → 0.06202 | 15.550 → 0.002 | 29 → 53 |
+| 곰 달리기 | 0.02980 → 0.03480 | 0.05554 → 0.05506 | 42.767 → 0.002 | 15 → 22 |
+| 토끼 달리기 | 0.03120 → 0.03530 | 0.05766 → 0.05802 | 42.767 → 0.002 | 15 → 22 |
+
+`HumanSole.csv`와 실행 로그에서 첫 2틱을 뺀 조건별 66틱을 집계했다. 침투는 양발 모든 표본의 최댓값, 들뜸은 지지 중인 발에서만 구한 최댓값이다. 밑창은 신발별 3×4개 영역의 최저 정점에서 바닥까지 측정한다.
+
+| 인물 | 속도 m/s | 지지발 표본 | 침투 mm | 들뜸 mm |
+| --- | --- | --- | --- | --- |
+| 곰 | 1.28 / 3.25 | 60 / 28 | 4.720 / 3.308 | 0 / 0 |
+| 토끼 | 1.28 / 3.25 | 58 / 28 | 4.721 / 3.309 | 0 / 0 |
+| 강나진 | 2.40 / 5.05 | 38 / 26 | 2.630 / 2.137 | 6.021 / 9.320 |
+| 강나진 | 0.90 / 1.28 | 76 / 70 | 1.443 / 2.629 | 6.137 / 6.168 |
+
+강나진의 반바지 안쪽 봉제선에서 초기 길이의 세 배가 넘은 변은 네 속도 모두 0건이었다. 달리기 때 최대 늘어남은 2.4246배였다. 최초 길이의 10% 미만으로 짧아진 표본은 속도별 136~240건 남았다. 이는 압축된 변의 누계다. 피부 노출과 의복 관통은 화면으로도 확인해야 한다.
+
 ## 9. 수정한 결함과 확인 범위
 
 - 낙상 리그의 렌더링 기준을 물리 골반으로 옮기고 복원 때 움직임 상태를 초기화했다. 173에서 아홉 복장별 각 15~34프레임을 확인했고 기준 렌더러가 빠진 프레임은 없었다. 정조준·전진·점프·수영 신호·체력 감소·포복 처리도 별개로 검사했다.
@@ -113,13 +179,18 @@
 
 ## 10. 남은 문제와 재시험
 
-173에서 강나진 신발의 들뜸은 걷기 61.732mm, 달리기 89.784mm로 측정됐다. 손끝도 CPU 계산 0.763mm와 베이크 판정 17.023~17.155mm가 달랐다. 배율 수정 후 손끝은 두 위치의 차이가 1mm 미만이어야 하고, 발은 바닥 침투 12mm 미만·지지 중 들뜸 15mm 미만이어야 한다. 손끝 절대 간격 및 관절 변형도 별도로 확인한다.
+173에서 강나진 신발의 들뜸은 걷기 61.732mm, 달리기 89.784mm로 측정됐다. 손끝도 CPU 계산 0.763mm와 베이크 판정 17.023~17.155mm가 달랐다. 배율 수정 후 175에서 손끝은 CPU 0.763mm, 베이크 0.763~0.764mm였고, 대응하는 정점의 위치 차이는 세 물체에서 모두 0.004mm였다. 자세를 유지한 11틱에서 손끝 간격 최댓값은 각각 0.764·0.765·0.765mm였다. 173과 175는 좌표 계산이 달라 두 수치의 차이를 외형 개선량으로 해석할 수 없다.
+
+175의 `run175human` 폴더에는 PNG 198장이 저장됐다. 축소본의 색 채널을 대조하니 의복 부위 식별용 5장을 제외한 193장은 모든 색 값이 0이었다. 로그에도 화면 캡처 실패가 기록됐다. 이 회차는 각도·시간·접촉 계측만 채택했다. 이후 회차는 저장한 파일의 실제 내용까지 확인한다.
 
 인체 검사실은 게임의 기존 `--index-review <결과폴더>` 실행에 다음 옵션을 조합한다. 결과 폴더를 먼저 만들어야 한다. 무거운 진단 검사는 전투 성능 시험과 분리한다.
 
 | 검사 | 추가 플래그와 판정 |
 | --- | --- |
 | 신체·접지·손과 옷 | `--human-lab --human-smoke --human-hero --human-atlas --human-fidelity --walk-support --cloth-cut --wet-motion --hair-motion`. HUMAN SOLE·TOUCH·REST·SEAM·WIND·WET RUN을 확인한다. SEAM의 complete는 표본 수만 뜻한다. |
+| 경사 보행 | `--human-lab --human-smoke --grade-motion --grade-only --grade-roles --grade-slow`. 재생 영상과 대조 실험은 12절을 따른다. |
+| 아홉 복장 걷기·달리기·정지 | `--house-review --mix-review --slide-review --foot-review --foot-only` |
+| 낙차·기상·중단 | `--duel-review --fall-recovery --player-recovery --rise-obstacles --rise-interrupt` |
 | 자전거 왼손 | `--arms-review --weapon-bench --weapon-cycle --cycle-utility`에 `--cycle-najin`, `--cycle-bear`, `--cycle-rabbit` 중 하나씩 대입한다. 30Hz 76틱에서 두 준비 틱을 빼고 손목·팔 길이 오차 3mm, 핸들 5mm, 근접무기 5mm, 요술봉 9mm 미만을 검사한다. |
 | 손과 핸들 | `--scout-review --wheel-contact --wheel-outfits`. SCOUT JOIN·SWEEP·KNEE를 이미지와 함께 읽는다. |
 | 가시성 | 실제 전투·낙차 시나리오에 `--body-watch`를 붙인다. 화면에 들어온 48m 이내 인물의 흉곽과 렌더러·레이어를 기록한다. 의심 화면은 Body-Check 한 장, 누락 화면은 Body-Lost 세 장까지 저장한다. 표본이 없거나 카메라 밖이면 통과로 보지 않는다. |
@@ -132,3 +203,327 @@
 - 인물은 기존 게임의 캐릭터와 제공된 공식 이미지를 기준으로 했다. 신규 외부 인체 모델·스킨·모션캡처 데이터를 이 작업에서 추가하지 않았다. 기존 자료 전체의 배포 권리는 이 문서가 보증하지 않는다.
 - [CMU 동작 자료](https://mocap.cs.cmu.edu/)와 [AMASS의 이용 조건](https://amass.is.tue.mpg.de/license.html)을 검토했다. 어느 쪽의 데이터도 게임에 포함하지 않았다. 시험용 자료와 사용자가 제공한 영상 원본은 배포 묶음에서 제외한다.
 - 병사 신발은 기존 프로젝트의 Blender 생성 스크립트로 수정했다. 새로 구입한 모델이나 유료 도구의 출력물을 추가하지 않았다. 무기·효과음 등 다른 분야의 권리 확인은 별도 검수 범위다.
+
+## 12. 경사 보행과 달리기
+
+### 어떤 움직임을 기준으로 삼았나
+
+- 경사 보행에서 오르막의 전방 기울기와 내리막의 후방 기울기, 내리막 체중 지지 중 무릎 굽힘을 구분했다. Leroux·Fung·Barbeau의 [Postural adaptation to walking on inclined surfaces: I. Normal strategies](https://pubmed.ncbi.nlm.nih.gov/11809582/)을 참고했다. Stott·Reynolds·McNair의 [Level versus inclined walking: ambulatory compensations in children with cerebral palsy under outdoor conditions](https://pubmed.ncbi.nlm.nih.gov/25192000/)는 경사에 따른 고관절과 무릎 사용 시점을 점검하는 데 썼다. 이 연구는 뇌성마비 아동 10명과 전형 발달 아동 10명을 7° 경사에서 비교했다. 두 집단에서 공통으로 관찰된 오르막 착지 때의 고관절·무릎 굽힘과 내리막 중간 지지 때의 무릎 굽힘을 참고했다. 집단 간 몸통 기울기 차이와 연구 수치를 게임 캐릭터의 기준값으로 적용하지 않았다.
+- 오르막에서 무릎을 들어 짧게 딛고 뒤쪽 다리로 밀어내는 시점은 Okudaira 외 [Three-dimensional CoM energetics, pelvis and lower limbs joint kinematics of uphill treadmill running at high speed](https://pubmed.ncbi.nlm.nih.gov/31900052/)와 Dewolf 외 [The rebound of the body during uphill and downhill running at different speeds](https://pubmed.ncbi.nlm.nih.gov/27207641/)을 참고했다. 내리막에서 앞쪽 다리가 충격을 받는 모습은 Gottschall·Kram의 [Ground reaction forces during downhill and uphill running](https://pubmed.ncbi.nlm.nih.gov/15652542/)과 Vernillo 외 [Biomechanics and Physiology of Uphill and Downhill Running](https://pubmed.ncbi.nlm.nih.gov/27501719/)를 참고했다.
+- 경사 진입과 이탈 때의 전환을 검토할 때 Sheehan·Gottschall의 [Walking strategies change with distance from hill transition and scale with hill angle](https://pubmed.ncbi.nlm.nih.gov/22813574/)를 참고했다. Vielemeyer 외 [A Full-Body Motion Capture Gait Dataset of Healthy Young Adults Walking Ramps Up and Down](https://pmc.ncbi.nlm.nih.gov/articles/PMC12796155/)에서는 건강한 젊은 성인 13명의 평지 및 7.5°·10° 경사 왕복 실험 구성을 확인했다. 외부 동작 파일은 가져오지 않았다.
+
+### 게임에서 어떻게 움직이나
+
+실제 충돌 처리 뒤의 수평 이동 방향을 바닥 법선에 투영해 이동 1m당 높이 변화를 구한다. 경사를 가로지르면 반응이 줄고 반대로 움직이면 오르막과 내리막이 바뀐다. 단차로 표시된 계단에서는 여러 걸음의 실제 높이 변화를 누적한다. 정지하면 몸을 세우고, 공중·수영·차량·자전거·낙상·포복은 각 동작의 자세를 사용한다. 지형의 경사는 발을 디딘 뒤 읽으며 멀리 보이는 언덕을 예측하지 않는다.
+
+| 구간 | 체중 이동과 발 | 상체와 시선 |
+| --- | --- | --- |
+| 오르막 | 보폭을 줄이고 회수하는 발을 더 든다. 뒤꿈치부터 강하게 닿는 각도는 줄인다. 지지 후반에 뒤꿈치가 들리고 몸이 앞으로 진행한다. | 경사에 맞춰 허리와 흉곽을 앞으로 보낸다. 골반의 회전량은 줄이고 목과 머리는 반대 방향으로 일부 보상한다. |
+| 내리막 | 착지하는 발을 앞으로 보내고 지지 초기에 무릎과 골반을 낮춘다. 최초 가속 뒤 제동량이 커진다. | 상체가 뒤로 남고 빈손은 좌우로 조금 더 벌어진다. 조준하거나 물체를 잡은 손은 기존 접촉 해법을 따른다. |
+| 정지·회전 | 양발이 동시에 닿을 수 있도록 낮은 속도의 보폭을 제한한다. 양발 높이가 다르면 강나진의 골반 높이를 먼저 맞춘다. | 경사 반응을 줄이고 제자리에서 앞으로 밀려가지 않게 한다. 방향을 바꿀 때는 실제 이동 방향을 쓴다. |
+
+기울기·속도 배율과 반응 시간은 플레이 감각을 위한 조정값이다. 평지에서 수평 1m당 높이 차가 2.2cm 이하인 구간은 상체 경사 반응을 억제했다. 높이 차가 29.2cm 부근에서 자세 반응이 포화돼도 급경사에서는 다리가 과도하게 펴지지 않도록 보폭을 더 줄인다. 내리막 가속은 이동 입력이 있을 때만 적용하며 목표 속도 증가 상한은 15.5%다. 도중에 손을 떼면 기존의 감속·정지 처리를 유지한다. 캐릭터가 넘어질 위험을 수치로 예측하거나 실제 근력을 계산하는 모델은 아니다.
+
+병사의 시선·상체 기울기는 먼 거리에도 적용한다. 발별 바닥 검사는 플레이어나 전략 카메라에서 15m 안쪽에 한정하고, 10~15m 사이에는 보정을 점차 줄인다. 멀리 있는 인물의 경사 판단은 이동 가능 여부를 확인한 기존 바닥 질의 결과를 쓴다.
+
+### 실행 전에 확인한 수치
+
+검수 폴더의 `GradeAdapter.cs`에서 기본 벡터·회전 연산을 제공해 실제 `ValleyGrade.cs` 계산식을 독립 실행했다. 24·30·60·90·120·144Hz, 지형 방향 12개, 경사 9개, 진행 방향 24개를 조합한 15,552조건에서 경사의 부호와 크기, 정지 및 반대 입력, 가속 범위, 상체 보정 방향을 점검했다. 수평 1m당 높이 차 27cm인 비탈에서 오르다가 내리막으로 전환했을 때 목표 속도 배율의 최댓값은 30·60·120Hz 순서로 1.1428·1.1451·1.1462였고 2초 뒤 모두 1.0700이었다. 충돌 처리를 거친 실제 속도는 아래 176 실행 결과에 정리했다.
+
+`Body176/stride176.py`는 기존 신발 정점과 보행 자료를 읽는다. 같은 정점을 `checkShoeKernel.py`에서 실제 C# 계산 결과 5,166개와 대조했다. 한 발씩 발목 회전 −18°에서 68°까지 0.1° 간격으로 861개 각도를 비교했다. 모든 정점 중 가장 낮은 지점과 게임의 밑창 계산식 차이는 강나진 왼발 최대 0.109mm, 오른발 0.023mm 이내였다. 이 값은 신발 형상 근사의 오차다. 실제 접지 오차에는 지형·충돌·무릎 해법과 자세 변화가 추가로 작용한다.
+
+같은 검사에서 강나진과 병사 복장의 플레이어는 각각 8개 속도, 순찰 모델은 5개 속도를 11개 경사와 조합했다. 총 231조건에서 한 주기를 4,096개 위상으로 나눴다. 1.28m/s, 내리막 16°에서 한 발의 지지 비율은 강나진 52.5%, 순찰 모델 57.0%였다. 지지 구간이 주기의 절반을 넘으면 두 발이 잠깐 함께 닿을 수 있다. 이 계산은 곧은 비탈을 일정 속도로 걷거나 뛰는 경우다. 급경사까지 확장한 조건 중 5.5m/s, 내리막 30°에서는 60Hz 한 틱의 최대 무릎 각도 변화가 53.57°까지 커졌다. 이 극단 조건에서는 다리가 닿더라도 급히 꺾이는지 확인해야 한다. 실제 캐릭터의 회전, 벽·계단 충돌, 조준 중 비틀림은 아래 실행 검사에서 따로 본다.
+
+### 같은 길에서 비교하는 방법
+
+`--index-review <결과폴더> --human-lab --human-smoke --grade-motion --grade-only`로 맵 안의 실제 경사로를 찾는다. 경사 8~17.5° 중 앞뒤 약 2.5m에서 발 너비와 측면 시야를 확보한 곳을 고른다. 적합한 길을 찾지 못하면 검사에 실패한다.
+
+- 곰·토끼 NPC와 강나진의 걷기·달리기를 양방향으로 검사한다. `--grade-roles`는 곰·토끼 병사 복장의 플레이어를 더한다. `--grade-slow`는 플레이어의 평지 기준 1.28m/s 입력을 더한다.
+- `--grade-film`은 달리기 장면의 모든 틱을 보존한다. 별도 폴더에서 `--grade-reference`를 추가하면 상체·목·골반의 경사 각도 보정만 꺼서 비교할 수 있다. 같은 이동과 접지 설정을 유지하는 대조 실험이다. 이전 배포본의 영상과 구분한다.
+- `GradeMotion.csv`에 이동 위치, 속도, 경사율, 상체와 머리 기울기, 양발 지지와 밑창 간격, 목에서 지지발까지의 앞뒤 거리, 발목 이동량, 보행 주기, 골반 높이와 무릎 굽힘을 기록한다. 양수 기울기는 이동 방향 쪽이다. 구간 시작 18틱은 가속 과정으로 남겨두고 이후 표본을 판정에 쓴다.
+- 판정에는 양발 지지 표본, 실제 이동과 상승·하강, 발바닥 침투 12mm 미만, 지지발 들뜸 15mm 미만, 연속 지지 중 발목 수평 이동 40mm 미만을 요구한다. 상체 보정이 켜진 경우 오르막의 평균 기울기 8° 초과, 오르막과 내리막의 기울기 차 10° 초과, 오르막 뒤쪽 발 80mm 초과, 내리막 앞쪽 발 75mm 초과와 속도 차도 확인한다. 모든 조건은 이 게임의 내부 판정 기준이다.
+- `GRADE BRAKE`와 `GRADE TRANSITIONS`는 30·60·120Hz에서 기울기 전환, 제동, 횡단·정지·공중 전환·계단을 독립 입력으로 점검한다. 실제 이동은 `GRADE SAMPLE`에서, 통합 결과는 `GRADE SUMMARY`에서 확인한다. 뼈 위치·신발 간격과 저장된 영상을 함께 판정한다.
+
+### 176 실행 결과
+
+맵 안에서 중심 좌표 (−50.207, 3.298, −22.165)의 경사로를 골랐다. 60Hz 고정 입력으로 병사 두 명, 강나진 및 병사 복장 두 종류의 플레이어를 비교했다. `run176grade`의 26개 조건과 `run176gradeRef`의 대조 조건 12개가 당시 판정을 통과했다. 지지발 3×4 격자에서 측정한 들뜸은 최대 10.423mm, 지면 아래 침투는 최대 0.690mm, 연속 지지한 발목의 수평 이동은 한 틱에 최대 약 7.5mm였다. 느린 보행의 플레이어는 세 복장 모두 양발이 함께 뜬 틱이 없었다. 양발이 함께 닿은 틱은 복장별로 오르막 7개, 내리막 4개였다.
+
+내리막에서 강나진의 실제 달리기 속도는 0틱 1.018m/s, 11틱 5.135m/s, 27틱 5.586m/s, 마지막 50틱 5.495m/s였다. 두 병사는 47틱에서 공통으로 3.553m/s까지 가속했고 마지막 69틱에는 3.506m/s였다. 양쪽 모두 내리막에 들어가며 빨라진 뒤 속도 증가가 멎고 조금씩 줄었다.
+
+다음 표는 출발 18틱 이후 달리기 구간이다. 기울기는 골반에서 목까지의 축과 수직선 사이의 각도다. 양수이면 진행 방향으로 기울었다. 지지발 거리는 목을 기준으로 발목이 오르막에서 가장 뒤로, 내리막에서 가장 앞으로 간 순간의 거리다.
+
+| 인물 | 구간 | 평균 속도 | 기본 각도 | 경사 보정 | 지지발 거리 |
+| --- | --- | --- | --- | --- | --- |
+| 강나진 | 오르막 14.3° | 4.53m/s | +18.7° | +31.7° | 뒤 318mm |
+| 강나진 | 내리막 14.1° | 5.55m/s | +19.6° | −4.9° | 앞 210mm |
+| 곰 병사 | 오르막 14.2° | 2.61m/s | +2.6° | +22.7° | 뒤 250mm |
+| 곰 병사 | 내리막 14.3° | 2.94m/s | +2.6° | −6.2° | 앞 184mm |
+| 토끼 병사 | 오르막 14.2° | 2.61m/s | +2.4° | +23.2° | 뒤 240mm |
+| 토끼 병사 | 내리막 14.3° | 2.94m/s | +2.5° | −4.6° | 앞 175mm |
+
+로컬 검수 폴더 `_work/tripo/Body176`에 실시간 `Grade176.mp4`, ¼속도 `Grade176-slow.mp4`, 대표 장면 `Grade176-pair.png`, 대응표 `Grade176-pairs.csv`가 있다. 왼쪽은 같은 실행본에서 상체·목·골반의 경사 각도 분배만 끈 대조군이고 오른쪽은 보정 적용본이다. 총 382쌍의 원본 화면에서 인물, 진행 방향, 보행 위상, 위치와 지지발이 일치했다. 속도와 화면 크기도 대조했다. 강나진의 오르막 32틱에서 뒤쪽 신발을 지지한 채 상체를 더 숙이고, 내리막 47틱에서는 앞발을 내밀고 몸을 세우는 차이가 드러난다. 전투 중 회전·급정지·횡단이나 계단은 이 직선 왕복 영상에 포함되지 않았다.
+
+## 13. 177에서 다시 확인할 동작과 변형
+
+### 내리막 착지
+
+176의 강나진 내리막 달리기에서 오른쪽 무릎은 47틱 16.090°에서 48틱 69.667°로 한 틱에 53.577° 꺾였다. 이때 지지 중인 발목은 수평으로 이동하지 않았다. 내리막 보통 보행에서는 59틱에 골반의 캐릭터 기준 높이가 32.597mm 급변했다. 느린 보행에서는 55틱 변화량이 24.579mm였다. 지지 순간에 다리가 거의 펴진 채 닿고 그 직후 골반과 무릎이 한꺼번에 굽은 결과다.
+
+`ValleyNajin.PoseBody`에서 내리막의 앞발이 지면에 닿기 직전부터 골반을 앞쪽으로 옮기고 낮춘다. 달리기에서는 움직임을 조금 앞당기며 지지 중반까지 하중을 풀어 준다. 느린 걸음에서는 이동량을 줄인다. 발이 닿은 지점과 다리뼈 길이를 유지한다.
+
+검수 폴더 `Body176/Draft177/Landing177.py`에서 보행 원본과 176의 관측값을 사용해 옆에서 본 다리의 움직임을 근사했다. 앞선 231조건 계산에서 들어갔던 기본 자세의 골반 앞뒤 위치를 보정하고, 실제 이동 중 추정한 캐릭터 기준점과 지면의 높이 차를 반영했다. 9개 경사, 8개 속도, 2가지 신발, 3개 높이 오차를 조합한 432쌍에서 골반의 최대 변화량은 모두 줄었다. 무릎의 최대 변화량은 429쌍에서 줄었다. 경사율 −0.10에서 2.62m/s로 이동한 3쌍에서는 최대 2.61° 늘었다. 경사율 −0.25, 5.5m/s, 강나진 신발, 모델 좌표의 높이 보정 0.032m인 대표 조건에서 최대 무릎 변화는 54.56°에서 26.38°로 줄었다. 이 값은 연속 위상에서 가장 큰 60Hz 간격을 뽑은 근사치다. 실제 게임에서 같은 경사 구간을 다시 측정해야 한다.
+
+`--grade-landing`을 함께 지정하면 `GRADE LANDING`이 구간별 무릎 변화 38° 미만과 캐릭터 기준 골반 높이 변화 24mm 미만을 추가 검사한다. 각 최댓값의 틱도 기록한다. 이 값은 내부 검수용으로 선정했다. 영상 전체를 남기지 않은 경우도 플레이어 내리막 달리기의 47~49틱을 저장한다.
+
+### 첫걸음과 멈출 때의 발 위치
+
+176의 직선 왕복 시험에서 출발 후 0~17틱은 평균에서 제외했다. 이 구간만 다시 보니 곰 병사 오르막 달리기 7틱에서 지면 아래로 27.622mm, 강나진의 오르막 보통 걸음 2틱에서 24.028mm까지 들어갔다. 병사는 원본 걸음에서 발별 보정으로 섞이는 동안 발목의 높이에 신발 앞뒤와 좌우가 닿는 위치가 반영되지 않았다. 강나진의 경우 출발 직전 벌렸던 사격 대기 자세가 지지발의 고정 위치와 각도를 다시 바꿀 수 있었다.
+
+177에서는 병사의 원본 신발을 타원 두 개로 근사해 최종 발목 회전에서 지면의 법선 쪽으로 가장 멀리 닿는 위치를 구한다. 기존 지면 검사 결과를 그대로 사용한다. 좌우 신발 각각 앞뒤 기울기 −30~68°, 좌우 기울기 −35~35°를 1°씩 조합한 7,029개 자세의 최대 형상 차이는 게임 배율 기준 0.451mm였다. 강나진은 바닥에 고정한 발에 대기 자세를 다시 합산하지 않는다. `--grade-landing`에서 `GRADE START`는 18틱 전까지의 최대 침투 12mm 미만을 추가로 검사하고 무릎·골반의 순간 변화도 기록한다.
+
+### 발끝과 뒤꿈치
+
+한 신발을 12칸으로 나누고 각 칸에서 가장 낮은 정점을 고르는 방식은 뒤꿈치가 들릴 때 둥근 앞코를 놓친다. 원본 오른발 신발을 33° 굴리면 정점 전체로 계산한 최저점과 격자의 차이가 약 10.84mm에 이른다. 실제 지형에서 176의 10.423mm 중 어느 정도가 측정 오차인지는 실행 기록으로 대조해야 한다.
+
+177의 `ValleyHumanFidelity`는 기존 격자 외에 −18°부터 68° 사이 21개 각도로 굴렸을 때 아래로 오는 실제 신발 정점을 추가로 고른다. 중복 정점을 제외하고 지형을 따로 검사한다. 기존 판정은 남겨 두고 두 검사 모두 통과해야 한다. `HUMAN ROLL`과 `GRADE ROLL`에서 발이 뜬 간격과 지면 침투를 읽는다. `HumanSole.csv`와 `GradeMotion.csv`의 `rollLeftMm`, `rollRightMm`, `rollPoints`가 새 측정이고 `leftMm`, `rightMm`는 기존 격자 측정이다. 원본 신발을 −18°부터 68°까지 0.1°씩 회전한 독립 검사에서 정점 전체의 최저점과 추가 표본의 차이는 강나진 왼발 0.066mm, 오른발 0.023mm 이내였다. 발끝 표본은 검사실에서만 조회하므로 일반 플레이의 지형 검사 횟수는 그대로다.
+
+### 검사실의 연속 재생
+
+175에서 강나진의 달리기 중 가장 크게 변한 14번 관절은 포니테일 끝이다. 두 보폭마다 처음 위치로 돌아가는 26·51틱에서 각각 38.022°·38.319° 회전했다. 5.05m/s로 한 틱에 약 84mm 전진하는 동안 머리카락의 기준 위치는 되감기 때문에 약 2.044m 뒤로 이동했다. 177에서는 연속 재생 중 되감기에 한해 머리카락과 몸에 같은 한 걸음 변위를 전달한다. 직접 시간을 이동하거나 실제 게임에서 순간 이동할 때는 기존 초기화를 유지한다. `HumanSole.csv`의 `labRebased`, `bodyMaxDeg`, `ponytailMaxDeg`와 각 관절 번호로 되감기 여부와 실제 동작을 분리해 확인한다.
+
+### 뒷머리와 상의 경계
+
+175의 두 의상 검사에서 원본 머리 메시의 삼각형 267개가 한 변 기준 10배 넘게 늘어났다. 모두 머리 뒤쪽에 몰려 있었다. 53694번 삼각형의 약 1mm 떨어진 두 정점 중 한쪽은 두개골에 100%, 다른 쪽은 목에 90.85% 연결돼 있었다. 상의에서도 허리와 쇄골로 연결이 급히 바뀌는 경계의 삼각형 78개가 양쪽 의상에서 공통으로 2.5배 넘게 늘었다.
+
+177은 원본 정점과 표정을 유지했다. 기존 목과 두개골 두 관절에 연결된 뒷머리만 두개골 쪽으로 부드럽게 옮기고, 상의와 안쪽 몸통의 높이 1.020~1.110 구간에서 허리·가슴과 팔·쇄골의 가중치를 순차적으로 넘긴다. 각 변의 두 끝에서 관절별 가중치 차이의 절댓값을 더해 절반으로 나누면 0은 같은 배분, 1은 완전히 다른 배분이다. 선별한 몸통 10개, 상의 78개, 뒷머리 553개 삼각형의 이 값은 최댓값 기준으로 각각 0.994에서 0.109, 1.000에서 0.107, 1.000에서 0.000으로 줄었다. 실제 변의 길이와 노출 상태는 `--cloth-cut`의 `HUMAN BIND`, `Cloth-Area-100.csv`, `Cloth-Area-101.csv`와 같은 자세의 렌더를 대조한다. 머리 앞과 목, 반바지 주름과 겨드랑이 등 다른 부위는 별도 검토가 필요하다.
+
+### 전신 그림자의 외곽
+
+강나진은 전신용 다리·상의·반바지·양팔·소매·신발·포니테일이 그림자를 투영한다. 1인칭 조작용 팔과 손가락, 얼굴 도안, 안쪽 가슴과 세부 장식은 중복 투영하지 않는다. 머리는 두개골을 따라가는 그림자 전용 메시를 처음 한 번 만들어 공유한다. 원본 머리의 정점 64,429개 중 턱 위쪽 60,577개를 높이 12구간, 방향 20개에서 측정했다. 외곽을 두개골 좌표로 옮긴 242정점·480삼각형의 닫힌 표면이다. 기본 자세에서 0.5° 간격으로 수평 방향 720개를 대조한 머리 외곽의 최대 상대 차이는 게임 배율에서 4.56mm였다. 이 값은 정점으로 구한 평면상의 외곽 차이다. 실제 광원 방향과 그림자 해상도, 팔과 목이 이어지는 모습은 화면에서 따로 확인한다.
+
+## 14. 얼굴·옆머리·제복·조수석의 177 검수
+
+176에서 실제 색이 나온 검사실 사진과 계측값을 함께 보았다. `run176human/Human-Face-15.png`에서 중립 눈동자의 검은 원과 윗눈꺼풀이 붙었다. `Human-Face-67.png`에는 목의 색 경계와 어깨에 닿는 옆머리가 보인다. `run176grade/Grade-3-2-Down-048.png`에는 앞쪽 무릎의 잘린 단면과 맨팔에서 손으로 넘어가는 계단이 보인다. `run176wheel/Passenger.png`와 `Front.png`는 S4 조수석에서 손이 차체에 가려진 사례다. 아래 177의 독립 계산은 이 장면을 다시 렌더링한 결과와 구분한다.
+
+### 중립 눈동자와 옆머리
+
+- `Face22.shader`의 중립 시선에서 검은 원 중심의 세로 좌표를 0.492에서 0.475로, 상하 이동 폭을 0.006에서 0.005로 옮겼다. 원본 그림과 표정, 흰 중심과 검은 테두리는 유지한다. `Body176/Draft177/Eye177.py`에서 원 위 1,440점을 원화 마스크와 대조했다. 정면의 검은 선 중심 중 윗선에 겹친 비율은 양쪽 각각 20.76%, 20.97%에서 0%로 줄었다. 49가지 시선에서 원의 바깥쪽을 포함해 검은 선과 겹치거나 흰자 범위를 벗어난 표본은 없었다. 원화에서 가장 가까운 화소를 읽은 값으로, 실제 원근과 텍스처 필터링, 눈꺼풀을 감는 과정은 화면에서 확인한다.
+- `ValleyNajinAssets.ApplyLook`은 바람에 흔들리는 옆머리가 관자놀이에서 갑자기 끊기지 않도록 뿌리의 이동량을 높이에 따라 줄인다. 뺨 쪽으로 다시 휘는 끝에서는 같은 단면의 정점들이 함께 움직인다. `BuildSideHairContactShapes`의 어깨 회피도 같은 이유로 가닥 안쪽까지 적용한다. 기본 위치, 머리 색과 전체 길이는 유지한다.
+- `SideHair177.py`로 176의 `HUMAN LOCK` 6개 시점에서 기록한 움직임 비율을 사용했다. 바람에 영향받는 원본 변 중 길이가 0.12mm를 넘는 7,243개를 선별했다. 43틱에는 길이가 3배 이상이 된 변이 202개에서 0개로, 최대 비율은 8.592에서 1.516으로 줄었다. 나머지 다섯 시점에서도 수정 뒤 3배 이상 늘어난 변이 없었다. 별도로 움직임 135조합 중 최악의 비율은 9.931에서 1.635로 줄었다. 그중 길이가 원래의 33%보다 작은 변은 한 조합에 최대 3개가 남는다. 추가적인 뼈 회전과 어깨 표면 접촉은 이 계산에 포함하지 않았다.
+
+### 무릎과 손목
+
+`ValleyClothEdge`가 240에서 옷의 좌표를 계산한 뒤 검사실이 520에서 다리를 움직였다. 177에서는 옷을 560에서 맞추며 두 바짓단이 최종 카메라와 같은 자세를 보게 했다. `ReviewKnee`는 현재 프레임에 실제 렌더러로 전달된 보정과 일반·넓은 바지의 원본 단면 28곳을 각각 확인한다. 예전 검사에서는 보통 바지의 원을 가정하고 병사 보행의 마지막 8틱만 주로 보았다.
+
+`ValleyUniformArms`는 플레이 중 곰·토끼 제복의 반소매 팔과 강나진의 관절 손이 만나는 부분을 맞춘다. 원본 손에서 손목 부근 563정점의 반경 중앙값은 모델 좌표에서 16mm다. 제복 팔의 중심은 손목에서 11.62mm 벗어났고 반경은 24.90~28.22mm였다. 손목 중심과 반경을 맞추고 평평한 마감면을 손 안으로 둥글게 접었다. 빈손과 소품의 서로 다른 크기에 맞춰 메시 두 개를 공유한다. 원본 파일, 병사용 손, 피팅 화면의 장갑, 장비의 접촉점은 유지한다. 반소매 아래 맨팔과 손목에는 옷자락 바람을 적용하지 않는다.
+
+`Wrist177.py`로 확인한 복제 팔은 한쪽 980정점·612삼각형이다. 원본과 같은 위치의 정점을 합쳐 경계선을 검사했다. 두 손 크기 모두 벌어진 경계, 세 개 이상의 삼각형이 공유하는 변, 면적이 사라진 삼각형, 뒤집힌 기존 면은 0개였다. 실제 팔꿈치와 손바닥을 크게 비트는 자세는 별도 검수한다.
+
+### 실행 검사
+
+기존 `--index-review <결과폴더> --review-surface`에 각 행의 옵션을 추가한다.
+
+| 검사 | 실행 옵션 | 확인할 항목 |
+| --- | --- | --- |
+| 중립 시선 | `--human-lab --human-smoke --face-fixation` | `Eye-*.png` 9장과 `HUMAN EYE`의 시선·감김·재개 값. 눈꺼풀 경계, 흰 중심, 좌우 폭과 옆모습을 직접 확인한다. |
+| 옆머리 | `--human-lab --human-smoke --human-fidelity --hair-motion` | `HUMAN HAIR-EDGE`와 `Hair-Wind-*.png` 6장. 실행 검사는 이웃 삼각형이 공유하는 변을 각 면에서 한 번씩 센다. `HUMAN LOCK`의 clearance는 회피 변형의 적용률이고 armAxisMm는 단면 중심과 팔 축의 거리다. |
+| 경사에서 제복 | `--human-lab --human-smoke --grade-motion --grade-only --grade-roles --grade-slow --grade-landing` | `GRADE SEAM` 20건에서 양쪽 무릎의 최대 간격 0.5mm 미만. `GRADE WRIST` 12건에서 양쪽 손목과 단면의 중심 차이 0.5mm 미만, 반경 오차 1mm 미만. 출발부터 각 틱을 검사한다. |
+| 운전석과 조수석 | `--scout-review --scout-clearance` | S4·S3·S5·S7별 운전대 1장과 조수석 10장. 번호 7 장비로 좌우 41°, 정조준, 발사, 재장전 4단계와 복귀를 확인한다. `--scout-s4`는 S4만, `--scout-window`는 운전석 창밖 동작 10장을 추가한다. |
+
+`ValleyScoutClearance.cs`는 `ValleyBoardingProbe`의 삼각형 검색을 이용해 손의 실제 표면과 차체의 최소거리를 기록한다. `ScoutClearance.csv`에서 gapMm는 그 거리, crossing은 면을 가로지른 경우, crossX·Y·Z는 첫 교차점의 차량 기준 좌표다. 운전대를 잡을 때는 운전대를 제외한 차체와의 거리를 기록하고 rimMm와 `WHEEL`로 운전대 접촉을 판단한다. 소품을 붙잡지 않는 동안 gripMm는 −1이다. blocked는 화면 안의 손바닥과 다섯 손가락 표본 중 차체에 가려진 수다. 투명 창의 가림은 세지 않는다. 가림 수는 자동 통과 기준에서 분리해 사진과 함께 읽는다. 관통 판정은 표면 사이의 교차이므로 한쪽이 통째로 다른 닫힌 형상 안에 있는 경우나 기록 시점 사이의 순간 접촉을 보증하지 않는다.
+
+`Cabin177.cs`에서 같은 검색 코드로 정답이 알려진 5조건과 무작위 표면 50쌍을 확인했다. 삼각형 484,800쌍을 모두 계산했을 때와 비교해 최소거리의 제곱 차이 및 교차 누락이 모두 0이었다. 게임 장면의 차체와 손을 올바르게 수집했는지는 별도 실행에서 확인한다.
+
+## 15. 177 실행 결과와 178의 전신 보정
+
+### Windows 177에서 관찰한 결과
+
+- `run177gradeLand`에서 곰·토끼 병사와 강나진, 곰·토끼 제복을 입은 플레이어를 검사했다. 오르막·내리막 26건의 안정 구간과 착지 검사는 통과했지만 출발 검사를 포함한 종합 결과는 실패다. 강나진이 천천히 오르막으로 출발한 `Grade-2-3-Up`의 1틱에서 발바닥이 14.65mm 잠겼다. 기준은 12mm 미만이다. 같은 구간의 지지 단계에서는 최대 1.971mm였다. 내리막 달리기 `Grade-2-2-Down`에서는 가슴 기울기는 평균 −4.93°였고 지지 발목은 목의 수직선에서 최대 179.8mm 앞에 있었다.
+- 같은 실험의 `GRADE SEAM` 20건, 1,324프레임에서 제복 무릎 단면 간격은 최대 0.0198mm였다. `GRADE WRIST` 12건, 764프레임에서 제복 손목 중심 차이는 최대 0.0079mm, 반경 차이는 표시 정밀도에서 0.0000mm였다. `Grade-3-2-Down-048.png`에서 손이 맨팔보다 어두운 현상은 남았다. 단면 수치는 손가락 파지와 피부의 명암을 평가하지 않는다.
+- `run177human`에서 시선 9단계가 기준을 통과했다. 정면, 좌우, 위아래와 눈을 다시 뜬 화면에서 양쪽 눈의 검은 원과 흰 중심이 분리되어 보였다. 옆머리는 강풍 43틱에서 가장 긴 변이 원래의 1.5451배, 가장 짧은 변이 0.3252배였다. 길이가 33% 미만으로 줄어든 기록 2건은 한 변을 공유하는 두 삼각형이다.
+- `Cloth-Area-100.csv`와 `Cloth-ID-100.csv`를 대조했다. 뒷머리 안쪽 72개와 목 아래 8개 삼각형에서 적어도 한 변의 길이가 원래의 2.5배를 넘었다. `stretch`는 가장 많이 늘어난 변의 길이 비율이며 면적 비율은 별도 열 `areaRatio`에 기록한다. 반바지의 변을 네 가지 보행 속도에서 각각 68프레임씩 검사한 `HUMAN SEAM`에서는 3배를 넘은 변은 없었고, 10%보다 짧게 눌린 변은 순서대로 236·74·239·198건이었다. 같은 변이 여러 프레임에서 관찰되면 각각 한 건으로 센다.
+
+### 178의 변경과 독립 계산
+
+아래 값은 작업 폴더 `Body176/Draft178`의 검사로 얻었다. 임계값과 움직임 폭은 이 프로젝트의 원본 형태에 맞춘 값이다. 178 실행 화면과 게임 내 판정은 별도로 확인한다.
+
+| 대상 | 적용한 변경 | 독립 계산에서 확인한 범위 |
+| --- | --- | --- |
+| 신발 | `ValleyNajin`에서 발을 뗄 때 경사에 맞춘 발목 회전을 풀기 전에 발목과 지면 사이의 여유를 구한다. 뒤꿈치의 들림과 밑창 회전 반경을 포함하고 기존 접지 표본을 다시 쓴다. | `CheckSole178.py`로 신발 4종과 경사·들림 등 5,184조합을 확인했다. 가정한 평면 밖으로 추가로 잠기는 길이는 계산 허용치 이내였다. 굴곡진 지형과 출발 시 뼈 배치는 실행 검사가 필요하다. |
+| 목과 뒷머리 | `ValleyNajin`에서 뒤통수의 안쪽 정점 106개를 두상과 함께 회전시켰다. 어깨가 목으로 이어지는 모델 높이 1.218~1.256m 구간에서는 목의 영향을 점차 키웠다. `Face22.shader`와 `ValleyExposure`는 얼굴 아래쪽과 몸통이 만나는 곳의 색과 그림자, 물에 젖는 반응을 맞춘다. | `CheckBind178.py`에서 8°·14°·30° 단순 회전 시 뒷머리 해당 변의 최대 길이는 원래의 1배, 목 아래는 1.095배였다. `CheckNeck178.py`에서 원본 목 접합부의 191정점은 모두 새 명암 범위에 들어갔고, 이웃 표면과 법선 방향의 차이 중앙값은 6.35°에서 2.00°로 줄었다. |
+| 옆머리 | 어깨를 피하는 옆머리가 중간 한 줄에 몰려 접히지 않도록 옆으로 휘는 폭과 위로 들리는 폭을 분리했다. `FormNormals`는 처음 모델을 맞출 때 삼각형의 방향 변화로 각 변형의 법선을 만들고 재생할 때 기존 스키닝으로 보간한다. | `CheckHair178.py`에서 177의 여섯 시점에 기록한 바람과 회피 비율을 대입했다. 43틱의 최단·최장 길이 비율은 0.3251~1.5451에서 0.3680~1.4880으로 바뀌었다. 355가지 합성 조합에서 0.33보다 짧아지거나 3배를 넘긴 변은 없었다. 팔과의 접촉 여부는 여기에 포함하지 않았다. |
+| 반바지 | 골반에 대한 허벅지의 앞쪽 회전량에 따라 좌우 앞주름을 따로 폈다. 원본 3,186정점 중 앞쪽 76개에만 위치 보정을 적용했다. 허리띠, 안쪽 봉제선, 밑단, 뒷면은 그대로 둔다. | `CheckFold178.py`로 앞뒤 회전, 골반 비틀림, 바람을 섞은 85자세를 시험했다. 10% 미만으로 눌린 변은 92건에서 5건으로 줄었다. 가장 큰 이동은 모델 좌표로 10.17mm다. 극단 자세에서 최대 늘어남 3.243배는 남았다. |
+| 책가방과 후드 | `ValleyPackSpring`, `ValleySchoolKit`, `SchoolInk.shader`에서 어깨의 속도 변화에 따라 뒷주머니와 손잡이가 함께 흔들린다. 앞 버클은 고정하고 연결 끈은 휜다. 후드는 아래 가장자리만 움직인다. 헬멧과 전화번호부 갑옷, 판정용 충돌체는 그대로다. 책가방 반응은 12m부터 줄여 20m에서 끈다. | `CheckPack178.py`에서 극단 변위 27조합의 끈 연결부 72개 변은 0.921~1.112배였다. 앞쪽 240정점은 고정되고 뒤 804정점은 형태를 유지했다. 25·30·40·60·120Hz의 가상 출발과 제동을 비교했다. |
+| 제복과 손 | 원본에 지정된 맨살과 손톱 색을 옷의 염색 전에 판별한다. `SchoolInk.shader`도 손과 같은 `SkinForm` 조명과 물속 보정을 쓴다. 손목을 잇는 법선과 손바닥 그늘은 플레이어에게만 적용한다. | 소스의 공통 함수와 호출 범위를 대조했다. 실제 경사 장면의 역광, 흐린 날씨, 물속에서 피부의 연결을 다시 확인한다. |
+| 맨팔과 다리 | `run177clNajin/CycleItem-30-3-31.png`에서 맨팔이 다리보다 짙은 갈색으로 보였다. `ValleyYunmi.shader`에서 공통 조명을 적용하고 팔에만 손목 보정을 더한다. 강나진의 양 무릎 앞면에는 정점색으로 약한 혈색을 더했다. | 원본의 두 팔 24,524정점과 몸통 메시 중 다리 18,933정점은 모두 RGB 171·140·119였다. 다리 맨 위의 기준 높이 0.4565와 옷깃 맨 아래 0.7931 사이에서 분류해 양쪽에 걸친 삼각형은 0개였다. `CheckLeg178.py`로 무릎 앞쪽 634·643정점에서만 혈색 보정을 확인했다. |
+
+### 후드 이음새와 면 방향
+
+177의 `Grade-0-2-Up-033.png`, `Grade-0-2-Up-040.png` 및 `Grade-1-2-Up-040.png`에서 파란 후드와 민트색 헬멧 위로 흰 띠가 나타났다. Blender 5.3.1에서 원본 65개 메시를 다시 생성해 압축을 푼 각 부품이 기존 파일과 일치하는지 확인했다. 기하 검사 경고와 흰 띠의 원인이 달라 따로 보정했다.
+
+- [schoolkit.py](../tools/unity/schoolkit.py)에서 후드의 마지막 두 단면이 닫힐 때 한쪽 테두리만 남기고, 귀 아래서 합쳐지는 턱끈의 공통 구간을 한 번만 그렸다. 같은 색인과 방향의 삼각형은 후드에서 56개, 턱끈에서 80개가 사라졌다.
+- [mascots.py](../tools/unity/mascots.py)에서 전후 축을 반전한 뒤 정점을 공유하지 않는 부품의 면 방향을 바로잡았다. 병사 부품 22개의 27,368개 삼각형에서 면 방향과 모서리 법선이 반대였다. 공용 운동화 11·17도 포함된다. [ValleyMeshImporter.cs](../unity/Assets/Valley/Editor/ValleyMeshImporter.cs)와 같은 좌표 변환으로 178의 67개 메시를 읽은 결과, [ValleySiteAudit.cs](../unity/Assets/Valley/Runtime/ValleySiteAudit.cs)의 판정 방식에서 반대 방향과 중복 색인, 면적이 없는 삼각형은 모두 0개였다. 기존 65개의 정점·법선·색·UV와 고유 삼각형의 위치는 모두 유지했다.
+- 흰 띠는 안쪽 가면 꼭대기의 비대칭 매듭이 바깥 덮개를 뚫은 결과였다. 178에서는 후드 또는 헬멧 착용 시에만 위쪽 두 고리를 접은 곰·토끼용 대체 가면 40·41 중 하나를 쓴다. 단독 가면 5·18은 원본 그대로다. `ValleySchoolKit.cs`의 `Assemble`에서 플레이어와 병사가 같은 조합을 쓴다. 얼굴 인쇄, 목선, 헬멧 피격 판정과 착용 시의 렌더러 수는 바뀌지 않았다.
+- 두 가면 각각 상단 2,001점을 투영하면 후드의 바깥쪽으로 553점, 헬멧 밖으로 968점이 나왔다. 접은 뒤 두 경우 모두 0점이었다. Blender에서 높이 0.33m 위쪽에 걸친 가면 삼각형과 덮개의 교차 쌍은 각각 84→0, 115→0이었다. 헬멧 아래 테두리와 턱끈에서 원래 맞물린 면은 유지했다. 이 검사는 조립 기준 자세의 기하 대조다. 게임의 색과 실제 그림자, 이동 중의 외곽선은 같은 틱에서 다시 확인한다.
+
+### 178에서 재현하는 방법
+
+기존 `--index-review <결과폴더> --review-surface --human-lab --human-smoke` 명령에 아래 각 행의 옵션을 붙인다. 검사실 표시는 일반 전투에 나오지 않는다. 검사실에서는 병사도 옷과 바람을 조절할 수 있다. 옷자락과 가방은 재생 속도를 따르고 되감을 때 관성을 초기화한다. `--hip-fold`의 `HUMAN CLOTH-HOLD`는 두 병사의 같은 64틱을 연달아 표시해 천의 위치와 바람 위상 차이를 측정한다.
+
+| 실행 옵션 | 판정과 화면 |
+| --- | --- |
+| `--grade-motion --grade-only --grade-roles --grade-slow --grade-landing --kit-carry` | `Grade-2-3-Up`의 0·1·2틱 사진과 `GRADE START`를 보고, 기존 26건과 제복 검사도 함께 확인한다. `PackMotion.csv`와 `PACK SAMPLE` 4건은 출발·제동·정지, 버클 고정, 뒤쪽 형태 유지, 헬멧과 후드 움직임을 기록한다. `--kit-only`로 책가방만 검사할 수 있다. 이 검사는 렌더러에 전달한 값을 읽으므로 24장의 사진에서 투영된 그림자와 끈도 확인한다. |
+| `--human-hero --human-atlas --human-fidelity --walk-support --hip-fold --cloth-cut --wet-motion --hair-motion --lock-fit --face-fixation` | `HUMAN FOLD`는 같은 뼈와 바람을 두고 앞주름만 끈 상태와 켠 상태를 비교한다. `StrideFold.csv`는 틱별로 가장 짧아진 변의 번호와 길이 비율, 골반과 양쪽 대퇴골의 변환, 원단 움직임을 기록한다. `Stride-*.png`에서 전신 자세를 확인한다. `HUMAN BIND`의 `nape`와 `throat`는 뒷머리 안쪽과 목 아래를 나누어 센다. `HairContact.csv`와 `HUMAN LOCK-FIT`은 좌우 옆머리를 다섯 구간씩 나누고 6시점에 팔·소매·상의·목과의 최소거리와 면 교차를 계산한다. 측정 완료 여부와 실제 교차 수는 따로 읽는다. |
+
+## 16. 177에서 재측정한 움직임과 전투 성능
+
+### 경사에서 상체와 다리를 같이 읽는 방법
+
+`run177gradeLand/player.log`의 안정 구간에서 세 캐릭터와 곰·토끼 제복 플레이어 두 경우를 묶었다. 가슴의 양수 각도는 진행 방향으로 숙인 자세다. 발 거리는 목에서 지지 발목까지의 벡터를 진행 방향에 투영했다. 가슴 기울기는 골반과 목을 잇는 선이 수직선과 이루는 각도다. 가장 앞으로 나간 정도와 가장 뒤로 뻗은 정도를 각 조건에서 따로 집계했다. 미끄럼은 같은 발이 두 틱 연속 지지 중일 때만 계산하고, 각 조건의 유효한 쌍 수로 가중 평균했다.
+
+| 방향·동작 | 속도 m/s | 가슴 기울기 ° | 목 수직선 기준 발목 거리 mm | 지지 표본 쌍 | 미끄럼 평균 / 최대 mm |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 오르막 걷기 | 1.15~2.15 | +18.38~+24.04 | 뒤 249.1~285.3 | 213 | 0.014 / 0.795 |
+| 내리막 걷기 | 1.40~2.63 | −9.85~−8.10 | 앞 189.7~212.4 | 179 | 0.010 / 0.554 |
+| 오르막 달리기 | 2.61~4.53 | +22.82~+31.70 | 뒤 238.3~318.1 | 75 | 0.232 / 7.458 |
+| 내리막 달리기 | 2.94~5.55 | −6.32~−4.53 | 앞 174.6~184.6 | 58 | 0.029 / 0.514 |
+
+같은 경로의 오르막 달리기에서 목의 수직선보다 앞으로 나온 지지 발목의 최대 거리는 조건별로 0~39.6mm였고, 내리막 달리기에서 뒤로 남은 발목의 최대 거리는 56.2~87.0mm였다. 이 거리에는 상체를 숙이거나 뒤로 기울인 효과도 포함된다. 저속 출발을 별도로 검사한 6건은 표에 합치지 않았다. 안정 구간 평균과 출발 첫 틱의 발바닥 관통은 별개로 판정한다.
+
+### 평지·손·탑승
+
+- `run177human`의 밑창 검사는 여덟 조건마다 68틱씩 기록했다. 처음 2틱을 제외한 66틱씩을 집계했다. 최대 잠김은 4.071mm, 최대 들뜸은 8.691mm였다. 입력 자세 간 관절 회전 변화는 신체 관절 기준 최대 25.8°/틱이었다. 준비 구간을 포함하면 최대 27.9°/틱이었다. 모든 관절의 허용 회전 범위에 대한 초과 횟수는 이 값에서 알 수 없다.
+- 같은 검사의 헬멧·가방·책 갑옷에서 11틱씩 손끝을 유지한 결과는 각각 최대 0.764·0.765·0.765mm였다. 관절식과 변형된 손 메시에서 읽은 대응 위치의 차이는 최대 0.004mm였다. 손가락 사이와 손바닥 전 면적의 관통 검사는 별도다.
+- `run177clNajin`, `run177clBear`, `run177clRabbit`에서 1·3인칭과 물품 30·33·34의 18개 조합을 확인했다. 30Hz로 준비 2틱 후 각 74틱 동안 탑승자의 손목·핸들·물품 기준점 오차는 최대 0.03mm, 팔 길이 차이는 최대 0.06mm였다. 별도 물품 검사에서 그립은 최대 0.042mm, 끝점은 0.599mm, 조향은 0.034mm였다.
+- `run177recoil` 및 `run177recoil3`의 26개 조건씩에서 사격 반동 중 기준점의 최대 그립 오차는 각각 0.04mm, 0.02mm였다. `run177mounted`에서는 탑승 사격 동작 9건이 통과했다. 이 결과는 삼각형 간의 안전거리를 보장하지 않는다.
+- S4의 `run177cab4`는 손과 차량의 간섭 검사 11장면의 양손 22개 표본 모두에서 읽지 못한 메시 3개가 있었다. 검사할 수 있는 부분에서도 11개 표본에 면 교차가 기록됐다. 대시보드 및 조수석 자세 보정 이후 차량 메시를 포함한 재측정이 필요하다.
+
+### Windows 전투 중의 실제 비용
+
+Intel Arc B370, Direct3D 12, 창 1,920×1,080, 게임 표시 영역 1,440×1,080에서 얻은 값이다. 각 실행의 `MATCH PERF scope=whole`은 전체 프레임을 포함한다. `Rendering-0.csv`는 유효 표본의 중앙값을 썼다. 비동기 GPU 시간은 같은 행의 CPU 시간과 더할 수 없다.
+
+| 실행 | 프레임 / 초 | 평균 FPS | 프레임 p50 / p95 / p99 / 최대 ms | 100ms 초과 |
+| --- | ---: | ---: | ---: | ---: |
+| run177metric | 5,430 / 119.999 | 45.25 | 17.250 / 35.563 / 36.938 / 50.029 | 0 |
+| run177metricU | 7,049 / 120.337 | 58.58 | 16.688 / 20.250 / 35.063 / 386.790 | 2 |
+
+| 실행 | 메인 스레드 ms | 비동기 GPU ms | 드로우 호출 수 | 제출 삼각형 수 |
+| --- | ---: | ---: | ---: | ---: |
+| run177metric | 16.7263 | 18.7220 | 5,972 | 26,969,018 |
+| run177metricU | 16.6634 | 5.9517 | 2,685 | 4,701,111 |
+
+두 실행의 메인 스레드 유효 표본은 각각 5,429개와 7,048개, GPU는 5,391개와 7,009개, 그리기 통계는 5,429개와 7,047개다. 전투 화면에는 지형·나무·차량·효과도 포함된다. 두 실행의 장면이 다르므로 캐릭터 수정의 전후 차이로 해석할 수 없다. 두 번째 실행의 긴 프레임과 인원 수에 따른 부하는 같은 카메라와 경기 조건에서 따로 추적해야 한다.
+
+## 17. 요청서 항목별 진행 상태와 남은 검증
+
+앞부분의 1~11절은 요청한 산출물 순서다. 아래 번호는 원 요청서의 작업 항목을 따른다. 연구 분야 24개는 1절에서 따로 분류했다.
+
+| 번호·주제 | 실제로 반영하거나 확인한 범위 | 남은 작업과 한계 |
+| --- | --- | --- |
+| 01 학술 자료 | 1·12절의 해부, 보행, 표면과 그래픽스 자료를 검토하고 지지 시간·보폭·회전·표면 변형을 별도 검사로 나눴다. | 초록·원문·기술 설명의 확인 범위가 다르다. 논문 표본과 이 게임의 체형이 동일하지 않다. |
+| 02 전문 자료와 권리 | 논문명·저자 또는 제공기관과 원문·초록 링크를 표시했다. 11절에서 모델과 동작 자료의 도입 여부를 구분했다. | 일부 자료는 재사용 허락을 확인하지 않아 원본을 포함하지 않았다. 요청한 모든 전문 도구와 상용 자료를 직접 써 본 것은 아니다. |
+| 03 기존 인체 조사 | 2·4·5절에 강나진, 병사, 제복, 1·3인칭, 차량과 자전거의 주요 파일과 관찰된 결함을 기록했다. | 별도 시민·성인·유아 리그의 전 모드 배치나 전체 캐릭터별 UV·충돌체·모든 애니메이션 클립은 확인하지 못했다. |
+| 04 체형 | 원래 캐릭터의 머리와 사지, 신장을 유지하며 병사의 가슴·복부·팔 두께에 개인차를 줬다. | 연령대별 실측 분포로 두개골과 사지 비율을 재구축하지 않았다. |
+| 05 골격 | 목·쇄골·전완 비틀림·무릎·발끝·손가락 보조 관절을 활용했다. 177에서 손목·무릎 단면을 측정했다. | 모든 자세의 관절 가동 한계 초과 횟수와 뼈 간 충돌을 전수 검사하지 않았다. |
+| 06 근육과 표면 | 팔꿈치·무릎 부피와 스키닝 가중치, 목의 회전 영향, 반바지의 변형과 법선을 보정했다. | 극단 자세의 접힘이 남는다. 근육·건·피하지방의 질량과 체적은 계산하지 않는다. |
+| 07 피부 | 노출 피부와 옷, 손톱을 구분하고 광택·젖음·오염·손목 조명을 연결했다. | 178b의 밝은 손목 띠를 179에서 같은 자세로 재검사한다. 목과 팔·다리의 역광·그늘·수면 대조가 남는다. 다층 광수송 실측은 없다. |
+| 08 손과 손가락 | 손잡이, 도구, 조향륜과 자전거의 접촉 기준점과 물체를 놓는 시점, 장전·반동 경로를 검사했다. | 손 전체의 8단계 파지와 모든 물체의 접촉압·마찰·면 관통은 미검증이다. |
+| 09 얼굴과 눈 | 원본 눈을 기준으로 시선과 깜빡임, 머리 회전의 시간차를 조정했다. 177의 아홉 시선 구간을 판독했다. | 표정 행동단위 전체와 입술의 음성 동기화, 모든 카메라 거리의 눈맞춤 검증은 없다. |
+| 10 머리카락 | 묶은 머리와 옆머리의 관성·바람·젖음·어깨 회피를 분리했다. 178에서 면 길이와 접촉 검사 경로를 추가했다. | 강풍이나 빠른 팔 회전 중 실제 교차 수를 다시 확인해야 한다. |
+| 11 걷기와 달리기 | 평지와 경사에서 속도별 주기, 상체·골반과 다리의 추진·제동을 적용했다. 8·12·16·18절에 수치를 기록했다. | 노면 전환·급회전·짧은 계단을 섞은 장거리 검사가 남는다. |
+| 12 지면 접촉 | 뒤꿈치·앞코를 구분하고 연속 지지 구간의 미끄럼과 출발 관통을 측정했다. | 178b에서 느린 오르막 첫발은 통과했다. 179의 급정지와 발을 뗄 때의 무릎 검사가 남는다. 무게중심은 동작 제어용 근삿값이며 신체 분절별 질량 계측은 없다. |
+| 13 전신 연동 | 걷기·제동·조준·사격·기상 때 지지발에서 골반, 가슴, 어깨로 이어지는 자세를 조절했다. | 벽·경사·긴 총·포복 및 연속 피격의 모든 조합은 검증하지 못했다. |
+| 14 의복과 장비 | 제복의 무릎·소매·옷단, 갑옷과 책가방, 후드를 별도 경로로 움직인다. 검사실의 재생 속도를 옷에 전달한다. | 178b에서 가방 정지 후의 흔들림이 줄었다. 179의 허리와 가면·턱끈, 투영 그림자를 확인해야 한다. |
+| 15 대기 | 인물별 위상, 시선과 호흡, 장비를 만지는 동작은 ValleyIdleCare.cs와 각 리그에서 처리한다. | 군집의 동시 반복률 및 장시간 관찰자 평가를 수행하지 않았다. |
+| 16 탑승 | 조향·낙차·기상·탑승 사격과 자전거의 18개 손 접촉 조합을 검사했다. | 178b에서 S4 재검사를 통과했다. S3 두 장면과 자전거 1인칭 왼팔을 다시 확인한다. |
+| 17 동작 시간 | 자세 전환의 한 틱 변화와 지지 이탈, 가방의 감쇠를 점검했다. 카메라·동작 속도와 천의 재생 시간을 연결했다. | 전 동작의 0.25배속 연속 판독과 관절 가속도·가속도 변화율 대조가 남아 있다. |
+| 18 모션캡처와 실사 | 실험의 경사와 관절 사용 시점, 보행과 달리기의 차이를 비교 기준으로 삼았다. | 실사 클립을 관절별로 동기화한 정량 대조, 모션 데이터 리타기팅과 학습은 수행하지 않았다. |
+| 19 디자인 | 기존 얼굴·색·병사 가면·복장·소지품을 기준으로 보정했다. 별도 인물 모델이나 사진을 덮어쓰지 않았다. | 시점과 조명 변화에 따른 정체성 유지 평가는 선택 장면으로 한정된다. |
+| 20 엔진과 성능 | 대상은 Unity Windows다. 메시와 보정값을 공유하고 가방·소품 등 일부 동작과 표시를 거리별로 조절했다. | 별도 JavaScript·WebGL2판의 통합·실행 근거가 없다. 모든 인체 기능의 거리 전환과 인원별 비용은 분리 검증하지 않았다. |
+| 21 검수 환경 | `--human-lab`에서 인물·시점·재생·환경과 관절·접촉 표시를 조정한다. 자동 검사와 영상 비교는 7·10·15·18·19절에 있다. | NORMAL은 월드 법선, LOBE는 등가 거칠기, SKY SH는 주변광, WRAP은 확산광 근사다. 별도 AO 텍스처나 피부 내부 산란량을 표시하지 않는다. |
+| 22 실제 검증 | 170~178b에서 실제 실행과 접촉·경사·기상·전투 성능을 기록했다. 저장 화면이 비었던 175는 외관 판정에서 뺐다. | 179 실측, 모든 날씨의 역광·색·그림자, 좌석 간섭과 긴 프레임의 원인 분리가 남는다. |
+| 23 작업 단계 | 01~03단계에 해당하는 조사와 기준 장면, 04~09의 기능 수정, 10~14의 여러 인물·전투 검사와 15의 기록을 반복하고 있다. | 전체 NPC·차량과 모든 연령대에 대한 검증을 완료하지 않았다. |
+| 24 완료 기준 | 접지와 손, 가시성, 외관, 성능의 성공과 실패를 구분해 기록했다. | 선택 장면의 계측으로 모든 행동의 자연스러움을 판정할 수 없다. 특히 출발 첫발·목선·차내 손·제복 표면은 같은 조건의 전후 재검사가 필요하다. |
+
+## 18. Windows 178b 실행 결과
+
+### 출발과 착지
+
+`_work/tripo/run178bgradeKit`의 `GRADE SUMMARY`는 다섯 역할의 26개 조건 모두 통과했다. 총 172장에 가방 검사 24장이 포함된다. 177에서 실패한 강나진의 저속 오르막 출발 `Grade-2-3-Up`에서 첫 구간의 최대 밑창 잠김은 14.65mm에서 **1.16mm**로 줄었다. 최대 잠김 시점은 1틱에서 11틱으로 바뀌었다. 동일 조건의 지지 중 발바닥 굴림 최대 잠김은 1.971mm에서 1.467mm로 줄었다. 이때 19틱의 무릎 변화량은 두 실행 모두 27.06°였다.
+
+`GradeMotion.csv`와 `player.log`에서 16절과 같은 기준으로 집계했다. 곰·토끼 병사와 강나진, 곰·토끼 제복 플레이어의 걷기와 달리기 20건을 표에 담았다. 저속 출발 6건은 따로 확인했다.
+
+| 동작 | 속도 m/s | 가슴 기울기 ° | 목 수직선에서 지지 발목까지 mm | 연속 지지 쌍 | 미끄럼 평균 / 최대 mm |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 오르막 걷기 | 1.15~2.15 | +18.38~+24.04 | 뒤 249.1~285.3 | 213 | 0.014 / 0.788 |
+| 오르막 달리기 | 2.61~4.53 | +22.83~+31.70 | 뒤 238.3~318.1 | 75 | 0.232 / 7.462 |
+| 내리막 걷기 | 1.40~2.63 | −9.85~−8.11 | 앞 189.7~212.4 | 179 | 0.010 / 0.555 |
+| 내리막 달리기 | 2.94~5.55 | −6.32~−4.53 | 앞 174.6~184.7 | 58 | 0.029 / 0.515 |
+
+- 오르막에서는 상체가 앞으로 기울고 뒤에 남은 발이 밀어낸다. 내리막에서는 진행 방향 앞으로 발을 내디딘 채 상체가 뒤로 기울었다. 발목 거리에 상체의 기울기도 포함되므로 골반에 대한 다리 움직임은 다음 검사에서 따로 읽는다.
+- 26건의 최대 잠김은 출발 `GRADE START` 2.27mm, 발바닥 굴림 `GRADE ROLL` 1.467mm, 안정 구간 `GRADE SAMPLE` 0.688mm였다. 안정 구간의 최대 들뜸은 10.422mm였다. 무릎 변화량은 출발 때 최대 30.45°/틱, 착지 검사에서 최대 29.55°/틱이었다. 특히 `Grade-1-2-Up`은 착지 구간을 다시 볼 대상이다.
+
+### 의복과 손
+
+| 검사 | 178b에서 확인한 값 | 범위와 남은 문제 |
+| --- | --- | --- |
+| 무릎과 손목 | `GRADE SEAM` 20건 1,324프레임에서 최대 틈 0.0164mm, `GRADE WRIST` 12건 764프레임에서 중심 오차 최대 0.0079mm, 반지름 오차는 표시 정밀도에서 0mm | 관절 단면의 기하학적 연결을 측정했다. 아래 화면에서 손과 팔의 밝기 차이가 남았다. |
+| 책가방과 후드 | `PackMotion.csv`의 0·1·3·4번 순서로 가방의 최대 변위 6.599·6.640·12.665·12.490mm, 정지 뒤 마지막 12틱 동안 각 평균 0.0184mm 미만, 후드 최대 6.377mm | 4건 모두 정지해 흔들림이 줄었다. 독립된 신발주머니는 기존 제공 자료에서 확인하지 못해 추가하지 않았다. |
+| 가면 윗부분 | `Grade-0-2-Up`과 `Grade-1-2-Up`의 033·040 화면에서 덮개 위로 나온 가면 색 후보가 177의 546픽셀에서 178b의 4픽셀로 줄었다. | 1,280×960에서 위쪽 왼쪽을 원점으로 033은 x 748~794, y 216~228, 040은 x 750~796, y 196~209다. R>B+8, R·G 각각 100 초과, B 70 초과인 픽셀을 셌다. 사선에서 보이는 턱끈의 끊김은 남았다. |
+| 제복의 허리와 팔 | `Grade-3-2-Down-048.png`에서 바지가 흰 상의를 뚫고, 양 손목 위가 밝은 띠처럼 보였다. 전완에 대한 손바닥 밝기 차이는 뒤쪽 −73.50, 앞쪽 −87.92였다. | 각 직사각형의 RGB 중앙값에 0.2126·0.7152·0.0722를 곱해 합산한 0~255 표시값이다. 실제 광량이나 모든 자세의 밝기를 뜻하지 않는다. |
+
+손목 비교 영역은 같은 해상도의 왼쪽 위 좌표와 폭×높이로 남긴다. 뒤쪽은 팔 (535,491) 15×13과 손 (570,523) 17×14, 앞쪽은 팔 (724,421) 21×12와 손 (767,417) 20×12다. 화면에서 손이 이동하면 동일 부위를 확인하고 창을 다시 잡는다.
+
+### 자전거와 차량
+
+- `run178bclNajin`, `run178bclBear`, `run178bclRabbit`의 물품 30·33·34, 1·3인칭 18건에서 각 74틱을 검사했다. `RIDER CONTACT`는 전부 통과했다. 3인칭 손목·핸들·물품 오차는 최대 0.03mm, 팔 길이 오차는 최대 0.06mm였다. 34번 강나진과 토끼의 팔꿈치 이동은 한 틱에 자전거 로컬 좌표 0.1052로 0.105 기준을 한 번씩 넘었다. 1인칭 `CycleItem-34-1-31.png`와 `CycleItem-33-1-36.png`는 손잡이 근처 왼팔이 겹쳐 보인다. 손바닥이 장비에 붙어 있어도 팔 전체는 별도로 확인해야 한다.
+- `run178bcab4`에서 S4의 11장면, 양손 22표본 모두 차량 메시를 읽었고 교차 검사도 통과했다. `run178bcabCheck`, `run178bcabOther`는 각 4종 84장면 중 82장면 통과, 168표본 중 읽기 실패 0건이다. **두 실행 모두 S3에서 두 장면 실패**했다. `S3-Driver.png`에서 왼손과 문 안쪽 회전 손잡이, `S3-Passenger-Left.png`에서 왼손과 거울의 고무 테두리가 교차했다.
+- `run178boutD/Match-03-Live.png`는 2번 장비에 가려진 손끝만 확인할 수 있다. `Match-03-FieldRide.png`는 탑승 외관 확인용이다. 이 화면에서는 손목 명암과 운전석 내부 접촉의 통과 여부를 판단하지 않았다.
+
+### 전투 비용
+
+Intel Arc B370, Direct3D 12, 창 1,920×1,080, 표시 영역 1,440×1,080, 두 팀과 NPC 32명으로 측정한 `MATCH PERF scope=whole`이다. 각 경기의 거점 수와 차량, 전투 상황이 달라 인체 처리만의 비용으로 해석할 수 없다.
+
+| 실행 | 거점 | 프레임 / 초 | 평균 FPS | p50 / p95 / p99 / 최대 ms | 100ms 초과 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| run178bmetricTrace | 5 | 5,964 / 119.994 | 49.70 | 16.938 / 35.438 / 36.938 / 40.109 | 0 |
+| run178bmetricUTrace | 7 | 7,070 / 120.186 | 58.83 | 16.688 / 18.750 / 34.750 / 363.991 | 1 |
+| run178brich | 5 | 5,828 / 119.997 | 48.57 | 17.125 / 36.938 / 43.500 / 58.483 | 0 |
+| run178brichU | 7 | 7,085 / 119.999 | 59.04 | 16.500 / 23.750 / 32.563 / 47.995 | 0 |
+
+`run178bmetricUTrace`의 82.3초, 5,242프레임에서 D 지점 근처의 긴 정지가 한 번 있었다. 이 측정만으로 해당 정지의 원인을 특정할 수 없다.
+
+## 19. 179에서 바꾼 부분과 실행 전 확인 범위
+
+179는 독립 계산과 모델 검사, 게임 코드의 별도 컴파일까지 마친 시점에 작성했다. 18절의 178b 수치가 비교 기준이다. 아래 수치를 179 플레이 화면의 측정값으로 사용하지 않는다. 독립 계산의 원본과 전후 자료는 `_work/tripo/Body176/Draft179`에 있다.
+
+### 발을 뗄 때와 멈출 때
+
+[ValleyGrade.cs](../unity/Assets/Valley/Runtime/ValleyGrade.cs)의 `ValleyToeRelease`를 [ValleyNajin.cs](../unity/Assets/Valley/Runtime/ValleyNajin.cs)와 [ValleyCharacterDemo.cs](../unity/Assets/Valley/Runtime/ValleyCharacterDemo.cs)에서 양발에 따로 적용한다. 발이 바닥에 고정된 사이 속도가 달라지면 보행 곡선의 다음 발 위치와 차이가 생긴다. 발을 떼는 순간 이 차이를 앞뒤 −40~+52mm 범위에서 이어 받고, 공중에 있는 구간의 처음 36%에 걸쳐 줄인다. 진행 방향이 바뀔 때도 이전 차이가 다시 늘어나지 않게 한다.
+
+- `ReleaseStudy179.py`에서 177의 `Grade-2-3-Up` 속도와 관절 기록을 평면 경사로를 곧게 오르는 조건으로 근사했다. 19틱에 고정된 발과 보행 곡선의 앞뒤 차이를 약 54mm로 추정했다. 허벅지와 정강이의 옆면 회전만 계산해 무릎 변화량이 약 27°에서 17°로 줄 가능성을 확인했다. 회전과 옆걸음, 실제 지형은 이 추정에 들어 있지 않다.
+- [ValleyGradeReview.cs](../unity/Assets/Valley/Runtime/ValleyGradeReview.cs)에 골반 기준 양 발목과 목의 위치, 발을 뗀 뒤 남은 보정량과 지지 중 이동량, 다음 속도 배율을 추가했다. 5개 역할에 오르막·내리막 급정지 10건을 마련했다. 발의 잠김, 무릎, 멈출 때까지의 거리와 속도 감소를 함께 판정한다.
+
+### 가면과 옷
+
+- 기존 자료 `Issue_19/Slide_28`의 76·77번 그림과 `Issue_21/Slide_31`을 기준으로 색, 인쇄와 식별 번호를 유지했다. [NHTSA의 자전거 헬멧 도해](https://www.nhtsa.gov/sites/nhtsa.gov/files/2024-07/bike-safety-fitting-helmet.pdf#page=1)는 귀 아래로 갈라지는 끈의 방향을 참고했다. 게임의 가면 두상에 맞춰 모델을 조정했다.
+- [mascots.py](../tools/unity/mascots.py)와 [schoolkit.py](../tools/unity/schoolkit.py)에서 덮개·헬멧 아래를 접어 마감하고, 귀와 턱을 지나는 띠와 번호판을 곡면에 맞췄다. `Hem179.log`의 Blender 교차 검사에서 곰 가면과 덮개 부품 14·15 사이의 삼각형 쌍은 441·706개에서 각각 0개, 토끼는 289·711개에서 각각 0개로 줄었다. 번호판 8개에서 기준 표면과의 최대 거리는 배율 적용 전 68.93mm에서 8.97mm로 줄었다. 관절이 움직일 때도 층이 맞는지는 실행 검사로 확인한다.
+- [ValleySchoolKit.cs](../unity/Assets/Valley/Runtime/ValleySchoolKit.cs)와 [SchoolInk.shader](../unity/Assets/Valley/Resources/SchoolInk.shader)에서 상의 밑단은 허리와 양쪽 허벅지의 움직임에 맞게 변형한다. 색상과 그림자 계산에서 같은 변형을 적용한다. `TailProofH179-0.csv`와 `TailProofH179-1.csv`의 바람 없는 528자세에서 숨은 면까지 합친 삼각형 교차 쌍의 누계가 369,391개에서 0개로 줄었다. 보정 후 변의 길이는 기준의 0.339~1.777배였다. 실제 바람과 움직임, 허리 뒤 실루엣의 확인이 남았다.
+- 제복 맨팔에 손과 이어질 색을 섞은 정점 224개가 기존 피부색 판정에서 벗어났다. 플레이어의 맨팔 메시 4에 피부 조명 경로를 명시한다. 무릎과 손목의 기존 단면 검사에 피부 조명 선택 여부를 추가했다. 이 검사는 화면에 나온 밝기를 측정하지 않으므로 18절의 같은 손목을 다시 봐야 한다.
+- 179의 [SchoolKit.valleymesh](../unity/Assets/Valley/Resources/SchoolKit.valleymesh)는 42개 메시, 43,973정점, 35,026삼각형이다. 178에 비해 삼각형이 82개 줄었다. 허리 관련 0·1과 머리 장비 13~23을 바꿨고, 충돌용 39와 착용 가면 40·41은 유지했다. 병사 공용 25개까지 합친 67개 메시에서 면 방향과 정점 법선이 반대인 경우, 중복 색인과 면적 0인 삼각형은 재검사 기준 모두 0개다.
+
+### 자전거와 승강기
+
+[ValleyHands.cs](../unity/Assets/Valley/Runtime/ValleyHands.cs)와 [ValleyRiderReach.cs](../unity/Assets/Valley/Runtime/ValleyRiderReach.cs)에서 자전거 1인칭 근접 장비를 쓸 때만 왼팔의 경로를 조정한다. 손바닥, 자루, 위팔과 전완 길이는 유지하고, 조향부와 고무 손잡이, 레버, 경적 근처를 지날 때 팔꿈치와 어깨를 움직인다. 부품의 현재 위치와 두께를 반영한 캡슐 근사라서 그립의 실제 표면과 손가락 사이의 모든 교차를 잡지는 못한다. 3인칭은 팔꿈치·손목 변화가 최대인 틱의 기록을 추가했다. 아파트 이동은 [승강기 조작과 검사](BLOCK_LIFT.md)에서 따로 다룬다.
+
+### Windows에서 다시 확인하는 순서
+
+각 실행에는 `--index-review <결과폴더>`와 새 폴더를 쓴다. 한 실행에서 아래 행을 모두 합치면 먼저 시작한 검사만 진행될 수 있다.
+
+| 목적 | 추가 옵션 | 확인 자료 |
+| --- | --- | --- |
+| 경사와 급정지 | `--human-lab --human-smoke --grade-motion --grade-only --grade-roles --grade-slow --grade-landing --grade-stop` | `GRADE START`, `ROLL`, `LANDING`, `BALANCE`, `SAMPLE` 각 26건과 `GRADE STOP` 10건을 본다. `GradeMotion.csv`, `GradeStop.csv`, `WaistTrace.csv`를 같은 틱의 화면과 대조한다. `SEAM`과 `WAIST`는 20건, `WRIST`는 12건이며 두 손의 표본 수와 `skin` 값이 맞아야 한다. |
+| 가면과 가방 | `--human-lab --human-smoke --grade-motion --grade-only --grade-roles --kit-only --kit-fit` | [ValleyCarryReview.cs](../unity/Assets/Valley/Runtime/ValleyCarryReview.cs)의 `KIT FIT` 12건·36장에서 단독 가면과 후드, 헬멧 조합의 층과 좌표를 확인한다. `PACK SAMPLE` 4건·24장에서는 움직임과 그림자를 함께 확인한다. |
+| 탑승 손 동작 | `--arms-review --weapon-bench --weapon-cycle --cycle-utility --cycle-najin` | 마지막 옵션을 `--cycle-bear`, `--cycle-rabbit`으로 바꿔 각자 다시 실행한다. 1인칭 33·34의 `RIDER BAR`에서 표본 수, 보정 전후 최소 간격과 최악의 틱을 읽는다. 음수의 절댓값은 근사 영역이 겹친 거리다. `RIDER CONTACT`의 3인칭 손목과 팔꿈치 이동도 대조한다. |
+
+선택 화면만으로 강풍 중 옆머리와 팔의 교차, 모든 시점의 귀·목 둘레, 낙차와 재탑승 도중 의복, 실제 군집의 동작 다양성을 확인할 수 없다. 해당 항목은 17절의 미확인 범위에 남긴다.
