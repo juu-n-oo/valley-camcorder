@@ -25,9 +25,11 @@ MATERIAL = {
 }
 SWEEP = {"Palm": (.140, .0015), "Cloth": (.245, .0035), "Lift": (.242, .005), "Tape": (.124, .0003)}
 SPACE = {"Shade": .312, "Court": .451}
+# Short after-movements. Append to preserve all existing seeds and takes.
+FEEDBACK = {"Stock": .149, "Buffer": .083, "Rattle": .107}
 
 def shape(rng, key):
-    duration = SPACE.get(key, SWEEP.get(key,(.260,0))[0])
+    duration = FEEDBACK.get(key, SPACE.get(key, SWEEP.get(key,(.260,0))[0]))
     t = np.arange(round(duration*FS))/FS
     buf = np.zeros_like(t)
     def grain(ay, width):
@@ -121,7 +123,35 @@ def shape(rng, key):
             buf+=gain*on*noise
         else:
             raise KeyError(mat)
-    if key in SWEEP:
+    if key in FEEDBACK:
+        # Recorded at the motion peak, after the dry report. Each bed is
+        # broadband and hand-damped, with no sustained tonal oscillator.
+        def knock(at, low, width, amplitude, decay, ramp):
+            age = np.maximum(0, t-at)
+            return (grain(low, width)*amplitude*(1-np.exp(-age/ramp))*np.exp(-age/decay))
+        if key == "Stock":
+            # Weight arriving in cloth over a shoulder, then the strap tab.
+            buf += knock(0, 178, 101, 1.08, .031, .00175)
+            buf += knock(.001, 560, 261, .52, .018, .0009)
+            buf += knock(.002, 1240, 870, .38, .010, .0006)
+            buf += knock(rng.uniform(.022,.036), 1943, 730, .18, .014, .00045)
+            buf += grain(780, 469)*np.exp(-((t-.049)/.029)**2)*.081
+        elif key == "Buffer":
+            # A spring compresses in a padded guide, with a short stop.
+            buf += knock(0, 402, 208, .94, .014, .00043)
+            buf += knock(.001, 2230, 1240, .59, .005, .0002)
+            buf += knock(.0002, 5320, 1760, .33, .003, .00016)
+            seat = rng.uniform(.010,.016)
+            buf += knock(seat, 760, 293, .59, .009, .00051)
+            buf += knock(seat, 2860, 1107, .41, .006, .00012)
+        else:
+            # Lightweight plastic rails and loose wheels. The second and
+            # third contacts are progressively softer and further apart.
+            for at, level in ((0,1),(rng.uniform(.011,.016),.62),(rng.uniform(.029,.039),.35)):
+                buf += knock(at, 590, 280, level, .010, .00042)
+                buf += knock(at, rng.uniform(1410,1830), 601, level*.7, .0065, .00025)
+                buf += knock(at, 3960, 1110, level*.28, .004, .00032)
+    elif key in SWEEP:
         _,length = SWEEP[key]
         envelope = np.sin(np.pi*t/duration)**1.32
         grains = abs(grain(51 if key=="Tape" else 25,20))
@@ -152,9 +182,11 @@ def shape(rng, key):
     buf*=np.minimum(1,(duration-t)*70)*np.minimum(1,t*13000)
     return np.rint(25000*buf/np.abs(buf).max()).astype("<i2")
 
-def emit():
+def emit(only=None):
     tmpl=(OUT/"Bolt.wav.meta").read_text(encoding="utf8")
-    for i,key in enumerate([*MATERIAL,*SWEEP,*SPACE]):
+    for i,key in enumerate([*MATERIAL,*SWEEP,*SPACE,*FEEDBACK]):
+        if only is not None and key not in only:
+            continue
         for take in range(2):
             path=OUT/f"Touch{key}{take}.wav"
             samples=shape(np.random.default_rng(SEED+i*64+take),key)
