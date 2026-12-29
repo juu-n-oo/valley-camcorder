@@ -5,6 +5,25 @@ namespace ValleyCamcorder
 {
  internal sealed partial class ValleyMapInteractions
  {
+  // Some links are released and stopped in the same review frame. Sample
+  // the entire real swing against their own live colliders without moving them.
+  static float VentClearance(Vent vent){
+   if(!vent.tank||!vent.joint||!vent.vapour)return -1;
+   var body=vent.tank.GetComponentInChildren<BoxCollider>();
+   if(!body||!body.enabled)return -1;
+   var joint=vent.joint;
+   var mouth=vent.vapour.transform;
+   float gap=float.MaxValue;
+   for(int i=0;i<=66;i++){
+    var turn=VentTurn(vent,i*.025f);
+    for(int n=0;n<2;n++){
+     var p=mouth.localPosition+mouth.localRotation*Vector3.forward*(n*.15f);
+     var at=joint.parent.TransformPoint(joint.localPosition+turn*Vector3.Scale(joint.localScale,p));
+     gap=Mathf.Min(gap,Vector3.Distance(at,body.ClosestPoint(at)));
+    }
+   }
+   return gap;
+  }
   internal IEnumerator RecordSpill(string folder,Action<string> frame){
    manualFloodClock=true;
    player.enabled=false;
@@ -100,19 +119,54 @@ namespace ValleyCamcorder
     Collapse(link.wall,link.initial-unit.right*2,6,true,link.initial);
     if(before>=vents.Count){Debug.LogError("DRAIN no hose "+link.unit.name);pass=false;continue;}
     var vent=vents[^1];
+    float clearance=VentClearance(vent);
     if(fittings==0){
      yield return new WaitForSeconds(.19f);yield return shot;frame("Meter-Free");
      yield return new WaitForSeconds(.63f);
      var u=vent.vapour.transform.position;
-     Look(u-unit.right*.51f+unit.forward*.62f+Vector3.up*.22f,u);
+     // The old eye lay on the far side of the cylinder. Look along
+     // the broken edge from the same side as the vapour, then orbit
+     // out far enough to show the coupler and its support together.
+     var openSide=Vector3.ProjectOnPlane(u-vent.joint.position,Vector3.up).normalized;
+     var clear=u+openSide*.70f+Vector3.up*.29f;
+     var target=Vector3.Lerp(u,vent.joint.position,.15f);
+     Look(clear,target);
      yield return shot;frame("Meter-Leak");
+     bool VisibleMouth(string label){
+      // Read both transforms after rendering, not before the vent animation.
+      u=vent.vapour.transform.position;
+      var eye=view.transform.position;
+      var tip=view.WorldToViewportPoint(u);
+      bool seen=tip.z>view.nearClipPlane&&tip.x>.1f&&tip.x<.9f&&tip.y>.1f&&tip.y<.9f;
+      var ray=u-eye;
+      if(Physics.Raycast(eye,ray,out var blocked,ray.magnitude-.035f,
+          Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))seen=false;
+      int particles=vent.vapour.particleCount;
+      Debug.Log($"DRAIN {label}={tip:F2} visible={seen} obstruction={(blocked.collider?blocked.collider.name:"none")} particles={particles}");
+      return seen&&particles>0;
+     }
+     pass&=VisibleMouth("tip");
+     Look(u-unit.forward*1.56f-unit.right*.20f+Vector3.up*.65f,Vector3.Lerp(u,vent.joint.position,.34f));
+     yield return shot;frame("Meter-Link");
+     pass&=VisibleMouth("linkTip");
     }
     bool intact=vent.tank&&!vent.tank.Broken&&vent.voice&&vent.voice.isPlaying&&vent.vapour&&link.released;
-    StopVent(vent.tank);
-    bool stop=vents.Count==before&&!vent.joint.gameObject.activeSelf&&(!vent.voice||!vent.voice.isPlaying);
+    bool last=fittings==pairs.Length-1;
+    if(last){
+     // Run the actual fixture state transition for the last service.
+     var owner=vent.tank;
+     for(int h=0;h<4&&owner&&tanks.ContainsKey(owner);h++)
+      owner.ToyImpact(1,owner.transform.position,unit.forward);
+     bool released=!owner||!tanks.ContainsKey(owner);
+     Debug.Log($"DRAIN final service released={released}");
+     pass&=released;
+    }else StopVent(vent.tank);
+    bool stop=vents.Count==before&&(!vent.joint||!vent.joint.gameObject.activeSelf)&&(!vent.voice||!vent.voice.isPlaying)
+     &&(!vent.vapour||!vent.vapour.gameObject.activeInHierarchy);
     if(fittings==0){yield return shot;frame("Meter-Stop");}
-    Debug.Log($"DRAIN coupling={fittings} tank={intact} stop={stop} pass={intact&&stop}");
-    pass&=intact&&stop;
+    bool couplingOK=intact&&stop&&clearance>.022f;
+    Debug.Log($"DRAIN coupling={fittings} tank={intact} stop={stop} pass={couplingOK} minGapMm={clearance*1000:F2}");
+    pass&=couplingOK;
     fittings++;
    }
    tap.Flush(System.IO.Path.Combine(folder,"Drainage.wav"));

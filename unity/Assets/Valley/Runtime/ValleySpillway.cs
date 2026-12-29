@@ -217,6 +217,16 @@ namespace ValleyCamcorder
    public AudioSource voice;
   }
   readonly List<Vent> vents=new();
+  // Last two bends and the 56 mm serrated lip of FieldCourse/Flow.
+  // Start the mist 3 mm past the torn edge, along the open bore.
+  static readonly Vector3 VentAxis=new Vector3(.016f,-.021f,-.030f).normalized;
+  static readonly Vector3 VentMouth=new Vector3(.355f,-.038f,-.175f)+VentAxis*.059f;
+  static Quaternion VentTurn(Vent vent,float age){
+   // The short rigid end pivots over the shoulder. A large downward roll
+   // would put both the bend and the gas outlet inside the tank.
+   float settle=1-Mathf.Exp(-age*4.6f)*Mathf.Cos(10*age);
+   return vent.baseTurn*Quaternion.Euler(1.5f*settle,-20*settle,-3*settle);
+  }
   void StartVent(WallService link){
    if(!pipeMaterial||!tornPipe)return;
    foreach(var pair in tanks){
@@ -230,12 +240,12 @@ namespace ValleyCamcorder
     at.y=tank.transform.position.y+1.239f;
     joint.SetPositionAndRotation(at,unit.rotation);
     var vent=new Vent{joint=joint,tank=tank,start=Time.time,baseTurn=joint.localRotation};
-    var nozzle=joint.TransformPoint(.373f,-.063f,-.217f);
+    var nozzle=joint.TransformPoint(VentMouth);
     vent.vapour=AtmosphereParticles(nozzle,"Vapour at coupling",ParticleLook.Mist,true,
      .12f,.59f,.023f,.15f,.83f,2.62f,.041f,new Color(.77f,.82f,.83f,.25f),47);
     vent.vapour.transform.SetParent(joint,true);
-    vent.vapour.transform.localPosition=new Vector3(.373f,-.063f,-.217f);
-    vent.vapour.transform.localRotation=Quaternion.LookRotation(new Vector3(.424f,-.57f,-.77f));
+    vent.vapour.transform.localPosition=VentMouth;
+    vent.vapour.transform.localRotation=Quaternion.LookRotation(VentAxis);
     var nozzleShape=vent.vapour.shape;nozzleShape.angle=11;nozzleShape.radius=.008f;
     vent.voice=Pipe("coupling",nozzle,vent.vapour.transform,.25f);
     if(vent.voice){vent.voice.pitch=UnityEngine.Random.Range(.96f,1.078f);ValleyAudio.Space(vent.voice,13);}
@@ -260,10 +270,7 @@ namespace ValleyCamcorder
      EndVent(i);continue;
     }
     float age=Time.time-v.start;
-    if(age<1.65f){
-     float settle=1-Mathf.Exp(-age*4.6f)*Mathf.Cos(10*age);
-     v.joint.localRotation=v.baseTurn*Quaternion.Euler(-4.5f*settle,9*settle,-34*settle);
-    }
+    if(age<1.65f)v.joint.localRotation=VentTurn(v,age);
     if(v.voice)v.voice.volume=.24f+.027f*Mathf.Sin(9*age)+.13f*Mathf.Exp(-age*.69f);
    }
   }
