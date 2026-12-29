@@ -1,8 +1,12 @@
 """Rebuild from tools/unity with the project's bpy and gbb_art helpers."""
 import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from gbb_art import bpy,groups,box,pin,outline,cord,export,math,Path
 dest=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/FieldArms'
 dest.mkdir(exist_ok=True)
+import fal_furniture
+
 def ring(k,y,z,r,w):
  cord(k,[(r*math.cos(i*math.pi/24),y+r*math.sin(i*math.pi/24),z) for i in range(49)],w)
 def shell(part,y,sections):
@@ -46,8 +50,9 @@ def build(name,L,mag,fore):
  outline('Frame',receivers[name],.044,edge=.002 if ak or name=='Barrett' else .004)
  pin('Chamber',0,.068,.05,.018 if not bolt else .020,.211)
  length={'MP5':.064,'M16':.081,'M4':.093,'Kar98':.108,'Barrett':.142,'CheyTac':.132}.get(name,.099)
- box('Bore',.022,.061,.061,.002,.027,length+.006,.001)
- box('Slide',.023,.061,.061,.002,.022,length,.0008)
+ if name!='FAL':
+  box('Bore',.022,.061,.061,.002,.027,length+.006,.001)
+  box('Slide',.023,.061,.061,.002,.022,length,.0008)
  if tube or name=='Barrett':
   pin('Slide',.034,.062,.096,.005,.025,True)
   pin('Slide',.047,.062,.096,.008,.014,True)
@@ -66,20 +71,25 @@ def build(name,L,mag,fore):
   for side in (-1,1):
    box('Grip',side*.022,.046,.043,.003,.005,.147,.001)
    pin('Bore',side*.023,.037,.115,.003,.002,True)
- for side in (-1,1):
-  for z in (-.037,.018,.079,.141):
-   pin('Chamber',side*.022,.036,z,.004,.003,True)
-   pin('Bore',side*.024,.036,z,.002,.001,True)
-  pin('Frame',side*.024,.044,-.012,.008,.006,True)
-  if not optic and not tube and not ak:box('Selector',side*.028,.044,-.023,.005,.006,.028,.002)
-  if not optic and not tube and not ak:
-   for i in range(3):pin('SideRed' if i==0 else 'Dots',side*.022,.05+i*.006,-.029,.0014,.001,True)
- outline('Grip',[(-34,37),(18,23),(1,-29),(-5,-76),(-37,-80),(-46,-71),(-24,1)],.036,edge=.005)
- for i in range(8):box('Rubber',0,-.008-i*.008,-.014-i*.0019,.037,.003,.036)
- cord('Frame',[(0,.024,.01),(0,-.004,.023),(0,-.006,.051),(0,.025,.066)],.004)
- cord('Trigger',[(0,.028,.026),(0,.014,.024),(0,.004,.031)],.003)
+ if name=='FAL':
+  fal_furniture.fittings()
+ else:
+  for side in (-1,1):
+   for z in (-.037,.018,.079,.141):
+    pin('Chamber',side*.022,.036,z,.004,.003,True)
+    pin('Bore',side*.024,.036,z,.002,.001,True)
+   pin('Frame',side*.024,.044,-.012,.008,.006,True)
+   if not optic and not tube and not ak:box('Selector',side*.028,.044,-.023,.005,.006,.028,.002)
+   if not optic and not tube and not ak:
+    for i in range(3):pin('SideRed' if i==0 else 'Dots',side*.022,.05+i*.006,-.029,.0014,.001,True)
+  outline('Grip',[(-34,37),(18,23),(1,-29),(-5,-76),(-37,-80),(-46,-71),(-24,1)],.036,edge=.005)
+  for i in range(8):box('Rubber',0,-.008-i*.008,-.014-i*.0019,.037,.003,.036)
+  cord('Frame',[(0,.024,.01),(0,-.004,.023),(0,-.006,.051),(0,.025,.066)],.004)
+  cord('Trigger',[(0,.028,.026),(0,.014,.024),(0,.004,.031)],.003)
  # Separate rear silhouettes, keeping the rear plane used by ShoulderEnd.
- if mp:
+ if name=='FAL':
+  fal_furniture.shoulder()
+ elif mp:
   for x in (-.016,.016):box('Stock',x,.055,-.155,.009,.014,.226,.003)
   outline('Stock',[(-273,70),(-243,70),(-230,54),(-255,18),(-263,-33),(-274,-33)],.039,edge=.004)
  elif name=='AK74U':
@@ -107,7 +117,6 @@ def build(name,L,mag,fore):
    for j in range(5):box('Bore',side*.022,.048,-.24+j*.029,.002,.013,.019,.001)
  else:
   profiles={
-  'FAL':[(-286,58),(-262,68),(-151,61),(-75,44),(-48,59),(-33,23),(-110,9),(-269,-44),(-288,-40)],
   'AKM':[(-287,49),(-187,58),(-91,47),(-50,63),(-37,26),(-149,6),(-285,-43)],
   'M16':[(-287,79),(-75,79),(-54,68),(-45,36),(-94,31),(-287,-39)],
   'M4':[(-287,59),(-221,65),(-131,50),(-67,58),(-47,53),(-32,24),(-115,13),(-218,-7),(-287,-42)],
@@ -118,9 +127,10 @@ def build(name,L,mag,fore):
     for j in range(4):cord('Grain',[(side*.023,.016+j*.005+.002*math.sin(i+j),-.26+i*.011) for i in range(14)],.00042)
   if name=='Kar98':
    for side in (-1,1):pin('Chamber',side*.023,.018,-.19,.012,.002,True)
- rear=-.279 if mp or optic and name!='Kar98' else -.29
- box('Stock',0,.015,rear,.047,.109,.012,.004)
- for i in range(10):box('Stock',0,-.03+i*.01,rear-.0056,.039,.002,.0014,.00035)
+ if name!='FAL':
+  rear=-.279 if mp or optic and name!='Kar98' else -.29
+  box('Stock',0,.015,rear,.047,.109,.012,.004)
+  for i in range(10):box('Stock',0,-.03+i*.01,rear-.0056,.039,.002,.0014,.00035)
  if tube:
   box('Gate',0,.021,.117,.019,.004,.077)
   pin('Hull',0,0,.007,.01,.051)
@@ -139,9 +149,10 @@ def build(name,L,mag,fore):
   d=21 if mp else 33
   def edge(i):return mag*1000+curve*(i/10)**2
   outline('Mag',[(edge(i)+sign*d,32-i*h/10) for sign in (1,-1) for i in (range(11) if sign==1 else range(10,-1,-1))],.028,edge=.002)
-  for side in (-1,1):
-   for z in (-.014,0,.014):
-    cord('Ports',[(side*.014,.032-i*h/10000,edge(i)/1000+z) for i in range(2,11)],.0016)
+  if name!='FAL':
+   for side in (-1,1):
+    for z in (-.014,0,.014):
+     cord('Ports',[(side*.014,.032-i*h/10000,edge(i)/1000+z) for i in range(2,11)],.0016)
   box('Mag',0,.032-h/1000,edge(10)/1000,.032,.007,d*.0022)
  # Fore-end, heat shield, vents, top rail and barrel
  def moving(key):return 'Recoil'+key if name=='Barrett' else key
@@ -184,10 +195,7 @@ def build(name,L,mag,fore):
    for k in range(4):box('Grip',side*.027,.045,.185+k*.075,.002,.011,.041,.001)
   box('Bore',0,.028,.32,.022,.005,.256,.001)
  elif name=='FAL':
-  outline('Pump',[(146,81),(end-29,77),(end,59),(end-13,38),(153,27)],.052,edge=.008)
-  for side in (-1,1):
-   for k in range(3):box('Bore',side*.026,.063,.342+k*.039,.002,.011,.029,.0008)
-  pin('Frame',0,.087,.32,.006,.358)
+  fal_furniture.forearm()
  else:
   box('Pump',0,.057,(fore+.146)/2,.053,.055,fore-.146,.01)
   if tube:
@@ -206,6 +214,13 @@ def build(name,L,mag,fore):
  for i in range(4):box(moving('Bore'),0,.068,L-.01-i*.009,.033,.011,.005)
  ring(moving('Steel'),.068,L,.012,.002)
  pin(moving('Bore'),0,.068,L,.009,.001)
+ if name=='FAL':
+  # Same high-chroma toy finish as the scan set. Recessed two-step
+  # sleeve with a clear centre. Keep the projectile anchor at the lip.
+  shell('Orange',.068,[(L-.028,.0158),(L-.0275,.0169),(L-.025,.0174),
+        (L-.023,.01695),(L-.004,.01695),(L-.002,.0174),(L,.0168),
+        (L+.0006,.0158),(L+.0006,.0102),(L,.0099),(L-.0005,.01025),
+        (L-.0005,.0158),(L-.028,.0158)])
  if name in ('Barrett','CheyTac'):
   box(moving('Frame'),0,.068,L-.03,.071,.042,.07,.005)
   for i in range(3):box(moving('Bore'),0,.068,L-.012-i*.019,.072,.029,.009)
@@ -231,7 +246,7 @@ def build(name,L,mag,fore):
  elif name=='Barrett':
   # The exposed knob is part of the travelling action.
   pass
- elif not tube:
+ elif not tube and name!='FAL':
   z=.21 if mp else -.048 if name in ('ACR','M16') else .09
   pin('Handle',.031 if ak else -.031,.073,z,.006,.039,True)
   box('Handle',.05 if ak else -.05,.074,z,.012,.014,.026,.003)
@@ -249,12 +264,16 @@ def build(name,L,mag,fore):
   for i in range(6):box('Optic',0,.154+i*.003,.067,.029,.0026,.029,.001)
   for i in range(7):box('Dots',-.012+i*.004,.167,.052,.00085,.002,.0008,.0001)
   shell('Ocular',y,[(-.111,.024),(-.111,.029),(-.108,.031),(-.1,.031),(-.1,.024),(-.111,.024)])
-  ring('Brass',y,-.11,.024,.00045)
+  # Cosmetic ocular trim belongs to the glass, never to the cartridge mesh.
+  ring('Ocular',y,-.11,.024,.00045)
   for axis in range(2):
    box('Reticle',0,y,-.108,.00019 if axis else .048,.048 if axis else .00019,.0001,.00002)
   if name!='Kar98':
    for j in range(1,8):box('Reticle',0,y-.0021*j,-.108,.002+.001*j,.00021,.00012,.00002)
    for j in (-3,-2,-1,1,2,3):box('Reticle',j*.004,y,-.108,.00023,.0016,.00012,.00002)
+ elif name=='FAL':
+  fal_furniture.sights()
+  fal_furniture.walnut(dest)
  else:
   z=fore if not mp else fore+.024
   if name=='M16':
@@ -271,12 +290,12 @@ def build(name,L,mag,fore):
    for side in (-1,1):
     box('Frame',side*.016,.112,-.032,.004,.036,.022,.002)
     pin('Chamber',side*.02,.111,-.032,.008,.006,True)
-    if name in ('FAL','ACR'):box('Grip',side*.01,.119,z,.003,.024,.012)
+    if name=='ACR':box('Grip',side*.01,.119,z,.003,.024,.012)
   cord('Frame',[(0,.075,z-.025),(0,.112,z),(0,.073,z+.012)],.004)
   box('Frame',0,.116,z,.003,.018,.004)
   if mp:ring('Frame',.125,z,.014,.0026)
   if tube:pin('SideRed',0,.125,z,.002,.003)
- export(dest/(name+'.fbx'))
+ export(dest/(name+'.fbx'),fal_furniture.unwrap if name=='FAL' else None)
 
 for model in [["FAL",0.79,0.106,0.48],["Kar98",0.83,0.04,0.46],["M16",0.71,0.105,0.46],["MP5",0.356,0.104,0.29],["ACR",0.63,0.105,0.422],["AK74U",0.415,0.11,0.31],["AKM",0.66,0.11,0.39],["AUG",0.32,-0.132,0.22],["AWM",0.92,0.107,0.47],["Barrett",1.04,0.11,0.51],["M4",0.722,0.11,0.355],["CheyTac",1.02,0.104,0.48]]:
  if "--only" in sys.argv and model[0] not in sys.argv[sys.argv.index("--only")+1:]:continue

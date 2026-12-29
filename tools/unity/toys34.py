@@ -1,5 +1,5 @@
 """Blender toy collection, PPT 96 and 97. Dimensions in metres."""
-import sys
+import os,struct,sys
 from pathlib import Path
 from math import sin, cos, tau, sqrt
 sys.path.insert(0,str(Path(__file__).parent))
@@ -18,6 +18,7 @@ def bridge(a,b,c):
         face((a[i-1],a[i],b[i],b[i-1]),c)
 
 def car(idx,paint):
+    wheel_groups=[]
     rubber=(24,24,26)
     glass=(35,53,63)
     chrome=(164,166,164)
@@ -54,12 +55,15 @@ def car(idx,paint):
         box(s*15.57,0,-.43,.23,58,.41,bright)
         box(s*15.49,0,-1.08,.26,58,.33,paint)
         for y in (-23,23):
+            begin_tread=len(hm.vertices)
             for j in range(28):
                 a=j*tau/28
                 beam((s*14.2,y+6.88*cos(a),-6.5+6.88*sin(a)),
                      (s*16.1,y+6.88*cos(a+.055),-6.5+6.88*sin(a+.055)),.12,(39,38,38),5)
+            wheel_groups.append((begin_tread,len(hm.vertices),y))
     for s in (-1,1):
         for y in (-23,23):
+            begin_hub=len(hm.vertices)
             beam((s*12,y,-6.5),(s*16.3,y,-6.5),6.9,rubber,28)
             beam((s*16.3,y,-6.5),(s*16.6,y,-6.5),4.42,chrome,24)
             beam((s*16.6,y,-6.5),(s*16.85,y,-6.5),1.57,glass,16)
@@ -68,6 +72,7 @@ def car(idx,paint):
                 u=y+2.93*sin(a)
                 v=-6.5+2.93*cos(a)
                 beam((s*16.6,u,v),(s*16.77,u,v),.68,rubber,8)
+            wheel_groups.append((begin_hub,len(hm.vertices),y))
             for j in range(12):
                 a,b=tau*j/24,tau*(j+1)/24
                 beam((s*15.54,y+7.49*cos(a),-6.5+7.49*sin(a)),
@@ -91,7 +96,19 @@ def car(idx,paint):
         box(0,s*37,-5.41,28,2.29,2.02,iron)
         box(0,s*38.24,-4.1,6.8,.346,2.56,bright)
     hm.vertices[:]=[(x*.001,y*.001,(z-1.05)*.001) for x,y,z in hm.vertices]
+    header=len(bundle)
     emit(idx,'Diecast wagon %d'%idx,15)
+    # Each unindexed Blender face has private corners. Store an axle pivot
+    # on the tread, tyre and hub only. The wheel-arch trim stays on the body.
+    # UV0 otherwise equals object-space x,z, reconstructed by ValleySurface.
+    assert len(wheel_groups)==8
+    for lo,hi,y in wheel_groups:
+        for k in range(lo,hi):
+            at=header+20+29*k
+            x,h,z=struct.unpack_from('<3f',bundle,at)
+            assert .0118<abs(x)<.017 and (z+y*.001)**2+(h+.00755)**2<.0071**2
+            struct.pack_into('<2f',bundle,at+18,-64.,y*.001)
+
 
 def marble(idx):
     for k in range(4):
@@ -130,5 +147,6 @@ for v in mesh.vertices:
     bundle.extend(struct.pack('<3f3h2f3B',x,z,-y,a,c,-b,0,0,155,181,174))
 for tri in mesh.loop_triangles:bundle.extend(struct.pack('<3i',*tri.vertices))
 out=repo/'unity/Assets/Valley/Resources/ValleyGear/Toys34.valleymesh'
+if os.environ.get('TOY_WHEEL_REVIEW'):out=Path(os.environ['TOY_WHEEL_REVIEW'])
 out.write_bytes(gzip.compress(bundle,mtime=0))
 if '--' in sys.argv:bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index('--')+1])

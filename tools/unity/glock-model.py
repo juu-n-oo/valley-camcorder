@@ -1,6 +1,7 @@
 '''Glock 18 visual game prop and dedicated short effects. Run with Blender Python.'''
 from gbb_art import box, pin, cord, outline, groups, export, foley, bpy, math, sys, Path
 dest=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/Glock'
+if '--stage' in sys.argv:dest=Path(sys.argv[sys.argv.index('--stage')+1])
 dest.mkdir(exist_ok=True)
 # Slide with a recessed breech, backplate and selector on the left.
 box('Slide',0,.057,.042,.029,.017,.191,.0017)
@@ -32,7 +33,10 @@ box('Sight',0,.074,-.041,.024,.003,.01)
 box('Dots',0,.075,-.046,.011,.0012,.0007,.0002)
 box('Sight',0,.077,.128,.004,.007,.007,.0006)
 pin('Dot',0,.077,.124,.00145,.001)
-pin('Ribs',-.016,.061,-.037,.009,.004,True)
+# The fitted slide replaces Ribs on the scanned prop. Carry both flanges
+# with the selector; leave the rotating centre on the existing local axle.
+pin('Selector',-.0135,.061,-.037,.0039,.0095,True)
+pin('Selector',-.01755,.061,-.037,.0081,.002,True)
 box('Selector',-.019,.061,-.037,.004,.022,.005,.001,.55)
 # Molded lower frame, dished backstrap, three finger grooves.
 outline('Frame',[(-56,48),(137,48),(137,31),(75,31),(64,28),(23,28),(21,20),(25,10),(23,2),(20,-3),(17,-9),(17,-15),(19,-19),(14,-25),(12,-34),(14,-38),(9,-45),(8,-53),(11,-60),(-44,-51),(-44,-44),(-41,-28),(-33,-10),(-30,10),(-32,21),(-40,30),(-53,33),(-57,38)],.031,edge=.002)

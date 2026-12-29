@@ -40,7 +40,7 @@ def outline(part,points,width,x=0,edge=.00065,axial=False):
  bpy.context.view_layer.objects.active=o
  finish(part,edge)
 
-def export(path):
+def export(path,detail=None):
  bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=12,radius=.003)
  bpy.ops.object.shade_smooth();finish('BB')
  for key,group in groups.items():
@@ -51,6 +51,7 @@ def export(path):
   bpy.ops.object.join()
   bpy.context.object.name=key
   bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+  if detail:detail(key,bpy.context.object)
  bpy.ops.export_scene.fbx(filepath=str(path),object_types={'MESH'},axis_forward='-Z',axis_up='Y',bake_space_transform=True,use_metadata=False,add_leaf_bones=False)
 def foley(dest,seed,events_by_name):
  rng=np.random.default_rng(seed)
