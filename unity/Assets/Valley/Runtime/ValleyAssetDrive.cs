@@ -14,6 +14,7 @@ namespace ValleyCamcorder
     internal static class ValleyAssetDrive
     {
         static bool reported;
+        static string archivePath;
         static volatile int warmed,resident;
         static volatile bool warmCompleted;
         static volatile int lastReadMs;
@@ -180,10 +181,14 @@ namespace ValleyCamcorder
             started=now;
             intervalFrame=Time.frameCount;
             active=true;
-            string path=Path.Combine(Application.dataPath,"resources.assets");
+            var data=Application.dataPath;
             pending = Task.Run(() => {
                 long start=System.Diagnostics.Stopwatch.GetTimestamp();
-                bool ok=Touch(path,first);
+                if(first){
+                    string packed=Path.Combine(data,"data.unity3d");
+                    archivePath=File.Exists(packed)?packed:Path.Combine(data,"resources.assets");
+                }
+                bool ok=Touch(archivePath,first);
                 lastReadMs=(int)((System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000/System.Diagnostics.Stopwatch.Frequency);
                 return ok;
             });

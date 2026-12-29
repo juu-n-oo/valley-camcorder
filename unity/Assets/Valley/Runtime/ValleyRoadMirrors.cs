@@ -12,10 +12,12 @@ namespace ValleyCamcorder
             var h=fit.s;
             float roof=h[9],baseZ=h[4]-.042f;
             float topZ=design==4?.316f:design==7?.203f:design==3?.082f:.167f;
-            float high=roof-(design==3?.248f:.20f);
+            float high=roof-(design==3?.127f:.20f);
             float windZ=Mathf.Lerp(baseZ,topZ,Mathf.InverseLerp(h[5]-.045f,roof+.022f,high+.049f));
-            var centre=new Vector3(0,high,windZ-.128f);
-            var eye=new Vector3(-.415f,.345f+Mathf.Min(1.134f,roof-.525f),.18f);
+            // The S3 has a low header. Keep the stalk foot fixed, lift
+            // the glass and bias the ball joint towards the driver.
+            var centre=new Vector3(design==3?-.046f:0,high,windZ-.128f);
+            var eye=new Vector3(-.415f,.345f+Mathf.Min(1.134f,roof-.525f),.18f-FrontRail);
             var rear=new Vector3(.32f,eye.y-.035f,-.676f);
             var normal=((eye-centre).normalized+(rear-centre).normalized).normalized;
             var pivot=Node(transform,"Crew rearview",centre);
@@ -196,7 +198,7 @@ namespace ValleyCamcorder
                     foreach(var slot in road){
                         var p=slot.pane;
                         if(p==null||slot.captured>=now)continue;
-                        if(!review&&now-slot.captured<(p.mobile?.083f:p.range>4?.16f:.054f))continue;
+                        if(!review&&now-slot.captured<(p.mobile?.083f:p.range>4?.16f:.054f)*FieldDisplay.GlassDelay)continue;
                         if(next==null||slot.captured<next.captured)next=slot;
                     }
                     if(next==null)break;
@@ -224,8 +226,10 @@ namespace ValleyCamcorder
         bool CaptureRoad(Camera view,RoadImage slot,RoadPane pane)
         {
             PrepareLens();
+            int size=FieldDisplay.PaneSize;
+            if(slot.target&&slot.target.width!=size*8){slot.target.Release();Destroy(slot.target);slot.target=null;}
             if(!slot.target){
-                slot.target=new RenderTexture(320,216,16,RenderTextureFormat.ARGB32);
+                slot.target=new RenderTexture(size*8,Mathf.RoundToInt(size*5.4f),16,RenderTextureFormat.ARGB32);
                 slot.target.Create();
             }
             var t=pane.renderer.transform;

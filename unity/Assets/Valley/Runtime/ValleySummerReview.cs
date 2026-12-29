@@ -37,7 +37,27 @@ namespace ValleyCamcorder
             var args=Environment.GetCommandLineArgs();int index=Array.IndexOf(args,"--valley-summer-review");
             if(index<0||index+1>=args.Length)return;
             var run=new GameObject("Summer map comparison").AddComponent<ValleySummerReview>();
-            run.folder=args[index+1];run.StartCoroutine(run.Review());
+            Application.runInBackground=true;
+            run.folder=args[index+1];run.StartCoroutine(GuardReview(run.Review()));
+        }
+        // Unity silently leaves a command-line review running if a nested step throws.
+        internal static IEnumerator GuardReview(IEnumerator action)
+        {
+            var stack=new Stack<IEnumerator>();stack.Push(action);
+            while(stack.Count>0){
+                var next=stack.Peek();
+                bool more;
+                object now;
+                try{more=next.MoveNext();now=more?next.Current:null;}
+                catch(Exception ex){
+                    Debug.LogException(ex);
+                    while(stack.Count>0)(stack.Pop() as IDisposable)?.Dispose();
+                    Finish(1);yield break;
+                }
+                if(!more){(stack.Pop() as IDisposable)?.Dispose();continue;}
+                if(now is IEnumerator child && now is not CustomYieldInstruction){stack.Push(child);continue;}
+                yield return now;
+            }
         }
         IEnumerator Review()
         {
@@ -187,6 +207,9 @@ namespace ValleyCamcorder
                 Shot("groveSide",grove+dir*3.7f,grove+dir*7+new Vector3(1,-.4f,1),67);
                 Shot("crown",grove,grove+dir*5+Vector3.up*3,68);
                 var names=("slope grove cover bank fence shrine Muljonkitchen Geumseongtables Geumsadamfood Geumseongbath Muljonbath Geumseongbed Geumseongwindow Muljoncounter Muljondesk Geumseongarrival geumsadamcamp muljoncamp geumsadamwide muljonwide bridge3b bridge3 valley forest3 study court buddha sanctuary lake profile above road0 road1 road2 road3 bank2 bank3 channel shore seated scrolls groveSide crown Geumseongbath2 Muljonbath2 Geumseongwet Muljonwet Geumsadamwet Geumsadamcounter Geumseongcounter Muljonrail Geumseongrail Muljontowel Geumseongtowel Geumsadamtowel Muljonmirror Geumseongmirror Geumsadammirror face leaves").Split(' ');
+                bool quick=Array.IndexOf(Environment.GetCommandLineArgs(),"--summer-short")>=0;
+                if(quick)names="slope grove cover leaves groveSide crown bank channel bridge3b valley above fence road1 study Geumseongbath Muljonmirror".Split(' ');
+                File.WriteAllLines(Path.Combine(folder,"views.txt"),names);
                 using var log=new StreamWriter(Path.Combine(folder,"samples.csv"));
                 log.AutoFlush=true;
                 log.WriteLine("id,x,y,z,fov,median_ms,unity_allocated_bytes");
@@ -218,6 +241,7 @@ namespace ValleyCamcorder
                     Destroy(tex);RenderTexture.ReleaseTemporary(target);
                 }
                 log.Close();
+                if(quick){Debug.Log("SUMMER samples="+names.Length);Finish(0);yield break;}
                 using var pathLog=new StreamWriter(Path.Combine(folder,"motion.csv"));
                 pathLog.WriteLine("view,frame,ms,bytes");
                 foreach(var key in new[]{"grove","Muljonhall","bridge3b","lake"}){

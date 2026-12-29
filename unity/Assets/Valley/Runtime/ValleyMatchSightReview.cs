@@ -16,6 +16,24 @@ namespace ValleyCamcorder {
 
     public sealed partial class ValleyStrategicView {
         internal bool ReviewSightOK{get;private set;}
+        static bool ReviewCanopy(ValleyCharacterDemo observer){
+            if(!ValleyQuarter.Live)return true;
+            var grove=ValleyQuarter.Site.garden;
+            if(!grove)return false;
+            for(int i=0;i<grove.Count;i++){
+                if(grove.Model(i)>=5)continue;
+                // A horizontal ray through an actual rendered crown, then the
+                // same ray high above it. No proxy wall is used in this check.
+                var crown=Vector3.LerpUnclamped(grove.Root(i),grove.Center(i),1.39f);
+                var a=crown-Vector3.right*4;
+                var b=crown+Vector3.right*4;
+                bool dense=observer.CanopyBlocked(a,b);
+                bool clear=!observer.CanopyBlocked(a+Vector3.up*28,b+Vector3.up*28);
+                Debug.Log($"MATCH CANOPY crown={i} cover={CanopyLoss(a,b):F2} blocked={dense} clear={clear}");
+                return dense&&clear;
+            }
+            return false;
+        }
         // Audit the real scan and muzzle gate independently. Never call Fire or
         // synthetically apply damage. Time advances normally throughout this probe.
         internal IEnumerator ReviewSight(System.Action<string> save){
@@ -37,7 +55,8 @@ namespace ValleyCamcorder {
                 var d=Quaternion.Euler(0,(i%2==0?1:-1)*(step%12)*15,0)*facing;
                 if(!Survey(start+d*(7-i/24*1.5f),out var p)||Mathf.Abs(p.y-start.y)>.48f||
                     Physics.CheckCapsule(p+Vector3.up*.28f,p+Vector3.up*1.13f,.235f,player.interactionMask,QueryTriggerInteraction.Ignore)||
-                    ClosedToControl(p+Vector3.up*.915f,player.GameCentre))continue;
+                    ClosedToControl(p+Vector3.up*.915f,player.GameCentre)||
+                    observer.CanopyBlocked(p+Vector3.up*.915f,player.GameCentre))continue;
                 float limit=(player.GameCentre-p).sqrMagnitude+.15f;
                 found=true;
                 for(int j=1;j<=Rules.Players;j++){
@@ -101,7 +120,7 @@ namespace ValleyCamcorder {
                 Physics.SyncTransforms();
                 bool floor=!EligiblePost(zone,start+Vector3.up*1.82f);
                 float expected=Rules.difficulty==0?.38f:Rules.difficulty==2?.13f:.23f;
-                ReviewSightOK=rear&&closeRear&&open&&waiting&&ready&&blocked&&lost&&reopened&&regained&&unseen&&
+                ReviewSightOK=ReviewCanopy(observer)&&rear&&closeRear&&open&&waiting&&ready&&blocked&&lost&&reopened&&regained&&unseen&&
                     clearZone&&wall&&floor&&Mathf.Abs(reaction-expected)<.005f&&Mathf.Abs(repeatedDelay-expected)<.005f;
                 Debug.Log($"MATCH SIGHT pass={ReviewSightOK} scope={observer.Sharpshooter} level={Rules.difficulty} reaction={reaction:F3} rear={rear} closeRear={closeRear} lost={lost} reopen={reopened} retry={repeatedDelay:F3} regained={regained} open={open} wait={waiting} ready={ready} block={blocked} unseen={unseen} zone={clearZone} wall={wall} floor={floor}");
             }finally{

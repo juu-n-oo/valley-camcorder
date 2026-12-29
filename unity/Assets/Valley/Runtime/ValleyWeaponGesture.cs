@@ -73,6 +73,8 @@ namespace ValleyCamcorder
         float lookAt,carryAge,equipEnd,strokeMix,toGround,sway,priorDraw;
         float returnPhase;
         Vector3 returnMove,returnAngles,lastFraming;
+        Quaternion lastReachTurn=Quaternion.identity;
+        float lastInspectionLift;
         bool releasedRound;
         internal float InspectPhase=>lookAt;
         internal bool Observing=>observing;
@@ -101,6 +103,7 @@ namespace ValleyCamcorder
         static float Gate(float v,float a,float b,float c,float d)=>Smooth(v,a,b)*(1-Smooth(v,c,d));
         internal void AdvanceHandling(float dt,bool examine,bool interrupt,bool ground,bool show,bool attack){
             returnPhase=Mathf.Max(0,returnPhase-dt*8.5f);
+            if(owner.hands&&owner.hands.WeaponLeft!=null)owner.hands.WeaponLeft.InspectionLift=0;
             bool melee=owner.CloseWeapon;
             int id=melee?owner.melee.id:show?Selected:0;
             float amount=melee?1:Draw;
@@ -175,7 +178,9 @@ namespace ValleyCamcorder
             // opposite flank. Turn the longest stocks across the chest first.
             if(IsSniper(handId)){
                 float span=handId switch{27=>1f,29=>.84f,26=>.72f,_=>.61f};
-                angles.y+=Mathf.Sign(spec.turn)*span*(20*left-18*right);
+                // Keep the tip of the longest prop in frame on its first flank.
+                float frontTurn=handId==27?15.5f:20f;
+                angles.y+=Mathf.Sign(spec.turn)*span*(frontTurn*left-18*right);
                 angles.x-=span*edge*3;
                 // Pivot across the supporting hand on the return flank.
                 // Pitching up here formerly pushed the stock below the
@@ -222,7 +227,15 @@ namespace ValleyCamcorder
             // All subsequent clearance and IK samples use this same rigid transform.
             shift+=eye.rotation*(local*quiet);
             q=eye.rotation*Quaternion.Euler(turn*quiet)*Quaternion.Inverse(eye.rotation)*q;
+            if(returnPhase>0&&IsSniper(handId)){
+                var recover=Quaternion.Slerp(Quaternion.identity,lastReachTurn,Smooth(returnPhase,0,1)*quiet);
+                q=eye.rotation*recover*Quaternion.Inverse(eye.rotation)*q;
+                if(!owner.FitThirdPersonShot&&owner.hands&&owner.hands.WeaponLeft!=null)
+                    owner.hands.WeaponLeft.InspectionLift=lastInspectionLift*Smooth(returnPhase,0,1)*quiet;
+            }
             if(observing){
+                lastReachTurn=Quaternion.identity;
+                lastInspectionLift=0;
                 // Frame the working part, not the root: some prop pivots
                 // are behind the stock, others in the middle of the palm.
                 Vector3 rail=muzzle-anchor;
@@ -251,11 +264,39 @@ namespace ValleyCamcorder
                 // Counter the longer arc at the forward grip, without
                 // moving either contact independently or changing sight aim.
                 if(scope&&eagleSelected&&owner.hands!=null&&SupportHand is ValleyHandContact l&&l.Anchored){
+                    float flip=Gate(lookAt,.398f,.621f,.708f,.914f)*quiet;
+                    var hand=owner.hands.WeaponLeft;
+                    lastInspectionLift=hand.InspectionLift=owner.FitThirdPersonShot?0:flip;
                     var target=new ValleyHandContact(anchor+shift+q*(l.Point-anchor),q*l.Rotation,l.Weight,true);
-                    var relief=Vector3.ClampMagnitude(owner.hands.WeaponLeft.GripReachCorrection(eye,target),.056f);
+                    var relief=Vector3.ClampMagnitude(hand.GripReachCorrection(eye,target),.056f);
                     relief*=Gate(lookAt,.016f,.214f,.748f,.985f)*quiet;
                     shift+=relief;
                     lastFraming+=eye.InverseTransformDirection(relief);
+
+                    // On the reverse flank the long fore-end can stay in view
+                    // while the bolt and eyepiece slip below the image. Frame
+                    // the actual receiver there, with both hands still seated.
+                    if(flip>0){
+                        // Turn about the framed receiver. Turning about the
+                        // wrist instead undid the lift when reach ran short.
+                        var relative=q*(WeaponRoot.position-anchor);
+                        var body=eye.InverseTransformDirection(anchor+shift+relative-eye.position);
+                        float distance=Mathf.Max(.225f,body.z),span=height*distance;
+                        var goal=new Vector3(Mathf.Clamp(body.x,-.139f*span*camera.aspect,.13f*span*camera.aspect),
+                            Mathf.Max(body.y,-.14f*span),distance);
+                        var reframe=eye.TransformDirection(Vector3.ClampMagnitude(goal-body,.225f))*flip;
+                        var pivot=anchor+shift+relative+reframe;
+                        var grip=l.Point-WeaponRoot.position;
+                        target=new ValleyHandContact(pivot+q*grip,q*l.Rotation,l.Weight,true);
+                        var fit=hand.FitReachTurn(eye,pivot,target,17*flip);
+                        q=fit*q;
+                        lastReachTurn=Quaternion.Inverse(eye.rotation)*fit*eye.rotation;
+                        target=new ValleyHandContact(pivot+q*grip,q*l.Rotation,l.Weight,true);
+                        var residual=Vector3.ClampMagnitude(hand.GripReachCorrection(eye,target),.11f)*flip;
+                        var adjust=reframe+relative-fit*relative+residual;
+                        shift+=adjust;
+                        lastFraming+=eye.InverseTransformDirection(adjust);
+                    }
                 }
             }
             return true;

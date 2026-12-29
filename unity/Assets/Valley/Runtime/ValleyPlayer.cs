@@ -23,6 +23,13 @@ namespace ValleyCamcorder
         internal bool DriveContacts { get; private set; }
         internal int StepCue { get; private set; }
         float stepSpan;
+        internal ValleyGrade groundGrade;
+        // Reuse the same floor query that selects the sound and step material.
+        // The moving body is sampled after collision resolution, not from input.
+        void ReadGrade(Vector3 delta,float dt,RaycastHit hit,bool stairs,bool enabled){
+            if(!enabled){groundGrade=default;return;}
+            groundGrade.Follow(delta,dt,hit.normal,body.isGrounded&&hit.collider&&hit.collider!=body,stairs);
+        }
         // Drive the visible shoe and the sound from actual horizontal travel.
         // Movement, camera sway and handling continue to use their own clocks.
         int ReadContact(float travel,float dt,bool onStairs,bool active)
@@ -42,6 +49,14 @@ namespace ValleyCamcorder
             // and up, including sprints, the original distance still wins.
             desired=Mathf.Min(desired,Mathf.Max(.147f+.17f*speed,.011f+.2825f*speed));
             if(onStairs)desired*=.84f;
+            else{
+                desired*=groundGrade.StepScale(Mathf.InverseLerp(1.45f,3.45f,speed));
+                // Preserve a brief double-support interval when walking
+                // slowly, including a short downhill acceleration.
+                float walk=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.43f,1.82f,speed));
+                float limit=ValleyNajin.WalkReach*ValleyNajin.ChildScale*groundGrade.ReachScale/.515f;
+                desired=Mathf.Lerp(desired,Mathf.Min(desired,limit),walk);
+            }
             stepSpan=stepSpan>0?Mathf.MoveTowards(stepSpan,desired,dt*2.65f):desired;
             GaitStepDistance=stepSpan;
             float prior=FootClock;
@@ -202,22 +217,32 @@ namespace ValleyCamcorder
             body.height=1.73f*ValleyNajin.ChildScale;
             body.center=Vector3.up*(body.height*.5f+.02f);
             view.transform.localPosition=Vector3.up*stance;
+            FieldStartup.Stamp("rig");
             ValleyCharacterDemo.PrepareActors();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             ValleyCharacterDemo.PrimeFall();
 #endif
+            FieldStartup.Stamp("fleet");
             ValleyHouseArmor.PrepareVehicles();
+            FieldStartup.Stamp("school");
             SchoolImpact.Prepare();
             ValleyMelee.Prepare();
             ValleyMapInteractions.PrepareLaunch();
+            FieldStartup.Stamp("equipment");
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
+            FieldStartup.Stamp("supply");
             Resupply=new ValleyResupply(this,sound,Equipment,world.Map,world.transform);
+            FieldStartup.Stamp("facilities");
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
             Facilities.Bind(world.Map,this,sound);
+            FieldStartup.Stamp("cabins");
+            ValleyHouseArmor.PrepareInteriors(this);
+            FieldStartup.Stamp("bench");
             Equipment.PrepareEagle();
             if(hands)hands.PrepareSleeves(Equipment.Assets);
             Water=world.gameObject.AddComponent<ValleyWater>();
             Water.Bind(world.Map,Facilities,sound,view);
+            FieldStartup.Stamp("patrol");
             PrepareField();
             world.gameObject.AddComponent<ValleySummerAmbience>().Bind(this);
             // Some voice, ambience and equipment clips are referenced by the
@@ -230,7 +255,10 @@ namespace ValleyCamcorder
             if(primed!=0)Debug.Log($"AUDIO primed {primed} scene clips");
             var spawn=world.Map.spawn;
             Warp(ValleyManifest.Point(spawn),spawn[3]*Mathf.Rad2Deg,-spawn[4]*Mathf.Rad2Deg);
+            FieldStartup.Stamp("kit");
             SelectPatrolBase(null);
+            ReadLoadout();
+            FieldStartup.Stamp("playerReady");
             var launchArguments=System.Environment.GetCommandLineArgs();
             animationTest|=System.Array.IndexOf(launchArguments,"--valley-animation-test")>=0;
             if(System.Array.IndexOf(launchArguments,"--valley-smoke")>=0) PlaybackStarted=true;
@@ -254,6 +282,8 @@ namespace ValleyCamcorder
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             last=transform.position;
             momentum=default;shotMotion=default;ClearEntry();
+            if(Equipment!=null)Equipment.motion=default;
+            groundGrade=default;
             swimEye=0;
             vertical=swimDepth=targetDepth=swimVelocity=0;
             moveVelocity=Vector3.zero;
@@ -440,6 +470,7 @@ namespace ValleyCamcorder
             lastTick=now;lastTickFrame=frame;lastCollection=collections;
             Encounters(dt,true);
             Step(dt,controls);
+            TrackLoadout();
             lastStepEnd=Time.realtimeSinceStartupAsDouble;
             if(FieldTrace.Timing&&lastStepEnd-now>.008){
                 double prior=now;
@@ -471,7 +502,7 @@ namespace ValleyCamcorder
         {
             if(Paused==pause) return;
             Paused=pause;
-            if(pause)StopBicycleForPause();
+            if(pause){StopBicycleForPause();FlushLoadout();}
             Time.timeScale=pause ? 0 : 1;
             AudioListener.pause=pause;
             if(!pause) return;
@@ -494,7 +525,7 @@ namespace ValleyCamcorder
             if(!focused && !rideTest && PlaybackStarted && !Application.isBatchMode && !(StrategicView&&StrategicView.MatchEnded)) Pause(true);
         }
 
-        void OnDisable() {EndPhone(false);StopLift();EndFreeze();if(Paused) Pause(false);}
+        void OnDisable() {FlushLoadout();EndPhone(false);StopLift();EndFreeze();if(Paused) Pause(false);}
 
         Vector3 coverOffset;
         internal bool KneelingStyle { get; private set; }
@@ -582,7 +613,7 @@ namespace ValleyCamcorder
             yaw+=input.look.x*2.14f*sensitivity;
             pitch=Mathf.Clamp(pitch-input.look.y*2.07f*sensitivity,-68,86);
             transform.rotation=Quaternion.Euler(0,yaw,0);
-            view.transform.localRotation=Quaternion.Euler(pitch,0,0);
+            view.transform.localRotation=Quaternion.Euler(pitch,0,0)*Equipment.SightReaction(dt);
             Stamp(1);
             Move(dt,input);
             Stamp(7);
@@ -612,7 +643,15 @@ namespace ValleyCamcorder
                     Equipment.Select(input.slot);
                 }
             }
-            if(!Swimming && Equipment.Action!="inspect") Interact(input);
+            if(!Swimming && Equipment.Action!="inspect"){
+                if(!seated&&!held&&gesture==Gesture.Idle&&ValleyLift.Aim(view,out var button)){
+                    Prompt=button.Label;
+                    if(input.interact)button.Press();
+                    else if(input.interactHeld&&button.key==16)button.car.HoldOpen();
+                    input.interact=false;
+                }
+                Interact(input);
+            }
             if(gesture==Gesture.Idle && !seated)
             {
                 if(input.reload && toyDrawn) Equipment.Reload();
@@ -843,6 +882,10 @@ namespace ValleyCamcorder
             speed*=held ? held.kind=="table" ? .66f : .79f : Equipment.Aiming ? .79f : 1;
             var forward=input.y*(Diving ? Mathf.Cos(pitch*Mathf.Deg2Rad) : 1);
             var wanted=(transform.right*input.x+transform.forward*forward)*speed;
+            bool gradeWalk=canonical&&!Swimming&&!Prone&&!lowEntry.Active&&!controls.jump&&!Seated&&
+                !lifting&&!risingFromFall.active&&ActivePistolFloorStyle==0;
+            if(gradeWalk&&body.isGrounded&&!crouch&&!held)
+                wanted*=groundGrade.Pace(wanted);
             momentum.Tick(dt,Vector3.Dot(moveVelocity,transform.forward),wanted.magnitude<.25f?0:Mathf.Max(.3f,Vector3.Dot(wanted,transform.forward)),
                 body.isGrounded&&!Swimming&&!crouch&&!held&&!controls.jump&&ActivePistolFloorStyle==0);
             if(lowEntry.Active)moveVelocity=lowEntry.Coast(wanted);
@@ -882,6 +925,11 @@ namespace ValleyCamcorder
             Stamp(2);
             // Keep each sweep smaller than the stair tread on slow frames.
             var displacement=motion+Vector3.up*(vertical*dt);
+            // At sprint speed the descent can outrun the normal ground bias.
+            // Follow only the measured fall along this sweep. Leave the jump
+            // impulse and fall speed untouched when crossing an edge.
+            if(gradeWalk&&wasGrounded&&vertical<0)
+                displacement.y=Mathf.Min(displacement.y,-groundGrade.Drop(motion)-.006f);
             int slices=Mathf.Clamp(Mathf.CeilToInt(displacement.magnitude/.22f),1,12);
             var beforeMove=transform.position;
             // A depenetration can also happen on an airborne sweep or just
@@ -938,6 +986,7 @@ namespace ValleyCamcorder
             var landingSurface=Facilities.GroundBank(now);
             if(lowEntry.Active&&travel<moveVelocity.magnitude*dt*.28f)lowEntry.launch=Vector3.zero;
             var stepSurface=floor.collider?floor.collider.GetComponent<ValleySurface>():null;
+            ReadGrade(now-beforeMove,dt,floor,stepSurface&&stepSurface.stair,gradeWalk);
             float cameraStep=ValleyAudio.StepDistance(run,stepSurface&&stepSurface.stair);
             GaitStepDistance=cameraStep;
             StepCue=ReadContact(travel,dt,stepSurface&&stepSurface.stair,
@@ -1369,6 +1418,7 @@ namespace ValleyCamcorder
             fallenTime=-1;
             recoveryReleased=false;
             Warp(position,heading,elevation);
+            IssueLoadout();
         }
 
         void FindTarget()

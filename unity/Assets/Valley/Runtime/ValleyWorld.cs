@@ -102,6 +102,7 @@ namespace ValleyCamcorder
             if(rise<=0||river==null||river.Length<2)return Vector3.zero;
             int i=Mathf.Clamp(Mathf.RoundToInt((-at.z-river[0].z)/(river[1].z-river[0].z)),0,river.Length-1);
             var flow=ValleyWater.StationFlow(this,i);
+            if(riffles!=null)flow=riffles.BlendCurrent(at,flow);
             return new Vector3(flow.x,0,flow.y)*rise*1.12f;
         }
         [NonSerialized] internal ValleyFloodplain fringe;
@@ -280,6 +281,7 @@ namespace ValleyCamcorder
         {
             Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
             Shader.SetGlobalTexture("_HwayangMatter",Resources.Load<Texture2D>("HwayangMatter"));
+            ValleyFieldMatter.Install();
         }
         void Start()
         {
@@ -369,7 +371,12 @@ namespace ValleyCamcorder
         {
             if(Map.riffles!=null&&Map.riffles.Clear(new Vector3(tree.x,0,-tree.z)))return true;
             if(courtTrees.Contains(tree))return true;
-            var p=new Vector3(tree.x,0,-tree.z);
+            return InClearing(new Vector3(tree.x,0,-tree.z));
+        }
+
+        internal bool InClearing(Vector3 p)
+        {
+            p.y=0;
             if(p.x>=-71 && p.x<=-39 && p.z>=-95 && p.z<=-67)return true;
             if(p.x>=-39 && p.x<=-32 && p.z>=-85 && p.z<=-81)return true;
             if(Mathf.Abs(p.x-ShrineAt.x)<5 && Mathf.Abs(p.z-ShrineAt.z)<5)return true;

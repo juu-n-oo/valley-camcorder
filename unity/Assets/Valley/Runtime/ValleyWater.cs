@@ -28,8 +28,10 @@ namespace ValleyCamcorder
             audio=sound;
             Shader.SetGlobalInt(RippleCount,0);
             BuildFlowMap();
+            BuildOutcropMap();
             var drop=map.weir;
             Shader.SetGlobalVector("_ValleyDrop",new Vector4(drop.x,drop.skew,drop.toe,drop.crest));
+            Shader.SetGlobalFloat("_CreekLower",drop.lower);
         }
 
         internal static Vector2 StationFlow(ValleyManifest river,int i)
@@ -41,6 +43,48 @@ namespace ValleyCamcorder
                 upstream.z-downstream.z).normalized;
         }
 
+        // Static 2 m cells. Offset + radius + elevation lets each water
+        // fragment find the nearest outcrop without iterating over the bank.
+        const int Cell=2,BankWidth=832,BankHeight=672;
+        const float West=-480f,South=-696f;
+        Texture2D outcropMap;
+        static readonly int StoneMap=Shader.PropertyToID("_CreekStones");
+        static readonly int Grid=Shader.PropertyToID("_CreekGrid");
+        void BuildOutcropMap(){
+            Shader.SetGlobalVector(Grid,Vector4.zero);
+            if(map?.riffles?.outcrops==null||map.riffles.outcrops.Count==0)return;
+            outcropMap=new Texture2D(BankWidth,BankHeight,TextureFormat.RGBA32,false,true){
+                name="Hwayang bank obstructions",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
+            var data=outcropMap.GetRawTextureData<Color32>();
+            for(int i=0;i<data.Length;i++)data[i]=default;
+            int wet=0,marked=0;
+            foreach(var rock in map.riffles.outcrops){
+                var p=rock.foot;
+                float above=p.y-map.WaterLevel(p);
+                if(above<.11f)wet++;
+                int x=Mathf.FloorToInt((p.x-West)/Cell),z=Mathf.FloorToInt((p.z-South)/Cell);
+                if(x<0||z<0||x>=BankWidth||z>=BankHeight)continue;
+                marked++;
+                float radius=Mathf.Clamp(.82f*rock.width,.41f,1.78f);
+                for(int j=Mathf.Max(z-3,0);j<=Mathf.Min(z+3,BankHeight-1);j++)
+                for(int i=Mathf.Max(x-3,0);i<=Mathf.Min(x+3,BankWidth-1);i++){
+                    float dx=p.x-West-(i+.5f)*Cell,dz=p.z-South-(j+.5f)*Cell;
+                    float ds=dx*dx+dz*dz;
+                    if(ds>35)continue;
+                    int index=j*BankWidth+i;
+                    var old=data[index];
+                    if(old.b!=0){
+                        float ox=old.r*(12f/255)-6f,oz=old.g*(12f/255)-6f;
+                        if(ox*ox+oz*oz<ds)continue;
+                    }
+                    data[index]=(Color32)new Color(.5f+dx/12,.5f+dz/12,radius*.5f,Mathf.Clamp01((above+.4f)*.5f));
+                }
+            }
+            outcropMap.Apply(false,true);
+            Shader.SetGlobalTexture(StoneMap,outcropMap);
+            Shader.SetGlobalVector(Grid,new Vector4(West,South,1f/BankWidth,1f/BankHeight));
+            Debug.Log($"RIVER LEE probes={marked}/{map.riffles.outcrops.Count} toe={wet} pass={marked==map.riffles.outcrops.Count}");
+        }
         void BuildFlowMap()
         {
             var banks=map.river;
@@ -151,6 +195,10 @@ namespace ValleyCamcorder
             Shader.SetGlobalInt(RippleCount,0);
             Shader.SetGlobalFloat("_ValleyImmersion",0);
             if(riverFlow)Destroy(riverFlow);
+            if(outcropMap){
+                if(Shader.GetGlobalTexture(StoneMap)==outcropMap)Shader.SetGlobalVector(Grid,Vector4.zero);
+                Destroy(outcropMap);
+            }
         }
 
         public void Ripple(Vector3 at,float strength)
@@ -226,11 +274,17 @@ namespace ValleyCamcorder
             bool impact=kind=="impact";
             var spawnAt=at+Vector3.up*.052f;
             var spray=effects.AtmosphereParticles(spawnAt,"River spray",ValleyMapInteractions.ParticleLook.Drop,false,
-                .36f,1.47f,.016f*scale,.106f*scale,0,0,1,new Color(.70f,.86f,.95f,.96f));
+                .36f,1.47f,.004f*scale,.028f*scale,0,0,1,new Color(.74f,.86f,.93f,.87f));
+            // Stretch is measured in seconds. Long streaks became opaque paddles
+            // when the wading camera passed just behind the crown.
+            var streak=spray.GetComponent<ParticleSystemRenderer>();
+            streak.velocityScale=impact?.009f:.0055f;
+            streak.lengthScale=1.04f;
+            streak.maxParticleSize=impact?.026f:.014f;
             var horizontal=Vector3.ProjectOnPlane(direction,Vector3.up).normalized*(impact ? 1.04f : .48f)*scale;
-            var lod=distance<24*24 ? 1 : .48f;
-            int crown=Mathf.RoundToInt((impact ? 44 : 15)*scale*lod);
-            int beads=Mathf.RoundToInt((impact ? 36 : 24)*scale*lod);
+            var lod=(distance<24*24 ? 1 : .48f)*FieldDisplay.Emission;
+            int crown=Mathf.RoundToInt((impact ? 42 : 23)*scale*lod);
+            int beads=Mathf.RoundToInt((impact ? 27 : 32)*scale*lod);
             float turn=Random.Range(0,Mathf.PI*2);
             for(int i=0;i<crown+beads;i++)
             {
@@ -238,10 +292,11 @@ namespace ValleyCamcorder
                 float angle=turn+(rim ? (i+Random.value)*Mathf.PI*2/crown : Random.Range(0,Mathf.PI*2));
                 float lobe=.81f+.19f*Mathf.Sin(angle*7+turn);
                 var outward=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
-                var kick=scale*(impact ? 1.31f : .91f);
+                var kick=scale*(impact ? 1.18f : .62f);
                 var radial=kick*(rim ? Random.Range(1.27f,2.16f)*lobe : Random.Range(.69f,3.32f));
                 var rise=Mathf.Min(6.2f,kick*(rim ? Random.Range(2.61f,4.39f)*lobe : Random.Range(1.38f,4.43f)));
-                var size=scale*(rim ? Random.Range(.048f,.106f) : Random.Range(.016f,.066f));
+                float bead=Random.value;
+                var size=scale*(rim ? .012f+.016f*bead*bead : .004f+.012f*bead*bead);
                 // End each droplet on the water plane, even if its launch speed varies.
                 float gravity=Mathf.Max(.1f,-Physics.gravity.y);
                 float lifetime=(rise+Mathf.Sqrt(rise*rise+2*gravity*.052f))/gravity;

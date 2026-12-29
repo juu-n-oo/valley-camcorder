@@ -25,12 +25,7 @@ namespace ValleyCamcorder
             phone.Dispose();phone=null;
             if(phoneOwner)phoneOwner.ThirdPerson=previousThird;
             hands.HideForThirdPerson();
-            if(equip){
-                int primary=gadgets[0];
-                if(primary!=4&&!ValleyResupply.IsFieldItem(primary)&&Equipment.Selected!=primary)
-                    Equipment.Select(primary);
-                SetDrawn(true,true);
-            }
+            if(equip)IssueLoadout(true);
         }
         internal void BeginPhone(bool solo,int preview=0)
         {
@@ -45,6 +40,7 @@ namespace ValleyCamcorder
                 previousThird=phoneOwner&&phoneOwner.ThirdPerson;
                 if(phoneOwner)phoneOwner.ThirdPerson=false;
                 phone.Init(this,preview);
+                melee?.Hide();bagSelected=false;
                 SetDrawn(false,false);Equipment.StowImmediately();
                 phone.Tick(0);
             }catch(Exception e){Debug.LogException(e);EndPhone(true);}

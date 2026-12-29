@@ -245,7 +245,8 @@ namespace ValleyCamcorder
             Equipment.PresentationRoot.localPosition=new Vector3(-.18f,.01f,0);
             // Keep the siren on RMB except during a club or blade swing.
             Equipment.AdvanceHandling(dt,false,true,true,armedCycle,input.trigger||input.triggerHeld);
-            Equipment.Advance(dt,armedCycle,armedCycle&&input.trigger,armedCycle&&input.triggerHeld,false,0,0,gait);
+            Equipment.Advance(dt,armedCycle,armedCycle&&input.trigger,armedCycle&&input.triggerHeld,false,
+                input.look.x*.014f,-input.look.y*.012f,gait);
             view.fieldOfView=Mathf.Lerp(view.fieldOfView,Mathf.Max(view.fieldOfView,91f),cockpit);
             if(CycleService||CycleMelee)Bicycle.ReleaseSiren();
             if(CycleWand&&Equipment.eagle.kit.stock==0&&!Equipment.eagle.kit.Busy)SetDrawn(false,false);

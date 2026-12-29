@@ -45,7 +45,9 @@ namespace ValleyCamcorder
    }
   }
   static readonly Dictionary<string,Texture2D> coats=new();
+  static Mesh[] cowls;
   static void PrepareCoats(){
+   cowls??=Resources.LoadAll<Mesh>("Fleet/Cowls");
    if(coats.Count!=0||!SystemInfo.SupportsTextureFormat(TextureFormat.BC7))return;
    long bytes=0;
    foreach(var tex in Resources.LoadAll<Texture2D>("Fleet/Coats")){
@@ -197,97 +199,106 @@ namespace ValleyCamcorder
   internal bool HasSkin {get;private set;}
   Skin fit;
   float DashboardY=>Mathf.Clamp((fit?.s[5]??1.13f)-.087f,1f,1.155f);
+  float FrontRail=>design switch{4=>.129f,3=>.121f,7=>.106f,_=>.076f};
   float DashboardZ=>Mathf.Clamp((fit?.s[4]??.8f)-.014f,.696f,.82f);
   Vector3 SwitchAt=>new(0,DashboardY+.128f,.49f);
   float Rail(float z)=>fit==null?z:Mathf.LerpUnclamped(fit.s[1],fit.s[0],(z+1.2f)/2.4f);
   void Outfit(HouseKit k){
    string key=Scout?"S"+design:"H"+k.hull+(tracks?"T":"");
-   fit=LoadShell(key);
+   using(new FieldTrace.Measurement("Outfit.Shell"))fit=LoadShell(key);
    if(support)cargoDoor=Node(transform,"Cargo hatch",new(0,1.11f,-1.74f));
    if(fit==null){Cabin();return;}
-   HasSkin=true;
-   float[] h=fit.s;
-   // Use the donor's physical pivots. Mesh coordinates themselves stay in the FBX basis.
-   void Hide(Transform old){
-    if(old)foreach(var r in old.GetComponentsInChildren<Renderer>(true))r.enabled=false;
-   }
-   if(Scout){
-    Hide(transform.Find("S"+design));Hide(screen);Hide(transform.Find("Cab"));
-    button.localPosition=SwitchAt;
-    foreach(var s in places){
-     var d=s.door;
-     Hide(d);
-     d.localPosition=new(s.Side*(h[3]+.026f),0,s.index<2?h[6]:h[7]);
+   using(new FieldTrace.Measurement("Outfit.Finish")){
+    HasSkin=true;
+    float[] h=fit.s;
+    // Use the donor's physical pivots. Mesh coordinates themselves stay in the FBX basis.
+    void Hide(Transform old){
+     if(old)foreach(var r in old.GetComponentsInChildren<Renderer>(true))r.enabled=false;
     }
-    foreach(Transform t in transform)if(t.name is "Chair" or "Bonnet")Hide(t);
-    foreach(var rocket in rockets){
-     var p=rocket.localPosition;
-     rocket.localPosition=new(Mathf.Sign(p.x)*(h[3]+.065f),h[5]+.035f,p.z);
+    if(Scout){
+     Hide(transform.Find("S"+design));Hide(screen);Hide(transform.Find("Cab"));
+     button.localPosition=SwitchAt;
+     foreach(var s in places){
+      var d=s.door;
+      Hide(d);
+      // The short S4 hood and the steep S3/S7 windscreens need
+      // extra hand clearance. Preserve the second row knee space.
+      s.railOffset=(s.index<2?1f:.54f)*FrontRail;
+      // Move the crank spindle and its grip/IK target together, close to the
+      // S3 front hinge. The handle used to sweep through the steering hand.
+      if(design==3&&s.index<2&&s.crank)s.crank.localPosition=new(-.113f,.833f,-.151f);
+      d.localPosition=new(s.Side*(h[3]+.026f),0,s.index<2?h[6]:h[7]);
+     }
+     foreach(Transform t in transform)if(t.name is "Chair" or "Bonnet")Hide(t);
+     foreach(var rocket in rockets){
+      var p=rocket.localPosition;
+      rocket.localPosition=new(Mathf.Sign(p.x)*(h[3]+.065f),h[5]+.035f,p.z);
+     }
+    }else{
+     Hide(transform.Find("Base"));Hide(transform.Find("H"+k.hull));Hide(transform.Find("C"+k.hull));Hide(door);
+     door.localPosition=new(-h[3],.854f,-1.325f);
+     Hide(seatBack);
     }
-   }else{
-    Hide(transform.Find("Base"));Hide(transform.Find("H"+k.hull));Hide(transform.Find("C"+k.hull));Hide(door);
-    door.localPosition=new(-h[3],.854f,-1.325f);
-    Hide(seatBack);
-   }
-   Hide(helm);
-   fit.paint.SetFloat("_Cull",0);
-   helm.localPosition=Scout?new(-.415f,DashboardY-.024f,.48f):new(-.39f,1.29f,Mathf.Min(.215f,h[4]-.21f));
-   trim.RemoveAll(t=>!t||t.name=="Lens");
-   foreach(var wheel in wheels){
-    var p=wheel.localPosition;
-    wheel.localPosition=new(Mathf.Sign(p.x)*h[3],tracks?p.y:h[2],Rail(Scout?p.z*1.2f/1.34f:p.z));
-    if(!tracks){
-     Hide(wheel);
-     wheel.localRotation=Quaternion.Euler(0,p.x<0?180:0,0);
+    Hide(helm);
+    fit.paint.SetFloat("_Cull",0);
+    helm.localPosition=Scout?new(-.415f,DashboardY-.028f,.452f-FrontRail):new(-.39f,1.29f,Mathf.Min(.215f,h[4]-.21f));
+    trim.RemoveAll(t=>!t||t.name=="Lens");
+    foreach(var wheel in wheels){
+     var p=wheel.localPosition;
+     wheel.localPosition=new(Mathf.Sign(p.x)*h[3],tracks?p.y:h[2],Rail(Scout?p.z*1.2f/1.34f:p.z));
+     if(!tracks){
+      Hide(wheel);
+      wheel.localRotation=Quaternion.Euler(0,p.x<0?180:0,0);
+     }
+    }
+    foreach(var link in links)link.localPosition=new(Mathf.Sign(link.localPosition.x)*h[3],0,0);
+    if(Scout){
+     for(int j=0;j<2;j++)if(fit.pieces[22+j]){
+      Hide(rockets[j]);
+      var b=fit.pieces[22+j].bounds;
+      rockets[j].localPosition=new(b.center.x,b.center.y,b.min.z);
+     }
+    }
+    // Keep the original lens contours, including the lift-up housings on F1.
+    foreach(var lamp in lamps)Hide(lamp);
+    foreach(Transform t in transform)if(t.name is "Lens" or "Round" or "Marker")Hide(t);
+    foreach(string id in new[]{"Beam","Turn-1","Turn1","Stop","Back"}){
+     paints[id].mainTexture=fit.paint.mainTexture;
+     paints[id].color=Color.white;
+    }
+    if(popup&&fit.liftKit!=null)Hinges();
+    for(int i=0;i<fit.pieces.Length;i++)if(fit.pieces[i]){
+     if(radiant&&i>=24&&i<=27)continue;
+     Transform parent=transform;
+     Material surface=fit.paint;
+     if(i>=26){
+      surface=paints[i<28?"Beam":i==28?"Stop":i==29?"Back":i==30?"Turn-1":"Turn1"];
+      if(popup&&i<28)parent=lamps[i-26];
+     }
+     else if(i>=24)parent=lamps[i-24];
+     else if(i>=22)parent=rockets[i-22];
+     else if(i>=16)parent=wheels[(i-16)/3*(wheels.Count/2)+(i-16)%3];
+     else if(i>=12)parent=places[i-12].door.Find("Vent");
+     else if(i==11)parent=transform.Find("Bonnet");
+     else if(i==10)parent=screen;
+     else if(i>=6)parent=places[i-6].pane;
+     else if(i==5)parent=cargoDoor;
+     else if(i>0)parent=Scout?places[i-1].door:door;
+     var t=Node(transform,key+" enamel "+i,Vector3.zero);
+     if(parent!=transform&&parent)t.SetParent(parent,true);
+     // The enamel atlas contains black window blanks. Use the separate
+     // moving glass skins and frame reveals in their place.
+     if(Scout&&i>=6&&i<=10){Destroy(t.gameObject);continue;}
+     RenderPart(t,fit.pieces[i],surface);
+     if(i<5||i==11)panels.Add(t.GetComponent<MeshFilter>());
+     if(i>=26)trim.Add(t);
     }
    }
-   foreach(var link in links)link.localPosition=new(Mathf.Sign(link.localPosition.x)*h[3],0,0);
-   if(Scout){
-    for(int j=0;j<2;j++)if(fit.pieces[22+j]){
-     Hide(rockets[j]);
-     var b=fit.pieces[22+j].bounds;
-     rockets[j].localPosition=new(b.center.x,b.center.y,b.min.z);
-    }
-   }
-   // Keep the original lens contours, including the lift-up housings on F1.
-   foreach(var lamp in lamps)Hide(lamp);
-   foreach(Transform t in transform)if(t.name is "Lens" or "Round" or "Marker")Hide(t);
-   foreach(string id in new[]{"Beam","Turn-1","Turn1","Stop","Back"}){
-    paints[id].mainTexture=fit.paint.mainTexture;
-    paints[id].color=Color.white;
-   }
-   if(popup&&fit.liftKit!=null)Hinges();
-   for(int i=0;i<fit.pieces.Length;i++)if(fit.pieces[i]){
-    if(radiant&&i>=24&&i<=27)continue;
-    Transform parent=transform;
-    Material surface=fit.paint;
-    if(i>=26){
-     surface=paints[i<28?"Beam":i==28?"Stop":i==29?"Back":i==30?"Turn-1":"Turn1"];
-     if(popup&&i<28)parent=lamps[i-26];
-    }
-    else if(i>=24)parent=lamps[i-24];
-    else if(i>=22)parent=rockets[i-22];
-    else if(i>=16)parent=wheels[(i-16)/3*(wheels.Count/2)+(i-16)%3];
-    else if(i>=12)parent=places[i-12].door.Find("Vent");
-    else if(i==11)parent=transform.Find("Bonnet");
-    else if(i==10)parent=screen;
-    else if(i>=6)parent=places[i-6].pane;
-    else if(i==5)parent=cargoDoor;
-    else if(i>0)parent=Scout?places[i-1].door:door;
-    var t=Node(transform,key+" enamel "+i,Vector3.zero);
-    if(parent!=transform&&parent)t.SetParent(parent,true);
-    // The enamel atlas contains black window blanks. Use the separate
-    // moving glass skins and frame reveals in their place.
-    if(Scout&&i>=6&&i<=10){Destroy(t.gameObject);continue;}
-    RenderPart(t,fit.pieces[i],surface);
-    if(i<5||i==11)panels.Add(t.GetComponent<MeshFilter>());
-    if(i>=26)trim.Add(t);
-   }
-   Cabin();
-   Inside(key);
-   Upholstery();
+   using(new FieldTrace.Measurement("Outfit.Dashboard"))Cabin();
+   using(new FieldTrace.Measurement("Outfit.Lining"))Inside(key);
+   using(new FieldTrace.Measurement("Outfit.Seats"))Upholstery();
    if(!Scout){
-    InstallPorts(10+2*(k.hull-1)+(tracks?1:0));
+    using(new FieldTrace.Measurement("Outfit.Ports"))InstallPorts(10+2*(k.hull-1)+(tracks?1:0));
    }
   }
   static readonly List<(int group,int finish,Mesh mesh)> ports=new();
@@ -393,10 +404,13 @@ namespace ValleyCamcorder
     Box("Rubber",center+new Vector3(-.406f+.093f*a,-.39f,-.09f),new(.084f,.132f,.028f),-28);
     for(int j=-2;j<=2;j++)Box("Seam",center+new Vector3(-.406f+.093f*a,-.39f+j*.019f,-.108f-j*.010f),new(.073f,.005f,.009f),-28);
    }
-   if(Scout){
-    foreach(float a in new[]{-1f,1f}){
-     Line("Rubber",new(.75f*a,1.149f,.964f),new(.21f*a,1.19f,.941f),.022f);
-     Line("Rubber",new(.27f*a,1.145f,.973f),new(.61f*a,1.18f,.951f),.016f);
+   if(Scout&&fit!=null){
+    cowls??=Resources.LoadAll<Mesh>("Fleet/Cowls");
+    for(int i=0;i<3;i++){
+     string label="ValleyMesh-"+(design*10+i)+"-0";
+     var mesh=System.Array.Find(cowls,m=>m.name==label);
+     if(!mesh){Debug.LogWarning("Missing cowl "+label);continue;}
+     RenderPart(Node(transform,"Cowl S"+design+" "+i,default),mesh,paints[i==0?"Rubber":i==1?"Vinyl":"Seam"]);
     }
    }
    if(!Scout){

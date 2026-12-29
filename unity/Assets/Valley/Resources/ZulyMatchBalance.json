@@ -30,5 +30,15 @@
   "cannonUpgrade": 130,
   "rocketUpgrade": 105,
   "burnerUpgrade": 45,
-  "trackUpgrade": 140
+  "trackUpgrade": 140,
+  "bikeWreckValue": 1,
+  "scoutWreckValue": 2,
+  "wheelWreckValue": 3,
+  "amphibiousWreckValue": 4,
+  "trackWreckValue": 5,
+  "driverCreditSeconds": 15,
+  "damageCreditSeconds": 5,
+  "transportMeters": 125,
+  "defenseCooldown": 20,
+  "serviceCooldown": 18
 }

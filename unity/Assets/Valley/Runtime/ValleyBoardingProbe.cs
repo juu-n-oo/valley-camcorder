@@ -6,7 +6,7 @@ namespace ValleyCamcorder
 {
     // Used only in the --panel-clearance seat sweep. Read rendered triangles
     // directly: cabin collision boxes deliberately span open doorways.
-    internal sealed class ValleyBoardingProbe
+    internal sealed partial class ValleyBoardingProbe
     {
         // Diagnostic-only broad phase. Store the original extrema to keep
         // fitting and overlap checks cheap across the dense skinned meshes.
@@ -94,7 +94,7 @@ namespace ValleyCamcorder
                 return Mathf.Min(nearest,Edges(from,to,c,a));
             }
         }
-        sealed class Node {
+        sealed partial class Node {
             Box3 bounds;
             readonly Node left,right;
             readonly int lo,hi;
@@ -182,7 +182,7 @@ namespace ValleyCamcorder
         readonly Dictionary<string,(float depth,string panel,int step)> worst=new();
         // Optional, review-only triangle checks. Keep the ordinary PANEL
         // measurement and screenshot quota independent of this slower pass.
-        sealed class Surface {
+        sealed partial class Surface {
             internal string name;
             internal string kind;
             internal int serial;

@@ -153,14 +153,17 @@ namespace ValleyCamcorder
                     }
                 }
             }
-            int n=Physics.CapsuleCastNonAlloc(p+Vector3.up*(.58f*scale),p+Vector3.up*(1.74f*scale),radius,
-                dir,sweep,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            bool separate=useRoadSkin&&armed&&!arena;
+            var lower=p+Vector3.up*(.58f*scale);
+            var upper=p+Vector3.up*(1.74f*scale);
+            int n=Physics.CapsuleCastNonAlloc(lower,upper,radius,dir,sweep,length,
+                separate?RoadSolids:Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(MeasurePatrol){
                 double ms=Time.realtimeSinceStartupAsDouble-mark;
                 footSweeps++;footSweepCost+=ms;
                 if(ms>.001&&FieldTrace.Timing&&Time.frameCount>=nextSlowCast){
                     nextSlowCast=Time.frameCount+48;
-                    string first=n>0?sweep[0].collider.name:"none";
+                    string first=n>0?sweep[0].collider.name+"@"+sweep[0].collider.transform.parent?.name:"none";
                     string other=n>1?sweep[n-1].collider.name:"none";
                     FieldTrace.Record($"CAST frame={Time.frameCount} ms={1000*ms:F2} at={p:F1} distance={length:F2} n={n} first={first} last={other}");
                 }
@@ -172,6 +175,7 @@ namespace ValleyCamcorder
                 if(sweep[i].distance<.001f&&Vector3.Dot(sweep[i].normal,dir)>=-.01f)continue;
                 if(!c.GetComponentInParent<ValleyCharacterDemo>()&&!c.GetComponentInParent<ValleyPlayer>())return false;
             }
+            if(separate&&!RoadSkinClear(lower,upper,radius,dir,length))return false;
             if(reject&&panelErrors++<6)FieldTrace.Record($"PANEL-MISS frame={Time.frameCount} at={p:F2} dir={dir:F2} reach={length:F2}");
             return true;
         }

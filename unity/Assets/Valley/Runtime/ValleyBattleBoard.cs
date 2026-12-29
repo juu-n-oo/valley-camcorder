@@ -14,7 +14,7 @@ namespace ValleyCamcorder {
         bool reverseSort;
         Vector2 boardScroll;
         BattleMember mvp,focusMember;
-        int[] ranks;
+        int[] ranks,sideScores;
         string boardSubhead;
         Font boardFont;
         Texture2D paperTone;
@@ -22,7 +22,7 @@ namespace ValleyCamcorder {
         void ResetBoard(){
             boardRanks.Clear();sideRanks.Clear();honors.Clear();boardPage=awardPage=0;
             sortKey=5;reverseSort=false;boardScroll=default;focusMember=mvp=null;
-            ResultSummary=null;hudFresh=0;hudTimer=null;debugMatch=false;
+            ResultSummary=null;hudFresh=0;hudTimer=null;debugMatch=deskSnapshot=false;
             ClearDecorations();
         }
         void ClearDecorations(){
@@ -59,14 +59,19 @@ namespace ValleyCamcorder {
             string time=(finishedAt.Hour<12?"AM ":"PM ")+((finishedAt.Hour+11)%12+1).ToString(displayCalendar)+":"+
                 finishedAt.Minute.ToString("00",displayCalendar);
             finalCalendar=day+"  ’"+(finishedAt.Year%100).ToString("00",displayCalendar)+"\n "+time;
-            boardSubhead=BattleRules.Title(Rules.mode)+"    /    "+ValleyTape.MatchMapName+"    /    "+
+            boardSubhead=BattleRules.Title(Rules.mode)+"    /    "+(ValleyBlock.Active?"UPPER / LOWER":"HWAYANG")+"    /    "+
                 day+"  "+finishedAt.Year.ToString("0000",displayCalendar)+"   "+time+"    /    "+finalClock;
             ledgerDate=Time.realtimeSinceStartupAsDouble;
+            foreach(var m in members)CloseLife(m);
             ranks=new int[members.Length];
             for(int i=0;i<=Rules.Players;i++)if(members[i].deployments>0&&(i!=0||stage!=Stage.Observing))
                 boardRanks.Add(members[i]);
             if(boardRanks.Count==0)boardRanks.Add(members[0]);
             boardRanks.Sort(CompareRanks);
+            // Sum the personal scores earned by each roster. Objective and
+            // ticket rules keep their own counters and decide the winner.
+            sideScores=new int[sides.Length];
+            foreach(var m in boardRanks)sideScores[m.team]+=m.points;
             mvp=boardRanks[0].points>0?boardRanks[0]:null;
             if(Rules.Individual){
                 // An individual match is ranked by the actual win condition, not
@@ -106,6 +111,7 @@ namespace ValleyCamcorder {
                 AwardTop("개근상",m=>m.deaths==0?m.alive:0,"생존 시간  (초)",60);
                 AwardTop("교통안전상",m=>m.deaths==0?m.bikeDistance:0,"자전거 주행 거리  (m)",50);
                 AwardTop("과학영재상",m=>m.goals,"임무 달성");
+                AwardTop("환경미화상",m=>m.reclaimed,"떨어진 목표물 회수·반납");
                 AwardTop("체육우수상",m=>m.footDistance,"이동 거리  (m)",60);
                 AwardTop("봉사상",m=>m.supply,"보급 지원");
                 AwardTop("우수 운전자상",m=>m.carDistance,"차량 주행 거리  (m)",100);
@@ -162,14 +168,16 @@ namespace ValleyCamcorder {
                 Col(413,96,occupied);Col(509,71,kills);Col(580,71,deaths);Col(651,80,vehicles);Col(731,105,status);
             }
             GUI.BeginGroup(new Rect(48,177,864,367));
-            Row(0,"NO",Rules.Individual?"UNIT":"TEAM","PTS",Rules.Tickets?"TICKETS":"ALIVE",Rules.Posts?"POSTS":Rules.mode==BattleKind.Territory?"LAND":"","K","D","WRECK","RESULT",ValleyOsd.Cyan);
+            bool scored=Rules.Tickets||Rules.mode is BattleKind.Territory or BattleKind.LastStanding;
+            Row(0,"NO",Rules.Individual?"UNIT":"TEAM",scored?"SCORE":"PTS",Rules.Tickets?"TICKETS":"ALIVE",Rules.Posts?"POSTS":Rules.mode==BattleKind.Territory?"LAND":scored?"":"SCORE","K","D","WRECK","RESULT",ValleyOsd.Cyan);
             boardScroll=GUI.BeginScrollView(new Rect(0,37,860,325),boardScroll,new Rect(0,0,838,Mathf.Max(325,sideRanks.Count*38)));
             for(int i=0;i<sideRanks.Count;i++){
                 var team=sideRanks[i];float y=38*i;
                 if(team.id==PlayerTeam)Block(new Rect(0,y,836,32),ValleyOsd.Menu);
-                Row(y,(i+1).ToString(),Rules.Individual?members[team.id].name:team.name,team.points.ToString(),
+                var total=sideScores[team.id].ToString();
+                Row(y,(i+1).ToString(),Rules.Individual?members[team.id].name:team.name,scored?total:team.points.ToString(),
                     Rules.Tickets?Mathf.CeilToInt(team.tickets).ToString():team.alive.ToString(),
-                    Rules.Posts?Mathf.RoundToInt(100f*team.posts/Mathf.Max(1,activePosts))+"%":Rules.mode==BattleKind.Territory?SideMetric(team):"",
+                    Rules.Posts?Mathf.RoundToInt(100f*team.posts/Mathf.Max(1,activePosts))+"%":Rules.mode==BattleKind.Territory?SideMetric(team):scored?"":total,
                     team.kills.ToString(),team.deaths.ToString(),team.destroyed.ToString(),cause==BattleCause.Withdrawn?"--":victor<0?"DRAW":team.id==victor?"WIN":"LOSS",ReportTint(team.id));
             }
             GUI.EndScrollView();GUI.EndGroup();
@@ -218,7 +226,9 @@ namespace ValleyCamcorder {
                 Line("REPAIR / RECOVERY",m.repairs+" / "+m.recoveries);Line("TRANSPORT",$"{m.transport:F0} M");
             }
             Line("SUPPLIES",m.supply.ToString());Line("OBJECTIVES",m.goals.ToString());
-            if(cargo.Count>0)Line("CARRIES",m.carries.ToString());
+            if(Rules.mode is BattleKind.CaptureTheFlag or BattleKind.TreasureHunt){
+                Line("CARRIES",m.carries.ToString());Line("DROPS RETURNED",m.reclaimed.ToString());
+            }
             Line("TRAVEL",$"{DistanceOf(m):F0} M");Line("ALIVE",TapeTime(m.alive));Line("SCORE",m.points.ToString());
         }
         void Certificate(){

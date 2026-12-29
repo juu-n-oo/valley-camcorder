@@ -8,10 +8,10 @@ namespace ValleyCamcorder
         internal readonly struct BankSeat
         {
             internal readonly Vector3 foot,inland;
-            internal readonly float height;
+            internal readonly float height,width;
             internal readonly int reach;
-            internal BankSeat(Vector3 p, Vector3 dir, float up, int route)
-            {foot=p;inland=dir;height=up;reach=route;}
+            internal BankSeat(Vector3 p, Vector3 dir, float up, int route,float radius)
+            {foot=p;inland=dir;height=up;reach=route;width=radius;}
         }
         internal readonly List<BankSeat> outcrops=new(168);
 
@@ -64,7 +64,7 @@ namespace ValleyCamcorder
                 var crown=p-Vector3.up*.095f;
                 Add(shape+7,crown,new Vector3(width,(height+.095f)/granite[shape].bounds.max.y,width*Range01(.63f,.95f)),turn,0);
                 int section=reach==0&&-p.z-(p.x-map.weir.x)*map.weir.skew<map.weir.toe?1:reach;
-                outcrops.Add(new BankSeat(p,inland,height,section));
+                outcrops.Add(new BankSeat(p,inland,height,section,width));
                 placed[section*2+side]++;
                 for(int i=0;i<3;i++){
                     var pos=p+tangent*(Range01(.7f,1.19f)*width*(i==1?-1:1))-inland*Range01(.21f,1.21f);

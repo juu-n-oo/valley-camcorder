@@ -248,38 +248,37 @@ namespace ValleyCamcorder
             }
             loadLift=Mathf.MoveTowards(loadLift,reload>0?1:0,dt*6);
             float lift=Mathf.SmoothStep(0,1,loadLift);
-            float snap=Mathf.Sin(Mathf.PI*Mathf.Clamp01((CycleTime-kick)/.29f));
             var rest=new Vector3(.069f,-.145f+.003f*Mathf.Sin(gait),.224f);
             var pos=Vector3.Lerp(rest,new Vector3(0,field==28?-.125f:M1887?-.098f:-.10f,.246f),aim);
             pos=Vector3.Lerp(pos,new Vector3(.031f,-.118f,.277f),lift);
-            root.localPosition=(pos+new Vector3(0,.012f,-.037f)*snap+Vector3.down*(.29f*(1-draw)))/rigScale;
-            root.localRotation=Quaternion.Euler(-4*(1-aim)-14*snap-33*lift-25*(1-draw),
-                -3*(1-aim)-13*lift,2*snap+95*lift);
+            root.localPosition=(pos+Vector3.down*(.29f*(1-draw)))/rigScale;
+            root.localRotation=Quaternion.Euler(-4*(1-aim)-33*lift-25*(1-draw),
+                -3*(1-aim)-13*lift,95*lift);
             if(field==28){
                 float seat=Window(reload,.46f,.66f,.76f,.97f);
                 pos=Vector3.Lerp(Vector3.Lerp(rest,new Vector3(0,-.125f,.246f),aim),
                     new Vector3(.089f,-.117f,.322f),lift);
-                root.localPosition=(pos+new Vector3(0,.012f,-.037f)*snap
+                root.localPosition=(pos
                     +new Vector3(.004f,.005f,.006f)*seat+Vector3.down*(.29f*(1-draw)))/rigScale;
-                root.localRotation=Quaternion.Euler(-4*(1-aim)-13*snap-30*lift-25*(1-draw)+3*seat,
-                    -3*(1-aim)-17*lift,-62*lift+2*snap-4*seat);
+                root.localRotation=Quaternion.Euler(-4*(1-aim)-30*lift-25*(1-draw)+3*seat,
+                    -3*(1-aim)-17*lift,-62*lift-4*seat);
             }
             if(M1887){
                 float cycle=Ease(CycleTime-kick,.06f,.22f)*(1-Ease(CycleTime-kick,.31f,.53f));
                 pos=Vector3.Lerp(Vector3.Lerp(new Vector3(.08f,rest.y,.284f),new Vector3(0,-.098f,.257f),aim),
                     new Vector3(-.038f,-.142f,.324f),lift);
-                root.localPosition=(pos+new Vector3(-.044f,.091f,.061f)*cycle+Vector3.back*(.024f*snap)+Vector3.down*(.28f*(1-draw)))/rigScale;
-                root.localRotation=Quaternion.Euler(-4*(1-aim)-12*snap-26*lift-9*cycle-18*(1-draw),
-                    -4*(1-aim)-16*lift,-27*lift+5*snap+32*cycle);
+                root.localPosition=(pos+new Vector3(-.044f,.091f,.061f)*cycle+Vector3.down*(.28f*(1-draw)))/rigScale;
+                root.localRotation=Quaternion.Euler(-4*(1-aim)-26*lift-9*cycle-18*(1-draw),
+                    -4*(1-aim)-16*lift,-27*lift+32*cycle);
             }
             if(M1897){
                 float stroke=PumpStroke(CycleTime-kick);
                 var hip=new Vector3(.089f,rest.y,.209f);
                 pos=Vector3.Lerp(Vector3.Lerp(hip,new Vector3(0,-.09f,.233f),aim),
                     new Vector3(.114f,-.148f,.34f),lift);
-                root.localPosition=(pos+new Vector3(-.029f,-.018f,.025f)*stroke+new Vector3(0,.015f,-.044f)*snap+Vector3.down*(.29f*(1-draw)))/rigScale;
-                root.localRotation=Quaternion.Euler(-5*(1-aim)-12*snap-6*stroke-39*lift-21*(1-draw),
-                    -5*(1-aim)-9*lift,-57*lift+4*snap+9*stroke);
+                root.localPosition=(pos+new Vector3(-.029f,-.018f,.025f)*stroke+Vector3.down*(.29f*(1-draw)))/rigScale;
+                root.localRotation=Quaternion.Euler(-5*(1-aim)-6*stroke-39*lift-21*(1-draw),
+                    -5*(1-aim)-9*lift,-57*lift+9*stroke);
             }
             // Keep the sight axis fixed while bringing the fore-end inside arm reach.
             if(!owner.Bicycle&&draw>.95f&&owner.hands!=null){

@@ -13,6 +13,7 @@ namespace ValleyCamcorder
   [Serializable] internal sealed class Entry
   {
    public int id,style;
+   public int[] parts;
    public float[] at,size;
    public float tilt,yaw,limit;
    public string bank,kind,group;
@@ -30,12 +31,13 @@ namespace ValleyCamcorder
    public float yaw;
    public string label,confidence;
   }
-  [Serializable] internal sealed class Road { public float[] a,b; public float width; }
+  [Serializable] internal sealed class Road { public float[] a,b; public float width; public bool slope; }
   [Serializable] internal sealed class Plan
   {
    public int version;
    public float[] offset,bounds,steps;
    public Entry[] geometry,volumes;
+   public ValleyTower.Address[] towers;
    public Post[] sites;
    public Stop[] shots;
    public Road[] roads;
@@ -45,6 +47,7 @@ namespace ValleyCamcorder
   readonly Dictionary<string,Post> posts=new();
   internal Plan Sheet {get;private set;}
   internal ValleyPlanting garden;
+  internal ValleyHallBatches halls;
   internal ValleyParking parking;
   internal static ValleyQuarter Site {get;private set;}
   internal static bool Live=>Site&&Site.isActiveAndEnabled;
@@ -59,8 +62,8 @@ namespace ValleyCamcorder
   {
    if(finishes.TryGetValue(style,out var old))return old;
    bool road=style is 91 or 92 or 96 or 97;
-   Shader facade=style==95?Resources.Load<Shader>("Block/Veranda"):road?Resources.Load<Shader>("Block/Yard"):null;
-   if((style==95||road)&&!facade)Debug.LogError("Quarter material missing "+style);
+   Shader facade=style==106?Resources.Load<Shader>("Block/Pane"):style==105?Resources.Load<Shader>("Block/Deck"):style==104?Resources.Load<Shader>("Block/District"):style==95?Resources.Load<Shader>("Block/Veranda"):road?Resources.Load<Shader>("Block/Yard"):null;
+   if((style==95||style==104||style==105||style==106||road)&&!facade)Debug.LogError("Quarter material missing "+style);
    var skin=new Material(facade?facade:Shader.Find("Valley/Weathered Surface")){
     name="Quarter "+style,enableInstancing=true};
    if(!facade){
@@ -77,10 +80,14 @@ namespace ValleyCamcorder
     skin.SetTexture("_BaseMap",Sheet("Albedo"));
     skin.SetTexture("_Micro",Sheet("Relief"));
     skin.SetTexture("_Channels",Sheet("Wear"));
+    var lanes=Resources.Load<Texture2D>("Block/Lanes");
+    if(!lanes)Debug.LogError("Quarter lane field missing");
+    skin.SetTexture("_Lanes",lanes);
     skin.SetFloat("_InvTile",1/scale);
     skin.SetFloat("_Bed",style);
    }
    skin.SetFloat("_Cull",2);
+   if(style==105)BindDeck(skin);
    return finishes[style]=skin;
   }
   // Local XYZ tread tops, bottom-to-top groups of 18. FieldRoute uses
@@ -119,6 +126,7 @@ namespace ValleyCamcorder
    if(!string.IsNullOrEmpty(e.bank)){
     var surface=tr.gameObject.AddComponent<ValleySurface>();
     surface.bank=e.bank;surface.architecture=true;
+    if(e.kind is "StairRun" or "StairRest" or "GalleryEntry")surface.stair=true;
    }
    return tr;
   }
@@ -129,21 +137,43 @@ namespace ValleyCamcorder
    Sheet=JsonUtility.FromJson<Plan>(manifest.text);
    if(Sheet==null||Sheet.version!=1||Sheet.geometry==null||Sheet.sites==null||Sheet.volumes==null)return false;
    transform.position=Point(Sheet.offset);
+   if(!ValleyTower.Mount(this)){Debug.LogError("QUARTER invalid public routes");return false;}
+   FieldStartup.Stamp("lighting");
+   if(!ReadDeckLighting()){Debug.LogError("QUARTER missing basement bake");return false;}
+   FieldStartup.Stamp("models");
    var library=new Dictionary<string,Mesh>();
    foreach(var mesh in Resources.LoadAll<Mesh>("Block/Quarter"))library[mesh.name]=mesh;
+   FieldStartup.Stamp("place");
    foreach(var data in Sheet.geometry)if(!library.ContainsKey("ValleyMesh-"+data.id+"-0")){
     Debug.LogError("QUARTER missing part "+data.id+" of "+library.Count);return false;
    }
    foreach(var post in Sheet.sites)posts.Add(post.key,post);
+   halls=gameObject.AddComponent<ValleyHallBatches>();
+   bool grouped=halls.Collect(Sheet,library);
    int faces=0,sections=0;
    foreach(var e in Sheet.geometry)
    {
     var mesh=library["ValleyMesh-"+e.id+"-0"];
-    var tr=Place(transform,e,(e.kind!=""?e.kind:"Section")+" "+sections++);
+    bool batch=grouped&&ValleyHallBatches.Accept(e);
+    faces+=(int)mesh.GetIndexCount(0)/3;
+    sections++;
+    if(batch&&string.IsNullOrEmpty(e.bank))continue;
+    var tr=Place(transform,e,(e.kind!=""?e.kind:"Section")+" "+(sections-1));
     tr.localScale=Point(e.size);
+    // A shared display mesh still needs solid bars at each real-world position.
+    if(!string.IsNullOrEmpty(e.bank))tr.gameObject.AddComponent<MeshCollider>().sharedMesh=mesh;
+    if(batch)continue;
     tr.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
     var render=tr.gameObject.AddComponent<MeshRenderer>();
     render.sharedMaterial=Finish(e.style);
+    RegisterFitting(e,tr,render,library);
+    if(e.style==104){
+     // Sectors outside the last cascade need not be submitted to three
+     // shadow maps. Their material still receives projected shadows.
+     var b=mesh.bounds;
+     if(b.max.x<-305||b.min.x>215||b.max.z<-112||b.min.z>408)
+      render.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
     if(e.limit>0){
      // Fine detailing sits on top of a closed shell. Unity culls it per
      // camera (including the high view); collision and silhouettes persist.
@@ -153,27 +183,50 @@ namespace ValleyCamcorder
      level.localReferencePoint=bounds.center;
      level.size=Mathf.Max(1,bounds.size.magnitude);
     }
-    if(!string.IsNullOrEmpty(e.bank))tr.gameObject.AddComponent<MeshCollider>().sharedMesh=mesh;
-    faces+=(int)mesh.GetIndexCount(0)/3;
+
    }
+   // A mesh can be referenced both by a drawn part and by an interaction
+   // on another floor. Build the exclusion set over the entire address list.
+   var keep=new HashSet<Mesh>();
+   foreach(var e in Sheet.geometry){
+    if(!string.IsNullOrEmpty(e.bank)||!string.IsNullOrEmpty(e.group)||e.parts?.Length>0)
+     keep.Add(library["ValleyMesh-"+e.id+"-0"]);
+    if(e.parts!=null)foreach(var id in e.parts)keep.Add(library["ValleyMesh-"+id+"-0"]);
+   }
+   FieldStartup.FinishScenery("estate",library.Values,keep);
    var volumes=new GameObject("Architectural limits").transform;
    volumes.SetParent(transform,false);
    int j=0;
    foreach(var e in Sheet.volumes)
    {
     var tr=Place(volumes,e,(e.kind!=""?e.kind:"Limit")+" "+j++);
-    tr.gameObject.AddComponent<BoxCollider>().size=Point(e.size);
+    var bound=tr.gameObject.AddComponent<BoxCollider>();
+    bound.size=Point(e.size);
+    FittingLimit(e,bound);
    }
+   FieldStartup.Stamp("lift");
+   foreach(var a in Sheet.towers)if(a.threshold?.Length==3){
+    var landing=a.Node(a.threshold,1)-transform.position;
+    if(!ValleyLift.Build(transform,landing,a.turn,a.top,a.number))return false;
+   }
+   FieldStartup.Stamp("garage");
    parking=gameObject.AddComponent<ValleyParking>();
    if(!parking.Install()){Debug.LogError("QUARTER invalid parking");return false;}
+   BindDeck(parking.enamel);BindDeck(parking.tint);
+   FieldStartup.Stamp("trees");
    garden=gameObject.AddComponent<ValleyPlanting>();
    if(!garden.Install()){Debug.LogError("QUARTER invalid garden");return false;}
+   FieldStartup.Stamp("districtReady");
+   foreach(var item in fittings)if(item.solids.Count==0){
+    Debug.LogError("Unlinked yard fitting "+item.name);return false;
+   }
+   Debug.Log($"FACILITIES {fittings.Count} incl glass, groups={byGroup.Count}");
    Debug.Log($"QUARTER {library.Count} shapes, {sections} sections, {faces} placed triangles, {j} limits, {Sheet.roads.Length} lanes");
    return true;
   }
   void OnEnable(){Site=this;}
   void OnDisable(){if(Site==this)Site=null;}
-  void OnDestroy(){foreach(var material in finishes.Values)if(material)Destroy(material);}
+  void OnDestroy(){ValleyTower.Unmount(this);if(garageField)Destroy(garageField);foreach(var material in finishes.Values)if(material)Destroy(material);}
  }
 
  public sealed partial class ValleyPlayer
@@ -202,12 +255,15 @@ namespace ValleyCamcorder
      var o=new GameObject(ValleyBlock.English);
      o.SetActive(false);
      quarter=o.AddComponent<ValleyQuarter>();
+     FieldStartup.Stamp("district");
      if(!quarter.Assemble()){Destroy(o);quarter=null;return false;}
+     o.AddComponent<ValleyCourtSound>().Bind(this,quarter);
      valleyMarks=map.landmarks;valleyLimits=map.fieldBounds;
      riverTrees=world.transform.Find("Forest and riverbanks");
      restoredTrees=riverTrees&&riverTrees.gameObject.activeSelf;
      oldRoute=field;
     }
+    quarter.RestoreCourt();
     var r=quarter.Sheet.bounds;
     var center=quarter.transform.position;
     // Register anchors only on the map they belong to. Keep the other

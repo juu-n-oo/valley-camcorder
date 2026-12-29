@@ -5,7 +5,7 @@ namespace ValleyCamcorder
 {
     internal enum FieldRole { Najin, Bear, Rabbit }
 
-    internal static class FieldUniform
+    internal static partial class FieldUniform
     {
         static readonly int[][] kits={new int[11],new int[11],new int[11]};
         internal static bool Chosen;
@@ -159,6 +159,7 @@ namespace ValleyCamcorder
                 if(d<115*115&&Physics.Linecast(at+Vector3.up*.915f,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                     &&!hit.collider.GetComponentInParent<ValleyCharacterDemo>()&&!hit.collider.GetComponentInParent<ValleyPlayer>()
                     &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider))d=guide.StrategicView.Managed?float.PositiveInfinity:d+115*115;
+                if(d<115*115&&CanopyBlocked(at+Vector3.up*.915f,point))return float.PositiveInfinity;
                 return d;
             }
             float armorWeight=!armor?1:armor.Scout?.65f:armor.MainIndex==0?.22f:armor.MainIndex==1?2.4f:5;
@@ -279,14 +280,14 @@ namespace ValleyCamcorder
             int bears=0,rabbits=0;
             foreach(var unit in player.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0)continue;
-                if(Managed&&(unit.MatchSlot<0||unit.MatchSlot>=Rules.Players||!Alive(unit.MatchSlot+1)))continue;
+                if(!MapUnit(unit))continue;
                 if(unit.Rabbit)rabbits++;else bears++;
                 if(unit.armor&&unit.armor.Scout&&unit.armor.places[0].actor!=unit)continue;
                 var screen=strategic.WorldToScreenPoint(unit.Position);
                 if(screen.z<=0)continue;
                 float size=(unit.armor?11:unit.patrolBike?8:6)*scale;
                 var r=new Rect(screen.x-size*.5f,Screen.height-screen.y-size*.5f,size,size);
-                Panel(r,Managed?TeamTint(TeamOf(unit)):unit.Opposition?new Color(1,.24f,.18f):Color.cyan,Color.black);
+                Panel(r,Managed?TacticalTint(TeamOf(unit)):unit.Opposition?new Color(1,.24f,.18f):Color.cyan,Color.black);
             }
             if(Managed){
                 float width=Mathf.Min(180*scale,Screen.width*.23f);
@@ -495,7 +496,7 @@ namespace ValleyCamcorder
                 bool pickup=priority<0;
                 float w=(pickup?158:car||unit.patrolBike?86:54)*scale;
                 var r=new Rect(at.x-w/2,Screen.height-at.y-22*scale,w,21*scale);
-                if(priority>range*range||(priority>144&&quiet.Overlaps(r))){
+                if(priority>range*range||(priority>144&&quiet.Overlaps(r))||!pickup&&QuietAlly(unit.Position,priority)){
                     // Only overwrite slots already consumed. Preserve nearest-first order.
                     friendlyPins[compactPins++]=(unit,at,priority);
                     continue;

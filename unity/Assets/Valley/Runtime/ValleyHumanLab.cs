@@ -16,6 +16,7 @@ namespace ValleyCamcorder
         // without reading movement keys or generating a footstep sound.
         internal float LabClock(float pace,float seconds){
             stepSpan=0;
+            groundGrade=default;
             ReadContact(pace/60,1/60f,false,pace>0);
             float distance=pace*seconds;
             FootClock=Mathf.Repeat(distance/GaitStepDistance,2);
@@ -30,7 +31,7 @@ namespace ValleyCamcorder
         internal double LabIK {get;private set;}
         internal float LabGait=>gait/25;
         internal bool LabLoaded(int side){
-            StepArc(Mathf.Repeat(LabGait+.5f*side,1),stepSpan,runBlend,ActorScale,out _,out bool support);
+            StepArc(Mathf.Repeat(LabGait+.5f*side,1),stepSpan,runBlend,ActorScale,out _,out bool support,groundGrade);
             return support;
         }
         internal void LabArm(){
@@ -66,7 +67,8 @@ namespace ValleyCamcorder
             float speed=run?3.25f:mode==1?1.28f:0;
             runBlend=run?1:0;
             locomotionWeight=mode==0?0:1;
-            stepSpan=enhance?Mathf.Max((run?1.32f:.69f)*(1+fit.span),speed/2.38f):25/(run?13.4f:18.8f);
+            groundGrade=default;
+            stepSpan=enhance?StepSpanTarget(speed):25/(run?13.4f:18.8f);
             float distance=speed*frame/60;
             float prior=gait;
             gait=25*Mathf.Repeat(distance/stepSpan,1);
@@ -136,6 +138,14 @@ namespace ValleyCamcorder
             if(!smoke)yield break;
             Time.captureDeltaTime=1/60f;
             yield return new WaitForEndOfFrame();
+            var flags=System.Environment.GetCommandLineArgs();
+            bool grades=System.Array.IndexOf(flags,"--grade-motion")>=0;
+            if(grades&&System.Array.IndexOf(flags,"--grade-only")>=0){
+                bool checkedRoute=false;
+                yield return ReviewGrades(folder,lab,(_,ok)=>checkedRoute=ok);
+                Application.Quit(checkedRoute?0:1);
+                yield break;
+            }
             var rows=new StringBuilder("model,clip,improved,tick,phase,side,loaded,ankleX,ankleY,ankleZ,drift,poseMs,ikMs\n");
             bool pass=true;
             int photos=0;
@@ -151,6 +161,8 @@ namespace ValleyCamcorder
                             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cloth-cut")>=0)lab.CaptureClothCut(folder,k);
                         }
                     }
+                    if(System.Array.IndexOf(flags,"--face-fixation")>=0)
+                        yield return ReviewFixation(folder,lab,(count,ok)=>{photos+=count;pass&=ok;});
                     if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--human-hero")>=0)
                     for(int pace=1;pace<=2;pace++){
                         lab.Select(2,pace);
@@ -244,6 +256,7 @@ namespace ValleyCamcorder
             File.WriteAllText(Path.Combine(folder,"Human.csv"),rows.ToString());
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--human-fidelity")>=0)
                 yield return ReviewHumanFidelity(folder,lab,(count,ok)=>{photos+=count;pass&=ok;});
+            if(grades)yield return ReviewGrades(folder,lab,(count,ok)=>{photos+=count;pass&=ok;});
             Debug.Log($"HUMAN LAB photos={photos} pass={pass}");
             Application.Quit(pass?0:1);
         }
@@ -276,7 +289,8 @@ namespace ValleyCamcorder
         Quaternion lightBasis;
         Light sun;
         Vector3 origin,heroOrigin;
-        float lastHeroFrame=-1;
+        float lastHeroFrame=-1,clothStep,gradeSeconds;
+        bool clothReset;
         internal float InspectionSpeed;
         // The inspector repeats one stride across the same piece of terrain.
         // Match the root to the terrain just as the live controller does.
@@ -356,7 +370,8 @@ namespace ValleyCamcorder
             physics=ProfilerRecorder.StartNew(ProfilerCategory.Physics,"Physics.Simulate",2);
             Select(0,0);
         }
-        internal void Select(int who,int motion){
+        internal void Select(int who,int motion)=>Select(who,motion,false);
+        void Select(int who,int motion,bool carry){
             channels.Restore();
             foreach(var probe in shoes){probe.ankle=null;probe.count=0;}
             bool rebuild=!Actor||model!=who||(clip>=10)!=(motion>=10)||Actor.Fallen||Actor.Rising;
@@ -377,6 +392,7 @@ namespace ValleyCamcorder
                     var rules=SchoolRules.Current;
                     var style=rules.Draw(52746+who*131,rules.storiesThrough);
                     style.rabbit=who!=0;
+                    if(carry){style.torso=1;style.hood=who!=0;style.helmet=who==0?1:0;style.Reset();}
                     Actor.BeginPatrol(origin,style.rabbit,player.transform,1,style);
                     Actor.enabled=false;Actor.recordTwist=true;
                     if(clip>=10)Actor.LabArm();
@@ -393,6 +409,8 @@ namespace ValleyCamcorder
         internal void Seek(float t){frame=Mathf.Clamp(t,starts[clip],ends[clip]-.01f);}
         void Update(){
             if(!player)return;
+            clothStep=0;clothReset=false;
+            if(gradePilot){clothStep=GradeDt;gradeSeconds+=GradeDt;WalkGrade();return;}
             if(!smoke){
                 Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
                 if(Input.GetKeyDown(KeyCode.Space))Command(KeyCode.Space);
@@ -408,6 +426,7 @@ namespace ValleyCamcorder
             TickClock(Time.deltaTime);
             if(model==2&&smoke&&clip==0)frame+=1;
             if(Actor&&(Actor.Fallen||Actor.Rising)){
+                clothStep=Time.deltaTime;
                 Actor.ReviewRiseStep();
                 if(!Actor.Fallen&&!Actor.Rising)prior=-1;
                 return;
@@ -415,6 +434,8 @@ namespace ValleyCamcorder
             if(Actor&&frame!=prior){
                 double start=Time.realtimeSinceStartupAsDouble;
                 float dt=prior<0||Mathf.Abs(frame-prior)>4?0:Mathf.Abs(frame-prior)/(clip<3?60:30);
+                clothReset=prior<0||frame<prior||frame-prior>4;
+                clothStep=clothReset?0:dt;
                 Actor.LabPose(clip,frame,dt,origin,facing,enhanced);
                 PoseMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
             }
@@ -430,10 +451,15 @@ namespace ValleyCamcorder
         void LateUpdate(){
             if(!player||bones==null)return;
             bool hero=model==2;
-            if(hero&&frame!=lastHeroFrame){
+            if(hero&&gradePilot){
+                double start=Time.realtimeSinceStartupAsDouble;
+                rig.GradeFrame(GradeDt);
+                PoseMs+=(Time.realtimeSinceStartupAsDouble-start)*1000;
+            }else if(hero&&frame!=lastHeroFrame){
                 bool reset=lastHeroFrame<0||frame<lastHeroFrame||frame-lastHeroFrame>4;
                 float dt=reset?1/60f:(frame-lastHeroFrame)/60;
                 double start=Time.realtimeSinceStartupAsDouble;
+                clothStep=dt;clothReset=reset;
                 rig.LabFrame(heroOrigin,InspectionSpeed>0?InspectionSpeed:clip==2?5.05f:clip==1?2.4f:0,frame/60,dt,reset);
                 lastHeroFrame=frame;
                 PoseMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
@@ -446,6 +472,7 @@ namespace ValleyCamcorder
                 focus switch{1=>5,2=>8,3=>14,4=>11,5=>17,6=>6,7=>12,_=>1};
             var centre=focus==0?root.position+Vector3.up*.52f:bones[index].position;
             if(Actor&&Actor.Fallen&&focus==0)centre=Actor.Position;
+            if(gradePilot&&gradeCarry)centre=bones[hero?1:3].TransformPoint(new Vector3(0,-.10f,-.055f));
             if(focus==1)centre+=root.up*.07f;
             if(focus>=6)centre=Vector3.Lerp(centre,bones[index+1].position,.31f);
             var left=hero?player.hands.CurrentLeft?.frame:null;
@@ -459,6 +486,12 @@ namespace ValleyCamcorder
             var lp=left?left.position:default;var lr=left?left.rotation:default;
             var rp=right?right.position:default;var rr=right?right.rotation:default;
             view.transform.SetPositionAndRotation(centre+offset*distance,Quaternion.LookRotation(-offset,Vector3.up));
+            // A paused or fractional frame must also hold the cloth, wind
+            // phase and hanging gear. Scrubbing backwards resets their inertia.
+            float clock=gradePilot?gradeSeconds:frame/(clip<3?60:30);
+            if(Actor&&(Actor.Fallen||Actor.Rising))clock=Time.time;
+            ValleyClothEdge.ObservePose(view.transform.position,cloth?clothStep:0,clock,
+                clothReset||!cloth,air?rig.LabWind:null);
             if(left)left.SetPositionAndRotation(lp,lr);
             if(right)right.SetPositionAndRotation(rp,rr);
         }
@@ -607,18 +640,17 @@ namespace ValleyCamcorder
             int pass=GUILayout.SelectionGrid(ActiveChannel,ValleyHumanChannels.Names,3);
             if(pass!=ActiveChannel)Channel(pass);
             GUILayout.Label(channels.Hint);
-            if(model==2){
-                hair=GUILayout.Toggle(hair,"Hair dynamics");
-                cloth=GUILayout.Toggle(cloth,"Cloth dynamics");
-                air=GUILayout.Toggle(air,"Override wind");
-                if(air){
-                    heading=GUILayout.HorizontalSlider(heading,-180,180);
-                    strength=GUILayout.HorizontalSlider(strength,0,10);
-                    GUILayout.Label($"Yaw {heading:F0}    Speed {strength:F1} m/s");
-                }
-                rig.LabWind=air?Quaternion.Euler(0,heading,0)*Vector3.forward*strength:null;
-                rig.LabHair=hair;rig.LabCloth=cloth;
-            }else if(!Actor.Fallen&&!Actor.Rising&&clip<3&&GUILayout.Button("Gravity   /   fall and recover")){
+            if(model==2)hair=GUILayout.Toggle(hair,"Hair dynamics");
+            cloth=GUILayout.Toggle(cloth,"Cloth dynamics");
+            air=GUILayout.Toggle(air,"Override wind");
+            if(air){
+                heading=GUILayout.HorizontalSlider(heading,-180,180);
+                strength=GUILayout.HorizontalSlider(strength,0,10);
+                GUILayout.Label($"Yaw {heading:F0}    Speed {strength:F1} m/s");
+            }
+            rig.LabWind=air?Quaternion.Euler(0,heading,0)*Vector3.forward*strength:null;
+            rig.LabHair=hair;rig.LabCloth=cloth;
+            if(Actor&&!Actor.Fallen&&!Actor.Rising&&clip<3&&GUILayout.Button("Gravity   /   fall and recover")){
                 channels.Restore();
                 Actor.BikeCrash(Actor.Figure.right*.33f+Vector3.up*.31f,0);
             }

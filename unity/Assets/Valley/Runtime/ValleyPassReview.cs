@@ -7,8 +7,17 @@ namespace ValleyCamcorder {
         internal int PassContacts=>melee?.Hits??0;
         internal bool PassSaw=>passSawTarget;
         internal int PassGear=>passWeapon;
+        internal bool MeasureWand(out float leftGrip,out float rightBar){
+            leftGrip=rightBar=0;
+            if(!patrolBike||passWeapon!=1||passTime<.17f||passTime>.57f||
+                saddleKit==null||!saddleKit.HoldingWand)return false;
+            var bar=ValleyBicycle.Fit168?patrolBike.RiderGrip(-1):patrolBike.Steered(new Vector3(-.245f,.97f,.304f));
+            leftGrip=Vector3.Distance(joints[8].TransformPoint(palmOffset),saddleKit.Grip(true).Point);
+            rightBar=Vector3.Distance(joints[14].TransformPoint(palmOffset),bar);
+            return true;
+        }
         internal void StageCourseRole(int kind,ValleyBicycle bike,Vector3 start,Vector3 goal){
-            cyclePreference=kind;passCounter=new int[4];
+            cyclePreference=kind;passCounter=new int[4];wandCheck="waiting";
             ClearContact();
             Order(goal,BattleDuty.Intercept,.9f);
             StartCycling(bike,start);
@@ -20,7 +29,7 @@ namespace ValleyCamcorder {
     }
     public sealed partial class ValleyStrategicView {
         internal bool PassReviewOK{get;private set;}
-        ValleyCharacterDemo inspectingRider;
+        ValleyCharacterDemo inspectingActor;
         bool OpenPass(Vector3 origin,Vector3 direction,float gap,out Vector3 target,out Vector3 finish){
             target=finish=default;
             var right=Vector3.Cross(Vector3.up,direction);
@@ -35,7 +44,9 @@ namespace ValleyCamcorder {
                 p=centre;
             }
             finish=p;
-            return Survey(origin+direction*gap-right*.22f,out target)&&
+            // Stage the melee target just off the wheel track. The rider
+            // must still find the target, steer and make real weapon contact.
+            return Survey(origin+direction*gap-right*(gap<10?.66f:.22f),out target)&&
                 !ClosedToControl(origin+Vector3.up*.94f,target+Vector3.up*.76f)&&
                 !Physics.CheckCapsule(target+Vector3.up*.32f,target+Vector3.up*1.13f,.235f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         }
@@ -52,6 +63,19 @@ namespace ValleyCamcorder {
                     Vector3.up*(i<2?1.35f:2.65f);
                 if(LensInside(from)||!ClearReviewSight(from,point+Vector3.up*.75f,pilot,cycle)||!ClearReviewSight(from,target+Vector3.up*.65f,rival))continue;
                 var q=Quaternion.LookRotation(middle-from);
+                deskPitch=q.eulerAngles.x;deskYaw=q.eulerAngles.y;
+                strategic.transform.SetPositionAndRotation(from,q);return true;
+            }
+            return false;
+        }
+        bool PassClose(ValleyCharacterDemo rider,ValleyBicycle cycle){
+            var along=Vector3.ProjectOnPlane(cycle.Forward,Vector3.up).normalized;
+            var right=Vector3.Cross(Vector3.up,along);
+            var point=cycle.transform.position+Vector3.up*.92f+along*.18f;
+            for(int i=0;i<4;i++){
+                var from=point-right*(i<2?1.75f:1.35f)+along*(i%2==0?1.21f:-1.09f)+Vector3.up*(i<2?.36f:.61f);
+                if(LensInside(from)||!ClearReviewSight(from,point,rider.Figure,cycle.transform))continue;
+                var q=Quaternion.LookRotation(point-from);
                 deskPitch=q.eulerAngles.x;deskYaw=q.eulerAngles.y;
                 strategic.transform.SetPositionAndRotation(from,q);return true;
             }
@@ -107,7 +131,7 @@ namespace ValleyCamcorder {
                         bike.gameObject.SetActive(true);bike.KeepFinish();
                         rival.Figure.SetPositionAndRotation(target,Quaternion.LookRotation(-axis));
                         rider.StageCourseRole(role,bike,origin-Vector3.Cross(Vector3.up,axis)*.38f,goal);
-                        inspectingRider=rider;
+                        inspectingActor=rider;
                         var r=Member(rider);r.lastPosition=rider.Position;
                         Member(rival).lastPosition=rival.Position;
                         Physics.SyncTransforms();
@@ -115,12 +139,15 @@ namespace ValleyCamcorder {
                         bool seen=false,ready=false,wind=false,fired=false,hit=false,kept=false;
                         int hits=bike.HardContacts;
                         int lowHp=health;
-                        float released=-1;
+                        float released=-1,leftError=0,rightError=0,minimumUp=1,largestSteer=0;
+                        int grips=0;bool gotGrip=false;
                         var previous=bike.transform.position;
                         while(MatchLive&&roundTime<until&&bike&&rider&&rider.patrolBike==bike&&!rider.Fallen&&bike.CanRide){
                             yield return null;
                             if(!bike||!rider||!rival||rider.patrolBike!=bike||rider.Fallen||!bike.CanRide)break;
                             var p=bike.transform.position;
+                            minimumUp=Mathf.Min(minimumUp,bike.transform.up.y);
+                            largestSteer=Mathf.Max(largestSteer,Mathf.Abs(bike.Steer));
                             // Interpolate the entire swept segment, including the interval
                             // following a captured frame. Looking at endpoints alone can
                             // report a clear miss while the bike crosses the target centre.
@@ -132,18 +159,23 @@ namespace ValleyCamcorder {
                             top=Mathf.Max(top,bike.Speed);travel=Mathf.Max(travel,forward);
                             if(gap<minGap){minGap=gap;near=Vector3.Dot(target-closest,Vector3.Cross(Vector3.up,axis));}
                             seen|=rider.PassSaw;ready|=bike.Ready;
+                            if(role==1&&rider.MeasureWand(out var palm,out var bar)){
+                                grips++;leftError=Mathf.Max(leftError,palm);rightError=Mathf.Max(rightError,bar);
+                            }
                             bool attempt=rider.passCounter[role]>0;
                             if(attempt&&released<0)released=roundTime;
                             lowHp=Mathf.Min(lowHp,rival.Health);
                             bool dealt=health>lowHp&&(role<2||rider.PassContacts>contact);
-                            if(PassCamera(p,target,axis,-1,rider.Figure,rival.Figure,bike.transform)){
+                            if(role==1&&grips>0&&!gotGrip&&!attempt&&save!=null&&PassClose(rider,bike)){
+                                gotGrip=true;yield return image;save("03-Pass-1-Grip");
+                            }else if(PassCamera(p,target,axis,-1,rider.Figure,rival.Figure,bike.transform)){
                                 string frame=null;
                                 if(!wind&&bike.Ready&&(role==0?rider.PassSaw:rider.PassGear==role)){wind=true;frame="Wind";}
                                 if(!fired&&attempt){fired=true;frame="Release";}
                                 if(!hit&&dealt){hit=true;frame="Contact";}
                                 if(frame!=null&&save!=null){yield return image;save($"03-Pass-{role}-{frame}");}
                             }
-                            if(forward>length+1.45f&&roundTime>=released+.55f||released>=0&&roundTime>released+3.6f){
+                            if(forward>length+1.45f&&roundTime>=released+.55f||released>=0&&roundTime>released+(role==1?4.05f:3.6f)){
                                 kept=bike.Pilot==rider&&bike.Ready&&!bike.Dismounting;break;
                             }
                         }
@@ -151,13 +183,17 @@ namespace ValleyCamcorder {
                         int damage=health-lowHp;
                         int contacts=rider.PassContacts-contact;
                         bool clear=bike.HardContacts==hits&&minGap>.25f&&near<-.25f;
-                        bool pass=seen&&ready&&kept&&travel>1&&c[role]>0&&(save==null||fired||hit)&&
+                        bool gripOK=role!=1||grips>0&&leftError<.015f&&rightError<.055f;
+                        bool pass=seen&&ready&&kept&&gripOK&&travel>1&&c[role]>0&&(save==null||fired||hit)&&
                             (role<2||clear&&contacts>0&&damage>0&&travel>length+.5f);
                         success&=pass;
-                        Debug.Log($"MATCH PASS role={role} spot={origin} target={target} ready={ready} seen={seen} attempts={c[0]}/{c[1]}/{c[2]}/{c[3]} travel={travel:F2} gate={length:F2} near={minGap:F2} lateral={near:F2} peak={top:F2} hitCount={contacts} damage={damage} hard={bike.HardContacts-hits} clear={clear} mounted={kept} frames={wind}/{fired}/{hit} pass={pass}");
+                        float bodyUp=(bike.Body.rotation*Vector3.up).y;
+                        Debug.Log($"MATCH PASS BANK role={role} visualMin={minimumUp:F3} bodyUp={bodyUp:F3} recovery={rider.tow==bike} nose={largestSteer:F1} coastTicks={rider.PassBrakes} steerTicks={rider.PassTurns}");
+                        if(!pass)Debug.Log($"MATCH PASS TRACE role={role} hp={rider.Health} fallen={rider.Fallen} paired={rider.patrolBike==bike&&bike.Pilot==rider} exit={bike.Dismounting} rideable={bike.CanRide} service={bike.NeedsService} upMin={minimumUp:F2} up={bike.transform.up.y:F2} steering={largestSteer:F1} wand={rider.wandCheck} remaining={until-roundTime:F1} sinceRelease={(released<0?-1:roundTime-released):F1}");
+                        Debug.Log($"MATCH PASS role={role} spot={origin} target={target} ready={ready} seen={seen} attempts={c[0]}/{c[1]}/{c[2]}/{c[3]} travel={travel:F2} gate={length:F2} near={minGap:F2} lateral={near:F2} peak={top:F2} hitCount={contacts} damage={damage} hard={bike.HardContacts-hits} clear={clear} mounted={kept} wandSamples={grips} leftGripM={leftError:F4} rightBarM={rightError:F4} frames={wind}/{fired}/{hit} pass={pass}");
                         if(save!=null){yield return image;save($"03-Pass-{role}-Exit");}
                     }finally{
-                        inspectingRider=null;
+                        inspectingActor=null;
                         if(rider){
                             rider.LeaveCourse();
                             if(!rider.Fallen)rider.Figure.SetPositionAndRotation(begin,before);
@@ -170,7 +206,7 @@ namespace ValleyCamcorder {
                 }
                 PassReviewOK=success;
             }finally{
-                inspectingRider=null;aiStopped=old;
+                inspectingActor=null;aiStopped=old;
                 strategic.fieldOfView=fov;DeskCamera(0);
             }
         }

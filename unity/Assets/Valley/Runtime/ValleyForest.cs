@@ -19,6 +19,18 @@ namespace ValleyCamcorder
         static readonly bool cleanTwigs=CrownFlag("--crown-shade");
         static readonly bool castCrown=CrownFlag("--cast-crown");
         readonly Mesh[] silhouette=new Mesh[6];
+        readonly Mesh[] shadowCrown=new Mesh[Variants];
+        readonly Mesh[] reachCrown=new Mesh[3*Variants];
+        internal static readonly bool compareReach=CrownFlag("--reach-compare");
+        static readonly bool shapeReach=!CrownFlag("--full-outer-crown");
+        bool reachReady;
+        static readonly bool simpleShade=!CrownFlag("--full-tree-shadows");
+        bool castsReady;
+        internal static readonly bool compareShade=CrownFlag("--shade-compare");
+        static readonly bool uniqueShade=!CrownFlag("--separate-crown-shadows");
+        bool cachedShade;
+        readonly int[] shadeCounts=new int[Variants];
+        readonly Matrix4x4[][] shadePoses=new Matrix4x4[Variants][];
         bool transitionReady;
         float cachedTier=-1;
         // The transition mesh has all the same leaves and stems, but fewer
@@ -54,7 +66,7 @@ namespace ValleyCamcorder
         ValleyManifest.Tree[] recipe;
         Matrix4x4[] trees;
         Matrix4x4[][] visible;
-        readonly int[] counts=new int[Approach+Variants];
+        readonly int[] counts=new int[Spray+Habits];
         byte[] habits;
         readonly Plane[] previousPlanes=new Plane[6];
         readonly Plane[] paddedPlanes=new Plane[6];
@@ -200,6 +212,7 @@ namespace ValleyCamcorder
             var canopy=Resources.LoadAll<Mesh>("HwayangNearCanopy");
             NewCanopy=canopy.Length==9||canopy.Length==13||canopy.Length==14;
             bool fullCanopy=canopy.Length>=13;
+            thicket=fullCanopy&&LoadWoodland();
             nearLeaves.SetFloat("_Kind",NewCanopy?52:51);
             nearTwigs.SetFloat("_Kind",54);
 
@@ -221,8 +234,12 @@ namespace ValleyCamcorder
                                 mesh=farMeshes[k];
                     if(!mesh)continue;
                     batches.Add(new Draw(mesh,bark,Trunk+habit));
-                    var tips=Array.Find(timber,m=>m.name==$"ValleyMesh-{86+habit}-0");
-                    if(tips)batches.Add(new Draw(tips,nearLeaves,Trunk+habit));
+                    if(thicket)batches.Add(new Draw(woodland[8+habit],nearLeaves,Spray+habit,1));
+                    else
+                    {
+                        var tips=Array.Find(timber,m=>m.name==$"ValleyMesh-{86+habit}-0");
+                        if(tips)batches.Add(new Draw(tips,nearLeaves,Trunk+habit));
+                    }
                 }
             for(int i=0;i<farMeshes.Length;i++)
             {
@@ -265,8 +282,24 @@ namespace ValleyCamcorder
                 transitionReady=seen==63;
                 if(!transitionReady)Debug.LogWarning("Missing transition crown, keeping full near geometry.");
             }
+            if(fullCanopy&&(simpleShade||compareCanopy)){
+                var forms=Resources.LoadAll<Mesh>("HwayangPenumbra");
+                for(int variant=0;variant<Variants;variant++)
+                    shadowCrown[variant]=Array.Find(forms,m=>m.name==$"ValleyMesh-{variant}-52");
+                castsReady=Array.TrueForAll(shadowCrown,m=>m&&m.GetIndexCount(0)>0);
+                Debug.Log($"CANOPY light forms={forms.Length} usable={castsReady}");
+            }
+            if(fullCanopy&&(shapeReach||compareReach)){
+                var tiers=Resources.LoadAll<Mesh>("HwayangReach");
+                for(int i=0;i<reachCrown.Length;i++)
+                    reachCrown[i]=Array.Find(tiers,m=>m.name==$"ValleyMesh-{i}-52");
+                reachReady=Array.TrueForAll(reachCrown,m=>m&&m.GetIndexCount(0)>0);
+                Debug.Log($"CANOPY outer meshes={tiers.Length} ready={reachReady}");
+            }
             draws=batches.ToArray();
             CrossFade=fullCanopy;
+            PrepareFans();
+            if(compareFans)Debug.Log($"BRANCH partSets={partitions.Count} ready={readyFans}");
         }
 
         void PrepareShrubs(Mesh mesh)
@@ -338,7 +371,7 @@ namespace ValleyCamcorder
             if(!terrain)return;
             var cells=new Dictionary<Vector2Int,List<Matrix4x4>>();
             var random=new System.Random(82612);
-            foreach(var tree in world.Map.forestTrees)
+            if(!thicket)foreach(var tree in world.Map.forestTrees)
             {
                 for(int plant=0;plant<4;plant++)
                 {
@@ -422,11 +455,12 @@ namespace ValleyCamcorder
                     Debug.Log($"Chaeun slope shrubs: {shrubs.Count}");
                 }
             }
+            if(thicket)SeatWoodland(terrain,cells);
             foreach(var plants in cells.Values)
             {
                 var bounds=new Bounds(plants[0].GetColumn(3),Vector3.zero);
                 foreach(var plant in plants)bounds.Encapsulate((Vector3)plant.GetColumn(3));
-                bounds.Expand(2);
+                bounds.Expand(herbVariety?3.83f:2);
                 grassTiles.Add((plants.ToArray(),bounds));
             }
         }
@@ -472,10 +506,16 @@ namespace ValleyCamcorder
             understory.SetFloat("_Kind",86);
             understory.SetFloat("_Cull",0);
             understory.SetColor("_BaseColor",Color.white);
+            if(thicket)
+            {
+                herb=new Material(understory){name="Ground herbs, litter and deadwood"};
+                herb.SetFloat("_Kind",88);
+            }
             var main=Array.FindAll(world.Map.forestTrees,tree=>!ValleyMeasuredRelief.InChannel(world.ExtendedChannel,tree));
             recipe=new ValleyManifest.Tree[main.Length+world.OuterTrees.Length];
             Array.Copy(main,recipe,main.Length);
             Array.Copy(world.OuterTrees,0,recipe,main.Length,world.OuterTrees.Length);
+            SurveyBiomes();
             trees=new Matrix4x4[recipe.Length];
             var cells=new Dictionary<Vector2Int,List<int>>();
             stands.Clear();
@@ -490,6 +530,7 @@ namespace ValleyCamcorder
                 int habit=t.variant+3*Mathf.FloorToInt(3*Mathf.Repeat(t.x*.618f+t.z*.787f,1));
                 habits[i]=(byte)habit;
                 capacities[Trunk+habit]++;
+                if(thicket)capacities[Spray+habit]++;
                 capacities[Near+t.variant]++;
                 capacities[Middle+t.variant]++;
                 capacities[Far+t.variant]++;
@@ -497,6 +538,10 @@ namespace ValleyCamcorder
                 if(transitionReady)capacities[Approach+t.variant]++;
             }
             for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[capacities[i]];
+            // Bound the pool by the actual stand population. The small
+            // initial allocation holds the normal 33 m field of view.
+            if(castsReady&&(uniqueShade||compareShade))
+                for(int v=0;v<Variants;v++)shadePoses[v]=new Matrix4x4[Mathf.Min(128,capacities[v])];
             for(int i=0;i<trees.Length;i++)
             {
                 var tree=recipe[i];
@@ -566,16 +611,28 @@ namespace ValleyCamcorder
             }
             if(RenderProbe==ValleyTape.RenderGroup.Vegetation){reusable=false;return;}
             float altitude=Mathf.InverseLerp(55,430,eye.y);
-            float maxDistance=Mathf.Lerp((CrossFade?950:420)*DetailFactor,1250,altitude);
+            float maxDistance=Mathf.Lerp((CrossFade?950:420)*DetailFactor*FieldDisplay.Range,1250,altitude);
             float nearDistance=(NewCanopy?27:48)*DetailFactor;
             float middleDistance=64*DetailFactor;
             var bands=new Vector4(21,33,55,73)*DetailFactor;
             var squared=Vector4.Scale(bands,bands);
+            float sprayOuter=48*DetailFactor+.12f;
+            var sprayBands=new Vector4(34,48,55,73)*DetailFactor;
             float crownOuter=CrownExtent(camera);
             bool useTier=crownOuter>0;
             bool leafShadows=compareCanopy?RenderProbe==ValleyTape.RenderGroup.LeafShadow:cleanTwigs;
             bool shadowMesh=transitionReady&&camera.fieldOfView>=42&&!camera.orthographic&&
                 (compareCanopy?RenderProbe==ValleyTape.RenderGroup.ShadowMesh:castCrown);
+            bool compact=castsReady&&!castCrown&&(compareCanopy?
+                RenderProbe==ValleyTape.RenderGroup.ShadowMesh:simpleShade);
+            // Keep the full creased geometry through optical zoom, in
+            // inspection cameras and in close tier. Only the outer bands
+            // can exchange their midribs for an equivalent silhouette.
+            bool reach=reachReady&&useTier&&camera.fieldOfView>=46&&
+                (compareReach?RenderProbe==ValleyTape.RenderGroup.RangeLeaves:shapeReach);
+            bool slice=readyFans&&compact&&(compareFans?RenderProbe==ValleyTape.RenderGroup.Forks:useFans);
+            bool oneShade=compact&&useTier&&(compareShade?RenderProbe==ValleyTape.RenderGroup.SingleShade:uniqueShade);
+            bool storm=readyFans&&Shader.GetGlobalVector(WeatherID).x>.001f;
             float crownInner=crownOuter-3*DetailFactor;
             var approachBands=new Vector4(crownInner,crownOuter,bands.x,bands.y);
             float enter=crownInner-.065f,stop=crownOuter+.065f;
@@ -583,7 +640,8 @@ namespace ValleyCamcorder
             // Compare to the last full cull, never the last frame. Tiny hand-held
             // camera movements should not rescan the entire forest. Compare plane
             // offsets at the original eye so world position cannot amplify yaw.
-            bool same=reusable&&cachedTier==crownOuter&&(previousEye-eye).sqrMagnitude<.0016f&&previousDetail==DetailFactor;
+            bool same=reusable&&cachedShade==oneShade&&!reevaluateFans&&cachedFans==slice&&cachedWind==storm&&
+                cachedTier==crownOuter&&(previousEye-eye).sqrMagnitude<.0016f&&previousDetail==DetailFactor;
             for(int j=0;same&&j<planes.Length;j++)
                 same=(planes[j].normal-previousPlanes[j].normal).sqrMagnitude<.00000016f&&
                     Mathf.Abs(planes[j].GetDistanceToPoint(previousEye)-previousPlanes[j].GetDistanceToPoint(previousEye))<.06f;
@@ -601,6 +659,9 @@ namespace ValleyCamcorder
                 cachedTier=crownOuter;
                 reusable=true;
                 Array.Clear(counts,0,counts.Length);
+                cachedShade=oneShade;
+                if(oneShade)Array.Clear(shadeCounts,0,shadeCounts.Length);
+                ResetFans(slice,storm);
                 VisibleTransitions=0;
                 detailCount=0;
                 // Preserve the horizontal range test even when looking down from altitude.
@@ -657,15 +718,18 @@ namespace ValleyCamcorder
                             continue;
                         }
                         Register(Trunk+habits[i],i);
+                        if(thicket&&distance<sprayOuter*sprayOuter)Register(Spray+habits[i],i);
                         if(distance<squared.y){
-                            if(!useTier)Register(Near+tree.variant,i);
+                            if(oneShade)QueueShade(tree.variant,i);
+                            int forkMask=FanMask(i);
+                            if(!useTier)QueueCrown(Near+tree.variant,i,forkMask);
                             else {
                                 // Keep the CPU test centred on the vertex shader's
                                 // transformed origin, including the trunk's buried root.
                                 float dy=delta.y-.035f;
                                 float crownSq=horizontal+dy*dy;
-                                if(crownSq<stop*stop)Register(Near+tree.variant,i);
-                                if(crownSq>enter*enter)Register(Approach+tree.variant,i);
+                                if(crownSq<stop*stop)QueueCrown(Near+tree.variant,i,forkMask);
+                                if(crownSq>enter*enter)QueueCrown(Approach+tree.variant,i,forkMask);
                                 if(crownSq>crownInner*crownInner&&crownSq<crownOuter*crownOuter)VisibleTransitions++;
                             }
                         }
@@ -682,36 +746,48 @@ namespace ValleyCamcorder
             {
                 int count=counts[draw.group];
                 if(count==0)continue;
-                if(ReportTrees)Debug.Log($"TREE-COST group={draw.group} mesh={draw.mesh.name} count={count} verts={draw.mesh.vertexCount} tris={draw.mesh.GetIndexCount(0)/3}");
+                var model=reach&&draw.group>=Middle&&draw.group<Trunk?reachCrown[draw.group-Middle]:draw.mesh;
+                if(ReportTrees)Debug.Log($"TREE-COST group={draw.group} mesh={model.name} count={count} verts={model.vertexCount} tris={model.GetIndexCount(0)/3}");
                 if((RenderProbe==ValleyTape.RenderGroup.Distant&&draw.group>=Horizon&&draw.group<Approach)
                     ||(RenderProbe==ValleyTape.RenderGroup.Crowns&&draw.group>=Middle&&draw.group<Trunk)
                     ||(RenderProbe==ValleyTape.RenderGroup.Stems&&draw.group>=Trunk&&draw.group<Horizon)
                     ||(RenderProbe==ValleyTape.RenderGroup.Nearby&&(draw.group<Middle||draw.group>=Approach)))continue;
                 drawProperties.SetFloat("_CanopyFade",draw.fade);
-                bool approach=draw.group>=Approach;
-                bool alternate=shadowMesh&&draw.group<Middle&&draw.fade==1;
-                drawProperties.SetVector("_CanopyDistances",useTier&&(draw.group<Middle||approach)?approachBands:bands);
+                bool approach=draw.group>=Approach&&draw.group<Spray;
+                // All 2,304 leaves are present in each cast. The matching
+                // twig geometry is already inside that shadow mesh. Keep the
+                // camera, depth and inspection meshes at full resolution.
+                bool compactPair=compact&&(approach||draw.group<Middle&&draw.fade==1);
+                bool alternate=compactPair||shadowMesh&&draw.group<Middle&&draw.fade==1;
+                drawProperties.SetVector("_CanopyDistances",draw.group>=Spray?sprayBands:useTier&&(draw.group<Middle||approach)?approachBands:bands);
                 bool shadow=draw.group<Far||(draw.group>=Trunk&&draw.group<Horizon)||
                     (approach&&(!leafShadows||draw.material!=nearTwigs));
                 drawProperties.SetVector("_CanopyEye",eye);
                 var parameters=new RenderParams(draw.material)
                 {
                     camera=camera,receiveShadows=true,matProps=drawProperties,
-                    shadowCastingMode=shadow&&!alternate?ShadowCastingMode.On:ShadowCastingMode.Off,
-                    worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))
+                    // Let Unity bound each instance group. A single world-
+                    // sized box pushed even remote stems into every cascade.
+                    shadowCastingMode=shadow&&!alternate?ShadowCastingMode.On:ShadowCastingMode.Off
                 };
-                for(int offset=0;offset<count;offset+=1023)
-                    Graphics.RenderMeshInstanced(parameters,draw.mesh,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
-                if(alternate){
+                // Never use a camera slice to decide what casts a shadow.
+                if(!compactPair||!DrawFans(parameters,draw,count)){
+                    for(int offset=0;offset<count;offset+=1023)
+                        Graphics.RenderMeshInstanced(parameters,model,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
+                }
+                if(alternate&&(!compactPair||!oneShade&&draw.material==nearLeaves)){
                     // The shadow view keeps branch tips and leaf plan area.
                     // This uses the identical fade, pose and per-instance wind
                     // input. The main and depth passes keep the full mesh.
-                    var caster=silhouette[draw.group+(draw.material==nearTwigs?3:0)];
+                    var caster=compactPair?(reach?reachCrown[2*Variants+draw.group%Variants]:shadowCrown[draw.group%Variants]):
+                        silhouette[draw.group+(draw.material==nearTwigs?3:0)];
                     parameters.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
                     for(int offset=0;offset<count;offset+=1023)
                         Graphics.RenderMeshInstanced(parameters,caster,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
                 }
             }
+            if(oneShade&&RenderProbe!=ValleyTape.RenderGroup.Nearby)
+                DrawShade(camera,bands,eye,reach);
             ReportTrees=false;
             if(RenderProbe==ValleyTape.RenderGroup.GroundCover){reusable=false;return;}
             if(roots&&ferns){
@@ -775,6 +851,19 @@ namespace ValleyCamcorder
                             Vector3 centre=plant.GetColumn(3);
                             float d=(centre-eye).sqrMagnitude;
                             if(d>=outer)continue;
+                            // These sub-metre plants cast no real-time shadows.
+                            // A terrain tile can straddle the camera. Reject only
+                            // spheres wholly behind a plane, including gusts
+                            // and the hysteresis of a reused visibility list.
+                            if(herbEye&&thicket){
+                                const float extent=1.91f;
+                                bool reject=false;
+                                for(int j=0;j<planes.Length;j++){
+                                    if(planes[j].GetDistanceToPoint(centre)>=-extent)continue;
+                                    reject=true;break;
+                                }
+                                if(reject)continue;
+                            }
                             if(d<=inner){visibleTufts.Add(plant);continue;}
                             float scale=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(range*.63f,range,Mathf.Sqrt(d)));
                             var faded=plant;
@@ -785,7 +874,7 @@ namespace ValleyCamcorder
                         }
                     }
                 }
-                SubmitTufts(patch);
+                if(thicket)Herbs(patch,same);else SubmitTufts(patch);
             }
             if(!shrubMesh)return;
             float shrubNear=82*DetailFactor;
@@ -794,6 +883,11 @@ namespace ValleyCamcorder
             drawProperties.SetVector("_CanopyDistances",new Vector4(shrubNear,shrubFar,shrubNear,shrubFar));
             using var shrubs=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Forest.Shrubs"):default;
             int sets=groveRing?nearbyShrubs.Count:shrubTiles.Count;
+            if(thicket)
+            {
+                Hedges(camera,eye,sets,same,shrubNear,shrubFar);
+                return;
+            }
             for(int entry=0;entry<sets;entry++)
             {
                 int i=groveRing?nearbyShrubs[entry]:entry;
@@ -809,14 +903,45 @@ namespace ValleyCamcorder
             }
         }
 
+        // The near/approach dither uses complementary fractions of the
+        // exact same shadow silhouette. The first blend ends before the
+        // middle one starts (20.5 vs 21 m). Their union therefore only
+        // needs the 21–33 m fade. Keep this independent of branch masks.
+        void QueueShade(int v,int i){
+            int at=shadeCounts[v]++;
+            if(at==shadePoses[v].Length)
+                Array.Resize(ref shadePoses[v],Mathf.Min(visible[v].Length,at*2));
+            shadePoses[v][at]=tipped!=null&&tipped[i]?twigPose[i]:trees[i];
+        }
+
+        void DrawShade(Camera camera,Vector4 bands,Vector3 eye,bool reach){
+            drawProperties.SetFloat("_CanopyFade",1);
+            drawProperties.SetVector("_CanopyDistances",bands);
+            drawProperties.SetVector("_CanopyEye",eye);
+            var parameters=new RenderParams(nearLeaves){
+                camera=camera,receiveShadows=true,matProps=drawProperties,shadowCastingMode=ShadowCastingMode.ShadowsOnly
+            };
+            for(int v=0;v<Variants;v++){
+                int count=shadeCounts[v];
+                if(count==0)continue;
+                var model=reach?reachCrown[2*Variants+v]:shadowCrown[v];
+                if(ReportTrees)Debug.Log($"TREE-SHADE variant={v} original={counts[v]+counts[Approach+v]} unique={count} tris={model.GetIndexCount(0)/3}");
+                for(int offset=0;offset<count;offset+=1023)
+                    Graphics.RenderMeshInstanced(parameters,model,0,shadePoses[v],Mathf.Min(1023,count-offset),offset);
+            }
+        }
+
         void Register(int group,int index){
-            bool foliage=group<Trunk||group>=Horizon;
+            bool foliage=group<Trunk||group>=Horizon&&group<Spray;
             visible[group][counts[group]++]=foliage&&tipped!=null&&tipped[index]?twigPose[index]:trees[index];
         }
 
         void OnDestroy()
         {
+            FreeFans();
+            ReleaseBiomes();
             foreach(var mat in exposed.Values)if(mat)Destroy(mat);
+            if(herb)Destroy(herb);
             if(understory)Destroy(understory);
             if(nearLeaves)Destroy(nearLeaves);
             if(nearTwigs)Destroy(nearTwigs);

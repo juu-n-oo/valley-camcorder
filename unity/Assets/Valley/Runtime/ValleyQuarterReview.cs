@@ -25,6 +25,22 @@ namespace ValleyCamcorder
    field.PickRole(BattleRules.Has("--bear")?FieldRole.Bear:FieldRole.Rabbit);
    yield return snap;Save("02-Overview");
    bool ok=true;
+   if(BattleRules.Has("--district-check")){
+    int sections=0;long budget=0;
+    foreach(var e in plan.geometry)if(e.kind=="District"){
+     sections++;
+     ok&=string.IsNullOrEmpty(e.bank)&&e.style==104;
+    }
+    foreach(var filter in estate.GetComponentsInChildren<MeshFilter>(true)){
+     if(!filter.name.StartsWith("District "))continue;
+     var renderer=filter.GetComponent<MeshRenderer>();
+     ok&=renderer&&renderer.sharedMaterial&&renderer.sharedMaterial.shader.isSupported&&
+         renderer.sharedMaterial.shader.name=="Valley/Neighbouring district"&&!filter.GetComponent<Collider>();
+     if(filter.sharedMesh)budget+=filter.sharedMesh.GetIndexCount(0)/3;
+    }
+    ok&=sections>0&&budget>0;
+    Debug.Log($"DISTRICT sections={sections} tris={budget} installed={ok}");
+   }
    foreach(var p in plan.sites)
    {
     var at=field.MarkerFor(p.key);
@@ -54,7 +70,34 @@ namespace ValleyCamcorder
     tap.Flush(System.IO.Path.Combine(folder,"Courtyard.wav"));
     Destroy(tap);
    }
-   int stable=0,clear=0,advanced=0,moved=0;
+   if(BattleRules.Has("--district-check")){
+    var sky=player.GetComponent<ValleyWeather>();
+    if(sky)sky.SetSky(ValleyWeather.Sky.Fair);
+    yield return new WaitForSeconds(1.5f);
+    var checks=new (string id,float x,float z,float yaw)[]{
+     ("forest",-206,138,268),("south",-64,-17,180),("arcade",-157,-11,218),
+     ("courts",125,137,84),("north",-64,273,-2),("bus",115,-12,119)
+    };
+    foreach(var c in checks){
+     Vector3 at=new Vector3(c.x,0,c.z)+estate.transform.position;
+     at.y=25;
+     if(!Physics.Raycast(at,Vector3.down,out var ground,24,~0,QueryTriggerInteraction.Ignore)){
+      Debug.LogError("District road missing "+c.id);ok=false;continue;
+     }
+     player.Warp(ground.point+Vector3.up*.05f,c.yaw,-6);
+     for(int i=0;i<9;i++)yield return null;
+     yield return snap;
+     Save("District-"+c.id);
+     Debug.Log($"DISTRICT view={c.id} at={(player.view.transform.position-estate.transform.position):F2} floor={ground.collider.name}");
+    }
+   }
+   bool visit=BattleRules.Has("--tour-source");
+   if(visit){
+    var sky=player.GetComponent<ValleyWeather>();
+    if(sky)sky.SetSky(ValleyWeather.Sky.Fair);
+    yield return new WaitForSeconds(1.51f);
+   }
+   int stable=0,clear=0,advanced=0,moved=0,readable=0;
    int.TryParse(BattleRules.Param("--block-time"),out int stamp);
    float started=Time.unscaledTime;
    foreach(var pose in plan.shots)
@@ -70,6 +113,24 @@ namespace ValleyCamcorder
     yield return null;yield return null;yield return null;
     yield return snap;
     Save("S"+pose.time.ToString("0000"));
+    if(visit){
+     var lens=player.view;
+     var p=lens.transform.position;
+     var ray=lens.ViewportPointToRay(new Vector3(.5f,.5f,0));
+     float nearest=999;
+     string subject="Horizon";
+     foreach(var h in Physics.RaycastAll(ray,255,player.interactionMask,QueryTriggerInteraction.Ignore)){
+      if(h.distance<nearest&&!h.transform.IsChildOf(player.transform)){nearest=h.distance;subject=h.transform.name;}
+     }
+     // A legal capsule can still be looking straight into the parapet.
+     // Score the view and the walk independently at every comparison stop.
+     bool openLens=nearest>=1.28f&&player.Health>0&&lens.enabled&&!field.Active;
+     if(openLens)readable++;
+     else Debug.LogWarning($"STOP OCCLUDED {pose.time:0000} near={nearest:F2} subject={subject} HP={player.Health:F1}");
+     var orient=lens.transform.rotation.eulerAngles;
+     bool limited=field.Restricted(player.transform.position,false);
+     Debug.Log($"CAMERA shot={pose.time:0000} side={home} restricted={limited} local={(p-estate.transform.position):F3} yaw={orient.y:F2} pitch={Mathf.DeltaAngle(0,orient.x):F2} fov={lens.fieldOfView:F2} aimed={nearest:F2} object={subject}");
+    }
     var entry=player.transform.position;
     player.rideControls=new ValleyPlayer.Controls{move=Vector2.up,run=false};
     yield return new WaitForSeconds(.32f);
@@ -77,7 +138,7 @@ namespace ValleyCamcorder
     var travel=player.transform.position-entry;
     float along=Vector3.Dot(Quaternion.Euler(0,pose.yaw,0)*Vector3.forward,travel);
     if(along>.25f)advanced++;
-    bool same=Mathf.Abs(travel.y)<.95f&&Mathf.Abs(stand.y-entry.y)<.48f;
+    bool same=Mathf.Abs(travel.y)<.36f&&Mathf.Abs(stand.y-entry.y)<.24f&&player.Health>0;
     ok&=same;
     Debug.Log($"STOP {pose.time:0000} {pose.label} plan={(origin-estate.transform.position):F2} foot={(stand-estate.transform.position):F2} correction={delta:F2} eye={(player.view.transform.position.y-player.transform.position.y):F2} walk={along:F2} lift={travel.y:F2} same={same}");
    }
@@ -181,6 +242,10 @@ namespace ValleyCamcorder
     Debug.Log($"YARD groups={groups} shots={examined} visible={visible} unseen={string.Join(",",remaining)} unlinked={unknown} pass={coverage}");
     ok&=coverage;
    }
+   if(BattleRules.Has("--yard-damage")){
+    yield return ReviewYardDamage(estate,folder);
+    ok&=yardDamageReady;
+   }
    if(BattleRules.Has("--grove-path")){
     yield return ReviewCanopy(estate,folder);
     ok&=canopyPassed;
@@ -189,9 +254,70 @@ namespace ValleyCamcorder
     yield return ReviewParking(estate,folder);
     ok&=parkingReady;
    }
+   if(BattleRules.Has("--room-review")){
+    yield return ReviewBlockConditions(estate,folder);
+    ok&=micChecks;
+   }
+   if(BattleRules.Has("--tower-review")){
+    yield return ReviewPublicFloors(folder);
+    ok&=publicFloorPass;
+   }
+   if(BattleRules.Has("--lift-review")){
+    yield return ReviewLifts(estate,folder);
+    ok&=liftChecks;
+   }
+   if(BattleRules.Has("--gallery-test")){
+    // Test both inclines at walking speed in each direction. No camera
+    // proxy, transform correction or forced elevation after spawning.
+    var bookmark=System.Array.Find(plan.shots,p=>p.time==2581);
+    Vector3 datum=estate.transform.TransformPoint(ValleyQuarter.Point(bookmark.at));
+    Vector3 Point(float u,float v)=>new(estate.transform.position.x-82-v,datum.y,estate.transform.position.z+60+u);
+    int passed=0;
+    foreach(var (label,first,last) in new[]{
+      ("Inbound",Point(-8,9),Point(-8,-9)),
+      ("Return",Point(-8,-9),Point(-8,9)),
+      ("Corner",Point(7,9),Point(7,-9)),
+      ("Ramp",Point(7,-9),Point(7,9)),
+      ("Link",Point(-8.6f,4.74f),Point(8.6f,4.74f)),
+      ("Reverse",Point(8.6f,4.74f),Point(-8.6f,4.74f))})
+    {
+     if(!GroundStop(first,out var start,out var correction)||correction>1){
+      Debug.LogWarning($"GALLERY no approach {label} correction={correction:F2}");continue;
+     }
+     var dir=(last-first).normalized;
+     player.Warp(start,Quaternion.LookRotation(dir).eulerAngles.y,3);
+     yield return null;yield return null;
+     float t=Time.unscaledTime,progress=0,drift=0,lift=0,peak=0,len=(last-first).magnitude;
+     var prev=player.transform.position;
+     int captured=0;
+     player.rideControls=new ValleyPlayer.Controls{move=Vector2.up};
+     while(Time.unscaledTime-t<12&&progress<len-.21f){
+      yield return null;
+      var here=player.transform.position;
+      progress=Vector3.Dot(here-first,dir);
+      drift=Mathf.Max(drift,Mathf.Abs(Vector3.Dot(here-first,Vector3.Cross(Vector3.up,dir))));
+      lift=Mathf.Max(lift,Mathf.Abs(here.y-prev.y));
+      peak=Mathf.Max(peak,Mathf.Abs(datum.y-here.y));
+      prev=here;
+      if(captured<3&&progress>len*(.05f+captured*.36f)){
+       yield return snap;Save("Gallery-"+label+"-"+(++captured));
+      }
+     }
+     player.rideControls=default;yield return null;
+     bool clearLine=progress>=len-.23f&&drift<.39f&&lift<.36f&&peak<1.39f;
+     if(clearLine)passed++;
+     Debug.Log($"GALLERY {label} travel={progress:F2}/{len:F2} drift={drift:F3} lift={lift:F3} delta={peak:F3} walk={clearLine}");
+    }
+    ok&=passed==6;
+    Debug.Log($"GALLERY WORK {passed}/6");
+   }
+   if(BattleRules.Has("--garage-drive")){
+    yield return ReviewRamps(estate,folder);
+    ok&=garagePass;
+   }
    int total=stamp==0?plan.shots.Length:1;
-   ok&=stable==total&&advanced>total*.8f;
-   Debug.Log($"BLOCK TOUR {total} found={stable} direct={clear} moved={moved} advanced={advanced} seconds={Time.unscaledTime-started:F1} pass={ok}");
+   ok&=stable==total&&advanced==total&&(!visit||readable==total)&&clear==total;
+   Debug.Log($"BLOCK TOUR {total} found={stable} direct={clear} moved={moved} advanced={advanced} openLens={readable} seconds={Time.unscaledTime-started:F1} pass={ok}");
    Application.Quit(ok?0:1);
   }
 

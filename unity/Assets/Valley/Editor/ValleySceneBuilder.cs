@@ -375,6 +375,9 @@ namespace ValleyCamcorder.Editor
             urp.msaaSampleCount=1;
             urp.shadowDistance=115;
             urp.shadowCascadeCount=3;
+            var softShadows=new UnityEditor.SerializedObject(urp);
+            softShadows.FindProperty("m_SoftShadowsSupported").boolValue=true;
+            softShadows.ApplyModifiedPropertiesWithoutUndo();
             var pipeline=Asset("Valley URP",urp);
             GraphicsSettings.defaultRenderPipeline=pipeline;
             QualitySettings.renderPipeline=pipeline;
@@ -763,8 +766,11 @@ namespace ValleyCamcorder.Editor
         {
             Directory.CreateDirectory("Builds/Windows");
             var development=EnvironmentArgs.Contains("-valley-test-build") ? BuildOptions.Development : BuildOptions.None;
+            // Keep the player local to this build. Chunk compression reduces
+            // random external-drive traffic without reducing asset resolution.
+            var packing=EnvironmentArgs.Contains("-valley-unpacked") ? BuildOptions.None : BuildOptions.CompressWithLz4;
             var report=BuildPipeline.BuildPlayer(new[] {ScenePath},"Builds/Windows/ZULY 00.exe",
-                BuildTarget.StandaloneWindows64,BuildOptions.StrictMode | development);
+                BuildTarget.StandaloneWindows64,BuildOptions.StrictMode | development | packing);
             if(report.summary.result!=BuildResult.Succeeded)
                 throw new InvalidOperationException($"Player build ended with {report.summary.result}");
         }

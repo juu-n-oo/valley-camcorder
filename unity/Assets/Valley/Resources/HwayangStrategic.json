@@ -9,10 +9,10 @@
   ],
   "countdown": 5,
   "points": [
-    {"id": "A", "pixel": {"x": 1046, "y": 713}, "available": true},
+    {"id": "A", "pixel": {"x": 1046, "y": 713}, "available": true, "bikeLimit": 2, "vehicleLimit": 1},
     {"id": "B", "pixel": {"x": 1015, "y": 468}, "available": true},
     {"id": "C", "pixel": {"x": 1291, "y": 550}, "available": true},
-    {"id": "D", "pixel": {"x": 1760, "y": 588}, "available": true},
+    {"id": "D", "pixel": {"x": 1760, "y": 588}, "available": true, "bikeLimit": 2, "vehicleLimit": 1},
     {"id": "E", "pixel": {"x": 1670, "y": 843}, "available": true},
     {"id": "SW HQ", "pixel": {"x": 700, "y": 1085}, "available": true},
     {"id": "NE HQ", "pixel": {"x": 1967, "y": 382}, "available": true}

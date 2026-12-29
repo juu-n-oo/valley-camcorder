@@ -71,7 +71,8 @@ namespace ValleyCamcorder
             if(look is ParticleLook.Drop or ParticleLook.Ember)
             {
                 renderer.renderMode=ParticleSystemRenderMode.Stretch;
-                renderer.velocityScale=look==ParticleLook.Drop ? .045f : .059f;
+                renderer.velocityScale=look==ParticleLook.Drop ? .018f : .059f;
+                if(look==ParticleLook.Drop)renderer.maxParticleSize=.035f;
                 renderer.lengthScale=look==ParticleLook.Drop ? 1.30f : 1.78f;
                 renderer.freeformStretching=true;
             }

@@ -54,7 +54,8 @@ namespace ValleyCamcorder
             public Transform pivot;
             public Vector3 start,axis;
             public Quaternion rest;
-            public Matrix4x4 tree;
+            public Matrix4x4 tree,original;
+            public Bounds area;
             public float age,angle,rate,height;
             public int brushed;
             public float next,quiet,shake;
@@ -78,12 +79,26 @@ namespace ValleyCamcorder
         internal Vector3 Root(int i)=>planted[i].pose.GetColumn(3);
         internal ValleyEstateTree Stem(int i)=>planted[i].tree;
         internal Vector3 Center(int i)=>planted[i].center;
+        internal Vector3 SoundingCrown(Vector3 ear){
+            Vector3 nearest=Vector3.positiveInfinity;
+            float d=53*53;
+            foreach(var plant in planted){
+                if(plant.species>=5||!plant.tree||plant.tree.tipped)continue;
+                float r=(plant.center-ear).sqrMagnitude;
+                if(r>=d)continue;
+                d=r;nearest=plant.center;
+            }
+            return nearest;
+        }
 
         internal bool Install()
         {
             var file=Resources.Load<TextAsset>("Block/Grove");
-            var shader=Resources.Load<Shader>("Block/Summer");
-            if(!file||!shader||!shader.isSupported)return false;
+            // Keep the instancing variant in the Player via a referenced material.
+            // Creating it from a loose shader after launch loses the variant
+            // under GraphicsSettings > Instancing Variants > Strip Unused.
+            var stock=Resources.Load<Material>("Block/Garden");
+            if(!file||!stock||!stock.enableInstancing||!stock.shader.isSupported)return false;
             var design=JsonUtility.FromJson<Manifest>(file.text);
             catalog=design?.models;
             if(catalog==null||catalog.Length!=9||design.plants==null)return false;
@@ -98,7 +113,8 @@ namespace ValleyCamcorder
                 if(mesh.GetIndexCount(0)!=3*catalog[i/3].counts[i%3])return false;
                 draws[i]=new Group{mesh=mesh,pose=new Matrix4x4[totals[i/3]]};
             }
-            garden=new Material(shader){enableInstancing=true,name="Summer estate vegetation"};
+            FieldStartup.FinishScenery("garden",meshByName.Values);
+            garden=new Material(stock){name="Summer estate vegetation"};
             envelope=new Bounds(transform.position+new Vector3(-45,17,134),new Vector3(418,80,403));
             for(int i=0;i<planted.Length;i++){
                 var site=design.plants[i];
@@ -145,6 +161,8 @@ namespace ValleyCamcorder
             foreach(var skin in rootMats.Values)if(skin)Destroy(skin);
         }
 
+        internal int inspectionMask=-1;
+
         void Submit(ScriptableRenderContext context,Camera cam)
         {
             if(!cam||!garden||ValleyForest.RenderProbe==ValleyTape.RenderGroup.Vegetation)return;
@@ -159,6 +177,7 @@ namespace ValleyCamcorder
             visible=full=cost=0;
             foreach(var group in draws)group.used=0;
             for(int i=0;i<planted.Length;i++){
+                if(i==inspectionMask)continue;
                 ref var item=ref planted[i];
                 int key=item.species;
                 bool tree=key<5,grass=key==8;
@@ -173,7 +192,7 @@ namespace ValleyCamcorder
                 if(k!=6)continue;
                 float screen=r/(item.size*item.size);
                 int lod=tree?(screen<16*16?0:screen<52*52?1:2):
-                    grass?(screen<6*6?0:screen<20*20?1:2):(screen<9*9?0:screen<30*30?1:2);
+                    grass?(screen<6*6?0:screen<20*20?1:2):(screen<5.8f*5.8f?0:screen<19*19?1:2);
                 var group=draws[key*3+lod];
                 group.pose[group.used++]=item.pose;
                 if(lod==0)full++;
@@ -242,12 +261,34 @@ namespace ValleyCamcorder
             if(dir.sqrMagnitude<.1f)dir=Vector3.forward;
             float h=catalog[item.species].height*item.size;
             var fall=new Down{index=tree.index,mass=mass,start=tr.position,rest=tr.rotation,pivot=tr,
-                tree=item.pose,axis=Vector3.Cross(Vector3.up,dir),height=h,
+                tree=item.pose,original=item.pose,area=fit.bounds,axis=Vector3.Cross(Vector3.up,dir),height=h,
                 sound=sound,rate=ram?5.7f:Mathf.Lerp(1.18f,.97f,Mathf.InverseLerp(4,12,h))};
             ValleyForest.TornBase(tr,tree.index%3,Quaternion.Euler(0,tree.index*43,0),fit.radius,plates,rootMats);
             fall.angle=RestAngle(fall,dir)-Vector3.SignedAngle(Vector3.up,tr.up,fall.axis);
             falls.Add(fall);
             if(sound)sound.TreeFall(tr.position+Vector3.up,Mathf.Min(fall.rate,1.19f));
+        }
+
+        internal void ResetCourt()
+        {
+            foreach(var f in falls){
+                ref var item=ref planted[f.index];
+                f.pivot.SetPositionAndRotation(f.start,f.rest);
+                item.pose=f.original;
+                item.center=f.start+Vector3.up*(.5f*f.height);
+                item.tree.tipped=false;
+                standing++;
+                if(f.mass){
+                    f.mass.enabled=false;
+                    Destroy(f.mass);
+                }
+                var root=f.pivot.Find("Torn root plate");
+                if(root){
+                    root.gameObject.SetActive(false);
+                    Destroy(root.gameObject);
+                }
+            }
+            falls.Clear();
         }
 
         void LateUpdate()
@@ -267,6 +308,7 @@ namespace ValleyCamcorder
                     if(f.age<3.57f)continue;
                     f.tree=item.pose;
                     f.mass.settled=true;
+                    if(ValleyQuarter.Live)ValleyQuarter.Site.OpenPassage(f.area);
                 }
                 if(now>=f.next){
                     f.next=now+.094f;

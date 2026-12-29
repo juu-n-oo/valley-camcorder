@@ -20,6 +20,36 @@ namespace ValleyCamcorder
         float originalDensity,originalAmbient,baseLight;
         Color originalFog,originalSky;
         bool sheltered;
+        readonly ValleyEaves eaves=new();
+        float roofResponse=1,streetResponse=1;
+        internal int RejectedRain=>eaves.Rejected;
+        internal int ClippedRain=>eaves.Shortened;
+        ParticleSystem.Particle[] rainBuffer;
+        // Read-only diagnostic. Exclude sky openings and the thin transition
+        // around the public envelope, then count drops below the roofline.
+        internal int CheckRain(out int active){
+            active=0;
+            if(!drops)return 0;
+            rainBuffer??=new ParticleSystem.Particle[drops.main.maxParticles];
+            active=drops.GetParticles(rainBuffer);
+            bool local=drops.main.simulationSpace==ParticleSystemSimulationSpace.Local;
+            int leaks=0;
+            foreach(var a in ValleyTower.All){
+                float roof=a.top*a.rise-.05f;
+                for(int i=0;i<active;i++){
+                    var p=rainBuffer[i].position;
+                    if(local)p=drops.transform.TransformPoint(p);
+                    if(a.first<0){
+                        if(ValleyEaves.UnderConcrete(p-ValleyQuarter.Site.transform.position))leaks++;
+                        continue;
+                    }
+                    var d=p-a.zero;
+                    if(d.y<.01f||d.y>roof||Mathf.Abs(d.x)>a.reach.x-.09f||Mathf.Abs(d.z)>a.reach.y-.09f)continue;
+                    leaks++;
+                }
+            }
+            return leaks;
+        }
         Texture2D banks;
         AudioSource rain,rumble,ceiling,metal;
         bool cabin;
@@ -107,6 +137,23 @@ namespace ValleyCamcorder
             Publish();
             Debug.Log($"WEATHER selected {sky} outlets={outlets.Count} fabric={hems.Count} debris={scraps.Count}");
         }
+        // Summer comparison presets, local solar time. A preview only.
+        // Keep the weather's cloud and rain values when changing direction.
+        internal void DeskSun(int index,Vector3 north){
+            float latitude=36.4f*Mathf.Deg2Rad,declination=20f*Mathf.Deg2Rad;
+            float hour=(index==0?-4.5f:index==1?0:6f)*15f*Mathf.Deg2Rad;
+            float along=Mathf.Cos(declination)*Mathf.Cos(hour);
+            float up=Mathf.Sin(latitude)*Mathf.Sin(declination)+Mathf.Cos(latitude)*along;
+            float meridian=Mathf.Cos(latitude)*Mathf.Sin(declination)-Mathf.Sin(latitude)*along;
+            Vector3 east=Vector3.Cross(Vector3.up,north);
+            var dir=(Vector3.up*up+north*meridian-east*(Mathf.Cos(declination)*Mathf.Sin(hour))).normalized;
+            sun.transform.rotation=Quaternion.LookRotation(-dir);
+            sun.color=Color.Lerp(new Color(1,.710f,.441f),ClearSky?new Color(1,.942f,.82f):
+                new Color(.71f,.8f,1),Mathf.SmoothStep(0,1,Mathf.InverseLerp(.17f,.73f,dir.y)));
+            baseLight=(ClearSky?1.76f:Today==Sky.Honey?1.51f:Storm?.28f:.49f)*Mathf.Lerp(.48f,1.09f,dir.y);
+            Shader.SetGlobalVector("_ValleySunDirection",dir);
+            sun.intensity=baseLight;
+        }
         internal void ReviewDrift(float seconds){skyTime+=seconds;Publish();}
         void Publish()
         {
@@ -168,6 +215,15 @@ namespace ValleyCamcorder
                 }
             }
             hems.Clear();
+            if(ValleyQuarter.Live)foreach(var a in ValleyTower.All)if(a.first==1){
+                // Drips from the low canopy over the common entrance and
+                // each end of the long parapet. Place tips outside the shell.
+                float front=a.depth*.5f;
+                for(int side=-1;side<=1;side+=2){
+                    hems.Add(a.World(new Vector3(side*1.584f,a.rise-.17f,front+.164f),1));
+                    hems.Add(a.World(new Vector3(side*(a.width*.5f-.19f),a.rise+.29f,front+.193f),a.top));
+                }
+            }
             foreach(var tent in FindObjectsByType<ValleyFixture>()){
                 if(tent.kind!="tent"&&tent.kind!="umbrella")continue;
                 var r=tent.GetComponentInChildren<Renderer>();if(!r)continue;
@@ -231,7 +287,7 @@ namespace ValleyCamcorder
         void Fog(Vector3 eye){
             if(elapsed<fogTick)return;
             fogTick=elapsed+.17f;
-            for(int i=0;i<12;i++){
+            for(int i=0;i<FieldDisplay.Mist;i++){
                 var circle=Random.insideUnitCircle*(i<6?22:54);
                 var p=eye+new Vector3(circle.x,0,circle.y);
                 p.y=map.WaterLevel(p)-.06f;
@@ -248,14 +304,31 @@ namespace ValleyCamcorder
                     player.Facilities.UnderCarRoof(eye-Vector3.up*.61f)||
                     player.Facilities.UnderCarRoof(player.transform.position+Vector3.up*.30f));
                 sheltered=!aerial&&(cabin||player.Facilities.UnderBuildingRoof(eye)||Physics.Raycast(eye,Vector3.up,18,player.interactionMask,QueryTriggerInteraction.Ignore));
+                roofResponse=streetResponse=1;
+                if(!aerial&&!cabin&&ValleyQuarter.Live&&ValleyTower.TryLocate(eye-Vector3.up*.57f,out int block,out var f,out var room)){
+                    // Steel garage roof, residual street rain in an open-air
+                    // gallery, enclosed stairwell, and double-shelled cabin.
+                    if(room!="Deck"||sheltered){
+                        sheltered=true;
+                        roofResponse=room switch {
+                            "Deck"=>.126f,"Lift"=>.047f,"Stairs"=>.27f,"Shop"=>.37f,
+                            "Gallery"=>.81f,_=>.46f
+                        };
+                        if(f==ValleyTower.Top(block)&&f>0&&room!="Lift")roofResponse+=.12f;
+                        streetResponse=room switch {
+                            "Deck"=>.26f,"Lift"=>.09f,"Stairs"=>.51f,"Shop"=>.75f,
+                            "Gallery"=>1.76f,_=>.97f
+                        };
+                    }
+                }
                 checkRoof=elapsed+.23f;
             }
             bool audible=!aerial&&!player.Underwater;
-            ceiling.volume=Mathf.MoveTowards(ceiling.volume,audible&&sheltered&&!cabin?.62f:0,dt*1.6f);
+            ceiling.volume=Mathf.MoveTowards(ceiling.volume,audible&&sheltered&&!cabin?.62f*roofResponse:0,dt*1.6f);
             metal.volume=Mathf.MoveTowards(metal.volume,audible&&cabin?.65f:0,dt*1.6f);
             // The bed starts under the local ambience. Aerial shots and
             // submersion retain only a distant, damped wash.
-            float wet=aerial?.014f:player.Underwater?.019f:sheltered?.053f:.181f;
+            float wet=aerial?.014f:player.Underwater?.019f:sheltered?.053f*streetResponse:.181f;
             float fade=1-Mathf.Exp(-Mathf.Min(dt,.075f)*(wet<rain.volume?7.3f:2.8f));
             rain.volume=Mathf.Lerp(rain.volume,wet,fade);
             if(elapsed>=flashAt)Strike(Random.value*6.283f);
@@ -277,15 +350,19 @@ namespace ValleyCamcorder
 
             if(aerial||player.Underwater)return;
             var wind=new Vector3(4+Mathf.Sin(elapsed*1.56f)*2,-21,2);
+            bool blockWeather=ValleyQuarter.Live;
+            if(blockWeather)eaves.Refresh(eye);
             Color water=new(.71f,.81f,.93f,.53f);
-            int count=Mathf.Min(440,Mathf.CeilToInt(dt*(sheltered?1800:4300)));
+            int count=Mathf.Min(440,Mathf.CeilToInt(dt*(sheltered?1800:4300)*FieldDisplay.Emission));
             for(int i=0;i<count;i++){
                 var origin=eye+new Vector3(Random.Range(-12f,9f),Random.Range(4,12f),Random.Range(-11f,10f));
-                if(sheltered){
+                float life=blockWeather?eaves.Duration(origin,wind,.67f):.67f;
+                if(life<=0)continue;
+                if(sheltered&&(!blockWeather||cabin)){
                     var landing=origin+wind*((origin.y-eye.y)/21);
                     if((landing-eye).sqrMagnitude<9||Physics.Linecast(landing,origin,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
                 }
-                Emit(drops,origin,wind,Random.Range(.016f,.037f),.67f,water);
+                Emit(drops,origin,wind,Random.Range(.016f,.037f),life,water);
             }
             if(elapsed<wetTick)return;
             wetTick=elapsed+.035f;

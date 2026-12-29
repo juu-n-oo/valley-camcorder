@@ -204,7 +204,10 @@ namespace ValleyCamcorder
                 last=item.position;
                 return PlaceStep(dt,click);
             }
-            if(click&&Ready){casting=true;clock=0;release=false;}
+            if(click&&Ready){
+                casting=true;clock=0;release=false;
+                if(!actor&&game.sound)game.sound.Touch.Cue(bank?31:30,"Wind");
+            }
             if(signal&&bank&&button<=0&&Active>0){button=.32f;pending=true;}
             button=Mathf.Max(0,button-dt);
             if(bank&&pending&&button<=.19f){
@@ -238,6 +241,10 @@ namespace ValleyCamcorder
                 var where=Vector3.Lerp(Vector3.Lerp(rest,load,raise),reach,swing);
                 item.localPosition=Vector3.Lerp(where,reach,follow)+new Vector3(-.042f,-.059f,0)*settle;
                 item.localRotation=Quaternion.Euler(-19-41*raise+52*(swing+follow),16,-8+18*raise-12*settle);
+                // The projectile copies this transform before LateUpdate can seat
+                // the palm. Include the same reach limit on the release frame.
+                if(RiderGrip&&!game.FitThirdPersonShot&&recover<=0)
+                    item.position+=game.hands.WeaponLeft.GripReachCorrection(game.view.transform,Grip(false));
             }
             item.gameObject.SetActive((stock>0||armed)&&recover<(CycleCast?.075f:.23f));
             if(armed)armed.Follow(item);
@@ -261,13 +268,36 @@ namespace ValleyCamcorder
                 if(ValleyThrown.CastFlight(rig.position,bank?.047f:.028f,reach,game.interactionMask,LaunchCycle,out var wall))
                     item.position=wall.point+wall.normal*(bank?.05f:.032f);
                 thrown.Release(item,direction);
+                if(!actor&&game.sound)game.sound.Touch.Cue(bank?31:30,"LetGo");
             }
             armed=null;casting=pending=false;recover=.32f;clock=0;
             if(CycleCast){item.gameObject.SetActive(false);CyclePitch=Vector3.forward;}
             return true;
         }
+        // The bike uses the left hand on the asymmetric molded shell. Contacts
+        // below are millimetres from the wand pivot at its in-game display size.
+        internal bool RiderGrip=>!actor&&CycleCast&&game.hands&&
+            game.hands.WeaponLeft is {female:true} hand&&hand.najinArm;
+        float CastPress=>S(clock,0,.14f)*(1-S(clock,.25f,.43f));
+        Vector3 WandPoint(Vector3 mm)=>item.position+item.rotation*(mm*.001f);
+        Vector3[] wandBends;
+        internal void PoseWand(ValleyHands.Chain arm){
+            wandBends??=new Vector3[]{
+                new(-8.3116f,115.4178f,31.6395f),new(11.3876f,115.8907f,22.2549f),
+                new(-6.9841f,99.7381f,39.7558f),new(14.9613f,100.7094f,28.8042f),
+                new(-7.9553f,82.5862f,40.6226f),new(13.0199f,83.62f,32.9276f),
+                new(-14.9297f,64.5793f,39.2525f),new(1.8794f,65.2368f,38.2446f),
+                default,default
+            };
+            float press=CastPress;
+            wandBends[8]=Vector3.Lerp(new(-9.5428f,90.6482f,-51.5487f),new(-8.4457f,89.2896f,-49.3524f),press);
+            wandBends[9]=Vector3.Lerp(new(9.4071f,108.9055f,-39.4579f),new(9.8067f,110.5139f,-41.9368f),press);
+            arm.SeatHilt(item.position,item.rotation,wandBends,Pads(false));
+        }
         internal ValleyHandContact Grip(bool left){
             if(pig)return new ValleyHandContact(Vector3.Lerp(PigPalm(left),TapPoint-rig.forward*.065f,left?Touch:0),Quaternion.LookRotation(item.right*-1,item.forward*(left?1:-1)),1,true);
+            if(RiderGrip)return new ValleyHandContact(WandPoint(new(-21.0946f,84.8492f,2.3058f)),
+                Quaternion.LookRotation(item.forward,item.right)*Quaternion.Euler(-.70570f,-8.41468f,1.24122f),1,true);
             if(CycleCast)return new ValleyHandContact(item.TransformPoint(-.055f,.332f,.012f),
                 Quaternion.LookRotation(item.forward,item.right),1,true);
             var t=left&&bank?remote:item;
@@ -290,9 +320,17 @@ namespace ValleyCamcorder
             }
             if(CycleCast){
                 if(!HoldingWand)return null;
+                if(RiderGrip){
+                    fingers[0]=WandPoint(new(19.7f,115.67f,7.4f));
+                    fingers[1]=WandPoint(new(22,100.57f,11));
+                    fingers[2]=WandPoint(new(21.7f,83.22f,17.8f));
+                    fingers[3]=WandPoint(new(12.5f,65.17f,30.5f));
+                    fingers[4]=WandPoint(Vector3.Lerp(new(-6,116.52f,-24.8f),new(0,126.22f,-29),CastPress));
+                    return fingers;
+                }
                 for(int i=0;i<4;i++)fingers[i]=item.TransformPoint(.032f,.392f-.042f*i,.035f);
                 fingers[4]=item.TransformPoint(Vector3.Lerp(new Vector3(-.008f,.406f,-.083f),
-                    new Vector3(0,.442f,-.049f),S(clock,0,.14f)*(1-S(clock,.25f,.43f))));
+                    new Vector3(0,.442f,-.049f),CastPress));
                 return fingers;
             }
             if(left&&!bank)return null;
@@ -386,7 +424,7 @@ namespace ValleyCamcorder
         // flight must never grant pass-through to a different rider.
         ValleyBicycle launchedFrom;
         static readonly RaycastHit[] flightHits=new RaycastHit[16];
-        internal static bool CastFlight(Vector3 start,float radius,Vector3 delta,int mask,ValleyBicycle ignore,out RaycastHit hit){
+        internal static bool CastFlight(Vector3 start,float radius,Vector3 delta,int mask,ValleyBicycle ignore,out RaycastHit hit,Transform forecaster=null){
             float distance=delta.magnitude;
             hit=default;
             if(distance<1e-7f)return false;
@@ -403,6 +441,9 @@ namespace ValleyCamcorder
                 if(hits[n].distance>=nearest)continue;
                 var c=hits[n].collider;
                 if(!c||c.transform.IsChildOf(ignore.transform))continue;
+                // An NPC can sweep through their own shoulder when forecasting
+                // a release. A real thrown prop never passes this argument.
+                if(forecaster&&ignore.Pilot&&ignore.Pilot.Figure==forecaster&&c.transform.IsChildOf(forecaster))continue;
                 if(c.TryGetComponent<ValleyBicycleRiderHit>(out var rider)&&rider.bicycle==ignore)continue;
                 nearest=hits[n].distance;hit=hits[n];
             }

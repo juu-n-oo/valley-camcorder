@@ -18,14 +18,15 @@ namespace ValleyCamcorder {
             internal readonly Dictionary<Vector2Int,int> seen=new(768);
             internal readonly List<Vector3> path=new(48);
             // Return along the last driven route, never cutting across inside bends.
-            // This memory is per leg and a dynamic obstruction still invalidates it.
+            // Keep steering bends up to the last secured checkpoint. An
+            // obstruction can still invalidate the recorded wheel path.
             internal readonly List<Vector3> trail=new(2048);
             internal int backSteps,reroutes,blockedEdges;
             internal Vector3 origin,previous,start;
             internal Quaternion rotation;
             internal int attempts,turns,budgetFrame=-1;
             internal bool forward;
-            internal float retry,secured,peak,height,priorHeight,rotationDistance,maxSpring,residual;
+            internal float retry,peak,height,priorHeight,rotationDistance,maxSpring,residual;
             internal void Clear(){
                 nodes.Clear();seen.Clear();path.Clear();retry=0;
             }

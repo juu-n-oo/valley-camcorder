@@ -10,14 +10,34 @@ namespace ValleyCamcorder {
         int[] tileHome;
         int[] occupancy;
         bool[] touching;
-        Vector3[] escortRoute;
-        int checkpoint;
+        Vector3[] escortRoute,escortReached;
+        float[] escortMeters;
+        bool[] escortCheckpoint;
+        int checkpoint,securedCorner,checkpointCount;
         float routeLength,escortDistance,escortIdle;
         bool escortComplete,escortActive;
         float boundaryRadius,nextHazard,nextCache;
         Vector3 zoneCentre;
         readonly List<Material> objectiveMats=new();
         internal bool IsCarrier(ValleyCharacterDemo owner)=>MatchLive&&Member(owner)?.item>=0;
+        bool FlagAway(int side)=>cargo[side].carrier>=0||cargo[side].timer>0;
+        // Teammates always know the carrier. The opposing map and NPC orders
+        // share the same 1.3 s reporting window in each six-second interval.
+        const int reportPeriod=60;
+        static bool ReportOpen(int tick)=>tick%reportPeriod<13;
+        static bool CarrierReport(int carrier,int observer,bool enabled,int tick)=>
+            carrier==observer||enabled&&ReportOpen(tick);
+        // Search the last public sighting until the next scheduled report.
+        // The marker and the firing test still require a live report or sight.
+        static void RecordSignal(BattleObject item,bool enabled,int tick){
+            if(!enabled||item.carrier<0){item.signalTick=-1;return;}
+            if(!ReportOpen(tick))return;
+            item.signal=item.position;item.signalTick=tick;
+        }
+        static bool LastSignal(BattleObject item,bool enabled,int tick,out Vector3 point){
+            point=item.signal;
+            return enabled&&item.carrier>=0&&item.signalTick>=0&&tick>=item.signalTick&&tick-item.signalTick<reportPeriod;
+        }
         internal float PaceScale(ValleyCharacterDemo owner)=>!MatchLive?1:
             IsCarrier(owner)?Rules.carrierSpeed:Rules.mode==BattleKind.Tag?TagPace(Member(owner)):1;
         internal bool CanMount(ValleyCharacterDemo owner)=>!Managed||Rules.allowVehicles&&(!IsCarrier(owner)||Rules.carrierRide);
@@ -34,7 +54,7 @@ namespace ValleyCamcorder {
                 if(ReviewMatch)Debug.Log($"MATCH RING centre={zoneCentre} enabled={Rules.shrink} mode={Rules.mode}");
             }
             boundaryRadius=(layout.northWest-layout.southEast).magnitude*layout.metresPerPixel*.51f;
-            checkpoint=0;escortIdle=escortDistance=routeLength=nextHazard=0;
+            checkpoint=securedCorner=checkpointCount=0;escortIdle=escortDistance=routeLength=nextHazard=0;
             escortComplete=escortActive=false;nextCache=90;
             switch(Rules.mode){
                 case BattleKind.CaptureTheFlag:
@@ -45,6 +65,7 @@ namespace ValleyCamcorder {
                     int n=0;
                     foreach(var post in objectives){
                         CreateCargo(post.point,-1,n++%4==3?3:1);
+                        if(post.InBuilding)continue;
                         for(int k=0;k<2;k++){
                             var offset=Quaternion.Euler(0,137*(k+3*n),0)*Vector3.forward*(k==0?18:34);
                             if(FindSpawn(post.point+offset,out var drop)&&layout.Contains(drop))CreateCargo(drop,-1,k+1);
@@ -139,11 +160,29 @@ namespace ValleyCamcorder {
             if(item.socket)item.socket.gameObject.SetActive(true);
             if(item.mount)item.mount.Release();
         }
+        bool CargoSurface(Vector3 at,out Vector3 safe){
+            safe=default;
+            if(!layout.Contains(at))return false;
+            if(haveLevels&&ValleyTower.TryLocate(at,out int house,out int floor,out string room)){
+                // A street ray from above the roof would drop the item on
+                // another storey. An unoccupied shaft is not a static pad.
+                if(room is "Lift" or "Stairs"||!BuildingOpen(house))return false;
+                if(!Physics.Raycast(at+Vector3.up*.39f,Vector3.down,out var hit,1.38f,
+                    player.interactionMask,QueryTriggerInteraction.Ignore)||hit.rigidbody||hit.normal.y<.64f)return false;
+                safe=hit.point;
+                return ValleyTower.TryLocate(safe,out int b,out int f,out string area)&&
+                    b==house&&floor==f&&area==room;
+            }
+            if(!player.world.Map.Walkable(at)||!FindSpawn(at,out safe)||(at-safe).sqrMagnitude>=20||
+               !layout.Contains(safe)||player.world.Map.UnsafeBank(safe)||
+               player.world.Map.RiverAbove(safe+Vector3.up*.22f))return false;
+            return !haveLevels||!ValleyTower.TryLocate(safe,out _,out _,out _);
+        }
         void DropCargo(BattleMember m,Vector3 at){
-            var item=cargo[m.item];item.carrier=-1;m.item=-1;
-            if(!layout.Contains(at)||!player.world.Map.Walkable(at)||!FindSpawn(at,out var safe)||
-               (at-safe).sqrMagnitude>=20||!layout.Contains(safe)||player.world.Map.UnsafeBank(safe)||
-               player.world.Map.RiverAbove(safe+Vector3.up*.22f)){
+            var item=cargo[m.item];
+            timeline?.Transfer(m.item,item.carrier,-1,"drop");
+            item.carrier=-1;item.signalTick=-1;m.item=-1;
+            if(!CargoSurface(at,out var safe)){
                 // An unreachable flag is already back at its pedestal. Leaving
                 // a drop timer on it would block its team's next delivery.
                 ResetCargo(item);Notice(item.team<0?"CACHE RESTORED":"FLAG RETURNED");return;
@@ -154,7 +193,7 @@ namespace ValleyCamcorder {
             Notice(item.team<0?"CACHE DROPPED":"FLAG DROPPED");
         }
         void ResetCargo(BattleObject item){
-            item.carrier=-1;item.timer=0;item.position=item.home;item.visible=true;
+            item.carrier=-1;item.timer=0;item.position=item.home;item.visible=true;item.fromDrop=false;item.signalTick=-1;
             GroundObjective(item);
         }
         void MoveCargo(){
@@ -162,7 +201,10 @@ namespace ValleyCamcorder {
             if(!flags&&roundTime>=nextCache&&cargo.Count<objectives.Count*3+2){
                 nextCache=roundTime+120;
                 var post=objectives[UnityEngine.Random.Range(0,objectives.Count)];
-                if(FindSpawn(post.point+layout.North*12,out var prize)&&layout.Contains(prize))CreateCargo(prize,-1,5);
+                if(post.InBuilding){
+                    if(!cargo.Exists(item=>(item.position-post.point).sqrMagnitude<2.6f&&item.visible))
+                        CreateCargo(post.point,-1,5);
+                }else if(FindSpawn(post.point+layout.North*12,out var prize)&&layout.Contains(prize))CreateCargo(prize,-1,5);
             }
             for(int j=0;j<cargo.Count;j++){
                 var item=cargo[j];
@@ -173,14 +215,23 @@ namespace ValleyCamcorder {
                         if(!Alive(i))continue;
                         var m=members[i];var pos=Where(i);
                         if((pos-item.position).sqrMagnitude>2.6f||Mathf.Abs(pos.y-item.position.y)>1.25f)continue;
+                        if(haveLevels){
+                            bool inside=ValleyTower.TryLocate(item.position,out int house,out int level,out _);
+                            bool actorIn=ValleyTower.TryLocate(pos,out int building,out int floor,out string room);
+                            if(actorIn!=inside||inside&&(building!=house||floor!=level||room=="Lift"))continue;
+                        }
                         if(ClosedToControl(pos+Vector3.up*.65f,item.position+Vector3.up*.45f))continue;
                         if(flags&&item.team==m.team){
-                            if(item.timer>0){ResetCargo(item);m.goals++;Reward(m,Rules.defensePoints,"RETURN");break;}
+                            if(item.timer>0){ResetCargo(item);m.goals++;m.reclaimed++;Reward(m,Rules.defensePoints,"RETURN");break;}
                             continue;
                         }
                         bool aboard=i==0?player.Car||player.Bicycle:Actor(i).armor||Actor(i).patrolBike;
                         if(m.item>=0||!Rules.carrierRide&&aboard)continue;
                         m.item=j;m.carries++;m.nextOrder=0;
+                        // Credit a dropped objective only upon delivery. An untouched
+                        // pedestal, an automatic return or a second drop earns nothing.
+                        item.fromDrop=item.timer>0;
+                        timeline?.Transfer(j,item.carrier,i,item.fromDrop?"recover":"pickup");
                         item.carrier=i;item.timer=0;item.model.localScale=Vector3.one*.62f;
                         if(item.socket)item.socket.gameObject.SetActive(false);
                         if(item.mount)item.mount.Bind(player,i==0?null:Actor(i));
@@ -196,14 +247,17 @@ namespace ValleyCamcorder {
                     var holder=item.carrier==0?player.transform:Actor(item.carrier).Figure;
                     item.model.SetPositionAndRotation(at+Vector3.up*.56f-holder.forward*.16f,holder.rotation);
                 }
-                item.visible=carrier.team==PlayerTeam||Rules.carrierPing&&roundTime%6<1.3f;
+                RecordSignal(item,Rules.carrierPing,elapsedTicks);
+                item.visible=CarrierReport(carrier.team,PlayerTeam,Rules.carrierPing,elapsedTicks);
                 var basePoint=basesByTeam[carrier.team].point;
                 if((basePoint-at).sqrMagnitude>30||Mathf.Abs(basePoint.y-at.y)>1.8f||
                     ClosedToControl(at+Vector3.up*.65f,basePoint+Vector3.up*.76f))continue;
-                if(flags&&(cargo[carrier.team].carrier>=0||cargo[carrier.team].timer>0))continue;
+                if(flags&&FlagAway(carrier.team))continue;
                 sides[carrier.team].points+=item.value;
                 carrier.item=-1;carrier.goals++;carrier.nextOrder=0;
+                if(item.fromDrop)carrier.reclaimed++;
                 Reward(carrier,Rules.objectivePoints*item.value,flags?"FLAG RETURNED":"TREASURE");
+                timeline?.Transfer(j,item.carrier,-1,"deliver");
                 ResetCargo(item);
                 if(!flags){item.visible=false;item.timer=roundTime+24;item.model.gameObject.SetActive(false);}
             }
@@ -226,21 +280,34 @@ namespace ValleyCamcorder {
             Add(basesByTeam[1].point);
             Array.Clear(wheels,0,wheels.Length);
             escortRoute=route.ToArray();CreateCargo(route[0],-1,0);
-            escortGoal=1;checkpoint=0;
+            escortGoal=1;checkpoint=securedCorner=checkpointCount=0;
+            escortReached=new Vector3[route.Count];escortReached[0]=route[0];
+            escortMeters=new float[route.Count];
+            escortCheckpoint=new bool[route.Count];
+            // Map paths include short steering bends and a departure marker
+            // inside the HQ. Group these into meaningful scoring legs. Keep
+            // every turn for navigation and for physically retracing the road.
+            float spacing=Mathf.Clamp(routeLength*.15f,30,60),paidAt=0;
+            for(int i=1;i<route.Count;i++){
+                escortMeters[i]=escortMeters[i-1]+Vector3.Distance(route[i-1],route[i]);
+                if(i==route.Count-1||basesByTeam[0].Contains(route[i])||basesByTeam[1].Contains(route[i])||
+                   escortMeters[i]-paidAt<spacing||routeLength-escortMeters[i]<spacing*.5f)continue;
+                escortCheckpoint[i]=true;paidAt=escortMeters[i];checkpointCount++;
+            }
             lane=new CartLane{previous=route[0],start=route[0],rotation=cargo[0].heading};
             SettleWheels(cargo[0],0);lane.rotation=cargo[0].heading;BeginWheelStep();PresentConvoy();
-            if(ReviewMatch)for(int i=0;i<route.Count;i++)Debug.Log($"MATCH ROUTE id={i} world={route[i]} pixel={layout.Pixel(route[i])}");
+            if(ReviewMatch)for(int i=0;i<route.Count;i++)Debug.Log($"MATCH ROUTE id={i} world={route[i]} pixel={layout.Pixel(route[i])} meters={escortMeters[i]:F1} checkpoint={escortCheckpoint[i]}");
         }
         int escortGoal;
         bool cartContested;
+        bool EscortReach(Vector3 cart,Vector3 at)=>(at-cart).sqrMagnitude<64&&
+            Mathf.Abs(at.y-cart.y)<=1.85f&&!ClosedToControl(cart+Vector3.up*.72f,at+Vector3.up*.8f);
         void MoveConvoy(float dt){
             var item=cargo[0];var pos=item.position;
             lane.previous=pos;lane.rotation=item.heading;BeginWheelStep();
             if(escortComplete||escortGoal>=escortRoute.Length)return;
             int attackers=0,defenders=0;
-            for(int i=0;i<members.Length;i++)if(Alive(i)&&(Where(i)-pos).sqrMagnitude<64){
-                var at=Where(i);
-                if(Mathf.Abs(at.y-pos.y)>1.85f||ClosedToControl(pos+Vector3.up*.72f,at+Vector3.up*.8f))continue;
+            for(int i=0;i<members.Length;i++)if(Alive(i)&&EscortReach(pos,Where(i))){
                 if(members[i].team==0)attackers++;else defenders++;
             }
             escortActive=attackers>0;
@@ -253,17 +320,27 @@ namespace ValleyCamcorder {
             var target=forward?escortRoute[escortGoal]:lane.start;
             if(GroundGap(target,pos)<(forward?1.05f:.12f)&&Mathf.Abs(target.y-pos.y)<.75f&&
                 !ClosedToControl(pos+Vector3.up*.62f,target+Vector3.up*.62f)){
-                lane.trail.Clear();
-                if(!forward){lane.Clear();escortDistance=lane.secured;return;}
-                lane.secured+=Vector3.Distance(escortRoute[checkpoint],escortRoute[escortGoal]);
-                escortDistance=lane.secured;lane.Clear();lane.start=pos;
+                lane.Clear();
+                if(!forward){
+                    escortDistance=escortMeters[checkpoint];
+                    if(checkpoint>securedCorner){
+                        // Continue backwards around a bend. A forward push
+                        // from here must drive this same segment again.
+                        escortGoal=checkpoint--;lane.start=escortReached[checkpoint];
+                    }else lane.trail.Clear();
+                    return;
+                }
                 checkpoint=escortGoal++;
-                if(ReviewMatch)Debug.Log($"MATCH CART reached={checkpoint} at={layout.Pixel(pos)} t={roundTime:F1} progress={escortDistance:F1}/{routeLength:F1} detours={lane.turns}");
+                escortDistance=escortMeters[checkpoint];
+                escortReached[checkpoint]=lane.start=pos;
+                if(ReviewMatch)Debug.Log($"MATCH CART reached={checkpoint} at={layout.Pixel(pos)} t={roundTime:F1} progress={escortDistance:F1}/{routeLength:F1} detours={lane.turns} checkpoint={escortCheckpoint[checkpoint]}");
                 if(escortGoal==escortRoute.Length){escortComplete=true;return;}
+                if(!escortCheckpoint[checkpoint]){lane.trail.Add(pos);return;}
+                securedCorner=checkpoint;lane.trail.Clear();
                 if(Rules.minutes>0)timeLeft+=Rules.sectorSeconds;
-                if(State==BattlePhase.Overtime&&timeLeft>0)State=BattlePhase.Playing;
-                sides[0].points++;Notice("CHECKPOINT  "+checkpoint);
-                for(int i=0;i<members.Length;i++)if(Alive(i)&&members[i].team==0&&(Where(i)-pos).sqrMagnitude<64){
+                if(State==BattlePhase.Overtime&&timeLeft>0){State=BattlePhase.Playing;overtime=0;abandoned=0;}
+                sides[0].points++;Notice("CHECKPOINT  "+sides[0].points+" / "+checkpointCount);
+                for(int i=0;i<members.Length;i++)if(Alive(i)&&members[i].team==0&&EscortReach(pos,Where(i))){
                     members[i].goals++;Reward(members[i],Rules.objectivePoints,"ESCORT");
                 }
                 return;
@@ -282,12 +359,20 @@ namespace ValleyCamcorder {
             lane.peak=Mathf.Max(lane.peak,motion.magnitude);
             var leg=escortRoute[escortGoal]-lane.start;leg.y=0;
             float amount=Mathf.Clamp01(Vector3.Dot(leg,step-lane.start)/Mathf.Max(.001f,leg.sqrMagnitude));
-            escortDistance=lane.secured+amount*Vector3.Distance(escortRoute[checkpoint],escortRoute[escortGoal]);
+            escortDistance=Mathf.Lerp(escortMeters[checkpoint],escortMeters[escortGoal],amount);
         }
         void ConvertRunner(BattleMember m){
             if(m.team==0)return;
+            if(Alive(m.index)){
+                // A touch is resolved after this frame's headcount. Keep the
+                // last contact and the final report on the same side totals.
+                sides[0].alive++;sides[0].remaining++;
+                sides[1].alive=Mathf.Max(0,sides[1].alive-1);
+                sides[1].remaining=Mathf.Max(0,sides[1].remaining-1);
+            }
             m.team=0;m.nextOrder=0;m.dashUntil=m.tagCooldown=0;
-            m.searchSite=m.task=-1;m.duty=BattleDuty.Intercept;
+            m.searchSite=m.task=m.tagPursuit=-1;m.tagRecallUntil=0;
+            m.duty=BattleDuty.Intercept;
             var actor=Actor(m.index);
             if(actor){
                 actor.SwitchChaser(IsRabbit(m.index-1));
@@ -297,7 +382,18 @@ namespace ValleyCamcorder {
                 FieldUniform.Wear(FieldRole.Bear,player);
                 Home=basesByTeam[0].id;
             }
-            foreach(var a in player.rivals)if(a)a.ClearContact();
+            // Orders following the old runner must not pursue a new ally.
+            // Other chasers keep their own independently sighted runners.
+            for(int i=1;i<=Rules.Players;i++){
+                var a=Actor(i);if(!a)continue;
+                a.ClearContact();
+                var follower=members[i];
+                if(follower.tagPursuit!=m.index)continue;
+                follower.tagPursuit=-1;follower.tagRecallUntil=follower.nextOrder=0;
+                follower.duty=BattleDuty.Search;
+                a.Order(a.Position,BattleDuty.Search,.75f);
+            }
+            hudFresh=nextStrategy=0;
             sides[0].points++;Notice(m.name+"  /  TAGGED");
         }
         void UpdateObjects(float dt){
@@ -308,7 +404,7 @@ namespace ValleyCamcorder {
             if(mode is BattleKind.LastStanding or BattleKind.Tag){
                 if(Rules.shrink&&Rules.minutes>0)
                     boundaryRadius=Mathf.Lerp((layout.northWest-layout.southEast).magnitude*layout.metresPerPixel*.51f,14,
-                        Mathf.SmoothStep(0,1,roundTime/(Rules.minutes*60)));
+                        Mathf.SmoothStep(0,1,deskZoneEnd<0?roundTime/(Rules.minutes*60):elapsedTicks/(float)deskZoneEnd));
                 bool hazard=roundTime>=nextHazard,loss=false;
                 if(hazard)nextHazard=roundTime+1;
                 for(int i=0;i<members.Length;i++){

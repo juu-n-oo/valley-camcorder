@@ -1,21 +1,59 @@
 using UnityEngine;
 using System.Collections.Generic;
 namespace ValleyCamcorder {
+    public sealed partial class ValleyBicycle {
+        // Only issued match vehicles opt into the result lock. Dismount,
+        // ReleaseBike and SetPilot(null) stay available for scene cleanup.
+        internal ValleyStrategicView MatchField;
+        bool ResultLocked=>MatchField&&MatchField.MatchEnded;
+        internal void CoastToStop(){
+            if(!Pilot&&!Rider)return;
+            // Holding the walking brake when stationary pedals backwards.
+            // Roll down under normal braking, then use the parking brake.
+            float speed=Speed;
+            Input(0,0,true,speed<1||speed>13,false,false);
+            if(!Ready||Dismounting)return;
+            if(Pilot&&!Pilot.Fallen&&Pilot.Figure)
+                Pilot.Figure.SetPositionAndRotation(transform.position,Quaternion.LookRotation(Forward,transform.up));
+            if(Rider&&Rider.Bicycle==this){
+                var along=Vector3.ProjectOnPlane(Forward,Vector3.up);
+                if(along.sqrMagnitude>.001f)Rider.transform.SetPositionAndRotation(transform.position,Quaternion.LookRotation(along));
+            }
+        }
+    }
     internal sealed partial class ValleyHouseArmor {
         internal bool MatchDriverReady=>Scout?places[0]?.Settled==true:Ready&&(Human||npc);
         internal bool DrivesMatchVehicle(ValleyCharacterDemo actor)=>MatchDriverReady&&
             (actor?(Scout?places[0].actor:npc)==actor:HumanDriver);
         internal bool TrackDrive=>tracks&&!Scout;
+        internal void RetireCrew(ValleyCharacterDemo actor){
+            if(!Scout){Release();return;}
+            var seat=actor?FindSeat(actor):localSeat;
+            if(seat!=null)Remove(seat);
+        }
         internal int MatchValue=>Scout?2:tracks?5:amphibious?4:3;
         internal void MatchStop(float dt){
-            if(!Ready||!gameObject.activeInHierarchy)return;
-            Drive(Mathf.Min(.04f,dt),0,0,false,false,false,false,false);
+            if(!gameObject.activeInHierarchy)return;
             if(music&&music.isPlaying)music.volume=Mathf.MoveTowards(music.volume,0,dt);
+            if(motor&&motor.isPlaying)motor.volume=Mathf.MoveTowards(motor.volume,0,dt);
+            if(!MatchDriverReady||Flooded||Speed==0&&Steer==0)return;
+            Drive(Mathf.Min(.045f,dt),0,0,false,false,false,false,false,serviceBrake:true);
+            // Movement AI is off. Carry only the settled crew as the vehicle
+            // slows, without restarting the door, weapon or steering solvers.
+            if(Scout){
+                foreach(var s in places)if(s.Settled){
+                    var figure=s.human?owner.transform:s.actor.Figure;
+                    if(figure)figure.SetPositionAndRotation(PositionInCar(s),RotationInCar(s));
+                }
+            }else{
+                var figure=Human?owner.transform:npc?npc.Figure:null;
+                if(figure)figure.SetPositionAndRotation(Rider,Facing);
+            }
         }
     }
     public sealed partial class ValleyStrategicView {
         sealed class Machine {
-            internal int side=-1,striker=-1;
+            internal int issuer=-1,side=-1,striker=-1;
             internal float at=-100,contact=-100,previous=100;
             internal bool fixedUp,stalled;
             internal Vector3 jam;
@@ -29,12 +67,14 @@ namespace ValleyCamcorder {
         }
         internal void TrackVehicle(ValleyHouseArmor vehicle,ValleyCharacterDemo driver){
             if(!Managed||!vehicle)return;
-            var m=new Machine();
+            var m=new Machine{issuer=TeamOf(driver)};
             motorPool[vehicle]=m;
             if(vehicle.DrivesMatchVehicle(driver))MarkOperator(m,driver);
         }
         internal void TrackBike(ValleyBicycle bike,ValleyCharacterDemo rider){
-            if(Managed&&bike)wheelPool[bike]=new Machine();
+            if(!Managed||!bike)return;
+            bike.MatchField=this;
+            wheelPool[bike]=new Machine{issuer=TeamOf(rider)};
         }
         internal void VehicleContact(ValleyHouseArmor vehicle,bool local,ValleyCharacterDemo shooter){
             if(!MatchLive||!motorPool.TryGetValue(vehicle,out var m))return;
@@ -56,12 +96,18 @@ namespace ValleyCamcorder {
         void AwardWreck(Machine m,Vector3 at,int value){
             if(wrecks.Count>=32)wrecks.RemoveAt(0);
             wrecks.Add(at);
-            if(m.side<0||roundTime-m.at>15)return;
-            var side=sides[m.side];
-            side.vehicles=Mathf.Max(0,side.vehicles-value*.46f);
-            if(m.striker<0||roundTime-m.contact>5)return;
+            // The issuer supplies a replacement even if a parked vehicle was
+            // lost after the driver's combat-credit window had expired.
+            if(Rules.mode==BattleKind.TotalWar&&m.issuer>=0){
+                var owner=sides[m.issuer];
+                owner.vehicles=Mathf.Max(0,owner.vehicles-value*.46f);
+            }
+            if(m.side<0||roundTime-m.at>Rules.driverCreditSeconds)return;
+            if(m.striker<0||roundTime-m.contact>Rules.damageCreditSeconds)return;
             var attacker=members[m.striker];
             if(attacker.team==m.side)return;
+            // Combat scoring can be tuned independently of Total War supply loss.
+            value=Rules.WreckValue(value);
             attacker.vehicles++;sides[attacker.team].destroyed++;
             if(Rules.mode==BattleKind.VehicleWarfare)sides[attacker.team].points+=value;
             Reward(attacker,Rules.vehiclePoints*value,"VEHICLE");
@@ -104,7 +150,8 @@ namespace ValleyCamcorder {
         internal void StopFleet(float dt){
             if(player.Car&&!motorPool.ContainsKey(player.Car))player.Car.MatchStop(dt);
             foreach(var pair in motorPool)if(pair.Key&&pair.Key.gameObject.activeInHierarchy)pair.Key.MatchStop(dt);
-            foreach(var pair in wheelPool)if(pair.Key&&pair.Key.Occupied)pair.Key.Input(0,0,true,false,false,false);
+            if(player.Bicycle&&!wheelPool.ContainsKey(player.Bicycle))player.Bicycle.CoastToStop();
+            foreach(var pair in wheelPool)if(pair.Key&&pair.Key.Occupied)pair.Key.CoastToStop();
         }
     }
 }

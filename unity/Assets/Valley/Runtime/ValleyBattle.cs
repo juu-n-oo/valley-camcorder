@@ -5,6 +5,14 @@ using System.Collections.Generic;
 namespace ValleyCamcorder {
     internal sealed partial class ValleyCharacterDemo {
         internal int MatchSlot=-1;
+        internal void RefillMatchReserves(){
+            // Patrol magazines already draw from an endless reserve on reload.
+            // Refill only consumable items. Never skip a magazine change or
+            // credit a supply bag for the infinite-ammunition option.
+            if(patrolCase)patrolCase.Replenish();
+            explosives?.Supply();
+            saddleKit?.Supply();
+        }
     }
     public sealed partial class ValleyStrategicView {
         internal static Func<string,int,bool> DeploymentAllowed;
@@ -23,6 +31,24 @@ namespace ValleyCamcorder {
         }
         internal Color TeamTint(int side)=>side<0?Color.white:Managed&&sides!=null&&side<sides.Length?
             sides[side].tint:side==0?ValleyOsd.Cyan:new Color(1,.35f,.23f);
+        // Live maps use the observer's friendly/hostile colours. Keep
+        // faction colours stable on flags, in the film and in the report.
+        Color TacticalTint(int side)=>side>=0&&Managed&&!MatchEnded&&Home!=null&&sides.Length==2?
+            TeamTint(side==PlayerTeam?0:1):TeamTint(side);
+        bool MapUnit(ValleyCharacterDemo unit){
+            if(!Managed)return true;
+            int i=unit.MatchSlot+1;
+            if(i<1||i>Rules.Players||!Alive(i))return false;
+            // A hidden flag must not remain trackable via its carrier's dot.
+            int item=members[i].item;
+            return item<0||members[i].team==PlayerTeam||item<cargo.Count&&cargo[item].visible;
+        }
+        bool MapSite(Site site,out BattlePost post){
+            post=null;
+            if(!Managed)return true;
+            if(!site.available||!byLabel.TryGetValue(site.label,out post))return false;
+            return post.home||(Home==null?Rules.Posts||Rules.mode==BattleKind.Territory:!post.disabled);
+        }
         internal bool Enemies(ValleyCharacterDemo a,ValleyCharacterDemo b)=>a!=b&&TeamOf(a)!=TeamOf(b);
         internal bool MatchCanHit(ValleyCharacterDemo a,ValleyCharacterDemo b)=>MatchLive&&a!=b&&
             (Rules.friendlyFire||Enemies(a,b));
@@ -53,13 +79,13 @@ namespace ValleyCamcorder {
                 var saved=GUI.matrix;
                 var east=Vector3.Cross(Vector3.up,layout.North);
                 foreach(var p in objectives){
-                    if(p.disabled||p.locked||p.owner<0)continue;
+                    if(p.disabled||p.locked||p.owner<0||project==projectSurvey&&!ScopePost(p))continue;
                     var centre=project(p.point);
                     if(!rect.Contains(centre))continue;
                     float x=Vector2.Distance(centre,project(p.point+east*p.EastExtent));
                     float y=Vector2.Distance(centre,project(p.point-layout.North*p.SouthExtent));
                     if(x<3||y<3||centre.x-x<rect.x||centre.y-y<rect.y||centre.x+x>rect.xMax||centre.y+y>rect.yMax)continue;
-                    var tint=TeamTint(p.owner);
+                    var tint=TacticalTint(p.owner);
                     tint.a=p.contested?.14f:p.connected?.24f:.09f;
                     GUI.color=Color.white;
                     GUI.matrix=saved*Matrix4x4.TRS(centre,Quaternion.identity,new Vector3(x/y,1,1));
@@ -79,7 +105,7 @@ namespace ValleyCamcorder {
                     var min=Vector2.Max(rect.min,Vector2.Min(left,right));
                     var max=Vector2.Min(rect.max,Vector2.Max(left,right));
                     if(max.x<=min.x||max.y<=min.y)continue;
-                    var c=TeamTint(cell.owner);c.a=cell.connected?.24f:.09f;
+                    var c=TacticalTint(cell.owner);c.a=cell.connected?.24f:.09f;
                     GUI.color=c;
                     GUI.DrawTexture(Rect.MinMaxRect(min.x,min.y,max.x,max.y),Texture2D.whiteTexture);
                 }
@@ -88,8 +114,14 @@ namespace ValleyCamcorder {
                 if(!token.visible)continue;
                 var xy=project(token.position);
                 if(!rect.Contains(xy))continue;
-                GUI.color=token.team>=0?TeamTint(token.team):ValleyOsd.Yellow;
-                GUI.DrawTexture(new Rect(xy.x-4,xy.y-4,8,8),Texture2D.whiteTexture);
+                GUI.color=token.team>=0?TacticalTint(token.team):ValleyOsd.Yellow;
+                if(Rules.mode==BattleKind.TreasureHunt&&token.value>=3){
+                    GUI.DrawTexture(new Rect(xy.x-6,xy.y-6,12,12),Texture2D.whiteTexture);
+                    GUI.color=ValleyOsd.Blue;
+                    GUI.DrawTexture(new Rect(xy.x-4,xy.y-4,8,8),Texture2D.whiteTexture);
+                    GUI.color=ValleyOsd.Yellow;
+                    GUI.DrawTexture(new Rect(xy.x-2,xy.y-2,4,4),Texture2D.whiteTexture);
+                }else GUI.DrawTexture(new Rect(xy.x-4,xy.y-4,8,8),Texture2D.whiteTexture);
             }
             GUI.color=old;
         }
@@ -103,8 +135,10 @@ namespace ValleyCamcorder {
         internal sealed class BattleObject {
             internal Vector3 home,position;
             internal int team=-1,carrier=-1,value=1;
-            internal bool visible=true;
+            internal bool visible=true,fromDrop;
             internal float timer;
+            internal int signalTick=-1;
+            internal Vector3 signal;
             internal Transform model,socket;
             internal ValleyCargoMount mount;
             internal Quaternion heading;
@@ -113,10 +147,10 @@ namespace ValleyCamcorder {
         BattleCause cause;
         int victor=-1,front,finalSector,orderCursor;
         bool resultLocked,firstSpawn,awaitingPlayer,skipCapture,aiStopped;
-        float roundTime,abandoned,holdClock,nextStrategy,nextRoster,nearEnd;
+        float roundTime,abandoned,nextStrategy,nextRoster,nearEnd;
         double debt;
         // Count deciseconds instead of repeatedly adding a float to a 30+ min timer.
-        int elapsedTicks,remainingTicks,extraTicks;
+        int elapsedTicks,remainingTicks,extraTicks,holdTicks;
         float timeLeft {get=>remainingTicks*.1f;set=>remainingTicks=value>0?Mathf.Max(1,Mathf.RoundToInt(value*10)):0;}
         float overtime {get=>extraTicks*.1f;set=>extraTicks=Mathf.Max(0,Mathf.RoundToInt(value*10));}
         const double BattleInterval=.1;
@@ -136,7 +170,7 @@ namespace ValleyCamcorder {
             var n=Actor(index);
             return n&&n.isActiveAndEnabled&&!n.Fallen&&n.Health>0;
         }
-        internal int InitialFunds=>Rules.mode is BattleKind.VehicleWarfare or BattleKind.Sandbox?Rules.vehicleCredit:Rules.startingCredit;
+        internal int InitialFunds=>Rules.OpeningFunds;
         internal int MatchStrength=>Rules.Players;
         internal int SlotTeam(int slot)=>members[slot+1].team;
         internal bool IsAway(int slot)=>SlotTeam(slot)!=PlayerTeam;
@@ -149,13 +183,15 @@ namespace ValleyCamcorder {
             var p=Member(driver);
             if(p==null||p.item>=0&&!Rules.carrierRide)return false;
             if(Rules.mode==BattleKind.TotalWar&&!SupportAvailable(p.team,kind!=1))return false;
-            return byLabel.TryGetValue(label,out var post)&&post.parking&&(post.home||post.connected&&(kind==1?post.bikeLimit:post.vehicleLimit)>0);
+            return byLabel.TryGetValue(label,out var post)&&OffersBay(post,kind)&&
+                (post.home?Home==null||basesByTeam[p.team]==post:post.owner==p.team&&SecuredDepot(post));
         }
         internal bool ActiveRival(int slot)=>Managed&&slot<Rules.Players&&!members[slot+1].removed;
         static bool IsHq(string id)=>id!=null&&id.EndsWith(" HQ",StringComparison.Ordinal);
         internal bool ReviewMatch=>BattleRules.Audit;
         internal string Unavailable=>matchWarning;
         void AppendMatchSites(){
+            AppendLevelSites();
             if(!Managed||basesByTeam==null||Rules.Individual)return;
             foreach(var p in basesByTeam){
                 if(p==null||Array.Exists(sites,s=>s.label==p.id))continue;
@@ -164,21 +200,27 @@ namespace ValleyCamcorder {
             }
         }
         void ResetBattle(){
+            RestoreDeskPreview();
             foreach(var mat in objectiveMats)if(mat)Destroy(mat);
             objectiveMats.Clear();
             foreach(var item in cargo)if(item.model)Destroy(item.model.gameObject);
             cargo.Clear();objectives.Clear();byLabel.Clear();grid=null;
+            ResetLevels();
             sides=null;members=null;basesByTeam=null;
             motorPool.Clear();wheelPool.Clear();expiredBikes.Clear();ResetCycleCounts();
             skirmishes.Clear();wrecks.Clear();actionText=null;actionUntil=0;
             Rules=null;resultLocked=false;firstSpawn=false;awaitingPlayer=false;
+            EconomyReview=null;ResetFieldOrders();
             State=BattlePhase.Loading;
             matchWarning=null;skipCapture=false;aiStopped=false;
             if(deskSpeed!=1)Time.timeScale=1;
             deskSpeed=1;deskLens=0;debugMatch=debugSites=debugRoute=debugOrders=false;
+            debugTeam=debugPost=0;debugStatus=null;deskZoneEnd=-1;StartHome=null;
+            deskPads.Clear();deskPins=null;deskReleased=-1;deskLayersOnly=false;
+            Array.Fill(inPost,-1);
             cause=BattleCause.None;victor=-1;
-            news=lastCost=null;roundTime=timeLeft=overtime=abandoned=holdClock=nextStrategy=nextRoster=nearEnd=newsUntil=0;
-            elapsedTicks=0;debt=0;front=finalSector=orderCursor=activePosts=0;
+            news=lastCost=null;roundTime=timeLeft=overtime=abandoned=nextStrategy=nextRoster=nearEnd=newsUntil=0;
+            elapsedTicks=holdTicks=0;debt=0;front=finalSector=orderCursor=activePosts=0;
             ResetPresentation();
         }
         bool PrepareBattle(){
@@ -187,6 +229,7 @@ namespace ValleyCamcorder {
             // session clock. Only --match-review/--mode opts them into scoring.
             if((player.rideTest||BattleRules.Has("--index-review")||ManualClock)&&!BattleRules.Audit)return true;
             Rules=BattleRules.Settings();
+            InstallLevels();
             int count=Rules.Individual?Rules.Players+1:Rules.teams;
             sides=new BattleSide[count];
             for(int i=0;i<count;i++)sides[i]=new BattleSide(i,Rules.tickets);
@@ -197,9 +240,13 @@ namespace ValleyCamcorder {
                 if(!site.available)continue;
                 var post=new BattlePost(site.label,site.ground,ControlRadius,count);
                 post.home=IsHq(site.label);
-                post.Configure(Array.Find(layout.points,x=>x.id==site.label),layout.North,ValleyBlock.Active);
+                levelSites.TryGetValue(site.label,out post.level);
+                post.Configure(post.level?.marker??Array.Find(layout.points,x=>x.id==site.label),layout.North);
                 if(post.home)homes.Add(post);
-                else objectives.Add(post);
+                else{
+                    objectives.Add(post);
+                    if(post.parking)player.RegisterMatchBase(post.id,post.point,true);
+                }
                 byLabel[post.id]=post;
             }
             if(homes.Count<2)return Reject("TWO SAFE HEADQUARTERS REQUIRED");
@@ -280,19 +327,37 @@ namespace ValleyCamcorder {
                 for(int i=0;i<members.Length;i++)members[i].team=i==0?local:i==1?0:1;
             }
             SetupObjectives();
+            PlanOpening();
             BeginApproachReview();
             player.opponentTempo=Rules.difficulty==0?.65f:Rules.difficulty==2?1.48f:1;
             player.pointsPerKill=Rules.killPoints;
             player.account.balance=InitialFunds;
             if(Rules.hour>=0)ValleyRoundClock.Synchronize(ValleyRoundClock.Start.Date.AddHours(Rules.hour),()=>roundTime);
         }
+        // In Tag the live headquarters changes when a runner is caught.
+        internal string StartHome{get;private set;}
         internal FieldRole StartRole{get;private set;}
         internal string StartKit{get;private set;}
+        internal HouseKit StartVehicle{get;private set;}
         void BeginFighting(){
             if(!Managed)return;
             if(!firstSpawn){
+                StartHome=Home;
                 StartRole=FieldUniform.Role;
                 StartKit=houseSelected?(kit.scout>0?"scout":"car"):cycleSelected?"bike":"foot";
+                // Preserve the first vehicle for Restart without overwriting
+                // later garage edits or changing the next unscripted rematch.
+                StartVehicle=null;
+                if(houseSelected){
+                    var copy=new HouseKit();
+                    if(kit.scout!=0)copy.ScoutSet(kit.scout);else copy.Preset(kit.hull,kit.tracks);
+                    copy.main=kit.main;copy.flameScout=kit.flameScout;
+                    copy.paint.Clear();
+                    foreach(var color in kit.paint)copy.paint[color.Key]=color.Value;
+                    StartVehicle=copy;
+                }
+                CheckStartPositions();
+                AssignOpeningScouts();
                 firstSpawn=true;State=BattlePhase.Playing;
                 var date=ValleyRoundClock.Now;
                 ValleyRoundClock.Synchronize(date,()=>roundTime);
@@ -303,7 +368,11 @@ namespace ValleyCamcorder {
         void MatchUpdate(){
             if(!Managed)return;
             DevInput();
-            if(resultLocked){AdvanceFilm(Time.unscaledDeltaTime);return;}
+            if(resultLocked){
+                // A skipped film can finish before a fast rider has stopped.
+                if(State==BattlePhase.Scoreboard)StopFleet(Mathf.Min(.075f,Time.unscaledDeltaTime));
+                AdvanceFilm(Time.unscaledDeltaTime);return;
+            }
             bool paused=MapPaused||!Active&&player.Paused;
             if(paused&&State!=BattlePhase.Paused){beforePause=State;State=BattlePhase.Paused;}
             if(!paused&&State==BattlePhase.Paused)State=beforePause;
@@ -322,6 +391,7 @@ namespace ValleyCamcorder {
                 debt-=BattleInterval;
                 TickRound(BattleStep,trace);
             }
+            FieldOrders();
             PresentConvoy();
             if(trace)EntryTrace.FinishFrame(begun,reconciled);
         }
@@ -334,23 +404,40 @@ namespace ValleyCamcorder {
             double props=trace?Time.realtimeSinceStartupAsDouble:0;
             UpdatePosts(dt);
             double flags=trace?Time.realtimeSinceStartupAsDouble:0;
-            if(roundTime>=nextRoster){nextRoster=roundTime+.5f;UpdateStatistics();FleetStatistics();
-                if(Rules.unlimitedAmmo&&Alive(0))player.Equipment.SupplyLoadout();}
+            if(roundTime>=nextRoster){
+                nextRoster=roundTime+.5f;UpdateStatistics();FleetStatistics();
+                if(Rules.unlimitedAmmo){
+                    if(Alive(0))player.Equipment.SupplyLoadout();
+                    for(int i=1;i<=Rules.Players;i++)if(Alive(i))Actor(i).RefillMatchReserves();
+                }
+            }
             double records=trace?Time.realtimeSinceStartupAsDouble:0;
             CheckWinner(dt);
+            if(!MatchEnded)timeline?.Observe();
             if(trace)EntryTrace.TickCosts(begun,props,flags,records);
         }
     }
     public sealed partial class ValleyPlayer {
-        internal void RegisterMatchBase(string id,Vector3 pad){
+        internal void RegisterMatchBase(string id,Vector3 pad,bool forward=false){
             int i=baseLabels.IndexOf(id);
             if(i<0){i=bases.Count;baseLabels.Add(id);bases.Add(pad);}
             else bases[i]=pad;
-            if(bays.Exists(b=>b.site==i))return;
+            if(!forward&&bays.Exists(b=>b.site==i))return;
+            // Forward posts reuse surveyed pads; an NPC must be able to leave
+            // from the same depot that is offered to a human on the map.
+            if(forward){
+                for(int j=0;j<postBase.Count&&j<stations.Count;j++){
+                    if(postBase[j]!=i)continue;
+                    var p=stations[j];
+                    if((p-pad).sqrMagnitude>15*15||Mathf.Abs(p.y-pad.y)>3.5f||
+                        bays.Exists(b=>b.site==i&&(b.point-p).sqrMagnitude<9))continue;
+                    bays.Add(new Bay{point=p,site=i});
+                }
+            }
             for(int k=0;k<12;k++){
                 var lane=Quaternion.Euler(0,k*30,0)*Vector3.forward;
                 if(!StrategicView.FindSpawn(pad+lane*9,out var slot)||(slot-pad).sqrMagnitude>225||
-                    bays.Exists(b=>b.site==i&&(slot-b.point).sqrMagnitude<16)||!ValleyHouseArmor.Room(slot,lane))continue;
+                    bays.Exists(b=>b.site==i&&(slot-b.point).sqrMagnitude<16)||!forward&&!ValleyHouseArmor.Room(slot,lane))continue;
                 bays.Add(new Bay{point=slot,site=i});
             }
         }

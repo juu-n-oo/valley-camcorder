@@ -181,12 +181,11 @@ namespace ValleyCamcorder
             void Play(string key,float delay,float amount){
                 var clip=ActionClip(key);
                 if(!clip)return;
-                var speaker=WorldSource(key,at,transform,amount);
+                var speaker=WorldSource(key,at,transform,amount*PortalGain(at,out _));
                 speaker.clip=clip;
                 speaker.dopplerLevel=0;
                 speaker.spatialBlend=1;
-                speaker.minDistance=2.4f;
-                speaker.maxDistance=18;
+                Space(speaker,18);
                 speaker.PlayDelayed(delay);
                 Destroy(speaker.gameObject,delay+clip.length+.1f);
             }
@@ -248,7 +247,7 @@ namespace ValleyCamcorder
                 var source=slot.source;
                 source.transform.position=at;
                 source.pitch=.925f+.044f*(ordinal%5)+(roll?.085f:0);
-                source.volume=(roll?.123f:.224f)*Mathf.Lerp(.56f,1,Mathf.InverseLerp(.55f,4,speed));
+                source.volume=PortalGain(at,out _)*(roll?.123f:.224f)*Mathf.Lerp(.56f,1,Mathf.InverseLerp(.55f,4,speed));
                 slot.filter.cutoffFrequency=roll?865:560;
                 slot.available=now+.03+clip.length/source.pitch;
                 source.clip=clip;
@@ -275,7 +274,7 @@ namespace ValleyCamcorder
                 var voice=slot.source;
                 voice.transform.position=point;
                 int part=ordinal%3;
-                voice.volume=gain*(ground?.24f:.215f)*(part==1?.87f:1);
+                voice.volume=gain*PortalGain(point,out _)*(ground?.24f:.215f)*(part==1?.87f:1);
                 voice.pitch=(ground?1.06f:1.43f)+(part==0?.14f:part==1?-.09f:.03f);
                 slot.filter.cutoffFrequency=ground?740:1230;
                 // Keep impacts distinct without accumulating a long queue when
@@ -470,6 +469,7 @@ namespace ValleyCamcorder
             using var entryAudit=ValleyEntryReview.Measure(6);
             if (world.Map == null) return;
             ReflexFade();
+            ListenInside();
             var at=world.Map.FallPoint(Ear);
             falls.transform.position=at;
             var range=Vector3.Distance(at,Ear);
@@ -579,7 +579,7 @@ namespace ValleyCamcorder
             if((at-Ear).sqrMagnitude>64*64||AudioListener.pause)return null;
             if(!treeRecording)treeRecording=Resources.Load<AudioClip>("HouseArmor/TreeFall");
             if(!treeRecording)return null;
-            var voice=WorldSource("Timber",at,transform,.98f);
+            var voice=WorldSource("Timber",at,transform,.98f*PortalGain(at,out _));
             voice.spatialBlend=1;
             voice.dopplerLevel=0;
             Space(voice,64);
@@ -647,9 +647,9 @@ namespace ValleyCamcorder
                 source.maxDistance=range;
                 source.pitch=pitch;
                 float far=Mathf.SmoothStep(0,1,Mathf.InverseLerp(near,range,listener?Vector3.Distance(at,Ear):0));
-                source.volume=volume*Mathf.Lerp(1,.46f,depthTarget/.62f);
+                source.volume=volume*PortalGain(at,out float partitionBand)*Mathf.Lerp(1,.46f,depthTarget/.62f);
                 source.spread=Mathf.Lerp(bank==blasts?54:15,5,far);
-                slot.filter.cutoffFrequency=Mathf.Lerp(AirBand(listener?Vector3.Distance(at,Ear):0,range,bank==blasts),720,depthTarget/.62f);
+                slot.filter.cutoffFrequency=Mathf.Min(partitionBand,Mathf.Lerp(AirBand(listener?Vector3.Distance(at,Ear):0,range,bank==blasts),720,depthTarget/.62f));
                 ImpactUses++;
                 return source;
             }
@@ -706,12 +706,13 @@ namespace ValleyCamcorder
             else if(!effects.TryGetValue(key,out clip)) return;
             LastWorldCue=key;
             if(gun||key=="flyby"||key=="RocketPass"){
+                float transfer=PortalGain(at,out float ceilingHz);
                 var pool=gun?gunVoices:passVoices;
                 AudioSource voice=null;
                 for(int i=0;i<pool.Count;i++){
                     if(pool[i].isPlaying)continue;
                     voice=pool[i];
-                    if(gun)gunAir[i].cutoffFrequency=Mathf.Lerp(AirBand(distance,range,false),690,depthTarget/.62f);
+                    if(gun)gunAir[i].cutoffFrequency=Mathf.Min(ceilingHz,Mathf.Lerp(AirBand(distance,range,false),690,depthTarget/.62f));
                     break;
                 }
                 if(!voice)return;
@@ -723,7 +724,7 @@ namespace ValleyCamcorder
                 float center=rocket?(variantPass==0?.92f:variantPass==1?1.055f:.813f):
                     (variantPass==0?.91f:variantPass==1?1.18f:1.04f);
                 voice.pitch=gun?UnityEngine.Random.Range(.96f,1.04f):center+UnityEngine.Random.Range(-.019f,.019f);
-                float level=volume*Mathf.Lerp(1,.46f,depthTarget/.62f);
+                float level=volume*transfer*Mathf.Lerp(1,.46f,depthTarget/.62f);
                 voice.PlayOneShot(clip,level);
                 if(!gun){
                     var trail=at+flightDirection*(.38f+.17f*variantPass);
@@ -836,7 +837,8 @@ namespace ValleyCamcorder
                 ground.cutoffFrequency=135;ground.highpassResonanceQ=.63f;
                 footVoices.Add(source);
             }
-            source.GetComponent<AudioLowPassFilter>().cutoffFrequency=Mathf.Lerp(4100,1850,far);
+            volume*=PortalGain(at+Vector3.up*.075f,out float ceilingHz);
+            source.GetComponent<AudioLowPassFilter>().cutoffFrequency=Mathf.Min(ceilingHz,Mathf.Lerp(4100,1850,far));
             source.transform.position=at;
             source.volume=volume;
             source.clip=clips[UnityEngine.Random.Range(0,clips.Count)];
@@ -1029,7 +1031,7 @@ namespace ValleyCamcorder
 
         internal void DuffelDrop(Vector3 at){
             if(!banks.TryGetValue("supply-duffel",out var clips)||clips.Count==0)return;
-            var source=WorldSource("Duffel landing",at,transform,1);
+            var source=WorldSource("Duffel landing",at,transform,PortalGain(at,out _));
             source.clip=clips[0];
             source.pitch=.79f;
             // Reuse the recorded bag impact between the two zipper strokes.

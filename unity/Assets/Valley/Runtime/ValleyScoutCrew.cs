@@ -76,6 +76,7 @@ namespace ValleyCamcorder
    var s=localSeat;
    var eye=PositionInCar(s)+(transform.up*(Mathf.Lerp(Mathf.Min(1.134f,(fit?.s[9]??1.7f)-.525f),1.519f,s.rise))+transform.forward*.025f)*SizeFactor;
    var q=transform.rotation*Quaternion.Euler(s.tilt,s.pan,0);
+   if(s.index==1)eye=PassengerEye(s,eye);
    // Turn around the shoulder so the headrest stays behind the eye.
    float glance=Mathf.SmoothStep(0,1,Mathf.InverseLerp(115,164,Mathf.Abs(Mathf.DeltaAngle(0,s.pan))))*(1-s.lean)*(1-s.rise);
    eye-=transform.right*(s.Side*.415f*glance*SizeFactor);
@@ -101,6 +102,7 @@ namespace ValleyCamcorder
      if(!Self(h.collider))length=Mathf.Min(length,Mathf.Max(.31f,h.distance-.1f));
     var at=focus+offset.normalized*length;
     owner.view.transform.SetPositionAndRotation(at,Quaternion.LookRotation((s.Settled?eye+q*Vector3.forward*35:focus+transform.right*s.Side*.71f)-at));
+    if(s.Settled)PortView(owner.view.transform,.31f);
    }else {owner.view.transform.SetPositionAndRotation(eye,q);ApplyShock(owner.view.transform);}
   }
   internal void BreakScreen(){
@@ -118,6 +120,7 @@ namespace ValleyCamcorder
    rocketGate=Time.time+.26f;
    Puff(dart.position,-dir,Color.white,27,.25f,6,.48f);
    owner.StartCoroutine(FieldTrace.Sample("ScoutCrew.Fly",Fly(shot,dir,true,places[0].actor,owner)));
+   PortRelease(3,Mathf.Sign(transform.InverseTransformPoint(dart.position).x));
    if(launched==2&&!HumanDriver)rocketReset=Time.time+FeedTime(3);
    return true;
   }

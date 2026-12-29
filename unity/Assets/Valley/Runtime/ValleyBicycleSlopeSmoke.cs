@@ -195,10 +195,18 @@ namespace ValleyCamcorder
             int count=0;
             // Run the player drive function with real hull, ground and cast
             // filters. Sample final full seconds, also verify displacement.
-            for(int c=0;c<16;c++){
+            // The four exported scout shells have non-consecutive keys.
+            // Exercise exactly the same catalogue as the vehicle menu.
+            int wheeled=HouseKit.Houses.Length,standard=2*wheeled;
+            int fleet=standard+HouseKit.Scouts.Length;
+            for(int c=0;c<fleet;c++){
                 var kit=new HouseKit();
-                if(c<10)kit.Preset(c%5+1,c>=5);else kit.ScoutSet(c-8);
-                string key=c<10?(c<5?"H":"T")+(c%5+1):"S"+(c-8);
+                if(c<standard)kit.Preset(HouseKit.Houses[c%wheeled],c>=wheeled);
+                else kit.ScoutSet(HouseKit.Scouts[c-standard]);
+                string key=c<standard?(c<wheeled?"H":"T")+kit.hull:"S"+kit.scout;
+                if(c>=standard&&kit.scout!=HouseKit.Scouts[c-standard]){
+                    Assert(false,"Invalid scout key at position "+c);yield break;
+                }
                 player.Warp(start-Vector3.right*1.5f,0,0);
                 var car=ValleyHouseArmor.Spawn(player,start,Vector3.forward,kit);
                 car.ReviewDrive=true;car.RollingStart();
@@ -222,7 +230,7 @@ namespace ValleyCamcorder
                 car.Release();car.gameObject.SetActive(false);Destroy(car.gameObject);
                 yield return null;
             }
-            if(!Assert(count==16&&carPace>16&&carBoost>26,"All land patrols cover a straight and attain both cruise speeds"))yield break;
+            if(!Assert(count==fleet&&carPace>16&&carBoost>26,"All land patrols cover a straight and attain both cruise speeds"))yield break;
         }
 
         IEnumerator PedalRun(){
@@ -233,7 +241,8 @@ namespace ValleyCamcorder
             for(int mode=0;mode<2;mode++){
                 bool sprint=mode==1;
                 Place(0,0);yield return Drive(27);
-                float travel=0,measured=0,peakRPM=0,high=0;
+                float travel=0,measured=0,peakRPM=0,high=0,side=0,angle=0;
+                var line=bike.Body.position;int firstAir=-1;
                 int contacts=0,total=0;
                 for(float time=0;time<12;time+=tick){
                     var p=bike.Body.position;
@@ -241,6 +250,15 @@ namespace ValleyCamcorder
                     yield return end;
                     float step=bike.Body.position.z-p.z;
                     travel+=step;
+                    var drift=bike.Body.position.x-line.x;
+                    side=Mathf.Max(side,Mathf.Abs(drift));
+                    float yaw=Vector3.SignedAngle(Vector3.forward,Vector3.ProjectOnPlane(bike.Forward,Vector3.up),Vector3.up);
+                    angle=Mathf.Max(angle,Mathf.Abs(yaw));
+                    int index=Mathf.RoundToInt(time/tick);
+                    bool lost=!bike.wheels[0].isGrounded||!bike.wheels[1].isGrounded;
+                    bool left=firstAir<0&&lost;
+                    if(left)firstAir=index;
+                    if(index%50==0||left)Debug.Log($"CYCLE TRACE sprint={sprint} t={time:F2} z={travel:F2} v={bike.Speed:F2} dx={drift:F3} height={bike.Body.position.y-line.y:F3} yaw={yaw:F3} steer={bike.Steer:F2} up={bike.transform.up.y:F4} airborne={lost}");
                     if(time>=10){measured+=step;total++;if(bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded)contacts++;}
                     peakRPM=Mathf.Max(peakRPM,bike.Motion.Cadence);
                     high=Mathf.Max(high,bike.Speed);
@@ -249,7 +267,7 @@ namespace ValleyCamcorder
                 float result=measured/(total*tick);
                 if(sprint)boost=result;else pace=result;
                 bool run=bike.Rider==player&&player.Bicycle==bike&&bike.CanRide&&peakRPM<134&&contacts>=total*.9f&&
-                    result>(sprint?carBoost:carPace)+.7f;
+                    result>(sprint?carBoost:carPace)+.7f&&side<2.5f;
                 var from=bike.Body.position;
                 float brake=0;
                 for(;brake<8&&Mathf.Abs(bike.Speed)>.15f;brake+=tick){
@@ -258,7 +276,7 @@ namespace ValleyCamcorder
                 float stop=(bike.Body.position-from).magnitude;
                 run&=brake<6&&bike.Rider==player&&bike.transform.up.y>.86f;
                 valid&=run;
-                Debug.Log($"ROAD CYCLE sprint={sprint} mps={result:F3} peak={high:F3} rpm={peakRPM:F2} wheels={contacts}/{total} x={travel:F2} stop={stop:F2} seconds={brake:F3} seated={bike.Rider==player} pass={run}");
+                Debug.Log($"ROAD CYCLE sprint={sprint} mps={result:F3} peak={high:F3} rpm={peakRPM:F2} wheels={contacts}/{total} x={travel:F2} stop={stop:F2} seconds={brake:F3} drift={side:F3} yaw={angle:F2} firstAir={firstAir} seated={bike.Rider==player} pass={run}");
             }
             Debug.Log($"ROAD VERDICT bike={pace:F3}/{boost:F3} car={carPace:F3}/{carBoost:F3} pass={valid}");
             if(!Assert(valid,"A grounded bicycle beats the quickest patrol in both gears, brakes and retains the rider"))yield break;

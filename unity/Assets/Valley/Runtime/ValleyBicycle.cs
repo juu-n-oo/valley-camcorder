@@ -243,7 +243,7 @@ namespace ValleyCamcorder
         {
             DismountAge=-1;StopControls();Rider=null;visualRider.Hide();
         }
-        public void StopControls(){ReleaseSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
+        public void StopControls(){tracking=false;ReleaseSiren();HornHeld=false;inputForward=inputTurn=inputBrake=0;inputHard=false;}
         public void Input(float forward,float turn,bool soft,bool hard,bool h,bool j,bool sprint=false)
         {
             if(Dismounting){inputForward=inputTurn=inputBrake=0;inputHard=true;return;}
@@ -296,6 +296,39 @@ namespace ValleyCamcorder
                 Body.AddForce(-dir*Mathf.Min(speed/dt,decel*contact),ForceMode.Acceleration);
             }
         }
+        // Hands naturally correct small yaw errors while rolling in a
+        // straight line. At road speed the light front wheel can otherwise
+        // amplify a tiny disparity between the outrigger contacts. Only use
+        // torque and tyre friction. Release the line on steering, side impact,
+        // lifting the front at a crest, or any loss of support.
+        Vector3 coastAxis;
+        bool tracking;
+        static readonly bool assist=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--free-trail")<0;
+        void Trail(float dt,float speed,float demand,int contacts,Vector3 up,bool braking)
+        {
+            if(!assist||!Occupied||!Ready||!CanRide||contacts!=2||speed<1.45f||
+                Mathf.Abs(demand)>.035f||Mathf.Abs(Steer)>.14f||up.y<.82f||
+                Vector3.Dot(up,transform.up)<.93f||Dismounting||Body.isKinematic){
+                tracking=false;return;
+            }
+            Vector3 along=Vector3.ProjectOnPlane(Forward,up).normalized;
+            if(!tracking){coastAxis=along;tracking=true;}
+            float error=Vector3.SignedAngle(along,Vector3.ProjectOnPlane(coastAxis,up),up)*Mathf.Deg2Rad;
+            float spin=Vector3.Dot(Body.angularVelocity,up);
+            Vector3 side=Vector3.Cross(up,along);
+            float slip=Vector3.Dot(Body.linearVelocity,side);
+            if(Mathf.Abs(error)>.28f||Mathf.Abs(spin)>1.25f||Mathf.Abs(slip)>3.6f){
+                tracking=false;return;
+            }
+            float traction=Mathf.Min(tire[0],tire[1])*Mathf.InverseLerp(1.45f,7.4f,speed);
+            float yaw=Mathf.Clamp(error*56-spin*13,-5,5);
+            Body.AddTorque(up*(yaw*traction),ForceMode.Acceleration);
+            // Contact forces are bounded to the available grip. Never erase
+            // a sideways impulse, change road speed or force an airborne pose.
+            float gain=braking?2.3f:3.85f;
+            float lateral=Mathf.Clamp(-slip/Mathf.Max(dt,.134f),-gain,gain);
+            Body.AddForce(side*(lateral*traction),ForceMode.Acceleration);
+        }
         float restTime;
         void FixedUpdate()
         {
@@ -303,6 +336,7 @@ namespace ValleyCamcorder
             var dt=Time.fixedDeltaTime;
             if(!Body||Body.isKinematic||wheels==null||wheels.Length<4)return;
             if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
+            if(heldForBoarding&&Pilot&&Pilot.WaitingForStart)return;
             if(Pilot&&Pilot.DeepCycle(transform.position)){
                 StopControls();Eject(4,"water");return;
             }
@@ -328,13 +362,16 @@ namespace ValleyCamcorder
             }else restTime=0;
             var speed=Speed;
             float turnLimit=LockAt(Mathf.Abs(speed));
-            Steer=Mathf.Lerp(Steer,inputTurn*turnLimit,1-Mathf.Exp(-dt*10));
+            float push=inputForward,requestedTurn=inputTurn*turnLimit;
+            if(Pilot&&Ready&&!Dismounting)Pilot.LimitPassInput(speed,ref push,ref requestedTurn);
+            Steer=Mathf.Lerp(Steer,requestedTurn,1-Mathf.Exp(-dt*10));
             var braking=Occupied&&Ready&&(inputBrake>0||inputHard);
+            Trail(dt,speed,requestedTurn,contacts,normal,braking);
             Brake=braking?(inputHard?1:.46f):0;
             var reverse=Occupied&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
             ReverseAge=reverse?ReverseAge+dt:0;
             // Start the wheels on input, independently of the rider's foot animation.
-            var pushing=Occupied&&(Ready||Rider)&&inputForward>0&&!braking&&!Dismounting&&CanRide;
+            var pushing=Occupied&&(Ready||Rider)&&push>0&&!braking&&!Dismounting&&CanRide;
             if(pushing&&PushAge<0){
                 PushAge=Mathf.Abs(speed)<.35f?0:ValleyCycleReference.PushDuration;
                 if(Rider&&PushAge==0&&MountAge<3&&Rider.sound)Rider.sound.SaddleLift(Rider);
@@ -562,7 +599,7 @@ namespace ValleyCamcorder
         float nextBeadSound;
         public void PartHit(ValleyBicyclePart p,float damage,Vector3 at,Vector3 impulse)
         {
-            if(!p||p.Detached)return;
+            if(ResultLocked||!p||p.Detached)return;
             restTime=0;if(Body)Body.WakeUp();
             var axle=p.key.StartsWith("front")?0:p.key.StartsWith("rear")?1:-1;
             bool intact=!p.Broken;
@@ -628,7 +665,7 @@ namespace ValleyCamcorder
         {
             using var frameTimer=new FieldTrace.Measurement("Bicycle.OnCollisionEnter");
             using var elapsedContact=new FieldTrace.Measurement("ValleyBicycle.contact");
-            if(Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
+            if(ResultLocked||Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
             float impact=collision.relativeVelocity.magnitude;
             if(Occupied&&impact>3.4f){
                 var victim=collision.collider.GetComponentInParent<ValleyCharacterDemo>();
@@ -641,6 +678,12 @@ namespace ValleyCamcorder
                 closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,collision.GetContact(i).normal)));
             if(closing<1.8f)return;
             if(Rider&&Rider.sound)Rider.sound.BodyCheck(Rider,closing);
+            if(ValleyQuarter.Live&&collision.contactCount>0&&collision.collider is BoxCollider&&
+                collision.collider.TryGetComponent<ValleyYardContact>(out var yard)){
+                var court=Rider?Rider.Facilities:Pilot?Pilot.RoadFacility:null;
+                if(court)yard.item.Strike(court,collision.GetContact(0).point,Forward,
+                    Mathf.Clamp(closing*.057f,.07f,1.58f),ram:true);
+            }
             if(ValleyQuarter.Live&&collision.contactCount>0&&collision.collider is BoxCollider&&
                 collision.collider.TryGetComponent<ValleyLotPiece>(out var parked)){
                 var map=Rider?Rider.Facilities:Pilot?Pilot.RoadFacility:null;
@@ -660,6 +703,7 @@ namespace ValleyCamcorder
         }
         public void Eject(float strength,string cause,Vector3? blastOrigin=null)
         {
+            if(ResultLocked&&(blastOrigin.HasValue||cause is "projectile" or "water" or "wheel separated" or "collision" or "frame"))return;
             if(Pilot){
                 Pilot.BikeCrash(Body.linearVelocity+Vector3.up*2,strength);
                 Body.AddTorque(Forward*3,ForceMode.VelocityChange);

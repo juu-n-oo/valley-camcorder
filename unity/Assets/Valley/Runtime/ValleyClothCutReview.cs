@@ -43,6 +43,22 @@ namespace ValleyCamcorder
             Debug.Log($"HUMAN WEAVE style={style} parts={checkedParts} vertices={vertices} invalid={invalid} maxOldUV={Mathf.Sqrt(drift):F6} maxBindUV={Mathf.Sqrt(stationary):F6} pass={ok}");
             return ok;
         }
+        // Bind changes must be checked on the deformed part. A global
+        // maximum can come from an unrelated eyelash or the far shirt hem.
+        struct BindRegion{
+            int samples,over25,over3,over10,worst;
+            float peak;
+            internal void Add(float stretch,int triangle){
+                samples++;
+                if(stretch>2.5f)over25++;
+                if(stretch>3)over3++;
+                if(stretch>10)over10++;
+                if(stretch>peak){peak=stretch;worst=triangle;}
+            }
+            internal void Report(int tick,string label){
+                Debug.Log($"HUMAN BIND tick={tick} part={label} triangles={samples} peak={peak:F4} tri={worst} over2.5={over25} over3={over3} over10={over10}");
+            }
+        }
         internal void CaptureClothCut(string folder,int tick){
             int w=view.pixelWidth,h=view.pixelHeight,y0=tick>=100?0:h/2;
             if(w<1||h<2)return;
@@ -52,10 +68,13 @@ namespace ValleyCamcorder
             var stretched=new StringBuilder("id,triangle,stretch,areaRatio,x,y,z\n");
             var pixels=new Color32[w*(h-y0)];
             var invDepth=new float[pixels.Length];
+            BindRegion backOfHead=default,frontOfHead=default,shirt=default,chest=default;
+            BindRegion nape=default,throat=default;
             int part=0;
             try{
                 foreach(var r in rig.FieldBody.GetComponentsInChildren<Renderer>()){
-                    if(!r.enabled||r.forceRenderingOff||(view.cullingMask&(1<<r.gameObject.layer))==0)continue;
+                    if(!r.enabled||r.forceRenderingOff||r.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly||
+                    (view.cullingMask&(1<<r.gameObject.layer))==0)continue;
                     Mesh source,shape;
                     if(r is SkinnedMeshRenderer skin&&skin.sharedMesh&&skin.sharedMesh.isReadable){
                         source=skin.sharedMesh;
@@ -79,6 +98,9 @@ namespace ValleyCamcorder
                     }
                     for(int s=0;s<shape.subMeshCount;s++){
                         int[] tris=shape.GetTriangles(s);
+                        bool headSurface=source.name.StartsWith("ValleyMesh-14-62",System.StringComparison.Ordinal);
+                        bool shirtSurface=source.name.StartsWith("ValleyMesh-7-52",System.StringComparison.Ordinal);
+                        bool bodySurface=source.name.StartsWith("ValleyMesh-1-52",System.StringComparison.Ordinal);
                         bool sleeve=source.name.StartsWith("ValleyMesh-8-52",System.StringComparison.Ordinal)||source.name.StartsWith("ValleyMesh-9-52",System.StringComparison.Ordinal);
                         part++;
                         legend.AppendLine($"{part},{r.name},{source.name},{s},{tris.Length/3}");
@@ -92,6 +114,22 @@ namespace ValleyCamcorder
                                 float e2=(posed[j]-posed[k]).sqrMagnitude/Mathf.Max(.000001f,(rest[j]-rest[k]).sqrMagnitude);
                                 float e3=(posed[i]-posed[k]).sqrMagnitude/Mathf.Max(.000001f,(rest[i]-rest[k]).sqrMagnitude);
                                 float peak=Mathf.Sqrt(Mathf.Max(e1,Mathf.Max(e2,e3)));
+                                if(area>1e-7f){
+                                    if(headSurface){
+                                        if(rest[i].z<-.040f&&rest[j].z<-.040f&&rest[k].z<-.040f)backOfHead.Add(peak,t/3);
+                                        else frontOfHead.Add(peak,t/3);
+                                        var mid=(rest[i]+rest[j]+rest[k])/3;
+                                        if(mid.y>1.33f&&mid.y<1.39f&&mid.x*mid.x+(mid.z-.016f)*(mid.z-.016f)<.06f*.06f)
+                                            nape.Add(peak,t/3);
+                                    }else if(shirtSurface||bodySurface){
+                                        float height=(rest[i].y+rest[j].y+rest[k].y)/3;
+                                        if(bodySurface&&height>1.218f&&height<1.29f)throat.Add(peak,t/3);
+                                        if(height>=.99f&&height<=1.13f){
+                                            if(shirtSurface)shirt.Add(peak,t/3);
+                                            else chest.Add(peak,t/3);
+                                        }
+                                    }
+                                }
                                 if(area>1e-7f&&peak>2.5f){
                                     var areaRatio=Vector3.Cross(posed[j]-posed[i],posed[k]-posed[i]).magnitude/area;
                                     var centre=(a+b+c)/3;
@@ -123,7 +161,15 @@ namespace ValleyCamcorder
                 chart.SetPixels32(pixels);chart.Apply(false);
                 File.WriteAllBytes(Path.Combine(folder,$"Cloth-ID-{tick}.png"),chart.EncodeToPNG());
                 File.WriteAllText(Path.Combine(folder,$"Cloth-ID-{tick}.csv"),legend.ToString());
-                if(tick>=100)File.WriteAllText(Path.Combine(folder,$"Cloth-Area-{tick}.csv"),stretched.ToString());
+                if(tick>=100){
+                    File.WriteAllText(Path.Combine(folder,$"Cloth-Area-{tick}.csv"),stretched.ToString());
+                    backOfHead.Report(tick,"rearHead");
+                    frontOfHead.Report(tick,"otherHead");
+                    shirt.Report(tick,"shirt");
+                    chest.Report(tick,"torso");
+                    nape.Report(tick,"nape");
+                    throat.Report(tick,"throat");
+                }
                 Debug.Log($"HUMAN CUT frame={tick} parts={part} width={w} top={y0} height={h-y0}");
             }finally{Destroy(baked);Destroy(chart);}
         }

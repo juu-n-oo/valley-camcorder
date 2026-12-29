@@ -83,9 +83,11 @@ namespace ValleyCamcorder {
         }
         internal void Finish(int team,BattleCause reason){
             if(!Managed||resultLocked||members==null)return;
+            if(deskPreview!=PreviewMode.Off)DeskCamera(0);
             double start=Time.realtimeSinceStartupAsDouble;
             victor=team>=0&&team<sides.Length?team:-1;
             cause=reason;resultLocked=true;debugMatch=false;State=BattlePhase.MatchEnd;
+            timeline?.Observe(true); // Include commands that end the round between simulation ticks.
             finishedAt=ValleyRoundClock.Now;
             filmOverhead=Active||!player.view.enabled;
             var src=filmOverhead?strategic:player.view;
@@ -153,7 +155,8 @@ namespace ValleyCamcorder {
         readonly Vector4[] endCrowns=new Vector4[96];
         int crownCount;
         float VisibleFoliage(){
-            float overlap=0;
+            float overlap=CanopyLoss(filmThird,filmClear)+CanopyLoss(filmStart,filmThird)+
+                2*CanopyLoss(filmAnchor,filmThird);
             for(int k=0;k<crownCount;k++){
                 var t=endCrowns[k];
                 float radius=t.w+1.45f;
@@ -181,6 +184,7 @@ namespace ValleyCamcorder {
             return false;
         }
         void PlanExit(){
+            filmCut=roomPull=false;
             crownCount=0;
             if(filmOverhead){
                 filmThird=filmClear=filmStart;
@@ -192,7 +196,9 @@ namespace ValleyCamcorder {
             if(forest)crownCount=forest.GatherEndCrowns(filmAnchor,endCrowns);
             float lowest=float.PositiveInfinity;
             Vector3 bestThird=default,bestClear=default;
-            if(!filmOverhead&&!LensInside(filmStart))for(int i=0;i<9;i++){
+            bool indoors=!filmOverhead&&ValleyBlock.Active&&player&&
+                ValleyTower.TryLocate(player.transform.position,out _,out _,out _);
+            if(!filmOverhead&&!indoors&&!LensInside(filmStart))for(int i=0;i<9;i++){
                 float yaw=(i%2==0?1:-1)*((i+1)/2)*28;
                 var behind=-(Quaternion.Euler(0,yaw,0)*forward);
                 filmThird=filmStart+behind*(player.Car?6:3.2f)+Vector3.up*(player.Car?2.9f:1.75f);
@@ -232,6 +238,10 @@ namespace ValleyCamcorder {
                 var pixel=layout.Pixel(entry.point);nw=Vector2.Min(nw,pixel);se=Vector2.Max(se,pixel);
                 filmFloor=Mathf.Min(filmFloor,entry.point.y);filmCeiling=Mathf.Max(filmCeiling,entry.point.y);
             }
+            if(ValleyBlock.Active)foreach(var a in ValleyTower.All){
+                filmFloor=Mathf.Min(filmFloor,a.zero.y);
+                filmCeiling=Mathf.Max(filmCeiling,a.zero.y+a.rise*(a.top-a.first+1)+2);
+            }
             for(int y=0;y<=10;y++)for(int x=0;x<=10;x++){
                 var pixel=new Vector2(Mathf.Lerp(nw.x,se.x,x*.1f),Mathf.Lerp(nw.y,se.y,y*.1f));
                 var a=layout.World(pixel)+Vector3.up*480;
@@ -258,22 +268,7 @@ namespace ValleyCamcorder {
             }
             State=BattlePhase.EndCinematic;
         }
-        void AdvanceFilm(float delta){
-            if(State==BattlePhase.Scoreboard||State==BattlePhase.Intermission)return;
-            float dt=Mathf.Min(.075f,delta);
-            filmTime+=dt;
-            StopFleet(dt);
-            if(filmTime<2.5f){
-                float fade=1-Smooth(filmTime/1.85f);
-                foreach(var pair in combatBus)if(pair.source)pair.source.volume=pair.gain*fade;
-            }
-            LowerGear();
-            float duration=Rules.movieSeconds;
-            float p=filmTime/duration;
-            if(p<.13f)return;
-            if(Input.GetKeyDown(KeyCode.Space)&&p>.29f&&!BattleRules.Audit){
-                filmTime=duration+3.48f;p=filmTime/duration;
-            }
+        void PositionFilm(float p,bool preview){
             float pull=Smooth((p-.13f)/.165f);
             float rise=Smooth((p-.295f)/.247f);
             float cruise=Smooth((p-.542f)/.458f);
@@ -291,13 +286,23 @@ namespace ValleyCamcorder {
                 Vector3.Lerp(Vector3.Lerp(filmCut?(p<cutAt?filmStart:filmThird):Vector3.Lerp(filmStart,filmThird,pull),
                     filmClear,rise),filmVista,cruise);
             if(roomBeat)point=Vector3.Lerp(filmStart,roomLens,pull);
-            if(!filmOpen&&(filmOverhead||!filmCut||roomBeat||p>=cutAt))TakeLens();
-            if(!filmOpen)return;
+            if(!preview){
+                if(!filmOpen&&(filmOverhead||!filmCut||roomBeat||p>=cutAt))TakeLens();
+                if(!filmOpen)return;
+            }else if(filmCut&&!roomBeat&&p<cutAt){
+                // A covered cut waits in the original lens until its masked frame.
+                strategic.transform.SetPositionAndRotation(filmStart,filmAim);
+                strategic.fieldOfView=filmFov;
+                strategic.nearClipPlane=player.view.nearClipPlane;
+                strategic.rect=player.view.rect;
+                ApplyFog();
+                return;
+            }
             if(!filmOverhead){
                 var source=player.view.rect;
                 strategic.rect=new Rect(source.x*(1-open),source.y*(1-open),Mathf.Lerp(source.width,1,open),Mathf.Lerp(source.height,1,open));
             }
-            CheckLensReview(point,p);
+            if(!preview)CheckLensReview(point,p);
             var third=filmOverhead?filmAim:Quaternion.LookRotation(filmAnchor-filmThird,Vector3.up);
             if(filmOverhead&&filmCut&&p>=CutAt)
                 third=Quaternion.LookRotation(filmStart-filmThird,Vector3.up);
@@ -315,6 +320,25 @@ namespace ValleyCamcorder {
             }
             strategic.nearClipPlane=clip;
             ApplyFog();
+        }
+        void AdvanceFilm(float delta){
+            if(State==BattlePhase.Scoreboard||State==BattlePhase.Intermission)return;
+            float dt=Mathf.Min(.075f,delta);
+            filmTime+=dt;
+            StopFleet(dt);
+            if(filmTime<2.5f){
+                float fade=1-Smooth(filmTime/1.85f);
+                foreach(var pair in combatBus)if(pair.source)pair.source.volume=pair.gain*fade;
+            }
+            LowerGear();
+            float duration=Rules.movieSeconds;
+            float p=filmTime/duration;
+            if(p<.13f)return;
+            if(Input.GetKeyDown(KeyCode.Space)&&p>.29f&&!BattleRules.Audit){
+                filmTime=duration+3.48f;p=filmTime/duration;
+            }
+            PositionFilm(p,false);
+            if(!filmOpen)return;
             if(!filmSignal&&filmTime>=duration+3.5f){
                 filmSignal=true;
                 // The normal toy effects channel has already faded by the time the deck stops.

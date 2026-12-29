@@ -131,11 +131,7 @@ namespace ValleyCamcorder
    ps.Play();ps.Emit(count);
   }
   internal void Weapons(bool click,bool held){
-   var aim=Quaternion.Euler(pitch,yaw,0);
-   if(assault)mount.localRotation=aim;
-   else{
-   mount.localRotation=slot==0?aim:Quaternion.identity;gun.localRotation=slot==1?aim:Quaternion.identity;foam.localRotation=slot==2?aim:Quaternion.identity;
-   }
+   PresentPorts(true);
    if(!HumanDriver)for(int i=0;i<3;i++){
     if(!HasFeed(i))continue;
     if(reload[i]==0&&used[i]>=FeedSize(i))reload[i]=Time.time+FeedTime(i);
@@ -171,6 +167,8 @@ namespace ValleyCamcorder
     shot.SetParent(null);shot.SetPositionAndRotation(origin,Quaternion.LookRotation(dir));
     owner.StartCoroutine(FieldTrace.Sample("HouseWeapons.Fly",Fly(shot,dir,rocket,npc,owner,rocket)));
    }
+   float recoilSide=slot==0&&primary==1?(used[0]%4-1.5f)/1.5f:(used[slot]&1)==0?1f:-1f;
+   PortRelease(slot,recoilSide);
    FieldTrace.Note(npc,slot==2?"smoke":slot==1?"mg":primary==1?"launch":primary==2?"burn":"ball");
    if(npc&&used[slot]==0)FieldTrace.Record($"FRONT volley {npc.name} main={primary} slot={slot}");
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
@@ -516,6 +514,7 @@ namespace ValleyCamcorder
   }
   float shockTime=-1,shockForce,shockSide,nextClang,nextPing;
   void ApplyShock(Transform eye){
+   PortView(eye);
    float t=Time.time-shockTime;
    if(t<0||t>.23f)return;
    float gain=shockForce*Mathf.Exp(-17*t);

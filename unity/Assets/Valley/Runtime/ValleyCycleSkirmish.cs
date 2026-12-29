@@ -9,6 +9,9 @@ namespace ValleyCamcorder {
         float passTime,nextSweep,nextLob,handBack;
         Vector3 passMark,passBearing;
         bool passSawTarget;
+        float wandUntil,checkArcAt;
+        Vector3 wandLanding;
+        internal string wandCheck;
 
         void EndPass(){
             if(saddleRig&&saddleRig.gameObject.activeSelf)saddleKit.Hide();
@@ -22,12 +25,18 @@ namespace ValleyCamcorder {
             float facing=Vector3.Dot(f,offset.normalized);
             // Fire only ahead of the bars. At close range allow side-by-side
             // contact without asking the steering arm to cross the stem.
-            mountedAim=offset.sqrMagnitude>(VanguardRole>=2?24f:2.25f)&&facing>.29f&&Mathf.Abs(patrolBike.Steer)<24;
+            // A close-pass rider stows the sidearm before starting a swing.
+            // Keep shooting at a distant target or when the lane is blocked.
+            bool close=VanguardRole>=2&&!tankTarget&&offset.sqrMagnitude<9*9&&
+                (patrolBike.Speed>.75f||blockedRide<.7f)&&Mathf.Abs(offset.y)<1.25f;
+            mountedAim=!close&&offset.sqrMagnitude>2.25f&&facing>.29f&&Mathf.Abs(patrolBike.Steer)<24;
         }
 
         Vector3 RideApproach(Vector3 forward,Vector3 offset){
             // Aim to pass *beside* the other character, not run into them.
-            if(!passSawTarget||offset.sqrMagnitude>12*12||tankTarget||windowBetween)return offset;
+            // Line up ranged passes before the target occupies a full lane
+            // scan. A late dodge would combine a sharp turn with braking.
+            if(!passSawTarget||offset.sqrMagnitude>(VanguardRole<2?22*22:12*12)||tankTarget||windowBetween)return offset;
             var side=Vector3.Cross(Vector3.up,forward);
             float distance=offset.magnitude;
             float clearance=VanguardRole>=2?.79f:1.59f;
@@ -38,18 +47,53 @@ namespace ValleyCamcorder {
         }
 
         bool WandLane(Vector3 point){
-            if((guide.transform.position-point).sqrMagnitude<38&&!guide.Staging&&guide.Allied(this))return false;
+            if(Time.time<checkArcAt)return false;
+            checkArcAt=Time.time+.083f;
+            if(passCounter!=null)wandCheck="recognition";
+            // The eye made the identification. The throwing hand then needs
+            // its own clear path to the release point and above the road.
+            if(!ReadyToShoot(Position+Vector3.up*.91f,point))return false;
+            if(passCounter!=null)wandCheck="friendly";
+            // Never select a crowded landing area, even with friendly fire on.
+            // Use only the last visual report and the known friendly roster.
+            var landing=point+Vector3.ClampMagnitude(observedVelocity*.68f,1.7f);
+            if(!guide.Staging&&guide.Health>0&&guide.Allied(this)&&
+                (guide.transform.position-landing).sqrMagnitude<38)return false;
             foreach(var ally in guide.rivals){
-                if(!ally||ally==this||ally.Fallen||ally.Health<=0||(ally.Position-point).sqrMagnitude>38)continue;
-                if(!guide.CanHit(this,ally))return false;
+                if(!ally||ally==this||ally.Fallen||ally.Health<=0||guide.StrategicView.Enemies(this,ally))continue;
+                if((ally.Position-landing).sqrMagnitude<38)return false;
             }
-            var start=joints[6].position;
-            var peak=Vector3.Lerp(start,point,.5f)+Vector3.up*1.28f;
-            return !Physics.Linecast(start,peak,guide.interactionMask,QueryTriggerInteraction.Ignore);
+            // Reject a low roof or cross-beam on either half of the toss.
+            // The released object still uses continuous collision queries.
+            var drift=patrolBike.Body.linearVelocity;
+            var shoulder=joints[6].position;
+            var start=shoulder+drift*.60f+patrolBike.Forward*.298f-body.right*.014f-body.up*.016f;
+            float duration=Mathf.Clamp(Vector3.Distance(start,landing)/
+                (13+Mathf.Max(0,patrolBike.Speed)),.64f,1.56f);
+            var peak=Vector3.Lerp(start,landing,.5f)-Physics.gravity*(.125f*duration*duration);
+            bool Blocked(Vector3 a,Vector3 b,string phase){
+                if(!ValleyThrown.CastFlight(a,.028f,b-a,guide.interactionMask,patrolBike,out var hit,body)||
+                    IsPlayer(hit.collider))return false;
+                if(passCounter!=null)wandCheck=phase+"-"+hit.collider.name;
+                return true;
+            }
+            if(Blocked(shoulder,start,"arm")||Blocked(start,peak,"rise")||Blocked(peak,landing,"fall"))return false;
+            if(passCounter!=null)wandCheck="clear";
+            return true;
+        }
+        // Leave room to brake before riding over the last observed landing.
+        // This is a local estimate, independent of the prop's actual flight.
+        float WandPace(Vector3 at,Vector3 forward,float limit){
+            if(Time.time>=wandUntil)return limit;
+            var to=Vector3.ProjectOnPlane(wandLanding-at,Vector3.up);
+            if(Vector3.Dot(to,forward)<=0||Mathf.Abs(Vector3.Dot(to,Vector3.Cross(Vector3.up,forward)))>=8.6f)return limit;
+            float safe=Mathf.Sqrt(7.8f*Mathf.Max(0,to.magnitude-8.75f));
+            return Mathf.Min(limit,safe);
         }
 
+        static float SweepDuration(int tool,int style)=>tool==2?.71f:style>=2?.80f:.625f;
         bool PlanPass(){
-            if(!passSawTarget||Time.time<handBack||flinch>.42f||refillPhase>0||State==MatchState.Refill)return false;
+            if(!passSawTarget||Time.time<handBack||flinch>.42f)return false;
             var target=VisibleTarget;
             var delta=target-joints[6].position;
             var f=patrolBike.Forward;
@@ -58,19 +102,29 @@ namespace ValleyCamcorder {
             float speed=Mathf.Max(0,patrolBike.Speed);
             int role=VanguardRole;
             int tool=role>=2?role:2+((passSerial+squadSlot)&1);
-            float lead=Mathf.Clamp(Vector3.Dot(patrolBike.Body.linearVelocity-observedVelocity,f)*.315f,0,3.7f);
+            int style=(passSerial+(role&1))%4;
+            float closing=Vector3.Dot(patrolBike.Body.linearVelocity-observedVelocity,f);
+            float lead=Mathf.Clamp(closing*SweepDuration(tool,style)*.43f,0,3.7f);
             float gap=delta.magnitude;
-            float strike=(tool==3?1.13f:.84f);
-            if(gap<strike+lead&&Time.time>=nextSweep&&!tankTarget&&Mathf.Abs(delta.y)<.91f&&
-                Mathf.Abs(Vector3.Dot(body.right,delta))<strike+.24f&&ReadyToShoot(joints[6].position,target)){
+            float reach=tool==3?.86f:.51f;
+            float across=Mathf.Abs(Vector3.Dot(body.right,delta));
+            // Trigger on time to pass the shoulder, not the 3D distance to a
+            // lower waist. The weapon still has to make real swept contact.
+            bool inReach=along<=lead+reach&&across<reach+.47f&&Mathf.Abs(delta.y)<1.35f;
+            if(inReach&&Time.time>=nextSweep&&!tankTarget&&ReadyToShoot(joints[6].position,target)){
                 passWeapon=tool;
-                passStyle=(passSerial+++(role&1))%4;
+                passStyle=style;passSerial++;
                 passTime=.0001f;
                 nextSweep=Time.time+1.02f;
-            }else if(Time.time>=nextLob&&mountedAim&&speed<12&&gap-speed*.60f>=8.4f&&
-                gap<=19+Mathf.Min(speed*.6f,4)&&along>.69f*gap&&
-                (role==1||role!=0&&(Throws>0||remaining<=1))&&
-                (saddleKit==null||saddleKit.Ready)&&ReadyToShoot(joints[6].position,target)&&WandLane(target)){
+                // Commit to the observed torso and its recent movement at
+                // wind-up. No live homing or contact through a missed swing.
+                target+=Vector3.up*Mathf.Clamp(-delta.y*.38f,0,.24f)+
+                    Vector3.ClampMagnitude(observedVelocity*(SweepDuration(tool,style)*.48f),.75f);
+                if(passCounter!=null)Debug.Log($"MATCH SWEEP tool={tool} along={along:F2} across={across:F2} dy={delta.y:F2} closing={closing:F2} lead={lead:F2} ammo={remaining}");
+            }else if(refillPhase<=0&&State!=MatchState.Refill&&Time.time>=nextLob&&mountedAim&&speed<16&&gap-speed*.60f>=8.4f&&
+                gap<=19+Mathf.Min(speed*.6f,5)&&along>.69f*gap&&
+                (role==1||role>=2&&Throws>0&&gap>13||remaining<=1)&&
+                (saddleKit==null||saddleKit.Ready)&&WandLane(target)){
                 if(!saddleRig){
                     saddleRig=new GameObject("Left saddle pocket").transform;
                     saddleRig.SetParent(transform,false);
@@ -100,6 +154,21 @@ namespace ValleyCamcorder {
         // Roll from the torso while the other arm compensates at the bar.
         void PassTwist(float angle){
             var wrist=joints[14];var where=wrist.position;var turn=wrist.rotation;
+            // Keep the steering wrist fixed. Limit torso twist to the arm's
+            // available extension rather than letting the right palm slide off.
+            var shoulder=joints[12].position;
+            var pivot=joints[3].position;
+            float reach=Vector3.Distance(shoulder,joints[13].position)+Vector3.Distance(joints[13].position,where);
+            float allowed=Mathf.Max(reach-.002f,Vector3.Distance(shoulder,where));
+            bool Fits(float yaw)=>(pivot+Quaternion.AngleAxis(yaw,body.up)*(shoulder-pivot)-where).sqrMagnitude<=allowed*allowed;
+            if(!Fits(angle)){
+                float lo=0,hi=1;
+                for(int i=0;i<5;i++){
+                    float t=.5f*(lo+hi);
+                    if(Fits(angle*t))lo=t;else hi=t;
+                }
+                angle*=lo;
+            }
             var swivel=Quaternion.AngleAxis(angle,body.up);
             joints[3].rotation=swivel*joints[3].rotation;
             joints[5].rotation=Quaternion.AngleAxis(-.67f*angle,body.up)*joints[5].rotation;
@@ -126,6 +195,9 @@ namespace ValleyCamcorder {
             var velocity=drift+Vector3.ClampMagnitude(release-drift,16.5f);
             if(saddleKit.Step(dt,start,false,false,velocity,Time.time*4)){
                 VanguardAttack(1);
+                wandLanding=passMark+lead;
+                var cue=ValleyThrowKit.Chimes;
+                if(cue)wandUntil=Time.time+Mathf.Max(0,cue.length-.38f);
                 if(guide.sound)guide.sound.Cheek(guide,this);
                 Throws++;FieldTrace.Note(this,"wandPass");
                 cooldown=Mathf.Max(cooldown,.52f);
@@ -149,7 +221,7 @@ namespace ValleyCamcorder {
         void PassBlade(float dt){
             var tool=melee??=new ValleyMelee(guide,this);
             float before=passTime;
-            passTime=Mathf.Min(1,passTime+dt/(passWeapon==2?.71f:passStyle>=2?.80f:.625f));
+            passTime=Mathf.Min(1,passTime+dt/SweepDuration(passWeapon,passStyle));
             tool.Patrol(passWeapon==2?ValleyMelee.Club:ValleyMelee.Yedo,passTime,passStyle);
             if(tool.Active&&tool.root){
                 if(before<.29f&&passTime>=.29f){
@@ -158,14 +230,22 @@ namespace ValleyCamcorder {
                 }
                 PassTwist(-23*tool.Twist);
                 var palm=joints[8];var shoulder=joints[6].position;
-                var direction=Vector3.RotateTowards(body.forward,(passMark-shoulder).normalized,1.16f,0);
+                var direction=Vector3.RotateTowards(body.forward,(passMark-shoulder).normalized,1.38f,0);
                 var frame=Quaternion.LookRotation(direction,body.up);
-                tool.Pose(shoulder,frame,-1,.48f*ActorScale,passTime*6,out var goal,out var turn);
-                var grasp=Quaternion.LookRotation(turn*Vector3.down,turn*Vector3.right);
+                float arm=.48f*ActorScale;
+                tool.Pose(shoulder,frame,-1,arm,passTime*6,out var goal,out var turn);
                 var sweep=Mathf.Sin(passTime*Mathf.PI);
                 var reach=Mathf.SmoothStep(0,1,Mathf.Min(passTime,1-passTime)*5.6f);
-                // Keep the hand outside the left lever through the draw and release.
+                // Keep the hand outside the left lever through the draw and
+                // release. Steer the wrist through the middle of the swing.
                 goal+=(-body.right*.071f+body.up*.060f)*sweep;
+                float align=Mathf.SmoothStep(0,1,(passTime-.29f)/.17f)*
+                    (1-Mathf.SmoothStep(0,1,(passTime-.54f)/.16f));
+                var arc=Quaternion.AngleAxis((passTime-.49f)*(passStyle==1?-116:116),body.up)*direction;
+                var cut=Quaternion.FromToRotation(turn*Vector3.forward,arc)*turn;
+                turn=Quaternion.Slerp(turn,cut,.93f*align);
+                goal=Vector3.Lerp(goal,shoulder+arc*(arm*.91f)-body.right*.025f,align);
+                var grasp=Quaternion.LookRotation(turn*Vector3.down,turn*Vector3.right);
                 ReachMatch(6,Vector3.Lerp(palm.position,goal,reach),-body.right-body.up);
                 palm.rotation=Quaternion.Slerp(palm.rotation,grasp,reach);
                 tool.root.SetPositionAndRotation(palm.TransformPoint(palmOffset)-turn*tool.HandleCenter,turn);

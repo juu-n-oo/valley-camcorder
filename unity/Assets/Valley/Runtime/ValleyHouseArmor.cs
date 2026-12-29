@@ -114,7 +114,7 @@ namespace ValleyCamcorder
   void Block(Vector3 center,Vector3 size,Transform parent=null){
    var b=(parent?parent:transform).gameObject.AddComponent<BoxCollider>();b.center=center;b.size=size;
   }
-  internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null,bool display=false){
+  internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null,bool display=false,bool parkEmpty=false){
    if(meshes.Count==0)PrepareVehicles();
    var shell=new GameObject("House "+kit.hull+" / "+kit.cabin);
    // Register renderers and shapes only once, after fitting the final exterior.
@@ -132,12 +132,54 @@ namespace ValleyCamcorder
    if(car.Scout&&car.HasSkin&&player.world.TryGetComponent<ValleyGuestMirror>(out var mirrors))
     mirrors.RegisterScout(car);
    using(new FieldTrace.Measurement("House.Exposure"))ValleyExposure.Bind(player,car);
+   if(parkEmpty&&!driver&&!car.Scout)return car;
    using(new FieldTrace.Measurement("House.Board")){
     if(car.Scout)car.Embark(car.places[0],driver);else if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
    }
    return car;
   }
-  void Build(HouseKit k){
+  // Shared shell assets cover the paint and chassis. The first cabin also
+  // consults Unity's built-in geometry and combines the trim around its own
+  // pivots. Instantiate those recipes once while the loading view is up.
+  // Keep only the same shared meshes used by the actual vehicles.
+  static bool interiorsReady;
+  internal static void PrepareInteriors(ValleyPlayer player){
+   if(interiorsReady||BattleRules.Has("--cold-cabins"))return;
+   var state=Random.state;
+   long start=System.Diagnostics.Stopwatch.GetTimestamp();
+   double Elapsed()=>(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+   try{
+    Shape(PrimitiveType.Cube);Shape(PrimitiveType.Cylinder);
+    double basic=Elapsed();
+    // Both standard purchase paths, including the front-line depots.
+    var kit=new HouseKit();kit.Preset(1);PrimeCoach(kit);
+    double support=Elapsed();
+    kit=new HouseKit();kit.ScoutSet(3);PrimeCoach(kit);
+    double scout=Elapsed();
+    // Exercise the independent popup hinge and roof assemblies as well.
+    kit=new HouseKit();kit.Preset(3);PrimeCoach(kit);
+    kit=new HouseKit();kit.Preset(5,true);PrimeCoach(kit);
+    interiorsReady=true;
+    Debug.Log($"CABIN PRIME primitive={basic:F2} support={support-basic:F2} scout={scout-support:F2} totalMs={Elapsed():F2}");
+   }finally{Random.state=state;}
+
+   void PrimeCoach(HouseKit kit){
+    var obj=new GameObject("Cabin mesh preparation");
+    obj.SetActive(false);
+    var car=obj.AddComponent<ValleyHouseArmor>();
+    car.owner=player;
+    car.transform.localScale=Vector3.one*ValleyNajin.ChildScale;
+    try{car.Build(kit,true);}
+    finally{
+     // These palette materials are local to the inactive preparation
+     // object. Never touch the common exterior paint or shared meshes.
+     foreach(var mat in car.paints.Values)if(mat)Destroy(mat);
+     car.paints.Clear();
+     Destroy(obj);
+    }
+   }
+  }
+  void Build(HouseKit k,bool prepareOnly=false){
    tracks=k.tracks;primary=k.main;popup=k.scout==0&&k.hull==3;
    amphibious=k.scout==0&&k.hull==5;
    fastHull=k.scout==0&&(k.hull==3||k.hull==4);
@@ -220,6 +262,7 @@ namespace ValleyCamcorder
     mount.localScale=Vector3.one*.42f;
    }
    using(new FieldTrace.Measurement("House.Outfit"))Outfit(k);
+   if(prepareOnly)return;
    using(new FieldTrace.Measurement("House.Activate"))gameObject.SetActive(true);
    using var audioStage=new FieldTrace.Measurement("House.Audio");
    MakeMotor(k);
@@ -253,9 +296,10 @@ namespace ValleyCamcorder
   void LateUpdate(){
     using var frameTimer=new FieldTrace.Measurement("HouseArmor.LateUpdate");
    SubmitDents();
+   RestPorts();
    CoolJet();
    if(!owner||!owner.sound||!motor||owner.Paused)return;
-   bool drive=!Flooded&&Hull>25&&(Scout?places[0]!=null&&places[0].Settled:Ready&&(Human||npc));
+   bool drive=!Flooded&&Hull>25&&MatchDriverReady&&!(Speed==0&&owner.StrategicView&&owner.StrategicView.MatchEnded);
    if(!drive){
     if(running){
      running=passing=false;driveGear=lastPedal=0;

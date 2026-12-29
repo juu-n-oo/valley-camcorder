@@ -5,11 +5,62 @@ using UnityEngine;
 namespace ValleyCamcorder {
     public sealed partial class ValleyStrategicView {
         internal float ExtendedClockBudget=>(Rules.Front?finalSector:
-            Rules.mode==BattleKind.Escort&&escortRoute!=null?escortRoute.Length:0)*
+            Rules.mode==BattleKind.Escort&&escortRoute!=null?checkpointCount:0)*
             (Mathf.Max(0,Rules.sectorSeconds)+Rules.overtimeLimit);
         internal bool FreshMatch=>MatchLive&&!resultLocked&&firstSpawn&&members[0].deployments==1&&
             !members[0].dead&&members[0].deaths==0&&filmTime==0&&!filmOpen&&boardRanks.Count==0&&
             player.view.enabled&&!strategic.enabled&&Time.timeScale>0&&!player.Paused&&!AudioListener.pause;
+        internal bool ReviewBalance(){
+            var test=new BattleRules();
+            bool loaded=test.ApplyBalance("{\"bikeWreckValue\":2,\"trackWreckValue\":9,\"transportMeters\":87.5,\"defenseCooldown\":12,\"serviceCooldown\":11,\"cyclePrice\":700,\"startingCredit\":400}")==null
+                &&test.WreckValue(1)==2&&test.WreckValue(5)==9&&test.transportMeters==87.5f
+                &&test.defenseCooldown==12&&test.serviceCooldown==11&&test.BasePrice(1)==700&&test.DefaultCredit==400;
+            bool invalid=test.ApplyBalance("{\"bikeWreckValue\":0,\"trackWreckValue\":null,\"transportMeters\":-2,\"cyclePrice\":\"4\",\"defenseCooldown\":true,\"scoutWreckValue\":7,\"mode\":12}")!=null
+                &&test.WreckValue(1)==1&&test.WreckValue(5)==5&&test.WreckValue(2)==7&&test.transportMeters==125
+                &&test.defenseCooldown==20&&test.serviceCooldown==18&&test.cyclePrice==600&&test.mode==BattleKind.Conquest;
+            bool duplicate=test.ApplyBalance("{\"cyclePrice\":900,\"cyclePrice\":700}")!=null&&test.cyclePrice==600;
+            bool syntax=test.ApplyBalance("{\"cyclePrice\":999,")!=null&&test.cyclePrice==600&&test.WreckValue(2)==2;
+            test.SetOpeningFunds(900);
+            bool missing=test.ApplyBalance(null)==null&&test.DefaultCredit==350&&test.OpeningFunds==900;
+            var menu=BattleRules.MenuPreset(Rules.mode);
+            bool consistent=menu.DefaultCredit==Rules.DefaultCredit;
+            for(int k=1;k<=3;k++)consistent&=menu.BasePrice(k)==Rules.BasePrice(k);
+            for(int k=1;k<=5;k++)consistent&=menu.WreckValue(k)==Rules.WreckValue(k);
+            bool pass=loaded&&invalid&&duplicate&&syntax&&missing&&consistent;
+            Debug.Log(FormattableString.Invariant($"MATCH BALANCE pass={pass} valid={loaded} invalid={invalid} duplicate={duplicate} malformed={syntax} missing={missing} menu={consistent} start={Rules.DefaultCredit} cycle={Rules.cyclePrice} transportM={Rules.transportMeters:F1}"));
+            return pass;
+        }
+        // Isolated rule checks. Never alter the live teams, wallets, objective timers or result.
+        internal bool ReviewLedger(){
+            if(!Rules.Tickets){Debug.LogError("MATCH LEDGER requires a ticket mode.");return false;}
+            var a=new BattleSide(0,240);
+            var b=new BattleSide(1,240);
+            for(int i=0;i<876;i++)a.ChargeControl(1,7,3);
+            for(int i=0;i<292;i++)b.ChargeControl(3,7,3);
+            float equal=(float)(240d-876d*3/70);
+            bool tied=a.tickets==equal&&b.tickets==equal&&CompareSides(a,b)==0;
+            a.heldTicks=1;
+            bool held=CompareSides(a,b)>0&&CompareSides(b,a)<0;
+            b.posts=1;held&=CompareSides(a,b)<0;
+            a.ShiftTickets(-1);a.ShiftTickets(10);a.ShiftTickets(-10);
+            bool manual=a.tickets==(float)(239d-876d*3/70);
+            a.tickets=0;a.ShiftTickets(10);
+            manual&=a.tickets==10;
+            for(int i=0;i<20;i++)a.ChargeControl(2,5,3);
+            for(int i=0;i<30;i++)a.ChargeControl(1,7,1.5f);
+            bool changed=a.tickets==(float)(10d-120d/50-45d/70);
+            var c=new BattleSide(0,240);
+            for(int i=1;i<4000;i++)c.ChargeControl(1,5,3);
+            float last=c.tickets;
+            c.ChargeControl(1,5,3);
+            bool emptied=last>0&&c.tickets==0;
+            var d=new BattleSide(1,2800);
+            for(int i=0;i<18000;i++)d.ChargeControl(1,7,3);
+            bool longRun=d.tickets==(float)(2800d-54000d/70);
+            bool ok=tied&&held&&manual&&changed&&emptied&&longRun;
+            Debug.Log(FormattableString.Invariant($"MATCH LEDGER pass={ok} same={tied} balance={equal:F5} hold={held} shifts={manual} rate={changed} finalTick={emptied} beforeZero={last:F4} long={longRun} remaining={d.tickets:F5}"));
+            return ok;
+        }
         internal bool ReviewReady(out int active){
             active=0;
             if(!Managed||members==null||!firstSpawn)return false;
@@ -17,6 +68,21 @@ namespace ValleyCamcorder {
             return active>=Rules.Players;
         }
         internal void ReviewStats(){
+            if(Rules.Individual){
+                int deployed=0,lost=0,close=0;
+                float nearest=float.PositiveInfinity;
+                for(int i=0;i<=Rules.Players;i++){
+                    var me=members[i];if(me.deployments==0)continue;
+                    deployed++;if(me.firstLoss>=0&&me.firstLoss<=3)lost++;
+                    for(int j=0;j<i;j++){
+                        var rival=members[j];if(rival.deployments==0)continue;
+                        float gap=Vector3.Distance(me.openingPosition,rival.openingPosition);
+                        nearest=Mathf.Min(nearest,gap);
+                        if(gap<8.9f)close++;
+                    }
+                }
+                Debug.Log($"MATCH INDIVIDUAL entries={deployed} nearestM={nearest:F2} closePairs={close} lostIn3s={lost}");
+            }
             foreach(var side in sides)Debug.Log($"MATCH TEAM side={side.id} points={side.points} alive={side.alive} remain={side.remaining} tickets={side.tickets:F1} kills={side.kills} deaths={side.deaths} posts={side.posts} area={side.area} lost={side.outOfPlay}");
             foreach(var p in objectives)Debug.Log($"MATCH POST {p.id} owner={p.owner} lead={p.lead} progress={p.progress:F2} sector={p.sector} locked={p.locked} contested={p.contested} linked={p.connected}");
             int checkedPaths=0,blocked=0,detours=0;
@@ -27,6 +93,7 @@ namespace ValleyCamcorder {
                 checkedPaths+=actor.directChecks;blocked+=actor.blockedTriggers;
             }
             Debug.Log($"MATCH ORDERS triggerChecks={checkedPaths} rejected={blocked} diversions={detours}");
+            if(streets!=null)Debug.Log($"MATCH STREETS routed={streets.guided} blockedCell={streets.miss} rejectedPad={streets.ignored} opened={LocalGaps}/{GapChecks}");
             int snipers=0,sentinels=0;
             for(int i=1;i<=Rules.Players;i++){
                 var a=Actor(i);if(!a||!a.Sharpshooter)continue;
@@ -57,6 +124,9 @@ namespace ValleyCamcorder {
             for(int i=0;fits&&i<=requested;i++)fits=members[i]!=null&&members[i].damageTime.Length>requested&&members[i].team>=0&&members[i].team<sides.Length;
             Debug.Log($"MATCH CAPACITY ok={fits} max={ValleyPlayer.PatrolCapacity} npc={requested} total={requested+(spectator?0:1)} sides={sides.Length} perSide={Rules.npcs} localSeat={Rules.LocalSeat}");
             if(!fits)return false;
+            if(sides.Length==2&&(TacticalTint(PlayerTeam)!=TeamTint(0)||TacticalTint(PlayerTeam^1)!=TeamTint(1))){
+                Debug.LogError("MATCH MAP inconsistent friendly and hostile colours");return false;
+            }
             if(ValleyBlock.Active){
                 bool connected=streets!=null&&streets.Connected();
                 Debug.Log($"MATCH STREETS loaded={streets!=null} connected={connected}");
@@ -67,6 +137,7 @@ namespace ValleyCamcorder {
                 for(int i=spectator?1:0;i<=Rules.Players;i++)if(members[i].team==s.id&&!members[i].removed)slots++;
                 if(slots!=Rules.npcs){Debug.LogError($"MATCH unbalanced side={s.id} slots={slots} expected={Rules.npcs}");return false;}
             }
+            if((Rules.mode==BattleKind.MultiFaction||BattleRules.Has("--match-aid"))&&!SupportKitsBalanced())return false;
             var probe=new BattlePost("UNIT",Vector3.zero,8,3);
             var rules=new BattleRules{capture=1,neutral=1};
             probe.present[0]=1;probe.present[1]=1;
@@ -79,8 +150,13 @@ namespace ValleyCamcorder {
             if(probe.Contains(new Vector3(1,6,0)))return false;
             if(Rules.mode==BattleKind.Territory&&(grid==null||playableArea<=0))return false;
             if(BattleRules.Has("--match-land")&&(!IsLand||!ReviewLand()))return false;
+            if(BattleRules.Has("--match-supply")&&(Rules.mode!=BattleKind.TotalWar||!AuditSupplyRoutes()))return false;
             if(BattleRules.Has("--match-stairs")&&!ReviewStairs())return false;
-            if(Rules.mode==BattleKind.Escort&&(cargo.Count!=1||routeLength<=0))return false;
+            if(Rules.mode==BattleKind.Escort){
+                if(cargo.Count!=1||routeLength<=0||escortRoute.Length<2)return false;
+                for(int i=0;i<escortRoute.Length;i++)if(escortCheckpoint[i]&&
+                    (escortMeters[i]<30||basesByTeam[0].Contains(escortRoute[i])||basesByTeam[1].Contains(escortRoute[i])))return false;
+            }
             if(Rules.mode==BattleKind.CaptureTheFlag&&cargo.Count!=sides.Length)return false;
             if(Rules.mode==BattleKind.TreasureHunt&&cargo.Count==0)return false;
             if(Rules.mode==BattleKind.MultiFaction&&sides.Length<3)return false;
@@ -135,14 +211,91 @@ namespace ValleyCamcorder {
                     bool retained=outpost.owner==PlayerTeam&&!outpost.contested;
                     AgeLand(.21f);
                     bool expired=outpost.owner<0&&!MatchCanSpawn(p.id,PlayerTeam,false);
+                    // Exercise the actual dispatch function against scratch
+                    // orders on the authored terrain, preserving the live roster.
+                    bool plans=true;
+                    var trial=new BattleMember[12];
+                    for(int j=0;j<trial.Length;j++)trial[j]=new BattleMember(j,PlayerTeam);
+                    foreach(var cell in grid)if(cell!=null&&!cell.home){
+                        cell.owner=cell.lead=-1;cell.progress=0;cell.connected=cell.contested=false;
+                    }
+                    int exits=0;
+                    foreach(int k in grid[root].neighbours)if(!grid[k].home)exits++;
+                    var used=new System.Collections.Generic.HashSet<int>();
+                    foreach(var person in trial){
+                        int goal=LandOrder(person,-1,root,grid[root].point,trial);
+                        plans&=goal>=0&&!grid[goal].home&&grid[root].neighbours.Contains(goal);
+                        if(goal>=0)used.Add(goal);
+                        person.task=goal;
+                    }
+                    plans&=exits>0&&used.Count==exits;
+                    Debug.Log($"MATCH LAND ORDERS root={root} team={PlayerTeam} reachable={exits} chosen={used.Count} orders={trial.Length} pass={plans}");
                     Debug.Log($"MATCH LAND site={p.id} home={root} cut={cut} tile={target} active={active} blocked={blocked} restored={restored} retained={retained} expired={expired}");
-                    return active&&blocked&&restored&&retained&&expired;
+                    return active&&blocked&&restored&&retained&&expired&&plans;
                 }finally{
                     grid=original;touching=visits;firstSpawn=first;RefreshGrid();
                 }
             }
             Debug.LogError("MATCH LAND no reachable forward site for isolation drill");
             return false;
+        }
+        // Script the occupants only. The regular 10 Hz winner check advances
+        // each sector and must award the final result without a manual finish.
+        internal bool ReviewFrontOK{get;private set;}
+        internal IEnumerator ReviewFront(){
+            ReviewFrontOK=false;
+            if(!Rules.Front||front!=0||!MatchLive||objectives.Count==0)yield break;
+            bool stopped=aiStopped,paused=skipCapture;
+            aiStopped=skipCapture=true;
+            IEnumerator Tick(){
+                int tick=elapsedTicks;
+                float end=Time.realtimeSinceStartup+8;
+                while(MatchLive&&elapsedTicks==tick&&Time.realtimeSinceStartup<end)yield return null;
+            }
+            try{
+                while(MatchLive){
+                    var gate=objectives.Find(p=>!p.locked&&!p.disabled);
+                    if(gate==null)yield break;
+                    int old=front,tick=elapsedTicks;
+                    bool last=old==finalSector,siege=last&&Rules.mode==BattleKind.Siege;
+                    foreach(var p in objectives){
+                        if(p.disabled)continue;
+                        if(p.locked!=(p.sector!=old)||p.sector<old&&p.owner!=0)yield break;
+                        if(p.locked)continue;
+                        Array.Clear(p.present,0,p.present.Length);p.present[0]=1;
+                        p.owner=p.lead=0;p.progress=1;p.contested=false;SyncPost(p);
+                    }
+                    CountFront();
+                    // Start a partial final hold in Siege, then interrupt it.
+                    if(siege){
+                        yield return Tick();
+                        if(holdTicks<=0||MatchEnded)yield break;
+                    }
+                    gate.contested=true;gate.present[1]=1;SyncPost(gate);
+                    yield return Tick();
+                    if(!MatchLive||front!=old||holdTicks!=0||elapsedTicks==tick)yield break;
+                    gate.contested=false;gate.present[1]=0;SyncPost(gate);
+                    int start=elapsedTicks,left=remainingTicks;
+                    float balance=sides[0].tickets;
+                    if(last){
+                        float end=Time.realtimeSinceStartup+(siege?Rules.hold*4:0)+12;
+                        while(MatchLive&&Time.realtimeSinceStartup<end)yield return null;
+                        int required=siege?Mathf.CeilToInt(Rules.hold*10):1;
+                        ReviewFrontOK=MatchEnded&&victor==0&&cause==BattleCause.Sector&&elapsedTicks-start==required;
+                        Debug.Log($"MATCH FRONT FINAL pass={ReviewFrontOK} sector={front} ticks={elapsedTicks-start}/{required} winner={victor} reason={cause}");
+                        yield break;
+                    }
+                    yield return Tick();
+                    int paid=Rules.sectorTickets;
+                    int bonus=Rules.minutes>0?Rules.sectorSeconds*10:0;
+                    bool moved=MatchLive&&front>old&&gate.locked&&gate.owner==0&&
+                        activePosts>0&&sides[1].posts==activePosts&&sides[0].posts==0&&
+                        Mathf.Approximately(sides[0].tickets,balance+paid)&&
+                        (Rules.minutes==0||remainingTicks==left+bonus-(elapsedTicks-start));
+                    Debug.Log($"MATCH FRONT pass={moved} from={old} to={front} sites={activePosts} tickets={sides[0].tickets-balance:F1}/{paid} bonusTicks={remainingTicks-left+elapsedTicks-start}/{bonus}");
+                    if(!moved)yield break;
+                }
+            }finally{aiStopped=stopped;skipCapture=paused;}
         }
         internal void ReviewEnd(string method){
             if(MatchEnded)return;
@@ -188,15 +341,53 @@ namespace ValleyCamcorder {
                     Rules.minutes=1;timeLeft=.04f;Rules.overtime=true;Rules.overtimeLimit=3;
                     foreach(var s in sides)s.points=0;
                     break;
-                case "sector":
-                    if(!Rules.Front){Debug.LogError("MATCH not a sector mode");return;}
-                    foreach(var p in objectives)if(!p.locked){p.owner=p.lead=0;p.progress=1;}
-                    break;
                 case "win":Finish(PlayerTeam,BattleCause.Manual);break;
                 case "loss":Finish((PlayerTeam+1)%sides.Length,BattleCause.Manual);break;
                 case "draw":Finish(-1,BattleCause.Manual);break;
                 default:Finish(Leader(),BattleCause.Manual);break;
             }
+        }
+        bool ValidateFleetAtRest(){
+            int mounted=0,cars=0,crew=0,protectedBikes=0;
+            float reverse=0,bikeSpeed=0,carSpeed=0,drift=0;
+            bool safe=true;
+            foreach(var entry in wheelPool){
+                var b=entry.Key;if(!b||!b.gameObject.activeInHierarchy)continue;
+                // Exercise the real part-damage entry point after recording ends.
+                // The owner must still be able to dismount for cleanup.
+                var frame=b.Part("frame");
+                if(frame&&frame.Health>0){
+                    float hp=frame.Health;
+                    b.PartHit(frame,1,frame.transform.position,Vector3.zero);
+                    safe&=b.MatchField==this&&frame.Health==hp;
+                    protectedBikes++;
+                }
+                if(!b.Pilot&&!b.Rider||!b.Ready||b.Dismounting)continue;
+                mounted++;reverse=Mathf.Max(reverse,b.ReverseAge);
+                bikeSpeed=Mathf.Max(bikeSpeed,Mathf.Abs(b.Speed));
+                var seat=b.Pilot?b.Pilot.Figure:b.Rider.transform;
+                if(seat)drift=Mathf.Max(drift,Vector3.Distance(seat.position,b.transform.position));
+            }
+            foreach(var entry in motorPool){
+                var v=entry.Key;if(!v||!v.MatchDriverReady||!v.gameObject.activeInHierarchy)continue;
+                cars++;carSpeed=Mathf.Max(carSpeed,Mathf.Abs(v.Speed));
+                if(v.Scout){
+                    foreach(var s in v.places)if(s.Settled){
+                        var seat=s.human?player.transform:s.actor.Figure;
+                        if(seat)drift=Mathf.Max(drift,Vector3.Distance(seat.position,v.PositionInCar(s)));
+                        crew++;
+                    }
+                }else{
+                    var seat=v.Human?player.transform:v.npc.Figure;
+                    if(seat)drift=Mathf.Max(drift,Vector3.Distance(seat.position,v.Rider));
+                    crew++;
+                }
+            }
+            // Gravity still acts on a rolling, airborne or damaged bicycle.
+            // Test the actual walking command separately from wheel velocity.
+            safe&=reverse<.01f&&drift<.5f&&(!Rules.cinema||carSpeed<.05f);
+            Debug.Log($"MATCH HALT protectedBikes={protectedBikes} mounted={mounted} reverseS={reverse:F2} bikeMps={bikeSpeed:F2} cars={cars} crew={crew} carMps={carSpeed:F2} driftM={drift:F3} pass={safe}");
+            return safe;
         }
         internal bool ValidateEnding(string method,bool overtimeSeen){
             if(!MatchEnded||State!=BattlePhase.Scoreboard||ResultSummary==null||boardRanks.Count!=Rules.Players+(stage==Stage.Observing?0:1))return false;
@@ -208,12 +399,48 @@ namespace ValleyCamcorder {
             bool locked=hp==player.Health&&points==local.points&&shots==local.shots&&hits==local.hits&&
                 oldWinner==victor&&lockedReport==ResultSummary;
             Debug.Log($"MATCH LOCK protected={locked} hp={hp} score={points} team={oldWinner} cause={cause}");
-            if(!locked)return false;
+            if(!locked||!startsStable||!ValidateFleetAtRest())return false;
+            bool spans=true;
+            foreach(var m in boardRanks){
+                spans&=m.alive>=0&&m.alive<=roundTime+.01f;
+                if(m.deployments==1&&!m.dead&&!m.removed)spans&=Math.Abs(m.alive-(roundTime-m.lastDeploy))<.01f;
+            }
+            if(!spans){Debug.LogError("MATCH LEDGER invalid life span");return false;}
+            if(Rules.mode is BattleKind.CaptureTheFlag or BattleKind.TreasureHunt){
+                int peak=0,awarded=0,count=0;
+                foreach(var m in boardRanks)peak=Math.Max(peak,m.reclaimed);
+                foreach(var h in honors)if(h.title=="환경미화상"){count++;awarded=h.winner.reclaimed;}
+                bool valid=Rules.certificates&&peak>0?count==1&&awarded==peak:count==0;
+                Debug.Log($"MATCH RETURNS best={peak} awarded={awarded} certificates={count} pass={valid}");
+                if(!valid)return false;
+            }
+            if(Rules.mode==BattleKind.MultiFaction){
+                int retired=0,ghosts=0;
+                foreach(var m in boardRanks){
+                    if(!sides[m.team].outOfPlay)continue;
+                    retired++;
+                    if(!m.dead||(m.index==0?player.Car||player.Bicycle:Actor(m.index)))ghosts++;
+                }
+                foreach(var p in objectives)if(p.lead>=0&&sides[p.lead].outOfPlay||p.owner>=0&&sides[p.owner].outOfPlay)ghosts++;
+                Debug.Log($"MATCH RETIRE count={retired} ghosts={ghosts} spans={spans}");
+                if(ghosts!=0||method=="tickets"&&retired==0)return false;
+            }
             if(Rules.Individual&&victor>=0){
                 Debug.Log($"MATCH RANK winner={victor} rank={ranks[victor]} side={sideRanks[0].id} points={sides[victor].points}");
                 if(ranks[victor]!=1||sideRanks[0].id!=victor)return false;
             }
-            if(!Rules.cinema)return true;
+            bool outcome=method switch{
+                "win"=>victor==PlayerTeam,"loss"=>victor>=0&&victor!=PlayerTeam,"draw"=>victor<0,
+                "overtime"=>overtimeSeen,"tickets"=>cause==BattleCause.Tickets,
+                "depletion"=>cause==BattleCause.Tickets&&victor<0,
+                "sector"=>ReviewFrontOK&&cause==BattleCause.Sector&&victor==0,
+                "buzzer"=>cause==BattleCause.Sector&&victor==0&&timeLeft<=.0001f,
+                "lastpair"=>player.Health<=0&&local.dead&&victor<0&&cause==BattleCause.LastSurvivor&&
+                    Array.TrueForAll(sides,s=>s.remaining==0)&&Array.Exists(members,m=>m.index>0&&m.dead),
+                "down"=>player.Health<=0&&local.dead&&cause==BattleCause.TimeLimit,
+                "score"=>cause==BattleCause.TargetScore,"clock"=>cause==BattleCause.TimeLimit,_=>true
+            };
+            if(!Rules.cinema)return outcome;
             int outside=0;
             foreach(var p in byLabel.Values){
                 var view=strategic.WorldToViewportPoint(p.point);
@@ -221,16 +448,125 @@ namespace ValleyCamcorder {
             }
             Debug.Log($"MATCH FRAME outside={outside} height={strategic.transform.position.y:F1} fov={strategic.fieldOfView:F1} aspect={strategic.aspect:F2} far={strategic.farClipPlane:F0} cut={filmCut} overhead={filmOverhead} awards={honors.Count} snap={ResultSummary}");
             if(outside>0||!strategic.enabled||player.view.enabled||!filmSignal||!filmOpen)return false;
-            return method switch{
-                "win"=>victor==PlayerTeam,"loss"=>victor>=0&&victor!=PlayerTeam,"draw"=>victor<0,
-                "overtime"=>overtimeSeen,"tickets"=>cause==BattleCause.Tickets,
-                "depletion"=>cause==BattleCause.Tickets&&victor<0,
-                "buzzer"=>cause==BattleCause.Sector&&victor==0&&timeLeft<=.0001f,
-                "lastpair"=>player.Health<=0&&local.dead&&victor<0&&cause==BattleCause.LastSurvivor&&
-                    Array.TrueForAll(sides,s=>s.remaining==0)&&Array.Exists(members,m=>m.index>0&&m.dead),
-                "down"=>player.Health<=0&&local.dead&&cause==BattleCause.TimeLimit,
-                "score"=>cause==BattleCause.TargetScore,"clock"=>cause==BattleCause.TimeLimit,_=>true
-            };
+            return outcome;
+        }
+        internal bool TagTurnOK{get;private set;}
+        // The review positions two walkers and a player in a surveyed lane.
+        // Actual input filtering, pulse rules, sight, tag distance and the next
+        // 10 Hz match ticks handle all pursuer selection and team changes.
+        internal IEnumerator ReviewTagTurn(Action<string> save){
+            TagTurnOK=false;
+            if(!MatchLive||Rules.mode!=BattleKind.Tag||PlayerTeam!=1||!Alive(0)||
+                Active||player.Car||player.Bicycle||Rules.npcs<2||members[0].tagCooldown>roundTime){
+                Debug.LogError("MATCH TAG TURN needs NE runner on foot, --match-npcs 3 --match-seconds 5");yield break;
+            }
+            int chase=0,run=0;
+            for(int i=1;i<=Rules.Players;i++)if(Alive(i)&&Actor(i).ReviewObserver){
+                if(members[i].team==0)chase=i;
+                else run=i;
+            }
+            if(chase==0||run==0){Debug.LogError("MATCH TAG TURN no foot pair");yield break;}
+            var a=Actor(chase);var b=Actor(run);
+            var pursuer=members[chase];var runner=members[run];
+            var savedA=new Pose(a.Figure.position,a.Figure.rotation);
+            var savedB=new Pose(b.Figure.position,b.Figure.rotation);
+            var savedPlayer=player.transform.position;float yaw=player.transform.eulerAngles.y;
+            int points=sides[0].points,goals=pursuer.goals,live=sides[0].alive,free=sides[1].alive;
+            int credit=pursuer.points,health=player.Health,stock=members[0].pulses;
+            bool stopped=aiStopped,moved=false;
+            try{
+                aiStopped=true;DeskCamera(2);
+                int n=player.stations.Count;
+                bool found=false;
+                Vector3 origin=default,axis=layout.North,far=default,near=default,contact=default,last=default;
+                for(int i=0;i<n+160&&!found;i++){
+                    if(i%7==0)yield return null;
+                    var seed=i<n?player.stations[i]:zoneCentre+Quaternion.Euler(0,i*137.51f,0)*layout.North*(8+(i-n)*.8f);
+                    if(!FindGround(seed,true,out origin)||!IsolatedRoad(origin)||
+                        (origin-zoneCentre).sqrMagnitude>boundaryRadius*boundaryRadius*.6f)continue;
+                    for(int j=0;j<12;j++){
+                        axis=Quaternion.Euler(0,j*30,0)*layout.North;
+                        if(!OpenPass(origin,axis,5,out far,out _)||!Survey(origin+axis*2.6f,out near)||
+                           !Survey(origin+axis*1.04f,out contact)||!Survey(far-axis*1.04f,out last)||
+                           (far-origin).sqrMagnitude>35||(origin-contact).sqrMagnitude>1.44f||(far-last).sqrMagnitude>1.44f||
+                           a.CanopyBlocked(origin+Vector3.up*.77f,near+Vector3.up*.7f)||
+                           ClosedToControl(origin+Vector3.up*.74f,far+Vector3.up*.74f)||!PassCamera(origin,far,axis,-1))continue;
+                        found=true;break;
+                    }
+                }
+                if(!found||deskLens!=2){Debug.LogError("MATCH TAG TURN no clear lane");yield break;}
+                var forward=Quaternion.LookRotation(axis);var reverse=Quaternion.LookRotation(-axis);
+                a.Figure.SetPositionAndRotation(origin,forward);b.Figure.SetPositionAndRotation(near,reverse);
+                player.Warp(far,reverse.eulerAngles.y);moved=true;Physics.SyncTransforms();
+                a.ClearContact();b.ClearContact();
+                pursuer.lastPosition=a.Position;runner.lastPosition=b.Position;members[0].lastPosition=Where(0);
+                var key=new ValleyPlayer.Controls{aim=true};
+                FilterBattleKeys(ref key);
+                bool pulse=!key.aim&&members[0].pulses==stock-1&&PaceScale(a)<.7f&&
+                    !TagTool(members[0],false)&&!MayAttack(null)&&!MayAttack(a);
+                var first=ChooseOrder(pursuer,a,out var range);
+                a.Order(first,pursuer.duty,range);
+                bool seen=pursuer.tagPursuit==run&&pursuer.duty==BattleDuty.Intercept&&
+                    (first-near).sqrMagnitude<.01f&&b.Rabbit&&player.Allied(b)&&!player.Allied(a);
+                if(save!=null){yield return new WaitForEndOfFrame();save("03-Tag-Runners");}
+                // The target moves behind the chaser between observations.
+                // The remembered point must not advance through the blind side.
+                a.Figure.rotation=reverse;b.Figure.position=contact;Physics.SyncTransforms();
+                var recalled=ChooseOrder(pursuer,a,out _);
+                bool memory=pursuer.tagPursuit==run&&(recalled-near).sqrMagnitude<.01f;
+                float end=Time.realtimeSinceStartup+4;
+                while(MatchLive&&runner.team==1&&Time.realtimeSinceStartup<end)yield return null;
+                bool npc=runner.team==0&&!b.Rabbit&&runner.duty==BattleDuty.Intercept&&runner.tagPursuit<0&&
+                    pursuer.tagPursuit<0&&!Enemies(a,b)&&Enemies(null,b)&&!player.Allied(b)&&
+                    MapUnit(b)&&TacticalTint(TeamOf(b))==TeamTint(1)&&sides[0].alive==live+1&&sides[1].alive==free-1&&
+                    pursuer.goals==goals+1&&sides[0].points==points+1;
+                if(save!=null){yield return new WaitForEndOfFrame();save("03-Tag-Chaser");}
+                a.Figure.SetPositionAndRotation(last,forward);Physics.SyncTransforms();
+                end=Time.realtimeSinceStartup+4;
+                while(MatchLive&&PlayerTeam==1&&Time.realtimeSinceStartup<end)yield return null;
+                bool local=PlayerTeam==0&&FieldUniform.Role==FieldRole.Bear&&Home==basesByTeam[0].id&&
+                    StartHome==basesByTeam[1].id&&StartRole==FieldRole.Rabbit&&
+                    !Enemies(null,b)&&player.Allied(b)&&TacticalTint(TeamOf(b))==TeamTint(0)&&
+                    !TagTool(members[0],false)&&TagPrompt().StartsWith("CHASER")&&player.Health==health&&
+                    sides[0].alive==live+2&&sides[1].alive==free-2;
+                int tick=elapsedTicks;end=Time.realtimeSinceStartup+4;
+                while(MatchLive&&elapsedTicks==tick&&Time.realtimeSinceStartup<end)yield return null;
+                bool once=MatchLive&&elapsedTicks>tick&&pursuer.goals==goals+2&&sides[0].points==points+2&&
+                    pursuer.points==credit+2*Rules.objectivePoints;
+                TagTurnOK=pulse&&seen&&memory&&npc&&local&&once;
+                Debug.Log($"MATCH TAG TURN pass={TagTurnOK} pulse={pulse} seen={seen} memory={memory} npc={npc} local={local} once={once} goals={pursuer.goals-goals} score={pursuer.points-credit} first={StartHome} current={Home}");
+                DeskCamera(0);hudFresh=0;
+                if(save!=null){yield return null;yield return new WaitForEndOfFrame();save("03-Tag-Turn");}
+            }finally{
+                if(moved&&MatchLive){
+                    a.Figure.SetPositionAndRotation(savedA.position,savedA.rotation);
+                    b.Figure.SetPositionAndRotation(savedB.position,savedB.rotation);
+                    player.Warp(savedPlayer-Vector3.up*.025f,yaw);Physics.SyncTransforms();
+                    pursuer.lastPosition=a.Position;runner.lastPosition=b.Position;members[0].lastPosition=Where(0);
+                    pursuer.nextOrder=runner.nextOrder=0;
+                }
+                DeskCamera(0);aiStopped=stopped;
+            }
+        }
+        internal bool SnapshotReviewOK{get;private set;}
+        internal IEnumerator ReviewSnapshot(System.Action<string> save){
+            SnapshotReviewOK=false;
+            if(!MatchEnded||State!=BattlePhase.Scoreboard||deskSnapshot)yield break;
+            int ticks=elapsedTicks,remaining=remainingTicks,extra=extraTicks,rank=ranks[0],count=boardRanks.Count;
+            int points=members[0].points,hp=player.Health,page=boardPage;
+            string report=ResultSummary;
+            var position=strategic.transform.position;
+            bool opened=ToggleSnapshot()&&deskSnapshot&&!debugMatch&&!CanEditRoster;
+            // Live controls remain inert after the result is sealed.
+            DeskClock(60);
+            yield return null;
+            if(save!=null&&opened){yield return new WaitForEndOfFrame();save("05-Snapshot");}
+            bool closed=!ToggleSnapshot()&&!deskSnapshot;
+            SnapshotReviewOK=opened&&closed&&MatchEnded&&State==BattlePhase.Scoreboard&&
+                boardPage==page&&elapsedTicks==ticks&&remainingTicks==remaining&&extraTicks==extra&&
+                report==ResultSummary&&boardRanks.Count==count&&ranks[0]==rank&&members[0].points==points&&
+                player.Health==hp&&Vector3.Distance(position,strategic.transform.position)<.01f;
+            Debug.Log($"MATCH SNAPSHOT pass={SnapshotReviewOK} opened={opened} closed={closed} size={count} rank={rank} ticks={ticks}");
         }
         internal bool ReviewTab(int page){boardPage=page;return page<3||honors.Count>0;}
     }
@@ -275,8 +611,13 @@ namespace ValleyCamcorder {
             void Fail(string stage){Debug.LogError("MATCH FAIL "+stage);Application.Quit(1);}
             BattleRules.Selection=BattleRules.Settings();
             var rules=BattleRules.Selection;
+            bool moments=BattleRules.Has("--match-moments");
+            if(moments&&(!watch||!screens)){
+                Fail("moments require --match-natural --match-watch with images");yield break;
+            }
+            if(moments)Debug.Log("MATCH EVIDENCE liveImages=True timingsComparable=False");
             if(full){
-                foreach(var flag in new[]{"--match-depot","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-token","--match-remote","--match-desk","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-land"}){
+                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-levels","--match-level-trip","--match-level-end"}){
                     if(BattleRules.Has(flag)){Fail("incompatible natural match argument "+flag);yield break;}
                 }
                 if(rules.mode==BattleKind.Sandbox||rules.minutes<=0||watch&&(rules.Individual||rules.mode==BattleKind.Tag)){
@@ -309,10 +650,8 @@ namespace ValleyCamcorder {
             string home=north?"NE HQ":"SW HQ";
             if(BattleRules.Has("--match-team3"))home="T3 HQ";
             bool layoutOK=true;
-            if(screens){
-                yield return snapshot;Save("01-Select");
-                if(boardCommand!=0)layoutOK=field.CheckBayMap();
-            }
+            if(screens){yield return snapshot;Save("01-Select");}
+            if(boardCommand!=0&&(screens||BattleRules.Has("--match-depot-audit")))layoutOK=field.CheckBayMap();
             if(BattleRules.Has("--match-entry")&&!full)
                 field.EntryTrace=field.gameObject.AddComponent<ValleyEntryReview>();
             string initial=BattleRules.Param("--match-start");
@@ -324,10 +663,17 @@ namespace ValleyCamcorder {
             if(field.EntryTrace)field.EntryTrace.Ground();
             player.EndPhone(false);
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
+            if(BattleRules.Param("--loadout-check")=="remember")ok&=ReviewRememberLoadout(auditRound==0);
+            if(BattleRules.Has("--match-balance"))ok&=field.ReviewBalance();
+            if(BattleRules.Has("--match-ledger"))ok&=field.ReviewLedger();
+            if(BattleRules.Has("--match-levels")){
+                yield return field.ReviewLevels();
+                ok&=field.LevelReviewOK;
+            }
             if(BattleRules.Has("--match-tag"))ok&=field.ReviewTagTools();
             if(boardCommand>=0){
                 bool reset=field.FreshMatch&&field.Home==(boardCommand==0?expectedBase:home)&&
-                    (boardCommand!=0||field.StartRole==expectedRole&&field.StartKit==expectedKit);
+                    (boardCommand!=0||field.StartRole==expectedRole&&field.StartKit==expectedKit&&SameVehicle(field.StartVehicle,expectedVehicle));
                 Debug.Log($"MATCH RESET pass={reset} cmd={boardCommand} map={MatchMapName} home={field.Home} role={field.StartRole} kit={field.StartKit} t={field.MatchTime:F1}");
                 ok&=reset;
             }
@@ -338,6 +684,8 @@ namespace ValleyCamcorder {
                     yield return null;
                     if(screens){yield return snapshot;Save("02-Desk-"+mode);}
                 }
+                yield return field.ReviewPreview(screens?Save:null);
+                ok&=field.PreviewReviewOK;
             }
             if(field.EntryTrace)field.EntryTrace.Training(Time.realtimeSinceStartupAsDouble-workStart);
             if(screens){yield return snapshot;Save("02-Ground");}
@@ -351,8 +699,14 @@ namespace ValleyCamcorder {
             timeout=Time.realtimeSinceStartup+Mathf.Max(60,play*4);
             float lastAdvance=Time.realtimeSinceStartup,lastTime=field.MatchTime;
             var monitor=full?new ValleyStrategicView.NaturalAudit(field,auditRound,watch):null;
+            if(BattleRules.Has("--match-timeline"))field.BeginTimeline(folder,auditRound,full,watch,play);
             while(!field.MatchEnded&&Time.realtimeSinceStartup<timeout){
                 monitor?.Frame();
+                if(moments&&monitor.HasMoment){
+                    yield return snapshot;
+                    string label=monitor.TakeMoment();
+                    if(!field.MatchEnded)Save(label);
+                }
                 if(full){
                     if(field.MatchTime>lastTime){lastAdvance=Time.realtimeSinceStartup;lastTime=field.MatchTime;}
                     else if(Time.realtimeSinceStartup-lastAdvance>40)break;
@@ -365,16 +719,43 @@ namespace ValleyCamcorder {
             monitor?.Report();
             bool deployed=field.ReviewReady(out active);
             if(full&&!field.MatchEnded){
-                field.ReviewStats();Fail("natural timeout t="+field.MatchTime);yield break;
+                field.EndTimeline();field.ReviewStats();Fail("natural timeout t="+field.MatchTime);yield break;
             }
             Debug.Log($"MATCH QA mode={field.Rules.mode} map={MatchMapName} active={active}/{field.Rules.Players} t={field.MatchTime:F2} rules={ok}");
             ok&=deployed&&(field.MatchEnded||field.MatchTime>=play);
             field.ReviewStats();
             if(screens&&!full){yield return snapshot;Save("03-Live");}
+            if(BattleRules.Param("--match-level-trip") is string trip){
+                var cases=trip.Split(',');
+                for(int j=0;j<cases.Length;j++){
+                    string address=cases[j];
+                    string prefix=cases.Length==1?"":"Route-"+(j+1)+"-";
+                    void Photo(string name)=>Save(prefix+name);
+                    yield return field.ReviewLevelTrip(address,screens?Photo:null);
+                    ok&=field.TripReviewOK;
+                    Debug.Log($"MATCH TOUR checkpoint={j+1}/{cases.Length} address={address} pass={field.TripReviewOK}");
+                }
+            }
             if(int.TryParse(BattleRules.Param("--match-climb"),out int climb)){
                 if(full){Fail("use a separate climb review");yield break;}
                 yield return field.ReviewClimb(climb,screens?Save:null);
                 ok&=field.ClimbPassed;
+            }
+            if(BattleRules.Has("--match-controls")){
+                yield return field.ReviewControls(screens?Save:null);
+                ok&=field.ControlsReviewOK;
+            }
+            if(BattleRules.Has("--map-studio")){
+                yield return field.ReviewBook(screens?Save:null);
+                ok&=field.BookChecksPassed;
+            }
+            if(BattleRules.Has("--match-tag-turn")){
+                yield return field.ReviewTagTurn(screens?Save:null);
+                ok&=field.TagTurnOK;
+            }
+            if(BattleRules.Has("--match-aid")){
+                yield return field.ReviewAid(screens?Save:null);
+                ok&=field.AidReviewOK;
             }
             if(BattleRules.Has("--match-pass-drill")){
                 yield return field.PassDrill(screens?Save:null);
@@ -397,6 +778,16 @@ namespace ValleyCamcorder {
                 ok&=field.ReviewRemotePass;
             }
             var depot=BattleRules.Param("--match-depot");
+            var localOrder=BattleRules.Param("--match-field-order");
+            if(localOrder==null&&BattleRules.Has("--match-field-npc")){Fail("--match-field-npc needs --match-field-order");yield break;}
+            if(localOrder!=null){
+                if(depot!=null||initial!=null||BattleRules.Has("--match-redeploy")){Fail("use a separate field issue review");yield break;}
+                yield return field.ReviewFieldOrder(localOrder,screens?Save:null);
+                ok&=field.ReviewFieldOrderOK;
+            }
+            if(BattleRules.Has("--match-depot-audit")&&depot==null){
+                Fail("--match-depot-audit requires --match-depot bike, car or scout");yield break;
+            }
             if(depot!=null){
                 yield return field.ReviewDepot(depot,screens?Save:null);
                 ok&=field.ReviewDepotOK;
@@ -429,13 +820,18 @@ namespace ValleyCamcorder {
                 if(screens){yield return snapshot;Save("03-Origin");}
                 if(scope)ok&=player.Equipment.UsingScope;
             }
-            bool natural=field.MatchEnded;
-            if(!natural)field.ReviewEnd(how);
-            if(how=="sector"){
-                yield return new WaitForSecondsRealtime(.5f);
-                field.ReviewStats();
-                if(!field.MatchEnded)field.ReviewEnd("manual");
+            string finalPlace=BattleRules.Param("--match-level-end");
+            if(finalPlace!=null){
+                yield return field.ReviewLevelEnd(finalPlace,screens?Save:null);
+                ok&=field.EndLevelOK;
             }
+            field.LevelSummary();
+            bool natural=field.MatchEnded;
+            if(how=="sector"){
+                yield return field.ReviewFront();
+                field.ReviewStats();
+                if(!field.ReviewFrontOK){Fail("sector progression");yield break;}
+            }else if(!natural)field.ReviewEnd(how);
             timeout=Time.realtimeSinceStartup+12;
             while(!field.MatchEnded&&Time.realtimeSinceStartup<timeout){
                 if(field.State==BattlePhase.Overtime)overtimeSeen=true;
@@ -454,9 +850,16 @@ namespace ValleyCamcorder {
                 }
                 yield return null;
             }
+            ok&=field.EndTimeline();
             ok&=field.ValidateEnding(natural?"natural":how,overtimeSeen);
             ok&=field.LensReviewOK();
+            ok&=field.ReviewWorldPins();
+            if(finalPlace!=null)ok&=field.EndLevelMask;
             ok&=Mathf.Approximately(locked,field.MatchTime)&&summary==field.ResultSummary;
+            if(BattleRules.Has("--match-controls")){
+                yield return field.ReviewSnapshot(screens?Save:null);
+                ok&=field.SnapshotReviewOK;
+            }
             if(screens)for(int i=0;i<4;i++)if(field.ReviewTab(i)){
                 yield return null;yield return snapshot;Save("05-Board-"+i);
             }

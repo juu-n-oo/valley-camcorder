@@ -641,6 +641,15 @@ namespace ValleyCamcorder
                 prop.localPosition=new(-.10f*hold,.07f-.18f*hold-.29f*(1-draw),.26f-kick*.045f+.17f*hold);
                 prop.localRotation=Quaternion.Euler(8*dip-7*kick,45*hold,10*hold);
             }
+            if(!carrier&&player&&player.Equipment!=null&&State is Stage.IdleAimed or Stage.ADS or Stage.Fire){
+                var spring=player.Equipment.motion;
+                if(spring.slot==5){
+                    float loose=(1-aim)*draw;
+                    var turn=spring.SwayAngles*loose+new Vector3(0,spring.Rotation.y,spring.Rotation.z);
+                    prop.localRotation=Quaternion.Euler(turn)*prop.localRotation;
+                    prop.localPosition+=spring.SwayOffset*(loose/rigScale);
+                }
+            }
             if(viewPose){
                 // Translation along the sight axis preserves the centres of
                 // both sights. Ease in without scaling the prop or the hand.
@@ -717,7 +726,7 @@ namespace ValleyCamcorder
         void Fire()
         {
             loaded=false;spent[0]=spent[1]=true;shots++;kick=1;
-            if(carrier)carrier.shotMotion.Pulse(1.2f);else if(player)player.shotMotion.Pulse(1.2f);
+            if(carrier)carrier.shotMotion.Pulse(ValleyGunFeel.For(5));else if(player)player.Equipment.Recoil();
             if(!fireSwitch)PlayClip(switchClick,.46f);
             PlayClip(launchWhoosh,.95f,5);
             var model=MakePayload(null);

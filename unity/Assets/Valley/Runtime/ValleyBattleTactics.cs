@@ -9,6 +9,8 @@ namespace ValleyCamcorder {
         }
         internal void SwitchChaser(bool rabbit){
             if(Rabbit==rabbit)return;
+            roomUntil=escapeUntil=coverUntil=0;
+            overwatch=directedScope=false;
             Rabbit=rabbit;
             if(look!=null){look.rabbit=rabbit;look.Reset();Dress(look);}
         }
@@ -29,6 +31,12 @@ namespace ValleyCamcorder {
             var yaw=Sharpshooter?Mathf.Sin(Time.time*.42f+rosterOrder)*18:Mathf.Sin(Time.time*.28f+rosterOrder)*86;
             body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(d)*Quaternion.Euler(0,yaw,0),dt*53);
         }
+        // Use the live crown positions, including trees that have just fallen.
+        // Partial cover can still be seen through. Dense foliage also restarts
+        // the recognition delay if contact is lost for more than .65 s.
+        internal bool CanopyBlocked(Vector3 from,Vector3 to)=>
+            guide.Teams&&guide.StrategicView.Managed&&!arena&&
+            ValleyStrategicView.CanopyLoss(from,to)>=.72f;
         internal bool LookoutSight(Vector3 at,Vector3 target){
             var from=at+Vector3.up*.92f;
             var direction=target+Vector3.up*.81f-from;
@@ -38,7 +46,7 @@ namespace ValleyCamcorder {
                 if(hit.GetComponentInParent<ValleyPlayer>()||hit.GetComponentInParent<ValleyCharacterDemo>()||IsPane(hit))continue;
                 return false;
             }
-            return true;
+            return !CanopyBlocked(from,from+direction);
         }
         internal bool AtLookout=>directedScope&&overwatch&&DistanceXZ(Position,perch)<1.6f&&Mathf.Abs(Position.y-perch.y)<1.4f;
         internal bool WindowWatch(Vector3 goal,out Vector3 perchPoint){
@@ -69,6 +77,11 @@ namespace ValleyCamcorder {
                 perchPoint=p;return true;
             }
             return false;
+        }
+        // Defer only optional room sweeps. Floor traversal and the local
+        // obstacle recovery plan still handle mandatory route changes.
+        internal void StayOutside(){
+            if(!RoomAssault)roomRest=Mathf.Max(roomRest,Time.time+4.2f);
         }
         internal void Order(Vector3 goal,BattleDuty role,float arrive){
             taskRange=arrive;
@@ -143,7 +156,8 @@ namespace ValleyCamcorder {
                 InField(point-origin)&&!ValleyHouseArmor.Obscured(origin,point)&&
                 (SightLine(origin,point,out _)||tankTarget&&
                  Physics.Linecast(origin,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
-                 hit.collider.GetComponentInParent<ValleyFixture>()==tankTarget);
+                 hit.collider.GetComponentInParent<ValleyFixture>()==tankTarget)&&
+                !CanopyBlocked(origin,point);
             if(!clear)blockedTriggers++;
             return clear;
         }
@@ -163,12 +177,17 @@ namespace ValleyCamcorder {
     }
 
     public sealed partial class ValleyStrategicView {
+        internal static float CanopyLoss(Vector3 from,Vector3 to){
+            if(!ValleyQuarter.Live)return 0;
+            var grove=ValleyQuarter.Site.garden;
+            return grove?grove.ViewCost(from,to):0;
+        }
         internal bool HoldActor(ValleyCharacterDemo actor){
             if(!Managed)return false;
             if(resultLocked)actor.HoldAtEnd(Time.unscaledDeltaTime);
-            return !MatchLive||aiStopped&&actor!=inspectingRider||Member(actor)?.removed==true;
+            return !MatchLive||aiStopped&&actor!=inspectingActor||Member(actor)?.removed==true;
         }
-        int FormationWave(int memberIndex)=>Mathf.Max(0,memberIndex-1)/Mathf.Max(1,Rules.teams);
+        int FormationWave(int memberIndex)=>Rules.Formation(memberIndex-1);
         void AdvanceOrders(){
             if(aiStopped||Rules.Players==0||roundTime<nextStrategy)return;
             nextStrategy=roundTime+.09f;
@@ -180,15 +199,30 @@ namespace ValleyCamcorder {
                 var unit=Actor(slot);
                 ObserveApproach(m,unit);
                 var goal=ChooseOrder(m,unit,out float range);
-                bool routed=ViaStreet(unit,m,ref goal,ref range);
-                // A reconnaissance post is a waypoint, not a reason to park a
-                // working bicycle. Cargo, capture and indoor duties still dismount.
-                unit.CyclingLeg=routed||(unit.patrolBike&&objectives.Count>1&&
-                    (Rules.mode is BattleKind.TeamDeathmatch or BattleKind.VehicleWarfare)&&
+                bool interior=FloorOrder(unit,m,ref goal,ref range,out bool street);
+                var stop=interior?null:VisitRack(m,unit,goal);
+                bool routed=stop!=null;
+                if(routed){
+                    goal=stop.point;range=Mathf.Max(.5f,stop.interiorRadius*.35f);
+                    unit.StayOutside();
+                }else{
+                    // The valley's first long march used to send both the
+                    // advance squad and its support on unrelated lodge sweeps.
+                    if(streets==null&&openingSite>=0&&roundTime<openingUntil&&m.deployments==1&&
+                        m.shots==0&&m.damageIn==0&&!unit.BusyContact&&
+                        (m.duty is BattleDuty.Capture or BattleDuty.Attack)&&
+                        (unit.Position-goal).sqrMagnitude>52*52)unit.StayOutside();
+                    routed=interior&&!street||ViaStreet(unit,m,ref goal,ref range);
+                }
+                // Keep moving through an outdoor objective. Narrow approaches,
+                // cargo handling and indoor work can still require dismounting.
+                unit.CyclingLeg=unit.patrolBike&&(routed||RideSweep(unit,m,ref goal,ref range)||
+                    objectives.Count>1&&(Rules.mode is BattleKind.TeamDeathmatch or BattleKind.VehicleWarfare)&&
                     (m.duty is BattleDuty.Search or BattleDuty.Patrol));
-                unit.Order(goal,routed?BattleDuty.Patrol:m.duty,range);
+                unit.Order(goal,routed&&m.item<0?BattleDuty.Patrol:m.duty,range);
+                bool respond=m.aidTarget>=0||m.duty is BattleDuty.Intercept or BattleDuty.Evade or BattleDuty.Escort or BattleDuty.Carrier or BattleDuty.Recovery;
                 m.duty=DrivingDuty(unit,m.duty);
-                m.nextOrder=roundTime+(routed&&unit.patrolBike?.69f+.047f*(slot%4):routed?1.3f+.11f*(slot%4):m.duty is BattleDuty.Intercept or BattleDuty.Evade or BattleDuty.Escort?.64f:
+                m.nextOrder=roundTime+(stop!=null?.55f:m.tagPursuit>=0?.35f:unit.CyclingLeg?.69f+.047f*(slot%4):routed?1.3f+.11f*(slot%4):respond?.64f:
                     2.55f+.21f*(FormationWave(slot)%6));
                 budget--;
             }
@@ -210,11 +244,18 @@ namespace ValleyCamcorder {
             }
             range=.55f;return post.point;
         }
-        int SweepSector(BattleMember m,Vector3 at, bool mounted){
-            if(mounted&&objectives.Count>1&&(Rules.mode is BattleKind.TeamDeathmatch or BattleKind.VehicleWarfare)){
+        int SweepSector(BattleMember m,ValleyCharacterDemo unit,Vector3 at){
+            // A loaded scout is one patrol, regardless of the size of its crew.
+            bool pilot=unit.patrolBike||unit.armor&&(!unit.armor.Scout||unit.armor.places[0]?.actor==unit);
+            bool mobile=pilot&&objectives.Count>1&&(Rules.mode is BattleKind.TeamDeathmatch or BattleKind.VehicleWarfare);
+            if(m.mobilePatrol!=mobile){
+                m.mobilePatrol=mobile;m.searchSite=-1;m.searchUntil=0;
+            }
+            if(mobile){
                 // Scout the approaches between both public HQs. Use the same
                 // overt landmarks for both sides, never a hidden enemy position.
                 if(m.searchSite>=0&&!(m.searchUntil>0&&roundTime>=m.searchUntil)&&
+                    !(m.searchSite==m.bypassSite&&m.bypassUntil>roundTime)&&
                     Vector3.ProjectOnPlane(at-objectives[m.searchSite].point,Vector3.up).sqrMagnitude>100)
                     return m.searchSite;
                 var home=basesByTeam[m.team].point;
@@ -224,11 +265,14 @@ namespace ValleyCamcorder {
                 int next=-1;
                 float best=float.PositiveInfinity;
                 for(int i=0;i<objectives.Count;i++){
-                    if(i==m.searchSite||objectives[i].disabled)continue;
+                    // The capture mechanic is disabled in these modes. The
+                    // corresponding streets remain valid patrol destinations.
+                    if(i==m.searchSite||objectives[i].InBuilding)continue;
                     int assigned=0;
-                    foreach(var other in members)if(other.team==m.team&&!other.dead&&!other.removed&&other.searchSite==i)assigned++;
+                    foreach(var other in members)
+                        if(other.team==m.team&&!other.dead&&!other.removed&&other.mobilePatrol&&other.searchSite==i)assigned++;
                     var point=objectives[i].point;
-                    float score=Vector3.Distance(point,front)+.37f*Vector3.Distance(at,point)+span*.14f*assigned+
+                    float score=Vector3.Distance(point,front)+.37f*TravelCost(unit,at,point)+span*.14f*assigned+
                         (m.bypassSite==i&&m.bypassUntil>roundTime?span:0);
                     if(score<best){best=score;next=i;}
                 }
@@ -251,7 +295,9 @@ namespace ValleyCamcorder {
                 m.searchSite=(m.searchSite+count+((FormationWave(m.index)+m.team)%2==0?1:-1))%count;
                 m.searchUntil=0;
             }
-            if(m.searchUntil<=0&&(at-objectives[m.searchSite].point).sqrMagnitude<15*15)
+            if(!unit.MayClimb)for(int i=0;i<count&&objectives[m.searchSite].InBuilding;i++)m.searchSite=(m.searchSite+1)%count;
+            if(m.searchUntil<=0&&(at-objectives[m.searchSite].point).sqrMagnitude<
+                (objectives[m.searchSite].InBuilding?1.44f:15*15))
                 m.searchUntil=roundTime+6+FormationWave(m.index)%6;
             return m.searchSite;
         }
@@ -268,38 +314,40 @@ namespace ValleyCamcorder {
             var lane=Quaternion.Euler(0,member.index*137.508f,0)*layout.North;
             return SafeZonePad(zoneCentre+lane*(4+member.index%5),out var at)?at:zoneCentre;
         }
+        // Follow the last *seen* position for a short turn. Runners should
+        // finish their escape step after turning their backs. Neither side
+        // receives a hidden position or spends a tool on a stale contact.
+        bool RecallTag(BattleMember m,out Vector3 at){
+            at=m.tagSighting;
+            if(m.tagPursuit>=0&&m.tagRecallUntil>roundTime&&Alive(m.tagPursuit)&&
+                members[m.tagPursuit].team!=m.team)return true;
+            m.tagPursuit=-1;m.tagRecallUntil=0;return false;
+        }
         Vector3 ChooseOrder(BattleMember m,ValleyCharacterDemo unit,out float range){
             var at=unit.Position;
             range=.56f;
             var side=m.team;
             var home=basesByTeam[side].point;
-            int previous=m.task;
-            m.task=-1;
-            if(m.item>=0){m.duty=BattleDuty.Carrier;return home;}
+            int previous=m.task,patient=m.aidTarget;
+            m.task=m.aidTarget=-1;
+            if(m.item>=0){
+                m.duty=BattleDuty.Carrier;
+                if(Rules.mode==BattleKind.CaptureTheFlag){
+                    var own=cargo[side];
+                    // A courier can touch a friendly dropped flag without
+                    // releasing the enemy flag. Do not chase its hidden thief.
+                    if(own.carrier<0&&own.timer>0&&(own.position-at).sqrMagnitude<22*22)
+                        return own.position;
+                }
+                return home;
+            }
             if(Rules.mode!=BattleKind.Tag&&unit.Rally(side,out var pack,out var need)){
                 m.duty=need;range=.83f;return pack;
             }
-            if(Rules.mode==BattleKind.Escort){
-                var obj=cargo[0].position;
-                m.duty=side==0?BattleDuty.Escort:BattleDuty.Intercept;
-                range=unit.armor?1.7f:1.1f;
-                // Leave the push lane open. Attackers cover the rear quarter,
-                // defenders intercept ahead. Keep heavier hulls on the flanks.
-                int wave=FormationWave(m.index);
-                var along=escortGoal<escortRoute.Length?Vector3.ProjectOnPlane(escortRoute[escortGoal]-obj,Vector3.up).normalized:layout.North;
-                if(along.sqrMagnitude<.1f)along=layout.North;
-                var across=Vector3.Cross(Vector3.up,along)*(wave%2==0?1:-1);
-                float width=unit.armor?5.6f:unit.patrolBike?4.4f:2.4f;
-                for(int i=0;i<3;i++){
-                    float rear=(wave/2%3)*1.25f+1.25f;
-                    var candidate=obj+across*width*(i==1?-1:1)+along*(side==0?-rear:rear)*(i==2?-.5f:1);
-                    if(!Survey(candidate,out var escort)||Mathf.Abs(escort.y-obj.y)>1.7f||
-                        !player.world.Map.Walkable(escort)||player.world.Map.RiverAbove(escort+Vector3.up*.12f)||
-                        ClosedToControl(obj+Vector3.up*.72f,escort+Vector3.up*.8f))continue;
-                    return escort;
-                }
-                range=unit.armor?5:2.8f;return obj;
+            if(unit.carriesAid&&AidRun(m,unit,patient,out var rendezvous)){
+                m.duty=BattleDuty.Resupply;range=1.45f;return rendezvous;
             }
+            if(Rules.mode==BattleKind.Escort)return ConvoyOrder(m,unit,previous,out range);
             if(Rules.mode==BattleKind.Tag||Rules.mode==BattleKind.LastStanding){
                 var toCentre=Vector3.ProjectOnPlane(zoneCentre-at,Vector3.up);
                 if(Rules.shrink&&toCentre.sqrMagnitude>boundaryRadius*boundaryRadius*.74f){
@@ -307,18 +355,24 @@ namespace ValleyCamcorder {
                 }
                 if(Rules.mode==BattleKind.Tag){
                     Vector3 contact=default;
+                    int seen=-1;
                     float best=38*38;
                     for(int j=0;j<members.Length;j++){
                         if(members[j].team==side||!Alive(j))continue;
                         var dir=Where(j)-at;
                         if(dir.sqrMagnitude>=best||!unit.InField(dir)||
-                            ClosedToControl(at+Vector3.up*.77f,at+dir+Vector3.up*.7f))continue;
-                        best=dir.sqrMagnitude;contact=dir;
+                            ClosedToControl(at+Vector3.up*.77f,at+dir+Vector3.up*.7f)||
+                            unit.CanopyBlocked(at+Vector3.up*.77f,at+dir+Vector3.up*.7f))continue;
+                        best=dir.sqrMagnitude;contact=dir;seen=j;
                     }
-                    if(best<38*38){
-                        if(side==0){m.duty=BattleDuty.Intercept;return at+contact;}
+                    if(seen>=0){
+                        m.tagPursuit=seen;m.tagSighting=at+contact;m.tagRecallUntil=roundTime+1.8f;
+                    }
+                    if(RecallTag(m,out var sighting)){
+                        if(side==0){m.duty=BattleDuty.Intercept;return sighting;}
                         m.duty=BattleDuty.Evade;
-                        if(best<11*11&&(best>=6*6||!TagTool(m,true)))TagTool(m,false);
+                        if(seen>=0&&best<11*11&&(best>=6*6||!TagTool(m,true)))TagTool(m,false);
+                        contact=sighting-at;
                         // Do not evade through an active boundary. Keep the
                         // search bounded rather than probing 129 spawn rays.
                         var away=Vector3.ProjectOnPlane(-contact,Vector3.up).normalized;
@@ -332,70 +386,32 @@ namespace ValleyCamcorder {
                     }
                 }
             }
-            if(Rules.mode is BattleKind.CaptureTheFlag or BattleKind.TreasureHunt){
-                bool flags=Rules.mode==BattleKind.CaptureTheFlag;
-                // Keep a small rear guard. Assign the same wave on both sides
-                // instead of using the raw odd/even roster index as a team filter.
-                int wave=FormationWave(m.index);
-                if(flags&&Rules.npcs>=4&&wave%5==2){
-                    var own=cargo[side];
-                    bool inStand=own.carrier<0&&own.timer<=0;
-                    if(inStand){
-                        unit.watchArea=basesByTeam[(side+1)%sides.Length].point;
-                        m.duty=BattleDuty.Defend;
-                        range=2.8f;
-                        var ahead=Vector3.ProjectOnPlane(unit.watchArea-home,Vector3.up).normalized;
-                        if(Survey(home+ahead*9,out var lookout)&&player.world.Map.Walkable(lookout)&&
-                            !ClosedToControl(lookout+Vector3.up*.9f,own.home+Vector3.up*.93f))return lookout;
-                        return home;
-                    }
-                    // A dropped flag is public. Never follow a hidden carrier.
-                    if(own.carrier<0){m.duty=BattleDuty.Recovery;return own.position;}
+            if((Rules.mode is BattleKind.CaptureTheFlag or BattleKind.TreasureHunt)&&
+               CargoOrder(m,unit,previous,out var cargoGoal,out range))return cargoGoal;
+            if(IsLand){
+                m.task=LandOrder(m,previous,CellAt(at),at);
+                if(m.task>=0){
+                    var next=grid[m.task];
+                    m.duty=next.owner==side?BattleDuty.Reinforce:next.owner<0?BattleDuty.Capture:BattleDuty.Attack;
+                    // The surveyed pad can be close to a cell edge. A broad
+                    // arrival tolerance could leave infantry in the old tile.
+                    range=Mathf.Clamp(next.radius*.16f,.65f,3.2f);
+                    return next.point;
                 }
-                int selectedToken=-1;float d=float.PositiveInfinity;
-                for(int i=0;i<cargo.Count;i++){
-                    var t=cargo[i];
-                    // visible represents the local player's minimap. Own carriers
-                    // remain known to their teammates even between hostile pings.
-                    if(t.carrier<0&&(!t.visible||side==t.team&&t.timer<=0))continue;
-                    if(t.carrier>=0&&members[t.carrier].team!=side&&(!Rules.carrierPing||roundTime%6>=1.3f))continue;
-                    float distance=(t.position-at).sqrMagnitude/Mathf.Max(1,t.value);
-                    if(t.team==side&&wave%3!=0)distance*=.14f;
-                    if(!flags){
-                        int allocated=0;
-                        foreach(var ally in members)if(ally!=m&&!ally.dead&&!ally.removed&&ally.team==side&&ally.task==i)allocated++;
-                        distance*=1+allocated*2;
-                    }
-                    if(t.carrier>=0&&members[t.carrier].team==side)distance*=2;
-                    if(distance<d){d=distance;selectedToken=i;}
-                }
-                if(selectedToken>=0){
-                    var t=cargo[selectedToken];
-                    m.task=selectedToken;
-                    if(t.carrier>=0&&members[t.carrier].team==side){
-                        m.duty=BattleDuty.Escort;
-                        range=2.2f;
-                        var lane=Vector3.ProjectOnPlane(home-t.position,Vector3.up).normalized;
-                        var flank=t.position+lane*1.5f+Vector3.Cross(Vector3.up,lane)*(wave%2==0?3:-3);
-                        if(Survey(flank,out var screen)&&player.world.Map.Walkable(screen)&&!player.world.Map.UnsafeBank(screen))return screen;
-                        range=3.5f;
-                    }else m.duty=t.carrier>=0?BattleDuty.Intercept:t.team==side?BattleDuty.Recovery:BattleDuty.Capture;
-                    return t.position;
-                }
-            }
-            if(Rules.mode==BattleKind.Territory&&grid!=null){
-                float best=float.PositiveInfinity;BattlePost next=null;
-                foreach(var square in grid){
-                    if(square==null||square.disabled||square.home||square.owner==side||!Adjacent(square,side))continue;
-                    float distance=(square.point-at).sqrMagnitude;
-                    if(square.owner<0)distance*=.61f;
-                    if(distance<best){best=distance;next=square;}
-                }
-                if(next!=null){m.duty=BattleDuty.Capture;range=next.radius*.6f;return next.point;}
             }
             if(Rules.Posts&&objectives.Count>0){
                 float best=float.PositiveInfinity;
                 float pressureToGain=StrategicPressure(side);
+                int scout=ScoutTask(m,unit);
+                // Finish a vertical leg before assigning a different objective.
+                if(scout<0&&unit.FloorActive&&(uint)previous<(uint)objectives.Count){
+                    var current=objectives[previous];
+                    if(current.InBuilding&&!current.disabled&&!current.locked&&
+                        (current.owner!=side||!StableControl(current))&&
+                        (m.bypassSite!=previous||roundTime>=m.bypassUntil))scout=previous;
+                }
+                m.task=scout;
+                bool advance=scout<0&&AdvanceParty(m,unit);
                 // Compare whole-team allocations. On a long map pure distance
                 // scoring kept almost everyone inside a secure home sector.
                 // Leave a local guard, then release excess squads. Contested posts
@@ -403,13 +419,13 @@ namespace ValleyCamcorder {
                 bool expand=!Rules.Front&&activePosts>sides[side].posts&&sides[side].alive>1;
                 int reserve=sides[side].alive>=14&&pressureToGain<.45f?2:1;
                 float laneSpan=(layout.southEast-layout.northWest).magnitude*layout.metresPerPixel;
-                for(int k=0;k<objectives.Count;k++){
+                for(int k=0;scout<0&&k<objectives.Count;k++){
                     var p=objectives[k];
-                    if(p.disabled||p.locked||p.home)continue;
+                    if(p.disabled||p.locked||p.home||p.InBuilding&&!unit.MayClimb)continue;
                     int assigned=0;
                     foreach(var other in members)if(other.team==side&&!other.dead&&!other.removed&&other.task==k)assigned++;
                     bool ours=p.owner==side,pressure=ours&&(p.contested||p.progress<.995f||p.present[side]==0&&p.lead!=side);
-                    float distance=TravelCost(unit,at,p.point);
+                    float distance=p.InBuilding?LevelCost(at,p):TravelCost(unit,at,p.point);
                     float value=distance/(unit.armor||unit.patrolBike?1.8f:1)+assigned*24+
                         (ours?pressure?-75:assigned==0&&FormationWave(m.index)%4==0?-18:105:0)-(previous==k?27:0);
                     if(unit.patrolBike&&expand){
@@ -431,6 +447,7 @@ namespace ValleyCamcorder {
                         // closer approaches already have a few friendly orders.
                         value-=Mathf.Min(assigned,3)*11;
                     }
+                    if(advance&&k==openingSite)value-=openingBias;
                     if(k==m.bypassSite&&roundTime<m.bypassUntil)value+=160;
                     if(!ours)value-=pressureToGain*(p.owner<0?24:42);
                     else if(pressure&&unit.Health<40)value+=14;
@@ -458,6 +475,7 @@ namespace ValleyCamcorder {
                     m.duty=p.owner<0?BattleDuty.Capture:p.owner!=side?BattleDuty.Attack:
                         p.contested||p.progress<.995f?BattleDuty.Reinforce:BattleDuty.Defend;
                     unit.watchArea=p.owner==side?basesByTeam[(side+1)%sides.Length].point:p.point;
+                    if(p.InBuilding){range=.43f;return HoldStorey(p,m,at);}
                     if(unit.Sharpshooter&&!unit.armor&&!unit.patrolBike&&AssignWatch(unit,m,p.point,out var perch)){
                         unit.watchArea=p.point;
                         m.duty=BattleDuty.Sniper;range=.85f;return perch;
@@ -469,9 +487,10 @@ namespace ValleyCamcorder {
             m.duty=m.searchUntil>roundTime?BattleDuty.Patrol:BattleDuty.Search;
             int phase=(int)(roundTime/17)+m.index;
             if(objectives.Count>0){
-                var p=objectives[SweepSector(m,at,unit.patrolBike)];
+                var p=objectives[SweepSector(m,unit,at)];
+                if(p.InBuilding){range=.43f;return p.point;}
                 unit.watchArea=p.point;
-                if(unit.Sharpshooter&&!unit.armor&&!unit.patrolBike&&AssignWatch(unit,m,p.point,out var perch)){
+                if(Rules.mode!=BattleKind.Tag&&unit.Sharpshooter&&!unit.armor&&!unit.patrolBike&&AssignWatch(unit,m,p.point,out var perch)){
                     m.duty=BattleDuty.Sniper;range=.85f;return perch;
                 }
                 return p.point;
@@ -523,7 +542,9 @@ namespace ValleyCamcorder {
                 var h=p.y-goal.y;
                 if(h<1.55f||(p-goal).sqrMagnitude>95*95||(p-at).sqrMagnitude>54*54)continue;
                 float score=h-.048f*Vector3.Distance(at,p)-.024f*Vector3.Distance(goal,p);
-                if(score<=best||checks++>=4||Physics.Linecast(p+Vector3.up*.9f,goal+Vector3.up*.7f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                if(score<=best||checks++>=4||
+                    Physics.Linecast(p+Vector3.up*.9f,goal+Vector3.up*.7f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                    CanopyLoss(p+Vector3.up*.9f,goal+Vector3.up*.7f)>=.72f)continue;
                 best=score;point=p;
             }
             return best>0;

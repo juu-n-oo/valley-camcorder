@@ -84,7 +84,7 @@ namespace ValleyCamcorder
         // Developer-only pass isolation. These frozen views are never counted
         // as combat. Keep the same world, tape compositor and player camera.
         internal enum RenderGroup { Reference, Shadows, HalfPixels, Vegetation,
-            GroundCover, Distant, Crowns, Stems, Nearby, PerPixelSun, DaylightOff, Stabilise, FieldCrown, LeafShadow, ShadowMesh, End }
+            GroundCover, Distant, Crowns, Stems, Nearby, PerPixelSun, DaylightOff, Stabilise, FieldCrown, LeafShadow, ShadowMesh, Forks, RangeLeaves, SingleShade, End }
         static double Percent(List<double> samples,int p){
             if(samples.Count==0)return -1;
             samples.Sort();
@@ -143,6 +143,14 @@ namespace ValleyCamcorder
                     RenderGroup.ShadowMesh,RenderGroup.Stabilise,RenderGroup.ShadowMesh,
                     RenderGroup.LeafShadow,RenderGroup.FieldCrown,RenderGroup.End};
             }
+            using var polys=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render,"Triangles Count",2);
+            using var calls=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render,"Draw Calls Count",2);
+            if(ValleyForest.compareReach)
+                glare=tests=new[]{RenderGroup.Reference,RenderGroup.RangeLeaves,RenderGroup.Stabilise,RenderGroup.RangeLeaves,RenderGroup.End};
+            if(ValleyForest.compareShade)
+                glare=tests=new[]{RenderGroup.Reference,RenderGroup.SingleShade,RenderGroup.Stabilise,RenderGroup.SingleShade,RenderGroup.End};
+            if(ValleyForest.compareFans)
+                glare=tests=new[]{RenderGroup.Reference,RenderGroup.Forks,RenderGroup.Stabilise,RenderGroup.Forks,RenderGroup.End};
             bool valid=true;
             try{
                 player.Warp(point,311,1.5f);
@@ -157,13 +165,14 @@ namespace ValleyCamcorder
                         pipeline.renderScale=test==RenderGroup.HalfPixels?baselineScale*.7071f:baselineScale;
                         pipeline.shadowDistance=test==RenderGroup.Shadows?0:baselineShadow;
                         ValleyForest.RenderProbe=test;
-                        ValleyForest.ReportTrees=test==RenderGroup.Reference||
+                        ValleyForest.ReportTrees=test==RenderGroup.SingleShade||test==RenderGroup.RangeLeaves||test==RenderGroup.Reference||test==RenderGroup.Forks||
                             (ValleyForest.compareCanopy&&test==RenderGroup.FieldCrown);
                         gpu.Clear();intervals.Clear();present.Clear();main.Clear();
                         ulong priorStamp=0;
                         double prior=Time.realtimeSinceStartupAsDouble;
                         for(int j=0;j<144;j++){
                             if(available)FrameTimingManager.CaptureFrameTimings();
+                            if(ValleyForest.compareFans&&test==RenderGroup.Forks&&j==26)ValleyForest.ReportTrees=true;
                             yield return awake;
                             double now=Time.realtimeSinceStartupAsDouble;
                             if(j>=32){
@@ -179,7 +188,7 @@ namespace ValleyCamcorder
                         }
                         float drift=Vector3.Distance(at,view.transform.position);
                         valid&=drift<.16f&&view.enabled;
-                        Debug.Log($"PASS-CHECK view={scene} without={test} drift={drift:F3} location={view.transform.position:F2} frames={intervals.Count} median={Percent(intervals,50):F2} p95={Percent(intervals,95):F2} gpuN={gpu.Count} gpu50={Percent(gpu,50):F2} gpu95={Percent(gpu,95):F2} main50={Percent(main,50):F2} wait={Percent(present,50):F2}");
+                        Debug.Log($"PASS-CHECK view={scene} without={test} drift={drift:F3} location={view.transform.position:F2} frames={intervals.Count} median={Percent(intervals,50):F2} p95={Percent(intervals,95):F2} gpuN={gpu.Count} gpu50={Percent(gpu,50):F2} gpu95={Percent(gpu,95):F2} main50={Percent(main,50):F2} wait={Percent(present,50):F2} triangles={(polys.Valid?polys.LastValue:0)} calls={(calls.Valid?calls.LastValue:0)}");
                         if(images||test==RenderGroup.Reference||test==RenderGroup.End)
                             SaveIndexFrame(folder,$"Render-{scene}-{test}",null);
                     }

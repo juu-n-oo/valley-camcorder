@@ -24,7 +24,50 @@ namespace ValleyCamcorder
   public static ContactData Data=>data??=JsonUtility.FromJson<ContactData>(Resources.Load<TextAsset>("ValleyBicycle/Hand").text);
   public static Vector3 P(float[] a)=>new(a[0],a[1],a[2]);
   static readonly Matrix4x4 Flip=Matrix4x4.Scale(new Vector3(1,1,-1));
-  readonly List<Mesh> owned=new();
+  // Only bone transforms change at run time. Decode the reference and fit
+  // the fixed wrist once for both hands, before the first AI reaches a bike.
+  static Mesh[] palms;
+  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+  static void PrepareRide()
+  {
+   double start=Time.realtimeSinceStartupAsDouble;
+   _=ValleyCycleReference.MountDuration;
+   _=Data;
+   double ready=Time.realtimeSinceStartupAsDouble;
+   _=Templates();
+   if(Debug.isDebugBuild||Array.IndexOf(Environment.GetCommandLineArgs(),"--match-review")>=0)
+    Debug.Log($"CYCLE PREP references={(ready-start)*1000:F2}ms palms={(Time.realtimeSinceStartupAsDouble-ready)*1000:F2}ms meshes={palms.Length}");
+  }
+  static Mesh[] Templates()
+  {
+   if(palms!=null&&palms.Length>0&&palms[0])return palms;
+   var meshes=new Dictionary<int,Mesh>();
+   foreach(var source in Resources.LoadAll<Mesh>("ValleyBicycle/HandMeshes"))meshes[int.Parse(source.name.Split('-')[1])]=source;
+   var skins=Data.skins;
+   var templates=new Mesh[skins.Length];
+   for(int s=0;s<skins.Length;s++){
+    var source=skins[s];
+    var mesh=Instantiate(meshes[source.id]);templates[s]=mesh;
+    mesh.hideFlags=HideFlags.DontSave;
+    var jb=Convert.FromBase64String(source.joints);var wb=Convert.FromBase64String(source.weights);
+    var indices=new ushort[jb.Length/2];var weights=new float[wb.Length/4];Buffer.BlockCopy(jb,0,indices,0,jb.Length);Buffer.BlockCopy(wb,0,weights,0,wb.Length);
+    var bw=new BoneWeight[mesh.vertexCount];for(int i=0;i<bw.Length;i++){var a=i*4;bw[i]=new BoneWeight{
+     boneIndex0=indices[a],boneIndex1=indices[a+1],boneIndex2=indices[a+2],boneIndex3=indices[a+3],
+     weight0=weights[a],weight1=weights[a+1],weight2=weights[a+2],weight3=weights[a+3]};}
+    FitWrist(mesh,bw);
+    mesh.boneWeights=bw;var bind=new Matrix4x4[16];for(int i=0;i<16;i++)bind[i]=Matrix4x4.identity;mesh.bindposes=bind;
+   }
+   Application.quitting-=DisposePalms;
+   Application.quitting+=DisposePalms;
+   return palms=templates;
+  }
+  static void DisposePalms()
+  {
+   Application.quitting-=DisposePalms;
+   if(palms==null)return;
+   foreach(var mesh in palms)if(mesh)Destroy(mesh);
+   palms=null;
+  }
   readonly Matrix4x4[] palette=new Matrix4x4[16];
   readonly Vector3[] pads=new Vector3[5];
   Transform[] joints;
@@ -60,17 +103,7 @@ namespace ValleyCamcorder
    var obj=new GameObject(side>0?"Najin bicycle left hand":"Najin bicycle right hand");obj.transform.SetParent(parent,false);
    var hand=obj.AddComponent<ValleyCycleHand>();hand.joints=new Transform[16];
    for(int i=0;i<16;i++){var t=new GameObject("Contact joint "+i).transform;t.SetParent(obj.transform,false);hand.joints[i]=t;}
-   var meshes=new Dictionary<int,Mesh>();
-   foreach(var source in Resources.LoadAll<Mesh>("ValleyBicycle/HandMeshes"))meshes[int.Parse(source.name.Split('-')[1])]=source;
-   foreach(var source in Data.skins){
-    var mesh=Instantiate(meshes[source.id]);hand.owned.Add(mesh);
-    var jb=Convert.FromBase64String(source.joints);var wb=Convert.FromBase64String(source.weights);
-    var indices=new ushort[jb.Length/2];var weights=new float[wb.Length/4];Buffer.BlockCopy(jb,0,indices,0,jb.Length);Buffer.BlockCopy(wb,0,weights,0,wb.Length);
-    var bw=new BoneWeight[mesh.vertexCount];for(int i=0;i<bw.Length;i++){var a=i*4;bw[i]=new BoneWeight{
-     boneIndex0=indices[a],boneIndex1=indices[a+1],boneIndex2=indices[a+2],boneIndex3=indices[a+3],
-     weight0=weights[a],weight1=weights[a+1],weight2=weights[a+2],weight3=weights[a+3]};}
-    FitWrist(mesh,bw);
-    mesh.boneWeights=bw;var bind=new Matrix4x4[16];for(int i=0;i<16;i++)bind[i]=Matrix4x4.identity;mesh.bindposes=bind;
+   foreach(var mesh in Templates()){
     var child=new GameObject("Continuous palm and five fingers");child.transform.SetParent(obj.transform,false);
     var r=child.AddComponent<SkinnedMeshRenderer>();r.sharedMesh=mesh;r.bones=hand.joints;r.rootBone=obj.transform;r.quality=SkinQuality.Bone4;
     r.sharedMaterial=ValleyNajinAssets.CyclePalm;r.localBounds=new Bounds(Vector3.zero,Vector3.one*.6f);r.updateWhenOffscreen=true;r.shadowCastingMode=ShadowCastingMode.Off;
@@ -83,6 +116,17 @@ namespace ValleyCamcorder
    var rotation=Quaternion.LookRotation(f,up);
    if(world)node.SetPositionAndRotation(pos,rotation);else node.SetLocalPositionAndRotation(pos,rotation);
    node.localScale=new Vector3(m.determinant<0?-1:1,1,1);
+  }
+  // Thumb proximal, middle, distal flexion and opposition in radians.
+  // The thumb curls around the underside of the 16 mm grip, then unhooks
+  // on the way to the button. Keep the authored end contacts and wrist.
+  static Vector4 ThumbCurve(bool horn,float press)
+  {
+   var rest=new Vector4(-.011347f,-.096166f,.694138f,-.051831f);
+   var lift=horn?new Vector4(.05f,-.38f,-.44f,0):new Vector4(.36f,-.72f,-.84f,.12f);
+   var reach=horn?new Vector4(.1f,-.16f,-.30f,0):new Vector4(.42f,-.56f,-.48f,.1f);
+   float t=Mathf.Clamp01(press);
+   return rest*(1-t)+Vector4.Lerp(lift,reach,t)*Mathf.Sin(t*Mathf.PI);
   }
   public void Pose(ValleyBicycle bike,ValleyCycleAnatomy.Arm arm,float horn,float button,float brake)
   {
@@ -98,19 +142,20 @@ namespace ValleyCamcorder
      size/Mathf.Max(.0001f,Mathf.Abs(parent.z))));
    }
    palette[0]=Matrix4x4.identity;
+   var thumb=ThumbCurve(arm.Side>0,arm.Side>0?horn:button);
    for(int i=0;i<5;i++){
     var d=Data.digits[i];var relaxed=Data.relaxed[i];var wrap=Data.wrap[i];
     var press=i==4?(arm.Side>0?horn:button):0;var target=i==4?(arm.Side>0?Data.horn:Data.button):wrap;
     var grip=Mathf.Clamp01(arm.Grip)*(i<4&&arm.Side>0?1-horn*.5f:1);
     var spread=wrap.spread;
     if(i<2)spread=Mathf.Lerp(spread,Data.brake[i].spread,brake);
-    if(i==4)spread=Mathf.Lerp(spread,target.spread,press);
+    if(i==4)spread=Mathf.Lerp(spread,target.spread,press)+thumb.w;
     spread=Mathf.Lerp(relaxed.spread,spread,grip);
     var m=Around(P(d.root),Vector3.up,spread);
     for(int j=0;j<3;j++){
      var angle=wrap.angles[j];
      if(i<2)angle=Mathf.Lerp(angle,Data.brake[i].angles[j],brake);
-     if(i==4)angle=Mathf.Lerp(angle,target.angles[j],press);
+     if(i==4)angle=Mathf.Lerp(angle,target.angles[j],press)+thumb[j];
      angle=Mathf.Lerp(relaxed.angles[j],angle,grip);
      var pivot=P(j==0?d.a:j==1?d.b:d.c);var next=P(j==0?d.b:j==1?d.c:d.tip);var direction=next-pivot;
      var axis=new Vector3(-direction.z,0,direction.x).normalized;
@@ -120,6 +165,5 @@ namespace ValleyCamcorder
    }
    for(int i=0;i<16;i++)SetMatrix(joints[i],Flip*palette[i]*Flip);
   }
-  void OnDestroy(){foreach(var mesh in owned)if(mesh)Destroy(mesh);}
  }
 }

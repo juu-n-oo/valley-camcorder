@@ -80,9 +80,11 @@ namespace ValleyCamcorder
         readonly List<(Renderer render,int slot)> painted=new();
         static readonly Dictionary<int,Mesh> kitMeshes=new();
         static Material ink;
+        static Mesh tuckedBear,tuckedRabbit;
         static readonly MaterialPropertyBlock paint=new();
         static int serial=Environment.TickCount;
         static readonly int SoftForm=Shader.PropertyToID("_SoftForm");
+        static readonly int PlayerWrist=Shader.PropertyToID("_PlayerWrist");
         internal static readonly int ClothPivot=Shader.PropertyToID("_ClothPivot");
         static void RoundedInk(int bone,Mesh mesh){
             // Assembled pieces rotate around separate joints. Derive their
@@ -94,7 +96,7 @@ namespace ValleyCamcorder
             }
             // Name collisions exist between the school and mascot bundles.
             // Check the asset identity before touching helmet or guard slots.
-            if(bone==5?Array.IndexOf(costumes,mesh)>=0:
+            if(bone==5?(mesh==tuckedBear||mesh==tuckedRabbit||Array.IndexOf(costumes,mesh)>=0):
                (bone==6||bone==7||bone==12||bone==13)&&
                 (mesh==kitMeshes[2]||mesh==kitMeshes[3]||mesh==kitMeshes[4]||mesh==kitMeshes[5]))
                 paint.SetFloat(SoftForm,1);
@@ -109,6 +111,8 @@ namespace ValleyCamcorder
             kitMeshes.Clear();
             foreach(var mesh in Resources.LoadAll<Mesh>("SchoolKit"))
                 kitMeshes[int.Parse(mesh.name.Split('-')[1])]=mesh;
+            kitMeshes.TryGetValue(40,out tuckedBear);
+            kitMeshes.TryGetValue(41,out tuckedRabbit);
         }
         Transform Piece(Mesh mesh,int parent,Color dye,int slot=-1,bool paper=false){
             var x=Node(joints[parent],"School "+mesh.name);
@@ -167,23 +171,32 @@ namespace ValleyCamcorder
         }
 
         // Player and NPC share the same outfit recipe, including masks and armour.
-        static void Assemble(SchoolLook a,Func<Mesh,int,Color,int,bool,Transform> piece,Action<Transform,int,bool> plate){
+        static void Assemble(SchoolLook a,Func<Mesh,int,Color,int,bool,Transform> piece,Action<Transform,int,bool> plate,bool playerFit=false){
             var rules=SchoolRules.Current;
             int h=a.hood?1:0,b=a.pants==0?0:1;
             Color shirt=rules.dyes[h][a.top],jeans=rules.dyes[2][a.bottom];
             Transform Add(int id,int bone,Color? color=null,int slot=-1,bool paper=false)
             {
                 var part=piece(kitMeshes[id],bone,color??Color.white,slot,paper);
-                if(id<=9)part.gameObject.AddComponent<ValleyClothEdge>().Init(kitMeshes[id].bounds,id);
+                // The bottom 85 mm of parts 2 and 4 are bare elbow and
+                // wrist. Keep skin attached to the joint, even in a gust.
+                if((id<=9&&id!=2&&id!=4)||id==13)part.gameObject.AddComponent<ValleyClothEdge>().Init(kitMeshes[id].bounds,id);
+                if(id==38)part.gameObject.AddComponent<ValleyPackSpring>();
                 return part;
             }
             foreach(var mesh in costumes){
                 int id=int.Parse(mesh.name.Split('-')[1]);
-                if(id==(a.rabbit?18:5))piece(mesh,5,Color.white,-1,false);
+                if(id==(a.rabbit?18:5)){
+                    // Under an outer layer the tied corner folds inside.
+                    // Its visible print, collar and joint space stay fixed.
+                    var tucked=a.rabbit?tuckedRabbit:tuckedBear;
+                    var mask=(a.hood||a.helmet>0)&&tucked!=null?tucked:mesh;
+                    piece(mask,5,Color.white,-1,false);
+                }
                 if(id==11||id==17)piece(mesh,id,Color.white,-1,false);
             }
-            Add(10,1,jeans);
-            Add(h,3,shirt);
+            var waist=Add(10,1,jeans);
+            var tunic=Add(h,3,shirt).GetComponent<ValleyClothEdge>();
             if(a.hood)Add(13,5,shirt);
             if(a.helmet>0){
                 plate(Add(14,5,rules.dyes[3][a.helmet-1],0),0,false);
@@ -197,6 +210,7 @@ namespace ValleyCamcorder
                 var upperPant=Add(6+b,leg,jeans);
                 var lowerPant=Add(8+b,leg+1,jeans);
                 ValleyClothEdge.Knee(upperPant,lowerPant);
+                tunic.Waist(waist,upperPant,k,b!=0,playerFit);
                 if(a.pants==2)Add(11+k,leg,jeans);
                 for(int v=0;v<2;v++){
                     int slot=3+2*v+k,bone=(v==0?arm:leg)+1;
@@ -247,7 +261,9 @@ namespace ValleyCamcorder
                 // cut edge in the lower view during a downward reload.
                 if(i==3&&((paper&&slot==1)||mesh==kitMeshes[29]))arms.frontCover.Add(part.gameObject);
                 part.gameObject.layer=bone.gameObject.layer;
-                part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var filter=part.gameObject.AddComponent<MeshFilter>();
+                filter.sharedMesh=mesh;
+                if((i==7||i==13)&&mesh==kitMeshes[4])arms.Forearm(i==7?0:1,filter);
                 var render=part.gameObject.AddComponent<MeshRenderer>();
                 render.sharedMaterial=ink;
                 var dyes=IndexFit.Clothes;
@@ -257,10 +273,16 @@ namespace ValleyCamcorder
                     tint=IndexFit.Paint[dye];
                 paint.Clear();paint.SetColor("_Tint",tint);paint.SetFloat("_Paper",paper?1:0);
                 RoundedInk(i,mesh);
+                // Wrist globals belong to the local player only. NPCs can
+                // pass just behind those hands in a close first-person view.
+                // FitHand blends the last two rings from mascot to palm
+                // pigment. Bare forearm 4 contains no cloth, so keep every
+                // blended vertex on the same skin path as the hand.
+                if(i is 7 or 8 or 13 or 14)paint.SetFloat(PlayerWrist,mesh==kitMeshes[4]?2:1);
                 render.SetPropertyBlock(paint);
                 return part;
             }
-            Assemble(outfit,Attach,(_,_,_)=>{});
+            Assemble(outfit,Attach,(_,_,_)=>{},true);
             foreach(var mesh in costumes){
                 int id=int.Parse(mesh.name.Split('-')[1]);
                 if(id!=8&&id!=14&&(id<20||id>=28))continue;
@@ -307,26 +329,50 @@ namespace ValleyCamcorder
         internal static int NextKitSeed()=>unchecked(++serial*1664525+1013904223);
     }
 
-    [DefaultExecutionOrder(240)]
-    internal sealed class ValleyClothEdge:MonoBehaviour {
+    // Field poses finish at 200, hands at 210 and the live pose inspector
+    // at 520. Both trouser halves must sample that same rendered stance.
+    [DefaultExecutionOrder(560)]
+    internal sealed partial class ValleyClothEdge:MonoBehaviour {
         Renderer surface;
         MaterialPropertyBlock block;
         Vector3 point,previous,trail,velocity;
         float neck,lastTick,nextTick,jitter;
-        bool tracking,lower;
+        bool tracking,lower,hood,studyClock;
+        int pattern;
+        static readonly int ClockId=Shader.PropertyToID("_HemClock");
         static readonly int CoatId=Shader.PropertyToID("_FieldCoat");
         static readonly int LowerId=Shader.PropertyToID("_FieldLower");
         static readonly int HemId=Shader.PropertyToID("_Hem"),NeckId=Shader.PropertyToID("_Neck");
         static Vector3 listener,air;
-        static int airFrame=-1;
+        static int airFrame=-1,inspectionFrame=-1;
+        static float inspectionStep,inspectionClock;
+        static bool inspectionReset;
+        internal static bool SamplePose(Vector3 at,out float distance2,out float dt,out bool reset){
+            int frame=Time.frameCount;
+            distance2=airFrame==frame?(listener-at).sqrMagnitude:0;
+            bool close=inspectionFrame==frame&&distance2<100;
+            dt=close?inspectionStep:Time.deltaTime;
+            reset=close&&inspectionReset;
+            return close;
+        }
+        internal static void ObservePose(Vector3 at,float dt,float clock,bool reset,Vector3? wind){
+            inspectionStep=dt;inspectionClock=clock;inspectionReset=reset;
+            // The inspector can move the camera a second time, or run with
+            // paused sound (no weather sample). Never replay old wind.
+            inspectionFrame=Time.frameCount;
+            Weather(at,wind??(airFrame==inspectionFrame?air:Vector3.zero));
+        }
         internal static void Weather(Vector3 eye,Vector3 wind){
             listener=eye;air=wind;airFrame=Time.frameCount;
         }
         internal void Init(Bounds bounds,int id){
             surface=GetComponent<Renderer>();
+            pattern=id;
             point=bounds.center;point.y=bounds.min.y;
             neck=id<=1?bounds.max.y:0;
-            lower=id>=6;
+            lower=id>=6&&id<=9;
+            hood=id==13;
+            if(hood)point.z=bounds.min.z*.74f;
             jitter=(GetEntityId().GetHashCode()&31)*.001f;
         }
         // Both authored cap loops have 28 samples with the same angular
@@ -336,30 +382,93 @@ namespace ValleyCamcorder
         static readonly int JointZ=Shader.PropertyToID("_JointZ");
         static readonly int JointCentre=Shader.PropertyToID("_JointCentre");
         Transform thigh,shin;
+        // Shirt and denim have separate renderers. Reuse the knee's three
+        // property rows for the waist frame on the shirt only (negative w).
+        Transform belt,leftLeg,rightLeg;
+        bool broad,playerFit;
+        internal void Waist(Transform waist,Transform leg,int side,bool wide,bool hero){
+            belt=waist;
+            if(side==0)leftLeg=leg;else rightLeg=leg;
+            broad=wide;playerFit=hero;
+        }
+        float Fold(Transform leg,Vector3 front,Vector3 up){
+            // A thigh cross-section projects higher as the knee comes up.
+            // Keep a continuous side profile across the horizontal, and
+            // soften the signal for lateral hip abduction or a straight leg.
+            var axis=leg.up;
+            float forward=-Vector3.Dot(axis,front),down=Vector3.Dot(axis,up);
+            float radius=(playerFit?.109f:.117f)+(broad?.009f:0);
+            float margin=(playerFit?.042f:.008f)+(radius-(down>0?.134f:.18f)*down)/Mathf.Max(.23f,Mathf.Abs(forward));
+            return Mathf.Clamp(margin,0,.21f)*Mathf.Clamp(forward/.23f,-1,1);
+        }
+        void BindWaist(float distance2){
+            float amount=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8*8,14*14,distance2));
+            if(amount<=0||!belt||!leftLeg||!rightLeg){
+                if(wasBound)block.SetVector(JointCentre,Vector4.zero);
+                wasBound=false;
+                return;
+            }
+            var frame=transform.worldToLocalMatrix*belt.localToWorldMatrix;
+            var x=frame.MultiplyVector(Vector3.right)*((playerFit?1.063f:1.097f)+(broad?.035f:0));
+            var z=frame.MultiplyVector(Vector3.forward)*(playerFit?1.054f:1.070f);
+            var centre=frame.MultiplyPoint3x4(Vector3.zero);
+            var front=belt.forward;var up=belt.up;
+            block.SetVector(JointX,new Vector4(x.x,x.y,x.z,Fold(leftLeg,front,up)));
+            block.SetVector(JointZ,new Vector4(z.x,z.y,z.z,Fold(rightLeg,front,up)));
+            block.SetVector(JointCentre,new Vector4(centre.x,centre.y,centre.z,-amount));
+            wasBound=true;boundFrame=Time.frameCount;
+        }
         bool wasBound;
+        int boundFrame=-1;
+        Vector3[] cap;
         internal static void Knee(Transform a,Transform b){
             var upper=a.GetComponent<ValleyClothEdge>();
             var lower=b.GetComponent<ValleyClothEdge>();
             upper.thigh=lower.thigh=a;
             upper.shin=lower.shin=b;
         }
+        // Inspection only. Read the actual trouser rings, including the
+        // wider cut. The 28 cap vertices have duplicates for split normals.
+        bool ReadCap(bool upper){
+            if(!surface||!wasBound||boundFrame!=Time.frameCount)return false;
+            surface.GetPropertyBlock(block);
+            if(block.GetVector(JointCentre).w<.9999f)return false;
+            if(cap!=null)return true;
+            var mesh=GetComponent<MeshFilter>().sharedMesh;
+            var ring=new Vector3[28];
+            int seen=0;
+            foreach(var p in mesh.vertices){
+                if(Mathf.Abs(p.y-(upper?-.456f:.038f))>.00001f)continue;
+                float azimuth=Mathf.Atan2((p.z-(upper?.026f:0))/.092f,p.x/(upper?.093f:.097f));
+                int index=(Mathf.RoundToInt(azimuth*14/Mathf.PI)+28)%28;
+                ring[index]=p;seen|=1<<index;
+            }
+            if(seen!=(1<<28)-1)return false;
+            cap=ring;
+            return true;
+        }
         internal bool ReviewKnee(out float separation,out float angle){
             separation=angle=0;
             if(!thigh||transform!=thigh||!shin)return false;
             var other=shin.GetComponent<ValleyClothEdge>();
-            if(!other||!wasBound||!other.wasBound)return false;
+            if(!other||!ReadCap(true)||!other.ReadCap(false))return false;
             angle=Vector3.Angle(thigh.up,shin.up);
-            static Vector3 Vertex(ValleyClothEdge piece,float h,float z){
-                Vector3 x=piece.block.GetVector(JointX),f=piece.block.GetVector(JointZ);
-                Vector4 c=piece.block.GetVector(JointCentre);
-                var original=new Vector3(h,piece.block.GetVector(JointX).w,z+piece.block.GetVector(JointZ).w);
-                return piece.transform.TransformPoint(Vector3.Lerp(original,(Vector3)c+x*h+f*z,c.w));
+            // At the cap dye and wind do not move the points. Evaluate the
+            // same local-to-world transform submitted to SchoolInk.
+            static Matrix4x4 Seam(ValleyClothEdge piece){
+                var x=piece.block.GetVector(JointX);
+                var z=piece.block.GetVector(JointZ);
+                var y=Vector3.Cross((Vector3)z,(Vector3)x).normalized;
+                Vector3 centre=piece.block.GetVector(JointCentre);
+                var origin=centre-y*x.w-(Vector3)z*z.w;
+                x.w=z.w=0;
+                return piece.transform.localToWorldMatrix*new Matrix4x4(x,y,z,new Vector4(origin.x,origin.y,origin.z,1));
             }
-            for(int i=0;i<28;i++){
-                float c=Mathf.Cos(i*Mathf.PI/14),z=.092f*Mathf.Sin(i*Mathf.PI/14);
-                var a=Vertex(this,.093f*c,z);
-                var b=Vertex(other,.097f*c,z);
-                separation=Mathf.Max(separation,(a-b).magnitude*1000);
+            var a=Seam(this);var b=Seam(other);
+            for(int i=0;i<cap.Length;i++){
+                float mm=1000*(a.MultiplyPoint3x4(cap[i])-b.MultiplyPoint3x4(other.cap[i])).magnitude;
+                if(!float.IsFinite(mm))return false;
+                separation=Mathf.Max(separation,mm);
             }
             return true;
         }
@@ -380,7 +489,20 @@ namespace ValleyCamcorder
             block.SetVector(JointX,new Vector4(x.x,x.y,x.z,upper?-.456f:.038f));
             block.SetVector(JointZ,new Vector4(z.x,z.y,z.z,upper?.026f:0));
             block.SetVector(JointCentre,new Vector4(centre.x,centre.y,centre.z,amount));
-            wasBound=true;
+            wasBound=true;boundFrame=Time.frameCount;
+        }
+        void SetClock(bool close){
+            if(!studyClock&&!close)return;
+            // Zero selects the game clock. One represents frame zero.
+            block.SetFloat(ClockId,close?1+inspectionClock:0);
+            studyClock=close;
+        }
+        internal bool ReadClock(out Vector4 hem,out float clock){
+            hem=default;clock=0;
+            if(!surface||block==null||!studyClock)return false;
+            surface.GetPropertyBlock(block);
+            hem=block.GetVector(HemId);clock=block.GetFloat(ClockId);
+            return clock>=1&&float.IsFinite(hem.sqrMagnitude+clock);
         }
         void OnDisable(){tracking=false;nextTick=0;}
         void LateUpdate(){
@@ -388,18 +510,35 @@ namespace ValleyCamcorder
             // Both halves of one close knee need the same pose, including
             // the first frame in view. Visibility lags the camera by one frame.
             bool wind=airFrame==Time.frameCount;
-            if(now<nextTick||Time.deltaTime<=0)return;
+            bool inspected=inspectionFrame==Time.frameCount;
+            if(!inspected&&(now<nextTick||Time.deltaTime<=0))return;
             bool paired=lower&&wind&&shin&&thigh&&(shin.position-listener).sqrMagnitude<100;
-            if(!surface||!paired&&!surface.isVisible){tracking=false;nextTick=now+.061f+jitter;return;}
+            bool closeStudy=inspected&&(transform.position-listener).sqrMagnitude<100;
+            if(!surface||!closeStudy&&!paired&&!surface.isVisible){tracking=false;nextTick=now+.061f+jitter;return;}
+            float elapsed=closeStudy?inspectionStep:Time.deltaTime;
+            bool clear=closeStudy&&inspectionReset;
+            if(clear){tracking=false;trail=velocity=Vector3.zero;}
+            if(elapsed<=0){
+                if(paired||belt||clear||studyClock!=closeStudy){
+                    block??=new MaterialPropertyBlock();
+                    surface.GetPropertyBlock(block);
+                    SetClock(closeStudy);
+                    if(clear)block.SetVector(HemId,new Vector4(0,0,0,point.y));
+                    if(paired)BindKnee((shin.position-listener).sqrMagnitude);
+                    if(belt)BindWaist((belt.position-listener).sqrMagnitude);
+                    surface.SetPropertyBlock(block);
+                }
+                return;
+            }
             var at=transform.TransformPoint(point);
             float distance2=wind?(at-listener).sqrMagnitude:0;
             // The edge travels at most 12 mm in model space. Stagger updates
             // once its entire swing is below one pixel, keeping near shots full rate.
             nextTick=now+(distance2>55*55?.31f+jitter:distance2>23*23?.119f+jitter:distance2>10*10?.044f+jitter*.25f:0);
-            float dt=now-lastTick;
+            float dt=closeStudy?elapsed:now-lastTick;
             var displacement=at-previous;
             if(!tracking||dt<=0||dt>.44f||displacement.sqrMagnitude>400*dt*dt){
-                trail=velocity=displacement=Vector3.zero;dt=Mathf.Min(.04f,Time.deltaTime);
+                trail=velocity=displacement=Vector3.zero;dt=Mathf.Min(.04f,elapsed);
             }
             previous=at;tracking=true;lastTick=now;
             block??=new MaterialPropertyBlock();
@@ -407,9 +546,14 @@ namespace ValleyCamcorder
             float wet=block.GetVector(lower?LowerId:CoatId).x;
             var flow=transform.InverseTransformDirection((wind?air*.43f:Vector3.zero)-displacement/dt);
             var slip=Vector3.ClampMagnitude(flow*.002f,.012f)*(1-.42f*wet);
+            // Only the loose lower lip can flutter. Leave the mask, crown
+            // and helmet rigid, with less travel toward the neck.
+            if(hood){slip*=.62f;slip.z=Mathf.Min(.003f,slip.z);}
             trail=Vector3.SmoothDamp(trail,slip,ref velocity,.063f+.054f*wet+(lower?.013f:0),.45f,dt);
+            SetClock(closeStudy);
             block.SetVector(HemId,new Vector4(trail.x,trail.y,trail.z,point.y));
             block.SetFloat(NeckId,neck);
+            if(belt)BindWaist(distance2);
             if(lower&&(shin||wasBound))BindKnee(wind&&distance2<128&&shin?(shin.position-listener).sqrMagnitude:distance2);
             surface.SetPropertyBlock(block);
         }
@@ -469,6 +613,87 @@ namespace ValleyCamcorder
     // Fit the wider mascot silhouette to the animated elbows and grip targets.
     internal sealed class ValleyUniformArms : MonoBehaviour {
         internal readonly Transform[] links=new Transform[6];
+        const float SleeveWidth=.83f;
+        static readonly Mesh[] handFit=new Mesh[2];
+        readonly MeshFilter[] forearms=new MeshFilter[2];
+        Mesh mascot;
+        int fitMask=-1;
+        internal MeshFilter WristSurface(int side)=>forearms[side];
+        internal void Forearm(int side,MeshFilter part){
+            forearms[side]=part;
+            mascot=part.sharedMesh;
+        }
+        internal void MatchWrists(Transform left,Transform right){
+            if(!mascot)return;
+            // Free field hands follow body scale. Some props keep the
+            // original full-size palm to meet a fixed grip. Follow that
+            // choice without moving either socket or any contact target.
+            static bool Large(Transform socket)=>socket&&socket.gameObject.activeInHierarchy&&
+                Mathf.Abs(socket.lossyScale.y)>(1+ValleyNajin.ChildScale)*.5f;
+            int mask=(Large(left)?1:0)|(Large(right)?2:0);
+            if(mask==fitMask)return;
+            for(int i=0;i<2;i++)if(forearms[i])forearms[i].sharedMesh=FitHand(mascot,(mask>>i)&1);
+            fitMask=mask;
+        }
+        // The mascot palm in the fitting screen sits 14 mm off the arm axis.
+        // The field rig uses the original articulated hand with a centred,
+        // 16 mm radius wrist. Blend just the distal two rings and roll the
+        // flat cap inside the palm so that bending cannot reveal a cut face.
+        // Both sides and all outfit changes share one mesh per hand size.
+        static Mesh FitHand(Mesh source,int size){
+            if(handFit[size])return handFit[size];
+            const int count=28;
+            float radius=.016f/(SleeveWidth*(size==0?1:ValleyNajin.ChildScale));
+            var points=source.vertices;var normals=source.normals;var dye=source.colors;
+            var triangles=source.triangles;
+            int end=points.Length,start=triangles.Length;
+            var outer=new int[count];var tip=new int[count];
+            int seen=0,caps=0;
+            var skin=new Color(171/180f,140/180f,119/180f);
+            for(int i=0;i<end;i++){
+                var p=points[i];
+                if(p.y>-.20f)continue;
+                if(p.y>-.28f){
+                    // Keep the original elbow and brachioradialis volume.
+                    float width=size==0?.028f:.036f;
+                    points[i]=new Vector3(p.x*(width/.036f),p.y,(p.z-.014f)*((width+.002f)/.040f)+.002f);
+                    dye[i]=Color.Lerp(dye[i],skin,.72f);
+                    continue;
+                }
+                var axis=new Vector3(p.x/.030f,0,(p.z-.014f)/.034f).normalized;
+                int k=(Mathf.RoundToInt(Mathf.Atan2(axis.z,axis.x)*14/Mathf.PI)+count)%count;
+                if(normals[i].y<-.9f){
+                    tip[k]=i;caps|=1<<k;
+                    points[i]=axis*(radius*.34f)+Vector3.down*.311f;
+                    normals[i]=(axis+Vector3.down*2).normalized;
+                }else{
+                    outer[k]=i;seen|=1<<k;
+                    points[i]=axis*radius+Vector3.down*.294f;
+                    normals[i]=(axis+Vector3.down*.19f).normalized;
+                }
+                dye[i]=skin;
+            }
+            if(seen!=(1<<count)-1||caps!=seen){
+                Debug.LogWarning("Uniform forearm contour changed. Keeping source sleeve.");
+                return handFit[size]=source;
+            }
+            Array.Resize(ref points,end+count);Array.Resize(ref normals,end+count);Array.Resize(ref dye,end+count);
+            Array.Resize(ref triangles,start+count*12);
+            void Strip(int a,int b,int c,int d){
+                triangles[start++]=a;triangles[start++]=b;triangles[start++]=c;
+                triangles[start++]=c;triangles[start++]=b;triangles[start++]=d;
+            }
+            for(int k=0;k<count;k++){
+                var axis=points[outer[k]];axis.y=0;axis.Normalize();
+                points[end+k]=axis*(radius*.83f)+Vector3.down*.304f;
+                normals[end+k]=(axis+Vector3.down*.7f).normalized;
+                dye[end+k]=skin;
+                int next=(k+1)%count;
+                Strip(outer[k],outer[next],end+k,end+next);
+                Strip(end+k,end+next,tip[k],tip[next]);
+            }
+            return handFit[size]=new Mesh{name=source.name,vertices=points,normals=normals,colors=dye,triangles=triangles};
+        }
         internal readonly Transform[] sneakers=new Transform[2],denim=new Transform[2];
         internal readonly float[] soleGap=new float[2];
         internal void FitSneakers(float weight){
@@ -535,7 +760,7 @@ namespace ValleyCamcorder
                             span=axis.magnitude;
                         }
                     }
-                    joint.localScale=new(.83f,span/length,.83f);
+                    joint.localScale=new(SleeveWidth,span/length,SleeveWidth);
                 }
                 bool show=k==0?!hideLeft:!hideRight;
                 if(show&&cycleEye)SleeveFromBelow(cycleEye,chest,side,wrist,ref elbow,ref shoulder);

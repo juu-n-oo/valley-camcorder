@@ -14,6 +14,8 @@ namespace ValleyCamcorder
         static readonly float[] Speeds={.1f,.25f,.5f,1,2};
         const float Quantum=1f/60;
         ValleyPlayer player;
+        ValleyNajin figure;
+        int poseTicks;
         ValleyEquipment gear;
         ValleyTouchAudio mix;
         ValleyWeather weather;
@@ -43,6 +45,7 @@ namespace ValleyCamcorder
             action is 18 or 19 or 20?StartFrame+(Id==1?900:Id==5?400:325):StartFrame+158;
         internal void Open(ValleyPlayer p,int id){
             player=p;gear=p.Equipment;mix=p.sound.Touch;
+            figure=p.GetComponent<ValleyNajin>();
             if(p.StrategicView){
                 p.StrategicView.OpenSurvey=false;
                 p.StrategicView.BenchOverlay=this;
@@ -60,6 +63,7 @@ namespace ValleyCamcorder
         void OnDestroy(){
             if(player&&player.StrategicView&&player.StrategicView.BenchOverlay==this)
                 player.StrategicView.BenchOverlay=null;
+            if(figure)figure.ReviewStepSeconds=null;
             if(orbit)Destroy(orbit.gameObject);
             if(wall)Destroy(wall.gameObject);
             if(mix!=null){mix.Scrubbing=false;mix.ReviewEvent=null;}
@@ -69,6 +73,7 @@ namespace ValleyCamcorder
             phase=0;tick=0;
             if(wall)wall.enabled=false;
             player.Warp(start,heading);
+            player.shotMotion=default;
             player.BenchBegin(Id);
             gear.SetLabStart(Id,action==3);
             player.Step(Quantum,new ValleyPlayer.Controls{slot=Id});
@@ -173,6 +178,83 @@ namespace ValleyCamcorder
                 Debug.Log($"LAB-TAKE id={Id} rate={Rates[speed]} beats={count} delta={delta:F6} wallSec={span:F2} events={mix.Serial-cue} played={mix.Played-played} heard={signal} ok={ok}");
             }
             stopAt=int.MaxValue;recording=false;
+        }
+        // --lab-recoil. Drive the same trigger edges through the live desk.
+        // Compare the per-tick shoulder response, hand location and sound
+        // markers instead of scaling timestamps in a pre-recorded take.
+        internal System.Collections.IEnumerator CompareRecoilRates(string folder,System.Action<string> capture){
+            var profile=ValleyGunFeel.For(Id);
+            if(profile.rate==0){Debug.LogError("LAB-RECOIL requires a firing item");CheckPassed=false;yield break;}
+            int crest=Mathf.CeilToInt(Mathf.PI*.25f/(profile.rate*Quantum));
+            var stops=new[]{1,1+crest,8,12,15,23,27,39,78};
+            var poses=new Vector3[stops.Length];
+            var pressures=new float[stops.Length];
+            var contacts=new Vector3[stops.Length];
+            var baseline=new System.Collections.Generic.List<(int tick,ValleyTouchAudio.Event kind)>();
+            var eof=new WaitForEndOfFrame();
+            var listener=player.view.GetComponent<AudioListener>();
+            bool listen=listener&&listener.isActiveAndEnabled&&!AudioListener.pause;
+            recording=true;free=bones=pads=targets=loop=false;
+            for(int pass=0;pass<2;pass++){
+                string key=$"Burst-{Id:D2}-"+(pass==0?"100":"025");
+                speed=pass==0?3:1;action=13;play=false;reset=true;seek=StartFrame;
+                int guard=120;
+                do{yield return null;}while(seek>=0&&--guard>0);
+                yield return eof;
+                if(tick!=StartFrame||mix.Scrubbing){CheckPassed=false;break;}
+                yield return new WaitForSecondsRealtime(.18f);
+                if(listen){
+                    take=player.view.gameObject.AddComponent<ValleyMixTap>();
+                    take.StartTap(10);
+                }
+                int events=0,before=gear.Shots,accents=mix.Rebounds,lost=mix.Missing,stock=gear.Ammo;
+                int sourceCount=mix.ReboundPlays,sourceBusy=mix.ReboundBusy;
+                float error=0,palm=0;
+                bool match=true;
+                void OnEvent(int weapon,ValleyTouchAudio.Event kind){
+                    if(weapon!=Id)return;
+                    if(pass==0)baseline.Add((tick,kind));
+                    else match&=events<baseline.Count&&baseline[events]==(tick,kind);
+                    events++;
+                    Debug.Log($"LAB-BURST-CUE id={Id} rate={Rates[speed]} tick={tick} kind={kind} sample={(take?take.Seconds:-1):F5}");
+                }
+                mix.ReviewEvent=OnEvent;
+                float deadline=Time.realtimeSinceStartup+17;
+                play=true;
+                for(int i=0;i<stops.Length;i++){
+                    stopAt=StartFrame+stops[i];
+                    while(tick<stopAt&&Time.realtimeSinceStartup<deadline)yield return null;
+                    yield return eof;
+                    if(tick!=stopAt){match=false;break;}
+                    var grip=player.view.transform.InverseTransformPoint(player.hands.CurrentRight.PalmContact);
+                    if(pass==0){
+                        poses[i]=gear.motion.Rotation;
+                        pressures[i]=gear.motion.Pressure;
+                        contacts[i]=grip;
+                    }else{
+                        error=Mathf.Max(error,Vector3.Distance(poses[i],gear.motion.Rotation));
+                        error=Mathf.Max(error,Mathf.Abs(pressures[i]-gear.motion.Pressure)*1000);
+                        palm=Mathf.Max(palm,Vector3.Distance(contacts[i],grip));
+                    }
+                    capture(key+"-"+stops[i].ToString("D2"));
+                }
+                play=false;mix.ReviewEvent=null;
+                yield return new WaitForSecondsRealtime(.28f);
+                bool signal=false;
+                if(take){
+                    take.Flush(System.IO.Path.Combine(folder,key+".wav"));
+                    signal=take.HasSignal();
+                    Destroy(take);take=null;
+                }
+                int fired=gear.Shots-before,pulses=mix.Rebounds-accents;
+                int plays=mix.ReboundPlays-sourceCount,busy=mix.ReboundBusy-sourceBusy;
+                Debug.Log($"LAB-VOICE id={Id} rate={Rates[speed]} events={pulses} played={plays} busy={busy} last={(mix.ReboundClip?mix.ReboundClip.name:"-")}");
+                bool ok=match&&events==baseline.Count&&fired>0&&fired==stock-gear.Ammo&&pulses==fired&&plays==fired&&
+                    mix.Missing==lost&&error<.001f&&gear.motion.Rotation.magnitude<.01f&&signal;
+                CheckPassed&=ok;
+                Debug.Log($"LAB-BURST id={Id} rate={Rates[speed]} shots={fired} accents={pulses} events={events} error={error:F6} palmMm={palm*1000:F2} heard={signal} ok={ok}");
+            }
+            recording=false;stopAt=int.MaxValue;
         }
         // --lab-service. Listen to the live animation markers instead of
         // inferring audio timing from frame screenshots or replaying clips.
@@ -340,6 +422,7 @@ namespace ValleyCamcorder
             }
             player.ReviewEndurance();
             player.Step(Quantum,c);
+            poseTicks++;
             if(recording&&take&&mix.Serial!=marker)
                 Debug.Log($"LAB-CUE id={Id} rate={Rates[speed]} event={mix.LastEvent} tick={tick} phase={gear.InspectPhase:F4} sample={take.Seconds:F4}");
             tick++;
@@ -350,6 +433,7 @@ namespace ValleyCamcorder
             if(Input.GetKeyDown(KeyCode.Escape)){Application.Quit();return;}
             if(Input.GetKeyDown(KeyCode.Space))play=!play;
             ms=Mathf.Lerp(ms,Time.unscaledDeltaTime*1000,.1f);
+            poseTicks=0;
             if(seek>=0){
                 mix.Scrubbing=true;
                 if(reset||tick>seek)Restart();
@@ -365,6 +449,9 @@ namespace ValleyCamcorder
                     if(tick>=End){if(loop)reset=true;else play=false;}
                 }
             }
+            // The body solves once per displayed frame. Use the same clock
+            // as the weapon when stepping, pausing or viewing at 1/4 speed.
+            if(figure)figure.ReviewStepSeconds=poseTicks*Quantum;
             if(free){
                 if(Input.GetMouseButton(1)){
                     azimuth+=Input.GetAxisRaw("Mouse X")*3;

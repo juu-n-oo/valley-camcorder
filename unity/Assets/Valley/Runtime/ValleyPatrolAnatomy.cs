@@ -61,7 +61,7 @@ namespace ValleyCamcorder
         void EmptyArmCycle(float move,float run,float beat,float dt){
             if(!NaturalPatrol||move<=.002f)return;
             float active=Mathf.SmoothStep(0,1,move);
-            float strength=Mathf.Lerp(19,40,run);
+            float strength=Mathf.Lerp(19,40,run)*(1+.15f*groundGrade.Up-.13f*groundGrade.Down);
             float load=active*run;
             joints[3].localRotation*=Quaternion.Euler(4.2f*load,0,0);
             joints[5].localRotation*=Quaternion.Euler(-1.6f*load,0,0);
@@ -76,8 +76,8 @@ namespace ValleyCamcorder
                 float trailing=arc*(-sign);
                 float drive=follow*sign;
                 float open=Mathf.Max(trailing,0);
-                float roll=sign*(6+4*open+run*3);
-                float pitch=Mathf.Lerp(5,14,run)+trailing*strength;
+                float roll=sign*(6+4*open+run*3+groundGrade.Down*(10+3*open));
+                float pitch=Mathf.Lerp(5,14,run)+trailing*strength-6*groundGrade.Down;
                 float flex=Mathf.Lerp(18+drive*7,73+drive*16,run);
                 var shoulder=joints[upper];
                 shoulder.localPosition+=active*new Vector3(sign*.005f,.008f*open,-.021f*trailing);

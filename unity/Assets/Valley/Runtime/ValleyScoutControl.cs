@@ -5,6 +5,12 @@ namespace ValleyCamcorder
  {
   internal int scout {get;private set;}
   internal void ScoutSet(int n){
+   // A retired colour palette is not a loadable body shell. A stale
+   // selection must never spawn a car without its cabin dimensions.
+   if(System.Array.IndexOf(Scouts,n)<0){
+    Debug.LogWarning($"Unknown scout S{n}, selecting S{Scouts[0]}");
+    n=Scouts[0];
+   }
    Preset(1);scout=n;main=1;
    string[] colors=new[]{"","","28282f 34343d 33333a","4db8b9 ffc03b ffb929","d73130 ffe5ac 354e91","e898da e698da d9ec34","fa7724 ff882d 54c8ec","ffbd17 255742 245c40"}[n].Split(' ');
    paint["Body"]=Hex(colors[0]);paint["Roof"]=Hex(colors[1]);paint["Rim"]=Hex(colors[2]);

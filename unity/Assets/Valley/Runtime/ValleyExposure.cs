@@ -118,7 +118,7 @@ namespace ValleyCamcorder
             else if(Debug.isDebugBuild||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--match-entry")>=0)
                 Debug.Log($"FIELD FINISH resident={(Time.realtimeSinceStartupAsDouble-start)*1000:F2}ms");
         }
-        enum FinishMode : byte { Ignore, Convert, Colour }
+        enum FinishMode : byte { Ignore, Convert, Colour, Face }
         static readonly Dictionary<Shader,FinishMode> shaderModes=new(16);
         static FinishMode Mode(Shader shader){
             // Shader.name allocates a fresh managed string. Classify the shared
@@ -126,6 +126,7 @@ namespace ValleyCamcorder
             if(shaderModes.TryGetValue(shader,out var result))return result;
             result=shader.name switch{
                 "Universal Render Pipeline/Lit"=>FinishMode.Convert,
+                "Valley/Najin Face22"=>FinishMode.Face,
                 "Valley/Field Finish" or "Valley/Yunmi Ink" or "Valley/Weathered Surface" or "Valley/School Ink"=>FinishMode.Colour,
                 _=>FinishMode.Ignore
             };
@@ -365,7 +366,11 @@ namespace ValleyCamcorder
                 }
                 bool weapon=gun&&part.transform.IsChildOf(gun);
                 var state=weapon?guns[key]:surface;
-                part.GetPropertyBlock(block);
+                // The face stamp controller uses a material-indexed block.
+                // Preserve the eye, mouth and brow textures when syncing
+                // the neckline with the skin immediately below it.
+                if(mode==FinishMode.Face)part.GetPropertyBlock(block,0);
+                else part.GetPropertyBlock(block);
                 var coat=new Vector4(state.wet,state.dust,state.mud,state.charred);
                 var kind=new Vector4(weapon?3:infantry?1:2,state.fire>0?1:0,groundY,local?1:0);
                 block.SetVector(Coat,coat);block.SetVector(Type,kind);
@@ -375,6 +380,7 @@ namespace ValleyCamcorder
                     block.SetVector(Lower,new Vector4(tip.wet,tip.dust,tip.mud,1/tipRadius));
                     block.SetVector(Upper,part.transform.InverseTransformPoint(tipPoint));
                 }else block.SetVector(Lower,Vector4.zero);
+                if(mode==FinishMode.Face){part.SetPropertyBlock(block,0);continue;}
                 part.SetPropertyBlock(block);
                 // The two individually dyed shoe materials override the renderer block.
                 if(local&&part is SkinnedMeshRenderer&&part.transform.parent is Transform parent&&

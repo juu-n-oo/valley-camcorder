@@ -5,6 +5,31 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyTape
     {
+        // Count real pixels, not just submissions. A player build can keep
+        // the shader yet strip instanced draws used only at runtime.
+        static Color32[] GardenPixels()
+        {
+            int w=Screen.width/3,h=Screen.height*2/5;
+            var cut=new Texture2D(w,h,TextureFormat.RGB24,false);
+            cut.ReadPixels(new Rect((Screen.width-w)/2,(Screen.height-h)/2,w,h),0,0,false);
+            var data=cut.GetPixels32();
+            Destroy(cut);
+            return data;
+        }
+
+        static int PlantPixels(Color32[] before,Color32[] masked,Color32[] after)
+        {
+            if(before.Length!=masked.Length||before.Length!=after.Length)return -1;
+            static int Distance(Color32 a,Color32 b)=>Mathf.Abs(a.r-b.r)+Mathf.Abs(a.g-b.g)+Mathf.Abs(a.b-b.b);
+            int hits=0;
+            for(int j=0;j<before.Length;j++){
+                int jitter=Distance(before[j],after[j]);
+                int contrast=Mathf.Min(Distance(before[j],masked[j]),Distance(after[j],masked[j]));
+                if(contrast>54+2*jitter)hits++;
+            }
+            return hits;
+        }
+
         bool canopyPassed;
         IEnumerator ReviewCanopy(ValleyQuarter estate,string folder)
         {
@@ -74,7 +99,30 @@ namespace ValleyCamcorder
                 Save("Branch-"+id);
                 var center=player.view.WorldToViewportPoint(point);
                 bool front=center.z>0&&Mathf.Abs(center.x-.5f)<.18f&&Mathf.Abs(center.y-.5f)<.22f;
-                if(front&&garden.full>0)seen++;
+                bool submitted=front&&garden.full>0;
+                if(BattleRules.Has("--verify-trees")){
+                    float timeScale=Time.timeScale;
+                    int changed=-1,area=0;
+                    try {
+                        Time.timeScale=0;
+                        yield return null;yield return eof;
+                        var lit=GardenPixels();
+                        area=lit.Length;
+                        garden.inspectionMask=pick;
+                        yield return null;yield return eof;
+                        var masked=GardenPixels();
+                        garden.inspectionMask=-1;
+                        yield return null;yield return eof;
+                        changed=PlantPixels(lit,masked,GardenPixels());
+                    } finally {
+                        garden.inspectionMask=-1;
+                        Time.timeScale=timeScale;
+                    }
+                    bool present=changed>=Mathf.Max(18,area/3600);
+                    Debug.Log($"CANOPY pixels frame={id} changed={changed} region={area} visible={present}");
+                    submitted&=present;
+                }
+                if(submitted)seen++;
                 Debug.Log($"CANOPY frame={id} item={pick} full={garden.full} total={garden.visible} tris={garden.cost} view={center:F2} front={front}");
             }
             int tipped=0;

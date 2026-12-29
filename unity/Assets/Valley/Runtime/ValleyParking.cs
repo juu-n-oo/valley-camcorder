@@ -171,6 +171,20 @@ namespace ValleyCamcorder
             }
             return boxes;
         }
+        internal void RestoreBody()
+        {
+            damage=0;smoked=false;cracks=broken=0;lastBlast=-10;
+            a=b=hole=Vector4.zero;
+            System.Array.Clear(blows,0,blows.Length);
+            for(int i=0;i<parts.Length;i++)if(parts[i]){
+                parts[i].enabled=true;
+                if(i>=11){
+                    var tyre=(BoxCollider)parts[i];var size=tyre.size;
+                    size.y=1.877f*spec.tyres[2];tyre.size=size;
+                }
+            }
+            Apply();
+        }
         void Apply(){
             surface.SetVector(marksId,new Vector4(broken,cracks,site.glass,site.lower?1:0));
             surface.SetVector(punchA,a);surface.SetVector(punchB,b);surface.SetVector(chipId,hole);

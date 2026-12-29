@@ -1,0 +1,136 @@
+using System.Collections;
+using System.IO;
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+ public sealed partial class ValleyTape
+ {
+  bool garagePass;
+  // Surveying marks at the two public portals. Project the START onto
+  // the actual collider. The remainder is input driven, never snapped.
+  static Vector3 DeckMark(Transform site,int lane,float station)
+  {
+   float x=lane==0?4:-26,z=lane==0?164-station:100+station;
+   float grade=9.5f+Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,255,z))*1.7f
+    +.24f*Mathf.Sin(.025f*z)+.22f*Mathf.Cos(.018f*x)
+    +.024f*Mathf.Sin(x*.51f+z*.16f)+.012f*Mathf.Cos(x*.79f-z*.66f);
+   return site.TransformPoint(x,grade-3.84f*Mathf.Clamp01(station/24),z);
+  }
+
+  IEnumerator ReviewRamps(ValleyQuarter estate,string folder)
+  {
+   garagePass=false;
+   var site=estate.transform;
+   var snap=new WaitForEndOfFrame();
+   int wheel=HouseKit.Houses.Length,standard=wheel*2;
+   int all=standard+HouseKit.Scouts.Length,passed=0;
+   bool quiet=BattleRules.Has("--garage-quiet");
+   using var table=new StreamWriter(Path.Combine(folder,"Garage.csv"),false);
+   table.WriteLine("lane,direction,kit,tick,progress,lateral,gradeError,x,y,z");
+   player.rideControls=default;
+   // Both approaches, downhill and uphill. First run the controller for
+   // each chassis at 50 Hz. Leave rigidbody bicycles to FixedUpdate.
+   for(int j=0;j<4;j++){
+    int lane=j/2;bool up=j%2==1;
+    float from=up?28:-4;
+    var start=DeckMark(site,lane,from);
+    if(!GroundStop(start,out var foot,out float adjust)||adjust>.25f){
+     Debug.LogError($"RAMP launch {j} failed at {start:F3}, offset={adjust:F3}");continue;
+    }
+    Vector3 line=(lane==0)!=up?Vector3.back:Vector3.forward;
+    var side=Vector3.Cross(Vector3.up,line);
+    float yaw=Quaternion.LookRotation(line).eulerAngles.y;
+    for(int c=0;c<=all;c++){
+     bool cycle=c==all;
+     var kit=new HouseKit();
+     if(!cycle&&c<standard)kit.Preset(HouseKit.Houses[c%wheel],c>=wheel);
+     else if(!cycle)kit.ScoutSet(HouseKit.Scouts[c-standard]);
+     string label=cycle?"B":c<standard?(c<wheel?"H":"T")+kit.hull:"S"+kit.scout;
+     bool view=!quiet&&(cycle||label=="H1"||label=="T3"||label=="S3");
+     player.Warp(foot-side*(cycle?.68f:1.46f),yaw,3);
+     yield return null;
+     ValleyHouseArmor car=null;ValleyBicycle bike=null;
+     if(cycle){
+      bike=Instantiate(ValleyBicycle.Template,foot+Vector3.up*.026f,Quaternion.LookRotation(-line));
+      bike.gameObject.SetActive(true);bike.KeepFinish();
+      player.fleet.Add(bike);ValleyExposure.Bind(player,bike);Physics.SyncTransforms();
+      player.rideControls=new ValleyPlayer.Controls{range=true};
+      yield return null;player.rideControls=default;
+      float wait=Time.time+3;
+      while(player.Bicycle==bike&&!bike.Ready&&Time.time<wait)yield return null;
+     }
+     else{
+      car=ValleyHouseArmor.Spawn(player,foot,line,kit);
+      car.ReviewDrive=true;
+      car.RollingStart();Physics.SyncTransforms();
+     }
+     float progress=0,cross=0,err=0,peak=0,air=0;
+     int photo=0,sides=0,both=0;
+     var prev=foot;
+     var fixedTick=new WaitForFixedUpdate();
+     bool Driving()=>cycle?player.Bicycle==bike&&bike.Ready&&bike.CanRide:player.Car==car&&!car.Flooded;
+     float deadline=Time.time+25f;
+     int tick=0;
+     while(Driving()&&progress<32&&tick<1200&&(!cycle||Time.time<deadline)){
+      if(cycle){
+       // Use the normal F/forward/steering inputs, including the same
+       // brake as a rider. Pace the descent at a safe garage speed.
+       float sideError=Vector3.Dot(bike.Body.position-foot,side);
+       float heading=Vector3.SignedAngle(bike.Forward,line,Vector3.up);
+       float steering=Mathf.Clamp((heading-10*sideError)*.027f,-.51f,.51f);
+       float throttle=bike.Speed>6.3f?-1:bike.Speed<5.45f?1:0;
+       player.rideControls=new ValleyPlayer.Controls{move=new Vector2(steering,throttle)};
+       yield return fixedTick;
+       if(bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded){both++;air=0;}
+       else air+=Time.fixedDeltaTime;
+       if(air>.5f)sides++;
+      }
+      else{
+       car.Drive(.02f,.63f,0,false,false,false,false,false);
+       if(tick%12==0)yield return null;
+      }
+      tick++;
+      var at=cycle?bike.Body.position:car.transform.position;
+      progress=Vector3.Dot(at-foot,line);
+      float off=Vector3.Dot(at-foot,side);
+      cross=Mathf.Max(cross,Mathf.Abs(off));
+      peak=Mathf.Max(peak,Mathf.Abs(at.y-prev.y));
+      float dy=at.y-DeckMark(site,lane,from+(up?-progress:progress)).y;
+      err=Mathf.Max(err,Mathf.Abs(dy));
+      prev=at;
+      if(tick%5==0)table.WriteLine(System.FormattableString.Invariant($"{lane},{(up?1:-1)},{label},{tick},{progress:F3},{off:F3},{dy:F3},{at.x:F3},{at.y:F3},{at.z:F3}"));
+      if(progress<-.4f||cross>2.6f||err>1||peak>.52f)break;
+      if(view&&photo<2&&progress>(photo==0?11:up?25:24)){
+       yield return snap;
+       SaveIndexFrame(folder,$"Garage-{j}-{label}-{++photo}",null);
+      }
+     }
+     bool pass=progress>=32&&cross<1.92f&&err<.42f&&peak<.33f&&Driving()&&sides==0;
+     Debug.Log($"RAMP {j} {label} up={up} m={progress:F2} lateral={cross:F3} grade={err:F3} step={peak:F3} both={both}/{tick} end={prev:F3} pass={pass}");
+     table.Flush();
+     if(cycle){
+      float braking=Time.time+5;
+      player.rideControls=new ValleyPlayer.Controls{jumpHeld=true};
+      while(player.Bicycle==bike&&Mathf.Abs(bike.Speed)>.23f&&Time.time<braking)yield return null;
+      player.rideControls=new ValleyPlayer.Controls{range=true};
+      yield return null;player.rideControls=default;
+      float leave=Time.time+3;
+      while(player.Bicycle==bike&&Time.time<leave)yield return null;
+      bool exit=!player.Bicycle&&!player.BicycleFall;
+      Debug.Log($"RAMP {j} bicycle exit={exit}");
+      if(!exit)yield break;
+      player.fleet.Remove(bike);bike.gameObject.SetActive(false);Destroy(bike.gameObject);
+     }
+     else{
+      car.Release();car.gameObject.SetActive(false);Destroy(car.gameObject);
+     }
+     if(pass)passed++;
+     yield return null;
+    }
+   }
+   garagePass=passed==4*(all+1);
+   Debug.Log($"RAMP GARAGE {passed}/{4*(all+1)} pass={garagePass}");
+  }
+ }
+}

@@ -82,6 +82,20 @@ namespace ValleyCamcorder {
                 if(index<0)continue;
                 var t=grid[index];t.owner=t.lead=team;t.progress=1;t.connected=t.home=true;
             }
+            // A disconnected island without any headquarters cannot be
+            // reached by legal adjacent captures. Do not include its area
+            // in the victory percentage or in the list of possible orders.
+            flood.Clear();
+            foreach(int index in tileHome)if(index>=0)flood.Enqueue(index);
+            while(flood.Count>0){
+                var here=grid[flood.Dequeue()];
+                foreach(int j in here.neighbours)if(!grid[j].connected){
+                    grid[j].connected=true;flood.Enqueue(j);
+                }
+            }
+            for(int i=0;i<grid.Length;i++)if(grid[i]!=null&&!grid[i].connected){
+                playableArea-=(int)tileArea[i];tileArea[i]=0;grid[i]=null;
+            }
             RefreshGrid();
         }
         void RefreshGrid(){
@@ -109,6 +123,34 @@ namespace ValleyCamcorder {
             foreach(int i in p.neighbours)if(grid[i].connected&&grid[i].owner==team)return true;
             return false;
         }
+        // Use the same team orders for all four edges. Reuse the integer
+        // scratch field on each cell instead of scanning the roster per tile.
+        int LandOrder(BattleMember m,int previous,int current,Vector3 at,BattleMember[] trial=null){
+            foreach(var tile in grid)if(tile!=null)tile.assigned=0;
+            // A review squad must never replace the active player roster.
+            foreach(var other in trial??members){
+                if(other==m||other.team!=m.team||other.dead||other.removed||(uint)other.task>=grid.Length)continue;
+                var tile=grid[other.task];if(tile!=null)tile.assigned++;
+            }
+            float best=float.PositiveInfinity;int selected=-1;
+            for(int i=0;i<grid.Length;i++){
+                var tile=grid[i];
+                if(tile==null||tile.home||tile.disabled||!Adjacent(tile,m.team))continue;
+                bool ours=tile.owner==m.team;
+                if(ours&&(!tile.connected||!tile.contested&&tile.progress>=.99999f))continue;
+                float span=2*tile.radius;
+                int spare=tile.contested?2:1;
+                float crowd=.42f*tile.assigned+.58f*Mathf.Max(0,tile.assigned-spare);
+                float urgency=ours?1.25f:tile.contested?.8f:tile.owner<0?.2f:.45f;
+                if(i==previous)urgency+=.68f;
+                if(i==current&&tile.assigned<=spare)urgency+=1.45f;
+                if(m.bypassSite==i&&roundTime<m.bypassUntil)crowd+=3.5f;
+                float score=Vector3.Distance(at,tile.point)+(crowd-urgency)*span;
+                if(score>=best)continue;
+                best=score;selected=i;
+            }
+            return selected;
+        }
         void AdvanceTerritory(float dt){
             if(grid==null)return;
             int count=0;gridContested=false;
@@ -128,17 +170,19 @@ namespace ValleyCamcorder {
                 gridContested|=cell.contested||cell.progress>0&&cell.progress<1;
                 if(evt<0)continue;
                 dirty=true;
-                for(int n=0;n<members.Length;n++)if(inPost[n]==k&&members[n].team==evt/3){
-                    if(evt%3==0){members[n].captures++;Reward(members[n],Rules.capturePoints,"TERRITORY");}
-                    if(evt%3==1){members[n].neutralized++;Reward(members[n],Rules.neutralPoints,"ISOLATE");}
-                }
+                for(int n=0;n<members.Length;n++)if(inPost[n]==k&&members[n].team==evt/3)
+                    CreditPost(members[n],evt%3,true,cell.contested,dt);
+            }
+            for(int i=0;i<members.Length;i++)if(inPost[i]>=0){
+                var cell=grid[inPost[i]];
+                if(cell.owner!=members[i].team||cell.contested||cell.progress<1)members[i].contribution+=dt;
             }
             // Reconnection on the expiry tick saves a tile. Never apply
             // a second of isolation on the first frame of a cut.
             if(dirty)RefreshGrid();
             AgeLand(dt);
             if(playableArea>0)foreach(var side in sides)
-                side.dominance=side.area>=playableArea*Rules.share?side.dominance+dt:0;
+                side.dominance=side.area>=playableArea*Rules.share?(Mathf.RoundToInt(side.dominance*10)+1)*.1f:0;
         }
         void AgeLand(float dt){
             bool lost=false;

@@ -7,26 +7,36 @@ namespace ValleyCamcorder {
         // queries, A* allocation or path lists during objective comparison.
         sealed class StreetGrid {
             readonly byte[] data;
-            readonly int width,height,step,count,cells,start;
+            readonly int width,height,step,count,cells,start,motorGates;
             readonly int[] stride;
             readonly Vector2[] gates;
             internal int guided,miss,ignored;
             int Read(int offset)=>BitConverter.ToInt32(data,offset);
-            internal StreetGrid(byte[] raw){
+            internal StreetGrid(byte[] raw,int streetSites=int.MaxValue){
                 data=raw;
                 if(data.Length<20||data[0]!='U'||data[1]!='L'||data[2]!='0'||data[3]!='1')return;
                 width=Read(4);height=Read(8);step=Read(12);count=Read(16);
                 if(width<4||height<4||step<1||step>10||count<2||count>64||
                     20+8*count+4L*width*height*count!=data.Length)return;
                 start=20+8*count;cells=width*height;
+                motorGates=Mathf.Clamp(streetSites,0,count);
                 stride=new[]{1,width+1,width,width-1,-1,-1-width,-width,1-width};
                 gates=new Vector2[count];
                 for(int i=0;i<count;i++)gates[i]=new Vector2(Read(20+8*i),Read(24+8*i));
             }
             internal bool Ready=>gates!=null;
-            int Gate(Vector2 dest,float range){
+            internal bool DeskCell(Vector2 centre,int x,int y,bool wide,out Vector2 spot,out bool open){
+                spot=default;open=false;
+                var cell=Cell(centre+new Vector2(x*step,y*step));
+                if(!Ready||cell<0)return false;
+                spot=Point(cell);
+                for(int i=0;i<count;i++)if(data[Map(i,wide)+cell]!=255){open=true;break;}
+                return true;
+            }
+            int Gate(Vector2 dest,float range,bool wide){
                 float best=range*range;int goal=-1;
-                for(int i=0;i<count;i++){
+                int last=wide?motorGates:count;
+                for(int i=0;i<last;i++){
                     float gap=(gates[i]-dest).sqrMagnitude;
                     if(gap<best){goal=i;best=gap;}
                 }
@@ -40,7 +50,7 @@ namespace ValleyCamcorder {
             Vector2 Point(int cell)=>new Vector2(cell%width*step,cell/width*step);
             internal float Cost(Vector2 from,Vector2 to,bool wide,float direct){
                 if(direct<16)return direct;
-                int goal=Gate(to,8),at=Cell(from);
+                int goal=Gate(to,8,wide),at=Cell(from);
                 if(goal<0||at<0)return direct;
                 var units=data[Map(goal,wide)+cells+at];
                 if(units==255)return direct;
@@ -61,15 +71,19 @@ namespace ValleyCamcorder {
                 }
                 return true;
             }
-            internal bool Aim(Vector2 from,Vector2 to,bool wide,out Vector2 waypoint){
+            internal bool Aim(Vector2 from,Vector2 to,bool wide,bool riding,out Vector2 waypoint){
                 waypoint=to;
                 if((to-from).sqrMagnitude<16*16)return false;
-                int goal=Gate(to,12),at=Cell(from);
+                int goal=Gate(to,12,wide),at=Cell(from);
                 if(goal<0||at<0)return false;
                 int map=Map(goal,wide);
                 if(data[map+at]==255){miss++;return false;}
                 int current=at,chosen=at;
-                for(int i=0;i<(wide?9:6);i++){
+                // At 31 m/s a bicycle needs a longer braking horizon than a
+                // motor patrol. Every shortcut must still pass OpenLine and the
+                // rider's live wheel, grade and handlebar probes.
+                int horizon=riding?Mathf.Clamp(Mathf.CeilToInt(88f/step),9,44):wide?9:6;
+                for(int i=0;i<horizon;i++){
                     byte next=data[map+current];
                     if(next>=8)break;
                     current+=stride[next];
@@ -79,38 +93,185 @@ namespace ValleyCamcorder {
                 if(chosen==at||(Point(chosen)-from).sqrMagnitude<4)return false;
                 waypoint=Point(chosen);return true;
             }
+            internal int DoorCount=>count-motorGates;
             internal bool Connected(){
-                foreach(var site in gates){
-                    int cell=Cell(site);
+                // Only the street sites are launch pads. Added doors have a
+                // reachable pedestrian field but no motor field or garage.
+                for(int k=0;k<motorGates;k++){
+                    int cell=Cell(gates[k]);
                     if(cell<0)return false;
-                    for(int i=0;i<count;i++)
-                        if(data[Map(i,false)+cell]==255||data[Map(i,true)+cell]==255)return false;
+                    for(int i=0;i<count;i++){
+                        bool foot=data[Map(i,false)+cell]!=255;
+                        bool road=data[Map(i,true)+cell]!=255;
+                        if(!foot||road!=(i<motorGates))return false;
+                    }
                 }
-                return true;
+                return motorGates>0;
             }
         }
         StreetGrid streets;
+        // A removed prop only warrants a local clearance test. Keep the baked
+        // routes immutable, including all approaches around permanent walls.
+        internal int LocalGaps {get;private set;}
+        internal int GapChecks {get;private set;}
+        ValleyQuarter gapSite;
+        int gapRevision,gapCount,gapFrame=-1;
+        int[] gapHeads,gapLinks;
+        Collider[] gapHits;
+        const int gapSpan=16,gapMask=31;
+        static int GapKey(int x,int z)=>(x&gapMask)+((z&gapMask)<<5);
+        void SyncGaps(ValleyQuarter site){
+            var list=site.Openings;
+            int rev=site.AccessRevision;
+            if(site==gapSite&&rev==gapRevision&&gapCount==list.Count)return;
+            gapHeads??=new int[1024];
+            // A reset can be followed by additions before a single NPC acts.
+            if(site!=gapSite||rev-gapRevision!=list.Count-gapCount||list.Count<gapCount){
+                Array.Clear(gapHeads,0,gapHeads.Length);gapCount=0;
+            }
+            gapSite=site;gapRevision=rev;
+            // Use 1-based links so a zero-initialised head means no openings.
+            // If many objects fell at once, process a bounded batch per query.
+            int end=Math.Min(gapCount+32,list.Count);
+            if(gapLinks==null||gapLinks.Length<=end)Array.Resize(ref gapLinks,Math.Max(128,end*2));
+            while(gapCount<end){
+                var c=list[gapCount++].center;
+                int key=GapKey(Mathf.FloorToInt(c.x/gapSpan),Mathf.FloorToInt(c.z/gapSpan));
+                gapLinks[gapCount]=gapHeads[key];gapHeads[key]=gapCount;
+            }
+            // Keep the revision at the indexed prefix while a burst is pending.
+            gapRevision-=list.Count-gapCount;
+        }
+        static bool ClipGap(float pos,float dir,float min,float max,ref float enter,ref float leave){
+            if(Mathf.Abs(dir)<.00001f)return pos>=min&&pos<=max;
+            float a=(min-pos)/dir,b=(max-pos)/dir;
+            enter=Mathf.Max(enter,Mathf.Min(a,b));leave=Mathf.Min(leave,Mathf.Max(a,b));
+            return leave>=enter;
+        }
+        static bool CrossesGap(Bounds box,Vector3 from,Vector3 dir,float reach,out float exit){
+            float enter=0;exit=reach;
+            var low=box.min;var high=box.max;
+            return from.y>=low.y-2&&from.y<=high.y+1.5f&&
+                ClipGap(from.x,dir.x,low.x,high.x,ref enter,ref exit)&&
+                ClipGap(from.z,dir.z,low.z,high.z,ref enter,ref exit)&&exit>.12f&&exit<reach-.45f;
+        }
+        bool ClearGap(Vector3 point,Vector3 direction,float length,bool wide,ValleyCharacterDemo owner,out Vector3 next){
+            next=default;
+            // Sweep a series of adjoining, grade-aligned boxes. A surviving
+            // post, another tree, a parked vehicle or missing ground vetoes it.
+            gapHits??=new Collider[12];
+            int n=Mathf.CeilToInt(length/1.4f);
+            float step=length/n;
+            float halfHeight=wide?1.14f:.81f;
+            var last=point;
+            for(int i=1;i<=n;i++){
+                var seed=point+direction*(i*step);seed.y=last.y;
+                if(!layout.Contains(seed)||!Survey(seed,out var pad)||Mathf.Abs(pad.y-last.y)>(wide?.28f:.42f)||
+                    !player.world.Map.Walkable(pad)||player.world.Map.UnsafeBank(pad)||
+                    player.world.Map.RiverAbove(pad+Vector3.up*.12f))return false;
+                var segment=pad-last;
+                var centre=(last+pad)*.5f+Vector3.up*(halfHeight+.14f);
+                var extent=new Vector3(wide?1.14f:.38f,halfHeight,segment.magnitude*.5f+.055f);
+                int hits=Physics.OverlapBoxNonAlloc(centre,extent,gapHits,Quaternion.LookRotation(segment),
+                    player.interactionMask,QueryTriggerInteraction.Ignore);
+                if(hits==gapHits.Length)return false;
+                for(int h=0;h<hits;h++){
+                    var t=gapHits[h].transform;
+                    if(owner&&(t.IsChildOf(owner.transform)||owner.Figure&&t.IsChildOf(owner.Figure)||
+                        owner.patrolBike&&t.IsChildOf(owner.patrolBike.transform)||
+                        owner.armor&&t.IsChildOf(owner.armor.transform)))continue;
+                    return false;
+                }
+                last=pad;
+            }
+            next=last;return true;
+        }
+        internal bool TryOpenedLane(Vector3 from,Vector3 toward,bool wide,out Vector3 next)=>
+            TryOpenedLane(from,toward,wide,null,out next);
+        bool TryOpenedLane(Vector3 from,Vector3 toward,bool wide,ValleyCharacterDemo owner,out Vector3 next){
+            next=default;
+            if(!ValleyQuarter.Live||layout==null||!player)return false;
+            var site=ValleyQuarter.Site;
+            var list=site.Openings;
+            if(list.Count==0||owner&&gapFrame==Time.frameCount)return false;
+            var d=toward-from;d.y=0;
+            float range=d.magnitude;
+            if(range<2.5f)return false;
+            var dir=d/range;
+            float reach=Mathf.Min(range,wide?18:15);
+            SyncGaps(site);
+            int x=Mathf.FloorToInt(from.x/gapSpan),z=Mathf.FloorToInt(from.z/gapSpan);
+            float far=0;
+            for(int iz=z-2;iz<=z+2;iz++)for(int ix=x-2;ix<=x+2;ix++)
+                for(int j=gapHeads[GapKey(ix,iz)];j>0;j=gapLinks[j]){
+                    if(CrossesGap(list[j-1],from,dir,reach,out float end))far=Mathf.Max(far,end);
+                }
+            if(far<=0)return false;
+            if(owner){gapFrame=Time.frameCount;GapChecks++;}
+            float length=Mathf.Min(reach,Mathf.Max(wide?14:6,far+(wide?4:2.2f)));
+            // Riders report the seat elevation. Recover the lane underneath
+            // before grading the first step, never a surface on another floor.
+            if(!Survey(from,out var start)||Mathf.Abs(start.y-from.y)>(wide?2.05f:.55f)||
+                !ClearGap(start,dir,length,wide,owner,out next))return false;
+            if(owner)LocalGaps++;
+            return true;
+        }
+        // Opt-in destruction review. Use the same clearance gate as a walking
+        // unit. Do not count these probes as actual NPC route selections.
+        internal bool ProbeGap(Bounds opening,out Vector3 from,out Vector3 next){
+            from=next=default;
+            if(!ValleyQuarter.Live||layout==null||!player)return false;
+            var list=ValleyQuarter.Site.Openings;
+            bool removed=false;
+            for(int i=list.Count-1;i>=0;i--)if(list[i].Equals(opening)){removed=true;break;}
+            if(!removed)return false;
+            // Only this explicit test can request the newest opening from a
+            // long burst in the same frame. Normal steering stays incremental.
+            do{SyncGaps(ValleyQuarter.Site);}while(gapCount<list.Count);
+            var centre=opening.center;centre.y=opening.min.y+.25f;
+            var size=opening.extents;
+            for(int i=0;i<12;i++){
+                var d=Quaternion.Euler(0,i*15,0)*Vector3.forward;
+                float span=Mathf.Min(size.x/Mathf.Max(.001f,Mathf.Abs(d.x)),size.z/Mathf.Max(.001f,Mathf.Abs(d.z)))+1.65f;
+                if(span>7||!Survey(centre-d*span,out var start)||!layout.Contains(start)||
+                    !player.world.Map.Walkable(start)||player.world.Map.UnsafeBank(start)||
+                    !TryOpenedLane(start,centre+d*span,false,out var end))continue;
+                from=start;next=end;return true;
+            }
+            return false;
+        }
         void PrepareStreets(){
-            streets=null;
+            streets=null;gapSite=null;gapRevision=gapCount=LocalGaps=GapChecks=0;gapFrame=-1;
             if(!ValleyBlock.Active)return;
             var resource=Resources.Load<TextAsset>("UpperLanes");
             if(resource){
-                var grid=new StreetGrid(resource.bytes);
+                var grid=new StreetGrid(resource.bytes,layout.points.Length);
                 if(grid.Ready){streets=grid;return;}
             }
             Debug.LogWarning("MATCH invalid UpperLanes. Using local navigation.");
         }
         float TravelCost(ValleyCharacterDemo actor,Vector3 from,Vector3 goal){
             float direct=Vector3.Distance(from,goal);
-            if(streets==null||direct<16)return direct;
-            return streets.Cost(layout.Pixel(from),layout.Pixel(goal),actor.armor||actor.patrolBike,direct);
+            bool wide=actor.armor||actor.patrolBike;
+            float exit=!wide&&haveLevels?LeaveBuilding(ref from):0;
+            float gap=exit>0?Vector3.Distance(from,goal):direct;
+            if(streets!=null&&gap>=16)gap=streets.Cost(layout.Pixel(from),layout.Pixel(goal),wide,gap);
+            return Mathf.Max(direct,exit+gap);
         }
         bool ViaStreet(ValleyCharacterDemo unit,BattleMember member,ref Vector3 goal,ref float radius){
-            if(streets==null||unit.BusyContact||unit.RoomAssault||unit.Swimming||
+            if(streets==null||unit.BusyContact&&member.item<0||unit.RoomAssault||unit.Swimming||
                 member.duty is BattleDuty.Retreat or BattleDuty.Resupply or BattleDuty.Evade or BattleDuty.Sniper)return false;
             var from=unit.Position;
             bool wide=unit.armor||unit.patrolBike;
-            if(!streets.Aim(layout.Pixel(from),layout.Pixel(goal),wide,out var target))return false;
+            bool riding=unit.patrolBike;
+            // Let a nearby objective keep its cover, delivery and capture
+            // radius. A fast bicycle needs the longer baked braking horizon.
+            if((goal-from).sqrMagnitude>=16*16&&(!riding||unit.patrolBike.Speed<=10)&&
+                TryOpenedLane(from,goal,wide,unit,out var through)){
+                goal=through;radius=wide?1.15f:.48f;
+                return true;
+            }
+            if(!streets.Aim(layout.Pixel(from),layout.Pixel(goal),wide,riding,out var target))return false;
             var next=layout.World(target);
             // The map is 2D. Probe the next street at the actor's current grade,
             // including raised yards and underground decks.
@@ -119,10 +280,28 @@ namespace ValleyCamcorder {
             // corridor. Keep the existing movement and collision checks in charge.
             float offset=((FormationWave(member.index)%3)-1)*(wide?.55f:.34f);
             var forward=Vector3.ProjectOnPlane(next-from,Vector3.up).normalized;
-            next+=Vector3.Cross(Vector3.up,forward)*offset;
-            if(!Survey(next,out var pad)||Mathf.Abs(pad.y-from.y)>4||
-               player.world.Map.UnsafeBank(pad)||player.world.Map.RiverAbove(pad+Vector3.up*.16f)){
-                streets.ignored++;return false;
+            var right=Vector3.Cross(Vector3.up,forward);
+            bool RoadPad(Vector3 seed,out Vector3 p)=>Survey(seed,out p)&&Mathf.Abs(p.y-from.y)<=4&&
+                player.world.Map.Walkable(p)&&!player.world.Map.UnsafeBank(p)&&
+                !player.world.Map.RiverAbove(p+Vector3.up*.16f);
+            if(!RoadPad(next+right*offset,out var pad)){
+                // A shortcut onto a raised deck must fall back to the near leg.
+                if(!riding||!streets.Aim(layout.Pixel(from),layout.Pixel(goal),wide,false,out target)){
+                    streets.ignored++;return false;
+                }
+                next=layout.World(target);next.y=from.y;
+                right=Vector3.Cross(Vector3.up,Vector3.ProjectOnPlane(next-from,Vector3.up).normalized);
+                if(!RoadPad(next+right*offset,out pad)){streets.ignored++;return false;}
+            }
+            var eyes=Vector3.up*(unit.armor?1.62f:riding?1.18f:.92f);
+            float blind=CanopyLoss(from+eyes,pad+eyes);
+            if(blind>.45f){
+                // Choose only inside the same lateral clearance allowance.
+                // Foliage never turns a traversable corridor into a dead end.
+                float opposite=offset==0?(wide?.55f:.34f):-offset;
+                if(RoadPad(next+right*opposite,out var other)&&
+                    CanopyLoss(from+eyes,other+eyes)+.08f<blind&&
+                    !ClosedToControl(from+eyes,other+eyes))pad=other;
             }
             goal=pad;radius=wide?1.45f:.64f;
             streets.guided++;return true;

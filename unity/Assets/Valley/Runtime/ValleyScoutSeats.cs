@@ -7,7 +7,10 @@ namespace ValleyCamcorder
   {
    internal int index;
    internal int Side=>index%2==0?-1:1;
-   internal float Z=>index<2?.155f:-.676f;
+   // Door pivots belong to the shell. This adjustment only moves
+   // the seat rail, hip, leg targets, and corresponding eye point.
+   internal float railOffset;
+   internal float Z=>(index<2?.155f:-.676f)-railOffset;
    internal Vector3 Cushion=>new(.415f*Side,.345f,Z);
    internal Transform door,pane,crank;
    internal ValleyCharacterDemo actor;

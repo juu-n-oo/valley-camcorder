@@ -65,8 +65,9 @@ namespace ValleyCamcorder
                 brightness=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Gain",1),.55f,1.55f);
                 fullScreen=PlayerPrefs.GetInt("Zuly.Fullscreen",Screen.fullScreen?1:0)!=0;
                 if(PlayerPrefs.HasKey("Zuly.Fullscreen"))ApplyWindow();
-                graphicsPreset=Mathf.Clamp(PlayerPrefs.GetInt("Zuly.Graphics",2),0,3);
+                graphicsPreset=Mathf.Clamp(PlayerPrefs.GetInt("Zuly.Graphics",2),0,custom);
             }
+            LoadDisplay();
             ApplyGraphicsPreset();
             LoadMatch();
             if(i>=0&&i+1<args.Length&&System.IO.Directory.Exists(args[i+1]))
@@ -84,11 +85,11 @@ namespace ValleyCamcorder
             pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;
             pipeline.mainLightShadowmapResolution=baseShadowSize;
             QualitySettings.lodBias=baseLodBias;
+            RestoreDisplay();
             pipeline=null;
         }
         int graphicsPreset=2;
 
-        static readonly string[] GraphicsLabels={"LOW","MEDIUM","HIGH","ULTRA"};
         static readonly float[] PresetResolution={.64f,.82f,1,1.15f};
         static readonly float[] PresetShadows={.46f,.68f,.87f,1};
         static readonly float[] PresetForest={.69f,.84f,1,1.27f};
@@ -106,13 +107,15 @@ namespace ValleyCamcorder
             view.rect=aspect>tape ? new Rect((1-tape/aspect)*.5f,0,tape/aspect,1) :
                 new Rect(0,(1-aspect/tape)*.5f,1,aspect/tape);
             if (exterior) exterior.SetActive(!player.InRange);
+            UpdateDisplay();
             if(pipeline!=GraphicsSettings.currentRenderPipeline||pipeline&&
                (!Mathf.Approximately(expectedScale,pipeline.renderScale)||!Mathf.Approximately(expectedShadows,pipeline.shadowDistance)))ApplyGraphicsPreset();
         }
 
         internal void SelectGraphicsPreset(int preset)
         {
-            graphicsPreset=Mathf.Clamp(preset,0,3);
+            graphicsPreset=Mathf.Clamp(preset,0,custom);
+            ReadDisplay(graphicsPreset);
             ApplyGraphicsPreset();
         }
 
@@ -125,14 +128,17 @@ namespace ValleyCamcorder
                 if(!pipeline)return;
                 baseScale=pipeline.renderScale;baseShadowDistance=pipeline.shadowDistance;
                 baseLodBias=QualitySettings.lodBias;baseShadowSize=pipeline.mainLightShadowmapResolution;
+                RememberDisplay();
             }
-            pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[graphicsPreset],.50f,2);
-            pipeline.shadowDistance=baseShadowDistance*PresetShadows[graphicsPreset];
-            pipeline.mainLightShadowmapResolution=graphicsPreset<2?Mathf.Min(1024,baseShadowSize):
-                graphicsPreset==3?Mathf.Min(4096,baseShadowSize*2):baseShadowSize;
+            ApplyDisplay();
+            int quality=Display(FieldDisplay.Channel.Shadow);
+            pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[Display(FieldDisplay.Channel.Scale)],.50f,2);
+            pipeline.shadowDistance=baseShadowDistance*PresetShadows[Display(FieldDisplay.Channel.Reach)];
+            pipeline.mainLightShadowmapResolution=quality<2?Mathf.Min(quality==0?512:1024,baseShadowSize):
+                quality==3?Mathf.Min(4096,baseShadowSize*2):baseShadowSize;
             expectedScale=pipeline.renderScale;expectedShadows=pipeline.shadowDistance;
-            QualitySettings.lodBias=Mathf.Max(.1f,baseLodBias*detailBias[graphicsPreset]);
-            ValleyForest.DetailFactor=PresetForest[graphicsPreset];
+            QualitySettings.lodBias=Mathf.Max(.1f,baseLodBias*detailBias[Display(FieldDisplay.Channel.Model)]);
+            ValleyForest.DetailFactor=PresetForest[Display(FieldDisplay.Channel.Plants)];
         }
 
         // Isolate only the view model during the eye-to-lens transition.
@@ -218,7 +224,7 @@ namespace ValleyCamcorder
             try{
                 bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active||player.StrategicView.MapPaused);
                 if(menu)TapeOsd.Jitter();
-                Overlay();
+                if(!player||player.Paused||!player.StrategicView||!player.StrategicView.ViewingFromDesk)Overlay();
                 if(player&&!player.Paused&&player.Equipment?.Selected==32&&player.Equipment.eagle.kit.Menu){
                     var kit=player.Equipment.eagle.kit;
                     float x=Screen.width*.5f-182,y=Screen.height*.5f-106;
@@ -383,8 +389,11 @@ namespace ValleyCamcorder
             if(framingSoloSleeve)return;
             var h=frame.height;var box=new Rect(frame.center.x-frame.width*.35f,frame.center.y-h*.12f,frame.width*.70f,h*.24f);
             Fill(box,navy);
-            Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),"OUT OF BOUNDS",boundaryText);
-            Label(new Rect(box.x,box.y+h*.063f,box.width,h*.049f),"RETURN TO THE PLAY AREA WITHIN 10 SECONDS.",boundaryText);
+            bool hq=player.WarningCause==ValleyPlayer.Limit.Headquarters;
+            string area=hq?(player.StrategicView&&player.StrategicView.Solo?"RESTRICTED HQ":"ENEMY HQ"):"OUT OF BOUNDS";
+            string action=hq?$"LEAVE THE {ValleyStrategicView.ProtectedRadius:0} m PROTECTED ZONE.":"RETURN TO THE PLAY AREA WITHIN 10 SECONDS.";
+            Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),area,boundaryText);
+            Label(new Rect(box.x,box.y+h*.063f,box.width,h*.049f),action,boundaryText);
             Label(new Rect(box.x,box.y+h*.105f,box.width,h*.126f),player.CombatBoundary.Seconds.ToString(),boundaryNumber);
         }
 

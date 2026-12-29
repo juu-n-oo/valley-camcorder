@@ -5,8 +5,30 @@ using Stopwatch=System.Diagnostics.Stopwatch;
 namespace ValleyCamcorder {
     internal sealed partial class ValleyCharacterDemo {
         internal ValleyStrategicView.NaturalAudit MatchObserver;
+        // Only --match-natural --match-patrol installs an observer. Keep a
+        // single winning interval and log it with the normal end-of-run data.
+        string movePart;
+        double moveStamp;
+        internal string SlowMovePart;
+        internal double SlowMoveMs;
+        void BeginMoveWatch(double at){
+            movePart="supply";moveStamp=at;
+            SlowMovePart=null;SlowMoveMs=0;
+        }
+        void MoveStage(double now,string next){
+            double cost=(now-moveStamp)*1000;
+            if(cost>SlowMoveMs){SlowMoveMs=cost;SlowMovePart=movePart;}
+            movePart=next;moveStamp=now;
+        }
+        internal void MoveStage(string next){
+            if(movePart!=null)MoveStage(Time.realtimeSinceStartupAsDouble,next);
+        }
+    }
+    public sealed partial class ValleyPlayer {
+        internal Wallet ReviewWallet(int member)=>member>0&&member<=soldiers.Length?soldiers[member-1]:account;
     }
     public sealed partial class ValleyStrategicView {
+        internal NaturalAudit EconomyReview;
         // Only allocated by --match-review --match-natural. One wall-clock sample
         // per rendered frame, regardless of time scaling or fixed-step catchup.
         internal sealed class NaturalAudit {
@@ -18,7 +40,8 @@ namespace ValleyCamcorder {
                 internal float at;
                 internal Vector3 point;
                 internal ValleyCharacterDemo.MatchState action;
-                internal double cost,move,stride,pose,frameMs;
+                internal double cost,move,stride,pose,frameMs,stepMs;
+                internal string step;
             }
             SlowPatrol[] slow;
             int nSlow,nextCut=-1;
@@ -39,7 +62,8 @@ namespace ValleyCamcorder {
                 slow[j]=new SlowPatrol{
                     frame=frame,member=unit.MatchSlot+1,mount=unit.armor?2:unit.patrolBike?1:0,
                     focus=tracked,cut=nextCut,at=game.roundTime,point=unit.Position,action=unit.State,
-                    cost=unit.PatrolMs,move=unit.MoveMs,stride=unit.StrideMs,pose=unit.PoseMs
+                    cost=unit.PatrolMs,move=unit.MoveMs,stride=unit.StrideMs,pose=unit.PoseMs,
+                    step=unit.MoveMs>0?unit.SlowMovePart:null,stepMs=unit.MoveMs>0?unit.SlowMoveMs:0
                 };
             }
             void ReportPatrol(){
@@ -53,7 +77,7 @@ namespace ValleyCamcorder {
                 Debug.Log($"MATCH PATROL round={round} samples={timedAgents} over5={spikes} busiest={heavyFrame} aggregate={heaviestMs:F2}");
                 for(int i=0;i<nSlow;i++){
                     var p=slow[i];
-                    Debug.Log($"MATCH AGENT round={round} frame={p.frame} intervalEnd={p.intervalEnd} ms={p.cost:F2} move={p.move:F2} stride={p.stride:F2} pose={p.pose:F2} interval={p.frameMs:F2} id={p.member} mount={p.mount} state={p.action} xyz={p.point:F2} t={p.at:F2} focus={p.focus} lastCut={p.cut}");
+                    Debug.Log($"MATCH AGENT round={round} frame={p.frame} intervalEnd={p.intervalEnd} ms={p.cost:F2} move={p.move:F2} stride={p.stride:F2} pose={p.pose:F2} interval={p.frameMs:F2} id={p.member} mount={p.mount} state={p.action} xyz={p.point:F2} t={p.at:F2} focus={p.focus} lastCut={p.cut} step={p.step??"-"} stepMs={p.stepMs:F3}");
                 }
                 slow=null;
             }
@@ -190,6 +214,7 @@ namespace ValleyCamcorder {
                             v.seatGap=Mathf.Sqrt(separation);v.seatSlot=i;v.seatAt=now;v.seatKind=kind;
                         }
                         if(kind==2&&!a.armor.MatchDriverReady)v.departures++;
+                        v.SampleSeat(a,pos,i,now);
                     }
                     if(r.live&&r.life==m.deployments&&r.kind==kind&&now>r.at&&now-r.at<=.45f){
                         var delta=pos-r.pos;
@@ -225,9 +250,41 @@ namespace ValleyCamcorder {
                 }
             }
             sealed class Mobility {
+                internal float firstShot=-1,firstContact=-1,firstKill=-1,firstBikeCash=-1,firstMotorCash=-1,firstPurchase=-1;
+                internal int buyers,richest,spent,atBike,atMotor,queueBike,queueMotor,local,forward,purchases,boughtCars,boughtBikes;
+                internal int firstFrontOrders,frontSamples,firingMembers,hittingMembers;
+                internal float front80=-1,front25=-1,frontIn=-1;
+                internal int aidSamples,aidClose,aidCredits,allyHealing;
+                internal int couriers,escorting,closeToCargo,intercepts,covering,recovery,collecting,pushOrders,atCart;
+                internal int motorPatrol,cyclePatrol,atLandmark;
                 internal bool sameVehicle;
                 internal int seatSlot,seatKind,departures,vehicleSlot,vehicleKind,vehicleFrame,rigSlot,rigKind,rigFrame,jumpFrame;
                 internal float seatGap,seatAt,vehicleJump,vehicleAt,vehicleSpan,rigJump,rigAt,rigSpan,shift;
+                // A scout can reserve a passenger while they walk to the door.
+                // Retain the old mount-centre metric for continuity, and compare
+                // the skeleton origin to the actual seat only after boarding.
+                internal int seats,seatBikes,boardingSamples,seatWorst;
+                internal float bikeError,carError,seatWorstAt;
+                internal void SampleSeat(ValleyCharacterDemo a,Vector3 pos,int slot,float now){
+                    Vector3 target;
+                    var car=a.armor;
+                    if(!car){
+                        var bike=a.patrolBike;
+                        if(!bike||bike.Pilot!=a||!bike.Ready||bike.Dismounting){boardingSamples++;return;}
+                        target=bike.transform.position;seatBikes++;
+                    }else if(car.Scout){
+                        var seat=car.FindSeat(a);
+                        if(seat==null||!seat.Settled){boardingSamples++;return;}
+                        target=car.PositionInCar(seat);
+                    }else{
+                        if(!car.DrivesMatchVehicle(a)){boardingSamples++;return;}
+                        target=car.Rider;
+                    }
+                    seats++;
+                    float gap=Vector3.Distance(target,pos);
+                    if(gap>Mathf.Max(bikeError,carError)){seatWorst=slot;seatWorstAt=now;}
+                    if(car)carError=Mathf.Max(carError,gap);else bikeError=Mathf.Max(bikeError,gap);
+                }
                 internal int trips,exits,returned,swaps,reused,driverLoss,broken,distant,lastRemote,serviceExit,cutShort;
                 internal float lastRemoteAt;
                 internal Vector3 lastPark;
@@ -266,6 +323,41 @@ namespace ValleyCamcorder {
             }
             readonly ValleyStrategicView game;
             readonly Sector[] sectors;
+            readonly bool[] reachedBike,reachedVehicle;
+            internal void Funded(BattleMember m){
+                if(m==null||m.index<=0||m.removed)return;
+                var w=game.player.ReviewWallet(m.index);
+                if(w==null)return;
+                var v=mobility[m.team];
+                v.richest=Math.Max(v.richest,w.balance);
+                if(!reachedBike[m.index]&&w.balance>=ValleyPlayer.BicyclePrice){
+                    reachedBike[m.index]=true;v.atBike++;
+                    if(v.firstBikeCash<0)v.firstBikeCash=game.roundTime;
+                }
+                if(!reachedVehicle[m.index]&&w.balance>=Math.Min(ValleyPlayer.EntryPrice(3),ValleyPlayer.EntryPrice(2))){
+                    reachedVehicle[m.index]=true;v.atMotor++;
+                    if(v.firstMotorCash<0)v.firstMotorCash=game.roundTime;
+                }
+            }
+            internal void Bought(ValleyCharacterDemo unit,string site,bool motor,bool field){
+                if(!unit)return;
+                var m=game.Member(unit);if(m==null)return;
+                var v=mobility[m.team];v.purchases++;
+                if(v.firstPurchase<0)v.firstPurchase=game.roundTime;
+                game.timeline?.Bought(m.team,!IsHq(site),field);
+                if(field)v.local++;
+                if(!IsHq(site))v.forward++;
+                if(motor)v.boughtCars++;else v.boughtBikes++;
+            }
+            internal void Combat(BattleMember m,int kind){
+                if(m==null||m.index<=0||m.removed)return;
+                var v=mobility[m.team];
+                if(kind==0&&v.firstShot<0)v.firstShot=game.roundTime;
+                if(kind==1&&v.firstContact<0)v.firstContact=game.roundTime;
+                if(kind==2&&v.firstKill<0)v.firstKill=game.roundTime;
+                if(kind==1)Remember(ref firstStrike,"FirstHit",m.index);
+                if(kind==2)Remember(ref firstFrag,"FirstKill",m.index);
+            }
             readonly Mobility[] mobility;
             readonly Vector3[] previous;
             readonly int[] still,sortie;
@@ -288,6 +380,7 @@ namespace ValleyCamcorder {
             }
             readonly int round;
             readonly Distribution whole=new();
+            readonly FieldFrameReport rendering;
             readonly bool watch;
             long lastWall;
             int lastFrame=-1,cuts,tracked=-1,priorLeader=-1,switches;
@@ -296,12 +389,16 @@ namespace ValleyCamcorder {
             Vector3 lens;
             internal NaturalAudit(ValleyStrategicView field,int run,bool observe){
                 game=field;round=run;watch=observe;
+                if(BattleRules.Has("--frame-report"))rendering=new FieldFrameReport(run,game.player.view,Mathf.CeilToInt(game.Rules.minutes));
                 sectors=new Sector[game.byLabel.Count];
                 int s=0;
                 foreach(var p in game.byLabel.Values)sectors[s++]=new Sector(p);
                 pulse=new Pulse[game.sides.Length*(3+Mathf.CeilToInt((game.Rules.minutes*60f+game.ExtendedClockBudget+game.Rules.overtimeLimit)/60))];
                 mobility=new Mobility[game.sides.Length];
                 for(int j=0;j<mobility.Length;j++)mobility[j]=new Mobility();
+                reachedBike=new bool[game.members.Length];reachedVehicle=new bool[game.members.Length];
+                field.EconomyReview=this;
+                for(int i=1;i<=game.Rules.Players;i++)Funded(game.members[i]);
                 previous=new Vector3[game.members.Length];
                 still=new int[previous.Length];sortie=new int[previous.Length];
                 if(watch){
@@ -329,7 +426,28 @@ namespace ValleyCamcorder {
                     var a=game.Actor(i);
                     var stats=mobility[m.team];
                     var point=a.Position;
+                    if(m.aidTarget>=0&&game.Alive(m.aidTarget)){
+                        stats.aidSamples++;
+                        if((game.Where(m.aidTarget)-point).sqrMagnitude<9)stats.aidClose++;
+                    }
                     var action=stats.ObserveRide(a);
+                    if(game.Rules.mode==BattleKind.Escort){
+                        if(m.task==0)stats.pushOrders++;
+                        if(m.task==1)stats.covering++;
+                        if(game.EscortReach(game.cargo[0].position,point))stats.atCart++;
+                    }else if(game.Rules.mode is BattleKind.CaptureTheFlag or BattleKind.TreasureHunt){
+                        if(m.item>=0)stats.couriers++;
+                        else if(m.duty==BattleDuty.Reinforce)stats.covering++;
+                        else if(m.duty==BattleDuty.Capture)stats.collecting++;
+                        else if(m.duty==BattleDuty.Intercept)stats.intercepts++;
+                        else if(m.duty==BattleDuty.Recovery&&!a.armor)stats.recovery++;
+                        else if(m.duty==BattleDuty.Escort&&(uint)m.task<game.cargo.Count){
+                            var item=game.cargo[m.task];
+                            stats.escorting++;
+                            if(item.carrier>=0&&game.members[item.carrier].team==m.team&&
+                                (point-item.position).sqrMagnitude<=100)stats.closeToCargo++;
+                        }
+                    }
                     if(action=="foot"){
                         action=a.ApproachPhase;
                         if(action=="stairs")stats.stairSamples++;
@@ -337,8 +455,21 @@ namespace ValleyCamcorder {
                     }
                     stats.approachAborts+=Mathf.Max(0,a.ApproachAborts-aborts[i]);
                     aborts[i]=a.ApproachAborts;
+                    if(m.mobilePatrol&&(uint)m.searchSite<game.objectives.Count){
+                        if(a.armor&&a.armor.DrivesMatchVehicle(a))stats.motorPatrol++;
+                        else if(a.patrolBike&&a.patrolBike.Pilot==a)stats.cyclePatrol++;
+                        if((game.objectives[m.searchSite].point-point).sqrMagnitude<15*15)stats.atLandmark++;
+                    }
                     if(game.Rules.Posts&&m.task>=0&&m.task<game.objectives.Count){
                         var post=game.objectives[m.task];
+                        if(m.task==game.openingSite){
+                            stats.frontSamples++;
+                            float gap=(post.point-point).sqrMagnitude;
+                            if(gap<=80*80&&stats.front80<0)stats.front80=game.roundTime;
+                            if(gap<=25*25&&stats.front25<0)stats.front25=game.roundTime;
+                            if(game.inPost[i]==game.openingSite&&stats.frontIn<0)stats.frontIn=game.roundTime;
+                            if(game.roundTime>=5&&game.roundTime<6)stats.firstFrontOrders++;
+                        }
                         if(post.owner<0)stats.neutralOrders++;
                         else if(post.owner!=m.team)stats.attackOrders++;
                         else if(post.contested||post.progress<.995f)stats.rescueOrders++;
@@ -372,9 +503,50 @@ namespace ValleyCamcorder {
                     }
                 }
             }
+            // Camera evidence only. Actual event time and render time are kept distinct.
+            struct Moment {
+                internal string label;
+                internal int actor,tick;
+                internal bool delivered;
+            }
+            readonly bool pictures=BattleRules.Has("--match-moments");
+            Moment firstPost,firstStrike,firstFrag,picture;
+            void Remember(ref Moment point,string kind,int actor){
+                if(!pictures||point.label!=null)return;
+                point=new Moment{label=kind,actor=actor,tick=game.elapsedTicks};
+            }
+            void AimMoment(){
+                if(!pictures||picture.label!=null)return;
+                if(firstPost.label==null){
+                    for(int k=1;k<=game.Rules.Players;k++){
+                        var m=game.members[k];
+                        if(m.removed||m.captures+m.goals==0&&m.item<0)continue;
+                        Remember(ref firstPost,"Objective",k);break;
+                    }
+                }
+                void Pick(ref Moment next){
+                    if(picture.label!=null||next.label==null||next.delivered)return;
+                    picture=next;next.delivered=true;
+                }
+                Pick(ref firstStrike);Pick(ref firstFrag);Pick(ref firstPost);
+            }
+            internal bool HasMoment=>picture.label!=null;
+            internal string TakeMoment(){
+                var p=picture;picture=default;
+                Debug.Log($"MATCH MOMENT round={round} label={p.label} tick={p.tick} observedTick={game.elapsedTicks} actor={p.actor} focus={tracked} frame={Time.frameCount} aligned={p.actor==tracked} ended={game.MatchEnded}");
+                return "03-"+p.label;
+            }
             void Track(){
+                AimMoment();
+                bool selected=picture.label!=null&&game.Alive(picture.actor);
                 bool change=game.roundTime>=swapAt||tracked<1||!game.Alive(tracked);
-                if(change){
+                if(selected){
+                    change=picture.actor!=tracked;
+                    if(change){
+                        tracked=picture.actor;swapAt=game.roundTime+15;
+                        cuts++;nextCut=Time.frameCount;
+                    }
+                }else if(change){
                     int side=cuts%mobility.Length,choice=-1,rank=-1;
                     for(int j=1;j<=game.Rules.Players;j++){
                         int i=1+(j+Math.Max(tracked,0)-1)%game.Rules.Players;
@@ -409,6 +581,7 @@ namespace ValleyCamcorder {
                         if(slow[j].frame==Time.frameCount&&slow[j].intervalEnd==0){
                             slow[j].frameMs=ms;slow[j].intervalEnd=Time.frameCount;
                         }
+                    rendering?.Sample(ms,lastFrame,lastGame,lens,nearest?.label);
                     whole.Add(ms,lastFrame,lastGame,lens,nearest?.label);
                     nearest?.view.Add(ms,lastFrame,lastGame,lens,nearest.label);
                     foreach(var group in sectors)if(group.held)group.occupied.Add(ms,lastFrame,lastGame,lens,nearest?.label);
@@ -424,13 +597,15 @@ namespace ValleyCamcorder {
                     if(d>=best)continue;
                     best=d;nearest=group;
                 }
+                if(watch)game.timeline?.Follow(cuts,tracked,nearest?.label);
                 if(game.roundTime>=pulseAt)Snapshot();
                 if(game.roundTime>=nextRoute)TraceRoutes();
                 if(game.roundTime>=nextProbe)Probe();
                 lastFrame=Time.frameCount;lastWall=now;lastGame=game.roundTime;
             }
             internal void Report(){
-                Frame(true);TraceRoutes();ReportPatrol();game.ReportCycles(round);
+                game.EconomyReview=null;
+                Frame(true);rendering?.Dispose();TraceRoutes();ReportPatrol();game.ReportCycles(round);
                 if(pulseCount==0||pulse[pulseCount-1].at!=game.roundTime)Snapshot();
                 for(int n=0;n<pulseCount;n++){
                     var p=pulse[n];
@@ -439,7 +614,7 @@ namespace ValleyCamcorder {
                 whole.Log(round,"whole","ALL");
                 game.player.field?.LogFlights(round);
                 var grid=game.streets;
-                if(grid!=null)Debug.Log($"MATCH STREETS round={round} routed={grid.guided} blockedCell={grid.miss} rejectedPad={grid.ignored}");
+                if(grid!=null)Debug.Log($"MATCH STREETS round={round} routed={grid.guided} blockedCell={grid.miss} rejectedPad={grid.ignored} opened={game.LocalGaps}/{game.GapChecks}");
                 foreach(var group in sectors){
                     group.view.Log(round,"nearest",group.label);
                     if(!group.post.home)group.occupied.Log(round,"occupied",group.label);
@@ -447,15 +622,39 @@ namespace ValleyCamcorder {
                 }
                 for(int i=0;i<mobility.Length;i++){
                     var v=mobility[i];
-                    int sorties=0,shots=0,hits=0,delivered=0,survivors=0,diversions=0,sniperShots=0,postShots=0;
+                    int sorties=0,shots=0,hits=0,delivered=0,survivors=0,diversions=0,sniperShots=0,postShots=0,rackTurns=0;
                     float foot=0,bike=0,car=0;
                     for(int k=1;k<=game.Rules.Players;k++){
                         var m=game.members[k];if(m.team!=i)continue;
+                        Funded(m);
+                        var wallet=game.player.ReviewWallet(k);
+                        if(wallet!=null){
+                            v.spent+=wallet.spent;
+                            v.aidCredits+=wallet.healingAwards;
+                            v.allyHealing+=wallet.healingAwards*20+wallet.healed;
+                            if(wallet.spent>0)v.buyers++;
+                            if(wallet.balance>=ValleyPlayer.BicyclePrice)v.queueBike++;
+                            if(wallet.balance>=Math.Min(ValleyPlayer.EntryPrice(3),ValleyPlayer.EntryPrice(2)))v.queueMotor++;
+                        }
+                        if(m.shots>0)v.firingMembers++;
+                        if(m.hits>0)v.hittingMembers++;
                         sniperShots+=m.sniperRounds;postShots+=m.watchRounds;
+                        rackTurns+=m.rackDetours;
                         sorties+=m.deployments;diversions+=m.diversions;shots+=m.shots;hits+=m.hits;delivered+=m.deliveries;
                         if(game.Alive(k))survivors++;
                         foot+=m.footDistance;bike+=m.bikeDistance;car+=m.carDistance;
                     }
+                    if(game.Rules.mode==BattleKind.Escort)
+                        Debug.Log($"MATCH CART DUTY side={i} pushSamples={v.pushOrders} wingSamples={v.covering} withinReach={v.atCart} lastSecuredCorner={game.securedCorner} distance={game.escortDistance:F1}/{game.routeLength:F1}");
+                    if(game.Rules.mode is BattleKind.CaptureTheFlag or BattleKind.TreasureHunt)
+                        Debug.Log($"MATCH CARGO DUTY side={i} gather={v.collecting} support={v.covering} carrier={v.couriers} escort={v.escorting} within10m={v.closeToCargo} recover={v.recovery} intercept={v.intercepts} points={game.sides[i].points}");
+                    string advance=game.openingSite<0?"-":game.objectives[game.openingSite].id;
+                    if(game.Rules.mode is BattleKind.TeamDeathmatch or BattleKind.VehicleWarfare)
+                        Debug.Log($"MATCH SWEEP side={i} driverSamples={v.motorPatrol} cycleSamples={v.cyclePatrol} within15m={v.atLandmark} wrecks={game.sides[i].destroyed}");
+                    if(v.aidSamples>0||v.allyHealing>0)
+                        Debug.Log($"MATCH AID DUTY side={i} approachSamples={v.aidSamples} within3m={v.aidClose} restoredHP={v.allyHealing} paid={v.aidCredits}");
+                    Debug.Log($"MATCH CONTACTS round={round} side={i} firstShot={v.firstShot:F1} firstHostileHit={v.firstContact:F1} firstKill={v.firstKill:F1} fired={v.firingMembers} hit={v.hittingMembers} advance={advance} assignedAt5s={v.firstFrontOrders} advanceSamples={v.frontSamples} at80m={v.front80:F1} at25m={v.front25:F1} arrived={v.frontIn:F1}");
+                    Debug.Log($"MATCH FUNDS round={round} side={i} firstBikeFunds={v.firstBikeCash:F1} firstMotorFunds={v.firstMotorCash:F1} reachedBike={v.atBike} reachedMotor={v.atMotor} peak={v.richest} readyBike={v.queueBike} readyMotor={v.queueMotor} buyers={v.buyers} spent={v.spent} postStartSales={v.purchases} firstSale={v.firstPurchase:F1} bikes={v.boughtBikes} cars={v.boughtCars} atPost={v.forward} aliveBuy={v.local} detoursToBay={rackTurns}");
                     Debug.Log($"MATCH MOBILITY round={round} side={i} sorties={sorties} alive={survivors} shots={shots} hits={hits} deliveries={delivered} foot={foot:F1} bike={bike:F1} car={car:F1} samples={v.infantry},{v.bikes},{v.armor} travel={v.checks} slowSamples={v.delayed} longest={v.worst} slot={v.worstAgent} spot={v.spot} diversions={diversions} t={v.worstTime:F1} goal={v.goal} kind={v.worstKind} role={v.worstDuty} task={v.worstSite}");
                     Debug.Log($"MATCH VERTICAL round={round} side={i} drops={v.drops} deathsAfterDrop={v.nearDrops} peak={v.drop:F2} dt={v.dropSpan:F3} t={v.dropTime:F2} frame={v.dropFrame} slot={v.dropSlot} kind={v.dropKind} from={v.dropFrom} to={v.dropTo}");
                     if(game.Rules.Posts)Debug.Log($"MATCH ORDERS round={round} side={i} secure={v.guardOrders} overTwo={v.guardSurplus} reinforce={v.rescueOrders} neutral={v.neutralOrders} hostile={v.attackOrders}");
@@ -464,6 +663,7 @@ namespace ValleyCamcorder {
                     Debug.Log($"MATCH RETENTION round={round} side={i} trips={v.trips} exits={v.exits} returned={v.returned} swap={v.swaps} reused={v.reused} driverLoss={v.driverLoss} outOfService={v.broken} serviceExit={v.serviceExit} cutShort={v.cutShort} distant={v.distant} lastSlot={v.lastRemote} t={v.lastRemoteAt:F1} park={v.lastPark}");
                     Debug.Log($"MATCH TRANSIT round={round} side={i} pilotSamples={v.pilots} passengerSamples={v.passengers} driving={v.driving} boarding={v.boarding} service={v.service} idle={v.idle} hold={v.holding} combat={v.combat} reverse={v.reversing} blocked={v.blocked} slowDriven={v.moveSlow} longestAction={v.worstAction??"none"}");
                     Debug.Log($"MATCH RIDER round={round} side={i} openingSamples={v.departures} gap={v.seatGap:F3} gapKind={v.seatKind} gapSlot={v.seatSlot} gapAt={v.seatAt:F2} relative={v.rigJump:F3} actor={v.rigSlot} kind={v.rigKind} dt={v.rigSpan:F3} t={v.rigAt:F2} frame={v.rigFrame}");
+                    Debug.Log($"MATCH SEATED round={round} side={i} settled={v.seats} bikes={v.seatBikes} cars={v.seats-v.seatBikes} transitioning={v.boardingSamples} bikeErrorM={v.bikeError:F3} carErrorM={v.carError:F3} worstSlot={v.seatWorst} at={v.seatWorstAt:F2}");
                     Debug.Log($"MATCH CHASSIS round={round} side={i} travel={v.vehicleJump:F3} slot={v.vehicleSlot} kind={v.vehicleKind} dt={v.vehicleSpan:F3} t={v.vehicleAt:F2} frame={v.vehicleFrame}");
                     Debug.Log($"MATCH TRAVEL round={round} side={i} peak={v.jump:F2} dt={v.jumpSpan:F3} t={v.jumpTime:F2} slot={v.jumpSlot} kind={v.jumpKind} from={v.before} to={v.after} frame={v.jumpFrame} sameMount={v.sameVehicle} mountTravel={v.shift:F3}");
                 }

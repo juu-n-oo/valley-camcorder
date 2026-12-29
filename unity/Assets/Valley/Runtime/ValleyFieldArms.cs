@@ -32,7 +32,8 @@ namespace ValleyCamcorder
         internal static string FieldName(int id)=>id switch{
             30=>"MAGIC WAND",31=>"BREAD BANK",32=>"PIG TIMER",19=>"KAR98",27=>"BARRETT .50",28=>"BENELLI M4",29=>"CHEYTAC",_=>fieldData[id-FirstField].asset};
         Profile Spec=>fieldData[field-FirstField];
-        internal bool Scoped=>field is 19 or 26 or 27 or 29;
+        static bool HasFieldScope(int id)=>id is 19 or 26 or 27 or 29;
+        internal bool Scoped=>HasFieldScope(field);
         internal bool Manual=>field is 19 or 26 or 29;
         internal bool Selective=>field is 18 or 20 or 21 or 22 or 23 or 24 or 25;
         bool Long=>field>=FirstField&&field<=29&&field!=28;
@@ -47,7 +48,7 @@ namespace ValleyCamcorder
         // Wait for the wrist to clear the forward lip before returning
         // the knuckles to the handguard. The support grip follows the
         // same release weight as the off-line trajectory.
-        static float SupportReturn(float t)=>Window(t,.618f,.694f,.744f,.839f);
+        static float SupportReturn(float t)=>Window(t,.65f,.714f,.744f,.839f);
         float ServiceWidth=>field switch{27=>.042f,26 or 29=>.033f,19=>.032f,_=>.029f};
         Vector3 ClearKnuckles(float amount,float side){
             // The CMC and folded fingers clear the rail before closing around
@@ -59,27 +60,20 @@ namespace ValleyCamcorder
         internal float SightAlignment=>Manual&&!Scoped
             ?aim*(1-.72f*Window(1-kick/CycleTime,.14f,.29f,.78f,.94f)):aim;
         Transform handle,fieldSpring,fieldFollower;
-        float FieldHeight=>field==25?.186f:Scoped?.08f:field is 21 or 23 or 24?.153f:field==18?.108f:.131f;
+        static float FeedHeight(int id)=>id==25?.186f:HasFieldScope(id)?.08f:id is 21 or 23 or 24?.153f:id==18?.108f:.131f;
+        float FieldHeight=>FeedHeight(field);
         float FieldPitch=>Mathf.Min(.0057f,(FieldHeight-.012f)/Capacity);
-        float FeedZ(float fraction)=>field==25?Spec.well:Spec.well+fraction*fraction*(field is 23 or 24?.049f:field==21?.028f:.011f);
         // The former inspection strip ran outside the walls of the new
         // closed magazines. Retain the articulated follower and only the
         // top visible ball. Reserve rounds stay in the magazine count.
         Vector3 feedMouth;
         float feedStroke;
         void BuildFieldMagazine(){
-            // Centres in receiver space measured on the imported upper lips.
-            Vector2 opening=field switch{
-                20=>new(-.001f,.091f),21=>new(.009f,.115f),
-                22=>new(.002f,.122f),23=>new(-.009f,.116f),
-                24=>new(.002f,.123f),25=>new(.009f,-.126f),
-                26=>new(-.006f,.124f),27=>new(.005f,.127f),
-                29=>new(0,.126f),_=>new(0,Spec.well)};
-            var sleeve=mag.Find("Scan Clip");
-            var bounds=sleeve?sleeve.GetComponent<MeshFilter>().sharedMesh.bounds:
-                new Bounds(new Vector3(0,.032f-FieldHeight*.5f,Spec.well),new Vector3(.028f,FieldHeight,.07f));
-            feedMouth=new Vector3(opening.x,bounds.max.y-.0011f,opening.y);
-            feedStroke=Mathf.Max(.01f,bounds.size.y-.011f);
+            if(!insertView){
+                // The original 18 includes its own complete moving body.
+                feedMouth=new Vector3(0,.0309f,Spec.well);
+                feedStroke=Mathf.Max(.01f,FieldHeight-.011f);
+            }
             foreach(var mesh in PartsFor("Uzi/Uzi")){
                 if(mesh.name=="Follower")fieldFollower=Node(mag,"Follower",mesh.sharedMesh,"Orange");
                 if(mesh.name=="Spring")fieldSpring=Node(mag,"Spring",mesh.sharedMesh,"Steel");
@@ -88,6 +82,12 @@ namespace ValleyCamcorder
             rounds[0].localScale=Vector3.one*(FieldPitch/.006f);
             rounds[0].localPosition=feedMouth;
             fieldSpring.localPosition=feedMouth-Vector3.up*(feedStroke+.004f);
+            if(insertView){
+                InternalPart(rounds[0].GetComponent<MeshRenderer>());
+                InternalPart(fieldFollower.GetComponent<MeshRenderer>());
+                // This solid moulding has no inspection slot.
+                fieldSpring.GetComponent<MeshRenderer>().forceRenderingOff=true;
+            }
             // Centre the inspection strip inside the wall. The ball and
             // follower come into view only as the magazine tips down.
             UpdateFieldFeed(Capacity);
@@ -103,12 +103,30 @@ namespace ValleyCamcorder
         }
         float supportReach,boltReach,handLoad,coverOpen,cartridgeReach;
         bool authoredKnob,clipContinuation;
-        Vector3 loadPoint=>mag.TransformPoint(field==19?-.028f:-.043f,field==19?.061f:field==25?-.108f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
+        Vector3 loadPoint=>mag.TransformPoint(MagazinePalm(field));
         Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
         Vector3 handleAnchor;
         bool emptyStart;
         float ChangeSeconds=>field==19?(clipContinuation?.84f:1.15f):field==25?2.58f:field==27?2.54f:Manual?2.21f:field==21?2.36f:2.12f;
         static float Window(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
+
+        // The prop and the captured hand must cross the same stations. Keep
+        // the path in receiver space so live recoil affects both together.
+        static Pose CapturedFieldPose(int id,float t){
+            var well=new Vector3(0,.021f,fieldData[id-FirstField].well);
+            float withdraw=Window(t,id==21?.26f:.16f,.36f,.5f,.65f);
+            float stow=Window(t,.325f,.425f,.438f,.54f);
+            float rock=Window(t,.158f,.245f,.59f,.65f);
+            float pitch=id switch{
+                18=>11*rock+5*withdraw,23=>16*rock+8*withdraw,24=>14*rock+12*withdraw,
+                25=>-19*withdraw,21=>3*withdraw,20=>4*withdraw,22=>6*withdraw,
+                26=>-6*withdraw,27=>-10*withdraw,29=>-4*withdraw,_=>7*withdraw};
+            float bank=id switch{25=>12,27=>-4,21=>-6,_=>-9};
+            var turn=Quaternion.Euler(pitch,-22*stow,bank*withdraw);
+            var at=well-turn*well+Vector3.down*(FeedHeight(id)+.025f)*withdraw
+                +new Vector3(-.108f,-.224f,-.065f)*stow;
+            return new Pose(at,turn);
+        }
         string FieldPaint(string key)=>key switch{
             "Optic" or "Ocular"=>"Grip",
             "Reticle"=>"Bore",
@@ -145,7 +163,7 @@ namespace ValleyCamcorder
         void FieldPose(float t,float gait){
             ScanVisibility();
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
-            float lift=Raise(t),snap=Window(1-kick/CycleTime,0,.11f,.12f,Manual?.34f:.95f);
+            float lift=Raise(t);
             float hand=Manual?Window(1-kick/CycleTime,.14f,.29f,.78f,.94f):0;
             float ads=SightAlignment;
             // In ADS the eyepiece frames the magnified view and physical reticle.
@@ -165,8 +183,7 @@ namespace ValleyCamcorder
             };
             float take=Window(t,.145f,.32f,.49f,.67f);
             pose+=present*lift+new Vector3(.04f,-.31f,-.12f)*(1-draw)
-                +new Vector3(-.007f,.009f,.006f)*take
-                +new Vector3(0,.006f,Scoped?-.026f:-.017f)*snap;
+                +new Vector3(-.007f,.009f,.006f)*take;
             // The imported elevation turrets extend up to 214 mm above
             // the rig axis. Keep the whole assembly off the reticle until
             // the eye is nearly on-axis. Drop it again to work the bolt.
@@ -176,7 +193,7 @@ namespace ValleyCamcorder
             pose+=new Vector3(.049f,-.042f,.024f)*loose;
             root.localPosition=pose/rigScale;
             root.localRotation=Quaternion.Euler(ReloadAttitude(t)+
-                new Vector3(-5*(1-ads)-snap*(Scoped?8:3)-24*(1-draw)+3.46f*loose,-8*(1-ads)+2*loose,-10*hand+snap*1.2f));
+                new Vector3(-5*(1-ads)-24*(1-draw)+3.46f*loose,-8*(1-ads)+2*loose,-10*hand));
             if(!owner.Bicycle&&draw>.95f&&owner.hands!=null){
                 var eye=owner.view.transform;
                 var offset=eye.InverseTransformDirection(owner.hands.WeaponLeft.GripReachCorrection(eye,Contact(true,false)));
@@ -278,7 +295,6 @@ namespace ValleyCamcorder
             bool single=field==19;
             handLoad=single?0:Window(t,slap?.155f:.015f,slap?.26f:.155f,.65f,.75f);
             supportReach=Manual?0:grip;
-            var well=new Vector3(0,.021f,Spec.well);
             if(single){
                 float feed=Ease(t,.352f,.611f);
                 float arc=4*feed*(1-feed);
@@ -289,19 +305,7 @@ namespace ValleyCamcorder
                 mag.localPosition=round-mag.localRotation*pinch;
                 mag.gameObject.SetActive(t>.318f&&t<.615f);
             }else{
-                // Withdraw only after the fingers close. Change the feed at the bottom of the stroke.
-                float withdraw=Window(t,slap?.26f:.16f,.36f,.5f,.65f);
-                float stow=Window(t,.325f,.425f,.438f,.54f);
-                // Keep the pivot at the well. Rock the forward lug clear before the hand drops.
-                float rock=Window(t,.158f,.245f,.59f,.65f);
-                float pitch=field switch{
-                    18=>11*rock+5*withdraw,23=>16*rock+8*withdraw,24=>14*rock+12*withdraw,
-                    25=>-19*withdraw,21=>3*withdraw,20=>4*withdraw,22=>6*withdraw,
-                    26=>-6*withdraw,27=>-10*withdraw,29=>-4*withdraw,_=>7*withdraw};
-                float bank=field switch{25=>12,27=>-4,21=>-6,_=>-9};
-                mag.localRotation=Quaternion.Euler(pitch,-22*stow,bank*withdraw);
-                mag.localPosition=well-mag.localRotation*well+Vector3.down*(FieldHeight+.025f)*withdraw
-                    +new Vector3(-.108f,-.224f,-.065f)*stow;
+                PoseMagazine(t);
                 UpdateFieldFeed(t>.43f?(npc?Capacity:Mathf.Min(Capacity,count+reserve)):count);
             }
 
@@ -319,10 +323,10 @@ namespace ValleyCamcorder
                 FittedAt(.546f,"Strip");
                 if(npc||stoppingService||count+1>=Capacity||reserve<=1)FittedAt(.782f,"Rack");
             }else if(t>lastPhase){
-                float latch=slap?.26f:.16f;
+                float latch=UnlatchAt(field);
                 if(lastPhase<latch&&t>=latch)Cue("Latch");
                 if(lastPhase<.4f&&t>=.4f)Cue("Fabric");
-                if(lastPhase<.65f&&t>=.65f)Cue("Seat");
+                if(lastPhase<SeatAt(field)&&t>=SeatAt(field))Cue("Seat");
                 float release=slap?.86f:.88f;
                 if(charge&&lastPhase<release&&t>=release)Cue("Rack");
             }

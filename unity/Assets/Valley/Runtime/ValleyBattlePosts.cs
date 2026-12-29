@@ -19,10 +19,18 @@ namespace ValleyCamcorder {
             objectives.Sort((a,b)=>Vector3.Dot(a.point-b.point,line).CompareTo(0f));
             coverage.Clear();network.Clear();network.AddRange(objectives);
             for(int k=0;k<h.Length;k++)if(!network.Contains(h[k]))network.Add(h[k]);
+            // A map can use zero-based or one-based sector numbers. Exclude
+            // HQ markers when detecting the first authored combat sector.
+            int first=int.MaxValue,last=-1;
+            foreach(var known in objectives){
+                var label=known.level?.marker??Array.Find(layout.points,f=>f.id==known.id);
+                if(label==null)continue;
+                first=Math.Min(first,label.sector);last=Math.Max(last,label.sector);
+            }
             for(int i=0;i<objectives.Count;i++){
                 var p=objectives[i];
-                var point=Array.Find(layout.points,f=>f.id==p.id);
-                p.sector=point!=null&&point.sector>0?point.sector-1:
+                var point=p.level?.marker??Array.Find(layout.points,f=>f.id==p.id);
+                p.sector=point!=null&&last>0?Math.Max(0,point.sector-first):
                     r.mode==BattleKind.Siege?i:i/2;
                 finalSector=Math.Max(finalSector,p.sector);
                 p.locked=r.Front&&p.sector>0;
@@ -42,7 +50,7 @@ namespace ValleyCamcorder {
             // Use explicit links where present. Otherwise build an undirected
             // supply graph from nearby objectives, not a hard-coded alphabet.
             for(int i=0;i<network.Count;i++){
-                var p=network[i];var record=Array.Find(layout.points,f=>f.id==p.id);
+                var p=network[i];var record=p.level?.marker??Array.Find(layout.points,f=>f.id==p.id);
                 void Link(int other){
                     if(other<0||other==i||p.neighbours.Contains(other))return;
                     p.neighbours.Add(other);network[other].neighbours.Add(i);
@@ -79,7 +87,7 @@ namespace ValleyCamcorder {
                 var p=network[flood.Dequeue()];
                 foreach(int k in p.neighbours){
                     var other=network[k];
-                    if(other.connected||other.owner!=p.owner||p.owner<0)continue;
+                    if(other.connected||other.owner!=p.owner||!StableControl(other))continue;
                     other.connected=true;flood.Enqueue(k);
                 }
             }
@@ -90,7 +98,7 @@ namespace ValleyCamcorder {
         internal bool SupportAvailable(int team,bool motor){
             var side=sides[team];
             if(motor?side.vehicles<1:side.supplies<1)return false;
-            foreach(var p in objectives)if(p.owner==team&&p.connected&&(motor?p.parking:p.supply))return true;
+            foreach(var p in objectives)if(p.owner==team&&SecuredDepot(p)&&(motor?p.parking:p.supply))return true;
             // Reserve one HQ sortie until a supply line has been secured.
             return motor?side.vehicles>=9:side.supplies>=25;
         }
@@ -143,6 +151,24 @@ namespace ValleyCamcorder {
             }
             if(inPost[i]>=0){objectives[inPost[i]].present[members[i].team]++;RiderEntered(i,inPost[i]);}
         }
+        void CreditPost(BattleMember m,int action,bool land,bool contested,float dt){
+            // The final tick is already fully owned when the ordinary
+            // contribution loop runs. A contest and a neutralization are
+            // still counted by that loop.
+            if(!contested&&action!=1)m.contribution+=dt;
+            if(action==2){
+                if(roundTime<m.nextDefense)return;
+                m.nextDefense=roundTime+Rules.defenseCooldown;m.guards++;
+                Reward(m,Rules.defensePoints,"DEFENSE");return;
+            }
+            if(action==0){
+                m.captures++;m.nextOrder=0;
+                Reward(m,Rules.capturePoints,land?"TERRITORY":"CAPTURE");
+            }else{
+                m.neutralized++;
+                Reward(m,Rules.neutralPoints,land?"ISOLATE":"NEUTRALIZE");
+            }
+        }
         void UpdatePosts(float dt){
             if(!Rules.Posts||skipCapture)return;
             foreach(var s in sides)s.posts=0;
@@ -162,14 +188,16 @@ namespace ValleyCamcorder {
             for(int k=0;k<objectives.Count;k++){
                 var p=objectives[k];if(p.disabled)continue;
                 int old=p.owner;
+                bool linked=StableControl(p);
                 int evt=p.Step(dt,Rules);
+                if(Rules.mode==BattleKind.TotalWar&&linked!=StableControl(p))changed=true;
                 if(p==cadenceSite&&evt>=0&&evt%3<2)RecordCadence(evt);
                 SyncPost(p);
                 if(player.rideTest&&p.id.Length==1&&sides.Length==2)
                     FieldTrace.AtPost(p.id[0],HomeRabbit,p.present[PlayerTeam],p.present[PlayerTeam^1],dt);
                 if(!p.locked){
                     activePosts++;
-                    if(p.owner>=0){sides[p.owner].posts++;sides[p.owner].held+=dt;}
+                    if(p.owner>=0){sides[p.owner].posts++;sides[p.owner].heldTicks++;}
                 }
                 if(evt<0)continue;
                 int team=evt/3,action=evt%3;
@@ -181,12 +209,7 @@ namespace ValleyCamcorder {
                 }
                 for(int i=0;i<members.Length;i++){
                     var m=members[i];if(inPost[i]!=k||m.team!=team)continue;
-                    if(action==2){
-                        if(roundTime<m.nextDefense)continue;
-                        m.nextDefense=roundTime+20;m.guards++;Reward(m,Rules.defensePoints,"DEFENSE");continue;
-                    }
-                    if(action==0)m.captures++;else m.neutralized++;
-                    Reward(m,action==0?Rules.capturePoints:Rules.neutralPoints,action==0?"CAPTURE":"NEUTRALIZE");
+                    CreditPost(m,action,false,p.contested,dt);
                 }
             }
             for(int i=0;i<members.Length;i++)if(inPost[i]>=0){
@@ -200,13 +223,12 @@ namespace ValleyCamcorder {
             foreach(var side in sides){
                 if(side.outOfPlay)continue;
                 if(!Rules.noBleed&&most>side.posts){
-                    float gap=(most-side.posts)/(float)activePosts;
-                    side.tickets=Mathf.Max(0,side.tickets-dt*Rules.bleedMax*gap);
+                    side.ChargeControl(most-side.posts,activePosts,Rules.bleedMax);
                     lastCost="CONTROL GAP";
                 }
                 if(Rules.mode==BattleKind.TotalWar){
                     int supplies=0,garages=0;
-                    foreach(var p in objectives)if(p.connected&&p.owner==side.id&&!p.contested){
+                    foreach(var p in objectives)if(p.owner==side.id&&SecuredDepot(p)){
                         if(p.supply)supplies++;
                         if(p.parking)garages++;
                     }
@@ -215,13 +237,27 @@ namespace ValleyCamcorder {
                 }
             }
         }
+        void CountFront(){
+            activePosts=0;
+            foreach(var s in sides)s.posts=0;
+            foreach(var p in objectives)if(!p.locked&&!p.disabled){
+                activePosts++;
+                if(p.owner>=0)sides[p.owner].posts++;
+            }
+        }
         void AdvanceFront(){
-            front++;holdClock=abandoned=0;
+            front++;holdTicks=0;abandoned=0;
             while(front<finalSector&&!objectives.Exists(p=>p.sector==front))front++;
-            foreach(var p in objectives){p.locked=p.sector!=front;p.contested=false;SyncPost(p);}
-            if(!Rules.noBleed)sides[0].tickets+=Rules.sectorTickets;
-            if(Rules.minutes>0)timeLeft+=Rules.sectorSeconds;
-            if(State==BattlePhase.Overtime&&timeLeft>0){State=BattlePhase.Playing;overtime=0;}
+            foreach(var p in objectives){
+                p.locked=p.sector!=front;p.contested=false;
+                Array.Clear(p.present,0,p.present.Length);SyncPost(p);
+            }
+            CountFront();
+            sides[0].ShiftTickets(Rules.sectorTickets);
+            if(Rules.minutes>0)remainingTicks+=Rules.sectorSeconds*10;
+            if(State==BattlePhase.Overtime&&(Rules.minutes==0||remainingTicks>0)&&sides[0].tickets>0){
+                State=BattlePhase.Playing;overtime=0;
+            }
             nextStrategy=0;foreach(var m in members)m.nextOrder=0;
             Notice("NEXT SECTOR  "+(front+1));
         }
@@ -231,7 +267,7 @@ namespace ValleyCamcorder {
                 int paid=Mathf.RoundToInt(a.tickets*100).CompareTo(Mathf.RoundToInt(b.tickets*100));
                 if(paid!=0)return paid;
                 if(a.posts!=b.posts)return a.posts.CompareTo(b.posts);
-                return Mathf.RoundToInt(a.held*10).CompareTo(Mathf.RoundToInt(b.held*10));
+                return a.heldTicks.CompareTo(b.heldTicks);
             }
             if(Rules.mode==BattleKind.Territory)return a.area.CompareTo(b.area);
             if(Rules.mode==BattleKind.LastStanding){
@@ -261,7 +297,8 @@ namespace ValleyCamcorder {
             bool timeout=Rules.minutes>0&&timeLeft<=.0001f;
             bool ot=State==BattlePhase.Overtime;
             bool hard=ot&&overtime>=Rules.overtimeLimit;
-            if(optional){if(timeout)Finish(Leader(),BattleCause.TimeLimit);return;}
+            // Sandbox and Tag enter overtime only from the developer desk.
+            if(optional){if(ot?hard:timeout)Finish(Leader(),ot?BattleCause.Overtime:BattleCause.TimeLimit);return;}
             bool contested=IsLand&&gridContested;
             foreach(var p in objectives)if(!p.locked&&!p.disabled&&
                 (p.contested||p.idle==0&&p.progress>0&&p.progress<1)){contested=true;break;}
@@ -276,9 +313,9 @@ namespace ValleyCamcorder {
                     }
                     if(complete&&front<finalSector){AdvanceFront();return;}
                     if(Rules.mode==BattleKind.Siege&&front==finalSector){
-                        holdClock=complete&&!contested?holdClock+dt:0;
-                        pushing|=holdClock>0;
-                        complete=holdClock>=Rules.hold;
+                        holdTicks=complete&&!contested?holdTicks+1:0;
+                        pushing|=holdTicks>0;
+                        complete=holdTicks>=Mathf.CeilToInt(Rules.hold*10);
                     }
                 }
                 if(complete){Finish(0,escort?BattleCause.FinalObjective:BattleCause.Sector);return;}
@@ -293,7 +330,8 @@ namespace ValleyCamcorder {
             if(Rules.mode==BattleKind.Tag){
                 int runners=0;
                 foreach(var m in members)if(!m.removed&&m.team==1)runners++;
-                if(runners==0)Finish(0,BattleCause.FinalObjective);else if(timeout)Finish(1,BattleCause.TimeLimit);
+                if(runners==0)Finish(0,BattleCause.FinalObjective);
+                else if(ot?hard:timeout)Finish(1,ot?BattleCause.Overtime:BattleCause.TimeLimit);
                 return;
             }
             if(Rules.mode==BattleKind.LastStanding||Rules.Tickets){

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using UnityEngine;
 
 namespace ValleyCamcorder {
@@ -37,6 +38,17 @@ namespace ValleyCamcorder {
         public int capturePoints=65,neutralPoints=40,assistPoints=40,defensePoints=30,
             killPoints=100,supplyPoints=20,repairPoints=30,transportPoints=25,objectivePoints=150;
         public int medicalPoints=10,vehiclePoints=50,teamPenalty=50,startingCredit=350,vehicleCredit=2500;
+        public int bikeWreckValue=1,scoutWreckValue=2,wheelWreckValue=3,amphibiousWreckValue=4,trackWreckValue=5;
+        public float driverCreditSeconds=15,damageCreditSeconds=5,transportMeters=125,defenseCooldown=20,serviceCooldown=18;
+        public bool hasBalanceDefaults,customReturn;
+        // A negative override follows the current mode's balance file. A custom
+        // amount applies to every first deployment, including NPC wallets.
+        public int openingCredit=-1;
+        internal int DefaultCredit=>mode is BattleKind.VehicleWarfare or BattleKind.Sandbox?vehicleCredit:startingCredit;
+        internal int OpeningFunds=>openingCredit>=0?openingCredit:DefaultCredit;
+        internal void SetOpeningFunds(int amount)=>openingCredit=amount==DefaultCredit?-1:Mathf.Clamp(amount,0,10000);
+        internal int BasePrice(int kind)=>kind==1?cyclePrice:kind==3?scoutPrice+3*scoutTrim:
+            armorPrice+hullTrim+Mathf.Min(burnerUpgrade,Mathf.Min(cannonUpgrade,rocketUpgrade));
         public int cyclePrice=600,scoutPrice=710,scoutTrim=30,scoutBurner=70,armorPrice=820,hullTrim=35,
             cannonUpgrade=130,rocketUpgrade=105,burnerUpgrade=45,trackUpgrade=140;
         internal static BattleRules Balance{get;private set;}=new BattleRules();
@@ -71,8 +83,11 @@ namespace ValleyCamcorder {
             return r;
         }
         internal BattleRules Copy()=> (BattleRules)MemberwiseClone();
+        internal int Formation(int slot)=>Mathf.Max(0,slot)/Mathf.Max(1,teams);
         internal bool LocalSeat=>balance&&npcs>0&&!Individual&&mode!=BattleKind.Tag;
-        internal int Players=>Mathf.Clamp(npcs*teams-(LocalSeat?1:0),0,ValleyPlayer.PatrolCapacity);
+        // F10 seats belong to this live match and are not part of a saved preset.
+        [NonSerialized] internal int extraNpcSlots;
+        internal int Players=>Mathf.Clamp(npcs*teams-(LocalSeat?1:0)+extraNpcSlots,0,ValleyPlayer.PatrolCapacity);
         internal void Normalize(){
             teams=mode==BattleKind.MultiFaction?Mathf.Clamp(teams,3,8):2;
             npcs=Mathf.Clamp(npcs,mode==BattleKind.Sandbox?0:1,ValleyPlayer.PatrolCapacity/teams);
@@ -81,6 +96,7 @@ namespace ValleyCamcorder {
             respawn=Mathf.Clamp(respawn,0,60);carrierSpeed=Mathf.Clamp(carrierSpeed,.35f,1.25f);
             vehicleShare=Mathf.Clamp01(vehicleShare);bikeShare=Mathf.Clamp01(bikeShare);
             vehicleCooldown=Mathf.Clamp(vehicleCooldown,0,300);
+            openingCredit=Mathf.Clamp(openingCredit,-1,10000);
             scoutShare=Mathf.Clamp01(scoutShare);trackShare=Mathf.Clamp01(trackShare);
             bleedMax=Mathf.Clamp(bleedMax,0,99);share=Mathf.Clamp(share,.1f,1);
             lives=Mathf.Max(1,lives);hold=Mathf.Max(1,hold);hour=Mathf.Clamp(hour,-1,23);
@@ -88,6 +104,7 @@ namespace ValleyCamcorder {
             capture=Mathf.Max(1,capture);neutral=Mathf.Max(1,neutral);movieSeconds=Mathf.Clamp(movieSeconds,4,24);
             gridSize=Mathf.Max(20,gridSize);overtimeLimit=Mathf.Clamp(overtimeLimit,5,900);
             grace=Mathf.Clamp(grace,0,60);restoreAfter=Mathf.Clamp(restoreAfter,0,300);
+            sectorTickets=Mathf.Clamp(sectorTickets,0,240);
             sectorSeconds=Mathf.Clamp(sectorSeconds,0,1800);sectorBackoff=Mathf.Clamp(sectorBackoff,0,120);
             if(mode==BattleKind.LastStanding)unlimitedRespawn=false;
         }
@@ -99,6 +116,102 @@ namespace ValleyCamcorder {
         }
         internal static bool Audit=>Has("--match-review")||Has("--mode");
         internal static bool Developer=>Has("--match-debug")||Has("--match-review")&&!Has("--match-natural");
+        // Load into known tuning fields only. Old preferences may include the previous
+        // resource's values, so a missing field must always use a clean rule default.
+        static string previousBalanceIssue;
+        internal void RefreshBalance(){
+            var file=Resources.Load<TextAsset>("ZulyMatchBalance");
+            string issue=ApplyBalance(file?file.text:null);
+            if(issue!=null&&issue!=previousBalanceIssue)
+                Debug.LogWarning("MATCH balance using defaults for "+issue);
+            previousBalanceIssue=issue;
+        }
+        internal static BattleRules MenuPreset(BattleKind kind){
+            var preset=Preset(kind);
+            preset.RefreshBalance();
+            return preset;
+        }
+        internal int WreckValue(int variant)=>variant switch {
+            1=>bikeWreckValue,2=>scoutWreckValue,3=>wheelWreckValue,
+            4=>amphibiousWreckValue,5=>trackWreckValue,_=>0
+        };
+        internal string ApplyBalance(string json){
+            var d=new BattleRules();
+            var values=new Dictionary<string,JsonElement>(StringComparer.Ordinal);
+            var problems=new List<string>();
+            JsonDocument document=null;
+            if(json!=null){
+                try{
+                    document=JsonDocument.Parse(json);
+                    if(document.RootElement.ValueKind!=JsonValueKind.Object)problems.Add("root");
+                    else foreach(var pair in document.RootElement.EnumerateObject()){
+                        // Duplicate keys have no unambiguous setting.
+                        string key=pair.Name;
+                        values[key]=values.ContainsKey(key)?default:pair.Value;
+                    }
+                }catch(JsonException){problems.Add("malformed JSON");}
+            }
+            using(document){
+                int Whole(string key,int fallback,int min=0,int max=10000){
+                    if(!values.TryGetValue(key,out var item))return fallback;
+                    if(item.ValueKind==JsonValueKind.Number&&item.TryGetInt32(out int v)&&v>=min&&v<=max)return v;
+                    problems.Add(key);return fallback;
+                }
+                float Real(string key,float fallback,float min,float max){
+                    if(!values.TryGetValue(key,out var item))return fallback;
+                    if(item.ValueKind==JsonValueKind.Number&&item.TryGetSingle(out float v)&&v>=min&&v<=max)return v;
+                    problems.Add(key);return fallback;
+                }
+                capturePoints=Whole(nameof(capturePoints),d.capturePoints);
+                neutralPoints=Whole(nameof(neutralPoints),d.neutralPoints);
+                assistPoints=Whole(nameof(assistPoints),d.assistPoints);
+                defensePoints=Whole(nameof(defensePoints),d.defensePoints);
+                killPoints=Whole(nameof(killPoints),d.killPoints);
+                supplyPoints=Whole(nameof(supplyPoints),d.supplyPoints);
+                medicalPoints=Whole(nameof(medicalPoints),d.medicalPoints);
+                repairPoints=Whole(nameof(repairPoints),d.repairPoints);
+                transportPoints=Whole(nameof(transportPoints),d.transportPoints);
+                objectivePoints=Whole(nameof(objectivePoints),d.objectivePoints);
+                vehiclePoints=Whole(nameof(vehiclePoints),d.vehiclePoints);
+                teamPenalty=Whole(nameof(teamPenalty),d.teamPenalty);
+                bleedMax=Real(nameof(bleedMax),d.bleedMax,0f,99f);
+                startingCredit=Whole(nameof(startingCredit),d.startingCredit);
+                vehicleCredit=Whole(nameof(vehicleCredit),d.vehicleCredit);
+                cyclePrice=Whole(nameof(cyclePrice),d.cyclePrice,1,10000);
+                scoutPrice=Whole(nameof(scoutPrice),d.scoutPrice,1,10000);
+                scoutTrim=Whole(nameof(scoutTrim),d.scoutTrim);
+                scoutBurner=Whole(nameof(scoutBurner),d.scoutBurner);
+                armorPrice=Whole(nameof(armorPrice),d.armorPrice,1,10000);
+                hullTrim=Whole(nameof(hullTrim),d.hullTrim);
+                cannonUpgrade=Whole(nameof(cannonUpgrade),d.cannonUpgrade);
+                rocketUpgrade=Whole(nameof(rocketUpgrade),d.rocketUpgrade);
+                burnerUpgrade=Whole(nameof(burnerUpgrade),d.burnerUpgrade);
+                trackUpgrade=Whole(nameof(trackUpgrade),d.trackUpgrade);
+                bikeWreckValue=Whole(nameof(bikeWreckValue),d.bikeWreckValue,1,100);
+                scoutWreckValue=Whole(nameof(scoutWreckValue),d.scoutWreckValue,1,100);
+                wheelWreckValue=Whole(nameof(wheelWreckValue),d.wheelWreckValue,1,100);
+                amphibiousWreckValue=Whole(nameof(amphibiousWreckValue),d.amphibiousWreckValue,1,100);
+                trackWreckValue=Whole(nameof(trackWreckValue),d.trackWreckValue,1,100);
+                driverCreditSeconds=Real(nameof(driverCreditSeconds),d.driverCreditSeconds,1f,300f);
+                damageCreditSeconds=Real(nameof(damageCreditSeconds),d.damageCreditSeconds,1f,300f);
+                transportMeters=Real(nameof(transportMeters),d.transportMeters,1f,10000f);
+                defenseCooldown=Real(nameof(defenseCooldown),d.defenseCooldown,1f,600f);
+                serviceCooldown=Real(nameof(serviceCooldown),d.serviceCooldown,1f,600f);
+                if(!customClocks){
+                    grace=Real(nameof(grace),d.grace,0f,60f);
+                    overtimeLimit=Real(nameof(overtimeLimit),d.overtimeLimit,5f,900f);
+                    restoreAfter=Real(nameof(restoreAfter),d.restoreAfter,0f,300f);
+                    sectorSeconds=Whole(nameof(sectorSeconds),d.sectorSeconds,0,1800);
+                    isolatedSeconds=Real(nameof(isolatedSeconds),d.isolatedSeconds,5f,300f);
+                    carrierSpeed=Real(nameof(carrierSpeed),d.carrierSpeed,0.35f,1.25f);
+                }
+                // Preserve return times chosen in old menus before the override flag existed.
+                if(!hasBalanceDefaults&&flagReturn!=d.flagReturn)customReturn=true;
+                hasBalanceDefaults=true;
+                if(!customReturn&&!customClocks)flagReturn=Real(nameof(flagReturn),d.flagReturn,5f,180f);
+            }
+            return problems.Count==0?null:string.Join("/",problems);
+        }
         internal static BattleRules Settings(){
             var r=Selection.Copy();
             string mode=Param("--mode");
@@ -107,25 +220,14 @@ namespace ValleyCamcorder {
             if(int.TryParse(Param("--match-npcs"),out var n))r.npcs=n;
             if(int.TryParse(Param("--match-level"),out var level))r.difficulty=level;
             if(int.TryParse(Param("--match-teams"),out var teams))r.teams=teams;
-            var tuning=Resources.Load<TextAsset>("ZulyMatchBalance");
-            if(tuning){
-                var local=r.Copy();
-                try{JsonUtility.FromJsonOverwrite(tuning.text,r);}
-                catch(ArgumentException e){Debug.LogWarning("MATCH balance defaults "+e.Message);}
-                if(local.flagReturn!=30||local.customClocks)r.flagReturn=local.flagReturn;
-                if(local.customClocks){
-                    r.overtimeLimit=local.overtimeLimit;r.grace=local.grace;
-                    r.restoreAfter=local.restoreAfter;r.sectorSeconds=local.sectorSeconds;
-                    r.carrierSpeed=local.carrierSpeed;r.isolatedSeconds=local.isolatedSeconds;
-                }
-            }
+            r.RefreshBalance();
             if(Audit){
                 if(int.TryParse(Param("--match-minutes"),out int minutes))r.minutes=Mathf.Clamp(minutes,1,180);
                 if(int.TryParse(Param("--match-tickets"),out int pool)&&r.Tickets)r.tickets=Mathf.Clamp(pool,10,5000);
                 if(int.TryParse(Param("--match-target"),out int goal)&&!r.Tickets)r.target=Mathf.Clamp(goal,1,999);
                 if(Has("--match-natural")&&Has("--match-watch"))r.balance=false;
+                if(int.TryParse(Param("--match-funds"),out int funds))r.openingCredit=Mathf.Clamp(funds,0,10000);
                 if(Has("--match-vanguard")){
-                    if(int.TryParse(Param("--match-funds"),out int funds))r.vehicleCredit=r.startingCredit=Mathf.Clamp(funds,0,10000);
                     if(int.TryParse(Param("--match-bicycle-pct"),out int bikes))r.bikeShare=Mathf.Clamp(bikes,0,100)*.01f;
                 }
                 if(int.TryParse(Param("--match-scout-pct"),out int light))r.scoutShare=light*.01f;
@@ -140,7 +242,31 @@ namespace ValleyCamcorder {
         internal readonly Color tint;
         internal readonly string name;
         internal int points,kills,deaths,destroyed,alive,posts,remaining,area;
-        internal float tickets,held,vehicles=10,supplies=100,dominance;
+        internal float vehicles=10,supplies=100,dominance;
+        // The battle clock advances in deciseconds. Accumulate the post deficit
+        // before division to avoid per-tick drift. Settle it when the rate or map changes.
+        internal int heldTicks;
+        double granted;
+        int deficitTicks,activeCount;
+        float costPerSecond;
+        double ControlDebt=>activeCount>0?deficitTicks*(double)costPerSecond/(10*activeCount):0d;
+        internal float tickets {
+            get=>(float)Math.Max(0d,granted-ControlDebt);
+            set{granted=value;deficitTicks=0;}
+        }
+        internal void ShiftTickets(int change){
+            granted+=change;
+            if(granted-ControlDebt<=1e-9d)tickets=0;
+        }
+        internal void ChargeControl(int missing,int count,float rate){
+            if(missing<=0||count<=0||rate<=0)return;
+            if(count!=activeCount||costPerSecond!=rate){
+                granted=Math.Max(0d,granted-ControlDebt);deficitTicks=0;
+                activeCount=count;costPerSecond=rate;
+            }
+            deficitTicks+=missing;
+            if(granted-ControlDebt<=1e-9d)tickets=0;
+        }
         internal bool outOfPlay;
         internal BattleSide(int index,int initial){
             id=index;tickets=initial;
@@ -152,19 +278,28 @@ namespace ValleyCamcorder {
     internal sealed class BattleMember {
         internal readonly int index;
         internal int team,deployments,frags,deaths,assists,chain,longest,hits,shots,damageIn,damageOut,
-            captures,neutralized,guards,vehicles,repairs,recoveries,deliveries,supply,carries,goals,points;
+            captures,neutralized,guards,vehicles,repairs,recoveries,deliveries,supply,carries,reclaimed,goals,points;
         internal float footDistance,bikeDistance,carDistance,transport,riding,alive,contribution,lastDeploy,respawnAt;
         internal string name;
         internal bool dead,removed;
-        internal int item=-1,task=-1;
+        internal int item=-1,task=-1,openingTask=-1;
+        internal bool openingBike;
+        internal int aidTarget=-1;
+        internal float aidUntil,nextAidRun;
         internal int dashes=2,pulses=2;
         internal float tagCooldown,dashUntil,slowUntil;
+        internal int tagPursuit=-1;
+        internal float tagRecallUntil;
+        internal Vector3 tagSighting;
         internal BattleDuty duty;
-        internal Vector3 lastPosition;
+        internal Vector3 lastPosition,openingPosition;
+        internal float firstLoss=-1;
         internal float nextOrder,nextDefense,nextPing,lastRescue;
         internal int searchSite=-1,approachSite=-1,bypassSite=-1;
+        internal bool mobilePatrol;
         internal float bestGap,progressAt,bypassUntil;
-        internal int diversions;
+        internal int diversions,rackDetours;
+        internal float rackUntil,rackRetry;
         internal Vector3 watched,lookout;
         internal bool lookoutChosen;
         internal int sniperRounds,watchRounds;
@@ -181,6 +316,8 @@ namespace ValleyCamcorder {
     internal sealed class BattlePost {
         internal readonly string id;
         internal readonly Vector3 point;
+        internal MatchLevelSite level;
+        internal bool InBuilding=>level!=null&&level.Indoor;
         internal readonly int[] present;
         internal readonly List<int> neighbours=new();
         internal int owner=-1,lead=-1,sector,assigned;
@@ -195,15 +332,17 @@ namespace ValleyCamcorder {
         Vector3 eastScale,southScale;
         internal float EastExtent=>ellipse?1/eastScale.magnitude:radius;
         internal float SouthExtent=>ellipse?1/southScale.magnitude:radius;
-        internal void Configure(ValleyStrategicLayout.Point marker,Vector3 north,bool supportBays){
+        internal void Configure(ValleyStrategicLayout.Point marker,Vector3 north){
             if(marker==null)return;
             if(marker.radius>0)radius=marker.radius;
             if(marker.height>0)height=marker.height;
             if(marker.value>0)value=marker.value;
-            supply=!marker.noSupply;parking=!marker.noParking;
-            if(parking&&(supportBays||marker.bikeLimit>0||marker.vehicleLimit>0)){
-                bikeLimit=Mathf.Clamp(marker.bikeLimit,1,2);vehicleLimit=Mathf.Clamp(marker.vehicleLimit,1,2);
-            }
+            supply=!marker.noSupply;
+            // No implicit vehicle racks on maps with only infantry markers.
+            // A zero in one column must not grant a slot in the other.
+            bikeLimit=marker.noParking?0:Mathf.Clamp(marker.bikeLimit,0,2);
+            vehicleLimit=marker.noParking?0:Mathf.Clamp(marker.vehicleLimit,0,2);
+            parking=!marker.noParking&&(home||bikeLimit>0||vehicleLimit>0);
             float x=marker.radiusEast>0?marker.radiusEast:radius;
             float z=marker.radiusSouth>0?marker.radiusSouth:radius;
             radius=Mathf.Max(x,z);interiorRadius=Mathf.Min(x,z);
@@ -215,9 +354,13 @@ namespace ValleyCamcorder {
         internal bool Contains(Vector3 p){
             var delta=p-point;
             if(Mathf.Abs(delta.y)>height)return false;
-            if(!ellipse)return delta.x*delta.x+delta.z*delta.z<=radius*radius;
-            float e=Vector3.Dot(delta,eastScale),s=Vector3.Dot(delta,southScale);
-            return e*e+s*s<=1.000001f;
+            if(!ellipse){
+                if(delta.x*delta.x+delta.z*delta.z>radius*radius)return false;
+            }else{
+                float e=Vector3.Dot(delta,eastScale),s=Vector3.Dot(delta,southScale);
+                if(e*e+s*s>1.000001f)return false;
+            }
+            return level==null||level.Accepts(p);
         }
         // Positive progress always belongs to one faction. An ownership
         // change must cross neutral before a different faction can score.

@@ -293,6 +293,32 @@ namespace ValleyCamcorder
             palm=shoulder+aim*(Vector3.ClampMagnitude(local,1)*reach);
             rotation=aim*Quaternion.Euler(Mathf.Lerp(-16,pitch-28*rebound,unsheath),side*Mathf.Lerp(-58,yaw,unsheath),side*(12+12*back-14*lag+6*follow));
         }
+        // Najin left hand, fitted to each supplied handle. Pairs are PIP/DIP
+        // (thumb MCP/IP) in local millimetres about HandleCenter. Socket keeps
+        // the existing five end contacts. No bone is scaled or translated.
+        static readonly Vector3[] cycleClub={
+            new(-14.9367f,-25.4845f,25.9074f),new(6.4571f,-21.2441f,26.7315f),
+            new(-8.3167f,-35.0846f,9.4490f),new(14.1208f,-25.1451f,8.9515f),
+            new(-2.9613f,-35.8919f,-7.5946f),new(15.5567f,-23.3723f,-8.3586f),
+            new(-4.5446f,-27.7463f,-24.6277f),new(9.3915f,-18.3035f,-25.4091f),
+            new(2.1760f,41.1001f,-4.6097f),new(11.0164f,25.0227f,17.7953f)
+        };
+        static readonly Vector3[] cycleYedo={
+            new(-15.2935f,-25.3035f,26.0076f),new(6.1553f,-21.3053f,26.5704f),
+            new(-9.0640f,-34.4960f,9.6458f),new(13.4285f,-24.7154f,8.6908f),
+            new(-4.6594f,-35.6617f,-7.4004f),new(14.3808f,-23.9881f,-8.6013f),
+            new(-7.0453f,-29.1778f,-24.9113f),new(7.0890f,-20.0459f,-25.8195f),
+            new(3.8997f,40.8965f,-4.4856f),new(11.4628f,24.9243f,18.4557f)
+        };
+        float MountedRoll(){
+            // Roll about the handle without changing the direction of the
+            // existing sweep. The forearm leads the return into its rest pose.
+            float cut=Ease(.265f,.57f)*(1-Ease(.735f,1));
+            if(Stab)return 60+94*Ease(0,.27f)*(1-Ease(.69f,1));
+            if(style==0)return 60+52*Load+146*cut;
+            if(style==1)return 60-60*Load+69*cut;
+            return 60-25*Load+115*cut;
+        }
         internal void Hands(ValleyHands.Chain hand,Transform view,float dt,bool bike,float gait){
             float side=bike?-1:1;
             var aim=view.rotation;
@@ -322,19 +348,33 @@ namespace ValleyCamcorder
                 palm=view.TransformPoint(Vector3.Lerp(local,framed,visible));
             }
             owner.Equipment.InspectBlade(view,ref palm,ref turn);
+            bool hilt=bike&&hand.female&&hand.najinArm;
+            var seat=Vector3.right*(side*(id==Yedo?.0141f:.016f));
+            if(hilt){
+                var handle=palm-turn*seat;
+                turn*=Quaternion.AngleAxis(MountedRoll(),Vector3.forward);
+                seat=(id==Yedo?new Vector3(-15.96939f,.65995f,-10.92058f):
+                    new Vector3(-15.87177f,.82983f,-10.93067f))*.001f;
+                palm=handle+turn*seat;
+            }
             var gripRotation=Quaternion.LookRotation(turn*Vector3.down,-side*(turn*Vector3.right));
+            if(hilt)gripRotation*=id==Yedo?Quaternion.Euler(5.55459f,-34.8772f,4.37631f):
+                Quaternion.Euler(4.24729f,-33.19556f,8.46233f);
             var grip=new ValleyHandContact(palm,gripRotation,1,true);
             palm+=hand.GripReachCorrection(view,grip);
             grip=new ValleyHandContact(palm,gripRotation,1,true);
             hand.ShapeGrip(6,false,dt);
-            hand.Drive(view,palm,.96f,1,dt,true,grip);
-            var center=hand.PalmContact-turn*Vector3.right*(side*(id==Yedo?.0141f:.016f));
+            hand.Drive(view,palm,.96f,1,dt,true,grip,fittedHilt:hilt);
+            var center=hand.PalmContact-turn*seat;
             var pivot=center-turn*HandleCenter;
             root.SetPositionAndRotation(pivot,turn);
             for(int i=0;i<5;i++)tips[i]=pivot+turn*Socket(i,side);
-            hand.Contacts(tips,false);
-            hand.SeparatePads();
-            hand.WrapHandle(tips,center,turn*Vector3.forward);
+            if(hilt)hand.SeatHilt(center,turn,id==Yedo?cycleYedo:cycleClub,tips);
+            else{
+                hand.Contacts(tips,false);
+                hand.SeparatePads();
+                hand.WrapHandle(tips,center,turn*Vector3.forward);
+            }
             PadError=0;
             for(int k=0;k<5;k++)PadError=Mathf.Max(PadError,Vector3.Distance(hand.DigitPad(k),tips[k]));
             pendingContact=true;

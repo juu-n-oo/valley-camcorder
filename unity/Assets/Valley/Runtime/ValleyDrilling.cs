@@ -95,8 +95,8 @@ namespace ValleyCamcorder
             var hip=new Vector3(.093f,-.138f+.003f*Mathf.Sin(gait),.21f);
             var p=Vector3.Lerp(hip,new Vector3(0,-.09f,.211f),aim);
             p=Vector3.Lerp(p,new Vector3(.055f,-.128f,.221f),lift);
-            root.localPosition=(p+new Vector3(0,.019f,-.036f)*Kick+Vector3.down*(.29f*(1-draw)))/rigScale;
-            root.localRotation=Quaternion.Euler(-5*(1-aim)-13*Kick-26*lift-22*(1-draw),-5*(1-aim)-29*lift,3*Kick+25*lift);
+            root.localPosition=(p+Vector3.down*(.29f*(1-draw)))/rigScale;
+            root.localRotation=Quaternion.Euler(-5*(1-aim)-26*lift-22*(1-draw),-5*(1-aim)-29*lift,25*lift);
         }
         void DrillMotion(float dt,float t){
             if(npc&&t>0&&(lastPhase==0||t<lastPhase))PlanDrill();

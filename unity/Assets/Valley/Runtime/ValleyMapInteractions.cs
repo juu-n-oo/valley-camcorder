@@ -51,7 +51,13 @@ namespace ValleyCamcorder
             public float[] surface;
         }
         [Serializable] sealed class Wheel {public int id,hub;}
-        [Serializable] sealed class Vehicle {public float[] at,cabin;public float yaw;}
+        [Serializable] sealed class Vehicle {
+            public float[] at,cabin;
+            public float yaw;
+            [NonSerialized] internal bool adjusted;
+            [NonSerialized] internal Vector3 anchor;
+            [NonSerialized] internal Quaternion inverse;
+        }
         [Serializable] sealed class Data
         {
             public Part[] fixtures;
@@ -111,6 +117,7 @@ namespace ValleyCamcorder
             floor=recipe.floor;
             if(!string.IsNullOrEmpty(floor?.values)) footBanks=Convert.FromBase64String(floor.values);
             all=FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include);
+            player.Resupply?.BindStock(all);
             if(!ValleyResupply.BagsEnabled){
                 foreach(var item in all)if(item.kind=="supply")item.gameObject.SetActive(false);
                 all=all.Where(item=>item.kind!="supply").ToArray();
@@ -216,6 +223,7 @@ namespace ValleyCamcorder
                     if(item) item.ConfigureProp(prop.parent>=0 ? indexed[prop.parent] : null,
                         prop.mounted,prop.surface,prop.fragile,prop.health,prop.air);
                 }
+            SettleCivilianFleet(manifest,recipe.wheels);
             if(recipe.wheels!=null)
                 foreach(var wheel in recipe.wheels)
                     if(indexed[wheel.id]) indexed[wheel.id].SetWheelHub(indexed[wheel.hub]);
@@ -256,11 +264,12 @@ namespace ValleyCamcorder
         {
             foreach(var car in vehicles)
             {
-                var offset=at-ValleyManifest.Point(car.at);
+                var offset=at-(car.adjusted?car.anchor:ValleyManifest.Point(car.at));
                 var dimensions=car.cabin;var van=dimensions?.Length==5;
                 var floor=van ? dimensions[3] : .13f;var ceiling=van ? dimensions[4] : .62f;
-                if(Mathf.Abs(offset.x)>3 || Mathf.Abs(offset.z)>3 || offset.y<=floor || offset.y>=ceiling) continue;
-                var local=Quaternion.Inverse(ValleyManifest.Turn(car.yaw))*offset;
+                if(Mathf.Abs(offset.x)>3||Mathf.Abs(offset.z)>3)continue;
+                var local=(car.adjusted?car.inverse:Quaternion.Inverse(ValleyManifest.Turn(car.yaw)))*offset;
+                if(local.y<=floor||local.y>=ceiling)continue;
                 if(Mathf.Abs(local.x)<(van ? dimensions[0] : .67f) && local.z>-(van ? dimensions[2] : .58f) &&
                     local.z<-(van ? dimensions[1] : -.75f)) return true;
             }
@@ -814,7 +823,7 @@ namespace ValleyCamcorder
 
         static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
         internal static bool Breachable(Collider c,ValleyWorld world)=>
-            ValleyQuarter.Live&&c is BoxCollider&&c.TryGetComponent<ValleyLotPiece>(out _)||
+            ValleyQuarter.Live&&c is BoxCollider&&(c.TryGetComponent<ValleyLotPiece>(out _)||c.TryGetComponent<ValleyYardContact>(out _))||
             c.TryGetComponent<ValleyRoadPole>(out var pole)&&!pole.Down||world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
 
         internal void BreachImpact(Collider c,Vector3 at,Vector3 dir,float energy,float splash=0,bool ram=false)
@@ -822,6 +831,10 @@ namespace ValleyCamcorder
             if(!c||!c.enabled||!c.gameObject.activeInHierarchy||energy<=0)return;
             if(ValleyQuarter.Live&&c is BoxCollider&&c.TryGetComponent<ValleyLotPiece>(out var carPart)){
                 carPart.parent.Crumple(this,carPart.slot,energy,at,dir,splash>.01f&&!ram,ram);
+                return;
+            }
+            if(ValleyQuarter.Live&&c is BoxCollider&&c.TryGetComponent<ValleyYardContact>(out var yard)){
+                yard.item.Strike(this,at,dir,energy,splash>.01f&&!ram,ram);
                 return;
             }
             if(c is MeshCollider&&StrikeGiwa(c,at,dir,energy,ram))return;
@@ -1003,6 +1016,10 @@ namespace ValleyCamcorder
                 var direction=(point-at+Vector3.up*.30f).normalized;
                 var fixture=contact.GetComponentInParent<ValleyFixture>();
                 if(!contact.attachedRigidbody&&falloff>0){
+                    if(ValleyQuarter.Live&&contact is BoxCollider&&contact.TryGetComponent<ValleyYardContact>(out var yard)){
+                        yard.item.Strike(this,point,direction,damage*falloff/17f,true);
+                        continue;
+                    }
                     if(ValleyQuarter.Live&&contact is BoxCollider&&contact.TryGetComponent<ValleyLotPiece>(out var item)){
                         item.parent.Crumple(this,item.slot,damage*falloff/17f,point,direction,true);
                         continue;
@@ -1319,7 +1336,7 @@ namespace ValleyCamcorder
             shape.radius=loop ? .025f : .11f;
             shape.angle=loop ? 14 : 32;
             var emission=ps.emission;
-            emission.rateOverTime=rate;
+            emission.rateOverTime=rate*FieldDisplay.Emission;
             var renderer=node.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial=material;
             renderer.shadowCastingMode=ShadowCastingMode.Off;
@@ -1355,6 +1372,10 @@ namespace ValleyCamcorder
         internal bool ChipFitting(RaycastHit hit,Vector3 direction,float load)
         {
             if(load<=0||!hit.collider)return false;
+            if(ValleyQuarter.Live&&hit.collider is BoxCollider&&hit.collider.TryGetComponent<ValleyYardContact>(out var yard)){
+                yard.item.Strike(this,hit.point,direction,load);
+                return true;
+            }
             if(ValleyQuarter.Live&&hit.collider is BoxCollider&&hit.collider.TryGetComponent<ValleyLotPiece>(out var part)){
                 part.parent.Crumple(this,part.slot,load,hit.point,direction);
                 return true;
@@ -1372,6 +1393,8 @@ namespace ValleyCamcorder
 
         internal string ShotSurface(RaycastHit hit,ValleyFixture fixture){
             if(fixture)return fixture.ImpactMaterial;
+            if(ValleyQuarter.Live&&hit.collider is BoxCollider&&hit.collider.TryGetComponent<ValleyYardContact>(out var yard))
+                return yard.item.bank;
             if(ValleyQuarter.Live&&hit.collider is BoxCollider&&hit.collider.TryGetComponent<ValleyLotPiece>(out var panel))
                 return panel.Face;
             if(hit.collider.GetComponentInParent<ValleyVehicleDamage>())return "metal";
@@ -1418,7 +1441,7 @@ namespace ValleyCamcorder
                 var damage=fixture.GetComponent<ValleyVehicleDamage>()??fixture.gameObject.AddComponent<ValleyVehicleDamage>();
                 damage.Apply(at,-normal,surface=="plastic"?1.65f:.36f);
             }
-            if(!fixture&&ChipFitting(hit,direction,blade?.27f:.34f)&&!hit.collider.gameObject.activeInHierarchy)return;
+            if(!fixture&&ChipFitting(hit,direction,blade?.27f:.34f)&&(!hit.collider.enabled||!hit.collider.gameObject.activeInHierarchy))return;
             if(!blade||surface is not ("wood" or "plastic"))return;
             // Retain a bounded number of tapered grooves in the struck object's frame.
             while(cuts.Count>=80)Destroy(cuts.Dequeue());

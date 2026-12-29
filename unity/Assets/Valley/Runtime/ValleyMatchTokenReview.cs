@@ -25,6 +25,66 @@ namespace ValleyCamcorder {
                 strategic.transform.SetPositionAndRotation(from,ray);return;
             }
         }
+        bool CheckConvoyOrders(Vector3 cart){
+            bool ok=!EscortReach(cart,cart+Vector3.up*2.2f)&&!EscortReach(cart,cart+layout.North*9);
+            for(int side=0;side<2;side++){
+                int count=0,close=0,wing=0;
+                for(int i=1;i<=Rules.Players;i++){
+                    var m=members[i];
+                    if(!Alive(i)||m.team!=side)continue;
+                    var a=Actor(i);
+                    if(a.armor&&!a.armor.DrivesMatchVehicle(a))continue;
+                    var duty=m.duty;var watch=a.watchArea;int task=m.task;
+                    var goal=ConvoyOrder(m,a,task,out var range);
+                    if(m.task==0)close++;
+                    else if(m.task==1)wing++;
+                    ok&=range>0&&layout.Contains(goal)&&float.IsFinite(goal.y);
+                    m.task=task;m.duty=duty;a.watchArea=watch;
+                    count++;
+                }
+                int expected=count==0?0:CloseEscortCount(count);
+                ok&=count>0&&close==expected&&wing==count-expected;
+                Debug.Log($"MATCH CART PLAN side={side} active={count} close={close}/{expected} wing={wing} pass={ok}");
+            }
+            return ok;
+        }
+        bool CheckCargoOrders(int slot,bool flags){
+            int side=members[slot].team,token=members[slot].item;
+            var tasks=new (int task,BattleDuty duty)[members.Length];
+            for(int i=1;i<=Rules.Players;i++){
+                var m=members[i];
+                tasks[i]=(m.task,m.duty);
+                m.task=-1;
+            }
+            bool ok=true;
+            int eligible=0,escorts=0,guard=0,claims=0;
+            try{
+                for(int i=1;i<=Rules.Players;i++){
+                    var m=members[i];
+                    if(!Alive(i)||m.team!=side||m.item>=0)continue;
+                    var a=Actor(i);
+                    if(a.armor&&!a.armor.DrivesMatchVehicle(a))continue;
+                    eligible++;
+                    var watch=a.watchArea;
+                    bool assigned=CargoOrder(m,a,-1,out var goal,out var range);
+                    a.watchArea=watch;
+                    if(!assigned)continue;
+                    ok&=range>0&&layout.Contains(goal)&&float.IsFinite(goal.y);
+                    if(m.duty==BattleDuty.Defend)guard++;
+                    if(m.duty==BattleDuty.Escort&&m.task==token)escorts++;
+                    if(m.duty==BattleDuty.Capture)claims++;
+                }
+            }finally{
+                for(int i=1;i<=Rules.Players;i++){
+                    members[i].task=tasks[i].task;members[i].duty=tasks[i].duty;
+                }
+            }
+            int cap=EscortLimit(flags,sides[side].alive,cargo[token].value);
+            ok&=escorts<=cap;
+            if(flags&&!FlagAway(side))ok&=escorts==Mathf.Min(eligible-guard,cap);
+            Debug.Log($"MATCH CARGO PLAN side={side} eligible={eligible} escorts={escorts}/{cap} guards={guard} claims={claims} pass={ok}");
+            return ok;
+        }
         internal IEnumerator ReviewToken(System.Action<string> save){
             TokenPass=false;
             bool flag=Rules.mode==BattleKind.CaptureTheFlag,cart=Rules.mode==BattleKind.Escort;
@@ -74,18 +134,40 @@ namespace ValleyCamcorder {
                 LookAtObjective(bounds.center,flag?2.7f:cart?2.36f:1.06f);
                 yield return null;yield return new WaitForEndOfFrame();save("03-Objective");
                 if(cart){
-                    yield return CheckConvoy(token,slot,dimension&&gap>1.6f,save);
+                    bool roles=CheckConvoyOrders(token.position);
+                    yield return CheckConvoy(token,slot,dimension&&gap>1.6f&&roles,save);
                     yield break;
                 }
                 var m=members[slot];
-                int points=sides[0].points,goal=m.goals,carries=m.carries;
+                int points=sides[0].points,goal=m.goals,carries=m.carries,reclaimed=m.reclaimed;
                 Vector3 stand=token.home-token.heading*Vector3.forward*.72f;
                 unit.SetPositionAndRotation(stand,token.heading);
                 Physics.SyncTransforms();
                 yield return new WaitForSeconds(.21f);
-                bool carried=token.carrier==slot&&m.carries==carries+1&&m.item>=0&&
+                bool carried=token.carrier==slot&&m.carries==carries+1&&m.item>=0&&!token.fromDrop&&m.reclaimed==reclaimed&&
                     (!flag||!token.socket.gameObject.activeSelf);
                 if(!carried){Debug.LogError("MATCH TOKEN pickup failed");yield break;}
+                bool tracking=CheckCargoOrders(slot,flag)&&MapUnit(actor)==token.visible&&
+                    token.visible==CarrierReport(m.team,PlayerTeam,Rules.carrierPing,elapsedTicks);
+                int pings=0;
+                for(int tick=0;tick<120;tick++){
+                    tracking&=CarrierReport(m.team,m.team,false,tick)&&!CarrierReport(m.team,m.team^1,false,tick);
+                    if(CarrierReport(m.team,m.team^1,true,tick))pings++;
+                }
+                tracking&=pings==26&&(!flag||FlagAway(token.team));
+                var sample=new BattleObject{position=stand,carrier=slot};
+                RecordSignal(sample,true,12);
+                sample.position=stand+Vector3.right*17;
+                RecordSignal(sample,true,31);
+                bool memory=LastSignal(sample,true,31,out var mark)&&mark==stand&&
+                    !LastSignal(sample,false,31,out _)&&!LastSignal(sample,true,72,out _);
+                RecordSignal(sample,true,60);
+                memory&=LastSignal(sample,true,60,out mark)&&mark==sample.position;
+                sample.carrier=-1;RecordSignal(sample,true,61);
+                memory&=!LastSignal(sample,true,61,out _);
+                tracking&=memory;
+                Debug.Log($"MATCH SIGNAL oldPoint={stand} lastPoint={mark} memory={memory}");
+                Debug.Log($"MATCH TRACK side={m.team} observer={PlayerTeam} carrier={slot} shown={token.visible} pingTicks={pings}/120 pass={tracking}");
                 LookAtObjective(stand+Vector3.up*.81f,2.48f);
                 yield return null;yield return new WaitForEndOfFrame();save("03-Carrier");
                 var mount=token.mount;
@@ -102,14 +184,15 @@ namespace ValleyCamcorder {
                 unit.position=token.position+Vector3.up*.03f;
                 Physics.SyncTransforms();
                 yield return new WaitForSeconds(.21f);
-                bool recovered=m.carries==carries+2&&token.carrier==slot&&mount&&mount.Attached;
+                bool recovered=m.carries==carries+2&&token.carrier==slot&&mount&&mount.Attached&&token.fromDrop&&m.reclaimed==reclaimed;
                 unit.position=home+layout.North*1.1f;
                 Physics.SyncTransforms();
                 yield return new WaitForSeconds(.4f);
                 bool deposited=m.item<0&&token.carrier<0&&m.goals==goal+1&&sides[0].points==points+token.value&&
+                    !token.fromDrop&&m.reclaimed==reclaimed+1&&
                     (flag?token.position==token.home&&token.socket.gameObject.activeSelf:!token.visible);
-                TokenPass=dimension&&coupled&&mount&&!mount.Attached&&(!flag||gap>1.6f)&&dropped&&recovered&&deposited;
-                Debug.Log($"MATCH TOKEN pass={TokenPass} picked={carried} dropped={dropped} retaken={recovered} deposited={deposited} delta={sides[0].points-points}");
+                TokenPass=tracking&&dimension&&coupled&&mount&&!mount.Attached&&(!flag||gap>1.6f&&!FlagAway(token.team))&&dropped&&recovered&&deposited;
+                Debug.Log($"MATCH TOKEN pass={TokenPass} picked={carried} dropped={dropped} retaken={recovered} deposited={deposited} returned={m.reclaimed-reclaimed} delta={sides[0].points-points}");
             }finally{
                 unit.SetPositionAndRotation(before,turn);
                 Physics.SyncTransforms();

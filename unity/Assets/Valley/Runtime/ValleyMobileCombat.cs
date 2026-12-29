@@ -168,7 +168,9 @@ namespace ValleyCamcorder
             var up=body.up;
             var forward=Vector3.Slerp(body.forward,ray,service?.22f:drawRide);
             var turn=Quaternion.LookRotation(forward,up);
-            var wrist=joints[6].position+forward*(service?.31f:.52f)-up*(service?.26f:.075f);
+            var absorb=CarryToy(dt,service?0:drawRide,out var toyTravel);
+            var wrist=joints[6].position+turn*toyTravel+forward*(service?.31f:.52f)-up*(service?.26f:.075f);
+            turn*=absorb;
             if(service)wrist+=body.right*.16f;
             ReachMatch(6,Vector3.Lerp(joints[8].position,wrist,drawRide),-up-body.right);
             joints[8].rotation=Quaternion.Slerp(joints[8].rotation,turn*Quaternion.Euler(-72,0,0),drawRide);
@@ -182,13 +184,13 @@ namespace ValleyCamcorder
             if(service){
                 float t=refillPhase;
                 float contact=Mathf.SmoothStep(0,1,Mathf.Min(t,1-t)*5);
-                var pull=-matchProp.up*(.13f*Mathf.Sin(Mathf.PI*t)*contact);
-                var hand=mag.TransformPoint(holds[item])+pull;
+                var pull=PackTravel(item)*(Mathf.Sin(Mathf.PI*t)*contact);
+                var hand=mag.TransformPoint(holds[item])+matchProp.TransformVector(pull);
                 var orientation=turn*Quaternion.Euler(-64,-15,0);
                 ReachMatch(12,Vector3.Lerp(joints[14].position,hand-orientation*palmOffset,contact),body.right-up);
                 joints[14].rotation=Quaternion.Slerp(joints[14].rotation,orientation,contact);
                 matchProp.rotation=turn*Quaternion.Euler(24,0,18);Grip();
-                mag.position+=pull;
+                mag.localPosition=sockets[item]+pull;
                 return;
             }
             if(mountedAim&&drawRide>=.99f&&cooldown<=0&&remaining>0&&flinch<.55f&&dt>0){

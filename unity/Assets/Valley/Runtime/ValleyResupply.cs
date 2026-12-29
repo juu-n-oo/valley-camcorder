@@ -12,6 +12,13 @@ namespace ValleyCamcorder
         readonly ValleyPlayer player;
         readonly Transform root;
         ValleyFixture template;
+        bool stockBound;
+        // Capture the dormant supply model before the map hides authored
+        // caches. Never scan the scene when a player or soldier drops a bag.
+        internal void BindStock(ValleyFixture[] fixtures){
+            template=System.Array.Find(fixtures,f=>f&&f.kind=="supply");
+            stockBound=true;
+        }
         internal sealed class Drop {
             internal GameObject model;
             internal ValleyPlayer.Wallet account;
@@ -57,7 +64,6 @@ namespace ValleyCamcorder
             if(vehicle){if(!vehicle.support||!vehicle.CargoReady(aid))return false;}
             else if(CooldownSeconds(account,aid)>0)return false;
             if(!vehicle&&(npc?!(aid?npc.carriesAid:npc.carriesBag):System.Array.IndexOf(player.gadgets,aid?AidSlot:Slot)<0))return false;
-            if(!aid&&!template)template=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
             if(!aid&&!template)return false;
             var p=npc?npc.Position:player.transform.position;
             if(field.SupplyCut(p))return false;
@@ -77,6 +83,7 @@ namespace ValleyCamcorder
                    Physics.Linecast(p+Vector3.up*.62f,at+Vector3.up*.33f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
                    Physics.CheckBox(at+Vector3.up*.33f,new Vector3(.51f,.22f,.29f),facing,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
                 if(deployed.Exists(x=>(x.point-at).sqrMagnitude<1.4f))continue;
+                npc?.MoveStage(aid?"medical":"duffel");
                 GameObject model;
                 if(aid)model=AidModel(at,facing);
                 else{
@@ -99,7 +106,11 @@ namespace ValleyCamcorder
                 else if(aid)account.nextAid=Time.time+Cooldown;
                 else{account.drops++;account.nextDuffel=Time.time+Cooldown;}
                 Object.Destroy(model,vehicle?180:Lifetime);
-                if(!vehicle)sound.DuffelDrop(at);
+                if(!vehicle){
+                    npc?.MoveStage("dropAudio");
+                    sound.DuffelDrop(at);
+                }
+                npc?.MoveStage("stock");
                 return true;
             }
             return false;
@@ -161,41 +172,24 @@ namespace ValleyCamcorder
             return amount;
         }
 
+        // Load one fully authored case when entering the field. There are
+        // no runtime primitive colliders or delayed mesh imports on contact.
         static Material aidPaint;
+        static Mesh aidBody;
+        static void PrepareCase(){
+            if(aidBody&&aidPaint)return;
+            var body=Resources.LoadAll<Mesh>("FieldMedic");
+            var shader=Resources.Load<Shader>("Block/Veranda");
+            if(body.Length!=1||!shader)throw new System.InvalidOperationException("Missing FieldMedic or case material");
+            aidBody=body[0];
+            if(!aidPaint)aidPaint=new Material(shader){name="Moulded field case",enableInstancing=true};
+        }
         GameObject AidModel(Vector3 at,Quaternion facing){
-            var box=new GameObject("Field first aid kit");
+            var box=new GameObject("Field first aid kit",typeof(MeshFilter),typeof(MeshRenderer));
             box.transform.SetParent(root,false);
             box.transform.SetPositionAndRotation(at,facing);
-            if(!aidPaint)aidPaint=new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            var tint=new MaterialPropertyBlock();
-            Color green=new Color32(18,134,95,255),white=new Color32(248,246,224,255),black=new Color32(28,46,50,255);
-            void Part(string name,Color color,float x,float y,float z,float w,float h,float depth){
-                var part=GameObject.CreatePrimitive(PrimitiveType.Cube);
-                part.name=name;
-                part.GetComponent<Collider>().enabled=false;
-                part.transform.SetParent(box.transform,false);
-                part.transform.localPosition=new Vector3(x,y,z);
-                part.transform.localScale=new Vector3(w,h,depth);
-                var r=part.GetComponent<Renderer>();
-                r.sharedMaterial=aidPaint;
-                tint.SetColor("_BaseColor",color);
-                r.SetPropertyBlock(tint);
-            }
-            Part("Shell",green,0,.155f,0,.58f,.29f,.34f);
-            Part("Seal",black,0,.304f,0,.59f,.018f,.35f);
-            Part("Lid",green,0,.35f,0,.60f,.075f,.36f);
-            Part("Grip",black,0,.46f,.12f,.24f,.034f,.04f);
-            Part("Top mark",white,0,.39f,-.035f,.19f,.008f,.06f);
-            Part("Top mark",white,0,.39f,-.035f,.06f,.007f,.19f);
-            foreach(int sign in new[]{-1,1}){
-                Part("Bracket",black,sign*.105f,.42f,.12f,.03f,.075f,.04f);
-                Part("Cross",white,0,.164f,sign*.172f,.19f,.06f,.01f);
-                Part("Cross",white,0,.164f,sign*.172f,.06f,.19f,.009f);
-                Part("Clasp",white,sign*.2f,.30f,-.186f,.065f,.10f,.021f);
-                Part("Latch",black,sign*.2f,.285f,-.2f,.045f,.038f,.01f);
-                Part("Side mark",white,sign*.292f,.164f,0,.01f,.05f,.16f);
-                Part("Side mark",white,sign*.292f,.164f,0,.009f,.16f,.05f);
-            }
+            box.GetComponent<MeshFilter>().sharedMesh=aidBody;
+            box.GetComponent<MeshRenderer>().sharedMaterial=aidPaint;
             return box;
         }
 
@@ -223,6 +217,7 @@ namespace ValleyCamcorder
             this.player=player;root=world;
             this.sound=sound;
             this.gear=gear;
+            PrepareCase();
             if(!BagsEnabled)return;
             var supply=System.Array.Find(map.objects,item=>item.kind=="supply");
             bag=new Vector3(supply.matrix[12],supply.matrix[13],-supply.matrix[14]);
@@ -230,11 +225,11 @@ namespace ValleyCamcorder
 
         internal readonly System.Collections.Generic.List<Vector3> caches=new();
         internal void Distribute(ValleyPlayer.FieldRoute layout,Transform world){
+            // Custom scenes can omit the fixture manifest and its binding step.
+            if(!stockBound)BindStock(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include));
             if(!BagsEnabled)return;
-            var source=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
+            var source=template;
             if(!source){Debug.LogError("FIELD missing bag");return;}
-            // Reuse the layout lookup for the first NPC deployment.
-            template=source;
             int grounded=0;
             var anchors=new System.Collections.Generic.List<Vector3>();
             for(int i=0;i<layout.bags.Length;i+=3){
@@ -288,7 +283,9 @@ namespace ValleyCamcorder
         public bool Near(Vector3 at,bool inRange)
         {
             nearby=null;
-            if(player.StrategicView.SupplyCut(at))return false;
+            // Before deployment (showroom, direct scene play, loading) there
+            // is no service zone, supply chain or field team yet.
+            if(!player.StrategicView||player.StrategicView.SupplyCut(at))return false;
             nearby=Find(at);
             if(nearby!=null)return true;
             if(!BagsEnabled)return false;

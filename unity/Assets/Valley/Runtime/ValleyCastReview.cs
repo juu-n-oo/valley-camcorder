@@ -6,8 +6,11 @@ namespace ValleyCamcorder
         internal System.Collections.IEnumerator StressRun(ValleyPlayer p,ValleyMixTap tap,string path){
             // Live, through MapInteractions and the normal player Alert tick.
             p.rideTest=true;
-            var previous=FieldUniform.Role;
-            FieldUniform.Wear(FieldRole.Najin,p);
+            var stage=p.StrategicView;
+            bool legal=stage&&stage.Solo&&p.world.Map.Walkable(p.transform.position)&&
+                !stage.Restricted(p.transform.position,true)&&!stage.Restricted(p.transform.position,false);
+            Debug.Log($"STRESS start={p.transform.position} permitted={legal}");
+            if(!legal){Debug.LogError("STRESS neutral drop in protected area");Application.Quit(1);yield break;}
             var rig=p.GetComponent<ValleyNajin>();
             for(int i=0;i<180&&!ReadyForVoice(p);i++)yield return null;
             yield return new WaitForSecondsRealtime(.47f);
@@ -48,10 +51,10 @@ namespace ValleyCamcorder
                 yield return new WaitForSecondsRealtime(.77f);
             }
             yield return new WaitForSecondsRealtime(1.43f);
-            live&=playedGesture-count==4&&tap.HasSignal();
+            live&=playedGesture-count==4&&tap.HasSignal()&&p.Health>0&&!p.CombatBoundary.Active;
             tap.Flush(System.IO.Path.Combine(path,"NajinEscape.wav"));
             Debug.Log($"STRESS played={playedGesture-count} alive={p.Health} pass={live}");
-            FieldUniform.Wear(previous,p);
+            Debug.Log($"STRESS end={p.transform.position} boundary={p.CombatBoundary.Elapsed}");
             Destroy(tap);Application.Quit(live?0:1);
         }
         internal System.Collections.IEnumerator ListenRoles(ValleyMixTap probe,string path){

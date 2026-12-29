@@ -10,7 +10,8 @@ namespace ValleyCamcorder
     {
         // Diagnostic only. Sample the rendered locks after all three
         // additive shapes, not just the lookup point used by the solver.
-        internal bool InspectWindLocks(Mesh sample,int tick,out float drift){
+        internal ValleyBoardingProbe.LockProbe InspectShoulders()=>new(parts);
+        internal bool InspectWindLocks(Mesh sample,int tick,ValleyBoardingProbe.LockProbe probe,out float drift){
             drift=0;
             if(!sideHair||!sideHair.enabled||!sideHair.gameObject.activeInHierarchy)return false;
             var src=sideHair.sharedMesh;
@@ -21,7 +22,33 @@ namespace ValleyCamcorder
             var posed=sample.vertices;
             if(posed.Length!=rest.Length||colors.Length!=rest.Length)return false;
             drift=sideHair.GetBlendShapeWeight(1);
-            bool ok=true;
+            // Measure baked strand edges as well as the mean sample point.
+            // Duplicated edges count once per incident triangle here.
+            int edges=0,stretched=0,crushed=0;
+            float peak=0,low=float.PositiveInfinity;
+            int first=-1,last=-1;
+            bool Moving(int i){
+                var p=rest[i];
+                return colors[i].g>colors[i].r&&p.y<1.4f&&Mathf.Abs(p.x)>.070f&&p.z>.015f;
+            }
+            void Edge(int a,int b){
+                if(!Moving(a)&&!Moving(b))return;
+                float span=(rest[a]-rest[b]).sqrMagnitude;
+                if(span<=.00012f*.00012f)return;
+                float ratio=Mathf.Sqrt((posed[a]-posed[b]).sqrMagnitude/span);
+                if(ratio>peak){peak=ratio;first=a;last=b;}
+                low=Mathf.Min(low,ratio);
+                if(ratio>=3)stretched++;
+                if(ratio<.33f)crushed++;
+                edges++;
+            }
+            var index=src.triangles;
+            for(int t=0;t<index.Length;t+=3){
+                Edge(index[t],index[t+1]);Edge(index[t+1],index[t+2]);Edge(index[t+2],index[t]);
+            }
+            Debug.Log($"HUMAN HAIR-EDGE tick={tick} edges={edges} peak={peak:F4} shortest={low:F4} from={first} to={last} stretch3={stretched} crush33={crushed}");
+            bool ok=edges>0&&float.IsFinite(peak+low);
+            if(probe!=null)ok&=probe.Read(tick,bones[2],sideHair.transform,rest,colors,index,posed);
             for(int side=-1;side<=1;side+=2){
                 int n=0;
                 var centre=Vector3.zero;
@@ -188,16 +215,20 @@ namespace ValleyCamcorder
         }
         sealed class Outsole
         {
-            internal Transform ankle;
-            internal readonly Vector3[] markers=new Vector3[12];
-            internal readonly Vector3[] points=new Vector3[12],floor=new Vector3[12];
-            internal readonly bool[] sampled=new bool[12];
-            internal int count,hits;
-            internal float gap;
+            // Retain the original 3 by 4 grid as a separate measurement.
+            // A rolled sole can rest on a raised toe that never wins a cell.
+            static readonly float[] pitchDegrees={-18,-11,-6,-3,-1,-.75f,.75f,1,4,8,12,14,16,18,22,27,31,35,42,54,68};
+            const int gridSize=12;
+            internal Transform ankle,source;
+            internal readonly Vector3[] markers=new Vector3[gridSize+pitchDegrees.Length];
+            internal readonly Vector3[] points=new Vector3[gridSize+pitchDegrees.Length],floor=new Vector3[gridSize+pitchDegrees.Length];
+            internal readonly bool[] sampled=new bool[gridSize+pitchDegrees.Length];
+            internal int count,grid,hits,rollHits;
+            internal float gap,rolling;
             internal void Capture(Transform joint,Transform shoe)
             {
-                ankle=joint;
-                count=0;
+                ankle=joint;source=shoe;
+                count=grid=0;
                 if(!joint||!shoe)return;
                 var vertices=new List<Vector3>();
                 var scratch=new List<Vector3>();
@@ -227,8 +258,24 @@ namespace ValleyCamcorder
                     int ix=3*z+x;
                     if(v.y<markers[ix].y)markers[ix]=v;
                 }
-                for(int i=0;i<markers.Length;i++)
+                for(int i=0;i<gridSize;i++)
                     if(!float.IsInfinity(markers[i].y))markers[count++]=markers[i];
+                grid=count;
+                foreach(float pitch in pitchDegrees){
+                    // Choose actual vertices of the displayed shoe, independently
+                    // of the compact sole approximation used by the animation.
+                    float angle=pitch*Mathf.Deg2Rad;
+                    float c=Mathf.Cos(angle),s=Mathf.Sin(angle);
+                    float low=float.PositiveInfinity;
+                    Vector3 point=default;
+                    foreach(var v in vertices){
+                        float y=c*v.y-s*v.z;
+                        if(y<low){low=y;point=v;}
+                    }
+                    int j=0;
+                    while(j<count&&markers[j]!=point)j++;
+                    if(j==count)markers[count++]=point;
+                }
             }
         }
         readonly Outsole[] shoes={new(),new()};
@@ -239,16 +286,14 @@ namespace ValleyCamcorder
             for(int side=0;side<2;side++){
                 var probe=shoes[side];
                 var ankle=bones[Actor?11+side*6:19+side];
-                if(probe.ankle!=ankle){
-                    var shoe=ankle;
-                    if(!Actor){
-                        rig.ShoeRoots(out var l,out var r);
-                        if(FieldUniform.Role==FieldRole.Najin)shoe=side==0?l:r;
-                    }
-                    probe.Capture(ankle,shoe);
+                var shoe=ankle;
+                if(!Actor&&FieldUniform.Role==FieldRole.Najin){
+                    rig.ShoeRoots(out var l,out var r);
+                    shoe=side==0?l:r;
                 }
-                probe.hits=0;
-                probe.gap=float.PositiveInfinity;
+                if(probe.ankle!=ankle||probe.source!=shoe)probe.Capture(ankle,shoe);
+                probe.hits=probe.rollHits=0;
+                probe.gap=probe.rolling=float.PositiveInfinity;
                 for(int i=0;i<probe.count;i++){
                     var p=ankle.TransformPoint(probe.markers[i]);
                     probe.points[i]=p;
@@ -264,8 +309,12 @@ namespace ValleyCamcorder
                     }
                     probe.sampled[i]=!float.IsInfinity(below);
                     if(!probe.sampled[i])continue;
-                    probe.hits++;
-                    probe.gap=Mathf.Min(probe.gap,p.y-below);
+                    if(i<probe.grid){
+                        probe.hits++;
+                        probe.gap=Mathf.Min(probe.gap,p.y-below);
+                    }
+                    probe.rollHits++;
+                    probe.rolling=Mathf.Min(probe.rolling,p.y-below);
                 }
             }
         }
@@ -279,6 +328,8 @@ namespace ValleyCamcorder
                 Link(p,floor,color,1.5f);
             }
         }
+        internal Vector2 RollingSoles=>new(shoes[0].rolling,shoes[1].rolling);
+        internal int RollingSamples=>shoes[0].rollHits+shoes[1].rollHits;
         internal void ReadSoles(out Vector2 gaps,out int hitCount,out int support){
             ProbeSoles();
             hitCount=shoes[0].hits+shoes[1].hits;
@@ -291,6 +342,85 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyTape
     {
+        // Inspect one stationary face across gaze and blink states. This reads
+        // the renderer's parameters; the saved frames check the resulting ink.
+        IEnumerator ReviewFixation(string folder,ValleyHumanLab lab,System.Action<int,bool> finish)
+        {
+            var hero=player.GetComponent<ValleyNajin>();
+            var face=hero?hero.Face:null;
+            var target=face?face.GetComponent<Renderer>():null;
+            if(!target||face.CurrentExpression!="neutral"){
+                Debug.LogError("HUMAN EYE missing neutral face");finish(0,false);yield break;
+            }
+            var before=new MaterialPropertyBlock();
+            var sample=new MaterialPropertyBlock();
+            target.GetPropertyBlock(before,0);
+            bool blinking=face.IsBlinking;
+            bool held=hero.FaceReviewOverride;
+            var previous=before.GetVector("_Gaze");
+            var response=before.GetVector("_FaceResponse");
+            var wait=new WaitForEndOfFrame();
+            int count=0;
+            bool pass=true;
+            try{
+                hero.FaceReviewOverride=true;
+                var states=new (string id,Vector2 gaze,float lid,float yaw)[]{
+                    ("centre",Vector2.zero,0,0),
+                    ("left",Vector2.left,0,0),("right",Vector2.right,0,0),
+                    ("up",Vector2.up,0,0),("down",Vector2.down,0,0),
+                    ("closing",Vector2.zero,.5f,0),("closed",Vector2.zero,1,0),
+                    ("reopen",Vector2.zero,0,0),("profile",Vector2.zero,0,86)
+                };
+                foreach(var state in states){
+                    lab.Turn(state.yaw);lab.Focus(1);
+                    bool closed=state.lid>.84f;
+                    bool applied=face.SetBlink(closed);
+                    var value=response;value.x=state.lid;
+                    face.SetGaze(state.gaze,value);
+                    yield return null;yield return wait;
+                    target.GetPropertyBlock(sample,0);
+                    var sent=sample.GetVector("_Gaze");
+                    var expected=new Vector4(state.gaze.x,state.gaze.y,closed?0:1,1);
+                    applied&=target.gameObject.activeInHierarchy&&target.enabled&&face.IsBlinking==closed&&
+                        (sent-expected).sqrMagnitude<1e-6f&&(sample.GetVector("_FaceResponse")-value).sqrMagnitude<1e-6f;
+                    pass&=applied;
+                    Debug.Log($"HUMAN EYE {state.id} gaze={sent:F3} lid={value.x:F3} pass={applied}");
+                    SaveIndexFrame(folder,"Eye-"+state.id,null);count++;
+                }
+            }finally{
+                face.SetBlink(blinking);
+                face.SetGaze(new Vector2(previous.x,previous.y),response);
+                target.SetPropertyBlock(before,0);
+                hero.FaceReviewOverride=held;
+                lab.Turn(95);
+            }
+            finish(count,pass);
+        }
+
+        struct RollingSoleReview
+        {
+            float gap,depth,delta;
+            int loaded,liftTick,lowTick;
+            bool invalid;
+            internal void Read(Vector2 coarse,Vector2 rolled,int mask,int tick)
+            {
+                for(int i=0;i<2;i++){
+                    invalid|=!float.IsFinite(rolled[i])||rolled[i]>coarse[i]+.00001f;
+                    if(-rolled[i]>depth){depth=-rolled[i];lowTick=tick;}
+                    if((mask&(1<<i))==0)continue;
+                    loaded++;
+                    if(rolled[i]>gap){gap=rolled[i];liftTick=tick;}
+                    delta=Mathf.Max(delta,coarse[i]-rolled[i]);
+                }
+            }
+            internal bool Report(string tag)
+            {
+                bool ok=loaded>0&&!invalid&&gap<.015f&&depth<.012f;
+                Debug.Log($"{tag} support={loaded} liftMm={gap*1000:F3} liftTick={liftTick} depthMm={depth*1000:F3} depthTick={lowTick} extraReachMm={delta*1000:F3} pass={ok}");
+                return ok;
+            }
+        }
+
         // --human-lab --human-smoke --human-fidelity. Include the frame of
         // the peak so a numerical outlier can be matched to a specific pose.
         // Training-room inspection only. Measure the live skinned cloth, with
@@ -304,17 +434,76 @@ namespace ValleyCamcorder
             readonly int[] triangles;
             float peak;
             int valid,worst=-1,longEdges,collapsed;
-            public InnerSeam(SkinnedMeshRenderer surface){
+            readonly bool compare;
+            readonly List<Vector3> control;
+            readonly StringBuilder samples;
+            readonly Transform[] rig;
+            readonly Matrix4x4[] inverseBind;
+            readonly int trail=-1,lateral=-1;
+            readonly int left=-1,right=-1;
+            int paired,worked,rawCrush,rawLong,saved,added,at=-1,edgeA,edgeB;
+            float rawPeak,low=float.MaxValue,rawLow=float.MaxValue,drive;
+            public InnerSeam(SkinnedMeshRenderer surface,StringBuilder samples){
                 this.surface=surface;
+                this.samples=samples;
+                compare=samples!=null;
                 if(!surface||!surface.sharedMesh||!surface.sharedMesh.isReadable)return;
                 bind=surface.sharedMesh.vertices;
                 triangles=surface.sharedMesh.triangles;
+                if(!compare)return;
+                left=surface.sharedMesh.GetBlendShapeIndex(ValleyNajinAssets.FoldLeft);
+                right=surface.sharedMesh.GetBlendShapeIndex(ValleyNajinAssets.FoldRight);
+                control=new List<Vector3>(bind.Length);
+                rig=surface.bones;inverseBind=surface.sharedMesh.bindposes;
+                trail=surface.sharedMesh.GetBlendShapeIndex("Fabric trail");
+                lateral=surface.sharedMesh.GetBlendShapeIndex("Fabric lateral");
+                if(samples.Length==0){
+                    samples.Append("pace,tick,trail,lateral,foldL,foldR,rawCrush,crush,saved,added,rawMin,min,rawA,rawB,a,b");
+                    foreach(var part in new[]{"pelvis","left","right"})
+                        for(int i=0;i<3;i++)for(int j=0;j<4;j++)samples.Append($",{part}{i}{j}");
+                    samples.AppendLine();
+                }
             }
-            internal void Read(int tick){
+            // Retain the actual cloth-space pose for replay. The two leg
+            // pivots can shift laterally under a turning pelvis. A sagittal
+            // angle alone cannot reproduce those compressed stitches.
+            bool WritePose(){
+                if(rig.Length<10||inverseBind.Length<10||!rig[0]||!rig[7]||!rig[9])return false;
+                var model=surface.transform.worldToLocalMatrix;
+                void Matrix(int k){
+                    var skin=model*rig[k].localToWorldMatrix*inverseBind[k];
+                    for(int i=0;i<3;i++)for(int j=0;j<4;j++)
+                        samples.Append(',').Append(skin[i,j].ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+                }
+                Matrix(0);Matrix(7);Matrix(9);samples.AppendLine();
+                return true;
+            }
+            // Read the identical joint and wind pose with just the fold
+            // weights zeroed. Restore both before any render or other probe.
+            bool ReadControl(){
+                if(left<0||right<0)return false;
+                float a=surface.GetBlendShapeWeight(left),b=surface.GetBlendShapeWeight(right);
+                drive=Mathf.Max(drive,Mathf.Max(a,b));
+                if(a<=0&&b<=0)return false;
+                try{
+                    surface.SetBlendShapeWeight(left,0);surface.SetBlendShapeWeight(right,0);
+                    surface.BakeMesh(result,true);result.GetVertices(control);
+                    worked++;
+                    return true;
+                }finally{
+                    surface.SetBlendShapeWeight(left,a);surface.SetBlendShapeWeight(right,b);
+                }
+            }
+            internal void Read(int pace,int tick){
                 if(bind==null||!surface||!surface.enabled||!surface.gameObject.activeInHierarchy||surface.forceRenderingOff)return;
                 surface.BakeMesh(result,true);
                 result.GetVertices(frame);
                 if(frame.Count!=bind.Length)return;
+                bool active=compare&&ReadControl();
+                if(active&&control.Count!=bind.Length)return;
+                int startRaw=rawCrush,startCrush=collapsed,startSaved=saved,startAdded=added;
+                float oldMin=float.MaxValue,newMin=float.MaxValue;
+                int rawA=-1,rawB=-1,newA=-1,newB=-1;
                 for(int i=0;i<triangles.Length;i++){
                     int a=triangles[i],b=triangles[i%3==2?i-2:i+1];
                     if(a>=b)continue;
@@ -325,12 +514,34 @@ namespace ValleyCamcorder
                     if(ratio>peak){peak=ratio;worst=tick;}
                     if(ratio>9)longEdges++;
                     if(ratio<.01f)collapsed++;
+                    if(!compare)continue;
+                    float old=active?(control[b]-control[a]).sqrMagnitude/before:ratio;
+                    if(float.IsNaN(old)||float.IsInfinity(old))return;
+                    if(old>9)rawLong++;
+                    if(old<.01f){rawCrush++;if(ratio>=.01f)saved++;}
+                    else if(ratio<.01f)added++;
+                    rawPeak=Mathf.Max(rawPeak,old);rawLow=Mathf.Min(rawLow,old);
+                    if(ratio<low){low=ratio;at=tick;edgeA=a;edgeB=b;}
+                    if(old<oldMin){oldMin=old;rawA=a;rawB=b;}
+                    if(ratio<newMin){newMin=ratio;newA=a;newB=b;}
                 }
                 valid++;
+                if(!compare||left<0||right<0||trail<0||lateral<0||newA<0)return;
+                float Weight(int shape)=>surface.GetBlendShapeWeight(shape)*.01f;
+                samples.Append(System.FormattableString.Invariant($"{pace},{tick},{Weight(trail):R},{Weight(lateral):R},{Weight(left):R},{Weight(right):R},{rawCrush-startRaw},{collapsed-startCrush},{saved-startSaved},{added-startAdded},{Mathf.Sqrt(oldMin):R},{Mathf.Sqrt(newMin):R},{rawA},{rawB},{newA},{newB}"));
+                if(WritePose())paired++;
+                else samples.AppendLine();
             }
             internal bool Report(int pace){
                 bool complete=valid==68&&peak>0;
                 Debug.Log($"HUMAN SEAM pace={pace} frames={valid} peak={Mathf.Sqrt(peak):F4} frame={worst} stretch3={longEdges} crush10={collapsed} complete={complete}");
+                if(compare){
+                    bool measured=paired==valid&&complete&&at>=0;
+                    bool ok=measured&&collapsed<=rawCrush&&longEdges<=rawLong;
+                    string point=at<0?"missing":((bind[edgeA]+bind[edgeB])*.5f).ToString("F4");
+                    Debug.Log($"HUMAN FOLD pace={pace} pairs={paired} active={worked} drive={drive:F1} rawCrush={rawCrush} crush={collapsed} saved={saved} added={added} rawPeak={Mathf.Sqrt(rawPeak):F4} peak={Mathf.Sqrt(peak):F4} rawLow={Mathf.Sqrt(rawLow):F4} low={Mathf.Sqrt(low):F4} frame={at} edge={edgeA},{edgeB} centre={point} measured={measured} pass={ok}");
+                    complete&=ok;
+                }
                 return complete;
             }
             public void Dispose(){Object.Destroy(result);}
@@ -354,27 +565,32 @@ namespace ValleyCamcorder
                     Debug.Log($"HUMAN LIGHT preset={mode} poseDegrees={drift:F4}");
                 }
             }finally{lab.KeyLight(0);}
-            var rows=new StringBuilder("model,pace,frame,stance,points,leftMm,rightMm,joint,angleDeg,speedDegSec,maxSpeedChangeDegSec\n");
+            var rows=new StringBuilder("model,pace,frame,stance,points,leftMm,rightMm,joint,angleDeg,speedDegSec,maxSpeedChangeDegSec,bodyMaxDeg,bodyJoint,ponytailMaxDeg,ponytailJoint,labRebased,rollLeftMm,rollRightMm,rollPoints\n");
             bool slow=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--walk-support")>=0;
+            bool folds=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--hip-fold")>=0;
+            var foldRows=folds?new StringBuilder(160000):null;
             for(int who=0;who<3;who++)for(int pace=1;pace<=((slow&&who==2)?4:2);pace++){
                 lab.Select(who,pace>2?1:pace);lab.enhanced=true;lab.Focus(4);lab.Turn(-83);
                 lab.InspectionSpeed=pace==3?.90f:pace==4?1.28f:0;
                 int doubleContact=0,noContact=0;
                 pass&=lab.ReviewKeys();
                 var bones=lab.TrackedJoints;
+                var movementRig=who==2?player.GetComponent<ValleyNajin>():null;
                 var previous=new Quaternion[bones.Length];
                 var trouser=who<2?lab.Actor.Figure.GetComponentsInChildren<ValleyClothEdge>():null;
-                using var probe=who==2?new InnerSeam(lab.TrouserSkin):null;
+                using var probe=who==2?new InnerSeam(lab.TrouserSkin,foldRows):null;
                 int kneePairs=0;
                 float seam=0,maxFlex=0;
                 var speed=new float[bones.Length];
                 float deep=0,gap=0,peak=0,step=0;
+                var roll=new RollingSoleReview();
                 int deepest=-1,fastest=-1,joint=-1,ground=0,valid=0;
                 for(int k=0;k<68;k++){
                     lab.Seek(k);
                     yield return null;yield return wait;
-                    probe?.Read(k);
+                    probe?.Read(pace,k);
                     lab.ReadSoles(out var y,out int n,out int contact);
+                    var rolled=lab.RollingSoles;
                     if(pace>2&&k>=2){
                         if(contact==0)noContact++;
                         if(contact==3)doubleContact++;
@@ -388,10 +604,32 @@ namespace ValleyCamcorder
                                 kneePairs++;seam=Mathf.Max(seam,separation);maxFlex=Mathf.Max(maxFlex,flex);
                             }
                         }
-                        if(k==64){SaveIndexFrame(folder,$"Knee-{who}-{pace}",null);photos++;}
+                        if(k==64){
+                            SaveIndexFrame(folder,$"Knee-{who}-{pace}",null);photos++;
+                            if(folds&&pace==2){
+                                // Revisit this exact tick on the following
+                                // render. Both the hem displacement and the
+                                // shader wave phase must survive a pause.
+                                var still=new List<(ValleyClothEdge edge,Vector4 hem,float clock)>();
+                                foreach(var piece in trouser)
+                                    if(piece&&piece.ReadClock(out var savedHem,out float savedClock))still.Add((piece,savedHem,savedClock));
+                                lab.Seek(k);
+                                yield return null;yield return wait;
+                                float shift=0,phase=0;
+                                bool same=still.Count>=4;
+                                foreach(var item in still){
+                                    if(!item.edge||!item.edge.ReadClock(out var hem,out float clock)){same=false;continue;}
+                                    shift=Mathf.Max(shift,Vector4.Distance(hem,item.hem)*1000);
+                                    phase=Mathf.Max(phase,Mathf.Abs(clock-item.clock));
+                                }
+                                same&=shift<.001f&&phase<.00001f;
+                                pass&=same;
+                                Debug.Log($"HUMAN CLOTH-HOLD subject={who} edges={still.Count} shiftMm={shift:F5} clockDelta={phase:F6} pass={same}");
+                            }
+                        }
                     }else if(who<2&&k==59){lab.Focus(0);lab.Turn(32);}
-                    float delta=0,change=0;
-                    int channel=-1;
+                    float delta=0,change=0,bodyArc=0,tailArc=0;
+                    int channel=-1,bodyBone=-1,tailBone=-1;
                     for(int i=0;i<bones.Length;i++){
                         if(!bones[i])continue;
                         var q=bones[i].localRotation;
@@ -399,10 +637,14 @@ namespace ValleyCamcorder
                         float velocity=arc*60;
                         if(k>1)change=Mathf.Max(change,Mathf.Abs(velocity-speed[i]));
                         if(arc>delta){delta=arc;channel=i;}
+                        if(who==2&&i>=11&&i<=14){
+                            if(arc>tailArc){tailArc=arc;tailBone=i;}
+                        }else if(arc>bodyArc){bodyArc=arc;bodyBone=i;}
                         previous[i]=q;speed[i]=velocity;
                     }
-                    rows.AppendLine(System.FormattableString.Invariant($"{who},{pace},{k},{contact},{n},{y.x*1000:F3},{y.y*1000:F3},{channel},{delta:F3},{delta*60:F2},{change:F2}"));
+                    rows.AppendLine(System.FormattableString.Invariant($"{who},{pace},{k},{contact},{n},{y.x*1000:F3},{y.y*1000:F3},{channel},{delta:F3},{delta*60:F2},{change:F2},{bodyArc:F3},{bodyBone},{tailArc:F3},{tailBone},{(movementRig&&movementRig.LabRebased?1:0)},{rolled.x*1000:F3},{rolled.y*1000:F3},{lab.RollingSamples}"));
                     if(k>1){
+                        roll.Read(y,rolled,contact,k);
                         if(n>=8&&!float.IsInfinity(y.x)&&!float.IsInfinity(y.y))valid++;
                         if(delta>peak){peak=delta;fastest=k;joint=channel;}
                         step=Mathf.Max(step,change);
@@ -412,6 +654,10 @@ namespace ValleyCamcorder
                         }
                     }
                     if(k is 6 or 15 or 26 or 44){SaveIndexFrame(folder,$"Sole-{who}-{pace}-{k:D2}",null);photos++;}
+                    if(folds&&who==2){
+                        if(k==45||k==55){lab.Focus(0);lab.Turn(k==45?38:-60);}
+                        if(k is 51 or 64){SaveIndexFrame(folder,$"Stride-{pace}-{k:D2}",null);photos++;}
+                    }
                 }
                 if(who<2){
                     bool aligned=kneePairs>=8&&seam<.5f&&maxFlex>3;
@@ -420,6 +666,7 @@ namespace ValleyCamcorder
                 }
                 if(probe!=null)pass&=probe.Report(pace);
                 bool ok=valid==66&&ground>0&&deep<.012f&&gap<.015f&&peak<45;
+                ok&=roll.Report($"HUMAN ROLL model={who} pace={pace}");
                 if(pace>2){
                     ok&=noContact==0&&doubleContact>0;
                     Debug.Log($"HUMAN WALK pace={pace} mps={lab.InspectionSpeed:F2} airborne={noContact} double={doubleContact} pass={ok}");
@@ -429,11 +676,14 @@ namespace ValleyCamcorder
                 Debug.Log($"HUMAN SOLE model={who} pace={pace} frames={valid} stance={ground} depthMm={deep*1000:F3} at={deepest} liftMm={gap*1000:F3} angle={peak:F2} joint={joint} frame={fastest} speedChange={step:F2} pass={ok}");
             }
             File.WriteAllText(Path.Combine(folder,"HumanSole.csv"),rows.ToString());
+            if(folds)File.WriteAllText(Path.Combine(folder,"StrideFold.csv"),foldRows.ToString());
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--hair-motion")>=0){
                 var rig=player.GetComponent<ValleyNajin>();
                 Vector3? wind=rig.LabWind;
                 bool enabledBefore=rig.LabHair;
                 var sample=new Mesh();
+                using var probe=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--lock-fit")>=0?
+                    rig.InspectShoulders():null;
                 float peak=-100,trough=100;
                 int valid=0;
                 try{
@@ -445,7 +695,7 @@ namespace ValleyCamcorder
                         lab.Seek(k);
                         yield return null;yield return wait;
                         if(k is not (1 or 16 or 23 or 31 or 43 or 59))continue;
-                        if(rig.InspectWindLocks(sample,k,out float drift)){
+                        if(rig.InspectWindLocks(sample,k,probe,out float drift)){
                             valid++;
                             peak=Mathf.Max(peak,drift);
                             trough=Mathf.Min(trough,drift);
@@ -456,6 +706,7 @@ namespace ValleyCamcorder
                     rig.LabWind=wind;rig.LabHair=enabledBefore;
                     Object.Destroy(sample);
                 }
+                probe?.Save(folder);
                 bool responded=valid==6&&peak>10&&trough< -10;
                 Debug.Log($"HUMAN WIND shots={valid} cross={trough:F2}/{peak:F2} pass={responded}");
                 pass&=responded;

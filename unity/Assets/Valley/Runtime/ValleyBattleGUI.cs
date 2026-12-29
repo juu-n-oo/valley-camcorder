@@ -7,6 +7,8 @@ namespace ValleyCamcorder {
         static readonly CultureInfo displayCalendar=CultureInfo.InvariantCulture;
         GUIStyle filmStyle,certificateFont;
         float hudFresh;
+        Vector3 hudLocation;
+        bool hudFromCamera;
         string hudLine,hudTimer,hudTarget,hudProgress,hudTeam,hudMore,objectiveLine;
         string finalLine,finalClock,finalCalendar,finalResult;
         readonly Rect[] filmLabels=new Rect[80];
@@ -43,10 +45,10 @@ namespace ValleyCamcorder {
             var side=sides[PlayerTeam];
             hudTimer=(State==BattlePhase.Overtime?"OT "+TapeTime(overtime):Rules.minutes==0?TapeTime(roundTime):TapeTime(Mathf.Ceil(timeLeft)));
             hudLine=BattleRules.Title(Rules.mode);
-            hudProgress=null;hudTarget=null;hudTeam=hudMore=null;
+            hudProgress=null;hudTarget=null;hudTeam=hudMore=null;hudFocus=null;
             if(Rules.Front)hudLine+="   "+(front+1)+" / "+(finalSector+1);
             if(Rules.Individual){
-                int lead=Leader();hudTeam="YOU "+members[0].points+"   /   "+(lead<0?"TIED":"LEAD "+sides[lead].points);
+                int lead=Leader();hudTeam="YOU "+side.points+"   /   "+(lead<0?"TIED":"LEAD "+sides[lead].points)+"   /   TARGET "+Rules.target;
                 if(Rules.mode==BattleKind.LastStanding){
                     int left=0;foreach(var entry in sides)left+=entry.alive;hudTeam="ALIVE   "+left;
                 }
@@ -59,14 +61,33 @@ namespace ValleyCamcorder {
                     else hudMore+=(team.id==4?"":"    ")+metric;
                 }
             }
+            if(Rules.mode==BattleKind.Siege&&front==finalSector)
+                hudMore="FINAL HOLD   "+TapeTime(holdTicks*.1f)+" / "+TapeTime(Rules.hold);
+            if(Rules.mode==BattleKind.Tag)hudTeam=(PlayerTeam==0?">":"")+"CHASERS "+sides[0].alive+
+                "    /    "+(PlayerTeam==1?">":"")+"RUNNERS "+sides[1].alive;
+            if(Rules.mode==BattleKind.VehicleWarfare)hudMore="WRECKS "+side.destroyed+"   /   TARGET "+Rules.target+" PTS";
+            if(Rules.mode==BattleKind.TeamDeathmatch)hudMore="TARGET "+Rules.target+" PTS";
+            if(Rules.mode==BattleKind.TreasureHunt)hudMore="DELIVER   /   TARGET "+Rules.target+" PTS";
+            if(Rules.mode==BattleKind.TotalWar){
+                int linked=0;
+                foreach(var p in objectives)if(p.owner==PlayerTeam&&SecuredDepot(p))linked++;
+                hudMore="LINKS "+linked+"   SUPPLY "+Mathf.FloorToInt(side.supplies)+
+                    "   VEHICLES "+Mathf.FloorToInt(side.vehicles)+"/10";
+            }
+            if(Rules.mode==BattleKind.CaptureTheFlag){
+                var own=cargo[PlayerTeam];
+                hudMore=(own.carrier>=0?"FLAG TAKEN":own.timer>0?
+                    "DROPPED "+Mathf.CeilToInt(own.timer-roundTime)+" S":"FLAG SAFE")+"   /   TARGET "+Rules.target;
+            }
             bool observing=deskLens==2||stage==Stage.Observing;
             var pos=observing?strategic.transform.position:player.transform.position;
+            hudLocation=pos;hudFromCamera=observing;
             float nearest=float.PositiveInfinity;
             if(Rules.Posts)foreach(var p in objectives){
                 if(p.disabled||p.locked)continue;
                 float d=Vector3.Distance(p.point,pos);
                 if(d>=nearest||!observing&&p.owner==PlayerTeam&&d>p.radius&&!p.contested)continue;
-                nearest=d;hudTarget=p.id+"   "+Mathf.RoundToInt(d)+" M";
+                nearest=d;hudFocus=p;hudTarget=PlaceCode(p,pos)+"   "+Mathf.RoundToInt(d)+" M";
                 hudProgress=p.contested?"CONTESTED":p.lead<0?"NEUTRAL":
                     ((p.progress>=1?"HELD":p.owner>=0&&p.present[p.owner]==0?"NEUTRALIZE":"CAPTURE")+"   "+
                      Mathf.RoundToInt(p.progress*100)+"%");
@@ -75,15 +96,24 @@ namespace ValleyCamcorder {
             else foreach(var t in cargo){
                 if(!t.visible||t.carrier>=0&&!Rules.carrierPing&&members[t.carrier].team!=PlayerTeam)continue;
                 float d=Vector3.Distance(pos,t.position);
-                if(d>=nearest||t.team==PlayerTeam&&t.position==t.home)continue;
+                if(d>=nearest||t.team==PlayerTeam&&!FlagAway(PlayerTeam))continue;
                 nearest=d;
-                hudTarget=(Rules.mode==BattleKind.Escort?"CART":t.team<0?"CACHE":"FLAG")+"   "+Mathf.RoundToInt(d)+" M";
+                var task=t.carrier>=0?(members[t.carrier].team==PlayerTeam?"ESCORT ":"INTERCEPT "):
+                    t.timer>0?"RECOVER ":"TAKE ";
+                var target=Rules.mode==BattleKind.Escort?"CART":task+(t.team<0?"CACHE +"+t.value:"FLAG");
+                hudFocus=null;hudTarget=target+"   "+Mathf.RoundToInt(d)+" M";
                 if(Rules.mode==BattleKind.Escort)hudProgress=(cartContested?"CONTESTED ":escortActive?"ESCORT ":
-                    escortIdle>=Rules.sectorBackoff&&escortDistance>lane.secured+.1f?"ROLLBACK ":"")+Mathf.RoundToInt(100*escortDistance/Mathf.Max(.1f,routeLength))+"%";
+                    escortIdle>=Rules.sectorBackoff&&escortDistance>escortMeters[securedCorner]+.1f?"ROLLBACK ":"")+Mathf.RoundToInt(100*escortDistance/Mathf.Max(.1f,routeLength))+"%";
             }
             if(Rules.shrink&&Rules.mode is BattleKind.Tag or BattleKind.LastStanding)
                 hudProgress="ZONE   "+Mathf.RoundToInt(boundaryRadius)+" M";
             if(!observing&&Rules.mode==BattleKind.Tag&&Alive(0))hudTarget=TagPrompt();
+            if(IsLand){
+                BattleSide leader=side;
+                foreach(var contender in sides)if(contender.dominance>leader.dominance)leader=contender;
+                hudMore="TARGET "+Mathf.RoundToInt(Rules.share*100)+"%   "+leader.name+" HOLD   "+
+                    TapeTime(leader.dominance)+" / "+TapeTime(Rules.hold);
+            }
             if(IsLand&&!observing){
                 int index=CellAt(pos);
                 var cell=index>=0?grid[index]:null;
@@ -95,8 +125,10 @@ namespace ValleyCamcorder {
                 }
             }
             if(members[0].item>=0&&Alive(0)){
-                bool blocked=Rules.mode==BattleKind.CaptureTheFlag&&cargo[PlayerTeam].position!=cargo[PlayerTeam].home;
-                hudTarget=blocked?"RECOVER HOME FLAG":"BRING HOME   "+Mathf.CeilToInt(Vector3.Distance(pos,basesByTeam[PlayerTeam].point))+" M";
+                bool blocked=Rules.mode==BattleKind.CaptureTheFlag&&FlagAway(PlayerTeam);
+                var carried=cargo[members[0].item];
+                string reward=carried.team<0?" +"+carried.value:"";
+                hudTarget=blocked?"RECOVER HOME FLAG":"BRING HOME"+reward+"   "+Mathf.CeilToInt(Vector3.Distance(pos,basesByTeam[PlayerTeam].point))+" M";
             }
             if(!observing&&awaitingPlayer&&members[0].dead){
                 int wait=Mathf.CeilToInt(members[0].respawnAt-roundTime);
@@ -125,21 +157,27 @@ namespace ValleyCamcorder {
             return s.points.ToString();
         }
         void LiveHUD(){
-            if(roundTime>=hudFresh||hudTimer==null)RebuildHud();
+            // Do not carry a distance from the free camera or a prior
+            // deployment into the first frame on another storey.
+            bool watching=deskLens==2||stage==Stage.Observing;
+            var here=watching?strategic.transform.position:player.transform.position;
+            if(roundTime>=hudFresh||hudTimer==null||watching!=hudFromCamera||
+                (here-hudLocation).sqrMagnitude>4)RebuildHud();
             float more=hudMore==null?0:21;
-            Block(new Rect(258,10,444,56+more),shadowBlue);
+            plateFrame=Time.frameCount;plateCount=0;
+            Block(HudPlate(new Rect(258,10,444,56+more)),shadowBlue);
             TapeLine(new Rect(264,12,288,23),hudLine,17,ValleyOsd.Cyan);
             TapeLine(new Rect(556,12,142,23),hudTimer,20,State==BattlePhase.Overtime?ValleyOsd.Yellow:Color.white);
             int font=sides.Length>3&&!Rules.Individual?16:20;
             TapeLine(new Rect(264,35,432,27),hudTeam,font,Color.white);
-            if(more>0)TapeLine(new Rect(264,56,432,27),hudMore,font,Color.white);
+            if(more>0)TapeLine(new Rect(264,56,432,27),hudMore,Rules.mode==BattleKind.TotalWar?15:font,Color.white);
             if(hudTarget!=null||hudProgress!=null){
-                var strip=new Rect(480-objectiveWidth*.5f,68+more,objectiveWidth,24);
+                var strip=HudPlate(new Rect(480-objectiveWidth*.5f,68+more,objectiveWidth,24));
                 Block(strip,shadowBlue);
                 TapeLine(strip,objectiveLine,objectiveSize,ValleyOsd.Yellow);
             }
-            if(roundTime<newsUntil)TapeLine(new Rect(224,100+more,512,23),news,18,ValleyOsd.Yellow);
-            if(roundTime<actionUntil)TapeLine(new Rect(605,115,342,26),actionText,17,Color.white,true,TextAnchor.MiddleRight);
+            if(roundTime<newsUntil)TapeLine(HudPlate(new Rect(224,100+more,512,23)),news,18,ValleyOsd.Yellow);
+            if(roundTime<actionUntil)TapeLine(HudPlate(new Rect(605,115,342,26)),actionText,17,Color.white,true,TextAnchor.MiddleRight);
         }
         bool DrawMatchOverlay(){
             if(MapPaused||Menu&&Menu.InDeploymentSetup)return false;
@@ -154,10 +192,18 @@ namespace ValleyCamcorder {
                 GUI.depth=-19;
                 if(MatchEnded){
                     var full=new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale);
-                    if(State is BattlePhase.Scoreboard or BattlePhase.Intermission){Block(full,ValleyOsd.Blue);Board();}
+                    if(State is BattlePhase.Scoreboard or BattlePhase.Intermission){
+                        Block(full,ValleyOsd.Blue);
+                        if(deskSnapshot&&State==BattlePhase.Scoreboard)DebugSnapshot();
+                        else Board();
+                    }
                     else FilmOverlay(full);
                 }else if(!debugMatch&&!OpenSurvey&&Event.current.type==EventType.Repaint)LiveHUD();
-                if(debugMatch)DebugBoard();
+                if(debugMatch){
+                    if(deskPreview!=PreviewMode.Off&&filmBlack>0&&Event.current.type==EventType.Repaint)
+                        Block(new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale),new Color(0,0,0,filmBlack));
+                    DebugBoard();
+                }
                 return MatchEnded||debugMatch;
             }finally{GUI.matrix=old;GUI.color=tint;GUI.depth=depth;}
         }
@@ -215,7 +261,7 @@ namespace ValleyCamcorder {
                 if(!p.home&&(!Rules.Posts&&!IsLand||p.disabled))continue;
                 var at=FilmProject(p.point,full);
                 var ink=ReportTint(p.owner);
-                float w=p.home?84:52;
+                float w=p.home?84:p.InBuilding?89:52;
                 // Leave the secured footprint visible under its label and
                 // reserve the top/bottom strips for camcorder text.
                 float rise=p.owner>=0&&!p.home&&!IsLand?
@@ -233,7 +279,7 @@ namespace ValleyCamcorder {
                 else if(at.y<r.yMin-2)Block(new Rect(at.x-.55f,at.y,1.1f,r.yMin-at.y),ink);
                 Block(new Rect(at.x-2,at.y-2,4,4),ink);
                 Panel(r,shadowBlue,ink);
-                TapeLine(r,p.id+(p.contested?" !":""),18,ink,false);
+                TapeLine(r,LevelName(p.id)+(p.contested?" !":""),p.InBuilding?12:18,ink,false);
             }
         }
         readonly System.Collections.Generic.List<(Vector3 point,int team,int index)> finalUnits=new(48);
@@ -250,8 +296,12 @@ namespace ValleyCamcorder {
                 }
                 finalUnits.Add((Where(i),m.team,i));
             }
-            foreach(var x in motorPool)if(x.Key&&x.Key.MatchDriverReady)finalCars.Add((x.Key.transform.position,false));
-            foreach(var x in wheelPool)if(x.Key&&x.Key.CanRide)finalCars.Add((x.Key.transform.position,true));
+            // Include recoverable parked vehicles and scouts whose driver
+            // has dismounted. Destruction markers already account for wrecks.
+            foreach(var x in motorPool)if(x.Key&&x.Key.gameObject.activeInHierarchy&&x.Key.Hull>0&&!x.Key.Flooded)
+                finalCars.Add((x.Key.transform.position,false));
+            foreach(var x in wheelPool)if(x.Key&&x.Key.gameObject.activeInHierarchy&&x.Key.CanRide)
+                finalCars.Add((x.Key.transform.position,true));
             Debug.Log($"MATCH last frame units={finalUnits.Count} vehicles={finalCars.Count} contacts={skirmishes.Count} wrecks={wrecks.Count}");
         }
         void FinalUnits(Rect full){

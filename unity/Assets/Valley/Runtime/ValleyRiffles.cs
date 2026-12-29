@@ -70,6 +70,7 @@ namespace ValleyCamcorder
                 var uv=stream.uv;
                 Array.Fill(uv,new Vector2(-.32f,3));
                 stream.uv=uv;
+                SetCurrent(stream,path,i);
                 var sheet=Place(stream,"Shallow run "+i,false,false);
                 sheet.GetComponent<MeshRenderer>().SetPropertyBlock(null);
                 sheet.GetComponent<MeshRenderer>().sharedMaterial=original.sharedMaterial;
@@ -118,6 +119,69 @@ namespace ValleyCamcorder
                 Debug.Log($"SHORE reach={i} blended={changed}/{v.Length}");
             }
             bed.SealWater("gravel");
+        }
+        // The long outlet curves east, the upstream branch winds north.
+        // Both Blender centre lines are strictly ordered in projected x+z
+        // (min separation .85m). The transverse channel is not a Z function.
+        readonly float[][] riverStations=new float[2][];
+        readonly Vector2[][] riverMotion=new Vector2[2][];
+        internal Vector2 BlendCurrent(Vector3 p,Vector2 primary){
+            int branch=p.z>319?0:p.z< -180?1:-1;
+            if(branch<0||riverStations[branch]==null||!Level(p,out _))return primary;
+            float d=(p.x+p.z)*(branch==0?1:-1);
+            var s=riverStations[branch];
+            var flow=riverMotion[branch];
+            int lo=1,hi=s.Length-1;
+            while(lo<hi){
+                int mid=(lo+hi)>>1;
+                if(s[mid]<d)lo=mid+1;else hi=mid;
+            }
+            float f=Mathf.InverseLerp(s[lo-1],s[lo],d);
+            float mask=branch==0?Mathf.InverseLerp(319,349,p.z):Mathf.InverseLerp(-180,-227,p.z);
+            return Vector2.Lerp(primary,Vector2.Lerp(flow[lo-1],flow[lo],f),Mathf.SmoothStep(0,1,mask)).normalized;
+        }
+        void SetCurrent(Mesh stream,Vector3[] centre,int branch){
+            if(centre==null||centre.Length<3)return;
+            int last=centre.Length-1;
+            float sense=branch==0?1f:-1f;
+            var station=new float[centre.Length];
+            var along=new Vector2[station.Length];
+            for(int i=0;i<=last;i++){
+                var row=centre[i];
+                station[i]=(row.x+row.y)*sense;
+                if(i>0&&station[i]<=station[i-1]){
+                    Debug.LogWarning($"River branch {branch} reordered at {i}");
+                    return;
+                }
+                // The route stores X, Z and half-width. Never treat width
+                // as elevation. Branch 1 flows back toward the main pool.
+                var difference=centre[Math.Min(i+3,last)]-centre[Math.Max(i-3,0)];
+                along[i]=sense*new Vector2(difference.x,difference.y).normalized;
+            }
+            var points=stream.vertices;
+            var current=new Vector2[points.Length];
+            float worst=1;
+            int near=1;
+            for(int i=0;i<points.Length;i++){
+                float d=(points[i].x+points[i].z)*sense;
+                if(d<station[near-1] || d>station[near]){
+                    int lo=1,hi=last;
+                    while(lo<hi){
+                        int mid=(lo+hi)>>1;
+                        if(d>station[mid])lo=mid+1;
+                        else hi=mid;
+                    }
+                    near=lo;
+                }
+                float t=Mathf.InverseLerp(station[near-1],station[near],d);
+                var flow=Vector2.Lerp(along[near-1],along[near],t).normalized;
+                current[i]=flow;
+                worst=Mathf.Min(worst,flow.x+flow.y);
+            }
+            riverStations[branch]=station;
+            riverMotion[branch]=along;
+            stream.uv2=current;
+            Debug.Log($"RIVER DIRECTION branch={branch} samples={centre.Length} vertices={points.Length} lowestForward={worst:F3} pass={worst>0}");
         }
         internal bool Level(Vector3 p,out float y)=>water.Sample(p,out y,.0001f);
         internal bool Dry(Vector3 p,float y)=>bed.Sample(p,out var floor)&&floor>=y;

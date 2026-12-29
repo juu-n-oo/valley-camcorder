@@ -173,12 +173,19 @@ namespace ValleyCamcorder
                 if(!GeometryUtility.TestPlanesAABB(planes,new Bounds(t.position,Vector3.one*.66f)))continue;
                 choice=surface;center=Vector3.zero;nearest=delta.sqrMagnitude;bath=true;
             }
+            bool lift=false;
+            if(!reviewingSurface&&ValleyQuarter.Live){
+                var cabin=ValleyLift.Reflector(view,planes);
+                if(cabin){choice=cabin;center=Vector3.zero;bath=lift=true;}
+            }
             if(choice!=active)Clear();
             if(!choice)return false;
             if(!force && active && (Time.unscaledTime<nextFrame))return true;
             PrepareLens();
+            int size=FieldDisplay.MirrorSize;
+            if(image&&image.width!=12*size){image.Release();Destroy(image);image=null;}
             if(!image){
-                image=new RenderTexture(432,528,24,RenderTextureFormat.ARGB32);
+                image=new RenderTexture(12*size,Mathf.RoundToInt(size*44f/3),24,RenderTextureFormat.ARGB32);
                 image.Create();
             }
             var frame=choice.transform;
@@ -196,7 +203,8 @@ namespace ValleyCamcorder
             float k=near/distance;
             reflection.nearClipPlane=near;
             reflection.farClipPlane=26;
-            float hx=bath?.304f:.367f,hy=bath?.309f:.452f;
+            float hx=lift?ValleyLift.MirrorHalfWidth:bath?.304f:.367f;
+            float hy=lift?ValleyLift.MirrorHalfHeight:bath?.309f:.452f;
             reflection.projectionMatrix=Matrix4x4.Frustum((local.x-hx)*k,(local.x+hx)*k,
                 (-local.y-hy)*k,(-local.y+hy)*k,near,26);
             // Disable sampling during the pass, including the previous frame.
@@ -208,10 +216,11 @@ namespace ValleyCamcorder
             else active.GetPropertyBlock(roomFinish);
             active.GetPropertyBlock(block);
             block.SetFloat("_Kind",83);
-            block.SetVector("_MirrorCenter",new Vector4(center.x,center.y,center.z,bath?1:0));
+            block.SetVector("_MirrorCenter",new Vector4(center.x,center.y,center.z,lift?2:bath?1:0));
+            if(lift)block.SetVector("_PaneSize",new Vector4(-hx,hy,0,0));
             block.SetTexture("_SuiteReflection",image);
             active.SetPropertyBlock(block);
-            nextFrame=Time.unscaledTime+((previousEye-eye).sqrMagnitude<.00001f?.067f:.042f);
+            nextFrame=Time.unscaledTime+((previousEye-eye).sqrMagnitude<.00001f?.067f:.042f)*FieldDisplay.GlassDelay;
             previousEye=eye;
             return true;
         }

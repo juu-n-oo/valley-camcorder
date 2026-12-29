@@ -138,8 +138,9 @@ namespace ValleyCamcorder
             if(BenchOverlay||!survey||Event.current.type!=EventType.Repaint||!player||player.PhoneActive||player.Paused||!player.view.enabled||player.Health<=0||MatchEnded||!RunningSession||Active||player.InRange||digits==null)return;
             var vp=player.view.pixelRect;
             var old=GUI.color;int z=GUI.depth;
-            float u=Mathf.Clamp(vp.height/760,.62f,3.6f);
+            float u=SurveyScale(vp);
             bool large=OpenSurvey;
+            if(large)SurveyLayer(player.transform.position);
             Vector2 own=layout.Pixel(player.transform.position);
             var span=layout.southEast-layout.northWest;
             var target=ChartWindow(vp);
@@ -149,7 +150,7 @@ namespace ValleyCamcorder
                 target=new Rect(center-span*(ratio*.5f),span*ratio);
                 surveyArea=new Rect(layout.northWest,span);
             }else{
-                float size=Mathf.Min(128/layout.metresPerPixel,Mathf.Min(span.x,span.y));
+                float size=Mathf.Min(SurveyMetres()/layout.metresPerPixel,Mathf.Min(span.x,span.y));
                 var start=own-Vector2.one*(size*.5f);
                 start.x=Mathf.Clamp(start.x,layout.northWest.x,layout.southEast.x-size);
                 start.y=Mathf.Clamp(start.y,layout.northWest.y,layout.southEast.y-size);
@@ -160,12 +161,13 @@ namespace ValleyCamcorder
             try{
                 float bar=(large?26:17)*u;
                 if(large)InkBox(new Rect(vp.xMin,Screen.height-vp.yMax,vp.width,vp.height),new Color(.004f,.012f,.035f,.83f));
-                InkBox(new Rect(target.x-2,target.y-(large?bar:2),target.width+4,target.height+bar+(large?bar:2)),chartInk);
+                InkBox(SurveyBack(target,bar,large),chartInk);
                 InkBox(new Rect(target.x-1,target.y-1,target.width+2,target.height+2),chartLine);
                 GUI.color=large?new Color(.87f,.88f,.92f):new Color(.83f,.86f,.90f);
                 var uv=new Rect((surveyArea.x-layout.northWest.x)/span.x,(layout.southEast.y-surveyArea.yMax)/span.y,
                     surveyArea.width/span.x,surveyArea.height/span.y);
                 GUI.DrawTextureWithTexCoords(target,survey,uv);
+                SurveyPlan(u);
                 if(large){
                     var gridColor=new Color(.81f,.93f,.98f,.19f);
                     for(int i=0;i<8;i++){
@@ -178,18 +180,19 @@ namespace ValleyCamcorder
                         if(i>0)InkBox(new Rect(target.x,y,target.width,1),gridColor);
                         ChartText(new Rect(target.x-bar,y,bar,target.height/6),14*u,chartLine,strips[i]);
                     }
-                    ChartText(new Rect(target.x,target.yMax,target.width*.33f,bar),15*u,chartLine,surveyCode);
-                    ChartText(new Rect(target.x+target.width*.33f,target.yMax,target.width*.37f,bar),14*u,TeamTint(PlayerTeam),"YOUR TEAM");
+                    ChartText(new Rect(target.x,target.yMax,target.width*.33f,bar),chartRoom==null?15*u:12*u,chartLine,chartRoom==null?surveyCode:chartLayer);
+                    ChartText(new Rect(target.x+target.width*.33f,target.yMax,target.width*.37f,bar),14*u,TacticalTint(PlayerTeam),"YOUR TEAM");
                     ChartText(new Rect(target.x+target.width*.70f,target.yMax,target.width*.30f,bar),14*u,Color.white,"M / N   CLOSE");
                 }else{
-                    ChartText(new Rect(target.x,target.yMax,target.width*.56f,bar),13*u,Color.white,"M / N");
+                    if(chartRoom!=null)ChartText(new Rect(target.x,target.yMax,target.width,bar),11.5f*u,chartLine,chartLayer);
+                    else ChartText(new Rect(target.x,target.yMax,target.width,bar),12*u,Color.white,chartLayer==null?"M / N":"STREET    M / N");
                 }
-                float m=large?(span.x*layout.metresPerPixel>610?100:50):25;
+                float m=large?(span.x*layout.metresPerPixel>610?100:50):chartRoom==null?25:chartStorey<0?10:5;
                 float length=m*target.width/(surveyArea.width*layout.metresPerPixel);
                 float baseX=target.xMax-length-7*u,baseY=target.yMax-6*u;
                 InkBox(new Rect(baseX-1,baseY-15*u,length+2,18*u),chartInk);
                 InkBox(new Rect(baseX,baseY,length,2),chartLine);
-                ChartText(new Rect(baseX,baseY-16*u,length,16*u),12*u,Color.white,m==100?"100 M":m==50?"50 M":"25 M");
+                ChartText(new Rect(baseX,baseY-16*u,length,16*u),12*u,Color.white,m==100?"100 M":m==50?"50 M":m==25?"25 M":m==10?"10 M":"5 M");
                 var north=new Rect(target.x+3*u,target.y+3*u,19*u,19*u);
                 InkBox(north,chartInk);ChartText(north,14*u,Color.white,"N");
                 GUI.color=old;
@@ -206,26 +209,51 @@ namespace ValleyCamcorder
                 foreach(var token in cargo){
                     if(!token.visible)continue;
                     var at=ChartPoint(token.position);
-                    if(target.Contains(at))chartObstacles[chartCount++]=BlipBox(at,5);
+                    if(!target.Contains(at))continue;
+                    int sign=SurveyDirection(token.position);
+                    chartObstacles[chartCount++]=BlipBox(at,sign!=0?13*u:token.value>=3?7:5);
+                    SurveyArrow(at-Vector2.up*(sign*(8+4*u)),sign,1.5f*u,ValleyOsd.Yellow);
                 }
+                chartPriority=chartCount;
+                SurveyAccess("Stairs",false,u);
+                SurveyAccess("Lift",true,u);
                 chartPriority=chartCount;
                 float radius=Mathf.Max(1.75f,(large?3f:2.2f)*u);
                 foreach(var unit in player.rivals){
                     if(!unit||!unit.isActiveAndEnabled||unit.Fallen||unit.Health<=0)continue;
-                    if(Managed&&(unit.MatchSlot<0||unit.MatchSlot>=Rules.Players||!Alive(unit.MatchSlot+1)))continue;
+                    if(!MapUnit(unit))continue;
                     var point=unit.Position;
+                    int team=TeamOf(unit);
+                    if(!SurveyUnit(point,team))continue;
                     var at=ChartPoint(point);
                     if(!target.Contains(at))continue;
+                    int sign=SurveyDirection(point);
+                    var tint=TacticalTint(team);
+                    if(ValleyBlock.Active&&StackUnit(at,sign,radius,u,tint))continue;
                     chartObstacles[chartCount++]=BlipBox(at,radius+2);
-                    PlotActor(point,TeamTint(TeamOf(unit)),radius);
+                    PlotActor(point,tint,radius);
+                    SurveyArrow(at-Vector2.up*sign*(radius+4*u),sign,u,tint);
                 }
                 foreach(var site in sites){
-                    if(!site.available&&!Managed)continue;
-                    var xy=ChartPoint(site.marker);
+                    if(!site.available||!MapSite(site,out var objective))continue;
+                    var centre=TacticalSite(site,objective);
+                var xy=ChartPoint(centre);
+                if(worldCheck&&objective!=null&&!objective.home){
+                    chartSamples++;
+                    float delta=Vector2.Distance(xy,ChartPoint(objective.point));
+                    chartError=Mathf.Max(chartError,delta);
+                    if(delta>.08f)worldErrors++;
+                }
                     if(!target.Contains(xy))continue;
-                    var c=TeamTint(Ownership(site.label));
-                    float h=(large?21:16)*u,w=site.label.Length>1?h*2.5f:h;
-                    var tag=SiteCaption(xy,w,h);
+                    var c=TacticalTint(Ownership(site.label));
+                    var lev=objective?.level;
+                    int direction=SurveyDirection(centre,lev);
+                    string label=site.label;
+                    if(lev!=null&&lev.Indoor)label+=large?" "+lev.caption:" "+Storey(lev.floor);
+                    float h=(large?21:16)*u,w=label.Length>1?h*(label.Length*.5f+.5f):h;
+                    float extra=direction==0?0:9*u;
+                    float mark=objective!=null&&objective.contested?h*.58f:0;
+                    var tag=SiteCaption(xy,w+mark+extra,h);
                     if(!tag.Contains(xy)){
                         // A short dotted leader preserves the site's actual
                         // position, including when a friendly is standing on it.
@@ -240,7 +268,15 @@ namespace ValleyCamcorder
                     chartObstacles[chartCount++]=chartObstacles[chartPriority];
                     chartObstacles[chartPriority++]=reserve;
                     InkBox(tag,chartInk);
-                    ChartText(tag,(large?15:12)*u,c,site.label);
+                    if(mark>0){
+                        ChartText(new Rect(tag.xMax-mark,tag.y,mark,h),(large?15:12)*u,ValleyOsd.Yellow,"!");
+                        tag.width-=mark;
+                    }
+                    if(direction!=0){
+                        SurveyArrow(new Vector2(tag.x+5*u,tag.center.y-direction*2*u),direction,1.6f*u,c);
+                        tag.xMin+=extra;
+                    }
+                    ChartText(tag,(large?15:12)*u,c,label);
                 }
                 var heading=layout.Pixel(player.transform.position+player.view.transform.forward)-own;
                 var matrix=GUI.matrix;

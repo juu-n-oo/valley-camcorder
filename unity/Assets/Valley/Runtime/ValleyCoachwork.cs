@@ -379,7 +379,7 @@ namespace ValleyCamcorder
     foreach(var s in places){Bucket(transform,s.Cushion);DoorTrim(s);}
     var h=fit.s;
     var front=new TrimBuilder(this,screen,"Windshield "+design);
-    float top=design==4?.316f:design==7?.203f:design==3?.082f:.167f;
+    float top=GlassCrown;
     foreach(int side in new[]{-1,1})
      front.Rod("Vinyl",new(side*.8f,h[5]-.04f,h[4]-.149f),new(side*.749f,h[9],top-.107f),.037f);
     front.Glass("front",(u,v)=>new((u-.5f)*Mathf.Lerp(1.625f,1.503f,v),Mathf.Lerp(h[5]-.045f,h[9]+.022f,v),

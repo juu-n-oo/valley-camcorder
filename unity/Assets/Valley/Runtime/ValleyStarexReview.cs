@@ -403,7 +403,7 @@ namespace ValleyCamcorder
             var args=Environment.GetCommandLineArgs();var i=Array.IndexOf(args,"--valley-starex-review");
             if(i<0||i+1>=args.Length)return;
             var review=new GameObject("Starex integration review").AddComponent<ValleyStarexReview>();
-            Application.runInBackground=true;review.folder=args[i+1];review.StartCoroutine(review.GuardedCheck());
+            Application.runInBackground=true;review.folder=args[i+1];review.StartCoroutine(ValleySummerReview.GuardReview(review.GuardedCheck()));
         }
         IEnumerator GuardedCheck()
         {
@@ -489,6 +489,16 @@ namespace ValleyCamcorder
                 "Eight liftgate visors and original EF trunk appearance"))yield break;
             var sedans=sonatas.GroupBy(f=>f.transform.position).Select(g=>g.First()).OrderBy(f=>f.transform.position.z).ToArray();
             var sedan=sedans.OrderBy(f=>Vector3.Distance(f.transform.position,ValleyManifest.Point(player.world.Map.landmarks.First(l=>l.id=="muljon").at))).First();
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--parked-feet")>=0){
+                var fleet=vans.Concat(sedans).ToArray();
+                foreach(int id in new[]{3,4,11,15}){
+                    var origin=ValleyManifest.Point(sourceMap.objects.First(x=>x.car==id&&x.kind=="carBody").matrix.Skip(12).Take(3).ToArray());
+                    var selected=fleet.OrderBy(v=>(v.transform.position-origin).sqrMagnitude).First();
+                    Capture("foot-"+id+"-l.png",selected,new Vector3(4.75f,.42f,-2.7f),new Vector3(0,.43f,0),44);
+                    Capture("foot-"+id+"-r.png",selected,new Vector3(-4.75f,.42f,2.7f),new Vector3(0,.43f,0),44);
+                    Capture("foot-"+id+"-axle.png",selected,new Vector3(2.47f,.21f,-1.96f),new Vector3(.78f,.231f,-1.36f),45);
+                }
+            }
             foreach(var car in new[]{grey,sedan})
             {
                 var tag=car==grey?"van":"ef";
@@ -602,6 +612,29 @@ namespace ValleyCamcorder
             Capture("cabin-closed.png",grey,new Vector3(-.09f,1.42f,-.313f),new Vector3(.05f,.98f,-1.21f),76);
             Capture("door-vinyl.png",grey,new Vector3(-2.34f,1.14f,-1.08f),new Vector3(-.91f,1.06f,-.86f),36);
             Capture("rear-wiper.png",grey,new Vector3(-1.22f,1.26f,4.28f),new Vector3(0,1.15f,2.21f),40);
+            if(BattleRules.Has("--svx-lens-test")){
+                // Back-projected from 13 shared landmarks per supplied photo.
+                // These are comparison lenses, not in-game chase camera poses.
+                Capture("svx-ref02.png",grey,new Vector3(8.6935f,1.6118f,6.0541f),new Vector3(.1858f,1.0961f,0),23.9667f);
+                Capture("svx-ref04.png",grey,new Vector3(4.7623f,1.6083f,9.3655f),new Vector3(-.1031f,.8419f,0),19.4529f);
+                Capture("svx-wing.png",grey,new Vector3(2.021f,1.205f,1.631f),new Vector3(.909f,.958f,1.181f),37);
+                Capture("svx-return.png",grey,new Vector3(1.82f,1.299f,3.352f),new Vector3(.546f,1.02f,2.12f),39);
+                Capture("rear-press.png",grey,new Vector3(.54f,.82f,3.073f),new Vector3(0,.737f,2.27f),41);
+                Capture("rear-roof.png",grey,new Vector3(-2.02f,2.23f,3.425f),new Vector3(-.45f,1.675f,1.765f),32);
+                Capture("wheel-rear.png",grey,new Vector3(-2.65f,.294f,1.74f),new Vector3(-.771f,.347f,1.315f),35);
+                foreach(var lid in parts.Where(p=>p.name=="Starex tailgate")){
+                    // Both donor colours must reuse the original atlas and sit
+                    // below the handle. Test the pressed depth in the hinge frame.
+                    var decal=lid.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f=>
+                       f.sharedMesh&&f.sharedMesh.vertexCount==4&&f.sharedMesh.name.EndsWith("-23",StringComparison.Ordinal));
+                    if(!Require(decal,"Retained registration on "+lid.name))yield break;
+                    var center=lid.transform.InverseTransformPoint(decal.transform.TransformPoint(decal.sharedMesh.bounds.center));
+                    float y=center.y+1.894077f,depth=center.z+2.142590f;
+                    Debug.Log($"SVX PRESS x={center.x:F4} y={y:F4} z={depth:F4}");
+                    if(!Require(Mathf.Abs(center.x)<.001f&&Mathf.Abs(y-.711f)<.001f&&Mathf.Abs(depth-2.293f)<.001f,
+                       "Recessed plate clears the turn of the lower lip"))yield break;
+                }
+            }
             var q0=front.transform.rotation;front.Use();yield return Frames(38);
             if(!Require(Quaternion.Angle(q0,front.transform.rotation)>65,"Front door swings around its authored hinge"))yield break;
             var gate=parts.Single(p=>p.name=="Starex tailgate"&&Vector3.Distance(p.transform.position,grey.transform.position)<2.9f);
@@ -796,12 +829,13 @@ namespace ValleyCamcorder
         {
             var node=new GameObject("Independent Starex review camera");var camera=node.AddComponent<Camera>();
             camera.CopyFrom(player.view);camera.enabled=false;camera.nearClipPlane=.012f;
-            camera.fieldOfView=fieldOfView;camera.orthographic=false;camera.aspect=1100f/800;
+            int width=name.StartsWith("svx-ref",StringComparison.Ordinal)?1200:1100;
+            camera.fieldOfView=fieldOfView;camera.orthographic=false;camera.aspect=width/800f;
             var at=body.transform.TransformPoint(eye);var focus=body.transform.TransformPoint(target);
             camera.transform.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at,Vector3.up));
             var previous=RenderTexture.active;
-            var texture=RenderTexture.GetTemporary(1100,800,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
-            var pixels=new Texture2D(1100,800,TextureFormat.RGBA32,false);
+            var texture=RenderTexture.GetTemporary(width,800,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var pixels=new Texture2D(width,800,TextureFormat.RGBA32,false);
             try
             {
                 camera.rect=new Rect(0,0,1,1);
@@ -811,7 +845,7 @@ namespace ValleyCamcorder
                     Debug.Log($"ROAD GLASS {name} projected={visible}");
                 }
                 RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=texture});
-                RenderTexture.active=texture;pixels.ReadPixels(new Rect(0,0,1100,800),0,0);pixels.Apply();
+                RenderTexture.active=texture;pixels.ReadPixels(new Rect(0,0,width,800),0,0);pixels.Apply();
                 File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());
             }
             finally {

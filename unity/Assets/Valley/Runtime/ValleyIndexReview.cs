@@ -543,7 +543,7 @@ namespace ValleyCamcorder
                 else{
                     var file=Path.GetFileName(text.ToString());
                     name=file switch{
-                        "UnityPlayer.dll" or "mono-2.0-bdwgc.dll" or "resources.assets" or
+                        "UnityPlayer.dll" or "mono-2.0-bdwgc.dll" or "data.unity3d" or "resources.assets" or
                         "resources.assets.resS" or "sharedassets0.assets" or "sharedassets0.assets.resS"
                         or "globalgamemanagers" or "level0" or "Assembly-CSharp.dll"=>file,
                         "d3d12.dll" or "D3D12Core.dll" or "dxgi.dll" or "dxcompiler.dll"
@@ -735,6 +735,34 @@ namespace ValleyCamcorder
             if(t.cpuFrameTime>=48||t.gpuFrameTime>=45||t.cpuMainThreadPresentWaitTime>25)
                 Record($"PRESENT observed={Time.frameCount} stamp={presentedAt} cpu={t.cpuFrameTime:F2} main={t.cpuMainThreadFrameTime:F2} present={t.cpuMainThreadPresentWaitTime:F2} gpu={t.gpuFrameTime:F2} render={t.cpuRenderThreadFrameTime:F2}");
         }
+        // Optional, separate from the baseline timing run. Reuse the game
+        // loop markers without turning on any of the guided match controls.
+        static bool battleStages;
+        static UnityEngine.LowLevel.PlayerLoopSystem ordinaryLoop;
+        internal static void StartMatchStages(){
+            if(traceMethods||battleStages)return;
+            battleStages=true;
+            ordinaryLoop=UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
+            traceLines.Clear();start=Time.time;phaseBytes=0;boundary=0;
+            lastStage=null;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            lastClock=0;
+#endif
+            TimeStages();
+        }
+        internal static void StopMatchStages(){
+            if(!battleStages)return;
+            traceMethods=false;
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(ordinaryLoop);
+            if(ResourcesAPI.overrideAPI is ResourceTrace)ResourcesAPI.overrideAPI=null;
+            ordinaryLoop=default;
+            ValleyFrameCost.Summarize();
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            FinishPaging();
+#endif
+            Flush();
+            battleStages=false;
+        }
         internal static void TimeStages(){
             traceMethods=true;
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--detail-cpu")>=0)ValleyFrameCost.Start();
@@ -821,7 +849,7 @@ namespace ValleyCamcorder
         // including outliers, and issue the writes after the final measured frame.
         static readonly System.Collections.Generic.List<string> traceLines=new(2048);
         internal static void Record(string line){
-            if(map)traceLines.Add(line);
+            if(map||battleStages)traceLines.Add(line);
             else if(Debug.isDebugBuild)Debug.Log(line);
         }
         internal static void Flush(){
@@ -1107,6 +1135,9 @@ namespace ValleyCamcorder
         IEnumerator ReviewScout(string folder){
             var car=player.Car;
             if(!car||!car.Scout){Debug.LogError("SCOUT spawn failed");Application.Quit(1);yield break;}
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--scout-clearance")>=0){
+                yield return ReviewScoutClearance(folder,car);yield break;
+            }
             var avatar=player.GetComponent<ValleyYunmi>();
             avatar.ThirdPerson=false;
             IEnumerator Until(System.Func<bool> ready){
@@ -4116,6 +4147,15 @@ namespace ValleyCamcorder
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
+            var switches=System.Environment.GetCommandLineArgs();
+            int tier=System.Array.IndexOf(switches,"--graphics-tier");
+            if(tier>=0&&tier+1<switches.Length&&int.TryParse(switches[tier+1],out int chosen)&&chosen>=0&&chosen<=3){
+                SelectGraphicsPreset(chosen);
+                Debug.Log($"DISPLAY review={chosen} scale={pipeline.renderScale:F3} size={Screen.width}x{Screen.height}");
+            }
+            if(BattleRules.Has("--loadout-check")&&!BattleRules.Has("--match-review")){yield return ReviewLoadout(folder);yield break;}
+            if(BattleRules.Has("--site-audit")){yield return SurveySpace(folder);yield break;}
+            if(BattleRules.Has("--graphics-check")){yield return CheckDisplay(folder);yield break;}
             if(BattleRules.Has("--block-review")){yield return ReviewBlock(folder);yield break;}
             if(BattleRules.Has("--match-review")){yield return ReviewBattle(folder);yield break;}
             var args=System.Environment.GetCommandLineArgs();
@@ -4147,7 +4187,13 @@ namespace ValleyCamcorder
                 if(System.Array.IndexOf(args,"--time-stages")>=0)FieldTrace.TimeStages();
                 double enterAt=Time.realtimeSinceStartupAsDouble;
                 if(BattleRules.Has("--distance-review"))yield return ReviewAltitude(folder,field);
-                if(!field.Choose(home,false)){Debug.LogError("CAMPAIGN setup failed");Application.Quit(1);yield break;}
+                // A neutral field character may not loiter in either team's protected HQ.
+                // Exercise her actual drop, including the normal boundary clock.
+                if(impactMix&&BattleRules.Has("--narrow-escape")){
+                    field.PickRole(FieldRole.Najin);
+                    if(!field.Solo||field.SelectedGround==Vector3.zero){Debug.LogError("CAST no neutral spawn");Application.Quit(1);yield break;}
+                    home="NAJIN";
+                }else if(!field.Choose(home,false)){Debug.LogError("CAMPAIGN setup failed");Application.Quit(1);yield break;}
                 Debug.Log($"CAMPAIGN {seed} {home} {rabbit} {ValleyWeather.Today}");
                 foreach(var flag in FieldTrace.flags)Debug.Log($"POST {flag} {field.MarkerFor(flag)}");
                 bool renderBattle=System.Array.IndexOf(args,"--render-battle")>=0;
@@ -4156,7 +4202,10 @@ namespace ValleyCamcorder
                 ValleyCharacterDemo.fullRatePlanning=System.Array.IndexOf(args,"--full-planning")>=0;
                 if(ground){
                     if(!field.Deploy()){Debug.LogError("DEPLOY failed");Application.Quit(1);yield break;}
-                    for(int i=0;i<1100&&field.Active;i++)yield return null;
+                    // A headless or hidden client may run thousands of updates
+                    // per second. Allow the actual deployment clock to finish.
+                    double deploymentDeadline=Time.realtimeSinceStartupAsDouble+45;
+                    while(field.Active&&Time.realtimeSinceStartupAsDouble<deploymentDeadline)yield return null;
                     if(field.Active||!player.view.enabled){Debug.LogError("GROUND unavailable");Application.Quit(1);yield break;}
                     Debug.Log($"GROUND {player.transform.position} frame={Time.frameCount} enterMs={(Time.realtimeSinceStartupAsDouble-enterAt)*1000:F1} size={Screen.width}x{Screen.height} window={Screen.fullScreenMode} graphics={graphicsPreset} scale={pipeline.renderScale:F2}");
                 }
@@ -6029,8 +6078,10 @@ namespace ValleyCamcorder
                 shot=new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
                 shot.ReadPixels(new Rect(0,0,target.width,target.height),0,0);
                 shot.Apply();
-            }else shot=ScreenCapture.CaptureScreenshotAsTexture();
+            }else if(BattleRules.Has("--review-surface"))shot=RenderWorldReview();
+            else shot=ScreenCapture.CaptureScreenshotAsTexture();
             RenderTexture.active=old;
+            if(!target&&!FrameHasRange(shot))Debug.LogWarning($"REVIEW NO IMAGE {name}, do not count this capture");
             if(!shot)return;
             if(cost!=null){cost(name+"Capture",start);start=Time.realtimeSinceStartupAsDouble;}
             var bytes=shot.EncodeToPNG();

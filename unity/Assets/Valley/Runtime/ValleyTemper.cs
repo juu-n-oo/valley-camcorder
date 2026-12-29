@@ -6,6 +6,7 @@ namespace ValleyCamcorder {
         readonly int[] lastGesture=new int[3];
         readonly RaycastHit[] hazardHits=new RaycastHit[12];
         float nextGlance,dangerAt,dangerSpeed,strain;
+        float lastScare=-100,precedingScare=-100,shakenUntil;
         int dangerBike;
         Vector3 dangerPoint,dangerHeading;
         double nextChatter,voiceEnd;
@@ -96,9 +97,18 @@ namespace ValleyCamcorder {
             if(intensity>0&&Time.time<=expire&&weight<=intensity&&pending!=Occasion.Bold)return;
             due=Time.time+lag;expire=due+2.25f;pending=what;intensity=weight;
             if(what!=Occasion.Bold)strain=Mathf.Min(2.5f,strain+weight*.85f);
+            // Speech has its own cooldown. Count distinct close calls even
+            // when the time between two audible responses varies. A rocket
+            // passing the ear and immediately bursting is one such event.
+            if(what==Occasion.CloseBlast&&weight>=.72f&&Time.time-lastScare>=1.25f){
+                if(Time.time-precedingScare<=18)shakenUntil=Time.time+6;
+                precedingScare=lastScare;
+                lastScare=Time.time;
+            }
         }
         internal void ClearCloseCalls(){
             intensity=dangerSpeed=strain=0;voiceEnd=0;nextGlance=0;
+            lastScare=precedingScare=-100;shakenUntil=0;
             for(int k=0;k<3;k++)mine[k].until=mine[k].gestureAfter=mine[k].nextCry=0;
             for(int k=0;k<selfRead.Length;k++)if(selfRead[k]){
                 selfRead[k]=false;if(responses[k]!=null&&responses[k].source)responses[k].source.Stop();
@@ -160,7 +170,7 @@ namespace ValleyCamcorder {
             if(Time.time<due||clock<mine[role].until||clock<mine[role].gestureAfter)return;
             // The aftershock is audibly different after repeated stress.
             // A badly hurt soldier never laughs at a near miss.
-            bool low=p.Health<=28||strain>1.55f;
+            bool low=p.Health<=28||strain>1.55f||Time.time<shakenUntil;
             var cue=low?Occasion.Spent:pending;
             if(Say(p.GameCentre,null,cue,role,intensity))intensity=0;
         }

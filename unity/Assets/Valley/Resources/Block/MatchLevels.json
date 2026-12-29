@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "buildings": [301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,801,802,900],
+  "street": [
+    {"id":"SW HQ","name":"UPPER BLOCK","district":"UPPER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"NE HQ","name":"LOWER BLOCK","district":"LOWER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"A","name":"ARCADE","district":"UPPER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"B","name":"UPPER LOT","district":"UPPER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"C","name":"CROSSING","district":"UPPER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"D","name":"COURT","district":"UPPER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"E","name":"CEDARS","district":"LOWER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"F","name":"SLIDE","district":"LOWER","building":0,"floor":0,"room":"Street","redeploy":true},
+    {"id":"G","name":"GREEN ROOF","district":"LOWER","building":0,"floor":0,"room":"Street","redeploy":true}
+  ],
+  "posts": [
+    {"id":"H","name":"WEST GALLERY","district":"UPPER","building":317,"floor":4,"room":"Post","node":"Post","height":1.1,"radiusEast":1.5,"radiusSouth":3.5,"sector":0,"links":["A","B"],"redeploy":true,"value":1,"lift":true},
+    {"id":"I","name":"HIGH WALK","district":"UPPER","building":318,"floor":9,"room":"Post","node":"Post","height":1.1,"radiusEast":1.5,"radiusSouth":3.5,"sector":1,"links":["B","D"],"redeploy":true,"value":1,"lift":true},
+    {"id":"J","name":"STAIR HALL","district":"LOWER","building":301,"floor":4,"room":"Post","node":"Post","height":1.1,"radiusEast":2.4,"radiusSouth":2,"sector":2,"links":["E","G"],"redeploy":true,"value":1,"lift":true},
+    {"id":"K","name":"EAST LANDING","district":"LOWER","building":303,"floor":9,"room":"Post","node":"Post","height":1.1,"radiusEast":2.4,"radiusSouth":2,"sector":2,"links":["F","G"],"redeploy":true,"value":1,"lift":true},
+    {"id":"L","name":"MARKET","district":"LOWER","building":801,"floor":1,"room":"Post","node":"Post","height":1.1,"radiusEast":4.1,"radiusSouth":2.8,"sector":1,"links":["C","F"],"redeploy":true,"value":1,"lift":false},
+    {"id":"M","name":"GARAGE","district":"LOWER","building":900,"floor":-1,"room":"Post","node":"Post","height":1.95,"radiusEast":6.5,"radiusSouth":4.5,"sector":1,"links":["D","G"],"redeploy":true,"value":1,"lift":false}
+  ],
+  "modes": [
+    {"mode":"Conquest","extra":["H","I","J","K","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"Breakthrough","extra":["H","J","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"TotalWar","extra":["H","I","J","K","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"TeamDeathmatch","extra":["H","J","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"FreeForAll","extra":["H","J","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"CaptureTheFlag","extra":[],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"Territory","extra":[],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"TreasureHunt","extra":["H","I","J","K","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"Tag","extra":[],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"Escort","extra":[],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"Siege","extra":["I","J","K","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"VehicleWarfare","extra":[],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"LastStanding","extra":["H","J","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"MultiFaction","extra":["H","I","J","K","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]},
+    {"mode":"Sandbox","extra":["H","I","J","K","L","M"],"closed":[],"bays":["SW HQ","NE HQ","A","B","C","E","F","G"]}
+  ],
+  "depots": [
+    {"site":"SW HQ","allow":15,"teams":255,"bikes":5,"cars":5,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":3},
+    {"site":"NE HQ","allow":15,"teams":255,"bikes":5,"cars":5,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":3},
+    {"site":"A","allow":11,"teams":255,"bikes":2,"cars":1,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":5},
+    {"site":"B","allow":15,"teams":255,"bikes":2,"cars":1,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":5},
+    {"site":"C","allow":11,"teams":255,"bikes":2,"cars":1,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":5},
+    {"site":"E","allow":11,"teams":255,"bikes":2,"cars":1,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":5},
+    {"site":"F","allow":7,"teams":255,"bikes":2,"cars":1,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":5},
+    {"site":"G","allow":11,"teams":255,"bikes":2,"cars":1,"chance":1,"restockSeconds":-1,"route":true,"facing":"lane","floorTolerance":0.48,"bikeWidth":0.86,"carWidth":1.9,"exitMeters":5}
+  ]
+}

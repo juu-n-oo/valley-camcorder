@@ -60,6 +60,14 @@ namespace ValleyCamcorder {
         static int boardCommand=-1;
         static bool nextUpper;
         static string expectedBase,expectedKit;
+        static HouseKit expectedVehicle;
+        static bool SameVehicle(HouseKit a,HouseKit b){
+            if(a==null||b==null)return a==b;
+            if(a.hull!=b.hull||a.scout!=b.scout||a.tracks!=b.tracks||a.main!=b.main||
+                a.flameScout!=b.flameScout||a.paint.Count!=b.paint.Count)return false;
+            foreach(var p in a.paint)if(!b.paint.TryGetValue(p.Key,out var tint)||tint!=p.Value)return false;
+            return true;
+        }
         static FieldRole expectedRole;
         internal void ContinueReview(bool ok){
             bool boardFlow=BattleRules.Has("--match-board-flow");
@@ -73,7 +81,8 @@ namespace ValleyCamcorder {
             auditRound++;
             if(boardFlow){
                 var field=player.StrategicView;
-                expectedBase=field.Home;expectedKit=field.StartKit;expectedRole=field.StartRole;
+                expectedBase=field.StartHome??field.Home;expectedKit=field.StartKit;expectedRole=field.StartRole;
+                expectedVehicle=field.StartVehicle;
                 nextUpper=boardCommand==2?!ValleyBlock.Active:ValleyBlock.Active;
                 Debug.Log($"MATCH COMMAND index={boardCommand} from={MatchMapName} role={expectedRole} kit={expectedKit} base={expectedBase}");
                 field.DispatchBoard(boardCommand);

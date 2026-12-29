@@ -4,7 +4,7 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyTape
     {
-        enum Page { Title, Single, Battle, Options, Credits, Difficulty, Maps, Player, Vehicles, Bicycle, Pause, Match }
+        enum Page { Title, Single, Battle, Options, Credits, Difficulty, Maps, Player, Vehicles, Bicycle, Pause, Match, Display, Optics }
         Page page;
         int category,slot,styleGroup,cycleGroup,difficulty=1;
         internal float brightness=1;
@@ -16,7 +16,7 @@ namespace ValleyCamcorder
         static readonly Color tapeBlue=new Color32(3,56,166,255),mint=new Color32(128,207,199,255),
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
-            "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE","MATCH RULES"};
+            "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE","MATCH RULES","GRAPHICS","CAMERA"};
         static readonly string[] categories={"MELEE","PISTOLS","PDW","ASSAULT","SNIPER","SHOTGUNS","LAUNCHER","MISC","CLOTHES","EXTRAS","RIFLES","EXPLOSIVES"};
         static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND","ARMOR"};
         static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
@@ -184,13 +184,13 @@ namespace ValleyCamcorder
 
         }
         void Open(Page target){
-            if(page==Page.Options)SaveOptions();
+            if(page is Page.Options or Page.Display or Page.Optics)SaveOptions();
             if(page==Page.Match)SaveMatch();
             ClosePreview();
             lastClick=-1;
             page=target;
             if(page==Page.Vehicles)for(int i=0;i<2;i++)cars[i]=new IndexPreview(null,player,ModelKit(i));
-            if(page==Page.Player)preview=new IndexPreview(null);
+            if(page==Page.Player){ClearPresetPrompt();preview=new IndexPreview(null);}
             if(page==Page.Bicycle||page==Page.Vehicles){
                 if(!displayBike)displayBike=player.Showroom;
                 if(displayBike)preview=new IndexPreview(displayBike);
@@ -214,12 +214,14 @@ namespace ValleyCamcorder
             if(page==Page.Pause){player.PlayTape(fullScreen);return;}
             Open(page switch{
                 Page.Single or Page.Credits=>Page.Title,
+                Page.Optics=>Page.Display,
+                Page.Display=>Page.Options,
                 Page.Options=>MapPause||player.PlaybackStarted?Page.Pause:Page.Title,
                 Page.Battle=>Page.Single,Page.Bicycle=>Page.Vehicles,_=>Page.Battle
             });
         }
         void Menu(Rect frame){
-            if(!InDeploymentSetup&&player.PlaybackStarted&&page!=Page.Options)page=Page.Pause;
+            if(!InDeploymentSetup&&player.PlaybackStarted&&page!=Page.Options&&page!=Page.Display&&page!=Page.Optics)page=Page.Pause;
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(frame.position,Quaternion.identity,new Vector3(frame.width/960,frame.height/720,1));
             bool index=page>=Page.Maps&&page<=Page.Bicycle;
@@ -266,6 +268,8 @@ namespace ValleyCamcorder
                         SetLevel(i);
                     }
                     break;
+                case Page.Optics:ShowOptics();break;
+                case Page.Display:DisplayMenu();break;
                 case Page.Options:
                     var e=Event.current;
                     if(e.button==0&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag||e.type==EventType.MouseUp)){
@@ -276,9 +280,7 @@ namespace ValleyCamcorder
                     Slider(0,"VOLUME",AudioListener.volume,0,1);
                     Slider(1,"BRIGHTNESS",brightness,.55f,1.55f);
                     Slider(2,"MOUSE SPEED",player.mouseGain,.25f,2.5f);
-                    if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset])){
-                        SelectGraphicsPreset((graphicsPreset+1)%4);SaveOptions();
-                    }
+                    if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset]))Open(Page.Display);
                     if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED")){fullScreen=!fullScreen;ApplyWindow();SaveOptions();}
                     if(Row(5,"INSPECT    "+ValleyEquipment.InspectionKey.ToString().ToUpperInvariant()))ValleyEquipment.NextInspectionKey();
                     if(Row(6,"NPC LEVEL   "+levels[difficulty]))SetLevel((difficulty+1)%3);
@@ -340,6 +342,8 @@ namespace ValleyCamcorder
             PlayerPrefs.SetFloat("Zuly.Look",player.mouseGain);
             PlayerPrefs.SetInt("Zuly.Fullscreen",fullScreen?1:0);
             PlayerPrefs.SetInt("Zuly.Graphics",graphicsPreset);
+            PlayerPrefs.SetString("Zuly.Display1",Pack(savedDisplay));
+            PlayerPrefs.SetInt("Zuly.Optics",customOptics);
             PlayerPrefs.Save();
         }
         void AdjustOptions(Vector2 pos,bool down,bool held){
@@ -461,7 +465,7 @@ namespace ValleyCamcorder
                 if(Choice(tab,list[i],i==(bike?cycleGroup:category),true,bike?19:15)){
                     lastClick=-1;
                     if(bike)cycleGroup=i;
-                    else{category=i;styleGroup=category==9?3:0;}
+                    else{ClearPresetPrompt();category=i;styleGroup=category==9?3:0;}
                 }
             }
             if(!bike)for(int i=0;i<5;i++){
@@ -469,10 +473,9 @@ namespace ValleyCamcorder
                 Cell(box,i==slot);
                 Caption(new Rect(box.x,box.y+4,68,23),(i+1).ToString(),18,paper);
                 Icon(new Rect(box.x+3,box.y+26,62,42),player.gadgets[i]);
-                if(GUI.Button(box,GUIContent.none,GUIStyle.none))slot=i;
+                if(GUI.Button(box,GUIContent.none,GUIStyle.none)){ClearPresetPrompt();slot=i;}
             }
             if(!bike&&byCategory[category]!=null){
-                Caption(new Rect(20,648,670,48),"CHOOSE A SLOT AND DOUBLE CLICK AN ITEM",21,paper);
                 var choices=byCategory[category];
                 for(int option=0;option<choices.Length;option++){
                     int gear=choices[option];
@@ -481,24 +484,12 @@ namespace ValleyCamcorder
                     Cell(box,player.gadgets[slot]==gear);
                     Icon(new Rect(box.x+10,230,itemWidth-20,98),gear);
                     Caption(new Rect(box.x,330,itemWidth,42),item[gear],category==0?16:choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
-                    if(Double(box)){
-                        int other=System.Array.IndexOf(player.gadgets,gear);
-                        if(other>=0)player.gadgets[other]=player.gadgets[slot];
-                        player.gadgets[slot]=gear;
-                        player.Equipment.WarmSelection(gear);
-                        if(System.Array.IndexOf(player.gadgets,player.Equipment.Selected)<0)
-                            player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&!ValleyMelee.IsWeapon(id)&&!ValleyResupply.IsFieldItem(id)));
-                    }
+                    if(Double(box))FitSlot(gear);
                 }
                 if(category==7){
-                    Caption(new Rect(x,385,255,30),"AUTO RESUPPLY  /  3 M",16,paper);
-                    Caption(new Rect(x+265,385,255,30),"AUTO HEAL  3 M",16,paper);
-                    Caption(new Rect(x+310,430,205,36),"LMB  PLACE",17,paper);
-                    Caption(new Rect(x+310,470,205,36),"ACTIVE  120 SEC",17,paper);
-                    Caption(new Rect(x+310,510,205,36),"COOLDOWN  180 SEC",17,paper);
+                    Caption(new Rect(x,385,530,28),"LMB PLACE   /   AUTO 3 M   /   120s ON   /   180s COOLDOWN",15,paper);
                 }
-                for(int i=0;i<5;i++)
-                    Caption(new Rect(x,415+40*i,310,38),(i+1)+"   "+item[player.gadgets[i]],21,i==slot?cursor:paper);
+                LoadoutPanel();
                 return;
             }
             if(!bike){
@@ -549,6 +540,7 @@ namespace ValleyCamcorder
                         if(group==1&&i!=0)values[0]=0;
                         preview?.Dress();
                         player.GetComponent<ValleyNajin>()?.Redress();
+                        player.SaveLoadout();
                     }
                     return;
                 }

@@ -61,11 +61,23 @@ namespace ValleyCamcorder
    return best<9;
   }
   bool Self(Collider c)=>c.transform.IsChildOf(transform)||Scout&&CrewCollider(c)||Human&&c.GetComponentInParent<ValleyPlayer>()==owner||npc&&c.GetComponentInParent<ValleyCharacterDemo>()==npc;
-  internal static bool Room(Vector3 at,Vector3 dir){
+  static readonly Collider[] doorOccupants=new Collider[16];
+  internal static bool Room(Vector3 at,Vector3 dir,Transform buyer=null){
    var q=Quaternion.LookRotation(dir);
-   return !Physics.CheckBox(at+Vector3.up*1.49f,new(1.02f,1.17f,2.03f),q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-    &&!Physics.CheckBox(at+q*new Vector3(-1.55f,1.11f,-.66f),new(.59f,.88f,.67f),q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-    &&Physics.Raycast(at+q*new Vector3(-1.65f,.6f,-.55f),Vector3.down,1,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+   const int mask=Physics.DefaultRaycastLayers;
+   const QueryTriggerInteraction triggers=QueryTriggerInteraction.Ignore;
+   if(Physics.CheckBox(at+Vector3.up*1.49f,new(1.02f,1.17f,2.03f),q,mask,triggers))return false;
+   var centre=at+q*new Vector3(-1.55f,1.11f,-.66f);
+   var extent=new Vector3(.59f,.88f,.67f);
+   if(!buyer){
+    if(Physics.CheckBox(centre,extent,q,mask,triggers))return false;
+   }else{
+    // An on-foot buyer already occupies the driver doorway, never the hull.
+    int n=Physics.OverlapBoxNonAlloc(centre,extent,doorOccupants,q,mask,triggers);
+    if(n==doorOccupants.Length)return false;
+    for(int i=0;i<n;i++)if(!doorOccupants[i].transform.IsChildOf(buyer))return false;
+   }
+   return Physics.Raycast(at+q*new Vector3(-1.65f,.6f,-.55f),Vector3.down,1,mask,triggers);
   }
   internal bool Flooded {get;private set;}
   bool Afloat(Vector3 p)=>amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*.08f);
@@ -904,6 +916,10 @@ namespace ValleyCamcorder
    using var entryAudit=ValleyEntryReview.Measure(2);
     using var frameTimer=new FieldTrace.Measurement("HouseDrive.Update");
    if(!owner){Destroy(gameObject);return;}
+   // The pilot's actor waits through staging. Keep autonomous scouting,
+   // recruitment and supply on the same clock. At the end only the film
+   // owns the remaining braking motion.
+   if(owner.StrategicView&&owner.StrategicView.CombatBlocked)return;
    if(support)SupportTick();
    if(Scout&&!owner.Paused)CabinRain(Time.deltaTime,ValleyWeather.Storm);
    if(!Scout&&!Human&&!npc&&Board==0&&Time.time>parkUntil)Destroy(gameObject);

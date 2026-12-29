@@ -70,7 +70,8 @@ namespace ValleyCamcorder
         // and the same carry state regardless of earlier previews.
         internal void FirstLiftAgain(int slot)=>pickedUp&=~(1UL<<slot);
         internal void SetLabStart(int slot,bool first){
-            clock=noticeUntil=rattleTime=swayX=swayY=0;
+            clock=noticeUntil=rattleTime=0;
+            motion=default;
             groundedLast=groundValid=false;
             sway=toGround=0;
             ulong bit=1UL<<slot;
@@ -281,25 +282,165 @@ namespace ValleyCamcorder
             }finally{Object.Destroy(baked);}
         }
         bool caseWidePreview;
+        // A wrist guide can remain aligned even if the skinned meshes part.
+        // At each sampled pose, intersect short lines parallel to the palm
+        // axis with both posed surfaces, at the centre and around a 14 mm ring.
+        sealed class WristSection : System.IDisposable
+        {
+            // Match ValleyMarbleReview. The left hand has negative scale.
+            // Apply it once via the joint hierarchy. Also compare a compensated
+            // renderer bake to the weighted positions on the same wrist band.
+            sealed class Bind
+            {
+                readonly Vector3[] points;
+                readonly BoneWeight[] weights;
+                readonly Matrix4x4[] rest,pose;
+                readonly Transform[] joints;
+                internal Bind(SkinnedMeshRenderer skin){
+                    var surface=skin.sharedMesh;
+                    points=surface.vertices;weights=surface.boneWeights;
+                    rest=surface.bindposes;pose=new Matrix4x4[rest.Length];
+                    joints=skin.bones;
+                }
+                internal void Update(Matrix4x4 wrist){
+                    for(int i=0;i<pose.Length;i++)pose[i]=wrist*joints[i].localToWorldMatrix*rest[i];
+                }
+                internal Vector3 At(int i){
+                    var v=points[i];var w=weights[i];
+                    return pose[w.boneIndex0].MultiplyPoint3x4(v)*w.weight0+
+                           pose[w.boneIndex1].MultiplyPoint3x4(v)*w.weight1+
+                           pose[w.boneIndex2].MultiplyPoint3x4(v)*w.weight2+
+                           pose[w.boneIndex3].MultiplyPoint3x4(v)*w.weight3;
+                }
+            }
+            readonly System.Collections.Generic.Dictionary<SkinnedMeshRenderer,Bind> binds=new();
+            const int Samples=13;
+            readonly Mesh mesh=new Mesh();
+            readonly System.Collections.Generic.List<Vector3> vertices=new();
+            readonly System.Collections.Generic.List<int> triangles=new();
+            readonly Vector2[] cuts=new Vector2[Samples];
+            readonly float[] arm=new float[Samples],palm=new float[Samples];
+            public WristSection(){
+                for(int i=1;i<Samples;i++){
+                    float t=(i-1)*(Mathf.PI*2/(Samples-1));
+                    cuts[i]=new Vector2(Mathf.Cos(t),Mathf.Sin(t))*.014f;
+                }
+            }
+            public void Dispose()=>Object.Destroy(mesh);
+            static SkinnedMeshRenderer Forearm(ValleyHands.Chain chain){
+                foreach(var part in chain.najinArm.GetComponentsInChildren<SkinnedMeshRenderer>()){
+                    var bones=part.bones;
+                    if(bones.Length>0&&bones[^1]&&bones[^1].name=="Carpal transition")return part;
+                }
+                return null;
+            }
+            void Slice(SkinnedMeshRenderer skin,Matrix4x4 wrist,bool sleeve,float[] result,out float bakeMm){
+                bakeMm=-1;
+                for(int i=0;i<Samples;i++)result[i]=sleeve?float.NegativeInfinity:float.PositiveInfinity;
+                if(!skin||!skin.enabled||skin.forceRenderingOff||!skin.sharedMesh)return;
+                if(!binds.TryGetValue(skin,out var bind))binds[skin]=bind=new Bind(skin);
+                bind.Update(wrist);
+                skin.BakeMesh(mesh,true);
+                var pose=wrist*skin.transform.localToWorldMatrix;
+                mesh.GetVertices(vertices);
+                float error=0;
+                for(int i=0;i<vertices.Count;i++){
+                    var p=bind.At(i);
+                    if(Mathf.Abs(p.z)<.036f&&p.x*p.x+p.y*p.y<.024f*.024f)
+                        error=Mathf.Max(error,(pose.MultiplyPoint3x4(vertices[i])-p).sqrMagnitude);
+                    vertices[i]=p;
+                }
+                bakeMm=1000*Mathf.Sqrt(error);
+                mesh.GetTriangles(triangles,0);
+                for(int t=0;t<triangles.Count;t+=3){
+                    var a=vertices[triangles[t]];
+                    var b=vertices[triangles[t+1]];
+                    var c=vertices[triangles[t+2]];
+                    if(a.z>.036f&&b.z>.036f&&c.z>.036f||a.z<-.036f&&b.z<-.036f&&c.z<-.036f)continue;
+                    b-=a;c-=a;
+                    float determinant=b.x*c.y-b.y*c.x;
+                    if(Mathf.Abs(determinant)<1e-13f)continue;
+                    for(int k=0;k<Samples;k++){
+                        float x=cuts[k].x-a.x,y=cuts[k].y-a.y;
+                        float u=(x*c.y-y*c.x)/determinant;
+                        if(u<-.00001f||u>1.00001f)continue;
+                        float v=(b.x*y-b.y*x)/determinant;
+                        if(v<-.00001f||u+v>1.00001f)continue;
+                        float z=a.z+u*b.z+v*c.z;
+                        if(Mathf.Abs(z)>.036f)continue;
+                        result[k]=sleeve?Mathf.Max(result[k],z):Mathf.Min(result[k],z);
+                    }
+                }
+            }
+            internal bool Connected(ValleyHands.Chain chain,int dress,int step,bool left){
+                var frame=chain.frame;
+                var wrist=Matrix4x4.TRS(frame.position,frame.rotation,Vector3.one).inverse;
+                Slice(Forearm(chain),wrist,true,arm,out float sleeveBake);
+                Slice(chain.model.GetComponentInChildren<SkinnedMeshRenderer>(),wrist,false,palm,out float handBake);
+                int hits=0;
+                float smallest=float.PositiveInfinity;
+                for(int k=0;k<Samples;k++){
+                    float overlap=arm[k]-palm[k];
+                    if(float.IsInfinity(overlap)||float.IsNaN(overlap))continue;
+                    hits++;
+                    smallest=Mathf.Min(smallest,overlap);
+                }
+                bool connected=hits==Samples&&smallest>=0;
+                Debug.Log($"CASE-SEAM profile={dress} step={step} left={left} samples={hits} centreMm={1000*(arm[0]-palm[0]):F3} minimumMm={smallest*1000:F3} sleeveBakeMm={sleeveBake:F3} handBakeMm={handBake:F3} pass={connected}");
+                return connected;
+            }
+        }
+
+        // The park has trees beside the review marker. Keep the ordinary
+        // impact and interruption rules, but face a clearing when measuring
+        // a complete reload. Use the nearest clear direction at the same spot.
+        float CaseReviewHeading(float initial){
+            var eye=player.view.transform.position;
+            var origin=player.transform.position;
+            origin.y+=Mathf.Clamp(eye.y-origin.y,1.15f,1.62f);
+            var hits=new RaycastHit[24];
+            float best=initial,span=-1;
+            for(int i=0;i<48;i++){
+                float yaw=initial+((i+1)/2)*(i%2==0?-7.5f:7.5f);
+                float clear=12;
+                for(int k=0;k<2;k++){
+                    var ray=Quaternion.Euler(k*5, yaw,0)*Vector3.forward;
+                    int count=Physics.SphereCastNonAlloc(origin,.32f,ray,hits,clear,
+                        player.interactionMask,QueryTriggerInteraction.Ignore);
+                    for(int j=0;j<count;j++)
+                        if(!hits[j].collider.transform.IsChildOf(player.transform))
+                            clear=Mathf.Min(clear,hits[j].distance);
+                    if(clear<=span)break;
+                }
+                if(clear>span){span=clear;best=yaw;}
+                if(span>=12)break;
+            }
+            Debug.Log($"CASE-SITE yaw={best:F1} clearM={span:F2}");
+            return best;
+        }
         IEnumerator ReviewCaseArms(string folder,bool save,int profile,bool flanks){
             var gear=player.Equipment;
             var tube=gear.ReviewFlagCase;
             var camera=player.view;
             var eof=new WaitForEndOfFrame();
             var start=player.transform.position;
-            float yaw=player.transform.eulerAngles.y;
+            float yaw=CaseReviewHeading(player.transform.eulerAngles.y);
             const float dt=1f/30;
             int failures=0,cases=0;
             int previous=player.gadgets[0];
             foreach(int dress in profile>=0?new[]{profile}:new[]{0,1,3,6}){
                 if(dress>8){failures++;break;}
                 FieldUniform.ReviewDress(dress,player);
+                // Redressing can replace skin or bone bindings on the renderer.
+                using var seam=new WristSection();
                 player.Warp(start,yaw);
                 player.gadgets[0]=6;
                 player.BenchBegin(5);
                 int initial=tube.Shots,mask=0,lost=0,pairs=0,images=0;
                 float maxGap=0,maxBend=0;
                 bool inspected=false,low=false,raised=false,prone=false,clear=false;
+                int joins=0,gaps=0,firstDrop=-1;
+                float blast=0;
                 float maxL=0,maxR=0;
                 int stepL=0,stepR=0;
                 bool Arm(ValleyHands.Chain chain,out float gap){
@@ -315,6 +456,8 @@ namespace ValleyCamcorder
                         move=n>=433&&n<450?new Vector2(.15f,.37f):default
                     });
                     bool frame=n is 8 or 15 or 26 or 40 or 59 or 109 or 164 or 240 or 254 or 284 or 312 or 333 or 367 or 410 or 447 or 477 or 496 or 507;
+                    if(player.Incapacitated&&firstDrop<0)firstDrop=n;
+                    blast=Mathf.Max(blast,player.BlastExposure);
                     if(!frame&&n%4!=0)continue;
                     yield return null;
                     yield return eof;
@@ -340,6 +483,8 @@ namespace ValleyCamcorder
                             bool free=CaseAperture(camera,tube,l,dress,n);
                             if(n==240)clear=free;
                         }
+                        if(left){joins++;if(!seam.Connected(l,dress,n,true))gaps++;}
+                        if(right){joins++;if(!seam.Connected(r,dress,n,false))gaps++;}
                         var lp=camera.WorldToViewportPoint(l.frame.position);
                         var rp=camera.WorldToViewportPoint(r.frame.position);
                         Debug.Log($"CASE-PAIR profile={dress} step={n} stage={tube.State} L={left} R={right} mm={lg:F3}/{rg:F3} bend={l.ReviewWristBend:F1}/{r.ReviewWristBend:F1} palmMm={l.PalmError.magnitude*1000:F2}/{r.PalmError.magnitude*1000:F2} uvL={lp:F3} uvR={rp:F3}");
@@ -369,7 +514,10 @@ namespace ValleyCamcorder
                 }
                 Debug.Log($"CASE-REACH profile={dress} clear={clear} maxLmm={maxL:F3} atL={stepL} maxRmm={maxR:F3} atR={stepR}");
                 bool aspectMatch=Mathf.Abs(camera.aspect-(caseWidePreview?16f/9f:4f/3f))<.006f;
-                bool ok=aspectMatch&&clear&&lost==0&&pairs>=100&&mask==126&&inspected&&low&&prone&&raised&&tube.Holstered&&tube.Shots==initial+1&&tube.Ammo==1;
+                bool connected=joins>=30&&gaps==0;
+                Debug.Log($"CASE-JOINS profile={dress} checked={joins} gaps={gaps} pass={connected}");
+                Debug.Log($"CASE-IMPACT profile={dress} downAt={firstDrop} blast={blast:F3}");
+                bool ok=aspectMatch&&clear&&connected&&firstDrop<0&&lost==0&&pairs>=100&&mask==126&&inspected&&low&&prone&&raised&&tube.Holstered&&tube.Shots==initial+1&&tube.Ammo==1;
                 Debug.Log($"CASE-ARMS profile={dress} pairs={pairs} lost={lost} maxGapMm={maxGap:F3} maxBend={maxBend:F1} stages={mask} inspect={inspected} low={low} prone={prone} raised={raised} stowed={tube.Holstered} shots={tube.Shots-initial} ammo={tube.Ammo} images={images} aspect={camera.aspect:F3} ok={ok}");
                 if(!ok)failures++;
                 cases++;
@@ -419,7 +567,9 @@ namespace ValleyCamcorder
                 bool close=ValleyMelee.IsWeapon(id);
                 bool primary=false,secondary=false,wind=false,release=false,returning=false;
                 int shots=gear.Shots,stock=0,frames=0,failed=-1;
-                float grip=0,tip=0,steering=0,bend=0;
+                float grip=0,tip=0,steering=0,bend=0,crowd=0;
+                int gripStep=0,bendStep=0,barStep=-1;
+                float barClearance=-1;
                 int measured=0;
                 player.gadgets[1]=id;
                 for(int n=0;n<76;n++){
@@ -436,7 +586,14 @@ namespace ValleyCamcorder
                     var left=player.hands.CurrentLeft;
                     frames++;
                     steering=Mathf.Max(steering,player.hands.BicycleRightGripError);
-                    if(!third)bend=Mathf.Max(bend,left.ReviewWristBend);
+                    if(!third&&left.ReviewWristBend>bend){bend=left.ReviewWristBend;bendStep=n;}
+                    if(close&&!third&&n>=15&&left.ContactActive&&left.ReviewWristBend>=0){
+                        var bar=player.Bicycle.RiderGrip(1);
+                        var along=left.frame.position-left.sleeveElbow;
+                        float u=Mathf.Clamp01(Vector3.Dot(bar-left.sleeveElbow,along)/Mathf.Max(.00001f,along.sqrMagnitude));
+                        float toBar=Vector3.Distance(bar,left.sleeveElbow+along*u);
+                        if(barStep<0||toBar<barClearance){barClearance=toBar;barStep=n;}
+                    }
                     if(close){
                         if(!player.CycleMelee||player.melee.id!=id)continue;
                         if(player.melee.Swinging){
@@ -444,7 +601,9 @@ namespace ValleyCamcorder
                             else secondary=true;
                         }
                         if(n>=15){
-                            grip=Mathf.Max(grip,player.melee.ReviewFinalGrip(left));
+                            var error=player.melee.ReviewFinalGrip(left);
+                            if(error>grip){grip=error;gripStep=n;}
+                            crowd=Mathf.Max(crowd,left.JointOverlap());
                             tip=Mathf.Max(tip,player.melee.PadError);measured++;
                         }
                     }else if(player.CycleWand){
@@ -465,6 +624,7 @@ namespace ValleyCamcorder
                 int rounds=gear.Shots-shots;
                 bool effect=close?primary&&secondary&&rounds==0:wind&&release&&returning&&rounds==1&&stock==gear.Ammo+1;
                 bool pass=effect&&failed<0&&frames==74&&measured>=32&&steering<.005f&&grip<(close?.005f:.009f);
+                if(close)Debug.Log($"CYCLE-HILT id={id} third={third} gripStep={gripStep} bendStep={bendStep} crowdMm={crowd*1000:F3} barStep={barStep} barAxisMm={(barStep<0?-1:barClearance*1000):F2}");
                 Debug.Log($"CYCLE-ITEM id={id} third={third} frames={frames} failed={failed} measured={measured} primary={primary} secondary={secondary} wind={wind} release={release} return={returning} shots={rounds} stock={stock}->{gear.Ammo} gripMm={grip*1000:F3} tipMm={tip*1000:F3} steerMm={steering*1000:F3} wrist={bend:F2} ok={pass}");
                 cases++;if(!pass)failures++;
                 if(!player.Bicycle){Application.Quit(1);yield break;}
@@ -673,6 +833,216 @@ namespace ValleyCamcorder
             Debug.Log($"VITAL END count={cases} passed={passed} failures={cases-passed}");
             Application.Quit(cases==16&&passed==cases?0:1);
         }
+        // Evaluate both settled grips throughout a reload. A passing pad
+        // during a reach has no fixed target, so count it separately.
+        struct ServiceContact
+        {
+            int frames,digit;
+            float tip,tipAt,crowd,crowdAt,palm,bend,bendAt;
+            internal void Read(ValleyHands.Chain hand,Vector3[] pads,float phase){
+                ++frames;
+                float turn=hand.ReviewWristBend;
+                if(turn>bend){bend=turn;bendAt=phase;}
+                float overlap=hand.JointOverlap();
+                if(overlap>crowd){crowd=overlap;crowdAt=phase;}
+                palm=Mathf.Max(palm,hand.PalmError.magnitude);
+                for(int i=0;i<5;i++){
+                    if(!hand.ReviewJoint(i,2))continue;
+                    float gap=Vector3.Distance(hand.DigitPad(i),pads[i]);
+                    if(gap>tip){tip=gap;digit=i;tipAt=phase;}
+                }
+            }
+            internal void Report(int id,string hand,string goal,int free){
+                if(frames==0&&goal=="part")return;
+                Debug.Log($"SERVICE-GRIP id={id} hand={hand} goal={goal} frames={frames} free={free} palmMm={palm*1000:F3} tipMm={tip*1000:F3} digit={digit} tipAt={tipAt:F4} crowdMm={crowd*1000:F3} crowdAt={crowdAt:F4} bend={bend:F2} bendAt={bendAt:F4}");
+            }
+        }
+        struct ServicePath
+        {
+            ServiceContact rest,part;
+            int free;
+            internal void Read(ValleyEquipment gear,ValleyHands.Chain hand,bool left){
+                var target=left?gear.SupportHand:gear.MainHand;
+                if(hand==null||!hand.GripLocked||!hand.ContactActive||!target.HasValue||target.Value.Weight<.998f){++free;return;}
+                var motion=gear.eagle.ServiceMotion(gear.Selected,left);
+                float blend=motion.Active?motion.Amount:1-gear.eagle.RestingHand(left);
+                if(blend>.001f&&blend<.999f){++free;return;}
+                var pads=gear.FingerTargets(left);
+                if(pads==null||pads.Length<5){++free;return;}
+                if(blend>.5f)part.Read(hand,pads,gear.eagle.reload);
+                else rest.Read(hand,pads,gear.eagle.reload);
+            }
+            internal void Report(int id,string side){
+                rest.Report(id,side,"rest",free);part.Report(id,side,"part",free);
+            }
+        }
+        // Record the full pause on each flank. A centred receiver by
+        // itself cannot tell us when the end of a long prop leaves the frame.
+        struct FlankView
+        {
+            int frames,clipped;
+            float tipMargin,tipAt,bodyMargin,bodyAt;
+            static float Margin(Vector3 p)=>Mathf.Min(.5f-Mathf.Abs(p.x-.5f),.5f-Mathf.Abs(p.y-.5f));
+            internal void Read(Camera eye,ValleyEquipment gear,float phase){
+                var end=eye.WorldToViewportPoint(gear.CarryEnd);
+                var body=eye.WorldToViewportPoint(gear.WeaponRoot.position);
+                float tip=Margin(end),mid=Margin(body);
+                if(frames==0||tip<tipMargin){tipMargin=tip;tipAt=phase;}
+                if(frames==0||mid<bodyMargin){bodyMargin=mid;bodyAt=phase;}
+                if(tip<0||mid<0||end.z<eye.nearClipPlane||body.z<eye.nearClipPlane)++clipped;
+                ++frames;
+            }
+            internal void Report(int id,int side){
+                Debug.Log($"HANDLING-FLANK id={id} side={side} frames={frames} clipped={clipped} tipMargin={tipMargin:F4} tipAt={tipAt:F4} bodyMargin={bodyMargin:F4} bodyAt={bodyAt:F4}");
+            }
+        }
+        // A pair of math landmarks can line up even behind an opaque
+        // cover. Test the posed triangles on the prop as well. This never
+        // builds colliders or changes visibility in the working scene.
+        sealed class SightScreen
+        {
+            readonly System.Collections.Generic.List<Vector3> points=new();
+            readonly System.Collections.Generic.List<int> triangles=new();
+            internal string Hit(Camera eye,Transform prop,Vector2 marker,float dy,out int missing){
+                missing=0;
+                var ray=eye.ViewportPointToRay(new Vector3(marker.x,marker.y+dy/eye.pixelHeight,0));
+                float depth=float.PositiveInfinity;
+                string seen="none";
+                foreach(var part in prop.GetComponentsInChildren<MeshFilter>()){
+                    var renderer=part.GetComponent<MeshRenderer>();
+                    if(!renderer||!renderer.enabled||renderer.forceRenderingOff||
+                        !renderer.sharedMaterial||renderer.sharedMaterial.renderQueue>2500)continue;
+                    var mesh=part.sharedMesh;
+                    if(!mesh)continue;
+                    var pose=part.transform.worldToLocalMatrix;
+                    var origin=pose.MultiplyPoint3x4(ray.origin);
+                    var direction=pose.MultiplyVector(ray.direction);
+                    if(!mesh.bounds.IntersectRay(new Ray(origin,direction)))continue;
+                    if(!mesh.isReadable){missing++;continue;}
+                    mesh.GetVertices(points);
+                    for(int s=0;s<mesh.subMeshCount;s++){
+                        if(mesh.GetTopology(s)!=MeshTopology.Triangles)continue;
+                        mesh.GetTriangles(triangles,s);
+                        for(int i=0;i<triangles.Count;i+=3){
+                            var a=points[triangles[i]];
+                            var b=points[triangles[i+1]]-a;
+                            var c=points[triangles[i+2]]-a;
+                            var q=Vector3.Cross(direction,c);
+                            float det=Vector3.Dot(b,q);
+                            if(Mathf.Abs(det)<1e-11f)continue;
+                            var p=origin-a;
+                            float u=Vector3.Dot(p,q)/det;
+                            if(u<0||u>1)continue;
+                            var r=Vector3.Cross(p,b);
+                            float v=Vector3.Dot(r,direction)/det;
+                            if(v<0||u+v>1)continue;
+                            float z=Vector3.Dot(r,c)/det;
+                            if(z<=0||z>=depth)continue;
+                            depth=z;seen=part.name;
+                        }
+                    }
+                }
+                return seen.Replace(' ','_');
+            }
+            internal bool Report(int id,Camera eye,Transform prop,Vector2 marker){
+                string centre=Hit(eye,prop,marker,0,out int a);
+                string above=Hit(eye,prop,marker,3,out int b);
+                Debug.Log($"SIGHT-MASK id={id} center={centre} up3={above} unreadable={Mathf.Max(a,b)} width={eye.pixelWidth} height={eye.pixelHeight}");
+                return centre=="none"&&above=="none";
+            }
+        }
+
+        // Exercise the whole input path, including the ray actually sent
+        // to Fire. Landmark tolerances do not substitute for a centred trace.
+        bool CheckSightInput(int id,Camera eye,ValleyEquipment gear,float dt){
+            var gun=gear.eagle;
+            var viewport=new Vector2(eye.pixelWidth,eye.pixelHeight);
+            float sight=0,front=0,rear=0,arc=0;
+            float Error(Vector3 point){
+                var p=eye.WorldToViewportPoint(point);
+                return p.z<=eye.nearClipPlane?float.PositiveInfinity:
+                    Vector2.Scale(new Vector2(p.x-.5f,p.y-.5f),viewport).magnitude;
+            }
+            var start=eye.transform.forward;
+            for(int i=0;i<72;i++){
+                player.ReviewEndurance();
+                float sign=i>=24&&i<36?1:i>=36&&i<48?-1:0;
+                player.Step(dt,new ValleyPlayer.Controls{look=new Vector2(.54f,-.23f)*sign});
+                if(i<24)arc=Mathf.Max(arc,Vector3.Distance(start,eye.transform.forward)*Mathf.Rad2Deg);
+                sight=Mathf.Max(sight,Error(gun.SightPoint));
+                if(!gun.Scoped){
+                    var marks=gun.OpticalMarks;
+                    rear=Mathf.Max(rear,Error(gun.root.TransformPoint(marks.rear)));
+                    front=Mathf.Max(front,Error(gun.root.TransformPoint(marks.front)));
+                }
+            }
+            gear.BenchFill(gear.Capacity);
+            int shots=gear.Shots,before=gear.Ammo;
+            player.Step(dt,new ValleyPlayer.Controls{trigger=true,triggerHeld=true});
+            var shot=gun.LastShot;
+            var contact=shot.GetPoint(Mathf.Max(0,Vector3.Dot(gun.SightPoint-shot.origin,shot.direction)));
+            float crossing=Error(contact);
+            float gap=1000*Vector3.Distance(contact,gun.SightPoint);
+            bool ok=gear.Selected==id&&gear.Aim>.99f&&gear.Shots==shots+1&&gear.Ammo==before-1&&
+                sight<=.35f&&rear<=2&&front<=2&&crossing<=.35f&&gap<=.5f;
+            Debug.Log($"SIGHT-INPUT id={id} scope={gun.Scoped} maxAimPx={sight:F3} rearPx={(gun.Scoped?-1:rear):F3} frontPx={(gun.Scoped?-1:front):F3} breathDeg={arc:F4} shotPx={crossing:F3} hitMm={gap:F4} shots={gear.Shots-shots} ammo={before}->{gear.Ammo} pass={ok}");
+            return ok;
+        }
+
+        IEnumerator ReviewSights(string folder,int only,bool save){
+            var gear=player.Equipment;
+            var body=player.GetComponent<ValleyNajin>();
+            var eye=player.view;
+            var eof=new WaitForEndOfFrame();
+            var probe=new SightScreen();
+            bool input=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--sight-input")>=0;
+            const float dt=1f/60;
+            int count=0,failures=0;
+            if(body)body.ReviewStepSeconds=dt;
+            try{
+                foreach(int id in BenchIds){
+                    if(id<6||id>29||only!=0&&id!=only)continue;
+                    player.BenchBegin(id);
+                    player.Step(dt,new ValleyPlayer.Controls{slot=id});
+                    for(int i=0;i<84;i++){player.ReviewEndurance();player.Step(dt,default);}
+                    for(int i=0;i<52;i++)
+                        player.Step(dt,new ValleyPlayer.Controls{aim=i==0});
+                    yield return eof;
+                    ++count;
+                    if(gear.Selected!=id||!gear.Visible||gear.Busy||gear.Aim<.99f){
+                        ++failures;
+                        Debug.Log($"SIGHT-PAIR id={id} selected={gear.Selected} aim={gear.Aim:F3} pass=False");
+                        continue;
+                    }
+                    var gun=gear.eagle;
+                    bool scope=gun.Scoped;
+                    var expected=Vector2.one*.5f;
+                    var optic=gun.OpticalMarks;
+                    var rear=eye.WorldToViewportPoint(gun.root.TransformPoint(optic.rear));
+                    var front=eye.WorldToViewportPoint(gun.root.TransformPoint(optic.front));
+                    Vector2 Pixels(Vector2 mark)=>Vector2.Scale(mark-expected,new Vector2(eye.pixelWidth,eye.pixelHeight));
+                    var a=Pixels(rear);var b=Pixels(front);
+                    // Scoped overlays have no two mechanical landmarks.
+                    // Report their visible centre separately from the prop.
+                    bool ok=scope?gear.UsingScope&&gear.ScopePosition>.99f:
+                        rear.z>eye.nearClipPlane&&front.z>rear.z&&a.magnitude<=2&&b.magnitude<=2;
+                    if(!scope)ok&=probe.Report(id,eye,gun.root,expected)&&gun.OpticalTrimVisible;
+                    if(save)SaveIndexFrame(folder,$"Sight-{id:D2}",null);
+                    var drift=Pixels(expected+gun.SightDrift);
+                    var target=eye.WorldToViewportPoint(gun.SightPoint);
+                    float trace=Pixels(target).magnitude;
+                    ok&=drift.magnitude<=.35f&&target.z>eye.nearClipPlane&&trace<=.35f;
+                    if(input)ok&=CheckSightInput(id,eye,gear,dt);
+                    Debug.Log($"SIGHT-PAIR id={id} scope={scope} aim={gear.Aim:F3} rearPx={(scope?-1:a.magnitude):F3} frontPx={(scope?-1:b.magnitude):F3} deltaPx={(scope?-1:(a-b).magnitude):F3} driftPx={drift.magnitude:F3} tracePx={trace:F3} pass={ok}");
+                    if(!ok)++failures;
+                }
+            }finally{
+                if(body)body.ReviewStepSeconds=null;
+            }
+            Debug.Log($"SIGHT-PAIR END count={count} failures={failures}");
+            Application.Quit(failures==0&&count==(only==0?22:1)?0:1);
+        }
+
         IEnumerator ReviewHandling(string folder,bool lab){
             var argv=System.Environment.GetCommandLineArgs();
             int Option(string name,int fallback){
@@ -690,6 +1060,7 @@ namespace ValleyCamcorder
             var gear=player.Equipment;
             var audio=player.sound.Touch;
             audio.Trace=Has("--weapon-events");
+            bool save=!Has("--weapon-bench-nopng");
             if(lab){
                 // Keep the combat minimap and ammunition banner from hiding
                 // the desk's weapon selector, mixer and scrub controls.
@@ -697,10 +1068,14 @@ namespace ValleyCamcorder
                 var desk=gameObject.AddComponent<ValleyWeaponLab>();
                 desk.Open(player,only==0?6:only);
                 if(Has("--weapon-lab-check")){
-                    yield return desk.Check(name=>SaveIndexFrame(folder,name,null));
-                    if(Has("--lab-quarter"))yield return desk.CompareRates(folder,name=>SaveIndexFrame(folder,name,null));
-                    if(Has("--lab-service"))yield return desk.CompareReloadRates(folder,name=>SaveIndexFrame(folder,name,null));
-                    if(Has("--lab-mixer"))yield return desk.CheckMixer(name=>SaveIndexFrame(folder,name,null));
+                    // Permit a PCM-only timing pass. Synchronous image encoding
+                    // can hold the main thread while the mixer keeps running.
+                    void Capture(string name){if(save)SaveIndexFrame(folder,name,null);}
+                    yield return desk.Check(Capture);
+                    if(Has("--lab-quarter"))yield return desk.CompareRates(folder,Capture);
+                    if(Has("--lab-recoil"))yield return desk.CompareRecoilRates(folder,Capture);
+                    if(Has("--lab-service"))yield return desk.CompareReloadRates(folder,Capture);
+                    if(Has("--lab-mixer"))yield return desk.CheckMixer(Capture);
                     Application.Quit(desk.CheckPassed?0:1);yield break;
                 }
                 while(desk)yield return null;
@@ -709,14 +1084,31 @@ namespace ValleyCamcorder
             int count=0,errors=0;
             float dt=1f/Mathf.Clamp(Option("--weapon-fps",30),20,240);
             bool fast=Has("--weapon-bench-fast");
-            bool save=!Has("--weapon-bench-nopng");
             if(Has("--weapon-vitals")){yield return ReviewVitals();yield break;}
             if(Has("--weapon-cadence")){yield return ReviewCadence();yield break;}
+            if(Has("--weapon-mounted")){
+                yield return ReviewPorts(folder,save);yield break;
+            }
+            if(Has("--weapon-magazines")){
+                yield return ReviewMagazines(folder,only,save,Has("--magazine-third"),Has("--magazine-all-images"));yield break;
+            }
+            if(Has("--weapon-sights")){
+                yield return ReviewSights(folder,only,save);yield break;
+            }
+            if(Has("--weapon-toys")){
+                yield return ReviewToySight(folder,only,save);yield break;
+            }
+            if(Has("--weapon-recoil")){
+                yield return ReviewRecoil(folder,only,save,Has("--weapon-recoil-third"));yield break;
+            }
             if(Has("--weapon-kick")){yield return ReviewStrikePose(folder,save);yield break;}
             if(Has("--weapon-case")){
                 caseWidePreview=Has("--case-wide");
+                // A prior off-screen capture can have set the old aspect
+                // explicitly. Pair the projection with the requested viewport.
+                player.view.aspect=caseWidePreview?16f/9f:4f/3f;
                 try{yield return ReviewCaseArms(folder,save,Option("--case-profile",-1),Has("--handling-flanks"));}
-                finally{caseWidePreview=false;}
+                finally{caseWidePreview=false;player.view.ResetAspect();}
                 yield break;
             }
             if(Has("--weapon-cycle")||Has("--cycle-utility")){
@@ -728,7 +1120,7 @@ namespace ValleyCamcorder
             var endFrame=new WaitForEndOfFrame();
             var ids=only!=0?new[]{only}:fast?new[]{1,6,9,12,15,19,27,33}:BenchIds;
             Debug.Log($"HANDLING START n={ids.Length} clips={audio.Loaded} dt={dt:F6}");
-            bool pass=audio.Loaded==30;
+            bool pass=audio.Loaded==ValleyTouchAudio.SampleCount;
             foreach(int id in ids){
                 FieldUniform.Wear((FieldRole)(id%3),player);
                 bool melee=ValleyMelee.IsWeapon(id);
@@ -758,11 +1150,17 @@ namespace ValleyCamcorder
                         if(delta>peak){peak=delta;worstPhase=gear.InspectPhase;worstDigit=j+(left?5:0);}
                     }
                 }
+                FlankView firstFlank=default,secondFlank=default;
                 float minRoll=float.PositiveInfinity,maxRoll=float.NegativeInfinity;
                 for(float t=0;t<ValleyEquipment.Phrase(id).length+.06f;t+=dt){
                     float prev=gear.InspectPhase;
                     player.Step(dt,new ValleyPlayer.Controls{examine=t==0});
                     if(gear.Observing)n++;
+                    if(scope&&gear.Observing){
+                        float poseAt=gear.InspectPhase;
+                        if(poseAt>=.183f&&poseAt<=.372f)firstFlank.Read(player.view,gear,poseAt);
+                        if(poseAt>=.629f&&poseAt<=.686f)secondFlank.Read(player.view,gear,poseAt);
+                    }
                     if(id is 1 or 2){
                         minRoll=Mathf.Min(minRoll,gear.MagazineRoll);maxRoll=Mathf.Max(maxRoll,gear.MagazineRoll);
                     }
@@ -784,15 +1182,21 @@ namespace ValleyCamcorder
                             var eye=player.view;
                             var palm=eye.WorldToViewportPoint(gear.MainHand.Point);
                             var body=eye.WorldToViewportPoint(gear.WeaponRoot.position);
+                            var support=player.hands.CurrentLeft;
+                            var shoulder=eye.transform.InverseTransformPoint(support.MeleeShoulder(eye.transform));
+                            var wrist=eye.transform.InverseTransformPoint(support.frame.position);
+                            Debug.Log($"HANDLING-ORIGIN id={id} phase={gear.InspectPhase:F4} shoulder={shoulder:F4} wrist={wrist:F4} reachMm={1000*Vector3.Distance(wrist,shoulder):F2} lift={support.InspectionLift:F3}");
                             var end=eye.WorldToViewportPoint(gear.CarryEnd);
                             bool optic=gear.eagle.InspectOptic(eye,out float recess,out bool crosses);
                             bool readable=optic&&recess>eye.nearClipPlane+.012f&&
                                 body.x>.035f&&body.x<.965f&&body.y>.025f&&body.y<.965f;
+                            valid&=readable;
                             Debug.Log($"HANDLING-FRAME id={id} phase={gear.InspectPhase:F4} palm={palm:F3} body={body:F3} muzzle={end:F3} optic={optic} nearMm={recess*1000:F1} centre={crosses} readable={readable}");
                         }
                         if(save)SaveIndexFrame(folder,$"Handling-{id:D2}-side{(prev<.4f?1:2)}",null);
                     }
                 }
+                if(scope){firstFlank.Report(id,1);secondFlank.Report(id,2);}
                 valid&=n>0&&!gear.Observing&&before==gear.Ammo&&budget==gear.Total&&audio.Played>marks;
                 float lowest=1;bool fired=false;
                 if(gun){
@@ -819,9 +1223,14 @@ namespace ValleyCamcorder
                     player.Step(dt,new ValleyPlayer.Controls{reload=true});
                     bool sampled=false;
                     int armSection=Has("--arm-section")?0:6;
+                    ServicePath rightPath=default,leftPath=default;
                     for(float t=0;t<6&&gear.Busy;t+=dt){
                         player.Step(dt,default);
                         if(scope)lowest=Mathf.Min(lowest,gear.ScopePosition);
+                        if(verify&&gear.eagle.reload>0){
+                            rightPath.Read(gear,player.hands.CurrentRight,false);
+                            leftPath.Read(gear,player.hands.CurrentLeft,true);
+                        }
                         if(id==12&&save&&gear.eagle.reload>0){
                             var fore=player.hands.CurrentRight;
                             var receiver=gear.WeaponRoot;
@@ -848,6 +1257,7 @@ namespace ValleyCamcorder
                             }
                         }
                     }
+                    if(verify){rightPath.Report(id,"R");leftPath.Report(id,"L");}
                     valid&=!gear.Busy&&gear.Ammo==before&&gear.Total==budget-1&&lowest>.92f;
                 }
                 if(verify&&(gun||id==1)){

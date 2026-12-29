@@ -130,15 +130,15 @@ namespace ValleyCamcorder
         internal int VisibleCases=>cylinder.Cases;
         internal int VisibleBalls=>cylinder.Live;
         internal int IncomingCases=>cylinder.Incoming;
-        void RevolverPose(float t,float snap)
+        void RevolverPose(float t)
         {
             float raise=Raise(t),tip=Ease(t,.14f,.28f)*(1-Ease(t,.38f,.53f));
             var pos=Vector3.Lerp(new Vector3(.024f,-.132f,.436f),new Vector3(0,-.089f,.376f),aim);
             pos+=raise*new Vector3(.063f,.023f,-.068f)+tip*new Vector3(.008f,.003f,.016f);
-            pos+=new Vector3(.05f,-.33f,-.1f)*(1-draw)+new Vector3(0,.012f,-.029f)*snap;
+            pos+=new Vector3(.05f,-.33f,-.1f)*(1-draw);
             root.localPosition=pos/rigScale;
-            root.localRotation=Quaternion.Euler(-5*(1-aim)-snap*27-raise*14-tip*51-32*(1-draw),
-                -4*(1-aim)-raise*33+tip*28,raise*12+snap*4);
+            root.localRotation=Quaternion.Euler(-5*(1-aim)-raise*14-tip*51-32*(1-draw),
+                -4*(1-aim)-raise*33+tip*28,raise*12);
         }
     }
 }
