@@ -229,7 +229,10 @@ def mall(body,at0,yaw,name,height):
     # The landing and the upper slab use a common datum.
     body.frame()
     body.box(TILE,0,-.174,0,21.97,.348,11.994)
-    cast(0,-.174,0,21.97,.348,11.994,0,'GalleryFloor')
+    # The ramp meets the floor at |v| = 6. The visual tile has a 3 mm
+    # joint. Bridge it in the walkable surface on both sides: exact rays
+    # on either sloped edge otherwise slip through to the terrain below.
+    cast(0,-.174,0,21.97,.348,12.012,0,'GalleryFloor')
     for side in (-1,1):
         low=grade_at(at0[0],at0[2]-side*7.688)-height-.021
         approach(body,body,body,cast,0,0,low,6,1.688,side,side,3.068,low<-.32)
