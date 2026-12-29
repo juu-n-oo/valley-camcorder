@@ -184,7 +184,8 @@ namespace ValleyCamcorder
                 restingGrip=true;
                 bool tap=support&&tool.TouchSample>0&&!serviceMotion.Active;
                 if(!serviceMotion.Active&&!tap&&heldPose.Apply(this,pads))return true;
-                if(support&&gripSlot==2&&tool.PistolCartridgeGrip>.998f&&FoldCassette(pads)){
+                if(support&&(gripSlot==2&&tool.PistolCartridgeGrip>.998f||
+                    gripSlot==3&&tool.CartridgeClasp>.998f&&tool.GroundCarrier)&&FoldCassette(pads)){
                     heldPose.Save(this,pads);
                     return true;
                 }
@@ -723,7 +724,7 @@ namespace ValleyCamcorder
             }
 
             internal void Drive(Transform view,Vector3 contact,float grasp,float blend,float dt,bool active,
-                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0)
+                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0,float tubeReturn=0)
             {
                 ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
@@ -749,7 +750,11 @@ namespace ValleyCamcorder
                 bool reset=active && !frame.gameObject.activeSelf || Vector3.Distance(frame.position,goal)>1.1f;
                 frame.rotation=reset || anchored ? desiredRotation :
                     Quaternion.Slerp(frame.rotation,desiredRotation,1-(1-lockWeight)*Mathf.Exp(-dt*19));
-                if(anchored&&najinArm&&!fittedHilt){
+                // With the clear tube clasped, the palm and the five pads
+                // share its tangent frame. Rotating the palm alone can put
+                // the middle joints through the wall even with perfect tips.
+                float tubeFit=active&&najinArm&&side<0&&held.HasValue?tubeReturn:0;
+                if(anchored&&najinArm&&!fittedHilt&&tubeFit<1){
                     // Predict the elbow for the current palm anchor. Rotate about the
                     // contact point so correcting a folded wrist doesn't slide the palm.
                     for(int pass=0;pass<6;pass++){
@@ -765,6 +770,7 @@ namespace ValleyCamcorder
                         frame.rotation=Quaternion.RotateTowards(Quaternion.identity,delta,excess*.8f)*frame.rotation;
                     }
                 }
+                if(tubeFit>0)frame.rotation=Quaternion.Slerp(frame.rotation,desiredRotation,tubeFit);
                 if(!fittedHilt&&held.HasValue&&lockWeight>0&&palmRoll.sqrMagnitude>.001f)
                     frame.rotation*=Quaternion.Euler(palmRoll*lockWeight);
                 if(gripBlend>0 && lockWeight>0 && digits[0]!=null && digits[3]!=null && digits[4]!=null){
@@ -782,6 +788,15 @@ namespace ValleyCamcorder
                     // foregrip without stretching either visible arm segment.
                     shoulder+=reach.normalized*Mathf.Clamp(reach.magnitude-(UpperLength+LowerLength-.008f),0,ShoulderTravel)*blend;
                     reach=goal-palm-shoulder;
+                }
+                if(tubeFit>0){
+                    // Preserve the rigid hand-to-tube offset through the
+                    // reach limit. Take the residual at the concealed view
+                    // shoulder before solving the two fixed-length links.
+                    float span=Mathf.Clamp(reach.magnitude,.105f,UpperLength+LowerLength-.008f);
+                    var slide=Vector3.ClampMagnitude(reach-reach.normalized*span,.060f)*tubeFit;
+                    shoulder+=slide;
+                    reach-=slide;
                 }
                 float crawlOut=0;
                 bool crawlPose=false;
@@ -849,7 +864,10 @@ namespace ValleyCamcorder
                 // the hidden shoulder enough room to straighten the sleeve.
                 float shoulderFit=fittedHilt?lockWeight:gripSurface!=null?gripBlend:
                     gripSlot is >=1 and <=3 ? lockWeight:0;
-                if(active&&najinArm&&anchored&&!fixedShoulder&&shoulderFit>.001f){
+                // Keep following the sleeve as the fingers let go instead of
+                // dropping the elbow correction on the grip-lock boundary.
+                shoulderFit=Mathf.Max(shoulderFit,tubeFit);
+                if(active&&najinArm&&(anchored||tubeFit>0)&&!fixedShoulder&&shoulderFit>.001f){
                     // The scanned grip and service pose may turn the hand after
                     // the initial wrist limit. Roll the hidden view shoulder to
                     // meet the final palm. Keep the gun, fingertips and both
@@ -865,8 +883,8 @@ namespace ValleyCamcorder
                         // bars. Follow the fixed hilt farther with the hidden
                         // shoulder while keeping both arm segments rigid.
                         bool acrossBars=fittedHilt&&side<0;
-                        float allowance=acrossBars?.126f:.092f;
-                        float arc=Mathf.Min(acrossBars?69:57,bend-29)*Mathf.Deg2Rad*slack*shoulderFit;
+                        float allowance=acrossBars?.126f:Mathf.Lerp(.092f,ShoulderTravel,tubeFit);
+                        float arc=Mathf.Min(acrossBars?69f:Mathf.Lerp(57,87,tubeFit),bend-29)*Mathf.Deg2Rad*slack*shoulderFit;
                         float low=0,high=arc;
                         var start=distal.normalized;
                         var end=frame.forward;
@@ -899,7 +917,8 @@ namespace ValleyCamcorder
                     // Limit the free wrist too, before palm contact takes over.
                     var distal=frame.position-elbow;
                     var turn=Quaternion.FromToRotation(frame.forward,distal);
-                    frame.rotation=Quaternion.RotateTowards(turn,Quaternion.identity,36)*frame.rotation;
+                    var limit=Quaternion.RotateTowards(turn,Quaternion.identity,36);
+                    frame.rotation=(tubeFit>0?Quaternion.Slerp(limit,Quaternion.identity,tubeFit):limit)*frame.rotation;
                 }
                 if(active&&najinArm&&fittedHilt&&side<0&&actorRoot&&actorRoot.TryGetComponent<ValleyPlayer>(out var mounted)&&
                    mounted.Bicycle&&mounted.CycleMelee&&view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi seated&&!seated.ThirdPerson){
@@ -1749,8 +1768,14 @@ namespace ValleyCamcorder
                     var grip=tool.FitPalm(support,true);
                     support=new ValleyHandContact(grip.Point+tool.ServiceOffset(true),grip.Rotation,grip.Weight,grip.Anchored,grip.IndexPad);
                 }
-                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : support.Anchored ? .91f : .76f,
-                    tool.Draw*support.Weight,dt,true,support,cassette:!riding&&tool.Selected==2?tool.PistolCartridgeGrip:0);
+                // Start the third-person pass from the actual shoulder on
+                // both carriers. A late palm correction would move all five
+                // already-solved fingers into the side of the clear tube.
+                float clasp=!riding&&tool.Selected==2?tool.PistolCartridgeGrip:
+                    tool.Selected==3&&tool.CartridgeClasp>0&&tool.GroundCarrier?tool.CartridgeClasp:0;
+                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f||clasp>.001f ? .42f : support.Anchored ? .91f : .76f,
+                    tool.Draw*support.Weight,dt,true,support,cassette:clasp,
+                    tubeReturn:clasp>0&&tool.Selected==3?tool.ViewTubeReturn:0);
             }
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);

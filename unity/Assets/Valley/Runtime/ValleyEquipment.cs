@@ -1087,7 +1087,7 @@ namespace ValleyCamcorder
                     }
                 }
             }
-            SupportHand=SupportContact(gear,palm);
+            SupportHand=SupportContact(gear,palm,poseHand:true);
             if(selected==Pistol && tap>.001f)
             {
                 var side=gear.root.TransformPoint(new Vector3(-.065f,.015f,.10f));
@@ -1191,7 +1191,24 @@ namespace ValleyCamcorder
                 Mathf.Max(authored.Weight,PistolCartridgeGrip),PistolCartridgeGrip>.98f);
         }
 
-        ValleyHandContact? SupportContact(Launcher gear,Pose palm)
+        // Only the detached, on-foot Najin hand uses these calibrated skin
+        // offsets. Keep the reach probe, other hand rigs and riders unchanged.
+        internal bool GroundCarrier=>!owner.Bicycle&&!owner.Car&&owner.hands&&
+            owner.hands.WeaponLeft?.najinArm!=null;
+        // Only the detached first-person sleeve has elbow freedom while
+        // bringing a full toy tube back. The outgoing and inspection poses
+        // and the body-mounted hand keep their original handling.
+        internal float ViewTubeReturn{
+            get{
+                if(selected!=Smg||glassGrip<=0||incoming==null||action==null||Action=="inspect"||
+                   actionTime<PocketTime()||!GroundCarrier||owner.FitThirdPersonShot)return 0;
+                // Ease in before the authored alignment interval and use the
+                // continuous handoff curve to leave it after the latch.
+                float left=MarkTime("mount")-actionTime;
+                return glassGrip*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.375f,.23f,left));
+            }
+        }
+        ValleyHandContact? SupportContact(Launcher gear,Pose palm,bool poseHand=false)
         {
             PistolCartridgeGrip=glassGrip=0;
             var model=gear.model;
@@ -1217,8 +1234,11 @@ namespace ValleyCamcorder
                     var tube=gear.magazine;
                     // Present the broad side of the palm to the clear wall.
                     // The view arm needs the same wrap as the inspection pose.
-                    // Preserve the outside grip of the full-body and seated rigs.
-                    bool across=inspect||!owner.FitThirdPersonShot&&!owner.Bicycle&&!owner.Car;
+                    // The full body scales the solved wrap with the tube. Use
+                    // the inspection side for it as well, but only after the
+                    // original reach probe has finished positioning the prop.
+                    bool across=inspect||!owner.FitThirdPersonShot&&!owner.Bicycle&&!owner.Car||
+                        poseHand&&GroundCarrier;
                     glassTurn=across?Quaternion.Euler(0,90,0):Quaternion.identity;
                     glassHoldY=across?-.213f:-.183f;
                     var touch=tube.TransformPoint(glassTurn*new Vector3(-.135f,glassHoldY,.012f));
@@ -1402,11 +1422,15 @@ namespace ValleyCamcorder
                 var points=supportPads;
                 // The reflected left hand runs index to little along +Z.
                 // The bicycle leaves this task to the right hand instead.
-                bool rightHand=owner.Bicycle;
+                bool rightHand=owner.Bicycle,skinFit=GroundCarrier;
                 float seat=MarkTime(Action=="inspect"?"seat":"mount");
                 float slide=actionTime>=PocketTime()?Mathf.SmoothStep(0,1,Mathf.InverseLerp(seat+.035f,seat+.115f,actionTime)):0;
                 for(int i=0;i<5;i++){
                     var pad=PistolCartridgePads[i];
+                    // The distal skin ends almost flush with this pad, not
+                    // one finger radius behind it. The top wall is at .067.
+                    if(skinFit&&i<4)pad.y=.069f;
+                    if(skinFit&&i==4&&Action=="inspect")pad.x=-.078f;
                     if(i==4)pad.z-=slide*.008f;
                     pad.z=pistolCartridgeHold.z+(rightHand?-pad.z:pad.z);
                     points[i]=gear.magazine.TransformPoint(pad);
@@ -1435,19 +1459,36 @@ namespace ValleyCamcorder
                 var padsOnTube=supportPads;
                 float scale=Mathf.Max(.15f,Mathf.Abs(tube.lossyScale.x));
                 float radius=.104f+.0052f/scale;
+                bool wrap=GroundCarrier;
                 for(int i=0;i<4;i++){
                     // Spread the row along the tube axis. The little finger
                     // reaches a shorter arc around the circular cross-section.
                     float arc=i==0?.41f:i==1?.52f:i==2?.38f:.16f;
-                    var point=new Vector3(radius*Mathf.Sin(arc),glassHoldY+(.0225f-i*.015f)/scale,radius*Mathf.Cos(arc));
+                    float reach=radius;
+                    if(wrap){
+                        // Outer cylinder radius .101. Each curled distal
+                        // surface has a different offset from its pad centre.
+                        arc=i==0?.32f:i==1?.47f:i==2?.36f:.017f;
+                        reach=.101f+(i==0?.00434f:i==1?.00330f:i==2?.00290f:.00240f)/scale;
+                    }
+                    var point=new Vector3(reach*Mathf.Sin(arc),glassHoldY+(.0225f-i*.015f)/scale,reach*Mathf.Cos(arc));
                     padsOnTube[i]=tube.TransformPoint(glassTurn*point);
                 }
-                var thumb=tube.TransformPoint(glassTurn*new Vector3(-.60f*radius,glassHoldY+.015f/scale,-.80f*radius));
+                // Reaching the rear quadrant drove the entire thumb through
+                // the cylinder. Oppose the row on the near side, above the
+                // index knuckle, with the same natural joint limits.
+                float thumbRadius=.101f+.00410f/scale;
+                var thumbSide=wrap?new Vector3(-.8305f*thumbRadius,glassHoldY+.0405f/scale,.5570f*thumbRadius):
+                    new Vector3(-.60f*radius,glassHoldY+.015f/scale,-.80f*radius);
+                var thumb=tube.TransformPoint(glassTurn*thumbSide);
                 float cap=MarkTime("cap");
                 if(gear.cap&&!float.IsPositiveInfinity(cap)){
                     float pry=Mathf.SmoothStep(0,1,Mathf.InverseLerp(cap-.29f,cap,actionTime))
                         *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(cap,cap+.13f,actionTime)));
-                    thumb=Vector3.Lerp(thumb,gear.cap.position,pry*.76f);
+                    // Slide toward the rim along the wall to avoid reaching
+                    // through the clear body to the cap's central pivot.
+                    if(wrap)thumb+=tube.up*(Mathf.Clamp(Vector3.Dot(gear.cap.position-thumb,tube.up),-.006f,.006f)*pry);
+                    else thumb=Vector3.Lerp(thumb,gear.cap.position,pry*.76f);
                 }
                 padsOnTube[4]=thumb;
                 return padsOnTube;

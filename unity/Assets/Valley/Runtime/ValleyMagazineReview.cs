@@ -194,12 +194,12 @@ namespace ValleyCamcorder
             readonly Camera watch;
             readonly RenderTexture target;
             readonly Texture2D sheet;
-            readonly bool left;
-            internal MagazineSheet(Camera view,bool addLeft){
-                left=addLeft;
+            readonly int rows;
+            internal MagazineSheet(Camera view,bool addLeft,bool cross){
+                rows=cross?5:addLeft?3:2;
                 watch=new GameObject("Inspect mounted cassette").AddComponent<Camera>();
                 target=RenderTexture.GetTemporary(W,H,24);
-                sheet=new Texture2D(4*W,(left?3:2)*H,TextureFormat.RGB24,false);
+                sheet=new Texture2D(4*W,rows*H,TextureFormat.RGB24,false);
                 watch.CopyFrom(view);watch.enabled=false;watch.useOcclusionCulling=false;
                 watch.targetTexture=target;watch.rect=new Rect(0,0,1,1);
                 watch.aspect=(float)W/H;watch.nearClipPlane=.006f;
@@ -212,17 +212,23 @@ namespace ValleyCamcorder
                 center.y-=id==3?.082f:id==2?0:id>=18?.031f:.023f;
                 float span=id is 2 or 3?.74f:id==27?.43f:id>=18||id>=10?.35f:.265f;
                 var focus=root.TransformPoint(center);
-                for(int row=0;row<(left?3:2);row++){
+                for(int row=0;row<rows;row++){
                     var toward=row==0?new Vector3(.98f,-.18f,.19f):new Vector3(.26f,-.96f,-.27f);
                     if(id==2)toward=row==0?new Vector3(-.92f,-.11f,.44f):new Vector3(-.23f,-.97f,.02f);
                     if(row==2)toward=id==2?new Vector3(-.83f,.30f,-.68f):new Vector3(-.91f,-.24f,.43f);
+                    // A shoulder, the cuff or the side of the hood can fill a
+                    // complete row during the return. Keep the original three
+                    // views and inspect both forward diagonals from outside
+                    // the hands as well. Never suppress the body or a prop.
+                    if(row==3)toward=new Vector3(-.59f,-.31f,.84f);
+                    if(row==4)toward=new Vector3(.46f,-.36f,.91f);
                     var offset=root.TransformVector(toward.normalized*span);
                     var up=row!=1?root.up:root.forward;
                     watch.transform.SetPositionAndRotation(focus+offset,Quaternion.LookRotation(-offset,up));
                     var previous=RenderTexture.active;
                     try{
                         watch.Render();RenderTexture.active=target;
-                        sheet.ReadPixels(new Rect(0,0,W,H),column*W,((left?2:1)-row)*H,false);
+                        sheet.ReadPixels(new Rect(0,0,W,H),column*W,(rows-1-row)*H,false);
                     }finally{RenderTexture.active=previous;}
                 }
             }
@@ -301,6 +307,8 @@ namespace ValleyCamcorder
             int count=0,tests=0,failures=0,frames=0,pictures=0;
             const float dt=1f/45;
             bool addLeft=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-left")>=0;
+            bool cross=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-cross")>=0;
+            bool traceHand=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-track")>=0;
             var audio=player.sound.Touch;
             bool wasThird=avatar.ThirdPerson;
             var retry=gear.ReviewInsertionRetry;
@@ -319,7 +327,7 @@ namespace ValleyCamcorder
                         var sites=MagazinePads(id);
                         int stock=gear.ReviewMagazineStock,ammo=gear.Ammo;
                         bool photos=save&&(everyPhoto||only>0||run==0||!scanned);
-                        using var sheet=photos?new MagazineSheet(player.view,addLeft):null;
+                        using var sheet=photos?new MagazineSheet(player.view,addLeft,cross&&(id==2||id==3)):null;
                         var caption=$"Mag-{id:D2}-{(third?3:1)}-{(inspect?"inspect":empty?"empty":"partial")}";
                         int ticks=0,bad=0,locked=0,inside=0,carry=0,pads=0,columns=0,shows=0;
                         int contactViews=0;
@@ -405,7 +413,22 @@ namespace ValleyCamcorder
                                     if(columns==1&&(everyPhoto||only>0||id is 2 or 3 or 7 or 27))
                                         SaveIndexFrame(folder,caption+"-view",null);
                                 }
+                                if(traceHand&&!scanned)Debug.Log($"MAG-TRACK tag={caption}-{columns} tick={ticks} phase={read.phase:F5} held={displayed.held} gapMm={read.gap*1000:F3} key=True");
                                 ++columns;++shows;
+                                yield return null;
+                                body?.RestoreDisplay();
+                            }else if(traceHand&&!scanned&&read.Registered&&read.present&&read.held&&read.returning&&
+                                !read.docked&&read.AtMouth&&read.gap>0&&read.gap<read.depth+.015f){
+                                // A lock can hide contact errors one step before the
+                                // latch. Check every rendered in-socket sample, using
+                                // the actual skin and the same display pass as above.
+                                yield return end;
+                                var visible=gear.MagazineRead();
+                                string key=$"{caption}-step{ticks:D3}";
+                                bool measured=visible.Registered&&visible.present&&visible.held&&
+                                    player.hands.CurrentLeft!=null&&ToyPadSurface(id,key,true,player.hands.CurrentLeft,visible.frame,true);
+                                Debug.Log($"MAG-TRACK tag={key} tick={ticks} phase={read.phase:F5} held={visible.held} gapMm={read.gap*1000:F3} key=False measured={measured}");
+                                if(!measured)bad++;
                                 yield return null;
                                 body?.RestoreDisplay();
                             }
