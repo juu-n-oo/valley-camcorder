@@ -143,8 +143,27 @@ Shader "Valley/River"
                 float3 view=GetWorldSpaceNormalizeViewDir(p);
                 float eye=-TransformWorldToView(p).z;
                 float scene=ViewDepth(SampleSceneDepth(uv));
+                // Use the opaque bottom actually drawn here. In the shoal reaches
+                // uv.x is constant across the whole ribbon, and protruding boulders,
+                // piers and wet bars can interrupt even the deepest pool.
+                float viewUp=max(.13,abs(view.y));
+                float gap=clamp((scene-eye)*viewUp,0,2);
+                float edgeDepth=gap;
+                float wash=0;
+                if(view.y>=0 && edgeDepth<.34 && detail>.01){
+                    float pressure=saturate(.42+.24*current+.15*shortWave+.14*main+.12*chop);
+                    float tip=.039+pressure*.106+.026*sin(3.05*t+4.9*main+scatter*6);
+                    float crestLine=1-smoothstep(.012,.048,abs(edgeDepth-tip*.52));
+                    float edgeFoam=1-smoothstep(.014,tip*1.4,edgeDepth);
+                    float2 drift=q-direction*(.16*t)+.026*float2(chop,shortWave);
+                    float clusters=Noise(drift*8+eddy);
+                    float flecks=Noise(drift*29+shortWave*.34);
+                    float washBand=lerp(clusters,(clusters+flecks)*.5,detail);
+                    wash=detail*saturate((edgeFoam*pressure+.31*crestLine)*
+                             smoothstep(.27,.73,washBand+.06*chop+.09*shortWave));
+                }
                 float visibleDepth=min(depth,max(0,scene-eye));
-                float refraction=.0025+.010*smoothstep(.018,.80,visibleDepth);
+                float refraction=(.0025+.010*smoothstep(.018,.80,visibleDepth))*smoothstep(.008,.15,edgeDepth);
                 float2 warped=clamp(uv+normal.xz*refraction,.001,.999);
                 float distorted=ViewDepth(SampleSceneDepth(warped));
                 float3 bottom=SampleSceneColor(distorted+0.013>eye ? warped : uv);
@@ -174,7 +193,12 @@ Shader "Valley/River"
                         float delta=-TransformWorldToView(ray).z-ViewDepth(SampleSceneDepth(st));
                         if(delta<0)continue;
                         float weight=saturate(edge*12)*saturate(1-delta/(.42+n*.68));
-                        reflection=lerp(reflection,SampleSceneColor(st),weight*.89);
+                        // Screen rays exit at different iterations. The opaque
+                        // buffer has just a base level, so no quad derivatives.
+                        float2 sampleUV=ClampAndScaleUVForBilinear(
+                            UnityStereoTransformScreenSpaceTex(st),_CameraOpaqueTexture_TexelSize.xy);
+                        half3 bank=SAMPLE_TEXTURE2D_X_LOD(_CameraOpaqueTexture,sampler_CameraOpaqueTexture,sampleUV,0).rgb;
+                        reflection=lerp(reflection,bank,weight*.89);
                         break;
                     }
                 }
@@ -193,11 +217,10 @@ Shader "Valley/River"
                 float3 lightDirection=GetMainLight().direction;
                 float glint=pow(max(0,dot(normal,normalize(view+lightDirection))),108);
                 float glints=smoothstep(.46,.94,shortWave*.61+main*.16+chop*.26)*pow(fresnel,.64);
-                float shore=exp(-abs(input.bed+.018)*27)*smoothstep(.66,.90,Noise(q*7.1+t*.118));
                 half3 result=lerp(water,reflection,fresnel);
                 float bubbles=foam*smoothstep(.28,.78,Noise(q*12.3+float2(t*.72,-t*.53)));
                 result*=1-min(.32,trough);
-                result+=half3(.86,.89,.76)*(glint*.42+glints*.15+shore*.22+min(.76,waterRings)+bubbles*.69);
+                result+=half3(.86,.89,.76)*(glint*.42+glints*.15+min(.76,waterRings)+bubbles*.69);
                 float chute=dot(q,crossFlow)+.23*Noise(q*2.2);
                 float lane=Noise(float2(chute*3.1,dot(q,direction)*.85-t*current*.52));
                 float whitewater=over*smoothstep(.31,.76,lane+.11*shortWave);
@@ -216,10 +239,13 @@ Shader "Valley/River"
                 float churn=CloudNoise(p.xz*.81-float2(.1,t*.94));
                 result=lerp(result,float3(.31,.164,.066)*(.59+churn*.75)+result*.29,silt);
                 alpha=lerp(alpha,.98,silt);
-                // Fade the contact at the actual submerged slope, even in turbid water.
-                if(rise>0 && view.y>=0){
-                    float shoreDepth=max(0,scene-eye)*max(.12,abs(view.y));
-                    alpha*=smoothstep(.001,.145,shoreDepth);
+                // Smooth toe at normal levels, and preserve the higher foaming front
+                // where the first few cm of the flood skirt overrun the dry bed.
+                if(view.y>=0){
+                    half3 suds=lerp(half3(.72,.84,.8),half3(.49,.416,.30),silt);
+                    result=lerp(result,suds,wash*.89);
+                    float fade=max(smoothstep(.001,.142,edgeDepth),wash*smoothstep(.001,.024,edgeDepth));
+                    alpha=lerp(alpha,1,wash*.86)*fade;
                     if(flood)alpha*=smoothstep(0,.065,rise-input.bed);
                 }
                 return half4(ValleyCloudLight(MixFog(result,input.fog),input.positionWS,_HwayangWeather,_SkyClock),alpha*coverage);

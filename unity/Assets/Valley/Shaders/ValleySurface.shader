@@ -9,9 +9,12 @@ Shader "Valley/Weathered Surface"
         _BaseMap("Albedo", 2D) = "white" {}
         _GroundCover("Leaf litter", 2D) = "white" {}
         _PaverGravel("Exposed soil grains", 2D) = "white" {}
+        [HideInInspector] _GlazeImpactA("Recent porcelain impact",Vector)=(0,0,0,0)
+        [HideInInspector] _GlazeImpactB("Previous porcelain impact",Vector)=(0,0,0,0)
         [HideInInspector] _SootOrigin("Blast centre and radius",Vector)=(0,0,0,0)
         _BaseColor("Tint", Color) = (1,1,1,1)
         [HDR] _EmissionColor("Local emission", Color) = (0,0,0,0)
+        [HideInInspector] _DiecastRoll("Mini-car axle rotation", Vector)=(0,0,0,0)
         _Kind("Surface class", Float) = 0
         _Opacity("Opacity", Range(0,1)) = 1
         _Smoothness("Smoothness", Range(0,1)) = .20
@@ -39,6 +42,43 @@ Shader "Valley/Weathered Surface"
         // Stable across tiers, depth, shadows and wind. Leave the collision trunk fixed.
         float4 _HwayangWeather;
         float _SkyClock;
+        float4 _ValleyFollowCentre;
+        void ClearForeground(float kind,float3 world,float2 pixel)
+        {
+            if(_ValleyFollowCentre.w==0 || !(kind==62 || kind==86 || kind==4 || kind==52 || kind==54 || kind==51))return;
+            float3 ray=_ValleyFollowCentre.xyz-_WorldSpaceCameraPos;
+            float3 p=world-_WorldSpaceCameraPos;
+            float t=dot(ray,p)/max(.01,dot(ray,ray));
+            [branch] if(_ValleyFollowCentre.w<0){
+                if(dot(p,p)>.82)return;
+                float3 radial=p-ray*saturate(t);
+                float radius=lerp(.34,-_ValleyFollowCentre.w,saturate(t));
+                float soft=smoothstep(.76,1.43,dot(radial,radial)/(radius*radius));
+                float grain=frac(52.982*frac(dot(floor(pixel),float2(.06711056,.00583715))));
+                clip(soft-grain-.00001);
+                return;
+            }
+            if(t>=1 || t<0)return;
+            float3 delta=p-t*ray;
+            float3 radii=lerp(float3(.36,.35,.36),float3(.48,_ValleyFollowCentre.w,.48),t);
+            float3 normalized=delta/radii;
+            float fringe=frac(52.982*frac(dot(floor(pixel),float2(.06711056,.00583715))));
+            float fade=smoothstep(.67,1.47,dot(normalized,normalized))+smoothstep(.82,1.0,t);
+            clip(fade-fringe-.00001);
+        }
+        // Blender assigns the tyre, tread and hub vertices a signed
+        // axle pivot. Rotate both position and normal in all three passes.
+        void RollDiecast(inout float4 p, inout float3 normal, inout float2 uv, float kind, float2 roll)
+        {
+            [branch] if(kind==15 && uv.x==-64)
+            {
+                float2 edge=p.yz-float2(-.00755,uv.y);
+                uv=p.xz;
+                p.yz+=edge*roll.y+float2(-edge.y,edge.x)*roll.x;
+                float2 n=normal.yz;
+                normal.yz+=n*roll.y+float2(-n.y,n.x)*roll.x;
+            }
+        }
         float3 CrownShape(float3 pos)
         {
             #if defined(VALLEY_TREE)
@@ -120,11 +160,12 @@ Shader "Valley/Weathered Surface"
             TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
             CBUFFER_START(UnityPerMaterial)
                 float4 _SootOrigin;
+                float4 _GlazeImpactA, _GlazeImpactB;
                 float4 _BaseColor, _EmissionColor, _MirrorCenter, _PaneSize;
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
-                float4 _GlassWater;
+                float4 _GlassWater, _DiecastRoll;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
 
@@ -159,6 +200,7 @@ Shader "Valley/Weathered Surface"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
+                RollDiecast(input.positionOS,input.normalOS,input.uv,_Kind,_DiecastRoll.xy);
                 float3 local=CrownShape(input.positionOS.xyz);
                 if (_FabricWind.x>0)
                 {
@@ -253,8 +295,35 @@ Shader "Valley/Weathered Surface"
                 return saturate(head+.64*tail)*saturate(.2/width);
             }
 
+            // xyz are world metres. w<0 is painted masonry, w>0 is glaze.
+            // The crack root is attached to the actual shell, not its solid box.
+            // Separate the exposed bisque lip from the concave, shaded impact.
+            half3 GlazeFracture(float3 p,float4 mark)
+            {
+                float3 d=p-mark.xyz;
+                float r=length(d),size=abs(mark.w);
+                half3 result=0;
+                [branch] if(r<size&&size>0)
+                {
+                    float2 uv=p.xz+float2(.62,-.75)*p.y;
+                    float split=(Noise(uv*98)-.5)*.006+(Noise(uv*28)-.5)*.013;
+                    float3 cuts=abs(float3(d.x+.33*d.y-.51*d.z,d.y-.47*d.x+.36*d.z,d.z+.65*d.x+.54*d.y)+split);
+                    float fork=abs(.84*d.y-.54*d.x-.43*d.z+split*1.4+.022);
+                    float fissure=min(cuts.x,min(cuts.y,cuts.z));
+                    float fine=1-smoothstep(.0006,.0027,min(fissure,fork)*.95);
+                    float radius=r/size;
+                    float jagged=radius+split*min(16,2.5/size);
+                    float fracture=fine*(1-smoothstep(.26,1,radius));
+                    float crater=1-smoothstep(.094,.167,jagged);
+                    float rim=1-smoothstep(.16,.238,jagged);
+                    result=half3(fracture,crater,rim);
+                }
+                return result;
+            }
+
             half4 Frag(Varyings input, FRONT_FACE_TYPE front:FRONT_FACE_SEMANTIC):SV_Target
             {
+                ClearForeground(_Kind,input.positionWS,input.positionCS.xy);
                 ClipCanopy(_CanopyFade,input.lodDistance,_CanopyDistances,input.positionCS.xy);
                 float3 p=input.positionWS;
                 half3 n=normalize(input.normalWS);
@@ -337,8 +406,17 @@ Shader "Valley/Weathered Surface"
                     if(_Kind==83)
                     {
                         float3 planeDelta=TransformWorldToObject(p)-_MirrorCenter.xyz;
-                        float2 glass=planeDelta.xy/float2(-.367,.452);
-                        if(abs(planeDelta.z)<.002 && dot(glass,glass)<1)
+                        bool rectangular=_MirrorCenter.w>.5;
+                        float2 glass=planeDelta.xy/(rectangular?float2(-.304,.309):float2(-.367,.452));
+                        if (_MirrorCenter.w>1.5)
+                        {
+                            // The side panes and the rear-view pane are separate,
+                            // contoured Blender parts. Keep their actual outlines.
+                            float3 normal=float3(_PaneSize.zw,sqrt(saturate(1-dot(_PaneSize.zw,_PaneSize.zw))));
+                            float3 right=normalize(float3(normal.z,0,-normal.x));
+                            glass=float2(dot(planeDelta,right),dot(planeDelta,cross(normal,right)))/_PaneSize.xy;
+                        }
+                        if(rectangular || (abs(planeDelta.z)<.002 && dot(glass,glass)<1))
                         {
                             half3 reflected=SAMPLE_TEXTURE2D(_SuiteReflection,sampler_SuiteReflection,.5+.5*glass).rgb;
                             return half4(reflected*half3(.88,.94,.94)+half3(.02,.027,.026),1);
@@ -716,6 +794,15 @@ Shader "Valley/Weathered Surface"
                 float2 limits=_HwayangAxes.zw-abs(roomXZ);
                 float edge=min(limits.x,limits.y);
                 float room=smoothstep(-.18,.16,edge)*step(-.12,offset.y)*step(offset.y,_HwayangOrigin.w)*step(.1,_HwayangOrigin.w);
+                [branch] if(_GlazeImpactA.w<0){
+                    half3 cut=max(GlazeFracture(p,_GlazeImpactA),GlazeFracture(p,_GlazeImpactB));
+                    half grit=Noise(p.xz*121+p.y*93);
+                    half3 broken=lerp(half3(.36,.296,.217),half3(.67,.564,.438),grit);
+                    albedo=lerp(albedo,broken,cut.z);
+                    albedo*=1-.73*max(cut.x,cut.y);
+                    rough=lerp(rough,.935,cut.z);
+                    relief-=(.015+.01*grit)*cut.y+.004*cut.x;
+                }
                 half3 bounce=0;
                 if(room>0){
                     float2 faceUV=abs(n.y)>.65?roomXZ:plane;
@@ -836,6 +923,16 @@ Shader "Valley/Weathered Surface"
                     half3 ceramic=lerp(input.color,albedo,.16);
                     ceramic*=lerp(half3(.87,.94,1.03),half3(.85,1.01,1),enamel);
                     porcelain=ao*ceramic*(.54+.42*saturate(dot(n,L)))+spec*.18;
+                    [branch] if(_GlazeImpactA.w>0){
+                        half3 chip=max(GlazeFracture(p,_GlazeImpactA),GlazeFracture(p,_GlazeImpactB));
+                        half grit=Noise(p.xz*237+p.y*141);
+                        half3 rim=half3(.46,.374,.302)*(.81+.54*grit);
+                        half damage=max(.91*chip.x,.97*chip.y);
+                        porcelain=lerp(porcelain,rim,chip.z)*(1-.94*damage);
+                        albedo=lerp(albedo,rim,chip.z)*(1-.94*damage);
+                        bounce*=1-.93*damage;
+                        relief-=.012*chip.y+.003*chip.x;
+                    }
                     rough=lerp(rough,.46,bath);
                 }
                 float temple=1-smoothstep(3.25,4.8,min(distance(p.xz,float2(-139.78,-477.26)),distance(p.xz,float2(-130,-488.1))));
@@ -859,6 +956,91 @@ Shader "Valley/Weathered Surface"
                 #else
                 float gilding=0;
                 #endif
+                // Quarter overlays use real metres, so the aggregate and the
+                // aggregate's wear keep their scale across adjacent chunks.
+                [branch] if(_Kind==91 || _Kind==92)
+                {
+                    float2 uv=p.xz;
+                    float fade=1-smoothstep(.011,.061,max(fwidth(uv.x),fwidth(uv.y)));
+                    float stain=Noise(uv*.36);
+                    float worn=Noise(uv*2.6+stain*1.3);
+                    float loose=Noise(uv*24.3);
+                    float grain=lerp(.46,Noise(uv*129+.7*loose),fade);
+                    float grains=loose*.53+grain*.47;
+                    float pit=smoothstep(.72,.9,grain)*fade;
+                    float polish=smoothstep(.40,.79,stain+.23*(worn-.5));
+                    float wash=_HwayangWeather.x;
+                    float rain=wash*smoothstep(.27,.82,.4*stain+.53*worn+.07*grain);
+                    if(_Kind==91){
+                        albedo*=.63+polish*.34+grains*.57;
+                        albedo+=.08*pit+.016*smoothstep(.72,.97,loose)*fade;
+                        albedo*=lerp(half3(.94,.98,1.05),half3(1.14,.985,.89),worn);
+                        rough=lerp(.168+.09*worn,.75,rain);
+                    }else{
+                        albedo*=.66+.38*grains+.19*worn;
+                        albedo*=lerp(half3(1.13,1,.89),half3(.78,.856,.811),stain);
+                        rough=lerp(.13+.043*worn,.64,rain);
+                    }
+                    float crest=(grains-.5)*.235*fade;
+                    n=normalize(n+half3(crest,0,(grain-loose)*.093*fade));
+                    albedo*=1-rain*.29;
+                    emissions+=albedo*half3(.054,.057,.069);
+                }
+                [branch] if((_Kind==93 || _Kind==94) && p.x>1100)
+                {
+                    float2 project=abs(n.y)>.63?p.xz:float2(p.x+p.z,p.y);
+                    float stain=Noise(project*.92);
+                    float grain=Noise(project*17.6+stain);
+                    albedo*=.857+.162*stain+.098*grain;
+                    emissions+=albedo*half3(.06,.072,.083);
+                    rough+=.12*grain;
+                }
+                // The root ball has no road verge textures or paving UV.
+                [branch] if(_Kind==97)
+                {
+                    float3 stud=TransformWorldToObject(p);
+                    float2 uv=stud.xz+float2(.62,-.72)*stud.y;
+                    float lumps=Noise(uv*15.3);
+                    float grit=Noise(uv*160.6);
+                    float roots=Noise(uv*55.8+lumps*2);
+                    float seam=smoothstep(.29,.86,.58*roots+.49*grit);
+                    albedo=_BaseColor.rgb*(.35+.48*lumps+.34*roots+.49*grit);
+                    albedo*=.57+.43*seam;
+                    albedo+=half3(.073,.054,.032)*smoothstep(.79,.91,grit);
+                    occlusion=lerp(.62,1.,seam);
+                    rough=.12+.16*lumps-.07*grit;
+                }
+                [branch] if(_Kind==100)
+                {
+                    float3 localFurniture=TransformWorldToObject(p);
+                    float2 planeUV=abs(n.y)>.65?localFurniture.xz:float2(localFurniture.x+localFurniture.z,localFurniture.y);
+                    float wrinkle=Noise(planeUV*35.7);
+                    float grain=Noise(planeUV*161+wrinkle);
+                    float along=Noise(planeUV*float2(4,173)+Noise(planeUV*float2(4,11))*1.6);
+                    float wood=smoothstep(.008,.1,albedo.r-albedo.b);
+                    float rubbed=smoothstep(.62,.93,wrinkle+.28*grain);
+                    albedo*=lerp(.81+.27*grain+.14*wrinkle,.752+.28*along+.19*grain,wood);
+                    rough=lerp(.319+.22*rubbed,.386+.117*grain,wood);
+                    emissions+=albedo*.047;
+                    n=normalize(n+half3(.049*grain,-.021*wrinkle,.047*along)-.017);
+                }
+                [branch] if(_Kind==98)
+                {
+                    // Local projection keeps the minerals fixed on tumbling shards.
+                    float3 stud=TransformWorldToObject(p);
+                    float2 plank=abs(n.y)>.66?stud.xz:float2(stud.z+stud.x,stud.y);
+                    float glaze=1-smoothstep(.026,.072,albedo.r-albedo.b);
+                    float fibre=Noise(plank*float2(8,133)+Noise(plank*6)*1.2);
+                    float grain=Noise(plank*59)+.46*Noise(plank*139);
+                    float chalk=smoothstep(.67,.95,Noise(plank*12+grain*.5))*smoothstep(.58,1.13,grain);
+                    float pore=1-smoothstep(.08,.32,grain);
+                    float erosion=saturate(Noise(plank*4)*.45+.55*grain);
+                    albedo*=lerp(.71+.37*erosion+.16*fibre,.81+.24*grain,glaze);
+                    albedo+=.052*chalk*(1-glaze);
+                    albedo*=1-.48*pore;
+                    rough=lerp(.13,.29,glaze)+.055*erosion;
+                    n=normalize(n-.0013*half3(ddx(grain),ddy(grain),.04));
+                }
                 [branch] if(_SootOrigin.w>0)
                 {
                     float3 delta=p-_SootOrigin.xyz;
@@ -912,14 +1094,16 @@ Shader "Valley/Weathered Surface"
                 material.metallic=lerp(_Metallic,.64,gilding);
                 material.occlusion=occlusion;
                 material.alpha=alpha;
-                material.emission+=_EmissionColor.rgb+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
+                // Preserve the flute response of the H3 and H3T sealed beams under power.
+                half3 lampGlow=_Kind==99 ? _EmissionColor.rgb*(.115+input.color*1.18) : _EmissionColor.rgb;
+                material.emission+=lampGlow+emissions+(_Kind==30 || _Kind==33 ? albedo*.83 : 0);
                 half4 color=UniversalFragmentPBR(lighting,material);
                 #if !defined(VALLEY_TREE)
                 color.rgb*=1+.145*_HwayangExposure*room;
                 [branch] if(bath>0){
                     float stained=step(.035,input.color.g-input.color.r);
                     float doorWood=step(.066,input.color.r-input.color.g)*step(.25,bathXZ.y-5.16)*step(1.72,bathXZ.x);
-                    float3 diffuse=color.rgb*.19+porcelain*.79;
+                    float3 diffuse=min(color.rgb,1.32)*.155+porcelain*.745;
                     diffuse*=lerp(1,half3(.28,.47,.49),stained);
                     diffuse*=lerp(1,.63,doorWood);
                     float blush=saturate(4*(input.color.r-input.color.g))*step(input.color.g,input.color.b+.08);
@@ -1017,7 +1201,7 @@ Shader "Valley/Weathered Surface"
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
-                float4 _GlassWater;
+                float4 _GlassWater, _DiecastRoll;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
             float3 _LightDirection, _LightPosition;
@@ -1031,6 +1215,7 @@ Shader "Valley/Weathered Surface"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ShadowVaryings output;
+                RollDiecast(input.positionOS,input.normalOS,input.uv,_Kind,_DiecastRoll.xy);
                 float3 p=TransformObjectToWorld(CrownShape(input.positionOS.xyz));
                 if(_Kind==4 || _Kind==51)
                 {
@@ -1081,7 +1266,7 @@ Shader "Valley/Weathered Surface"
                 float4 _FabricWind, _FabricTouch, _FabricPush;
                 float4 _CanopyDistances, _CanopyEye;
                 float _CanopyFade;
-                float4 _GlassWater;
+                float4 _GlassWater, _DiecastRoll;
                 float _Kind, _Opacity, _Smoothness, _Metallic, _Cutoff, _Cull, _SrcBlend, _DstBlend, _ZWrite;
             CBUFFER_END
             struct DepthAttributes
@@ -1089,11 +1274,12 @@ Shader "Valley/Weathered Surface"
                 float4 positionOS:POSITION;float3 normalOS:NORMAL;float2 uv:TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
-            struct DepthVaryings {float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;float lodDistance:TEXCOORD1;};
+            struct DepthVaryings {float3 positionWS:TEXCOORD2;float4 positionCS:SV_POSITION;float2 uv:TEXCOORD0;float lodDistance:TEXCOORD1;};
             DepthVaryings DepthVert(DepthAttributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 DepthVaryings output;
+                RollDiecast(input.positionOS,input.normalOS,input.uv,_Kind,_DiecastRoll.xy);
                 float3 local=CrownShape(input.positionOS.xyz);
                 if(_FabricWind.x>0)
                 {
@@ -1115,11 +1301,12 @@ Shader "Valley/Weathered Surface"
                     float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                     p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y+(_Kind==62?.51:0));
                 }
-                output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;
+                output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;output.positionWS=p;
                 output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);return output;
             }
             half4 DepthFrag(DepthVaryings input):SV_Target
             {
+                ClearForeground(_Kind,input.positionWS,input.positionCS.xy);
                 ClipCanopy(_CanopyFade,input.lodDistance,_CanopyDistances,input.positionCS.xy);
                 if(_Kind==4)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).a-_Cutoff);
                 return 0;

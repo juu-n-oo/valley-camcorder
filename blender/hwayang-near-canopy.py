@@ -1,6 +1,7 @@
 """Build the near Hwayang broadleaf meshes with Blender.
 
 Run blender -b --python blender/hwayang-near-canopy.py -- OUTPUT.valleymesh.
+Append --transition to export the 6 in-between mesh parts for the walking camera.
 The three variants follow the trunk forks in reference-forest.py.
 """
 import gzip
@@ -18,7 +19,8 @@ UP = Vector((0, 1, 0))
 
 
 class Geometry:
-    def __init__(self):
+    def __init__(self, transition=False):
+        self.transition = transition
         self.vertices = []
         self.faces = []
         self.uv = []
@@ -38,7 +40,27 @@ class Geometry:
         normal = across.cross(along)
         rows = [(0, 0), (.14, .3), (.31, .49), (.51, .5), (.69, .40), (.85, .24), (1, 0)]
 
-        if detail==1:
+        row_phase = 1
+        if self.transition:
+            # Preserve each leaf's attachment, tip, fold, light and placement.
+            # Integrate the transverse profile so that the shorter mesh keeps
+            # the same planar area rather than turning the canopy transparent.
+            def area(order):
+                total = 0
+                last_t = last_w = 0
+                for j in order:
+                    t, e = rows[j]
+                    bias = 1 + .13 * math.sin(j * 3 + phase)
+                    w = e * (bias + 1 / bias)
+                    total += .5 * (t - last_t) * (w + last_w)
+                    last_t, last_w = t, w
+                return total
+
+            scale = area(range(7)) / area(range(0, 7, 2))
+            width *= scale
+            rows = rows[::2]
+            row_phase = 2
+        elif detail==1:
             rows = rows[::2]
         elif detail==2:
             rows = (rows[0], rows[2], rows[4], rows[-1])
@@ -55,7 +77,7 @@ class Geometry:
         for i, (t, edge) in enumerate(rows):
             middle = self.vertex(point(t, 0), (.5, t), color)
             if edge:
-                bias = 1 + .13 * math.sin(i * 3 + phase)
+                bias = 1 + .13 * math.sin(i * row_phase * 3 + phase)
                 left = self.vertex(point(t, -edge * bias), (.5 - edge, t), color)
                 right = self.vertex(point(t, edge / bias), (.5 + edge, t), color)
             else:
@@ -72,26 +94,32 @@ class Geometry:
             previous = current
 
     def twig(self, path, radii, color):
+        # Thin stems retain the original centre line and each petiole. Keep
+        # the mean projected diameter when going from five to three sides.
+        sides = 3 if self.transition else 5
+        width = (5 * math.sin(math.pi / 5) / (3 * math.sin(math.pi / 3))
+                 if self.transition else 1.)
         rings = []
         for i, at in enumerate(path):
             axis = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
             across = axis.cross(UP).normalized()
             normal = axis.cross(across)
             ring = []
-            for j in range(5):
-                angle = math.tau * j / 5
+            for j in range(sides):
+                angle = math.tau * j / sides
                 radial = across * math.cos(angle) + normal * math.sin(angle)
-                ring.append(self.vertex(at + radial * radii[i], (j / 5, at.y), color))
+                ring.append(self.vertex(at + radial * (radii[i] * width), (j / sides, at.y), color))
             if rings:
                 previous = rings[-1]
-                for j in range(5):
-                    k = (j + 1) % 5
+                for j in range(sides):
+                    k = (j + 1) % sides
                     self.faces.extend(((previous[j], previous[k], ring[k]), (previous[j], ring[k], ring[j])))
             rings.append(ring)
 
 
-def build(variant):
-    leaves, twigs, middle, far = (Geometry() for _ in range(4))
+def build(variant, transition=False):
+    leaves, twigs = Geometry(transition), Geometry(transition)
+    middle, far = Geometry(), Geometry()
     anchor_rng = Random(20260516 + variant)
     rng = Random(171754 + variant)
     lean = Vector((-.09 + variant * .085, 0, .04 - variant * .03))
@@ -138,6 +166,8 @@ def build(variant):
                     width = length * rng.uniform(.46, .73)
                     phase = rng.random() * math.tau
                     leaves.leaf(base, heading, roll, length, width, tint, phase)
+                    if transition:
+                        continue
                     # Keep an interleaved subset of the same leaves at each
                     # distance so gaps and silhouettes follow the near crown.
                     sample = (node * 5 + spray * 3 + branch * 7 + n) % 8
@@ -147,7 +177,7 @@ def build(variant):
                     if sample < 4:
                         far.leaf(base, heading, roll, length * 1.32, width * 1.35,
                                  tint, phase, detail=3)
-    return leaves, twigs, middle, far
+    return (leaves, twigs) if transition else (leaves, twigs, middle, far)
 
 
 def build_groundcover():
@@ -188,13 +218,14 @@ def build_shrub():
     return geometry
 
 
-def export(path):
+def export(path, transition=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     entries = []
     models = [(variant + kind * 3, (52, 54, 52, 52)[kind], geometry)
-              for variant in range(3) for kind, geometry in enumerate(build(variant))]
-    models.append((12, 52, build_shrub()))
-    models.append((13, 52, build_groundcover()))
+              for variant in range(3) for kind, geometry in enumerate(build(variant, transition))]
+    if not transition:
+        models.append((12, 52, build_shrub()))
+        models.append((13, 52, build_groundcover()))
     for index, style, geometry in models:
         mesh = bpy.data.meshes.new(f"Hwayang foliage {index}")
         mesh.from_pydata(geometry.vertices, [], geometry.faces)
@@ -223,4 +254,4 @@ def export(path):
 
 
 if __name__ == "__main__":
-    export(Path(sys.argv[sys.argv.index("--") + 1]))
+    export(Path(sys.argv[sys.argv.index("--") + 1]), "--transition" in sys.argv)

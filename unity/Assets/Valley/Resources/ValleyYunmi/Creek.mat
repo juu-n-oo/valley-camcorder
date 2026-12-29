@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_Name: Creek
+  m_Shader: {fileID: 4800000, guid: 38b06a7b5b5c5645a591bd5def54476f, type: 3}
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_CustomRenderQueue: -1
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _GraniteSurface:
+        m_Texture: {fileID: 2800000, guid: b32885b942b557688d04b8e1a720f114, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Granite:
+        m_Texture: {fileID: 2800000, guid: 62b3bcf442ab5184aea45149222fe47c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ShingleSurface:
+        m_Texture: {fileID: 2800000, guid: c4181fb62dd754c18d3cd9a36db3b356, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Shingle:
+        m_Texture: {fileID: 2800000, guid: 5a8514cdb96159b49b8fe9e998243b2a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _RiverStone28: 1
+    m_Colors: []

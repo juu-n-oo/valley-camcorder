@@ -31,7 +31,8 @@ float CloudMass(float2 p)
 }
 // Integrate distinct wind-sheared cloud heights along the camera ray.
 // Low views fall back to the existing ground fog. No camera-facing cards.
-float3 ValleyCloudLight(float3 rgb,float3 world,float4 weather,float clock)
+float _ValleyCloudCompositor;
+float3 ValleyCloudColumn(float3 rgb,float3 world,float4 weather,float clock)
 {
     float3 eye=_WorldSpaceCameraPos.xyz;
     float height=eye.y-world.y;
@@ -61,6 +62,16 @@ float3 ValleyCloudLight(float3 rgb,float3 world,float4 weather,float clock)
         glow+=transmission*a*tint*(1.23-.55*m-.046*i);
         transmission*=1-a;
     }
-    return lerp(rgb,rgb*transmission+glow,strength);
+    // Multiple scattering lowers distant ground contrast under dense
+    // banks. Reuse accumulated inscatter; no extra cloud noise or passes.
+    float scatter=(1-transmission)*(.19+.09*weather.x);
+    float3 clouded=rgb*transmission+glow;
+    clouded+=scatter*transmission*(tint*.82-rgb);
+    return lerp(rgb,clouded,strength);
+}
+float3 ValleyCloudLight(float3 rgb,float3 world,float4 weather,float clock)
+{
+    if(_ValleyCloudCompositor>.5)return rgb;
+    return ValleyCloudColumn(rgb,world,weather,clock);
 }
 #endif

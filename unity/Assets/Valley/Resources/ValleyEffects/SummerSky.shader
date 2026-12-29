@@ -52,7 +52,13 @@ Shader "Valley/Hwayang Summer Sky"
                     float bolt=(1-smoothstep(.37,.57,y))*smoothstep(.02,.085,y);
                     light=_SkyFlash*float3(.67,.79,1)*bolt*(3.3*exp(-channel*615)+.5*exp(-channel*51));
                 }
-                return half4(lerp(sky,bank,_HwayangWeather.w)+light
+                // Compress only the bright end before the camera resolves to
+                // LDR. Keep the sun disc and lightning free to peak at white.
+                float3 daylight=lerp(sky,bank,_HwayangWeather.w);
+                float3 hot=max(daylight-.64,0);
+                daylight-=hot*hot/(hot+.36);
+                daylight+=.28*smoothstep(.99984,.99997,alignment)*(1-cover)*(1-_HwayangWeather.w);
+                return half4(daylight+light
                     +_SkyFlash*float3(.28,.48,1)*(.29+1.6*pow(saturate(dot(ray.xz,_LightningAxis.xy)),4)*(.42+mass)),1);
             }
             ENDCG

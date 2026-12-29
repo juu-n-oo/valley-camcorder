@@ -75,6 +75,7 @@ Shader "Valley/Atmosphere"
             half4 Frag(Varyings input):SV_Target
             {
                 float2 uv=input.uv;
+                float edgeDistance=_Mode < -1.5 ? .055 : _Softness;
                 float2 p=uv*2-1;
                 float radial=length(p);
                 float opacity=0;
@@ -118,7 +119,11 @@ Shader "Valley/Atmosphere"
                         float width=lerp(.84,.08,pow(saturate(uv.y),.82))*(.63+.68*billow);
                         float tongue=abs(p.x-spine)+(.47-billow)*.32;
                         float tip=.76+.22*curl;
-                        opacity=(1-smoothstep(width*.52,width,tongue))*smoothstep(0,.18,uv.y)
+                        // Dense sprites flattened against the ground otherwise share a
+                        // straight seam. Reuse the plume field for an uneven ember bed.
+                        float bed=(.54-billow)*.13+(curl-.5)*.08;
+                        edgeDistance*=lerp(1.0,3.4,saturate(input.depth*.105))*(1.33-.64*billow);
+                        opacity=(1-smoothstep(width*.52,width,tongue))*smoothstep(max(0,bed),.205+bed,uv.y)
                             *(1-smoothstep(tip-.17,tip,uv.y))*bounds;
                         float heat=(1-smoothstep(width*.06,width*.77,tongue))*(1-smoothstep(.22,.88,uv.y));
                         color=lerp(half3(.77,.068,.011),half3(1.76,1.20,.45),smoothstep(.03,.89,heat));
@@ -148,7 +153,8 @@ Shader "Valley/Atmosphere"
                 }
                 float2 screen=GetNormalizedScreenSpaceUV(input.positionCS);
                 float scene=LinearEyeDepth(SampleSceneDepth(screen),_ZBufferParams);
-                float fade=saturate((scene-input.depth)/(_Mode < -1.5 ? .055 : _Softness));
+                float fade=saturate((scene-input.depth)/edgeDistance);
+                if(_Mode>.5 && _Mode<1.5)fade=fade*fade*(3-2*fade);
                 opacity*=(_Mode < -1.5 ? 1 : input.color.a)*fade;
                 if(_Mode>2.5 && _Mode<4.5) opacity*=smoothstep(.14,.49,input.depth);
                 clip(opacity-.006);
