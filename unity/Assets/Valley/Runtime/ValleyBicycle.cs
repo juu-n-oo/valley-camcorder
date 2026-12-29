@@ -329,12 +329,48 @@ namespace ValleyCamcorder
             float lateral=Mathf.Clamp(-slip/Mathf.Max(dt,.134f),-gain,gain);
             Body.AddForce(side*(lateral*traction),ForceMode.Acceleration);
         }
+        // A mounted patrol rider braces through the pedals and handlebars.
+        // Apply tyre loads below the hips rather than letting the full
+        // seated lever arm pitch the bike up on every correction. Preserve
+        // the four imported settings when the rider leaves or is replaced.
+        bool roadBrace;
+        readonly float[] patchHeights=new float[4];
+        void SetRoadBrace(bool active)
+        {
+            if(active==roadBrace)return;
+            for(int i=0;i<4;i++)
+            {
+                var wheel=wheels[i];
+                if(active)patchHeights[i]=wheel.forceAppPointDistance;
+                wheel.forceAppPointDistance=active?patchHeights[i]+(i<2?.38f:.31f):patchHeights[i];
+            }
+            roadBrace=active;
+        }
+
+        // A small wheel is a real lateral support but is neither driven
+        // nor a grade sensor. During a brief loss of both main contacts,
+        // let it carry the same roll response as the main tyres. Reject
+        // walls, inverted frames and disconnected or airborne wheels.
+        bool SideSupport(out Vector3 normal)
+        {
+            normal=Vector3.zero;
+            if(!roadBrace||transform.up.y<.55f)return false;
+            for(int i=2;i<4;i++)
+            {
+                var wheel=wheels[i];
+                if(wheel.enabled&&wheel.GetGroundHit(out var hit)&&hit.normal.y>.68f)normal+=hit.normal;
+            }
+            if(normal.sqrMagnitude<.25f)return false;
+            normal.Normalize();
+            return true;
+        }
         float restTime;
         void FixedUpdate()
         {
             using var frameTimer=new FieldTrace.Measurement("Bicycle.FixedUpdate");
             var dt=Time.fixedDeltaTime;
             if(!Body||Body.isKinematic||wheels==null||wheels.Length<4)return;
+            SetRoadBrace(Pilot&&Pilot.BracedForRoad&&Ready&&!Dismounting&&CanRide);
             if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
             if(heldForBoarding&&Pilot&&Pilot.WaitingForStart)return;
             if(Pilot&&Pilot.DeepCycle(transform.position)){
@@ -441,13 +477,14 @@ namespace ValleyCamcorder
                 if(lift>0&&wheels[0].isGrounded)
                     Body.AddForceAtPosition(transform.up*Body.mass*2.4f*Mathf.Clamp01((9-pitch)/9),At(new Vector3(0,.25f,-.435f)));
             }
-            if(Occupied&&CanRide&&contacts>0)
+            var rollNormal=normal;
+            if(Occupied&&CanRide&&(contacts>0||SideSupport(out rollNormal)))
             {
                 // Outriggers follow road camber. Only a stripped two-wheeler banks into turns.
                 var rollAxis=Forward;
                 bool supported=!Part("training_left").Detached||!Part("training_right").Detached;
                 float lean=supported?0:Mathf.Clamp(-Steer*.45f,-9,9)*Mathf.InverseLerp(.5f,4,Mathf.Abs(speed));
-                var targetUp=Quaternion.AngleAxis(lean,rollAxis)*normal;
+                var targetUp=Quaternion.AngleAxis(lean,rollAxis)*rollNormal;
                 var upright=Vector3.Cross(transform.up,targetUp);
                 var rollCorrection=Vector3.Project(upright,rollAxis)*(supported?520:43)-Vector3.Project(Body.angularVelocity,rollAxis)*(supported?40:10);
                 Body.AddTorque(rollCorrection,ForceMode.Acceleration);

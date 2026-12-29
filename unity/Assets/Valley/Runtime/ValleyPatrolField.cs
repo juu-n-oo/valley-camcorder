@@ -472,6 +472,7 @@ namespace ValleyCamcorder
             float horizon=Mathf.Clamp(6+speed*1.14f,7,17);
             float arc=Mathf.Clamp(2.7f+speed*.48f,3,7);
             float desired=Vector3.SignedAngle(forward,target,Vector3.up);
+            if(dispatchSite!=null)dispatchBearing=desired;
             float best=float.NegativeInfinity,straight=0,chosen=0,clear=0,difficulty=0;
             // Score the direct lane and the target bend first. Once a lane
             // beats the theoretical score of an untested arc, skip its casts.
@@ -515,8 +516,11 @@ namespace ValleyCamcorder
                     straight=length;
                     if(length>=horizon-.01f)laneObstacle=null;
                     cornering=CornerHeading(at,forward,speed,ref desired);
-                    // A full, flat, unobstructed lane needs no side probes.
-                    if(length>=horizon-.01f&&Mathf.Abs(desired)<3&&risk<length*.12f){
+                    // When the reserved launch strip remains clear, clear
+                    // the rack before turning across the other departures.
+                    bool roll=cruising&&dispatchSite!=null&&!cornering&&
+                        Mathf.Abs(desired)<68&&risk<length*.21f;
+                    if(length>=horizon-.01f&&(roll||Mathf.Abs(desired)<3&&risk<length*.12f)){
                         clear=length;difficulty=risk/length;break;
                     }
                 }
@@ -541,10 +545,14 @@ namespace ValleyCamcorder
             if(straight<arc*.55f&&clear>straight)
                 laneClear=Mathf.Min(clear,straight+Mathf.Clamp(1.9f-speed*.4f,0,1.9f));
             float angle=Mathf.Abs(chosen)*Mathf.Deg2Rad;
+            // A requested bend can be tighter than the tyre will follow
+            // at the current speed. Keep the straight stopping room then.
+            if(cruising&&straight<clear&&speed>3.5f&&speed*speed*angle>4.6f*arc)
+                laneClear=Mathf.Min(laneClear,straight);
             // Spend the long probe on one already-verified heading. Corners
             // and crowded lanes retain the normal short, precise sample set.
             bool wide=straight>=horizon-.01f&&clear>=horizon-.01f&&!cornering&&angle<.136f&&
-                difficulty<.16f&&speed>4.3f&&target.magnitude>13;
+                difficulty<(cruising?.235f:.16f)&&speed>4.3f&&target.magnitude>13;
             if(wide){
                 float sight=Mathf.Clamp(14+speed*.75f+speed*speed/14,18,112);
                 float line=LaneDistance(at,forward,chosen,arc,Mathf.Min(sight,target.magnitude+5),out float gradeRisk);
@@ -615,6 +623,8 @@ namespace ValleyCamcorder
         void RideLane(float dt,ValleyBicycle bike,Vector3 forward,Vector3 delta,bool fighting){
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.CycleSteer"):default;
             passTurnLoad=0;
+            cruising=roadPilot&&!fighting&&Time.time>=rideContactUntil&&passWeapon==0&&
+                Time.time>=wandUntil&&Time.time>=backUntil;
             if(Time.time<backUntil){BackStep(dt,bike,forward);return;}
             float speed=Mathf.Max(0,bike.Speed);
             var at=bike.transform.position;
@@ -640,7 +650,9 @@ namespace ValleyCamcorder
                 // exhausted or the cached arc is stale, hold instead of
                 // committing to it while another rider scans.
                 if(laneAge<=0&&(laneClear<.32f||laneAge<-.105f)){
-                    bike.Input(0,0,true,true,false,false);
+                    bool canCoast=cruising&&laneAge>-.24f&&laneClear>3+speed*.23f+
+                        speed*speed/(ValleyWeather.Storm?8.5f:11.5f);
+                    bike.Input(0,0,true,!canCoast,false,false);
                     return;
                 }
             }
@@ -648,7 +660,16 @@ namespace ValleyCamcorder
             // Match the steering lock used by ValleyBicycle and the sampled arc.
             float steerLock=ValleyBicycle.LockAt(speed);
             float wheelbase=.87f*(ValleyBicycle.Fit168?ValleyNajin.ChildScale:1f);
-            float wheelAngle=Mathf.Atan(wheelbase*turn*Mathf.Deg2Rad/Mathf.Clamp(2.7f+speed*.48f,3,7))*Mathf.Rad2Deg*1.28f;
+            float correction=turn;
+            if(cruising&&speed>1.6f){
+                // Unwind the bars before crossing the chosen heading. On
+                // a straight allow the normal two-wheel trail to settle.
+                float yaw=bike.Body.angularVelocity.y*Mathf.Rad2Deg;
+                correction-=Mathf.Clamp(yaw*.096f,-12,12);
+                if(laneClear>5&&Mathf.Abs(turn)<1.2f&&Mathf.Abs(yaw)<7)correction=0;
+            }
+            float wheelAngle=Mathf.Atan(wheelbase*correction*Mathf.Deg2Rad/
+                Mathf.Clamp(2.7f+speed*.48f,3,7))*Mathf.Rad2Deg*1.28f;
             float cornerLimit=float.PositiveInfinity;
             // Carry a gentle steering demand across momentary sight loss.
             // The throwing arm is unavailable for a hard correction here.
@@ -658,12 +679,15 @@ namespace ValleyCamcorder
                 (fighting||Time.time<rideContactUntil)&&delta.sqrMagnitude<22*22;
             bool balancing=casting||firing;
             bool openTurn=!fighting&&speed>8&&laneClear>2.5f;
-            if(balancing)passTurnLoad=wheelbase*(ValleyWeather.Storm?2.75f:3.3f);
-            if(guide.Teams&&guide.StrategicView.Managed&&(balancing||fighting||openTurn)&&speed>(balancing?3.2f:4.5f)){
+            if(cruising)passTurnLoad=wheelbase*(ValleyWeather.Storm?3.4f:
+                Mathf.Lerp(4.6f,3.6f,Mathf.InverseLerp(.08f,.23f,Mathf.Abs(bike.Motion.Grade))));
+            else if(balancing)passTurnLoad=wheelbase*(ValleyWeather.Storm?2.75f:3.3f);
+            if(guide.Teams&&guide.StrategicView.Managed&&(cruising||balancing||fighting||openTurn)&&
+               speed>(cruising?1.6f:balancing?3.2f:4.5f)){
                 // Braking takes time. While lining up a moving pass, cap the
                 // steering angle using the *current* speed and wheelbase too.
                 // Leave the normal full lock for low-speed and escape turns.
-                float lateral=balancing?passTurnLoad/wheelbase:
+                float lateral=cruising||balancing?passTurnLoad/wheelbase:
                     fighting?(ValleyWeather.Storm?3.9f:5.2f):(ValleyWeather.Storm?4.5f:6f);
                 float demand=Mathf.Tan(Mathf.Min(steerLock,Mathf.Abs(wheelAngle))*Mathf.Deg2Rad)/wheelbase;
                 float safeAngle=Mathf.Atan(lateral*wheelbase/(speed*speed))*Mathf.Rad2Deg;
@@ -689,15 +713,30 @@ namespace ValleyCamcorder
                 if(casting)limit=WandPace(at,forward,Mathf.Min(limit,pace));
                 else limit=Mathf.Lerp(Mathf.Min(limit,pace),limit,Mathf.InverseLerp(17,22,gap));
             }
-            limit=TrafficLimit(bike,forward,Mathf.Min(limit,cornerLimit));
-            if(balancing)passSpeed=limit;
+            // Recompute the remaining brake distance between scans.
+            // Slow early on a descent. A new distant waypoint alone isn't
+            // a reason to lock the front wheel on a clear road.
+            float planned=Mathf.Min(limit,cornerLimit);
+            if(cruising){
+                float brake=Mathf.Max(5,(ValleyWeather.Storm?9:12.6f)+
+                    Mathf.Min(0,bike.Motion.Grade)*17);
+                planned=Mathf.Min(planned,Mathf.Sqrt(Mathf.Max(0,laneClear-1.15f-speed*.2f)*brake));
+            }
+            limit=TrafficLimit(bike,forward,planned);
+            if(balancing||cruising)passSpeed=limit;
             float stop=1.04f+speed*.16f+speed*speed/(ValleyWeather.Storm?10:15.6f);
-            bool emergency=speed>limit+3.5f||laneClear<stop||bike.transform.up.y<.79f;
+            bool urgent=!cruising||limit<planned||delta.sqrMagnitude<stop*stop;
+            bool emergency=laneClear<stop||bike.transform.up.y<.79f||urgent&&speed>limit+3.5f;
             bool slow=speed>limit+.35f;
-            if(dispatchSite!=null)LeaveGate(bike,forward,!emergency&&!fighting&&speed<.5f&&
-                laneClear>=6&&limit>=5&&Mathf.Abs(turn)<=15&&bike.transform.up.y>.92f);
-            bike.Input(!emergency&&speed<limit?1:0,steer,slow,emergency,
-                remaining>0&&refillPhase<=0&&PatrolSiren(dt,bike),false,limit>7&&speed<limit-.41f);
+            if(dispatchSite!=null)LeaveGate(bike,forward,emergency,fighting,turn,limit);
+            bool push=!emergency&&speed<limit;
+            bool sprint=limit>7&&speed<limit-.41f;
+            if(cruising){
+                if(speed>3&&speed>limit-.19f)push=false;
+                sprint&=speed>1.45f&&Mathf.Abs(turn)<21&&bike.transform.up.y>.96f;
+            }
+            bike.Input(push?1:0,steer,slow,emergency,
+                remaining>0&&refillPhase<=0&&PatrolSiren(dt,bike),false,sprint);
         }
         float reportIn,searchAge,towAge;
         internal ValleyBicycle tow;
@@ -791,6 +830,87 @@ namespace ValleyCamcorder
             }
         }
         TiltClock cycleLean;
+        // On a dry fall the bank and the rider are at the same point.
+        // The last riding pose contains the bicycle's roll, so using it
+        // as the end of the lift would put the bike back on its side.
+        bool levelLift;
+        Vector3 liftAxis,lastLiftAt;
+        ValleyBicycle lastLift;
+        float repeatUntil;
+        int repeatedLifts;
+        RideMeters liftMeter;
+        internal bool RecoveringScout=>levelLift&&tow&&towAge<4&&tow.CanRide&&
+            !tow.NeedsService&&tow.Claim==this&&repeatedLifts<2;
+
+        // Leave room for the child, bars and the first pedal stroke. The
+        // next lane scan still decides whether it is safe to ride away.
+        bool RecoverySpace(ValleyBicycle b,Vector3 pad,Vector3 along){
+            if(!BankFloor(pad,out float ground)||Mathf.Abs(ground-pad.y)>.88f)return false;
+            pad.y=ground;
+            var exit=pad+along;
+            if(!BankFloor(exit,out float ahead)||Mathf.Abs(ground-ahead)>.28f)return false;
+            exit.y=ahead;
+            var map=guide.world.Map;
+            if(!map.Walkable(pad)||!map.Walkable(exit)||map.RiverAbove(pad+Vector3.up*.09f)||
+                map.RiverAbove(exit+Vector3.up*.09f)||guide.StrategicView.Restricted(exit,Opposition))return false;
+            float scale=ValleyBicycle.Fit168?ValleyNajin.ChildScale:1;
+            var centre=(pad+exit)*.5f+Vector3.up*(.98f*scale);
+            int n=Physics.OverlapBoxNonAlloc(centre,new Vector3(.47f*scale,.68f*scale,1.03f*scale+.5f),
+                laneBounds,Quaternion.LookRotation(exit-pad),Physics.DefaultRaycastLayers&~(1<<27),
+                QueryTriggerInteraction.Ignore);
+            if(n==laneBounds.Length)return false;
+            for(int i=0;i<n;i++){
+                var c=laneBounds[i];
+                if(c==patrolCollider||c.attachedRigidbody==b.Body||c.transform.IsChildOf(b.transform)||
+                   c.GetComponentInParent<ValleyCharacterDemo>()==this)continue;
+                return false;
+            }
+            return true;
+        }
+        bool FindRecoveryLine(ValleyBicycle bike,Vector3 at){
+            var axis=Vector3.ProjectOnPlane(bike.Body.rotation*Vector3.back,Vector3.up);
+            if(bike==patrolBike&&laneHeading.sqrMagnitude>.7f)axis=laneHeading;
+            if(axis.sqrMagnitude<.16f&&raidGoal.HasValue)
+                axis=Vector3.ProjectOnPlane(raidGoal.Value-at,Vector3.up);
+            if(axis.sqrMagnitude<.16f)axis=Vector3.Cross(bike.Body.rotation*Vector3.left,Vector3.up);
+            if(axis.sqrMagnitude<.01f)return false;
+            axis.Normalize();
+            // If the same short approach failed again, try a different
+            // heading before yielding to foot travel and delayed pickup.
+            repeatedLifts=lastLift==bike&&Time.time<repeatUntil&&
+                (at-lastLiftAt).sqrMagnitude<16?repeatedLifts+1:0;
+            lastLift=bike;lastLiftAt=at;repeatUntil=Time.time+12;
+            for(int i=0;i<5;i++){
+                int k=repeatedLifts>0?(i+1)%5:i;
+                float angle=(k%2==1?1:-1)*((k+1)/2)*43;
+                liftAxis=Quaternion.AngleAxis(angle,Vector3.up)*axis;
+                var pad=at+Vector3.Cross(Vector3.up,liftAxis)*.51f-liftAxis*.25f;
+                if(RecoverySpace(bike,pad,liftAxis))return true;
+            }
+            return false;
+        }
+        bool RemountAfterLift(ValleyBicycle bike,Vector3 at,Vector3 dock){
+            if(!bike.CanRide||bike.NeedsService||Swimming||!guide.StrategicView.CanMount(this)||
+                !bike.AvailableTo(this)||(bike.Body.rotation*Vector3.up).y<.8f){
+                if(liftMeter!=null)liftMeter.damaged++;
+                return false;
+            }
+            if(repeatedLifts>=2){
+                if(liftMeter!=null)liftMeter.repeat++;
+                return false;
+            }
+            // EnemyFeet defaults to the visitor even when that player is
+            // observing or allied. Only an acquired, visible threat counts.
+            if(Acquire(at)&&(EnemyFeet-at).sqrMagnitude<=15*15&&InField(EnemyFeet-at)&&CanSee(EnemyCentre)){
+                if(liftMeter!=null)liftMeter.danger++;
+                return false;
+            }
+            if(!RecoverySpace(bike,dock,liftAxis)){
+                if(liftMeter!=null)liftMeter.blocked++;
+                return false;
+            }
+            return true;
+        }
         internal bool RecoverCycle(float dt,Vector3 at){
             if(!tow){
                 var lost=patrolBike;
@@ -819,6 +939,15 @@ namespace ValleyCamcorder
                 }
                 bank=at;
                 if(wet&&!FindBank(at,out bank))return false;
+                levelLift=!wet&&!ClassicRide&&guide.Teams&&guide.StrategicView&&guide.StrategicView.Managed;
+                liftMeter=guide.Teams&&guide.StrategicView?guide.StrategicView.LiftMeter(this):null;
+                if(liftMeter!=null)liftMeter.raised++;
+                if(levelLift&&!FindRecoveryLine(lost,at)){
+                    if(liftMeter!=null)liftMeter.blocked++;
+                    ReleaseBike(reason);
+                    DelayRecovery(lost);
+                    return false;
+                }
                 ReleaseBike(reason);
                 tow=lost;tow.Claim=this;tow.Body.isKinematic=true;towAge=0;
                 if(matchProp)matchProp.gameObject.SetActive(false);
@@ -828,21 +957,33 @@ namespace ValleyCamcorder
             patrolVelocity=Vector3.zero;
             var delta=Vector3.ProjectOnPlane(bank-at,Vector3.up);
             towAge+=dt;
-            var face=delta.sqrMagnitude>.001f?Quaternion.LookRotation(delta):body.rotation;
+            var face=levelLift?Quaternion.LookRotation(liftAxis):
+                delta.sqrMagnitude>.001f?Quaternion.LookRotation(delta):body.rotation;
             var goal=face*Quaternion.Euler(0,180,0);
-            var dock=at+body.right*.51f-body.forward*.25f;
-            float support=delta.magnitude<.16f?TowFloor(tow,dock,goal):float.NegativeInfinity;
-            dock.y=support;
-            if((delta.magnitude<.16f&&Quaternion.Angle(tow.Body.rotation,goal)<2&&
-                Vector3.Distance(tow.Body.position,dock)<.075f)||towAge>60){
+            var offset=face*new Vector3(.51f,0,-.25f);
+            var dock=levelLift?at+offset:at+body.right*.51f-body.forward*.25f;
+            bool aligned=delta.sqrMagnitude<.0256f&&Quaternion.Angle(tow.Body.rotation,goal)<2;
+            // Only run the second tyre projection when close to lowering.
+            dock.y=aligned?TowFloor(tow,dock,goal):float.NegativeInfinity;
+            bool expired=towAge>(levelLift?4:60);
+            if(expired||aligned&&Vector3.Distance(tow.Body.position,dock)<.075f){
                 var cycle=tow;
-                bool ride=ChooseRide(cycle,at);
-                if(towAge<=60){cycle.Body.rotation=goal;cycle.Body.position=dock;}
+                bool ride;
+                if(expired){
+                    ride=false;
+                    if(liftMeter!=null)liftMeter.timeout++;
+                }else{
+                    ride=levelLift?RemountAfterLift(cycle,at,dock):ChooseRide(cycle,at);
+                    if(!levelLift&&liftMeter!=null&&!ride)liftMeter.blocked++;
+                    cycle.Body.rotation=goal;cycle.Body.position=dock;
+                }
                 DropTow();
-                if(ride){
-                    BeginRide(cycle);
+                if(ride)BeginRide(cycle);
+                if(patrolBike==cycle){
                     cycle.HoldForBoarding();
-                }else BeginRegrip();
+                    if(liftMeter!=null)liftMeter.refitted++;
+                }else if(levelLift)DelayRecovery(cycle);
+                else BeginRegrip();
                 return true;
             }
             var next=at+delta.normalized*Mathf.Min(dt*1.32f,delta.magnitude);
@@ -850,9 +991,9 @@ namespace ValleyCamcorder
                 next.y=Mathf.MoveTowards(at.y,Mathf.Max(ground,guide.world.Map.WaterLevel(next)-1.02f),dt*2.3f);
             body.SetPositionAndRotation(next,Quaternion.RotateTowards(body.rotation,face,dt*210));
             gait=Mathf.Repeat(gait+dt*19,25);
-            var dragged=next+body.right*.51f-body.forward*.25f;
+            var dragged=levelLift?next+offset:next+body.right*.51f-body.forward*.25f;
             var rotation=Quaternion.RotateTowards(tow.Body.rotation,goal,dt*220);
-            dragged.y=next.y+.04f;
+            dragged.y=levelLift?tow.Body.position.y:next.y+.04f;
             var pos=Vector3.MoveTowards(tow.Body.position,dragged,dt*2.8f);
             var minY=TowFloor(tow,pos,rotation);
             var target=minY;

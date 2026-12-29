@@ -292,6 +292,18 @@ namespace ValleyCamcorder {
                     float gap=delta.magnitude-post.radius-ProtectedRadius;
                     if(gap<clearance){clearance=gap;closest=post.id;}
                 }
+                if(ValleyBlock.Active){
+                    float space=float.PositiveInfinity;
+                    int core=0;
+                    foreach(var a in ValleyTower.All){
+                        var q=a.inv*(center-a.zero);
+                        float dx=Mathf.Max(0,Mathf.Abs(q.x)-a.width*.5f),dz=Mathf.Max(0,Mathf.Abs(q.z)-a.depth*.5f);
+                        float gap=Mathf.Sqrt(dx*dx+dz*dz)-ProtectedRadius;
+                        if(gap<space){space=gap;core=a.number;}
+                    }
+                    Debug.Log($"MATCH HQ BUILDINGS home={id} closest={core} distance={space:F3}");
+                    ok&=core!=0&&space>0&&ProtectedRadius>=13;
+                }
                 ok&=ring&&(!protectedMode||clearance>=0);
                 Debug.Log($"MATCH HQ id={id} rival={rival} ring={ring} nearest={closest} gapM={clearance:F2}");
             }

@@ -895,6 +895,18 @@ namespace ValleyCamcorder
         float parkUntil;
         Vector3 parkAt;
         bool exitObstructed;
+        // Keep an intact bicycle available for a later attempt. Do not
+        // board an occupied bike, replace the owner or issue a second one.
+        void DelayRecovery(ValleyBicycle cycle){
+            if(cycle&&!Swimming&&!cycle.NeedsService&&cycle.AvailableTo(this)&&
+                (!cycle.Owner||cycle.Owner==this)){
+                cycle.Register(this);
+                parked=cycle;parkAt=cycle.transform.position;
+                parkUntil=Time.time+(repeatedLifts>=2?35:9);
+            }
+            rideDelay=Mathf.Max(rideDelay,3);
+            BeginRegrip();blockedRide=0;
+        }
         void ParkCycle(ValleyBicycle bike){
             ReleaseBike();
             if(!Swimming&&bike.CanRide&&!bike.NeedsService){
@@ -1062,7 +1074,7 @@ namespace ValleyCamcorder
             laneCursor=0;lastLaneRequest=-3;path.Clear();remainingNodes=0;retry=0;
             IgnoreCycleContact(patrolBike,true);
             patrolVelocity=Vector3.zero;
-            if(MeasurePatrol)Debug.Log($"PATROL BOARD {name} frame={Time.frameCount} gear={(handReady-boardingStart)*1000:F2} pilot={(seatReady-handReady)*1000:F2} filters={(Time.realtimeSinceStartupAsDouble-seatReady)*1000:F2}");
+            if(MeasurePatrol)FieldTrace.Record($"PATROL BOARD {name} frame={Time.frameCount} gear={(handReady-boardingStart)*1000:F2} pilot={(seatReady-handReady)*1000:F2} filters={(Time.realtimeSinceStartupAsDouble-seatReady)*1000:F2}");
         }
         Quaternion boardingRotation;
         Vector3 landingPoint;

@@ -3,6 +3,61 @@ using UnityEngine;
 namespace ValleyCamcorder {
     internal sealed partial class ValleyCharacterDemo {
         int cyclePreference=-1;
+        internal static readonly bool ClassicRide=HasLaneFlag("--match-bike-classic");
+        // Optional audit only. Keep two recent upright samples and latch
+        // the first bad attitude, before the recovery brake obscures it.
+        internal struct RideFrame {
+            internal float time,speed,up,front,side,yaw,pitchRate,rollRate;
+            internal float request,steer,brake,grade,clear,angle,cap,throttle,slip;
+            internal int grip;
+        }
+        internal struct RideHistory {
+            internal RideFrame before,stable,lean,now;
+            internal Vector3 origin;
+            internal float duration,peak,contactTime,closing;
+            internal int contacts,kind;
+        }
+        internal sealed class RideMeters {
+            internal float seconds,fast,metres,peak,power,soft,hard,free,turnTrim,pedalTrim;
+            internal int raised,refitted,blocked,damaged,danger,timeout,repeat;
+        }
+        internal RideMeters rideMeters;
+        internal RideHistory rideHistory;
+        void ReadRide(float speed,float rawTurn,float rawPush,float turn,float push){
+            var totals=rideMeters;
+            var bike=patrolBike;
+            var rigid=bike.Body;
+            var rotation=rigid.rotation;
+            var axis=rotation*Vector3.back;
+            var right=rotation*Vector3.left;
+            var spin=rigid.angularVelocity;
+            int grip=0;
+            for(int k=0;k<4;k++)if(bike.wheels[k].isGrounded)grip|=1<<k;
+            var f=new RideFrame{
+                time=Time.fixedTime,speed=speed,up=(rotation*Vector3.up).y,front=axis.y,side=right.y,
+                yaw=spin.y,pitchRate=Vector3.Dot(spin,right),rollRate=Vector3.Dot(spin,axis),
+                request=turn,steer=bike.Steer,brake=bike.Brake,grade=bike.Motion.Grade,
+                clear=laneClear,angle=laneAngle,cap=laneLimit,throttle=push,grip=grip,
+                slip=Vector3.Dot(rigid.linearVelocity,right)
+            };
+            float dt=Time.fixedDeltaTime;
+            ref var h=ref rideHistory;
+            if(h.duration==0){h.before=h.stable=f;h.origin=rigid.position;}
+            h.now=f;h.duration+=dt;h.peak=Mathf.Max(h.peak,speed);
+            if(f.up>=.76f){
+                h.lean=default;
+                if(f.time-h.stable.time>=.11f){h.before=h.stable;h.stable=f;}
+            }else if(h.lean.time==0)h.lean=f;
+            totals.seconds+=dt;totals.peak=Mathf.Max(totals.peak,speed);
+            totals.metres+=Mathf.Max(0,speed)*dt;
+            if(speed>12.8f)totals.fast+=dt;
+            if(push>0)totals.power+=dt;
+            if(f.brake>.8f)totals.hard+=dt;
+            else if(f.brake>0)totals.soft+=dt;
+            if((grip&3)==0)totals.free+=dt;
+            if(rawTurn!=turn)totals.turnTrim+=dt;
+            if(rawPush!=push)totals.pedalTrim+=dt;
+        }
         // Slots 0..3 are firearm, wand, club, sword. Reserve a preference
         // exactly once on first mounting; recovering a dropped bike preserves it.
         internal int VanguardRole=>cyclePreference>=0?cyclePreference:(Mathf.Max(0,squadSlot)/2)%4;
@@ -10,25 +65,49 @@ namespace ValleyCamcorder {
             if(passCounter!=null&&(uint)kind<4&&patrolBike)passCounter[kind]++;
             if(patrolBike&&guide&&guide.Teams)guide.StrategicView?.RecordRideAttack(this,kind);
         }
-        // A render frame can span several physics ticks. Keep an NPC's
-        // single-handed turn within its planned lateral acceleration as
-        // the wheels pick up speed. Never set the velocity or the bank.
+        // Match the physical wheelbase. The racks carry short bicycles,
+        // so the same steering angle at jogging pace can already use up
+        // the available cornering grip. Leave close passes on their own
+        // envelope and never change a wheel, rigidbody or rider manually.
+        bool roadPilot,cruising;
+        internal bool BracedForRoad=>roadPilot;
+
         float passTurnLoad,passSpeed;
         internal int PassBrakes,PassTurns;
         internal void LimitPassInput(float speed,ref float push,ref float turn){
-            if(passTurnLoad<=0||speed<2.4f)return;
-            if(push>0&&speed>=passSpeed){
-                push=0;
-                if(passCounter!=null)PassBrakes++;
+            float rawTurn=turn,rawPush=push;
+            if(passTurnLoad>0&&speed>=(cruising?1.6f:2.4f)){
+                // Wheel steering follows input with ~100 ms lag. Coast if
+                // the actual lock is still too great for the current pace.
+                bool coast=speed>=passSpeed;
+                if(cruising){
+                    var b=patrolBike;
+                    float bound=Mathf.Atan(passTurnLoad/(speed*speed))*Mathf.Rad2Deg;
+                    if(Mathf.Abs(b.Steer)>bound*1.1f+.06f)coast=true;
+                    if(speed>2.6f&&(!b.wheels[0].isGrounded||!b.wheels[1].isGrounded||
+                       (b.Body.rotation*Vector3.up).y<.944f))coast=true;
+                }
+                if(push>0&&coast){
+                    push=0;
+                    if(passCounter!=null)PassBrakes++;
+                }
+                // Preview part of the next pedal stroke while accelerating,
+                // even when several physics ticks share the same input.
+                float next=speed+(cruising&&push>0?Mathf.Min(1,.43f+Time.fixedDeltaTime*9):0);
+                float safe=Mathf.Atan(passTurnLoad/(next*next))*Mathf.Rad2Deg;
+                if(Mathf.Abs(turn)>safe){
+                    turn=Mathf.Clamp(turn,-safe,safe);
+                    if(passCounter!=null)PassTurns++;
+                }
             }
-            float safe=Mathf.Atan(passTurnLoad/(speed*speed))*Mathf.Rad2Deg;
-            if(Mathf.Abs(turn)<=safe)return;
-            turn=Mathf.Clamp(turn,-safe,safe);
-            if(passCounter!=null)PassTurns++;
+            if(rideMeters!=null)ReadRide(speed,rawTurn,rawPush,turn,push);
         }
         internal void StartVanguard(){
             passTurnLoad=0;PassBrakes=PassTurns=0;
+            rideMeters=null;
+            roadPilot=cruising=false;
             if(!guide||!guide.Teams||!guide.StrategicView||!guide.StrategicView.Managed)return;
+            roadPilot=!ClassicRide;
             CyclingLeg=false;rideContactUntil=rideReplan=0;tagPhase=0;tagged=false;
             ResetExitArc();
             var view=guide.StrategicView;
@@ -38,22 +117,27 @@ namespace ValleyCamcorder {
         // The actor waits during deployment. The rigidbody must wait too:
         // otherwise it rides away for several seconds with no pilot updates.
         string dispatchSite;
+        float dispatchedAt,dispatchBearing;
         internal Vector3 DispatchPoint{get;private set;}
         internal bool WaitingForStart=>dispatchSite!=null&&guide&&guide.StrategicView&&
             guide.StrategicView.Managed&&!guide.StrategicView.MatchLive;
         internal void QueuePatrolDeparture(string site){
             dispatchSite=site;DispatchPoint=patrolBike.transform.position;
+            dispatchedAt=Time.time;dispatchBearing=0;
         }
-        void LeaveGate(ValleyBicycle bike,Vector3 forward,bool clear){
+        void LeaveGate(ValleyBicycle bike,Vector3 forward,bool emergency,bool fighting,float turn,float limit){
             string site=dispatchSite;dispatchSite=null;
             // Reuse the player's rollout only after normal mounting, a fresh
             // wheel scan and another check for crossing traffic. If blocked,
             // the pilot starts from rest through the normal controls.
-            bool launch=clear&&bike.Ready&&!bike.Dismounting&&bike.Pilot==this&&bike.CanRide&&
-                (bike.transform.position-DispatchPoint).sqrMagnitude<.36f&&
-                guide.StrategicView.LaunchClear(site,bike.transform.position,forward,this);
-            if(launch)bike.LaunchFromHQ();
-            guide.StrategicView.RideDeparture(this,launch);
+            string result=fighting?"combat":bike.Speed>=.5f?"moving":laneClear<6?"short":
+                limit<5?"limit":Mathf.Abs(turn)>15?"turn":bike.transform.up.y<=.92f?"lean":
+                emergency?"brake":!bike.Ready||bike.Dismounting||bike.Pilot!=this||!bike.CanRide?"unfit":
+                (bike.transform.position-DispatchPoint).sqrMagnitude>=.36f?"drift":
+                !guide.StrategicView.LaunchClear(site,bike.transform.position,forward,this)?"blocked":"roll";
+            if(result=="roll")bike.LaunchFromHQ();
+            guide.StrategicView.RideDeparture(this,result,turn,laneClear,limit,dispatchBearing,
+                Time.time-dispatchedAt,arcTrials,Time.time<cycleEscapeUntil);
         }
         internal bool CyclingLeg;
         float rideContactUntil,rideReplan;
@@ -68,6 +152,10 @@ namespace ValleyCamcorder {
         // continuous low-speed timeout. Measure displacement in the world too.
         bool ExitArc(Vector3 forward,bool arrived,bool fighting,ref Vector3 delta){
             float now=Time.time;
+            // The staging clock can run while the bicycle is held at
+            // the depot. Waiting for deployment isn't a failed drive.
+            // Begin measuring displacement when the pilot takes control.
+            if(roadPilot&&dispatchSite!=null){ResetExitArc();return false;}
             if(arrived||fighting||delta.sqrMagnitude<9||
                 Vector3.ProjectOnPlane(patrolBike.transform.position-arcOrigin,Vector3.up).sqrMagnitude>12.25f){
                 ResetExitArc();return false;
@@ -153,11 +241,21 @@ namespace ValleyCamcorder {
             int side=TeamOf(actor);
             return side>=0&&side<waveOfRiders.Length?waveOfRiders[side]++%4:0;
         }
+        internal ValleyCharacterDemo.RideMeters LiftMeter(ValleyCharacterDemo actor){
+            if(riderStats==null||!MatchLive)return null;
+            var m=Member(actor);
+            return m==null?null:riderStats[m.team].drive;
+        }
         internal void RideBoarded(ValleyCharacterDemo actor){
             var m=Member(actor);
             if(m==null)return;
             m.nextOrder=0;
-            if(riderStats!=null)riderStats[m.team].mounts++;
+            if(riderStats!=null){
+                var group=riderStats[m.team];
+                group.mounts++;
+                actor.rideMeters=group.drive;
+                actor.rideHistory=default;
+            }
         }
         bool startsStable=true;
         void CheckStartPositions(){
@@ -176,10 +274,17 @@ namespace ValleyCamcorder {
             startsStable&=drift<.08f;
             Debug.Log($"MATCH START LINE count={count} driftM={drift:F3} held={startsStable}");
         }
-        internal void RideDeparture(ValleyCharacterDemo actor,bool rolling){
+        internal void RideDeparture(ValleyCharacterDemo actor,string result,float bend,float clear,float limit,
+            float bearing,float wait,int attempts,bool escape){
             if(riderStats==null||!MatchLive)return;
-            var group=riderStats[TeamOf(actor)];group.departed++;
-            if(rolling)group.rolling++;
+            var m=Member(actor);if(m==null)return;
+            var group=riderStats[m.team];group.departed++;
+            if(result=="roll")group.rolling++;
+            if(rideStarts<rideStartLog.Length)rideStartLog[rideStarts]=new RideStart{
+                side=m.team,slot=m.index,cause=result,at=roundTime,bend=bend,space=clear,cap=limit,
+                bearing=bearing,wait=wait,attempts=attempts,escape=escape
+            };
+            rideStarts++;
         }
         internal void RideRecovered(ValleyCharacterDemo actor){
             if(riderStats!=null&&MatchLive)riderStats[TeamOf(actor)].regained++;
@@ -187,9 +292,19 @@ namespace ValleyCamcorder {
         internal void RideExit(ValleyCharacterDemo actor,bool safe,bool arrival,bool interrupted,
             ValleyCharacterDemo.BikeBalance reason=ValleyCharacterDemo.BikeBalance.Free){
             if(riderStats==null||!MatchLive)return;
-            var group=riderStats[TeamOf(actor)];
+            var member=Member(actor);if(member==null)return;
+            var group=riderStats[member.team];
             if(interrupted){
                 group.forced++;
+                if(rideLosses<lostRides.Length&&actor.patrolBike){
+                    var rigid=actor.patrolBike.Body;
+                    lostRides[rideLosses]=new RideLoss{
+                        side=member.team,slot=member.index,role=actor.VanguardRole,at=roundTime,
+                        health=actor.Health,operable=actor.patrolBike.CanRide&&!actor.patrolBike.NeedsService,
+                        point=rigid.position,up=(rigid.rotation*Vector3.up).y,reason=reason,log=actor.rideHistory
+                    };
+                }
+                rideLosses++;
                 switch(reason){
                     case ValleyCharacterDemo.BikeBalance.Down:group.rolled++;break;
                     case ValleyCharacterDemo.BikeBalance.Stuck:group.leanStopped++;break;
@@ -225,6 +340,10 @@ namespace ValleyCamcorder {
             for(int i=0;i<collision.contactCount;i++)
                 if(Mathf.Abs(collision.GetContact(i).normal.y)<.42f){wall=true;break;}
             int kind=c.attachedRigidbody||c.GetComponentInParent<ValleyCharacterDemo>()?2:wall?1:6;
+            ref var log=ref rider.rideHistory;
+            log.contacts++;log.kind=kind;log.contactTime=Time.fixedTime;log.closing=0;
+            for(int k=0;k<collision.contactCount;k++)
+                log.closing=Mathf.Max(log.closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,collision.GetContact(k).normal)));
             BeginRecovery(rider,kind);
         }
         void BeginRecovery(ValleyCharacterDemo rider,int kind){
@@ -274,7 +393,52 @@ namespace ValleyCamcorder {
         struct RoleSample {
             internal int seated,moving,visible,fast,winding;
         }
+        // Capture during the run with no per-frame allocations. Format
+        // the bounded log after frame sampling has stopped. Grip bits are
+        // 1 front, 2 rear, 4 and 8 the additional training wheels.
+        struct RideStart {
+            internal int side,slot;
+            internal string cause;
+            internal float at,bend,space,cap,bearing,wait;
+            internal int attempts;
+            internal bool escape;
+        }
+        struct RideLoss {
+            internal int side,slot,role,health;
+            internal bool operable;
+            internal ValleyCharacterDemo.BikeBalance reason;
+            internal Vector3 point;
+            internal float at,up;
+            internal ValleyCharacterDemo.RideHistory log;
+        }
+        int rideStarts,rideLosses;
+        RideStart[] rideStartLog;
+        RideLoss[] lostRides;
+        void ReportRideLog(int round){
+            for(int k=0;k<Mathf.Min(rideStarts,rideStartLog.Length);k++){
+                var a=rideStartLog[k];
+                Debug.Log($"MATCH RIDE START round={round} side={a.side} slot={a.slot} t={a.at:F1} decision={a.cause} waitS={a.wait:F2} escapeTries={a.attempts} escaping={a.escape} desiredDeg={a.bearing:F1} turnDeg={a.bend:F1} clearM={a.space:F1} capMps={a.cap:F1}");
+            }
+            for(int k=0;k<Mathf.Min(rideLosses,lostRides.Length);k++){
+                var e=lostRides[k];var log=e.log;var a=log.before;
+                var f=log.lean.time>0?log.lean:log.now;
+                string tilt=log.lean.time<=0?"none":Mathf.Abs(f.side)>Mathf.Abs(f.front)?"side":f.front<0?"noseDown":"noseUp";
+                string hit=log.contacts>0?rideChecks[log.kind]:"none";
+                float delay=log.contacts>0?f.time-log.contactTime:-1;
+                string why=e.reason==ValleyCharacterDemo.BikeBalance.Free?"Forced":e.reason.ToString();
+                float advance=log.duration>0?Vector3.Distance(e.point,log.origin):0;
+                Debug.Log($"MATCH RIDE LOSS round={round} side={e.side} slot={e.slot} role={e.role} t={e.at:F2} reason={why} operable={e.operable} health={e.health} tilt={tilt} pos={e.point:F2}"+
+                    $" deltaM={advance:F1} ridingS={log.duration:F2} valid={log.duration>0} peakMps={log.peak:F2} endUp={e.up:F2} preS={f.time-a.time:F2}"+
+                    $" speed={a.speed:F2} steer={a.steer:F2} request={a.request:F2} throttle={a.throttle:F0} brake={a.brake:F2} grade={a.grade:F3} wheels={a.grip} slip={a.slip:F2}"+
+                    $" clear={a.clear:F2} turn={a.angle:F1} laneCap={a.cap:F1} onsetMps={f.speed:F2}"+
+                    $" onsetSteer={f.steer:F2} onsetBrake={f.brake:F2} onsetWheels={f.grip} onsetUp={f.up:F2} frontY={f.front:F2} sideY={f.side:F2}"+
+                    $" spinYPR={f.yaw:F2},{f.pitchRate:F2},{f.rollRate:F2} contacts={log.contacts} lastHit={hit} closing={log.closing:F2} hitToOnsetS={delay:F2}");
+            }
+            if(rideStarts>rideStartLog.Length||rideLosses>lostRides.Length)
+                Debug.Log($"MATCH RIDE LIMIT starts={rideStarts}/{rideStartLog.Length} losses={rideLosses}/{lostRides.Length}");
+        }
         sealed class CycleCounts {
+            internal readonly ValleyCharacterDemo.RideMeters drive=new();
             internal readonly RoleSample[] roles=new RoleSample[4];
             internal readonly int[] started=new int[rideKinds],left=new int[rideKinds],
                 expired=new int[rideKinds],resumed=new int[rideKinds];
@@ -298,7 +462,9 @@ namespace ValleyCamcorder {
         void ResetCycleCounts(){
             System.Array.Clear(waveOfRiders,0,waveOfRiders.Length);
             riderStats=null;follow=null;approachTimes=null;
+            rideStartLog=null;lostRides=null;rideStarts=rideLosses=0;
             if(!BattleRules.Has("--match-vanguard"))return;
+            rideStartLog=new RideStart[64];lostRides=new RideLoss[96];
             follow=new FollowUp[waveOfRiders.Length*rideKinds];
             riderStats=new CycleCounts[waveOfRiders.Length];
             for(int i=0;i<riderStats.Length;i++)riderStats[i]=new CycleCounts();
@@ -327,6 +493,7 @@ namespace ValleyCamcorder {
         }
         void ReportCycles(int round){
             if(riderStats==null)return;
+            ReportRideLog(round);
             foreach(var side in sides){
                 var s=riderStats[side.id];
                 if(approachTimes!=null)for(int k=0;k<objectives.Count;k++){
@@ -342,6 +509,9 @@ namespace ValleyCamcorder {
                     var sample=s.roles[role];
                     Debug.Log($"MATCH RIDE ROLE round={round} side={side.name} role={role} seated={sample.seated} moving={sample.moving} openPace={sample.fast} visible={sample.visible} wandPose={sample.winding}");
                 }
+                var d=s.drive;
+                Debug.Log($"MATCH RIDE CONTROL round={round} side={side.name} driver={(ValleyCharacterDemo.ClassicRide?"180":"181")} ridingS={d.seconds:F2} forwardM={d.metres:F1} peakFixedMps={d.peak:F2} above12p8S={d.fast:F2} pedalS={d.power:F2} softS={d.soft:F2} hardS={d.hard:F2} airborneS={d.free:F2} trimTurnS={d.turnTrim:F2} trimPowerS={d.pedalTrim:F2}");
+                Debug.Log($"MATCH RIDE RESCUE round={round} side={side.name} lifts={d.raised} remounts={d.refitted} noSpace={d.blocked} unfit={d.damaged} threat={d.danger} timeout={d.timeout} repeat={d.repeat}");
                 Debug.Log($"MATCH RIDE DEPOT round={round} side={side.name} departed={s.departed} rolling={s.rolling} parked={s.parked} stalled={s.stalled} unsafeExit={s.unsafeExit} forced={s.forced}");
                 Debug.Log($"MATCH RIDE BALANCE round={round} side={side.name} regained={s.regained} rolled={s.rolled} stoppedTilt={s.leanStopped} water={s.submerged} otherForced={s.forced-s.rolled-s.leanStopped-s.submerged}");
                 Debug.Log($"MATCH VANGUARD round={round} side={side.name} funds={InitialFunds} peakMps={s.peak:F2} scoutMps={s.peakScout:F2} armorMps={s.peakHull:F2} price={Rules.cyclePrice} paid={s.issued} mounts={s.mounts} sweeps={s.sweeps} firstBike={s.firstPost:F2} at={s.firstId??"-"} firstFoot={s.firstFoot:F2} firstMotor={s.firstMotor:F2} firstAttack={s.firstAttack:F2} gun={s.attacks[0]} wand={s.attacks[1]} club={s.attacks[2]} sword={s.attacks[3]}");

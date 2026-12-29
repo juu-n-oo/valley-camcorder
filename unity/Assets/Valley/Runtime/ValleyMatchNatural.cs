@@ -68,6 +68,8 @@ namespace ValleyCamcorder {
             }
             void ReportPatrol(){
                 ValleyEntryReview.EndListen();
+                ValleyCharacterDemo.FinishLaneTests();
+                ValleyCharacterDemo.FinishPanelTests();
                 if(slow==null)return;
                 for(int i=1;i<=game.Rules.Players;i++){
                     var unit=game.Actor(i);
@@ -354,6 +356,7 @@ namespace ValleyCamcorder {
                 var v=mobility[m.team];
                 if(kind==0&&v.firstShot<0)v.firstShot=game.roundTime;
                 if(kind==1&&v.firstContact<0)v.firstContact=game.roundTime;
+                if(kind==1&&firstHostile<0)firstHostile=game.roundTime;
                 if(kind==2&&v.firstKill<0)v.firstKill=game.roundTime;
                 if(kind==1)Remember(ref firstStrike,"FirstHit",m.index);
                 if(kind==2)Remember(ref firstFrag,"FirstKill",m.index);
@@ -384,6 +387,8 @@ namespace ValleyCamcorder {
             readonly bool watch;
             long lastWall;
             int lastFrame=-1,cuts,tracked=-1,priorLeader=-1,switches;
+            int priorPosts=-1,postSwitches,probes;
+            float firstHostile=-1;
             float lastGame,swapAt,nextProbe,firstHit=-1;
             Sector nearest;
             Vector3 lens;
@@ -411,8 +416,26 @@ namespace ValleyCamcorder {
                 }
                 Debug.Log($"MATCH NATURAL round={run} mode={game.Rules.mode} minutes={game.Rules.minutes} tickets={game.Rules.tickets} target={game.Rules.target} npc={game.Rules.Players} watch={watch} home={game.Home} sites={sectors.Length} frame={Time.frameCount}");
             }
+            // Keep scoring and map control distinct. A team can take the
+            // majority of posts without overcoming the earlier ticket drain.
+            int PostLeader(){
+                if(!game.Rules.Posts||game.Rules.Front)return -1;
+                int best=0,leader=-1;
+                foreach(var side in game.sides){
+                    if(side.outOfPlay)continue;
+                    if(side.posts>best){best=side.posts;leader=side.id;}
+                    else if(side.posts==best)leader=-1;
+                }
+                return leader;
+            }
             void Probe(){
                 nextProbe=game.roundTime+1;
+                probes++;
+                int held=PostLeader();
+                if(held>=0){
+                    if(priorPosts>=0&&priorPosts!=held)postSwitches++;
+                    priorPosts=held;
+                }
                 // Attack and defence have different victory conditions, so there is no symmetric lead.
                 int leader=game.Rules.Front||game.Rules.mode==BattleKind.Escort?-1:game.Leader();
                 if(leader>=0){
@@ -586,7 +609,13 @@ namespace ValleyCamcorder {
                     nearest?.view.Add(ms,lastFrame,lastGame,lens,nearest.label);
                     foreach(var group in sectors)if(group.held)group.occupied.Add(ms,lastFrame,lastGame,lens,nearest?.label);
                 }
-                if(finish)return;
+                // A capture can end the round between two rendered frames.
+                // Close the ownership sample without adding a partial second
+                // to the fixed-cadence movement and lead counters.
+                if(finish){
+                    foreach(var group in sectors)group.Observe(lastFrame<0?0:Mathf.Max(0,game.roundTime-lastGame));
+                    return;
+                }
                 if(watch)Track();
                 lens=(game.strategic.enabled?game.strategic:game.player.view).transform.position;
                 float best=float.PositiveInfinity;
@@ -667,6 +696,7 @@ namespace ValleyCamcorder {
                     Debug.Log($"MATCH CHASSIS round={round} side={i} travel={v.vehicleJump:F3} slot={v.vehicleSlot} kind={v.vehicleKind} dt={v.vehicleSpan:F3} t={v.vehicleAt:F2} frame={v.vehicleFrame}");
                     Debug.Log($"MATCH TRAVEL round={round} side={i} peak={v.jump:F2} dt={v.jumpSpan:F3} t={v.jumpTime:F2} slot={v.jumpSlot} kind={v.jumpKind} from={v.before} to={v.after} frame={v.jumpFrame} sameMount={v.sameVehicle} mountTravel={v.shift:F3}");
                 }
+                Debug.Log($"MATCH NATURAL SAMPLE round={round} probes={probes} intervalS=1 firstHostileHit={firstHostile:F1} firstHitProbe={firstHit:F1} leadChanges={switches} postLeadChanges={postSwitches} finalPostLeader={PostLeader()}");
                 Debug.Log($"MATCH NATURAL RESULT round={round} locked={game.MatchEnded} winner={game.victor} cause={game.cause} cuts={cuts} firstHit={firstHit:F1} leadChanges={switches} t={game.MatchTime:F2}");
             }
         }

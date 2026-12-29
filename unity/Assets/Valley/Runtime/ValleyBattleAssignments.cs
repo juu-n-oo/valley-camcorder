@@ -368,7 +368,7 @@ namespace ValleyCamcorder {
             // Never override a blocked approach, a field emergency or contact.
             if(m.deployments!=1||roundTime>openingUntil||p.disabled||p.locked||
                p.owner==m.team&&StableControl(p)||m.bypassSite==m.openingTask&&m.bypassUntil>roundTime||
-               unit.armor||m.openingBike&&!unit.patrolBike)return m.openingTask=-1;
+               unit.armor||m.openingBike&&!unit.patrolBike&&!unit.RecoveringScout)return m.openingTask=-1;
             if(unit.BusyContact||unit.RoomAssault||unit.Swimming||m.item>=0)return -1;
             return m.openingTask;
         }
