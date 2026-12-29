@@ -137,10 +137,16 @@ namespace ValleyCamcorder
                 var part=manifest.objects[i];
                 var p=new Vector3(part.matrix[12],part.matrix[13],-part.matrix[14]);
                 var items=kinds[part.kind];
+                // Fourteen SVX panes share the body origin. Door glass is
+                // carried by its parent, whereas outer lamps and fixed glass
+                // must receive the parking grade directly. Resolve the baked
+                // label before comparing origins, including round-off ties.
+                bool namedPane=part.kind=="glass"&&part.car>=0&&
+                    part.label?.StartsWith("Starex ",StringComparison.Ordinal)==true;
                 var bestDistance=.006f*.006f;
                 foreach(var item in items)
                 {
-                    if(bound.Contains(item)) continue;
+                    if(bound.Contains(item)||namedPane&&item.name!=part.label) continue;
                     var distance=(item.transform.position-p).sqrMagnitude;
                     if(distance>=bestDistance) continue;
                     indexed[i]=item;
@@ -240,6 +246,7 @@ namespace ValleyCamcorder
                     device.listener=owner.view;
                     device.views=monitor.views;
                 }
+            ValleyParkedDetail.Fit(manifest,indexed);
         }
 
         void TentColliders(ValleyFixture item,Tent tent)

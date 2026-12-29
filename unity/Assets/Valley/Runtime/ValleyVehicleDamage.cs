@@ -41,9 +41,17 @@ namespace ValleyCamcorder
         {
             var owner=GetComponent<ValleyFixture>();
             var housing=GetComponent<ValleyLampMount>();
+            // ForceLOD only selects a draw level. Retire the intact copies
+            // too, so geometry queries and detached pieces cannot find an
+            // undeformed outer panel on the damaged part.
+            if(owner&&TryGetComponent<LODGroup>(out var group))group.ForceLOD(0);
             foreach(var filter in GetComponentsInChildren<MeshFilter>())
             {
-                if(filter.GetComponentInParent<ValleyFixture>()!=owner) continue;
+                if(filter.GetComponentInParent<ValleyFixture>()!=owner)continue;
+                if(filter.name==ValleyParkedDetail.Child){
+                    filter.gameObject.SetActive(false);
+                    continue;
+                }
                 // Independent glass breaks on its fixture. Denting its render
                 // mesh here would separate it from its moving hit surface.
                 if(housing&&housing.optics.Contains(filter))continue;

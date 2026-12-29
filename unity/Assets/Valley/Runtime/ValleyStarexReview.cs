@@ -489,6 +489,44 @@ namespace ValleyCamcorder
                 "Eight liftgate visors and original EF trunk appearance"))yield break;
             var sedans=sonatas.GroupBy(f=>f.transform.position).Select(g=>g.First()).OrderBy(f=>f.transform.position.z).ToArray();
             var sedan=sedans.OrderBy(f=>Vector3.Distance(f.transform.position,ValleyManifest.Point(player.world.Map.landmarks.First(l=>l.id=="muljon").at))).First();
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--parking-profile")>=0){
+                var groups=FindObjectsByType<LODGroup>().Where(g=>g.GetComponent<ValleyFixture>()).ToArray();
+                int applied=0;
+                long sourceTriangles=0,reducedTriangles=0;
+                foreach(var group in groups){
+                    var levels=group.GetLODs();
+                    if(levels.Length!=2||levels[0].renderers.Length!=levels[1].renderers.Length||
+                      levels[1].screenRelativeTransitionHeight!=0){
+                        Require(false,$"Parked detail mismatch on {group.name}");yield break;
+                    }
+                    for(int q=0;q<levels[0].renderers.Length;q++){
+                        var a=levels[0].renderers[q];var b=levels[1].renderers[q];
+                        if(!a||!b||b.transform.parent!=a.transform||a.sharedMaterial!=b.sharedMaterial||
+                          b.GetComponent<Collider>()||b.name!=ValleyParkedDetail.Child){
+                            Require(false,"Independent pivot, finish or collider mismatch");yield break;
+                        }
+                        sourceTriangles+=a.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0)/3;
+                        reducedTriangles+=b.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0)/3;
+                        applied++;
+                    }
+                }
+                if(!Require(applied>350&&reducedTriangles<sourceTriangles*.5,"Distance variants cover the original fleet"))yield break;
+                foreach(var level in new[]{0,1}){
+                    foreach(var group in groups)group.ForceLOD(level);
+                    int vehicle=0;
+                    foreach(var car in new[]{grey,white,sedan}){
+                        var focus=new Vector3(0,car==sedan?.76f:.98f,0);
+                        Capture($"park-{vehicle}-{level}-front.png",car,new Vector3(5.4f,2.14f,-6.1f),focus,42);
+                        // Reuse the street-side reference position for the EF.
+                        // The van framing can put the rear lens in a neighbouring cabin.
+                        var rearLens=car==sedan?new Vector3(-2.5f,1.53f,5.53f):new Vector3(-4.6f,1.43f,6.3f);
+                        Capture($"park-{vehicle}-{level}-rear.png",car,rearLens,car==sedan?new Vector3(0,.84f,1.15f):focus,42);
+                        vehicle++;
+                    }
+                }
+                foreach(var group in groups)group.ForceLOD(-1);
+                Debug.Log($"PARK REVIEW groups={groups.Length} surfaces={applied} high={sourceTriangles} distant={reducedTriangles} restored=True");
+            }
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--parked-feet")>=0){
                 var fleet=vans.Concat(sedans).ToArray();
                 foreach(int id in new[]{3,4,11,15}){
@@ -640,11 +678,12 @@ namespace ValleyCamcorder
             var gate=parts.Single(p=>p.name=="Starex tailgate"&&Vector3.Distance(p.transform.position,grey.transform.position)<2.9f);
             var rear=gate.GetComponentsInChildren<ValleyFixture>().First(f=>f.name=="Starex glass tailgate");
             bool lensTest=Array.IndexOf(Environment.GetCommandLineArgs(),"--svx-lens-test")>=0;
-            ValleyTailLens[] lamps=null;
+            ValleyTailLens[] lamps=null,allLenses=null;
             if(lensTest){
-                var allLenses=FindObjectsByType<ValleyTailLens>();
+                allLenses=FindObjectsByType<ValleyTailLens>();
                 lamps=allLenses.Where(l=>l.mount==grey||l.mount==gate).ToArray();
-                if(!Require(allLenses.Length==32&&lamps.Length==4&&ReviewTailLenses(grey,gate,lamps,false),
+                if(!Require(allLenses.Length==32&&lamps.Length==4&&ReviewTailLenses(grey,gate,lamps,false)&&
+                    ReviewLampFleet(allLenses,false),
                            "Each rear lamp half owns matching optical and hit surfaces"))yield break;
                 Capture("lenses-closed.png",grey,new Vector3(-1.45f,1.23f,3.39f),new Vector3(-.69f,1.04f,2.22f),24);
             }
@@ -658,7 +697,7 @@ namespace ValleyCamcorder
             Capture("open-tailgate.png",grey,new Vector3(-5.7f,2.9f,7.3f),new Vector3(0,1,0),43);
             Capture("tailgate-sill.png",grey,new Vector3(0,1.25f,4.06f),new Vector3(0,1,1.76f),58);
             if(lensTest){
-                if(!Require(ReviewTailLenses(grey,gate,lamps,true),
+                if(!Require(ReviewTailLenses(grey,gate,lamps,true)&&ReviewLampFleet(allLenses,true),
                     "Moving tail lights keep their glass collision with gate raised"))yield break;
                 Capture("sill-detail.png",grey,new Vector3(-.18f,.92f,3.03f),new Vector3(.12f,.48f,1.69f),65);
             }
@@ -731,6 +770,17 @@ namespace ValleyCamcorder
             }
             Debug.Log($"DOOR DAMAGE stable={untouched} bent={changed} invalid={invalid} depth={visibleDent:F4}");
             Capture("door-side-impact.png",grey,grey.transform.InverseTransformPoint(contact-incoming*.52f+front.transform.forward*.77f+Vector3.up*.23f),localTarget,56);
+            if(front.TryGetComponent<LODGroup>(out var impactedGroup)){
+                var tiers=impactedGroup.GetLODs();
+                if(!Require(tiers.Length==2&&tiers[1].renderers.Length>0&&
+                    tiers[1].renderers.All(r=>r&&!r.gameObject.activeInHierarchy)&&
+                    hit.gameObject.activeInHierarchy&&hit.GetComponent<Renderer>().enabled,
+                    "Only the struck door permanently retires its intact distance surfaces"))yield break;
+                var match=twin.GetComponentInParent<ValleyFixture>();
+                if(!Require(match&&match.TryGetComponent<LODGroup>(out var otherGroup)&&
+                    otherGroup.GetLODs()[1].renderers.All(r=>r&&r.gameObject.activeInHierarchy),
+                    "An unstruck door still changes visible detail with distance"))yield break;
+            }
             if(!Require(SheetClearance(front,hit,contact,incoming),"No interior liner breaks through the struck exterior"))yield break;
             if(!Require(untouched>0&&changed>0&&invalid==0,"Door normals follow the local bend and preserve distant highlights"))yield break;
             var damage=front.GetComponent<ValleyVehicleDamage>();
@@ -742,11 +792,50 @@ namespace ValleyCamcorder
                 hitPane.ToyImpact(2, hitLens.red.bounds.center,-grey.transform.forward);
                 yield return Frames(2);
                 if(!Require(hitPane.Broken&&!hitLens.red.enabled&&!hitLens.clear.enabled&&
-                    !hitLens.rubyHit.gameObject.activeInHierarchy&&lamps.Count(l=>l.red.enabled&&l.clear.enabled)==3,
+                    !hitLens.rubyHit.gameObject.activeInHierarchy&&!hitLens.clearHit.gameObject.activeInHierarchy&&
+                    lamps.Count(l=>l.red.enabled&&l.clear.enabled)==3,
                     "Rear impact shatters only the struck half and leaves three lenses intact"))yield break;
                 Capture("lenses-damage.png",grey,new Vector3(-1.45f,1.23f,3.39f),new Vector3(-.69f,1.04f,2.22f),24);
             }
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
+        }
+        // A centre sample alone cannot detect a rotated glass proxy. Both
+        // transforms act on the same mesh, so checking its bounds corners
+        // also bounds the error everywhere inside it, including every vertex.
+        static bool ReviewLampFleet(ValleyTailLens[] fleet,bool raised)
+        {
+            float worst=0;
+            int faces=0;
+            foreach(var lamp in fleet){
+                if(!lamp||!lamp.mount||!lamp.mount.TryGetComponent<ValleyLampMount>(out var housing))return false;
+                var owner=lamp.GetComponent<ValleyFixture>();
+                for(int i=0;i<2;i++){
+                    var face=i==0?lamp.red:lamp.clear;
+                    var col=i==0?lamp.rubyHit:lamp.clearHit;
+                    if(!face||!face.enabled||face.forceRenderingOff||!face.gameObject.activeInHierarchy||
+                       !col||!col.enabled||!col.gameObject.activeInHierarchy||!owner||
+                       col.GetComponentInParent<ValleyFixture>()!=owner||
+                       !face.TryGetComponent<MeshFilter>(out var view)||!view.sharedMesh||
+                       !housing.optics.Contains(view)||col.sharedMesh!=view.sharedMesh){
+                        Debug.LogError($"SVX LENS binding raised={raised} pane={lamp.name} mask={i}");
+                        return false;
+                    }
+                    var box=view.sharedMesh.bounds;
+                    for(int corner=0;corner<8;corner++){
+                        var p=new Vector3((corner&1)==0?box.min.x:box.max.x,
+                            (corner&2)==0?box.min.y:box.max.y,(corner&4)==0?box.min.z:box.max.z);
+                        var delta=face.transform.TransformPoint(p)-col.transform.TransformPoint(p);
+                        worst=Mathf.Max(worst,delta.magnitude);
+                        if(!(delta.sqrMagnitude<=.0005f*.0005f)){
+                            Debug.LogError($"SVX LENS corner raised={raised} face={face.name} car={lamp.mount.transform.position:F2} deltaMm={delta*1000:F3}");
+                            return false;
+                        }
+                    }
+                    ++faces;
+                }
+            }
+            Debug.Log($"SVX LENS-FLEET raised={raised} faces={faces} maxCornerMm={1000*worst:F3}");
+            return faces==64;
         }
         bool ReviewTailLenses(ValleyFixture grey,ValleyFixture gate,ValleyTailLens[] lamps,bool open)
         {
