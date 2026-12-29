@@ -36,6 +36,7 @@ namespace ValleyCamcorder
         [NonSerialized] internal MatchLevelBay bay;
         [NonSerialized] internal string caption;
         [NonSerialized] internal float stairLength;
+        [NonSerialized] internal int arrivals,wrongFloor;
 
         internal bool Indoor=>building!=0;
         internal bool Accepts(Vector3 feet){

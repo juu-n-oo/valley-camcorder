@@ -4,6 +4,13 @@ using UnityEngine;
 
 namespace ValleyCamcorder
 {
+    public sealed partial class ValleyPlayer
+    {
+        internal bool InfantryOriginOnly(int origin,Vector3 point){
+            return origin>=0&&origin<bases.Count&&(bases[origin]-point).sqrMagnitude<.0001f
+                &&!bays.Exists(b=>b.site==origin);
+        }
+    }
     public sealed partial class ValleyStrategicView
     {
         // Invoked only by an explicit review player. All presence tests use
@@ -41,9 +48,11 @@ namespace ValleyCamcorder
             bool spawn=!p.redeploy;
             for(int k=0;!spawn&&k<24;k++)
                 spawn=StoryPad(members[0],post,0,k,out var sample,out _)&&post.Contains(sample);
+            int origin=player.MatchOrigin(post.id);
+            bool dispatch=!p.redeploy||(origin>=0&&player.InfantryOriginOnly(origin,post.point));
             bool safe=!LevelPermit(post,1)&&!LevelPermit(post,2)&&!LevelPermit(post,3);
-            bool pass=accepted&&tests==rejects&&zone&&safe&&spawn;
-            Debug.Log($"MATCH LEVEL ZONE {p.id} pass={pass} addr={p.building}/{p.floor} area={p.room} centre={accepted} direct={zone} rejects={rejects}/{tests} pad={spawn} noBay={safe} at={pad:F2}");
+            bool pass=accepted&&tests==rejects&&zone&&safe&&spawn&&dispatch;
+            Debug.Log($"MATCH LEVEL ZONE {p.id} pass={pass} addr={p.building}/{p.floor} area={p.room} centre={accepted} direct={zone} rejects={rejects}/{tests} pad={spawn} npcOrigin={origin} dispatch={dispatch} noBay={safe} at={pad:F2}");
             return pass;
         }
         internal IEnumerator ReviewLevels(){
@@ -308,8 +317,15 @@ namespace ValleyCamcorder
                 (kind!="stairs"||area=="Stairs")&&player.Health>0&&!LensInside(player.view.transform.position);
             Debug.Log($"MATCH LEVEL END pass={EndLevelOK} address={spec} building={building} floor={actual} room={area} moving={cabin&&lift.Moving} feet={player.transform.position:F3} eye={player.view.transform.position:F3}");
         }
+        internal void CountFloorEntry(string id,Vector3 at){
+            if(!levelSites.TryGetValue(id,out var level)||!level.Indoor)return;
+            level.arrivals++;
+            if(!level.Accepts(at))level.wrongFloor++;
+        }
         internal void LevelSummary(){
             if(!haveLevels||members==null)return;
+            foreach(var site in levelPosts)
+                Debug.Log($"MATCH FLOOR ENTRY site={site.id} building={site.building} floor={site.floor} origin={player.MatchOrigin(site.id)} npc={site.arrivals} outside={site.wrongFloor}");
             int flights=0,calls=0,boards=0,trips=0,fallback=0,reroute=0,aborts=0;
             for(int i=1;i<=Rules.Players;i++){
                 var unit=Actor(i);if(!unit)continue;

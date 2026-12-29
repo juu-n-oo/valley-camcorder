@@ -294,9 +294,7 @@ namespace ValleyCamcorder
             bool teams=StrategicView&&StrategicView.RunningSession;
             openingAxes[slot]=default;
             if(teams&&StrategicView.Managed){
-                if(!StrategicView.RivalSite(slot,out at,out string label))return false;
-                origin=baseLabels.IndexOf(label);
-                return origin>=0;
+                return StrategicView.RivalSite(slot,out at,out origin);
             }
             if(Teams&&LodgeStart(slot,out at,out openingAxes[slot])){
                 origin=baseLabels.IndexOf(slot%2==1?StrategicView.EnemyHome:StrategicView.Home);
@@ -489,7 +487,10 @@ namespace ValleyCamcorder
                 enemy.carriesBag=Teams&&wave%4==1;
                 enemy.carriesAid=Teams&&wave%4==2;
                 enemy.Dispatch(site,i);
-                if(managed)StrategicView.DeployMember(i+1,site);
+                if(managed){
+                    StrategicView.DeployMember(i+1,site);
+                    if(StrategicView.ReviewMatch)StrategicView.CountFloorEntry(baseLabels[origin],site);
+                }
                 CheckJoinCost(i,ref stamp,"equipment");
                 if(Teams&&!managed&&breachFlight[i]>0){
                     enemy.Breach(breachFlight[i]-1,i<6);

@@ -245,7 +245,11 @@ namespace ValleyCamcorder {
                 if(post.home)homes.Add(post);
                 else{
                     objectives.Add(post);
-                    if(post.parking)player.RegisterMatchBase(post.id,post.point,true);
+                    // A floor is a valid infantry origin even though it can
+                    // never issue a vehicle. It is absent from the street chart.
+                    if(post.InBuilding){
+                        if(post.level.redeploy)player.RegisterMatchOrigin(post.id,post.point);
+                    }else if(post.parking)player.RegisterMatchBase(post.id,post.point,true);
                 }
                 byLabel[post.id]=post;
             }
@@ -418,10 +422,15 @@ namespace ValleyCamcorder {
         }
     }
     public sealed partial class ValleyPlayer {
-        internal void RegisterMatchBase(string id,Vector3 pad,bool forward=false){
-            int i=baseLabels.IndexOf(id);
+        internal int MatchOrigin(string id)=>baseLabels.IndexOf(id);
+        internal int RegisterMatchOrigin(string id,Vector3 pad){
+            int i=MatchOrigin(id);
             if(i<0){i=bases.Count;baseLabels.Add(id);bases.Add(pad);}
             else bases[i]=pad;
+            return i;
+        }
+        internal void RegisterMatchBase(string id,Vector3 pad,bool forward=false){
+            int i=RegisterMatchOrigin(id,pad);
             if(!forward&&bays.Exists(b=>b.site==i))return;
             // Forward posts reuse surveyed pads; an NPC must be able to leave
             // from the same depot that is offered to a human on the map.

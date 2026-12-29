@@ -130,7 +130,14 @@ namespace ValleyCamcorder {
             }
             return found;
         }
-        internal bool RivalSite(int slot,out Vector3 at,out string label){
+        // Do not stop searching when a surveyed pad has no corresponding
+        // entry in the active map. Only a usable origin commits the choice.
+        bool RivalPad(BattleMember m,BattlePost post,out Vector3 at,out int origin){
+            at=default;
+            origin=player.MatchOrigin(post.id);
+            return origin>=0&&SampleSpawn(m,post,out at);
+        }
+        internal bool RivalSite(int slot,out Vector3 at,out int origin){
             var m=members[slot+1];
             var h=basesByTeam[m.team];
             if(m.deployments>0&&(Rules.Posts||IsLand)&&objectives.Count>0){
@@ -155,15 +162,14 @@ namespace ValleyCamcorder {
                     if(rank==bestRank&&cost>=shortest)continue;
                     preferred=post;bestRank=rank;shortest=cost;
                 }
-                if(preferred!=null&&SampleSpawn(m,preferred,out at)){label=preferred.id;return true;}
+                if(preferred!=null&&RivalPad(m,preferred,out at,out origin))return true;
                 for(int i=0;i<objectives.Count;i++){
                     var post=objectives[(slot+m.deployments+i)%objectives.Count];
-                    if(post==preferred||!MatchCanSpawn(post.id,m.team,false)||!SampleSpawn(m,post,out at))continue;
-                    label=post.id;return true;
+                    if(post==preferred||!MatchCanSpawn(post.id,m.team,false))continue;
+                    if(RivalPad(m,post,out at,out origin))return true;
                 }
             }
-            label=h.id;
-            return SampleSpawn(m,h,out at);
+            return RivalPad(m,h,out at,out origin);
         }
         bool ReserveLocalSpawn(){
             if(!CanDeploy(members[0]))return false;
