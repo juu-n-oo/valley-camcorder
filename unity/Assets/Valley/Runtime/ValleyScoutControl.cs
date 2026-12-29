@@ -36,7 +36,7 @@ namespace ValleyCamcorder
     if(s.Settled&&s.index==0){
      if(Input.GetKeyDown(KeyCode.L))car.Toggle();
      if(input.hand)car.Horn();
-     if(car.assault&&s.Inside&&Input.mouseScrollDelta.y!=0)car.scoutPrimary=!car.scoutPrimary;
+     if(car.assault&&s.Inside&&VehicleWheel()!=0)car.scoutPrimary=!car.scoutPrimary;
      if(s.Inside&&!s.exit&&Mathf.Abs(s.pan)<32&&Mathf.Abs(s.tilt)<24){
       var ray=new Ray(view.transform.position,view.transform.forward);
       var point=ray.GetPoint(146);float best=146;

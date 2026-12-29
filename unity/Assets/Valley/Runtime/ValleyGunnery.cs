@@ -41,27 +41,78 @@ namespace ValleyCamcorder
   }
   bool TriggerLocked=>HumanDriver&&loading;
   string FeedLabel(int i,string label){
+   if(loading){
+    // All running clocks stay visible, even when the selected port fills first.
+    string clocks="";
+    for(int j=0;j<4;j++){
+     if(!HasFeed(j)||Spent(j)==0)continue;
+     var tag=j==3?"RK":j==2?"S":j==1?"MG":primary==0?"C":primary==1?"RK":"F";
+     float left=(Spent(j)-feedCredit[j])*FeedTime(j)/FeedSize(j);
+     if(clocks.Length>0)clocks+=" ";
+     clocks+=tag+left.ToString(left>=10?"0":"0.0");
+    }
+    if(clocks.Length>0)return clocks+"s";
+   }
    var n=FeedSize(i);
-   if(loading&&Spent(i)>0)return $"{label}   {n-Spent(i)}/{n}   +{(Spent(i)-feedCredit[i])*FeedTime(i)/n:0.0}S";
+   if(Spent(i)>0&&feedCredit[i]>0)return $"{label} {n-Spent(i)}/{n} {Mathf.FloorToInt(feedCredit[i]*100)}%";
    return $"{label}   {n-Spent(i)}/{n}";
   }
 
-  // Keep a short lit tail on the actual integrated path, including its last
-  // impact chord. A slot is recycled only after the previous ribbon fades.
-  static readonly TrailRenderer[] trails=new TrailRenderer[48];
-  static int trailPool;
-  TrailRenderer BeginBurst(Vector3 start){
-   int n=trailPool++%trails.Length;
-   var t=trails[n];
+  // The range scale and the projectile use the same muzzle velocity in world space.
+  const float MGSpeed=89,MGDrag=.0046f,MGRange=106,MGRadius=.029f;
+  Vector3 MuzzleVelocity(Vector3 dir)=>dir*MGSpeed+transform.forward*Speed;
+
+  // A live bullet owns its strip until the last chord has faded. With several
+  // gunners firing at once, a fixed round-robin pool can join unrelated paths.
+  sealed class BurstTrace{
+   internal TrailRenderer tail;
+   internal float reusable;
+  }
+  static readonly System.Collections.Generic.List<BurstTrace> trails=new(48);
+  static int trailCursor;
+  static ParticleSystem burstHeads;
+  static Material burstSkin;
+  BurstTrace BeginBurst(Vector3 start){
+   if(!burstHeads){
+    burstHeads=owner.Facilities.AtmosphereParticles(start,"MG • points",ValleyMapInteractions.ParticleLook.Ember,true,
+     .045f,.045f,.07f,.07f,0,0,0,Color.white);
+    var head=burstHeads.GetComponent<ParticleSystemRenderer>();
+    head.renderMode=ParticleSystemRenderMode.Billboard;
+    burstSkin=head.sharedMaterial;
+    var shape=burstHeads.shape;shape.enabled=false;
+    var main=burstHeads.main;main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;main.maxParticles=512;
+   }
+   BurstTrace trace=null;
+   for(int i=0;i<trails.Count;i++){
+    if(trailCursor>=trails.Count)trailCursor=0;
+    var item=trails[trailCursor++];
+    if(!item.tail||Time.time>=item.reusable){trace=item;break;}
+   }
+   if(trace==null){trace=new BurstTrace();trails.Add(trace);}
+   trace.reusable=float.PositiveInfinity;
+   var t=trace.tail;
    if(!t){
-    t=trails[n]=new GameObject("MG • tracer").AddComponent<TrailRenderer>();
+    t=trace.tail=new GameObject("MG • tracer").AddComponent<TrailRenderer>();
     t.emitting=false;t.autodestruct=false;t.shadowCastingMode=ShadowCastingMode.Off;
     t.receiveShadows=false;t.lightProbeUsage=LightProbeUsage.Off;t.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
-    t.time=.087f;t.minVertexDistance=.006f;t.startWidth=.049f;t.endWidth=.012f;
-    t.startColor=new Color(1,.96f,.62f,.97f);t.endColor=new Color(1,.46f,.074f,0);
+    t.time=.12f;t.minVertexDistance=.006f;t.startWidth=1;t.endWidth=.52f;t.numCapVertices=3;
+    t.alignment=LineAlignment.View;t.textureMode=LineTextureMode.Stretch;
+    t.startColor=new Color(1,.96f,.55f,1);t.endColor=new Color(1,.43f,.045f,.28f);
    }
-   t.sharedMaterial=owner.Facilities.ParticleMaterial;
-   t.transform.position=start;t.Clear();t.AddPosition(start);return t;
+   t.sharedMaterial=burstSkin;t.widthMultiplier=.048f;
+   t.transform.position=start;t.Clear();t.AddPosition(start);return trace;
+  }
+  // Head-on shots collapse a camera-facing strip to a line. Put a small
+  // depth-tested light on the exact head position, never on a predicted path.
+  void BurstHead(TrailRenderer tail,Vector3 end){
+   var cam=owner.view;
+   float depth=cam?Vector3.Dot(end-cam.transform.position,cam.transform.forward):0;
+   float scale=cam?2*depth*Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f)/Mathf.Max(1,cam.pixelHeight):0;
+   float diameter=Mathf.Clamp(5.2f*scale,.06f,.42f);
+   tail.widthMultiplier=.74f*diameter;
+   burstHeads.Emit(new ParticleSystem.EmitParams{position=end,velocity=Vector3.zero,
+    startLifetime=Mathf.Clamp(Time.deltaTime*1.8f,.04f,.11f),startSize=diameter,startColor=new Color(1,.9f,.39f)},1);
+   gunneryProbe?.Light(cam,tail,burstHeads,end,diameter,scale);
   }
   // A glass hit removes the very collider it intersected. The remaining
   // projectile path can then reach a passenger or the opposite pane.
@@ -117,7 +168,7 @@ namespace ValleyCamcorder
   static readonly string[] marks={"10","20","30","40","50","60","70","80"};
   readonly Vector3[] graduations=new Vector3[8];
   Vector3 stop,markOrigin;
-  float gateTime;
+  float gateTime,markSpeed;
   int markCount,prevWeapon=-1,metres;
   Quaternion sightAngle;
   GUIStyle numbers;
@@ -132,10 +183,11 @@ namespace ValleyCamcorder
    if(dir.sqrMagnitude<.9f)dir=owner.view.transform.forward;
    int kind=scoutRocket?4:slot;
    var rot=Quaternion.LookRotation(dir);
-   if(Time.time<gateTime&&prevWeapon==kind&&(origin-markOrigin).sqrMagnitude<.0025f&&Quaternion.Dot(sightAngle,rot)>.999999f)return;
-   prevWeapon=kind;sightAngle=rot;markOrigin=origin;gateTime=Time.time+.072f;
-   var velocity=dir*(rocket?36:slot==1?89:110);var wind=ValleyFlight.Wind;
-   float k=rocket?.0028f:slot==1?.0046f:.0019f,cap=flame?18:slot==1&&!rocket?106:180;
+   if(Time.time<gateTime&&Mathf.Abs(markSpeed-Speed)<.08f&&prevWeapon==kind&&(origin-markOrigin).sqrMagnitude<.0025f&&Quaternion.Dot(sightAngle,rot)>.999999f)return;
+   prevWeapon=kind;markSpeed=Speed;sightAngle=rot;markOrigin=origin;gateTime=Time.time+.072f;
+   bool mg=!rocket&&!flame&&slot==1;
+   var velocity=mg?MuzzleVelocity(dir):dir*(rocket?36:110);var wind=ValleyFlight.Wind;
+   float k=rocket?.0028f:mg?MGDrag:.0019f,cap=flame?18:mg?MGRange:180;
    float travel=0;markCount=0;bool blocked=false;
    var p=origin;
    for(int i=0;i<128&&travel<cap;i++){
@@ -146,7 +198,7 @@ namespace ValleyCamcorder
     float length=Mathf.Min(chord.magnitude,cap-travel);
     if(length<.001f)break;
     var axis=chord.normalized;
-    int count=Physics.SphereCastNonAlloc(p,flame?.116f:!rocket&&slot==1?.029f:.083f,axis,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    int count=Physics.SphereCastNonAlloc(p,flame?.116f:mg?MGRadius:.083f,axis,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     for(int j=0;j<count;j++){
      var h=samples[j];
      if(h.distance<length&&!Self(h.collider)){length=h.distance;blocked=true;}

@@ -37,6 +37,14 @@ namespace ValleyCamcorder
    Warp(car.Outside,car.transform.eulerAngles.y);
   }
   internal bool CanBoardScout=>(!Teams||StrategicView.CanMount(null))&&!Staging&&!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
+  // Both avatar implementations share the same single binding. Review input
+  // is dispatched only while the dedicated driver probe owns this vehicle.
+  internal bool ViewKeyDown(){
+   const KeyCode viewKey=KeyCode.V;
+   if(rideTest&&Car&&Car.gunneryProbe!=null)return Car.gunneryProbe.Poll(viewKey);
+   return Input.GetKeyDown(viewKey);
+  }
+  float VehicleWheel()=>rideTest&&Car&&Car.gunneryProbe!=null?Car.gunneryProbe.wheel:Input.mouseScrollDelta.y;
   bool StepHouse(float dt,Controls input){
    if(input.interact&&!waterTow&&CanBoardScout&&!input.reloadHeld){
     foreach(var car in FindObjectsByType<ValleyHouseArmor>())
@@ -47,12 +55,14 @@ namespace ValleyCamcorder
      }
    }
    if(!Car)return false;
-   Car.HandFeed(dt,input.reloadHeld);
+   // Chassis stepping is capped at 45 ms. A held feed uses the full scaled
+   // duration of this input frame, with no accrual during release or pause.
+   Car.HandFeed(Time.deltaTime,input.reloadHeld);
    if(Car.Scout)return StepScout(dt,input);
    if(Car.Flooded)Prompt="E  OPEN DOOR / SWIM OUT";
    else if(Input.GetKeyDown(KeyCode.L))Car.Toggle();
    if(!Car.Flooded&&input.hand)Car.Horn();
-   var wheel=Input.mouseScrollDelta.y;
+   var wheel=VehicleWheel();
    if(wheel!=0)Car.slot=(Car.slot+(wheel>0?1:2))%3;
    Car.yaw=Mathf.Clamp(Car.yaw+input.look.x*1.45f,-28,28);Car.pitch=Mathf.Clamp(Car.pitch-input.look.y*1.45f,-21,9);
    if(!Car.ReviewDrive)Car.Drive(dt,input.move.y,input.move.x,input.run,Input.GetKey(KeyCode.X),input.trigger,input.triggerHeld,input.interact);

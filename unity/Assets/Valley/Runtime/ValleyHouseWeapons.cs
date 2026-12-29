@@ -92,7 +92,7 @@ namespace ValleyCamcorder
     if(car){
      if(car!=this&&heated.Add(car.transform))car.HullHit(HeatDamage,!npc,npc);
     }else if(actor&&heated.Add(actor.transform)||playerHit&&heated.Add(owner.transform)){
-     Strike(hit,ray,7);
+     Strike(hit,ray,7,npc);
      if(actor&&owner.CanHit(npc,actor)&&actor.exposure)actor.exposure.Ignite();
      if(playerHit&&npc&&!owner.Allied(npc)&&owner.exposure)owner.exposure.Ignite();
     }
@@ -151,7 +151,7 @@ namespace ValleyCamcorder
     else {Cue("Pop",.53f);Puff(origin,dir,Color.yellow,6,.083f,29,.09f);}
     if(flame)SweepFlame(origin,dir);
     else{
-     owner.StartCoroutine(FieldTrace.Sample("HouseWeapons.FlyBurst",FlyBurst(origin,dir)));
+     owner.StartCoroutine(FieldTrace.Sample("HouseWeapons.FlyBurst",FlyBurst(origin,dir,npc)));
     }
    }else{
     bool rocket=primary==1;
@@ -174,52 +174,66 @@ namespace ValleyCamcorder
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
    if(++used[slot]>=Capacity&&!HumanDriver)reload[slot]=Time.time+FeedTime(slot);
   }
-  IEnumerator FlyBurst(Vector3 origin,Vector3 dir){
-   bool passed=false;var v=dir*89;
+  IEnumerator FlyBurst(Vector3 origin,Vector3 dir,ValleyCharacterDemo shooter){
+   bool passed=false;var v=MuzzleVelocity(dir);
    var trace=BeginBurst(origin);
+   var probe=gunneryProbe;
+   int id=probe?.Fire(origin,v,transform.forward*Speed,trace.tail)??0;
    float distance=0;
-   while(this&&distance<106){
-    float frame=Time.deltaTime;
-    while(frame>0){
-     float dt=Mathf.Min(frame,ValleyFlight.MaxStep);
-     frame-=dt;
-     var delta=ValleyFlight.Step(ref v,dt,.0046f,ValleyFlight.Wind);
-     float length=Mathf.Min(delta.magnitude,106-distance);
-     if(length<1e-7f)yield break;
-     dir=delta.normalized;
-     int hits=Physics.SphereCastNonAlloc(origin,.029f,dir,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-     RaycastHit closest=default;
-     for(int i=0;i<hits;i++)if(!Self(samples[i].collider)&&(!closest.collider||samples[i].distance<closest.distance))closest=samples[i];
-     var end=origin+dir*(closest.collider?closest.distance:length);
-     if(ValleyThrown.StrikeCharge(origin,end,out var charge)){trace.AddPosition(charge);yield break;}
-     trace.AddPosition(end);
-     owner.Water.Wake(origin,end,false);
-     if(owner.Water.Crossing(origin,end,out var waterAt,out _))
-      owner.Water.Splash(waterAt,dir,.72f,"impact");
-     if(npc&&!passed)passed=owner.NearPass(origin,dir*length,closest.collider?closest.distance/length:1,false);
-     if(closest.collider){
-      var shell=closest.collider.GetComponentInParent<ValleyHouseArmor>();
-      if(shell&&shell.OpenShot(closest.collider,closest.point,dir)){v*=.84f;distance+=closest.distance;origin=end+dir*.002f;continue;}
-      Strike(closest,dir,9);yield break;
+   try{
+    while(this&&distance<MGRange){
+     // Equal substeps avoid a tiny float remainder being interpreted as
+     // a zero-length shot and terminating an otherwise unobstructed flight.
+     float frame=Time.deltaTime;
+     if(frame<=0){yield return null;continue;}
+     int steps=Mathf.Max(1,Mathf.CeilToInt(frame/ValleyFlight.MaxStep));
+     float dt=frame/steps;
+     var wind=ValleyFlight.Wind;
+     for(int sub=0;sub<steps&&distance<MGRange;sub++){
+      var delta=ValleyFlight.Step(ref v,dt,MGDrag,wind);
+      float length=Mathf.Min(delta.magnitude,MGRange-distance);
+      if(length<1e-7f){distance=MGRange;break;}
+      dir=delta.normalized;
+      int hits=Physics.SphereCastNonAlloc(origin,MGRadius,dir,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+      RaycastHit closest=default;
+      for(int i=0;i<hits;i++)if(!Self(samples[i].collider)&&(!closest.collider||samples[i].distance<closest.distance))closest=samples[i];
+      var end=origin+dir*(closest.collider?closest.distance:length);
+      if(ValleyThrown.StrikeCharge(origin,end,out var charge)){
+       trace.tail.AddPosition(charge);BurstHead(trace.tail,charge);yield break;
+      }
+      trace.tail.AddPosition(end);
+      probe?.Track(id,end,v,dt,closest.collider);
+      owner.Water.Wake(origin,end,false);
+      if(owner.Water.Crossing(origin,end,out var waterAt,out _))
+       owner.Water.Splash(waterAt,dir,.72f,"impact");
+      if(shooter&&!passed)passed=owner.NearPass(origin,dir*length,closest.collider?closest.distance/length:1,false);
+      if(closest.collider){
+       var shell=closest.collider.GetComponentInParent<ValleyHouseArmor>();
+       if(shell&&shell.OpenShot(closest.collider,closest.point,dir)){v*=.84f;distance+=closest.distance;origin=end+dir*.002f;continue;}
+       BurstHead(trace.tail,end);Strike(closest,dir,9,shooter);yield break;
+      }
+      distance+=length;origin=end;
      }
-
-     distance+=length;origin+=dir*length;
+     BurstHead(trace.tail,origin);
+     if(distance<MGRange)yield return null;
     }
-    yield return null;
+   }finally{
+    trace.reusable=Time.time+.13f;
+    probe?.Finish(id,distance);
    }
   }
-  void Strike(RaycastHit hit,Vector3 dir,int damage){
+  void Strike(RaycastHit hit,Vector3 dir,int damage,ValleyCharacterDemo shooter){
    var armor=hit.collider.GetComponentInParent<ValleyHouseArmor>();
    if(armor){
     bool plate=hit.transform.name is "Bonnet" or "Vent" or "Shield";
-    if(armor!=this)armor.HullHit(damage*(plate?.11f:.25f),!npc,npc,false,hit.point,hit.normal,dir,plate);
+    if(armor!=this)armor.HullHit(damage*(plate?.11f:.25f),!shooter,shooter,false,hit.point,hit.normal,dir,plate);
     return;
    }
    var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
-   if(owner.CanHit(npc,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!npc)owner.RecordHit(actor,before);else owner.NpcKill(npc,actor,before);}
+   if(owner.CanHit(shooter,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!shooter)owner.RecordHit(actor,before);else owner.NpcKill(shooter,actor,before);}
    if(!actor&&!hit.collider.GetComponentInParent<ValleyPlayer>()&&!owner.Facilities.ChipFitting(hit,dir,.31f))
     owner.Facilities.Contact(hit.point,hit.normal,dir,owner.Facilities.ShotSurface(hit,hit.collider.GetComponentInParent<ValleyFixture>()),.94f);
-   if(npc&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,npc,-dir);
+   if(shooter&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,shooter,-dir);
   }
   internal static readonly Dictionary<Transform,bool> airRockets=new();
   IEnumerator Fly(Transform shot,Vector3 dir,bool rocket,ValleyCharacterDemo shooter,ValleyPlayer game,bool antiPersonnel=false){
