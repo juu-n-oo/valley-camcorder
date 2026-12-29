@@ -2,6 +2,7 @@
 
 Run blender -b --python blender/hwayang-near-canopy.py -- OUTPUT.valleymesh.
 Append --transition to export the 6 in-between mesh parts for the walking camera.
+Append --shade for the three shadow-only casts with the same wind anchors.
 The three variants follow the trunk forks in reference-forest.py.
 """
 import gzip
@@ -56,10 +57,11 @@ class Geometry:
                     last_t, last_w = t, w
                 return total
 
-            scale = area(range(7)) / area(range(0, 7, 2))
-            width *= scale
-            rows = rows[::2]
-            row_phase = 2
+            # The shadow texel is much coarser than a screen pixel. Keep
+            # every leaf, fold, tip and mean area; remove cross-sections.
+            row_phase = 3 if self.transition=='shade' else 2
+            width *= area(range(7)) / area(range(0, 7, row_phase))
+            rows = rows[::row_phase]
         elif detail==1:
             rows = rows[::2]
         elif detail==2:
@@ -96,6 +98,10 @@ class Geometry:
     def twig(self, path, radii, color):
         # Thin stems retain the original centre line and each petiole. Keep
         # the mean projected diameter when going from five to three sides.
+        # Twig tips smaller than one shadow texel do not need an
+        # independent shadow. Full colour and depth are unchanged.
+        if self.transition=='shade' and radii[0] < .0004:
+            return
         sides = 3 if self.transition else 5
         width = (5 * math.sin(math.pi / 5) / (3 * math.sin(math.pi / 3))
                  if self.transition else 1.)
@@ -103,12 +109,15 @@ class Geometry:
         for i, at in enumerate(path):
             axis = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
             across = axis.cross(UP).normalized()
+            if across.length_squared < 1e-8:
+                across = axis.orthogonal().normalized()
             normal = axis.cross(across)
             ring = []
             for j in range(sides):
                 angle = math.tau * j / sides
                 radial = across * math.cos(angle) + normal * math.sin(angle)
-                ring.append(self.vertex(at + radial * (radii[i] * width), (j / sides, at.y), color))
+                u = -1 if self.transition=='shade' else j/sides
+                ring.append(self.vertex(at + radial * (radii[i] * width), (u, at.y), color))
             if rings:
                 previous = rings[-1]
                 for j in range(sides):
@@ -117,11 +126,8 @@ class Geometry:
             rings.append(ring)
 
 
-def build(variant, transition=False):
-    leaves, twigs = Geometry(transition), Geometry(transition)
-    middle, far = Geometry(), Geometry()
+def anchor_forks(variant):
     anchor_rng = Random(20260516 + variant)
-    rng = Random(171754 + variant)
     lean = Vector((-.09 + variant * .085, 0, .04 - variant * .03))
     branches = []
     for j in range(5):
@@ -131,6 +137,14 @@ def build(variant, transition=False):
         tip = lean + Vector((math.cos(angle) * reach, y, math.sin(angle) * reach))
         branches.append((Vector((tip.x * .65, y * .90, tip.z * .7)), tip))
     branches.append((lean + Vector((.01, .82, -.015)), lean + Vector((.04, .97, -.03))))
+    return branches
+
+
+def build(variant, transition=False):
+    leaves, twigs = Geometry(transition), Geometry(transition)
+    middle, far = Geometry(), Geometry()
+    branches = anchor_forks(variant)
+    rng = Random(171754 + variant)
     for branch, (fork, tip) in enumerate(branches):
         forward = (tip - fork).normalized()
         for spray in range(16):
@@ -220,12 +234,42 @@ def build_shrub():
 
 def export(path, transition=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    entries = []
     models = [(variant + kind * 3, (52, 54, 52, 52)[kind], geometry)
               for variant in range(3) for kind, geometry in enumerate(build(variant, transition))]
     if not transition:
         models.append((12, 52, build_shrub()))
         models.append((13, 52, build_groundcover()))
+    export_groups(path, models)
+
+
+def shade_crowns(path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    models=[]
+    for variant in range(3):
+        leaf,wood=build(variant,'shade')
+        assert len(leaf.vertices)==2304*5
+        assert len(leaf.faces)==2304*4
+        # Check the integrated surface before combining the two surfaces.
+        def area(g):
+            def triangle(f):
+                a,b,c=(Vector(g.vertices[k]) for k in f)
+                return (b-a).cross(c-a).length*.5
+            return sum(map(triangle,g.faces))
+        natural=build(variant)[0]
+        ratio=area(leaf)/area(natural)
+        print('Leaf area ratio',variant,ratio)
+        assert .93<=ratio<=1.07
+        n=len(leaf.vertices)
+        leaf.faces.extend(tuple(n+i for i in f) for f in wood.faces)
+        leaf.vertices.extend(wood.vertices)
+        leaf.colors.extend(wood.colors)
+        leaf.uv.extend(wood.uv)
+        models.append((variant,52,leaf))
+    export_groups(path,models)
+
+
+def export_groups(path, models):
+    entries = []
     for index, style, geometry in models:
         mesh = bpy.data.meshes.new(f"Hwayang foliage {index}")
         mesh.from_pydata(geometry.vertices, [], geometry.faces)
@@ -254,4 +298,8 @@ def export(path, transition=False):
 
 
 if __name__ == "__main__":
-    export(Path(sys.argv[sys.argv.index("--") + 1]), "--transition" in sys.argv)
+    path=Path(sys.argv[sys.argv.index("--")+1])
+    if "--shade" in sys.argv:
+        shade_crowns(path)
+    else:
+        export(path, "--transition" in sys.argv)

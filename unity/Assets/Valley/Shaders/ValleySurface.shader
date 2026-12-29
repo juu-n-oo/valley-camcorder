@@ -41,11 +41,13 @@ Shader "Valley/Weathered Surface"
 
         // Stable across tiers, depth, shadows and wind. Leave the collision trunk fixed.
         float4 _HwayangWeather;
+        float4 _ValleyDrop;
+        float _CreekLower;
         float _SkyClock;
         float4 _ValleyFollowCentre;
         void ClearForeground(float kind,float3 world,float2 pixel)
         {
-            if(_ValleyFollowCentre.w==0 || !(kind==62 || kind==86 || kind==4 || kind==52 || kind==54 || kind==51))return;
+            if(_ValleyFollowCentre.w==0 || !(kind==62 || kind==86 || kind==88 || kind==4 || kind==52 || kind==54 || kind==51))return;
             float3 ray=_ValleyFollowCentre.xyz-_WorldSpaceCameraPos;
             float3 p=world-_WorldSpaceCameraPos;
             float t=dot(ray,p)/max(.01,dot(ray,ray));
@@ -104,6 +106,37 @@ Shader "Valley/Weathered Surface"
             return pos;
         }
 
+        // Both the ash-coloured stems and their blades receive the same
+        // branch displacement in colour, depth and shadow. The blade term
+        // is zero at the petiole. Grass has a much faster local wave.
+        float3 WindPose(float3 p,float localY,float2 uv,float kind)
+        {
+            if(kind==4||kind==51)
+            {
+                float sway=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
+                p.xz+=float2(.148,.077)*sway*uv.y*uv.y;
+            }
+            if(kind==3||kind==52||kind==54||kind==62||kind==88)
+            {
+                bool low=kind==88;
+                bool shrub=kind==62;
+                float storm=saturate(_HwayangWeather.x);
+                float drive=dot(p.xz,float2(.143,.088))-_Time.y*(1.55+.65*storm);
+                float gust=sin(drive)+.33*sin(drive*1.82+p.z*.211);
+                float mobility=low?smoothstep(.015,.33,localY):
+                    shrub?smoothstep(-.48,.46,localY):smoothstep(.40,.96,localY);
+                float power=low?.025:shrub?.032:.048;
+                p.xz+=float2(.88,.48)*power*mobility*gust*(1+storm*.65);
+                if(uv.x>=0&&(kind==52||shrub||low))
+                {
+                    float flutter=sin(dot(p,float3(1.5,2.87,1.06))-_Time.y*(low?6.37:4.18));
+                    float amp=uv.y*uv.y*mobility*(low?.017:shrub?.008:.0065);
+                    p+=float3(.53,.62,-.36)*flutter*(1+.58*storm)*amp;
+                }
+            }
+            return p;
+        }
+
         float CanopyDistance(float mode,float3 eye)
         {
             return mode>0?distance(eye,TransformObjectToWorld(float3(0,mode>3.5?0:.55,0))):0;
@@ -116,7 +149,7 @@ Shader "Valley/Weathered Surface"
             float second=smoothstep(bands.z,bands.w,distanceToCrown);
             float threshold=frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))));
             if(mode<1.5)clip(threshold-first);
-            else if(mode<2.5)
+            else if(mode<2.5 || mode>4.5)
             {
                 clip(first-threshold);
                 clip(threshold-second);
@@ -157,6 +190,8 @@ Shader "Valley/Weathered Surface"
             }
             TEXTURE2D(_SuiteReflection); SAMPLER(sampler_SuiteReflection);
             TEXTURE2D(_GroundCover); SAMPLER(sampler_GroundCover);
+            TEXTURE2D(_ValleyBiome);
+            float4 _ValleyBiomeGrid;
             TEXTURE2D(_PaverGravel); SAMPLER(sampler_PaverGravel);
             CBUFFER_START(UnityPerMaterial)
                 float4 _SootOrigin;
@@ -179,6 +214,7 @@ Shader "Valley/Weathered Surface"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
+            #include "FieldMatter.hlsl"
             float4 _ValleySunDirection;
             float4 _HwayangOrigin, _HwayangAxes;
             float _HwayangExposure;
@@ -212,16 +248,7 @@ Shader "Valley/Weathered Surface"
                     local+=_FabricPush.xyz*proximity*proximity*sin(age*22)*saturate(1-age*3.3);
                 }
                 output.positionWS=TransformObjectToWorld(local);
-                if (_Kind==4 || _Kind==51)
-                {
-                    float w=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
-                    output.positionWS.xz+=float2(.148,.077)*w*input.uv.y*input.uv.y;
-                }
-                if(_Kind==52 || _Kind==54 || _Kind==62)
-                {
-                    float wind=sin(dot(output.positionWS.xz,float2(.11,.085))+_Time.y*1.15);
-                    output.positionWS.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y+(_Kind==62?.51:0));
-                }
+                output.positionWS=WindPose(output.positionWS,local.y,input.uv,_Kind);
                 output.positionCS=TransformWorldToHClip(output.positionWS);
                 output.normalWS=TransformObjectToWorldNormal(input.normalOS);
                 output.uv=input.uv;
@@ -232,12 +259,13 @@ Shader "Valley/Weathered Surface"
                 float tone=frac(dot(stem,float2(.197,.739)));
                 output.color*=lerp(half3(.86,1.01,.9),half3(1.42,1.23,.76),tone);
                 #endif
-                if(_Kind==52 || _Kind==62){
+                if((_Kind==52 || _Kind==62)&&input.uv.x>=0){
                     float hue=frac(dot(TransformObjectToWorld(float3(0,0,0)).xz,float2(.117,.632)));
                     output.color*=lerp(half3(.63,.78,.58),half3(1.04,.96,.61),hue);
                 }
                 output.positionOS=input.positionOS.xyz;
                 output.pavingEdge=input.pavingEdge;
+                if(_Kind==3||_Kind==54)output.pavingEdge.x=frac(dot(TransformObjectToWorld(float3(0,0,0)).xz,float2(.274,.861)));
                 float2 station=CloudStation(output.positionWS,_ValleySunDirection.xyz,_SkyClock);
                 output.cloudLight=1-(1-smoothstep(30,160,_WorldSpaceCameraPos.y-output.positionWS.y))*.42*smoothstep(.46,.64,CloudNoise(station)*.61+CloudNoise(float2(.83*station.x-.56*station.y,.56*station.x+.83*station.y)*2.07+13.8)*.30+.05)*step(.01,_ValleySunDirection.y);
                 output.fog=ComputeFogFactor(output.positionCS.z);
@@ -260,13 +288,44 @@ Shader "Valley/Weathered Surface"
             }
 
             // Mix independent orientations at different scales in world space.
+            // Offset each corner of a triangular world-space lattice. Sharing
+            // offsets across adjacent triangles avoids seams. Preserve gradients
+            // across the random jumps so mip choice stays stable in motion.
+            float2 SoilShift(float2 p)
+            {
+                return float2(CloudHash(p),CloudHash(p+float2(73.15,43.31)));
+            }
+            float2 SoilMacro(float2 v)
+            {
+                return float2(.54*v.x-.8417*v.y,.8417*v.x+.54*v.y)*.357;
+            }
             half3 SoilSample(TEXTURE2D_PARAM(tex,samp),float2 p)
             {
-                float2 q=float2(.789*p.x+.614*p.y,-.614*p.x+.789*p.y);
-                float blend=.2+.6*Noise(p*.61);
-                half3 a=SAMPLE_TEXTURE2D(tex,samp,p).rgb;
-                half3 b=SAMPLE_TEXTURE2D(tex,samp,q*.723+8.31).rgb;
-                return lerp(a,b,blend);
+                float2 dx=ddx(p),dy=ddy(p);
+                half3 colour=0;
+                UNITY_BRANCH if(_ValleyQuality.x<.5){
+                    colour=SAMPLE_TEXTURE2D_GRAD(tex,samp,p,dx,dy).rgb;
+                }else{
+                    float2 grid=float2(p.x-.57735*p.y,1.15470*p.y)*.67;
+                    float2 lower=floor(grid), f=frac(grid);
+                    float upper=step(1,f.x+f.y);
+                    float2 uv0=p+SoilShift(lower+upper);
+                    float2 uv1=p+SoilShift(lower+float2(1,0));
+                    float2 uv2=p+SoilShift(lower+float2(0,1));
+                    float3 weights=float3(abs(1-f.x-f.y),lerp(f,1-f.yx,upper));
+                    weights*=weights;
+                    weights/=max(.001,weights.x+weights.y+weights.z);
+                    half3 a=SAMPLE_TEXTURE2D_GRAD(tex,samp,uv0,dx,dy).rgb;
+                    half3 b=SAMPLE_TEXTURE2D_GRAD(tex,samp,uv1,dx,dy).rgb;
+                    half3 c=SAMPLE_TEXTURE2D_GRAD(tex,samp,uv2,dx,dy).rgb;
+                    half3 mixed=weights.x*a+weights.y*b+weights.z*c;
+                    // At a glancing angle the former single high mip restored
+                    // the diagonal repeat. Keep the coarse signal decorrelated.
+                    half3 broad=SAMPLE_TEXTURE2D_GRAD(tex,samp,SoilMacro(p),SoilMacro(dx),SoilMacro(dy)).rgb;
+                    float farView=smoothstep(.026,.245,max(length(dx),length(dy)));
+                    colour=lerp(mixed,broad,.09+.32*farView);
+                }
+                return colour;
             }
 
             half3 Stone(float3 p, half3 n)
@@ -326,6 +385,7 @@ Shader "Valley/Weathered Surface"
                 ClearForeground(_Kind,input.positionWS,input.positionCS.xy);
                 ClipCanopy(_CanopyFade,input.lodDistance,_CanopyDistances,input.positionCS.xy);
                 float3 p=input.positionWS;
+                FieldFootprint scanPixel=FieldPixel(p);
                 half3 n=normalize(input.normalWS);
                 float2 plane = abs(n.y)>.64 ? p.xz : float2(abs(n.x)>abs(n.z) ? -p.z : p.x,p.y);
                 half3 albedo=input.color*_BaseColor.rgb*input.cloudLight;
@@ -336,6 +396,23 @@ Shader "Valley/Weathered Surface"
                 float relief=0;
                 // Exclude building and prop material paths for instanced trees.
                 #if !defined(VALLEY_TREE)
+                // The two hand slots used by the live viewmodel have a fine
+                // skin texture. The old universal stone relief (11 mm) was
+                // much larger than the folds on a finger and erased the highlights.
+                [branch] if (_Kind==7 || (_Kind==15 && _FieldType.x>0 && _FieldType.x<1.5)){
+                    half3 tex=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.uv).rgb;
+                    half3 tint=albedo*lerp(1,tex,.21);
+                    float3 palmN=IS_FRONT_VFACE(front,n,-n);
+                    palmN=WristFieldNormal(p,palmN,GetWorldSpaceNormalizeViewDir(p));
+                    float gap=min(distance(p,_PalmShadeLeft.xyz)+_PalmShadeLeft.w,
+                                  distance(p,_PalmShadeRight.xyz)+_PalmShadeRight.w);
+                    float contact=_FieldType.w>.5?1-smoothstep(.009,.048,gap):0;
+                    Light sun=GetMainLight(TransformWorldToShadowCoord(p+.0024*palmN));
+                    float2 uv=input.uv*.164;
+                    half3 skin=SkinForm(tint,p,palmN,uv,_Kind==15?1:0,contact,sun.shadowAttenuation);
+                    half3 shaded=FieldFinishAnchored(skin,p,palmN,float3(0,0,0),true);
+                    return half4(ValleyCloudLight(WaterLight28(MixFog(shaded,input.fog),p),p,_HwayangWeather,_SkyClock),alpha);
+                }
                 [branch] if (_Kind==87)
                 {
                     float3 cloth=input.positionOS;
@@ -380,6 +457,22 @@ Shader "Valley/Weathered Surface"
                     occlusion=1-.77*seam;
                     rough=lerp(.19+.13*grain,.72,wet);
                     relief=.003*grain+.015*minerals+.006*pores+.012*(1-seam);
+                }
+                else if (_Kind==88)
+                {
+                    n*=IS_FRONT_VFACE(front,1,-1);
+                    // Separate the glossy green tissue, dry curls and woody ribs.
+                    half dry=1-step(-2.5,input.uv.x);
+                    half fresh=step(0,input.uv.x);
+                    half height=saturate((input.positionOS.y+.015)*3);
+                    half vein=1-smoothstep(.009,.032+fwidth(input.uv.x),abs(input.uv.x-.5));
+                    half sunbreak=Noise(p.xz*1.31)*.74+Noise(p.xz*17.7)*.26;
+                    half3 leaf=lerp(half3(.061,.137,.054),half3(.188,.305,.091),sunbreak);
+                    albedo*=lerp(lerp(half3(.53,.52,.39),half3(.45,.33,.21),dry),leaf*(.79+.47*height+.13*vein),fresh);
+                    half back=saturate(dot(normalize(p-_WorldSpaceCameraPos),_ValleySunDirection.xyz));
+                    emissions=albedo*half3(.75,.95,.68)*fresh*height*(.08+.27*back*back);
+                    occlusion=lerp(.58,.99,height);
+                    rough=lerp(.103,.235,fresh);
                 }
                 else if (_Kind==86)
                 {
@@ -461,17 +554,77 @@ Shader "Valley/Weathered Surface"
                     gravel*=lerp(half3(.78,.80,.81),half3(1.28,1.21,1.12),clay);
                     half wet=1-smoothstep(-.17,.25,p.y);
                     half slope=smoothstep(.34,.83,abs(n.y));
-                    half cover=saturate(input.uv.x)*slope;
+                    float2 cellSize=_ValleyBiomeGrid.zz;
+                    half4 ecology=SAMPLE_TEXTURE2D_GRAD(_ValleyBiome,sampler_LinearClamp,
+                        (p.xz-_ValleyBiomeGrid.xy)*cellSize,scanPixel.x.xz*cellSize,scanPixel.y.xz*cellSize)*_ValleyBiomeGrid.w;
+                    half root=ecology.a;
+                    half bank=ecology.b*(1.-.5*root);
+                    half organicMass=saturate(ecology.r*.71+ecology.g*.48);
+                    half verge=saturate(organicMass*(.75+.46*stain)+.13*root);
+                    half cover=saturate(max(input.uv.x*(1-.51*bank),verge))*slope;
+                    wet=saturate(wet+.23*bank*(1.-clay)+.074*root);
                     litter=lerp(litter,Matter(ground*.78,.5)*1.48,.68);
                     half3 surface=lerp(gravel,litter,cover);
                     albedo*=surface*lerp(.66,1.11,stain)*lerp(1,.64,wet);
-                    float flecks=Noise(ground*73);
-                    float fallen=smoothstep(.69,.86,Noise(ground*float2(13,27)))*slope;
+                    float filterWidth=max(length(ddx(ground)),length(ddy(ground)))/(.54+.23*_ValleyQuality.x);
+                    float flecks=lerp(Noise(ground*73),.5,smoothstep(.004,.017,filterWidth));
+                    float fallen=smoothstep(.69,.86,Noise(ground*float2(13,27)))*slope*(1-smoothstep(.02,.075,filterWidth));
                     albedo=albedo*(.78+.55*flecks)+fallen*half3(.12,.065,.019);
                     albedo*=lerp(half3(1,1,1),half3(.64,.93,.47),smoothstep(.58,.91,clay)*cover);
                     rough=lerp(.17+.09*flecks,.62,wet);
                     occlusion=lerp(.77,1,smoothstep(.09,.61,dot(surface,half3(.3,.59,.11))));
                     relief=dot(surface,half3(.3,.59,.11))*.032+flecks*.002+fallen*.006;
+                    half scanned=FieldReach(p,43);
+                    UNITY_BRANCH if(scanned>.001){
+                        float2 metre=GroundFoot(p);
+                        float bed=Noise(metre*.21+.51*stain);
+                        FieldTap riverSoil=FieldFloor(scanPixel,metre,.574,0,bed);
+                        // Canopy runoff accumulates at the drip line. The low
+                        // greenery must not turn the whole bed into fine pine
+                        // duff. Keep broad leaves in irregular pockets around
+                        // mature stems, with exposed roots and stream shingle.
+                        float crown=ecology.r;
+                        float shelter=saturate(crown*1.33-.37*root);
+                        float residueField=Noise(metre*.247+float2(6.41,12.13));
+                        float patches=.72*residueField+.28*(1-bed)+.19*(1-shelter)+.20*bank+.10*root;
+                        float seed=Noise(metre*.92+stain*1.1);
+                        bool needle=patches>.681;
+                        FieldTap organic=FieldFloor(scanPixel,metre,.637,needle?2:1,seed);
+                        // The displacement images have distinct black levels.
+                        // Remove their measured median before a height mix.
+                        organic.height+=needle?.230:.033;
+                        UNITY_BRANCH if(abs(patches-.681)<.108){
+                            FieldTap other=FieldFloor(scanPixel,metre,.637,needle?1:2,seed);
+                            other.height+=needle?.033:.230;
+                            float plate=abs(patches-.681);
+                            float boundary=.5+plate*6.24;
+                            float blend=smoothstep(0,1,boundary+2.95*(organic.height-other.height)*(1-smoothstep(.032,.108,plate)));
+                            organic=FieldBlend(other,organic,blend);
+                        }
+                        float density=saturate(cover*(.73+.39*bed)+.22*shelter*slope-.29*bank*(1.-root));
+                        float barkLitter=smoothstep(.18,.804,density+.24*(seed-.46)+
+                                             (organic.height-riverSoil.height+.069)*1.61);
+                        FieldTap bedLayer=FieldBlend(riverSoil,organic,barkLitter);
+                        half3 soilRGB=lerp(bedLayer.rgb,dot(bedLayer.rgb,half3(.23,.67,.1)).xxx,.17);
+                        float soilWet=saturate(max(wet,.83*_HwayangWeather.x));
+                        half3 target=soilRGB*input.cloudLight*(.73+.34*stain)*lerp(1,.53,soilWet);
+                        albedo=lerp(albedo,target,scanned*.861);
+                        half3 micro=half3(bedLayer.slope.x,0,bedLayer.slope.y);
+                        n=normalize(n+(micro-dot(micro,n)*n)*(.72*scanned));
+                        rough=lerp(rough,lerp(1-bedLayer.roughness,.67,soilWet),scanned);
+                        occlusion=lerp(occlusion,.39+.61*bedLayer.ao,scanned);
+                        relief=lerp(relief,(.009+bedLayer.height*.014)*(.77+.23*bedLayer.ao),scanned);
+                    }
+                    // The opaque bed has no second air/rock highlight below
+                    // the water sheet. Keep a thin wet lip on exposed gravel.
+                    float levelStation=-p.z-(p.x-_ValleyDrop.x)*_ValleyDrop.y;
+                    half bankLevel=_CreekLower*(1-saturate((levelStation-_ValleyDrop.z)/max(.01,_ValleyDrop.w-_ValleyDrop.z)));
+                    half beneath=(1-smoothstep(-.15,.035,p.y-bankLevel-_HwayangWeather.y))*saturate(bank*1.7);
+                    rough=lerp(rough,.13,beneath);
+                    // Combined root shade, sheltered moss and silt approaching the shore.
+                    occlusion*=1-.19*root;
+                    albedo*=lerp(half3(1,1,1),half3(.68,.94,.51),ecology.g*clay*slope);
+                    albedo*=lerp(half3(1,1,1),half3(1.16,1.05,.9),bank*(1.-wet));
                     half deposit=saturate(min(input.pavingEdge.x,-input.pavingEdge.y))*(1-smoothstep(.30,.53,p.y));
                     if(deposit>0)
                     {
@@ -516,10 +669,20 @@ Shader "Valley/Weathered Surface"
                     half seep=natural*(1-river)*smoothstep(.67,.81,trickle)*saturate(1-abs(n.y)*1.7)*smoothstep(.28,.61,weather);
                     albedo*=1-.28*seep;
                     rough=lerp(.26,.76,max(wet,seep));
+                    half scanWeight=FieldReach(p,62)*natural;
+                    UNITY_BRANCH if(scanWeight>.001)FieldRock(scanPixel,p,scanWeight,max(max(wet,seep),.87*_HwayangWeather.x),
+                        river,n,albedo,occlusion,rough);
                 }
                 else
                 #endif
-                if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
+                if ((_Kind==52 || _Kind==62) && input.uv.x< -1)
+                {
+                    n*=IS_FRONT_VFACE(front,1,-1);
+                    albedo*=half3(.62,.49,.38)*(.79+.43*Noise(p.xz*37.4));
+                    rough=.129;
+                    occlusion=.82;
+                }
+                else if (_Kind==4 || _Kind==51 || _Kind==52 || _Kind==62)
                 {
                     half4 leaf=1;
                     if(_Kind!=52 && _Kind!=62)
@@ -537,6 +700,9 @@ Shader "Valley/Weathered Surface"
                         half veins=1-smoothstep(.026,.08+fwidth(diagonal),abs(frac(diagonal+.5)-.5));
                         veins*=saturate(1-abs(blade.x-.5)*1.6);
                         leaf.rgb=half3(.24,.42,.12)*(.79+.42*detail);
+                        float wear=(Noise(blade*7.13+floor(p.xz*3))-.5)*.084;
+                        half margin=smoothstep(.38,.48,abs(blade.x-.5)+wear);
+                        leaf.rgb*=half3(1+.16*margin,1+.022*margin,1-.13*margin);
                         leaf.rgb*=1+.21*midrib+.10*veins;
                     }
                     if(_Kind==62)leaf.rgb*=half3(.61,.69,.54);
@@ -547,7 +713,7 @@ Shader "Valley/Weathered Surface"
                     half leafLuma=dot(leaf.rgb,half3(.30,.59,.11));
                     half thickness=smoothstep(.06,.41,leafLuma);
                     emissions=albedo*half3(.98,1.21,.52)*sun.color*
-                        (.036+.36*opposite*through*thickness*lerp(.21,1,sun.shadowAttenuation));
+                        (.027+.59*opposite*through*thickness*lerp(.12,1,sun.shadowAttenuation));
                     float species=Noise(p.xz*.074);
                     albedo*=lerp(half3(.77,.99,.68),half3(1.24,1.19,.77),species);
                     emissions+=albedo*half3(.16,.22,.082)*(.47+opposite);
@@ -565,6 +731,12 @@ Shader "Valley/Weathered Surface"
                     albedo*=(.58+.81*grooves)*clamp(.38+4.5*ridges,.42,1.81);
                     bark=lerp(bark,ridges,.74);
                     relief=dot(bark,half3(.3,.57,.13))*.026+.006*barkScale+.014*grooves;
+                    half scanWeight=FieldReach(p,_Kind==3?36:14);
+                    UNITY_BRANCH if(scanWeight>.001){
+                        FieldBark(scanPixel,p,input.pavingEdge.x,_HwayangWeather.x,scanWeight,n,albedo,occlusion,rough);
+                        albedo*=lerp(1,input.cloudLight,scanWeight*.87);
+                        relief*=1-.86*scanWeight;
+                    }
                 }
                 #if !defined(VALLEY_TREE)
                 else if (_Kind==17 || _Kind==18 || _Kind==63)
@@ -767,7 +939,7 @@ Shader "Valley/Weathered Surface"
                     rough=.31h;
                     relief=.00035*(.3+grain-pinholes*.24);
                 }
-                else if (_Kind==10 || _Kind==11 || _Kind==12 || _Kind==16 || _Kind==7 || _Kind==14 ||
+                else if (_Kind==10 || _Kind==11 || _Kind==12 || _Kind==16 || _Kind==14 ||
                          _Kind==13 || _Kind==19 || _Kind==20 || _Kind==22 || _Kind==25 || _Kind==26 ||
                          _Kind==27 || _Kind==28 || _Kind==35 || _Kind==36 || _Kind==46)
                 {
@@ -843,7 +1015,7 @@ Shader "Valley/Weathered Surface"
                 if(_Kind==0 || _Kind==13 || _Kind==17 || _Kind==18 || _Kind==26){
                     // Band-limit gravel relief so distant terrain does not shimmer on turns.
                     float footprint=max(length(ddx(plane)),length(ddy(plane)));
-                    float nearby=1-smoothstep(.006,.029,footprint);
+                    float nearby=1-smoothstep(.006,.029,footprint/(.54+.23*_ValleyQuality.x));
                     float chips=Noise(plane*28.7);
                     float fleck=Noise(plane*85.1)*(1-smoothstep(.002,.009,footprint));
                     float basinNoise=Noise(plane*.58+.12*chips);
@@ -1216,17 +1388,8 @@ Shader "Valley/Weathered Surface"
                 UNITY_SETUP_INSTANCE_ID(input);
                 ShadowVaryings output;
                 RollDiecast(input.positionOS,input.normalOS,input.uv,_Kind,_DiecastRoll.xy);
-                float3 p=TransformObjectToWorld(CrownShape(input.positionOS.xyz));
-                if(_Kind==4 || _Kind==51)
-                {
-                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
-                    p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
-                }
-                if(_Kind==52 || _Kind==54 || _Kind==62)
-                {
-                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
-                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,input.positionOS.y+(_Kind==62?.51:0));
-                }
+                float3 local=CrownShape(input.positionOS.xyz);
+                float3 p=WindPose(TransformObjectToWorld(local),local.y,input.uv,_Kind);
                 float3 n=TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 light=normalize(_LightPosition-p);
@@ -1290,17 +1453,7 @@ Shader "Valley/Weathered Surface"
                     float proximity=1-saturate(distance(input.positionOS.xyz,_FabricTouch.xyz)*5);
                     local+=_FabricPush.xyz*proximity*proximity*sin(age*22)*saturate(1-age*3.3);
                 }
-                float3 p=TransformObjectToWorld(local);
-                if(_Kind==4 || _Kind==51)
-                {
-                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
-                    p.xz+=float2(.148,.077)*wind*input.uv.y*input.uv.y;
-                }
-                if(_Kind==52 || _Kind==54 || _Kind==62)
-                {
-                    float wind=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
-                    p.xz+=float2(.055,.028)*wind*smoothstep(.40,.96,local.y+(_Kind==62?.51:0));
-                }
+                float3 p=WindPose(TransformObjectToWorld(local),local.y,input.uv,_Kind);
                 output.positionCS=TransformWorldToHClip(p);output.uv=input.uv;output.positionWS=p;
                 output.lodDistance=CanopyDistance(_CanopyFade,_CanopyEye.xyz);return output;
             }

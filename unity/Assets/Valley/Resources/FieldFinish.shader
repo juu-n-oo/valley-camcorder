@@ -34,7 +34,14 @@ SubShader {
         half3 body=FieldFinish(pigment,i.w,n);
         float shine=pow(saturate(dot(n,normalize(v+l.direction))),lerp(12,98,_Smoothness));
         half3 fill=lerp(half3(.49,.438,.391),half3(.49,.544,.626),saturate(.5+n.y*.5));
-        body*=lerp(fill,half3(1,1,1),l.shadowAttenuation);
+        float nl=dot(n,l.direction);
+        float facing=saturate(.18+.82*nl);
+        float3 envelope=lerp(fill,.77+.24*facing+.06*n.y,l.shadowAttenuation);
+        body*=envelope;
+        // Materials can be created one simulation step before their first
+        // field coating. Maintain a directional response on that frame too.
+        if(_FieldType.x<.5)
+            body=pigment*(fill*.83+.18*max(0,SampleSH(n))+l.color*facing*.51*l.shadowAttenuation);
         float grazing=pow(1-saturate(dot(n,v)),5);
         half3 reflected=SampleSH(reflect(-v,n));
         body+=max(0,reflected)*(.03+.24*grazing)*_Smoothness*(.34+.66*l.shadowAttenuation);

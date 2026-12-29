@@ -137,9 +137,13 @@ Shader "Valley/Atmosphere"
                 else if(_Mode<3.5)
                 {
                     float drop=length(float2(p.x/lerp(.67,1,smoothstep(-.83,.46,p.y)),p.y));
-                    float light=1-smoothstep(.08,.57,length(p-float2(-.28,.26)));
-                    opacity=(1-smoothstep(.57,1,drop))*(.48+.52*light);
-                    color=lerp(color*.76,half3(.92,.98,1),.24+.70*light);
+                    // Thin, translucent centre and a pair of narrow glints on the curved rim.
+                    float glint=1-smoothstep(.035,.31,length((p-float2(-.31,.41))*float2(1.4,.84)));
+                    float rim=smoothstep(.44,.77,drop);
+                    float catchlight=smoothstep(.26,.83,p.x-p.y);
+                    float key=saturate(dot(_MainLightColor.rgb,float3(.2126,.7152,.0722))*.73);
+                    opacity=(1-smoothstep(.72,1,drop))*(.19+.31*rim+.48*glint+.21*catchlight);
+                    color=color*(.54+.38*rim)*(.45+.55*key)+(.19*catchlight+.94*glint)*_MainLightColor.rgb;
                 }
                 else if(_Mode<4.5)
                 {

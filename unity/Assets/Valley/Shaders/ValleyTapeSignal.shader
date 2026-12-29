@@ -19,6 +19,7 @@ Shader "Hidden/Valley/Tape Signal"
             float4 _ValleyTapeSignal, _ValleyLens, _ValleyGlassDrift;
             float _ValleyBlastExposure, _IndexGain, _TapeNoise;
             #include "ValleySunlight.hlsl"
+            #include "ValleyPhotography.hlsl"
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
             float4 _ValleySunDirection, _HwayangWeather;
             float _SkyClock;
@@ -42,7 +43,8 @@ Shader "Hidden/Valley/Tape Signal"
                 float altitude=smoothstep(165,510,_WorldSpaceCameraPos.y-world.y);
                 float difference=abs(dot(mean-src,float3(.299,.587,.114)));
                 src=lerp(src,mean,altitude*(.18+.38*smoothstep(.025,.24,difference)));
-                return float4(ValleyCloudColumn(src,world,_HwayangWeather,_SkyClock),1);
+                float3 weathered=ValleyCloudColumn(src,world,_HwayangWeather,_SkyClock);
+                return float4(_ValleyFinish.x>.5?Shoulder(max(0,weathered)):weathered,1);
             }
 
             float Hash(float2 p)
@@ -121,36 +123,44 @@ Shader "Hidden/Valley/Tape Signal"
                 float track=smoothstep(.999,1,Hash(float2(floor(scanline*.31),floor(frame*.15))));
                 float loss=smoothstep(.94,.995,Hash(float2(floor(frame/5),13)));
                 float slip=loss*(Hash(float2(floor(scanline/9),frame))-.5)*.014;
-                float2 p=uv+_TapeNoise*float2(jog+track*.0025+slip,loss*.001*sin(frame))+ValleyHeatHaze(uv,viewUV);
-                float2 dx=float2(1/tape.x,0),dy=float2(0,.83/tape.y);
-                float3 middle=SampleSignal(p);
-                float3 left=SampleSignal(p-dx*1.24),right=SampleSignal(p+dx*1.24);
-                float3 vertical=(SampleSignal(p+dy)+SampleSignal(p-dy))*.5;
-                float3 signal=middle*.61+(left+right)*.147+vertical*.096;
-                float3 colors=signal*.44+SampleSignal(p-dx*2.7+dy*.28)*.32+SampleSignal(p+dx*2.05)*.24;
-                // Existing taps suffice to damp isolated single-pixel
-                // highlights in distant foliage without widening hard edges.
-                UNITY_BRANCH if(_ValleySunStrength.w>.5){
-                    float3 sides=.5*(left+right);
-                    float h=dot(middle-sides,weights),v=dot(middle-vertical,weights);
-                    float isolated=smoothstep(.045,.31,min(abs(h),abs(v)))*step(0,h*v);
-                    float3 edge=lerp(sides,vertical,smoothstep(-.16,.16,abs(h)-abs(v)));
-                    signal=lerp(signal,edge,.28*isolated);
-                    colors=lerp(colors,edge,.13*isolated);
+                float3 c;
+                float vignette=1;
+                UNITY_BRANCH if(_TapeNoise<.5){
+                    float2 sampleUV=uv;
+                    UNITY_BRANCH if(_ValleyOptics.z>.5)sampleUV+=ValleyHeatHaze(uv,viewUV)*.23;
+                    c=FieldImage(sampleUV);
+                }else{
+                    float2 p=uv+_TapeNoise*float2(jog+track*.0025+slip,loss*.001*sin(frame))+ValleyHeatHaze(uv,viewUV);
+                    float2 dx=float2(1/tape.x,0),dy=float2(0,.83/tape.y);
+                    float3 middle=SampleSignal(p);
+                    float3 left=SampleSignal(p-dx*1.24),right=SampleSignal(p+dx*1.24);
+                    float3 vertical=(SampleSignal(p+dy)+SampleSignal(p-dy))*.5;
+                    float3 signal=middle*.61+(left+right)*.147+vertical*.096;
+                    float3 colors=signal*.44+SampleSignal(p-dx*2.7+dy*.28)*.32+SampleSignal(p+dx*2.05)*.24;
+                    // Existing taps suffice to damp isolated single-pixel
+                    // highlights in distant foliage without widening hard edges.
+                    UNITY_BRANCH if(_ValleySunStrength.w>.5){
+                        float3 sides=.5*(left+right);
+                        float h=dot(middle-sides,weights),v=dot(middle-vertical,weights);
+                        float isolated=smoothstep(.045,.31,min(abs(h),abs(v)))*step(0,h*v);
+                        float3 edge=lerp(sides,vertical,smoothstep(-.16,.16,abs(h)-abs(v)));
+                        signal=lerp(signal,edge,.28*isolated);
+                        colors=lerp(colors,edge,.13*isolated);
+                    }
+                    float luma=dot(signal,weights);
+                    float contrast=lerp(luma,smoothstep(.038,.929,luma),.39);
+                    c=contrast+(colors-dot(colors,weights))*.91;
+                    float nearbyLight=dot(vertical*.60+(left+right)*.20,weights);
+                    c+=float3(.118,.105,.082)*max(nearbyLight-luma,0)*smoothstep(.69,.98,nearbyLight);
+                    c.r+=(right.r-left.r)*.073;
+                    c.b-=(right.b-left.b)*.077;
+                    c*=lerp(float3(.979,1.012,.982),float3(1.021,1.014,.995),smoothstep(.22,.60,luma));
+                    float fine=Hash(float2(floor(viewUV.x*tape.x),scanline)+float2(frame*7.17,frame*.37))-.5;
+                    float chroma=Hash(float2(floor(viewUV.x*tape.x*.44),floor(scanline*.5))+frame*.63)-.5;
+                    float raster=(fmod(scanline+fmod(frame,2),2)-.5)*.007;
+                    vignette=1-.102*pow(length((viewUV-.5)*float2(1.20,1.09)),1.7);
+                    c+=_TapeNoise*(fine*lerp(.026,.012,luma)+chroma*float3(.008,-.004,.010)+raster);
                 }
-                float luma=dot(signal,weights);
-                float contrast=lerp(luma,smoothstep(.038,.929,luma),.39);
-                float3 c=contrast+(colors-dot(colors,weights))*.91;
-                float nearbyLight=dot(vertical*.60+(left+right)*.20,weights);
-                c+=float3(.118,.105,.082)*max(nearbyLight-luma,0)*smoothstep(.69,.98,nearbyLight);
-                c.r+=(right.r-left.r)*.073;
-                c.b-=(right.b-left.b)*.077;
-                c*=lerp(float3(.979,1.012,.982),float3(1.021,1.014,.995),smoothstep(.22,.60,luma));
-                float fine=Hash(float2(floor(viewUV.x*tape.x),scanline)+float2(frame*7.17,frame*.37))-.5;
-                float chroma=Hash(float2(floor(viewUV.x*tape.x*.44),floor(scanline*.5))+frame*.63)-.5;
-                float raster=(fmod(scanline+fmod(frame,2),2)-.5)*.007;
-                float vignette=1-.102*pow(length((viewUV-.5)*float2(1.20,1.09)),1.7);
-                c+=_TapeNoise*(fine*lerp(.026,.012,luma)+chroma*float3(.008,-.004,.010)+raster);
                 if(_ValleySunlight.z>.001&&max(_ValleySunStrength.x,_ValleySunStrength.y)>.001)
                 {
                     float2 disc=input.sunlight;

@@ -1,7 +1,7 @@
 Shader "Valley/Yunmi Ink"
 {
  Properties{
- [HideInInspector] _ArmSkin("Exposed arm and hand",Float)=0
+ [HideInInspector] _ArmSkin("Exposed skin (1 arm, 2 leg)",Float)=0
  [HideInInspector] _ShoulderOrigin("Shoulder centre and arm length",Vector)=(0,0,0,0)
  [HideInInspector] _ElbowDirection("Forearm direction",Vector)=(0,0,0,0)
  [HideInInspector] _ShoulderAxis("Upper arm direction",Vector)=(0,0,0,0)
@@ -14,6 +14,8 @@ Shader "Valley/Yunmi Ink"
    #pragma vertex Vert
    #pragma fragment Frag
    #pragma multi_compile_fog
+   #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+   #pragma multi_compile_fragment _ _SHADOWS_SOFT
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Immersion28.hlsl"
@@ -21,7 +23,6 @@ Shader "Valley/Yunmi Ink"
    float4 _HwayangWeather;
    float _SkyClock;
    float4 _ViewCollar;
-   float4 _NajinWristL, _NajinWristR, _NajinForeL, _NajinForeR, _NajinPalmL, _NajinPalmR;
    float _RiverStone28;
    float Mineral(float3 p)
    {
@@ -65,26 +66,12 @@ Shader "Valley/Yunmi Ink"
      float3 bendNormal=SafeNormalize(lerp(n,soft,.84));
      n=SafeNormalize(lerp(n,bendNormal,weight));
     }
-    [branch] if(_ArmSkin>.5){
-     // Smooth the cap-to-cuff junction on both sides of the same wrist.
-     // Distances are fractions of forearm length for the two camera scales.
-     float3 dl=i.w-_NajinWristL.xyz,dr=i.w-_NajinWristR.xyz;
-     bool nearerLeft=dot(dl,dl)<dot(dr,dr);
-     float3 d=nearerLeft?dl:dr;
-     float3 forward=nearerLeft?_NajinForeL.xyz:_NajinForeR.xyz;
-     float span=nearerLeft?_NajinWristL.w:_NajinWristR.w;
-     if(span>.001 && dot(d,d)<.116*span*span){
-      // The hand and sleeve intersect at different depths. Use one rounded
-      // light field that follows the inside and outside of the wrist bend.
-      float3 palm=nearerLeft?_NajinPalmL.xyz:_NajinPalmR.xyz;
-      float along=dot(d,forward);
-      float towardPalm=smoothstep(-.17*span,.09*span,along);
-      float3 across=lerp(d-forward*along,d-palm*dot(d,palm),towardPalm);
-      float3 blended=SafeNormalize(across+.062*span*eye);
-      float w=1-smoothstep(.172,.338,length(d)/span);
-      n=SafeNormalize(lerp(n,blended,w));
-     }
-    }
+    // The body mesh also contains the inside of the collar. Its
+    // anchored heights start at .793, with all leg points below .457.
+    bool arm=_ArmSkin>.5 && _ArmSkin<1.5;
+    bool leg=_ArmSkin>=1.5 && i.anchored.z<.54;
+    bool limb=arm||leg;
+    [branch] if(arm) n=WristFieldNormal(i.w,n,eye);
     float band=lerp(1,lerp(.96,1,smoothstep(-.45,.55,dot(n,GetMainLight().direction))),_Contour);
     float light=dot(n,GetMainLight().direction);
     float characterShade=lerp(.70,.88,smoothstep(-.34,.10,light));
@@ -98,20 +85,17 @@ Shader "Valley/Yunmi Ink"
      c*=lerp(float3(.47,.37,.32),float3(.72,.78,.84),sky)+GetMainLight().color*(.065+.23*wrap);
      c+=.035*pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),20);
     }
-    [branch] if(_ArmSkin>.5 && _Studio<.5){
-     // Continuous wrap instead of a flat dark step on the back of the hand.
-     float facing=saturate(dot(n,eye));
-     float sky=saturate(.5+.5*n.y);
-     float warm=saturate(.5-.5*light);
-     float plate=1-saturate(i.c.a);
+    bool bareSkin=(limb || (_SolidTint.a>.5 && _SolidTint.r>_SolidTint.g && _SolidTint.g>_SolidTint.b)) && _Studio<.5 && _RiverStone28<.5;
+    [branch] if(bareSkin){
      float gap=min(distance(i.w,_PalmShadeLeft.xyz)+_PalmShadeLeft.w,
                    distance(i.w,_PalmShadeRight.xyz)+_PalmShadeRight.w);
-     float pocket=1-smoothstep(.008,.043,gap);
-     float diffuse=.653+.139*light+.104*sky+.174*facing-.15*pocket;
-     float sheen=pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),14);
-     c=i.c.rgb*_BaseColor.rgb*diffuse*lerp(float3(1,1,1),float3(1.045,.98,.96),warm);
-     float gloss=pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),42);
-     c+=float3(1,.93,.85)*(.044*sheen+.137*plate*gloss)+(.014+.052*plate)*(1-facing)*sky;
+     float pocket=(_FieldType.w>.5 && !leg)?1-smoothstep(.009,.048,gap):0;
+     float plate=arm ? 1-saturate(i.c.a) : 0;
+     float3 pigment=lerp(i.c.rgb*_BaseColor.rgb,_SolidTint.rgb,_SolidTint.a);
+     float3 local=TransformWorldToObject(i.w);
+     float2 uv=i.anchored.x>2 ? i.anchored.xy : local.xy+local.z*float2(.75,-.66);
+     Light sun=GetMainLight(TransformWorldToShadowCoord(i.w+.0024*n));
+     c=SkinForm(pigment,i.w,n,uv,plate,pocket,sun.shadowAttenuation);
     }
     if(_Studio>.5){
      if(dot(n,eye)<0)n=-n;
@@ -200,12 +184,45 @@ Shader "Valley/Yunmi Ink"
      float mist=smoothstep(36,148,_WorldSpaceCameraPos.y-i.w.y)*_HwayangWeather.w;
      c=lerp(c,unity_FogColor.rgb,.24*mist);
     }
-    half3 pigment=FieldFinishAnchored(c,i.w,n,i.anchored);
+    [branch] if(_Studio<.5 && _RiverStone28<.5 && !limb && _SolidTint.a<.5 && _DirectionalShade>.5){
+     float sky=saturate(.5+.5*n.y);
+     float shadow=GetMainLight(TransformWorldToShadowCoord(i.w+.0025*n)).shadowAttenuation;
+     c*=lerp(lerp(float3(.595,.508,.475),float3(.731,.771,.832),sky),1,shadow);
+    }
+    half3 pigment=FieldFinishAnchored(c,i.w,n,i.anchored,bareSkin);
     // River banks, gravel and driftwood share the terrain fog at eye level.
     float aerial=_RiverStone28>.5 ? 1 : smoothstep(12,48,_WorldSpaceCameraPos.y-i.w.y);
     pigment=lerp(pigment,MixFog(pigment,i.fog),aerial);
     return half4(ValleyCloudLight(WaterLight28(pigment,i.w),i.w,_HwayangWeather,_SkyClock),1);
    }
+   ENDHLSL
+  }
+  // Character rig positions are already deformed by the skinning stage.
+  // Do not borrow Lit/ShadowCaster: its cull and clip properties belong
+  // to another material and would lose the approved two-sided silhouette.
+  Pass{
+   Name "Najin body shadow" Tags{"LightMode"="ShadowCaster"} Cull Off ZWrite On ColorMask 0
+   HLSLPROGRAM
+   #pragma vertex BodyCast
+   #pragma fragment Silhouette
+   #pragma multi_compile_instancing
+   #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+   float3 _LightDirection, _LightPosition;
+   struct RigVertex { float4 p:POSITION;float3 n:NORMAL;UNITY_VERTEX_INPUT_INSTANCE_ID };
+   float4 BodyCast(RigVertex a):SV_POSITION{
+    UNITY_SETUP_INSTANCE_ID(a);
+    float3 p=TransformObjectToWorld(a.p.xyz);
+    float3 n=TransformObjectToWorldNormal(a.n);
+    #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+     float3 l=SafeNormalize(_LightPosition-p);
+    #else
+     float3 l=_LightDirection;
+    #endif
+    return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,n,l)));
+   }
+   half4 Silhouette():SV_Target{return 0;}
    ENDHLSL
   }
   Pass{

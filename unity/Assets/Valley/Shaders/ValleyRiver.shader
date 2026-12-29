@@ -14,12 +14,14 @@ Shader "Valley/River"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fog
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
+            #include "CreekFlow.hlsl"
             TEXTURE2D(_ValleyRiverFlow); SAMPLER(sampler_ValleyRiverFlow);
             float _ValleyWaterDetail;
             float4 _HwayangWeather;
@@ -31,7 +33,7 @@ Shader "Valley/River"
             float4 _ValleyRipples[24];
             int _ValleyRippleCount;
 
-            struct Attributes { float4 positionOS:POSITION; float2 uv:TEXCOORD0; };
+            struct Attributes { float4 positionOS:POSITION; float2 uv:TEXCOORD0; float2 transport:TEXCOORD1; };
             struct Varyings
             {
                 float4 positionCS:SV_POSITION;
@@ -39,6 +41,7 @@ Shader "Valley/River"
                 float bed:TEXCOORD1;
                 half fog:TEXCOORD2;
                 float coverage:TEXCOORD3;
+                float2 transport:TEXCOORD4;
             };
             Varyings Vert(Attributes v)
             {
@@ -47,6 +50,7 @@ Shader "Valley/River"
                 o.positionWS.y+=_HwayangWeather.y;
                 o.positionCS=TransformWorldToHClip(o.positionWS);
                 o.bed=v.uv.x;
+                o.transport=v.transport;
                 o.coverage=v.uv.y<.5?-1:v.uv.y-1;
                 o.fog=ComputeFogFactor(o.positionCS.z);
                 return o;
@@ -58,6 +62,22 @@ Shader "Valley/River"
                 float4 j=float4(0,1,57,58)+dot(i,float2(1,57));
                 float4 h=frac(sin(j*2.263)*43758.5453123);
                 return lerp(lerp(h.x,h.y,v.x),lerp(h.z,h.w,v.x),v.y);
+            }
+            // Advect in bounded time. A single offset proportional to absolute
+            // time stretches each eddy without bound at a bend or depth change.
+            // Blend gradients, not positions, to conceal each wrap.
+            float4 RipplesAt(float2 q,float2 travel,float2 crossFlow,float eddyScale,float phase)
+            {
+                float2 moving=q-travel*phase+crossFlow*eddyScale;
+                float eddy=Noise(moving*.43);
+                // The noise lattice is fixed to the bed. Rotating a world
+                // coordinate by the varying tangent used to shear the waves.
+                float2 s=float2(.87*moving.x+.49*moving.y,.87*moving.y-.49*moving.x);
+                s+=float2(Noise(moving*.23+31),Noise(moving*.32-19))*1.59;
+                float a=Noise(s*float2(.98,2.33))*2-1;
+                float b=Noise(s*float2(2.4,4.7)+float2(phase*.26,a))*2-1;
+                float c=Noise(s*float2(4.8,8.1)+float2(eddy,phase*.37))*2-1;
+                return float4(a,b,c,eddy);
             }
             float ViewDepth(float raw)
             {
@@ -88,26 +108,35 @@ Shader "Valley/River"
                     station=(.5+station*(_ValleyRiverStations.z-1))/_ValleyRiverStations.z;
                     direction=normalize(SAMPLE_TEXTURE2D(_ValleyRiverFlow,sampler_ValleyRiverFlow,float2(station,.5)).rg*2-1);
                 }
-                if(input.coverage>1.5&&p.z>330)
-                    direction=normalize(lerp(float2(.38,1),float2(1,.05),smoothstep(367,502,p.z)));
+                // Both branches are derived from their authored centrelines.
+                if(abs(input.coverage-2)<.1&&dot(input.transport,input.transport)>.25){
+                    float handover=max(smoothstep(319,349,p.z),1-smoothstep(-227,-180,p.z));
+                    direction=normalize(lerp(direction,input.transport,handover));
+                }
                 float stationDrop=-p.z-(p.x-_ValleyDrop.x)*_ValleyDrop.y;
                 float over=smoothstep(_ValleyDrop.z-.62,_ValleyDrop.z+.15,stationDrop)
                          *(1-smoothstep(_ValleyDrop.w,_ValleyDrop.w+.38,stationDrop));
                 float scatter=Noise(q*.67);
                 float current=flow*(1+over*2.1);
                 float2 crossFlow=float2(direction.y,-direction.x);
-                float2 moving=q-direction*t*.21*flow;
-                moving+=crossFlow*(scatter-.5)*(.63+.7*over);
-                float eddy=Noise(moving*.43);
-
-                float2 stream=float2(dot(moving,float2(direction.y,-direction.x)),dot(moving,direction));
-                stream+=float2(Noise(moving*.23+31),Noise(moving*.32-19))*2.8;
-                float main=Noise(stream*float2(.74,2.6))*2-1;
-                float shortWave=Noise(stream*float2(2.4,4.7)+float2(t*.26,main))*2-1;
-                float chop=Noise(stream*float2(4.8,8.1)+float2(eddy,t*.37))*2-1;
+                float phase=frac(t/6);
+                float mixTime=smoothstep(0,1,abs(phase*2-1));
+                float driftScale=(scatter-.5)*(.63+.7*over);
+                float2 travel=direction*(.21*current);
+                float4 wave=RipplesAt(q,travel,crossFlow,driftScale,(phase-.5)*6);
+                float4 nextWave=RipplesAt(q,travel,crossFlow,driftScale,(frac(phase+.5)-.5)*6);
+                wave=lerp(wave,nextWave,mixTime);
+                float bandwidth=.54+.23*_ValleyQuality.y;
+                float footprint=max(length(ddx(q)),length(ddy(q)))/bandwidth;
+                float main=wave.x*(1-smoothstep(.12,.57,footprint));
+                float shortWave=wave.y*(1-smoothstep(.055,.21,footprint));
+                float chop=wave.z*(1-smoothstep(.019,.10,footprint));
+                float eddy=wave.w;
+                float4 stone=0;
+                if(footprint<.36)stone=OutcropWake(q,direction,crossFlow,rise,t,scatter)*(1-smoothstep(.2,.36,footprint));
                 float2 wake=0;
                 float waterRings=0, trough=0, foam=0;
-                float detail=1-smoothstep(.085,.31,max(length(ddx(q)),length(ddy(q))));
+                float detail=1-smoothstep(.085,.31,footprint);
                 [loop] for(int i=0;i<_ValleyRippleCount;i++)
                 {
                     float4 ripple=_ValleyRipples[i];
@@ -138,8 +167,17 @@ Shader "Valley/River"
                     }
                 }
                 wake=clamp(wake,-.30,.30);
-                float3 normal=normalize(float3(main*.031+shortWave*.038+chop*.018+wake.x,1,
-                    main*.097+shortWave*.066+chop*.024+wake.y));
+                float drops;
+                float2 motion=MovingSurface(q,t,direction,crossFlow,float4(main,shortWave,chop,eddy),
+                    footprint,.39+.52*over+.69*(1-channel)+.2*scatter,_HwayangWeather.x,drops);
+                motion*=1-.5*stone.z;
+                motion+=.086*stone.w*crossFlow+(.067*stone.x-.038*stone.y)*direction;
+                float3 sheet=cross(ddy(p),ddx(p));
+                sheet=sheet.y<0?-sheet:sheet;
+                // Account for the authored drop and for the varying tangent
+                // at narrow rapids. Derivatives can vanish on a grazing view.
+                float2 runSlope=clamp(sheet.xz/max(1e-8,sheet.y),-.42,.42);
+                float3 normal=normalize(float3(motion.x+wake.x+runSlope.x,1,motion.y+wake.y+runSlope.y));
                 float3 view=GetWorldSpaceNormalizeViewDir(p);
                 float eye=-TransformWorldToView(p).z;
                 float scene=ViewDepth(SampleSceneDepth(uv));
@@ -155,35 +193,54 @@ Shader "Valley/River"
                     float tip=.039+pressure*.106+.026*sin(3.05*t+4.9*main+scatter*6);
                     float crestLine=1-smoothstep(.012,.048,abs(edgeDepth-tip*.52));
                     float edgeFoam=1-smoothstep(.014,tip*1.4,edgeDepth);
-                    float2 drift=q-direction*(.16*t)+.026*float2(chop,shortWave);
+                    // Bound the drifting wavelet so a bend doesn't stretch it
+                    // further every minute, even with a long match clock.
+                    float2 drift=q-direction*.16*main+.046*float2(chop,shortWave);
                     float clusters=Noise(drift*8+eddy);
                     float flecks=Noise(drift*29+shortWave*.34);
-                    float washBand=lerp(clusters,(clusters+flecks)*.5,detail);
+                    float washBand=lerp(.44,lerp(clusters,flecks,.5*(1-smoothstep(.006,.033,footprint))),1-smoothstep(.04,.13,footprint));
                     wash=detail*saturate((edgeFoam*pressure+.31*crestLine)*
                              smoothstep(.27,.73,washBand+.06*chop+.09*shortWave));
                 }
-                float visibleDepth=min(depth,max(0,scene-eye));
+                float visibleDepth=min(max(.012,depth*1.54),max(0,scene-eye));
+                float waterColumn=min(edgeDepth,depth);
+                float bedTransmission=smoothstep(.01,.92,waterColumn);
+                // The opaque bed can contain a very bright reflection. The
+                // water/air boundary should create the dominant highlight.
                 float refraction=(.0025+.010*smoothstep(.018,.80,visibleDepth))*smoothstep(.008,.15,edgeDepth);
                 float2 warped=clamp(uv+normal.xz*refraction,.001,.999);
                 float distorted=ViewDepth(SampleSceneDepth(warped));
                 float3 bottom=SampleSceneColor(distorted+0.013>eye ? warped : uv);
-                float latticeA=sin(q.x*5.1+q.y*3.8+t*1.5+shortWave*.68);
-                float latticeB=sin(q.x*3.2-q.y*4.6-t*1.1+main*.83);
-                float caustic=smoothstep(.62,.98,1-abs(latticeA*latticeB));
+                float luma=dot(bottom,float3(.213,.715,.072));
+                bottom*=rcp(1+smoothstep(.012,.18,edgeDepth)*max(luma-.26,0)*2.74);
+                float latticeA=sin(q.x*7.2+q.y*4.8+t*1.51+shortWave*1.49+eddy*8.7);
+                float latticeB=sin(q.x*3.2-q.y*7.1-t*1.16+main*1.63+scatter*3.2);
+                Light lightSample=GetMainLight(TransformWorldToShadowCoord(p));
+                float direct=saturate(lightSample.shadowAttenuation*dot(lightSample.color,half3(.25,.6,.15)));
+                float caustic=direct*smoothstep(.84,.993,1-abs(latticeA*latticeB));
                 float illuminated=(1-smoothstep(.26,1.45,visibleDepth))*smoothstep(.019,.13,visibleDepth)*detail;
                 bottom*=1+caustic*illuminated*.19;
                 float fresnel=.021+.85*pow(1-saturate(dot(normal,view)),4.5);
                 float3 reflected=reflect(-view,normal);
-                float sky=smoothstep(.03,.32,reflected.y);
+                float sky=smoothstep(.028,.39,reflected.y+.052*(scatter-.5));
                 float haze=Noise(reflected.xz*7.8+reflected.y*3.7);
-                float2 cloudStation=CloudStation(p,reflected,t);
-                half cloud=smoothstep(.46,.64,CloudMass(cloudStation));
-                half3 skyReflection=lerp(half3(.27,.43,.58),half3(.83,.85,.83),cloud);
+                // The short-wave distribution blurs sky frequencies beyond
+                // the pixel cone. Sampling every sky octave at grazing angles
+                // aliases into bright nested contour lines across the pool.
+                float2 cloudStation=CloudStation(p,reflected,_SkyClock);
+                float angular=max(length(ddx(cloudStation)),length(ddy(cloudStation)));
+                half detailSky=1-smoothstep(.19,.86,angular);
+                float broad=CloudNoise(cloudStation);
+                float low=CloudNoise(mul(float2x2(1.71,-1.15,1.15,1.71),cloudStation)+13.8);
+                half cloud=lerp(.42,smoothstep(.29,.74,.72*broad+.28*low),detailSky);
+                half3 skyReflection=lerp(half3(.206,.334,.479),half3(.665,.718,.704),cloud);
+                skyReflection=lerp(skyReflection,half3(.38,.449,.478),_HwayangWeather.w*.47);
                 half3 reflection=lerp(half3(.037,.077,.031)*(.70+.67*haze),skyReflection,sky);
                 // Fade screen-space hits to the sky and riparian canopy near frame edges.
-                if(_ValleyWaterDetail>.5 && fresnel>.045 && reflected.y>0){
-                    [loop] for(int n=1;n<=9;n++){
-                        float travel=.49*n*n;
+                if(_ValleyWaterDetail>.5 && _ValleyQuality.y>.5 && fresnel>.045 && reflected.y>0){
+                    int steps=3+(int)_ValleyQuality.y*3;
+                    [loop] for(int n=1;n<=steps;n++){
+                        float travel=39.69*n*n/(steps*steps);
                         float3 ray=p+reflected*travel;
                         float4 projected=ComputeScreenPos(TransformWorldToHClip(ray));
                         if(projected.w<=0)break;
@@ -213,22 +270,25 @@ Shader "Valley/River"
                 if(along>0 && along<56 && lee>0 && lee<4)
                     foam=max(foam,.42*(1-lee*.25)*(1-smoothstep(.25,.88,abs(width-.23*lee))));
                 half3 water=lerp(half3(.204,.226,.144),half3(.019,.079,.054),smoothstep(.05,1.66,depth));
-                water=lerp(bottom,water,1-exp(-visibleDepth*1.55));
-                float3 lightDirection=GetMainLight().direction;
-                float glint=pow(max(0,dot(normal,normalize(view+lightDirection))),108);
+                float3 absorb=exp(-visibleDepth*float3(1.53,.83,1.08));
+                water=lerp(water,bottom,absorb);
+                water*=1-.08*stone.z;
+                float3 lightDirection=lightSample.direction;
+                float highlight=rcp(1+2.8*smoothstep(.025,.22,footprint));
+                float glint=pow(saturate(dot(normal,SafeNormalize(view+lightDirection))),108*highlight)*highlight;
                 float glints=smoothstep(.46,.94,shortWave*.61+main*.16+chop*.26)*pow(fresnel,.64);
                 half3 result=lerp(water,reflection,fresnel);
-                float bubbles=foam*smoothstep(.28,.78,Noise(q*12.3+float2(t*.72,-t*.53)));
+                float bubbles=foam*lerp(.47,smoothstep(.28,.78,Noise(q*12.3+float2(t*.72,-t*.53))),1-smoothstep(.019,.088,footprint));
                 result*=1-min(.32,trough);
-                result+=half3(.86,.89,.76)*(glint*.42+glints*.15+min(.76,waterRings)+bubbles*.69);
-                float chute=dot(q,crossFlow)+.23*Noise(q*2.2);
-                float lane=Noise(float2(chute*3.1,dot(q,direction)*.85-t*current*.52));
+                result+=half3(.86,.89,.76)*(direct*(glint*.31+glints*.16)+min(.76,waterRings)+bubbles*(.4+.29*direct)+drops*.68);
+                float lane=lerp(.48,Noise(q*1.97+float2(eddy*.49,main*.24)+float2(-.23,-.63)*t),detail);
                 float whitewater=over*smoothstep(.31,.76,lane+.11*shortWave);
                 float toe=exp(-abs(stationDrop-_ValleyDrop.z)*2.7);
-                float riffle=(1-channel)*smoothstep(.63,.85,scatter)*smoothstep(.45,.87,lane);
+                float riffle=(1-channel)*smoothstep(.69,.91,scatter)*smoothstep(.47,.89,lane);
+                riffle+=(.99*stone.x+.65*stone.y)*smoothstep(.27,.79,lane+.22*shortWave);
                 result=lerp(result,half3(.81,.89,.83),saturate(whitewater*.75+toe*lane*.61+riffle*.46));
                 if(view.y<0) result=lerp(half3(.048,.147,.112),skyReflection,.38*saturate(-view.y)+.14*shortWave)+glints*.32;
-                float alpha=saturate(.68+fresnel*.48+visibleDepth*.28+waterRings*.48+bubbles*.29);
+                float alpha=saturate(.865+fresnel*.45+bedTransmission*.18+waterRings*.48+bubbles*.29+riffle*.21);
                 float coverage=input.coverage;
                 if(_ValleyDownstreamJoin.z>.5&&coverage<1.5&&(p.z>330||(p.z< -195&&p.z> -650)))discard;
                 coverage=min(coverage,1);

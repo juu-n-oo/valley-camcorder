@@ -105,6 +105,9 @@ Shader "Valley/Creek Granite"
             // Only fracture recesses hold the dark, wet deposit. The tops
             // bleach in sunlight as in the Hwayang bank footage.
             half dry=smoothstep(-.052,.31,i.above-_HwayangWeather.y+.34*(surface.x-.81)+.15*(luma-.27));
+            // The dry waterline and the transient film from rain are independent.
+            half damp=saturate(_HwayangWeather.x)*saturate(.45+.48*n.y-.24*surface.x);
+            dry*=1-damp;
             half wet=1-dry;
             half ao=lerp(.19,1,surface.x);
             rgb=lerp(luma.xxx,rgb,shingle?.87:.67);
@@ -119,10 +122,16 @@ Shader "Valley/Creek Granite"
             float3 v=SafeNormalize(_WorldSpaceCameraPos-p);
             half nh=saturate(dot(normal,SafeNormalize(v+sun.direction)));
             half rough=max(.14,surface.y*(1-.62*wet));
-            half power=lerp(146,9,rough);
+            // Widen highlights when a pixel integrates different facet normals.
+            float3 slopeX=ddx(normal),slopeY=ddy(normal);
+            float variance=min(.11,.14*(dot(slopeX,slopeX)+dot(slopeY,slopeY)));
+            float exponent=lerp(146,9,rough);
+            float keep=rcp(1+variance*exponent);
+            float power=exponent*keep;
             half edge=1-saturate(dot(normal,v));
             half fresnel=.035+.27*Pow4(edge);
-            rgb+=incoming*(ndl*ao*fresnel)*pow(nh,power)*(.58+2.3*wet);
+            half exposed=smoothstep(-.072,.067,i.above-_HwayangWeather.y);
+            rgb+=incoming*(ndl*ao*fresnel)*pow(nh,power)*keep*(.41+1.88*wet)*lerp(.18,1.,exposed);
             rgb+=sky*(.22*wet*fresnel*ao);
             half haze=smoothstep(36,148,_WorldSpaceCameraPos.y-p.y)*_HwayangWeather.w;
             rgb=lerp(rgb,unity_FogColor.rgb,.24*haze);
