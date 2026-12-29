@@ -1,7 +1,10 @@
 """Bake collision-only car shells in Blender. Run after svx_clip.py.
 The visible meshes, pivots, glass hit ownership and material ids do not change.
 Accept a cut only after checking surface deviations in both directions.
-Argument after -- is the Valley Resources directory.
+Last argument after -- is the Valley Resources directory.
+For svx_inset-only changes pass --verify-gates or --refresh-gates before it.
+These modes rebuild the painted tailgate panels, keeping the untouched glazing,
+door and physical shell records (including pre-approved body simplifications).
 """
 import bpy,bmesh,gzip,json,struct,sys,math
 from pathlib import Path
@@ -103,6 +106,25 @@ def simplify(v,f,idx,slot,label):
     return best
 
 pieces=[];sizes=[]
+verify='--verify-gates' in sys.argv
+gates=verify or '--refresh-gates' in sys.argv
+out=source/'ParkedContacts.valleymesh'
+preserved={}
+if gates:
+    original=gzip.decompress(out.read_bytes())
+    assert original[:4]==b'VCM1'
+    pos=8
+    for _ in range(struct.unpack_from('<I',original,4)[0]):
+        i,s,n,m,w=struct.unpack_from('<5I',original,pos)
+        assert (i,s) not in preserved and w in (2,4)
+        end=pos+20+29*n+m*w
+        preserved[i,s]=original[pos:end]
+        pos=end
+    assert pos==len(original)
+    targets={k for k in preserved if k[1] in (0,39)
+             and any(o['label']=='Starex tailgate' for o in owners.get(k[0],()))}
+    if not targets:raise ValueError('No existing painted tailgate contacts')
+    pending=targets.copy()
 for path in sorted((source/'Meshes').glob('*.valleymesh')):
     data=gzip.decompress(path.read_bytes())
     assert data[:4]==b'VCM1'
@@ -110,15 +132,29 @@ for path in sorted((source/'Meshes').glob('*.valleymesh')):
     for k in range(struct.unpack_from('<I',data,4)[0]):
         idx,slot,verts,inds,width=struct.unpack_from('<5I',data,offset)
         size=20+29*verts+width*inds
+        if gates and (idx,slot) not in targets:
+            offset+=size
+            continue
         if idx in owners and inds>=768 and any(o['kind']=='glass' or slot in (39,58,59) or
                 o['label'].startswith('Starex ') and slot==0 for o in owners[idx]):
             v=np.ndarray((verts,3),dtype='<f4',buffer=data,offset=offset+20,strides=(29,4)).copy()
             f=np.frombuffer(data,dtype='<u2' if width==2 else '<u4',count=inds,offset=offset+20+29*verts).reshape(-1,3)
             piece=simplify(v,f,idx,slot,owners[idx][0]['label'])
-            if piece:pieces.append(piece)
+            if piece:
+                pieces.append(piece)
+                if gates:
+                    preserved[idx,slot]=piece
+                    pending.remove((idx,slot))
         offset+=size
     assert len(data)==offset
 assert sizes
 print('REDUCTION',len(pieces),sum(s[0] for s in sizes),sum(s[1] for s in sizes),max(s[2] for s in sizes))
-out=source/'ParkedContacts.valleymesh'
-out.write_bytes(gzip.compress(b'VCM1'+struct.pack('<I',len(pieces))+b''.join(pieces),compresslevel=6,mtime=0))
+if gates:
+    if pending:raise ValueError(f'Review contact panels {sorted(pending)}')
+    pieces=list(preserved.values())
+data=b'VCM1'+struct.pack('<I',len(pieces))+b''.join(pieces)
+if verify:
+    if data!=original:raise ValueError('Updated geometry. Bake with --refresh-gates')
+    print('CONTACT MATCH',len(targets),len(preserved))
+else:
+    out.write_bytes(gzip.compress(data,compresslevel=6,mtime=0))

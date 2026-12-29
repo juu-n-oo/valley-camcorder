@@ -21,6 +21,7 @@ Shader "Valley/Starex Reference Surface"
    #pragma multi_compile_fragment _ _SHADOWS_SOFT
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+   float4 _HwayangWeather;
    TEXTURE2D(_BaseMap);SAMPLER(sampler_BaseMap);
    TEXTURE2D(_NormalMap);SAMPLER(sampler_NormalMap);
    TEXTURE2D(_FinishMap);SAMPLER(sampler_FinishMap);
@@ -35,15 +36,15 @@ Shader "Valley/Starex Reference Surface"
     // geometric normals and no UV atlas. Their paint matches 58/59.
     bool lens=_Kind==53||_Kind==54;
     bool shell=_Kind>=52 && _Kind<=57;
-    half3 enamel=(_Kind==56||_Kind==59)?half3(.79,.78,.72):half3(.49,.515,.53);
-    half3 base=shell?(_Kind==57?half3(.115,.124,.13):enamel):SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
+    half3 enamel=(_Kind==56||_Kind==59)?half3(.79,.78,.72):half3(.387,.416,.442);
+    half3 base=shell?(_Kind==57?half3(.074,.081,.085):enamel):SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
     half3 n=normalize(i.n),view=GetWorldSpaceNormalizeViewDir(i.world);
     if(dot(n,view)<0)n=-n;
     half rough=.48,metal=0;
     if(shell){
      rough=(_Kind==57||_Kind==52) ? .48 : .30;metal=(_Kind==57||_Kind==52) ? 0 : .23;
      if(lens){
-      base=(_Kind==53) ? half3(.46,.004,.009) : half3(.57,.58,.56);
+      base=(_Kind==53) ? half3(.137,.0023,.0048) : half3(.26,.278,.275);
       rough=.16;metal=.42;
      }
     }else if(_Kind<60) {
@@ -93,7 +94,7 @@ Shader "Valley/Starex Reference Surface"
      float seam=abs(p.y-.732);
      float paint=smoothstep(.728,.736,p.y);
      // Match the replacement panel enamel at this seam.
-     half3 panel=lerp(half3(.115,.124,.13),enamel,paint);
+     half3 panel=lerp(half3(.074,.081,.085),enamel,paint);
      panel*=1-.48*(1-smoothstep(.002,.007,seam));
      float rib=min(abs(p.y-.52),abs(p.y-.60));
      panel*=1-.20*side*(1-smoothstep(.004,.022,rib));
@@ -107,7 +108,23 @@ Shader "Valley/Starex Reference Surface"
     if(_Kind==52)base=half3(.058,.067,.069);
     Light light=GetMainLight(TransformWorldToShadowCoord(i.world));
     half diff=saturate(dot(n,light.direction));half visibility=lerp(.52,1,light.shadowAttenuation);
-    half3 colour=base*(SampleSH(n)*.72+light.color*(.28+diff*.57)*visibility);
+    // No flat key on the unlit skirt. Below the beltline the undercut and
+    // rolled bumpers see more bounce from the road than the sky.
+    half horizon=smoothstep(-.17,.21,n.y);
+    half3 skyFill=lerp(half3(.095,.081,.069),half3(.147,.173,.201),horizon);
+    half3 indirect=max(0,SampleSH(n))*.58+skyFill;
+    half3 colour=base*(indirect+light.color*(.053+.69*diff)*visibility);
+    if(shell){
+     float2 sheet=float2(abs(i.panel.x),i.panel.y);
+     if(abs(i.panel.z)>2.225 && sheet.x<.42 && _Kind!=52){
+      float2 d=float2(sheet.x-.286,abs(sheet.y-.713)-.126);
+      float well=1-smoothstep(-.013,.05,length(max(0,d))+min(0,max(d.x,d.y)));
+      float seam=smoothstep(.805,.886,sheet.y)*(1-smoothstep(.888,.913,sheet.y));
+      colour*=1-.17*well-.21*seam;
+     }
+     colour*=lerp(.735,1,smoothstep(.26,.65,sheet.y));
+    }
+    if(_Kind>=60)colour+=base*half3(.128,.104,.079)*(.48+.52*horizon);
     half gloss=pow(saturate(dot(n,normalize(light.direction+view))),lerp(90,12,rough));
     half rim=pow(1-saturate(dot(n,view)),4);
     colour+=light.color*gloss*(_Kind==61?.18:.08+metal*.17)+half3(.56,.64,.66)*rim*(_Kind<60?.07:0);
@@ -117,10 +134,24 @@ Shader "Valley/Starex Reference Surface"
     half polish=1-saturate(rough);
     half3 bounce=max(0,SampleSH(ray));
     half sky=smoothstep(-.08,.34,ray.y);
-    half3 reflected=bounce+half3(.20,.26,.32)*sky*light.color*visibility;
+    half wetEnamel=saturate(_HwayangWeather.x*1.36)*saturate(.68+.46*n.y);
+    half film=(_Kind<60 && _Kind>54)?wetEnamel:0;
+    half3 probe=GlossyEnvironmentReflection(ray,i.world,rough*(1-.38*film),1,GetNormalizedScreenSpaceUV(i.p));
+    half3 ambient=lerp(half3(.056,.046,.038),half3(.264,.321,.415),sky)*visibility;
+    half3 reflected=lerp(bounce,clamp(probe,0,2.6),.71)+light.color*ambient;
     if(_Kind<60){
-     half amount=(.12+.63*polish)*(.15+fresnel*.65+.19*metal);
-     colour=lerp(colour,reflected,amount);
+     half amount=(.13+.76*polish)*(.159+fresnel*.72+.24*metal+.155*film);
+     // Body reflections straddle the environment horizon. Preserve the
+     // cladding's grain and the high crease independent of sky intensity.
+     if(_Kind>=55 && _Kind<=59){
+      half roadView=1-smoothstep(-.16,.135,ray.y);
+      half scuff=saturate(1.3-1.72*n.y);
+      reflected=lerp(reflected,SampleSH(half3(0,-1,0))*.29+half3(.034,.030,.026),roadView*scuff*.54);
+      half shoulder=smoothstep(.755,.97,i.panel.y)*(1-smoothstep(1.035,1.16,i.panel.y));
+      colour*=1-shoulder*(.08+.074*roadView);
+     }
+     if(shell&&!lens)amount*=.76+.46*smoothstep(.45,1.,i.panel.y);
+     colour=lerp(colour,reflected,saturate(amount));
      colour+=light.color*visibility*pow(saturate(dot(ray,light.direction)),134)*.22*polish;
     }else if(_Kind==61){
      colour+=reflected*(.042+.18*fresnel);
@@ -130,7 +161,11 @@ Shader "Valley/Starex Reference Surface"
      // lenses. Lock the pattern to the moving liftgate and filter by pixel
      // footprint so it fades cleanly to the untextured colour at distance.
      float x=abs(i.panel.x);
-     float2 prism=float2(x*48,(i.panel.y-.45*(x-.62)*(x-.62))*123);
+     // Unwrap both the rear face and quarter return. The same
+     // local-coordinate grooves survive opening the gate and braking.
+     float backDepth=abs(i.panel.z);
+     float run=x+smoothstep(.748,.901,x)*max(0.,2.219-backDepth);
+     float2 prism=float2(run*65,(i.panel.y-.42*(x-.62)*(x-.62))*115);
      half2 resolved=1-smoothstep(.22,.66,fwidth(prism));
      half2 facet=(1-4*abs(frac(prism)-.5))*resolved;
      half3 dye=(_Kind==53) ? half3(1,.011,.021) : half3(.94,.91,.84);
@@ -138,7 +173,27 @@ Shader "Valley/Starex Reference Surface"
      half flash=saturate(roll+facet.y*.18+facet.x*.073);
      colour*=.77+.13*facet.y+.07*facet.x;
      colour+=dye*(flash*flash*.13+pow(flash,8)*.24)*visibility*light.color;
-     colour+=.085*reflected+.23*gloss*light.color*visibility;
+     // A convex cover, dark backing cup and two reflector wells per side.
+     // Use the authored local panel frame to keep caustics inside a moving
+     // segmented lens. The high spots are reflections, not emissive lights.
+     float lateral=min(abs(run-.569),min(abs(run-.824),abs(run-1.017)));
+     float ring=length(float2(lateral*9.8,(i.panel.y-1.014)*10.6));
+     float cup=saturate(1-ring*ring);
+     float bell=pow(saturate(1-abs(ring-.61)),9);
+     float stripe=smoothstep(-.45,.54,ray.y);
+     half spot=pow(cup,7.0);
+     half incident=saturate(dot(n,view));
+     half opticsFill=lerp(.23,.64,visibility);
+     half3 optics=dye*(.024+.115*cup+.13*bell+.041*stripe)*opticsFill;
+     optics+=dye*(1.16*spot+.35*bell*cup)*incident*(visibility+.11);
+     optics+=dye*pow(roll,7)*(.34+.31*bell)*light.color*visibility;
+     optics*=.86+.115*facet.y+.105*facet.x;
+     half3 lensDiffuse=lerp(colour*half3(.98,.83,.86),optics,.71);
+     if(_Kind==53)lensDiffuse*=half3(.92,.34,.42);
+     else lensDiffuse+=half3(.128,.138,.144)*stripe*incident*visibility;
+     half polarity=pow(saturate(1-abs(dot(n,view)-.7)*2),4);
+     lensDiffuse+=dye*(.009+.033*polarity)*incident;
+     colour=lensDiffuse+reflected*(.029+.134*fresnel+.056*stripe)+.235*gloss*light.color*visibility;
     }
     return half4(MixFog(colour*_BaseColor.rgb,i.fog),1);
    }

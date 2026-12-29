@@ -5,6 +5,8 @@ import bpy, math, sys
 from pathlib import Path
 from collections import defaultdict
 from math import sqrt,sin,cos,pi,exp
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from svx_press import pressing as back, wall, smooth
 bpy.ops.wm.read_factory_settings(use_empty=True)
 parts=defaultdict(lambda:([],[]))
 def grid(group,style,nu,nv,point):
@@ -22,9 +24,79 @@ def arch_height(z):
     distance=min(abs(z+1.435),abs(z-1.315))
     return .327+sqrt(max(0,.397**2-distance**2))
 def wide(z,h):
-    return .911-.055*(h-.825)**2-.035*max(0,(z-1.98)/.24)**2-.011*max(0,(-z-.9)/.52)
+    # Match the belt crease to the rolling shoulder, including the small
+    # highlight just below the side glazing and the cladding return.
+    belt=.0034*exp(-((h-1.139)/.036)**2)-.0036*exp(-((h-.802)/.04)**2)
+    return .911-.055*(h-.825)**2-.035*max(0,(z-1.98)/.24)**2-.011*max(0,(-z-.9)/.52)+belt
 def trim(h):
     return .013+.013*exp(-((h-.693)/.02)**2)-sum(.009*exp(-((h-y)/.012)**2) for y in (.498,.566))
+def fuel_quarter(a,b):
+    # Driver's side pressing. Trace the four corners on photos 2 and 4
+    # relative to the rear hub and glass belt. A real gap separates the
+    # rolled skin, dark painted recess and slightly crowned access door.
+    zc,hc=1.171,.957
+    rz,rh=.087,.082
+    half=(.126,.118)
+    samples=[-1,-.962,-.916,-.861,-.793,-.71,-.61,-.43,-.22,0,
+             .22,.43,.61,.71,.793,.861,.916,.962,1]
+    Z,H=half
+    def skin(z,h,relief=0):
+        return wide(z,h)+relief,h,z
+    def patch(z0,z1,h0,h1,u_knots,v_knots):
+        grid('Body','Paint',len(u_knots)-1,len(v_knots)-1,
+             lambda u,v:skin(lerp(z0,z1,u_knots[round(u*(len(u_knots)-1))]),
+                             lerp(h0,h1,v_knots[round(v*(len(v_knots)-1))])))
+    k=[.5+.5*s for s in samples]
+    spacing=lambda n:[i/n for i in range(n+1)]
+    z0,z1=zc-Z,zc+Z
+    h0,h1=hc-H,hc+H
+    y0clip,y1clip=.735,1.193
+    for l,r,U in ((a,z0,spacing(36)),(z0,z1,k),(z1,b,spacing(25))):
+        for bot,top,V in ((y0clip,h0,spacing(7)),(h0,h1,k),(h1,y1clip,spacing(8))):
+            if l!=z0 or bot!=h0:patch(l,r,bot,top,U,V)
+    # All four sides use the same samples as the surrounding sheet.
+    path=[(v,-1) for v in samples[:-1]]+[(1,v) for v in samples[:-1]]
+    path+=[(-v,1) for v in samples[:-1]]+[(-1,-v) for v in samples[:-1]]
+    path.append(path[0])
+    def corner(t,s,margin,depth,dome):
+        # Rounded rectangle with a sliding tangent and fixed arc centre.
+        if margin is None:return skin(zc+Z*t,hc+H*s)
+        w,d=rz+margin,rh+margin
+        rr=min(w*.84,d*.84,.022+margin)
+        p,q=t*w,s*d
+        x,y=max(0,abs(p)-w+rr),max(0,abs(q)-d+rr)
+        factor=1-rr/math.hypot(x,y)
+        z=zc+p-math.copysign(x*factor,p)
+        h=hc+q-math.copysign(y*factor,q)
+        return skin(z,h,depth+dome*(1-.56*t*t-.44*s*s))
+    def stitch(style,layers):
+        grid('Body',style,len(path)-1,len(layers)-1,
+             lambda u,v:corner(*path[round(u*(len(path)-1))],*layers[round(v*(len(layers)-1))]))
+    edge=(.0033,-.0035,0)
+    rim=(-.0024,-.0035,0)
+    flat=(-.014,.0007,.0006)
+    stitch('Paint',[(None,0,0),(.012,0,0),(.006,-.0003,0),(.0042,-.0014,0),edge])
+    stitch('Seal',[edge,(.002,-.011,0),(-.0015,-.011,0),rim])
+    stitch('Paint',[rim,(-.003,-.001,0),(-.004,.0002,0),(-.006,.0006,0),flat])
+    # Fill with a single connected fan to avoid coplanar decals.
+    verts,faces=parts['Body_Paint']
+    c=len(verts)
+    verts.append((-wide(zc,hc)-.0016,zc,hc))
+    for j,(s,t) in enumerate(path):
+        x,h,z=corner(s,t,*flat)
+        verts.append((-x,z,h))
+        if j:faces.append((c,c+j,c+j+1))
+    # The small filler caution plate is ahead of the access door.
+    def tag(group,h,w,y,lift):
+        grid('Body',group,3,2,lambda u,v:skin(1.014+(u-.5)*w,y+(v-.5)*h,lift))
+    tag('Seal',.043,.057,.935,.00075)
+    tag('Gold',.036,.051,.935,.0012)
+    for h in (.926,.934,.943):
+        tag('Seal',.0026,.039,h,.00148)
+    grid('Body','Gold',5,4,lambda u,v:skin(1.014+(.026-.025*v)*(u-.5)*2,.961+v*.033,.0011))
+    tag('Seal',.011,.004,.979,.0014)
+    tag('Seal',.004,.004,.969,.0014)
+
 for side in (-1,1):
     spans=[('Left' if side>0 else 'Right',-1.415,-.263)]
     spans+=([('Body',-.257,2.196)] if side>0 else [('Body',-.257,-.228),('Slider',-.222,.987),('Body',.993,2.196)])
@@ -33,7 +105,10 @@ for side in (-1,1):
             z=lerp(a,b,u);h=lerp(.735,1.193,v)
             return side*wide(z,h),h,z
         front=group in ('Left','Right')
-        grid(group,'Paint',max(4,int((b-a)*(47 if front else 28))),21 if front else 12,panel)
+        if group=='Body' and side>0:
+            fuel_quarter(a,b)
+        else:
+            grid(group,'Paint',max(4,int((b-a)*(47 if front else 28))),21 if front else 12,panel)
         def lower(u,v):
             z=lerp(a,b,u);h=lerp(arch_height(z),.732,v)
             return side*(wide(z,h)+trim(h)),h,z
@@ -67,12 +142,55 @@ for side in (-1,1):
         # Only the portion behind the forward door seam moves with the door.
         for group,lo,hi in ([('Left' if side>0 else 'Right',0,1.515)] if station<0 else [('Body',0,2.50),('Body' if side>0 else 'Slider',2.55,pi)]):
             grid(group,'Seal',36,2,lambda u,v:(side*(.927-v*.115),.327+.397*sin(lerp(lo,hi,u)),station+.397*cos(lerp(lo,hi,u))))
-def back(x,h):
-    return 2.334-.094*(abs(x)/.75)**2-.05*((h-.72)/.49)**2
-grid('Tail','Paint',56,28,lambda u,v:(x:=lerp(-.738,.738,u),h:=lerp(.476,1.193,v),back(x,h)))
-grid('Tail','Liner',30,14,lambda u,v:(x:=lerp(-.736,.736,u),h:=lerp(.476,1.191,v),back(x,h)-.067))
+# Stamp a tapered pocket into the actual moving skin. Support rings resolve
+# both the tight draw beneath the handle and the rolled lower return.
+# The inner metal remains clear of the draw. The number, frame, collision
+# surface and two original retaining nuts are set with svx_inset.py.
+sections=[(-.738,.476),(-.398,.51),(-.222,.605),(.222,.815),(.398,.903),(.738,1.193)]
+steps=[14,22,17,22,14]
+def samples(axis):
+    points=[]
+    for j,n in enumerate(steps):
+        for k in range(n):
+            points.append(lerp(sections[j][axis],sections[j+1][axis],k/n))
+    return points+[sections[-1][axis]]
+xs,hs=map(samples,(0,1))
+hs=sorted(set(hs+[.4763,.477,.4783,.48,.487,.491,.504,.513,.522,.536,.545,.552]))
+def gate_edge(h):
+    # The hem turns back into the sill on a 76 mm pressed radius.
+    return .662+sqrt(max(0,.076**2-max(0,.552-h)**2))
+def hem(x,h):
+    a=abs(x)
+    return math.copysign(a-(.738-gate_edge(h))*smooth((a-.482)/.256),x)
+def lift_sheet(u,v):
+    h=hs[round(v*(len(hs)-1))]
+    x=hem(xs[round(u*(len(xs)-1))],h)
+    turn=.0037*(1-smooth(min(.738-abs(xs[round(u*(len(xs)-1))]),h-.476)/.013))
+    return x,h,back(x,h)-turn
+grid('Tail','Paint',len(xs)-1,len(hs)-1,lift_sheet)
+grid('Tail','Liner',32,33,lambda u,v:
+    (x:=hem(lerp(-.736,.736,u),h:=lerp(.476,1.191,v)),h,wall(x,h)-.067-.019*(1-smooth((abs(x)-.29)/.21))*smooth((h-.476)/.088)*(1-smooth((h-.864)/.143))))
+# Lips of the two number lamps. Their shadows now fall inside the recess.
 for side in (-1,1):
-    grid('Tail','Seal',3,15,lambda u,v:(side*.738,h:=lerp(.476,1.193,v),back(.738,h)-.067*u))
+    def lip(u,v):
+        x=side*lerp(.104,.194,u)
+        h=.861+.014*v
+        return x,h,back(x,h)+.002+.004*sin(u*pi)**.55
+    grid('Tail','Seal',12,3,lip)
+    grid('Tail','Clear',10,3,lambda u,v:(x:=side*lerp(.112,.186,u),h:=.864+.007*v,back(x,h)+.007+.001*sin(v*pi)))
+for side in (-1,1):
+    def folded(u,v):
+        h=hs[round(v*(len(hs)-1))]
+        x=gate_edge(h)
+        return side*x,h,back(x,h)-.00368-.064*u
+    grid('Tail','Seal',3,len(hs)-1,folded)
+    def threshold(u,v):
+        # Fixed rounded body lips and shaded weatherstrip stay with the van.
+        x=.664+.08*sin(.5*pi*v)
+        h=.556-.08*cos(.5*pi*v)
+        return side*lerp(x,.744,u),h,lerp(back(x,h)-.004,back(.744,h)+.009,u)
+    for u0,u1,style in [(0,.018,'Seal'),(.018,.98,'Trim')]:
+        grid('Body',style,5,18,lambda u,v:threshold(lerp(u0,u1,u),.968*v))
     # Join the lower quarter to the fixed D pillar. The quarter rolls
     # inwards from the side panel, rather than ending inside its edge.
     def corner(u,v):
@@ -91,6 +209,15 @@ for side in (-1,1):
         return (side*lerp(x,lerp(wide(2.196,h),outer,min(v*9,1)),sin(u*pi/2)),
                 h,lerp(inner,2.196-.093*v*v,1-cos(u*pi/2)))
     grid('Body','Paint',16,24,pillar)
+    # Keep the double return intact where the upper rear panel curls
+    # over the roof gutter. Outer silhouette measured at x=.729,y=1.852.
+    def crown(u,v):
+        a=pi*.5*v
+        x=side*(.699+.032*cos(a))
+        h=1.847+.041*sin(a)+.005*sin(pi*u)
+        z=lerp(-.61,2.145,u)-.009*v
+        return x,h,z
+    grid('Body','Paint',50,12,crown)
     # Return the rear glazing lip into the rounded D post, retaining the
     # original roof and fixed quarter-window datums at each end.
     # Bridge to the measured rear glass seal. It terminates at z=2.167;
@@ -110,39 +237,57 @@ for side in (-1,1):
     # The liftgate and rear quarter are separate lamp halves. Project the
     # rubber bed back onto each compound panel and roll the lens edge into
     # that bed. The old floating 32 mm sheet cast a dotted strip of shadow.
-    def bed(x,h):
-        if x<=.743:return back(x,h)
-        d=min(1,(x-.743)/(wide(2.196,h)-.743))
-        return lerp(2.196,back(.743,h),sqrt(max(0,1-d*d)))
-    for group,x0,x1 in [('Tail',.438,.736),('Body',.744,.861)]:
+    def lens_point(run,h,rise):
+        # Unwrapped distance around the corner, not a projection on the
+        # tail plane. Run .743 is the gate split and .906 the quarter return.
+        if run<=.743:
+            return side*run,h,back(run,h)+rise
+        if run<.906:
+            angle=(run-.743)/.163*(pi/2)
+            a=wide(2.196,h)-.743
+            b=back(.743,h)-2.196
+            s=sin(angle); c=cos(angle)
+            norm=math.hypot(b*s,a*c)
+            x=.743+a*s+rise*b*s/norm
+            z=2.196+b*c+rise*a*c/norm
+            return side*x,h,z
+        z=2.196-(run-.906)
+        return side*(wide(z,h)+rise),h,z
+    for group,x0,x1 in [('Tail',.418,.7375),('Body',.7445,1.039)]:
         def lamp(u,v,style):
-            x=lerp(x0,x1,u)
-            f=max(0,1-((x-.663)/.226)**4)**.5
-            # Turn the upper indicator inwards at the quarter panel.
-            blend=min(1,max(0,(x-.793)/.041)) if group=='Body' else 0
-            cut=.015+.084*blend*blend
+            run=lerp(x0,x1,u)
+            # A low, tapered clear half flows into the crimson wraparound.
+            f=sqrt(max(.002,1-max(0,(.696-run)/.278)**2.54-max(0,(run-.88)/.159)**2))
+            bend=smooth((run-.755)/.164)
+            cut=-.008+.104*bend+.007*(min(run,.78)-.64)/.22
             t=(v+.1)/.123 if style=='Ruby' else (v-.025)/.075
-            if style=='Ruby':v=lerp(-.1,cut-.001,t)
-            elif style=='Clear':v=lerp(cut+.001,.102,t)
-            h=1.045+v*f
+            if style=='Ruby':v=lerp(-.1,cut-.00125,t)
+            elif style=='Clear':v=lerp(cut+.00125,.102,t)
+            h=1.021+v*f*(.832+.18*smooth((run-.493)/.216))-.021*smooth((run-.746)/.194)
             rim=min((1-u)*(x1-x0),u*(x1-x0),(.107-abs(v))*f)
-            edge=min(1,max(0,rim/.018))
-            rise=.015*sqrt(max(0,1-(1-edge)**2))
-            relief=0 if style=='Seal' else .0024+.00023*cos(415*x)*cos(319*h)
-            return side*x,h,bed(x,h)+.0015+rise+relief
+            turn=smooth(max(rim,0)/.019)
+            depth=.0046+.0098*sqrt(max(0,1-(1-turn)**2))+.007*(1-(v/.111)**2)
+            facet=0 if style=='Seal' else .0026+.0011*sin(pi*t)+.00024*cos(403*run)*cos(319*h)
+            return lens_point(run,h,depth+facet)
         for style,lo,hi in [('Seal',-.107,.107),('Ruby',-.1,.023),('Clear',.025,.1)]:
-            pad=0 if style=='Seal' else .0045/(x1-x0)
+            pad=0 if style=='Seal' else .0032/(x1-x0)
             # Separate optical halves retain independent break events. Leave
             # the bumper reflectors, seals and the lamp base on the body.
             finish=style
             if style!='Seal' and not (group=='Tail' and style=='Ruby' and side<0):
                 finish+=('_L' if side>0 else '_R')
-            grid(group,finish,34 if group=='Tail' else 18,14,
+            grid(group,finish,37 if group=='Tail' else 43,16,
                 lambda u,v:lamp(lerp(pad,1-pad,u),lerp(lo,hi,v),style))
         for edge in (0,1):
-            grid(group,'Seal',2,18,lambda u,v:(p:=lamp(edge,lerp(-.107,.107,v),'Seal'))[:2]+(p[2]-.006*u,))
-            grid(group,'Seal',28,2,lambda u,v:(p:=lamp(u,lerp(-.107,.107,edge),'Seal'))[:2]+(p[2]-.006*v,))
-grid('Tail','Seal',32,2,lambda u,v:(x:=lerp(-.738,.738,u),.476,back(x,.476)-.067*v))
+            def cap_end(u,v):
+                x,h,z=lamp(edge,lerp(-.107,.107,v),'Seal')
+                reach=x1 if edge else x0
+                return lens_point(reach,h,lerp(math.hypot(x-lens_point(reach,h,0)[0],
+                                                           z-lens_point(reach,h,0)[2]),-.001,u))
+            grid(group,'Seal',2,18,cap_end)
+            grid(group,'Seal',43 if group=='Body' else 37,2,
+                lambda u,v:lens_point(lerp(x0,x1,u),lamp(u,lerp(-.107,.107,edge),'Seal')[1],.0053-.006*v))
+grid('Tail','Seal',36,2,lambda u,v:(x:=lerp(-.662,.662,u),.476,back(x,.476)-.00368-.064*v))
 # Closed cabin. Local +X is the driver's door, +Z the rear of the van.
 # Keep this separate from the moving glove drawer, hood, pedals and wheel.
 def soft(t):
@@ -295,17 +440,27 @@ for side in (-1,1):
     grid('Body','Liner',6,18,jamb)
     tube('Body','Seal',[jamb(.67,k/20) for k in range(21)],.012)
     grid('Body','Seal',3,16,lambda u,v:(side*(.736+.005*u),.441+.757*v,lerp(2.141,back(.743,.441+.757*v),u)))
+    # Curved rail caps terminate into the rear post, not an exposed plane.
+    tube('Body','Seal',[(side*(.7295-.007*smooth((k-50)/6)),1.854+.005*sin(pi*k/56),lerp(-.58,2.135,k/56)) for k in range(57)],.0046,8)
     grid('Body','Seal',4,4,lambda u,v:(side*(.707+.023*u),1.806+.047*v,2.082+.075*u))
     # Return flange across the top of the moving gate and lower edge of the glass.
     grid('Tail','Liner',4,18,lambda u,v:(side*(.717-.011*u),h:=lerp(1.186,1.842,v),2.36855-.01865*h-.048024*h*h-.14350*.717**2-.034*u))
     grid('Tail','Paint',4,16,lambda u,v:(side*(.74-.036*v),h:=lerp(1.188,1.846,v),2.36855-.01865*h-.048024*h*h-.14350*(.74-.036*v)**2-.031*u))
 def tread(u,v):
     x=lerp(-.366,.366,u)
-    h=.432+.033*(2*v-1)*sqrt(max(.01,1-(2*u-1)**16))
+    h=.447+.020*(2*v-1)*sqrt(max(.01,1-(2*u-1)**16))
     return x,h,bumper(x,(h-.257)/.214)+.004+.002*sin(pi*4*v)**4
 grid('Body','Seal',32,28,tread)
 grid('Body','Liner',32,8,lambda u,v:(x:=lerp(-.72,.72,u),1.839+.044*v+.056*(1-(x/.72)**2),2.093+.057*v))
-grid('Body','Paint',36,6,lambda u,v:(x:=lerp(-.718,.718,u),1.853+(.102-.097*(x/.718)**2)*v,2.174-.042*v))
+def crown_return(u,v):
+    x=lerp(-.718,.718,u)
+    bow=1-(x/.718)**2
+    h=1.847+(.033+.093*bow)*sin(v*pi*.5)
+    z=2.132+.061*bow-.063*(1-cos(v*pi*.5))
+    return x,h,z
+grid('Body','Paint',52,13,crown_return)
+# Continuous rubber channel over the opening to join the D posts.
+tube('Body','Seal',[(x:=lerp(-.706,.706,i/48),1.844+.004*(1-(x/.706)**2),2.175-.098*x*x) for i in range(49)],.007,8)
 grid('Tail','Liner',28,4,lambda u,v:(x:=lerp(-.719,.719,u),1.845,2.17-.1435*x*x-.045*v))
 grid('Tail','Liner',38,6,lambda u,v:(x:=lerp(-.737,.737,u),1.19+.014*v,lerp(back(x,1.19)-.067,2.268-.144*x*x,v)))
 # Rear-view wiper parks just above the rubber lip. The spindle originates
@@ -351,6 +506,23 @@ for side,group in [(1,'Left'),(-1,'Right')]:
     graphic('Gold',[(-1.054,.945),(-.932,1.02),(-1.016,1.177),(-1.139,1.098)],.004)
     stamp(group,'Clear','SVX',.0044,lambda z,h:skin(-.777+side*(z-.025),1.14+h,.005))
     stamp(group,'Seal','TURBO INTERCOOLER',.0043,lambda z,h:skin(-.958+side*(z-.143),.765+h,.003))
+# Weatherstrip follows the gate opening all the way around the bottom.
+strip_path=[]
+for side in (-1,1):
+    strip_path.extend([(side*.741,h:=lerp(1.19,.551,k/18),back(.741,h)-.001)
+                        for k in (range(19) if side<0 else range(18,-1,-1))])
+    if side==-1:
+        for turn in (-1,1):
+            for i in (range(1,18) if turn<0 else range(17,0,-1)):
+                theta=i*pi/34
+                x=turn*(.662+.079*cos(theta))
+                h=.551-.078*sin(theta)
+                strip_path.append((x,h,back(x,h)+.0004))
+            if turn<0:
+                for i in range(1,44):
+                    x=lerp(-.662,.662,i/44)
+                    strip_path.append((x,.473,back(x,.473)-.0011))
+tube('Body','Seal',strip_path,.00365,8)
 # Tail hardware, photo 4. Closed black gasket behind the lamp lenses.
 stamp('Tail','Chrome','SVX',.0057,lambda x,h:(.642-x,.789+h,back(.642-x,.789+h)+.004))
 for side in (-1,1):
@@ -523,6 +695,9 @@ for name,(vertices,faces) in parts.items():
             dot=-poly.normal.y
         elif name.endswith('_Cowl'):
             dot=poly.normal.y if c.y < -1.2 else -poly.normal.x*c.x
+        elif name.startswith(('Body_Ruby_', 'Body_Clear_')):
+            roll=smooth((abs(c.x)-.751)/.111)
+            dot=poly.normal.y*(1-roll)+poly.normal.x*c.x*roll
         elif ('_Ruby' in name or '_Clear' in name) or name.startswith('Tail_'):
             dot=poly.normal.y
         elif c.y>2.2 and abs(c.x)<.75:
