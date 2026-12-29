@@ -128,7 +128,10 @@ for i, (side, end) in enumerate([(-1,(-.024,-.102,-.217)),(1,(.012,-.01,-.118))]
 for idx,sections in [
     (12,[(-.123,.063,.041),(-.03,.091,.057),(.129,.091,.053),(.191,.081,.041),(.218,.04,.032)]),
     (13,[(-.161,.021,.021),(-.081,.029,.028),(-.018,.032,.03),(.01,.021,.02)]),
-    (14,[(-.232,.033,.033),(-.13,.04,.041),(-.036,.042,.04),(.017,.033,.032)])]:
-    lathe([(sections[0][0],.001,.001)]+sections+[(sections[-1][0],.001,.001)],(167,120,92),36)
+    # End inside the shorts, before the independent knee bend. Leave the
+    # end cap behind the actual skin rather than drawing across its front.
+    (14,[(-.182,.019,.018),(-.109,.023,.024),(-.036,.029,.028),(.017,.026,.025)])]:
+    colour=(171,140,119) if idx==14 else (167,120,92)
+    lathe([(sections[0][0],.001,.001)]+sections+[(sections[-1][0],.001,.001)],colour,36)
     finish(idx,'Inner contour',.94,True)
 (repo/'unity/Assets/Valley/Resources/ValleyMap/Fitting.valleymesh').write_bytes(gzip.compress(bundle,mtime=0))
