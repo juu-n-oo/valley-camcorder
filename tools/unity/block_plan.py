@@ -30,15 +30,23 @@ HOUSES=[
     (-171,150,51,13,15, 90,"gallery",3050),
     (-137,214,62,14,15,  0,"gallery",2964),
     (-112,257,47,14,13,180,"gallery",2902)]
+GALLERY_WING=13
+def gallery_level():
+    # A shared datum for the covered walk and its first-person bookmark.
+    x,z,w,d,_,yaw,*_=HOUSES[GALLERY_WING]
+    assert yaw==270
+    reach=2.5*(w-.78)/round(w/4.49)
+    return max(grade_at(x-v,z+u) for v in (-d*.5,0,d*.5) for u in (-reach,0,reach))+.11
+
 # Approximate outlets: 1 foot, 2 cycle, 4 armoured house, 8 scout. HQ labels
 # are stable game protocol IDs. Nicknames do not identify a private block.
 SITES=[
 # id short desc x z ew ns headroom allowed sector linked reference
- ('A','ARCADE','벽돌 상가',-166,98,12,8,2.1,3,0,'B C D',3397),
+ ('A','ARCADE','벽돌 상가',-166,98,12,8,2.1,11,0,'B C D',3397),
  ('B','UPPER LOT','윗길 주차장',-116,184,13,10,2.3,15,0,'A D E',3010),
  ('C','CROSSING','남문 건널목',-61,22,13,8,1.7,11,1,'A D F',2376),
  ('D','COURT','마당 계단',-54,122,12,11,2.2,1,1,'A B C E F G',948),
- ('E','CEDARS','북쪽 숲길',-47,226,13,8,2,3,1,'B D G',715),
+ ('E','CEDARS','북쪽 숲길',-47,226,13,8,2,11,1,'B D G',715),
  ('F','SLIDE','솔밭 놀이터',26,68,12,11,2,7,2,'C D G',318),
  ('G','GREEN ROOF','초록 차양',1,182,11,7,1.8,11,2,'D E F',176),
  ('SW HQ','UPPER BLOCK','윗동네',-178,24,16,13,2.4,15,0,'A C',3490),
@@ -62,21 +70,27 @@ ROADS=[
  (-60,13,135,143),(91,128,233,241),
  (121,129,-10,278),(-65,-13,255,262)]
 # Surface above the car park must be continuous except the actual portals.
-OPENINGS=[(0,8,146,170),(-30,-22,98,122),(12,16,156,166),(-14,-10,106,116)]
+# Keep cross streets at 94,124,139 and 169 intact. The last 6m of
+# each 1:6.25 slope passes under a reinforced deck instead of cutting a
+# four-metre drop across a surface junction. Holes align to the 2m grid.
+OPENINGS=[(0,8,146,164),(-30,-22,100,118),(12,16,156,166),(-14,-10,106,116)]
+RAMPS=[(0,8,140,164),(-30,-22,100,124),*OPENINGS[2:]]
+def on_slope(x,z):
+    return any(a<x<b and c<z<d for a,b,c,d in RAMPS)
 GARAGE=(-37,34,90,179)
 GAME_LINKS=[(-67,23,-44,23),(-69,96,-41,96),(-73,184,-41,184),(-68,228,-41,228),(-68,258,-41,258)]
 STOPS=[
-    (131,27,166,345,'DOOR','A'),(176,3,175,182,'CANOPY','A'),
-    (228,8,142,54,'PERGOLA','A'),(288,19,81,193,'PLAY','A'),
-    (473,94,153,358,'FIRE ROAD','A'),(578,87,252,308,'SECOND PLAY','A'),
-    (654,36,264,273,'BARRIER','A'),(792,-51,199,177,'SLOPE','A'),
-    (945,-38,100,39,'WALK','A'),(1299,3,181,177,'PARK','A'),
-    (1370,4,148,178,'GARAGE','A'),(1741,-19,116,92,'COLUMN','A'),
+    (131,20,161,4,'DOOR','A'),(176,3,173,174,'CANOPY','A'),
+    (228,10.95,169.4,267,'PERGOLA','A'),(288,28,76,121,'PLAY','A'),
+    (473,94,83,358,'FIRE ROAD','A'),(578,79,246,327,'SECOND PLAY','A'),
+    (654,28,290.7,286,'BARRIER','A'),(792,-51,197,180,'SLOPE','A'),
+    (945,-42.56,144.7,8,'WALK','A'),(1299,10.4,166,178,'PARK','A'),
+    (1370,21.85,125.7,179,'GARAGE','A'),(1741,-18.25,133,4,'COLUMN','A'),
     (2150,51,11,358,'SHOPS','A'),(2298,15,-11,270,'MAIN ROAD','A'),
-    (2415,-112,24,354,'SOUTH GATE','A'),(2581,-97,59,43,'GALLERY','A'),
+    (2415,-112,24,354,'SOUTH GATE','A'),(2581,-86.86,51.79,0,'GALLERY','A'),
     (2825,-64,182,1,'HILL','A'),(2930,-66,239,187,'HIGH ROAD','A'),
-    (3030,-118,187,274,'FENCE','A'),(3270,-110,68,0,'SHELTER','A'),
-    (3388,-174,94,276,'PICNIC','A'),(3488,-186,34,185,'BOUNDARY','A'),
+    (3030,-118,187,274,'FENCE','A'),(3270,-109.2,62,134,'SHELTER','A'),
+    (3388,-156,98,340,'PICNIC','A'),(3488,-182.4,76.8,181,'BOUNDARY','A'),
     (3727,-111,108,264,'BRICK','A'),(3925,-208,132,0,'AVENUE','B'),
     (4165,13,275,89,'WALL','B'),(0,-57,124,270,'PASS','C')]
 
@@ -84,6 +98,13 @@ def fade(a,b,v):
     u=max(0,min(1,(v-a)/(b-a)))
     return u*u*(3-2*u)
 
+def bay_service(x,z):
+    return not any(inside(x,z,(x1-2.7,x2+3.3,z1-2,z2+1)) for x1,x2,z1,z2 in RAMPS)
+
+def walk_bend(x):
+    return 290.23+1.419*sin(x*.085)+.579*sin(x*.187)
+def green_bend(z):
+    return -42.58+.735*sin((z-144.5)*.321)
 def grade(x,z):
     # The grade goes up the west parking lane and flattens into two terraces.
     west=fade(-31,-92,x)

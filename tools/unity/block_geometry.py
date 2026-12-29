@@ -26,7 +26,7 @@ def xyz(x,y,z):return [round(x,5),round(y,5),round(z,5)]
 class Part:
     def __init__(self,key):
         self.name=key
-        self.p=[];self.f=[];self.c=[];self.uv=[]
+        self.p=[];self.f=[];self.c=[];self.uv=[];self.modules=[]
         self.basis=(0,0,0)
         self.yaw=0
     def frame(self,p=(0,0,0),yaw=0):self.basis=p;self.yaw=yaw
@@ -40,13 +40,16 @@ class Part:
         self.c.extend([c]*len(pts))
         self.uv.extend(uv if uv else [(0,0),(1,0),(1,1),(0,1)][:len(pts)])
     def box(self,c,x,y,z,w,h,d,faces=63):
+        start_face=len(self.f)
         assert min(w,h,d)>0
         ax=x-w*.5;bx=x+w*.5;ay=y-h*.5;by=y+h*.5;az=z-d*.5;bz=z+d*.5
         p=[(ax,ay,az),(bx,ay,az),(bx,ay,bz),(ax,ay,bz),
            (ax,by,az),(bx,by,az),(bx,by,bz),(ax,by,bz)]
         for j,seq in enumerate(((4,7,6,5),(0,1,2,3),(0,4,5,1),(2,6,7,3),(3,7,4,0),(1,5,6,2))):
             if (1<<j)&faces:self.face([p[i] for i in seq],c)
+        self.modules.append((start_face,len(self.f)))
     def rod(self,c,a,b,start,end=None,n=8,cap=True):
+        start_face=len(self.f)
         a=Vector(a);b=Vector(b);axis=(b-a).normalized()
         h=axis.orthogonal().normalized();q=axis.cross(h)
         pts=[]
@@ -59,6 +62,7 @@ class Part:
             if cap and i>0 and i<n-1:
                 self.face([pts[0][0],pts[j][0],pts[i][0]],c)
                 self.face([pts[0][1],pts[i][1],pts[j][1]],c)
+        self.modules.append((start_face,len(self.f)))
     def surface(self,c,x0,z0,x1,z1,f=grade_at,lift=.0,flip=False):
         q=[(x,f(x,z)+lift,z) for x,z in ((x0,z0),(x0,z1),(x1,z1),(x1,z0))]
         self.face(q[::-1] if flip else q,c)
@@ -101,7 +105,7 @@ class Part:
         g.write(blob.tobytes());g.write(tris[:,[0,2,1]].astype('<u2' if w==2 else '<i4').tobytes())
         return len(tris)
 
-shapes={};pieces=[];volumes=[];stairs=[];lane=[];decor=[]
+shapes={};pieces=[];volumes=[];stairs=[];lane=[];decor=[];storeys=[]
 def part(key):
     if key not in shapes:shapes[key]=Part(key)
     return shapes[key]
@@ -119,9 +123,9 @@ def export():
             ids[key]=i;count+=p.write(g,i)
     for i in pieces:i['id']=ids[i.pop('model')]
     sites=[dict(key=k,code=n,title=h,x=x,z=z,permit=mask,time=t) for k,n,h,x,z,w,d,y,mask,sec,link,t in SITES]
-    views=[dict(time=t,at=xyz(x,(park_at(x,z) if t in (1370,1741) else grade_at(x,z))+.041,z),yaw=turn,label=lab,confidence=cl) for t,x,z,turn,lab,cl in STOPS]
+    views=[dict(time=t,at=xyz(x,(gallery_level() if t==2581 else park_at(x,z) if t in (1370,1741) else grade_at(x,z))+.041,z),yaw=turn,label=lab,confidence=cl) for t,x,z,turn,lab,cl in STOPS]
     data=dict(version=1,offset=ORIGIN,bounds=DOMAIN,geometry=pieces,volumes=volumes,
-              sites=sites,shots=views,steps=stairs,roads=lane,extras=decor)
+              sites=sites,shots=views,steps=stairs,roads=lane,towers=storeys,extras=decor)
     for label,what in [('Plans',data),('Posts',strategic())]:
         (U/(label+'.json')).write_text(json.dumps(what,separators=(',',':'),ensure_ascii=False),'utf-8')
     print("UPPER LOWER",len(shapes),"models",len(pieces),"pieces",count,"triangles",len(volumes),"colliders")

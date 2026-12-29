@@ -50,6 +50,7 @@ Shader "Valley/Estate trees and hedges"
             #include "../../Shaders/FieldFinish.hlsl"
             #include "../../Shaders/Immersion28.hlsl"
             #include "../ValleyEffects/SummerClouds.hlsl"
+            #include "../../Shaders/FieldMatter.hlsl"
             struct V {
                 float4 clipPos:SV_POSITION;
                 float3 p:TEXCOORD0;
@@ -65,11 +66,13 @@ Shader "Valley/Estate trees and hedges"
                 o.normal=TransformObjectToWorldNormal(v.n);
                 float type=floor(v.uv.x*.5+.01);
                 o.leaf=float4(v.uv.x-type*2,v.uv.y,type,v.p.y);
+                if(type<.5)o.leaf.z=.45*frac(dot(TransformObjectToWorld(float3(0,0,0)).xz,float2(.274,.861)));
                 o.pigment=half4(SRGBToLinear(v.c.rgb)*_BaseColor.rgb,ComputeFogFactor(o.clipPos.z));
                 return o;
             }
             half4 Frag(V i, FRONT_FACE_TYPE f:FRONT_FACE_SEMANTIC):SV_Target{
                 float3 p=i.p;
+                FieldFootprint pixel=FieldPixel(p);
                 half3 n=normalize(i.normal)*IS_FRONT_VFACE(f,1,-1);
                 half3 v=GetWorldSpaceNormalizeViewDir(p);
                 half3 c=i.pigment.rgb;
@@ -91,6 +94,13 @@ Shader "Valley/Estate trees and hedges"
                     c=lerp(c,half3(.16,.196,.063),.26*step(.82,split)*local);
                     c*=1-.224*wet;
                     ambient=.67;
+                    half reach=FieldReach(p,36);
+                    UNITY_BRANCH if(reach>.001){
+                        half finish=.17;
+                        FieldBark(pixel,p,i.leaf.z/.45,wet,reach,n,c,ambient,finish);
+                        nl=dot(n,light.direction);
+                        spec=.018+.064*finish;
+                    }
                 }else{
                     float s=abs(uv.x-.5);
                     float widthAA=max(fwidth(uv.x),.001);
@@ -100,7 +110,13 @@ Shader "Valley/Estate trees and hedges"
                     half lift=lerp(.836,1.07,uv.y);
                     c*=lift*(1+pattern)*(1-wet*.116);
                     ambient=lerp(.46,.9,saturate(i.leaf.w*(i.leaf.z>3.5?1.53:.195)));
-                    through=saturate(-nl)*.327+.099*pow(saturate(-dot(light.direction,v)),4);
+                    // Different thickness at the blade edge, midrib and core.
+                    half rim=smoothstep(.21,.47,s);
+                    half tissue=saturate(.77+.24*rim-.255*pattern+.089*uv.y);
+                    half interLeaf=saturate(dot(-light.direction,v));
+                    half back=saturate(.23-.825*nl);
+                    through=(back*.348+.164*interLeaf*interLeaf*interLeaf*interLeaf)*tissue;
+                    c*=lerp(half3(.93,.975,.86),half3(1.083,1.061,.993),tissue);
                     spec=.044+.066*wet;
                 }
                 half3 indirect=(max(0,SampleSH(n))+.095)*ambient;

@@ -439,6 +439,9 @@ def slots(data,garden):
     Reject ground under tyres with >7 mm departure from a common plane.
     """
     parked=[];blocked=[];r=Random(490876)
+    for t in data['towers']:
+        x,_,z=tr(t['gate'],t['at'],t['yaw'])
+        blocked.append(footprint(x,z,3.26,4.5,t['yaw']))
     for key in data["volumes"]:
         x,y,z=key["at"];w,h,d=key["size"]
         if y+h*.5<grade_at(x,z)+.17 or y-h*.5>grade_at(x,z)+2.2:continue
@@ -457,7 +460,7 @@ def slots(data,garden):
             if any(inside(x,z,rect(h,2.7)) for h in HOUSES):continue
             if any(inside(x,z,a) for a in YARDS):continue
             if any(a-3<x<b+3 and abs(z-t)<5 for a,t,b,_ in GAME_LINKS):continue
-            if r.random()<.24:continue
+            if r.random()<.133:continue
             kind=r.choices(range(7),weights=(29,25,10,12,10,9,5))[0];m=model(kind)
             side=-1 if x in (84,-120,-164,-73) else 1
             yaw=90*side*(1 if r.random()<.39 else -1)+r.uniform(-2.45,2.45)
@@ -489,14 +492,14 @@ def slots(data,garden):
     for x in range(-33,33,10):
         for block in range(94,176,8):
             if block in (94,126,142,174):continue
-            for z in (block+1.285,block+3.72):
-                if r.random()<.356:continue
-                if any(inside(x,z,(a-5,b+5,c-8,d+8)) for a,b,c,d in OPENINGS):continue
+            for z in (block+1.583,block+4.015,block+6.417):
+                if r.random()<.17:continue
+                if any(inside(x,z,(a-5,b+5,c-8,d+8)) for a,b,c,d in RAMPS):continue
                 if any((x-u)**2+(z-v)**2<15 for t,u,v,*_ in STOPS if t in (1370,1741)):continue
                 kind=r.choices(range(7),weights=(28,26,12,13,9,8,4))[0]
                 m=model(kind)
                 yaw=r.choice((-90,90))+r.uniform(-1.05,1.05)
-                rect0=footprint(x,z,2*m.w+.281,2*m.l+.135,yaw)
+                rect0=footprint(x,z,2*m.w+.19,2*m.l+.135,yaw)
                 if any(collision(rect0,b,.04) for b in lower):continue
                 def height(a,t):
                     u,_,v=tr((a,0,t),(x,0,z),yaw)
@@ -535,6 +538,8 @@ def motor_pool(output=U,tree_root=U):
                profile=[m.a,m.b,m.c,m.d,m.sill,m.k,m.waist,m.top],
                tyres=[m.front,m.back,m.r,m.track,m.skin],counts=counts))
             print('LOT',m.name,counts,sum(x['model']==i for x in listing))
+    from block_deck import bake
+    bake(output,data,listing,families)
     print('MOTOR POOL',total,'triangles',len(listing),'cars')
     (output/'Parking.json').write_text(json.dumps(dict(models=families,cars=listing),separators=(',',':')),'utf8')
 if __name__=='__main__':motor_pool()

@@ -3,6 +3,7 @@ Each generated edge follows the actual collision tessellation, including
 changes of grade. Vehicle openings and ramps take priority over paint.
 """
 from block_shell import *
+from block_rim import approach
 from functools import lru_cache
 
 OFF_WHITE='dfddd0'
@@ -20,7 +21,7 @@ BEDS=[(-221,-213,-1,263),(-185,115,281,301),(115,121,13,57),(115,121,203,266),
 @lru_cache(None)
 def tile(x,z):
     if opening(x,z):return 0
-    if road(x,z):return 91
+    if road(x,z) or approach(x,z):return 91
     if any(inside(x,z,a) for a in YARDS):return 98
     if any(inside(x,z,a) for a in BEDS):return 96
     return 97 if x<-53 or z<1 else 92

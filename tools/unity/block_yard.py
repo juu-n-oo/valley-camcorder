@@ -12,9 +12,14 @@ LAMP=(13,'fce9ba')
 INK=(0,'1d3455')
 PINE=(0,'96643e')
 prototypes={}
+# Preserve the original hit group keys when the number of road sectors
+# ahead of the furniture changes. Both render and collision use these.
+first_item=None
 def cast(key,family,x,z,yaw=0,solids=(),bank='metal',up=0,eyes=134,scale=1):
     a=(x,game_y(x,z)+up,z)
-    tag=f'{family}/{len(pieces)}'
+    global first_item
+    if first_item is None:first_item=len(pieces)
+    tag=f'{family}/{395+len(pieces)-first_item}'
     place(key,a,yaw,style=95,kind=family,group=tag,limit=eyes,scale=(scale,scale,scale))
     for box in solids:
         cx,cy,cz,w,h,d=box[:6]
@@ -41,9 +46,22 @@ def poster(p,u,v,z,w,h,tone='ece6ce'):
 def kiosk(key,cap,red):
     p=Painted(key)
     brick=(9,'94513f') if red else (11,'a9a596')
-    p.box((0,'787567'),0,.002,0,4.15,.184,3.38)
+    # Keep the threshold level at +94 mm. A deeper continuous plinth,
+    # rather than a cuboid floating on its uphill corner, closes the slope.
+    p.box((0,'787567'),0,-.148,0,4.15,.484,3.38)
     p.box(brick,0,.576,0,3.86,1.018,3.1)
-    p.box((0,'cfcabc'),0,1.853,0,3.75,1.66,2.98)
+    # Open the room at sill height. No second solid cuboid behind the
+    # glass. A shadowed ceiling, desk, service hatch and stool stay inside.
+    p.box((0,'cfcabc'),0,2.469,0,3.795,.095,3.044)
+    p.box((0,'9a8266'),.262,1.212,.931,2.01,.069,.655)
+    p.box((6,'b0aa99'),.946,1.142,.914,.612,.192,.602)
+    p.box((6,'464846'),.231,1.472,1.059,.412,.415,.372)
+    p.box((0,'152325'),.231,1.496,.866,.373,.292,.022)
+    p.box((0,'89664b'),.849,1.215,-1.121,1.44,.241,.648)
+    p.box((10,'d2c9b0'),.876,1.347,-1.091,.28,.027,.358)
+    p.box((0,'46554e'),-.651,1.332,.02,.591,.113,.595)
+    for x in (-.88,-.42):
+        for z in (-.187,.224):p.box((6,'686967'),x,1.173,z,.048,.274,.048)
     p.box((0,'a39c8b'),0,1.106,0,4,.088,3.194)
     for side,span,depth in [(0,3.86,1.55),(1,3.1,1.93),(2,3.86,1.55),(3,3.1,1.93)]:
         p.frame((0,0,0),side*90)
@@ -58,7 +76,7 @@ def kiosk(key,cap,red):
                 pole(p,RAIL,(x+.329,.94,depth+.223),(x+.329,1.269,depth+.223))
                 p.box((7,'c4c0af'),x,.056,depth+.39,1.11,.207,.567)
             else:
-                p.plate((2 if side==2 or k==1 else 1,'587579'),x,1.799,depth+.008,w-.03,1.263)
+                p.box((6,'747771'),x,2.406,depth+.009,w,.04,.065)
                 p.box(WHITE,x-w*.5,1.799,depth+.011,.047,1.35,.064)
                 p.box(WHITE,x,2.15,depth+.018,w,.039,.063)
                 if side==0 and k in (2,3):poster(p,x,1.554,depth+.021,.255,.387)
@@ -87,7 +105,7 @@ def benches():
         iron=[(6,'25574d'),(6,'2c363f'),(6,'585850')][k]
         for x in [-.703,.703]:
             for z in [-.179,.179]:
-                p.box(iron,x,.029,z,.097,.155,.134)
+                p.box(iron,x,-.042,z,.097,.298,.134)
                 pole(p,iron,(x,.042,z),(x,.409,z*.93),.026)
             p.box(iron,x,.39,0,.096,.065,.548)
             if k<2:
@@ -301,8 +319,10 @@ def arrange():
     # Leave the stop from unlit pedestrian path to the hall open.
     for i,(x,z,a) in enumerate([(-105,10,5),(-175,123,170),(16,175,200),(103,18,263),
                                 (-44,241,279),(-22,134,181),(-98,207,180)]):
-        cast('guard1' if i%3!=2 else 'guard2','Booth',x,z,a,[(0,1.35,0,3.89,2.837,3.135),
-             (1,.543,1.815,.936,.723,.381)],'outdoorStone',eyes=285)
+        blockers=[(0,.56,0,3.89,1.168,3.135),(0,2.581,0,4.296,.346,3.561),
+                  (-1.294,1.744,1.622,.869,1.363,.216)]
+        blockers.extend((u*1.824,1.811,v*1.436,.214,1.417,.218) for u in (-1,1) for v in (-1,1))
+        cast('guard1' if i%3!=2 else 'guard2','Booth',x,z,a,blockers,'outdoorStone',eyes=285)
     for i,(x,z,turn) in enumerate([(17,163,69),(14,139,176),(-14,170,104),(38,63,270),
                     (24,80,187),(26,80,187),(45,205,123),(79,241,93),(75,254,85),(81,259,169),
                     (-44,119,152),(-42,119,156),(-38,110,315),(-32,102,37),(-58,236,39),
@@ -366,6 +386,13 @@ def arrange():
 
 # Move whole assemblies together, including their low-detail shells and all
 # gameplay colliders. The footprints also reserve space for the trees and cars.
+def park_benches():
+    for i,x in enumerate([-149,-117,-98,-61,-28,-7,21,54,78]):
+        z=walk_bend(x)-1.91
+        turn=-math.degrees(math.atan2(walk_bend(x+1)-walk_bend(x-1),2))
+        cast('seat'+str(i%2),'Bench',x,z,turn,[(0,.328,0,1.866,.37,.522),
+             (0,.667,-.245,1.857,.46,.092)],'wood')
+
 def footprint(x,z,width,depth,turn=0):
     r=math.radians(turn);c=cos(r);s=sin(r)
     return (x,z,width*.5,depth*.5,c,s)
@@ -381,9 +408,14 @@ def vacancy():
     lots.extend(footprint((l+r)*.5,(a+b)*.5,r-l+1.4,b-a+1.1) for l,r,a,b in OPENINGS)
     lots.extend(footprint(x,z,3.6,3.6) for _,_,_,x,z,*_ in SITES)
     lots.extend(footprint(x,z,1.04,1.04) for t,x,z,*_ in STOPS if t not in (1370,1741))
+    for t in storeys:
+        x,_,z=t['at']
+        gx,_,gz=tr(t['gate'],t['at'],t['yaw'])
+        lots.append(footprint(gx,gz,3.41,4.4,t['yaw']))
     for item in volumes:
         x,y,z=item['at'];w,h,d=item['size']
-        if item['kind'] in ('Wing','Bump') or y+h*.5<grade_at(x,z)+.19 or y-h*.5>grade_at(x,z)+2.52:continue
+        # Projecting porches, annexes and arcade columns extend past HOUSES.
+        if item['kind']=='Bump' or y+h*.5<grade_at(x,z)+.19 or y-h*.5>grade_at(x,z)+2.52:continue
         lots.append(footprint(x,z,w,d,item['yaw']))
     return lots
 def group_box(item):
@@ -415,6 +447,16 @@ def yard_pass(build=arrange):
         for i in range(520):
             s=math.sqrt(i)*.521
             dx=s*cos(i*2.399963);dz=s*sin(i*2.399963)
+            if root['kind'] in ('Booth','Bin','Sorting','CycleRack','Office','Drinks'):
+                half={'Booth':2.07,'Bin':.37,'Sorting':1.94,
+                      'CycleRack':2.31,'Office':1.79,'Drinks':.51}[root['kind']]
+                origin=game_y(x+dx,z+dz)
+                # Wider bases have a buried box footing. Do not require
+                # a 4m slab to be as level as a 0.7m mobile refuse bin.
+                clearance={'Booth':.237,'Office':.152,'Sorting':.206,
+                           'CycleRack':.143}.get(root['kind'],.069)
+                if any(abs(game_y(x+dx+u*half,z+dz+v*half)-origin)>clearance
+                       for u,v in ((1,1),(1,-1),(-1,1),(-1,-1))):continue
             if roadside and any(a+.845<x+dx<b-.845 and c+.845<z+dz<d-.845 for a,b,c,d in ROADS):continue
             if any(collision((l+dx,h+dz,*k),a,margin) for l,h,*k in spots for a in neighbourhood):continue
             break

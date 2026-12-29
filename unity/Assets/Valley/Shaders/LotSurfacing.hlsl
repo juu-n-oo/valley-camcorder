@@ -1,4 +1,5 @@
 #include "FieldFinish.hlsl"
+#include "GarageLight.hlsl"
 #include "Immersion28.hlsl"
 #include "../Resources/ValleyEffects/SummerClouds.hlsl"
 
@@ -31,7 +32,7 @@ half4 CarFinish(LotLight i,FRONT_FACE_TYPE front:FRONT_FACE_SEMANTIC):SV_Target{
     LotCut(zone,i.part.z);
     float family=round(i.part.x);
     half gloss=.02;
-    half wet=saturate(_HwayangWeather.x);
+    half wet=saturate(_HwayangWeather.x)*(1-i.local.a);
     half3 eye=GetWorldSpaceNormalizeViewDir(i.ws);
     half3 n=normalize(i.norm)*IS_FRONT_VFACE(front,1,-1);
     half3 base=i.dye.rgb;
@@ -128,6 +129,13 @@ half4 CarFinish(LotLight i,FRONT_FACE_TYPE front:FRONT_FACE_SEMANTIC):SV_Target{
     half3 color=base*(ambient+direct*(lit+.055));
     float shiny=gloss*(1+.326*wet);
     color+=reflected*shiny*(.39+edge)+direct*spec*shiny*lit*2.51;
+    [branch] if(i.local.a>.5){
+        float4 field=DeckData(i.ws);
+        float tube=DeckLobe(i.ws-_DeckOrigin.xyz,n,eye,.079,field.a*6+8);
+        half3 room=DeckRoom(i.ws,n,field);
+        color=base*room*lining+.062*cloud*reflected+gloss*(.121*room+tube*(.8+edge));
+        spec=tube;
+    }
     #if defined(VISIBLE_CABIN)
         alpha=saturate(alpha+.353*edge+.431*spec);
     #else
@@ -140,6 +148,8 @@ half4 CarFinish(LotLight i,FRONT_FACE_TYPE front:FRONT_FACE_SEMANTIC):SV_Target{
             color+=base*l.color*l.distanceAttenuation*saturate(dot(n,l.direction)*.81+.19);
         }
     #endif
-    color=WaterLight28(MixFog(FieldFinish(color,i.ws,n),i.dye.a),i.ws);
+    color=FieldFinish(color,i.ws,n);
+    if(i.local.a>.5)return half4(DeckFog(color,i.ws,i.dye.a,1),alpha);
+    color=WaterLight28(MixFog(color,i.dye.a),i.ws);
     return half4(ValleyCloudLight(color,i.ws,_HwayangWeather,_SkyClock),alpha);
 }

@@ -2,6 +2,8 @@ Shader "Valley/Balcony plaster and glass"
 {
     Properties
     {
+        [HideInInspector] _YardCut("Chip",Vector)=(0,0,0,0)
+        [HideInInspector] _YardImpulse("Force",Vector)=(0,0,0,0)
         _BaseColor("Surface",Color)=(1,1,1,1)
         [HideInInspector] _BaseMap("Unused",2D)="white"{}
         [HideInInspector] _Cull("Cull",Float)=2
@@ -29,7 +31,7 @@ Shader "Valley/Balcony plaster and glass"
             #include "../../Shaders/Immersion28.hlsl"
             #include "../ValleyEffects/SummerClouds.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor;
+                float4 _BaseColor, _YardCut, _YardImpulse;
             CBUFFER_END
             float4 _HwayangWeather;
             float _SkyClock;
@@ -48,7 +50,12 @@ Shader "Valley/Balcony plaster and glass"
             V Vert(A v){
                 UNITY_SETUP_INSTANCE_ID(v);
                 V o;
-                o.pos=TransformObjectToWorld(v.p.xyz);
+                // Flexible panels give under a local hit. Only a damaged
+                // instance gets a nonzero impulse from its owner.
+                float3 delta=v.p.xyz-_YardCut.xyz;
+                float dent=saturate(1-dot(delta,delta)*5.38);
+                float3 bend=_YardImpulse.xyz*dent*dent*_YardImpulse.w*.059*_YardCut.w;
+                o.pos=TransformObjectToWorld(v.p.xyz+bend);
                 o.clipPos=TransformWorldToHClip(o.pos);
                 o.local=v.p.xyz;
                 o.normal=TransformObjectToWorldNormal(v.n);
@@ -123,6 +130,82 @@ Shader "Valley/Balcony plaster and glass"
                     c*=.89+.108*mineral+.12*grain;
                 }else if(type==12){
                     c*=.58+.42*nearby*(.5+.5*cos(plane.y*117));metal=.376;
+                }else if(type==16){
+                    // Interlocking stretcher bond on the barrier walk. Keep
+                    // the stagger out of the derivatives used for filtering.
+                    float2 course=plane*float2(4.92,9.67);
+                    float2 aa=max(.002,fwidth(course));
+                    course.x+=frac(.5*floor(course.y));
+                    float2 brick=frac(course)-.5;
+                    float block=CloudHash(floor(course));
+                    float2 seam=abs(brick)-.5;
+                    seam.x+=.065*(1-smoothstep(.13,.28,abs(brick.y)))-.025;
+                    float2 joints=smoothstep(-.035-aa,-.006,seam)*saturate(.23/aa);
+                    float grout=saturate(max(joints.x,joints.y));
+                    c*=lerp(.75,1.17,block)*(.731+.22*mineral+.3*grain);
+                    c=lerp(c,half3(.063,.053,.035),grout*.72);
+                    c=lerp(c,c*half3(.56,.76,.48),smoothstep(.57,.84,residue)*(.22+.68*grout));
+                    n=normalize(n+float3(-brick.x*joints.x*1.08,0,-brick.y*joints.y*1.4)*nearby);
+                    gloss=lerp(.248,.076,grout);
+                }else if(type==17){
+                    float fleck=CloudNoise(plane*242.15);
+                    // Old rubber surface with chalking, and a little grit
+                    // exposed by foot traffic instead of glossy painted tile.
+                    c*=.68+.38*mineral+.278*residue+.22*(grain-.5);
+                    c=lerp(c,half3(.229,.185,.144),smoothstep(.675,.831,mineral)*residue);
+                    c+=.069*smoothstep(.64,.835,fleck)*micro;
+                    n=normalize(n+float3(grain-.5,0,fleck-.5)*.233*micro);
+                    gloss=.12+.066*mineral;
+                }else if(type>=24&&type<=28){
+                    // Poured terrazzo, painted skim coat, glazed dado,
+                    // woven door mat, and the 300 mm common-hall tile.
+                    // The outdoor binder and play court retain groups 16/17.
+                    wash=0;
+                    float2 grid=plane*(type==28?3.333333:1.666667);
+                    float2 aa=max(.001,fwidth(grid));
+                    float2 delta=abs(frac(grid+.5)-.5);
+                    float2 joint=(1-smoothstep(.002,.009+aa,delta))*saturate(.077/aa);
+                    float rim=max(joint.x,joint.y);
+                    float textureGrain=grain-.5;
+                    if(type==24||type==28){
+                        float2 scale=plane*117.48;
+                        float2 cell=floor(scale);
+                        float2 chip=frac(scale)-.5;
+                        float fleck=CloudHash(cell);
+                        float edge=dot(abs(chip),float2(.73,1.19))-.04*fleck;
+                        float density=1-smoothstep(.12,.284,edge);
+                        float shards=(fleck-.52)*density*micro;
+                        float seams=rim*(type==28?.64:.18);
+                        c*=(.922+.09*mineral+.044*residue+.081*textureGrain+.774*shards)*(1-.54*seams);
+                        if(type==28)c*=.945+.11*CloudHash(floor(grid));
+                        n=SafeNormalize(n+float3(chip.x,0,chip.y)*shards*.35);
+                        gloss=.342+.103*mineral-.169*seams;
+                        occlusion=1-.137*seams;
+                    }else if(type==27){
+                        float2 braid=cos(plane*float2(1640,635));
+                        float nap=braid.x*.081+braid.y*.112;
+                        c*=.68+.302*residue+.202*mineral+nap*micro;
+                        gloss=.097;
+                        occlusion=.79;
+                    }else{
+                        float chalk=CloudNoise(plane*float2(.83,4.74)+.16*residue);
+                        c*=.915+.081*mineral+.059*grain;
+                        c*=1-(type==26?.22:.127)*smoothstep(.51,.93,chalk)*residue;
+                        n=SafeNormalize(n+float3(textureGrain,.18,-textureGrain)*(.12*nearby));
+                        gloss=(type==26?.383:.116)+.058*mineral;
+                    }
+                    glow+=c*half3(.039,.036,.024);
+                }else if(type>=120){
+                    // ABS, elastomer, steel pins and enamel inlays. Part
+                    // identity is written in the first UV by the asset.
+                    metal=type==122?.83:0;
+                    gloss=(type==123?.42:type==122?.68:type==121?.17:.32)+.064*(grain-.5);
+                    float pearl=FieldNoise(plane*340)-.5;
+                    n=normalize(n+half3(.066*pearl,.018*pearl,-.053*pearl)*micro);
+                    float caseSoil=saturate((.084-i.local.y)*11.9);
+                    c*=.969+.06*grain;
+                    c=lerp(c,half3(.114,.084,.052),caseSoil*(.08+.34*residue));
+                    occlusion=lerp(1,.72,caseSoil);
                 }else if(type==13){
                     glow+=half3(.24,.189,.146);
                 }else{
@@ -146,6 +229,20 @@ Shader "Valley/Balcony plaster and glass"
                     float relief=grain*nearby-.5*nearby;
                     n=normalize(n+half3(.061*relief,.088*relief,.095*relief));
                 }
+                [branch] if(_YardCut.w>.001){
+                    float3 local=i.local-_YardCut.xyz;
+                    float r=length(local);
+                    float2 q=abs(n.y)>.65?local.xz:float2(local.x+local.z,local.y);
+                    float f=FieldNoise(q*43.8);
+                    float tear=(.037+.197*_YardCut.w)*(.53+.84*f);
+                    float chip=1-smoothstep(.54*tear,tear,r);
+                    float edge=1-smoothstep(.01,.051,abs(q.y+q.x*.35+.025*(f-.5)));
+                    float scratch=edge*(1-smoothstep(.07,.364,r))*step(.22,_YardCut.w);
+                    half3 raw=lerp(half3(.244,.12,.047),half3(.235,.244,.225),step(.6,_YardImpulse.w));
+                    c=lerp(c,raw*(.47+f),saturate(.93*chip+.61*scratch));
+                    n=SafeNormalize(n+_YardImpulse.xyz*(chip-.7*scratch)*.349*_YardCut.w);
+                    gloss=lerp(gloss,.464,chip);
+                }
                 c*=1-.123*wash;
                 glow+=c*half3(.042,.048,.067);
                 InputData d=(InputData)0;
@@ -162,7 +259,7 @@ Shader "Valley/Balcony plaster and glass"
                 s.normalTS=half3(0,0,1);
                 s.occlusion=occlusion;
                 s.metallic=metal;
-                half polish=lerp(gloss,.9,saturate(_HwayangWeather.x)*saturate(n.y+.15)*.41);
+                half polish=lerp(gloss,.9,wash*saturate(n.y+.15)*.41);
                 float3 dx=ddx(n),dy=ddy(n);
                 s.smoothness=1-sqrt(saturate((1-polish)*(1-polish)+min(.13,.17*(dot(dx,dx)+dot(dy,dy)))));
                 s.alpha=1;

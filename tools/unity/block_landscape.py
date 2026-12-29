@@ -168,41 +168,73 @@ def wood(p,kind,seed,level):
                           -UP*length*.147,1,clr)
     return d,height,width
 
+def shrub_foil(p,joint,direction,size,pig,roll,hedge,level):
+    # Keep the spine attached at the node. An off-centre pair of curved
+    # edges and a bowed midrib give both the face and the rim a silhouette.
+    a=direction.normalized()
+    tangent=UP.cross(a).normalized()
+    normal=a.cross(tangent).normalized()
+    edge=tangent*cos(roll)+normal*sin(roll)
+    up=normal*cos(roll)-tangent*sin(roll)
+    broad=.235 if hedge else .281
+    tip=joint+a*size-up*(size*.049)
+    if level==2:
+        blade(p,joint,tip-joint,edge*(size*.34),-up*(size*.123),4,pig)
+        return
+    profile=((.275,.76),(.636,1),(.86,.696)) if hedge else ((.255,.54),(.67,1),(.89,.784))
+    if level==1:profile=((.34,.87),(.735,.94))
+    for sign in (-1,1):
+        last=joint;uv=(8.5,0.)
+        for t,w in profile:
+            reach=broad*size*w*(1+.046*sign)
+            off=up*size*(t*(1-t)*.19-.074*w-.049*t+sign*.096*(t-.52))
+            nxt=joint+a*(t*size)+edge*reach*sign+off
+            tex=(8.5+sign*.482*w,t)
+            if sign>0:p.face([last,tip,nxt],pig,[uv,(8.5,1.),tex])
+            else:p.face([last,nxt,tip],pig,[uv,tex,(8.5,1.)])
+            last=nxt;uv=tex
+
 def privet(p,kind,seed,level):
-    r=Random(seed)
+    # The same stems and forks survive all three levels. Decimate at the
+    # nodes, then distribute equivalent visible leaf area to the survivors.
     dark,sun,bark=COLORS[kind]
     hedge=kind=='hedge'
     count=18 if hedge else 15
     for j in range(count):
+        r=Random(seed*619+43*j)
         a=j*GOLD+seed
         k=sqrt((j+.5)/count)
-        outward=ahead(a)
-        sw=outward*.465*k
+        sw=ahead(a)*.465*k
         if hedge:sw.x*=1.39
         h=.678-.155*k*k if hedge else .641-.247*k*k
-        tip=sw+UP*(h+r.uniform(-.114,.097))
+        tip=sw+UP*(h+r.uniform(-.092,.081))
         knee=sw*.497+UP*h*.293
         toe=sw*.095-UP*.087
-        if level==0:stem(p,[toe,knee,tip],[.022,.013,.005],bark,5,j)
-        if level==1 and j%2==0:stem(p,[toe,tip],[.02,.005],bark,4,j)
-        for n in range((6,3,2)[level]):
+        if level==0:stem(p,[toe,knee,tip],[.019,.012,.004],bark,5,j)
+        elif level==1 and j%2==0:stem(p,[toe,tip],[.018,.005],bark,4,j)
+        for n in ((0,1,2,3,4,5,6),(0,1,3,5),(1,5))[level]:
+            rng=Random(seed*1123+673*j+17*n)
             v=ahead(n*GOLD+j)
-            end=tip+v*.198+UP*.041
-            begin=knee.lerp(tip,.157+.112*n)
-            if level==0:stem(p,[begin,end],[.008,.003],bark,3,n,False)
-            m=(11,6,3)[level]
-            for s in range(m):
-                t=(s+.732)/m
+            end=tip+v*rng.uniform(.144,.226)+UP*rng.uniform(-.07,.077)
+            begin=knee.lerp(tip,.102+.114*n)
+            if level==0:stem(p,[begin,end],[.006,.0022],bark,3,n,False)
+            if hedge:
+                # Opposite pairs rotate around the shoot at successive nodes.
+                nodes=((0,1,2,3,4,5,6),(1,3,5,6),(3,5))[level]
+            else:
+                # Shorter internodes towards the terminal rosette.
+                nodes=((0,1,2,3,4),(1,3,4),(2,4))[level]
+            for s in nodes:
+                t=(.314+s*.114) if hedge else (.317,.524,.721,.911,.987)[s]
                 q=begin.lerp(end,t)
-                size=r.uniform(.052,.115)*(1,1.85,3)[level]
-                direct=(v*.33+ahead(j+s*GOLD)+UP*r.uniform(-.51,.79)).normalized()
-                side=UP.cross(direct)
-                b=blend(dark,sun,max(0,min(1,(q.y-.26)*1.5+r.uniform(-.275,.379))))
-                blade(p,q,direct*size,side*(size*.351),-UP*size*.103,4,shade(b,r.uniform(.817,1.2)))
-            if not hedge and level==0 and r.random()<.11:
-                for l in range(5):
-                    d=ahead(l*TAU/5)
-                    blade(p,end,UP*.023+d*.025,UP.cross(d)*.015,UP*.005,4,shade('e6899b',r.uniform(.865,1.165)))
+                for i in range((2 if hedge else 3) if level<2 else (1 if s==3 or s==2 else 2)):
+                    r=Random(seed+1811*j+251*n+37*s+i)
+                    turn=a+n*.437+s*(pi*.5 if hedge else GOLD)+(pi if hedge else TAU/3)*i
+                    length=r.uniform(.044,.068)*(1 if hedge else .936)*(1,1.72,3.63)[level]
+                    aim=ahead(turn+r.uniform(-.184,.184))+.34*v+UP*(.27*(2*t-1)+r.uniform(-.39,.49))
+                    light=max(0,min(1,(q.y-.18)*1.61+r.uniform(-.214,.326)))
+                    pigment=shade(blend(dark,sun,light),r.uniform(.828,1.109))
+                    shrub_foil(p,q,aim,length,pigment,r.uniform(-.45,.45),hedge,level)
     return .0,.78,.665
 def sprouts(p,kind,seed,level):
     r=Random(seed)
@@ -245,10 +277,15 @@ def layout(data):
                 limits[(i,j)].append(rect)
     for x,z,w,d,n,yaw,*_ in HOUSES:obstacle(x,z,w+1.2,d+1.5,yaw)
     for l,u,s,n in OPENINGS:obstacle((l+u)*.5,(s+n)*.5,u-l+2,n-s+3.7)
+    for tower in data['towers']:
+        x,_,z=tr(tower['gate'],tower['at'],tower['yaw'])
+        obstacle(x,z,3.71,4.61,tower['yaw'])
     for item in data['volumes']:
         x,y,z=item['at'];w,h,d=item['size']
-        if item['kind'] in ('Wing','Bump') or y+h*.5<grade_at(x,z)+.16 or y-h*.5>grade_at(x,z)+6:continue
+        if item['kind']=='Bump' or y+h*.5<grade_at(x,z)+.16 or y-h*.5>grade_at(x,z)+6:continue
         obstacle(x,z,w+.41,d+.41,item['yaw'])
+    for x in range(-176,95):obstacle(x,walk_bend(x),1.1,2.58)
+    for z in range(144,164):obstacle(green_bend(z),z,2.65,1.1)
     for _,_,_,x,z,*_ in SITES:obstacle(x,z,6.8,6.8)
     for t,x,z,*_ in STOPS:
         if t not in (1370,1741):obstacle(x,z,1.18,1.18)
@@ -291,7 +328,7 @@ def layout(data):
     for i in range(2530):
         j=i%len(BEDS)
         l,u,s,n=BEDS[j];x=r.uniform(l,u);z=r.uniform(s,n)
-        if z>280 and i>500 or j==0 and i>170:continue
+        if z>280 and i>1780 or j==0 and i>410:continue
         if j in (12,15,16,17) or -50<x<-35 and 137<z<202:
             kind='pine' if r.random()<.82 else 'elm'
         elif j==1:kind='pine' if r.random()<.8 else 'fan'

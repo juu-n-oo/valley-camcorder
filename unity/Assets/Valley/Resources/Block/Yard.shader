@@ -6,6 +6,7 @@ Shader "Valley/Estate paving and verges"
         _BaseMap("Colour",2D)="white"{}
         _Micro("Grain",2D)="bump"{}
         _Channels("Occlusion and roughness",2D)="white"{}
+        _Lanes("Contact, soil, curb and wheel wear",2D)="black"{}
         _Bed("Surface",Float)=91
         _InvTile("Scale",Float)=1
         [HideInInspector] _Cull("Cull",Float)=2
@@ -34,6 +35,7 @@ Shader "Valley/Estate paving and verges"
             #include "../ValleyEffects/SummerClouds.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_Micro); TEXTURE2D(_Channels);
+            TEXTURE2D(_Lanes); SAMPLER(sampler_Lanes);
             CBUFFER_START(UnityPerMaterial)
                 float _InvTile; float _Bed;
                 float4 _BaseColor;
@@ -72,7 +74,7 @@ Shader "Valley/Estate paving and verges"
                 float2 uv=ground*_InvTile;
                 float wash=saturate(_HwayangWeather.x);
                 float dW=max(length(ddx(uv)),length(ddy(uv)));
-                float contact=1-smoothstep(.014,.111,dW);
+                float contact=1-smoothstep(.014,.111,dW/(.54+.23*_ValleyQuality.x));
                 float variation=CloudNoise(ground*.094);
                 float shadow=CloudNoise(ground*.39+.44*variation);
                 half3 surf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,uv).rgb;
@@ -103,7 +105,26 @@ Shader "Valley/Estate paving and verges"
                     c*=half3(.964,.993,1.032)*(1-.23*patchy);
                     gloss=saturate(.26*gloss+.193+.095*patchy);
                 }
-                half strength=(.19+.673*contact)*(_Bed==96?1:.636);
+                // Metre-space field from the same Blender lot as the vehicle
+                // tyres and footings. It filters away over distance.
+                half4 lane=SAMPLE_TEXTURE2D(_Lanes,sampler_Lanes,(ground+float2(237,58))/384.0);
+                half shade=saturate(lane.r*(.88+.18*shadow));
+                half dirt=saturate(lane.g*(.794+.58*shadow));
+                half dross=saturate(lane.b*lerp(.56,1.09,variation+shadow*.19));
+                half path=saturate(lane.a*(_Bed==91?1:.08));
+                half drag=saturate(dross*.45+dirt*.66);
+                half granular=CloudNoise(ground*9.223+tangentN.xy*.2);
+                if(_Bed==96){
+                    half leafBed=smoothstep(.13,.93,dirt*.92+granular*.41);
+                    c=lerp(c,c*half3(1.06,.621,.468)+half3(.017,.009,.005),leafBed*.82);
+                }else{
+                    c=lerp(c,c*half3(.74,.791,.588),drag*lerp(.31,.92,shadow));
+                    c*=1+(.29*granular-.083)*dross-.105*path;
+                }
+                c*=1-.497*shade;
+                occlusion*=1-.56*shade;
+                gloss=saturate(gloss+.166*path+.057*drag-.099*dross+wash*(.17*drag+.085*path));
+                half strength=(.19+.673*contact)*(_Bed==96?1:.636)*(1-.258*path+.19*dross);
                 n=normalize(n+half3(tangentN.x,0,tangentN.y)*strength);
                 glow=c*half3(.057,.069,.081);
                 InputData d=(InputData)0;

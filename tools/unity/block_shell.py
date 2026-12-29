@@ -1,6 +1,6 @@
 """Pre-2005 apartment facade and entrance kit. Run through upper_lower.py.
 Dimensions are game-space observations; all numbers on buildings are fictional.
-The door and the glazing are closed surfaces. No occupied home is mapped.
+Occupied units have closed doors. Public areas remain traversable. No occupied home is mapped.
 """
 from block_geometry import *
 
@@ -153,8 +153,8 @@ def tower(index,house):
         return grade_at(gx,gz)-base
     def box(a,b,c,wid,h,dep,bank='outdoorStone'):
         solid(tr((a,b,c),offset,yaw),(wid,h,dep),bank,yaw,kind='Wing')
-    high=max(ground(u,v) for u in [-w*.5,0,w*.5] for v in [-d*.5,d*.5])
-    first=high+.678
+    from block_storeys import assembly,flight_level
+    first=flight_level(index,house)-base
     top=first+flights*H
     face=d*.5-.56
     depth=face-.584
@@ -167,20 +167,26 @@ def tower(index,house):
     place(uid,offset,yaw,style=95,kind='Block',group=uid)
     place(uid+'J',offset,yaw,style=95,kind='Balcony',group=uid,limit=225)
     place(uid+'D',offset,yaw,style=95,kind='Porch',group=uid,limit=72)
-    # Only one structural shell per building. Deepen the footing on the hill.
-    body.box(plaster,0,(top+first)*.5,0,w,top-first,d-2.28,61)
-    body.box((7,'796f68'),0,(first-2.22)*.5,0,w+.082,first+2.24,d-.533,61)
-    body.box((11,skirt),0,first+H*1.41,0,w+.035,H*2.84,d-2.25,60)
-    body.box(tint,0,first+H*3.02,0,w+.049,H*.38,d-2.238,60)
+    portals=2 if w>=40 else 1
+    bay_count=max(5,round(w/4.49))
+    if portals==1 and bay_count%2==0:bay_count-=1
+    n=bay_count
+    lobby=[n//2] if portals==1 else [int(n*.24),n-1-int(n*.24)]
+    bw=(w-.78)/n
+    walking=index==GALLERY_WING
+    assembly(index,house,body,join,bits,offset,first,bw,n,ground,plaster,skirt,tint)
+    if not g:
+        notch=bw*(1.5 if n%2 else 1)
+        for s in (-1,1):
+            x0,x1=sorted((s*3.48,s*notch))
+            body.box(tint,(x0+x1)*.5,(first+top)*.5,d*.5-.543,x1-x0,top-first,.928)
+            join.rod(RAIL,((x0+x1)*.5,first,d*.5-.028),((x0+x1)*.5,top,d*.5-.028),.059,n=8)
     body.box((7,'92968b'),0,top-.14,0,w+.51,.39,d+.34,63)
     body.box('6d8978',0,top+.067,0,w-.115,.067,d-.011,1)
     for s in (-1,1):
         body.box(plaster,s*w*.5,top+.413,0,.24,.891,d+.297,61)
         body.box(plaster,0,top+.422,s*face*1.065,w-.168,.912,.248,61)
         join.box((6,'89897e'),0,top+.904,s*face*1.065,w-.12,.08,.312,61)
-    # The collision envelope is aligned with the near guard rails. Keep a
-    # foot recess at each entry, preserving the subway garage below lot 2.
-    box(0,(top-2.28)*.5,0,w+.038,top+2.28,d-.53)
     for s in (-1,1):
         body.side(s,s*(w*.5+.028))
         join.side(s,s*(w*.5+.028))
@@ -190,42 +196,24 @@ def tower(index,house):
             body.box(tint,sign*(d*.5-1.27),(first+top)*.5,.014,.315,top-first,.17,57)
             join.rod((6,'999688'),(sign*3.26,first-.2,.084),(sign*3.26,top-.1,.084),.068,n=7)
     for p in [body,join]:p.frame()
-    portals=2 if w>=40 else 1
-    bay_count=max(5,round(w/4.49))
-    if portals==1 and bay_count%2==0:bay_count-=1
-    n=bay_count
-    lobby=[n//2] if portals==1 else [int(n*.24),n-1-int(n*.24)]
-    bw=(w-.78)/n
     for rot in (0,180):
         rear=rot>0
         for p in (body,join,bits):p.frame((0,0,0),rot)
         for j in range(n):
             bx=(j-(n-1)*.5)*bw
-            stair=j in lobby
+            if (g and not rear) or abs(bx)<3.48+bw*.5-.001:continue
+            stair=rear and j in lobby
+            opened=walking and 3<=j<=7
+            sill=first+H if opened else first
             edge=face-(.147 if stair else .021 if rear else 0)
             longway=not rear and not stair
-            if not rear and stair:
-                # Shaft breaks the skyline; covered entry faces the courtyard.
-                t=ground(bx,d*.5+1.83)
-                edge=d*.5-.27
-                body.box(plaster,bx,top+1.404,.17,bw+.56,2.891,6.29,61)
-                body.box((7,'7b776d'),bx,top+2.91,.17,bw+.802,.189,6.51)
-                body.plate(VENT,bx,top+1.66,3.321,2.13,.79)
-                join.box((6,'929593'),bx+1.02,top+3.306,.55,.917,.83,1.11,61)
-                join.rod(RAIL,(bx,top+3.02,.94),(bx,top+5.32,.94),.041,n=6)
-                join.rod(RAIL,(bx-1.12,top+4.8,.94),(bx+1.12,top+4.8,.94),.023,n=5)
-                body.box(tint,bx,(top+first)*.5,edge-.338,bw-.077,top-first,.67,61)
-                entry(body,join,bits,rand,bx,t,edge,no,g)
-                box(bx,t+1.356,edge+.369,5.168,3.47,.561,'indoorStone')
-                box(bx,t+2.984,edge+1.659,6,.358,3.51,'indoorStone')
-                for s in (-1,1):
-                    box(bx+s*2.546,t+1.119,edge+2.825,.509,3.483,.519)
-            elif rear and stair:
-                body.box(plaster,bx,(top+first)*.5,edge-.198,bw-.52,top-first,.556,61)
+            if rear and stair:
+                body.box(plaster,bx,(top+sill)*.5,edge-.198,bw-.52,top-sill,.556,61)
             else:
-                body.box(skirt,bx,first+H*1.52,edge-.505,bw-.02,H*3.04,1.01,59)
+                band=first+H*3.04
+                body.box(skirt,bx,(sill+band)*.5,edge-.505,bw-.02,band-sill,1.01,59)
                 body.box(plaster,bx,(top+first+H*3.04)*.5,edge-.502,bw-.02,top-first-H*3.04,1.01,59)
-            if not stair or rear:
+            if (not stair or rear) and not opened:
                 y=ground(bx*(-1 if rear else 1),(d*.5)*(-1 if rear else 1))
                 if first>y+.46:
                     join.box((7,'99938b'),bx,y+.203,d*.5-.251,1.24,.379,.114,59)
@@ -234,17 +222,20 @@ def tower(index,house):
                         bits.box(RAIL,bx,y+.2+k,d*.5-.176,1.119,.013,.046,11)
             if longway or stair:
                 core=tint if stair else plaster
-                body.box(core,bx-bw*.5+.021,(first+top)*.5,edge-.212,.218,top-first,.786,57)
+                body.box(core,bx-bw*.5+.021,(sill+top)*.5,edge-.212,.218,top-sill,.786,57)
             if j%2==0:
                 u=bx-bw*.5+.11
-                join.rod((6,'a5a59d'),(u,first,edge+.247),(u,top,edge+.247),.065,n=7)
-                for level in range(flights):
+                join.rod((6,'a5a59d'),(u,sill,edge+.247),(u,top,edge+.247),.065,n=7)
+                for level in range(int(opened),flights):
                     join.box((6,'72736c'),u,first+level*H+.29,edge+.247,.158,.07,.143,60)
                 gp=ground(u*(-1 if rear else 1),(edge+.245)*(-1 if rear else 1))
-                bits.rod((6,'96918b'),(u,gp+.074,edge+.396),(u,first+.146,edge+.247),.067,n=7)
+                if opened:
+                    bits.rod((6,'96918b'),(u,sill-.12,edge+.247),(u,sill+.06,edge+.247),.087,n=7)
+                else:
+                    bits.rod((6,'96918b'),(u,gp+.074,edge+.396),(u,first+.146,edge+.247),.067,n=7)
             for level in range(flights):
                 by=first+H*level
-                if stair and not rear and level==0:continue
+                if level==0 and (opened or stair and not rear):continue
                 if g and rear and not stair:
                     body.plate((8,'455358'),bx,by+H*.52,edge+.019,bw-.159,2.093)
                     body.box('d2d7d4' if level>2 else skirt,bx,by+.508,edge+.147,bw-.026,.992,.489,59)
@@ -262,7 +253,8 @@ def tower(index,house):
                     body.box(shade(skirt if level<3 else plaster,.959),bx,by+.078,edge+.119,bw+.012,.26,.498,11)
         if rear:
             for l in range(1,flights):
-                body.box('c1c5be' if l>2 else skirt,0,first+H*l,face+.031,w-.582,.189,.611,59)
+                for side in (-1,1):
+                    body.box('c1c5be' if l>2 else skirt,side*(w*.25+1.704),first+H*l,face+.031,w*.5-3.599,.189,.611,59)
     for p in (body,join,bits):p.frame()
     # Keep projections in the same object space. Avoid colliders on thin
     # individual details that would catch vehicles and helmets.
