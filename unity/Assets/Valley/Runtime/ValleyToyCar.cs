@@ -51,6 +51,7 @@ namespace ValleyCamcorder
         Motion motion;
         bool incoming,whistled;
         internal ValleyCharacterDemo MatchOwner;
+        internal int SourceWeapon;
         HashSet<ValleyFixture> struckTanks;
         internal bool Sinking => motion==Motion.Sink;
         internal bool AtRest => motion==Motion.Rest;
@@ -65,7 +66,7 @@ namespace ValleyCamcorder
         internal void Begin(ValleyPlayer owner,Vector3 movement,float airDrag,bool opponent=false,float marbleRadius=0)
         {
             player=owner;
-            incoming=opponent;IsMarble=marbleRadius>0;CollisionRadius=marbleRadius;
+            SourceWeapon=0;incoming=opponent;IsMarble=marbleRadius>0;CollisionRadius=marbleRadius;
             if(IsMarble){
                 spin=new Vector3(210,-160,130);
                 glass=transform.Find("Marble glass shell")?.GetComponent<Renderer>();
@@ -106,7 +107,11 @@ namespace ValleyCamcorder
             transform.position=previous=at;
         }
 
-        void FixedUpdate()=>StepMotion(Time.fixedDeltaTime);
+        void FixedUpdate()
+        {
+            using var frameTimer=new FieldTrace.Measurement("ToyCar.FixedUpdate");
+            StepMotion(Time.fixedDeltaTime);
+        }
 
         internal bool AdvanceShot(float dt){
             if(motion!=Motion.Flight || age>=5.5f)return false;
@@ -165,6 +170,7 @@ namespace ValleyCamcorder
         ValleyCharacterDemo lastAttendant;
         bool CastPath(Vector3 path,out RaycastHit hit,float extra=0)
         {
+            using var castTime=new FieldTrace.Measurement("Car.Cast");
             int layers=MatchOwner?Mask|(1<<player.gameObject.layer):Mask;
             float distance=path.magnitude+extra;
             bool found=IsMarble?Physics.SphereCast(at,CollisionRadius,path.normalized,out hit,distance,layers,QueryTriggerInteraction.Ignore)
@@ -198,7 +204,17 @@ namespace ValleyCamcorder
             if(delta.sqrMagnitude<1e-14f){velocity=nextVelocity;return;}
             var span=delta.magnitude;
             var contact=CastPath(delta,out var hit);
+            if(contact&&hit.collider.GetComponentInParent<ValleyHouseArmor>() is ValleyHouseArmor scout&&scout.Scout&&
+                !player.Water.Crossing(at,hit.point,out _,out _)&&scout.OpenShot(hit.collider,hit.point,delta.normalized)){
+                // Re-sweep the same chord after removing the pane. Even a fast
+                // round cannot skip a passenger immediately behind the glass.
+                nextVelocity*=.84f;
+                contact=CastPath(delta,out hit);
+            }
             var intoWater=player.Water.Crossing(at,at+delta,out var wet,out var fraction);
+            if(ValleyThrown.StrikeCharge(at,at+delta*Mathf.Min(contact?Mathf.Clamp01(hit.distance/span):1,intoWater?fraction:1),out var charge)){
+                at=charge;motion=Motion.Rest;Destroy(gameObject);return;
+            }
             var limit=contact ? hit.distance/span : 1;
             if(intoWater && fraction<limit) limit=fraction;
             if(below)player.Water.Wake(at,at+delta*limit,false);
@@ -221,7 +237,7 @@ namespace ValleyCamcorder
             }
             if(contact&&MatchOwner&&(hit.collider.GetComponentInParent<ValleyPlayer>()==player||
                 player.BicycleFall&&hit.collider.GetComponentInParent<ValleyRiderRagdoll>()==player.BicycleFall)){
-                player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity);
+                player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity,SourceWeapon);
                 at=hit.point;motion=Motion.Rest;Destroy(gameObject);
                 return;
             }
@@ -234,8 +250,9 @@ namespace ValleyCamcorder
 
         void Resolve(RaycastHit hit)
         {
+            using var hitTime=new FieldTrace.Measurement("Car.Hit");
             wake.Clear();
-            if(hit.collider.name=="Screen"&&hit.collider.GetComponentInParent<ValleyHouseArmor>() is ValleyHouseArmor scout&&scout.Scout)scout.BreakScreen();
+
             var speed=velocity.magnitude;
             var aim=velocity.normalized;
             var incidence=Mathf.Clamp01(-Vector3.Dot(aim,hit.normal));
@@ -252,7 +269,7 @@ namespace ValleyCamcorder
                 bool shield=hit.transform.name is "Bonnet" or "Vent" or "Shield";
                 bool local=!incoming&&!MatchOwner;
                 if(speed>3&&(local&&armor!=player.Car||MatchOwner&&armor!=MatchOwner.armor))
-                    armor.HullHit(energy*(shield?.36f:1.2f),local,MatchOwner,false,hit.point,hit.normal,aim,shield);
+                    using(new FieldTrace.Measurement("Car.HullHit"))armor.HullHit(energy*(shield?.36f:1.2f),local,MatchOwner,false,hit.point,hit.normal,aim,shield,heavy:SourceWeapon==27);
                 retention=shield?.59f:.33f;
             }
             else if(target)
@@ -267,20 +284,21 @@ namespace ValleyCamcorder
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
                 if((!incoming||MatchOwner)&&player.CanHit(MatchOwner,attendant)&&lastAttendant!=attendant){
-                    player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner,MatchOwner);
+                    using(new FieldTrace.Measurement("Car.ProjectileContact"))player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner,MatchOwner,SourceWeapon);
                     lastAttendant=attendant;
                 }
                 retention=.28f;
             }
             else if(hit.collider.GetComponentInParent<ValleyBicyclePart>() is ValleyBicyclePart bicyclePart)
             {
+                if(!incoming||MatchOwner)player.StrategicView?.BikeContact(bicyclePart.Bicycle,MatchOwner);
                 bicyclePart.Hit(energy*Mathf.Clamp(speed/14,.3f,2)*24,hit.point,velocity*.17f);
                 retention=.31f;
             }
             else if(hit.collider.GetComponentInParent<ValleyBicycleRiderHit>() is ValleyBicycleRiderHit riderHit)
             {
                 if(MatchOwner&&riderHit.bicycle&&riderHit.bicycle.Rider)
-                    player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity);
+                    player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity,SourceWeapon);
                 else riderHit.Hit(energy,velocity.normalized);retention=.26f;
             }
             else if(hit.collider.TryGetComponent<ValleyFabric>(out var canvas))
@@ -300,11 +318,24 @@ namespace ValleyCamcorder
                 {
                     var brittle=fixture.kind is "glass" or "ceramic";
                     var force=energy*Mathf.SmoothStep(0,1,Mathf.InverseLerp(3,29,speed))*Mathf.Lerp(.23f,1,incidence);
-                    fixture.ToyImpact(brittle ? force : energy*Mathf.Min(1.3f,speed/14),hit.point,aim);
+                    double stamp=FieldTrace.Timing?Time.realtimeSinceStartupAsDouble:0;
+                    using(new FieldTrace.Measurement("Car.Fixture"))fixture.ToyImpact(brittle ? force : energy*Mathf.Min(1.3f,speed/14),hit.point,aim);
+                    if(stamp>0){
+                        double impactMs=1000*(Time.realtimeSinceStartupAsDouble-stamp);
+                        if(impactMs>=1)FieldTrace.Record($"HITKIND frame={Time.frameCount} ms={impactMs:F2} kind={fixture.kind} pos={hit.point:F1} broke={fixture.Broken}");
+                    }
                     through=brittle && fixture.Broken;
                     retention=through ? fixture.kind=="glass" ? .77f : .39f :
                         fixture.kind is "tube" or "carTire" ? .24f : .42f;
                 }
+            }
+            else if(speed>3&&player.Facilities.ChipFitting(hit,aim,energy*Mathf.Lerp(.054f,SourceWeapon==27?.49f:.192f,incidence)))
+            {
+                // DamageBay already played this contact. The released piece
+                // no longer stops a shot at its old location.
+                through=!hit.collider.enabled||!hit.collider.gameObject.activeInHierarchy;
+                retention=through?.41f:.313f;
+                soundAt=Time.time+.067f;
             }
             else if(surface is "sand" or "soil" || speed<2.15f && hit.normal.y>.56f)
             {

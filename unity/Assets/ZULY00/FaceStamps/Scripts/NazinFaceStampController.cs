@@ -14,16 +14,20 @@ namespace ZULY00.FaceStamps
         private static readonly int EyesId = Shader.PropertyToID("_EyesTex");
         private static readonly int BrowsId = Shader.PropertyToID("_BrowsTex");
         private static readonly int MouthId = Shader.PropertyToID("_MouthTex");
-        private readonly Dictionary<string, Texture2D> cache = new Dictionary<string, Texture2D>();
+        private Dictionary<string, Texture2D> cache = new Dictionary<string, Texture2D>();
         private MaterialPropertyBlock block;
         private Texture2D clear, eyes, brows, mouth;
         private bool initialized;
         public string CurrentExpression { get; private set; }
         public bool IsBlinking { get; private set; }
         private void Awake() { if (faceOverlay) Initialize(); }
-        public bool Bind(Renderer renderer)
+        public bool Bind(Renderer renderer) => Bind(renderer, null);
+        public bool Bind(Renderer renderer, NazinFaceStampController prepared)
         {
             if (initialized) return renderer == faceOverlay;
+            // A fall rig uses the same expression textures as the live
+            // character. Renderer state stays local to each controller.
+            if (prepared && prepared.initialized) cache = prepared.cache;
             faceOverlay = renderer;
             Initialize();
             return initialized;
@@ -86,6 +90,20 @@ namespace ZULY00.FaceStamps
             var t = Load(expressionId + "__mouth"); if (!t) return false;
             mouth = t; Apply(); return true;
         }
+        // Only the layers that the field actor can select. The first blink
+        // previously did a synchronous 1 MiB texture read on the render path.
+        public void PrepareFieldExpressions()
+        {
+            if (!initialized) return;
+            Load("blink__eyes");
+            foreach (var id in new[] { "neutral", "determined", "surprised", "tired", "panic" })
+            {
+                Load(id + "__eyes");
+                Load(id + "__brows");
+                Load(id + "__mouth");
+            }
+        }
+
         public bool SetBlink(bool value)
         {
             if (!initialized) return false;
@@ -99,18 +117,21 @@ namespace ZULY00.FaceStamps
             eyes = brows = mouth = clear; IsBlinking = false; CurrentExpression = "clear"; Apply();
         }
         static readonly int GazeId=Shader.PropertyToID("_Gaze");
+        static readonly int ResponseId=Shader.PropertyToID("_FaceResponse");
         Vector2 gaze;
-        public void SetGaze(Vector2 value){
+        public void SetGaze(Vector2 value)=>SetGaze(value,default);
+        public void SetGaze(Vector2 value,Vector4 response){
             if(!initialized||!faceOverlay)return;
             gaze=value;
             faceOverlay.GetPropertyBlock(block,materialIndex);
+            block.SetVector(ResponseId,response);
             WriteGaze();
             faceOverlay.SetPropertyBlock(block,materialIndex);
         }
         void WriteGaze(){
             int pose=IsBlinking?0:CurrentExpression switch{
                 "neutral"=>1,"determined"=>2,"surprised"=>3,"tired"=>4,_=>0};
-            block.SetVector(GazeId,new Vector4(gaze.x,gaze.y,pose,0));
+            block.SetVector(GazeId,new Vector4(gaze.x,gaze.y,pose,CurrentExpression=="neutral"?1:0));
         }
         private void Apply()
         {

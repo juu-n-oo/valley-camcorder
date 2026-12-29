@@ -3,6 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 using System.IO.Compression;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
 
 namespace ValleyCamcorder
@@ -114,23 +115,123 @@ namespace ValleyCamcorder
         Vector2 runningLoad,runningLoadRate;
         float previousSpeed;
         readonly float[] soleRise=new float[2];
-        void FollowSlope(float dt){
-            if(Swimming||patrolBike||!visitor||(visitor.position-body.position).sqrMagnitude>225)return;
+        struct FootSupport {
+            Vector3 contact;
+            bool planted,releasing;
+            internal Vector3 Hold(Vector3 heel,float height,float scale){
+                // Release at toe-off. No replant until the next swing, even on a hard turn.
+                if(height>.18f){planted=releasing=false;return heel;}
+                if(releasing)return heel;
+                if(!planted){
+                    if(height>.123f)return heel;
+                    contact=heel;planted=true;
+                }
+                var offset=contact-heel;offset.y=0;
+                float range=offset.magnitude/scale;
+                if(range>=.165f){releasing=true;return heel;}
+                float lift=Mathf.InverseLerp(.115f,.18f,height);
+                float turn=Mathf.InverseLerp(.055f,.165f,range);
+                return heel+offset*Mathf.SmoothStep(1,0,Mathf.Max(lift,turn));
+            }
+        }
+        readonly FootSupport[] footSupport=new FootSupport[2];
+
+        // The clip translates an adult-scale root. The child takes shorter
+        // steps, and covers the remainder of a sprint during flight.
+        float stepSpan=.69f;
+        internal float StepSpan=>stepSpan;
+        void StepClock(float speed,float dt){
+            float length=Mathf.Lerp(.69f,1.32f,runBlend);
+            float target=Mathf.Max(length*(1+fit.span),speed/2.38f);
+            stepSpan=Mathf.Lerp(stepSpan,target,1-Mathf.Exp(-dt*14));
+            float cycles=Mathf.Min(2.48f,speed/stepSpan);
+            gait=Mathf.Repeat(gait+cycles*25*dt,25);
+        }
+        // Advance the ankle back at root speed during support. The two moving
+        // endpoints of the return curve match that velocity at toe-off and strike.
+        internal static Vector3 StepArc(float cycle,float span,float run,float scale,out float pitch,out bool contact){
+            float travel=span/scale;
+            float reach=Mathf.Lerp(.329f,.289f,run);
+            float duty=Mathf.Min(.57f,2*reach/travel);
+            reach=travel*duty*.5f;
+            contact=cycle<duty;
+            if(contact){
+                pitch=0;
+                return new Vector3(0,.088f,reach-cycle*travel);
+            }
+            float t=(cycle-duty)/(1-duty);
+            float lift=Mathf.Sin(Mathf.PI*t);
+            float end=travel*(1-duty)*t*(1-t)*(1-2*t);
+            float z=Mathf.Lerp(-reach,reach,t*t*(3-2*t))-end/(1+Mathf.Abs(end)*16);
+            // Fold the heel early in flight. Value and slope vanish at both
+            // contacts, retaining the planted path and toe-off velocity.
+            float fold=run*lift*lift*(1-t)*(1-t);
+            z-=.54f*fold;
+            float arch=lift*lift*(1.32f-.64f*t+run*.13f*(1-t));
+            pitch=lift*(Mathf.Lerp(14,34,run)*Mathf.Sin(2*Mathf.PI*t)+4)+38*fold;
+            return new Vector3(0,.088f+Mathf.Lerp(.116f,.302f,run)*arch,z);
+        }
+        float StepBlend(){
+            if(!visitor||Swimming||patrolBike||hurdleTime>0||lowAim>.05f||attackEntry.Active||
+                momentum.Sliding||InExchange||tow||locomotionWeight<=.3f)return 0;
+            float near=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(100,225,(visitor.position-body.position).sqrMagnitude));
+            return near*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.30f,.95f,locomotionWeight));
+        }
+        void TransferWeight(float blend){
+            if(blend<=0)return;
+            // Load the supporting hip before the shoulder and grip IK run.
+            float beat=gait*(Mathf.PI*2/25);
+            var hip=joints[1];
+            var p=hip.localPosition;
+            p.x-=blend*Mathf.Lerp(.024f,.012f,runBlend)*Mathf.Sin(beat+.32f);
+            float load=.5f+.5f*Mathf.Cos(2*beat-.92f);
+            p.y+=blend*(Mathf.Min(0,.906f-p.y)*.82f-.025f*load+.014f*runBlend*(1-load));
+            hip.localPosition=p;
+        }
+        void FollowSlope(float dt,bool enhance=true){
+            if(Swimming||patrolBike||hurdleTime>0||!visitor||(visitor.position-body.position).sqrMagnitude>225){
+                footSupport[0]=footSupport[1]=default;
+                return;
+            }
+            bool stepping=locomotionWeight>.3f&&lowAim<.05f&&!attackEntry.Active&&
+                !momentum.Sliding&&hurdleTime<=0&&!InExchange&&!tow;
+            float scale=Mathf.Max(.1f,ActorScale);
+            float shaping=stepping&&enhance?StepBlend():0;
             for(int side=0;side<2;side++){
                 int thigh=9+side*6;
                 var foot=joints[thigh+2];
                 var heel=foot.position;
+                var target=heel;
+                var rotation=foot.rotation;
+                if(shaping>0){
+                    var local=StepArc(Mathf.Repeat(gait/25+side*.5f,1),stepSpan,runBlend,scale,out float pitch,out bool contact);
+                    local.x=(side==0?-1:1)*Mathf.Lerp(.118f,.095f,runBlend);
+                    var projected=body.TransformPoint(local);
+                    if(contact)projected=footSupport[side].Hold(projected,local.y,scale);
+                    else footSupport[side]=default;
+                    target=Vector3.Lerp(heel,projected,shaping);
+                    rotation=Quaternion.Slerp(rotation,body.rotation*Quaternion.Euler(pitch,0,0),shaping);
+                }else if(stepping)target=footSupport[side].Hold(heel,(heel.y-body.position.y)/scale,scale);
+                else footSupport[side]=default;
                 float dy=0;
                 Vector3 normal=Vector3.up;
-                if(Physics.Raycast(heel+Vector3.up*.22f,Vector3.down,out var hit,.55f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    &&hit.normal.y>.68f&&hit.normal.y<.9999f&&hit.collider!=patrolCollider){
-                    dy=Mathf.Clamp(hit.point.y-body.position.y,-.095f,.105f);
+                if(Physics.Raycast(target+Vector3.up*.22f,Vector3.down,out var hit,.55f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    &&hit.normal.y>.68f&&hit.collider!=patrolCollider){
+                    // Treads, kerbs and the top of a ramp can have the same normal as
+                    // the floor under the root. Only duck flat-ground numerical noise.
+                    float height=hit.point.y-body.position.y;
+                    if(hit.normal.y<.9999f||stepping&&Mathf.Abs(height)>.006f)
+                        dy=Mathf.Clamp(height,-.095f,.105f);
                     normal=hit.normal;
                 }
-                soleRise[side]=Mathf.MoveTowards(soleRise[side],dy,dt*.9f);
-                if(Mathf.Abs(soleRise[side])<.001f)continue;
-                var rotation=foot.rotation;
-                ReachMatch(thigh,heel+Vector3.up*soleRise[side],body.forward);
+                // Smooth the drop to a lower tread. Never filter a rising
+                // surface through the sole during the loaded part of the step.
+                float eased=Mathf.MoveTowards(soleRise[side],dy,dt*.9f);
+                soleRise[side]=shaping>0?Mathf.Max(eased,dy):eased;
+                if(Mathf.Abs(soleRise[side])<.001f&&(target-heel).sqrMagnitude<.000001f)continue;
+                // Preserve the authored knee plane when applying the contact correction.
+                var pole=joints[thigh+1].position-(joints[thigh].position+heel)*.5f;
+                ReachMatch(thigh,target+Vector3.up*soleRise[side],body.forward+pole.normalized*.45f);
                 foot.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(Vector3.up,normal),.75f)*rotation;
             }
         }
@@ -230,7 +331,11 @@ namespace ValleyCamcorder
         float healthExact{
             get=>remainingHealth;
             set{
-                if(value<remainingHealth)healDelay=4;
+                if(value<remainingHealth){
+                    if(guide&&guide.StrategicView&&guide.StrategicView.CombatBlocked)return;
+                    if(guide&&guide.StrategicView)guide.StrategicView.RecordLoss(this,Mathf.CeilToInt(remainingHealth)-Mathf.CeilToInt(value));
+                    healDelay=4;
+                }
                 remainingHealth=value;
             }
         }
@@ -308,40 +413,52 @@ namespace ValleyCamcorder
             glove.bones=new[]{item,mid,tip};glove.rootBone=item;glove.sharedMesh=bound;
             glove.quality=SkinQuality.Bone4;
             glove.localBounds=new Bounds(Vector3.zero,Vector3.one*.26f);
-            glove.sharedMaterial=skin.sharedMaterial;
+            glove.sharedMaterial=ink;
             GloveHinges+=2;
             return true;
         }
 
-        void FlexGloves(float dt,ValleyHouseArmor car=null,ValleyHouseArmor.Place place=null)
+        readonly float[] tipCurl=new float[10];
+        void FlexGloves(float dt,ValleyHouseArmor car=null,ValleyHouseArmor.Place place=null,bool loosePalm=false)
         {
+            bool stock=!car&&(loosePalm||GrippingStock);
+            float leftGrip=car?car.GripBlend(place,-1):0;
+            float rightGrip=car?car.GripBlend(place,1):0;
             for(int i=0;i<10;i++){
                 if(!middleHinges[i])continue;
                 int first=i<8?i/4*4:(i-8)*4;
                 int sign=first==0?-1:1;
                 float curl;
-                if(car)curl=car.GripBlend(place,sign);
+                if(car)curl=sign<0?leftGrip:rightGrip;
                 else{
                     var digit=patrolDigits[i<8?i:first+1];
-                    curl=digit?Mathf.InverseLerp(5,66,-Mathf.DeltaAngle(0,digit.localEulerAngles.x)):0;
+                    curl=digit?Mathf.InverseLerp(5,66,(stock?1:-1)*Mathf.DeltaAngle(0,digit.localEulerAngles.x)):0;
                 }
                 if(!car&&armed&&i==4&&State==MatchState.Attack)
                     curl=Mathf.Lerp(.36f,.84f,Mathf.Clamp01(shotMotion.Push*2));
-                var w=gloveCurl[i]=Mathf.Lerp(gloveCurl[i],curl,1-Mathf.Exp(-dt*(26-i%4)));
+                // The proximal joint leads the fingertip on closing. On release
+                // relax the tip first instead of straightening every joint in sync.
+                float previous=gloveCurl[i];
+                float rate=(curl>previous?26:31)-i%4;
+                float w=gloveCurl[i]=Mathf.Lerp(previous,curl,1-Mathf.Exp(-dt*rate));
+                float tip=tipCurl[i]=Mathf.Lerp(tipCurl[i],w,1-Mathf.Exp(-dt*(curl>previous?41:62)));
                 if(i>=8){
                     middleHinges[i].localRotation=Quaternion.Euler(-10*w,sign*9*w,sign*14*w);
-                    tipHinges[i].localRotation=Quaternion.Euler(-18*w,0,sign*12*w);
+                    tipHinges[i].localRotation=Quaternion.Euler(-18*tip,0,sign*12*tip);
                 }else{
                     if(car)patrolDigits[i].localRotation=Quaternion.Euler(-Mathf.Lerp(7,44+2*(i%4),w),0,0);
-                    float flex=(i%4==0?21:31+2*(i%4))*w;
-                    middleHinges[i].localRotation=Quaternion.Euler(-flex,0,0);
-                    tipHinges[i].localRotation=Quaternion.Euler(-.62f*flex,0,0);
+                    float flex=(i%4==0?21:31+2*(i%4))*(stock?1:-1);
+                    middleHinges[i].localRotation=Quaternion.Euler(flex*w,0,0);
+                    tipHinges[i].localRotation=Quaternion.Euler(.62f*flex*tip,0,0);
                 }
             }
         }
 
         void FitCostume()
         {
+            // Match the school outfit shader. The fallback character used
+            // the particle tint, causing white masks to emit light in shade.
+            PrepareKit();
             var parts=costumes;
             foreach(var mesh in parts)
             {
@@ -358,7 +475,7 @@ namespace ValleyCamcorder
                 }
                 item.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 if(!(id==8||id==14||id>=20)||!BindGlove(id,item,mesh))
-                    item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
+                    item.gameObject.AddComponent<MeshRenderer>().sharedMaterial=ink;
                 if(id<20)CostumeParts++;
             }
             skin.enabled=look==null&&CostumeParts!=15;
@@ -369,6 +486,8 @@ namespace ValleyCamcorder
         {
             if(patrol)return;
             patrol=true;
+            // The first mounted update can precede the match telemetry coroutine.
+            if(BattleRules.Has("--match-patrol")||BattleRules.Has("--match-entry"))MeasurePatrol=true;
             Present(0);
             home=start;
             visitor=player;
@@ -390,13 +509,21 @@ namespace ValleyCamcorder
             cargo.gameObject.SetActive(false);
         }
 
+        double stepSweepMs;
+        int stepSweeps;
         bool ClearStep(Vector3 at,Vector3 direction,float distance,out float floor)
         {
             floor=at.y;
             // This patrol stays on the practice lane. Probe torso clearance and
             // ground at the prospective foot position before taking each step.
-            int count=Physics.SphereCastNonAlloc(at+Vector3.up*.74f,.26f,direction,sweep,distance,
+            double began=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
+            float scale=ClearanceScale;
+            int count=Physics.SphereCastNonAlloc(at+Vector3.up*(.74f*scale),.26f*scale,direction,sweep,distance,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(MeasurePatrol){
+                stepSweeps++;
+                stepSweepMs+=(Time.realtimeSinceStartupAsDouble-began)*1000;
+            }
             if(count==sweep.Length)return false;
             for(int i=0;i<count;i++){
                 var collider=sweep[i].collider;
@@ -575,7 +702,7 @@ namespace ValleyCamcorder
                 supply.Place(this);
             }
             int cap=patrolEagle?.Capacity??4;
-            if(refillPhase>0||remaining>=cap&&(explosives==null||explosives.stock>=(squadSlot%6==2?1:3))&&(!patrolCase||patrolCase.Reserve>=4)){
+            if(refillPhase>0||remaining>=cap&&(explosives==null||explosives.stock>=(squadSlot%6==2?1:3))&&(saddleKit==null||saddleKit.stock>=3)&&(!patrolCase||patrolCase.Reserve>=4)){
                 stockTime=0;usingBag=null;return false;
             }
             var bag=supply.Find(Position);
@@ -583,7 +710,7 @@ namespace ValleyCamcorder
             if(bag==null){
                 if(remaining>cap/2)return false;
                 var near=supply.Find(Position,6f);
-                if(near==null||near.solo||near.rabbit!=Rabbit)return false;
+                if(near==null||near.solo||(guide.StrategicView.Managed?near.team!=guide.StrategicView.TeamOf(this):near.rabbit!=Rabbit))return false;
                 var dir=Vector3.ProjectOnPlane(near.point-Position,Vector3.up).normalized;
                 if(!ClearStep(Position,dir,.56f,out _))return false;
                 desired=dir*2.8f;
@@ -594,7 +721,8 @@ namespace ValleyCamcorder
                 int previous=remaining,reserve=patrolCase?patrolCase.Reserve:0;
                 remaining=Mathf.Max(remaining,cap);
                 if(patrolCase)patrolCase.Replenish();
-                if((explosives?.Supply()??false)||remaining>previous||patrolCase&&patrolCase.Reserve>reserve)supply.Credit(bag,this);
+                bool wandSupplied=saddleKit?.Supply()??false;
+                if((explosives?.Supply()??false)||wandSupplied||remaining>previous||patrolCase&&patrolCase.Reserve>reserve)supply.Credit(bag,this);
                 stockTime%=ValleyResupply.Duration;
             }
             return false;
@@ -602,6 +730,7 @@ namespace ValleyCamcorder
         ValleyNajin.TurnResponse patrolTurn;
         float locomotionWeight;
         internal static bool fullRatePlanning;
+        int failedFoot;
         Vector3 plannedVelocity,decisionPoint;
         float decisionAge;
         int decisionFrame=-100;
@@ -615,7 +744,7 @@ namespace ValleyCamcorder
             decisionAge+=dt;
             int elapsed=Time.frameCount-decisionFrame;
             if(periodic&&elapsed>0&&elapsed<5&&decisionAge<.22f&&
-                ((Time.frameCount+squadSlot)&3)!=0&&(decisionPoint-at).sqrMagnitude<.81f){
+                ((Time.frameCount+rosterOrder)&3)!=0&&(decisionPoint-at).sqrMagnitude<.81f){
                 if(remainingNodes>0)AdvancePlan();
                 return plannedVelocity;
             }
@@ -625,15 +754,40 @@ namespace ValleyCamcorder
             return plannedVelocity=MatchMove(interval,at);
         }
 
+        internal void RecordAirborne(Camera camera,string label)
+        {
+            if(!camera||!body||Fallen||armor||patrolBike||Swimming||Health<=0||joints==null)return;
+            var origin=body.position;
+            var screen=camera.WorldToViewportPoint(joints[2].position);
+            if(screen.z<=0||screen.z>50||screen.x<0||screen.x>1||screen.y<0||screen.y>1)return;
+            bool hit=GroundBelow(origin+Vector3.up*.26f,9,out var floor);
+            var left=body.InverseTransformPoint(joints[11].position);
+            var right=body.InverseTransformPoint(joints[17].position);
+            FieldTrace.Record($"POSE-FIELD {label} {screen:F3} pos={origin:F3} gap={(hit?origin.y-floor.point.y:-9):F3} floor={(hit?floor.collider.name:"none")} state={State} armed={armed} hop={hurdleTime:F3} total={hops} walk={patrolVelocity.magnitude:F3} low={lowAim:F3} ankles={left:F3}/{right:F3}");
+        }
+
         internal void AdvancePatrol(float dt)
         {
+            using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope(armor?"Actor.Drive":patrolBike?"Actor.Pedal":"Actor.Walk"):default;
             if(armor||InTransit){
+                double seatStart=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
                 for(int j=0;j<joints.Length;j++){
                     int address=(j+2)*PoseWidth;
                     var spacing=j==6?Vector3.left*.059f:j==12?Vector3.right*.059f:Vector3.zero;
                     joints[j].SetLocalPositionAndRotation(Point(poses,address)+spacing,Turn(poses,address));
                 }
-                if(armor)CrewPose(dt);else PassengerPose(dt);return;
+                // Apply hit response to the fresh pose before the seat
+                // solve. Re-solving the hands last keeps them on the controls.
+                if(flinch>0){
+                    var axis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
+                    float weight=flinch*flinch*(3-2*flinch);
+                    if(axis.sqrMagnitude>.001f)
+                        joints[2].localRotation=Quaternion.AngleAxis(9*weight,axis)*joints[2].localRotation;
+                    flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
+                }
+                if(armor)CrewPose(dt);else PassengerPose(dt);
+                if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-seatStart)*1000;
+                return;
             }
             if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
@@ -677,7 +831,10 @@ namespace ValleyCamcorder
                     break;
                 }
             double stamp=MeasurePatrol?Time.realtimeSinceStartupAsDouble:0;
+            footSweepCost=stepSweepMs=0;
+            footSweeps=stepSweeps=0;
             if(armed){
+                using var plan=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Decide"):default;
                 if(!arena&&!armor&&!patrolBike&&hurdleTime<=0&&ValleyWeather.Storm&&guide.world.Map.UnsafeBank(at)){
                     desired=LeaveFlood(at,dt);
                 }else if(FieldSupply(dt,ref desired)){
@@ -690,23 +847,31 @@ namespace ValleyCamcorder
             if(MeasurePatrol){
                 double end=Time.realtimeSinceStartupAsDouble;
                 MoveMs=(end-stamp)*1000;stamp=end;
+                if(MoveMs>6&&FieldTrace.Timing)
+                    FieldTrace.Record($"WALKMOVE frame={Time.frameCount} slot={rosterOrder} ms={MoveMs:F2} pos={at:F2} checks={stepSweepMs:F2}/{stepSweeps} plan={footSweepCost*1000:F2}/{footSweeps} swimming={Swimming} flood={ValleyWeather.Storm} first={firstStep} stuck={stationary:F2}");
             }
             AttackSlide(dt,desired,afloat);
             momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange&&lowAim<=0);
+            if(guide&&guide.Teams)desired*=guide.StrategicView.PaceScale(this);
             if(attackEntry.Active)patrolVelocity=attackEntry.Coast(desired);
             else patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0)?18f:4.5f));
             float speed=patrolVelocity.magnitude;
             if(hurdleTime>0){
-                hurdleTime=Mathf.Min(1,hurdleTime+dt/.70f);
+                hurdleTime=Mathf.Min(1,hurdleTime+dt/Mathf.Max(.4f,hurdleSpan));
                 var face=Vector3.ProjectOnPlane(hurdleTo-hurdleFrom,Vector3.up);
                 at=HurdlePoint(hurdleTime);
                 body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(face),dt*480));
                 patrolVelocity=Vector3.zero;
-                if(hurdleTime>=1)hurdleTime=0;
+                if(hurdleTime>=1){
+                    hurdleTime=0;hurdleSettle=.20f;
+                    patrolVelocity=face.normalized*Mathf.Min(1.6f,face.magnitude/hurdleSpan*.45f);
+                    audio.DemoFoot("outdoorStone",false,at);
+                }
             }
             else if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor)
                 &&(!armed||Passage(at,patrolVelocity.normalized,speed*dt+.035f)))
             {
+                failedFoot=0;
                 at+=patrolVelocity*dt;
                 float vertical=armed&&!arena?Mathf.Max(2.3f,speed*1.12f):2.3f;
                 at.y=Mathf.MoveTowards(at.y,floor,dt*vertical);
@@ -714,14 +879,16 @@ namespace ValleyCamcorder
                     Quaternion.LookRotation(patrolVelocity),dt*480));
             }
             else if(speed>.025f){
+                failedFoot++;
                 patrolVelocity=Vector3.zero;
                 plannedVelocity=Vector3.zero;
             }
+            hurdleSettle=Mathf.Max(0,hurdleSettle-dt);
             speed=patrolVelocity.magnitude;
             runBlend=Mathf.MoveTowards(runBlend,Mathf.InverseLerp(1.6f,2.45f,speed),dt*5);
-            int previous=(int)gait;
-            gait=Mathf.Repeat(gait+speed*dt*Mathf.Lerp(18.8f,13.4f,runBlend),25);
-            if(!attackEntry.Active&&speed>.18f && ((previous<12&&(int)gait>=12)||(int)gait<previous))
+            float previous=gait;
+            StepClock(speed,dt);
+            if(!attackEntry.Active&&speed>.18f && ((previous<12.5f&&gait>=12.5f)||gait<previous))
                 audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;
             int stride=(2+joints.Length)*PoseWidth;
@@ -737,21 +904,8 @@ namespace ValleyCamcorder
             float ease=move*runBlend*(Swimming||patrolBike||tow||InExchange||attackEntry.Active?0:1);
             float runFrame=93+gait*18/25;
             int ra=(int)runFrame,rb=ra<110?ra+1:93;
-            for(int i=0;i<joints.Length;i++)
-            {
-                int address=(i+2)*PoseWidth;
-                var position=Vector3.Lerp(Point(poses,a*stride+address),Point(poses,b*stride+address),gait%1);
-                var rotation=Quaternion.Slerp(Turn(poses,a*stride+address),Turn(poses,b*stride+address),gait%1);
-                position=Vector3.Lerp(position,Vector3.Lerp(Point(poses,ra*stride+address),
-                    Point(poses,rb*stride+address),runFrame-ra),runBlend);
-                rotation=Quaternion.Slerp(rotation,Quaternion.Slerp(Turn(poses,ra*stride+address),
-                    Turn(poses,rb*stride+address),runFrame-ra),runBlend);
-                Vector3 spacing=i==6?Vector3.left*.059f:i==12?Vector3.right*.059f:Vector3.zero;
-                if(i==1)spacing+=Vector3.Lerp(new Vector3(breath.x*.005f,breath.z*.003f,0),
-                    new Vector3(sway.y*.006f,sway.z*.004f,0),move);
-                joints[i].SetLocalPositionAndRotation(Vector3.Lerp(Point(poses,address),position,move)+spacing,
-                    Quaternion.Slerp(Turn(poses,address),rotation,move));
-            }
+            StrideBones(stride,a,b,ra,rb,gait%1,runFrame-ra,move,breath,sway);
+            TransferWeight(StepBlend());
             if(MeasurePatrol){
                 double end=Time.realtimeSinceStartupAsDouble;
                 StrideMs=(end-stamp)*1000;poseStamp=stamp=end;
@@ -807,6 +961,9 @@ namespace ValleyCamcorder
                     joints[arm+3].rotation=Quaternion.AngleAxis(sign*4*relaxed,body.forward)*joints[arm+3].rotation;
                 }
             }
+            // Impact must precede grip IK. Moving the chest afterwards moves
+            // the arms away from weapons which are anchored outside the rig.
+            AbsorbImpact(dt);
             PoseCheck("spine");
             ShowToy(showcase,dt);
             if(MeasurePatrol&&refill){
@@ -820,6 +977,9 @@ namespace ValleyCamcorder
             if(InExchange && visitor)Exchange(dt);
             else if(Response==Greeting.Talking)
                 joints[5].localRotation*=Quaternion.Euler(4*Mathf.Sin(Time.time*7),0,3);
+            bool loosePalm=NaturalPatrol&&!armed&&!showcase&&showing<=0&&!refill&&refillPhase<=0&&!InExchange&&!tow&&!patrolBike&&!Swimming&&hurdleTime<=0;
+            float easeHand=loosePalm?1-Mathf.SmoothStep(0,1,move):0;
+            if(easeHand>0)RelaxPatrolHands(easeHand,Time.time+phase*21);
             for(int i=0;i<patrolDigits.Length;i++){
                 if(!patrolDigits[i])continue;
                 float opening=Answering&&InExchange&&i<4?0:FingerOpening;
@@ -829,14 +989,17 @@ namespace ValleyCamcorder
                     if(i==5||i==6)curl=GestureKey(showing,19+i-5);
                     else curl*=1-.76f*GestureKey(showing,11)/72;
                 }
-                var goalCurl=Quaternion.Euler(-curl,0,0);
+                if(easeHand>0)curl+=(2.9f*Mathf.Sin(Time.time*1.63f+phase*22-i*.37f)-6)*easeHand;
+                var goalCurl=Quaternion.Euler(loosePalm?curl:-curl,0,0);
                 bool precise=armed||tow||patrolBike||refillPhase>0||showing>0||InExchange;
                 patrolDigits[i].localRotation=precise?goalCurl:Quaternion.Slerp(
                     patrolDigits[i].localRotation,goalCurl,1-Mathf.Exp(-dt*(23-2*(i%4))));
             }
             Swim(dt);
             if(armed){
-                LowAimPose(dt);RecoilPose(dt);PoseCheck("gesture");MatchPose(dt);PoseCheck("match");
+                LowAimPose(dt);RecoilPose(dt);PoseCheck("gesture");
+                using(ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Hold"):default)MatchPose(dt);
+                PoseCheck("match");
                 bool focus=State==MatchState.Attack&&!Swimming&&!patrolBike&&!InExchange&&FieldGun&&FieldGun.gameObject.activeInHierarchy;
                 float gap=focus?Vector3.Distance(joints[5].position,FieldGun.position):0;
                 cheek=Mathf.Lerp(cheek,Mathf.InverseLerp(.17f,.33f,gap),1-Mathf.Exp(-dt*13));
@@ -859,14 +1022,16 @@ namespace ValleyCamcorder
                 attentionAngles=Vector3.SmoothDamp(attentionAngles,attention,ref attentionVelocity,.148f,150,dt);
                 OrientHead(attentionAngles);
             }
-            FlexGloves(dt);
-            FollowSlope(dt);
+            // A one-frame show request can leave the toy on the wrist for the
+            // remainder of its gesture. Preserve that arm until it is stowed.
+            if(loosePalm)
+                EmptyArmCycle(move,runBlend,beat,dt);
+            RollSleeves(dt);
+            using(ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Flex"):default)FlexGloves(dt,loosePalm:loosePalm);
+            if(loosePalm||adjustment>0)AccessoryBeat(dt,move,loosePalm);
+            using(ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Slope"):default)FollowSlope(dt);
             PoseCheck("head-gloves");poseStamp=0;
             if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-stamp)*1000;
-            flinch=Mathf.MoveTowards(flinch,0,dt*3.4f);
-            var leanAxis=Vector3.Cross(Vector3.up,body.InverseTransformDirection(impactDirection));
-            if(!patrolBike&&leanAxis.sqrMagnitude>.001f)
-                joints[2].localRotation=Quaternion.AngleAxis(flinch*18,leanAxis)*joints[2].localRotation;
         }
 
         ValleyPlayer guide;
@@ -889,7 +1054,9 @@ namespace ValleyCamcorder
             float roll=Mathf.Sin(cycle*2*Mathf.PI)*(1-submerged)*13;
             float lift=depth-.19f-submerged*.82f;
             patrolCollider.direction=buoyancy>.5f?2:1;
-            patrolCollider.center=Vector3.up*Mathf.Lerp(1.02f,lift,buoyancy);
+            // Hip lift is measured in world metres, collider.center in
+            // scaled rig units. They must describe the same swimming body.
+            patrolCollider.center=Vector3.up*Mathf.Lerp(1.02f,lift/Mathf.Max(.05f,body.lossyScale.y),buoyancy);
             var hips=joints[1];
             hips.position=Vector3.Lerp(hips.position,at+Vector3.up*lift,buoyancy);
             hips.rotation=Quaternion.Slerp(hips.rotation,body.rotation*Quaternion.Euler(84,0,0)*Quaternion.Euler(0,roll,0),buoyancy);
@@ -933,6 +1100,7 @@ namespace ValleyCamcorder
             }
             if(Health>0)
             {
+                if(strength>0)StopStanding();
                 impactDirection=direction.normalized;
                 flinch=Mathf.Max(flinch,Mathf.Clamp01(strength/13));
                 return;
@@ -968,9 +1136,9 @@ namespace ValleyCamcorder
             var d=Position+Vector3.up*(Fallen?0:.85f)-from;
             float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);
             if(w<.035f)return;
-            if(w>.25f&&exposure)exposure.Ignite();
+            if(w>.25f&&exposure)using(new FieldTrace.Measurement("Blast.ignite"))exposure.Ignite();
             healthExact=Mathf.Max(0,healthExact-Mathf.RoundToInt(damage*w));
-            if(w*force<3&&Health>0){flinch=w;return;}
+            if(w*force<3&&Health>0){StopStanding();flinch=w;return;}
             var v=(d.normalized+Vector3.up*.65f).normalized*Mathf.Min(14,w*force);
             if(Fallen){
                 foreach(var part in physicalBones)if(part)part.AddForce(v,ForceMode.VelocityChange);
@@ -982,23 +1150,101 @@ namespace ValleyCamcorder
             Fall(body.position+Vector3.up,v);
         }
         float riseAt;
+        // A ragdoll is parented to unit-scale physics bodies in world space.
+        // Do not feed those scales back into the much smaller nested child rig.
+        struct PatrolJointPose {
+            internal Vector3 position,scale;
+            internal Quaternion rotation;
+        }
+        PatrolJointPose[] beforeFall;
+        Transform beforeFallRoot;
+        Bounds beforeFallBounds;
+        bool beforeFallOffscreen;
+
         void RecoverFall(){
             GroundDefence();
             if(Health<=0||Time.time<riseAt||!physicalBones[1]||Mathf.Abs(physicalBones[1].linearVelocity.y)>1.4f)return;
             var origin=physicalBones[1].position;
             if(!GroundBelow(origin+Vector3.up*.6f,2,out var hit)||hit.normal.y<.65f)return;
+            CaptureLanding();
             foreach(var rb in physicalBones)if(rb){
                 int index=System.Array.IndexOf(physicalBones,rb);
                 int parent=recipe.bones[index].parent;
-                joints[index].SetParent(parent>=0?joints[parent]:body,false);
+                var bone=joints[index];
+                var pose=beforeFall[index];
+                bone.SetParent(parent>=0?joints[parent]:body,false);
+                bone.SetLocalPositionAndRotation(pose.position,pose.rotation);
+                bone.localScale=pose.scale;
                 rb.gameObject.SetActive(false);Destroy(rb.gameObject);
             }
             physicalBones=null;body.position=hit.point;patrolVelocity=Vector3.zero;
+            skin.rootBone=beforeFallRoot;
+            skin.updateWhenOffscreen=beforeFallOffscreen;
+            skin.localBounds=beforeFallBounds;
             patrolCollider.enabled=true;rideDelay=5;cooldown=1;flinch=.6f;
+            StandAfterLanding();
         }
+        static void LinkFall(Transform node,Rigidbody parent,Vector3 anchor)
+        {
+            var joint=node.gameObject.AddComponent<CharacterJoint>();
+            joint.connectedBody=parent;
+            joint.anchor=node.InverseTransformPoint(anchor);
+            joint.autoConfigureConnectedAnchor=false;
+            joint.connectedAnchor=parent.transform.InverseTransformPoint(anchor);
+            joint.lowTwistLimit=new SoftJointLimit{limit=-22};
+            joint.highTwistLimit=new SoftJointLimit{limit=22};
+            joint.swing1Limit=new SoftJointLimit{limit=55};
+            joint.swing2Limit=new SoftJointLimit{limit=35};
+            joint.enableProjection=true;
+        }
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // Exercise the real constraint, CCD and contact paths in an
+        // isolated physics scene. Never tick the live level or a player.
+        static bool primedFall;
+        internal static void PrimeFall()
+        {
+            if(primedFall||Array.IndexOf(Environment.GetCommandLineArgs(),"--skip-fall-prime")>=0)return;
+            primedFall=true;
+            double start=Time.realtimeSinceStartupAsDouble;
+            Scene scene=SceneManager.CreateScene("Fall contact preparation",new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+            try{
+                var local=scene.GetPhysicsScene();
+                GameObject Node(string name,Vector3 at){
+                    var n=new GameObject(name);
+                    SceneManager.MoveGameObjectToScene(n,scene);
+                    n.transform.position=at;
+                    return n;
+                }
+                var floor=Node("Contact",Vector3.down*.1f);
+                floor.AddComponent<BoxCollider>().size=new Vector3(3,.2f,3);
+                Rigidbody parent=null;
+                for(int k=0;k<3;k++){
+                    var node=Node("Joint",Vector3.up*(.23f+.42f*k));
+                    var c=node.AddComponent<CapsuleCollider>();
+                    c.radius=.085f;c.height=.43f;
+                    var bone=node.AddComponent<Rigidbody>();
+                    bone.mass=2;bone.interpolation=RigidbodyInterpolation.Interpolate;
+                    bone.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+                    bone.linearVelocity=Vector3.down*2;
+                    if(parent){
+                        Physics.IgnoreCollision(parent.GetComponent<CapsuleCollider>(),c);
+                        LinkFall(node.transform,parent,node.transform.position-Vector3.up*.21f);
+                    }
+                    parent=bone;
+                }
+                parent.AddForceAtPosition(Vector3.right*3,parent.position+Vector3.up*.09f,ForceMode.VelocityChange);
+                for(int i=0;i<6;i++)local.Simulate(.02f);
+            }finally{
+                SceneManager.UnloadSceneAsync(scene);
+            }
+            Debug.Log($"FALL PRIME startupMs={(Time.realtimeSinceStartupAsDouble-start)*1000:F1}");
+        }
+#endif
         void Fall(Vector3 point,Vector3 impulse)
         {
-            kneelTime=0;melee?.Hide();
+            using var fallTime=new FieldTrace.Measurement("Npc.Fall");
+            StopStanding();
+            EndPass();kneelTime=0;melee?.Hide();
             if(Health<=0)FieldTrace.Note(this,"down");
             explosives?.Hide();
             patrolEagle?.Hide();
@@ -1042,32 +1288,70 @@ namespace ValleyCamcorder
                 physicalBones[i]=rigid;
                 if((point-node.position).sqrMagnitude<distance){distance=(point-node.position).sqrMagnitude;closest=rigid;}
                 int parent=recipe.bones[i].parent;
-                if(parent>=0&&physicalBones[parent]){
-                    var joint=node.gameObject.AddComponent<CharacterJoint>();
-                    joint.connectedBody=physicalBones[parent];
-                    joint.anchor=node.InverseTransformPoint(anchors[i]);
-                    joint.autoConfigureConnectedAnchor=false;
-                    joint.connectedAnchor=joint.connectedBody.transform.InverseTransformPoint(anchors[i]);
-                    joint.lowTwistLimit=new SoftJointLimit{limit=-22};
-                    joint.highTwistLimit=new SoftJointLimit{limit=22};
-                    joint.swing1Limit=new SoftJointLimit{limit=55};
-                    joint.swing2Limit=new SoftJointLimit{limit=35};
-                    joint.enableProjection=true;
-                }
+                if(parent>=0&&physicalBones[parent])LinkFall(node,physicalBones[parent],anchors[i]);
             }
-            foreach(int i in segments)joints[i].SetParent(physicalBones[i].transform,true);
+            beforeFall??=new PatrolJointPose[joints.Length];
+            beforeFallRoot=skin.rootBone;
+            beforeFallBounds=skin.localBounds;
+            beforeFallOffscreen=skin.updateWhenOffscreen;
+            foreach(int i in segments){
+                var bone=joints[i];
+                beforeFall[i]=new PatrolJointPose {
+                    position=bone.localPosition,rotation=bone.localRotation,scale=bone.localScale
+                };
+                bone.SetParent(physicalBones[i].transform,true);
+            }
             skin.rootBone=transform;
             skin.localBounds=new Bounds(transform.InverseTransformPoint(body.position),Vector3.one*20);
             skin.updateWhenOffscreen=true;
             closest.AddForceAtPosition(impulse,closest.position+Vector3.ClampMagnitude(point-closest.position,.12f),ForceMode.VelocityChange);
         }
 
+        // Evaluate one gait when its blend is exactly at an endpoint.
+        // Keep angular interpolation for all mixed walk/run and idle poses.
+        void StrideBones(int stride,int a,int b,int ra,int rb,float walkT,float runT,
+            float move,Vector3 breath,Vector3 sway)
+        {
+            using var cost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Bones"):default;
+            bool running=runBlend>=1;
+            int from=(running?ra:a)*stride,to=(running?rb:b)*stride;
+            float phase=running?runT:walkT;
+            bool mixed=!running&&runBlend>0;
+            var center=Vector3.Lerp(new Vector3(breath.x*.005f,breath.z*.003f,0),
+                new Vector3(sway.y*.006f,sway.z*.004f,0),move);
+            for(int i=0;i<joints.Length;i++)
+            {
+                int k=(i+2)*PoseWidth;
+                var pos=Point(poses,k);
+                var rotation=Turn(poses,k);
+                if(move>0){
+                    var p=Vector3.Lerp(Point(poses,from+k),Point(poses,to+k),phase);
+                    var q=Quaternion.Slerp(Turn(poses,from+k),Turn(poses,to+k),phase);
+                    if(mixed){
+                        p=Vector3.Lerp(p,Vector3.Lerp(Point(poses,ra*stride+k),
+                            Point(poses,rb*stride+k),runT),runBlend);
+                        q=Quaternion.Slerp(q,Quaternion.Slerp(Turn(poses,ra*stride+k),
+                            Turn(poses,rb*stride+k),runT),runBlend);
+                    }
+                    pos=Vector3.Lerp(pos,p,move);
+                    rotation=Quaternion.Slerp(rotation,q,move);
+                }
+                if(i==1)pos+=center;
+                else if(i==6)pos.x-=.059f;
+                else if(i==12)pos.x+=.059f;
+                joints[i].SetLocalPositionAndRotation(pos,rotation);
+            }
+        }
         float patrolDebt;
         void Update()
         {
+            using var entryAudit=ValleyEntryReview.Measure(1);
+            using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Total"):default;
+            if(patrol&&guide&&guide.StrategicView&&guide.StrategicView.HoldActor(this))return;
             if(kneelTime>0){Kneel(Time.deltaTime);return;}
             if(patrol&&armed&&guide&&guide.BattleLive)RecoverHealth(Time.deltaTime);
             if(Fallen){if(Time.timeScale>0)RecoverFall();return;}
+            if(Rising){AdvanceStanding(Time.deltaTime);return;}
             if(recipe==null)return;
             if(patrol){
                 double start=Time.realtimeSinceStartupAsDouble;
@@ -1086,7 +1370,9 @@ namespace ValleyCamcorder
                 patrolDebt=0;
                 AdvancePatrol(Mathf.Min(.064f,step));
                 PatrolMs=(Time.realtimeSinceStartupAsDouble-start)*1000;
-                if(PatrolMs>80)Debug.LogWarning($"PATROL HITCH {name} {PatrolMs:F1}ms {State} move={MoveMs:F1} stride={StrideMs:F1} pose={PoseMs:F1} bike={(bool)patrolBike} armor={(bool)armor}");
+                if(MeasurePatrol)MatchObserver?.SamplePatrol(this);
+                if(MeasurePatrol&&PatrolMs>3.5)FieldTrace.Record($"AGENT frame={Time.frameCount} name={name} ms={PatrolMs:F1} move={MoveMs:F1} stride={StrideMs:F1} pose={PoseMs:F1} state={State} bike={(bool)patrolBike} armor={(bool)armor}");
+                if(PatrolMs>80)Debug.LogWarning($"PATROL HITCH {name} {PatrolMs:F1}ms {State} move={MoveMs:F1} stride={StrideMs:F1} pose={PoseMs:F1} bike={(bool)patrolBike} armor={(bool)armor} frame={Time.frameCount} measured={MeasurePatrol} other={(MeasurePatrol?PatrolMs-MoveMs-StrideMs-PoseMs:-1):F1}");
                 return;
             }
             elapsed=Mathf.Repeat(elapsed+Time.deltaTime,recipe.frames/(float)recipe.rate);
@@ -1102,6 +1388,7 @@ namespace ValleyCamcorder
 
         internal void Present(float frame)
         {
+            using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Actor.Pose"):default;
             frame=Mathf.Repeat(frame,recipe.frames);
             var a=(int)frame;
             var b=(a+1)%recipe.frames;

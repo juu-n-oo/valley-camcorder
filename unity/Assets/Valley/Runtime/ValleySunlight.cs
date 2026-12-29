@@ -33,8 +33,11 @@ namespace ValleyCamcorder
             var value=Project(camera,sun?-sun.transform.forward:Direction);
             if(!tape.sunlightEnabled||!sun||!sun.enabled||!tape.player.PlaybackStarted||
                 tape.player.Underwater||tape.player.Health<=0||tape.player.Rewinding)value.z=0;
+            bool legacy=ValleyForest.RenderProbe==ValleyTape.RenderGroup.PerPixelSun;
+            if(ValleyForest.RenderProbe==ValleyTape.RenderGroup.DaylightOff)value.z=0;
             Shader.SetGlobalVector("_ValleySunlight",value);
-            Shader.SetGlobalVector("_ValleySunStrength",new Vector4(tape.sunShafts*ValleyWeather.Shafts,tape.lensFlare*ValleyWeather.Flare,0,0));
+            Shader.SetGlobalVector("_ValleySunStrength",new Vector4(tape.sunShafts*ValleyWeather.Shafts,
+                tape.lensFlare*ValleyWeather.Flare,legacy?1:0,ValleyForest.RenderProbe==ValleyTape.RenderGroup.Stabilise?1:0));
         }
     }
 }

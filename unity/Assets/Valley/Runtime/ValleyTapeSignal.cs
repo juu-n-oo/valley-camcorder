@@ -8,6 +8,23 @@ namespace ValleyCamcorder
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData data)
         {
             var camera=data.cameraData.camera;
+            // One coherent atmospheric column for the entire overhead image,
+            // including distant props that use the standard URP shaders.
+            bool overhead=camera==ValleyStrategicView.Overhead&&camera.transform.position.y>164
+                &&camera.transform.forward.y<-.68f&&passMaterial;
+            // The tactical plate is a short orthographic exposure. Skip both
+            // the URP cloud layer and the material fallback, preserving weather
+            // on the live perspective flight and end-of-round film.
+            if(camera==ValleyStrategicView.Overhead&&camera.orthographic){
+                Shader.SetGlobalFloat("_ValleyCloudCompositor",1);
+                return;
+            }
+            Shader.SetGlobalFloat("_ValleyCloudCompositor",overhead?1:0);
+            if(overhead){
+                requirements|=ScriptableRenderPassInput.Depth;
+                base.AddRenderPasses(renderer,ref data);
+                return;
+            }
             if(camera.cameraType!=CameraType.Game || !camera.TryGetComponent<ValleyTape>(out var tape) || !tape.player)
                 return;
             var viewport=camera.rect;
@@ -15,6 +32,9 @@ namespace ValleyCamcorder
             Shader.SetGlobalFloat("_TapeNoise",tape.player.Paused?1:0);
             Shader.SetGlobalFloat("_IndexGain",tape.brightness-1);
             Shader.SetGlobalFloat("_ValleyBlastExposure",tape.player.BlastExposure);
+            var drift=tape.LensShift;
+            Shader.SetGlobalVector("_ValleyGlassDrift",new Vector4(drift.x,drift.y,0,0));
+            Shader.SetGlobalVector("_ValleyLens",new Vector4(tape.LensBlend,camera.aspect,1f/Mathf.Max(1,camera.pixelHeight),0));
             ValleySunlight.Prepare(camera,tape);
             requirements|=ScriptableRenderPassInput.Depth;
             base.AddRenderPasses(renderer,ref data);

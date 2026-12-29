@@ -67,10 +67,14 @@ namespace ValleyCamcorder
             ramp.transform.position=new Vector3(1400,35,1400);ramp.transform.localScale=new Vector3(6,.3f,140);
             var material=new Material(bike.MaterialOf("frame"));material.SetColor("_BaseColor",new Color(.47f,.48f,.43f));
             ramp.GetComponent<Renderer>().sharedMaterial=material;
+            bool racing=Array.IndexOf(Environment.GetCommandLineArgs(),"--open-pace")>=0;
+            ramp.transform.localScale=new Vector3(22,.3f,racing?928:440);
+            if(racing){Physics.SyncTransforms();yield return FleetRun();}
             Place(0,0);player.Warp(bike.transform.position+bike.Right*.78f,0,0);
             player.Step(.02f,new ValleyPlayer.Controls{range=true});yield return Drive(Mathf.CeilToInt((ValleyCycleReference.MountDuration+.15f)/Time.fixedDeltaTime));
             if(!Assert(player.Bicycle==bike&&bike.Ready,"F mounts and settles on the physical test road"))yield break;
             var avatar=player.GetComponent<ValleyYunmi>();
+            if(racing){avatar.ThirdPerson=true;yield return PedalRun();yield break;}
             var cam=player.view.transform;
             avatar.ThirdPerson=true;
             var first=Vector3.zero;
@@ -184,6 +188,81 @@ namespace ValleyCamcorder
             yield return null;Capture("08-courtyard.png",false);
             if(!Assert(!player.Bicycle&&!bike.Rider&&avatar.ThirdPerson,"Dismount returns to walking in third person"))yield break;
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live bicycle slope assertions\n"+string.Join("\n",passed));Exit(0);
+        }
+        float carPace,carBoost;
+        IEnumerator FleetRun(){
+            var start=ramp.transform.position+Vector3.up*.15f-Vector3.forward*94;
+            int count=0;
+            // Run the player drive function with real hull, ground and cast
+            // filters. Sample final full seconds, also verify displacement.
+            for(int c=0;c<16;c++){
+                var kit=new HouseKit();
+                if(c<10)kit.Preset(c%5+1,c>=5);else kit.ScoutSet(c-8);
+                string key=c<10?(c<5?"H":"T")+(c%5+1):"S"+(c-8);
+                player.Warp(start-Vector3.right*1.5f,0,0);
+                var car=ValleyHouseArmor.Spawn(player,start,Vector3.forward,kit);
+                car.ReviewDrive=true;car.RollingStart();
+                Physics.SyncTransforms();
+                float road=0,fast=0;
+                for(int tick=0;tick<420;tick++){
+                    bool surge=tick>=195;
+                    var prev=car.transform.position;
+                    car.Drive(.02f,1,0,surge,false,false,false,false);
+                    float distance=Vector3.Dot(car.transform.position-prev,Vector3.forward);
+                    if(tick>=145&&tick<195)road+=distance;
+                    if(tick>=370)fast+=distance;
+                    if(tick%25==24)yield return null;
+                }
+                float travel=Vector3.Dot(car.transform.position-start,Vector3.forward);
+                carPace=Mathf.Max(carPace,road);
+                carBoost=Mathf.Max(carBoost,fast);
+                bool passed=travel>45&&road>=5.8f&&fast>road*1.49f&&!car.Flooded;
+                if(passed)count++;
+                Debug.Log($"ROAD HULL key={key} ride={road:F3} boost={fast:F3} x={travel:F2} pass={passed}");
+                car.Release();car.gameObject.SetActive(false);Destroy(car.gameObject);
+                yield return null;
+            }
+            if(!Assert(count==16&&carPace>16&&carBoost>26,"All land patrols cover a straight and attain both cruise speeds"))yield break;
+        }
+
+        IEnumerator PedalRun(){
+            var end=new WaitForFixedUpdate();
+            bool valid=true;
+            float pace=0,boost=0;
+            float tick=Time.fixedDeltaTime;
+            for(int mode=0;mode<2;mode++){
+                bool sprint=mode==1;
+                Place(0,0);yield return Drive(27);
+                float travel=0,measured=0,peakRPM=0,high=0;
+                int contacts=0,total=0;
+                for(float time=0;time<12;time+=tick){
+                    var p=bike.Body.position;
+                    player.Step(tick,new ValleyPlayer.Controls{move=Vector2.up,run=sprint});
+                    yield return end;
+                    float step=bike.Body.position.z-p.z;
+                    travel+=step;
+                    if(time>=10){measured+=step;total++;if(bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded)contacts++;}
+                    peakRPM=Mathf.Max(peakRPM,bike.Motion.Cadence);
+                    high=Mathf.Max(high,bike.Speed);
+                    if(time<8&&time+tick>=8)Capture(sprint?"Sprint.png":"Cruise.png",true);
+                }
+                float result=measured/(total*tick);
+                if(sprint)boost=result;else pace=result;
+                bool run=bike.Rider==player&&player.Bicycle==bike&&bike.CanRide&&peakRPM<134&&contacts>=total*.9f&&
+                    result>(sprint?carBoost:carPace)+.7f;
+                var from=bike.Body.position;
+                float brake=0;
+                for(;brake<8&&Mathf.Abs(bike.Speed)>.15f;brake+=tick){
+                    player.Step(tick,new ValleyPlayer.Controls{jumpHeld=true});yield return end;
+                }
+                float stop=(bike.Body.position-from).magnitude;
+                run&=brake<6&&bike.Rider==player&&bike.transform.up.y>.86f;
+                valid&=run;
+                Debug.Log($"ROAD CYCLE sprint={sprint} mps={result:F3} peak={high:F3} rpm={peakRPM:F2} wheels={contacts}/{total} x={travel:F2} stop={stop:F2} seconds={brake:F3} seated={bike.Rider==player} pass={run}");
+            }
+            Debug.Log($"ROAD VERDICT bike={pace:F3}/{boost:F3} car={carPace:F3}/{carBoost:F3} pass={valid}");
+            if(!Assert(valid,"A grounded bicycle beats the quickest patrol in both gears, brakes and retains the rider"))yield break;
+            File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+string.Join("\n",passed));Exit(0);
         }
         void Capture(string name,bool side)
         {

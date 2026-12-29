@@ -21,6 +21,7 @@ namespace ValleyCamcorder
 
         void Update()
         {
+            using var entryAudit=ValleyEntryReview.Measure(9);
             if(Marked)
                 transform.localRotation=rest*Quaternion.Euler(-.83f*Mathf.Rad2Deg*
                     Mathf.SmoothStep(0,1,(Time.time-hitAt)/.32f),0,0);

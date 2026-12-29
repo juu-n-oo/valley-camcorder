@@ -108,6 +108,9 @@ namespace ValleyCamcorder
                 int i=int.Parse(mesh.name.Split('-')[1]);
                 if(i==12)
                 {
+                    // The replacement glass envelope is authored directly in metres.
+                    // Its radius applies to the sphere cast, resting height and wet line.
+                    Data.marbleRadius=mesh.bounds.extents.x;
                     foreach(int key in Data.marbleShells)meshes[key]=mesh;
                     continue;
                 }

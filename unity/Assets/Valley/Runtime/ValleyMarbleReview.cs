@@ -100,7 +100,7 @@ namespace ValleyCamcorder
      var fore=2*(Rest(left?23:24)-Rest(upper+1));
      var wrist=elbow.position+elbow.rotation*fore;
      var direction=(elbow.rotation*fore).normalized;
-     skin.BakeMesh(baked);
+     skin.BakeMesh(baked,true);
      arms++;
      var bind=skin.sharedMesh.vertices;
      var vertices=baked.vertices;
@@ -195,10 +195,54 @@ namespace ValleyCamcorder
    var road=ValleyManifest.Point(player.world.Map.spawn);
    var gear=player.Equipment;
    if(Environment.GetCommandLineArgs().Contains("--measure-pace")){
+    // A fixed spawn-to-north line runs through loose furniture on the
+    // camp map. Keep that contact case and measure unimpeded stride on a
+    // separate, prequalified strip. Never retry based on measured speed.
+    player.Warp(road,0,0);
+    player.Step(.02f,new ValleyPlayer.Controls{slot=3});
+    yield return Frames(115,default);
+    var spawnOrigin=player.transform.position;
+    float released=0;
+    for(int t=0;t<86;t++){
+     player.Step(.02f,new ValleyPlayer.Controls{move=t<50?Vector2.up:Vector2.zero,run=t<50});
+     yield return null;
+     if(t==49)released=player.transform.position.z;
+     if(t==54){
+      var at=player.transform.position+Vector3.up*.75f;
+      CaptureAt("brake-camp.png",at+Vector3.right*2.95f+Vector3.forward*.38f,at,39);
+     }
+    }
+    Debug.Log($"PACE spawn={spawnOrigin:F3} coast={player.transform.position.z-released:F3} endSpeed={player.LauncherTravelSpeed:F3}");
+    var controller=player.GetComponent<CharacterController>();
+    bool DryStrip(Vector3 start,out Vector3 at){
+     at=start;
+     float previous=0;
+     for(int j=0;j<=44;j++){
+      var q=start+Vector3.forward*(.25f*j);
+      if(!Physics.Raycast(q+Vector3.up*3,Vector3.down,out var h,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+         ||h.normal.y<.99f||!player.world.Map.Explorable(h.point)||player.world.Map.RiverAbove(h.point+Vector3.up*.065f))return false;
+      if(j==0)at=h.point;
+      else if(Mathf.Abs(h.point.y-previous)>.032f||Mathf.Abs(h.point.y-at.y)>.4f)return false;
+      previous=h.point.y;
+      float radius=controller.radius+.12f;
+      if(Physics.CheckCapsule(h.point+Vector3.up*(radius+.085f),h.point+Vector3.up*(controller.height+.1f-radius),
+         radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+     }
+     return true;
+    }
+    Vector3 lane=default;
+    bool found=false;
+    Physics.SyncTransforms();
+    for(int ring=0;ring<=12&&!found;ring++)
+     for(int a=-ring;a<=ring&&!found;a++)
+      for(int b=-ring;b<=ring&&!found;b++)
+       if(Mathf.Max(Mathf.Abs(a),Mathf.Abs(b))==ring)
+        found=DryStrip(spawnOrigin+new Vector3(2*a,0,2*b),out lane);
+    if(!Require(found,$"Dry, clear 11m pace strip {lane:F3}"))yield break;
     var rows=new List<string>{"mode,tick,x,z,phase,step,spread,leftSlip,rightSlip,leftReach,rightReach,armLength"};
     var skeleton=ValleyNajinAssets.Data.skeleton;
     foreach(bool run in new[]{false,true}){
-     player.Warp(road,0,0);
+     player.Warp(lane,0,0);
      player.Step(.02f,new ValleyPlayer.Controls{slot=3});
      yield return Frames(115,default);
      var feet=new[]{najin.ReviewAnkle(-1),najin.ReviewAnkle(1)};
@@ -233,7 +277,7 @@ namespace ValleyCamcorder
      File.WriteAllLines(Path.Combine(folder,"banks.csv"),ground);
     }
     var transitions=new List<string>{"tick,metres,pitch,sink,extend,span"};
-    player.Warp(road,0,0);
+    player.Warp(lane,0,0);
     yield return Frames(45,default);
     var origin=player.transform.position;
     float peakLean=0,peakSink=0,release=0;
@@ -256,6 +300,30 @@ namespace ValleyCamcorder
     float glide=Vector3.Dot(player.transform.position-origin,player.transform.forward)-release;
     if(!Require(peakLean>4&&peakSink>.12f&&glide>.6f&&glide<.9f&&player.momentum.pose.sqrMagnitude<.00001f,
        $"Acceleration {peakLean:F2} deg, brake {glide:F3}m, settle"))yield break;
+    // Reuse the measured release point to place a controlled solid wall
+    // inside the normal stopping distance. The real controller must stop.
+    var stopWall=new GameObject("Sprint brake contact").AddComponent<BoxCollider>();
+    try{
+     stopWall.size=new Vector3(3,3,.12f);
+     float stopAt=origin.z+release+.28f;
+     stopWall.transform.position=new Vector3(origin.x,origin.y+1,stopAt+controller.radius+.06f);
+     Physics.SyncTransforms();
+     player.Warp(lane,0,0);
+     yield return Frames(45,default);
+     float approach=0,residual=float.PositiveInfinity;
+     for(int t=0;t<86;t++){
+      player.Step(.02f,new ValleyPlayer.Controls{move=t<50?Vector2.up:Vector2.zero,run=t<50});
+      yield return null;
+      if(t==49)approach=player.LauncherTravelSpeed;
+      if(t==57)residual=player.LauncherTravelSpeed;
+     }
+     float offset=player.transform.position.z-stopAt;
+     if(!Require(approach>4.9f&&Mathf.Abs(offset)<.11f&&residual<.25f,
+         $"Brake into wall entry={approach:F3} offset={offset:F3} residual={residual:F3}"))yield break;
+    }finally{
+     stopWall.enabled=false;
+     Destroy(stopWall.gameObject);
+    }
     var check=new ValleyGait.Momentum();
     check.Tick(.02f,2.75f,0,true);
     if(!Require(!check.Sliding,"No slide after walking"))yield break;
@@ -271,6 +339,9 @@ namespace ValleyCamcorder
      if(reviewArgs.Contains("--surface-all")||fields[^1]=="uncertain")requested.Add((int.Parse(fields[0]),int.Parse(fields[1]),int.Parse(fields[2])));
     }
    }
+   if(reviewArgs.Contains("--contact-cycle"))
+    foreach(int index in new[]{1,2,3,5})foreach(int f in new[]{0,8,16,22,33,38,46,54,65})
+     for(int hand=0;hand<2;hand++)if(index!=2||hand==0)requested.Add((index,f,hand));
    bool allPads=Environment.GetCommandLineArgs().Contains("--all-pads");
    using var dump=new BinaryWriter(File.Create(Path.Combine(folder,"pads.bin")));
    foreach(int slot in new[]{3,1,2,5}){
@@ -424,7 +495,7 @@ namespace ValleyCamcorder
     Clear(a);
    }
    File.WriteAllLines(Path.Combine(folder,"tower.csv"),trace);
-   var tabs=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).Where(f=>f.kind=="carLock"&&f.window&&f.vehicleDoors!=null).ToArray();
+   var tabs=FindObjectsByType<ValleyFixture>().Where(f=>f.kind=="carLock"&&f.window&&f.vehicleDoors!=null).ToArray();
    foreach(int size in new[]{4,3}){
     foreach(var tab in tabs.Where(t=>t.vehicleDoors.Length==size).OrderBy(t=>t.transform.position.x).ThenBy(t=>t.transform.position.z)){
      var door=tab.GetComponentsInParent<ValleyFixture>().FirstOrDefault(c=>c.kind=="carDoor");
@@ -587,7 +658,11 @@ namespace ValleyCamcorder
      player.Step(.02f,input);yield return null;
      if(i%5!=0||!gear.Visible||!gear.WeaponRoot||(!gear.Busy&&i>10))continue;
      var root=gear.WeaponRoot;
-     var parts=root.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh&&m.TryGetComponent<MeshRenderer>(out var renderer)&&renderer.enabled).ToArray();
+     var parts=root.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh&&
+#if !UNITY_EDITOR
+         m.sharedMesh.isReadable&&
+#endif
+         m.TryGetComponent<MeshRenderer>(out var renderer)&&renderer.enabled&&!renderer.forceRenderingOff).ToArray();
      if(parts.Length==0)continue;
      for(int side=0;side<2;side++){
       var hand=side==0?player.hands.CurrentRight:player.hands.CurrentLeft;
@@ -1295,7 +1370,9 @@ namespace ValleyCamcorder
    yield return Frames(16,default);
    var fired=gear.Shots-before;var rounds=FindObjectsByType<ValleyToyCar>().Where(p=>p.IsMarble).ToArray();
    if(!Require(fired>=3&&gear.Ammo==20-fired&&rounds.Length==fired,"A live SMG burst consumes and launches one marble per shot"))yield break;
-   float expectedRadius=gear.Assets.Data.marbleRadius*gear.Assets.Data.gears[2].scale*(ValleyNajinAssets.Available?.40f:.56f);
+   const float expectedRadius=.008f;
+   if(!Require(Mathf.Abs(bounds.extents.x-expectedRadius)<.00001f&&
+      Mathf.Abs(gear.Assets.Data.marbleRadius-bounds.extents.x)<.00001f,"Physical radius matches the 16 mm glass shell"))yield break;
    Debug.Log("World scale check "+expectedRadius+" observed "+rounds[0].CollisionRadius);
    if(!Require(rounds.All(r=>r.transform.Find("Marble glass shell")&&Mathf.Abs(r.CollisionRadius-expectedRadius)<.00001f&&
          Mathf.Abs(r.transform.Find("Marble glass shell").lossyScale.x*bounds.size.x-.016f)<.0001f),"Every launched round retains its glass shell and spherical collision radius"))yield break;
@@ -1385,7 +1462,13 @@ namespace ValleyCamcorder
    wall.transform.position=road+Vector3.right*5+Vector3.up*4;wall.transform.localScale=new Vector3(.15f,.8f,.05f);
    Physics.SyncTransforms();
    var start=wall.transform.position+Vector3.right*.085f-Vector3.forward*1.5f;
-   var grazing=gear.SpawnMarble(0,start,Vector3.forward*12,.0056f,1);
+   // Run the previous 10 mm offset as a near miss, then a 4 mm offset
+   // as a genuine grazing hit. Neither centre ray touches the wall.
+   var nearMiss=gear.SpawnMarble(0,start,Vector3.forward*12,.0056f,1);
+   yield return Frames(12,default);
+   if(!Require(nearMiss&&nearMiss.Velocity.z>10&&nearMiss.transform.position.z>wall.transform.position.z,
+      "The 8 mm sphere clears an edge at 10 mm offset"))yield break;
+   var grazing=gear.SpawnMarble(0,start-Vector3.right*.006f,Vector3.forward*12,.0056f,1);
    yield return Frames(12,default);
    if(!Require(grazing&&grazing.Velocity.magnitude<10,"Spherical sweep detects grazing contact beyond the centre ray"))yield break;
    Destroy(wall);

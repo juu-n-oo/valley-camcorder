@@ -113,11 +113,14 @@ namespace ValleyCamcorder
             tubeVisual.localRotation=Quaternion.Euler(droop*67,0,droop*22);
         }
 
-        void FixedUpdate()
+        internal void StepLooseProp()
         {
             if(!portable || IsCarried || Broken || support || !effects || !effects.Operator.Water) return;
             var controller=effects.Operator;
             var point=transform.position;
+            // An untouched solid cannot cross water until it moves. Inflation and
+            // rising-water buoyancy still tick for every tube, including sleepers.
+            if(kind!="tube" && (point-previousPosition).sqrMagnitude<1e-12f)return;
             var map=controller.world.Map;
             var crossing=controller.Water.Crossing(previousPosition,point,out var wet,out _);
             previousPosition=point;

@@ -61,6 +61,7 @@ namespace ValleyCamcorder
 
         void LateUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Water.LateUpdate");
             Shader.SetGlobalFloat("_ValleyWaterDetail",ValleyForest.DetailFactor>=1?1:0);
             var camera=observer&&observer.enabled?observer:null;
             var eye=camera?camera.transform.position:Vector3.zero;

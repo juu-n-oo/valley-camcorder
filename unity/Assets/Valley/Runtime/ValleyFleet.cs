@@ -7,7 +7,8 @@ namespace ValleyCamcorder
  {
   sealed class Skin {
    internal Material paint;
-   internal readonly Dictionary<Mesh,Vector3[]> restPanels=new();
+   internal LiftKit liftKit;
+   internal readonly Dictionary<Mesh,PanelPattern> restPanels=new();
    internal Mesh[] pieces=new Mesh[32];
    internal float[] s=new float[10];
   }
@@ -55,6 +56,72 @@ namespace ValleyCamcorder
    }
    Debug.Log($"FLEET finishes={coats.Count} mipBytes={bytes}");
   }
+  // Blender removes donor seat fragments before the live buckets are fitted.
+  // Validate the original winding before Fair() splits UV corners. The serialized
+  // mask is by face index so fairing, wheel and damage vertex ordering survives.
+  static byte[] seatCuts;
+  static int SeatMask(string id,int part,int vertices,int[] indices){
+   if(part>4||part>0&&id[0]!='S')return -1;
+   if(seatCuts==null)seatCuts=Resources.Load<TextAsset>("Fleet/SeatCuts")?.bytes??System.Array.Empty<byte>();
+   uint key=0;
+   for(int i=0;i<id.Length;i++)key|=(uint)id[i]<<(8*i);
+   int pos=0;
+   while(pos+17<=seatCuts.Length){
+    int count=System.BitConverter.ToInt32(seatCuts,pos+9);
+    int length=(count/3+7)/8;
+    if(count<=0||length>seatCuts.Length-pos-17)return -1;
+    if(seatCuts[pos+4]==part&&System.BitConverter.ToUInt32(seatCuts,pos)==key){
+     uint hash=2166136261u;
+     foreach(int value in indices)hash=unchecked((hash^(uint)value)*16777619u);
+     if(count==indices.Length&&System.BitConverter.ToInt32(seatCuts,pos+5)==vertices&&
+       System.BitConverter.ToUInt32(seatCuts,pos+13)==hash)return pos+17;
+     Debug.LogWarning($"Seat mask topology mismatch {id} part {part}");
+     return -1;
+    }
+    pos+=17+length;
+   }
+   return -1;
+  }
+  // Blender splits the enamel across the actual lintel and sill. Append the
+  // fixed triangles only after face-indexed fairing, seat and cabin cuts.
+  static byte[] headers;
+  static BinaryReader OpenHeader(string id,BinaryReader shell){
+   if(headers==null)headers=Resources.Load<TextAsset>("Fleet/Headers")?.bytes??System.Array.Empty<byte>();
+   if(headers.Length==0)return null;
+   var r=new BinaryReader(new MemoryStream(headers,false));
+   int index=(id[1]-'1')*2+(id.EndsWith("T")?1:0);
+   for(int k=0;k<index;k++){
+    int bytes=r.ReadInt32();
+    r.BaseStream.Position+=bytes;
+   }
+   r.ReadInt32();
+   int vertices=shell.ReadInt32(),indices=shell.ReadInt32();
+   shell.BaseStream.Position-=8;
+   if(vertices==r.ReadInt32()&&indices==r.ReadInt32())return r;
+   Debug.LogWarning("Header topology mismatch "+id);
+   r.Dispose();
+   return null;
+  }
+  static void AppendHeader(BinaryReader r,ref Vector3[] p,ref Vector2[] uv,ref int[] tris,ref Vector3[] normals){
+   int start=p.Length,offset=tris.Length;
+   int end=start+r.ReadInt32(),limit=offset+r.ReadInt32();
+   System.Array.Resize(ref p,end);
+   System.Array.Resize(ref uv,end);
+   System.Array.Resize(ref tris,limit);
+   for(int i=start;i<end;i++){
+    p[i]=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+    uv[i]=new(r.ReadSingle(),r.ReadSingle());
+   }
+   for(int i=offset;i<limit;i++)tris[i]=start+r.ReadUInt16();
+   if(normals==null)return;
+   System.Array.Resize(ref normals,end);
+   for(int i=offset;i<limit;i+=3){
+    int a=tris[i],b=tris[i+1],c=tris[i+2];
+    var normal=Vector3.Cross(p[b]-p[a],p[c]-p[a]);
+    normals[a]+=normal;normals[b]+=normal;normals[c]+=normal;
+   }
+   for(int i=start;i<end;i++)normals[i]=normals[i].normalized;
+  }
   static Skin LoadShell(string id){
    if(skins.TryGetValue(id,out var skin))return skin;
    var data=Resources.Load<TextAsset>("Fleet/"+id);
@@ -69,9 +136,14 @@ namespace ValleyCamcorder
    skin=new Skin{paint=new Material(Shader.Find("Universal Render Pipeline/Lit")){mainTexture=tex}};
    skin.paint.SetFloat("_Smoothness",.38f);
    for(int i=0;i<10;i++)skin.s[i]=stream.ReadSingle();
+   BinaryReader header=null;
    for(int i=0;i<skin.pieces.Length;i++){
     int n=stream.ReadInt32(),count=stream.ReadInt32();
     if(n==0)continue;
+    if(i==1&&header!=null){
+     stream.BaseStream.Position+=20L*n+4L*count;
+     n=count=0;
+    }
     var points=new Vector3[n];var uv=new Vector2[n];
     for(int j=0;j<n;j++){
      points[j]=new(stream.ReadSingle(),stream.ReadSingle(),stream.ReadSingle());
@@ -81,24 +153,39 @@ namespace ValleyCamcorder
     for(int j=0;j<count;j+=3){
      triangles[j]=stream.ReadInt32();triangles[j+2]=stream.ReadInt32();triangles[j+1]=stream.ReadInt32();
     }
+    int seatMask=SeatMask(id,i,n,triangles);
+    if(i==0&&id is "H3" or "H3T"){
+     var lamps=new LiftKit(id,count);
+     if(lamps.Valid)skin.liftKit=lamps;
+    }
     Vector3[] normals=null;
     if(i==0&&id[0]=='H'){
      Fair(id,ref points,ref uv,triangles,out normals);
-     if(id[1] is '1' or '2' or '3'){
-      // Remove the donor's sealed interior volume, never the roof or outer pillars.
-      int end=0;
-      for(int j=0;j<count;j+=3){
+    }
+    bool sealedCab=i==0&&id[0]=='H'&&(id[1] is '1' or '2' or '3');
+    if(sealedCab||seatMask>=0){
+     int end=0;
+     for(int j=0,face=0;j<count;j+=3,face++){
+      if(seatMask>=0&&(seatCuts[seatMask+(face>>3)]&(1<<(face&7)))!=0)continue;
+      if(i==0&&skin.liftKit!=null&&(skin.liftKit.cut[face>>3]&(1<<(face&7)))!=0)continue;
+      if(sealedCab){
+       // Remove the donor's sealed interior volume, never the roof or outer pillars.
        var p=(points[triangles[j]]+points[triangles[j+1]]+points[triangles[j+2]])/3;
        if(Mathf.Abs(p.x)<.706f&&p.z> -1.184f&&p.z<skin.s[4]-.075f&&p.y>.795f&&p.y<1.847f)continue;
-       for(int a=0;a<3;a++)triangles[end++]=triangles[j+a];
       }
-      System.Array.Resize(ref triangles,end);
+      for(int a=0;a<3;a++)triangles[end++]=triangles[j+a];
      }
+     System.Array.Resize(ref triangles,end);
+    }
+    if(i==0&&id[0]=='H')header=OpenHeader(id,stream);
+    if(header!=null){
+     AppendHeader(header,ref points,ref uv,ref triangles,ref normals);
+     if(i==1){header.Dispose();header=null;}
     }
     var m=new Mesh{indexFormat=UnityEngine.Rendering.IndexFormat.UInt32,name=id+" shell "+i,vertices=points,uv=uv,triangles=triangles};
     if(normals==null)m.RecalculateNormals();else m.normals=normals;
     m.RecalculateBounds();skin.pieces[i]=m;
-    if(i<5||i==11)skin.restPanels[m]=points;
+    if(i<5||i==11)skin.restPanels[m]=new PanelPattern(points,triangles);
    }
    Resources.UnloadAsset(data);
    return skins[id]=skin;
@@ -122,7 +209,7 @@ namespace ValleyCamcorder
    float[] h=fit.s;
    // Use the donor's physical pivots. Mesh coordinates themselves stay in the FBX basis.
    void Hide(Transform old){
-    if(old)foreach(var r in old.GetComponentsInChildren<Renderer>())r.enabled=false;
+    if(old)foreach(var r in old.GetComponentsInChildren<Renderer>(true))r.enabled=false;
    }
    if(Scout){
     Hide(transform.Find("S"+design));Hide(screen);Hide(transform.Find("Cab"));
@@ -169,7 +256,9 @@ namespace ValleyCamcorder
     paints[id].mainTexture=fit.paint.mainTexture;
     paints[id].color=Color.white;
    }
+   if(popup&&fit.liftKit!=null)Hinges();
    for(int i=0;i<fit.pieces.Length;i++)if(fit.pieces[i]){
+    if(radiant&&i>=24&&i<=27)continue;
     Transform parent=transform;
     Material surface=fit.paint;
     if(i>=26){
@@ -202,7 +291,7 @@ namespace ValleyCamcorder
    }
   }
   static readonly List<(int group,int finish,Mesh mesh)> ports=new();
-  void InstallPorts(int bonnet){
+  static void PreparePorts(){
    if(ports.Count==0){
     using var reader=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Fleet/PortSet").bytes));
     int count=reader.ReadInt32();
@@ -220,6 +309,9 @@ namespace ValleyCamcorder
      ports.Add((group,paint,mesh));
     }
    }
+  }
+  void InstallPorts(int bonnet){
+   PreparePorts();
    string[] swatches={"08090e","bfc5d2","343a47","dc8845","be3721","eee7d6","7cabb9"};
    var finishes=new Material[swatches.Length];
    for(int i=0;i<finishes.Length;i++){

@@ -92,11 +92,13 @@ namespace ValleyCamcorder
             var dir=new Vector3(-.81f,gold?.27f:.38f,.45f).normalized;
             sun.transform.rotation=Quaternion.LookRotation(-dir);
             Shader.SetGlobalVector("_ValleySunDirection",dir);
-            sun.color=gold?new Color(1,.71f,.29f):ClearSky?new Color(1,.925f,.78f):new Color(.71f,.8f,1);
+            sun.color=gold?new Color(1,.797f,.504f):ClearSky?new Color(1,.925f,.78f):new Color(.71f,.8f,1);
             baseLight=ClearSky?1.76f:gold?1.51f:Storm?.28f:.49f;
             sun.intensity=baseLight;sun.shadowStrength=ClearSky?.89f:gold?.56f:.24f;
-            RenderSettings.fogDensity=ClearSky?.0017f:gold?.039f:Storm?.034f:.052f;
-            RenderSettings.fogColor=ClearSky?new Color(.64f,.74f,.82f):gold?new Color(.76f,.67f,.46f):
+            // The warm sky is a sunlit morning. Preserve relief down an
+            // apartment lane and reserve the shortest view for Whiteout.
+            RenderSettings.fogDensity=ClearSky?.0017f:gold?.0108f:Storm?.018f:.0245f;
+            RenderSettings.fogColor=ClearSky?new Color(.64f,.74f,.82f):gold?new Color(.782f,.716f,.585f):
                 Storm?new Color(.224f,.274f,.341f):new Color(.51f,.567f,.576f);
             RenderSettings.ambientIntensity=originalAmbient*(Storm?.47f:ClearSky?1:.78f);
             RenderSettings.ambientSkyColor=ClearSky?originalSky:RenderSettings.fogColor*.74f;
@@ -176,7 +178,7 @@ namespace ValleyCamcorder
                 }
             }
             drops.Play();runoff.Play();
-            ceiling.volume=metal.volume=0;
+            rain.volume=ceiling.volume=metal.volume=0;
             ceiling.Play();metal.Play();
             rain.Play();
         }
@@ -219,7 +221,7 @@ namespace ValleyCamcorder
             }
             var src=gameObject.AddComponent<AudioSource>();src.playOnAwake=false;src.loop=true;
             src.clip=AudioClip.Create("Rain on leaves",data.Length,1,hz,false);
-            src.clip.SetData(data,0);src.volume=.47f;
+            src.clip.SetData(data,0);src.volume=0;
             return src;
         }
 
@@ -251,11 +253,15 @@ namespace ValleyCamcorder
             bool audible=!aerial&&!player.Underwater;
             ceiling.volume=Mathf.MoveTowards(ceiling.volume,audible&&sheltered&&!cabin?.62f:0,dt*1.6f);
             metal.volume=Mathf.MoveTowards(metal.volume,audible&&cabin?.65f:0,dt*1.6f);
-            rain.volume=Mathf.MoveTowards(rain.volume,sheltered?.115f:.52f,dt);
+            // The bed starts under the local ambience. Aerial shots and
+            // submersion retain only a distant, damped wash.
+            float wet=aerial?.014f:player.Underwater?.019f:sheltered?.053f:.181f;
+            float fade=1-Mathf.Exp(-Mathf.Min(dt,.075f)*(wet<rain.volume?7.3f:2.8f));
+            rain.volume=Mathf.Lerp(rain.volume,wet,fade);
             if(elapsed>=flashAt)Strike(Random.value*6.283f);
             if(elapsed>=thunderAt){
                 rumble.clip=rolls[strikeIndex];
-                rumble.volume=sheltered?.49f:.76f;
+                rumble.volume=(aerial?.032f:sheltered?.37f:.59f)*Mathf.Lerp(1,.53f,Mathf.InverseLerp(.4f,3.7f,onset[strikeIndex]));
                 rumble.Play();
                 thunderAt=float.PositiveInfinity;
             }
@@ -348,6 +354,7 @@ namespace ValleyCamcorder
             flowTime+=dt*map.rise*1.35f;
         }
         void LateUpdate(){
+            using var frameTimer=new FieldTrace.Measurement("Weather.LateUpdate");
             var mapView=player.StrategicView;
             if(!mapView||!mapView.RunningSession||mapView.MapPaused)return;
             bool aerial=mapView.Active;

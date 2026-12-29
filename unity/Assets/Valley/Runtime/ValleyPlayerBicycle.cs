@@ -8,7 +8,7 @@ namespace ValleyCamcorder
         ValleyBicycle originalCycle;
         public ValleyRiderRagdoll BicycleFall {get;private set;}
         ValleyBicycle nearbyBicycle;
-        Vector3 bicycleMountFrom,bicycleExitAt,bicycleViewFrom;
+        Vector3 bicycleMountFrom,bicycleExitFootLocal,bicycleViewFrom;
         float bicycleHeadYaw;
         internal float BikeLook=>bicycleHeadYaw;
         readonly RaycastHit[] orbitHits=new RaycastHit[32];
@@ -127,7 +127,7 @@ namespace ValleyCamcorder
         }
         bool StepBicycle(float dt,Controls input)
         {
-            if(BicycleFall)return StepBicycleFall(dt);
+            if(BicycleFall)return StepBicycleFall(dt,input);
             if(!Bicycle)
             {
                 tippedTime=0;
@@ -199,13 +199,15 @@ namespace ValleyCamcorder
                 else if(TryBicycleDismount())return true;
             }
             if(!input.rearView)bicycleHeadYaw=Mathf.Clamp(bicycleHeadYaw+Mathf.Clamp(input.look.x,-40,40)*2.14f,-90,90);
-            if(input.rearView&&!orbitRear){Equipment.StowImmediately();weaponOffset=0;}
+            if(input.rearView&&!orbitRear){melee?.Hide();Equipment.StowImmediately();weaponOffset=0;}
             pitch=Mathf.Clamp(pitch-Mathf.Clamp(input.look.y,-40,40)*2.07f,-58,78);
             orbitRear=input.rearView;
-            if(input.inspect)orbitActive=false;
-            if(input.inspect && GetComponent<ValleyYunmi>() is ValleyYunmi avatar)avatar.ThirdPerson=!avatar.ThirdPerson;
             if(!input.sirenHeld)bicycleHornGate=false;
-            Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate&&!CycleService,input.hornHeld&&!CycleService,input.run);
+            // LMB operates the bell only with both hands free for the bar.
+            // Don't ring on throwing, drawing or changing slots in this frame.
+            bool bell=Bicycle.Ready&&!orbitRear&&!toyDrawn&&!CloseWeapon&&!CycleService&&
+                !input.hand&&input.slot==0&&(input.trigger||input.triggerHeld);
+            Bicycle.Input(input.move.y>0?1:0,input.move.x,input.move.y<0,input.jumpHeld,input.sirenHeld&&!bicycleHornGate&&!CycleService&&!CycleMelee&&!ValleyMelee.IsWeapon(input.slot),bell||input.hornHeld&&!CycleService,input.run);
             var t=Mathf.SmoothStep(0,1,Mathf.Clamp01(Bicycle.MountAge/ValleyCycleReference.MountDuration));
             transform.position=Vector3.Lerp(bicycleMountFrom,Bicycle.transform.position,t);
             var facing=Quaternion.LookRotation(Bicycle.Forward,Vector3.up);
@@ -227,26 +229,41 @@ namespace ValleyCamcorder
             view.transform.rotation=facing*Quaternion.Euler(pitch+motion.CameraAngles.x+tilt*cockpit,
                 input.rearView?180:bicycleHeadYaw,motion.CameraAngles.z);
             if(!orbitRear&&Bicycle.Ready&&!Bicycle.Dismounting){
-                if(input.hand&&!Equipment.Busy)SetDrawn(!toyDrawn,true);
-                if(input.slot>0){Equipment.Select(input.slot);SetDrawn(true,false);}
-                if(input.reload&&toyDrawn)Equipment.Reload();
+                if(input.hand&&!Equipment.Busy){
+                    if(CloseWeapon)melee.Hide();
+                    else if(toyDrawn)SetDrawn(false,true);
+                    else SelectCycleGear(0);
+                }
+                if(input.slot>0)SelectCycleGear(input.slot);
+                if(CycleMelee){
+                    melee.Step(dt,input.trigger,input.aim);
+                    if(input.sirenHeld)bicycleHornGate=true;
+                }
+                if(input.reload&&toyDrawn&&ValleyEquipment.CycleAimAllowed(Equipment.Selected))Equipment.Reload();
             }
             bool armedCycle=!orbitRear&&toyDrawn&&Bicycle.Ready&&!Bicycle.Dismounting;
             Equipment.PresentationRoot.localPosition=new Vector3(-.18f,.01f,0);
+            // Keep the siren on RMB except during a club or blade swing.
+            Equipment.AdvanceHandling(dt,false,true,true,armedCycle,input.trigger||input.triggerHeld);
             Equipment.Advance(dt,armedCycle,armedCycle&&input.trigger,armedCycle&&input.triggerHeld,false,0,0,gait);
             view.fieldOfView=Mathf.Lerp(view.fieldOfView,Mathf.Max(view.fieldOfView,91f),cockpit);
-            if(CycleService)Bicycle.ReleaseSiren();
+            if(CycleService||CycleMelee)Bicycle.ReleaseSiren();
+            if(CycleWand&&Equipment.eagle.kit.stock==0&&!Equipment.eagle.kit.Busy)SetDrawn(false,false);
             hands.BicyclePose(Bicycle,dt,pose.Grip);
             sound.CycleBreath(dt,motion.Effort);
-            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":Bicycle.Ready?"H WEAPON   SHIFT W SPRINT   S BRAKE   RMB SIREN   B REAR VIEW   F DISMOUNT":"MOUNTING BICYCLE";
+            Prompt=Bicycle.Dismounting?"DISMOUNTING BICYCLE":life<noticeUntil?interactionNotice:
+                CycleMelee?"LMB SWING   RMB HEAVY   H STOW   B REAR VIEW   F DISMOUNT":
+                CycleWand?"HOLD LMB THEN RELEASE TO THROW   H STOW   F DISMOUNT":armedCycle?"LMB FIRE   R RELOAD   H STOW   RMB SIREN   F DISMOUNT":Bicycle.Ready?"H WEAPON   LMB BELL   RMB SIREN   SHIFT W SPRINT   S BRAKE   B REAR   F DISMOUNT":"MOUNTING BICYCLE";
             Location="CHILD BICYCLE";
             if(world.Map.RiverAbove(Bicycle.transform.position+Vector3.up*.65f))Bicycle.Eject(4,"water");
             return true;
         }
         bool BoardCycle(){
+            if(Teams&&!StrategicView.CanMount(null))return false;
             if(!nearbyBicycle.Mount(this)){Prompt="BICYCLE NEEDS REPAIR";return true;}
             pitch=0;
-            Bicycle=nearbyBicycle;bicycleMountFrom=transform.position;bicycleWasDrawn=toyDrawn;
+            Bicycle=nearbyBicycle;bicycleMountFrom=transform.position;bicycleWasDrawn=toyDrawn;lastCycleTool=0;
+            melee?.Hide();
             orbitActive=false;
             bicycleViewFrom=GetComponent<ValleyYunmi>()?.ThirdPerson==true?transform.position+Vector3.up*stance:view.transform.position;
             InterruptInteraction();SetDrawn(false,false);Equipment.StowImmediately();body.enabled=false;
@@ -256,8 +273,33 @@ namespace ValleyCamcorder
         }
         bool NearBicycle()=>nearbyBicycle&&Vector3.Distance(transform.position,nearbyBicycle.transform.position)<1.8f
             &&Mathf.Abs(transform.position.y-nearbyBicycle.transform.position.y)<.8f;
-        internal bool CycleWeapon=>Bicycle&&(CloseWeapon||Equipment!=null&&Equipment.Visible);
-        internal bool CycleService=>CycleWeapon&&!CloseWeapon&&(Equipment.FlagSelected?Equipment.Action==nameof(ValleyFlagCase.Stage.Reload):Equipment.Action.Length>0);
+        int lastCycleTool;
+        void SelectCycleGear(int request){
+            if(request==0){
+                int current=lastCycleTool!=0&&System.Array.IndexOf(gadgets,lastCycleTool)>=0?lastCycleTool:Equipment.Selected;
+                if(ValleyEquipment.CycleAllowed(current)&&System.Array.IndexOf(gadgets,current)>=0)request=current;
+                else foreach(var id in gadgets)if(ValleyEquipment.CycleAllowed(id)){request=id;break;}
+            }
+            if(!ValleyEquipment.CycleAllowed(request)||System.Array.IndexOf(gadgets,request)<0){
+                interactionNotice="BICYCLE   PISTOL / PDW / WAND / CLUB / YEDO";
+                noticeUntil=life+1.4f;
+                return;
+            }
+            lastCycleTool=request;
+            if(ValleyMelee.IsWeapon(request)){
+                SetDrawn(false,false);Equipment.StowImmediately();
+                bareHands=bagSelected=false;
+                (melee??=new ValleyMelee(this)).Equip(request);
+                return;
+            }
+            Equipment.Select(request);
+            SetDrawn(true,false);
+        }
+        internal bool CycleMelee=>Bicycle&&CloseWeapon;
+        internal bool CycleWand=>Bicycle&&!CloseWeapon&&Equipment!=null&&Equipment.Selected==30&&Equipment.Visible;
+        internal Vector3 CyclePitch=>CycleWand?Equipment.eagle.kit.CyclePitch:Vector3.zero;
+        internal bool CycleWeapon=>CycleMelee||Bicycle&&Equipment!=null&&Equipment.Visible&&ValleyEquipment.CycleAllowed(Equipment.Selected);
+        internal bool CycleService=>CycleWeapon&&!CloseWeapon&&!CycleWand&&(Equipment.FlagSelected?Equipment.Action==nameof(ValleyFlagCase.Stage.Reload):Equipment.Action.Length>0);
         ValleyBicycle registrationTarget;
         ValleyBicycle AimedCycle(){
             if(Bicycle||BicycleFall||Swimming||held||seated||Incapacitated||Health<=0||
@@ -291,19 +333,40 @@ namespace ValleyCamcorder
                 Prompt=(registrationTarget.Owner?"E  TAKE OWNERSHIP":"E  CLAIM")+(NearBicycle()?"    F  MOUNT":"");
             }else if(!Bicycle&&!BicycleFall&&NearBicycle()&&!Swimming)Prompt="F  MOUNT CHILD BICYCLE";
         }
+        // Keep the chosen landing relative to a bike that can still roll or
+        // tilt during the transition. Never step through a wall to reach it.
+        Vector3 bicycleExitLocal;
+        bool BicycleLanding(Vector3 local,out Vector3 foot)
+        {
+            var bike=Bicycle;
+            if(!StandingPoint(bike.At(local),out foot,bike.visualRider.HitTarget))return false;
+            var start=bike.FrameCentre+Vector3.up*.44f;
+            var path=foot+Vector3.up*.82f-start;
+            int count=Physics.SphereCastNonAlloc(start,.20f,path.normalized,orbitHits,path.magnitude,
+                interactionMask,QueryTriggerInteraction.Ignore);
+            if(count==orbitHits.Length)return false;
+            for(int i=0;i<count;i++){
+                var hit=orbitHits[i].collider;
+                if(hit!=bike.visualRider.HitTarget&&!hit.transform.IsChildOf(bike.transform))return false;
+            }
+            return true;
+        }
         bool TryBicycleDismount()
         {
-            foreach(var side in new[]{Bicycle.MountSide,-Bicycle.MountSide})
+            // Prefer either normal foot plant before trying diagonal steps.
+            for(int lane=0;lane<5;lane++)
+            for(int i=0;i<2;i++)
             {
-                var at=Bicycle.At(new Vector3(side*.54f,0,0));
-                if(!StandingPoint(at,out var foot,Bicycle.visualRider.HitTarget))continue;
-                bicycleExitAt=foot;Bicycle.BeginDismount(side);Prompt="DISMOUNTING BICYCLE";return true;
+                float side=i==0?Bicycle.MountSide:-Bicycle.MountSide;
+                var local=new Vector3(side*(lane==0?.54f:.63f),0,((lane+1)/2)*(lane%2==1?.24f:-.24f));
+                if(!BicycleLanding(local,out var foot))continue;
+                melee?.Hide();bicycleExitLocal=local;bicycleExitFootLocal=Bicycle.transform.InverseTransformPoint(foot);Bicycle.BeginDismount(side);Prompt="DISMOUNTING BICYCLE";return true;
             }
-            Prompt="NEED ROOM BESIDE THE BICYCLE";return false;
+            ShowInteractionNotice("NEED ROOM BESIDE THE BICYCLE");return false;
         }
         bool FinishBicycleDismount()
         {
-            if(!StandingPoint(bicycleExitAt,out var foot,Bicycle.visualRider.HitTarget)){Bicycle.CancelDismount();Prompt="NEED ROOM BESIDE THE BICYCLE";return true;}
+            if(!BicycleLanding(bicycleExitLocal,out var foot)){Bicycle.CancelDismount();ShowInteractionNotice("NEED ROOM BESIDE THE BICYCLE");return true;}
             RestoreRidingLens();
             Equipment.StowImmediately();var bike=Bicycle;var lookYaw=yaw+bicycleHeadYaw;Bicycle=null;bike.Dismount();Warp(foot,lookYaw,pitch);
             body.enabled=true;stance=1.51f;view.transform.localPosition=Vector3.up*stance;last=foot;
@@ -318,6 +381,7 @@ namespace ValleyCamcorder
         void BeginPhysicalFall(ValleyBicycle bike,Vector3 velocity,string cause)
         {
             if(!bike)bicycleWasDrawn=toyDrawn;
+            else melee?.Hide();
             RestoreRidingLens();
             Bicycle=null;body.enabled=false;InterruptInteraction();SetDrawn(false,false);
             Equipment.StowImmediately();
@@ -325,13 +389,18 @@ namespace ValleyCamcorder
             BicycleFall=root.AddComponent<ValleyRiderRagdoll>();BicycleFall.Begin(this,bike,velocity);
             hands.HideOnFall();
         }
-        bool StepBicycleFall(float dt)
+        bool StepBicycleFall(float dt,Controls input)
         {
             var fall=BicycleFall;
+            bool release=Health>0&&fall.CanRecover;
+            if(Health>0&&!release){
+                yaw+=input.look.x*2.14f;
+                pitch=Mathf.Clamp(pitch-input.look.y*2.07f,-68,86);
+            }
             var head=fall.Head;
             transform.position=fall.Hips.position-Vector3.up*.5f;
             var focus=Vector3.Lerp(fall.Hips.position,head.position,.65f);
-            var behind=Quaternion.Euler(0,yaw,0)*Vector3.back;
+            var behind=Quaternion.Euler(Mathf.Clamp(pitch,-11,47),yaw,0)*Vector3.back;
             var cameraOffset=behind*2.45f+Vector3.up*.75f;
             if(Physics.SphereCast(focus,.16f,cameraOffset.normalized,out var obstruction,cameraOffset.magnitude,
                 interactionMask,QueryTriggerInteraction.Ignore) && !obstruction.collider.transform.IsChildOf(fall.transform))
@@ -340,7 +409,7 @@ namespace ValleyCamcorder
             var look=focus-view.transform.position;
             if(look.sqrMagnitude>.001f)view.transform.rotation=Quaternion.LookRotation(look);
             Prompt="";Location="FALLEN";
-            if(Health>0?!fall.CanRecover:!ShowFallBeforeReplay(dt,fall.Landed||fall.Age>=1.25f))return true;
+            if(Health>0?!release:!ShowFallBeforeReplay(dt,fall.Landed||fall.Age>=1.25f))return true;
             var at=fall.Hips.position;
             if(Health<=0)
             {
@@ -352,19 +421,25 @@ namespace ValleyCamcorder
             {
                 BicycleFall=null;fall.gameObject.SetActive(false);Destroy(fall.gameObject);
                 var afloat=new Vector3(at.x,world.Map.WaterLevel(at)-.74f,at.z);
-                Warp(afloat,yaw,0);Swimming=true;Diving=false;
+                Warp(afloat,yaw,pitch);Swimming=true;Diving=false;
+                stance=.93f;view.transform.localPosition=Vector3.up*stance;
                 swimDepth=targetDepth=swimVelocity=0;
                 SetDrawn(bicycleWasDrawn,true);return true;
             }
-            if(!RecoveryPoint(at,out foot)){
+            if(!RecoveryPoint(at,out foot,out bool flat)){
                 foreach(var c in fall.GetComponentsInChildren<Collider>())c.enabled=true;
                 return true;
             }
-            BicycleFall=null;fall.gameObject.SetActive(false);Destroy(fall.gameObject);Warp(foot,yaw,0);SetDrawn(bicycleWasDrawn,true);return true;
+            BicycleFall=null;fall.gameObject.SetActive(false);
+            ResumeFromGround(foot,fall,flat);
+            Destroy(fall.gameObject);
+            SetDrawn(bicycleWasDrawn,true);
+            // Run the normal input path on the release frame, including aim.
+            return false;
         }
-        bool RecoveryPoint(Vector3 at,out Vector3 foot)
+        bool RecoveryPoint(Vector3 at,out Vector3 foot,out bool flat)
         {
-            if(StandingPoint(at,out foot))return true;
+            if(RecoveryFootprint(at,out foot,out flat))return true;
             // Search diagonally and beyond the overturned frame, without crossing a wall.
             foreach(float radius in StandRadii)
                 for(int i=0;i<8;i++){
@@ -372,9 +447,13 @@ namespace ValleyCamcorder
                     var offset=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius;
                     // The hips can be supported by the frame or a boulder above the path.
                     var probe=at+offset;
-                    if(!StandingPoint(probe,out var candidate)&&
-                       !StandingPoint(probe-Vector3.up*.75f,out candidate))continue;
-                    if(Physics.Linecast(at+Vector3.up*.45f,candidate+Vector3.up*.85f,
+                    if(!RecoveryFootprint(probe,out var candidate,out flat)&&
+                       !RecoveryFootprint(probe-Vector3.up*.75f,out candidate,out flat))continue;
+                    var start=at+Vector3.up*.12f;
+                    var path=candidate+Vector3.up*(flat?.22f:.38f)-start;
+                    if(path.sqrMagnitude>.0001f&&Physics.SphereCast(start,.084f,path.normalized,out _,
+                        path.magnitude,interactionMask,QueryTriggerInteraction.Ignore))continue;
+                    if(Physics.Linecast(at+Vector3.up*.04f,candidate+Vector3.up*.15f,
                         interactionMask,QueryTriggerInteraction.Ignore))continue;
                     foot=candidate;
                     return true;
@@ -404,7 +483,7 @@ namespace ValleyCamcorder
             {
                 var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01((bike.DismountAge-(ValleyCycleReference.DismountDuration-.42f))/.42f));
                 // Warp keeps a 25 mm capsule clearance above the sampled floor.
-                eye=Vector3.Lerp(eye,bicycleExitAt+Vector3.up*1.535f,settle);
+                eye=Vector3.Lerp(eye,bike.transform.TransformPoint(bicycleExitFootLocal)+Vector3.up*1.535f,settle);
             }
             return BicycleFirstPersonEye=eye;
         }

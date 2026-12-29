@@ -8,6 +8,390 @@ using UnityEngine.Rendering;
 namespace ValleyCamcorder
 {
     // Opt-in integration check against the meshes and hierarchy in the baked scene.
+    internal sealed partial class ValleyGuestMirror
+    {
+        // Offline review only. Never call readback in live play.
+        static bool Still(RenderTexture source,string folder,string key){
+            var old=RenderTexture.active;
+            var pix=new Texture2D(source.width,source.height,TextureFormat.RGB24,false);
+            try{
+                RenderTexture.active=source;
+                pix.ReadPixels(new Rect(0,0,source.width,source.height),0,0,false);
+                pix.Apply(false);
+                File.WriteAllBytes(Path.Combine(folder,key+".png"),pix.EncodeToPNG());
+                int lo=765,hi=0;
+                for(int y=3;y<source.height;y+=9)for(int x=3;x<source.width;x+=9){
+                    Color32 c=pix.GetPixel(x,y);
+                    int v=c.r+c.g+c.b;
+                    lo=Math.Min(lo,v);hi=Math.Max(hi,v);
+                }
+                if(hi-lo<15)Debug.LogWarning("GLASS low contrast "+key);
+                return hi>0;
+            }finally{RenderTexture.active=old;Destroy(pix);}
+        }
+
+        static Color32[] ReadSilver(RenderTexture source,Texture2D tex){
+            var old=RenderTexture.active;
+            try{
+                RenderTexture.active=source;
+                tex.ReadPixels(new Rect(0,0,source.width,source.height),0,0,false);
+                tex.Apply(false);
+                return tex.GetPixels32();
+            }finally{RenderTexture.active=old;}
+        }
+        static int SilverDifference(Color32[] a,Color32[] b){
+            int n=0;
+            for(int i=0;i<a.Length;i++)
+                if(Math.Abs(a[i].r-b[i].r)+Math.Abs(a[i].g-b[i].g)+Math.Abs(a[i].b-b[i].b)>36)n++;
+            return n;
+        }
+
+        // --mirror-life only. Read the installed silver at the unmodified first-person
+        // eye, then measure each contribution by subtraction within the very same frame.
+        bool LifePixels(ValleyPlayer local,Transform other,MeshRenderer expected,string folder,string key,int extra=0)
+        {
+            var view=local.view;
+            var bodyRoot=local.GetComponent<ValleyNajin>().FieldBody;
+            var before=new Dictionary<Renderer,(bool enabled,bool off,bool shown)>();
+            void Record(Transform group){
+                if(!group)return;
+                foreach(var r in group.GetComponentsInChildren<Renderer>(true))
+                    before[r]=(r.enabled,r.forceRenderingOff,r.gameObject.activeInHierarchy);
+            }
+            var gearRoot=extra is 33 or 34?local.melee?.root:local.Equipment.WeaponRoot;
+            Record(local.transform);Record(bodyRoot);Record(gearRoot);Record(other);
+            if(!Refresh(view,true)||active!=expected||!image){
+                Debug.LogError("GLASS LIFE wrong mirror "+key+" eye="+view.transform.position);return false;
+            }
+            var tex=new Texture2D(image.width,image.height,TextureFormat.RGB24,false);
+            Color32[] Copy()=>ReadSilver(image,tex);
+            try{
+                var normal=Copy();
+                File.WriteAllBytes(Path.Combine(folder,key+"-Silver.png"),tex.EncodeToPNG());
+                int Delta(Transform group){
+                    var hidden=new List<Renderer>();
+                    try{
+                        if(group)foreach(var item in group.GetComponentsInChildren<Renderer>(true)){
+                            if(item.forceRenderingOff)continue;
+                            hidden.Add(item);item.forceRenderingOff=true;
+                        }
+                        if(!Refresh(view,true)||active!=expected)return -1;
+                        return SilverDifference(normal,Copy());
+                    }finally{foreach(var item in hidden)if(item)item.forceRenderingOff=false;}
+                }
+                int noise=Delta(null);
+                int body=Delta(local.GetComponent<ValleyNajin>().FieldBody);
+                int gear=Delta(gearRoot);
+                bool exposed=true;
+                if(extra!=0){
+                    // Capture the actual first-person projection after restoring the direct
+                    // prop. Only the silver texture differs between the paired renders.
+                    var probe=Inspection(local);
+                    var viewTex=RenderTexture.GetTemporary(768,576,24);
+                    var rgb=new Texture2D(768,576,TextureFormat.RGB24,false);
+                    try{
+                        probe.CopyFrom(view);probe.enabled=false;
+                        probe.transform.SetPositionAndRotation(view.transform.position,view.transform.rotation);
+                        probe.targetTexture=viewTex;probe.projectionMatrix=view.projectionMatrix;
+                        Color32[] Frame(string suffix){
+                            probe.Render();
+                            var pixels=ReadSilver(viewTex,rgb);
+                            if(suffix!=null)File.WriteAllBytes(Path.Combine(folder,key+suffix+".png"),rgb.EncodeToPNG());
+                            return pixels;
+                        }
+                        var masked=Frame("-NoGearReflection");
+                        int jitter=SilverDifference(masked,Frame(null));
+                        bool rebound=Refresh(view,true)&&active==expected;
+                        int visible=SilverDifference(masked,Frame("-Composited"));
+                        exposed=rebound&&visible>jitter+8;
+                        Debug.Log($"GLASS GEAR {key} repeat={jitter} exposed={visible} pass={exposed}");
+                    }finally{
+                        probe.targetTexture=null;RenderTexture.ReleaseTemporary(viewTex);
+                        Destroy(rgb);Destroy(probe.gameObject);
+                    }
+                }
+                int npc=Delta(other);
+                int limit=noise+8;
+                int leaks=0;
+                foreach(var entry in before){
+                    var r=entry.Key;
+                    if(r&&r.enabled==entry.Value.enabled&&r.forceRenderingOff==entry.Value.off&&
+                        r.gameObject.activeInHierarchy==entry.Value.shown)continue;
+                    if(++leaks<=3)Debug.LogWarning("GLASS LIFE state changed "+(r?r.name:"destroyed"));
+                }
+                bool ok=exposed&&noise>=0&&body>limit&&gear>limit&&npc>limit&&leaks==0;
+                Debug.Log($"GLASS LIFE {key} eye={view.transform.position} slot={(extra!=0?extra:local.Equipment.Selected)} repeat={noise} self={body} gear={gear} other={npc} unrestored={leaks} pass={ok}");
+                return ok;
+            }finally{Destroy(tex);Refresh(view,true);}
+        }
+
+        // Deliberately destructive. Runs at the very end of the opt-in review only.
+        bool CheckBrokenSilver(ValleyPlayer local,string folder){
+            var probe=Inspection(local);
+            var rt=RenderTexture.GetTemporary(640,480,24);
+            int passed=0;
+            var pixels=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+            try{
+                probe.targetTexture=rt;
+                foreach(bool sedan in new[]{true,false}){
+                    var pane=panes.Find(p=>!p.mobile&&p.owner&&!p.owner.Broken&&
+                        (sedan?p.owner.name=="Sonata glass":p.owner.name.StartsWith("Starex mirror glass")));
+                    if(pane==null)continue;
+                    var frame=pane.renderer.transform;
+                    var centre=frame.TransformPoint(pane.center);
+                    var front=frame.TransformDirection(pane.normal);
+                    probe.transform.SetPositionAndRotation(centre+front*.65f,Quaternion.LookRotation(-front,frame.up));
+                    Clear();ReleaseRoad();RefreshVehicles(probe,true);
+                    string key=sedan?"EF":"Starex";
+                    bool bound=Array.Exists(road,s=>s.pane==pane&&s.target);
+                    probe.Render();Still(rt,folder,key+"-Intact");
+                    var baseline=ReadSilver(rt,pixels);
+                    probe.Render();
+                    int repeat=SilverDifference(baseline,ReadSilver(rt,pixels));
+                    pane.renderer.GetPropertyBlock(block);
+                    var prior=block.GetTexture("_SuiteReflection");
+                    int exposed=0;
+                    try{
+                        block.SetTexture("_SuiteReflection",Texture2D.blackTexture);
+                        pane.renderer.SetPropertyBlock(block);
+                        probe.Render();
+                        exposed=SilverDifference(baseline,ReadSilver(rt,pixels));
+                    }finally{
+                        if(prior)block.SetTexture("_SuiteReflection",prior);
+                        pane.renderer.SetPropertyBlock(block);
+                    }
+                    pane.owner.ToyImpact(Mathf.Max(2,pane.owner.durability+1),centre,-front);
+                    RefreshVehicles(probe);
+                    bool released=!Array.Exists(road,s=>s.pane==pane);
+                    bool gone=pane.owner.Broken&&(!pane.renderer||!pane.renderer.enabled||!pane.renderer.gameObject.activeInHierarchy);
+                    probe.Render();Still(rt,folder,key+"-Broken");
+                    int changed=SilverDifference(baseline,ReadSilver(rt,pixels));
+                    bool ok=bound&&prior&&released&&gone&&exposed>repeat+8&&changed>repeat+8;
+                    if(ok)passed++;
+                    Debug.Log($"GLASS BREAK {key} bound={bound} exposed={exposed} change={changed} repeat={repeat} released={released} gone={gone} pass={ok}");
+                }
+            }finally{
+                ReleaseRoad();probe.targetTexture=null;RenderTexture.ReleaseTemporary(rt);Destroy(pixels);Destroy(probe.gameObject);
+            }
+            return passed==2;
+        }
+
+        internal IEnumerator ReviewLife(ValleyPlayer local,string folder){
+            player=local;
+            var orbit=local.GetComponent<ValleyYunmi>();
+            bool third=orbit.ThirdPerson;
+            float step=Time.captureDeltaTime;
+            int passed=0;
+            bool extended=Array.IndexOf(Environment.GetCommandLineArgs(),"--mirror-gear")>=0;
+            int expected=extended?12:6,updates=0;
+            bool shattered=false;
+            var original=(int[])local.gadgets.Clone();
+            var controls=local.rideControls;
+            try{
+                orbit.ThirdPerson=false;
+                Time.captureDeltaTime=.04f;
+                for(int i=0;i<expected&&rooms.Count>0&&basins.Count>0;i++){
+                    int extra=i<6?0:i<8?30:i<10?33:34;
+                    bool bath=(i&1)!=0;
+                    var surface=bath?basins[0]:rooms[0].surface;
+                    if(!surface)continue;
+                    var frame=surface.transform;
+                    var floor=bath?basinCenters[0]:vanityCenters[0];
+                    floor.y=rooms[0].surface.transform.position.y+.04f;
+                    var heading=Vector3.ProjectOnPlane(frame.forward,Vector3.up).normalized;
+                    var at=floor-heading*1.04f+frame.right*.13f;
+                    var mark=floor-heading*1.52f-frame.right*.30f;
+                    FieldUniform.ReviewDress((i%6)/2*3,local);
+                    local.Warp(at,frame.eulerAngles.y,bath?-26:-16);
+                    if(extra==0)local.Equipment.Select(20);
+                    else{
+                        local.gadgets[0]=extra;
+                        if(extra is 33 or 34){
+                            double start=Time.realtimeSinceStartupAsDouble;
+                            while(!ValleyMelee.ReviewClose(extra)&&Time.realtimeSinceStartupAsDouble-start<30)yield return null;
+                            if(!ValleyMelee.ReviewClose(extra)){Debug.LogError("GLASS GEAR load "+extra);continue;}
+                        }
+                    }
+                    var dummy=local.Facilities.CreateAnimationDemo();
+                    try{
+                        dummy.BeginPatrol(mark,true,local.transform,1);
+                        dummy.enabled=false;
+                        dummy.Figure.SetPositionAndRotation(mark,Quaternion.LookRotation(heading));
+                        for(int n=0;n<30;n++){
+                            if(extra!=0)local.rideControls=new ValleyPlayer.Controls{slot=n==1?extra:0};
+                            local.CombatBoundary.Reset();local.ReviewEndurance();
+                            yield return null;
+                        }
+                        yield return new WaitForEndOfFrame();
+                        string key="Life-"+(bath?"Basin-":"Vanity-")+(i%6)/2+(extra==0?"":"-Gear"+extra);
+                        var screen=ScreenCapture.CaptureScreenshotAsTexture();
+                        try{File.WriteAllBytes(Path.Combine(folder,key+".png"),screen.EncodeToPNG());}
+                        finally{Destroy(screen);}
+                        bool ready=extra==0||(extra==30?!local.CloseWeapon&&local.Equipment.Selected==30:
+                            local.CloseWeapon&&local.melee.id==extra);
+                        if(!ready)Debug.LogError("GLASS GEAR not drawn "+key);
+                        if(ready&&LifePixels(local,dummy.transform,surface,folder,key,extra)&&(!bath||basinFrame))passed++;
+                        if(extra!=0&&active==surface){
+                            // No forced rendering between target movement and the sample.
+                            // The production LateUpdate must invalidate the silver itself.
+                            var old=dummy.Figure.position;
+                            dummy.Figure.position+=frame.right*.12f;
+                            float scheduled=nextFrame;
+                            int startFrame=Time.frameCount;
+                            do{yield return new WaitForEndOfFrame();}
+                            while(nextFrame==scheduled&&Time.frameCount-startFrame<4);
+                            int frames=Time.frameCount-startFrame;
+                            bool advanced=active==surface&&nextFrame!=scheduled&&frames<=3;
+                            var rgb=new Texture2D(image.width,image.height,TextureFormat.RGB24,false);
+                            try{
+                                var moved=ReadSilver(image,rgb);
+                                if(!Refresh(local.view,true))continue;
+                                int repeat=SilverDifference(moved,ReadSilver(image,rgb));
+                                dummy.Figure.position=old;
+                                if(!Refresh(local.view,true))continue;
+                                int shift=SilverDifference(moved,ReadSilver(image,rgb));
+                                bool fresh=advanced&&shift>repeat+8;
+                                if(fresh)updates++;
+                                Debug.Log($"GLASS UPDATE {key} frames={frames} repeat={repeat} shift={shift} pass={fresh}");
+                            }finally{Destroy(rgb);}
+                        }
+                        if(extra==0&&bath&&basinFrame){
+                            // Same player, camera and frame. Restore the old pane
+                            // just for one control capture, never in live play.
+                            var casing=frame.parent.Find("Washstand surround");
+                            var position=frame.localPosition;
+                            var angle=frame.localRotation;
+                            try{
+                                if(casing)casing.gameObject.SetActive(false);
+                                var wall=position;
+                                wall.z-=.019f+.309f*Mathf.Sin(BasinTilt*Mathf.Deg2Rad);
+                                frame.SetLocalPositionAndRotation(wall,Quaternion.Euler(0,180,0));
+                                basinCenters[0]=frame.position;
+                                bool valid=Refresh(local.view,true)&&active==surface&&Still(image,folder,key+"-Flat");
+                                Debug.Log($"GLASS LIFE {key} flatControl={valid} tilt={BasinTilt} frame={casing!=null}");
+                            }finally{
+                                frame.SetLocalPositionAndRotation(position,angle);
+                                basinCenters[0]=frame.position;
+                                if(casing)casing.gameObject.SetActive(true);
+                                Refresh(local.view,true);
+                            }
+                        }
+                    }finally{if(dummy)Destroy(dummy.gameObject);}
+                }
+                if(extended)shattered=CheckBrokenSilver(local,folder);
+            }finally{
+                orbit.ThirdPerson=third;Time.captureDeltaTime=step;
+                if(extended){original.CopyTo(local.gadgets,0);local.rideControls=controls;}
+            }
+            bool ok=passed==expected&&(!extended||updates==6&&shattered);
+            Debug.Log($"GLASS LIFE passed={passed}/{expected} updates={updates} shattered={shattered} pass={ok}");
+            Application.Quit(ok?0:1);
+        }
+
+        Camera Inspection(ValleyPlayer local){
+            player=local;
+            var probe=new GameObject("Reflection audit").AddComponent<Camera>();
+            probe.CopyFrom(local.view);
+            probe.enabled=false;
+            probe.targetTexture=null;
+            probe.rect=new Rect(0,0,1,1);
+            probe.nearClipPlane=.015f;
+            probe.fieldOfView=48;
+            probe.ResetProjectionMatrix();
+            return probe;
+        }
+
+        internal IEnumerator ReviewGallery(ValleyPlayer local,string folder,Action<bool> completed){
+            var probe=Inspection(local);
+            bool was=enabled;
+            enabled=false;
+            int passed=0;
+            double peak=0,sum=0;
+            try{
+                int roomsEnd=rooms.Count,basinsEnd=roomsEnd+basins.Count;
+                int total=basinsEnd+panes.Count;
+                for(int i=0;i<total;i++){
+                    var pane=i<basinsEnd?null:panes[i-basinsEnd];
+                    if(pane!=null&&pane.mobile)continue;
+                    var renderer=i<roomsEnd?rooms[i].surface:i<basinsEnd?basins[i-roomsEnd]:pane.renderer;
+                    string id=$"Gallery-{i:D3}";
+                    if(!renderer){Debug.LogError("GLASS missing "+id);continue;}
+                    var frame=renderer.transform;
+                    var centre=frame.TransformPoint(i<roomsEnd?rooms[i].center:pane!=null?pane.center:Vector3.zero);
+                    var front=pane==null?-frame.forward:frame.TransformDirection(pane.normal);
+                    probe.transform.SetPositionAndRotation(centre+front*(pane==null?1.05f:.65f),Quaternion.LookRotation(-front,frame.up));
+                    Clear();ReleaseRoad();
+                    RenderTexture target=null;
+                    double start=Time.realtimeSinceStartupAsDouble;
+                    if(pane==null){
+                        if(Refresh(probe,true)&&active==renderer)target=image;
+                    }else{
+                        RefreshVehicles(probe,true);
+                        foreach(var slot in road)if(slot.pane==pane)target=slot.target;
+                    }
+                    double elapsed=(Time.realtimeSinceStartupAsDouble-start)*1000;
+                    peak=Math.Max(peak,elapsed);sum+=elapsed;
+                    bool ok=target&&Still(target,folder,id);
+                    if(ok)passed++;
+                    Debug.Log($"GLASS {id} {renderer.name} at {centre} submitted={ok} batchCPUms={elapsed:F2}");
+                    yield return null;
+                }
+                Debug.Log($"GLASS gallery suites={roomsEnd} basins={basins.Count} parked={RoadPaneCount} passed={passed} sumMs={sum:F2} peakMs={peak:F2}");
+                completed(roomsEnd==24&&basins.Count==24&&RoadPaneCount==57&&passed==105);
+            }finally{Clear();ReleaseRoad();Destroy(probe.gameObject);enabled=was;}
+        }
+
+        internal bool CrewGlass(ValleyPlayer local,ValleyHouseArmor car,string folder,string id){
+            var pane=panes.Find(p=>p.mobile&&p.vehicle==car);
+            if(pane==null||!pane.renderer)return false;
+            var eye=car.PositionInCar(car.places[0])+(car.transform.up*Mathf.Min(1.134f,car.Headroom-.525f)+car.transform.forward*.025f)*car.SizeFactor;
+            var line=pane.renderer.transform.position-eye;
+            var probe=Inspection(local);
+            var shot=RenderTexture.GetTemporary(960,720,24);
+            try{
+                probe.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(line,car.transform.up));
+                Clear();ReleaseRoad();
+                RefreshVehicles(probe,true);
+                var found=Array.Find(road,s=>s.pane==pane);
+                if(found==null||!found.target||!Still(found.target,folder,"CrewRT-"+id))return false;
+                probe.targetTexture=shot;
+                probe.Render();
+                var ok=Still(shot,folder,"CrewGlass-"+id);
+                Debug.Log($"GLASS crew {id} occupants={car.Occupants} angle={Vector3.Angle(line,car.transform.forward):F1} projected={ok}");
+                if(!ok||car.Occupants!=4)return false;
+                var rt=found.target;
+                var tex=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+                var masked=new List<Renderer>();
+                try{
+                    var normal=ReadSilver(rt,tex);
+                    if(!CaptureRoad(probe,found,pane))return false;
+                    int repeat=SilverDifference(normal,ReadSilver(rt,tex));
+                    foreach(var place in car.places){
+                        if(place==null||!place.actor||!place.actor.Figure)continue;
+                        foreach(var part in place.actor.Figure.GetComponentsInChildren<Renderer>(true)){
+                            if(part.forceRenderingOff)continue;
+                            masked.Add(part);part.forceRenderingOff=true;
+                        }
+                    }
+                    if(!CaptureRoad(probe,found,pane))return false;
+                    int changed=SilverDifference(normal,ReadSilver(rt,tex));
+                    File.WriteAllBytes(Path.Combine(folder,"CrewMasked-"+id+".png"),tex.EncodeToPNG());
+                    bool reflected=changed>repeat+8;
+                    Debug.Log($"GLASS crewPixels {id} repeat={repeat} passenger={changed} masked={masked.Count} passed={reflected}");
+                    return reflected;
+                }finally{
+                    foreach(var part in masked)if(part)part.forceRenderingOff=false;
+                    Destroy(tex);
+                }
+            }finally{
+                probe.targetTexture=null;
+                RenderTexture.ReleaseTemporary(shot);
+                Destroy(probe.gameObject);
+                ReleaseRoad();
+            }
+        }
+    }
+
     public sealed class ValleyStarexReview : MonoBehaviour
     {
         string folder;
@@ -96,7 +480,10 @@ namespace ValleyCamcorder
             var facilities=FindAnyObjectByType<ValleyMapInteractions>();
             if(!Require(facilities.UnderCarRoof(grey.transform.TransformPoint(new Vector3(0,.36f,1.7f))),
                 "Rear cabin aisle lowers the operator beneath the extended van roof"))yield break;
-            player.Warp(grey.transform.position+Vector3.up*5,0,0);
+            player.GetComponent<ValleyYunmi>().ThirdPerson=true;
+            player.Warp(grey.transform.TransformPoint(5,1,7),0);
+            if(!Require(parts.Count(f=>f.name=="Starex hood"&&f.transform.Find("Hood_Paint")&&
+                    !f.transform.Find("Starex hood trim"))==vans.Length,"One formed intake per moving hood"))yield break;
             if(!Require(parts.Count(f=>f.name=="Starex tailgate" && f.transform.Find("Starex tailgate trim"))==8 &&
                 !all.Any(f=>f.name=="Sonata trunk" && f.transform.Find("Sonata trunk trim")),
                 "Eight liftgate visors and original EF trunk appearance"))yield break;
@@ -108,8 +495,27 @@ namespace ValleyCamcorder
                 Capture(tag+"-face.png",car,new Vector3(1.83f,1.21f,-5.02f),new Vector3(0,.86f,-1.51f),43);
                 Capture(tag+"-rear.png",car,new Vector3(-2.5f,1.53f,5.53f),new Vector3(0,.84f,1.15f),41);
                 Capture(tag+"-side.png",car,new Vector3(5.7f,1.25f,0),new Vector3(0,.89f,0),39);
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"--road-glass")>=0){
+                    var mirrors=FindAnyObjectByType<ValleyGuestMirror>();
+                    if(!Require(mirrors&&mirrors.RoadPaneCount==57,"All 57 exterior and interior glass faces registered, got "+(mirrors?mirrors.RoadPaneCount:0)))yield break;
+                    for(int i=-1;i<=1;i++){
+                        var mirrorEye=i==0?new Vector3(.07f,car==grey?1.49f:1.13f,.08f):new Vector3(i*1.135f,car==grey?1.39f:1.04f,.044f);
+                        var aim=i==0?(car==grey?new Vector3(0,1.638f,-.673f):new Vector3(0,1.243f,-.335f)):
+                            (car==grey?new Vector3(i*.976f,1.352f,-.909f):new Vector3(i*1.024f,.989f,-.690f));
+                        Capture(tag+"-glass-"+(i+1)+".png",car,mirrorEye,aim,i==0?24:23);
+                    }
+                }
             }
             if(!Require(sedans.Length==11,"Eleven distinct EF locations"))yield break;
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--mirror-matrix")>=0){
+                var gallery=FindAnyObjectByType<ValleyGuestMirror>();
+                if(!Require(gallery!=null,"Mirror manager"))yield break;
+                bool allPanes=false;
+                var samples=gallery.ReviewGallery(player,folder,value=>allPanes=value);
+                try{while(samples.MoveNext())yield return samples.Current;}
+                finally{(samples as IDisposable)?.Dispose();}
+                if(!Require(allPanes,"24 vanities + 24 basins + 57 parked mirrors"))yield break;
+            }
             var controller=player.GetComponent<CharacterController>();
             int landings=0,panels=0;
             foreach(var car in vans.Concat(sedans))
@@ -146,7 +552,24 @@ namespace ValleyCamcorder
                 }
             }
             if(!Require(landings==171&&panels==30,"171 grounded roof landings and 30 hood/trunk contacts"))yield break;
-            player.Warp(grey.transform.position+Vector3.up*5,0,0);
+            // Retire the roof drop setup before the interaction frames. The review
+            // camera must see a full bystander rather than the first-person rig.
+            var ground=default(RaycastHit);
+            bool clear=false;
+            foreach(var spot in new[]{new Vector3(-2.15f,1.7f,1.12f),new Vector3(-2.61f,1.7f,1.48f),
+                new Vector3(2.3f,1.7f,1.16f),new Vector3(2.12f,1.7f,2.39f)}){
+                if(!Physics.Raycast(grey.transform.TransformPoint(spot),Vector3.down,out ground,3,player.interactionMask,QueryTriggerInteraction.Ignore)||
+                    Mathf.Abs(grey.transform.InverseTransformPoint(ground.point).y)>.62f||ground.normal.y<.91f)continue;
+                var observerTop=ground.point+Vector3.up*(controller.height-controller.radius);
+                var bottom=ground.point+Vector3.up*(controller.radius+.06f);
+                if(Physics.CheckCapsule(bottom,observerTop,controller.radius,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
+                clear=true;break;
+            }
+            if(!Require(clear,"Exterior observer has ground clear of the van"))yield break;
+            player.Warp(ground.point,Quaternion.LookRotation(grey.transform.position-ground.point).eulerAngles.y);
+            yield return Frames(14);
+            if(!Require(controller.isGrounded&&Mathf.Abs(player.transform.position.y-ground.point.y)<.14f,
+                "Third-person operator grounded away from the roof"))yield break;
             Capture("grey-front.png",grey,new Vector3(5.9f,2.10f,-7.8f),new Vector3(0,.96f,0),41);
             Capture("white-front.png",white,new Vector3(5.7f,3.0f,-7.2f),new Vector3(0,.96f,0),41);
             Physics.SyncTransforms();
@@ -174,10 +597,24 @@ namespace ValleyCamcorder
             slide.Use();yield return Frames(38);
             if(!Require(Vector3.Distance(d0,slide.transform.position)<.001f,"Sliding door closes to the exact original pose"))yield break;
             var front=doors.First(d=>d!=slide);
+            Capture("bonnet-lip.png",grey,new Vector3(.54f,1.69f,-3.18f),new Vector3(.15f,1.10f,-1.92f),34);
+            Capture("bumper-front.png",grey,new Vector3(.1f,.85f,-4.07f),new Vector3(0,.705f,-2.11f),34);
+            Capture("cabin-closed.png",grey,new Vector3(-.09f,1.42f,-.313f),new Vector3(.05f,.98f,-1.21f),76);
+            Capture("door-vinyl.png",grey,new Vector3(-2.34f,1.14f,-1.08f),new Vector3(-.91f,1.06f,-.86f),36);
+            Capture("rear-wiper.png",grey,new Vector3(-1.22f,1.26f,4.28f),new Vector3(0,1.15f,2.21f),40);
             var q0=front.transform.rotation;front.Use();yield return Frames(38);
             if(!Require(Quaternion.Angle(q0,front.transform.rotation)>65,"Front door swings around its authored hinge"))yield break;
             var gate=parts.Single(p=>p.name=="Starex tailgate"&&Vector3.Distance(p.transform.position,grey.transform.position)<2.9f);
             var rear=gate.GetComponentsInChildren<ValleyFixture>().First(f=>f.name=="Starex glass tailgate");
+            bool lensTest=Array.IndexOf(Environment.GetCommandLineArgs(),"--svx-lens-test")>=0;
+            ValleyTailLens[] lamps=null;
+            if(lensTest){
+                var allLenses=FindObjectsByType<ValleyTailLens>();
+                lamps=allLenses.Where(l=>l.mount==grey||l.mount==gate).ToArray();
+                if(!Require(allLenses.Length==32&&lamps.Length==4&&ReviewTailLenses(grey,gate,lamps,false),
+                           "Each rear lamp half owns matching optical and hit surfaces"))yield break;
+                Capture("lenses-closed.png",grey,new Vector3(-1.45f,1.23f,3.39f),new Vector3(-.69f,1.04f,2.22f),24);
+            }
             var rearMesh=rear.GetComponentInChildren<MeshFilter>();
             var rearCenter=rearMesh.sharedMesh.bounds.center;
             var rearAt=rearMesh.transform.TransformPoint(rearCenter);
@@ -186,9 +623,16 @@ namespace ValleyCamcorder
             if(!Require(rearMesh.transform.TransformPoint(rearCenter).y>rearAt.y+.20f&&gate.GetComponentsInChildren<ValleyFixture>().Length>=6,
                 "Liftgate carries its rear window and inner tail lights upward"))yield break;
             Capture("open-tailgate.png",grey,new Vector3(-5.7f,2.9f,7.3f),new Vector3(0,1,0),43);
+            Capture("tailgate-sill.png",grey,new Vector3(0,1.25f,4.06f),new Vector3(0,1,1.76f),58);
+            if(lensTest){
+                if(!Require(ReviewTailLenses(grey,gate,lamps,true),
+                    "Moving tail lights keep their glass collision with gate raised"))yield break;
+                Capture("sill-detail.png",grey,new Vector3(-.18f,.92f,3.03f),new Vector3(.12f,.48f,1.69f),65);
+            }
             var hood=parts.Single(p=>p.name=="Starex hood"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
             hood.ToyImpact(2,hood.Contact,Vector3.up);hood.Use();yield return Frames(38);
             if(!Require(hood.opened&&Mathf.Abs(hood.pitch)>55,"Bonnet opens separately above the diesel and intercooler"))yield break;
+            Capture("open-clip.png",grey,new Vector3(.39f,1.63f,-3.95f),new Vector3(0,1.02f,-1.95f),36);
             Capture("open-doors.png",grey,new Vector3(5.8f,2.9f,-6.7f),new Vector3(0,1,0),43);
             var folding=parts.Where(p=>p.kind=="carStorage" && p.motionRange?.Length==2).ToArray();
             if(!Require(folding.Length==16 && parts.Count(p=>p.motionDriver)==32,"Two aisle chairs per van retain separate backrest and retracting support hinges"))yield break;
@@ -209,19 +653,145 @@ namespace ValleyCamcorder
             if(!Require(Vector3.Distance(chairAt,aisle.transform.localPosition)<.001f && Quaternion.Angle(chairRotation,aisle.transform.localRotation)<.1f,
                 "Aisle chair unfolds to its original mounting without moving the van"))yield break;
             Capture("cabin-dashboard.png",grey,new Vector3(0,1.43f,-.35f),new Vector3(0,.99f,-1.18f),74);
+            Capture("pedals.png",grey,new Vector3(.31f,.745f,-.89f),new Vector3(.47f,.488f,-1.26f),76);
+            Capture("passenger-footwell.png",grey,new Vector3(-.31f,.745f,-.89f),new Vector3(-.47f,.488f,-1.26f),76);
             var tire=parts.First(p=>p.kind=="carTire"&&Vector3.Distance(p.transform.position,grey.transform.position)<2);
             tire.ToyImpact(2);yield return Frames(80);
             if(!Require(tire.durability<=0&&parts.Where(p=>p.kind=="carTire"&&p!=tire).All(p=>p.durability>0),
                 "A punctured tire deflates without damaging the other thirty-one tires"))yield break;
-            var hit=front.GetComponentsInChildren<MeshFilter>().First(m=>m.GetComponent<MeshRenderer>().sharedMaterial.GetInt("_Kind") is 39 or 58 or 59);
-            var max=hit.sharedMesh.vertices.OrderByDescending(v=>Mathf.Abs(v.x)).First();
-            var contact=hit.transform.TransformPoint(max);var incoming=(front.transform.position-contact).normalized;
-            for(int i=0;i<8;i++)front.ToyImpact(1.2f,contact,incoming);
+            var hit=front.GetComponentsInChildren<MeshFilter>().First(m=>m.name is "Left_Paint" or "Right_Paint");
+            var skin=hit.sharedMesh;
+            var twin=parts.Where(p=>p.name==front.name&&p!=front)
+                .OrderBy(p=>(p.transform.position-white.transform.position).sqrMagnitude)
+                .SelectMany(p=>p.GetComponentsInChildren<MeshFilter>()).First(m=>m.name==hit.name);
+            if(!Require(twin.sharedMesh==skin,"Paired door shares the same unmodified Blender source before impact"))yield break;
+            var vertices=skin.vertices;
+            int index=Enumerable.Range(0,skin.vertexCount).OrderBy(i=>(vertices[i]-skin.bounds.center).sqrMagnitude).First();
+            var rest=vertices[index];
+            var contact=hit.transform.TransformPoint(rest);
+            var incoming=front.transform.right*(hit.name=="Left_Paint"?-1:1);
+            var eye=contact-incoming*1.53f+Vector3.up*.21f;
+            var localEye=grey.transform.InverseTransformPoint(eye);
+            var localTarget=grey.transform.InverseTransformPoint(contact);
+            Capture("door-before-impact.png",grey,localEye,localTarget,46);
+            for(int i=0;i<8;i++){
+                front.ToyImpact(1.2f,contact,incoming);
+                if(i==1)Capture("door-mid-impact.png",grey,localEye,localTarget,46);
+            }
+            Capture("door-after-impact.png",grey,localEye,localTarget,46);
+            float visibleDent=Vector3.Dot(hit.transform.TransformVector(hit.sharedMesh.vertices[index]-rest),incoming);
+            if(!Require(visibleDent>.02f&&skin!=hit.sharedMesh,"Visible Blender door skin indents independently of the shared rest mesh"))yield break;
+            var impacted=hit.sharedMesh;
+            var moved=impacted.vertices;
+            var authored=skin.normals;
+            var normals=impacted.normals;
+            int untouched=0,changed=0,invalid=0;
+            if(!Require(authored.Length==vertices.Length&&normals.Length==vertices.Length,
+                "Door keeps the imported normal stream"))yield break;
+            for(int i=0;i<vertices.Length;i++){
+                float travel=(moved[i]-vertices[i]).sqrMagnitude;
+                if(!(travel<=.2401f*.2401f&&impacted.bounds.Contains(moved[i])&&normals[i].sqrMagnitude>.95f&&normals[i].sqrMagnitude<1.05f))invalid++;
+                if(travel==0){
+                    untouched++;
+                    if((authored[i]-normals[i]).sqrMagnitude>.00001f)invalid++;
+                }else if((authored[i]-normals[i]).sqrMagnitude>.0001f)changed++;
+            }
+            Debug.Log($"DOOR DAMAGE stable={untouched} bent={changed} invalid={invalid} depth={visibleDent:F4}");
+            Capture("door-side-impact.png",grey,grey.transform.InverseTransformPoint(contact-incoming*.52f+front.transform.forward*.77f+Vector3.up*.23f),localTarget,56);
+            if(!Require(SheetClearance(front,hit,contact,incoming),"No interior liner breaks through the struck exterior"))yield break;
+            if(!Require(untouched>0&&changed>0&&invalid==0,"Door normals follow the local bend and preserve distant highlights"))yield break;
             var damage=front.GetComponent<ValleyVehicleDamage>();
             if(!Require(damage&&damage.Stage>=3&&damage.MaximumDepth>.02f,"Repeated body impacts dent the struck Starex mesh"))yield break;
-            if(!Require(!white.GetComponent<ValleyVehicleDamage>(),"Shared paint meshes on another van remain undamaged"))yield break;
+            if(!Require(twin.sharedMesh==skin&&twin.sharedMesh.vertices[index]==rest&&!white.GetComponent<ValleyVehicleDamage>(),"Shared paint meshes on another van remain undamaged"))yield break;
+            if(lensTest){
+                var hitLens=lamps.Single(l=>l.mount==grey&&l.red.name=="Body_Ruby_R");
+                var hitPane=hitLens.GetComponent<ValleyFixture>();
+                hitPane.ToyImpact(2, hitLens.red.bounds.center,-grey.transform.forward);
+                yield return Frames(2);
+                if(!Require(hitPane.Broken&&!hitLens.red.enabled&&!hitLens.clear.enabled&&
+                    !hitLens.rubyHit.gameObject.activeInHierarchy&&lamps.Count(l=>l.red.enabled&&l.clear.enabled)==3,
+                    "Rear impact shatters only the struck half and leaves three lenses intact"))yield break;
+                Capture("lenses-damage.png",grey,new Vector3(-1.45f,1.23f,3.39f),new Vector3(-.69f,1.04f,2.22f),24);
+            }
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
         }
+        bool ReviewTailLenses(ValleyFixture grey,ValleyFixture gate,ValleyTailLens[] lamps,bool open)
+        {
+            Physics.SyncTransforms();
+            int hits=0;
+            foreach(var lens in lamps)
+            {
+                if(!lens||!lens.mount||!lens.red||!lens.clear||!lens.red.enabled||!lens.clear.enabled)
+                    return false;
+                for(int i=0;i<2;i++)
+                {
+                    var face=i==0?lens.red:lens.clear;
+                    var col=i==0?lens.rubyHit:lens.clearHit;
+                    var shape=face.GetComponent<MeshFilter>().sharedMesh;
+                    var centre=shape.bounds.center;
+                    var surface=face.transform.TransformPoint(centre);
+                    float drift=Vector3.Distance(surface,col.transform.TransformPoint(centre));
+                    var forward=lens.mount.transform.forward;
+                    var ray=new Ray(surface+.095f*forward,-forward);
+                    bool direct=col.Raycast(ray,out var hit,.195f);
+                    bool closest=Physics.Raycast(ray,out var first,.195f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
+                        first.collider.GetComponentInParent<ValleyFixture>()==lens.GetComponent<ValleyFixture>();
+                    Debug.Log($"SVX LENS {face.name} raised={open} offsetMm={drift*1000:F3} hit={direct} nearest={closest} owner={first.collider?.name}");
+                    if(!direct||!closest||drift>.0005f||col.sharedMesh!=shape||hit.collider!=col)return false;
+                    hits++;
+                }
+            }
+            return hits==8&&lamps.Count(l=>l.mount==grey)==2&&lamps.Count(l=>l.mount==gate)==2;
+        }
+        // Read the triangles seen by the camera, not the unchanged collision
+        // hull. Check both the original inner card and the fitted inner skin.
+        static bool SheetClearance(ValleyFixture door,MeshFilter paint,Vector3 at,Vector3 inward)
+        {
+            const int row=11;
+            float[,] depth=new float[3,row*row];
+            for(int q=0;q<3;q++)for(int i=0;i<row*row;i++)depth[q,i]=float.PositiveInfinity;
+            var tangent=Vector3.Cross(inward,Vector3.up).normalized;
+            var vertical=Vector3.Cross(tangent,inward).normalized;
+            int meshes=0;
+            foreach(var filter in door.GetComponentsInChildren<MeshFilter>()){
+                var render=filter.GetComponent<MeshRenderer>();
+                var mesh=filter.sharedMesh;
+                if(!mesh||!mesh.isReadable||!render||render.forceRenderingOff||!render.enabled)continue;
+                int type=filter==paint?0:filter.name.EndsWith("_Liner",StringComparison.Ordinal)?1:
+                    mesh.name.Contains("-43")?2:-1;
+                if(type<0)continue;
+                var p=mesh.vertices;
+                var f=mesh.triangles;
+                for(int k=0;k<p.Length;k++){
+                    var delta=filter.transform.TransformPoint(p[k])-at;
+                    p[k]=new Vector3(Vector3.Dot(delta,tangent),Vector3.Dot(delta,vertical),Vector3.Dot(delta,inward));
+                }
+                meshes++;
+                for(int t=0;t<f.Length;t+=3){
+                    var a=p[f[t]];var b=p[f[t+1]]-a;var c=p[f[t+2]]-a;
+                    float det=b.x*c.y-c.x*b.y;
+                    if(Mathf.Abs(det)<1e-9f)continue;
+                    for(int i=0;i<row*row;i++){
+                        float x=(i%row-row/2)*.025f-a.x,y=(i/row-row/2)*.025f-a.y;
+                        float u=(x*c.y-y*c.x)/det,v=(b.x*y-b.y*x)/det;
+                        if(u>=-.0001f&&v>=-.0001f&&u+v<=1.0001f)
+                            depth[type,i]=Mathf.Min(depth[type,i],a.z+u*b.z+v*c.z);
+                    }
+                }
+            }
+            int count=0,exposed=0,inner=0;
+            float gap=1;
+            for(int i=0;i<row*row;i++){
+                if(!float.IsFinite(depth[0,i])||!float.IsFinite(depth[1,i]))continue;
+                if(float.IsFinite(depth[2,i]))inner++;
+                float clearance=Mathf.Min(depth[1,i],depth[2,i])-depth[0,i];
+                gap=Mathf.Min(gap,clearance);
+                count++;if(clearance<.002f)exposed++;
+            }
+            Debug.Log($"DOOR LAYERS skins={meshes} tested={count} original={inner} exposed={exposed} minMm={1000*gap:F1}");
+            return count==row*row&&inner>0&&exposed==0;
+        }
+
         void Capture(string name,ValleyFixture body,Vector3 eye,Vector3 target,float fieldOfView)
         {
             var node=new GameObject("Independent Starex review camera");var camera=node.AddComponent<Camera>();
@@ -229,20 +799,22 @@ namespace ValleyCamcorder
             camera.fieldOfView=fieldOfView;camera.orthographic=false;camera.aspect=1100f/800;
             var at=body.transform.TransformPoint(eye);var focus=body.transform.TransformPoint(target);
             camera.transform.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at,Vector3.up));
-            var operatorMeshes=player.GetComponentsInChildren<Renderer>(true);
-            var visibility=operatorMeshes.Select(r=>r.enabled).ToArray();
-            foreach(var renderer in operatorMeshes)renderer.enabled=false;
             var previous=RenderTexture.active;
             var texture=RenderTexture.GetTemporary(1100,800,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
             var pixels=new Texture2D(1100,800,TextureFormat.RGBA32,false);
             try
             {
                 camera.rect=new Rect(0,0,1,1);
+                if(name.Contains("-glass-")){
+                    int visible=FindAnyObjectByType<ValleyGuestMirror>().RefreshVehicles(camera,true);
+                    if(visible<1)throw new InvalidOperationException(name+" no reflection in view");
+                    Debug.Log($"ROAD GLASS {name} projected={visible}");
+                }
                 RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=texture});
                 RenderTexture.active=texture;pixels.ReadPixels(new Rect(0,0,1100,800),0,0);pixels.Apply();
                 File.WriteAllBytes(Path.Combine(folder,name),pixels.EncodeToPNG());
             }
-            finally {for(int i=0;i<operatorMeshes.Length;i++)operatorMeshes[i].enabled=visibility[i];
+            finally {
                 RenderTexture.active=previous;Destroy(pixels);RenderTexture.ReleaseTemporary(texture);Destroy(node);}
         }
         static void Exit(int code)

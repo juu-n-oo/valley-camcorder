@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 
 namespace ValleyCamcorder.Editor
 {
-    [ScriptedImporter(2, "valleymesh")]
+    [ScriptedImporter(3, "valleymesh")]
     public sealed class ValleyMeshImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext context)
@@ -33,13 +33,19 @@ namespace ValleyCamcorder.Editor
                 var positions = new Vector3[vertices];
                 var normals = new Vector3[vertices];
                 var uv = new Vector2[vertices];
-                var colors = new Color[vertices];
+                // VCM uses an extended 0..255 / 180 colour range. Compact
+                // ordinary pigments to UNorm8 without clipping highlights.
+                // Decide per mesh so bright decals and lamps stay in HDR.
+                var pigments = new Color32[vertices];
+                bool hdr = false;
                 for (var j = 0; j < vertices; j++)
                 {
                     positions[j] = new Vector3(data.ReadSingle(), data.ReadSingle(), -data.ReadSingle());
                     normals[j] = new Vector3(data.ReadInt16(), data.ReadInt16(), -data.ReadInt16()).normalized;
                     uv[j] = new Vector2(data.ReadSingle(), data.ReadSingle());
-                    colors[j] = new Color(data.ReadByte()/180f, data.ReadByte()/180f, data.ReadByte()/180f);
+                    byte r=data.ReadByte(),g=data.ReadByte(),b=data.ReadByte();
+                    pigments[j]=new Color32(r,g,b,255);
+                    hdr|=r>180||g>180||b>180;
                 }
                 var triangles = new int[indices];
                 for (var j = 0; j < indices; j++)
@@ -55,8 +61,25 @@ namespace ValleyCamcorder.Editor
                 {
                     name = $"ValleyMesh-{id}-{material}",
                     indexFormat = vertices > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,
-                    vertices = positions, normals = normals, uv = uv, colors = colors
+                    vertices = positions, normals = normals, uv = uv
                 };
+                if(hdr){
+                    var colors=new Color[vertices];
+                    for(int j=0;j<vertices;j++){
+                        var c=pigments[j];
+                        colors[j]=new Color(c.r/180f,c.g/180f,c.b/180f);
+                    }
+                    mesh.SetColors(colors);
+                }else{
+                    // Round to nearest. Rounding these values back into
+                    // the original 181 levels recovers every input value.
+                    static byte ToUNorm8(byte v)=>(byte)((v*255+90)/180);
+                    for(int j=0;j<vertices;j++){
+                        var c=pigments[j];
+                        pigments[j]=new Color32(ToUNorm8(c.r),ToUNorm8(c.g),ToUNorm8(c.b),255);
+                    }
+                    mesh.SetColors(pigments);
+                }
                 mesh.SetTriangles(triangles, 0, true);
                 context.AddObjectToAsset("mesh-" + id, mesh);
             }

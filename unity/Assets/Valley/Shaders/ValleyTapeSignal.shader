@@ -10,17 +10,40 @@ Shader "Hidden/Valley/Tape Signal"
             ZTest Always
             Cull Off
             HLSLPROGRAM
-            #pragma vertex Vert
+            #pragma vertex TapeVertex
             #pragma fragment Tape
             #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
-            float4 _ValleyTapeSignal;
+            float4 _ValleyTapeSignal, _ValleyLens, _ValleyGlassDrift;
             float _ValleyBlastExposure, _IndexGain, _TapeNoise;
             #include "ValleySunlight.hlsl"
             #include "../Resources/ValleyEffects/SummerClouds.hlsl"
-            float4 _ValleySunDirection;
+            float4 _ValleySunDirection, _HwayangWeather;
+            float _SkyClock;
+            // Resolve cloud transmission after the last transparent tree,
+            // shell, glass pane and road decal. Project along the real view ray.
+            float4 AerialSignal(float2 uv)
+            {
+                float z=SampleSceneDepth(uv);
+                #if !UNITY_REVERSED_Z
+                    z=lerp(UNITY_NEAR_CLIP_VALUE,1,z);
+                #endif
+                float3 world=ComputeWorldSpacePosition(uv,z,UNITY_MATRIX_I_VP);
+                float3 src=SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,uv,0).rgb;
+                float2 d=abs(_BlitTexture_TexelSize.xy)*.83;
+                // A narrow tent footprint suppresses sub-pixel leaf sparkle in
+                // the panorama without filtering the separate map text/HUD.
+                float3 mean=(SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,uv+d,0).rgb+
+                    SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,uv-d,0).rgb+
+                    SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,uv+float2(-d.x,d.y),0).rgb+
+                    SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,uv+float2(d.x,-d.y),0).rgb)*.25;
+                float altitude=smoothstep(165,510,_WorldSpaceCameraPos.y-world.y);
+                float difference=abs(dot(mean-src,float3(.299,.587,.114)));
+                src=lerp(src,mean,altitude*(.18+.38*smoothstep(.025,.24,difference)));
+                return float4(ValleyCloudColumn(src,world,_HwayangWeather,_SkyClock),1);
+            }
 
             float Hash(float2 p)
             {
@@ -58,11 +81,38 @@ Shader "Hidden/Valley/Tape Signal"
                     cos(phase*.78+t*1.38)*.00043)*heat*_ValleyTapeSignal.yz;
             }
 
-            float4 Tape(Varyings input):SV_Target
+            // Camera-wide quantities are identical across the triangle. Resolve
+            // the sun disc against this camera's depth texture just once per
+            // vertex. Radial light shafts still use the full per-pixel depth.
+            float2 SunDisc(){
+                float mass=CloudMass(CloudStation(_WorldSpaceCameraPos,_ValleySunDirection.xyz,_SkyClock));
+                float transmission=1-smoothstep(.46,.64,mass)*step(.01,_ValleySunDirection.y);
+                return float2(transmission,ValleySunVisibility(ValleySunUV()));
+            }
+            struct SignalVaryings{
+                float4 positionCS:SV_POSITION;
+                float2 texcoord:TEXCOORD0;
+                nointerpolation float2 sunlight:TEXCOORD1;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+            SignalVaryings TapeVertex(Attributes a){
+                UNITY_SETUP_INSTANCE_ID(a);
+                SignalVaryings o;
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                Varyings v=Vert(a);
+                o.positionCS=v.positionCS;
+                o.texcoord=v.texcoord;
+                o.sunlight=0;
+                if(_ValleyCloudCompositor<.5&&_ValleySunStrength.z<.5&&_ValleySunlight.z>.001)
+                    o.sunlight=SunDisc();
+                return o;
+            }
+            float4 Tape(SignalVaryings input):SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 const float3 weights=float3(.299,.587,.114);
                 float2 uv=input.texcoord;
+                if(_ValleyCloudCompositor>.5)return AerialSignal(uv);
                 float frame=floor(_ValleyTapeSignal.w*29.97);
                 float2 tape=max(1,min(_BlitTexture_TexelSize.zw,float2(650,436)));
                 float2 viewUV=(uv-.5)/max(_ValleyTapeSignal.yz,.1)+.5;
@@ -78,6 +128,16 @@ Shader "Hidden/Valley/Tape Signal"
                 float3 vertical=(SampleSignal(p+dy)+SampleSignal(p-dy))*.5;
                 float3 signal=middle*.61+(left+right)*.147+vertical*.096;
                 float3 colors=signal*.44+SampleSignal(p-dx*2.7+dy*.28)*.32+SampleSignal(p+dx*2.05)*.24;
+                // Existing taps suffice to damp isolated single-pixel
+                // highlights in distant foliage without widening hard edges.
+                UNITY_BRANCH if(_ValleySunStrength.w>.5){
+                    float3 sides=.5*(left+right);
+                    float h=dot(middle-sides,weights),v=dot(middle-vertical,weights);
+                    float isolated=smoothstep(.045,.31,min(abs(h),abs(v)))*step(0,h*v);
+                    float3 edge=lerp(sides,vertical,smoothstep(-.16,.16,abs(h)-abs(v)));
+                    signal=lerp(signal,edge,.28*isolated);
+                    colors=lerp(colors,edge,.13*isolated);
+                }
                 float luma=dot(signal,weights);
                 float contrast=lerp(luma,smoothstep(.038,.929,luma),.39);
                 float3 c=contrast+(colors-dot(colors,weights))*.91;
@@ -91,14 +151,50 @@ Shader "Hidden/Valley/Tape Signal"
                 float raster=(fmod(scanline+fmod(frame,2),2)-.5)*.007;
                 float vignette=1-.102*pow(length((viewUV-.5)*float2(1.20,1.09)),1.7);
                 c+=_TapeNoise*(fine*lerp(.026,.012,luma)+chroma*float3(.008,-.004,.010)+raster);
-                if(_ValleySunlight.z>.001)
+                if(_ValleySunlight.z>.001&&max(_ValleySunStrength.x,_ValleySunStrength.y)>.001)
                 {
-                    float2 sun=ValleySunUV();
-                    float mass=CloudMass(CloudStation(_WorldSpaceCameraPos,_ValleySunDirection.xyz,_Time.y));
-                    float transmission=1-smoothstep(.46,.64,mass)*step(.01,_ValleySunDirection.y);
-                    c+=transmission*(ValleyShafts(viewUV,uv,sun)+ValleyLensFlare(viewUV,sun,ValleySunVisibility(sun)));
+                    float2 disc=input.sunlight;
+                    UNITY_BRANCH if(_ValleySunStrength.z>.5)disc=SunDisc();
+                    float transmission=disc.x;
+                    UNITY_BRANCH if(transmission>.001){
+                        float2 sun=ValleySunUV();
+                        // Preserve cloud structure against the sun. Bright surfaces
+                        // accept less additive glare than shadows and silhouettes.
+                        float3 rays=transmission*ValleyShafts(viewUV,uv,sun);
+                        float3 room=saturate(1-c);
+                        c+=rays*room/(room+rays+.0001);
+                        c+=transmission*ValleyLensFlare(viewUV,sun,disc.y);
+                    }
                 }
                 c=saturate(lerp(c,float3(1,.928,.79),_ValleyBlastExposure*.73)*vignette);
+                if(_ValleyLens.x>.001){
+                    float2 lens=(viewUV-.5-_ValleyGlassDrift.xy)*float2(_ValleyLens.y,1);
+                    float r=length(lens);
+                    float2 d=abs(lens);
+                    // Give the eye ring breathing room without changing zoom.
+                    float edge=smoothstep(.354,.452,r);
+                    float radius=lerp(.66,.448,_ValleyLens.x);
+                    float pixel=max(.00072,_ValleyLens.z);
+                    float inside=1-smoothstep(radius-.003,radius+.004,r);
+                    float lip=1-smoothstep(.001,.004,abs(r-radius-.010));
+                    float3 glass=c*lerp(float3(.984,1,1.006),float3(.56,.62,.63),edge);
+                    // Fine cross wires, a clear central gap and subdued stadia.
+                    float m=min(d.x,d.y),l=max(d.x,d.y);
+                    float wire=1-smoothstep(.32*pixel,1.03*pixel,m);
+                    float post=(1-smoothstep(.003,.003+pixel,m))*smoothstep(.167,.172,l);
+                    float marks=abs(frac(l/.0375+.5)-.5)*.0375;
+                    float tick=(1-smoothstep(.25*pixel,.97*pixel,marks))*(1-smoothstep(.006,.006+pixel,m))*(1-step(.166,l));
+                    float lines=max(post,max(tick,wire))*smoothstep(.006,.008,l);
+                    // A narrow pale edge keeps the fine wires legible against
+                    // shadowed foliage while the central gap stays clear.
+                    float dark=1-smoothstep(.10,.34,dot(glass,float3(.21,.72,.07)));
+                    float border=(1-smoothstep(.84*pixel,1.67*pixel,m))*smoothstep(.007,.010,l)*(1-smoothstep(.142,.17,l));
+                    glass+=float3(.18,.20,.19)*dark*border;
+                    glass=lerp(glass,float3(.023,.024,.025),lines*.93);
+                    glass=lerp(glass,float3(.94,.32,.14),1-smoothstep(pixel,pixel*2,r));
+                    float3 rim=c*.065+float3(.017,.019,.022)+lip*float3(.06,.069,.076);
+                    c=lerp(c,lerp(rim,glass,inside),_ValleyLens.x);
+                }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=SRGBToLinear(c);
                 #endif

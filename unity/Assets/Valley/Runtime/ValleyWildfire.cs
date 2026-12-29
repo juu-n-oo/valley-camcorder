@@ -130,7 +130,7 @@ namespace ValleyCamcorder
             // Heat can also reach another building from the forest edge.
             if(f.tree<0||f.children>1)return;
             int count=0;
-            foreach(var part in all)
+            foreach(var part in timberPanels)
             {
                 if(!part||!IsTimber(part)||part.Broken||part.Burning||queuedFires.Contains(part))continue;
                 if((part.transform.position-f.root).sqrMagnitude>8*8)continue;

@@ -4,19 +4,19 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyTape
     {
-        enum Page { Title, Single, Battle, Options, Credits, Difficulty, Maps, Player, Vehicles, Bicycle, Pause }
+        enum Page { Title, Single, Battle, Options, Credits, Difficulty, Maps, Player, Vehicles, Bicycle, Pause, Match }
         Page page;
         int category,slot,styleGroup,cycleGroup,difficulty=1;
         internal float brightness=1;
         bool fullScreen=true;
         IndexPreview preview;
         ValleyBicycle displayBike;
-        Texture2D mapImage;
+        Texture2D mapImage,blockImage,quarterName;
         GUIStyle osd;
         static readonly Color tapeBlue=new Color32(3,56,166,255),mint=new Color32(128,207,199,255),
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
-            "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE"};
+            "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE","MATCH RULES"};
         static readonly string[] categories={"MELEE","PISTOLS","PDW","ASSAULT","SNIPER","SHOTGUNS","LAUNCHER","MISC","CLOTHES","EXTRAS","RIFLES","EXPLOSIVES"};
         static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND","ARMOR"};
         static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
@@ -24,10 +24,10 @@ namespace ValleyCamcorder
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[][] byCategory={
-            new[]{4,ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
+            new[]{ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
             new[]{19,26,27,29},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
             null,null,new[]{1,18},new[]{30,31,32}};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","KICK  [L ALT]","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -185,6 +185,7 @@ namespace ValleyCamcorder
         }
         void Open(Page target){
             if(page==Page.Options)SaveOptions();
+            if(page==Page.Match)SaveMatch();
             ClosePreview();
             lastClick=-1;
             page=target;
@@ -250,15 +251,19 @@ namespace ValleyCamcorder
                     if(Row(1,"CUSTOM BATTLE"))Open(Page.Battle);
                     break;
                 case Page.Battle:
-                    if(Row(0,"MAP   HWAYANG"))Open(Page.Maps);
+                    if(Row(0,ValleyBlock.Active?"MAP   UPPER / LOWER":"MAP   HWAYANG"))Open(Page.Maps);
                     if(Row(1,"PLAYER SETUP"))Open(Page.Player);
                     if(Row(2,"VEHICLE SETUP"))Open(Page.Vehicles);
                     if(Row(3,"NPC LEVEL   "+levels[difficulty]))Open(Page.Difficulty);
                     if(Row(4,"START BATTLE",true,true))player.StartValley(fullScreen);
+                    if(Row(5,"MODE / RULES"))Open(Page.Match);
+                    if(player.StrategicView&&!string.IsNullOrEmpty(player.StrategicView.Unavailable))Caption(new Rect(130,590,700,36),player.StrategicView.Unavailable,22,cursor);
+                    Caption(new Rect(164,540,632,49),BattleRules.Title(BattleRules.Selection.mode)+"   /   "+BattleRules.Selection.Players+" NPC",25,cursor);
                     break;
+                case Page.Match:MatchMenu();break;
                 case Page.Difficulty:
                     for(int i=0;i<3;i++)if(Row(i,levels[i],true,difficulty==i)){
-                        difficulty=i;player.opponentTempo=i==0?.65f:i==1?1:1.48f;
+                        SetLevel(i);
                     }
                     break;
                 case Page.Options:
@@ -274,9 +279,11 @@ namespace ValleyCamcorder
                     if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset])){
                         SelectGraphicsPreset((graphicsPreset+1)%4);SaveOptions();
                     }
-                    if(pipeline)Caption(new Rect(160,482,640,36),
-                        $"RENDER {pipeline.renderScale:P0}   SHADOWS {pipeline.shadowDistance:0} M",20,paper);
                     if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED")){fullScreen=!fullScreen;ApplyWindow();SaveOptions();}
+                    if(Row(5,"INSPECT    "+ValleyEquipment.InspectionKey.ToString().ToUpperInvariant()))ValleyEquipment.NextInspectionKey();
+                    if(Row(6,"NPC LEVEL   "+levels[difficulty]))SetLevel((difficulty+1)%3);
+                    if(pipeline)Caption(new Rect(114,588,732,38),
+                        $"{Mathf.RoundToInt(view.pixelWidth*pipeline.renderScale)} X {Mathf.RoundToInt(view.pixelHeight*pipeline.renderScale)}   /   SHADOWS {pipeline.shadowDistance:0} M   /   LOD {QualitySettings.lodBias:0.00}",18,paper);
                     break;
                 case Page.Credits:
                     Caption(new Rect(120,225,720,80),"ZULY 00",64,paper);
@@ -338,7 +345,7 @@ namespace ValleyCamcorder
         void AdjustOptions(Vector2 pos,bool down,bool held){
             if(down){
                 for(int i=0;i<3;i++)
-                    if(new Rect(355,174+i*59,320,46).Contains(pos))draggingOption=i;
+                    if(new Rect(355,174+i*59,350,47).Contains(pos))draggingOption=i;
             }
             if(draggingOption<0)return;
             float t=Mathf.Clamp01((pos.x-365)/300);
@@ -354,15 +361,18 @@ namespace ValleyCamcorder
         }
         void Slider(int n,string label,float value,float min,float max){
             float y=174+n*59;
-            Caption(new Rect(150,y,200,47),label,28,paper);
+
+            Caption(new Rect(101,y,190,47),label,25,paper);
             float f=Mathf.InverseLerp(min,max,value);
-            bool less=Choice(new Rect(310,y,45,47),"-");
-            if(less||Choice(new Rect(810,y,45,47),"+")){
+            bool less=Choice(new Rect(301,y,54,47),"-");
+            if(less||Choice(new Rect(810,y,51,47),"+")){
                 float next=Mathf.Clamp(value+(less?-.05f:.05f),min,max);
                 AdjustOptions(new Vector2(365+300*Mathf.InverseLerp(min,max,next),y+20),true,false);
             }
-            for(int i=0;i<30;i++)Fill(new Rect(365+10*i,y+9,8,28),i<f*30?cursor:new Color(0,.09f,.38f));
-            Caption(new Rect(680,y,130,47),Mathf.RoundToInt(value*100)+"%",26,paper);
+            Fill(new Rect(365,y+18,300,12),new Color(0,.09f,.38f));
+            Fill(new Rect(365,y+18,300*f,12),mint);
+            Fill(new Rect(359+300*f,y+7,12,34),draggingOption==n?paper:cursor);
+            Caption(new Rect(679,y,129,47),Mathf.RoundToInt(value*100)+"%",26,paper);
         }
         void Cell(Rect r,bool active){
             Fill(r,active?phosphor:new Color(.46f,.45f,.43f));
@@ -380,9 +390,11 @@ namespace ValleyCamcorder
             if(editing>=0){VehicleEditor();return;}
             bool maps=page==Page.Maps;
             if(maps&&!mapImage)mapImage=Resources.Load<Texture2D>("ValleyTape/Hwayang");
+            if(maps&&!blockImage)blockImage=Resources.Load<Texture2D>("ValleyTape/Block");
+            if(maps&&!quarterName)quarterName=Resources.Load<Texture2D>("ValleyTape/QuarterTitle");
             for(int i=0;i<6;i++){
                 var r=new Rect(18+i%3*314,80+i/3*274,296,258);
-                Cell(r,i==0||!maps&&i<3);
+                Cell(r,i<(maps?2:3));
                 Fill(new Rect(r.x+7,r.y+7,73,42),tapeBlue);
                 Fill(new Rect(r.x+86,r.y+7,203,42),tapeBlue);
                 Caption(new Rect(r.x+7,r.y+7,73,42),(i+1).ToString("00"),31,paper);
@@ -392,11 +404,20 @@ namespace ValleyCamcorder
                     if(Double(r)){EditVehicle(i-1);return;}
                     continue;
                 }
+                if(maps&&i==1){
+                    if(quarterName)GUI.DrawTexture(new Rect(r.x+93,r.y+12,189,32),quarterName,ScaleMode.ScaleToFit);
+                    else Caption(new Rect(r.x+86,r.y+7,203,42),"UPPER / LOWER",22,paper);
+                    if(blockImage)GUI.DrawTexture(new Rect(r.x+8,r.y+56,280,164),blockImage,ScaleMode.ScaleAndCrop);
+                    Caption(new Rect(r.x+5,r.y+218,286,36),"UPPER BLOCK, LOWER BLOCK",17,paper);
+                    if(GUI.Button(r,GUIContent.none,GUIStyle.none)){ValleyBlock.Select(true);Open(Page.Battle);return;}
+                    continue;
+                }
                 if(i!=0)continue;
                 Caption(new Rect(r.x+86,r.y+7,203,42),maps?"HWAYANG VALLEY":"BICYCLE",23,paper);
                 Texture photo=maps?mapImage:preview?.image;
                 if(photo)GUI.DrawTexture(new Rect(r.x+8,r.y+56,280,194),photo,maps?ScaleMode.ScaleAndCrop:ScaleMode.ScaleToFit);
                 if(maps?GUI.Button(r,GUIContent.none,GUIStyle.none):Double(r)){
+                    if(maps)ValleyBlock.Select(false);
                     Open(maps?Page.Battle:Page.Bicycle);return;
                 }
             }
@@ -464,6 +485,7 @@ namespace ValleyCamcorder
                         int other=System.Array.IndexOf(player.gadgets,gear);
                         if(other>=0)player.gadgets[other]=player.gadgets[slot];
                         player.gadgets[slot]=gear;
+                        player.Equipment.WarmSelection(gear);
                         if(System.Array.IndexOf(player.gadgets,player.Equipment.Selected)<0)
                             player.Equipment.Select(System.Array.Find(player.gadgets,id=>id!=4&&!ValleyMelee.IsWeapon(id)&&!ValleyResupply.IsFieldItem(id)));
                     }
@@ -487,26 +509,36 @@ namespace ValleyCamcorder
                     if(Choice(new Rect(x+j++*span,201,span-4,43),clothing[i],styleGroup==i,true,category==9?16:20)){styleGroup=i;lastClick=-1;}
                 }
             }
+            if(bike&&Choice(new Rect(x,232,368,29),"BIKE SETS   /   "+CyclePalette.Names[IndexFit.Cycle[9]],cycleGroup==9,true,18)){
+                cycleGroup=9;
+                lastClick=-1;
+            }
             int group=bike?cycleGroup:styleGroup;
+            bool sets=bike&&cycleGroup==9;
             int[] values=bike?IndexFit.Cycle:IndexFit.Clothes;
-            var names=bike?group switch{0=>baskets,3=>lamps,5=>new[]{"ON","OFF"},_=>colors}:group==10?new[]{"NONE","LIGHT -20%","HEAVY -40%"}:colors;
+            var names=bike?group switch{0=>baskets,3=>lamps,5=>new[]{"ON","OFF"},9=>CyclePalette.Names,_=>colors}:group==10?new[]{"NONE","LIGHT -20%","HEAVY -40%"}:colors;
             int width=bike?126:177;
             for(int i=0;i<names.Length;i++){
                 var box=new Rect(x+i%3*width,266+i/3*117,width-8,106);
                 Cell(box,values[group]==i);
                 string name=names[i];
                 if(bike&&group==1&&i>0)name+=(i%2==1?" ROUND":" FLAT");
-                Color color=IndexFit.Paint[i];
+                Color color=sets?CyclePalette.Swatch(i,1):IndexFit.Paint[i];
                 if(!bike&&group==10)color=i==0?Color.gray:i==1?mint:cursor;
-                if(bike&&group==0)color=IndexFit.Paint[new[]{3,1,2,4,5,1,6}[i]];
+                if(bike&&group==0)color=IndexFit.Paint[CyclePalette.BasketColour[i]];
                 if(bike&&group==3)color=i==0?Color.gray:i==1?Color.red:new Color(1,.52f,.04f);
                 if(bike&&group==5)color=i==0?mint:Color.gray;
                 if(!bike&&i==0&&group is 3 or 4 or 5 or 6 or 9)name="NONE";
                 if(!bike&&i==0&&group==1)name="STOCK TEE";
-                Fill(new Rect(box.center.x-33,box.y+17,66,33),color);
+                if(sets){
+                    Fill(new Rect(box.center.x-44,box.y+17,44,33),color);
+                    Fill(new Rect(box.center.x,box.y+17,22,33),CyclePalette.Swatch(i,12));
+                    Fill(new Rect(box.center.x+22,box.y+17,22,33),CyclePalette.Swatch(i,10));
+                }else Fill(new Rect(box.center.x-33,box.y+17,66,33),color);
                 Caption(new Rect(box.x+3,box.y+56,box.width-6,39),name,19,paper);
                 if(Double(box)){
-                    values[group]=i;
+                    if(sets)CyclePalette.Reset(values,i);
+                    else values[group]=i;
                     if(bike){
                         var angle=preview.Angles;
                         displayBike.ApplyFinish();

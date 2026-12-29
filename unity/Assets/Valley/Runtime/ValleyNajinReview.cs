@@ -47,7 +47,7 @@ namespace ValleyCamcorder
     var arm=chain?.najinArm;
     if(!arm||!arm.gameObject.activeInHierarchy)continue;
     foreach(var surface in arm.GetComponentsInChildren<SkinnedMeshRenderer>()){
-     surface.BakeMesh(baked);armCount++;
+     surface.BakeMesh(baked,true);armCount++;
      foreach(var p in baked.vertices)farthest=Mathf.Max(farthest,Vector3.Distance(surface.transform.TransformPoint(p),player.transform.position));
     }
    }
@@ -57,7 +57,7 @@ namespace ValleyCamcorder
   int VisibleHand(ValleyHands.Chain chain){
    int count=0;var baked=new Mesh();
    foreach(var r in chain.model.GetComponentsInChildren<SkinnedMeshRenderer>()){
-    r.BakeMesh(baked);foreach(var p in baked.vertices){var v=player.view.WorldToViewportPoint(r.transform.TransformPoint(p));if(v.z>0&&v.x>0&&v.x<1&&v.y>0&&v.y<1)count++;}
+    r.BakeMesh(baked,true);foreach(var p in baked.vertices){var v=player.view.WorldToViewportPoint(r.transform.TransformPoint(p));if(v.z>0&&v.x>0&&v.x<1&&v.y>0&&v.y<1)count++;}
    }
    Destroy(baked);return count;
   }
@@ -93,6 +93,220 @@ namespace ValleyCamcorder
    player.view.transform.SetPositionAndRotation(focus+direction*.61f,Quaternion.LookRotation(-direction));
    Capture(label);
   }
+  // Review-only side projection. A ray through both baked surfaces measures
+  // actual posed skin versus cloth, independent of camera occlusion by an arm.
+  void SeamReview(string label){
+   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--najin-seams")<0)return;
+   var chest=body.Joints[1];
+   var root=chest.parent;
+   const int count=64,rows=113,plane=count*rows;
+   const float pitch=.002f;
+   float[] Depth(string part,int id,float[] capDepth=null){
+    var group=root.Find("Najin "+part);
+    var renderers=group?group.GetComponentsInChildren<SkinnedMeshRenderer>(true):Array.Empty<SkinnedMeshRenderer>();
+    var renderer=renderers.FirstOrDefault(r=>r.sharedMesh&&r.sharedMesh.name.StartsWith("ValleyMesh-"+id+"-",StringComparison.Ordinal));
+    if(!renderer){
+     var family=ValleyNajinAssets.Data.parts.First(p=>p.name==part);
+     int slot=Array.IndexOf(family.meshes,id);
+     if(slot>=0&&slot<renderers.Length)renderer=renderers[slot];
+    }
+    var depth=new float[plane*2];
+    if(!renderer||!renderer.enabled||!renderer.gameObject.activeInHierarchy){
+     Require(false,"Unavailable seam surface "+label+" "+part+" mesh "+id);
+     return depth;
+    }
+    // Evaluate in chest space straight from the four skin influences.
+    // This also gives an independent cross-check on the world transform
+    // used for BakeMesh in the vehicle clearance test.
+    var mesh=renderer.sharedMesh;
+    var v=mesh.vertices;var triangles=mesh.triangles;
+    // Keep the unfiltered silhouette test. Also follow the skin section
+    // authored under the sleeve. In the cycle pose the exposed lower arm
+    // can project onto the same chest-space samples as the shirt.
+    float[] along=null;
+    if(capDepth!=null){
+     int humerus=id==2?3:5;
+     var bind=ValleyNajinAssets.Data.rig;
+     var shoulder=ValleyNajinAssets.Point(bind[humerus].at);
+     var axis=(ValleyNajinAssets.Point(bind[humerus+1].at)-shoulder).normalized;
+     along=new float[v.Length];
+     for(int i=0;i<v.Length;i++)along[i]=Vector3.Dot(v[i]-shoulder,axis);
+    }
+    var weights=mesh.boneWeights;var pose=mesh.bindposes;var joints=renderer.bones;
+    for(int i=0;i<pose.Length;i++)pose[i]=chest.worldToLocalMatrix*joints[i].localToWorldMatrix*pose[i];
+    var delta=new Vector3[v.Length];
+    for(int i=0;i<mesh.blendShapeCount;i++){
+     float scale=renderer.GetBlendShapeWeight(i)*.01f;
+     if(Mathf.Abs(scale)<.0001f)continue;
+     mesh.GetBlendShapeFrameVertices(i,0,delta,null,null);
+     for(int j=0;j<v.Length;j++)v[j]+=scale*delta[j];
+    }
+    // The live renderer inherits .6 from the player. Cross-check a second,
+    // unparented renderer at unit scale and at the same scale applied locally,
+    // sharing the original bones and poses without touching any live transform.
+    if(label=="standing"&&id==1){
+     var sample=new GameObject("Bootstrapped skin-space check");
+     var test=sample.AddComponent<SkinnedMeshRenderer>();
+     var temp=new Mesh();
+     try{
+      sample.transform.SetPositionAndRotation(renderer.transform.position,renderer.transform.rotation);
+      test.sharedMesh=mesh;test.bones=joints;test.rootBone=renderer.rootBone;test.quality=renderer.quality;
+      test.updateWhenOffscreen=true;
+      for(int i=0;i<mesh.blendShapeCount;i++)test.SetBlendShapeWeight(i,renderer.GetBlendShapeWeight(i));
+      foreach(var scale in new[]{Vector3.one,renderer.transform.lossyScale}){
+       sample.transform.localScale=scale;
+       var toChest=chest.worldToLocalMatrix*sample.transform.localToWorldMatrix;
+       foreach(bool compensate in new[]{false,true}){
+        test.BakeMesh(temp,compensate);
+        var points=temp.vertices;
+        float error=0;
+        for(int i=0;i<points.Length&&i<v.Length;i++){
+         var w=weights[i];
+         var expected=pose[w.boneIndex0].MultiplyPoint3x4(v[i])*w.weight0
+                     +pose[w.boneIndex1].MultiplyPoint3x4(v[i])*w.weight1
+                     +pose[w.boneIndex2].MultiplyPoint3x4(v[i])*w.weight2
+                     +pose[w.boneIndex3].MultiplyPoint3x4(v[i])*w.weight3;
+         error=Mathf.Max(error,(expected-toChest.MultiplyPoint3x4(points[i])).sqrMagnitude);
+        }
+        Debug.Log($"SEAMSPACE parent=none local={scale:F3} compensate={compensate} mm={1000*Mathf.Sqrt(error):F4}");
+        if(compensate||scale==Vector3.one)
+         Require(points.Length==v.Length&&error<1e-6f,"Unparented bake "+scale+" compensate="+compensate);
+       }
+      }
+     }finally{sample.SetActive(false);Destroy(sample);Destroy(temp);}
+    }
+    var baked=new Mesh();
+    renderer.BakeMesh(baked,false);
+    var oldProbe=baked.vertices;
+    renderer.BakeMesh(baked,true);
+    var probe=baked.vertices;
+    Destroy(baked);
+    var local=chest.worldToLocalMatrix*renderer.transform.localToWorldMatrix;
+    var draw=chest.worldToLocalMatrix*renderer.localToWorldMatrix;
+    float peak=0,drawPeak=0,oldPeak=0;
+    for(int i=0;i<v.Length;i++){
+     var w=weights[i];
+     var p=pose[w.boneIndex0].MultiplyPoint3x4(v[i])*w.weight0
+          +pose[w.boneIndex1].MultiplyPoint3x4(v[i])*w.weight1
+          +pose[w.boneIndex2].MultiplyPoint3x4(v[i])*w.weight2
+          +pose[w.boneIndex3].MultiplyPoint3x4(v[i])*w.weight3;
+     if(i<oldProbe.Length)oldPeak=Mathf.Max(oldPeak,(p-local.MultiplyPoint3x4(oldProbe[i])).sqrMagnitude);
+     if(i<probe.Length){
+      peak=Mathf.Max(peak,(p-local.MultiplyPoint3x4(probe[i])).sqrMagnitude);
+      drawPeak=Mathf.Max(drawPeak,(p-draw.MultiplyPoint3x4(probe[i])).sqrMagnitude);
+     }
+     v[i]=new Vector3(p.x,p.y/pitch+31.5f,p.z/pitch+31.5f);
+    }
+    Debug.Log($"SEAMBAKE pose={label} mesh={id} count={v.Length} baked={probe.Length} maxLocalMm={Mathf.Sqrt(peak)*1000:F3} drawMm={Mathf.Sqrt(drawPeak)*1000:F3} legacyMm={Mathf.Sqrt(oldPeak)*1000:F3} local={renderer.transform.localScale:F4} world={renderer.transform.lossyScale:F4}");
+    Require(probe.Length==v.Length&&peak<1e-6f,"Baked skin matches four-weight pose within 1 mm "+label+" mesh "+id);
+    for(int j=0;j<triangles.Length;j+=3){
+     var p=v[triangles[j]];var q=v[triangles[j+1]];var r=v[triangles[j+2]];
+     var a=q-p;var b=r-p;
+     float det=a.y*b.z-a.z*b.y;
+     if(Mathf.Abs(det)<1e-7f)continue;
+     int y0=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(p.y,Mathf.Min(q.y,r.y))));
+     int y1=Mathf.Min(rows-1,Mathf.FloorToInt(Mathf.Max(p.y,Mathf.Max(q.y,r.y))));
+     int z0=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(p.z,Mathf.Min(q.z,r.z))));
+     int z1=Mathf.Min(count-1,Mathf.FloorToInt(Mathf.Max(p.z,Mathf.Max(q.z,r.z))));
+     for(int y=y0;y<=y1;y++)for(int z=z0;z<=z1;z++){
+      float u=((y-p.y)*b.z-(z-p.z)*b.y)/det;
+      float t=((z-p.z)*a.y-(y-p.y)*a.z)/det;
+      if(u<0||t<0||u+t>1)continue;
+      float x=p.x+a.x*u+b.x*t;
+      int index=(x>0?plane:0)+y*count+z;
+      depth[index]=Mathf.Max(depth[index],Mathf.Abs(x));
+      if(capDepth!=null){
+       float distance=along[triangles[j]]*(1-u-t)+along[triangles[j+1]]*u+along[triangles[j+2]]*t;
+       if(distance<=.098f)capDepth[index]=Mathf.Max(capDepth[index],Mathf.Abs(x));
+      }
+     }
+    }
+    return depth;
+   }
+   var skin=Depth("body",1);var cloth=Depth("shirt",7);
+   for(int side=0;side<2;side++){
+    int samples=0,open=0,spill=0;
+    float peak=0;
+    for(int j=side*plane;j<side*plane+count*count;j++){
+     if(skin[j]<.035f)continue;
+     if(cloth[j]<=0){open++;continue;}
+     samples++;
+     float excess=skin[j]-cloth[j];
+     if(excess>.001f)spill++;
+     peak=Mathf.Max(peak,excess);
+    }
+    Require(samples>100,$"Paired seam depth samples {label} side={side} n={samples}");
+    var line=$"SEAM {label} side={side} tested={samples} unpaired={open} over1mm={spill} peakLocalMm={peak*1000:F2}";
+    this.samples.Add(line);Debug.Log(line);
+    var capDepth=new float[plane*2];
+    var upper=Depth("body",side==0?2:3,capDepth);
+    int capSamples=0,capOpen=0,capThrough=0;
+    float capWorst=0;
+    var sleeve=Depth(side==0?"sleeve_left":"sleeve_right",side==0?8:9);
+    int crown=0,protruding=0,uncovered=0;
+    float worst=0;
+    for(int j=side*plane+count*count;j<(side+1)*plane;j++){
+     float under=Mathf.Max(upper[j],skin[j]);
+     if(under<.045f)continue;
+     float covered=Mathf.Max(cloth[j],sleeve[j]);
+     if(capDepth[j]>.045f){
+      capSamples++;
+      if(covered<=0)capOpen++;
+      else{
+       float capExcess=capDepth[j]-covered;
+       if(capExcess>.001f)capThrough++;
+       capWorst=Mathf.Max(capWorst,capExcess);
+      }
+     }
+     if(covered<=0){uncovered++;continue;}
+     crown++;
+     float excess=under-covered;
+     if(excess>.001f)protruding++;
+     worst=Mathf.Max(worst,excess);
+    }
+    string crownLog=$"CROWN {label} side={side} tested={crown} uncovered={uncovered} over1mm={protruding} peakLocalMm={worst*1000:F2}";
+    this.samples.Add(crownLog);Debug.Log(crownLog);
+    string capLog=$"CROWNCAP {label} side={side} tested={capSamples} uncovered={capOpen} over1mm={capThrough} peakLocalMm={capWorst*1000:F2}";
+    this.samples.Add(capLog);Debug.Log(capLog);
+    Require(crown>100,"Paired sleeve cap depth samples "+label+" side="+side);
+    var direction=chest.right*(side==0?-1:1);
+    player.view.transform.SetPositionAndRotation(chest.position+direction*.415f,Quaternion.LookRotation(-direction,chest.up));
+    Capture($"Seam-{label}-{side}");
+    if(label=="run"){
+     var forward=chest.forward;
+     var orbit=(direction+forward*.63f).normalized;
+     var focus=body.Joints[side==0?3:5].position;
+     player.view.transform.SetPositionAndRotation(focus+orbit*.245f,Quaternion.LookRotation(-orbit,chest.up));
+     Capture($"Crown-{label}-{side}");
+    }
+   }
+   var knee=(body.Joints[8].position+body.Joints[10].position)*.5f;
+   var from=player.transform.rotation*Quaternion.Euler(-8,24,0)*Vector3.forward;
+   player.view.transform.SetPositionAndRotation(knee+from*.56f,Quaternion.LookRotation(-from));
+   Capture("Knee-"+label);
+   if(label=="run"||label=="standing"){
+    // Same pose and camera for A/B inspection of the closed inner lining.
+    var layers=new List<Renderer>();
+    foreach(int j in new[]{7,9}){
+     var insert=body.Joints[j].Find("Inner skin");
+     if(insert&&insert.TryGetComponent<Renderer>(out var layer)&&layer.enabled)layers.Add(layer);
+    }
+    try{
+     foreach(var layer in layers)layer.enabled=false;
+     Capture("Knee-baseline-"+label);
+    }finally{foreach(var layer in layers)layer.enabled=true;}
+    if(label=="run"){
+     var forward=player.transform.forward;
+     var right=player.transform.right;
+     for(int side=0;side<2;side++){
+      var orbit=(forward*.27f+right*(side==0?-1:1)).normalized;
+      var focus=body.Joints[side==0?8:10].position;
+      player.view.transform.SetPositionAndRotation(focus+orbit*.30f,Quaternion.LookRotation(-orbit));
+      Capture($"Knee-profile-{side}");
+     }
+    }
+   }
+  }
   void Portrait(string label,float yaw,float pitch=0,bool face=false,bool wide=false){
    var focus=face?body.Joints[2].position+Vector3.up*.09f:body.Joints[1].position;
    if(wide)focus=player.transform.position+Vector3.up*(player.Swimming?.53f:player.Prone?.32f:.86f);
@@ -105,13 +319,79 @@ namespace ValleyCamcorder
    player.Warp(spawn,0,0);yield return Frames(8,default);
    foreach(int a in new[]{0,-45,45,90,180})Portrait("head"+a,a,0,true);
    Portrait("above",10,-26,true);Portrait("below",10,24,true);
+   SeamReview("standing");
+   if(Environment.GetCommandLineArgs().Contains("--najin-seams")){
+    // Let the spawn clear the ground before measuring the relaxed pose.
+    yield return Frames(24,default);
+    for(int side=0;side<2;side++){
+     var hand=side==0?player.hands.CurrentLeft:player.hands.CurrentRight;
+     var shoulder=body.Joints[3+2*side];
+     var elbow=body.Joints[4+2*side];
+     var wrist=2*body.Joints[23+side].position-elbow.position;
+     var frame=body.Joints[1];
+     var upper=frame.InverseTransformDirection(elbow.position-shoulder.position);
+     var lower=frame.InverseTransformDirection(wrist-elbow.position);
+     float gap=Vector3.Distance(hand.frame.position,wrist)*1000;
+     float bend=Vector3.Angle(upper,lower);
+     float flare=Mathf.Atan2(Mathf.Abs(upper.x),-upper.y)*Mathf.Rad2Deg;
+     var line=$"RESTARM side={side} pose={body.Pose} contact={hand.ContactActive} flareDeg={flare:F2} flexDeg={bend:F2} wristMm={gap:F2} palmScale={hand.frame.lossyScale.y:F3}";
+     samples.Add(line);Debug.Log(line);
+     if(!hand.ContactActive&&body.Pose=="standing")
+      Require(gap<.5f&&flare<26&&bend>3&&bend<37,"Resting elbow and wrist "+line);
+    }
+    Portrait("Rest-front",0,0,false,true);Portrait("Rest-side",77,0,false,true);
+    // Reproduce the layered cap and band from S5, independent of car,
+    // terrain and camera. Do not write the test outfit to preferences.
+    int oldCap=IndexFit.Clothes[3],oldBand=IndexFit.Clothes[9];
+    try{
+     IndexFit.Clothes[3]=6;
+     IndexFit.Clothes[9]=4;
+     body.Redress();
+     yield return Frames(4,default);
+     foreach(int azimuth in new[]{148,180,-153}){
+      var focus=body.Joints[2].position;
+      var direction=body.Joints[2].rotation*Quaternion.Euler(-3,azimuth,0)*Vector3.forward;
+      player.view.transform.SetPositionAndRotation(focus+direction*.57f,Quaternion.LookRotation(-direction,body.Joints[2].up));
+      Capture("Headwear-"+azimuth);
+     }
+    }finally{
+     IndexFit.Clothes[3]=oldCap;
+     IndexFit.Clothes[9]=oldBand;
+     body.Redress();
+    }
+   }
    foreach(string expression in new[]{"happy","panic","blink"}){
     body.Face.SetExpression(expression);Portrait(expression,0,0,true);
    }
    body.Face.SetExpression("neutral");
+   if(Environment.GetCommandLineArgs().Contains("--najin-drop")){
+    player.Warp(spawn,0,0);yield return Frames(4,default);
+    Portrait("Drop-settle",0,0,false,true);
+    Require(body.ReviewAirborne<.09f,"Short spawn step retains resting arms blend="+body.ReviewAirborne);
+    yield return Frames(24,default);
+    float baseline=player.transform.position.y;
+    yield return Frames(1,new ValleyPlayer.Controls{jump=true});
+    yield return Frames(7,default);
+    Portrait("Drop-jump",0,0,false,true);
+    Require(body.ReviewAirborne>.7f&&player.transform.position.y>baseline+.2f,
+     "Jump takeoff engages the flight pose blend="+body.ReviewAirborne);
+    yield return Frames(14,default);
+    Portrait("Drop-apex",63,0,false,true);
+    Require(body.ReviewAirborne>.8f,"Flight persists through jump apex blend="+body.ReviewAirborne);
+    yield return Frames(42,default);
+    player.Warp(spawn+Vector3.up*.68f,0,0);
+    yield return Frames(14,default);
+    Portrait("Drop-fall",0,0,false,true);
+    Require(body.ReviewAirborne>.6f,"Unsupported descent engages the flight pose blend="+body.ReviewAirborne);
+    yield return Frames(5,default);Portrait("Drop-landing",51,0,false,true);
+    yield return Frames(24,default);Portrait("Drop-recover",0,0,false,true);
+    Require(body.ReviewAirborne<.01f&&Mathf.Abs(player.transform.position.y-baseline)<.06f,
+     "Ground and arm pose recover after landing blend="+body.ReviewAirborne);
+   }
    foreach(bool fast in new[]{false,true}){
     player.Warp(spawn,0,0);yield return Frames(24,new ValleyPlayer.Controls{move=Vector2.up,run=fast});
     Portrait(fast?"run-all":"walk-all",20,0,false,true);Portrait(fast?"run":"walk",20);Portrait(fast?"run-back":"walk-back",135);
+    SeamReview(fast?"run":"walk");
     Require(body.HairDeflection.x>.08f&&body.HairDeflection.x<=1,"Hair response "+body.HairDeflection);
     Require(body.Pose==(fast?"run":"walk"),"Moving pose "+body.Pose);
    }
@@ -182,12 +462,43 @@ namespace ValleyCamcorder
    player.Warp(bike.transform.position+bike.Right*.78f,0,0);yield return Frames(5,default);
    player.Step(.02f,new ValleyPlayer.Controls{range=true});
    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.MountDuration/.02f)+14,default);
+   yield return new WaitForEndOfFrame();
    Require(player.Bicycle==bike&&body.Pose=="cycling","Mounted in courtyard");
+   // Compare the actual visible bicycle hand transform to the solved
+   // forearm endpoint, independently of the grip template and segment test.
+   for(int i=0;i<2;i++){
+    var hand=player.hands.transform.Find(i==0?"Najin bicycle left hand":"Najin bicycle right hand");
+    var elbow=body.Joints[i==0?4:6];
+    var middle=body.Joints[i==0?23:24];
+    Vector3 contact=ValleyCycleHand.P(ValleyCycleHand.Data.wrist);
+    contact.z=-contact.z;
+    float gap=hand&&hand.gameObject.activeInHierarchy?
+      Vector3.Distance(hand.TransformPoint(contact),2*middle.position-elbow.position):float.PositiveInfinity;
+    Require(gap<.003f,$"Cycle wrist side={i} gapMm={gap*1000:F2}");
+    if(body.BicycleAnatomy!=null){
+     var shoeBone=body.Joints[i==0?19:20];
+     var soleWorld=shoeBone.TransformPoint(Vector3.down*ValleyNajinAssets.Data.skeleton.ankleOffset);
+     var poseRef=body.BicycleAnatomy.Pose;
+     var pedalWorld=bike.At(i==0?poseRef.Left:poseRef.Right);
+     float error=Vector3.Distance(soleWorld,pedalWorld);
+     float ground=i==0?poseRef.LeftGround:poseRef.RightGround;
+     var platform=bike.Part(i==0?"pedal_left":"pedal_right");
+     var ball=shoeBone.TransformPoint(ValleyCycleReference.BallOffset-Vector3.up*ValleyNajinAssets.Data.skeleton.ankleOffset);
+     var top=platform.transform.TransformPoint(Vector3.up*ValleyCycleReference.PlatformHeight);
+     float surfaceGap=Vector3.Distance(top,ball);
+     Debug.Log($"PEDALFIT side={i} scale={bike.transform.lossyScale:F3} soleMm={1000*error:F3} mode={poseRef.Mode} ground={ground:F3} ballToPlatformMm={surfaceGap*1000:F3} sole={soleWorld:F4} target={pedalWorld:F4}");
+     if(ValleyBicycle.Fit168){
+      Require(error<.003f,"Sole to "+(ground>.999f?"plant":"pedal")+" target "+i);
+      if(ground<.001f)Require(!platform.Detached&&surfaceGap<.003f,"Ball of shoe to mounted pedal "+i);
+     }
+    }
+   }
+   SeamReview("cycle");
    Portrait("cycle",0);Portrait("cycle-side",65);Portrait("cycle-back",155);ShoulderView("shoulder",88,8);ShoulderView("shoulder-front",32,10);
    player.Step(.02f,new ValleyPlayer.Controls{range=true});
    yield return Frames(Mathf.CeilToInt(ValleyCycleReference.DismountDuration/.02f)+12,default);
    Require(!player.Bicycle,"Returned to walking");
-   var bowl=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).FirstOrDefault(f=>f.CanPickup&&f.kind=="bowl");
+   var bowl=FindObjectsByType<ValleyFixture>().FirstOrDefault(f=>f.CanPickup&&f.kind=="bowl");
    Require(bowl,"Bowl available");
    if(bowl){
     player.Warp(bowl.transform.position-Vector3.forward*.45f,0,35);player.SendMessage("BeginPickup",bowl);
@@ -265,8 +576,11 @@ namespace ValleyCamcorder
      var collider=parked.wheels[i];var tire=parked.Part(i==0?"front_tire":"rear_tire");
      collider.GetWorldPose(out var hub,out _);
      bool grounded=collider.GetGroundHit(out var hit);
-     float clearance=grounded?Vector3.Dot(hub-hit.point,hit.normal)-collider.radius:float.NaN;
-     Require(grounded&&clearance>=-.04f&&Vector3.Distance(tire.transform.position,hub)<.025f,
+     float radiusWorld=collider.radius*collider.transform.TransformVector(Vector3.up).magnitude;
+     float clearance=grounded?Vector3.Dot(hub-hit.point,hit.normal)-radiusWorld:float.NaN;
+     float tireGap=Vector3.Distance(tire.transform.position,hub);
+     Debug.Log($"WHEELFIT wheel={i} grounded={grounded} localRadius={collider.radius:F4} radiusWorld={radiusWorld:F4} clearanceMm={clearance*1000:F3} hubGapMm={tireGap*1000:F3}");
+     Require(grounded&&Mathf.Abs(clearance)<=.04f&&tireGap<.025f,
       "Courtyard wheel "+i+" touches ground without sinking; clearance="+clearance);
     }
    }
@@ -418,7 +732,7 @@ namespace ValleyCamcorder
    avatar.ThirdPerson=false;
    ValleyFixture chair=null,item=null,tumbler=null,plate=null;
    var doors=new List<ValleyFixture>();
-   foreach(var f in FindObjectsByType<ValleyFixture>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
+   foreach(var f in FindObjectsByType<ValleyFixture>(FindObjectsInactive.Exclude)){
     if(!chair&&f.kind=="chair")chair=f;
     if(f.CanPickup&&f.kind=="bowl")item=f;
     if(!tumbler&&f.CanPickup&&f.kind=="tumbler")tumbler=f;
@@ -595,7 +909,7 @@ namespace ValleyCamcorder
       player.Step(.02f,default);yield return new WaitForFixedUpdate();
       if(i%5!=0)continue;
       foreach(var surface in surfaces){
-       surface.BakeMesh(probe);
+       surface.BakeMesh(probe,true);
        foreach(var vertex in probe.vertices)
         throughWall=Mathf.Max(throughWall,surface.transform.TransformPoint(vertex).z-nearWall);
       }
@@ -606,10 +920,10 @@ namespace ValleyCamcorder
     }
     Destroy(wall);
    }else Require(false,"Player recovers from bike fall for on-foot blast review");
-   File.WriteAllText(Path.Combine(folder,"samples.txt"),string.Join("\n",samples));
    Finish();
   }
   void Finish(){
+   File.WriteAllText(Path.Combine(folder,"samples.txt"),string.Join("\n",samples));
    File.WriteAllText(Path.Combine(folder,"result.txt"),(failed?"FAIL\n":"PASS\n")+string.Join("\n",checks));
 #if UNITY_EDITOR
    if(interactive){Debug.Log("Najin and bicycle review: "+folder);UnityEditor.EditorApplication.isPlaying=false;}

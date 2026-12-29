@@ -9,6 +9,7 @@ namespace ValleyCamcorder
         internal readonly Transform root;
         internal readonly Camera camera;
         readonly Transform[] bones;
+        readonly ValleyNajin.ArmSurfaces armSurfaces;
         readonly bool cycle;
         readonly Transform stand;
         internal readonly RenderTexture image;
@@ -39,15 +40,16 @@ namespace ValleyCamcorder
                     part.SetParent(root,false);
                     part.localPosition=bike.transform.InverseTransformPoint(f.transform.position);
                     part.localRotation=Quaternion.Inverse(bike.transform.rotation)*f.transform.rotation;
-                    part.localScale=f.transform.lossyScale;
+                    // The flattened preview uses bicycle-local positions. Strip the gameplay
+                    // rider-fit scale from the mesh too, including nested wheel components.
+                    var relative=bike.transform.worldToLocalMatrix*f.transform.localToWorldMatrix;
+                    part.localScale=relative.lossyScale;
                     part.gameObject.AddComponent<MeshFilter>().sharedMesh=f.sharedMesh;
                     var r=part.gameObject.AddComponent<MeshRenderer>();
-                    r.sharedMaterial=ValleyYunmi.Colour;
+                    r.sharedMaterial=source.sharedMaterial&&source.sharedMaterial.shader.name=="Valley/Street enamel"?source.sharedMaterial:ValleyYunmi.Colour;
                     var block=new MaterialPropertyBlock();
                     source.GetPropertyBlock(block);
                     r.SetPropertyBlock(block);
-                    if(f.sharedMesh.name.StartsWith("ValleyMesh-5519-")&&IndexFit.Cycle[3]!=0)
-                        IndexFit.Tint(r,new Color(3,IndexFit.Cycle[3]==1?1:4,1));
                 }
             }else{
                 bones=ValleyNajinAssets.Bones(root,ValleyNajinAssets.Data.rig);
@@ -59,6 +61,7 @@ namespace ValleyCamcorder
                     hand.localRotation=Quaternion.AngleAxis(180,Vector3.up)*Quaternion.Euler(0,0,-90);
                     hand.localScale=new(1,side,1);
                 }
+                armSurfaces=new ValleyNajin.ArmSurfaces(root,bones,owned);
                 IndexFit.Dress(root,bones);
             }
             void LightModel(){
@@ -66,7 +69,9 @@ namespace ValleyCamcorder
             var lighting=new MaterialPropertyBlock();
             foreach(var renderer in root.GetComponentsInChildren<Renderer>(true)){
                 renderer.GetPropertyBlock(lighting);
-                lighting.SetFloat("_Studio",renderer.transform.parent.name.StartsWith("Najin arm_")?2:1);
+                bool arm=renderer.transform.parent.name.StartsWith("Najin arm_")||
+                    renderer.name=="Sleeveless deltoid"||renderer.name.EndsWith("shoulder skin");
+                lighting.SetFloat("_Studio",arm?2:1);
                 renderer.SetPropertyBlock(lighting);
                 if(renderer.transform.parent.name.StartsWith("Najin shoe_"))
                     for(int part=0;part<2;part++){
@@ -109,6 +114,7 @@ namespace ValleyCamcorder
             var pivot=Vector3.up*(cycle?.54f:.87f);
             root.localRotation=Quaternion.AngleAxis(pitch,Vector3.right)*Quaternion.AngleAxis(yaw,Vector3.up);
             root.localPosition=pivot-root.localRotation*pivot;
+            if(armSurfaces!=null)armSurfaces.Pose(true,bones[0].localPosition,Quaternion.identity);
         }
         readonly System.Action lightModel;
         internal void Dress(){

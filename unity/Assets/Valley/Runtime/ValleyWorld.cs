@@ -255,6 +255,8 @@ namespace ValleyCamcorder
                     door.travel=Vector3.right*(side*.71f);
                     door.grip=new Vector3(0,1.01f,-.052f);
                     door.size=box.size;
+                    // Study doors can also be created after the map's initial scan.
+                    door.effects?.TrackFixture(door);
                 }
             }
             // Reuse the surveyed lintel anchor and replace only its lettering board.
@@ -477,7 +479,10 @@ namespace ValleyCamcorder
                 }
                 int index=part.name switch {
                     "Starex roof"=>17, "Starex hub"=>18,
-                    "Starex hood"=>19, "Starex tailgate"=>20, _=>-1
+                    // HwayangSites 19 is the original static intake. The
+                    // articulated SVX hood already includes its own duct.
+                    "Starex hood" when !part.transform.Find("Hood_Paint")=>19,
+                    "Starex tailgate"=>20, _=>-1
                 };
                 if(index<0)continue;
                 var mesh=Array.Find(meshes,m=>m.name==$"ValleyMesh-{index}-0");
@@ -557,8 +562,14 @@ namespace ValleyCamcorder
                     float jamb=id=="muljon"?2.07f:id=="geumseong"?2.32f:1.94f;
                     Place(55+(floor-2)*4+room,$"{id} plate {floor}0{room+1}",
                         at+facing*new Vector3(jamb-.31f,1.53f,-1.35f),facing,false);
-                    Place(63+index-46,$"{id} sashes {floor}0{room+1}",at,facing,false);
+                    var sashes=Place(63+index-46,$"{id} sashes {floor}0{room+1}",at,facing,false);
                     var linen=Place(49+(index-46)*2+(floor+room)%2,$"{id} linen {floor}0{room+1}",at,facing,false);
+                    if(unit){
+                        var suite=unit.AddComponent<ValleySuite>();
+                        suite.Bind(width);
+                        if(sashes)suite.sashes=sashes.GetComponent<MeshFilter>();
+                        if(linen)suite.linen=linen.GetComponent<MeshFilter>();
+                    }
                     if(linen)
                     {
                         var properties=new MaterialPropertyBlock();
@@ -735,6 +746,7 @@ namespace ValleyCamcorder
         Vector3 buoyAnchor;
         void LateUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("World.LateUpdate");
             InteriorLight();
             if(!buoyLine)return;
             float phase=Time.time*1.27f;
@@ -771,6 +783,11 @@ namespace ValleyCamcorder
             eaves.AddComponent<MeshFilter>().sharedMesh=trim;
             eaves.AddComponent<MeshRenderer>().sharedMaterial=material.GetComponent<MeshRenderer>().sharedMaterial;
             FinishTimber(eaves);
+        }
+        void OnEnable()=>UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=DrawBanks;
+        void OnDisable()=>UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=DrawBanks;
+        void DrawBanks(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera){
+            if(!ValleyQuarter.Live)Map?.riffles?.DrawBanks(camera);
         }
         void OnDestroy()
         {

@@ -1,7 +1,7 @@
 Shader "Valley/Field Finish" {
 Properties {
-    _BaseMap("Paint",2D)="white"{}
-    _BaseColor("Tint",Color)=(1,1,1,1)
+    [MainTexture] _BaseMap("Paint",2D)="white"{}
+    [MainColor] _BaseColor("Tint",Color)=(1,1,1,1)
     _Metallic("Metal",Range(0,1))=0
     _Smoothness("Gloss",Range(0,1))=.45
 }

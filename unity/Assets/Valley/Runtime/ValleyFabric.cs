@@ -103,7 +103,7 @@ namespace ValleyCamcorder
             if(joints.Count>=3)
             {
                 falling=true;
-                StartCoroutine(Fold());
+                StartCoroutine(FieldTrace.Sample("Fabric.Fold",Fold()));
             }
             return torn;
         }

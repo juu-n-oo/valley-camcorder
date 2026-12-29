@@ -52,6 +52,8 @@ namespace ValleyCamcorder
 
         void Start(){
             hitArc=BuildArc();
+            if(player.view&&player.view.TryGetComponent<AudioListener>(out var ear)&&!ear.TryGetComponent<ValleyPeakGuard>(out _))
+                ear.gameObject.AddComponent<ValleyPeakGuard>();
             ValleySunlight.Configure();
             nextFault=Time.unscaledTime+5;
             var args=System.Environment.GetCommandLineArgs();
@@ -66,13 +68,24 @@ namespace ValleyCamcorder
                 graphicsPreset=Mathf.Clamp(PlayerPrefs.GetInt("Zuly.Graphics",2),0,3);
             }
             ApplyGraphicsPreset();
+            LoadMatch();
             if(i>=0&&i+1<args.Length&&System.IO.Directory.Exists(args[i+1]))
                 StartCoroutine(ReviewIndex(args[i+1]));
         }
         GUIStyle text,title,button,boundaryText,boundaryNumber,dialogue;
         Font tapeFont,koreanFont;
         UniversalRenderPipelineAsset pipeline;
-        float baseScale,baseShadowDistance;
+        float baseScale,baseShadowDistance,baseLodBias;
+        int baseShadowSize;
+        float expectedScale,expectedShadows;
+        static readonly float[] detailBias={.58f,.8f,1,1.42f};
+        void RestoreQuality(){
+            if(!pipeline)return;
+            pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;
+            pipeline.mainLightShadowmapResolution=baseShadowSize;
+            QualitySettings.lodBias=baseLodBias;
+            pipeline=null;
+        }
         int graphicsPreset=2;
 
         static readonly string[] GraphicsLabels={"LOW","MEDIUM","HIGH","ULTRA"};
@@ -87,12 +100,14 @@ namespace ValleyCamcorder
             new(.70f,.76f,.73f),new(.44f,.70f,.67f),new(.66f,.43f,.65f)};
         void LateUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Tape.LateUpdate");
             var aspect=Screen.width/(float)Mathf.Max(1,Screen.height);
-            const float tape=4f/3f;
+            float tape=caseWidePreview?16f/9f:4f/3f;
             view.rect=aspect>tape ? new Rect((1-tape/aspect)*.5f,0,tape/aspect,1) :
                 new Rect(0,(1-aspect/tape)*.5f,1,aspect/tape);
             if (exterior) exterior.SetActive(!player.InRange);
-            if(pipeline!=GraphicsSettings.currentRenderPipeline)ApplyGraphicsPreset();
+            if(pipeline!=GraphicsSettings.currentRenderPipeline||pipeline&&
+               (!Mathf.Approximately(expectedScale,pipeline.renderScale)||!Mathf.Approximately(expectedShadows,pipeline.shadowDistance)))ApplyGraphicsPreset();
         }
 
         internal void SelectGraphicsPreset(int preset)
@@ -105,21 +120,79 @@ namespace ValleyCamcorder
         {
             if(pipeline!=GraphicsSettings.currentRenderPipeline||!pipeline)
             {
-                if(pipeline){pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;}
+                RestoreQuality();
                 pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-                if(!pipeline) return;
-                baseScale=pipeline.renderScale;
-                baseShadowDistance=pipeline.shadowDistance;
+                if(!pipeline)return;
+                baseScale=pipeline.renderScale;baseShadowDistance=pipeline.shadowDistance;
+                baseLodBias=QualitySettings.lodBias;baseShadowSize=pipeline.mainLightShadowmapResolution;
             }
             pipeline.renderScale=Mathf.Clamp(baseScale*PresetResolution[graphicsPreset],.50f,2);
             pipeline.shadowDistance=baseShadowDistance*PresetShadows[graphicsPreset];
+            pipeline.mainLightShadowmapResolution=graphicsPreset<2?Mathf.Min(1024,baseShadowSize):
+                graphicsPreset==3?Mathf.Min(4096,baseShadowSize*2):baseShadowSize;
+            expectedScale=pipeline.renderScale;expectedShadows=pipeline.shadowDistance;
+            QualitySettings.lodBias=Mathf.Max(.1f,baseLodBias*detailBias[graphicsPreset]);
             ValleyForest.DetailFactor=PresetForest[graphicsPreset];
         }
 
+        // Isolate only the view model during the eye-to-lens transition.
+        // The reflection camera still sees the weapon and both animated hands.
+        readonly System.Collections.Generic.List<Renderer> opticParts=new(64),opticHidden=new(64);
+        ValleyNajin opticAvatar;
+        internal float LensBlend { get; private set; }
+        internal Vector2 LensShift=>LensBlend>0&&player&&player.Equipment!=null?player.Equipment.ScopeDrift:Vector2.zero;
+        void OnEnable(){
+            RenderPipelineManager.beginCameraRendering+=BeginOptic;
+            RenderPipelineManager.endCameraRendering+=EndOptic;
+        }
+        void RestoreOptic(){
+            foreach(var mesh in opticHidden)if(mesh)mesh.forceRenderingOff=false;
+            opticHidden.Clear();
+        }
+        void EndOptic(ScriptableRenderContext context,Camera camera){
+            if(camera==view&&opticHidden.Count>0)RestoreOptic();
+        }
+        void MaskNear(Transform node){
+            if(!node)return;
+            node.GetComponentsInChildren<Renderer>(false,opticParts);
+            foreach(var mesh in opticParts){
+                if(!mesh.enabled||mesh.forceRenderingOff)continue;
+                opticHidden.Add(mesh);
+                mesh.forceRenderingOff=true;
+            }
+        }
+        void BeginOptic(ScriptableRenderContext context,Camera camera){
+            if(camera!=view)return;
+            if(opticHidden.Count>0)RestoreOptic();
+            LensBlend=0;
+            if(!player||player.Equipment==null||!player.Equipment.UsingScope)return;
+            if(!opticAvatar)opticAvatar=player.GetComponent<ValleyNajin>();
+            if(opticAvatar&&opticAvatar.ThirdPersonView)return;
+            LensBlend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.77f,.96f,player.Equipment.ScopePosition));
+            if(LensBlend<.47f)return;
+            MaskNear(player.Equipment.WeaponRoot);
+            if(!player.hands)return;
+            MaskOpticArm(player.hands.CurrentRight);
+            MaskOpticArm(player.hands.CurrentLeft);
+        }
+        void MaskOpticArm(ValleyHands.Chain chain){
+            if(chain==null)return;
+            // The continuous sleeves are siblings of the palm, not children.
+            // The mask is camera-local so third-person and reflections retain them.
+            MaskNear(chain.frame);
+            if(chain.najinArm&&chain.najinArm.gameObject.activeInHierarchy)MaskNear(chain.najinArm.transform);
+            if(chain.viewArm&&chain.viewArm.gameObject.activeInHierarchy)MaskNear(chain.viewArm.transform);
+            if(chain.upper&&chain.upper.gameObject.activeInHierarchy)MaskNear(chain.upper);
+            if(chain.forearm&&chain.forearm.gameObject.activeInHierarchy)MaskNear(chain.forearm);
+        }
         void OnDisable()
         {
+            RenderPipelineManager.beginCameraRendering-=BeginOptic;
+            RenderPipelineManager.endCameraRendering-=EndOptic;
+            RestoreOptic();
+            LensBlend=0;
             ClosePreview();
-            if(pipeline){pipeline.renderScale=baseScale;pipeline.shadowDistance=baseShadowDistance;}
+            RestoreQuality();
             ValleyForest.DetailFactor=1;
             if(koreanFont)Destroy(koreanFont);
             pipeline=null;
@@ -134,7 +207,13 @@ namespace ValleyCamcorder
             if(volumePreview)Destroy(volumePreview.clip);
         }
         void OnGUI(){
+            using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Tape.OnGUI"):default;
             if(shootingReview||player&&player.Car&&player.Car.ReviewBoard&&player.Car.ReviewDrive)return;
+            if(player&&!player.Paused&&player.StrategicView&&player.StrategicView.OpenSurvey)return;
+            float opacity=player&&player.StrategicView?player.StrategicView.HudOpacity:1;
+            if(opacity<=0)return;
+            var tint=GUI.color;
+            if(opacity<1)GUI.color=new Color(tint.r,tint.g,tint.b,tint.a*opacity);
             var matrix=GUI.matrix;
             try{
                 bool menu=player&&player.Paused&&(InDeploymentSetup||!player.StrategicView||!player.StrategicView.Active||player.StrategicView.MapPaused);
@@ -164,7 +243,7 @@ namespace ValleyCamcorder
                 }
                 if(menu)TapeOsd.Dropouts();
             }
-            finally{GUI.matrix=matrix;}
+            finally{GUI.matrix=matrix;GUI.color=tint;}
         }
         void Overlay()
         {
@@ -190,7 +269,8 @@ namespace ValleyCamcorder
                 }
                 deathCaption.fontSize=Mathf.RoundToInt(Mathf.Clamp(height*.025f,14,22));
                 string who=player.killer?"DEFEATED BY  "+player.killer.name:"DOWN";
-                TapeOsd.Print(panel,who+"\nHOLD SPACE TO RESPAWN",deathCaption);
+                TapeOsd.Print(panel,who+(player.StrategicView&&player.StrategicView.Managed?
+                    (player.StrategicView.SpectatorOnly?"\nSPECTATE IN ":"\nMAP IN ")+player.MapCountdown+" S   /   HOLD SPACE":"\nHOLD SPACE TO RESPAWN"),deathCaption);
                 Fill(new Rect(panel.x,panel.yMax-5,w*player.holdRespawn,5),ValleyOsd.Yellow);
                 return;
             }
@@ -211,43 +291,74 @@ namespace ValleyCamcorder
             }
 
             var gear=player.Equipment;
-            if(player.Underwater)
-            {
-                var breath=Tag(left+inset,top+height*(player.Car?.60f:.705f),$"BREATH   {Mathf.CeilToInt(player.Air):00} / 20",pad);
-                Meter(breath,player.Air/20,ValleyOsd.Cyan);
-            }
-            var health=Tag(left+inset,top+height*(player.Car?.66f:.762f),$"HP        {player.Health:00} / 100",pad);
-            Meter(health,player.Health/100f,ValleyOsd.Yellow);
-            if(gear.Visible&&!player.Car)
-            {
-                var ammo=Tag(left+inset,top+height*.819f,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
-                MiniCarStrip(ammo,gear,pad);
-                if(gear.Selected>=30)Tag(left+inset,top+height*.877f,gear.Selected==30?"HOLD / RELEASE":gear.Selected==31?$"RMB  DETONATE  {gear.eagle.kit.Active}":"LMB  PLACE");
-                else Tag(left+inset,top+height*.877f,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
-                if(gear.Selected==13)Tag(left+inset,top+height*.921f,"LEVER  /  SHELLS");
-                if(gear.Selected==12)Tag(left+inset,top+height*.921f,"SEMI  /  SHELLS");
-                if(gear.Selected is 7 or 10 or 11||gear.Selected>=18&&gear.eagle.Selective) Tag(left+inset,top+height*.921f,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
-                if(gear.Selected==2) Tag(left+inset,top+height*.921f,gear.Powered ? "M  MOTOR  ON" : "M  MOTOR  OFF");
-            }
             var supply=player.Resupply;
             var caption=supply!=null && supply.Active ?
                 supply.Busy ? $"RESUPPLYING    {Mathf.FloorToInt(supply.Progress*100):00}%" :
                 supply.Result : player.Prompt;
+            // Lay out the inventory above the actual height of the action row.
+            // The bottom motor selector and bicycle controls used to occupy
+            // overlapping fixed anchors on the same tape.
+            float row=Mathf.Ceil(text.lineHeight)+5;
+            float gap=Mathf.Max(3,.006f*height);
+            float selectorY=top+height*.921f;
+            float captionY=top+height*(player.Car?.53f:.942f);
+            float progress=supply!=null&&supply.Active?supply.Progress:player.DoorProgress;
+            if(!player.Car&&!string.IsNullOrEmpty(caption)){
+                float line=Mathf.Ceil(TagStyle(caption).lineHeight)+5+(progress>0?pad:0);
+                captionY=Mathf.Min(captionY,frame.yMax-line-gap);
+                selectorY=Mathf.Min(selectorY,captionY-row-gap);
+            }
+            float reserveY=Mathf.Min(top+height*.877f,selectorY-row-gap);
+            float ammoY=Mathf.Min(top+height*.819f,reserveY-row-gap-pad);
+            bool tagRound=player.StrategicView&&player.StrategicView.Managed&&player.StrategicView.Rules.mode==BattleKind.Tag;
+            float healthY=player.Car?top+height*.598f:(gear.Visible||tagRound)?
+                Mathf.Min(top+height*.762f,ammoY-row-gap-pad):top+height*.762f;
+            float breathY=player.Car?top+height*.538f:Mathf.Min(top+height*.705f,healthY-row-gap-pad);
+            if(player.Underwater)
+            {
+                var breath=Tag(left+(player.Car?height*.025f:inset),breathY,$"BREATH   {Mathf.CeilToInt(player.Air):00} / 20",pad);
+                Meter(breath,player.Air/20,ValleyOsd.Cyan);
+            }
+            var health=Tag(left+(player.Car?height*.025f:inset),healthY,$"HP        {player.Health:00} / 100",pad);
+            Meter(health,player.Health/100f,ValleyOsd.Yellow);
+            if(tagRound&&!player.Car)
+                Tag(left+inset,ammoY,player.StrategicView.PlayerTeam==0?"TAG  /  CHASER":"TAG  /  RUNNER");
+            else if(gear.Visible&&!player.Car)
+            {
+                var ammo=Tag(left+inset,ammoY,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
+                MiniCarStrip(ammo,gear,pad);
+                if(gear.Selected>=30)Tag(left+inset,reserveY,gear.Selected==30?"HOLD / RELEASE":gear.Selected==31?$"RMB  DETONATE  {gear.eagle.kit.Active}":"LMB  PLACE");
+                else Tag(left+inset,reserveY,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                if(gear.Selected==13)Tag(left+inset,selectorY,"LEVER  /  SHELLS");
+                if(gear.Selected==12)Tag(left+inset,selectorY,"SEMI  /  SHELLS");
+                if(gear.Selected is 7 or 10 or 11||gear.Selected>=18&&gear.eagle.Selective) Tag(left+inset,selectorY,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
+                if(gear.Selected==2) Tag(left+inset,selectorY,gear.Powered ? "Y  MOTOR  ON" : "Y  MOTOR  OFF");
+            }
             if (!string.IsNullOrEmpty(caption))
             {
-                var progress=supply!=null && supply.Active ? supply.Progress : player.DoorProgress;
-                var box=Tag(frame.center.x-TextWidth(caption)*.5f,top+height*(player.Car?.53f:.942f),caption,progress>0 ? pad : 0);
-                if(progress>0) Meter(box,progress,ValleyOsd.Yellow);
+                var style=TagStyle(caption);
+                int size=style.fontSize;
+                try{
+                    float w=TextWidth(caption);
+                    if(w>frame.width-2*gap){
+                        style.fontSize=Mathf.Max(7,Mathf.FloorToInt(size*(frame.width-2*gap-22)/Mathf.Max(1,w-22)));
+                        w=TextWidth(caption);
+                    }
+                    var box=Tag(frame.center.x-w*.5f,captionY,caption,progress>0?pad:0);
+                    if(progress>0)Meter(box,progress,ValleyOsd.Yellow);
+                }finally{style.fontSize=size;}
             }
             CombatWarning(frame);
             if(Time.time<player.rewardUntil)RightTag(frame,top+height*.197f,player.rewardText);
             if(player.Teams||player.CombatScore>0)RightTag(frame,top+height*.153f,"SCORE  "+player.CombatScore);
             var body=player.GetComponent<ValleyNajin>();
             bool thirdPerson=body&&body.ThirdPersonView;
-            if(((thirdPerson||gear.FlagSelected)?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
+            if(!tagRound&&((thirdPerson||gear.FlagSelected)?gear.Visible:gear.ShowReticle) && !player.Rewinding && !player.Incapacitated && !player.CombatBoundary.Active)
             {
                 var offset=thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset;
-                if(gear.FlagSelected)FlagCaseReticle(frame.center,height,gear.Aim);
+                if(gear.FlagSelected){
+                    if(gear.FlagSightReady)FlagCaseReticle(frame.center,height,gear.Aim);
+                }
                 else Reticle(frame,offset,gear.Aim,thirdPerson);
             }
             if(Time.unscaledTime<player.ImpactUntil||Time.unscaledTime<player.KillUntil)HitOverlay(frame,gear.FlagSelected?frame.center:MarkerBounds(frame,thirdPerson?body.ThirdPersonReticleOffset:gear.ReticleOffset,gear.Aim,thirdPerson).center);
@@ -255,7 +366,7 @@ namespace ValleyCamcorder
 
         void FlagCaseReticle(Vector2 center,float height,float aim)
         {
-            float step=height*Mathf.Lerp(.018f,.024f,aim),pixel=Mathf.Max(1,height*.0014f);
+            float step=height*Mathf.Lerp(.018f,.0205f,aim),pixel=Mathf.Max(1,height*.0014f);
             Fill(new Rect(center.x-pixel*.5f,center.y-step*.65f,pixel,step*4.25f),paper);
             for(int i=0;i<4;i++)
             {
@@ -265,9 +376,11 @@ namespace ValleyCamcorder
             }
         }
 
+        bool framingSoloSleeve;
         void CombatWarning(Rect frame)
         {
             if(!player.PlaybackStarted||player.Health<=0||!player.CombatBoundary.Active)return;
+            if(framingSoloSleeve)return;
             var h=frame.height;var box=new Rect(frame.center.x-frame.width*.35f,frame.center.y-h*.12f,frame.width*.70f,h*.24f);
             Fill(box,navy);
             Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),"OUT OF BOUNDS",boundaryText);
@@ -342,37 +455,68 @@ namespace ValleyCamcorder
             }
         }
 
+        static readonly string[] driveDivider={"   "};
+        readonly string[] driveLines=new string[7];
+        int driveLineCount;
+        string driveKeyLegend,driveSupply,driveCargo,driveAid;
+
+        internal System.Action<float,bool,double> ReviewDrivePaint;
         internal void DrivePanel(string state,float speed,float hull,bool fixing,float elapsed,string ammo,string keys,string supply){
+            // Passive readout. Layout and input events need no text sizing or 40-cell meter.
+            if(Event.current.type!=EventType.Repaint)return;
+            using var timer=new FieldTrace.Measurement("Tape.DrivePanel");
+            double paintStart=ReviewDrivePaint!=null?Time.realtimeSinceStartupAsDouble:0;
             Styles(Screen.height);
             var previous=GUI.matrix;var color=GUI.color;
             float scale=Mathf.Min(Screen.width/960f,Screen.height/720f);
             GUI.matrix=previous*Matrix4x4.TRS(new Vector3((Screen.width-960*scale)/2,Screen.height-720*scale,0),Quaternion.identity,new Vector3(scale,scale,1));
             var health=hull<=25?new Color(1,.31f,.22f):hull<55?cursor:mint;
-            Fill(new Rect(94,589,772,107),new Color(.015f,.026f,.11f,.92f));
-            Fill(new Rect(94,589,772,3),health);
-            Caption(new Rect(104,598,220,32),state,20,paper);
-            Caption(new Rect(324,598,163,32),$"{Mathf.Abs(speed)*3.6f:F0} KM/H",22,mint);
-            Caption(new Rect(487,598,212,32),ammo,21,cursor);
-            Caption(new Rect(700,598,156,32),$"HULL {hull:F0}%",20,health);
-            for(int i=0;i<40;i++){
-                var cell=new Rect(120+i*18,636,16,8);
-                Fill(cell,new Color(.22f,.24f,.32f));
-                cell.width*=Mathf.Clamp01(hull*.4f-i);
-                if(cell.width>0)Fill(cell,health);
+            float progress=0;
+            const int width=200;
+            const float x=18;
+            // 4:3 or pillarboxed. Keep the lower-left readout within the
+            // door card, outside the left hand's full steering arc.
+            if(driveKeyLegend!=keys){
+                driveKeyLegend=keys;driveLineCount=0;
+                foreach(var raw in keys.Split(driveDivider,System.StringSplitOptions.RemoveEmptyEntries)){
+                    string key=raw.Trim();
+                    if(key.Length==0)continue;
+                    if(driveLineCount>0&&driveLines[driveLineCount-1].Length+key.Length<=17){
+                        driveLines[driveLineCount-1]+="   "+key;
+                    }else if(driveLineCount<driveLines.Length)driveLines[driveLineCount++]=key;
+                }
             }
-            Caption(new Rect(106,649,748,42),keys,18,paper);
-            if(!string.IsNullOrEmpty(supply)){
-                Fill(new Rect(250,549,460,40),navy);
-                Caption(new Rect(250,549,460,40),supply,18,mint);
+            if(!fixing&&supply!=driveSupply){
+                driveSupply=supply;
+                int cut=supply?.IndexOf("    ",System.StringComparison.Ordinal)??-1;
+                driveAid=cut<0?null:supply.Substring(cut).Trim();
+                driveCargo=cut<0?supply:supply.Substring(0,cut);
             }
+            int extra=fixing?36:string.IsNullOrEmpty(supply)?0:driveAid==null?22:42;
+            float y=696-(86+extra+driveLineCount*21);
+            Fill(new Rect(x,y,width,696-y),new Color(.013f,.025f,.087f,.85f));
+            Fill(new Rect(x,y,3,696-y),health);
+            Fill(new Rect(x+3,y,width-3,24),new Color(.045f,.09f,.34f,.93f));
+            void Row(float offset,string value,int size,Color ink)=>Caption(new Rect(x+5,y+offset,width-9,21),value,size,ink);
+            Row(2,state,16,paper);
+            Row(27,ammo,17,cursor);
+            Caption(new Rect(x+3,y+48,92,21),$"{Mathf.Abs(speed)*3.6f:F0} KM/H",15,mint);
+            Caption(new Rect(x+94,y+48,103,21),$"HULL {hull:F0}%",15,health);
+            Fill(new Rect(x+11,y+71,width-20,5),new Color(.23f,.25f,.31f));
+            Fill(new Rect(x+11,y+71,(width-20)*Mathf.Clamp01(hull*.01f),5),health);
             if(fixing){
-                float progress=elapsed<.6f?elapsed/.6f:Mathf.Clamp01((elapsed-.6f)/Mathf.Max(.001f,elapsed-.6f+(100-hull)/10));
-                Fill(new Rect(304,469,352,65),navy);
-                Caption(new Rect(304,474,352,36),elapsed<.6f?"PREPARING REPAIR":$"REPAIRING   {progress:P0}",21,cursor);
-                Fill(new Rect(322,514,316,9),black);
-                Fill(new Rect(322,514,316*progress,9),cursor);
+                float remaining=Mathf.Max(0,.6f-elapsed)+Mathf.Max(0,100-hull)*.1f;
+                progress=Mathf.Clamp01(elapsed/Mathf.Max(.001f,elapsed+remaining));
+                Row(81,elapsed<.6f?"PREPARE":$"REPAIR  {Mathf.FloorToInt(progress*100)}%",16,cursor);
+                Fill(new Rect(x+11,y+104,width-20,5),black);
+                Fill(new Rect(x+11,y+104,(width-20)*progress,5),cursor);
+            }else if(extra>0){
+                Row(79,driveCargo,15,mint);
+                if(driveAid!=null)Row(99,driveAid,15,mint);
             }
+            for(int i=0;i<driveLineCount;i++)Row(81+extra+i*21,driveLines[i],15,paper);
             GUI.matrix=previous;GUI.color=color;
+            ReviewDrivePaint?.Invoke(progress,fixing,1000*(Time.realtimeSinceStartupAsDouble-paintStart));
         }
         internal void VehiclePanel(string status,string controls=null,string supplies=null)
         {

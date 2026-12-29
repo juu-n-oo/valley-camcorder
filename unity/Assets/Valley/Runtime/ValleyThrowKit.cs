@@ -111,8 +111,13 @@ namespace ValleyCamcorder
         bool casting,release,pending;
         float clock,recover,button,tilt,speed,nextSound;
         Vector3 last;
+        ValleyBicycle LaunchCycle=>!bank&&!pig?(actor?actor.patrolBike:game.Bicycle):null;
+        internal bool CycleCast=>LaunchCycle;
+        internal Vector3 CyclePitch{get;private set;}
+        internal float CastRelease=>CycleCast?S(recover,.060f,.165f):0;
+        internal bool HoldingWand=>item&&item.gameObject.activeInHierarchy;
         static AudioClip wandChimes;
-        internal static AudioClip Chimes=>wandChimes?wandChimes:(wandChimes=Resources.Load<AudioClip>("Wand/ThreeChimes"));
+        internal static AudioClip Chimes=>wandChimes?wandChimes:(wandChimes=Resources.Load<AudioClip>("Wand/TwoChimes"));
         internal ValleyThrowKit(ValleyPlayer player,Transform root,int id,ValleyCharacterDemo npc=null){
             if(id==30)_=Chimes;
             game=player;rig=root;actor=npc;bank=id==31;pig=id==32;
@@ -123,7 +128,7 @@ namespace ValleyCamcorder
                 if(bank)remote=Model(root,"Remote",.159f);
                 shell=item.GetComponentInChildren<Renderer>();
                 water=rig.gameObject.AddComponent<AudioSource>();
-                water.spatialBlend=npc?1:0;water.maxDistance=11;water.playOnAwake=false;
+                if(npc)ValleyAudio.Space(water,11);else ValleyAudio.NearMic(water,11);water.playOnAwake=false;
                 water.clip=Resources.Load<AudioClip>("ValleyEffects/water-stroke");
             }
         }
@@ -153,13 +158,36 @@ namespace ValleyCamcorder
             return stock>n;
         }
         internal void Clear(){
-            foreach(var shot in live)if(shot)Object.Destroy(shot.gameObject);
-            live.Clear();armed=null;casting=release=pending=false;clock=recover=button=0;stock=pig?1:3;if(pig)Abort();
+            // Inventory is rebuilt after a fall. A deployed bank belongs to
+            // the round and roster slot, not to the despawned hand model.
+            bool keep=bank&&game&&game.Teams&&game.StrategicView.Managed&&!game.StrategicView.MatchEnded;
+            for(int i=live.Count-1;i>=0;i--){
+                var shot=live[i];
+                if(keep&&shot&&shot.OwnedCharge(game,actor))continue;
+                if(shot)Object.Destroy(shot.gameObject);
+                live.RemoveAt(i);
+            }
+            if(keep)foreach(var shot in ValleyThrown.Live){
+                if(!shot||!shot.OwnedCharge(game,actor)||live.Contains(shot))continue;
+                shot.Transfer(actor,live);
+            }
+            armed=null;casting=release=pending=false;clock=recover=button=0;
+            stock=pig?1:Mathf.Max(0,3-(bank?live.Count:0));if(pig)Abort();
+        }
+        internal bool SafeSignal(Vector3 self){
+            bool waiting=false;
+            foreach(var charge in live){
+                if(!charge||!charge.Waiting)continue;
+                if((charge.transform.position-self).sqrMagnitude<43)return false;
+                waiting=true;
+            }
+            return waiting;
         }
         internal void Hide(){
             if(pig)Abort();
             if(armed)armed.Release(item,Vector3.down);
             armed=null;casting=pending=release=false;clock=button=recover=0;
+            CyclePitch=Vector3.zero;
             rig.gameObject.SetActive(false);
         }
         ValleyThrown Spawn(){
@@ -182,6 +210,8 @@ namespace ValleyCamcorder
             if(bank&&pending&&button<=.19f){
                 int n=0;
                 foreach(var charge in live)if(charge.Waiting)charge.Delay(n++*.26f);
+                if(actor&&n>0)actor.RemoteSignals++;
+                if(BattleRules.Developer&&n>0)Debug.Log($"MATCH REMOTE slot={(actor?actor.MatchSlot:-1)} triggered={n}");
                 pending=false;
             }
             recover=Mathf.Max(0,recover-dt);
@@ -195,7 +225,21 @@ namespace ValleyCamcorder
             float back=wind-swing;
             item.localPosition=new Vector3(.122f+.043f*back,-(bank?.142f:.16f)+.12f*back+.078f*swing-.19f*S(recover,0,.3f),.333f-.13f*back+.113f*swing);
             item.localRotation=Quaternion.Euler((bank?-11:-19)-45*back+50*swing,-16,8-21*back);
-            item.gameObject.SetActive((stock>0||armed)&&recover<.23f);
+            if(CycleCast){
+                // Maintain a continuous left shoulder arc from the grip,
+                // through release, to an open hand returning to the side.
+                float follow=S(recover,0,.32f);
+                float settle=Mathf.Sin(Mathf.PI*follow);
+                float raise=S(clock,.02f,.32f)*(1-swing);
+                CyclePitch=new Vector3(raise,swing,follow);
+                var rest=new Vector3(-.190f,-.123f,.335f);
+                var load=new Vector3(-.263f,.012f,.256f);
+                var reach=new Vector3(-.129f,.025f,.438f);
+                var where=Vector3.Lerp(Vector3.Lerp(rest,load,raise),reach,swing);
+                item.localPosition=Vector3.Lerp(where,reach,follow)+new Vector3(-.042f,-.059f,0)*settle;
+                item.localRotation=Quaternion.Euler(-19-41*raise+52*(swing+follow),16,-8+18*raise-12*settle);
+            }
+            item.gameObject.SetActive((stock>0||armed)&&recover<(CycleCast?.075f:.23f));
             if(armed)armed.Follow(item);
             if(bank){
                 remote.localPosition=new Vector3(-.121f,-.14f,.315f);
@@ -214,14 +258,18 @@ namespace ValleyCamcorder
             if(thrown){
                 // A hand swung through glass must not bypass the pane collision.
                 var reach=item.position-rig.position;
-                if(Physics.SphereCast(rig.position,bank?.047f:.028f,reach.normalized,out var wall,reach.magnitude,game.interactionMask,QueryTriggerInteraction.Ignore))
+                if(ValleyThrown.CastFlight(rig.position,bank?.047f:.028f,reach,game.interactionMask,LaunchCycle,out var wall))
                     item.position=wall.point+wall.normal*(bank?.05f:.032f);
                 thrown.Release(item,direction);
             }
-            armed=null;casting=pending=false;recover=.32f;clock=0;return true;
+            armed=null;casting=pending=false;recover=.32f;clock=0;
+            if(CycleCast){item.gameObject.SetActive(false);CyclePitch=Vector3.forward;}
+            return true;
         }
         internal ValleyHandContact Grip(bool left){
             if(pig)return new ValleyHandContact(Vector3.Lerp(PigPalm(left),TapPoint-rig.forward*.065f,left?Touch:0),Quaternion.LookRotation(item.right*-1,item.forward*(left?1:-1)),1,true);
+            if(CycleCast)return new ValleyHandContact(item.TransformPoint(-.055f,.332f,.012f),
+                Quaternion.LookRotation(item.forward,item.right),1,true);
             var t=left&&bank?remote:item;
             var p=left&&bank?new Vector3(-.157f,.405f,.025f):bank?new Vector3(.43f,.22f,.015f):new Vector3(.055f,.332f,.012f);
             return new ValleyHandContact(t.TransformPoint(p),Quaternion.LookRotation(t.forward,t.right*(left?1:-1)),1,true);
@@ -238,6 +286,13 @@ namespace ValleyCamcorder
                 }
                 fingers[4]=item.TransformPoint(left?.324f:.29f,left?.420f:.415f,sign*(left?.254f:.297f));
                 if(left)fingers[0]=Vector3.Lerp(fingers[0],TapPoint-rig.forward*(.012f*(1+Mathf.Cos(tap*26.18f))),Touch);
+                return fingers;
+            }
+            if(CycleCast){
+                if(!HoldingWand)return null;
+                for(int i=0;i<4;i++)fingers[i]=item.TransformPoint(.032f,.392f-.042f*i,.035f);
+                fingers[4]=item.TransformPoint(Vector3.Lerp(new Vector3(-.008f,.406f,-.083f),
+                    new Vector3(0,.442f,-.049f),S(clock,0,.14f)*(1-S(clock,.25f,.43f))));
                 return fingers;
             }
             if(left&&!bank)return null;
@@ -264,12 +319,50 @@ namespace ValleyCamcorder
         internal bool Inside=>inside;
         internal float TimeLeft=>fuse;
         readonly Collider[] candidates=new Collider[32];
-        internal void Delay(float delay)=>fuse=delay;
+        internal void Delay(float delay)=>fuse=Mathf.Min(fuse,delay);
+        bool snapped,spent;
+        internal bool ShotFuse=>snapped;
+        // Never mutate Live during a blast query. Shorten the next update's
+        // fuse rather than recursively detonating every explosive in a room.
+        void Trip(float delay){
+            if(spent||!released||!bank)return;
+            snapped=true;Delay(delay);
+        }
+        internal static bool StrikeCharge(Vector3 a,Vector3 b,out Vector3 point){
+            point=b;
+            if(Live.Count==0)return false;
+            var line=b-a;float n=line.sqrMagnitude;
+            if(n<1e-10f)return false;
+            ValleyThrown closest=null;float best=float.MaxValue;
+            foreach(var m in Live){
+                if(!m||!m.bank||m.spent||!m.isActiveAndEnabled)continue;
+                var d=m.transform.position-a;
+                float t=Mathf.Clamp01(Vector3.Dot(d,line)/n);
+                float radius=m.counter?.132f:.091f;
+                if(t>=best||(d-t*line).sqrMagnitude>radius*radius)continue;
+                if(t>=1&&Vector3.Dot(d-line,line)>0&&(d-line).sqrMagnitude>radius*radius*.64f)continue;
+                closest=m;best=t;
+            }
+            if(!closest)return false;
+            point=a+line*best;closest.Trip(0);return true;
+        }
+        internal static void BlastWave(Vector3 point,float radius,int mask){
+            float reach=Mathf.Min(6f,radius*.79f);
+            foreach(var m in Live){
+                if(!m||!m.bank||m.spent||!m.isActiveAndEnabled)continue;
+                var offset=m.transform.position-point;
+                float d=offset.magnitude;
+                if(d>reach)continue;
+                if(d>.3f&&Physics.Raycast(point+offset.normalized*.068f,offset,d-.18f,mask,QueryTriggerInteraction.Ignore))continue;
+                m.Trip(.074f+.057f*d);
+            }
+        }
         internal void Init(ValleyPlayer owner,ValleyCharacterDemo npc,Transform prop,bool bread,List<ValleyThrown> items){
             game=owner;actor=npc;bank=bread;list=items;items.Add(this);
+            deployer=npc?npc.MatchSlot+1:0;
             Follow(prop);
             if(!bank){
-                cue=gameObject.AddComponent<AudioSource>();cue.spatialBlend=1;cue.minDistance=4;cue.maxDistance=47;
+                cue=gameObject.AddComponent<AudioSource>();ValleyAudio.Space(cue,47);
                 cue.clip=ValleyThrowKit.Chimes;
                 fuse=cue.clip.length;cue.Play();
             }
@@ -277,9 +370,46 @@ namespace ValleyCamcorder
         internal void Follow(Transform prop)=>transform.SetPositionAndRotation(prop.position,prop.rotation);
         internal static readonly System.Collections.Generic.HashSet<ValleyThrown> Live=new();
         internal bool Hostile {get;private set;}
+        int deployer;
+        internal bool OwnedCharge(ValleyPlayer owner,ValleyCharacterDemo who){
+            return owner==game&&released&&bank&&!counter&&!spent&&deployer==(who?who.MatchSlot+1:0)&&
+                (!who||who.MatchSlot>=0);
+        }
+        internal void Transfer(ValleyCharacterDemo who,List<ValleyThrown> inventory){
+            if(!OwnedCharge(game,who))return;
+            list.Remove(this);list=inventory;list.Add(this);actor=who;
+            Hostile=who&&!game.Allied(who);
+        }
         internal string Symbol=>counter?"TMR":bank?"BMB":"GND";
         void OnDestroy()=>Live.Remove(this);
+        // Save the launch mount once. Dismounting or switching bicycles in
+        // flight must never grant pass-through to a different rider.
+        ValleyBicycle launchedFrom;
+        static readonly RaycastHit[] flightHits=new RaycastHit[16];
+        internal static bool CastFlight(Vector3 start,float radius,Vector3 delta,int mask,ValleyBicycle ignore,out RaycastHit hit){
+            float distance=delta.magnitude;
+            hit=default;
+            if(distance<1e-7f)return false;
+            Vector3 dir=delta/distance;
+            if(!ignore)return Physics.SphereCast(start,radius,dir,out hit,distance,mask,QueryTriggerInteraction.Ignore);
+            var hits=flightHits;
+            int count=Physics.SphereCastNonAlloc(start,radius,dir,hits,distance,mask,QueryTriggerInteraction.Ignore);
+            if(count==hits.Length){
+                hits=Physics.SphereCastAll(start,radius,dir,distance,mask,QueryTriggerInteraction.Ignore);
+                count=hits.Length;
+            }
+            float nearest=float.PositiveInfinity;
+            for(int n=0;n<count;n++){
+                if(hits[n].distance>=nearest)continue;
+                var c=hits[n].collider;
+                if(!c||c.transform.IsChildOf(ignore.transform))continue;
+                if(c.TryGetComponent<ValleyBicycleRiderHit>(out var rider)&&rider.bicycle==ignore)continue;
+                nearest=hits[n].distance;hit=hits[n];
+            }
+            return nearest<float.PositiveInfinity;
+        }
         internal void Release(Transform prop,Vector3 v){
+            launchedFrom=bank?null:(actor?actor.patrolBike:game.Bicycle);
             Hostile=actor&&!game.Allied(actor);
             Live.Add(this);
             Follow(prop);released=true;velocity=v;
@@ -292,34 +422,36 @@ namespace ValleyCamcorder
             Release(prop,Vector3.zero);settled=true;fuse=seconds;
             counter=GetComponentInChildren<TextMesh>();
             counter.transform.localRotation=Quaternion.Euler(0,-90,0);
-            cue=gameObject.AddComponent<AudioSource>();cue.spatialBlend=1;cue.minDistance=3;cue.maxDistance=22;
+            cue=gameObject.AddComponent<AudioSource>();ValleyAudio.Space(cue,22);
         }
         void Update(){
+            using var entryAudit=ValleyEntryReview.Measure(4);
             if(!game){Destroy(gameObject);return;}
-            if(game.Paused){if(cue&&cue.isPlaying)cue.Pause();return;}
+            if(game.Paused&&(!game.Teams||!game.StrategicView.MatchLive&&!game.StrategicView.MatchEnded)){if(cue&&cue.isPlaying)cue.Pause();return;}
             if(cue&&!cue.isPlaying)cue.UnPause();
             Advance(Time.deltaTime);
         }
         internal void Advance(float dt){
+            if(spent)return;
             if(car)transform.position=car.transform.TransformPoint(local);
             else if(released&&!settled){
                 int steps=Mathf.Clamp(Mathf.CeilToInt(dt*Mathf.Max(1/ValleyFlight.MaxStep,velocity.magnitude/.055f)),1,96);
                 for(int i=0;i<steps&&!settled;i++)Move(dt/steps);
             }
             fuse-=dt;
-            if(counter){
+            if(counter&&!snapped){
                 counter.text=Mathf.Max(0,Mathf.CeilToInt(fuse)).ToString("D3");
                 if(fuse<=0&&-fuse>=pulses*.096f&&pulses<6){cue.PlayOneShot(game.sound.ActionClip("Alarm"),.78f);pulses++;}
                 if(fuse>-.62f)return;
             }else if(fuse>0)return;
-            list.Remove(this);
+            spent=true;Live.Remove(this);list.Remove(this);
             Destroy(gameObject);
-            game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,!actor,actor,!counter);
+            game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,deployer==0,actor,!counter);
         }
         void Move(float dt){
             var delta=ValleyFlight.Step(ref velocity,dt,bank?.019f:.012f,ValleyFlight.Wind);
             float radius=bank?.047f:.028f;
-            if(Physics.SphereCast(transform.position,radius,delta.normalized,out var hit,delta.magnitude,game.interactionMask,QueryTriggerInteraction.Ignore)){
+            if(CastFlight(transform.position,radius,delta,game.interactionMask,launchedFrom,out var hit)){
                 transform.position=hit.point+hit.normal*(radius+.002f);
                 velocity=Vector3.Reflect(velocity,hit.normal)*.32f;
                 settled=hit.normal.y>.55f&&velocity.sqrMagnitude<.7f;

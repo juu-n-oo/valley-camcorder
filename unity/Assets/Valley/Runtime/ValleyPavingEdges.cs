@@ -18,7 +18,9 @@ namespace ValleyCamcorder
         readonly List<Mesh> meshes=new();
         Material pavement,kerb;
         internal int RebuiltEntrances { get; private set; }
-        internal int SeatedBenches { get; private set; }
+        internal int SeatedBenches=>Seated.Count;
+        // Keep the surveyed reference as well as the final curb clearance.
+        internal readonly List<(Vector3 start,BoxCollider box)> Seated=new(7);
         internal int RebuiltTiles=>meshes.Count;
 
         ValleyGroundSurface heritageGround;
@@ -125,7 +127,7 @@ namespace ValleyCamcorder
                 if(boardsAndFeet.Count!=2)continue;
                 foreach(var visual in boardsAndFeet)visual.transform.position+=offset;
                 frame.position+=offset;
-                SeatedBenches++;
+                Seated.Add((board,seat));
             }
         }
 

@@ -18,7 +18,16 @@ namespace ValleyCamcorder
         public ValleyFixture relatedDoor, window;
         public ValleyFixture[] vehicleDoors;
         internal ValleyFixture[] vehicleInterior=System.Array.Empty<ValleyFixture>();
+        // Only parked car trim needs this lookup. Children are fixed after
+        // assembly, but bounds move with the door and update after each dent.
+        MeshRenderer[] interiorSurfaces;
+        internal void BindInteriorSurfaces()
+        {
+            interiorSurfaces=System.Array.FindAll(GetComponentsInChildren<MeshRenderer>(true),
+                renderer=>renderer.GetComponentInParent<ValleyFixture>(true)==this);
+        }
         float opening;
+        internal float GapFraction=>Broken?1f:Mathf.Clamp01(opening);
         float ignitionTime, nextSpark, lightAt, clickUntil, wheelDrop, appliedControl, hitCooldown;
         bool failed;
         int tankHits;
@@ -129,6 +138,7 @@ namespace ValleyCamcorder
                 // Recover the FBX coordinates at rest even as doors rotate about their own pivots.
                 Vector4 offset=name switch{
                     "Starex body"=>new Vector4(0,0,0,1),
+                    "Starex hood"=>new Vector4(0,1.28393269f,-1.46575677f,1),
                     "Starex door front left"=>new Vector4(.871465f,1.08634f,-1.41602f,1),
                     "Starex door front right"=>new Vector4(-.871465f,1.08634f,-1.41602f,1),
                     "Starex door sliding right"=>new Vector4(-.897537f,1.09931f,-.21233f,1),
@@ -143,11 +153,11 @@ namespace ValleyCamcorder
                     foreach(var part in GetComponentsInChildren<MeshRenderer>(true)){
                         if(part.GetComponentInParent<ValleyFixture>()!=this)continue;
                         if(!part.sharedMaterial||!part.sharedMaterial.HasProperty("_PanelPivot"))continue;
-                        if(fitted&&name!="Starex body"&&part.sharedMaterial.GetInt("_Kind") is 58 or 59){
+                        if(fitted&&name!="Starex body"&&name!="Starex hood"&&part.sharedMaterial.GetInt("_Kind") is 58 or 59){
                             part.forceRenderingOff=true;
                             continue;
                         }
-                        if(fitted)offset.w=2;
+                        if(fitted)offset.w=name=="Starex hood"?3:2;
                         part.GetPropertyBlock(block);block.SetVector("_PanelPivot",offset);part.SetPropertyBlock(block);
                     }
                 }
@@ -250,10 +260,12 @@ namespace ValleyCamcorder
                 enabledState=false;
         }
 
-        void Update()
+        internal bool NeedsMotion => motionDriver || kind is "burner" or "valve" or "light" or "faucet" or "carTire" or "tube"
+            || Mathf.Abs(swing)+Mathf.Abs(pitch)+Mathf.Abs(roll)+travel.sqrMagnitude >= .0001f;
+
+        internal void AnimateFixture(float dt)
         {
-            var dt=Time.deltaTime;
-            UpdateFlexibleProps(dt);
+            if(wheelDrop>0||leaking)UpdateFlexibleProps(dt);
             if(kind=="burner")
             {
                 var gas=gasValve && gasValve.enabledState;
@@ -276,10 +288,13 @@ namespace ValleyCamcorder
                 }
                 if(flame)
                 {
-                    flame.SetActive(enabledState);
+                    if(flame.activeSelf!=enabledState)flame.SetActive(enabledState);
                     if(enabledState) flame.transform.localScale=new Vector3(1,1+.14f*Mathf.Sin(Time.time*31),1);
                 }
-                if(spark) spark.SetActive(Igniting && Time.time<clickUntil);
+                if(spark){
+                    bool visible=Igniting&&Time.time<clickUntil;
+                    if(spark.activeSelf!=visible)spark.SetActive(visible);
+                }
             }
             if(kind is "burner" or "valve" or "faucet" or "light")
             {
@@ -292,7 +307,7 @@ namespace ValleyCamcorder
                 }
                 if(stream)
                 {
-                    stream.SetActive(enabledState);
+                    if(stream.activeSelf!=enabledState)stream.SetActive(enabledState);
                     if(enabledState && !water)
                         water=effects.Pipe("tap-water",stream.transform.position,stream.transform,.63f);
                 }
@@ -344,6 +359,34 @@ namespace ValleyCamcorder
 
         public void ToyImpact(float impulse) => ToyImpact(impulse,transform.position,Vector3.zero);
 
+        // Fixed sanitary fixtures only. Keep local damage per instance, never on a shared material.
+        static readonly int chipA=Shader.PropertyToID("_GlazeImpactA"),chipB=Shader.PropertyToID("_GlazeImpactB");
+        static MaterialPropertyBlock glazeBlock;
+        float glazeLoss;
+        void ChipGlaze(Vector3 at,float damage)
+        {
+            glazeBlock??=new MaterialPropertyBlock();
+            foreach(var part in GetComponentsInChildren<MeshRenderer>())
+            {
+                if(part.GetComponentInParent<ValleyFixture>()!=this)continue;
+                part.GetPropertyBlock(glazeBlock);
+                var a=glazeBlock.GetVector(chipA);
+                var b=glazeBlock.GetVector(chipB);
+                // Give returning strikes the original fracture centre. Moving the
+                // centre per hit made the old crack vanish or crawl on the bowl.
+                float da=a.w>0?((Vector3)a-at).sqrMagnitude:float.PositiveInfinity;
+                float db=b.w>0?((Vector3)b-at).sqrMagnitude:float.PositiveInfinity;
+                var mark=new Vector4(at.x,at.y,at.z,.093f+.15f*damage);
+                if(Mathf.Min(da,db)<.005f){
+                    if(db<da)(a,b)=(b,a);
+                    mark=new Vector4(a.x,a.y,a.z,Mathf.Max(a.w,mark.w));
+                }else b=a;
+                glazeBlock.SetVector(chipB,b);
+                glazeBlock.SetVector(chipA,mark);
+                part.SetPropertyBlock(glazeBlock);
+            }
+        }
+
         internal void ToyImpact(float impulse,Vector3 at,Vector3 direction)
         {
             if(Broken) return;
@@ -377,7 +420,13 @@ namespace ValleyCamcorder
                 if(portable && durability<=0) durability=recordedHealth>0 ? recordedHealth : .72f;
                 durability-=impulse;
                 if(kind=="ceramic"&&durability>0&&effects&&impulse>.025f){
-                    effects.Chips(at,-direction,true);
+                    glazeLoss+=impulse;
+                    float damage=Mathf.Clamp01(glazeLoss/(durability+glazeLoss));
+                    if(Recipe!=null&&ValleyMapInteractions.HasPoint(Recipe.leakAt)){
+                        at=effects.ShellImpact(this,at,direction);
+                        ChipGlaze(at,damage);
+                    }
+                    effects.Chips(at,-direction,true,damage);
                     effects.Cue("ceramic",at,Mathf.Clamp(impulse*.45f,.18f,.58f));
                 }
                 if(durability<=0) {Break(at);return;}
@@ -428,8 +477,9 @@ namespace ValleyCamcorder
             {
                 if(!support || support==this || support.Broken) continue;
                 bool nearby=false;
-                foreach(var render in support.GetComponentsInChildren<MeshRenderer>())
-                    if(render.GetComponentInParent<ValleyFixture>()==support && render.bounds.SqrDistance(at)<.65f*.65f) {nearby=true;break;}
+                if(support.interiorSurfaces==null)support.BindInteriorSurfaces();
+                foreach(var render in support.interiorSurfaces)
+                    if(render&&render.gameObject.activeInHierarchy&&render.bounds.SqrDistance(at)<.65f*.65f) {nearby=true;break;}
                 if(!nearby) continue;
                 var inside=support.GetComponent<ValleyVehicleDamage>();
                 if(!inside) inside=support.gameObject.AddComponent<ValleyVehicleDamage>();
@@ -457,6 +507,8 @@ namespace ValleyCamcorder
 
         void OnCollisionEnter(Collision collision)
         {
+            using var frameTimer=new FieldTrace.Measurement("Fixture.OnCollisionEnter");
+            using var elapsedContact=new FieldTrace.Measurement("ValleyFixture.contact");
             if(!body || body.isKinematic || collision.contactCount==0) return;
             ThrownContact(collision);
             var hit=collision.GetContact(0);

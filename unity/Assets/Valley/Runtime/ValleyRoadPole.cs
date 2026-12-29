@@ -52,20 +52,22 @@ namespace ValleyCamcorder
             Destroy(wire.line.gameObject);
         }
 
-        internal void Strike(Vector3 dir,float force){
+        internal void Strike(Vector3 dir,float force,bool ram=false){
             if(Down)return;
             strength-=force;
             if(strength>0)return;
-            Down=true;Mast.enabled=false;
+            Down=true; // The hinged mast collider rotates with the metalwork.
             foreach(var wire in wires){
                 if(wire.broken)continue;
-                wire.broken=true;Severed++;StartCoroutine(Snap(wire));
+                wire.broken=true;Severed++;StartCoroutine(FieldTrace.Sample("RoadPole.Snap",Snap(wire)));
             }
             dir.y=0;
-            StartCoroutine(Fall(dir.sqrMagnitude<.001f?transform.forward:dir.normalized));
+            StartCoroutine(FieldTrace.Sample("RoadPole.Fall",Fall(dir.sqrMagnitude<.001f?transform.forward:dir.normalized,ram)));
         }
 
-        IEnumerator Fall(Vector3 dir){
+        IEnumerator Fall(Vector3 dir,bool ram){
+            var mass=gameObject.AddComponent<ValleyFallen>();
+            mass.span=Mast.size.y;mass.radius=Mast.size.x*.5f;
             var root=transform.position;
             var axis=Vector3.Cross(Vector3.up,dir);
             var rest=transform.rotation;
@@ -74,7 +76,7 @@ namespace ValleyCamcorder
             if(Physics.Raycast(root+length*dir+Vector3.up*3,Vector3.down,out var ground,7,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 tilt=Mathf.Clamp(90-Mathf.Atan2(ground.point.y+.15f-root.y,length)*Mathf.Rad2Deg,72,106);
             int burst=0;
-            for(float t=0;t<1;t+=Time.deltaTime*.74f){
+            for(float t=0;t<1;t+=Time.deltaTime*(ram?2.42f:.74f)){
                 transform.rotation=Quaternion.AngleAxis(tilt*(.13f*t+.87f*t*t),axis)*rest;
                 if(!Lamp&&burst<4&&t>=burst*.19f){
                     var tip=Tip((burst%3-1)*.88f);
@@ -85,6 +87,7 @@ namespace ValleyCamcorder
                 yield return null;
             }
             transform.rotation=Quaternion.AngleAxis(tilt,axis)*rest;
+            Mast.enabled=true;mass.settled=true;
             Sound.WorldCue(Lamp?"metal-land":"floor-land",root+dir*length,.75f);
         }
     }

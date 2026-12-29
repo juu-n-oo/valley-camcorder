@@ -23,7 +23,7 @@ namespace ValleyCamcorder
     if(input.jump)car.Roof(s);
     if(input.interact){
      if(s.hatch)car.Roof(s);
-     else if(s.open||car.OnHandle)car.Window(s);
+     else if(s.open||car.OnHandle&&!s.shattered)car.Window(s);
      else if(s.Inside&&car.AlliedPassenger)car.RequestDrop();
      else if(s.Inside&&Mathf.Abs(car.Speed)<1&&car.Clear(s,transform)){s.exit=true;}
     }
@@ -31,12 +31,12 @@ namespace ValleyCamcorder
      if(Input.GetKeyDown(KeyCode.L))car.Toggle();
      if(input.hand)car.Horn();
      if(car.assault&&s.Inside&&Input.mouseScrollDelta.y!=0)car.scoutPrimary=!car.scoutPrimary;
-     if((car.scoutPrimary||input.trigger)&&s.Inside&&!s.exit&&Mathf.Abs(s.pan)<32&&Mathf.Abs(s.tilt)<24){
+     if(s.Inside&&!s.exit&&Mathf.Abs(s.pan)<32&&Mathf.Abs(s.tilt)<24){
       var ray=new Ray(view.transform.position,view.transform.forward);
       var point=ray.GetPoint(146);float best=146;
-      foreach(var h in Physics.RaycastAll(ray,best,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-       if(h.distance<best&&!h.transform.IsChildOf(car.transform)&&!h.transform.IsChildOf(transform)){point=h.point;best=h.distance;}
-      if(car.scoutPrimary)car.AimScout(point,input.trigger&&!car.Repairing,input.triggerHeld&&!car.Repairing);else car.Launch(point);
+      car.rangePoint=car.FindSight(ray,point,best);
+      if(car.scoutPrimary)car.AimScout(car.rangePoint,input.trigger&&!car.Repairing,input.triggerHeld&&!car.Repairing);
+      else if(input.trigger)car.Launch(car.rangePoint);
      }
     }
    }

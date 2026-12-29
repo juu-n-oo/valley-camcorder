@@ -69,6 +69,7 @@ namespace ValleyCamcorder
 
         void FixedUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Flag.FixedUpdate");
             if(!owner){Destroy(gameObject);return;}
             if(!lit)BeginExhaust();
             var dt=Time.fixedDeltaTime;
@@ -105,6 +106,9 @@ namespace ValleyCamcorder
             }
             var from=transform.position+tip;
             var to=hit.collider?from+step.normalized*hit.distance:from+step;
+            if(ValleyThrown.StrikeCharge(from,to,out var trigger)){
+                transform.position=trigger;stuck=true;Explode();return;
+            }
             owner.Water.Wake(from,to,true);
             if(owner.Water.Crossing(from,to,out var splash,out _))owner.Water.Splash(splash,step,1.5f,"impact");
             if(!playerRound&&!passed&&step.sqrMagnitude>1e-10f)

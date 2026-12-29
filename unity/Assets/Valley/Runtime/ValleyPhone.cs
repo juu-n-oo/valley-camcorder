@@ -9,7 +9,7 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyPlayer
     {
-        #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        #if UNITY_EDITOR || DEBUG
         [SerializeField,Range(1,10)] int phonePreview=1;
 #endif
         ValleyYunmi phoneOwner;
@@ -36,7 +36,8 @@ namespace ValleyCamcorder
         {
             if((readPhone&&preview==0)||solo||Bicycle||Car||Health<=0||PhoneActive)return;
             var args=Environment.GetCommandLineArgs();
-            if(Array.IndexOf(args,"--index-review")>=0&&Array.IndexOf(args,"--phone-review")<0)return;
+            if(Array.IndexOf(args,"--index-review")>=0&&Array.IndexOf(args,"--phone-review")<0&&
+                !(preview>0&&BattleRules.Has("--match-review")&&BattleRules.Param("--match-start")=="phone"))return;
             if(preview==0)readPhone=true;
             phone=new ValleyPhone();
             try{

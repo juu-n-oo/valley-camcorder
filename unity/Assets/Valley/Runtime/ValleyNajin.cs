@@ -188,7 +188,8 @@ namespace ValleyCamcorder
   [Serializable] internal sealed class Skeleton {public float upperArm,forearm,thigh,shin,hipHeight,headHeight,wristHeight,ankleOffset;}
   [Serializable] internal sealed class Recipe {public float[] faceMap;public bool canonical;public string source,sourceSha256,facialSupport;public Joint[] rig,handRig;public PartData[] parts;public Skin[] skins;public Skeleton skeleton;}
   static Recipe data;static Dictionary<int,Mesh> meshes;static Dictionary<int,Skin> skins;
-  static Material face22,bodyLight,drawingLight,handLight;
+  static Material face22,bodyLight,drawingLight,handLight,clothLight;
+  internal static Material CyclePalm=>handLight?handLight:ValleyYunmi.Colour;
   static TextAsset definition;
   static TextAsset Definition=>definition?definition:(definition=Resources.Load<TextAsset>("NajinPlayer/Character"));
   internal static bool Available=>Definition;
@@ -211,6 +212,85 @@ namespace ValleyCamcorder
    }
    return result;
   }
+  // The inside-leg seam transitions from two independently moving cuffs
+  // to a common waistband. Avoid switching between thighs in one edge.
+  // Generated once at bind. Preserve the outer silhouette and lining.
+  static Mesh shortsSource;
+  static BoneWeight[] shortsFit;
+  static void EaseShorts(Mesh mesh,Vector3[] points,BoneWeight[] weights){
+   if(shortsSource==meshes[10]&&shortsFit!=null&&shortsFit.Length==weights.Length){
+    Array.Copy(shortsFit,weights,weights.Length);
+    return;
+   }
+   static float Ease(float a,float b,float y)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,y));
+   static float Weight(BoneWeight w,int id)=>
+    (w.boneIndex0==id?w.weight0:0)+(w.boneIndex1==id?w.weight1:0)+
+    (w.boneIndex2==id?w.weight2:0)+(w.boneIndex3==id?w.weight3:0);
+   var load=new Vector2[points.Length];
+   var relax=new float[points.Length];
+   for(int i=0;i<points.Length;i++){
+    Vector3 p=points[i];
+    float x=Mathf.Abs(p.x);
+    if(p.y<=.632f||p.y>=.829f){
+     load[i]=new Vector2(Weight(weights[i],7),Weight(weights[i],9));
+     continue;
+    }
+    float mask=(1-Ease(.048f,.086f,x))*Ease(.636f,.649f,p.y)*(1-Ease(.805f,.826f,p.y));
+    float inner=1-Ease(.01f,.080f,x);
+    float drape=1-Ease(.68f-.034f*inner,.812f-.035f*inner,p.y);
+    float left=Mathf.Lerp(p.x<0?1:0,1-Ease(-.048f,.048f,p.x),Ease(.639f,.694f,p.y));
+    float a=Mathf.Lerp(Weight(weights[i],7),left*drape,mask);
+    float b=Mathf.Lerp(Weight(weights[i],9),(1-left)*drape,mask);
+    // Carry the fabric over the lifted thigh instead of through it.
+    // Share the front fold with the moving leg until the waist takes
+    // the load. Keep the two cuff openings on their own moving thigh.
+    // The side seams climb the hip more directly than the front panel.
+    // Keep a broad bend at the waist under deep hip flexion.
+    float sideSeam=Ease(.094f,.149f,x);
+    float front=Ease(.063f,.138f,p.z)*(1-.5f*sideSeam);
+    float over=1-Ease(.640f+.084f*front+.045f*sideSeam,.793f+.036f*front,p.y);
+    float share=Mathf.Lerp(p.x<0?1:0,1-Ease(-.052f,.052f,p.x),Ease(.637f,.695f,p.y));
+    float warp=.91f*Ease(.632f,.652f,p.y);
+    a=Mathf.Lerp(a,over*share,warp);
+    b=Mathf.Lerp(b,over*(1-share),warp);
+    load[i]=new Vector2(a,b);
+    relax[i]=.6f*Ease(.622f,.645f,p.y)*(1-Ease(.681f,.705f,p.y))*(1-Ease(.026f,.052f,x));
+   }
+   // Blend along the sewn surface, never across the gap between cuffs.
+   // The closed manifold visits each directed edge once. Shorter edges
+   // carry a larger load. Only the inner seam can change its weights.
+   var triangles=mesh.triangles;
+   var total=new Vector3[points.Length];
+   for(int step=0;step<7;step++){
+    for(int k=0;k<triangles.Length;k++){
+     int i=triangles[k];
+     if(relax[i]<=0)continue;
+     int j=triangles[k%3==2?k-2:k+1];
+     float inv=1/Mathf.Max(1e-6f,(points[i]-points[j]).sqrMagnitude);
+     total[i].x+=inv*load[j].x;
+     total[i].y+=inv*load[j].y;
+     total[i].z+=inv;
+    }
+    for(int i=0;i<points.Length;i++){
+     if(total[i].z<=0)continue;
+     load[i]=Vector2.Lerp(load[i],new Vector2(total[i].x,total[i].y)/total[i].z,relax[i]);
+     total[i]=default;
+    }
+   }
+   for(int i=0;i<points.Length;i++){
+    if(points[i].y<=.632f||points[i].y>=.829f)continue;
+    float a=load[i].x,b=load[i].y;
+    int u=7,v=9;
+    if(a<b){(a,b)=(b,a);(u,v)=(v,u);}
+    float c=Mathf.Max(0,1-a-b);
+    int hip=0;
+    if(c>a){(c,a)=(a,c);(hip,u)=(u,hip);}
+    if(c>b){(c,b)=(b,c);(hip,v)=(v,hip);}
+    weights[i]=new BoneWeight{boneIndex0=u,weight0=a,boneIndex1=v,weight1=b,boneIndex2=hip,weight2=c};
+   }
+   shortsSource=meshes[10];
+   shortsFit=(BoneWeight[])weights.Clone();
+  }
   static byte[] fitData;
   static readonly Dictionary<int,Vector3[]> armholes=new();
   static void FitArmhole(Mesh mesh,int id){
@@ -219,12 +299,64 @@ namespace ValleyCamcorder
     using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(bytes,false));
     while(reader.BaseStream.Position<bytes.Length){
      int part=reader.ReadInt32();
-     var offsets=new Vector3[reader.ReadInt32()];
-     for(int i=0;i<offsets.Length;i++)offsets[i]=new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-     armholes.Add(part,offsets);
+     var samples=new Vector3[reader.ReadInt32()];
+     for(int i=0;i<samples.Length;i++)samples[i]=new(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+     armholes.Add(part,samples);
+    }
+    // Blender-authored edge corrections belong to the sleeveless pose
+    // only. Leave the short-sleeve bind mesh and its lining untouched.
+    var correction=Resources.Load<TextAsset>("NajinPlayer/ShoulderFacing");
+    if(correction&&armholes.TryGetValue(7,out var top)){
+     using var facing=new System.IO.BinaryReader(new System.IO.MemoryStream(correction.bytes,false));
+     int vertices=facing.ReadInt32(),edits=facing.ReadInt32();
+     if(vertices==top.Length){
+      for(int k=0;k<edits;k++){
+       int index=facing.ReadInt32();
+       top[index].y+=facing.ReadSingle();
+       top[index].z+=facing.ReadSingle();
+      }
+     }
     }
    }
-   mesh.AddBlendShapeFrame("Uncovered shoulder",100,armholes[id],null,null);
+   var offsets=armholes[id];
+   if(id==1){
+    // Both tops use a close underarm panel. Start inside its short-sleeve
+    // silhouette and preserve the authored sleeveless endpoint exactly.
+    const float lining=.42f;
+    var rest=mesh.vertices;
+    var remaining=new Vector3[rest.Length];
+    for(int i=0;i<rest.Length;i++){
+     rest[i]+=offsets[i]*lining;
+     remaining[i]=offsets[i]*(1-lining);
+    }
+    mesh.vertices=rest;
+    offsets=remaining;
+   }
+   Vector3[] restore=null;
+   if(id==7){
+    // The shirt and sleeve have separate joints. The outer row of the
+    // turned-in seam occasionally faces the camera between the two. Light
+    // that row with the shoulder cap, retaining the original sleeveless
+    // normals as a delta for the existing wardrobe blend shape.
+    var points=mesh.vertices;
+    var normals=mesh.normals;
+    restore=new Vector3[points.Length];
+    for(int i=0;i<points.Length;i++){
+     var p=points[i];
+     if(p.y<=1.249f||Mathf.Abs(p.x)<=.081f)continue;
+     var cap=new Vector3(Mathf.Sign(p.x)*.43f,.84f,14*(p.z-.022f)).normalized;
+     if(Vector3.Dot(normals[i],cap)>=-.25f)continue;
+     float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.081f,.094f,Mathf.Abs(p.x)))
+      *Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.249f,1.266f,p.y))
+      *Mathf.SmoothStep(1,0,Mathf.InverseLerp(.046f,.064f,Mathf.Abs(p.z-.018f)));
+     if(weight<=0)continue;
+     var next=Vector3.Slerp(normals[i],cap,weight).normalized;
+     restore[i]=normals[i]-next;
+     normals[i]=next;
+    }
+    mesh.normals=normals;
+   }
+   mesh.AddBlendShapeFrame("Uncovered shoulder",100,offsets,restore,null);
   }
   static void ApplyLook(Mesh mesh,int id,BoneWeight[] weights){
    if(fitData==null)fitData=Resources.Load<TextAsset>("NajinPlayer/Look21").bytes;
@@ -250,6 +382,21 @@ namespace ValleyCamcorder
     }
     mesh.vertices=verts;
     if(id==14){
+     // The lower face has isolated seam vertices bound to the neck instead
+     // of the skull. Ease out just that influence in the front jaw band.
+     // Correct the common bind weights before both rendering and fall fitting.
+     for(int v=0;v<verts.Length;v++){
+      var w=weights[v];
+      if(w.boneIndex0!=2||w.boneIndex1!=16||w.weight1<=0||w.weight2>0||w.weight3>0)continue;
+      var p=verts[v];
+      if(p.z<=.012f||p.y<=1.346f||p.y>=1.405f||Mathf.Abs(p.x)>=.120f)continue;
+      float jaw=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.012f,.041f,p.z))
+               *Mathf.SmoothStep(1,0,Mathf.InverseLerp(.09f,.120f,Mathf.Abs(p.x)))
+               *Mathf.SmoothStep(1,0,Mathf.InverseLerp(1.37f,1.405f,p.y));
+      w.weight1*=1-jaw;
+      w.weight0=1-w.weight1;
+      weights[v]=w;
+     }
      mesh.AddBlendShapeFrame("Sidelocks trailing",100,trail,null,null);
      mesh.AddBlendShapeFrame("Sidelocks crosswind",100,drift,null,null);
     }
@@ -262,6 +409,15 @@ namespace ValleyCamcorder
    int n=mesh.vertexCount;
    if(n!=20*ring)return;
    var v=mesh.vertices;var uv=mesh.uv;var col=mesh.colors;var tri=mesh.triangles;
+   // The 20 authored rows share one axis. Taper only the cuff and its
+   // lining, preserving the cap, fold detail and the original shoulder seam.
+   for(int row=5;row<20;row++){
+    Vector3 axis=Vector3.zero;
+    int start=row*ring;
+    for(int i=0;i<ring;i++)axis+=v[start+i]/ring;
+    float fit=1-.16f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,9,row));
+    for(int i=0;i<ring;i++)v[start+i]=axis+(v[start+i]-axis)*fit;
+   }
    Vector3 centre=Vector3.zero;
    for(int i=n-ring;i<n;i++)centre+=v[i]/ring;
    Array.Resize(ref v,n+ring);Array.Resize(ref uv,n+ring);Array.Resize(ref col,n+ring);
@@ -277,17 +433,157 @@ namespace ValleyCamcorder
    mesh.vertices=v;mesh.uv=uv;mesh.colors=col;mesh.triangles=tri;mesh.RecalculateNormals();
   }
 
+  // Local player's two contact arms share a wrist lighting frame with the
+  // full-body rig. A world-space origin keeps it independent of skinning roots.
+  static readonly int WristL=Shader.PropertyToID("_NajinWristL"),WristR=Shader.PropertyToID("_NajinWristR");
+  static readonly int ForeL=Shader.PropertyToID("_NajinForeL"),ForeR=Shader.PropertyToID("_NajinForeR");
+  static readonly int PalmL=Shader.PropertyToID("_NajinPalmL"),PalmR=Shader.PropertyToID("_NajinPalmR");
+  internal static void WristLight(bool left,Vector3 elbow,Vector3 wrist,Vector3 forward){
+   var arm=wrist-elbow;
+   var span=arm.magnitude;
+   Shader.SetGlobalVector(left?WristL:WristR,new Vector4(wrist.x,wrist.y,wrist.z,span));
+   var axis=span>.001f?arm/span:Vector3.zero;
+   // Match the bounded turn of the carpal guide even during a bent reload.
+   var palm=forward.sqrMagnitude>.001f?Vector3.RotateTowards(axis,forward,Mathf.PI*.25f,0):axis;
+   Shader.SetGlobalVector(left?ForeL:ForeR,axis);
+   Shader.SetGlobalVector(left?PalmL:PalmR,palm);
+  }
+
+  // Both mirrored hands use the same indexed bind geometry. Tint only the
+  // original paint layer, preserving positions, weights and all IK contacts.
+  static Color[] handTones;
+  // The thumb web and metacarpals share the original bind positions.
+  // Keep all distal phalanges fixed and apply the sparse Blender paint once.
+  static BoneWeight[] carpalWeights;
+  static Vector3[] fittedHandNormals;
+  static void FinishCarpals(Mesh mesh,BoneWeight[] weights,uint signature){
+   var source=Resources.Load<TextAsset>("NajinPlayer/HandCarpals");
+   if(!source){Debug.LogWarning("Missing HandCarpals weights");return;}
+   var raw=source.bytes;
+   using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(raw,false));
+   if(raw.Length<16||reader.ReadUInt32()!=0x31524143u||reader.ReadInt32()!=weights.Length||
+      reader.ReadUInt32()!=signature){Debug.LogWarning("HandCarpals bind order mismatch");return;}
+   int count=reader.ReadInt32();
+   if(count<0||count>weights.Length||16+22*count!=raw.Length){
+    Debug.LogWarning("HandCarpals record count mismatch");return;
+   }
+   var corrected=(BoneWeight[])weights.Clone();
+   int last=-1;
+   for(int k=0;k<count;k++){
+    int id=reader.ReadUInt16();
+    var w=new BoneWeight{
+     boneIndex0=reader.ReadByte(),boneIndex1=reader.ReadByte(),boneIndex2=reader.ReadByte(),boneIndex3=reader.ReadByte(),
+     weight0=reader.ReadSingle(),weight1=reader.ReadSingle(),weight2=reader.ReadSingle(),weight3=reader.ReadSingle()};
+    if(id<=last||id>=weights.Length||(w.boneIndex0|w.boneIndex1|w.boneIndex2|w.boneIndex3)>=data.handRig.Length||
+       !(Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f)){
+     Debug.LogWarning("Invalid HandCarpals bone weight");return;
+    }
+    corrected[id]=w;last=id;
+   }
+   carpalWeights=corrected;
+   Array.Copy(corrected,weights,weights.Length);
+   // Look21 refits the heel of the hand after the source normals were baked.
+   mesh.RecalculateNormals();
+   fittedHandNormals=mesh.normals;
+  }
+  static void FinishPalm(Mesh mesh,BoneWeight[] weights){
+   if(handTones!=null&&handTones.Length==mesh.vertexCount){
+    mesh.colors=handTones;
+    if(carpalWeights!=null){
+     Array.Copy(carpalWeights,weights,weights.Length);
+     mesh.normals=fittedHandNormals;
+    }
+    return;
+   }
+   var source=Resources.Load<TextAsset>("NajinPlayer/HandTone");
+   if(!source)return;
+   var raw=source.bytes;
+   if(raw.Length!=12+mesh.vertexCount||BitConverter.ToUInt32(raw,0)!=0x31444E48u||
+      BitConverter.ToInt32(raw,4)!=mesh.vertexCount){Debug.LogWarning("HandTone count mismatch");return;}
+   uint signature=2166136261u;
+   void Add(float x)=>signature=unchecked((signature^(uint)Mathf.RoundToInt(x*100000f))*16777619u);
+   foreach(var p in mesh.vertices){Add(p.x);Add(p.y);Add(p.z);}
+   if(signature!=BitConverter.ToUInt32(raw,8)){Debug.LogWarning("HandTone bind order mismatch");return;}
+   var paint=mesh.colors;
+   var detail=Resources.Load<TextAsset>("NajinPlayer/HandDetail")?.bytes;
+   if(detail==null||detail.Length!=12+4*paint.Length||BitConverter.ToUInt32(detail,0)!=0x31444A4Eu||
+      BitConverter.ToInt32(detail,4)!=paint.Length||BitConverter.ToUInt32(detail,8)!=signature){
+    Debug.LogWarning("HandDetail bind order mismatch");detail=null;
+   }
+   for(int i=0;i<paint.Length;i++){
+    float t=raw[12+i]/255f;
+    if(detail!=null){
+     int j=12+i*4;
+     float nail=detail[j]/255f,edge=detail[j+1]/255f,fold=detail[j+2]/255f,crease=detail[j+3]/255f;
+     // A matte warm nail bed, paler free margin and short flexion folds.
+     var skin=paint[i]*new Color(1-.072f*fold-.052f*crease,1-.176f*fold-.094f*crease,1-.175f*fold-.112f*crease,1);
+     skin=Color.Lerp(skin,skin*new Color(.97f,.872f,.906f,1),nail);
+     skin=Color.Lerp(skin,new Color(1,.948f,.87f,1),edge*.63f);
+     skin.a=1-nail;paint[i]=skin;
+    }
+    paint[i]*=new Color(1-.095f*t*t,1-.215f*t,1-.234f*t,1);
+   }
+   FinishCarpals(mesh,weights,signature);
+   handTones=paint;
+   mesh.colors=paint;
+  }
+  // Meshes 1 and 15 share the cervical weights but arrive with independent
+  // colours and normals. Match both only between the collar and the jaw.
+  static void BlendNeck(Mesh mesh){
+   var points=mesh.vertices;var normals=mesh.normals;var skin=mesh.colors;
+   for(int i=0;i<points.Length;i++){
+    var p=points[i];
+    if(p.y<=1.257f||Mathf.Abs(p.x)>=.061f)continue;
+    float up=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.257f,1.316f,p.y));
+    float weight=up*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.042f,.061f,Mathf.Abs(p.x))));
+    float z=Mathf.Lerp(.041f,.016f,up);
+    var radial=new Vector3(p.x,.004f,p.z-z);
+    if(radial.sqrMagnitude>.00002f)
+     normals[i]=Vector3.Slerp(normals[i],radial.normalized,.58f*weight);
+    var tint=Color.Lerp(new Color(.949f,.776f,.657f),new Color(.876f,.648f,.539f),up);
+    skin[i]=Color.Lerp(skin[i],tint,.84f*weight);
+   }
+   mesh.colors=skin;mesh.normals=normals;
+  }
+  // The skinned position changes every frame; wet fabric, marks and grit
+  // need a material coordinate which follows the same thread of cloth.
+  // A positive x bias distinguishes this from an absent TEXCOORD3 channel.
+  internal static Vector3 ClothAnchor(Vector3 p)=>new(3+p.x+.63f*p.z,p.y-.84f*p.z,p.y*ValleyNajin.ChildScale);
+  static void BindClothAnchors(Mesh mesh){
+   using var a=UnityEngine.Pool.ListPool<Vector3>.Get(out var points);
+   using var b=UnityEngine.Pool.ListPool<Vector3>.Get(out var anchors);
+   mesh.GetVertices(points);
+   if(anchors.Capacity<points.Count)anchors.Capacity=points.Count;
+   for(int i=0;i<points.Count;i++)anchors.Add(ClothAnchor(points[i]));
+   mesh.SetUVs(3,anchors);
+  }
   internal static void Surface(Transform node,int id,Transform[] bones,Joint[] bind,List<Mesh> owned){
    Load();
    bool sleeve=bind==data.rig && (id==8||id==9||id==32||id==33);
-   var source=sleeve?Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Sleeves21"),
-       m=>m.name==$"ValleyMesh-{id}-52"):meshes[id];
+   var cloth=sleeve?Resources.LoadAll<Mesh>("NajinPlayer/Sleeves21"):null;
+   var source=sleeve?Array.Find(cloth,m=>m.name==$"ValleyMesh-{id}-52"):meshes[id];
    var mesh=UnityEngine.Object.Instantiate(source);owned.Add(mesh);
-   if(sleeve&&id is 8 or 9)FinishCuff(mesh,Point(bind[id==8?3:5].at));
+   int crownEnd=0;
+   if(sleeve&&id is 8 or 9){
+    FinishCuff(mesh,Point(bind[id==8?3:5].at));
+    crownEnd=mesh.vertexCount;
+    // Only a full shirt has an armhole. The view arms have no torso
+    // and their clavicle is not part of the first-person pose.
+    if(!bones[0].parent.GetComponent<ValleyNajinViewArm>()){
+     var inset=Array.Find(cloth,m=>m.name==$"ValleyMesh-{id+26}-52");
+     if(inset){
+      // One skin and one draw for the complete short sleeve.
+      var joined=new Mesh{name=mesh.name};
+      joined.CombineMeshes(new[]{new CombineInstance{mesh=mesh},new CombineInstance{mesh=inset}},true,false);
+      owned.Remove(mesh);UnityEngine.Object.Destroy(mesh);mesh=joined;owned.Add(mesh);
+     }
+    }
+   }
    var weights=new BoneWeight[mesh.vertexCount];
    if(sleeve){
     var arm=new BoneWeight{boneIndex0=id==8?3:id==9?5:id==32?7:9,weight0=1};
-    for(int v=0;v<weights.Length;v++)weights[v]=arm;
+    var lining=new BoneWeight{boneIndex0=id==8?17:18,weight0=1};
+    for(int v=0;v<weights.Length;v++)weights[v]=crownEnd>0&&v>=crownEnd?lining:arm;
    }else{
     var s=skins[id];var jb=Convert.FromBase64String(s.joints);var wb=Convert.FromBase64String(s.weights);
     var jj=new ushort[jb.Length/2];var ww=new float[wb.Length/4];
@@ -296,7 +592,95 @@ namespace ValleyCamcorder
      boneIndex0=jj[k],boneIndex1=jj[k+1],boneIndex2=jj[k+2],boneIndex3=jj[k+3],
      weight0=ww[k],weight1=ww[k+1],weight2=ww[k+2],weight3=ww[k+3]};}
     if(bind==data.rig||id==6)ApplyLook(mesh,id,weights);
+    if(bind==data.handRig&&id==6)FinishPalm(mesh,weights);
+    if(bind==data.rig&&id==0){
+     // The 90 mm two-bone transition collapsed the back of the knee
+     // on a sprint. Share the turn with the existing halfway joint,
+     // which follows the live flexion, including the bicycle stroke.
+     var leg=mesh.vertices;
+     var kneeY=Point(bind[8].at).y;
+     const float blend=.120f;
+     for(int i=0;i<leg.Length;i++){
+      float offset=leg[i].y-kneeY;
+      if(Mathf.Abs(offset)>=blend)continue;
+      int thigh=leg[i].x<0?7:9,volume=thigh==7?29:30;
+      int near=offset>0?thigh:thigh+1,far=offset>0?thigh+1:thigh;
+      float mid=Mathf.SmoothStep(0,1,.5f-Mathf.Abs(offset)/(2*blend));
+      float main=1-1.5f*mid;
+      weights[i]=new BoneWeight{
+       boneIndex0=main>=mid?near:volume,weight0=Mathf.Max(main,mid),
+       boneIndex1=main>=mid?volume:near,weight1=Mathf.Min(main,mid),
+       boneIndex2=far,weight2=.5f*mid};
+     }
+    }
+    if(bind==data.rig&&id==13){
+     // The top 20 mm overlaps the rigid hair tie on the skull. Independent
+     // motion there opens a gap and exposes the inside when the head turns.
+     // Limit this to bind setup: the remaining links still follow StepHair.
+     var tail=mesh.vertices;
+     var strand=mesh.colors;
+     float tie=Point(bind[11].at).y-.022f;
+     float release=Point(bind[13].at).y+.082f;
+     for(int v=0;v<tail.Length;v++){
+      if(tail[v].y<=release)continue;
+      float pin=Mathf.SmoothStep(0,1,Mathf.InverseLerp(release,tie,tail[v].y));
+      // The short root on the face atlas has a warmer chestnut finish
+      // than the vertex-painted tail. Feather the same tint into its
+      // original strands, following bind height as the hair swings.
+      if(strand.Length==tail.Length){
+       strand[v].r*=1+.23f*pin;
+       strand[v].g*=1+.17f*pin;
+       strand[v].b*=1+.13f*pin;
+      }
+      var w=weights[v];
+      if(pin>=1){weights[v]=new BoneWeight{boneIndex0=2,weight0=1};continue;}
+      w.weight0*=1-pin;w.weight1*=1-pin;
+      if(pin>=w.weight0){
+       w.boneIndex2=w.boneIndex1;w.weight2=w.weight1;
+       w.boneIndex1=w.boneIndex0;w.weight1=w.weight0;
+       w.boneIndex0=2;w.weight0=pin;
+      }else if(pin>w.weight1){
+       w.boneIndex2=w.boneIndex1;w.weight2=w.weight1;
+       w.boneIndex1=2;w.weight1=pin;
+      }else{w.boneIndex2=2;w.weight2=pin;}
+      weights[v]=w;
+     }
+     if(strand.Length==tail.Length)mesh.colors=strand;
+    }
+    if(bind==data.rig&&id==7){
+     // Keep a little fabric over the waistband when the chest pitches
+     // over the handlebars, without lowering the shoulder or collar.
+     var skirt=mesh.vertices;
+     for(int i=0;i<skirt.Length;i++){
+      float hold=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.869f,.957f,skirt[i].y));
+      skirt[i].y-=.033f*hold;
+      // The loose side seam needs room for both the belt and crosswind.
+      skirt[i].x*=1+.041f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.886f,.965f,skirt[i].y)));
+      // Anchor the back hem to the belt. Bending over the handlebars
+      // otherwise pulls the rear of the shirt through the shorts.
+      var w=weights[i];
+      if(skirt[i].y>=.98f||skirt[i].z>=.097f||w.weight2>0||
+         !(w.boneIndex0==15&&w.boneIndex1==0||w.boneIndex0==0&&w.boneIndex1==15))continue;
+      float back=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.021f,.097f,skirt[i].z));
+      float hem=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.877f,.98f,skirt[i].y));
+      float lumbar=(w.boneIndex0==15?w.weight0:w.weight1)*(1-.87f*back*hem);
+      weights[i]=new BoneWeight{
+       boneIndex0=lumbar>.5f?15:0,boneIndex1=lumbar>.5f?0:15,
+       weight0=Mathf.Max(lumbar,1-lumbar),weight1=Mathf.Min(lumbar,1-lumbar)};
+     }
+     mesh.vertices=skirt;
+    }
+    if(bind==data.rig&&id==10){
+     // Taper only the waistband under the shirt. Keep the bottom hem
+     // and leg contours in register with their inner cloth rings.
+     var waistband=mesh.vertices;
+     for(int i=0;i<waistband.Length;i++)
+      waistband[i].x*=1-.068f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.779f,.843f,waistband[i].y));
+     mesh.vertices=waistband;
+     EaseShorts(mesh,waistband,weights);
+    }
     if(bind==data.rig&&id is 1 or 7)FitArmhole(mesh,id);
+    if(bind==data.rig&&id is 1 or 15)BlendNeck(mesh);
     if(bind==data.rig&&id==1){
      // Follow the shirt's clavicle binding under the armhole. Retain the
      // neck transition and the existing hip weights outside the chest band.
@@ -332,11 +716,23 @@ namespace ValleyCamcorder
       if(id==2||id==3){
        float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.009f,.042f,along));
        skin=Vector3.Lerp(baseAt+Vector3.ClampMagnitude(skin-baseAt,.022f),skin,blend);
+       // The cap swings with the humerus. Keep the proximal skin under
+       // that cap even while the tucked sleeve pitches back on a sprint.
+       // The bare-shoulder morph below still ends at the authored pose.
+       float dome=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.044f,.016f,along));
+       fitted[v]=Vector3.Lerp(fitted[v],baseAt,.49f*dome);
       }
       // Both mesh halves must use the same bend plane at the elbow seam.
       float axial=Vector3.Dot(fitted[v]-bend,downArm);
-      if(Mathf.Abs(axial)<.052f){
-       float middle=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.004f,.052f,Mathf.Abs(axial)));
+      // A narrow transition folds the inside of the elbow through itself
+      // at sprint flexion. Distribute the half-angle bone across both sides.
+      const float bendWidth=.080f;
+      if(Mathf.Abs(axial)<bendWidth){
+       // Ease the outside of the elbow into the long bones earlier.
+       // Retain a flat derivative at the midpoint and both outer seams.
+       float distance=Mathf.Abs(axial)/bendWidth;
+       float release=Mathf.SmoothStep(0,1,Mathf.Min(distance/.16f,1));
+       float middle=(1-distance)*(1-distance)*(1+(2-.5f*release)*distance);
        weights[v]=new BoneWeight{boneIndex0=upper==3?27:28,boneIndex1=axial<0?upper:upper+1,
          weight0=middle,weight1=1-middle};
       }
@@ -352,6 +748,24 @@ namespace ValleyCamcorder
      mesh.vertices=exposed;
      mesh.RecalculateNormals();
      var normalDelta=mesh.normals;
+     // Forearm 4/5 in the original double-sided skin have an inside-out
+     // winding. Check the imported bind frame so a corrected asset also
+     // works. Match the hand and cap lighting before smoothing the elbow.
+     if(id is 4 or 5){
+      int votes=0;
+      var shaft=(Point(bind[twist].at)-bend).normalized;
+      for(int k=0;k<fitted.Length;k+=37){
+       var d=fitted[k]-bend;
+       float span=Vector3.Dot(d,shaft);
+       if(span<.065f||span>.148f)continue;
+       float dot=Vector3.Dot(d-shaft*span,restNormals[k]);
+       votes+=dot<-.006f?-1:dot>.006f?1:0;
+      }
+      if(votes<0)for(int k=0;k<fitted.Length;k++){
+       restNormals[k]=-restNormals[k];
+       normalDelta[k]=-normalDelta[k];
+      }
+     }
      for(int v=0;v<normalDelta.Length;v++){
       var offset=exposed[v]-baseAt;
       float along=Vector3.Dot(offset,axis);
@@ -374,6 +788,7 @@ namespace ValleyCamcorder
      mesh.AddBlendShapeFrame("Uncovered shoulder",100,delta,normalDelta,null);
     }
    }
+   if(bind==data.rig&&(id is >=0 and <=12 or 32 or 33))BindClothAnchors(mesh);
    mesh.boneWeights=weights;var bp=new Matrix4x4[bind.Length];
    for(int i=0;i<bp.Length;i++)bp[i]=Matrix4x4.Translate(-Point(bind[i].at));mesh.bindposes=bp;
    if(bind==data.rig&&id is 2 or 3)node.name=id==2?"Left shoulder skin":"Right shoulder skin";
@@ -400,14 +815,20 @@ namespace ValleyCamcorder
     bodyLight.SetFloat("_DirectionalShade",1);
     drawingLight=new Material(ValleyYunmi.Drawing){name="Najin lit drawing"};
     drawingLight.SetFloat("_DirectionalShade",.68f);
+    // Fabric already has a stitched edge. Strong grazing-angle ink on
+    // individual folds produces subpixel black dashes around the neck.
+    clothLight=new Material(bodyLight){name="Najin soft stitched fabric"};
+    clothLight.SetFloat("_Contour",.13f);
     handLight=new Material(bodyLight){name="Najin soft hand and forearm"};
     handLight.SetFloat("_Contour",0);
+    handLight.SetFloat("_ArmSkin",1);
     handLight.SetFloat("_DirectionalShade",.74f);
    }
    r.shadowCastingMode=ShadowCastingMode.Off;
    bool exposedHand=bind==data.handRig||(bind==data.rig&&id is 2 or 3)||node.parent.name is "Najin arm_left" or "Najin arm_right";
    if(exposedHand)SmoothSkinSeams(mesh);
-   r.sharedMaterial=exposedHand?handLight:source.name.EndsWith("-54",StringComparison.Ordinal)?drawingLight:bodyLight;
+   bool fineEdge=bind==data.rig&&(id is 7 or 8 or 9 or 10 or 15 or 32 or 33);
+   r.sharedMaterial=exposedHand?handLight:fineEdge?clothLight:source.name.EndsWith("-54",StringComparison.Ordinal)?drawingLight:bodyLight;
    if(bind==data.rig&&id is 11 or 12)IndexFit.SplitFootwear(r,mesh);
    if(bind==data.rig&&id is 7 or 8 or 9 or 10 or 32 or 33){
     var verts=mesh.vertices;var sweep=new Vector3[verts.Length];var cross=new Vector3[verts.Length];
@@ -476,7 +897,7 @@ namespace ValleyCamcorder
  }
 
  [DefaultExecutionOrder(200)]
- public sealed class ValleyNajin : MonoBehaviour
+ public sealed partial class ValleyNajin : MonoBehaviour
  {
   internal ValleyYunmi owner;
   ValleyBicycle previousBike;
@@ -488,6 +909,39 @@ namespace ValleyCamcorder
   internal const float PatrolScale=.795f*ChildScale;
   internal float ActorScale=>root?root.lossyScale.y:0;
   internal Transform FieldBody=>root;
+  internal bool ReviewDrivingSleeves(int profile){
+   bool ok=true;
+   var fitted=root.Find("Patrol arms");
+   for(int i=0;i<2;i++){
+    var socket=i==0?player.hands.CurrentLeft:player.hands.CurrentRight;
+    var elbow=bones[4+2*i].position;
+    float gap=socket!=null?Vector3.Distance(2*bones[23+i].position-elbow,socket.frame.position):float.PositiveInfinity;
+    bool visible=false;
+    bool Shows(Transform part){
+     if(!part||!part.gameObject.activeInHierarchy)return false;
+     foreach(var r in part.GetComponentsInChildren<Renderer>())
+      if(r.enabled&&!r.forceRenderingOff)return true;
+     return false;
+    }
+    if(FieldUniform.Role==FieldRole.Najin)visible=Shows(freeUpper[i])&&Shows(parts[i==0?"arm_left":"arm_right"]);
+    else if(fitted&&fitted.TryGetComponent<ValleyUniformArms>(out var kit)){
+     var top=kit.links[i*3];var lower=kit.links[i*3+1];
+     visible=Shows(top)&&Shows(lower);
+     gap=Mathf.Max(gap,Vector3.Distance(lower.position,elbow));
+    }
+    bool pass=CabinJoin(i,profile)&&visible&&gap<.009f;
+    Debug.Log($"SCOUT ARM profile={profile} side={i} visible={visible} wristAxisMm={1000*gap:F3} pass={pass}");
+    ok&=pass;
+   }
+   return ok;
+  }
+  internal void ShoeRoots(out Transform left,out Transform right){
+   parts.TryGetValue("shoe_left",out left);
+   parts.TryGetValue("shoe_right",out right);
+  }
+  internal Transform[] LabJoints=>bones;
+  internal Vector3? LabWind;
+  internal bool LabHair=true,LabCloth=true;
   ValleyPlayer player;CharacterController controller;Transform root;Transform[] bones;
   readonly Transform[] freeUpper=new Transform[2];
   readonly Dictionary<string,Transform> parts=new();readonly List<Mesh> owned=new();
@@ -497,6 +951,7 @@ namespace ValleyCamcorder
   readonly HashSet<int> releasedFoot=new();
   public Transform[] Joints=>bones;
   public ValleyCycleAnatomy.Frame BicycleAnatomy {get;private set;}
+  ValleyRiderReach riderReach;
   public string Pose {get;private set;}="standing";
   public float MaxSegmentError {get;private set;}
   internal Vector3 ReviewAnkle(int side)=>bones[side<0?19:20].position;
@@ -533,116 +988,229 @@ namespace ValleyCamcorder
    if(ValleyNajinAssets.Data.faceMap?.Length==4)ValleyNajinAssets.Part("neck_join21",parts["head"],bones,owned);
    torsoSurfaces=parts["body"].GetComponentsInChildren<SkinnedMeshRenderer>(true);
    Face=root.GetComponentInChildren<NazinFaceStampController>(true);
+   if(Face)Face.PrepareFieldExpressions();
    sideHair=parts["head"].GetComponentInChildren<SkinnedMeshRenderer>(true);
    breeze=FindAnyObjectByType<ValleySummerAmbience>();priorYaw=transform.eulerAngles.y;
    BuildSideHairContactShapes();FitLayers();
    Redress();
    PoseBody(0);
+   if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bake-on-impact")<0){
+    int largest=0;
+    foreach(var surface in FallSurfaces()){
+     var data=ValleyRiderRagdoll.SurfaceFit.Prepare(surface);
+     if(data==null)continue;
+     fallFits[surface]=data;
+     largest=Mathf.Max(largest,data.ActivePoints);
+    }
+    fallPoints=new Vector3[largest];
+   }
   }
   Renderer[] headwear;
-  readonly List<(SkinnedMeshRenderer surface,int trail,int lateral)> hems=new();
+  readonly List<(SkinnedMeshRenderer surface,int trail,int lateral,float side,bool sleeve,bool leg)> hems=new();
   readonly List<Transform> innerBody=new();
-  readonly Transform[] deltoid=new Transform[2];
-  readonly Transform[][] shoulderGuide=new Transform[2][];
-  readonly Renderer[] originalShoulder=new Renderer[2];
-  static readonly float[] shoulderBind={-.060f,-.018f,.024f,.062f,.133f};
-  SkinnedMeshRenderer BindShoulder(GameObject node,Mesh source,int side){
-   var mesh=UnityEngine.Object.Instantiate(source);
-   owned.Add(mesh);
-   var guide=shoulderGuide[side]=new Transform[shoulderBind.Length];
-   var bind=new Matrix4x4[guide.Length];
-   for(int j=0;j<guide.Length;j++){
-    guide[j]=new GameObject("Deltoid guide "+j).transform;
-    guide[j].SetParent(node.transform,false);
-    bind[j]=Matrix4x4.Translate(Vector3.down*shoulderBind[j]);
+  ArmSurfaces armSurfaces;
+  // The wardrobe and field actor share a deformation cage and a single
+  // shoulder-to-wrist lighting frame, including during turntable rotation.
+  internal sealed class ArmSurfaces {
+   readonly Transform root;
+   readonly Transform[] bones;
+   readonly List<Mesh> owned;
+   readonly Transform[] deltoid=new Transform[2];
+   readonly Transform[][] shoulderGuide=new Transform[2][];
+   readonly Renderer[] originalShoulder=new Renderer[2];
+   static readonly float[] shoulderBind={-.060f,-.018f,.024f,.062f,.133f};
+   SkinnedMeshRenderer BindShoulder(GameObject node,Mesh source,int side){
+    var mesh=UnityEngine.Object.Instantiate(source);
+    owned.Add(mesh);
+    var guide=shoulderGuide[side]=new Transform[shoulderBind.Length];
+    var bind=new Matrix4x4[guide.Length];
+    for(int j=0;j<guide.Length;j++){
+     guide[j]=new GameObject("Deltoid guide "+j).transform;
+     guide[j].SetParent(node.transform,false);
+     bind[j]=Matrix4x4.Translate(Vector3.down*shoulderBind[j]);
+    }
+    var points=mesh.vertices;
+    var skin=new BoneWeight[points.Length];
+    for(int v=0;v<points.Length;v++){
+     float h=points[v].y;
+     int j=0;
+     while(j<guide.Length-2&&h>shoulderBind[j+1])j++;
+     float w=Mathf.InverseLerp(shoulderBind[j],shoulderBind[j+1],h);
+     skin[v]=new BoneWeight{boneIndex0=j,boneIndex1=j+1,weight0=1-w,weight1=w};
+    }
+    mesh.bindposes=bind;mesh.boneWeights=skin;
+    var surface=node.AddComponent<SkinnedMeshRenderer>();
+    surface.sharedMesh=mesh;surface.bones=guide;surface.rootBone=root;
+    surface.localBounds=new Bounds(Vector3.up*1.15f,Vector3.one*1.8f);
+    return surface;
    }
-   var points=mesh.vertices;
-   var skin=new BoneWeight[points.Length];
-   for(int v=0;v<points.Length;v++){
-    float h=points[v].y;
-    int j=0;
-    while(j<guide.Length-2&&h>shoulderBind[j+1])j++;
-    float w=Mathf.InverseLerp(shoulderBind[j],shoulderBind[j+1],h);
-    skin[v]=new BoneWeight{boneIndex0=j,boneIndex1=j+1,weight0=1-w,weight1=w};
+   readonly bool[] shoulderLit=new bool[2];
+   readonly Renderer[][] shoulderSurfaces=new Renderer[2][];
+   MaterialPropertyBlock shoulderLight;
+   static readonly int ShoulderOrigin=Shader.PropertyToID("_ShoulderOrigin");
+   static readonly int ShoulderAxis=Shader.PropertyToID("_ShoulderAxis");
+   static readonly int ElbowDirection=Shader.PropertyToID("_ElbowDirection");
+   void LightShoulder(int i,int joint,bool active){
+    var start=bones[joint].position;
+    FrameLight(shoulderSurfaces[i],shoulderLight,start,bones[joint+1].position,bones[i==0?23:24].position,active);
    }
-   mesh.bindposes=bind;mesh.boneWeights=skin;
-   var surface=node.AddComponent<SkinnedMeshRenderer>();
-   surface.sharedMesh=mesh;surface.bones=guide;surface.rootBone=root;
-   surface.localBounds=new Bounds(Vector3.up*1.15f,Vector3.one*1.8f);
-   return surface;
-  }
-  readonly bool[] shoulderLit=new bool[2];
-  readonly Renderer[][] shoulderSurfaces=new Renderer[2][];
-  MaterialPropertyBlock shoulderLight;
-  static readonly int ShoulderOrigin=Shader.PropertyToID("_ShoulderOrigin");
-  static readonly int ShoulderAxis=Shader.PropertyToID("_ShoulderAxis");
-  static readonly int ElbowDirection=Shader.PropertyToID("_ElbowDirection");
-  void LightShoulder(int i,int joint,bool active){
-   var start=bones[joint].position;
-   var axis=bones[joint+1].position-start;
-   var origin=new Vector4(start.x,start.y,start.z,active?axis.magnitude:0);
-   var lower=(bones[i==0?23:24].position-bones[joint+1].position).normalized;
-   foreach(var surface in shoulderSurfaces[i]){
-    // Preserve each renderer's view clipping and surface state.
-    surface.GetPropertyBlock(shoulderLight);
-    shoulderLight.SetVector(ShoulderOrigin,origin);
-    shoulderLight.SetVector(ShoulderAxis,axis.normalized);
-    shoulderLight.SetVector(ElbowDirection,lower);
-    surface.SetPropertyBlock(shoulderLight);
+   // Use a common radial normal on both sides of the upper-arm split
+   // in the contact rig as well as the full body. Never clear wear or clipping.
+   internal static void FrameLight(Renderer[] target,MaterialPropertyBlock block,Vector3 start,Vector3 elbow,Vector3 wrist,bool active){
+    var axis=elbow-start;
+    var origin=new Vector4(start.x,start.y,start.z,active?axis.magnitude:0);
+    var lower=(wrist-elbow).normalized;
+    var upper=axis.normalized;
+    foreach(var surface in target){
+     // Preserve each renderer's view clipping and surface state.
+     surface.GetPropertyBlock(block);
+     block.SetVector(ShoulderOrigin,origin);
+     block.SetVector(ShoulderAxis,upper);
+     block.SetVector(ElbowDirection,lower);
+     surface.SetPropertyBlock(block);
+    }
+   }
+   readonly Transform[] planted;
+   internal ArmSurfaces(Transform root,Transform[] bones,List<Mesh> owned,Transform[] planted=null){
+    this.planted=planted;
+    this.root=root;this.bones=bones;this.owned=owned;
+    // The shoulder bridge shares the upper arm's skin colour and follows
+    // the clavicle without exposing the open proximal ring on raised arms.
+    shoulderLight=new MaterialPropertyBlock();
+    var shoulderMesh=Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Deltoid"),m=>m!=null);
+    if(shoulderMesh)for(int i=0;i<2;i++){
+     var node=new GameObject("Sleeveless deltoid");
+     node.layer=root.gameObject.layer;
+     var tr=deltoid[i]=node.transform;
+     tr.SetParent(root,false);
+     var surface=BindShoulder(node,shoulderMesh,i);
+     var arm=root.Find(i==0?"Najin arm_left":"Najin arm_right").GetComponentsInChildren<SkinnedMeshRenderer>(true);
+     surface.sharedMaterial=arm[0].sharedMaterial;
+     surface.shadowCastingMode=ShadowCastingMode.Off;
+     // The proximal patch is a child of the body, not the elbow mesh.
+     var upper=root.Find("Najin body").Find(i==0?"Left shoulder skin":"Right shoulder skin");
+     shoulderSurfaces[i]=new Renderer[arm.Length+(upper?2:1)+(planted!=null?1:0)];
+     if(planted!=null)shoulderSurfaces[i][shoulderSurfaces[i].Length-1]=planted[i].GetComponent<SkinnedMeshRenderer>();
+     if(upper)originalShoulder[i]=shoulderSurfaces[i][arm.Length+1]=upper.GetComponent<SkinnedMeshRenderer>();
+     Array.Copy(arm,shoulderSurfaces[i],arm.Length);
+     shoulderSurfaces[i][arm.Length]=surface;
+    }
+   }
+   internal void Pose(bool plain,Vector3 hip,Quaternion torso){
+    for(int i=0;i<2;i++){
+     var deltoidPart=deltoid[i];if(!deltoidPart)continue;
+     bool show=plain&&IndexFit.Clothes[1]!=0;
+     // A short sleeve hides only the top of the arm. Keep both elbow surfaces
+     // in the same lighting frame even when the deltoid patch is hidden.
+     bool lit=plain||(planted!=null&&planted[i].gameObject.activeSelf);
+     if(lit||shoulderLit[i])LightShoulder(i,i==0?3:5,lit);
+     shoulderLit[i]=lit;
+     if(deltoidPart.gameObject.activeSelf!=show)deltoidPart.gameObject.SetActive(show);
+     if(originalShoulder[i])originalShoulder[i].enabled=!show;
+     if(!show)continue;
+     int u=i==0?3:5;
+     var joint=bones[u].localPosition;
+     var baseJoint=hip+torso*(Rest(u)-Rest(0));
+     // A curved, continuous surface instead of overlapping the upper
+     // arm with a separate ball. The final two guides follow the humerus.
+     var axis=(bones[u+1].localPosition-joint).normalized;
+     // Start inside the armhole beside the clavicle, then carry the
+     // shoulder crest into the upper arm when reaching for a grip.
+     float reach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.006f,.078f,Vector3.Distance(joint,baseJoint)));
+     var inside=baseJoint+torso*new Vector3(i==0?.054f:-.054f,.043f+.006f*reach,.005f);
+     var up=torso*Vector3.up;
+     var start=Vector3.Lerp(inside,joint,.72f-.15f*reach)+up*.016f;
+     // Above shoulder level the proximal rings must turn with the arm.
+     // Otherwise the tangents reverse during a wave or swimming recovery.
+     float lift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.24f,.79f,Vector3.Dot(axis,up)));
+     inside=Vector3.Lerp(inside,joint-axis*.060f,lift);
+     start=Vector3.Lerp(start,joint-axis*.010f,lift);
+     var end=joint+axis*.040f;
+     var guide=shoulderGuide[i];
+     var orient=Quaternion.FromToRotation(Vector3.up,axis);
+     for(int j=0;j<guide.Length;j++){
+      if(j>2){
+       guide[j].localPosition=joint+axis*shoulderBind[j];
+       guide[j].localRotation=orient;
+       continue;
+      }
+      float t=(shoulderBind[j]+.060f)/.100f;
+      var a=Vector3.Lerp(inside,start,t);
+      var b=Vector3.Lerp(start,end,t);
+      guide[j].localPosition=Vector3.Lerp(a,b,t);
+      var tangent=Vector3.Slerp((b-a).normalized,axis,t);
+      guide[j].localRotation=Quaternion.FromToRotation(axis,tangent)*orient;
+     }
+    }
    }
   }
   Transform pendant,bracelet,cap;
+  Renderer worldBracelet;
   Vector2 fabric,fabricSpeed;
   void FitLayers(){
    foreach(var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
     var m=r.sharedMesh;if(!m)continue;
     int trail=m.GetBlendShapeIndex("Fabric trail");
-    if(trail>=0)hems.Add((r,trail,m.GetBlendShapeIndex("Fabric lateral")));
+    if(trail>=0){
+     var parent=r.transform.parent;
+     bool sleeve=parent==parts["sleeve_left"]||parent==parts["sleeve_right"];
+     bool leg=parent==parts["shorts"];
+     float side=m.bounds.center.x<0?-1:1;
+     hems.Add((r,trail,m.GetBlendShapeIndex("Fabric lateral"),side,sleeve,leg));
+    }
    }
-   void Lining(int joint,int model,Vector3 at,float angle){
-    var part=IndexFit.Add(bones[joint],"Inner skin",model,at).transform;
-    part.localRotation=Quaternion.Euler(0,0,angle);
+   void Lining(int joint,int model,Vector3 at){
+    var lining=IndexFit.Add(bones[joint],"Inner skin",model,at);
+    var part=lining.transform;
+    if(model==14){
+     // Fade the liner into the same lighting as the outer thigh and
+     // align its centre to the leg, not to the offset hip pivot.
+     lining.sharedMaterial=torsoSurfaces[0].sharedMaterial;
+     part.localPosition+=new Vector3(joint==7?-.007f:.007f,0,-.008f);
+     // The actual thigh already spans the full visible leg. Seat the
+     // closed lining above the moving hem instead of extending another
+     // rigid cylinder down into the knee's blend zone.
+     part.localScale=new Vector3(.86f,.62f,.86f);
+    }
+    part.localRotation=Quaternion.identity;
     // This closed liner sits under both the skinned torso and the narrower
     // sleeveless armhole. Preserve its height while clearing the side seams.
     if(model==12)part.localScale=Vector3.Scale(part.localScale,new Vector3(.57f,1,.67f));
-    if(model==13)part.localScale=Vector3.Scale(part.localScale,new Vector3(.84f,1,.84f));
+    if(model==13){
+     // Direct the closed liner down the humerus in the authored bind
+     // frame. A planar 11 degree roll left the distal ring 6 mm off-axis
+     // in world space and cutting through the inside of a flexed elbow.
+     var axis=(Rest(joint+1)-Rest(joint)).normalized;
+     var right=Vector3.Cross(Vector3.forward,axis).normalized;
+     part.localRotation=Quaternion.LookRotation(Vector3.Cross(right,axis),-axis);
+     part.localScale=Vector3.Scale(part.localScale,new Vector3(.66f,.76f,.66f));
+    }
     innerBody.Add(part);
    }
-   // The shoulder bridge shares the upper arm's skin colour and follows
-   // the clavicle without exposing the open proximal ring on raised arms.
-   shoulderLight=new MaterialPropertyBlock();
-   var shoulderMesh=Array.Find(Resources.LoadAll<Mesh>("NajinPlayer/Deltoid"),m=>m!=null);
-   if(shoulderMesh)for(int i=0;i<2;i++){
-    var node=new GameObject("Sleeveless deltoid");
-    node.layer=root.gameObject.layer;
-    var tr=deltoid[i]=node.transform;
-    tr.SetParent(root,false);
-    var surface=BindShoulder(node,shoulderMesh,i);
-    var arm=parts[i==0?"arm_left":"arm_right"].GetComponentsInChildren<SkinnedMeshRenderer>(true);
-    surface.sharedMaterial=arm[0].sharedMaterial;
-    surface.shadowCastingMode=ShadowCastingMode.Off;
-    // The proximal patch is a child of the body, not the elbow mesh.
-    var upper=parts["body"].Find(i==0?"Left shoulder skin":"Right shoulder skin");
-    shoulderSurfaces[i]=new Renderer[arm.Length+(upper?2:1)];
-    if(upper)originalShoulder[i]=shoulderSurfaces[i][arm.Length+1]=upper.GetComponent<SkinnedMeshRenderer>();
-    Array.Copy(arm,shoulderSurfaces[i],arm.Length);
-    shoulderSurfaces[i][arm.Length]=surface;
-   }
-   Lining(15,12,new Vector3(0,.021f,0),0);
-   Lining(3,13,default,-11);Lining(5,13,default,11);
-   Lining(7,14,default,0);Lining(9,14,default,0);
+   armSurfaces=new ArmSurfaces(root,bones,owned,freeUpper);
+   Lining(15,12,new Vector3(0,.021f,0));
+   Lining(3,13,default);Lining(5,13,default);
+   Lining(7,14,default);Lining(9,14,default);
   }
   void Drape(float dt,bool plain){
    foreach(var skin in innerBody)if(skin.gameObject.activeSelf!=plain)skin.gameObject.SetActive(plain);
    if(!plain||dt<=0)return;
    var drive=root.InverseTransformDirection(worldVelocity)*Mathf.Clamp01(speed*.6f);
+   var air=LabWind??(breeze&&!player.Underwater&&!player.Car?breeze.LocalBreeze:Vector3.zero);
+   drive-=root.InverseTransformDirection(air)*.55f;
    float bounce=Mathf.Sin(phase*2-.5f)*gaitBlend;
    var target=Vector2.ClampMagnitude(new Vector2(drive.z*.135f+.26f*swing.x+.12f*bounce,-drive.x*.128f+.39f*swing.y),1);
-   fabric=Vector2.SmoothDamp(fabric,target,ref fabricSpeed,.094f,15,dt);
+   float soaked=player.exposure?player.exposure.surface.wet:0;
+   fabric=Vector2.SmoothDamp(fabric,target*(1-.43f*soaked),ref fabricSpeed,.094f+.05f*soaked,15,dt);
+   if(!LabCloth)fabric=fabricSpeed=Vector2.zero;
    foreach(var item in hems){
-    float bias=item.surface.sharedMesh.bounds.center.x<0?-1:1;
-    item.surface.SetBlendShapeWeight(item.trail,100*Mathf.Clamp(fabric.x+.14f*bias*gaitBlend*Mathf.Sin(phase),-.6f,1));
-    item.surface.SetBlendShapeWeight(item.lateral,100*fabric.y);
+    // Opposite arm and leg phases, with a small delayed response at each cuff.
+    float wet=item.leg&&player.exposure?player.exposure.LowerWet:soaked;
+    float bias=LabCloth?item.side*gaitBlend*(1-.5f*wet):0;
+    float wave=item.sleeve?-.21f*Mathf.Sin(phase-.37f):item.leg?.16f*Mathf.Sin(phase-.61f):.068f*Mathf.Sin(phase-.51f);
+    float lateral=fabric.y+(item.sleeve?.075f:.035f)*bias*Mathf.Cos(phase-.45f);
+    item.surface.SetBlendShapeWeight(item.trail,100*Mathf.Clamp(fabric.x+bias*wave,-.6f,1));
+    if(item.lateral>=0)item.surface.SetBlendShapeWeight(item.lateral,100*Mathf.Clamp(lateral,-1,1));
    }
    if(pendant){
     pendant.localRotation=Quaternion.Euler(2.7f*bounce,6*locks.y,-5*fabric.y);
@@ -652,7 +1220,13 @@ namespace ValleyCamcorder
     bracelet.localRotation=Quaternion.Euler(4*bounce,10*fabric.y+6*bounce,-10+3*locks.x);
     bracelet.localPosition=new Vector3(-.031f,-.146f+.006f*bounce,.007f);
    }
-   if(cap)cap.localRotation=Quaternion.Euler(.64f*bounce,.93f*locks.y,.45f*fabric.y);
+   if(cap){
+    // Settle the brim with the forehead during the crouched entry.
+    // Restore the authored rest angle on foot, never accumulate offsets.
+    float seated=player.Car?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.19f,.5f,
+     player.Car.RideStage(player.Car.Scout?player.Car.localSeat:null))):0;
+    cap.localRotation=Quaternion.Euler(.64f*bounce+1.6f*seated,.93f*locks.y,.45f*fabric.y);
+   }
   }
   SkinnedMeshRenderer[] torsoSurfaces;
   MaterialPropertyBlock collarBlock;
@@ -670,9 +1244,10 @@ namespace ValleyCamcorder
   internal void Redress(){
    if(!root)return;
    IndexFit.Dress(root,bones);
-   if(cockpitHidden)foreach(var bone in bones)if(bone&&bone.Find("Patrol uniform") is Transform outfit)outfit.gameObject.SetActive(false);
+   if(cockpitHidden)DrawTorso(false);
    var worn=new List<Renderer>(bones[2].GetComponentsInChildren<Renderer>(true));
    cap=bones[2].Find("Index 3");bracelet=bones[4].Find("Index 4");
+   worldBracelet=bracelet?bracelet.GetComponent<Renderer>():null;
    var necklace=pendant=bones[16].Find("Index 6");
    if(necklace)worn.Add(necklace.GetComponent<Renderer>());
    headwear=worn.ToArray();
@@ -700,8 +1275,9 @@ namespace ValleyCamcorder
     swing=swingRate=locks=lockRate=Vector2.zero;
     Array.Clear(cascade,0,4);hairReady=true;
    }
-   var wind=breeze&&!player.Underwater?breeze.LocalBreeze:Vector3.zero;
-   var force=root.InverseTransformDirection(wind-v-Vector3.ClampMagnitude((v-priorVelocity)/dt,26)*.173f);
+   var wind=LabWind??(breeze&&!player.Underwater?breeze.LocalBreeze:Vector3.zero);
+   float soaked=player.exposure?player.exposure.HairSurface.wet:0;
+   var force=root.InverseTransformDirection(wind*(1-.57f*soaked)-v-Vector3.ClampMagnitude((v-priorVelocity)/dt,26)*.173f);
    var rotation=(Quaternion.Inverse(lastHead)*head).eulerAngles;
    float turn=Mathf.Clamp((.76f*Mathf.DeltaAngle(0,rotation.y)+.24f*Mathf.DeltaAngle(priorYaw,yaw))/dt,-330,330);
    float nod=Mathf.Clamp(Mathf.DeltaAngle(0,rotation.x)/dt,-210,210);
@@ -709,17 +1285,23 @@ namespace ValleyCamcorder
    var goal=new Vector2(Mathf.Clamp(-force.z*.165f+.051f*force.y-.0013f*nod,-.32f,1),
     Mathf.Clamp(force.x*.18f+turn*.0036f,-1,1));
    // Integration in short substeps keeps the return swing stable at low frame rates.
+   if(player.Underwater)goal.x=Mathf.Clamp(goal.x+.27f,-.15f,1);
+   else goal*=1-.24f*soaked;
    int count=Mathf.CeilToInt(dt*120);
    float h=dt/count;
    for(int n=0;n<count;n++){
-    swingRate+=((goal-swing)*145-swingRate*(player.Underwater?29:14))*h;
+    swingRate+=((goal-swing)*145-swingRate*(player.Underwater?29:14+6*soaked))*h;
     swing+=swingRate*h;
     swing.x=Mathf.Clamp(swing.x,-.36f,1);swing.y=Mathf.Clamp(swing.y,-1,1);
     var fringe=new Vector2(goal.x,Mathf.Clamp(force.x*.13f-turn*.0029f,-1,1));
-    lockRate+=((fringe-locks)*302-lockRate*20)*h;
+    lockRate+=((fringe-locks)*302-lockRate*(20+8*soaked))*h;
     locks+=lockRate*h;
     cascade[0]=swing;
     for(int i=1;i<4;i++)cascade[i]=Vector2.Lerp(cascade[i],cascade[i-1],1-Mathf.Exp(-h*(36-i*4)));
+   }
+   if(!LabHair){
+    swing=swingRate=locks=lockRate=Vector2.zero;
+    Array.Clear(cascade,0,cascade.Length);
    }
    if(sideHair&&sideHair.sharedMesh.GetBlendShapeIndex("Sidelocks trailing")>=0){
     sideHair.SetBlendShapeWeight(0,100*Mathf.Clamp(locks.x,-.18f,1));
@@ -735,7 +1317,9 @@ namespace ValleyCamcorder
     var offsets=new Vector3[vertices.Length];
     for(int i=0;i<offsets.Length;i++){
      var point=vertices[i];
-     if(colors[i].g<=colors[i].r||point.x*side<.070f||point.y>=1.37f)continue;
+     // The painted lock mask also includes part of the rear scalp.
+     // Only the front strands have trailing and lateral motion.
+     if(colors[i].g<=colors[i].r||point.x*side<.070f||point.y>=1.37f||point.z<.015f)continue;
      float influence=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.37f,1.19f,point.y))
       *Mathf.SmoothStep(0,1,Mathf.InverseLerp(.070f,.11f,point.x*side));
      offsets[i]=new Vector3(side*.085f,.055f,-.022f)*influence;
@@ -748,12 +1332,23 @@ namespace ValleyCamcorder
    Collider ignored,Collider[] hits,LayerMask environment,float dt,float stock=0){
    if(!sideHair)return;
    var head=bones[2];
+   int countShapes=sideHair.sharedMesh.blendShapeCount;
+   if(countShapes<4)return;
+   float trail=sideHair.GetBlendShapeWeight(0)*.01f;
+   float drift=sideHair.GetBlendShapeWeight(1)*.01f;
    for(int side=-1;side<=1;side+=2){
-    var tip=head.TransformPoint(new Vector3(side*.122f,-.149f,.097f));
-    var shoulder=bones[side<0?3:5].position;
-    float contact=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.080f,Vector3.Distance(tip,shoulder)));
+    // Mean cross-section of Look21 at y=1.20. Track the authored
+    // trailing/crosswind offsets before the independent clearance shape,
+    // so contact neither lags a turn nor feeds back into its own input.
+    var tip=head.TransformPoint(new Vector3(
+     side*(.1257f+.0309f*trail)+.0011f+.0225f*drift,
+     -.1547f+.0225f*trail+side*.0028f*drift,.1023f+.00045f*side-.0675f*trail));
+    int upper=side<0?3:5;
+    var shoulder=bones[upper].position;
+    var arm=bones[upper+1].position-shoulder;
+    float reach=Mathf.Clamp(Vector3.Dot(tip-shoulder,arm)/Mathf.Max(arm.sqrMagnitude,.00001f),0,.55f);
+    float contact=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.080f,Vector3.Distance(tip,shoulder+reach*arm)));
     if(side>0)contact=Mathf.Max(contact,stock);
-    float drift=sideHair.GetBlendShapeWeight(1)*.01f;
     contact=Mathf.Max(contact,Mathf.Clamp01(-side*drift)*.44f);
     int count=Physics.OverlapSphereNonAlloc(tip,.035f,hits,environment,QueryTriggerInteraction.Ignore);
     for(int i=0;i<count;i++){
@@ -762,13 +1357,15 @@ namespace ValleyCamcorder
      contact=1;
      break;
     }
-    int index=sideHair.sharedMesh.blendShapeCount-(side<0?2:1);
+    int index=countShapes-(side<0?2:1);
     float previous=sideHair.GetBlendShapeWeight(index);
     float weight=Mathf.Lerp(previous,100*contact,1-Mathf.Exp(-dt*24));
     if(Mathf.Abs(weight-previous)>.05f)sideHair.SetBlendShapeWeight(index,weight);
    }
   }
 
+  internal readonly Dictionary<SkinnedMeshRenderer,ValleyRiderRagdoll.SurfaceFit> fallFits=new();
+  internal Vector3[] fallPoints;
   internal SkinnedMeshRenderer[] FallSurfaces()=>root?
    root.GetComponentsInChildren<SkinnedMeshRenderer>(true):Array.Empty<SkinnedMeshRenderer>();
 
@@ -778,7 +1375,7 @@ namespace ValleyCamcorder
    var baked=new Mesh();
    var vertices=new List<Vector3>();
    foreach(var surface in root.GetComponentsInChildren<SkinnedMeshRenderer>()){
-    surface.BakeMesh(baked);
+    surface.BakeMesh(baked,true);
     baked.GetVertices(vertices);
     foreach(var vertex in vertices)
      distance=Mathf.Max(distance,Vector3.Distance(surface.transform.TransformPoint(vertex),root.position));
@@ -814,7 +1411,7 @@ namespace ValleyCamcorder
   internal struct BendPlane {
    Vector3 previous;
    int frame;
-   internal Vector3 Resolve(Vector3 axis,Vector3 pole,float dt){
+   internal Vector3 Resolve(Vector3 axis,Vector3 pole,float dt,float sill=0,float seated=0){
     var wanted=Vector3.ProjectOnPlane(pole.normalized,axis);
     var prior=Vector3.ProjectOnPlane(previous,axis);
     int now=Time.frameCount;
@@ -831,6 +1428,19 @@ namespace ValleyCamcorder
     if(wanted.sqrMagnitude<.00001f){
      wanted=prior.sqrMagnitude>.001f?prior:Vector3.Cross(axis,Mathf.Abs(axis.y)<.85f?Vector3.up:Vector3.right);
     }
+    if(sill>0){
+     // A high step can carry the ankle through the previous knee plane.
+     // Constrain the pole on the IK circle, preserving both segment lengths.
+     // Fade while the leg is near vertical where "up" has no stable projection.
+     var lift=Vector3.ProjectOnPlane(Vector3.up,axis);
+     float weight=sill*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.33f,lift.sqrMagnitude));
+     if(weight>0){
+      // Draw knees together after the trailing heel clears the step.
+      float limit=Mathf.Lerp(180,Mathf.Lerp(46,15,seated),weight);
+      float angle=Vector3.SignedAngle(lift,wanted,axis);
+      if(Mathf.Abs(angle)>limit)wanted=Quaternion.AngleAxis(Mathf.Sign(angle)*limit,axis)*lift;
+     }
+    }
     frame=now;
     return previous=wanted.normalized;
    }
@@ -839,7 +1449,14 @@ namespace ValleyCamcorder
   Vector3 Knee(int index,float dt,Vector3 a,Vector3 b,Vector3 pole,float upper,float lower){
    var d=b-a;float length=Mathf.Clamp(d.magnitude,Mathf.Abs(upper-lower)+.001f,upper+lower-.001f);
    var axis=d.sqrMagnitude<1e-10f?Vector3.down:d.normalized;float x=(upper*upper-lower*lower+length*length)/(2*length);
-   var bend=limbs[index].Resolve(axis,pole,dt);
+   float sill=0,seated=0;
+   if(index<2&&player.Car){
+    var car=player.Car;
+    float stage=car.RideStage(car.Scout?car.localSeat:null);
+    sill=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.26f,.46f,stage));
+    if(!car.Scout)seated=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.63f,.89f,stage));
+   }
+   var bend=limbs[index].Resolve(axis,pole,dt,sill,seated);
    return a+axis*x+bend*Mathf.Sqrt(Mathf.Max(0,upper*upper-x*x));
   }
   Vector3 Plant(int side,Vector3 foot,bool on,float dt,float angle,Vector3 front){
@@ -861,18 +1478,25 @@ namespace ValleyCamcorder
    }
    stance[side]=false;releasedFoot.Remove(side);return foot;
   }
-  float GroundedAnkleHeight(Vector3 foot){
+  float GroundedAnkleHeight(Vector3 foot)=>GroundedAnkleHeight(foot,out _);
+  float GroundedAnkleHeight(Vector3 foot,out Vector3 normal){
+   normal=Vector3.up;
    var world=root.TransformPoint(foot);
    var origin=new Vector3(world.x,root.position.y+.42f,world.z);
    if(Physics.Raycast(origin,Vector3.down,out var hit,.90f,player.interactionMask,QueryTriggerInteraction.Ignore) &&
-      hit.collider!=controller && hit.normal.y>.55f)
+      hit.collider!=controller && hit.normal.y>.55f){
+    normal=root.InverseTransformDirection(hit.normal);
     return root.InverseTransformPoint(hit.point).y+foot.y;
+   }
    return foot.y;
   }
 
-  float ContactDuty(float stride)=>Mathf.Clamp(stride*ChildScale/player.GaitStepDistance,.08f,.32f);
-  float forwardLoad,previousPace;
+  float ContactDuty(float stride)=>Mathf.Clamp(stride*ChildScale/player.GaitStepDistance,.08f,player.DriveContacts?.56f:.32f);
+  float forwardLoad,previousPace,strideEnvelope,stanceCompression;
   internal float ReviewDuty,ReviewLean;
+  internal bool ReviewFootReverse;
+  internal int ReviewStance;
+  internal float ReviewLegError,ReviewPlantOffset;
   Vector3 MovingAnkle(Vector3 rest,float angle,float stride,float run,out bool supported,out float pitch){
    float u=Mathf.Repeat(angle/(Mathf.PI*2),1);
    // Stance distance is measured in world space, the rig in model space.
@@ -890,42 +1514,95 @@ namespace ValleyCamcorder
     // backwards into the next plant. Avoid lifting the knee in a circle.
     travel=Mathf.Lerp(travel-2.2f*toe+2*catchFoot,air.z-3.6f*toe+3.2f*catchFoot,run);
    }
+   if(player.DriveContacts&&!supported){
+    // Carry a little more heel velocity out of the stance. The two tails
+    // vanish at contact and have zero influence in the middle of the swing.
+    float toe=step*Mathf.Exp(-step*22),catchFoot=(1-step)*Mathf.Exp(-(1-step)*21);
+    travel+=Mathf.Lerp(-1.2f,-.84f,run)*toe+Mathf.Lerp(.94f,.72f,run)*catchFoot;
+   }
    var foot=rest+moveDirection*(travel*stride);
-   foot.y=GroundedAnkleHeight(foot);
-   float heel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.56f,1,step));
-   float roll=supported?-9*(1-Mathf.SmoothStep(0,1,step*4))+heel*Mathf.Lerp(19,29,run):
+   // Sample terrain after world-space planting and lateral separation.
+   float heel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(player.DriveContacts?.51f:.56f,1,step));
+   // Match the last authored swing sample at touchdown, including the running heel angle.
+   float roll=supported?Mathf.Lerp(-9,-12,run)*(1-Mathf.SmoothStep(0,1,step*4))+heel*Mathf.Lerp(19,29,run):
        Mathf.Lerp(Mathf.Lerp(19,-9,Mathf.SmoothStep(0,1,step)),air.y,run);
    pitch=roll*moveDirection.z;
-   if(!supported)foot.y+=Mathf.Lerp(.050f*Mathf.Pow(Mathf.Sin(step*Mathf.PI),1.65f),air.x*.67f,run);
+   float lift=supported?0:Mathf.Lerp(.050f*Mathf.Pow(Mathf.Max(0,Mathf.Sin(step*Mathf.PI)),1.65f),air.x*.67f,run);
    float rad=Mathf.Abs(pitch)*Mathf.Deg2Rad;
-   foot.y+=Mathf.Max(0,(pitch>0?.146f:.063f)*Mathf.Sin(rad)-rest.y*(1-Mathf.Cos(rad)));
+   // Support under the shoe migrates to the toe when the heel rises.
+   // Bounds sampled from the two authored soles at 0, 9, 19 and 29 degrees.
+   float arm=pitch>0?Mathf.Lerp(.172f,.211f,Mathf.InverseLerp(0,20,pitch)):.067f;
+   float clearance=Mathf.Max(0,arm*Mathf.Sin(rad)-rest.y*(1-Mathf.Cos(rad)));
+   // The swing curve already carries heel lift. Combine it with the
+   // rotated footprint without raising the thigh twice at maximum flexion.
+   foot.y+=supported?clearance:Mathf.Sqrt(lift*lift+clearance*clearance);
    return foot;
   }
+  // Called by the isolated human-lab inspector while this behaviour is disabled.
+  // Advance the live rig exactly once before the inspector camera is positioned.
+  internal void LabFrame(Vector3 initial,float pace,float seconds,float dt,bool seek){
+   float travel=player.LabClock(pace,seconds);
+   Vector3 at=ValleyHumanLab.TerrainPose(initial+transform.forward*travel,transform);
+   bool wrap=(transform.position-at).sqrMagnitude>.5f;
+   transform.position=at;
+   last=at-transform.forward*(pace*dt);
+   if(seek||wrap){
+    planted.Clear();stance.Clear();releasedFoot.Clear();
+    moveDirection=Vector3.forward;
+    strideMix=Mathf.InverseLerp(2.8f,5.05f,pace);
+    gaitBlend=Mathf.Clamp01(pace/.75f);
+    phase=player.FootClock*Mathf.PI;
+   }
+   ReviewStepSeconds=dt;
+   LateUpdate();
+  }
   void LateUpdate(){
+    using var frameTimer=new FieldTrace.Measurement("Najin.LateUpdate");
    if(!root||!player)return;
-   if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
-   if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
+   bool filmLocked=player.StrategicView&&player.StrategicView.MatchEnded;
+   if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
+   if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
    if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.Riding)){
     root.gameObject.SetActive(false);
+    recoveringLastFrame=false;
     if(player.BicycleFall)player.hands.HideOnFall();
     last=transform.position;
     return;
    }
    root.gameObject.SetActive(true);
    var motion=transform.position-last;last=transform.position;
-   speed=dt>0?Mathf.Min(6,Vector3.ProjectOnPlane(motion,Vector3.up).magnitude/dt):0;
+   if(player.RisingFromFall&&!recoveringLastFrame){
+    motion=worldVelocity=Vector3.zero;
+    planted.Clear();stance.Clear();releasedFoot.Clear();
+    airborne=flightTime=landing=previousDrop=freeDrop=strideMix=gaitBlend=waterBlend=diveBlend=seat=0;
+    prone=player.Prone?1:0;
+    kneel=crouch=1-prone;
+   }
+   recoveringLastFrame=player.RisingFromFall;
+   // GameplayFrame advances the controller by at most 45 ms. Dividing that
+   // displacement by the longer pose timestep turns a sprint into a jog
+   // on slow frames. Keep pose damping independent of the movement clock.
+   float travelDt=ReviewStepSeconds.HasValue?dt:Mathf.Min(dt,.045f);
+   var horizontal=Vector3.ProjectOnPlane(motion,Vector3.up);
+   speed=travelDt>0?Mathf.Min(6,horizontal.magnitude/travelDt):0;
    if(motion.sqrMagnitude>1){speed=0;planted.Clear();stance.Clear();releasedFoot.Clear();gaitBlend=strideMix=0;}
    strideMix=Mathf.MoveTowards(strideMix,Mathf.InverseLerp(2.8f,5.05f,speed),dt*5);
    gaitBlend=Mathf.MoveTowards(gaitBlend,Mathf.Clamp01(speed/.75f),dt*7);
    phaseRate=speed>.07f?speed*Mathf.PI/player.GaitStepDistance:0;
    if(speed>.07f){
-    phase+=phaseRate*dt;worldVelocity=Vector3.ProjectOnPlane(motion,Vector3.up)/dt;
+    phase=player.DriveContacts?player.FootClock*Mathf.PI:Mathf.Repeat(phase+phaseRate*travelDt,2*Mathf.PI);
+    worldVelocity=horizontal/travelDt;
     var direction=transform.InverseTransformDirection(worldVelocity).normalized;
-    moveDirection=Vector3.RotateTowards(moveDirection,direction,dt*14,0);
+    // An exact reversal has no unique 3D rotation axis. Turn only about
+    // the vertical so a backward step cannot pitch an ankle underground.
+    float yaw=Mathf.Atan2(moveDirection.z*direction.x-moveDirection.x*direction.z,Vector3.Dot(moveDirection,direction));
+    if(Mathf.Abs(yaw)<=dt*14)moveDirection=direction;
+    else moveDirection=Quaternion.AngleAxis(Mathf.Sign(yaw)*dt*14*Mathf.Rad2Deg,Vector3.up)*moveDirection;
    }
    float alpha=1-Mathf.Exp(-dt*14);
    crouch=Mathf.Lerp(crouch,!player.Prone&&Crouched(controller)&&!player.Seated?1:0,alpha);
+   if(player.RisingFromFall&&!player.Prone)crouch=Mathf.InverseLerp(1.73f*ChildScale,1.34f*ChildScale,controller.height);
    waterBlend=Mathf.Lerp(waterBlend,player.Swimming?1:0,alpha);
    diveBlend=Mathf.Lerp(diveBlend,player.Diving?1:0,1-Mathf.Exp(-dt*7));
    swimPitch=Mathf.Lerp(swimPitch,player.DivePitch,1-Mathf.Exp(-dt*6));
@@ -938,20 +1615,25 @@ namespace ValleyCamcorder
    }
    if(player.Car){seat=player.Car.Scout?player.Car.SitInCar(player.Car.localSeat):player.Car.Sit;airborne=0;speed=0;gaitBlend=0;crouch=prone=waterBlend=0;}
    PoseBody(dt);
-   if(dt>0&&player.CloseWeapon)player.melee.ResolveContact();
-   player.Equipment?.FinishLaunchPose();
+   if(!filmLocked&&dt>0&&player.CloseWeapon)player.melee.ResolveContact();
+   if(!filmLocked)player.Equipment?.FinishLaunchPose();
 
    if(Face&&!FaceReviewOverride){
     var expression=player.BlastExposure>.08f?"surprised":player.Health<35?"tired":player.Equipment.Aiming?"determined":"neutral";
     if(Face.CurrentExpression!=expression)Face.SetExpression(expression);
-    Face.SetBlink(Mathf.Repeat(age,4.1f)>3.98f);
-    Face.SetGaze(fixation);
+    float lid=StepBlink(dt);
+    var headCoat=player.exposure?player.exposure.HairSurface:default;
+    Face.SetBlink(lid>.84f);
+    Face.SetGaze(fixation,new Vector4(lid,headCoat.wet,headCoat.Grit,
+        player.exposure?player.exposure.surface.charred:0));
    }
-   if(player.Car){if(owner.ThirdPerson&&player.ScoutArmed)Camera();else player.Car.CameraPose(owner.ThirdPerson);return;}
-   if(owner.ThirdPerson&&(!player.StrategicView||!player.StrategicView.Riding))Camera();
+   if(filmLocked)return;
+   if(player.Car){if(owner.ThirdPerson&&player.ScoutArmed)Camera();else player.Car.CameraPose(owner.ThirdPerson);CabinSleeves();return;}
+   if((owner.ThirdPerson||player.RiseCamera)&&(!player.StrategicView||!player.StrategicView.Riding))Camera();
   }
-  bool cockpitHidden;
-  float airborne,flightTime,landing,previousDrop;
+  bool cockpitHidden,recoveringLastFrame,cycleLap;
+  float airborne,flightTime,landing,previousDrop,freeDrop;
+  internal float ReviewAirborne=>airborne;
   // Angular velocity in degrees/s. Short and long responses separate chest and hip timing.
   internal struct TurnResponse {
    float last,rate,follow;
@@ -983,6 +1665,21 @@ namespace ValleyCamcorder
    }
    return Mathf.Sqrt(d);
   }
+  // The short lid closure follows an occasional fast refixation. Sequence
+  // generation here must never consume randomness from AI or ballistics.
+  float blinkAt=2.81f,blinkStart=-5f,blinkSequence=.19f;
+  bool turningEyes;
+  float StepBlink(float dt){
+   if(dt>0&&age>=blinkAt){
+    blinkSequence=Mathf.Repeat(blinkSequence+.618034f,1);
+    blinkStart=age;
+    blinkAt=age+2.55f+blinkSequence*2.87f;
+   }
+   float elapsed=age-blinkStart;
+   if(elapsed<0||elapsed>=.195f)return 0;
+   return elapsed<.067f?Mathf.SmoothStep(0,1,elapsed/.067f):
+       1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.092f,.195f,elapsed));
+  }
   float gazeYaw;
   bool trackingLook;
   Vector3 headAngles,headSpeed;
@@ -991,18 +1688,29 @@ namespace ValleyCamcorder
   internal Vector3 ReviewHead=>headAngles;
   Quaternion LookMotion(float dt,float aim,float effort,float beat){
    float yaw=root.eulerAngles.y;
+   if(dt<=0)return Quaternion.Euler(headAngles);
    float delta=trackingLook?Mathf.DeltaAngle(gazeYaw,yaw):0;
    gazeYaw=yaw;trackingLook=true;
-   if(dt<=0||Mathf.Abs(delta)>55){
+   if(Mathf.Abs(delta)>55){
     fixation=eyeSpeed=Vector2.zero;headAngles=headSpeed=Vector3.zero;
     return Quaternion.identity;
    }
    var car=player.Car;
    float sweep=Mathf.Clamp(delta/dt,-320,320);
+   if(Mathf.Abs(sweep)<75)turningEyes=false;
+   else if(!turningEyes&&Mathf.Abs(sweep)>192){
+    turningEyes=true;
+    if(age-blinkStart>2.15f&&blinkAt-age<1.1f&&aim<.3f&&age>1.2f)blinkAt=age;
+   }
    float pitch=car?car.pitch:player.LookElevation;
    float rest=(1-gaitBlend)*(1-waterBlend)*(1-aim)*(1-prone);
    float inspect=player.lifting?1:player.Equipment!=null&&player.Equipment.Busy?.78f:0;
-   float idleLook=Mathf.Sin(age*1.57f)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.87f,Mathf.Sin(age*.86f)))*rest;
+   // Hold a point between glances instead of continually scanning in a sine wave.
+   float cycle=age*.39f;
+   float t=Mathf.Floor(cycle);
+   float glance=Mathf.SmoothStep(0,1,Mathf.Clamp01((cycle-t)*16));
+   float idleLook=Mathf.Lerp(Mathf.Sin(t*2.41f),Mathf.Sin((t+1)*2.41f),glance)*rest;
+   idleLook*=1-.83f*inspect;
    float lateral=car?car.yaw*.72f:Mathf.Clamp(sweep*.072f,-19,19)+moveDirection.x*gaitBlend*7;
    float yawGoal=lateral+idleLook*7.5f;
    float nod=Mathf.Clamp(pitch*.47f,-22,26)+inspect*12+1.5f*rest*Mathf.Sin(age*2.12f)
@@ -1017,14 +1725,29 @@ namespace ValleyCamcorder
    fixation=Vector2.SmoothDamp(fixation,Vector2.ClampMagnitude(look,1),ref eyeSpeed,.042f,28,dt);
    return Quaternion.Euler(headAngles);
   }
-  float stancePhase;
+  float stancePhase,shoulderReady;
   readonly Vector3[] displayScales=new Vector3[3];
   readonly Transform[] displayParts=new Transform[3];
   readonly Vector3[] displayPositions=new Vector3[3];
   ValleyHands.Chain displayLeft,displayRight;
   internal float StockGap,DisplayFactor=1;
   internal Vector3 DisplayCorrection;
+  // The on-foot hand and the view-model hand share a chain. Keep the
+  // world-sized presentation scale scoped to the unoccupied pair.
+  readonly Transform[] bareFrames=new Transform[2];
+  readonly Vector3[] bareScale=new Vector3[2];
+  void SizeBareHand(int i,Transform frame){
+   if(!bareFrames[i]){
+    bareFrames[i]=frame;bareScale[i]=frame.localScale;
+   }
+   float scale=frame.parent?Mathf.Abs(frame.parent.lossyScale.y):1;
+   frame.localScale=bareScale[i]*(Mathf.Abs(root.lossyScale.y)/Mathf.Max(.001f,scale));
+  }
   internal void RestoreDisplay(){
+   for(int i=0;i<2;i++){
+    if(bareFrames[i])bareFrames[i].localScale=bareScale[i];
+    bareFrames[i]=null;
+   }
    if(!displayParts[0])return;
    displayLeft.RestoreGrip();displayRight.RestoreGrip();
    for(int i=0;i<3;i++){
@@ -1053,13 +1776,23 @@ namespace ValleyCamcorder
    DisplayFactor=factor;
   }
   void PoseBody(float dt){
-   var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
+   var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.RiseExternal||player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
    Vector3 CyclePoint(Vector3 q)=>root.InverseTransformPoint(ValleyCycleAnatomy.WorldPoint(bike,q));
    var shift=ValleyGait.Flight(strideMix,false,true);
-   float run=shift.x,stride=Mathf.Min(player.GaitStepDistance*Mathf.Lerp(.355f,.263f,shift.x),speed*.14f);
+   // The input can toggle the gait distance instantly, before the hips
+   // accelerate. Ease only the reach envelope; keep cadence distance-locked.
+   float run=shift.x;
+   // At a walk a half cycle covers one world step. Convert it to rig
+   // length before limiting reach. Blend back to the original fast envelope.
+   float slowWalk=player.DriveContacts?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.28f,2.40f,speed)):0;
+   float strideTarget=player.DriveContacts?
+       Mathf.Min(player.GaitStepDistance*Mathf.Lerp(.58f,.56f/ChildScale,slowWalk),Mathf.Lerp(.333f,.318f,run)):
+       player.GaitStepDistance*Mathf.Lerp(.355f,.263f,run);
+   strideEnvelope=speed<.12f||strideEnvelope<=0?strideTarget:Mathf.MoveTowards(strideEnvelope,strideTarget,dt*.64f);
+   float stride=Mathf.Min(strideEnvelope,speed*(player.DriveContacts?Mathf.Lerp(.168f,.68f,slowWalk):.14f));
    float travel=gaitBlend;
    float cycle=phase/(2*Mathf.PI);
    var gait=Vector3.Lerp(ValleyGait.At(0,cycle),ValleyGait.At(1,cycle),run);
@@ -1069,9 +1802,15 @@ namespace ValleyCamcorder
    float idle=(1-travel)*upright;
    float lateral=Mathf.Abs(moveDirection.x);
    bool flying=!player.Car&&!controller.isGrounded&&!player.Swimming&&!bike&&!player.Seated;
+   // A spawn, descending stair or controller step can be a few centimetres
+   // above contact. Avoid treating that short settling motion as a jump.
+   // Keep deliberate take-off and the apex on the same uninterrupted arc.
+   if(!flying)freeDrop=0;
+   else if(controller.velocity.y>1.4f)freeDrop=.21f;
+   else freeDrop=Mathf.Min(.21f,freeDrop+Mathf.Max(0,-controller.velocity.y)*dt);
    if(!flying&&airborne>.45f)landing=Mathf.Clamp01(-previousDrop*.22f);
    previousDrop=controller.velocity.y;
-   airborne=Mathf.MoveTowards(airborne,flying?1:0,dt*9);
+   airborne=Mathf.MoveTowards(airborne,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.087f,.194f,freeDrop)),dt*9);
    flightTime=flying?Mathf.Clamp01((5-controller.velocity.y)/10):0;
    landing=Mathf.MoveTowards(landing,0,dt*4);
    var leap=ValleyGait.Flight(flightTime,true)*airborne;
@@ -1100,6 +1839,11 @@ namespace ValleyCamcorder
    floorRoll=Mathf.Lerp(floorRoll,floorStyle==1?87:floorStyle==2?180:0,1-Mathf.Exp(-dt*12));
    var entry=player.lowEntry;
    kneel=Mathf.Lerp(kneel,(player.KneelingStyle||player.SlideKnee)&&speed<.14f?crouch:0,1-Mathf.Exp(-dt*12));
+   float recovering=player.RiseBrace*(1-prone);
+   if(recovering>0){
+    kneel=Mathf.Max(kneel,recovering);
+    hip+=new Vector3(.028f*player.RiseSide,-.058f,.062f)*recovering;
+   }
    if(entry.Active){
     kneel=entry.dive?0:entry.Lower;
     hip.y+=(entry.dive?.117f:.037f)*entry.Float-.035f*entry.Brace;
@@ -1110,42 +1854,93 @@ namespace ValleyCamcorder
    wasBraking=impulse.z>0;
    hip.y-=impulse.y;
    hip.z+=impulse.x*.004f-impulse.y*.32f;
-   if(bike)hip=CyclePoint(BicycleAnatomy.Hip);
+   float barLean=0;
+   if(bike){
+    hip=CyclePoint(BicycleAnatomy.Hip);
+    // The bicycle reference uses a longer arm than this character. Roll
+    // forward onto the saddle as the grips settle, retaining the recorded
+    // hip motion and the push-off when a foot returns to the ground.
+    var frame=BicycleAnatomy;
+    float grasp=Mathf.SmoothStep(0,1,Mathf.Max(frame.Left.Grip,frame.Right.Grip));
+    float sit=Mathf.Clamp01(frame.Pose.Seat);
+    var centre=(CyclePoint(frame.Left.Wrist)+CyclePoint(frame.Right.Wrist))*.5f;
+    float advance=Mathf.Clamp(centre.z-hip.z-.52f,0,.114f);
+    hip+=new Vector3(Mathf.Clamp((centre.x-hip.x)*.64f,-.044f,.044f),-.047f*sit,advance)*grasp;
+    barLean=Mathf.Lerp(0,Mathf.Clamp(39+74*(centre.z-hip.z-.46f),35,54),grasp);
+   }
    hip.y-=player.LiftBend*.26f;
    var gear=player.Equipment;
    // The lead foot plants first. Transfer the weight before drawing the rear foot in.
    bool standing=!player.Car&&!bike&&!player.lifting&&!player.Seated&&!player.Swimming&&!entry.Active;
    bool aiming=standing&&gear!=null&&gear.Visible&&gear.Selected<30&&(gear.Aim>.06f||gear.FlagSelected&&!gear.Busy);
-   float stanceTarget=aiming&&speed<.14f?1:0;
+   bool guarding=standing&&player.CloseWeapon;
+   // Retain a staggered, flexed base while a supported firearm is drawn.
+   // Cycling the sights or firing from low ready must not close the feet.
+   bool carrying=standing&&gear!=null&&gear.Visible&&gear.Draw>.65f&&
+     gear.Selected is (1 or 2 or 3 or >=6 and <=15 or >=18 and <=29);
+   shoulderReady=Mathf.MoveTowards(shoulderReady,aiming||guarding?1:0,dt*4.6f);
+   float alert=Mathf.Lerp(.68f,1,Mathf.SmoothStep(0,1,shoulderReady));
+   float stanceTarget=(carrying||aiming||guarding)&&speed<.14f?1:0;
    stancePhase=standing?Mathf.MoveTowards(stancePhase,stanceTarget,dt*(stanceTarget>0?3.05f:4.1f)):0;
    float stable=upright*(1-airborne)*(1-waterBlend)*(1-travel);
    float lead=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.54f,stancePhase));
    float rearStep=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1,stancePhase));
-   float brace=stable*Mathf.SmoothStep(0,1,stancePhase);
+   float brace=stable*Mathf.SmoothStep(0,1,stancePhase)*alert;
+   // Start the firing base during the approach. Fade into the split
+   // stationary stance as each foot steps into place, not when speed
+   // first crosses the stop threshold. Both planted-foot solvers must
+   // sample the same lateral lane, including a crouched walking shot.
+   float lowReady=carrying?crouch:0;
+   float movingBase=standing?Mathf.Clamp01(Mathf.Max(shoulderReady,lowReady)*(1-run)*(1-prone)*(1-seat)*(1-airborne)*(1-waterBlend)):0;
+   float Lane(int sign)=>.046f*movingBase*(1-stable*(sign<0?lead:rearStep));
+   float FootLimit(int sign)=>Mathf.Max(Mathf.Lerp(.054f,.076f,lateral)+.018f*effort,
+       Mathf.Lerp(.054f,.115f,movingBase*(1-stable*(sign<0?lead:rearStep))));
+   hip.y-=.019f*movingBase*(1-stable)*(1-crouch);
+   var transfer=guarding?player.melee.WeightShift*stable:Vector3.zero;
+   var bendHit=player.meleeLean!=0?player.MeleeBend:Vector2.zero;
+   hip+=transfer+new Vector3(.035f*bendHit.x,-.04f*bendHit.magnitude,.035f*bendHit.y)*stable;
    float frontLift=Mathf.Sin(lead*Mathf.PI),backLift=Mathf.Sin(rearStep*Mathf.PI);
    hip+=new Vector3(.019f*frontLift-.023f*backLift,-.012f*(frontLift+backLift),0)*stable;
    hip+=new Vector3(-.016f,-.054f,.014f)*brace;
    ReviewDuty=ContactDuty(stride);
    float heelPhase=Mathf.Repeat(cycle,.5f)/ReviewDuty;
    float driveWeight=standing&&controller.isGrounded?upright*travel*(1-waterBlend)*(1-airborne):0;
+   // The authored sway peaks near the middle of the swing. Shift the
+   // pelvis toward the weight-bearing leg while its shoe is still planted,
+   // retaining a little follow-through from the capture and the idle offset.
+   float loadSide=-Mathf.Cos(phase-Mathf.PI*ReviewDuty);
+   float gaitSide=gait.y*.017f*(travel+effort)+.009f*effort*Mathf.Cos(beat);
+   float stepWeight=driveWeight*(1-Mathf.Clamp01(impulse.z*5));
+   hip.x+=.64f*stepWeight*(loadSide*Mathf.Lerp(.021f,.017f,run)-gaitSide);
    float accel=dt>0?Mathf.Clamp((speed-previousPace)/(dt*14),-1,1):0;
    previousPace=speed;
    forwardLoad=Mathf.Lerp(forwardLoad,accel,1-Mathf.Exp(-dt*9));
    float pressure=Mathf.Clamp01(heelPhase);
    float launch=Mathf.Sin(pressure*Mathf.PI);
-   float floatPhase=Mathf.Sin(Mathf.PI*Mathf.InverseLerp(1,.5f/ReviewDuty,heelPhase));
+   // Never invert the flight curve in double support or insert a bounce
+   // when a brief flight interval opens at the walk-to-jog transition.
+   float floatPhase=ReviewDuty>=.5f?0:Mathf.Sin(Mathf.PI*Mathf.InverseLerp(1,.5f/ReviewDuty,heelPhase))
+       *Mathf.SmoothStep(0,1,Mathf.InverseLerp(.5f,.36f,ReviewDuty));
    float thrust=driveWeight*moveDirection.z;
    hip.z+=thrust*(.014f*Mathf.Sin((pressure-.5f)*2*Mathf.PI)+.023f*forwardLoad);
    // Absorb the landing before pushing off. Keep the thigh and shin within
    // reach at heel strike, then let the centre of mass rise in flight.
    float height=s.hipHeight-Mathf.Lerp(.075f,.080f,run)-.019f*launch+floatPhase*Mathf.Lerp(.027f,.068f,run);
-   hip.y=Mathf.Lerp(hip.y,height,driveWeight*(1-Mathf.Clamp01(impulse.z*5)));
+   if(player.DriveContacts){
+    // A smooth compression followed by unloading through the ankle. Ease
+    // both ends of flight so there is no vertical velocity step at contact.
+    float compression=Mathf.Sin(Mathf.PI*pressure);
+    height=s.hipHeight-Mathf.Lerp(.086f,.094f,run)-(.020f+.008f*run)*compression*compression
+      +Mathf.SmoothStep(0,1,floatPhase)*Mathf.Lerp(.024f,.051f,run);
+   }
+   hip.y=Mathf.Lerp(hip.y,height,stepWeight);
    float leanDrive=thrust*(Mathf.Lerp(2.6f,4.3f,run)+6*forwardLoad+1.7f*launch);
    ReviewLean=leanDrive;
    var torso=Quaternion.Euler(Mathf.Lerp((2+5*(1-run))*travel,20,crouch)*(1-seat)*(1-prone)+90*prone,
     -gait.x*(4+3*run)*travel*upright+rest.x*1.4f*idle,
     gait.y*1.8f*travel*upright+rest.y*.8f*idle+crawl.y*6*travel*prone);
    torso*=Quaternion.Euler(leanDrive+8*brace,16*brace,-1.8f*brace);
+   if(recovering>0)torso*=Quaternion.Euler(31*recovering,8*player.RiseSide*recovering,-5*player.RiseSide*recovering);
    var drive=ValleyGait.Drive(cycle);
    float sprint=run*travel*upright;
    // The Blender pitch is the entire lean. Never add arm drive to the spine.
@@ -1161,9 +1956,15 @@ namespace ValleyCamcorder
    var lyingRotation=Quaternion.AngleAxis(floorRoll*prone,Vector3.forward);
    torso=Quaternion.AngleAxis(-player.CoverLean,Vector3.forward)*lyingRotation*torso;
    if(player.lifting)torso=Quaternion.Euler(50*player.LiftBend,0,0)*torso;
-   if(bike)torso=Quaternion.Euler(Mathf.Max(22,BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
-   if(player.CloseWeapon)torso=Quaternion.Euler(7*Mathf.Abs(player.melee.Twist),player.melee.Twist*(bike?-22:38),0)*torso;
-   if(Mathf.Abs(player.meleeLean)>.002f)torso=Quaternion.Euler(-8*Mathf.Abs(player.meleeLean),0,-14*player.meleeLean)*torso;
+   if(bike)torso=Quaternion.Euler(Mathf.Max(Mathf.Max(22,barLean),BicycleAnatomy.Pose.Lean*Mathf.Rad2Deg)+bike.Motion.Transfer*5,0,0);
+   float strikeTurn=player.CloseWeapon?player.melee.Twist:0;
+   bool utility=bike&&(player.CycleMelee||player.CycleWand);
+   if(bike)riderReach.Step(player,dt,utility&&!player.CloseWeapon?player.CyclePitch:default,ref torso);
+   else{
+    riderReach.Reset();
+    if(player.CloseWeapon)torso=Quaternion.Euler(6*Mathf.Abs(strikeTurn)+transfer.z*78,strikeTurn*38,-transfer.x*63)*torso;
+   }
+   if(player.meleeLean!=0)torso=Quaternion.Euler(12*bendHit.y,3*bendHit.x,-14*bendHit.x)*torso;
    torso=Quaternion.Slerp(torso,waterTurn*Quaternion.Euler(85+5*diveBlend,0,0),waterBlend);
    if(entry.Active){
     float catchWeight=entry.Brace;
@@ -1176,13 +1977,126 @@ namespace ValleyCamcorder
    if(player.Car||bike||entry.Active||player.lifting)lowWeight=0;
    float facingYaw=root.eulerAngles.y;
    lowTurn.Step(facingYaw,dt,lowWeight,prone>.5f);
-   var pelvicTurn=Quaternion.Euler(0,lowTurn.Lag+10*brace+5.2f*effort*Mathf.Cos(beat),-2.25f*effort*Mathf.Sin(beat));
+   var pelvicTurn=Quaternion.Euler(0,lowTurn.Lag+10*brace+5.2f*effort*Mathf.Cos(beat)+13*strikeTurn*stable,
+       -2.25f*effort*Mathf.Sin(beat)-transfer.x*48);
    hip=Quaternion.Euler(0,lowTurn.Lag,0)*hip;
-   Bone(0,hip,pelvicTurn*Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone+load*.8f*upright,loaded.z*.42f-turn.y,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
+   // Shift over the supporting foot and counter-rotate the chest. The
+   // ankle goal remains relative to the moving right hip in both cameras.
+   float kickPhase=player.StrikePhase;
+   float kickLoad=(!bike&&!player.Car)?Mathf.SmoothStep(0,1,player.StrikeWeight):0;
+   float kickReach=Mathf.SmoothStep(0,1,(kickPhase-.145f)/.265f)*(1-Mathf.SmoothStep(0,1,(kickPhase-.59f)/.255f));
+   if(kickLoad>0){
+    float balance=kickLoad*(1-prone);
+    hip+=new Vector3(-.029f,0,.094f)*balance;
+    pelvicTurn=Quaternion.Euler(0,-19*balance,26*balance)*pelvicTurn;
+    torso=Quaternion.Euler(-13*balance,9*balance,6*balance)*torso;
+   }
+   // Resolve the loaded leg before placing the spine. A downhill heel strike
+   // can otherwise exceed leg reach and drag the foot back toward the pelvis.
+   int supportSide=0;
+   Vector3 supportPoint=default,supportNormal=Vector3.up;
+   float sink=0;
+   bool canYield=standing&&controller.isGrounded&&speed>.12f&&crouch<.0001f&&prone<.0001f&&seat<.0001f&&
+       kneel<.0001f&&airborne<.0001f&&waterBlend<.0001f&&impulse.z<=.001f&&player.StrikeWeight<.0001f;
+   if(canYield&&heelPhase<=1){
+    int side=Mathf.Repeat(cycle,1)<.5f?-1:1;
+    float a=phase+(side<0?0:Mathf.PI);
+    var restSole=Rest(side<0?19:20);
+    restSole.x+=side*Lane(side);
+    var foot=MovingAnkle(restSole,a,stride,run,out bool plantedNow,out _);
+    if(plantedNow){
+     supportSide=side;
+     foot.x+=side*(.016f+.008f*Mathf.Sin(a))*effort;
+     supportPoint=Plant(side,foot,true,dt,a,restSole+moveDirection*stride);
+     float width=FootLimit(side);
+     supportPoint.x=side*Mathf.Clamp(side*supportPoint.x,width,.24f);
+     supportPoint.y+=GroundedAnkleHeight(new Vector3(supportPoint.x,0,supportPoint.z),out supportNormal);
+     var pivot=hip+pelvicTurn*lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(side<0?7:9)-Rest(0));
+     var d=pivot-supportPoint;
+     float reach=s.thigh+s.shin-.006f;
+     sink=Mathf.Clamp(d.y-Mathf.Sqrt(Mathf.Max(0,reach*reach-d.x*d.x-d.z*d.z)),0,.078f);
+    }
+   }
+   // Release through toe-off rather than snapping back to full height.
+   stanceCompression=canYield?Mathf.MoveTowards(stanceCompression,sink,dt*(sink>stanceCompression?1.7f:.57f)):0;
+   hip.y-=stanceCompression;
+   Vector3 CycleAnkleTarget(bool isLeft){
+    var rider=BicycleAnatomy;
+    var arm=isLeft?rider.Left:rider.Right;
+    var up=ValleyCycleAnatomy.WorldDirection(bike,arm.ShoeMatrix.MultiplyVector(Vector3.up));
+    return CyclePoint(isLeft?rider.Pose.Left:rider.Pose.Right)+root.InverseTransformDirection(up)*s.ankleOffset;
+   }
+   if(bike&&ValleyBicycle.Fit168){
+    // Slide off the saddle onto the loaded leg at stops. Keep both crank
+    // targets and both bone lengths; resolve reach once before the spine.
+    var riderPose=BicycleAnatomy.Pose;
+    float blendPedal=Mathf.SmoothStep(0,1,riderPose.Grip);
+    float pedalLoad=Mathf.Clamp(riderPose.RightGround-riderPose.LeftGround,-1,1);
+    hip+=new Vector3(.072f*pedalLoad,0,.04f*Mathf.Abs(pedalLoad))*blendPedal;
+    var hipAxes=pelvicTurn*lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0);
+    float legReach=s.thigh+s.shin-.006f,excess=0;
+    for(int leg=0;leg<2;leg++){
+     var deltaHip=hip+hipAxes*(Rest(leg==0?7:9)-Rest(0))-CycleAnkleTarget(leg==0);
+     float vertical=Mathf.Sqrt(Mathf.Max(0,legReach*legReach-deltaHip.x*deltaHip.x-deltaHip.z*deltaHip.z));
+     excess=Mathf.Max(excess,deltaHip.y-vertical);
+    }
+    hip.y-=Mathf.Min(.17f,excess)*Mathf.SmoothStep(0,1,excess/.004f)*blendPedal;
+   }
    var scoutSeat=player.Car&&player.Car.Scout?player.Car.localSeat:null;
+   if(scoutSeat!=null){
+    // The wide helmet and outer sleeve share the narrow space under the
+    // side glass. Move the pelvis before the limbs, leaving foot and rim
+    // targets fixed. Release the bias when changing seats or leaning out.
+    float settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,.764f,scoutSeat.enter));
+    settle*=scoutSeat.transfer*(1-scoutSeat.lean)*(1-scoutSeat.rise);
+    var cabin=player.Car.transform;
+    var inside=cabin.TransformVector(-scoutSeat.Side*.056f,0,0);
+    hip+=root.InverseTransformVector(inside)*settle;
+    // Feed the hip around the padded backrest while the shoulders still
+    // face inward. Allow more headroom at the compact roof's A-pillar.
+    float across=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.30f,.495f,scoutSeat.enter))*
+     (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,.685f,scoutSeat.enter)));
+    float lowRoof=Mathf.InverseLerp(1.69f,1.55f,player.Car.Headroom);
+    float through=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.54f,.684f,scoutSeat.enter))*
+     (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.727f,.918f,scoutSeat.enter)));
+    // Before turning forward keep the leading shoulder and cap behind
+    // the A-pillar. In back, pass below the rail and behind the B-pillar.
+    // End this clearance arc before reaching for the wheel or leaning out.
+    float crossing=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.49f,.60f,scoutSeat.enter))*
+     (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.61f,.77f,scoutSeat.enter)));
+    float rear=player.Car.RearTub(scoutSeat);
+    float aft=scoutSeat.index<2?.101f:.036f+.044f*rear;
+    float down=.042f+.041f*lowRoof+.034f*rear;
+    var slide=new Vector3(-scoutSeat.Side*.047f*crossing,-.048f*lowRoof*through-down*crossing,
+     (scoutSeat.index<2?.062f:.014f)*across-aft*crossing);
+    slide+=player.Car.EntryClearance(scoutSeat,FieldUniform.Role==FieldRole.Najin)*crossing;
+    if(scoutSeat.index<2&&FieldUniform.Role==FieldRole.Najin&&cap&&cap.gameObject.activeSelf){
+     // Keep the visor on the near side of the central passenger at
+     // half entry. End the shift before settling or opening a window.
+     float draw=player.Car.LowWindshield?.071f:.044f;
+     slide+=new Vector3(scoutSeat.Side*draw,0,-.039f)*crossing;
+    }
+    if(rear>0){
+     // Stow the tail and rear plate ahead of the rear wheel case.
+     float rearSettle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,.709f,scoutSeat.enter));
+     slide+=new Vector3(-.052f*scoutSeat.Side,0,.061f)*rearSettle;
+    }
+    hip+=root.InverseTransformVector(cabin.TransformVector(slide))*scoutSeat.transfer*(1-scoutSeat.lean)*(1-scoutSeat.rise);
+   }
+   if(player.Car&&!player.Car.Scout){
+    // Seat the pelvis before deriving the spine, knee and shoulder transforms.
+    float settled=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.72f,.96f,player.Car.Board));
+    hip+=new Vector3(.054f,.009f,.042f)*settled;
+   }
+   Bone(0,hip,pelvicTurn*Quaternion.Slerp(lyingRotation*Quaternion.Euler(90*prone+load*.8f*upright,loaded.z*.42f-turn.y,0),waterTurn*Quaternion.Euler(90,0,0),waterBlend));
    if(player.Car){
     float tuck=player.Car.BendIn(scoutSeat);
-    torso=Quaternion.Euler(34*tuck+(scoutSeat!=null?16*Mathf.Sin(scoutSeat.rise*Mathf.PI):0),0,0)*torso;
+    float duck=scoutSeat!=null?16*Mathf.Sin(scoutSeat.rise*Mathf.PI):player.Car.ClearHeader(player.Car.Board);
+    if(scoutSeat!=null&&scoutSeat.index<2&&player.Car.LowWindshield&&cap&&cap.gameObject.activeSelf&&FieldUniform.Role==FieldRole.Najin){
+     // Clear the sloping glass with the brim as the driver straightens.
+     duck-=12f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.595f,.758f,scoutSeat.enter))*(1-scoutSeat.lean)*(1-scoutSeat.rise);
+    }
+    torso=Quaternion.Euler(34*tuck+duck,0,player.Car.CrewRoll()*seat)*torso;
    }
    if(scoutSeat!=null&&scoutSeat.lean>0){
     var outside=root.InverseTransformDirection(player.Car.transform.right*scoutSeat.Side);
@@ -1193,17 +2107,24 @@ namespace ValleyCamcorder
     float weight=Mathf.InverseLerp(Rest(0).y,Rest(16).y,Rest(i).y);
     var spine=torso*Quaternion.Euler(0,(turn.x-turn.y)*(1-weight),0);
     spine=Quaternion.Euler(0,lowTurn.Lag*(1-weight)*.45f,0)*spine;
-    Bone(i,hip+spine*(Rest(i)-Rest(0)),spine);
+    // Let the lumbar spine share the pelvic counter-rotation. Keep chest
+    // and clavicle anchors on their existing path so the hand solve and
+    // both spine segment lengths are independent of this distribution.
+    var spinePoint=hip+spine*(Rest(i)-Rest(0));
+    if(i==15&&stepWeight>.001f)
+     spine=Quaternion.Slerp(spine,bones[0].localRotation,.44f*stepWeight);
+    Bone(i,spinePoint,spine);
    }
    Bone(31,hip+Vector3.up*(.10f*Mathf.Clamp01(crouch+seat*.8f)*(1-prone)),Quaternion.Euler(90*prone+load*.8f*upright,0,0));
 
-   var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch-.78f*load-1.6f*shift.z*upright-4*travel*(1-run)*upright,drive.y*2*sprint+turn.x*1.35f,turn.y*.12f*travel);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
+   var headTurn=torso*Quaternion.Euler(-72*prone-8*crouch-18*recovering-.78f*load-1.6f*shift.z*upright-4*travel*(1-run)*upright,drive.y*2*sprint+turn.x*1.35f,turn.y*.12f*travel);headTurn=Quaternion.Slerp(headTurn,waterTurn*Quaternion.Euler(34+27*diveBlend,roll*17,0),waterBlend);
    headTurn*=Quaternion.Euler(-.50f*leanDrive-6*brace,-15*brace,1.3f*brace);
    headTurn*=Quaternion.Euler(4.7f*recoil.x-1.52f*recoil.z,-1.63f*recoil.x,-1.8f*recoil.y);
+   if(bike)headTurn*=Quaternion.Euler(-.86f*barLean,0,0);
    // Share head pitch across the cervical chain while preserving neck length.
    var neck=hip+torso*(Rest(16)-Rest(0));
    headTurn*=Quaternion.Euler(-3.2f*effort,4.5f*effort*Mathf.Cos(beat-.31f),-1.1f*effort*Mathf.Sin(beat));
-   if(bike)headTurn*=Quaternion.Euler(0,player.BikeLook*.86f,0);
+   if(bike){headTurn*=Quaternion.Euler(0,player.BikeLook*.86f,0);riderReach.CounterTurn(ref headTurn);}
    var attention=LookMotion(dt,gear!=null?gear.Aim:0,effort,beat);
    var bend=Quaternion.Slerp(torso,headTurn,.42f*waterBlend+.38f*incline)
       *Quaternion.Slerp(Quaternion.identity,attention,.36f);
@@ -1211,6 +2132,7 @@ namespace ValleyCamcorder
    // Translate both grips and the prop together, projecting into the intersection
    // of the two shoulder reach spheres before neck clearance and elbow IK.
    WristGap=PalmGap=CarryHeight=StockGap=0;DisplayFactor=1;
+   Vector3 leadClavicle=default,mountClavicle=default;
    if(full&&gear!=null&&gear.Visible&&!player.Car&&!bike&&!player.Swimming&&!player.lifting){
     var leftGrip=player.hands.CurrentLeft;var rightGrip=player.hands.CurrentRight;
     // Discard view-space arm clamping before the full-body solve. Only locked
@@ -1252,19 +2174,48 @@ namespace ValleyCamcorder
      stock=true;
      butt=gear.WeaponRoot.TransformPoint(0,0,gear.Selected==25?-.22f:-.13f);
     }
+    // Keep a handgun, both palms and the magazine at one body scale.
+    // The first-person camera uses a separate authored viewmodel scale.
+    if(!stock&&!tube&&gear.Selected is >=6 and <=9&&leftGrip!=null&&rightGrip!=null){
+     FitDisplay(gear,leftGrip,rightGrip,rightGrip.frame.position,.635f);
+    }
     var pocket=rightShoulder;
     float mount=0;
     if((stock||tube)&&rightGrip!=null&&leftGrip!=null){
      var id=gear.Selected;
      if(tube)butt=gear.WeaponRoot.TransformPoint(0,-.081f,-.245f);
-     float factor=id switch{1=>.70f,3=>.78f,5=>.53f,10 or 11=>.52f,14 or 15 or 28=>.355f,_=>.39f};
+     float factor=id switch{
+      1=>.70f,3=>.78f,5=>.53f,10 or 11=>.576f,12 or 13=>.475f,
+      14 or 15 or 28=>.426f,21 or 23 or 25=>.527f,>=18 and <=29=>.492f,_=>.45f};
      FitDisplay(gear,leftGrip,rightGrip,butt,factor);
      var point=root.InverseTransformPoint(butt);
      mount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,.96f,gear.Draw));
      var forward=root.InverseTransformDirection(gear.WeaponRoot.forward);
-     var cushion=FieldUniform.Role==FieldRole.Najin?.107f:.133f;
+     // Bring the support shoulder forward as the stock settles. This
+     // protraction is shared by the reach solver and the skinned shoulder.
+     // Both arm segments keep their rest lengths throughout the transition.
+     float shoulderLoad=tube?0:mount*(1-.64f*prone);
+     float lifted=gear.Aim*(1-.28f*carry);
+     leadClavicle=torso*new Vector3(.011f,.012f+.015f*lifted,.052f)*shoulderLoad;
+     mountClavicle=torso*new Vector3(.004f,.014f+.031f*lifted,-.008f)*shoulderLoad;
+     rightShoulder+=mountClavicle;
+     pocket=rightShoulder;
+     bool scanned=id>=10&&id<=29&&id!=16&&id!=17;
+     var cushion=FieldUniform.Role==FieldRole.Najin?.103f:.120f;
+     if(scanned)cushion-=.021f;
      pocket+=tube?new Vector3(.134f,.091f,.005f):
-      new Vector3(-.017f,-.067f+.041f*gear.Aim,cushion);
+      new Vector3(-.014f,-.055f+.070f*lifted,cushion);
+     if(scanned&&lifted>.001f&&gear.Action==""){
+      // Sight height is different for each scan and scope. Lift the whole
+      // assembly a little, keeping the grip, stock and eye coupled.
+      var line=root.InverseTransformPoint(gear.AimAnchor)-point;
+      var slope=Mathf.Clamp(forward.y*(pocket.z+line.z-eye.z),-.16f,.16f);
+      var gap=eye.y+slope-.034f-line.y-pocket.y;
+      float raise=Mathf.Clamp(gap,-.009f,.037f)*lifted*(1-.7f*prone);
+      pocket.y+=raise;
+      mountClavicle.y+=raise*.64f;
+      rightShoulder.y+=raise*.64f;
+     }
      if(tube){
       pocket.x=Mathf.Max(pocket.x,FieldUniform.Role==FieldRole.Najin?.254f:.303f);
       mount*=Mathf.SmoothStep(.64f,1,gear.ReviewFlagCase.Cradle);
@@ -1280,7 +2231,7 @@ namespace ValleyCamcorder
     for(int pass=0;pass<8;pass++)for(int i=0;i<2;i++){
      var grip=i==0?leftGrip:rightGrip;
      if(grip==null||!grip.ContactActive)continue;
-     var shoulderPos=i==0?hip+torso*(Rest(3)-Rest(0)):rightShoulder;
+     var shoulderPos=i==0?hip+torso*(Rest(3)-Rest(0))+leadClavicle:rightShoulder;
      var reach=root.InverseTransformPoint(grip.frame.position)+reachShift-shoulderPos;
      reachShift+=Vector3.ClampMagnitude(reach,span)-reach;
      if(mount>0){
@@ -1291,8 +2242,14 @@ namespace ValleyCamcorder
       }else reachShift.z+=Mathf.Max(0,pocket.z-at.z)*mount;
      }
     }
-    if(mount>.99f)StockGap=Vector3.Distance(root.InverseTransformPoint(butt)+reachShift,pocket);
     var correction=root.TransformVector(reachShift);
+    if(gear.AtCover&&rightGrip!=null&&rightGrip.ContactActive){
+     // The display transform scales about the stock and seats it after
+     // clearance IK. Preserve the muzzle plane after this second transform.
+     correction+=gear.CoverShift(rightGrip.PalmContact+correction,gear.CarryEnd+correction,tube?.04f:.023f);
+     reachShift=root.InverseTransformVector(correction);
+    }
+    if(mount>.99f)StockGap=Vector3.Distance(root.InverseTransformPoint(butt)+reachShift,pocket);
     gear.PresentationRoot.position+=correction;
     if(DisplayFactor<1)DisplayCorrection=correction;
     if(leftGrip!=null&&leftGrip.ContactActive){
@@ -1315,7 +2272,7 @@ namespace ValleyCamcorder
     var natural=neck+bend*offset;
     var to=root.InverseTransformPoint(gear.AimAnchor)-natural;
     float rollIn=Mathf.Clamp(to.x*23,-5,5)-3;
-    var lean=Quaternion.Euler(10.5f-4*prone,0,rollIn)*bend;
+    var lean=Quaternion.Euler(14.5f-6*prone,0,rollIn)*bend;
     var trial=neck+lean*offset;
     float room=FaceRoom(root.TransformPoint(trial),gear.WeaponRoot)/ChildScale;
     float safe=sightBlend*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.186f,.267f,room));
@@ -1327,10 +2284,12 @@ namespace ValleyCamcorder
    Bone(2,head,headTurn);
    Pose=bike?"cycling":player.Swimming?"swim":player.Prone?(speed>.1f?"crawl":"prone"):player.Seated?"seated":crouch>.5f?(speed>.1f?"crouch_walk":"crouched"):run>.2f?"run":speed>.1f?"walk":"standing";
    MaxSegmentError=0;
+   if(ReviewSlide){ReviewStance=0;ReviewLegError=ReviewPlantOffset=0;}
    for(int side=-1;side<=1;side+=2){
     bool left=side<0;int u=left?3:5,t=left?7:9,footidx=left?19:20;
     float a=phase+(left?0:Mathf.PI),step=Mathf.Sin(a);
     var restingFoot=Rest(footidx);
+    restingFoot.x+=side*Lane(side);
     bool landGait=!bike && controller.isGrounded && crouch<.1f && prone<.1f && seat<.1f && speed>.12f;
     bool supporting=step>=0;
     float footPitch=0;
@@ -1347,7 +2306,7 @@ namespace ValleyCamcorder
     ankle=Vector3.Lerp(ankle,lowTarget,crouch);
     ankle=Vector3.Lerp(ankle,new Vector3(Rest(footidx).x,player.Car?.31f:Rest(footidx).y,player.Car?.44f:.28f),seat);
     ankle=Vector3.Lerp(ankle,new Vector3(side*(.105f+.07f*Mathf.Max(0,-side*crawl.x)*travel),Rest(footidx).y,-.58f-side*crawl.x*.1f*travel),prone);
-    var front=Vector3.Lerp(Rest(footidx)+moveDirection*stride,readyFoot+moveDirection*(stride*.58f),crouch);
+    var front=Vector3.Lerp(restingFoot+moveDirection*stride,readyFoot+moveDirection*(stride*.58f),crouch);
     if(kneel>.001f)ankle=Vector3.Lerp(ankle,new Vector3(Rest(footidx).x,Rest(footidx).y,left?.27f:-.44f),kneel);
     if(entry.Active){
      float split=entry.Float;
@@ -1358,13 +2317,36 @@ namespace ValleyCamcorder
      skid.y=GroundedAnkleHeight(skid);
      ankle=Vector3.Lerp(ankle,skid,Mathf.Clamp01(impulse.z*6));
     }
-    if(!bike&&!left)ankle=Vector3.Lerp(ankle,new Vector3(.11f,.85f,.73f),player.StrikeWeight);
     var cycleArm=bike?(left?BicycleAnatomy.Left:BicycleAnatomy.Right):null;
-    if(bike)ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;else if(!entry.Active)ankle=Plant(side,ankle,supporting,dt,a,front);
+    if(bike){
+     // The reference figure and this player have different leg lengths. Use
+     // the pedal target and pitch before this player's own knee solve.
+     if(ValleyBicycle.Fit168){
+      ankle=CycleAnkleTarget(left);
+     }else ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;
+    }
+    else if(!entry.Active&&supportSide!=side)ankle=Plant(side,ankle,supporting,dt,a,front);
     if(!bike&&!entry.Active&&prone<.1f&&seat<.1f){
      // Keep each foot in its own lane, including the held contact after a reversal.
-     float width=Mathf.Lerp(.054f,.076f,lateral)+.018f*effort;
+     float width=FootLimit(side);
      ankle.x=side*Mathf.Clamp(side*ankle.x,width,.24f);
+    }
+    Vector3 soleNormal=Vector3.up;
+    float floorWeight=0;
+    if(supportSide==side){
+     ankle=supportPoint;
+     soleNormal=supportNormal;
+     floorWeight=1;
+    }else if(landGait){
+     // Probe the solved contact rather than the unconstrained animation curve.
+     // Keep the swing lift and avoid doubling the ground offset during a slide.
+     var floorProbe=new Vector3(ankle.x,0,ankle.z);
+     float influence=(1-crouch)*(1-airborne)*(1-Mathf.Clamp01(impulse.z*6));
+     ankle.y+=GroundedAnkleHeight(floorProbe,out soleNormal)*influence;
+     // Ease off at toe-off and realign before contact using the same probe.
+     float flight=Mathf.InverseLerp(ReviewDuty,1,Mathf.Repeat(a/(2*Mathf.PI),1));
+     float unweight=Mathf.SmoothStep(0,1,flight*4)*Mathf.SmoothStep(0,1,(1-flight)*4);
+     floorWeight=influence*(1-unweight);
     }
     if(scoutSeat!=null&&scoutSeat.lean>0)
      ankle=Vector3.Lerp(ankle,root.InverseTransformPoint(player.Car.Foot(scoutSeat,side)),scoutSeat.lean);
@@ -1378,32 +2360,82 @@ namespace ValleyCamcorder
     }
     var footTurn=lowTurn.Foot(left,facingYaw,lowWeight,out var toeLift);
     ankle=footTurn*ankle+Vector3.up*(toeLift*Mathf.Lerp(left?.071f:.026f,.022f,prone));
-    float footSet=(left?lead:rearStep)*stable;
+    float footSet=(left?lead:rearStep)*stable*alert;
     if(footSet>.0001f){
      ankle+=new Vector3(side*.067f,0,left?.112f:-.101f)*footSet;
-     var stepFloor=GroundedAnkleHeight(new Vector3(ankle.x,restingFoot.y,ankle.z));
+     var stepFloor=GroundedAnkleHeight(new Vector3(ankle.x,restingFoot.y,ankle.z),out soleNormal);
+     floorWeight=footSet;
      ankle.y+=Mathf.Clamp(stepFloor-ankle.y,-.095f,.095f)*footSet+.032f*(left?frontLift:backLift)*stable;
     }
-    var h=hip+pelvicTurn*lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));ankle=Reach(h,ankle,s.thigh+s.shin);
+    if(floorWeight>.001f&&soleNormal.y<.99997f){
+     // Preserve the ankle's perpendicular sole clearance on an incline.
+     ankle.y+=restingFoot.y*(1/Mathf.Max(.913545f,soleNormal.y)-1)*floorWeight;
+    }
+    var h=hip+pelvicTurn*lyingRotation*Quaternion.Euler(0,loaded.z*.7f,0)*(Rest(t)-Rest(0));
+    bool kicking=!left&&kickLoad>0;
+    if(kicking){
+     // Lift the knee first. At contact the sole points out, never down
+     // through the supporting leg. Both upper and lower link lengths stay fixed.
+     float chamber=Mathf.SmoothStep(0,1,player.StrikeWeight*1.46f);
+     var guard=h+new Vector3(.134f,-.13f,.255f);
+     var axis=Vector3.Slerp(new Vector3(-.039f,.8660254f,.5f),new Vector3(.27f,.17f,.95f),prone);
+     var heel=h+axis.normalized*(s.thigh+s.shin-.0035f);
+     ankle=Vector3.Lerp(Vector3.Lerp(ankle,guard,chamber),heel,kickReach);
+     floorWeight*=1-chamber;
+    }
+    var terrainTarget=ankle;
+    ankle=Reach(h,ankle,s.thigh+s.shin);
     ankle=Reach(h,Vector3.Lerp(ankle,h+waterTurn*ValleyGait.Stroke(side,1,stroke,diveBlend),waterBlend),s.thigh+s.shin);
     var kneePole=Vector3.Slerp(Vector3.forward+Vector3.right*side*(.06f+.16f*lateral*travel+.08f*effort+.24f*airborne+.18f*footSet),Vector3.down,prone);
     if(player.Car){
      float phaseIn=player.Car.RideStage(scoutSeat);
      float lift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.27f,.436f,phaseIn))*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.56f,.73f,phaseIn)));
+     if(!player.Car.Scout)lift=Mathf.Max(lift,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.55f,.86f,phaseIn)));
      kneePole+=Vector3.up*lift*1.36f;
+     if(left&&!player.Car.Scout&&phaseIn>.34f&&phaseIn<.845f)
+      kneePole+=root.InverseTransformDirection(player.Car.OutsideKnee(phaseIn));
+     if(scoutSeat!=null&&scoutSeat.index<2&&scoutSeat.Side==side&&player.Car.TightFrontDoor){
+      // Outside knee sweeps toward the open door before the shin.
+      float free=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,.47f,phaseIn))*
+       (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.515f,.61f,phaseIn)));
+      kneePole-=root.InverseTransformDirection(player.Car.transform.forward)*(.34f*free);
+     }
+     if(scoutSeat!=null&&scoutSeat.index>=2&&scoutSeat.Side==side){
+      // Bias the trailing shin toward the open aperture, not the leading jamb.
+      var aft=root.InverseTransformDirection(-player.Car.transform.forward);
+      kneePole+=aft*(.46f*lift);
+     }
     }
     kneePole=Quaternion.Slerp(pelvicTurn,footTurn,.56f)*kneePole;
+    if(kicking){
+     // A fixed forward pole would flip as the heel passes hip height.
+     var arch=Vector3.Cross(ankle-h,Vector3.right).normalized+Vector3.right*.13f;
+     kneePole=Vector3.Slerp(kneePole,arch,Mathf.SmoothStep(0,1,player.StrikeWeight*1.92f));
+    }
     var knee=Knee(left?0:1,dt,h,ankle,Vector3.Lerp(kneePole,waterTurn*new Vector3(side*.85f*diveBlend,-1,0),waterBlend),s.thigh,s.shin);
+    if(ReviewSlide){
+     ReviewLegError=Mathf.Max(ReviewLegError,Mathf.Max(Mathf.Abs(Vector3.Distance(h,knee)-s.thigh),
+      Mathf.Abs(Vector3.Distance(knee,ankle)-s.shin)));
+     if(landGait&&supporting&&!entry.Active&&floorWeight>.8f){
+      ReviewStance|=left?1:2;
+      ReviewPlantOffset=Mathf.Max(ReviewPlantOffset,Vector3.Distance(terrainTarget,ankle)*ChildScale);
+     }
+    }
     Limb(t,t+1,h,knee);Fore(t+1,Rest(footidx),knee,ankle);
     var shoe=Quaternion.Euler(landGait?footPitch:90*prone-Mathf.Max(0,-step)*14*run*(1-crouch-seat-prone),0,0);
     if(bike)shoe=Quaternion.LookRotation(root.InverseTransformDirection(ValleyCycleAnatomy.WorldDirection(bike,cycleArm.ShoeMatrix.MultiplyVector(Vector3.forward))),root.InverseTransformDirection(ValleyCycleAnatomy.WorldDirection(bike,cycleArm.ShoeMatrix.MultiplyVector(Vector3.up))));
     shoe=Quaternion.Slerp(shoe,waterTurn*Quaternion.Euler(127,side*20*diveBlend,0),waterBlend);
     shoe=footTurn*Quaternion.Euler(0,(left?-6:23)*footSet,0)*shoe;
+    if(kicking)shoe=Quaternion.Slerp(shoe,Quaternion.Euler(15*kickLoad-(119-38*prone)*kickReach,8*kickLoad,-6*kickLoad),Mathf.SmoothStep(0,1,kickLoad*1.7f));
+    if(floorWeight>.001f&&soleNormal.y<.99997f){
+     var slope=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(Vector3.up,soleNormal),24);
+     shoe=Quaternion.Slerp(Quaternion.identity,slope,floorWeight)*shoe;
+    }
     Bone(footidx,ankle,shoe);Bone(footidx+2,ankle+shoe*(Rest(footidx+2)-Rest(footidx)),shoe);
     int volume=left?29:30;Bone(volume,knee,Quaternion.Slerp(bones[t].localRotation,bones[t+1].localRotation,.5f));
     int twist=left?25:26;Bone(twist,Vector3.Lerp(knee,ankle,.5f),bones[t+1].localRotation);
     float moved=Vector3.Distance(ankle,Rest(footidx));if(left)LeftFootTravel=moved;else RightFootTravel=moved;
-    var shoulder=hip+torso*(Rest(u)-Rest(0));var restWrist=Rest(u+1)+(Rest(u+1)-Rest(u)).normalized*s.forearm;
+    var shoulder=hip+torso*(Rest(u)-Rest(0))+(left?leadClavicle:mountClavicle);var restWrist=Rest(u+1)+(Rest(u+1)-Rest(u)).normalized*s.forearm;
     // The exact wrist comes from the source; the forearm midpoint is also exported.
     restWrist=Rest(left?23:24)*2-Rest(u+1);
     var wrist=hip+torso*(restWrist-Rest(0))+new Vector3(side*.018f*lateral*travel,.005f*rest.z+run*.118f,
@@ -1417,6 +2449,10 @@ namespace ValleyCamcorder
     }
     bool contact=bike||!player.lifting&&hand!=null&&hand.ContactActive&&!player.HandsFreeInWater;
     bool waving=!contact&&side>0&&owner.CanonicalGesture=="wave";
+    bool bare=full&&standing&&!contact&&player.hands.CurrentLeft!=null&&player.hands.CurrentRight!=null&&
+     !guarding&&!player.hands.CurrentLeft.ContactActive&&!player.hands.CurrentRight.ContactActive&&
+     FieldUniform.Role==FieldRole.Najin&&!player.Prone;
+    float relax=bare&&!waving?Mathf.SmoothStep(0,1,idle)*(1-airborne)*(1-landing)*(1-waterBlend):0;
     if(!contact&&!waving)wrist+=new Vector3(side*.024f,.024f+side*.009f,.056f+side*.017f)*idle;
     if(!contact&&!waving&&!bike&&!player.Car){
      float free=upright*(1-airborne)*(1-waterBlend);
@@ -1435,11 +2471,37 @@ namespace ValleyCamcorder
         .121f+.164f*arc-.052f*reachBack+.019f*Mathf.Sin(a-.59f));
      wrist=Vector3.Lerp(wrist,pump,sprint);
     }
+    if(guarding&&left&&!contact&&!waving){
+     var balancePalm=shoulder+new Vector3(-.087f+.044f*strikeTurn,
+         -.203f+.105f*Mathf.Abs(strikeTurn),.209f+.112f*strikeTurn-transfer.z);
+     wrist=Vector3.Lerp(wrist,balancePalm,brace);
+    }
     if(!contact&&!waving&&airborne>0)
      wrist=Vector3.Lerp(wrist,shoulder+new Vector3(side*.28f,-.11f,.17f),airborne)+Vector3.up*leap.z;
+    if(relax>0){
+     // Let the shoulder settle first, with the hand loose just beyond the
+     // trouser seam. Preserve a shallow bend instead of locking the elbow.
+     float breath=Mathf.Sin(age*1.61f+.39f*side);
+     shoulder+=torso*new Vector3(0,-.006f+.0014f*breath,.002f)*relax;
+     float lateralRest=.095f+.002f*breath;
+     float reachRest=.032f+.004f*side+.003f*breath;
+     float span=s.upperArm+s.forearm-.0048f-.0008f*breath;
+     float descent=Mathf.Sqrt(Mathf.Max(0,span*span-lateralRest*lateralRest-reachRest*reachRest));
+     wrist=Vector3.Lerp(wrist,shoulder+torso*new Vector3(side*lateralRest,-descent,reachRest),relax);
+    }
     if(waving)wrist=shoulder+new Vector3(.08f,.28f,.12f);
     bool handlebar=bike&&!(player.CycleWeapon&&(left||player.CycleService));
-    if(handlebar)wrist=CyclePoint(cycleArm.Wrist);else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
+    if(handlebar){
+     wrist=CyclePoint(cycleArm.Wrist);
+     // The grip is fixed to the bar. Use the remaining clavicle glide
+     // before constraining reach, with a little room for elbow flexion.
+     var toBar=wrist-shoulder;
+     float extension=Mathf.Max(0,toBar.magnitude-(s.upperArm+s.forearm-.010f));
+     shoulder+=toBar.normalized*Mathf.Min(.115f,extension);
+    }else if(contact)wrist=root.InverseTransformPoint(hand.frame.position);
+    bool working=full&&left&&utility&&!handlebar;
+    var initialWrist=wrist;
+    if(working)wrist=riderReach.Clear(wrist,shoulder,head,CyclePoint(cycleArm.Wrist));
     float freeStroke=contact?0:waterBlend;
     wrist=Vector3.Lerp(wrist,shoulder+waterTurn*ValleyGait.Stroke(side,0,stroke,diveBlend),freeStroke);
     if(left)caseLeft=shoulder;else caseRight=shoulder;
@@ -1456,9 +2518,17 @@ namespace ValleyCamcorder
      }
      shoulder+=toWrist.normalized*Mathf.Clamp(toWrist.magnitude-s.upperArm-s.forearm+.003f,0,limit);
     }
+    ValleyHouseArmor.SteeringHold wheel=default;
     if(player.Car&&!player.ScoutArmed){
      contact=false;
-     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(player.Car.HandTarget(left?-1:1)),Mathf.SmoothStep(0,1,player.Car.RideStage(scoutSeat)*12));
+     wheel=player.Car.SteeringFor(scoutSeat,side,hand,root.TransformPoint(shoulder),
+       (s.upperArm+s.forearm+.072f)*ChildScale);
+     var gripAt=wheel.Attach(player.Car.HandTarget(left?-1:1));
+     wrist=Vector3.Lerp(shoulder+new Vector3(side*.07f,-.34f,.21f),root.InverseTransformPoint(gripAt),Mathf.SmoothStep(0,1,player.Car.RideStage(scoutSeat)*12));
+     if(wheel.Active){
+      var reach=wrist-shoulder;
+      shoulder+=reach.normalized*Mathf.Clamp(reach.magnitude-s.upperArm-s.forearm+.004f,0,.082f);
+     }
     }
     // Use the same world-space reach for both views. A hand on a grip
     // remains owned by the item, so only the available palm takes a stroke.
@@ -1486,7 +2556,9 @@ namespace ValleyCamcorder
      carried=gear.ReviewFlagCase.PocketLid(root,hip,torso,hand);
      wrist=root.InverseTransformPoint(hand.frame.position);
     }
-    var requested=wrist;
+    // Preserve the complete hand-to-object transform across both the
+    // wind-up clearance and the subsequent anatomical reach projection.
+    var requested=working?initialWrist:wrist;
     if(full&&FieldUniform.Role!=FieldRole.Najin&&!contact&&!bike&&!player.Car&&prone<.2f&&freeStroke<.2f){
      var local=Quaternion.Inverse(torso)*(wrist-hip);
      local.x=side*Mathf.Max(.286f,local.x*side);
@@ -1511,6 +2583,7 @@ namespace ValleyCamcorder
      var adjust=root.TransformVector(wrist-requested);
      hand.frame.position+=adjust;
      if(left&&player.CloseWeapon)player.melee.root.position+=adjust;
+     else if(working&&gear.WeaponRoot)gear.WeaponRoot.position+=adjust;
      else if(left){
       player.Equipment.PresentationRoot.position+=adjust;
       if(player.CycleService)player.hands.CurrentRight.frame.position+=adjust;
@@ -1518,6 +2591,12 @@ namespace ValleyCamcorder
     }
     var pole=Vector3.Lerp(new Vector3(side*.7f,-.30f,-.45f),new Vector3(side*.26f,-.58f,-.92f),!bike&&!contact?run*upright:0);
     if(!contact)pole=Vector3.Lerp(pole,new Vector3(side*.31f,-.59f,-.87f),effort);
+    if(contact&&carrying&&upright>.01f){
+     // Carry weight below the wrists. This rotates the bend plane only.
+     float tuckWeight=stable*Mathf.SmoothStep(0,1,stancePhase);
+     var down=torso*new Vector3(side*(left?.30f:.36f),-.86f,-.39f);
+     pole=Vector3.Lerp(pole,down,tuckWeight*.78f);
+    }
     if(contact&&casePose&&left)pole=Vector3.Lerp(pole,new Vector3(-.36f,-.86f,.51f),gear.ReviewFlagCase.Cradle);
     if(contact)pole=Vector3.Lerp(pole,new Vector3(side*(.54f+drive.y*.12f),-.84f,-.73f),effort);
     pole=Vector3.Lerp(pole,waterTurn*new Vector3(side,.38f-.50f*diveBlend,-.27f),freeStroke);
@@ -1531,6 +2610,17 @@ namespace ValleyCamcorder
      float tuck=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.216f,-side*acrossBody.x));
      pole+=torso*Vector3.right*(side*.32f*tuck);
     }
+    if(scoutSeat!=null&&!player.ScoutArmed&&scoutSeat.Side==side){
+     float inward=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,.86f,scoutSeat.enter));
+     // While facing across the car the outer elbow points towards the
+     // hinge. Tuck it across the ribs before the cuff reaches the jamb.
+     float hinge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.31f,.465f,scoutSeat.enter))*
+      (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,.69f,scoutSeat.enter)));
+     float pad=Mathf.InverseLerp(.655f,.552f,player.Car.OuterElbow);
+     pole.x-=side*((.19f+.095f*pad)*inward+.26f*hinge)*(1-scoutSeat.lean)*(1-scoutSeat.rise);
+    }
+    if(working)pole=riderReach.Pole(wrist,shoulder);
+    if(relax>0)pole=Vector3.Slerp(pole,torso*new Vector3(side*.09f,-.1f,-1),relax);
     var elbow=Knee(left?2:3,dt,shoulder,wrist,pole,s.upperArm,s.forearm);
     if(!full&&plant>0){
      // Keep the planted wrist fixed and lead the forearm out of the lower
@@ -1541,6 +2631,21 @@ namespace ValleyCamcorder
      var back=Vector3.Slerp((shoulder-elbow).normalized,upper,blend);
      elbow=wrist+Vector3.Slerp((elbow-wrist).normalized,along,blend)*s.forearm;
      shoulder=elbow+back*s.upperArm;
+    }
+    int barBit=left?1:2;
+    barView&=~barBit;
+    if(!full&&handlebar&&FieldUniform.Role==FieldRole.Najin){
+     // The world shoulder belongs to the hidden shirt. Render its isolated
+     // arm skin through the elbow, anchored to the unchanged bar wrist.
+     barView|=barBit;
+     int k=left?0:4;
+     var upperTurn=Delta(Rest(u+1)-Rest(u),elbow-shoulder);
+     var lowerTurn=Delta(restWrist-Rest(u+1),wrist-elbow);
+     barArmSwap[k]=new(shoulder,upperTurn);
+     barArmSwap[k+1]=new(elbow,lowerTurn);
+     barArmSwap[k+2]=new((elbow+wrist)*.5f,lowerTurn);
+     barArmSwap[k+3]=new(elbow,Quaternion.Slerp(upperTurn,lowerTurn,.5f));
+     ValleyUniformArms.SleeveFromBelow(player.view.transform,root,side,wrist,ref elbow,ref shoulder);
     }
     Limb(u,u+1,shoulder,elbow);Fore(u+1,restWrist,elbow,wrist);
     int helper=left?27:28;Bone(helper,elbow,Quaternion.Slerp(bones[u].localRotation,bones[u+1].localRotation,.5f));
@@ -1556,6 +2661,14 @@ namespace ValleyCamcorder
        palmUp=Vector3.Slerp(palmUp,-groundUp,plant);
        grasp=Mathf.Lerp(grasp,.069f+.24f*liftHand,plant);
       }
+      if(bare)SizeBareHand(left?0:1,hand.frame);
+      if(relax>0){
+       // Keep the wrist nearly straight; the existing digit controller
+       // closes little and ring fingers first and leaves the thumb loose.
+       forward=Vector3.Slerp(forward,root.TransformDirection(torso*new Vector3(.027f*side,-1,.122f)),.62f*relax);
+       palmUp=Vector3.Slerp(palmUp,root.TransformDirection(torso*new Vector3(-side,0,-.18f)),relax);
+       grasp=Mathf.Lerp(grasp,.423f+.013f*Mathf.Sin(age*1.61f+.39f*side),relax);
+      }
       hand.FullBodyPose(root.TransformPoint(wrist),forward,palmUp,grasp,dt);
       hand.GroundPads(groundPoint,groundUp,plant*(1-liftHand));
      }
@@ -1563,15 +2676,26 @@ namespace ValleyCamcorder
       var palm=player.Car.PalmUp(scoutSeat,side);
       float grip=player.Car.GripBlend(scoutSeat,side);
       var towards=Vector3.Slerp(root.TransformDirection(f),player.Car.transform.forward,.42f);
+      if(wheel.Active)wheel.Aim(ref towards,ref palm);
       hand.FullBodyPose(root.TransformPoint(wrist),towards,palm,grip,dt);
+      if(wheel.Active)wheel.Close(hand);
      }
      if(waving)hand.ActingPose("wave",1,dt);
     }
     if(player.Car&&hand!=null)
-     player.Car.CoverWrist(left,contact?hand.sleeveElbow:root.TransformPoint(elbow),hand.frame,!full&&hand.frame.gameObject.activeInHierarchy);
+     // A driving hand belongs to the solved world arm. A short view cuff
+     // floating in front of a hidden upper arm ends in midair when panning.
+     player.Car.CoverWrist(left,contact?hand.sleeveElbow:root.TransformPoint(elbow),hand.frame,player.ScoutArmed&&!full&&hand.frame.gameObject.activeInHierarchy);
     string arm=left?"arm_left":"arm_right",sleeve=left?"sleeve_left":"sleeve_right";
-    bool bodyArm=full||handlebar||!contact||(!bike&&casePose);
-    freeUpper[left?0:1].gameObject.SetActive(bodyArm&&!full&&!bike&&!player.Car&&!player.Swimming&&FieldUniform.Role==FieldRole.Najin&&(player.Prone||prone>.15f));
+    // The shoulder launcher uses the view rig like other handheld items.
+    // At contact the same chain must own the forearm, wrist and palm.
+    bool bodyArm=full||handlebar||!contact;
+    // Both rigs have an Index 4. Keep the band with the wrist which owns
+    // the pose. Restoring it in a mirror must not activate a removed item.
+    if(left&&worldBracelet&&worldBracelet.enabled!=bodyArm)worldBracelet.enabled=bodyArm;
+    if(bodyArm)ValleyNajinAssets.WristLight(left,root.TransformPoint(elbow),root.TransformPoint(wrist),hand!=null?hand.frame.forward:Vector3.zero);
+    freeUpper[left?0:1].gameObject.SetActive((barView&barBit)!=0||
+     bodyArm&&!full&&!bike&&!player.Swimming&&FieldUniform.Role==FieldRole.Najin&&(player.Car?!player.ScoutArmed:player.Prone||prone>.15f));
     parts[arm].gameObject.SetActive(bodyArm);parts[sleeve].gameObject.SetActive(bodyArm&&(full||!player.Prone));
     MaxSegmentError=Mathf.Max(MaxSegmentError,Mathf.Abs(Vector3.Distance(h,knee)-s.thigh),Mathf.Abs(Vector3.Distance(knee,ankle)-s.shin),
      Mathf.Abs(Vector3.Distance(shoulder,elbow)-s.upperArm),Mathf.Abs(Vector3.Distance(elbow,wrist)-s.forearm));
@@ -1583,7 +2707,11 @@ namespace ValleyCamcorder
     var delta=Rest(i)-Rest(i==11?2:i-1);
     if(i==11){var tie=head+headTurn*delta;tail.SetColumn(3,new Vector4(tie.x,tie.y,tie.z,1));}else tail*=Matrix4x4.Translate(delta);
     var wave=cascade[i-11];
-    tail*=Matrix4x4.Rotate(Quaternion.Euler(wave.x*(i==11?31:7),0,wave.y*(i==11?20:7)));
+    // Distribute the bend instead of rotating the entire tail at the
+    // hair tie. Reduce root twist while retaining the trailing curl.
+    float pitchBend=i==11?18:i==12?8:7;
+    float rollBend=i==11?13:i==13?6:7;
+    tail*=Matrix4x4.Rotate(Quaternion.Euler(wave.x*pitchBend,0,wave.y*rollBend));
     Vector3 at=tail.GetColumn(3);
     if(i>11){
      var upper=bones[1].localPosition;
@@ -1601,15 +2729,11 @@ namespace ValleyCamcorder
    }
    if(full)UpdateSideHair(sideHair,bones,transform,controller,sideHairHits,player.interactionMask,dt,gear!=null&&gear.Visible&&gear.Selected==1?prone:0);
    bool lowView=!full&&!player.Car&&!bike&&!player.Swimming&&(player.Prone||prone>.15f);
-   bool hideTorso=player.Car&&!full||lowView;
-   if(cockpitHidden!=hideTorso){
-    cockpitHidden=hideTorso;
-    foreach(var bone in bones)if(bone){
-     var uniform=bone.Find("Patrol uniform");
-     if(uniform)uniform.gameObject.SetActive(!hideTorso);
-    }
-    parts["body"].gameObject.SetActive(!hideTorso);
-    parts["shirt"].gameObject.SetActive(!hideTorso);
+   bool hideTorso=(player.Car||bike||player.RiseCamera)&&!full||lowView;
+   bool lap=!full&&(bike||player.Car);
+   if(cockpitHidden!=hideTorso||cycleLap!=lap){
+    cockpitHidden=hideTorso;cycleLap=lap;
+    DrawTorso(!hideTorso);
    }
    Headwear(full);
    if(FieldUniform.Role!=FieldRole.Najin){
@@ -1617,55 +2741,144 @@ namespace ValleyCamcorder
     if(rig){
      bool crawling=!full&&player.Prone&&player.CrawlCamera>.001f;
      var uniformArms=rig.GetComponent<ValleyUniformArms>();
+     float bootWeight=bike?1:player.Car?1-Mathf.SmoothStep(0,1,player.Car.RideStage(scoutSeat)*4):(1-prone)*(1-seat);
+     uniformArms.FitSneakers(bootWeight);
      uniformArms.ShowFrontCover(full||gear==null||!gear.Visible);
-     uniformArms.Pose(bones,full||crawling,false,crawling,
-      crawling&&player.hands.CurrentLeft.ContactActive,crawling&&player.hands.CurrentRight.ContactActive);
+     if(bike)PoseBarSleeves(uniformArms,full);
+     else if(!full&&player.Car&&!player.ScoutArmed)uniformArms.Pose(bones,true,false,true);
+     else uniformArms.Pose(bones,full||crawling,false,crawling,
+      crawling&&player.hands.CurrentLeft.ContactActive,crawling&&player.hands.CurrentRight.ContactActive,
+      player.Car&&!player.ScoutArmed?seat:0);
     }
    }
    bool plain=full&&FieldUniform.Role==FieldRole.Najin;
    Drape(dt,plain);
-   for(int i=0;i<2;i++){
-    var deltoidPart=deltoid[i];if(!deltoidPart)continue;
-    bool show=full&&plain&&IndexFit.Clothes[1]!=0;
-    // A short sleeve hides only the top of the arm. Keep both elbow surfaces
-    // in the same lighting frame even when the deltoid patch is hidden.
-    if(plain||shoulderLit[i])LightShoulder(i,i==0?3:5,plain);
-    shoulderLit[i]=plain;
-    if(deltoidPart.gameObject.activeSelf!=show)deltoidPart.gameObject.SetActive(show);
-    if(originalShoulder[i])originalShoulder[i].enabled=!show;
-    if(!show)continue;
-    int u=i==0?3:5;
-    var joint=bones[u].localPosition;
-    var baseJoint=hip+torso*(Rest(u)-Rest(0));
-    // A curved, continuous surface instead of overlapping the upper
-    // arm with a separate ball. The final two guides follow the humerus.
-    var axis=(bones[u+1].localPosition-joint).normalized;
-    var inside=baseJoint+torso*new Vector3(i==0?.034f:-.034f,.006f,0);
-    var start=Vector3.Lerp(inside,joint,.76f);
-    var end=joint+axis*.040f;
-    var guide=shoulderGuide[i];
-    var orient=Quaternion.FromToRotation(Vector3.up,axis);
-    for(int j=0;j<guide.Length;j++){
-     if(j>2){
-      guide[j].localPosition=joint+axis*shoulderBind[j];
-      guide[j].localRotation=orient;
-      continue;
-     }
-     float t=(shoulderBind[j]+.060f)/.100f;
-     var a=Vector3.Lerp(inside,start,t);
-     var b=Vector3.Lerp(start,end,t);
-     guide[j].localPosition=Vector3.Lerp(a,b,t);
-     var tangent=Vector3.Slerp((b-a).normalized,axis,t);
-     guide[j].localRotation=Quaternion.FromToRotation(axis,tangent)*orient;
-    }
-   }
+   armSurfaces.Pose(plain,hip,torso);
    parts["head"].gameObject.SetActive(plain);parts["ponytail"].gameObject.SetActive(plain);
-   if(player.Car&&!player.ScoutArmed||full||player.HandsFreeInWater||!bike&&player.Equipment!=null&&player.Equipment.FlagSelected)player.hands.HideViewArms();
+   if(player.Car&&!player.ScoutArmed||full||player.HandsFreeInWater)player.hands.HideViewArms();
+  }
+  // Bear and Rabbit replace both base arms with the uniform. The steering
+  // hand has no view sleeve of its own. Keep that side rendered through the
+  // solved wrist even when the camera omits the head, collar and chest.
+  void PoseBarSleeves(ValleyUniformArms kit,bool full){
+   kit.Pose(bones,true,false,true,!full&&player.CycleWeapon,!full&&player.CycleService,
+    cycleEye:full?null:player.view.transform);
+  }
+  internal bool ReviewBarSleeve(out float gap){
+   gap=float.PositiveInfinity;
+   if(!player.Bicycle||BicycleAnatomy==null)return false;
+   if(!owner.ThirdPerson){
+    bool visible=BarLegsVisible();
+    Debug.Log($"BAR-LAP role={FieldUniform.Role} ok={visible}");
+    if(!visible)return false;
+   }
+   var end=2*bones[24].position-bones[6].position;
+   gap=Vector3.Distance(end,ValleyCycleAnatomy.WorldPoint(player.Bicycle,BicycleAnatomy.Right.Wrist));
+   if(FieldUniform.Role==FieldRole.Najin){
+    if(!parts["arm_right"].gameObject.activeInHierarchy)return false;
+    if(owner.ThirdPerson)return true;
+    var camera=player.view;
+    var upper=camera.WorldToViewportPoint(bones[5].position);
+    bool tucked=(upper.z<=camera.nearClipPlane||upper.y<0||upper.x>1||upper.x<0||upper.y>1)&&freeUpper[1].gameObject.activeInHierarchy;
+    Debug.Log($"BAR-HEM role=Najin shoulder={upper:F3} elbow={camera.WorldToViewportPoint(bones[6].position):F3} wristMm={gap*1000:F3} ok={tucked}");
+    return tucked;
+   }
+   var kit=root.Find("Patrol arms")?.GetComponent<ValleyUniformArms>();
+   if(!kit||!kit.links[4]||!kit.links[4].gameObject.activeInHierarchy)return false;
+   var skin=kit.links[4].GetComponentInChildren<Renderer>();
+   bool hidden=true;
+   if(!owner.ThirdPerson){
+    var eye=player.view;
+    var seam=eye.WorldToViewportPoint(kit.links[3].position);
+    var hinge=eye.WorldToViewportPoint(kit.links[4].position);
+    var cuff=kit.links[4].TransformPoint(Vector3.down*.294f);
+    float mm=Vector3.Distance(cuff,end)*1000;
+    hidden=(seam.z<=eye.nearClipPlane||seam.y<0||seam.x>1||seam.x<0||seam.y>1)&&mm<1;
+    Debug.Log($"BAR-HEM role={FieldUniform.Role} shoulder={seam:F3} elbow={hinge:F3} wristMm={mm:F3} ok={hidden}");
+   }
+   return hidden&&skin&&skin.enabled&&!skin.forceRenderingOff;
   }
   static readonly string[] MirrorParts={"head","ponytail","arm_left","arm_right","sleeve_left","sleeve_right"};
+  void DrawTorso(bool show){
+   for(int i=0;i<bones.Length;i++){
+    bool leg=i is 0 or 7 or 8 or 9 or 10 or 19 or 20;
+    if(bones[i]&&bones[i].Find("Patrol uniform") is Transform uniform)
+     uniform.gameObject.SetActive(show||cycleLap&&leg);
+   }
+   // The first canonical surface is both legs and a small collar loop,
+   // already masked by MaskCollar. The three other surfaces supply the
+   // chest and upper arms, which have separate first-person replacements.
+   var body=parts["body"];
+   bool legsOnly=!show&&cycleLap&&FieldUniform.Role==FieldRole.Najin;
+   for(int i=1;i<4&&i<body.childCount;i++)body.GetChild(i).gameObject.SetActive(!legsOnly);
+   body.gameObject.SetActive(show||legsOnly);
+   parts["shirt"].gameObject.SetActive(show);
+  }
+  bool BarLegsVisible(){
+   if(FieldUniform.Role==FieldRole.Najin){
+    var legs=torsoSurfaces[0];
+    return legs&&legs.enabled&&!legs.forceRenderingOff&&legs.gameObject.activeInHierarchy
+     &&!torsoSurfaces[1].gameObject.activeInHierarchy&&!parts["shirt"].gameObject.activeInHierarchy;
+   }
+   for(int i=7;i<=10;i++){
+    var part=bones[i].Find("Patrol uniform");
+    if(!part||!part.gameObject.activeInHierarchy)return false;
+   }
+   return !bones[1].Find("Patrol uniform")||!bones[1].Find("Patrol uniform").gameObject.activeInHierarchy;
+  }
+  readonly UnityEngine.Pose[] barArmSwap=new UnityEngine.Pose[8];
+  int barView;
+  void SwapBarJoints(int mask){
+   for(int i=0;i<2;i++){
+    if((mask&(1<<i))==0)continue;
+    SwapBone(3+2*i,4*i);SwapBone(4+2*i,4*i+1);
+    SwapBone(23+i,4*i+2);SwapBone(27+i,4*i+3);
+   }
+   void SwapBone(int at,int slot){
+    var bone=bones[at];
+    var other=barArmSwap[slot];
+    barArmSwap[slot]=new(bone.localPosition,bone.localRotation);
+    bone.SetLocalPositionAndRotation(other.position,other.rotation);
+   }
+  }
   internal int ShowMirrorParts()
   {
    int changed=0;
+   if(BodyVisible&&(player.Bicycle||player.Car)&&barView!=0){SwapBarJoints(barView);changed|=barView<<14;}
+   if(BodyVisible&&worldBracelet&&worldBracelet.gameObject.activeInHierarchy&&!worldBracelet.enabled){
+    worldBracelet.enabled=true;changed|=4096;
+   }
+   if(BodyVisible&&cockpitHidden){DrawTorso(true);changed|=256;}
+   if(BodyVisible&&FieldUniform.Role!=FieldRole.Najin){
+    // The first-person arm replacements are suppressed by the reflection
+    // camera. Restore the equipped uniform rather than Najin's bare sleeves.
+    var arms=root.Find("Patrol arms");
+    if(arms&&arms.TryGetComponent<ValleyUniformArms>(out var fitted)){
+     if(!arms.gameObject.activeSelf){
+      fitted.Pose(bones,true,tuck:player.Car&&!player.ScoutArmed?seat:0);
+      fitted.ShowFrontCover(true);
+      changed|=64;
+     }else if(!owner.ThirdPerson&&player.Car&&barView!=0){
+      fitted.Pose(bones,true,false,true);
+      changed|=65536;
+     }else if(!owner.ThirdPerson&&player.Bicycle){
+      PoseBarSleeves(fitted,true);
+      changed|=8192;
+     }else if(!owner.ThirdPerson&&player.Prone&&player.CrawlCamera>.001f){
+      // Crawling normally omits the limbs replaced by the view arms.
+      fitted.Pose(bones,true,false,true);
+      changed|=512;
+     }
+    }
+    if(!owner.ThirdPerson){Headwear(true);changed|=128;}
+    return changed;
+   }
+   if(BodyVisible)
+    for(int i=0;i<freeUpper.Length;i++){
+     if(!freeUpper[i]||!freeUpper[i].gameObject.activeSelf)continue;
+     freeUpper[i].gameObject.SetActive(false);
+     changed|=1024<<i;
+    }
    if(BodyVisible)
     for(int i=0;i<MirrorParts.Length;i++)
      if(parts.TryGetValue(MirrorParts[i],out var part)&&part&&!part.gameObject.activeSelf)
@@ -1678,7 +2891,29 @@ namespace ValleyCamcorder
   }
   internal void RestoreMirrorParts(int changed)
   {
-   if((changed&1)!=0)Headwear(false);
+   if((changed&49152)!=0)SwapBarJoints((changed>>14)&3);
+   if((changed&65536)!=0)PoseDriverUniform();
+   if((changed&4096)!=0&&worldBracelet)worldBracelet.enabled=false;
+   if((changed&256)!=0)DrawTorso(false);
+   if((changed&8192)!=0){
+    var arms=root.Find("Patrol arms");
+    if(arms&&arms.TryGetComponent<ValleyUniformArms>(out var kit))PoseBarSleeves(kit,false);
+   }
+   if((changed&512)!=0){
+    var arms=root.Find("Patrol arms");
+    if(arms&&arms.TryGetComponent<ValleyUniformArms>(out var fitted))
+     fitted.Pose(bones,true,false,true,player.hands.CurrentLeft.ContactActive,player.hands.CurrentRight.ContactActive);
+   }
+   for(int i=0;i<freeUpper.Length;i++)
+    if((changed&(1024<<i))!=0&&freeUpper[i])freeUpper[i].gameObject.SetActive(true);
+   if((changed&64)!=0){
+    var arms=root.Find("Patrol arms");
+    if(arms&&arms.TryGetComponent<ValleyUniformArms>(out var fitted)){
+     fitted.ShowFrontCover(player.Equipment==null||!player.Equipment.Visible);
+     arms.gameObject.SetActive(false);
+    }
+   }
+   if((changed&129)!=0)Headwear(false);
    for(int i=0;i<MirrorParts.Length;i++)
     if((changed&(1<<i))!=0)parts[MirrorParts[i]].gameObject.SetActive(false);
   }
@@ -1692,7 +2927,9 @@ namespace ValleyCamcorder
   readonly Quaternion[] rotations=new Quaternion[3];
   internal int HairAngle;
   internal int ReviewClubSide;
+  internal Transform ReviewDuelPeer;
   internal bool ReviewSlide,ReviewOverhead,ReviewGrip,ReviewLetters,ReviewReverse,ReviewProfile;
+  internal int ReviewSocket;
   internal float WristGap,PalmGap,CarryHeight;
   void Camera(){
    attachments[0]=player.Equipment.PresentationRoot;
@@ -1708,13 +2945,26 @@ namespace ValleyCamcorder
    }
    else if(ReviewSlide){
     var center=transform.position+Vector3.up*.493f;
-    var offset=transform.right*1.77f+Vector3.up*.192f+transform.forward*.59f;
+    var offset=ReviewFootReverse?
+      -transform.right*1.35f+Vector3.up*.625f+transform.forward*.62f:
+      transform.right*1.77f+Vector3.up*.192f+transform.forward*.59f;
     if(ReviewOverhead)offset=-transform.right*1.17f+Vector3.up*1.24f+transform.forward*.73f;
     if(ReviewGrip&&player.hands.CurrentRight!=null){
      center=player.hands.CurrentRight.PalmContact+transform.forward*.055f;
      if(player.Equipment.SupportHand.HasValue&&player.hands.CurrentLeft!=null)
       center=Vector3.Lerp(center,player.hands.CurrentLeft.PalmContact,.45f);
      offset=transform.right*(ReviewOverhead?-.46f:.46f)+Vector3.up*.075f+transform.forward*.19f;
+    }
+    if(ReviewSocket!=0){
+     var hand=ReviewSocket==2?player.hands.CurrentLeft:player.hands.CurrentRight;
+     var weapon=player.Equipment.WeaponRoot;
+     if(hand!=null&&weapon){
+      center=(hand.PalmContact*3+hand.DigitPad(0)+hand.DigitPad(2)+hand.DigitPad(4))/6;
+      var side=ReviewSocket==2?-1:1;
+      offset=ReviewSocket==3?
+       -weapon.up*.114f+weapon.forward*.076f-weapon.right*.032f:
+       weapon.right*(side*.114f)+weapon.forward*.036f-weapon.up*.014f;
+     }
     }
     if(ReviewLetters){
      var weapon=player.Equipment.WeaponRoot;
@@ -1748,18 +2998,45 @@ namespace ValleyCamcorder
        offset=weapon.right*.122f;
       }
      }
+     if(!ReviewProfile&&id>=7&&player.Equipment.eagle?.ReviewStamp is MeshRenderer letters&&letters){
+      var bounds=letters.localBounds;
+      var local=bounds.center;
+      var side=Mathf.Abs(local.x)>.0001f?Mathf.Sign(local.x):-1;
+      if(ReviewReverse)side=-side;
+      local.x=0;
+      center=letters.transform.TransformPoint(local);
+      float width=letters.transform.TransformVector(Vector3.forward*bounds.size.z).magnitude;
+      // Leave enough distance for the near plane even at child scale.
+      // A very short legend formerly put the review camera inside the receiver.
+      float sideDist=letters.transform.TransformVector(Vector3.right*(Mathf.Abs(bounds.center.x)+bounds.extents.x)).magnitude;
+      float slope=sideDist+Mathf.Max(player.view.nearClipPlane+.026f,width*1.27f+.011f);
+      offset=weapon.right*(side*slope)+weapon.up*(slope*.105f);
+     }
     }
     if(ReviewLetters&&player.Equipment.Selected==5&&!ReviewReverse)
      offset-=player.Equipment.WeaponRoot.forward*.122f;
+    if(ReviewDuelPeer){
+     // The pelvis follows the physical fall even after the actor stops.
+     var delta=ReviewDuelPeer.position-center;
+     center+=delta*.5f;
+     float retreat=Mathf.Max(0,delta.magnitude-.55f);
+     offset=transform.right*(2.03f+retreat)+Vector3.up*(.34f+retreat*.38f)+transform.forward*.24f;
+    }
     if(ReviewClubSide>0&&player.CloseWeapon){
      var item=player.melee.root;
-     center=item.position+item.forward*.111f;
-     offset=(ReviewClubSide==1?item.right:item.up)*.33f;
+     if(ReviewClubSide<=2){
+      center=item.position+item.forward*.111f;
+      offset=(ReviewClubSide==1?item.right:item.up)*.33f;
+     }else{
+      center=item.position+item.rotation*player.melee.HandleCenter;
+      offset=(ReviewClubSide==3?-item.right+item.up*.17f:item.up-item.right*.22f)*.226f;
+     }
      view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset,item.forward));
     }else view.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
    }
    else if(player.ScoutArmed)player.Car.ScoutView(true);
    else if(player.Bicycle)player.BicycleOrbit(view,focus);
+   else if(!owner.ThirdPerson&&player.RiseCamera)player.RiseView(view,focus,false);
    else if(player.lifting){
     var center=player.transform.position+Vector3.up*.76f+player.transform.forward*.28f;
     var ray=player.transform.right*2.05f-player.transform.forward*1.42f+Vector3.up*1.06f;
@@ -1780,6 +3057,7 @@ namespace ValleyCamcorder
      at=focus+travel.normalized*Mathf.Max(.30f,hit.distance-.12f);
     var lookAt=focus+root.right*Vector3.Dot(at-focus,root.right);
     view.SetPositionAndRotation(at,Quaternion.LookRotation(lookAt-at));
+    if(player.RiseCamera)player.RiseView(view,focus,true);
    }
    for(int i=0;i<attachments.Length;i++)attachments[i].SetPositionAndRotation(positions[i],rotations[i]);
    ThirdPersonReticleOffset=player.Equipment.ProjectThirdPersonAim();
@@ -1793,6 +3071,43 @@ namespace ValleyCamcorder
   Transform[] bones;List<Mesh> owned=new();int u=5,l=6;
   float twistAngle;
   internal Transform ViewElbow=>bones[l];
+  internal bool CheckViewWrist(Vector3 wrist,out float gapMm){
+   gapMm=wristGuide?1000*Vector3.Distance(wristGuide.position,wrist):-1;
+   if(!gameObject.activeInHierarchy||contactSkin==null||contactSkin.Length<2||!wristGuide)return false;
+   foreach(var r in contactSkin)if(!r||!r.enabled||r.forceRenderingOff||!r.gameObject.activeInHierarchy)return false;
+   return true;
+  }
+  Transform wristGuide;
+  void BindViewWrist(SkinnedMeshRenderer surface){
+   // Only the view rig owns this extra joint. The world rig, digits and
+   // hand mesh retain their original bind poses and contact coordinates.
+   var mesh=surface.sharedMesh;
+   var joints=surface.bones;
+   var bind=mesh.bindposes;
+   var weights=mesh.boneWeights;
+   var vertices=mesh.vertices;
+   Vector3 Rest(int i)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[i].at);
+   var wrist=2*Rest(u==3?23:24)-Rest(l);
+   var axis=(wrist-Rest(l)).normalized;
+   int guide=joints.Length;
+   wristGuide=new GameObject("Carpal transition").transform;
+   wristGuide.SetParent(transform,false);wristGuide.localPosition=wrist;
+   Array.Resize(ref joints,guide+1);joints[guide]=wristGuide;
+   Array.Resize(ref bind,guide+1);bind[guide]=Matrix4x4.Translate(-wrist);
+   for(int i=0;i<vertices.Length;i++){
+    var d=vertices[i]-wrist;
+    float along=Vector3.Dot(d,axis);
+    if(along<=-.055f)continue;
+    float w=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.055f,-.003f,along));
+    // Tuck the last ring inside the palm heel, not through the knuckles.
+    var radial=d-axis*along;
+    vertices[i]-=radial*(.14f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.018f,-.002f,along)));
+    vertices[i]+=axis*(.004f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.015f,-.001f,along)));
+    weights[i]=w>=.5f?new BoneWeight{boneIndex0=guide,boneIndex1=l,weight0=w,weight1=1-w}:
+                       new BoneWeight{boneIndex0=l,boneIndex1=guide,weight0=1-w,weight1=w};
+   }
+   mesh.vertices=vertices;mesh.bindposes=bind;mesh.boneWeights=weights;surface.bones=joints;
+  }
   internal void Redress()=>IndexFit.Dress(transform,bones,true);
   internal static Transform UpperSkin(Transform parent,float side,Transform[] bones,List<Mesh> owned){
    var upper=new GameObject("Upper arm").transform;upper.SetParent(parent,false);
@@ -1808,11 +3123,21 @@ namespace ValleyCamcorder
    arm.u=side<0?3:5;arm.l=arm.u+1;
    arm.bones=ValleyNajinAssets.Bones(arm.transform,ValleyNajinAssets.Data.rig);
    var skin=ValleyNajinAssets.Part(side<0?"arm_left":"arm_right",arm.transform,arm.bones,arm.owned);
+   arm.BindViewWrist(skin.GetComponentInChildren<SkinnedMeshRenderer>());
    // Contact arms omit the torso, which normally supplies the upper arm.
    UpperSkin(skin,side,arm.bones,arm.owned);
+   arm.contactSkin=skin.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+   arm.contactLight=new MaterialPropertyBlock();
    ValleyNajinAssets.Part(side<0?"sleeve_left":"sleeve_right",arm.transform,arm.bones,arm.owned);IndexFit.Dress(arm.transform,arm.bones,true);arm.gameObject.SetActive(false);return arm;
   }
-  internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active,float dt){
+  Renderer[] contactSkin;
+  MaterialPropertyBlock contactLight;
+  bool crawlLit;
+  internal void Pose(Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion handRotation,bool active,float dt,bool crawling=false){
+   bool lit=active&&crawling;
+   if(lit||crawlLit)ValleyNajin.ArmSurfaces.FrameLight(contactSkin,contactLight,shoulder,elbow,wrist,lit);
+   crawlLit=lit;
+   if(active)ValleyNajinAssets.WristLight(u==3,elbow,wrist,handRotation*Vector3.forward);
    // All weighted bones, including hips and neck, must follow the contact shoulder.
    Vector3 Rest(int i)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[i].at);
    transform.SetPositionAndRotation(shoulder-Rest(u),Quaternion.identity);transform.localScale=Vector3.one;
@@ -1820,6 +3145,9 @@ namespace ValleyCamcorder
    bones[u].SetPositionAndRotation(shoulder,Quaternion.FromToRotation(Rest(l)-Rest(u),elbow-shoulder));
    bones[l].SetPositionAndRotation(elbow,Quaternion.FromToRotation(restWrist-Rest(l),wrist-elbow));
    var axis=(wrist-elbow).normalized;
+   var towards=Quaternion.FromToRotation(axis,handRotation*Vector3.forward);
+   var turn=Quaternion.RotateTowards(Quaternion.identity,towards,45);
+   wristGuide.SetPositionAndRotation(wrist,turn*bones[l].rotation);
    var forearmUp=Vector3.ProjectOnPlane(bones[l].forward,axis);
    var handUp=Vector3.ProjectOnPlane(handRotation*Vector3.up,axis);
    if(handUp.sqrMagnitude>.0025f&&forearmUp.sqrMagnitude>.0025f){

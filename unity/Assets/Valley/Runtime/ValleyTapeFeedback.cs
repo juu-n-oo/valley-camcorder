@@ -23,9 +23,15 @@ namespace ValleyCamcorder
             scoreMark=account.drops=account.kills=account.neutral=account.captures=account.supplies=account.spent=0;
             Resupply?.ClearField();
         }
-        internal const int BicyclePrice=60;
-        internal static int Price(HouseKit k)=>k.scout>0?160+(k.scout-2)*10:
-            205+k.hull*10+(k.main==0?35:k.main==1?25:0)+(k.tracks?45:0);
+        // A rider must earn several credits before buying a vehicle.
+        // Scripted legacy equipment checks retain their original opening budget.
+        static readonly bool LegacyStore=BattleRules.Has("--index-review")&&!BattleRules.Audit;
+        static BattleRules Costs=>BattleRules.Balance;
+        internal static int BicyclePrice=>LegacyStore?60:Costs.cyclePrice;
+        internal static int Price(HouseKit k)=>LegacyStore?
+            (k.scout>0?160+(k.scout-2)*10:205+k.hull*10+(k.main==0?35:k.main==1?25:0)+(k.tracks?45:0)):
+            k.scout>0?Costs.scoutPrice+k.scout*Costs.scoutTrim+(k.flameScout?Costs.scoutBurner:0):
+            Costs.armorPrice+k.hull*Costs.hullTrim+(k.main==0?Costs.cannonUpgrade:k.main==1?Costs.rocketUpgrade:Costs.burnerUpgrade)+(k.tracks?Costs.trackUpgrade:0);
         internal void ReportWallets(){
             for(int i=0;i<soldiers.Length;i++){
                 var w=soldiers[i];
@@ -38,7 +44,7 @@ namespace ValleyCamcorder
         internal string rewardText;
         internal float rewardUntil;
         internal void Award(Wallet wallet,bool rabbit,Credit reason){
-            if(wallet==null)return;
+            if(wallet==null||StrategicView&&StrategicView.Managed&&(reason==Credit.Kill||!StrategicView.MatchLive))return;
             int points;
             switch(reason){
                 case Credit.Kill:wallet.kills++;points=pointsPerKill;break;
@@ -47,7 +53,13 @@ namespace ValleyCamcorder
                 case Credit.Heal:wallet.healingAwards++;points=10;break;
                 default:wallet.supplies++;points=20;break;
             }
-            if(Teams&&(wallet!=account||!StrategicView.Solo)){
+            if(Teams&&StrategicView.Managed){
+                if(reason==Credit.Supply)points=StrategicView.Rules.supplyPoints;
+                if(reason==Credit.Heal)points=StrategicView.Rules.medicalPoints;
+                int key=wallet==account?0:System.Array.IndexOf(soldiers,wallet)+1;
+                if(wallet==account||key>0)StrategicView.SupplyAward(key,points,reason==Credit.Supply);
+            }
+            else if(Teams&&(wallet!=account||!StrategicView.Solo)){
                 int gap=StrategicView.ScoreGap(rabbit);
                 foreach(var entry in combatIssued){
                     var car=entry.vehicle;
@@ -66,6 +78,7 @@ namespace ValleyCamcorder
             }
         }
         internal void NpcKill(ValleyCharacterDemo shooter,ValleyCharacterDemo target,int before){
+            if(shooter&&target&&before>target.Health)StrategicView?.Contact(shooter,target,before-target.Health);
             if(shooter&&target&&before>0&&target.Health<=0&&target.Rabbit!=shooter.Rabbit)
                 Award(shooter.wallet,shooter.Rabbit,Credit.Kill);
         }
@@ -78,13 +91,14 @@ namespace ValleyCamcorder
             armorImpact=severity;
             armorUntil=Time.unscaledTime+(severity==3?.58f:.29f);
         }
-        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer,ValleyCharacterDemo shooter=null){
+        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer,ValleyCharacterDemo shooter=null,int weapon=0){
             int before=actor.Health;
-            actor.ToyContact(point,direction,power,direct);
+            actor.ToyContact(point,direction,power,direct,weapon);
             if(fromPlayer)RecordHit(actor,before);else NpcKill(shooter,actor,before);
         }
         internal void RecordHit(ValleyCharacterDemo actor,int before){
             if(!actor||before<=0||actor.Health>=before)return;
+            StrategicView?.Contact(null,actor,before-actor.Health);
             int level=actor.Health<=0?3:before-actor.Health>=25||actor.Health<=30?2:1;
             float now=Time.unscaledTime;
             if(level==3){

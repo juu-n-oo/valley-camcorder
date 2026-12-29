@@ -67,7 +67,7 @@ namespace ValleyCamcorder
     canonical=gameObject.AddComponent<ValleyNajin>();canonical.owner=this;
     var voiceSource=Resources.Load<TextAsset>("ValleyYunmi/Character");
     var voiceRecipe=JsonUtility.FromJson<Recipe>(voiceSource.text);
-    voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;voice.spatialBlend=0;
+    voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;ValleyAudio.NearMic(voice,17);
     foreach(var bank in voiceRecipe.voice.banks){
      voiceBanks[bank.key]=bank;voiceAt[bank.key]=float.NegativeInfinity;voiceIndex[bank.key]=0;
      clips[bank.key]=Array.ConvertAll(bank.clips,n=>Resources.Load<AudioClip>("YunmiVoice/"+n));
@@ -102,7 +102,7 @@ namespace ValleyCamcorder
    foreach(var side in new[]{-1,1})Clone(side<0?"left_shoe":"right_shoe","shoe");
    ClipCyclePart("cycle_body","body",1.29f);ClipCyclePart("cycle_shirt","shirt",1.30f);
    parts["shoe"].gameObject.SetActive(false);parts["hand"].gameObject.SetActive(false);parts["hand_relaxed"].gameObject.SetActive(false);
-   voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;voice.spatialBlend=0;voice.volume=.62f;
+   voice=gameObject.AddComponent<AudioSource>();voice.playOnAwake=false;ValleyAudio.NearMic(voice,17);voice.volume=.62f;
    foreach(var bank in recipe.voice.banks){
     voiceBanks[bank.key]=bank;voiceAt[bank.key]=float.NegativeInfinity;voiceIndex[bank.key]=0;
     clips[bank.key]=Array.ConvertAll(bank.clips,n=>Resources.Load<AudioClip>("YunmiVoice/"+n));
@@ -261,6 +261,7 @@ namespace ValleyCamcorder
   internal string CanonicalGesture=>ReviewGesture??(age<actionUntil?actionGesture:"idle");
   internal void CanonicalStep(float dt){age+=dt;cooldown=Mathf.Max(0,cooldown-dt);Expression="neutral";}
   void LateUpdate(){
+    using var frameTimer=new FieldTrace.Measurement("Yunmi.LateUpdate");
    if(canonical)return;
    if(!model||!player)return;
    if(player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.V))ThirdPerson=!ThirdPerson;

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ValleyCamcorder
 {
-    public sealed class ValleyAudio : MonoBehaviour
+    public sealed partial class ValleyAudio : MonoBehaviour
     {
         public AudioClip[] recordings;
         public Transform listener;
@@ -23,7 +23,7 @@ namespace ValleyCamcorder
         float mechanismTarget, boosterTarget, depthTarget;
         float fatigue, distance, nextBreath, brushDistance;
         bool hadEffort;
-        AudioClip previous;
+        AudioClip previous,previousBreath;
         public string BreathBank {get;private set;}
         public bool BreathPlaying=>breath&&breath.isPlaying;
         public string LastCue { get; private set; }
@@ -45,18 +45,130 @@ namespace ValleyCamcorder
         }
 
         internal void WorldArc(Vector3 at){
-            if(!listener||(listener.position-at).sqrMagnitude>55*55)return;
+            if(!listener||(Ear-at).sqrMagnitude>55*55)return;
             var sample=ActionClip("Arc");
             if(!sample)return;
-            var source=WorldSource("Broken line",at,transform,.8f);
-            source.minDistance=5;source.maxDistance=55;source.spatialBlend=1;
-            source.clip=sample;source.Play();Destroy(source.gameObject,sample.length+.15f);
+            var source=Impact(debrisVoices,at,.8f,5,55,1);
+            if(source){source.clip=sample;source.Play();}
         }
 
-        internal AudioClip ActionClip(string key){
+        // Model mix of the supplied ActionAudio takes and the local, synthesized
+        // gas/mechanism clips (tools/unity/*-model.py). These are game sound
+        // designs using shared recordings across models.
+        internal readonly struct GunTone {
+            internal readonly string body;
+            internal readonly float pitch,gas;
+            internal readonly int attack,seat,rack,latch;
+            internal GunTone(string body,float pitch,float gas,int attack,int seat,int rack,int latch){
+                this.body=body;this.pitch=pitch;this.gas=gas;this.attack=attack;
+                this.seat=seat;this.rack=rack;this.latch=latch;
+            }
+        }
+        internal static GunTone ToneFor(int slot)=>slot switch{
+            // Primary take numbers address the sorted ActionAudio banks.
+             6=>new GunTone("Eagle",    .935f,.38f,0,2,0,1),
+             7=>new GunTone("Glock",   1.104f,.29f,1,1,3,0),
+             8=>new GunTone("Revolver", .976f,.31f,0,0,1,2),
+             9=>new GunTone("M9",      1.032f,.34f,1,0,2,1),
+            10=>new GunTone("Mac10",   1.128f,.27f,1,1,1,0),
+            11=>new GunTone("Uzi",      .966f,.35f,0,2,0,1),
+            12=>new GunTone("Spas",     .953f,.30f,0,0,1,1),
+            13=>new GunTone("M1887",    .908f,.39f,1,2,0,2),
+            14=>new GunTone("M1897",    .996f,.33f,2,1,2,0),
+            15=>new GunTone("M30",      .875f,.42f,3,2,2,2),
+            18=>new GunTone("Eagle",    .925f,.38f,0,2,2,2), // FAL
+            19=>new GunTone("M1887",    .938f,.33f,1,0,0,1), // Kar98
+            20=>new GunTone("M9",      1.065f,.28f,2,1,3,0), // M16
+            21=>new GunTone("Glock",    .993f,.35f,2,0,1,1), // MP5
+            22=>new GunTone("Uzi",     1.018f,.34f,1,2,1,0), // ACR
+            23=>new GunTone("Mac10",   1.109f,.30f,0,0,3,1), // AK74U
+            24=>new GunTone("M1897",    .973f,.37f,1,2,0,2), // AKM
+            25=>new GunTone("Glock",   1.038f,.32f,2,1,2,0), // AUG
+            26=>new GunTone("Spas",     .903f,.40f,0,2,0,2), // AWM
+            27=>new GunTone("M30",      .822f,.47f,1,3,2,2), // Barrett
+            28=>new GunTone("M1897",   1.048f,.32f,3,0,3,1), // Benelli
+            29=>new GunTone("M1887",    .867f,.43f,2,3,2,1), // CheyTac
+            _=>default
+        };
+        readonly Dictionary<string,Dictionary<string,AudioClip>> fieldLayers=new();
+        internal bool ReviewGunAudio {get;private set;}
+        readonly Dictionary<string,AudioClip> fieldFoley=new();
+        internal readonly ValleyTouchAudio Touch=new();
+        // Existing layer slot only. The transient and the pitch-matched body
+        // share a source, avoiding another voice for every automatic round.
+        // Reuse the canopy check. Never cast an extra ray or create a source per round.
+        internal bool ListenerSheltered;
+        internal bool? ReviewRifleShelter;
+        internal int ReviewRifleRacks;
+        internal bool CoveredReport(Vector3 origin){
+            if(ReviewRifleShelter.HasValue)return ReviewRifleShelter.Value;
+            return ListenerSheltered&&listener&&(Ear-origin).sqrMagnitude<81;
+        }
+        internal AudioClip FoleyLayer(int slot,string cue,int shots,bool covered=false,bool terminal=false){
+            string key=cue switch{
+                "Vent" when slot==6=>terminal?"HeavyStop":"HeavyPulse",
+                "Vent" when slot==9=>terminal?"LightStop":"LightPulse",
+                "Rack" when slot==6&&terminal=>"HeavyRelease",
+                "Rack" when slot==9&&terminal=>"LightRelease",
+                "Rack" when slot==7=>"CompactSlide",
+                "Rack" when slot==11=>"TopBolt",
+                "Latch" when slot==8=>"SwingClear",
+                "Vent" when slot is 12 or 13 or 14 or 28=>"ForestTail",
+                "Vent" when slot==20&&!covered=>(shots&1)==0?"ServiceReport":"ServiceReportB",
+                "Vent" when slot==20=>"Tone20Room",
+                "Vent" when slot==22=>covered?"Tone22Room":"Tone22Fire",
+                "Vent" when slot==23=>covered?"Tone23Room":"Tone23Fire",
+                "Latch" when slot==20=>"Tone20Latch",
+                "Latch" when slot==22=>"Tone22Latch",
+                "Latch" when slot==23=>"Tone23Latch",
+                "Seat" when slot==20=>"Tone20Seat",
+                "Seat" when slot==22=>"Tone22Seat",
+                "Seat" when slot==23=>"Tone23Seat",
+                "Rack" when slot==20=>"Tone20Rack",
+                "Rack" when slot==22=>"Tone22Rack",
+                "Rack" when slot==23=>"Tone23Rack",
+                "Rack" when slot==8=>"Cylinder",
+                "Spill" when slot==8=>"Catch",
+                "Latch" when slot is 6 or 7 or 9 or 10 or 11 or 21=>"Catch",
+                "Latch" when slot is 18 or 24 or 25=>"MagCatch",
+                "Seat" when slot is 18 or 24 or 25=>"MagLock",
+                "Seat" when slot is 6 or 7 or 9 or 10 or 11 or 21=>"Seat",
+                "Rack" when slot is 6 or 9 or 21=>"Slide",
+                "Lift" when slot==19=>"StripLift",
+                "Lift" when slot is 26 or 29=>"ScopeLift",
+                "SlideOut" when slot is 26 or 29=>"ScopePull",
+                "SlideOut" when slot==19=>"ScopePull",
+                "Strip" when slot==19=>"StripPress",
+                "Rack" when slot==19=>"StripLock",
+                "Rack" when slot is 26 or 29=>"ScopeClose",
+                "Rack" when slot is 18 or 24 or 25 or 27=>"Return",
+                "Pump" when slot==14=>(shots&1)==0?"PumpPull":"PumpPullB",
+                "Rack" when slot==14=>(shots&1)==0?"PumpClose":"PumpCloseB",
+                "Single"=>"Report",
+                "Vent" when slot==21=>terminal?"DoorLast":"DoorBurst",
+                "Vent" when slot==27&&!covered=>"HeavyRange",
+                "Vent" when slot is 19 or 26 or 27 or 29=>covered?"CarbineSnap":"TreeLine",
+                "Vent" when slot is 18 or 25=>"CarbineSnap",
+                // Keep the revolver and bolt-action body takes distinct from the common report.
+                "Vent" when slot==24=>terminal?"DistantLast":
+                    shots%5==0?"StreetRelease":shots%3==0?"CarbineSnap":"DistantVolley",
+                "Vent" when (shots&1)!=0&&slot is (7 or 10 or 11)=>"Snap",
+                _=>null
+            };
+            return key!=null&&fieldFoley.TryGetValue(key,out var sample)?sample:null;
+        }
+        internal AudioClip FieldLayer(string body,string cue){
+            if(body!=null&&fieldLayers.TryGetValue(body,out var set)&&set.TryGetValue(cue,out var clip))return clip;
+            return null;
+        }
+
+        internal AudioClip ActionClip(string key,int primary=-1){
             if(!actions.TryGetValue(key,out var bank))return null;
+            int skip=previousAction.TryGetValue(key,out int previousTake)?previousTake:-1;
             int i;
-            if(bank.Count>1&&previousAction.TryGetValue(key,out int skip)){
+            if(primary>=0&&primary<bank.Count&&primary!=skip&&(skip<0||actionRandom.Next(4)!=0))
+                i=primary;
+            else if(bank.Count>1&&skip>=0){
                 i=actionRandom.Next(bank.Count-1);
                 if(i>=skip)i++;
             }else i=actionRandom.Next(bank.Count);
@@ -65,7 +177,7 @@ namespace ValleyCamcorder
         }
         internal int OpenedDoors,ClosedDoors;
         internal void DoorCue(Vector3 at,bool opening,bool sliding=false){
-            if(!listener||(listener.position-at).sqrMagnitude>18*18)return;
+            if(!listener||(Ear-at).sqrMagnitude>18*18)return;
             void Play(string key,float delay,float amount){
                 var clip=ActionClip(key);
                 if(!clip)return;
@@ -94,29 +206,98 @@ namespace ValleyCamcorder
         }
         internal int BrassRings,BrassLandings;
         double nextBrassContact;
-        internal void CaseRing(Vector3 point,bool ground,int ordinal){
-            if(!listener||(point-listener.position).sqrMagnitude>18*18)return;
-            var clip=ActionClip("Eject")??ActionClip("Latch");
-            if(!clip)return;
-            var voice=WorldSource("Tumbling brass",point,transform,ground?.26f:.17f);
-            voice.pitch=(ground?1.37f:1.79f)+.055f*(ordinal%4);
-            var filter=voice.gameObject.AddComponent<AudioHighPassFilter>();
-            filter.cutoffFrequency=ground?950:1800;
-            // Keep individual transients distinct even when several cases clear in one frame.
-            double now=AudioSettings.dspTime;
-            double when=System.Math.Max(now+.008,nextBrassContact);
-            nextBrassContact=when+(ground?.033:.024);
-            voice.clip=clip;
-            voice.PlayScheduled(when);
-            if(ground)BrassLandings++;else BrassRings++;
-            Destroy(voice.gameObject,(float)(when-now)+clip.length+.12f);
+        internal int BrassDrops;
+        struct BrassVoice{
+            internal AudioSource source;
+            internal AudioHighPassFilter filter;
+            internal ValleyBrassMonitor meter;
+            internal double available;
         }
-        internal void MeleeCue(Vector3 at,bool hit,bool blade){
+        // Six contacts for one cylinder plus room for a second nearby actor.
+        readonly BrassVoice[] brassVoices=new BrassVoice[12];
+        void PrepareBrass(){
+            for(int i=0;i<brassVoices.Length;i++){
+                var source=WorldSource("Tumbling brass",Vector3.zero,transform,0);
+                source.priority=104;
+                source.dopplerLevel=0;
+                source.maxDistance=18;
+                brassVoices[i].source=source;
+                brassVoices[i].filter=source.gameObject.AddComponent<AudioHighPassFilter>();
+            }
+        }
+        internal void ReviewBrassPlayback(){
+            for(int i=0;i<brassVoices.Length;i++)
+                brassVoices[i].meter=brassVoices[i].source.gameObject.AddComponent<ValleyBrassMonitor>();
+        }
+        internal void ReadBrassPlayback(out int rings,out int landings){
+            rings=landings=0;
+            foreach(var slot in brassVoices)if(slot.meter){
+                rings+=System.Threading.Volatile.Read(ref slot.meter.rings);
+                landings+=System.Threading.Volatile.Read(ref slot.meter.landings);
+            }
+        }
+        internal int HullCues,HullRollCues;
+        internal void HullContact(Vector3 at,int ordinal,bool roll,float speed)
+        {
+            if(!listener||(at-Ear).sqrMagnitude>144)return;
+            if(!fieldFoley.TryGetValue(roll?"HullRoll":"HullTouch",out var clip)||!clip)return;
+            double now=AudioSettings.dspTime;
+            for(int i=0;i<brassVoices.Length;i++){
+                ref var slot=ref brassVoices[i];
+                if(slot.available>now||slot.source.isPlaying)continue;
+                var source=slot.source;
+                source.transform.position=at;
+                source.pitch=.925f+.044f*(ordinal%5)+(roll?.085f:0);
+                source.volume=(roll?.123f:.224f)*Mathf.Lerp(.56f,1,Mathf.InverseLerp(.55f,4,speed));
+                slot.filter.cutoffFrequency=roll?865:560;
+                slot.available=now+.03+clip.length/source.pitch;
+                source.clip=clip;
+                if(slot.meter)slot.meter.Arm(true);
+                source.PlayScheduled(now+.009);
+                if(roll)HullRollCues++;else HullCues++;
+                return;
+            }
+        }
+
+        internal void CaseRing(Vector3 point,bool ground,int ordinal,bool personal){
+            if(!listener||(point-Ear).sqrMagnitude>18*18)return;
+            // Only the first sorted take is loose metal. The other is a slide stroke.
+            var clip=actions.TryGetValue("Eject",out var eject)&&eject.Count>0?eject[0]:ActionClip("Latch");
+            if(!clip)return;
+            // Table scrubbing must never schedule impacts after a seek.
+            // Character-world contacts remain independent of the local bus.
+            float gain=personal?Touch.Register(6,clip,"Brass"):1f;
+            if(gain<=0)return;
+            double now=AudioSettings.dspTime;
+            for(int i=0;i<brassVoices.Length;i++){
+                ref var slot=ref brassVoices[i];
+                if(slot.available>now||slot.source.isPlaying)continue;
+                var voice=slot.source;
+                voice.transform.position=point;
+                int part=ordinal%3;
+                voice.volume=gain*(ground?.24f:.215f)*(part==1?.87f:1);
+                voice.pitch=(ground?1.06f:1.43f)+(part==0?.14f:part==1?-.09f:.03f);
+                slot.filter.cutoffFrequency=ground?740:1230;
+                // Keep impacts distinct without accumulating a long queue when
+                // several actors reload together. Reserve until the clip ends.
+                double when=Math.Min(now+.09,Math.Max(now+.008,nextBrassContact));
+                nextBrassContact=when+(ground?.032:.022)+(part==1?.008:part==2?-.006:0);
+                slot.available=when+clip.length/voice.pitch+.01;
+                voice.clip=clip;
+                if(slot.meter)slot.meter.Arm(ground);
+                voice.PlayScheduled(when);
+                if(ground)BrassLandings++;else BrassRings++;
+                return;
+            }
+            BrassDrops++;
+        }
+        internal void MeleeCue(Vector3 at,bool hit,bool blade,bool personal=false){
             var clip=hit?softImpact:swing;
-            if(!clip||Vector3.Distance(at,listener.position)>22)return;
-            var source=WorldSource("Melee",at,transform,hit?.71f:.43f);
-            source.pitch=(blade?1.17f:.88f)*UnityEngine.Random.Range(.94f,1.06f);
-            source.clip=clip;source.Play();Destroy(source.gameObject,clip.length/.8f+.12f);
+            if(!clip||Vector3.Distance(at,Ear)>22)return;
+            float level=personal?Touch.Register(hit?4:0,clip,hit?"Strike":"Swing"):1;
+            if(level<=0)return;
+            var source=Impact(impacts,at,(hit?.71f:.43f)*level,1.1f,22,(blade?1.17f:.88f)*UnityEngine.Random.Range(.94f,1.06f));
+            if(source){source.clip=clip;source.Play();}
         }
         internal int SmsPresses {get;private set;}
         internal void SmsButton(){
@@ -124,6 +305,40 @@ namespace ValleyCamcorder
             SmsPresses++;
             cues.pitch=1;
             cues.PlayOneShot(phoneKey,.31f);
+        }
+        AudioClip cleanSeat,cleanRack;
+        // The original Seat-3 and Rack-2 recordings contain strong 70–74 Hz
+        // handling rumble. Make short playback copies once, preserving the assets.
+        AudioClip TrimRumble(string bank,string take,float cutoff){
+            if(!actions.TryGetValue(bank,out var list))return null;
+            for(int index=0;index<list.Count;index++){
+                var clip=list[index];
+                if(!clip||clip.name!=take||clip.loadState!=AudioDataLoadState.Loaded||
+                   clip.loadType!=AudioClipLoadType.DecompressOnLoad)continue;
+                int channels=clip.channels;
+                var data=new float[clip.samples*channels];
+                if(!clip.GetData(data,0))continue;
+                // Second-order Butterworth high pass with independent channel history.
+                double k=Math.Tan(Math.PI*cutoff/clip.frequency),q=Math.Sqrt(2)*k;
+                double gain=1/(1+q+k*k),a=2*(k*k-1)*gain,b=(1-q+k*k)*gain;
+                for(int ch=0;ch<channels;ch++){
+                    double x1=0,x2=0,y1=0,y2=0;
+                    for(int i=ch;i<data.Length;i+=channels){
+                        double x=data[i],y=gain*(x-2*x1+x2)-a*y1-b*y2;
+                        x2=x1;x1=x;y2=y1;y1=y;
+                        data[i]=Mathf.Clamp((float)y,-1,1);
+                    }
+                }
+                var copy=AudioClip.Create(take,clip.samples,clip.channels,clip.frequency,false);
+                if(!copy.SetData(data,0)){Destroy(copy);return null;}
+                list[index]=copy;
+                return copy;
+            }
+            return null;
+        }
+        void OnDestroy(){
+            if(cleanSeat)Destroy(cleanSeat);
+            if(cleanRack)Destroy(cleanRack);
         }
         void Awake()
         {
@@ -152,18 +367,21 @@ namespace ValleyCamcorder
                 clips.Add(clip);
             }
             steps=Source("Ground contact");
-            steps.volume=.465f;
+            steps.volume=.435f;
             var contactFilter=steps.gameObject.AddComponent<AudioHighPassFilter>();
-            contactFilter.cutoffFrequency=82;contactFilter.highpassResonanceQ=.66f;
+            // Remove boot thump without filtering away gravel and sole transients.
+            // Field and leaf recordings contain a 55-150 Hz wind pulse.
+            // Shape it before the contact mixes with the listener, not on the master.
+            contactFilter.cutoffFrequency=218;contactFilter.highpassResonanceQ=.61f;
             var tread=steps.gameObject.AddComponent<AudioLowPassFilter>();
             tread.cutoffFrequency=3850;tread.lowpassResonanceQ=.62f;
-            breath=Source("Najin breathing");breath.volume=.54f;
+            breath=Source("Najin breathing");breath.volume=.44f;
             var breathRumble=breath.gameObject.AddComponent<AudioHighPassFilter>();
             breathRumble.cutoffFrequency=175;
             breathRumble.highpassResonanceQ=.72f;
             var breathHiss=breath.gameObject.AddComponent<AudioLowPassFilter>();
-            breathHiss.cutoffFrequency=3900;
-            breathHiss.lowpassResonanceQ=.75f;
+            breathHiss.cutoffFrequency=3170;
+            breathHiss.lowpassResonanceQ=.64f;
 
             foreach(var clip in Resources.LoadAll<AudioClip>("ValleyFixtureAudio"))
             {
@@ -177,7 +395,30 @@ namespace ValleyCamcorder
                 if(clip&&clip.loadType!=AudioClipLoadType.Streaming&&
                     clip.loadState==AudioDataLoadState.Unloaded&&clip.LoadAudioData())warmed++;
             }
+            foreach(var clip in Resources.LoadAll<AudioClip>("FieldFoley")){
+                if(clip.name=="Rubble0"||clip.name=="Rubble1")effects[clip.name]=clip;
+                else fieldFoley[clip.name]=clip;
+                Prepare(clip);
+            }
+            Touch.Prepare(listener?listener:transform,fieldFoley);
+            ReviewGunAudio=Array.IndexOf(Environment.GetCommandLineArgs(),"--weapon-cue-log")>=0;
+            foreach(var key in new[]{"Auto","Rifle","Scatter","Light","Seat","Rack","Draw","Eject","Latch","Pump"})
+                if(actions.TryGetValue(key,out var takes))takes.Sort((a,b)=>string.CompareOrdinal(a.name,b.name));
+            // Resolve the shared long-gun layers before gameplay. No paths,
+            // synchronous Resources loads or extra voices in the firing loop.
+            for(int id=18;id<=29;id++){
+                var body=ToneFor(id).body;
+                if(fieldLayers.ContainsKey(body))continue;
+                var set=fieldLayers[body]=new Dictionary<string,AudioClip>();
+                foreach(var clip in Resources.LoadAll<AudioClip>(body)){
+                    set[clip.name]=clip;
+                    Prepare(clip);
+                }
+            }
             foreach(var group in actions.Values)foreach(var sample in group)Prepare(sample);
+            cleanSeat=TrimRumble("Seat","Seat-3",165);
+            cleanRack=TrimRumble("Rack","Rack-2",135);
+            if(ReviewGunAudio)Debug.Log($"CUE FILTER seat={cleanSeat!=null} rack={cleanRack!=null}");
             foreach(var clip in recordings)Prepare(clip);
             foreach(var clip in effects.Values)Prepare(clip);
             foreach(var group in worldCues.Values)foreach(var clip in group)Prepare(clip);
@@ -209,22 +450,30 @@ namespace ValleyCamcorder
             falls=new GameObject("Waterfall audio").AddComponent<AudioSource>();
             falls.transform.SetParent(transform,false);
             falls.loop=true;
-            falls.spatialBlend=.46f;
-            falls.minDistance=32;
-            falls.maxDistance=88;
+            Space(falls,88);
             falls.clip=WaterLoop();
             fallsFilter=falls.gameObject.AddComponent<AudioLowPassFilter>();
             falls.volume=0;
             falls.Play();
+            PrepareImpactVoices(blasts,"Blast",43);
+            PrepareImpactVoices(impacts,"Impact",66);
+            PrepareImpactVoices(debrisVoices,"Debris",112);
+            PrepareImpactVoices(details,"Impact detail",109);
+            PrepareShots(gunVoices,16,true);
+            PrepareShots(passVoices,6,false);
+            PrepareBrass();
+            PrepareReflex();
         }
 
         void Update()
         {
+            using var entryAudit=ValleyEntryReview.Measure(6);
             if (world.Map == null) return;
-            var at=world.Map.FallPoint(listener.position);
+            ReflexFade();
+            var at=world.Map.FallPoint(Ear);
             falls.transform.position=at;
-            var range=Vector3.Distance(at,listener.position);
-            falls.volume=.62f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,74,range)))*(1-.82f*depthTarget);
+            var range=Vector3.Distance(at,Ear);
+            falls.volume=ValleyQuarter.Live?0:.62f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,74,range)))*(1-.82f*depthTarget);
             Fade(depth,depthTarget,Time.deltaTime);
             var cutoff=Mathf.Lerp(22000,610,Mathf.SmoothStep(0,1,depth.volume/.47f));
             cueFilter.cutoffFrequency=motorFilter.cutoffFrequency=boosterFilter.cutoffFrequency=fallsFilter.cutoffFrequency=cutoff;
@@ -233,8 +482,9 @@ namespace ValleyCamcorder
         AudioSource Source(string name)
         {
             var child=new GameObject(name);
-            child.transform.SetParent(transform,false);
+            child.transform.SetParent(listener?listener:transform,false);
             var source=child.AddComponent<AudioSource>();
+            if(name!="Original camcorder rewind recording")NearMic(source);
             source.playOnAwake=false;
             return source;
         }
@@ -259,10 +509,16 @@ namespace ValleyCamcorder
             return kind;
         }
 
-        public void Cue(string name,float volume=1)
+        public void Cue(string name,float volume=1)=>PlayCue(name,volume,-1);
+        internal void PersonalCue(string name,float volume=1,int layer=0)=>PlayCue(name,volume,layer);
+        void PlayCue(string name,float volume,int layer)
         {
             if(!effects.TryGetValue(name,out var clip)) return;
             LastCue=name;
+            if(layer>=0){
+                volume*=Touch.Register(layer,clip,name);
+                if(volume<=0)return;
+            }
             if(name=="rewind"){rewindRecording.Stop();rewindRecording.clip=clip;rewindRecording.loop=false;rewindRecording.pitch=1;rewindPlayed=true;rewindRecording.Play();return;}
             cues.pitch=UnityEngine.Random.Range(.96f,1.055f);
             cues.PlayOneShot(clip,volume);
@@ -291,8 +547,17 @@ namespace ValleyCamcorder
             BoosterCharge=Mathf.Clamp01(charge);
             boosterTarget=charge>0 ? Mathf.Lerp(.10f,.62f,Mathf.Pow(BoosterCharge,1.55f)) : 0;
             if(charge>0) booster.pitch=Mathf.SmoothStep(.94f,2.14f,BoosterCharge)*pitch;
-            Fade(mechanism,mechanismTarget,dt);
-            Fade(booster,boosterTarget,dt*1.65f);
+            // The feed and booster share a body bus. Do not change the
+            // gameplay spool ramp when muting, seeking or isolating layers.
+            float bus=1;
+            if(mechanismTarget>0&&mechanism.clip)bus=Touch.Register(1,mechanism.clip,feeder);
+            if(boosterTarget>0&&booster.clip)bus=Touch.Register(1,booster.clip,"Boost");
+            if(Touch.Scrubbing||Touch.mute[1]){
+                mechanism.volume=booster.volume=0;
+                bus=0;
+            }
+            Fade(mechanism,mechanismTarget*bus,dt);
+            Fade(booster,boosterTarget*bus,dt*1.65f);
         }
 
         public void StopLauncherMotors()
@@ -311,14 +576,13 @@ namespace ValleyCamcorder
         AudioClip treeRecording;
         internal AudioSource TreeFall(Vector3 at,float rate)
         {
-            if((at-listener.position).sqrMagnitude>64*64||AudioListener.pause)return null;
+            if((at-Ear).sqrMagnitude>64*64||AudioListener.pause)return null;
             if(!treeRecording)treeRecording=Resources.Load<AudioClip>("HouseArmor/TreeFall");
             if(!treeRecording)return null;
             var voice=WorldSource("Timber",at,transform,.98f);
             voice.spatialBlend=1;
             voice.dopplerLevel=0;
-            voice.minDistance=5;
-            voice.maxDistance=64;
+            Space(voice,64);
             voice.clip=treeRecording;
             voice.pitch=rate;
             voice.Play();
@@ -347,7 +611,82 @@ namespace ValleyCamcorder
             return lastBlast=clips[--blastsLeft];
         }
 
-        public void WorldCue(string key,Vector3 at,float volume)
+        // One-shot effects are reused in place. Separate budgets keep a shower
+        // of fragments from consuming every voice for nearby blasts or impacts.
+        sealed class ImpactVoice {
+            internal AudioSource source;
+            internal AudioLowPassFilter filter;
+            internal double ready;
+        }
+        readonly ImpactVoice[] blasts=new ImpactVoice[7],impacts=new ImpactVoice[8],
+            debrisVoices=new ImpactVoice[12],details=new ImpactVoice[8];
+        internal int ImpactUses,ImpactReuses,ImpactDrops,ImpactLayers;
+        internal int ImpactCapacity=>blasts.Length+impacts.Length+debrisVoices.Length+details.Length;
+        void PrepareImpactVoices(ImpactVoice[] bank,string label,int priority){
+            for(int i=0;i<bank.Length;i++){
+                var speaker=WorldSource(label,Vector3.zero,transform,1);
+                speaker.spatialBlend=1;
+                speaker.priority=priority;
+                if(bank==blasts)Space(speaker,200,true);
+                speaker.dopplerLevel=0;
+                var filter=speaker.gameObject.AddComponent<AudioLowPassFilter>();
+                filter.lowpassResonanceQ=.67f;
+                bank[i]=new ImpactVoice{source=speaker,filter=filter};
+            }
+        }
+        AudioSource Impact(ImpactVoice[] bank,Vector3 at,float volume,float near,float range,float pitch,float delay=0){
+            double now=AudioSettings.dspTime;
+            foreach(var slot in bank){
+                if(slot.ready>now||slot.source.isPlaying)continue;
+                if(slot.ready>0)ImpactReuses++;
+                // Reserve through the scheduled onset, even within a single mixer block.
+                slot.ready=now+delay+.045;
+                var source=slot.source;
+                source.transform.position=at;
+                source.minDistance=Mathf.Min(near,range*.05f);
+                source.maxDistance=range;
+                source.pitch=pitch;
+                float far=Mathf.SmoothStep(0,1,Mathf.InverseLerp(near,range,listener?Vector3.Distance(at,Ear):0));
+                source.volume=volume*Mathf.Lerp(1,.46f,depthTarget/.62f);
+                source.spread=Mathf.Lerp(bank==blasts?54:15,5,far);
+                slot.filter.cutoffFrequency=Mathf.Lerp(AirBand(listener?Vector3.Distance(at,Ear):0,range,bank==blasts),720,depthTarget/.62f);
+                ImpactUses++;
+                return source;
+            }
+            ImpactDrops++;
+            return null;
+        }
+        void Detail(string key,Vector3 at,float volume,float pitch,float delay,float range){
+            if(listener&&(Ear-at).sqrMagnitude>=range*range)return;
+            if(!effects.TryGetValue(key,out var clip)&&!fieldFoley.TryGetValue(key,out clip)){
+                if(!worldCues.TryGetValue(key,out var options)||options.Count==0)return;
+                clip=options[actionRandom.Next(options.Count)];
+            }
+            var voice=Impact(details,at,volume,1.7f,range,pitch,delay);
+            if(!voice)return;
+            voice.clip=clip;
+            voice.PlayDelayed(delay);
+            ImpactLayers++;
+        }
+        void PrepareShots(List<AudioSource> voices,int count,bool gun){
+            for(int i=0;i<count;i++){
+                var speaker=WorldSource(gun?"Gun":"Pass",Vector3.zero,transform,1);
+                speaker.spatialBlend=1;
+                speaker.priority=gun?78:35;
+                speaker.dopplerLevel=0;
+                Space(speaker,gun?165:6,gun);
+                if(gun){
+                    var filter=gunAir[i]=speaker.gameObject.AddComponent<AudioLowPassFilter>();
+                    filter.cutoffFrequency=18500;filter.lowpassResonanceQ=.69f;
+                }
+                voices.Add(speaker);
+            }
+        }
+        int roundVariant,rocketVariant,pingVariant,collapseVariant,ceramicVariant;
+        float lastCollapse=-1,lastTinkle=-1;
+        Vector3 collapseAt,tinkleAt;
+
+        public void WorldCue(string key,Vector3 at,float volume,Vector3 flightDirection=default)
         {
             bool blast=key is "blast" or "wreck", water=key is "water-impact" or "water-stroke" or "water-wade";
             bool gun=key is "shot-rifle" or "shot-smg" or "shot-pistol";
@@ -356,8 +695,8 @@ namespace ValleyCamcorder
             if(key is "ArmorPing" or "metal-ricochet")range=46;
             else if(key=="structure-collapse")range=85;
             else if(!gun&&!blast&&!water)range=32;
-            float distance=listener?Vector3.Distance(at,listener.position):0;
-            if(distance>=range) return;
+            float distance=listener?Vector3.Distance(at,Ear):0;
+            if(distance>=range||volume<=0) return;
             AudioClip clip;
             var recording=key=="ceramic" && !worldCues.ContainsKey(key) ? "small" : key;
             if(key=="flyby"&&effects.TryGetValue("BulletPass",out var pass))clip=pass;
@@ -369,57 +708,99 @@ namespace ValleyCamcorder
             if(gun||key=="flyby"||key=="RocketPass"){
                 var pool=gun?gunVoices:passVoices;
                 AudioSource voice=null;
-                foreach(var candidate in pool)
-                    if(!candidate.isPlaying){voice=candidate;break;}
-                if(!voice){
-                    if(pool.Count>=(gun?16:6))return;
-                    voice=WorldSource(key,at,transform,1);
-                    voice.spatialBlend=1;
-                    voice.priority=gun?78:35;
-                    voice.dopplerLevel=0;
-                    voice.maxDistance=gun?range:6;
-                    voice.minDistance=gun?7:2.3f;
-                    pool.Add(voice);
+                for(int i=0;i<pool.Count;i++){
+                    if(pool[i].isPlaying)continue;
+                    voice=pool[i];
+                    if(gun)gunAir[i].cutoffFrequency=Mathf.Lerp(AirBand(distance,range,false),690,depthTarget/.62f);
+                    break;
                 }
+                if(!voice)return;
                 voice.transform.position=at;
-                voice.pitch=gun?UnityEngine.Random.Range(.96f,1.04f):
-                    key=="RocketPass"?UnityEngine.Random.Range(.78f,1.07f):UnityEngine.Random.Range(.88f,1.22f);
+                bool rocket=key=="RocketPass";
+                // Bounded pitch families keep consecutive passes distinct even
+                // if the random offsets happen to land on the same value.
+                int variantPass=gun?0:rocket?rocketVariant++%3:roundVariant++%3;
+                float center=rocket?(variantPass==0?.92f:variantPass==1?1.055f:.813f):
+                    (variantPass==0?.91f:variantPass==1?1.18f:1.04f);
+                voice.pitch=gun?UnityEngine.Random.Range(.96f,1.04f):center+UnityEngine.Random.Range(-.019f,.019f);
                 float level=volume*Mathf.Lerp(1,.46f,depthTarget/.62f);
                 voice.PlayOneShot(clip,level);
-                if(key=="RocketPass"&&effects.TryGetValue("BulletPass",out var edge))
-                    voice.PlayOneShot(edge,level*.28f);
+                if(!gun){
+                    var trail=at+flightDirection*(.38f+.17f*variantPass);
+                    if(rocket){
+                        // Blend the short air crack into the rising motor,
+                        // rather than a separate pistol-like chirp before it.
+                        Detail("BulletPass",trail,volume*.22f,.73f+.12f*variantPass,.226f/voice.pitch,7);
+                        Detail(variantPass==0?"flyby":"Snap",at,volume*(variantPass==0?.63f:.21f),
+                            .59f+.11f*variantPass,.075f+.024f*variantPass,6);
+                    }else{
+                        Detail(variantPass==1?"flyby":"Snap",at,volume*(variantPass==1?.81f:.19f),
+                            .87f+.2f*variantPass,.012f,5);
+                        if(variantPass==2)Detail("BulletPass",trail,volume*.26f,.76f,.046f,5);
+                    }
+                }
                 return;
             }
-            var source=WorldSource(key,at,transform,volume);
+            bool ping=key is "ArmorPing" or "metal-ricochet";
+            bool falling=key=="structure-collapse",ceramic=key=="ceramic";
+            // A wall break and its chip callback can describe the same impact.
+            // Keep separate sources when the other wall is spatially distinct.
+            if(falling){
+                if(Time.time-lastCollapse<.09f&&(collapseAt-at).sqrMagnitude<9)return;
+                lastCollapse=Time.time;collapseAt=at;
+            }
+            if(key is "window" or "small"){
+                if(Time.time-lastTinkle<.034f&&(tinkleAt-at).sqrMagnitude<2.25f)return;
+                lastTinkle=Time.time;tinkleAt=at;
+            }
+            int variant=ping?pingVariant++%3:falling?collapseVariant++%3:ceramic?ceramicVariant++%3:0;
+            float pitch=blast?UnityEngine.Random.Range(.967f,1.032f):UnityEngine.Random.Range(.94f,1.06f);
+            if(ping)pitch*=.81f+.155f*variant;
+            if(ceramic)pitch*=volume>.5f?.75f+.085f*variant:1.09f+.08f*variant;
+            if(falling)pitch*=.79f+.092f*variant;
+            float near=blast?15:falling?5:ping?3:key=="water-impact"?2:1.1f;
+            var bank=blast?blasts:ping||falling||ceramic?impacts:debrisVoices;
+            var source=Impact(bank,at,volume,near,range,pitch);
+            if(!source)return;
             source.clip=clip;
-            if(key=="structure-collapse"){source.spatialBlend=1;source.maxDistance=range;}
-            source.pitch=UnityEngine.Random.Range(blast ? .967f : .92f,blast ? 1.032f : 1.08f)*(key=="ceramic" ? .78f : 1);
-            if(key=="ArmorPing"||key=="metal-ricochet"){
-                source.pitch=UnityEngine.Random.Range(.78f,1.18f);
-                source.maxDistance=46;
-                if(effects.TryGetValue("BulletPass",out var whine))source.PlayOneShot(whine,.27f);
-            }
-            float seconds=clip.length;
-            if(blast || water)
-            {
-                source.spatialBlend=1;
-                source.maxDistance=range;
-                source.minDistance=blast ? 15f : key=="water-impact" ? 2.0f : 1.1f;
-                source.dopplerLevel=0;
-                source.priority=blast ? 43 : 113;
-                var filter=source.gameObject.AddComponent<AudioLowPassFilter>();
-                var air=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3,range,distance));
-                filter.cutoffFrequency=Mathf.Lerp(Mathf.Lerp(14000,blast?3400:1800,air),720,depthTarget/.62f);
-                source.volume*=Mathf.Lerp(1,.46f,depthTarget/.62f);
-            }
-            if(blast && effects.TryGetValue("blast-body",out var impact) && clip!=impact)
-            {
+            if(blast&&effects.TryGetValue("blast-body",out var impact)&&clip!=impact){
                 source.PlayOneShot(clip,.73f);
                 source.PlayOneShot(impact,.43f);
-                seconds=Mathf.Max(seconds,impact.length);
+            }else source.Play();
+
+            // Independent pitch and onset leave the direct hit localized.
+            if(ping){
+                Detail(key=="ArmorPing"?"metal-ricochet":"ArmorPing",at,volume*.56f,.78f+.13f*variant,.012f,29);
+                Detail("BulletPass",at,volume*.30f,1.28f-.19f*variant,.038f+.018f*variant,22);
+            }else if(falling){
+                Detail(variant==0?"timber":"wood-splinter",at,volume*.69f,.81f+.13f*variant,.029f,35);
+                string rubble=(collapseVariant&1)==0?"Rubble0":"Rubble1";
+                Detail(effects.ContainsKey(rubble)?rubble:"structure-collapse",at+Vector3.down*.52f,volume*.76f,.91f+.085f*variant,.058f+.014f*variant,60);
+            }else if(ceramic){
+                Detail("rock-contact",at,volume*.63f,1.39f-.12f*variant,.015f,17);
+                if(volume>.5f)Detail("window",at+Vector3.down*.31f,volume*.26f,1.27f+.08f*variant,.095f+.04f*variant,20);
             }
-            else source.Play();
-            Destroy(source.gameObject,seconds/source.pitch+.15f);
+        }
+
+        internal void SetJetSource(AudioSource source){
+            source.playOnAwake=false;source.loop=true;
+            Space(source,55);
+            source.dopplerLevel=.28f;source.volume=0;
+            if(effects.TryGetValue("JetRoar",out var jet))source.clip=jet;
+        }
+        internal void StartJet(AudioSource source){
+            if(!source.clip)return;
+            source.pitch=.84f;
+            source.Play();
+            if(effects.TryGetValue("venue-fire",out var ignition))source.PlayOneShot(ignition,.57f);
+        }
+        internal static void MixJet(AudioSource source,float age,float elapsed,float dt){
+            float pressure=Mathf.SmoothStep(.84f,1,Mathf.Clamp01(elapsed*4.6f));
+            float ripple=.031f*Mathf.Sin(elapsed*19.7f)+.017f*Mathf.Sin(elapsed*43.1f);
+            bool lit=age<.14f;
+            source.pitch=Mathf.MoveTowards(source.pitch,lit?pressure+ripple:.74f,dt*1.9f);
+            source.volume=Mathf.MoveTowards(source.volume,lit?.86f+ripple:0,dt*(lit?14:4));
+            if(!lit&&source.volume==0)source.Stop();
         }
 
         public AudioSource WorldLoop(string key,Vector3 at,Transform parent,float volume)
@@ -437,7 +818,7 @@ namespace ValleyCamcorder
         internal int ReusedSteps {get;private set;}
         internal void DemoFoot(string key,bool running,Vector3 at)
         {
-            var distance=Vector3.Distance(at,listener.position);
+            var distance=Vector3.Distance(at,Ear);
             if(distance>=24 || !banks.TryGetValue(key+(running ? "Run" : "Walk"),out var clips)) return;
             float far=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.8f,18f,distance));
             var volume=(running?.228f:.17f)*Mathf.Lerp(1f,.39f,far);
@@ -449,11 +830,10 @@ namespace ValleyCamcorder
                 if(footVoices.Count>=12)return;
                 source=WorldSource("Demo footstep",at,transform,volume);
                 source.spatialBlend=1;
-                source.minDistance=1.6f;
-                source.maxDistance=24;
+                Space(source,24);
                 source.gameObject.AddComponent<AudioLowPassFilter>().lowpassResonanceQ=.64f;
                 var ground=source.gameObject.AddComponent<AudioHighPassFilter>();
-                ground.cutoffFrequency=95;ground.highpassResonanceQ=.66f;
+                ground.cutoffFrequency=135;ground.highpassResonanceQ=.63f;
                 footVoices.Add(source);
             }
             source.GetComponent<AudioLowPassFilter>().cutoffFrequency=Mathf.Lerp(4100,1850,far);
@@ -469,10 +849,7 @@ namespace ValleyCamcorder
             node.transform.SetParent(parent);
             node.transform.position=at;
             var source=node.AddComponent<AudioSource>();
-            source.spatialBlend=.87f;
-            source.rolloffMode=AudioRolloffMode.Linear;
-            source.minDistance=1.1f;
-            source.maxDistance=14;
+            Space(source,14);
             source.volume=volume;
             source.playOnAwake=false;
             return source;
@@ -565,7 +942,7 @@ namespace ValleyCamcorder
         internal bool RecordedContact(string key)=>banks.TryGetValue(key,out var clips)&&clips.Count>=3;
         string lastContact;
 
-        public void Move(float travelled,float rise,bool running,bool grounded,bool wet,RaycastHit floor,string groundBank,bool prone,bool swimming)
+        public void Move(float travelled,float rise,bool running,bool grounded,bool wet,RaycastHit floor,string groundBank,bool prone,bool swimming,int stepCue=-1)
         {
             var dt=Time.deltaTime;
             if (travelled>.0001f && grounded && !swimming)
@@ -589,33 +966,38 @@ namespace ValleyCamcorder
                     if(brushDistance>.73f)
                     {
                         brushDistance=0;
-                        Play(steps,"grassBrush",running ? .36f : .22f,1.03f);
+                        Play(steps,"grassBrush",running ? .28f : .17f,1.03f);
                     }
                 }
                 else brushDistance=0;
                 var stride=prone?.73f:StepDistance(running,marker&&marker.stair);
-                if (distance>=stride)
+                if(stepCue>=0)distance=Mathf.Min(distance,stride);
+                if (stepCue>=0?stepCue>0:distance>=stride)
                 {
-                    distance-=stride;
+                    distance=stepCue>=0?0:distance-stride;
                     var name=material+(running ? "Run" : "Walk");
                     if(marker && marker.stair)
                         name=(material.Contains("Wood",StringComparison.OrdinalIgnoreCase) ? "wood" : "rock")+
                             (rise<-.001f ? "StairDown" : "StairUp");
-                    Play(steps,contact??name,prone?.41f:running ? .50f : .39f, .96f+UnityEngine.Random.value*.08f);
+                    float gain=prone?.41f:running?.50f:.39f;
+                    // More frequent contacts must not make the foley dominate
+                    // the same ambience in the closer, shorter stride.
+                    if(stepCue>=0)gain*=running?.967f:.907f;
+                    Play(steps,contact??name,gain,.96f+UnityEngine.Random.value*.08f);
                 }
             }
             else distance=Mathf.Max(0,distance-dt*.7f);
 
             bool exerting=running&&travelled>.008f;
             fatigue=Mathf.Clamp01(fatigue+dt*(exerting ? .17f : -.13f));
-            breath.volume=Mathf.Lerp(breath.volume,exerting?.49f:.405f,1-Mathf.Exp(-dt*2.4f));
+            breath.volume=Mathf.Lerp(breath.volume,exerting?.45f:.365f,1-Mathf.Exp(-dt*2.4f));
             nextBreath-=dt;
             if (wet || nextBreath>0) return;
             if (fatigue>.15f)
             {
                 hadEffort=true;
                 var key = exerting ? fatigue>.65f ? "runBreathHard" : fatigue>.39f ? "runBreathMedium" : "runBreathLight" : "recoveryBreath";
-                nextBreath=Play(breath,key,Mathf.Lerp(.205f,.50f,Mathf.SmoothStep(0,1,fatigue)),exerting ? 1.05f : .90f);
+                nextBreath=Play(breath,key,Mathf.Lerp(.205f,.452f,Mathf.SmoothStep(0,1,fatigue)),exerting ? 1.05f : .90f);
             }
             else if (hadEffort)
             {
@@ -626,7 +1008,7 @@ namespace ValleyCamcorder
 
         public void CycleBreath(float dt,float effort)
         {
-            breath.volume=Mathf.Lerp(breath.volume,.49f,1-Mathf.Exp(-dt*2.4f));
+            breath.volume=Mathf.Lerp(breath.volume,.445f,1-Mathf.Exp(-dt*2.4f));
             var previousFatigue=fatigue;
             fatigue=Mathf.Lerp(fatigue,Mathf.Clamp01(effort*.90f),1-Mathf.Exp(-dt*(effort>fatigue?1.8f:.65f)));
             // Upgrade the next recorded breath as the rider begins a steep climb.
@@ -637,7 +1019,7 @@ namespace ValleyCamcorder
             {
                 hadEffort=true;
                 var key=effort>.22f?fatigue>.65f?"runBreathHard":fatigue>.39f?"runBreathMedium":"runBreathLight":"recoveryBreath";
-                nextBreath=Play(breath,key,Mathf.Lerp(.22f,.62f,fatigue),effort>.22f?1.05f:.90f);
+                nextBreath=Play(breath,key,Mathf.Lerp(.22f,.535f,fatigue),effort>.22f?1.05f:.90f);
             }
             else if(hadEffort)
             {
@@ -665,13 +1047,30 @@ namespace ValleyCamcorder
         float Play(AudioSource source,string bank,float volume,float pitch)
         {
             if (!banks.TryGetValue(bank,out var clips) || clips.Count==0) return .42f;
-            if(source==breath)BreathBank=bank;
-            var clip=clips[UnityEngine.Random.Range(0,clips.Count)];
-            if (clips.Count>1 && clip==previous) clip=clips[(clips.IndexOf(clip)+1)%clips.Count];
-            previous=clip;
-            source.pitch=source==breath?pitch*1.16f:pitch;
+            bool breathing=source==breath;
+            var last=breathing?previousBreath:previous;
+            int pick=breathing?actionRandom.Next(clips.Count):UnityEngine.Random.Range(0,clips.Count);
+            if(clips.Count>1&&clips[pick]==last)pick=(pick+1)%clips.Count;
+            var clip=clips[pick];
+            float pause=0;
+            if(breathing){
+                // Keep the previous breath across intervening steps and rustles.
+                // Let the exhale decay before the next attack, especially at rest.
+                previousBreath=clip;BreathBank=bank;
+                bool recovering=bank=="recoveryBreath"||bank=="deepBreath";
+                float drift=(float)actionRandom.NextDouble()*2-1;
+                // Preserve the end of each exhale. A fixed 1.22x and no
+                // recovery gap made the hard bank pulse like a short loop.
+                bool hard=bank=="runBreathHard";
+                pitch*=(recovering?1.082f:1.034f)+drift*(recovering?.032f:.043f);
+                volume*=Mathf.Lerp(.85f,1f,(float)actionRandom.NextDouble());
+                float gap=(float)actionRandom.NextDouble();
+                pause=recovering?Mathf.Lerp(.087f,.24f,gap):
+                    hard?Mathf.Lerp(.046f,.138f,gap):Mathf.Lerp(.095f,.20f,gap);
+            }else previous=clip;
+            source.pitch=pitch;
             source.PlayOneShot(clip,volume);
-            return clip.length/source.pitch;
+            return clip.length/source.pitch+pause;
         }
     }
 }

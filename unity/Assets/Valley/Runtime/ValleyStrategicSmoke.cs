@@ -157,7 +157,7 @@ namespace ValleyCamcorder
                 if(properties.GetFloat("_Kind")==84 && visual.GetComponent<MeshCollider>())panes++;
             }
             if(!Assert(panes==144,$"Guest panes retain collision {panes}/144"))yield break;
-            var doors=FindObjectsByType<ValleyFixture>(FindObjectsSortMode.None).Where(f=>f.kind=="door").ToArray();
+            var doors=FindObjectsByType<ValleyFixture>().Where(f=>f.kind=="door").ToArray();
             foreach(string inn in new[]{"muljon","geumseong","geumsadam"})
             foreach(int side in new[]{1,-1})
             {
@@ -1025,13 +1025,13 @@ namespace ValleyCamcorder
                     if(!Assert(contact&&deskContact.distance<1.46f,"Solid office desk "+innName))return false;
                     bool passage=fixtures.Raycast(new Ray(period.TransformPoint(0,1.35f,-11),period.forward),out _,13);
                     if(!Assert(!passage,"New fixtures clear the main aisle "+innName))return false;
-                    var seats=UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)
+                    var seats=UnityEngine.Object.FindObjectsByType<MeshFilter>()
                         .Where(m=>m.name==innName.ToLowerInvariant()+" dining seat").ToArray();
                     if(!Assert(seats.Length==24 && seats.All(m=>m.GetComponent<MeshRenderer>().enabled &&
                         m.transform.parent.GetComponent<ValleyFixture>().IsSeat && m.transform.parent.GetComponentInChildren<Collider>()),
                         innName+" 24 seats keep interaction and collision, found "+seats.Length))return false;
                     Room("-floor",new Vector3(-3.98f,1.32f,-3.1f),new Vector3(-5.97f,.41f,-4.12f));
-                    var settings=UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)
+                    var settings=UnityEngine.Object.FindObjectsByType<MeshFilter>()
                         .Where(m=>m.name==innName.ToLowerInvariant()+" table service").ToArray();
                     if(!Assert(settings.Length==6&&settings.All(m=>m.transform.parent.GetComponent<ValleyFixture>()?.kind=="table"),
                         innName+" six tabletop sets follow furniture, found "+settings.Length))return false;

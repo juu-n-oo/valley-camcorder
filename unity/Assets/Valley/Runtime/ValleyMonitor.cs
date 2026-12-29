@@ -29,6 +29,7 @@ namespace ValleyCamcorder
 
         void LateUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Monitor.LateUpdate");
             if(!screen || views==null || views.Length==0 || Time.time<nextFrame) return;
             nextFrame=Time.time+.13f;
             if(!fixture.HasPower || fixture.IsCarried)

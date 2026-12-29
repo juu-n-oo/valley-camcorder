@@ -45,12 +45,10 @@ namespace ValleyCamcorder
    lastSpray=Time.time;
    if(!roar){
     roar=Node(transform,"Flame jet roar",Vector3.zero).gameObject.AddComponent<AudioSource>();
-    roar.clip=Resources.Load<AudioClip>("ValleyEffects/JetRoar");roar.loop=true;
-    roar.spatialBlend=.92f;roar.minDistance=4;roar.maxDistance=55;roar.dopplerLevel=.28f;
-    roar.volume=0;
+    owner.sound.SetJetSource(roar);
    }
    roar.transform.position=origin;
-   if(!roar.isPlaying)roar.Play();
+   if(!roar.isPlaying)owner.sound.StartJet(roar);
    float reach=18;
    if(Physics.Raycast(origin,dir,out var hit,18,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!Self(hit.collider))
     reach=hit.distance;
@@ -67,8 +65,7 @@ namespace ValleyCamcorder
    if(!coreFire)return;
    float age=Time.time-lastSpray;
    if(roar&&roar.isPlaying){
-    roar.volume=Mathf.MoveTowards(roar.volume,age<.14f?.81f:0,Time.deltaTime*(age<.14f?14:4));
-    if(roar.volume==0&&age>=.14f)roar.Stop();
+    ValleyAudio.MixJet(roar,age,Time.time-jetStart,Time.deltaTime);
    }
    if(age>.19f){streamBody.gameObject.SetActive(false);}
    else if(slot==0){
@@ -118,7 +115,7 @@ namespace ValleyCamcorder
    kickTime=.32f;
   }
   internal Transform Active=>slot==0?mount:slot==1?gun:foam;
-  internal int Capacity=>slot==2?1:slot==1?108:primary==0?1:primary==1?rounds.Count:60;
+  internal int Capacity=>FeedSize(slot);
   internal Vector3 Muzzle=>Active.position+Active.forward*SizeFactor*(assault?.45f:slot==1?.247f:slot==2?.162f:primary==1?.243f:primary==2?.347f:.368f);
   void Puff(Vector3 at,Vector3 forward,Color tint,int count,float width,float velocity,float seconds){
    var look=seconds>2?ValleyMapInteractions.ParticleLook.Mist:tint.g<.7f?ValleyMapInteractions.ParticleLook.Flame:ValleyMapInteractions.ParticleLook.Smoke;
@@ -139,12 +136,16 @@ namespace ValleyCamcorder
    else{
    mount.localRotation=slot==0?aim:Quaternion.identity;gun.localRotation=slot==1?aim:Quaternion.identity;foam.localRotation=slot==2?aim:Quaternion.identity;
    }
-   for(int i=0;i<3;i++)if(reload[i]>0&&Time.time>=reload[i]){
-    used[i]=0;reload[i]=0;if(i==0)foreach(var r in rounds)r.gameObject.SetActive(true);
+   if(!HumanDriver)for(int i=0;i<3;i++){
+    if(!HasFeed(i))continue;
+    if(reload[i]==0&&used[i]>=FeedSize(i))reload[i]=Time.time+FeedTime(i);
+    if(reload[i]<=0||Time.time<reload[i])continue;
+    used[i]=0;feedCredit[i]=reload[i]=0;
+    if(i==0)foreach(var r in rounds)r.gameObject.SetActive(true);
     Cue("Slam",.48f);
    }
    bool flame=slot==0&&primary==2;
-   if(Time.time<next[slot]||reload[slot]>0||!(slot==1||flame?held||click:click))return;
+   if(TriggerLocked||used[slot]>=Capacity||Time.time<next[slot]||reload[slot]>0||!(slot==1||flame?held||click:click))return;
    var origin=Muzzle;var dir=Active.forward;
    if(slot==2){
     var at=transform.position+Vector3.up*1.36f;clouds.Add((at,Time.time+6.5f));
@@ -154,7 +155,7 @@ namespace ValleyCamcorder
     else {Cue("Pop",.53f);Puff(origin,dir,Color.yellow,6,.083f,29,.09f);}
     if(flame)SweepFlame(origin,dir);
     else{
-     owner.StartCoroutine(FlyBurst(origin,dir));
+     owner.StartCoroutine(FieldTrace.Sample("HouseWeapons.FlyBurst",FlyBurst(origin,dir)));
     }
    }else{
     bool rocket=primary==1;
@@ -168,15 +169,16 @@ namespace ValleyCamcorder
     else CannonFlash(origin,dir);
     var shot=Part(rocket?"Rocket":"Ball",default,null);
     shot.SetParent(null);shot.SetPositionAndRotation(origin,Quaternion.LookRotation(dir));
-    owner.StartCoroutine(Fly(shot,dir,rocket,npc,owner,rocket));
+    owner.StartCoroutine(FieldTrace.Sample("HouseWeapons.Fly",Fly(shot,dir,rocket,npc,owner,rocket)));
    }
    FieldTrace.Note(npc,slot==2?"smoke":slot==1?"mg":primary==1?"launch":primary==2?"burn":"ball");
    if(npc&&used[slot]==0)FieldTrace.Record($"FRONT volley {npc.name} main={primary} slot={slot}");
    next[slot]=Time.time+(slot==1?.089f:flame?.078f:.31f);
-   if(++used[slot]>=Capacity)reload[slot]=Time.time+(slot==2?28:slot==1?3.1f:flame?5:primary==1?6:2.7f);
+   if(++used[slot]>=Capacity&&!HumanDriver)reload[slot]=Time.time+FeedTime(slot);
   }
   IEnumerator FlyBurst(Vector3 origin,Vector3 dir){
    bool passed=false;var v=dir*89;
+   var trace=BeginBurst(origin);
    float distance=0;
    while(this&&distance<106){
     float frame=Time.deltaTime;
@@ -191,11 +193,18 @@ namespace ValleyCamcorder
      RaycastHit closest=default;
      for(int i=0;i<hits;i++)if(!Self(samples[i].collider)&&(!closest.collider||samples[i].distance<closest.distance))closest=samples[i];
      var end=origin+dir*(closest.collider?closest.distance:length);
+     if(ValleyThrown.StrikeCharge(origin,end,out var charge)){trace.AddPosition(charge);yield break;}
+     trace.AddPosition(end);
      owner.Water.Wake(origin,end,false);
      if(owner.Water.Crossing(origin,end,out var waterAt,out _))
       owner.Water.Splash(waterAt,dir,.72f,"impact");
      if(npc&&!passed)passed=owner.NearPass(origin,dir*length,closest.collider?closest.distance/length:1,false);
-     if(closest.collider){Strike(closest,dir,9);yield break;}
+     if(closest.collider){
+      var shell=closest.collider.GetComponentInParent<ValleyHouseArmor>();
+      if(shell&&shell.OpenShot(closest.collider,closest.point,dir)){v*=.84f;distance+=closest.distance;origin=end+dir*.002f;continue;}
+      Strike(closest,dir,9);yield break;
+     }
+
      distance+=length;origin+=dir*length;
     }
     yield return null;
@@ -210,7 +219,7 @@ namespace ValleyCamcorder
    }
    var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
    if(owner.CanHit(npc,actor)){int before=actor.Health;actor.ToyContact(hit.point,dir,damage/4f,hit.collider);if(!npc)owner.RecordHit(actor,before);else owner.NpcKill(npc,actor,before);}
-   if(!actor&&!hit.collider.GetComponentInParent<ValleyPlayer>())
+   if(!actor&&!hit.collider.GetComponentInParent<ValleyPlayer>()&&!owner.Facilities.ChipFitting(hit,dir,.31f))
     owner.Facilities.Contact(hit.point,hit.normal,dir,owner.Facilities.ShotSurface(hit,hit.collider.GetComponentInParent<ValleyFixture>()),.94f);
    if(npc&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,npc,-dir);
   }
@@ -244,6 +253,10 @@ namespace ValleyCamcorder
       if(!Self(h.collider)&&(!hit.collider||h.distance<hit.distance))hit=h;
     }else Physics.SphereCast(shot.position,.083f,dir,out hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     var stop=shot.position+dir*(hit.collider?hit.distance:step);
+    if(ValleyThrown.StrikeCharge(shot.position,stop,out var trigger)){
+     if(rocket)game.Facilities.FlagCaseBlast(trigger,5.6f,55,9,!shooter,shooter,antiPersonnel);
+     break;
+    }
     game.Water.Wake(shot.position,stop,rocket);
     if(game.Water.Crossing(shot.position,stop,out var splash,out _))game.Water.Splash(splash,dir,rocket?1.5f:.86f,"impact");
     if(shooter&&!passed)passed=game.NearPass(shot.position,travel,hit.collider?hit.distance/step:1,rocket);
@@ -285,19 +298,25 @@ namespace ValleyCamcorder
   internal static void Blast(Vector3 at,float radius,float damage,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false){
    foreach(var car in blastVehicles.ToArray()){
     if(!car||!car.gameObject.activeInHierarchy||car.Hull<=0)continue;
+    // Generous bound covers open doors and moving turrets on every fitted hull.
+    if((car.transform.position-at).sqrMagnitude>(radius+12)*(radius+12))continue;
     float range=radius;var nearest=at;
     foreach(var b in car.GetComponentsInChildren<BoxCollider>())if(b.enabled&&!b.isTrigger){
      var p=b.ClosestPoint(at);float d=Vector3.Distance(at,p);
      if(d<range){nearest=p;range=d;}
     }
-    if(range<radius)car.HullHit((antiPersonnel?SalvoDamage:Mathf.Clamp(damage,36,64))*(1-range/radius),playerRound,shooter,false,nearest);
+    if(range<radius)car.HullHit((antiPersonnel?SalvoDamage:Mathf.Clamp(damage,36,64))*(1-range/radius),playerRound,shooter,false,nearest,explosive:true);
    }
   }
-  internal void HullHit(float amount,bool playerRound,ValleyCharacterDemo shooter,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false){
+  internal void HullHit(float amount,bool playerRound,ValleyCharacterDemo shooter,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false,bool explosive=false,bool heavy=false){
    if(!owner||Hull<=0||amount<=0)return;
+   if(!Scout&&!explosive&&!heavy){
+    if(contact.HasValue)Deflect(contact.Value,normal,incoming);
+    return;
+   }
    var crew=Scout?places[0].actor:npc;
    if(owner.Teams){
-    if(shooter&&Human&&owner.Allied(shooter))return;
+    if(shooter&&Human&&owner.Allied(shooter)&&!owner.StrategicView.RulesFriendly)return;
     if(crew&&crew!=shooter&&(shooter||playerRound)&&!owner.CanHit(shooter,crew))return;
    }
    // Hull remains a percentage for repair, AI and HUD. Raw scripted
@@ -314,13 +333,187 @@ namespace ValleyCamcorder
    }
    if(playerRound)owner.ArmorContact(this,amount>=Hull?3:2);
    if(shooter&&shooter.armor&&crew&&crew.Rabbit!=shooter.Rabbit)FieldTrace.Note(shooter,"duel");
+   owner.StrategicView?.VehicleContact(this,playerRound,shooter);
    Damage(amount,piercing,contact,normal,incoming,plate);
   }
   int lost;
   internal int ShedCount=>lost;
   internal float DentDepth{get;private set;}
   readonly List<MeshFilter> panels=new();
-  readonly Dictionary<MeshFilter,(Mesh original,Mesh bent,Vector3[] rest,Vector3[] shape)> damageMeshes=new();
+  // Several fixed steps may land before one rendered frame. Resolve every
+  // strike in order, then submit a panel once. Collision still uses the
+  // independent vehicle contacts, never the visual copy of the enamel.
+  static bool ImpactFlag(string flag)=>System.Array.IndexOf(System.Environment.GetCommandLineArgs(),flag)>=0;
+  static readonly bool checkDents=ImpactFlag("--audit-dents");
+  static readonly bool immediateDents=ImpactFlag("--instant-dents");
+  static readonly bool localNormals=!ImpactFlag("--whole-normals");
+  const float MaxDent=.135f;
+  sealed class PanelPattern {
+   internal readonly Vector3[] rest;
+   internal readonly Bounds[] cells;
+   internal readonly int[] head,next,faces;
+   internal const int Span=96;
+   internal PanelPattern(Vector3[] v,int[] triangles){
+    rest=v;cells=new Bounds[(v.Length+Span-1)/Span];
+    for(int b=0;b<cells.Length;b++){
+     int i=Span*b,limit=Mathf.Min(i+Span,v.Length);
+     var lo=v[i];var hi=lo;
+     for(i++;i<limit;i++){lo=Vector3.Min(lo,v[i]);hi=Vector3.Max(hi,v[i]);}
+     // The hard stop below bounds every vertex, even after repeated hits.
+     var pad=Vector3.one*(MaxDent+.0002f);
+     cells[b].SetMinMax(lo-pad,hi+pad);
+    }
+    if(!localNormals)return;
+    faces=triangles;next=new int[faces.Length];head=new int[v.Length];
+    for(int i=faces.Length-1;i>=0;i--){
+     int vertex=faces[i];next[i]=head[vertex];head[vertex]=i+1;
+    }
+   }
+   internal float Nearest(Vector3[] positions,Vector3 q,ref int closest,float best,bool scan){
+    for(int b=0;b<cells.Length;b++){
+     if(!scan&&cells[b].SqrDistance(q)>best)continue;
+     int end=Mathf.Min((b+1)*Span,positions.Length);
+     for(int i=b*Span;i<end;i++){
+      var diff=positions[i]-q;float d=diff.sqrMagnitude;
+      if(d<best){best=d;closest=i;}
+     }
+    }
+    return best;
+   }
+  }
+  sealed class DentedPanel {
+   internal readonly Mesh original,bent;
+   internal readonly PanelPattern pattern;
+   internal readonly Vector3[] shape;
+   readonly Vector3[] normals;
+   readonly bool[] changed;
+   readonly List<int> touched;
+   internal int pending;
+   internal bool agreed=true;
+   internal DentedPanel(Mesh mesh,PanelPattern basis){
+    original=mesh;pattern=basis;
+    shape=(Vector3[])basis.rest.Clone();
+    bent=Instantiate(mesh);bent.MarkDynamic();
+    if(localNormals){
+     normals=original.normals;
+     changed=new bool[shape.Length];
+     touched=new List<int>(Mathf.Min(4096,shape.Length));
+    }
+   }
+   void Touch(int i){
+    if(changed[i])return;
+    changed[i]=true;
+    touched.Add(i);
+   }
+   void TouchFan(int i){
+    for(int p=pattern.head[i];p>0;p=pattern.next[p-1]){
+     int t=(p-1)/3*3;
+     Touch(pattern.faces[t]);Touch(pattern.faces[t+1]);Touch(pattern.faces[t+2]);
+    }
+   }
+   internal float Strike(Vector3 center,Vector3 push,float radius){
+    float radius2=radius*radius,depth=0;
+    var rest=pattern.rest;
+    var control=checkDents?(Vector3[])shape.Clone():null;
+    for(int b=0;b<pattern.cells.Length;b++){
+     if(!immediateDents&&pattern.cells[b].SqrDistance(center)>radius2)continue;
+     int end=Mathf.Min((b+1)*PanelPattern.Span,shape.Length);
+     for(int i=b*PanelPattern.Span;i<end;i++){
+      float weight=1-(shape[i]-center).sqrMagnitude/radius2;
+      if(weight<=0)continue;
+      var delta=Vector3.ClampMagnitude(shape[i]-rest[i]+push*(weight*weight),MaxDent);
+      shape[i]=rest[i]+delta;depth=Mathf.Max(depth,delta.magnitude);
+      if(localNormals)TouchFan(i);
+     }
+    }
+    if(checkDents){
+     for(int i=0;i<control.Length;i++){
+      float weight=1-(control[i]-center).sqrMagnitude/radius2;
+      if(weight>0)control[i]=rest[i]+Vector3.ClampMagnitude(control[i]-rest[i]+push*(weight*weight),MaxDent);
+      if(!shape[i].Equals(control[i])){agreed=false;Debug.LogError("PANEL-POS mismatch "+i);break;}
+     }
+    }
+    pending++;
+    return depth;
+   }
+   // Rebuild only normals whose triangle fan changed. Preserve the original
+   // modeled face boundaries and authored roof shading everywhere else.
+   void Refit(){
+    var faces=pattern.faces;
+    foreach(int i in touched){
+     Vector3 sum=default;
+     for(int p=pattern.head[i];p>0;p=pattern.next[p-1]){
+      int t=(p-1)/3*3;
+      var a=shape[faces[t]];
+      sum+=Vector3.Cross(shape[faces[t+1]]-a,shape[faces[t+2]]-a);
+     }
+     float magnitude=sum.magnitude;
+     if(magnitude>1e-11f)normals[i]=sum/magnitude;
+     changed[i]=false;
+    }
+    bent.normals=normals;
+   }
+   internal int Submit(){
+    int n=pending;
+    if(n==0)return 0;
+    pending=0;
+    using var timer=new FieldTrace.Measurement("Hull.Submit");
+    bent.vertices=shape;
+    if(localNormals){
+     Refit();
+     if(checkDents){
+      bent.RecalculateNormals();
+      var target=bent.normals;
+      float max=0;int bad=0;
+      foreach(int i in touched){
+       if(target[i].sqrMagnitude<.0001f)continue;
+       float d=Vector3.Angle(target[i],normals[i]);
+       if(!float.IsFinite(d)||d>1)bad++;
+       max=Mathf.Max(max,d);
+      }
+      if(bad>0)agreed=false;
+      Debug.Log($"PANEL-NORMAL frame={Time.frameCount} name={original.name} hits={n} points={touched.Count} angle={max:F3} bad={bad}");
+      bent.normals=normals;
+     }
+     touched.Clear();
+    }else bent.RecalculateNormals();
+    bent.RecalculateBounds();
+    return n;
+   }
+  }
+  readonly Dictionary<MeshFilter,DentedPanel> damageMeshes=new();
+  bool dentsPending;
+  int impactUploads,impactCount;
+  internal bool DentsAgree {get;private set;}=true;
+  internal int DentUploads=>impactUploads;
+  internal int DentCount=>impactCount;
+  void SubmitDents(){
+   if(!dentsPending)return;
+   foreach(var pair in damageMeshes){
+    int n=pair.Value.Submit();
+    if(n>0){impactUploads++;impactCount+=n;DentsAgree&=pair.Value.agreed;}
+   }
+   dentsPending=false;
+  }
+  MeshFilter PanelAt(Vector3 world,out Vector3 center,bool reference){
+   MeshFilter panel=null;
+   float best=float.MaxValue;
+   center=default;
+   foreach(var f in panels){
+    if(!f||!f.gameObject.activeInHierarchy||!f.sharedMesh)continue;
+    var q=f.transform.InverseTransformPoint(world);
+    var mesh=f.sharedMesh;
+    bool bent=damageMeshes.TryGetValue(f,out var state);
+    if(!bent&&mesh.bounds.SqrDistance(q)>best)continue;
+    if(!bent&&!fit.restPanels.ContainsKey(mesh))fit.restPanels[mesh]=new PanelPattern(mesh.vertices,mesh.triangles);
+    var basis=bent?state.pattern:fit.restPanels[mesh];
+    var positions=bent?state.shape:basis.rest;
+    int index=-1;
+    best=basis.Nearest(positions,q,ref index,best,reference);
+    if(index>=0){panel=f;center=positions[index];}
+   }
+   return panel;
+  }
   float shockTime=-1,shockForce,shockSide,nextClang,nextPing;
   void ApplyShock(Transform eye){
    float t=Time.time-shockTime;
@@ -328,12 +521,28 @@ namespace ValleyCamcorder
    float gain=shockForce*Mathf.Exp(-17*t);
    eye.localRotation*=Quaternion.Euler(gain*Mathf.Cos(96*t),0,shockSide*gain*Mathf.Sin(81*t));
   }
+  internal void ReviewDents(int side,int burst,out Vector3 at){
+   var origin=new Vector3(side>0?.92f:-.92f,.94f,side>0?.94f:1.39f);
+   var q=PanelAt(transform.TransformPoint(origin),out var point,true);
+   at=q?q.transform.TransformPoint(point):transform.TransformPoint(origin);
+   var normal=transform.right*Mathf.Sign(side);
+   for(int j=0;j<burst;j++){
+    var spot=at+transform.up*((j%2)*.019f)+transform.forward*((j%3-1)*.034f);
+    Damage(.64f,false,spot,normal,-normal);
+   }
+   SubmitDents();
+  }
+  internal bool ReviewRestore(){
+   Hull=100;
+   RestoreTrim();
+   return lost==0&&damageMeshes.Count==0&&!dentsPending&&DentDepth==0;
+  }
   void ResetPanels(){
    foreach(var pair in damageMeshes){
     if(pair.Key)pair.Key.sharedMesh=pair.Value.original;
     Destroy(pair.Value.bent);
    }
-   damageMeshes.Clear();DentDepth=0;
+   damageMeshes.Clear();DentDepth=0;dentsPending=false;
   }
   // Reuse a world-space emitter. The surface normal determines the outgoing half-space.
   ParticleSystem filings;
@@ -391,23 +600,19 @@ namespace ValleyCamcorder
    var p=transform.InverseTransformPoint(world);
    float strength=Mathf.Clamp01(amount/38f);
    shockTime=Time.time;shockSide=Mathf.Sign(p.x);shockForce=.33f+1.05f*strength;
-   MeshFilter panel=null;float best=float.MaxValue;Vector3 center=default;
-   foreach(var f in panels){
-    if(!f||!f.gameObject.activeInHierarchy||!f.sharedMesh)continue;
-    var q=f.transform.InverseTransformPoint(world);
-    if(f.sharedMesh.bounds.SqrDistance(q)>best)continue;
-    var verts=damageMeshes.TryGetValue(f,out var state)?state.shape:
-     fit.restPanels.TryGetValue(f.sharedMesh,out var rest)?rest:f.sharedMesh.vertices;
-    foreach(var v in verts){
-     float d=(v-q).sqrMagnitude;
-     if(d<best){best=d;panel=f;center=v;}
+   var panel=PanelAt(world,out var center,immediateDents);
+   if(checkDents){
+    var reference=PanelAt(world,out var old,true);
+    if(panel!=reference||!center.Equals(old)){
+     Debug.LogError("PANEL-CENTER reference mismatch");
+     DentsAgree=false;
     }
    }
    if(panel&&Hull>0){
+    using var sample=new FieldTrace.Measurement("Hull.Shape");
     if(!damageMeshes.TryGetValue(panel,out var m)){
      var mesh=panel.sharedMesh;
-     var source=fit.restPanels.TryGetValue(mesh,out var rest)?rest:mesh.vertices;
-     m=(mesh,Instantiate(mesh),source,(Vector3[])source.Clone());
+     m=new DentedPanel(mesh,fit.restPanels[mesh]);
      panel.sharedMesh=m.bent;damageMeshes.Add(panel,m);
     }
     var anchor=transform.InverseTransformPoint(panel.transform.TransformPoint(center));
@@ -415,13 +620,9 @@ namespace ValleyCamcorder
     var inward=new Vector3(-anchor.x,.64f-anchor.y,-anchor.z*.46f).normalized;
     var push=panel.transform.InverseTransformDirection(transform.TransformDirection(inward))*(.017f+.062f*strength);
     float radius=.26f+.24f*strength;
-    for(int i=0;i<m.shape.Length;i++){
-     float weight=1-(m.shape[i]-center).sqrMagnitude/(radius*radius);
-     if(weight<=0)continue;
-     var delta=Vector3.ClampMagnitude(m.shape[i]-m.rest[i]+push*(weight*weight),.135f);
-     m.shape[i]=m.rest[i]+delta;DentDepth=Mathf.Max(DentDepth,delta.magnitude);
-    }
-    m.bent.vertices=m.shape;m.bent.RecalculateNormals();m.bent.RecalculateBounds();
+    DentDepth=Mathf.Max(DentDepth,m.Strike(center,push,radius));
+    dentsPending=true;
+    if(immediateDents||!isActiveAndEnabled)SubmitDents();
    }
    int target=Mathf.FloorToInt((100-Hull)/18f);
    bool plastic=p.y<.59f;
@@ -449,19 +650,23 @@ namespace ValleyCamcorder
    }
   }
   void RestoreTrim(){
-   if(Hull>=100)ResetPanels();
+   if(Hull>=100){ResetPanels();Glaze();}
    while(lost>0&&Hull>100-lost*18)trim[--lost].gameObject.SetActive(true);
   }
+  readonly System.Collections.Generic.List<MeshRenderer> fragmentRenderers=new(12);
   void Scatter(Transform part,float force){
+   // Never instantiate hidden donor shells, empty pivots or lights as debris.
+   part.GetComponentsInChildren(false,fragmentRenderers);
+   bool found=false;Bounds bounds=default;
+   foreach(var r in fragmentRenderers)if(r.enabled){
+    if(found)bounds.Encapsulate(r.bounds);else{bounds=r.bounds;found=true;}
+   }
+   fragmentRenderers.Clear();
+   if(!found)return;
    var debris=Instantiate(part,part.position,part.rotation);
    debris.localScale=part.lossyScale;
    part.gameObject.SetActive(false);
    foreach(var c in debris.GetComponentsInChildren<Collider>()){c.enabled=false;Destroy(c);}
-   bool found=false;Bounds bounds=default;
-   foreach(var r in debris.GetComponentsInChildren<MeshRenderer>())if(r.enabled){
-    if(found)bounds.Encapsulate(r.bounds);else{bounds=r.bounds;found=true;}
-   }
-   if(!found){Destroy(debris.gameObject);return;}
    var box=debris.gameObject.AddComponent<BoxCollider>();
    box.center=debris.InverseTransformPoint(bounds.center);
    box.size=Vector3.one*Mathf.Clamp(bounds.size.magnitude*.42f,.08f,.42f);
@@ -470,7 +675,7 @@ namespace ValleyCamcorder
    Destroy(debris.gameObject,6);
   }
   internal void Damage(float amount,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false){
-   if(Hull<=0||amount<=0)return;
+   if(Hull<=0||amount<=0||owner&&owner.StrategicView&&owner.StrategicView.CombatBlocked)return;
    Interrupt();Hull=Mathf.Max(0,Hull-amount);
    if(!contact.HasValue&&Hull>0&&amount<=HeatDamage)return;
    var point=contact??transform.TransformPoint(0,.9f,1.72f);
@@ -478,7 +683,9 @@ namespace ValleyCamcorder
    if(lost>=trim.Count&&Hull>0&&!Scout)door.localRotation=Quaternion.Euler(0,-7,0);
 
    if(Hull>0)return;
+   SubmitDents(); // Detached panels must inherit the final dents.
    var at=transform.position+Vector3.up;
+   owner.StrategicView?.VehicleLost(this);
    FieldTrace.Note(Scout?places[0].actor:npc,"wreck");
    // Snapshot the occupied seats before Release clears all four references.
    bool aboard=Human&&owner.Car==this;

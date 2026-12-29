@@ -87,6 +87,9 @@ namespace ValleyCamcorder
   }
   public static float AnklePitch(int side,float phase)=>Mathf.Sin(phase+(side<0?Mathf.PI:0))*Data.riding.ankleAmplitude;
   public static Vector3 PedalPoint(int side,float phase)=>new(side*.114f,.288f-side*.125f*Mathf.Cos(phase)+Data.riding.pedalSoleOffset,-.105f-side*.125f*Mathf.Sin(phase));
+  // Contact anchors in the local axes of the animated shoe and the pedal.
+  public static Vector3 BallOffset=>Point(Data.riding.pedalContact);
+  public static float PlatformHeight=>Data.riding.pedalSoleOffset;
   public static Vector3 PedalSole(int side,float phase)
   {
    var p=PedalPoint(side,phase);var pitch=AnklePitch(side,phase);var a=Data.riding.pedalContact;

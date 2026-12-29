@@ -61,7 +61,7 @@ namespace ValleyCamcorder
         }
         void DrillShot(Vector3 direction,ValleyCharacterDemo shooter){
             int i=NextBore;rearStroke=i==1;
-            muzzleMist.transform.localPosition=Channel(i,.766f);
+            muzzleMist.transform.position=Muzzle;
             gas.transform.localPosition=Channel(i,.075f)+Vector3.up*.012f;
             if(i==2){PelletsFired++;muzzleMist.Emit(14);}
             else Scatter(direction,shooter);
@@ -75,14 +75,22 @@ namespace ValleyCamcorder
             int left=npc?2:reserve-pocketRifle;
             for(int i=0;i<2;i++)if((Live&(1<<i))==0&&left>0){refillMask|=1<<i;left--;}
             if((Live&4)==0&&(npc||pocketRifle>0))refillMask|=4;
-            loadTime=1.46f+.92f*CountBits(refillMask);
+            loadTime=1.17f+.735f*CountBits(refillMask);
             lastPhase=0;
         }
         static int CountBits(int bits)=>(bits&1)+((bits>>1)&1)+(bits>>2);
         void DrillPose(float gait,float dt){
             ScanVisibility();
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
-            if(reload>0)reload=Mathf.Min(1,reload+dt*DragAt(reload)/loadTime);
+            if(reload>0){
+                float step=dt*DragAt(reload)/loadTime;
+                float finish=.32f+.51f*drillLimit/Mathf.Max(1,CountBits(refillMask));
+                if(stoppingService&&retractRound){
+                    reload=Mathf.Max(finish,reload-step*1.65f);
+                    if(reload<=finish)retractRound=false;
+                }else if(stoppingService&&reload>=finish)reload=Mathf.Min(1,Mathf.Max(.83f,reload)+step);
+                else reload=Mathf.Min(stoppingService?finish:1,reload+step);
+            }
             float lift=Raise(reload);
             var hip=new Vector3(.093f,-.138f+.003f*Mathf.Sin(gait),.21f);
             var p=Vector3.Lerp(hip,new Vector3(0,-.09f,.211f),aim);
@@ -108,7 +116,7 @@ namespace ValleyCamcorder
             // Follow the last shot through release before reaching for the next shoe.
             bool rear=Press>.01f?rearStroke:NextBore==1&&(Live&2)!=0;
             rearIndex=Mathf.MoveTowards(rearIndex,rear?1:0,dt*9);
-            Pivot(trigger,new Vector3(0,.018f,.034f),rearStroke?0:18*Press);
+            Pivot(trigger,TriggerPivot(new Vector3(0,.018f,.034f)),rearStroke?0:18*Press);
             Pivot(rearShoe,new Vector3(0,.018f,.008f),rearStroke?18*Press:0);
             kick=Mathf.Max(0,kick-dt);
             if(lastPhase==0&&t>0)Cue("Latch");
@@ -132,6 +140,7 @@ namespace ValleyCamcorder
                 int bit=1<<i;
                 if((refillMask&bit)==0)continue;
                 float a=.32f+.51f*order++/n;
+                if(!npc&&stoppingService&&order>drillLimit+(retractRound?1:0))continue;
                 float phase=(t-a)*n/.51f;
                 if(lastPhase<a&&t>=a)Cue("Fabric");
                 if(phase>=.79f&&(Live&bit)==0){

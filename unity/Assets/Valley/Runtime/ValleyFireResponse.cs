@@ -24,6 +24,7 @@ namespace ValleyCamcorder
 
         readonly List<Response> responses=new();
         readonly HashSet<ValleyFixture> queuedFires=new();
+        ValleyFixture[] timberPanels=Array.Empty<ValleyFixture>();
         readonly HashSet<int> burnedTrees=new();
         Tree[] nearbyTrees=Array.Empty<Tree>();
         AudioSource alarmSound,spraySound,fireSound;
@@ -36,7 +37,7 @@ namespace ValleyCamcorder
         {
             var response=new Response {site=site,started=Time.time};
             responses.Add(response);
-            StartCoroutine(EnableSystems(response));
+            StartCoroutine(FieldTrace.Sample("FireResponse.EnableSystems",EnableSystems(response)));
         }
 
         IEnumerator EnableSystems(Response response)
@@ -85,7 +86,7 @@ namespace ValleyCamcorder
 
         void UpdateFireResponse(float now)
         {
-            var listener=player.view.transform.position;
+            var listener=audio.Ear;
             var alarmAt=Vector3.zero;
             var sprayAt=Vector3.zero;
             var alarmGain=0f;
@@ -135,7 +136,7 @@ namespace ValleyCamcorder
         void CheckVenueAudio()
         {
             bool aerial=player.StrategicView&&player.StrategicView.Active;
-            var ear=player.view.transform.position;
+            var ear=audio.Ear;
             if(alarmSound)alarmSound.mute=aerial||SoundDistance(ear,alarmSound.transform.position)>=37;
             if(spraySound)spraySound.mute=aerial||SoundDistance(ear,spraySound.transform.position)>=15;
         }
@@ -145,8 +146,7 @@ namespace ValleyCamcorder
             if(!source && gain>.003f)
             {
                 source=audio.WorldLoop(bank,at,transform,gain);
-                if(source) source.rolloffMode=AudioRolloffMode.Custom;
-                if(source) source.SetCustomCurve(AudioSourceCurveType.CustomRolloff,AnimationCurve.Constant(0,1,1));
+                if(source)ValleyAudio.Space(source,bank=="venue-alarm"?37:bank=="venue-spray"?15:14);
             }
             if(!source) return;
             if(gain>.003f) source.transform.position=at;
@@ -169,17 +169,17 @@ namespace ValleyCamcorder
                 var center=ValleyManifest.Point(surface.at);
                 var normal=ValleyManifest.Point(surface.normal);
                 if(player.world.Map.RiverAbove(center-Vector3.up*.022f)) continue;
-                StartCoroutine(BurnSpot(center,normal,surface.size, .30f+Vector3.Distance(at,center)*.14f,null));
+                StartCoroutine(FieldTrace.Sample("FireResponse.BurnSpot",BurnSpot(center,normal,surface.size, .30f+Vector3.Distance(at,center)*.14f,null)));
             }
             if(site.reception!=null)
                 foreach(var id in site.reception.Take(ValleyWeather.Storm?1:5))
                 {
                     var fixture=indexed[id];
                     if(!fixture || !fixture.gameObject.activeInHierarchy || fixture.IsCarried) continue;
-                    StartCoroutine(BurnSpot(fixture.transform.position+Vector3.up*Mathf.Max(.13f,fixture.size.y*.80f),
-                        Vector3.up,.52f,1+Vector3.Distance(at,fixture.transform.position)*.13f,fixture));
+                    StartCoroutine(FieldTrace.Sample("FireResponse.BurnSpot",BurnSpot(fixture.transform.position+Vector3.up*Mathf.Max(.13f,fixture.size.y*.80f),
+                        Vector3.up,.52f,1+Vector3.Distance(at,fixture.transform.position)*.13f,fixture)));
                 }
-            var timbers=all.Where(item=>item && item.gameObject.activeInHierarchy && IsTimber(item) &&
+            var timbers=timberPanels.Where(item=>item && item.gameObject.activeInHierarchy &&
                 (item.transform.position-at).sqrMagnitude<(site.radius*.64f)*(site.radius*.64f))
                 .OrderBy(item=>(item.transform.position-at).sqrMagnitude).ToArray();
             // Each visible breach has an initial burning stair and floor where
@@ -195,7 +195,7 @@ namespace ValleyCamcorder
                 var p=ValleyManifest.Point(tree.at);
                 var radius=Vector3.Distance(p,at);
                 if(ValleyWeather.Storm||radius>=14.9f || !burnedTrees.Add(i)) continue;
-                StartCoroutine(BurnTree(tree,.75f+radius*.28f));
+                StartCoroutine(FieldTrace.Sample("FireResponse.BurnTree",BurnTree(tree,.75f+radius*.28f)));
                 if(burnedTrees.Count>24) break;
             }
             if(site.fragments is {Length:>0})
@@ -213,7 +213,7 @@ namespace ValleyCamcorder
         void QueueFire(ValleyFixture item,float delay,int generation)
         {
             if(!queuedFires.Add(item)) return;
-            StartCoroutine(BurnTimber(item,delay,generation));
+            StartCoroutine(FieldTrace.Sample("FireResponse.BurnTimber",BurnTimber(item,delay,generation)));
         }
 
         IEnumerator BurnTimber(ValleyFixture item,float delay,int generation)
@@ -228,12 +228,27 @@ namespace ValleyCamcorder
 
         void SpreadToNeighbour(Vector3 origin,int generation)
         {
+            using var timer=new FieldTrace.Measurement("BurnSpot.spread");
             if(ValleyWeather.Storm||generation>2 || queuedFires.Count>105) return;
-            foreach(var item in all.Where(part=>part && !part.Broken && IsTimber(part) && !queuedFires.Contains(part))
-                .Where(part=>Mathf.Abs(part.transform.position.y-origin.y)<1.2f &&
-                    (part.transform.position-origin).sqrMagnitude<2.5f*2.5f)
-                .OrderBy(part=>(part.transform.position-origin).sqrMagnitude).Take(2))
+            // Keep the closest two in the original fixture order. A single
+            // blast can schedule many of these searches on adjacent frames.
+            using var fireTimer=new FieldTrace.Measurement("Fire.neighbours");
+            float first=2.5f*2.5f,second=first;
+            ValleyFixture near=null,other=null;
+            foreach(var candidate in timberPanels)
             {
+                if(!candidate||candidate.Broken||queuedFires.Contains(candidate))continue;
+                var delta=candidate.transform.position-origin;
+                if(Mathf.Abs(delta.y)>=1.2f)continue;
+                float d=delta.sqrMagnitude;
+                if(d>=second)continue;
+                if(d<first) { second=first;other=near;first=d;near=candidate; }
+                else { second=d;other=candidate; }
+            }
+            for(int i=0;i<2;i++)
+            {
+                var item=i==0?near:other;
+                if(!item)break;
                 var at=item.transform.position;
                 if(player.world.Map.RiverAbove(at-Vector3.up*.022f)) continue;
                 var path=at-origin;
@@ -264,35 +279,49 @@ namespace ValleyCamcorder
             var at=ValleyManifest.Point(tree.at)+Vector3.up*.21f;
             var flame=FireParticles(at,"Tree base fire",Mathf.Clamp(tree.height*.14f,.5f,1.2f),1.36f);
             yield return new WaitForSeconds(1.16f);
-            Draw(new[] {tree.mesh},ValleyManifest.Point(tree.root),transform,"Scorched tree bark");
+            // The former additive scorch proxy stayed upright even after the
+            // instanced stem tipped. Char the existing instance in place.
+            if(!forest)forest=FindAnyObjectByType<ValleyForest>();
+            if(forest)forest.CharStanding(at);
             LeaveScorch(at-Vector3.up*.19f,Vector3.up,.81f);
             yield return new WaitForSeconds(9.2f);
             StopFire(flame);
         }
 
+        // A decal only needs the built-in quad. Never create and then cook a
+        // MeshCollider at each scorch mark while the simulation is stepping.
+        Mesh scorchQuad;
+        readonly Transform[] sootMarks=new Transform[384];
+        void PrepareFireReserve()
+        {
+            var source=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            source.SetActive(false);
+            scorchQuad=source.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(source);
+            scorchDecal=new Material(particles){name="Persistent soot",renderQueue=(int)RenderQueue.Transparent-2};
+            scorchDecal.SetShaderPassEnabled("DepthOnly",false);
+            scorchDecal.SetFloat("_Kind",37);
+            scorchDecal.SetFloat("_Opacity",.90f);
+            for(int i=0;i<4;i++)ParkFire(CreateFire(Vector3.zero,"Fire reserve",1,1));
+        }
+
         void LeaveScorch(Vector3 at,Vector3 normal,float size)
         {
-            if(normal.sqrMagnitude<.5f) normal=Vector3.up;
-            if(!scorchDecal)
-            {
-                scorchDecal=new Material(particles) {name="Persistent soot",renderQueue=(int)RenderQueue.Transparent-2};
-                scorchDecal.SetShaderPassEnabled("DepthOnly",false);
-                scorchDecal.SetFloat("_Kind",37);
-                scorchDecal.SetFloat("_Opacity",.90f);
+            using var timer=new FieldTrace.Measurement("BurnSpot.decal");
+            if(normal.sqrMagnitude<.5f)normal=Vector3.up;
+            int i=ScorchCount++%sootMarks.Length;
+            var mark=sootMarks[i];
+            if(!mark){
+                mark=sootMarks[i]=Create("Scorch on surface",at);
+                mark.gameObject.AddComponent<MeshFilter>().sharedMesh=scorchQuad;
+                var drawing=mark.gameObject.AddComponent<MeshRenderer>();
+                drawing.sharedMaterial=scorchDecal;
+                drawing.shadowCastingMode=ShadowCastingMode.Off;
+                drawing.receiveShadows=false;
             }
-            var decal=GameObject.CreatePrimitive(PrimitiveType.Quad);
-            decal.name="Scorch on surface";
-            var collision=decal.GetComponent<Collider>();
-            collision.enabled=false;
-            Destroy(collision);
-            decal.transform.SetParent(transform,false);
-            var up=Mathf.Abs(normal.y)>.95f ? Vector3.forward : Vector3.up;
-            decal.transform.SetPositionAndRotation(at+normal*.012f,Quaternion.LookRotation(normal,up));
-            decal.transform.localScale=new Vector3(size*1.54f,size*2.1f,1);
-            var drawing=decal.GetComponent<MeshRenderer>();
-            drawing.sharedMaterial=scorchDecal;
-            drawing.shadowCastingMode=ShadowCastingMode.Off;
-            ScorchCount++;
+            var up=Mathf.Abs(normal.y)>.95f?Vector3.forward:Vector3.up;
+            mark.SetPositionAndRotation(at+normal*.012f,Quaternion.LookRotation(normal,up));
+            mark.localScale=new Vector3(size*1.54f,size*2.1f,1);
         }
     }
 }

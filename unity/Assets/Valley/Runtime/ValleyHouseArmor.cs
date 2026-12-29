@@ -40,10 +40,14 @@ namespace ValleyCamcorder
   internal static void PrepareVehicles(){
    if(meshes.Count==0)foreach(var f in Resources.Load<GameObject>("HouseArmor/HouseArmor").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
    if(!meshes.ContainsKey("CabDark"))foreach(var f in Resources.Load<GameObject>("Scout/Scout").GetComponentsInChildren<MeshFilter>())meshes[f.name]=f.sharedMesh;
+   CacheRolling();
+   CacheMotor();
    PrepareCoats();
+   PreparePorts();
    // Decode the finite set of packed cabins and build their fairings during map load.
    // Late reinforcements must never decode a texture on the combat thread.
    foreach(var id in new[]{"H1","H2","H3","H4","H5","H1T","H2T","H3T","H4T","H5T","S3","S4","S5","S7"})LoadShell(id);
+   headers=null; // All roof and door pieces now live in the shared skin cache.
    foreach(var clip in Resources.LoadAll<AudioClip>("HouseArmor")){
     vehicleSounds[clip.name]=clip;
     if(clip.loadState==AudioDataLoadState.Unloaded)clip.LoadAudioData();
@@ -82,9 +86,11 @@ namespace ValleyCamcorder
   static Transform Node(Transform parent,string key,Vector3 at){
    var t=new GameObject(key).transform;t.SetParent(parent,false);t.localPosition=at;return t;
   }
+  static Shader enamelShader;
   Material Ink(string key,Color color){
    if(paints.TryGetValue(key,out var m))return m;
-   m=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=color};
+   if(!enamelShader)enamelShader=Shader.Find("Universal Render Pipeline/Lit");
+   m=new Material(enamelShader){color=color};
    m.SetFloat("_Smoothness",key=="Tire"?.22f:.58f);
    if(key=="Chrome")m.SetFloat("_Metallic",.68f);
    return paints[key]=m;
@@ -110,18 +116,25 @@ namespace ValleyCamcorder
   }
   internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null,bool display=false){
    if(meshes.Count==0)PrepareVehicles();
-   var car=new GameObject("House "+kit.hull+" / "+kit.cabin).AddComponent<ValleyHouseArmor>();
+   var shell=new GameObject("House "+kit.hull+" / "+kit.cabin);
+   // Register renderers and shapes only once, after fitting the final exterior.
+   shell.SetActive(false);
+   var car=shell.AddComponent<ValleyHouseArmor>();
    car.transform.SetPositionAndRotation(at,Quaternion.LookRotation(dir));
    car.owner=player;car.npc=driver;
    car.transform.localScale=Vector3.one*ValleyNajin.ChildScale;
-   car.Build(kit);
+   using(new FieldTrace.Measurement("House.Build"))car.Build(kit);
    if(display){
     car.enabled=false;car.motor.Stop();
     foreach(var c in car.GetComponentsInChildren<Collider>())c.enabled=false;
     return car;
    }
-   ValleyExposure.Bind(player,car);
-   if(car.Scout)car.Embark(car.places[0],driver);else if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
+   if(car.Scout&&car.HasSkin&&player.world.TryGetComponent<ValleyGuestMirror>(out var mirrors))
+    mirrors.RegisterScout(car);
+   using(new FieldTrace.Measurement("House.Exposure"))ValleyExposure.Bind(player,car);
+   using(new FieldTrace.Measurement("House.Board")){
+    if(car.Scout)car.Embark(car.places[0],driver);else if(driver)driver.BoardHouse(car);else player.BoardHouse(car);
+   }
    return car;
   }
   void Build(HouseKit k){
@@ -132,14 +145,22 @@ namespace ValleyCamcorder
    foreach(var p in k.paint)Ink(p.Key,p.Value);
    Ink("Trim",HouseKit.Hex("343951"));Ink("Dark",HouseKit.Hex("10101a"));Ink("Chrome",HouseKit.Hex("d1d6dc"));
    Ink("Ivory",HouseKit.Hex("fff6d9"));Ink("Gold",HouseKit.Hex("ffac0c"));Ink("Red",Color.red);Ink("Green",HouseKit.Hex("61ae44"));
+   // Fitted shells replace the donor geometry, but still animate about its
+   // exact pivots. Keep the fallback when no skin exists for this preset.
+   bool fitted=k.scout==0&&LoadShell("H"+k.hull+(tracks?"T":""))!=null;
+   Transform Pivot(string key,Vector3 at=default,Transform parent=null)=>
+    fitted?Node(parent?parent:transform,key,at):Part(key,at,parent);
    if(k.scout>0)BuildScout(k);
    else{
-   Part("H"+k.hull);Part("C"+k.cabin);Part("Base");seatBack=Part("Seat");
-   door=Part("Door",new(-.81f,.854f,-1.102f));
-   Part("D"+k.cabin,default,door);
-   helm=Part("Helm",new(-.39f,1.353f,.235f));
+   Pivot("H"+k.hull);Pivot("C"+k.cabin);Pivot("Base");seatBack=Pivot("Seat");
+   door=Pivot("Door",new(-.81f,.854f,-1.102f));
+   Pivot("D"+k.cabin,default,door);
+   helm=Pivot("Helm",new(-.39f,1.353f,.235f));
    Block(new(0,.559f,0),new(1.86f,.57f,3.69f));
    Block(new(0,1.5f,-1.32f),new(1.7f,1.32f,.1f));
+   // Transparent driving port is still armoured in the house. It intercepts
+   // the round before a driver collider in either camera view.
+   Block(new(0,1.576f,.642f),new(1.563f,1.078f,.056f));
    Block(new(0,2.15f,-.33f),new(1.82f,.22f,2.16f));
    Block(new(.8f,1.5f,-.78f),new(.11f,1.35f,1.08f));
    Block(new(0,.63f,.39f),new(.1f,1.26f,.78f),door);
@@ -149,19 +170,23 @@ namespace ValleyCamcorder
     Block(new(.8f*a,1.016f,.19f),new(.12f,.375f,.94f));
     foreach(float z in new[]{-.25f,.63f,-1.23f})Block(new(.8f*a,1.5f,z),new(.133f,1.33f,.135f));
     }
-    int count=tracks?6:k.hull==5?3:2;
+    int count=FitRunningGear(k);
     for(int j=0;j<count;j++){
      float z=Mathf.Lerp(-1.2f,1.2f,j/(count-1f));
-     bool small=tracks&&j>0&&j<count-1;
-     var w=Part("W"+k.wheel,new(.846f*a,small?.234f:.367f,z));
+     Vector3 wheelAt=new(.846f*a,tracks?returnRadius:.367f,z);
+     var w=tracks?Part("W"+k.wheel,wheelAt):Pivot("W"+k.wheel,wheelAt);
      if(Scout){
       w.localPosition=new(.849f*a,.367f,Mathf.Sign(z)*1.34f);
       if(design!=2)Part("Badge",default,w);
      }
-     if(tracks)w.localScale=Vector3.one*(small?.49f:.875f);
+     if(tracks)w.localScale=new Vector3(.86f,roller,roller);
      wheels.Add(w);
     }
-    if(tracks)for(int j=0;j<44;j++)links.Add(Part("Track",new(.846f*a,0,0)));
+    if(tracks)for(int j=0;j<Pins;j++){
+     var link=Part("Track",new(.846f*a,0,0));
+     link.localScale=new(1,.79f,(pinPitch-.0035f)/.149f);
+     links.Add(link);
+    }
     float y=Scout?(design==4?.78f:.695f):new[]{0,.584f,.793f,.668f,.869f,.482f}[k.hull];
     var lamp=popup?Part("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,Scout?1.858f:1.838f));
     lamps.Add(lamp);
@@ -194,11 +219,12 @@ namespace ValleyCamcorder
     }else Part("Gun",default,mount);
     mount.localScale=Vector3.one*.42f;
    }
-   Outfit(k);
-   motor=gameObject.AddComponent<AudioSource>();motor.loop=true;motor.spatialBlend=.85f;motor.volume=0;
-   motor.clip=VehicleSound("Motor");motor.Play();
-   speaker=gameObject.AddComponent<AudioSource>();speaker.spatialBlend=.87f;speaker.minDistance=5;
-   music=gameObject.AddComponent<AudioSource>();music.spatialBlend=.92f;music.minDistance=4;music.volume=.58f;
+   using(new FieldTrace.Measurement("House.Outfit"))Outfit(k);
+   using(new FieldTrace.Measurement("House.Activate"))gameObject.SetActive(true);
+   using var audioStage=new FieldTrace.Measurement("House.Audio");
+   MakeMotor(k);
+   speaker=gameObject.AddComponent<AudioSource>();ValleyAudio.Space(speaker,88);
+   music=gameObject.AddComponent<AudioSource>();ValleyAudio.Space(music,104,true);music.volume=.58f;
    music.clip=VehicleSound("Horn"+(k.horn==1?"":k.horn.ToString()));
    Animate(0,false);
   }
@@ -215,8 +241,9 @@ namespace ValleyCamcorder
   float nextShift,nextPass,nextPedal,nextSkid,startedAt,lastVelocity;
   AudioSource DriveVoice(string bank,bool exterior){
    var voice=gameObject.AddComponent<AudioSource>();
-   voice.playOnAwake=false;voice.spatialBlend=exterior?1:0;
-   voice.rolloffMode=AudioRolloffMode.Linear;voice.minDistance=3;voice.maxDistance=36;
+   voice.playOnAwake=false;
+   if(exterior)ValleyAudio.Space(voice,36);
+   else ValleyAudio.NearMic(voice,11);
    voice.dopplerLevel=0;
    if(bank!=null){
     voice.loop=true;voice.volume=0;voice.clip=owner.sound.ActionClip(bank);
@@ -224,43 +251,30 @@ namespace ValleyCamcorder
    return voice;
   }
   void LateUpdate(){
+    using var frameTimer=new FieldTrace.Measurement("HouseArmor.LateUpdate");
+   SubmitDents();
    CoolJet();
    if(!owner||!owner.sound||!motor||owner.Paused)return;
    bool drive=!Flooded&&Hull>25&&(Scout?places[0]!=null&&places[0].Settled:Ready&&(Human||npc));
    if(!drive){
     if(running){
      running=passing=false;driveGear=lastPedal=0;
-     idleVoice.Stop();roadVoice.Stop();engineEvents.Stop();cabinEvents.Stop();
+     PauseMotor();engineEvents.Stop();cabinEvents.Stop();ParkLoop();
     }
     motor.volume=0;
     return;
    }
    float now=Time.time,v=Mathf.Abs(Speed);
-   Vector3 delta=owner.sound.listener.position-transform.position;
+   Vector3 delta=owner.sound.Ear-transform.position;
    bool near=delta.sqrMagnitude<36*36;
-   bool onboard=owner.Car==this;
+   bool onboard=owner.Car==this&&!ValleyAudio.OnAir;
    if(!running){
-    if(!idleVoice){
-     idleVoice=DriveVoice("Idle",true);roadVoice=DriveVoice("Cruise",false);
-     engineEvents=DriveVoice(null,true);cabinEvents=DriveVoice(null,false);
-     perspective=owner.GetComponent<ValleyYunmi>();
-    }
-    running=true;lastVelocity=v;startedAt=now;
-    if(near&&v<.8f)engineEvents.PlayOneShot(owner.sound.ActionClip("Ignition"),.43f);
+    BootMotor(v);
+    if(near&&v<.8f)engineEvents.PlayOneShot(owner.sound.ActionClip("Ignition"),.31f);
     else startedAt-=2;
-    idleVoice.Play();
    }
    bool cabin=onboard&&perspective&&!perspective.ThirdPerson&&(!Scout||localSeat!=null&&localSeat.Settled&&localSeat.Inside);
-   float step=Time.deltaTime*2.4f;
-   float travel=Mathf.InverseLerp(.2f,4,v);
-   float mix=Mathf.MoveTowards(1-idleVoice.spatialBlend,cabin?1:0,step*3);
-   idleVoice.spatialBlend=1-mix;
-   idleVoice.volume=.24f*(1-travel)*Mathf.InverseLerp(.4f,1.35f,now-startedAt);
-   idleVoice.pitch=.94f+travel*.24f;
-   if(cabin&&!roadVoice.isPlaying)roadVoice.Play();
-   roadVoice.volume=mix*travel*.28f;
-   cabinEvents.volume=mix;
-   if(!cabin&&mix==0){if(roadVoice.isPlaying)roadVoice.Stop();if(cabinEvents.isPlaying)cabinEvents.Stop();}
+
    // Speed bands with hysteresis follow each chassis without changing the driving model.
    float band=Scout?5:tracks?2.7f:3.8f;
    int gear=driveGear;
@@ -273,10 +287,7 @@ namespace ValleyCamcorder
     if(cabin&&v>1&&now-startedAt>.5f)cabinEvents.PlayOneShot(owner.sound.ActionClip("Shift"),.41f);
     driveGear=gear;nextShift=now+.46f;
    }
-   float rpm=Mathf.Clamp01(v/band-driveGear);
-   roadVoice.pitch=.83f+.36f*rpm;
-   motor.pitch=.68f+.48f*rpm+.028f*v;
-   motor.volume=travel*Mathf.Lerp(.32f,.046f,mix);
+   SpinRotor(v,band,now,delta.magnitude,cabin,near);
    if(pedalInput!=lastPedal&&pedalInput!=0){
     if(cabin&&now>=nextPedal){
      cabinEvents.PlayOneShot(owner.sound.ActionClip("Pedal"),.21f);nextPedal=now+.38f;
@@ -291,41 +302,32 @@ namespace ValleyCamcorder
    if(!onboard&&!passing&&v>5&&now>=nextPass&&delta.sqrMagnitude<16*16){
     float ahead=Vector3.Dot(transform.forward,delta)*Mathf.Sign(Speed);
     if(ahead>0&&ahead<v*1.3f&&delta.sqrMagnitude-ahead*ahead<81){
-     engineEvents.PlayOneShot(owner.sound.ActionClip("Pass"),.33f);
+     engineEvents.PlayOneShot(owner.sound.ActionClip("Pass"),.151f);
      passing=true;nextPass=now+4;
     }
    }
   }
   void Animate(float dt,bool braking){
    signalTimer=Mathf.Abs(Steer)>.12f?signalTimer+dt:0;
-   lift=Mathf.MoveTowards(lift,lit?1:0,dt*4);
-   foreach(var b in beams)b.enabled=lit&&(!popup||lift>.7f);
-   if(popup)foreach(var t in lamps)t.localPosition=new(t.localPosition.x,.43f+.238f*lift,1.555f);
-   Glow("Beam",Color.white,lit);Glow("Stop",Color.red,braking);Glow("Back",Color.white,Speed<-.15f);
+   Lighting(dt);
+   Glow("Stop",Color.red,braking);Glow("Back",Color.white,Speed<-.15f);
    for(int a=-1;a<=1;a+=2)Glow("Turn"+a,new Color(1,.37f,.01f),Steer*a>.12f&&signalTimer%.66f<.36f);
 
    // Fold the seat out of the passage until the driver has turned forward.
    if(seatBack)seatBack.localPosition=new(0,0,-.61f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,.93f,Board))));
    helm.localRotation=Quaternion.Euler(14,0,-Steer*62);
    spin+=Speed*dt;
-   float turn=tracks&&Hull>25?Steer*68*Mathf.Deg2Rad*.846f*SizeFactor:0;
+   float turn=tracks&&Hull>25?Steer*68*Mathf.Deg2Rad*(fit?.s[3]??.846f)*SizeFactor:0;
    leftRun+=(Speed+turn)*dt/SizeFactor;
    rightRun+=(Speed-turn)*dt/SizeFactor;
    foreach(var w in wheels){
     var p=w.localPosition;
-    w.localRotation=Quaternion.Euler(0,(p.x<0?180:0)+(!tracks&&p.z>1?Steer*26:0),0)*Quaternion.Euler(Mathf.Sign(p.x)*(p.x<0?leftRun:rightRun)*157/w.localScale.x,0,0);
+    w.localRotation=Quaternion.Euler(0,(p.x<0?180:0)+(!tracks&&p.z>1?Steer*26:0),0)*Quaternion.Euler(Mathf.Sign(p.x)*(p.x<0?leftRun:rightRun)*(tracks?Mathf.Rad2Deg/(beltRadius-.0345f):157/w.localScale.x),0,0);
     if(!tracks&&!Afloat(transform.position)&&Floor(transform.TransformPoint(p.x,0,p.z),out var f)){
      p.y=(fit==null?.367f:fit.s[2])+Mathf.Clamp(transform.InverseTransformPoint(f).y,-.165f,.126f);w.localPosition=p;
     }
    }
-   const float arc=.325f*Mathf.PI,len=4.8f+2*arc;
-   for(int i=0;i<links.Count;i++){
-    var t=links[i];float u=Mathf.Repeat((i%44)*len/44+(t.localPosition.x<0?leftRun:rightRun),len),z=-1.2f+u,y=.325f,a=0;
-    if(u>4.8f+arc){a=(u-4.8f-arc)/.325f+Mathf.PI;z=-1.2f+.325f*Mathf.Sin(a);y=.325f*Mathf.Cos(a);}
-    else if(u>2.4f+arc){a=Mathf.PI;z=3.6f+arc-u;y=-.325f;}
-    else if(u>2.4f){a=(u-2.4f)/.325f;z=1.2f+.325f*Mathf.Sin(a);y=.325f*Mathf.Cos(a);}
-    t.localPosition=new(t.localPosition.x,.37f+y,Rail(z));t.localRotation=Quaternion.Euler(a*Mathf.Rad2Deg,0,0);
-   }
+   LayBelts();
   }
  }
 }

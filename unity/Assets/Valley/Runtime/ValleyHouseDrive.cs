@@ -24,13 +24,14 @@ namespace ValleyCamcorder
    get{
     float Fade(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,Board));
     var start=transform.InverseTransformPoint(Outside);
-    var approach=new Vector3(-1.63f,start.y,-.805f);
-    var p=Vector3.Lerp(start,approach,Fade(0,.215f));
-    p=Vector3.Lerp(p,new Vector3(-.392f,.627f,-.805f),Fade(.308f,.695f));
+    float line=EntryLine(null);
+    var p=ApproachDoor(null,start,new Vector3(-1.63f,start.y,line),Board);
+    p=Vector3.Lerp(p,new Vector3(-.392f,.627f,line),Fade(.308f,.695f));
     // Transfer height into the vehicle frame before crossing. A downhill
     // landing must not pull the hips through the raised track housing.
     p.y=Mathf.Lerp(start.y,.627f,Fade(.16f,.395f));
     p.y+=.106f*Fade(.21f,.39f)*(1-Fade(.52f,.74f))+SillLift(Board);
+    p.z-=JambRetreat(Board);
     return Vector3.Lerp(transform.TransformPoint(p),Seat,Fade(.59f,.858f));
    }
   }
@@ -50,7 +51,9 @@ namespace ValleyCamcorder
    for(int i=0;i<count;i++){
     var h=samples[i];
     if(h.distance>=best||h.normal.y<.49f||Self(h.collider))continue;
-    if(h.collider.name=="Loose fragment")continue;
+    if(ValleyFallen.Live>0&&h.collider.TryGetComponent<ValleyFallen>(out _))continue;
+    if(h.collider is CharacterController||h.collider.name=="Loose fragment"||
+       h.collider is CapsuleCollider&&h.collider.GetComponentInParent<ValleyCharacterDemo>())continue;
     // A desk top and a sill cannot support a wheel while the bumper is pushing them away.
     if(h.point.y>at.y+.21f&&ValleyMapInteractions.Breachable(h.collider,owner.world))continue;
     ground=h.point;best=h.distance;
@@ -66,6 +69,8 @@ namespace ValleyCamcorder
   }
   internal bool Flooded {get;private set;}
   bool Afloat(Vector3 p)=>amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*.08f);
+  // The shell re-spaces track centres to the donor axle width in Outfit.
+  float TrackHalfWidth=>(fit==null?.846f:fit.s[3])+.157f;
   bool DriveSurface(Vector3 at,out Vector3 p){
     if(FlightSurface(at,out p))return true;
    bool ground=Floor(at,out p);
@@ -123,6 +128,7 @@ namespace ValleyCamcorder
    return false;
   }
   float ramAgain;
+  Collider lastRam;
   // Try a tangent on a shallow strike. The original overlap test below
   // still rejects any surviving trunk, wall, other vehicle or occupant.
   bool Scrape(ref Vector3 at,Quaternion q,RaycastHit hit,float step,float scale,bool ai){
@@ -142,13 +148,12 @@ namespace ValleyCamcorder
    return true;
   }
   void Ram(Collider obstacle,Vector3 point,Vector3 dir,float throttle){
-   if(Mathf.Abs(throttle)<.05f||Time.time<ramAgain||!ValleyMapInteractions.Breachable(obstacle,owner.world))return;
-   ramAgain=Time.time+.22f;
-   float force=(tracks?1.6f:Scout?.94f:1.25f)+Mathf.Abs(Speed)*.28f;
-   if(obstacle is MeshCollider trunk&&owner.world.timberTiles.ContainsKey(trunk))
-    force+=Mathf.Min(3.5f,Speed*Speed*(tracks?.13f:.085f));
+   if(Mathf.Abs(throttle)<.05f||lastRam==obstacle&&Time.time<ramAgain||!ValleyMapInteractions.Breachable(obstacle,owner.world))return;
+   lastRam=obstacle;ramAgain=Time.time+.045f;
+   // Impact energy belongs to the ram. Rifle and blast resistance stay independent.
+   float force=(tracks?6.15f:5.18f)+Mathf.Min(2,Mathf.Abs(Speed)*.21f);
    if(obstacle is BoxCollider&&obstacle.bounds.size.y>1.7f)point.y=transform.position.y+.86f;
-   owner.Facilities.BreachImpact(obstacle,point,dir,force);
+   owner.Facilities.BreachImpact(obstacle,point,dir,force,ram:true);
   }
   internal void StartRide(bool human){
    arrivalYaw=Mathf.DeltaAngle(transform.eulerAngles.y,(human?owner.transform:npc.transform).eulerAngles.y);
@@ -170,22 +175,23 @@ namespace ValleyCamcorder
    if(exit&&Ready&&Mathf.Abs(Speed)<1&&ExitClear()){Leaving=true;}
    if(!Scout&&!Ready){
     Speed=0;float previousBoard=Board;Board=Mathf.MoveTowards(Board,Leaving?0:1,dt*.61f);
-    door.localRotation=Quaternion.Euler(0,-97*Mathf.SmoothStep(0,1,Mathf.Min(Board,1-Board)*5.6f),0);
+    door.localRotation=Quaternion.Euler(0,-97*DoorSwing(Board),0);
     if(Board!=previousBoard&&owner.sound){
      if(previousBoard==0||previousBoard==1)owner.sound.DoorCue(door.position,true);
      if(Board==1||Board==0)owner.sound.DoorCue(door.position,false);
     }
-    if(Board==0&&Leaving){Release();return;}
+    if(Board==0&&Leaving){ReleaseRide(true);return;}
     Animate(dt,false);return;
    }
    if(Flooded){Animate(dt,true);return;}
-   Repairing=fix&&Hull<100&&Time.time-lastHit>1.8f;
+   Repairing=fix&&(Hull<100||MissingGlass)&&Time.time-lastHit>1.8f;
    if(Repairing){repair+=dt;if(repair>.6f){if(repair-dt<=.6f)FieldTrace.Note(Scout?places[0].actor:npc,"repair");Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();}throttle=0;}
    else repair=0;
    float max=Scout?Mathf.Lerp(17,8,rough):Afloat(transform.position)?(tracks?4:5):fastHull?(tracks?8:13):tracks?6:10;
    if(Hull<=25){max=0;Speed=0;}else if(Hull<=45)max*=.36f;
    bool brake=serviceBrake||Speed*throttle<0||Repairing;
    pedalInput=brake?-1:Mathf.Abs(throttle)>.18f?1:0;
+   motorPedal=brake?0:Mathf.Min(1.52f,Mathf.Abs(throttle)*(boost?1.52f:1));
    Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:Scout?11:7));
    Steer=Mathf.MoveTowards(Steer,steer,dt*5);
    var q=transform.rotation*Quaternion.Euler(0,max>0?Steer*dt*(tracks?68:Mathf.Clamp(Speed*33,-73,73)):0,0);
@@ -195,25 +201,27 @@ namespace ValleyCamcorder
     q*=Quaternion.Euler(-kickTime*dt*105,0,0);
    }
    var at=transform.position+q*Vector3.forward*(Speed*dt);
+   var travel=at-transform.position;
+   float previousLift=liftOver;
+   at.y-=liftOver;
    if(Afloat(transform.position))at+=owner.world.Map.HullDrift(transform.position)*dt;
    float step=tracks?.69f:.235f;
    bool autoDriver=Scout?places[0].actor!=null:npc!=null;
    float scale=SizeFactor;
    bool ok=true;float y=0;Vector3 normal=Vector3.zero;
+   Collider obstacleContact=null;
    for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
     var probe=at+q*new Vector3(a*.806f,0,b*1.38f)*scale;
     if(!DriveSurface(probe,out var p)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=false;continue;}
     if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))ok=false;
     y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f)/scale;
    }
-   if(FlightSurface(at,out var ramp)){
-    // Keep the chassis on the tread centreline at both ends of the flight,
-    // where one axle is still over the flat landing.
-    y=ramp.y;ok=true;
-    var forward=Vector3.ProjectOnPlane(q*Vector3.forward,Vector3.up).normalized;
-    var right=Vector3.Cross(Vector3.up,forward);
-    float Sample(Vector3 d)=>FlightSurface(at+d,out var sample)?sample.y:ramp.y;
-    normal=new Vector3(Sample(-right*.5f)-Sample(right*.5f),0,Sample(-forward*.5f)-Sample(forward*.5f));
+   bool onSteps=FlightSurface(at,out _,out var grade);
+   float rearRail=0,frontRail=0;
+   if(onSteps){
+    rearRail=Rail(-1.2f)*scale;frontRail=Rail(1.2f)*scale;
+    normal=grade.Normal(Quaternion.Euler(0,q.eulerAngles.y,0),rearRail,frontRail,TrackHalfWidth*scale);
+    ok=true;
    }
    if(Scout){
     rough=Mathf.MoveTowards(rough,Mathf.Clamp01(normal.magnitude*3+Mathf.Abs(at.y-y)*4),dt*4);
@@ -244,46 +252,233 @@ namespace ValleyCamcorder
       if(check==samples.Length)ok=false;
       for(int i=0;i<check;i++)if(samples[i].collider==obstacle&&samples[i].distance>0&&Mathf.Abs(samples[i].normal.y)<=.66f)ok=false;
      }
-     if(ok)Speed*=tracks?.89f:.76f;
+     if(ok)Speed*=tracks?.989f:.974f;
     }
    }
    {
-    at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
     var flat=Quaternion.Euler(0,q.eulerAngles.y,0);
     q=Quaternion.Slerp(q,flat*Quaternion.FromToRotation(Vector3.up,(Vector3.up+normal).normalized),dt*12);
+    if(onSteps)y=grade.Support(q,rearRail,frontRail,TrackHalfWidth*scale);
+    at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
+    if(!FallenSupport(ref at,ref q,scale,dt,travel))ok=false;
     int count=Physics.OverlapBoxNonAlloc(at+q*Vector3.up*(1.33f*scale+step*.5f),new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     for(int i=0;i<count;i++)if(!Self(solids[i])){
     if(StairContact(solids[i],at))continue;
+     if(ValleyFallen.Live>0&&solids[i].TryGetComponent<ValleyFallen>(out _))continue;
      if(solids[i].name=="Loose fragment"&&solids[i].attachedRigidbody is Rigidbody debris&&!debris.isKinematic){
       debris.AddForce(q*Vector3.forward*Mathf.Sign(Speed)*3+Vector3.up,ForceMode.VelocityChange);
       continue;
      }
-     ok=false;
      var push=q*Vector3.forward*Mathf.Sign(throttle);
      var probe=at+push*1.6f*scale+Vector3.up*.64f;
      var c=solids[i];
+     if(!obstacleContact)obstacleContact=c;
      if(!enabled&&stuck==0)Debug.Log($"BLOCK {c.name} {c.bounds} at={at}");
      if(c is MeshCollider m&&!m.convex&&owner.world.timberTiles.ContainsKey(m)){
       if(Mathf.Abs(throttle)>.05f&&Time.time>=ramAgain){
-       ramAgain=Time.time+.22f;owner.Facilities.BreachImpact(m,at+Vector3.up*.65f,push,2.2f,2.15f*scale);
+       ramAgain=Time.time+.045f;owner.Facilities.BreachImpact(m,at+Vector3.up*.65f,push,8.8f,2.15f*scale,true);
       }
      }else Ram(c,c is MeshCollider?probe:c.ClosestPoint(probe),push,throttle);
+     if(c&&c.enabled&&c.gameObject.activeInHierarchy&&!(ValleyFallen.Live>0&&c.TryGetComponent<ValleyFallen>(out _)))ok=false;
     }
    }
    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(at+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))ok=false;
-   if(ok){transform.SetPositionAndRotation(at,q);stuck=0;CheckFlood();}
-   else {Speed=0;stuck+=dt;}
+   bool carBlocked=!ClearVehicleEnvelope(at,q,scale);
+   if(carBlocked)ok=false;
+   // A car that backed into a wall must first release its tail by
+   // driving forward along the approach it just reversed through.
+   bool releaseRear=autoDriver&&Speed>0&&throttle>0&&Time.time<rockUntil;
+   bool releaseFront=autoDriver&&Speed<0&&throttle<0&&backClear>0&&Time.time<reverseUntil;
+   if(!releaseRear&&!releaseFront)followingTrail=false;
+   if(releaseRear&&(!ok||followingTrail)){
+    followingTrail=!carBlocked&&FollowTrail(dt,step,scale,1,ref at,ref q);
+    if(followingTrail){
+     ok=true;
+     if(!crept){crept=true;FieldTrace.Note(Scout?places[0].actor:npc,"reverseTrail");}
+    }else if(!ok&&StraightRelease(dt,step,scale,1,ref at,ref q)){
+     ok=true;
+     if(!crept){crept=true;FieldTrace.Note(Scout?places[0].actor:npc,"reverseStraight");}
+    }
+   }else if(releaseFront&&(!ok||followingTrail)){
+    bool clearOriginal=ok;
+    followingTrail=!rearJammed&&!carBlocked&&FollowTrail(dt,step,scale,-1,ref at,ref q);
+    if(followingTrail){
+     ok=true;
+     if(!crept){crept=true;FieldTrace.Note(Scout?places[0].actor:npc,"reverseTrail");}
+    }else if(!clearOriginal&&!rearJammed&&StraightRelease(dt,step,scale,-1,ref at,ref q)){
+     ok=true;
+     if(!crept){crept=true;FieldTrace.Note(Scout?places[0].actor:npc,"reverseStraight");}
+    }else if(!clearOriginal&&!rearJammed&&stuck>.18f){
+     rearJammed=true;
+     if(!carBlocked||!blockedNote)FieldTrace.Note(Scout?places[0].actor:npc,carBlocked?"queueBlocked":"reverseBlocked");
+     blockedNote=true;
+     // Give the following vehicle time to yield. At a static obstruction
+     // rock the nose out or pivot, then reassess from the new heading.
+     if(!carBlocked||stuck>.58f){
+      reverseUntil=backClear=0;
+      TryFreeNose(carBlocked,obstacleContact);
+     }else rearJammed=false;
+    }
+   }
+   if(ok){
+    if(!autoDriver||flight>=0||onSteps||Leaving)safeDepth=0;
+    else if(!followingTrail&&Mathf.Abs(Speed)>.04f&&Time.time>=rockUntil)
+     SaveTravelPose(transform.position,transform.rotation,Speed>0?1:-1);
+    transform.SetPositionAndRotation(at,q);stuck=0;CheckFlood();
+   }
+   else {
+    if(owner.Car==this&&owner.sound)owner.sound.BodyCheck(owner,Mathf.Abs(Speed));
+    liftOver=previousLift;Speed=0;stuck+=dt;
+    if(autoDriver&&Time.time<reverseUntil&&backClear>0)Steer=0;
+   }
    Animate(dt,brake);
    if(!Scout&&!Flooded)Weapons(fire&&!fix,hold&&!fix);
   }
+  // Capture *accepted* forward poses. Old corners are hints, never permission
+  // to cross something that has moved or appeared since the outward pass.
+  const int TrailCount=32;
+  readonly Pose[] safeTrail=new Pose[TrailCount];
+  int safeDepth,safeWrite,safeDirection;
+  bool followingTrail;
+  float safeTime;
+  void SaveTravelPose(Vector3 before,Quaternion orientation,int direction){
+   if(direction!=safeDirection){safeDepth=0;safeDirection=direction;}
+   if(safeDepth>0){
+    var last=safeTrail[(safeWrite+TrailCount-1)%TrailCount];
+    float d=(before-last.position).sqrMagnitude;
+    if(Time.time-safeTime>7||d>.81f)safeDepth=0;
+    else if(d<.0081f&&Mathf.Abs(Quaternion.Dot(orientation,last.rotation))>.99975f)return;
+   }
+   safeTime=Time.time;
+   safeTrail[safeWrite]=new Pose(before,orientation);
+   safeWrite=(safeWrite+1)%TrailCount;
+   safeDepth=Mathf.Min(safeDepth+1,TrailCount);
+  }
+  bool FollowTrail(float dt,float step,float scale,int direction,ref Vector3 at,ref Quaternion q){
+   if(safeDepth<=0||direction==safeDirection||dt<=0||Time.time-safeTime>7||flight>=0||Afloat(transform.position))return false;
+   var p=transform.position;
+   var heading=transform.rotation;
+   int slot=(safeWrite+TrailCount-1)%TrailCount;
+   var previous=safeTrail[slot];
+   var delta=previous.position-p;
+   float gap=delta.magnitude;
+   float yaw=Quaternion.Angle(heading,previous.rotation);
+   // A stationary pivot or a final zero-displacement contact can share
+   // the current origin. Skip duplicate origins only, never skip a corner.
+   while(gap<.0001f&&safeDepth>1&&yaw<1.5f){
+    safeDepth--;safeWrite=slot;
+    slot=(slot+TrailCount-1)%TrailCount;
+    previous=safeTrail[slot];delta=previous.position-p;
+    gap=delta.magnitude;yaw=Quaternion.Angle(heading,previous.rotation);
+   }
+   // No side steps, wrong-way motion, teleports or unphysical yaw snaps.
+   if(gap<.0001f||gap>.81f||yaw>12||direction*Vector3.Dot(delta,heading*Vector3.forward)<.78f*gap||
+      (!tracks&&yaw>gap*35+.1f)){
+    safeDepth=0;
+    return false;
+   }
+   float length=Mathf.Min(direction*Speed*dt,Mathf.Min(.74f*dt,.048f));
+   if(length<=0)return false;
+   float fraction=Mathf.Min(1,length/Mathf.Max(.0001f,gap));
+   if(yaw>.001f)fraction=Mathf.Min(fraction,dt*(tracks?68:73)/yaw);
+   var candidate=p+delta*fraction;
+   var rotation=Quaternion.Slerp(heading,previous.rotation,fraction);
+   if(FlightSurface(candidate,out _)||!owner.world.Map.Walkable(candidate)||!ClearVehicleEnvelope(candidate,rotation,scale)||
+      !amphibious&&owner.world.Map.RiverAbove(candidate+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))return false;
+   for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
+    var probe=candidate+rotation*new Vector3(.806f*x,0,1.38f*z)*scale;
+    if(!DriveSurface(probe,out var ground)||ground.y-probe.y>step||probe.y-ground.y>step+.41f||
+       !amphibious&&owner.world.Map.RiverAbove(ground+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))return false;
+   }
+   int n=Physics.OverlapBoxNonAlloc(candidate+rotation*Vector3.up*(1.33f*scale+step*.5f),
+      new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+   if(n==solids.Length)return false;
+   for(int i=0;i<n;i++)if(!Self(solids[i])&&!StairContact(solids[i],candidate))return false;
+   if(fraction>=1){safeDepth--;safeWrite=slot;}
+   at=candidate;q=rotation;Steer=0;Speed=direction*gap*fraction/dt;
+   return true;
+  }
+  // Try to retrace the last accepted attitude when a steering correction
+  // alone would swing the front corner into a post during reverse. No warp:
+  // one real drive step, four floor checks and the original hull envelope.
+  bool StraightRelease(float dt,float step,float scale,int direction,ref Vector3 at,ref Quaternion q){
+   var rotation=transform.rotation;
+   float distance=Mathf.Min(direction*Speed*dt,Mathf.Min(.74f*dt,.048f));
+   if(distance<=0||flight>=0||Afloat(transform.position))return false;
+   var candidate=transform.position+rotation*Vector3.forward*(distance*direction);
+   if(!ClearVehicleEnvelope(candidate,rotation,scale))return false;
+   float level=0;
+   for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
+    var probe=candidate+rotation*new Vector3(.806f*x,0,1.38f*z)*scale;
+    if(!DriveSurface(probe,out var ground)||ground.y-probe.y>step||probe.y-ground.y>step+.41f||
+       !amphibious&&owner.world.Map.RiverAbove(ground+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))return false;
+    level+=ground.y*.25f;
+   }
+   if(FlightSurface(candidate,out _,out var grade))
+    level=grade.Support(rotation,Rail(-1.2f)*scale,Rail(1.2f)*scale,TrackHalfWidth*scale);
+   var straight=candidate;
+   candidate.y=Mathf.MoveTowards(candidate.y,level,distance*.42f);
+   if(!owner.world.Map.Walkable(candidate)||!amphibious&&owner.world.Map.RiverAbove(candidate+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))return false;
+   // Only a pure translation can prove separation along the longitudinal axis.
+   // If the suspension correction would roll over an actor, retest every
+   // obstacle at the original pitch/height before accepting that translation.
+   var half=new Vector3(.936f*scale,1.20f*scale-step*.5f,1.83f*scale);
+   var lift=rotation*Vector3.up*(1.33f*scale+step*.5f);
+   bool separating=false;
+   for(int pass=0;pass<2;pass++){
+    separating=false;
+    int count=Physics.OverlapBoxNonAlloc(candidate+lift,half,solids,rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    if(count==solids.Length)return false;
+    for(int i=0;i<count;i++){
+     var c=solids[i];
+     if(Self(c)||StairContact(c,candidate))continue;
+     if(c is not CapsuleCollider capsule||!capsule.GetComponentInParent<ValleyCharacterDemo>()||
+        !CapsuleBehindFace(capsule,rotation,half,lift,direction))return false;
+     separating=true;
+    }
+    if(!separating||pass==1)break;
+    if(Mathf.Abs(straight.y-level)>.055f||!owner.world.Map.Walkable(straight)||
+       !amphibious&&owner.world.Map.RiverAbove(straight+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))return false;
+    candidate=straight;
+   }
+   if(separating&&!crept)FieldTrace.Note(Scout?places[0].actor:npc,"reverseSeparate");
+   at=candidate;q=rotation;Steer=0;Speed=distance*direction/dt;
+   return true;
+  }
+  // A standing patrol capsule already touches this end of the safety box.
+  // The entire capsule axis must be outside that face and on the trailing
+  // side. Moving away then strictly increases distance for every axis point.
+  bool CapsuleBehindFace(CapsuleCollider c,Quaternion rotation,Vector3 half,Vector3 lift,int direction){
+   if(c.direction!=1)return false;
+   var tr=c.transform;
+   var dimensions=tr.lossyScale;
+   float radius=c.radius*Mathf.Max(Mathf.Abs(dimensions.x),Mathf.Abs(dimensions.z));
+   float stem=Mathf.Max(0,c.height*.5f*Mathf.Abs(dimensions.y)-radius);
+   var inv=Quaternion.Inverse(rotation);
+   var centre=inv*(tr.TransformPoint(c.center)-(transform.position+lift));
+   var axis=inv*tr.up*stem;
+   float gap=-direction*centre.z-Mathf.Abs(axis.z)-half.z;
+   // Pass two is a pure longitudinal translation with a confirmed
+   // candidate overlap. Since the distance strictly increases, contact
+   // must already exist at the original pose (including a tilted end cap).
+   return gap>=0&&gap<radius;
+  }
   internal void Interrupt(){lastHit=Time.time;repair=0;Repairing=false;}
   Light cabinBounce;
-  internal void Release(){
+  internal void Release()=>ReleaseRide(false);
+  void ReleaseRide(bool voluntary){
+   safeDepth=0;followingTrail=false;
+   // During the door animation a passing actor can occupy the landing.
+   // Reverse the transition instead of enabling the controller inside them.
+   if(voluntary){
+    var previous=Outside;
+    if(!ExitClear()){Outside=previous;Leaving=false;arrivalYaw=0;return;}
+   }
    if(cabinBounce)cabinBounce.enabled=false;
    if(Scout){foreach(var s in places)if(s.Taken)Remove(s);return;}
    Speed=Steer=0;Repairing=false;motor.volume=0;door.localRotation=Quaternion.identity;
    lit=false;Animate(.5f,false);
-   if(!ExitClear())Outside=Entry;
+   if(!voluntary&&!ExitClear())Outside=Entry;
    if(Human)owner.LeaveHouse(this);
    if(npc)npc.LeaveHouse(this);
    Human=false;npc=null;Leaving=false;Board=0;parkUntil=Time.time+180;
@@ -300,14 +495,205 @@ namespace ValleyCamcorder
   Vector3 refuge;
   float nextDecision,retreatEnd;
   float scanAt,laneTurn,laneSpeed;
+  Vector3 backStart,backAxis;
+  float backClear;
+  bool crept,rearJammed,blockedNote;
+  float rockUntil,rockSide,queueSince=-1,queueClear,ignoreApproach;
+  int rockCount,repeatBackout;
+  float rockGas,lastAttempt=-10;
+  Vector3 jamSpot;
+  float nextJamReport;
+  void TryFreeNose(bool carBlocked,Collider blocker){
+   // Vary the turn independently of the lane solver. Its requested
+   // turn can itself flip each time, cancelling out simple alternation.
+   if((transform.position-jamSpot).sqrMagnitude>2.25f)rockCount=0;
+   jamSpot=transform.position;
+   float side=rockCount==0||rockSide==0?steerAvoid:-rockSide;
+   if(Mathf.Abs(side)<.1f)side=rockCount%2==0?1:-1;
+   rockSide=side;
+   rockCount++;
+   rockGas=tracks&&rockCount%3!=0?0:Scout?.19f:.31f;
+   rockUntil=Time.time+(tracks?.61f:.74f);
+   // Preview the two arcs near the bumper; the live drive step still
+   // checks terrain, water depth, impacts and full chassis clearance.
+   bool FreeArc(float turn,float gas){
+    // An arc ending in open space can still clip a post on the way out.
+    return ArcClear(turn,gas,1f)&&(rockCount<2||ArcClear(turn,gas,.5f));
+   }
+   bool ArcClear(float turn,float gas,float fraction){
+    float advance=gas==0?0:.32f*fraction;
+    var q=transform.rotation*Quaternion.Euler(0,turn*(tracks?14:8)*fraction,0);
+    var at=transform.position+q*Vector3.forward*advance;
+    float step=tracks?.69f:.235f,scale=SizeFactor;
+    if(!ClearVehicleEnvelope(at,q,scale))return false;
+    int count=Physics.OverlapBoxNonAlloc(at+q*Vector3.up*(1.33f*scale+step*.5f),
+     new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    if(count==solids.Length)return false;
+    for(int i=0;i<count;i++)if(!Self(solids[i])&&!StairContact(solids[i],at))return false;
+    return true;
+   }
+   // A vehicle that actually reversed into the rear obstruction must
+   // first retrace the curve. Pivoting in the alcove deletes clearance.
+   if(!carBlocked&&safeDirection<0&&safeDepth>1&&Time.time-safeTime<7){
+    rockSide=0;rockGas=.24f;
+    rockUntil=Time.time+1.36f;
+    followingTrail=true;
+   }else if(!FreeArc(side,rockGas)){
+    if(FreeArc(-side,rockGas))rockSide=-side;
+    else if(FreeArc(0,.22f)){rockSide=0;rockGas=.22f;}
+   }
+   scanAt=0;
+   // Keep ordinary matches silent. Diagnostic battles buffer one report
+   // per blocked vehicle every eight seconds, flushed by FieldTrace.Finish.
+   if(FieldTrace.FleetDiagnostics?Time.time>=nextJamReport:owner.rideTest&&(rockCount<=2||rockCount%5==0)){
+    nextJamReport=Time.time+8;
+    var actor=Scout?places[0].actor:npc;
+    var bank=blocker&&blocker.TryGetComponent<ValleySurface>(out var surface)?surface.bank:"-";
+    var walker=blocker?blocker.GetComponentInParent<ValleyCharacterDemo>():null;
+    bool timber=blocker is MeshCollider mesh&&owner.world.timberTiles.ContainsKey(mesh);
+    bool breach=blocker&&ValleyMapInteractions.Breachable(blocker,owner.world);
+    FieldTrace.Record($"DRIVE-JAM t={Time.time:F1} who={actor?.name} at={jamSpot:F2} yaw={transform.eulerAngles.y:F0} queue={carBlocked} obstacle={(blocker?blocker.name:"terrain")} tries={rockCount} turn={rockSide} gas={rockGas:F2} landing={flight}/{landing} id={GetEntityId().GetHashCode()} role={(Scout?"S":tracks?"T":"W")} order={order} hp={Hull:F0} shape={(blocker?blocker.GetType().Name:"-")} bank={bank} timber={timber} breachable={breach} walker={(walker?walker.name:"-")} aboard={(walker&&(bool)walker.armor)} delta={(blocker?transform.InverseTransformPoint(blocker.bounds.center):Vector3.zero):F2}");
+   }
+  }
+  // The high step clearance for climbing rubble misses low bumpers. Test
+  // chassis footprints independently of that terrain contact volume.
+  static float VehicleGap(Vector3 delta,Vector3 a,Vector3 b,float sa,float sb){
+   var ar=Vector3.Cross(Vector3.up,a);
+   var br=Vector3.Cross(Vector3.up,b);
+   float c=Mathf.Abs(Vector3.Dot(a,b)),s=Mathf.Abs(Vector3.Dot(a,br));
+   const float width=.935f,length=1.84f;
+   float across=c*width+s*length,along=c*length+s*width;
+   return Mathf.Max(
+    Mathf.Max(Mathf.Abs(Vector3.Dot(delta,ar))-sa*width-sb*across,
+              Mathf.Abs(Vector3.Dot(delta,a))-sa*length-sb*along),
+    Mathf.Max(Mathf.Abs(Vector3.Dot(delta,br))-sb*width-sa*across,
+              Mathf.Abs(Vector3.Dot(delta,b))-sb*length-sa*along));
+  }
+  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale){
+   foreach(var car in blastVehicles){
+    if(!car||car==this)continue;
+    var d=car.transform.position-at;
+    if(d.sqrMagnitude>36||!car.gameObject.activeInHierarchy)continue;
+    float other=car.SizeFactor;
+    if(Mathf.Abs(d.y)>1.25f*(scale+other))continue;
+    var axis=Vector3.ProjectOnPlane(car.transform.forward,Vector3.up).normalized;
+    float gap=VehicleGap(d,Vector3.ProjectOnPlane(q*Vector3.forward,Vector3.up).normalized,axis,scale,other);
+    if(gap>=0)continue;
+    // If spawned interlocked, allow a step that actually separates.
+    float was=VehicleGap(car.transform.position-transform.position,
+     Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized,axis,scale,other);
+    if(gap<=was)return false;
+   }
+   return true;
+  }
+  bool YieldToTraffic(Vector3 p,Vector3 forward,ref float gas,ref float steer,ref bool boost){
+   float nearest=float.PositiveInfinity;
+   ValleyHouseArmor front=null;
+   foreach(var car in blastVehicles){
+    if(!car||car==this)continue;
+    var d=car.transform.position-p;
+    if(d.sqrMagnitude>100||Mathf.Abs(d.y)>1.5f||!car.gameObject.activeInHierarchy)continue;
+    float along=Vector3.Dot(d,forward),span=SizeFactor+car.SizeFactor;
+    if(along<=0||Vector3.Dot(car.transform.forward,forward)<.52f)continue;
+    float lateral=Mathf.Abs(Vector3.Dot(d,transform.right));
+    float gap=along-1.84f*span;
+    if(lateral>span){
+     // A backing leader can swing its rear corner across a staggered
+     // follower. Test swept clearance rather than only the lane centre.
+     if(lateral>2.6f*span||along>5||car.reverseUntil<=Time.time&&car.Speed>=-.25f)continue;
+     var axis=Vector3.ProjectOnPlane(car.transform.forward,Vector3.up).normalized;
+     float clearance=VehicleGap(d-axis*.68f,forward,axis,SizeFactor,car.SizeFactor);
+     if(clearance>.24f)continue;
+     gap=Mathf.Max(gap,clearance);
+    }
+    if(gap>=nearest)continue;
+    front=car;nearest=gap;
+   }
+   if(front){
+    float closing=Mathf.Max(0,Speed-front.Speed);
+    bool retreat=front.reverseUntil>Time.time||front.Speed<-.25f;
+    if(nearest<(retreat?1.3f:.81f)+closing*closing*.1f){
+     if(queueSince<0){
+      queueSince=Time.time;
+      FieldTrace.Note(Scout?places[0].actor:npc,"trafficYield");
+     }
+     if(retreat)queueClear=Time.time+.38f;
+     // A parked leader should still be overtaken after a short pause.
+     if(retreat||Time.time<queueClear||Time.time-queueSince<.9f){
+      gas=retreat&&nearest<1.08f?-1:0;
+      // Hold the retreat long enough for the leader to finish turning.
+      // Navigate checks the bank and Drive still resolves the full hull.
+      if(gas<0&&Time.time-queueSince>.24f&&front.npc&&npc&&front.npc.Rabbit==npc.Rabbit&&flight<0&&
+         (front.repeatBackout>0||Mathf.Abs(Vector3.Dot(front.transform.position-p,transform.right))>SizeFactor+front.SizeFactor))
+       BeginBackout(Vector3.Dot(front.transform.position-p,transform.right)>0?-1:1);
+      steer=0;boost=false;scanAt=0;
+      return true;
+     }
+     return false;
+    }
+   }
+   queueSince=-1;
+   return false;
+  }
+  void BeginBackout(float turn){
+   if(Time.time<reverseUntil||Time.time<rockUntil||Hull<=25||Flooded)return;
+   crept=rearJammed=blockedNote=false;
+   repeatBackout=Time.time-lastAttempt<4.5f&&(backStart-transform.position).sqrMagnitude<.64f?repeatBackout+1:0;
+   lastAttempt=Time.time;
+   backStart=transform.position;
+   backAxis=Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized;
+   // The nose must first clear both sidewalls of a recess. Turning as
+   // soon as reverse is selected wedges the front corner against them.
+   backClear=3.95f*SizeFactor;
+   reverseUntil=Time.time+Mathf.Min(Mathf.Max(Speed,0)/15,.85f)+(tracks?2.08f:1.68f);
+   steerAvoid=repeatBackout%3==0?turn:repeatBackout%3==1?-1:1;
+   scanAt=0;stuck=0;
+   FieldTrace.Note(Scout?places[0].actor:npc,"backout");
+  }
   internal void Navigate(Vector3 goal,ref float gas,ref float steer,ref bool boost){
-    if(ClimbOrder(goal,ref gas,ref steer,ref boost))return;
+   if(Hull<=25||Flooded){gas=steer=backClear=reverseUntil=0;boost=false;return;}
+   // Do not let the approach turn override a real recovery request.
+   // On the steps themselves keep the authored centreline and descent.
+   if(flight>=0&&landing<=1&&gas<0&&Time.time<reverseUntil&&!FlightSurface(transform.position,out _)){
+    flight=-1;ignoreApproach=reverseUntil+1.2f;
+    FieldTrace.Note(Scout?places[0].actor:npc,"stairDetour");
+   }
+   if(flight<0&&Time.time<rockUntil){gas=rockGas;steer=rockSide;boost=false;return;}
+   if(Time.time>=ignoreApproach&&ClimbOrder(goal,ref gas,ref steer,ref boost))return;
    if(gas==0)return;
    var p=transform.position;
    var forward=Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized;
+   if(gas>0&&YieldToTraffic(p,forward,ref gas,ref steer,ref boost)&&gas==0)return;
    if(gas<0){
-    if(!DriveSurface(p-forward*3,out var back)||!amphibious&&owner.world.Map.RiverAbove(back+Vector3.up*(ValleyWeather.Storm?.055f:.48f))){
-     gas=0;reverseUntil=0;
+    bool SafeRear(Vector3 at,out Vector3 ground)=>DriveSurface(at,out ground)&&
+       (amphibious||!owner.world.Map.RiverAbove(ground+Vector3.up*(ValleyWeather.Storm?.055f:.48f)));
+    // A three metre sample often misses a stair descent entirely. Follow
+    // the actual support heights to distinguish steps from gaps and water.
+    bool clear=SafeRear(p-forward*3,out _);
+    if(!clear&&tracks&&SafeRear(p-forward,out var first)&&Mathf.Abs(first.y-p.y)<.77f&&
+        SafeRear(first-forward,out var second)&&Mathf.Abs(second.y-first.y)<.77f&&
+        SafeRear(second-forward,out var third)&&Mathf.Abs(third.y-second.y)<.77f)clear=true;
+    if(!clear){
+     if(backClear>0){
+      FieldTrace.Note(Scout?places[0].actor:npc,"reverseUnsafeBank");
+      // Do not re-queue a known unsafe reverse every frame. The regular
+      // drive path still checks all wheels, traffic and flood clearance.
+      TryFreeNose(false,null);
+      ignoreApproach=rockUntil;
+     }
+     gas=steer=0;boost=false;reverseUntil=backClear=0;
+    }else if(backClear>0&&Time.time<reverseUntil){
+     float retreat=Vector3.Dot(backStart-p,backAxis);
+     if(retreat>backClear+.25f&&stuck>.1f){steerAvoid=-steerAvoid;stuck=0;}
+     float lockAmount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(backClear-.35f,backClear+.25f,retreat));
+     // If the same straight path has twice failed to move the chassis,
+     // try a shallow reverse arc before resuming the straight backout.
+     if(repeatBackout>1&&repeatBackout%3!=0&&retreat<.62f)
+      lockAmount=Mathf.Max(lockAmount,.72f*(1-Mathf.Clamp01(retreat/.62f)));
+     // Tracks pivot with the steering command even when driving backwards.
+     // Wheeled steering changes sign in reverse.
+     steer=steerAvoid*(tracks?1:-1)*lockAmount;
+     if(retreat>backClear+1.3f*SizeFactor){reverseUntil=backClear=0;gas=steer=0;}
     }
     return;
    }
@@ -325,6 +711,10 @@ namespace ValleyCamcorder
     float horizon=Mathf.Clamp(6+Speed*1.3f,7,25);
     // Probe the intended route first. Unobstructed level ground gives
     // an upper score bound before any terrain samples or broadphase casts.
+    // Do not immediately drive back into a recently jammed wall. This
+    // soft penalty expires on its own and cannot waive a collision check.
+    var blockedDelta=Vector3.ProjectOnPlane(jamSpot-p,Vector3.up);
+    bool avoidJam=rockCount>=2&&Time.time-rockUntil<5&&blockedDelta.sqrMagnitude>.49f&&blockedDelta.sqrMagnitude<25;
     float direct=Mathf.Clamp(desired,-88,88);
     for(int i=-5;i<=4;i++){
      float angle=i==-5?direct:i*22;
@@ -341,12 +731,18 @@ namespace ValleyCamcorder
       probe=next;run=d;
      }
      var dir=Quaternion.AngleAxis(angle*.63f,Vector3.up)*forward;
-     int count=Physics.SphereCastNonAlloc(p+Vector3.up*(tracks?1.6f:1.22f)*SizeFactor,.89f*SizeFactor,dir,samples,run+1,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+     float width=rockCount>=2&&Time.time-rockUntil<5&&blockedDelta.sqrMagnitude<25 ? .936f : .89f;
+     int count=Physics.SphereCastNonAlloc(p+Vector3.up*(tracks?1.6f:1.22f)*SizeFactor,width*SizeFactor,dir,samples,run+1,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
      for(int j=0;j<count;j++){
       var h=samples[j];
       if(Self(h.collider)||h.normal.y>.65f)continue;
       if(ValleyMapInteractions.Breachable(h.collider,owner.world)){penalty+=target.sqrMagnitude<324?.5f:3;continue;}
       run=Mathf.Min(run,Mathf.Max(0,h.distance-1.1f));
+     }
+     if(avoidJam&&run>1){
+      float along=Vector3.Dot(blockedDelta,dir);
+      if(along>0&&along<run+1)
+       penalty+=6*Mathf.Clamp01(1-(blockedDelta-dir*along).magnitude/(1.7f*SizeFactor));
      }
      float score=Mathf.Min(run,6)*2+run*.5f-penalty-Mathf.Abs(Mathf.DeltaAngle(angle,desired))*.087f;
      if(score<=best)continue;
@@ -355,7 +751,10 @@ namespace ValleyCamcorder
    }
    steer=Mathf.Clamp(laneTurn/32,-1,1);
    boost&=!(ValleyWeather.Storm&&Afloat(p))&&laneSpeed>15&&Mathf.Abs(laneTurn)<9;
-   if(laneSpeed<2){gas=0;reverseUntil=Time.time+.75f;steerAvoid=laneTurn>=0?-1:1;}
+   if(laneSpeed<2){
+    gas=steer=0;
+    BeginBackout(Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):failedTurns%2==0?1:-1);
+   }
    else if(laneSpeed<7||Mathf.Abs(laneTurn)>32)gas=Mathf.Min(gas,.38f);
   }
   internal int MainIndex=>primary;
@@ -367,21 +766,34 @@ namespace ValleyCamcorder
    if(stopped||(p-lastRoad).sqrMagnitude>25){
     failedTurns=0;roadDelay=0;lastRoad=p;
    }else if((roadDelay+=dt)>4){
-    failedTurns++;roadDelay=0;scanAt=0;reverseUntil=Time.time+1.74f;
-    steerAvoid=(angle>=0?1:-1)*(failedTurns%2==0?-1:1);
+    failedTurns++;roadDelay=0;
+    BeginBackout((angle>=0?1:-1)*(failedTurns%2==0?-1:1));
    }
    return failedTurns>=7;
   }
   internal void Patrol(float dt,ValleyCharacterDemo driver){
    if(!owner||driver.Health<=0||driver.Fallen){Release();return;}
    if(CheckFlood()){Drive(dt,0,0,false,false,false,false,true);return;}
+   // Boarding consumes drive input. Do not spend the recovery window
+   // scanning or selecting reverse before the driver has settled.
+   if(!Ready){Drive(dt,0,0,false,false,false,false,false);return;}
    var p=transform.position;bool found=driver.Acquire(p);var enemy=driver.EnemyCentre;
    var delta=enemy-p;float range=delta.magnitude;
    var rival=driver.opponent?driver.opponent.armor:owner.Car;
    var lead=rival&&primary!=2?rival.transform.forward*rival.Speed*Mathf.Min(.85f,range/(primary==1?36:110)):Vector3.zero;
    var direction=transform.InverseTransformDirection(enemy+lead-mount.position);
-   bool sight=found&&range<103&&!Obscured(mount.position,enemy)&&(!Physics.Linecast(mount.position+transform.forward*(1.52f*SizeFactor),enemy,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||driver.opponent&&(hit.collider.GetComponentInParent<ValleyCharacterDemo>()==driver.opponent||driver.opponent.armor&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==driver.opponent.armor)||hit.collider.GetComponentInParent<ValleyPlayer>()||owner.Car&&hit.collider.GetComponentInParent<ValleyHouseArmor>()==owner.Car);
-   if(Hull<=45&&order==Order.Assault&&Time.time>=nextDecision){
+   bool sight=found&&range<103&&(!owner.Teams||owner.StrategicView.MayAttack(driver))&&
+    SightFromCrew(driver,mount.position,enemy);
+   // A covered crew can repair without surrendering its vehicle. Reconsider a
+   // blocked exit only after the current door animation has completed.
+   if(order==Order.Escape&&Ready&&!Leaving&&Time.time>=nextDecision){
+    nextDecision=Time.time+4;
+    if(!ExitClear()){order=Order.Hold;FieldTrace.Note(driver,"holdBlockedExit");}
+   }
+   if(order==Order.Hold&&(Hull>=76||sight&&Hull>45&&Time.time>=nextDecision)){
+    order=Order.Assault;scanAt=0;FieldTrace.Note(driver,"resumeAfterHold");
+   }
+   if(Hull<=45&&(order==Order.Assault||order==Order.Hold&&sight)&&Time.time>=nextDecision){
     nextDecision=Time.time+4;
     float best=-1;
     for(int i=-3;i<=3;i++){
@@ -391,34 +803,49 @@ namespace ValleyCamcorder
      if(score>best){best=score;refuge=candidate;}
     }
     bool danger=sight&&(range<14||Time.time-lastHit<2&&Hull<=25);
-    order=best>0&&!danger?Order.Withdraw:ExitClear()&&(!sight||range>6)?Order.Escape:Order.Hold;
-    FieldTrace.Note(driver,order==Order.Withdraw?"withdraw":order==Order.Escape?"abandon":"hold");
-    retreatEnd=Time.time+14;Debug.Log("HOUSE crew "+order);
+    var prior=order;
+    order=best>0&&!danger?Order.Withdraw:!sight?Order.Hold:range>6&&ExitClear()?Order.Escape:Order.Hold;
+    if(order!=prior){
+     FieldTrace.Note(driver,order==Order.Withdraw?"withdraw":order==Order.Escape?"abandon":"hold");
+     retreatEnd=Time.time+14;FieldTrace.Record("HOUSE crew "+order);
+    }
    }
    if(order==Order.Withdraw){
-    if(Hull>=95)order=Order.Assault;
-    else if(Time.time>retreatEnd&&Hull<55)order=ExitClear()?Order.Escape:Order.Hold;
+    if(Hull>=95||Time.time>retreatEnd&&Hull>=55){
+     order=Order.Assault;scanAt=0;FieldTrace.Note(driver,"resumeAfterWithdraw");
+    }else if(Time.time>retreatEnd){
+     order=sight&&range>6&&ExitClear()?Order.Escape:Order.Hold;
+     nextDecision=Time.time+4;
+     FieldTrace.Note(driver,order==Order.Escape?"withdrawExit":"withdrawHold");
+    }
    }
    bool retreat=order==Order.Withdraw;
-   var objective=retreat?refuge:driver.RoomOrder(driver.raidGoal??enemy);
+   var objective=retreat?refuge:driver.RoomOrder(driver.raidGoal??(owner.Teams&&owner.StrategicView.Managed&&!sight?p+transform.forward*8:enemy));
    bool storm=tracks&&order==Order.Assault&&(flight>=0||driver.RoomAssault&&objective.y>p.y+.65f);
    if(retreat||order!=Order.Assault)flight=-1;
    var goal=storm?objective:retreat?refuge:sight?enemy:objective;
    var flat=Vector3.ProjectOnPlane(goal-p,Vector3.up);
    float turn=Vector3.SignedAngle(transform.forward,flat,Vector3.up);
-   bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||order==Order.Assault&&Hull<76&&!sight;
-   if(RoadBlocked(dt,repairNow||flat.magnitude<4||sight&&Mathf.Abs(turn)<25,turn)
-      &&order==Order.Assault&&Hull<=45&&ExitClear())order=Order.Escape;
-   if(stuck>.32f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.26f;steerAvoid=Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):failedTurns%2==0?1:-1;scanAt=0;stuck=0;}
+   bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||
+    (order==Order.Assault||order==Order.Hold)&&Hull<76&&!sight;
+   if(stuck>.32f&&!repairNow&&Hull>25&&flat.magnitude>2&&order==Order.Assault)
+    BeginBackout(Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):failedTurns%2==0?1:-1);
    bool reverse=Time.time<reverseUntil;
    bool backing=retreat&&!reverse&&Mathf.Abs(turn)>98;
-   if(backing)turn=Mathf.Sign(turn)*(180-Mathf.Abs(turn));
+   // Aim the rear axis at the refuge. Tracks pivot with the same yaw in both gears.
+   if(backing)turn=Mathf.DeltaAngle(180,turn);
    bool indoors=storm||driver.RoomAssault&&!sight&&!retreat;
    float gas=flat.magnitude<(sight&&!retreat&&Mathf.Abs(turn)<25?9:indoors?.85f:2)||order==Order.Hold||order==Order.Escape?0:reverse||backing?-1:Mathf.Abs(turn)>48?.39f:.86f;
    if(!storm&&rival&&sight&&order==Order.Assault&&!reverse&&Mathf.Abs(turn)<24){
     float stand=primary==1?24:primary==2?8:21;
     if(range<stand*.62f)gas=-.68f;
     else if(range<stand&&Time.time>=reload[0])gas=0;
+   }
+   // An aligned enemy farther than the intended stand-off is still a
+   // driving objective. Suppress recovery only for a deliberate halt.
+   if(RoadBlocked(dt,!Ready||repairNow||gas==0||Hull<=25,turn)
+      &&order==Order.Assault&&Hull<=45&&ExitClear()){
+    order=Order.Escape;nextDecision=Time.time+4;gas=0;FieldTrace.Note(driver,"blockedRoadExit");
    }
    bool attack=sight&&Mathf.Abs(Vector3.SignedAngle(transform.forward,Vector3.ProjectOnPlane(delta,Vector3.up),Vector3.up))<28&&order!=Order.Escape&&!retreat;
    if(attack){
@@ -431,19 +858,24 @@ namespace ValleyCamcorder
     &&Time.time>=reload[2]&&Ready;
    if(screen){
     slot=2;Weapons(true,false);
-    Debug.Log("HOUSE defensive smoke "+order);
+    FieldTrace.Record("HOUSE defensive smoke "+order);
    }
    slot=Time.time<reload[0]||primary==2&&range>18?1:0;
-   float wheel=reverse?-steerAvoid:Mathf.Clamp(turn/34,-1,1);
+   // Only a wheeled chassis reverses the steering response in reverse. The
+   // dedicated obstacle recovery in Navigate supplies its own steering lock.
+   float wheel=reverse?-steerAvoid:Mathf.Clamp(turn/34,-1,1)*(gas<0&&!tracks?-1:1);
    bool accelerate=!sight&&!indoors;
    if(indoors&&flat.magnitude<9)gas=Mathf.Min(gas,.48f);
    if(!storm&&attack&&rival&&Time.time<reload[0]&&gas>0)
     goal+=transform.right*((driver.GetHashCode()&2)==0?6:-6);
-   Navigate(goal,ref gas,ref wheel,ref accelerate);
+   if(repairNow||order==Order.Hold||order==Order.Escape){
+    gas=wheel=reverseUntil=backClear=stuck=0;accelerate=false;
+   }else Navigate(goal,ref gas,ref wheel,ref accelerate);
    if(attack&&rival&&Time.time<reload[0]&&gas>0&&Mathf.Abs(wheel)>.2f&&Speed>1&&Time.time-lastFlank>3){
     lastFlank=Time.time;FieldTrace.Note(driver,"flankDrive");
    }
-   Drive(dt,gas,wheel,accelerate,repairNow,attack&&!screen,attack&&!screen,order==Order.Escape);
+   bool fire=attack&&!screen&&driver.CrewRecognises();
+   Drive(dt,gas,wheel,accelerate,repairNow,fire,fire,order==Order.Escape);
   }
   readonly float[] cargoReady=new float[2];
   float cargoTime,cargoCheck;
@@ -469,6 +901,8 @@ namespace ValleyCamcorder
    }
   }
   void Update(){
+   using var entryAudit=ValleyEntryReview.Measure(2);
+    using var frameTimer=new FieldTrace.Measurement("HouseDrive.Update");
    if(!owner){Destroy(gameObject);return;}
    if(support)SupportTick();
    if(Scout&&!owner.Paused)CabinRain(Time.deltaTime,ValleyWeather.Storm);

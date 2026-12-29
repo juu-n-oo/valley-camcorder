@@ -38,8 +38,14 @@ namespace ValleyCamcorder
         float ClipView=>State==Stage.Reload?Phase(0,.21f)*(1-Phase(.70f,1.26f))+Phase(2.23f,2.72f)*(1-Phase(3.34f,ReloadTime)):0;
         AudioSource audioSource,plugVoice;
         bool Audible=>!carrier||!view||(view.transform.position-transform.position).sqrMagnitude<=165*165;
-        void PlayClip(AudioClip clip,float gain){
-            if(clip&&Audible)audioSource.PlayOneShot(clip,gain);
+        float ClipLevel(AudioClip clip,int layer){
+            if(carrier||!player||!player.sound)return 1;
+            return player.sound.Touch.Register(layer,clip,clip.name);
+        }
+        void PlayClip(AudioClip clip,float gain,int layer=0){
+            if(!clip||!Audible)return;
+            float level=ClipLevel(clip,layer);
+            if(level>0)audioSource.PlayOneShot(clip,gain*level);
         }
         internal int PlugSounds;
         // The final detent in the recorded connector movement peaks 536 ms into the clip.
@@ -51,7 +57,7 @@ namespace ValleyCamcorder
             if(clips.Length==0)return;
             int pick=Random.Range(0,clips.Length-(last>=0&&clips.Length>1?1:0));
             if(pick>=last&&last>=0&&clips.Length>1)pick++;
-            PlayClip(clips[pick],.56f);
+            PlayClip(clips[pick],.56f,4);
             last=pick;count++;
         }
         static AudioClip switchClick,readyTone,launchWhoosh,fireSwitch;
@@ -62,6 +68,7 @@ namespace ValleyCamcorder
         static MeshFilter[] parts;
         float time,kick,draw,aim,nextScuff,cradle;
         internal float Cradle=>cradle;
+        bool viewPose;
         float lastStride,carryAmount,lowerPhase;
         bool fine,loaded=true,show,ignition;
         int reserve=4,shots;
@@ -70,6 +77,7 @@ namespace ValleyCamcorder
         internal bool Busy=>State is Stage.Equipping or Stage.Fire or Stage.Reload or Stage.Unequip;
         internal bool Holstered=>State==Stage.Holstered;
         internal int Ammo=>loaded?1:0;
+        internal void ReviewLoad(bool full)=>loaded=full;
         internal int Reserve=>reserve;
         internal int Shots=>shots;
         internal float Aim=>aim;
@@ -79,20 +87,41 @@ namespace ValleyCamcorder
         // Local grip axes follow the imported 23 degree handle even during the draw.
         readonly Vector3[] gripPads=new Vector3[5];
         internal Vector3[] GripPads(){
-            gripPads[0]=grip.TransformPoint(-.017f,.0335f,.028f);
-            gripPads[1]=grip.TransformPoint(-.032f,.011f,.016f);
-            gripPads[2]=grip.TransformPoint(-.032f,-.012f,.015f);
-            gripPads[3]=grip.TransformPoint(-.023f,-.035f,.026f);
-            gripPads[4]=grip.TransformPoint(-.008f,.026f,-.036f);
+            if(viewPose){
+                // Preprojected to the 33 mm cylinder plus 0.4 mm clearance.
+                gripPads[0]=grip.TransformPoint(-0.017334f,0.03350f,0.028550f);
+                gripPads[1]=grip.TransformPoint(-0.029874f,0.01100f,0.014937f);
+                gripPads[2]=grip.TransformPoint(-0.030242f,-0.01200f,0.014176f);
+                gripPads[3]=grip.TransformPoint(-0.022130f,-0.03500f,0.025016f);
+                gripPads[4]=grip.TransformPoint(-0.007245f,0.02600f,-0.032605f);
+            }else{
+                gripPads[0]=grip.TransformPoint(-.017f,.0335f,.028f);
+                gripPads[1]=grip.TransformPoint(-.032f,.011f,.016f);
+                gripPads[2]=grip.TransformPoint(-.032f,-.012f,.015f);
+                gripPads[3]=grip.TransformPoint(-.023f,-.035f,.026f);
+                gripPads[4]=grip.TransformPoint(-.008f,.026f,-.036f);
+            }
             return gripPads;
         }
-        internal ValleyHandContact Right=>new(grip.position+grip.right*(carrier?.019f:.038f),
+        internal ValleyHandContact Right=>new(grip.position+grip.right*(carrier?.019f:viewPose?.029f:.038f),
             Quaternion.LookRotation(prop.forward-prop.up*.3f,-prop.right),1,true);
         readonly Vector3[] feedPads=new Vector3[5];
         internal Vector3[] FeedPads(){
             if(cradle>.98f){
                 for(int i=0;i<4;i++)feedPads[i]=prop.TransformPoint(i==0?.081f:.088f,i==0?-.061f:-.057f,.158f-i*.027f);
                 feedPads[4]=prop.TransformPoint(-.087f,-.021f,.126f);
+                return feedPads;
+            }
+            if(viewPose&&(State is Stage.IdleAimed or Stage.ADS or Stage.Fire)){
+                // The index moves with the pushbutton. Rest the other digits
+                // along the near moulding instead of hanging below the palm.
+                float press=(.125f-button.localPosition.y)/.006f;
+                feedPads[0]=button.TransformPoint(0,.006f,0);
+                feedPads[1]=prop.TransformPoint(-.037f,.105f-.002f*press,-.138f);
+                feedPads[2]=prop.TransformPoint(-.037f,.103f-.001f*press,-.117f);
+                // Let the shorter little finger stop on the rounded upper lip.
+                feedPads[3]=prop.TransformPoint(-.0365f,.109f,-.099f);
+                feedPads[4]=prop.TransformPoint(-.037f,.091f,-.188f);
                 return feedPads;
             }
             if(!Feeding)return null;
@@ -106,6 +135,17 @@ namespace ValleyCamcorder
             get
             {
                 var target=button.position+prop.up*.034f-prop.forward*.030f-prop.right*.077f;
+                // Keep the wrist behind the eyepiece strut. Approach the switch
+                // obliquely from below, with the thumb on the near side.
+                float present=viewPose?State switch{
+                    Stage.Equipping=>Phase(1.54f,1.77f),
+                    Stage.Reload=>1-Phase(0,.21f)+Phase(3.31f,ReloadTime),
+                    Stage.Unequip=>1-Phase(0,.33f),
+                    _=>1
+                }:0;
+                // Move the heel off the rear post, carrying the end of the
+                // metacarpal row forward without moving the sight or button.
+                if(viewPose)target=button.position+prop.up*.0085f-prop.forward*.042f-prop.right*.0565f;
                 // Follow the Blender settle curve even when the lid renderer is hidden.
                 float Phase(float start,float end)=>ValleyGait.CarryLowering(Mathf.InverseLerp(start,end,time));
                 var cover=lid.position-prop.right*.11f;
@@ -135,6 +175,10 @@ namespace ValleyCamcorder
                 if(State==Stage.Unequip)
                     target=Vector3.Lerp(target,cover,Phase(0,.33f)*(1-Phase(.76f,1.02f)));
                 var angle=Quaternion.Slerp(Quaternion.LookRotation(prop.forward*.65f+prop.right,-prop.up),Quaternion.LookRotation(payload.forward,payload.right),Transfer);
+                if(present>0){
+                    var press=Quaternion.LookRotation(prop.right+prop.forward*.81f+prop.up*.33f,-prop.up-prop.forward*.16f);
+                    angle=Quaternion.Slerp(angle,press,present);
+                }
                 if(cradle>0){
                     float w=Mathf.SmoothStep(0,1,cradle);
                     // Centre the supporting palm under the rail so the index can wrap its far edge.
@@ -164,14 +208,8 @@ namespace ValleyCamcorder
             item.carrier=npc;
             item.Initialize(owner,owner.view,mount);
             mount.SetParent(npc.transform,false);
-            item.audioSource.spatialBlend=1;
-            item.audioSource.rolloffMode=AudioRolloffMode.Linear;
-            item.audioSource.maxDistance=165;
-            item.audioSource.minDistance=7;
-            item.plugVoice.spatialBlend=1;
-            item.plugVoice.rolloffMode=AudioRolloffMode.Linear;
-            item.plugVoice.minDistance=2;
-            item.plugVoice.maxDistance=45;
+            ValleyAudio.Space(item.audioSource,165,true);
+            ValleyAudio.Space(item.plugVoice,45);
             return item;
         }
 
@@ -276,6 +314,7 @@ namespace ValleyCamcorder
             audioSource.playOnAwake=false;
             plugVoice=gameObject.AddComponent<AudioSource>();
             plugVoice.playOnAwake=false;
+            if(!carrier){ValleyAudio.NearMic(audioSource);ValleyAudio.NearMic(plugVoice);}
             if(!plugSeat)plugSeat=Resources.Load<AudioClip>("FlagCase/Audio/plugSeat");
             plugVoice.clip=plugSeat;
             plugVoice.volume=.77f;
@@ -438,7 +477,10 @@ namespace ValleyCamcorder
             var root=new GameObject("Fictional rocket").transform;
             root.SetParent(parent,false);
             var along=Quaternion.Euler(90,0,0);
-            Part("Capsule",root,Vector3.zero,white,along);
+            // Distinguish the insert from the forearm under warm sunlight.
+            // Keep the warmer paper colour on the case and its cloth tape.
+            var capsule=Surface(new Color(.745f,.881f,.985f),.33f);
+            Part("Capsule",root,Vector3.zero,capsule,along);
             Part("Nose",root,new(0,0,.447f),red,along);
             Part("Tail",root,new(0,0,-.348f),dark,along);
             Part("Stripe",root,new(0,0,.342f),steel,along).localScale=new(1.08f,1.6f,1.08f);
@@ -502,14 +544,18 @@ namespace ValleyCamcorder
                 case Stage.Equipping:
                     if(Cross(.36f))Cue(open);
                     if(Cross(PlugStart)&&plugVoice.clip&&Audible){
-                        plugVoice.time=Mathf.Min(time-PlugStart,.536f);
-                        plugVoice.Play();
-                        PlugSounds++;
+                        float level=ClipLevel(plugVoice.clip,1);
+                        if(level>0){
+                            plugVoice.time=Mathf.Min(time-PlugStart,.536f);
+                            plugVoice.volume=.77f*level;
+                            plugVoice.Play();
+                            PlugSounds++;
+                        }
                     }
                     if(Cross(PlugLocked)){
                         ignition=true;
                         if(!plugVoice.clip)PlayClip(switchClick,.55f);
-                        PlayClip(readyTone,.29f);
+                        PlayClip(readyTone,.29f,6);
                     }
                     if(time>=1.78f)Enter(Stage.IdleAimed);
                     break;
@@ -519,7 +565,7 @@ namespace ValleyCamcorder
                     if(fire)
                     {
                         if(loaded&&ignition)Enter(Stage.Fire);
-                        else player.sound.Cue("empty");
+                        else player.sound.PersonalCue("empty");
                     }
                     break;
                 case Stage.Fire:
@@ -548,7 +594,7 @@ namespace ValleyCamcorder
                         if(Cross(2.85f+i*.40f))JawSound(gripJaw,ref lastGrip,ref GrippedSounds);
                     }
                     // 10.823 s on the supplied recording lines up with full seating at 2.50 s.
-                    if(Cross(1.932f)&&loadSeat){PlayClip(loadSeat,.77f);InsertSounds++;}
+                    if(Cross(1.932f)&&loadSeat){PlayClip(loadSeat,.77f,1);InsertSounds++;}
                     if(Cross(3.26f)){loaded=true;reserve--;}
                     if(time>=ReloadTime)Enter(Stage.IdleAimed);
                     break;
@@ -565,7 +611,7 @@ namespace ValleyCamcorder
                 Cue("scuff");
             }
             draw=Mathf.MoveTowards(draw,State==Stage.Holstered?0:State==Stage.Unequip&&time>.82f?0:1,dt*5);
-            aim=Mathf.MoveTowards(aim,fine&&show?1:0,dt*5);
+            aim=Mathf.MoveTowards(aim,fine&&show&&player.StrikeWeight<=0?1:0,dt*5);
             kick=Mathf.MoveTowards(kick,0,dt*3.5f);
             float travel=Mathf.Clamp01(player.LauncherTravelSpeed/1.65f);
             lowerPhase=Mathf.MoveTowards(lowerPhase,player.Prone?1:0,dt/.32f);
@@ -579,6 +625,7 @@ namespace ValleyCamcorder
         void Render(float stride)
         {
             prop.gameObject.SetActive(State!=Stage.Holstered);
+            viewPose=!carrier&&player&&player.GetComponent<ValleyYunmi>() is ValleyYunmi body&&!body.ThirdPerson;
             var hold=State==Stage.Reload?Mathf.Sin(Mathf.PI*Mathf.Clamp01(time/ReloadTime)):0;
             var dip=State==Stage.Reload?Mathf.Sin(time*4.8f)*hold:0;
             float phase=stride/(2*Mathf.PI);
@@ -594,6 +641,12 @@ namespace ValleyCamcorder
                 prop.localPosition=new(-.10f*hold,.07f-.18f*hold-.29f*(1-draw),.26f-kick*.045f+.17f*hold);
                 prop.localRotation=Quaternion.Euler(8*dip-7*kick,45*hold,10*hold);
             }
+            if(viewPose){
+                // Translation along the sight axis preserves the centres of
+                // both sights. Ease in without scaling the prop or the hand.
+                float zoom=Mathf.SmoothStep(0,1,aim);
+                prop.localPosition+=Vector3.forward*((.018f+.045f*zoom+.024f*kick)/rigScale);
+            }
             if(State==Stage.Reload){
                 // Hold the grip on the right. Turn the mouth toward the left for feeding.
                 float present=Phase(.61f,1.08f)*(1-Phase(2.33f,2.70f));
@@ -602,14 +655,37 @@ namespace ValleyCamcorder
                 Vector3 rear=carrier?new(.158f,-.08f,.421f):new(.21f,-.116f,.443f);
                 var rest=carrier?new Vector3(.13f,-.087f,.39f):new Vector3(.135f,-.126f,.37f);
                 var at=Vector3.Lerp(Vector3.Lerp(rest,rear,clipsWeight),cradle,present);
-                prop.localPosition=carrier?at:at/rigScale;
-                prop.localRotation=Quaternion.Euler(3,Mathf.Lerp(78*clipsWeight,-72,present),Mathf.Lerp(-10*clipsWeight,8,present));
+                var turn=Quaternion.Euler(3,Mathf.Lerp(78*clipsWeight,-72,present),Mathf.Lerp(-10*clipsWeight,8,present));
+                if(viewPose){
+                    // Bring the working end within reach before presenting
+                    // either latch. Release the last one before re-shouldering.
+                    float serviceWeight=Phase(0,.21f)*(1-Phase(3.31f,ReloadTime));
+                    at-=new Vector3(.053f*present,.020f*present,.058f*clipsWeight+.089f*present);
+                    prop.localPosition=Vector3.Lerp(prop.localPosition,at/rigScale,serviceWeight);
+                    prop.localRotation=Quaternion.Slerp(prop.localRotation,turn,serviceWeight);
+                }else{
+                    prop.localPosition=carrier?at:at/rigScale;
+                    prop.localRotation=turn;
+                }
+            }
+            // In the view rig an outstretched cap was 73 to 87 cm from the
+            // left shoulder. Present the cap across the chest for the actual
+            // reach, not by stretching the wrist or detaching the left palm.
+            // NPCs and the third-person pocket path have their own anchors.
+            float service=0;
+            if(viewPose&&(State is Stage.Equipping or Stage.Unequip)){
+                service=State==Stage.Equipping?1-Phase(.83f,1.25f):Phase(0,.32f);
+                if(service>0){
+                    var across=new Vector3(.132f,-.114f-(1-draw)*.60f,.204f);
+                    prop.localPosition=Vector3.Lerp(prop.localPosition,across/rigScale,service);
+                    prop.localRotation=Quaternion.Slerp(prop.localRotation,Quaternion.Euler(0,-40,0),service);
+                }
             }
             var opening=State==Stage.Equipping?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,.84f,time)):1;
             var closing=State==Stage.Unequip?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.78f,time)):0;
             var lift=State==Stage.Unequip?1-closing:opening;
             lid.gameObject.SetActive(lift<.995f);
-            lid.localPosition=new(-.24f*lift,-.45f*lift,.50f+.20f*Mathf.Sin(lift*Mathf.PI));
+            lid.localPosition=new(-.24f*lift,-.45f*lift,.50f+Mathf.Lerp(.20f,.089f,service)*Mathf.Sin(lift*Mathf.PI));
             lid.localRotation=Quaternion.Euler(36*lift,0,14*Mathf.Sin(lift*Mathf.PI));
             float plugTravel=ignition?1:0;
             if(State==Stage.Equipping)plugTravel=ValleyGait.CarryLowering(Mathf.InverseLerp(1.36f,PlugLocked,time));
@@ -643,7 +719,7 @@ namespace ValleyCamcorder
             loaded=false;spent[0]=spent[1]=true;shots++;kick=1;
             if(carrier)carrier.shotMotion.Pulse(1.2f);else if(player)player.shotMotion.Pulse(1.2f);
             if(!fireSwitch)PlayClip(switchClick,.46f);
-            PlayClip(launchWhoosh,.95f);
+            PlayClip(launchWhoosh,.95f,5);
             var model=MakePayload(null);
             model.localScale=prop.lossyScale;
             var focus=destination;

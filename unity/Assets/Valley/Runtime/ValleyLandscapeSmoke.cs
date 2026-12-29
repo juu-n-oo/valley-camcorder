@@ -79,7 +79,9 @@ namespace ValleyCamcorder
                 RenderSettings.sun && Shader.GetGlobalVector("_ValleySunDirection").y>0,
                 "Summer clouds use the scene sun direction"))yield break;
             var ambience=player.world.GetComponent<ValleySummerAmbience>();
-            if(!Assert(ambience&&ambience.RecordedCicadaCount==2,"The two heron field recordings load as canopy ambience"))yield break;
+            if(!Assert(ambience&&ambience.RecordedCicadaCount==3&&ambience.HasCall("HeronCicadasA")&&
+                ambience.HasCall("HeronCicadasB")&&ambience.HasCall("JulyChorus"),
+                "Both Heron recordings and the July chorus load as canopy ambience"))yield break;
             var map=player.world.Map;
             if(!Assert(map.landscape!=null&&map.landscape.trees>10000,"Continuous mountain forest is imported from the current source"))yield break;
             if(!Assert(map.landscape.verges>500&&map.landscape.brokenPavers>50,"Buried soil verges and discontinuous Blender pavers are present"))yield break;

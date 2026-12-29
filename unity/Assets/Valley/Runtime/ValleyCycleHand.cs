@@ -31,6 +31,30 @@ namespace ValleyCamcorder
   public Vector3 Pad(int i)=>transform.TransformPoint(Flip.MultiplyPoint3x4(pads[i]));
   public Vector3 PalmSurface=>transform.TransformPoint(Flip.MultiplyPoint3x4(P(Data.palmSurface)));
   static Matrix4x4 Around(Vector3 p,Vector3 axis,float angle)=>Matrix4x4.Translate(p)*Matrix4x4.Rotate(Quaternion.AngleAxis(angle*Mathf.Rad2Deg,axis))*Matrix4x4.Translate(-p);
+  static void FitWrist(Mesh mesh,BoneWeight[] weights){
+   // The authored grip and finger surfaces remain fixed. Blend only the
+   // rigid heel into the narrower forearm behind the measured wrist.
+   var wrist=Flip.MultiplyPoint3x4(P(Data.wrist));
+   var points=mesh.vertices;
+   // ValleyMeshImporter stores the forearm's RGB channels in 1/180
+   // increments. Color32 normalizes by 255 and left a dark wrist edge.
+   var tones=new Color[points.Length];
+   var forearm=new Color(171/180f,140/180f,119/180f);
+   for(int i=0;i<points.Length;i++){
+    tones[i]=forearm;
+    var delta=points[i]-wrist;
+    var w=weights[i];
+    if(delta.x>=.015f||w.boneIndex0!=0||w.weight0<.99999f)continue;
+    float taper=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.023f,.015f,delta.x));
+    if(delta.x<0)delta.x*=Mathf.Lerp(.51f,1,taper);
+    delta.y*=Mathf.Lerp(.50f,1,taper);
+    delta.z*=Mathf.Lerp(.31f,1,taper);
+    points[i]=wrist+delta;
+   }
+   mesh.vertices=points;
+   mesh.colors=tones;
+   mesh.RecalculateNormals();
+  }
   public static ValleyCycleHand Create(Transform parent,int side)
   {
    var obj=new GameObject(side>0?"Najin bicycle left hand":"Najin bicycle right hand");obj.transform.SetParent(parent,false);
@@ -45,10 +69,11 @@ namespace ValleyCamcorder
     var bw=new BoneWeight[mesh.vertexCount];for(int i=0;i<bw.Length;i++){var a=i*4;bw[i]=new BoneWeight{
      boneIndex0=indices[a],boneIndex1=indices[a+1],boneIndex2=indices[a+2],boneIndex3=indices[a+3],
      weight0=weights[a],weight1=weights[a+1],weight2=weights[a+2],weight3=weights[a+3]};}
+    FitWrist(mesh,bw);
     mesh.boneWeights=bw;var bind=new Matrix4x4[16];for(int i=0;i<16;i++)bind[i]=Matrix4x4.identity;mesh.bindposes=bind;
     var child=new GameObject("Continuous palm and five fingers");child.transform.SetParent(obj.transform,false);
     var r=child.AddComponent<SkinnedMeshRenderer>();r.sharedMesh=mesh;r.bones=hand.joints;r.rootBone=obj.transform;r.quality=SkinQuality.Bone4;
-    r.sharedMaterial=ValleyYunmi.Colour;r.localBounds=new Bounds(Vector3.zero,Vector3.one*.6f);r.updateWhenOffscreen=true;r.shadowCastingMode=ShadowCastingMode.Off;
+    r.sharedMaterial=ValleyNajinAssets.CyclePalm;r.localBounds=new Bounds(Vector3.zero,Vector3.one*.6f);r.updateWhenOffscreen=true;r.shadowCastingMode=ShadowCastingMode.Off;
    }
    return hand;
   }
@@ -63,6 +88,15 @@ namespace ValleyCamcorder
   {
    gameObject.SetActive(true);
    var world=bike.transform.localToWorldMatrix*Flip*arm.HandMatrix*Flip;SetMatrix(transform,world,true);
+   // Match hand and painted grip as one assembly, including reflected
+   // left/right transforms. Never touch the local finger matrices.
+   if(ValleyBicycle.Fit168){
+    var parent=transform.parent.lossyScale;
+    float size=bike.transform.lossyScale.y;
+    transform.localScale=Vector3.Scale(transform.localScale,new Vector3(
+     size/Mathf.Max(.0001f,Mathf.Abs(parent.x)),size/Mathf.Max(.0001f,Mathf.Abs(parent.y)),
+     size/Mathf.Max(.0001f,Mathf.Abs(parent.z))));
+   }
    palette[0]=Matrix4x4.identity;
    for(int i=0;i<5;i++){
     var d=Data.digits[i];var relaxed=Data.relaxed[i];var wrap=Data.wrap[i];

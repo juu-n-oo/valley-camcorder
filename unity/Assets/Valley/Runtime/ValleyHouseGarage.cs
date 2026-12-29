@@ -8,6 +8,8 @@ namespace ValleyCamcorder
   static ValleyStrategicView(){houseProfile.Preset(1);scoutProfile.ScoutSet(3);}
   internal HouseKit kit=houseProfile;
   internal void ChooseHouse(){
+   if(Managed&&selected!=null&&DeploymentAllowed!=null&&!DeploymentAllowed(selected.label,kit.scout>0?3:2))
+    kit=DeploymentAllowed(selected.label,2)?houseProfile:scoutProfile;
    if(kit.paint.Count==0)kit.Preset(1);
    houseSelected=true;cycleSelected=false;
   }
@@ -34,7 +36,7 @@ namespace ValleyCamcorder
    Equipment.PresentationRoot.gameObject.SetActive(true);
    Warp(car.Outside,car.transform.eulerAngles.y);
   }
-  internal bool CanBoardScout=>!Staging&&!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
+  internal bool CanBoardScout=>(!Teams||StrategicView.CanMount(null))&&!Staging&&!Car&&!Bicycle&&!held&&!seated&&!Swimming&&!Incapacitated&&!BicycleFall&&Health>0;
   bool StepHouse(float dt,Controls input){
    if(input.interact&&!waterTow&&CanBoardScout&&!input.reloadHeld){
     foreach(var car in FindObjectsByType<ValleyHouseArmor>())
@@ -45,7 +47,7 @@ namespace ValleyCamcorder
      }
    }
    if(!Car)return false;
-   if(input.inspect){var avatar=GetComponent<ValleyYunmi>();avatar.ThirdPerson=!avatar.ThirdPerson;}
+   Car.HandFeed(dt,input.reloadHeld);
    if(Car.Scout)return StepScout(dt,input);
    if(Car.Flooded)Prompt="E  OPEN DOOR / SWIM OUT";
    else if(Input.GetKeyDown(KeyCode.L))Car.Toggle();
@@ -176,7 +178,8 @@ namespace ValleyCamcorder
   }
   void OnGUI(){
    if(InspectCabin!=0)return;
-   if(!owner||owner.Paused||owner.StrategicView&&owner.StrategicView.Active)return;
+   if(!owner||owner.Paused||owner.StrategicView&&(owner.StrategicView.Active||
+       owner.StrategicView.MatchEnded||owner.StrategicView.OpenSurvey||owner.StrategicView.MenuIntercept))return;
    if(!Human){
     if(AtPassengerDoor)owner.view.GetComponent<ValleyTape>().VehiclePanel("E   /   BOARD ALLIED SCOUT");
     return;
@@ -194,12 +197,11 @@ namespace ValleyCamcorder
     GUI.DrawTexture(new Rect(0,0,w,h),CabinShade());
    }
    GUI.color=Color.white;
-   GUI.Label(new Rect(w/2-5,h/2-11,20,22),"+");
+   Reticle();
    var mode=slot==1?"MG":slot==2?"SMOKE":primary==0?"CANNON":primary==1?"ROCKET":"FLAME";
    var state=Hull<=25?"DISABLED":tracks?"TRACK":"EV";
-   var ammo=reload[slot]>Time.time?$"{reload[slot]-Time.time:F1}S":$"{Capacity-used[slot]} / {Capacity}";
-   owner.view.GetComponent<ValleyTape>().DrivePanel(state,Speed,Hull,Repairing,repair,mode+"  "+ammo,
-    "E EXIT    V VIEW    X REPAIR    L LIGHTS    H HORN",supplies);
+   owner.view.GetComponent<ValleyTape>().DrivePanel(state,Speed,Hull,Repairing,repair,FeedLabel(slot,mode),
+    "E EXIT   V VIEW   R RELOAD   X REPAIR   L LIGHT   H HORN",supplies);
    GUI.color=old;
   }
  }

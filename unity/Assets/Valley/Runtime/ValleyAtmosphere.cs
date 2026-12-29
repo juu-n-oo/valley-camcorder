@@ -154,7 +154,7 @@ namespace ValleyCamcorder
         internal void Exhaust(Transform rocket,float tail,float duration){
             var at=rocket.position-rocket.forward*tail;
             var source=new GameObject("Rocket launch").AddComponent<AudioSource>();
-            source.transform.position=at;source.spatialBlend=.94f;source.minDistance=6;
+            source.transform.position=at;ValleyAudio.Space(source,154,true);
             if(!launchSound)PrepareLaunch();
             source.clip=launchSound;
             source.volume=Time.time-recentLaunch<.62f?.26f:.72f;recentLaunch=Time.time;source.Play();Destroy(source.gameObject,source.clip.length+.15f);
@@ -172,7 +172,7 @@ namespace ValleyCamcorder
             // Keep the hot core on the nozzle even when flight advances after this coroutine.
             tongue.SetPositionAndRotation(at,Quaternion.LookRotation(-rocket.forward));
             tongue.SetParent(rocket,true);fire.transform.SetParent(rocket,true);
-            StartCoroutine(Follow());
+            StartCoroutine(FieldTrace.Sample("Atmosphere.Follow",Follow()));
             System.Collections.IEnumerator Follow(){
                 var flag=rocket.GetComponent<Projectile_RocketFlagCase>();
                 var start=flag?flag.NosePoint:at;
@@ -212,7 +212,7 @@ namespace ValleyCamcorder
             light.range=radius;
             light.color=new Color(1,.87f,.61f);
             light.intensity=29;
-            StartCoroutine(DecayBlastLight(light));
+            StartCoroutine(FieldTrace.Sample("Atmosphere.DecayBlastLight",DecayBlastLight(light)));
 
             var hot=AtmosphereParticles(at,"Rolling fireball",ParticleLook.Fireball,false,.37f,.98f,
                 1.42f,3.8f,0,0,-.12f,new Color(1,1,1,.90f));
@@ -256,7 +256,10 @@ namespace ValleyCamcorder
             if(light) Destroy(light.gameObject);
         }
 
-        ParticleSystem FireParticles(Vector3 at,string name,float scale,float rise)
+        // Keep the three emitters together. Each flame still registers once
+        // for heat and sound; smoke can dissipate before the next ignition.
+        readonly Stack<ParticleSystem> restingFire=new(24);
+        ParticleSystem CreateFire(Vector3 at,string name,float scale,float rise)
         {
             var fire=AtmosphereParticles(at,name,ParticleLook.Flame,true,.36f,.86f,.31f*scale,1.29f*scale,
                 .60f*rise,1.62f*rise,-.17f,new Color(1,1,1,.92f),31);
@@ -278,23 +281,71 @@ namespace ValleyCamcorder
             var spray=embers.shape;
             spray.radius=scale*.29f;
             spray.angle=37;
-            burningEmitters.Add((fire,scale));
             return fire;
         }
 
+        void ParkFire(ParticleSystem fire){
+            if(!fire)return;
+            if(restingFire.Count>=24){Destroy(fire.gameObject);return;}
+            fire.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            fire.gameObject.SetActive(false);
+            restingFire.Push(fire);
+        }
+        ParticleSystem FireParticles(Vector3 at,string name,float scale,float rise){
+            using var timer=new FieldTrace.Measurement("BurnSpot.emitters");
+            ParticleSystem fire=null;
+            while(!fire&&restingFire.Count>0)fire=restingFire.Pop();
+            if(!fire)fire=CreateFire(at,name,scale,rise);
+            else{
+                var smoke=fire.transform.GetChild(0).GetComponent<ParticleSystem>();
+                var embers=fire.transform.GetChild(1).GetComponent<ParticleSystem>();
+                fire.name=name;
+                fire.transform.position=at;
+                smoke.transform.position=at+Vector3.up*.29f*scale;
+                embers.transform.position=at+Vector3.up*.24f*scale;
+                var main=fire.main;
+                main.startSize=new ParticleSystem.MinMaxCurve(.31f*scale,1.29f*scale);
+                main.startSpeed=new ParticleSystem.MinMaxCurve(.60f*rise,1.62f*rise);
+                var vapour=smoke.main;
+                vapour.startSize=new ParticleSystem.MinMaxCurve(.62f*scale,1.43f*scale);
+                vapour.startSpeed=new ParticleSystem.MinMaxCurve(.30f*rise,1.36f*rise);
+                var cone=fire.shape;cone.radius=scale*.22f;
+                var lift=smoke.shape;lift.radius=scale*.24f;
+                var spray=embers.shape;spray.radius=scale*.29f;
+                fire.gameObject.SetActive(true);
+                fire.Play(true);
+            }
+            burningEmitters.Add((fire,scale));
+            return fire;
+        }
+        IEnumerator RetireFire(ParticleSystem flame){
+            yield return new WaitForSeconds(3);
+            ParkFire(flame);
+        }
         void StopFire(ParticleSystem flame)
         {
-            if(!flame) return;
-            burningEmitters.RemoveAll(entry=>entry.flame==flame);
-            flame.Stop(true,ParticleSystemStopBehavior.StopEmitting);
-            Destroy(flame.gameObject,3);
+            if(!flame)return;
+            for(int i=burningEmitters.Count-1;i>=0;i--){
+                if(burningEmitters[i].flame!=flame)continue;
+                burningEmitters.RemoveAt(i);
+                flame.Stop(true,ParticleSystemStopBehavior.StopEmitting);
+                StartCoroutine(RetireFire(flame));
+                break;
+            }
         }
 
         void OnDestroy()
         {
+            if(scorchDecal)Destroy(scorchDecal);
             if(waterSheet)Destroy(waterSheet);
+            if(flowMaterial)Destroy(flowMaterial);
+            if(pipeMaterial)Destroy(pipeMaterial);
+            if(plasterFinish)Destroy(plasterFinish);
             foreach(var finish in finishes.Values)Destroy(finish);
+            ReleaseRockBake();
             foreach(var mesh in damagedTiles)if(mesh)Destroy(mesh);
+            if(courseFinish)Destroy(courseFinish);
+            if(roomFinish)Destroy(roomFinish);
             if(gritMesh)Destroy(gritMesh);
             if(jetWhite)Destroy(jetWhite);if(coneMesh)Destroy(coneMesh);if(streamSkin)Destroy(streamSkin);if(rocketSkin)Destroy(rocketSkin);
             foreach(var material in atmosphere) if(material) Destroy(material);

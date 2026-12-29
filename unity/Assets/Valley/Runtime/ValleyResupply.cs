@@ -16,6 +16,7 @@ namespace ValleyCamcorder
             internal GameObject model;
             internal ValleyPlayer.Wallet account;
             internal bool rabbit,solo,aid,inFlight;
+            internal int team=-1;
             internal float until;
             internal Vector3 point;
         }
@@ -49,12 +50,17 @@ namespace ValleyCamcorder
         internal bool Place(ValleyCharacterDemo npc=null,bool aid=false,ValleyHouseArmor vehicle=null){
             var account=npc?npc.wallet:player.account;
             if(account==null||!player.Teams||Seconds(account,aid)>0)return false;
+            var field=player.StrategicView;
+            int team=field.TeamOf(npc);
+            bool managed=field.Managed;
+            if(managed&&(!field.MatchLive||field.Rules.mode==BattleKind.TotalWar&&!field.SupportAvailable(team,false)))return false;
             if(vehicle){if(!vehicle.support||!vehicle.CargoReady(aid))return false;}
             else if(CooldownSeconds(account,aid)>0)return false;
             if(!vehicle&&(npc?!(aid?npc.carriesAid:npc.carriesBag):System.Array.IndexOf(player.gadgets,aid?AidSlot:Slot)<0))return false;
             if(!aid&&!template)template=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
             if(!aid&&!template)return false;
             var p=npc?npc.Position:player.transform.position;
+            if(field.SupplyCut(p))return false;
             var forward=Vector3.ProjectOnPlane(npc?npc.transform.forward:player.view.transform.forward,Vector3.up).normalized;
             if(vehicle){
                 forward=-vehicle.transform.forward;
@@ -82,12 +88,13 @@ namespace ValleyCamcorder
                     model.SetActive(true);
                 }
                 var d=new Drop{model=model,aid=aid,account=account,point=at,until=Time.time+(vehicle?180:Lifetime),
-                    rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&player.StrategicView.Solo};
+                    team=team,rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&player.StrategicView.Solo};
                 deployed.Add(d);
+                if(managed)field.ConsumeSupplies(team,aid?3:5);
                 if(vehicle){
                     d.inFlight=true;
                     vehicle.DropCargo(aid);
-                    player.StartCoroutine(Unload(d,vehicle));
+                    player.StartCoroutine(FieldTrace.Sample("Resupply.Unload",Unload(d,vehicle)));
                 }
                 else if(aid)account.nextAid=Time.time+Cooldown;
                 else{account.drops++;account.nextDuffel=Time.time+Cooldown;}
@@ -116,7 +123,7 @@ namespace ValleyCamcorder
             Prune();
             Drop best=null;float range=reach*reach;
             foreach(var d in deployed){
-                if(d.inFlight||d.aid!=aid)continue;
+                if(d.inFlight||d.aid!=aid||player.StrategicView.SupplyCut(d.point))continue;
                 var offset=d.point-at;
                 if(Mathf.Abs(offset.y)>.65f||offset.sqrMagnitude>=range||
                    Physics.Linecast(at+Vector3.up*.73f,d.point+Vector3.up*.32f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
@@ -126,9 +133,9 @@ namespace ValleyCamcorder
         }
         internal bool InjuredAlly(ValleyCharacterDemo medic){
             bool Near(Vector3 pos,int hp)=>hp>0&&hp<90&&(pos-medic.Position).sqrMagnitude<9;
-            if(!player.StrategicView.Solo&&player.StrategicView.HomeRabbit==medic.Rabbit&&Near(player.transform.position,player.Health))return true;
+            if(player.Allied(medic)&&Near(player.transform.position,player.Health))return true;
             foreach(var n in player.rivals)
-                if(n&&n.Rabbit==medic.Rabbit&&Near(n.Position,n.Health))return true;
+                if(n&&!player.StrategicView.Enemies(n,medic)&&Near(n.Position,n.Health))return true;
             return false;
         }
 
@@ -144,7 +151,7 @@ namespace ValleyCamcorder
             int amount=Mathf.Min(100-health,5*ticks);
             var owner=kit.account;
             if(!kit.solo&&owner!=(patient?patient.wallet:player.account)&&
-               (patient?patient.Rabbit==kit.rabbit:!player.StrategicView.Solo&&player.StrategicView.HomeRabbit==kit.rabbit)){
+               (player.StrategicView.Managed?player.StrategicView.TeamOf(patient)==kit.team:patient?patient.Rabbit==kit.rabbit:!player.StrategicView.Solo&&player.StrategicView.HomeRabbit==kit.rabbit)){
                 owner.healed+=amount;
                 while(owner.healed>=20){
                     owner.healed-=20;
@@ -195,7 +202,7 @@ namespace ValleyCamcorder
         internal void Credit(Drop d,ValleyCharacterDemo user=null){
             var beneficiary=user?user.wallet:player.account;
             if(d.account==beneficiary||d.solo||!user&&player.StrategicView.Solo)return;
-            if(d.rabbit==(user?user.Rabbit:player.StrategicView.HomeRabbit))
+            if(player.StrategicView.Managed?d.team==player.StrategicView.TeamOf(user):d.rabbit==(user?user.Rabbit:player.StrategicView.HomeRabbit))
                 player.Award(d.account,d.rabbit,ValleyPlayer.Credit.Supply);
         }
         internal const float Duration=2.4f;
@@ -226,6 +233,8 @@ namespace ValleyCamcorder
             if(!BagsEnabled)return;
             var source=System.Array.Find(Object.FindObjectsByType<ValleyFixture>(FindObjectsInactive.Include),f=>f.kind=="supply");
             if(!source){Debug.LogError("FIELD missing bag");return;}
+            // Reuse the layout lookup for the first NPC deployment.
+            template=source;
             int grounded=0;
             var anchors=new System.Collections.Generic.List<Vector3>();
             for(int i=0;i<layout.bags.Length;i+=3){
@@ -278,6 +287,8 @@ namespace ValleyCamcorder
         }
         public bool Near(Vector3 at,bool inRange)
         {
+            nearby=null;
+            if(player.StrategicView.SupplyCut(at))return false;
             nearby=Find(at);
             if(nearby!=null)return true;
             if(!BagsEnabled)return false;

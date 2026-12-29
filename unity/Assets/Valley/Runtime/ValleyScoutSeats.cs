@@ -11,7 +11,7 @@ namespace ValleyCamcorder
    internal Vector3 Cushion=>new(.415f*Side,.345f,Z);
    internal Transform door,pane,crank;
    internal ValleyCharacterDemo actor;
-   internal bool human,exit,open,hatch;
+   internal bool human,exit,open,hatch,shattered;
    internal bool Taken=>human||actor;
    internal float arrivalYaw,enter,glass,lean,rise,transfer,pan,tilt;
    internal Vector3 outside,from;
@@ -235,10 +235,28 @@ namespace ValleyCamcorder
   }
   internal Vector3 PositionInCar(Place s){
    float Phase(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,s.enter));
-   var edge=new Vector3(1.47f*s.Side,.305f,s.door.localPosition.z-.5f*(s.index<2?fit.s[6]-fit.s[7]:fit.s[7]-fit.s[8]));
+   var edge=new Vector3(1.47f*s.Side,.305f,EntryLine(s));
    var start=transform.InverseTransformPoint(s.outside);
-   var p=Vector3.Lerp(Vector3.Lerp(start,edge,Phase(.125f,.325f)),s.Cushion,Phase(.30f,.762f));
+   var p=Vector3.Lerp(ApproachDoor(s,start,edge,s.enter),s.Cushion,Phase(.30f,.762f));
    p.y+=.055f*Phase(.21f,.37f)*(1-Phase(.56f,.78f))+SillLift(s.enter);
+   // In the short rear aperture the tyre projects into the step. Weight
+   // the inside foot and lift the hip forward before settling back.
+   float arch=RearArch(s)*Phase(.29f,.475f)*(1-Phase(.53f,.716f));
+   p.y+=.097f*arch;
+   // Delay the forward shift until the trailing knee is through the
+   // short doorway. Turning here pushes it through the closed front door.
+   p.z+=.012f*arch;
+   if(s.index<2&&(TightFrontDoor||design==5||design==7))
+    p.z-=(design==5?.102f:design==7?.079f:.039f)*Phase(.365f,.485f)*(1-Phase(.51f,.605f));
+   if(s.index>=2&&design==3)
+    p.z-=.025f*Phase(.165f,.27f)*(1-Phase(.39f,.50f));
+   // Clear the high left wheel cover before the S4 rear passenger
+   // swings the right knee and forearm across the back of the opening.
+   if(s.index==2&&design==4){
+    float pastArch=Phase(.335f,.48f)*(1-Phase(.514f,.636f));
+    p.z+=.119f*pastArch;
+    p.y+=.041f*pastArch;
+   }
    if(s.transfer<1)p=Vector3.Lerp(s.from,s.Cushion,Mathf.SmoothStep(0,1,s.transfer))+Vector3.up*(.13f*Mathf.Sin(s.transfer*Mathf.PI));
    p+=new Vector3(.556f*s.Side,.324f,0)*s.lean;
    if(s.transfer<1&&Mathf.Abs(s.from.z-s.Cushion.z)>.4f){
@@ -253,7 +271,7 @@ namespace ValleyCamcorder
    return transform.TransformPoint(p);
   }
   internal Quaternion RotationInCar(Place s)=>BoardingBasis(s.enter)*Quaternion.Euler(0,
-   Mathf.DeltaAngle(0,Mathf.LerpAngle(s.exit?0:s.arrivalYaw,-s.Side*86,PhaseRide(0,.185f,s.enter)))*(1-PhaseRide(.50f,.81f,s.enter))+s.pan*Mathf.Max(s.lean,s.rise),0);
+   Mathf.DeltaAngle(0,Mathf.LerpAngle(s.exit?0:s.arrivalYaw,-s.Side*86,PhaseRide(0,.185f,s.enter)))*(1-PhaseRide(design==3&&s.index<2?.57f:.50f,.81f,s.enter))+s.pan*Mathf.Max(s.lean,s.rise),0);
   internal float SitInCar(Place s)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.51f,s.enter))*(1-PhaseRide(.31f,.9f,s.rise));
   internal Vector3 Foot(Place s,float side)=>transform.TransformPoint(.415f*s.Side+side*.11f,.55f,s.Z+.267f);
   internal Vector3 Palm(Place s,int side){
@@ -269,8 +287,15 @@ namespace ValleyCamcorder
     if(before==0||before==1)owner.sound.DoorCue(s.door.position,true);
     if(s.enter==0||s.enter==1)owner.sound.DoorCue(s.door.position,false);
    }
-   s.door.localRotation=Quaternion.Euler(0,-s.Side*79*Mathf.SmoothStep(0,1,Mathf.Min(s.enter,1-s.enter)*5.45f),0);
-   if(s.exit&&s.enter==0){Remove(s);return;}
+   s.door.localRotation=Quaternion.Euler(0,-s.Side*(95+7*RearArch(s))*DoorSwing(s.enter),0);
+   if(s.exit&&s.enter==0){
+    var previous=s.outside;
+    if(!Flooded&&!Clear(s,s.human?owner.transform:s.actor.transform)){
+     s.outside=previous;s.exit=false;s.arrivalYaw=0;return;
+    }
+    Remove(s);return;
+   }
+   if(s.shattered)s.open=false;
    if(!s.open||s.glass>=1)s.lean=Mathf.MoveTowards(s.lean,s.open?1:0,dt*2.24f);
    if(s.lean==0)s.glass=Mathf.MoveTowards(s.glass,s.open?1:0,dt*1.07f);
    s.pane.localPosition=Vector3.down*(s.glass*.628f);

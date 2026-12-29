@@ -287,7 +287,7 @@ namespace ValleyCamcorder
                     var mesh=parts[(solid?0:4)+rng.Next(4)];
                     obj.AddComponent<MeshFilter>().sharedMesh=mesh;
                     var renderer=obj.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterial=ValleyYunmi.Colour;
+                    renderer.sharedMaterial=ValleyRiffles.Bed;
                     renderer.SetPropertyBlock(properties);
                     renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                     if(solid)obj.AddComponent<MeshCollider>().sharedMesh=mesh;
@@ -311,11 +311,12 @@ namespace ValleyCamcorder
                     var mesh=parts[8+bank*2+layer];
                     part.AddComponent<MeshFilter>().sharedMesh=mesh;
                     var renderer=part.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterial=ValleyYunmi.Colour;
+                    renderer.sharedMaterial=layer==0?ValleyRiffles.Bed:ValleyYunmi.Colour;
                     var block=new MaterialPropertyBlock();
                     if(bank==3&&layer==1){
                         map.tributary=new ValleyGroundSurface();
                         map.tributary.Add(part.GetComponent<MeshFilter>());
+                        map.tributary.SealWater("tributary");
                     }
                     block.SetFloat("_RiverStone28",bank==3?(layer==0?6:7):bank==2?(layer==0?4:5):(layer==0?2:3));
                     renderer.SetPropertyBlock(block);

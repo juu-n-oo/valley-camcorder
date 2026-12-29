@@ -6,5 +6,6 @@ namespace ValleyCamcorder
     {
         public string bank = "outdoorStone";
         public bool stair;
+        [System.NonSerialized] internal bool architecture;
     }
 }

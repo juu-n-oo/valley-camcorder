@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace ValleyCamcorder
 {
-    internal sealed class ValleyRiffles
+    internal sealed partial class ValleyRiffles
     {
         [Serializable] sealed class Route { public Vector3[] points; }
         readonly Dictionary<Vector2Int,List<Vector3>> grid=new();
@@ -15,6 +15,16 @@ namespace ValleyCamcorder
         readonly System.Random random=new(42771);
         readonly Dictionary<Vector2Int,List<CombineInstance>> batches=new();
         readonly Mesh[] props=new Mesh[10];
+        readonly Mesh[] granite=new Mesh[3];
+        static readonly bool oldStone=Array.IndexOf(Environment.GetCommandLineArgs(),"--old-stone")>=0;
+        static Material mineral;
+        internal static Material Bed{
+            get{
+                if(oldStone)return ValleyYunmi.Colour;
+                if(!mineral)mineral=Resources.Load<Material>("ValleyYunmi/Creek");
+                return mineral?mineral:ValleyYunmi.Colour;
+            }
+        }
         readonly Transform root;
         readonly List<Mesh> owned;
         readonly ValleyManifest map;
@@ -36,6 +46,8 @@ namespace ValleyCamcorder
             var parts=new Mesh[5];
             Load("Shoals",parts);
             Load("Riffles",props);
+            if(!oldStone)Load("CreekGranite",granite);
+            Debug.Log($"CREEK material={Bed.name} granite={(granite[0]?granite[0].vertexCount:0)}");
             var horizon=world.transform.Find("Scenery beyond the walkable boundary");
             var original=horizon.GetChild(1).GetComponent<MeshRenderer>();
             original.enabled=false;
@@ -64,6 +76,7 @@ namespace ValleyCamcorder
                 water.Add(sheet);
                 routes[i]=path;
             }
+            water.SealWater("shallows");
             Place(parts[4],"Gyeongcheon facilities",true,false);
         }
         // Feather the baked skirt onto the final graded surface, including collision and prop anchors.
@@ -104,6 +117,7 @@ namespace ValleyCamcorder
                 Scatter(routes[i],i);
                 Debug.Log($"SHORE reach={i} blended={changed}/{v.Length}");
             }
+            bed.SealWater("gravel");
         }
         internal bool Level(Vector3 p,out float y)=>water.Sample(p,out y,.0001f);
         internal bool Dry(Vector3 p,float y)=>bed.Sample(p,out var floor)&&floor>=y;
@@ -134,7 +148,25 @@ namespace ValleyCamcorder
             float factor=Mathf.SmoothStep(0,1,Mathf.InverseLerp(w+edge,w*1.5f+edge+shoulder,d));
             float bank=Mathf.SmoothStep(0,1,Mathf.InverseLerp(w*.79f,w*1.14f,d));
             float target=surface+Mathf.Lerp(-.83f,.18f,bank);
-            return Mathf.Lerp(distant?Mathf.Min(p.y,target):target,p.y,factor);
+            float y=Mathf.Lerp(distant?Mathf.Min(p.y,target):target,p.y,factor);
+            // The first upstream sample is a cross-section, not a round
+            // end cap. The old radial blend dug a 74 cm dry trench ahead
+            // of the mesh. Meet the surveyed banks before cutting the turn.
+            if(!distant&&p.z> -191&&p.z< -124&&p.z>routes[1][0].y-11){
+                float join=routes[1][0].y;
+                float sweep=Mathf.SmoothStep(0,1,Mathf.InverseLerp(join+9,join-9,p.z));
+                var line=map.river;
+                int j=Mathf.Clamp(Mathf.FloorToInt((-p.z-line[0].z)/(line[1].z-line[0].z)),0,line.Length-2);
+                var a=line[j];var b=line[j+1];
+                float t=Mathf.InverseLerp(a.z,b.z,-p.z);
+                float span=Mathf.Min(p.x-Mathf.Lerp(a.left,b.left,t),Mathf.Lerp(a.right,b.right,t)-p.x);
+                // A narrow strip stays on the primary grade until both
+                // sheets overlap. Use the same height in the collision mesh.
+                float bankCut=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.3f,5,span));
+                float inside=Mathf.SmoothStep(0,1,Mathf.InverseLerp(join-.9f,join-10,p.z));
+                y=Mathf.Lerp(p.y,y,sweep*Mathf.Lerp(bankCut,1,inside));
+            }
+            return y;
         }
         MeshFilter Place(Mesh mesh,string label,bool solid,bool stone)
         {
@@ -143,7 +175,7 @@ namespace ValleyCamcorder
             var filter=obj.AddComponent<MeshFilter>();
             filter.sharedMesh=mesh;
             var renderer=obj.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial=ValleyYunmi.Colour;
+            renderer.sharedMaterial=stone?Bed:ValleyYunmi.Colour;
             if(!solid&&!stone){
                 var tint=new MaterialPropertyBlock();
                 tint.SetColor("_BaseColor",new Color(.68f,.68f,.68f,1));
@@ -167,7 +199,10 @@ namespace ValleyCamcorder
             var k=Key(p);
             k.x+=group*1000;
             if(!batches.TryGetValue(k,out var list))batches[k]=list=new();
-            list.Add(new CombineInstance{mesh=props[id],transform=Matrix4x4.TRS(p,rotation,scale)});
+            // Reserve the rounded profiles for the tall, solid landmarks.
+            // The instanced bank pebbles retain their original cost.
+            var mesh=group==0&&id>=7&&scale.y>2.5f?granite[id-7]:null;
+            list.Add(new CombineInstance{mesh=mesh?mesh:props[id],transform=Matrix4x4.TRS(p,rotation,scale)});
         }
         Quaternion Spin()=>Quaternion.Euler(0,R(0,360),0);
         void Scatter(Vector3[] path,int reach)
@@ -265,6 +300,79 @@ namespace ValleyCamcorder
             }
             Debug.Log("Baked vegetation vertices excluded "+removed);
         }
+        // Keep the source meshes shared. The river has tens of thousands of
+        // small, non-solid props. Baking every transformed vertex creates two
+        // large buffers (one readable, one on the GPU) per cell for the whole map.
+        struct Cell {
+            internal Bounds bounds;
+            internal int first,last;
+        }
+        struct Range {
+            internal int id,offset,length;
+        }
+        readonly List<Cell> cells=new();
+        readonly List<Range> ranges=new();
+        readonly Plane[] clipping=new Plane[6];
+        readonly int[] counts=new int[10];
+        readonly Matrix4x4[][] instances=new Matrix4x4[10][],visible=new Matrix4x4[10][];
+        readonly MaterialPropertyBlock stone=new(),litter=new();
+        Material deposit;
+        readonly Bounds basin=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900));
+
+        void StoreCell(List<CombineInstance> batch,List<Matrix4x4>[] transforms){
+            var cell=new Cell{first=ranges.Count};
+            var matrix=root.localToWorldMatrix;
+            var limit=new Bounds();
+            bool any=false;
+            Array.Clear(counts,0,counts.Length);
+            foreach(var item in batch){
+                int id=Array.IndexOf(props,item.mesh);
+                var m=matrix*item.transform;
+                var box=props[id].bounds;
+                var center=m.MultiplyPoint3x4(box.center);
+                // A rotation-independent bound for positive, non-uniform prop scales.
+                float radius=m.MultiplyVector(box.extents).magnitude;
+                var b=new Bounds(center,Vector3.one*(2*radius+.004f));
+                if(any)limit.Encapsulate(b);else {limit=b;any=true;}
+                transforms[id].Add(m);counts[id]++;
+            }
+            for(int id=0;id<counts.Length;id++){
+                if(counts[id]==0)continue;
+                ranges.Add(new Range{id=id,offset=transforms[id].Count-counts[id],length=counts[id]});
+            }
+            cell.last=ranges.Count;
+            cell.bounds=limit;
+            if(any)cells.Add(cell);
+        }
+
+        // Render per camera, including the reflection and aerial cameras. Use
+        // the same frustum test as the baked cells, without an extra far cutoff.
+        internal int ReviewCount {get;private set;}
+        internal void DrawBanks(Camera camera){
+            if(!camera||!deposit||cells.Count==0||!root||!root.gameObject.activeInHierarchy||
+                (camera.cullingMask&(1<<root.gameObject.layer))==0)return;
+            GeometryUtility.CalculateFrustumPlanes(camera,clipping);
+            Array.Clear(counts,0,counts.Length);
+            foreach(var cell in cells){
+                if(!GeometryUtility.TestPlanesAABB(clipping,cell.bounds))continue;
+                for(int j=cell.first;j<cell.last;j++){
+                    var span=ranges[j];
+                    int id=span.id;
+                    Array.Copy(instances[id],span.offset,visible[id],counts[id],span.length);
+                    counts[id]+=span.length;
+                }
+            }
+            ReviewCount=0;
+            for(int i=0;i<counts.Length;i++){
+                int n=counts[i];ReviewCount+=n;if(n==0)continue;
+                var pass=new RenderParams(i>=7&&mineral?mineral:deposit){
+                    camera=camera,worldBounds=basin,receiveShadows=true,
+                    shadowCastingMode=ShadowCastingMode.Off,matProps=i>=7?stone:litter};
+                for(int j=0;j<n;j+=511)
+                    Graphics.RenderMeshInstanced(pass,props[i],0,visible[i],Math.Min(511,n-j),j);
+            }
+        }
+
         internal void Finish(Transform roads,Transform terrain)
         {
             var ground=new ValleyGroundSurface();
@@ -312,14 +420,41 @@ namespace ValleyCamcorder
                     }
                 }
             }
+            FitOutcrops(ground);
+            bool legacy=Array.IndexOf(Environment.GetCommandLineArgs(),"--merged-riffles")>=0;
+            if(!legacy&&SystemInfo.supportsInstancing)deposit=Resources.Load<Material>("ValleyYunmi/Shoals");
+            if(deposit&&!deposit.enableInstancing)deposit=null;
+            var transforms=new List<Matrix4x4>[props.Length];
+            for(int i=0;i<props.Length;i++)transforms[i]=new List<Matrix4x4>();
+            long vertices=0,shared=0;
             foreach(var batch in batches)
             {
                 int group=Mathf.RoundToInt(batch.Key.x/1000f);
-                var mesh=new Mesh{name="Gravel reach cell",indexFormat=IndexFormat.UInt32};
+                long count=0;
+                foreach(var unit in batch.Value)count+=unit.mesh.vertexCount;
+                vertices+=count;
+                if(group!=0&&deposit){
+                    StoreCell(batch.Value,transforms);
+                    shared+=count;
+                    continue;
+                }
+                var mesh=new Mesh{name="Gravel reach cell",
+                    indexFormat=count<=65534&&!legacy?IndexFormat.UInt16:IndexFormat.UInt32};
                 mesh.CombineMeshes(batch.Value.ToArray());
                 owned.Add(mesh);
                 Place(mesh,group==0?"Granite cover":group==1?"Cobbles":"Bank and street litter",group==0,group!=2);
             }
+            // Keep all solid cover meshes readable for collision and material queries.
+            int objects=0;
+            for(int i=0;i<props.Length;i++){
+                objects+=transforms[i].Count;
+                instances[i]=transforms[i].ToArray();
+                visible[i]=new Matrix4x4[instances[i].Length];
+            }
+            stone.SetFloat("_RiverStone28",1);
+            litter.SetColor("_BaseColor",new Color(.68f,.68f,.68f,1));
+            litter.SetFloat("_DirectionalShade",1);
+            Debug.Log($"SHOALS cells={cells.Count} instances={objects} sharedVertices={shared}/{vertices}");
             batches.Clear();
             Debug.Log($"Hwayang riffles cover={cover} floating={floating} trapped={trapped} street={street}");
         }

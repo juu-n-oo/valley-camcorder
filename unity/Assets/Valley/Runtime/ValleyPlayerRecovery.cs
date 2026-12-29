@@ -53,6 +53,10 @@ namespace ValleyCamcorder
 
         internal ValleyCharacterDemo killer;
         internal float holdRespawn;
+        const float SpectateDuration=4f;
+        float replayAge;
+        internal int MapCountdown=>Mathf.Max(0,Mathf.CeilToInt(SpectateDuration-replayAge));
+        internal bool AutoMapOpened{get;private set;}
         float deathFov;
         Vector3 deathFrom;
         internal void RunOver(ValleyCharacterDemo source,Vector3 location,float speed){
@@ -75,7 +79,12 @@ namespace ValleyCamcorder
                 camera.rotation=Quaternion.Slerp(camera.rotation,Quaternion.LookRotation(target-camera.position),1-Mathf.Exp(-dt*12));
             view.fieldOfView=Mathf.Lerp(deathFov,34,t);
             holdRespawn=heldKey?Mathf.Clamp01(holdRespawn+dt):0;
-            if(holdRespawn>=1){
+            // Keep the Space shortcut. The optional killer-camera jump to
+            // .85 s must not shorten the actual replay or map countdown.
+            bool managed=StrategicView&&StrategicView.MatchLive&&!StrategicView.Active;
+            if(managed)replayAge+=dt;
+            if(holdRespawn>=1||managed&&replayAge>=SpectateDuration){
+                AutoMapOpened=holdRespawn<1;
                 view.fieldOfView=deathFov;
                 holdRespawn=0;killer=null;
                 Respawn();
@@ -91,7 +100,7 @@ namespace ValleyCamcorder
         {
             if(Rewinding)
             {
-                Spectate(dt,Input.GetKey(KeyCode.Space));
+                Spectate(dt,rideTest?rideControls.jump:Input.GetKey(KeyCode.Space));
                 return true;
             }
             if(stumbleTime>0)
@@ -204,7 +213,7 @@ namespace ValleyCamcorder
             ReleaseHeld(.30f);
             InterruptInteraction();
             stumbleTime=drowningTime=0;
-            rewindTime=.0001f;
+            rewindTime=.0001f;replayAge=0;AutoMapOpened=false;
             sound.WaterDepth(0);
             deathFov=view.fieldOfView;deathFrom=view.transform.position;holdRespawn=0;
             if(killer){

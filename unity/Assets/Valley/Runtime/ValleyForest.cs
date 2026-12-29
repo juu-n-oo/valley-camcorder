@@ -5,14 +5,33 @@ using UnityEngine.Rendering;
 
 namespace ValleyCamcorder
 {
-    public sealed class ValleyForest : MonoBehaviour
+    public sealed partial class ValleyForest : MonoBehaviour
     {
         public ValleyWorld world;
         public Mesh[] nearMeshes,farMeshes;
         public int[] nearVariants,farVariants;
         public Material bark,leaves;
 
-        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9, Horizon=18;
+        const int Variants=3, Near=0, Middle=3, Far=6, Trunk=9, Horizon=18, Approach=21;
+        static bool CrownFlag(string name)=>Array.IndexOf(Environment.GetCommandLineArgs(),name)>=0;
+        internal static readonly bool compareCanopy=CrownFlag("--crown-compare");
+        static readonly bool walkingCanopy=!CrownFlag("--legacy-crown-tiers");
+        static readonly bool cleanTwigs=CrownFlag("--crown-shade");
+        static readonly bool castCrown=CrownFlag("--cast-crown");
+        readonly Mesh[] silhouette=new Mesh[6];
+        bool transitionReady;
+        float cachedTier=-1;
+        // The transition mesh has all the same leaves and stems, but fewer
+        // cross-sections. Wide-angle walking views use a complementary pair
+        // of the same dither tests as the next distance band.
+        float CrownExtent(Camera camera){
+            if(!transitionReady||!CrossFade||camera.orthographic)return 0;
+            bool testing=RenderProbe is ValleyTape.RenderGroup.FieldCrown or ValleyTape.RenderGroup.LeafShadow or ValleyTape.RenderGroup.ShadowMesh;
+            if(compareCanopy?!testing:!walkingCanopy)return 0;
+            if(camera.fieldOfView<42)return 0;
+            float size=camera.pixelHeight*(.5f/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f));
+            return Mathf.Clamp(size*.018f,11,20.5f)*DetailFactor;
+        }
         readonly struct Draw
         {
             public readonly Mesh mesh;
@@ -35,10 +54,49 @@ namespace ValleyCamcorder
         ValleyManifest.Tree[] recipe;
         Matrix4x4[] trees;
         Matrix4x4[][] visible;
-        readonly int[] counts=new int[Horizon+Variants];
+        readonly int[] counts=new int[Approach+Variants];
         byte[] habits;
         readonly Plane[] previousPlanes=new Plane[6];
         readonly Plane[] paddedPlanes=new Plane[6];
+        // Cache only the candidate tiles, never final visibility or plant
+        // transforms. The margin encloses the camera's entire reuse sphere.
+        readonly List<int> nearbyGrass=new(128), nearbyShrubs=new(128);
+        int grassSet=-1,shrubSet=-1;
+        Vector3 coverCenter;
+        float coverDetail=-1;
+        static readonly bool testGrove=Array.IndexOf(Environment.GetCommandLineArgs(),"--compare-grove")>=0;
+        static readonly bool groveRing=testGrove||!CrownFlag("--legacy-grove-scan");
+        int coverChecks,coverMisses;
+
+        void PrepareCover(Vector3 eye)
+        {
+            const float margin=8;
+            if(grassSet==grassTiles.Count&&shrubSet==shrubBounds.Count&&coverDetail==DetailFactor&&
+               (eye-coverCenter).sqrMagnitude<margin*margin)return;
+            coverDetail=DetailFactor;coverCenter=eye;
+            grassSet=grassTiles.Count;shrubSet=shrubBounds.Count;
+            nearbyGrass.Clear();nearbyShrubs.Clear();
+            float range=27*DetailFactor+margin+.05f;
+            for(int k=0;k<grassSet;k++)
+                if(grassTiles[k].bounds.SqrDistance(eye)<=range*range)nearbyGrass.Add(k);
+            range=125*DetailFactor+margin+.05f;
+            for(int k=0;k<shrubSet;k++)
+                if(shrubBounds[k].SqrDistance(eye)<=range*range)nearbyShrubs.Add(k);
+        }
+        void CheckCover(Vector3 eye){
+            int g=0,s=0;
+            float range=27*DetailFactor;
+            for(int k=0;k<grassSet;k++){
+                if(grassTiles[k].bounds.SqrDistance(eye)>range*range)continue;
+                g++;if(!nearbyGrass.Contains(k))coverMisses++;
+            }
+            range=125*DetailFactor;
+            for(int k=0;k<shrubSet;k++){
+                if(shrubBounds[k].SqrDistance(eye)>range*range)continue;
+                s++;if(!nearbyShrubs.Contains(k))coverMisses++;
+            }
+            if(++coverChecks%100==1)Debug.Log($"GROVE-TEST n={coverChecks} missed={coverMisses} grass={g}/{nearbyGrass.Count}/{grassSet} shrubs={s}/{nearbyShrubs.Count}/{shrubSet}");
+        }
         Vector3 previousEye;
         float previousDetail;
         int detailCount;
@@ -48,45 +106,46 @@ namespace ValleyCamcorder
         internal bool Down(ValleyManifest.Tree tree)=>down.Contains(tree);
         // Measured from 27.50 s in the reference. The first wood cracks start at
         // +0.56 s, the crown sweeps through the brush, then the trunk lands at +3.176 s.
-        static readonly AnimationCurve fallAngle=new(
+        internal static readonly AnimationCurve fallAngle=new(
             new Keyframe(0,0,0,4),new Keyframe(.5f,7,16,16),
             new Keyframe(1,16,19,19),new Keyframe(1.5f,27,24,24),
             new Keyframe(2,43,34,34),new Keyframe(2.5f,62,41,41),
             new Keyframe(3,84,42,42),new Keyframe(3.176f,91,26,0),
             new Keyframe(3.32f,88,0,0),new Keyframe(3.57f,89,0,0));
-        internal void Fell(ValleyManifest.Tree tree,Vector3 direction,ValleyAudio sound)
+        internal void Fell(ValleyManifest.Tree tree,Vector3 direction,ValleyAudio sound,bool struck=false)
         {
             if(trees==null)PrepareInstances();
             int index=Array.IndexOf(recipe,tree);
             if(index<0||!down.Add(tree))return;
-            StartCoroutine(Tip(index,direction,sound));
+            StartCoroutine(FieldTrace.Sample("Forest.Tip",Tip(index,direction,sound,struck)));
         }
-        System.Collections.IEnumerator Tip(int index,Vector3 direction,ValleyAudio sound)
+        System.Collections.IEnumerator Tip(int index,Vector3 direction,ValleyAudio sound,bool struck)
         {
             var tree=recipe[index];
             var standing=trees[index];
             Vector3 root=standing.GetColumn(3);
+            var fall=Unseat(index,root,sound);
             var horizontal=Vector3.ProjectOnPlane(direction,Vector3.up).normalized;
             if(horizontal.sqrMagnitude<.1f)horizontal=Vector3.forward;
             var axis=Vector3.Cross(Vector3.up,horizontal);
             float slope=Mathf.Asin(Mathf.Clamp(Vector3.Dot(tree.groundNormal,horizontal),-.38f,.38f))*Mathf.Rad2Deg;
             float rate=Mathf.Lerp(1.18f,.97f,Mathf.InverseLerp(4,12,tree.height));
             var voice=sound?sound.TreeFall(root+Vector3.up,rate):null;
-            bool cleared=false;
+            // Move the same collider with the same visible stem throughout.
+            // Remove only its own triangles in the old standing-tree tile.
+            world.RemoveTrunk(tree);
+            float settle=SettleTilt(fall,horizontal,89+slope);
+            fall.log.enabled=true;
             float t=0;
             while(true){
-                float angle=fallAngle.Evaluate(t)*(89+slope)/89;
-                trees[index]=Matrix4x4.TRS(root,Quaternion.AngleAxis(angle,axis),Vector3.one)
-                    *Matrix4x4.Translate(-root)*standing;
-                reusable=false;
-                if(!cleared&&angle>54){
-                    world.RemoveTrunk(tree);
-                    cleared=true;
-                }
+                float angle=fallAngle.Evaluate(t)*settle/89;
+                var turn=Quaternion.AngleAxis(angle,axis);
+                PoseBole(fall,standing,turn,Mathf.SmoothStep(0,1,angle/68));
                 if(t>=3.57f)break;
                 yield return null;
-                t=voice&&voice.isPlaying&&!AudioListener.pause?Mathf.Max(t,voice.time):t+Time.deltaTime*rate;
+                t=Mathf.Max(t+Time.deltaTime*(struck?5.7f:rate),voice&&voice.isPlaying&&!AudioListener.pause?voice.time:0);
             }
+            fall.mass.settled=true;fall.active=true;
         }
         internal void StripCrown(int index)
         {
@@ -134,6 +193,7 @@ namespace ValleyCamcorder
             bark=new Material(bark){enableInstancing=true};
             leaves=new Material(leaves){enableInstancing=true};
             bark.EnableKeyword("VALLEY_TREE");
+            RootStock();
             leaves.EnableKeyword("VALLEY_TREE");
             nearLeaves=new Material(leaves){name="Near broadleaf foliage"};
             nearTwigs=new Material(bark){name="Flexible near broadleaf twigs"};
@@ -190,6 +250,20 @@ namespace ValleyCamcorder
                 int tier=id<6?Near:id<9?Middle:Far;
                 var material=id>=3&&id<6?nearTwigs:nearLeaves;
                 batches.Add(new Draw(mesh,material,tier+id%Variants,fullCanopy?tier/Variants+1:0));
+            }
+            if(fullCanopy&&(walkingCanopy||compareCanopy||castCrown)){
+                var reduced=Resources.LoadAll<Mesh>("HwayangCanopyTransition");
+                var seen=0;
+                foreach(var mesh in reduced){
+                    var fields=mesh.name.Split('-');
+                    if(fields.Length<3||!int.TryParse(fields[1],out var id)||id<0||id>=6||
+                        (seen&(1<<id))!=0||mesh.vertexCount==0)continue;
+                    seen|=1<<id;
+                    silhouette[id]=mesh;
+                    batches.Add(new Draw(mesh,id<3?nearLeaves:nearTwigs,Approach+id%3,2));
+                }
+                transitionReady=seen==63;
+                if(!transitionReady)Debug.LogWarning("Missing transition crown, keeping full near geometry.");
             }
             draws=batches.ToArray();
             CrossFade=fullCanopy;
@@ -420,6 +494,7 @@ namespace ValleyCamcorder
                 capacities[Middle+t.variant]++;
                 capacities[Far+t.variant]++;
                 capacities[Horizon+t.variant]++;
+                if(transitionReady)capacities[Approach+t.variant]++;
             }
             for(int i=0;i<visible.Length;i++)visible[i]=new Matrix4x4[capacities[i]];
             for(int i=0;i<trees.Length;i++)
@@ -443,28 +518,78 @@ namespace ValleyCamcorder
             }
         }
 
+        static readonly int FollowCentre=Shader.PropertyToID("_ValleyFollowCentre");
+        ValleyPlayer localPlayer;
+        ValleyYunmi localAvatar;
+        // Only the local gameplay view clears its near brush. Keep mirrors,
+        // distant cover and the shadow map independent of the camera offset.
+        void SetBrushFocus(Camera camera,Vector3 eye)
+        {
+            if(!localPlayer)
+            {
+                localPlayer=FindAnyObjectByType<ValleyPlayer>();
+                if(localPlayer)localAvatar=localPlayer.GetComponent<ValleyYunmi>();
+            }
+            Vector4 focus=Vector4.zero;
+            if(localPlayer&&camera==localPlayer.view&&localAvatar&&localAvatar.ThirdPerson)
+            {
+                var target=localPlayer.transform.position+Vector3.up*(localPlayer.Prone?.23f:.49f);
+                float distance=(eye-target).sqrMagnitude;
+                if(distance>.12f&&distance<30)
+                    focus=new Vector4(target.x,target.y,target.z,localPlayer.Prone?.41f:.61f);
+            }
+            else if(localPlayer&&camera==localPlayer.view&&localAvatar&&
+                (eye-localPlayer.transform.position).sqrMagnitude<3.3f)
+            {
+                // The viewmodel and the camera form a short capsule. Never
+                // turn this into a line-of-sight test through the whole bush.
+                var forward=camera.transform.forward;
+                var centre=eye+forward*.48f+camera.transform.right*.085f-camera.transform.up*.094f;
+                focus=new Vector4(centre.x,centre.y,centre.z,-.22f);
+            }
+            Shader.SetGlobalVector(FollowCentre,KeepBrush?Vector4.zero:focus);
+        }
+
+        internal static ValleyTape.RenderGroup RenderProbe;
+        internal static bool ReportTrees,KeepBrush;
         void Render(ScriptableRenderContext context,Camera camera)
         {
+            using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Scene.Forest"):default;
             if(!camera||!world||world.OuterTrees==null||draws==null)return;
             if(trees==null)PrepareInstances();
             GeometryUtility.CalculateFrustumPlanes(camera,planes);
             var eye=camera.transform.position;
+            SetBrushFocus(camera,eye);
+            if(groveRing){
+                PrepareCover(eye);
+                if(testGrove&&Time.frameCount%10==0)CheckCover(eye);
+            }
+            if(RenderProbe==ValleyTape.RenderGroup.Vegetation){reusable=false;return;}
             float altitude=Mathf.InverseLerp(55,430,eye.y);
             float maxDistance=Mathf.Lerp((CrossFade?950:420)*DetailFactor,1250,altitude);
             float nearDistance=(NewCanopy?27:48)*DetailFactor;
             float middleDistance=64*DetailFactor;
             var bands=new Vector4(21,33,55,73)*DetailFactor;
             var squared=Vector4.Scale(bands,bands);
+            float crownOuter=CrownExtent(camera);
+            bool useTier=crownOuter>0;
+            bool leafShadows=compareCanopy?RenderProbe==ValleyTape.RenderGroup.LeafShadow:cleanTwigs;
+            bool shadowMesh=transitionReady&&camera.fieldOfView>=42&&!camera.orthographic&&
+                (compareCanopy?RenderProbe==ValleyTape.RenderGroup.ShadowMesh:castCrown);
+            float crownInner=crownOuter-3*DetailFactor;
+            var approachBands=new Vector4(crownInner,crownOuter,bands.x,bands.y);
+            float enter=crownInner-.065f,stop=crownOuter+.065f;
             // Reuse only the instance selection. Wind, lighting and draw submission stay live.
             // Compare to the last full cull, never the last frame. Tiny hand-held
             // camera movements should not rescan the entire forest. Compare plane
             // offsets at the original eye so world position cannot amplify yaw.
-            bool same=reusable&&(previousEye-eye).sqrMagnitude<.0016f&&previousDetail==DetailFactor;
+            bool same=reusable&&cachedTier==crownOuter&&(previousEye-eye).sqrMagnitude<.0016f&&previousDetail==DetailFactor;
             for(int j=0;same&&j<planes.Length;j++)
                 same=(planes[j].normal-previousPlanes[j].normal).sqrMagnitude<.00000016f&&
                     Mathf.Abs(planes[j].GetDistanceToPoint(previousEye)-previousPlanes[j].GetDistanceToPoint(previousEye))<.06f;
             if(!same)
             {
+                using var culling=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Forest.Sort"):default;
                 Array.Copy(planes,previousPlanes,planes.Length);
                 // Cover the 0.06 m offset and 0.0004 rad drift out to the far stands.
                 for(int j=0;j<planes.Length;j++){
@@ -473,6 +598,7 @@ namespace ValleyCamcorder
                 }
                 previousEye=eye;
                 previousDetail=DetailFactor;
+                cachedTier=crownOuter;
                 reusable=true;
                 Array.Clear(counts,0,counts.Length);
                 VisibleTransitions=0;
@@ -501,7 +627,8 @@ namespace ValleyCamcorder
                             if((new Vector3(tree.x,tree.y,-tree.z)-eye).sqrMagnitude<145*145)Register(Trunk+habits[i],i);
                             continue;
                         }
-                        var crown=new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
+                        var crown=tipped!=null&&tipped[i]?tippedCrown[i]:
+                            new Vector3(tree.x,tree.y+tree.height*.55f,-tree.z);
                         var delta=crown-eye;
                         float horizontal=delta.x*delta.x+delta.z*delta.z;
                         if(horizontal>maxDistance*maxDistance)continue;
@@ -530,33 +657,65 @@ namespace ValleyCamcorder
                             continue;
                         }
                         Register(Trunk+habits[i],i);
-                        if(distance<squared.y)Register(Near+tree.variant,i);
+                        if(distance<squared.y){
+                            if(!useTier)Register(Near+tree.variant,i);
+                            else {
+                                // Keep the CPU test centred on the vertex shader's
+                                // transformed origin, including the trunk's buried root.
+                                float dy=delta.y-.035f;
+                                float crownSq=horizontal+dy*dy;
+                                if(crownSq<stop*stop)Register(Near+tree.variant,i);
+                                if(crownSq>enter*enter)Register(Approach+tree.variant,i);
+                                if(crownSq>crownInner*crownInner&&crownSq<crownOuter*crownOuter)VisibleTransitions++;
+                            }
+                        }
                         if(distance>squared.x&&distance<squared.w)Register(Middle+tree.variant,i);
                         if(distance>squared.z)Register(Far+tree.variant,i);
                         if((distance>squared.x&&distance<squared.y)||(distance>squared.z&&distance<squared.w))VisibleTransitions++;
                     }
                 }
 
-                VisibleNear=counts[0]+counts[1]+counts[2];
+                VisibleNear=counts[0]+counts[1]+counts[2]+counts[Approach]+counts[Approach+1]+counts[Approach+2];
                 VisibleFar=counts[3]+counts[4]+counts[5]+counts[6]+counts[7]+counts[8]+counts[Horizon]+counts[Horizon+1]+counts[Horizon+2];
             }
             foreach(var draw in draws)
             {
                 int count=counts[draw.group];
                 if(count==0)continue;
+                if(ReportTrees)Debug.Log($"TREE-COST group={draw.group} mesh={draw.mesh.name} count={count} verts={draw.mesh.vertexCount} tris={draw.mesh.GetIndexCount(0)/3}");
+                if((RenderProbe==ValleyTape.RenderGroup.Distant&&draw.group>=Horizon&&draw.group<Approach)
+                    ||(RenderProbe==ValleyTape.RenderGroup.Crowns&&draw.group>=Middle&&draw.group<Trunk)
+                    ||(RenderProbe==ValleyTape.RenderGroup.Stems&&draw.group>=Trunk&&draw.group<Horizon)
+                    ||(RenderProbe==ValleyTape.RenderGroup.Nearby&&(draw.group<Middle||draw.group>=Approach)))continue;
                 drawProperties.SetFloat("_CanopyFade",draw.fade);
-                drawProperties.SetVector("_CanopyDistances",bands);
+                bool approach=draw.group>=Approach;
+                bool alternate=shadowMesh&&draw.group<Middle&&draw.fade==1;
+                drawProperties.SetVector("_CanopyDistances",useTier&&(draw.group<Middle||approach)?approachBands:bands);
+                bool shadow=draw.group<Far||(draw.group>=Trunk&&draw.group<Horizon)||
+                    (approach&&(!leafShadows||draw.material!=nearTwigs));
                 drawProperties.SetVector("_CanopyEye",eye);
                 var parameters=new RenderParams(draw.material)
                 {
                     camera=camera,receiveShadows=true,matProps=drawProperties,
-                    shadowCastingMode=draw.group<Far||(draw.group>=Trunk&&draw.group<Horizon)?ShadowCastingMode.On:ShadowCastingMode.Off,
+                    shadowCastingMode=shadow&&!alternate?ShadowCastingMode.On:ShadowCastingMode.Off,
                     worldBounds=new Bounds(new Vector3(0,80,-100),new Vector3(5900,1500,5900))
                 };
                 for(int offset=0;offset<count;offset+=1023)
                     Graphics.RenderMeshInstanced(parameters,draw.mesh,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
+                if(alternate){
+                    // The shadow view keeps branch tips and leaf plan area.
+                    // This uses the identical fade, pose and per-instance wind
+                    // input. The main and depth passes keep the full mesh.
+                    var caster=silhouette[draw.group+(draw.material==nearTwigs?3:0)];
+                    parameters.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
+                    for(int offset=0;offset<count;offset+=1023)
+                        Graphics.RenderMeshInstanced(parameters,caster,0,visible[draw.group],Mathf.Min(1023,count-offset),offset);
+                }
             }
+            ReportTrees=false;
+            if(RenderProbe==ValleyTape.RenderGroup.GroundCover){reusable=false;return;}
             if(roots&&ferns){
+                using var detail=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Forest.Detail"):default;
                 // Near instances are keyed to the original deterministic tree positions.
                 if(!same){
                     Array.Clear(branchCounts,0,branchCounts.Length);
@@ -608,7 +767,9 @@ namespace ValleyCamcorder
                     visibleTufts.Clear();
                     float range=27*DetailFactor;
                     float outer=range*range,inner=outer*(.63f*.63f);
-                    foreach(var tile in grassTiles){
+                    int tiles=groveRing?nearbyGrass.Count:grassTiles.Count;
+                    for(int entry=0;entry<tiles;entry++){
+                        var tile=grassTiles[groveRing?nearbyGrass[entry]:entry];
                         if(tile.bounds.SqrDistance(eye)>outer||!GeometryUtility.TestPlanesAABB(planes,tile.bounds))continue;
                         foreach(var plant in tile.instances){
                             Vector3 centre=plant.GetColumn(3);
@@ -631,8 +792,11 @@ namespace ValleyCamcorder
             float shrubFar=125*DetailFactor;
             drawProperties.SetFloat("_CanopyFade",4);
             drawProperties.SetVector("_CanopyDistances",new Vector4(shrubNear,shrubFar,shrubNear,shrubFar));
-            for(int i=0;i<shrubTiles.Count;i++)
+            using var shrubs=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Forest.Shrubs"):default;
+            int sets=groveRing?nearbyShrubs.Count:shrubTiles.Count;
+            for(int entry=0;entry<sets;entry++)
             {
+                int i=groveRing?nearbyShrubs[entry]:entry;
                 var bounds=shrubBounds[i];
                 if(bounds.SqrDistance(eye)>shrubFar*shrubFar||!GeometryUtility.TestPlanesAABB(planes,bounds))continue;
                 var parameters=new RenderParams(shrubLeaves)
@@ -645,10 +809,14 @@ namespace ValleyCamcorder
             }
         }
 
-        void Register(int group,int index)=>visible[group][counts[group]++]=trees[index];
+        void Register(int group,int index){
+            bool foliage=group<Trunk||group>=Horizon;
+            visible[group][counts[group]++]=foliage&&tipped!=null&&tipped[index]?twigPose[index]:trees[index];
+        }
 
         void OnDestroy()
         {
+            foreach(var mat in exposed.Values)if(mat)Destroy(mat);
             if(understory)Destroy(understory);
             if(nearLeaves)Destroy(nearLeaves);
             if(nearTwigs)Destroy(nearTwigs);

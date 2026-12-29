@@ -54,7 +54,11 @@ namespace ValleyCamcorder
             float rise=.22f+.58f*Mathf.InverseLerp(.3f,6,speed)+.20f*Mathf.Clamp01(Grade*5+Mathf.Max(0,Transfer));
             Standing=Mathf.Lerp(Standing,Climbing?rise:0,1-Mathf.Exp(-dt*(Climbing?3.8f:3.2f)));
             var load=Mathf.Clamp01((Grade-.025f)/.15f);
-            var target=(Active||BackDriven)?Mathf.Max(0,speed)*60/Gearing*(Active?1-.38f*load:1):0;
+            // Change gearing under load, preserving crank phase. Wheel rpm
+            // and the sound of the freewheel continue to use road speed.
+            float rim=Mathf.Max(0,speed)*60/Gearing;
+            float rpm=rim<=83?rim:83+46*(1-Mathf.Exp(-(rim-83)/265));
+            var target=(Active||BackDriven)?rpm*(Active?1-.38f*load:1):0;
             Cadence=Mathf.Lerp(Cadence,target,1-Mathf.Exp(-dt*(braking?18:5)));
             if(Cadence<.01f)Cadence=0;
             Phase+=Cadence/60*Mathf.PI*2*dt;

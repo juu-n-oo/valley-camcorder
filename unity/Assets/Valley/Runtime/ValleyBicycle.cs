@@ -52,13 +52,13 @@ namespace ValleyCamcorder
         readonly Dictionary<string,ValleyBicyclePart> byKey=new();
         AudioSource siren,effects;
         AudioClip clack,crash,horn,roll;
-        float inputForward,inputTurn,inputBrake,crashAt,reverseClock,lightAge,wheelClock,hornClock;
+        float inputForward,inputTurn,inputBrake,crashAt,reverseClock,lightAge,wheelClock;
         bool inputHard,inputSprint;
         Renderer[] domeRenderers;MaterialPropertyBlock bulbBlock;float previousBulb=-1;
         readonly float[] tire={1,1},bent={0,0};
         readonly bool[] brakes={true,true},attached={true,true};
         readonly List<Bead> beads=new();
-        sealed class Bead {public Transform node;public int axle;public float angle,r,v,cooldown;}
+        sealed class Bead {public Transform node;public ValleyBicyclePart rim;public Vector3 hub,line;public float angle,r,v,cooldown;}
 
         bool suspensionRider;
         void ConfigureSuspension(bool mounted)
@@ -69,6 +69,10 @@ namespace ValleyCamcorder
                 var spring=wheels[i].suspensionSpring;
                 spring.spring=i<2?(mounted?12000:2600):(mounted?2600:650);
                 spring.damper=i<2?(mounted?750:180):(mounted?180:60);
+                if(Fit168){
+                    spring.spring/=fitScale;
+                    spring.damper/=Mathf.Sqrt(fitScale);
+                }
                 spring.targetPosition=.5f;wheels[i].suspensionSpring=spring;
             }
         }
@@ -105,6 +109,15 @@ namespace ValleyCamcorder
         internal ValleyCharacterDemo Pilot,Claim;
         internal ValleyPlayer Lifter;
         // Claim coordinates a short approach or lift. Ownership survives dismounts.
+        // Retain authored local hardware coordinates and
+        // scale the root exactly once, including pooled and review bikes.
+        internal static readonly bool Fit168=System.Array.IndexOf(
+            System.Environment.GetCommandLineArgs(),"--legacy-cycle-fit")<0;
+        float fitScale=1;
+        internal Vector3 RiderGrip(int sign){
+            var part=ValleyCycleHand.Data.hardware;
+            return Steered(ValleyCycleHand.P(sign>0?part.left_grip:part.right_grip));
+        }
         internal Vector3 FrameCentre=>transform.TransformPoint(0,.38f,0);
         Component registeredOwner;
         internal Component Owner {
@@ -149,6 +162,10 @@ namespace ValleyCamcorder
         }
         void Awake()
         {
+            if(Fit168){
+                fitScale=ValleyNajin.ChildScale;
+                transform.localScale=Vector3.one*fitScale;
+            }
             // Copy the imported assembly before adding runtime audio, rider or beads.
             if(!Template){
                 var storage=new GameObject("Bicycle reserve");
@@ -162,6 +179,7 @@ namespace ValleyCamcorder
             for(var i=2;i<4;i++)wheels[i].wheelDampingRate=.004f;
             for(var layer=0;layer<32;layer++)
                 if(!Physics.GetIgnoreLayerCollision(27,layer))Physics.IgnoreLayerCollision(27,layer,true);
+            FitCycle();
             foreach(var p in parts){byKey[p.key]=p;p.Bind(this);}
             steering=byKey["steering"].transform;
             bodyReference=new GameObject("Rider body reference, independent from head").transform;
@@ -184,28 +202,8 @@ namespace ValleyCamcorder
             var b=new GameObject("Red blinking bulb").transform;b.SetParent(byKey["dome"].transform,false);
             beacon=b.gameObject.AddComponent<Light>();beacon.type=LightType.Point;beacon.color=Color.red;
             beacon.range=1.15f;beacon.intensity=0;beacon.shadows=LightShadows.None;b.localPosition=Vector3.up*.025f;
-            for(int axle=0;axle<2;axle++)for(var i=0;i<20;i++)
-            {
-                var source=byKey["bead_"+i%5];
-                var node=Instantiate(source.gameObject,transform).transform;
-                node.name=(axle==0?"Front":"Rear")+" sliding spoke bead "+i;
-                foreach(var c in node.GetComponents<Collider>())Destroy(c);
-                Destroy(node.GetComponent<ValleyBicyclePart>());
-                node.gameObject.SetActive(true);
-                beads.Add(new Bead{node=node,axle=axle,angle=i*Mathf.PI*2/28,r=.05f+i%5*.027f});
-            }
+            ThreadBeads();
             foreach(var p in parts)if(p.key.StartsWith("bead_")||p.key.StartsWith("rider_"))p.gameObject.SetActive(false);
-            var palette=new[]{new Color(.78f,.11f,.14f),new Color(.93f,.78f,.14f),new Color(.12f,.48f,.75f),new Color(.2f,.63f,.38f)};
-            foreach(var key in new[]{"training_left","training_right"})
-            {
-                var color=palette[UnityEngine.Random.Range(0,palette.Length)];
-                foreach(var filter in Part(key).GetComponentsInChildren<MeshFilter>())
-                {
-                    var mesh=filter.mesh;var colors=mesh.colors;
-                    for(var i=0;i<colors.Length;i++)if(colors[i].maxColorComponent>.45f)colors[i]=color;
-                    mesh.colors=colors;
-                }
-            }
             MountBasket();
             domeRenderers=byKey["dome"].GetComponentsInChildren<Renderer>();
             visualRider=gameObject.AddComponent<ValleyBicycleRider>();visualRider.Bind(this);
@@ -213,7 +211,7 @@ namespace ValleyCamcorder
         AudioSource Source(string name,float volume)
         {
             var n=new GameObject(name);n.transform.SetParent(transform,false);n.transform.localPosition=new Vector3(0,.8f,-.3f);
-            var a=n.AddComponent<AudioSource>();a.spatialBlend=1;a.minDistance=2;a.maxDistance=38;a.rolloffMode=AudioRolloffMode.Logarithmic;a.volume=volume;a.playOnAwake=false;return a;
+            var a=n.AddComponent<AudioSource>();ValleyAudio.Space(a,38);a.volume=volume;a.playOnAwake=false;return a;
         }
         public ValleyBicyclePart Part(string key)=>byKey.GetValueOrDefault(key);
         public Vector3 At(Vector3 gameLocal)=>transform.TransformPoint(new Vector3(gameLocal.x,gameLocal.y,-gameLocal.z));
@@ -251,7 +249,7 @@ namespace ValleyCamcorder
             if(Dismounting){inputForward=inputTurn=inputBrake=0;inputHard=true;return;}
             inputSprint=sprint;inputForward=forward;inputTurn=turn;inputBrake=soft?1:0;inputHard=hard;
             if(h&&!SirenHeld)PressSiren();else if(!h&&SirenHeld)ReleaseSiren();
-            if(j&&!HornHeld&&!Part("horn").Broken){effects.PlayOneShot(horn,.7f);hornClock=.23f;}
+            if(j&&!HornHeld&&!Part("horn").Broken){effects.PlayOneShot(horn,.7f);}
             HornHeld=j;
         }
         public void PressSiren()
@@ -271,9 +269,37 @@ namespace ValleyCamcorder
         }
         public void ReleaseSiren(){SirenHeld=false;if(siren)siren.loop=false;}
         public void StopSiren(){pendingTone=false;if(siren)siren.Stop();if(beacon)beacon.intensity=0;}
+        // A short first gear gives fine control at the rack. Long gears on
+        // open level ground are shared by the player and the patrol pilot.
+        internal const float RoadPace=21.5f,OpenSprint=31.2f;
+        internal static float LockAt(float speed){
+            float low=Mathf.Lerp(35,15,Mathf.InverseLerp(2.4f,8,speed));
+            float high=15/(1+.032f*Mathf.Max(0,speed*speed-64));
+            return speed<=8?low:high;
+        }
+        void RoadGear(float dt,float speed,float limit,bool drive,bool brake,Vector3 normal){
+            if(!Occupied||!CanRide||Body.isKinematic)return;
+            var dir=Vector3.ProjectOnPlane(Forward,normal).normalized;
+            // The higher gears supply load through both contacts. Apply the
+            // reaction at the hub line with pitch compensation from the rider.
+            // Airborne, coasting, broken brakes and reverse receive no assist.
+            if(drive&&attached[0]&&attached[1]){
+                float pullAway=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,1.6f,speed));
+                float grip=Mathf.Min(tire[0],tire[1])*Mathf.Clamp01(8*(transform.up.y-.76f));
+                float ratio=(inputSprint?7.8f:4.1f)*Mathf.Max(0,accelerationScale)/1.18f;
+                float reserve=1-Mathf.InverseLerp(.035f,.22f,Mathf.Abs(Motion.Grade))*.78f;
+                float delivery=Mathf.Min(ratio*reserve,Mathf.Max(0,limit-speed)*3.2f);
+                Body.AddForce(dir*(delivery*pullAway*grip),ForceMode.Acceleration);
+            }else if(brake&&speed>3.4f){
+                float contact=(brakes[0]&&attached[0]?.61f*tire[0]:0)+(brakes[1]&&attached[1]?.39f*tire[1]:0);
+                float decel=(inputHard?6.6f:2.75f)*Mathf.InverseLerp(3.4f,8,speed);
+                Body.AddForce(-dir*Mathf.Min(speed/dt,decel*contact),ForceMode.Acceleration);
+            }
+        }
         float restTime;
         void FixedUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Bicycle.FixedUpdate");
             var dt=Time.fixedDeltaTime;
             if(!Body||Body.isKinematic||wheels==null||wheels.Length<4)return;
             if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
@@ -301,7 +327,7 @@ namespace ValleyCamcorder
                 if(restTime>=1){Body.Sleep();return;}
             }else restTime=0;
             var speed=Speed;
-            float turnLimit=Mathf.Lerp(35,15,Mathf.InverseLerp(2.4f,8,Mathf.Abs(speed)));
+            float turnLimit=LockAt(Mathf.Abs(speed));
             Steer=Mathf.Lerp(Steer,inputTurn*turnLimit,1-Mathf.Exp(-dt*10));
             var braking=Occupied&&Ready&&(inputBrake>0||inputHard);
             Brake=braking?(inputHard?1:.46f):0;
@@ -311,11 +337,15 @@ namespace ValleyCamcorder
             var pushing=Occupied&&(Ready||Rider)&&inputForward>0&&!braking&&!Dismounting&&CanRide;
             if(pushing&&PushAge<0){
                 PushAge=Mathf.Abs(speed)<.35f?0:ValleyCycleReference.PushDuration;
+                if(Rider&&PushAge==0&&MountAge<3&&Rider.sound)Rider.sound.SaddleLift(Rider);
                 PushPlant=PushAge==0?At(new Vector3(MountSide*.26f,0,-.16f)):null;
             }
             if(PushAge>=0&&PushAge<ValleyCycleReference.PushDuration)PushAge+=dt;
             var hillLoad=Mathf.Clamp01((Motion.Grade-.025f)/.15f);
-            var topSpeed=1.28f*Mathf.Max(.1f,inputSprint?sprintSpeed:cruiseSpeed)/(1+1.15f*Mathf.Max(0,Motion.Grade));
+            // Existing scene values are the calibrated first-gear ratios.
+            float ceiling=inputSprint?OpenSprint*sprintSpeed/12.5f:RoadPace*cruiseSpeed/8.6f;
+            var topSpeed=Mathf.Max(.1f,ceiling)/(1+2.55f*Mathf.Max(0,Motion.Grade));
+            if(contacts==2)RoadGear(dt,speed,topSpeed,pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration),braking,normal);
             var motor=pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration)?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(31+26*hillLoad):0;
             // Counter most of the uphill gravity at the two driven tire patches.
             if(motor>0)motor+=Body.mass*.25f*Physics.gravity.magnitude*Mathf.Clamp(Motion.Grade,0,.55f)*
@@ -323,6 +353,7 @@ namespace ValleyCamcorder
             if(pushing&&!Rider&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
+            motor*=fitScale;
             DriveTorque=motor;
             // Unity gravity supplies downhill acceleration; coasting never applies motor torque.
             for(var i=0;i<2;i++)
@@ -332,7 +363,7 @@ namespace ValleyCamcorder
                 if(wheels[i].GetGroundHit(out var contact))driveAxis=contact.forwardDir;
                 var polarity=Vector3.Dot(driveAxis,Forward)>=0?1f:-1f;
                 wheels[i].motorTorque=attached[i]?motor*.5f*polarity:0;
-                wheels[i].brakeTorque=brakes[i]&&braking&&(speed>.04f||inputHard)?(inputHard?260:49)*(i==0?.64f:.36f):0;
+                wheels[i].brakeTorque=brakes[i]&&braking&&(speed>.04f||inputHard)?(inputHard?260:49)*(i==0?.64f:.36f)*fitScale:0;
                 wheels[i].radius=.25f*Mathf.Lerp(.74f,1,tire[i]);
                 wheels[i].wheelDampingRate=.025f+(1-tire[i])*.7f;
                 // WheelCollider rpm can be zero while a locked tyre still slides.
@@ -358,7 +389,7 @@ namespace ValleyCamcorder
             // Release the parking brake on the small contacts when a rider takes over.
             for(var i=2;i<4;i++){wheels[i].motorTorque=0;wheels[i].brakeTorque=Occupied?0:Mathf.Abs(speed)<.4f?12:0;}
             if(!Occupied)for(var i=0;i<2;i++)wheels[i].brakeTorque=Mathf.Abs(speed)<.4f?12:0;
-            Body.centerOfMass=Occupied?Vector3.Lerp(new Vector3(0,.64f,.045f),new Vector3(0,.53f,.15f),Brake):new Vector3(0,.35f,.02f);
+            Body.centerOfMass=fitScale*(Occupied?Vector3.Lerp(new Vector3(0,.64f,.045f),new Vector3(0,.53f,.15f),Brake):new Vector3(0,.35f,.02f));
             if(suspensionRider!=(Occupied))ConfigureSuspension(Occupied);
             // A braking rider moves weight back and counters forward pitch.
             // The rear can rise a few degrees; sustained braking must not catapult the rider.
@@ -393,19 +424,22 @@ namespace ValleyCamcorder
                 Body.AddTorque(correction*28-damping*9,ForceMode.Acceleration);
             }
             if(Dismounting&&DismountAge>.12f&&contacts>0)Body.AddForce(-Vector3.ProjectOnPlane(Body.linearVelocity,normal)*Body.mass*12);
-            WheelAngle+=speed/.25f*dt*Mathf.Rad2Deg;
+            float omega=speed/(fitScale*.25f);
+            WheelAngle+=omega*dt*Mathf.Rad2Deg;
             float launch=Motion.Crest(dt,pushing&&PushAge>=ValleyCycleReference.PushDuration&&transform.up.y>.73f,
                 speed,slope,wheels[0].isGrounded,wheels[1].isGrounded);
             if(launch>0)Body.AddForce(Vector3.up*Mathf.Max(0,launch-Body.linearVelocity.y),ForceMode.VelocityChange);
             Motion.Step(dt,Occupied&&Ready,pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration),braking,speed);
             CrankAngle=Motion.Phase*Mathf.Rad2Deg;
             if(Mathf.Abs(speed)<.05f&&!pushing){PushAge=-1;PushPlant=null;}
-            if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>.42f){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}
+            if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>Mathf.Max(.42f,Mathf.Abs(speed)*.142f)){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}
             if(!CanRide&&Occupied)Eject(Mathf.Max(3,Mathf.Abs(speed)),"wheel separated");
-            UpdateBeads(dt,speed/.25f);
+            UpdateBeads(dt,omega);
         }
         void Update()
         {
+            using var entryAudit=ValleyEntryReview.Measure(8);
+            using var frameTimer=new FieldTrace.Measurement("Bicycle.Update");
             HornPressure=Mathf.Lerp(HornPressure,HornHeld?1:0,1-Mathf.Exp(-Time.deltaTime*18));
             SirenPressure=Mathf.Lerp(SirenPressure,SirenHeld?1:0,1-Mathf.Exp(-Time.deltaTime*22));
             if(!siren)return;
@@ -432,6 +466,7 @@ namespace ValleyCamcorder
         }
         void LateUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Bicycle.LateUpdate");
             if(!steering||(!Occupied&&!Claim&&restTime>=1&&Body&&Body.IsSleeping()))return;
             steering.localRotation=Quaternion.Euler(0,Steer,0);
             for(int axle=0;axle<2;axle++)
@@ -466,39 +501,65 @@ namespace ValleyCamcorder
                 var lever=Part(side>0?"left_lever":"right_lever");
                 if(!lever.Detached)lever.transform.localRotation=Quaternion.Euler(0,(side>0?-1:1)*Brake*25,0);
             }
-            if(!Part("button").Detached)Part("button").transform.localPosition=Part("button").RestPosition+Vector3.down*(SirenHeld ? .005f : 0);
-            var hornPart=Part("horn");
-            if(!hornPart.Detached)hornPart.transform.localScale=new Vector3(1,HornHeld ? .74f : 1,1);
+            PressHorn(Time.deltaTime);
             if(Rider)visualRider.Pose(Time.deltaTime);
         }
-        void UpdateBeads(float dt,float omega)
-        {
-            if((finish??IndexFit.Cycle)[5]!=0)return;
-            foreach(var b in beads)
-            {
-                var a=b.angle+WheelAngle*Mathf.Deg2Rad;
-                var rimPart=Part(b.axle==0?"front_rim":"rear_rim");
-                if(rimPart.Detached){b.node.gameObject.SetActive(false);continue;}
-                b.v=(b.v+(-9.81f*Mathf.Cos(a)+omega*omega*b.r)*dt)*Mathf.Exp(-dt*1.8f);
-                b.r+=b.v*dt;b.cooldown=Mathf.Max(0,b.cooldown-dt);
-                var stop=Mathf.Clamp(b.r,.04f,.186f);
-                if(stop!=b.r)
-                {
-                    if(Mathf.Abs(b.v)>.25f&&b.cooldown==0&&Mathf.Abs(omega)>.12f)
-                    {effects.PlayOneShot(clack,Mathf.Clamp(Mathf.Abs(b.v)*.12f,.03f,.3f));b.cooldown=.08f;}
-                    b.r=stop;b.v*=-.16f;
+        // Twenty independent rattle beads per wheel. Clear the valve and the
+        // two spokes securing the cat-eye, including on the inside flange.
+        static readonly int[] spokeOrder={1,2,3,5,6,7,8,10,11,12,15,16,17,18,20,21,22,24,25,26};
+        void ThreadBeads(){
+            for(int axle=0;axle<2;axle++){
+                var rim=Part(axle==0?"front_rim":"rear_rim");
+                for(int i=0;i<spokeOrder.Length;i++){
+                    int number=spokeOrder[i];
+                    float angle=number*Mathf.PI*2/28;
+                    int side=number%2==0?-1:1;
+                    float lace=angle+side*.15f;
+                    var hub=new Vector3(side*.027f,.029f*Mathf.Cos(lace),-.029f*Mathf.Sin(lace));
+                    var end=new Vector3(side*.009f,.199f*Mathf.Cos(angle),-.199f*Mathf.Sin(angle));
+                    var node=MountPart(rim.transform,(axle==0?"Front":"Rear")+" sliding spoke bead "+number,
+                        5565+2*((i+2*axle)%5)).transform;
+                    node.localRotation=Quaternion.FromToRotation(Vector3.right,(end-hub).normalized);
+                    beads.Add(new Bead{node=node,rim=rim,hub=hub,line=end-hub,angle=angle,
+                        r=Mathf.Cos(angle)>.06f?.041f:Mathf.Cos(angle)<-.06f?.185f:.112f});
                 }
-                var number=Mathf.RoundToInt(b.angle*28/(Mathf.PI*2))%28;
-                var side=number%2==0?-1:1;var lace=b.angle+side*.15f;
-                var hub=new Vector3(side*.027f,.029f*Mathf.Cos(lace),.029f*Mathf.Sin(lace));
-                var end=new Vector3(side*.009f,.199f*Mathf.Cos(b.angle),.199f*Mathf.Sin(b.angle));
-                var local=Vector3.Lerp(hub,end,Mathf.InverseLerp(.029f,.199f,b.r));
-                var rim=rimPart.transform;
-                b.node.position=rim.TransformPoint(new Vector3(local.x,local.y,-local.z));
-                var line=end-hub;line.z=-line.z;
-                b.node.rotation=rim.rotation*Quaternion.FromToRotation(Vector3.right,line.normalized);
             }
         }
+        bool beadsVisible;
+        void ShowBeads(bool on){
+            beadsVisible=on;
+            foreach(var b in beads)if(b.node)b.node.gameObject.SetActive(on&&!b.rim.Detached);
+        }
+        void UpdateBeads(float dt,float omega){
+            if(!beadsVisible)return;
+            float phase=WheelAngle*Mathf.Deg2Rad;
+            float pull=9.81f/fitScale;
+            float drag=Mathf.Exp(-dt*2.35f),spin=omega*omega;
+            foreach(var b in beads){
+                if(!b.node)continue;
+                if(!b.rim||b.rim.Detached){
+                    if(b.node.gameObject.activeSelf)b.node.gameObject.SetActive(false);
+                    continue;
+                }
+                float force=-pull*Mathf.Cos(b.angle+phase)+spin*b.r;
+                b.cooldown=Mathf.Max(0,b.cooldown-dt);
+                if(dt>0&&b.v==0&&((force>0&&b.r>=.186f)||(force<0&&b.r<=.04f)))continue;
+                b.v=(b.v+force*dt)*drag;
+                float next=b.r+b.v*dt;
+                b.r=Mathf.Clamp(next,.04f,.186f);
+                if(next!=b.r){
+                    float impact=Mathf.Abs(b.v);
+                    if(impact>.25f&&b.cooldown==0&&Mathf.Abs(omega)>.12f&&Time.time>=nextBeadSound){
+                        effects.PlayOneShot(clack,Mathf.Clamp(impact*.074f,.035f,.21f));
+                        b.cooldown=.11f;
+                        nextBeadSound=Time.time+.027f;
+                    }
+                    b.v=impact<.35f||spin*b.r>pull*1.16f?0:-b.v*.16f;
+                }
+                b.node.localPosition=b.hub+b.line*((b.r-.029f)/.17f);
+            }
+        }
+        float nextBeadSound;
         public void PartHit(ValleyBicyclePart p,float damage,Vector3 at,Vector3 impulse)
         {
             if(!p||p.Detached)return;
@@ -531,6 +592,12 @@ namespace ValleyCamcorder
             tirePart.Detach(impulse);
         }
         internal int HardContacts {get;private set;}
+        // Called only by the instrumented 5 Hz observer.
+        internal bool SteepWheel(){
+            for(int i=0;i<2;i++)if(attached[i]&&wheels[i].GetGroundHit(out var patch)&&
+                patch.normal.y>.55f&&Mathf.Abs(Vector3.Dot(Forward,Vector3.up))>.06f&&patch.normal.y<.995f)return true;
+            return false;
+        }
         // Detached wheels expire independently of the frame. Keep only the
         // closest three surviving pieces, without sorting or copying contacts.
         readonly ValleyBicyclePart[] nearestDamage=new ValleyBicyclePart[3];
@@ -559,6 +626,8 @@ namespace ValleyCamcorder
 
         void OnCollisionEnter(Collision collision)
         {
+            using var frameTimer=new FieldTrace.Measurement("Bicycle.OnCollisionEnter");
+            using var elapsedContact=new FieldTrace.Measurement("ValleyBicycle.contact");
             if(Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
             float impact=collision.relativeVelocity.magnitude;
             if(Occupied&&impact>3.4f){
@@ -571,7 +640,13 @@ namespace ValleyCamcorder
             for(int i=0;i<collision.contactCount;i++)
                 closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,collision.GetContact(i).normal)));
             if(closing<1.8f)return;
-            if(Pilot)HardContacts++;
+            if(Rider&&Rider.sound)Rider.sound.BodyCheck(Rider,closing);
+            if(ValleyQuarter.Live&&collision.contactCount>0&&collision.collider is BoxCollider&&
+                collision.collider.TryGetComponent<ValleyLotPiece>(out var parked)){
+                var map=Rider?Rider.Facilities:Pilot?Pilot.RoadFacility:null;
+                if(map)parked.parent.Crumple(map,parked.slot,Mathf.Min(.65f,closing*.063f),collision.GetContact(0).point,Forward);
+            }
+            if(Pilot){HardContacts++;Pilot.RecordRoadImpact(collision);}
             crashAt=Time.time+.21f;effects.PlayOneShot(crash,Mathf.Clamp01(closing/6));
             {
                 var contact=collision.GetContact(0);

@@ -61,7 +61,7 @@ namespace ValleyCamcorder
                 gun.hammer.localRotation=Quaternion.Euler(-29*recoil,0,0);
                 var hinge=new Vector3(0,.055f,0);
                 gun.hammer.localPosition=hinge-gun.hammer.localRotation*hinge;
-                Pivot(gun.trigger,new Vector3(0,.027f,.035f),21*gun.Press);
+                Pivot(gun.trigger,gun.TriggerPivot(new Vector3(0,.027f,.035f)),21*gun.Press);
                 var offset=new Vector3(-.126f,-.101f,-.09f)*(1-Ease(t,.41f,.55f)+remove)
                     +Vector3.back*(.074f*(1-seat+remove));
                 loader.gameObject.SetActive(t>.41f&&t<.81f);
@@ -71,7 +71,11 @@ namespace ValleyCamcorder
                 Cases=Live=Incoming=0;
                 for(int i=0;i<6;i++){
                     var shell=cases[i];
-                    bool present=i<loaded&&t<.55f;
+                    // The last case leaves 65 ms after the first. At chest height
+                    // or on a slope it may still be airborne at 55% of the reload.
+                    // Keep the original release window, then finish only known falls.
+                    bool falling=(landed&(1<<i))==0&&(!spilled||!float.IsNegativeInfinity(floorY[i]));
+                    bool present=i<loaded&&(t<.55f||falling&&t<.71f);
                     shell.gameObject.SetActive(present);
                     if(present){
                         Cases++;
@@ -93,7 +97,7 @@ namespace ValleyCamcorder
                             at.y=floorY[i];
                             if((landed&(1<<i))==0){
                                 landed|=1<<i;
-                                if(i%2==0&&!gun.owner.world.Map.RiverAbove(at))gun.owner.sound.CaseRing(at,true,i);
+                                if(i%2==0&&!gun.owner.world.Map.RiverAbove(at))gun.owner.sound.CaseRing(at,true,i,!gun.npc);
                             }
                         }
                         shell.SetPositionAndRotation(at,turns[i]*Quaternion.Euler(age*(620+i*57),age*(i-2)*216,0));
@@ -109,7 +113,7 @@ namespace ValleyCamcorder
                 // Stagger the metal contacts as pairs clear the ejector star.
                 for(int pair=1;pair<loaded;pair+=2){
                     float moment=.321f+(.013f*pair+.008f)/2.65f;
-                    if(t>=moment&&gun.lastPhase<moment)gun.owner.sound.CaseRing(cases[pair].position,false,pair);
+                    if(t>=moment&&gun.lastPhase<moment)gun.owner.sound.CaseRing(cases[pair].position,false,pair,!gun.npc);
                 }
                 void At(float phase,string clip){if(gun.lastPhase<phase&&t>=phase)gun.Cue(clip);}
                 At(.10f,"Latch");At(.28f,"Spill");At(.405f,"Fabric");At(.635f,"Seat");At(.865f,"Rack");

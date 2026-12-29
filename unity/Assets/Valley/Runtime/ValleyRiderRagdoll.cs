@@ -22,9 +22,31 @@ namespace ValleyCamcorder
         readonly RaycastHit[] tailHits=new RaycastHit[16];
         readonly Vector3[] tailRest=new Vector3[4];
 
+        (Transform part,Quaternion pose)[] release;
+        int releaseCount;
+        float releaseTime;
+        internal int ReleasedDigits=>releaseCount;
+        internal float PalmSkew{get;private set;}
         void LateUpdate()
         {
+            if(release!=null&&releaseCount!=0){
+                releaseTime+=Time.deltaTime;
+                for(int i=0;i<releaseCount;i++){
+                    var target=release[i];
+                    if(!target.part)continue;
+                    float t=releaseTime>=.24f?1:1-Mathf.Exp(-Time.deltaTime*(21-2*(i%3)));
+                    target.part.localRotation=Quaternion.Slerp(target.part.localRotation,target.pose,t);
+                }
+                if(releaseTime>=.24f)release=null;
+            }
             if(fallSkinBones==null||!owner)return;
+            if(fallSkinBones.Length>30)
+            {
+                // Keep the intermediate knee skin in the bend plane once the
+                // animated hierarchy has given way to rigid thigh/shin pairs.
+                fallSkinBones[29].rotation=Quaternion.Slerp(fallSkinBones[7].rotation,fallSkinBones[8].rotation,.5f);
+                fallSkinBones[30].rotation=Quaternion.Slerp(fallSkinBones[9].rotation,fallSkinBones[10].rotation,.5f);
+            }
             if(fallArms)fallArms.Pose(fallSkinBones,true,false,true);
             ValleyNajin.UpdateSideHair(fallSideHair,fallSkinBones,transform,null,hairHits,owner.interactionMask,Time.deltaTime);
             for(int i=12;i<=14;i++)
@@ -50,10 +72,13 @@ namespace ValleyCamcorder
         static PhysicsMaterial groundContact;
         public void Begin(ValleyPlayer rider,ValleyBicycle bike,Vector3 velocity)
         {
+            using var measure=new FieldTrace.Measurement("Fall.Rider");
             owner=rider;
             var najin=rider.GetComponent<ValleyNajin>();
             var joints=najin?najin.Joints:null;
             var segments=new Rigidbody[32];
+            release=new (Transform part,Quaternion pose)[30];
+            releaseCount=0;releaseTime=0;PalmSkew=0;
             Vector3 At(int index,Vector3 fallback)=>joints!=null?joints[index].position:fallback;
             Quaternion Turn(int index,Quaternion fallback)=>joints!=null?joints[index].rotation:fallback;
             var forward=bike?bike.Forward:rider.transform.forward;
@@ -75,8 +100,8 @@ namespace ValleyCamcorder
                 var hip=At(leg,PosePoint(new Vector3(side*.11f,.88f,-.255f)));
                 var foot=At(shoe,bike?(left?bike.visualRider.LeftFoot:bike.visualRider.RightFoot):PosePoint(new Vector3(side*.13f,.08f,0)));
                 var knee=At(leg+1,ValleyBicycleRider.Knee(hip,foot,forward+right*(-side*.35f),.42f,.43f));
-                var thigh=Limb(bike,"Thigh "+side,"rider_thigh",hip,knee,.42f,8,.064f);
-                var shin=Limb(bike,"Shin "+side,"rider_shin",knee,foot,.43f,5,.046f);
+                var thigh=Limb(bike,"Thigh "+side,"rider_thigh",hip,knee,.42f,8,.064f,joints!=null);
+                var shin=Limb(bike,"Shin "+side,"rider_shin",knee,foot,.43f,5,.046f,joints!=null);
                 var boot=Bone(bike,"Boot "+side,"rider_boot",foot,turn,Vector3.one,1.4f,.05f,.20f);
                 segments[leg]=thigh;segments[leg+1]=shin;segments[shoe]=boot;
                 Join(thigh,Hips,hip,65,50);JoinBending(shin,thigh,knee,knee-hip,foot-knee,right,6,66);
@@ -88,11 +113,13 @@ namespace ValleyCamcorder
                 var hand=joints!=null?2*joints[left?23:24].position-elbowPoint:
                     bike?bike.Steered(new(side*.239f,1.015f,.278f)):PosePoint(new Vector3(side*.28f,.87f,0));
                 var elbow=At(arm+1,ValleyBicycleRider.Knee(shoulder,hand,-rider.transform.up+right*(-side*.5f),.325f,.296f));
-                var upper=Limb(bike,"Upper arm "+side,"rider_upper_arm",shoulder,elbow,.325f,3,.043f);
-                var forearm=Limb(bike,"Forearm "+side,"rider_forearm",elbow,hand,.296f,2,.033f);
+                var upper=Limb(bike,"Upper arm "+side,"rider_upper_arm",shoulder,elbow,.325f,3,.043f,joints!=null);
+                var forearm=Limb(bike,"Forearm "+side,"rider_forearm",elbow,hand,.296f,2,.033f,joints!=null);
                 Join(upper,torso,shoulder,75,60);JoinBending(forearm,upper,elbow,elbow-shoulder,hand-elbow,right,9,67);
                 segments[arm]=upper;segments[arm+1]=forearm;
+                using var handTimer=new FieldTrace.Measurement("Fall.Hand");
                 var fingers=Instantiate(source,forearm.transform);fingers.name="Articulated fall hand";
+                releaseCount=handRig.ReleaseFallingHand(fingers,release,releaseCount);
                 var forearmDirection=(hand-elbow).normalized;
                 var wristFrame=handRig.frame.rotation;
                 if(forearmDirection.sqrMagnitude>.01f)
@@ -107,6 +134,11 @@ namespace ValleyCamcorder
                 var parentScale=forearm.transform.lossyScale;
                 var handScale=source.lossyScale;
                 fingers.localScale=new Vector3(handScale.x/parentScale.x,handScale.y/parentScale.y,handScale.z/parentScale.z);
+                var basis=fingers.localToWorldMatrix;
+                Vector3 x=basis.GetColumn(0),y=basis.GetColumn(1),z=basis.GetColumn(2);
+                x.Normalize();y.Normalize();z.Normalize();
+                PalmSkew=Mathf.Max(PalmSkew,Mathf.Max(Mathf.Abs(Vector3.Dot(x,y)),
+                    Mathf.Max(Mathf.Abs(Vector3.Dot(y,z)),Mathf.Abs(Vector3.Dot(z,x)))));
                 var palm=new GameObject("Hand contact").transform;
                 palm.SetParent(forearm.transform,false);
                 palm.localScale=new Vector3(1/parentScale.x,1/parentScale.y,1/parentScale.z);
@@ -116,6 +148,7 @@ namespace ValleyCamcorder
                 palmContact.contactOffset=.012f;palmContact.sharedMaterial=groundContact;
             }
             if(joints!=null)CopyNajinSkin(najin,joints,segments);
+            using var ignoreTimer=new FieldTrace.Measurement("Fall.Physics");
             GetComponentsInChildren(true,contactShapes);
             for(int i=0;i<contactShapes.Count;i++)
             {
@@ -160,7 +193,8 @@ namespace ValleyCamcorder
         {
             var sources=najin.FallSurfaces();
             if(sources.Length==0)return;
-            FitSkinContacts(sources,segments);
+            using(new FieldTrace.Measurement("Fall.Surfaces"))FitSkinContacts(najin,sources,segments);
+            using var copyTimer=new FieldTrace.Measurement("Fall.Copy");
             var physicalBones=new Transform[bones.Length];
             for(int i=0;i<bones.Length;i++)
             {
@@ -186,57 +220,285 @@ namespace ValleyCamcorder
                 skin.sharedMesh=source.sharedMesh;
                 skin.sharedMaterials=source.sharedMaterials;
                 skin.bones=physicalBones;
-                skin.rootBone=model;
-                skin.localBounds=new Bounds(Vector3.zero,Vector3.one*12);
-                skin.updateWhenOffscreen=true;
+                // The container is created at world zero. Its centre can be
+                // hundreds of metres outside the shot. Anchor the culling volume
+                // to the physical pelvis instead. Keep the authored bind poses.
+                skin.rootBone=physicalBones[0];
+                skin.localBounds=new Bounds(Vector3.zero,Vector3.one*5.2f);
+                skin.updateWhenOffscreen=false;
                 if(source.sharedMesh.GetBlendShapeIndex("Left sidelock clearance")>=0)
                 {
                     fallSideHair=skin;
                     for(int i=0;i<skin.sharedMesh.blendShapeCount;i++)
                         skin.SetBlendShapeWeight(i,source.GetBlendShapeWeight(i));
                 }
-                if(source.GetComponent<ZULY00.FaceStamps.NazinFaceStampController>())
+                if(source.TryGetComponent<ZULY00.FaceStamps.NazinFaceStampController>(out var preparedFace))
                 {
                     var face=node.AddComponent<ZULY00.FaceStamps.NazinFaceStampController>();
-                    if(face.Bind(skin))face.SetExpression("panic");
+                    if(face.Bind(skin,preparedFace))face.SetExpression("panic");
                 }
             }
             // Restore clothing morphs, tints and bone-mounted accessories on the physics rig.
+            using var wardrobeTimer=new FieldTrace.Measurement("Fall.Clothes");
             IndexFit.Dress(model,physicalBones);
             fallArms=model.GetComponentInChildren<ValleyUniformArms>(true);
             if(fallArms)fallArms.Pose(physicalBones,true,false,true);
             foreach(var body in bodies)body.GetComponent<MeshRenderer>().enabled=false;
         }
 
-        void FitSkinContacts(SkinnedMeshRenderer[] sources,Rigidbody[] segments)
+        // Use the player's actual bind weights for collision. Re-baking the
+        // full, colour/normal/UV-rich character on the frame of impact creates
+        // a large transient mesh. We only need the extrema in each rigid space.
+        // Parts rigidly fixed to the pelvis/chest/head share those exact axes.
+        // Retain every vertex affected by clothing, hair or a second joint.
+        internal sealed class SurfaceFit
         {
-            var extents=new Bounds[segments.Length];
-            var counts=new int[segments.Length];
-            // Convert baked vertices to each rigid segment without crossing the
-            // native Transform boundary for every vertex of the outfit.
-            var toBody=new Matrix4x4[segments.Length];
-            var toLocal=new Matrix4x4[segments.Length];
-            for(int i=0;i<segments.Length;i++)
-                if(segments[i])toBody[i]=Matrix4x4.TRS(segments[i].position,segments[i].rotation,Vector3.one).inverse;
-            var baked=new Mesh();
-            var vertices=new List<Vector3>();
-            foreach(var skin in sources)
+            readonly Mesh source;
+            readonly Matrix4x4[] bind;
+            readonly Transform[] joints;
+            readonly Vector3[] points;
+            readonly BoneWeight[] weights;
+            readonly Bounds[] fixedBounds=new Bounds[3];
+            readonly int[] fixedCount=new int[3];
+            readonly Offset[][] poses;
+            readonly struct Offset
             {
-                skin.BakeMesh(baked);
-                var world=skin.transform.localToWorldMatrix;
-                for(int i=0;i<segments.Length;i++)toLocal[i]=toBody[i]*world;
-                baked.GetVertices(vertices);
-                var weights=skin.sharedMesh.boneWeights;
-                for(int i=0;i<vertices.Count;i++)
+                internal readonly int index;
+                internal readonly Vector3 delta;
+                internal Offset(int i,Vector3 shift){index=i;delta=shift;}
+            }
+
+            internal static SurfaceFit Prepare(SkinnedMeshRenderer skin)
+            {
+                var mesh=skin.sharedMesh;
+                if(!mesh||!mesh.isReadable||mesh.vertexCount<1024||skin.quality!=SkinQuality.Bone4)return null;
+                for(int i=0;i<mesh.blendShapeCount;i++)
+                    if(mesh.GetBlendShapeFrameCount(i)!=1||mesh.GetBlendShapeFrameWeight(i,0)!=100)return null;
+                var nodes=skin.bones;
+                if(nodes.Length!=SkinOwners.Length||mesh.bindposeCount!=nodes.Length)return null;
+                return new SurfaceFit(mesh,nodes);
+            }
+            SurfaceFit(Mesh mesh,Transform[] nodes)
+            {
+                source=mesh;bind=mesh.bindposes;joints=nodes;
+                var all=mesh.vertices;
+                var initial=mesh.boneWeights;
+                var keep=new int[all.Length];
+                var delta=mesh.blendShapeCount==0?null:new Vector3[all.Length];
+                poses=new Offset[mesh.blendShapeCount][];
+                for(int j=0;j<poses.Length;j++)
                 {
-                    var w=weights[i];
-                    int owner=SkinOwners[w.boneIndex0];
-                    var point=toLocal[owner].MultiplyPoint3x4(vertices[i]);
-                    if(counts[owner]++==0)extents[owner]=new Bounds(point,Vector3.zero);
-                    else extents[owner].Encapsulate(point);
+                    mesh.GetBlendShapeFrameVertices(j,0,delta,null,null);
+                    var list=new List<Offset>();
+                    for(int v=0;v<all.Length;v++)if(delta[v].sqrMagnitude>0)
+                    {
+                        keep[v]=1;
+                        list.Add(new Offset(v,delta[v]));
+                    }
+                    poses[j]=list.ToArray();
+                }
+                int count=0;
+                for(int v=0;v<all.Length;v++)
+                {
+                    int bone=initial[v].boneIndex0;
+                    if(keep[v]==0&&(uint)bone<3&&initial[v].weight0==1&&initial[v].weight1==0)
+                    {
+                        if(fixedCount[bone]++==0)fixedBounds[bone]=new Bounds(all[v],Vector3.zero);
+                        else fixedBounds[bone].Encapsulate(all[v]);
+                        keep[v]=-1;
+                    }
+                    else keep[v]=count++;
+                }
+                if(split&&count>=Chunk*2&&workers.MaxDegreeOfParallelism>1){
+                    chunks=new Extrema[(count+Chunk-1)/Chunk];
+                    for(int k=0;k<chunks.Length;k++)chunks[k]=new Extrema();
+                }
+                points=new Vector3[count];weights=new BoneWeight[count];
+                for(int v=0;v<all.Length;v++)if(keep[v]>=0){
+                    int k=keep[v];
+                    points[k]=all[v];weights[k]=initial[v];
+                }
+                for(int j=0;j<poses.Length;j++){
+                    var pose=poses[j];
+                    for(int k=0;k<pose.Length;k++)pose[k]=new Offset(keep[pose[k].index],pose[k].delta);
                 }
             }
-            Destroy(baked);
+            internal int ActivePoints=>points.Length;
+            // Only plain bind data and copied matrices enter the worker pool.
+            // Transforms, blend weights, BakeMesh and all rigid bodies stay on
+            // the main thread. No point or influence is dropped.
+            const int Chunk=12000;
+            static readonly bool split=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--batch-fit")>=0;
+            static readonly System.Threading.Tasks.ParallelOptions workers=new(){
+                MaxDegreeOfParallelism=System.Math.Max(1,System.Math.Min(5,System.Environment.ProcessorCount-2))
+            };
+            sealed class Extrema {
+                internal readonly Vector3[] min=new Vector3[32],max=new Vector3[32];
+                internal readonly int[] n=new int[32];
+                internal void Clear(){
+                    for(int i=0;i<n.Length;i++){
+                        n[i]=0;min[i]=Vector3.positiveInfinity;max[i]=Vector3.negativeInfinity;
+                    }
+                }
+            }
+            Extrema[] chunks;
+            void MeasureRange(int begin,int end,Vector3[] input,Matrix4x4[] matrices,Matrix4x4[] toBody,
+                Vector3[] low,Vector3[] high,int[] counts){
+                for(int k=begin;k<end;k++)
+                {
+                    var w=weights[k];
+                    if(w.weight0<=0)continue;
+                    int bone=w.boneIndex0,owner=SkinOwners[bone];
+                    var p=input[k];
+                    var world=matrices[bone].MultiplyPoint3x4(p);
+                    if(w.weight1>0){
+                        world=world*w.weight0+matrices[w.boneIndex1].MultiplyPoint3x4(p)*w.weight1;
+                        if(w.weight2>0)world+=matrices[w.boneIndex2].MultiplyPoint3x4(p)*w.weight2;
+                        if(w.weight3>0)world+=matrices[w.boneIndex3].MultiplyPoint3x4(p)*w.weight3;
+                    }
+                    var q=toBody[owner].MultiplyPoint3x4(world);
+                    low[owner]=Vector3.Min(low[owner],q);
+                    high[owner]=Vector3.Max(high[owner],q);
+                    counts[owner]++;
+                }
+            }
+            void MeasureSkin(Vector3[] input,Matrix4x4[] matrices,Matrix4x4[] toBody,
+                Vector3[] low,Vector3[] high,int[] counts)
+            {
+                if(chunks==null){
+                    MeasureRange(0,weights.Length,input,matrices,toBody,low,high,counts);
+                    return;
+                }
+                System.Threading.Tasks.Parallel.For(0,chunks.Length,workers,index=>{
+                    var c=chunks[index];c.Clear();
+                    MeasureRange(index*Chunk,System.Math.Min((index+1)*Chunk,weights.Length),
+                        input,matrices,toBody,c.min,c.max,c.n);
+                });
+                foreach(var c in chunks)
+                    for(int j=0;j<counts.Length;j++){
+                        if(c.n[j]==0)continue;
+                        low[j]=Vector3.Min(low[j],c.min[j]);
+                        high[j]=Vector3.Max(high[j],c.max[j]);
+                        counts[j]+=c.n[j];
+                    }
+            }
+            internal bool Accumulate(SkinnedMeshRenderer skin,Matrix4x4[] toBody,Matrix4x4[] matrices,
+                Vector3[] scratch,Vector3[] low,Vector3[] high,int[] counts)
+            {
+                if(source!=skin.sharedMesh||source.blendShapeCount!=poses.Length)return false;
+                for(int i=0;i<joints.Length;i++)matrices[i]=joints[i].localToWorldMatrix*bind[i];
+                // Bind matrices are translations. Reject a new rig with skew,
+                // different axes or mirrored scale instead of overestimating it.
+                for(int i=0;i<3;i++)if(fixedCount[i]>0){
+                    var m=toBody[i]*matrices[i];
+                    if(m.m00<0||m.m11<0||m.m22<0||Mathf.Abs(m.m01)+Mathf.Abs(m.m02)+Mathf.Abs(m.m10)
+                        +Mathf.Abs(m.m12)+Mathf.Abs(m.m20)+Mathf.Abs(m.m21)>.00001f)return false;
+                }
+                for(int i=0;i<3;i++)if(fixedCount[i]>0){
+                    var m=toBody[i]*matrices[i];
+                    low[i]=Vector3.Min(low[i],m.MultiplyPoint3x4(fixedBounds[i].min));
+                    high[i]=Vector3.Max(high[i],m.MultiplyPoint3x4(fixedBounds[i].max));
+                    counts[i]+=fixedCount[i];
+                }
+                var input=points;
+                for(int i=0;i<poses.Length;i++){
+                    float amount=skin.GetBlendShapeWeight(i)*.01f;
+                    if(amount==0)continue;
+                    if(input==points){System.Array.Copy(points,scratch,points.Length);input=scratch;}
+                    foreach(var d in poses[i])input[d.index]+=amount*d.delta;
+                }
+                MeasureSkin(input,matrices,toBody,low,high,counts);
+                return true;
+            }
+        }
+
+        void FitSkinContacts(ValleyNajin najin,SkinnedMeshRenderer[] sources,Rigidbody[] segments)
+        {
+            bool compare=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fit-volume-diff")>=0;
+            var toBody=new Matrix4x4[segments.Length];
+            var matrices=new Matrix4x4[segments.Length];
+            for(int i=0;i<segments.Length;i++)
+                if(segments[i])toBody[i]=Matrix4x4.TRS(segments[i].position,segments[i].rotation,Vector3.one).inverse;
+            var extents=new Bounds[segments.Length];
+            var counts=new int[segments.Length];
+            var low=new Vector3[segments.Length];
+            var high=new Vector3[segments.Length];
+            var vertices=new List<Vector3>();
+            Mesh baked=null;
+            int bakedPoints=0,posed=0,all=0;
+            void Measure(bool reference,bool compensate=true)
+            {
+                for(int i=0;i<segments.Length;i++){
+                    counts[i]=0;
+                    low[i]=Vector3.positiveInfinity;
+                    high[i]=Vector3.negativeInfinity;
+                }
+                foreach(var skin in sources)
+                {
+                    if(!reference){
+                        all+=skin.sharedMesh.vertexCount;
+                        if(najin.fallFits.TryGetValue(skin,out var fit)&&fit.Accumulate(skin,toBody,matrices,
+                            najin.fallPoints,low,high,counts)){
+                            posed+=fit.ActivePoints;
+                            continue;
+                        }
+                        bakedPoints+=skin.sharedMesh.vertexCount;
+                    }
+                    if(!baked)baked=new Mesh();
+                    // Request unscaled local vertices; the following matrix includes
+                    // the actor's parent scale. The old path is retained for A/B tests.
+                    skin.BakeMesh(baked,compensate);
+                    var world=skin.transform.localToWorldMatrix;
+                    for(int i=0;i<segments.Length;i++)matrices[i]=toBody[i]*world;
+                    baked.GetVertices(vertices);
+                    var weights=skin.sharedMesh.GetAllBoneWeights();
+                    var perVertex=skin.sharedMesh.GetBonesPerVertex();
+                    int first=0;
+                    for(int i=0;i<vertices.Count&&i<perVertex.Length;i++)
+                    {
+                        int n=perVertex[i];
+                        if(n==0)continue;
+                        int index=weights[first].boneIndex;
+                        first+=n;
+                        if((uint)index>=SkinOwners.Length)continue;
+                        int owner=SkinOwners[index];
+                        var q=matrices[owner].MultiplyPoint3x4(vertices[i]);
+                        low[owner]=Vector3.Min(low[owner],q);
+                        high[owner]=Vector3.Max(high[owner],q);
+                        counts[owner]++;
+                    }
+                }
+            }
+            double began=Time.realtimeSinceStartupAsDouble;
+            using(new FieldTrace.Measurement("Fall.Fit"))Measure(false);
+            if(FieldTrace.Timing||compare)FieldTrace.Record($"FALL-EXTENTS frame={Time.frameCount} vertices={all} baked={bakedPoints} posed={posed} ms={(Time.realtimeSinceStartupAsDouble-began)*1000:F3}");
+            for(int i=0;i<segments.Length;i++)
+                if(counts[i]>0)extents[i].SetMinMax(low[i],high[i]);
+            if(compare){
+                var original=(int[])counts.Clone();
+                float Difference(bool compensate,out int worst,out int mismatch)
+                {
+                    Measure(true,compensate);
+                    float largest=0;
+                    worst=-1;mismatch=0;
+                    for(int i=0;i<segments.Length;i++){
+                        if(!segments[i]||counts[i]==0&&original[i]==0)continue;
+                        if(counts[i]!=original[i])mismatch++;
+                        float diff=Mathf.Max((low[i]-extents[i].min).magnitude,(high[i]-extents[i].max).magnitude);
+                        if(!float.IsFinite(diff))diff=float.PositiveInfinity;
+                        if(diff>largest){largest=diff;worst=i;}
+                    }
+                    return largest;
+                }
+                float legacy=Difference(false,out int oldWorst,out int oldMismatch);
+                float max=Difference(true,out int worst,out int mismatch);
+                var node=sources[0].transform;
+                Debug.Log($"FIT-SPACE local={node.localScale:F4} parent={(node.parent?node.parent.lossyScale:Vector3.one):F4} world={node.lossyScale:F4} falseWorst={oldWorst} falseCountMismatch={oldMismatch} falseMm={legacy*1000:F4} trueMm={max*1000:F4}");
+                Debug.Log($"FIT-SKIN vertices={all} baked={bakedPoints} posed={posed} worst={worst} errorMm={max*1000:F4} countMismatch={mismatch}");
+                if(max>.001f||mismatch!=0)Debug.LogError("Fitted collision surface differs from reference by more than 1 mm or vertex counts differ.");
+                counts=original;
+            }
+            if(baked)Destroy(baked);
             for(int i=0;i<segments.Length;i++)
             {
                 var body=segments[i];
@@ -274,6 +536,7 @@ namespace ValleyCamcorder
         void ClearInitialOverlap(Collider controller)
         {
             Physics.SyncTransforms();
+            using var resolveTimer=new FieldTrace.Measurement("Fall.Resolve");
             var nearby=new Collider[48];
             for(int pass=0;pass<4;pass++)
             {
@@ -320,8 +583,14 @@ namespace ValleyCamcorder
             body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;body.interpolation=RigidbodyInterpolation.Interpolate;
             body.maxAngularVelocity=12;body.solverIterations=20;body.solverVelocityIterations=10;bodies.Add(body);return body;
         }
-        Rigidbody Limb(ValleyBicycle bike,string label,string mesh,Vector3 a,Vector3 b,float length,float mass,float radius)
-            =>Bone(bike,label,mesh,(a+b)*.5f,Quaternion.FromToRotation(Vector3.up,b-a),new(1,(a-b).magnitude/length,1),mass,radius,(a-b).magnitude);
+        Rigidbody Limb(ValleyBicycle bike,string label,string mesh,Vector3 a,Vector3 b,float length,float mass,float radius,bool skinned)
+        {
+            // Scaling a rotated child under a short upper/lower arm shears its
+            // fingers. Only the rigid fallback mesh needs the authoring length.
+            var span=(b-a).magnitude;
+            return Bone(skinned?null:bike,label,mesh,(a+b)*.5f,Quaternion.FromToRotation(Vector3.up,b-a),
+                skinned?Vector3.one:new Vector3(1,span/length,1),mass,radius,span);
+        }
         static void JoinBending(Rigidbody child,Rigidbody parent,Vector3 at,Vector3 proximal,
             Vector3 distal,Vector3 fallback,float twist,float bend)
         {
@@ -361,6 +630,7 @@ namespace ValleyCamcorder
             : Age>=1.35f && Landed && (stillTime>=.28f || Age>=3.5f&&Mathf.Abs(Hips.linearVelocity.y)<2) || Age>=12;
         void FixedUpdate()
         {
+            using var frameTimer=new FieldTrace.Measurement("Ragdoll.FixedUpdate");
             Age+=Time.fixedDeltaTime;
             if(!Hips || !Head)return;
             bool settled=Hips.linearVelocity.sqrMagnitude<.60f && Head.linearVelocity.sqrMagnitude<.60f
@@ -369,6 +639,7 @@ namespace ValleyCamcorder
         }
         internal void Impact(Collision collision)
         {
+            using var elapsedContact=new FieldTrace.Measurement("ValleyRiderRagdoll.contact");
             if(collision.contactCount>0&&collision.GetContact(0).normal.y>.42f)Landed=true;
             var speed=collision.relativeVelocity.magnitude;
             if(rolling)speed*=.4f;

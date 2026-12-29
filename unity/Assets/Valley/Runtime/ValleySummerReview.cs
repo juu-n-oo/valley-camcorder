@@ -167,7 +167,7 @@ namespace ValleyCamcorder
                 Shot("shore",new(-4,1.39f,40),new(23,8,36),58);
                 Physics.SyncTransforms();
                 using(var check=new StreamWriter(Path.Combine(folder,"collision.txt"))){
-                    foreach(var col in FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)){
+                    foreach(var col in FindObjectsByType<MeshCollider>()){
                         if(!col.name.StartsWith("Chaeun forest cover"))continue;
                         var b=col.bounds;
                         check.WriteLine($"{col.name} {b.center} height={b.size.y}");

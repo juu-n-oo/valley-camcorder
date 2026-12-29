@@ -32,14 +32,23 @@ namespace ValleyCamcorder
    var target=car.ScoutTarget;
    var heading=target-(body.position+body.up*1.21f);
    bool attack=car.Threat&&Vector3.Dot(heading.normalized,body.forward)>.72f;
+   if(attack&&guide.Teams&&guide.StrategicView.Managed){
+    // A radioed sighting can open the hatch, but this passenger needs
+    // a personal sighting before firing, with time to identify the target.
+    attack=Acquire(body.position);
+    if(attack){target=EnemyCentre;heading=target-(body.position+body.up*1.21f);
+     attack=Vector3.Dot(heading.normalized,body.forward)>.72f;}
+   }
    var turn=attack?Quaternion.LookRotation(heading):body.rotation;
    var chest=(joints[6].position+joints[12].position)*.5f;
    patrolEagle.Patrol(dt,chest+turn*new Vector3(.07f,.012f,.413f),turn,0,remaining);
    ReachMatch(12,patrolEagle.Contact(false,false).Point,body.right-body.up);
    ReachMatch(6,patrolEagle.Contact(true,false).Point,-body.right-body.up);
    if(!attack||cooldown>0||remaining<=0)return;
+   if(guide.Teams&&guide.StrategicView.Managed&&(!CrewRecognises()||!car.SightFromCrew(this,patrolEagle.Muzzle,target)))return;
    var dir=(target-patrolEagle.Muzzle).normalized;
    patrolEagle.Fire(dir,this);
+   guide.StrategicView?.Shot(this);
    FieldTrace.Note(this,"passengerShot");Throws++;remaining--;cooldown=.39f;
   }
  }
@@ -54,7 +63,7 @@ namespace ValleyCamcorder
   internal bool ScoutDriver=>localSeat==places[0];
   internal bool OnHandle=>localSeat!=null&&Vector3.Angle(owner.view.transform.forward,localSeat.crank.position-owner.view.transform.position)<17;
   internal void Window(Place s){
-   if(!s.Settled||s.hatch||s.rise>0)return;
+   if(s.shattered||!s.Settled||s.hatch||s.rise>0)return;
    s.open=!s.open;Cue("Slam",.32f);
    if(s.open){s.pan=s.Side*68;s.tilt=0;}
   }
@@ -99,7 +108,7 @@ namespace ValleyCamcorder
    screen.gameObject.SetActive(false);Cue("Slam");Puff(transform.TransformPoint(0,1.49f,.91f),transform.forward,Color.cyan,18,.056f,4,.42f);
   }
   internal bool Launch(Vector3 point){
-   if(launched>=2||Time.time<rocketGate||Repairing)return false;
+   if(TriggerLocked||launched>=2||Time.time<rocketGate||Repairing)return false;
    FieldTrace.Note(places[0].actor,"scoutLaunch");
    var dart=rockets[launched++];
    dart.gameObject.SetActive(false);
@@ -108,8 +117,8 @@ namespace ValleyCamcorder
    shot.SetPositionAndRotation(dart.position,Quaternion.LookRotation(dir));
    rocketGate=Time.time+.26f;
    Puff(dart.position,-dir,Color.white,27,.25f,6,.48f);
-   owner.StartCoroutine(Fly(shot,dir,true,places[0].actor,owner));
-   if(launched==2)rocketReset=Time.time+4.8f;
+   owner.StartCoroutine(FieldTrace.Sample("ScoutCrew.Fly",Fly(shot,dir,true,places[0].actor,owner)));
+   if(launched==2&&!HumanDriver)rocketReset=Time.time+FeedTime(3);
    return true;
   }
   void Recruit(){
@@ -121,7 +130,7 @@ namespace ValleyCamcorder
     ValleyCharacterDemo candidate=null;
     if(enemyTeam){
      float best=144;
-     foreach(var actor in owner.rivals)if(actor&&actor.CanScout&&(!npc||actor.Rabbit==npc.Rabbit)){
+     foreach(var actor in owner.rivals)if(actor&&actor.CanScout&&(!npc||(owner.StrategicView.Managed?!owner.StrategicView.Enemies(npc,actor):actor.Rabbit==npc.Rabbit))){
       float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
      }
     }else{
@@ -131,7 +140,7 @@ namespace ValleyCamcorder
       float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
      }
     }
-    if(!candidate||!Clear(s,candidate.transform))continue;
+    if(!candidate||!owner.StrategicView.CanMount(candidate)||!Clear(s,candidate.transform))continue;
     var walk=entry-candidate.Position;
     if(Physics.SphereCast(candidate.Position+Vector3.up,.22f,walk.normalized,out var h,walk.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!h.transform.IsChildOf(candidate.transform))continue;
     Embark(s,candidate);s.outside=candidate.Position;
@@ -142,7 +151,9 @@ namespace ValleyCamcorder
    if(Time.time<decision)return;
    decision=Time.time+.24f;
    var eye=transform.TransformPoint(0,1.56f,1.02f);
-   if(npc)ScoutTarget=npc.Acquire(eye)?npc.EnemyCentre:eye+transform.forward*150;
+   var observer=places[0].actor;
+   if(!observer)foreach(var s in places)if(s.actor&&s.Settled){observer=s.actor;break;}
+   if(observer)ScoutTarget=observer.Acquire(eye-transform.up*.915f)?observer.EnemyCentre:eye+transform.forward*150;
    else{
     float best=85*85;ScoutTarget=eye+transform.forward*150;
     foreach(var actor in owner.rivals)if(actor&&!owner.Allied(actor)&&!actor.Fallen&&actor.Health>0){
@@ -151,14 +162,12 @@ namespace ValleyCamcorder
     }
    }
    var delta=ScoutTarget-eye;
-   Threat=delta.magnitude<78&&!Obscured(eye,ScoutTarget);
-   if(Threat)foreach(var h in Physics.RaycastAll(eye,delta.normalized,delta.magnitude-.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-    if(!Self(h.collider)&&!h.collider.GetComponentInParent<ValleyCharacterDemo>()&&!h.collider.GetComponentInParent<ValleyPlayer>()){Threat=false;break;}
+   Threat=delta.sqrMagnitude<78*78&&observer&&SightFromCrew(observer,eye,ScoutTarget);
    float angle=Vector3.SignedAngle(transform.forward,Vector3.ProjectOnPlane(delta,transform.up),transform.up);
    foreach(var s in places)if(s.actor&&s.index!=0&&s.Settled){
     if(Threat&&places[0].Taken){
      if(s.index>=2&&!s.hatch&&roofSeat==null&&s.Inside)Roof(s);
-     if(!s.hatch&&s.rise==0)s.open=angle*s.Side>=0&&angle*s.Side<121;
+     if(!s.hatch&&s.rise==0)s.open=!s.shattered&&angle*s.Side>=0&&angle*s.Side<121;
      s.pan=angle;
     }else{s.open=s.hatch=false;s.pan=0;}
    }
@@ -179,7 +188,9 @@ namespace ValleyCamcorder
     if(Occupants==0&&Time.time>parkUntil)Destroy(gameObject);
     return;
    }
-   if(launched==2&&Time.time>=rocketReset){
+   if(!HumanDriver&&launched==2&&rocketReset<=0)rocketReset=Time.time+FeedTime(3);
+   if(!HumanDriver&&launched==2&&Time.time>=rocketReset){
+    feedCredit[3]=0;
     foreach(var r in rockets)r.gameObject.SetActive(true);
     launched=0;Cue("Slam");
    }
@@ -213,7 +224,7 @@ namespace ValleyCamcorder
    float gas=input.move.y,steer=input.move.x;
    bool boost=input.run,fix=Input.GetKey(KeyCode.X);
    if(driver.actor){
-    var goal=Threat?ScoutTarget:driver.actor.RoomOrder(driver.actor.raidGoal??(enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20));
+    var goal=Threat?ScoutTarget:driver.actor.RoomOrder(driver.actor.raidGoal??(owner.Teams&&owner.StrategicView.Managed?transform.position+transform.forward*6:enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20));
     var d=Vector3.ProjectOnPlane(goal-transform.position,Vector3.up);
     float ang=Vector3.SignedAngle(transform.forward,d,Vector3.up);
     bool stranded=RoadBlocked(dt,Threat||d.magnitude<4||Hull<54||AlliedPassenger,ang);
@@ -223,7 +234,8 @@ namespace ValleyCamcorder
       if(passenger.Inside&&Clear(passenger,passenger.actor.transform)){passenger.exit=true;}
      }
     }
-    if(stuck>.31f&&Time.time>=reverseUntil){reverseUntil=Time.time+1.15f;steerAvoid=Random.value<.5f?-1:1;stuck=0;}
+    if(stuck>.31f&&Time.time>=reverseUntil&&(Threat||Hull>=54)&&d.sqrMagnitude>4)
+     BeginBackout(Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):ang>=0?1:-1);
     bool reverse=Time.time<reverseUntil;
     steer=reverse?steerAvoid:Mathf.Clamp(ang/32,-1,1);
     bool indoors=driver.actor.RoomAssault&&!Threat;
@@ -231,7 +243,9 @@ namespace ValleyCamcorder
     if(indoors&&d.magnitude<9)gas=Mathf.Min(gas,.28f);
     boost=!indoors&&!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
     Navigate(goal,ref gas,ref steer,ref boost);
-    if(Threat&&Mathf.Abs(ang)<16&&!fix){
+    if(Threat&&Mathf.Abs(ang)<16&&!fix&&driver.actor.CrewRecognises()&&
+     SightFromCrew(driver.actor,transform.TransformPoint(0,1.56f,1.02f),driver.actor.EnemyCentre)){
+     ScoutTarget=driver.actor.EnemyCentre;
      if(assault&&(launched==2||d.magnitude<14))AimScout(ScoutTarget,true,true);
      else if(d.magnitude>6)Launch(ScoutTarget);
     }
@@ -240,24 +254,17 @@ namespace ValleyCamcorder
   }
   void ScoutHud(string supplies){
    var s=localSeat;if(!s.Settled)return;
-   string text=Flooded?"E  OPEN DOOR / SWIM OUT":s.hatch||s.open?"E  RETRACT":OnHandle?"E  WINDOW":AlliedPassenger?"E  REQUEST STOP":"E  EXIT";
+   string text=Flooded?"E  OPEN DOOR / SWIM OUT":s.hatch||s.open?"E  RETRACT":OnHandle&&!s.shattered?"E  WINDOW":AlliedPassenger?"E  REQUEST STOP":"E  EXIT";
    if(Time.time<dropBlockedUntil)text="EXIT BLOCKED  /  TRY AGAIN";
    if(DropRequested)text=dropSearchUntil>0?"FINDING CLEAR EXIT":"STOPPING";
    if(!DropRequested&&s.index>=2)text+=s.hatch?"    SPACE  SIT":roofSeat==null?"    SPACE  ROOF":"    ROOF BUSY";
-   float x=Screen.width*.5f,y=Screen.height*.5f;
-   if(s.index==0&&!s.open){
-    var color=GUI.color;
-    GUI.color=new Color(1,.83f,.19f);
-    for(int sign=-1;sign<=1;sign+=2){
-     GUI.DrawTexture(new Rect(x+sign*11-4,y-1,8,2),Texture2D.whiteTexture);
-     GUI.DrawTexture(new Rect(x-1,y+sign*11-4,2,8),Texture2D.whiteTexture);
-    }
-    GUI.DrawTexture(new Rect(x-1,y-1,3,3),Texture2D.whiteTexture);
-    GUI.color=color;
-   }
-   string weapon=s.index==0&&!s.open?scoutPrimary?(slot==1?"MG  ":"FLAME  ")+(reload[slot]>Time.time?$"LOAD {reload[slot]-Time.time:F1}s":$"{Capacity-used[slot]}/{Capacity}"):(launched<2?$"ROCKET  {2-launched}/2":$"LOAD  {rocketReset-Time.time:F1}s"):Personal?$"AMMO  {owner.Equipment.Ammo}":"";
+   string weapon="";
+   if(s.index==0&&s.Inside){
+    Reticle();
+    weapon=scoutPrimary?FeedLabel(slot,slot==1?"MG":"FLAME"):FeedLabel(3,"ROCKET");
+   }else if(Personal)weapon=$"AMMO  {owner.Equipment.Ammo}";
    owner.view.GetComponent<ValleyTape>().DrivePanel($"S{design}  SEAT {s.index+1}  {Occupants}/4",Speed,Hull,Repairing,repair,weapon,
-    $"1-4 SEAT    V VIEW    {text}"+(s.index==0?"    X REPAIR":""),supplies);
+    $"1-4 SEAT   V VIEW   {text}"+(s.index==0?"   R RELOAD   X REPAIR":""),supplies);
   }
  }
 }

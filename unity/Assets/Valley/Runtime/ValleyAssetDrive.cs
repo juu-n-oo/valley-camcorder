@@ -14,6 +14,12 @@ namespace ValleyCamcorder
     internal static class ValleyAssetDrive
     {
         static bool reported;
+        static volatile int warmed,resident;
+        static volatile bool warmCompleted;
+        static volatile int lastReadMs;
+        static double period=15,started;
+        static bool active;
+        static int intervalFrame;
         static double next;
         static Task<bool> pending;
 
@@ -24,14 +30,99 @@ namespace ValleyCamcorder
             internal UIntPtr length;
         }
 
+        // Win64 MEMORY_BASIC_INFORMATION. Restrict work to readable, immutable
+        // pages in the player's own already-loaded Unity and Mono images.
+        [StructLayout(LayoutKind.Sequential)]
+        struct Region {
+            internal IntPtr start,allocation;
+            internal uint initialProtection;
+            internal ushort partition;
+            internal UIntPtr bytes;
+            internal uint state,protection,kind;
+        }
+
+        [DllImport("kernel32.dll")]
+        static extern UIntPtr VirtualQuery(IntPtr address,out Region region,UIntPtr size);
+
+        // PrefetchVirtualMemory fills the standby cache, not our working set.
+        // Fault one byte per readable, committed image page on this loading
+        // thread. Skip all mutable/private/guard regions. No page is locked,
+        // changed or copied, and Windows remains free to reclaim the memory.
+        static int AdmitReadOnlyPages(IntPtr image,int length)
+        {
+            if(IntPtr.Size!=8||length<=0)return 0;
+            int visited=0;
+            int step=Environment.SystemPageSize;
+            var size=(UIntPtr)Marshal.SizeOf<Region>();
+            long here=image.ToInt64(),end=here+length;
+            while(here<end){
+                if(VirtualQuery(new IntPtr(here),out var r,size)==UIntPtr.Zero||r.allocation!=image)break;
+                long next=Math.Min(end,r.start.ToInt64()+(long)r.bytes.ToUInt64());
+                if(next<=here)break;
+                const uint Commit=0x1000,Image=0x1000000,ReadOnly=0x02,ExecuteRead=0x20;
+                if(r.state==Commit&&r.kind==Image&&(r.protection==ReadOnly||r.protection==ExecuteRead)){
+                    for(long at=here;at<next;at+=step){
+                        _=Marshal.ReadByte(new IntPtr(at));
+                        visited++;
+                    }
+                }
+                here=next;
+            }
+            return visited*(step/1024);
+        }
+
         [DllImport("kernel32.dll")]
         static extern bool PrefetchVirtualMemory(IntPtr process, UIntPtr count, ref PageRange range, uint flags);
+
+#if ENABLE_MONO
+        static Task<(int count,int skipped,long elapsed)> compiled;
+        static bool notified;
+        // Unity Mono JITs the body on first MethodHandle.GetFunctionPointer.
+        // Ask only for concrete managed game methods. No function is invoked,
+        // no pointer retained, and no Unity objects are touched on this worker.
+        static (int,int,long) WarmActions()
+        {
+            const System.Reflection.BindingFlags flags=
+                System.Reflection.BindingFlags.DeclaredOnly|System.Reflection.BindingFlags.Static|
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|
+                System.Reflection.BindingFlags.NonPublic;
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            int count=0,skipped=0;
+            foreach(var type in new[]{typeof(ValleyPlayer),typeof(ValleyHands),typeof(ValleyHands.Chain),
+                typeof(ValleyEquipment),typeof(ValleyNajin),typeof(ValleyYunmi),typeof(ValleyEagle),
+                typeof(ValleyStrategicView),typeof(ValleyHouseArmor),typeof(ValleyCharacterDemo),
+                typeof(ValleyExposure),typeof(ValleyMapInteractions),typeof(ValleyWater),
+                typeof(ValleyBicycle),typeof(ValleyAudio),typeof(ValleyTape),
+                typeof(ValleyRiderRagdoll),typeof(ValleyRiderImpact),typeof(ValleyToyCar),
+                typeof(IndexFit),typeof(ValleyUniformArms)})
+            {
+                foreach(var method in type.GetMethods(flags))
+                {
+                    if(method.IsAbstract||method.ContainsGenericParameters||method.IsSpecialName||
+                       method.Name.Contains("Review")||method.Name.Contains("Smoke")||
+                       method.Name.StartsWith("<",StringComparison.Ordinal)||
+                       (method.Attributes&System.Reflection.MethodAttributes.PinvokeImpl)!=0||
+                       (method.GetMethodImplementationFlags()&System.Reflection.MethodImplAttributes.CodeTypeMask)
+                         !=System.Reflection.MethodImplAttributes.IL)continue;
+                    try{_=method.MethodHandle.GetFunctionPointer();count++;}
+                    catch(Exception){skipped++;} // Optional on runtimes with restrictions.
+                }
+            }
+            return (count,skipped,timer.ElapsedMilliseconds);
+        }
+#endif
 
         // Ask Windows to page in the already loaded engine (including PhysX)
         // and scripting runtime during loading. No pages are locked in RAM.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void WarmEngine()
         {
+#if ENABLE_MONO
+            if(SystemInfo.processorCount>=4&&Array.IndexOf(Environment.GetCommandLineArgs(),"--no-action-prime")<0)
+                compiled=Task.Run(WarmActions);
+#endif
+            bool admit=SystemInfo.systemMemorySize>=8192&&
+                Array.IndexOf(Environment.GetCommandLineArgs(),"--standby-cache")<0;
             Task.Run(() =>
             {
                 try
@@ -42,31 +133,60 @@ namespace ValleyCamcorder
                         if (!string.Equals(module.ModuleName, "UnityPlayer.dll", StringComparison.OrdinalIgnoreCase)
                             && !string.Equals(module.ModuleName, "mono-2.0-bdwgc.dll", StringComparison.OrdinalIgnoreCase)) continue;
                         var range = new PageRange { address = module.BaseAddress, length = (UIntPtr)module.ModuleMemorySize };
-                        PrefetchVirtualMemory(new IntPtr(-1), (UIntPtr)1, ref range, 0);
+                        if(PrefetchVirtualMemory(new IntPtr(-1), (UIntPtr)1, ref range, 0))
+                            warmed+=module.ModuleMemorySize/1024;
+                        if(admit)resident+=AdmitReadOnlyPages(module.BaseAddress,module.ModuleMemorySize);
                     }
                 }
                 catch (Exception) { /* Advisory only. Windows still pages on demand. */ }
+                finally { warmCompleted=true; }
             });
         }
 
         internal static void Tick()
         {
             double now = Time.realtimeSinceStartupAsDouble;
+#if ENABLE_MONO
+            if(!notified&&compiled!=null&&compiled.IsCompleted){
+                notified=true;
+                if(compiled.IsCompletedSuccessfully){
+                    var info=compiled.Result;
+                    Debug.Log($"ACTION PRIME frame={Time.frameCount} methods={info.count} skipped={info.skipped} ms={info.elapsed}");
+                }
+            }
+#endif
+            if(!reported&&warmCompleted){
+                reported=true;
+                Debug.Log($"RESIDENT frame={Time.frameCount} prefetchKiB={warmed} accessedKiB={resident}");
+            }
+            if(active&&pending.IsCompleted){
+                active=false;
+                if(FieldTrace.Timing)FieldTrace.Record($"DRIVE frame={Time.frameCount} from={intervalFrame} ms={lastReadMs} latency={1000*(now-started):F1}");
+            }
             if (now < next || (pending != null && !pending.IsCompleted)) return;
             if (pending != null && (!pending.IsCompletedSuccessfully || !pending.Result))
             {
                 next = double.PositiveInfinity;
                 return;
             }
-            if (pending != null && !reported)
-            {
-                reported = true;
-                Debug.Log("USB asset drive active during play");
-            }
-            next = now + 15;
-            string path = Path.Combine(Application.dataPath, "resources.assets");
             bool first = pending == null;
-            pending = Task.Run(() => Touch(path, first));
+            if(first){
+                var opts=Environment.GetCommandLineArgs();
+                if(Array.IndexOf(opts,"--drive-fast")>=0)period=2;
+                if(Array.IndexOf(opts,"--drive-mid")>=0)period=6;
+                if(Array.IndexOf(opts,"--drive-off")>=0){next=double.PositiveInfinity;return;}
+            }
+            next=now+period;
+            started=now;
+            intervalFrame=Time.frameCount;
+            active=true;
+            string path=Path.Combine(Application.dataPath,"resources.assets");
+            pending = Task.Run(() => {
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                bool ok=Touch(path,first);
+                lastReadMs=(int)((System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000/System.Diagnostics.Stopwatch.Frequency);
+                return ok;
+            });
         }
 
         const uint OpenExisting = 3, ReadAccess = 0x80000000, NoBuffering = 0x20000000;

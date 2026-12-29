@@ -313,12 +313,13 @@ namespace ValleyCamcorder
     if(!amphibious){
      var d=new TrimBuilder(this,door,key+" inner leaf");
      float x=h[3]-.86f;
-     d.Pad("Rubber",new(x,.462f,.51f),new(.078f,1.076f,.954f));
-     d.Pad("Felt",new(x+.034f,.46f,.51f),new(.061f,1.023f,.91f));
+     // Keep the lining under the fixed header, retaining the grip height.
+     d.Pad("Rubber",new(x,.46f,.51f),new(.078f,.93f,.954f));
+     d.Pad("Felt",new(x+.034f,.457f,.51f),new(.061f,.89f,.91f));
      d.Pad("Vinyl",new(x+.062f,.194f,.51f),new(.041f,.372f,.778f));
      d.Pad("Binding",new(x+.081f,.381f,.51f),new(.093f,.06f,.81f));
-     d.Pad("Binding",new(x+.064f,.691f,.51f),new(.026f,.512f,.772f));
-     d.Pad("Leather",new(x+.077f,.691f,.51f),new(.02f,.472f,.725f));
+     d.Pad("Binding",new(x+.064f,.66f,.51f),new(.026f,.444f,.772f));
+     d.Pad("Leather",new(x+.077f,.66f,.51f),new(.02f,.405f,.725f));
      for(int i=0;i<3;i++)d.Pad("Seam",new(x+.083f,.132f+.054f*i,.51f),new(.011f,.008f,.61f-.032f*i));
      d.Pad("Rubber",new(x+.095f,.69f,.636f),new(.031f,.108f,.273f));
      d.Pad("Steel",new(x+.127f,.69f,.64f),new(.037f,.029f,.19f),7);

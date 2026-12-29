@@ -21,9 +21,16 @@ namespace ValleyCamcorder
     }
     public sealed partial class ValleyPlayer
     {
-        internal void ProjectileWound(int points,ValleyCharacterDemo source,Vector3 point,Vector3 incoming){
-            if(!BattleLive||Health<=0||Allied(source))return;
-            TakeToyHit(IndexFit.ArmoredHit(points),source,-incoming);
+        internal void ProjectileWound(int points,ValleyCharacterDemo source,Vector3 point,Vector3 incoming,int weapon=0){
+            if(!BattleLive||Health<=0||Allied(source)&&!StrategicView.RulesFriendly)return;
+            if(ValleyEquipment.IsSniper(weapon)){
+                if(!earRig)earRig=GetComponent<ValleyNajin>();
+                var joints=earRig?earRig.Joints:null;
+                bool head=joints!=null&&joints.Length>2&&joints[2]?
+                    Vector3.Distance(point,joints[2].position)<.27f*ValleyNajin.ChildScale:
+                    body&&body.bounds.max.y-point.y<.22f*ValleyNajin.ChildScale;
+                TakeToyHit(head?100:50,source,-incoming);
+            }else TakeToyHit(IndexFit.ArmoredHit(points),source,-incoming);
             var dir=incoming.normalized;
             if(BicycleFall){
                 BicycleFall.Hips.AddForce(dir*1.25f,ForceMode.VelocityChange);return;
@@ -41,6 +48,7 @@ namespace ValleyCamcorder
         int scoreMark;
         Vector3 pursuitSample;
 
+        internal float StrikePhase=>strikeAge>0?Mathf.Clamp01(1-strikeAge/.54f):0;
         internal float StrikeWeight=>strikeAge>0?Mathf.Sin(Mathf.PI*strikeAge/.54f):0;
         void StepStrike(float dt,bool start){
             if(held||Swimming||seated||Incapacitated||Equipment.Busy||gesture!=Gesture.Idle){strikeAge=0;return;}
@@ -195,6 +203,9 @@ namespace ValleyCamcorder
             var target=EnemyCentre;
             bool grounded=Mathf.Abs(hip.linearVelocity.y)<1.6f&&GroundBelow(hip.position+Vector3.up*.12f,.62f,out _);
             bool attack=grounded&&disarmed<=0&&remaining>0&&(target-hip.position).sqrMagnitude<100;
+            if(attack&&guide.Teams&&guide.StrategicView.Managed)
+                attack=guide.StrategicView.MayAttack(this)&&Acquire(hip.position)&&InField(EnemyCentre-hip.position)&&CanSee(EnemyCentre);
+            if(attack)target=EnemyCentre;
             matchProp.gameObject.SetActive(attack);
             if(!attack)return;
             if(Physics.Linecast(hip.position+Vector3.up*.32f,target,out var cover,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)

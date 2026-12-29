@@ -111,7 +111,7 @@ namespace ValleyCamcorder
    var hub=rb.position+Vector3.up*1.05f;
    if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bank-roll")>=0){
     bool bank=false;
-    foreach(var rock in FindObjectsByType<Collider>(FindObjectsSortMode.None)){
+    foreach(var rock in FindObjectsByType<Collider>()){
      if(rock.name!="Granite cover"||rock.bounds.size.y<.65f)continue;
      var edge=rock.bounds.center+Vector3.right*(rock.bounds.extents.x+1.35f);
      if(!Physics.Raycast(edge+Vector3.up*3,Vector3.down,out var ground,6,player.interactionMask,QueryTriggerInteraction.Ignore)

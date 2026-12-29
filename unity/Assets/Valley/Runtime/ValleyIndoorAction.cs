@@ -7,9 +7,13 @@ namespace ValleyCamcorder
   // floor hits, and never place reinforcements in a room after the opening.
   readonly int[] breachFlight=new int[PatrolCapacity];
   int breachDeployed;
+  // Temporary A/B diagnostics. Keep the forward assault and first infantry
+  // pair at the lodge, free the second pair for the surveyed A approach.
+  static readonly bool legacyLodge=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--old-lodge-start")>=0;
   bool LodgeStart(int slot,out Vector3 point,out Vector3 axis){
    point=axis=default;
    if(field?.steps==null||slot is not (4 or 5 or 24 or 25 or 26 or 27)||(breachDeployed&(1<<slot))!=0)return false;
+   if(slot>=26&&!legacyLodge)return false;
    breachDeployed|=1<<slot;
    bool vehicle=slot<6;
    for(int k=0;k+17<field.steps.Length/3;k+=18){
@@ -80,7 +84,22 @@ namespace ValleyCamcorder
    FieldTrace.Note(this,tracked?"stormStairs":"sweepRooms",roomMarker);
   }
   internal bool RoomAssault=>Time.time<roomUntil;
+  internal bool holdSector;
+  internal float turnUntil,turnRetry;
+  internal int turnSign;
+  internal Vector3 turnPoint;
   internal Vector3 RoomOrder(Vector3 goal){
+   if(raidGoal.HasValue&&goal==raidGoal.Value){
+    if(holdSector)return goal;
+    if(Time.time<turnUntil){
+     if(!armor&&!Swimming&&!RoomAssault&&(Position-turnPoint).sqrMagnitude>121&&
+        (Position-goal).sqrMagnitude>18*18)return turnPoint;
+     turnUntil=0;
+    }
+    // Finish an ongoing stair route. Do not start another room sweep
+    // when the flag is already on the near side of the building.
+    if(!RoomAssault&&(retake||(Position-goal).sqrMagnitude<24*24))return goal;
+   }
    if(!guide||guide.field?.steps==null||patrolBike||Swimming||Time.time<roomRest)return goal;
    if(Time.time<roomUntil){
     if((Position-roomMarker).sqrMagnitude<2.25f)roomUntil=Mathf.Min(roomUntil,Time.time+5);
@@ -97,6 +116,7 @@ namespace ValleyCamcorder
     var foot=guide.field.Tread(k);
     if(Mathf.Abs(foot.y-Position.y)>4.6f||foot.y-Position.y>1.25f)continue;
     float cost=DistanceXZ(Position,foot)+.14f*DistanceXZ(foot,goal);
+    if(guide.Teams&&guide.StrategicView.Managed)cost+=guide.field.StairCost(k);
     if(cost>=best)continue;
     start=k;best=cost;
    }
@@ -115,7 +135,20 @@ namespace ValleyCamcorder
    bool climb=armor?armor.Tracked:(squadSlot+phase)%2==0;
    if(climb){
     roomMarker=b+run*.63f;
-    if((phase+squadSlot)%3==0)
+    if(guide.Teams&&guide.StrategicView.Managed){
+     // Return flights may run in the opposite direction. Walk the actual
+     // linked landings and rotate patrols through each accessible level.
+     int current=start,total=1;
+     int Next(int flight)=>guide.field.Landing(flight,1);
+     while(total<n/18&&(current=Next(current))>=0)total++;
+     int additional=(phase+squadSlot/2)%total;
+     guide.field.ReserveLanding(start);
+     current=start;
+     for(int k=0;k<additional;k++)current=Next(current);
+     var landing=guide.field.Tread(current+17);
+     roomMarker=landing+Vector3.ProjectOnPlane(landing-guide.field.Tread(current),Vector3.up).normalized*.63f;
+     if(BattleRules.Developer)Debug.Log($"MATCH STAIRS slot={MatchSlot} route={start} landing={current} count={total} goal={roomMarker}");
+    }else if((phase+squadSlot)%3==0)
      for(int k=0;k+17<n;k+=18){
       var next=guide.field.Tread(k);
       if(DistanceXZ(a,next)<.35f&&Mathf.Abs(next.y-b.y)<.4f)roomMarker=guide.field.Tread(k+17)+run*.63f;
@@ -130,8 +163,54 @@ namespace ValleyCamcorder
  {
   internal bool Tracked=>tracks;
   // Step centres are sampled from each actual building, including stacked return flights.
-  internal bool FlightSurface(Vector3 at,out Vector3 surface){
-   surface=at;
+  // FieldRoute stores tread top centres. A straight track rolls over the
+  // leading edges instead. The lodge steps project 13 mm past their pitch.
+  readonly struct TrackGrade {
+   readonly Vector3 axis;
+   readonly float s,span,first,top,rise,grade;
+   internal TrackGrade(Vector3 at,Vector3 a,Vector3 b){
+    var line=Vector3.ProjectOnPlane(b-a,Vector3.up);
+    span=line.magnitude;
+    axis=line/span;
+    rise=(b.y-a.y)/17;
+    grade=(b.y-a.y)/span;
+    first=a.y;top=b.y;
+    s=Vector3.Dot(at-a,axis)+span/34+.013f;
+   }
+   float Height(float station)=>Mathf.Clamp(first+grade*station,first-rise,top);
+   internal Vector3 Normal(Quaternion flat,float rear,float front,float width){
+    // Take the pitch over the full belt footprint to ease into both landings.
+    float along=Vector3.Dot(flat*Vector3.forward,axis);
+    float cross=Mathf.Abs(Vector3.Dot(flat*Vector3.right,axis))*width;
+    float hi=Mathf.Max(front*along,rear*along)+cross;
+    float lo=Mathf.Min(front*along,rear*along)-cross;
+    float slope=(Height(s+hi)-Height(s+lo))/(hi-lo);
+    return Quaternion.Inverse(flat)*(-axis*slope);
+   }
+   internal float Support(Quaternion rotation,float rear,float front,float width){
+    // The smoothed attitude can lag behind the grade. Support both belts
+    // at the ends and at the crest, including backward travel and turning.
+    var forward=rotation*Vector3.forward;
+    var side=rotation*Vector3.right*width;
+    float along=Vector3.Dot(axis,forward);
+    float cross=Vector3.Dot(axis,side);
+    float y=float.NegativeInfinity;
+    for(int k=-1;k<=1;k+=2){
+     float origin=s+cross*k;
+     float end=Mathf.Max(Height(origin+rear*along)-rear*forward.y,
+                         Height(origin+front*along)-front*forward.y);
+     if(Mathf.Abs(along)>.001f){
+      float crest=(span-origin)/along;
+      if(crest>rear&&crest<front)end=Mathf.Max(end,top-crest*forward.y);
+     }
+     y=Mathf.Max(y,end-side.y*k);
+    }
+    return y;
+   }
+  }
+  internal bool FlightSurface(Vector3 at,out Vector3 surface)=>FlightSurface(at,out surface,out _);
+  bool FlightSurface(Vector3 at,out Vector3 surface,out TrackGrade grade){
+   surface=at;grade=default;
    if(!tracks||owner.field?.steps==null)return false;
    var route=owner.field;
    float best=.77f;
@@ -144,6 +223,7 @@ namespace ValleyCamcorder
     float y=Mathf.Lerp(a.y,b.y,t);
     if(Mathf.Abs(y-at.y)>=best)continue;
     best=Mathf.Abs(y-at.y);surface.y=y;
+    grade=new TrackGrade(at,a,b);
    }
    return best<.77f;
   }
@@ -167,7 +247,14 @@ namespace ValleyCamcorder
      if(Mathf.Abs(entry.y-pos.y)>1.05f||Vector3.ProjectOnPlane(f.Tread(k+17)-goal,Vector3.up).magnitude>6)continue;
      float d=Vector3.Distance(entry,pos);
      if(d<best){flight=k;best=d;landing=0;approachHeight=pos.y;flightExpiry=Time.time+28;
-      if(FlightSurface(pos,out _)&&Vector3.Dot(pos-entry,f.Tread(k+17)-entry)>0)landing=1;}
+      // The floor under a landing shares its horizontal coordinates with
+      // the top. Only resume a climb on this particular flight and level.
+      var line=Vector3.ProjectOnPlane(f.Tread(k+17)-entry,Vector3.up);
+      var offset=Vector3.ProjectOnPlane(pos-entry,Vector3.up);
+      float t=Vector3.Dot(offset,line)/Mathf.Max(.001f,line.sqrMagnitude);
+      if(t>0&&t<=1&&(offset-t*line).sqrMagnitude<.36f*.36f&&
+         Mathf.Abs(pos.y-Mathf.Lerp(entry.y,f.Tread(k+17).y,t))<.42f)landing=1;
+     }
     }
    }
    if(flight<0)return false;
@@ -200,7 +287,8 @@ namespace ValleyCamcorder
    Vector3 target=landing switch {
     0=>a-run*.67f,1=>b+run*.89f,2=>b+run*.89f+side*1.92f,
     3=>a-run*.89f+side*1.92f,_=>a-run*.89f};
-   if(landing==0&&Vector3.Dot(pos-a,run)>-.78f&&Mathf.Abs(Vector3.Dot(pos-a,side))<.36f){
+   float along=Vector3.Dot(pos-a,run);
+   if(landing==0&&along>-.78f&&along<.65f&&Mathf.Abs(pos.y-a.y)<.56f&&Mathf.Abs(Vector3.Dot(pos-a,side))<.36f){
     landing=1;FieldTrace.Note(npc,"treadEntry",pos);
    }
    if(landing==1){
@@ -216,7 +304,14 @@ namespace ValleyCamcorder
     }
     landing=2;
    }else if(delta.magnitude<(landing==0?.27f:.32f)){
-    if(landing==1||landing==4){flight=-1;gas=0;return true;}
+    if(landing==1||Mathf.Abs(pos.y-target.y)>.66f){
+     // Reaching the plan projection on another floor is not arrival.
+     FieldTrace.Note(npc,"stairWrongLevel",pos);
+     flight=-1;ignoreApproach=Time.time+3;
+     BeginBackout(Mathf.Sign(Vector3.Dot(pos-a,side)));
+     gas=steer=0;boost=false;return true;
+    }
+    if(landing==4){flight=-1;gas=0;return true;}
     if(landing==0)FieldTrace.Note(npc,"treadEntry",pos);
     landing++;
    }

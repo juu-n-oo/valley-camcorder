@@ -40,52 +40,80 @@ namespace ValleyCamcorder
         MeshRenderer scopeBody;
         internal float LoadGrip=>handLoad;
         internal float OperatingGrip=>boltReach;
+        // Right-side controls sit on the far side of the receiver from the
+        // supporting palm. Let it settle under the fore-end before the other
+        // hand lifts. The short reach is used only for the empty change.
+        bool RightService=>field is 23 or 24 or 27;
+        // Wait for the wrist to clear the forward lip before returning
+        // the knuckles to the handguard. The support grip follows the
+        // same release weight as the off-line trajectory.
+        static float SupportReturn(float t)=>Window(t,.618f,.694f,.744f,.839f);
+        float ServiceWidth=>field switch{27=>.042f,26 or 29=>.033f,19=>.032f,_=>.029f};
+        Vector3 ClearKnuckles(float amount,float side){
+            // The CMC and folded fingers clear the rail before closing around
+            // the knob. Zero position and velocity offsets at both contacts.
+            var arc=4*amount*(1-amount);
+            return root.TransformVector(new Vector3(side*(RightService?.056f:.035f),.014f,.013f)*(arc*arc));
+        }
+        // The eye stays on the scope while the action cycles and rounds are replenished.
+        internal float SightAlignment=>Manual&&!Scoped
+            ?aim*(1-.72f*Window(1-kick/CycleTime,.14f,.29f,.78f,.94f)):aim;
         Transform handle,fieldSpring,fieldFollower;
         float FieldHeight=>field==25?.186f:Scoped?.08f:field is 21 or 23 or 24?.153f:field==18?.108f:.131f;
         float FieldPitch=>Mathf.Min(.0057f,(FieldHeight-.012f)/Capacity);
         float FeedZ(float fraction)=>field==25?Spec.well:Spec.well+fraction*fraction*(field is 23 or 24?.049f:field==21?.028f:.011f);
+        // The former inspection strip ran outside the walls of the new
+        // closed magazines. Retain the articulated follower and only the
+        // top visible ball. Reserve rounds stay in the magazine count.
+        Vector3 feedMouth;
+        float feedStroke;
         void BuildFieldMagazine(){
-            // Reuse the existing Blender-authored GBB follower and spring, set into the inspection channel.
+            // Centres in receiver space measured on the imported upper lips.
+            Vector2 opening=field switch{
+                20=>new(-.001f,.091f),21=>new(.009f,.115f),
+                22=>new(.002f,.122f),23=>new(-.009f,.116f),
+                24=>new(.002f,.123f),25=>new(.009f,-.126f),
+                26=>new(-.006f,.124f),27=>new(.005f,.127f),
+                29=>new(0,.126f),_=>new(0,Spec.well)};
+            var sleeve=mag.Find("Scan Clip");
+            var bounds=sleeve?sleeve.GetComponent<MeshFilter>().sharedMesh.bounds:
+                new Bounds(new Vector3(0,.032f-FieldHeight*.5f,Spec.well),new Vector3(.028f,FieldHeight,.07f));
+            feedMouth=new Vector3(opening.x,bounds.max.y-.0011f,opening.y);
+            feedStroke=Mathf.Max(.01f,bounds.size.y-.011f);
             foreach(var mesh in PartsFor("Uzi/Uzi")){
                 if(mesh.name=="Follower")fieldFollower=Node(mag,"Follower",mesh.sharedMesh,"Orange");
                 if(mesh.name=="Spring")fieldSpring=Node(mag,"Spring",mesh.sharedMesh,"Steel");
             }
-            for(int i=0;i<Capacity;i++){
-                var bb=rounds[i]=Node(mag,"BB",pellet);
-                float y=(i+.5f)*FieldPitch;
-                bb.localScale=Vector3.one*(FieldPitch/.006f);
-                bb.localPosition=new Vector3(-.0147f,.03f-y,FeedZ(y/FieldHeight));
-            }
-            if(field==25){
-                // The reference has an opaque straight lower magazine.
-                fieldSpring.gameObject.SetActive(false);
-                fieldFollower.gameObject.SetActive(false);
-            }
+            rounds[0]=Node(mag,"BB",pellet);
+            rounds[0].localScale=Vector3.one*(FieldPitch/.006f);
+            rounds[0].localPosition=feedMouth;
+            fieldSpring.localPosition=feedMouth-Vector3.up*(feedStroke+.004f);
+            // Centre the inspection strip inside the wall. The ball and
+            // follower come into view only as the magazine tips down.
             UpdateFieldFeed(Capacity);
         }
         void UpdateFieldFeed(int count){
             if(lastCount==count)return;
-            for(int i=0;i<Capacity;i++)rounds[i].gameObject.SetActive(field!=25&&i<count);
-            float used=count*FieldPitch+.003f;
-            var head=new Vector3(-.0147f,.03f-used,FeedZ(used/FieldHeight));
-            var foot=new Vector3(-.0147f,.036f-FieldHeight,FeedZ(.96f));
-            fieldFollower.localPosition=head;
-            fieldSpring.localPosition=foot;
-            fieldSpring.localRotation=Quaternion.FromToRotation(Vector3.up,head-foot);
-            fieldSpring.localScale=new Vector3(.81f,(head-foot).magnitude/.098f,.81f);
+            rounds[0].gameObject.SetActive(count>0);
+            float used=Mathf.Min(feedStroke,count*FieldPitch);
+            fieldFollower.localPosition=feedMouth+Vector3.up*(.0006f-used);
+            float span=fieldFollower.localPosition.y-fieldSpring.localPosition.y-.0015f;
+            fieldSpring.localScale=new Vector3(.81f,span/.098f,.81f);
             lastCount=count;
         }
-        float supportReach,boltReach,handLoad,coverOpen;
-        Vector3 loadPoint=>mag.TransformPoint(-.021f,field==19?.061f:field==25?-.108f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
+        float supportReach,boltReach,handLoad,coverOpen,cartridgeReach;
+        bool authoredKnob,clipContinuation;
+        Vector3 loadPoint=>mag.TransformPoint(field==19?-.028f:-.043f,field==19?.061f:field==25?-.108f:Scoped?-.026f:-.056f,field==19?Spec.well:FeedZ(.55f));
         Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
         Vector3 handleAnchor;
         bool emptyStart;
-        float ChangeSeconds=>field==19?.92f:field==25?2.58f:field==27?3.26f:Manual?2.83f:field==21?2.36f:2.12f;
+        float ChangeSeconds=>field==19?(clipContinuation?.84f:1.15f):field==25?2.58f:field==27?2.54f:Manual?2.21f:field==21?2.36f:2.12f;
         static float Window(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
         string FieldPaint(string key)=>key switch{
             "Optic" or "Ocular"=>"Grip",
             "Reticle"=>"Bore",
-            "Stock" or "Pump" when field is 18 or 19 or 24=>"Walnut",
+            "Stock" or "Pump" when field==18=>"Oiled walnut",
+            "Stock" or "Pump" when field is 19 or 24=>"Walnut",
             "Stock" or "Pump" or "Frame" when field is 25 or 26=>"Olive",
             "Handle" when field==25=>"Khaki",
             "Mag" when field==25=>"OliveMetal",
@@ -93,21 +121,62 @@ namespace ValleyCamcorder
             "Handle" or "Mag"=>"Inset",
             _=>key
         };
+        // Authored in the player's local presentation frame. The wrist rolls
+        // precede the actual weight transfer. These angles are independent of
+        // trigger, ballistics and the world-space muzzle socket.
+        Vector3 ReloadAttitude(float phase){
+            var attitude=field switch{
+                18=>new Vector3(-28,-21,29), 19=>new Vector3(-21,-18,-34),
+                20=>new Vector3(-28,-22,31), 21=>new Vector3(-25,-26,35),
+                22=>new Vector3(-24,-21,27), 23=>new Vector3(-30,-10,18),
+                24=>new Vector3(-17,-29,34), 25=>new Vector3(-23,-16,-43),
+                26=>new Vector3(-15,-20,42), 27=>new Vector3(-36,-9,54),
+                29=>new Vector3(-32,-12,47), _=>new Vector3(-18,-19,23)
+            };
+            float load=Raise(phase);
+            float turn=Window(phase,.018f,.156f,.764f,.97f);
+            float back=Window(phase,.22f,.36f,.46f,.62f);
+            float settle=Window(phase,.60f,.658f,.71f,.826f);
+            return new Vector3(attitude.x*load-3.1f*back+2.7f*settle,attitude.y*turn+3.6f*back,
+                attitude.z*turn+(field==25?-1:1)*(4.4f*back-3.4f*settle));
+        }
+        static readonly bool StockRelief=System.Array.IndexOf(
+            System.Environment.GetCommandLineArgs(),"--standard-relief")>=0;
         void FieldPose(float t,float gait){
             ScanVisibility();
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
             float lift=Raise(t),snap=Window(1-kick/CycleTime,0,.11f,.12f,Manual?.34f:.95f);
             float hand=Manual?Window(1-kick/CycleTime,.14f,.29f,.78f,.94f):0;
-            float ads=aim*(1-hand*.72f);
+            float ads=SightAlignment;
             // In ADS the eyepiece frames the magnified view and physical reticle.
             if(scopeBody)scopeBody.enabled=ads<.94f||viewpoint&&viewpoint.ThirdPerson;
             var idle=new Vector3(.076f+.003f*Mathf.Sin(gait),-.16f+.003f*Mathf.Cos(gait),field==25?.366f:.265f);
             var pose=Vector3.Lerp(idle,new Vector3(0,Scoped?-.135f:-.125f,Scoped?.369f:.272f),ads);
-            pose+=new Vector3(.033f,.069f,.025f)*lift+new Vector3(.04f,-.31f,-.12f)*(1-draw)
-                 +new Vector3(0,.006f,Scoped?-.026f:-.017f)*snap;
+            var present=field switch{
+                19=>new Vector3(-.038f,.038f,.037f),
+                21=>new Vector3(.012f,.049f,.083f),
+                23=>new Vector3(.047f,.050f,.044f),
+                24=>new Vector3(.018f,.065f,.053f),
+                25=>new Vector3(.052f,.036f,.063f),
+                26=>new Vector3(-.006f,.033f,.011f),
+                27=>new Vector3(-.037f,.022f,.024f),
+                29=>new Vector3(-.024f,.021f,.025f),
+                _=>new Vector3(.033f,.058f,.046f)
+            };
+            float take=Window(t,.145f,.32f,.49f,.67f);
+            pose+=present*lift+new Vector3(.04f,-.31f,-.12f)*(1-draw)
+                +new Vector3(-.007f,.009f,.006f)*take
+                +new Vector3(0,.006f,Scoped?-.026f:-.017f)*snap;
+            // The imported elevation turrets extend up to 214 mm above
+            // the rig axis. Keep the whole assembly off the reticle until
+            // the eye is nearly on-axis. Drop it again to work the bolt.
+            // Scope, forearm targets and actual muzzle remain rigidly coupled.
+            float loose=Scoped&&!StockRelief&&!owner.FitThirdPersonShot?
+                (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.96f,ads)))*(1-.76f*lift):0;
+            pose+=new Vector3(.049f,-.042f,.024f)*loose;
             root.localPosition=pose/rigScale;
-            root.localRotation=Quaternion.Euler(-5*(1-ads)-snap*(Scoped?8:3)-18*lift-24*(1-draw),
-                -8*(1-ads)-19*lift, (field==25?-42:field==19?28:23)*lift-10*hand+snap*1.2f);
+            root.localRotation=Quaternion.Euler(ReloadAttitude(t)+
+                new Vector3(-5*(1-ads)-snap*(Scoped?8:3)-24*(1-draw)+3.46f*loose,-8*(1-ads)+2*loose,-10*hand+snap*1.2f));
             if(!owner.Bicycle&&draw>.95f&&owner.hands!=null){
                 var eye=owner.view.transform;
                 var offset=eye.InverseTransformDirection(owner.hands.WeaponLeft.GripReachCorrection(eye,Contact(true,false)));
@@ -140,15 +209,31 @@ namespace ValleyCamcorder
             float grip=charge?Window(t,.71f,.79f,.94f,1):0;
             if(slap)grip=Window(t,.01f,.075f,.14f,.21f)+Window(t,.71f,.82f,.88f,.94f);
             if(Manual){boltReach=Mathf.Max(boltReach,grip);lift=Mathf.Max(lift,grip);}
+            if(RightService&&charge){
+                boltReach=Window(t,.674f,.786f,.922f,.996f);
+                grip=0;
+            }
             if(charge)pull=Mathf.Max(pull,rack);
             if(count==0&&!Manual&&field is not (21 or 23 or 24)){
                 // Blend out the latched state as the reload animation takes over.
                 float held=Ease(cycle,0,.25f)*(1-Ease(t,.88f,.94f));
                 pull=Mathf.Max(pull,held);
             }
-            if(field==19&&t>0){lift=Window(t,0,.12f,.84f,1);pull=Window(t,.08f,.19f,.76f,.9f);}
+            cartridgeReach=0;
+            if(field==19&&t>0){
+                // The firing hand goes up to the handle, gathers the visible
+                // round from the side and returns to the handle. Keep the left
+                // palm planted. Between consecutive rounds the action stays open.
+                bool begin=!clipContinuation||npc;
+                bool finish=npc||stoppingService||count+1>=Capacity||reserve<=1;
+                lift=(begin?Ease(t,.096f,.19f):1)*(finish?1-Ease(t,.821f,.937f):1);
+                pull=(begin?Ease(t,.151f,.245f):1)*(finish?1-Ease(t,.718f,.847f):1);
+                boltReach=Window(t,0,.107f,.898f,1);
+                cartridgeReach=Window(t,.214f,.348f,.611f,.738f);
+            }
             // Visual travel is fitted to the individual game meshes.
-            float distance=field switch{19=>.087f,21=>.051f,23=>.061f,24=>.067f,26=>.096f,27=>.106f,29=>.104f,_=>.059f};
+            float distance=field switch{18=>.072f,19=>.087f,20=>.064f,21=>.051f,22=>.058f,23=>.061f,
+                24=>.067f,25=>.062f,26=>.096f,27=>.106f,29=>.104f,_=>.059f};
             slide.localPosition=Vector3.back*pull*distance;
             if(field==27){
                 float pulse=Window(cycle,0,.11f,.155f,.46f);
@@ -161,7 +246,10 @@ namespace ValleyCamcorder
                 portCover.localRotation=Quaternion.Euler(0,0,-163*Mathf.SmoothStep(0,1,coverOpen));
                 portCover.localPosition=pin-portCover.localRotation*pin;
             }
-            var pivot=new Vector3(0,.069f,.014f);
+            var pivot=authoredKnob?field switch{
+                19=>new Vector3(.001f,.065f,.026f),
+                26=>new Vector3(.002f,.062f,.055f),
+                _=>new Vector3(.001f,.067f,-.007f)}:new Vector3(0,.069f,.014f);
             // Rotate the MP5 grip up into its resting notch only after the
             // rearward stroke. Release the rotation before the return travel.
             if(field==21){
@@ -173,25 +261,33 @@ namespace ValleyCamcorder
                 handle.localRotation=Quaternion.Euler(0,0,roll*lift);
                 // The visible knob follows the carrier on the AK family. The
                 // non-reciprocating handles stay with the hand on a reload.
-                handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?.072f:0));
+                handle.localPosition=pivot-handle.localRotation*pivot+((Manual||field is 23 or 24)?slide.localPosition:Vector3.back*rack*(charge?distance:0));
             }
-            handleAnchor=field==27?new Vector3(.047f,.062f,.096f):field==20?new Vector3(-.021f,.081f,-.088f):Manual?new Vector3(.064f,.033f,-.011f):
+            // Centres of the existing mesh knobs on the three FBX variants.
+            handleAnchor=authoredKnob?field switch{
+                19=>new Vector3(.0397f,.0187f,.0272f),
+                26=>new Vector3(.0456f,.0331f,.0383f),
+                _=>new Vector3(.0744f,.0181f,-.0073f)}:field==27?new Vector3(.047f,.062f,.096f):field==20?new Vector3(-.021f,.081f,-.088f):Manual?new Vector3(.064f,.033f,-.011f):
                 new Vector3(field is 23 or 24?.052f:-.052f,.074f,field==25?.176f:field==21?.21f:field is 20 or 22?-.048f:.09f);
             // Keep the crown of the curved Blender trigger pinned. The AUG shoe slides instead.
             float squeeze=1-Ease(CycleTime-kick,Mathf.Min(.027f,CycleTime*.3f),Mathf.Min(.14f,CycleTime*.92f));
-            var crown=new Vector3(0,.028f,.026f);
+            var crown=TriggerPivot(new Vector3(0,.028f,.026f));
             trigger.localRotation=Quaternion.Euler(field==25?0:18*squeeze,0,0);
             trigger.localPosition=field==25?Vector3.back*(squeeze*(Automatic?.005f:.0025f)):
                 crown-trigger.localRotation*crown;
             bool single=field==19;
-            handLoad=Window(t,slap?.155f:.015f,slap?.26f:.155f,.65f,.75f);
+            handLoad=single?0:Window(t,slap?.155f:.015f,slap?.26f:.155f,.65f,.75f);
             supportReach=Manual?0:grip;
             var well=new Vector3(0,.021f,Spec.well);
             if(single){
-                float travel=Window(t,.16f,.4f,.44f,.65f);
-                mag.localRotation=Quaternion.Euler(7*travel,0,-9*travel);
-                mag.localPosition=well-mag.localRotation*well+new Vector3(-.083f,.086f,-.024f)*travel;
-                mag.gameObject.SetActive(t>.25f&&t<.71f);
+                float feed=Ease(t,.352f,.611f);
+                float arc=4*feed*(1-feed);
+                var pinch=new Vector3(0,.061f,.044f);
+                var round=Vector3.Lerp(new Vector3(.133f,.103f,-.004f),new Vector3(.008f,.069f,.084f),feed);
+                round+=new Vector3(.008f,.041f,.009f)*arc;
+                mag.localRotation=Quaternion.Euler(8*(1-feed),-20*(1-feed),-8*arc);
+                mag.localPosition=round-mag.localRotation*pinch;
+                mag.gameObject.SetActive(t>.318f&&t<.615f);
             }else{
                 // Withdraw only after the fingers close. Change the feed at the bottom of the stroke.
                 float withdraw=Window(t,slap?.26f:.16f,.36f,.5f,.65f);
@@ -209,7 +305,20 @@ namespace ValleyCamcorder
                 UpdateFieldFeed(t>.43f?(npc?Capacity:Mathf.Min(Capacity,count+reserve)):count);
             }
 
-            if(t>lastPhase){
+            // The continuous action stays open during a multi-round refill.
+            // Crossings are checked against animation phase, not wall time.
+            if(t>lastPhase&&field==19){
+                void FittedAt(float mark,string key){
+                    if(lastPhase<mark&&t>=mark)Cue(key);
+                }
+                if(!clipContinuation||npc){
+                    FittedAt(.114f,"Lift");
+                    FittedAt(.205f,"SlideOut");
+                }
+                FittedAt(.39f,"Fabric");
+                FittedAt(.546f,"Strip");
+                if(npc||stoppingService||count+1>=Capacity||reserve<=1)FittedAt(.782f,"Rack");
+            }else if(t>lastPhase){
                 float latch=slap?.26f:.16f;
                 if(lastPhase<latch&&t>=latch)Cue("Latch");
                 if(lastPhase<.4f&&t>=.4f)Cue("Fabric");
@@ -217,7 +326,12 @@ namespace ValleyCamcorder
                 float release=slap?.86f:.88f;
                 if(charge&&lastPhase<release&&t>=release)Cue("Rack");
             }
-            if(Manual&&cycle<.5f&&cycle+dt*DragAt(cycle)/CycleTime>=.5f)Cue("Rack");
+            if(Manual&&cycle<.805f&&t==0){
+                float next=cycle+dt*DragAt(cycle)/CycleTime;
+                if(cycle<.274f&&next>=.274f)Cue("Lift");
+                if(cycle<.408f&&next>=.408f)Cue("SlideOut");
+                if(cycle<.624f&&next>=.624f)Cue("Rack");
+            }
             lastPhase=t;
             kick=Mathf.Max(0,kick-dt*(Manual?DragAt(cycle):1));
         }
@@ -227,11 +341,23 @@ namespace ValleyCamcorder
                 root.TransformPoint(side*.024f,-.009f,-.034f);
             if(support)p=Vector3.Lerp(p,loadPoint,handLoad);
             float grasp=support?supportReach:boltReach;
-            p=Vector3.Lerp(p,handlePoint+root.right*side*.024f,grasp);
-            if(support&&field is 23 or 24)p+=root.up*.066f*Window(lastPhase,.67f,.75f,.79f,.89f);
+            p=Vector3.Lerp(p,handlePoint+root.right*side*(support?.024f:ServiceWidth),grasp);
+            if(!support&&grasp>0)p+=ClearKnuckles(grasp,side);
+            if(!support&&cartridgeReach>0){
+                var gather=mag.TransformPoint(.039f,.076f,.044f);
+                p=Vector3.Lerp(p,gather,cartridgeReach);
+            }
+            if(support&&RightService){
+                // Slide out to the left of the magazine on the return. Pulling
+                // straight towards the fore-end passed through its front lip.
+                float release=SupportReturn(lastPhase);
+                float swing=field==24?.064f:field==27?.057f:.052f;
+                p+=root.TransformVector(new Vector3(side*swing,-.042f,.014f)*release);
+            }
             if(support&&field==21)p+=root.up*.076f*Window(lastPhase,.72f,.81f,.82f,.87f);
             var rot=Quaternion.LookRotation(root.forward,-root.right*side);
-            return new ValleyHandContact(p,support?Quaternion.Slerp(rot,mag.rotation*Quaternion.Euler(0,0,90),handLoad):rot*Quaternion.Euler(0,-16*grasp,grasp*28),1,true);
+            return new ValleyHandContact(p,support?Quaternion.Slerp(rot,mag.rotation*Quaternion.Euler(0,0,90),handLoad):
+                rot*Quaternion.Euler(0,-16*grasp,grasp*(RightService?17:28)),1,true);
         }
         Vector3[] FieldPads(bool support,float side){
             var grip=FieldGrip(support,side).Point;
@@ -272,8 +398,25 @@ namespace ValleyCamcorder
                     var indexed=root.TransformPoint(side*.021f,.031f,.032f);
                     pad=Vector3.Lerp(fingertip,indexed,Window(lastPhase,0,.09f,.89f,1));
                 }
-                if(support)pad=Vector3.Lerp(pad,grip+mag.rotation*new Vector3(thumb?.005f:.029f,thumb?.019f:.021f-.014f*i,thumb?-.025f:.029f),handLoad);
-                pads[i]=Vector3.Lerp(pad,handlePoint+root.rotation*new Vector3(side*(thumb?-.007f:.006f),.012f-i*.006f,thumb?-.009f:.009f),support?supportReach:boltReach);
+                if(support)pad=Vector3.Lerp(pad,grip+mag.rotation*new Vector3(thumb?.017f:.049f,thumb?.019f:.021f-.015f*i,thumb?-.034f:.036f),handLoad);
+                var contact=new Vector3(side*(thumb?-.007f:.006f),.012f-i*.006f,thumb?-.009f:.009f);
+                if(!support&&RightService){
+                    float outer=field==27?.012f:.006f;
+                    contact=thumb?new Vector3(side*outer,.009f,-.013f):
+                        new Vector3(side*(outer+.003f*i),.018f-i*.011f,.010f-.001f*i);
+                }
+                if(!support&&authoredKnob){
+                    // Pinch opposite quadrants while the wrist clears the scope.
+                    float radius=field==29?.013f:.011f;
+                    contact=thumb?new Vector3(.002f,.009f,-radius):
+                        new Vector3(.001f+i*.003f,.012f-i*.009f,radius-.002f*i);
+                }
+                pads[i]=Vector3.Lerp(pad,handlePoint+root.rotation*contact,support?supportReach:boltReach);
+                if(!support&&cartridgeReach>0){
+                    var aim=thumb?new Vector3(.0005f,.067f,.029f):i==0?new Vector3(.004f,.057f,.05f):
+                        new Vector3(.012f+i*.009f,.063f-i*.009f,.041f);
+                    pads[i]=Vector3.Lerp(pads[i],mag.TransformPoint(aim),cartridgeReach);
+                }
                 if(field==21&&support){
                     float spread=Window(lastPhase,.68f+.009f*i,.79f,.86f,.98f);
                     // The open palm follows the moving handle, not the magazine.
