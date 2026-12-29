@@ -94,7 +94,7 @@ namespace ValleyCamcorder
             foreach(var n in player.rivals)if(n){
                 Debug.LogError("LIFT sweep needs --match-npcs 0");return false;
             }
-            int tested=0,visits=0,phases=0,keys=0,missed=0;
+            int tested=0,visits=0,phases=0,keys=0,missed=0,steps=0;
             bool valid=true;
             ResetAll();
             Physics.SyncTransforms();
@@ -104,6 +104,7 @@ namespace ValleyCamcorder
                 keys+=car.VerifyKeys(ref missed);
                 for(int f=1;f<=car.Floors;f++){
                     valid&=car.LevelTest(f,false);
+                    valid&=!car.SillSupport(car.Landing(f)-car.front*.1425f,out _);
                     tested++;
                 }
                 var top=car.Landing(car.Floors)-car.front*1.16f+Vector3.up*1.31f;
@@ -135,6 +136,14 @@ namespace ValleyCamcorder
                             if(k>=car.Floors)continue;
                             int goal=direction>0?k+1:car.Floors-k;
                             valid&=car.LevelTest(goal,true);
+                            var seam=car.Landing(goal)-car.front*.1425f;
+                            for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
+                                var foot=seam+car.across*(x*.21f)+car.front*(z*.00245f);
+                                if(car.SillSupport(foot,out var support)&&Mathf.Abs(foot.y-support.point.y)<.003f)steps++;
+                                else valid=false;
+                            }
+                            valid&=!car.SillSupport(seam+car.across*.61f,out _);
+                            valid&=!car.SillSupport(seam+Vector3.up*LiftDispatch.Pitch,out _);
                             if(k!=0)valid&=car.LevelTest(goal-direction,false);
                             visits++;
                         }
@@ -147,7 +156,7 @@ namespace ValleyCamcorder
                 lit+=car.Floors+(car.Floors-1)*2+2;
             }
             valid&=restored&&keys==lit&&missed==0;
-            Debug.Log($"LIFT SWEEP cars={bank.Count} landings={tested} controls={keys} expected={lit} missed={missed} visits={visits} ticks={phases} restored={restored} pass={valid&&visits==2*tested-bank.Count}");
+            Debug.Log($"LIFT SWEEP cars={bank.Count} landings={tested} controls={keys} expected={lit} missed={missed} visits={visits} sillSteps={steps} ticks={phases} restored={restored} pass={valid&&visits==2*tested-bank.Count}");
             return valid&&visits==2*tested-bank.Count;
         }
     }

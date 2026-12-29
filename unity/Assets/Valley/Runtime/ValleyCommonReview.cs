@@ -118,6 +118,29 @@ namespace ValleyCamcorder
     yield return snap;
     SaveIndexFrame(folder,"Room-Sky-Railing",null);
     Debug.Log($"CHAMBER RAIL stop={stopped} distance={travel:F3} dy={d.y:F3} eye={player.view.transform.position.y-top.y:F3}");
+    // Look down with normal input, without repositioning the player or hiding the guard.
+    for(int turn=0;turn<36;turn++){
+     float yawError=Mathf.DeltaAngle(player.transform.eulerAngles.y,hall.yaw+14);
+     float pitchError=62-player.LookElevation;
+     if(Mathf.Abs(yawError)<.35f&&Mathf.Abs(pitchError)<.35f)break;
+     player.rideControls=new ValleyPlayer.Controls{look=new Vector2(Mathf.Clamp(yawError,-6,6)/2.14f,-Mathf.Clamp(pitchError,-6,6)/2.07f)};
+     yield return null;
+    }
+    player.rideControls=default;
+    yield return new WaitForSeconds(.5f);
+    yield return snap;
+    SaveIndexFrame(folder,"Room-Sky-Court",null);
+    int past=0;float below=0;
+    for(int y=1;y<10;y++)for(int x=1;x<14;x++){
+     var ray=player.view.ViewportPointToRay(new Vector3(x/14f,y/10f,0));
+     if(!Physics.Raycast(ray,out var contact,120,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+     float drop=top.y-contact.point.y;
+     if(drop>5)past++;
+     below=Mathf.Max(below,drop);
+    }
+    bool outside=past>=6&&below>10&&Mathf.Abs(player.LookElevation-62)<2&&Mathf.Abs(player.transform.position.y-top.y)<.3f;
+    Debug.Log($"CHAMBER COURT pitch={player.LookElevation:F2} beyond={past}/117 drop={below:F2} pass={outside}");
+    ok&=outside;
    }else ok=false;
    recording.Flush(System.IO.Path.Combine(folder,"CommonAreas.wav"));
    Destroy(recording);

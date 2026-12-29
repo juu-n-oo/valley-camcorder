@@ -235,6 +235,7 @@ namespace ValleyCamcorder
 
         IEnumerator PedalRun(){
             var end=new WaitForFixedUpdate();
+            var avatar=player.GetComponent<ValleyYunmi>();
             bool valid=true;
             float pace=0,boost=0;
             float tick=Time.fixedDeltaTime;
@@ -243,6 +244,29 @@ namespace ValleyCamcorder
                 Place(0,0);yield return Drive(27);
                 float travel=0,measured=0,peakRPM=0,high=0,side=0,angle=0;
                 var line=bike.Body.position;int firstAir=-1;
+                // Physics may run several times before a character is skinned.
+                // Observe the rig at presentation, without skipping over any fixed steps.
+                float maxAlong=0,maxOffset=0;
+                int samples=0;
+                bool pictured=false,checking=true;
+                IEnumerator ObserveRide(){
+                    var fence=new WaitForEndOfFrame();
+                    while(checking){
+                        yield return fence;
+                        if(!checking)yield break;
+                        if(bike.Rider!=player||bike.Speed<12||avatar.BicycleAnatomy==null)continue;
+                        var hip=avatar.DeformationJoints[0].position;
+                        var reference=ValleyCycleAnatomy.WorldPoint(bike,avatar.BicycleAnatomy.Hip);
+                        maxOffset=Mathf.Max(maxOffset,Vector3.Distance(hip,reference));
+                        maxAlong=Mathf.Max(maxAlong,Mathf.Abs(Vector3.Dot(hip-reference,bike.Forward)));
+                        samples++;
+                        if(!pictured&&travel>=(sprint?172:100)){
+                            pictured=true;
+                            Capture(sprint?"Sprint.png":"Cruise.png",true);
+                        }
+                    }
+                }
+                StartCoroutine(ObserveRide());
                 int contacts=0,total=0;
                 for(float time=0;time<12;time+=tick){
                     var p=bike.Body.position;
@@ -262,8 +286,12 @@ namespace ValleyCamcorder
                     if(time>=10){measured+=step;total++;if(bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded)contacts++;}
                     peakRPM=Mathf.Max(peakRPM,bike.Motion.Cadence);
                     high=Mathf.Max(high,bike.Speed);
-                    if(time<8&&time+tick>=8)Capture(sprint?"Sprint.png":"Cruise.png",true);
                 }
+                checking=false;
+                // The artist's fit allows up to 114 mm of forward reach and 217 mm of compression.
+                bool together=pictured&&samples>=25&&maxAlong<.16f&&maxOffset<.27f;
+                Debug.Log($"ROAD POSE sprint={sprint} frames={samples} forward={maxAlong:F4} offset={maxOffset:F4} pass={together}");
+                valid&=together;
                 float result=measured/(total*tick);
                 if(sprint)boost=result;else pace=result;
                 bool run=bike.Rider==player&&player.Bicycle==bike&&bike.CanRide&&peakRPM<134&&contacts>=total*.9f&&

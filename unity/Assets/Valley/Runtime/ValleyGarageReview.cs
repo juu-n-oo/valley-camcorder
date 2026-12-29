@@ -112,13 +112,34 @@ namespace ValleyCamcorder
      if(cycle){
       float braking=Time.time+5;
       player.rideControls=new ValleyPlayer.Controls{jumpHeld=true};
-      while(player.Bicycle==bike&&Mathf.Abs(bike.Speed)>.23f&&Time.time<braking)yield return null;
-      player.rideControls=new ValleyPlayer.Controls{range=true};
+      while(player.Bicycle==bike&&(Mathf.Abs(bike.Speed)>.23f||bike.Rolling)&&Time.time<braking)yield return null;
+      float speed=bike.Body.linearVelocity.magnitude;
+      player.rideControls=new ValleyPlayer.Controls{range=true,jumpHeld=true};
       yield return null;player.rideControls=default;
-      float leave=Time.time+3;
-      while(player.Bicycle==bike&&Time.time<leave)yield return null;
-      bool exit=!player.Bicycle&&!player.BicycleFall;
-      Debug.Log($"RAMP {j} bicycle exit={exit}");
+      bool began=bike.Dismounting;
+      float leave=Time.time+3,eyeDelta=0;
+      while(player.Bicycle==bike&&Time.time<leave){
+       var before=player.view.transform.position;
+       yield return null;
+       if(!player.Bicycle)eyeDelta=Vector3.Distance(before,player.view.transform.position);
+      }
+      bool exit=began&&!player.Bicycle&&!player.BicycleFall&&eyeDelta<.18f;
+      Debug.Log($"RAMP {j} bicycle exit={exit} began={began} speed={speed:F3} at={bike.Body.position:F3} eyeJump={eyeDelta:F4} prompt={player.Prompt} fall={(bool)player.BicycleFall}");
+      if(exit){
+       player.rideControls=new ValleyPlayer.Controls{range=true};
+       yield return null;player.rideControls=default;
+       float again=Time.time+3;
+       while(player.Bicycle==bike&&!bike.Ready&&Time.time<again)yield return null;
+       bool boarded=player.Bicycle==bike&&bike.Ready;
+       if(boarded){
+        player.rideControls=new ValleyPlayer.Controls{range=true,jumpHeld=true};
+        yield return null;player.rideControls=default;
+        again=Time.time+3;
+        while(player.Bicycle==bike&&Time.time<again)yield return null;
+       }
+       exit=boarded&&!player.Bicycle&&!player.BicycleFall;
+       Debug.Log($"RAMP {j} bicycle remount={boarded} secondExit={exit} prompt={player.Prompt}");
+      }
       if(!exit)yield break;
       player.fleet.Remove(bike);bike.gameObject.SetActive(false);Destroy(bike.gameObject);
      }

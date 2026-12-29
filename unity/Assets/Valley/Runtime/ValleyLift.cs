@@ -38,8 +38,20 @@ namespace ValleyCamcorder
             car.Cast();
             car.Assemble();
             car.Restore();
+            if(bank.Count==0)UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=RefreshObserver;
             bank.Add(car);
             return car;
+        }
+        static Vector3 lastObserver;
+        // A spectator can cross the entire map after the early physics update.
+        // Re-evaluate the visible landings before culling that first frame,
+        // without advancing the lift, touching audio or following mirror cameras.
+        static void RefreshObserver(UnityEngine.Rendering.ScriptableRenderContext context,Camera eye){
+            if(!driver||!eye||(eye!=driver.view&&eye!=ValleyStrategicView.Overhead))return;
+            var at=eye.transform.position;
+            if((at-lastObserver).sqrMagnitude<.09f)return;
+            lastObserver=at;
+            for(int i=0;i<bank.Count;i++)if(bank[i]&&bank[i].Usable)bank[i].Present(at,0,false);
         }
         internal static void ResetAll(){
             for(int i=0;i<bank.Count;i++)if(bank[i])bank[i].Restore();
@@ -92,6 +104,24 @@ namespace ValleyCamcorder
         }
         internal Vector3 Landing(int floor)=>sill+Vector3.up*LiftDispatch.Level(floor);
         internal Vector3 Lobby(int floor)=>Landing(floor)+front;
+        // A single sole probe can fall into the 5 mm running clearance between
+        // the two solids. Require an open, level car and support under both
+        // sides of that same foot. Never span an absent or travelling cabin.
+        internal bool SillSupport(Vector3 foot,out RaycastHit support)
+        {
+            support=default;
+            int level=Floor;
+            if(!Usable||Moving||level<1||level>Floors||!IsOpen(level))return false;
+            var p=Relative(foot);
+            if(Mathf.Abs(p.x)>.484f||Mathf.Abs(p.y-Height)>.07f||Mathf.Abs(p.z+.1425f)>.0035f)return false;
+            var from=foot+Vector3.up*.16f;
+            if(!gates[level].floor.Raycast(new Ray(from+front*.018f,Vector3.down),out var a,.26f)||
+               !gates[0].floor.Raycast(new Ray(from-front*.018f,Vector3.down),out var b,.26f)||
+               Mathf.Abs(a.point.y-b.point.y)>.003f||a.normal.y<.98f||b.normal.y<.98f)return false;
+            support=p.z<-.1425f?b:a;
+            support.point=new Vector3(foot.x,support.point.y,foot.z);
+            return true;
+        }
         internal float Estimate(int from,int to)=>Usable?run.Estimate(from,to):float.PositiveInfinity;
         internal bool Call(int floor,int direction)
         {
@@ -242,6 +272,7 @@ namespace ValleyCamcorder
             ending=locked;
             float dt=locked?0:Time.deltaTime;
             var ear=driver.sound?driver.sound.Ear:driver.transform.position;
+            lastObserver=ear;
             bool dirty=false;
             int count=-1;
             using var timer=new FieldTrace.Measurement("Quarter.Lifts");
@@ -275,6 +306,7 @@ namespace ValleyCamcorder
         {
             bank.Remove(this);
             if(bank.Count==0){
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=RefreshObserver;
                 driver=null;
                 ending=false;
                 lastFrame=-1;

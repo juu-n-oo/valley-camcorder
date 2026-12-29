@@ -219,6 +219,8 @@ namespace ValleyCamcorder
             float cockpit=orbitRear||input.rearView||GetComponent<ValleyYunmi>()?.ThirdPerson==true ? 0 :
                 settle*(1-Mathf.SmoothStep(0,1,Mathf.Abs(bicycleHeadYaw)/78f))*
                 (1-Mathf.SmoothStep(0,1,Mathf.Abs(pitch)/55f));
+            if(Bicycle.Dismounting)cockpit*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(
+                ValleyCycleReference.DismountDuration-.42f,ValleyCycleReference.DismountDuration,Bicycle.DismountAge));
             if(normalNearClip<=0)normalNearClip=view.nearClipPlane;
             view.nearClipPlane=Mathf.Lerp(normalNearClip,.155f,cockpit);
             view.transform.position-=cockpit*(facing*new Vector3(0,.09f,.105f));
@@ -341,9 +343,10 @@ namespace ValleyCamcorder
         {
             var bike=Bicycle;
             if(!StandingPoint(bike.At(local),out foot,bike.visualRider.HitTarget))return false;
-            var start=bike.FrameCentre+Vector3.up*.44f;
-            var path=foot+Vector3.up*.82f-start;
-            int count=Physics.SphereCastNonAlloc(start,.20f,path.normalized,orbitHits,path.magnitude,
+            const float scale=ValleyNajin.ChildScale;
+            var start=bike.FrameCentre+Vector3.up*(.44f*scale);
+            var path=foot+Vector3.up*(.82f*scale)-start;
+            int count=Physics.SphereCastNonAlloc(start,.24f*scale,path.normalized,orbitHits,path.magnitude,
                 interactionMask,QueryTriggerInteraction.Ignore);
             if(count==orbitHits.Length)return false;
             for(int i=0;i<count;i++){
@@ -370,7 +373,8 @@ namespace ValleyCamcorder
             if(!BicycleLanding(bicycleExitLocal,out var foot)){Bicycle.CancelDismount();ShowInteractionNotice("NEED ROOM BESIDE THE BICYCLE");return true;}
             RestoreRidingLens();
             Equipment.StowImmediately();var bike=Bicycle;var lookYaw=yaw+bicycleHeadYaw;Bicycle=null;bike.Dismount();Warp(foot,lookYaw,pitch);
-            body.enabled=true;stance=1.51f;view.transform.localPosition=Vector3.up*stance;last=foot;
+            body.enabled=true;stance=1.51f*ValleyNajin.ChildScale;
+            view.transform.localPosition=Vector3.up*stance;last=transform.position;
             SetDrawn(bicycleWasDrawn,true);return true;
         }
         internal void BicycleEject(ValleyBicycle bike,Vector3 velocity,float strength,string cause)
@@ -484,7 +488,7 @@ namespace ValleyCamcorder
             {
                 var settle=Mathf.SmoothStep(0,1,Mathf.Clamp01((bike.DismountAge-(ValleyCycleReference.DismountDuration-.42f))/.42f));
                 // Warp keeps a 25 mm capsule clearance above the sampled floor.
-                eye=Vector3.Lerp(eye,bike.transform.TransformPoint(bicycleExitFootLocal)+Vector3.up*1.535f,settle);
+                eye=Vector3.Lerp(eye,bike.transform.TransformPoint(bicycleExitFootLocal)+Vector3.up*(1.51f*ValleyNajin.ChildScale+.025f),settle);
             }
             return BicycleFirstPersonEye=eye;
         }

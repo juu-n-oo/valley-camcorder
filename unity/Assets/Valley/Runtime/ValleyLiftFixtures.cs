@@ -216,7 +216,7 @@ namespace ValleyCamcorder
         }
         bool inSight;
         int nearest,furthest;
-        void Present(Vector3 ear,float dt)
+        void Present(Vector3 ear,float dt,bool listen=true)
         {
             float distance=(ear-sill).sqrMagnitude;
             if(distance>84*84&&!inSight)return;
@@ -260,7 +260,7 @@ namespace ValleyCamcorder
                 lamp.renderMode=LightRenderMode.Auto;
             }
             if(lamp&&lamp.enabled!=bright)lamp.enabled=bright;
-            Mix(local,dt);
+            if(listen)Mix(local,dt);
         }
         // Reuse the same off-axis projection and restored full player as
         // the guest-room mirrors. The image plane moves with the cabin.

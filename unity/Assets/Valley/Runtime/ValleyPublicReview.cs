@@ -120,6 +120,8 @@ namespace ValleyCamcorder
       }
      }
     }
+    if(cause==null&&player.LimitAt(p)!=ValleyPlayer.Limit.None)cause="out-of-bounds";
+    if(cause==null&&player.StrategicView&&player.StrategicView.Restricted(p,true))cause="far-hq";
     if(cause==null&&checkAddress)landings++;
     if(cause!=null){
      blocked++;
@@ -236,7 +238,7 @@ namespace ValleyCamcorder
       yield return null;
      }
      if(!passed){
-      Debug.LogWarning($"CLIMB failed {a.number} {k} {label} here={last:F3} target={check.target:F3} actual={no}/{floor}/{room} expected={check.level} remaining={residual:F2}");break;
+      Debug.LogWarning($"CLIMB failed {a.number} {k} {label} here={last:F3} target={check.target:F3} actual={no}/{floor}/{room} expected={check.level} remaining={residual:F2} hp={player.Health} limit={player.WarningCause}");break;
      }
      if(check.label?.EndsWith("-Inside")==true)seated++;
     }

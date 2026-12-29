@@ -759,10 +759,14 @@ namespace ValleyCamcorder
             if(!world.Map.Walkable(at) || !Physics.Raycast(at+Vector3.up*.48f,Vector3.down,out var floor,1.12f,
                 interactionMask,QueryTriggerInteraction.Ignore)) return false;
             at=floor.point;
-            if(world.Map.RiverAbove(at+Vector3.up*.30f) ||
-                !Facilities.CanEnterTent(transform.position,at,1.62f,false)) return false;
-            foreach(var overlap in Physics.OverlapCapsule(at+Vector3.up*.29f,at+Vector3.up*1.50f,.225f,
-                interactionMask,QueryTriggerInteraction.Ignore))if(overlap!=ignored)return false;
+            // Use the same standing capsule as Move. Warp leaves 25 mm under
+            // the controller and the local capsule centre includes another 20 mm.
+            const float h=1.73f*ValleyNajin.ChildScale,r=.24f*ValleyNajin.ChildScale;
+            if(floor.normal.y<Mathf.Max(.5f,Mathf.Cos(body.slopeLimit*Mathf.Deg2Rad))||
+                world.Map.RiverAbove(at+Vector3.up*.30f) ||
+                !Facilities.CanEnterTent(transform.position,at,h+.045f,false)) return false;
+            foreach(var overlap in Physics.OverlapCapsule(at+Vector3.up*(r+.045f),at+Vector3.up*(h-r+.045f),r,
+                interactionMask,QueryTriggerInteraction.Ignore))if(overlap!=ignored&&overlap!=body)return false;
             foot=at;
             return true;
         }

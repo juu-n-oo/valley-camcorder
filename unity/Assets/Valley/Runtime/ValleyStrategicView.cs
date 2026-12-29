@@ -196,7 +196,10 @@ namespace ValleyCamcorder
         string message;
         internal string Home {get;private set;}
         internal string EnemyHome=>Home==null?null:Home=="NE HQ"?"SW HQ":"NE HQ";
-        internal const float ProtectedRadius=50;
+        // The old valley radius covers stair cores on both sides of the
+        // housing estate. Keep the spawn bays and their 13 m pads protected
+        // without reserving any of the residential towers for just one side.
+        internal static float ProtectedRadius=>ValleyBlock.Active?18f:50f;
         internal bool Restricted(Vector3 at,bool hostile){
             if(Home==null||!RunningSession||Managed&&(Rules.Individual||Rules.mode is BattleKind.CaptureTheFlag or BattleKind.Tag or BattleKind.MultiFaction or BattleKind.Escort or BattleKind.TreasureHunt))return false;
             var delta=at-MarkerFor(hostile?Home:EnemyHome);
