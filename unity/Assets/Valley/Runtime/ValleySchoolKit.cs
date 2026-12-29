@@ -121,6 +121,7 @@ namespace ValleyCamcorder
             outfit.Add(x.gameObject);
             x.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             var rend=x.gameObject.AddComponent<MeshRenderer>();
+            if(!paper&&parent is 3 or 5)CorePiece(rend,parent);
             if(paper&&mesh!=kitMeshes[28]){
                 rend.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 // Hide the small-print layer only once each character is subpixel.
@@ -159,6 +160,7 @@ namespace ValleyCamcorder
             plates[slot]=c;
         }
         internal void Dress(SchoolLook a){
+            patrolChest=patrolMask=null;
             foreach(var obj in outfit){obj.SetActive(false);Destroy(obj);}
             outfit.Clear();painted.Clear();Array.Clear(plates,0,7);
             kitPull=null;kitLift=quiet=adjustment=0;
@@ -180,7 +182,7 @@ namespace ValleyCamcorder
                 var part=piece(kitMeshes[id],bone,color??Color.white,slot,paper);
                 // The bottom 85 mm of parts 2 and 4 are bare elbow and
                 // wrist. Keep skin attached to the joint, even in a gust.
-                if((id<=9&&id!=2&&id!=4)||id==13)part.gameObject.AddComponent<ValleyClothEdge>().Init(kitMeshes[id].bounds,id);
+                if((id<=9&&id!=2&&id!=4)||id==13)part.gameObject.AddComponent<ValleyClothEdge>().Init(kitMeshes[id].bounds,id,playerFit&&id==5);
                 if(id==38)part.gameObject.AddComponent<ValleyPackSpring>();
                 return part;
             }
@@ -263,8 +265,10 @@ namespace ValleyCamcorder
                 part.gameObject.layer=bone.gameObject.layer;
                 var filter=part.gameObject.AddComponent<MeshFilter>();
                 filter.sharedMesh=mesh;
-                if((i==7||i==13)&&mesh==kitMeshes[4])arms.Forearm(i==7?0:1,filter);
+                if((i==7||i==13)&&(mesh==kitMeshes[4]||mesh==kitMeshes[5]))
+                    arms.Forearm(i==7?0:1,filter,mesh==kitMeshes[5]);
                 var render=part.gameObject.AddComponent<MeshRenderer>();
+                if(!paper&&i is 3 or 5)render.allowOcclusionWhenDynamic=false;
                 render.sharedMaterial=ink;
                 var dyes=IndexFit.Clothes;
                 int dye=i==3||i==6||i==7||i==12||i==13?(dyes[1]>0?dyes[1]:dyes[0]):
@@ -337,7 +341,7 @@ namespace ValleyCamcorder
         MaterialPropertyBlock block;
         Vector3 point,previous,trail,velocity;
         float neck,lastTick,nextTick,jitter;
-        bool tracking,lower,hood,studyClock;
+        bool tracking,lower,hood,studyClock,heldCuff;
         int pattern;
         static readonly int ClockId=Shader.PropertyToID("_HemClock");
         static readonly int CoatId=Shader.PropertyToID("_FieldCoat");
@@ -365,9 +369,18 @@ namespace ValleyCamcorder
         internal static void Weather(Vector3 eye,Vector3 wind){
             listener=eye;air=wind;airFrame=Time.frameCount;
         }
-        internal void Init(Bounds bounds,int id){
+        internal void Init(Bounds bounds,int id,bool held=false){
+            heldCuff=held;
             surface=GetComponent<Renderer>();
             pattern=id;
+            // The shader moves vertices outside the imported bounds. Cover
+            // the 210 mm maximum hip fold, the shared knee cap and 12 mm
+            // wind in model space. The mesh and colliders stay unchanged.
+            var room=id<=1?new Vector3(.15f,.23f,.18f):
+                     id is >=6 and <=9?new Vector3(.12f,.13f,.13f):Vector3.one*.015f;
+            var envelope=bounds;
+            envelope.Expand(2*room);
+            surface.localBounds=envelope;
             point=bounds.center;point.y=bounds.min.y;
             neck=id<=1?bounds.max.y:0;
             lower=id>=6&&id<=9;
@@ -514,7 +527,12 @@ namespace ValleyCamcorder
             if(!inspected&&(now<nextTick||Time.deltaTime<=0))return;
             bool paired=lower&&wind&&shin&&thigh&&(shin.position-listener).sqrMagnitude<100;
             bool closeStudy=inspected&&(transform.position-listener).sqrMagnitude<100;
-            if(!surface||!closeStudy&&!paired&&!surface.isVisible){tracking=false;nextTick=now+.061f+jitter;return;}
+            // Waist and knees use the current bones, including the first
+            // visible frame following a quick turn out of cover.
+            bool closeWaist=belt&&wind&&(belt.position-listener).sqrMagnitude<14*14;
+            if(!surface||!closeStudy&&!paired&&!closeWaist&&!surface.isVisible){
+                tracking=false;nextTick=now+.061f+jitter;return;
+            }
             float elapsed=closeStudy?inspectionStep:Time.deltaTime;
             bool clear=closeStudy&&inspectionReset;
             if(clear){tracking=false;trail=velocity=Vector3.zero;}
@@ -546,6 +564,9 @@ namespace ValleyCamcorder
             float wet=block.GetVector(lower?LowerId:CoatId).x;
             var flow=transform.InverseTransformDirection((wind?air*.43f:Vector3.zero)-displacement/dt);
             var slip=Vector3.ClampMagnitude(flow*.002f,.012f)*(1-.42f*wet);
+            // An elastic wrist band moves with the hand. Keep a little
+            // give (0.6 mm in model space), independent of the loose hood.
+            if(heldCuff)slip*=.05f;
             // Only the loose lower lip can flutter. Leave the mask, crown
             // and helmet rigid, with less travel toward the neck.
             if(hood){slip*=.62f;slip.z=Mathf.Min(.003f,slip.z);}
@@ -619,7 +640,9 @@ namespace ValleyCamcorder
         Mesh mascot;
         int fitMask=-1;
         internal MeshFilter WristSurface(int side)=>forearms[side];
-        internal void Forearm(int side,MeshFilter part){
+        internal bool Cuffed {get;private set;}
+        internal void Forearm(int side,MeshFilter part,bool cuff){
+            Cuffed=cuff;
             forearms[side]=part;
             mascot=part.sharedMesh;
         }
@@ -632,8 +655,38 @@ namespace ValleyCamcorder
                 Mathf.Abs(socket.lossyScale.y)>(1+ValleyNajin.ChildScale)*.5f;
             int mask=(Large(left)?1:0)|(Large(right)?2:0);
             if(mask==fitMask)return;
-            for(int i=0;i<2;i++)if(forearms[i])forearms[i].sharedMesh=FitHand(mascot,(mask>>i)&1);
+            for(int i=0;i<2;i++)if(forearms[i])
+                forearms[i].sharedMesh=Cuffed?FitCuff(mascot):FitHand(mascot,(mask>>i)&1);
             fitMask=mask;
+        }
+        // The 24-station ribbed cuff has a turned-in rim and an end
+        // face. Preserve both. Its 13 mm offset fits the mascot's preview
+        // palm, while the moving player grips about the forearm axis.
+        // Keep the original mesh for previews, physics copies and NPCs.
+        static Mesh centredCuff;
+        static Mesh FitCuff(Mesh source){
+            if(centredCuff)return centredCuff;
+            var points=source.vertices;var normals=source.normals;
+            int lip=0;
+            for(int i=0;i<points.Length;i++){
+                var p=points[i];
+                if(p.y>=-.194f)continue;
+                if(Mathf.Abs(p.y+.299f)<.00001f)lip++;
+                float t=Mathf.Clamp01((-.194f-p.y)/.101f);
+                points[i].z-=.013f*t*t*(3-2*t);
+                var n=normals[i];
+                n.y-=n.z*(.013f/.101f)*6*t*(1-t);
+                normals[i]=n.normalized;
+            }
+            if(lip!=24){
+                Debug.LogWarning("Uniform cuff contour changed. Keeping source sleeve.");
+                return centredCuff=source;
+            }
+            var fitted=Instantiate(source);
+            fitted.name=source.name;
+            fitted.vertices=points;fitted.normals=normals;
+            fitted.RecalculateBounds();
+            return centredCuff=fitted;
         }
         // The mascot palm in the fitting screen sits 14 mm off the arm axis.
         // The field rig uses the original articulated hand with a centred,

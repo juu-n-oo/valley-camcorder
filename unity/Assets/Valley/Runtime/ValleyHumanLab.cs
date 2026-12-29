@@ -109,7 +109,12 @@ namespace ValleyCamcorder
             FlexGloves(dt,loosePalm:loose);
             if(mode==0&&ReviewAdjust!=0&&loose)CheckGear(ReviewAdjust,ReviewAdjust==2?-1:1,frame/60,1,true);
             double t=Time.realtimeSinceStartupAsDouble;
+            // Isolated clip playback bypasses AdvancePatrol. Give its foot
+            // solver the same heading as an actor travelling this path.
+            var savedTravel=patrolVelocity;
+            patrolVelocity=facing*Vector3.forward*speed;
             FollowSlope(dt,enhance);
+            patrolVelocity=savedTravel;
             LabIK=(Time.realtimeSinceStartupAsDouble-t)*1000;
         }
     }
@@ -483,6 +488,8 @@ namespace ValleyCamcorder
             view.nearClipPlane=.015f;view.fieldOfView=40;
             // Hand chains can live under the camera. Preserve their solved world
             // transforms through this second camera move just like ValleyNajin.Camera.
+            var item=hero&&gradePilot?player.Equipment.PresentationRoot:null;
+            var ip=item?item.position:default;var ir=item?item.rotation:default;
             var lp=left?left.position:default;var lr=left?left.rotation:default;
             var rp=right?right.position:default;var rr=right?right.rotation:default;
             view.transform.SetPositionAndRotation(centre+offset*distance,Quaternion.LookRotation(-offset,Vector3.up));
@@ -492,6 +499,7 @@ namespace ValleyCamcorder
             if(Actor&&(Actor.Fallen||Actor.Rising))clock=Time.time;
             ValleyClothEdge.ObservePose(view.transform.position,cloth?clothStep:0,clock,
                 clothReset||!cloth,air?rig.LabWind:null);
+            if(item)item.SetPositionAndRotation(ip,ir);
             if(left)left.SetPositionAndRotation(lp,lr);
             if(right)right.SetPositionAndRotation(rp,rr);
         }

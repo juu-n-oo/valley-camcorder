@@ -220,6 +220,8 @@ namespace ValleyCamcorder
             static readonly float[] pitchDegrees={-18,-11,-6,-3,-1,-.75f,.75f,1,4,8,12,14,16,18,22,27,31,35,42,54,68};
             const int gridSize=12;
             internal Transform ankle,source;
+            internal Vector3[] localSurface=System.Array.Empty<Vector3>();
+            internal Vector3[] worldSurface=System.Array.Empty<Vector3>();
             internal readonly Vector3[] markers=new Vector3[gridSize+pitchDegrees.Length];
             internal readonly Vector3[] points=new Vector3[gridSize+pitchDegrees.Length],floor=new Vector3[gridSize+pitchDegrees.Length];
             internal readonly bool[] sampled=new bool[gridSize+pitchDegrees.Length];
@@ -229,6 +231,7 @@ namespace ValleyCamcorder
             {
                 ankle=joint;source=shoe;
                 count=grid=0;
+                localSurface=worldSurface=System.Array.Empty<Vector3>();
                 if(!joint||!shoe)return;
                 var vertices=new List<Vector3>();
                 var scratch=new List<Vector3>();
@@ -248,6 +251,8 @@ namespace ValleyCamcorder
                     finally{Object.Destroy(mesh);}
                 }
                 if(vertices.Count==0)return;
+                localSurface=vertices.ToArray();
+                worldSurface=new Vector3[vertices.Count];
                 var box=new Bounds(vertices[0],Vector3.zero);
                 foreach(var v in vertices)box.Encapsulate(v);
                 for(int i=0;i<markers.Length;i++)markers[i]=Vector3.one*float.PositiveInfinity;
@@ -327,6 +332,58 @@ namespace ValleyCamcorder
                 Dot(ScreenPoint(p),color,5);
                 Link(p,floor,color,1.5f);
             }
+        }
+        // Inspector only. Compare the actual displayed shoes in the same
+        // frame. Positive projection gaps prove separation, negative ones
+        // are conservative candidates for a closer look. Calf clearance
+        // uses a tapered envelope along the opposite ankle-knee segment.
+        internal Vector3 ShoeSpacing(Vector3 forward,Vector3 leftKnee,Vector3 rightKnee){
+            var left=shoes[0];var right=shoes[1];
+            float Calf(Outsole shoe,Transform other,Vector3 knee){
+                var lower=other.position;
+                var line=knee-lower;
+                float inv=1/Mathf.Max(1e-9f,line.sqrMagnitude);
+                var origin=shoe.ankle.localToWorldMatrix;
+                float gap=float.PositiveInfinity;
+                for(int i=0;i<shoe.localSurface.Length;i++){
+                    var point=origin.MultiplyPoint3x4(shoe.localSurface[i]);
+                    shoe.worldSurface[i]=point;
+                    var delta=point-lower;
+                    float u=Mathf.Clamp01(Vector3.Dot(delta,line)*inv);
+                    float radius=Mathf.Lerp(.025f,.044f,Mathf.Min(1,u*1.65f));
+                    gap=Mathf.Min(gap,(delta-u*line).magnitude-radius);
+                }
+                return gap;
+            }
+            if(left.localSurface.Length==0||right.localSurface.Length==0)return Vector3.one*float.NaN;
+            float l=Calf(left,right.ankle,rightKnee);
+            float r=Calf(right,left.ankle,leftKnee);
+            float gap=float.NegativeInfinity;
+            void Check(Vector3 axis){
+                if(axis.sqrMagnitude<.00001f)return;
+                axis.Normalize();
+                float lo=float.PositiveInfinity,hi=float.NegativeInfinity;
+                float a=lo,b=hi;
+                foreach(var p in left.worldSurface){
+                    float v=Vector3.Dot(p,axis);
+                    lo=Mathf.Min(lo,v);hi=Mathf.Max(hi,v);
+                }
+                foreach(var p in right.worldSurface){
+                    float v=Vector3.Dot(p,axis);
+                    a=Mathf.Min(a,v);b=Mathf.Max(b,v);
+                }
+                gap=Mathf.Max(gap,Mathf.Max(a-hi,lo-b));
+            }
+            var across=Vector3.Cross(Vector3.up,forward);
+            var line=right.ankle.position-left.ankle.position;
+            Check(across);Check(forward);Check(Vector3.up);Check(line);
+            if(gap<.006f){
+                Check(left.ankle.up);Check(right.ankle.up);
+                Check(left.ankle.forward);Check(right.ankle.forward);
+                Check(Vector3.ProjectOnPlane(line,forward));
+                Check(Vector3.ProjectOnPlane(line,Vector3.up));
+            }
+            return new Vector3(gap,l,r)*1000;
         }
         internal Vector2 RollingSoles=>new(shoes[0].rolling,shoes[1].rolling);
         internal int RollingSamples=>shoes[0].rollHits+shoes[1].rollHits;

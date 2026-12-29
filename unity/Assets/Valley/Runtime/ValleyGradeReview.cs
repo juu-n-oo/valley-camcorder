@@ -18,10 +18,11 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyNajin
     {
+        internal bool inspectingStride;
         internal void GradeFrame(float dt)
         {
             ReviewStepSeconds=dt;
-            LateUpdate();
+            ApplyFrame();
         }
     }
 
@@ -59,8 +60,31 @@ namespace ValleyCamcorder
         internal bool GradeSliding=>Actor?Actor.GradeSliding:player.momentum.Sliding;
 
         internal float GradePhase=>Actor?Actor.LabGait:Mathf.Repeat(rig.ReviewPhase/(Mathf.PI*2),1);
+        internal void EquipStride(int who){
+            // Keep the active third-person gun solve. The inspector still
+            // drives its single late update after the controller, at 60 Hz.
+            Focus(0);elevation=3;distance=1.95f;
+            gradeCarry=false;
+            if(Actor){Actor.ArmForMatch();return;}
+            rig.inspectingStride=true;
+            rig.enabled=true;
+            player.Equipment.PresentationRoot.gameObject.SetActive(true);
+            int slot=who==2?23:who==3?2:7;
+            player.gadgets[1]=slot;
+            player.Equipment.Select(slot);
+        }
+        internal bool StrideEquipped=>Actor?
+            Actor.FieldGun&&Actor.FieldGun.gameObject.activeInHierarchy:
+            player.FitThirdPersonShot&&player.Equipment.Visible&&
+            player.Equipment.WeaponRoot&&player.Equipment.WeaponRoot.gameObject.activeInHierarchy&&
+            Mathf.Abs(player.Equipment.PresentationRoot.localScale.y)>.1f&&
+            player.hands.CurrentLeft?.frame.gameObject.activeInHierarchy==true&&
+            player.hands.CurrentRight?.frame.gameObject.activeInHierarchy==true;
         internal void StartGrade(int subject,int motion,Vector3 at,Vector3 direction,bool reference,bool carry=false)
         {
+            // Player.Update normally restores the previous third-person
+            // presentation before changing kit or driving the next step.
+            rig.RestoreDisplay();
             gradeReference=reference;
             gradeCarry=carry;
             gradePace=motion;
@@ -91,6 +115,7 @@ namespace ValleyCamcorder
                 float speed=gradePace==2?3.25f:1.28f;
                 Actor.WalkGrade(GradeMoving?gradeCourse*speed:Vector3.zero,GradeDt);
             }else{
+                rig.RestoreDisplay();
                 player.CombatBoundary.Reset();
                 player.ReviewEndurance();
                 var input=new ValleyPlayer.Controls{
@@ -148,7 +173,7 @@ namespace ValleyCamcorder
         // Select a real, traversable stretch of the current map. Search both
         // directions and the width of the footprints. Reject ledges, roofs,
         // water and obstacles between the side camera and the measured path.
-        bool GradeRoute(out Vector3 centre,out Vector3 uphill)
+        bool GradeRoute(out Vector3 centre,out Vector3 uphill,bool flat=false)
         {
             centre=uphill=Vector3.zero;
             float best=float.NegativeInfinity;
@@ -162,8 +187,8 @@ namespace ValleyCamcorder
                     var above=anchor+new Vector3(Mathf.Sin(a)*r,12,Mathf.Cos(a)*r);
                     if(!Physics.Raycast(above,Vector3.down,out var h,29,layers,noTriggers))continue;
                     float angle=Vector3.Angle(Vector3.up,h.normal);
-                    if(angle<8||angle>17.5f||!map.Walkable(h.point)||map.RiverAbove(h.point))continue;
-                    var direction=-Vector3.ProjectOnPlane(h.normal,Vector3.up).normalized;
+                    if((flat?angle>1.5f:angle<8||angle>17.5f)||!map.Walkable(h.point)||map.RiverAbove(h.point))continue;
+                    var direction=flat?Vector3.forward:-Vector3.ProjectOnPlane(h.normal,Vector3.up).normalized;
                     var right=Vector3.Cross(Vector3.up,direction);
                     var basis=Quaternion.LookRotation(Vector3.ProjectOnPlane(direction,h.normal),h.normal);
                     if(Physics.CheckBox(h.point+h.normal*.92f,new Vector3(.42f,.76f,2.84f),basis,layers,noTriggers))continue;
@@ -183,7 +208,7 @@ namespace ValleyCamcorder
                         if(clear&&step%3==0&&Physics.Raycast(middle+Vector3.up*.55f,right,1.95f,layers,noTriggers))clear=false;
                         if(clear&&step%3==0&&Physics.Raycast(middle+Vector3.up*.55f,-right,1.95f,layers,noTriggers))clear=false;
                     }
-                    float score=16-Mathf.Abs(15.5f-angle)-error*110;
+                    float score=16-Mathf.Abs((flat?0:15.5f)-angle)-error*110;
                     if(!clear||score<=best)continue;
                     centre=h.point;uphill=direction;best=score;
                     if(score>15.55f)break;
@@ -242,6 +267,68 @@ namespace ValleyCamcorder
             return Vector3.Angle(knee-bones[thigh].position,ankle-knee);
         }
 
+        // Sample the actual posed mesh at the same frames as the inspection
+        // photographs. Position continuity alone misses the original folded
+        // section, whose inner wall turned towards the centre of the leg.
+        static bool GradeThigh(Transform body,string tag,int tick)
+        {
+            foreach(var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+                var mesh=skin.sharedMesh;
+                if(!mesh||!mesh.name.StartsWith("ValleyMesh-0-52",System.StringComparison.Ordinal))continue;
+                var bones=skin.bones;
+                if(bones.Length<11||!bones[7]||!bones[8]||!bones[9]||!bones[10])break;
+                var pose=new Mesh();
+                try{
+                    skin.BakeMesh(pose,true);
+                    var live=pose.vertices;
+                    var bind=mesh.vertices;
+                    var tri=mesh.triangles;
+                    if(live.Length!=bind.Length)break;
+                    // Derive each axis from its rigid band in the same bake.
+                    // The character has a uniform authoring scale below the
+                    // player root. Do not apply it a second time to a pivot.
+                    Vector3 left=default,right=default;
+                    int nl=0,nr=0;
+                    for(int v=0;v<bind.Length;v++){
+                        var p=bind[v];
+                        if(p.y<=.623f||p.y>=.644f)continue;
+                        if(p.x<0){left+=live[v];nl++;}
+                        else{right+=live[v];nr++;}
+                    }
+                    if(nl==0||nr==0)break;
+                    left/=nl;right/=nr;
+                    Vector3 Axis(int i)=>skin.transform.InverseTransformDirection(bones[i].position-bones[i+1].position).normalized;
+                    var leftAxis=Axis(7);var rightAxis=Axis(9);
+                    int leftCount=0,rightCount=0,inward=0;
+                    float least=1,minArea=1;
+                    for(int i=0;i<tri.Length;i+=3){
+                        int a=tri[i],b=tri[i+1],c=tri[i+2];
+                        var centre=(bind[a]+bind[b]+bind[c])/3;
+                        if(centre.y<=.548f||centre.y>=.622f)continue;
+                        bool l=centre.x<0;
+                        if(l)leftCount++;else rightCount++;
+                        var axis=l?leftAxis:rightAxis;
+                        var radial=(live[a]+live[b]+live[c])/3-(l?left:right);
+                        radial-=axis*Vector3.Dot(radial,axis);
+                        var normal=Vector3.Cross(live[b]-live[a],live[c]-live[a]);
+                        float area=normal.magnitude;
+                        float rest=Vector3.Cross(bind[b]-bind[a],bind[c]-bind[a]).magnitude;
+                        float dot=Vector3.Dot(normal,radial)/Mathf.Max(1e-13f,area*radial.magnitude);
+                        if(!(dot>0))inward++;
+                        least=Mathf.Min(least,dot);
+                        minArea=Mathf.Min(minArea,area/Mathf.Max(1e-12f,rest));
+                    }
+                    bool ok=leftCount>1000&&rightCount>1000&&inward==0&&minArea>.1f&&float.IsFinite(least+minArea);
+                    Debug.Log($"GRADE THIGH {tag} tick={tick} left={leftCount} right={rightCount} inward={inward} minDot={least:F4} minArea={minArea:F4} pass={ok}");
+                    return ok;
+                }finally{
+                    UnityEngine.Object.Destroy(pose);
+                }
+            }
+            Debug.LogError($"GRADE THIGH {tag} tick={tick} missing mesh or hip joints pass=False");
+            return false;
+        }
+
         // --grade-landing checks both knees after rendering, including
         // acceleration and touchdown. On the short-sleeved player profiles
         // also measure the real forearm section against each hand socket.
@@ -261,11 +348,72 @@ namespace ValleyCamcorder
                 uniform=worn;
                 if(worn)arms=body.GetComponentInChildren<ValleyUniformArms>();
             }
+            readonly Vector3[] cuffEdge=new Vector3[24];
+            int cuffSamples,cuffContacts,tiltTick=-1;
+            float cuffTilt,cuffGap,deepest,leastDepth=float.PositiveInfinity,leastCover=float.PositiveInfinity;
+            bool Cuff(int side,Transform socket,MeshFilter part,Mesh mesh,int tick){
+                if(!part.TryGetComponent<MeshRenderer>(out var cloth)||!cloth.enabled||cloth.forceRenderingOff)return false;
+                cloth.GetPropertyBlock(sleevePaint);
+                if(Mathf.Abs(sleevePaint.GetFloat("_PlayerWrist")-1)>.01f)return false;
+                if(models[side]!=mesh){
+                    var lip=System.Array.FindAll(mesh.vertices,p=>Mathf.Abs(p.y+.299f)<.00001f);
+                    if(lip.Length!=24)return false;
+                    System.Array.Sort(lip,(a,b)=>Mathf.Atan2(a.z,a.x).CompareTo(Mathf.Atan2(b.z,b.x)));
+                    rings[side]=lip;models[side]=mesh;
+                }
+                // Reproduce SchoolInk's wind on the turned-in edge. The
+                // terminal ring is at the hem minimum so its weight is 1.
+                var hem=sleevePaint.GetVector("_Hem");
+                float clock=sleevePaint.GetFloat("_HemClock");
+                float phase=(clock>0?clock-1:Time.time)*3.2f;
+                var m=part.transform.localToWorldMatrix;
+                var axis=m.MultiplyVector(Vector3.down).normalized;
+                var mid=Vector3.zero;
+                for(int i=0;i<24;i++){
+                    var p=rings[side][i];
+                    var shift=(Vector3)hem*(.8f+.2f*Mathf.Sin(49*p.x+34*p.z+phase));
+                    // Work in offsets from the joint to retain precision on
+                    // routes hundreds of metres from the world origin.
+                    cuffEdge[i]=m.MultiplyPoint3x4(p+shift)-socket.position;
+                    mid+=cuffEdge[i];
+                }
+                mid/=24;
+                float mm=1000*(mid-m.MultiplyVector(Vector3.down*.005f)).magnitude;
+                float tilt=Vector3.Angle(axis,socket.forward);
+                float radius=16*Mathf.Abs(socket.lossyScale.y);
+                float cover=float.PositiveInfinity,inset=float.PositiveInfinity,error=0;
+                for(int i=0;i<24;i++){
+                    // Check the whole chord against the real hand socket,
+                    // not just its vertices. Require coverage of the full
+                    // wrist radius even when the palm bends relative to it.
+                    var a=Vector3.ProjectOnPlane(cuffEdge[i],axis);
+                    var edge=Vector3.ProjectOnPlane(cuffEdge[(i+1)%24],axis)-a;
+                    if(edge.sqrMagnitude<1e-10f)return false;
+                    var near=a+edge*Mathf.Clamp01(-Vector3.Dot(a,edge)/edge.sqrMagnitude);
+                    cover=Mathf.Min(cover,1000*near.magnitude-radius);
+                    inset=Mathf.Min(inset,1000*Vector3.Dot(cuffEdge[i],axis));
+                    var p=rings[side][i];p.y=0;
+                    float k=new Vector2(p.x/.035f,p.z/.037f).magnitude;
+                    if(k<.0001f)return false;
+                    error=Mathf.Max(error,1000*(cuffEdge[i]-mid-m.MultiplyVector(p/k)).magnitude);
+                }
+                if(!float.IsFinite(mm+tilt+radius+cover+inset+error)||radius<1)return false;
+                if(mm>centreError||error>radiusError)wristPeak=tick;
+                centreError=Mathf.Max(centreError,mm);radiusError=Mathf.Max(radiusError,error);
+                if(tilt>cuffTilt){cuffTilt=tilt;tiltTick=tick;}
+                cuffGap=Mathf.Max(cuffGap,-Mathf.Min(cover,inset));
+                leastCover=Mathf.Min(leastCover,cover);leastDepth=Mathf.Min(leastDepth,inset);
+                deepest=Mathf.Max(deepest,1000*Vector3.Dot(mid,axis));
+                cuffSamples++;
+                if(cover>=0&&inset>0)cuffContacts++;
+                return true;
+            }
             bool Wrist(int side,Transform socket,int tick){
                 var part=arms?arms.WristSurface(side):null;
                 if(!socket||!socket.gameObject.activeInHierarchy||!part||!part.gameObject.activeInHierarchy)return false;
                 var mesh=part.sharedMesh;
                 if(!mesh)return false;
+                if(arms.Cuffed)return Cuff(side,socket,part,mesh,tick);
                 if(models[side]!=mesh){
                     var points=System.Array.FindAll(mesh.vertices,p=>Mathf.Abs(p.y+.294f)<.00001f);
                     if(points.Length!=56)return false; // two side normals per point
@@ -316,6 +464,12 @@ namespace ValleyCamcorder
                 Debug.Log($"GRADE WAIST {tag} frames={frames} snapshots={waists} pass={traced}");
                 aligned&=traced;
                 if(!uniform)return aligned;
+                if(arms&&arms.Cuffed){
+                    bool joined=wrists==frames*2&&cuffSamples==wrists&&cuffContacts==wrists&&
+                        missingWrist<0&&centreError<.5f&&radiusError<1&&cuffGap<.5f;
+                    Debug.Log($"GRADE WRIST {tag} frames={frames} samples={wrists} centreMm={centreError:F4} radiusErrorMm={radiusError:F4} tick={wristPeak} missing={missingWrist} cuff={cuffSamples} contacts={cuffContacts} tiltDeg={cuffTilt:F2} tiltTick={tiltTick} gapMm={cuffGap:F4} coverMm={leastCover:F4} insetMm={leastDepth:F4} deepestMm={deepest:F4} pass={joined}");
+                    return aligned&&joined;
+                }
                 bool fitted=wrists==frames*2&&skinSamples==wrists&&missingWrist<0&&centreError<.5f&&radiusError<1;
                 Debug.Log($"GRADE WRIST {tag} frames={frames} samples={wrists} centreMm={centreError:F4} radiusErrorMm={radiusError:F4} tick={wristPeak} missing={missingWrist} skin={skinSamples} pass={fitted}");
                 return aligned&&fitted;
@@ -409,6 +563,12 @@ namespace ValleyCamcorder
             int shots=0;
             var args=System.Environment.GetCommandLineArgs();
             bool film=System.Array.IndexOf(args,"--grade-film")>=0;
+            bool tracks=System.Array.IndexOf(args,"--stride-views")>=0;
+            bool tracksOnly=System.Array.IndexOf(args,"--stride-only")>=0;
+            bool profileView=System.Array.IndexOf(args,"--stride-side")>=0;
+            bool armedStride=System.Array.IndexOf(args,"--stride-carry")>=0;
+            bool reverseView=System.Array.IndexOf(args,"--stride-rear")>=0;
+            var lanes=new StringBuilder("subject,pace,sign,tick,cycle,mask,leftHip,rightHip,leftKnee,rightKnee,leftAnkle,rightAnkle,leftUp,rightUp,leftForward,rightForward,leftKneeForward,rightKneeForward,leftKneeY,rightKneeY,leftHipAhead,rightHipAhead,leftHipHeight,rightHipHeight,shoeProjection,leftToCalf,rightToCalf,leftElbowDrop,rightElbowDrop,leftArmSwing,rightArmSwing\n");
             bool reference=System.Array.IndexOf(args,"--grade-reference")>=0;
             bool slow=System.Array.IndexOf(args,"--grade-slow")>=0;
             bool landing=System.Array.IndexOf(args,"--grade-landing")>=0;
@@ -416,7 +576,8 @@ namespace ValleyCamcorder
             int subjects=System.Array.IndexOf(args,"--grade-roles")>=0?5:3;
             int cases=0;
             Debug.Log($"GRADE MODE reference={reference} slow={slow} film={film}");
-            if(!GradeRoute(out var site,out var axis)){
+            bool flat=System.Array.IndexOf(args,"--stride-plane")>=0;
+            if(!GradeRoute(out var site,out var axis,flat)){
                 Debug.LogError("GRADE no unobstructed two-way route");
                 finish(0,false);yield break;
             }
@@ -443,19 +604,28 @@ namespace ValleyCamcorder
                 finish(shots,pass);yield break;
             }
             var wait=new WaitForEndOfFrame();
+            ValleyNajin.OldRunTrack=System.Array.IndexOf(args,"--stride-reference")>=0;
             for(int who=0;who<subjects;who++)for(int pace=1;pace<=(slow&&who>=2?3:2);pace++){
+                if(tracksOnly&&pace!=2)continue;
                 bool hero=who>=2;
                 float ascending=0,climbSpeed=0;
                 for(int sign=1;sign>=-1;sign-=2){
                     var dir=axis*sign;
                     var start=starts[hero?1:0,pace-1,sign>0?0:1];
-                    lab.StartGrade(who,pace,start,dir,reference);
+                    lab.StartGrade(who,pace,start,dir,reference,armedStride);
+                    if(tracks){
+                        lab.Turn(profileView?(reverseView?-90:90):((sign<0)^reverseView?180:0));
+                        if(armedStride)lab.EquipStride(who);
+                    }
                     cases++;
                     int count=hero&&pace==2?51:70;
                     int n=0,support=0,feet=0,previous=0,slips=0,unsupported=0,doubleContact=0;
                     Vector2 previousKnee=default;
                     float peakKnee=0,peakHip=0,priorHip=0;
                     int kneeTick=-1,hipTick=-1;
+                    int nearPairs=0,initialPairs=0,equippedFrames=0;
+                    float lowArm=float.PositiveInfinity,maxArm=-180,minArm=180;
+                    var minRoom=Vector3.positiveInfinity;
                     float startDepth=0,startHip=0,startKnee=0;
                     float hipFore=0,hipRear=0,flexPeak=0,releasePeak=0,loadedShift=0;
                     float maxPace=0,tailPace=0;
@@ -498,6 +668,31 @@ namespace ValleyCamcorder
                         float head=Mathf.Atan2(Vector3.Dot(gaze,dir),gaze.y)*Mathf.Rad2Deg;
                         lab.ReadSoles(out var y,out int hits,out int mask);
                         var rolled=lab.RollingSoles;
+                        // Measure both rigs in the path frame, not the pelvis frame.
+                        // Counter-rotation and forward travel must not inflate width.
+                        var across=Vector3.Cross(Vector3.up,dir).normalized;
+                        float Lateral(int joint)=>Vector3.Dot(bones[joint].position-at,across)*1000;
+                        float Depth(int joint)=>Vector3.Dot(bones[joint].position-at,dir)*1000;
+                        float Height(int joint)=>(bones[joint].position.y-at.y)*1000;
+                        int l=hero?7:9,r=hero?9:15,fl=hero?19:11,fr=hero?20:17;
+                        var room=tracks?lab.ShoeSpacing(dir,bones[l+1].position,bones[r+1].position):Vector3.one*float.NaN;
+                        int upper=hero?3:6,other=hero?5:12;
+                        var armL=bones[upper+1].position-bones[upper].position;
+                        var armR=bones[other+1].position-bones[other].position;
+                        float angleL=Mathf.Atan2(-Vector3.Dot(armL,dir),-armL.y)*Mathf.Rad2Deg;
+                        float angleR=Mathf.Atan2(-Vector3.Dot(armR,dir),-armR.y)*Mathf.Rad2Deg;
+                        if(tracks){
+                            bool close=!float.IsFinite(room.x+room.y+room.z)||room.x<=0||room.y<=0||room.z<=0;
+                            if(tick>=18){
+                                minRoom=Vector3.Min(minRoom,room);
+                                if(armedStride&&lab.StrideEquipped)equippedFrames++;
+                                lowArm=Mathf.Min(lowArm,Mathf.Min(-armL.y,-armR.y));
+                                maxArm=Mathf.Max(maxArm,Mathf.Max(angleL,angleR));
+                                minArm=Mathf.Min(minArm,Mathf.Min(angleL,angleR));
+                                if(close)nearPairs++;
+                            }else if(close)initialPairs++;
+                        }
+                        lanes.AppendLine(System.FormattableString.Invariant($"{who},{pace},{sign},{tick},{lab.GradePhase:F6},{mask},{Lateral(l):F3},{Lateral(r):F3},{Lateral(l+1):F3},{Lateral(r+1):F3},{Lateral(fl):F3},{Lateral(fr):F3},{Height(fl):F3},{Height(fr):F3},{Depth(fl):F3},{Depth(fr):F3},{Depth(l+1):F3},{Depth(r+1):F3},{Height(l+1):F3},{Height(r+1):F3},{Depth(l):F3},{Depth(r):F3},{Height(l):F3},{Height(r):F3},{room.x:F3},{room.y:F3},{room.z:F3},{-armL.y*1000:F2},{-armR.y*1000:F2},{angleL:F2},{angleR:F2}"));
                         bool sample=tick>=18;
                         if(!sample){
                             startFinite&=hits>=8&&float.IsFinite(rolled.x+rolled.y+hipStep+kneeDelta);
@@ -554,20 +749,33 @@ namespace ValleyCamcorder
                             deep=Mathf.Max(deep,-Mathf.Min(y.x,y.y));
                         }
                         rows.AppendLine(System.FormattableString.Invariant($"{who},{pace},{sign},{tick},{at.x:F5},{at.y:F5},{at.z:F5},{speed:F4},{state.Measured:F4},{state.Up-state.Down:F4},{pitch:F3},{head:F3},{mask},{y.x*1000:F3},{y.y*1000:F3},{lead*1000:F3},{rear*1000:F3},{slip*1000:F3},{lab.PoseMs:F4},{(reference?1:0)},{lab.GradePhase:F6},{(hip.y-at.y)*1000:F3},{knee.x:F3},{knee.y:F3},{kneeDelta:F3},{rolled.x*1000:F3},{rolled.y*1000:F3},{lab.RollingSamples},{pelvisLead*1000:F3},{pelvisRear*1000:F3},{advance*1000:F3},{foreHip.x*1000:F3},{foreHip.y*1000:F3},{release.x*1000:F3},{release.y*1000:F3},{flex.x*1000:F3},{flex.y*1000:F3},{nextPace:F5}"));
+                        if(landing&&who==2&&pace==2&&(tick is 33 or 40||sign<0&&tick==48))
+                            pass&=GradeThigh(root,tag,tick);
                         bool landingDetail=landing&&hero&&sign<0&&pace==2&&(tick is 47 or 48 or 49);
                         bool launchDetail=landing&&hero&&sign>0&&pace==3&&tick<3;
-                        if((film&&pace==2)||landingDetail||launchDetail||tick is 21 or 26 or 33 or 40 or 46){
+                        if((film&&pace==2)||(tracks&&pace==2&&tick is 18 or 30 or 35 or 37 or 42)||(profileView&&pace==2&&tick is >=23 and <=29)||landingDetail||launchDetail||tick is 21 or 26 or 33 or 40 or 46){
                             SaveIndexFrame(folder,$"{tag}-{tick:D3}",null);shots++;
                         }
                     }
                     grade/=n;chest/=n;paceSum/=n;
-                    bool moving=finite&&n>20&&feet==3&&slips>2&&grade*sign>.08f&&paceSum>(pace==2?1.9f:.85f);
+                    bool moving=finite&&n>20&&feet==3&&slips>2&&(flat?Mathf.Abs(grade)<.038f:grade*sign>.08f)&&paceSum>(pace==2?1.9f:.85f);
                     bool contact=gap<.015f&&deep<.012f&&peak<.04f;
                     contact&=roll.Report($"GRADE ROLL {tag}");
                     if(pace==3)contact&=unsupported==0&&doubleContact>0;
                     if(sign>0){ascending=chest;climbSpeed=paceSum;}
                     bool pose=sign>0?chest>8&&aft>.08f:
                         ascending-chest>10&&fore>.075f&&paceSum>climbSpeed;
+                    if(flat)pose=chest>0&&chest<24&&fore>.03f&&aft>.03f;
+                    if(tracks){
+                        // A positive projected separation excludes contact. A
+                        // negative one calls for a mesh review, not a claim
+                        // of intersection. Keep the transient count separate.
+                        if(armedStride){
+                            Debug.Log($"STRIDE KIT {tag} visible={equippedFrames}/{n} pass={equippedFrames>n/2}");
+                            pass&=equippedFrames>n/2;
+                        }
+                        Debug.Log($"STRIDE PAIR {tag} flat={flat} shoeMm={minRoom.x:F2} calfMm={Mathf.Min(minRoom.y,minRoom.z):F2} candidates={nearPairs} launch={initialPairs} elbowDropMm={lowArm*1000:F1} swing={minArm:F1}..{maxArm:F1}");
+                    }
                     // The paired control disables only the pitch split
                     // across torso, pelvis and neck. Foot tests still run.
                     // Optional stricter continuity check at the fixed 60 Hz
@@ -589,6 +797,9 @@ namespace ValleyCamcorder
                     Debug.Log($"GRADE SAMPLE {tag} frames={n} slope={grade:F3} speed={paceSum:F3} torso={chest:F2} foreMm={fore*1000:F1} rearMm={aft*1000:F1} support={support} feet={feet} slipPairs={slips} slipMeanMm={drift*1000/Mathf.Max(1,slips):F3} slipPeakMm={peak*1000:F3} liftMm={gap*1000:F3} depthMm={deep*1000:F3} kneeStepDeg={peakKnee:F2} unloaded={unsupported} double={doubleContact} motion={moving} contact={contact} pose={pose} reference={reference} pass={ok}");
                 }
             }
+            Debug.Log($"STRIDE TRACES old={ValleyNajin.OldRunTrack} frontRear={tracks} reverse={reverseView} sweeps={cases}");
+            ValleyNajin.OldRunTrack=false;
+            File.WriteAllText(Path.Combine(folder,"Footprints.csv"),lanes.ToString());
             File.WriteAllText(Path.Combine(folder,"GradeMotion.csv"),rows.ToString());
             if(landing)File.WriteAllText(Path.Combine(folder,"WaistTrace.csv"),waists.ToString());
             if(System.Array.IndexOf(args,"--grade-stop")>=0)

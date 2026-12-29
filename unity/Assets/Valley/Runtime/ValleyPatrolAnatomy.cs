@@ -61,11 +61,19 @@ namespace ValleyCamcorder
         void EmptyArmCycle(float move,float run,float beat,float dt){
             if(!NaturalPatrol||move<=.002f)return;
             float active=Mathf.SmoothStep(0,1,move);
+            float relaxed=ValleyNajin.OldRunTrack?0:run;
             float strength=Mathf.Lerp(19,40,run)*(1+.15f*groundGrade.Up-.13f*groundGrade.Down);
+            strength=Mathf.Lerp(strength,36+2*groundGrade.Up-4*groundGrade.Down,relaxed);
             float load=active*run;
             joints[3].localRotation*=Quaternion.Euler(4.2f*load,0,0);
             joints[5].localRotation*=Quaternion.Euler(-1.6f*load,0,0);
-            float cadence=beat-.14f;
+            // The clip bends at the waist but its chest is almost upright
+            // on level ground. Tip the rib cage as one unit, leaving both
+            // planted legs and the head's gaze independent.
+            float lean=active*relaxed*(1-groundGrade.Weight)*(5.2f+.8f*Mathf.Sin(2*beat));
+            joints[2].rotation=Quaternion.AngleAxis(lean,body.right)*joints[2].rotation;
+            joints[5].rotation=Quaternion.AngleAxis(-.70f*lean,body.right)*joints[5].rotation;
+            float cadence=beat-.14f+.54f*relaxed;
             float arc=Mathf.Cos(cadence)+.08f*Mathf.Sin(2*cadence);
             float follow=Mathf.Cos(cadence-.32f);
             float fingerRate=1-Mathf.Exp(-dt*18);
@@ -78,7 +86,17 @@ namespace ValleyCamcorder
                 float open=Mathf.Max(trailing,0);
                 float roll=sign*(6+4*open+run*3+groundGrade.Down*(10+3*open));
                 float pitch=Mathf.Lerp(5,14,run)+trailing*strength-6*groundGrade.Down;
+                // The torso has already tipped toward the climb.
+                // Keep the trailing humerus below horizontal, then close the
+                // elbow as the hand comes up. The forearm lags the shoulder.
+                float lead=Mathf.Max(-trailing,0);
+                pitch-=relaxed*(open*(6+10*groundGrade.Up)-lead*(1.5f+4*groundGrade.Down));
+                // Avoid adding the entire uphill body pitch a second time
+                // to the arm arc. The elbows must still drive past the hip.
+                pitch-=relaxed*(14f+14f*groundGrade.Up-15f*groundGrade.Down)+lean;
+                roll-=relaxed*sign*(1.6f*open+5*groundGrade.Down);
                 float flex=Mathf.Lerp(18+drive*7,73+drive*16,run);
+                flex=Mathf.Lerp(flex,83+drive*13+5*groundGrade.Up-3*groundGrade.Down,relaxed);
                 var shoulder=joints[upper];
                 shoulder.localPosition+=active*new Vector3(sign*.005f,.008f*open,-.021f*trailing);
                 shoulder.localRotation=Quaternion.Slerp(shoulder.localRotation,Quaternion.Euler(pitch,-sign*run*8,roll),active);

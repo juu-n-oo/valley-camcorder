@@ -714,6 +714,42 @@ namespace ValleyCamcorder
    for(int i=0;i<points.Count;i++)anchors.Add(ClothAnchor(points[i]));
    mesh.SetUVs(3,anchors);
   }
+  // Shared authoring data from tools/unity/najin_thigh.py. Look21 has a
+  // deep inward turn on the medial side of both thighs. Refit just those
+  // sections on the local clone, retaining the outer knee seam and pigment.
+  static byte[] thighFit;
+  static void FitThigh(Mesh mesh,Vector3[] leg,BoneWeight[] weights){
+   thighFit??=Resources.Load<TextAsset>("NajinPlayer/ThighFit").bytes;
+   using var input=new System.IO.BinaryReader(new System.IO.MemoryStream(thighFit,false));
+   var indices=mesh.triangles;
+   if(input.ReadInt32()!=0x3254474E||input.ReadInt32()!=leg.Length||input.ReadInt32()!=indices.Length/3)
+    throw new System.IO.InvalidDataException("ThighFit bind mesh mismatch");
+   int count=input.ReadInt32(),moved=input.ReadInt32(),faces=input.ReadInt32();
+   if(moved<=0||moved>=count||count>leg.Length||faces<=0||faces>indices.Length/3||
+      thighFit.Length!=24+count*20+faces*6)
+    throw new System.IO.InvalidDataException("ThighFit size mismatch");
+   var normals=mesh.normals;
+   var inside=new bool[leg.Length];
+   for(int i=0;i<count;i++){
+    int v=input.ReadUInt16();
+    leg[v]=new Vector3(input.ReadSingle(),input.ReadSingle(),input.ReadSingle());
+    normals[v]=new Vector3(input.ReadInt16(),input.ReadInt16(),input.ReadInt16()).normalized;
+    // The final entries share their position with the lower leg. Its
+    // three-joint transition is applied to all points near the knee below.
+    if(i>=moved)continue;
+    inside[v]=true;
+    weights[v]=new BoneWeight{boneIndex0=leg[v].x<0?7:9,weight0=1};
+   }
+   // Find the original faces by vertex membership. Importers can reorder
+   // triangles. The patch already uses Unity winding and covers both legs.
+   for(int i=0;i<indices.Length;i+=3){
+    if(!inside[indices[i]]&&!inside[indices[i+1]]&&!inside[indices[i+2]])continue;
+    indices[i]=input.ReadUInt16();indices[i+1]=input.ReadUInt16();indices[i+2]=input.ReadUInt16();
+   }
+   if(input.BaseStream.Position!=thighFit.Length)
+    throw new System.IO.InvalidDataException("ThighFit topology mismatch");
+   mesh.vertices=leg;mesh.normals=normals;mesh.triangles=indices;
+  }
   internal static void Surface(Transform node,int id,Transform[] bones,Joint[] bind,List<Mesh> owned,bool fieldRig=false){
    Load();
    bool sleeve=bind==data.rig && (id==8||id==9||id==32||id==33);
@@ -755,6 +791,7 @@ namespace ValleyCamcorder
      // on a sprint. Share the turn with the existing halfway joint,
      // which follows the live flexion, including the bicycle stroke.
      var leg=mesh.vertices;
+     FitThigh(mesh,leg,weights);
      var tone=fieldRig?mesh.colors:null;
      var leftKnee=Point(bind[8].at);var rightKnee=Point(bind[10].at);
      var kneeY=leftKnee.y;
@@ -1162,6 +1199,8 @@ namespace ValleyCamcorder
   readonly Collider[] sideHairHits=new Collider[12];
   float floorRoll,kneel;
   // Both rigs keep their authored proportions. Only pose and contact targets change in vehicles.
+  // Review-only A/B comparison. Normal play always uses the running track.
+  internal static bool OldRunTrack;
   internal const float ChildScale=.60f;
   internal const float WalkReach=.333f;
   internal const float PatrolScale=.795f*ChildScale;
@@ -1522,7 +1561,8 @@ namespace ValleyCamcorder
   internal void Redress(){
    if(!root)return;
    IndexFit.Dress(root,bones);
-   if(cockpitHidden)DrawTorso(false);
+   // A replacement kit has new joint anchors, even if the view did not change.
+   DrawTorso(!cockpitHidden);
    var worn=new List<Renderer>(bones[2].GetComponentsInChildren<Renderer>(true));
    if(headShadow){
     worn.Remove(headShadow);
@@ -1869,14 +1909,18 @@ namespace ValleyCamcorder
    LateUpdate();
   }
   void LateUpdate(){
+   if(!inspectingStride)ApplyFrame();
+  }
+  void ApplyFrame(){
     using var frameTimer=new FieldTrace.Measurement("Najin.LateUpdate");
    if(!root||!player)return;
    bool filmLocked=player.StrategicView&&player.StrategicView.MatchEnded;
-   if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.V))owner.ThirdPerson=!owner.ThirdPerson;
+   if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&player.ViewKeyDown())owner.ThirdPerson=!owner.ThirdPerson;
    if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
    if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.Riding)){
     root.gameObject.SetActive(false);
+    ExternalBodyFrame=false;
     recoveringLastFrame=false;
     if(player.BicycleFall)player.hands.HideOnFall();
     last=transform.position;
@@ -1942,6 +1986,17 @@ namespace ValleyCamcorder
    if(filmLocked)return;
    if(player.Car){if(owner.ThirdPerson&&player.ScoutArmed)Camera();else player.Car.CameraPose(owner.ThirdPerson);CabinSleeves();return;}
    if((owner.ThirdPerson||player.RiseCamera)&&(!player.StrategicView||!player.StrategicView.Riding))Camera();
+  }
+  // A launch can still be seen by the overhead camera after the input
+  // mode switches to first person. Choose the body from that camera's
+  // actual clearance, without changing the player's input or reticle.
+  internal bool ExternalBodyFrame {get;private set;}
+  bool LaunchCameraOutside(){
+   var field=player.StrategicView;
+   if(!field||!field.Riding||!player.view||player.view.enabled)return false;
+   var lens=field.OverviewCamera;
+   return lens&&lens.isActiveAndEnabled&&
+     (lens.transform.position-player.view.transform.position).sqrMagnitude>.28f*.28f;
   }
   bool cockpitHidden,recoveringLastFrame,cycleLap;
   float airborne,flightTime,landing,previousDrop,freeDrop;
@@ -2088,7 +2143,10 @@ namespace ValleyCamcorder
    DisplayFactor=factor;
   }
   void PoseBody(float dt){
-   var data=ValleyNajinAssets.Data;var s=data.skeleton;bool full=owner&&owner.ThirdPerson||player.RiseExternal||player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
+   var data=ValleyNajinAssets.Data;var s=data.skeleton;
+   bool full=owner&&owner.ThirdPerson||player.RiseExternal||LaunchCameraOutside()||
+     player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
+   ExternalBodyFrame=full;
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
    BicycleAnatomy=bike?ValleyCycleAnatomy.FromBike(bike):null;
    root.SetPositionAndRotation(bike?bike.transform.position:transform.position,bike?Quaternion.LookRotation(bike.Forward,bike.transform.up):transform.rotation);
@@ -2206,9 +2264,30 @@ namespace ValleyCamcorder
    // sample the same lateral lane, including a crouched walking shot.
    float lowReady=carrying?crouch:0;
    float movingBase=standing?Mathf.Clamp01(Mathf.Max(shoulderReady,lowReady)*(1-run)*(1-prone)*(1-seat)*(1-airborne)*(1-waterBlend)):0;
-   float Lane(int sign)=>.046f*movingBase*(1-stable*(sign<0?lead:rearStep));
-   float FootLimit(int sign)=>Mathf.Max(Mathf.Lerp(.054f,.076f,lateral)+.018f*effort,
-       Mathf.Lerp(.054f,.115f,movingBase*(1-stable*(sign<0?lead:rearStep))));
+   // A running landing is nearer the line of travel than the hip socket.
+   // Keep the wide split stance for firing, braking and lateral movement.
+   // Both the plant anchor and swing endpoint must use the same track.
+   float unloadedWalk=.46f*(1-run)*travel*upright*(1-airborne)*(1-waterBlend)*(1-movingBase);
+   float track=standing&&!OldRunTrack?(effort+unloadedWalk)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,.97f,moveDirection.z))*
+       (1-Mathf.Clamp01(impulse.z*6))*(1-Mathf.Clamp01(player.StrikeWeight*3)):0;
+   float Lane(int sign)=>.046f*movingBase*(1-stable*(sign<0?lead:rearStep))-
+       track*(.053f-.006f*grade.Down);
+   float FootLimit(int sign)=>Mathf.Lerp(Mathf.Max(Mathf.Lerp(.054f,.076f,lateral)+.018f*effort,
+       Mathf.Lerp(.054f,.115f,movingBase*(1-stable*(sign<0?lead:rearStep)))),.031f,track);
+   float HeelPath(float angle){
+    float old=(.016f+.008f*Mathf.Sin(angle))*effort;
+    if(track<=0)return old;
+    // Leave space for the returning shoe beside the opposite shin.
+    // The excursion and both derivatives vanish on the support arc.
+    float flight=Mathf.InverseLerp(ReviewDuty,1,Mathf.Repeat(angle/(2*Mathf.PI),1));
+    float curve=4*flight*(1-flight);
+    // The long trainer has a deeper padded collar than the uniform
+    // boot. Clear its toe as the feet pass, not through the entire
+    // recovery. Only the unloaded ankle moves off its footprint.
+    float crest=curve*curve*curve;
+    float margin=FieldUniform.Role==FieldRole.Najin?.074f:.055f;
+    return Mathf.Lerp(old,crest*(.030f+margin*crest),track);
+   }
    hip.y-=.019f*movingBase*(1-stable)*(1-crouch);
    var transfer=guarding?player.melee.WeightShift*stable:Vector3.zero;
    var bendHit=player.meleeLean!=0?player.MeleeBend:Vector2.zero;
@@ -2251,6 +2330,18 @@ namespace ValleyCamcorder
    var course=root.InverseTransformDirection(grade.Direction);
    float gradeWeight=(1-airborne)*(1-seat)*(1-prone)*(1-.62f*crouch)*(1-player.StrikeWeight);
    hip+=(course*grade.Shift-Vector3.up*grade.Sink(pressure))*gradeWeight;
+   // A fast, level stride reaches the heel before the pelvis has crossed
+   // it. Bring the pelvis forward and start flexion in terminal swing.
+   // This eases the reach constraint without sliding either planted sole.
+   // Cross-fade into the independent ascent and descent curves on ramps.
+   if(player.DriveContacts&&stepWeight>0&&run>0&&track>0){
+    float level=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.35f,grade.Weight));
+    float q=Mathf.Repeat(cycle,.5f);
+    float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.275f,.492f,q));
+    float recovery=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.006f,.149f,q));
+    float preload=(approach+recovery)*level*stepWeight*track*run;
+    hip+=(moveDirection*.034f-Vector3.up*.041f)*preload;
+   }
    if(player.DriveContacts&&grade.Down>.001f&&stepWeight>0){
     // The next heel touches the lower surface before the hip has passed
     // over it. Start transferring weight in the last swing instead of
@@ -2349,7 +2440,7 @@ namespace ValleyCamcorder
     var plant=new FootPlant{loaded=true};
     if(!quietFeet){
      foot=MovingAnkle(restSole,a,stride,run,out _,out plant.pitch);
-     foot.x+=side*(.016f+.008f*Mathf.Sin(a))*effort;
+     foot.x+=side*HeelPath(a);
     }
     foot=Plant(side,foot,!quietFeet,carryToe,a,restSole+moveDirection*(stride+grade.Lead));
     foot.x=side*Mathf.Clamp(side*foot.x,FootLimit(side),.24f);
@@ -2649,7 +2740,7 @@ namespace ValleyCamcorder
     float footPitch=loadedFoot.pitch;
     var ankle=loadedFoot.loaded?loadedFoot.point:landGait?MovingAnkle(restingFoot,a,stride,run,out supporting,out footPitch):
      restingFoot+moveDirection*(Mathf.Cos(a)*stride)+Vector3.up*(Mathf.Max(0,-step)*(.055f+run*.045f)*travel);
-    ankle.x+=side*(.016f+.008f*step)*effort;
+    ankle.x+=side*HeelPath(a);
     ankle=Vector3.Lerp(ankle,restingFoot+new Vector3(side*.068f,0,0),airborne)
         +new Vector3(0,leap.x*(left?1:.63f),leap.y*(left?1:-1));
     var lowFoot=ValleyGait.LowStep(a/(2*Mathf.PI));
@@ -2799,6 +2890,13 @@ namespace ValleyCamcorder
      }
     }
     kneePole=Quaternion.Slerp(pelvicTurn,footTurn,.56f)*kneePole;
+    if(track>0&&!kicking){
+     // Bend along the course, even as the pelvis counter-rotates above a
+     // planted foot. Projecting the old flared pole into the heel plane
+     // sent the knee outwards most strongly on a high recovery.
+     var sagittal=Vector3.Cross(ankle-h,Vector3.right);
+     kneePole=Vector3.Lerp(kneePole,sagittal.normalized+Vector3.right*(side*.022f),track);
+    }
     if(kicking){
      // A fixed forward pole would flip as the heel passes hip height.
      var arch=Vector3.Cross(ankle-h,Vector3.right).normalized+Vector3.right*.13f;
@@ -2854,24 +2952,38 @@ namespace ValleyCamcorder
      shoulder+=torso*new Vector3(0,.004f*rest.z*idle+.006f*swing*side,.012f*swing*side)*free;
      wrist+=new Vector3(.0014f*turn.y,0,side*.003f*turn.y);
     }
+    // A free palm beside the one-handed toy has a shorter forward
+    // stroke. Leave both the firing hand and any reload grip untouched.
+    float besideGrip=full&&standing&&left&&!contact&&!waving&&carrying&&
+     gear.Selected==2&&player.hands.CurrentRight?.ContactActive==true?
+     sprint*(1-gear.Aim)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.65f,.97f,gear.Draw)):0;
     if(!contact&&!waving&&sprint>0){
      // Contralateral arm arc. Keep a soft elbow on the return stroke.
-     float arc=-Mathf.Cos(a+.28f)*moveDirection.z;
-     arc+=.075f*Mathf.Sin(2*a-.37f)*moveDirection.z;
+     // Start counter-swing when the opposite knee drives through. The
+     // wrist changes direction after the shoulder, before heel contact.
+     float pumpPhase=a+.43f*track;
+     float arc=-Mathf.Cos(pumpPhase+.28f)*moveDirection.z;
+     arc+=.075f*Mathf.Sin(2*pumpPhase-.37f)*moveDirection.z;
      float reachBack=Mathf.Max(0,-arc),forwardDrive=Mathf.Max(0,arc);
      shoulder+=new Vector3(0,.009f*forwardDrive,.022f*arc)*sprint;
      var pump=shoulder+new Vector3(side*(.055f-.067f*forwardDrive+.027f*reachBack),
-        -.188f+.120f*forwardDrive-.048f*reachBack+.014f*Mathf.Sin(2*a-.43f),
-        .121f+.164f*arc-.052f*reachBack+.019f*Mathf.Sin(a-.59f));
+        -.188f+.120f*forwardDrive-.048f*reachBack+.014f*Mathf.Sin(2*pumpPhase-.43f),
+        .121f+.164f*arc-.052f*reachBack+.019f*Mathf.Sin(pumpPhase-.59f));
      wrist=Vector3.Lerp(wrist,pump,sprint);
     }
     if(!contact&&!waving&&!guarding&&grade.Weight>.001f){
      // Free arms drive in opposition on the climb and separate a little
      // while braking. Grips, reloads and interaction targets stay in charge.
-     float arc=-Mathf.Cos(a+.23f)*moveDirection.z;
+     float arc=-Mathf.Cos(a+.23f+.43f*track)*moveDirection.z;
      wrist+=new Vector3(side*grade.Down*(.052f+.014f*launch),
       grade.Down*.028f+grade.Up*.034f*Mathf.Max(0,arc),
       grade.Up*arc*.041f+grade.Down*.026f)*gradeWeight;
+    }
+    if(besideGrip>0){
+     // Keep the return stroke. As the forearm comes forward, pass
+     // below the receiver rather than opening the palm across the sight.
+     float leadArm=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.065f,.303f,wrist.z-shoulder.z));
+     wrist+=new Vector3(side*.044f,-.073f,-.061f)*(leadArm*besideGrip);
     }
     if(guarding&&left&&!contact&&!waving){
      var balancePalm=shoulder+new Vector3(-.087f+.044f*strikeTurn,
@@ -3063,6 +3175,7 @@ namespace ValleyCamcorder
        palmUp=Vector3.Slerp(palmUp,-groundUp,plant);
        grasp=Mathf.Lerp(grasp,.069f+.24f*liftHand,plant);
       }
+      if(besideGrip>0)grasp=Mathf.Lerp(grasp,.76f+.036f*Mathf.Sin(a-.56f),besideGrip);
       if(bare)SizeBareHand(left?0:1,hand.frame);
       if(relax>0){
        // Keep the wrist nearly straight; the existing digit controller
@@ -3265,19 +3378,21 @@ namespace ValleyCamcorder
       fitted.Pose(bones,true,tuck:player.Car&&!player.ScoutArmed?seat:0);
       fitted.ShowFrontCover(true);
       changed|=64;
-     }else if(!owner.ThirdPerson&&player.Car&&barView!=0){
+     }else if(!ExternalBodyFrame&&player.Car&&barView!=0){
       fitted.Pose(bones,true,false,true);
       changed|=65536;
-     }else if(!owner.ThirdPerson&&player.Bicycle){
+     }else if(!ExternalBodyFrame&&player.Bicycle){
       PoseBarSleeves(fitted,true);
       changed|=8192;
-     }else if(!owner.ThirdPerson&&player.Prone&&player.CrawlCamera>.001f){
+     }else if(!ExternalBodyFrame&&player.Prone&&player.CrawlCamera>.001f){
       // Crawling normally omits the limbs replaced by the view arms.
       fitted.Pose(bones,true,false,true);
       changed|=512;
      }
     }
-    if(!owner.ThirdPerson){Headwear(true);changed|=128;}
+    // A fall recovery or an entry is filmed from outside even when the
+    // user prefers first person. Never hide its mask after this reflection.
+    if(!ExternalBodyFrame){Headwear(true);changed|=128;}
     return changed;
    }
    if(BodyVisible)
