@@ -61,6 +61,37 @@ class Group(kit["Geometry"]):
         bm.free()
 
 
+def kick_panel(stations, beam, deck, rubber, vinyl):
+    """Follow S3's hinge return down to the threshold on each side.
+
+    All distances here are in the unscaled shell. The reveal stops on
+    the fixed side of the hinge. Its lip is inset beyond the crank path.
+    The three forms are folded into existing cowl parts and materials.
+    """
+    jamb = stations[6]
+    flank = stations[3] - .042
+    for side in (-1, 1):
+        # Follow the sill and tucked-in upper corner of the dashboard.
+        # The concave edge leaves the moving door's lower pull clear.
+        def section(h, inset, drift):
+            return lambda x,z: (side*(flank + x - inset), h, jamb+z+drift)
+        shell = [(-.015,.000),(-.013,-.016),(-.008,-.025),
+                 (.001,-.029),(.008,-.024),(.012,-.012),
+                 (.012,beam-jamb+.075),(-.063,beam-jamb+.075),
+                 (-.063,beam-jamb-.064),(-.056,.130),(-.039,.087),
+                 (-.025,.050)]
+        vinyl.rail([section(.365,.012,.033), section(.392,.006,.020),
+                    section(.458,0,0), section(.533,0,0),
+                    section(deck-.121,0,0), section(deck-.042,.004,.003),
+                    section(deck+.018,.016,.026)], shell)
+        lip = [Vector((side*(flank-.011-u),h,jamb-.020+w))
+               for h,u,w in [(.411,.003,.013),(.445,.001,.003),
+                              (.472,0,0),(.846,0,0),
+                              (deck-.042,.004,.003),
+                              (deck+.012,.016,.025)]]
+        rubber.tube(lip,.0046,8,.84)
+
+
 def cowl(design):
     with (fleet/f"S{design}.bytes").open("rb") as f:
         f.seek(4+struct.unpack("<i",f.read(4))[0])
@@ -108,6 +139,8 @@ def cowl(design):
             x=side*(.157+i*.031)
             p1,p2=Vector(support(x)(.39,.098)),Vector(support(x)(.68,.23))
             rubber.tube([p1,p2],.005,6)
+    if design == 3:
+        kick_panel(stations, beam, deck, rubber, vinyl)
     for g in [rubber,vinyl,brushed]:
         g.finish()
     print("SCOUT COWL",design,"deck",round(deck,3),"sill",round(sill,3))
