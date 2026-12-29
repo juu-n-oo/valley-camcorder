@@ -17,6 +17,22 @@ namespace ValleyCamcorder
  internal sealed partial class ValleyCharacterDemo
  {
   internal bool CanScout=>patrol&&Health>0&&!Fallen&&!armor&&!patrolBike&&!InTransit&&!Swimming&&!InExchange;
+  // An autonomous vehicle and its occupants have independent Update
+  // calls. If the rig ran first it still has the previous frame's seat
+  // transform. Move the solved rig as a unit, without a second AI, trigger,
+  // reload or IK update. An exposed sidearm lives next to the skeleton.
+  internal void FollowScoutSeat(ValleyHouseArmor car,ValleyHouseArmor.Place seat){
+   if(armor!=car||!body||Fallen||Health<=0)return;
+   var at=car.PositionInCar(seat);
+   var facing=car.RotationInCar(seat);
+   if((at-body.position).sqrMagnitude<1e-10f&&Quaternion.Dot(body.rotation,facing)>.9999999f)return;
+   var weapon=patrolEagle?.root;
+   if(weapon&&weapon.gameObject.activeSelf&&!weapon.IsChildOf(body)){
+    var change=facing*Quaternion.Inverse(body.rotation);
+    weapon.SetPositionAndRotation(at+change*(weapon.position-body.position),change*weapon.rotation);
+   }
+   body.SetPositionAndRotation(at,facing);
+  }
   internal void ScoutPose(float dt){
    var car=armor;var s=car.FindSeat(this);if(s==null)return;
    var pos=car.PositionInCar(s);
@@ -177,6 +193,13 @@ namespace ValleyCamcorder
   }
   bool escaping;
   internal void ScoutTick(float dt,ValleyPlayer.Controls input){
+   StepScout(dt,input);
+   // Leave boarding, transfers and exits on their own tracks, even when
+   // a door, pickup, flood or change of driver ends the step early.
+   foreach(var seat in places)
+    if(seat!=null&&seat.actor&&seat.Settled)seat.actor.FollowScoutSeat(this,seat);
+  }
+  void StepScout(float dt,ValleyPlayer.Controls input){
    if(CheckFlood()){
     DropRequested=false;
     escaping|=input.interact;

@@ -267,9 +267,12 @@ namespace ValleyCamcorder {
                 // the skeleton origin to the actual seat only after boarding.
                 internal int seats,seatBikes,boardingSamples,seatWorst;
                 internal float bikeError,carError,seatWorstAt;
+                internal readonly int[] seatCount=new int[5];
+                internal readonly float[] originGap=new float[5];
                 internal void SampleSeat(ValleyCharacterDemo a,Vector3 pos,int slot,float now){
                     Vector3 target;
                     var car=a.armor;
+                    int place=4;
                     if(!car){
                         var bike=a.patrolBike;
                         if(!bike||bike.Pilot!=a||!bike.Ready||bike.Dismounting){boardingSamples++;return;}
@@ -277,6 +280,7 @@ namespace ValleyCamcorder {
                     }else if(car.Scout){
                         var seat=car.FindSeat(a);
                         if(seat==null||!seat.Settled){boardingSamples++;return;}
+                        place=seat.index;
                         target=car.PositionInCar(seat);
                     }else{
                         if(!car.DrivesMatchVehicle(a)){boardingSamples++;return;}
@@ -284,6 +288,10 @@ namespace ValleyCamcorder {
                     }
                     seats++;
                     float gap=Vector3.Distance(target,pos);
+                    if(car){
+                        seatCount[place]++;
+                        originGap[place]=Mathf.Max(gap,originGap[place]);
+                    }
                     if(gap>Mathf.Max(bikeError,carError)){seatWorst=slot;seatWorstAt=now;}
                     if(car)carError=Mathf.Max(carError,gap);else bikeError=Mathf.Max(bikeError,gap);
                 }
@@ -692,6 +700,8 @@ namespace ValleyCamcorder {
                     Debug.Log($"MATCH RETENTION round={round} side={i} trips={v.trips} exits={v.exits} returned={v.returned} swap={v.swaps} reused={v.reused} driverLoss={v.driverLoss} outOfService={v.broken} serviceExit={v.serviceExit} cutShort={v.cutShort} distant={v.distant} lastSlot={v.lastRemote} t={v.lastRemoteAt:F1} park={v.lastPark}");
                     Debug.Log($"MATCH TRANSIT round={round} side={i} pilotSamples={v.pilots} passengerSamples={v.passengers} driving={v.driving} boarding={v.boarding} service={v.service} idle={v.idle} hold={v.holding} combat={v.combat} reverse={v.reversing} blocked={v.blocked} slowDriven={v.moveSlow} longestAction={v.worstAction??"none"}");
                     Debug.Log($"MATCH RIDER round={round} side={i} openingSamples={v.departures} gap={v.seatGap:F3} gapKind={v.seatKind} gapSlot={v.seatSlot} gapAt={v.seatAt:F2} relative={v.rigJump:F3} actor={v.rigSlot} kind={v.rigKind} dt={v.rigSpan:F3} t={v.rigAt:F2} frame={v.rigFrame}");
+                    for(int seat=0;seat<v.seatCount.Length;seat++)
+                        if(v.seatCount[seat]>0)Debug.Log($"MATCH SEAT ORIGIN side={i} seat={(seat==4?-1:seat)} samples={v.seatCount[seat]} maxMM={v.originGap[seat]*1000:F3}");
                     Debug.Log($"MATCH SEATED round={round} side={i} settled={v.seats} bikes={v.seatBikes} cars={v.seats-v.seatBikes} transitioning={v.boardingSamples} bikeErrorM={v.bikeError:F3} carErrorM={v.carError:F3} worstSlot={v.seatWorst} at={v.seatWorstAt:F2}");
                     Debug.Log($"MATCH CHASSIS round={round} side={i} travel={v.vehicleJump:F3} slot={v.vehicleSlot} kind={v.vehicleKind} dt={v.vehicleSpan:F3} t={v.vehicleAt:F2} frame={v.vehicleFrame}");
                     Debug.Log($"MATCH TRAVEL round={round} side={i} peak={v.jump:F2} dt={v.jumpSpan:F3} t={v.jumpTime:F2} slot={v.jumpSlot} kind={v.jumpKind} from={v.before} to={v.after} frame={v.jumpFrame} sameMount={v.sameVehicle} mountTravel={v.shift:F3}");
