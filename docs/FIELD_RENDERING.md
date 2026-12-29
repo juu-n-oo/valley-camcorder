@@ -146,3 +146,13 @@ Windows 실행본에는 [Unity의 LZ4 블록 압축](https://docs.unity3d.com/Sc
 정찰차 발밑은 [Peg Perego 제품 사진](https://www.pegperego.com/en_eu/baby/gaucho-xp-pcode-000000000154.html)과 [조립 설명서](https://www.pegperego.com/media/catalog/product/download/GAUCHO-XP-FI002301G228B.pdf)의 성형된 바닥과 모서리 이음 형태를 참고했다. 보이지 않는 뒷면과 S3 치수는 기존 게임의 차체를 기준으로 추정했다. `blender/scout-sills.py`에서 좌우 모서리를 감싸는 패널을 만든다. 183판의 `--scout-review --scout-clearance --review-surface --scout-window --scout-floor`에서 S3·S4·S5·S7은 눌린 상태의 발밑 216방향씩 모두 외부로 열린 틈이 없었다.
 
 같은 전투 진단 조건에서 32명과 함께 약 1분씩 플레이한 182판과 183판을 비교했다. 아파트에서 평균 56.64→59.94fps, 가장 긴 프레임은 65.2→32.2ms였다. 계곡은 평균 49.26→52.01fps, 최장 580.7→63.1ms였다. D 주변에서 관측한 최장 프레임은 52.3→50.6ms였다. 전투 전개, 드라이버 대기 및 백그라운드 부하가 매번 다르므로 추가 반복이 필요하다.
+
+## 전투 사진과 처리 시간 분리
+
+186판에서 실시간 관전 사진을 켠 화양 D 거점 1524번째 프레임은 320.38ms였다. 같은 프레임에서 화면 읽기에 27.95ms, PNG 변환에 156.25ms, 디스크 저장에 117.61ms가 들었다. 아파트 거점과 첫 피격·처치 사진도 각각 228.93, 216.06, 214.19ms가 들었다. 이 값은 사진을 저장한 검사의 비용을 포함한다. 일반 플레이나 과거의 모든 지연이 이 문제로 생겼다는 근거는 없다.
+
+187판의 `--match-natural --match-watch --match-moments`는 지원 장치에서 [Unity의 화면 복사](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/ScreenCapture.CaptureScreenshotIntoRenderTexture.html)와 그래픽 장치의 비동기 읽기를 사용한다. 완료 시점에 바이트를 복사하고 별도 작업에서 [PNG로 변환](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/ImageConversion.EncodeArrayToPNG.html)해 쓴다. 원래 사건이 일어난 프레임을 기록하며 저장 결과는 종료 화면에서 검사한다. 읽기·기록 실패, 검은 화면, 제한 시간 초과는 실패로 처리한다. `--match-sync-images`는 기존 방식 대조용이다. 속도를 비교할 때는 양쪽 모두 `--match-no-images`를 사용하며 사진을 남기거나 렌더러 목록을 읽은 판을 계측값에 합치지 않는다.
+
+## Review 188 — camera orientation
+
+The first D3D12 asynchronous objective still from review 187 preserved the right moment but had top-first rows. Convert them on the encoding worker when graphicsUVStartsAtTop is set and clear any alpha masks in the exported still. Check orientation using the scoreboard and ground in the saved image, not file size alone. The callback frame can be later than the captured tick. Keep the submitted frame on the record. This affects optional review captures only.

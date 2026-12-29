@@ -572,6 +572,86 @@ namespace ValleyCamcorder {
     }
 
     public sealed partial class ValleyTape {
+        // Only the optional battle photographer uses this path. The measured
+        // moment must stay on its original frame, but the PNG and disk I/O
+        // need not run in the render loop. At most the first objective, hit
+        // and elimination can be outstanding in one round.
+        sealed class BattlePicture {
+            readonly string name,path;
+            readonly int frame,width,height;
+            readonly bool topFirst;
+            RenderTexture surface;
+            System.Threading.Tasks.Task job;
+            string failure;
+
+            internal BattlePicture(string folder,string label){
+                name=label;
+                path=System.IO.Path.Combine(folder,label+".png");
+                frame=Time.frameCount;width=Screen.width;height=Screen.height;
+                topFirst=SystemInfo.graphicsUVStartsAtTop;
+                double start=Time.realtimeSinceStartupAsDouble;
+                try{
+                    surface=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(surface);
+                    UnityEngine.Rendering.AsyncGPUReadback.Request(surface,0,TextureFormat.RGBA32,ReadPixels);
+                }catch(Exception e){
+                    if(surface)RenderTexture.ReleaseTemporary(surface);
+                    surface=null;
+                    failure=e.Message;
+                }
+                Debug.Log($"MATCH READBACK image={name} frame={frame} w={width} h={height} submitMs={(Time.realtimeSinceStartupAsDouble-start)*1000:F3}");
+            }
+            void ReadPixels(UnityEngine.Rendering.AsyncGPUReadbackRequest request){
+                double start=Time.realtimeSinceStartupAsDouble;
+                try{
+                    if(request.hasError)throw new InvalidOperationException("GPU readback failed");
+                    // The native data is owned by Unity and is valid for this
+                    // callback only. The worker owns its private byte copy.
+                    var rgba=request.GetData<byte>().ToArray();
+                    if(rgba.Length!=checked(width*height*4))throw new InvalidOperationException("incomplete RGBA surface");
+                    job=System.Threading.Tasks.Task.Run(()=>Encode(rgba));
+                }catch(Exception e){
+                    failure=e.Message;
+                }finally{
+                    RenderTexture.ReleaseTemporary(surface);surface=null;
+                }
+                Debug.Log($"MATCH READBACK COPY image={name} frame={frame} resultFrame={Time.frameCount} copyMs={(Time.realtimeSinceStartupAsDouble-start)*1000:F3}");
+            }
+            void Encode(byte[] rgba){
+                // Unity's encoder expects bottom-up rows. The D3D back
+                // buffer starts at the top, unlike a ReadPixels texture.
+                if(topFirst){
+                    int stride=width*4;
+                    var row=new byte[stride];
+                    for(int y=0;y<height/2;y++){
+                        int a=y*stride,b=(height-1-y)*stride;
+                        Buffer.BlockCopy(rgba,a,row,0,stride);
+                        Buffer.BlockCopy(rgba,b,rgba,a,stride);
+                        Buffer.BlockCopy(row,0,rgba,b,stride);
+                    }
+                }
+                // The back buffer's alpha may carry post-process masks.
+                for(int i=3;i<rgba.Length;i+=4)rgba[i]=255;
+                int lo=765,hi=0;
+                for(int i=1;i<24;i++)for(int j=1;j<22;j++){
+                    int px=(width*(height*j/22)+width*i/24)*4;
+                    int light=rgba[px]+rgba[px+1]+rgba[px+2];
+                    lo=Math.Min(light,lo);hi=Math.Max(light,hi);
+                }
+                if(hi-lo<=15)throw new InvalidOperationException("blank picture");
+                var bytes=ImageConversion.EncodeArrayToPNG(rgba,UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,(uint)width,(uint)height);
+                if(bytes==null||bytes.Length==0)throw new InvalidOperationException("PNG encoder failed");
+                System.IO.File.WriteAllBytes(path,bytes);
+            }
+            internal bool Done=>failure!=null||job!=null&&job.IsCompleted;
+            internal bool Validate(){
+                if(job!=null&&job.IsFaulted)failure=job.Exception.GetBaseException().Message;
+                bool ok=failure==null&&job?.Status==System.Threading.Tasks.TaskStatus.RanToCompletion;
+                Debug.Log($"MATCH PICTURE image={name} frame={frame} saved={ok} error={failure??"-"}");
+                return ok;
+            }
+        }
+
         IEnumerator ReviewBattle(string folder){
             Application.runInBackground=true;
             player.rideTest=true;
@@ -585,6 +665,7 @@ namespace ValleyCamcorder {
             string how=BattleRules.Param("--match-end")??"manual";
             var snapshot=new WaitForEndOfFrame();
             bool screens=!BattleRules.Has("--match-no-images");
+            var pictures=new System.Collections.Generic.List<BattlePicture>(3);
             int pending=0;
             IEnumerator AfterImage(string label,int frame,double clock,double startWall,double done,double grab,double encode,double write){
                 yield return null;
@@ -705,7 +786,11 @@ namespace ValleyCamcorder {
                 if(moments&&monitor.HasMoment){
                     yield return snapshot;
                     string label=monitor.TakeMoment();
-                    if(!field.MatchEnded)Save(label);
+                    if(!field.MatchEnded){
+                        if(SystemInfo.supportsAsyncGPUReadback&&!BattleRules.Has("--review-surface")&&!BattleRules.Has("--match-sync-images")){
+                            pictures.Add(new BattlePicture(folder,(auditRound>0?"Replay-"+auditRound+"-":"")+"Match-"+label));
+                        }else Save(label);
+                    }
                 }
                 if(full){
                     if(field.MatchTime>lastTime){lastAdvance=Time.realtimeSinceStartup;lastTime=field.MatchTime;}
@@ -862,6 +947,12 @@ namespace ValleyCamcorder {
             }
             if(screens)for(int i=0;i<4;i++)if(field.ReviewTab(i)){
                 yield return null;yield return snapshot;Save("05-Board-"+i);
+            }
+            // Wait only after the battle has stopped and the scoreboard is ready.
+            foreach(var shot in pictures){
+                float until=Time.realtimeSinceStartup+45f;
+                while(!shot.Done&&Time.realtimeSinceStartup<until)yield return null;
+                ok&=shot.Validate();
             }
             Debug.Log($"MATCH QA {(ok?"PASS":"FAIL")} mode={field.Rules.mode} result={field.Outcome} reason={field.MatchReason} overtime={overtimeSeen} natural={natural} locked={locked:F1}");
             if(pending!=0)yield return null;
