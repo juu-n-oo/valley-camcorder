@@ -21,11 +21,12 @@ namespace ValleyCamcorder
         int draws,drawFrame=-1;
         bool stages;
         int renderedViews;
+        readonly ValleyRenderInventory inventory;
         FieldWork prior;
         FieldWork[] usage;
         long allocated;
         struct Point{
-            internal double dt,cpu,gpu,thread;
+            internal double dt,cpu,gpu,thread,present,render;
             internal long calls,tri;
             internal int frame,collections,views;
             internal long allocated;
@@ -50,6 +51,7 @@ namespace ValleyCamcorder
                 if(prior.measured)usage=new FieldWork[data.Length];
                 Debug.Log($"DISPLAY local process counters enabled={usage!=null}");
             }
+            if(BattleRules.Has("--draw-census"))inventory=new ValleyRenderInventory();
             hardware=FrameTimingManager.IsFeatureEnabled();
             batches=ProfilerRecorder.StartNew(ProfilerCategory.Render,"Draw Calls Count",4);
             triangles=ProfilerRecorder.StartNew(ProfilerCategory.Render,"Triangles Count",4);
@@ -62,6 +64,7 @@ namespace ValleyCamcorder
             renderedViews++;
             if(camera.cameraType!=CameraType.Game||camera.targetTexture||camera.pixelHeight<200)return;
             drawFrame=Time.frameCount;
+            if(inventory!=null)inventory.view=camera;
         }
         static long Read(ProfilerRecorder recorder)=>recorder.Valid&&recorder.Count>0?recorder.LastValue:-1;
         internal void Sample(double ms,int frame,float t,Vector3 loc,string post){
@@ -88,8 +91,11 @@ namespace ValleyCamcorder
                     lastStamp=wait[0].frameStartTimestamp;
                     p.cpu=wait[0].cpuFrameTime;
                     p.gpu=wait[0].gpuFrameTime;
+                    p.present=wait[0].cpuMainThreadPresentWaitTime;
+                    p.render=wait[0].cpuRenderThreadFrameTime;
                 }
             }
+            inventory?.Sample(t,frame,p.calls,p.tri);
             if(size%90==1){
                 heap=Math.Max(heap,Profiler.GetTotalAllocatedMemoryLong());
                 driver=Math.Max(driver,Read(graphics));
@@ -99,12 +105,13 @@ namespace ValleyCamcorder
             RenderPipelineManager.endCameraRendering-=Rendered;
             batches.Dispose();triangles.Dispose();graphics.Dispose();main.Dispose();
             if(stages)FieldTrace.StopMatchStages();
+            inventory?.Save(folder,round);
             if(size==0){Debug.LogWarning("DISPLAY empty series");return;}
             var ms=new double[size];
             double wall=0,thread=0,cpu=0,gpu=0,dc=0,tr=0;
             int nCpu=0,nGpu=0,nThread=0,nDc=0,nTr=0,miss=0;
             using var log=new StreamWriter(Path.Combine(folder,"Rendering-"+round+".csv"));
-            log.WriteLine("frame,seconds,ms,rendered,mainMs,cpuAsyncMs,gpuAsyncMs,drawCalls,triangles,nearest,x,y,z,collections,mainBytes,views"+(usage==null?"":",userMs,kernelMs,mainCycles,readOps,readBytes,pageFaults,residentKB"));
+            log.WriteLine("frame,seconds,ms,rendered,mainMs,cpuAsyncMs,gpuAsyncMs,drawCalls,triangles,nearest,x,y,z,collections,mainBytes,views"+(usage==null?"":",userMs,kernelMs,mainCycles,readOps,readBytes,pageFaults,residentKB")+",presentWaitAsyncMs,renderThreadAsyncMs");
             string V(double value)=>value>0?value.ToString("F4",CultureInfo.InvariantCulture):"";
             for(int i=0;i<size;i++){
                 ref Point p=ref data[i];
@@ -115,7 +122,7 @@ namespace ValleyCamcorder
                 if(p.gpu>0){gpu+=p.gpu;nGpu++;}
                 if(p.calls>0){dc+=p.calls;nDc++;}
                 if(p.tri>0){tr+=p.tri;nTr++;}
-                log.WriteLine(FormattableString.Invariant($"{p.frame},{p.time:F3},{p.dt:F4},{(p.drawn?1:0)},{V(p.thread)},{V(p.cpu)},{V(p.gpu)},{V(p.calls)},{V(p.tri)},{p.post},{p.position.x:F3},{p.position.y:F3},{p.position.z:F3},{p.collections},{p.allocated},{p.views}")+(usage==null?"":usage[i].Columns()));
+                log.WriteLine(FormattableString.Invariant($"{p.frame},{p.time:F3},{p.dt:F4},{(p.drawn?1:0)},{V(p.thread)},{V(p.cpu)},{V(p.gpu)},{V(p.calls)},{V(p.tri)},{p.post},{p.position.x:F3},{p.position.y:F3},{p.position.z:F3},{p.collections},{p.allocated},{p.views}")+(usage==null?"":usage[i].Columns())+","+V(p.present)+","+V(p.render));
             }
             Array.Sort(ms);
             double slowTotal=0;

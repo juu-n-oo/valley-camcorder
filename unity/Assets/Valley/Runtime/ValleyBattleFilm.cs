@@ -217,13 +217,20 @@ namespace ValleyCamcorder {
             // Close spectator cameras can look almost straight down between
             // roofs. After a covered transition the old 3 m offset filled
             // the frame with a single slab. Reveal the same street in context.
-            float standOff=filmOverhead?15:roomPull?8:3;
-            var top=origin-forward*standOff;
+            // In the estates the roof is a full block long. A camera three
+            // metres above a high storey shows nothing but its waterproofing.
+            // Cut to a corner view above the roofline, retaining the street
+            // and facing the active part of the block as the camera rises.
+            bool block=ValleyBlock.Active&&!filmOverhead;
+            float standOff=block?34:filmOverhead?15:roomPull?8:3;
+            var outward=block?Quaternion.AngleAxis(27,Vector3.up)*layout.North:forward;
+            var top=origin-outward*standOff;
             top.y=Mathf.Max(filmCeiling+64,origin.y+256);
             float height=origin.y;
             if(Physics.Raycast(top,Vector3.down,out var hit,top.y-origin.y+4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 height=Mathf.Max(height,hit.point.y);
-            filmThird=new Vector3(top.x,height+(filmOverhead?19f:roomPull?11f:3.2f),top.z);
+            float reveal=block?Mathf.Max(height,filmCeiling)+24f:height+(filmOverhead?19f:roomPull?11f:3.2f);
+            filmThird=new Vector3(top.x,reveal,top.z);
             filmClear=filmThird+Vector3.up*20;
             if(!ClearAscent()){
                 filmThird.y=Mathf.Max(top.y,filmCeiling+12);

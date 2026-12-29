@@ -1827,6 +1827,7 @@ namespace ValleyCamcorder
             player.rideTest=true;
             var car=player.Car;
             if(!car){Debug.LogError("HOUSE no HQ vehicle");Application.Quit(1);yield break;}
+            if(BattleRules.Has("--gunnery-review")){yield return ReviewGunnery(car,folder);yield break;}
             yield return new WaitForSeconds(.71f);
             SaveIndexFrame(folder,"Board",null);
             yield return new WaitForSeconds(1.2f);
@@ -3688,6 +3689,7 @@ namespace ValleyCamcorder
             if(!gameListener||!gameListener.isActiveAndEnabled||AudioListener.pause){
                 Debug.LogError("IMPACT MIX no active game listener");Application.Quit(1);yield break;
             }
+            if(BattleRules.Has("--wand-mix")){yield return ReviewWandMix(folder);yield break;}
             if(BattleRules.Has("--distance-review")){yield return ReviewDistance(folder);yield break;}
             if(BattleRules.Has("--narrow-escape")){yield return sound.StressRun(player,cam.gameObject.AddComponent<ValleyMixTap>(),folder);yield break;}
             if(BattleRules.Has("--readings")){yield return sound.ListenRoles(cam.gameObject.AddComponent<ValleyMixTap>(),folder);yield break;}
@@ -3904,6 +3906,33 @@ namespace ValleyCamcorder
                 }
                 yield return new WaitForEndOfFrame();
                 SaveIndexFrame(folder,"HudCenter",null);
+                if(BattleRules.Has("--hud-boundaries")){
+                    var limit=new[]{14f,14f,17f,30f,30f};
+                    int heldMask=seen;
+                    var savedAt=new Vector3[5];
+                    for(int k=0;k<5;k++)if(sources[k])savedAt[k]=sources[k].position;
+                    int near=0,far=0;
+                    // The moving actors and timing of the ordinary trail test below
+                    // are independent of this still-frame marker cutoff check.
+                    for(int pass=0;pass<2;pass++){
+                        yield return null;
+                        painted.Clear();
+                        cam.transform.SetPositionAndRotation(before,rotation);
+                        for(int k=0;k<5;k++){
+                            if(!sources[k]){valid=false;continue;}
+                            var delta=cam.ViewportToWorldPoint(new Vector3(.15f+.175f*k,k%2==0?.315f:.705f,2f))-before;
+                            sources[k].position=before+delta.normalized*(limit[k]+(pass==0?-.15f:.15f));
+                        }
+                        seen=0;
+                        yield return new WaitForEndOfFrame();
+                        if(pass==0)near=seen&31;else far=seen&31;
+                        SaveIndexFrame(folder,pass==0?"HudInside":"HudOutside",null);
+                    }
+                    for(int k=0;k<5;k++)if(sources[k])sources[k].position=savedAt[k];
+                    seen=heldMask;
+                    Debug.Log($"HUD CUT-OFF near={near}/31 far={far}/0 pass={near==31&&far==0}");
+                    valid&=near==31&&far==0;
+                }
             }finally{field.ReviewHudDraw=null;Time.timeScale=savedScale;}
             bool passed=valid&&seen==63&&overlaps==0&&clips==0&&crowdedLinks>=4&&middleLinks>=4&&obscured==0&&
                 File.Exists(Path.Combine(folder,"HudCenter.png"))&&
@@ -3958,6 +3987,7 @@ namespace ValleyCamcorder
                 cam.transform.SetPositionAndRotation(before,rotation);
             }
             passed&=trails&&File.Exists(Path.Combine(folder,"HudTrails.png"));
+            if(BattleRules.Has("--hud-boundaries"))passed&=ReviewFusePropagation(before+Vector3.up*95);
             Debug.Log($"HUD rendered={seen}/63 ally={ally.name} links={links} crowded={crowdedLinks} maxError={maxError:F3} overlaps={overlaps} clipped={clips} middle={middleLinks} blocked={obscured} trails={trails} pass={passed}");
             Application.Quit(passed?0:1);
         }
@@ -4261,6 +4291,7 @@ namespace ValleyCamcorder
                 if(roomFrames&&BattleRules.Has("--lodge-review")){yield return player.Facilities.WindowsAndSeats(key=>SaveIndexFrame(folder,key,null));yield break;}
                 if(roomFrames&&BattleRules.Has("--spill-record")){yield return player.Facilities.RecordSpill(folder,key=>SaveIndexFrame(folder,key,null));yield break;}
                 if(roomFrames){yield return player.Facilities.ReviewRoomFrames(key=>SaveIndexFrame(folder,key,null));yield break;}
+                if(impactMix&&BattleRules.Has("--lookout-drive")){yield return ReviewLookoutDrive(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--course-review")){yield return CourseReview(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--shore-profile")){yield return ShoreProfile(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--giwa-test")){yield return player.Facilities.CheckEaves(folder,key=>SaveIndexFrame(folder,key,null));yield break;}
@@ -4885,7 +4916,14 @@ namespace ValleyCamcorder
             bool scoutReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--scout-review")>=0;
             bool houseReview=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--house-review")>=0;
             if(scoutReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.ScoutSet(4);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
-            if(houseReview){player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);}
+            if(houseReview){
+                player.valleyPopulation=0;map.Choose(hq,false);map.ChooseHouse();map.kit.Preset(3);
+                if(BattleRules.Has("--gunnery-review")){
+                    map.kit.main=0;
+                    if(BattleRules.Has("--gunnery-scout")){map.kit.ScoutSet(4);map.kit.flameScout=false;}
+                }
+                player.rideTest=true;yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Garage",null);
+            }
             if(houseReview&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--slide-review")>=0){
                 var clouds=player.GetComponent<ValleyWeather>();
                 foreach(ValleyWeather.Sky sky in System.Enum.GetValues(typeof(ValleyWeather.Sky))){
