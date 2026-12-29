@@ -5,8 +5,12 @@ Shader "Valley/Najin Face22" {
  HLSLPROGRAM
  #pragma vertex vert
  #pragma fragment frag
+ #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+ #pragma multi_compile_fragment _ _SHADOWS_SOFT
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
  #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+ #include "../../Shaders/FieldFinish.hlsl"
+ #include "../../Shaders/Immersion28.hlsl"
  struct Input { float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; float3 ink:TEXCOORD1; float4 tint:COLOR; };
  struct Vary { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 ink:TEXCOORD1; float3 normal:TEXCOORD2; float skin:TEXCOORD3; float3 world:TEXCOORD4; half3 key:TEXCOORD5; };
  float _Studio;
@@ -63,19 +67,6 @@ Shader "Valley/Najin Face22" {
    +half3(.254,.09,.042)*shine+half3(.21,.067,.029)*specular*shine;
   hair*=inkEdge;
   half3 skin=base*lerp(half3(.966,.864,.811),half3(1,.937,.893),wrap);
-  // The face atlas extends below the jaw onto the upper neck, directly
-  // over the vertex-painted neckline. Match the body's sRGB ramp before
-  // fading to the face. Use the bind-space mask so this follows head tilt.
-  float neckline=(1-smoothstep(.053,.117,i.ink.y))*(1-smoothstep(.085,.131,across));
-  if(neckline>0 && _Studio<.5){
-   float shade=lerp(.70,.88,smoothstep(-.34,.10,light));
-   shade=lerp(shade,1.04,smoothstep(.17,.68,light));
-   float3 throat=float3(.892,.669,.553)*shade;
-   #ifndef UNITY_COLORSPACE_GAMMA
-   throat=SRGBToLinear(throat);
-   #endif
-   skin=lerp(skin,throat,neckline);
-  }
   float2 cheek=float2((abs(stamp.x-.5)-.243)/.163,(stamp.y-.359)/.091);
   float flush=(1-smoothstep(.0,1,dot(cheek,cheek)))*i.ink.z;
   skin*=half3(1,.994-.085*flush,.965-.084*flush);
@@ -135,14 +126,15 @@ Shader "Valley/Najin Face22" {
    float2 shift=_Gaze.xy*float2(low?.014:.023,wide?.012:low?.002:.004);
    float2 sampleUV=eyeUV-shift*falloff;
    if(_Gaze.z==1){
-    // The supplied iris just touches the upper lash. Remove its stationary
-    // ring inside the white, then redraw it in face space. Gaze therefore
-    // cannot drag the lash, stretch the pupil or leave an old ring behind.
+    // Remove the stationary ring inside the white, then redraw it in face
+    // space so the gaze cannot drag the lash or leave an old ring behind.
     float side=sign(dx);
     float oldRing=length(eyeUV-center);
     float erase=1-smoothstep(.033,.038,oldRing);
     eyes.rgb=lerp(eyes.rgb,1,erase);
-    float2 iris=(float2(dx,eyeUV.y-.492)-float2(side*.174+.016*_Gaze.x,.006*_Gaze.y))/float2(.049,.0335);
+    // The neutral ring sits below the lash in the original paired stamp.
+    // Leave clearance at the top of the gaze range, even at the outer edge.
+    float2 iris=(float2(dx,eyeUV.y-.475)-float2(side*.174+.016*_Gaze.x,.005*_Gaze.y))/float2(.049,.0335);
     float radius=length(iris);
     float aaRing=max(.01,fwidth(radius)*.55);
     float coverage=1-smoothstep(.112-aaRing,.112+aaRing,abs(radius-.892));
@@ -172,6 +164,24 @@ Shader "Valley/Najin Face22" {
    color=lerp(color,half3(.21,.134,.08),dust*.35);
    float burn=smoothstep(.04,1,_FaceResponse.w*(.94+.31*variation));
    color=lerp(color,half3(.015,.012,.010)*(.8+.38*variation),burn);
+  }
+  // The 191 skin vertices that overlap neck_join21 lie between ink
+  // heights .099 and .116. Finish those in the body colour space after
+  // facial shading, then fall off before the chin and expression artwork.
+  float neckline=i.skin*(1-smoothstep(.116,.134,i.ink.y))*(1-smoothstep(.082,.097,across));
+  [branch] if(neckline>0 && _Studio<.5){
+   float shade=lerp(.70,.88,smoothstep(-.34,.10,light));
+   shade=lerp(shade,1.04,smoothstep(.17,.68,light));
+   float3 throat=float3(.885,.662,.551)*shade;
+   float edge=1-smoothstep(.010,.038,abs(dot(n,GetWorldSpaceNormalizeViewDir(i.world))));
+   throat=lerp(throat,float3(.065,.065,.055),edge*.52*.13);
+   #ifndef UNITY_COLORSPACE_GAMMA
+   throat=SRGBToLinear(throat);
+   #endif
+   float sky=saturate(.5+.5*n.y);
+   float shadow=GetMainLight(TransformWorldToShadowCoord(i.world+.0025*n)).shadowAttenuation;
+   throat*=lerp(lerp(float3(.595,.508,.475),float3(.731,.771,.832),sky),1,shadow);
+   color=lerp(color,WaterLight28(FieldFinish(throat,i.world,n),i.world),neckline);
   }
   return half4(color,1);
  }

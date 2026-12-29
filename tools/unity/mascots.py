@@ -2,6 +2,7 @@
 from pathlib import Path
 from math import sin, cos, pi, tau, sqrt
 import sys
+import struct
 import bpy
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from heritage_mesh import begin, beam, box, face, finish as export, repo, bundle, gzip, vertices, faces
@@ -13,7 +14,17 @@ def finish(index, name):
     # Keep ink boundaries and the other outfit parts intact. Only the two
     # textile hoods share smooth normals and identical packed corners.
     cap=index in (5,18)
+    header=len(bundle)
     export(index,name,soften=1.0 if cap else 0,indexed=cap)
+    if not cap:
+        # With unindexed faces, the writer enumerates reversed corners
+        # while retaining pre-reflection vertex ids. Restore the front
+        # side of each triangle without re-triangulating surface panels.
+        count,width=struct.unpack_from('<2i',bundle,header+12)
+        assert width==4
+        for offset in range(len(bundle)-count*width,len(bundle),12):
+            b,c=struct.unpack_from('<2i',bundle,offset+4)
+            struct.pack_into('<2i',bundle,offset+4,c,b)
 
 
 ivory=(187,179,167)
@@ -27,17 +38,17 @@ cover=(29,48,113)
 paper=(171,150,114)
 begin(25)
 
-def loft(profile,color,x=0,y=0,n=28):
+def loft(profile,color,x=0,y=0,n=28,*,bottom=True,top=True):
     last=None
     for h,a,b,dx,dy in profile:
         ring=[(x+dx+a*cos(tau*i/n),y+dy+b*sin(tau*i/n),h) for i in range(n)]
         if last is None:
-            face(ring[::-1],color)
+            if bottom:face(ring[::-1],color)
         else:
             for i in range(n):
                 face([last[i-1],last[i],ring[i],ring[i-1]],color)
         last=ring
-    face(last,color)
+    if top:face(last,color)
 
 def oval(x,y,z,a,b,c,color,n=16):
     loft([(z+c*sin(i*pi/12),a*cos(i*pi/12),b*cos(i*pi/12),0,0)
@@ -122,12 +133,21 @@ label('2000-2001',-.174,.05,.122,ivory)
 label('전화번호부',-.052,-.051,.229,gold)
 label('한국통신   /   상호편',-.038,.008,.186,ivory)
 finish(3,'Shirt and twin directory harness')
-for rabbit in [False,True]:
+def mask_profile(tucked=False):
     hood=[(-.147,.119,.119,0,0),(-.112,.126,.120,0,0),(-.097,.126,.119,0,0),
           (-.07,.131,.122,0,0),(-.035,.142,.131,0,0),(.016,.193,.17,0,0),
           (.08,.213,.196,0,0),(.15,.204,.194,0,0),(.223,.187,.178,0,0),
           (.289,.149,.145,.01,0),(.331,.102,.103,.04,0),(.367,.041,.057,.107,0),
           (.359,.019,.037,.152,.014)]
+    if tucked:
+        # Only the final two fabric rings are folded inward under an
+        # additional hood / helmet. Keep the outline, print and neck
+        # below the cover line and the loose standalone cap unchanged.
+        hood[-2:]=[(.352,.041,.057,.058,0),(.367,.019,.037,.078,.014)]
+    return hood
+
+def mask(rabbit,tucked=False):
+    hood=mask_profile(tucked)
     loft(hood,ivory,n=48)
     # The continuous rolled hem is the neck seam. Straight cords across
     # the neck taper used to separate in profile and poke out at the nape.
@@ -161,6 +181,9 @@ for rabbit in [False,True]:
         seam([wrap(sign*.013*(1-cos(i*pi/8)),.082-.014*sin(i*pi/8),.019)
               for i in range(9)],.004,ink)
     if not rabbit:patch(0,.091,.014,.008,0,.02,ink)
+
+for rabbit in [False,True]:
+    mask(rabbit)
     finish(18 if rabbit else 5,'Rabbit hood' if rabbit else 'Bear hood')
 
 for side,base in [(-1,6),(1,12)]:
