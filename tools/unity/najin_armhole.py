@@ -49,7 +49,10 @@ for part in (1, 7):
         limit = .047 if part == 1 else .048 + .025*(1-smooth(1.12,1.233,y))
         edge = limit + max(0,abs(x)-limit)*.12
         p = fit.data[i].co
-        p.x = x - (1 if x>0 else -1)*w*max(0,abs(x)-edge)
+        # Allow the underlayer to widen only above the sleeveless strap.
+        # Keep its fore/aft profile and the garment shape key unchanged.
+        lateral = w if part == 7 else smooth(.965,1.079,y)*(1-smooth(1.283,1.305,y))
+        p.x = x - (1 if x>0 else -1)*lateral*max(0,abs(x)-edge)
         if part == 1:
             p.y += (.031-z)*.32*w
         delta = p - mesh.vertices[i].co

@@ -10,7 +10,10 @@ def finish(index, name):
     # The patrol rig faces Unity +Z, mapped to Blender +Y by the importer.
     vertices[:]=[(x,-y,z) for x,y,z in vertices]
     faces[:]=[f[::-1] for f in faces]
-    export(index,name)
+    # Keep ink boundaries and the other outfit parts intact. Only the two
+    # textile hoods share smooth normals and identical packed corners.
+    cap=index in (5,18)
+    export(index,name,soften=1.0 if cap else 0,indexed=cap)
 
 
 ivory=(187,179,167)
@@ -120,15 +123,14 @@ label('전화번호부',-.052,-.051,.229,gold)
 label('한국통신   /   상호편',-.038,.008,.186,ivory)
 finish(3,'Shirt and twin directory harness')
 for rabbit in [False,True]:
-    hood=[(-.147,.119,.119,0,0),(-.112,.144,.128,0,0),(-.097,.12,.113,0,0),
+    hood=[(-.147,.119,.119,0,0),(-.112,.126,.120,0,0),(-.097,.126,.119,0,0),
           (-.07,.131,.122,0,0),(-.035,.142,.131,0,0),(.016,.193,.17,0,0),
           (.08,.213,.196,0,0),(.15,.204,.194,0,0),(.223,.187,.178,0,0),
           (.289,.149,.145,.01,0),(.331,.102,.103,.04,0),(.367,.041,.057,.107,0),
           (.359,.019,.037,.152,.014)]
     loft(hood,ivory,n=48)
-    for i in range(14):
-        a=i*tau/14
-        beam((.132*cos(a),.122*sin(a),-.12),(.127*cos(a+.04),.119*sin(a+.04),-.069),.003,(146,138,125))
+    # The continuous rolled hem is the neck seam. Straight cords across
+    # the neck taper used to separate in profile and poke out at the nape.
     # Curved screen print across the front of the hood.
     def wrap(u,v,layer):
         for low,high in zip(hood,hood[1:]):
@@ -220,10 +222,25 @@ for side,base in [(-1,6),(1,12)]:
     loft([(-.088,.108,.171,0,-.053),(-.065,.109,.174,0,-.053),(-.031,.113,.169,0,-.054)],ivory)
     band(0,-.054,-.032,.114,.17,.01,ink)
     oval(0,-.042,-.012,.106,.166,.081,rubber)
-    oval(0,-.171,-.015,.085,.052,.041,ivory)
+    # Wrap the canvas toe around the upper rather than burying it under
+    # the rubber dome. Keep the same forward reach as the old toe box.
+    oval(0,-.165,-.010,.090,.058,.060,ivory)
     for i in range(4):
         v=-.14+i*.025
-        beam((-.042,v,.048+i*.005),(.042,v,.048+i*.005),.006,ivory,8)
+        # A flattened braid follows the same ellipsoid as the vamp. Bury
+        # only the two very ends where they pass through the eyelets.
+        prev=None
+        for x in (-.048,-.04,-.02,0,.02,.04,.048):
+            crown=-.012+.081*sqrt(1-(x/.106)**2-((v+.042)/.166)**2)
+            center=crown+(-.008 if abs(x)>.044 else .0008)
+            loop=[(x,v+.006*cos(tau*j/6),center+.0037*sin(tau*j/6)) for j in range(6)]
+            if prev is None:
+                face(loop[::-1],ivory)
+            else:
+                for j in range(6):
+                    face([prev[j-1],prev[j],loop[j],loop[j-1]],ivory)
+            prev=loop
+        face(prev,ivory)
     finish(base+5,'Canvas sneaker')
 # Open two-row glass case, local origin on the centre of the palm support.
 # Axes here are lateral, depth, height. Export without the costume reflection.

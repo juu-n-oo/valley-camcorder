@@ -63,6 +63,10 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
             seam=ramp(.079,.114,ax)*ramp(1.057,1.117,y)*(1-ramp(1.215,1.279,y))
             x-=side*.017*seam
             z+=(-.027-z)*.47*seam
+            # The original armhole returns sit proud of the narrower shirt.
+            # Ease the edge into the torso without crossing the inner lining.
+            tuck=ramp(1.075,1.111,y)*(1-ramp(1.205,1.259,y))
+            x-=side*.018*ramp(.064,.103,abs(x))*tuck
             pin=.09*ramp(.103,.143,ax)*(1-ramp(1.147,1.249,y))*ramp(1.09,1.145,y)
             panel[0 if side<0 else 1].add([i],pin,'REPLACE')
             panel[2 if side<0 else 3].add([i],1-pin,'REPLACE')
@@ -96,6 +100,15 @@ for _ in range(struct.unpack_from('<I',b,4)[0]):
                     pin=1.
             if k in (4,5):
                 wrist=2*Vector(scene(*rig[23 if k==4 else 24]['at']))-elbow
+                # Round the outer elbow and ease the transition toward the
+                # forearm belly without changing the wrist or hinge centre.
+                hinge=(axis+(wrist-elbow).normalized()).normalized()
+                along=(v-elbow).dot(hinge)
+                radial=v-elbow-hinge*along
+                if abs(along)<.078 and radial.length>.012:
+                    roundness=.0014*(1-ramp(.0,.036,abs(along+.005)))
+                    taper=.0011*(1-ramp(0,.036,abs(along-.041)))
+                    v+=radial.normalized()*(roundness-taper)*ramp(.012,.022,radial.length)
                 axis=(wrist-elbow).normalized()
                 h=(v-wrist).dot(axis)
                 if h>-.055:
@@ -250,6 +263,8 @@ for side,part in [(-1,32),(1,33)]:
         sleeves.extend(struct.pack('<3f3h2f3B',v.co.x,v.co.z,v.co.y,*(round(c*32767) for c in (v.normal.x,v.normal.z,v.normal.y)),0,0,*col))
     for tri in mesh.loop_triangles:
         sleeves.extend(struct.pack('<3i',*reversed(tri.vertices)))
+from runpy import run_path
+sleeves=run_path(str(Path(__file__).with_name('najin_gussets.py')))['add_gussets'](sleeves)
 (res/'Sleeves21.valleymesh').write_bytes(gzip.compress(sleeves,mtime=0))
 if '--' in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index('--')+1]).resolve()),compress=True)

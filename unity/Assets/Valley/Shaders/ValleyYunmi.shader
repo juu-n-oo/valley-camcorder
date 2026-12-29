@@ -1,10 +1,11 @@
 Shader "Valley/Yunmi Ink"
 {
  Properties{
+ [HideInInspector] _ArmSkin("Exposed arm and hand",Float)=0
  [HideInInspector] _ShoulderOrigin("Shoulder centre and arm length",Vector)=(0,0,0,0)
  [HideInInspector] _ElbowDirection("Forearm direction",Vector)=(0,0,0,0)
  [HideInInspector] _ShoulderAxis("Upper arm direction",Vector)=(0,0,0,0)
- [HideInInspector] _ViewCollar("First person collar",Vector)=(0,0,0,0) _Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
+ [HideInInspector] _ViewCollar("First person collar",Vector)=(0,0,0,0) _Studio("Index lighting",Float)=0 _BaseColor("Colour",Color)=(1,1,1,1) [HideInInspector] _ShoeTint("Leather",Color)=(1,1,1,1) _Outline("Ink width",Float)=.0016 _Contour("Contour amount",Float)=1 _DirectionalShade("Directional shading",Range(0,1))=0 _SolidTint("Raw surface RGB",Vector)=(1,1,1,0)}
  SubShader{
   Tags{"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry"}
   Pass{
@@ -20,6 +21,7 @@ Shader "Valley/Yunmi Ink"
    float4 _HwayangWeather;
    float _SkyClock;
    float4 _ViewCollar;
+   float4 _NajinWristL, _NajinWristR, _NajinForeL, _NajinForeR, _NajinPalmL, _NajinPalmR;
    float _RiverStone28;
    float Mineral(float3 p)
    {
@@ -32,11 +34,11 @@ Shader "Valley/Yunmi Ink"
    }
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "FieldFinish.hlsl"
-   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float _Outline;float _Contour;float _DirectionalShade;float4 _SolidTint; float4 _ShoulderOrigin; float4 _ShoulderAxis; float4 _ElbowDirection; CBUFFER_END
-   struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;UNITY_VERTEX_INPUT_INSTANCE_ID};
-   struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;half fog:TEXCOORD2;};
+   CBUFFER_START(UnityPerMaterial) float _Studio;float4 _BaseColor;float4 _ShoeTint;float _Outline;float _Contour;float _DirectionalShade;float _ArmSkin;float4 _SolidTint; float4 _ShoulderOrigin; float4 _ShoulderAxis; float4 _ElbowDirection; CBUFFER_END
+   struct A{float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;float3 anchored:TEXCOORD3;UNITY_VERTEX_INPUT_INSTANCE_ID};
+   struct V{float4 p:SV_POSITION;float3 n:TEXCOORD0;float3 w:TEXCOORD1;float4 c:COLOR;half fog:TEXCOORD2;float3 anchored:TEXCOORD3;};
    V Vert(A a){UNITY_SETUP_INSTANCE_ID(a);V o;o.w=TransformObjectToWorld(a.p.xyz);o.p=TransformWorldToHClip(o.w);o.n=TransformObjectToWorldNormal(a.n);
-    o.c=a.c;o.fog=ComputeFogFactor(o.p.z);return o;}
+    o.c=a.c;o.c.rgb*=lerp(float3(1,1,1),_ShoeTint.rgb,saturate(a.c.a));o.anchored=a.anchored;o.fog=ComputeFogFactor(o.p.z);return o;}
    half4 Frag(V i):SV_Target{
     if(_ViewCollar.w>0)clip(distance(i.w,_ViewCollar.xyz)-_ViewCollar.w);
     float3 n=normalize(i.n),eye=normalize(_WorldSpaceCameraPos-i.w);
@@ -63,6 +65,26 @@ Shader "Valley/Yunmi Ink"
      float3 bendNormal=SafeNormalize(lerp(n,soft,.84));
      n=SafeNormalize(lerp(n,bendNormal,weight));
     }
+    [branch] if(_ArmSkin>.5){
+     // Smooth the cap-to-cuff junction on both sides of the same wrist.
+     // Distances are fractions of forearm length for the two camera scales.
+     float3 dl=i.w-_NajinWristL.xyz,dr=i.w-_NajinWristR.xyz;
+     bool nearerLeft=dot(dl,dl)<dot(dr,dr);
+     float3 d=nearerLeft?dl:dr;
+     float3 forward=nearerLeft?_NajinForeL.xyz:_NajinForeR.xyz;
+     float span=nearerLeft?_NajinWristL.w:_NajinWristR.w;
+     if(span>.001 && dot(d,d)<.116*span*span){
+      // The hand and sleeve intersect at different depths. Use one rounded
+      // light field that follows the inside and outside of the wrist bend.
+      float3 palm=nearerLeft?_NajinPalmL.xyz:_NajinPalmR.xyz;
+      float along=dot(d,forward);
+      float towardPalm=smoothstep(-.17*span,.09*span,along);
+      float3 across=lerp(d-forward*along,d-palm*dot(d,palm),towardPalm);
+      float3 blended=SafeNormalize(across+.062*span*eye);
+      float w=1-smoothstep(.172,.338,length(d)/span);
+      n=SafeNormalize(lerp(n,blended,w));
+     }
+    }
     float band=lerp(1,lerp(.96,1,smoothstep(-.45,.55,dot(n,GetMainLight().direction))),_Contour);
     float light=dot(n,GetMainLight().direction);
     float characterShade=lerp(.70,.88,smoothstep(-.34,.10,light));
@@ -75,6 +97,21 @@ Shader "Valley/Yunmi Ink"
      float wrap=saturate(.38+.62*light);
      c*=lerp(float3(.47,.37,.32),float3(.72,.78,.84),sky)+GetMainLight().color*(.065+.23*wrap);
      c+=.035*pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),20);
+    }
+    [branch] if(_ArmSkin>.5 && _Studio<.5){
+     // Continuous wrap instead of a flat dark step on the back of the hand.
+     float facing=saturate(dot(n,eye));
+     float sky=saturate(.5+.5*n.y);
+     float warm=saturate(.5-.5*light);
+     float plate=1-saturate(i.c.a);
+     float gap=min(distance(i.w,_PalmShadeLeft.xyz)+_PalmShadeLeft.w,
+                   distance(i.w,_PalmShadeRight.xyz)+_PalmShadeRight.w);
+     float pocket=1-smoothstep(.008,.043,gap);
+     float diffuse=.653+.139*light+.104*sky+.174*facing-.15*pocket;
+     float sheen=pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),14);
+     c=i.c.rgb*_BaseColor.rgb*diffuse*lerp(float3(1,1,1),float3(1.045,.98,.96),warm);
+     float gloss=pow(saturate(dot(n,SafeNormalize(eye+GetMainLight().direction))),42);
+     c+=float3(1,.93,.85)*(.044*sheen+.137*plate*gloss)+(.014+.052*plate)*(1-facing)*sky;
     }
     if(_Studio>.5){
      if(dot(n,eye)<0)n=-n;
@@ -119,34 +156,53 @@ Shader "Valley/Yunmi Ink"
     }
     else if(_RiverStone28>.5)
     {
-     float3 u=i.w+float3(.18,.53,.22);
-     float patches=Mineral(u*3.73);
-     float grain=Mineral(u*35.3);
-     float flecks=Mineral(u*112.5);
-     if(_RiverStone28>1.1 && _RiverStone28<1.4)
-     {
-      // Blend damp gravel continuously across adjacent triangles and bank bends.
-      float elevation=i.w.y-(i.w.z>300 ? -1.358 : .022);
-      float damp=1-smoothstep(-.035,.26,elevation+.13*(patches-.5)+.052*(grain-.5));
-      float strata=Mineral(float3(i.w.xz*.47,2.6));
-      c*=lerp(.86,1.15,strata)*lerp(1,.43,damp);
+     // Stop resolving subpixel grains, veins and pin highlights from the
+     // tactical camera. Keep the bank's authored pigment and waterline.
+     float rangeToEye=distance(i.w,_WorldSpaceCameraPos);
+     float detail=1-smoothstep(12,64,rangeToEye);
+     float patches=.5,grain=.5,flecks=.5,vein=0;
+     [branch] if(detail>0){
+      float3 u=i.w+float3(.18,.53,.22);
+      patches=lerp(.5,Mineral(u*3.73),detail);
+      float fine=1-smoothstep(3,18,rangeToEye);
+      [branch] if(fine>0){
+       grain=lerp(.5,Mineral(u*35.3),fine);
+       flecks=lerp(.5,Mineral(u*112.5),fine*fine);
+      }
+      vein=detail*(1-smoothstep(.012,.06,abs(Mineral(u*float3(2.9,11.3,3.1))+.14*grain-.49)));
      }
-     float moss=smoothstep(.49,.72,.60*patches+.26*grain+.14*flecks)*saturate(n.y+.36);
-     float vein=1-smoothstep(.012,.06,abs(Mineral(u*float3(2.9,11.3,3.1))+.14*grain-.49));
-     c*=.48+.42*patches+.45*grain+.37*flecks;
-     c=lerp(c+vein*.046,float3(.071,.118,.028)*(.36+grain+flecks*.46),moss);
-     c*=.62+.48*saturate(dot(n,normalize(float3(.31,.81,.56))));
-     if(_RiverStone28>1.5)
-     {
+     bool gravel=_RiverStone28>1.1 && _RiverStone28<1.4;
+     float wet=0;
+     if(gravel){
+      float elevation=i.w.y-(i.w.z>300 ? -1.358 : .022)-_HwayangWeather.y;
+      wet=1-smoothstep(-.035,.26,elevation+.13*(patches-.5)+.052*(grain-.5));
+      float strata=Mineral(float3(i.w.xz*.47,2.6));
+      c*=lerp(.86,1.15,strata)*lerp(1,.43,wet);
+     }else if(_RiverStone28>1.5){
       float3 rock=TransformWorldToObject(i.w);
       float water=_RiverStone28>5.5?.014*pow(max(0,14-rock.z),2)+.16:_RiverStone28>3.5?0:-1.38*saturate((rock.z-.1985617*rock.x)/2.8);
-      float wet=1-smoothstep(.02,.46,rock.y-water+.1*(grain-.5));
-      float glint=pow(saturate(dot(reflect(-eye,n),normalize(float3(.31,.81,.56)))),26);
-      c=c*(1-.32*wet)+wet*glint*.31;
+      wet=1-smoothstep(.02,.46,rock.y-water-_HwayangWeather.y+.1*(grain-.5));
+      c*=1-.32*wet;
      }
+     float moss=smoothstep(.49,.72,.60*patches+.26*grain+.14*flecks)*saturate(n.y+.36);
+     c*=.48+.42*patches+.45*grain+.37*flecks;
+     c=lerp(c+vein*.046,float3(.071,.118,.028)*(.36+grain+flecks*.46),moss);
+     // Diffuse sky and the actual sun replace the fixed sunny-day glint.
+     Light daylight=GetMainLight();
+     float wrapped=saturate(.34+.66*dot(n,daylight.direction));
+     float sky=saturate(.5+.5*n.y);
+     float3 bounce=lerp(float3(.46,.40,.36),float3(.61,.67,.72),sky);
+     c*=bounce+daylight.color*(.065+.24*wrapped);
+     if(wet>0 && detail>0){
+      float glint=pow(saturate(dot(reflect(-eye,n),daylight.direction)),26);
+      c+=daylight.color*wet*detail*glint*(gravel?.048:.15);
+     }
+     float mist=smoothstep(36,148,_WorldSpaceCameraPos.y-i.w.y)*_HwayangWeather.w;
+     c=lerp(c,unity_FogColor.rgb,.24*mist);
     }
-    half3 pigment=FieldFinish(c,i.w,n);
-    float aerial=smoothstep(12,48,_WorldSpaceCameraPos.y-i.w.y);
+    half3 pigment=FieldFinishAnchored(c,i.w,n,i.anchored);
+    // River banks, gravel and driftwood share the terrain fog at eye level.
+    float aerial=_RiverStone28>.5 ? 1 : smoothstep(12,48,_WorldSpaceCameraPos.y-i.w.y);
     pigment=lerp(pigment,MixFog(pigment,i.fog),aerial);
     return half4(ValleyCloudLight(WaterLight28(pigment,i.w),i.w,_HwayangWeather,_SkyClock),1);
    }
