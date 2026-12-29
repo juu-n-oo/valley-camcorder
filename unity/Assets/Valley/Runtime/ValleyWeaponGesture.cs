@@ -181,10 +181,13 @@ namespace ValleyCamcorder
                 float show=Gate(u,.412f,.594f,.721f,.887f);
                 // Maintain a readable hold across the forward grip. Start
                 // tipping the muzzle back up only as the examination ends.
-                angles.y-=show*(handId==21?30f:17.5f);
+                angles.y-=show*(handId==21?34f:17.5f);
                 angles.x+=show*(handId==21?10.5f+over*8:4f+over*3);
                 angles.z+=show*(handId==21?3f:6f);
-                move+=show*new Vector3(.024f,-.007f,handId==21?.045f:.023f);
+                // At the left-hand hold the compact fore-end used to pass
+                // immediately ahead of the eye. Keep its hand farther from
+                // the camera with the receiver, including the return blend.
+                move+=show*(handId==21?new Vector3(.027f,-.004f,.078f):new Vector3(.024f,-.007f,.023f));
             }
             // Keep the ocular housing clear of the eye when checking the
             // opposite flank. Turn the longest stocks across the chest first.
