@@ -1,0 +1,357 @@
+"""Blender source for summer plantings in Upper Block and Lower Block.
+All stems and leaves exist in 3D. Coarser levels use the same branch seeds
+so a stand cannot rotate when its draw distance changes. +Y is vertical in
+the Unity file. Planting coordinates do not contain GPS data.
+"""
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from block_geometry import *
+from block_paving import BEDS, YARDS, PARK_ROW, game_y, tile
+from block_yard import footprint, collision
+from mathutils import Vector as V
+from math import pi, sin, cos, sqrt
+from random import Random
+UP=V((0,1,0))
+TAU=pi*2
+GOLD=pi*(3-sqrt(5))
+def ahead(a):
+    return V((cos(a),0,sin(a)))
+def blend(a,b,t):
+    return tuple(round(x+(y-x)*t) for x,y in zip(pigment(a),pigment(b)))
+def stem(p,line,radii,c,segments=7,strand=0,cap=True):
+    """An uneven tapered sweep with a stable frame through the crotches."""
+    last=None;u=None;distance=0
+    for i,(root,r) in enumerate(zip(line,radii)):
+        axis=(line[min(i+1,len(line)-1)]-line[max(i-1,0)]).normalized()
+        if u is None:u=axis.orthogonal().normalized()
+        else:u=(u-u.dot(axis)*axis).normalized()
+        v=axis.cross(u)
+        ring=[]
+        for j in range(segments):
+            t=TAU*j/segments
+            f=1+.081*cos(3*t+strand)+.041*sin(5*t+i*.45+strand)
+            ring.append(root+(u*cos(t)+v*sin(t))*r*f)
+        if last:
+            end=distance+(line[i]-line[i-1]).length
+            for j in range(segments):
+                k=(j+1)%segments
+                tint=shade(c,.94+.085*cos(j*5.674+strand))
+                p.face([last[j],last[k],ring[k],ring[j]],tint,
+                       [(j/segments,distance),((j+1)/segments,distance),
+                        ((j+1)/segments,end),(j/segments,end)])
+            distance=end
+        elif cap:
+            for j in range(1,segments-1):p.face([ring[0],ring[j+1],ring[j]],c,[(0,0)]*3)
+        last=ring
+    if cap:
+        for j in range(1,segments-1):p.face([last[0],last[j],last[j+1]],c,[(0,0)]*3)
+def blade(p,a,axis,span,bend,mode,pig):
+    # Fold each blade. Midrib, blade tip, shoot and underside respond
+    # differently to light and gusts, even when seen from behind.
+    b=a+axis
+    e=a+axis*.46
+    f=e+span+bend;g=e-span+bend
+    k=mode*2.
+    p.face([a,b,f],pig,[(k+.5,0),(k+.5,1),(k+.99,.46)])
+    p.face([g,b,a],pig,[(k+.01,.46),(k+.5,1),(k+.5,0)])
+def fan(p,a,axis,span,bend,mode,pig):
+    # Spreading maidenhair blade with a notch in the outer edge.
+    k=mode*2.
+    h=None
+    for s,t in [(-1,.79),(-.73,.935),(-.19,1),(0,.875),(.18,1),(.67,.945),(1,.8)]:
+        q=a+axis*t+span*s+bend*(s*s)
+        if h is not None:p.face([a,h,q],pig,[(k+.5,0),(k+.5+.493*prev,t0),(k+.5+.493*s,t)])
+        h=q;prev=s;t0=t
+COLORS={
+    'elm':('385729','81a346','685b4d'),
+    'pine':('283e25','608843','864d34'),
+    'fan':('3d6230','a0b348','5e5649'),
+    'hedge':('214025','69863a','68573d'),
+    'azalea':('264429','73984a','6b553e'),
+    'sedge':('496237','8ea941','7f6e49')
+}
+def wood(p,kind,seed,level):
+    rng=Random(seed)
+    dark,sun,bark=COLORS[kind]
+    pine=kind=='pine'; maiden=kind=='fan'
+    height=9.47 if pine else 8.678 if maiden else 8.035
+    width=2.377 if pine else 2.112 if maiden else 3.619
+    lean=rng.uniform(.33,.718) if pine else rng.uniform(.133,.354)
+    tilt=ahead(rng.uniform(0,TAU))
+    def axis(t):
+        wiggle=tilt*(lean*t+sin(11*t)*lean*.196)+ahead(seed+t*8)*(.13*t)
+        return UP*(height*t)+wiggle
+    trunk=[-.031,0,.043,.122,.278,.41,.51,.66,.744,.823,.921]
+    if not pine and not maiden:trunk=trunk[:7]
+    if level==2:trunk=trunk[::2]
+    d=.195 if pine else .151 if maiden else .221
+    radii=[d*(max(.083,1.044-max(t,0)*1.018)+.441*max(0,1-abs(t)/.068)) for t in trunk]
+    p.links=[axis(t) for t in (0,.122,.278,.51)]
+    stem(p,[axis(t) for t in trunk],radii,bark,(13,9,6)[level],seed)
+    if level==0:
+        for k in range(8):
+            to=ahead(k*GOLD+seed)
+            scale=1+.28*sin(3*k)
+            start=UP*d*.97
+            stem(p,[start,to*d*.93+UP*.084,to*d*1.75+UP*.026,to*(d*3.58*scale)-UP*.087],
+                 [d*.818,d*.63,d*.36,d*.162],shade(bark,.772),6,k)
+    # Seeds for larger branches are independent of the twig level.
+    points=[]
+    heads=20 if pine else 19 if maiden else 13
+    for k in range(heads):
+        r=Random(seed*142+k)
+        h=k/(heads-1)
+        phi=k*GOLD+seed+r.uniform(-.32,.37)
+        direction=ahead(phi);cross=ahead(phi+pi/2)
+        base=.371+.509*h if pine else .281+.535*h if maiden else .236+.229*h
+        a=axis(base)
+        r0=d*(.38-.162*h if maiden or pine else .5-.218*h)
+        out=width*r.uniform(.78,1.11)*((1-h*.79)**.645 if pine or maiden else (1-.72*h**2.74))
+        length=out*.895
+        rise=height*((.147-.047*h if pine else .234-.109*h if maiden else .317+.218*h)+r.uniform(-.048,.054))
+        b=a+direction*length*.233+UP*rise*(.143 if pine else .36)+cross*r.uniform(-.16,.16)
+        c=a+direction*length*.662+UP*rise*(.349 if pine else .729)+cross*r.uniform(-.26,.26)
+        tip=a+direction*length+UP*rise
+        if level<2:
+            stem(p,[a,b,c,tip],[r0,r0*.783,r0*.474,r0*.142],shade(bark,.931),(7,5)[level],k,False)
+        else:stem(p,[a,c,tip],[r0,r0*.572,.018],bark,4,k,False)
+        tips=5 if pine else 6 if maiden else 9
+        for j in range(tips):
+            t=(j+.68)/tips
+            start=c.lerp(tip,(t-.393)/.607) if t>.393 else b.lerp(c,t/.393)
+            side=(-1 if j%2 else 1)
+            length=r.uniform(.43,.911)*(.77 if maiden else 1)
+            arc=direction*.327+cross*(side*(1-t*.367)*length)+UP*(r.uniform(.099,.473) if pine else r.uniform(.26,.94))
+            end=start+arc
+            elbow=start+arc*.583+cross*.06-UP*.084
+            if level==0:stem(p,[start,elbow,end],[r0*.307,.017,.004],bark,4,j,False)
+            elif level==1 and j%2==0:stem(p,[start,end],[r0*.29,.008],bark,3,j,False)
+            points.append((end,direction+cross*side*.717,seed*10027+97*k+j))
+        points.append((tip,direction,seed*10231+271*k))
+    for end,direction,id in points:
+        radius=.657 if pine else .555 if maiden else .86
+        pairs=(8,5,3)[level]
+        for k in range(pairs):
+            r=Random(id+k*613)
+            cosine=cos(k*GOLD+seed)
+            axis=direction*.275+ahead(k*GOLD+seed)*.79+UP*r.uniform(-.33,.37 if pine else .89)
+            axis.normalize()
+            scale=radius*r.uniform(.49,.918)
+            if pine:axis.y*=.428
+            a=end+axis*scale
+            bend=end.lerp(a,.456)+UP*(.093 if pine else -.041)
+            col=blend(dark,sun,min(1.,max(0,.241+(a.y/height-.45)*.918+r.uniform(-.363,.345))))
+            if level==0:stem(p,[end,bend,a],[.011,.007,.002],shade(bark,.793),3,id,False)
+            # From the tip of each shoot new leaves grow alternately around
+            # the stem. Pine needles form tufts rather than a broad rosette.
+            count=(17,6,2)[level] if pine else (8,4,2)[level] if maiden else (15,5,2)[level]
+            for j in range(count):
+                t=(j+.56)/count
+                phi=GOLD*j+cosine*4
+                src=end.lerp(bend,t/.456) if t<=.456 else bend.lerp(a,(t-.456)/.544)
+                if level==2:src=end.lerp(a,t*.8)
+                if pine and not level:src=src.lerp(a,.181)
+                length=r.uniform(.161,.303)*(1,1.821,2.797)[level]
+                line=(axis*.784+ahead(phi)*.939+UP*r.uniform(-.24 if pine else -.58,.949 if pine else .34)).normalized()
+                transverse=UP.cross(line).normalized()
+                transverse=(transverse+UP*r.uniform(-.612,.562)).normalized()
+                clr=shade(col,r.uniform(.788,1.229)*(.786+.31*t))
+                if maiden and level==0:
+                    fan(p,src,line*length*.82,transverse*length*.403,-UP*.035,2,clr)
+                elif pine:
+                    # Needle trusses turn up at the ends of horizontal boughs.
+                    blade(p,src,(line+UP*.368)*length,transverse*length*(.142,.19,.247)[level],
+                          -UP*(.025+.013*level),3,clr)
+                else:
+                    blade(p,src,line*length,transverse*length*(.309,.292,.327)[level],
+                          -UP*length*.147,1,clr)
+    return d,height,width
+
+def privet(p,kind,seed,level):
+    r=Random(seed)
+    dark,sun,bark=COLORS[kind]
+    hedge=kind=='hedge'
+    count=18 if hedge else 15
+    for j in range(count):
+        a=j*GOLD+seed
+        k=sqrt((j+.5)/count)
+        outward=ahead(a)
+        sw=outward*.465*k
+        if hedge:sw.x*=1.39
+        h=.678-.155*k*k if hedge else .641-.247*k*k
+        tip=sw+UP*(h+r.uniform(-.114,.097))
+        knee=sw*.497+UP*h*.293
+        toe=sw*.095-UP*.087
+        if level==0:stem(p,[toe,knee,tip],[.022,.013,.005],bark,5,j)
+        if level==1 and j%2==0:stem(p,[toe,tip],[.02,.005],bark,4,j)
+        for n in range((6,3,2)[level]):
+            v=ahead(n*GOLD+j)
+            end=tip+v*.198+UP*.041
+            begin=knee.lerp(tip,.157+.112*n)
+            if level==0:stem(p,[begin,end],[.008,.003],bark,3,n,False)
+            m=(11,6,3)[level]
+            for s in range(m):
+                t=(s+.732)/m
+                q=begin.lerp(end,t)
+                size=r.uniform(.052,.115)*(1,1.85,3)[level]
+                direct=(v*.33+ahead(j+s*GOLD)+UP*r.uniform(-.51,.79)).normalized()
+                side=UP.cross(direct)
+                b=blend(dark,sun,max(0,min(1,(q.y-.26)*1.5+r.uniform(-.275,.379))))
+                blade(p,q,direct*size,side*(size*.351),-UP*size*.103,4,shade(b,r.uniform(.817,1.2)))
+            if not hedge and level==0 and r.random()<.11:
+                for l in range(5):
+                    d=ahead(l*TAU/5)
+                    blade(p,end,UP*.023+d*.025,UP.cross(d)*.015,UP*.005,4,shade('e6899b',r.uniform(.865,1.165)))
+    return .0,.78,.665
+def sprouts(p,kind,seed,level):
+    r=Random(seed)
+    # Grass and ground cover grow in uneven groups around the root zone.
+    for j in range((32,12,5)[level]):
+        a=j*GOLD
+        toe=ahead(a)*r.uniform(.03,.54)-UP*.048
+        height=r.uniform(.132,.376)
+        for k in range((9,6,3)[level]):
+            f=ahead(k*GOLD+a)
+            size=height*r.uniform(.61,1.26)
+            b=blend('40542b','9baf55',r.uniform(.16,.87))
+            base=toe+f*.034
+            if level==0:
+                m=base+UP*size*.668+f*size*.121
+                w=UP.cross(f)*.014
+                p.face([base-w,base+w,m+.71*w,m-.71*w],shade(b,.7),[(10,0),(11,0),(11,.62),(10,.62)])
+                p.face([m-.71*w,m+.71*w,m+f*.135+UP*size*.366],b,[(10,.62),(11,.62),(10.5,1)])
+            else:blade(p,base,f*.196+UP*size,UP.cross(f)*.031*level,UP*.037,5,b)
+    return 0,.39,.64
+
+VARIANTS=[('elm',167),('elm',1449),('pine',807),('pine',932),('fan',821),
+          ('hedge',489),('azalea',207),('azalea',614),('sedge',506)]
+def layout(data):
+    """Trees are outside asphalt and crossing lanes and clear the entrance
+    footprints at their expected crown diameter. No shrubs in driving lanes.
+    The two climbing courts and the parking portals must remain accessible.
+    """
+    r=Random(6711)
+    planted=[]
+    trunks=[]
+    shrubs=[]
+    limits=defaultdict(list)
+    def cell(x):return math.floor(x/10)
+    def obstacle(x,z,w,d,a=0):
+        rect=footprint(x,z,w,d,a)
+        ext=(w+d)*.5
+        for i in range(cell(x-ext),cell(x+ext)+1):
+            for j in range(cell(z-ext),cell(z+ext)+1):
+                limits[(i,j)].append(rect)
+    for x,z,w,d,n,yaw,*_ in HOUSES:obstacle(x,z,w+1.2,d+1.5,yaw)
+    for l,u,s,n in OPENINGS:obstacle((l+u)*.5,(s+n)*.5,u-l+2,n-s+3.7)
+    for item in data['volumes']:
+        x,y,z=item['at'];w,h,d=item['size']
+        if item['kind'] in ('Wing','Bump') or y+h*.5<grade_at(x,z)+.16 or y-h*.5>grade_at(x,z)+6:continue
+        obstacle(x,z,w+.41,d+.41,item['yaw'])
+    for _,_,_,x,z,*_ in SITES:obstacle(x,z,6.8,6.8)
+    for t,x,z,*_ in STOPS:
+        if t not in (1370,1741):obstacle(x,z,1.18,1.18)
+    # Preserve the old E-W crossing gaps for both patrols and players.
+    for x1,z1,x2,z2 in GAME_LINKS:obstacle((x1+x2)*.5,z1,x2-x1,7)
+    def grade_ok(x,z,d):
+        if not (-221.7+d<x<131.7-d and -32.7+d<z<300.7-d):return False
+        if tile(x,z)!=96 or road(x,z,d+.14):return False
+        if tile(math.floor(x/2)*2+1,math.floor(z/2)*2+1)!=96:return False
+        b=footprint(x,z,d*2,d*2)
+        for i in range(cell(x-d-.2),cell(x+d+.2)+1):
+            for j in range(cell(z-d-.2),cell(z+d+.2)+1):
+                if any(collision(b,q) for q in limits.get((i,j),())):return False
+        return True
+    def add(idx,x,z,s,yaw):
+        at=xyz(x,game_y(x,z),z)
+        planted.append(dict(model=idx,at=at,size=round(s,4),turn=round(yaw,2)))
+    def tree(x,z,style):
+        s=r.uniform(.69,.99) if style=='fan' else r.uniform(.72,1.12)
+        diam=(4.38 if style=='elm' else 2.98 if style=='fan' else 3.34)*s
+        if not grade_ok(x,z,1.08) or protected(x,z,.15):return False
+        if any((x-a)**2+(z-b)**2<((c+diam)*.68)**2 for a,b,c in trunks):return False
+        if any(inside(x,z,rect(h,diam+.94)) for h in HOUSES):return False
+        if any(inside(x,z,(l-diam,u+diam,d-diam,n+diam)) for l,u,d,n in OPENINGS):return False
+        pad=footprint(x,z,diam*1.57,diam*1.57)
+        if any(collision(pad,q) for q in tall):return False
+        idx=4 if style=='fan' else r.randrange(2)+(2 if style=='pine' else 0)
+        add(idx,x,z,s,r.uniform(0,360))
+        trunks.append((x,z,diam))
+        return True
+    tall=[footprint(*[v['at'][j] for j in (0,2)],v['size'][0],v['size'][2],v['yaw'])
+          for v in data['volumes'] if v['kind'] in ('Shop','Rest','Booth','Office','Climber','Mirror','Banner','Board','Basketball','Streetlight')]
+    # Deliberate avenues: the northern sound barrier, west perimeter, and
+    # the high walk. Space irregular gaps for camera views and vehicles.
+    for i in range(45):
+        tree(-177+i*6.47+r.uniform(-.22,.22),285.07+r.uniform(-.49,.41),'fan')
+    for i in range(42):
+        tree(-216.55+r.uniform(-1.28,1.04),2+i*6.13,'pine' if i%7==0 else 'elm')
+    for z in range(207,261,6):tree(117,z,'fan')
+    for i in range(2530):
+        j=i%len(BEDS)
+        l,u,s,n=BEDS[j];x=r.uniform(l,u);z=r.uniform(s,n)
+        if z>280 and i>500 or j==0 and i>170:continue
+        if j in (12,15,16,17) or -50<x<-35 and 137<z<202:
+            kind='pine' if r.random()<.82 else 'elm'
+        elif j==1:kind='pine' if r.random()<.8 else 'fan'
+        else:kind='elm' if r.random()<.62 else r.choice(('pine','fan'))
+        tree(x,z,kind)
+    def bush(x,z,index,s,a):
+        if not grade_ok(x,z,.489*s):return
+        if any((x-m)**2+(z-n)**2<.5 for m,n,_ in trunks):return
+        if any((x-m)**2+(z-n)**2<.45 for m,n in shrubs):return
+        add(index,x,z,s,a)
+        shrubs.append((x,z))
+    for j,(l,u,s,n) in enumerate(BEDS):
+        axis=u-l>n-s
+        if j in (1,15,17):continue
+        length=(u-l if axis else n-s)
+        for i in range(int(length/1.05)):
+            if i%21 in (19,20):continue
+            x,z=(l+.45+i*1.05,s+.57) if axis else (u-.58,s+.46+i*1.05)
+            bush(x,z,5,r.uniform(.896,1.044),r.uniform(-3,3)+(0 if axis else 90))
+    for i in range(350):
+        l,u,s,n=r.choice(BEDS)
+        x,z=r.uniform(l,u),r.uniform(s,n)
+        for j in range(r.randrange(2,6)):
+            a=j*GOLD+i
+            bush(x+cos(a)*.95,z+sin(a)*.95,r.choice((6,7)),r.uniform(.728,1.04),r.uniform(0,360))
+    for m,n,_ in trunks:
+        for j in range(r.randint(3,8)):
+            a=j*GOLD+m
+            dist=r.uniform(.617,1.863)
+            x=m+dist*cos(a);z=n+dist*sin(a)
+            if grade_ok(x,z,.372):add(8,x,z,r.uniform(.568,1.32),r.uniform(0,360))
+    assert len(trunks)>120 and len(shrubs)>220
+    print("PLANTING",len(trunks),"trunks",len(shrubs),"shrubs",len(planted)-len(trunks)-len(shrubs),"sedges",
+          {k:sum(p['model']==k for p in planted) for k in range(len(VARIANTS))})
+    return planted
+def garden(output=U):
+    output.mkdir(exist_ok=True,parents=True)
+    data=json.loads((U/'Plans.json').read_text('utf8'))
+    planted=layout(data)
+    models=[];total=0
+    with open(output/'Canopy.valleymesh','wb') as file, gzip.GzipFile(fileobj=file,mode='wb',mtime=0,compresslevel=5,filename='') as g:
+        g.write(struct.pack('<4si',b'VCM1',len(VARIANTS)*3))
+        for i,(kind,seed) in enumerate(VARIANTS):
+            tris=[]
+            for lod in range(3):
+                p=Part(f'{kind}_{i}_{lod}')
+                d,h,w=(wood if i<5 else privet if i<8 else sprouts)(p,kind,seed,lod)
+                tris.append(p.write(g,3*i+lod));total+=tris[-1]
+                if lod==0:
+                    a=np.asarray(p.p)
+                    lo=a.min(axis=0);hi=a.max(axis=0)
+                    rad=max(hi[0],-lo[0],hi[1],-lo[1])
+                    # Collision follows the bend in this actual trunk, including
+                    # the lateral drift on a young pine. No invisible canopy.
+                    bends=[]
+                    if d>0:
+                        for ring in p.links:bends.extend(xyz(*ring))
+            print('TREE',kind,seed,tris,round(rad,2))
+            models.append(dict(label=kind,radius=d,height=round(hi[2],4),reach=round(rad,4),links=bends,counts=tris))
+    roster=dict(models=models,plants=planted)
+    (output/'Grove.json').write_text(json.dumps(roster,separators=(',',':')),'utf8')
+    print('CANOPY',total,'triangles',len(planted),'instances')
+if __name__=='__main__':garden()
