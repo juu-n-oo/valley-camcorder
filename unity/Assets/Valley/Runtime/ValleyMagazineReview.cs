@@ -322,6 +322,7 @@ namespace ValleyCamcorder
                         using var sheet=photos?new MagazineSheet(player.view,addLeft):null;
                         var caption=$"Mag-{id:D2}-{(third?3:1)}-{(inspect?"inspect":empty?"empty":"partial")}";
                         int ticks=0,bad=0,locked=0,inside=0,carry=0,pads=0,columns=0,shows=0;
+                        int contactViews=0;
                         float high=0,drift=0,tilt=0,seat=0,peakRetry=0,reach=0,tip=0,slip=0,depth=0;
                         bool ok=gear.Selected==id&&gear.Visible&&!gear.Busy;
                         int cues=audio.SeatCues,plays=audio.SeatPlays;
@@ -368,11 +369,32 @@ namespace ValleyCamcorder
                             bool next=read.present&&read.returning&&(columns==0?straight&&read.gap<=read.depth+.014f:
                                 columns==1?straight&&read.gap<=read.depth*.50f:columns==2&&read.docked);
                             if(next){
+                                // Save the contact in cassette space before the full-body
+                                // pass. A common camera or prop shift must cancel out.
+                                var probe=id==2?player.hands.CurrentLeft:null;
+                                var palm=probe!=null?read.frame.InverseTransformPoint(probe.PalmContact):default;
+                                var grip=probe!=null?read.frame.InverseTransformPoint(probe.PalmContact+probe.PalmError):default;
+                                float clamp=probe!=null?probe.PalmError.magnitude*1000:0;
                                 yield return end;
                                 var displayed=gear.MagazineRead();
                                 if(!displayed.Registered||!displayed.present)bad++;
-                                if(!scanned&&player.hands.CurrentLeft!=null)
-                                    ToyPadSurface(id,caption+"-"+columns,true,player.hands.CurrentLeft,displayed.frame,true);
+                                if(probe!=null&&displayed.present){
+                                    float shift=Vector3.Distance(displayed.frame.TransformPoint(palm),probe.PalmContact)*1000;
+                                    float offset=Vector3.Distance(displayed.frame.TransformPoint(grip),probe.PalmContact)*1000;
+                                    float miss=0;
+                                    var desired=gear.FingerTargets(true);
+                                    if(desired!=null)for(int j=0;j<5;j++)
+                                        miss=Mathf.Max(miss,Vector3.Distance(desired[j],probe.DigitPad(j))*1000);
+                                    else miss=-1;
+                                    displayGap=Mathf.Max(displayGap,shift);
+                                    tip=Mathf.Max(tip,miss);
+                                    bool detached=!probe.frame.GetComponentInParent<ValleyNajin>();
+                                    bool fromEye=player.hands.view.GetComponentInParent<ValleyNajin>()!=null;
+                                    Debug.Log($"MAG-ARM tag={caption} column={columns} detached={detached} viewBody={fromEye} clampMm={clamp:F3} shiftMm={shift:F3} palmMm={offset:F3} targetMm={miss:F3}");
+                                }
+                                if(!scanned&&player.hands.CurrentLeft!=null&&
+                                    ToyPadSurface(id,caption+"-"+columns,true,player.hands.CurrentLeft,displayed.frame,true)&&displayed.held)
+                                    ++contactViews;
                                 if(scanned&&displayed.held){
                                     int touched=CheckPads(displayed,sites,out _,out float p,out float slipNow);
                                     displayGap=Mathf.Max(displayGap,slipNow);
@@ -407,12 +429,15 @@ namespace ValleyCamcorder
                         bool sync=calls==1&&submitted==1&&together;
                         Debug.Log($"MAG-AUDIO tag={caption} events={calls} submitted={submitted} sample={sample} phase={soundAt:F4} lockMm={soundGap:F4} synced={sync}");
                         ok&=sync;
-                        bool grasp=!scanned||carry>0&&reach>0&&reach<7.5f&&pads>=.80f*carry;
+                        bool grasp=scanned?carry>0&&reach>0&&reach<7.5f&&pads>=.80f*carry:contactViews==3;
+                        // Toy contacts are judged on rendered shell triangles
+                        // at three poses. They do not use the path-pad counter.
+                        string touches=scanned?$"{pads}/{carry}":$"{contactViews}/{shows}";
                         bool stockOk=gear.ReviewMagazineStock==stock&&gear.Ammo==(inspect?ammo:gear.Capacity);
                         ok&=grasp&&stockOk&&final&&bad==0&&high>depth&&inside>0&&locked>0&&shows==3&&
                             (scanned||!empty||peakRetry>.95f)&&gear.Selected==id&&gear.Visible&&!gear.Busy;
                         ++tests;frames+=ticks;if(!ok)++failures;
-                        Debug.Log($"MAG-CHECK tag={caption} id={id} third={third} ticks={ticks} inside={inside} locked={locked} depthMm={depth*1000:F3} travelMm={high*1000:F2} driftMm={drift*1000:F4} tilt={tilt:F4} seatMm={seat*1000:F4} exitMm={exit.seat*1000:F4} idleMm={rest.seat*1000:F4} retry={peakRetry:F3} bad={bad} views={shows} targetsMm={reach:F2} padsMm={tip:F2} slipMm={slip:F2} shownSlipMm={displayGap:F2} touch={pads}/{carry} stock={stockOk} final={final} ok={ok}");
+                        Debug.Log($"MAG-CHECK tag={caption} id={id} third={third} ticks={ticks} inside={inside} locked={locked} depthMm={depth*1000:F3} travelMm={high*1000:F2} driftMm={drift*1000:F4} tilt={tilt:F4} seatMm={seat*1000:F4} exitMm={exit.seat*1000:F4} idleMm={rest.seat*1000:F4} retry={peakRetry:F3} bad={bad} views={shows} targetsMm={reach:F2} padsMm={tip:F2} slipMm={slip:F2} shownSlipMm={displayGap:F2} touch={touches} basis={(scanned?"path":"surface")} surfaceViews={contactViews} grasp={grasp} stock={stockOk} final={final} ok={ok}");
                         yield return null;
                         body?.RestoreDisplay();
                     }

@@ -47,7 +47,7 @@ namespace ValleyCamcorder
             18=>new(3.51f,38,29,1,.059f),
             19=>new(4.12f,32,-27,1.18f,.048f),
             20=>new(3.65f,35,-31,1.04f,.051f),
-            21=>new(3.36f,-43,31,.84f,.055f),
+            21=>new(3.36f,24,31,.84f,.055f),
             22=>new(3.66f,37,33,1.03f,.048f),
             23=>new(3.43f,39,-35,.96f,.052f),
             24=>new(3.84f,-33,-31,1.08f,.047f),
@@ -173,6 +173,18 @@ namespace ValleyCamcorder
                 move.z+=.068f*near;
                 angles.z*=.68f;
                 angles.x*=.68f;
+            }
+            if(handId is 21 or 22){
+                // The left stamp sits on the shoulder of a convex receiver.
+                // Moving the wrist alone can cover it with the forearm.
+                // Turn the complete grip frame before rolling the stamp up.
+                float show=Gate(u,.412f,.594f,.721f,.887f);
+                // Maintain a readable hold across the forward grip. Start
+                // tipping the muzzle back up only as the examination ends.
+                angles.y-=show*(handId==21?30f:17.5f);
+                angles.x+=show*(handId==21?10.5f+over*8:4f+over*3);
+                angles.z+=show*(handId==21?3f:6f);
+                move+=show*new Vector3(.024f,-.007f,handId==21?.045f:.023f);
             }
             // Keep the ocular housing clear of the eye when checking the
             // opposite flank. Turn the longest stocks across the chest first.

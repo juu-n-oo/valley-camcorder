@@ -166,11 +166,28 @@ namespace ValleyCamcorder
                 var basis=tool.eagle.GripSpace(support).rotation;
                 gripOrientation=serviceBlend>0?Quaternion.SlerpUnclamped(basis,tool.eagle.root.rotation,serviceBlend):basis;
             }
+            // A crossed pair from the previous animation can trap a finger
+            // on the wrong side of the cassette. Start all five from the
+            // calibrated open hand, with the same hinge limits as Settle.
+            bool FoldCassette(Vector3[] pads){
+                for(int i=0;i<5;i++)if(digits[i]==null)return false;
+                for(int i=0;i<5;i++){
+                    var digit=digits[i];
+                    digit.bones[0].localRotation=digit.rest[0];
+                    digit.FoldToRadius(pads[i],i==4,0);
+                }
+                return PadDistance(pads)<.00065f&&JointOverlap()<.00015f;
+            }
+            float lastCarrierRefit=-1;
             internal bool Hold(Vector3[] pads,float weight,ValleyEquipment tool,bool support){
                 if(gripSlot<=0||!GripLocked||!ContactActive||pads==null||weight<(gripSurface!=null?.998f:.99999f))return false;
                 restingGrip=true;
                 bool tap=support&&tool.TouchSample>0&&!serviceMotion.Active;
                 if(!serviceMotion.Active&&!tap&&heldPose.Apply(this,pads))return true;
+                if(support&&gripSlot==2&&tool.PistolCartridgeGrip>.998f&&FoldCassette(pads)){
+                    heldPose.Save(this,pads);
+                    return true;
+                }
                 var fit=gripSurface;
                 if(fit!=null && gripBlend>.9999f){
                     var q=gripOrientation;
@@ -215,6 +232,15 @@ namespace ValleyCamcorder
                 else Contacts(pads,false,weight);
                 SeparatePads();
                 Settle(pads);
+                // Re-open a trapped row together on the two moving toy
+                // carriers. Reject a worse or more crowded wrap. Limit
+                // retries on a hand that cannot reach during a transition.
+                if(support&&(gripSlot is 2 or 3)&&tool.CartridgeClasp>.998f&&
+                    (tool.PostureTime<lastCarrierRefit||tool.PostureTime-lastCarrierRefit>=.12f)&&
+                    PadDistance(pads)>.005f){
+                    lastCarrierRefit=tool.PostureTime;
+                    RefitRow(pads);
+                }
                 // The middle finger can get trapped behind its neighbours
                 // as the wide toy handle comes up. Retry all five together
                 // once on draw. RefitRow rejects a worse or crowded result.
@@ -488,7 +514,7 @@ namespace ValleyCamcorder
             // camera. Match the normal view shoulder during the return flank.
             internal float InspectionLift;
             internal Vector3 MeleeShoulder(Transform view)=>Shoulder(view);
-            Vector3 Shoulder(Transform view) {
+            Vector3 Shoulder(Transform view,float cassette=0) {
                 var najin=frame.GetComponentInParent<ValleyNajin>();
                 if(fixedShoulder&&najin)return najin.CaseShoulder(side);
                 if(najin && view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi avatar && !avatar.ThirdPerson){
@@ -500,6 +526,17 @@ namespace ValleyCamcorder
                     return view.position+offset;
                 }
                 var seat=najin?najin.Shoulder(side):view.TransformPoint(new Vector3(side*.22f,-.303f,-.077f));
+                if(cassette>0&&najinArm){
+                    // The view-model hand can live outside the actor hierarchy.
+                    // Starting from the generic, rearward shoulder clamps the
+                    // wrist. The third-person pass then moves the whole hand
+                    // back to the cassette after its fingers have been solved.
+                    var wearer=najin?najin:view.GetComponentInParent<ValleyNajin>();
+                    var source=view.TransformPoint(new Vector3(side*.19f,-.24f,.035f));
+                    if(wearer&&wearer.owner&&wearer.owner.ThirdPerson)
+                        source=Vector3.Lerp(wearer.transform.position,wearer.Shoulder(side),ValleyNajin.ChildScale);
+                    seat=Vector3.Lerp(seat,source,cassette);
+                }
                 if(InspectionLift<=0)return seat;
                 var raised=view.TransformPoint(new Vector3(side*.19f,-.24f,.035f));
                 return seat+Vector3.ClampMagnitude(raised-seat,.086f)*InspectionLift;
@@ -686,11 +723,11 @@ namespace ValleyCamcorder
             }
 
             internal void Drive(Transform view,Vector3 contact,float grasp,float blend,float dt,bool active,
-                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false)
+                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0)
             {
                 ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
-                var shoulder=Shoulder(view);
+                var shoulder=Shoulder(view,cassette);
                 // During a swap, integrate the free hand in view space. A fast
                 // camera turn must not be interpreted as reaching across the body.
                 bool carrying=active&&held.HasValue&&najinArm;
@@ -1650,7 +1687,10 @@ namespace ValleyCamcorder
             bool fittedWand=cycleWand&&tool.eagle.kit.RiderGrip;
             int shape=handle&&(scanned||!riding&&(!tool.Busy||tool.ToyFeeding)||cycleWand&&tool.eagle.kit.HoldingWand)&&!tool.LoadingCar?tool.Selected:0;
             mainChain.ShapeGrip(shape,false,dt);
-            supportChain.ShapeGrip(riding?0:shape,true,dt);
+            // A busy toy clears its fixed handle shape. Keep a separate
+            // grip key while the support hand is on the moving cassette.
+            bool carrier=handle&&!riding&&(tool.Selected is 2 or 3)&&tool.CartridgeClasp>.998f;
+            supportChain.ShapeGrip(riding?0:carrier?tool.Selected:shape,true,dt);
             if(scanned){
                 mainChain.SurfacePose(tool,false);
                 if(!riding)supportChain.SurfacePose(tool,true);
@@ -1709,7 +1749,8 @@ namespace ValleyCamcorder
                     var grip=tool.FitPalm(support,true);
                     support=new ValleyHandContact(grip.Point+tool.ServiceOffset(true),grip.Rotation,grip.Weight,grip.Anchored,grip.IndexPad);
                 }
-                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : support.Anchored ? .91f : .76f,tool.Draw*support.Weight,dt,true,support);
+                supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f ? .42f : support.Anchored ? .91f : .76f,
+                    tool.Draw*support.Weight,dt,true,support,cassette:!riding&&tool.Selected==2?tool.PistolCartridgeGrip:0);
             }
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
@@ -1810,7 +1851,7 @@ namespace ValleyCamcorder
                     float contact=1-Mathf.Sin(Mathf.PI*grip);
                     float weight=tool.PistolCartridgeGrip>.001f?tool.PistolCartridgeGrip:draw*contact;
                     var targets=tool.FingerTargets(true);
-                    supportSettled=(rigid||molded)&&supportChain.Hold(targets,weight,tool,true);
+                    supportSettled=(rigid||molded||carrier)&&supportChain.Hold(targets,weight,tool,true);
                     if(!supportSettled)supportChain.Contacts(targets,false,weight);
                 }
             }

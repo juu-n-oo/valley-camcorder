@@ -1086,6 +1086,10 @@ namespace ValleyCamcorder
             bool fast=Has("--weapon-bench-fast");
             if(Has("--weapon-vitals")){yield return ReviewVitals();yield break;}
             if(Has("--weapon-cadence")){yield return ReviewCadence();yield break;}
+            if(Has("--weapon-marks")){yield return ReviewMarks(folder,only,dt,save);yield break;}
+            if(Has("--weapon-readiness")){
+                yield return ReviewReadiness(folder,only,dt,save,Has("--readiness-empty"),Has("--readiness-burst"));yield break;
+            }
             if(Has("--weapon-mounted")){
                 yield return ReviewPorts(folder,save);yield break;
             }

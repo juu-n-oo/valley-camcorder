@@ -1154,6 +1154,12 @@ namespace ValleyCamcorder
             }
         }
 
+        // The transparent car cassette has a long, flat top and an exposed
+        // near wall. Keep the pad centres outside both faces in cassette space.
+        static readonly Vector3[] PistolCartridgePads={
+            new(-.008f,.081f,-.044f),new(.012f,.081f,0),new(0,.081f,.044f),
+            new(-.032f,.081f,.097f),new(-.086f,.045f,-.205f)
+        };
         Vector3 pistolCartridgeHold;
         float glassGrip,glassHoldY;
         Quaternion glassTurn;
@@ -1166,15 +1172,17 @@ namespace ValleyCamcorder
             bool inspect=Action=="inspect";
             bool returning=!inspect&&actionTime>=PocketTime();
             float release=MarkTime("release"),seat=MarkTime(inspect?"seat":"mount");
+            // Keep the wrist and the thumb opposed for the complete latch
+            // update, including the long frame in which the seat mark fires.
             float putAway=inspect||returning?seat+.15f:Mathf.Min(MarkTime("stash"),MarkTime("discard"));
             float reach=returning?PocketTime()+.09f:release-.145f;
             PistolCartridgeGrip=Mathf.SmoothStep(0,1,Mathf.InverseLerp(reach,returning?reach+.16f:release,actionTime))
-                *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(inspect||returning?seat:putAway-.06f,putAway,actionTime)));
+                *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(inspect||returning?seat+.046f:putAway-.06f,putAway,actionTime)));
             var magazine=gear.magazine;
             float cap=MarkTime("cap");
             float capShift=returning&&!float.IsPositiveInfinity(cap)?1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(cap,cap+.24f,actionTime)):0;
             // Center the palm on the molded wall and slide back after uncapping.
-            pistolCartridgeHold=new Vector3(-.091f,.009f,Mathf.Lerp(.014f,.102f,capShift));
+            pistolCartridgeHold=new Vector3(-.102f,.057f,owner.Bicycle?-.014f:Mathf.Lerp(.014f,.102f,capShift));
             if(PistolCartridgeGrip<=.001f)return authored.Weight>.015f?authored:null;
             var palm=magazine.TransformPoint(pistolCartridgeHold);
             var rotation=Quaternion.LookRotation(magazine.up,magazine.right);
@@ -1199,18 +1207,20 @@ namespace ValleyCamcorder
             {
                 bool inspect=Action=="inspect",taking=!inspect&&actionTime>=PocketTime();
                 float release=MarkTime("release"),seat=MarkTime(inspect?"seat":"mount");
-                float off=inspect||taking?seat:Mathf.Min(MarkTime("discard"),MarkTime("stash"))-.092f;
+                float off=inspect||taking?seat+.046f:Mathf.Min(MarkTime("discard"),MarkTime("stash"))-.092f;
                 float on=taking?PocketTime():release-(inspect?.33f:.18f);
                 float close=taking?on+.18f:release;
-                float duration=inspect?.28f:taking?.13f:.092f;
+                float duration=inspect?.234f:taking?.114f:.092f;
                 glassGrip=Mathf.SmoothStep(0,1,Mathf.InverseLerp(on,close,actionTime))*
                     (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(off,off+duration,actionTime)));
                 if(glassGrip>.001f){
                     var tube=gear.magazine;
-                    // The hand wraps the clear wall, never the internal spiral.
-                    // During inspection it turns to the opposite face of the tube.
-                    glassTurn=inspect?Quaternion.Euler(0,90,0):Quaternion.identity;
-                    glassHoldY=inspect?-.213f:-.183f;
+                    // Present the broad side of the palm to the clear wall.
+                    // The view arm needs the same wrap as the inspection pose.
+                    // Preserve the outside grip of the full-body and seated rigs.
+                    bool across=inspect||!owner.FitThirdPersonShot&&!owner.Bicycle&&!owner.Car;
+                    glassTurn=across?Quaternion.Euler(0,90,0):Quaternion.identity;
+                    glassHoldY=across?-.213f:-.183f;
                     var touch=tube.TransformPoint(glassTurn*new Vector3(-.135f,glassHoldY,.012f));
                     var orientation=tube.rotation*glassTurn*Quaternion.LookRotation(Vector3.forward,Vector3.right);
                     var start=inspect&&ready?grip:authored;
@@ -1390,18 +1400,32 @@ namespace ValleyCamcorder
             {
                 if(PistolCartridgeGrip<.83f)return null;
                 var points=supportPads;
-                for(int i=0;i<4;i++)
-                    points[i]=gear.magazine.TransformPoint(new Vector3(-.055f-i*.003f,.081f,pistolCartridgeHold.z+.048f-i*.032f));
+                // The reflected left hand runs index to little along +Z.
+                // The bicycle leaves this task to the right hand instead.
+                bool rightHand=owner.Bicycle;
+                float seat=MarkTime(Action=="inspect"?"seat":"mount");
+                float slide=actionTime>=PocketTime()?Mathf.SmoothStep(0,1,Mathf.InverseLerp(seat+.035f,seat+.115f,actionTime)):0;
+                for(int i=0;i<5;i++){
+                    var pad=PistolCartridgePads[i];
+                    if(i==4)pad.z-=slide*.008f;
+                    pad.z=pistolCartridgeHold.z+(rightHand?-pad.z:pad.z);
+                    points[i]=gear.magazine.TransformPoint(pad);
+                }
                 float cap=MarkTime("cap");
                 float pry=float.IsPositiveInfinity(cap)?0:Mathf.SmoothStep(0,1,Mathf.InverseLerp(cap-.30f,cap,actionTime))
                     *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(cap,cap+.19f,actionTime)));
-                float seat=MarkTime(Action=="inspect"?"seat":"mount");
-                float slide=actionTime>=PocketTime()?Mathf.SmoothStep(0,1,Mathf.InverseLerp(seat-.33f,seat-.10f,actionTime)):0;
-                var thumb=Vector3.Lerp(new Vector3(-.058f,-.057f,pistolCartridgeHold.z+.047f),
-                    new Vector3(-.083f,-.010f,pistolCartridgeHold.z+.026f),slide);
-                if(gear.cap)
-                    thumb=Vector3.Lerp(thumb,gear.magazine.InverseTransformPoint(gear.cap.position),pry*.75f);
-                points[4]=gear.magazine.TransformPoint(thumb);
+                if(gear.cap&&pry>.001f){
+                    // Only the leading finger follows the lip. Stop sampling
+                    // before the cap is hidden and its track returns to zero.
+                    float time=Mathf.Min(actionTime,cap-.04f);
+                    var lid=action.At(time,CapPose);
+                    var shell=action.At(time,CartridgePose);
+                    int lead=rightHand?4:3;
+                    var rim=rightHand?new Vector3(-.086f,.032f,-.004f):new Vector3(-.032f,.069f,-.004f);
+                    var lip=Quaternion.Inverse(shell.turn)*(lid.at+lid.turn*rim-shell.at);
+                    var pull=gear.magazine.TransformPoint(lip)-points[lead];
+                    points[lead]+=Vector3.ClampMagnitude(pull,.008f)*pry;
+                }
                 return points;
             }
             if(support&&selected==Smg&&glassGrip>.001f)

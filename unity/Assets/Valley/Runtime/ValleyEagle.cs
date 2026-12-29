@@ -473,6 +473,11 @@ namespace ValleyCamcorder
                     Transform socket=frame||gauge?root:M1897?pump:Glock||M9||M30?slide:root;
                     var stamp=Node(socket?socket:root,"Stamp "+glyph.name,glyph.sharedMesh,
                         field==25||Revolver?"Dark stamp":"Etched");
+                    // On 21 the long strokes span a convex seam. Their
+                    // vertices clear both meshes but the triangle interiors
+                    // clip the higher-detail flank. Keep the approved outline.
+                    if(field==21&&glyph.name=="MP5")
+                        stamp.localPosition=Vector3.right*(Mathf.Sign(glyph.sharedMesh.bounds.center.x)*.00018f);
                     var r=stamp.GetComponent<MeshRenderer>();
                     if(!frame&&!gauge)ReviewStamp=r;
                     r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;

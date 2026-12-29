@@ -1,0 +1,247 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ValleyCamcorder
+{
+    public sealed partial class ValleyTape
+    {
+        // Columns look from the negative and positive local X sides.
+        // Rows show the live grip, the unobstructed prop, then the same prop
+        // without relief. All changes are local to this synchronous capture.
+        sealed class MarkSheet : System.IDisposable
+        {
+            const int W=672,H=336;
+            readonly Camera lens;
+            readonly RenderTexture plate;
+            readonly Texture2D sheet,ink,basecoat;
+            readonly Rect rect=new Rect(0,0,W,H);
+            static readonly int Projection=Shader.PropertyToID("_EtchOn");
+            readonly HashSet<Renderer> body=new();
+            readonly List<Renderer> letters=new();
+            readonly List<(Renderer part,MaterialPropertyBlock block)> atlas=new();
+
+            internal MarkSheet(Camera view){
+                lens=new GameObject("Review both lettering surfaces").AddComponent<Camera>();
+                plate=RenderTexture.GetTemporary(W,H,24);
+                sheet=new Texture2D(W*2,H*3,TextureFormat.RGB24,false);
+                ink=new Texture2D(W,H,TextureFormat.RGBA32,false);
+                basecoat=new Texture2D(W,H,TextureFormat.RGBA32,false);
+                lens.CopyFrom(view);
+                lens.enabled=false;
+                lens.useOcclusionCulling=false;
+                lens.rect=new Rect(0,0,1,1);
+                lens.targetTexture=plate;
+                lens.aspect=(float)W/H;
+                lens.nearClipPlane=.003f;
+                lens.orthographic=false;
+                lens.fieldOfView=26;
+                lens.ResetProjectionMatrix();
+            }
+
+            static bool Active(Renderer r)=>r&&r.enabled&&!r.forceRenderingOff&&r.gameObject.activeInHierarchy;
+            Bounds FindMarks(ValleyPlayer player,Transform root,int id){
+                body.Clear();letters.Clear();atlas.Clear();
+                // The view hands and the full body can both live outside the
+                // player hierarchy. Hiding the controller alone left an entire
+                // forearm in front of the small left-side marks on 21 and 22.
+                void HideForPair(Transform node){
+                    if(!node||node.IsChildOf(root))return;
+                    foreach(var r in node.GetComponentsInChildren<Renderer>())
+                        if(Active(r)&&!r.transform.IsChildOf(root))body.Add(r);
+                }
+                void Limb(ValleyHands.Chain hand){
+                    if(hand==null)return;
+                    HideForPair(hand.frame);
+                    HideForPair(hand.upper);
+                    HideForPair(hand.forearm);
+                    if(hand.najinArm)HideForPair(hand.najinArm.transform);
+                    if(hand.viewArm)HideForPair(hand.viewArm.transform);
+                }
+                HideForPair(player.transform);
+                if(player.TryGetComponent<ValleyNajin>(out var avatar))HideForPair(avatar.FieldBody);
+                Limb(player.hands.CurrentLeft);
+                Limb(player.hands.CurrentRight);
+                // Projected lettering on the two moving flanks has no mesh bounds.
+                var zone=new Bounds(new Vector3(0,.052f,.106f),new Vector3(.042f,.020f,.142f));
+                bool found=false;
+                foreach(var r in root.GetComponentsInChildren<MeshRenderer>()){
+                    if(!Active(r))continue;
+                    var mat=r.sharedMaterial;
+                    if(id==6&&mat&&mat.HasProperty(Projection)&&mat.GetFloat(Projection)>.5f){
+                        var previous=new MaterialPropertyBlock();
+                        r.GetPropertyBlock(previous);
+                        atlas.Add((r,previous));
+                    }
+                    if(!r.name.StartsWith("Stamp ",System.StringComparison.Ordinal)&&
+                        r.name is not ("Lettering" or "Legend" or "Calibre" or "Gauge mark" or "Frame legend"))continue;
+                    letters.Add(r);
+                    var bounds=r.localBounds;
+                    for(int n=0;n<8;n++){
+                        var corner=new Vector3((n&1)==0?-1:1,(n&2)==0?-1:1,(n&4)==0?-1:1);
+                        var point=root.InverseTransformPoint(r.transform.TransformPoint(bounds.center+Vector3.Scale(bounds.extents,corner)));
+                        if(found)zone.Encapsulate(point);
+                        else{found=true;zone=new Bounds(point,Vector3.zero);}
+                    }
+                }
+                return zone;
+            }
+
+            void SetRelief(bool show){
+                foreach(var r in letters)r.forceRenderingOff=!show;
+                foreach(var (r,previous) in atlas){
+                    if(show)r.SetPropertyBlock(previous.isEmpty?null:previous);
+                    else{
+                        var overrideBlock=new MaterialPropertyBlock();
+                        r.GetPropertyBlock(overrideBlock);
+                        overrideBlock.SetFloat(Projection,0);
+                        r.SetPropertyBlock(overrideBlock);
+                    }
+                }
+            }
+
+            void RenderPanel(Texture2D sample,int column,int row){
+                var current=RenderTexture.active;
+                try{
+                    lens.Render();
+                    RenderTexture.active=plate;
+                    sample.ReadPixels(rect,0,0,false);
+                    if(row>=0&&column>=0)sheet.ReadPixels(rect,W*column,H*row,false);
+                }finally{RenderTexture.active=current;}
+            }
+
+            // Use exactly the same lens, light and pose for each pair.
+            // A projected legend can be on just one face. Contrast is a
+            // diagnostic for inspection, not a character-recognition score.
+            int Compare(int column,bool live,out int strong,out int peak){
+                RenderPanel(ink,column,live?2:1);
+                try{
+                    SetRelief(false);
+                    RenderPanel(basecoat,column,live?-1:0);
+                }finally{SetRelief(true);}
+                var a=ink.GetRawTextureData<Color32>();
+                var b=basecoat.GetRawTextureData<Color32>();
+                int n=0;
+                strong=peak=0;
+                for(int i=0;i<W*H;i++){
+                    var p=a[i];var q=b[i];
+                    int d=Mathf.Max(Mathf.Abs(p.r-q.r),Mathf.Max(Mathf.Abs(p.g-q.g),Mathf.Abs(p.b-q.b)));
+                    if(d>=8)++n;
+                    if(d>=24)++strong;
+                    peak=Mathf.Max(peak,d);
+                }
+                return n;
+            }
+
+            internal bool Capture(ValleyPlayer player,int id,string folder,bool save){
+                var root=player.Equipment.WeaponRoot;
+                var zone=FindMarks(player,root,id);
+                var aim=zone.center;aim.x=0;
+                float height=Mathf.Max(.054f,Mathf.Max(zone.size.y*1.55f,zone.size.z*.65f));
+                float reach=Mathf.Abs(zone.center.x)+zone.extents.x+.5f*height/Mathf.Tan(.5f*lens.fieldOfView*Mathf.Deg2Rad);
+                int surface=0,live=0;
+                for(int col=0;col<2;col++){
+                    int sign=col==0?-1:1;
+                    var offset=root.TransformVector(new Vector3(sign,.082f,-.047f)*reach);
+                    lens.transform.SetPositionAndRotation(root.TransformPoint(aim)+offset,Quaternion.LookRotation(-offset,root.up));
+                    int held=Compare(col,true,out var contrast,out var peak);
+                    int clean,clear,high;
+                    try{
+                        foreach(var r in body)r.forceRenderingOff=true;
+                        clean=Compare(col,false,out clear,out high);
+                    }finally{
+                        foreach(var r in body)r.forceRenderingOff=false;
+                    }
+                    live+=held;surface+=clean;
+                    Debug.Log($"MARK-VIEW id={id} side={sign} heldPx={held} barePx={clean} edgePx={contrast}/{clear} peak={peak}/{high} hiddenParts={body.Count} occluded={held==0&&clean>0}");
+                }
+                sheet.Apply(false,false);
+                bool range=FrameHasRange(sheet);
+                if(save)System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,$"Mark-{id:D2}-both.png"),sheet.EncodeToPNG());
+                bool valid=range&&letters.Count+atlas.Count>0&&surface>0;
+                Debug.Log($"MARK-PAIR id={id} mesh={letters.Count} projected={atlas.Count} spanMm={zone.size.z*1000:F2} livePx={live} barePx={surface} range={range} sampled={valid}");
+                return valid;
+            }
+
+            // Preserve the real camera pose, projection and both hands for
+            // this sample. The visibility count uses the same reduced plate
+            // as the side views. The accompanying screenshot is full size.
+            internal int Inspect(ValleyPlayer player,int id){
+                var eye=player.view;
+                var gear=player.Equipment;
+                var zone=FindMarks(player,gear.WeaponRoot,id);
+                var center=eye.WorldToViewportPoint(gear.WeaponRoot.TransformPoint(zone.center));
+                lens.transform.SetPositionAndRotation(eye.transform.position,eye.transform.rotation);
+                try{
+                    lens.nearClipPlane=eye.nearClipPlane;
+                    lens.fieldOfView=eye.fieldOfView;
+                    lens.projectionMatrix=eye.projectionMatrix;
+                    int changed=Compare(-1,true,out int strong,out int peak);
+                    Debug.Log($"MARK-INSPECT id={id} phase={gear.InspectPhase:F3} center={center:F3} heldPx={changed} edgePx={strong} peak={peak} close={gear.eagle.HasCloseMesh}");
+                    return changed;
+                }finally{
+                    lens.nearClipPlane=.003f;
+                    lens.fieldOfView=26;
+                    lens.ResetProjectionMatrix();
+                }
+            }
+
+            public void Dispose(){
+                lens.targetTexture=null;
+                RenderTexture.ReleaseTemporary(plate);
+                UnityEngine.Object.Destroy(ink);
+                UnityEngine.Object.Destroy(basecoat);
+                UnityEngine.Object.Destroy(sheet);
+                UnityEngine.Object.Destroy(lens.gameObject);
+            }
+        }
+
+        IEnumerator ReviewMarks(string folder,int only,float dt,bool save){
+            var frame=new WaitForEndOfFrame();
+            var body=player.GetComponent<ValleyNajin>();
+            var retry=player.Equipment.ReviewInsertionRetry;
+            int count=0,missing=0,unseen=0;
+            if(body)body.ReviewStepSeconds=dt;
+            try{
+                using var sheet=new MarkSheet(player.view);
+                foreach(int id in BenchIds){
+                    if(id<6||id>29||only!=0&&id!=only)continue;
+                    PrepareReadiness(id,dt,false);
+                    yield return frame;
+                    ++count;
+                    var gear=player.Equipment;
+                    bool ready=gear.Selected==id&&gear.Visible;
+                    if(!ready||!sheet.Capture(player,id,folder,save))++missing;
+                    body?.RestoreDisplay();
+                    if(!ready||id is not (21 or 22))continue;
+                    // A hand over the static side camera is not evidence of
+                    // missing lettering. Test the normal examine input too.
+                    int views=0,changed=0,seen=0;
+                    bool detail=BattleRules.Has("--mark-turns");
+                    float[] keys=detail?new[]{.304f,.548f,.61f,.662f,.712f,.758f}:new[]{.304f,.662f};
+                    for(float t=0;t<ValleyEquipment.Phrase(id).length+.06f;t+=dt){
+                        float before=gear.InspectPhase;
+                        player.Step(dt,new ValleyPlayer.Controls{examine=t==0});
+                        float now=gear.InspectPhase;
+                        if(views>=keys.Length||before>=keys[views]||now<keys[views])continue;
+                        yield return frame;
+                        ++views;
+                        if(save)SaveIndexFrame(folder,$"Mark-{id:D2}-inspect-{views}",null);
+                        int amount=sheet.Inspect(player,id);
+                        if(amount>0)seen++;
+                        changed+=amount;
+                        body?.RestoreDisplay();
+                    }
+                    bool visible=views==keys.Length&&seen>=(detail?3:1);
+                    if(!visible)++unseen;
+                    Debug.Log($"MARK-PLAY id={id} views={views} heldPx={changed} visible={visible} seen={seen}");
+                }
+            }finally{
+                if(body)body.ReviewStepSeconds=null;
+                player.Equipment.ReviewInsertionRetry=retry;
+            }
+            Debug.Log($"MARK-END count={count} unsampled={missing} unseen={unseen}");
+            Application.Quit(count==(only==0?22:1)&&missing==0&&unseen==0?0:1);
+        }
+    }
+}
