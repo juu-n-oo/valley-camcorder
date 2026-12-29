@@ -16,6 +16,31 @@ namespace ValleyCamcorder
    BattleRules.Selection=BattleRules.Settings();
    Open(Page.Maps);yield return snap;Save("00-Menu");
    Open(Page.Battle);yield return snap;Save("01-Lobby");
+   if(BattleRules.Has("--theatre-turn")){
+    // Use the actual deployment route; an editor-only visibility toggle
+    // would not verify the switch or restoration of pre-hidden parts.
+    var renders=new System.Collections.Generic.List<MeshRenderer>();
+    renders.AddRange(player.world.GetComponentsInChildren<MeshRenderer>(true));
+    foreach(var go in player.world.gameObject.scene.GetRootGameObjects())
+     if(go.name=="02  Facilities and props")renders.AddRange(go.GetComponentsInChildren<MeshRenderer>(true));
+    var prior=renders.ConvertAll(r=>r.forceRenderingOff);
+    int pass=0;
+    foreach(var target in new[]{true,true,false,true,false}){
+     ValleyBlock.Select(target);
+     if(!player.OpenTheatre(out var sheet)||sheet==null){Fail("switch");yield break;}
+     int wrong=0,visible=0;
+     for(int i=0;i<renders.Count;i++){
+      var r=renders[i];
+      if(!r||r.forceRenderingOff!=(target||prior[i]))wrong++;
+      if(r&&!r.forceRenderingOff&&r.enabled&&r.gameObject.activeInHierarchy)visible++;
+     }
+     bool correct=renders.Count>1500&&wrong==0&&ValleyQuarter.Live==target&&
+                  (target?visible==0:visible>1000);
+     Debug.Log($"THEATRE audit={pass++} upper={target} total={renders.Count} visible={visible} wrong={wrong} pass={correct}");
+     if(!correct){Fail("renderer state");yield break;}
+    }
+    ValleyBlock.Select(true);
+   }
    player.StartValley(false);
    yield return null;
    var field=player.StrategicView;

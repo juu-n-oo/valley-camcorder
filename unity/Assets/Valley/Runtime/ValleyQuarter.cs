@@ -237,6 +237,39 @@ namespace ValleyCamcorder
   Transform riverTrees;
   bool restoredTrees,atEstate;
   FieldRoute oldRoute;
+  // Both play areas share one scene. The apartment district is over a
+  // kilometre away but still inside the aerial camera's far plane. Stop
+  // submitting the old landscape, its shadows and its fixtures in this
+  // theatre. Leave actors, physics, water state and interactive scripts
+  // alone. This is deliberately independent of the menu selection.
+  readonly List<MeshRenderer> parkedLandscape=new();
+  readonly List<MeshRenderer> sceneDrawables=new();
+  void ShowHwayang(bool visible){
+   if(visible){
+    int restored=0;
+    foreach(var r in parkedLandscape)if(r){r.forceRenderingOff=false;restored++;}
+    parkedLandscape.Clear();
+    if(BattleRules.Developer)Debug.Log($"THEATRE restored={restored} lower=True");
+    return;
+   }
+   if(parkedLandscape.Count!=0)return;
+   void Park(Transform root){
+    if(!root)return;
+    root.GetComponentsInChildren<MeshRenderer>(true,sceneDrawables);
+    foreach(var r in sceneDrawables){
+     if(!r||r.forceRenderingOff)continue; // retain replacement masks, including Starex panels
+     r.forceRenderingOff=true;
+     parkedLandscape.Add(r);
+    }
+    sceneDrawables.Clear();
+   }
+   Park(world.transform);
+   // This is a sibling, not a child of the landscape. Include disabled
+   // fixture states so opening a door or rematching cannot reveal them.
+   foreach(var go in world.gameObject.scene.GetRootGameObjects())
+    if(go.name=="02  Facilities and props")Park(go.transform);
+   if(BattleRules.Developer)Debug.Log($"THEATRE parked={parkedLandscape.Count} lower=False");
+  }
   internal bool OpenTheatre(out ValleyStrategicLayout chart)
   {
    chart=null;
@@ -284,6 +317,7 @@ namespace ValleyCamcorder
    if(atEstate==ValleyBlock.Active)return true;
    atEstate=ValleyBlock.Active;
    quarter.gameObject.SetActive(atEstate);
+   ShowHwayang(!atEstate);
    if(riverTrees&&restoredTrees)riverTrees.gameObject.SetActive(!atEstate);
    ValleyStrategicView.DeploymentAllowed=atEstate?quarter.Allows:null;
    map.StrategicBounds=chart;
