@@ -133,6 +133,45 @@ namespace ValleyCamcorder
                 }
             }
 
+            // Closed-door check below the window openings, against rendered
+            // panels rather than the large gameplay blocking boxes.
+            internal bool CheckFootwell(){
+                var pressure=new ValleyHouseArmor.GroundPressure();
+                Vector3 origin=car.transform.position;
+                pressure.Locate(origin,car.gameObject);
+                bool Fit(Vector3 p,bool shrub,bool under){
+                    var pose=Matrix4x4.TRS(p,Quaternion.identity,Vector3.one);
+                    var after=pressure.Press(pose,shrub);
+                    return (under?after.m11<.11f:Mathf.Abs(after.m11-1)<.001f)&&after.GetColumn(3)==pose.GetColumn(3);
+                }
+                bool clear=true;
+                for(int kind=0;kind<2;kind++){
+                    clear&=Fit(origin,kind==0,true);
+                    clear&=Fit(car.transform.TransformPoint(.73f,.04f,.70f),kind==0,true);
+                    clear&=Fit(origin-Vector3.up*3.84f,kind==0,false);
+                    clear&=Fit(origin+Vector3.up*3.84f,kind==0,false);
+                }
+                var camera=player.view;
+                var eye=basis.MultiplyPoint3x4(camera.transform.position);
+                int sight=0,open=0;
+                Vector3 sample=default;
+                // Rays to an apron beyond the forward footwell. Below the
+                // dashboard, a door card or a kick panel must cut each ray.
+                for(int i=0;i<27;i++)for(int j=0;j<8;j++){
+                    Vector3 to=new(-1.46f+i*.063f,-.09f+j*.074f,1.16f);
+                    var uv=camera.WorldToViewportPoint(car.transform.TransformPoint(to));
+                    if(uv.z<=0||uv.x<0||uv.y<0||uv.x>=1||uv.y>=1)continue;
+                    bool enclosed=false;
+                    foreach(var part in cabin){
+                        if(part.window||part.rim||!part.Obstructs(eye,to))continue;
+                        enclosed=true;break;
+                    }
+                    sight++;
+                    if(!enclosed){if(open==0)sample=to;open++;}
+                }
+                Debug.Log($"SCOUT FLOOR S{design} press={clear} affected={pressure.Touched} rays={sight} open={open} example={sample:F3} unreadable={unreadable}");
+                return clear&&sight>10&&open==0&&unreadable==0;
+            }
             internal bool Pose(string tag,bool driving)
             {
                 basis=car.transform.worldToLocalMatrix;
@@ -285,6 +324,7 @@ namespace ValleyCamcorder
                         SaveIndexFrame(folder,stage,null);shots++;
                     }
                     Snap("Driver",true);
+                    if(BattleRules.Has("--scout-floor"))Check(probe.CheckFootwell(),label+"-Floor");
                     driver.tilt=0;
 
                     IEnumerator Armed(ValleyHouseArmor.Place seat,string prefix,float centre){

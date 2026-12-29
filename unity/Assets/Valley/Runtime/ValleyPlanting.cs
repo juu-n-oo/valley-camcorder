@@ -162,6 +162,7 @@ namespace ValleyCamcorder
         }
 
         internal int inspectionMask=-1;
+        readonly ValleyHouseArmor.GroundPressure groundLoad=new();
 
         void Submit(ScriptableRenderContext context,Camera cam)
         {
@@ -174,6 +175,7 @@ namespace ValleyCamcorder
             // Magnification through optics retains small leaf profiles.
             if(!cam.orthographic&&cam.fieldOfView<38)factor*=Mathf.Clamp(38/Mathf.Max(cam.fieldOfView,4),1,2.35f);
             float scale=1/(factor*factor);
+            groundLoad.Locate(eye,gameObject);
             visible=full=cost=0;
             foreach(var group in draws)group.used=0;
             for(int i=0;i<planted.Length;i++){
@@ -194,7 +196,8 @@ namespace ValleyCamcorder
                 int lod=tree?(screen<16*16?0:screen<52*52?1:2):
                     grass?(screen<6*6?0:screen<20*20?1:2):(screen<5.8f*5.8f?0:screen<19*19?1:2);
                 var group=draws[key*3+lod];
-                group.pose[group.used++]=item.pose;
+                group.pose[group.used++]=!tree&&raw<23*23&&!groundLoad.Empty?
+                    groundLoad.Press(item.pose,!grass):item.pose;
                 if(lod==0)full++;
                 cost+=catalog[key].counts[lod];visible++;
             }

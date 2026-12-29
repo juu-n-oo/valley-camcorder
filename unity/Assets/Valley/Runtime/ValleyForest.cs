@@ -597,6 +597,7 @@ namespace ValleyCamcorder
 
         internal static ValleyTape.RenderGroup RenderProbe;
         internal static bool ReportTrees,KeepBrush;
+        readonly ValleyHouseArmor.GroundPressure groundLoad=new();
         void Render(ScriptableRenderContext context,Camera camera)
         {
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Scene.Forest"):default;
@@ -790,6 +791,9 @@ namespace ValleyCamcorder
                 DrawShade(camera,bands,eye,reach);
             ReportTrees=false;
             if(RenderProbe==ValleyTape.RenderGroup.GroundCover){reusable=false;return;}
+            // Re-sort only the shallow planting when a hull rolls through a
+            // stationary view. A second camera must evaluate its own set.
+            bool sameBrush=!groundLoad.Locate(eye,gameObject)&&same;
             if(roots&&ferns){
                 using var detail=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Forest.Detail"):default;
                 // Near instances are keyed to the original deterministic tree positions.
@@ -839,7 +843,7 @@ namespace ValleyCamcorder
                     Graphics.RenderMeshInstanced(rootPass,roots,0,cachedRoots,rootCount);
                 }
                 // Share one culling pass and one matrix batch for both understory meshes.
-                if(!same){
+                if(!sameBrush){
                     visibleTufts.Clear();
                     float range=27*DetailFactor;
                     float outer=range*range,inner=outer*(.63f*.63f);
@@ -864,9 +868,10 @@ namespace ValleyCamcorder
                                 }
                                 if(reject)continue;
                             }
-                            if(d<=inner){visibleTufts.Add(plant);continue;}
+                            var bent=!groundLoad.Empty&&d<23*23?groundLoad.Press(plant,false):plant;
+                            if(d<=inner){visibleTufts.Add(bent);continue;}
                             float scale=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(range*.63f,range,Mathf.Sqrt(d)));
-                            var faded=plant;
+                            var faded=bent;
                             faded.m00*=scale;faded.m01*=scale;faded.m02*=scale;
                             faded.m10*=scale;faded.m11*=scale;faded.m12*=scale;
                             faded.m20*=scale;faded.m21*=scale;faded.m22*=scale;
@@ -874,7 +879,7 @@ namespace ValleyCamcorder
                         }
                     }
                 }
-                if(thicket)Herbs(patch,same);else SubmitTufts(patch);
+                if(thicket)Herbs(patch,sameBrush);else SubmitTufts(patch);
             }
             if(!shrubMesh)return;
             float shrubNear=82*DetailFactor;
@@ -885,7 +890,7 @@ namespace ValleyCamcorder
             int sets=groveRing?nearbyShrubs.Count:shrubTiles.Count;
             if(thicket)
             {
-                Hedges(camera,eye,sets,same,shrubNear,shrubFar);
+                Hedges(camera,eye,sets,sameBrush,shrubNear,shrubFar);
                 return;
             }
             for(int entry=0;entry<sets;entry++)

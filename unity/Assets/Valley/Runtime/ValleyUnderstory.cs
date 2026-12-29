@@ -238,8 +238,9 @@ namespace ValleyCamcorder
                             if(planes[plane].GetDistanceToPoint(pt)< -2.2f){inside=false;break;}
                         if(!inside)continue;
                         int habit=Mathf.Min(2,(int)(Mathf.Repeat(pt.x*9.71f+pt.z*5.73f,1)*3));
-                        if(d<(medium+.1f)*(medium+.1f))coppice[habit].Add(item);
-                        if(d>(close-.1f)*(close-.1f))coppice[habit+3].Add(item);
+                        var bent=!groundLoad.Empty&&d<23*23?groundLoad.Press(item,true):item;
+                        if(d<(medium+.1f)*(medium+.1f))coppice[habit].Add(bent);
+                        if(d>(close-.1f)*(close-.1f))coppice[habit+3].Add(bent);
                     }
                 }
             }
