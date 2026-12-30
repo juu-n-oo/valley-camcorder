@@ -733,8 +733,15 @@ namespace ValleyCamcorder {
             bool layoutOK=true;
             if(screens){yield return snapshot;Save("01-Select");}
             if(boardCommand!=0&&(screens||BattleRules.Has("--match-depot-audit")))layoutOK=field.CheckBayMap();
-            if(BattleRules.Has("--match-entry")&&!full)
+            if(!full&&(BattleRules.Has("--match-entry")||BattleRules.Has("--entry-surface"))){
                 field.EntryTrace=field.gameObject.AddComponent<ValleyEntryReview>();
+                if(BattleRules.Has("--entry-surface")){
+                    field.EntryTrace.IncludeView(field,auditRound);
+                    // Establish the same overview as a player considering
+                    // a spawn. Keep its first draw in the series, too.
+                    for(int wait=0;wait<4;wait++)yield return null;
+                }
+            }
             string initial=BattleRules.Param("--match-start");
             if(boardCommand!=0&&!field.SelectDeployment(home,initial)){Fail("select "+home+" "+initial);yield break;}
             bool auditLane=BattleRules.Has("--match-lane-check");
@@ -842,7 +849,13 @@ namespace ValleyCamcorder {
                 ok&=field.ClimbPassed;
             }
             if(BattleRules.Has("--match-friendly")){
-                yield return field.ReviewFriendly(screens?Save:null);
+                // A hidden player cannot repaint IMGUI. Capture only the three world
+                // camera frames when auditing bay bounds by projection instead.
+                Action<string> friendlyShot=null;
+                if(screens)friendlyShot=Save;
+                else if(BattleRules.Has("--friend-lens")&&BattleRules.Has("--review-surface"))
+                    friendlyShot=name=>SaveIndexFrame(folder,(auditRound>0?"Replay-"+auditRound+"-":"")+"Match-"+name,null,null);
+                yield return field.ReviewFriendly(friendlyShot);
                 ok&=field.FriendlyReviewOK;
             }
             if(BattleRules.Has("--match-controls")){

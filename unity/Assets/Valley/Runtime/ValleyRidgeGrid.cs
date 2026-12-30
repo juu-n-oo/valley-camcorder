@@ -58,6 +58,11 @@ namespace ValleyCamcorder
                 }
             }
             static int Cell(float x)=>(int)Math.Floor(x/Pitch);
+            internal float At(float position)
+            {
+                int k=Cell(position)-first;
+                return (uint)k<(uint)floor.Length?floor[k]:float.NegativeInfinity;
+            }
             internal bool Covers(float left,float right,float top)
             {
                 if(peak<=top)return false;
@@ -109,6 +114,30 @@ namespace ValleyCamcorder
                 rows=null;
             }
 
+            // Review only. Sample every potential section along a single ray,
+            // without skipping distant rows or making a visibility decision.
+            internal string Profile(float origin,float side,float y,float delta,float offset,float high)
+            {
+                int count=0;
+                float best=float.NegativeInfinity,at=0;
+                if(bands==null||Math.Abs(delta)<18)return "none";
+                int sign=delta>0?1:-1;
+                int start=(int)Math.Round((origin-bias)/Step)+2*sign;
+                for(int j=0;j<bands.Length;j++){
+                    int i=first+j;
+                    if((i-start)*sign<0||bands[j]==null)continue;
+                    float plane=i*Step+bias,t=(plane-origin)*sign;
+                    if(t>=Math.Abs(delta)-4)continue;
+                    float fraction=t/Math.Abs(delta);
+                    float floor=bands[j].At(side+fraction*offset);
+                    if(float.IsNegativeInfinity(floor))continue;
+                    count++;
+                    float margin=floor-(y+fraction*high+.31f);
+                    if(margin>best){best=margin;at=plane;}
+                }
+                return count==0?"open":$"rows={count},plane={at:F4},maxFloorMinusRayGuard={best:F4}m";
+            }
+
             internal bool Hidden(float origin,float side,float y,float delta,float offset,float high,float half,float width)
             {
                 if(bands==null||bands.Length==0)return false;
@@ -139,6 +168,10 @@ namespace ValleyCamcorder
             along.Add(z,x,y,c,a,b,w,u,v);
         }
         internal void Finish(){across.Finish();along.Finish();}
+
+        internal string Profile(float x,float y,float z,float dx,float dy,float dz)
+            =>Math.Abs(dx)>Math.Abs(dz)?"x:"+across.Profile(x,z,y,dx,dz,dy)
+                                       :"z:"+along.Profile(z,x,y,dz,dx,dy);
 
         // Use all corners of the padded target, including the nearer corners
         // on one side of the eye and the farther corners on the other side.

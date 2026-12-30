@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace ValleyCamcorder
 {
-    // Active solely during --match-natural --frame-report. Do not compare
+    // Opt-in natural battle or deployment review only. Do not compare
     // simulation-only runs (e.g. a minimized player) with actually drawn frames.
     internal sealed class FieldFrameReport : IDisposable
     {
@@ -113,9 +113,9 @@ namespace ValleyCamcorder
         int size;
         long heap,driver;
         readonly double start;
-        internal FieldFrameReport(int id,Camera view,int minutes){
+        internal FieldFrameReport(int id,Camera view,int minutes,bool entry=false){
             round=id;folder=BattleRules.Param("--index-review");
-            surfacePass=BattleRules.Has("--frame-surface");
+            surfacePass=entry||BattleRules.Has("--frame-surface");
             immediate=BattleRules.Has("--frame-trace-sync");
             recording=this;
             stages=BattleRules.Has("--match-stages");

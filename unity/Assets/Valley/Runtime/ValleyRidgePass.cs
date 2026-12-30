@@ -30,6 +30,77 @@ namespace ValleyCamcorder
         internal int HiddenCount { get; private set; }
         internal int CellCount=>cells.Count;
 
+        // Optional extra renders of the disabled review camera only. Never
+        // include these selective replays in the measured game workload.
+        internal System.Predicate<MeshRenderer> WitnessSelection;
+        internal void EndWitness(){WitnessSelection=null;Restore();}
+        internal string WitnessProfile(Ray ray,float distance)
+        {
+            Vector3 p=ray.origin,d=ray.direction*distance;
+            return grid.Profile(p.x,p.y,p.z,d.x,d.y,d.z);
+        }
+
+        // Review only. This is the frontmost registered CPU triangle before
+        // any shader displacement or alpha tests, not a substitute for GPU depth.
+        internal MeshRenderer WitnessSurface(Camera cam,Ray ray,int width,int height,out string detail)
+        {
+            float closest=cam.farClipPlane,next=float.PositiveInfinity,edge=0;
+            int missing=0,triangle=0;
+            string nameOfMesh="-";
+            MeshRenderer owner=null;
+            var vertices=new List<Vector3>();
+            var indices=new List<int>();
+            Vector2 Point(Vector3 p){
+                var q=cam.WorldToViewportPoint(p);
+                return new Vector2(width*q.x,height*q.y);
+            }
+            static float Distance(Vector2 p,Vector2 a,Vector2 b){
+                var d=b-a;
+                float t=Mathf.Clamp01(Vector2.Dot(p-a,d)/Mathf.Max(1e-12f,d.sqrMagnitude));
+                return (p-a-t*d).magnitude;
+            }
+            foreach(var cell in cells){
+                if(!cell.bounds.IntersectRay(ray))continue;
+                foreach(var part in cell.parts){
+                    if(!part||!part.enabled||part.forceRenderingOff||!part.gameObject.activeInHierarchy||
+                        part.shadowCastingMode==ShadowCastingMode.ShadowsOnly||
+                        (cam.cullingMask&(1<<part.gameObject.layer))==0||!part.bounds.IntersectRay(ray,out var at)||at>next)continue;
+                    if(!part.TryGetComponent<MeshFilter>(out var filter)||!filter.sharedMesh)continue;
+                    var mesh=filter.sharedMesh;
+                    if(!mesh.isReadable||part.isPartOfStaticBatch){missing++;continue;}
+                    var matrix=part.localToWorldMatrix;
+                    mesh.GetVertices(vertices);
+                    for(int k=0;k<vertices.Count;k++)vertices[k]=matrix.MultiplyPoint3x4(vertices[k]);
+                    for(int sub=0;sub<mesh.subMeshCount;sub++){
+                        if(mesh.GetTopology(sub)!=MeshTopology.Triangles)continue;
+                        mesh.GetTriangles(indices,sub);
+                        for(int i=0;i+2<indices.Count;i+=3){
+                            var a=vertices[indices[i]];var b=vertices[indices[i+1]];var c=vertices[indices[i+2]];
+                            var h=Vector3.Cross(ray.direction,c-a);
+                            float det=Vector3.Dot(b-a,h);
+                            if(Mathf.Abs(det)<1e-10f)continue;
+                            float u=Vector3.Dot(ray.origin-a,h)/det;
+                            if(u<0||u>1)continue;
+                            var q=Vector3.Cross(ray.origin-a,b-a);
+                            float v=Vector3.Dot(ray.direction,q)/det;
+                            if(v<0||u+v>1)continue;
+                            float t=Vector3.Dot(c-a,q)/det;
+                            if(t<cam.nearClipPlane||t>=cam.farClipPlane||t>=next)continue;
+                            if(t>=closest){next=t;continue;}
+                            if(owner)next=closest;
+                            closest=t;owner=part;nameOfMesh=mesh.name;triangle=i/3;
+                            var p=Point(ray.GetPoint(t));var pa=Point(a);var pb=Point(b);var pc=Point(c);
+                            edge=Mathf.Min(Distance(p,pa,pb),Mathf.Min(Distance(p,pb,pc),Distance(p,pc,pa)));
+                        }
+                    }
+                }
+            }
+            detail=owner?$"{nameOfMesh}[{triangle}] at={closest:F4}m edgePx={edge:F4} secondGapMm={(next-closest)*1000:F2} "+
+                $"grid={WitnessProfile(ray,closest)}":"none";
+            detail+=$" skipped={missing}";
+            return owner;
+        }
+
         internal void Prepare(ValleyRidgeGrid value)
         {
             grid=value;
@@ -96,6 +167,7 @@ namespace ValleyCamcorder
             float protect=GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline?
                 Mathf.Max(146,pipeline.shadowDistance+36):cam.farClipPlane;
             float near=protect*protect;
+            var select=WitnessSelection;
             foreach(var cell in cells){
                 var b=cell.bounds;
                 if(b.SqrDistance(eye)<near||!GeometryUtility.TestPlanesAABB(frustum,b))continue;
@@ -105,10 +177,12 @@ namespace ValleyCamcorder
                     // Shattered, carried or swung out of the original group? Be
                     // conservative. Never claim a part hidden by another system.
                     if(!view||!view.enabled||view.forceRenderingOff||!Held(b,view.bounds))continue;
+                    if(select!=null&&!select(view))continue;
                     hidden.Add(view);
                     view.forceRenderingOff=true;
                 }
             }
+            if(select!=null)return;
             HiddenCount=hidden.Count;
             if(!audit)return;
             frames++;
@@ -122,7 +196,7 @@ namespace ValleyCamcorder
             if(active!=cam)return;
             double then=audit?Time.realtimeSinceStartupAsDouble:0;
             Restore();
-            if(audit)cost+=Time.realtimeSinceStartupAsDouble-then;
+            if(audit&&WitnessSelection==null)cost+=Time.realtimeSinceStartupAsDouble-then;
         }
 
         void Restore()

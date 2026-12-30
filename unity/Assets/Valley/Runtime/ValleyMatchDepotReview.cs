@@ -357,7 +357,10 @@ namespace ValleyCamcorder {
             _=>true
         };
         internal bool CheckBayMap(string needed=null,bool bike=false){
-            bool projection=BattleRules.Has("--match-no-images");
+            // A camera-only review never renders the menu. Opt in separately
+            // to measuring the same button rectangles from the overhead lens.
+            bool projection=BattleRules.Has("--match-no-images")||
+                (BattleRules.Has("--review-surface")&&BattleRules.Has("--match-project-bays"));
             if(projection&&stage==Stage.Selecting)PlanBays(strategic,MapScale,Matrix4x4.identity);
             int clipped=0,overlap=0;
             bool visible=needed==null;

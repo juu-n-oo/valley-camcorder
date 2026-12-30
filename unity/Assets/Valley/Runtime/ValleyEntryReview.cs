@@ -37,6 +37,27 @@ namespace ValleyCamcorder {
         }
         readonly Row[] rows=new Row[32];
         int ground=-1;
+        FieldFrameReport display;
+        ValleyStrategicView field;
+        double firstTick;
+        Vector3 focus;
+        int cameraFrame=-1;
+        string lens;
+        internal void IncludeView(ValleyStrategicView source,int run){
+            field=source;
+            firstTick=Now;
+            display=new FieldFrameReport(run,field.EntryView,0,true);
+            Listen();
+        }
+        internal void DrawView(){
+            if(display==null||!field||cameraFrame==Time.frameCount)return;
+            Camera eye=field.EntryView;
+            if(!eye)return;
+            cameraFrame=Time.frameCount;
+            focus=eye.transform.position;
+            lens=field.EntrySky?"overview":ground<0?"approach":"deployed";
+            display.DrawSurface(eye);
+        }
         ProfilerRecorder main,physics,scripts,draw,present,gc;
         ref Row At(int frame)=>ref rows[frame&31];
         // Only present while a diagnostic run is active. Do not log or
@@ -118,6 +139,8 @@ namespace ValleyCamcorder {
             StartCoroutine(AfterDraw());
         }
         void OnDisable(){
+            display?.Dispose();
+            display=null;
             if(ReferenceEquals(measuring,this))measuring=null;
             if(!BattleRules.Has("--match-natural")||!BattleRules.Has("--match-patrol"))EndListen();
             Camera.onPreCull-=RenderStart;
@@ -145,6 +168,10 @@ namespace ValleyCamcorder {
             int frame=Time.frameCount;
             double now=Now;
             ref var last=ref At(frame-1);
+            if(display!=null&&last.start>0&&last.frame==frame-1){
+                display.Sample(now-last.start,last.frame,(float)((last.start-firstTick)*.001),focus,
+                    cameraFrame==last.frame?lens:"none");
+            }
             last.next=now;last.main=Cost(main);last.scripts=Cost(scripts);last.physics=Cost(physics);
             last.draw=Cost(draw);last.present=Cost(present);last.gc=Cost(gc);
             if(ground>=0&&frame>=ground+21){
@@ -165,5 +192,7 @@ namespace ValleyCamcorder {
 
     public sealed partial class ValleyStrategicView {
         internal ValleyEntryReview EntryTrace;
+        internal bool EntrySky=>strategic&&strategic.isActiveAndEnabled;
+        internal Camera EntryView=>EntrySky?strategic:player.view;
     }
 }
