@@ -205,25 +205,31 @@ namespace ValleyCamcorder {
   }
   // Flat wall fragments use the existing Blender pieces with swept floor
   // contact. Keep the broad rock emitter for actual rock and deep supports.
-  bool FacadeChips(BoxCollider box,Vector3 at,Vector3 push){
+  bool FacingStock(BoxCollider box,out bool wood,out float thin,out Vector3 axis,out float span){
+   wood=false;thin=span=0;axis=default;
    if(!box||shards==null||!box.TryGetComponent<ValleySurface>(out var surface))return false;
    var size=Vector3.Scale(box.size,box.transform.lossyScale);
-   float x=Mathf.Abs(size.x),z=Mathf.Abs(size.z),thin=Mathf.Min(x,z);
+   float x=Mathf.Abs(size.x),z=Mathf.Abs(size.z);
+   thin=Mathf.Min(x,z);
    if(thin>.249f||!rubbleParts.ContainsKey("plaster"))return false;
+   wood=surface.bank is "indoorWood" or "outdoorWood";
+   axis=x>z?box.transform.right:box.transform.forward;
+   span=Mathf.Min(Mathf.Max(x,z)*.35f,.365f);
+   return true;
+  }
+  bool FacadeChips(BoxCollider box,Vector3 at,Vector3 push){
+   if(!FacingStock(box,out var wood,out var thin,out var axis,out var span))return false;
    float distance=player&&player.view?(player.view.transform.position-at).sqrMagnitude:0;
    if(distance>45*45)return true;
-   bool wood=surface.bank is "indoorWood" or "outdoorWood";
    float scale=Mathf.Clamp(thin/.16f,.35f,1.15f);
-   var axis=x>z?box.transform.right:box.transform.forward;
-   float span=Mathf.Min(Mathf.Max(x,z)*.35f,.365f);
    // Wood splinters and plaster flakes follow the actual tangent of the
    // damaged strip. The largest brick core stays below the wall thickness.
    if(wood){
-    Eject("splinter",at,push,.55f*scale,span,7,axis);
-    Eject("bolt",at,push,.23f*scale,span*.64f,2,axis);
+    Eject("splinter",at,push,.55f*scale,span,7,axis,thin*1.12f);
+    Eject("bolt",at,push,.23f*scale,span*.64f,2,axis,thin);
    }else{
-    Eject("plaster",at,push,.81f*scale,span,8,axis);
-    if(thin>.085f)Eject("brick",at,push,.45f*scale,span*.75f,3,axis);
+    Eject("plaster",at,push,.81f*scale,span,8,axis,thin);
+    if(thin>.085f)Eject("brick",at,push,.45f*scale,span*.75f,3,axis,thin*.9f);
    }
    return true;
   }
@@ -246,8 +252,13 @@ namespace ValleyCamcorder {
    if(!player||(player.transform.position-at).sqrMagnitude>45*45)return;
    DetailAssets();
    if(rubble==null||rubble.Length==0)return;
+   // Mesh particles use a multiplier, not a diameter. Measure the
+   // current bank too, since legacy imports have a different unit scale.
+   float grit=1;
+   if(!ceramic)foreach(var m in rubble)if(m)grit=Mathf.Max(grit,m.bounds.size.magnitude);
+   float limit=(flake?.047f:.154f)/grit;
    var spray=Particles(at,"Fracture chips",painted,false,.22f,ceramic?.84f:1.37f,
-      ceramic?.014f:flake?.006f:.044f,ceramic?.046f+.048f*damage:flake?.046f:.29f,1.2f,flake?2.6f:5.8f,1.3f,ceramic?new Color(.89f,.91f,.86f):
+      ceramic?.014f:Mathf.Min(limit*.24f,flake?.006f:.024f),ceramic?.046f+.048f*damage:limit,1.2f,flake?2.6f:5.8f,1.3f,ceramic?new Color(.89f,.91f,.86f):
       rubbleParts.ContainsKey("grit")?new Color(.91f,.89f,.85f):new Color(.56f,.49f,.42f));
    ScatterChips(spray,ceramic);
    if(direction.sqrMagnitude>.001f){
@@ -255,7 +266,7 @@ namespace ValleyCamcorder {
     var shape=spray.shape;shape.shapeType=ParticleSystemShapeType.Cone;
     shape.angle=ceramic?61:78;shape.radius=ceramic||flake?.022f:.13f;
    }
-   if(span)EjectMasonry(spray,span,direction,at);
+   if(span)EjectMasonry(spray,span,direction,at,limit);
    else spray.Emit(ceramic?5+Mathf.RoundToInt(damage*7):flake?9:24);
    if(!flake&&!ceramic&&Time.time>lastCrack){Cue("structure-collapse",at,.83f);lastCrack=Time.time+.23f;}
   }

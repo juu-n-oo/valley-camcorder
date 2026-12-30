@@ -4,6 +4,42 @@ using UnityEngine;
 
 namespace ValleyCamcorder
 {
+    internal sealed partial class ValleyQuarter
+    {
+        // Inspect the live separated renderers, including their child
+        // transforms. The intact model bounds are not a debris measurement.
+        internal bool InspectFittings(string key,int start,int afterTap)
+        {
+            float widest=0;
+            int seen=0,printed=0,banners=0,whole=0;
+            bool ok=afterTap==start&&movingPieces>=start+2;
+            for(int i=start;i<looseFittings.Count;i++){
+                var item=looseFittings[i];
+                if(!item||!item.isActiveAndEnabled){ok=false;continue;}
+                var filter=item.GetComponentInChildren<MeshFilter>();
+                if(!filter||!filter.sharedMesh||!filter.TryGetComponent<MeshRenderer>(out var shown)||
+                    !shown.enabled||shown.forceRenderingOff||item.GetComponentInChildren<Collider>()){
+                    ok=false;continue;
+                }
+                var mesh=filter.sharedMesh;
+                float diagonal=Vector3.Scale(mesh.bounds.size,filter.transform.lossyScale).magnitude;
+                widest=Mathf.Max(widest,diagonal);
+                switch(item.finish){
+                    case ValleyYardShard.Piece.Paper:printed++;break;
+                    case ValleyYardShard.Piece.Banner:banners++;break;
+                    case ValleyYardShard.Piece.Fitting:whole++;break;
+                }
+                // Allow a small independent fixture, never a batched board,
+                // rail, lettering transfer or an uncapped one-face particle.
+                ok&=diagonal>.0005f&&diagonal<.22f&&mesh.GetIndexCount(0)>6;
+                seen++;
+            }
+            ok&=seen==movingPieces-start;
+            Debug.Log($"STRIKE-SIZE {key} tap={afterTap-start} chips={seen} fittings={whole} paper={printed} fabric={banners} diameterMm={1000*widest:F1} pass={ok}");
+            return ok;
+        }
+    }
+
     public sealed partial class ValleyTape
     {
         // A background player may never present a frame. Renderer.isVisible
@@ -191,6 +227,7 @@ namespace ValleyCamcorder
                 bool pass=WasClosed()&&model.enabled&&item.CableState(true);
                 SaveDamage("0whole");
                 var effects=player.Facilities;
+                int looseBefore=lot.movingPieces;
                 pass&=effects.ChipFitting(h,aim,item.toughness*.21f);
                 pass&=item.state==ValleyYardItem.Condition.Scratched;
                 yield return null;
@@ -200,6 +237,7 @@ namespace ValleyCamcorder
                 effects.BreachImpact(solid,h.point,aim,item.toughness*.275f);
                 pass&=item.state==ValleyYardItem.Condition.Heavy&&model.HasPropertyBlock()&&solid.enabled;
                 yield return new WaitForSeconds(.21f);yield return snap;SaveDamage("1hit");
+                int afterTap=lot.movingPieces;
                 int revision=lot.AccessRevision;
                 bool glass=item.bank=="glass";
                 int bursts=effects.PaneChipCount;
@@ -213,9 +251,12 @@ namespace ValleyCamcorder
                     (glass?revision==lot.AccessRevision&&item.state==ValleyYardItem.Condition.Removed:
                     lot.AccessRevision==revision+1&&shards>=2&&lot.Openings.Count>0&&lot.Openings[^1].Equals(before));
                 yield return new WaitForSeconds(.12f);yield return snap;SaveDamage("2pieces");
+                if(!glass)pass&=lot.InspectFittings(key,looseBefore,afterTap);
                 bool opened=player.StrategicView.ProbeGap(before,out var from,out var exit);
                 if(opened)reopened++;
                 yield return new WaitForSeconds(.58f);yield return snap;SaveDamage("3down");
+                pass&=!model.enabled&&item.CableState(false);
+                foreach(var limit in item.solids)pass&=!limit.enabled;
                 lot.RestoreCourt();
                 yield return null;
                 foreach(var limit in item.solids)pass&=limit.enabled;

@@ -76,6 +76,19 @@ namespace ValleyCamcorder
         }
     }
 
+    internal sealed partial class ValleyMapInteractions
+    {
+        // Reuse the same authored six-shape banks as the woodland course.
+        // A missing bank must not fall back to launching a whole storefront.
+        internal bool YardFlake(string family,int index,out Mesh mesh,out Material finish)
+        {
+            mesh=null;finish=courseFinish;
+            if(!finish||!rubbleParts.TryGetValue(family,out var blanks)||blanks.Count==0)return false;
+            mesh=blanks[index%blanks.Count];
+            return mesh;
+        }
+    }
+
     internal sealed class ValleyYardItem : MonoBehaviour
     {
         internal enum Condition { Intact, Scratched, Damaged, Heavy, Broken, Debris, Removed }
@@ -121,7 +134,7 @@ namespace ValleyCamcorder
                 "Board"=>("metal",1.2f),"Banner"=>("cloth",.93f),"Fence"=>("metal",1.91f),
                 "Guide"=>("metal",1.6f),"Utility"=>("rock",5.21f),"Vent"=>("rock",3.2f),"Divider"=>("plastic",.76f),"Signal"=>("metal",3.9f),
                 "Bench"=>("wood",1.75f),"Picnic"=>("wood",1.91f),"Rest"=>("wood",3.9f),
-                "CycleRack"=>("metal",3.47f),"Sorting"=>("metal",3.8f),"Mirror"=>("metal",1.93f),
+                "Transit"=>("metal",4.49f),"CycleRack"=>("metal",3.47f),"Sorting"=>("metal",3.8f),"Mirror"=>("metal",1.93f),
                 _=>("wood",2.48f)
             };
             if(e.parts!=null){
@@ -225,7 +238,7 @@ namespace ValleyCamcorder
                 scene.Contact(point,Vector3.up,velocity,bank,.87f);
                 if(kind=="Mirror")scene.StreetPaneChips(point,velocity,.39f);
                 for(int j=0;j<parts.Length&&lot.movingPieces<48;j++)
-                    ValleyYardShard.Spawn(lot,transform,skin.sharedMaterial,parts[j],velocity.normalized,point,
+                    ValleyYardShard.Spawn(lot,scene,this,parts[j],velocity.normalized,point,
                         Mathf.Clamp(energy,.25f,3.8f),j);
             }
             enabled=true;age=0;
@@ -247,29 +260,107 @@ namespace ValleyCamcorder
         static readonly RaycastHit[] probes=new RaycastHit[12];
         float age;
         bool sleeping;
+        Collider support;
+        Vector3 restNormal;
+        float restHeight;
         byte bounce;
-        internal static void Spawn(ValleyQuarter site,Transform original,Material material,Mesh mesh,
-            Vector3 direction,Vector3 point,float force,int index)
+        // Large authored groups can include several disconnected rods,
+        // a complete sign and its lettering. Only independent, compact
+        // fittings can leave as-is. Never scale an intact building to a toy.
+        internal enum Piece { Fitting, Tube, Enamel, Wood, Mineral, Polymer, Paper, Banner }
+        internal Piece finish;
+        static MaterialPropertyBlock stain;
+        static readonly int tintId=Shader.PropertyToID("_BaseColor");
+        static Piece Surface(ValleyYardItem item,Vector3 size,int index)
         {
+            float longest=Mathf.Max(size.x,Mathf.Max(size.y,size.z));
+            float thin=Mathf.Min(size.x,Mathf.Min(size.y,size.z));
+            float across=size.x+size.y+size.z-longest-thin;
+            // Separate printed sheets and woven banners from the backing
+            // and mast. Each can use a dedicated tear bank independently.
+            if((item.kind=="Board"||item.kind=="Transit")&&thin<.027f&&across>.072f)return Piece.Paper;
+            if(item.kind=="Banner")
+                return size.y>longest*.94f&&thin>.05f?Piece.Tube:Piece.Banner;
+            if(size.sqrMagnitude<=.215f*.215f)return Piece.Fitting;
+            if(item.kind is "Fence" or "Guide")return index==0?Piece.Enamel:Piece.Tube;
+            return item.bank switch {
+                "rock"=>Piece.Mineral,"plastic"=>Piece.Polymer,"wood"=>Piece.Wood,
+                _=>thin<.051f&&across>.09f?Piece.Enamel:Piece.Tube
+            };
+        }
+        static (string family,Vector3 ratio,float span,Color tint) Blank(Piece surface,ValleyYardItem item)
+        {
+            bool guide=item.kind=="Guide";
+            bool kerb=guide&&item.key!=null&&item.key.StartsWith("Kerb/",System.StringComparison.Ordinal);
+            bool white=guide&&item.key!=null&&item.key.StartsWith("Guide/W",System.StringComparison.Ordinal);
+            var paint=white?new Color(4.8f,4.2f,4.7f):kerb?new Color(.39f,.28f,.44f):
+                guide?new Color(2.8f,2.49f,3.16f):new Color(.54f,1.17f,1.08f);
+            var metal=white?new Color(6.4f,6.28f,6.24f):guide?new Color(3.41f,3.49f,3.63f):Color.white;
+            // The source palette is baked into the meshes. A multiplicative
+            // tint keeps their exposed edges, broken fibres and dark bores.
+            return surface switch {
+                Piece.Paper=>("plaque",new Vector3(1,.083f,1.67f),.137f,new Color(4.6f,4.1f,4.2f)),
+                Piece.Banner=>("plaque",new Vector3(1,.12f,1.44f),.174f,new Color(3.3f,2.6f,1.98f)),
+                Piece.Enamel=>("plaque",new Vector3(1,.32f,.64f),.149f,paint),
+                Piece.Polymer=>("plaster",new Vector3(1,.28f,.96f),.119f,new Color(.66f,.81f,1.1f)),
+                Piece.Mineral=>("grit",Vector3.one,.148f,new Color(.64f,.67f,.71f)),
+                Piece.Wood=>("splinter",Vector3.one,.172f,Color.white),
+                _=>("bolt",Vector3.one,.187f,metal)
+            };
+        }
+        internal static void Spawn(ValleyQuarter site,ValleyMapInteractions scene,ValleyYardItem item,
+            Mesh mesh,Vector3 direction,Vector3 point,float force,int index)
+        {
+            if(!mesh)return;
+            var original=item.transform;
+            var bounds=mesh.bounds;
+            var scale=original.lossyScale;
+            Vector3 Abs(Vector3 d)=>new(Mathf.Abs(d.x),Mathf.Abs(d.y),Mathf.Abs(d.z));
+            var size=Abs(Vector3.Scale(bounds.size,scale));
+            var shape=Surface(item,size,index);
+            var centre=original.TransformPoint(bounds.center);
+            var turn=original.rotation;
+            var pigment=Color.white;
+            var material=item.Shell.sharedMaterial;
+            if(shape!=Piece.Fitting){
+                var blank=Blank(shape,item);
+                int seed=Mathf.RoundToInt(Mathf.Abs(point.x*131+point.z*73+point.y*311))+index;
+                if(!scene.YardFlake(blank.family,seed,out mesh,out material))return;
+                bounds=mesh.bounds;
+                // Anchor to the physical hit, not the centre of a five
+                // metre face or the top of an electrical mast.
+                centre=Vector3.MoveTowards(point,centre,.15f+.09f*force+.061f*(index%3));
+                var axis=size.y>size.x&&size.y>size.z?Vector3.up:size.z>size.x?Vector3.forward:Vector3.right;
+                turn*=Quaternion.FromToRotation(Vector3.right,axis);
+                float diameter=Vector3.Scale(bounds.size,blank.ratio).magnitude;
+                if(diameter<.0001f)return;
+                float fraction=.61f+.039f*((seed*7)%11);
+                scale=blank.ratio*(blank.span*fraction/diameter);
+                pigment=blank.tint;
+            }
             var root=new GameObject("Courtyard fragment");
             root.layer=2;root.transform.SetParent(site.transform,false);
-            var bounds=mesh.bounds;
-            root.transform.SetPositionAndRotation(original.TransformPoint(bounds.center),original.rotation);
+            root.transform.SetPositionAndRotation(centre,turn);
             var view=new GameObject("Separated fitting");
             view.layer=2;view.transform.SetParent(root.transform,false);
-            view.transform.localScale=original.lossyScale;
-            view.transform.localPosition=-Vector3.Scale(bounds.center,original.lossyScale);
+            view.transform.localScale=scale;
+            view.transform.localPosition=-Vector3.Scale(bounds.center,scale);
             view.AddComponent<MeshFilter>().sharedMesh=mesh;
             var m=view.AddComponent<MeshRenderer>();m.sharedMaterial=material;
+            if(pigment!=Color.white){
+                stain??=new MaterialPropertyBlock();
+                stain.SetVector(tintId,new Vector4(pigment.r,pigment.g,pigment.b,1));
+                m.SetPropertyBlock(stain);
+            }
             m.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             var r=root.AddComponent<ValleyYardShard>();
-            r.lot=site;site.Keep(r);
-            r.extent=Vector3.Scale(bounds.extents,original.lossyScale);
-            float amount=Mathf.Clamp(1.32f/(.55f+r.extent.magnitude),.46f,1.81f);
-            float turn=(index+1)*2.39996f;
-            var away=new Vector3(Mathf.Sin(turn),.44f,Mathf.Cos(turn));
+            r.lot=site;r.finish=shape;site.Keep(r);
+            r.extent=Abs(Vector3.Scale(bounds.extents,scale));
+            float amount=Mathf.Clamp(1.04f/(.55f+r.extent.magnitude),.46f,1.51f);
+            float azimuth=(index+1)*2.39996f;
+            var away=new Vector3(Mathf.Sin(azimuth),.44f,Mathf.Cos(azimuth));
             var offset=root.transform.position-point;
-            r.v=amount*(direction*(.43f+.65f*force)+away*.83f+Vector3.up*.93f+offset.normalized*.72f);
+            r.v=amount*(direction*(.36f+.38f*force)+away*.67f+Vector3.up*.57f+offset.normalized*.43f);
             r.omega=amount*(Vector3.Cross(offset.normalized,direction)*217+away*105);
         }
         float Span(Vector3 n){
@@ -281,11 +372,24 @@ namespace ValleyCamcorder
         {
             age+=Time.deltaTime;
             if(age>=8.35f){Destroy(gameObject);return;}
-            if(age>7.7f)transform.localScale=Vector3.one*((8.35f-age)/.65f);
-            if(sleeping)return;
+            if(age>7.7f){
+                float shrink=(8.35f-age)/.65f;
+                transform.localScale=Vector3.one*shrink;
+                if(sleeping)transform.position-=restNormal*(Vector3.Dot(restNormal,transform.position)-restHeight-Span(restNormal)*shrink);
+            }
+            if(sleeping){
+                if(support&&support.enabled&&support.gameObject.activeInHierarchy)return;
+                sleeping=false;bounce=0;support=null;
+            }
             float dt=Mathf.Min(.056f,Time.deltaTime);
             if(dt<=0)return;
-            v.y-=9.81f*dt;
+            bool light=finish is Piece.Paper or Piece.Banner;
+            if(light){
+                v*=Mathf.Exp(-2.6f*dt);
+                float flutter=Mathf.Sin(11*age+transform.position.x);
+                v+=transform.right*(flutter*dt*2.35f);
+            }
+            v.y-=(light?5.8f:9.81f)*dt;
             var p=transform.position;
             float travel=v.magnitude*dt;
             if(travel>.01f&&Physics.Raycast(p,v.normalized,out var hit,travel+.025f,
@@ -302,7 +406,8 @@ namespace ValleyCamcorder
             int pick=-1;
             for(int k=0;k<count;k++){
                 var h=probes[k];
-                if(h.normal.y<.55f||h.distance>=best||h.rigidbody||h.collider is CharacterController)continue;
+                if(h.normal.y<.55f||h.distance>=best||h.rigidbody||h.collider is CharacterController||
+                   h.point.y>Mathf.Max(transform.position.y,p.y)+.013f)continue;
                 if(h.collider.TryGetComponent<ValleySurface>(out var s)&&s.architecture){best=h.distance;pick=k;}
             }
             if(pick>=0){
@@ -318,11 +423,22 @@ namespace ValleyCamcorder
                     }
                     Edge(transform.right,extent.x);Edge(transform.up,extent.y);Edge(transform.forward,extent.z);
                     omega=omega*.53f+Vector3.Cross(lever.normalized,ground.normal)*Mathf.Min(110,-normal*32+16);
-                    if(++bounce>=13||(bounce>=4&&v.sqrMagnitude<.015f&&omega.sqrMagnitude<13))sleeping=true;
+                    if(++bounce>=11||(bounce>=4&&v.sqrMagnitude<.015f&&omega.sqrMagnitude<13)){
+                        var flat=extent.x<extent.y&&extent.x<extent.z?transform.right:
+                            extent.z<extent.y?transform.forward:transform.up;
+                        if(Vector3.Dot(flat,ground.normal)<0)flat=-flat;
+                        transform.rotation=Quaternion.FromToRotation(flat,ground.normal)*transform.rotation;
+                        restNormal=ground.normal;
+                        restHeight=Vector3.Dot(ground.point,restNormal)+.0006f;
+                        p+=restNormal*(restHeight+Span(restNormal)-Vector3.Dot(p,restNormal));
+                        v=omega=Vector3.zero;
+                        support=ground.collider;sleeping=true;
+                    }
                 }
             }
             transform.position=p;
-            if(age>4||p.y<1)sleeping=true;
+            // Never leave an airborne part suspended on a timed cutoff.
+            if(!sleeping&&((age>4&&pick<0)||p.y<1))Destroy(gameObject);
         }
         void OnDestroy(){if(lot)lot.Drop(this);}
     }

@@ -31,6 +31,22 @@ namespace ValleyCamcorder
    return active;
   }
 
+  internal bool InspectSplinters(string key,float since,Vector3 mid,bool tapped)
+  {
+   int pieces=0,faces=0;
+   float widest=0;
+   if(shards!=null)foreach(var piece in shards){
+    if(piece.start<since||piece.expire<=Time.time||!piece.shape||(piece.p-mid).sqrMagnitude>=16)continue;
+    float d=piece.shape.bounds.size.magnitude*piece.scale;
+    widest=Mathf.Max(widest,d);
+    if(piece.shape.GetIndexCount(0)>36)faces++;
+    pieces++;
+   }
+   bool ok=pieces>0&&faces==pieces&&widest>0&&widest<.19f;
+   Debug.Log($"BREACH-SIZE {key} tap={tapped} chips={pieces} faceted={faces} diameterMm={widest*1000:F1} pass={ok}");
+   return ok;
+  }
+
   // Use the same radius, drag and live hit path as SendProbe. A reflected
   // round cannot pass by merely leaving the intended collider untouched.
   internal float ThroughGap(Vector3 centre,Vector3 normal)
@@ -144,16 +160,26 @@ namespace ValleyCamcorder
     var ahead=scene.ThroughGap(gate,axis);
     bool untouched=Damage()==0;
     int shots=0;float first=0,burst=Time.time;
+    int startCount=fence?ValleyQuarter.Site.movingPieces:0;
+    int tapCount=startCount;
+    bool firstIntact=false;
     while(solid&&!Gone()&&shots<16){
      burst=Time.time;
      scene.SendProbe(hit,axis);shots++;
-     if(shots==1)first=Damage();
+     if(shots==1){
+      first=Damage();
+      firstIntact=!Gone()&&beam.enabled;
+      if(fence)tapCount=ValleyQuarter.Site.movingPieces;
+      else firstIntact&=scene.InspectSplinters(key,burst,mid,true);
+     }
      if(!Gone())yield return null;
     }
     yield return new WaitForSeconds(.103f);yield return snap;Save(key+"-1-fracture");
     int chips=fence?ValleyQuarter.Site.movingPieces:scene.CourseDebris(burst,mid);
     bool clear=!Line(mid,axis,out _);
     bool pass=solid&&opening&&untouched&&ahead>.16f&&first>0&&Gone()&&clear&&chips>0;
+    pass&=firstIntact;
+    pass&=fence?ValleyQuarter.Site.InspectFittings(key,startCount,tapCount):scene.InspectSplinters(key,burst,mid,false);
     if(fence){
      foreach(var c in fence.solids)pass&=!c.enabled;
      pass&=!fence.GetComponent<MeshRenderer>().enabled;
@@ -250,6 +276,7 @@ namespace ValleyCamcorder
     }
     yield return new WaitForSeconds(.11f);yield return snap;Save($"Desk{count}-1-fracture");
     int chips=scene.CourseDebris(burst,mid);
+    bool sized=scene.InspectSplinters($"Desk{count}",burst,mid,false);
     yield return new WaitForSeconds(.76f);yield return snap;Save($"Desk{count}-2-clear");
     bool clear=!Line(mid,axis,out _)&&!Line(ledge,axis,out _)&&!Line(mid+Vector3.up*.98f,axis,out _);
     bool floor=Floor(mid,out var ground)&&Mathf.Abs(ground.point.y-stand.point.y)<.14f;
@@ -258,6 +285,7 @@ namespace ValleyCamcorder
     int bursts=scene.PaneChipCount-glassBefore;
     bool glass=bursts>0&&scene.PaneVaried;
     bool pass=baseHit&&shelfHit&&desk.Free&&clear&&floor&&hidden&&faces>=580&&chips>0&&(!revisit||glass);
+    pass&=sized;
     Debug.Log($"BREACH desk={count} faces={faces} base={baseHit} ledge={shelfHit} shots={shots} pieces={chips} panes={bursts} varied={glass} clear={clear} hidden={hidden} floor={floor} pass={pass}");
     good&=pass;
    }

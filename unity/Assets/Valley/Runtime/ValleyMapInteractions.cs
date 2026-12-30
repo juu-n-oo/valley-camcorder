@@ -186,8 +186,7 @@ namespace ValleyCamcorder
             particles.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);
             particles.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
             particles.SetFloat("_Opacity",.67f);
-            paneModels=Resources.LoadAll<Mesh>("FieldCourse/PaneShards");
-            paneLight=materials.GetValueOrDefault(6,materials.GetValueOrDefault(24,particles));
+            PrepareWindowEffects(particles);
             // Reuse a single neutral URP material for rigid fragments, independent
             // of the source scenery's vertex-colour conversion and emission.
             fibreCut=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Impact chips and cuts",color=new Color(.081f,.044f,.026f)};
@@ -453,57 +452,6 @@ namespace ValleyCamcorder
         // Glazing set by the fixture manifest. Vehicle safety glass keeps its
         // own finer chips. Shops and street fixtures use this same pane bank.
         readonly HashSet<ValleyFixture> buildingPanes=new();
-        Mesh[] paneModels;
-        Material paneLight;
-        int paneBursts,lastPaneVariants,lastPanePieces,panePhysicsFrame,panePhysicsBursts;
-        internal int PaneChipCount=>paneBursts;
-        internal bool PaneVaried=>lastPaneVariants>=6&&lastPanePieces>0;
-        internal bool ScatterPane(Vector3 at,Vector3 push,float amount=1)
-        {
-            if(!NearbyDebris(at)||!paneLight||paneModels==null||paneModels.Length==0||amount<=0)return false;
-            float strength=Mathf.Clamp01(amount);
-            var chips=Particles(at,"Window edge and face fragments",paneLight,false,.28f,.88f,
-                .023f,.062f+.056f*strength,.58f,2.27f+1.61f*strength,1.04f);
-            var renderer=chips.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode=ParticleSystemRenderMode.Mesh;
-            renderer.SetMeshes(paneModels);
-            var main=chips.main;
-            main.startRotation3D=true;
-            main.startRotationX=main.startRotationY=main.startRotationZ=new ParticleSystem.MinMaxCurve(-Mathf.PI,Mathf.PI);
-            var spin=chips.rotationOverLifetime;
-            spin.enabled=true;spin.separateAxes=true;
-            spin.x=new ParticleSystem.MinMaxCurve(-12,13);
-            spin.y=new ParticleSystem.MinMaxCurve(-8,11);
-            spin.z=new ParticleSystem.MinMaxCurve(-14,17);
-            if(push.sqrMagnitude>.0001f){
-                var axis=push.normalized;
-                chips.transform.rotation=Quaternion.LookRotation(axis,Mathf.Abs(axis.y)>.97f?Vector3.right:Vector3.up);
-                var shape=chips.shape;
-                shape.shapeType=ParticleSystemShapeType.Cone;
-                shape.radius=.063f;shape.angle=72;
-            }
-            // Up close, let the visible slivers skip off a sill or floor.
-            // Bound collision work during simultaneous building impacts.
-            if(panePhysicsFrame!=Time.frameCount){panePhysicsFrame=Time.frameCount;panePhysicsBursts=0;}
-            if(panePhysicsBursts<2&&player&&player.view&&(player.view.transform.position-at).sqrMagnitude<64){
-                panePhysicsBursts++;
-                var block=chips.collision;
-                block.enabled=true;block.type=ParticleSystemCollisionType.World;
-                block.mode=ParticleSystemCollisionMode.Collision3D;
-                block.quality=ParticleSystemCollisionQuality.Medium;
-                block.enableDynamicColliders=false;
-                block.collidesWith=Physics.DefaultRaycastLayers&~(1<<27);
-                block.maxCollisionShapes=16;
-                block.radiusScale=.09f;block.voxelSize=.15f;
-                block.dampen=.62f;block.bounce=.16f;block.lifetimeLoss=.32f;
-            }
-            lastPaneVariants=renderer.meshCount;
-            lastPanePieces=Mathf.RoundToInt(6+10*strength);
-            paneBursts++;
-            chips.Emit(lastPanePieces);
-            return true;
-        }
-
         internal void StreetPaneChips(Vector3 at,Vector3 velocity,float amount=1)
         {
             Cue("window",at,.86f);
@@ -565,7 +513,12 @@ namespace ValleyCamcorder
         bool Fracture(object part,float energy,float strength,Vector3 at,Vector3 dir,string material)
         {
             structuralHits.TryGetValue(part,out float total);
-            Contact(at,-dir,dir,material,Mathf.Min(1,energy));
+            // A facade gets its own matching face chips. Do not also
+            // eject a second burst of dark boulders through the opening.
+            string contactMaterial=material;
+            if(material=="rock"&&part is BoxCollider skin&&FacingStock(skin,out bool wood,out _,out _,out _))
+                contactMaterial=wood?"wood":"mortar";
+            Contact(at,-dir,dir,contactMaterial,Mathf.Min(1,energy));
             if(total+energy<strength){
                 structuralHits[part]=total+energy;
                 if(part is ValleyFixture wall&&wall.kind=="wallPanel")
@@ -932,7 +885,7 @@ namespace ValleyCamcorder
         void OpenFinish(Collider c,MeshFilter direct,Bounds hole,Vector3 at,Vector3 dir,
             Bounds? aligned=null,Quaternion? turn=null,bool windowPost=false){
             OpenRoom(c,direct,aligned??hole,at,turn,windowPost);
-            CutGuestBacking(direct,aligned??hole,turn,windowPost);
+            if(windowPost)CutGuestBacking(direct,aligned??hole,turn,true);
             if(!windowPost&&c is BoxCollider wall&&wall.size.y>.48f)LostSetting(at,dir,true);
             if(direct&&c is BoxCollider){
                 pendingFinishes.Enqueue(new FinishCut(direct,aligned??hole,turn,windowPost));
@@ -952,6 +905,10 @@ namespace ValleyCamcorder
                     pendingFinishes.Enqueue(new FinishCut(f,aligned??hole,turn,windowPost));
                 }
             }
+            // The finish queue is time sliced. Clear the inner wall
+            // before the exterior veneer, or a blank rectangle shows
+            // behind the broken facing until its backing is cut.
+            if(!windowPost)CutGuestBacking(direct,aligned??hole,turn);
             if(windowPost){
                 // A light alloy sash sheds the keeper and short strips.
                 // The adjacent sofa and wall do not hang from that frame.
@@ -1665,6 +1622,7 @@ namespace ValleyCamcorder
             };
             Cue(bank,at,Mathf.Min(.98f,energy*(small ? .43f : .74f)));
             if(energy<.28f || surface is "paper" or "cloth" or "vinyl" or "glass") return;
+            if(surface=="mortar"){Chips(at,normal,false,flake:true);return;}
             bool spark=surface=="metal",stone=surface=="rock",soft=surface is "sand" or "soil" or "wood" or "plastic";
             bool near=(player.transform.position-at).sqrMagnitude<144;
             var colour=surface switch {

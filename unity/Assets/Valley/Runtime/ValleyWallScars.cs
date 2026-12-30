@@ -110,7 +110,7 @@ namespace ValleyCamcorder
 
         // Distribute large spalls around the fracture and finer chips along
         // the exposed cross section. Consume no physics bodies or colliders.
-        static void EjectMasonry(ParticleSystem spray,Transform span,Vector3 push,Vector3 epicentre)
+        static void EjectMasonry(ParticleSystem spray,Transform span,Vector3 push,Vector3 epicentre,float limit)
         {
             uint rnd=unchecked(0x93abd28bu+(uint)Mathf.RoundToInt(epicentre.x*195f+epicentre.z*120f));
             float Unit(){
@@ -133,8 +133,10 @@ namespace ValleyCamcorder
                 var velocity=scatter+push*(i%4==3?2.05f:.4f);
                 var tint=Color.Lerp(stone,mortar,Unit());
                 float varied=Unit();
-                float fragment=(i%4==0?.109f:.023f)+(i%4==0?.265f:.102f)*varied*varied;
-                if(i%17==0)fragment*=1.47f;
+                // Keep occasional larger spalls, but never throw a scaled
+                // half-metre slab from a thin wall or a grazing impact.
+                float fragment=limit*(i%17==0?.75f+.25f*varied:
+                    i%4==0?.39f+.49f*varied*varied:.085f+.34f*varied*varied);
                 float drop=Mathf.Max(.04f,source.y-span.position.y+.5f*span.localScale.y);
                 float hitFloor=(velocity.y+Mathf.Sqrt(velocity.y*velocity.y+25.5f*drop))/12.75f;
                 spray.Emit(new ParticleSystem.EmitParams{

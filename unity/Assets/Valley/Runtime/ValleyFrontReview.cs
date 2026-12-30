@@ -7,6 +7,27 @@ namespace ValleyCamcorder
     internal sealed partial class ValleyMapInteractions
     {
         internal bool FrontCutsQueued=>finishWork!=null||pendingFinishes.Count>0;
+        internal bool FrontStock()
+        {
+            // Exercise the largest legal roll for every actual blank, not
+            // just the random six to eleven pieces visible on one impact.
+            bool ok=true;
+            foreach(var family in new[]{"bolt","plaque","splinter","brick","plaster"}){
+                if(!rubbleParts.TryGetValue(family,out var bank)){ok=false;continue;}
+                float widest=0;
+                int detailed=0;
+                foreach(var m in bank)if(m){
+                    var d=m.bounds.size;
+                    float scale=ChipScale(family,d,1.1f,1.21f,float.PositiveInfinity);
+                    widest=Mathf.Max(widest,d.magnitude*scale);
+                    if(d.x>0&&d.y>0&&d.z>0&&m.GetIndexCount(0)>36)detailed++;
+                }
+                bool full=bank.Count==6&&detailed==bank.Count&&widest>0&&widest<.19f;
+                ok&=full;
+                Debug.Log($"JOINERY-STOCK {family} shaped={detailed}/{bank.Count} worstMm={widest*1000:F1} pass={full}");
+            }
+            return ok;
+        }
         internal (int metal,int facing,float widest) FrontFragments(float since,Vector3 at)
         {
             int metal=0,facing=0;
@@ -127,6 +148,8 @@ namespace ValleyCamcorder
             Physics.SyncTransforms();
             bool small=BattleRules.Has("--stops-review");
             bool watch=BattleRules.Has("--front-fracture");
+            bool tap=watch&&BattleRules.Has("--facet-probe");
+            if(watch)pass&=scene.FrontStock();
             int expected=small?4:3;
             foreach(var site in small?fronts.stops:fronts.sites){
                 venues++;
@@ -245,12 +268,51 @@ namespace ValleyCamcorder
                 int a=Cross(close),b=Cross(far);
                 var ray=root.TransformPoint(datum)-axis*.225f;
                 bool beforeHit=Physics.Raycast(ray,axis,out var probe,.269f,mask,skip)&&probe.collider==post;
+                // A hidden wall can still draw under the two facing LODs.
+                // Query the original world batches as well as the colliders.
+                int Backing()
+                {
+                    int hits=0;
+                    Vector3 p=root.TransformPoint(datum);
+                    foreach(var layer in scene.BreachDraws(null)){
+                        if(!layer||!layer.gameObject.activeInHierarchy||!layer.TryGetComponent<Renderer>(out var r)||
+                            !r.enabled||r.forceRenderingOff||r.bounds.SqrDistance(p)>.066f||!layer.sharedMesh)continue;
+                        var m=layer.sharedMesh;
+                        if(!m.isReadable){
+                            Debug.LogError($"JOINERY-BACK unreadable {m.name} (add --retain-static-meshes)");
+                            return -1;
+                        }
+                        var q=root.worldToLocalMatrix*layer.transform.localToWorldMatrix;
+                        var v=m.vertices;
+                        for(int i=0;i<v.Length;i++)v[i]=q.MultiplyPoint3x4(v[i]);
+                        hits+=ThroughFront(v,m.triangles,datum);
+                    }
+                    return hits;
+                }
+                int innerBefore=tap&&small?Backing():0;
+                int innerMid=0,outerMid=0;
+                if(tap&&beforeHit){
+                    float tapped=Time.time;
+                    scene.BreachImpact(post,probe.point,axis,.341f);
+                    yield return new WaitForSeconds(.082f);yield return snap;
+                    SaveIndexFrame(folder,"Front-"+name+"-3-touch",null);
+                    var loose=scene.FrontFragments(tapped,probe.point);
+                    bool intact=post.enabled&&Physics.Raycast(ray,axis,out var check,.269f,mask,skip)&&check.collider==post&&
+                        Cross(site.close.sharedMesh)==a&&Cross(site.far.sharedMesh)==b&&
+                        loose.facing==0&&loose.metal==0&&!scene.FrontCutsQueued;
+                    Debug.Log($"JOINERY-TOUCH {name} load=.341 detached={loose.facing+loose.metal} pass={intact}");
+                    pass&=intact;
+                }
                 float struck=Time.time;
                 if(beforeHit)scene.BreachImpact(post,probe.point,axis,4);
                 if(watch){
                     yield return new WaitForSeconds(.11f);yield return snap;
                     SaveIndexFrame(folder,"Front-"+name+"-3-chip",null);
                     var fragments=scene.FrontFragments(struck,probe.point);
+                    if(tap&&small){
+                        innerMid=Backing();
+                        outerMid=Cross(site.close.sharedMesh);
+                    }
                     bool typed=(small?fragments.facing>0&&fragments.metal==0:fragments.metal>0&&fragments.facing==0)&&
                                fragments.widest<.19f;
                     Debug.Log($"JOINERY-CHIPS {name} metal={fragments.metal} facing={fragments.facing} diameterMm={1000*fragments.widest:F1} pass={typed}");
@@ -264,6 +326,12 @@ namespace ValleyCamcorder
                 int c=Cross(site.close.sharedMesh),d=Cross(site.far.sharedMesh);
                 bool keptEntry=PathOpen();
                 bool cut=beforeHit&&!post.enabled&&clear&&a>0&&b>0&&c==0&&d==0&&!scene.FrontCutsQueued&&keptEntry;
+                if(tap&&small){
+                    int innerAfter=Backing();
+                    bool lined=innerBefore>0&&innerMid>=0&&(outerMid>0||innerMid==0)&&innerAfter==0;
+                    Debug.Log($"JOINERY-BACK {name} inner={innerBefore}->{innerMid}->{innerAfter} skin={a}->{outerMid}->{c} pass={lined}");
+                    pass&=lined;
+                }
                 if(cut)cuts++;
                 pass&=cut;
                 Debug.Log($"JOINERY {name} hit={beforeHit} clear={clear} close={a}->{c} distant={b}->{d} doorway={keptEntry} ticks={ticks} pass={cut}");

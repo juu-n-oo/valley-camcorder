@@ -253,8 +253,16 @@ namespace ValleyCamcorder
    if(shards==null||!NearbyDebris(hit)||bay.looseParts==null)return;
    var force=Vector3.ProjectOnPlane(push,Vector3.up).normalized;
    bool seating=bay.kind=="settee";
-   int j=0;
    foreach(var mesh in bay.looseParts){
+    // The two metre settee base is one welded export, not a loose
+    // cushion. Its frame breaks into the wood and fixings below.
+    if(seating&&mesh.bounds.size.sqrMagnitude>1.25f*1.25f)continue;
+    if(bay.kind=="treads"&&mesh.bounds.size.y<.055f){
+     // A stair board is almost eighty centimetres long. Shed the
+     // damaged fibres at the tread, not a second intact flying step.
+     Eject("splinter",t.TransformPoint(mesh.bounds.center),push,.46f,.28f,2,t.right);
+     continue;
+    }
     ref ChipState s=ref shards[chipWrite];chipWrite=(chipWrite+1)%shards.Length;
     s=default;
     s.shape=mesh;s.start=Time.time;s.expire=s.start+Random.Range(15,29);s.scale=1;
@@ -268,8 +276,10 @@ namespace ValleyCamcorder
     s.radius=Mathf.Clamp(Vector3.Dot(extent,s.flatAxis),.018f,.28f);
     s.v=(force+delta.normalized*.57f)*Random.Range(.53f,1.7f)+Vector3.up*Random.Range(.53f,.87f);
     s.spin=Vector3.Cross(Vector3.up,s.v)*Random.Range(102,271)+Random.insideUnitSphere*88;
-    if(seating&&j==0){s.v*=.31f;s.spin*=.36f;}
-    coastTo=Mathf.Max(coastTo,s.expire);j++;
+    // A heavy pad or tread drops off its support instead of being
+    // launched like a small chip. Keep independent authored fittings.
+    if(mesh.bounds.size.sqrMagnitude>.49f){s.v*=.42f;s.spin*=.43f;}
+    coastTo=Mathf.Max(coastTo,s.expire);
    }
    Eject("splinter",hit,push,.871f,.3f,10,t.right);
    Eject("bolt",hit,push,.34f,.16f,3,t.right);
@@ -300,6 +310,8 @@ namespace ValleyCamcorder
    public Quaternion rotation;
    public bool ceramic,full;
    public Vector3 offset,flatAxis;
+   public Collider bed;
+   public float bedDue;
   }
   sealed class Rendering {
    public Matrix4x4[] poses;
@@ -315,7 +327,20 @@ namespace ValleyCamcorder
    foreach(var bank in rubbleParts.Values)foreach(var mesh in bank)
     shardDraw[mesh]=new Rendering{poses=new Matrix4x4[n]};
   }
-  void Eject(string family,Vector3 center,Vector3 push,float size,float width,int count,Vector3 along=default)
+  // Exported pieces are in metres and are not interchangeable unit
+  // meshes. Limit the entire size distribution for each physical blank,
+  // rather than giving all large variants the same clipped length.
+  static float ChipScale(string family,Vector3 dimensions,float nominal,float roll,float stock)
+  {
+   float limit=family switch {
+    "bolt"=>.103f,"plaque"=>.145f,"splinter"=>.172f,
+    "brick"=>.162f,"plaster"=>.146f,"stone"=>.32f,_=>float.PositiveInfinity
+   };
+   float diagonal=dimensions.magnitude;
+   return diagonal>1e-6f?Mathf.Min(nominal,Mathf.Min(limit,stock)/(1.21f*diagonal))*roll:0;
+  }
+  void Eject(string family,Vector3 center,Vector3 push,float size,float width,int count,Vector3 along=default,
+             float stock=float.PositiveInfinity)
   {
    if(shards==null||!rubbleParts.TryGetValue(family,out var bank))return;
    var dir=push.normalized;
@@ -328,10 +353,14 @@ namespace ValleyCamcorder
     s=default;s.shape=bank[(first+i)%bank.Count];
     s.ceramic=tile;
     s.start=now;
-    s.scale=size*Random.Range(.54f,1.21f);
+    var bounds=s.shape.bounds;
+    s.scale=ChipScale(family,bounds.size,size,Random.Range(.54f,1.21f),stock);
     s.expire=now+Random.Range(16,28);
     coastTo=Mathf.Max(coastTo,s.expire);
-    s.radius=Mathf.Clamp(s.scale*s.shape.bounds.extents.y*.8f,.013f,.12f);
+    // Sweep around the true middle. The shortest veneers are less
+    // than 5 mm thick, so a fixed 13 mm radius floats above the floor.
+    s.offset=bounds.center;
+    s.radius=Mathf.Clamp(s.scale*bounds.extents.y,.0008f,.12f);
     s.p=center+along*(width*Random.Range(-1f,1f))+Random.insideUnitSphere*(tile?.085f:.126f);
     s.v=dir*Random.Range(.35f,1.85f)+Random.onUnitSphere*Random.Range(.21f,tile?2.83f:2f);
     s.v.y=Mathf.Clamp(s.v.y+(tile?.75f:.46f),-.88f,3.4f);
@@ -339,6 +368,23 @@ namespace ValleyCamcorder
     s.rotation=Random.rotation;
     s.hops=0;
    }
+  }
+  // A passing actor can intercept the sweep, but must not become a
+  // permanent shelf for a splinter. Only re-query on that exceptional path.
+  readonly RaycastHit[] chipFloor=new RaycastHit[8];
+  bool ChipSweep(Vector3 at,Vector3 step,float range,out RaycastHit hit)
+  {
+   const QueryTriggerInteraction ignore=QueryTriggerInteraction.Ignore;
+   if(!Physics.Raycast(at,step,out hit,range,Physics.DefaultRaycastLayers,ignore))return false;
+   if(!hit.rigidbody&&hit.collider is not CharacterController)return true;
+   int count=Physics.RaycastNonAlloc(at,step,chipFloor,range,Physics.DefaultRaycastLayers,ignore);
+   float nearest=float.MaxValue;
+   for(int k=0;k<count;k++){
+    var candidate=chipFloor[k];
+    if(candidate.rigidbody||candidate.collider is CharacterController||candidate.distance>=nearest)continue;
+    nearest=candidate.distance;hit=candidate;
+   }
+   return nearest<float.MaxValue;
   }
   void TickCourse()
   {
@@ -349,6 +395,12 @@ namespace ValleyCamcorder
    for(int i=0;i<shards.Length;i++){
     ref ChipState s=ref shards[i];
     if(s.expire<=now||!s.shape)continue;
+    if(s.hops==4&&now>=s.bedDue){
+     // A later hit may have removed the very shelf or rail under a
+     // resting piece. Wake it or retire old debris on the next sweep.
+     if(!s.bed||!s.bed.enabled||!s.bed.gameObject.activeInHierarchy){s.hops=0;s.bed=null;}
+     s.bedDue=now+.19f;
+    }
     if(dt>0&&s.hops<4){
      // Swept contacts prevent a small chip from crossing a floor in a
      // long frame. Only moving pieces need a ray.
@@ -357,7 +409,7 @@ namespace ValleyCamcorder
      var step=s.v*dt+Physics.gravity*(.5f*dt*dt);
      s.v+=Physics.gravity*dt;
      float travel=step.magnitude;
-     if(travel>.0001f&&Physics.Raycast(s.p,step,out var contact,travel+s.radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+     if(travel>.0001f&&ChipSweep(s.p,step,travel+s.radius,out var contact)){
       var normal=contact.normal;
       float speed=Vector3.Dot(-s.v,normal);
       s.p=contact.point+normal*(s.radius+.002f);
@@ -368,10 +420,11 @@ namespace ValleyCamcorder
       if(ground)s.hops++;
       s.spin*=.55f;
       if(ground&&(s.hops>=4||s.v.sqrMagnitude<.18f)){
-       s.hops=4;
+       s.hops=4;s.bed=contact.collider;s.bedDue=now+.07f+.011f*(i%11);
        var up=s.full?s.rotation*s.flatAxis:s.rotation*Vector3.up;
        if(s.full&&Vector3.Dot(up,normal)<0)up=-up;
        s.rotation=Quaternion.FromToRotation(up,normal)*s.rotation;
+       if(!s.full)s.p=contact.point+normal*(s.radius+.0004f);
        if(s.full&&speed>.48f&&now>woodDue){
         woodDue=now+.083f;
         Cue("floor-land",contact.point,Mathf.Clamp(.135f*speed,.07f,.53f));
@@ -388,7 +441,7 @@ namespace ValleyCamcorder
     if((s.p-listener).sqrMagnitude>78*78)continue;
     var draw=shardDraw[s.shape];
     float scale=s.scale*Mathf.SmoothStep(0,1,Mathf.Clamp01((s.expire-now)*.93f));
-    draw.poses[draw.n++]=Matrix4x4.TRS(s.full?s.p-s.rotation*(s.offset*scale):s.p,s.rotation,Vector3.one*scale);
+    draw.poses[draw.n++]=Matrix4x4.TRS(s.p-s.rotation*(s.offset*scale),s.rotation,Vector3.one*scale);
    }
    var furnish=new RenderParams(roomFinish){receiveShadows=true,shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On};
    var opt=new RenderParams(courseFinish){receiveShadows=true,shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On};
