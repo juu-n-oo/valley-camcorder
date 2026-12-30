@@ -439,6 +439,7 @@ namespace ValleyCamcorder
                 return obj;
             }
             // Keep secondary details on their original moving fixtures.
+            bool keepPrivacy=!BattleRules.Has("--plain-bath-windows");
             foreach(var part in FindObjectsByType<ValleyFixture>())
             {
                 if(part.kind=="glass")
@@ -456,7 +457,11 @@ namespace ValleyCamcorder
                         var pane=new MaterialPropertyBlock();
                         glass.GetPropertyBlock(pane);
                         pane.SetFloat("_Kind",84);
-                        pane.SetVector("_PaneSize",glass.GetComponent<MeshFilter>().sharedMesh.bounds.extents);
+                        Vector3 halfPane=glass.GetComponent<MeshFilter>().sharedMesh.bounds.extents;
+                        Material original=glass.sharedMaterial;
+                        bool privacy=original&&original.HasProperty("_Kind")&&original.GetFloat("_Kind")==32;
+                        pane.SetVector("_PaneSize",new Vector4(halfPane.x,halfPane.y,halfPane.z,
+                            privacy&&keepPrivacy?1f:0f));
                         glass.SetPropertyBlock(pane);
                         break;
                     }

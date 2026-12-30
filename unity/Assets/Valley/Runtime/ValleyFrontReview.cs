@@ -303,6 +303,9 @@ namespace ValleyCamcorder
                     Debug.Log($"JOINERY-TOUCH {name} load=.341 detached={loose.facing+loose.metal} pass={intact}");
                     pass&=intact;
                 }
+                using var proof=!small&&beforeHit&&BattleRules.Has("--pane-proof")?
+                    new PaneProof(scene,player,root,datum,folder,"Front-"+name,true):null;
+                if(proof!=null)pass&=proof.Channel(true,post);
                 float struck=Time.time;
                 if(beforeHit)scene.BreachImpact(post,probe.point,axis,4);
                 if(watch){
@@ -357,6 +360,7 @@ namespace ValleyCamcorder
                     yield return new WaitForSeconds(.94f);yield return snap;
                     SaveIndexFrame(folder,"Front-"+name+"-4-settled",null);
                 }
+                if(proof!=null)pass&=proof.Channel(false,post);
                 if(!small&&BattleRules.Has("--front-service")){
                     // Sight through the entire condenser and mounting
                     // bracket into its real third-floor supporting panel.

@@ -906,6 +906,20 @@ Shader "Valley/Weathered Surface"
                     rough=.93-.36*dust;
                     albedo=lerp(half3(.21,.29,.31),half3(.48,.45,.37),dust);
                     alpha=.095+.52*grazing+.22*dust;
+                    // Fluted privacy panes carry a diffuse milky body behind the glossy rim.
+                    // Fade the fine surface grain to its mean below a pixel.
+                    float2 cell=uv*float2(187,152);
+                    float footprint=length(fwidth(cell));
+                    if(_PaneSize.w>.5){
+                        half textureWeight=1-smoothstep(.42,1.45,footprint);
+                        half grain=(Noise(cell)-.5)*textureWeight;
+                        half cloud=Noise(uv*float2(9,13))-.5;
+                        half bevel=smoothstep(.002,.012,min(edge.x,edge.y));
+                        rough=.39+.18*grain-.12*dust;
+                        albedo=lerp(half3(.17,.24,.23),half3(.40,.50,.48)+grain*.135+cloud*.055,bevel);
+                        albedo=lerp(albedo,half3(.38,.32,.24),dust*.48);
+                        alpha=saturate(.605+.178*bevel+.13*grazing+.13*grain+.08*cloud+.11*dust);
+                    }
                 }
                 else if (_Kind==6 || _Kind==24 || _Kind==32 || _Kind==41 || _Kind==48)
                 {

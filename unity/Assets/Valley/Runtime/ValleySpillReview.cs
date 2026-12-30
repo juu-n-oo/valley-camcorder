@@ -87,15 +87,26 @@ namespace ValleyCamcorder
      player.Warp(At(3.3f,.034f,4.7f),0);Physics.SyncTransforms();
      Look(At(.535f,1.812f,-1.12f),At(.535f,1.812f,0));
      string label="Pane-"+room.name.Split(' ')[0];
+     using var proof=BattleRules.Has("--pane-proof")?
+       new ValleyTape.PaneProof(this,player,origin,new Vector3(.535f,1.812f,-room.depth),folder,label):null;
+     if(proof!=null)for(int warm=0;warm<4;warm++)yield return shot;
      yield return shot;frame(label+"-0-whole");
      bool Through(float x,float y,out RaycastHit pick)=>
         Physics.Raycast(At(x,y,-.273f),origin.forward,out pick,.54f,player.interactionMask,QueryTriggerInteraction.Ignore);
      var glass=Through(.365f,1.812f,out var hit)?hit.collider.GetComponentInParent<ValleyFixture>():null;
      var other=Through(.705f,1.812f,out var adjacent)?adjacent.collider.GetComponentInParent<ValleyFixture>():null;
      var before=glass&&other&&glass!=other&&glass.kind=="glass"&&other.kind=="glass";
+     if(proof!=null&&before)pass&=proof.Glass(true,glass,other);
      int emitted=paneBursts;
      if(before)BreachImpact(hit.collider,hit.point,origin.forward,1.1f);
      yield return shot;frame(label+"-1-shatter");
+     if(proof!=null&&before){
+      pass&=proof.Spray(true);
+      for(int i=0;i<4;i++)yield return shot;
+      pass&=proof.Spray(false);
+      for(int i=0;i<64;i++)yield return shot;
+      pass&=proof.Glass(false,glass,other);
+     }
      Physics.SyncTransforms();
      int through=0,beside=0,frameHits=0;
      foreach(float y in new[]{1.571f,1.812f,2.055f}){

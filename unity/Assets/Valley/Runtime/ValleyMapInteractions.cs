@@ -131,6 +131,19 @@ namespace ValleyCamcorder
             collapseCandidates=all.Where(f=>f.kind is "wallPanel" or "door" or "detail" or "glass" or "table" or "chair" or "desk" or "rack" or "fridge").ToArray();
             indexed=new ValleyFixture[manifest.objects.Length];
             var bound=new HashSet<ValleyFixture>();
+            // Interior, trim, glass and shell parts can share both kind
+            // and origin (sometimes even the label). The scene builder
+            // places each source mesh directly under its own fixture.
+            // Never borrow a surface from an attached door or hub.
+            static bool OwnsSurface(Transform fixture,string key){
+                for(int k=0;k<fixture.childCount;k++){
+                    var child=fixture.GetChild(k);
+                    if(child.TryGetComponent<MeshFilter>(out var f)&&f.sharedMesh&&
+                        f.sharedMesh.name.StartsWith(key,StringComparison.Ordinal))return true;
+                }
+                return false;
+            }
+            int exactParts=0,alternateParts=0,unboundParts=0;
             for(int i=0;i<indexed.Length;i++)
             {
                 var part=manifest.objects[i];
@@ -142,20 +155,34 @@ namespace ValleyCamcorder
                 // label before comparing origins, including round-off ties.
                 bool namedPane=part.kind=="glass"&&part.car>=0&&
                     part.label?.StartsWith("Starex ",StringComparison.Ordinal)==true;
-                var bestDistance=.006f*.006f;
+                const float tolerance=.006f*.006f;
+                float bestDistance=tolerance;
+                string signature=part.car>=0&&part.meshes?.Length>0?$"ValleyMesh-{part.meshes[0]}-":null;
+                bool matched=false;
                 foreach(var item in items)
                 {
                     if(bound.Contains(item)||namedPane&&item.name!=part.label) continue;
                     var distance=(item.transform.position-p).sqrMagnitude;
-                    if(distance>=bestDistance) continue;
+                    if(distance>=tolerance)continue;
+                    bool direct=signature!=null&&OwnsSurface(item.transform,signature);
+                    if(matched&&!direct||matched==direct&&distance>=bestDistance)continue;
                     indexed[i]=item;
                     bestDistance=distance;
+                    matched=direct;
+                    if(matched&&distance==0)break;
+                }
+                if(signature!=null){
+                    if(matched)exactParts++;
+                    else if(indexed[i])alternateParts++;
+                    else unboundParts++;
                 }
                 if(indexed[i]){
                     bound.Add(indexed[i]);
                     if(part.kind=="glass"&&part.car<0)buildingPanes.Add(indexed[i]);
                 }
             }
+            if(BattleRules.Has("--park-shell-review")||BattleRules.Has("--parked-feet"))
+                Debug.Log($"PARK OWNER mesh={exactParts} coordinate={alternateParts} missing={unboundParts}");
             var interiors=indexed.Select((item,i)=>new {item,car=manifest.objects[i].car})
                 .Where(pair=>pair.item!=null && pair.car>=0 && (pair.item.kind is "carCabin" or "carTrim" or "carStorage"))
                 .GroupBy(pair=>pair.car).ToDictionary(group=>group.Key,group=>group.Select(pair=>pair.item).ToArray());
