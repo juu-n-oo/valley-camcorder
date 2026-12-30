@@ -28,6 +28,8 @@ Shader "Valley/Estate trees and hedges"
             float stiff=smoothstep(1.36,9.87,v.p.y);
             float gust=sin(t*1.88+wave)*.091+sin(t*1.05+wave*.29)*.062;
             float flutterWeight=v.uv.x>1.5?saturate(v.uv.y)*(.005+.022*saturate(v.p.y*1.7)):0;
+            // The azalea lobes flex at the lip but stay anchored to the shoot.
+            if(v.uv.x>12)flutterWeight*=.115;
             float flutter=sin(t*5.6+p.x*3.23-p.z*2.42+p.y*2.75)*flutterWeight;
             float bend=(stiff*gust+flutter)*pressure;
             return p+float3(.85*bend,flutter*.52,-.472*bend);
@@ -101,6 +103,14 @@ Shader "Valley/Estate trees and hedges"
                         nl=dot(n,light.direction);
                         spec=.018+.064*finish;
                     }
+                }else if(i.leaf.z>5.5){
+                    half rim=smoothstep(.31,.98,uv.y);
+                    half throat=1-rim;
+                    half spots=throat*smoothstep(.64,.98,cos(30.0*uv.x+2.7*uv.y));
+                    c*=lerp(half3(.81,.51,.74),half3(1.13,1.022,1.018),rim)*(1-.165*wet-.124*spots);
+                    ambient=lerp(.739,.956,rim);
+                    through=saturate(.144-.57*nl)*(.245+.167*rim);
+                    spec=.033+.096*wet;
                 }else{
                     float s=abs(uv.x-.5);
                     float widthAA=max(fwidth(uv.x),.001);

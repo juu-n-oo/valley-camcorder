@@ -218,16 +218,19 @@ namespace ValleyCamcorder
     // The numeric prefix is time in the separate reference recording.
     // Use the normal eye, gait and weapon camera. No survey lens override.
     var checks=new (string name,float x,float z,float yaw,float pitch)[]{
-      ("0072-SouthAvenue",-137,-10.16f,268,-8),
-      ("0099-Market",95,-10.38f,269,-6),
-      ("0126-Entrance",70.8f,-10.18f,271,-11),
-      ("0162-LowerEnd",-183,-17.7f,93,-4),
+      ("0072-SouthAvenue",213.55f,101.97f,180,-7),
+      ("0099-Market",213.94f,72.28f,180,-6),
+      ("0126-Entrance",213.56f,14.79f,180,-4),
+      ("0162-LowerEnd",211,-10.52f,269,-6),
       ("0212-Porch",36.89f,2.1f,12,-11),
       ("0290-Intake",-24,91.56f,14,-5),
       ("0336-Arcade",36.15f,5.52f,69,-5),
       ("0342-Canvas",62.86f,6.14f,290,-7),
       ("0405-Round",108,99.92f,205,-3),
       ("0458-Garden",2.21f,121,179,-4),
+      ("0458-Bus",3.08f,97.94f,30,-4),
+      ("0458-Bed",6.27f,98.46f,57,11),
+      ("0458-Arrival",9.25f,108.64f,34,-6),
       ("0534-Lane",108,147,3,-10),
       ("0600-Step",-53.32f,144.7f,12,-1),
       ("0641-Rails",47,166,288,-32),
@@ -244,8 +247,19 @@ namespace ValleyCamcorder
       ("0907-Trees",-82,194,321,-6),
       ("0961-Fence",-63.66f,142,182,-2),
       ("1042-Signs",-125.61f,161,359,-7),
-      ("1115-Light",31,-16.27f,104,-8),
-      ("1153-Lamp",151.36f,-10.76f,269,-7)
+      ("1058-Corner",-217.06f,75.15f,52,-11),
+      ("1083-Songgang",-216.85f,107.18f,0,-5),
+      ("1103-Stop",-216.78f,235.48f,9,-2),
+      ("1103-Kiosk",-214.73f,241.68f,29,-4),
+      ("1115-Light",-123.29f,322.36f,120,-9),
+      ("1115-Bay",-108.96f,308.32f,125,-5),
+      ("1124-Boulevard",58.56f,323.1f,222,-4),
+      ("1142-EastGate",214.84f,295.93f,167,-6),
+      ("1153-Lamp",213.28f,261,180,-7),
+      ("1168-School",213.91f,96.8f,180,-6),
+      ("1191-Route",161,-10.46f,270,-3),
+      ("1212-Overlook",128.43f,-10.54f,269,-8),
+      ("1241-Gujeuk",-50.53f,-10.76f,269,-5)
     };
     int placed=0;
     foreach(var c in checks){
@@ -334,6 +348,14 @@ namespace ValleyCamcorder
        back.distance>1.125f&&back.distance<2.42f)cleared++;
      }
      bool spray=player.Facilities.PaneChipCount==bursts+1&&player.Facilities.PaneVaried;
+     int changed=0,live=0;
+     for(int layer=0;layer<2;layer++){
+      var chips=player.Facilities.ReviewCutFace(layer,out int remaining);
+      if(remaining>0&&ReviewDrawn(chips))changed++;
+      live+=remaining;
+     }
+     Debug.Log($"SOUTH SLIVERS burst={player.Facilities.PaneChipCount-bursts} varied={player.Facilities.PaneVaried} live={live} visible={changed}/2");
+     spray&=changed==2&&live>=6;
      bool cut=!pane.enabled&&!hit.collider.enabled&&item.state==ValleyYardItem.Condition.Removed;
      Debug.Log($"SOUTH GLASS at={window:F3} open={cleared}/9 removed={cut} chips={spray}");
      if(cleared==9&&cut&&spray)removals++;
@@ -341,7 +363,7 @@ namespace ValleyCamcorder
     estate.RestoreCourt();yield return null;
     foreach(var panel in tested)
      if(panel.GetComponent<MeshRenderer>().enabled&&panel.solids[0].enabled&&panel.Load==0)restored++;
-    bool south=passes==2&&panes==6&&removals==6&&restored==6&&poles==9&&ends==16;
+    bool south=passes==2&&panes==6&&removals==6&&restored==6&&poles==18&&ends==32;
     Debug.Log($"SOUTH REVIEW passage={passes}/2 glass={removals}/{panes} restored={restored} masts={poles} anchors={ends} passed={south}");
     ok&=south;
    }

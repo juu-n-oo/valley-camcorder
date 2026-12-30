@@ -210,6 +210,40 @@ def shrub_foil(p,joint,direction,size,pig,roll,hedge,level):
             else:p.face([last,nxt,tip],pig,[uv,tex,(8.5,1.)])
             last=nxt;uv=tex
 
+def blossom(p,at,axis,roll,diameter,pig,level):
+    # Cup, throat and five flared lobes on an actual shoot. Successively
+    # coarser flowers retain the projected area of neighbouring blooms.
+    a=axis.normalized()
+    t=UP.cross(a).normalized()
+    b=a.cross(t)
+    def petal(j):
+        phi=roll+j*TAU/10
+        return t*cos(phi)+b*sin(phi)
+    r=diameter*.5
+    heart=at+a*(r*.64)
+    outer=shade(pig,1.081)
+    uv=(12.5,0.)
+    if level:
+        count=5 if level==1 else 3
+        for k in range(count):
+            def rim(j):
+                angle=roll+TAU*j/count
+                return heart+(t*cos(angle)+b*sin(angle))*r+a*(r*.325)
+            p.face([at,rim(k),rim(k+1)],outer,[uv,(12.15,1),(12.85,1)])
+        return
+    for j in range(10):
+        u=petal(j)
+        v=petal(j+1)
+        left=heart+u*(r*.309)
+        right=heart+v*(r*.309)
+        e=heart+u*(r*(1 if j%2 else .756))+a*(r*(.397 if j%2 else .509))
+        f=heart+v*(r*(.756 if j%2 else 1))+a*(r*(.509 if j%2 else .397))
+        p.face([at,left,right],shade(pig,.743),[uv,(12.37,.38),(12.63,.38)])
+        p.face([left,e,f,right],shade(outer,1 if j%3 else .902),
+               [(12.37,.38),(12.028,1.),(12.972,1.),(12.63,.38)])
+    p.face([heart-t*(r*.067),heart+t*(r*.067),heart+a*(r*.665)+t*(.115*r)],
+           'eddc97',[(12.48,.42),(12.52,.42),(12.5,.93)])
+
 def privet(p,kind,seed,level):
     # The same stems and forks survive all three levels. Decimate at the
     # nodes, then distribute equivalent visible leaf area to the survivors.
@@ -234,6 +268,14 @@ def privet(p,kind,seed,level):
             end=tip+v*rng.uniform(.144,.226)+UP*rng.uniform(-.07,.077)
             begin=knee.lerp(tip,.102+.114*n)
             if level==0:stem(p,[begin,end],[.006,.0022],bark,3,n,False)
+            if not hedge and n in (1,3,5) and (j+n+seed)%4!=2:
+                color='eba0c1' if seed==207 and j%5==0 else 'dc5496' if seed==207 else 'f2dedf'
+                if level==0:
+                    axis=UP*.941+v*.868+tip*.55
+                    blossom(p,end,axis,a,.076,color,0)
+                    blossom(p,end,axis*.41+ahead(a+2*n),a+.54,.061,color,0)
+                elif level==1:blossom(p,end,UP*.961+v*.832,a,.113,color,1)
+                elif j%2:blossom(p,end,UP*.812+v*.756,a,.187,color,2)
             if hedge:
                 # Opposite pairs rotate around the shoot at successive nodes.
                 nodes=((0,1,2,3,4,5,6),(1,3,5,6),(3,5))[level]
@@ -323,8 +365,8 @@ def layout(data):
     def add(idx,x,z,s,yaw):
         at=xyz(x,game_y(x,z),z)
         planted.append(dict(model=idx,at=at,size=round(s,4),turn=round(yaw,2)))
-    def tree(x,z,style,clearance=1.08):
-        s=r.uniform(.69,.99) if style=='fan' else r.uniform(.72,1.12)
+    def tree(x,z,style,clearance=1.08,stock=0.):
+        s=stock or (r.uniform(.69,.99) if style=='fan' else r.uniform(.72,1.12))
         diam=(4.38 if style=='elm' else 2.98 if style=='fan' else 3.34)*s
         if not grade_ok(x,z,clearance) or protected(x,z,.15):return False
         if any((x-a)**2+(z-b)**2<((c+diam)*.68)**2 for a,b,c in trunks):return False
@@ -337,7 +379,27 @@ def layout(data):
         trunks.append((x,z,diam))
         return True
     tall=[footprint(*[v['at'][j] for j in (0,2)],v['size'][0],v['size'][2],v['yaw'])
-          for v in data['volumes'] if v['kind'] in ('Shop','Rest','Booth','Office','Climber','Mirror','Banner','Board','Basketball','Streetlight','Signal','Annex','Utility')]
+          for v in data['volumes'] if v['kind'] in ('Shop','Rest','Booth','Office','Climber','Mirror','Banner','Board','Basketball','Streetlight','Signal','Annex','Utility','Transit')]
+    # Mature staggered rows along the three axes of the street recording.
+    # Give first choice to spreading branches. Test smaller stock in
+    # narrow parts of the planting strip, leaving the driveways free.
+    initial=r.getstate()
+    r.seed(7291)
+    def verge(x,z,dx,dz,space):
+        for a,b in ((0,0),(.49,.93),(-.38,-.78),(.04,-1.63),(-.75,1.94),(.37,-1.77)):
+            if tree(x+a*dx+b*dz,z+a*dz+b*dx,'elm',space,r.uniform(.945,1.174)):
+                return
+        for a,b in ((0,0),(.36,-.61),(-.28,1.21),(.54,1.95),(-.23,-1.29)):
+            if tree(x+a*dx+b*dz,z+a*dz+b*dx,'fan',space,r.uniform(.96,1.09)):
+                return
+    for z in range(4,267,6):
+        verge(205.09+r.uniform(-.23,.24),z+r.uniform(-.12,.42),1.,0.,.94)
+        verge(-208.61+r.uniform(-.21,.22),z+r.uniform(-.13,.38),1.,0.,.96)
+    for a,b in SHOULDERS:
+        for x in range(a+2,b-1,6):
+            verge(x+r.uniform(-.31,.63),-3.11+r.uniform(-.37,.17),0.,1.,.88)
+    print("STREET STOCK",len(planted))
+    r.setstate(initial)
     # Deliberate avenues: the northern sound barrier, west perimeter, and
     # the high walk. Space irregular gaps for camera views and vehicles.
     for i in range(65):
@@ -421,6 +483,16 @@ def layout(data):
             dist=r.uniform(.617,1.863)
             x=m+dist*cos(a);z=n+dist*sin(a)
             if grade_ok(x,z,.372):add(8,x,z,r.uniform(.568,1.32),r.uniform(0,360))
+    # Match the elliptical granite rim in block_paving. Keep the ends clear
+    # of vents, reserved vehicle paths, the streetlamp and underground steps.
+    first=len(shrubs)
+    for row in range(7):
+        for col in range(3):
+            x=10.08+(col-1)*.831+.119*(row%2)
+            z=98.57+row*.766+.074*cos(2.19*col+row)
+            if ((x-10.074)/1.28)**2+((z-100.87)/2.38)**2>1.04:continue
+            bush(x,z,7 if (row+2*col)%6==0 else 6,.906+.173*sin(13*row+4*col),row*104+col*77)
+    print('GARDEN ISLAND',len(shrubs)-first)
     assert len(trunks)>120 and len(shrubs)>220
     print("PLANTING",len(trunks),"trunks",len(shrubs),"shrubs",sum(p['model']==8 for p in planted),"sedges",
           {k:sum(p['model']==k for p in planted) for k in range(len(VARIANTS))})

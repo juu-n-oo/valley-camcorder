@@ -114,6 +114,10 @@ def architecture():
     reading_room()
     from block_south import frontage
     frontage()
+    from block_transit import mount
+    mount()
+    from block_perimeter import street
+    street()
     street_addresses()
 
 def court():

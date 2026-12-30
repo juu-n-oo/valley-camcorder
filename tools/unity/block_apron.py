@@ -94,7 +94,7 @@ def bake():
     # Soften capillary damp where the wall meets hard paving. Keep the
     # sheltered gallery clear: its actual individual footings are in Plans.
     for v in plan['volumes']:
-        if v['kind'] not in ('Wing','Shop','Office','Booth','Climber','Basketball','Streetlight','Shield'):continue
+        if v.get('group') or v['kind'] not in ('Wing','Core','Shop','Streetfront','Annex','Shield'):continue
         a,y,b=v['at'];w,h,d=v['size'];angle=v['yaw']
         if abs((y-h*.5)-grade_at(a,b))>1.15:continue
         edge_mass(a,b,w,d,angle,.54,.48)
@@ -119,6 +119,12 @@ def bake():
         for u in (-track,track):
             for v in (front,back):
                 edge_mass(a+u*co+v*si,b-u*si+v*co,rubber*1.85,r*.69,angle,1.,.29)
+    from block_sky import obstruction
+    sky=obstruction(plan,X0,Z0,SPAN,N)
+    # Retain the compact tyre and foundation shadows at oblique angles.
+    # The broader loss of sky is already partially compensated by the
+    # light bounced from the painted concrete, never a second sun shadow.
+    f[...,0]+=sky*(1.-f[...,0])*.681
     assert cars>80 and np.isfinite(f).all()
     path=U/'Lanes.png'
     store_raw(path,f)

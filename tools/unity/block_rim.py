@@ -12,16 +12,18 @@ from functools import lru_cache
 
 # Continue the painted streets to the edge of the existing physical apron.
 LINKS = [
-    (-250,-228,-22,-6),(222,250,-22,-6),(-220,-212,280,348),
-    (-68,-60,280,348), (210,218,278,348), (-68,-60,-52,-22),
-    (210,218,-52,-22), (-220,-212,-52,-22),
+    (-250,-228,-22,-6),(222,250,-22,-6),(-224,-212,280,348),
+    (-68,-60,280,348), (210,222,278,348), (-68,-60,-52,-22),
+    (210,222,-52,-22), (-224,-212,-52,-22),(-250,250,304,332),
 ]
-VERTICAL = [(-216,4,-234,538),(-64,4,-272,640),(214,4,-272,624),
+VERTICAL = [(-218,6,-234,538),(-64,4,-272,640),(216,6,-272,624),
             (176,7,-283,550),(255,4,-262,544),(345,5,-218,480),
-            (438,7,-300,674),(-253,3,-124,415)]
-HORIZONTAL = [(-14,8,-333,519),(405,6,-310,557),(484,4,-223,561),
+            (438,7,-300,674),(-267,3,-26,379),(-321,4,-151,345),
+            (-374,4,-147,339),(-430,4,-138,340),(-514,4,-265,406)]
+HORIZONTAL = [(-14,8,-514,519),(405,6,-310,557),(484,4,-223,561),
               (-112,5,-269,585),(-198,5,-245,499),(69,4,245,500),
-              (154,4,245,559),(239,4,245,520),(317,4,174,510)]
+              (154,4,245,559),(239,4,245,520),(318,14,-517,554),
+              (43,3,-516,-251),(117,4,-518,-250),(166,3,-514,-250),(235,3,-517,-251)]
 
 def approach(x,z):
     return any(a<=x<=b and c<=z<=d for a,b,c,d in LINKS)
@@ -37,9 +39,14 @@ def height(x,z):
     # and a lower, more open urban terrace in the east.
     d=max(-250-x,x-250,-52-z,z-348)
     if d<=0:return grade_at(x,z)
-    west=fade(-257,-514,x+17*sin(.023*z))
-    ridge=fade(245,683,d)
-    rise=west*(52+9*cos(x*.041+z*.015)+6*sin(z*.035)+14*sin(z*.013+x*.019))
+    # North leads into the low-rise market district. The wooded rise is
+    # WEST, across the other estate (-Z), and curls round its south tip.
+    # Keep all three arterial streets on the plain through the last turn.
+    west=fade(-319,-570,z+17*sin(.023*x)-.49*max(0,x-140))
+    north=fade(-504,-767,x+.087*z)
+    ridge=fade(347,735,d)
+    rise=west*(70+14*cos(z*.041+x*.015)+6*sin(x*.035)+19*sin(x*.013+z*.019))
+    rise+=north*(24+9*cos(z*.033+x*.009))
     rise+=ridge*(69+24*sin(.018*x-.011*z)+27*cos(.011*z+.026*x)+11*sin(.029*z))
     base=grade(x,z)+.6*sin(x*.026+z*.016)+.29*cos(z*.07)
     return grade_at(x,z)*(1-fade(0,26,d))+(base+rise)*fade(0,26,d)
@@ -83,7 +90,8 @@ class Sectors:
                 near=streetbed or street(x,z,4)
                 if streetbed:tone='666865'
                 elif near:tone='979283'
-                elif x<-258 or min(z+295,565-z,480-x)<0:tone='425536'
+                elif x<-518 or min(z+317,565-z,480-x)<0:tone='425536'
+                elif x<-250 and -120<z<327:tone='aaa28e'
                 elif (x>251 and -104<z<348) or z<-60 and x>-170:tone='a49e8e'
                 else:tone='788458'
                 land=1+.043*cos(.06*x+.112*z)+.027*sin(.055*z-.033*x)
@@ -95,7 +103,7 @@ class Sectors:
                 for u in range(a,b-4,9):
                     x,z=(m,u) if v else (u,m)
                     if -256<x<256 and -58<z<354:continue
-                    if x<-303 or z>500 or z<-242 or x>465:continue
+                    if x<-511 or z>500 or z<-242 or x>465:continue
                     p=self.piece(x,z)
                     dx,dz=(.09,4.8) if v else (4.8,.09)
                     p.surface('d5c078',x,z,x+dx,z+dz,height,.049)
@@ -168,6 +176,8 @@ class Sectors:
 
     def blocks(self):
         rng=self.random
+        from block_perimeter import neighbours
+        neighbours(self,height)
         # Eastern two/three storey shopping strips, taller slabs across the
         # south street, then two more residential districts beyond the park.
         for x in [271,297,328,365,392,422]:
@@ -259,7 +269,7 @@ class Sectors:
             if any(abs(x-k)<6 for k in (-174,-126,-82,-64,-6,66,108,165,214)):continue
             self.tree(x+rng.uniform(-.8,.8),-25.65+rng.uniform(-.31,.37),rng.uniform(7.82,10.2))
         # Rows along the play boundary, interrupted at junctions.
-        for x in (-241,-229,-126,-70,-58,136,145,167,185,249,264,338):
+        for x in (-250,-226,-126,-70,-58,136,145,167,185,249,264,338):
             for z in range(-153,433,8):
                 if -228<x<222 and -33<z<301:continue
                 self.tree(x+rng.uniform(-.7,.7),z+rng.uniform(-1.1,1.1),rng.uniform(5.5,9.5))
@@ -267,16 +277,28 @@ class Sectors:
             for x in range(-246,327,9):
                 if -228<x<222 and -33<z<301:continue
                 self.tree(x+rng.uniform(-1.4,1.4),z+rng.uniform(-.8,.8),rng.uniform(5.5,10.4))
-        for j in range(5):
-            for z in range(-147,407,8):
-                x=-265-j*7+rng.uniform(-3,3)
-                self.tree(x,z+rng.uniform(-2,2),rng.uniform(6.8,13.5),j<2)
-        for z in range(-325,610,12):
-            for x in range(-600,-300,12):
-                if rng.random()<.15:continue
-                self.tree(x+rng.uniform(-5,5),z+rng.uniform(-4,4),rng.uniform(9,18),False)
+        # A graduated edge to the hill and plaza. Trees never march
+        # across a street just because the surface mesh has ended.
+        for x in (-246.8,-272,-316,-366,-390,-442):
+            for z in range(-69,310,10):
+                self.tree(x+rng.uniform(-1,1),z+rng.uniform(-2,2),rng.uniform(6.92,11),x>-348)
+        for z in (-25.52,-3,132,241,302,336):
+            for x in range(-497,-251,9):
+                self.tree(x+rng.uniform(-1,1),z+rng.uniform(-1,1),rng.uniform(7.2,10.66),x>-332)
+        for j in range(4):
+            for x in range(-395,386,8):
+                z=-308-j*7+rng.uniform(-3,3)
+                self.tree(x+rng.uniform(-2,2),z,rng.uniform(7,14),j==0)
+        for z in range(-665,-337,13):
+            for x in range(-523,519,13):
+                if rng.random()<.154:continue
+                self.tree(x+rng.uniform(-5,5),z+rng.uniform(-5,5),rng.uniform(9,18),False)
+        for x in range(-643,-526,14):
+            for z in range(-303,501,12):
+                if rng.random()<.23:continue
+                self.tree(x+rng.uniform(-4,4),z+rng.uniform(-5,5),rng.uniform(9,17),False)
         # Utility poles and sagging lines lead out of the playable street.
-        for x,z,dx,dz,count in [(-237,-27,27,0,22),(232,3,0,29,14),(-218,318,29,0,13)]:
+        for x,z,dx,dz,count in [(-237,-27,27,0,22),(232,3,0,29,14),(-218,336,29,0,13)]:
             last=None
             for i in range(count):
                 a=x+dx*i;b=z+dz*i

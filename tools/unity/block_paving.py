@@ -22,10 +22,13 @@ PARK_ROW=[(x+s*7,a,b) for x,s,a,b in PARK_SIDES]
 # The full 16 m carriageway remains clear between -22 and -6.
 BAYS=[(-206,-182),(-148,-136),(-118,-94),(-54,-24),(8,38),
       (76,100),(118,154),(190,202)]
+# South short edge (Waryong). Kerbside bays are cut into the
+# apartment-side walk, not superposed on either traffic lane.
+CURBS=[(18,42),(46,70),(118,142),(146,158),(210,228),(236,254)]
 PARK_BACK={x+s*7:s for x,s,_,_ in PARK_SIDES}
 YARDS=[(51,62,56,82),(114,129,233,260),(-170,-161,79,91),(-118,-94,233,260)]
 # Beds flank paired parking bays, building setbacks and the acoustic path.
-BEDS=[(-228,-221,-4,268),(-213,213,281,300),(-211,-203,-2,269),
+BEDS=[(-228,-225,-4,268),(-213,213,281,300),(-211,-203,-2,269),
       (-189,-184,-2,71),(-189,-184,119,196),(-206,-184,210,268),
       (-170,-123,265,270),(-122,-113,212,260),(-160,-152,0,51),
       (-162,-158,133,193),(-138,-135,5,111),(-116,-110,3,192),
@@ -75,6 +78,9 @@ def stall_open(x,z):
 def tile(x,z):
     if opening(x,z):return 0
     if road(x,z) or approach(x,z):return 91
+    if 10<x<18 and 114<z<118:return 91
+    if 8<x<12 and 98<z<104:return 96
+    if 208<x<210 and any(a<z<b for a,b in CURBS):return 91
     if -24<z<-22 and any(a<x<b for a,b in BAYS):return 91
     if (x,z) in PARK_PITS:return 96
     if not protected(x,z,.7) and any(abs(x-a)<2.72 and l-1<z<u+1 for a,l,u in PARK_ROW):return 91
@@ -183,6 +189,31 @@ def kerbstone(p,x,z,s,t,shade0):
             seq=[v[1],v[2],v[3],v[4],v[5],v[6]]
             if v is b:seq=seq[::-1]
             for j in range(1,len(seq)-1):p.face([seq[0],seq[j],seq[j+1]],(0,'776f64'))
+def rose_border(p):
+    # Small almond-shaped soil island next to the garage airwell. Subdivide
+    # both the granite rim and the dirt to follow the road profile.
+    center=(10.074,100.87)
+    def spot(t,rise,lift):
+        c=cos(t*pi/16);s=sin(t*pi/16)
+        x=center[0]+rise*(1.60*c*(1+.12*s)+.09*s)
+        z=center[1]+rise*3.01*s
+        return x,game_y(x,z)+lift,z
+    rim=((1.042,-.029),(1.012,.083),(.978,.124),(.914,.127),(.887,.106),(.861,.041))
+    for i in range(32):
+        # Small joints and a darker, wet gutter at the foot of each stone.
+        a=i+.014;b=i+.986
+        for j,(first,last) in enumerate(zip(rim,rim[1:])):
+            c=shade('b8aea1',(.723,1.034,1,.841,.627)[j]*(.942+.072*sin(21*i)))
+            p.face([spot(a,*first),spot(a,*last),spot(b,*last),spot(b,*first)],(0,c))
+        for t,f in ((a,False),(b,True)):
+            seq=[spot(t,*q) for q in rim]
+            for n in range(1,len(seq)-1):
+                tri=[seq[0],seq[n],seq[n+1]]
+                p.face(tri[::-1] if f else tri,(0,'69645b'))
+        p.face([spot(i,0,.05),spot(i+1,.45,.042),spot(i,.45,.042)],(0,'625644'))
+        p.face([spot(i,.45,.042),spot(i+1,.45,.042),spot(i+1,.896,.059),spot(i,.896,.059)],
+               (0,shade('6e5c43',.962+.065*cos(i*1.84))))
+
 def street():
     hardscape()
     cache={}
@@ -233,11 +264,14 @@ def street():
                     for k in range(12):p.box((6,'252422'),0,.036,k*.057-.314,.369,.009,.034,1)
                     for k in [-1,1]:p.box(RAIL,k*.071,.04,0,.016,.008,.699,1)
                     p.frame()
+    rose_border(section(10,101))
     print('ROUND KERBS',sum(bool(corner(x,z)) for x in range(-227,222,2) for z in range(-31,301,2)))
     # Zebra crossings aligned with both gates and school routes. No current EV symbols.
     for x,z,w,turn in [(-126,28,8,True),(-64,234,8,True),(-64,8,8,True),(-82,36,8,True),(-174,115,8,True),
                       (-142,120,8,False),(108,38,8,True),(34,31,7,False),(47,92,7,True),
-                      (66,198,7,True),(165,84,8,True),(51,-14,12,False),(-160,-14,12,False)]:
+                      (66,198,7,True),(165,84,8,True),(51,-14,12,False),(-160,-14,12,False),(201,-14,14,False),
+                      (216,1,12,True),(216,88,12,True),(216,176,12,True),
+                      (-218,2,12,True),(-218,70,12,True),(-218,194,12,True),(-218,265,12,True)]:
         for j in range(w):
             f=j-(w-1)*.5
             stripe(x+(f if turn else 0),z+(0 if turn else f),.5 if turn else 3.1,3.1 if turn else .5)
@@ -284,9 +318,8 @@ def street():
             kerbstone(p,x-s,z-t,s,t,'978e81')
     from block_avenue import boulevard
     boulevard(stripe,section)
-    for z in range(-1,275,5):
-        stripe(214,z,1/8,3,AMBER)
-        if z in range(19,199):stripe(-216,z,.122,3,AMBER)
+    from block_perimeter import lanes
+    lanes(stripe,section)
     for x,z in [(-64,38),(-177,73),(-126,38),(-82,93),(-108,120),(-126,158),(-82,243),
                 (-64,51),(-6,124),(4,66),(4,166),(47,211),(108,113),(66,169),(165,211)]:
         p=section(x,z,'Drain',87)

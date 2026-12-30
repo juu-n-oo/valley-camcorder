@@ -15,7 +15,7 @@ from math import sqrt,atan2,radians,degrees
 from random import Random
 from types import SimpleNamespace as Model
 
-# Seven classes, each with its own body stations & suspension. Each describes
+# Eight classes, each with its own body stations & suspension. Each describes
 # length, width, height, axle coordinates, tyre radius, bonnet and boot ends,
 # windscreen/glasshouse profile (z), belt height, skirt depth, hub design.
 TABLE=[
@@ -25,15 +25,16 @@ TABLE=[
  ('Ridge', 4.521,1.841,1.72,-1.307,1.332,.361,-2.125,-1.833,.555,1.321,1.105,.242,5),
  ('Travel',4.876,1.879,1.806,-1.473,1.426,.339,-2.291,-2.076,.659,1.615,1.065,.206,8),
  ('Metro', 4.743,1.823,1.947,-1.332,1.506,.344,-2.281,-2.08,1.122,1.917,1.106,.241,6),
- ('Dock',  4.898,1.702,1.912,-1.361,1.353,.314,.594,.657,2.052,2.324,1.137,.249,6)]
+ ('Dock',  4.898,1.702,1.912,-1.361,1.353,.314,.594,.657,2.052,2.324,1.137,.249,6),
+ ('Shuttle',7.085,2.035,2.64,-1.844,2.241,.381,-3.417,-3.297,3.061,3.426,1.325,.304,6)]
 def model(i):
     name,l,w,h,back,front,r,a,b,c,d,sill,k,stud=TABLE[i]
     w*=.5
-    flat=i in (2,5,6)
+    flat=i in (2,5,6,7)
     return Model(i=i,name=name,l=l*.5,w=w,h=h,back=back,front=front,r=r,
           a=a,b=b,c=c,d=d,sill=sill,k=k,stud=stud,waist=w*(.955 if i in (0,1,3) else .978),
-          top=w*(.793 if not flat else .884),box=flat,van=i>2,truck=i==6,
-          track=w-(.123 if i in (3,4) else .106),skin=.105 if i not in (1,2) else .092)
+          top=w*(.94 if i==7 else .793 if not flat else .884),box=flat,van=i>2,truck=i==6,
+          track=.892 if i==7 else w-(.123 if i in (3,4) else .106),skin=.105 if i not in (1,2) else .092)
 PAINT=1;CHROME=2;RUBBER=3;CLEAR=4;LENS=5;INSIDE=6;PLATE=7;GLASS=8;CLOTH=9;VARNISH=10
 # index 0 metal, 1 front, 2 rear, 3/4 left/right glass, 5/6 wing mirrors,
 # 7/8 low beams, 9/10 tail clusters, 11..14 rubber & alloy
@@ -498,6 +499,8 @@ def slots(data,garden):
             if not pose:continue
             blocked.append(box)
             parked.append(dict(model=kind,**pose,finish=pick.choice([0,0,1,1,2,3,5]),wear=round(pick.random(),3),glass=.431))
+    from block_perimeter import kerb_cars
+    kerb_cars(model,tyre_plane,parked,blocked)
     # Floor -1: only the middle bay between yellow posts can hold a tall
     # van on the two main aisles. Keep four lateral routes across the deck,
     # leaving the lower thresholds free for wheelchairs and the bike ramp.
@@ -524,6 +527,8 @@ def slots(data,garden):
                 parked.append(dict(model=kind,**pose,
                     finish=r.choices(range(7),weights=(34,28,16,6,8,6,2))[0],wear=round(r.uniform(.03,.78),3),
                     glass=round(r.uniform(.26,.64),3),lower=True))
+    # Dedicated apron on the far edge of the access road, away from the ramp.
+    parked.append(dict(model=7,**tyre_plane(model(7),14.28,115.77,-90),finish=7,wear=.16,glass=.45))
     return parked
 
 def motor_pool(output=U,tree_root=U):
@@ -538,7 +543,11 @@ def motor_pool(output=U,tree_root=U):
             m=model(i);counts=[]
             for j in range(3):
                 p=Shell(f'{m.name}_{j}',j)
-                for make in (coach,roof,ends,flatbed,tyres,fitout,rear_view):make(p,m)
+                if i==7:
+                    from block_shuttle import minibus
+                    minibus(p,m)
+                else:
+                    for make in (coach,roof,ends,flatbed,tyres,fitout,rear_view):make(p,m)
                 strips=(p,p.glass) if j<2 else (p,)
                 if not j:fragments=p.fragments
                 if j==2:strips+=tuple(fragments)

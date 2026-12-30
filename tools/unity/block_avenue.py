@@ -9,9 +9,9 @@ from block_paving import PARK_ROW, BAYS
 def boulevard(stripe,section):
     white='e2dfd4'
     yellow='e5b64d'
-    lanes=(-216,-174,-126,-82,-64,-6,66,108,165,214)
+    lanes=(-218,-174,-126,-82,-64,-6,66,108,165,216)
     def openline(x,r):
-        return all(abs(x-z)>r+4.11 for z in lanes) and all(abs(x-u)>2+r for u in (-160,51))
+        return x+r<210 and x-r>-212 and all(abs(x-z)>r+4.11 for z in lanes) and all(abs(x-u)>2+r for u in (-160,51,201))
     for i in range(-226,222):
         x=i+.5
         if not openline(x,.52):continue
@@ -126,7 +126,9 @@ def roadside():
         if any(abs(x-a)<4.1 and l-1<z<u+1 for a,l,u in PARK_ROW):return False
         if any(abs(x-q['at'][0])<w*.5+1.7 and abs(z-q['at'][2])<d*.5+1.7 for q in decor):return False
         return True
-    for x,z,a in [(-155,-23.07,270),(46,-4.91,90),(-165,-4.88,90),(56,-23.15,270)]:
+    for x,z,a in [(-155,-23.07,270),(46,-4.91,90),(-165,-4.88,90),(56,-23.15,270),
+                  (206.57,-23.24,270),(207.7,7.92,0),(209.24,83.994,0),(209.24,172.02,0),
+                  (-210.98,6.41,180),(-211.14,66.1,180),(-211.13,189.94,180),(-210.96,261.09,180)]:
         if not available(x,z,a,.61,.61):continue
         cast('ArmStop','Signal',x,z,a,[(0,3.13,0,.204,6.596,.204),(3.14,5.831,0,6.25,.148,.148),
              (4.59,5.22,0,1.685,.52,.307)],eyes=219)
@@ -167,20 +169,39 @@ def fringe(plots):
              (-43,17,3),(-15,18,2),(6,20,2),(37,22,3),(63,25,4),(91,19,3),
              (115,24,3),(140,20,2),(175,23,4),(197,16,3)]
     rng=random.Random(1357)
-    for j,(x,w,n) in enumerate(locals_):
+    waryong=[(12,17,2),(34,21,3),(56,19,4),(79,22,4),(117,19,3),(138,17,2)]
+    # Across Songgang-ro the small lots come to the pavement edge.
+    # The gaps at alleys line up with the schools and the market.
+    songgang=[(8,19,3),(28,18,3),(59,24,3),(83,21,2),(104,19,4),
+              (137,19,2),(158,20,3),(181,22,4),(213,18,3),(235,23,2),
+              (259,21,3),(284,18,3)]
+    for j,(x,w,n) in enumerate(locals_+waryong+songgang):
+        turn=90 if j>=len(locals_)+len(waryong) else -90 if j>=len(locals_) else 0
         front=-36.54-rng.uniform(0,1.38)
         d=11.68+rng.uniform(-.94,.78)
-        plots.append((x-w*.5,x+w*.5,front-d,front))
-        y=game_y(x,front)
+        if turn==90:
+            front=-230.07-rng.uniform(.12,1.18)
+            plots.append((front-d,front+.48,x-w*.5,x+w*.5))
+            y=game_y(front,x);pivot=(front,y,x)
+        elif turn:
+            front=230.62+rng.uniform(-1.14,1.03)
+            plots.append((front-.48,front+d,x-w*.5,x+w*.5))
+            y=game_y(front,x);pivot=(front,y,x)
+        else:
+            plots.append((x-w*.5,x+w*.5,front-d,front))
+            y=game_y(x,front);pivot=(x,y,front)
         h=n*3.284
         shade0=rng.choice(materials)
         c=(9 if j%3==0 else 7,shade0)
         key=f'RetailBank{j}'
-        p=Painted(key);place(key,(x,y,front),style=95,kind='Streetfront')
+        p=Painted(key);place(key,pivot,turn,style=95,kind='Streetfront')
         trim=Painted(key+'Joinery')
-        place(trim.name,(x,y,front),style=95,kind='Streetfront',limit=141)
+        place(trim.name,pivot,turn,style=95,kind='Streetfront',limit=141)
         p.box(c,0,h*.5-1,-d*.5,w,h+2,d)
-        solid((x,y+h*.5-1,front-d*.5),(w,h+2,d),'outdoorStone',kind='Streetfront')
+        solid(tr((0,h*.5-1,-d*.5),pivot,turn),(w,h+2,d),'outdoorStone',turn,kind='Streetfront')
+        if turn==-90 and n==4:
+            from block_perimeter import skylight
+            skylight(p,trim,h,5.273 if w>20 else 6.72)
         p.box((7,'928774'),0,.251,0,w+.3,.62,.52)
         p.box((7,'d7d6c9'),0,h+.054,-d*.5,w+.211,.166,d+.341)
         p.box((0,'5e736d'),0,h+.147,-d*.5,w-.204,.032,d-.22)

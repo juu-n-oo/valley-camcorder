@@ -98,6 +98,24 @@ def street_clearance(data,cars,trees):
     print('Street volumes',count,'seated joints',seated,'unrelated contacts',len(issues))
     verify(not issues,('Intersecting props',issues[:12]))
 
+def mirror_approaches(data):
+    # The two straight legs must be visible on the driver side, with the
+    # face normal on their bisector. GroundStop also checks both eye lines
+    # in the built game. Counting mirrors would not catch a backwards one.
+    posts=[v for v in data['volumes'] if v['kind']=='Mirror' and v['size'][1]>2]
+    verify(len(posts)==10,'Missing corner mirror or support')
+    for post in posts:
+        x,y,z=post['at']
+        a=post['yaw']
+        verify(abs(a) in (45,135),('Face direction',post))
+        sx=1 if a>0 else -1
+        sz=1 if abs(a)<90 else -1
+        for dx,dz in ((2.5,2.5),(6,2.75),(2.75,6),(8,3.5),(3.5,8)):
+            xx,zz=x+dx*sx,z+dz*sz
+            verify(any(l<=xx<=r and b<=zz<=t for l,r,b,t in ROADS),
+                   ('Mirror aimed outside junction',post['group'],xx,zz))
+    print('Junction mirrors',len(posts),'approach lanes',len(posts)*2)
+
 def audit(root=ROOT):
     def load(name):return json.loads((root/(name+'.json')).read_text(encoding='utf8'))
     data=load('Plans')
@@ -117,6 +135,7 @@ def audit(root=ROOT):
                 bad.append((kind,key,tag,j,tuple(round(k,3) for k in shape[:4])))
     parts={e['group'] for e in data['geometry'] if e.get('parts')}
     street_clearance(data,cars,trees)
+    mirror_approaches(data)
     owners=set()
     for e in data['volumes']:
         group=e.get('group')

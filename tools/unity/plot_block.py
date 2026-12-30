@@ -48,7 +48,7 @@ for p in ground['volumes']:
 for p in parking['cars']:
     if p.get('lower'):continue
     x,y,z=p['at'];l,b,d=parking['models'][p['model']]['size']
-    footprint(x,z,l,d,-p['turn'][1],['#e9e7e3','#b5c0c4','#303840','#376962','#213659','#953e3f','#ccba9c'][p['finish']],'#4e5151')
+    footprint(x,z,l,d,-p['turn'][1],['#e9e7e3','#b5c0c4','#303840','#376962','#213659','#953e3f','#ccba9c','#fcc139'][p['finish']],'#4e5151')
 for p in sorted(grove['plants'],key=lambda v:-v['model']):
     x,_,z=p['at'];idx=p['model']
     if idx==8:continue

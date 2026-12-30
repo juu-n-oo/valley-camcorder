@@ -360,8 +360,16 @@ def arrange():
         # corners clear. The stems do not stop a shot or a walking soldier.
         cast('tub','Planter',x,z,0,[(0,.19,0,1.07,.442,.43,t) for t in range(0,180,45)],
              'outdoorStone',eyes=83)
-    for x,z,a in [(-103,103,44),(-70,112,-42),(-105,177,142),(-59,237,188),(12,173,210),
-                   (10,55,233),(87,124,117),(84,218,115),(70,97,72),(-158,24,35)]:
+    # Keep the face on the bisector of two approach lanes. Recover the
+    # actual curb centre from the same two-metre cell as the paving.
+    from block_paving import corner
+    for cx,cz,a in [(-78,26,-135),(-68,116,45),(-130,206,135),(-68,230,135),(8,108,-45),
+                    (62,40,45),(70,160,-45),(210,182,45),(52,114,-135),(-178,198,45)]:
+        sx=-1 if a>0 else 1
+        sz=-1 if abs(a)<90 else 1
+        if corner(cx+sx,cz+sz)!=(cx+2*sx,cz+2*sz,sx,sz):
+            raise ValueError(('missing curb for mirror',cx,cz))
+        x,z=cx+sx*1.17,cz+sz*1.17
         # Preserve the curved silhouette even for shots by the rim.
         cap=[(0,1.129,0,.102,2.398,.102)]
         for j in range(-3,4):
@@ -457,6 +465,8 @@ def yard_pass(build=arrange):
             if any(collision((l+dx,h+dz,*k),a,margin) for l,h,*k in spots for a in neighbourhood):continue
             break
         else:raise ValueError(('no room',root['model'],x,z))
+        if i and root['kind']=='Mirror':
+            raise ValueError(('corner reserved for mirror',x,z))
         if i:moved+=1
         # Each child shape must follow its mesh by a rigid translation.
         # Sampling grade separately at opposite ends skews the collision.

@@ -31,7 +31,7 @@ namespace ValleyCamcorder
         internal Material enamel,tint;
         static readonly Color32[] paints={
             new(234,232,217,255),new(163,170,176,255),new(42,44,52,255),
-            new(42,82,74,255),new(39,64,101,255),new(111,44,53,255),new(183,161,126,255)
+            new(42,82,74,255),new(39,64,101,255),new(111,44,53,255),new(183,161,126,255),new(248,178,23,255)
         };
         internal bool Install()
         {
@@ -40,7 +40,7 @@ namespace ValleyCamcorder
             var pane=Resources.Load<Shader>("Block/Tint");
             if(!steel||!pane||!source||!steel.isSupported||!pane.isSupported)return false;
             var sheet=JsonUtility.FromJson<Catalog>(source.text);
-            if(sheet?.models==null||sheet.models.Length!=7||sheet.cars==null)return false;
+            if(sheet?.models==null||sheet.models.Length!=8||sheet.cars==null)return false;
             var library=new Dictionary<string,Mesh>();
             foreach(var m in Resources.LoadAll<Mesh>("Block/SummerLot"))library.Add(m.name,m);
             kit=new Mesh[7*sheet.models.Length];
@@ -144,6 +144,8 @@ namespace ValleyCamcorder
                 new Vector3(dim.x-.049f,sill-bottom,len-end-.079f));
             Bound(0,new Vector3(0,ht-.053f,(u[1]+u[2])*.5f),
                 new Vector3(u[7]*2+.043f,.098f,u[2]-u[1]+.043f));
+            if(site.model==7)
+                Bound(0,new Vector3(0,ht+.051f,1.11f),new Vector3(1.228f,.143f,1.77f));
             if(truck)Bound(0,new Vector3(0,.946f,(end-len)*.5f),
                 new Vector3(dim.x,.498f,end+len-.057f));
             for(int j=0;j<2;j++){
@@ -161,7 +163,7 @@ namespace ValleyCamcorder
                     new Vector3(.17f,site.model>2?.16f:.095f,.113f));
                 for(int k=0;k<2;k++){
                     int f=1-2*k;
-                    bool tall=k==1&&site.model is 2 or 3 or 5;
+                    bool tall=k==1&&site.model is 2 or 3 or 5 or 7;
                     Bound(7+2*k+j,new Vector3(s*(hw-(k==0?.271f:.225f)),
                         k==0?sill-(site.model<3?.257f:.209f):truck?.67f:sill+(tall?.096f:-.118f),f*len),
                         new Vector3(k==0?.312f:.245f,tall?.546f:.157f,.083f));
