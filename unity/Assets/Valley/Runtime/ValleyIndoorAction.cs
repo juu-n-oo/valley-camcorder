@@ -239,10 +239,171 @@ namespace ValleyCamcorder
   }
   int flight=-1,landing;
   float flightExpiry,approachHeight,holdLandingUntil;
+  // A lodge has two flights above one another. A track cannot spin in
+  // the side corridor: even the scaled hull's swept diameter exceeds its
+  // width. Use the two end bays to turn and reverse along the hall, then
+  // drive over the very same course in the opposite order on the way out.
+  sealed class LodgeLink
+  {
+   internal readonly Vector3[] path=new Vector3[8];
+   internal int lower,upper,check,seek;
+   internal bool returning;
+   internal float deadline,best;
+   internal Vector3 run;
+   internal int Gear(int i)=>i>=2&&i<=4?-1:1;
+   internal void Aim(int index){
+    seek=index;best=float.PositiveInfinity;deadline=Time.time+2.4f;
+   }
+  }
+  LodgeLink lodge;
+  bool CommittedLanding=>flight>=0&&(landing==5||lodge!=null);
+  void LogLink(string state){
+   if(!traceDetours||!npc)return;
+   FieldFrameReport.Trace($"DRIVE-LINK t={Time.time:F2} who={npc.name} state={state} from={lodge?.lower??-1} to={lodge?.upper??-1} flight={flight} phase={landing} leg={lodge?.seek??-1} back={lodge?.returning??false} position={transform.position:F3} yaw={transform.eulerAngles.y:F1} speed={Speed:F2} hp={Hull:F1}");
+  }
+  void EndFlight(){
+   lodge=null;flight=-1;landing=0;
+  }
+  void BackDown(float wait){
+   landing=5;holdLandingUntil=Time.time+wait;flightExpiry=holdLandingUntil+16;
+   reverseUntil=backClear=rockUntil=0;
+  }
+  bool JoinLanding(Vector3 a,Vector3 b,Vector3 run,Vector3 side){
+   var f=owner.field;
+   int upper=f.Landing(flight,1);
+   if(upper<0||f.Landing(upper,-1)!=flight+17)return false;
+   var entry=f.Tread(upper);
+   var advance=Vector3.ProjectOnPlane(f.Tread(upper+17)-entry,Vector3.up).normalized;
+   // Only the paired, parallel flights can share this corridor. Keep the
+   // destination on the actual slab, not at the lower stair's foot height.
+   if(Mathf.Abs(entry.y-b.y)>.42f||Vector3.ProjectOnPlane(entry-a,Vector3.up).sqrMagnitude>.16f||
+      Vector3.Dot(run,advance)<.995f)return false;
+   entry.y=b.y;
+   var h=new LodgeLink{lower=flight,upper=upper,run=run};
+   // Measured from the flight ends. Side offsets follow the 1.73 m
+   // passage between the railing and the rooms in all three lodges.
+   h.path[0]=b+run*.25f;
+   h.path[1]=b+run*1.74f+side*.31f;
+   h.path[2]=b+run*2.93f+side*1.47f;
+   h.path[3]=b+run*.94f+side*1.87f;
+   h.path[4]=entry-advance*.94f+side*1.87f;
+   h.path[5]=entry-advance*2.93f+side*1.47f;
+   h.path[6]=entry-advance*1.74f+side*.31f;
+   h.path[7]=entry-advance*.67f;
+   lodge=h;landing=2;flightExpiry=Time.time+34;
+   reverseUntil=backClear=rockUntil=0;
+   LogLink("survey");
+   return true;
+  }
+
+  // Preflight is deliberately conservative and never applies damage. The
+  // normal drive step still checks every pad, bumper, actor and wall live.
+  bool LandingFits(Vector3 p,Quaternion q){
+   var map=owner.world.Map;
+   float scale=SizeFactor;
+   if(!map.Walkable(p)||!ClearVehicleEnvelope(p,q,scale))return false;
+   for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
+    var patch=p+q*new Vector3(.806f*a,0,1.38f*b)*scale;
+    if(!DriveSurface(patch,out var ground)||Mathf.Abs(ground.y-p.y)>.56f||
+       map.RiverAbove(ground+Vector3.up*.055f))return false;
+   }
+   float step=.69f;
+   var half=new Vector3(.936f*scale+.036f,1.20f*scale-step*.5f,1.83f*scale+.036f);
+   int n=Physics.OverlapBoxNonAlloc(p+Vector3.up*(1.33f*scale+step*.5f),half,solids,q,
+       Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+   if(n==solids.Length)return false;
+   for(int j=0;j<n;j++)if(!Self(solids[j])&&!StairContact(solids[j],p))return false;
+   return true;
+  }
+  bool InspectLeg(LodgeLink h,int i){
+   var path=h.path;
+   Quaternion Face(int k)=>Quaternion.LookRotation(k<0||k>=path.Length-1?h.run:(path[k+1]-path[k])*h.Gear(k));
+   var from=Face(i-1);var to=Face(i);
+   int turns=Mathf.Max(1,Mathf.CeilToInt(Quaternion.Angle(from,to)/9));
+   for(int j=0;j<=turns;j++)
+    if(!LandingFits(path[i],Quaternion.Slerp(from,to,j/(float)turns)))return false;
+   if(i==path.Length-1)return true;
+   int samples=Mathf.CeilToInt(Vector3.Distance(path[i],path[i+1])/.34f);
+   for(int j=1;j<samples;j++)
+    if(!LandingFits(Vector3.Lerp(path[i],path[i+1],j/(float)samples),to))return false;
+   return true;
+  }
+  void ReturnAcross(){
+   if(lodge==null||lodge.returning)return;
+   if(landing!=2){BackDown(0);return;}
+   if(lodge.seek==0){
+    LogLink("cancel");
+    lodge=null;BackDown(0);return;
+   }
+   lodge.returning=true;lodge.Aim(lodge.seek-1);
+   LogLink("turnBack");
+  }
+  void LandingInputs(ref float gas,ref float steer){
+   gas=steer=0;
+   var h=lodge;var pos=transform.position;
+   void Brake()=>Speed=Mathf.MoveTowards(Speed,0,Time.deltaTime*14);
+   if(h.check<h.path.Length){
+    // Spread the checks across ticks while coming to rest, before leaving
+    // the straight line that would let us reverse down the first flight.
+    Brake();
+    if(!InspectLeg(h,h.check)){
+     LogLink("blocked"+h.check);
+     FieldTrace.Note(npc,"landingClosed",pos);
+     lodge=null;BackDown(1.2f);return;
+    }
+    if(++h.check==h.path.Length){
+     h.Aim(1);LogLink("clear");
+     FieldTrace.Note(npc,"landingTransfer",pos);
+    }
+    return;
+   }
+   var forward=Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized;
+   int prior=h.seek+(h.returning?1:-1);
+   var target=h.path[h.seek];
+   int gear=h.returning?-h.Gear(h.seek):h.Gear(prior);
+   var line=(target-h.path[prior]).normalized;
+   var delta=Vector3.ProjectOnPlane(target-pos,Vector3.up);
+   float left=Vector3.Dot(delta,line);
+   var cross=delta-line*left;
+   bool arrived=(delta.magnitude<.075f||left<.049f&&left>-.13f&&cross.sqrMagnitude<.095f*.095f)&&
+                Mathf.Abs(target.y-pos.y)<.44f;
+   if(arrived){
+    Brake();
+    if(Mathf.Abs(Speed)>.08f||Mathf.Abs(Steer)>.16f)return;
+    int next=h.seek+(h.returning?-1:1);
+    if(next>=0&&next<h.path.Length){h.Aim(next);LogLink("leg");return;}
+    float align=Vector3.SignedAngle(forward,h.run,Vector3.up);
+    if(Mathf.Abs(align)>3){steer=Mathf.Clamp(align/13,-1,1);return;}
+    if(h.returning){
+     flight=h.lower;LogLink("returned");
+     FieldTrace.Note(npc,"landingReturned",pos);
+     lodge=null;BackDown(.2f);
+    }else{
+     flight=h.upper;landing=1;approachHeight=pos.y;flightExpiry=Time.time+19;
+     LogLink("upperEntry");FieldTrace.Note(npc,"treadEntry",pos);
+    }
+    return;
+   }
+   // If the corridor changes while en route, reverse the already travelled
+   // part of this leg first. Never cut diagonally back across the stairwell.
+   if(delta.magnitude<h.best-.10f){h.best=delta.magnitude;h.deadline=Time.time+2.4f;}
+   if(Time.time>h.deadline){
+    if(!h.returning){Brake();ReturnAcross();return;}
+    h.deadline=Time.time+4;LogLink("waiting");
+   }
+   var heading=gear*(line*Mathf.Max(left,.42f)+cross);
+   float turn=Vector3.SignedAngle(forward,heading,Vector3.up);
+   steer=Mathf.Clamp(turn/13,-1,1);
+   if(Mathf.Abs(turn)>5){Brake();return;}
+   gas=gear*Mathf.Clamp(left*.53f,.055f,.365f)*(gear<0?2:1);
+  }
   bool ClimbOrder(Vector3 goal,ref float gas,ref float steer,ref bool boost){
    if(!tracks||owner.field?.steps==null||gas<0&&flight<0)return false;
    var f=owner.field;var pos=transform.position;
-   if(Time.time>flightExpiry)flight=-1;
+   if(flight>=0&&Time.time>flightExpiry){
+    if(lodge==null)flight=-1;
+    else if(landing!=5)ReturnAcross();
+   }
    if(flight<0&&goal.y>pos.y+.86f){
     float best=25;
     for(int k=0;k+17<f.steps.Length/3;k+=18){
@@ -261,6 +422,7 @@ namespace ValleyCamcorder
     }
    }
    if(flight<0)return false;
+   if(landing==2&&lodge!=null){boost=false;LandingInputs(ref gas,ref steer);return true;}
    var a=f.Tread(flight);var b=f.Tread(flight+17);
    var run=Vector3.ProjectOnPlane(b-a,Vector3.up).normalized;
    var side=Vector3.Cross(Vector3.up,run);
@@ -281,15 +443,22 @@ namespace ValleyCamcorder
         run+side*Mathf.Clamp(cross*.65f,-.20f,.20f),Vector3.up);
     steer=Mathf.Clamp(heading/19,-1,1);
     if(Mathf.Abs(heading)<22)gas=-.67f;
-    if(Vector3.Dot(pos-a,run)<-1.15f){
+    float end=Vector3.Dot(pos-a,run);
+    if(lodge!=null&&end<-.57f&&Mathf.Abs(pos.y-lodge.path[7].y)<.44f){
+     // This is the intermediate landing, not ground. Back through the
+     // upper bay, cross the same aisle, then descend the lower flight.
+     gas=steer=0;landing=2;lodge.returning=true;lodge.Aim(6);
+     flightExpiry=Time.time+34;
+     LogLink("upperExit");FieldTrace.Note(npc,"landingReturn",pos);
+     return true;
+    }
+    if(end< -1.15f&&lodge==null){
      FieldTrace.Note(npc,"returnGround",pos);
-     gas=0;flight=-1;stuck=0;reverseUntil=0;
+     gas=0;EndFlight();stuck=0;reverseUntil=0;
     }
     return true;
    }
-   Vector3 target=landing switch {
-    0=>a-run*.67f,1=>b+run*.89f,2=>b+run*.89f+side*1.92f,
-    3=>a-run*.89f+side*1.92f,_=>a-run*.89f};
+   Vector3 target=a-run*.67f;
    float along=Vector3.Dot(pos-a,run);
    if(landing==0&&along>-.78f&&along<.65f&&Mathf.Abs(pos.y-a.y)<.56f&&Mathf.Abs(Vector3.Dot(pos-a,side))<.36f){
     landing=1;FieldTrace.Note(npc,"treadEntry",pos);
@@ -301,22 +470,19 @@ namespace ValleyCamcorder
    var delta=Vector3.ProjectOnPlane(target-pos,Vector3.up);
    if(landing==1&&pos.y>b.y-.23f&&Vector3.Dot(pos-b,run)>-.12f){
     if(pos.y-approachHeight>2.1f)FieldTrace.Note(npc,"upperLanding",pos);
-    if(goal.y<b.y+.8f){
-     landing=5;holdLandingUntil=Time.time+5;flightExpiry=Time.time+16;
-     gas=0;steer=0;return true;
-    }
-    landing=2;
+    if(lodge!=null||goal.y<b.y+.8f||!JoinLanding(a,b,run,side))BackDown(5);
+    gas=steer=0;boost=false;return true;
    }else if(delta.magnitude<(landing==0?.27f:.32f)){
     if(landing==1||Mathf.Abs(pos.y-target.y)>.66f){
      // Reaching the plan projection on another floor is not arrival.
      FieldTrace.Note(npc,"stairWrongLevel",pos);
+     if(lodge!=null){BackDown(0);gas=steer=0;boost=false;return true;}
      flight=-1;ignoreApproach=Time.time+3;
      BeginBackout(Mathf.Sign(Vector3.Dot(pos-a,side)));
      gas=steer=0;boost=false;return true;
     }
-    if(landing==4){flight=-1;gas=0;return true;}
-    if(landing==0)FieldTrace.Note(npc,"treadEntry",pos);
-    landing++;
+    FieldTrace.Note(npc,"treadEntry",pos);
+    landing=1;
    }
    float yaw=Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward,Vector3.up),delta,Vector3.up);
    boost=false;steer=Mathf.Clamp(yaw/24,-1,1);

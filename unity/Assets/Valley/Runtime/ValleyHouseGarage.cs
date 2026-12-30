@@ -55,6 +55,11 @@ namespace ValleyCamcorder
      }
    }
    if(!Car)return false;
+   if(Car.Scout&&Health<=0){
+    // No shot, throttle or reload in the frame before the seat update.
+    Car.ReleaseLostRider();
+    return true;
+   }
    // Chassis stepping is capped at 45 ms. A held feed uses the full scaled
    // duration of this input frame, with no accrual during release or pause.
    Car.HandFeed(Time.deltaTime,input.reloadHeld);
@@ -99,6 +104,15 @@ namespace ValleyCamcorder
  internal sealed partial class ValleyHouseArmor
  {
   internal bool Occupied=>npc;
+  internal void ReleaseLostRider(){
+   var seat=localSeat;
+   if(!Scout||!Human||seat==null||!seat.human||!owner||owner.Health>0)return;
+   // Keep passengers and any surviving driver. Use the current door,
+   // never the distant point where the ride originally started.
+   if(CheckFlood())seat.outside=SwimExit(Threshold(seat));
+   else if(!Clear(seat,owner.transform))seat.outside=owner.transform.position;
+   Remove(seat);
+  }
   internal void Toggle()=>lit=!lit;
   internal void Horn(){music.Stop();music.Play();}
   bool outside;

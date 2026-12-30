@@ -497,6 +497,7 @@ namespace ValleyCamcorder
     var previous=Outside;
     if(!ExitClear()){Outside=previous;Leaving=false;arrivalYaw=0;return;}
    }
+   EndFlight();
    if(cabinBounce)cabinBounce.enabled=false;
    if(Scout){CancelWalk("release");foreach(var s in places)if(s.Taken)Remove(s);return;}
    Speed=Steer=0;Repairing=false;motor.volume=0;door.localRotation=Quaternion.identity;
@@ -686,12 +687,12 @@ namespace ValleyCamcorder
    if(Hull<=25||Flooded){gas=steer=backClear=reverseUntil=0;boost=false;return;}
    // Do not let the approach turn override a real recovery request.
    // On the steps themselves keep the authored centreline and descent.
-   if(flight>=0&&landing<=1&&gas<0&&Time.time<reverseUntil&&!FlightSurface(transform.position,out _)){
+   if(flight>=0&&!CommittedLanding&&landing<=1&&gas<0&&Time.time<reverseUntil&&!FlightSurface(transform.position,out _)){
     flight=-1;ignoreApproach=reverseUntil+1.2f;
     FieldTrace.Note(Scout?places[0].actor:npc,"stairDetour");
    }
    if(flight<0&&Time.time<rockUntil){gas=rockGas;steer=rockSide;boost=false;return;}
-   if(Time.time>=ignoreApproach&&ClimbOrder(goal,ref gas,ref steer,ref boost))return;
+   if((CommittedLanding||Time.time>=ignoreApproach)&&ClimbOrder(goal,ref gas,ref steer,ref boost))return;
    if(gas==0)return;
    var p=transform.position;
    var forward=Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized;
@@ -866,13 +867,16 @@ namespace ValleyCamcorder
    var objective=retreat?refuge:driver.RoomOrder(driver.raidGoal??(owner.Teams&&owner.StrategicView.Managed&&!sight?p+transform.forward*8:enemy));
    if(!sight&&!retreat&&order==Order.Assault&&primary<=1)objective=driver.RespondToCar(objective);
    bool storm=tracks&&order==Order.Assault&&(flight>=0||driver.RoomAssault&&objective.y>p.y+.65f);
-   if(retreat||order!=Order.Assault)flight=-1;
+   if(retreat||order!=Order.Assault){
+    if(lodge==null||order==Order.Escape)EndFlight();
+    else if(retreat&&landing!=5)ReturnAcross();
+   }
    var goal=storm?objective:retreat?refuge:sight?enemy:objective;
    var flat=Vector3.ProjectOnPlane(goal-p,Vector3.up);
    float turn=Vector3.SignedAngle(transform.forward,flat,Vector3.up);
    bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||
     (order==Order.Assault||order==Order.Hold)&&Hull<76&&!sight;
-   if(stuck>.32f&&!repairNow&&Hull>25&&flat.magnitude>2&&order==Order.Assault)
+   if(stuck>.32f&&!CommittedLanding&&!repairNow&&Hull>25&&flat.magnitude>2&&order==Order.Assault)
     BeginBackout(Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):failedTurns%2==0?1:-1);
    bool reverse=Time.time<reverseUntil;
    bool backing=retreat&&!reverse&&Mathf.Abs(turn)>98;
@@ -887,7 +891,7 @@ namespace ValleyCamcorder
    }
    // An aligned enemy farther than the intended stand-off is still a
    // driving objective. Suppress recovery only for a deliberate halt.
-   if(RoadBlocked(dt,!Ready||repairNow||gas==0||Hull<=25,turn)
+   if(RoadBlocked(dt,!Ready||repairNow||gas==0||CommittedLanding||Hull<=25,turn)
       &&order==Order.Assault&&Hull<=45&&ExitClear()){
     order=Order.Escape;nextDecision=Time.time+4;gas=0;FieldTrace.Note(driver,"blockedRoadExit");
    }

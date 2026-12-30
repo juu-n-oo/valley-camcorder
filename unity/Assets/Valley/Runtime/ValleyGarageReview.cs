@@ -26,6 +26,14 @@ namespace ValleyCamcorder
    int wheel=HouseKit.Houses.Length,standard=wheel*2;
    int all=standard+HouseKit.Scouts.Length,passed=0;
    bool quiet=BattleRules.Has("--garage-quiet");
+   // ReviewDrive steps the chassis directly. Require a live driver too,
+   // including scouts whose normal occupant tick is suppressed in this test.
+   bool InControl()=>player.Health>0&&!player.Rewinding&&player.view.enabled&&
+      player.StrategicView.MatchLive&&!player.StrategicView.Active&&!player.StrategicView.MatchEnded;
+   if(!InControl()){
+    Debug.LogError($"RAMP blocked before launch {YardState()}");
+    yield break;
+   }
    using var table=new StreamWriter(Path.Combine(folder,"Garage.csv"),false);
    table.WriteLine("lane,direction,kit,tick,progress,lateral,gradeError,x,y,z");
    player.rideControls=default;
@@ -50,6 +58,10 @@ namespace ValleyCamcorder
      bool view=!quiet&&(cycle||label=="H1"||label=="T3"||label=="S3");
      player.Warp(foot-side*(cycle?.68f:1.46f),yaw,3);
      yield return null;
+     if(!YardReady()){
+      Debug.LogError($"RAMP blocked lane={j} kit={label} before boarding {YardState()}");
+      yield break;
+     }
      ValleyHouseArmor car=null;ValleyBicycle bike=null;
      if(cycle){
       bike=Instantiate(ValleyBicycle.Template,foot+Vector3.up*.026f,Quaternion.LookRotation(-line));
@@ -69,7 +81,8 @@ namespace ValleyCamcorder
      int photo=0,sides=0,both=0;
      var prev=foot;
      var fixedTick=new WaitForFixedUpdate();
-     bool Driving()=>cycle?player.Bicycle==bike&&bike.Ready&&bike.CanRide:player.Car==car&&!car.Flooded;
+     bool Driving()=>InControl()&&(cycle?bike&&player.Bicycle==bike&&bike.Ready&&bike.CanRide:
+         car&&player.Car==car&&car.Human&&!car.Flooded);
      float deadline=Time.time+25f;
      int tick=0;
      while(Driving()&&progress<32&&tick<1200&&(!cycle||Time.time<deadline)){
@@ -109,6 +122,11 @@ namespace ValleyCamcorder
      bool pass=progress>=32&&cross<1.92f&&err<.42f&&peak<.33f&&Driving()&&sides==0;
      Debug.Log($"RAMP {j} {label} up={up} m={progress:F2} lateral={cross:F3} grade={err:F3} step={peak:F3} both={both}/{tick} end={prev:F3} pass={pass}");
      table.Flush();
+     if(!pass){
+      string state=cycle?$"bound={player.Bicycle==bike} ready={bike&&bike.Ready} ride={bike&&bike.CanRide}":
+         $"bound={player.Car==car} human={car&&car.Human} flooded={car&&car.Flooded}";
+      Debug.LogError($"RAMP stopped lane={j} kit={label} tick={tick} {state} {YardState()}");
+     }
      if(cycle){
       float braking=Time.time+5;
       player.rideControls=new ValleyPlayer.Controls{jumpHeld=true};
