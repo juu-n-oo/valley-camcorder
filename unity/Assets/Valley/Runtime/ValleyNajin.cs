@@ -1767,7 +1767,8 @@ namespace ValleyCamcorder
    planted.Clear();stance.Clear();releasedFoot.Clear();
    leftToe=rightToe=default;
   }
-  Vector3 Plant(int side,Vector3 foot,bool on,bool carry,float angle,Vector3 front){
+  Vector3 Plant(int side,Vector3 foot,bool on,bool carry,float angle,Vector3 front,out float anchored){
+   anchored=0;
    ref var toe=ref (side<0?ref leftToe:ref rightToe);
    if(player.momentum.pose.y>.002f||speed<.12f||prone>.1f||seat>.1f||!controller.isGrounded){
     releasedFoot.Remove(side);planted.Remove(side);stance[side]=false;toe=default;return foot;
@@ -1785,6 +1786,7 @@ namespace ValleyCamcorder
     // Transfer weight off the planted foot before releasing it on a turn.
     var release=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.127f,.23f,slip));
     var contact=Vector3.Lerp(held,foot,release);
+    anchored=1-release;
     if(carry)toe.Load(Vector3.Dot(contact-foot,moveDirection),root.TransformDirection(moveDirection));
     stance[side]=true;return contact;
    }
@@ -1801,8 +1803,9 @@ namespace ValleyCamcorder
   }
   readonly RaycastHit[] soleHits=new RaycastHit[12];
   float GroundedAnkleHeight(Vector3 foot)=>GroundedAnkleHeight(foot,out _);
-  float GroundedAnkleHeight(Vector3 foot,out Vector3 normal){
-   normal=Vector3.up;
+  float GroundedAnkleHeight(Vector3 foot,out Vector3 normal)=>GroundedAnkleHeight(foot,out normal,out _);
+  float GroundedAnkleHeight(Vector3 foot,out Vector3 normal,out Collider floor){
+   normal=Vector3.up;floor=null;
    var world=root.TransformPoint(foot);
    var origin=new Vector3(world.x,root.position.y+.42f,world.z);
    int count=Physics.RaycastNonAlloc(origin,Vector3.down,soleHits,.90f,player.interactionMask,QueryTriggerInteraction.Ignore);
@@ -1813,10 +1816,46 @@ namespace ValleyCamcorder
     var obstacle=hit.collider;
     if(obstacle==controller||obstacle is CapsuleCollider&&obstacle.GetComponentInParent<ValleyCharacterDemo>())continue;
     closest=hit.distance;
+    floor=obstacle;
     normal=root.InverseTransformDirection(hit.normal);
     height=root.InverseTransformPoint(hit.point).y+foot.y;
    }
    return height;
+  }
+
+  float InclinedPitch(float raw,ValleyGrade grade){
+   // The same contact angles bound the airborne shoe animation.
+   float strike=1-.76f*grade.Up+.29f*grade.Down;
+   float release=1+.11f*grade.Up-.18f*grade.Down;
+   return raw*moveDirection.z*(raw<0?strike:release);
+  }
+  float SupportPitch(float step,float run,float rolling,ValleyGrade grade){
+   // Keep the strike and release angles. In a forward run let toe-off
+   // grow from the end of the heel catch, instead of rotating the entire
+   // loaded forefoot over only the closing half of a very short contact.
+   const float flat=.25f;
+   float begin=Mathf.Lerp(player.DriveContacts?.51f:.56f,flat,rolling);
+   float heel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(begin,1,step));
+   float pitch=Mathf.Lerp(-9,-12,run)*(1-Mathf.SmoothStep(0,1,step/flat))+heel*Mathf.Lerp(19,29,run);
+   return InclinedPitch(pitch,grade);
+  }
+  bool RollFoot(ref Vector3 foot,ref float surface,ref Vector3 normal,Collider floor,
+                int side,float width,float pitch,float weight){
+   if(weight<=0||!floor||floor.attachedRigidbody||normal.y<=.82904f)return false;
+   var shift=ValleyOutsole.RollTravel(pitch,normal,FieldUniform.Role!=FieldRole.Najin,side>0)*weight;
+   shift.x=side*Mathf.Clamp(side*(foot.x+shift.x),width,.24f)-foot.x;
+   if(shift.sqrMagnitude<1e-10f)return true;
+   var probe=new Vector3(foot.x+shift.x,0,foot.z+shift.z);
+   float next=GroundedAnkleHeight(probe,out var nextNormal,out var target);
+   // A ledge, moving support, stair or break in the plane cannot serve
+   // as a continuation of the same rolling surface. Keep the old pose.
+   if(!target||target.attachedRigidbody||nextNormal.y<=.82904f||
+      Vector3.Dot(normal,nextNormal)<.99f||
+      Mathf.Abs(Vector3.Dot(shift+Vector3.up*(next-surface),normal))*ChildScale>.003f)return false;
+   foot+=shift;
+   normal=nextNormal;
+   surface=next;
+   return true;
   }
 
   float ContactDuty(float stride)=>Mathf.Clamp(stride*ChildScale/player.GaitStepDistance,.08f,player.DriveContacts?.56f:.32f);
@@ -1851,15 +1890,8 @@ namespace ValleyCamcorder
    var grade=player.groundGrade;
    var foot=rest+moveDirection*(travel*stride+grade.Lead);
    // Sample terrain after world-space planting and lateral separation.
-   float heel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(player.DriveContacts?.51f:.56f,1,step));
-   // Match the last authored swing sample at touchdown, including the running heel angle.
-   float roll=supported?Mathf.Lerp(-9,-12,run)*(1-Mathf.SmoothStep(0,1,step*4))+heel*Mathf.Lerp(19,29,run):
-       Mathf.Lerp(Mathf.Lerp(19,-9,Mathf.SmoothStep(0,1,step)),air.y,run);
-   // Less heel-first on the climb, a firmer heel catch on descent. Shape
-   // the entire arc, including the last swing sample, to avoid a pitch step.
-   float strike=1-.76f*grade.Up+.29f*grade.Down;
-   float release=1+.11f*grade.Up-.18f*grade.Down;
-   pitch=roll*moveDirection.z*(roll<0?strike:release);
+   pitch=supported?SupportPitch(step,run,0,grade):
+       InclinedPitch(Mathf.Lerp(Mathf.Lerp(19,-9,Mathf.SmoothStep(0,1,step)),air.y,run),grade);
    float arch=supported?0:Mathf.Max(0,Mathf.Sin(step*Mathf.PI));
    float lift=0;
    if(!supported){
@@ -2430,6 +2462,14 @@ namespace ValleyCamcorder
    bool canYield=standing&&controller.isGrounded&&(speed>.12f||quietFeet)&&crouch<.0001f&&prone<.0001f&&seat<.0001f&&
        kneel<.0001f&&airborne<.0001f&&waterBlend<.0001f&&impulse.z<=.001f&&player.StrikeWeight<.0001f;
    bool carryToe=canYield&&!quietFeet&&player.DriveContacts;
+   float rolling=0;
+   if(carryToe&&run>0&&track>0&&!entry.Active&&!grade.OnTread&&!bike){
+    // The instantaneous and filtered travel headings must both agree
+    // with the body. Reverse steps, skid turns and strafing retain Plant.
+    float heading=Mathf.Min(Vector3.Dot(root.forward,worldVelocity.normalized),
+                            Vector3.Dot(root.forward,grade.Direction));
+    rolling=run*track*(1-grade.Steep)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.70f,.99f,heading));
+   }
    if(!carryToe)leftToe=rightToe=default;
    if(canYield)for(int side=-1;side<=1;side+=2){
     float a=phase+(side<0?0:Mathf.PI);
@@ -2442,9 +2482,19 @@ namespace ValleyCamcorder
      foot=MovingAnkle(restSole,a,stride,run,out _,out plant.pitch);
      foot.x+=side*HeelPath(a);
     }
-    foot=Plant(side,foot,!quietFeet,carryToe,a,restSole+moveDirection*(stride+grade.Lead));
-    foot.x=side*Mathf.Clamp(side*foot.x,FootLimit(side),.24f);
-    float surface=GroundedAnkleHeight(new Vector3(foot.x,0,foot.z),out plant.normal);
+    foot=Plant(side,foot,!quietFeet,carryToe,a,restSole+moveDirection*(stride+grade.Lead),out float anchored);
+    float limit=FootLimit(side);
+    foot.x=side*Mathf.Clamp(side*foot.x,limit,.24f);
+    float surface=GroundedAnkleHeight(new Vector3(foot.x,0,foot.z),out plant.normal,out var supportFloor);
+    if(rolling*anchored>0){
+     float progress=Mathf.Repeat(a/(2*Mathf.PI),1)/ReviewDuty;
+     float pitch=SupportPitch(progress,run,rolling*anchored,grade);
+     if(RollFoot(ref foot,ref surface,ref plant.normal,supportFloor,side,limit,pitch,rolling*anchored)){
+      bool uniform=FieldUniform.Role!=FieldRole.Najin;
+      foot.y+=ValleyOutsole.HeelLift(pitch,false,uniform,side>0)-ValleyOutsole.HeelLift(plant.pitch,false,uniform,side>0);
+      plant.pitch=pitch;
+     }
+    }
     foot.y=surface+foot.y/Mathf.Max(.82904f,plant.normal.y);
     plant.point=foot;
     if(side<0)leftPlant=plant;else rightPlant=plant;
@@ -2770,7 +2820,7 @@ namespace ValleyCamcorder
       ankle=CycleAnkleTarget(left);
      }else ankle=CyclePoint(cycleArm.Shoe)+Vector3.up*s.ankleOffset;
     }
-    else if(!entry.Active&&!loadedFoot.loaded)ankle=Plant(side,ankle,supporting,carryToe,a,front);
+    else if(!entry.Active&&!loadedFoot.loaded)ankle=Plant(side,ankle,supporting,carryToe,a,front,out _);
     if(!bike&&!entry.Active&&prone<.1f&&seat<.1f){
      // Keep each foot in its own lane, including the held contact after a reversal.
      float width=FootLimit(side);
@@ -2787,10 +2837,19 @@ namespace ValleyCamcorder
      // Keep the swing lift and avoid doubling the ground offset during a slide.
      var floorProbe=new Vector3(ankle.x,0,ankle.z);
      float influence=(1-crouch)*(1-airborne)*(1-Mathf.Clamp01(impulse.z*6));
-     float groundY=GroundedAnkleHeight(floorProbe,out soleNormal);
+     float groundY=GroundedAnkleHeight(floorProbe,out soleNormal,out var underSwing);
+     float flight=Mathf.InverseLerp(ReviewDuty,1,Mathf.Repeat(a/(2*Mathf.PI),1));
+     // The swing is unanchored. Match the offsets at the two limits and
+     // blend each one away over the same arc as the existing toe release.
+     if(!supporting&&rolling>0){
+      float fade=Mathf.SmoothStep(1,0,Mathf.Min(flight,1-flight)/.36f);
+      if(fade>0){
+       float edgePitch=SupportPitch(flight<.5f?1:0,run,rolling,grade);
+       RollFoot(ref ankle,ref groundY,ref soleNormal,underSwing,side,FootLimit(side),edgePitch,rolling*fade);
+      }
+     }
      ankle.y+=(groundY+ankle.y*(1/Mathf.Max(.82904f,soleNormal.y)-1))*influence;
      // Ease off at toe-off and realign before contact using the same probe.
-     float flight=Mathf.InverseLerp(ReviewDuty,1,Mathf.Repeat(a/(2*Mathf.PI),1));
      float unweight=Mathf.SmoothStep(0,1,flight*4)*Mathf.SmoothStep(0,1,(1-flight)*4);
      float release=unweight*(1-.80f*grade.Weight);
      if(release>.0001f&&soleNormal.y<.99997f){

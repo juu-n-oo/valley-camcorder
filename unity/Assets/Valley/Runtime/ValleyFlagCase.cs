@@ -11,8 +11,11 @@ namespace ValleyCamcorder
 
         [SerializeField, Min(.1f)] float flightSpeed=19;
         [SerializeField, Min(0)] float boostTime=.32f;
-        [SerializeField, Min(.02f)] float fuse=.85f;
-        [SerializeField, Min(.1f)] float radius=6;
+        internal const float StandardDelay=.85f,StandardRadius=6;
+        [SerializeField, Min(.02f)] float fuse=StandardDelay;
+        [SerializeField, Min(.1f)] float radius=StandardRadius;
+        internal float BlastRadius=>radius;
+        internal float ImpactDelay=>fuse;
         [SerializeField, Min(0)] float damage=85;
         [SerializeField, Min(0)] float knockback=11;
 

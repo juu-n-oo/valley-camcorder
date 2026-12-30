@@ -133,6 +133,22 @@ namespace ValleyCamcorder
     // Rotation is measured relative to the support plane, not world up.
     internal static class ValleyOutsole
     {
+        // Relative to a flat tread at the same stance anchor, advance
+        // the ankle by integral(height d pitch) so the touching material
+        // has zero tangential velocity. The height changes as contact moves
+        // from heel through the sole to the toe. On a slope its normal
+        // component also contributes to the horizontal displacement.
+        internal static Vector3 RollTravel(float pitch,Vector3 normal,bool uniform,bool right){
+            float h0=HeelLift(0,false,uniform,right);
+            float hm=HeelLift(.5f*pitch,false,uniform,right);
+            float h1=HeelLift(pitch,false,uniform,right);
+            float arc=pitch*Mathf.Deg2Rad*(.16891f+(h0+4*hm+h1)/6);
+            var along=Quaternion.FromToRotation(Vector3.up,normal)*Vector3.forward;
+            var shift=along*arc+normal*(h1-h0);
+            shift.y=0; // GroundedAnkleHeight supplies the height at the new position.
+            return shift;
+        }
+
         internal static float HeelLift(float pitch,bool patrol,bool uniform=false,bool right=false)
         {
             float rad=pitch*Mathf.Deg2Rad;

@@ -1451,18 +1451,29 @@ namespace ValleyCamcorder
    yield return Frames(8,default);
    var total=gear.Total;var untouched=gear.Ammo;
    int visibleFrames=0,least=20,most=0;
+   bool refillView=false,exchangeView=false;
+   var exchanged=new PatrolAttachment();
    for(int i=0;i<350&&partner30.RefillCycles==0;i++){
     yield return Frames(1,default);
     var refill=partner30.RefillVisual;
     if(!refill||!refill.gameObject.activeInHierarchy)continue;
-    if(refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.033f,.0251f))>.0001f){
+    if(partner30.DisplayCar&&partner30.DisplayCar.gameObject.activeInHierarchy){
+     Require(false,"Patrol presents the car before putting the case away");yield break;
+    }
+    if(!refill.parent||refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.033f,.0251f))>.0001f){
      Require(false,"Refill socket detached");yield break;
     }
     if(visibleFrames%4==0){
      int seen=refill.GetComponentsInChildren<Transform>().Count(t=>t.name=="Marble glass shell");
      least=Math.Min(least,seen);most=Math.Max(most,seen);
     }
-    if(++visibleFrames==32)CaptureAt("11-refill.png",refill.position+partner30.Figure.forward*.24f-partner30.Figure.right*.18f+Vector3.up*.39f,refill.position,46);
+    if(++visibleFrames==32){
+     var glass=refill.GetComponentsInChildren<MeshFilter>().Where(p=>p.name=="Marble glass shell"&&p.sharedMesh)
+      .Select(p=>p.transform.TransformVector(Vector3.right*p.sharedMesh.bounds.size.x).magnitude*1000).ToArray();
+     Debug.Log($"PATROL REFILL scale={refill.lossyScale:F4} shells={glass.Length} diameterMm={glass.DefaultIfEmpty(-1).Min():F3}..{glass.DefaultIfEmpty(-1).Max():F3}");
+     refillView=PatrolView("11-refill.png",partner30,refill,
+      partner30.Figure.forward*.24f-partner30.Figure.right*.18f+Vector3.up*.39f,46);
+    }
    }
    if(!Require(visibleFrames>=15&&partner30.RefillVisual&&!partner30.RefillVisual.gameObject.activeSelf,$"NPC glass refill tracked and released over {visibleFrames} samples"))yield break;
    if(!Require(least==12&&most==20,$"NPC cosmetic count {least} to {most}"))yield break;
@@ -1475,10 +1486,13 @@ namespace ValleyCamcorder
      if(shown>0)break;
      continue;
     }
-    exclusive&=!partner30.RefillVisual.gameObject.activeSelf&&diecast.parent.name=="handR";
-    if(++shown==22)CaptureAt("12-exchange.png",diecast.position+partner30.Figure.forward*.52f+Vector3.up*.26f+partner30.Figure.right*.25f,diecast.position,50);
+    exchanged.Measure(diecast,partner30.RefillVisual);
+    exclusive&=!partner30.RefillVisual.gameObject.activeSelf&&diecast.parent&&diecast.parent.name=="handR";
+    if(++shown==22)exchangeView=PatrolView("12-exchange.png",partner30,diecast,
+     partner30.Figure.forward*.52f+Vector3.up*.26f+partner30.Figure.right*.25f,50);
    }
    if(!Require(exclusive&&shown>=22&&!partner30.DisplayCar.gameObject.activeSelf,$"Case to diecast exchange on separate hands over {shown} samples"))yield break;
+   if(!Require(exchanged.Report("exchange",shown),"Patrol car true to size throughout the refill exchange"))yield break;
    player.SetAnimationDemo(false,false);
    if(!Require(partner30.RefillCycles==1&&gear.Total==total&&gear.Ammo==untouched&&!gear.Busy,"Autonomous case cycle leaves player inventory and action untouched"))yield break;
    player.Warp(road,180,0);
@@ -1749,6 +1763,8 @@ namespace ValleyCamcorder
    for(int wait=0;wait<85&&(!npc.DisplayCar||!npc.DisplayCar.gameObject.activeSelf);wait++)yield return Frames(1,default);
    if(!Require(npc.DisplayCar&&npc.DisplayCar.gameObject.activeSelf,"NPC displays its diecast during inspection"))yield break;
    var toy=npc.DisplayCar;
+   var inspected=new PatrolAttachment();
+   inspected.Measure(toy,npc.RefillVisual);
    float inHand=toy.TransformVector(Vector3.forward*toy.GetComponent<MeshFilter>().sharedMesh.bounds.size.z).magnitude;
    if(!Require(Mathf.Abs(inHand-length)<.0001f,"Hand and world diecast length match "+inHand))yield break;
    var hand=toy.parent;
@@ -1756,17 +1772,21 @@ namespace ValleyCamcorder
    var toyStart=toy.position;
    for(int frame=0;frame<15;frame++){
     yield return Frames(1,default);
-    if(!Require(toy.parent==hand&&Vector3.Distance(toy.position,hand.TransformPoint(socket))<.0001f,"Patrol palm attachment "+frame))yield break;
+    inspected.Measure(toy,npc.RefillVisual);
+    if(!Require(toy.parent==hand&&Vector3.Distance(toy.position,hand.TransformPoint(socket))<.0001f&&
+     (toy.lossyScale-Vector3.one).sqrMagnitude<.000001f,"Patrol palm attachment and true scale "+frame))yield break;
    }
    if(!Require(Vector3.Distance(toy.position,toyStart)>.04f,"Display hand moves with the car"))yield break;
-   CaptureAt("10-patrol-car.png",toy.position+npc.Figure.forward*.23f+npc.Figure.right*.18f+Vector3.up*.13f,toy.position,40);
+   if(!Require(inspected.Report("inspection",16),"Patrol inspection hand retains full-size car"))yield break;
+   bool handView=PatrolView("10-patrol-car.png",npc,toy,npc.Figure.forward*.23f+npc.Figure.right*.18f+Vector3.up*.13f,40);
+   int rangeViews=0;
    var direction33=(npc.Figure.forward+.35f*npc.Figure.right+.15f*Vector3.up).normalized;
    foreach(int range33 in new[]{3,6,9}){
-    var observer=toy.position+direction33*range33;
-    CaptureAt($"20-car-{range33}.png",observer,toy.position,50);
+    if(PatrolView($"20-car-{range33}.png",npc,toy,direction33*range33,50,false))++rangeViews;
    }
    yield return Frames(80,default);
    if(!Require(!toy.gameObject.activeSelf,"Patrol prop hidden after gesture"))yield break;
+   Debug.Log($"PATROL VIEWS refill={refillView} exchange={exchangeView} inspect={handView} ranges={rangeViews}/3");
    var poses=new[]{"wave","think","splayed","cover_mouth","open_palm","finger_gun","fist","clasp","rest"};
    foreach(var side in new[]{player.hands.WeaponLeft,player.hands.WeaponRight}){
     foreach(string pose in poses){
@@ -1860,6 +1880,145 @@ namespace ValleyCamcorder
    CaptureAt(name,center+offset,center,gear.Action=="inspect"?72:46);
   }
   void CaptureProjectile(string name,Vector3 at,float radius)=>CaptureAt(name,at+new Vector3(radius*5,radius*3,-radius*5),at,34);
+  sealed class PatrolAttachment{
+   Transform palm;
+   float peakSocket,peakScale,peakSize,lastLength;
+   int frames;
+   bool linked=true;
+   internal void Measure(Transform car,Transform other){
+    if(!car||!car.parent||!car.gameObject.activeInHierarchy||!car.TryGetComponent<MeshFilter>(out var part)||!part.sharedMesh){
+     linked=false;return;
+    }
+    if(frames++==0)palm=car.parent;
+    linked&=palm&&car.parent==palm&&car.parent.name=="handR"&&(!other||!other.gameObject.activeInHierarchy);
+    var socket=car.parent.TransformPoint(new Vector3(0,-.064f,.05f));
+    peakSocket=Mathf.Max(peakSocket,Vector3.Distance(socket,car.position));
+    peakScale=Mathf.Max(peakScale,(car.lossyScale-Vector3.one).magnitude);
+    float authored=part.sharedMesh.bounds.size.z;
+    lastLength=car.TransformVector(Vector3.forward*authored).magnitude;
+    peakSize=Mathf.Max(peakSize,Mathf.Abs(lastLength-authored));
+   }
+   internal bool Report(string stage,int expected){
+    bool ok=linked&&frames==expected&&frames>0&&peakSocket<.0001f&&peakSize<.0001f&&peakScale<.001f;
+    Debug.Log($"PATROL HOLD stage={stage} samples={frames}/{expected} handR={linked} lengthMm={lastLength*1000:F3} sizeErrorMm={peakSize*1000:F4} socketMm={peakSocket*1000:F4} scaleError={peakScale:F6} pass={ok}");
+    return ok;
+   }
+  }
+  // Scene colliders catch bad camera positions cheaply. A second render with
+  // just the prop hidden also catches scenery without collision and the NPC's
+  // own glove. Both frames use the same lens, world and animation sample.
+  bool PatrolView(string name,ValleyCharacterDemo actor,Transform prop,Vector3 offset,float fov,bool pair=true){
+   var parts=prop.GetComponentsInChildren<Renderer>().Where(r=>r.enabled&&!r.forceRenderingOff&&
+    r.shadowCastingMode!=ShadowCastingMode.ShadowsOnly).ToArray();
+   if(parts.Length==0){Debug.LogWarning($"PATROL TOY view={name} no active renderer");return false;}
+   var bounds=parts[0].bounds;
+   foreach(var part in parts)bounds.Encapsulate(part.bounds);
+   var focus=bounds.center;
+   var corners=new Vector3[8];
+   for(int i=0;i<8;i++)corners[i]=focus+Vector3.Scale(bounds.extents,
+    new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+   Physics.SyncTransforms();
+   var hits=new RaycastHit[32];
+   bool Clear(Vector3 from,Vector3 to){
+    var vector=to-from;
+    int count=Physics.RaycastNonAlloc(from,vector.normalized,hits,vector.magnitude-.002f,
+     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    for(int k=0;k<count;k++){
+     var tr=hits[k].collider.transform;
+     if(!tr.IsChildOf(actor.transform)&&!tr.IsChildOf(player.transform))return false;
+    }
+    return count<hits.Length;
+   }
+   const int w=1100,h=825;
+   var original=player.view;
+   var go=new GameObject("Patrol exchange review lens");
+   var view=go.AddComponent<Camera>();
+   view.CopyFrom(original);view.enabled=false;view.rect=new Rect(0,0,1,1);
+   view.nearClipPlane=.003f;view.aspect=(float)w/h;
+   var previous=RenderTexture.active;
+   var target=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+   var live=new Texture2D(w,h,TextureFormat.RGBA32,false);
+   var bare=new Texture2D(w,h,TextureFormat.RGBA32,false);
+   void Read(Texture2D frame){
+    RenderPipeline.SubmitRenderRequest(view,new RenderPipeline.StandardRequest{destination=target});
+    RenderTexture.active=target;
+    frame.ReadPixels(new Rect(0,0,w,h),0,0,false);frame.Apply(false,false);
+   }
+   bool Find(string file,Vector3 preferred,float angle,Vector3 other,out Vector3 selected){
+    selected=Vector3.zero;
+    view.fieldOfView=angle;view.ResetProjectionMatrix();
+    var flat=Vector3.ProjectOnPlane(preferred,Vector3.up).normalized;
+    int draws=0,best=-1,area=0,span=0;
+    bool broad=false;
+    bool opposite=other.sqrMagnitude>.01f;
+    int[] turns={0,35,-35,70,-70,105,-105,140,-140,180};
+    byte[] image=null;
+    for(int pass=0;pass<turns.Length*2&&draws<4;pass++){
+     var horizontal=Quaternion.AngleAxis(turns[pass%turns.Length],Vector3.up)*flat;
+     if(opposite&&Vector3.Dot(horizontal,other)>.01f)continue;
+     var delta=pass<turns.Length?horizontal*Vector3.ProjectOnPlane(preferred,Vector3.up).magnitude
+      +Vector3.up*preferred.y:(horizontal+Vector3.up*1.38f).normalized*preferred.magnitude;
+     var eye=focus+delta;
+     if(!Clear(focus,eye)||!Clear(eye,focus))continue;
+     view.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(-delta));
+     var lo=Vector2.one;var hi=Vector2.zero;
+     bool whole=true;
+     foreach(var point in corners){
+      var q=view.WorldToViewportPoint(point);
+      if(q.z<=view.nearClipPlane||q.x<.02f||q.x>.98f||q.y<.02f||q.y>.98f||!Clear(eye,point)){
+       whole=false;break;
+      }
+      lo=Vector2.Min(lo,q);hi=Vector2.Max(hi,q);
+     }
+     if(!whole)continue;
+     ++draws;
+     try{
+      foreach(var part in parts)part.forceRenderingOff=true;
+      Read(bare);
+     }finally{foreach(var part in parts)part.forceRenderingOff=false;}
+     Read(live);
+     int x0=Mathf.FloorToInt(w*lo.x),x1=Mathf.CeilToInt(w*hi.x);
+     int y0=Mathf.FloorToInt(h*lo.y),y1=Mathf.CeilToInt(h*hi.y);
+     var a=live.GetRawTextureData<Color32>();var b=bare.GetRawTextureData<Color32>();
+     int changed=0,left=x1,right=x0,bottom=y1,top=y0;
+     for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
+      var p=a[y*w+x];var q=b[y*w+x];
+      if(Math.Abs(p.r-q.r)+Math.Abs(p.g-q.g)+Math.Abs(p.b-q.b)<12)continue;
+      ++changed;left=Math.Min(left,x);right=Math.Max(right,x);bottom=Math.Min(bottom,y);top=Math.Max(top,y);
+     }
+     int box=(x1-x0)*(y1-y0);
+     int extent=changed==0?0:Math.Max(right-left,top-bottom)+1;
+     // Prefer a broad outline to a thin edge glimpsed behind the wrist.
+     bool clear=changed*10>=box&&extent*2>=Math.Max(x1-x0,y1-y0);
+     if(!clear&&changed<=best)continue;
+     best=changed;area=box;selected=delta;span=extent;broad=clear;
+     image=live.EncodeToPNG();
+     if(broad)break;
+    }
+    if(image!=null)File.WriteAllBytes(Path.Combine(folder,file),image);
+    else{
+     selected=preferred;
+     view.transform.SetPositionAndRotation(focus+preferred,Quaternion.LookRotation(-preferred));
+     Read(live);File.WriteAllBytes(Path.Combine(folder,file),live.EncodeToPNG());
+    }
+    bool shown=best>=3&&span>=2;
+    Debug.Log($"PATROL TOY view={file} target={focus:F3} cam={focus+selected:F3} range={selected.magnitude:F3} checks={draws} framed={image!=null} visiblePx={best} boxPx={area} spanPx={span} broad={broad} visible={shown}");
+    return shown;
+   }
+   try{
+    player.view=view;
+    bool found=Find(name,offset,fov,Vector3.zero,out var chosen);
+    if(pair){
+     var forward=Vector3.ProjectOnPlane(found?chosen:offset,Vector3.up).normalized;
+     var reverse=Vector3.up*.13f-forward*.255f;
+     found&=Find("opposite-"+name,reverse,44,forward,out _);
+    }
+    return found;
+   }finally{
+    player.view=original;RenderTexture.active=previous;
+    Destroy(live);Destroy(bare);RenderTexture.ReleaseTemporary(target);Destroy(go);
+   }
+  }
   void CaptureAt(string name,Vector3 at,Vector3 focus,float fov){
    var original=player.view;var go=new GameObject("Independent marble review camera");var view=go.AddComponent<Camera>();view.CopyFrom(original);view.enabled=false;
    view.transform.SetPositionAndRotation(at,Quaternion.LookRotation(focus-at));view.fieldOfView=fov;view.nearClipPlane=.003f;

@@ -509,6 +509,67 @@ namespace ValleyCamcorder
                     if(sample.tip)d.tipDepth=Mathf.Max(d.tipDepth,depth);
                 }
             }
+            // Imported display FBX meshes can discard their CPU copy. Only the
+            // explicit --mark-grip review samples the immutable render buffers.
+            // GetData belongs to the request. Drop the buffer wrappers in all
+            // cases and keep only the decoded positions and indices for this hand.
+            int gpuParts,gpuVertices,gpuFaces;
+            static byte[] RenderBytes(GraphicsBuffer buffer){
+                if(buffer==null||!buffer.IsValid())throw new System.InvalidOperationException("no render buffer");
+                var read=UnityEngine.Rendering.AsyncGPUReadback.Request(buffer);
+                read.WaitForCompletion();
+                if(!read.done||read.hasError)throw new System.InvalidOperationException("GPU copy unavailable");
+                return read.GetData<byte>().ToArray();
+            }
+            static int[][] ReadScanGeometry(Mesh mesh,List<Vector3> vertices){
+                const UnityEngine.Rendering.VertexAttribute position=UnityEngine.Rendering.VertexAttribute.Position;
+                if(!SystemInfo.supportsAsyncGPUReadback||!mesh.HasVertexAttribute(position)||
+                   mesh.GetVertexAttributeDimension(position)<3||mesh.vertexCount<=0||mesh.subMeshCount<=0)
+                    throw new System.NotSupportedException("no position stream or GPU readback");
+                int size=mesh.GetVertexAttributeFormat(position) switch{
+                    UnityEngine.Rendering.VertexAttributeFormat.Float32=>4,
+                    UnityEngine.Rendering.VertexAttributeFormat.Float16=>2,
+                    _=>throw new System.NotSupportedException("unsupported position encoding")
+                };
+                int stream=mesh.GetVertexAttributeStream(position);
+                int offset=mesh.GetVertexAttributeOffset(position),stride=mesh.GetVertexBufferStride(stream);
+                if(offset<0||stride<offset+3*size)throw new System.FormatException("position layout");
+                byte[] raw;
+                using(var vb=mesh.GetVertexBuffer(stream))raw=RenderBytes(vb);
+                if(raw.LongLength<(long)stride*mesh.vertexCount)throw new System.FormatException("vertex buffer size");
+                float Position(int p)=>size==4?System.BitConverter.ToSingle(raw,p):
+                    Mathf.HalfToFloat(System.BitConverter.ToUInt16(raw,p));
+                var extent=mesh.bounds;
+                extent.Expand(.002f*(1+extent.size.magnitude));
+                vertices.Clear();
+                for(int i=0;i<mesh.vertexCount;i++){
+                    int p=i*stride+offset;
+                    var vertex=new Vector3(Position(p),Position(p+size),Position(p+2*size));
+                    if(!float.IsFinite(vertex.sqrMagnitude)||!extent.Contains(vertex))
+                        throw new System.FormatException("position outside mesh bounds");
+                    vertices.Add(vertex);
+                }
+                byte[] data;
+                using(var ib=mesh.GetIndexBuffer())data=RenderBytes(ib);
+                int bytes=mesh.indexFormat==UnityEngine.Rendering.IndexFormat.UInt16?2:4;
+                var triangles=new int[mesh.subMeshCount][];
+                for(int s=0;s<triangles.Length;s++){
+                    if(mesh.GetTopology(s)!=MeshTopology.Triangles)throw new System.NotSupportedException("non-triangle submesh");
+                    int first=checked((int)mesh.GetIndexStart(s)),count=checked((int)mesh.GetIndexCount(s));
+                    int origin=checked((int)mesh.GetBaseVertex(s));
+                    if(count%3!=0||((long)first+count)*bytes>data.LongLength)
+                        throw new System.FormatException("index buffer size");
+                    var indices=triangles[s]=new int[count];
+                    for(int i=0;i<count;i++){
+                        int p=(first+i)*bytes;
+                        int index=checked(origin+(bytes==2?System.BitConverter.ToUInt16(data,p):
+                            (int)System.BitConverter.ToUInt32(data,p)));
+                        if((uint)index>=(uint)vertices.Count)throw new System.FormatException("vertex index");
+                        indices[i]=index;
+                    }
+                }
+                return triangles;
+            }
             void ReadGripFaces(bool left,List<string> scanParts){
                 if(skinFaces.Count==0)return;
                 var bounds=new Bounds(skinFaces[0].a,Vector3.zero);
@@ -524,7 +585,20 @@ namespace ValleyCamcorder
                     if(scanParts==null&&part.name is not ("Launcher part" or "Cartridge part"))continue;
                     if(!Visible(part.GetComponent<MeshRenderer>()))continue;
                     var mesh=part.sharedMesh;
-                    if(!mesh||!mesh.isReadable){++missing;continue;}
+                    if(!mesh){++missing;continue;}
+                    int[][] gpu=null;
+                    if(!mesh.isReadable){
+                        if(scanParts==null){++missing;continue;}
+                        try{
+                            gpu=ReadScanGeometry(mesh,vertices);
+                            ++gpuParts;gpuVertices+=vertices.Count;
+                            foreach(var indicesForPart in gpu)gpuFaces+=indicesForPart.Length/3;
+                        }catch(System.Exception error){
+                            ++missing;
+                            Debug.LogWarning($"MARK-BUFFER id={id} pose={phase} left={left} part={part.name} mesh={mesh.name} coverage=False reason={error.Message}");
+                            continue;
+                        }
+                    }
                     int number;
                     if(scanParts!=null){
                         // Scans have submeshes and overlapping sheets. Do not
@@ -536,13 +610,14 @@ namespace ValleyCamcorder
                         if(fields.Length<3||!int.TryParse(fields[1],out number)){++missing;continue;}
                     }
                     var transform=Local(part.transform);
-                    mesh.GetVertices(vertices);
+                    if(gpu==null)mesh.GetVertices(vertices);
                     if(scanParts==null&&number==(id==1?18:id==2?23:34)&&part.name=="Launcher part")
                         ReadHandle(left,vertices,mesh.triangles,transform);
                     for(int i=0;i<vertices.Count;i++)vertices[i]=transform.MultiplyPoint3x4(vertices[i]);
                     for(int s=0;s<mesh.subMeshCount;s++){
                         if(scanParts!=null&&mesh.GetTopology(s)!=MeshTopology.Triangles){++missing;continue;}
-                        mesh.GetTriangles(indices,s);
+                        if(gpu==null)mesh.GetTriangles(indices,s);
+                        else{indices.Clear();indices.AddRange(gpu[s]);}
                         for(int i=0;i<indices.Count;i+=3){
                             var q=new Facet{part=number,a=vertices[indices[i]],b=vertices[indices[i+1]],c=vertices[indices[i+2]]};
                             var lo=Low(q);var hi=High(q);
@@ -606,7 +681,7 @@ namespace ValleyCamcorder
                 bool covered=renderers>0&&missing==0&&mixed.Count>0;
                 foreach(var d in fingers)covered&=d.tips>0;
                 if(scan){
-                    Debug.Log($"MARK-SKIN id={id} pose={phase} left={left} coverage={covered} baked={renderers} unsupported={missing} skin={skinFaces.Count} housing={mixed.Count} parts={scanParts.Count} excluded={ambiguous} skipped={omitted} rmsMm={rms:F3} bakeMaxMm={peak:F3} signed=False");
+                    Debug.Log($"MARK-SKIN id={id} pose={phase} left={left} coverage={covered} baked={renderers} unsupported={missing} skin={skinFaces.Count} housing={mixed.Count} parts={scanParts.Count} excluded={ambiguous} skipped={omitted} rmsMm={rms:F3} bakeMaxMm={peak:F3} signed=False gpuParts={gpuParts} gpuVertices={gpuVertices} gpuFaces={gpuFaces}");
                     for(int i=0;i<5;i++){
                         var d=fingers[i];
                         string part=d.part>=0?scanParts[d.part]:"none";
