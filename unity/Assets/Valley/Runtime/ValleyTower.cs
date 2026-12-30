@@ -141,13 +141,14 @@ namespace ValleyCamcorder
    building=floor=0;
    room="Street";return false;
   }
-  // The parking slab is pitched in +Z. This branch only covers its XY
-  // footprint (x=-38..34,z=90..180): the west hill and upper shelf lie outside.
+  // Keep block_plan.grade_at and all public approach probes in agreement.
+  // The second terrace starts above the civic yard.
   internal static float StreetHeight(float x,float z){
    float t=Mathf.Clamp01((z-9)/246);
    float w=Mathf.Clamp01((-31-x)/61);
    float a=Mathf.Clamp01((z-41)/170);
-   return 9.5f+w*w*(3-2*w)*(.96f+4.48f*a*a*(3-2*a))+t*t*(3-2*t)*1.7f+
+   float b=Mathf.Clamp01((z-203)/42);
+   return 9.5f+w*w*(3-2*w)*(.96f+4.48f*a*a*(3-2*a)+1.17f*b*b*(3-2*b))+t*t*(3-2*t)*1.7f+
     .24f*Mathf.Sin(.025f*z)+.22f*Mathf.Cos(.018f*x)+
     .024f*Mathf.Sin(.51f*x+.16f*z)+.012f*Mathf.Cos(.79f*x-.66f*z);
   }

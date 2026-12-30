@@ -2,12 +2,50 @@
 from block_shell import *
 from block_lettering import sign_ko
 
+def canopy_fold(body,bx,swatch,reach,drawn):
+    # 05:36, 05:43: short alternating bands between two jointed arms.
+    # The front valance hangs independently from the curved fabric.
+    reach=reach if drawn else .16
+    tone=swatch[1]
+    hem=2.486-.188*reach
+    beam=6.431+reach
+    body.box((6,'73766d'),bx,2.437,6.495,4.424,.09,.11)
+    for side in (-1,1):
+        x=bx+2.135*side
+        elbow=(x-.3*side,2.353-.121*reach,6.51+reach*.48)
+        body.rod(RAIL,(x,2.436,6.412),elbow,.021,n=7)
+        body.rod(RAIL,elbow,(x,hem-.023,beam-.054),.018,n=7)
+        body.box((6,'9d9b88'),*elbow,.078,.049,.065)
+    body.rod((6,'b5b2ac'),(bx-2.222,hem-.022,beam-.047),(bx+2.222,hem-.022,beam-.047),.028,n=9)
+    pitch=4.458/32
+    for k in range(32):
+        left=bx-2.229+pitch*k
+        col=tone if k%2 else 'f4eed6'
+        def sheet(a,h,z,w):
+            return (left+a*pitch,h,6.431+z*reach+w)
+        for m in range(3):
+            t=m/3;u=(m+1)/3
+            def edge(q,t):return sheet(q,2.464-.188*reach*t+.022*t-.025*sin(t*pi),t,0)
+            seq=[edge(0,u),edge(1,u),edge(1,t),edge(0,t)]
+            body.face(seq,(10,shade(col,.94+.05*m)))
+            body.face(seq[::-1],(10,shade(col,.559)))
+        for j in range(2):
+            def fold(q,lower):
+                wave=sin((k+q)*pi*.5)
+                return sheet(q,hem-(.124+.046*wave if lower else 0),1,(.016*wave-.014) if lower else 0)
+            l=j*.5;r=l+.5
+            seq=[fold(l,True),fold(r,True),fold(r,False),fold(l,False)]
+            body.face(seq,(10,col))
+            body.face(seq[::-1],(10,shade(col,.55)))
+
 def commons(body,x,z,name,yaw,height):
     from block_shops import TENANTS
+    from block_shopfront import caption, stands
     offset=(x,height,z)
     def block(a,b,c,w,h,d,bank='indoorStone'):
         solid(tr((a,b,c),offset,yaw),(w,h,d),bank,yaw,kind="Shop")
     names=TENANTS[name=='west']
+    stands(offset,yaw,name=='west')
     # Designed shopfronts, no brand names, addresses or people.
     colors=['ab2c29','296c6d','25619b','ea983e','1964a5','ad393e','278277','bc6043']
     # Both floor spandrels close at the head of each entrance.
@@ -33,7 +71,7 @@ def commons(body,x,z,name,yaw,height):
                     # The breakable display panes expose the shop and occupants.
                     body.box((6,'747e77'),bx+dx-.512,y+1.446,6.242,.04,1.836,.09)
                     body.box((6,'666e67'),bx+dx,y+1.856,6.234,1.032,.043,.054,11)
-                    if not level:
+                    if not level and (k+j)%2==0:
                         # Pale vertical striping behind the panes, one shaded
                         # storefront awning has been rolled away for the summer.
                         if k!=0:
@@ -45,19 +83,9 @@ def commons(body,x,z,name,yaw,height):
                             body.box((6,'d6ccb1'),bx+dx,1.634,6.246,.505,.065,.062)
                             body.rod(RAIL,(bx+dx+.31,.79,6.303),(bx+dx+.31,1.489,6.303),.029)
                 body.box((7,'aea594'),bx,y+.409,6.159,4.494,.165,.304)
-                body.box((6,'d2d1c3'),bx,y+2.673,6.196,4.517,.656,.461)
-                body.plate(canopy,bx,y+2.673,6.432,4.442,.588)
-                msg=names[idx]
-                sign_ko(body,msg,(6,'fff6d7'),bx,y+2.66,6.454,.416,1.532 if len(msg)<4 else 1.18)
-                if not level and (j+front)%3!=0:
-                    for k in range(11):
-                        xx=bx-2.283+.414*k
-                        col=canopy if k%2 else (10,'f3deb4')
-                        body.face([(xx,2.15,7.034),(xx+.415,2.15,7.034),
-                                   (xx+.415,2.406,6.208),(xx,2.406,6.208)],col)
-                        body.face([(xx,2.406,6.208),(xx+.415,2.406,6.208),
-                                   (xx+.415,2.15,7.034),(xx,2.15,7.034)],(10,'915f4b'))
-                        body.plate(col,xx+.207,2.061,7.039,.414,.178)
+                caption(body,bx,y,idx+8*int(name=='west'),j,names[idx],canopy)
+                if not level:
+                    canopy_fold(body,bx,canopy,1.338 if front else 1.617,(j+front)%4!=0)
     body.frame()
     # Public walkway. White enamel rail flanking an open stair void.
     for s in (-1,1):

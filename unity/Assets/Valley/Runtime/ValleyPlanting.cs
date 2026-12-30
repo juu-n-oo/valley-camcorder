@@ -30,6 +30,7 @@ namespace ValleyCamcorder
             public int model;
             public float[] at;
             public float size,turn;
+            public bool background;
         }
         [Serializable] sealed class Manifest {
             public Species[] models;
@@ -107,15 +108,23 @@ namespace ValleyCamcorder
             foreach(var mesh in Resources.LoadAll<Mesh>("Block/Canopy"))meshByName.Add(mesh.name,mesh);
             var totals=new int[catalog.Length];
             foreach(var site in design.plants)totals[site.model]++;
-            draws=new Group[catalog.Length*3];
+            // The last five shared meshes are silhouettes of the same
+            // branches at skyline distances. No extra shrub/grass groups.
+            int baseCount=catalog.Length*3;
+            draws=new Group[baseCount+5];
             for(int i=0;i<draws.Length;i++){
+                int type=i<baseCount?i/3:i-baseCount;
+                int detail=i<baseCount?i%3:3;
                 if(!meshByName.TryGetValue("ValleyMesh-"+i+"-0",out var mesh))return false;
-                if(mesh.GetIndexCount(0)!=3*catalog[i/3].counts[i%3])return false;
-                draws[i]=new Group{mesh=mesh,pose=new Matrix4x4[totals[i/3]]};
+                if(catalog[type].counts.Length<=detail||
+                    mesh.GetIndexCount(0)!=3*catalog[type].counts[detail])return false;
+                draws[i]=new Group{mesh=mesh,pose=new Matrix4x4[totals[type]]};
             }
             FieldStartup.FinishScenery("garden",meshByName.Values);
             garden=new Material(stock){name="Summer estate vegetation"};
-            envelope=new Bounds(transform.position+new Vector3(-45,17,134),new Vector3(418,80,403));
+            // Bind the draw bounds to this planting pass, including the outer row
+            // of the expanded estate and the reach of overhanging crowns.
+            envelope=default;
             for(int i=0;i<planted.Length;i++){
                 var site=design.plants[i];
                 var spec=catalog[site.model];
@@ -125,7 +134,10 @@ namespace ValleyCamcorder
                 float half=spec.height*.5f;
                 planted[i]=new Placement{species=site.model,pose=pose,size=site.size,
                     center=at+Vector3.up*half*site.size,radius=Mathf.Sqrt(spec.reach*spec.reach+half*half)*site.size+.42f};
-                if(spec.radius<=0)continue;
+                var canopyBounds=new Bounds(planted[i].center,Vector3.one*(2*planted[i].radius));
+                if(i==0)envelope=canopyBounds;
+                else envelope.Encapsulate(canopyBounds);
+                if(spec.radius<=0||site.background)continue;
                 var node=new GameObject(spec.label+" "+i);
                 var tr=node.transform;
                 tr.SetParent(transform,false);
@@ -193,9 +205,9 @@ namespace ValleyCamcorder
                 for(;k<6;k++)if(planes[k].GetDistanceToPoint(item.center)<-item.radius-margin)break;
                 if(k!=6)continue;
                 float screen=r/(item.size*item.size);
-                int lod=tree?(screen<16*16?0:screen<52*52?1:2):
+                int lod=tree?(screen<16*16?0:screen<52*52?1:screen<149*149?2:3):
                     grass?(screen<6*6?0:screen<20*20?1:2):(screen<5.8f*5.8f?0:screen<19*19?1:2);
-                var group=draws[key*3+lod];
+                var group=draws[lod==3?catalog.Length*3+key:key*3+lod];
                 group.pose[group.used++]=!tree&&raw<23*23&&!groundLoad.Empty?
                     groundLoad.Press(item.pose,!grass):item.pose;
                 if(lod==0)full++;

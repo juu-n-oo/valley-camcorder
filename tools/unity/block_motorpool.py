@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from block_geometry import *
-from block_paving import PARK_ROW, game_y, tile, YARDS
+from block_paving import PARK_ROW, PARK_BACK, BAYS, game_y, tile, stall_open
 from block_yard import footprint,collision
 from mathutils import Vector as V
 from math import sqrt,atan2,radians,degrees
@@ -433,6 +433,18 @@ def flatbed(p,m):
     p.set(CHROME)
     p.box('adb0b2',0,.461,-m.l+.013,1.608,.094,.095)
     if not p.level:license_plate(p,-1,-m.l,.631,m.i)
+def tyre_plane(m,X,Z,yaw,lower=False):
+    def height(u,v):
+        a,_,b=tr((u,0,v),(X,0,Z),yaw)
+        return game_y(a,b)-(3.84 if lower else 0)
+    a,b,c,d=[height(h,k) for k in (m.front,m.back) for h in (-m.track,m.track)]
+    rho=((b-a)+(d-c))/(4*m.track)
+    eta=((a+b)-(c+d))/(2*(m.front-m.back))
+    y=(a+b+c+d)*.25-eta*.5*(m.front+m.back)
+    error=max(abs(height(h,k)-y-h*rho-k*eta) for h in (-m.track,m.track) for k in (m.front,m.back))
+    if error>.007 or abs(rho)>.095 or abs(eta)>.065:return None
+    return dict(at=xyz(X,y-.002,Z),turn=xyz(-degrees(math.atan(eta)),yaw,degrees(math.atan(rho))),error=round(error,5))
+
 def slots(data,garden):
     """Use the same stalls as block_paving.py. Preserve lane sight lines,
     ramp landings, wheel stops and the four soft shoulders at the gates.
@@ -455,32 +467,37 @@ def slots(data,garden):
     for x,z1,z2 in PARK_ROW:
         for j in range(int((z2-z1)/2.48)):
             z=z1+j*2.48
-            if protected(x,z,2.33) or road(x,z,.4):continue
-            if any(inside(x,z,(a-4.5,b+4.5,c-4.5,d+4.5)) for a,b,c,d in OPENINGS):continue
-            if any(inside(x,z,rect(h,2.7)) for h in HOUSES):continue
-            if any(inside(x,z,a) for a in YARDS):continue
-            if any(a-3<x<b+3 and abs(z-t)<5 for a,t,b,_ in GAME_LINKS):continue
-            if r.random()<.133:continue
+            if not stall_open(x,z):continue
+            # Maintain the busy parking rows after reserving tree pits.
+            if r.random()<.058:continue
             kind=r.choices(range(7),weights=(29,25,10,12,10,9,5))[0];m=model(kind)
-            side=-1 if x in (84,-120,-164,-73) else 1
+            side=PARK_BACK[x]
             yaw=90*side*(1 if r.random()<.39 else -1)+r.uniform(-2.45,2.45)
             # Wheel stops at +/-1.793, vehicle centres are shifted outward.
             X=x-r.uniform(.164,.21)*side;Z=z+r.uniform(-.029,.029)
             rect0=footprint(X,Z,2*m.w+.229,2*m.l+.105,yaw)
             if any(collision(rect0,b,.084) for b in blocked):continue
-            def height(x,z):
-                a,_,b=tr((x,0,z),(X,0,Z),yaw)
-                return game_y(a,b)
-            a,b,c,d=[height(h,k) for k in (m.front,m.back) for h in (-m.track,m.track)]
-            rho=((b-a)+(d-c))/(4*m.track)
-            eta=((a+b)-(c+d))/(2*(m.front-m.back))
-            y=(a+b+c+d)*.25-eta*.5*(m.front+m.back)
-            error=max(abs(height(h,k)-y-h*rho-k*eta) for h in (-m.track,m.track) for k in (m.front,m.back))
-            if error>.007 or abs(rho)>.095 or abs(eta)>.065:continue
+            pose=tyre_plane(m,X,Z,yaw)
+            if not pose:continue
             shade=r.choices(range(7),weights=(32,27,16,7,8,6,4))[0] if kind!=6 else r.choice((0,0,1,4))
             blocked.append(rect0)
-            parked.append(dict(model=kind,at=xyz(X,y-.002,Z),turn=xyz(-degrees(math.atan(eta)),yaw,degrees(math.atan(rho))),
-                finish=shade,wear=round(r.uniform(.02,.95),3),glass=round(r.uniform(.21,.63),3),error=round(error,5)))
+            parked.append(dict(model=kind,**pose,finish=shade,wear=round(r.uniform(.02,.95),3),glass=round(r.uniform(.21,.63),3)))
+    # Keep the side-street mix independent of the covered deck.
+    pick=Random(37491)
+    for l,u in BAYS:
+        for x in range(l+3,u,6):
+            if pick.random()<.19:continue
+            kind=pick.choice([0,1,1,2,3,4,5])
+            m=model(kind)
+            X=x+pick.uniform(-.227,.247);Z=-23.005
+            yaw=90+pick.uniform(-.89,.89)
+            if m.w+.018*m.l>.995:continue
+            box=footprint(X,Z,2*m.w+.146,2*m.l+.147,yaw)
+            if any(collision(box,b,.095) for b in blocked):continue
+            pose=tyre_plane(m,X,Z,yaw)
+            if not pose:continue
+            blocked.append(box)
+            parked.append(dict(model=kind,**pose,finish=pick.choice([0,0,1,1,2,3,5]),wear=round(pick.random(),3),glass=.431))
     # Floor -1: only the middle bay between yellow posts can hold a tall
     # van on the two main aisles. Keep four lateral routes across the deck,
     # leaving the lower thresholds free for wheelchairs and the bike ramp.
@@ -501,18 +518,12 @@ def slots(data,garden):
                 yaw=r.choice((-90,90))+r.uniform(-1.05,1.05)
                 rect0=footprint(x,z,2*m.w+.19,2*m.l+.135,yaw)
                 if any(collision(rect0,b,.04) for b in lower):continue
-                def height(a,t):
-                    u,_,v=tr((a,0,t),(x,0,z),yaw)
-                    return game_y(u,v)-3.84
-                a,b,c,d=[height(h,k) for k in (m.front,m.back) for h in (-m.track,m.track)]
-                rho=((b-a)+(d-c))/(4*m.track);eta=((a+b)-(c+d))/(2*(m.front-m.back))
-                y=(a+b+c+d)*.25-eta*.5*(m.front+m.back)
-                error=max(abs(height(h,k)-y-h*rho-k*eta) for h in (-m.track,m.track) for k in (m.front,m.back))
-                if error>.007:continue
+                pose=tyre_plane(m,x,z,yaw,True)
+                if not pose:continue
                 lower.append(rect0)
-                parked.append(dict(model=kind,at=xyz(x,y-.002,z),turn=xyz(-degrees(math.atan(eta)),yaw,degrees(math.atan(rho))),
+                parked.append(dict(model=kind,**pose,
                     finish=r.choices(range(7),weights=(34,28,16,6,8,6,2))[0],wear=round(r.uniform(.03,.78),3),
-                    glass=round(r.uniform(.26,.64),3),error=round(error,5),lower=True))
+                    glass=round(r.uniform(.26,.64),3),lower=True))
     return parked
 
 def motor_pool(output=U,tree_root=U):

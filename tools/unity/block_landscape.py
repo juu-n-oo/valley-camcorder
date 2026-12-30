@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from block_geometry import *
-from block_paving import BEDS, YARDS, PARK_ROW, game_y, tile
+from block_paving import BEDS, YARDS, PARK_ROW, game_y, tile, MEDIANS, SHOULDERS, PARK_PITS
 from block_yard import footprint, collision
 from mathutils import Vector as V
 from math import pi, sin, cos, sqrt
@@ -84,11 +84,11 @@ def wood(p,kind,seed,level):
         return UP*(height*t)+wiggle
     trunk=[-.031,0,.043,.122,.278,.41,.51,.66,.744,.823,.921]
     if not pine and not maiden:trunk=trunk[:7]
-    if level==2:trunk=trunk[::2]
+    if level>=2:trunk=trunk[::2]
     d=.195 if pine else .151 if maiden else .221
     radii=[d*(max(.083,1.044-max(t,0)*1.018)+.441*max(0,1-abs(t)/.068)) for t in trunk]
     p.links=[axis(t) for t in (0,.122,.278,.51)]
-    stem(p,[axis(t) for t in trunk],radii,bark,(13,9,6)[level],seed)
+    stem(p,[axis(t) for t in trunk],radii,bark,(13,9,6,5)[level],seed)
     if level==0:
         for k in range(8):
             to=ahead(k*GOLD+seed)
@@ -113,6 +113,22 @@ def wood(p,kind,seed,level):
         b=a+direction*length*.233+UP*rise*(.143 if pine else .36)+cross*r.uniform(-.16,.16)
         c=a+direction*length*.662+UP*rise*(.349 if pine else .729)+cross*r.uniform(-.26,.26)
         tip=a+direction*length+UP*rise
+        if level==3:
+            if k%3==0:stem(p,[a,c],[r0*.93,.037],bark,3,k,False)
+            # Retain the exact branch centreline. Stagger folded clusters in
+            # depth instead of rotating an image towards the observer.
+            for j in range(3):
+                t=.29+j*.337
+                base=b.lerp(c,t/.46) if t<.46 else c.lerp(tip,(t-.46)/.54)
+                for m in range(3 if pine or maiden else 4):
+                    v=ahead(phi+GOLD*m+1.19*j)
+                    line=(direction*.44+v+UP*(r.uniform(-.13,.55) if pine else r.uniform(-.32,.93))).normalized()
+                    s=r.uniform(.86,1.38)*(.858 if maiden or pine else 1)
+                    wing=(UP.cross(line)+UP*r.uniform(-.72,.72)).normalized()
+                    col=blend(dark,sun,min(1,max(0,.244+(base.y/height-.46)*.87+r.uniform(-.23,.29))))
+                    blade(p,base-line*.11,line*s,wing*s*(.283 if pine else .393),-UP*s*.194,
+                          3 if pine else 1,col)
+            continue
         if level<2:
             stem(p,[a,b,c,tip],[r0,r0*.783,r0*.474,r0*.142],shade(bark,.931),(7,5)[level],k,False)
         else:stem(p,[a,c,tip],[r0,r0*.572,.018],bark,4,k,False)
@@ -276,7 +292,9 @@ def layout(data):
             for j in range(cell(z-ext),cell(z+ext)+1):
                 limits[(i,j)].append(rect)
     for x,z,w,d,n,yaw,*_ in HOUSES:obstacle(x,z,w+1.2,d+1.5,yaw)
+    obstacle(-51.8,5.02,12.94,18.87)  # covered walkway under the reading room
     for l,u,s,n in OPENINGS:obstacle((l+u)*.5,(s+n)*.5,u-l+2,n-s+3.7)
+    for l,u,s,n in DOOR_WALKS:obstacle((l+u)*.5,(s+n)*.5,u-l,n-s)
     for tower in data['towers']:
         x,_,z=tr(tower['gate'],tower['at'],tower['yaw'])
         obstacle(x,z,3.71,4.61,tower['yaw'])
@@ -284,7 +302,7 @@ def layout(data):
         x,y,z=item['at'];w,h,d=item['size']
         if item['kind']=='Bump' or y+h*.5<grade_at(x,z)+.16 or y-h*.5>grade_at(x,z)+6:continue
         obstacle(x,z,w+.41,d+.41,item['yaw'])
-    for x in range(-176,95):obstacle(x,walk_bend(x),1.1,2.58)
+    for x in range(-208,212):obstacle(x,walk_bend(x),1.1,2.58)
     for z in range(144,164):obstacle(green_bend(z),z,2.65,1.1)
     for _,_,_,x,z,*_ in SITES:obstacle(x,z,6.8,6.8)
     for t,x,z,*_ in STOPS:
@@ -292,7 +310,9 @@ def layout(data):
     # Preserve the old E-W crossing gaps for both patrols and players.
     for x1,z1,x2,z2 in GAME_LINKS:obstacle((x1+x2)*.5,z1,x2-x1,7)
     def grade_ok(x,z,d):
-        if not (-221.7+d<x<131.7-d and -32.7+d<z<300.7-d):return False
+        if not (DOMAIN[0]+.3+d<x<DOMAIN[1]-.3-d and -32.7+d<z<300.7-d):return False
+        pit=(x,z) in PARK_PITS
+        if not pit and any(abs(x-a)<2.75+d and l-1<z<u+1 for a,l,u in PARK_ROW):return False
         if tile(x,z)!=96 or road(x,z,d+.14):return False
         if tile(math.floor(x/2)*2+1,math.floor(z/2)*2+1)!=96:return False
         b=footprint(x,z,d*2,d*2)
@@ -303,10 +323,10 @@ def layout(data):
     def add(idx,x,z,s,yaw):
         at=xyz(x,game_y(x,z),z)
         planted.append(dict(model=idx,at=at,size=round(s,4),turn=round(yaw,2)))
-    def tree(x,z,style):
+    def tree(x,z,style,clearance=1.08):
         s=r.uniform(.69,.99) if style=='fan' else r.uniform(.72,1.12)
         diam=(4.38 if style=='elm' else 2.98 if style=='fan' else 3.34)*s
-        if not grade_ok(x,z,1.08) or protected(x,z,.15):return False
+        if not grade_ok(x,z,clearance) or protected(x,z,.15):return False
         if any((x-a)**2+(z-b)**2<((c+diam)*.68)**2 for a,b,c in trunks):return False
         if any(inside(x,z,rect(h,diam+.94)) for h in HOUSES):return False
         if any(inside(x,z,(l-diam,u+diam,d-diam,n+diam)) for l,u,d,n in OPENINGS):return False
@@ -317,29 +337,70 @@ def layout(data):
         trunks.append((x,z,diam))
         return True
     tall=[footprint(*[v['at'][j] for j in (0,2)],v['size'][0],v['size'][2],v['yaw'])
-          for v in data['volumes'] if v['kind'] in ('Shop','Rest','Booth','Office','Climber','Mirror','Banner','Board','Basketball','Streetlight')]
+          for v in data['volumes'] if v['kind'] in ('Shop','Rest','Booth','Office','Climber','Mirror','Banner','Board','Basketball','Streetlight','Signal','Annex','Utility')]
     # Deliberate avenues: the northern sound barrier, west perimeter, and
     # the high walk. Space irregular gaps for camera views and vehicles.
-    for i in range(45):
-        tree(-177+i*6.47+r.uniform(-.22,.22),285.07+r.uniform(-.49,.41),'fan')
+    for i in range(65):
+        tree(-207+i*6.47+r.uniform(-.22,.22),285.07+r.uniform(-.49,.41),'fan')
     for i in range(42):
-        tree(-216.55+r.uniform(-1.28,1.04),2+i*6.13,'pine' if i%7==0 else 'elm')
-    for z in range(207,261,6):tree(117,z,'fan')
-    for i in range(2530):
+        tree(-206.55+r.uniform(-1.28,1.04),2+i*6.13,'pine' if i%7==0 else 'elm')
+    for z in range(207,261,6):tree(204,z,'fan')
+    # Extras carry the measured street elevation even beyond the playable
+    # height grid. Insert these before shrubs so ViewCost can short-circuit.
+    extras=data.get("extras",[])
+    for q in extras:
+        x,_,z=q["at"]
+        if any((x-a)**2+(z-b)**2<4.25**2 for a,b,_ in trunks):continue
+        planted.append(q)
+        if not q.get('background'):trunks.append((x,z,3.42*q['size']))
+    print('OUTER ROW',len(extras))
+    for i in range(4600):
         j=i%len(BEDS)
         l,u,s,n=BEDS[j];x=r.uniform(l,u);z=r.uniform(s,n)
         if z>280 and i>1780 or j==0 and i>410:continue
-        if j in (12,15,16,17) or -50<x<-35 and 137<z<202:
+        if j in (12,15,16,17) or -58<x<-49 and 137<z<202:
             kind='pine' if r.random()<.82 else 'elm'
         elif j==1:kind='pine' if r.random()<.8 else 'fan'
         else:kind='elm' if r.random()<.62 else r.choice(('pine','fan'))
         tree(x,z,kind)
+    # Leave a clear sightline through the small garden beside the library.
+    previous=r.getstate()
+    for x,z,k in [(-40.6,2.53,"pine"),(-40.53,7.92,"fan"),(-40.62,13.38,"elm")]:tree(x,z,k)
+    # Tree pits have actual 2 m wide planting beds between lanes. The
+    # narrower test is only for trunk clearance here, not the crown.
+    before=len(trunks)
+    for s,n in MEDIANS:
+        for z in range(s+2,n-1,6):
+            tree(-1+r.uniform(-.063,.063),z+r.uniform(-.31,.31),'fan',.69)
+    for a,b in SHOULDERS:
+        for x in range(a+2,b-1,5):
+            tree(x+r.uniform(-.17,.34),-2.06+r.uniform(-.42,.34),'fan' if x%3 else 'elm')
+    print('KERBSIDE',len(trunks)-before,'trunks')
+    bay=0
+    for x,z in sorted(PARK_PITS):
+        if tree(x,z,'fan',.719):bay+=1
+    print('PIT TREES',bay,'/',len(PARK_PITS))
+    r.setstate(previous)
     def bush(x,z,index,s,a):
         if not grade_ok(x,z,.489*s):return
         if any((x-m)**2+(z-n)**2<.5 for m,n,_ in trunks):return
         if any((x-m)**2+(z-n)**2<.45 for m,n in shrubs):return
         add(index,x,z,s,a)
         shrubs.append((x,z))
+    for k in range(18):
+        if k in (7,8,9,10):continue
+        bush(-43.34,1+k*.816,5,.924,90)
+    # Short flowering stock where mature crowns would meet a wall.
+    for x,z in sorted(PARK_PITS):bush(x,z,7,1.025,90)
+    # Closely clipped median privet, interrupted at the crosswalks,
+    # with loose flowering drifts under the avenue trees.
+    for s,n in MEDIANS:
+        for j in range(n-s):
+            bush(-1,s+.5+j,5,.94,90)
+    for l,u in SHOULDERS:
+        for j in range(u-l):
+            if 12<=j%17<15:continue
+            bush(l+.48+j,-3.45+.07*sin(j*.44),6 if j%9>6 else 5,.93,0)
     for j,(l,u,s,n) in enumerate(BEDS):
         axis=u-l>n-s
         if j in (1,15,17):continue
@@ -361,7 +422,7 @@ def layout(data):
             x=m+dist*cos(a);z=n+dist*sin(a)
             if grade_ok(x,z,.372):add(8,x,z,r.uniform(.568,1.32),r.uniform(0,360))
     assert len(trunks)>120 and len(shrubs)>220
-    print("PLANTING",len(trunks),"trunks",len(shrubs),"shrubs",len(planted)-len(trunks)-len(shrubs),"sedges",
+    print("PLANTING",len(trunks),"trunks",len(shrubs),"shrubs",sum(p['model']==8 for p in planted),"sedges",
           {k:sum(p['model']==k for p in planted) for k in range(len(VARIANTS))})
     return planted
 def garden(output=U):
@@ -370,7 +431,7 @@ def garden(output=U):
     planted=layout(data)
     models=[];total=0
     with open(output/'Canopy.valleymesh','wb') as file, gzip.GzipFile(fileobj=file,mode='wb',mtime=0,compresslevel=5,filename='') as g:
-        g.write(struct.pack('<4si',b'VCM1',len(VARIANTS)*3))
+        g.write(struct.pack('<4si',b'VCM1',len(VARIANTS)*3+5))
         for i,(kind,seed) in enumerate(VARIANTS):
             tris=[]
             for lod in range(3):
@@ -388,6 +449,13 @@ def garden(output=U):
                         for ring in p.links:bends.extend(xyz(*ring))
             print('TREE',kind,seed,tris,round(rad,2))
             models.append(dict(label=kind,radius=d,height=round(hi[2],4),reach=round(rad,4),links=bends,counts=tris))
+        # Existing near, mid and far IDs and shrub indices remain stable.
+        for i,(kind,seed) in enumerate(VARIANTS[:5]):
+            p=Part(f'{kind}_{i}_horizon')
+            wood(p,kind,seed,3)
+            n=p.write(g,len(VARIANTS)*3+i);total+=n
+            models[i]['counts'].append(n)
+            print('HORIZON',i,n)
     roster=dict(models=models,plants=planted)
     (output/'Grove.json').write_text(json.dumps(roster,separators=(',',':')),'utf8')
     print('CANOPY',total,'triangles',len(planted),'instances')

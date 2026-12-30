@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "buildings": [301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,801,802,900],
+  "buildings": [301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,322,323,801,802,900],
   "street": [
     {"id":"SW HQ","name":"UPPER BLOCK","district":"UPPER","building":0,"floor":0,"room":"Street","redeploy":true},
     {"id":"NE HQ","name":"LOWER BLOCK","district":"LOWER","building":0,"floor":0,"room":"Street","redeploy":true},

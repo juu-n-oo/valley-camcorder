@@ -11,9 +11,9 @@ from block_plan import ROADS, grade_at
 from block_geometry import U
 
 N=2048
-SPAN=384.0
-X0=-237.0
-Z0=-58.0
+SPAN=480.0
+X0=-240.0
+Z0=-106.0
 PITCH=SPAN/N
 def edge(x):return np.clip(x,0.,1.)
 def smooth(x):
@@ -55,14 +55,16 @@ def bake():
     # Use the actual two-metre paving polygons rather than a distance to
     # a whole path bounding box. Skip expanded asphalt at every junction.
     from block_paving import tile
-    cells=np.array([[tile(u,v) for u in range(-251,155,2)] for v in range(-61,331,2)])
-    for iz,row in enumerate(cells):
-        zc=-61+iz*2
-        if zc<=Z0 or zc>=Z0+SPAN:continue
-        for ix,k in enumerate(row):
+    # One extra texel of grade samples on all four sides. Use the same
+    # odd metre centres as the 2 m collision tiles for every map span.
+    cx=range(int(X0)-1,int(X0+SPAN)+2,2)
+    cz=range(int(Z0)-1,int(Z0+SPAN)+2,2)
+    cells=np.array([[tile(u,v) for u in cx] for v in cz])
+    for iz,row in enumerate(cells[1:-1],1):
+        zc=cz[iz]
+        for ix,k in enumerate(row[1:-1],1):
             if k!=91:continue
-            xc=-251+ix*2
-            if xc<=X0 or xc>=X0+SPAN:continue
+            xc=cx[ix]
             for dx,dz in [(0,1),(0,-1),(1,0),(-1,0)]:
                 other=cells[iz+dz,ix+dx]
                 if other in (0,91):continue

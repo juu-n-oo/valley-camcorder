@@ -107,7 +107,7 @@ Shader "Valley/Estate paving and verges"
                 }
                 // Metre-space field from the same Blender lot as the vehicle
                 // tyres and footings. It filters away over distance.
-                half4 lane=SAMPLE_TEXTURE2D(_Lanes,sampler_Lanes,(ground+float2(237,58))/384.0);
+                half4 lane=SAMPLE_TEXTURE2D(_Lanes,sampler_Lanes,(ground+float2(240,106))/480.0);
                 half shade=saturate(lane.r*(.88+.18*shadow));
                 half dirt=saturate(lane.g*(.794+.58*shadow));
                 half dross=saturate(lane.b*lerp(.56,1.09,variation+shadow*.19));

@@ -5,23 +5,23 @@ relationships, not survey data. This section is a C reconstruction without
 addresses, private interiors, paths, or gameplay spawn/collision volumes.
 Blender authoring / VCM1 export is run via upper_lower.py.
 """
-from block_geometry import Part, shapes, place, fade, grade_at, grade, shade
+from block_geometry import Part, shapes, place, fade, grade_at, grade, shade, decor, xyz, DOMAIN, volumes
 from math import cos, sin, pi, floor
 from random import Random
 from functools import lru_cache
 
 # Continue the painted streets to the edge of the existing physical apron.
 LINKS = [
-    (-250,-218,-22,-6), (130,150,-22,-6), (-210,-202,280,348),
-    (-68,-60,268,348), (122,130,278,348), (-68,-60,-52,-22),
-    (122,130,-52,-22), (-202,-68,272,280), (109,122,272,280),
+    (-250,-228,-22,-6),(222,250,-22,-6),(-220,-212,280,348),
+    (-68,-60,280,348), (210,218,278,348), (-68,-60,-52,-22),
+    (210,218,-52,-22), (-220,-212,-52,-22),
 ]
-VERTICAL = [(-206,4,-14,538),(-64,4,-272,640),(126,4,-272,624),
+VERTICAL = [(-216,4,-234,538),(-64,4,-272,640),(214,4,-272,624),
             (176,7,-283,550),(255,4,-262,544),(345,5,-218,480),
             (438,7,-300,674),(-253,3,-124,415)]
 HORIZONTAL = [(-14,8,-333,519),(405,6,-310,557),(484,4,-223,561),
-              (-112,5,-269,585),(-198,5,-245,499),(69,4,164,500),
-              (154,4,160,559),(239,4,164,520),(317,4,174,510)]
+              (-112,5,-269,585),(-198,5,-245,499),(69,4,245,500),
+              (154,4,245,559),(239,4,245,520),(317,4,174,510)]
 
 def approach(x,z):
     return any(a<=x<=b and c<=z<=d for a,b,c,d in LINKS)
@@ -35,7 +35,7 @@ def height(x,z):
     # Use the same subgrade and all 800 apron samples, rather than laying a
     # second plane underneath it. Beyond that seam blend into wooded ridges
     # and a lower, more open urban terrace in the east.
-    d=max(-250-x,x-150,-52-z,z-348)
+    d=max(-250-x,x-250,-52-z,z-348)
     if d<=0:return grade_at(x,z)
     west=fade(-257,-514,x+17*sin(.023*z))
     ridge=fade(245,683,d)
@@ -59,6 +59,8 @@ class Sectors:
         self.cells={}
         self.plots=[]
         self.n_trees=0
+        self.avenue_trees=[]
+        self.signal=[(v['at'][0],v['at'][2]) for v in volumes if v['kind']=='Signal']
         self.n_apartments=0
     def piece(self,x,z,close=False):
         step=100 if close else 200
@@ -70,19 +72,19 @@ class Sectors:
         p=self.cells[key];p.frame()
         return p
     def terrain(self):
-        xs=axis(-250,150,VERTICAL)
+        xs=axis(-250,250,VERTICAL)
         zs=axis(-52,348,HORIZONTAL)
         for a,b in zip(xs,xs[1:]):
             for c,d in zip(zs,zs[1:]):
                 x=(a+b)*.5;z=(c+d)*.5
-                if -250<x<150 and -52<z<348:continue
+                if -250<x<250 and -52<z<348:continue
                 p=self.piece(x,z)
                 streetbed=street(x,z)
                 near=streetbed or street(x,z,4)
                 if streetbed:tone='666865'
                 elif near:tone='979283'
                 elif x<-258 or min(z+295,565-z,480-x)<0:tone='425536'
-                elif (x>151 and -104<z<348) or z<-60 and x>-170:tone='a49e8e'
+                elif (x>251 and -104<z<348) or z<-60 and x>-170:tone='a49e8e'
                 else:tone='788458'
                 land=1+.043*cos(.06*x+.112*z)+.027*sin(.055*z-.033*x)
                 p.surface(shade(tone,land),a,c,b,d,height)
@@ -92,14 +94,14 @@ class Sectors:
             for m,w,a,b in roads:
                 for u in range(a,b-4,9):
                     x,z=(m,u) if v else (u,m)
-                    if -256<x<156 and -58<z<354:continue
+                    if -256<x<256 and -58<z<354:continue
                     if x<-303 or z>500 or z<-242 or x>465:continue
                     p=self.piece(x,z)
                     dx,dz=(.09,4.8) if v else (4.8,.09)
                     p.surface('d5c078',x,z,x+dx,z+dz,height,.049)
     def allowed(self,x,z,w,d):
         a=x-w/2;b=x+w/2;c=z-d/2;e=z+d/2
-        if b>-250 and a<150 and e>-52 and c<348:return False
+        if b>-250 and a<250 and e>-52 and c<348:return False
         if any(a<m+r+1.5 and b>m-r-1.5 and c<j and e>i for m,r,i,j in VERTICAL):return False
         if any(c<m+r+1.5 and e>m-r-1.5 and a<j and b>i for m,r,i,j in HORIZONTAL):return False
         if any(a<s+2 and b>q-2 and c<t+2 and e>l-2 for q,s,l,t in self.plots):return False
@@ -152,7 +154,7 @@ class Sectors:
             else:
                 p.box(rng.choice(['38747b','8e4b3f','486877','845c53','d7b876']),
                       0,2.72,t,w*.963,.63,.69,61)
-            if max(-250-x,x-150,-52-z,z-348)>168:continue
+            if max(-250-x,x-250,-52-z,z-348)>168:continue
             close=self.piece(x,z,True);close.frame((x,y,z),angle)
             for floor_no in range(1,n+1):
                 close.box(shade(c,.94),0,level*floor_no-.09,t,w+.125,.17,.42,61)
@@ -168,17 +170,19 @@ class Sectors:
         rng=self.random
         # Eastern two/three storey shopping strips, taller slabs across the
         # south street, then two more residential districts beyond the park.
-        for x in [160,191,217,239,271,297,328,365,392,422]:
+        for x in [271,297,328,365,392,422]:
             for z in range(-94,397,22):
-                if x in (160,191) and 164<z<275:continue
+                if x in (271,297) and 164<z<275:continue
                 if x>340 and z>164:continue
                 self.building(x+rng.uniform(-1,1),z+rng.uniform(-2,2),
                               rng.uniform(11,18.5),rng.uniform(9,12),rng.choice([2,3,3,4,5]),90)
         # Park and school court. Colour and layout are inferred, not a replica.
         self.building(87,382,51,14,4,school=True)
         self.building(109,365,19,11,3,90,True)
-        self.building(203,205,53,14,4,90,True)
+        self.building(285,205,53,14,4,90,True)
         self.building(-223,-76,33,12,2)
+        from block_avenue import fringe
+        fringe(self.plots)
         for x in (-183,-111,-13,68):
             for z in (-78,-143,-180,-229,452,519):
                 self.building(x+rng.uniform(-3,3),z+rng.uniform(-3,3),
@@ -213,6 +217,21 @@ class Sectors:
         if street(x,z,.74):return
         if any(a-2<x<b+2 and c-2<z<e+2 for a,b,c,e in self.plots):return
         y=height(x,z)
+        # Real branch fans continue on the other side of the street.
+        # Keep the trunk and all three axes of the crown, also from the roof.
+        dist=max(DOMAIN[0]-x,x-DOMAIN[1],DOMAIN[2]-z,z-DOMAIN[3])
+        if dist<100:
+            leaf=Random(round(x*1753)+round(z*973))
+            if any((x-u)**2+(z-v)**2 < 3.9**2 for u,v in self.avenue_trees):return
+            if any(a-3.7<x<b+3.7 and c-3.7<z<e+3.7 for a,b,c,e in self.plots):return
+            if any((x-a)**2+(z-b)**2<3.47**2 for a,b in self.signal):return
+            self.avenue_trees.append((x,z))
+            idx=leaf.choice([0,1,2,3,3]) if x<-250 else leaf.choice([0,0,1,4,4])
+            s=min(1.49,max(.68,h/(9.13,9.31,10.3,10.4,9.51)[idx]))
+            decor.append(dict(model=idx,at=xyz(x,y-.052,z),turn=round(leaf.uniform(0,360),2),
+                              size=round(s,4),background=dist>9))
+            self.n_trees+=1
+            return
         p=self.piece(x,z)
         r=h*rng.uniform(.28,.38)
         if detail:
@@ -222,19 +241,31 @@ class Sectors:
                 end=(x+r*.64*cos(a),y+h*rng.uniform(.55,.74),z+r*.66*sin(a))
                 p.rod('51493c',(x,y+h*.29,z),end,h*.012,h*.0055,n=4,cap=False)
                 self.foliage(p,*end,.63*r,.375*h,True)
-        self.foliage(p,x,y+h*(.786 if detail else .49),z,r*(.85 if detail else 1.52),
-                     h*(.49 if detail else 1.01),detail)
+        if detail:
+            self.foliage(p,x,y+h*.786,z,r*.85,h*.49,True)
+        else:
+            # An irregular treeline behind the last streets. Reduce the steep
+            # pointed outlines visible on the ridge from the tennis courts.
+            phase=rng.random()*pi*2
+            for i in range(3):
+                ang=phase+2*pi*i/3
+                self.foliage(p,x+.68*r*cos(ang),y+h*(.45+.09*i),z+.73*r*sin(ang),
+                             r*rng.uniform(1.01,1.36),h*rng.uniform(.68,.88),False)
         self.n_trees+=1
     def avenues(self):
         rng=self.random
+        # Leave room for the new paved edge and the south shop entrance.
+        for x in range(-223,221,8):
+            if any(abs(x-k)<6 for k in (-174,-126,-82,-64,-6,66,108,165,214)):continue
+            self.tree(x+rng.uniform(-.8,.8),-25.65+rng.uniform(-.31,.37),rng.uniform(7.82,10.2))
         # Rows along the play boundary, interrupted at junctions.
         for x in (-241,-229,-126,-70,-58,136,145,167,185,249,264,338):
             for z in range(-153,433,8):
-                if -222<x<132 and -33<z<301:continue
+                if -228<x<222 and -33<z<301:continue
                 self.tree(x+rng.uniform(-.7,.7),z+rng.uniform(-1.1,1.1),rng.uniform(5.5,9.5))
         for z in (-118,-42,-29,307,334,359,397):
             for x in range(-246,327,9):
-                if -222<x<132 and -33<z<301:continue
+                if -228<x<222 and -33<z<301:continue
                 self.tree(x+rng.uniform(-1.4,1.4),z+rng.uniform(-.8,.8),rng.uniform(5.5,10.4))
         for j in range(5):
             for z in range(-147,407,8):
@@ -245,7 +276,7 @@ class Sectors:
                 if rng.random()<.15:continue
                 self.tree(x+rng.uniform(-5,5),z+rng.uniform(-4,4),rng.uniform(9,18),False)
         # Utility poles and sagging lines lead out of the playable street.
-        for x,z,dx,dz,count in [(-237,-27,27,0,22),(138,3,0,29,14),(-218,318,29,0,13)]:
+        for x,z,dx,dz,count in [(-237,-27,27,0,22),(232,3,0,29,14),(-218,318,29,0,13)]:
             last=None
             for i in range(count):
                 a=x+dx*i;b=z+dz*i
@@ -272,6 +303,6 @@ def district():
     assert s.n_apartments>=25 and s.n_trees>2000
     print('DISTRICT sectors',len(s.cells),'plots',len(s.plots),'towers',s.n_apartments,'green',s.n_trees)
     # All joins match the border of the existing collidable 2 m grid.
-    assert all(height(x,z)==grade_at(x,z) for x in (-250,150) for z in range(-52,349,2))
-    assert all(height(x,z)==grade_at(x,z) for z in (-52,348) for x in range(-250,151,2))
+    assert all(height(x,z)==grade_at(x,z) for x in (-250,250) for z in range(-52,349,2))
+    assert all(height(x,z)==grade_at(x,z) for z in (-52,348) for x in range(-250,251,2))
     height.cache_clear()

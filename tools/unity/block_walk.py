@@ -41,13 +41,13 @@ def reserve(p,origin,yaw):
 
 def avenues():
     r=random.Random(6019)
-    for j,(x,z,turn) in enumerate([(-51,185,180),(-64,174,0),(95,135,0),(11,79,180)]):
+    for j,(x,z,turn) in enumerate([(-82,187,180),(-64,174,0),(108,137,0),(47,79,180)]):
         paint=Painted(f'fireBay{j}');reserve(paint,(x,z),turn)
         place(paint.name,style=95,limit=139,kind='Paint')
     # North walk. Continuous charcoal curb, granular margins and concrete
     # vibration joint at every panel. Acoustic baffles leave slit openings.
-    for panel in range(9):
-        start=-176+30*panel
+    for panel in range(14):
+        start=-208+30*panel
         lane=Painted(f'Cinder{panel}');rail=Painted(f'Sound{panel}')
         for j in range(60):
             a=start+j*.5;b=a+.5
@@ -103,16 +103,32 @@ def avenues():
     def pt(z,y):
         x=green_bend(z)+1.223
         return x,game_y(x,z)+y,z
-    for j in range(13):
+    # The building approach crosses this path at right angles. Keep
+    # two complete gaps between rounded ends opposite the public door.
+    gate=HOUSES[1][1]
+    spans=[j for j in range(12) if abs(145.25+j*1.5-gate)>=2.05]
+    for j in spans:
         t=144.5+j*1.5
-        lane.rod(RAILING,pt(t,-.095),pt(t,.998),.029,n=9)
-        lane.rod((6,'72746b'),pt(t,.031),pt(t,.111),.074,n=10)
-        if j==12:break
+        base=Vector(pt(t+.75,0))
+        key=f'GuideRail_{j}'
+        tag=f'Guide/{j}'
+        bar=Painted(key)
+        def dowel(a,b,c,r,contact=True):
+            v=Vector(a);w=Vector(b);d=w-v
+            bar.rod(c,v-base,w-base,r,n=9)
+            if not contact:return
+            yaw=math.degrees(math.atan2(d.x,d.z))
+            pitch=-math.degrees(math.atan2(d.y,math.hypot(d.x,d.z)))
+            solid((v+w)*.5,(2*r,2*r,d.length),'metal',yaw,tag,'Guide',pitch)
+        def upright(z):
+            dowel(pt(z,-.095),pt(z,.998),RAILING,.029)
+            dowel(pt(z,.031),pt(z,.111),(6,'72746b'),.074,False)
+        # Only the final panel owns its outer end post.
+        upright(t)
+        if j+1 not in spans:upright(t+1.5)
         for k in range(3):
             u=t+k*.5
             for h in (.45,.964):
-                lane.rod(RAILING,pt(u,h),pt(u+.5,h),.035 if h>.6 else .016,n=9,cap=False)
-        p1,p2=Vector(pt(t,.5)),Vector(pt(t+1.5,.5))
-        solid((p1+p2)*.5,(.103,1.003,(p2-p1).length),'metal',
-              math.degrees(math.atan2(p2.x-p1.x,p2.z-p1.z)),kind='Guide')
+                dowel(pt(u,h),pt(u+.5,h),RAILING,.035 if h>.6 else .016)
+        place(key,base,style=95,kind='Guide',group=tag,limit=162)
     place(lane.name,style=95,kind='Walk',limit=162)

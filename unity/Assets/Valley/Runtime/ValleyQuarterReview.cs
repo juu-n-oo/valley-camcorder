@@ -100,8 +100,8 @@ namespace ValleyCamcorder
     if(sky)sky.SetSky(ValleyWeather.Sky.Fair);
     yield return new WaitForSeconds(1.5f);
     var checks=new (string id,float x,float z,float yaw)[]{
-     ("forest",-206,138,268),("south",-64,-17,180),("arcade",-157,-11,218),
-     ("courts",125,137,84),("north",-64,273,-2),("bus",115,-12,119)
+     ("forest",-216,138,268),("south",-64,-17,180),("arcade",-157,-11,218),
+     ("courts",214,137,84),("north",-64,275,-2),("bus",165,-12,119)
     };
     foreach(var c in checks){
      Vector3 at=new Vector3(c.x,0,c.z)+estate.transform.position;
@@ -176,26 +176,33 @@ namespace ValleyCamcorder
      if(e.kind=="Balcony")balconies++;
      if(e.kind=="Porch")porches++;
     }
-    bool layout=blocks==21&&blocks==balconies&&blocks==porches&&plan.steps?.Length>=216;
+    bool layout=blocks==23&&ValleyTower.All.Length==blocks+3&&blocks==balconies&&blocks==porches&&plan.steps?.Length>=216;
     ok&=layout;
     Debug.Log($"COURT catalog towers={blocks} glazed={balconies} entries={porches} rises={plan.steps?.Length/54} valid={layout}");
     foreach(var (label,x,y,z,yaw,pitch) in new[]{
-      ("Gate",69f,10.335f,121f,18f,-10f),
-      ("Entry",71.3f,10.345f,125.35f,3f,4f),
-      ("Tower",48f,10.354f,109f,16f,-36f),
-      ("Uphill",-103f,14.250f,145f,96f,-24f),
-      ("WestDoor",-94f,13.984f,138f,88f,-7f),
-      ("Ramp",4f,10.778f,176f,180f,11f),
-      ("SouthRamp",-26f,10.325f,92f,0f,8f),
-      ("Arcade",51f,9.646f,2f,0f,-9f),
+      ("Gate",47f,10.558f,146f,270f,-10f),
+      ("Entry",39.2f,10.571f,146f,270f,-4f),
+      ("Tower",-6f,10.680f,146f,90f,-36f),
+      ("Uphill",-126f,14.906f,162f,90f,-24f),
+      ("WestDoor",-114f,14.927f,162f,90f,-7f),
+      ("Ramp",4f,10.817f,176f,180f,11f),
+      ("SouthRamp",-26f,10.410f,92f,0f,8f),
+      ("Arcade",51f,9.722f,2f,0f,-9f),
       ("Stair",60f,9.675f,12f,0f,-13f),
       ("Upper",60f,13.070f,21.6f,-82f,0f),
-      ("North",51f,10.618f,165f,12f,-13f),
+      ("North",47f,10.672f,165f,12f,-13f),
       ("Garage",4f,6.728f,140f,18f,-4f),
       ("Parking",-21f,6.663f,129f,142f,0f),
-      ("Coupling",23f,10.649f,159f,276f,0f),
-      ("WestShop",-168f,12.196f,101f,40f,-9f),
-      ("Gallery",-94f,12.388f,101f,-37f,-27f)
+      ("Coupling",17.5f,10.699f,159f,276f,0f),
+      ("WestShop",-195f,11.535f,81f,0f,-9f),
+      ("Gallery",-126f,10.545f,27f,90f,-27f),
+      ("Schoolyard",-82f,17.444f,260f,214f,-5f),
+      ("Civic",-82f,16.344f,218f,270f,-3f),
+      ("Sports",-126f,17.664f,245f,270f,-7f),
+      ("UpperStreet",-174f,13.971f,141f,180f,-13f),
+      ("ParkingRows",108f,9.874f,53f,0f,-6f),
+      ("Garden",47f,10.305f,88f,290f,-9f),
+      ("LowerStreet",165f,10.104f,128f,174f,-11f)
     }){
      var from=estate.transform.TransformPoint(new Vector3(x,y,z));
      if(!GroundStop(from,out var stand,out var offset)){ok=false;Debug.LogWarning($"COURT STOP cannot stand {label} at={from}");continue;}
@@ -206,6 +213,141 @@ namespace ValleyCamcorder
      Debug.Log($"COURT STOP {label} eye={(player.view.transform.position-estate.transform.position):F2} correction={offset:F2} floor={arrived}");
      ok&=arrived;
     }
+   }
+   if(BattleRules.Has("--street-pairs")){
+    // The numeric prefix is time in the separate reference recording.
+    // Use the normal eye, gait and weapon camera. No survey lens override.
+    var checks=new (string name,float x,float z,float yaw,float pitch)[]{
+      ("0072-SouthAvenue",-137,-10.16f,268,-8),
+      ("0099-Market",95,-10.38f,269,-6),
+      ("0126-Entrance",70.8f,-10.18f,271,-11),
+      ("0162-LowerEnd",-183,-17.7f,93,-4),
+      ("0212-Porch",36.89f,2.1f,12,-11),
+      ("0290-Intake",-24,91.56f,14,-5),
+      ("0336-Arcade",36.15f,5.52f,69,-5),
+      ("0342-Canvas",62.86f,6.14f,290,-7),
+      ("0405-Round",108,99.92f,205,-3),
+      ("0458-Garden",2.21f,121,179,-4),
+      ("0534-Lane",108,147,3,-10),
+      ("0600-Step",-53.32f,144.7f,12,-1),
+      ("0641-Rails",47,166,288,-32),
+      ("0692-Canopy",-46.68f,-11.71f,-30,-9),
+      ("0692-Reading",-53.28f,-17.21f,6,-11),
+      ("0695-Warning",-86.55f,-12,270,6),
+      ("0697-Windows",-48.99f,-5.977f,-13,-4),
+      ("0698-Divide",-78.67f,-14.2f,346,-23),
+      ("0698-Through",-54.67f,-5.93f,-1,-2),
+      ("0701-Walk",-70,-12.36f,71,-3),
+      ("0730-Hansol",-176,14.72f,53,-13),
+      ("0768-Play",-174,78,27,-10),
+      ("0825-Civic",-83,215.5f,161,-29),
+      ("0907-Trees",-82,194,321,-6),
+      ("0961-Fence",-63.66f,142,182,-2),
+      ("1042-Signs",-125.61f,161,359,-7),
+      ("1115-Light",31,-16.27f,104,-8),
+      ("1153-Lamp",151.36f,-10.76f,269,-7)
+    };
+    int placed=0;
+    foreach(var c in checks){
+     float h=ValleyTower.StreetHeight(c.x,c.z);
+     var expected=estate.transform.TransformPoint(new Vector3(c.x,h+.041f,c.z));
+     if(!GroundStop(expected,out var stand,out float delta)){
+      Debug.LogWarning($"STREET VIEW no ground {c.name}");continue;
+     }
+     player.Warp(stand,c.yaw,c.pitch);
+     yield return null;yield return null;yield return null;yield return snap;
+     var eye=player.view.transform;
+     bool lensClear=delta<.26f&&Vector3.Distance(player.transform.position,stand)<.38f&&
+       !Physics.Raycast(eye.position,eye.forward,.721f,player.interactionMask,QueryTriggerInteraction.Ignore);
+     Debug.Log($"STREET VIEW {c.name} pos={stand-estate.transform.position:F2} delta={delta:F3} clear={lensClear}");
+     Save("Street-"+c.name);
+     if(lensClear)placed++;
+    }
+    ok&=placed==checks.Length;
+    Debug.Log($"STREET PAIRS {placed}/{checks.Length}");
+   }
+   if(BattleRules.Has("--south-walk")){
+    var sky=player.GetComponent<ValleyWeather>();
+    if(sky)sky.SetSky(ValleyWeather.Sky.Fair);
+    const float axis=-54.675f;
+    int passes=0;
+    // Start on the pavement and actually drive the normal player controls
+    // from one street to the next. Don't snap the capsule to a path.
+    foreach(int direction in new[]{1,-1}){
+     float z=direction==1?-5.82f:16.02f;
+     var start=estate.transform.TransformPoint(new Vector3(axis,ValleyTower.StreetHeight(axis,z)+.034f,z));
+     if(!GroundStop(start,out var foot,out var delta)||delta>.25f)continue;
+     player.Warp(foot,direction==1?0:180,0);
+     yield return null;yield return null;
+     float through=0,dev=0,step=0,clock=Time.time,last=player.transform.position.y;
+     int sector=0;
+     player.rideControls=new ValleyPlayer.Controls{move=Vector2.up};
+     while(through<21.25f&&Time.time-clock<14&&player.Health>0&&!field.Active){
+      yield return null;
+      var pos=player.transform.position;
+      through=direction*(pos.z-foot.z);
+      dev=Mathf.Max(dev,Mathf.Abs(pos.x-foot.x));
+      step=Mathf.Max(step,Mathf.Abs(pos.y-last));last=pos.y;
+      if(sector<3&&through>3.6f+sector*6.85f){
+       yield return snap;Save($"Reading-Walk-{direction}-{sector}");sector++;
+      }
+     }
+     player.rideControls=default;yield return null;
+     bool crossed=through>=21.25f&&dev<.65f&&step<.29f&&sector==3;
+     Debug.Log($"SOUTH through={through:F2} run={direction} heightStep={step:F3} lateral={dev:F3} passed={crossed}");
+     if(crossed)passes++;
+    }
+    int panes=0,removals=0,poles=0,ends=0,restored=0;
+    var tested=new System.Collections.Generic.List<ValleyYardItem>();
+    foreach(var item in estate.fittings){
+     if(item.kind=="Utility"){poles++;ends+=item.CableCount;ok&=item.CableState(true);}
+     if(item.kind!="Pane")continue;
+     var window=estate.transform.InverseTransformPoint(item.transform.position);
+     if(Mathf.Abs(window.z+3.248f)>.09f||window.x< -53.19f||window.x> -45.68f)continue;
+     panes++;tested.Add(item);
+     float z=-5.907f;
+     var spot=estate.transform.TransformPoint(new Vector3(window.x,ValleyTower.StreetHeight(window.x,z)+.032f,z));
+     if(!GroundStop(spot,out var landing,out var shift)||shift>.27f){
+      Debug.LogError($"SOUTH no footing at {window:F3} gap={shift:F3}");continue;
+     }
+     var aim=Quaternion.LookRotation(item.transform.position-landing-Vector3.up*1.21f);
+     player.Warp(landing,0,Mathf.DeltaAngle(0,aim.eulerAngles.x));
+     yield return null;yield return null;yield return snap;
+     var eye=player.view.transform.position;
+     var v=(item.transform.position-eye).normalized;
+     if(!Physics.Raycast(eye,v,out var hit,4.5f,player.interactionMask,QueryTriggerInteraction.Ignore)||
+        !item.solids.Contains(hit.collider as BoxCollider)){
+      Debug.LogError($"SOUTH blocked at {window:F3} by {hit.collider}");continue;
+     }
+     var pane=item.GetComponent<MeshRenderer>();
+     if(!ReviewDrawn(pane)){Debug.LogError($"SOUTH pane not visible at {window:F3}");continue;}
+     Save($"Reading-Window-{panes}-0");
+     int bursts=player.Facilities.PaneChipCount;
+     player.Facilities.BreachImpact(hit.collider,hit.point,v,item.toughness*2);
+     yield return new WaitForSeconds(.11f);yield return snap;Save($"Reading-Window-{panes}-1");
+     int cleared=0;
+     // Test nine points inside this light, avoiding the fixed upper rail.
+     for(int py=-1;py<=1;py++)for(int px=-1;px<=1;px++){
+      var pos=item.transform.TransformPoint(new Vector3(.374f*px,py>0?.426f:py*.367f,0));
+      var start=pos+item.transform.forward*.31f;
+      if(Physics.Raycast(start,-item.transform.forward,out var back,3,player.interactionMask,QueryTriggerInteraction.Ignore)&&
+       back.distance>1.125f&&back.distance<2.42f)cleared++;
+     }
+     bool spray=player.Facilities.PaneChipCount==bursts+1&&player.Facilities.PaneVaried;
+     bool cut=!pane.enabled&&!hit.collider.enabled&&item.state==ValleyYardItem.Condition.Removed;
+     Debug.Log($"SOUTH GLASS at={window:F3} open={cleared}/9 removed={cut} chips={spray}");
+     if(cleared==9&&cut&&spray)removals++;
+    }
+    estate.RestoreCourt();yield return null;
+    foreach(var panel in tested)
+     if(panel.GetComponent<MeshRenderer>().enabled&&panel.solids[0].enabled&&panel.Load==0)restored++;
+    bool south=passes==2&&panes==6&&removals==6&&restored==6&&poles==9&&ends==16;
+    Debug.Log($"SOUTH REVIEW passage={passes}/2 glass={removals}/{panes} restored={restored} masts={poles} anchors={ends} passed={south}");
+    ok&=south;
+   }
+   if(BattleRules.Has("--corner-reflections")){
+    yield return CheckCorners(estate,folder);
+    ok&=cornerReady;
    }
    if(BattleRules.Has("--yard-views")){
     int groups=0,examined=0,visible=0,unknown=0;
@@ -242,6 +384,15 @@ namespace ValleyCamcorder
     }
     for(int n=0;n<plan.geometry.Length;n++){
      var e=plan.geometry[n];
+     if(e.kind=="CableRun"){
+      var span=estate.transform.Find(e.kind+" "+n);
+      var ends=e.group.Split('|');
+      bool anchored=span&&span.TryGetComponent<MeshRenderer>(out var skin)&&skin.enabled&&
+         ends.Length==2&&ends[0]!=ends[1]&&links.ContainsKey(ends[0])&&links.ContainsKey(ends[1]);
+      if(!anchored){Debug.LogError("YARD suspended span missing support "+e.group);ok=false;}
+      else seen.Add(e.id);
+      continue;
+     }
      if(string.IsNullOrEmpty(e.group)||!e.group.Contains('/'))continue;
      var tr=estate.transform.Find(e.kind+" "+n);
      if(!tr||!tr.TryGetComponent<MeshRenderer>(out var model)||!links.TryGetValue(e.group,out var supports)){
@@ -255,7 +406,7 @@ namespace ValleyCamcorder
      player.Warp(stand,rot.y,Mathf.DeltaAngle(0,rot.x));
      yield return null;yield return null;yield return null;yield return snap;
      var center=player.view.WorldToViewportPoint(model.bounds.center);
-     bool front=model.isVisible&&center.z>0&&Mathf.Abs(center.x-.5f)<.19f&&Mathf.Abs(center.y-.5f)<.23f&&Mathf.Abs(player.transform.position.y-stand.y)<.31f;
+     bool front=ReviewDrawn(model)&&center.z>0&&Mathf.Abs(center.x-.5f)<.19f&&Mathf.Abs(center.y-.5f)<.23f&&Mathf.Abs(player.transform.position.y-stand.y)<.31f;
      if(front)visible++;
      Debug.Log($"YARD {e.group} catalog={e.id} screen={center:F2} floor={(stand-estate.transform.position):F2} front={front}");
      Save("Yard-"+e.kind+"-"+e.id);
@@ -296,7 +447,13 @@ namespace ValleyCamcorder
     // proxy, transform correction or forced elevation after spawning.
     var bookmark=System.Array.Find(plan.shots,p=>p.time==2581);
     Vector3 datum=estate.transform.TransformPoint(ValleyQuarter.Point(bookmark.at));
-    Vector3 Point(float u,float v)=>new(estate.transform.position.x-82-v,datum.y,estate.transform.position.z+60+u);
+    var wing=ValleyTower.Find(314);
+    if(wing==null){Fail("gallery wing missing");yield break;}
+    Vector3 Point(float u,float v){
+     var p=wing.World(new Vector3(u,0,v),wing.first);
+     p.y=datum.y;
+     return p;
+    }
     int passed=0;
     foreach(var (label,first,last) in new[]{
       ("Inbound",Point(-8,9),Point(-8,-9)),

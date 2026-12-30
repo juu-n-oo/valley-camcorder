@@ -86,7 +86,7 @@ def architecture():
     from block_shops import mall
     from block_storeys import street_addresses,shop_address
     towers()
-    for x,z,k,w,d,yaw in [(51,17,'south',22,12,180),(-162,113,'west',22,12,180)]:
+    for x,z,k,w,d,yaw in [(51,17,'south',22,12,180),(-195,97,'west',22,12,180)]:
         h=max(grade_at(x+a,z+b) for a in (-11,-6,0,6,11) for b in (-6,-2,3,6))+.081
         body=Painted(k);place(k,(x,h,z),yaw,style=95,kind="Arcade")
         def box(c,i,j,k,s,t,u):
@@ -108,6 +108,12 @@ def architecture():
         # continuous tread collision; no false vertical wall on the first step.
         solid(tr((-9,1.56,.42),(x,h,z),yaw),(3.54,.18,7.95),
               'indoorStone',yaw,kind="StairRun",tilt=25.252)
+    from block_green import civic
+    civic()
+    from block_reading import reading_room
+    reading_room()
+    from block_south import frontage
+    frontage()
     street_addresses()
 
 def court():
@@ -115,6 +121,8 @@ def court():
     yard_pass()
     yard_pass(personal)
     yard_pass(park_benches)
+    from block_green import court as mark_courts
+    mark_courts()
 
 def pilot():
     for lane0 in ROADS:
@@ -130,6 +138,8 @@ def pilot():
     court()
     from block_walk import avenues
     avenues()
+    from block_avenue import roadside
+    roadside()
     # The painted stalls are populated from block_motorpool.py after
     # architecture, street solids, planting and access reservations are known.
 if __name__=='__main__':

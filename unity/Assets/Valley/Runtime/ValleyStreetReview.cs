@@ -6,6 +6,128 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyTape
     {
+        // A background player may never present a frame. Renderer.isVisible
+        // can therefore be stale, and also includes other cameras and shadows.
+        // For explicit render requests, compare two colour buffers taken in
+        // the same tick. Require changed pixels near the aimed subject.
+        internal static bool ReviewDrawn(Renderer subject)
+        {
+            if(!subject||!subject.enabled||subject.forceRenderingOff||!subject.gameObject.activeInHierarchy)return false;
+            if(!BattleRules.Has("--review-surface"))return subject.isVisible;
+            Texture2D shown=null,absent=null;
+            int changed=0;
+            try{
+                shown=RenderWorldReview();
+                if(!FrameHasRange(shown))return false;
+                subject.forceRenderingOff=true;
+                absent=RenderWorldReview();
+                if(!absent||shown.width!=absent.width||shown.height!=absent.height||
+                    shown.format!=TextureFormat.RGB24||absent.format!=TextureFormat.RGB24)return false;
+                var a=shown.GetRawTextureData<byte>();
+                var b=absent.GetRawTextureData<byte>();
+                int w=shown.width,h=shown.height;
+                for(int y=h/6;y<h-h/6;y++){
+                    int stop=3*(y*w+w-w/6);
+                    for(int i=3*(y*w+w/6);i<stop;i+=3){
+                        int diff=Mathf.Abs(a[i]-b[i])+Mathf.Abs(a[i+1]-b[i+1])+Mathf.Abs(a[i+2]-b[i+2]);
+                        if(diff>21)changed++;
+                    }
+                }
+                Debug.Log($"DRAW CHECK subject={subject.name} screen={w}x{h} changed={changed}");
+                return changed>=16;
+            }finally{
+                subject.forceRenderingOff=false;
+                if(shown)Destroy(shown);
+                if(absent)Destroy(absent);
+            }
+        }
+        // Compare the same frame with and without the projected texture.
+        // Disabling the entire renderer here would also count the post and rim.
+        int ImageChange(ValleyYardItem sign,Vector3 cap)
+        {
+            var glass=sign.Shell;
+            var original=new MaterialPropertyBlock();
+            var fallback=new MaterialPropertyBlock();
+            glass.GetPropertyBlock(original);
+            glass.GetPropertyBlock(fallback);
+            fallback.SetVector("_RoadAxis",Vector4.zero);
+            Texture2D on=null,off=null;
+            try{
+                on=RenderWorldReview();
+                glass.SetPropertyBlock(fallback);
+                off=RenderWorldReview();
+                if(!on||!off||on.width!=off.width||on.height!=off.height)return -1;
+                var a=on.GetRawTextureData<byte>();
+                var b=off.GetRawTextureData<byte>();
+                int w=on.width,h=on.height;
+                var lens=player.view;
+                var centre=lens.WorldToViewportPoint(cap);
+                var limit=lens.WorldToViewportPoint(cap+.36f*lens.transform.right);
+                int cx=Mathf.RoundToInt(centre.x*w),cy=Mathf.RoundToInt(centre.y*h);
+                int r=Mathf.Max(1,Mathf.RoundToInt(Mathf.Abs(limit.x-centre.x)*w));
+                int changes=0;
+                for(int y=Mathf.Max(cy-r,0);y<=cy+r&&y<h;y++)
+                for(int x=Mathf.Max(cx-r,0);x<=cx+r&&x<w;x++){
+                    if((x-cx)*(x-cx)+(y-cy)*(y-cy)>=r*r)continue;
+                    int i=(y*w+x)*3;
+                    if(Mathf.Abs(a[i]-b[i])+Mathf.Abs(a[i+1]-b[i+1])+Mathf.Abs(a[i+2]-b[i+2])>18)changes++;
+                }
+                return changes;
+            }finally{
+                if(glass)glass.SetPropertyBlock(original);
+                if(on)Destroy(on);
+                if(off)Destroy(off);
+            }
+        }
+
+        bool cornerReady;
+
+        IEnumerator CheckCorners(ValleyQuarter lot,string folder){
+            cornerReady=false;
+            var mirror=player.world.GetComponent<ValleyGuestMirror>();
+            if(!mirror){Debug.LogError("CORNER disabled");yield break;}
+            int passed=0,inspected=0;
+            var snap=new WaitForEndOfFrame();
+            foreach(var sign in lot.roadSigns){
+                int n=++inspected;
+                var t=sign.transform;
+                var cap=t.TransformPoint(ValleyGuestMirror.SignTop);
+                int views=0;
+                foreach(float degrees in new[]{0f,22f,-22f,34f,-34f,9f}){
+                    var offset=t.TransformDirection(Quaternion.Euler(0,degrees,0)*Vector3.forward);
+                    var p=t.position+offset*(degrees==0?2.94f:degrees==9?1.86f:3.77f);
+                    if(!GroundStop(p,out var stand,out float shift)||shift>.68f)continue;
+                    var orientation=Quaternion.LookRotation(cap-stand-Vector3.up*1.21f).eulerAngles;
+                    player.Warp(stand,orientation.y,Mathf.DeltaAngle(0,orientation.x));
+                    yield return null;yield return null;yield return null;yield return snap;
+                    bool automatic=mirror.CrossingImage(sign);
+                    if(!mirror.RefreshSign(player.view,sign))continue;
+                    var capture=mirror.CrossingImage(sign);
+                    if(!capture)continue;
+                    string label=$"Convex-{n:00}-{views}";
+                    var old=RenderTexture.active;
+                    var face=new Texture2D(capture.width,capture.height,TextureFormat.RGB24,false);
+                    bool picture;
+                    try{
+                        RenderTexture.active=capture;
+                        face.ReadPixels(new Rect(0,0,capture.width,capture.height),0,0,false);
+                        face.Apply(false,false);
+                        picture=FrameHasRange(face);
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,label+"-raw.png"),face.EncodeToPNG());
+                    }finally{RenderTexture.active=old;Destroy(face);}
+                    int pixels=ImageChange(sign,cap);
+                    bool ok=automatic&&picture&&pixels>160;
+                    Debug.Log($"CORNER face={n} view={degrees} px={pixels} size={capture.width} auto={automatic} clear={picture} pass={ok}");
+                    SaveIndexFrame(folder,label,null);
+                    if(ok&&++views==2)break;
+                }
+                if(views==2)passed++;
+                else Debug.LogError($"CORNER missing at {t.position-lot.transform.position:F2} views={views}");
+            }
+            cornerReady=passed==inspected&&passed==10;
+            Debug.Log($"CORNER tested={passed}/{inspected} pass={cornerReady}");
+        }
+
         bool yardDamageReady;
         bool StreetPose(ValleyYardItem item,out Vector3 foot,out Quaternion pose,out BoxCollider hit)
         {
@@ -60,13 +182,13 @@ namespace ValleyCamcorder
                 var eye=player.view.transform.position;
                 var aim=(solid.bounds.center-eye).normalized;
                 var model=item.GetComponent<MeshRenderer>();
-                if(!model.isVisible||!solid.Raycast(new Ray(eye,aim),out var h,18))continue;
+                if(!solid.Raycast(new Ray(eye,aim),out var h,18)||!ReviewDrawn(model))continue;
                 tried.Add(key);
                 var before=item.solids[0].bounds;
                 foreach(var bound in item.solids)before.Encapsulate(bound.bounds);
                 void SaveDamage(string suffix)=>SaveIndexFrame(folder,"Strike-"+key+"-"+suffix,null);
                 bool WasClosed()=>!player.StrategicView.ProbeGap(before,out _,out _);
-                bool pass=WasClosed()&&model.enabled;
+                bool pass=WasClosed()&&model.enabled&&item.CableState(true);
                 SaveDamage("0whole");
                 var effects=player.Facilities;
                 pass&=effects.ChipFitting(h,aim,item.toughness*.21f);
@@ -80,11 +202,14 @@ namespace ValleyCamcorder
                 yield return new WaitForSeconds(.21f);yield return snap;SaveDamage("1hit");
                 int revision=lot.AccessRevision;
                 bool glass=item.bank=="glass";
+                int bursts=effects.PaneChipCount;
                 effects.BreachImpact(solid,h.point,aim,item.toughness*2,glass?0:1.2f,!glass&&tried.Count%2==0);
                 foreach(var limit in item.solids)pass&=!limit.enabled;
                 int shards=lot.movingPieces;
+                int sprays=effects.PaneChipCount-bursts;
+                if(glass||item.kind=="Mirror")pass&=sprays==1&&effects.PaneVaried;
                 loose+=shards;
-                pass&=!model.enabled&&item.Load==item.toughness&&
+                pass&=!model.enabled&&item.CableState(false)&&item.Load==item.toughness&&
                     (glass?revision==lot.AccessRevision&&item.state==ValleyYardItem.Condition.Removed:
                     lot.AccessRevision==revision+1&&shards>=2&&lot.Openings.Count>0&&lot.Openings[^1].Equals(before));
                 yield return new WaitForSeconds(.12f);yield return snap;SaveDamage("2pieces");
@@ -94,8 +219,8 @@ namespace ValleyCamcorder
                 lot.RestoreCourt();
                 yield return null;
                 foreach(var limit in item.solids)pass&=limit.enabled;
-                pass&=model.enabled&&!model.HasPropertyBlock()&&item.Load==0&&lot.movingPieces==0&&WasClosed()&&lot.Openings.Count==0;
-                Debug.Log($"STRIKE {key} material={item.bank} volumes={item.solids.Count} pieces={shards} path={opened} start={from:F2} next={exit:F2} restored={pass}");
+                pass&=model.enabled&&item.CableState(true)&&item.DamageReset()&&item.Load==0&&lot.movingPieces==0&&WasClosed()&&lot.Openings.Count==0;
+                Debug.Log($"STRIKE {key} material={item.bank} volumes={item.solids.Count} pieces={shards} panes={sprays} path={opened} start={from:F2} next={exit:F2} restored={pass}");
                 if(pass)good++;
                 all&=pass;
             }

@@ -112,8 +112,8 @@ namespace ValleyCamcorder
             using var frameTimer=new FieldTrace.Measurement("GuestMirror.LateUpdate");
             if(!player)player=FindAnyObjectByType<ValleyPlayer>();
             if(player && player.view && !player.Paused){
-                if(!Refresh(player.view))RefreshVehicles(player.view);
-                else ReleaseRoad();
+                if(Refresh(player.view)){ReleaseSign();ReleaseRoad();}
+                else if(!RefreshSign(player.view))RefreshVehicles(player.view);
             }
         }
 
@@ -310,9 +310,10 @@ namespace ValleyCamcorder
             return true;
         }
 
-        void OnDisable(){Clear();ReleaseRoad();}
+        void OnDisable(){Clear();ReleaseRoad();RemoveSign();}
         void OnDestroy()
         {
+            RemoveSign();
             foreach(var slot in road)if(slot.target){slot.target.Release();Destroy(slot.target);}
             if(image){image.Release();Destroy(image);}
             if(reflection)Destroy(reflection.gameObject);

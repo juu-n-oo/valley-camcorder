@@ -4,6 +4,10 @@ Shader "Valley/Balcony plaster and glass"
     {
         [HideInInspector] _YardCut("Chip",Vector)=(0,0,0,0)
         [HideInInspector] _YardImpulse("Force",Vector)=(0,0,0,0)
+        [HideInInspector] _RoadImage("Junction",2D)="black"{}
+        [HideInInspector] _RoadAxis("Reflection cone",Vector)=(0,0,0,0)
+        [HideInInspector] _RoadX("Reflection horizontal",Vector)=(0,0,0,0)
+        [HideInInspector] _RoadY("Reflection vertical",Vector)=(0,0,0,0)
         _BaseColor("Surface",Color)=(1,1,1,1)
         [HideInInspector] _BaseMap("Unused",2D)="white"{}
         [HideInInspector] _Cull("Cull",Float)=2
@@ -30,7 +34,9 @@ Shader "Valley/Balcony plaster and glass"
             #include "../../Shaders/FieldFinish.hlsl"
             #include "../../Shaders/Immersion28.hlsl"
             #include "../ValleyEffects/SummerClouds.hlsl"
+            TEXTURE2D(_RoadImage); SAMPLER(sampler_RoadImage);
             CBUFFER_START(UnityPerMaterial)
+                float4 _RoadAxis, _RoadX, _RoadY;
                 float4 _BaseColor, _YardCut, _YardImpulse;
             CBUFFER_END
             float4 _HwayangWeather;
@@ -58,8 +64,11 @@ Shader "Valley/Balcony plaster and glass"
                 o.pos=TransformObjectToWorld(v.p.xyz+bend);
                 o.clipPos=TransformWorldToHClip(o.pos);
                 o.local=v.p.xyz;
-                o.normal=TransformObjectToWorldNormal(v.n);
                 float group=floor(v.uv.x*.5+.01);
+                // Use the normal of the continuous paraboloid on the silver
+                // face only. A flat-shaded triangle would split the image.
+                float3 cap=float3(1.658*(v.p.xy-float2(0,2.386)),1);
+                o.normal=TransformObjectToWorldNormal(group==50?cap:v.n);
                 o.optical=float3(v.uv.x-group*2,v.uv.y,group);
                 o.pigment=half4(SRGBToLinear(v.c.rgb)*_BaseColor.rgb,ComputeFogFactor(o.clipPos.z));
                 return o;
@@ -80,6 +89,27 @@ Shader "Valley/Balcony plaster and glass"
                 float mineral=CloudNoise(plane*.78);
                 float residue=CloudNoise(plane*float2(7.34,.874)+.33*mineral);
                 float grain=lerp(.478,CloudNoise(plane*75.46),nearby);
+                [branch] if(type==50){
+                    float3 reflectedRay=reflect(-v,n);
+                    float rim=length(i.local.xy-float2(0,2.386));
+                    half3 sky=GlossyEnvironmentReflection(reflectedRay,p,.11,1,GetNormalizedScreenSpaceUV(i.clipPos));
+                    sky=max(sky,half3(.14,.185,.2)*(.92+.56*reflectedRay.y));
+                    float facing=dot(reflectedRay,_RoadAxis.xyz);
+                    float2 lens=float2(dot(reflectedRay,_RoadX.xyz),dot(reflectedRay,_RoadY.xyz));
+                    lens*=_RoadAxis.w/max(.03125,facing);
+                    float weight=(1-smoothstep(.93,1,max(abs(lens.x),abs(lens.y))))*smoothstep(.045,.213,facing);
+                    half3 shot=SAMPLE_TEXTURE2D_LOD(_RoadImage,sampler_RoadImage,saturate(lens*.5+.5),0).rgb;
+                    half3 surface=lerp(sky,shot,weight)*half3(.881,.933,.914);
+                    float grime=(.08+.34*smoothstep(.311,.374,rim))*saturate(.4*grain+.47*residue);
+                    surface=lerp(surface,half3(.23,.207,.17),grime);
+                    float spot=distance(i.local,_YardCut.xyz);
+                    float wear=_YardCut.w*(1-smoothstep(.04,.164,spot+.03*grain));
+                    surface=lerp(surface,half3(.065,.071,.077)+.12*grain,saturate(1.43*wear));
+                    return half4(MixFog(surface,i.pigment.a),1);
+                }
+                bool widePane=type>=31&&type<=34;
+                bool privatePane=widePane||(type>=41&&type<=44);
+                if(privatePane) type-=widePane?30:40;
                 [branch] if((type>=1&&type<=4)||type==8){
                     // Separate glazing, aluminium divider and privacy treatments.
                     // Keep micro detail filtered at oblique angles and in flight.
@@ -96,9 +126,38 @@ Shader "Valley/Balcony plaster and glass"
                     float voids=1-smoothstep(.025,.087,min(d.x,d.y));
                     occlusion=1-.36*voids;
                     c*=.75+.24*edge+.046*mineral;
+                    // Parallax is clipped to the exact recess bounds. It moves on
+                    // the sealed residential panes only. Public walkways, lifts
+                    // and transparent shop windows use their original depth.
+                    float2 pane=chart;
+                    if(privatePane){
+                        float2 tangentRay=-float2(dot(cross(float3(0,1,0),n),v),v.y);
+                        float2 extent=widePane?float2(3.98,2.2):float2(2.88,1.52);
+                        float seed=frac(dot(i.pigment.rgb,float3(8.61,10.5,18.34)));
+                        float reveal=(widePane?.747:.35)*(.82+.32*seed);
+                        float2 travel=tangentRay*(reveal/max(.089,dot(n,v)))/extent;
+                        float2 wall=lerp(chart,1-chart,step(0,travel))/max(.0001,abs(travel));
+                        float depth=saturate(min(wall.x,wall.y));
+                        pane=saturate(chart+depth*travel);
+                        float recess=smoothstep(.88,1,depth);
+                        float2 rim=min(pane,1-pane);
+                        float shade=lerp(.48,.84,smoothstep(.025,.27,rim.y));
+                        float screen=1-smoothstep(.13,.27,rim.x+seed*.17);
+                        float seam=smoothstep(.032,.11,rim.x);
+                        // Darker bays, pale gathered curtains and the strip
+                        // of wall above the rail visible at an oblique view.
+                        float cloth=saturate(screen+step(1.5,type)*.24)*seam;
+                        half3 liner=lerp(c*half3(.636,.648,.657),half3(.472,.424,.341),cloth);
+                        float flutter=sin(pane.x*101+pane.y*1.5)*.083;
+                        liner*=shade*(1+cloth*flutter*nearby);
+                        float returnWall=.328+.35*abs(tangentRay.y)+.18*depth;
+                        half3 revealColor=lerp(c*returnWall,liner,recess);
+                        c=lerp(c,revealColor,smoothstep(.01,.184,edge)*(1-.6*grazing));
+                        occlusion*=lerp(.84,1,recess);
+                    }
                     if(type==2){
-                        float fold=sin(chart.x*77+sin(chart.y*5.43)*.8);
-                        c*=.98+.115*fold+.081*sin(chart.x*39+chart.y);
+                        float fold=sin(pane.x*77+sin(pane.y*5.43)*.8);
+                        c*=.98+.115*fold+.081*sin(pane.x*39+pane.y);
                     }else if(type==3){
                         float blinds=smoothstep(.33,.74,frac(plane.y*19));
                         c*=1+nearby*(blinds-.44)*.214;

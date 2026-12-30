@@ -8,21 +8,81 @@ from functools import lru_cache
 
 OFF_WHITE='dfddd0'
 AMBER='e9b950'
-PARK_ROW=[(101,27,229),(84,56,207),(15,107,237),(-73,34,260),
-          (-120,27,197),(-152,114,193),(-164,18,85),(-193,22,196)]
-# Grass/leaf beds. The lower court is a blend of sand and faded tiles.
-YARDS=[(18,36,59,77),(78,90,244,257),(-179,-164,78,89)]
-BEDS=[(-221,-213,-1,263),(-185,115,281,301),(115,121,13,57),(115,121,203,266),
-      (-88,-70,121,160),(-132,-114,32,86),(-151,-126,195,203),
-      (-121,-86,229,238),(-57,-55,48,234),(-49,-25,182,213),
-      (-50,-38,133,176),(-41,-20,53,74),(-18,1,211,246),(37,82,227,241),
-      (10,28,187,203),(17,37,63,88),(38,72,60,72),(65,82,148,161),
-      (-204,-177,140,175),(-203,-188,26,65),(75,94,249,259)]
+# Stalls are paired wherever walk space permits. A single definition
+# determines aisle side, wheel stops, planting exclusion and parked cars.
+PARK_SIDES=[
+    (-174,1,42,186),(-174,-1,12,180),
+    (-126,-1,4,197),(-126,1,6,195),(-82,-1,16,196),
+    (-64,1,47,257),(-26,-1,40,92),
+    (-6,-1,2,96),(-6,-1,132,267),(4,1,4,92),(4,1,180,268),(-82,-1,210,263),
+    (47,-1,86,260),(66,-1,90,259),
+    (108,-1,1,267),(108,1,2,226),(165,-1,2,258),(165,1,2,263)]
+PARK_ROW=[(x+s*7,a,b) for x,s,a,b in PARK_SIDES]
+# Short parallel parking lay-bys along the shops across the boulevard.
+# The full 16 m carriageway remains clear between -22 and -6.
+BAYS=[(-206,-182),(-148,-136),(-118,-94),(-54,-24),(8,38),
+      (76,100),(118,154),(190,202)]
+PARK_BACK={x+s*7:s for x,s,_,_ in PARK_SIDES}
+YARDS=[(51,62,56,82),(114,129,233,260),(-170,-161,79,91),(-118,-94,233,260)]
+# Beds flank paired parking bays, building setbacks and the acoustic path.
+BEDS=[(-228,-221,-4,268),(-213,213,281,300),(-211,-203,-2,269),
+      (-189,-184,-2,71),(-189,-184,119,196),(-206,-184,210,268),
+      (-170,-123,265,270),(-122,-113,212,260),(-160,-152,0,51),
+      (-162,-158,133,193),(-138,-135,5,111),(-116,-110,3,192),
+      (-94,-90,5,191),(-77,-68,0,268),(-175,-127,206,209),
+      (-56,-49,37,185),(-56,-49,205,267),(-33,-30,116,267),
+      (-30,-16,197,266),(-36,-20,-1,21),(-20,-15,36,89),
+      (13,19,35,103),(14,19,201,269),(35,40,46,255),(51,61,83,269),
+      (87,98,-1,270),(118,128,0,228),(144,155,-2,270),(175,185,0,270),
+      (201,209,-2,266),(113,130,231,263),(-166,-131,225,246)]
+# Split the median at crossings, garages and the garden link. Keep a
+# straight paved strip beside the library as seen from the bus stop.
+MEDIANS=[(4,22),(38,64),(70,99),(120,139),(172,186),(200,220),(228,251),(256,268)]
+SHOULDERS=[(-209,-183),(-166,-134),(-118,-90),(-74,-70),(-42,-15),(2,38),
+           (56,58),(73,100),(115,156),(174,205)]
+POCKETS=[(-2,0,s,n) for s,n in MEDIANS]+[(a,b,-4,0) for a,b in SHOULDERS]
+# Door apron, wheel stops and parked bodies must all agree on where
+# a full 5.04 x 2.48 m stall fits. Test both edges at side streets.
+def stall_fits(x,z):
+    if protected(x,z,2.33):return False
+    if any(a-2.53<x<b+2.53 and c-1.24<z<d+1.24 for a,b,c,d in ROADS+DOOR_WALKS+YARDS):return False
+    if any(a-4.5<x<b+4.5 and c-4.5<z<d+4.5 for a,b,c,d in OPENINGS):return False
+    if any(inside(x,z,rect(h,2.7)) for h in HOUSES):return False
+    return not any(a-3<x<b+3 and abs(z-t)<5 for a,t,b,_ in GAME_LINKS)
+
+# Street-level views show groups of cars separated by small shade trees.
+# Register each pit on a 2 m terrain cell in the middle of one 2.48 m
+# parking space. This leaves the full marked width beside it at both ends.
+def make_pits():
+    pockets=set()
+    for row,(x,s,n) in enumerate(PARK_ROW):
+        if not x%2:continue
+        limit=int((n-s)/2.48)
+        for j in range(3+(row*7)%9,limit-2,12):
+            for offset in (0,1,-1,2,-2):
+                z=s+(j+offset)*2.48
+                odd=math.floor(z*.5)*2+1
+                if abs(odd-z)>.242 or not stall_fits(x,z):continue
+                if any(abs(x-l)<2.72 and abs(z-r)<3.7 for t,l,r,*_ in STOPS):continue
+                if any(inside(x,z,rect(h,4.16)) for h in HOUSES):continue
+                if any(abs(x-q)<5 and abs(z-v)<9 for q,v in pockets):continue
+                pockets.add((x,odd));break
+    return frozenset(pockets)
+PARK_PITS=make_pits()
+def stall_open(x,z):
+    return (x,math.floor(z*.5)*2+1) not in PARK_PITS and stall_fits(x,z)
 @lru_cache(None)
 def tile(x,z):
     if opening(x,z):return 0
     if road(x,z) or approach(x,z):return 91
+    if -24<z<-22 and any(a<x<b for a,b in BAYS):return 91
+    if (x,z) in PARK_PITS:return 96
+    if not protected(x,z,.7) and any(abs(x-a)<2.72 and l-1<z<u+1 for a,l,u in PARK_ROW):return 91
+    if -170<x<-130 and 209<z<265:return 92
     if any(inside(x,z,a) for a in YARDS):return 98
+    if -44<x<-36 and 0<z<16:return 96
+    if -60<x<-44 and z<18:return 97
+    if any(inside(x,z,a) for a in POCKETS):return 96
     if any(inside(x,z,a) for a in BEDS):return 96
     return 97 if x<-53 or z<1 else 92
 def game_y(x,z):
@@ -36,27 +96,76 @@ def courtyard(x,z,k):
         return ['995954','667364','6c8176','b17868'][int(((x-2)//6+(z+2)//6)%4)]
     if k==96:return 'c9d59f'
     return 'eee9e3' if k==97 else 'e1dfdd' if k==92 else 'd8d8d7'
+@lru_cache(None)
+def corner(x,z):
+    # Exposed convex pavement at a T or cross junction. Carve a real
+    # quarter-circle out of the 2m cell, using the same edge for both
+    # surface materials, 8 fitted granite units and the road paint.
+    if tile(x,z) not in (92,96,97):return
+    if not (-226<=x<=220 and -29<=z<=279):return
+    if any(inside(x,z,rect(h,1.48)) for h in HOUSES):return
+    if any(inside(x,z,(a-4,b+4,c-4,d+4)) for a,b,c,d in OPENINGS):return
+    if any(abs(x-a)<3.4 and l-1<z<u+1 for a,l,u in PARK_ROW):return
+    for s in (-1,1):
+        for t in (-1,1):
+            if (tile(x-s*2,z)==tile(x,z-t*2)==tile(x-s*2,z-t*2)==91
+                and road(x-s*2,z) and road(x,z-t*2)
+                and tile(x+s*2,z)!=91 and tile(x,z+t*2)!=91):
+                return x+s,z+t,s,t
+def arc(plan,i,offset=0,lift=0):
+    u,v,s,t=plan
+    a=i*pi/16
+    x=u-s*(2-offset)*cos(a)
+    z=v-t*(2-offset)*sin(a)
+    return (x,game_y(x,z)+lift,z)
+def island(x,z,plan,pavement,pitch,tone):
+    def wedge(p,c,start,b,a):
+        seq=[start,b,a]
+        if (Vector(b)-Vector(start)).cross(Vector(a)-Vector(start)).y<0:seq.reverse()
+        p.face(seq,c)
+    u,v,s,t=plan
+    for i in range(8):
+        a=arc(plan,i);b=arc(plan,i+1)
+        wedge(pavement,tone,(u,game_y(u,v),v),a,b)
+        wedge(pitch,shade('d8d8d7',.998),(x-s,game_y(x-s,z-t),z-t),a,b)
+KERB=[(-.39,.012),(-.21,.028),(-.19,.103),(-.15,.132),(.012,.132),(.087,.069),(.10,-.023)]
+def curved_kerb(p,plan):
+    u,v,s,t=plan
+    def band(a,b,outer,inner,c):
+        seq=[arc(plan,a,*outer),arc(plan,b,*outer),arc(plan,b,*inner),arc(plan,a,*inner)]
+        if s*t>0:seq.reverse()
+        p.face(seq,(0,c))
+    for j in range(8):
+        for k in range(6):
+            tone=shade('b5b2aa',[.66,.72,1.025,1,.847,.682][k]*(.91+.09*cos(j*5.7+u)))
+            band(j+.008,j+.992,KERB[k],KERB[k+1],tone)
+        if v>-5:band(j,j+1,(-.548,.023),(-.454,.023),'deddd3')
+
 def hardscape():
     chooser=random.Random(915)
-    for xa in range(-250,150,50):
+    for xa in range(-250,250,50):
         for za in range(-52,348,50):
             assets={}
             for x in range(xa,xa+50,2):
                 for z in range(za,za+50,2):
                     mode=tile(x+1,z+1)
                     if not mode:continue
-                    if mode not in assets:
-                        name=f'bed{mode}_{xa}_{za}'
-                        assets[mode]=part(name)
-                        place(name,style=mode if mode!=98 else 93,
-                              bank={91:'asphalt',96:'terrain',98:'outdoorPath'}.get(mode,'outdoorPath'),kind='Grade')
+                    def finish(mode):
+                        if mode not in assets:
+                            name=f'bed{mode}_{xa}_{za}'
+                            assets[mode]=part(name)
+                            place(name,style=mode if mode!=98 else 93,
+                                  bank={91:'asphalt',96:'terrain',98:'outdoorPath'}.get(mode,'outdoorPath'),kind='Grade')
+                        return assets[mode]
                     base=courtyard(x+1,z+1,mode)
-                    assets[mode].surface(shade(base,chooser.uniform(.987,1.013)),x,z,x+2,z+2)
-
+                    tone=shade(base,chooser.uniform(.987,1.013))
+                    turn=corner(x+1,z+1)
+                    if turn:island(x+1,z+1,turn,finish(mode),finish(91),tone)
+                    else:finish(mode).surface(tone,x,z,x+2,z+2)
 def kerbstone(p,x,z,s,t,shade0):
     # Standard 150 mm kerb with a splayed shoulder. The jump taper gives
     # a level access at curb cuts. No near-vertical collider under the wheel.
-    cross=[(-.39,.012),(-.21,.028),(-.19,.103),(-.15,.132),(.012,.132),(.087,.069),(.10,-.023)]
+    cross=KERB
     y=game_y(x,z)
     for i in (-.5,.5):
         points=[]
@@ -94,22 +203,28 @@ def street():
                 sx=a+w*i/nx;sz=b+d*j/nz
                 if not clear(sx+w/nx*.5,sz+d/nz*.5):continue
                 section(x,z,'Paint',195).surface((0,c),sx,sz,sx+w/nx,sz+d/nz,game_y,h)
-    for x in range(-221,131,2):
+    for x in range(DOMAIN[0]+1,DOMAIN[1],2):
         for z in range(-31,301,2):
-            if tile(x,z)!=91:continue
+            if tile(x,z)!=91:
+                turn=corner(x,z)
+                if turn:curved_kerb(section(x,z),turn)
+                continue
             for s,t in [(-1,0),(1,0),(0,1),(0,-1)]:
                 m=tile(x+s*2,z+t*2)
                 if m in (0,91) or not clear(x,z,1.9):continue
+                if corner(x+s*2,z+t*2):continue
                 xx=x+s;zz=z+t
                 if any(inside(xx,zz,rect(h,.47)) for h in HOUSES):continue
                 if any(abs(xx-a)<4 and l-1<zz<u+1 for a,l,u in PARK_ROW):continue
                 # Every junction and gateway has a break in the kerbstone.
                 if tile(x+t*2,z-s*2)!=91 or tile(x-t*2,z+s*2)!=91:continue
                 if tile(x+t*2+s*2,z-s*2+t*2)==91 or tile(x-t*2+s*2,z+s*2+t*2)==91:continue
-                if (x*41+z*17)%23<5:continue
+                # Leave dropped kerbs on actual public approaches. Close the
+                # artificial holes previously cut every few metres.
+                if any(abs(xx-h[0])<12 and abs(zz-h[1])<1.71 for h in HOUSES):continue
                 kerbstone(section(x,z),xx,zz,s,t,shade('b5b2aa',r.uniform(.85,1.02)))
-                if r.random()<.21:
-                    stripe(xx-s*.56,zz-t*.56,1.976 if t else .109,1.976 if s else .109,'d8c79e')
+                if zz>-5 and abs(xx)<210:
+                    stripe(xx-s*.501,zz-t*.501,1.997 if t else .094,1.997 if s else .094,OFF_WHITE,.023)
                 if r.random()<.092:
                     u=xx-s*.686;v=zz-t*.686
                     p=section(x,z,'Drain',87)
@@ -118,18 +233,19 @@ def street():
                     for k in range(12):p.box((6,'252422'),0,.036,k*.057-.314,.369,.009,.034,1)
                     for k in [-1,1]:p.box(RAIL,k*.071,.04,0,.016,.008,.699,1)
                     p.frame()
+    print('ROUND KERBS',sum(bool(corner(x,z)) for x in range(-227,222,2) for z in range(-31,301,2)))
     # Zebra crossings aligned with both gates and school routes. No current EV symbols.
-    for x,z,w,turn in [(-113,20,8,False),(-51,235,7,True),(-63,35,7,True),(-97,113,7,True),
-                   (-102,184,7,False),(95,38,7,True),(28,54,7,False),(48,94,6,False),
-                   (26,170,7,False),(95,155,6,True),(33,-14,12,False),(-160,-14,12,False)]:
+    for x,z,w,turn in [(-126,28,8,True),(-64,234,8,True),(-64,8,8,True),(-82,36,8,True),(-174,115,8,True),
+                      (-142,120,8,False),(108,38,8,True),(34,31,7,False),(47,92,7,True),
+                      (66,198,7,True),(165,84,8,True),(51,-14,12,False),(-160,-14,12,False)]:
         for j in range(w):
             f=j-(w-1)*.5
             stripe(x+(f if turn else 0),z+(0 if turn else f),.5 if turn else 3.1,3.1 if turn else .5)
         for sign in (-1,1):
             stripe(x+(0 if turn else sign*3),z+(sign*3 if turn else 0),w if turn else .214,.214 if turn else w)
     # Raised gentle bumps with chipped alternating pigment.
-    for x,z,turn in [(95,194,True),(95,72,True),(62,124,False),(46,214,False),(-64,136,True),
-                     (-51,63,True),(-110,161,True),(-173,108,False),(-111,51,True),(-135,21,False)]:
+    for x,z,turn in [(108,196,True),(165,72,True),(112,186,False),(66,212,True),(-64,136,True),
+                     (-82,64,True),(-126,156,True),(-158,120,False),(-174,51,True),(-26,31,False)]:
         p=section(x,z)
         for i in range(6):
             for j in range(12):
@@ -149,12 +265,10 @@ def street():
     for x,z1,z2 in PARK_ROW:
         for j in range(int((z2-z1)/2.48)):
             z=z1+j*2.48
-            if protected(x,z,1.4) or road(x,z,.4) or not clear(x,z,4.5):continue
-            if any(inside(x,z,rect(h,2.7)) for h in HOUSES):continue
-            if any(inside(x,z,a) for a in YARDS):continue
-            if not j or road(x,z-2.48,.4) or protected(x,z-2.48,1.4):stripe(x,z-1.24,5.043,.079)
+            if not stall_open(x,z):continue
+            if not j or not stall_open(x,z-2.48):stripe(x,z-1.24,5.043,.079)
             stripe(x,z+1.24,5.043,.079)
-            end=x+(-2.47 if x in (84,-120,-164,-73) else 2.47)
+            end=x+2.47*PARK_BACK[x]
             stripe(end,z,.086,2.421)
             if j%5:
                 xx=x+(end-x)*.726
@@ -164,14 +278,17 @@ def street():
                     p.box(BLACK,xx,yy+.044,z+s*.61,.148,.129,.544)
                     for t in (-1,1):
                         p.box((0,'ebc146'),xx,yy+.05,z+s*.61+t*.153,.157,.123,.089)
-    for x in range(-213,127,6):
-        for z in [-10,-18]:stripe(x,z,6,.104)
-        stripe(x,-14,3,.137,AMBER)
+    for x,z in sorted(PARK_PITS):
+        p=section(x,z,'Pit',113)
+        for s,t in [(-1,0),(1,0),(0,1),(0,-1)]:
+            kerbstone(p,x-s,z-t,s,t,'978e81')
+    from block_avenue import boulevard
+    boulevard(stripe,section)
     for z in range(-1,275,5):
-        stripe(125,z,1/8,3,AMBER)
-        if z in range(19,199):stripe(-206,z,.122,3,AMBER)
-    for x,z in [(-62,38),(-177,73),(-143,38),(-99,93),(-106,110),(-152,158),(-85,243),
-                (-53,51),(-13,124),(11,66),(16,166),(45,211),(94,113),(64,169),(95,211)]:
+        stripe(214,z,1/8,3,AMBER)
+        if z in range(19,199):stripe(-216,z,.122,3,AMBER)
+    for x,z in [(-64,38),(-177,73),(-126,38),(-82,93),(-108,120),(-126,158),(-82,243),
+                (-64,51),(-6,124),(4,66),(4,166),(47,211),(108,113),(66,169),(165,211)]:
         p=section(x,z,'Drain',87)
         y=game_y(x,z)
         p.rod((6,'4b453d'),(x,y-.019,z),(x,y+.033,z),.364,n=24)

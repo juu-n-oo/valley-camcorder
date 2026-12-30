@@ -247,7 +247,7 @@ namespace ValleyCamcorder
     Debug.Log($"CLIMB {a.number} floors={a.top} laps={points.Count-1} confirmed={reads} length={travel:F2} step={maxRise:F3} pass={passed}");
    }
    player.rideControls=default;
-   publicFloorPass=addresses==24&&doors==16&&blocked==0&&complete==walked&&(scan||walked>0);
+   publicFloorPass=addresses==26&&addresses==ValleyTower.All.Length&&doors==16&&blocked==0&&complete==walked&&(scan||walked>0);
    Debug.Log($"PUBLIC REVIEW {complete}/{walked} shops={seated} scan={scan} pass={publicFloorPass} batch={batch} ticks={ticks}");
   }
  }

@@ -3,6 +3,7 @@ Dimensions are game-space observations; all numbers on buildings are fictional.
 Occupied units have closed doors. Public areas remain traversable. No occupied home is mapped.
 """
 from block_geometry import *
+from block_mural import mural,number
 
 # Each face carries a flat surface treatment and a local decal frame.
 # Exposed reveals, railings, drip edges and recessed openings remain geometry.
@@ -20,14 +21,7 @@ class Painted(Part):
         a=x-w/2;b=x+w/2;l=y-h/2;k=y+h/2
         self.face([(a,l,z),(b,l,z),(b,k,z),(a,k,z)],c)
     def sign(self,x,y,z,message,h,c):
-        # Seven broad nail-on bars per digit, with a half-gap on the arris.
-        codes=('abcdef','bc','abged','abgcd','fgbc','afgcd','afgecd','abc','abcdefg','afgbcd')
-        chars=str(message)
-        for i,d in enumerate(chars):
-            cx=x-h*(i-(len(chars)-1)*.5)*.707
-            for segment in codes[int(d)]:
-                u,v=[(0,.46),(.246,.23),(.246,-.23),(0,-.46),(-.246,-.23),(-.246,.23),(0,0)][ord(segment)-97]
-                self.box(c,cx-h*u,y+h*v,z,.103*h if u else .474*h,.429*h if u else .092*h,.024,59)
+        number(self,x,y,z,message,h,c)
     def side(self,sign,x):
         self.frame((x,0,0),90*sign)
 
@@ -47,7 +41,9 @@ def joinery(core,sash,detail,x,y,z,w,h,rng,gallery,balcony,level):
     selection=rng.random()
     mode=1 if selection<.53 else 2 if selection<.73 else 3 if selection<.85 else 4
     if mode in (2,3):tint=rng.choice(['a79c85','99aaa1','899b9f','a49288','a39c91','78999b'])
-    color=(mode,shade(tint,rng.uniform(.86,1.12)))
+    # Give only ordinary apartment glass a deep reveal. Leave shop panes,
+    # stair cores and elevators on their existing optical materials.
+    color=(mode+(30 if balcony else 40),shade(tint,rng.uniform(.85,1.12)))
     # A box with actual reveals and a separate sunken glazing face.
     core.box((0,'c8ccbe' if gallery else 'd8d5c8'),x,y,z-.064,w+.163,h+.156,.275,51)
     # Keep dark recesses and the primary sliding division visible in the distance.
@@ -62,9 +58,24 @@ def joinery(core,sash,detail,x,y,z,w,h,rng,gallery,balcony,level):
     for j in range(n+1):
         u=x-w*.5+w*j/n
         sash.box(FRAME,u,y,z+.112,.068 if j in (0,n) else .049,h+.007,.114,56)
+    # Half-open sashes shadow the insect screen in the second channel.
+    # Use the bay coordinates, not a new draw from the building RNG.
+    folded=abs(int(x*97+y*53+z*17))%29
+    if folded<6 and n>=2:
+        step=w/n
+        direction=1 if folded%2 else -1
+        corner=x-direction*(w*.5-.036)
+        gap=(.271+.068*folded)*step
+        sill=y-h*.5
+        sash.plate((4,'293737'),corner+direction*gap*.5,y,z+.111,gap,h-.082)
+        u=corner+direction*gap
+        sash.box(FRAME,u,y,z+.184,.052,h-.065,.067,60)
+        sash.box((6,'636867'),u,y-.058,z+.222,.018,.199,.038,59)
+        if folded in (2,3):
+            sash.plate((2,'b9b5aa'),u+direction*(step-gap)*.492,y,z+.134,step-gap-.093,h-.126)
     if level<3 and detail:
         full=w/n;u=x+rng.choice([-1,1])*(w-full)/2
-        if rng.random()<.66:
+        if rng.random()<.66 and folded>=6:
             detail.plate((4,tint),u,y,z+.12,full-.086,h-.015)
         for side in (-1,1):
             detail.box(BLACK,x+side*(w*.5-.051),y,z+.139,.015,h,.034,8)
@@ -80,28 +91,65 @@ def joinery(core,sash,detail,x,y,z,w,h,rng,gallery,balcony,level):
                 detail.box(RAIL,x+side*w*.5,y-h*.5+.972,z+.26,.044,.038,.24)
         if balcony and rng.random()<.22:
             pot=x+rng.uniform(-.28,.28)*w
-            bot=y-h*.5+.056
-            detail.rod((7,'a76245'),(pot,bot,z+.281),(pot,bot+.21,z+.281),.083,.129,n=7)
+            bot=y-h*.5+.024
+            detail.box((6,'656d61'),pot,bot-.035,z+.243,.485,.071,.204)
+            detail.rod((7,'a76245'),(pot,bot,z+.239),(pot,bot+.184,z+.239),.064,.087,n=9)
+            detail.rod((7,'b96a47'),(pot,bot+.178,z+.239),(pot,bot+.209,z+.239),.097,.097,n=9)
             for j in range(7):
                 a=j*2.4
-                detail.rod((14,rng.choice(['4e6430','6e8348','465e2f'])),(pot,bot+.21,z+.28),
-                           (pot+.16*cos(a),bot+rng.uniform(.32,.52),z+.28+.098*sin(a)),.034,.005,n=4)
+                detail.rod((14,rng.choice(['4e6430','6e8348','465e2f'])),(pot,bot+.207,z+.239),
+                           (pot+.154*cos(a),bot+rng.uniform(.32,.52),z+.247+.076*sin(a)),.034,.005,n=4)
     if balcony:
         sash.box(RAIL,x,y-h*.5+.986,z+.332,w+.08,.043,.055,11)
         if level>=3:
+            # Upper balustrades seen from other flats, not just pavement.
+            # Thin pilasters on one plane avoid thousands of little tubes.
+            bands=max(4,round(w/.174))
+            guard=y-h*.5
+            for k in range(1,bands):
+                sash.plate(RAIL,x+w*(k/bands-.5),guard+.513,z+.34,.021,.866)
+            sash.plate(RAIL,x,guard+.085,z+.344,w,.044)
+            sash.plate((6,'babebc'),x,guard+.906,z+.344,w,.025)
             for j in range(n+1):
                 sash.plate(RAIL,x+w*(j/n-.5),y-h*.5+.467,z+.329,.037,.953)
         if level>0 and rng.random()<.122:
             side=rng.choice([-1,1])
-            sash.box((6,'c2c3b7'),x+side*(w/2-.52),y-h/2+.304,z+.439,.849,.541,.451,59)
-            sash.plate((5,'b8b9af'),x+side*(w/2-.52),y-h/2+.304,z+.667,.794,.469)
+            # Mount the condenser outside the rails and carry both loads
+            # back to the slab with a pair of steel angle brackets.
+            u=x+side*(w*.5-.541)
+            sill=y-h*.5
+            sash.box((6,'c2c3b7'),u,sill+.308,z+.656,.849,.541,.451)
+            sash.plate((5,'b8b9af'),u,sill+.308,z+.884,.794,.469)
+            for sign in (-1,1):
+                sx=u+sign*.293
+                sash.box((6,'737975'),sx,sill+.012,z+.545,.061,.051,.689)
+                sash.rod((6,'6d7575'),(sx,sill-.144,z+.255),(sx,sill,z+.704),.023,n=5)
+            if level<4:
+                sx=u-side*.373
+                detail.rod((6,'cfc8ae'),(sx,sill+.314,z+.431),(sx,sill+.506,z+.21),.024,n=6)
+                detail.rod((6,'d6d0ba'),(sx,sill+.508,z+.21),(sx,sill+.506,z+.065),.024,n=6)
         elif level>0 and rng.random()<.059:
             for j in range(rng.randint(1,3)):
                 a=x-w*.19+.64*j
                 fabric=rng.choice(['f4eddd','d68876','8aa6bf','d8cd83'])
                 length=rng.uniform(.51,.82)
-                sash.face([(a-.214,y+.02-length,z+.418),(a+.231,y+.02-length-.052,z+.425),
-                           (a+.246,y+.02,z+.361),(a-.257,y+.02,z+.361)],(2,fabric))
+                # Fold both ends over the rail, with the far end shorter.
+                # Use the textile finish rather than a reflective window.
+                top=y-.5*h+1.018
+                start=z+.302
+                for k in range(6):
+                    def wrap(m,t):
+                        v=m/6
+                        X=a+(v-.5)*(.454+.055*t)
+                        wave=.014*cos(v*4*pi)
+                        if t==0:return X,top-length-.041*v,z+.441+wave
+                        if t==1:return X,top+.005*sin(6*v),z+.416+wave*.36
+                        if t==2:return X,top-.003,start
+                        return X,top-.28-.02*v,start-.035+wave*.38
+                    for t in range(3):
+                        q=[wrap(k,t),wrap(k+1,t),wrap(k+1,t+1),wrap(k,t+1)]
+                        sash.face(q,(0,shade(fabric,.954+.035*sin(k*2))))
+                        sash.face(q[::-1],(0,shade(fabric,.728)))
 
 def entry(core,trim,bits,rng,bx,by,edge,unit,gallery):
     # Localised at the actual threshold. Recessed glass, lift directory,
@@ -158,9 +206,11 @@ def tower(index,house):
     top=first+flights*H
     face=d*.5-.56
     depth=face-.584
-    plaster=rand.choice(['d9ddda','d9dedb','d6dadb','e3e0d8'] if g else ['e5ddce','e3daca','ebe1d0','dcd8cc'])
-    skirt=rand.choice(['9da6a6','889ba0','9ca8ac'] if g else ['bf9886','c99d8c','ba8c78'])
-    tint=rand.choice(['bbc9cd','8eaabb','99b2bf'] if g else ['ddbda4','dbb89d','cbb096'])
+    # White concrete and continuous edges from the 10:41 / 13:25 upward
+    # views. Alternating lift return colour identifies each courtyard.
+    plaster=rand.choice(['e4e3dd','eaddd5','e4e6e2','dfdad7'] if g else ['eae7df','e4dfd9','ece9e1','e5e2de'])
+    skirt=rand.choice(['caafac','ccb1ae','afaeb2'] if g else ['dac0b9','cda9a6','cfb5b5','cfbdaf'])
+    tint=rand.choice(['ad8282','819caa','a88787'] if g else ['e5c8bc','9daec3','c99697','ccc8a2'])
     body=Painted(uid)
     join=Painted(uid+'J')
     bits=Painted(uid+'D')
@@ -182,7 +232,7 @@ def tower(index,house):
             body.box(tint,(x0+x1)*.5,(first+top)*.5,d*.5-.543,x1-x0,top-first,.928)
             join.rod(RAIL,((x0+x1)*.5,first,d*.5-.028),((x0+x1)*.5,top,d*.5-.028),.059,n=8)
     body.box((7,'92968b'),0,top-.14,0,w+.51,.39,d+.34,63)
-    body.box('6d8978',0,top+.067,0,w-.115,.067,d-.011,1)
+    body.box('75966c' if g else 'dadbcb',0,top+.067,0,w-.115,.067,d-.011,1)
     for s in (-1,1):
         body.box(plaster,s*w*.5,top+.413,0,.24,.891,d+.297,61)
         body.box(plaster,0,top+.422,s*face*1.065,w-.168,.912,.248,61)
@@ -190,8 +240,11 @@ def tower(index,house):
     for s in (-1,1):
         body.side(s,s*(w*.5+.028))
         join.side(s,s*(w*.5+.028))
-        body.sign(0,top-H*2.61,0,no,1.49,(6,'435367' if g else '79524b'))
-        body.plate(tint,0,first+2.979*H,.006,d-2.281,.718)
+        mural(body,join,index,no,first,top,H,d,g,plaster)
+        for u in (-1,1):
+            for i in range(5):
+                t=u*(d*.5-.673-.164*i)
+                join.box(shade(plaster,.858),t,first+H*1.412,.023,.048,H*2.72,.057,57)
         for sign in (-1,1):
             body.box(tint,sign*(d*.5-1.27),(first+top)*.5,.014,.315,top-first,.17,57)
             join.rod((6,'999688'),(sign*3.26,first-.2,.084),(sign*3.26,top-.1,.084),.068,n=7)
@@ -203,7 +256,7 @@ def tower(index,house):
             bx=(j-(n-1)*.5)*bw
             if (g and not rear) or abs(bx)<3.48+bw*.5-.001:continue
             stair=rear and j in lobby
-            opened=walking and 3<=j<=7
+            opened=walking and abs(j-n//2)<=2
             sill=first+H if opened else first
             edge=face-(.147 if stair else .021 if rear else 0)
             longway=not rear and not stair
@@ -220,9 +273,16 @@ def tower(index,house):
                     join.plate(VENT,bx,y+.204,d*.5-.189,1.10,.263)
                     for k in (-.08,0,.08):
                         bits.box(RAIL,bx,y+.2+k,d*.5-.176,1.119,.013,.046,11)
-            if longway or stair:
+            if longway or stair or g and rear:
                 core=tint if stair else plaster
-                body.box(core,bx-bw*.5+.021,(sill+top)*.5,edge-.212,.218,top-sill,.786,57)
+                u=bx-bw*.5+.021
+                body.box(core,u,(sill+top)*.5,edge-.203,.244,top-sill,.799,57)
+                # Ribbed reveals, projecting tie caps, drip seams and drain clips.
+                if not stair and j%2==0:
+                    for dx in (-.069,0,.069):
+                        join.box(shade(plaster,.87),u+dx,(sill+top)*.5,edge+.204,.028,top-sill,.027,57)
+                    for floor in range(int(opened),min(5,flights)):
+                        bits.box(RAIL,u,first+H*floor+.296,edge+.223,.203,.069,.044,57)
             if j%2==0:
                 u=bx-bw*.5+.11
                 join.rod((6,'a5a59d'),(u,sill,edge+.247),(u,top,edge+.247),.065,n=7)
@@ -236,18 +296,14 @@ def tower(index,house):
             for level in range(flights):
                 by=first+H*level
                 if level==0 and (opened or stair and not rear):continue
-                if g and rear and not stair:
-                    body.plate((8,'455358'),bx,by+H*.52,edge+.019,bw-.159,2.093)
-                    body.box('d2d7d4' if level>2 else skirt,bx,by+.508,edge+.147,bw-.026,.992,.489,59)
-                    join.box(RAIL,bx,by+1.129,edge+.332,bw,.045,.048,11)
-                    join.box((6,'9a9991'),bx-bw*.46,by+1.17,edge+.092,.083,2.345,.251,56)
-                    continue
-                b=longway and (g or (j+index)%5!=2)
+                # Gallery wings have open access galleries on one face
+                # and proper glazed balconies on the reverse elevation.
+                b=(longway and (j+index)%5!=2) or (rear and g and not stair)
                 winw=min(2.09,bw*.46) if stair else bw-(.39 if b else 1.12)
                 winh=2.2 if b else 1.608 if stair else 1.42 if rear else 1.713
                 zin=edge+(.079 if stair and rear else 0)
                 joinery(body,join,bits,bx,by+(1.394 if b else 1.499),zin,winw,winh,rand,g,b,level)
-                if rear and not stair:
+                if rear and not stair and not b:
                     body.plate((1,'647d7f'),bx+bw*.41,by+1.73,zin+.025,.494,.78)
                 if b:
                     body.box(shade(skirt if level<3 else plaster,.959),bx,by+.078,edge+.119,bw+.012,.26,.498,11)

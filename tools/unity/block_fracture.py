@@ -6,7 +6,7 @@ from block_shell import *
 from block_plan import grade_at
 
 FAMILIES={'Bin','Toy','Planter','Board','Stored','Bench','Picnic','CycleRack',
-          'Fence','Bollard','Mirror','Sorting','Rest','Banner'}
+          'Fence','Bollard','Mirror','Sorting','Rest','Banner','Guide','Vent','Divider','Signal','Utility','Display'}
 
 def fragments(key):
     src=shapes[key]

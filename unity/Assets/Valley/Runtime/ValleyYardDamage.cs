@@ -18,11 +18,25 @@ namespace ValleyCamcorder
         readonly List<ValleyYardShard> looseFittings=new();
         internal void RegisterFitting(Entry e,Transform tr,MeshRenderer material,Dictionary<string,Mesh> library)
         {
+            // The Blender exporter lists the two supporting poles before each
+            // suspended span. An unsupported span has no independent collider.
+            if(e.kind=="CableRun"){
+                string[] ends=e.group.Split('|');
+                if(ends.Length!=2||ends[0]==ends[1]||
+                   !byGroup.TryGetValue(ends[0],out var a)||a.kind!="Utility"||
+                   !byGroup.TryGetValue(ends[1],out var b)||b.kind!="Utility"){
+                    Debug.LogError($"Unanchored feed {e.group}");
+                    material.enabled=false;
+                    return;
+                }
+                a.Suspend(material);b.Suspend(material);return;
+            }
             bool glass=e.kind=="Pane";
             if(!glass&&(e.parts==null||e.parts.Length<2))return;
             var item=tr.gameObject.AddComponent<ValleyYardItem>();
             item.Prepare(this,e,material,library);
             fittings.Add(item);
+            if(e.kind=="Mirror")roadSigns.Add(item);
             if(glass){
                 var solid=tr.gameObject.AddComponent<BoxCollider>();
                 solid.size=new Vector3(1,1,.024f);
@@ -72,9 +86,26 @@ namespace ValleyCamcorder
         internal Condition state;
         internal float Load {get;private set;}
         internal float toughness;
+        List<Renderer> suspended;
+        internal void Suspend(Renderer span)=>(suspended??=new List<Renderer>(2)).Add(span);
+        internal int CableCount=>suspended?.Count??0;
+        internal bool CableState(bool visible)
+        {
+            if(suspended==null)return kind!="Utility";
+            foreach(var span in suspended)if(!span||span.enabled!=visible)return false;
+            return true;
+        }
         internal Mesh[] parts;
         ValleyQuarter lot;
         MeshRenderer skin;
+        internal MeshRenderer Shell=>skin;
+        internal bool DamageReset(){
+            if(!skin.HasPropertyBlock())return true;
+            if(kind!="Mirror")return false;
+            var current=new MaterialPropertyBlock();
+            skin.GetPropertyBlock(current);
+            return current.GetVector(pointId)==Vector4.zero&&current.GetVector(forceId)==Vector4.zero;
+        }
         MaterialPropertyBlock mark;
         int explosion=-1;
         int knock=-1;
@@ -86,7 +117,9 @@ namespace ValleyCamcorder
             (bank,toughness)=kind switch {
                 "Pane"=>("glass",.51f),"Toy"=>("plastic",.44f),"Bin"=>("plastic",.68f),
                 "Planter"=>("rock",.94f),"Stored"=>("metal",1.07f),"Bollard"=>("metal",1.42f),
+                "Display"=>("wood",1.28f),
                 "Board"=>("metal",1.2f),"Banner"=>("cloth",.93f),"Fence"=>("metal",1.91f),
+                "Guide"=>("metal",1.6f),"Utility"=>("rock",5.21f),"Vent"=>("rock",3.2f),"Divider"=>("plastic",.76f),"Signal"=>("metal",3.9f),
                 "Bench"=>("wood",1.75f),"Picnic"=>("wood",1.91f),"Rest"=>("wood",3.9f),
                 "CycleRack"=>("metal",3.47f),"Sorting"=>("metal",3.8f),"Mirror"=>("metal",1.93f),
                 _=>("wood",2.48f)
@@ -100,9 +133,42 @@ namespace ValleyCamcorder
         internal void Link(BoxCollider body){
             solids.Add(body);
             var id=body.gameObject.AddComponent<ValleyYardContact>();id.item=this;
+            if(kind=="Fence")FitFence(body);
+        }
+        // block_yard.py rail: keep the walker's feet and shoulders outside
+        // the fence, but let marbles pass between the ten thin pickets.
+        // The whole assembly shares fatigue, access revision and reset.
+        void FitFence(BoxCollider first)
+        {
+            const float origin=.557f;
+            first.center=new(0,.841f-origin,0);
+            first.size=new(2.2f,.042f,.042f);
+            void Rod(float x,float y,float w,float h,float d){
+                var box=first.gameObject.AddComponent<BoxCollider>();
+                box.center=new(x,y-origin,0);box.size=new(w,h,d);
+                solids.Add(box);
+            }
+            Rod(0,.209f,2.2f,.042f,.042f);
+            for(int i=1;i<=10;i++)Rod(-1.1f+i*.2f,.5215f,.022f,.623f,.022f);
+            for(int side=-1;side<=1;side+=2)Rod(side*1.1f,.5815f,.082f,1.163f,.082f);
+            Vector3 Point(int j)=>new(j*.215f,.919f+.135f*Mathf.Cos(j*.27f)-origin,0);
+            for(int i=-5;i<5;i++){
+                var a=Point(i);var b=Point(i+1);
+                var t=new GameObject("Arched handrail").transform;
+                t.SetParent(first.transform,false);
+                t.SetLocalPositionAndRotation((a+b)*.5f,Quaternion.FromToRotation(Vector3.right,b-a));
+                var link=t.gameObject.AddComponent<ValleyYardContact>();link.item=this;
+                var surface=t.gameObject.AddComponent<ValleySurface>();
+                surface.bank="metal";surface.architecture=true;
+                var box=t.gameObject.AddComponent<BoxCollider>();
+                box.size=new((b-a).magnitude,.054f,.054f);
+                solids.Add(box);
+            }
         }
         internal void Restore(){
             enabled=false;skin.enabled=true;
+            // RestoreCourt resets the entire continuous line in one frame.
+            if(suspended!=null)foreach(var span in suspended)if(span)span.enabled=true;
             foreach(var box in solids)if(box)box.enabled=true;
             state=Condition.Intact;Load=age=0;explosion=knock=-1;
             if(mark!=null){mark.Clear();skin.SetPropertyBlock(null);}
@@ -129,6 +195,7 @@ namespace ValleyCamcorder
             state=amount>=1?Condition.Broken:amount>=.71f?Condition.Heavy:
                   amount>=.34f?Condition.Damaged:Condition.Scratched;
             mark??=new MaterialPropertyBlock();
+            if(kind=="Mirror")skin.GetPropertyBlock(mark);
             mark.SetVector(pointId,new Vector4(hit.x,hit.y,hit.z,amount));
             mark.SetVector(forceId,new Vector4(dir.x,dir.y,dir.z,bank=="metal"?1:.42f));
             skin.SetPropertyBlock(mark);
@@ -143,8 +210,9 @@ namespace ValleyCamcorder
                 box.enabled=false;
             }
             skin.enabled=false;
+            if(suspended!=null)foreach(var span in suspended)if(span)span.enabled=false;
             if(bank=="glass"){
-                scene.PaneChips(point);
+                scene.StreetPaneChips(point,velocity,Mathf.Clamp(.48f*footprint.size.magnitude,.33f,1));
                 state=Condition.Removed;
                 return;
             }
@@ -155,7 +223,7 @@ namespace ValleyCamcorder
             },point,.89f);
             if((scene.ListenerAt-point).sqrMagnitude<61*61){
                 scene.Contact(point,Vector3.up,velocity,bank,.87f);
-                if(kind=="Mirror")scene.PaneChips(point);
+                if(kind=="Mirror")scene.StreetPaneChips(point,velocity,.39f);
                 for(int j=0;j<parts.Length&&lot.movingPieces<48;j++)
                     ValleyYardShard.Spawn(lot,transform,skin.sharedMaterial,parts[j],velocity.normalized,point,
                         Mathf.Clamp(energy,.25f,3.8f),j);

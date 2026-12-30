@@ -5,6 +5,7 @@ stable semantic key so a hit affects only this object, not all instances.
 from block_shell import *
 from block_lettering import sign_ko
 from block_paving import game_y
+from block_spatial import footprint, collision, ground_box
 MINT=(6,'448174')
 RUBBER=(0,'32383b')
 WHITE=(6,'d9d9d0')
@@ -183,7 +184,7 @@ def furniture():
                 return (rad*cos(a),2.386+rad*sin(a),.32-.829*rad*rad)
             face=[bulb(r,m),bulb(s,m),bulb(s,m+1)]
             if j>0:face.append(bulb(r,m+1))
-            p.face(face,(1,'9da9af'))
+            p.face(face,(50,'9da9af'))
     p=Painted('notice')
     for s in (-1,1):pole(p,MINT,(s*.93,-.1,0),(s*.93,2.1,0),.041)
     p.box(MINT,0,1.302,0,1.917,1.431,.113)
@@ -296,15 +297,8 @@ def vestibules():
         p.box(PINE,s*1.23,.453,0,.229,.106,2.437)
         for c in (-1,1):p.box(PINE,s*1.23,.199,c*.926,.092,.438,.091)
     pole(p,MINT,(-2.127,3.312,0),(2.127,3.312,0),.101,n=8)
-    p=Painted('tub')
-    p.rod((9,'975643'),(0,-.065,0),(0,.393,0),.511,.573,n=12)
-    pole(p,(0,'b9795a'),(0,.34,0),(0,.415,0),.589,12)
-    pole(p,(0,'695641'),(0,.411,0),(0,.429,0),.518,12)
-    for j in range(13):
-        a=2*pi*j/13;x=.33*cos(a);z=.33*sin(a)
-        p.rod('738145',(x*.6,.429,z*.6),(x,.611+.112*cos(a*5),z),.058,.134,n=5)
-        pole(p,(0,['dbb048','c55a49','f1d9b7'][j%3]),(x,.605+.112*cos(a*5),z),
-            (x,.679+.112*cos(a*5),z),.058,5)
+    from block_planter import plant_bowl
+    plant_bowl()
     p=Painted('cloth')
     for x in [-2.47,2.47]:pole(p,RAIL,(x,-.12,0),(x,3.681,0),.041)
     for s in (-1,1):
@@ -317,24 +311,24 @@ def arrange():
     furniture()
     vestibules()
     # Leave the stop from unlit pedestrian path to the hall open.
-    for i,(x,z,a) in enumerate([(-105,10,5),(-175,123,170),(16,175,200),(103,18,263),
-                                (-44,241,279),(-22,134,181),(-98,207,180)]):
+    for i,(x,z,a) in enumerate([(-105,10,5),(-165,123,170),(16,175,200),(118,18,263),
+                                (-22,241,279),(-22,134,181),(-94,213,180)]):
         blockers=[(0,.56,0,3.89,1.168,3.135),(0,2.581,0,4.296,.346,3.561),
                   (-1.294,1.744,1.622,.869,1.363,.216)]
         blockers.extend((u*1.824,1.811,v*1.436,.214,1.417,.218) for u in (-1,1) for v in (-1,1))
         cast('guard1' if i%3!=2 else 'guard2','Booth',x,z,a,blockers,'outdoorStone',eyes=285)
-    for i,(x,z,turn) in enumerate([(17,163,69),(14,139,176),(-14,170,104),(38,63,270),
-                    (24,80,187),(26,80,187),(45,205,123),(79,241,93),(75,254,85),(81,259,169),
+    for i,(x,z,turn) in enumerate([(17,163,69),(14,139,176),(-14,170,104),(61,60,270),
+                    (54,81,187),(56,81,187),(45,205,123),(79,241,93),(-112,258,85),(-97,259,169),
                     (-44,119,152),(-42,119,156),(-38,110,315),(-32,102,37),(-58,236,39),
-                    (-169,105,151),(-154,102,181),(-119,110,296),(-119,63,121),
+                    (-185,88,151),(-189,88,181),(-119,110,296),(-119,63,121),
                     (-109,66,89),(-165,76,90),(-110,243,43)]):
         cast('seat'+str(i%3),'Bench',x,z,turn,[(0,.328,0,1.866,.37,.522)]+
              ([] if i%3==2 else [(0,.667,-.245,1.857,.46,.092)]),'wood')
-    for x,z,a in [(-179,101,26),(-177,96,104),(58,8,93)]:
+    for x,z,a in [(-189,84,26),(-193,81,104),(58,8,93)]:
         cast('table','Picnic',x,z,a,[(0,.393,0,1.8,.719,.78),(0,.371,.747,1.87,.155,.266),
                                      (0,.371,-.747,1.87,.155,.266)],'wood')
-    cast('platform','Platform',30,79,0,[(0,.258,0,2.36,.438,2.03)],'wood')
-    for x,z,a in [(40,81,0),(75,248,0),(-168,78,180),(-39,105,2)]:
+    cast('platform','Platform',60,79,0,[(0,.258,0,2.36,.438,2.03)],'wood')
+    for x,z,a in [(56,85,0),(-111,246,0),(-168,78,180),(-39,105,2)]:
         boxes=[(1.475*s,1.3,1.36*t,.162,2.647,.171) for t in [-1,1] for s in [-1,1]]
         boxes.extend([(s*1.225,.297,0,.248,.398,2.438) for s in (-1,1)])
         boxes.append((0,2.722,0,4.162,.288,3.91))
@@ -351,7 +345,7 @@ def arrange():
                         (16,151,270),(48,74,0),(74,244,175)]:
         cast('rack','CycleRack',x,z,a,[(0,.348,-.352,4.338,.69,.573),(0,2.201,0,4.582,.25,1.964)]
              +[(s*2.156,1.02,t*.831,.074,2.081,.071) for s in (-1,1) for t in (-1,1)])
-    for x,z,a in [(44,9,190),(-171,106,187),(-158,92,84)]:
+    for x,z,a in [(44,9,190),(-190,87,187),(-166,95,84)]:
         cast('vending','Drinks',x,z,a,[(0,.949,0,.973,1.788,.755)])
         u=tr((1.296,0,.027),(x,0,z),a)
         cast('phone','Call',u[0],u[2],a,[(0,1.149,0,.911,2.376,.886)])
@@ -362,17 +356,27 @@ def arrange():
         cast('cloth','Banner',x,z,a,[(s*2.47,1.749,0,.086,3.78,.087) for s in [-1,1]])
     for x,z in [(-155,105),(-157,105),(-171,103),(-171,101),(44,12),(62,10),(64,10),(68,11),
                 (16,73),(17,79),(38,79),(39,65),(15,142),(14,141),(-103,142),(-90,229)]:
-        cast('tub','Planter',x,z,0,[(0,.253,0,1.021,.473,1.039)],'outdoorStone',eyes=83)
+        # Four crossing chords follow the circular lip, leaving the square
+        # corners clear. The stems do not stop a shot or a walking soldier.
+        cast('tub','Planter',x,z,0,[(0,.19,0,1.07,.442,.43,t) for t in range(0,180,45)],
+             'outdoorStone',eyes=83)
     for x,z,a in [(-103,103,44),(-70,112,-42),(-105,177,142),(-59,237,188),(12,173,210),
                    (10,55,233),(87,124,117),(84,218,115),(70,97,72),(-158,24,35)]:
-        cast('dome','Mirror',x,z,a,[(0,1.129,0,.102,2.398,.102),(0,2.371,.18,.798,.79,.177)])
+        # Preserve the curved silhouette even for shots by the rim.
+        cap=[(0,1.129,0,.102,2.398,.102)]
+        for j in range(-3,4):
+            y=j*.118
+            depth=.32-.829*y*y
+            radius=(.424**2-y*y)**.5
+            cap.append((0,2.386+y,(depth+.073)*.5,radius*2,.118,depth-.073))
+        cast('dome','Mirror',x,z,a,cap)
     for sx,sz,count,dx,dz,yaw in [(-93,46,5,0,2.2,90),(-59,74,5,0,2.2,90),(-152,88,6,-2.2,0,0),
-                       (-46,143,8,0,2.2,90),(76,236,4,2.2,0,0),(17,60,6,0,2.2,90),(51,174,6,2.2,0,0)]:
+                       (-57,143,8,0,2.2,90),(120,236,4,2.2,0,0),(51.7,57,5,2.2,0,0),(51,174,6,2.2,0,0)]:
         for j in range(count):
             cast('rail','Fence',sx+j*dx,sz+j*dz,yaw,[(0,.557,0,2.196,1.092,.083)])
     for x,z,a in [(13,139,0),(-21,173,90),(-125,112,180),(-122,112,180),(76,241,0)]:
         cast('lock','Bollard',x,z,a,[(0,.41,0,1.047,.803,.084)])
-    for x,z in [(42,11),(48,11),(54,11),(59,10),(-44,117),(-46,117),(-158,106),(-165,106),(-119,80),(-117,80)]:
+    for x,z in [(42,11),(48,11),(54,11),(59,10),(-44,117),(-48,116),(-199,88),(-196,88),(-119,80),(-117,80)]:
         cast('post','Bollard',x,z,0,[(0,.385,0,.157,.768,.157)])
     for x,z,a in [(-202,4,90),(-192,58,-68),(-199,120,-80),(-201,193,255),
                    (-142,15,0),(-138,75,-90),(-155,171,77),(-157,193,166),
@@ -381,31 +385,23 @@ def arrange():
                    (-35,251,0),(31,255,2),(85,236,88),(100,201,262),(89,159,79),(86,102,85),
                    (98,57,267),(100,5,281),(65,50,0),(62,97,-9),(45,117,0),(45,175,172),
                    (48,208,2),(4,232,247),(12,180,276),(12,147,263),(10,105,267),
-                   (16,81,271),(15,42,277),(21,19,183),(-31,55,15),(-30,119,0),(-38,140,-1)]:
+                   (16,81,271),(15,42,277),(21,19,183),(-31,55,15),(-30,119,0),(-38,140,-1),
+                   *((x,z,k) for x,k in ((96,88),(120,268),(153,91),(177,268),(204,90)) for z in (21,58,95,140,168,211,246))]:
         cast('lamp','Streetlight',x,z,a,[(0,2.828,0,.166,5.993,.166)],eyes=226)
 
 # Move whole assemblies together, including their low-detail shells and all
 # gameplay colliders. The footprints also reserve space for the trees and cars.
 def park_benches():
-    for i,x in enumerate([-149,-117,-98,-61,-28,-7,21,54,78]):
+    for i,x in enumerate([-149,-117,-98,-61,-28,-7,21,54,78,105,132,155,182,203]):
         z=walk_bend(x)-1.91
         turn=-math.degrees(math.atan2(walk_bend(x+1)-walk_bend(x-1),2))
         cast('seat'+str(i%2),'Bench',x,z,turn,[(0,.328,0,1.866,.37,.522),
              (0,.667,-.245,1.857,.46,.092)],'wood')
 
-def footprint(x,z,width,depth,turn=0):
-    r=math.radians(turn);c=cos(r);s=sin(r)
-    return (x,z,width*.5,depth*.5,c,s)
-def collision(A,B,pad=.07):
-    x,z,w,d,c,s=A;a,b,r,t,u,v=B
-    dx=a-x;dz=b-z
-    if abs(dx)>w+d+r+t+pad or abs(dz)>w+d+r+t+pad:return False
-    f=abs(c*u+s*v);g=abs(c*v-s*u)
-    return (abs(dx*c-dz*s)<w+r*f+t*g+pad and abs(dx*s+dz*c)<d+r*g+t*f+pad and
-            abs(dx*u-dz*v)<r+w*f+d*g+pad and abs(dx*v+dz*u)<t+w*g+d*f+pad)
 def vacancy():
     lots=[footprint(x,z,w+.45,d+.45,yaw) for x,z,w,d,n,yaw,*_ in HOUSES]
     lots.extend(footprint((l+r)*.5,(a+b)*.5,r-l+1.4,b-a+1.1) for l,r,a,b in OPENINGS)
+    lots.extend(footprint((l+r)*.5,(a+b)*.5,r-l,b-a) for l,r,a,b in ROADS+DOOR_WALKS)
     lots.extend(footprint(x,z,3.6,3.6) for _,_,_,x,z,*_ in SITES)
     lots.extend(footprint(x,z,1.04,1.04) for t,x,z,*_ in STOPS if t not in (1370,1741))
     for t in storeys:
@@ -413,14 +409,14 @@ def vacancy():
         gx,_,gz=tr(t['gate'],t['at'],t['yaw'])
         lots.append(footprint(gx,gz,3.41,4.4,t['yaw']))
     for item in volumes:
-        x,y,z=item['at'];w,h,d=item['size']
+        x,y,z=item['at']
+        base,half=ground_box(item)
         # Projecting porches, annexes and arcade columns extend past HOUSES.
-        if item['kind']=='Bump' or y+h*.5<grade_at(x,z)+.19 or y-h*.5>grade_at(x,z)+2.52:continue
-        lots.append(footprint(x,z,w,d,item['yaw']))
+        if item['kind']=='Bump' or y+half<grade_at(x,z)+.19 or y-half>grade_at(x,z)+2.52:continue
+        lots.append(base)
     return lots
 def group_box(item):
-    x,y,z=item['at'];u,v,w=item['size']
-    return footprint(x,z,u,w,item['yaw'])
+    return ground_box(item)[0]
 def yard_pass(build=arrange):
     avoid=vacancy()
     start=len(pieces);index=len(volumes)
@@ -439,12 +435,13 @@ def yard_pass(build=arrange):
         boxes=[v for e in row for v in colliders[e['group']]]
         spots=[group_box(v) for v in boxes]
         x,y,z=root['at']
-        # Ensure a continuous path in both directions on roads with props.
-        roadside=root['kind'] in ('Booth','Sorting','Call','CycleRack','Drinks','Rest','Bench','Board','Office','Picnic')
+        # Test every oriented solid, including the outer barrels of a
+        # recycling station. A clear pivot alone leaves lanes blocked.
+        if root['kind']=='Banner':spots.append(footprint(x,z,5.02,.1,root['yaw']))
         margin=.06 if root['kind']=='Fence' else .125
-        neighbourhood=[k for k in avoid if abs(k[0]-x)<k[2]+k[3]+15 and abs(k[1]-z)<k[2]+k[3]+15]
+        neighbourhood=[k for k in avoid if abs(k[0]-x)<k[2]+k[3]+27 and abs(k[1]-z)<k[2]+k[3]+27]
         dx=dz=0
-        for i in range(520):
+        for i in range(1530):
             s=math.sqrt(i)*.521
             dx=s*cos(i*2.399963);dz=s*sin(i*2.399963)
             if root['kind'] in ('Booth','Bin','Sorting','CycleRack','Office','Drinks'):
@@ -457,7 +454,6 @@ def yard_pass(build=arrange):
                            'CycleRack':.143}.get(root['kind'],.069)
                 if any(abs(game_y(x+dx+u*half,z+dz+v*half)-origin)>clearance
                        for u,v in ((1,1),(1,-1),(-1,1),(-1,-1))):continue
-            if roadside and any(a+.845<x+dx<b-.845 and c+.845<z+dz<d-.845 for a,b,c,d in ROADS):continue
             if any(collision((l+dx,h+dz,*k),a,margin) for l,h,*k in spots for a in neighbourhood):continue
             break
         else:raise ValueError(('no room',root['model'],x,z))

@@ -8,7 +8,7 @@ namespace ValleyCamcorder
     [DefaultExecutionOrder(-205)]
     internal sealed partial class ValleyLift : MonoBehaviour
     {
-        static readonly List<ValleyLift> bank=new(21);
+        static readonly List<ValleyLift> bank=new(24);
         internal static IReadOnlyList<ValleyLift> All=>bank;
         internal static ValleyLift Find(int number){
             for(int i=0;i<bank.Count;i++)if(bank[i]&&bank[i].Number==number)return bank[i];
@@ -58,12 +58,14 @@ namespace ValleyCamcorder
         }
         internal static bool CheckAll()
         {
-            if(bank.Count!=21)return false;
-            for(int i=0;i<21;i++){
-                var car=Find(301+i);
-                if(!car||!car.Ready())return false;
+            int installed=0;
+            foreach(var wing in ValleyTower.All){
+                if(wing.threshold?.Length!=3)continue;
+                var car=Find(wing.number);
+                if(!car||car.Floors!=wing.top||!car.Ready())return false;
+                installed++;
             }
-            return true;
+            return installed>0&&installed==bank.Count;
         }
 
         LiftDispatch run;

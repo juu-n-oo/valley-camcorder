@@ -1,65 +1,103 @@
-"""Generate a developer plan for layout/route review. Run with Pillow, outside Blender."""
-import sys
+"""Review generated game geometry in aerial orientation (Pillow).
+Run after baking the district, parking and grove, with the review folder
+as the only argument. Does not require, embed or publish source imagery.
+"""
+import json, sys
 from pathlib import Path
+from math import cos, sin, radians
 from block_plan import *
 from PIL import Image, ImageDraw, ImageFont
-u=5
-orig=(170,160)
-def pt(x,z):return (round((x+222)*u)+orig[0],round((301-z)*u)+orig[1])
-def box(r):return (pt(r[0],r[3]),pt(r[1],r[2]))
-canvas=Image.new("RGB",(2310,2040),"#111f2a")
-pen=ImageDraw.Draw(canvas)
+
+root=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/Block'
+def read(name):
+    return json.loads((root/(name+'.json')).read_text('utf8'))
+ground=read('Plans')
+grove=read('Grove')
+parking=read('Parking')
+u=6
+x0,x1,z0,z1=DOMAIN
+w,h=(z1-z0)*u,(x1-x0)*u
+field=Image.new('RGB',(w,h),'#768966')
+draw=ImageDraw.Draw(field)
+def pt(x,z):return (round((z-z0)*u),round((x-x0)*u))
+def rect2(r):return pt(r[0],r[2]),pt(r[1],r[3])
 def font(n,b=False):
- return ImageFont.truetype('C:/Windows/Fonts/'+('malgunbd' if b else 'malgun')+'.ttf',n)
-def title(x,y,s,n=22,c="#eaf2f3",b=False,a="lm"):pen.text((x,y),s,c,font(n,b),anchor=a)
-def label(p,k,n,c='#112638'):title(*p,k,n,c,True,'mm')
-title(110,54,'ZULY 00     /     UPPER BLOCK, LOWER BLOCK',31,'#91ded5',True)
-title(110,107,'윗동네, 아랫동네       2004년 여름     ·     배치 검토용     ·     실제 지적도와 차이가 있는 게임용 재구성',25)
-pen.rectangle(box(DOMAIN),fill='#395b55')
-for z in range(-30,300,10):
- for x in range(-220,130,10):
-  y=(grade(x,z)-9.2)/7.5
-  pen.rectangle(box((x,x+10,z,z+10)),fill=(int(55+y*44),int(85+y*34),int(81+y*13)))
-for x in range(-200,131,50):
- pen.line([pt(x,-33),pt(x,301)],'#638280',1)
- label(pt(x,-42),str(x),19,'#a0c3ca')
-for z in range(0,301,50):
- pen.line([pt(-222,z),pt(132,z)],'#638280',1)
- label(pt(-232,z),str(z),19,'#a0c3ca')
-for lane in ROADS:pen.rectangle(box(lane),fill='#98aab0')
-pen.rectangle(box(GARAGE),outline='#40dfb3',width=3)
-for lane in OPENINGS:pen.rectangle(box(lane),fill='#136d6c',outline='#65e1c5',width=2)
-for a in HOUSES:
- r=box(rect(a))
- pen.rectangle(r,fill=('#f4d3b4' if a[6]=='salmon' else '#edeee0'),outline='#122638',width=2)
- label(pt(*a[:2]),str(a[4])+'F',17)
-for x,z,a,b in GAME_LINKS:
- pen.line([pt(x,z),pt(a,b)],'#f7d46e',6)
-for x,z,w,d in [(51,17,22,12),(-162,111,22,12)]:
- pen.rectangle(box((x-w/2,x+w/2,z-d/2,z+d/2)),fill='#bf7057')
- label(pt(x,z),"상가",20,'#fff6c0')
-for key,en,ko,x,z,w,d,y,mask,k,links,t in SITES:
- pen.ellipse(box((x-w,x+w,z-d,z+d)),outline='#17364b',width=5)
- pen.ellipse(box((x-w,x+w,z-d,z+d)),outline='#f5f3c6',width=3)
- px,py=pt(x,z)
- pen.rounded_rectangle((px-45,py-19,px+45,py+19),radius=12,fill='#183448')
- label((px,py),key,20,'#ffe794')
-title(1990,161,'거점과 출발지',23,'#67dac4',True)
-for i,(k,en,ko,x,z,w,d,y,mask,*_) in enumerate(SITES):
- yy=224+85*i
- title(1990,yy,k+'    '+ko,21,'#e4f1ed',True)
- title(1990,yy+33,' · '.join(t for j,t in enumerate(['보병','자전거','장갑','정찰']) if mask&(1<<j)),16,'#a8cfc9')
-for i,(col,txt) in enumerate([('#f4d3b4','발코니형 주동'),('#edeee0','복도형 주동'),('#bf7057','공용 상가'),('#98aab0','도로와 주차 통로'),('#136d6c','지하 진출입'),('#40dfb3','지하층 범위'),('#f7d46e','보완한 연결 동선')]):
- yy=1060+i*58
- pen.rectangle((1990,yy-12,2030,yy+12),fill=col);title(2051,yy,txt,19)
-title(1990,1508,'N     ↑     게임 북쪽',21,'#afe8db',True)
-title(1990,1580,'354 × 334 m',29,'#ffe794',True)
-title(1990,1645,'높이는 추정값',19,'#c5dde2')
-title(1990,1681,'F는 설계 층수',19,'#c5dde2')
-pen.line([pt(-222,-57),pt(-172,-57)],fill='#edeee0',width=6)
-for x,v in [(-222,'0'),(-197,'25'),(-172,'50 m')]:label(pt(x,-64),v,17,'#e8efed')
-title(650,1945,'게임 로컬 좌표(m)    /    통행·가시성·스폰을 실기에서 조정하기 위한 1차 설계',21,'#9fc1c6')
-dest=Path(sys.argv[1]);canvas.save(dest/'layout.png');canvas.thumbnail((963,850));canvas.save(dest/'draft.jpg',quality=93)
-for h in HOUSES:
- for k,n,m,x,z,*_ in SITES:
-  if inside(x,z,rect(h,5)):print("CHECK",k,h[:2])
+    return ImageFont.truetype('C:/Windows/Fonts/'+('malgunbd' if b else 'malgun')+'.ttf',n)
+def text(p,txt,n,c='#f6f0dc',b=False,a='mm'):
+    draw.text(p,txt,fill=c,font=font(n,b),anchor=a)
+def footprint(x,z,l,d,yaw,tint,border=None):
+    a=radians(yaw);c=cos(a);s=sin(a)
+    pts=[pt(x+i*c-j*s,z+i*s+j*c) for i,j in [(l*.5,d*.5),(-l*.5,d*.5),(-l*.5,-d*.5),(l*.5,-d*.5)]]
+    draw.polygon(pts,tint,border)
+for r in ROADS:draw.rectangle(rect2(r),'#a09f92')
+for r in OPENINGS:draw.rectangle(rect2(r),'#154747','#fff3c9',2)
+# Follow the rendered court dimensions. These pitches are street paint
+# following the ground, not outer walls in the collision list.
+for q in ground['geometry']:
+    if q['kind']=='Banner' and q['at'][0]==-150:
+        z=q['at'][2]
+        footprint(-150,z,34,17.84,0,'#677665')
+        footprint(-150,z,23.77,10.97,0,'#607977','#dedcc8')
+        footprint(-150,z,12.8,8.23,0,None,'#dedcc8')
+        draw.line([pt(-150,z-6.36),pt(-150,z+6.36)],'#3b4e49',2)
+        draw.line([pt(-156.4,z),pt(-143.6,z)],'#dedcc8',1)
+for p in ground['volumes']:
+    x,y,z=p['at'];l,b,d=p['size']
+    if y+.5*b<grade_at(x,z)+.01 or y-.5*b>grade_at(x,z)+2.8 or p['kind']=='Bump':continue
+    footprint(x,z,l,d,-p['yaw'],'#3d524c')
+for p in parking['cars']:
+    if p.get('lower'):continue
+    x,y,z=p['at'];l,b,d=parking['models'][p['model']]['size']
+    footprint(x,z,l,d,-p['turn'][1],['#e9e7e3','#b5c0c4','#303840','#376962','#213659','#953e3f','#ccba9c'][p['finish']],'#4e5151')
+for p in sorted(grove['plants'],key=lambda v:-v['model']):
+    x,_,z=p['at'];idx=p['model']
+    if idx==8:continue
+    a,b=pt(x,z)
+    rad=round(p['size']*u*(2.6 if idx<4 else 1.65 if idx==4 else .61))
+    draw.ellipse((a-rad,b-rad,a+rad,b+rad),['#3a6445','#385c39','#244a33','#2c5339','#57733f','#678a51','#517643','#5f723d'][idx],outline='#37583c')
+for idx,k in enumerate(HOUSES):
+    l,t=pt(k[0],k[1]);r=rect2(rect(k))
+    draw.rectangle(r,'#9cb776' if k[6]=='gallery' else '#deddd0','#43524d',3)
+    text((l,t),str(idx+301),26,'#213443',True)
+    for d in (-1,1):
+        draw.rectangle((l+d*65-17,t-28,l+d*65+17,t-6),'#435047')
+for t in ground['towers']:
+    if t['number']<800:continue
+    x,_,z=t['at']
+    if t['number']!=900:
+        footprint(x,z,t['width'],t['depth'],-t['yaw'],'#af6748')
+        text(pt(x,z),'상가',21,'#fff5db',True)
+def publish(dest,suffix):
+    field.save(dest/(suffix+'.png'))
+    field.resize((w//2,h//2),Image.Resampling.LANCZOS).save(dest/(suffix+'.jpg'),quality=94)
+dest=Path(sys.argv[1])
+publish(dest,'footprint')
+draw.rectangle(rect2(GARAGE),outline='#47e3e4',width=5)
+for k,en,ko,x,z,r,d,y,mask,*_ in SITES:
+    a,b=pt(x,z)
+    draw.ellipse(rect2((x-r,x+r,z-d,z+d)),outline='#172d37',width=8)
+    draw.ellipse(rect2((x-r,x+r,z-d,z+d)),outline='#fee891',width=4)
+    delta=52 if len(k)>1 else 25
+    draw.rounded_rectangle((a-delta,b-23,a+delta,b+23),radius=15,fill='#122634')
+    text((a,b),k,24,'#ffedac',True)
+page=Image.new('RGB',(w+890,h+350),'#152834')
+page.paste(field,(110,200));field=page;draw=ImageDraw.Draw(field)
+text((110,80),'ZULY 00    /    윗동네, 아랫동네',49,'#e6eee7',True,'lm')
+text((110,150),'2004년 여름    ·    게임 내 실제 배치    ·    제공된 위성사진과 같은 방향으로 정렬한 평면도',27,'#a3c8bc',False,'lm')
+left=w+186
+text((left,242),'거점과 출발지',38,'#9ee4ce',True,'lm')
+for i,(k,en,ko,x,z,w0,d,y,mask,*_) in enumerate(SITES):
+    py=347+140*i
+    text((left,py),k+'    '+ko,29,'#f1ede1',True,'lm')
+    text((left,py+53),' · '.join(t for j,t in enumerate(['보병','자전거','장갑','정찰']) if mask&(1<<j)),22,'#9dc0c0',False,'lm')
+for i,(c,txt) in enumerate([('#9cb776','윗동네 복도형 주동'),('#deddd0','아랫동네 발코니형 주동'),('#af6748','2층 상가'),('#a09f92','차도'),('#47e3e4','지하주차장 범위')]):
+    py=1720+i*77
+    draw.rectangle((left,py-15,left+59,py+15),fill=c)
+    text((left+87,py),txt,25,'#e0eaee',False,'lm')
+text((left,2222),f'{z1-z0} × {x1-x0} m',49,'#ffedac',True,'lm')
+text((left,2320),f'주동 {len(HOUSES)}개  ·  주차 차량 {len(parking["cars"])}대',27,'#daebed',True,'lm')
+text((left,2410),'동 번호와 거점은 게임용입니다.',24,'#a7cfca',False,'lm')
+text((left,2460),'실제 건물의 주소나 내부 도면을 표시하지 않습니다.',22,'#a7cfca',False,'lm')
+draw.line((110,200+h+60,110+50*u,200+h+60),'#ecf2e9',7)
+for s in (0,25,50):text((110+u*s,200+h+96),str(s)+(' m' if s==50 else ''),24)
+field.save(dest/'layout.png');field.thumbnail((1150,1340));field.save(dest/'draft.jpg',quality=95)
