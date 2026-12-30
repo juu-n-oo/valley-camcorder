@@ -89,7 +89,8 @@ namespace ValleyCamcorder
         }
         static int Cell(float n)=>Mathf.FloorToInt(n/16f);
 
-        public void Add(MeshFilter filter)
+        public void Add(MeshFilter filter)=>Add(filter,null);
+        internal void Add(MeshFilter filter,ValleyRidgeGrid grid)
         {
             var mesh=filter.sharedMesh;
             if(!mesh || !mesh.isReadable)return;
@@ -102,6 +103,9 @@ namespace ValleyCamcorder
                 var a=vertices[indices[i]];var b=vertices[indices[i+1]];var c=vertices[indices[i+2]];
                 var triangle=new Triangle(a,b,c);
                 if(Mathf.Abs(triangle.determinant)<.00001f)continue;
+                // The importer reverses winding along with Z. Only upward facing
+                // opaque terrain can occlude a view from above.
+                if(triangle.determinant<0)grid?.Triangle(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);
                 var min=Vector3.Min(a,Vector3.Min(b,c));var max=Vector3.Max(a,Vector3.Max(b,c));
                 for(int x=Cell(min.x);x<=Cell(max.x);x++)
                     for(int z=Cell(min.z);z<=Cell(max.z);z++)

@@ -18,6 +18,7 @@ namespace ValleyCamcorder
             var models=new Dictionary<string,Mesh>();
             foreach(var mesh in Resources.LoadAll<Mesh>("ParkedDistance"))models[mesh.name]=mesh;
             if(models.Count==0)return;
+            var bundled=ValleyParkedShell.Build(data,items);
             var surfaces=new List<MeshRenderer>();
             var near=new List<Renderer>();
             var far=new List<Renderer>();
@@ -32,7 +33,7 @@ namespace ValleyCamcorder
                 item.GetComponentsInChildren<MeshRenderer>(true,surfaces);
                 near.Clear();far.Clear();
                 foreach(var skin in surfaces){
-                    if(!skin.enabled||skin.forceRenderingOff||skin.isPartOfStaticBatch||
+                    if(!skin.enabled||skin.forceRenderingOff||skin.isPartOfStaticBatch||bundled!=null&&bundled.Contains(skin)||
                        !skin.TryGetComponent<MeshFilter>(out var view)||!view.sharedMesh||
                        !models.TryGetValue(view.sharedMesh.name,out var proxy)||
                        skin.GetComponentInParent<ValleyFixture>()!=item)continue;

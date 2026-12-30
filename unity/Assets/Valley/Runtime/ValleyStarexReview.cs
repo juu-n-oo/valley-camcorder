@@ -489,6 +489,39 @@ namespace ValleyCamcorder
                 "Eight liftgate visors and original EF trunk appearance"))yield break;
             var sedans=sonatas.GroupBy(f=>f.transform.position).Select(g=>g.First()).OrderBy(f=>f.transform.position.z).ToArray();
             var sedan=sedans.OrderBy(f=>Vector3.Distance(f.transform.position,ValleyManifest.Point(player.world.Map.landmarks.First(l=>l.id=="muljon").at))).First();
+            bool bundle=BattleRules.Has("--park-shell-review");
+            if(bundle){
+                var intacts=all.Select(x=>x.distantShell).Where(s=>s!=null).Distinct().ToArray();
+                int near=0,far=0;
+                long detailed=0,merged=0;
+                foreach(var s in intacts){
+                    var levels=s.Controller.GetLODs();
+                    if(!Require(s.Intact&&levels.Length==2&&levels[1].screenRelativeTransitionHeight==0&&
+                        levels[0].renderers.All(r=>r&&r.enabled&&r.GetComponentInParent<ValleyFixture>())&&
+                        levels[1].renderers.All(r=>r&&r.enabled&&!r.GetComponent<Collider>()&&!r.GetComponentInParent<ValleyFixture>()),
+                        "Coatings have no second hitbox or fixture"))yield break;
+                    foreach(var r in levels[0].renderers){near++;detailed+=r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0)/3;}
+                    foreach(var r in levels[1].renderers){far++;merged+=r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0)/3;}
+                }
+                Debug.Log($"PARK BUNDLE count={intacts.Length} before={near} after={far} high={detailed} low={merged}");
+                if(!Require(intacts.Length==19&&near-far>=1200&&merged<detailed*.45,
+                    "Nineteen cars with independent wheels, glazing and lamp sets"))yield break;
+                var independent=FindObjectsByType<LODGroup>().Where(g=>g.GetComponent<ValleyFixture>()).ToArray();
+                foreach(int level in new[]{0,1}){
+                    foreach(var s in intacts)s.Controller.ForceLOD(level);
+                    foreach(var g in independent)g.ForceLOD(level);
+                    int shootingSlot=0;
+                    foreach(var car in new[]{grey,white,sedan}){
+                        Capture($"park-{shootingSlot}-{level}-front.png",car,new Vector3(5.4f,2.14f,-6.1f),new Vector3(0,car==sedan?.76f:.98f,0),42);
+                        var aftLens=car==sedan?new Vector3(-2.5f,1.53f,5.53f):
+                            car==white?new Vector3(1.12f,1.55f,5.63f):new Vector3(-4.6f,1.43f,6.3f);
+                        Capture($"park-{shootingSlot}-{level}-rear.png",car,aftLens,new Vector3(0,.84f,1.15f),42);
+                        shootingSlot++;
+                    }
+                }
+                foreach(var s in intacts)s.Controller.ForceLOD(-1);
+                foreach(var g in independent)g.ForceLOD(-1);
+            }
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--parking-profile")>=0){
                 var groups=FindObjectsByType<LODGroup>().Where(g=>g.GetComponent<ValleyFixture>()).ToArray();
                 int applied=0;
@@ -800,6 +833,21 @@ namespace ValleyCamcorder
             }
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--svx-tail-dent")>=0&&
                !Require(ReviewTailDent(white,parts),"Registration follows the bent liftgate without burying its fasteners"))yield break;
+            if(bundle){
+                var doorsEF=all.Where(f=>f.name.StartsWith("Sonata ")&&f.kind=="carDoor"&&f.distantShell!=null)
+                    .GroupBy(f=>f.distantShell).Select(g=>g.First()).Where(f=>f.distantShell.Intact).ToArray();
+                if(!Require(doorsEF.Length==11,"The eight vans cannot change the other eleven cars"))yield break;
+                var touched=doorsEF[0];
+                touched.locked=false;
+                touched.opened=true;
+                touched.AnimateFixture(.13f);
+                var other=doorsEF[1];
+                other.ToyImpact(1.5f,other.Contact,-other.transform.forward);
+                yield return Frames(3);
+                if(!Require(!touched.distantShell.Intact&&!other.distantShell.Intact&&
+                    new[]{touched,other}.All(f=>f.distantShell.Controller.GetLODs()[1].renderers.All(r=>!r.enabled))&&
+                    doorsEF.Skip(2).All(f=>f.distantShell.Intact),"First door motion and independent dents retire only affected coatings"))yield break;
+            }
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
         }
         // A plate shared by all parked vans used to bridge a dent on its

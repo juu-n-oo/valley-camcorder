@@ -337,6 +337,7 @@ namespace ValleyCamcorder
 
         void OnDestroy()
         {
+            if(cutFace)Destroy(cutFace);
             if(scorchDecal)Destroy(scorchDecal);
             if(waterSheet)Destroy(waterSheet);
             if(flowMaterial)Destroy(flowMaterial);

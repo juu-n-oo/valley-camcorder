@@ -4,6 +4,7 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyFixture : MonoBehaviour
     {
+        internal ValleyParkedShell distantShell;
         internal ValleyCharacterDemo lastShooter;
         internal bool playerImpact;
         public string kind;
@@ -315,6 +316,7 @@ namespace ValleyCamcorder
             if((!CanUse && !motionDriver) || Mathf.Abs(swing)+Mathf.Abs(pitch)+Mathf.Abs(roll)+travel.sqrMagnitude < .0001f) return;
             float target = motionDriver ? motionDriver.opening : opened ? 1 : 0;
             if(opening == target) return;
+            distantShell?.Retire();
             var lastOpening=opening;
             var lastPosition=transform.localPosition;
             var lastRotation=transform.localRotation;
@@ -462,6 +464,7 @@ namespace ValleyCamcorder
         internal void Disable()
         {
             if(kind is "woodStair" or "woodFloor")return;
+            distantShell?.Retire();
             ReleaseContents(Vector3.down*.26f);
             Detach();
             Broken=true;
