@@ -76,7 +76,21 @@ def glass():
         p=Painted(key)
         p.box((tag,'7daca8' if tag==8 else '96c3bb'),0,0,0,1,1,.017)
     count=0
+    # The sign and seat attach to the frame. Each opening has an
+    # individual collider, so a single hit only clears that window.
     for item in list(pieces):
+        if item['kind']=='Transit':
+            base=item['at'];angle=item['yaw']
+            for j in range(4):
+                pos=((j-1.5)*1.34,1.222,-.664)
+                place('BoothGlass',tr(pos,base,angle),angle,style=106,kind='Pane',
+                      group=item['group'],limit=186,scale=(1.236,1.76,1))
+            for side in (-1,1):
+                pos=(side*2.68,1.201,-.051)
+                place('BoothGlass',tr(pos,base,angle),angle+90*side,style=106,kind='Pane',
+                      group=item['group'],limit=186,scale=(1.092,1.817,1))
+            count+=6
+            continue
         if item['kind'] not in ('Booth','Arcade'):continue
         base=item['at'];angle=item['yaw']
         for side in range(4):

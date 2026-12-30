@@ -13,15 +13,15 @@ from functools import lru_cache
 # Continue the painted streets to the edge of the existing physical apron.
 LINKS = [
     (-250,-228,-22,-6),(222,250,-22,-6),(-224,-212,280,348),
-    (-68,-60,280,348), (210,222,278,348), (-68,-60,-52,-22),
+    (-68,-60,280,348), (210,222,278,348), (-70,-58,-52,-22),
     (210,222,-52,-22), (-224,-212,-52,-22),(-250,250,304,332),
 ]
-VERTICAL = [(-218,6,-234,538),(-64,4,-272,640),(216,6,-272,624),
+VERTICAL = [(-218,6,-234,538),(-64,6,-272,-52),(-64,4,-52,640),(216,6,-272,624),
             (176,7,-283,550),(255,4,-262,544),(345,5,-218,480),
             (438,7,-300,674),(-267,3,-26,379),(-321,4,-151,345),
             (-374,4,-147,339),(-430,4,-138,340),(-514,4,-265,406)]
 HORIZONTAL = [(-14,8,-514,519),(405,6,-310,557),(484,4,-223,561),
-              (-112,5,-269,585),(-198,5,-245,499),(69,4,245,500),
+              (-130,3,-156,585),(-200,4,-245,499),(69,4,245,500),
               (154,4,245,559),(239,4,245,520),(318,14,-517,554),
               (43,3,-516,-251),(117,4,-518,-250),(166,3,-514,-250),(235,3,-517,-251)]
 
@@ -103,21 +103,34 @@ class Sectors:
                 for u in range(a,b-4,9):
                     x,z=(m,u) if v else (u,m)
                     if -256<x<256 and -58<z<354:continue
+                    if v and m in (-64,-218) and z<0:continue
                     if x<-511 or z>500 or z<-242 or x>465:continue
                     p=self.piece(x,z)
                     dx,dz=(.09,4.8) if v else (4.8,.09)
                     p.surface('d5c078',x,z,x+dx,z+dz,height,.049)
-    def allowed(self,x,z,w,d):
+        # Continue the centreline and broken white lane separators from
+        # the west approach into the same grade that carries the hill.
+        for centre in (-218,-64):
+          for z in range(-235,-52):
+            if any(abs(z+.5-m)<w+.3 for m,w,_,_ in HORIZONTAL):continue
+            for s in (-1,1):
+                p=self.piece(centre,z)
+                a=centre+.158*s
+                p.surface('d5b959',a-.059,z,a+.059,z+1,height,.047)
+                if z%7<3:
+                    a=centre+2.98*s
+                    p.surface('dad8c8',a-.058,z,a+.058,z+1,height,.043)
+    def allowed(self,x,z,w,d,frontage=False):
         a=x-w/2;b=x+w/2;c=z-d/2;e=z+d/2
-        if b>-250 and a<250 and e>-52 and c<348:return False
+        if b>-250 and a<250 and e>(-35 if frontage else -52) and c<348:return False
         if any(a<m+r+1.5 and b>m-r-1.5 and c<j and e>i for m,r,i,j in VERTICAL):return False
         if any(c<m+r+1.5 and e>m-r-1.5 and a<j and b>i for m,r,i,j in HORIZONTAL):return False
         if any(a<s+2 and b>q-2 and c<t+2 and e>l-2 for q,s,l,t in self.plots):return False
         self.plots.append((a,b,c,e))
         return True
-    def building(self,x,z,w,d,n,angle=0,school=False):
+    def building(self,x,z,w,d,n,angle=0,school=False,frontage=False):
         rng=self.random
-        if not self.allowed(x,z,(d if angle else w)+1.8,(w if angle else d)+1.8):return False
+        if not self.allowed(x,z,(d if angle else w)+1.8,(w if angle else d)+1.8,frontage):return False
         y=height(x,z);high=n>=7
         p=self.piece(x,z);p.frame((x,y,z),angle)
         self.n_apartments+=int(high)
@@ -194,7 +207,7 @@ class Sectors:
         from block_avenue import fringe
         fringe(self.plots)
         for x in (-183,-111,-13,68):
-            for z in (-78,-143,-180,-229,452,519):
+            for z in (452,519):
                 self.building(x+rng.uniform(-3,3),z+rng.uniform(-3,3),
                               rng.uniform(43,60),14,rng.choice([12,14,15,16]))
         for z in (367,390,433,465,520):
@@ -267,7 +280,21 @@ class Sectors:
         # Leave room for the new paved edge and the south shop entrance.
         for x in range(-223,221,8):
             if any(abs(x-k)<6 for k in (-174,-126,-82,-64,-6,66,108,165,214)):continue
-            self.tree(x+rng.uniform(-.8,.8),-25.65+rng.uniform(-.31,.37),rng.uniform(7.82,10.2))
+            self.tree(x+rng.uniform(-.8,.8),-25.65+rng.uniform(-.31,.37),rng.uniform(9.38,12.53))
+        # In the reverse view at the Songgang junction the west road
+        # has its own trees and utility run. Keep the two kerbs clear.
+        flank=Random(1241)
+        for s in (-1,1):
+            for j in range(30):
+                self.tree(-218+s*flank.uniform(7.8,9.34),-29.08-j*7.23+flank.uniform(-.5,.5),
+                          flank.uniform(9.28,13.15))
+        # Staggered roadside row in the 20:40 view towards the wood.
+        # Buildings shield the tree bases on the two corner lots.
+        flank=Random(1240)
+        for s in (-1,1):
+            for j in range(27):
+                self.tree(-64+s*flank.uniform(7.34,9.25),-32.4-j*7.21+flank.uniform(-.62,.61),
+                          flank.uniform(8.54,12.59))
         # Rows along the play boundary, interrupted at junctions.
         for x in (-250,-226,-126,-70,-58,136,145,167,185,249,264,338):
             for z in range(-153,433,8):
@@ -297,8 +324,16 @@ class Sectors:
             for z in range(-303,501,12):
                 if rng.random()<.23:continue
                 self.tree(x+rng.uniform(-4,4),z+rng.uniform(-5,5),rng.uniform(9,17),False)
+        # The wooded edge comes close to the short south rows. Keep
+        # the north-west parking courts outside this contour clear.
+        south=Random(199155)
+        for x in range(42,199,9):
+            for z in range(-291,-109,10):
+                if x>-2*z-175 or x<-.64*z-63:continue
+                if south.random()<.16:continue
+                self.tree(x+south.uniform(-3,3),z+south.uniform(-3,3),south.uniform(9,16),z>-190)
         # Utility poles and sagging lines lead out of the playable street.
-        for x,z,dx,dz,count in [(-237,-27,27,0,22),(232,3,0,29,14),(-218,336,29,0,13)]:
+        for x,z,dx,dz,count in [(-237,-27,27,0,22),(-225.93,-36,0,-25,8),(-210.53,-34,0,-25,8),(232,3,0,29,14),(-218,336,29,0,13)]:
             last=None
             for i in range(count):
                 a=x+dx*i;b=z+dz*i

@@ -198,6 +198,71 @@ def skylight(p,trim,h,r):
     p.box((7,'bbaa91'),0,h+.172,-1.067,2*r+.503,.196,2.562)
     for j in (-1,1):p.rod(steel,(j*r*.46,h+.431*r,0),(j*r*.46,h+.191,-2.86),.086,n=7)
 
+def residential_front(district,height):
+    """Looking west and along Gujeuk. The estate across the road is
+    scenery. The long white slabs are visible in the upper left of the
+    satellite view, not a continuous run of three-storey shops.
+    Widths are approximate, with small setbacks at the playable border.
+    Refer to 11:41, 20:12 and the return towards Songgang at 20:40.
+    """
+    # north/south coordinate, east/west centre, length, storeys, paint
+    rows=[(-193,-128.6,94,15,'748fa2'),(-137.63,-84,76,15,'6997b0'),
+          (-81.14,-80.5,68.4,15,'739aae'),(-14.22,-83.61,79,15,'6894ab'),
+          (43.2,-75.48,60.8,14,'86a6b3'),(97.42,-76.22,59.8,15,'7593a1'),
+          (154.45,-75.92,59.22,14,'6986a2')]
+    variety=random.Random(7011212)
+    for i,(x,z,w,floors,accent) in enumerate(rows):
+        assert district.building(x,z,w,13.78,floors,90,frontage=True),(x,z,w)
+        y=height(x,z);h=floors*2.8
+        east=z+w*.5
+        edge=district.piece(x,z)
+        edge.frame((x,y,east))
+        # Narrow blue bands and panels below the upper storey number.
+        # The ends face Gujeuk, so the plaster continues behind the
+        # alternating glass bays around each corner, in both directions.
+        edge.box(accent,-.48,h*.412,.047,5.372,.769*h,.088,59)
+        edge.box('95b6c0',3.99,h*.43,.057,1.33,.829*h,.115,59)
+        edge.box('babebf',5.54,h*.466,.08,.364,.913*h,.16,59)
+        edge.box('646967',0,1.166,.09,13.789,2.341,.186,59)
+        edge.box('486875',-.48,5.622,.12,5.39,3.039,.066,59)
+        for layer in range(3,floors-3,2):
+            width=variety.uniform(2.33,4.67)
+            edge.box('b9d0d1',1.5-width*.5,layer*2.8,.102,width,.639,.039,11)
+        # The first slab beyond the corner is the one with the shop.
+        # Keep the game block IDs distinct from the neighbouring district.
+        number(edge,-.64,.887*h,.176,str(406-i),1.83,'333c45')
+        edge.frame()
+        near=district.piece(x,z,True)
+        near.frame((x,y,east))
+        for k in range(1,floors):
+            near.box('999e9c',0,k*2.8,.175,13.8,.043,.067,11)
+        for side in (-1,1):
+            u=side*6.98
+            near.rod('798887',(u+.17*side,.39,-1.7),(u+.17*side,h+.14,-1.7),.086,n=6)
+            for k in range(1,floors,2):
+                near.box('6a767b',u,k*2.8,-1.7,.54,.09,.231)
+            # Concrete cheeks, window surrounds, drainage pans and air
+            # conditioning units. These remain in the nearby sector only.
+            bays=max(5,round(w/6.04))
+            for b in range(bays):
+                z0=-w*(b+.5)/bays
+                near.box('cbd1cb',u,h*.5,z0+.433*w/bays,.68,h,.405,63)
+                if (b+1)%3==0:continue
+                for k in range(1,floors-1,2):
+                    if variety.random()<.43:continue
+                    v=k*2.8+.58
+                    near.box('b6b6a9',u+.347*side,v,z0,.79,.721,1.12,63)
+                    near.box('747c76',u+.749*side,v,z0,.027,.485,.83,16 if side<0 else 32)
+                    near.box('9da599',u+.39*side,v-.382,z0,.835,.073,1.25)
+        near.frame()
+    # Repeat the measured row spacing farther up the rise. Preserve the
+    # slanted forest edge rather than extending blocks to the south road.
+    for x,z,w in [(-193,-289,74),(-177,-235,44),(-138,-289,53),(-122,-164,54),
+                  (-117,-239,46),(-78,-292,58),(-79,-238,46),(-70,-166,51),
+                  (-28,-291,53),(-33,-237,47),(8,-161,46),(31,-267,64)]:
+        district.building(x,z,w,13,15,90)
+    print('GUJEUK WEST rows',len(rows),'gables',len(rows),'closest',round(max(z+w/2 for x,z,w,_,_ in rows),2))
+
 def neighbours(s,height):
     # Reprojected relative to the red outline. These are generalized
     # shop roofs, shared school grounds and housing massing. Leave the
@@ -213,13 +278,7 @@ def neighbours(s,height):
             d=pick.uniform(9.4,13.4)
             s.building(x+pick.uniform(-.98,.98),z+pick.uniform(-1.51,1.51),
                        w,d,pick.choice((2,2,3,3,4)),90)
-    # The white rows west of the boundary, in front of the rise.
-    for x in (-191,-139,-98,-35,29,84,143,194):
-        for z in (-78,-145,-177,-222,-265):
-            if z<-216 and x>88:continue
-            if z<-145 and x>134:continue
-            w=pick.uniform(43,58)
-            s.building(x+pick.uniform(-2,2),z,w,13,pick.choice((12,14,15)),90)
+    residential_front(s,height)
     # Beyond the southern shops, open views towards the cross roads.
     for z in (32,93,147,230):
         s.building(319,z,45,14,11 if z<140 else 14,90)

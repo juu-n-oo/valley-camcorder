@@ -11,7 +11,7 @@ def boulevard(stripe,section):
     yellow='e5b64d'
     lanes=(-218,-174,-126,-82,-64,-6,66,108,165,216)
     def openline(x,r):
-        return x+r<210 and x-r>-212 and all(abs(x-z)>r+4.11 for z in lanes) and all(abs(x-u)>2+r for u in (-160,51,201))
+        return x+r<210 and x-r>-212 and all(abs(x-z)>r+4.11 for z in lanes) and all(abs(x-u)>3.15+r for u in (-207.24,-160,-74.52,-53.66,51,115.67,201))
     for i in range(-226,222):
         x=i+.5
         if not openline(x,.52):continue
@@ -26,6 +26,11 @@ def boulevard(stripe,section):
             stripe(u+3,-23.767,5.73,.079,white,.023)
             stripe(u+.139,-22.943,.071,1.827,white,.023)
         stripe(b-.139,-22.943,.071,1.827,white,.023)
+    for centre in (-218,-64):
+        for i in range(-52,-30):
+            for s in (-1,1):
+                stripe(centre+s*.158,i+.5,.118,1.,yellow,.027)
+                if i%7<3:stripe(centre+s*2.98,i+.5,.123,1.,white,.027)
     def arrow(x,z,direction,turn):
         p=section(x,z,'Paint',195)
         def panel(v):
@@ -42,8 +47,8 @@ def boulevard(stripe,section):
             arrow(x,-14-2.14*s,s,True)
             arrow(x,-14-5.91*s,s,False)
 
-def signal():
-    p=Painted('ArmStop')
+def signal(cross=False):
+    p=Painted('ArmCross' if cross else 'ArmStop')
     paint=(6,'656d67'); iron=(6,'3d4649')
     pole(p,paint,(0,-.26,0),(0,6.48,0),.101,12)
     for y,d,r in [(.13,.43,.174),(.45,.064,.147),(2.19,.124,.117),(5.73,.17,.123),(6.18,.19,.12)]:
@@ -60,7 +65,9 @@ def signal():
         x=3.994+k*.405
         p.box((6,'262a29'),x,5.243,.103,.395,.41,.067)
         pole(p,(6,'151619'),(x,5.242,.127),(x,5.242,.169),.172,16)
-        pole(p,[(1,'622927'),(1,'7b552d'),(1,'234839'),(13,'58d994')][k],
+        colours=[(13,'fa4a36') if cross else (1,'622927'),(1,'7b552d'),(1,'234839'),
+                 (1,'18372a') if cross else (13,'58d994')]
+        pole(p,colours[k],
              (x,5.242,.168),(x,5.242,.18),.143,18)
         for i in range(12):
             a=pi*(i-1)/10;b=pi*i/10
@@ -117,7 +124,7 @@ def cones():
     for i in range(24):
         pole(p,(0,('352d24' if i%3==0 else 'ecb940')),knot(i),knot(i+1),.012,6)
 def roadside():
-    signal();exhaust();cones()
+    signal();signal(True);exhaust();cones()
     avoid=vacancy()
     def available(x,z,yaw,w,d,margin=.18):
         shape=footprint(x,z,w,d,yaw)
@@ -127,10 +134,15 @@ def roadside():
         if any(abs(x-q['at'][0])<w*.5+1.7 and abs(z-q['at'][2])<d*.5+1.7 for q in decor):return False
         return True
     for x,z,a in [(-155,-23.07,270),(46,-4.91,90),(-165,-4.88,90),(56,-23.15,270),
+                  (-77.14,-4.94,90),(-55.88,-23.14,270),(100.58,-4.85,90),(116.67,-23.11,270),
+                  (-71.26,-25.11,0),(-56.67,-4.82,180),
+                  (-225.18,-25.52,0),(-210.82,-4.93,180),(-207.62,-23.28,270),(-225.91,-5.12,90),
                   (206.57,-23.24,270),(207.7,7.92,0),(209.24,83.994,0),(209.24,172.02,0),
                   (-210.98,6.41,180),(-211.14,66.1,180),(-211.13,189.94,180),(-210.96,261.09,180)]:
         if not available(x,z,a,.61,.61):continue
-        cast('ArmStop','Signal',x,z,a,[(0,3.13,0,.204,6.596,.204),(3.14,5.831,0,6.25,.148,.148),
+        # West and east branches hold a red phase while the through
+        # traffic heads are green. Both are static background fixtures.
+        cast('ArmCross' if a in (0,180) and z<0 and min(abs(x+64),abs(x+218))<8 else 'ArmStop','Signal',x,z,a,[(0,3.13,0,.204,6.596,.204),(3.14,5.831,0,6.25,.148,.148),
              (4.59,5.22,0,1.685,.52,.307)],eyes=219)
         avoid.append(footprint(x,z,.74,.74))
     # A compact set of services, along the real paving boundary.
@@ -155,9 +167,9 @@ def roadside():
     print("CURBSIDE",[(k,sum(e['kind']==k for e in pieces)) for k in ('Signal','Vent','Divider','Guide')])
 
 def fringe(plots):
-    # Opposite the estate on the southern avenue, beyond the playable
-    # perimeter. It is a row of neighbourhood premises, not a third
-    # accessible arcade. Keep a clear view up the three connecting roads.
+    # Opposite the estate on the west side, beyond the playable
+    # perimeter. The row of shops is limited to short clusters at the
+    # corners. Leave room for the western gable ends and shade trees.
     from block_finish import canopy_fold
     names=('분식','손세탁','동네문구','한솔슈퍼','비디오','우리서점','제과점','자전거','만화방',
            '새마을마트','열린약국','한마을안경','명성사진','고기마당')
@@ -165,9 +177,7 @@ def fringe(plots):
               '이발소','음악교실','독서실','작은치과','노래교실','튼튼소아과')
     palette=('345381','b34530','598571','186779','cb7739','853544','325573','588343','375a69')
     materials=('b5836d','ccbdab','cdc9b9','b6b9ac','a0876e','c5b198')
-    locals_=[(-197,17,3),(-174,23,3),(-135,21,2),(-112,20,4),(-85,21,2),
-             (-43,17,3),(-15,18,2),(6,20,2),(37,22,3),(63,25,4),(91,19,3),
-             (115,24,3),(140,20,2),(175,23,4),(197,16,3)]
+    locals_=[(-197,23,3),(-174,21,3),(-43,18,2),(184,22,3),(204,15,2)]
     rng=random.Random(1357)
     waryong=[(12,17,2),(34,21,3),(56,19,4),(79,22,4),(117,19,3),(138,17,2)]
     # Across Songgang-ro the small lots come to the pavement edge.

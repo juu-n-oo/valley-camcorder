@@ -386,11 +386,15 @@ def layout(data):
     initial=r.getstate()
     r.seed(7291)
     def verge(x,z,dx,dz,space):
+        # The street photographs show rows with overlapping crowns.
+        # Use the broad-canopy stock first on the open edge, then fill
+        # narrow gaps with ginkgo. The planting pit, door, turn, sign
+        # and frontage exclusion tests run with the actual specimen size.
         for a,b in ((0,0),(.49,.93),(-.38,-.78),(.04,-1.63),(-.75,1.94),(.37,-1.77)):
-            if tree(x+a*dx+b*dz,z+a*dz+b*dx,'elm',space,r.uniform(.945,1.174)):
+            if tree(x+a*dx+b*dz,z+a*dz+b*dx,'elm',space,r.uniform(1.097,1.345)):
                 return
         for a,b in ((0,0),(.36,-.61),(-.28,1.21),(.54,1.95),(-.23,-1.29)):
-            if tree(x+a*dx+b*dz,z+a*dz+b*dx,'fan',space,r.uniform(.96,1.09)):
+            if tree(x+a*dx+b*dz,z+a*dz+b*dx,'fan',space,r.uniform(1.055,1.237)):
                 return
     for z in range(4,267,6):
         verge(205.09+r.uniform(-.23,.24),z+r.uniform(-.12,.42),1.,0.,.94)
@@ -398,6 +402,14 @@ def layout(data):
     for a,b in SHOULDERS:
         for x in range(a+2,b-1,6):
             verge(x+r.uniform(-.31,.63),-3.11+r.uniform(-.37,.17),0.,1.,.88)
+    # A second staggered row in wide set-backs only. This also checks
+    # utility arms and sign panels above the clearance used for shrubs.
+    for z in range(7,265,6):
+        verge(202.78,z+r.uniform(-1.,.82),1.,0.,.81)
+        verge(-205.61,z+r.uniform(-1.,.91),1.,0.,.81)
+    for a,b in SHOULDERS:
+        for x in range(a+4,b,5):
+            verge(x+r.uniform(-.21,.21),-1.37,0.,1.,.75)
     print("STREET STOCK",len(planted))
     r.setstate(initial)
     # Deliberate avenues: the northern sound barrier, west perimeter, and

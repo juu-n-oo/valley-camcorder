@@ -15,6 +15,7 @@ namespace ValleyCamcorder
         internal readonly List<ValleyYardItem> fittings=new();
         readonly Dictionary<string,ValleyYardItem> byGroup=new();
         internal int movingPieces;
+        internal ValleyMapInteractions transitEffects;
         readonly List<ValleyYardShard> looseFittings=new();
         internal void RegisterFitting(Entry e,Transform tr,MeshRenderer material,Dictionary<string,Mesh> library)
         {
@@ -40,6 +41,18 @@ namespace ValleyCamcorder
             if(glass){
                 var solid=tr.gameObject.AddComponent<BoxCollider>();
                 solid.size=new Vector3(1,1,.024f);
+                if(e.group!=null&&e.group.StartsWith("Transit/",System.StringComparison.Ordinal)){
+                    // The frame is exported first. The sheet has its own
+                    // scaled mesh and hit volume, never a shared wall box.
+                    if(!byGroup.TryGetValue(e.group,out var frame)||frame.kind!="Transit"){
+                        Debug.LogError($"Transit pane without frame {e.group}");
+                        material.enabled=solid.enabled=false;fittings.Remove(item);
+                        return;
+                    }
+                    var bounds=tr.GetComponent<MeshFilter>().sharedMesh.bounds;
+                    solid.center=bounds.center;solid.size=bounds.size;
+                    frame.HangGlass(item);
+                }
                 var bank=tr.gameObject.AddComponent<ValleySurface>();
                 bank.architecture=true;bank.bank="glass";
                 item.Link(solid);
@@ -69,6 +82,10 @@ namespace ValleyCamcorder
             }
             looseFittings.Clear();movingPieces=0;
             foreach(var item in fittings)if(item.Load>0)item.Restore();
+            // This is the entire courtyard rematch/reset, never a single
+            // pane repair. No pieces from the last round in the new glass.
+            if(transitEffects)transitEffects.ClearCourtGlass();
+            transitEffects=null;
             if(parking&&parking.items!=null)
                 foreach(var car in parking.items)if(car&&car.damage>0)car.RestoreBody();
             ClearPassages();
@@ -78,6 +95,13 @@ namespace ValleyCamcorder
 
     internal sealed partial class ValleyMapInteractions
     {
+        internal void ClearCourtGlass()
+        {
+            foreach(var stream in paneStreams)if(stream)stream.Clear(false);
+            panePhysicsFrame=-1;panePhysicsBursts=0;
+            lastPanePieces=lastPaneVariants=0;
+        }
+
         // Reuse the same authored six-shape banks as the woodland course.
         // A missing bank must not fall back to launching a whole storefront.
         internal bool YardFlake(string family,int index,out Mesh mesh,out Material finish)
@@ -112,6 +136,17 @@ namespace ValleyCamcorder
         ValleyQuarter lot;
         MeshRenderer skin;
         internal MeshRenderer Shell=>skin;
+        internal ValleyYardItem TransitFrame {get;private set;}
+        List<ValleyYardItem> transitSheets;
+        internal int SheetCount=>transitSheets?.Count??0;
+        internal ValleyYardItem SheetAt(int i)=>transitSheets[i];
+        UnityEngine.Rendering.ShadowCastingMode intactShadow;
+        internal void HangGlass(ValleyYardItem pane)
+        {
+            (transitSheets??=new List<ValleyYardItem>(6)).Add(pane);
+            pane.TransitFrame=this;
+            pane.intactShadow=pane.skin.shadowCastingMode;
+        }
         internal bool DamageReset(){
             if(!skin.HasPropertyBlock())return true;
             if(kind!="Mirror")return false;
@@ -127,6 +162,7 @@ namespace ValleyCamcorder
         internal void Prepare(ValleyQuarter quarter,ValleyQuarter.Entry e,MeshRenderer view,Dictionary<string,Mesh> library)
         {
             lot=quarter;skin=view;kind=e.kind;key=kind=="Pane"?name:e.group;
+            if(kind=="Transit")intactShadow=skin.shadowCastingMode;
             (bank,toughness)=kind switch {
                 "Pane"=>("glass",.51f),"Toy"=>("plastic",.44f),"Bin"=>("plastic",.68f),
                 "Planter"=>("rock",.94f),"Stored"=>("metal",1.07f),"Bollard"=>("metal",1.42f),
@@ -179,13 +215,58 @@ namespace ValleyCamcorder
             }
         }
         internal void Restore(){
-            enabled=false;skin.enabled=true;
+            enabled=false;
+            if(TransitFrame||kind=="Transit")skin.shadowCastingMode=intactShadow;
+            skin.enabled=true;
             // RestoreCourt resets the entire continuous line in one frame.
             if(suspended!=null)foreach(var span in suspended)if(span)span.enabled=true;
             foreach(var box in solids)if(box)box.enabled=true;
             state=Condition.Intact;Load=age=0;explosion=knock=-1;
             if(mark!=null){mark.Clear();skin.SetPropertyBlock(null);}
         }
+        Bounds Detach()
+        {
+            var footprint=solids[0].bounds;
+            foreach(var box in solids){
+                footprint.Encapsulate(box.bounds);
+                box.enabled=false;
+            }
+            skin.enabled=false;
+            if(TransitFrame||kind=="Transit")skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            if(suspended!=null)foreach(var span in suspended)if(span)span.enabled=false;
+            return footprint;
+        }
+
+        void DropTransitGlass(ValleyMapInteractions scene,Vector3 impact,Vector3 velocity)
+        {
+            // A shell can hit the frame and several panels in either
+            // order. Mark each one removed before emitting its own pieces.
+            // Do not fatigue the metal or open another traffic passage.
+            bool audible=false;
+            foreach(var pane in transitSheets){
+                if(!pane||pane.Load>=pane.toughness)continue;
+                pane.Load=pane.toughness;pane.state=Condition.Removed;
+                var box=pane.Detach();
+                var plane=pane.transform;
+                var local=plane.InverseTransformPoint(impact);
+                local.x=Mathf.Clamp(local.x*.52f,-.31f,.31f);
+                local.y=Mathf.Clamp(local.y*.52f,-.28f,.29f);
+                local.z=0;
+                var point=plane.TransformPoint(local);
+                var n=plane.forward;
+                if(Vector3.Dot(velocity.normalized+(point-impact).normalized*.33f,n)<0)n=-n;
+                var push=n+Vector3.down*.38f+velocity.normalized*.21f;
+                // The broad and edge streams use the existing close-hit
+                // budget. One break sound covers the collapsing frame.
+                scene.ScatterPane(point,push,Mathf.Clamp(.27f*box.size.magnitude,.42f,.68f));
+                audible=true;
+            }
+            if(audible){
+                lot.transitEffects=scene;
+                scene.Cue("window",impact,.91f);
+            }
+        }
+
         internal void Strike(ValleyMapInteractions scene,Vector3 point,Vector3 velocity,float energy,
                              bool blast=false,bool ram=false)
         {
@@ -217,18 +298,14 @@ namespace ValleyCamcorder
                     scene.Contact(point,-velocity.normalized,velocity,bank,Mathf.Clamp(.26f+amount,.31f,.76f),true);
                 return;
             }
-            var footprint=solids[0].bounds;
-            foreach(var box in solids){
-                footprint.Encapsulate(box.bounds);
-                box.enabled=false;
-            }
-            skin.enabled=false;
-            if(suspended!=null)foreach(var span in suspended)if(span)span.enabled=false;
+            var footprint=Detach();
             if(bank=="glass"){
+                if(TransitFrame)lot.transitEffects=scene;
                 scene.StreetPaneChips(point,velocity,Mathf.Clamp(.48f*footprint.size.magnitude,.33f,1));
                 state=Condition.Removed;
                 return;
             }
+            if(transitSheets!=null)DropTransitGlass(scene,point,velocity);
             lot.OpenPassage(footprint);
             scene.Cue(bank switch {
                 "wood"=>"wood-splinter","metal"=>"metal-land","plastic"=>"plastic-break",

@@ -164,6 +164,87 @@ namespace ValleyCamcorder
             Debug.Log($"CORNER tested={passed}/{inspected} pass={cornerReady}");
         }
 
+        // Survey the real fitting from a legal stand. The edge of the playable
+        // rectangle need not coincide with the fence or the bus shelter.
+        IEnumerable<Vector3> YardStands(Transform frame,Bounds bounds,float y,float distance,bool strike)
+        {
+            Vector3 aim=bounds.center;
+            var chart=player.world.Map.StrategicBounds;
+            IEnumerable<Vector3> Candidates(){
+                // Preserve the original near views wherever they are in bounds.
+                int angles=strike?24:18;
+                for(int i=0;i<angles*2;i++){
+                    int turn=(i%2==0?1:-1)*(i/2%(angles/2))*(strike?15:20)-(strike?6:21);
+                    var dir=Quaternion.Euler(0,turn,0)*frame.forward;
+                    yield return aim+dir*(distance*(i<angles?1:strike?.82f:.78f));
+                }
+                if(chart==null||chart.metresPerPixel<=0)yield break;
+                // Use the registered axes, including a rotated or resized map.
+                var p=chart.Pixel(aim);
+                float inset=.65f/chart.metresPerPixel;
+                p.x=Mathf.Clamp(p.x,chart.northWest.x+inset,chart.southEast.x-inset);
+                p.y=Mathf.Clamp(p.y,chart.northWest.y+inset,chart.southEast.y-inset);
+                var inward=Vector3.ProjectOnPlane(chart.World(p)-aim,Vector3.up);
+                float edge=inward.magnitude,start=Mathf.Max(distance,edge);
+                if(inward.sqrMagnitude<.0001f)
+                    inward=Vector3.ProjectOnPlane(chart.World((chart.northWest+chart.southEast)*.5f)-aim,Vector3.up);
+                inward=inward.sqrMagnitude<.0001f?Vector3.back:inward.normalized;
+                var across=Vector3.Cross(Vector3.up,inward);
+                // A sound barrier can separate the usual lens distance from
+                // the legal strip. Try the intervening pavement before moving away.
+                for(int band=edge>0&&start>edge+.05f?-3:0;band<6;band++){
+                    float range=band<0?Mathf.Max(1.11f,edge+(-1-band)*.96f):
+                        Mathf.Min(16.8f,start+band*(.8f+band*.44f));
+                    if(band<0&&range>start+.02f)continue;
+                    for(int slot=0;slot<11;slot++){
+                        int k=(slot+1)/2;
+                        float side=(slot%2==0?1:-1)*k*(.48f+.1f*k);
+                        yield return aim+inward*range+across*side;
+                    }
+                    if(range>=16.8f)break;
+                }
+            }
+            bool Safe(Vector3 foot){
+                if(player.LimitAt(foot)!=ValleyPlayer.Limit.None)return false;
+                const float pad=.33f;
+                return player.LimitAt(foot+Vector3.right*pad)==ValleyPlayer.Limit.None&&
+                       player.LimitAt(foot-Vector3.right*pad)==ValleyPlayer.Limit.None&&
+                       player.LimitAt(foot+Vector3.forward*pad)==ValleyPlayer.Limit.None&&
+                       player.LimitAt(foot-Vector3.forward*pad)==ValleyPlayer.Limit.None;
+            }
+            foreach(var candidate in Candidates()){
+                var pos=candidate;pos.y=y;
+                if(!Safe(pos)||!GroundStop(pos,out var floor,out var shift)||shift>(strike?1.09f:1.14f)||
+                   !Safe(floor))continue;
+                yield return floor;
+            }
+        }
+
+        // The real contact is the first solid seen from the actual eye.
+        // Never send damage through a different wall or a nearer fitting.
+        bool YardSight(ValleyYardItem item,Vector3 eye,Vector3 target,out RaycastHit hit)
+        {
+            hit=default;
+            var line=target-eye;
+            if(line.sqrMagnitude<.21f||line.sqrMagnitude>18*18)return false;
+            float reach=Mathf.Min(18,line.magnitude+.002f);
+            foreach(var probe in Physics.RaycastAll(eye,line.normalized,reach,player.interactionMask,QueryTriggerInteraction.Ignore)){
+                if(probe.transform.IsChildOf(player.transform)||hit.collider&&probe.distance>=hit.distance)continue;
+                hit=probe;
+            }
+            return hit.collider is BoxCollider box&&box.TryGetComponent<ValleyYardContact>(out var link)&&link.item==item;
+        }
+
+        bool YardReady()=>player.Health>0&&!player.Rewinding&&player.view.enabled&&
+            player.StrategicView.MatchLive&&!player.StrategicView.MatchEnded&&!player.StrategicView.Active&&
+            player.LimitAt(player.transform.position)==ValleyPlayer.Limit.None&&!player.CombatBoundary.Active;
+
+        string YardState(){
+            var map=player.StrategicView;
+            var point=player.transform.position;
+            return $"hp={player.Health} rewind={player.Rewinding} map={map.Active} live={map.MatchLive} end={map.MatchEnded} lens={player.view.enabled} at={point:F3} limit={player.LimitAt(point)} elapsed={player.CombatBoundary.Elapsed:F2}";
+        }
+
         bool yardDamageReady;
         bool StreetPose(ValleyYardItem item,out Vector3 foot,out Quaternion pose,out BoxCollider hit)
         {
@@ -172,22 +253,13 @@ namespace ValleyCamcorder
             var shape=model.bounds;
             float lens=Mathf.Clamp(player.view.transform.position.y-player.transform.position.y,.67f,1.34f);
             float radial=Mathf.Clamp(shape.extents.magnitude*1.74f,1.24f,8f);
-            for(int i=0;i<48;i++){
-                var facing=Quaternion.Euler(0,(i%2==0?1:-1)*(i/2%12)*15-6,0)*item.transform.forward;
-                var pos=shape.center+facing*(radial*(i>=24?.82f:1));
-                pos.y=shape.min.y;
-                if(!GroundStop(pos,out var floor,out var shift)||shift>1.09f)continue;
+            foreach(var floor in YardStands(item.transform,shape,shape.min.y,radial,true)){
                 var eye=floor+Vector3.up*lens;
                 foreach(var body in item.solids){
-                    var d=body.bounds.center-eye;
-                    if(d.sqrMagnitude<.21f)continue;
-                    bool clear=true;
-                    foreach(var h in Physics.RaycastAll(eye,d.normalized,d.magnitude,player.interactionMask,QueryTriggerInteraction.Ignore))
-                        if(!h.transform.IsChildOf(player.transform)&&(!h.collider.TryGetComponent<ValleyYardContact>(out var touch)||touch.item!=item)){
-                            clear=false;break;
-                        }
-                    if(!clear)continue;
-                    hit=body;foot=floor;pose=Quaternion.LookRotation(Vector3.Lerp(shape.center,body.bounds.center,.18f)-eye);return true;
+                    if(!YardSight(item,eye,body.bounds.center,out var surface))continue;
+                    hit=body;foot=floor;
+                    pose=Quaternion.LookRotation(Vector3.Lerp(shape.center,surface.point,.18f)-eye);
+                    return true;
                 }
             }
             return false;
@@ -203,8 +275,8 @@ namespace ValleyCamcorder
             foreach(var item in lot.fittings){
                 string key=item.kind=="Pane"?"Pane":item.kind+"-"+item.GetComponent<MeshFilter>().sharedMesh.name.Replace("ValleyMesh-","").Replace("-0","");
                 types.Add(key);
-                if(player.Health<=0||player.StrategicView.Active||!player.view.enabled){
-                    Debug.LogError($"STRIKE interrupted by redeployment before {key}. Isolate with --mode Sandbox --match-npcs 0.");
+                if(player.Health<=0||player.StrategicView.Active||!player.view.enabled||player.Rewinding){
+                    Debug.LogError($"STRIKE interrupted before {key} {YardState()}");
                     yield break;
                 }
                 foreach(var volume in item.solids){
@@ -216,9 +288,14 @@ namespace ValleyCamcorder
                 player.Warp(step,rot.y,Mathf.DeltaAngle(0,rot.x));
                 yield return null;yield return null;yield return null;yield return snap;
                 var eye=player.view.transform.position;
-                var aim=(solid.bounds.center-eye).normalized;
+                if(!YardReady()){
+                    Debug.LogError($"STRIKE lost stand {key} {YardState()}");
+                    yield break;
+                }
                 var model=item.GetComponent<MeshRenderer>();
-                if(!solid.Raycast(new Ray(eye,aim),out var h,18)||!ReviewDrawn(model))continue;
+                if(!YardSight(item,eye,solid.bounds.center,out var h)||!ReviewDrawn(model))continue;
+                var aim=(solid.bounds.center-eye).normalized;
+                solid=(BoxCollider)h.collider;
                 tried.Add(key);
                 var before=item.solids[0].bounds;
                 foreach(var bound in item.solids)before.Encapsulate(bound.bounds);
@@ -261,7 +338,8 @@ namespace ValleyCamcorder
                 yield return null;
                 foreach(var limit in item.solids)pass&=limit.enabled;
                 pass&=model.enabled&&item.CableState(true)&&item.DamageReset()&&item.Load==0&&lot.movingPieces==0&&WasClosed()&&lot.Openings.Count==0;
-                Debug.Log($"STRIKE {key} material={item.bank} volumes={item.solids.Count} pieces={shards} panes={sprays} path={opened} start={from:F2} next={exit:F2} restored={pass}");
+                if(!YardReady()){Debug.LogError($"STRIKE lost control after {key} {YardState()}");yield break;}
+                Debug.Log($"STRIKE {key} material={item.bank} volumes={item.solids.Count} pieces={shards} panes={sprays} path={opened} start={from:F2} next={exit:F2} eye={eye:F2} range={h.distance:F2} restored={pass}");
                 if(pass)good++;
                 all&=pass;
             }

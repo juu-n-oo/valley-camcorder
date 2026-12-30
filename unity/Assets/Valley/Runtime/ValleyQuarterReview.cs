@@ -218,49 +218,109 @@ namespace ValleyCamcorder
     // The numeric prefix is time in the separate reference recording.
     // Use the normal eye, gait and weapon camera. No survey lens override.
     var checks=new (string name,float x,float z,float yaw,float pitch)[]{
-      ("0072-SouthAvenue",213.55f,101.97f,180,-7),
-      ("0099-Market",213.94f,72.28f,180,-6),
-      ("0126-Entrance",213.56f,14.79f,180,-4),
-      ("0162-LowerEnd",211,-10.52f,269,-6),
-      ("0212-Porch",36.89f,2.1f,12,-11),
-      ("0290-Intake",-24,91.56f,14,-5),
+      ("0072-SouthAvenue",214.2f,232.5f,180,-8),
+      ("0099-Market",214.74f,52.56f,181,-8),
+      ("0126-Entrance",214.9f,-10.08f,180,-7),
+      ("0162-LowerEnd",63.34f,-10.89f,271,-5),
+      ("0212-Porch",46.02f,170.4f,331,-7),
+      ("0290-Intake",-60.91f,35.61f,311,-9),
+      ("0336-Approach",39.45f,30.82f,268,-5),
       ("0336-Arcade",36.15f,5.52f,69,-5),
+      ("0342-Awnings",16.59f,30.74f,90,-6),
       ("0342-Canvas",62.86f,6.14f,290,-7),
-      ("0405-Round",108,99.92f,205,-3),
-      ("0458-Garden",2.21f,121,179,-4),
+      ("0405-Round",107.92f,160.19f,323,-9),
+      ("0458-Median",90.39f,206.72f,104,-8),
+      ("0458-Garden",6.11f,86.71f,15,-4),
       ("0458-Bus",3.08f,97.94f,30,-4),
       ("0458-Bed",6.27f,98.46f,57,11),
       ("0458-Arrival",9.25f,108.64f,34,-6),
-      ("0534-Lane",108,147,3,-10),
-      ("0600-Step",-53.32f,144.7f,12,-1),
-      ("0641-Rails",47,166,288,-32),
-      ("0692-Canopy",-46.68f,-11.71f,-30,-9),
+      ("0534-Lane",106.64f,40.19f,353,-6),
+      ("0600-Step",144.2f,13.22f,102,-9),
+      ("0641-Rails",145.28f,195.41f,256,-25),
+      ("0692-Canopy",-56.18f,-19.36f,8,-8),
       ("0692-Reading",-53.28f,-17.21f,6,-11),
-      ("0695-Warning",-86.55f,-12,270,6),
-      ("0697-Windows",-48.99f,-5.977f,-13,-4),
-      ("0698-Divide",-78.67f,-14.2f,346,-23),
+      ("0695-Warning",-73.32f,-11.35f,280,6),
+      ("0697-WestLine",-91,-10.6f,280,-4),
+      ("0697-Windows",-49.01f,-6.64f,-12,-5),
+      ("0698-Cross",-94.45f,-11.92f,349,-16),
+      ("0698-Divide",-94.37f,-17.2f,347,-11),
       ("0698-Through",-54.67f,-5.93f,-1,-2),
-      ("0701-Walk",-70,-12.36f,71,-3),
-      ("0730-Hansol",-176,14.72f,53,-13),
-      ("0768-Play",-174,78,27,-10),
-      ("0825-Civic",-83,215.5f,161,-29),
-      ("0907-Trees",-82,194,321,-6),
-      ("0961-Fence",-63.66f,142,182,-2),
-      ("1042-Signs",-125.61f,161,359,-7),
-      ("1058-Corner",-217.06f,75.15f,52,-11),
-      ("1083-Songgang",-216.85f,107.18f,0,-5),
-      ("1103-Stop",-216.78f,235.48f,9,-2),
+      ("0701-Walk",-94.45f,-11.92f,281,-11),
+      ("0730-Hansol",-84.82f,-1.5f,216,-12),
+      ("0768-Play",-84.2f,234.43f,351,-4),
+      ("0825-Civic",-116.11f,118.65f,142,-23),
+      ("0907-Trees",-123.9f,-1.72f,179,-5),
+      ("0961-Fence",-124.1f,89.46f,180,-4),
+      ("1042-Signs",-175.02f,161.51f,180,-8),
+      ("1058-Corner",-217.01f,115.4f,57,-9),
+      ("1083-Songgang",-216.4f,15.87f,0,-5),
+      ("1103-Crossroad",-218.67f,282.49f,13,-5),
+      ("1103-Stop",-217.06f,261.84f,6,-6),
       ("1103-Kiosk",-214.73f,241.68f,29,-4),
-      ("1115-Light",-123.29f,322.36f,120,-9),
+      ("1115-Light",-132.92f,322.42f,126,-6),
       ("1115-Bay",-108.96f,308.32f,125,-5),
-      ("1124-Boulevard",58.56f,323.1f,222,-4),
+      ("1124-Boulevard",-78.7f,321.65f,211,-6),
       ("1142-EastGate",214.84f,295.93f,167,-6),
-      ("1153-Lamp",213.28f,261,180,-7),
-      ("1168-School",213.91f,96.8f,180,-6),
-      ("1191-Route",161,-10.46f,270,-3),
-      ("1212-Overlook",128.43f,-10.54f,269,-8),
-      ("1241-Gujeuk",-50.53f,-10.76f,269,-5)
+      ("1153-Lamp",214.37f,139.19f,183,-7),
+      ("1168-School",213.92f,7.92f,180,-6),
+      ("1188-Shop",35.41f,-10.7f,316,-10),
+      ("1191-Route",-9.27f,-10.55f,269,-4),
+      ("1212-Overlook",-94.45f,-11.92f,269,-4),
+      ("1240-West",-218.48f,-13.23f,182,-6),
+      ("1241-Gujeuk",-218.52f,-13.29f,142,-6)
     };
+    // Poses measured while the recorded view was stationary for one second.
+    // Rotate geographic bearings into the neighbourhood's road axes. The
+    // western curb is inset in the playable quarter. Remain on safe ground.
+    if(BattleRules.Has("--street-bearings")){
+     var bearings=new (string name,float x,float z,float yaw,float pitch)[]{
+      ("0053-View",218.1f,256.6f,215.37f,-12.63f),
+      ("0059-View",218.1f,256.6f,12.32f,-8.9f),
+      ("0071-View",218.1f,232.6f,188.75f,-5.74f),
+      ("0119-View",213.9f,7.3f,182.34f,-17.67f),
+      ("0130-View",213.9f,-14.5f,325.38f,-25.11f),
+      ("0148-View",112.4f,-13f,283.06f,-10.65f),
+      ("0172-View",57.2f,-13.9f,313.11f,-2.88f),
+      ("0188-View",43.6f,29.5f,318.11f,-5.56f),
+      ("0195-View",44.8f,80.9f,358.88f,-11.27f),
+      ("0235-View",-6.1f,211.4f,1.81f,-10.75f),
+      ("0256-View",-62.8f,193.9f,335.11f,-2.91f),
+      ("0270-View",-63.3f,170.7f,293.48f,5.2f),
+      ("0275-View",-63.3f,170.7f,200.86f,8.37f),
+      ("0322-View",-0.4f,28.8f,143.58f,-15.08f),
+      ("0348-View",29.9f,28.5f,357.87f,7.33f),
+      ("0369-View",45.5f,122.3f,119.88f,-23.77f),
+      ("0414-View",102.2f,239.5f,353.29f,3.34f),
+      ("0433-View",88.9f,151f,6.2f,1.82f),
+      ("0443-View",86.9f,175.1f,41.24f,-7.72f),
+      ("0459-View",87.7f,206.7f,94.99f,-10.52f),
+      ("0462-View",87.7f,206.7f,23.99f,-1.78f),
+      ("0468-View",86.1f,162.2f,178.3f,-6.92f),
+      ("0495-View",84.1f,79.2f,184.4f,7.45f),
+      ("0501-View",89.36f,50.1f,85.22f,-11.97f),
+      ("0564-View",166.8f,239.7f,159.09f,-7.84f),
+      ("0722-View",-85.2f,59.9f,76.25f,-5.58f),
+      ("0777-View",-83f,270.5f,74.23f,4.83f),
+      ("0810-View",-85.2f,124f,173.43f,-6.41f),
+      ("0865-View",-84.3f,202.4f,234.64f,-25.07f),
+      ("0901-View",-122.4f,82.6f,207.09f,-20.4f),
+      ("0911-View",-119.1f,-14.3f,288.9f,-15.71f),
+      ("0922-View",-121.9f,58.4f,280.93f,-13.3f),
+      ("0932-View",-139.7f,78f,3.62f,-6.76f),
+      ("0978-View",-84.8f,194.5f,278.06f,-4.81f),
+      ("0994-View",-176.7f,114.8f,191.54f,-17.73f),
+      ("1073-View",-220f,10.9f,183.44f,-12.23f),
+      ("1108-View",-198.1f,298.4f,160.31f,-22.53f),
+      ("1113-View",-132.9f,298.9f,98.08f,-21.09f),
+      ("1121-View",-78.7f,298.6f,90.17f,-18.78f),
+      ("1197-View",-9.2f,-14.9f,44.11f,-17.97f),
+      ("1209-View",-94.6f,-14f,264.79f,-9.21f),
+      ("1244-View",-220f,-14.1f,2.07f,-9.22f)
+     };
+     int first=checks.Length;
+     System.Array.Resize(ref checks,first+bearings.Length);
+     System.Array.Copy(bearings,0,checks,first,bearings.Length);
+    }
     int placed=0;
     foreach(var c in checks){
      float h=ValleyTower.StreetHeight(c.x,c.z);
@@ -273,9 +333,11 @@ namespace ValleyCamcorder
      var eye=player.view.transform;
      bool lensClear=delta<.26f&&Vector3.Distance(player.transform.position,stand)<.38f&&
        !Physics.Raycast(eye.position,eye.forward,.721f,player.interactionMask,QueryTriggerInteraction.Ignore);
-     Debug.Log($"STREET VIEW {c.name} pos={stand-estate.transform.position:F2} delta={delta:F3} clear={lensClear}");
+     Vector3 angles=eye.eulerAngles;
+     float heading=Mathf.DeltaAngle(c.yaw,angles.y),tilt=Mathf.DeltaAngle(c.pitch,angles.x);
+     Debug.Log($"STREET VIEW {c.name} pos={stand-estate.transform.position:F2} delta={delta:F3} clear={lensClear} live={player.Health>0} yawError={heading:F2} pitchError={tilt:F2} fov={player.view.fieldOfView:F2}");
      Save("Street-"+c.name);
-     if(lensClear)placed++;
+     if(lensClear&&player.Health>0)placed++;
     }
     ok&=placed==checks.Length;
     Debug.Log($"STREET PAIRS {placed}/{checks.Length}");
@@ -382,17 +444,17 @@ namespace ValleyCamcorder
      if(!links.TryGetValue(v.group,out var list))links[v.group]=list=new();
      list.Add(ground.GetChild(n));
     }
+    // A shelter's glass is hit-tested separately. For camera placement
+    // include its live panes in the frame's support checks as well.
+    foreach(var fitting in estate.fittings)
+     if(fitting.kind=="Pane"&&fitting.TransitFrame&&links.TryGetValue(fitting.TransitFrame.key,out var rails))
+      rails.Add(fitting.transform);
     bool FindStop(Transform frame,Bounds bounds,System.Collections.Generic.List<Transform> solids,out Vector3 foot,out Quaternion pose){
      float height=player.view.transform.position.y-player.transform.position.y;
      height=Mathf.Clamp(height,.67f,1.34f);
      float distance=Mathf.Clamp(1.86f*bounds.extents.magnitude,1.11f,10);
      var aim=bounds.center;
-     for(int i=0;i<36;i++){
-      var turn=(i%2==0?1:-1)*(i/2%9)*20-21;
-      var dir=Quaternion.Euler(0,turn,0)*frame.forward;
-      var spot=aim+dir*(distance*(i<18?1:.78f));
-      spot.y=frame.position.y;
-      if(!GroundStop(spot,out var step,out var off)||off>1.14f)continue;
+     foreach(var step in YardStands(frame,bounds,frame.position.y,distance,false)){
       var eye=step+Vector3.up*height;
       var heading=aim-eye;
       if(heading.sqrMagnitude<.31f)continue;
@@ -428,7 +490,7 @@ namespace ValleyCamcorder
      player.Warp(stand,rot.y,Mathf.DeltaAngle(0,rot.x));
      yield return null;yield return null;yield return null;yield return snap;
      var center=player.view.WorldToViewportPoint(model.bounds.center);
-     bool front=ReviewDrawn(model)&&center.z>0&&Mathf.Abs(center.x-.5f)<.19f&&Mathf.Abs(center.y-.5f)<.23f&&Mathf.Abs(player.transform.position.y-stand.y)<.31f;
+     bool front=YardReady()&&ReviewDrawn(model)&&center.z>0&&Mathf.Abs(center.x-.5f)<.19f&&Mathf.Abs(center.y-.5f)<.23f&&Mathf.Abs(player.transform.position.y-stand.y)<.31f;
      if(front)visible++;
      Debug.Log($"YARD {e.group} catalog={e.id} screen={center:F2} floor={(stand-estate.transform.position):F2} front={front}");
      Save("Yard-"+e.kind+"-"+e.id);
@@ -439,6 +501,10 @@ namespace ValleyCamcorder
     bool coverage=groups>=240&&visible==examined&&examined>=24&&remaining.Count==0&&unknown==0;
     Debug.Log($"YARD groups={groups} shots={examined} visible={visible} unseen={string.Join(",",remaining)} unlinked={unknown} pass={coverage}");
     ok&=coverage;
+   }
+   if(BattleRules.Has("--transit-review")){
+    yield return ReviewTransit(estate,folder);
+    ok&=transitReady;
    }
    if(BattleRules.Has("--yard-damage")){
     yield return ReviewYardDamage(estate,folder);

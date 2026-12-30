@@ -82,6 +82,10 @@ def tile(x,z):
     if 8<x<12 and 98<z<104:return 96
     if 208<x<210 and any(a<z<b for a,b in CURBS):return 91
     if -24<z<-22 and any(a<x<b for a,b in BAYS):return 91
+    # The Songgang market shelter has two separate benches. Leave a
+    # paved landing connecting them to the sidewalk behind the kerb.
+    if -212<x<-208 and 244<z<256:return 97
+    if 298<z<304 and (abs(x+100.85)<5.5 or abs(x-78.26)<5.5):return 92
     if (x,z) in PARK_PITS:return 96
     if not protected(x,z,.7) and any(abs(x-a)<2.72 and l-1<z<u+1 for a,l,u in PARK_ROW):return 91
     if -170<x<-130 and 209<z<265:return 92
@@ -270,6 +274,8 @@ def street():
     for x,z,w,turn in [(-126,28,8,True),(-64,234,8,True),(-64,8,8,True),(-82,36,8,True),(-174,115,8,True),
                       (-142,120,8,False),(108,38,8,True),(34,31,7,False),(47,92,7,True),
                       (66,198,7,True),(165,84,8,True),(51,-14,12,False),(-160,-14,12,False),(201,-14,14,False),
+                      (-74.52,-14,14,False),(-53.66,-14,14,False),(-64,-27,12,True),
+                      (115.67,-14,14,False),(-218,-27,12,True),(-207.24,-14,14,False),
                       (216,1,12,True),(216,88,12,True),(216,176,12,True),
                       (-218,2,12,True),(-218,70,12,True),(-218,194,12,True),(-218,265,12,True)]:
         for j in range(w):
