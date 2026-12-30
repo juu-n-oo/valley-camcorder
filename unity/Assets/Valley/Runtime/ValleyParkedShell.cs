@@ -49,6 +49,7 @@ namespace ValleyCamcorder
             var owners=new HashSet<int>();
             var seen=new HashSet<MeshRenderer>();
             int count=0,draws=0,skipped=0;
+            bool trace=BattleRules.Has("--park-shell-review");
             long faces=0;
             foreach(var c in catalog.cars){
                 if((uint)c.root>=(uint)items.Length||!items[c.root]||map.objects[c.root].car!=c.car)continue;
@@ -62,12 +63,13 @@ namespace ValleyCamcorder
                        mesh.subMeshCount!=1||mesh.GetIndexCount(0)!=spec.faces*3||
                        spec.owners.Length!=spec.meshes.Length||spec.owners.Length<2){skipped++;continue;}
                     finishes.Clear();
+                    string refusal=null;
                     for(int i=0;i<spec.owners.Length;i++){
                         int j=spec.owners[i];
                         if((uint)j>=(uint)items.Length||!items[j]||map.objects[j].car!=c.car||
-                           items[j].Broken||items[j].opened||items[j].TryGetComponent<ValleyVehicleDamage>(out _))break;
+                           items[j].Broken||items[j].opened||items[j].TryGetComponent<ValleyVehicleDamage>(out _)){refusal="state";break;}
                         var owner=items[j];
-                        if(!AtRest(map.objects[c.root],map.objects[j],root,owner.transform))break;
+                        if(!AtRest(map.objects[c.root],map.objects[j],root,owner.transform)){refusal="pose";break;}
                         var tr=owner.transform;
                         string key=$"ValleyMesh-{spec.meshes[i]}-{spec.style}";
                         MeshRenderer match=null;
@@ -80,11 +82,19 @@ namespace ValleyCamcorder
                         }
                         if(!match||!match.enabled||!match.gameObject.activeInHierarchy||match.forceRenderingOff||
                             !match.sharedMaterial||match.HasPropertyBlock()||seen.Contains(match)||
-                            match.isPartOfStaticBatch||match.transform.localPosition.sqrMagnitude>.000001f)break;
-                        if(finishes.Count>0&&!Compatible(finishes[0],match))break;
+                            match.isPartOfStaticBatch||match.transform.localPosition.sqrMagnitude>.000001f){
+                            refusal=!match?"missing":match.HasPropertyBlock()?"block":match.forceRenderingOff?"hidden":"renderer";
+                            break;
+                        }
+                        if(finishes.Count>0&&!Compatible(finishes[0],match)){refusal="surface";break;}
                         finishes.Add(match);
                     }
-                    if(finishes.Count!=spec.owners.Length){skipped++;continue;}
+                    if(finishes.Count!=spec.owners.Length){
+                        int miss=finishes.Count;
+                        if(trace)Debug.Log($"PARK SPLIT car={c.car} coat={spec.style} owner={spec.owners[miss]} mesh={spec.meshes[miss]} reason={refusal}");
+                        skipped++;
+                        continue;
+                    }
                     foreach(var owner in spec.owners)owners.Add(owner);
                     foreach(var r in finishes){originals.Add(r);seen.Add(r);}
                     copies.Add((mesh,finishes[0]));

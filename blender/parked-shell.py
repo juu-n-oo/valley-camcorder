@@ -54,7 +54,7 @@ def shape(row):
     # Painted and repaired van skins have their own per-panel shader
     # pivots and rest meshes. Do not bake any of those renderers twice.
     if (row in moving or k["kind"] in ("glass", "carTire")
-            or k["label"].startswith(("Starex door", "Starex tailgate"))):
+            or k["label"].startswith(("Starex door", "Starex tailgate", "Starex body", "Starex hood"))):
         return []
     assert not k.get("portable") and not k.get("open")
     return [j for j in k["meshes"] if models[j][0] not in (41, 44, 48, 58, 59)]
