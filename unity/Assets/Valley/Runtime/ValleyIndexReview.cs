@@ -486,9 +486,9 @@ namespace ValleyCamcorder
         static extern bool GetThreadTimes(System.IntPtr handle,out long created,out long exited,out long kernel,out long user);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         static extern bool GetProcessTimes(System.IntPtr handle,out long created,out long exited,out long kernel,out long user);
-        // Only for --time-stages --page-watch on this process. Keep file
-        // lookups and formatting out of the measured frames. A page brought
-        // into residency can be either a soft fault or a disk-backed fault.
+        // --page-watch with --match-stages or --time-stages, this process only.
+        // Do not enumerate files, resolve paths, or log addresses. A reported
+        // fault may be soft. The OS watch samples are not a count of disk reads.
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct PageIn {
             public System.IntPtr code,data,thread,flags;
@@ -497,77 +497,178 @@ namespace ValleyCamcorder
         static extern bool InitializeProcessForWsWatch(System.IntPtr h);
         [System.Runtime.InteropServices.DllImport("psapi.dll",SetLastError=true)]
         static extern bool GetWsChangesEx(System.IntPtr h,[System.Runtime.InteropServices.Out] PageIn[] changes,ref uint size);
-        [System.Runtime.InteropServices.DllImport("psapi.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,EntryPoint="GetMappedFileNameW",ExactSpelling=true)]
-        static extern uint Mapped(System.IntPtr h,System.IntPtr address,System.Text.StringBuilder text,uint capacity);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         static extern uint GetCurrentThreadId();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll",ExactSpelling=true,CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern System.IntPtr GetModuleHandleW(string module);
+        // MEMORY_BASIC_INFORMATION. On Win64 the alignment before RegionSize
+        // includes PartitionId. AllocationBase identifies an image, not a file.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct PageRegion {
+            public System.IntPtr first,allocation;
+            public uint initialProtection;
+            public System.UIntPtr bytes;
+            public uint state,protection,kind;
+        }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern System.UIntPtr VirtualQuery(System.IntPtr address,out PageRegion region,System.UIntPtr bytes);
+        struct PageMark {
+            public int frame,first,count,error;
+            public uint faults;
+            public long working,deltaWorking,commit,deltaCommit,peakWorking;
+            public bool clipped;
+        }
         static PageIn[] incoming,slow;
-        static (int frame, int first, int count)[] visits;
-        static int changed,visit;
+        static PageMark[] visits;
+        static int changed,visit,omitted,pageError;
+        static long lastWorking,lastCommit;
         static uint mainId;
+        static bool pagingRequested,watchInstalled;
         static void BeginPaging(){
+            if(pagingRequested)return;
+            pagingRequested=true;
+            pageError=visit=changed=omitted=0;
+            lastWorking=lastCommit=0;
             try{
-                var process=new System.IntPtr(-1);
-                if(!InitializeProcessForWsWatch(process)){
-                    Debug.Log("PAGES unavailable "+System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                // Windows keeps one working-set watch per process. The first
+                // untimed poll drains any residual records between rounds.
+                if(!watchInstalled&&!InitializeProcessForWsWatch(new System.IntPtr(-1))){
+                    pageError=System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                    if(pageError==0)pageError=-1;
                     return;
                 }
+                watchInstalled=true;
                 mainId=GetCurrentThreadId();
-                incoming=new PageIn[8192];slow=new PageIn[65536];
-                visits=new (int,int,int)[192];
-                visit=changed=0;
-                Debug.Log("PAGES current game only");
-            }catch(System.Exception){incoming=null;}
+                slow=new PageIn[65536];
+                visits=new PageMark[192];
+                incoming=new PageIn[8192];
+            }catch(System.Exception){incoming=null;pageError=-1;}
         }
-        static void CheckPaging(System.IntPtr process,bool late){
+        static void CheckPaging(System.IntPtr process,bool late,ref Resident resident){
+            // Reuse CheckFrame's counters. No additional native queries, file
+            // lookups, string formatting or variable-size storage in the round.
+            long working=(long)(resident.working.ToUInt64()>>10),commit=(long)(resident.pageFile.ToUInt64()>>10);
+            long deltaWorking=working-lastWorking,deltaCommit=commit-lastCommit;
+            lastWorking=working;lastCommit=commit;
             uint size=(uint)(incoming.Length*System.IntPtr.Size*4);
-            if(!GetWsChangesEx(process,incoming,ref size)||!late||visit==visits.Length||changed>=slow.Length)return;
+            bool ok;
+            try{ok=GetWsChangesEx(process,incoming,ref size);}
+            catch(System.Exception){pageError=-2;incoming=null;return;}
+            if(!late)return;
+            if(visit==visits.Length){omitted++;return;}
+            int error=ok?0:System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+            if(!ok&&error==0)error=-3;
             int count=0;
-            while(count<incoming.Length&&incoming[count].code!=System.IntPtr.Zero&&changed+count<slow.Length)count++;
-            if(count==0)return;
-            System.Array.Copy(incoming,0,slow,changed,count);
-            visits[visit++]=(Time.frameCount,changed,count);
-            changed+=count;
+            if(ok)while(count<incoming.Length&&incoming[count].code!=System.IntPtr.Zero)count++;
+            int keep=System.Math.Min(count,slow.Length-changed);
+            if(keep>0)System.Array.Copy(incoming,0,slow,changed,keep);
+            visits[visit++]=new PageMark{
+                frame=Time.frameCount,first=changed,count=keep,error=error,
+                faults=unchecked(resident.faults-lastFaults),working=working,deltaWorking=deltaWorking,
+                commit=commit,deltaCommit=deltaCommit,peakWorking=(long)(resident.peak.ToUInt64()>>10),
+                clipped=keep<count||count==incoming.Length||(ok&&incoming[count].data!=System.IntPtr.Zero)
+            };
+            changed+=keep;
         }
         static void FinishPaging(){
-            if(incoming==null)return;
+            if(!pagingRequested)return;
+            pagingRequested=false;
             incoming=null;
-            var process=new System.IntPtr(-1);
-            var text=new System.Text.StringBuilder(512);
-            var names=new System.Collections.Generic.Dictionary<long,string>();
-            string Kind(System.IntPtr p){
-                long page=p.ToInt64()>>16;
-                if(names.TryGetValue(page,out var name))return name;
-                text.Length=0;
-                if(Mapped(process,p,text,512)==0)name="private";
-                else{
-                    var file=Path.GetFileName(text.ToString());
-                    name=file switch{
-                        "UnityPlayer.dll" or "mono-2.0-bdwgc.dll" or "data.unity3d" or "resources.assets" or
-                        "resources.assets.resS" or "sharedassets0.assets" or "sharedassets0.assets.resS"
-                        or "globalgamemanagers" or "level0" or "Assembly-CSharp.dll"=>file,
-                        "d3d12.dll" or "D3D12Core.dll" or "dxgi.dll" or "dxcompiler.dll"
-                        or "D3DCOMPILER_47.dll" or "igd12umd64.dll" or "igd10iumd64.dll"
-                        or "igdgmm64.dll" or "igc64.dll" or "igc64_bmg.dll"
-                        or "nvwgf2umx.dll" or "atidxx64.dll" or "amdxc64.dll"=>file,
-                        _=>file.EndsWith(".dll",System.StringComparison.OrdinalIgnoreCase)?"otherModule":"mapped"
-                    };
-                }
-                return names[page]=name;
+            try{
+                Record($"PAGES current game only marks={visit} sampled={changed} omittedFrames={omitted} error={pageError} counters={sampleAvailable} classify=afterRound faults=softOrHard");
+                if(visit!=0)SummarizePaging();
+            }catch(System.Exception){Record("PAGES classification unavailable");}
+            finally{slow=null;visits=null;}
+        }
+        // Only called after the last timed frame. Regions can be released or
+        // reused before this snapshot. Thread ids identify the sampled faults,
+        // not the source of every cycle of CPU work during a stall.
+        static void SummarizePaging(){
+            var modules=new System.Collections.Generic.Dictionary<System.IntPtr,string>();
+            foreach(string name in new[]{
+                "UnityPlayer.dll","GameAssembly.dll","mono-2.0-bdwgc.dll","Assembly-CSharp.dll","lib_burst_generated.dll",
+                "ntdll.dll","kernel32.dll","kernelbase.dll","win32u.dll","ucrtbase.dll","msvcrt.dll",
+                "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll",
+                "d3d11.dll","d3d11on12.dll","d3d12.dll","D3D12Core.dll","dxgi.dll","dxcore.dll",
+                "dxil.dll","dxcompiler.dll","D3DCOMPILER_47.dll",
+                "igd12umd64.dll","igd12umd64xe.dll","igd10iumd64.dll","igd10iumd64xe.dll",
+                "igdgmm64.dll","igc64.dll","igc64_bmg.dll","igc64xe.dll",
+                "nvwgf2umx.dll","nvgpucomp64.dll","nvapi64.dll","atidxx64.dll","amdxx64.dll","amdxc64.dll"
+            }){
+                // Case insensitive lookup, no loads and no path/name retrieval.
+                var image=GetModuleHandleW(name);
+                if(image!=System.IntPtr.Zero)modules[image]=name;
             }
-            var counts=new System.Collections.Generic.Dictionary<string,int>();
+            var anonymous=new System.Collections.Generic.Dictionary<System.IntPtr,int>();
+            var size=new System.UIntPtr((uint)System.Runtime.InteropServices.Marshal.SizeOf<PageRegion>());
+            PageRegion codeRegion=default,dataRegion=default;
+            string Kind(System.IntPtr p,ref PageRegion cache,out int other){
+                other=0;
+                if(p==System.IntPtr.Zero)return "unknown";
+                if(unchecked((ulong)(p.ToInt64()-cache.first.ToInt64()))>=cache.bytes.ToUInt64()){
+                    if(VirtualQuery(p,out cache,size)==System.UIntPtr.Zero){
+                        cache=default;
+                        return "unknown";
+                    }
+                }
+                if(cache.state==0x10000)return "released";
+                if(cache.state==0x2000)return "reserved";
+                if(cache.state!=0x1000)return "unknown";
+                if(cache.kind==0x20000)return (cache.protection&0xf0)!=0?"privateExec":"private";
+                if(cache.kind==0x40000)return "mapped";
+                if(cache.kind!=0x1000000)return "unknown";
+                if(modules.TryGetValue(cache.allocation,out string module))return module;
+                if(!anonymous.TryGetValue(cache.allocation,out other)){
+                    other=anonymous.Count+1;
+                    anonymous[cache.allocation]=other;
+                }
+                return "otherModule";
+            }
+            var counts=new System.Collections.Generic.Dictionary<(string role,string pc,string data),int>();
+            var threads=new System.Collections.Generic.Dictionary<uint,System.Collections.Generic.Dictionary<(string pc,int image),int>>();
+            string Role(uint id)=>id==0?"unknown":id==mainId?"main":"worker";
+            var line=new System.Text.StringBuilder(256);
             for(int i=0;i<visit;i++){
-                var mark=visits[i];counts.Clear();
-                for(int k=0;k<mark.count;k++){
-                    var e=slow[mark.first+k];
-                    string key=(e.thread.ToInt64()==mainId?"main/":"worker/")+Kind(e.code)+"/"+Kind(e.data);
+                var mark=visits[i];
+                string poll=mark.error==0?"ok":mark.error==259?"empty":"win32-"+mark.error;
+                Record($"PAGEMEM frame={mark.frame} wsKiB={mark.working} deltaWsKiB={mark.deltaWorking} peakWsKiB={mark.peakWorking} commitKiB={mark.commit} deltaCommitKiB={mark.deltaCommit} faults={mark.faults} sampled={mark.count} clipped={mark.clipped} poll={poll}");
+                if(mark.count==0)continue;
+                counts.Clear();
+                foreach(var seen in threads.Values)seen.Clear();
+                for(int k=mark.first;k<mark.first+mark.count;k++){
+                    var entry=slow[k];
+                    uint tid=unchecked((uint)entry.thread.ToInt64());
+                    string pc=Kind(entry.code,ref codeRegion,out int image);
+                    string data=Kind(entry.data,ref dataRegion,out _);
+                    var key=(Role(tid),pc,data);
                     counts.TryGetValue(key,out int n);counts[key]=n+1;
+                    if(!threads.TryGetValue(tid,out var codes)){
+                        codes=new System.Collections.Generic.Dictionary<(string pc,int image),int>();
+                        threads[tid]=codes;
+                    }
+                    codes.TryGetValue((pc,image),out n);codes[(pc,image)]=n+1;
                 }
-                var line=new System.Text.StringBuilder($"PAGESET frame={mark.frame} count={mark.count}");
-                foreach(var kv in counts)line.Append($" {kv.Key}={kv.Value}");
+                // Preserve the aggregate format used to compare previous runs.
+                line.Clear().Append($"PAGESET frame={mark.frame} count={mark.count}");
+                foreach(var pair in counts)
+                    line.Append($" {pair.Key.role}/{pair.Key.pc}/{pair.Key.data}={pair.Value}");
                 Record(line.ToString());
+                foreach(var thread in threads){
+                    if(thread.Value.Count==0)continue;
+                    line.Clear();
+                    int total=0,unresolved=0;
+                    foreach(var pair in thread.Value){
+                        total+=pair.Value;
+                        string pc=pair.Key.pc;
+                        if(pair.Key.image>0||pc is "unknown" or "private" or "privateExec" or "released" or "reserved" or "mapped")
+                            unresolved+=pair.Value;
+                        line.Append(' ').Append(pc);
+                        if(pair.Key.image>0)line.Append('#').Append(pair.Key.image);
+                        line.Append('=').Append(pair.Value);
+                    }
+                    Record($"PAGEWORK frame={mark.frame} tid={thread.Key} role={Role(thread.Key)} sampled={total} unresolved={unresolved}{line}");
+                }
             }
-            slow=null;visits=null;
         }
         static readonly uint residentBytes=(uint)System.Runtime.InteropServices.Marshal.SizeOf<Resident>();
         static bool sampleAvailable=true;
@@ -605,7 +706,7 @@ namespace ValleyCamcorder
                     GlobalMemoryStatusEx(ref memory);
                     Record($"COST frame={Time.frameCount} ms={(now-lastClock)*1000:F2} main={(tk+tu-lastThread)*.0001:F1} total={(pk+pu-lastProcess)*.0001:F1} faults={resident.faults-lastFaults} ws={resident.working.ToUInt64()>>20} read={io.readBytes-lastIO.readBytes} write={io.writeBytes-lastIO.writeBytes} calls={io.reads-lastIO.reads} focus={Application.isFocused} host={busy:F1} step={Time.deltaTime*1000:F1} fixed={Time.fixedTimeAsDouble:F3} free={memory.available>>20} pressure={memory.load} commitFree={memory.commitHeadroom>>20}");
                 }
-                if(incoming!=null)CheckPaging(process,lastClock>0&&now-lastClock>.045);
+                if(incoming!=null)CheckPaging(process,lastClock>0&&now-lastClock>.045,ref resident);
                 lastTicks=ticks;lastIdle=idle;
                 lastThread=tk+tu;
                 lastProcess=pk+pu;
