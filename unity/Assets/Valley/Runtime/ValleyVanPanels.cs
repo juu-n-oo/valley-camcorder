@@ -10,12 +10,12 @@ namespace ValleyCamcorder
         static readonly Dictionary<string,Material> finishes=new();
         static MeshFilter[] panels;
         static Vector3 axes;
-        // Fitted door skins move independently of the original primary mesh.
-        // Switch the sparse interior triangles only on a local bend, preserving
-        // draw cost on the other five doors and on distant, undamaged cars.
+        // Only a locally bent skin needs close-spaced vertices. This includes
+        // the original four-corner registration and its rubber frame. Intact
+        // panels and all other cars keep their authored streams.
         static readonly Dictionary<Mesh,Mesh> bendable=new();
         static readonly Dictionary<string,Mesh> backs=new();
-        static void BindDoorLiner(ValleyFixture owner)
+        static void BindBendingSurface(ValleyFixture owner)
         {
             if(backs.Count==0)
                 foreach(var dense in Resources.LoadAll<Mesh>("SVXBacking"))
@@ -23,7 +23,13 @@ namespace ValleyCamcorder
             foreach(var part in owner.GetComponentsInChildren<MeshFilter>(true)){
                 var original=part.sharedMesh;
                 if(!original||bendable.ContainsKey(original))continue;
-                if(backs.TryGetValue(original.name,out var dense)&&dense&&
+                string key=original.name;
+                const string suffix=" / sealed";
+                if(key.EndsWith(suffix,System.StringComparison.Ordinal))
+                    key=key.Substring(0,key.Length-suffix.Length);
+                else if(owner.name=="Starex tailgate"&&key.EndsWith("-0",System.StringComparison.Ordinal))
+                    continue; // This trim template also retires the old wiper.
+                if(backs.TryGetValue(key,out var dense)&&dense&&
                    dense.vertexCount>original.vertexCount&&
                    (dense.bounds.center-original.bounds.center).sqrMagnitude<1e-6f&&
                    (dense.bounds.size-original.bounds.size).sqrMagnitude<1e-6f)
@@ -144,7 +150,7 @@ namespace ValleyCamcorder
                 _=>"Body"};
             if(group is "Left" or "Right" or "Tail")
                 RemoveLegacyArtwork(owner,pivot,group=="Tail");
-            if(group is "Left" or "Right" or "Slider")BindDoorLiner(owner);
+            if(group is "Left" or "Right" or "Slider" or "Tail")BindBendingSurface(owner);
             bool found=false;
             foreach(var panel in panels){
                 if(!panel.name.StartsWith(group+"_"))continue;

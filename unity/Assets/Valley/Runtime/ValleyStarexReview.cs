@@ -519,7 +519,8 @@ namespace ValleyCamcorder
                         Capture($"park-{vehicle}-{level}-front.png",car,new Vector3(5.4f,2.14f,-6.1f),focus,42);
                         // Reuse the street-side reference position for the EF.
                         // The van framing can put the rear lens in a neighbouring cabin.
-                        var rearLens=car==sedan?new Vector3(-2.5f,1.53f,5.53f):new Vector3(-4.6f,1.43f,6.3f);
+                        var rearLens=car==sedan?new Vector3(-2.5f,1.53f,5.53f):
+                            car==white?new Vector3(1.12f,1.55f,5.63f):new Vector3(-4.6f,1.43f,6.3f);
                         Capture($"park-{vehicle}-{level}-rear.png",car,rearLens,car==sedan?new Vector3(0,.84f,1.15f):focus,42);
                         vehicle++;
                     }
@@ -797,8 +798,99 @@ namespace ValleyCamcorder
                     "Rear impact shatters only the struck half and leaves three lenses intact"))yield break;
                 Capture("lenses-damage.png",grey,new Vector3(-1.45f,1.23f,3.39f),new Vector3(-.69f,1.04f,2.22f),24);
             }
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--svx-tail-dent")>=0&&
+               !Require(ReviewTailDent(white,parts),"Registration follows the bent liftgate without burying its fasteners"))yield break;
             File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS\n"+string.Join("\n",passed));Exit(0);
         }
+        // A plate shared by all parked vans used to bridge a dent on its
+        // four corners while the pressed pocket and tiny caps travelled on.
+        // Compare the *visible triangles* in a common liftgate frame.
+        bool ReviewTailDent(ValleyFixture body,ValleyFixture[] parts)
+        {
+            var lids=parts.Where(f=>f.name=="Starex tailgate").ToArray();
+            var lid=lids.OrderBy(f=>(f.transform.position-body.transform.position).sqrMagnitude).First();
+            MeshFilter Trim(ValleyFixture part,string suffix)=>part.GetComponentsInChildren<MeshFilter>()
+                .FirstOrDefault(m=>m.name!=ValleyParkedDetail.Child&&m.sharedMesh&&m.sharedMesh.name.EndsWith(suffix,StringComparison.Ordinal));
+            var plate=Trim(lid,"-23");
+            var surround=Trim(lid,"-0 / sealed");
+            var studs=Trim(lid,"-40");
+            var paint=lid.transform.Find("Tail_Paint")?.GetComponent<MeshFilter>();
+            var liner=lid.transform.Find("Tail_Liner")?.GetComponent<MeshFilter>();
+            if(!plate||!surround||!studs||!paint||!liner||lid.GetComponent<ValleyVehicleDamage>()){
+                Debug.LogError($"SVX TAIL bindings plate={plate} frame={surround} bolts={studs} paint={paint} liner={liner}");
+                return false;
+            }
+            var source=plate.sharedMesh;
+            var sibling=lids.Where(f=>f!=lid).Select(f=>Trim(f,"-23")).FirstOrDefault(m=>m&&m.sharedMesh==source);
+            if(!sibling||source.vertexCount!=4||!source.isReadable)return false;
+            var center=source.bounds.center;
+            var cap0=source.vertices[0];
+            var at=plate.transform.TransformPoint(center);
+            Vector3[] Positions(MeshFilter part){
+                var toLocal=plate.transform.worldToLocalMatrix*part.transform.localToWorldMatrix;
+                var p=part.sharedMesh.vertices;
+                for(int i=0;i<p.Length;i++)p[i]=toLocal.MultiplyPoint3x4(p[i])-center;
+                return p;
+            }
+            // The same stations are used on both frames, without consulting
+            // the damage solver's pressure curve or the unchanged hit proxy.
+            var sites=new List<Vector3>();
+            for(int j=-3;j<=3;j++)for(int i=-6;i<=6;i++)sites.Add(new Vector3(i*.027f,j*.027f,0));
+            int n=sites.Count;
+            var originalCaps=Positions(studs);
+            var bolts=Enumerable.Range(0,originalCaps.Length).Where(i=>{
+                var p=originalCaps[i];return Mathf.Abs(p.x)<.17f&&Mathf.Abs(p.y)<.083f&&Mathf.Abs(p.z)<.005f;
+            }).ToArray();
+            foreach(int i in bolts)sites.Add(originalCaps[i]);
+            float[] Sections(MeshFilter m){
+                var p=Positions(m);var f=m.sharedMesh.triangles;
+                var depth=Enumerable.Repeat(float.NegativeInfinity,sites.Count).ToArray();
+                for(int k=0;k<f.Length;k+=3){
+                    var a=p[f[k]];var b=p[f[k+1]]-a;var c=p[f[k+2]]-a;
+                    float det=b.x*c.y-b.y*c.x;
+                    if(Mathf.Abs(det)<1e-10f)continue;
+                    for(int j=0;j<sites.Count;j++){
+                        float x=sites[j].x-a.x,y=sites[j].y-a.y;
+                        float u=(x*c.y-y*c.x)/det,v=(b.x*y-b.y*x)/det;
+                        if(u>=-.0001f&&v>=-.0001f&&u+v<=1.0001f)
+                            depth[j]=Mathf.Max(depth[j],a.z+b.z*u+c.z*v);
+                    }
+                }
+                return depth;
+            }
+            var plain=Sections(plate);var before=Sections(paint);
+            var localAt=body.transform.InverseTransformPoint(at);
+            var eye=localAt+new Vector3(.28f,.105f,.81f);
+            Capture("tail-plate-before.png",body,eye,localAt,38);
+            for(int i=0;i<4;i++)lid.ToyImpact(1.2f,at,-lid.transform.forward);
+            Capture("tail-plate-after.png",body,eye,localAt,38);
+            Capture("tail-plate-profile.png",body,localAt+new Vector3(.54f,.065f,.38f),localAt,49);
+            var face=Sections(plate);var after=Sections(paint);var inside=Sections(liner);
+            float err=0,minLayer=1,minSeat=1,minStud=1,maxStud=0;
+            var caps=Positions(studs);
+            int coverage=0;
+            for(int i=0;i<sites.Count;i++){
+                if(!float.IsFinite(plain[i]+face[i]+before[i]+after[i]+inside[i]))continue;
+                coverage++;
+                err=Mathf.Max(err,Mathf.Abs((plain[i]-face[i])-(before[i]-after[i])));
+                minSeat=Mathf.Min(minSeat,face[i]-after[i]);
+                minLayer=Mathf.Min(minLayer,after[i]-inside[i]);
+                if(i<n)continue;
+                float gap=caps[bolts[i-n]].z-face[i];
+                minStud=Mathf.Min(minStud,gap);
+                maxStud=Mathf.Max(maxStud,Mathf.Abs(gap-(sites[i].z-plain[i])));
+            }
+            float travel=plain[n/2]-face[n/2];
+            bool privateCopy=plate.sharedMesh!=source&&sibling.sharedMesh==source&&source.vertices[0]==cap0;
+            bool surfaces=plate.sharedMesh.vertexCount>4&&surround.sharedMesh.vertexCount>918&&
+                plate.sharedMesh.normals.All(v=>v.sqrMagnitude>.95f&&v.sqrMagnitude<1.05f);
+            var lamps=FindObjectsByType<ValleyTailLens>().Where(l=>l.mount==lid||l.mount==body).ToArray();
+            bool aligned=ReviewTailLenses(body,lid,lamps,false);
+            Debug.Log($"SVX TAIL samples={coverage}/{sites.Count} bolts={bolts.Length} plate={plate.sharedMesh.vertexCount} frame={surround.sharedMesh.vertexCount} depthMm={travel*1000:F2} motionErrMm={err*1000:F2} seatMm={minSeat*1000:F2} linerMm={minLayer*1000:F2} capMm={minStud*1000:F3} capErrMm={maxStud*1000:F3} private={privateCopy} normals={surfaces} lenses={aligned}");
+            return privateCopy&&surfaces&&aligned&&coverage==sites.Count&&bolts.Length==48&&
+                travel>.02f&&err<.003f&&minSeat>.002f&&minLayer>.002f&&minStud>0&&maxStud<.001f;
+        }
+
         // A centre sample alone cannot detect a rotated glass proxy. Both
         // transforms act on the same mesh, so checking its bounds corners
         // also bounds the error everywhere inside it, including every vertex.

@@ -41,17 +41,21 @@ namespace ValleyCamcorder
    foreach(var s in places)if(s.actor==actor)return s;
    return null;
   }
-  void BuildScout(HouseKit k){
+  void BuildScout(HouseKit k,Skin shell){
+   // Keep animation pivots and collision zones. A loaded shell already
+   // owns the body, door, wheel, roof and glass silhouettes.
+   Transform Guide(string key,Vector3 p=default,Transform parent=null)=>
+    shell!=null?Node(parent?parent:transform,key,p):Part(key,p,parent);
    design=k.scout;enemyTeam=npc&&!owner.Allied(npc);
    Ink("Accent",k.paint["Rim"]);Ink("Tape",HouseKit.Hex("cb883f"));
    var glass=paints["Glass"]=new Material(owner.Facilities.ParticleMaterial);
    glass.SetColor("_BaseColor",new Color(.035f,.055f,.09f,1));
    glass.SetFloat("_Kind",41);glass.SetFloat("_Opacity",.14f);glass.SetFloat("_Cull",2);
    glass.SetShaderPassEnabled("ShadowCaster",false);
-   Part("S"+design);Part("Cab");
-   screen=Part("Screen");Block(new(0,1.465f,.809f),new(1.66f,.595f,.027f),screen);
+   if(shell==null){Part("S"+design);Part("Cab");}
+   screen=Guide("Screen");Block(new(0,1.465f,.809f),new(1.66f,.595f,.027f),screen);
    button=Part("Switch",new(0,1.299f,.75f));
-   helm=Part("Helm",new(-.415f,1.018f,.62f));
+   helm=Guide("Helm",new(-.415f,1.018f,.62f));
    Block(new(0,.341f,0),new(1.83f,.33f,3.77f));
    Block(new(0,.768f,1.344f),new(1.78f,.586f,1.101f));
    Block(new(0,.788f,-1.49f),new(1.78f,.635f,.797f));
@@ -59,10 +63,13 @@ namespace ValleyCamcorder
    Block(new(0,1.494f,design<=4?-1.61f:-1.108f),new(1.736f,.81f,.085f));
    for(int a=-1;a<=1;a+=2){
     Block(new(.684f*a,1.827f,-.723f),new(.423f,.113f,.83f));
-    var rocket=rockets[(a+1)/2]=Part("Dart",new(a*.876f,1.144f,1.073f));
+    int side=(a+1)/2;
+    var station=new Vector3(a*.876f,1.144f,1.073f);
+    var rocket=rockets[side]=shell!=null&&shell.pieces[22+side]?
+     Node(transform,"Dart",station):Part("Dart",station);
     rocket.localScale=new(1,1,1.215f);
     if(design!=2&&a==1)continue;
-    var grill=Part("Bonnet",design==2?new(.391f*a,.023f,.337f):Vector3.zero);
+    var grill=Guide("Bonnet",design==2?new(.391f*a,.023f,.337f):Vector3.zero);
     if(design==2)grill.localScale=new(.834f,1,.781f);
     Block(new(0,1.101f,1.366f),new(.94f,.062f,.839f),grill);
     trim.Add(grill);
@@ -73,16 +80,18 @@ namespace ValleyCamcorder
     var s=places[i]=new Place{index=i};
     var d=s.door=Node(transform,"Door "+i,new(.879f*s.Side,0,s.Z+.548f));
     var skin=Node(d,"Shell",default);skin.localScale=new(s.Side,1,1);
-    var panel=Part("Panel",default,skin);
-    if(design==3)panel.Find("PanelBody").GetComponent<Renderer>().sharedMaterial=paints[i<2?"Front":"Rear"];
-    s.pane=Node(d,"Glass guide",default);Part("Slide",default,s.pane);
-    s.crank=Part("Winder",new(-.113f,.939f,-.265f),skin);
+    if(shell==null){
+     var panel=Part("Panel",default,skin);
+     if(design==3)panel.Find("PanelBody").GetComponent<Renderer>().sharedMaterial=paints[i<2?"Front":"Rear"];
+    }
+    s.pane=Node(d,"Glass guide",default);if(shell==null)Part("Slide",default,s.pane);
+    s.crank=Guide("Winder",new(-.113f,.939f,-.265f),skin);
     // Mirror the artwork only. BoxCollider requires positive world scale.
     var plate=Node(d,design==2?"Shield":"Vent",default);
-    Part(plate.name,default,plate).localScale=new(s.Side,1,1);
+    if(shell==null)Part(plate.name,default,plate).localScale=new(s.Side,1,1);
     Block(new(s.Side*.064f,.814f,-.473f),new(.05f,.361f,.628f),plate);
     trim.Add(plate);
-    Part("Chair",new(.415f*s.Side,0,s.Z));
+    if(shell==null)Part("Chair",new(.415f*s.Side,0,s.Z));
     Block(new(0,.805f,-.45f),new(.096f,.71f,.89f),d);
     Block(new(0,1.46f,-.45f),new(.031f,.57f,.806f),s.pane);
    }

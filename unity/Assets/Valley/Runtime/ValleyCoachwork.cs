@@ -149,15 +149,61 @@ namespace ValleyCamcorder
   }
   // Use the donor sill, glass rake and hinge stations. All door returns live in
   // hinge space, glazing travels separately. Keep the scout roof hatch clear.
-  readonly Transform[] roofPanels=new Transform[2];
+  // The outer shell and each door keep their original textured contours.
+  // These baked returns are in the already animated hinge/slider frames.
+  static readonly Dictionary<int,Mesh> scoutReturns=new();
+  bool linedScout;
+  bool MatchReturns(){
+   if(!Scout||fit==null)return false;
+   if(!scoutReturns.TryGetValue(100*design,out var test)||!test){
+    scoutReturns.Clear();
+    foreach(var mesh in Resources.LoadAll<Mesh>("Fleet/ScoutSeals")){
+     var words=mesh.name.Split('-');
+     if(words.Length==3&&int.TryParse(words[1],out var key))scoutReturns[key]=mesh;
+    }
+   }
+   int roofParts=design is 3 or 4?10:8;
+   for(int i=0;i<32;i++){
+    if(i>=roofParts&&i<20||i==5&&design==7)continue;
+    if(!scoutReturns.TryGetValue(design*100+i,out var piece)||!piece){
+     Debug.LogError($"Missing scout return S{design} part {i}");return false;
+    }
+   }
+   return true;
+  }
+  void ReturnPart(Transform pivot,string label,int piece,string colour){
+   var marker=Node(pivot,label+" / "+colour,default);
+   RenderPart(marker,scoutReturns[design*100+piece],paints[colour]);
+   if(colour=="Glass")marker.GetComponent<Renderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+  }
+  float InsideCrown=>Headroom+(design==3?.017f:design==4?.044f:design==5?.012f:.061f);
+  void FitOverhead(string key){
+   string title="Cabin returns "+key;
+   ReturnPart(transform,title,0,"Felt");
+   ReturnPart(transform,title,1,"Binding");
+   // The shutter halves telescope into the narrow eaves. Their dimensions
+   // stay constant, including when a passenger climbs through the opening.
+   for(int i=0;i<4;i++){
+    var leaf=roofPanels[i]=Node(transform,"Hatch liner "+i,default);
+    ReturnPart(leaf,key+" shutter "+i,6,"Felt");
+    if(i<2)ReturnPart(leaf,key+" shutter "+i,7,"Rubber");
+   }
+   OpenLiner(0);
+  }
+  readonly Transform[] roofPanels=new Transform[4];
   internal void OpenLiner(float rise){
    float open=PhaseRide(0,.32f,rise);
-   for(int i=0;i<2;i++)if(roofPanels[i]){
+   for(int i=0;i<roofPanels.Length;i++)if(roofPanels[i]){
     var leaf=roofPanels[i];
-    leaf.localPosition=new Vector3((2*i-1)*(.181f+.351f*open),Headroom-.026f,-.691f);
+    if(linedScout){
+     float centre=i<2?Mathf.Lerp(.091f,.436f,open):Mathf.Lerp(.273f,.449f,open);
+     leaf.localPosition=new Vector3((i%2*2-1)*centre,InsideCrown-(i<2?.036f:.024f),-.691f);
+    }else leaf.localPosition=new Vector3((2*i-1)*(.181f+.351f*open),Headroom-.026f,-.691f);
    }
   }
   void Overhead(TrimBuilder b,string key){
+   linedScout=MatchReturns();
+   if(linedScout){FitOverhead(key);return;}
    float roof=Scout?Headroom:1.833f;
    float nose=Scout?Mathf.Clamp(fit.s[6]-.125f,.316f,.51f):fit.s[4]-.085f;
    float rear=Scout?(design==7?-1.11f:-1.631f):-1.245f;
@@ -196,7 +242,9 @@ namespace ValleyCamcorder
     }
    }
   }
+  bool recessedLeaf;
   void Inside(string key){
+   recessedLeaf=key is "H2T" or "H4" or "H4T";
    Ink("Leather",HouseKit.Hex("24212a"));
    Ink("Piping",HouseKit.Hex("918676"));
    Ink("Stitch",HouseKit.Hex("bba78e"));
@@ -214,8 +262,9 @@ namespace ValleyCamcorder
    var b=new TrimBuilder(this,transform,"Cabin returns "+key);
    Overhead(b,key);
    float lampZ=Scout?.012f:-.185f;
-   b.Pad("Binding",new(0,Headroom-.065f,lampZ),new(.225f,.037f,.093f));
-   b.Pad("Stitch",new(0,Headroom-.083f,lampZ),new(.171f,.011f,.063f));
+   float lampY=linedScout?InsideCrown:Headroom;
+   b.Pad("Binding",new(0,lampY-.065f,lampZ),new(.225f,.037f,.093f));
+   b.Pad("Stitch",new(0,lampY-.083f,lampZ),new(.171f,.011f,.063f));
    // Wrap the instrument beam all the way to the cowl and each kick panel.
    float deck=Scout?DashboardY:h[5]+.008f;
    float dashZ=Scout?DashboardZ:h[4]-.131f;
@@ -260,25 +309,31 @@ namespace ValleyCamcorder
    }
    if(Scout){
     float roof=h[9],rear=design==7?-1.087f:-1.73f;
-    b.Pad("Felt",new(0,roof+.015f,-.118f),new(1.51f,.058f,.574f));
-    float back=Mathf.Min(-1.085f,rear+.12f);
-    b.Pad("Felt",new(0,roof+.015f,(back-.97f)*.5f),new(1.46f,.059f,-back-.93f));
-    b.Rod("Binding",new(-.361f,roof-.019f,-.392f),new(.361f,roof-.019f,-.392f),.037f);
-    b.Rod("Binding",new(-.361f,roof-.019f,-.991f),new(.361f,roof-.019f,-.991f),.037f);
-    b.Rod("Rubber",new(-.716f,roof-.007f,back),new(.716f,roof-.007f,back),.041f);
+    if(!linedScout){
+     b.Pad("Felt",new(0,roof+.015f,-.118f),new(1.51f,.058f,.574f));
+     float back=Mathf.Min(-1.085f,rear+.12f);
+     b.Pad("Felt",new(0,roof+.015f,(back-.97f)*.5f),new(1.46f,.059f,-back-.93f));
+     b.Rod("Binding",new(-.361f,roof-.019f,-.392f),new(.361f,roof-.019f,-.392f),.037f);
+     b.Rod("Binding",new(-.361f,roof-.019f,-.991f),new(.361f,roof-.019f,-.991f),.037f);
+     b.Rod("Rubber",new(-.716f,roof-.007f,back),new(.716f,roof-.007f,back),.041f);
+    }
     b.Pad("Leather",new(0,.72f,(rear-1.12f)*.5f),new(1.56f,.11f,Mathf.Abs(rear+1.12f)+.12f));
     b.Pad("Vinyl",new(0,(h[5]+.65f)*.5f,rear+.048f),new(1.51f,h[5]-.61f,.1f));
     foreach(int a in new[]{-1,1}){
      float x=a*(h[3]-.084f);
-     b.Rod("Binding",new(a*.361f,roof-.019f,-.392f),new(a*.361f,roof-.019f,-.991f),.037f);
-     b.Pad("Rubber",new(a*.51f,roof-.032f,-.715f),new(.059f,.04f,.284f));
-     b.Rod("Steel",new(a*.511f,roof-.067f,-.802f),new(a*.511f,roof-.067f,-.628f),.017f);
-     foreach(float end in new[]{-.802f,-.628f})
-      b.Rod("Steel",new(a*.511f,roof-.068f,end),new(a*.511f,roof-.037f,end),.018f);
-     b.Pad("Felt",new(a*.56f,roof+.011f,-.684f),new(.363f,.058f,.638f));
+     if(!linedScout){
+      b.Rod("Binding",new(a*.361f,roof-.019f,-.392f),new(a*.361f,roof-.019f,-.991f),.037f);
+      b.Pad("Rubber",new(a*.51f,roof-.032f,-.715f),new(.059f,.04f,.284f));
+      b.Rod("Steel",new(a*.511f,roof-.067f,-.802f),new(a*.511f,roof-.067f,-.628f),.017f);
+      foreach(float end in new[]{-.802f,-.628f})
+       b.Rod("Steel",new(a*.511f,roof-.068f,end),new(a*.511f,roof-.037f,end),.018f);
+      b.Pad("Felt",new(a*.56f,roof+.011f,-.684f),new(.363f,.058f,.638f));
+     }
      b.Pad("Rubber",new(x,.445f,(h[6]+h[8])*.5f),new(.105f,.119f,h[6]-h[8]+.09f));
      b.Pad("Binding",new(x,.493f,(h[6]+h[8])*.5f),new(.064f,.024f,h[6]-h[8]));
      b.Pad("Vinyl",new(x,(h[5]+.42f)*.5f,(h[8]+rear)*.5f),new(.113f,h[5]-.38f,Mathf.Abs(h[8]-rear)+.14f));
+     if(linedScout)continue;
+     float back=Mathf.Min(-1.085f,rear+.12f);
      b.Rod("Felt",new(x,h[5],h[8]),new(a*.698f,roof,h[8]+.05f),.086f);
      b.Rod("Rubber",new(x,h[5],h[7]),new(x-a*.067f,roof,h[7]),.038f);
      b.Rod("Binding",new(x-a*.067f,roof-.028f,h[6]-.29f),new(a*.70f,roof-.028f,h[8]),.046f);
@@ -312,15 +367,18 @@ namespace ValleyCamcorder
     b.Pad("Felt",new(.751f,1.454f,-1.145f),new(.122f,.764f,.13f));
     if(!amphibious){
      var d=new TrimBuilder(this,door,key+" inner leaf");
-     float x=h[3]-.86f;
-     // Keep the lining under the fixed header, retaining the grip height.
-     d.Pad("Rubber",new(x,.46f,.51f),new(.078f,.93f,.954f));
-     d.Pad("Felt",new(x+.034f,.457f,.51f),new(.061f,.89f,.91f));
-     d.Pad("Vinyl",new(x+.062f,.194f,.51f),new(.041f,.372f,.778f));
-     d.Pad("Binding",new(x+.081f,.381f,.51f),new(.093f,.06f,.81f));
-     d.Pad("Binding",new(x+.064f,.66f,.51f),new(.026f,.444f,.772f));
-     d.Pad("Leather",new(x+.077f,.66f,.51f),new(.02f,.405f,.725f));
-     for(int i=0;i<3;i++)d.Pad("Seam",new(x+.083f,.132f+.054f*i,.51f),new(.011f,.008f,.61f-.032f*i));
+     // These donor doors taper to 0.864 m from the centre at the
+     // header. Keep the entire card on the cabin side of that surface,
+     // between its hinge and front edge. The hinge stays on the enamel.
+     float x=h[3]-(recessedLeaf?.810f:.86f);
+     float centre=recessedLeaf?.478f:.51f;
+     d.Pad("Rubber",new(x,.46f,centre),recessedLeaf?new(.078f,.90f,.840f):new(.078f,.93f,.954f));
+     d.Pad("Felt",new(x+.034f,.457f,centre),recessedLeaf?new(.061f,.86f,.815f):new(.061f,.89f,.91f));
+     d.Pad("Vinyl",new(x+.062f,.194f,centre),new(.041f,.372f,.778f));
+     d.Pad("Binding",new(x+.081f,.381f,centre),new(.093f,.06f,.81f));
+     d.Pad("Binding",new(x+.064f,.66f,centre),new(.026f,.444f,.772f));
+     d.Pad("Leather",new(x+.077f,.66f,centre),new(.02f,.405f,.725f));
+     for(int i=0;i<3;i++)d.Pad("Seam",new(x+.083f,.132f+.054f*i,centre),new(.011f,.008f,.61f-.032f*i));
      d.Pad("Rubber",new(x+.095f,.69f,.636f),new(.031f,.108f,.273f));
      d.Pad("Steel",new(x+.127f,.69f,.64f),new(.037f,.029f,.19f),7);
      d.Finish();
@@ -352,6 +410,9 @@ namespace ValleyCamcorder
    if(!Scout){
     Bucket(seatBack,new(-.392f,.614f,-.28f));
     if(amphibious){AmphibiousLiner();return;}
+    // The donor already has its own exterior knob, and the card
+    // carries its interior pull. The generic second lever cuts the skin.
+    if(recessedLeaf)return;
     var latch=new TrimBuilder(this,door,"Door pulls");
     latch.Pad("Rubber",new(.046f,.69f,.64f),new(.044f,.096f,.24f));
     latch.Pad("Steel",new(.088f,.69f,.64f),new(.036f,.028f,.187f),7);
@@ -372,11 +433,18 @@ namespace ValleyCamcorder
     foreach(int side in new[]{-1,1}){
      liner.Pad("Tape",new(side*.087f,dash+.11f,.49f),new(.021f,.006f,.157f));
      liner.Pad("Rubber",new(side*.757f,.34f,-.19f),new(.076f,.32f,2.04f));
-     liner.Pad("Vinyl",new(side*.68f,fit.s[9]-.018f,-.45f),new(.212f,.054f,1.36f));
+     if(!linedScout)liner.Pad("Vinyl",new(side*.68f,fit.s[9]-.018f,-.45f),new(.212f,.054f,1.36f));
     }
     liner.Rod("Rubber",new(0,dash+.075f,.57f),new(.128f,dash+.03f,depth),.01f);
     liner.Finish();
     foreach(var s in places){Bucket(transform,s.Cushion);DoorTrim(s);}
+    if(linedScout){
+     ReturnPart(screen,"Windshield "+design,2,"Vinyl");
+     ReturnPart(screen,"Windshield "+design,3,"Glass");
+     ReturnPart(transform,"Tailgate glass "+design,4,"Glass");
+     if(design!=7)ReturnPart(transform,"Quarter glass "+design,5,"Glass");
+     return;
+    }
     var h=fit.s;
     var front=new TrimBuilder(this,screen,"Windshield "+design);
     float top=GlassCrown;
@@ -414,14 +482,24 @@ namespace ValleyCamcorder
    float a=s.Side;var h=fit.s;
    float length=s.index<2?h[6]-h[7]:h[7]-h[8];
    var b=new TrimBuilder(this,s.door,"Inner door "+design+" "+s.index);
-   b.Pad("Rubber",new(.056f*a,1.079f,-length*.808f),new(.035f,.072f,.198f));
-   b.Pad("Steel",new(.077f*a,1.079f,-length*.808f),new(.027f,.028f,.164f));
-   b.Pad("Vinyl",new(-.012f*a,.811f,-length*.5f),new(.065f,.669f,length*.973f));
-   b.Pad("Leather",new(-.047f*a,.839f,-length*.5f),new(.029f,.424f,length*.88f));
+   // All four scouts already have a coloured exterior pull in the
+   // enamel. Recess only the inner card below the pressed belt line.
+   float endY=Mathf.Min(1.145f,h[5]-.024f);
+   float inset=design==3?.052f:design==7?.035f:.012f;
+   float thickness=design==3?.027f:design==7?.043f:.065f;
+   float leather=design==3?.062f:design==7?.056f:.047f;
+   if(linedScout&&s.index>=2&&design is (3 or 4)){
+    // On the short rear doors the lining and cushion both follow the
+    // round wheel housing. Keep the original handle and control pivots.
+    ReturnPart(s.door,"Inner door arch "+design+" "+s.index,6+s.index,"Leather");
+   }else{
+    b.Pad("Vinyl",new(-inset*a,(endY+.477f)*.5f,-length*.5f),new(thickness,endY-.477f,length*.973f));
+    b.Pad("Leather",new(-leather*a,.839f,-length*.5f),new(.029f,.424f,length*.88f));
+   }
    b.Pad("Rubber",new(-.073f*a,.833f,-length*.651f),new(.078f,.06f,.278f),5);
    b.Pad("Rubber",new(-.064f*a,1.025f,-length*.642f),new(.031f,.084f,.213f));
    b.Pad("Steel",new(-.086f*a,1.035f,-length*.642f),new(.03f,.023f,.166f),-7);
-   b.Rod("Seam",new(-.054f*a,1.117f,-length*.95f),new(-.054f*a,1.117f,-length*.049f),.009f);
+   b.Rod("Seam",new(-leather*a,endY-.028f,-length*.95f),new(-leather*a,endY-.028f,-length*.049f),.009f);
    b.Finish();
    var crank=new TrimBuilder(this,s.crank,"Rotary handle");
    crank.Rim("Steel",default,.034f,.006f,true);
@@ -431,6 +509,13 @@ namespace ValleyCamcorder
    crank.Pad("Rubber",new(-.063f,-.119f,0),new(.071f,.049f,.049f));
    crank.Rim("Seam",new(-.088f,-.119f,0),.021f,.0024f,true);
    crank.Finish();
+   if(linedScout){
+    string name="Reveal "+design+" "+s.index;
+    ReturnPart(s.door,name,20+3*s.index,"Rubber");
+    ReturnPart(s.door,name,21+3*s.index,"Vinyl");
+    ReturnPart(s.pane,"Side glass "+design+" "+s.index,22+3*s.index,"Glass");
+    return;
+   }
    var frame=new TrimBuilder(this,s.door,"Reveal "+design+" "+s.index);
    // Follow the curved glass at each height without bridging across the opening.
    Vector3 RailAt(float v,bool rear){

@@ -1,7 +1,7 @@
-"""Blender: add deformation loops to the six original van door backs.
+"""Blender: add deformation loops to the six original door backs and two liftgate trims.
 blender -b --factory-startup -P tools/unity/svx_inside.py -- .../Assets/Valley
 
-The original VCM panels are still used for an undamaged door. Keep the
+Unstruck panels keep the original VCM, including the four-vertex artwork. Keep the
 renderer's material, authored vertex streams, paint seam and hinge space.
 Only the template for the first local bend has these extra edges.
 """
@@ -17,7 +17,8 @@ world = json.loads((source/'World.json').read_text('utf8'))
 doors = {key for obj in world['objects'] if obj['label'].startswith('Starex door ')
          for key in obj['meshes']}
 record = np.dtype([('p','<f4',3), ('n','<i2',3), ('uv','<f4',2), ('c','u1',3)])
-limit = .059
+lids = {key for obj in world['objects'] if obj['label']=='Starex tailgate'
+        for key in obj['meshes']}
 
 def records():
     for path in sorted((source/'Meshes').glob('Meshes-[0-9]*.valleymesh')):
@@ -27,7 +28,7 @@ def records():
             for _ in range(count):
                 key,mat,n,nu,stride = struct.unpack('<5i', f.read(20))
                 if key > max(doors): break
-                if key not in doors or mat != 43:
+                if not ((key in doors and mat == 43) or (key in lids and mat in (0,23))):
                     f.seek(n*record.itemsize + nu*stride, 1)
                     continue
                 data=np.frombuffer(f.read(n*record.itemsize),record)
@@ -39,7 +40,7 @@ def area(points,faces):
     a,b,c=points[faces.T]
     return np.linalg.norm(np.cross(b-a,c-a),axis=1).sum(dtype='f8')*.5
 
-def split(points,faces):
+def split(points,faces,limit=.059):
     # Longest edge bisection on BOTH adjacent triangles, preserving seams.
     # Bisecting every side of a thin style line multiplies triangles with
     # no benefit. Only the spans that can bridge a dent need support.
@@ -77,8 +78,26 @@ def build(key, mat, src, faces):
     n=src['n'].astype('f8')
     n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1.)
     data=np.column_stack((src['p'],n,src['uv'],src['c']))
-    old=area(data[:,:3],faces)
-    data,faces=split(data,faces)
+    if key in lids:
+        # Same hinge frame and two trim boundaries as svx_inset.py and
+        # ValleyVanPanels.RemoveLegacyArtwork. Only the formed rubber frame
+        # and printed quad need more stations. Never restore the old wiper
+        # when changing over to a bendable surface.
+        x,h,z=((data[:,:3]+[0.,1.894077,-2.142590])*[1.,1.,-1.]).T
+        insert=(abs(x)<.18)&(h>.595)&(h<.814)&(z>2.262)
+        retired=(abs(x)<.32)&(h>1.275)&(h<1.47)&(z>2.218)
+        retired=retired[faces].all(axis=1)
+        assert int(insert.sum()) == (4 if mat==23 else 96)
+        assert int(retired.sum()) == (0 if mat==23 else 50)
+        faces=faces[~retired]
+        use=insert[faces].all(axis=1)
+        assert np.array_equal(use,insert[faces].any(axis=1))
+        old=area(data[:,:3],faces)
+        data,patch=split(data,faces[use],.014)
+        faces=np.concatenate([faces[~use],patch])
+    else:
+        old=area(data[:,:3],faces)
+        data,faces=split(data,faces)
     assert len(data)<65535
     # Check the edited mesh in Blender before writing its split-normal VCM.
     panel=bpy.data.meshes.new('Backing%d'%key)
@@ -102,6 +121,6 @@ def build(key, mat, src, faces):
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 rows=[build(*r) for r in records()]
-if len(rows)!=6:raise ValueError('Expected the two sets of SVX door skins')
+if len(rows)!=10:raise ValueError('Expected six interior sheets, two plate frames and two number plates')
 target.write_bytes(gzip.compress(b'VCM1'+struct.pack('<i',len(rows))+b''.join(rows),mtime=0))
 print('Packed',target.stat().st_size)

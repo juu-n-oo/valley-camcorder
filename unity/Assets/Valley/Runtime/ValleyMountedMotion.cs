@@ -193,6 +193,13 @@ namespace ValleyCamcorder
     public sealed partial class ValleyTape
     {
         System.Collections.IEnumerator ReviewPorts(string folder,bool save){
+            bool shells=BattleRules.Has("--port-shells"),grille=BattleRules.Has("--port-grille");
+            if(shells||grille){
+                bool passed=true;
+                if(grille)yield return ReviewGrille(folder,save,reported=>passed&=reported);
+                if(shells)yield return ReviewCoach(folder,save,reported=>passed&=reported);
+                Application.Quit(passed?0:1);yield break;
+            }
             int errors=0;
             var cam=new GameObject("Mounted toy review").AddComponent<Camera>();
             var target=RenderTexture.GetTemporary(864,648,24);

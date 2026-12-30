@@ -70,9 +70,44 @@ namespace ValleyCamcorder
   float lift,spin,leftRun,rightRun;
   internal bool amphibious,fastHull,support,assault;
   internal bool scoutPrimary;
+  // These centres come from the visible slot in S4 and the round inset in
+  // S5, in the same parent coordinates as the loaded enamel. The spring
+  // may recede along the axis but the assembly always turns about this lip.
+  Vector3 grillePivot,grilleTip;
+  Transform grilleFace;
+  void FitGrille(bool spray){
+   primary=spray?2:1;slot=spray?0:1;
+   grillePivot=design==4?new(.001f,.804f,1.663f):new(0,.603f,1.817f);
+   mount=gun=foam=Node(transform,"Grille gun",grillePivot);
+   const float size=.42f;
+   mount.localScale=Vector3.one*size;
+   var effect=Part(spray?"Flame":"Gun",default,mount);
+   if(spray)Part("Bell",new(0,0,1.132f),mount).localRotation=Quaternion.Euler(90,0,0);
+   // Extend only the buried end of the existing model to meet the back
+   // of the recess. Keep the visible length and the original rim intact.
+   var tube=effect.Find(spray?"FlameTrim":"GunTrim");
+   if(tube&&tube.TryGetComponent<MeshFilter>(out var filter)&&filter.sharedMesh){
+    var b=filter.sharedMesh.bounds;
+    float travel=(design==4?.161f:.225f)/size;
+    float extension=1+travel/Mathf.Max(.001f,b.size.z);
+    float neck=design==4&&spray?.58f:1;
+    tube.localPosition=Vector3.back*(b.max.z*(extension-1));
+    tube.localScale=new(neck,neck,extension);
+   }
+   // The nozzle and the small painted end have different exposed lengths.
+   // Read the leading face from the model used by both cameras.
+   grilleFace=effect.Find(spray?"FlameDark":"GunGold");
+   if(grilleFace&&grilleFace.TryGetComponent<MeshFilter>(out var lip)&&lip.sharedMesh){
+    var b=lip.sharedMesh.bounds;
+    grilleTip=new(b.center.x,b.center.y,b.max.z);
+   }else{
+    grilleFace=null;
+    Debug.LogError("Missing grille outlet on S"+design);
+   }
+  }
   internal void AimScout(Vector3 point,bool click,bool hold){
    if(!assault)return;
-   var dir=transform.InverseTransformDirection(point-mount.position).normalized;
+   var dir=transform.InverseTransformDirection(point-transform.TransformPoint(grillePivot)).normalized;
    yaw=Mathf.Clamp(Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg,-32,32);
    pitch=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(dir.y,-1,1))*Mathf.Rad2Deg,-19,9);
    Weapons(click,hold);
@@ -189,10 +224,11 @@ namespace ValleyCamcorder
    Ink("Ivory",HouseKit.Hex("fff6d9"));Ink("Gold",HouseKit.Hex("ffac0c"));Ink("Red",Color.red);Ink("Green",HouseKit.Hex("61ae44"));
    // Fitted shells replace the donor geometry, but still animate about its
    // exact pivots. Keep the fallback when no skin exists for this preset.
-   bool fitted=k.scout==0&&LoadShell("H"+k.hull+(tracks?"T":""))!=null;
+   var skin=LoadShell(k.scout!=0?"S"+k.scout:"H"+k.hull+(tracks?"T":""));
+   bool fitted=skin!=null;
    Transform Pivot(string key,Vector3 at=default,Transform parent=null)=>
     fitted?Node(parent?parent:transform,key,at):Part(key,at,parent);
-   if(k.scout>0)BuildScout(k);
+   if(k.scout>0)BuildScout(k,skin);
    else{
    Pivot("H"+k.hull);Pivot("C"+k.cabin);Pivot("Base");seatBack=Pivot("Seat");
    door=Pivot("Door",new(-.81f,.854f,-1.102f));
@@ -219,7 +255,7 @@ namespace ValleyCamcorder
      var w=tracks?Part("W"+k.wheel,wheelAt):Pivot("W"+k.wheel,wheelAt);
      if(Scout){
       w.localPosition=new(.849f*a,.367f,Mathf.Sign(z)*1.34f);
-      if(design!=2)Part("Badge",default,w);
+      if(!fitted&&design!=2)Part("Badge",default,w);
      }
      if(tracks)w.localScale=new Vector3(.86f,roller,roller);
      wheels.Add(w);
@@ -230,22 +266,26 @@ namespace ValleyCamcorder
      links.Add(link);
     }
     float y=Scout?(design==4?.78f:.695f):new[]{0,.584f,.793f,.668f,.869f,.482f}[k.hull];
-    var lamp=popup?Part("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,Scout?1.858f:1.838f));
+    var lamp=popup?Pivot("Popup",new(.638f*a,y,1.555f)):Node(transform,"Headlight",new(.64f*a,y,Scout?1.858f:1.838f));
     lamps.Add(lamp);
     Ink("Beam",Color.white);
-    int bulbs=Scout?1:k.hull==1?2:k.hull==5?3:1;
-    for(int j=0;j<bulbs;j++){
-     var lens=Part(popup||Scout&&design is 2 or 6?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.019f),lamp,"Beam");
-     if(bulbs>1)lens.localScale=Vector3.one*.514f;
+    if(!fitted){
+     int bulbs=Scout?1:k.hull==1?2:k.hull==5?3:1;
+     for(int j=0;j<bulbs;j++){
+      var lens=Part(popup||Scout&&design is 2 or 6?"Lens":"Round",new((j-(bulbs-1)*.5f)*.127f,0,popup?.14f:.019f),lamp,"Beam");
+      if(bulbs>1)lens.localScale=Vector3.one*.514f;
+     }
     }
     var light=Node(lamp,"Projector",new(0,0,popup?.44f:.13f)).gameObject.AddComponent<Light>();
     light.type=LightType.Spot;light.range=32;light.spotAngle=48;light.intensity=18;light.enabled=false;beams.Add(light);
     Ink("Stop",Color.red);Ink("Back",Color.white);Ink("Turn"+a,Color.yellow);
-    for(int j=0;j<(popup?2:1);j++)Part(popup||k.hull==4?"Round":"Lens",new(a*(.684f-.235f*j),popup?.685f:.584f,Scout?-1.917f:-1.811f),null,"Stop");
-    Part("Marker",new(.49f*a,.494f,Scout?-1.968f:-1.828f),null,"Back");
-    foreach(float z in new[]{Scout?-1.958f:-1.836f,Scout?2.002f:1.942f})Part("Marker",new(a*.798f,.491f,z),null,"Turn"+a);
-    trim.Add(Part("Lens",new(a*.57f,.369f,1.843f),null,"Chrome"));
-    trim.Add(Part("Lens",new(a*.672f,.389f,-1.86f),null,"Trim"));
+    if(!fitted){
+     for(int j=0;j<(popup?2:1);j++)Part(popup||k.hull==4?"Round":"Lens",new(a*(.684f-.235f*j),popup?.685f:.584f,Scout?-1.917f:-1.811f),null,"Stop");
+     Part("Marker",new(.49f*a,.494f,Scout?-1.968f:-1.828f),null,"Back");
+     foreach(float z in new[]{Scout?-1.958f:-1.836f,Scout?2.002f:1.942f})Part("Marker",new(a*.798f,.491f,z),null,"Turn"+a);
+     trim.Add(Part("Lens",new(a*.57f,.369f,1.843f),null,"Chrome"));
+     trim.Add(Part("Lens",new(a*.672f,.389f,-1.86f),null,"Trim"));
+    }
    }
    if(!Scout){
    mount=Node(transform,"Primary",new(.389f,1.247f,.655f));
@@ -253,14 +293,7 @@ namespace ValleyCamcorder
    gun=Node(transform,"Secondary",default);
    foam=Node(transform,"Extinguisher nozzle",default);
    }
-   if(assault){
-    primary=k.flameScout?2:1;slot=k.flameScout?0:1;
-    mount=gun=foam=Node(transform,"Grille gun",new(0,.724f,1.863f));
-    if(k.flameScout){
-     Part("Flame",default,mount);Part("Bell",new(0,0,1.132f),mount).localRotation=Quaternion.Euler(90,0,0);
-    }else Part("Gun",default,mount);
-    mount.localScale=Vector3.one*.42f;
-   }
+   if(assault)FitGrille(k.flameScout);
    using(new FieldTrace.Measurement("House.Outfit"))Outfit(k);
    if(prepareOnly)return;
    using(new FieldTrace.Measurement("House.Activate"))gameObject.SetActive(true);
