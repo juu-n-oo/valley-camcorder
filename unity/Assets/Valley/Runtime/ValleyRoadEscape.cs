@@ -179,11 +179,13 @@ namespace ValleyCamcorder
                 // A push can only approach a reachable destructible surface
                 // from the front. No damage is dealt by this prediction.
                 var axis=heading*Vector3.forward;
-                if(push&&(!breakable||body==breakable)&&
+                if(push&&
                    Vector3.Dot(body.bounds.ClosestPoint(point+axis*(1.82f*scale))-point,axis)>.65f*scale&&
-                   ValleyMapInteractions.Breachable(body,owner.world)&&
-                   (body!=lastRam||Time.time>ramAgain+1.25f)){
-                    breakable=body;
+                   CanOpenLane(body)&&
+                   (body!=lastRam||Time.time>ramAgain+1.25f||(lastRamPoint-point).sqrMagnitude>4)){
+                    // The live bumper resolves several separate rails in
+                    // nearest-first order. Prediction deals no damage.
+                    if(!breakable)breakable=body;
                     continue;
                 }
                 solidsHit++;return false;

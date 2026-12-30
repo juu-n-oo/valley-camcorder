@@ -41,6 +41,7 @@ namespace ValleyCamcorder
         {
             var owner=GetComponent<ValleyFixture>();
             var housing=GetComponent<ValleyLampMount>();
+            if(owner)owner.distantShell?.Retire();
             // ForceLOD only selects a draw level. Retire the intact copies
             // too, so geometry queries and detached pieces cannot find an
             // undeformed outer panel on the damaged part.

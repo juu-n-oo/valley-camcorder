@@ -26,24 +26,22 @@ namespace ValleyCamcorder
   float loadBias;
   void MakeMotor(HouseKit kit){
    CacheMotor();
-   motor=DriveVoice(null,true);
+   motor=DriveVoice(null,true,53);
    motor.clip=shaftLoop;
    motor.loop=true;
    motor.volume=0;
-   ValleyAudio.Space(motor,53);
    motor.priority=101;
    loadBias=Scout?1.074f:tracks?.874f:kit.hull==5?.925f:fastHull?1.018f:.969f;
   }
 
   AudioSource Layer(AudioClip clip,bool exterior,int priority,float radius){
-   var v=DriveVoice(null,exterior);
+   var v=DriveVoice(null,exterior,radius);
    v.clip=clip;v.volume=0;v.loop=true;v.priority=priority;
-   if(exterior)ValleyAudio.Space(v,radius);
    return v;
   }
   void PauseMotor(){
    if(!meshLive)return;
-   meshLive=false;
+   meshLive=false;cabinMix=0;
    motor.Stop();idleVoice.Stop();gearSound.Stop();roadVoice.Stop();
    motor.volume=gearSound.volume=roadVoice.volume=idleVoice.volume=0;
    ParkLoop();
@@ -62,10 +60,9 @@ namespace ValleyCamcorder
    running=true;lastVelocity=speed;startedAt=Time.time;
    nextShift=startedAt+.24f;
   }
-  void SpinRotor(float v,float band,float now,float delta,bool cabin,bool nearby){
+  void SpinRotor(float v,float band,float now,float distanceSq,bool cabin){
    float dt=Mathf.Min(.075f,Time.deltaTime);
-   if(dt<=0){if(ValleyAudio.OnAir)PauseMotor();return;}
-   bool overhead=ValleyAudio.OnAir;
+   if(dt<=0)return;
    float tread=tracks?Mathf.Abs(Steer):0;
    float spin=v+tread*.92f;
    float weight=Mathf.Clamp01((v-lastVelocity)/(dt*9));
@@ -80,13 +77,9 @@ namespace ValleyCamcorder
    float requested=.57f+.213f*turn+.318f*bandPosition+.188f*effort+.011f*Mathf.Min(spin,20)
                   +.086f*reverse;
    winding=Mathf.SmoothDamp(winding,requested,ref rpmRate,winding<requested?.115f:.189f,4.3f,dt);
-   float close=Mathf.InverseLerp(53,41,delta);
-   if(overhead||close<=0){
-    cabinMix=0;PauseMotor();cabinEvents.Stop();return;
-   }
    cabinMix=Mathf.MoveTowards(cabinMix,cabin?1:0,dt*5.2f);
    float blend=cabinMix;
-   float gain=Mathf.InverseLerp(.11f,.87f,now-startedAt)*close;
+   float gain=Mathf.InverseLerp(.11f,.87f,now-startedAt);
    float load=effort*.77f+tread*.19f;
    float whirr=Mathf.Clamp01(.11f+.66f*turn+.46f*load);
    float flutter=.0055f*Mathf.Sin(20.2f*now)+.0032f*Mathf.Sin(now*29.33f);
@@ -96,9 +89,18 @@ namespace ValleyCamcorder
     // global random state changes and no change to game replays.
     meshLive=true;
     float start=Mathf.Repeat((GetEntityId().GetHashCode()&16383)*.001773f,3.19f);
-    motor.time=start;idleVoice.time=start;gearSound.time=start;
-    motor.Play();idleVoice.Play();gearSound.Play();
+    motor.time=start;motor.Play();
    }
+   // A chassis beyond the case and reduction ranges uses one loop.
+   // Start the shorter-range layers at the current mechanical phase.
+   void Gate(AudioSource layer,bool active){
+    if(!active){if(layer.isPlaying)layer.Stop();return;}
+    if(layer.isPlaying||!layer.clip)return;
+    layer.time=motor.time%layer.clip.length;
+    layer.Play();
+   }
+   Gate(idleVoice,distanceSq<34*34);
+   Gate(gearSound,distanceSq<31*31);
    idleVoice.spatialBlend=1-.94f*blend;
    idleVoice.volume=gain*(.265f-.16f*turn+.042f*load)*(1-.27f*blend);
    idleVoice.pitch=loadBias*(.875f+.292f*(winding-.51f));
@@ -118,7 +120,7 @@ namespace ValleyCamcorder
     if(cabinEvents.isPlaying)cabinEvents.Stop();
    }
    cabinEvents.volume=blend;
-   RollingSound(v,winding-.43f,blend,nearby&&delta<26);
+   RollingSound(v,winding-.43f,blend,distanceSq<25*25,close:distanceSq<16*16);
   }
  }
 }

@@ -320,7 +320,10 @@ namespace ValleyCamcorder
             float row=Mathf.Ceil(text.lineHeight)+5;
             float gap=Mathf.Max(3,.006f*height);
             float selectorY=top+height*.921f;
-            float captionY=top+height*(player.Car?.53f:.942f);
+            // Leave the live reticle and its range strip clear. The centre
+            // half of this row is above the lower edge of the tape and right
+            // of the drive card, including in a pillarboxed camera.
+            float captionY=player.Car?player.Car.PromptRow(frame):top+height*.942f;
             float progress=supply!=null&&supply.Active?supply.Progress:player.DoorProgress;
             if(!player.Car&&!string.IsNullOrEmpty(caption)){
                 float line=Mathf.Ceil(TagStyle(caption).lineHeight)+5+(progress>0?pad:0);
@@ -359,11 +362,14 @@ namespace ValleyCamcorder
                 int size=style.fontSize;
                 try{
                     float w=TextWidth(caption);
-                    if(w>frame.width-2*gap){
-                        style.fontSize=Mathf.Max(7,Mathf.FloorToInt(size*(frame.width-2*gap-22)/Mathf.Max(1,w-22)));
+                    float limit=player.Car?Mathf.Min(frame.width*.49f,
+                        (frame.center.x-ValleyHouseArmor.DriveCorner(frame).xMax-gap)*2):frame.width-2*gap;
+                    if(w>limit){
+                        style.fontSize=Mathf.Max(7,Mathf.FloorToInt(size*(limit-22)/Mathf.Max(1,w-22)));
                         w=TextWidth(caption);
                     }
                     var box=Tag(frame.center.x-w*.5f,captionY,caption,progress>0?pad:0);
+                    if(player.Car)player.Car.aimFilm?.Caption(box);
                     if(progress>0)Meter(box,progress,ValleyOsd.Yellow);
                 }finally{style.fontSize=size;}
             }

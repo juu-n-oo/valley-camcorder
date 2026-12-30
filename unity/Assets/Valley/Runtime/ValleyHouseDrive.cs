@@ -45,8 +45,9 @@ namespace ValleyCamcorder
    Mathf.DeltaAngle(0,Mathf.LerpAngle(Leaving?0:arrivalYaw,82,PhaseRide(0,.185f,Board)))*(1-PhaseRide(.505f,.759f,Board)),0);
   readonly RaycastHit[] samples=new RaycastHit[24];
   readonly Collider[] solids=new Collider[32];
-  internal bool Floor(Vector3 at,out Vector3 ground){
-   ground=default;float best=9;
+  internal bool Floor(Vector3 at,out Vector3 ground)=>Floor(at,out ground,out _);
+  bool Floor(Vector3 at,out Vector3 ground,out RaycastHit support,bool suspension=false){
+   ground=default;support=default;float best=9;
    int count=Physics.RaycastNonAlloc(at+Vector3.up*1.25f,Vector3.down,samples,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
    for(int i=0;i<count;i++){
     var h=samples[i];
@@ -54,9 +55,21 @@ namespace ValleyCamcorder
     if(ValleyFallen.Live>0&&h.collider.TryGetComponent<ValleyFallen>(out _))continue;
     if(h.collider is CharacterController||h.collider.name=="Loose fragment"||
        h.collider is CapsuleCollider&&h.collider.GetComponentInParent<ValleyCharacterDemo>())continue;
+    // At the uphill edge of a raised deck a tyre can be below the slab
+    // while its 1.25 m suspension ray starts just above the top face.
+    // Keep the lower load-bearing hit; the actual roof still has to pass
+    // the complete hull and bumper checks against the intact slab.
+    if(suspension&&h.point.y>at.y+.78f&&PlateAboveWheel(h,at)){
+     if(driveScan!=null){
+      driveScan.above++;
+      driveScan.falseRise=Mathf.Max(driveScan.falseRise,h.point.y-at.y);
+     }
+     continue;
+    }
     // A desk top and a sill cannot support a wheel while the bumper is pushing them away.
-    if(h.point.y>at.y+.21f&&ValleyMapInteractions.Breachable(h.collider,owner.world))continue;
-    ground=h.point;best=h.distance;
+    if(h.point.y>at.y+.21f&&ValleyMapInteractions.Breachable(h.collider,owner.world)&&
+       !BearingFace(h,at,.69f))continue;
+    ground=h.point;best=h.distance;support=h;
    }
    return best<9;
   }
@@ -83,12 +96,14 @@ namespace ValleyCamcorder
   bool Afloat(Vector3 p)=>amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*.08f);
   // The shell re-spaces track centres to the donor axle width in Outfit.
   float TrackHalfWidth=>(fit==null?.846f:fit.s[3])+.157f;
-  bool DriveSurface(Vector3 at,out Vector3 p){
-    if(FlightSurface(at,out p))return true;
-   bool ground=Floor(at,out p);
+  bool DriveSurface(Vector3 at,out Vector3 p)=>DriveSurface(at,out p,out _);
+  bool DriveSurface(Vector3 at,out Vector3 p,out RaycastHit support){
+   support=default;
+   if(FlightSurface(at,out p))return true;
+   bool ground=Floor(at,out p,out support,true);
    if(amphibious&&owner.world.Map.RiverAbove(at-Vector3.up*.55f)){
     float water=owner.world.Map.WaterLevel(at)-.16f;
-    if(!ground||p.y<water){p=at;p.y=water;return true;}
+    if(!ground||p.y<water){p=at;p.y=water;support=default;return true;}
    }
    return ground;
   }
@@ -159,18 +174,6 @@ namespace ValleyCamcorder
    at=candidate;Speed*=1-.17f*closing;
    return true;
   }
-  void Ram(Collider obstacle,Vector3 point,Vector3 dir,float throttle){
-   if(Mathf.Abs(throttle)<.05f||lastRam==obstacle&&Time.time<ramAgain||!ValleyMapInteractions.Breachable(obstacle,owner.world))return;
-   lastRam=obstacle;ramAgain=Time.time+.045f;
-   // Impact energy belongs to the ram. Rifle and blast resistance stay independent.
-   float force=(tracks?6.15f:5.18f)+Mathf.Min(2,Mathf.Abs(Speed)*.21f);
-   if(obstacle is BoxCollider&&obstacle.bounds.size.y>1.7f)point.y=transform.position.y+.86f;
-   owner.Facilities.BreachImpact(obstacle,point,dir,force,ram:true);
-   if(traceDetours&&detourDriver&&detourTry>0){
-    detourRam++;
-    if(!obstacle||!obstacle.enabled||!obstacle.gameObject.activeInHierarchy)detourClear++;
-   }
-  }
   internal void StartRide(bool human){
    arrivalYaw=Mathf.DeltaAngle(transform.eulerAngles.y,(human?owner.transform:npc.transform).eulerAngles.y);
    CancelDetour();reconsiderUntil=pedestrianUntil=nextPedestrianReport=reseatAfter=0;
@@ -233,9 +236,13 @@ namespace ValleyCamcorder
    float scale=SizeFactor;
    bool ok=true;float y=0;Vector3 normal=Vector3.zero;
    Collider obstacleContact=null;
+   bool checkPads=listenToPads&&Time.time>=sampleAfter;
+   int pads=0;
    for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
     var probe=at+q*new Vector3(a*.806f,0,b*1.38f)*scale;
-    if(!DriveSurface(probe,out var p)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=false;continue;}
+    if(!DriveSurface(probe,out var p,out var contact)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=checkPads=false;continue;}
+    if(checkPads)pads|=WheelBank(owner,p,contact)<<((a+1)*4+(b+1)*2);
+    if(driveScan!=null&&contact.collider&&p.y-probe.y>.057f&&BearingFace(contact,probe,step))driveScan.seated++;
     if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))ok=false;
     y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f)/scale;
    }
@@ -250,64 +257,21 @@ namespace ValleyCamcorder
     rough=Mathf.MoveTowards(rough,Mathf.Clamp01(normal.magnitude*3+Mathf.Abs(at.y-y)*4),dt*4);
     q*=Quaternion.Euler(0,rough*Speed*dt*1.8f*Mathf.Sin(spin*1.63f),0);
    }
-   // Sweep the leading bumper before floor probes so a stair or raised sill can take a hit.
-   if(Mathf.Abs(Speed)>.01f){
-    var dir=q*Vector3.forward*Mathf.Sign(Speed);
-    float clearance=.32f;
-    var center=transform.position+q*Vector3.up*((2.18f+clearance)*.5f*scale)+dir*(1.24f*scale);
-    int hits=Physics.BoxCastNonAlloc(center,new Vector3(.925f,(2.18f-clearance)*.5f,.06f)*scale,dir,samples,q,.55f*scale+Mathf.Abs(Speed)*dt,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-    RaycastHit first=default;
-    for(int i=0;i<hits;i++){
-     var h=samples[i];
-     if(h.distance<=0||Self(h.collider)||Mathf.Abs(h.normal.y)>.66f)continue;
-    if(StairContact(h.collider,at)||h.collider.name=="Loose fragment")continue;
-     if(!first.collider||h.distance<first.distance)first=h;
-    }
-    if(first.collider&&(!ok||!Scrape(ref at,q,first,step,scale,autoDriver))
-       &&ValleyMapInteractions.Breachable(first.collider,owner.world)){
-     var obstacle=first.collider;
-     Ram(obstacle,first.point,dir,throttle);
-     // Fracture may disable a wall or remove just one tree from a shared
-     // collider. Do not stop the hull if the lane has actually cleared.
-     if(obstacle&&obstacle.enabled&&obstacle.gameObject.activeInHierarchy){
-      int check=Physics.BoxCastNonAlloc(center,new Vector3(.925f,(2.18f-clearance)*.5f,.06f)*scale,
-       dir,samples,q,.55f*scale+Mathf.Abs(Speed)*dt,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-      if(check==samples.Length)ok=false;
-      for(int i=0;i<check;i++)if(samples[i].collider==obstacle&&samples[i].distance>0&&Mathf.Abs(samples[i].normal.y)<=.66f)ok=false;
-     }
-     if(ok)Speed*=tracks?.989f:.974f;
-    }
-   }
+   // The floor and the bumper classify the very same obstacles. A soft
+   // contact consumes no speed after the collision lane has cleared.
+   if(dt>0&&Mathf.Abs(Speed)>.001f&&!SweepBumper(ref at,q,dt,step,scale,throttle,autoDriver,ok))ok=false;
    {
     var flat=Quaternion.Euler(0,q.eulerAngles.y,0);
     q=Quaternion.Slerp(q,flat*Quaternion.FromToRotation(Vector3.up,(Vector3.up+normal).normalized),dt*12);
     if(onSteps)y=grade.Support(q,rearRail,frontRail,TrackHalfWidth*scale);
     at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
     if(!FallenSupport(ref at,ref q,scale,dt,travel))ok=false;
-    int count=Physics.OverlapBoxNonAlloc(at+q*Vector3.up*(1.33f*scale+step*.5f),new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-    for(int i=0;i<count;i++)if(!Self(solids[i])){
-    if(StairContact(solids[i],at))continue;
-     if(ValleyFallen.Live>0&&solids[i].TryGetComponent<ValleyFallen>(out _))continue;
-     if(solids[i].name=="Loose fragment"&&solids[i].attachedRigidbody is Rigidbody debris&&!debris.isKinematic){
-      debris.AddForce(q*Vector3.forward*Mathf.Sign(Speed)*3+Vector3.up,ForceMode.VelocityChange);
-      continue;
-     }
-     var push=q*Vector3.forward*Mathf.Sign(throttle);
-     var probe=at+push*1.6f*scale+Vector3.up*.64f;
-     var c=solids[i];
-     if(!obstacleContact)obstacleContact=c;
-     if(autoDriver&&stuck>.13f&&c is CapsuleCollider)PedestrianInside(c,scale);
-     if(!enabled&&stuck==0)Debug.Log($"BLOCK {c.name} {c.bounds} at={at}");
-     if(c is MeshCollider m&&!m.convex&&owner.world.timberTiles.ContainsKey(m)){
-      if(Mathf.Abs(throttle)>.05f&&Time.time>=ramAgain){
-       ramAgain=Time.time+.045f;owner.Facilities.BreachImpact(m,at+Vector3.up*.65f,push,8.8f,2.15f*scale,true);
-      }
-     }else Ram(c,c is MeshCollider?probe:c.ClosestPoint(probe),push,throttle);
-     if(c&&c.enabled&&c.gameObject.activeInHierarchy&&!(ValleyFallen.Live>0&&c.TryGetComponent<ValleyFallen>(out _)))ok=false;
-    }
+    if(tracks&&loadedRock&&!onSteps)SeatOnStone(ref at,q,scale,previousLift,dt);
+    bool moving=dt>0&&(Mathf.Abs(Speed)>.001f||tracks&&max>0&&Mathf.Abs(Steer)>.04f);
+    if(!ResolveHull(at,q,step,scale,throttle,autoDriver,moving,out obstacleContact))ok=false;
    }
    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(at+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))ok=false;
-   bool carBlocked=!ClearVehicleEnvelope(at,q,scale);
+   bool carBlocked=!ClearVehicleEnvelope(at,q,scale,out bool landingBusy);
    if(carBlocked)ok=false;
    // A car that backed into a wall must first release its tail by
    // driving forward along the approach it just reversed through.
@@ -357,11 +321,31 @@ namespace ValleyCamcorder
     if(!autoDriver||flight>=0||onSteps||Leaving)safeDepth=0;
     else if(!followingTrail&&Mathf.Abs(Speed)>.04f&&Time.time>=rockUntil)
      SaveTravelPose(transform.position,transform.rotation,Speed>0?1:-1);
+    if(checkPads&&pads!=0)ReadPatches(pads);
+    if(listenToPads){
+     float moved=Vector3.Distance(at,transform.position);
+     float pivot=tracks?Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y,q.eulerAngles.y))*Mathf.Deg2Rad*(fit?.s[3]??.846f)*scale:0;
+     padMetres+=Mathf.Max(moved,pivot);
+    }
     transform.SetPositionAndRotation(at,q);stuck=0;CheckFlood();
    }
    else {
-    if(owner.Car==this&&owner.sound)owner.sound.BodyCheck(owner,Mathf.Abs(Speed));
-    liftOver=previousLift;Speed=0;stuck+=dt;
+    // An active crossing is a brief yield, not an impact or an invitation
+    // to pivot into the landing. An alternate verified exit is still legal.
+    if(landingBusy){
+     if(autoDriver)pedestrianUntil=Time.time+.09f;
+     if(traceDetours&&Time.time>=nextFlightBrake){
+      var pilot=Scout?places[0].actor:npc;
+      nextFlightBrake=Time.time+.42f;
+      FieldFrameReport.Trace($"DRIVE-FLIGHT-BRAKE t={Time.time:F2} slot={(pilot?pilot.MatchSlot+1:0)} at={transform.position:F2} to={at:F2} speed={Speed:F2} steer={Steer:F2}");
+     }
+     Steer=motorPedal=0;pedalInput=-1;stuck=0;
+    }else{
+     if(owner.Car==this&&owner.sound)owner.sound.BodyCheck(owner,Mathf.Abs(Speed));
+     stuck+=dt;
+    }
+    if(driveScan!=null&&driveScan.frame==Time.frameCount)driveScan.stalls++;
+    liftOver=previousLift;Speed=0;
     if(autoDriver&&Time.time<reverseUntil&&backClear>0)Steer=0;
    }
    Animate(dt,brake);
@@ -514,7 +498,7 @@ namespace ValleyCamcorder
     if(!ExitClear()){Outside=previous;Leaving=false;arrivalYaw=0;return;}
    }
    if(cabinBounce)cabinBounce.enabled=false;
-   if(Scout){foreach(var s in places)if(s.Taken)Remove(s);return;}
+   if(Scout){CancelWalk("release");foreach(var s in places)if(s.Taken)Remove(s);return;}
    Speed=Steer=0;Repairing=false;motor.volume=0;door.localRotation=Quaternion.identity;
    lit=false;Animate(.5f,false);
    if(!voluntary&&!ExitClear())Outside=Entry;
@@ -611,7 +595,13 @@ namespace ValleyCamcorder
     Mathf.Max(Mathf.Abs(Vector3.Dot(delta,br))-sb*width-sa*(c*width+s*lengthA),
               Mathf.Abs(Vector3.Dot(delta,b))-sb*lengthB-sa*(c*lengthA+s*width)));
   }
-  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale){
+  float nextFlightBrake;
+  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale)=>ClearVehicleEnvelope(at,q,scale,out _);
+  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale,out bool crossing){
+   // The capsule may still be in mid-air this tick. Reserve its remaining
+   // landing path for steering, a pivot, reverse and each recovery pose.
+   crossing=ValleyCharacterDemo.ReservedFlight(this,at,q,scale);
+   if(crossing)return false;
    foreach(var car in blastVehicles){
     if(!car||car==this)continue;
     var d=car.transform.position-at;
@@ -779,7 +769,7 @@ namespace ValleyCamcorder
      for(int j=0;j<count;j++){
       var h=samples[j];
       if(Self(h.collider)||h.normal.y>.65f)continue;
-      if(ValleyMapInteractions.Breachable(h.collider,owner.world)){penalty+=target.sqrMagnitude<324?.5f:3;continue;}
+      if(CanOpenLane(h.collider)){penalty+=target.sqrMagnitude<324?.5f:3;continue;}
       run=Mathf.Min(run,Mathf.Max(0,h.distance-1.1f));
      }
      if(avoidJam&&run>1){

@@ -313,12 +313,12 @@ namespace ValleyCamcorder
   internal bool ReviewCruise=>roadVoice&&roadVoice.isPlaying&&roadVoice.volume>0;
   ValleyYunmi perspective;
   int driveGear,pedalInput,lastPedal;
-  bool running,passing;
+  bool running,passing,sleepingDrive;
   float nextShift,nextPass,nextPedal,nextSkid,startedAt,lastVelocity;
-  AudioSource DriveVoice(string bank,bool exterior){
+  AudioSource DriveVoice(string bank,bool exterior,float range=36){
    var voice=gameObject.AddComponent<AudioSource>();
    voice.playOnAwake=false;
-   if(exterior)ValleyAudio.Space(voice,36);
+   if(exterior)ValleyAudio.Space(voice,range);
    else ValleyAudio.NearMic(voice,11);
    voice.dopplerLevel=0;
    if(bank!=null){
@@ -334,6 +334,7 @@ namespace ValleyCamcorder
    if(!owner||!owner.sound||!motor||owner.Paused)return;
    bool drive=!Flooded&&Hull>25&&MatchDriverReady&&!(Speed==0&&owner.StrategicView&&owner.StrategicView.MatchEnded);
    if(!drive){
+    sleepingDrive=false;
     if(running){
      running=passing=false;driveGear=lastPedal=0;
      PauseMotor();engineEvents.Stop();cabinEvents.Stop();ParkLoop();
@@ -344,12 +345,23 @@ namespace ValleyCamcorder
    float now=Time.time,v=Mathf.Abs(Speed);
    Vector3 delta=owner.sound.Ear-transform.position;
    bool near=delta.sqrMagnitude<36*36;
-   bool onboard=owner.Car==this&&!ValleyAudio.OnAir;
+   bool airborne=ValleyAudio.OnAir;
+   bool onboard=owner.Car==this&&!airborne;
+   // Space() already supplies the roll-off curve. Distance here is
+   // only a voice budget, never a second attenuation envelope.
+   if(airborne||delta.sqrMagnitude>=53*53){
+    if(!sleepingDrive&&running){
+     PauseMotor();engineEvents.Stop();cabinEvents.Stop();
+    }
+    sleepingDrive=true;passing=false;lastVelocity=v;lastPedal=pedalInput;
+    return;
+   }
    if(!running){
     BootMotor(v);
-    if(near&&v<.8f)engineEvents.PlayOneShot(owner.sound.ActionClip("Ignition"),.31f);
+    if(!sleepingDrive&&near&&v<.8f)engineEvents.PlayOneShot(owner.sound.ActionClip("Ignition"),.31f);
     else startedAt-=2;
    }
+   sleepingDrive=false;
    bool cabin=onboard&&perspective&&!perspective.ThirdPerson&&(!Scout||localSeat!=null&&localSeat.Settled&&localSeat.Inside);
 
    // Speed bands with hysteresis follow each chassis without changing the driving model.
@@ -364,7 +376,7 @@ namespace ValleyCamcorder
     if(cabin&&v>1&&now-startedAt>.5f)cabinEvents.PlayOneShot(owner.sound.ActionClip("Shift"),.41f);
     driveGear=gear;nextShift=now+.46f;
    }
-   SpinRotor(v,band,now,delta.magnitude,cabin,near);
+   SpinRotor(v,band,now,delta.sqrMagnitude,cabin);
    if(pedalInput!=lastPedal&&pedalInput!=0){
     if(cabin&&now>=nextPedal){
      cabinEvents.PlayOneShot(owner.sound.ActionClip("Pedal"),.21f);nextPedal=now+.38f;

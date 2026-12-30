@@ -32,6 +32,8 @@ namespace ValleyCamcorder
   Transform streamBody;float jetStart,jetLength;
   AudioSource roar;
   float lastSpray;
+  const float JetReach=18,JetRadius=.22f,JetAngle=1.35f;
+  const int JetHalf=6;
   void Spray(Vector3 origin,Vector3 dir){
    if(!coreFire){
     var fx=owner.Facilities;
@@ -49,8 +51,8 @@ namespace ValleyCamcorder
    }
    roar.transform.position=origin;
    if(!roar.isPlaying)owner.sound.StartJet(roar);
-   float reach=18;
-   if(Physics.Raycast(origin,dir,out var hit,18,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!Self(hit.collider))
+   float reach=JetReach;
+   if(Physics.Raycast(origin,dir,out var hit,JetReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!Self(hit.collider))
     reach=hit.distance;
    jetLength=reach;streamBody.gameObject.SetActive(true);
    streamBody.SetPositionAndRotation(origin,Quaternion.LookRotation(dir));
@@ -82,9 +84,9 @@ namespace ValleyCamcorder
   void SweepFlame(Vector3 origin,Vector3 dir){
    // One heat tick per target even if several rays hit its colliders.
    heated.Clear();
-   for(int i=-6;i<=6;i++){
-    var ray=Quaternion.AngleAxis(i*1.35f,Active.up)*dir;
-    if(!Physics.SphereCast(origin,.22f,ray,out var hit,18,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||Self(hit.collider))continue;
+   for(int i=-JetHalf;i<=JetHalf;i++){
+    var ray=Quaternion.AngleAxis(i*JetAngle,Active.up)*dir;
+    if(!Physics.SphereCast(origin,JetRadius,ray,out var hit,JetReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||Self(hit.collider))continue;
     var actor=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
     var car=hit.collider.GetComponentInParent<ValleyHouseArmor>();
     bool playerHit=hit.collider.GetComponentInParent<ValleyPlayer>()==owner;
@@ -251,6 +253,7 @@ namespace ValleyCamcorder
    float distance=0;
    bool passed=false;var velocity=dir.normalized*(rocket?36:110);
    float age=0,remaining=0;
+   if(rocket&&this)aimFilm?.Launch();
    while(shot&&distance<180&&age<8){
     if(remaining<=0)remaining=Time.deltaTime;
     if(remaining<=0){yield return null;continue;}
@@ -258,7 +261,12 @@ namespace ValleyCamcorder
     remaining-=dt;age+=dt;
     var travel=ValleyFlight.Step(ref velocity,dt,rocket?.0028f:.0019f,ValleyFlight.Wind);
     float step=travel.magnitude;
-    if(step<1e-7f)continue;
+    if(step<1e-7f){
+     // A nominal 30 Hz update can leave a 1.86 ns fifth fraction
+     // after four 120 Hz steps. Consume the frame exactly once.
+     if(remaining<=0)yield return null;
+     continue;
+    }
     dir=travel/step;
     RaycastHit hit=default;
     if(this&&distance<4){
@@ -274,6 +282,7 @@ namespace ValleyCamcorder
     if(game.Water.Crossing(shot.position,stop,out var splash,out _))game.Water.Splash(splash,dir,rocket?1.5f:.86f,"impact");
     if(shooter&&!passed)passed=game.NearPass(shot.position,travel,hit.collider?hit.distance/step:1,rocket);
     if(hit.collider){
+     if(rocket&&this)aimFilm?.Impact(stop,distance+hit.distance,true,age);
      if(!shooter)game.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
      if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter,shooter,antiPersonnel);
      else{
@@ -305,6 +314,7 @@ namespace ValleyCamcorder
     else shot.rotation=Quaternion.FromToRotation(shot.forward,dir)*shot.rotation;
     if(remaining<=0)yield return null;
    }
+   if(rocket&&this&&shot)aimFilm?.Impact(shot.position,distance,false,age);
    if(rocket)airRockets.Remove(shot);
    if(shot)Destroy(shot.gameObject);
   }
@@ -726,6 +736,6 @@ namespace ValleyCamcorder
   }
   static readonly System.Collections.Generic.List<ValleyHouseArmor> blastVehicles=new();
   void Awake()=>blastVehicles.Add(this);
-  void OnDestroy(){blastVehicles.Remove(this);if(filings)Destroy(filings.gameObject);if(coreFire){Destroy(streamBody.gameObject);Destroy(coreFire.gameObject);Destroy(outerFire.gameObject);Destroy(soot.gameObject);}ResetPanels();if(poolMesh)Destroy(poolMesh);if(dropMesh)Destroy(dropMesh);foreach(var m in paints.Values)Destroy(m,7.2f);}
+  void OnDestroy(){CancelWalk("destroyed");blastVehicles.Remove(this);if(filings)Destroy(filings.gameObject);if(coreFire){Destroy(streamBody.gameObject);Destroy(coreFire.gameObject);Destroy(outerFire.gameObject);Destroy(soot.gameObject);}ResetPanels();if(poolMesh)Destroy(poolMesh);if(dropMesh)Destroy(dropMesh);foreach(var m in paints.Values)Destroy(m,7.2f);}
  }
 }

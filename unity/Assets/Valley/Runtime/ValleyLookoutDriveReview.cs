@@ -17,9 +17,10 @@ namespace ValleyCamcorder
    internal Vector3 fixturePoint,railPoint;
    internal Collider[] supports;
    internal Vector3[] marks;
+   internal bool coast,tyres,crawl;
    internal bool stairs=>deck==0;
    internal bool ledge=>deck==1314;
-   internal string Label=>stairs?"Stairs-T"+hull:$"{deck}-T{hull}";
+   internal string Label=>stairs?"Stairs-T"+hull:$"{deck}-{(tyres?"W":"T")}{hull}"+(coast?"-Coast":crawl?"-Tap":"");
    internal float Station(Vector3 at)=>Vector3.Dot(at-datum,axis);
    internal bool pass;
   }
@@ -67,20 +68,23 @@ namespace ValleyCamcorder
     // 76 approaches a plain rail at 14 degrees. 1042 has a low bench
     // before the facing rail. 1314 begins at rest
     // just short of the board and tests reverse at the steep deck edge.
-    var mark=lane.deck==1042?seat.transform.position:
-      lane.ledge?sign.transform.position:t.TransformPoint(1.162f,0,-3.10f);
+    // Use fresh segments, never restore or reposition a prior target.
+    // 76's opposite bench faces a seam between two intact rails.
+    var mark=lane.crawl?t.TransformPoint(1.162f,0,-1.528f):
+      lane.coast?lane.tyres?t.TransformPoint(1.162f,0,1.488f):seat.transform.position:
+      lane.deck==1042?seat.transform.position:lane.ledge?sign.transform.position:t.TransformPoint(1.162f,0,-3.10f);
     float closest=float.PositiveInfinity;
     foreach(var bay in sites)if(bay.kind=="bar"){
      float gap=Mathf.Abs(Vector3.Dot(bay.transform.position-mark,t.forward));
      if(gap<closest){closest=gap;lane.rail=bay;}
     }
     if(!lane.rail||lane.rail.Free||closest>lane.rail.body.size.z*.5f)return false;
-    lane.fixture=lane.deck==1042?seat:lane.ledge?sign:lane.rail;
+    lane.fixture=lane.crawl?lane.rail:lane.coast?lane.tyres?lane.rail:seat:lane.deck==1042?seat:lane.ledge?sign:lane.rail;
     if(lane.fixture.Free)return false;
     lane.fixturePoint=lane.fixture.body.bounds.center;lane.railPoint=lane.rail.body.bounds.center;
-    lane.heading=lane.deck==76?Quaternion.AngleAxis(-14,Vector3.up)*lane.axis:lane.axis;
+    lane.heading=lane.deck==76&&!lane.coast?Quaternion.AngleAxis(-14,Vector3.up)*lane.axis:lane.axis;
     float x0=lane.ledge?-.17f:-3.25f;
-    var aim=lane.deck==76?lane.railPoint:mark;
+    var aim=lane.deck==76&&!lane.coast?lane.railPoint:mark;
     approach=aim+lane.heading*((x0-lane.Station(aim))/Vector3.Dot(lane.heading,lane.axis));
     approach.y=t.position.y+.058f;
     float along=Vector3.Dot(mark-t.position,t.forward);
@@ -132,7 +136,9 @@ namespace ValleyCamcorder
    var car=player.Car;
    var frame=new WaitForEndOfFrame();
    for(int f=0;f<180&&car&&player.Car==car&&!car.Ready;f++)yield return null;
-   bool Driving()=>car&&player.Car==car&&car.Human&&car.Ready&&car.Tracked&&!car.ReviewDrive&&!car.Flooded;
+   bool Driving()=>car&&player.Car==car&&car.Human&&car.Ready&&car.Tracked!=lane.tyres&&!car.ReviewDrive&&!car.Flooded;
+   var proof=new ValleyHouseArmor.TreadScan();
+   if(car)car.driveScan=proof;
    if(!Driving()||Vector3.Distance(car.transform.position,lane.spawn)>.08f||
       !lane.stairs&&(lane.fixture.Free||lane.rail.Free)){
     Debug.LogError($"LOOKOUT {lane.Label} driver or initial obstacles unavailable pass=False");yield break;
@@ -160,12 +166,18 @@ namespace ValleyCamcorder
     int key;
     if(reverse)key=x<=reverseLimit?0:-1;
     else if(lane.stairs)key=speed<2.20f?1:0;
+    else if(lane.crawl&&!hit)key=speed<.21f?1:0;
     else if(lane.ledge)key=1;
     else{
      float nose=car.SizeFactor*(1.85f*Vector3.Dot(lane.heading,lane.axis)+.925f*Mathf.Abs(Vector3.Dot(lateral,lane.axis)));
      var next=hit?lane.rail:lane.fixture;
      float station=lane.Station(hit?lane.railPoint:lane.fixturePoint)-next.body.size.x*.5f;
      key=speed<1.50f||x+nose>=station-.16f?1:0;
+     if(lane.coast&&!hit){
+      // Release W with the nose still 12 cm away, then leave it
+      // untouched. Only the built-up momentum can release this target.
+      key=x+nose>=station-.12f?0:speed<1.95f?1:0;
+     }
     }
     player.rideControls=new ValleyPlayer.Controls{move=new Vector2(0,key)};
     yield return null;
@@ -176,7 +188,7 @@ namespace ValleyCamcorder
     float dx=Vector3.Dot(at-prior,lane.heading);
     float side=Vector3.Dot(at-lane.spawn,lateral);
     float dt=Mathf.Min(.045f,Time.deltaTime);
-    float predicted=Mathf.Min(car.fastHull?8f:6f,speed+7*dt);
+    float predicted=key==0?Mathf.Max(0,speed-5*dt):Mathf.Min(lane.tyres?13f:car.fastHull?8f:6f,speed+7*dt);
     bool impact=!hit&&lane.fixture.Free,rail=!broken&&lane.rail.Free;
     bool support=LookoutOnDeck(lane,car);
     if(support&&!reverse)supported++;
@@ -196,13 +208,14 @@ namespace ValleyCamcorder
      chips+=fresh;
      float fraction=v/Mathf.Max(.001f,predicted);
      minRetention=Mathf.Min(minRetention,fraction);
-     bool powered=key==1&&!reverse&&v>.05f&&dx>.0005f&&fresh>0&&bay.fatigue>0;
+     bool powered=lane.coast&&impact?key==0&&proof.coast>0:lane.crawl&&impact?v<.5f:key==1;
+     powered&=!reverse&&v>.01f&&dx>.0001f&&fresh>0&&bay.fatigue>0&&proof.frame==Time.frameCount;
      physical&=powered;
      Debug.Log($"LOOKOUT hit {lane.Label} tick={ticks} part={bay.kind} rail={rail} gas={key} speed={speed:F3}->{v:F3} keep={fraction:F3} movement={dx:F3} x={nextX:F3} debris={fresh} powered={powered}");
      snapshot=impact?"1-"+bay.kind:"2-bar";
     }
     if(!reverse&&lane.stairs&&!photoRise&&nextX>crest*.45f){snapshot="1-Grade";photoRise=true;}
-    bool held=key==1&&v<=.001f&&dx<=.0005f;
+    bool held=(key==1||lane.coast&&!hit&&predicted>.035f)&&v<=.001f&&dx<=.0005f;
     bool edge=false;
     if(held&&lane.ledge&&lane.fixture.Free&&lane.rail.Free&&nextX>.20f){
      drop=LookoutDrop(car,Mathf.Max(.015f,predicted*dt));
@@ -236,10 +249,13 @@ namespace ValleyCamcorder
    bool cleared=lane.stairs?peak>=crest&&maxRise>2.45f&&onGrade>8:
      firstEvent>=0&&railEvent>=firstEvent&&lane.fixture.Free&&lane.rail.Free&&
      !lane.fixture.gameObject.activeInHierarchy&&!lane.rail.gameObject.activeInHierarchy&&
-     minRetention>.85f&&chips>0&&peak>.115f&&(!lane.ledge||edgeStops>=5&&touchSpeed<1.8f);
+     minRetention>.998f&&chips>0&&peak>.115f&&(!lane.ledge||edgeStops>=5&&touchSpeed<1.8f);
    bool backed=finished&&reverseTick>0&&backTick>reverseTick&&retreat>1.8f&&
      reverseStops==0&&final<=reverseLimit&&Mathf.Abs(car.transform.position.y-lane.spawn.y)<.32f;
-   lane.pass=Driving()&&physical&&cleared&&backed&&stops==0&&supported>1&&
+   bool distinct=lane.stairs?proof.hits==0:proof.freed>0&&proof.stalls==0&&
+     (!lane.coast||proof.coast>0)&&(!lane.crawl||touchSpeed<.50f);
+   Debug.Log($"LOOKOUT CLASS {lane.Label} hits={proof.hits} opened={proof.freed} coasting={proof.coast} stoppedOnHit={proof.stalls} touch={proof.entry:F3} point={proof.at:F3} lowStone={proof.rollOns} pass={distinct}");
+   lane.pass=Driving()&&physical&&cleared&&distinct&&backed&&stops==0&&supported>1&&
      anchors==lane.marks.Length&&sideError<.32f&&worstStep<.45f;
    Debug.Log($"LOOKOUT {lane.Label} ticks={ticks} hit={firstEvent} rail={railEvent} touch={touchSpeed:F3} keep={minRetention:F3} stopped={stops} edge={edgeStops} drop={drop:F3} supported={supported} anchors={anchors}/{lane.marks.Length} peakX={peak:F3} rise={maxRise:F3} grade={onGrade} side={sideError:F3} step={worstStep:F3} reverseAt={backFrom:F3} returnTick={backTick} retreat={retreat:F3} end={final:F3} reverseStops={reverseStops} physical={physical} cleared={cleared} backed={backed} pass={lane.pass}");
    table.Flush();
@@ -257,11 +273,20 @@ namespace ValleyCamcorder
     new LookoutLane{deck=1314,hull=2},
     new LookoutLane{deck=0,hull=1}
    };
+   if(BattleRules.Has("--drive-obstacles")){
+    System.Array.Resize(ref lanes,7);
+    lanes[4]=new LookoutLane{deck=76,hull=1,coast=true};
+    lanes[5]=new LookoutLane{deck=1042,hull=3,coast=true,tyres=true};
+    lanes[6]=new LookoutLane{deck=1314,hull=2,crawl=true};
+   }
    Camera observer=null;
    RenderTexture target=null;
    float oldDelta=Time.captureDeltaTime;
    bool chase=avatar.ThirdPerson;
    int passed=0;
+   bool granite=BattleRules.Has("--drive-granite");
+   bool under=BattleRules.Has("--drive-underpass");
+   if(under&&!granite&&!BattleRules.Has("--drive-obstacles"))lanes=System.Array.Empty<LookoutLane>();
    try{
     Time.captureDeltaTime=1f/(BattleRules.Has("--lookout-60")?60:30);
     avatar.ThirdPerson=true;
@@ -274,6 +299,7 @@ namespace ValleyCamcorder
     }
     using var table=new StreamWriter(Path.Combine(folder,"LookoutDrive.csv"),false);
     table.WriteLine("route,tick,frame,reverse,key,dt,beforeSpeed,afterSpeed,advance,station,lateral,x,y,z,fixtureReleased,railReleased,supported,poweredStop,ledgeStop,drop");
+    if(under)yield return PassBelowDeck(observer,folder);
     foreach(var lane in lanes){
      if(!LocateLookout(lane)){
       Debug.LogError($"LOOKOUT {lane.Label} missing route, fixture or ground pass=False");continue;
@@ -285,7 +311,7 @@ namespace ValleyCamcorder
      player.rideControls=default;
      player.Warp(foot,Quaternion.LookRotation(lane.heading).eulerAngles.y);
      yield return null;
-     var kit=new HouseKit();kit.Preset(lane.hull,true);
+     var kit=new HouseKit();kit.Preset(lane.hull,!lane.tyres);
      var car=ValleyHouseArmor.Spawn(player,lane.spawn,lane.heading,kit);
      try{
       yield return DriveLookout(lane,observer,table,folder);
@@ -300,6 +326,7 @@ namespace ValleyCamcorder
      }
      yield return null;
     }
+    if(granite)yield return CrossTreadStone(observer,folder);
    }finally{
     player.rideControls=default;
     Time.captureDeltaTime=oldDelta;
@@ -307,8 +334,11 @@ namespace ValleyCamcorder
     if(observer){observer.targetTexture=null;Destroy(observer.gameObject);}
     if(target)RenderTexture.ReleaseTemporary(target);
    }
-   Debug.Log($"LOOKOUT total={passed}/{lanes.Length} pass={passed==lanes.Length}");
-   Application.Quit(passed==lanes.Length?0:1);
+   int total=lanes.Length+(granite?1:0)+(under?1:0);
+   int complete=passed+(granite&&stoneRidden?1:0)+(under&&platePassed?1:0);
+   bool success=complete==total;
+   Debug.Log($"LOOKOUT total={complete}/{total} deckLanes={passed}/{lanes.Length} stone={(!granite?"skip":stoneRidden.ToString())} underside={(!under?"skip":platePassed.ToString())} pass={success}");
+   Application.Quit(success?0:1);
   }
  }
 }

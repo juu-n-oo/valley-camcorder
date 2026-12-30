@@ -50,31 +50,17 @@ namespace ValleyCamcorder
         static readonly string[] roadBanks={"Rubber","Treads","Loam","Paving","Granite","Drift","Planks","Swash"};
         static readonly AudioClip[] driveLayers=new AudioClip[roadBanks.Length];
         static void CacheRolling(){
+            CacheLooseHits();
             for(int i=0;i<driveLayers.Length;i++)if(!driveLayers[i]){
                 driveLayers[i]=Resources.Load<AudioClip>("Reflex/"+roadBanks[i]);
                 if(driveLayers[i])driveLayers[i].LoadAudioData();
             }
         }
         AudioSource circulation,currentBed,oldBed;
-        float rollPhase,rollClock,nextGround;
+        float rollPhase,rollClock;
         int rollingOn=-1;
-        int SurfaceAtWheel(Vector3 pos){
-            if(owner.world.Map.RiverAbove(pos+Vector3.up*.02f))return 7;
-            string name=owner.Facilities.GroundBank(pos);
-            int count=Physics.RaycastNonAlloc(pos+Vector3.up*.45f,Vector3.down,samples,.96f,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            float closest=.96f;
-            for(int i=0;i<count;i++){
-                var h=samples[i];var c=h.collider;
-                if(h.distance>=closest||h.normal.y<.54f||Self(c)||c is CharacterController)continue;
-                if(!c.TryGetComponent<ValleySurface>(out var finish))continue;
-                closest=h.distance;
-                if(finish.bank is not (null or "terrain"))name=finish.bank;
-            }
-            return SurfaceIndex(name);
-        }
         static int SurfaceIndex(string bank)=>bank switch{
-            "asphalt" or "outdoorPath" or "indoorStone" or "floor" or "tile"=>3,
+            "asphalt" or "outdoorPath" or "indoorStone" or "floor" or "tile" or "concrete"=>3,
             "rock" or "stone" or "rockStair" or "outdoorStone" or "gravel"=>4,
             "sand" or "riverSand"=>5,
             "indoorWood" or "wood" or "outdoorWood" or "woodStair"=>6,
@@ -85,48 +71,84 @@ namespace ValleyCamcorder
             if(circulation)circulation.Stop();
             if(currentBed)currentBed.Stop();
             if(oldBed)oldBed.Stop();
-            rollingOn=-1;rollPhase=0;
+            if(chipVoice)chipVoice.Stop();
+            listenToPads=false;contactBanks=0;
+            padMetres=rollInput=sampleAfter=untilChip=0;
+            rollingOn=roadLead=roadOther=-1;rollPhase=0;
         }
-        void RollingSound(float speed,float rpm,float cabin,bool audible,int overrideBank=-1){
+        AudioSource RoadLoop(){
+            var v=DriveVoice(null,true,25);
+            v.loop=true;v.priority=132;v.spread=28;v.volume=0;
+            return v;
+        }
+        static void PlayBed(AudioSource voice,int bank,float amount,float speed,float modulation,float turn,float dt){
+            float level=0;
+            if(bank>=0&&driveLayers[bank]&&amount>0){
+                if(voice.clip!=driveLayers[bank]||!voice.isPlaying){
+                    voice.Stop();voice.volume=0;voice.clip=driveLayers[bank];
+                    voice.time=Time.time%voice.clip.length;voice.Play();
+                }
+                float bite=bank switch{3=>.081f,4=>.191f,5=>.181f,6=>.127f,7=>.139f,_=>.124f};
+                level=amount*bite*(1+.24f*turn);
+                voice.pitch=.69f+Mathf.Min(.68f,.051f*speed)+modulation;
+            }
+            voice.volume=Mathf.MoveTowards(voice.volume,level,dt*1.33f);
+            if(voice.isPlaying&&voice.volume==0)voice.Stop();
+        }
+        int drumFrame=-1;
+        void RollingSound(float speed,float rpm,float cabin,bool audible,int overrideBank=-1,bool close=true){
+            // --rail-review uses one isolated drum take instead of running
+            // two different materials through the same sources in one frame.
+            if(overrideBank>=0)drumFrame=Time.frameCount;
+            else if(drumFrame==Time.frameCount)return;
             float dt=Mathf.Min(.12f,Time.deltaTime);
-            float v=speed+(tracks?Mathf.Abs(Steer)*.55f:0);
-            if(!audible||v<.05f){
+            if(!audible){if(rollingOn>=0||listenToPads)ParkLoop();return;}
+            float belt=tracks?Mathf.Abs(Steer)*68*Mathf.Deg2Rad*(fit?.s[3]??.846f)*SizeFactor:0;
+            float v=Mathf.Max(speed,belt);
+            listenToPads=v>=.05f;
+            float advance=ReviewDrive||overrideBank>=0?v*dt:padMetres;
+            padMetres=0;
+            if(v<.05f){
                 if(rollingOn<0)return;
                 rollPhase=Mathf.MoveTowards(rollPhase,0,dt*4);
-                if(rollPhase<=0||!audible){ParkLoop();return;}
-            }else rollPhase=Mathf.MoveTowards(rollPhase,Mathf.InverseLerp(.03f,tracks?4.3f:6.4f,v),dt*3.8f);
-            AudioSource Loop(){
-                var a=DriveVoice(null,true);a.loop=true;a.priority=132;a.maxDistance=25;
-                a.spread=28;a.volume=0;return a;
-            }
+                if(rollPhase<=0){ParkLoop();return;}
+            }else rollPhase=Mathf.MoveTowards(rollPhase,Mathf.Sqrt(Mathf.InverseLerp(.03f,tracks?4.3f:6.4f,v)),dt*4);
             if(!circulation){
-                circulation=Loop();currentBed=Loop();oldBed=Loop();
+                circulation=RoadLoop();currentBed=RoadLoop();oldBed=RoadLoop();
                 circulation.clip=driveLayers[tracks?1:0];
             }
-            if(rollingOn<0||Time.time>=nextGround||overrideBank>=0){
-                nextGround=Time.time+Mathf.Lerp(.22f,.085f,rollPhase);
-                var sample=transform.TransformPoint(.38f*Steer,0,Speed>=0?.97f:-.97f);
-                int type=overrideBank>=0?overrideBank:SurfaceAtWheel(sample);
-                if(type!=rollingOn){
+            // A clamped test bench has no suspension pass. Its floor is
+            // sampled once, not once per rendering frame.
+            if(overrideBank<0&&roadLead<0&&ReviewDrive&&Floor(transform.position,out var pad,out var h)){
+                int type=WheelBank(owner,pad,h);
+                ReadPatches(type*0x1111);
+            }
+            int lead=overrideBank>=0?overrideBank:roadLead;
+            int other=overrideBank>=0?-1:roadOther;
+            if(lead<0)return;
+            if(rollingOn!=lead){
+                if(oldBed.clip==driveLayers[lead]||currentBed.isPlaying&&oldBed.volume<=currentBed.volume)
                     (currentBed,oldBed)=(oldBed,currentBed);
-                    rollingOn=type;
-                    currentBed.Stop();currentBed.volume=0;currentBed.clip=driveLayers[type];
-                    if(currentBed.clip){currentBed.time=Time.time%.94f;currentBed.Play();}
-                }
+                rollingOn=lead;
             }
             if(circulation.clip&&!circulation.isPlaying)circulation.Play();
-            rollClock+=v*dt;
+            rollClock+=advance;
             float turn=Mathf.Abs(Steer);
-            float modulation=.016f*Mathf.Sin(rollClock*5.7f)+.009f*Mathf.Sin(rollClock*12.2f);
-            float heard=rollPhase*(1-.32f*cabin);
+            float travel=tracks?Mathf.Max(.3f,pinPitch*SizeFactor*11):2*Mathf.PI*(fit==null?.367f:fit.s[2])*SizeFactor;
+            float cycle=Mathf.Repeat(rollClock/travel,1)*Mathf.PI*2;
+            float pressure=Mathf.Clamp01(effort*.91f+.26f*turn);
+            rollInput=Mathf.MoveTowards(rollInput,pressure,dt*5.9f);
+            float pulse=Mathf.Sin(cycle)*.064f+Mathf.Sin(rollClock*6.17f)*.031f;
+            float modulation=.013f*Mathf.Sin(rollClock*5.7f)+.009f*Mathf.Sin(rollClock*12.2f);
+            float heard=rollPhase*(1-.29f*cabin);
             circulation.spatialBlend=currentBed.spatialBlend=oldBed.spatialBlend=1-.86f*cabin;
-            circulation.volume=(tracks?.24f:.153f)*heard*(rollingOn==7?.31f:1);
-            circulation.pitch=Mathf.Clamp(.54f+.078f*v+.16f*rpm+modulation,.51f,1.57f);
-            oldBed.volume=Mathf.MoveTowards(oldBed.volume,0,dt*1.12f);
-            if(oldBed.isPlaying&&oldBed.volume==0)oldBed.Stop();
-            float bite=rollingOn switch{3=>.086f,4=>.177f,5=>.157f,7=>.129f,_=>.117f};
-            currentBed.volume=Mathf.MoveTowards(currentBed.volume,heard*bite*(1+.25f*turn),dt*1.2f);
-            currentBed.pitch=.69f+Mathf.Min(.68f,.051f*v)+modulation;
+            circulation.volume=(tracks?.205f+.109f*rollInput:.127f+.082f*rollInput)*heard*
+                               (rollingOn==7?.29f:1)*(1+pulse);
+            circulation.pitch=Mathf.Clamp(.537f+(tracks?.091f:.061f)*v+.114f*rpm+.125f*rollInput+modulation,.51f,1.78f);
+            float share=overrideBank>=0?1:Mathf.Sqrt(leadWeight);
+            PlayBed(currentBed,lead,heard*share,v,modulation,turn,dt);
+            PlayBed(oldBed,other,heard*Mathf.Sqrt(otherWeight),v,-modulation,turn,dt);
+            ContactGrain(advance,v,cabin,rollInput,close,overrideBank);
         }
     }
 }

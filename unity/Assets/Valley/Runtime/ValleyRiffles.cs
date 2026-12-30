@@ -440,7 +440,13 @@ namespace ValleyCamcorder
         internal void Finish(Transform roads,Transform terrain)
         {
             var ground=new ValleyGroundSurface();
-            foreach(var tile in terrain.GetComponentsInChildren<MeshFilter>())ground.Add(tile);
+            var mask=ValleyRidgePass.Enabled?new ValleyRidgeGrid():null;
+            var tiles=terrain.GetComponentsInChildren<MeshFilter>();
+            foreach(var tile in tiles){
+                var render=mask!=null?tile.GetComponent<MeshRenderer>():null;
+                ground.Add(tile,render&&render.enabled&&!render.forceRenderingOff?mask:null);
+            }
+            if(mask!=null)terrain.parent.gameObject.AddComponent<ValleyRidgePass>().Prepare(mask);
             foreach(var b in map.river)
             {
                 if(b.z< -310||b.z>175||Mathf.Abs(b.z+128)<10)continue;

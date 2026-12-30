@@ -124,6 +124,7 @@ namespace ValleyCamcorder
   }
 
   IEnumerator ReviewGunnery(ValleyHouseArmor car,string folder){
+   if(BattleRules.Has("--reticle-review")){yield return ReviewVehicleSights(car,folder);yield break;}
    bool scout=BattleRules.Has("--gunnery-scout"),images=!BattleRules.Has("--gunnery-no-images");
    string kit=scout?"S4":"H3";
    int feed=scout?3:0;

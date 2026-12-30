@@ -165,8 +165,8 @@ namespace ValleyCamcorder
    if(Human){shockTime=Time.time;shockSide=Mathf.Sign(transform.InverseTransformPoint(at).x);shockForce=.21f;}
   }
   internal Vector3 rangePoint;
-  static readonly string[] marks={"10","20","30","40","50","60","70","80"};
-  readonly Vector3[] graduations=new Vector3[8];
+  static readonly string[] marks={"10","20","30","40","50","60","70","80","90","100","110","120","130","140","150","160","170","180"};
+  readonly Vector3[] graduations=new Vector3[marks.Length];
   Vector3 stop,markOrigin;
   float gateTime,markSpeed;
   int markCount,prevWeapon=-1,metres;
@@ -187,7 +187,7 @@ namespace ValleyCamcorder
    prevWeapon=kind;markSpeed=Speed;sightAngle=rot;markOrigin=origin;gateTime=Time.time+.072f;
    bool mg=!rocket&&!flame&&slot==1;
    var velocity=mg?MuzzleVelocity(dir):dir*(rocket?36:110);var wind=ValleyFlight.Wind;
-   float k=rocket?.0028f:mg?MGDrag:.0019f,cap=flame?18:mg?MGRange:180;
+   float k=rocket?.0028f:mg?MGDrag:.0019f,cap=flame?JetReach:mg?MGRange:180;
    float travel=0;markCount=0;bool blocked=false;
    var p=origin;
    for(int i=0;i<128&&travel<cap;i++){
@@ -198,7 +198,7 @@ namespace ValleyCamcorder
     float length=Mathf.Min(chord.magnitude,cap-travel);
     if(length<.001f)break;
     var axis=chord.normalized;
-    int count=Physics.SphereCastNonAlloc(p,flame?.116f:mg?MGRadius:.083f,axis,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    int count=Physics.SphereCastNonAlloc(p,flame?JetRadius:mg?MGRadius:.083f,axis,samples,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     for(int j=0;j<count;j++){
      var h=samples[j];
      if(h.distance<length&&!Self(h.collider)){length=h.distance;blocked=true;}
@@ -215,61 +215,199 @@ namespace ValleyCamcorder
     hitLabel=metres<0?$"{-metres} M+":" "+metres+" M";
    }
   }
+  // Render in the active camera rectangle, including 4:3 pillarboxes.
+  // Distances are integrated from the live tube, never from the chase eye.
+  static readonly string[] metreTags=BuildMetres();
+  static string[] BuildMetres(){
+   var tags=new string[181];
+   for(int i=0;i<tags.Length;i++)tags[i]=i.ToString();
+   return tags;
+  }
+  // The drive panel is drawn on a centred 960 x 720 canvas even on
+  // widescreen displays. Include the health tag and the full key legend.
+  internal static Rect DriveCorner(Rect frame){
+   float k=Mathf.Min(Screen.width/960f,Screen.height/720f);
+   float right=Mathf.Max(frame.xMin+frame.width*.23f,Screen.width*.5f-256*k);
+   return Rect.MinMaxRect(frame.xMin,frame.yMin+.53f*frame.height,right,frame.yMax);
+  }
+  bool highPrompt;
+  internal float PromptRow(Rect frame){
+   if(owner.view&&hitLabel!=null){
+    var p=owner.view.WorldToScreenPoint(stop);
+    float y=p.z<=0?.5f:(Screen.height-p.y-frame.yMin)/frame.height;
+    highPrompt=y>(highPrompt?.655f:.715f)&&y<=1;
+   }
+   return frame.yMin+frame.height*(highPrompt?.279f:.798f);
+  }
   void Reticle(){
    if(Event.current.type!=EventType.Repaint||!owner.view||owner.Health<=0||!Scout&&slot==2)return;
+   if(aimFilm!=null&&aimFilm.reference){DrawSight195();return;}
    bool rocket=Scout?!scoutPrimary:slot==0&&primary==1;
    bool flame=!rocket&&slot==0&&primary==2;
    RangeFlight(rocket,flame,Scout&&rocket);
-   var old=GUI.color;
-   var ink=flame?new Color(1,.54f,.12f):rocket?new Color(1,.87f,.31f):new Color(.58f,1,.93f);
-   float u=Mathf.Clamp(Screen.height/840f,.82f,2.5f);
    var cam=owner.view;
-   bool blockedAim=Scout&&(Mathf.Abs(localSeat.pan)>=32||Mathf.Abs(localSeat.tilt)>=24);
-   if(blockedAim)ink=new Color(.98f,.36f,.18f);
-   if(numbers==null)numbers=new GUIStyle(GUI.skin.label){font=Resources.Load<Font>("ValleyTape/Tape"),alignment=TextAnchor.MiddleCenter,padding=new RectOffset()};
-   numbers.fontSize=Mathf.RoundToInt(15*u);
-   numbers.normal.textColor=Color.white;
-   void Bar(float cx,float cy,float w,float h){
-    var rect=new Rect(Mathf.Round(cx-w*u/2),Mathf.Round(cy-h*u/2),Mathf.Max(1,Mathf.Round(w*u)),Mathf.Max(1,Mathf.Round(h*u)));
-    GUI.color=new Color(.024f,.032f,.066f,.89f);GUI.DrawTexture(new Rect(rect.x-1,rect.y-1,rect.width+2,rect.height+2),Texture2D.whiteTexture);
-    GUI.color=ink;GUI.DrawTexture(rect,Texture2D.whiteTexture);
-   }
-   void Read(float cx,float cy,string label,float width){
-    var rect=new Rect(cx-width*u*.5f,cy-10*u,width*u,20*u);
-    GUI.color=new Color(.014f,.018f,.05f,.78f);GUI.DrawTexture(rect,Texture2D.whiteTexture);
-    GUI.color=ink;GUI.Label(rect,label,numbers);
-   }
+   var frame=cam.pixelRect;
+   frame.y=Screen.height-frame.yMax;
+   if(frame.width<80||frame.height<80)return;
+   float u=Mathf.Clamp(frame.height/804f,.83f,2.62f);
+   int edge=Mathf.Max(2,Mathf.RoundToInt(1.8f*u));
    Vector3 Project(Vector3 p){
-    var s=cam.WorldToScreenPoint(p);s.y=Screen.height-s.y;return s;
+    var s=cam.WorldToScreenPoint(p);
+    s.y=Screen.height-s.y;
+    return s;
    }
-   var target=Project(stop);
-   float x=target.x,y=target.y;
-   if(target.z<=0||blockedAim||x<0||y<0||x>Screen.width||y>Screen.height){x=Screen.width*.5f;y=Screen.height*.5f;blockedAim=true;}
-   if(rocket&&!blockedAim){
-    float previous=-100;
+   var t=Project(stop);
+   bool limit=t.z<=0||!frame.Contains((Vector2)t)||Scout&&(Mathf.Abs(localSeat.pan)>=32||Mathf.Abs(localSeat.tilt)>=24);
+   float x=limit?frame.center.x:t.x,y=limit?frame.center.y:t.y;
+   Color shadow=new(.012f,.019f,.036f,.965f);
+   Color ink=limit?new(1,.39f,.21f):flame?new(1,.585f,.144f):rocket?new(1,.906f,.36f):new(.48f,1,.93f);
+   Color hot=flame||rocket?new Color(1,.985f,.83f):new Color(.94f,1,1);
+   var saved=GUI.color;
+   int layer=GUI.depth;
+   GUI.depth=-2;
+   var oldContents=GUI.contentColor;
+   var style=numbers??=new GUIStyle(GUI.skin.label){font=Resources.Load<Font>("ValleyTape/Tape"),alignment=TextAnchor.MiddleCenter,padding=new RectOffset()};
+   int size=Mathf.RoundToInt(17.5f*u);
+   style.normal.textColor=Color.white;
+   GUI.contentColor=Color.white;
+   void Box(Rect rect,Color c){
+    GUI.color=c;GUI.DrawTexture(rect,Texture2D.whiteTexture);
+   }
+   void Mark(float cx,float cy,float w,float h,Color c,bool core=false){
+    w=Mathf.Max(2,Mathf.Round(w*u));h=Mathf.Max(2,Mathf.Round(h*u));
+    var rect=new Rect(Mathf.Round(cx-w*.5f),Mathf.Round(cy-h*.5f),w,h);
+    Box(new Rect(rect.x-edge,rect.y-edge,w+2*edge,h+2*edge),shadow);
+    Box(rect,c);
+    if(core&&aimFilm!=null){aimFilm.core=rect;aimFilm.edge=edge;}
+   }
+   void Text(Rect rect,string label,int px,Color tint){
+    GUI.color=tint;
+    if(style.fontSize!=px)style.fontSize=px;
+    GUI.Label(rect,label,style);
+   }
+
+   float wide=(flame?106:rocket?89:83)*u;
+   float tall=rocket&&!limit?108*u:28*u;
+   float sign=x+wide+38*u<=frame.xMax?1:-1;
+   var card=new Rect(Mathf.Round(Mathf.Clamp(x+(sign>0?35*u:-35*u-wide),frame.x+u*3,frame.xMax-wide-u*3)),
+       Mathf.Round(Mathf.Clamp(y-tall*.5f,frame.y+3*u,frame.yMax-tall-3*u)),Mathf.Round(wide),Mathf.Round(tall));
+   var lower=DriveCorner(frame);
+   void PlaceCard(){
+    // Above the instruction strip and clear of the left-hand instrument.
+    card.y=Mathf.Round(Mathf.Min(card.y,frame.y+.754f*frame.height-card.height));
+    if(card.Overlaps(lower))card.x=Mathf.Ceil(lower.xMax+4*u);
+   }
+   PlaceCard();
+   int ticks=0,labels=0,arcs=0;
+   float span=0;
+   if(aimFilm!=null)aimFilm.Begin(frame,card,stop,metres,rocket,flame,limit);
+   if(!limit&&rocket){
+    // Major ticks follow world points at ten metres of travel. Omit
+    // overlapping ticks but preserve the independent one-metre scale.
+    float prior=-100,last=-100;
     for(int i=0;i<markCount;i++){
-     var s=Project(graduations[i]);
-     if(s.z<=0||Mathf.Abs(y-s.y)<16*u)continue;
-     Bar(s.x,s.y,(i&1)==1?17:7,1);
-     if(Mathf.Abs(s.y-previous)>22*u&&(i%2==1||i==0)){Read(s.x-28*u,s.y,marks[i],25);previous=s.y;}
+     var a=Project(graduations[i]);
+     if(a.z<=0||Mathf.Abs(a.y-y)<32*u||Mathf.Abs(a.y-prior)<6*u||
+        a.x<frame.x+10*u||a.x>frame.xMax-10*u||a.y<frame.y+12*u||a.y>frame.yMax-12*u||
+        a.y>frame.y+.753f*frame.height||lower.Contains((Vector2)a)||
+        card.Overlaps(new Rect(a.x-11*u,a.y-6*u,22*u,12*u)))continue;
+     prior=a.y;
+     Mark(a.x,a.y,(i+1)%2==0?16:9,2,ink);
+     var text=new Rect(a.x-54*u,a.y-10*u,39*u,20*u);
+     if(text.xMin<frame.xMin||card.Overlaps(text)||text.Overlaps(lower)||Mathf.Abs(last-a.y)<23*u)continue;
+     Box(text,shadow);Text(text,marks[i],Mathf.RoundToInt(14*u),ink);
+     last=a.y;labels++;
     }
    }
-   for(int sign=-1;sign<=1;sign+=2){
-    if(flame){
-     for(int j=-3;j<=3;j++){
-      float a=j*.334f;
-      Bar(x+sign*u*22*Mathf.Cos(a),y+u*22*Mathf.Sin(a),4,4);
+   if(!limit&&flame){
+    // The outer lips indicate the angular limits of the live fan at the
+    // centre-line contact distance. No extra visibility casts on repaint.
+    float reach=Vector3.Distance(stop,markOrigin);
+    for(int side=-1;side<=1;side+=2){
+     var dir=Quaternion.AngleAxis(side*JetHalf*JetAngle,Active.up)*Active.forward;
+     var p=Project(markOrigin+dir*reach);
+     if(p.z<.02f||p.x<frame.x+7*u||p.x>frame.xMax-7*u||p.y<frame.y+16*u||p.y>frame.yMax-16*u)continue;
+     span=Mathf.Max(span,Mathf.Abs(p.x-x));
+     if(Mathf.Abs(p.x-x)<34*u)continue;
+     Mark(p.x,p.y,2.6f,17,ink);
+     Mark(p.x-side*4*u,p.y-8*u,7,2.5f,hot);
+     Mark(p.x-side*4*u,p.y+8*u,7,2.5f,ink);
+     arcs++;
+    }
+    // Place the readout beneath the fan. The six steps show 3 m each.
+    card.x=Mathf.Round(Mathf.Clamp(x-card.width*.5f,frame.x+3*u,frame.xMax-card.width-3*u));
+    card.y=Mathf.Round(y+72*u<frame.y+.754f*frame.height?y+38*u:y-67*u);
+    PlaceCard();
+   }
+   if(!limit&&rocket){
+    int at=Mathf.Abs(metres);
+    float mid=card.center.y;
+    // Consecutive one-metre ticks remain readable when the projected
+    // flight points coalesce near the horizon or a foreground wall.
+    float strip=sign>0?card.xMin:card.xMax;
+    var track=new Rect(sign>0?strip:strip-47*u,card.y,47*u,card.height);
+    Box(track,new Color(.018f,.022f,.038f,.81f));
+    for(int i=-6;i<=6;i++){
+     int v=at+i;
+     if(v<0||v>=metreTags.Length)continue;
+     bool major=v%5==0;
+     float h=Mathf.Round(mid-7.9f*i*u);
+     float width=(major?15:8)*u;
+     Box(new Rect(sign>0?strip+2*u:strip-2*u-width,h,width,Mathf.Max(1,Mathf.Round((major?2:1.4f)*u))),ink);
+     if(major&&Mathf.Abs(i)>=3){
+      Text(new Rect(sign>0?strip+16*u:strip-47*u,h-9*u,31*u,18*u),metreTags[v],Mathf.RoundToInt(12*u),hot);
      }
-     Bar(x,y+sign*u*11,2,7);
-    }else{
-     Bar(x+u*sign*14,y,rocket?16:10,2);
-     Bar(x,y+u*sign*14,2,9);
-     if(rocket)Bar(x+u*sign*22,y,2,8);
+     ticks++;
     }
    }
-   if(!blockedAim)Bar(x,y,3,3);
-   Read(x+u*64,y,blockedAim?"LIMIT":hitLabel,74);
-   GUI.color=old;
+
+   var panel=new Rect(card.x,Mathf.Round(card.center.y-12*u),card.width,Mathf.Round(24*u));
+   Box(panel,shadow);
+   Box(new Rect(sign>0?panel.x:panel.xMax-3*u,panel.y,3*u,panel.height),ink);
+   Text(panel,limit?"LIMIT":hitLabel,size,limit?ink:hot);
+   if(rocket&&!limit){
+    int at=Mathf.Abs(metres);
+    for(int i=-1;i<=1;i++){
+     int v=at+i;
+     if(v<0||v>=metreTags.Length)continue;
+     float w=(i==0?12:7)*u;
+     float left=sign>0?panel.x:panel.xMax-w;
+     Box(new Rect(left,Mathf.Round(card.center.y-i*7.9f*u-1*u),w,Mathf.Max(2,2*u)),i==0?hot:ink);
+    }
+   }
+   if(!limit&&flame){
+    float segment=card.width/6;
+    for(int n=0;n<6;n++){
+     float amount=Mathf.Clamp01((Mathf.Abs(metres)-n*3f)/3f);
+     var bar=new Rect(card.x+segment*n,Mathf.Round(panel.yMax),segment-1,5*u);
+     Box(bar,shadow);bar.width*=amount;
+     if(bar.width>0)Box(bar,ink);
+    }
+   }
+   for(int s=-1;s<=1;s+=2){
+    if(limit){
+     Mark(x+s*12*u,y,4,15,ink);
+     Mark(x,y+s*10*u,15,4,ink);
+    }else if(flame){
+     // Stepped, flared nozzle. A white pin remains legible within the jet.
+     Mark(x+s*20*u,y-7*u,4,13,ink);
+     Mark(x+s*17*u,y+3*u,5,9,ink);
+     Mark(x+s*12*u,y+12*u,6,6,ink);
+     Mark(x+s*8*u,y+18*u,5,5,hot);
+     Mark(x+s*14*u,y-15*u,8,3,hot);
+    }else{
+     float gap=rocket?16:slot==1?14:17;
+     Mark(x+s*gap*u,y,rocket?16:slot==1?11:14,3.6f,ink);
+     Mark(x,y+s*(gap-1)*u,3.6f,12,ink);
+     if(rocket)Mark(x+s*25*u,y,3.5f,14,ink);
+     else if(slot==0)Mark(x+s*24*u,y,3.2f,9,ink);
+    }
+   }
+   if(!limit)Mark(x,y,4.1f,4.1f,hot,true);
+   if(aimFilm!=null)aimFilm.Layout(card,ticks,labels,arcs,span);
+   GUI.depth=layer;
+   GUI.contentColor=oldContents;
+   GUI.color=saved;
   }
  }
 }

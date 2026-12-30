@@ -28,6 +28,7 @@ namespace ValleyCamcorder
  public sealed partial class ValleyTape
  {
   IEnumerator ReviewMotorTrack(ValleyHouseArmor entered,string folder){
+   if(BattleRules.Has("--drive-contact")){yield return ReviewRoadContact(entered,folder);yield break;}
    var origin=entered.transform.position;
    var axis=entered.transform.forward;
    var avatar=player.GetComponent<ValleyYunmi>();
