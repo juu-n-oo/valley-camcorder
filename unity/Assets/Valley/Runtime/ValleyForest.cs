@@ -492,7 +492,9 @@ namespace ValleyCamcorder
             }
             PrepareGroundcover();
             var detail=Resources.LoadAll<Mesh>("HwayangSites");
-            roots=Array.Find(detail,m=>m.name=="ValleyMesh-72-0");
+            var spread=Resources.LoadAll<Mesh>("HwayangRootSpread");
+            roots=Array.Find(spread,m=>m.name=="ValleyMesh-72-0");
+            if(!roots)roots=Array.Find(detail,m=>m.name=="ValleyMesh-72-0");
             ferns=Array.Find(detail,m=>m.name=="ValleyMesh-73-0");
             for(int j=0;j<branches.Length;j++){
                 int id=j==0?75:94+j;

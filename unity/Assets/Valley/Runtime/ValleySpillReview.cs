@@ -24,6 +24,46 @@ namespace ValleyCamcorder
    }
    return gap;
   }
+  bool BathContacts(){
+   Physics.SyncTransforms();
+   int matched=0,seen=0;
+   foreach(var suite in suites){
+    var room=suite.transform;
+    bool Across(float x,float y,bool glass){
+     var ray=new Ray(room.TransformPoint(x,y,-suite.depth-.177f),room.forward);
+     bool hit=false;
+     foreach(var result in Physics.RaycastAll(ray,.354f,Physics.AllLayers,QueryTriggerInteraction.Ignore)){
+      if(result.collider is not BoxCollider b)continue;
+      var pivot=room.InverseTransformPoint(b.transform.TransformPoint(b.center));
+      if(Mathf.Abs(pivot.z+suite.depth)>.003f)continue;
+      var pane=b.GetComponentInParent<ValleyFixture>();
+      if(glass){
+       if(!pane||pane.kind!="glass"||Mathf.Abs(room.InverseTransformPoint(pane.transform.position).x-x)>.003f||
+          Mathf.Abs(pivot.x-x)>.003f||Mathf.Abs(b.size.x-.29f)>.002f)return false;
+       var skin=pane.GetComponentInChildren<MeshFilter>();
+       if(!skin||!skin.sharedMesh||!skin.TryGetComponent<Renderer>(out var visible)||!visible.enabled||
+          visible.forceRenderingOff||Array.IndexOf(indexed,pane)<0)return false;
+       var local=room.InverseTransformPoint(skin.transform.TransformPoint(skin.sharedMesh.bounds.center));
+       if((local-pivot).sqrMagnitude>.000009f||
+          Mathf.Abs(Mathf.Abs(skin.transform.lossyScale.x)*skin.sharedMesh.bounds.size.x-b.size.x)>.002f)return false;
+       seen++;
+      }else if(pane&&pane.kind=="glass")return false;
+      hit=true;
+     }
+     return hit;
+    }
+    bool fit=Across(.365f,1.812f,true)&&Across(.705f,1.812f,true)&&
+             Across(.535f,1.812f,false)&&Across(.195f,1.812f,false)&&Across(.875f,1.812f,false)&&
+             Across(.535f,1.322f,false)&&Across(.535f,2.31f,false)&&Across(.097f,1.812f,false)&&
+             Across(1.1425f,1.812f,false)&&Across(1.5375f,1.812f,false);
+    if(fit)matched++;
+    else Debug.LogError($"DRAIN-BATH alignment failed {suite.name}");
+   }
+   bool valid=matched==suites.Length&&seen==2*suites.Length;
+   Debug.Log($"DRAIN-BATH rooms={matched}/{suites.Length} glass={seen} opaque={matched*8} pass={valid}");
+   return valid;
+  }
+
   internal IEnumerator RecordSpill(string folder,Action<string> frame){
    manualFloodClock=true;
    player.enabled=false;
@@ -35,6 +75,44 @@ namespace ValleyCamcorder
    var pairs=serviceBreaks.ToArray();
    Debug.Log($"DRAIN units={suites.Length} services={pairs.Length} voice={audio.HasCue("coupling")} ready={pass}");
    if(!pass){Application.Quit(1);yield break;}
+   // Continue independent drainage checks even if a pane is misaligned.
+   if(BattleRules.Has("--spill-rim"))pass&=BathContacts();
+   if(BattleRules.Has("--spill-pane")){
+    int visits=0;
+    foreach(var room in suites){
+     if(!room||!room.name.EndsWith(" suite 301",StringComparison.Ordinal))continue;
+     visits++;
+     var origin=room.transform;
+     Vector3 At(float x,float y,float z)=>origin.TransformPoint(x,y,-room.depth+z);
+     player.Warp(At(3.3f,.034f,4.7f),0);Physics.SyncTransforms();
+     Look(At(.535f,1.812f,-1.12f),At(.535f,1.812f,0));
+     string label="Pane-"+room.name.Split(' ')[0];
+     yield return shot;frame(label+"-0-whole");
+     bool Through(float x,float y,out RaycastHit pick)=>
+        Physics.Raycast(At(x,y,-.273f),origin.forward,out pick,.54f,player.interactionMask,QueryTriggerInteraction.Ignore);
+     var glass=Through(.365f,1.812f,out var hit)?hit.collider.GetComponentInParent<ValleyFixture>():null;
+     var other=Through(.705f,1.812f,out var adjacent)?adjacent.collider.GetComponentInParent<ValleyFixture>():null;
+     var before=glass&&other&&glass!=other&&glass.kind=="glass"&&other.kind=="glass";
+     int emitted=paneBursts;
+     if(before)BreachImpact(hit.collider,hit.point,origin.forward,1.1f);
+     yield return shot;frame(label+"-1-shatter");
+     Physics.SyncTransforms();
+     int through=0,beside=0,frameHits=0;
+     foreach(float y in new[]{1.571f,1.812f,2.055f}){
+      foreach(float dx in new[]{-.097f,0,.097f}){
+       if(!Through(.365f+dx,y,out _))through++;
+       if(Through(.705f+dx,y,out var b)&&other&&b.collider.GetComponentInParent<ValleyFixture>()==other)beside++;
+      }
+      if(Through(.535f,y,out var bar)&&bar.collider is BoxCollider trim&&SuiteWindowPost(trim))frameHits++;
+     }
+     bool pane=before&&glass.Broken&&!glass.gameObject.activeInHierarchy&&!other.Broken&&
+         through==9&&beside==9&&frameHits==3&&room.breaches.Count==0&&
+         paneBursts==emitted+1&&lastPaneVariants==6&&lastPanePieces>0;
+     pass&=pane;
+     Debug.Log($"DRAIN-PANE {room.name} intact={before} clear={through}/9 kept={beside}/9 posts={frameHits}/3 bursts={paneBursts-emitted} variants={lastPaneVariants} pieces={lastPanePieces} pass={pane}");
+    }
+    pass&=visits==3;
+   }
    var tap=view.gameObject.AddComponent<ValleyMixTap>();tap.StartTap(32);
    foreach(var a in suites){
     if(!a||a.transform.position.y<1)continue;
@@ -60,6 +138,67 @@ namespace ValleyCamcorder
     float gap=(a.width-2.86f+1.95f)*.5f;
     Look(Spot(gap+.5f,.57f,-4.9f),Spot(gap,.41f,0));
     string label="Drain"+count;
+    if(BattleRules.Has("--spill-rim")){
+     // The centre mullion sits atop a separate 946 mm apron. Its
+     // inner fastener and both jambs share one pre-batched mesh.
+     int Furniture(){
+      int standing=0;
+      foreach(var item in settings)if(item&&!item.Free)standing++;
+      return standing;
+     }
+     (int latch,int left,int right,int runners) Fittings(){
+      int latch=0,left=0,right=0,runners=0;
+      var surface=a.sashes?a.sashes.sharedMesh:null;
+      if(!surface||!surface.isReadable)return (0,0,0,0);
+      var points=surface.vertices;var index=surface.triangles;
+      var into=room.worldToLocalMatrix*a.sashes.transform.localToWorldMatrix;
+      for(int k=0;k<index.Length;k+=3){
+       var v=into.MultiplyPoint3x4((points[index[k]]+points[index[k+1]]+points[index[k+2]])/3);
+       float dx=v.x-gap;
+       if(Mathf.Abs(v.z+a.depth)>.24f)continue;
+       if(Mathf.Abs(v.y-.95f)<.066f||Mathf.Abs(v.y-2.05f)<.049f){
+        float x0=into.MultiplyPoint3x4(points[index[k]]).x-gap;
+        float x1=into.MultiplyPoint3x4(points[index[k+1]]).x-gap;
+        float x2=into.MultiplyPoint3x4(points[index[k+2]]).x-gap;
+        if(Mathf.Min(x0,Mathf.Min(x1,x2))<-.22f&&Mathf.Max(x0,Mathf.Max(x1,x2))>.22f)runners++;
+       }
+       if(v.y<1.02f||v.y>2f)continue;
+       if(Mathf.Abs(dx)<.09f)latch++;
+       if(Mathf.Abs(dx+.725f)<.103f)left++;
+       if(Mathf.Abs(dx-.725f)<.103f)right++;
+      }
+      return (latch,left,right,runners);
+     }
+     bool Solid(float x,float y){
+      var ray=new Ray(Spot(x,y,-.24f),room.forward);
+      foreach(var hit in Physics.RaycastAll(ray,.49f,player.interactionMask,QueryTriggerInteraction.Ignore))
+       if(hit.collider is BoxCollider solid&&solid.enabled&&SceneryContact(solid))return true;
+      return false;
+     }
+     Look(Spot(gap+.42f,1.49f,1.7f),Spot(gap,1.415f,.04f));
+     yield return shot;frame(label+"-RimBefore");
+     var original=Fittings();int baseline=a.breaches.Count;
+     int beforeFurniture=Furniture();
+     bool intact=Solid(gap,1.21f)&&Solid(gap,.48f);
+     bool removed=Hit(gap,1.21f,-a.depth,Vector3.back);
+     int ticks=0;
+     while(FrontCutsQueued&&ticks<420){ticks++;yield return null;}
+     Physics.SyncTransforms();
+     var final=Fittings();
+     bool sides=Solid(gap-.725f,1.21f)&&Solid(gap+.725f,1.21f);
+     bool apron=Solid(gap,.48f);
+     bool clear=!Solid(gap,1.21f);
+     bool isolated=baseline==a.breaches.Count;
+     int afterFurniture=Furniture();
+     bool valid=removed&&intact&&clear&&sides&&apron&&isolated&&!FrontCutsQueued&&
+                beforeFurniture==afterFurniture&&original.runners>0&&original.runners==final.runners&&
+                original.latch>0&&final.latch==0&&original.left>0&&original.right>0&&
+                original.left==final.left&&original.right==final.right;
+     Debug.Log($"DRAIN-RIM {room.name} intact={intact} clear={clear} sill={apron} sides={sides} isolated={isolated} latch={original.latch}->{final.latch} jambs={original.left}/{original.right}->{final.left}/{final.right} runners={original.runners}->{final.runners} furniture={beforeFurniture}->{afterFurniture} ticks={ticks} pass={valid}");
+     pass&=valid;
+     yield return shot;frame(label+"-RimAfter");
+     Look(Spot(gap+.5f,.57f,-4.9f),Spot(gap,.41f,0));
+    }
     if(count==1){
      // Punch the exterior opening first, before the fixture leaks.
      pass&=Hit(gap,.52f,-a.depth,Vector3.back);

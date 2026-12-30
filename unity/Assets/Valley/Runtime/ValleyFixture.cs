@@ -431,11 +431,11 @@ namespace ValleyCamcorder
                 }
                 if(durability<=0) {Break(at);return;}
             }
-            if(kind=="table" || kind=="chair")
+            if(kind is "table" or "chair" or "desk" or "rack")
             {
                 var push=direction.sqrMagnitude>.01f ? direction : transform.forward;
-                Nudge(push*impulse,at,impulse*.4f);
-                if(kind=="table")
+                if(kind is "table" or "chair")Nudge(push*impulse,at,impulse*.4f);
+                if(kind!="chair")
                 {
                     hitCooldown+=impulse;
                     if(hitCooldown>6.2f)

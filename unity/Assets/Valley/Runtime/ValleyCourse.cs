@@ -18,8 +18,10 @@ namespace ValleyCamcorder
   public bool loose;
   public ValleyBay left,right,sign;
   public bool Stone=>kind=="course";
-  public bool Rail=>kind is "bar" or "end";
-  public bool Free=>!body||!body.enabled;
+  internal ValleyBay owner;
+  internal Action release;
+  public bool Rail=>kind is "bar" or "end" or "trail";
+  public bool Free=>owner?owner.Free:!body||!body.enabled;
  }
 
  internal sealed partial class ValleyMapInteractions
@@ -91,9 +93,15 @@ namespace ValleyCamcorder
     }
     replacements.Add((f,archive.ReadBytes((n+7)/8)));
    }
+   // Bind complete rail strips before the proximity mask for old benches
+   // runs. The original bench at proxy 718 touched the end cap of rail
+   // 717. Removing those three faces broke the strip's nine-bay topology.
+   // Only a batch verified against every rail contact has its own cut path.
+   FitTrailRails(filters,originals.Values);
    var indices=new List<int>();
    foreach(var change in replacements){
     var f=change.f;
+    if(separateRails.Contains(f))continue;
     var original=f.sharedMesh;
     original.GetTriangles(indices,0);
     int count=0;
@@ -109,6 +117,7 @@ namespace ValleyCamcorder
     damagedTiles.Add(remain);
    }
    foreach(var old in retire){old.enabled=false;retiredProxies++;}
+   FitDesks(filters,originals.Values);
    courseFinish=new Material(Shader.Find("Valley/Weathered Surface")){name="Fired clay and granite",enableInstancing=true};
    courseFinish.SetFloat("_Kind",98);
    courseFinish.SetFloat("_Smoothness",.126f);
@@ -135,6 +144,7 @@ namespace ValleyCamcorder
      piece.body.size=ValleyQuarter.Point(s.size);
      piece.body.center=new Vector3(0,piece.body.size.y*.5f+s.lift,0);
      t.gameObject.AddComponent<ValleySurface>().bank=piece.Stone?"outdoorStone":"outdoorWood";
+     if(piece.Rail)DeckRails(piece,models[s.id]);
      if(s.loose is {Length:>0}){
       piece.looseParts=Array.ConvertAll(s.loose,id=>models[id]);
       t.GetComponent<MeshRenderer>().sharedMaterial=roomFinish;
@@ -170,6 +180,7 @@ namespace ValleyCamcorder
     if(!rubbleParts.TryGetValue(s.kind,out var group))rubbleParts[s.kind]=group=new();
     group.Add(models[s.id]);
    }
+   LoadBreaks();
    ReserveShards(104);
    FitEaves(filters);
    foreach(var step in settings)foreach(var part in step.looseParts)shardDraw.TryAdd(part,new Rendering{poses=new Matrix4x4[shards.Length],indoor=true});
@@ -179,6 +190,7 @@ namespace ValleyCamcorder
   void DamageBay(ValleyBay bay,Vector3 hit,Vector3 push,float energy,bool ram)
   {
    if(!bay||bay.Free||energy<=0)return;
+   if(bay.owner)bay=bay.owner;
    float strength=bay.Stone?2.1f:bay.kind=="sign"?.39f:bay.Rail?.67f:.85f;
    var near=NearbyDebris(hit);
    bool tile=bay.Stone&&bay.transform.InverseTransformPoint(hit).y>bay.body.center.y+bay.body.size.y*.5f-.23f;
@@ -192,6 +204,9 @@ namespace ValleyCamcorder
    var t=bay.transform;
    var foot=t.TransformPoint(bay.body.center-Vector3.up*(bay.body.size.y*.5f));
    var h=bay.body.size.y;
+   if(bay.kind=="trail")foot=hit-t.up*(h*.5f);
+   else if(bay.Rail){foot=t.position;h=1.12f;}
+   bay.release?.Invoke();
    bay.body.enabled=false;
    bay.gameObject.SetActive(false);
    damageBursts++;

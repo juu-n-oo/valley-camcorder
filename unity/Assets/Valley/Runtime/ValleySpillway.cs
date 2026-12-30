@@ -35,7 +35,6 @@ namespace ValleyCamcorder
   Material flowMaterial,pipeMaterial;
   Mesh streamCurtain,tornPipe;
   void BindSpills(){
-   suites=player.world.GetComponentsInChildren<ValleySuite>(true);
    foreach(var mesh in Resources.LoadAll<Mesh>("FieldCourse/Flow")){
     if(mesh.name=="ValleyMesh-0-0")tornPipe=mesh;
     if(mesh.name=="ValleyMesh-1-0")streamCurtain=mesh;
@@ -48,7 +47,142 @@ namespace ValleyCamcorder
    }
   }
 
-  void OpenRoom(Collider source,MeshFilter direct,Bounds hole,Vector3 contact){
+  // The shipped scene has the two glass owners and their proxies centred
+  // on the old washstand. The new export moved only the glass itself.
+  // Repair either assembly before matching fixture IDs by world position.
+  void FitBathWindows(){
+   suites=player.world.GetComponentsInChildren<ValleySuite>(true);
+   if(suites.Length==0)return;
+
+   var plan=new (float x,float y,float w,float h,float z,float centre,float width)[]{
+    (.4725f,1.345f,.945f,2.69f,.168f,.0975f,.195f),
+    (1.34f,2.416f,.79f,.548f,.168f,.535f,.68f),
+    (1.34f,.741f,.79f,1.482f,.168f,.535f,.68f),
+    (.945f,1.812f,.052f,.66f,.22f,.195f,.052f),
+    (1.34f,1.812f,.052f,.66f,.22f,.535f,.052f),
+    (1.735f,1.812f,.052f,.66f,.22f,.875f,.052f),
+    (1.1425f,1.812f,.345f,.609f,.016f,.365f,.29f),
+    (1.5375f,1.812f,.345f,.609f,.016f,.705f,.29f),
+    (1.8425f,1.345f,.215f,2.69f,.168f,1.4125f,1.075f)
+   };
+   var boxes=new BoxCollider[plan.Length];
+   var hits=new Collider[64];
+   int rooms=0,rebased=0,resized=0;
+   // A recently regenerated landscape can still have transforms pending
+   // when the room search runs. Sync once per map, never per contact.
+   Physics.SyncTransforms();
+   foreach(var suite in suites){
+    var room=suite.transform;
+    System.Array.Clear(boxes,0,boxes.Length);
+    int count=Physics.OverlapBoxNonAlloc(room.TransformPoint(.975f,1.35f,-suite.depth),
+        new Vector3(.968f,1.33f,.119f),hits,room.rotation,Physics.AllLayers,QueryTriggerInteraction.Ignore);
+    if(count==hits.Length)continue;
+    int matched=0;
+    for(int i=0;i<count;i++){
+     if(hits[i] is not BoxCollider box||!box.enabled||box.attachedRigidbody)continue;
+     var point=room.InverseTransformPoint(box.transform.TransformPoint(box.center));
+     if(Mathf.Abs(point.z+suite.depth)>.003f)continue;
+     for(int j=0;j<plan.Length;j++){
+      var spec=plan[j];
+      if(Mathf.Abs(point.x-spec.x)>.003f||Mathf.Abs(point.y-spec.y)>.003f||
+         (box.size-new Vector3(spec.w,spec.h,spec.z)).sqrMagnitude>.000004f)continue;
+      if(boxes[j]){matched=-100;break;}
+      if(spec.z<.02f){
+       var pane=box.GetComponentInParent<ValleyFixture>();
+       if(!pane||pane.kind!="glass"||pane.portable||pane.Broken)continue;
+       var pivot=room.InverseTransformPoint(pane.transform.position);
+       if(Mathf.Abs(pivot.z+suite.depth)>.003f||Mathf.Abs(pivot.y-spec.y)>.003f||
+          Mathf.Min(Mathf.Abs(pivot.x-spec.centre),Mathf.Abs(pivot.x-spec.x))>.003f)continue;
+       var glass=pane.GetComponentInChildren<MeshFilter>();
+       if(!glass||!glass.sharedMesh||glass.transform==pane.transform||glass.transform==box.transform)continue;
+       var size=glass.sharedMesh.bounds.size;
+       if(Mathf.Abs(glass.transform.lossyScale.x)<.9f||Mathf.Abs(size.y-spec.h)>.003f||Mathf.Abs(size.z-spec.z)>.003f||
+          Mathf.Min(Mathf.Abs(size.x-spec.width),Mathf.Abs(size.x-spec.w))>.003f)continue;
+      }
+      boxes[j]=box;matched++;break;
+     }
+    }
+    if(matched!=plan.Length){
+     if(BattleRules.Has("--spill-rim"))Debug.LogWarning($"DRAIN-BIND {suite.name} matched={matched}/{plan.Length} hits={count}");
+     continue;
+    }
+    rooms++;
+    for(int j=0;j<plan.Length;j++){
+     var box=boxes[j];var spec=plan[j];
+     var centre=room.TransformPoint(spec.centre,spec.y,-suite.depth);
+     if(spec.z<.02f){
+      var pane=box.GetComponentInParent<ValleyFixture>();
+      if((pane.transform.position-centre).sqrMagnitude>.000009f){
+       pane.transform.position=centre;
+       pane.closedAt=pane.transform.localPosition;
+       rebased++;
+      }
+      // Never modify a shared pane mesh or scale the physics parent.
+      var glass=pane.GetComponentInChildren<MeshFilter>();
+      float span=glass.sharedMesh.bounds.size.x*Mathf.Abs(glass.transform.lossyScale.x);
+      if(Mathf.Abs(span-spec.width)>.001f){
+       var scale=glass.transform.localScale;
+       scale.x*=spec.width/span;
+       glass.transform.localScale=scale;
+       resized++;
+      }
+     }
+     box.center=box.transform.InverseTransformPoint(centre);
+     box.size=new Vector3(spec.width,spec.h,spec.z);
+    }
+   }
+   if(rooms>0)Physics.SyncTransforms();
+   if(BattleRules.Has("--spill-rim"))Debug.Log($"DRAIN-BIND groups={rooms}/{suites.Length} oldOwners={rebased} scaled={resized}");
+  }
+
+  // A non-load-bearing sash has a specific footprint and height. A post
+  // somewhere else with a similar thickness is still a structural hit.
+  bool SuiteWindowPost(BoxCollider box){
+   var size=box.size;
+   if((size-new Vector3(.062f,2.194f,.081f)).sqrMagnitude<.000004f){
+    // Fixed veranda channel. The sliding leaf is recessed and owns its
+    // own colliders. Retain the fluorescent fitting and both runners.
+    if(!player.world.TryGetComponent<ValleyGuestFronts>(out var sites))return false;
+    var origin=box.transform.TransformPoint(box.center);
+    foreach(var site in sites.sites){
+     var p=site.frame.InverseTransformPoint(origin);
+     if(Mathf.Abs(p.y-1.147f)>.004f||Mathf.Abs(p.z+site.depth+1.985f)>.004f)continue;
+     float extent=site.halfWidth+.07f-1.116f;
+     int n=Mathf.CeilToInt(extent/1.52f);
+     float entry=Mathf.Abs(p.x)-1.116f;
+     int bay=Mathf.RoundToInt(entry*n/extent);
+     if(bay>=0&&bay<=n&&Mathf.Abs(entry-extent*bay/n)<.004f)return true;
+    }
+    return false;
+   }
+   if(Mathf.Abs(size.x-.052f)>.002f||Mathf.Abs(size.z-.22f)>.002f)return false;
+   bool bath=Mathf.Abs(size.y-.66f)<.002f;
+   if(!bath&&Mathf.Abs(size.y-1.114f)>.002f)return false;
+   var centre=box.transform.TransformPoint(box.center);
+   foreach(var room in suites){
+    if(!room)continue;
+    var p=room.transform.InverseTransformPoint(centre);
+    if(Mathf.Abs(p.z+room.depth)>.004f||Mathf.Abs(p.y-(bath?1.812f:1.503f))>.004f)continue;
+    bool At(float x,float span){
+     float d=Mathf.Abs(p.x-x);
+     return d<.004f||Mathf.Abs(d-span)<.004f;
+    }
+    if(bath?At(.535f,.34f):At(room.width*.5f-.455f,.725f)||At(room.width-1.43f,.775f))return true;
+   }
+   return false;
+  }
+
+  // Project the cut into the suite's own horizontal axes. In particular,
+  // a 52 mm mullion is deeper than it is wide, unlike a wall panel.
+  static Vector3 RoomHalf(Quaternion basis,Vector3 half){
+   var r=basis*Vector3.right*half.x;
+   var u=basis*Vector3.up*half.y;
+   var f=basis*Vector3.forward*half.z;
+   return new Vector3(Mathf.Abs(r.x)+Mathf.Abs(u.x)+Mathf.Abs(f.x),
+                      Mathf.Abs(r.y)+Mathf.Abs(u.y)+Mathf.Abs(f.y),
+                      Mathf.Abs(r.z)+Mathf.Abs(u.z)+Mathf.Abs(f.z));
+  }
+  void OpenRoom(Collider source,MeshFilter direct,Bounds hole,Vector3 contact,Quaternion? turn,bool post){
    // Only a wall, not a nearby table or the back of a cupboard, can cut
    // a hydraulic link. Keep the sill of a high hit above the water line.
    bool panel=source is BoxCollider box&&Mathf.Min(box.size.x,box.size.z)<.26f||
@@ -64,13 +198,31 @@ namespace ValleyCamcorder
     bool front=Mathf.Abs(q.z+a.depth)<.21f;
     bool partition=!front&&((Mathf.Abs(q.x-1.95f)<.15f&&q.z< -a.depth+2.36f)||
                            (Mathf.Abs(q.z+a.depth-2.33f)<.15f&&q.x<1.99f));
+    bool side=partition&&Mathf.Abs(q.x-1.95f)<.15f;
+    var region=hole;
+    var orientation=turn;
+    if(turn.HasValue&&(front||partition)&&source is BoxCollider face){
+     var relative=Quaternion.Inverse(room.rotation)*turn.Value;
+     h=RoomHalf(relative,h);
+     var scale=face.transform.lossyScale;
+     var physical=RoomHalf(relative,Vector3.Scale(face.size*.5f,scale));
+     int axis=side?2:0;
+     // OpenScenery pads behind a cladding panel. Do not extend this
+     // extra depth along the window when the panel is a narrow jamb.
+     h[axis]=Mathf.Min(h[axis],physical[axis]+.027f);
+     // The inner latch projects 213 mm from the reference facade.
+     // Clear that return, but never the curtains in the next bay.
+     h[2-axis]=Mathf.Max(h[2-axis],front?.238f:.178f);
+     orientation=room.rotation;
+     region=new Bounds(hole.center,h*2);
+    }
+    var broad=orientation.HasValue?new Bounds(region.center,RoomHalf(orientation.Value,region.extents)*2):region;
     void Cut(MeshFilter filter){
-     if(filter&&filter!=direct&&filter.TryGetComponent<Renderer>(out var r)&&r.bounds.Intersects(hole))
-      pendingFinishes.Enqueue((filter,hole));
+     if(filter&&filter!=direct&&filter.TryGetComponent<Renderer>(out var r)&&r.bounds.Intersects(broad))
+      pendingFinishes.Enqueue(new FinishCut(filter,region,orientation,post));
     }
     Cut(a.shell);Cut(a.sashes);Cut(a.linen);
     if(!front&&!partition||sill>.7f)continue;
-    bool side=partition&&Mathf.Abs(q.x-1.95f)<.15f;
     bool bath=front&&q.x<1.95f;
     float span=side?Mathf.Min(.87f,h.z*1.75f):Mathf.Min(1.26f,h.x*1.61f);
     float x=side?1.95f:Mathf.Clamp(q.x,span*.5f+.04f,a.width-.08f-span*.5f);

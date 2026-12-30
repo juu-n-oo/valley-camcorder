@@ -601,6 +601,7 @@ namespace ValleyCamcorder
             Annex("lecture",24,"Lecture hall timber",Vector3.zero);
             Annex("muljon",25,"Muljon covered walk",Vector3.zero);
             Annex("geumsadam",26,"Geumsadam covered walk",Vector3.zero);
+            ValleyGuestFronts.Install(this,buildings,material);
             // Inn bank at station 131. Keep the basins registered with the rock.
             var ledge=new Vector3(16.2f,0,-131);
             ledge.y=Map.WaterLevel(ledge);
@@ -625,6 +626,9 @@ namespace ValleyCamcorder
                 node.AddComponent<MeshFilter>().sharedMesh=mesh;
                 node.AddComponent<MeshRenderer>().sharedMaterial=id==4||!shoal?material:shoal.GetComponent<MeshRenderer>().sharedMaterial;
                 if(id==4)FinishTimber(node);
+                // Scattered cover stones are independent Blender meshes,
+                // so they lack the UV2 habitat channel on the river batches.
+                if(id<3)SetHabitat(node,89);
                 if(solid){
                     node.AddComponent<MeshCollider>().sharedMesh=mesh;
                     node.AddComponent<ValleySurface>().bank="outdoorStone";

@@ -116,6 +116,14 @@ Shader "Valley/Weathered Surface"
                 float sway=sin(dot(p.xz,float2(.11,.085))+_Time.y*1.15);
                 p.xz+=float2(.148,.077)*sway*uv.y*uv.y;
             }
+            if(kind==5)
+            {
+                // The original verge blades store root, bend and tip at
+                // UV heights 0, .61 and 1. Their positions are map-space.
+                float blade=saturate(uv.y);
+                float gust=sin(dot(p.xz,float2(1.16,.89))-_Time.y*2.86);
+                p.xz+=float2(.84,.58)*(gust*.023+.016)*blade*blade;
+            }
             if(kind==3||kind==52||kind==54||kind==62||kind==88)
             {
                 bool low=kind==88;
@@ -458,6 +466,20 @@ Shader "Valley/Weathered Surface"
                     rough=lerp(.19+.13*grain,.72,wet);
                     relief=.003*grain+.015*minerals+.006*pores+.012*(1-seam);
                 }
+                else if (_Kind==5)
+                {
+                    // Preserve the authored changes from olive to yellow,
+                    // including on the shaded side of a lone blade.
+                    half height=saturate(input.uv.y);
+                    half green=saturate(input.color.g*4.6h);
+                    half3 tissue=lerp(half3(.047,.084,.018),half3(.137,.229,.057),green);
+                    n*=IS_FRONT_VFACE(front,1,-1);
+                    n=normalize(n+half3(0,.27,.0));
+                    albedo=lerp(albedo,tissue*input.cloudLight,.63h)*(.78h+.51h*height);
+                    emissions=albedo*(.065h+.145h*height);
+                    occlusion=.64h+.32h*height;
+                    rough=.15h;
+                }
                 else if (_Kind==88)
                 {
                     n*=IS_FRONT_VFACE(front,1,-1);
@@ -635,12 +657,13 @@ Shader "Valley/Weathered Surface"
                         relief=lerp(relief,grit*.0014+gravel.g*.008,deposit);
                     }
                 }
-                else if (_Kind==2)
+                else if (_Kind==2 || _Kind==89)
                 {
                     half3 stone=Stone(p,n);
-                    // Only the natural rock stamps carry habitat tags.
-                    half river=step(1.5,input.pavingEdge.x);
-                    half natural=step(1.5,abs(input.pavingEdge.x));
+                    // Grove cover shares the upland palette. Its separate
+                    // meshes do not inherit a water line when fractured.
+                    half river=_Kind==89?0:step(1.5,input.pavingEdge.x);
+                    half natural=_Kind==89?1:step(1.5,abs(input.pavingEdge.x));
                     float2 q=p.xz+p.y*float2(.41,-.73);
                     float weather=Noise(q*.66);
                     half moss=smoothstep(.54,.81,weather)*saturate(.4+n.y*.63);
@@ -669,7 +692,7 @@ Shader "Valley/Weathered Surface"
                     half seep=natural*(1-river)*smoothstep(.67,.81,trickle)*saturate(1-abs(n.y)*1.7)*smoothstep(.28,.61,weather);
                     albedo*=1-.28*seep;
                     rough=lerp(.26,.76,max(wet,seep));
-                    half scanWeight=FieldReach(p,62)*natural;
+                    half scanWeight=FieldReach(p,_Kind==89?19:62)*natural;
                     UNITY_BRANCH if(scanWeight>.001)FieldRock(scanPixel,p,scanWeight,max(max(wet,seep),.87*_HwayangWeather.x),
                         river,n,albedo,occlusion,rough);
                 }

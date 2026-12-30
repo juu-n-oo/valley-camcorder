@@ -203,6 +203,30 @@ namespace ValleyCamcorder {
    Debug.LogError("FLOOD missing test suite");
    return false;
   }
+  // Flat wall fragments use the existing Blender pieces with swept floor
+  // contact. Keep the broad rock emitter for actual rock and deep supports.
+  bool FacadeChips(BoxCollider box,Vector3 at,Vector3 push){
+   if(!box||shards==null||!box.TryGetComponent<ValleySurface>(out var surface))return false;
+   var size=Vector3.Scale(box.size,box.transform.lossyScale);
+   float x=Mathf.Abs(size.x),z=Mathf.Abs(size.z),thin=Mathf.Min(x,z);
+   if(thin>.249f||!rubbleParts.ContainsKey("plaster"))return false;
+   float distance=player&&player.view?(player.view.transform.position-at).sqrMagnitude:0;
+   if(distance>45*45)return true;
+   bool wood=surface.bank is "indoorWood" or "outdoorWood";
+   float scale=Mathf.Clamp(thin/.16f,.35f,1.15f);
+   var axis=x>z?box.transform.right:box.transform.forward;
+   float span=Mathf.Min(Mathf.Max(x,z)*.35f,.365f);
+   // Wood splinters and plaster flakes follow the actual tangent of the
+   // damaged strip. The largest brick core stays below the wall thickness.
+   if(wood){
+    Eject("splinter",at,push,.55f*scale,span,7,axis);
+    Eject("bolt",at,push,.23f*scale,span*.64f,2,axis);
+   }else{
+    Eject("plaster",at,push,.81f*scale,span,8,axis);
+    if(thin>.085f)Eject("brick",at,push,.45f*scale,span*.75f,3,axis);
+   }
+   return true;
+  }
   float lastCrack;
   void ScatterChips(ParticleSystem spray,bool ceramic){
    var render=spray.GetComponent<ParticleSystemRenderer>();
@@ -223,7 +247,8 @@ namespace ValleyCamcorder {
    DetailAssets();
    if(rubble==null||rubble.Length==0)return;
    var spray=Particles(at,"Fracture chips",painted,false,.22f,ceramic?.84f:1.37f,
-      ceramic?.014f:flake?.006f:.044f,ceramic?.046f+.048f*damage:flake?.046f:.29f,1.2f,flake?2.6f:5.8f,1.3f,ceramic?new Color(.89f,.91f,.86f):new Color(.56f,.49f,.42f));
+      ceramic?.014f:flake?.006f:.044f,ceramic?.046f+.048f*damage:flake?.046f:.29f,1.2f,flake?2.6f:5.8f,1.3f,ceramic?new Color(.89f,.91f,.86f):
+      rubbleParts.ContainsKey("grit")?new Color(.91f,.89f,.85f):new Color(.56f,.49f,.42f));
    ScatterChips(spray,ceramic);
    if(direction.sqrMagnitude>.001f){
     spray.transform.rotation=Quaternion.LookRotation(direction);

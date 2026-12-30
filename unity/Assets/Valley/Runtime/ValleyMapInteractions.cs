@@ -92,7 +92,6 @@ namespace ValleyCamcorder
         const int EffectBudget=22;
         float nextLampCheck, nextFireDamage;
         int leakyPipes;
-        int timberFragment=-1;
         internal int Leaks => leakyPipes;
         internal Material ParticleMaterial => particles;
         internal ValleyPlayer Operator => player;
@@ -109,8 +108,6 @@ namespace ValleyCamcorder
             if(recipe.tents!=null) tents=recipe.tents;
             if(recipe.vehicles!=null) vehicles=recipe.vehicles;
             if(recipe.trees!=null) nearbyTrees=recipe.trees;
-            if(recipe.services is {Length:>0} && recipe.services[0].fragments is {Length:>0})
-                timberFragment=recipe.services[0].fragments[^1];
             places=recipe.places;
             PlacePoles(places?.MainRoad);
             PlacePoles(places?.Approach);
@@ -123,6 +120,8 @@ namespace ValleyCamcorder
                 all=all.Where(item=>item.kind!="supply").ToArray();
             }
             WatchPoints=all.Where(f=>f.kind is "glass" or "faucet" or "valve" or "burner" or "light" or "fridge").ToArray();
+            FitBathWindows();
+            buildingPanes.Clear();
             var kinds=all.ToLookup(item=>item.kind);
             ValleyTailLens.Bind(kinds);
             var mirror=player.world.GetComponent<ValleyGuestMirror>();
@@ -152,7 +151,10 @@ namespace ValleyCamcorder
                     indexed[i]=item;
                     bestDistance=distance;
                 }
-                if(indexed[i]) bound.Add(indexed[i]);
+                if(indexed[i]){
+                    bound.Add(indexed[i]);
+                    if(part.kind=="glass"&&part.car<0)buildingPanes.Add(indexed[i]);
+                }
             }
             var interiors=indexed.Select((item,i)=>new {item,car=manifest.objects[i].car})
                 .Where(pair=>pair.item!=null && pair.car>=0 && (pair.item.kind is "carCabin" or "carTrim" or "carStorage"))
@@ -166,7 +168,7 @@ namespace ValleyCamcorder
             // Bind the static tiles during scene setup, before actors spawn.
             scenery=player.world.GetComponentsInChildren<MeshFilter>(true).Where(f=>
                 f.name is "Granite" or "Wood" or "Wall finish" or "Finished metal" or "Brick" or "Glazing" or "Walnut" or "Ceramic" or "Solid"
-                &&!f.GetComponentInParent<ValleyFixture>()).ToArray();
+                &&!separateRails.Contains(f)&&!f.GetComponentInParent<ValleyFixture>()).ToArray();
             ReserveCutBuffers();
             BindWallControls(kinds);
             PrepareRims();
@@ -184,6 +186,8 @@ namespace ValleyCamcorder
             particles.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);
             particles.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
             particles.SetFloat("_Opacity",.67f);
+            paneModels=Resources.LoadAll<Mesh>("FieldCourse/PaneShards");
+            paneLight=materials.GetValueOrDefault(6,materials.GetValueOrDefault(24,particles));
             // Reuse a single neutral URP material for rigid fragments, independent
             // of the source scenery's vertex-colour conversion and emission.
             fibreCut=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Impact chips and cuts",color=new Color(.081f,.044f,.026f)};
@@ -446,6 +450,67 @@ namespace ValleyCamcorder
             return source;
         }
 
+        // Glazing set by the fixture manifest. Vehicle safety glass keeps its
+        // own finer chips. Shops and street fixtures use this same pane bank.
+        readonly HashSet<ValleyFixture> buildingPanes=new();
+        Mesh[] paneModels;
+        Material paneLight;
+        int paneBursts,lastPaneVariants,lastPanePieces,panePhysicsFrame,panePhysicsBursts;
+        internal int PaneChipCount=>paneBursts;
+        internal bool PaneVaried=>lastPaneVariants>=6&&lastPanePieces>0;
+        internal bool ScatterPane(Vector3 at,Vector3 push,float amount=1)
+        {
+            if(!NearbyDebris(at)||!paneLight||paneModels==null||paneModels.Length==0||amount<=0)return false;
+            float strength=Mathf.Clamp01(amount);
+            var chips=Particles(at,"Window edge and face fragments",paneLight,false,.28f,.88f,
+                .023f,.062f+.056f*strength,.58f,2.27f+1.61f*strength,1.04f);
+            var renderer=chips.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode=ParticleSystemRenderMode.Mesh;
+            renderer.SetMeshes(paneModels);
+            var main=chips.main;
+            main.startRotation3D=true;
+            main.startRotationX=main.startRotationY=main.startRotationZ=new ParticleSystem.MinMaxCurve(-Mathf.PI,Mathf.PI);
+            var spin=chips.rotationOverLifetime;
+            spin.enabled=true;spin.separateAxes=true;
+            spin.x=new ParticleSystem.MinMaxCurve(-12,13);
+            spin.y=new ParticleSystem.MinMaxCurve(-8,11);
+            spin.z=new ParticleSystem.MinMaxCurve(-14,17);
+            if(push.sqrMagnitude>.0001f){
+                var axis=push.normalized;
+                chips.transform.rotation=Quaternion.LookRotation(axis,Mathf.Abs(axis.y)>.97f?Vector3.right:Vector3.up);
+                var shape=chips.shape;
+                shape.shapeType=ParticleSystemShapeType.Cone;
+                shape.radius=.063f;shape.angle=72;
+            }
+            // Up close, let the visible slivers skip off a sill or floor.
+            // Bound collision work during simultaneous building impacts.
+            if(panePhysicsFrame!=Time.frameCount){panePhysicsFrame=Time.frameCount;panePhysicsBursts=0;}
+            if(panePhysicsBursts<2&&player&&player.view&&(player.view.transform.position-at).sqrMagnitude<64){
+                panePhysicsBursts++;
+                var block=chips.collision;
+                block.enabled=true;block.type=ParticleSystemCollisionType.World;
+                block.mode=ParticleSystemCollisionMode.Collision3D;
+                block.quality=ParticleSystemCollisionQuality.Medium;
+                block.enableDynamicColliders=false;
+                block.collidesWith=Physics.DefaultRaycastLayers&~(1<<27);
+                block.maxCollisionShapes=16;
+                block.radiusScale=.09f;block.voxelSize=.15f;
+                block.dampen=.62f;block.bounce=.16f;block.lifetimeLoss=.32f;
+            }
+            lastPaneVariants=renderer.meshCount;
+            lastPanePieces=Mathf.RoundToInt(6+10*strength);
+            paneBursts++;
+            chips.Emit(lastPanePieces);
+            return true;
+        }
+
+        internal void StreetPaneChips(Vector3 at,Vector3 velocity,float amount=1)
+        {
+            Cue("window",at,.86f);
+            if(!NearbyDebris(at))return;
+            ScatterPane(at,velocity,amount);
+        }
+
         internal void PaneChips(Vector3 at){
             Cue("window",at,.86f);
             if(debris?.glass==null||debris.glass.Length==0||!NearbyDebris(at))return;
@@ -460,6 +525,11 @@ namespace ValleyCamcorder
             var spec=item.Recipe;
             var ceramic=item.kind!="glass";
             var source=ceramic ? debris?.ceramic : debris?.glass;
+            if(fragments&&!ceramic&&buildingPanes.Contains(item)){
+                var face=item.transform.forward;
+                if(player&&Vector3.Dot(at-player.transform.position,face)<0)face=-face;
+                if(ScatterPane(at,face))fragments=false;
+            }
             if(fragments && source?.Length>0 && NearbyDebris(at))
             {
                 var (mesh,material)=meshes[source[Random.Range(0,source.Length)]];
@@ -503,7 +573,7 @@ namespace ValleyCamcorder
                 return false;
             }
             structuralHits.Remove(part);
-            if(part is not ValleyManifest.Tree&&part is not ValleyEstateTree)Cue("structure-collapse",at,.78f);
+            if(part is not ValleyManifest.Tree&&part is not ValleyEstateTree&&material is not ("metal" or "glass"))Cue("structure-collapse",at,.78f);
             return true;
         }
 
@@ -521,12 +591,22 @@ namespace ValleyCamcorder
         MeshFilter[] scenery;
         // Small structural changes stay synchronous. The overlays of a
         // breached box and large stone batches each share a frame budget.
-        readonly Queue<(MeshFilter tile,Bounds hole)> pendingFinishes=new();
+        readonly struct FinishCut {
+            internal readonly MeshFilter tile;
+            internal readonly Bounds hole;
+            internal readonly Quaternion? turn;
+            internal readonly bool wholeParts;
+            internal FinishCut(MeshFilter tile,Bounds hole,Quaternion? turn,bool wholeParts=false){
+                this.tile=tile;this.hole=hole;this.turn=turn;this.wholeParts=wholeParts;
+            }
+            public static implicit operator FinishCut((MeshFilter tile,Bounds hole) pair)=>new(pair.tile,pair.hole,null);
+        }
+        readonly Queue<FinishCut> pendingFinishes=new();
+        FinishCut workingFinish;
         readonly TileCut structuralCut=new(),finishCut=new();
         IEnumerator finishWork;
         MeshFilter workingTile;
         Mesh workingMesh;
-        Bounds workingHole;
         void ReserveCutBuffers(){
             // Allocate steady-state scratch lists at level load, rather than
             // growing ten buffers together on the first large facade impact.
@@ -552,10 +632,11 @@ namespace ValleyCamcorder
             finishCut.until=Time.realtimeSinceStartupAsDouble+.0012;
             do{
                 if(finishWork==null){
-                    (workingTile,workingHole)=pendingFinishes.Dequeue();
+                    workingFinish=pendingFinishes.Dequeue();
+                    workingTile=workingFinish.tile;
                     if(!workingTile||!workingTile.sharedMesh)continue;
                     workingMesh=workingTile.sharedMesh;
-                    finishWork=finishCut.Run(workingMesh,workingTile.transform,workingHole,true);
+                    finishWork=finishCut.Run(workingMesh,workingTile.transform,workingFinish.hole,true,turn:workingFinish.turn,wholeParts:workingFinish.wholeParts);
                 }
                 if(finishWork.MoveNext())break;
                 finishWork=null;
@@ -565,7 +646,7 @@ namespace ValleyCamcorder
                     // A synchronous impact may have changed this mesh while
                     // we yielded. Never publish an obsolete copy over it.
                     if(cut)Destroy(cut);
-                    if(workingTile&&workingTile.sharedMesh)pendingFinishes.Enqueue((workingTile,workingHole));
+                    if(workingTile&&workingTile.sharedMesh)pendingFinishes.Enqueue(workingFinish);
                 }else if(cut){
                     workingTile.sharedMesh=cut;
                     if(workingTile.TryGetComponent<MeshCollider>(out var shell)&&shell.sharedMesh==workingMesh){
@@ -604,7 +685,60 @@ namespace ValleyCamcorder
                 cutMasks=new byte[v];cutReuse=new int[v];
             }
             readonly List<CutVertex> polyA=new(12),polyB=new(12),polyC=new(12);
-            internal IEnumerator Run(Mesh source,Transform node,Bounds hole,bool visual,bool sliced=false){
+            // Only walkable supports keep faces in the breach. Keeping
+            // *every* horizontal face leaves unsupported coping, sill and
+            // rail caps suspended above the hole. Sample once per envelope,
+            // reusing it across adjoining material batches.
+            struct Support {
+                internal Matrix4x4 local;
+                internal Vector3 half;
+            }
+            readonly List<Support> protectedFloors=new(24);
+            readonly Collider[] near=new Collider[96];
+            Bounds protectedHole;
+            Quaternion protectedAngle;
+            bool prepared;
+            void FindFloors(Bounds hole,Quaternion angle,Matrix4x4 toWorld){
+                if(prepared&&protectedHole.Equals(hole)&&protectedAngle==angle)return;
+                prepared=true;protectedHole=hole;protectedAngle=angle;
+                protectedFloors.Clear();
+                var reach=hole.extents+new Vector3(.12f,.29f,.12f);
+                int n=Physics.OverlapBoxNonAlloc(hole.center,reach,near,angle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                var found=n==near.Length?Physics.OverlapBox(hole.center,reach,angle,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore):near;
+                if(found!=near)n=found.Length;
+                for(int i=0;i<n;i++){
+                    if(found[i] is not BoxCollider b||!b.enabled||b.attachedRigidbody)continue;
+                    var fixture=b.GetComponentInParent<ValleyFixture>();
+                    bool timber=fixture&&fixture.kind is ("woodFloor" or "woodStair");
+                    if(fixture&&!timber)continue;
+                    if(!timber){
+                        if(!b.TryGetComponent<ValleySurface>(out var s))continue;
+                        bool tread=s.stair||b.TryGetComponent<ValleyBay>(out var fitting)&&fitting.kind=="treads";
+                        if(!tread&&(b.size.y>.37f||Mathf.Min(b.size.x,b.size.z)<.49f))continue;
+                    }
+                    protectedFloors.Add(new Support{
+                        local=Matrix4x4.Translate(-b.center)*b.transform.worldToLocalMatrix*toWorld,
+                        half=b.size*.5f+new Vector3(.04f,.047f,.04f)
+                    });
+                }
+            }
+            static bool Within(Vector3 p,Vector3 half)=>Mathf.Abs(p.x)<=half.x&&Mathf.Abs(p.y)<=half.y&&Mathf.Abs(p.z)<=half.z;
+            bool WalkSurface(Vector3 a,Vector3 b,Vector3 c){
+                if(protectedFloors.Count==0)return false;
+                var cross=Vector3.Cross(b-a,c-a);
+                bool level=cross.y*cross.y>=.985f*cross.sqrMagnitude;
+                // A tile can cross several slabs. Sample inside the hole
+                // rather than requiring all its corners on one support.
+                var sample=protectedHole.ClosestPoint((a+b+c)*(1f/3f));
+                foreach(var plate in protectedFloors){
+                    if(level&&Within(plate.local.MultiplyPoint3x4(sample),plate.half))return true;
+                    if(Within(plate.local.MultiplyPoint3x4(a),plate.half)&&
+                       Within(plate.local.MultiplyPoint3x4(b),plate.half)&&
+                       Within(plate.local.MultiplyPoint3x4(c),plate.half))return true;
+                }
+                return false;
+            }
+            internal IEnumerator Run(Mesh source,Transform node,Bounds hole,bool visual,bool sliced=false,Quaternion? turn=null,bool wholeParts=false){
                 sliced|=visual;
                 output=null;
                 if(!source||!source.isReadable||source.subMeshCount!=1)yield break;
@@ -622,7 +756,9 @@ namespace ValleyCamcorder
                 // complete face survives unchanged, including its local normals.
                 var masks=cutMasks;
                 var min=hole.min;var max=hole.max;
-                var matrix=node.localToWorldMatrix;
+                var toWorld=turn.HasValue?Matrix4x4.TRS(hole.center,turn.Value,Vector3.one)*
+                    Matrix4x4.Translate(-hole.center):Matrix4x4.identity;
+                var matrix=turn.HasValue?toWorld.inverse*node.localToWorldMatrix:node.localToWorldMatrix;
                 for(int j=0;j<positions.Count;j++){
                     if(sliced&&(j&511)==0&&Time.realtimeSinceStartupAsDouble>=until)yield return null;
                     var w=matrix.MultiplyPoint3x4(positions[j]);
@@ -645,7 +781,9 @@ namespace ValleyCamcorder
                 ns.Clear();cs.Clear();tex.Clear();faces.Clear();
                 CutVertex Read(int i)=>new(){p=matrix.MultiplyPoint3x4(positions[i]),n=i<normals.Count?normals[i]:Vector3.up,
                     color=i<colors.Count?colors[i]:Color.white,uv=i<uv.Count?uv[i]:default};
-                var inverse=node.worldToLocalMatrix;
+                var inverse=turn.HasValue?node.worldToLocalMatrix*toWorld:node.worldToLocalMatrix;
+                bool protect=visual&&(turn.HasValue||hole.size.y>1);
+                if(protect)FindFloors(hole,turn??Quaternion.identity,toWorld);
                 void Add(CutVertex v){
                     points.Add(inverse.MultiplyPoint3x4(v.p));ns.Add(v.n);cs.Add(v.color);tex.Add(v.uv);
                 }
@@ -680,12 +818,16 @@ namespace ValleyCamcorder
                     }
                     int first=points.Count,face=faces.Count;
                     part.Clear();part.Add(Read(indices[i]));part.Add(Read(indices[i+1]));part.Add(Read(indices[i+2]));
-                    if(visual&&hole.size.y>1){
-                        // A tiled floor can share the wall's batch and cross its
-                        // damage box. Keep horizontal floor and tread surfaces.
-                        Vector3 normal=Vector3.Cross(part[1].p-part[0].p,part[2].p-part[0].p);
-                        if(normal.y*normal.y>=.985f*normal.sqrMagnitude){Keep(i);continue;}
+                    if(protect&&WalkSurface(part[0].p,part[1].p,part[2].p)){Keep(i);continue;}
+                    // A face entirely inside the hit vanishes even when smaller
+                    // than the tolerance for new fragments. Reapplying that
+                    // tolerance to tiny rivets used to put them back in midair.
+                    if((masks[indices[i]]|masks[indices[i+1]]|masks[indices[i+2]])==0){
+                        changed=true;continue;
                     }
+                    // A broken window bar leaves the long upper and lower
+                    // runners intact. Only remove faces on the broken part.
+                    if(wholeParts){Keep(i);continue;}
                     for(int side=0;side<6&&part.Count>0;side++){
                         inside.Clear();outside.Clear();
                         int axis=side/2;
@@ -733,7 +875,7 @@ namespace ValleyCamcorder
             if(c is BoxCollider&&c.TryGetComponent<ValleyBay>(out var bay))return !bay.Free;
             return c is BoxCollider box&&box.size.y>.36f&&surface.bank is ("indoorStone" or "indoorWood" or "outdoorStone" or "outdoorWood");
         }
-        void OpenScenery(Collider c,Vector3 at,Vector3 dir){
+        void OpenScenery(Collider c,Vector3 at,Vector3 dir,bool windowPost=false){
             bool stone=c is MeshCollider;
             var hole=new Bounds(at+Vector3.up*.23f,stone?new Vector3(1.68f,1.91f,1.68f):new Vector3(2.6f,2.67f,2.6f));
             var direct=c.GetComponent<MeshFilter>();
@@ -750,7 +892,7 @@ namespace ValleyCamcorder
                 CommitStone(solid,direct,old,cut);
                 if(FieldTrace.Timing&&old)FieldTrace.Record($"ROCK-SYNC frame={Time.frameCount} tile={solid.name} triangles={old.GetIndexCount(0)/3} totalMs={1000*(Time.realtimeSinceStartupAsDouble-start):F2}");
             }else if(c is BoxCollider box){
-                int axis=box.size.x>box.size.z?0:2;
+                int axis=windowPost||box.size.x>box.size.z?0:2;
                 var local=box.transform.InverseTransformPoint(at)-box.center;
                 float half=box.size[axis]*.5f;
                 var center=box.center;var size=box.size;
@@ -768,22 +910,62 @@ namespace ValleyCamcorder
                 float top=size.y*.5f;
                 Piece(-half,lo,-top,top);Piece(hi,half,-top,top);
                 Piece(lo,hi,local.y+1.565f,top);Piece(lo,hi,-top,local.y-1.105f);
+                // Use the collision slab's tangent axes. A world-aligned
+                // square removes too much skin near diagonal walls and
+                // leaves pieces of the opposite face in deeper fittings.
+                var scale=box.transform.lossyScale;
+                scale=new Vector3(Mathf.Abs(scale.x),Mathf.Abs(scale.y),Mathf.Abs(scale.z));
+                float bottomHit=Mathf.Clamp(local.y-1.105f,-top,top);
+                float topHit=Mathf.Clamp(local.y+1.565f,-top,top);
+                var openingPivot=center;var span=size;
+                openingPivot[axis]+=(hi+lo)*.5f;span[axis]=hi-lo;
+                openingPivot.y+=(bottomHit+topHit)*.5f;span.y=topHit-bottomHit;
+                span=Vector3.Scale(span,scale)+Vector3.one*.054f;
+                span[2-axis]+=.21f;
+                var opening=new Bounds(box.transform.TransformPoint(openingPivot),span);
                 box.enabled=false;
+                OpenFinish(c,direct,hole,at,dir,opening,box.transform.rotation,windowPost);
+                return;
             }
             OpenFinish(c,direct,hole,at,dir);
         }
-        void OpenFinish(Collider c,MeshFilter direct,Bounds hole,Vector3 at,Vector3 dir){
-            OpenRoom(c,direct,hole,at);
-            if(c is BoxCollider wall&&wall.size.y>.48f)LostSetting(at,dir,true);
-            if(!direct){
+        void OpenFinish(Collider c,MeshFilter direct,Bounds hole,Vector3 at,Vector3 dir,
+            Bounds? aligned=null,Quaternion? turn=null,bool windowPost=false){
+            OpenRoom(c,direct,aligned??hole,at,turn,windowPost);
+            CutGuestBacking(direct,aligned??hole,turn,windowPost);
+            if(!windowPost&&c is BoxCollider wall&&wall.size.y>.48f)LostSetting(at,dir,true);
+            if(direct&&c is BoxCollider){
+                pendingFinishes.Enqueue(new FinishCut(direct,aligned??hole,turn,windowPost));
+            }else if(!direct){
+                var broad=hole;
+                if(aligned.HasValue&&turn.HasValue){
+                    var area=aligned.Value;
+                    var axes=Matrix4x4.Rotate(turn.Value);
+                    var extent=area.extents;
+                    var envelope=Vector3.zero;
+                    for(int row=0;row<3;row++)for(int column=0;column<3;column++)
+                        envelope[row]+=Mathf.Abs(axes[row,column])*extent[column];
+                    broad=new Bounds(area.center,envelope*2);
+                }
                 foreach(var f in scenery){
-                    if(!f||!f.TryGetComponent<Renderer>(out var renderer)||!renderer.bounds.Intersects(hole))continue;
-                    pendingFinishes.Enqueue((f,hole));
+                    if(!f||!f.TryGetComponent<Renderer>(out var renderer)||!renderer.bounds.Intersects(broad))continue;
+                    pendingFinishes.Enqueue(new FinishCut(f,aligned??hole,turn,windowPost));
                 }
             }
-            var dust=AtmosphereParticles(at,"Impact debris",ParticleLook.Mist,false,.58f,1.2f,.12f,.58f,.7f,3,.28f,new Color(.62f,.54f,.43f,.47f));
-            dust.Emit(18);
-            Chips(at,dir,false);
+            if(windowPost){
+                // A light alloy sash sheds the keeper and short strips.
+                // The adjacent sofa and wall do not hang from that frame.
+                if(NearbyDebris(at)){
+                    Eject("bolt",at,dir,.15f,.075f,4,Vector3.up);
+                    Eject("plaque",at,dir,.19f,.12f,2,Vector3.up);
+                }
+                return;
+            }
+            bool cladding=c is BoxCollider surface&&FacadeChips(surface,at,dir);
+            var dust=AtmosphereParticles(at,"Impact debris",ParticleLook.Mist,false,cladding?.32f:.58f,cladding?.74f:1.2f,
+                cladding?.058f:.12f,cladding?.32f:.58f,.7f,cladding?1.68f:3,.28f,new Color(.62f,.54f,.43f,cladding?.33f:.47f));
+            dust.Emit(cladding?11:18);
+            if(!cladding)Chips(at,dir,false);
             if(c is BoxCollider support&&support.size.y>1.45f)SupportLost(at,dir);
         }
         readonly List<Vector3> lostSupports=new();
@@ -857,7 +1039,8 @@ namespace ValleyCamcorder
                 return;
             }
             if(SceneryContact(c)){
-                if(Fracture(c,energy,c is MeshCollider?3.4f:1.9f,at,dir,"rock"))OpenScenery(c,at,dir);
+                bool post=c is BoxCollider bar&&SuiteWindowPost(bar);
+                if(Fracture(c,energy,c is MeshCollider?3.4f:1.9f,at,dir,post?"metal":"rock"))OpenScenery(c,at,dir,post);
                 return;
             }
             if(c is MeshCollider tile&&player.world.timberTiles.TryGetValue(tile,out var entries)){
@@ -888,6 +1071,13 @@ namespace ValleyCamcorder
             float width=Mathf.Max(size.x,size.z),depth=Mathf.Min(size.x,size.z);
             float resistance=panel?Mathf.Clamp(depth*8+width*.27f,.8f,5):item.kind is ("door" or "glass" or "chair" or "table" or "desk" or "rack")?.6f:2;
             if(panel&&width<2.6f&&depth<.19f)resistance=.83f;
+            if(item.kind=="glass"){
+                if(Fracture(item,energy,resistance,at,dir,"glass")){
+                    bool emitted=buildingPanes.Contains(item)&&ScatterPane(at,dir);
+                    item.Break(at,false,!emitted);
+                }
+                return;
+            }
             if(!Fracture(item,energy,resistance,at,dir,panel?"rock":"wood"))return;
             Collapse(item,at-dir,6,impact:at);
             if(panel)SupportLost(at,dir);
@@ -1231,6 +1421,7 @@ namespace ValleyCamcorder
             var p=impact??item.transform.position;
             using var collapseCost=new FieldTrace.Measurement("Map.collapse");
             var torn=LeaveRim(item,p);
+            if(item.kind=="wallPanel")CutGuestWall(item);
             if(visible&&(item.Burning||NearbyDebris(p)))
             {
                 var dust=AtmosphereParticles(p,"Collapsing structure",ParticleLook.Mist,false,.55f,1.7f,.18f,.74f,
@@ -1245,7 +1436,9 @@ namespace ValleyCamcorder
                             +Vector3.up*(i<7?-.22f:.16f)},1);
                     }
                 }
-                Chips(p,push,false,span:torn);
+                if(item.kind is "table" or "chair" or "desk" or "rack" or "fridge" or "door")
+                    ThrowJoinery(item,p,push);
+                else Chips(p,push,false,span:torn);
                 if(item.Burning)
                 {
                     // The local chip burst also schedules the collapse sound.
@@ -1253,6 +1446,7 @@ namespace ValleyCamcorder
                     TossTimberFragments(item);
                 }
             }
+            DropRoomNumbers(item);
             item.Disable();
             if(item.kind=="wallPanel"){DropWallControls(item);LostSetting(p,p-from,false);}
         }
@@ -1273,16 +1467,11 @@ namespace ValleyCamcorder
 
         void TossTimberFragments(ValleyFixture item)
         {
-            if(!meshes.TryGetValue(timberFragment,out var timber)) return;
-            var center=item.transform.position;
+            if(shards==null||!NearbyDebris(item.transform.position))return;
             var collision=item.GetComponentInChildren<Collider>();
-            var width=collision ? collision.bounds.extents : Vector3.one*.28f;
-            for(int i=0;i<4;i++)
-            {
-                var at=center+new Vector3(Random.Range(-width.x,width.x),.12f,Random.Range(-width.z,width.z));
-                Fragment(timber.mesh,timber.material,at,item.transform.rotation*Random.rotation,
-                    Vector3.one*Random.Range(.54f,1.7f),Random.insideUnitSphere*.83f+Vector3.down*.60f);
-            }
+            var center=collision?collision.bounds.center:item.transform.position;
+            var width=collision?Mathf.Clamp(collision.bounds.extents.magnitude*.35f,.19f,1.7f):.27f;
+            Eject("splinter",center,Vector3.down,.93f,width,9,item.transform.right);
         }
 
         // Renderer.SetPropertyBlock copies the data on the main thread.
@@ -1462,24 +1651,7 @@ namespace ValleyCamcorder
             groove.AddComponent<MeshRenderer>().sharedMaterial=fibreCut;cuts.Enqueue(groove);
         }
 
-        Mesh gritMesh;
-        Mesh Grit(){
-            if(gritMesh)return gritMesh;
-            // Split the faces so each facet keeps its own normal and tint in flight.
-            var corners=new Vector3[]{new(.04f,.31f,-.07f),new(-.11f,-.21f,.06f),
-                new(-.5f,.02f,-.13f),new(-.08f,.04f,.41f),new(.47f,-.06f,.23f),
-                new(.35f,.07f,-.25f),new(-.19f,-.04f,-.33f)};
-            var v=new Vector3[30];var c=new Color[30];var indices=new int[30];
-            for(int j=0;j<10;j++){
-                int a=j%5+2,b=(j+1)%5+2;
-                v[j*3]=corners[j/5];v[j*3+1]=corners[j<5?a:b];v[j*3+2]=corners[j<5?b:a];
-                float tintValue=(j<5?.78f:.48f)+.044f*(j%5);
-                for(int k=3*j;k<3*j+3;k++){indices[k]=k;c[k]=new Color(tintValue,tintValue,tintValue,1);}
-            }
-            gritMesh=new Mesh{name="Fractured grit",vertices=v,colors=c,triangles=indices};
-            gritMesh.RecalculateNormals();gritMesh.RecalculateBounds();
-            return gritMesh;
-        }
+        Mesh Grit()=>rubble is {Length:>0}?rubble[Random.Range(0,rubble.Length)]:null;
 
         internal void Contact(Vector3 at,Vector3 normal,Vector3 direction,string surface,float energy,bool small=false)
         {
@@ -1540,14 +1712,12 @@ namespace ValleyCamcorder
 
         internal void BreakFurniture(ValleyFixture item,Vector3 point,Vector3 direction)
         {
-            Cue("plastic-break",point,.73f);
-            foreach(var source in item.GetComponentsInChildren<MeshFilter>())
-            {
-                if(source.GetComponentInParent<ValleyFixture>()!=item || !source.sharedMesh) continue;
-                var original=source.GetComponent<MeshRenderer>();
-                Fragment(source.sharedMesh,original.sharedMaterial,source.transform.position,source.transform.rotation,
-                    source.transform.lossyScale,direction.normalized*2.3f+Vector3.up*1.15f+Random.insideUnitSphere*.72f);
-            }
+            if(!item||item.Broken)return;
+            Cue(item.kind=="fridge"?"metal-land":"wood-splinter",point,.73f);
+            // Never launch a second intact render mesh with a full-size
+            // collider. Contents use the existing support release path.
+            ThrowJoinery(item,point,direction);
+            DropRoomNumbers(item);
             item.Disable();
         }
 

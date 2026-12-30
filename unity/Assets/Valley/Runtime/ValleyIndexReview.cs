@@ -4292,6 +4292,8 @@ namespace ValleyCamcorder
                 if(roomFrames&&BattleRules.Has("--spill-record")){yield return player.Facilities.RecordSpill(folder,key=>SaveIndexFrame(folder,key,null));yield break;}
                 if(roomFrames){yield return player.Facilities.ReviewRoomFrames(key=>SaveIndexFrame(folder,key,null));yield break;}
                 if(impactMix&&BattleRules.Has("--lookout-drive")){yield return ReviewLookoutDrive(folder);yield break;}
+                if(impactMix&&BattleRules.Has("--breach-review")){yield return ReviewBreakage(folder);yield break;}
+                if(impactMix&&BattleRules.Has("--front-review")){yield return ReviewFronts(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--course-review")){yield return CourseReview(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--shore-profile")){yield return ShoreProfile(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--giwa-test")){yield return player.Facilities.CheckEaves(folder,key=>SaveIndexFrame(folder,key,null));yield break;}
@@ -4859,6 +4861,13 @@ namespace ValleyCamcorder
                 }
                 for(int dayPhone=1;dayPhone<=31;dayPhone++)
                     screenPhone.Clock(outerPhone,new System.DateTime(2004,7,dayPhone,dayPhone%24,59,0));
+                for(int slot=0;slot<1440;slot++){
+                    screenPhone.Clock(outerPhone,new System.DateTime(2004,7,18,slot/60,slot%60,0));
+                    if(slot==9*60+59||slot==10*60||slot==12*60+58||slot==23*60+59)
+                        File.WriteAllBytes(Path.Combine(folder,"LCD-"+slot+".png"),outerPhone.EncodeToPNG());
+                }
+                phoneOk&=!screenPhone.Clipped;
+                Debug.Log($"PHONE timeLayouts=1440 dates=31 clipped={screenPhone.Clipped}");
                 Destroy(smsPhone);Destroy(outerPhone);
                 Debug.Log($"PHONE calendar={daysPhone} pages={pagesPhone} checks={phoneOk}");
                 float phoneUntil=Time.realtimeSinceStartup+50;

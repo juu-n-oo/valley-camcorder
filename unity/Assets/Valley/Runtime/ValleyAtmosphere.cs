@@ -347,7 +347,6 @@ namespace ValleyCamcorder
             foreach(var mesh in damagedTiles)if(mesh)Destroy(mesh);
             if(courseFinish)Destroy(courseFinish);
             if(roomFinish)Destroy(roomFinish);
-            if(gritMesh)Destroy(gritMesh);
             if(jetWhite)Destroy(jetWhite);if(coneMesh)Destroy(coneMesh);if(streamSkin)Destroy(streamSkin);if(rocketSkin)Destroy(rocketSkin);
             foreach(var material in atmosphere) if(material) Destroy(material);
         }
