@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from block_geometry import *
 from block_shell import towers,Painted
 from block_finish import *
+from block_stairwell import pedestrian_well
 from block_paving import street,PARK_ROW
 from block_play import *
 def ground():
@@ -15,7 +16,7 @@ def garage():
     floor=part('basement');wall=part('basement walls');ceiling=part('ceiling');decks=part('ramps')
     for x in range(-38,34,2):
         for z in range(90,180,2):
-            if not on_slope(x+1,z+1):floor.surface('898778',x,z,x+2,z+2,park_at)
+            if not any(inside(x+1,z+1,r) for r in RAMPS[:2]):floor.surface('898778',x,z,x+2,z+2,park_at)
             if not opening(x+1,z+1):ceiling.surface('afaca4',x,z,x+2,z+2,grade_at,-.21,True)
     for key,kind in [('basement','DeckFloor'),('ceiling','Soffit'),('ramps','Ramp')]:
         place(key,bank='indoorStone',style=105,kind=kind)
@@ -34,7 +35,9 @@ def garage():
             if any(inside(x,z,(x1-1,x2+1,z1-1,z2+1)) for x1,x2,z1,z2 in RAMPS):continue
             column(x,z,.73,.72,pillar=True)
     for i,(left,right,lo,hi) in enumerate(RAMPS):
-        stairsOnly=i>=2
+        if i>=2:
+            pedestrian_well(i)
+            continue
         entry=hi if i%2==0 else lo
         stepDir=-1 if entry==hi else 1
         n=hi-lo
@@ -66,21 +69,6 @@ def garage():
                 def ramp(a,b):
                     return grade_at(a,b)-min(1,max(0,(b-entry)*stepDir/n))*3.84
                 decks.surface('66635b',x,z,x+2,z+1,ramp,.008)
-        if stairsOnly:
-            xt=(left+right)*.5
-            # The visual nosing sits above the continuous collision ramp.
-            # The shared floor graph expects 18 ascending samples per flight.
-            for j in reversed(range(18)):
-                z=entry+(j+.5)*stepDir*n/18
-                stairs.extend(xyz(xt,ramp(xt,z)+.03,z))
-            for j in range(25):
-                z=entry+(j+.5)*stepDir*n/25
-                y=grade_at(xt,z)-3.84*(j+.25)/25
-                wall.box('bab5a8',xt,y-.099,z,right-left-.19,.21,n/25+.01)
-                wall.box('605d56',xt,y+.008,z+stepDir*(n/50-.059),right-left-.24,.009,.045,1)
-            for side in (-1,1):
-                x=xt+side*1.76
-                wall.rod('76746b',(x,grade_at(x,entry)+.97,entry),(x,park_at(x,entry+stepDir*n)+.97,entry+stepDir*n),.046)
 
 def architecture():
     from block_shops import mall
@@ -125,6 +113,10 @@ def court():
     yard_pass()
     yard_pass(personal)
     yard_pass(park_benches)
+    from block_groveplay import islands
+    yard_pass(islands)
+    from block_cyclepark import fill
+    fill()
     from block_green import court as mark_courts
     mark_courts()
 
@@ -142,6 +134,8 @@ def pilot():
     court()
     from block_walk import avenues
     avenues()
+    from block_boundaries import boundary,courtside
+    boundary();courtside()
     from block_avenue import roadside
     roadside()
     # The painted stalls are populated from block_motorpool.py after

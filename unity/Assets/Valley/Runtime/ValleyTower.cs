@@ -15,7 +15,8 @@ namespace ValleyCamcorder
    public int number,first,top;
    public string layout;
    public float yaw,rise,width,depth;
-   public float[] at,gate,hall,post,inside,lift,threshold,flight;
+   public float[] at,gate,hall,post,inside,lift,threshold,flight,otherFlight;
+   [NonSerialized] internal Vector3[] other;
    [NonSerialized] internal Vector3 zero;
    [NonSerialized] internal Quaternion turn,inv;
    [NonSerialized] internal Vector2 reach;
@@ -30,6 +31,12 @@ namespace ValleyCamcorder
     turn=Quaternion.Euler(0,yaw,0);
     inv=Quaternion.Inverse(turn);
     reach=yaw%180==0?new(width*.5f,depth*.5f):new(depth*.5f,width*.5f);
+    if(first<0&&otherFlight?.Length>0){
+     if(otherFlight.Length<9||otherFlight.Length%3!=0)return false;
+     other=new Vector3[otherFlight.Length/3];
+     for(int i=0;i<other.Length;i++)
+      other[i]=World(new Vector3(otherFlight[3*i],otherFlight[3*i+1],otherFlight[3*i+2]),first);
+    }
     int count=first<0?1:top-first;
     legs=new Vector3[count][];
     for(int i=0;i<count;i++){
@@ -40,6 +47,15 @@ namespace ValleyCamcorder
     return true;
    }
 
+   internal Vector3[] DeckRoute(Vector3 street,Vector3 basement)
+   {
+    var main=legs[0];
+    if(other==null)return main;
+    // Crossing the deck involves parked cars. Give its approach a
+    // little more weight and retain the main route on a near tie.
+    float Cost(Vector3[] p)=>Vector3.Distance(street,p[^1])+1.35f*Vector3.Distance(basement,p[0]);
+    return Cost(other)+1.2f<Cost(main)?other:main;
+   }
    internal Vector3 World(Vector3 local,int floor)=>zero+turn*local+Vector3.up*((floor-first)*rise);
    internal Vector3 Node(float[] xyz,int floor)=>World(ValleyQuarter.Point(xyz),floor);
    internal bool Room(Vector3 feet,out int floor,out string room)

@@ -245,6 +245,22 @@ namespace ValleyCamcorder
             return $"hp={player.Health} rewind={player.Rewinding} map={map.Active} live={map.MatchLive} end={map.MatchEnded} lens={player.view.enabled} at={point:F3} limit={player.LimitAt(point)} elapsed={player.CombatBoundary.Elapsed:F2}";
         }
 
+        // Check the dedicated glass contacts, not the supports on the main
+        // side of a booth. One impact can detach panes behind several doors.
+        static bool BoothIntact(ValleyYardItem owner,bool intact)
+        {
+            if(owner.kind!="Booth")return true;
+            if(owner.SheetCount!=15)return false;
+            for(int k=0;k<owner.SheetCount;k++){
+                var pane=owner.SheetAt(k);
+                if(!pane||pane.PaneFrame!=owner||pane.solids.Count!=1||!pane.Shell||
+                   pane.Shell.enabled!=intact||pane.solids[0].enabled!=intact)return false;
+                if(!intact&&(pane.state!=ValleyYardItem.Condition.Removed||
+                   pane.Shell.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.Off))return false;
+                if(intact&&(pane.Load!=0||!pane.DamageReset()))return false;
+            }
+            return true;
+        }
         bool yardDamageReady;
         bool StreetPose(ValleyYardItem item,out Vector3 foot,out Quaternion pose,out BoxCollider hit)
         {
@@ -253,16 +269,29 @@ namespace ValleyCamcorder
             var shape=model.bounds;
             float lens=Mathf.Clamp(player.view.transform.position.y-player.transform.position.y,.67f,1.34f);
             float radial=Mathf.Clamp(shape.extents.magnitude*1.74f,1.24f,8f);
-            foreach(var floor in YardStands(item.transform,shape,shape.min.y,radial,true)){
+            // One unobstructed bolt is enough for a physical hit but a poor
+            // camera when a parked van or column hides the rest of the prop.
+            // Rank real, walkable poses. Never remove an intervening surface.
+            int best=-1;
+            float floorY=item.PaneFrame?item.PaneFrame.transform.position.y:shape.min.y;
+            foreach(var floor in YardStands(item.transform,shape,floorY,radial,true)){
                 var eye=floor+Vector3.up*lens;
                 foreach(var body in item.solids){
                     if(!YardSight(item,eye,body.bounds.center,out var surface))continue;
-                    hit=body;foot=floor;
-                    pose=Quaternion.LookRotation(Vector3.Lerp(shape.center,surface.point,.18f)-eye);
-                    return true;
+                    int coverage=0;
+                    for(int s=0;s<Mathf.Min(item.solids.Count,9);s++){
+                        int index=item.solids.Count<=9?s:(item.solids.Count-1)*s/8;
+                        if(YardSight(item,eye,item.solids[index].bounds.center,out _))coverage++;
+                    }
+                    if(coverage>best){
+                        hit=body;foot=floor;best=coverage;
+                        pose=Quaternion.LookRotation(Vector3.Lerp(shape.center,surface.point,.18f)-eye);
+                    }
+                    if(best>=Mathf.Min(item.solids.Count,9))return true;
+                    break;
                 }
             }
-            return false;
+            return best>=0;
         }
         IEnumerator ReviewYardDamage(ValleyQuarter lot,string folder)
         {
@@ -301,7 +330,7 @@ namespace ValleyCamcorder
                 foreach(var bound in item.solids)before.Encapsulate(bound.bounds);
                 void SaveDamage(string suffix)=>SaveIndexFrame(folder,"Strike-"+key+"-"+suffix,null);
                 bool WasClosed()=>!player.StrategicView.ProbeGap(before,out _,out _);
-                bool pass=WasClosed()&&model.enabled&&item.CableState(true);
+                bool pass=WasClosed()&&model.enabled&&item.CableState(true)&&BoothIntact(item,true);
                 SaveDamage("0whole");
                 var effects=player.Facilities;
                 int looseBefore=lot.movingPieces;
@@ -332,12 +361,12 @@ namespace ValleyCamcorder
                 bool opened=player.StrategicView.ProbeGap(before,out var from,out var exit);
                 if(opened)reopened++;
                 yield return new WaitForSeconds(.58f);yield return snap;SaveDamage("3down");
-                pass&=!model.enabled&&item.CableState(false);
+                pass&=!model.enabled&&item.CableState(false)&&BoothIntact(item,false);
                 foreach(var limit in item.solids)pass&=!limit.enabled;
                 lot.RestoreCourt();
                 yield return null;
                 foreach(var limit in item.solids)pass&=limit.enabled;
-                pass&=model.enabled&&item.CableState(true)&&item.DamageReset()&&item.Load==0&&lot.movingPieces==0&&WasClosed()&&lot.Openings.Count==0;
+                pass&=model.enabled&&item.CableState(true)&&BoothIntact(item,true)&&item.DamageReset()&&item.Load==0&&lot.movingPieces==0&&WasClosed()&&lot.Openings.Count==0;
                 if(!YardReady()){Debug.LogError($"STRIKE lost control after {key} {YardState()}");yield break;}
                 Debug.Log($"STRIKE {key} material={item.bank} volumes={item.solids.Count} pieces={shards} panes={sprays} path={opened} start={from:F2} next={exit:F2} eye={eye:F2} range={h.distance:F2} restored={pass}");
                 if(pass)good++;

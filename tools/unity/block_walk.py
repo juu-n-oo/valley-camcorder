@@ -46,6 +46,8 @@ def avenues():
         place(paint.name,style=95,limit=139,kind='Paint')
     # North walk. Continuous charcoal curb, granular margins and concrete
     # vibration joint at every panel. Acoustic baffles leave slit openings.
+    from block_frontwalk import facing,sidewalk
+    sidewalk()
     for panel in range(14):
         start=-208+30*panel
         lane=Painted(f'Cinder{panel}');rail=Painted(f'Sound{panel}')
@@ -65,6 +67,7 @@ def avenues():
                         u=x+r.uniform(-.19,.19);v=z+r.uniform(-.24,.24);w=r.uniform(.018,.061)
                         deckface(lane,[(u-w,v+.69*w),(u,v+w),(u+w,v),(u,v-w)],
                                  shade('907453',r.uniform(.65,1.14)),.038 if abs(v-walk_bend(u))<1.02 else .019)
+        relief=Painted(f'Facing{panel}') if -58<=start<182 else None
         for j in range(10):
             x=start+j*3;z=297.44;y=game_y(x,z)
             y2=game_y(x+3,z)
@@ -85,9 +88,15 @@ def avenues():
                 if k in (0,2):
                     for a in range(6):quad(h+.066+a*.111,h+.142+a*.111,0,(6,'616e6c'))
             quad(4.362,4.45,0,(6,'32433f'))
+            # The estate lane terminates on the cross street. The outer
+            # frontage has a different grade and treatment from the inside.
+            if relief:
+                facing(relief,rail,x,z,y,y2)
+                solid((x+1.5,(y+y2)*.5+1.6,z+.177),(2.999,3.57,.116),'outdoorStone',kind='Shield')
             solid((x+1.5,(y+y2)*.5+2.109,z),(2.999,4.69,.236),'metal',kind='Shield')
         place(lane.name,style=95,kind='Walk',limit=138)
         place(rail.name,style=95,kind='Barrier')
+        if relief:place(relief.name,style=95,kind='Barrier',limit=73)
     # Short worn green lane on the D approach, with steel return bends
     # and ankle curb. Avoid all stairs and vehicular openings.
     lane=Painted('LowerSwitch')

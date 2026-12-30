@@ -116,6 +116,10 @@ namespace ValleyCamcorder
      Debug.Log($"DISTRICT view={c.id} at={(player.view.transform.position-estate.transform.position):F2} floor={ground.collider.name}");
     }
    }
+   if(BattleRules.Has("--well-tour")){
+    yield return ReviewWell(estate,folder);
+    ok&=wellPass;
+   }
    bool visit=BattleRules.Has("--tour-source");
    if(visit){
     var sky=player.GetComponent<ValleyWeather>();
@@ -213,6 +217,61 @@ namespace ValleyCamcorder
      Debug.Log($"COURT STOP {label} eye={(player.view.transform.position-estate.transform.position):F2} correction={offset:F2} floor={arrived}");
      ok&=arrived;
     }
+   }
+   if(BattleRules.Has("--walk-boundary")){
+    int spans=0,slits=0,runs=0;
+    Physics.SyncTransforms();
+    foreach(var item in estate.fittings){
+     if(item.kind!="Masonry"||!item.key.StartsWith("Masonry/S",System.StringComparison.Ordinal))continue;
+     spans++;
+     // One vertical, its two open spaces, and the solid footing directly
+     // below. Use actual colliders rather than the driving envelope.
+     bool Solid(float at,float h){
+      var t=item.transform;
+      var ray=new Ray(t.TransformPoint(at,h,.56f),-t.forward);
+      return Physics.Raycast(ray,out var hit,1.09f,player.interactionMask,QueryTriggerInteraction.Ignore)&&
+       hit.collider.TryGetComponent<ValleyYardContact>(out var target)&&target.item==item;
+     }
+     float bar=-1.106f+2.588f*12/17;
+     if(Solid(bar,1.65f)&&!Solid(bar+.076f,1.65f)&&!Solid(bar-.076f,1.65f)&&Solid(bar,.975f))slits++;
+     else Debug.LogWarning($"BORDER apertures missing {item.key}");
+    }
+    var routes=new (string id,float x,float z,float yaw,float length)[]{
+     ("Court",-166.18f,266.57f,90,32.1f),("Market",-209.53f,108.4f,0,72.5f),
+     ("Stone",11.63f,299.76f,90,57.3f),("Play",121.16f,237.36f,0,15.1f)
+    };
+    foreach(var c in routes){
+     var dir=Quaternion.Euler(0,c.yaw,0)*Vector3.forward;
+     var at=estate.transform.TransformPoint(new Vector3(c.x,ValleyTower.StreetHeight(c.x,c.z)+.045f,c.z));
+     if(!GroundStop(at,out var foot,out var error)||error>.25f){
+      Debug.LogError($"BORDER blocked at {c.id} {error:F2}");continue;
+     }
+     player.Warp(foot,c.yaw,-4);
+     yield return null;yield return null;
+     int frame=0;
+     float start=Time.time,along=0,drift=0,last=player.transform.position.y,rise=0;
+     player.rideControls=new ValleyPlayer.Controls{move=Vector2.up};
+     while(Time.time-start<c.length*.97f+3&&along<c.length&&player.Health>0&&!field.Active){
+      yield return null;
+      var pos=player.transform.position;
+      along=Vector3.Dot(dir,pos-foot);
+      drift=Mathf.Max(drift,Mathf.Abs(Vector3.Dot(Vector3.Cross(dir,Vector3.up),pos-foot)));
+      rise=Mathf.Max(rise,Mathf.Abs(last-pos.y));last=pos.y;
+      if(frame<5&&along>(.043f+frame*.192f)*c.length){
+       yield return snap;
+       Save($"Border-{c.id}-{frame}");
+       Debug.Log($"BORDER SHOT {c.id} {frame++} eye={player.view.transform.position-estate.transform.position:F3} yaw={player.view.transform.eulerAngles.y:F2}");
+      }
+     }
+     player.rideControls=default;
+     yield return null;
+     bool completed=along>=c.length&&drift<.54f&&rise<.29f&&frame==5;
+     if(completed)runs++;
+     Debug.Log($"BORDER WALK {c.id} advanced={along:F2}/{c.length} lateral={drift:F3} step={rise:F3} frames={frame} passed={completed}");
+    }
+    bool complete=slits==25&&slits==spans&&runs==routes.Length;
+    Debug.Log($"BORDER checked={slits}/{spans} runs={runs}/{routes.Length} pass={complete}");
+    ok&=complete;
    }
    if(BattleRules.Has("--street-pairs")){
     // The numeric prefix is time in the separate reference recording.
@@ -320,6 +379,40 @@ namespace ValleyCamcorder
      int first=checks.Length;
      System.Array.Resize(ref checks,first+bearings.Length);
      System.Array.Copy(bearings,0,checks,first,bearings.Length);
+    }
+    if(BattleRules.Has("--street-lanes")){
+     // Preserve the first survey views for independent comparison. The
+     // alternative stands are identified explicitly, never scored instead.
+     var lanes=new (string name,float x,float z,float yaw,float pitch)[]{
+      ("0059-Lane",213.25f,246.2f,8f,-8.9f),
+      ("0119-Lane",214.12f,20.7f,185f,-17.67f),
+      ("0188-Lane",47.23f,31.91f,317f,-5.56f),
+      ("0256-Lane",-2.69f,139.67f,24f,-2.91f),
+      ("0270-Lane",4.2f,179.68f,274f,5.2f),
+      ("0275-Lane",4f,179.24f,197f,8.37f),
+      ("0322-Lane",4f,22.6f,141f,-15.08f),
+      ("0348-Lane",41.55f,4.54f,9f,1.8f),
+      ("0369-Lane",4.89f,135.7f,118f,4.8f),
+      ("0414-Lane",108.3f,239.5f,353.29f,3.34f),
+      ("0443-Lane",107.32f,175.1f,41.24f,-7.72f),
+      ("0459-Lane",107.06f,206.7f,94.99f,-10.52f),
+      ("0462-Lane",107.06f,206.7f,23.99f,-1.78f),
+      ("0468-Lane",108.21f,162.2f,178.3f,-6.92f),
+      ("0495-Lane",108.07f,79.2f,184.4f,7.45f),
+      ("0501-Lane",108.71f,50.1f,85.22f,-11.97f),
+      ("0722-Lane",-86.4f,62f,76.25f,-5.58f),
+      ("0777-Lane",-82.78f,264f,74.23f,4.83f),
+      ("0865-Lane",-89.06f,202.64f,234.64f,-25.07f),
+      ("0922-Lane",-120.53f,54.7f,79f,-1f),
+      ("0932-Lane",-138.7f,77.86f,309f,1f),
+      ("1108-Lane",-193.91f,300.11f,96f,-6f),
+      ("1113-Lane",-128.74f,300.22f,98f,-7f),
+      ("1121-Lane",-76.57f,300.06f,91f,-6f),
+      ("1197-Lane",3.3f,-13.25f,43f,-9f),
+     };
+     int site=checks.Length;
+     System.Array.Resize(ref checks,site+lanes.Length);
+     System.Array.Copy(lanes,0,checks,site,lanes.Length);
     }
     int placed=0;
     foreach(var c in checks){
@@ -444,17 +537,23 @@ namespace ValleyCamcorder
      if(!links.TryGetValue(v.group,out var list))links[v.group]=list=new();
      list.Add(ground.GetChild(n));
     }
-    // A shelter's glass is hit-tested separately. For camera placement
+    // A booth or shelter's glass is hit-tested separately. For camera placement
     // include its live panes in the frame's support checks as well.
     foreach(var fitting in estate.fittings)
-     if(fitting.kind=="Pane"&&fitting.TransitFrame&&links.TryGetValue(fitting.TransitFrame.key,out var rails))
+     if(fitting.kind=="Pane"&&fitting.PaneFrame&&links.TryGetValue(fitting.PaneFrame.key,out var rails))
       rails.Add(fitting.transform);
     bool FindStop(Transform frame,Bounds bounds,System.Collections.Generic.List<Transform> solids,out Vector3 foot,out Quaternion pose){
      float height=player.view.transform.position.y-player.transform.position.y;
      height=Mathf.Clamp(height,.67f,1.34f);
      float distance=Mathf.Clamp(1.86f*bounds.extents.magnitude,1.11f,10);
      var aim=bounds.center;
-     foreach(var step in YardStands(frame,bounds,frame.position.y,distance,false)){
+     // A bus shelter pane pivots at the middle of the glass, above
+     // the floor probe's reach. Use the installed frame's sill datum for
+     // the feet while still targeting the centre of the selected pane.
+     float floorY=frame.position.y;
+     if(frame.TryGetComponent<ValleyYardItem>(out var unit)&&unit.kind=="Pane"&&unit.PaneFrame)
+      floorY=unit.PaneFrame.transform.position.y;
+     foreach(var step in YardStands(frame,bounds,floorY,distance,false)){
       var eye=step+Vector3.up*height;
       var heading=aim-eye;
       if(heading.sqrMagnitude<.31f)continue;

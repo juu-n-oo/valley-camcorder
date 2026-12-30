@@ -179,7 +179,8 @@ def fringe(plots):
     materials=('b5836d','ccbdab','cdc9b9','b6b9ac','a0876e','c5b198')
     locals_=[(-197,23,3),(-174,21,3),(-43,18,2),(184,22,3),(204,15,2)]
     rng=random.Random(1357)
-    waryong=[(12,17,2),(34,21,3),(56,19,4),(79,22,4),(117,19,3),(138,17,2)]
+    waryong=[(12,17,2),(34,21,3),(56,19,4),(79,22,4),(117,19,3),(138,17,2),
+             (161,18,3),(182,20,4),(211,19,3),(232,17,2),(253,19,3)]
     # Across Songgang-ro the small lots come to the pavement edge.
     # The gaps at alleys line up with the schools and the market.
     songgang=[(8,19,3),(28,18,3),(59,24,3),(83,21,2),(104,19,4),

@@ -85,11 +85,11 @@ namespace ValleyCamcorder
             internal void Add(Vector3 p,FloorStep kind=FloorStep.Walk){
                 legs.Add(new FloorLeg{pin=p,kind=kind});
             }
-            internal void AddStairs(int number,int from,int to,int insert=-1){
+            internal void AddStairs(int number,int from,int to,int insert=-1,Vector3[] route=null){
                 int step=to>from?1:-1;
                 int index=insert<0?legs.Count:insert;
                 for(int f=from;f!=to;f+=step){
-                    var path=ValleyTower.Stairs(number,step>0?f:f-1);
+                    var path=route??ValleyTower.Stairs(number,step>0?f:f-1);
                     for(int j=0;j<path.Count;j++){
                         int k=step>0?j:path.Count-1-j;
                         legs.Insert(index++,new FloorLeg{number=number,from=f,to=f+step,
@@ -137,12 +137,13 @@ namespace ValleyCamcorder
                 }else if(ValleyTower.TryLocate(start,out int current,out int story,out _)){
                     var source=ValleyTower.Find(current);
                     level=story;
+                    var exit=story<0&&current!=building?source.DeckRoute(goal,start):null;
                     if(current!=building||story!=floor){
                         if(!ValleyTower.TryNode(current,story,"Lobby",out var hub))return false;
-                        Add(hub,story<0?FloorStep.Deck:FloorStep.Walk);
+                        Add(exit!=null?exit[0]:hub,story<0?FloorStep.Deck:FloorStep.Walk);
                     }
                     if(current!=building){
-                        if(source.first<0)AddStairs(current,source.first,0);
+                        if(source.first<0)AddStairs(current,source.first,0,route:exit);
                         else{
                             Between(current,story,source.first,true,preference);
                             if(!ValleyTower.TryNode(current,source.first,"Inside",out var inside)||
@@ -158,8 +159,9 @@ namespace ValleyCamcorder
                     if(level==0){
                         level=address.first;
                         if(!ValleyTower.TryNode(building,level,"Entrance",out var gate))return false;
-                        Add(gate,FloorStep.Street);
-                        if(level<0)AddStairs(building,0,level);
+                        var entry=level<0?address.DeckRoute(start,goal):null;
+                        Add(entry!=null?entry[^1]:gate,FloorStep.Street);
+                        if(level<0)AddStairs(building,0,level,route:entry);
                         else{
                             if(!ValleyTower.TryNode(building,level,"Inside",out var inside)||
                                 !ValleyTower.TryNode(building,level,"Lobby",out var hall))return false;

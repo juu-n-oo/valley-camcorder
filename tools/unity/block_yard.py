@@ -271,21 +271,8 @@ def vestibules():
         p.plate((3,'529197'),s*1.443,1.49,1.176,.302,.61)
     p.plate(WHITE,0,2.179,1.251,1.246,.242)
     sign_ko(p,'관리사무소',INK,0,2.177,1.259,.167)
-    p=Painted("rack")
-    for x in (-2.153,.0,2.153):
-        for z in [-.807,.854]:pole(p,RAIL,(x,-.119,z),(x,1.996,z),.037)
-    for i in range(9):
-        x=(i-4)*.495
-        for s in [-.077,.077]:
-            u=x+s
-            ribbon(p,RAIL,[(u,.025,-.509),(u,.496,-.722),(u,.676,-.619),(u,.656,-.484),(u,.032,-.043)],.019)
-    for z in [-.558,-.064]:pole(p,RAIL,(-2.177,.072,z),(2.171,.072,z),.022)
-    for k in range(9):
-        def arc(x,k):
-            return x,2.319-.364*(k/4.5-1)**2,-1.041+k*2.082/9
-        row=[arc(-2.341,k),arc(-2.341,k+1),arc(2.341,k+1),arc(2.341,k)]
-        p.face(row,(1,'377765'));p.face(row[::-1],(1,'345a4e'))
-        for x in (-2.225,-1.11,0,1.11,2.225):pole(p,MINT,arc(x,k),arc(x,k+1),.023,n=5)
+    from block_cyclepark import covers
+    covers()
     p=Painted('shade')
     for a in (-1,1):
         for b in (-1,1):p.box(PINE,a*1.489,1.203,b*1.365,.153,2.863,.157)
@@ -341,10 +328,12 @@ def arrange():
             v=tr((-1.35+j*.86,0,.017+.124*(j%2)),(x,0,z),a)
             cast('bin'+str(j),'Bin',v[0],v[2],a+3*j,[(0,.56,0,.674,.901,.683)],'plastic',eyes=109)
     cast("shed","Office",-113,116,180,[(0,1.134,0,3.47,2.431,2.36)],'outdoorStone')
-    for x,z,a in [(-102,56,90),(-146,91,-164),(-87,231,0),(33,204,155),(78,110,92),
-                        (16,151,270),(48,74,0),(74,244,175)]:
-        cast('rack','CycleRack',x,z,a,[(0,.348,-.352,4.338,.69,.573),(0,2.201,0,4.582,.25,1.964)]
-             +[(s*2.156,1.02,t*.831,.074,2.081,.071) for s in (-1,1) for t in (-1,1)])
+    for j,(x,z,a) in enumerate([(-114.79,55.23,270),(-146,91,-164),(-87,231,0),(33,204,155),(78,110,92),
+                        (16,151,270),(48,74,0),(74,244,175)]):
+        sockets=[(0,.442,-.499,4.316,.656,.646),(0,2.263,0,4.528,.31,1.964)]
+        sockets.extend((s*2.153,1.109,t,.066,1.997,.066) for s in (-1,1) for t in (-.807,.854))
+        sockets.append((0,1.106,-.851,.066,1.997,.066))
+        cast('coveredRack' if j in (0,2) else 'rack','CycleRack',x,z,a,sockets)
     for x,z,a in [(44,9,190),(-190,87,187),(-166,95,84)]:
         cast('vending','Drinks',x,z,a,[(0,.949,0,.973,1.788,.755)])
         u=tr((1.296,0,.027),(x,0,z),a)
@@ -395,6 +384,7 @@ def arrange():
                    (48,208,2),(4,232,247),(12,180,276),(12,147,263),(10,105,267),
                    (16,81,271),(15,42,277),(21,19,183),(-31,55,15),(-30,119,0),(-38,140,-1),
                    *((x,z,k) for x,k in ((96,88),(120,268),(153,91),(177,268),(204,90)) for z in (21,58,95,140,168,211,246))]:
+        if x==120 and z==246:x=113.29
         cast('lamp','Streetlight',x,z,a,[(0,2.828,0,.166,5.993,.166)],eyes=226)
 
 # Move whole assemblies together, including their low-detail shells and all
@@ -459,7 +449,7 @@ def yard_pass(build=arrange):
                 # Wider bases have a buried box footing. Do not require
                 # a 4m slab to be as level as a 0.7m mobile refuse bin.
                 clearance={'Booth':.237,'Office':.152,'Sorting':.206,
-                           'CycleRack':.143}.get(root['kind'],.069)
+                           'CycleRack':.087}.get(root['kind'],.069)
                 if any(abs(game_y(x+dx+u*half,z+dz+v*half)-origin)>clearance
                        for u,v in ((1,1),(1,-1),(-1,1),(-1,-1))):continue
             if any(collision((l+dx,h+dz,*k),a,margin) for l,h,*k in spots for a in neighbourhood):continue

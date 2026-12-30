@@ -5,7 +5,8 @@ An unbroken instance renders the original object with its normal LOD.
 from block_shell import *
 from block_plan import grade_at
 
-FAMILIES={'Bin','Toy','Planter','Board','Stored','Bench','Picnic','CycleRack',
+FAMILIES={'Masonry','Booth','Office','Platform','Call','Drinks','Streetlight','Climber','Swing','Bars','Seesaw','Basketball',
+          'Bin','Toy','Planter','Board','Stored','Bench','Picnic','CycleRack',
           'Fence','Bollard','Mirror','Sorting','Rest','Banner','Guide','Vent','Divider','Signal','Utility','Display','Transit'}
 
 def fragments(key):
@@ -100,7 +101,7 @@ def glass():
                 for k in range(4):
                     if side==0 and k==0:continue
                     at=tr(tr(((k-1.5)*width,1.797,depth+.006),(0,0,0),side*90),base,angle)
-                    place('BoothGlass',at,angle+side*90,style=106,kind='Pane',limit=151,
+                    place('BoothGlass',at,angle+side*90,style=106,kind='Pane',group=item['group'],limit=151,
                           scale=(width-.033,1.223,1))
                     count+=1
             elif side%2==0:

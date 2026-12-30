@@ -55,18 +55,25 @@ def address(number,layout,at,yaw,count,w,d,rise,gate,hall,post,inside,leg,lift=(
           lift=list(lift),threshold=list(threshold),flight=[round(v,5) for p in leg for v in p]))
 
 def street_addresses():
-    # The protected lane at x14 continues down the pedestrian ramp, across
-    # the last yellow column and into the two-way aisle. Never jump floors.
+    # The protected lane at x14 turns twice before passing under the
+    # first flight and continuing out of the stairwell into the aisle.
     root=(0,park_at(0,135),135)
     def q(x,z,f):return [x,f-root[1],z-root[2]]
     gate=q(14,168.3,grade_at(14,168.3))
     hall=q(14,151.8,park_at(14,151.8))
     inside=q(14,155.13,park_at(14,155.13))
     post=q(13.35,146,park_at(13.35,146))
-    points=[hall,inside]+[q(14,z,grade_at(14,z)-3.84*(166-z)/10) for z in range(156,167,2)]+[gate]
+    from block_stairwell import Well
+    points=[hall,inside]+[q(x,z,h) for x,h,z in Well(2).route()]+[gate]
     address(900,'deck',(-2,root[1],135),0,-1,72,90,3.84,
             [gate[0]+2,*gate[1:]],[hall[0]+2,*hall[1:]],[post[0]+2,*post[1:]],[inside[0]+2,*inside[1:]],
             [[p[0]+2,*p[1:]] for p in points])
+    # Opposite pedestrian gate. Same public floor and destination. The
+    # closed lower wall forces the route to turn back under the upper stair.
+    second=[q(-12,120.22,park_at(-12,120.22)),q(-12,116.87,park_at(-12,116.87))]
+    second+=[q(x,z,h) for x,h,z in Well(3).route()]
+    second.append(q(-12,103.7,grade_at(-12,103.7)))
+    storeys[-1]['otherFlight']=[round(v,5) for p in second for v in [p[0]+2,*p[1:]]]
 
 def shop_address(no,x,z,yaw,height):
     start=[0,0,0]

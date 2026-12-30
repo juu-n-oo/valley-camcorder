@@ -66,7 +66,7 @@ class Sectors:
         self.cells={}
         self.plots=[]
         self.n_trees=0
-        self.avenue_trees=[]
+        self.avenue_trees=[(q['at'][0],q['at'][2]) for q in decor]
         self.signal=[(v['at'][0],v['at'][2]) for v in volumes if v['kind']=='Signal']
         self.n_apartments=0
     def piece(self,x,z,close=False):

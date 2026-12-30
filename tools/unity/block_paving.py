@@ -85,10 +85,11 @@ def tile(x,z):
     # The Songgang market shelter has two separate benches. Leave a
     # paved landing connecting them to the sidewalk behind the kerb.
     if -212<x<-208 and 244<z<256:return 97
-    if 298<z<304 and (abs(x+100.85)<5.5 or abs(x-78.26)<5.5):return 92
+    if 298<=z<304 or -212<=x<-208 and 106<=z<184 or -170<x<-130 and 264<z<268:return 92
     if (x,z) in PARK_PITS:return 96
     if not protected(x,z,.7) and any(abs(x-a)<2.72 and l-1<z<u+1 for a,l,u in PARK_ROW):return 91
     if -170<x<-130 and 209<z<265:return 92
+    if 114<=x<130 and 234<=z<260:return 97
     if any(inside(x,z,a) for a in YARDS):return 98
     if -44<x<-36 and 0<z<16:return 96
     if -60<x<-44 and z<18:return 97

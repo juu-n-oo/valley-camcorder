@@ -113,6 +113,93 @@ def commons(body,x,z,name,yaw,height):
             body.box((6,'a1a098'),u,base_level+2.94,0,1.831,.183,.351)
             body.box((13,'ffffe1'),u,base_level+2.842,0,1.791,.039,.328)
 
+# Local enamel directions. Screen-right is local -X on a +Z-facing plate.
+# Use the same stroke draught as the apartment numbers to avoid thin text
+# floating in front of the sign or disappearing when read from an angle.
+def deck_type(p,word,x,y,z,h,tone):
+    from block_mural import draw,bezier
+    bowl=[(0,1),(0,0),(.32,0)]+bezier((.32,0),(.82,0),(.82,.49),(.32,.49))[1:]+[(0,.49)]
+    glyphs={
+        'B':[bowl,[(.32,.49)]+bezier((.32,.49),(.85,.49),(.85,1),(.32,1))[1:]+[(0,1)]],
+        'P':[bowl], 'A':[[(0,1),(.31,0),(.384,0),(.708,1)],[(.104,.696),(.583,.696)]],
+        'R':[bowl,[(.326,.498),(.668,1)]], 'K':[[(0,0),(0,1)],[(.677,0),(0,.631)],[(.263,.412),(.714,1)]],
+        'I':[[[.337,0],[.337,1]]], 'N':[[(0,1),(0,0),(.639,1),(.639,0)]],
+        'G':[[[.349+.371*cos(i*pi/14),.501+.49*sin(i*pi/14)] for i in range(25,2,-1)]+[(.691,.503),(.397,.503)]],
+        'O':[[(.342+.358*cos(i*pi/9),.5+.486*sin(i*pi/9)) for i in range(19)]],
+        'U':[[(0,0),(0,.681)]+bezier((0,.681),(0,1.084),(.692,1.084),(.692,.681))[1:]+[(.692,0)]],
+        'T':[[(0,0),(.75,0)],[(.374,0),(.374,1)]]}
+    for k,c in enumerate(word):
+        u=x-h*.961*(k-(len(word)-1)*.5)
+        if c.isdigit():p.sign(u,y,z,c,h,tone)
+        elif c!=' ':
+            for path in glyphs[c]:draw(p,[(u+(.34-a)*h,y+(.5-b)*h) for a,b in path],z,.116*h,tone)
+
+def overhead(p,i):
+    # 21:00. Independent lanes, restrained clearance strip and two
+    # circular direction discs hung off the crown, no filled side panels.
+    warm=(6,'f6e9ca')
+    p.box((6,'283933'),0,3.291,.042,3.515,.611,.093)
+    deck_type(p,'PARKING '+('2' if i==0 else '1'),0,3.37,.097,.289,warm)
+    sign_ko(p,'지하 주차장',warm,0,3.099,.097,.113,1.19)
+    for side in (-1,1):
+        x=side*2.308
+        p.rod(RAIL,(side*1.28,3.538,.04),(side*1.28,3.805,.04),.019,n=7)
+        p.box(RAIL,x,3.435,.056,1.136,.056,.052)
+        p.box(RAIL,x,3.099,.056,1.136,.056,.052)
+        p.rod((6,'27342f'),(x,3.268,-.061),(x,3.268,.149),.313,n=26)
+        p.rod((6,'2b5094' if side<0 else 'b5443d'),(x,3.268,.148),(x,3.268,.169),.285,n=26)
+        deck_type(p,'IN' if side<0 else 'OUT',x,3.268,.177,.178 if side<0 else .135,warm)
+
+def parking_numbers(p,a,z,y,j):
+    # Column B08 (23:32) and B32 (29:42): orange faces, black rubber
+    # shoes, white returns. Index the actual game bays in walking order.
+    label='B'+str(1+j+11*((a+33)//10)).zfill(2)
+    for s in (-1,1):
+        p.frame((a,y,z),90*s)
+        p.plate((0,'cd7935'),0,1.853,.375,.716,3.664)
+        deck_type(p,label,0,1.584,.381,.207,(0,'2c2620'))
+        p.plate((6,'3d3932'),0,.079,.379,.718,.148)
+        p.frame((a,y,z),0 if s>0 else 180)
+        p.plate((0,'dcdad3'),0,1.862,.367,.702,3.682)
+        p.plate((6,'3d3932'),0,.078,.371,.723,.156)
+        deck_type(p,label,0,1.584,.376,.206,(0,'302d24'))
+        for q in (-1,1):
+            p.box((6,'30332f'),.348*q,.663,.352,.072,1.331,.083)
+            p.box((6,'47443e'),.348*q,1.33,.352,.072,.023,.084)
+            for m in [.111,1.205]:
+                p.rod(RAIL,(.348*q,m,.393),(.348*q,m,.398),.011,n=6)
+    p.frame()
+    if j%4==2:
+        # Wall-mounted cabinet and flex hose, kept inside the tyre buffer.
+        p.frame((a,y,z),90 if a<0 else -90)
+        p.box((6,'a23829'),0,1.107,.428,.313,.455,.104)
+        p.box((6,'6b2a20'),0,1.108,.491,.277,.406,.035)
+        p.box((6,'e5d4bb'),0,1.209,.52,.211,.082,.026)
+        p.rod((6,'b73727'),(.022,.433,.481),(.022,.911,.481),.089,n=12)
+        p.rod((6,'c64431'),(.022,.911,.481),(.022,.96,.481),.089,.034,n=12)
+        p.box(BLACK,.033,.992,.487,.133,.039,.06)
+        p.rod(BLACK,(.105,.624,.503),(.105,.96,.503),.018,n=6)
+        p.frame()
+
+def bay_stripes(p,x,z):
+    # Same aisle gaps and stall centres as the parked car allocator.
+    if z in (94,126,142,174):return
+    for v in (z+1.584,z+4,z+6.416):
+        if any(inside(x,v,(a-5,b+5,c-8,d+8)) for a,b,c,d in RAMPS):continue
+        for edge in (-1,1):
+            dz=v+edge*1.208
+            if edge==-1 and v-z>2:continue
+            for k in range(-2,2):
+                p.surface((10,'e3ded1'),x+1.21*k,dz-.049,x+1.21*(k+1),dz+.049,park_at,.021)
+        p.surface((10,'e1dbce'),x+2.342,v-1.152,x+2.43,v+1.152,park_at,.021)
+        u=x-1.933
+        y=park_at(u,v)
+        p.box((6,'373934'),u,y+.043,v,.161,.092,1.185)
+        p.box((6,'4b4b44'),u,y+.096,v,.112,.032,1.143)
+        for s in (-1,1):
+            p.box((10,'e6bc49'),u,y+.113,v+.443*s,.071,.007,.092,1)
+            p.rod(RAIL,(u,y+.092,v+.324*s),(u,y+.116,v+.324*s),.019,n=6)
+
 def parking_arch():
     # Continuous arched teal polycarbonate roof with aluminium ribs.
     for i,(left,right,lo,hi) in enumerate(OPENINGS[:2]):
@@ -153,12 +240,7 @@ def parking_arch():
                 p,q=[Vector(line(k/7,t))-Vector((0,.045,0)) for t in (j,j+3)]
                 truss.rod((6,'34745c'),p,q,.036,n=5,cap=False)
         truss.frame((center,grade_at(center,start),start),180*i)
-        truss.box((6,'264e40'),0,3.426,.098,3.851,.532,.18)
-        truss.plate((6,'f4d582'),0,3.419,.195,3.75,.434)
-        sign_ko(truss,'지하 주차장',(6,'2c433e'),0,3.409,.215,.337,1.26)
-        for s in (-1,1):
-            truss.box(BLACK,s*2.168,3.214,.04,.271,.581,.136)
-            truss.rod((13,'e5644c' if s==-1 else '63e591'),(s*2.168,3.253,.106),(s*2.168,3.253,.165),.106,n=10)
+        overhead(truss,i)
         place(key+'Rail',style=95,kind='CanopyFrame',limit=211)
         # Closure on both verges, direction arrows and broken centre line.
         walls=Painted(key+'Stripe')
@@ -167,9 +249,16 @@ def parking_arch():
             for s in (-1,1):
                 x=center+s*half
                 y=grade_at(x,z)
-                walls.box('6d9a78',x,y+.643,z,.228,.66,1.019)
+                walls.box((0,'99b99f'),x,y+.643,z,.228,.66,1.019)
                 walls.box(RAIL,x,y+.989,z,.253,.046,1.03)
-                if j%3==0:walls.box((6,'f0e0a2'),x-s*.128,y+.661,z,.04,.144,.16)
+                # Pale wash continues from the parapet down the ramp.
+                inner=x-s*.117
+                height=(j+.5)*3.84/(RAMPS[i][3]-RAMPS[i][2])
+                walls.box((0,'a1bba0'),inner,y+.45-height*.5,z,.013,height+1.048,1.006)
+                walls.box((6,'456757'),inner-s*.01,y+.627,z,.015,.115,1.002)
+                if j%3==0:
+                    walls.box((6,'393b35'),inner-s*.024,y+.321-height,z,.038,.48,.227)
+                    walls.box((6,'e4be56'),inner-s*.045,y+.443-height,z,.018,.153,.228)
                 solid((x,y+.733,z),(.218,.491,.997),'metal')
             def pave(x,z):
                 return grade_at(x,z)-(z-start)*sign*3.84/(RAMPS[i][3]-RAMPS[i][2])
@@ -212,27 +301,15 @@ def garage_trim():
         for j,z in enumerate(range(94,176,8)):
             if any(inside(a,z,(x1-1,x2+1,z1-1,z2+1)) for x1,x2,z1,z2 in RAMPS):continue
             y=park_at(a,z)
-            for sign in (-1,1):
-                for q in (-1,1):
-                    p.box((6,'383b38'),a+.349*q,y+.688,z+.349*sign,.079,1.363,.081)
-                    p.box((10,'f6d44a'),a+.349*q,y+1.16,z+.349*sign,.088,.135,.092)
-                p.frame((a,y,z),0 if sign>0 else 180)
-                p.plate((0,'bf7036'),0,1.894,.368,.691,3.728)
-                p.plate((10,'db873d'),0,2.014,.373,.689,.968)
-                p.sign(0,2.057,.382,str(j+1).zfill(2),.357,(10,'f4efe4'))
-                p.frame()
-            for k in range(3):
-                z1=z+.39+k*2.428
-                if z1>=178 or any(inside(a,z1,(x1-4,x2+4,z1_-1,z2+1)) for x1,x2,z1_,z2 in RAMPS):continue
-                for x in [a-2,a,a+2]:
-                    marks.surface((10,'ddd8c8'),x-1,z1-.057,x+1,z1+.057,park_at,.038)
+            parking_numbers(p,a,z,y,j)
+            bay_stripes(marks,a,z)
     for x in range(-35,34,10):
         for z in range(91,180,2):
             if not bay_service(x,z):continue
             y=park_at(x,z)
             marks.box((0,'928c7e'),x,y+3.374,z,.395,.56,2.046)
             for k in range(3):
-                p.rod((6,['8e4736','bbac8f','656458'][k]),(x+.611+k*.206,y+3.218,z-1.024),
+                p.rod((6,['aa3928','9e9486','656458'][k]),(x+.611+k*.206,y+3.218,z-1.024),
                       (x+.611+k*.206,y+3.218,z+1.023),.046+.015*k,n=6,cap=False)
             if z%6==1:
                 p.box(RAIL,x-1.55,y+3.169,z,1.549,.098,.341)
@@ -241,7 +318,13 @@ def garage_trim():
                     p.rod((13,'edfcff'),(x-2.268,y+3.112,z+.078*side),(x-.823,y+3.112,z+.078*side),.033,n=7)
                     p.rod(BLACK,(x-1.55+.573*side,y+3.177,z),(x-1.55+.573*side,y+3.67,z),.015,n=5)
             if z%6==3:
-                p.box((6,'ded7bf'),x+.815,y+3.225,z,.742,.227,.039)
+                p.box((6,'48534f'),x+.815,y+3.116,z,.747,.038,.064)
+                for side in (-1,1):
+                    p.rod(RAIL,(x+.815+side*.339,y+3.111,z),
+                          (x+.815+side*.339,y+3.653,z),.012,n=6)
+                for k in range(3):
+                    t=x+.611+k*.206
+                    p.rod((6,'753527' if k==0 else '747468'),(t,y+3.218,z-.052),(t,y+3.218,z+.052),.058+.015*k,n=8)
     place('DeckTrim',style=105,kind='Basement',limit=92)
     place('DeckSigns',style=105,kind='Basement',limit=152)
 def decorate():

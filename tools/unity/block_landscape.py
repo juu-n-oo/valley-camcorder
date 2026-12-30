@@ -475,6 +475,10 @@ def layout(data):
         for j in range(u-l):
             if 12<=j%17<15:continue
             bush(l+.48+j,-3.45+.07*sin(j*.44),6 if j%9>6 else 5,.93,0)
+    # Above the broken stone curb along the screened recreation court.
+    for i in range(35):
+        x=-168.23+i*1.014
+        bush(x,268.736+.128*sin(i*8),5,.95+.134*sin(6.61*i),2.6*sin(i*1.63))
     for j,(l,u,s,n) in enumerate(BEDS):
         axis=u-l>n-s
         if j in (1,15,17):continue

@@ -56,7 +56,7 @@ namespace ValleyCamcorder
         bool ShelterAperture(ValleyYardItem frame,ValleyYardItem pane,int mask,out int slot,out ShelterRay path)
         {
             slot=-1;path=default;
-            if(!pane||pane.TransitFrame!=frame||pane.kind!="Pane"||pane.bank!="glass"||pane.solids.Count!=1||
+            if(!pane||pane.PaneFrame!=frame||pane.kind!="Pane"||pane.bank!="glass"||pane.solids.Count!=1||
                 !pane.Shell||!pane.solids[0].TryGetComponent<ValleyYardContact>(out var link)||link.item!=pane)return false;
             var root=frame.transform;
             var local=root.InverseTransformPoint(pane.transform.position);
@@ -167,7 +167,7 @@ namespace ValleyCamcorder
             const QueryTriggerInteraction skip=QueryTriggerInteraction.Ignore;
             foreach(var item in lot.fittings){
                 if(item.kind=="Transit")stations++;
-                if(item.TransitFrame)registered++;
+                if(item.PaneFrame&&item.PaneFrame.kind=="Transit")registered++;
             }
             for(int stop=0;stop<3;stop++){
                 string code="Transit/"+stop;
