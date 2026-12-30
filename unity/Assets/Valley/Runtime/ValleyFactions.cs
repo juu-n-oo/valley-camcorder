@@ -689,36 +689,99 @@ namespace ValleyCamcorder
         // all the way into the actual control radius. The old spawn search
         // could silently shift one of two sections by up to 24 m, even across
         // a channel. Keep paired travel distances comparable at each flag.
-        bool OpeningLane(Vector3 goal,Vector3 heading,float radius,bool away,out Vector3 start,out float distance){
+        struct LaneChecks
+        {
+            internal int attempts,edge,ground,grade,bank,wet,player,body,step,sweep,clear;
+            public override string ToString()=>$"n{attempts}/ok{clear}/bounds{edge}/ground{ground}/slope{grade}/type{bank}/wet{wet}/player{player}/body{body}/step{step}/sweep{sweep}";
+        }
+
+        bool OpeningLane(Vector3 goal,Vector3 heading,float radius,bool away,out Vector3 start,out float distance,ref LaneChecks check){
             start=default;distance=0;
             int mask=player.interactionMask;
             var map=player.world.Map;
             float run=radius-ControlRadius*.79f;
             int legs=Mathf.Max(1,Mathf.CeilToInt(run/1.65f));
             var last=goal;
+            var pad=default(Vector3);
+            check.attempts++;
             for(int step=0;step<=legs;step++){
                 var p=goal+heading*(radius-run*step/legs);
-                if(!layout.Contains(p)||Restricted(p,away)||
-                    !Physics.Raycast(p+Vector3.up*5.5f,Vector3.down,out var hit,11,mask,QueryTriggerInteraction.Ignore)||
-                    hit.normal.y<.79f||!hit.collider.TryGetComponent<ValleySurface>(out var surface)||
-                    surface.bank is not ("terrain" or "outdoorStone" or "outdoorPath" or "outdoorGravel" or "asphalt")||
-                    map.RiverAbove(hit.point+Vector3.up*.12f))return false;
+                if(!layout.Contains(p)||Restricted(p,away)){check.edge++;return false;}
+                if(!Physics.Raycast(p+Vector3.up*5.5f,Vector3.down,out var hit,11,mask,QueryTriggerInteraction.Ignore)){
+                    check.ground++;return false;
+                }
+                if(hit.normal.y<.79f){check.grade++;return false;}
+                if(!hit.collider.TryGetComponent<ValleySurface>(out var surface)||
+                    surface.bank is not ("terrain" or "outdoorStone" or "outdoorPath" or "outdoorGravel" or "asphalt")){
+                    check.bank++;return false;
+                }
+                if(map.RiverAbove(hit.point+Vector3.up*.12f)){check.wet++;return false;}
                 p=hit.point;
                 if(step==0){
-                    if(selected!=null&&(p-selected.ground).sqrMagnitude<22*22||
-                        map.UnsafeBank(p)||Physics.CheckCapsule(p+Vector3.up*.41f,p+Vector3.up*1.48f,.29f,
-                            mask,QueryTriggerInteraction.Ignore))return false;
-                    start=p;
+                    if(selected!=null&&(p-selected.ground).sqrMagnitude<22*22){check.player++;return false;}
+                    if(map.UnsafeBank(p)){check.wet++;return false;}
+                    if(Physics.CheckCapsule(p+Vector3.up*.41f,p+Vector3.up*1.48f,.29f,
+                            mask,QueryTriggerInteraction.Ignore)){check.body++;return false;}
+                    pad=p;
                 }else{
                     var delta=p-last;
-                    if(Mathf.Abs(delta.y)>.55f*run/legs||
-                       Physics.CapsuleCast(last+Vector3.up*.38f,last+Vector3.up*1.43f,.26f,
-                           delta.normalized,delta.magnitude,mask,QueryTriggerInteraction.Ignore))return false;
+                    if(Mathf.Abs(delta.y)>.55f*run/legs){check.step++;return false;}
+                    if(Physics.CapsuleCast(last+Vector3.up*.38f,last+Vector3.up*1.43f,.26f,
+                            delta.normalized,delta.magnitude,mask,QueryTriggerInteraction.Ignore)){check.sweep++;return false;}
                     distance+=delta.magnitude;
                 }
                 last=p;
             }
+            // A clear starting capsule does not make the rest of the path safe.
+            start=pad;
+            check.clear++;
             return true;
+        }
+        static bool BalancedEntry(Site flag,Vector3 a,Vector3 b,float homeLength,float awayLength)
+            =>(a-b).sqrMagnitude>=20*20&&Mathf.Abs(a.y-b.y)<=3.2f&&
+                (flag.label!="A"||Mathf.Abs(homeLength-awayLength)<=.72f);
+
+        // Rare, bounded second sweep. Near a river the first clear heading
+        // on one side need not be compatible with the first on the other.
+        // Keep every verified radial lane on this ring and compare pairs
+        // without running the physics queries again for each combination.
+        bool AssignedLanding(Vector3 point){
+            for(int i=10;i<approachPads.Length;i++){
+                if((approachReady&(1L<<i))!=0&&(point-approachPads[i]).sqrMagnitude<1.8f*1.8f)return true;
+            }
+            return false;
+        }
+
+        bool ReserveApproach(Site site,int first,Vector3 axis,float flank,ref LaneChecks home,ref LaneChecks away){
+            const int directions=17;
+            var near=new (Vector3 pad,float length,float yaw)[directions];
+            var far=new (Vector3 pad,float length,float yaw)[directions];
+            for(int ring=0;ring<3;ring++){
+                int n=0,m=0;
+                float radius=ControlRadius+2+ring*3;
+                for(int h=0;h<directions;h++){
+                    float yaw=flank*((h+1)/2)*((h&1)==0?-8:8);
+                    var heading=Quaternion.Euler(0,yaw,0)*axis;
+                    if(OpeningLane(site.marker,heading,radius,false,out var a,out float ha,ref home))near[n++]=(a,ha,yaw);
+                    if(OpeningLane(site.marker,-heading,radius,true,out var b,out float hb,ref away))far[m++]=(b,hb,yaw);
+                }
+                float best=float.PositiveInfinity;
+                int left=-1,right=-1;
+                for(int i=0;i<n;i++)for(int j=0;j<m;j++){
+                    var a=near[i];var b=far[j];
+                    if(!BalancedEntry(site,a.pad,b.pad,a.length,b.length)||AssignedLanding(a.pad)||AssignedLanding(b.pad))continue;
+                    float score=4*Mathf.Abs(a.length-b.length)+Mathf.Abs(a.pad.y-b.pad.y)+
+                        (Mathf.Abs(a.yaw)+Mathf.Abs(b.yaw))*.012f;
+                    if(score>=best)continue;
+                    best=score;left=i;right=j;
+                }
+                if(left<0)continue;
+                var start=near[left];var end=far[right];
+                approachPads[first]=start.pad;approachPads[first+1]=end.pad;
+                if(player.rideTest)FieldTrace.Record($"APPROACH site={site.label} pair={first/2} radius={radius:F2} path={start.length:F2}/{end.length:F2} gap={(start.pad-end.pad).magnitude:F2} elevation={Mathf.Abs(start.pad.y-end.pad.y):F2} reserve=True yaw={start.yaw:F0}/{end.yaw:F0}");
+                return true;
+            }
+            return false;
         }
         internal bool AdvanceParty(int slot,out Vector3 point,out string label){
             point=default;label=null;
@@ -731,6 +794,9 @@ namespace ValleyCamcorder
                 approachReady&=~(3L<<first);
                 var axis=Vector3.ProjectOnPlane(MarkerFor(Home)-MarkerFor(EnemyHome),Vector3.up).normalized;
                 float flank=first%4==0?1:-1;
+                bool originalOnly=player.rideTest&&BattleRules.Has("--original-approach");
+                LaneChecks home=default,away=default;
+                int mismatches=0;
                 for(int ring=0;ring<3;ring++){
                     float radius=ControlRadius+2+ring*3;
                     bool homeReady=false,awayReady=false;
@@ -738,12 +804,13 @@ namespace ValleyCamcorder
                     for(int h=0;h<8;h++){
                         float yaw=flank*(h<5?13+h*14:-(21+(h-5)*22));
                         var dir=Quaternion.Euler(0,yaw,0)*axis;
-                        if(!homeReady)homeReady=OpeningLane(flag.marker,dir,radius,false,out approachPads[first],out homeLength);
-                        if(!awayReady)awayReady=OpeningLane(flag.marker,-dir,radius,true,out approachPads[first+1],out awayLength);
+                        if(!homeReady)homeReady=OpeningLane(flag.marker,dir,radius,false,out approachPads[first],out homeLength,ref home);
+                        if(!awayReady)awayReady=OpeningLane(flag.marker,-dir,radius,true,out approachPads[first+1],out awayLength,ref away);
                         if(!homeReady||!awayReady)continue;
                         var a=approachPads[first];var b=approachPads[first+1];
-                        if((a-b).sqrMagnitude<20*20||Mathf.Abs(a.y-b.y)>3.2f||
-                           flag.label=="A"&&Mathf.Abs(homeLength-awayLength)>.72f){
+                        if(!BalancedEntry(flag,a,b,homeLength,awayLength)||
+                        (!originalOnly&&(AssignedLanding(a)||AssignedLanding(b)))){
+                            mismatches++;
                             homeReady=awayReady=false;
                             continue;
                         }
@@ -753,6 +820,14 @@ namespace ValleyCamcorder
                     }
                     if((approachReady&(1L<<slot))!=0)break;
                 }
+                bool original=(approachReady&(1L<<slot))!=0;
+                LaneChecks extraHome=default,extraAway=default;
+                bool reserve=!original&&!originalOnly&&
+                    ReserveApproach(flag,first,axis,flank,ref extraHome,ref extraAway);
+                if(reserve)approachReady|=3L<<first;
+                else if(!original)approachPads[first]=approachPads[first+1]=default;
+                if(player.rideTest&&BattleRules.Has("--opening-trace"))
+                    FieldTrace.Record($"OPENING-SCAN site={flag.label} pair={first/2} original={original} mismatches={mismatches} reserve={reserve} home={home} away={away} extraHome={extraHome} extraAway={extraAway}");
                 if(player.rideTest)FieldTrace.Record($"OPENING site={flag.label} pair={first/2} pass={(approachReady&(1L<<slot))!=0} home={approachPads[first]} away={approachPads[first+1]}");
             }
             if((approachReady&(1L<<slot))==0)return false;

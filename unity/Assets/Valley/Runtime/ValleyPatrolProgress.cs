@@ -556,6 +556,10 @@ namespace ValleyCamcorder {
             }
             int n=liftProbe++;
             if(liftProbe==liftAngles.Length*3)liftProbe=-1;
+            // On a newly proved rock seam, try all three existing arcs
+            // along the separating normal before rotating away from it.
+            if(!steppingOff&&sideRelease&&prioritizeRelease)
+                n=(n%3)*liftAngles.Length+n/3;
             float angle=liftAngles[n%liftAngles.Length];
             float length=n<liftAngles.Length?1.15f:n<2*liftAngles.Length?1.54f:.81f;
             var bearing=!steppingOff&&sideRelease&&releaseBearing.sqrMagnitude>.9f?

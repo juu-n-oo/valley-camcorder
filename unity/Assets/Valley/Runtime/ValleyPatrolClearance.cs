@@ -6,7 +6,7 @@ namespace ValleyCamcorder {
         // dismounting or descending. The first movement is straight up,
         // followed by an outward step only when the torso has cleared.
         float releaseHeight;
-        bool sideRelease;
+        bool sideRelease,prioritizeRelease;
         Vector3 releaseBearing;
 
         bool EmptySpan(Vector3 a,Vector3 b,float r){
@@ -31,6 +31,7 @@ namespace ValleyCamcorder {
         // In that case cover the new region with circumscribed slices. No
         // collider (including the one already touching) is exempted.
         bool LeadingCap(Vector3 feet,float scale,float ascent){
+            capExitAxis=default;
             float radius=.285f*scale;
             var centre=feet+Vector3.up*(1.79f*scale);
             if(EmptySpan(centre,centre+Vector3.up*ascent,radius))return true;
@@ -137,7 +138,7 @@ namespace ValleyCamcorder {
             mesh.GetVertices(capVertices);mesh.GetTriangles(capIndices,0);
             if(capIndices.Count!=probeCapI||capVertices.Count!=probeCapV||
                capIndices.Count%3!=0)return HeadBlocked("incomplete");
-            probeCapTested=probeCapNear=probeCapDisputed=0;
+            probeCapTested=probeCapNear=probeCapDisputed=probeCapLater=0;
             var matrix=contact.transform.localToWorldMatrix;
             var inverse=contact.transform.worldToLocalMatrix;
             var origin=inverse.MultiplyPoint3x4(centre);
@@ -154,17 +155,30 @@ namespace ValleyCamcorder {
                    a.z<lo.z&&b.z<lo.z&&c.z<lo.z||a.z>hi.z&&b.z>hi.z&&c.z>hi.z||
                    a.y<lo.y&&b.y<lo.y&&c.y<lo.y||a.y>hi.y&&b.y>hi.y&&c.y>hi.y)continue;
                 probeCapTested++;
+                int prior=probeCapNear;
                 if(!AddPatch(matrix.MultiplyVector(a-origin),matrix.MultiplyVector(b-origin),
                     matrix.MultiplyVector(c-origin),rise,radius,ref probeCapNear,ref probeCapDisputed,
                     out var near)){
                     probeCapClosest=near;return HeadBlocked("new-face");
                 }
+                if(probeCapNear>prior&&near.sqrMagnitude>radius*radius)probeCapLater++;
             }
             if(probeCapTested==0)return HeadBlocked("no-face");
             if(probeCapDisputed>0){
-                if(!SeparatingPatch(probeCapNear,radius,out probeCapClosest))
+                if(!SeparatingPatch(probeCapNear,radius,out probeCapClosest,rise))
                     return HeadBlocked("overhang");
                 probeCapResolved++;
+                // The whole mesh may have no single penetration vector.
+                // Prefer the nearest separating normal as a search bearing.
+                // Landing and the full arc must still pass their usual checks.
+                float best=float.PositiveInfinity;
+                for(int k=0;probeCapLater>0&&k<probeCapNear;k++){
+                    var p=headPatch[k].near;
+                    if(headPatch[k].component!=k||p.y>=0||p.sqrMagnitude>=best)continue;
+                    var away=new Vector3(-p.x,0,-p.z);
+                    if(away.sqrMagnitude<.000001f)continue;
+                    best=p.sqrMagnitude;capExitAxis=away.normalized;
+                }
             }
             probeCapWhy="clear";
             return true;
@@ -187,11 +201,27 @@ namespace ValleyCamcorder {
             float lo=.38f*scale-radius,hi=1.79f*scale+rise+radius;
             var axes=Quaternion.LookRotation(across);
             var centre=first+Vector3.up*((lo+hi)*.5f)+axes*Vector3.forward*((run+radius)*.5f);
-            return EmptyPrism(centre,new Vector3(radius,(hi-lo)*.5f,(run+radius)*.5f)+Vector3.one*.0001f,axes);
+            float halfHeight=(hi-lo)*.5f;
+            var pad=Vector3.one*.0001f;
+            if(EmptyPrism(centre,new Vector3(radius,halfHeight,(run+radius)*.5f)+pad,axes))return true;
+            // The corners of a single box extend below the rounded foot
+            // and past the rounded front. Circumscribe each lateral strip
+            // using the widest section in that strip. Every box must clear.
+            const int strips=12;
+            float width=radius/strips;
+            for(int i=0;i<strips;i++){
+                float x=(2*i+1-strips)*width;
+                float edge=Mathf.Max(0,Mathf.Abs(x)-width);
+                float profile=Mathf.Sqrt(Mathf.Max(0,radius*radius-edge*edge));
+                var offset=axes*new Vector3(x,0,(profile-radius)*.5f);
+                var half=new Vector3(width,halfHeight-radius+profile,(run+profile)*.5f);
+                if(!EmptyPrism(centre+offset,half+pad,axes))return false;
+            }
+            return true;
         }
 
         bool FindReleaseHeight(Vector3 at,float scale){
-            sideRelease=false;
+            sideRelease=prioritizeRelease=false;
             releaseHeight=.90f*scale;
             // For a rise shorter than the span between cap centres, the
             // raised capsule includes all newly occupied points on ascent.
@@ -217,7 +247,8 @@ namespace ValleyCamcorder {
                     releaseHeight=Mathf.Min(end,releaseHeight+.10f*scale);
                 }
                 sideRelease=true;
-                releaseBearing=Vector3.zero;
+                releaseBearing=capExitAxis;
+                prioritizeRelease=releaseBearing.sqrMagnitude>.9f;
                 var edge=CoreMeshContact(at);
                 if(edge&&Physics.ComputePenetration(patrolCollider,at,body.rotation,edge,
                    edge.transform.position,edge.transform.rotation,out var push,out _)){
@@ -334,7 +365,7 @@ namespace ValleyCamcorder {
                 tr.rotation,out var push,out float depth);
             if(!inside){push=Vector3.zero;depth=0;}
             probeCapWhy=null;probeCapV=probeCapI=probeCapResolved=0;
-            probeCapTested=probeCapNear=probeCapDisputed=0;probeCapClosest=default;
+            probeCapTested=probeCapNear=probeCapDisputed=probeCapLater=0;probeCapClosest=default;
             bool open=LeadingCap(at,s,s*.90f);
             return $"scale={s:F3} active={inside} push={push:F3} penetration={depth:F4} torsoFree={torsoFree:F3} shellFree={bodyFree:F3} headOpen={open} {HeadReport()}";
         }
