@@ -175,10 +175,17 @@ namespace ValleyCamcorder
                 angles.x*=.68f;
             }
             if(handId==6){
-                // Present each flank instead of looking along the top edge.
-                // Keep part of the roll so the two turns remain distinct.
-                angles.y+=-19*left+27*right;
-                angles.z+=-28*left+17*right;
+                // Keep both palms registered to the slide. With the close
+                // camera, lift the nose on the first pass and turn a little
+                // less on each flank so the wrists need not fold back.
+                if(!owner.FitThirdPersonShot){
+                    angles.x-=11*left;
+                    angles.y+=-5*left+16*right;
+                    angles.z+=-37*left+23*right;
+                }else{
+                    angles.y+=-19*left+27*right;
+                    angles.z+=-28*left+17*right;
+                }
             }
             if(handId==25){
                 // Its stamp is behind both grips and only on the right.
@@ -303,9 +310,9 @@ namespace ValleyCamcorder
                     var at=eye.InverseTransformDirection(anchor+shift+q*(plate-anchor)-eye.position);
                     float focusDepth=rear?Mathf.Lerp(.206f,.235f,norm):Mathf.Lerp(.219f,.237f,norm);
                     float half=height*focusDepth*camera.aspect*.5f;
-                    float lateral=rear?Mathf.Lerp(-.071f,.069f,norm):Mathf.Lerp(-.014f,.031f,norm);
-                    var goal=new Vector3(Mathf.Clamp(lateral,-.54f*half,.54f*half),rear?-.018f:-.025f,focusDepth);
-                    var framingMove=Vector3.ClampMagnitude(goal-at,rear?.195f:.204f)*amount;
+                    float lateral=rear?Mathf.Lerp(-.071f,.069f,norm):Mathf.Lerp(-.004f,.018f,norm);
+                    var goal=new Vector3(Mathf.Clamp(lateral,-.54f*half,.54f*half),rear?-.018f:-.032f,focusDepth);
+                    var framingMove=Vector3.ClampMagnitude(goal-at,rear?.195f:.253f)*amount;
                     shift+=eye.rotation*framingMove;
                     lastFraming+=framingMove;
                     if(rear&&owner.hands&&owner.hands.WeaponLeft!=null)

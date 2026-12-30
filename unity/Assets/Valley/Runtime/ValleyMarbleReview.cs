@@ -1588,6 +1588,9 @@ namespace ValleyCamcorder
    player.Warp(road,180,0);
    yield return Frames(10,default);
    float runPeak=0,crawlPeak=0,stepPeak=0,runMetres=0,crawlMetres=0;
+   float wristLevel=100,mouthLevel=100,maxTread=0,maxFold=0,handStep=0;
+   int treadCount=0,launchCount=0,fastest=-1;
+   Vector3 lastWrist=default;
    for(int tick=0;tick<115;tick++){
     var previousPosition=player.transform.position;
     var previousTurn=gear.WeaponRoot.localRotation;
@@ -1596,15 +1599,35 @@ namespace ValleyCamcorder
     var travel=Vector3.ProjectOnPlane(player.transform.position-previousPosition,Vector3.up).magnitude;
     if(tick<19)runMetres+=travel;
     if(tick>=41&&tick<88)crawlMetres+=travel;
-    stepPeak=Mathf.Max(stepPeak,CarryAngle(previousTurn,gear.WeaponRoot.localRotation));
+    float change=CarryAngle(previousTurn,gear.WeaponRoot.localRotation);
+    if(change>stepPeak){fastest=tick;stepPeak=change;}
+    maxTread=Mathf.Max(maxTread,gear.TreadAngle);
+    maxFold=Mathf.Max(maxFold,Mathf.Abs(gear.ReviewTuck.x));
+    var gripWorld=gear.MainHand.Point;
+    var local=player.view.transform.InverseTransformPoint(gripWorld);
+    if(tick>0)handStep=Mathf.Max(handStep,Vector3.Distance(local,lastWrist));
+    lastWrist=local;
+    if(player.Prone&&player.CrawlCamera>.45f){
+     if(player.CrawlGround(gripWorld,out var bed,out var up)){
+      wristLevel=Mathf.Min(wristLevel,Vector3.Dot(up,gripWorld-bed));
+      treadCount++;
+     }
+     var lip=gear.CarryEnd;
+     if(player.CrawlGround(lip,out bed,out up)){
+      mouthLevel=Mathf.Min(mouthLevel,Vector3.Dot(up,lip-bed));
+      launchCount++;
+     }
+    }
     if(tick<19)runPeak=Mathf.Max(runPeak,angle);
     if(tick>=41&&tick<88)crawlPeak=Mathf.Max(crawlPeak,angle);
     if(tick==16)Capture("14-flag-run.png");
+    if(tick is 46 or 53 or 61 or 83 or 90)Capture($"14-flag-transition-{tick}.png");
     if(tick==70){
      if(!Require(player.Prone,"Flag carry reaches prone state"))yield break;
      Capture("15-flag-crawl.png");
     }
    }
+   Debug.Log($"FLAG CARRY samples={treadCount}/{launchCount} wristMm={wristLevel*1000:F2} lipMm={mouthLevel*1000:F2} maxStepMm={handStep*1000:F2} fastest={fastest} slope={maxTread:F3} fold={maxFold:F3}");
    if(!Require(runMetres>1&&crawlMetres>.4f,$"Flag displacement run {runMetres:F3} m, crawl {crawlMetres:F3} m"))yield break;
    if(!Require(!player.Prone&&runPeak>.15f&&crawlPeak>.02f&&crawlPeak<runPeak*.55f&&stepPeak<1.5f&&
       CarryAngle(rest,CarryTurn())<.06f,$"Flag run {runPeak:F3}, crawl {crawlPeak:F3}, peak step {stepPeak:F3} degrees, return error {CarryAngle(rest,CarryTurn()):F4}"))yield break;

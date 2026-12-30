@@ -1026,7 +1026,12 @@ namespace ValleyCamcorder
             if(canonical&&Prone&&!Swimming&&!lowEntry.Active&&CrawlCamera>0){
                 float weight=Mathf.SmoothStep(0,1,CrawlCamera)*(1-Equipment.Aim);
                 float stroke=CrawlCycle*2*Mathf.PI;
-                var low=new Vector3(.009f*Mathf.Sin(stroke),(toyDrawn?.183f:.158f)+.006f*Mathf.Cos(stroke*2),.125f);
+                // A shoulder case has a long vertical grip under the box. Keep the
+                    // same head clearance as the prone rest while advancing on
+                    // the forearms. Lowering to pistol height drives the wrist
+                    // and muzzle through the floor before the next tread.
+                    float lowEye=!toyDrawn?.158f:Equipment.FlagSelected?.53f*size:.183f;
+                    var low=new Vector3(.009f*Mathf.Sin(stroke),lowEye+.006f*Mathf.Cos(stroke*2),.125f);
                 // Shift the sightline toward the support hand during a downward
                 // glance. The stroke and ground pads stay fixed to the terrain.
                 if(!toyDrawn||Equipment.Selected==2&&!Equipment.Busy){

@@ -1723,6 +1723,12 @@ namespace ValleyCamcorder
             float inset=ToyRearGrip&&!DoorRetention?
                 .00175f*Mathf.SmoothStep(0,1,draw*(1-gaitWeight)*(1-lowerPhase))/
                 Mathf.Max(.1f,Mathf.Abs(root.lossyScale.z)):0;
+            // On the main grip both lower fingers still stood 3-5.6 mm
+            // clear in the raised and lowered poses. Keep a margin for skin
+            // thickness and leave the trigger and neighbouring finger alone.
+            float distalInset=support||inset<=0?0:
+                (selected==Pistol?.0019f:selected==Smg?.0012f:.00135f)*
+                (inset/.00175f)*(1-Mathf.Clamp01(owner.CrawlCamera));
             for(int i=0;i<4;i++)
             {
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
@@ -1758,7 +1764,7 @@ namespace ValleyCamcorder
                 // During the initial pitch the palm rotates across the front lip.
                 float extra=support&&selected==Smg?Mathf.SmoothStep(0,1,owner.momentum.pose.x/3)*(i==1?.086f:.036f):0;
                 bool restPad=support?selected!=Pistol&&(i==1||i==2):i>=2||i==1&&selected!=Pistol;
-                float face=half.z+gap+extra-(restPad?inset:0);
+                float face=half.z+gap+extra-(restPad?inset:0)-(i>=2?distalInset:0);
                 pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,face));
             }
             if(!support){
@@ -1940,7 +1946,7 @@ namespace ValleyCamcorder
             if(!hand&&!muzzle&&extension.sqrMagnitude>.04f)
                 muzzle=SweepCarry(point,end,radius,out lip);
             float target=0;
-            bool level=GroundGun;
+            bool level=GroundGun||flagSelected;
             // Contact can shorten the reach or turn the gun in the horizontal
             // plane. A nearby wall never changes the elevation of its bore.
             var axis=owner.Prone||level?Vector3.up:owner.transform.right;
@@ -2069,6 +2075,7 @@ namespace ValleyCamcorder
         // elbows to lift. Release more slowly than the leading contact so the
         // muzzle does not chatter as consecutive treads pass beneath it.
         float barrelRise,barrelRate;
+        internal float TreadAngle=>barrelRise;
         float FollowTreads(Vector3 palm,Vector3 tip,float dt,ref Quaternion pose){
             Vector3 reach=tip-palm;
             Vector3 horiz=new Vector3(reach.x,0,reach.z);
@@ -2077,23 +2084,44 @@ namespace ValleyCamcorder
             float target=0,raise=0;
             int count=run>.58f?6:run>.28f?4:2;
             bool longArm=run>.24f;
+            System.Span<Vector4> planes=stackalloc Vector4[7];
             for(int i=0;i<=count;i++){
                 float t=i/(float)count;
                 var at=palm+t*reach;
+                if(flagSelected)planes[i]=default;
                 if(!owner.CrawlGround(at,out var ground,out var up))continue;
                 float pad=i==0?.067f:i==count?(flagSelected?.067f:.039f):.054f;
                 float depth=(pad-Vector3.Dot(at-ground,up))/Mathf.Max(.53f,up.y);
+                if(flagSelected)planes[i]=new Vector4(up.x,up.y,up.z,depth);
                 if(depth<=0)continue;
-                if(longArm&&t>.23f&&depth>.06f){
-                    float desired=reach.y*t+depth-.052f;
+                if(longArm&&t>.23f&&depth>(flagSelected?.104f:.06f)){
+                    // Translate the long grip and the whole case together on level
+                    // ground. Only the remaining rise in front needs a pitch.
+                    float desired=reach.y*t+depth-(flagSelected?.097f:.052f);
                     float incline=Mathf.Asin(Mathf.Clamp(desired/(reach.magnitude*t),-.97f,.97f));
                     target=Mathf.Max(target,(incline-start)*Mathf.Rad2Deg);
                 }
                 raise=Mathf.Max(raise,depth);
             }
             target=Mathf.Min(target,32);
+            float previous=barrelRise;
             barrelRise=Mathf.SmoothDamp(barrelRise,target,ref barrelRate,.104f,208,dt);
-            if(barrelRise<target){barrelRise=target;barrelRate=0;}
+            if(flagSelected){
+                // A short root must not throw the sight up in a single frame.
+                // Raise the grip first, then transfer the remaining clearance
+                // to pitch at the normal lever arm of each support plane.
+                barrelRise=Mathf.MoveTowards(previous,barrelRise,45*dt);
+                if(longArm&&barrelRise>.01f){
+                    var delta=Quaternion.AngleAxis(barrelRise,Vector3.Cross(horiz,Vector3.up))*reach-reach;
+                    raise=0;
+                    for(int i=0;i<=count;i++){
+                        var sc=planes[i];
+                        if(sc.y<.53f)continue;
+                        float gain=(sc.x*delta.x+sc.y*delta.y+sc.z*delta.z)*(i/(float)count)/sc.y;
+                        raise=Mathf.Max(raise,sc.w-gain);
+                    }
+                }
+            }else if(barrelRise<target){barrelRise=target;barrelRate=0;}
             if(longArm&&barrelRise>.01f)pose=Quaternion.AngleAxis(barrelRise,Vector3.Cross(horiz,Vector3.up))*pose;
             return raise;
         }
@@ -2136,7 +2164,7 @@ namespace ValleyCamcorder
             // Keep both sights on the eye ray for a close but unobstructed
             // shot. Hard half-space constraints below still win at contact.
             float lineUp=Mathf.SmoothStep(0,1,Aim);
-            float approach=GroundGun?0:block;
+            float approach=GroundGun||flagSelected?0:block;
             float pitch=approach*(owner.Prone?13:32)*(1-lineUp)-high*24*ready;
             var q=Quaternion.AngleAxis(pitch,owner.transform.right);
             var back=Vector3.Lerp(owner.transform.forward,camera.transform.forward,lineUp);
@@ -2267,7 +2295,7 @@ namespace ValleyCamcorder
             float knock=wasTouching?Mathf.Clamp01(Mathf.Abs(oldHeight-penetration)*80):1;
             oldHeight=penetration;wasTouching=pressure>0;
             disturbance=Mathf.Max(disturbance*Mathf.Exp(-dt*17),knock*pressure);
-            float lift=Mathf.Min(.085f,penetration)*(treads?1:crawl);
+            float lift=Mathf.Min(flagSelected?.157f:.085f,penetration)*(treads?1:crawl);
             groundLift=Mathf.SmoothDamp(groundLift,lift,ref groundVelocity,.035f,3,dt);
             if(lift>groundLift+.008f){groundLift=lift-.008f;groundVelocity=0;}
             if(weighted||treads||crawl>0||Mathf.Abs(fold)>.005f||tuck.sqrMagnitude>1e-8f||!Busy&&(block>.0001f||high>.0001f)){

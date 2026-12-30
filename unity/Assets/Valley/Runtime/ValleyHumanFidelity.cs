@@ -225,6 +225,8 @@ namespace ValleyCamcorder
             internal readonly Vector3[] markers=new Vector3[gridSize+pitchDegrees.Length];
             internal readonly Vector3[] points=new Vector3[gridSize+pitchDegrees.Length],floor=new Vector3[gridSize+pitchDegrees.Length];
             internal readonly bool[] sampled=new bool[gridSize+pitchDegrees.Length];
+            internal readonly Vector3[] normal=new Vector3[gridSize+pitchDegrees.Length];
+            internal readonly Collider[] ground=new Collider[gridSize+pitchDegrees.Length];
             internal int count,grid,hits,rollHits;
             internal float gap,rolling;
             internal void Capture(Transform joint,Transform shoe)
@@ -310,7 +312,10 @@ namespace ValleyCamcorder
                         var tr=h.collider.transform;
                         if(h.normal.y<.55f||tr.IsChildOf(player.transform)||
                            (Actor?tr.IsChildOf(Actor.transform):tr.IsChildOf(rig.FieldBody)))continue;
-                        if(h.point.y>below){below=h.point.y;probe.floor[i]=h.point;}
+                        if(h.point.y>below){
+                            below=h.point.y;probe.floor[i]=h.point;
+                            probe.normal[i]=h.normal;probe.ground[i]=h.collider;
+                        }
                     }
                     probe.sampled[i]=!float.IsInfinity(below);
                     if(!probe.sampled[i])continue;
@@ -333,6 +338,79 @@ namespace ValleyCamcorder
                 Link(p,floor,color,1.5f);
             }
         }
+        // Reuse the rays taken by ReadSoles after posing. Track a material
+        // point relative to its own surface. Switching from heel to toe is
+        // not a slip, and a planted ankle alone does not prove traction.
+        internal sealed class SoleContactTrace
+        {
+            struct Touch
+            {
+                internal Collider floor;
+                internal Vector3 start,previous;
+                internal float depth;
+            }
+            Touch[] past;
+            Transform ankle,source;
+            internal int bearing,common,marker;
+            internal float pitch,bank,yaw,flex,contactZ,forward,lateral,travel,excursion;
+            internal void Sample(ValleyHumanLab lab,int side,bool support,Vector3 knee,Vector3 course)
+            {
+                var sole=lab.shoes[side];
+                if(past==null||ankle!=sole.ankle||source!=sole.source){
+                    ankle=sole.ankle;source=sole.source;
+                    past=new Touch[sole.markers.Length];
+                }
+                bearing=common=0;marker=-1;
+                forward=lateral=travel=excursion=float.NaN;
+                pitch=bank=yaw=flex=contactZ=float.NaN;
+                int low=-1;
+                float gap=float.PositiveInfinity,best=float.PositiveInfinity;
+                for(int i=0;i<sole.count;i++){
+                    var prior=past[i];
+                    past[i]=default;
+                    if(!sole.sampled[i]||!sole.ground[i])continue;
+                    var p=sole.points[i];
+                    var n=sole.normal[i];
+                    var collider=sole.ground[i];
+                    var surface=collider.transform;
+                    float height=Vector3.Dot(p-sole.floor[i],n);
+                    if(height<gap){gap=height;low=i;}
+                    // Restrict both frames to rays at the contact patch,
+                    // excluding both distant and deeply sunk material.
+                    float error=Mathf.Abs(height);
+                    if(error>.003f||p.y-sole.floor[i].y>sole.rolling+.003f)continue;
+                    ++bearing;
+                    if(!support)continue;
+                    var local=surface.InverseTransformPoint(p);
+                    past[i]=new Touch{floor=collider,start=local,previous=local,depth=error};
+                    if(prior.floor!=collider)continue;
+                    ++common;
+                    past[i].start=prior.start;
+                    var span=Vector3.ProjectOnPlane(p-surface.TransformPoint(prior.start),n);
+                    float spanMm=span.magnitude*1000;
+                    excursion=common==1?spanMm:Mathf.Max(excursion,spanMm);
+                    float score=Mathf.Max(error,prior.depth);
+                    if(score>=best)continue;
+                    best=score;marker=i;
+                    var step=Vector3.ProjectOnPlane(p-surface.TransformPoint(prior.previous),n);
+                    var tangent=Vector3.ProjectOnPlane(course,n).normalized;
+                    travel=step.magnitude*1000;
+                    forward=Vector3.Dot(step,tangent)*1000;
+                    lateral=Vector3.Dot(step,Vector3.Cross(n,tangent))*1000;
+                }
+                if(low<0||!ankle)return;
+                var normal=sole.normal[low];
+                var toe=ankle.forward;
+                var level=Vector3.ProjectOnPlane(toe,normal);
+                pitch=Mathf.Atan2(-Vector3.Dot(toe,normal),level.magnitude)*Mathf.Rad2Deg;
+                bank=Mathf.Atan2(Vector3.Dot(ankle.right,normal),Vector3.Dot(ankle.up,normal))*Mathf.Rad2Deg;
+                yaw=Vector3.SignedAngle(Vector3.ProjectOnPlane(course,normal),level,normal);
+                var shin=knee-ankle.position;
+                flex=Mathf.Atan2(Vector3.Dot(shin,toe),Vector3.Dot(shin,ankle.up))*Mathf.Rad2Deg;
+                contactZ=Vector3.Dot(sole.points[low]-ankle.position,toe)*1000;
+            }
+        }
+
         // Inspector only. Compare the actual displayed shoes in the same
         // frame. Positive projection gaps prove separation, negative ones
         // are conservative candidates for a closer look. Calf clearance

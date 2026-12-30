@@ -509,7 +509,7 @@ namespace ValleyCamcorder
                     if(sample.tip)d.tipDepth=Mathf.Max(d.tipDepth,depth);
                 }
             }
-            void ReadGripFaces(bool left){
+            void ReadGripFaces(bool left,List<string> scanParts){
                 if(skinFaces.Count==0)return;
                 var bounds=new Bounds(skinFaces[0].a,Vector3.zero);
                 foreach(var f in skinFaces){
@@ -521,17 +521,27 @@ namespace ValleyCamcorder
                 var vertices=new List<Vector3>();
                 var indices=new List<int>();
                 foreach(var part in prop.GetComponentsInChildren<MeshFilter>()){
-                    if(part.name is not ("Launcher part" or "Cartridge part")||!Visible(part.GetComponent<MeshRenderer>()))continue;
+                    if(scanParts==null&&part.name is not ("Launcher part" or "Cartridge part"))continue;
+                    if(!Visible(part.GetComponent<MeshRenderer>()))continue;
                     var mesh=part.sharedMesh;
                     if(!mesh||!mesh.isReadable){++missing;continue;}
-                    var fields=mesh.name.Split('-');
-                    if(fields.Length<3||!int.TryParse(fields[1],out int number)){++missing;continue;}
+                    int number;
+                    if(scanParts!=null){
+                        // Scans have submeshes and overlapping sheets. Do not
+                        // infer a closed solid from the name or a face normal.
+                        number=scanParts.Count;
+                        scanParts.Add(part.name);
+                    }else{
+                        var fields=mesh.name.Split('-');
+                        if(fields.Length<3||!int.TryParse(fields[1],out number)){++missing;continue;}
+                    }
                     var transform=Local(part.transform);
                     mesh.GetVertices(vertices);
-                    if(number==(id==1?18:id==2?23:34)&&part.name=="Launcher part")
+                    if(scanParts==null&&number==(id==1?18:id==2?23:34)&&part.name=="Launcher part")
                         ReadHandle(left,vertices,mesh.triangles,transform);
                     for(int i=0;i<vertices.Count;i++)vertices[i]=transform.MultiplyPoint3x4(vertices[i]);
                     for(int s=0;s<mesh.subMeshCount;s++){
+                        if(scanParts!=null&&mesh.GetTopology(s)!=MeshTopology.Triangles){++missing;continue;}
                         mesh.GetTriangles(indices,s);
                         for(int i=0;i<indices.Count;i+=3){
                             var q=new Facet{part=number,a=vertices[indices[i]],b=vertices[indices[i+1]],c=vertices[indices[i+2]]};
@@ -581,17 +591,30 @@ namespace ValleyCamcorder
                     if(pierced)++d.cross;
                 }
             }
-            internal void Grip(ValleyHands.Chain hand,bool left){
+            internal void Grip(ValleyHands.Chain hand,bool left,bool scan=false){
                 gripping=true;
                 var mesh=new Mesh{name="Grip review skin"};
                 try{
                     foreach(var skin in hand.model.GetComponentsInChildren<SkinnedMeshRenderer>())
                         if(Visible(skin))ReadHand(skin,hand,mesh);
                 }finally{UnityEngine.Object.Destroy(mesh);}
-                ReadGripFaces(left);
+                var scanParts=scan?new List<string>():null;
+                if(scan)foreach(var skin in prop.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    if(Visible(skin))++missing;
+                ReadGripFaces(left,scanParts);
                 MeasureGripFaces();
                 bool covered=renderers>0&&missing==0&&mixed.Count>0;
                 foreach(var d in fingers)covered&=d.tips>0;
+                if(scan){
+                    Debug.Log($"MARK-SKIN id={id} pose={phase} left={left} coverage={covered} baked={renderers} unsupported={missing} skin={skinFaces.Count} housing={mixed.Count} parts={scanParts.Count} excluded={ambiguous} skipped={omitted} rmsMm={rms:F3} bakeMaxMm={peak:F3} signed=False");
+                    for(int i=0;i<5;i++){
+                        var d=fingers[i];
+                        string part=d.part>=0?scanParts[d.part]:"none";
+                        string gap=covered?Gap(d.mixed):"NA",tip=covered?Gap(d.distal):"NA";
+                        Debug.Log($"MARK-DIGIT id={id} pose={phase} left={left} finger={Digit(i)} gapMm={gap} distalMm={tip} near05={d.near} near3={d.other} crossingFaces={d.cross} depthMm=NA part={d.part} name={part}");
+                    }
+                    return;
+                }
                 Debug.Log($"TOY-SKIN id={id} pose={phase} left={left} coverage={covered} baked={renderers} unreadable={missing} skin={skinFaces.Count} housing={mixed.Count} closed={solidSample} coreFaces={handleFaces} excluded={ambiguous} skipped={omitted} rmsMm={rms:F3} bakeMaxMm={peak:F3}");
                 string Gap(float square)=>square>=NearBand*NearBand?">=3":Mm(Mathf.Sqrt(square));
                 for(int i=0;i<5;i++){

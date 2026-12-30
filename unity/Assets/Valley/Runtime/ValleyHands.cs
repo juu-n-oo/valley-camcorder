@@ -748,7 +748,7 @@ namespace ValleyCamcorder
             }
 
             internal void Drive(Transform view,Vector3 contact,float grasp,float blend,float dt,bool active,
-                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0,float tubeReturn=0,float foldReach=0,float frontFit=0)
+                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0,float tubeReturn=0,float foldReach=0,float frontFit=0,float ledgeWeight=0)
             {
                 ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
@@ -902,8 +902,14 @@ namespace ValleyCamcorder
                     // segment lengths unchanged, including during magazine swaps.
                     var distal=frame.position-elbow;
                     float bend=Vector3.Angle(distal,frame.forward);
-                    if(bend>29f&&view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi shooter&&!shooter.ThirdPerson){
-                        float slack=Mathf.SmoothStep(0,1,Mathf.InverseLerp(29,42,bend));
+                    // The off hand under the short carrier is already locked to
+                    // five pads. Bring the elbow in line with that hand without
+                    // rotating the wrist or moving the fingers off the ledge.
+                    float wristGoal=29f;
+                    if(ledgeWeight>0&&side<0&&gripSlot==2)
+                        wristGoal-=11*ledgeWeight*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(38,53,bend)));
+                    if(bend>wristGoal&&view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi shooter&&!shooter.ThirdPerson){
+                        float slack=Mathf.SmoothStep(0,1,Mathf.InverseLerp(wristGoal,wristGoal+13,bend));
                         // At the previous roll limit all three guesses could
                         // miss, snapping the wrist back to its uncorrected angle.
                         // Bound the arc geometrically before the one cover query.
@@ -912,7 +918,7 @@ namespace ValleyCamcorder
                         // shoulder while keeping both arm segments rigid.
                         bool acrossBars=fittedHilt&&side<0;
                         float allowance=acrossBars?.126f:Mathf.Lerp(.092f,ShoulderTravel,tubeFit);
-                        float arc=Mathf.Min(acrossBars?69f:Mathf.Lerp(57,87,tubeFit),bend-29)*Mathf.Deg2Rad*slack*shoulderFit;
+                        float arc=Mathf.Min(acrossBars?69f:Mathf.Lerp(57,87,tubeFit),bend-wristGoal)*Mathf.Deg2Rad*slack*shoulderFit;
                         float low=0,high=arc;
                         var start=distal.normalized;
                         var end=frame.forward;
@@ -1704,7 +1710,7 @@ namespace ValleyCamcorder
             CurrentLeft.Contacts(tips,false);
         }
 
-        float swimHandBlend;
+        float swimHandBlend,ledgeEase;
 
         public void Drive(ValleyFixture item,float progress,float grasp,ValleyEquipment tool,bool swim,float gait,float dt,bool riding=false)
         {
@@ -1783,6 +1789,8 @@ namespace ValleyCamcorder
             bool loadingPinch=service>.95f&&tool.LoadingCar&&!tool.LoadingPush;
             float release=cycleWand?tool.eagle.kit.CastRelease:service;
             float foldReach=handle?tool.FoldReach:0;
+            bool brace=handle&&shape==2&&!riding&&tool.PistolBrace&&tool.ToyRearGrip;
+            ledgeEase=brace?Mathf.MoveTowards(ledgeEase,tool.AtCover?0:1,dt*6.5f):0;
             mainChain.Drive(view,anchor+across*wide,handle ? Mathf.Lerp(.91f,cycleWand?.12f:.40f,release) : stroke ? .40f : grasp,
                 handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle && service<.01f ? tool.Trigger : -1,pinch||loadingPinch,fittedHilt:fittedWand,foldReach:foldReach);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
@@ -1805,7 +1813,8 @@ namespace ValleyCamcorder
                 supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f||clasp>.001f ? .42f : support.Anchored ? .91f : .76f,
                     tool.Draw*support.Weight,dt,true,support,cassette:clasp,
                     tubeReturn:clasp>0&&tool.Selected==3?tool.TubeReturn:0,foldReach:foldReach,
-                    frontFit:clasp<=.001f?tool.FrontFit:0);
+                    frontFit:clasp<=.001f?tool.FrontFit:0,
+                    ledgeWeight:clasp<=.001f?Mathf.SmoothStep(0,1,ledgeEase):0);
             }
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);

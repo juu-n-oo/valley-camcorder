@@ -655,6 +655,9 @@ namespace ValleyCamcorder
                 // both sights. Ease in without scaling the prop or the hand.
                 float zoom=Mathf.SmoothStep(0,1,aim);
                 prop.localPosition+=Vector3.forward*((.018f+.045f*zoom+.024f*kick)/rigScale);
+                // Carry the grip on the outboard side of the planted forearm.
+                // Keep the ring sight in its original seated ADS transform.
+                prop.localPosition+=new Vector3(.037f,.061f,.004f)*(lower*draw*(1-zoom)*(1-hold)/rigScale);
             }
             if(State==Stage.Reload){
                 // Hold the grip on the right. Turn the mouth toward the left for feeding.

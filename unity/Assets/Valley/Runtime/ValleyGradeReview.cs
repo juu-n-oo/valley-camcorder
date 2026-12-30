@@ -554,6 +554,111 @@ namespace ValleyCamcorder
             finish(photos,pass);
         }
 
+        // --stride-contact supplements GradeMotion and Footprints. A marker
+        // that crossed to another collider or left the band has no measured
+        // displacement on that frame. Leave that sample NaN instead of zero.
+        sealed class StrideContactReview
+        {
+            readonly ValleyHumanLab.SoleContactTrace[] soles={new(),new()};
+            readonly Vector3[] planted=new Vector3[2];
+            readonly int[] onset={-1,-1};
+            int previous,lastFoot=-1,steps,pairs,unsupported,switches,supports,seen,pairedSides;
+            int anklePeakTick=-1,stepPeakTick=-1,widthPeakTick=-1,spanPeakTick=-1,flightTouch,flights;
+            Vector3 lastSpot;
+            float widthSum,maxWidth,maxKnee,maxHip,loadedDrift,stepPeak,spanPeak;
+            float widestRatio,maximumOffset,lowestAdvance=float.PositiveInfinity,highestAdvance=float.NegativeInfinity;
+            bool gotEntry,gotPair,gotFlight;
+            internal static StringBuilder Header()=>new StringBuilder(
+                "subject,pace,sign,tick,side,mask,cycle,loading,groundMarkers,commonMarkers,marker,rollGapMm,"+
+                "tangentMm,alongMm,acrossMm,samePointExcursionMm,ankleFromPlantMm,stepWidthMm,soleZmm,"+
+                "toeDownDeg,bankDeg,footYawDeg,shinForwardDeg,ankleWidthMm,kneeWidthMm,hipWidthMm,kneeOutMm,"+
+                "ankleForeHipMm,kneeForeHipMm,hipOverAnkleMm,torsoForwardDeg,torsoSideDeg,pelvisYawDeg,shouldersYawDeg,twistDeg,neckAdvanceMm").AppendLine();
+
+            internal bool Record(StringBuilder rows,ValleyHumanLab lab,int subject,int pace,int sign,int tick,
+                Vector3 dir,int mask,Vector2 rolled,Vector3 hip,Vector3 spine,float pitch)
+            {
+                bool hero=subject>=2,sample=tick>=18;
+                var j=lab.TrackedJoints;
+                int l=hero?7:9,r=hero?9:15,a=hero?19:11,b=hero?20:17;
+                var sideAxis=Vector3.Cross(Vector3.up,dir).normalized;
+                var pelvis=j[r].position-j[l].position;
+                var shoulders=j[hero?5:12].position-j[hero?3:6].position;
+                float Side(Vector3 delta)=>Vector3.Dot(delta,sideAxis)*1000;
+                float Fore(Vector3 delta)=>Vector3.Dot(delta,dir)*1000;
+                float Yaw(Vector3 delta)=>Mathf.Atan2(-Fore(delta),Side(delta))*Mathf.Rad2Deg;
+                float hips=Side(pelvis),knees=Side(j[r+1].position-j[l+1].position);
+                float width=Side(j[b].position-j[a].position);
+                float yaw=Yaw(pelvis),upper=Yaw(shoulders),twist=Mathf.DeltaAngle(yaw,upper);
+                float sideLean=Mathf.Atan2(Vector3.Dot(spine,sideAxis),spine.y)*Mathf.Rad2Deg;
+                float advance=Fore(spine);
+                if(sample){
+                    if(width>maxWidth){maxWidth=width;widthPeakTick=tick;}
+                    if(hips>1)widestRatio=Mathf.Max(widestRatio,width/hips);
+                    maxHip=Mathf.Max(maxHip,hips);maxKnee=Mathf.Max(maxKnee,knees);
+                    lowestAdvance=Mathf.Min(lowestAdvance,advance);highestAdvance=Mathf.Max(highestAdvance,advance);
+                }
+                bool photo=false;
+                for(int side=0;side<2;side++){
+                    int bit=1<<side;
+                    bool loaded=(mask&bit)!=0,prior=(previous&bit)!=0;
+                    int leg=side==0?l:r;
+                    var pivot=j[leg].position;
+                    var knee=j[leg+1].position;
+                    var foot=j[side==0?a:b].position;
+                    var support=soles[side];
+                    support.Sample(lab,side,loaded,knee,dir);
+                    float step=float.NaN,drift=float.NaN;
+                    if(loaded&&!prior){
+                        planted[side]=foot;
+                        onset[side]=tick;
+                        if(sample){
+                            if(lastFoot==1-side){
+                                step=(side==0?-1:1)*Side(foot-lastSpot);
+                                widthSum+=step;++steps;
+                            }
+                            lastFoot=side;lastSpot=foot;
+                            if(!gotEntry){photo=true;gotEntry=true;}
+                        }
+                    }
+                    if(loaded){
+                        drift=Vector3.ProjectOnPlane(foot-planted[side],Vector3.up).magnitude*1000;
+                        if(sample){
+                            ++supports;
+                            if(support.bearing>0)seen|=bit;
+                            else ++unsupported;
+                            if(onset[side]>=18&&(anklePeakTick<0||drift>loadedDrift)){loadedDrift=drift;anklePeakTick=tick;}
+                            if(prior&&support.common==0)++switches;
+                            if(support.common>0){
+                                ++pairs;pairedSides|=bit;
+                                if(stepPeakTick<0||support.travel>stepPeak){stepPeak=support.travel;stepPeakTick=tick;}
+                                if(spanPeakTick<0||support.excursion>spanPeak){spanPeak=support.excursion;spanPeakTick=tick;}
+                                if(gotEntry&&!gotPair){photo=true;gotPair=true;}
+                            }
+                        }
+                    }else if(sample){
+                        ++flights;
+                        if(support.bearing>0)++flightTouch;
+                        if(!gotFlight&&gotPair&&prior){photo=true;gotFlight=true;}
+                    }
+                    var span=foot-pivot;
+                    float u=Mathf.Clamp01(Vector3.Dot(knee-pivot,span)/Mathf.Max(.000001f,span.sqrMagnitude));
+                    float outboard=(side==0?-1:1)*Side(knee-(pivot+u*span));
+                    if(sample)maximumOffset=Mathf.Max(maximumOffset,outboard);
+                    rows.Append(System.FormattableString.Invariant($"{subject},{pace},{sign},{tick},{side},{mask},{lab.GradePhase:F6},{(loaded?1:0)},{support.bearing},{support.common},{support.marker},{rolled[side]*1000:F3},"));
+                    rows.Append(System.FormattableString.Invariant($"{support.travel:F3},{support.forward:F3},{support.lateral:F3},{support.excursion:F3},{drift:F3},{step:F3},{support.contactZ:F3},"));
+                    rows.Append(System.FormattableString.Invariant($"{support.pitch:F3},{support.bank:F3},{support.yaw:F3},{support.flex:F3},{width:F3},{knees:F3},{hips:F3},{outboard:F3},"));
+                    rows.AppendLine(System.FormattableString.Invariant($"{Fore(foot-pivot):F3},{Fore(knee-pivot):F3},{-span.y*1000:F3},{pitch:F3},{sideLean:F3},{yaw:F3},{upper:F3},{twist:F3},{advance:F3}"));
+                }
+                previous=mask;
+                return photo&&pace==2;
+            }
+            internal void Report(string tag){
+                float step=steps==0?float.NaN:widthSum/steps;
+                Debug.Log($"STRIDE WIDTH {tag} steps={steps} stepMm={step:F2} anklePeakMm={maxWidth:F2} tick={widthPeakTick} kneePeakMm={maxKnee:F2} hipPeakMm={maxHip:F2} ankleHipRatio={widestRatio:F3} kneeOutMm={maximumOffset:F2} neckMm={lowestAdvance:F1}..{highestAdvance:F1}");
+                Debug.Log($"STRIDE CONTACT {tag} loaded={supports} noPatch={unsupported} noPair={switches} paired={pairs} freeNear={flightTouch}/{flights} sides={seen} pairedSides={pairedSides} measuredBoth={pairedSides==3} ankleDriftMm={(anklePeakTick>=0?loadedDrift:float.NaN):F3} ankleTick={anklePeakTick} materialStepMm={(pairs>0?stepPeak:float.NaN):F3} stepTick={stepPeakTick} materialSpanMm={(pairs>0?spanPeak:float.NaN):F3} spanTick={spanPeakTick}");
+            }
+        }
+
         // --index-review <folder> --human-lab --human-smoke --grade-motion
         // --grade-only skips the other inspector clips. --grade-film keeps
         // every sprint frame for side-by-side appraisal at the original rate.
@@ -563,7 +668,9 @@ namespace ValleyCamcorder
             int shots=0;
             var args=System.Environment.GetCommandLineArgs();
             bool film=System.Array.IndexOf(args,"--grade-film")>=0;
-            bool tracks=System.Array.IndexOf(args,"--stride-views")>=0;
+            bool contactTrace=System.Array.IndexOf(args,"--stride-contact")>=0;
+            var contactRows=contactTrace?StrideContactReview.Header():null;
+            bool tracks=contactTrace||System.Array.IndexOf(args,"--stride-views")>=0;
             bool tracksOnly=System.Array.IndexOf(args,"--stride-only")>=0;
             bool profileView=System.Array.IndexOf(args,"--stride-side")>=0;
             bool armedStride=System.Array.IndexOf(args,"--stride-carry")>=0;
@@ -638,6 +745,7 @@ namespace ValleyCamcorder
                     float chest=0,grade=0,paceSum=0,fore=0,aft=0,gap=0,deep=0,drift=0,peak=0;
                     bool finite=true;
                     string tag=$"Grade-{who}-{pace}-"+(sign>0?"Up":"Down");
+                    var trace=contactTrace?new StrideContactReview():null;
                     for(int tick=-11;tick<count;tick++){
                         lab.GradeMoving=tick>=0;
                         yield return null;
@@ -751,9 +859,10 @@ namespace ValleyCamcorder
                         rows.AppendLine(System.FormattableString.Invariant($"{who},{pace},{sign},{tick},{at.x:F5},{at.y:F5},{at.z:F5},{speed:F4},{state.Measured:F4},{state.Up-state.Down:F4},{pitch:F3},{head:F3},{mask},{y.x*1000:F3},{y.y*1000:F3},{lead*1000:F3},{rear*1000:F3},{slip*1000:F3},{lab.PoseMs:F4},{(reference?1:0)},{lab.GradePhase:F6},{(hip.y-at.y)*1000:F3},{knee.x:F3},{knee.y:F3},{kneeDelta:F3},{rolled.x*1000:F3},{rolled.y*1000:F3},{lab.RollingSamples},{pelvisLead*1000:F3},{pelvisRear*1000:F3},{advance*1000:F3},{foreHip.x*1000:F3},{foreHip.y*1000:F3},{release.x*1000:F3},{release.y*1000:F3},{flex.x*1000:F3},{flex.y*1000:F3},{nextPace:F5}"));
                         if(landing&&who==2&&pace==2&&(tick is 33 or 40||sign<0&&tick==48))
                             pass&=GradeThigh(root,tag,tick);
+                        bool contactFrame=trace!=null&&trace.Record(contactRows,lab,who,pace,sign,tick,dir,mask,rolled,hip,spine,pitch);
                         bool landingDetail=landing&&hero&&sign<0&&pace==2&&(tick is 47 or 48 or 49);
                         bool launchDetail=landing&&hero&&sign>0&&pace==3&&tick<3;
-                        if((film&&pace==2)||(tracks&&pace==2&&tick is 18 or 30 or 35 or 37 or 42)||(profileView&&pace==2&&tick is >=23 and <=29)||landingDetail||launchDetail||tick is 21 or 26 or 33 or 40 or 46){
+                        if(contactFrame||(film&&pace==2)||(tracks&&pace==2&&tick is 18 or 30 or 35 or 37 or 42)||(profileView&&pace==2&&tick is >=23 and <=29)||landingDetail||launchDetail||tick is 21 or 26 or 33 or 40 or 46){
                             SaveIndexFrame(folder,$"{tag}-{tick:D3}",null);shots++;
                         }
                     }
@@ -766,6 +875,7 @@ namespace ValleyCamcorder
                     bool pose=sign>0?chest>8&&aft>.08f:
                         ascending-chest>10&&fore>.075f&&paceSum>climbSpeed;
                     if(flat)pose=chest>0&&chest<24&&fore>.03f&&aft>.03f;
+                    trace?.Report(tag);
                     if(tracks){
                         // A positive projected separation excludes contact. A
                         // negative one calls for a mesh review, not a claim
@@ -799,6 +909,7 @@ namespace ValleyCamcorder
             }
             Debug.Log($"STRIDE TRACES old={ValleyNajin.OldRunTrack} frontRear={tracks} reverse={reverseView} sweeps={cases}");
             ValleyNajin.OldRunTrack=false;
+            if(contactTrace)File.WriteAllText(Path.Combine(folder,"StrideContact.csv"),contactRows.ToString());
             File.WriteAllText(Path.Combine(folder,"Footprints.csv"),lanes.ToString());
             File.WriteAllText(Path.Combine(folder,"GradeMotion.csv"),rows.ToString());
             if(landing)File.WriteAllText(Path.Combine(folder,"WaistTrace.csv"),waists.ToString());

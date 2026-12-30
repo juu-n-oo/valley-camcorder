@@ -216,7 +216,7 @@ namespace ValleyCamcorder
                         var a=player.hands.CurrentLeft;
                         var b=player.hands.CurrentRight;
                         float error=1000*Mathf.Max(a?.PalmError.magnitude??0,b?.PalmError.magnitude??0);
-                        Debug.Log($"MARK-HOLD id={id} phase={gear.InspectPhase:F3} palmMm={error:F3} wristL={a?.ReviewWristBend??-1:F2} wristR={b?.ReviewWristBend??-1:F2}");
+                        Debug.Log($"MARK-HOLD id={id} phase={gear.InspectPhase:F3} palmMm={error:F3} wristL={a?.ReviewWristBend??-1:F2} wristR={b?.ReviewWristBend??-1:F2} sleeveLmm={a?.ReviewSleeveGapMm??-1:F3} sleeveRmm={b?.ReviewSleeveGapMm??-1:F3}");
                     }
                     Debug.Log($"MARK-INSPECT id={id} phase={gear.InspectPhase:F3} center={center:F3} heldPx={changed} edgePx={strong} peak={peak} close={gear.eagle.HasCloseMesh}");
                     return changed;
@@ -237,6 +237,26 @@ namespace ValleyCamcorder
             }
         }
 
+        // Run only at completed display frames. The hands may temporarily
+        // leave the grip during an inspection, report that separately.
+        static void MarkGrip(ValleyPlayer user,int id,string phase){
+            var gear=user.Equipment;
+            void Read(ValleyHands.Chain hand,bool left){
+                if(hand==null||!hand.frame||!hand.model||!hand.frame.gameObject.activeInHierarchy){
+                    Debug.Log($"MARK-GRIP id={id} pose={phase} left={left} active=False");
+                    return;
+                }
+                var eye=user.view.transform;
+                var elbow=eye.InverseTransformPoint(hand.sleeveElbow)*1000;
+                var wrist=eye.InverseTransformPoint(hand.frame.position)*1000;
+                float palm=hand.ContactActive&&hand.GripLocked?hand.PalmError.magnitude*1000:-1;
+                Debug.Log($"MARK-GRIP id={id} pose={phase} left={left} active={hand.ContactActive} locked={hand.GripLocked} wristDeg={hand.ReviewWristBend:F2} seamMm={hand.ReviewSleeveGapMm:F3} palmMm={palm:F3} wristMm={wrist:F2} elbowMm={elbow:F2}");
+                new CartridgeSkinReview(id,phase,gear.WeaponRoot).Grip(hand,left,true);
+            }
+            Read(user.hands.CurrentLeft,true);
+            Read(user.hands.CurrentRight,false);
+        }
+
         IEnumerator ReviewMarks(string folder,int only,float dt,bool save){
             var frame=new WaitForEndOfFrame();
             var body=player.GetComponent<ValleyNajin>();
@@ -244,6 +264,7 @@ namespace ValleyCamcorder
             int count=0,missing=0,unseen=0;
             bool every=BattleRules.Has("--mark-every");
             bool detail=BattleRules.Has("--mark-turns");
+            bool grip=BattleRules.Has("--mark-grip");
             if(body)body.ReviewStepSeconds=dt;
             try{
                 using var sheet=new MarkSheet(player.view);
@@ -255,6 +276,7 @@ namespace ValleyCamcorder
                     var gear=player.Equipment;
                     bool ready=gear.Selected==id&&gear.Visible;
                     if(!ready||!sheet.Capture(player,id,folder,save))++missing;
+                    if(ready&&grip)MarkGrip(player,id,"ready");
                     body?.RestoreDisplay();
                     if(!ready||!every&&id is not (21 or 22))continue;
                     // A hand over the static side camera is not evidence of
@@ -274,8 +296,10 @@ namespace ValleyCamcorder
                         if(views>=keys.Length||before>=keys[views]||now<keys[views])continue;
                         yield return frame;
                         ++views;
-                        if(save&&(!every||id is 21 or 22))SaveIndexFrame(folder,$"Mark-{id:D2}-inspect-{views}",null);
+                        bool detailGrip=grip&&id==only;
+                        if(save&&(!every||id is 21 or 22||detailGrip))SaveIndexFrame(folder,$"Mark-{id:D2}-inspect-{views}",null);
                         int amount=sheet.Inspect(player,id,out int strong);
+                        if(detailGrip)MarkGrip(player,id,$"inspect-{views}");
                         // Keep the best real examine frame with both hands.
                         // Report weak-only differences separately so a few
                         // bright edges cannot masquerade as legible text.
