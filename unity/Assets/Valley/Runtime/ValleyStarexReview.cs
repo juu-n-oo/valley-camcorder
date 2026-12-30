@@ -514,8 +514,8 @@ namespace ValleyCamcorder
                     foreach(var car in new[]{grey,white,sedan}){
                         Capture($"park-{shootingSlot}-{level}-front.png",car,new Vector3(5.4f,2.14f,-6.1f),new Vector3(0,car==sedan?.76f:.98f,0),42);
                         var aftLens=car==sedan?new Vector3(-2.5f,1.53f,5.53f):
-                            car==white?new Vector3(1.12f,1.55f,5.63f):new Vector3(-4.6f,1.43f,6.3f);
-                        Capture($"park-{shootingSlot}-{level}-rear.png",car,aftLens,new Vector3(0,.84f,1.15f),42);
+                            car==white?new Vector3(2.81f,1.55f,3.49f):new Vector3(-4.6f,1.43f,6.3f);
+                        Capture($"park-{shootingSlot}-{level}-rear.png",car,aftLens,new Vector3(0,.86f,car==white?1.54f:1.15f),car==white?55:42);
                         shootingSlot++;
                     }
                 }
@@ -543,8 +543,30 @@ namespace ValleyCamcorder
                         applied++;
                     }
                 }
+                // Intact shells replace part of the old per-hinge distance
+                // pass. Count each original surface exactly once across both.
+                var shared=all.Select(f=>f.distantShell).Where(f=>f!=null&&f.Intact).Distinct().ToArray();
+                var members=new HashSet<Renderer>(groups.SelectMany(g=>g.GetLODs()[0].renderers));
+                if(!Require(members.Count==applied,"Independent coatings are disjoint"))yield break;
+                int independentCount=applied;
+                foreach(var shell in shared){
+                    var tier=shell.Controller.GetLODs();
+                    if(!Require(tier.Length==2&&tier[1].screenRelativeTransitionHeight==0&&
+                       tier[0].renderers.All(r=>r&&r.enabled&&members.Add(r))&&
+                       tier[1].renderers.All(r=>r&&r.enabled&&!r.GetComponent<Collider>()),
+                       "No duplicate or missing renderer across shell and independent levels"))yield break;
+                    foreach(var r in tier[0].renderers){
+                        sourceTriangles+=r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0)/3;
+                        applied++;
+                    }
+                    foreach(var r in tier[1].renderers)
+                        reducedTriangles+=r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0)/3;
+                }
+                Debug.Log($"PARK COVERAGE standalone={independentCount} shell={applied-independentCount} total={applied} detailed={sourceTriangles} distant={reducedTriangles}");
                 if(!Require(applied>350&&reducedTriangles<sourceTriangles*.5,"Distance variants cover the original fleet"))yield break;
-                foreach(var level in new[]{0,1}){
+                // The combined review already photographed both levels together.
+                if(!bundle)foreach(var level in new[]{0,1}){
+                    foreach(var shell in shared)shell.Controller.ForceLOD(level);
                     foreach(var group in groups)group.ForceLOD(level);
                     int vehicle=0;
                     foreach(var car in new[]{grey,white,sedan}){
@@ -553,11 +575,12 @@ namespace ValleyCamcorder
                         // Reuse the street-side reference position for the EF.
                         // The van framing can put the rear lens in a neighbouring cabin.
                         var rearLens=car==sedan?new Vector3(-2.5f,1.53f,5.53f):
-                            car==white?new Vector3(1.12f,1.55f,5.63f):new Vector3(-4.6f,1.43f,6.3f);
-                        Capture($"park-{vehicle}-{level}-rear.png",car,rearLens,car==sedan?new Vector3(0,.84f,1.15f):focus,42);
+                            car==white?new Vector3(2.81f,1.55f,3.49f):new Vector3(-4.6f,1.43f,6.3f);
+                        Capture($"park-{vehicle}-{level}-rear.png",car,rearLens,new Vector3(0,.86f,car==white?1.54f:1.15f),car==white?55:42);
                         vehicle++;
                     }
                 }
+                foreach(var shell in shared)shell.Controller.ForceLOD(-1);
                 foreach(var group in groups)group.ForceLOD(-1);
                 Debug.Log($"PARK REVIEW groups={groups.Length} surfaces={applied} high={sourceTriangles} distant={reducedTriangles} restored=True");
             }
