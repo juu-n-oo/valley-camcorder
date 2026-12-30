@@ -242,6 +242,7 @@ namespace ValleyCamcorder {
         internal readonly Color tint;
         internal readonly string name;
         internal int points,kills,deaths,destroyed,alive,posts,remaining,area;
+        internal int launchBikes,launchCars,launchSpent;
         internal float vehicles=10,supplies=100,dominance;
         // The battle clock advances in deciseconds. Accumulate the post deficit
         // before division to avoid per-tick drift. Settle it when the rate or map changes.

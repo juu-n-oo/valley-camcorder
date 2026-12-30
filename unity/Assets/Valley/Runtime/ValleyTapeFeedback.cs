@@ -91,9 +91,10 @@ namespace ValleyCamcorder
             armorImpact=severity;
             armorUntil=Time.unscaledTime+(severity==3?.58f:.29f);
         }
-        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer,ValleyCharacterDemo shooter=null,int weapon=0){
+        internal void ProjectileContact(ValleyCharacterDemo actor,Vector3 point,Vector3 direction,float power,Collider direct,bool fromPlayer,ValleyCharacterDemo shooter=null,int weapon=0,float travelled=0,ValleyToyCar projectile=null){
             int before=actor.Health;
             actor.ToyContact(point,direction,power,direct,weapon);
+            if(shooter)shooter.ReviewDistanceHit(actor,before,actor.Health,weapon,travelled,projectile);
             if(fromPlayer)RecordHit(actor,before);else NpcKill(shooter,actor,before);
         }
         internal void RecordHit(ValleyCharacterDemo actor,int before){

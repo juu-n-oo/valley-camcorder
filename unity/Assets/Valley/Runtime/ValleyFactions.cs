@@ -130,7 +130,7 @@ namespace ValleyCamcorder
         internal bool Opposition=>!guide||!guide.Teams||(guide.StrategicView.Managed?
             guide.StrategicView.TeamOf(this)!=guide.StrategicView.PlayerTeam:Rabbit!=guide.StrategicView.HomeRabbit);
         internal ValleyCharacterDemo opponent;
-        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.HullTarget:opponent.Position+Vector3.up*.704f:guide.Car?guide.Car.HullTarget:guide.GameCentre;
+        internal Vector3 EnemyCentre=>opponent?opponent.armor?opponent.armor.HullTarget:opponent.FootCentre:guide.Car?guide.Car.HullTarget:guide.GameCentre;
         Vector3 EnemyFeet=>opponent?opponent.Position:visitor.position;
         float nextScan;
         bool selectedPlayer;
@@ -152,34 +152,60 @@ namespace ValleyCamcorder
             int difficulty=guide.StrategicView.Managed?guide.StrategicView.Rules.difficulty:1;
             nextScan=Time.time+(difficulty==0?.36f:difficulty==2?.18f:.24f)+.006f*(GetEntityId().GetHashCode()&15);
             var prior=opponent;
+            var eye=SightOrigin(at);
+            float limit=SightLimit;limit*=limit;
             opponent=null;
-            float Rank(Vector3 point){
+            int overCover=2;
+            float Rank(Vector3 point,ValleyCharacterDemo candidate=null){
                 float d=(point-at).sqrMagnitude;
-                if(guide.StrategicView.Managed&&(d>115*115||!InField(point-at)))return float.PositiveInfinity;
-                if(d<115*115&&Physics.Linecast(at+Vector3.up*.915f,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    &&!hit.collider.GetComponentInParent<ValleyCharacterDemo>()&&!hit.collider.GetComponentInParent<ValleyPlayer>()
-                    &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider))d=guide.StrategicView.Managed?float.PositiveInfinity:d+115*115;
-                if(d<115*115&&CanopyBlocked(at+Vector3.up*.915f,point))return float.PositiveInfinity;
+                if(guide.StrategicView.Managed&&(d>limit||!InField(point-at)))return float.PositiveInfinity;
+                if(d<limit&&Physics.Linecast(eye,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+                    var screen=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
+                    if(guide.StrategicView.Managed&&screen&&screen!=this&&!guide.StrategicView.Enemies(this,screen))
+                        return float.PositiveInfinity;
+                    if(!screen&&!hit.collider.GetComponentInParent<ValleyPlayer>()
+                       &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider)){
+                        if(!guide.StrategicView.Managed)d+=limit;
+                        else{
+                            // The standard visibility test accepts an exposed
+                            // shoulder. Do not discard that candidate at the
+                            // earlier waist-height scan behind a low sill.
+                            if(!ScopedPatrol||overCover<=0||d<25*25||
+                               candidate&&(candidate.armor||candidate.patrolBike)||
+                               !candidate&&(guide.Car||guide.Bicycle)||
+                               hit.distance>7&&d>(hit.distance+7)*(hit.distance+7))return float.PositiveInfinity;
+                            float rise=ExposedRise(candidate,point);
+                            if(rise<.005f)return float.PositiveInfinity;
+                            overCover--;
+                            point+=Vector3.up*rise;
+                            if(Physics.Linecast(eye,point,out var upper,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
+                               (candidate?upper.collider.GetComponentInParent<ValleyCharacterDemo>()!=candidate:
+                                    upper.collider.GetComponentInParent<ValleyPlayer>()!=guide))return float.PositiveInfinity;
+                        }
+                    }
+                }
+                if(d<limit&&CanopyBlocked(eye,point))return float.PositiveInfinity;
                 return d;
             }
-            float armorWeight=!armor?1:armor.Scout?.65f:armor.MainIndex==0?.22f:armor.MainIndex==1?2.4f:5;
+            float armorWeight=VehiclePriority;
             float nearest=playerEnemy?Rank(guide.Car?guide.Car.HullTarget:guide.GameCentre)*(guide.Car?armorWeight:1):float.PositiveInfinity;
+            if(selectedPlayer&&guide.StrategicView.Managed)nearest*=FollowThrough?.68f:.86f;
             foreach(var unit in guide.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0||!guide.StrategicView.Enemies(this,unit))continue;
-                var point=unit.armor?unit.armor.HullTarget:unit.Position+Vector3.up*.704f;
+                var point=unit.armor?unit.armor.HullTarget:unit.FootCentre;
                 // Occlusion only adds cost. Never raycast a candidate whose best
                 // possible weighted distance already loses to a tested target.
                 float lower=(point-at).sqrMagnitude;
-                if(armor&&unit.armor&&lower<90*90)lower*=Mathf.Min(1,armorWeight);
-                if(lower>=nearest)continue;
-                float d=Rank(point);
-                if(armor&&unit.armor&&d<90*90)d*=armorWeight;
+                float weight=unit.armor&&(guide.StrategicView.Managed||armor&&lower<90*90)?armorWeight:1;
+                if(prior==unit&&guide.StrategicView.Managed)weight*=FollowThrough?.68f:.86f;
+                if(lower*weight>=nearest)continue;
+                float d=Rank(point,unit)*weight;
                 if(d<nearest){nearest=d;opponent=unit;}
             }
             bool local=!opponent&&playerEnemy&&!float.IsPositiveInfinity(nearest);
             if(prior!=opponent||guide.StrategicView.Managed&&selectedPlayer!=local){
-                memory=0;observedVelocity=Vector3.zero;tankTarget=null;
-                seenInPerson=-100;recogniseAt=float.PositiveInfinity;
+                memory=0;observedVelocity=Vector3.zero;personalSightAt=-10;tankTarget=null;
+                seenInPerson=-100;recogniseAt=float.PositiveInfinity;followUntil=0;
             }
             selectedPlayer=local;
             return opponent||local;

@@ -311,8 +311,7 @@ namespace ValleyCamcorder {
             }
             return wanted;
         }
-        bool DepartureStillOpen()=>player.FreeDeparture(launch,heading,false)&&LaunchClear(selected.label,launch,heading)&&
-            FitsLaunch(launch,heading,houseSelected)&&OpenMetres(launch,heading,houseSelected,8)==8;
+        bool DepartureStillOpen()=>FitsDeparture(launch,heading)&&OpenMetres(launch,heading,houseSelected,8)==8;
         // Aim a mounted scout down the assigned approach before rollout.
         // A blocked lane still yields to the earlier departure checks.
         Vector3 CycleGateHeading(Vector3 pad,ValleyCharacterDemo actor,Vector3 fallback){

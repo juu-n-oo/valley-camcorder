@@ -299,6 +299,9 @@ namespace ValleyCamcorder {
                         var q=a.inv*(center-a.zero);
                         float dx=Mathf.Max(0,Mathf.Abs(q.x)-a.width*.5f),dz=Mathf.Max(0,Mathf.Abs(q.z)-a.depth*.5f);
                         float gap=Mathf.Sqrt(dx*dx+dz*dz)-ProtectedRadius;
+                        // Include public access points projecting beyond the walls.
+                        var gate=a.Node(a.gate,a.first)-center;
+                        gap=Mathf.Min(gap,new Vector2(gate.x,gate.z).magnitude-ProtectedRadius-.35f);
                         if(gap<space){space=gap;core=a.number;}
                     }
                     Debug.Log($"MATCH HQ BUILDINGS home={id} closest={core} distance={space:F3}");
@@ -308,11 +311,15 @@ namespace ValleyCamcorder {
                 Debug.Log($"MATCH HQ id={id} rival={rival} ring={ring} nearest={closest} gapM={clearance:F2}");
             }
             if(ValleyBlock.Active){
-                // Block tour stop 3488 is on a paved road inside SW HQ.
-                var stop=layout.World(new Vector2(36,267));
+                // Resolve bookmarks from the estate, never from old map pixels.
+                // Stop 3488 now faces the west gate, outside both base areas.
+                var estate=ValleyQuarter.Site;
+                var shot=System.Array.Find(estate.Sheet.shots,s=>s.time==3488);
+                if(shot==null)return false;
+                var stop=estate.transform.TransformPoint(ValleyQuarter.Point(shot.at));
                 var reason=player.LimitAt(stop);
-                ok&=reason==(protectedMode&&Home=="NE HQ"?ValleyPlayer.Limit.Headquarters:ValleyPlayer.Limit.None);
-                Debug.Log($"MATCH HQ stop=3488 restriction={reason}");
+                ok&=reason==ValleyPlayer.Limit.None&&!Restricted(stop,true);
+                Debug.Log($"MATCH HQ stop=3488 position={stop:F2} restriction={reason}");
             }
             Debug.Log($"MATCH HQ home={Home} protected={protectedMode} radius={ProtectedRadius:F0} pass={ok}");
             return ok;
@@ -842,7 +849,7 @@ namespace ValleyCamcorder {
                                 strategic.transform.SetPositionAndRotation(eye,q);
                                 yield return null;yield return new WaitForEndOfFrame();
                                 var lens=strategic.WorldToViewportPoint(mark);
-                                if(shape.isVisible&&lens.z>0&&Mathf.Abs(lens.x-.5f)<.25f&&Mathf.Abs(lens.y-.5f)<.25f)frames++;
+                                if(ValleyTape.ReviewDrawn(shape)&&lens.z>0&&Mathf.Abs(lens.x-.5f)<.25f&&Mathf.Abs(lens.y-.5f)<.25f)frames++;
                                 save?.Invoke("03-Aid-Case-"+yaw);
                             }
                         }finally{

@@ -61,13 +61,14 @@ namespace ValleyCamcorder
                 var gun=gear.WeaponRoot;
                 var off=thumb?-gun.right*.184f-gun.up*.039f-gun.forward*.108f:
                     gun.right*(support?-.234f:.234f)-gun.up*.054f+gun.forward*.184f;
+                if(thumb&&support)off=gun.right*(gear.Selected==2?-.164f:.164f)-gun.up*.036f+gun.forward*.076f;
                 cam.CopyFrom(player.view);
                 cam.enabled=false;cam.useOcclusionCulling=false;cam.targetTexture=target;
                 cam.rect=new Rect(0,0,1,1);cam.aspect=4f/3;cam.nearClipPlane=.006f;
                 cam.fieldOfView=39;cam.ResetProjectionMatrix();
                 cam.transform.SetPositionAndRotation(aim+off,Quaternion.LookRotation(-off,gun.up));
                 cam.Render();
-                SaveIndexFrame(folder,label+(thumb?"-thumb":support?"-left":"-right"),target);
+                SaveIndexFrame(folder,label+(thumb?(support?"-left-thumb":"-thumb"):support?"-left":"-right"),target);
             }finally{
                 cam.targetTexture=null;
                 RenderTexture.ReleaseTemporary(target);
@@ -150,6 +151,10 @@ namespace ValleyCamcorder
                 var span=Vector3.one*NearBand;
                 var first=Vector3Int.FloorToInt((Vector3.Min(face.a,Vector3.Min(face.b,face.c))-span)/Cell);
                 var last=Vector3Int.FloorToInt((Vector3.Max(face.a,Vector3.Max(face.b,face.c))+span)/Cell);
+                if(gripping){
+                    first=Vector3Int.Max(first,firstCell);
+                    last=Vector3Int.Min(last,lastCell);
+                }
                 for(int x=first.x;x<=last.x;x++)for(int y=first.y;y<=last.y;y++)for(int z=first.z;z<=last.z;z++){
                     var key=new Vector3Int(x,y,z);
                     if(!cells.TryGetValue(key,out var list))cells[key]=list=new List<int>();
@@ -238,7 +243,8 @@ namespace ValleyCamcorder
                 internal float min=float.PositiveInfinity,distal=float.PositiveInfinity,mixed=NearBand*NearBand;
                 internal int used,tips,rim,under,near,cross,faces,sub,other,part=-1;
                 internal Vector3 at;
-                internal float unresolved;
+                internal float unresolved,handleDepth,tipDepth;
+                internal float tipToCoreSq=float.PositiveInfinity;
                 internal void Update(Sample s){
                     if(s.distance<min){min=s.distance;at=s.p;}
                     if(s.tip&&s.distance<distal)distal=s.distance;
@@ -363,6 +369,242 @@ namespace ValleyCamcorder
                 return n>0&&error<=.12f&&maximum<=.35f;
             }
 
+            // The toy grips have open seams, several separate controls and
+            // overlapping trim. A single signed hull would invent closed
+            // surfaces. Instead test actual triangle pairs on the rendered
+            // hand and housing, including the interiors of long edges.
+            readonly List<Facet> skinFaces=new();
+            bool gripping;
+            Vector3Int firstCell,lastCell;
+            static Vector3 Low(Facet f)=>Vector3.Min(f.a,Vector3.Min(f.b,f.c));
+            static Vector3 High(Facet f)=>Vector3.Max(f.a,Vector3.Max(f.b,f.c));
+            static Vector3 Corner(Facet f,int i)=>i==0?f.a:i==1?f.b:f.c;
+            static bool Cut(Facet tri,Facet plane){
+                var n=Vector3.Cross(plane.b-plane.a,plane.c-plane.a);
+                float aa=Vector3.Dot(n,tri.a-plane.a);
+                float bb=Vector3.Dot(n,tri.b-plane.a);
+                float cc=Vector3.Dot(n,tri.c-plane.a);
+                if(aa>=0&&bb>=0&&cc>=0||aa<=0&&bb<=0&&cc<=0)return false;
+                bool Inside(Vector3 p){
+                    return Vector3.Dot(n,Vector3.Cross(plane.b-plane.a,p-plane.a))>=0&&
+                           Vector3.Dot(n,Vector3.Cross(plane.c-plane.b,p-plane.b))>=0&&
+                           Vector3.Dot(n,Vector3.Cross(plane.a-plane.c,p-plane.c))>=0;
+                }
+                return aa*bb<0&&Inside(tri.a+(tri.b-tri.a)*(aa/(aa-bb)))||
+                       bb*cc<0&&Inside(tri.b+(tri.c-tri.b)*(bb/(bb-cc)))||
+                       cc*aa<0&&Inside(tri.c+(tri.a-tri.c)*(cc/(cc-aa)));
+            }
+            static float PairSquare(Facet a,Facet b){
+                float d=Mathf.Min(a.Square(b.a),b.Square(a.a));
+                d=Mathf.Min(d,Mathf.Min(a.Square(b.b),b.Square(a.b)));
+                d=Mathf.Min(d,Mathf.Min(a.Square(b.c),b.Square(a.c)));
+                // Edge endpoints are already covered by the six vertex
+                // tests. Only the interior/interior minimum remains.
+                for(int i=0;i<3;i++){
+                    var p=Corner(a,i);var u=Corner(a,(i+1)%3)-p;
+                    for(int j=0;j<3;j++){
+                        var q=Corner(b,j);var v=Corner(b,(j+1)%3)-q;
+                        var w=q-p;var n=Vector3.Cross(u,v);
+                        float area=n.sqrMagnitude;
+                        if(area<1e-12f)continue;
+                        float s=Vector3.Dot(Vector3.Cross(w,v),n);
+                        float t=Vector3.Dot(Vector3.Cross(w,u),n);
+                        if(s<=0||s>=area||t<=0||t>=area)continue;
+                        float height=Vector3.Dot(w,n);
+                        d=Mathf.Min(d,height*height/area);
+                    }
+                }
+                return d;
+            }
+            // A moulded handle is a closed island in a shell mesh which
+            // also contains open lettering, controls and decorative layers.
+            // Weld identical positions across UV seams. The centre below is
+            // used only to select an island, never as a collision proxy.
+            readonly List<Sample> gripVertices=new();
+            int handleFaces;
+            bool solidSample;
+            void ReadHandle(bool left,List<Vector3> vertices,int[] triangles,Matrix4x4 matrix){
+                var target=left?id switch{
+                    1=>new Vector3(0,-150,556),2=>new Vector3(0,-57,223),
+                    _=>new Vector3(0,-241,594)
+                }:id==3?new Vector3(0,-177,-64.4f):new Vector3(0,-151,-57);
+                var parent=new int[vertices.Count];
+                int Root(int n){
+                    while(parent[n]!=n){parent[n]=parent[parent[n]];n=parent[n];}
+                    return n;
+                }
+                var index=new Dictionary<Vector3,int>(vertices.Count);
+                for(int i=0;i<vertices.Count;i++){
+                    if(!index.TryGetValue(vertices[i],out int k)){k=i;index.Add(vertices[i],k);}
+                    parent[i]=k;
+                }
+                for(int i=0;i<triangles.Length;i+=3){
+                    int root=Root(triangles[i]);
+                    parent[Root(triangles[i+1])]=root;
+                    parent[Root(triangles[i+2])]=root;
+                }
+                var boxes=new Dictionary<int,Bounds>();
+                foreach(int i in triangles){
+                    int root=Root(i);
+                    if(boxes.TryGetValue(root,out var box))box.Encapsulate(vertices[i]);
+                    else box=new Bounds(vertices[i],Vector3.zero);
+                    boxes[root]=box;
+                }
+                int key=-1;
+                foreach(var entry in boxes){
+                    if((entry.Value.center*1000-target).sqrMagnitude>4||entry.Value.size.x<.07f)continue;
+                    if(key>=0)return;
+                    key=entry.Key;
+                }
+                if(key<0)return;
+                var center=matrix.MultiplyPoint3x4(boxes[key].center);
+                var edges=new HashSet<(int a,int b)>();
+                var shell=new List<Facet>();
+                var tetra=new List<(Vector3 x,Vector3 y,Vector3 z)>();
+                int winding=0;
+                var bounds=new Bounds(center,Vector3.zero);
+                for(int i=0;i<triangles.Length;i+=3){
+                    if(Root(triangles[i])!=key)continue;
+                    int a=index[vertices[triangles[i]]],b=index[vertices[triangles[i+1]]],c=index[vertices[triangles[i+2]]];
+                    if(!edges.Add((a,b))||!edges.Add((b,c))||!edges.Add((c,a)))return;
+                    var f=new Facet{a=matrix.MultiplyPoint3x4(vertices[a]),b=matrix.MultiplyPoint3x4(vertices[b]),c=matrix.MultiplyPoint3x4(vertices[c])};
+                    Vector3 u=f.a-center,v=f.b-center,w=f.c-center;
+                    float volume=Vector3.Dot(u,Vector3.Cross(v,w));
+                    int sign=volume>0?1:-1;
+                    // Each tetrahedron must see the same face orientation from
+                    // the interior. Rounded bevels need not be convex.
+                    if(Mathf.Abs(volume)<1e-6f||winding!=0&&winding!=sign)return;
+                    winding=sign;
+                    tetra.Add((Vector3.Cross(v,w)/volume,Vector3.Cross(w,u)/volume,Vector3.Cross(u,v)/volume));
+                    bounds.Encapsulate(f.a);bounds.Encapsulate(f.b);bounds.Encapsulate(f.c);
+                    shell.Add(f);
+                }
+                foreach(var edge in edges)if(!edges.Contains((edge.b,edge.a)))return;
+                if(shell.Count<4)return;
+                solidSample=true;
+                handleFaces+=shell.Count;
+                foreach(var sample in gripVertices){
+                    // Surface-to-surface diagnostics stop at 3 mm. Also
+                    // report the nearest distal vertex to this closed part,
+                    // without mistaking an adjacent guard for the grip.
+                    var finger=fingers[sample.digit];
+                    if(sample.tip&&bounds.SqrDistance(sample.p)<finger.tipToCoreSq){
+                        foreach(var f in shell)finger.tipToCoreSq=Mathf.Min(finger.tipToCoreSq,f.Square(sample.p));
+                    }
+                    if(!bounds.Contains(sample.p))continue;
+                    var p=sample.p-center;
+                    bool inside=false;
+                    foreach(var t in tetra){
+                        float a=Vector3.Dot(t.x,p),b=Vector3.Dot(t.y,p),c=Vector3.Dot(t.z,p);
+                        if(a<-.00001f||b<-.00001f||c<-.00001f||a+b+c>=1)continue;
+                        inside=true;break;
+                    }
+                    if(!inside)continue;
+                    float square=float.PositiveInfinity;
+                    foreach(var f in shell)square=Mathf.Min(square,f.Square(sample.p));
+                    float depth=Mathf.Sqrt(square);
+                    var d=fingers[sample.digit];
+                    if(depth>.2f)++d.under;
+                    if(depth>d.handleDepth){d.handleDepth=depth;d.at=sample.p;}
+                    if(sample.tip)d.tipDepth=Mathf.Max(d.tipDepth,depth);
+                }
+            }
+            void ReadGripFaces(bool left){
+                if(skinFaces.Count==0)return;
+                var bounds=new Bounds(skinFaces[0].a,Vector3.zero);
+                foreach(var f in skinFaces){
+                    bounds.Encapsulate(f.a);bounds.Encapsulate(f.b);bounds.Encapsulate(f.c);
+                }
+                firstCell=Vector3Int.FloorToInt(bounds.min/Cell);
+                lastCell=Vector3Int.FloorToInt(bounds.max/Cell);
+                bounds.Expand(2*NearBand);
+                var vertices=new List<Vector3>();
+                var indices=new List<int>();
+                foreach(var part in prop.GetComponentsInChildren<MeshFilter>()){
+                    if(part.name is not ("Launcher part" or "Cartridge part")||!Visible(part.GetComponent<MeshRenderer>()))continue;
+                    var mesh=part.sharedMesh;
+                    if(!mesh||!mesh.isReadable){++missing;continue;}
+                    var fields=mesh.name.Split('-');
+                    if(fields.Length<3||!int.TryParse(fields[1],out int number)){++missing;continue;}
+                    var transform=Local(part.transform);
+                    mesh.GetVertices(vertices);
+                    if(number==(id==1?18:id==2?23:34)&&part.name=="Launcher part")
+                        ReadHandle(left,vertices,mesh.triangles,transform);
+                    for(int i=0;i<vertices.Count;i++)vertices[i]=transform.MultiplyPoint3x4(vertices[i]);
+                    for(int s=0;s<mesh.subMeshCount;s++){
+                        mesh.GetTriangles(indices,s);
+                        for(int i=0;i<indices.Count;i+=3){
+                            var q=new Facet{part=number,a=vertices[indices[i]],b=vertices[indices[i+1]],c=vertices[indices[i+2]]};
+                            var lo=Low(q);var hi=High(q);
+                            if(lo.x>bounds.max.x||lo.y>bounds.max.y||lo.z>bounds.max.z||
+                               hi.x<bounds.min.x||hi.y<bounds.min.y||hi.z<bounds.min.z)continue;
+                            if(Vector3.Cross(q.b-q.a,q.c-q.a).sqrMagnitude<1e-10f)continue;
+                            Other(q);
+                        }
+                    }
+                }
+            }
+            void MeasureGripFaces(){
+                // Each prop face occupies the grid cells of its bounds
+                // expanded by 3 mm. A skin face can span several cells.
+                var seen=new int[mixed.Count];
+                for(int i=0;i<skinFaces.Count;i++){
+                    var a=skinFaces[i];
+                    var d=fingers[a.part%5];
+                    bool distal=a.part>=5;
+                    ++d.faces;if(distal)++d.tips;
+                    var lo=Low(a);var hi=High(a);
+                    var first=Vector3Int.FloorToInt(lo/Cell);
+                    var last=Vector3Int.FloorToInt(hi/Cell);
+                    float nearest=NearBand*NearBand;
+                    bool pierced=false;
+                    for(int x=first.x;x<=last.x&&!pierced;x++)for(int y=first.y;y<=last.y&&!pierced;y++)
+                    for(int z=first.z;z<=last.z&&!pierced;z++){
+                        if(!cells.TryGetValue(new Vector3Int(x,y,z),out var candidates))continue;
+                        foreach(var index in candidates){
+                            if(seen[index]==i+1)continue;
+                            seen[index]=i+1;
+                            var b=mixed[index];
+                            var span=Vector3.Max(Vector3.zero,Vector3.Max(lo-High(b),Low(b)-hi));
+                            float lower=span.sqrMagnitude;
+                            if(lower>nearest)continue;
+                            pierced=lower<=0&&(Cut(a,b)||Cut(b,a));
+                            float sq=pierced?0:PairSquare(a,b);
+                            if(sq<nearest)nearest=sq;
+                            if(sq<d.mixed){d.mixed=sq;d.part=b.part;}
+                            if(distal&&sq<d.distal)d.distal=sq;
+                            if(pierced)break;
+                        }
+                    }
+                    if(nearest<NearBand*NearBand)++d.other;
+                    if(nearest<=.25f)++d.near;
+                    if(pierced)++d.cross;
+                }
+            }
+            internal void Grip(ValleyHands.Chain hand,bool left){
+                gripping=true;
+                var mesh=new Mesh{name="Grip review skin"};
+                try{
+                    foreach(var skin in hand.model.GetComponentsInChildren<SkinnedMeshRenderer>())
+                        if(Visible(skin))ReadHand(skin,hand,mesh);
+                }finally{UnityEngine.Object.Destroy(mesh);}
+                ReadGripFaces(left);
+                MeasureGripFaces();
+                bool covered=renderers>0&&missing==0&&mixed.Count>0;
+                foreach(var d in fingers)covered&=d.tips>0;
+                Debug.Log($"TOY-SKIN id={id} pose={phase} left={left} coverage={covered} baked={renderers} unreadable={missing} skin={skinFaces.Count} housing={mixed.Count} closed={solidSample} coreFaces={handleFaces} excluded={ambiguous} skipped={omitted} rmsMm={rms:F3} bakeMaxMm={peak:F3}");
+                string Gap(float square)=>square>=NearBand*NearBand?">=3":Mm(Mathf.Sqrt(square));
+                for(int i=0;i<5;i++){
+                    var d=fingers[i];
+                    string gap=covered?Gap(d.mixed):"NA";
+                    string tip=covered?Gap(d.distal):"NA";
+                    string depth=covered&&solidSample?Mm(d.handleDepth):"NA";
+                    string end=covered&&solidSample?Mm(d.tipDepth):"NA";
+                    string core=covered&&solidSample&&!float.IsInfinity(d.tipToCoreSq)?Mm(Mathf.Sqrt(d.tipToCoreSq)):"NA";
+                    Debug.Log($"TOY-DIGIT id={id} pose={phase} left={left} finger={Digit(i)} faces={d.faces} distalFaces={d.tips} gapMm={gap} distalMm={tip} near05={d.near} near3={d.other} crossingFaces={d.cross} part={d.part} handleDepthMm={depth} tipDepthMm={end} tipHandleMm={core} inside02={d.under} deepestMm={d.at:F2}");
+                }
+            }
+
             void ReadHand(SkinnedMeshRenderer skin,ValleyHands.Chain hand,Mesh baked){
                 var mesh=skin.sharedMesh;
                 if(!mesh||!mesh.isReadable){++missing;return;}
@@ -413,13 +655,20 @@ namespace ValleyCamcorder
                     if(owner<0){samples[i].digit=-1;++ambiguous;continue;}
                     var sample=Probe(map.MultiplyPoint3x4(verticesNow[i]),owner,tip);
                     samples[i]=sample;
-                    Vertex(sample);
+                    if(gripping)gripVertices.Add(sample);
+                    else Vertex(sample);
                 }
                 var triangles=mesh.triangles;
                 for(int i=0;i<triangles.Length;i+=3){
                     var a=samples[triangles[i]];var b=samples[triangles[i+1]];var c=samples[triangles[i+2]];
-                    if(a.digit<0||a.digit!=b.digit||a.digit!=c.digit||
-                       float.IsInfinity(a.distance)||float.IsInfinity(b.distance)||float.IsInfinity(c.distance)){++omitted;continue;}
+                    if(a.digit<0||a.digit!=b.digit||a.digit!=c.digit){++omitted;continue;}
+                    if(gripping){
+                        if(Vector3.Cross(b.p-a.p,c.p-a.p).sqrMagnitude<1e-10f){++omitted;continue;}
+                        bool distal=a.tip&&b.tip||a.tip&&c.tip||b.tip&&c.tip;
+                        skinFaces.Add(new Facet{a=a.p,b=b.p,c=c.p,part=a.digit+(distal?5:0)});
+                        continue;
+                    }
+                    if(float.IsInfinity(a.distance)||float.IsInfinity(b.distance)||float.IsInfinity(c.distance)){++omitted;continue;}
                     var d=fingers[a.digit];
                     ++d.faces;
                     if(Refine(d,a,b,c,0))++d.cross;
@@ -525,6 +774,12 @@ namespace ValleyCamcorder
                     Debug.LogWarning($"MAG-SKIN id={id} pose={phase} coverage=False error={error}");
                 }
             }
+            else if(!cassette&&phase is ("hip" or "aim")){
+                try{new CartridgeSkinReview(id,phase,prop).Grip(hand,support);}
+                catch(System.Exception error){
+                    Debug.LogWarning($"TOY-SKIN id={id} pose={phase} left={support} coverage=False error={error}");
+                }
+            }
             return close&&hand.ContactActive&&hand.GripLocked;
         }
 
@@ -584,7 +839,7 @@ namespace ValleyCamcorder
                         var label=$"Toy-{id:D2}-{phase}";
                         if(checkHands){
                             ok&=ToyHandReadout(id,phase,false);
-                            if(id!=2)ok&=ToyHandReadout(id,phase,true);
+                            if(id!=2||gear.PistolBrace)ok&=ToyHandReadout(id,phase,true);
                         }
                         if(sight){
                             var rear=camera.WorldToViewportPoint(gear.RearSight);
@@ -603,13 +858,29 @@ namespace ValleyCamcorder
                             if(side){
                                 ToyHandView(folder,label,false);
                                 if(phase is "hip" or "aim" or "card")ToyHandView(folder,label,false,true);
-                                if(id!=2)ToyHandView(folder,label,true);
+                                if(id!=2||gear.PistolBrace){
+                                    ToyHandView(folder,label,true);
+                                    if(phase is "hip" or "aim")ToyHandView(folder,label,true,true);
+                                }
                             }
                         }
                         yield return null;
                         body?.RestoreDisplay();
                     }
                     yield return Snapshot("hip",true,true,false);
+                    if(id==2){
+                        // Exercise the real style input with the same weapon,
+                        // including the return from the single-hand stance.
+                        bool on=gear.PistolBrace&&gear.SupportHand.HasValue;
+                        for(int i=0;i<26;i++)player.Step(dt,new ValleyPlayer.Controls{carryStyle=i==0});
+                        bool off=!gear.PistolBrace&&!gear.SupportHand.HasValue&&gear.CarryStyle=="ONE HAND";
+                        yield return Snapshot("single",false,true,false);
+                        for(int i=0;i<26;i++)player.Step(dt,new ValleyPlayer.Controls{carryStyle=i==0});
+                        bool again=gear.PistolBrace&&gear.SupportHand.HasValue&&gear.CarryStyle=="TWO HANDS";
+                        Debug.Log($"TOY-BRACE id=2 on={on} off={off} restored={again} pass={on&&off&&again}");
+                        ok&=on&&off&&again;
+                        yield return Snapshot("restore",false,true,false);
+                    }
                     if(inspect){
                         int loaded=gear.Ammo,total=gear.Total,discharged=gear.Shots;
                         var card=gear.ReviewCard;
@@ -646,10 +917,56 @@ namespace ValleyCamcorder
                         ok&=read;
                         for(int n=0;n<18;n++)player.Step(dt,default);
                     }
+                    // Keep both arm chains in prop space. This separates
+                    // a moving target from a finger popping to another bend.
+                    var priorPads=new Vector3[10];
+                    var priorGoals=new Vector3[10];
+                    var priorLinks=new Vector3[10];
+                    var contact=new bool[2];
+                    int pairs=0,losses=0,peakDigit=-1,peakTick=-1;
+                    float goalStep=0,tipStep=0,linkStep=0;
+                    void TraceStance(int tick){
+                        if(tick==0){
+                            pairs=losses=0;peakDigit=peakTick=-1;
+                            contact[0]=contact[1]=false;
+                            goalStep=tipStep=linkStep=0;
+                        }
+                        var root=gear.WeaponRoot;
+                        var undo=Quaternion.Inverse(root.rotation);
+                        for(int side=0;side<2;side++){
+                            var chain=side==0?player.hands.CurrentRight:player.hands.CurrentLeft;
+                            var targets=gear.FingerTargets(side==1);
+                            if(chain==null||targets==null||!chain.ContactActive||!chain.GripLocked){
+                                ++losses;contact[side]=false;
+                                continue;
+                            }
+                            for(int i=0;i<5;i++){
+                                int at=5*side+i;
+                                var point=undo*(chain.DigitPad(i)-root.position);
+                                var desired=undo*(targets[i]-root.position);
+                                var distal=undo*(chain.ReviewBone(i,2)-root.position);
+                                if(contact[side]){
+                                    ++pairs;
+                                    goalStep=Mathf.Max(goalStep,Vector3.Distance(priorGoals[at],desired));
+                                    tipStep=Mathf.Max(tipStep,Vector3.Distance(priorPads[at],point));
+                                    float step=Vector3.Distance(priorLinks[at],distal);
+                                    if(step>linkStep){linkStep=step;peakDigit=at;peakTick=tick;}
+                                }
+                                priorPads[at]=point;priorGoals[at]=desired;priorLinks[at]=distal;
+                            }
+                            contact[side]=true;
+                        }
+                    }
+                    void StanceReport(string phase){
+                        Debug.Log($"TOY-STANCE id={id} pose={phase} pairs={pairs} lost={losses} targetMm={1000*goalStep:F3} padMm={1000*tipStep:F3} linkMm={1000*linkStep:F3} left={peakDigit>=5} digit={peakDigit%5} tick={peakTick}");
+                    }
+                    TraceStance(0);
                     for(int n=0;n<46;n++){
                         player.Step(dt,new ValleyPlayer.Controls{aim=n==0});
+                        TraceStance(n+1);
                         if(n==2)yield return Snapshot("rise",false,false,false);
                     }
+                    StanceReport("raise");
                     yield return Snapshot("aim",true,true,true);
                     int shots=gear.Shots,ammo=gear.Ammo;
                     bool fed=false;
@@ -679,8 +996,12 @@ namespace ValleyCamcorder
                         if(n==2)yield return Snapshot("lift",false,true,true);
                     }
                     yield return Snapshot("home",false,true,true);
-                    player.Step(dt,new ValleyPlayer.Controls{aim=true});
-                    for(int n=1;n<54;n++)player.Step(dt,default);
+                    TraceStance(0);
+                    for(int n=0;n<54;n++){
+                        player.Step(dt,new ValleyPlayer.Controls{aim=n==0});
+                        TraceStance(n+1);
+                    }
+                    StanceReport("lower");
                     ok&=gear.Aim<.01f&&gear.motion.Rotation.sqrMagnitude<1e-5f;
                     if(!ok)failed++;
                     count++;

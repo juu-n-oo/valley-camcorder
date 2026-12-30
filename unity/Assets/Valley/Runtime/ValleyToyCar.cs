@@ -237,7 +237,7 @@ namespace ValleyCamcorder
             }
             if(contact&&MatchOwner&&(hit.collider.GetComponentInParent<ValleyPlayer>()==player||
                 player.BicycleFall&&hit.collider.GetComponentInParent<ValleyRiderRagdoll>()==player.BicycleFall)){
-                player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity,SourceWeapon);
+                player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity,SourceWeapon,distance,this);
                 at=hit.point;motion=Motion.Rest;Destroy(gameObject);
                 return;
             }
@@ -284,7 +284,7 @@ namespace ValleyCamcorder
             else if(hit.collider.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo attendant)
             {
                 if((!incoming||MatchOwner)&&player.CanHit(MatchOwner,attendant)&&lastAttendant!=attendant){
-                    using(new FieldTrace.Measurement("Car.ProjectileContact"))player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner,MatchOwner,SourceWeapon);
+                    using(new FieldTrace.Measurement("Car.ProjectileContact"))player.ProjectileContact(attendant,hit.point,aim,speed*energy,hit.collider,!MatchOwner,MatchOwner,SourceWeapon,distance,this);
                     lastAttendant=attendant;
                 }
                 retention=.28f;
@@ -298,7 +298,7 @@ namespace ValleyCamcorder
             else if(hit.collider.GetComponentInParent<ValleyBicycleRiderHit>() is ValleyBicycleRiderHit riderHit)
             {
                 if(MatchOwner&&riderHit.bicycle&&riderHit.bicycle.Rider)
-                    player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity,SourceWeapon);
+                    player.ProjectileWound(IsMarble?13:16,MatchOwner,hit.point,velocity,SourceWeapon,distance,this);
                 else riderHit.Hit(energy,velocity.normalized);retention=.26f;
             }
             else if(hit.collider.TryGetComponent<ValleyFabric>(out var canvas))

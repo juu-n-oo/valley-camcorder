@@ -443,7 +443,7 @@ namespace ValleyCamcorder
             if(!armed||afloat||patrolBike||armor||InExchange||tow||hurdleTime>0||shield||usingFixture||flinch>.35f){
                 StopLowAim();return;
             }
-            bool aiming=State==MatchState.Attack&&desired.sqrMagnitude<.16f;
+            bool aiming=!KeptHigh&&State==MatchState.Attack&&desired.sqrMagnitude<.16f;
             if(!attackEntry.Active&&lowAim<=.001f&&aiming&&patrolVelocity.sqrMagnitude>2.43f*2.43f){
                 // Only extend prone where the ground ahead and behind is clear.
                 bool dive=(squadSlot&1)==0&&ClearStep(body.position,body.forward,.95f,out var y)&&
@@ -735,27 +735,29 @@ namespace ValleyCamcorder
                 stepSweeps++;
                 stepSweepMs+=(Time.realtimeSinceStartupAsDouble-began)*1000;
             }
-            if(count==sweep.Length)return false;
+            if(count==sweep.Length)return DenyFoot(FootStop.Full);
             for(int i=0;i<count;i++){
                 var collider=sweep[i].collider;
                 if(collider==patrolCollider)continue;
                 // Let overlapping squadmates separate. Static walls still block.
+                if(sweep[i].distance==0&&(LeavingBox(collider,at,direction)||
+                   LeavingMesh(collider,at,core,core,.26f*scale,direction,distance)))continue;
                 var mate=armed?collider.GetComponentInParent<ValleyCharacterDemo>():null;
                 if(mate&&Vector3.Dot(direction,mate.Position-at)<=.02f)continue;
                 if(armed&&sweep[i].distance==0&&collider.GetComponentInParent<ValleyBicycle>()&&Vector3.Dot(direction,collider.bounds.center-at)<0)continue;
-                return false;
+                return DenyFoot(FootStop.Sweep,collider,sweep[i].distance);
             }
-            if(separate&&!RoadSkinClear(core,core+Vector3.up*.0001f,.26f*scale,direction,distance))return false;
+            if(separate&&!RoadSkinClear(core,core+Vector3.up*.0001f,.26f*scale,direction,distance))return DenyFoot(FootStop.Surface);
             if(SwimFloor(at,at+direction*distance,out floor))return true;
             var next=at+direction*distance;
             if(!GroundBelow(next+Vector3.up*.55f,1.12f,out var hit)){
-                if(!FloorActive||!floorTrip.car||!floorTrip.car.SillSupport(next,out hit))return false;
+                if(!FloorActive||!floorTrip.car||!floorTrip.car.SillSupport(next,out hit))return DenyFoot(FootStop.Support);
             }
-            if(hit.normal.y<.62f)return false;
-            if(armed&&guide&&guide.world.Map.UnsafeBank(hit.point)&&!guide.world.Map.UnsafeBank(at))return false;
+            if(hit.normal.y<.62f)return DenyFoot(FootStop.Slope,hit.collider);
+            if(armed&&guide&&guide.world.Map.UnsafeBank(hit.point)&&!guide.world.Map.UnsafeBank(at))return DenyFoot(FootStop.Bank,hit.collider);
             support=hit;
             floor=hit.point.y;
-            return Mathf.Abs(floor-at.y)<.35f;
+            return Mathf.Abs(floor-at.y)<.35f||DenyFoot(FootStop.Height,hit.collider,Mathf.Abs(floor-at.y));
         }
 
         static readonly float[] AvoidanceAngles={0,38,-38,75,-75};
@@ -955,7 +957,7 @@ namespace ValleyCamcorder
             // Only distant walking decisions are shared across display frames.
             // Integrate collision, contact, firing, stance and gait every step.
             bool distant=guide.Staging||(guide.transform.position-at).sqrMagnitude>48*48;
-            bool periodic=!fullRatePlanning&&!LocalFloorStep&&distant&&!arena&&!patrolBike&&!tow&&!Swimming&&
+            bool periodic=!fullRatePlanning&&!Retracing&&!LocalFloorStep&&distant&&!arena&&!patrolBike&&!tow&&!Swimming&&
                 !InExchange&&!intent&&firstStep<0&&!shield&&!coverDoor&&
                 !attackEntry.Active&&tagPhase<=0&&State is MatchState.Search or MatchState.Chase;
             decisionAge+=dt;
@@ -1084,7 +1086,11 @@ namespace ValleyCamcorder
             else patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0||LocalFloorStep)?18f:4.5f));
             float speed=patrolVelocity.magnitude;
             if(hurdleTime>0){
+                float takeoff=hurdleTime;
                 hurdleTime=Mathf.Min(1,hurdleTime+dt/Mathf.Max(.4f,hurdleSpan));
+                // Keep the end of a vertical release as a real pose even when
+                // one long frame would otherwise start the lateral arc too.
+                if(takeoff<liftFraction&&hurdleTime>liftFraction)hurdleTime=liftFraction;
                 var face=Vector3.ProjectOnPlane(hurdleTo-hurdleFrom,Vector3.up);
                 at=HurdlePoint(hurdleTime);
                 body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(face),dt*480));
@@ -1096,12 +1102,11 @@ namespace ValleyCamcorder
                 }
             }
             else if(speed>.025f&&ClearStep(at,patrolVelocity.normalized,Mathf.Max(.015f,speed*dt),out var floor,out floorHit)
-                &&(!armed||Passage(at,patrolVelocity.normalized,speed*dt+.035f)))
+                &&(!armed||Passage(at,patrolVelocity.normalized,speed*dt+.035f))
+                &&PlaceGroundStride(at,patrolVelocity,dt,floor,out var nextFoot))
             {
                 failedFoot=0;
-                at+=patrolVelocity*dt;
-                float vertical=armed&&!arena?Mathf.Max(2.3f,speed*1.12f):2.3f;
-                at.y=Mathf.MoveTowards(at.y,floor,dt*vertical);
+                at=nextFoot;
                 body.SetPositionAndRotation(at,Quaternion.RotateTowards(body.rotation,
                     Quaternion.LookRotation(patrolVelocity),dt*480));
             }

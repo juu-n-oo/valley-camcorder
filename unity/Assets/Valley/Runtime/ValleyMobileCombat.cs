@@ -21,7 +21,7 @@ namespace ValleyCamcorder
     }
     public sealed partial class ValleyPlayer
     {
-        internal void ProjectileWound(int points,ValleyCharacterDemo source,Vector3 point,Vector3 incoming,int weapon=0){
+        internal void ProjectileWound(int points,ValleyCharacterDemo source,Vector3 point,Vector3 incoming,int weapon=0,float travelled=0,ValleyToyCar projectile=null){
             if(!BattleLive||Health<=0||Allied(source)&&!StrategicView.RulesFriendly)return;
             if(ValleyEquipment.IsSniper(weapon)){
                 if(!earRig)earRig=GetComponent<ValleyNajin>();
@@ -29,7 +29,9 @@ namespace ValleyCamcorder
                 bool head=joints!=null&&joints.Length>2&&joints[2]?
                     Vector3.Distance(point,joints[2].position)<.27f*ValleyNajin.ChildScale:
                     body&&body.bounds.max.y-point.y<.22f*ValleyNajin.ChildScale;
+                int before=Health;
                 TakeToyHit(head?100:50,source,-incoming);
+                if(source)source.ReviewDistanceHit(null,before,Health,weapon,travelled,projectile);
             }else TakeToyHit(IndexFit.ArmoredHit(points),source,-incoming);
             var dir=incoming.normalized;
             if(BicycleFall){

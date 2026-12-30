@@ -93,7 +93,7 @@ namespace ValleyCamcorder {
                 checkedPaths+=actor.directChecks;blocked+=actor.blockedTriggers;
             }
             Debug.Log($"MATCH ORDERS triggerChecks={checkedPaths} rejected={blocked} diversions={detours}");
-            if(streets!=null)Debug.Log($"MATCH STREETS routed={streets.guided} blockedCell={streets.miss} rejectedPad={streets.ignored} opened={LocalGaps}/{GapChecks}");
+            if(streets!=null)Debug.Log($"MATCH STREETS routed={streets.guided} blockedCell={streets.miss} rejectedPad={streets.ignored} opened={LocalGaps}/{GapChecks} closeTurn={streets.closeTurn} closeAim={streets.closeAim} closeInside={streets.closeInside}");
             int snipers=0,sentinels=0;
             for(int i=1;i<=Rules.Players;i++){
                 var a=Actor(i);if(!a||!a.Sharpshooter)continue;
@@ -128,7 +128,7 @@ namespace ValleyCamcorder {
                 Debug.LogError("MATCH MAP inconsistent friendly and hostile colours");return false;
             }
             if(ValleyBlock.Active){
-                bool connected=streets!=null&&streets.Connected();
+                bool connected=StreetAccess();
                 Debug.Log($"MATCH STREETS loaded={streets!=null} connected={connected}");
                 if(!connected)return false;
             }
@@ -698,7 +698,7 @@ namespace ValleyCamcorder {
             }
             if(moments)Debug.Log("MATCH EVIDENCE liveImages=True timingsComparable=False");
             if(full){
-                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-levels","--match-level-trip","--match-level-end"}){
+                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-marksman","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-counter","--match-foot-probe","--match-levels","--match-level-trip","--match-level-end"}){
                     if(BattleRules.Has(flag)){Fail("incompatible natural match argument "+flag);yield break;}
                 }
                 if(rules.mode==BattleKind.Sandbox||rules.minutes<=0||watch&&(rules.Individual||rules.mode==BattleKind.Tag)){
@@ -737,6 +737,8 @@ namespace ValleyCamcorder {
                 field.EntryTrace=field.gameObject.AddComponent<ValleyEntryReview>();
             string initial=BattleRules.Param("--match-start");
             if(boardCommand!=0&&!field.SelectDeployment(home,initial)){Fail("select "+home+" "+initial);yield break;}
+            bool auditLane=BattleRules.Has("--match-lane-check");
+            if(auditLane&&!field.ProbeLanding()){Fail("blocked departure");yield break;}
             float timeout=Time.realtimeSinceStartup+75;
             while(field.Active&&Time.realtimeSinceStartup<timeout)yield return null;
             if(field.Active||!player.view.enabled||!field.MatchLive){Fail("deploy "+field.State);yield break;}
@@ -744,9 +746,18 @@ namespace ValleyCamcorder {
             if(field.EntryTrace)field.EntryTrace.Ground();
             player.EndPhone(false);
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
+            if(auditLane)ok&=field.VerifyLanding();
             if(BattleRules.Param("--loadout-check")=="remember")ok&=ReviewRememberLoadout(auditRound==0);
             if(BattleRules.Has("--match-balance"))ok&=field.ReviewBalance();
             if(BattleRules.Has("--match-ledger"))ok&=field.ReviewLedger();
+            if(BattleRules.Has("--match-counter")){
+                yield return field.ReviewCounter(BattleRules.Param("--match-counter"));
+                ok&=field.CounterCheckOK;
+            }
+            if(BattleRules.Has("--match-foot-probe")){
+                yield return field.ReviewFootProbe(BattleRules.Param("--match-foot-probe"));
+                ok&=field.FootProbePass;
+            }
             if(BattleRules.Has("--match-levels")){
                 yield return field.ReviewLevels();
                 ok&=field.LevelReviewOK;
@@ -854,6 +865,10 @@ namespace ValleyCamcorder {
                 yield return field.ReviewToken(Save);
                 ok&=field.TokenPass;
             }
+            if(BattleRules.Has("--match-marksman")){
+                yield return field.ReviewMarksman(BattleRules.Param("--match-marksman"));
+                ok&=field.MarksmanOK;
+            }
             if(BattleRules.Has("--match-sight")){
                 yield return field.ReviewSight(Save);
                 ok&=field.ReviewSightOK;
@@ -887,6 +902,30 @@ namespace ValleyCamcorder {
                 yield return new WaitForSecondsRealtime(1.6f);
                 ok&=player.PhoneActive;
                 if(screens){yield return snapshot;Save("03-Phone");}
+                if(BattleRules.Has("--match-phone-loop")){
+                    var handset=player.GetComponent<ValleyNajin>();
+                    bool clear=!handset||!handset.ExternalBodyFrame;
+                    int frames=0,listeners=0;
+                    float deadline=Time.realtimeSinceStartup+45;
+                    bool clockSeen=false;
+                    while(player.PhoneActive&&Time.realtimeSinceStartup<deadline){
+                        yield return snapshot;
+                        if(!player.PhoneActive)break;
+                        clear&=!handset||!handset.ExternalBodyFrame;
+                        if(player.PhoneStage=="Clock"&&!clockSeen){
+                            clockSeen=true;Save("03-Cover");
+                        }
+                        if(++frames==2){
+                            foreach(var lens in Camera.allCameras)
+                                if(lens.enabled&&!lens.targetTexture)listeners++;
+                        }
+                    }
+                    bool back=clear&&clockSeen&&!player.PhoneActive&&listeners==1;
+                    ok&=back;
+                    Debug.Log($"MATCH PHONE pass={back} bodyHidden={clear} cameras={listeners} clock={clockSeen} frames={frames} viewport={player.view.pixelRect}");
+                    yield return new WaitForSecondsRealtime(1.3f);
+                    if(screens){yield return snapshot;Save("03-Ready");}
+                }
             }
             if(BattleRules.Has("--match-redeploy")){
                 yield return field.ReviewDepot("observer");

@@ -50,7 +50,7 @@ namespace ValleyCamcorder {
                 foreach(var item in cargo)if(item.carrier<0&&(point-item.position).sqrMagnitude<2.25f)return false;
             }
             if(!local&&StagingBattle&&selected!=null&&((point-selected.ground).sqrMagnitude<(Rules.Individual?81:6)||
-                LaunchReserved&&(point-launch).sqrMagnitude<(Rules.Individual?81:16)))return false;
+                InReservedLane(point)))return false;
             for(int i=0;i<members.Length;i++){
                 if(!Alive(i))continue;
                 var p=Where(i);float d=(point-p).sqrMagnitude;
@@ -176,12 +176,7 @@ namespace ValleyCamcorder {
             if(cycleSelected||houseSelected)return EquipmentAllowed(selected.label,houseSelected?kit.scout>0?3:2:1);
             if(!byLabel.TryGetValue(selected.label,out var p))return false;
             if(SampleSpawn(members[0],p,out var position)){selected.ground=position;return true;}
-            var fallback=basesByTeam[PlayerTeam];
-            if(p!=fallback&&SampleSpawn(members[0],fallback,out position)){
-                selected=Array.Find(sites,s=>s.label==fallback.id);
-                if(selected!=null){selected.ground=position;return true;}
-            }
-            blocked=true;Notice("NO SAFE SPAWN");return false;
+            return false;
         }
         internal void DeployMember(int index,Vector3 at){
             var m=members[index];var side=sides[m.team];

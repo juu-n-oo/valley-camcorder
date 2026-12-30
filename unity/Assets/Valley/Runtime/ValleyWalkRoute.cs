@@ -35,7 +35,8 @@ namespace ValleyCamcorder
         // carried gear. Search spacing, terrain and all goal radii stay put.
         static readonly bool tallChecks=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--tall-clearance")>=0;
         bool demoClearance;
-        float ClearanceScale=>armed&&!arena&&!demoClearance&&!tallChecks?ValleyNajin.ChildScale:1f;
+        float ClearanceScale=>!armed||arena||demoClearance||tallChecks?1f:
+            Retracing?Mathf.Max(.50f,ActorScale*1.05f):ValleyNajin.ChildScale;
 
         internal void CheckRouteSamples(){
             demoClearance=true;
@@ -169,13 +170,14 @@ namespace ValleyCamcorder
                 }
             }
             if(reject)repeatTime+=Time.realtimeSinceStartupAsDouble-sampled;
-            if(n==sweep.Length)return false;
+            if(n==sweep.Length)return DenyFoot(FootStop.Full);
             for(int i=0;i<n;i++){
                 var c=sweep[i].collider;
                 if(sweep[i].distance<.001f&&Vector3.Dot(sweep[i].normal,dir)>=-.01f)continue;
-                if(!c.GetComponentInParent<ValleyCharacterDemo>()&&!c.GetComponentInParent<ValleyPlayer>())return false;
+                if(sweep[i].distance==0&&(LeavingBox(c,p,dir)||LeavingMesh(c,p,lower,upper,radius,dir,length)))continue;
+                if(!c.GetComponentInParent<ValleyCharacterDemo>()&&!c.GetComponentInParent<ValleyPlayer>())return DenyFoot(FootStop.Body,c,sweep[i].distance);
             }
-            if(separate&&!RoadSkinClear(lower,upper,radius,dir,length))return false;
+            if(separate&&!RoadSkinClear(lower,upper,radius,dir,length))return DenyFoot(FootStop.Surface);
             if(reject&&panelErrors++<6)FieldTrace.Record($"PANEL-MISS frame={Time.frameCount} at={p:F2} dir={dir:F2} reach={length:F2}");
             return true;
         }

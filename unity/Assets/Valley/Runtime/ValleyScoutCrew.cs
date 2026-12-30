@@ -61,7 +61,8 @@ namespace ValleyCamcorder
    ReachMatch(12,patrolEagle.Contact(false,false).Point,body.right-body.up);
    ReachMatch(6,patrolEagle.Contact(true,false).Point,-body.right-body.up);
    if(!attack||cooldown>0||remaining<=0)return;
-   if(guide.Teams&&guide.StrategicView.Managed&&(!CrewRecognises()||!car.SightFromCrew(this,patrolEagle.Muzzle,target)))return;
+            if(guide.Teams&&guide.StrategicView.Managed&&
+               (!car.SightFromCrew(this,patrolEagle.Muzzle,target)||!CrewRecognises()||NoSmallArms))return;
    var dir=(target-patrolEagle.Muzzle).normalized;
    patrolEagle.Fire(dir,this);
    guide.StrategicView?.Shot(this);
@@ -182,6 +183,7 @@ namespace ValleyCamcorder
    }
    var delta=ScoutTarget-eye;
    Threat=delta.sqrMagnitude<78*78&&observer&&SightFromCrew(observer,eye,ScoutTarget);
+   if(Threat&&observer.IdentifiedCar)observer.ReportCar(ScoutTarget);
    float angle=Vector3.SignedAngle(transform.forward,Vector3.ProjectOnPlane(delta,transform.up),transform.up);
    foreach(var s in places)if(s.actor&&s.index!=0&&s.Settled){
     if(Threat&&places[0].Taken){
@@ -251,6 +253,7 @@ namespace ValleyCamcorder
    bool boost=input.run,fix=Input.GetKey(KeyCode.X);
    if(driver.actor){
     var goal=Threat?ScoutTarget:driver.actor.RoomOrder(driver.actor.raidGoal??(owner.Teams&&owner.StrategicView.Managed?transform.position+transform.forward*6:enemyTeam?owner.GameCentre:owner.transform.position+owner.transform.forward*20));
+    if(!Threat&&CanRespond(driver.actor))goal=driver.actor.RespondToCar(goal);
     var d=Vector3.ProjectOnPlane(goal-transform.position,Vector3.up);
     float ang=Vector3.SignedAngle(transform.forward,d,Vector3.up);
     bool stranded=RoadBlocked(dt,Threat||d.magnitude<4||Hull<54||AlliedPassenger,ang);
@@ -268,11 +271,17 @@ namespace ValleyCamcorder
     gas=reverse?-1:d.magnitude<(Threat?11:indoors?.83f:2)?0:Mathf.Abs(ang)>35?.34f:.88f;
     if(indoors&&d.magnitude<9)gas=Mathf.Min(gas,.28f);
     boost=!indoors&&!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
-    Navigate(goal,ref gas,ref steer,ref boost);
+    if(Threat||fix||indoors||AlliedPassenger||!DriveDetour(driver.actor,goal,ref gas,ref steer,ref boost))
+     Navigate(goal,ref gas,ref steer,ref boost);
     if(Threat&&Mathf.Abs(ang)<16&&!fix&&driver.actor.CrewRecognises()&&
      SightFromCrew(driver.actor,transform.TransformPoint(0,1.56f,1.02f),driver.actor.EnemyCentre)){
      ScoutTarget=driver.actor.EnemyCentre;
-     if(assault&&(launched==2||d.magnitude<14))AimScout(ScoutTarget,true,true);
+     var plate=driver.actor.IdentifiedCar;
+     if(plate&&owner.Teams&&owner.StrategicView.Managed){
+      driver.actor.ReportCar(ScoutTarget);
+      if(launched<2&&Time.time>=rocketGate&&VehicleSight(rockets[launched].position,plate,true,true,out var aim)&&Launch(aim))
+       driver.actor.ReviewCounterShot(1);
+     }else if(assault&&(launched==2||d.magnitude<14))AimScout(ScoutTarget,true,true);
      else if(d.magnitude>6)Launch(ScoutTarget);
     }
    }

@@ -166,9 +166,14 @@ namespace ValleyCamcorder
    float force=(tracks?6.15f:5.18f)+Mathf.Min(2,Mathf.Abs(Speed)*.21f);
    if(obstacle is BoxCollider&&obstacle.bounds.size.y>1.7f)point.y=transform.position.y+.86f;
    owner.Facilities.BreachImpact(obstacle,point,dir,force,ram:true);
+   if(traceDetours&&detourDriver&&detourTry>0){
+    detourRam++;
+    if(!obstacle||!obstacle.enabled||!obstacle.gameObject.activeInHierarchy)detourClear++;
+   }
   }
   internal void StartRide(bool human){
    arrivalYaw=Mathf.DeltaAngle(transform.eulerAngles.y,(human?owner.transform:npc.transform).eulerAngles.y);
+   CancelDetour();reconsiderUntil=pedestrianUntil=nextPedestrianReport=reseatAfter=0;
    Human=human;Board=0;Leaving=false;ExitClear();lastHealth=human?owner.Health:npc.Health;
   }
   float parkUntil=float.PositiveInfinity;
@@ -196,6 +201,12 @@ namespace ValleyCamcorder
     Animate(dt,false);return;
    }
    if(Flooded){Animate(dt,true);return;}
+   if(!Human&&Time.time<pedestrianUntil&&!Leaving&&!fix&&!Repairing){
+    Speed=Steer=motorPedal=0;pedalInput=-1;
+    Animate(dt,true);
+    if(!Scout)Weapons(fire,hold);
+    return;
+   }
    Repairing=fix&&(Hull<100||MissingGlass)&&Time.time-lastHit>1.8f;
    if(Repairing){repair+=dt;if(repair>.6f){if(repair-dt<=.6f)FieldTrace.Note(Scout?places[0].actor:npc,"repair");Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();}throttle=0;}
    else repair=0;
@@ -285,6 +296,7 @@ namespace ValleyCamcorder
      var probe=at+push*1.6f*scale+Vector3.up*.64f;
      var c=solids[i];
      if(!obstacleContact)obstacleContact=c;
+     if(autoDriver&&stuck>.13f&&c is CapsuleCollider)PedestrianInside(c,scale);
      if(!enabled&&stuck==0)Debug.Log($"BLOCK {c.name} {c.bounds} at={at}");
      if(c is MeshCollider m&&!m.convex&&owner.world.timberTiles.ContainsKey(m)){
       if(Mathf.Abs(throttle)>.05f&&Time.time>=ramAgain){
@@ -299,7 +311,8 @@ namespace ValleyCamcorder
    if(carBlocked)ok=false;
    // A car that backed into a wall must first release its tail by
    // driving forward along the approach it just reversed through.
-   bool releaseRear=autoDriver&&Speed>0&&throttle>0&&Time.time<rockUntil;
+   bool releaseRear=autoDriver&&Speed>0&&throttle>0&&(Time.time<rockUntil||
+    detourDriver&&detour.gear>0&&!aligning&&Time.time<detourUntil);
    bool releaseFront=autoDriver&&Speed<0&&throttle<0&&backClear>0&&Time.time<reverseUntil;
    if(!releaseRear&&!releaseFront)followingTrail=false;
    if(releaseRear&&(!ok||followingTrail)){
@@ -330,6 +343,14 @@ namespace ValleyCamcorder
       reverseUntil=backClear=0;
       TryFreeNose(carBlocked,obstacleContact);
      }else rearJammed=false;
+    }
+   }
+   if(!ok&&autoDriver&&detourDriver&&!onSteps){
+    if(!carBlocked&&!obstacleContact&&SettleRoad(dt,step,scale,ref at,ref q))ok=true;
+    if(!ok&&traceDetours){
+     roadContact=obstacleContact;
+     roadRejection=carBlocked?"traffic":obstacleContact?"envelope":
+                   Time.time<pedestrianUntil?"pedestrian":"floorOrSweep";
     }
    }
    if(ok){
@@ -458,8 +479,8 @@ namespace ValleyCamcorder
    return true;
   }
   // A standing patrol capsule already touches this end of the safety box.
-  // The entire capsule axis must be outside that face and on the trailing
-  // side. Moving away then strictly increases distance for every axis point.
+  // A pure longitudinal translation away from every point on the
+  // trailing half cannot reduce that point's distance to the box.
   bool CapsuleBehindFace(CapsuleCollider c,Quaternion rotation,Vector3 half,Vector3 lift,int direction){
    if(c.direction!=1)return false;
    var tr=c.transform;
@@ -473,7 +494,13 @@ namespace ValleyCamcorder
    // Pass two is a pure longitudinal translation with a confirmed
    // candidate overlap. Since the distance strictly increases, contact
    // must already exist at the original pose (including a tilted end cap).
-   return gap>=0&&gap<radius;
+   if(gap>=0&&gap<radius)return true;
+   // On a pitched shoulder the lower cap may still touch the rear quarter
+   // while the upper axis slopes slightly inside it. Keep the midpoint
+   // beyond an end face, or the whole axis beyond a side face. Never
+   // accept a crossing, a steering change or an enclosed pedestrian.
+   return detourDriver&&gap<0&&-direction*centre.z>Mathf.Abs(axis.z)&&
+          (-direction*centre.z>=half.z||Mathf.Abs(centre.x)-Mathf.Abs(axis.x)>=half.x);
   }
   internal void Interrupt(){lastHit=Time.time;repair=0;Repairing=false;}
   Light cabinBounce;
@@ -569,17 +596,20 @@ namespace ValleyCamcorder
   }
   // The high step clearance for climbing rubble misses low bumpers. Test
   // chassis footprints independently of that terrain contact volume.
-  static float VehicleGap(Vector3 delta,Vector3 a,Vector3 b,float sa,float sb){
+  // The scout nose and tail reach 1.8945 and 1.8885 in local Z.
+  // Keep that pair of bumpers clear before the chassis boxes can catch
+  // on a slope. This margin applies only between vehicles.
+  float BumperReach=>Scout?1.895f:1.84f;
+  static float VehicleGap(Vector3 delta,Vector3 a,Vector3 b,float sa,float sb,float lengthA,float lengthB){
    var ar=Vector3.Cross(Vector3.up,a);
    var br=Vector3.Cross(Vector3.up,b);
    float c=Mathf.Abs(Vector3.Dot(a,b)),s=Mathf.Abs(Vector3.Dot(a,br));
-   const float width=.935f,length=1.84f;
-   float across=c*width+s*length,along=c*length+s*width;
+   const float width=.935f;
    return Mathf.Max(
-    Mathf.Max(Mathf.Abs(Vector3.Dot(delta,ar))-sa*width-sb*across,
-              Mathf.Abs(Vector3.Dot(delta,a))-sa*length-sb*along),
-    Mathf.Max(Mathf.Abs(Vector3.Dot(delta,br))-sb*width-sa*across,
-              Mathf.Abs(Vector3.Dot(delta,b))-sb*length-sa*along));
+    Mathf.Max(Mathf.Abs(Vector3.Dot(delta,ar))-sa*width-sb*(c*width+s*lengthB),
+              Mathf.Abs(Vector3.Dot(delta,a))-sa*lengthA-sb*(c*lengthB+s*width)),
+    Mathf.Max(Mathf.Abs(Vector3.Dot(delta,br))-sb*width-sa*(c*width+s*lengthA),
+              Mathf.Abs(Vector3.Dot(delta,b))-sb*lengthB-sa*(c*lengthA+s*width)));
   }
   bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale){
    foreach(var car in blastVehicles){
@@ -589,11 +619,11 @@ namespace ValleyCamcorder
     float other=car.SizeFactor;
     if(Mathf.Abs(d.y)>1.25f*(scale+other))continue;
     var axis=Vector3.ProjectOnPlane(car.transform.forward,Vector3.up).normalized;
-    float gap=VehicleGap(d,Vector3.ProjectOnPlane(q*Vector3.forward,Vector3.up).normalized,axis,scale,other);
+    float gap=VehicleGap(d,Vector3.ProjectOnPlane(q*Vector3.forward,Vector3.up).normalized,axis,scale,other,BumperReach,car.BumperReach);
     if(gap>=0)continue;
     // If spawned interlocked, allow a step that actually separates.
     float was=VehicleGap(car.transform.position-transform.position,
-     Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized,axis,scale,other);
+     Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized,axis,scale,other,BumperReach,car.BumperReach);
     if(gap<=was)return false;
    }
    return true;
@@ -608,13 +638,13 @@ namespace ValleyCamcorder
     float along=Vector3.Dot(d,forward),span=SizeFactor+car.SizeFactor;
     if(along<=0||Vector3.Dot(car.transform.forward,forward)<.52f)continue;
     float lateral=Mathf.Abs(Vector3.Dot(d,transform.right));
-    float gap=along-1.84f*span;
+    float gap=along-(BumperReach*SizeFactor+car.BumperReach*car.SizeFactor);
     if(lateral>span){
      // A backing leader can swing its rear corner across a staggered
      // follower. Test swept clearance rather than only the lane centre.
      if(lateral>2.6f*span||along>5||car.reverseUntil<=Time.time&&car.Speed>=-.25f)continue;
      var axis=Vector3.ProjectOnPlane(car.transform.forward,Vector3.up).normalized;
-     float clearance=VehicleGap(d-axis*.68f,forward,axis,SizeFactor,car.SizeFactor);
+     float clearance=VehicleGap(d-axis*.68f,forward,axis,SizeFactor,car.SizeFactor,BumperReach,car.BumperReach);
      if(clearance>.24f)continue;
      gap=Mathf.Max(gap,clearance);
     }
@@ -648,7 +678,7 @@ namespace ValleyCamcorder
    return false;
   }
   void BeginBackout(float turn){
-   if(Time.time<reverseUntil||Time.time<rockUntil||Hull<=25||Flooded)return;
+   if(Time.time<pedestrianUntil||Time.time<reverseUntil||Time.time<rockUntil||Hull<=25||Flooded)return;
    crept=rearJammed=blockedNote=false;
    repeatBackout=Time.time-lastAttempt<4.5f&&(backStart-transform.position).sqrMagnitude<.64f?repeatBackout+1:0;
    lastAttempt=Time.time;
@@ -725,8 +755,9 @@ namespace ValleyCamcorder
     // an upper score bound before any terrain samples or broadphase casts.
     // Do not immediately drive back into a recently jammed wall. This
     // soft penalty expires on its own and cannot waive a collision check.
-    var blockedDelta=Vector3.ProjectOnPlane(jamSpot-p,Vector3.up);
-    bool avoidJam=rockCount>=2&&Time.time-rockUntil<5&&blockedDelta.sqrMagnitude>.49f&&blockedDelta.sqrMagnitude<25;
+    bool retried=Time.time<reconsiderUntil;
+    var blockedDelta=Vector3.ProjectOnPlane((retried?rejectedLane:jamSpot)-p,Vector3.up);
+    bool avoidJam=(retried||rockCount>=2&&Time.time-rockUntil<5)&&blockedDelta.sqrMagnitude>.49f&&blockedDelta.sqrMagnitude<25;
     float direct=Mathf.Clamp(desired,-88,88);
     for(int i=-5;i<=4;i++){
      float angle=i==-5?direct:i*22;
@@ -754,7 +785,7 @@ namespace ValleyCamcorder
      if(avoidJam&&run>1){
       float along=Vector3.Dot(blockedDelta,dir);
       if(along>0&&along<run+1)
-       penalty+=6*Mathf.Clamp01(1-(blockedDelta-dir*along).magnitude/(1.7f*SizeFactor));
+       penalty+=(retried?13:6)*Mathf.Clamp01(1-(blockedDelta-dir*along).magnitude/(1.7f*SizeFactor));
      }
      float score=Mathf.Min(run,6)*2+run*.5f-penalty-Mathf.Abs(Mathf.DeltaAngle(angle,desired))*.087f;
      if(score<=best)continue;
@@ -774,12 +805,17 @@ namespace ValleyCamcorder
   float roadDelay;
   int failedTurns;
   bool RoadBlocked(float dt,bool stopped,float angle){
+   if(Time.time<pedestrianUntil)return false;
    var p=transform.position;
    if(stopped||(p-lastRoad).sqrMagnitude>25){
+    if(detourDriver){
+     if(detourTry>0&&(p-lastRoad).sqrMagnitude>25)ReportDetour(detourDriver,"free");
+     CancelDetour();
+    }
     failedTurns=0;roadDelay=0;lastRoad=p;
    }else if((roadDelay+=dt)>4){
     failedTurns++;roadDelay=0;
-    BeginBackout((angle>=0?1:-1)*(failedTurns%2==0?-1:1));
+    if(detour.gear==0||Time.time>=detourUntil)BeginBackout((angle>=0?1:-1)*(failedTurns%2==0?-1:1));
    }
    return failedTurns>=7;
   }
@@ -796,6 +832,11 @@ namespace ValleyCamcorder
    var direction=transform.InverseTransformDirection(enemy+lead-mount.position);
    bool sight=found&&range<103&&(!owner.Teams||owner.StrategicView.MayAttack(driver))&&
     SightFromCrew(driver,mount.position,enemy);
+   bool armored=sight&&rival&&owner.Teams&&owner.StrategicView.Managed;
+   if(armored){
+    driver.ReportCar(enemy);
+    if(primary==2)sight=false;
+   }
    // A covered crew can repair without surrendering its vehicle. Reconsider a
    // blocked exit only after the current door animation has completed.
    if(order==Order.Escape&&Ready&&!Leaving&&Time.time>=nextDecision){
@@ -833,6 +874,7 @@ namespace ValleyCamcorder
    }
    bool retreat=order==Order.Withdraw;
    var objective=retreat?refuge:driver.RoomOrder(driver.raidGoal??(owner.Teams&&owner.StrategicView.Managed&&!sight?p+transform.forward*8:enemy));
+   if(!sight&&!retreat&&order==Order.Assault&&primary<=1)objective=driver.RespondToCar(objective);
    bool storm=tracks&&order==Order.Assault&&(flight>=0||driver.RoomAssault&&objective.y>p.y+.65f);
    if(retreat||order!=Order.Assault)flight=-1;
    var goal=storm?objective:retreat?refuge:sight?enemy:objective;
@@ -860,6 +902,12 @@ namespace ValleyCamcorder
     order=Order.Escape;nextDecision=Time.time+4;gas=0;FieldTrace.Note(driver,"blockedRoadExit");
    }
    bool attack=sight&&Mathf.Abs(Vector3.SignedAngle(transform.forward,Vector3.ProjectOnPlane(delta,Vector3.up),Vector3.up))<28&&order!=Order.Escape&&!retreat;
+   if(attack&&armored&&primary<=1&&Time.time>=next[0]&&Time.time>=reload[0]){
+    var origin=mount.position+mount.forward*SizeFactor*(primary==0?.45f:.31f);
+    if(VehicleSight(origin,rival,primary==1,false,out var aim))
+     direction=transform.InverseTransformDirection(aim-origin);
+    else attack=false;
+   }
    if(attack){
     yaw=Mathf.Clamp(Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg,-28,28);
     pitch=Mathf.Clamp(-Mathf.Atan2(direction.y,new Vector2(direction.x,direction.z).magnitude)*Mathf.Rad2Deg,-21,9);
@@ -872,7 +920,7 @@ namespace ValleyCamcorder
     slot=2;Weapons(true,false);
     FieldTrace.Record("HOUSE defensive smoke "+order);
    }
-   slot=Time.time<reload[0]||primary==2&&range>18?1:0;
+   slot=armored&&primary<=1?0:Time.time<reload[0]||primary==2&&range>18?1:0;
    // Only a wheeled chassis reverses the steering response in reverse. The
    // dedicated obstacle recovery in Navigate supplies its own steering lock.
    float wheel=reverse?-steerAvoid:Mathf.Clamp(turn/34,-1,1)*(gas<0&&!tracks?-1:1);
@@ -882,12 +930,15 @@ namespace ValleyCamcorder
     goal+=transform.right*((driver.GetHashCode()&2)==0?6:-6);
    if(repairNow||order==Order.Hold||order==Order.Escape){
     gas=wheel=reverseUntil=backClear=stuck=0;accelerate=false;
-   }else Navigate(goal,ref gas,ref wheel,ref accelerate);
+   }else if(sight||storm||retreat||indoors||!DriveDetour(driver,goal,ref gas,ref wheel,ref accelerate))
+    Navigate(goal,ref gas,ref wheel,ref accelerate);
    if(attack&&rival&&Time.time<reload[0]&&gas>0&&Mathf.Abs(wheel)>.2f&&Speed>1&&Time.time-lastFlank>3){
     lastFlank=Time.time;FieldTrace.Note(driver,"flankDrive");
    }
    bool fire=attack&&!screen&&driver.CrewRecognises();
+   int priorRounds=used[0];
    Drive(dt,gas,wheel,accelerate,repairNow,fire,fire,order==Order.Escape);
+   if(armored&&fire&&used[0]>priorRounds)driver.ReviewCounterShot(primary);
   }
   readonly float[] cargoReady=new float[2];
   float cargoTime,cargoCheck;

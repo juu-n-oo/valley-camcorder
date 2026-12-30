@@ -80,6 +80,7 @@ namespace ValleyCamcorder {
             if(!MatchLive||!motorPool.TryGetValue(vehicle,out var m))return;
             if(!local&&!shooter)return;
             var attacker=Member(shooter);if(attacker==null)return;
+            if(shooter)shooter.ReviewCarHit();
             m.striker=attacker.index;m.contact=roundTime;
         }
         internal void BikeContact(ValleyBicycle bike,ValleyCharacterDemo shooter){

@@ -5,7 +5,7 @@ namespace ValleyCamcorder {
         internal int RemoteSignals;
         internal void ClearContact(){
             opponent=null;memory=0;observedVelocity=Vector3.zero;tankTarget=null;selectedPlayer=false;recogniseAt=0;
-            seenInPerson=observedAt=-100;nextScan=0;lastSeen=Position;tagPhase=0;
+            seenInPerson=observedAt=-100;nextScan=0;lastSeen=Position;tagPhase=0;ResetFootProgress();
         }
         internal void SwitchChaser(bool rabbit){
             if(Rabbit==rabbit)return;
@@ -28,7 +28,10 @@ namespace ValleyCamcorder {
             // defenders never rotate together or aim through an unseen target.
             var d=Vector3.ProjectOnPlane(watchArea-Position,Vector3.up);
             if(d.sqrMagnitude<1)d=body.forward;
-            var yaw=Sharpshooter?Mathf.Sin(Time.time*.42f+rosterOrder)*18:Mathf.Sin(Time.time*.28f+rosterOrder)*86;
+            // Keep a narrow search while tracking a contact. A quiet
+            // marksman checks the flanks by turning, not by seeing through cover.
+            float arc=Sharpshooter?Mathf.Lerp(18,49,Mathf.InverseLerp(2.5f,7.5f,Time.time-observedAt)):86;
+            var yaw=Mathf.Sin(Time.time*(Sharpshooter?.42f:.28f)+rosterOrder)*arc;
             body.rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(d)*Quaternion.Euler(0,yaw,0),dt*53);
         }
         // Use the live crown positions, including trees that have just fallen.
@@ -152,14 +155,16 @@ namespace ValleyCamcorder {
             directChecks++;
             bool valid=opponent?opponent.Health>0&&!opponent.Fallen&&guide.StrategicView.Enemies(this,opponent):
                 selectedPlayer&&!guide.Staging&&guide.Health>0&&!guide.Allied(this);
-            bool clear=valid&&guide.StrategicView.MayAttack(this)&&RecognisedContact&&
-                InField(point-origin)&&!ValleyHouseArmor.Obscured(origin,point)&&
-                (SightLine(origin,point,out _)||tankTarget&&
-                 Physics.Linecast(origin,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
-                 hit.collider.GetComponentInParent<ValleyFixture>()==tankTarget)&&
-                !CanopyBlocked(origin,point);
-            if(!clear)blockedTriggers++;
-            return clear;
+            if(ledger!=null)ledger.cycles++;
+            if(!valid||!guide.StrategicView.MayAttack(this))return DenyShot(FireStop.Target);
+            if(!RecognisedContact)return DenyShot(FireStop.Identify);
+            if(!InField(point-origin))return DenyShot(FireStop.Cone);
+            if(ValleyHouseArmor.Obscured(origin,point))return DenyShot(FireStop.Smoke);
+            if(!SightLine(origin,point,out _)&&!(tankTarget&&
+                Physics.Linecast(origin,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
+                hit.collider.GetComponentInParent<ValleyFixture>()==tankTarget))return DenyShot(FireStop.Obstacle);
+            if(CanopyBlocked(origin,point))return DenyShot(FireStop.Leaves);
+            return true;
         }
         internal float DifficultyDrift(float amount){
             if(!guide.Teams||!guide.StrategicView.Managed||arena)return amount;
@@ -185,7 +190,7 @@ namespace ValleyCamcorder {
         internal bool HoldActor(ValleyCharacterDemo actor){
             if(!Managed)return false;
             if(resultLocked)actor.HoldAtEnd(Time.unscaledDeltaTime);
-            return !MatchLive||aiStopped&&actor!=inspectingActor||Member(actor)?.removed==true;
+            return !MatchLive||aiStopped&&actor!=inspectingActor&&actor!=crossingPartner||Member(actor)?.removed==true;
         }
         int FormationWave(int memberIndex)=>Rules.Formation(memberIndex-1);
         void AdvanceOrders(){
@@ -419,15 +424,34 @@ namespace ValleyCamcorder {
                 bool expand=!Rules.Front&&activePosts>sides[side].posts&&sides[side].alive>1;
                 int reserve=sides[side].alive>=14&&pressureToGain<.45f?2:1;
                 float laneSpan=(layout.southEast-layout.northWest).magnitude*layout.metresPerPixel;
+                bool marksman=unit.Sharpshooter&&unit.MayClimb&&!unit.FloorActive&&!unit.BusyContact&&
+                    !advance&&m.item<0&&expand;
                 for(int k=0;scout<0&&k<objectives.Count;k++){
                     var p=objectives[k];
                     if(p.disabled||p.locked||p.home||p.InBuilding&&!unit.MayClimb)continue;
                     int assigned=0;
-                    foreach(var other in members)if(other.team==side&&!other.dead&&!other.removed&&other.task==k)assigned++;
+                    bool covered=false,advanceGroup=false;
+                    foreach(var other in members){
+                        if(other.team!=side||other.dead||other.removed||other.task!=k)continue;
+                        assigned++;
+                        if(!marksman||p.InBuilding||other.index==0||other.index==m.index||!Alive(other.index))continue;
+                        var mate=Actor(other.index);
+                        if(mate&&mate.Sharpshooter&&mate.MayClimb)covered=true;
+                        else if((Where(other.index)-p.point).sqrMagnitude<46*46)advanceGroup=true;
+                    }
                     bool ours=p.owner==side,pressure=ours&&(p.contested||p.progress<.995f||p.present[side]==0&&p.lead!=side);
                     float distance=p.InBuilding?LevelCost(at,p):TravelCost(unit,at,p.point);
                     float value=distance/(unit.armor||unit.patrolBike?1.8f:1)+assigned*24+
                         (ours?pressure?-75:assigned==0&&FormationWave(m.index)%4==0?-18:105:0)-(previous==k?27:0);
+                    // One observer can support an allied push across a
+                    // public objective. Do not pool the team's marksmen at the
+                    // same quiet flag, or abandon an unsupported defense.
+                    if(marksman&&!p.InBuilding){
+                        if(covered&&previous!=k&&!pressure)value+=30;
+                        else if(!covered&&advanceGroup&&distance>42&&distance<145&&
+                            (p.contested||p.owner>=0&&!ours))value-=p.contested?54:39;
+                        if(ours&&!pressure&&advanceGroup)value+=36;
+                    }
                     if(unit.patrolBike&&expand){
                         // A fast rider can reach the forward line in time. Give
                         // contested defenses priority only when they lack help.
@@ -503,22 +527,47 @@ namespace ValleyCamcorder {
         bool AssignWatch(ValleyCharacterDemo unit,BattleMember member,Vector3 goal,out Vector3 point){
             var at=unit.Position;
             point=member.lookout;
-            if((member.watched-goal).sqrMagnitude<.25f&&member.lookoutUntil>roundTime)
-                return member.lookoutChosen;
+            bool same=(member.watched-goal).sqrMagnitude<.25f;
+            if(same&&member.lookoutUntil>roundTime)return member.lookoutChosen;
+            if(same&&member.lookoutChosen&&unit.AtLookout&&!unit.BusyContact){
+                // A quiet firing position is not a permanent assignment.
+                member.lookoutUntil=roundTime+11;
+                member.lookoutChosen=false;
+                return false;
+            }
             member.watched=goal;
+            bool open=false;
             bool found=unit.WindowWatch(goal,out point)||TryPost(at,goal,out point)||
-                TryStreetWatch(unit,goal,out point);
+                TryStreetWatch(unit,goal,out point,out open);
             member.lookout=point;
             member.lookoutChosen=found;
-            member.lookoutUntil=roundTime+(found?7.5f:2.2f);
+            member.lookoutUntil=roundTime+(found?(open?2.6f:(point-goal).sqrMagnitude>55*55?4.8f:7.5f):2.2f);
             return found;
         }
-        bool TryStreetWatch(ValleyCharacterDemo unit,Vector3 goal,out Vector3 point){
-            point=default;
+        bool TryStreetWatch(ValleyCharacterDemo unit,Vector3 goal,out Vector3 point,out bool open){
+            point=default;open=false;
+            bool supportFire=false;
             var at=unit.Position;
             var away=Vector3.ProjectOnPlane(at-goal,Vector3.up);
-            if(away.sqrMagnitude<15*15||away.sqrMagnitude>56*56)return false;
-            float radius=Mathf.Clamp(away.magnitude-3,16,38);
+            if(away.sqrMagnitude<15*15||away.sqrMagnitude>118*118)return false;
+            bool distant=away.sqrMagnitude>56*56;
+            if(distant){
+                bool support=false;
+                var m=Member(unit);
+                if(m==null||m.duty==BattleDuty.Reinforce||m.item>=0||unit.FloorActive)return false;
+                for(int n=1;n<=Rules.Players;n++){
+                    var ally=members[n];
+                    if(ally.team!=m.team||ally.index==m.index||!Alive(n)||ally.duty==BattleDuty.Sniper)continue;
+                    if((Where(n)-goal).sqrMagnitude<46*46){support=true;break;}
+                }
+                if(!support)return false;
+                if((uint)m.task<objectives.Count){
+                    var site=objectives[m.task];
+                    supportFire=!site.InBuilding&&!site.locked&&!site.disabled&&
+                        (site.contested||site.owner>=0&&site.owner!=m.team);
+                }
+            }
+            float radius=distant?Mathf.Min(away.magnitude-4,105):Mathf.Clamp(away.magnitude-3,16,38);
             var axis=away.normalized;
             var flank=Vector3.Cross(Vector3.up,axis);
             float sign=(FormationWave(unit.MatchSlot+1)&1)==0?1:-1;
@@ -534,7 +583,12 @@ namespace ValleyCamcorder {
                 if(ClosedToControl(at+Vector3.up*.75f,p+Vector3.up*.75f)||!unit.LookoutSight(p,goal))continue;
                 point=p;return true;
             }
-            return false;
+            // No berm or wall on this approach. Cover a forward ally
+            // briefly from stable open ground, only with an unobstructed view.
+            if(!supportFire||unit.BusyContact||!player.world.Map.Walkable(at)||
+               player.world.Map.UnsafeBank(at)||player.world.Map.RiverAbove(at+Vector3.up*.16f)||
+               !ValleyPlayer.StableFooting(at)||!unit.LookoutSight(at,goal))return false;
+            unit.NoteOpenWatch();point=at;open=true;return true;
         }
         bool TryPost(Vector3 at,Vector3 goal,out Vector3 point){
             float best=0;int checks=0;point=default;

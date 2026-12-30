@@ -393,6 +393,7 @@ namespace ValleyCamcorder {
             readonly Distribution whole=new();
             readonly FieldFrameReport rendering;
             readonly bool watch;
+            readonly Vector3? fixedLens;
             long lastWall;
             int lastFrame=-1,cuts,tracked=-1,priorLeader=-1,switches;
             int priorPosts=-1,postSwitches,probes;
@@ -400,8 +401,17 @@ namespace ValleyCamcorder {
             float lastGame,swapAt,nextProbe,firstHit=-1;
             Sector nearest;
             Vector3 lens;
+            readonly PatrolLedger[] infantry;
+            internal PatrolLedger Infantry(ValleyCharacterDemo actor){
+                if(infantry==null||game.Member(actor) is not BattleMember m||(uint)m.team>=(uint)infantry.Length)return null;
+                return infantry[m.team];
+            }
             internal NaturalAudit(ValleyStrategicView field,int run,bool observe){
                 game=field;round=run;watch=observe;
+                if(BattleRules.Has("--match-idle")){
+                    infantry=new PatrolLedger[game.sides.Length];
+                    for(int i=0;i<infantry.Length;i++)infantry[i]=new PatrolLedger();
+                }
                 if(BattleRules.Has("--frame-report"))rendering=new FieldFrameReport(run,game.player.view,Mathf.CeilToInt(game.Rules.minutes));
                 sectors=new Sector[game.byLabel.Count];
                 int s=0;
@@ -421,6 +431,21 @@ namespace ValleyCamcorder {
                     game.members[0].dead=true;
                     game.ReturnAfterDeath();
                     game.Enter(Stage.Observing);
+                    if(rendering!=null&&BattleRules.Param("--frame-post") is string id){
+                        foreach(var sector in sectors){
+                            if(!string.Equals(sector.label,id,StringComparison.OrdinalIgnoreCase))continue;
+                            // Stand just off the post itself, away from its flag/support.
+                            // Check once so that people passing by cannot move the camera.
+                            for(int j=0;j<8&&!fixedLens.HasValue;j++){
+                                var at=sector.post.point+Vector3.up*(sector.post.InBuilding?1.6f:2.25f)
+                                    +Quaternion.Euler(0,45*j,0)*Vector3.right*1.25f;
+                                if(!game.LensInside(at))fixedLens=at;
+                            }
+                            break;
+                        }
+                        if(!fixedLens.HasValue)Debug.LogError("DISPLAY unknown or obstructed post "+id);
+                        else Debug.Log($"DISPLAY POST id={id} eye={fixedLens.Value:F2} cycle=20");
+                    }
                 }
                 Debug.Log($"MATCH NATURAL round={run} mode={game.Rules.mode} minutes={game.Rules.minutes} tickets={game.Rules.tickets} target={game.Rules.target} npc={game.Rules.Players} watch={watch} home={game.Home} sites={sectors.Length} frame={Time.frameCount}");
             }
@@ -624,7 +649,12 @@ namespace ValleyCamcorder {
                     foreach(var group in sectors)group.Observe(lastFrame<0?0:Mathf.Max(0,game.roundTime-lastGame));
                     return;
                 }
-                if(watch)Track();
+                // Same 20 s pan at the same objective independent of the selected NPC,
+                // only in a diagnostic spectator round. AI and match time still run.
+                if(fixedLens.HasValue){
+                    game.strategic.transform.SetPositionAndRotation(fixedLens.Value,
+                        Quaternion.Euler(6,(game.roundTime%20)*18,0));
+                }else if(watch)Track();
                 lens=(game.strategic.enabled?game.strategic:game.player.view).transform.position;
                 float best=float.PositiveInfinity;
                 foreach(var group in sectors){
@@ -639,10 +669,12 @@ namespace ValleyCamcorder {
                 if(game.roundTime>=nextRoute)TraceRoutes();
                 if(game.roundTime>=nextProbe)Probe();
                 lastFrame=Time.frameCount;lastWall=now;lastGame=game.roundTime;
+                rendering?.DrawSurface(game.strategic.enabled?game.strategic:game.player.view);
             }
             internal void Report(){
                 game.EconomyReview=null;
                 Frame(true);rendering?.Dispose();TraceRoutes();ReportPatrol();game.ReportCycles(round);
+                if(infantry!=null)for(int i=0;i<infantry.Length;i++)infantry[i].Report(round,i);
                 if(pulseCount==0||pulse[pulseCount-1].at!=game.roundTime)Snapshot();
                 for(int n=0;n<pulseCount;n++){
                     var p=pulse[n];
@@ -651,7 +683,7 @@ namespace ValleyCamcorder {
                 whole.Log(round,"whole","ALL");
                 game.player.field?.LogFlights(round);
                 var grid=game.streets;
-                if(grid!=null)Debug.Log($"MATCH STREETS round={round} routed={grid.guided} blockedCell={grid.miss} rejectedPad={grid.ignored} opened={game.LocalGaps}/{game.GapChecks}");
+                if(grid!=null)Debug.Log($"MATCH STREETS round={round} routed={grid.guided} blockedCell={grid.miss} rejectedPad={grid.ignored} opened={game.LocalGaps}/{game.GapChecks} closeTurn={grid.closeTurn} closeAim={grid.closeAim} closeInside={grid.closeInside}");
                 foreach(var group in sectors){
                     group.view.Log(round,"nearest",group.label);
                     if(!group.post.home)group.occupied.Log(round,"occupied",group.label);
@@ -691,7 +723,7 @@ namespace ValleyCamcorder {
                     if(v.aidSamples>0||v.allyHealing>0)
                         Debug.Log($"MATCH AID DUTY side={i} approachSamples={v.aidSamples} within3m={v.aidClose} restoredHP={v.allyHealing} paid={v.aidCredits}");
                     Debug.Log($"MATCH CONTACTS round={round} side={i} firstShot={v.firstShot:F1} firstHostileHit={v.firstContact:F1} firstKill={v.firstKill:F1} fired={v.firingMembers} hit={v.hittingMembers} advance={advance} assignedAt5s={v.firstFrontOrders} advanceSamples={v.frontSamples} at80m={v.front80:F1} at25m={v.front25:F1} arrived={v.frontIn:F1}");
-                    Debug.Log($"MATCH FUNDS round={round} side={i} firstBikeFunds={v.firstBikeCash:F1} firstMotorFunds={v.firstMotorCash:F1} reachedBike={v.atBike} reachedMotor={v.atMotor} peak={v.richest} readyBike={v.queueBike} readyMotor={v.queueMotor} buyers={v.buyers} spent={v.spent} postStartSales={v.purchases} firstSale={v.firstPurchase:F1} bikes={v.boughtBikes} cars={v.boughtCars} atPost={v.forward} aliveBuy={v.local} detoursToBay={rackTurns}");
+                    Debug.Log($"MATCH FUNDS round={round} side={i} firstBikeFunds={v.firstBikeCash:F1} firstMotorFunds={v.firstMotorCash:F1} reachedBike={v.atBike} reachedMotor={v.atMotor} peak={v.richest} readyBike={v.queueBike} readyMotor={v.queueMotor} buyers={v.buyers} spent={v.spent} teamAid={game.sides[i].launchSpent} teamBikes={game.sides[i].launchBikes} teamMotors={game.sides[i].launchCars} postStartSales={v.purchases} firstSale={v.firstPurchase:F1} bikes={v.boughtBikes} cars={v.boughtCars} atPost={v.forward} aliveBuy={v.local} detoursToBay={rackTurns}");
                     Debug.Log($"MATCH MOBILITY round={round} side={i} sorties={sorties} alive={survivors} shots={shots} hits={hits} deliveries={delivered} foot={foot:F1} bike={bike:F1} car={car:F1} samples={v.infantry},{v.bikes},{v.armor} travel={v.checks} slowSamples={v.delayed} longest={v.worst} slot={v.worstAgent} spot={v.spot} diversions={diversions} t={v.worstTime:F1} goal={v.goal} kind={v.worstKind} role={v.worstDuty} task={v.worstSite}");
                     Debug.Log($"MATCH VERTICAL round={round} side={i} drops={v.drops} deathsAfterDrop={v.nearDrops} peak={v.drop:F2} dt={v.dropSpan:F3} t={v.dropTime:F2} frame={v.dropFrame} slot={v.dropSlot} kind={v.dropKind} from={v.dropFrom} to={v.dropTo}");
                     if(game.Rules.Posts)Debug.Log($"MATCH ORDERS round={round} side={i} secure={v.guardOrders} overTwo={v.guardSurplus} reinforce={v.rescueOrders} neutral={v.neutralOrders} hostile={v.attackOrders}");

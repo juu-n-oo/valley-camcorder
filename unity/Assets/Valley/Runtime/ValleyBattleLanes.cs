@@ -10,7 +10,7 @@ namespace ValleyCamcorder {
             readonly int width,height,step,count,cells,start,motorGates;
             readonly int[] stride;
             readonly Vector2[] gates;
-            internal int guided,miss,ignored;
+            internal int guided,miss,ignored,closeTurn,closeAim,closeInside;
             int Read(int offset)=>BitConverter.ToInt32(data,offset);
             internal StreetGrid(byte[] raw,int streetSites=int.MaxValue){
                 data=raw;
@@ -78,6 +78,11 @@ namespace ValleyCamcorder {
                 if(goal<0||at<0)return false;
                 int map=Map(goal,wide);
                 if(data[map+at]==255){miss++;return false;}
+                int chosen=VisibleStep(map,at,wide,riding);
+                if(chosen==at||(Point(chosen)-from).sqrMagnitude<4)return false;
+                waypoint=Point(chosen);return true;
+            }
+            int VisibleStep(int map,int at,bool wide,bool riding){
                 int current=at,chosen=at;
                 // At 31 m/s a bicycle needs a longer braking horizon than a
                 // motor patrol. Every shortcut must still pass OpenLine and the
@@ -90,23 +95,118 @@ namespace ValleyCamcorder {
                     if(!OpenLine(map,at,current))break;
                     chosen=current;
                 }
-                if(chosen==at||(Point(chosen)-from).sqrMagnitude<4)return false;
-                waypoint=Point(chosen);return true;
+                return chosen;
             }
-            internal int DoorCount=>count-motorGates;
-            internal bool Connected(){
-                // Only the street sites are launch pads. Added doors have a
-                // reachable pedestrian field but no motor field or garage.
-                for(int k=0;k<motorGates;k++){
-                    int cell=Cell(gates[k]);
-                    if(cell<0)return false;
-                    for(int i=0;i<count;i++){
-                        bool foot=data[Map(i,false)+cell]!=255;
-                        bool road=data[Map(i,true)+cell]!=255;
-                        if(!foot||road!=(i<motorGates))return false;
+            // A nearby post may still be several turns away. Keep following
+            // the vehicle clearance field until the last leg is unobstructed.
+            internal bool LastCorner(int goal,bool wide,bool riding,Vector2 from,out Vector2 waypoint){
+                waypoint=default;
+                int at=Cell(from),end=Arrival(goal,wide);
+                if(at<0||end<0)return false;
+                int map=Map(goal,wide);
+                if(data[map+at]==255||OpenLine(map,at,end))return false;
+                int next=VisibleStep(map,at,wide,riding);
+                if(next==at)return false;
+                waypoint=Point(next);return true;
+            }
+            // Review side streets within the 16 m switch radius as well as
+            // the paths between public posts and entrances.
+            internal bool LastLinks(int goal,bool wide,ref int local,ref int bends){
+                int end=Arrival(goal,wide);
+                if(end<0)return false;
+                int map=Map(goal,wide);
+                for(int i=0;i<cells;i++){
+                    if(data[map+i]==255||(Point(i)-gates[goal]).sqrMagnitude>=16*16)continue;
+                    local++;
+                    if(OpenLine(map,i,end))continue;
+                    bends++;
+                    for(int test=0;test<=(wide?1:0);test++){
+                        int at=i;
+                        for(int n=0;!OpenLine(map,at,end);n++){
+                            if(n>=cells||!LastCorner(goal,wide,test==1,Point(at),out var turn))return false;
+                            int next=Cell(turn);
+                            if(next<0||data[map+cells+next]>data[map+cells+at])return false;
+                            at=next;
+                        }
                     }
                 }
-                return motorGates>0;
+                return true;
+            }
+            internal int DoorCount=>count-motorGates;
+            int[] arrivals;
+            bool? connected;
+            // UL01 stores the public marker once, and a separate arrival (254)
+            // in each clearance field. The nearest 3 m cell to the marker may
+            // be closed for vehicles even when the wider approach is open.
+            int Arrival(int i,bool wide){
+                if(i<0||i>=count||wide&&i>=motorGates)return -1;
+                arrivals??=new int[count*2];
+                int key=i+(wide?count:0);
+                if(arrivals[key]!=0)return arrivals[key]-2;
+                int map=Map(i,wide);
+                int value=Array.IndexOf(data,(byte)254,map,cells);
+                int cell=value<0?-1:value-map;
+                if(cell>=0&&(data[map+cells+cell]!=0||
+                   Array.IndexOf(data,(byte)254,value+1,map+cells-value-1)>=0||
+                   (Point(cell)-gates[i]).sqrMagnitude>=(i<motorGates?64:100)))cell=-1;
+                arrivals[key]=cell+2;
+                return cell;
+            }
+            internal bool Dock(int i,bool wide,out Vector2 spot,out bool shifted){
+                spot=default;shifted=false;
+                int cell=Arrival(i,wide);
+                if(cell<0)return false;
+                int nominal=Cell(gates[i]);
+                if(nominal<0)return false;
+                spot=Point(cell);shifted=data[Map(i,wide)+nominal]==255;
+                return true;
+            }
+            bool Follow(int origin,int dest,bool wide,ref int steps){
+                int map=Map(dest,wide),cell=Arrival(origin,wide),end=Arrival(dest,wide);
+                if(cell<0||end<0)return false;
+                for(int n=0;n<cells;n++){
+                    if(cell==end)return data[map+cell]==254;
+                    int direction=data[map+cell];
+                    if(direction>=8)return false;
+                    int next=cell+stride[direction];
+                    if(next<0||next>=cells||Math.Abs(next%width-cell%width)>1||
+                       data[map+cells+cell]==255||data[map+cells+next]>data[map+cells+cell])return false;
+                    if((direction&1)!=0&&(data[map+next%width+cell/width*width]==255||
+                       data[map+cell%width+next/width*width]==255))return false;
+                    cell=next;steps++;
+                }
+                return false;
+            }
+            internal bool Connected(){
+                if(connected.HasValue)return connected.Value;
+                connected=false;
+                int paths=0,steps=0,closed=0;
+                float footGap=0,wheelGap=0;
+                for(int pass=0;pass<2;pass++){
+                    bool wide=pass==1;
+                    int available=wide?motorGates:count;
+                    for(int k=0;k<available;k++){
+                        if(!Dock(k,wide,out var spot,out _))return false;
+                        float offset=Vector2.Distance(gates[k],spot);
+                        if(wide)wheelGap=Mathf.Max(wheelGap,offset);
+                        else footGap=Mathf.Max(footGap,offset);
+                        for(int i=0;i<count;i++){
+                            if(i>=available){
+                                int key=Map(i,true)+Arrival(k,true);
+                                if(data[key]!=255||data[key+cells]!=255)return false;
+                                closed++;continue;
+                            }
+                            if(!Follow(k,i,wide,ref steps)){
+                                Debug.LogWarning($"MATCH STREET LINK broken from={k} to={i} wide={wide}");
+                                return false;
+                            }
+                            paths++;
+                        }
+                    }
+                }
+                Debug.Log($"MATCH STREET LINKS paths={paths} steps={steps} noMotor={closed} footOffsetM={footGap:F3} wheelOffsetM={wheelGap:F3}");
+                connected=motorGates>0;
+                return connected.Value;
             }
         }
         StreetGrid streets;
@@ -258,6 +358,64 @@ namespace ValleyCamcorder {
             if(streets!=null&&gap>=16)gap=streets.Cost(layout.Pixel(from),layout.Pixel(goal),wide,gap);
             return Mathf.Max(direct,exit+gap);
         }
+        // The tactical goal stays the authored post. In the local navigation
+        // zone a blocked rounded cell may use the actual approach if it is
+        // still eligible for capture at the current height and line of sight.
+        bool ArrivalPad(BattlePost p,Vector2 point,out Vector3 pad){
+            var seed=layout.World(point);
+            seed.y=p.point.y;
+            return Survey(seed,out pad)&&layout.Contains(pad)&&player.world.Map.Walkable(pad)&&
+                !player.world.Map.UnsafeBank(pad)&&!player.world.Map.RiverAbove(pad+Vector3.up*.12f)&&
+                EligiblePost(p,pad);
+        }
+        bool StreetAccess(){
+            if(streets==null||!streets.Connected())return false;
+            bool pass=true;
+            for(int i=0;i<layout.points.Length;i++){
+                var site=layout.points[i];
+                if(!streets.Dock(i,false,out var foot,out bool walk)||
+                   !streets.Dock(i,true,out var wheels,out bool drive))return false;
+                float footGap=Vector2.Distance(foot,site.pixel)*layout.metresPerPixel;
+                float wheelGap=Vector2.Distance(wheels,site.pixel)*layout.metresPerPixel;
+                bool active=byLabel.TryGetValue(site.id,out var post)&&!post.home&&!post.locked&&!post.disabled;
+                bool enter=!active||ArrivalPad(post,foot,out _);
+                bool park=!active||ArrivalPad(post,wheels,out _);
+                int local=0,bends=0;
+                bool near=(!walk||streets.LastLinks(i,false,ref local,ref bends))&&
+                          (!drive||streets.LastLinks(i,true,ref local,ref bends));
+                pass&=footGap<8&&wheelGap<8&&enter&&park&&near;
+                Debug.Log($"MATCH STREET REACH id={site.id} marker={site.pixel:F1} foot={foot:F1} wheel={wheels:F1} footOffsetM={footGap:F3} wheelOffsetM={wheelGap:F3} walkShift={walk} wheelShift={drive} active={active} footInside={enter} wheelInside={park} local={local} bends={bends} linked={near}");
+            }
+            return pass;
+        }
+        bool LastMetres(BattleMember member,Vector3 from,bool wide,bool riding,ref Vector3 goal,ref float radius){
+            if(member.task<0||member.task>=objectives.Count)return false;
+            var p=objectives[member.task];
+            if(p.InBuilding||p.locked||p.disabled||(goal-p.point).sqrMagnitude>.01f)return false;
+            for(int i=0;i<layout.points.Length;i++){
+                if(layout.points[i].id!=p.id)continue;
+                if(!streets.Dock(i,wide,out var target,out bool shifted)||!shifted||
+                   !ArrivalPad(p,target,out var pad))return false;
+                bool inside=EligiblePost(p,from);
+                if(inside)streets.closeInside++;
+                if(streets.LastCorner(i,wide,riding,layout.Pixel(from),out var corner)){
+                    if(inside){goal=from;return false;}
+                    var next=layout.World(corner);next.y=from.y;
+                    if(Survey(next,out var turn)&&Mathf.Abs(turn.y-from.y)<=4&&layout.Contains(turn)&&
+                       player.world.Map.Walkable(turn)&&!player.world.Map.UnsafeBank(turn)&&
+                       !player.world.Map.RiverAbove(turn+Vector3.up*.16f)){
+                        goal=turn;radius=wide?1.15f:.48f;streets.guided++;streets.closeTurn++;
+                        return true;
+                    }
+                }
+                if(!inside)streets.closeAim++;
+                goal=pad;
+                float gap=Vector3.ProjectOnPlane(pad-p.point,Vector3.up).magnitude;
+                radius=Mathf.Min(radius,Mathf.Max(.55f,p.interiorRadius-gap-.5f));
+                return false;
+            }
+            return false;
+        }
         bool ViaStreet(ValleyCharacterDemo unit,BattleMember member,ref Vector3 goal,ref float radius){
             if(streets==null||unit.BusyContact&&member.item<0||unit.RoomAssault||unit.Swimming||
                 member.duty is BattleDuty.Retreat or BattleDuty.Resupply or BattleDuty.Evade or BattleDuty.Sniper)return false;
@@ -271,6 +429,8 @@ namespace ValleyCamcorder {
                 goal=through;radius=wide?1.15f:.48f;
                 return true;
             }
+            if((goal-from).sqrMagnitude<16*16)
+                return LastMetres(member,from,wide,riding,ref goal,ref radius);
             if(!streets.Aim(layout.Pixel(from),layout.Pixel(goal),wide,riding,out var target))return false;
             var next=layout.World(target);
             // The map is 2D. Probe the next street at the actor's current grade,

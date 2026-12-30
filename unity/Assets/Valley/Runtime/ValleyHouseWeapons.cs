@@ -116,7 +116,8 @@ namespace ValleyCamcorder
   }
   internal Transform Active=>slot==0?mount:slot==1?gun:foam;
   internal int Capacity=>FeedSize(slot);
-  internal Vector3 Muzzle=>Active.position+Active.forward*SizeFactor*(assault?.45f:slot==1?.247f:slot==2?.162f:primary==1?.243f:primary==2?.347f:.368f);
+  internal Vector3 Muzzle=>assault&&grilleFace?grilleFace.TransformPoint(grilleTip):
+   Active.position+Active.forward*SizeFactor*(assault?.45f:slot==1?.247f:slot==2?.162f:primary==1?.243f:primary==2?.347f:.368f);
   void Puff(Vector3 at,Vector3 forward,Color tint,int count,float width,float velocity,float seconds){
    var look=seconds>2?ValleyMapInteractions.ParticleLook.Mist:tint.g<.7f?ValleyMapInteractions.ParticleLook.Flame:ValleyMapInteractions.ParticleLook.Smoke;
    var ps=owner.Facilities.AtmosphereParticles(at,"Discharge",look,false,seconds*.75f,seconds,width*.55f,width,.42f*velocity,velocity,0,tint);
@@ -282,7 +283,7 @@ namespace ValleyCamcorder
       if(!car)car=target?target.armor:playerHit?game.Car:null;
       if(car){
        bool plate=hit.transform.name is "Bonnet" or "Vent" or "Shield";
-       car.HullHit(PiercingDamage*(plate?.55f:1),!shooter,shooter,true,hit.point,hit.normal,dir,plate);
+       car.HullHit(PiercingDamage*(plate?.55f:1),!shooter,shooter,true,hit.point,hit.normal,dir,plate,heavy:true);
       }
       else if(target){
        if(game.CanHit(shooter,target)){

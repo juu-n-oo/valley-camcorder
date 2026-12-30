@@ -55,20 +55,135 @@ namespace ValleyCamcorder
             Debug.Log($"MATCH LEVEL ZONE {p.id} pass={pass} addr={p.building}/{p.floor} area={p.room} centre={accepted} direct={zone} rejects={rejects}/{tests} pad={spawn} npcOrigin={origin} dispatch={dispatch} noBay={safe} at={pad:F2}");
             return pass;
         }
+        ValleyCharacterDemo crossingPartner;
+
+        // Exercise real orders on one measured flight. Delaying the uphill
+        // start reproduces the head-on jam beside the bottom lobby; a second
+        // run releases both walkers immediately to meet on the incline.
+        IEnumerator ReviewPassing(){
+            ValleyCharacterDemo first=null,second=null;
+            for(int i=1;i<=Rules.Players;i++){
+                var unit=Actor(i);
+                if(!Alive(i)||!unit||!unit.ReviewObserver||!unit.MayClimb||unit.GuardSlot>=0||
+                   unit.FloorActive||members[i].team!=PlayerTeam)continue;
+                if(!first)first=unit;
+                else{second=unit;break;}
+            }
+            var deck=Array.Find(ValleyTower.All,a=>a.first<0);
+            if(!first||!second||deck==null){
+                LevelReviewOK=false;Debug.LogError("MATCH PASSING needs a deck and two allied foot soldiers");yield break;
+            }
+            var flight=ValleyTower.Stairs(deck.number,deck.first);
+            if(flight.Count<3||!LevelSurface(flight[0],out var lower)||
+               !LevelSurface(flight[flight.Count-1],out var upper)){
+                LevelReviewOK=false;Debug.LogError("MATCH PASSING missing landings");yield break;
+            }
+            var up=Vector3.ProjectOnPlane(upper-lower,Vector3.up);
+            float span=up.magnitude;
+            if(span<4){LevelReviewOK=false;Debug.LogError("MATCH PASSING short flight");yield break;}
+            up/=span;
+            float threshold=Mathf.Clamp(Vector3.Distance(flight[1],flight[0])-.1f,1.35f,3.2f);
+            var right=Vector3.Cross(Vector3.up,up);
+            var m=Member(first);var n=Member(second);
+            var homeA=new Pose(first.Position,first.Figure.rotation);
+            var homeB=new Pose(second.Position,second.Figure.rotation);
+            var orderA=first.raidGoal;var orderB=second.raidGoal;
+            float rangeA=first.taskRange,rangeB=second.taskRange;
+            var roleA=m.duty;var roleB=n.duty;
+            bool stopped=aiStopped,freeze=skipCapture;
+            var inspector=inspectingActor;var other=crossingPartner;
+            int passed=0;
+            try{
+                aiStopped=true;skipCapture=true;
+                for(int pass=0;pass<2&&MatchLive&&first&&second&&first.Health>0&&second.Health>0;pass++){
+                    bool late=pass==0;
+                    // Keep the lower walker at its starting pad until the
+                    // returning walker actually reaches the bottom segment.
+                    inspectingActor=second;crossingPartner=late?null:first;
+                    first.TrialPose(new Pose(lower,Quaternion.LookRotation(up)),late?lower:upper,BattleDuty.Capture,.35f,null);
+                    second.TrialPose(new Pose(upper,Quaternion.LookRotation(-up)),lower,BattleDuty.Capture,.35f,null);
+                    m.lastPosition=lower;n.lastPosition=upper;
+                    int before=first.StairPasses+second.StairPasses;
+                    int aborts=first.FloorAborts+second.FloorAborts;
+                    int f1=first.FloorFlights,f2=second.FloorFlights;
+                    bool planned=(late||first.PlanFloorTrip(0,0,upper,false))&&second.PlanFloorTrip(deck.number,deck.first,lower,false);
+                    var a=first.Position;var b=second.Position;
+                    float start=Time.time,stop=start+9+span*1.3f,release=late?-1:0;
+                    float tightest=span,side=0,station=-1,maxStep=0;
+                    bool continuous=true,met=false;
+                    while(planned&&MatchLive&&first&&second&&first.Health>0&&second.Health>0&&
+                          (first.FloorActive||second.FloorActive)&&Time.time<stop){
+                        yield return null;
+                        if(!first||!second)break;
+                        var x=first.Position;var y=second.Position;
+                        if(late&&release<0&&Vector3.Distance(y,lower)<threshold){
+                            release=Time.time-start;first.Order(upper,BattleDuty.Capture,.35f);
+                            planned=first.PlanFloorTrip(0,0,upper,false);crossingPartner=first;
+                        }
+                        float step=Mathf.Max(Vector3.Distance(a,x),Vector3.Distance(b,y));
+                        if(step>.08f+Mathf.Max(.016f,Time.deltaTime)*5)continuous=false;
+                        maxStep=Mathf.Max(maxStep,step);
+                        // Minimum separation along each pair of frame segments.
+                        // Comparing endpoints alone could miss a position swap.
+                        var from=Vector3.ProjectOnPlane(a-b,Vector3.up);
+                        var to=Vector3.ProjectOnPlane(x-y,Vector3.up);
+                        var move=to-from;
+                        float u=move.sqrMagnitude>.0000001f?Mathf.Clamp01(-Vector3.Dot(from,move)/move.sqrMagnitude):0;
+                        tightest=Mathf.Min(tightest,(from+u*move).magnitude);
+                        if(!met&&Vector3.Dot(to,up)>=0){
+                            met=true;side=Vector3.Dot(to,right);
+                            station=Vector3.Dot((x+y)*.5f-lower,up);
+                        }
+                        if(!first.FloorActive)crossingPartner=null;
+                        if(!second.FloorActive)inspectingActor=null;
+                        a=x;b=y;
+                    }
+                    if(!first||!second)break;
+                    float width=.25f*(first.ActorScale+second.ActorScale);
+                    int yields=first.StairPasses+second.StairPasses-before;
+                    float gapA=Vector3.Distance(a,upper),gapB=Vector3.Distance(b,lower);
+                    int delta=first.FloorAborts+second.FloorAborts-aborts;
+                    bool finish=MatchLive&&planned&&first.Health>0&&second.Health>0&&
+                        !first.FloorActive&&!second.FloorActive&&gapA<.65f&&gapB<.65f&&
+                        first.FloorFlights==f1+1&&second.FloorFlights==f2+1;
+                    bool area=late?station>=0&&station<=threshold:station>threshold&&station<span-threshold;
+                    bool success=finish&&continuous&&release>=0&&met&&area&&side>.05f&&
+                        tightest+.002f>=width&&yields>0&&delta==0;
+                    if(success)passed++;
+                    Debug.Log($"MATCH PASSING WALK pass={success} deck={deck.number} lobby={late} released={release:F2} planned={planned} crossed={met} station={station:F2}/{span:F2} right={side:F3} separation={tightest:F4} needed={width:F4} yields={yields} finish={finish} gap={gapA:F3}/{gapB:F3} aborts={delta} continuous={continuous} maxStep={maxStep:F3} seconds={Time.time-start:F2}");
+                }
+            }finally{
+                if(first&&first.Health>0){
+                    first.TrialPose(homeA,orderA,roleA,rangeA,null);
+                    m.lastPosition=first.Position;m.nextOrder=0;
+                }
+                if(second&&second.Health>0){
+                    second.TrialPose(homeB,orderB,roleB,rangeB,null);
+                    n.lastPosition=second.Position;n.nextOrder=0;
+                }
+                inspectingActor=inspector;crossingPartner=other;
+                aiStopped=stopped;skipCapture=freeze;
+            }
+            LevelReviewOK&=passed==2;
+            Debug.Log($"MATCH PASSING SUMMARY pass={passed==2} success={passed}/2");
+        }
+
         internal IEnumerator ReviewLevels(){
             LevelReviewOK=false;
             if(!haveLevels||streets==null||!ValleyBlock.Active||!MatchLive){Debug.LogError("MATCH LEVEL missing upper block or level configuration");yield break;}
             int homes=0,floors=0,shops=0,decks=0,stops=0,samples=0,stairs=0,bad=0,checkedSites=0;
             bool links=streets.DoorCount==ValleyTower.All.Length&&streets.Connected();
+            bool registry=levelSet.buildings.Length==ValleyTower.All.Length;
             void Fault(ValleyTower.Address a,int f,string kind,Vector3 point){
                 if(++bad<=12)Debug.LogWarning($"MATCH LEVEL problem building={a.number} floor={f} kind={kind} at={point:F3}");
             }
             foreach(var a in ValleyTower.All){
+                int before=bad;
+                if(Array.IndexOf(levelSet.buildings,a.number)<0){registry=false;Fault(a,a.first,"registry",a.zero);}
                 if(a.first<0)decks++;else if(a.layout=="shop")shops++;else homes++;
                 var car=ValleyLift.Find(a.number);
                 if(!ValleyTower.TryNode(a.number,a.first,"Entrance",out var gate)||!LevelSurface(gate,out _))
                     Fault(a,a.first,"entrance",gate);
-                int before=bad;
                 for(int f=a.first;f<=a.top;f++){
                     floors++;
                     if(!ValleyTower.TryNode(a.number,f,"Post",out var p)||!LevelSurface(p,out var floor)||
@@ -115,8 +230,86 @@ namespace ValleyCamcorder
                     var p=Array.Find(levelSet.posts,r=>r!=null&&r.id==name);
                     if(p==null||BuildingOpen(p.building)&&!levelSites.ContainsKey(name))zones=false;
                 }
-            LevelReviewOK=shape&&links&&bad==0&&zones;
-            Debug.Log($"MATCH LEVEL SUMMARY pass={LevelReviewOK} links={links} doors={streets.DoorCount} apartments={homes} shops={shops} deck={decks} floors={floors} liftStops={stops} paths={stairs} samples={samples} faults={bad} posts={checkedSites} mode={Rules.mode}");
+            LevelReviewOK=shape&&registry&&links&&bad==0&&zones;
+            if(BattleRules.Param("--match-levels")=="ramp")yield return ReviewRampAccess();
+            if(BattleRules.Param("--match-levels")=="stairs-meet")yield return ReviewPassing();
+            Debug.Log($"MATCH LEVEL SUMMARY pass={LevelReviewOK} links={links} doors={streets.DoorCount} apartments={homes} shops={shops} deck={decks} floors={floors} liftStops={stops} paths={stairs} samples={samples} faults={bad} posts={checkedSites} registry={registry} listed={levelSet.buildings.Length} mode={Rules.mode}");
+        }
+
+        // Real pedestrian controller from the edge of each exported driveway.
+        // Only the initial placement and finally restoration are scripted.
+        IEnumerator ReviewRampAccess(){
+            ValleyCharacterDemo actor=null;
+            for(int i=1;i<=Rules.Players;i++){
+                var unit=Actor(i);
+                if(Alive(i)&&unit&&unit.ReviewObserver&&unit.MayClimb&&members[i].team==PlayerTeam){
+                    actor=unit;break;
+                }
+            }
+            if(!actor){LevelReviewOK=false;Debug.LogError("MATCH RAMP no foot soldier");yield break;}
+            var m=Member(actor);
+            var prior=new Pose(actor.Figure.position,actor.Figure.rotation);
+            var priorGoal=actor.raidGoal;
+            bool stopped=aiStopped,freeze=skipCapture;
+            var inspector=inspectingActor;
+            int attempted=0,passed=0,roads=0;
+            try{
+                aiStopped=true;skipCapture=true;inspectingActor=actor;
+                foreach(var road in ValleyQuarter.Site.Sheet.roads){
+                    if(!road.slope)continue;
+                    roads++;
+                    if(!PedestrianRamp.Read(road,out var ramp)){
+                        Debug.LogWarning($"MATCH RAMP invalid endpoints lane={roads}");
+                        continue;
+                    }
+                    for(int way=0;way<2;way++){
+                        bool down=way==1;
+                        float edge=(down?1:-1)*Mathf.Max(.14f,ramp.halfWidth-.17f);
+                        float lane=Mathf.Clamp(edge,-ramp.halfWidth*.45f,ramp.halfWidth*.45f);
+                        var origin=ramp.Sample(ramp.length*.5f,edge);
+                        var goal=ramp.Sample(down?ramp.length+1.24f:-1.24f,lane);
+                        attempted++;
+                        if(!LevelSurface(origin,out var start)||!LevelSurface(goal,out var pin)){
+                            Debug.LogWarning($"MATCH RAMP no support lane={roads} down={down} from={origin:F3} to={goal:F3}");
+                            continue;
+                        }
+                        actor.ResetFloorTrip();actor.ClearContact();
+                        actor.Figure.SetPositionAndRotation(start,Quaternion.LookRotation(ramp.across*Mathf.Sign(edge)));
+                        Physics.SyncTransforms();m.lastPosition=actor.Position;
+                        actor.Order(pin,BattleDuty.Capture,.32f);
+                        int aborts=actor.FloorAborts;
+                        bool route=actor.PlanFloorTrip(down?ramp.building:0,down?ValleyTower.Find(ramp.building).first:0,pin,false)&&actor.FloorPhase=="ramp";
+                        float begin=Time.time,limit=begin+8+ramp.length*.9f;
+                        float far=0,travel=0,maxStep=0;
+                        bool continuous=true;
+                        Vector3 prev=actor.Position;
+                        while(route&&actor.FloorActive&&Time.time<limit&&MatchLive&&actor.Health>0){
+                            yield return null;
+                            var pos=actor.Position;var jump=Vector3.Distance(prev,pos);
+                            maxStep=Mathf.Max(maxStep,jump);travel+=jump;prev=pos;
+                            far=Mathf.Max(far,Mathf.Abs(ramp.Lane(pos)));
+                            if(jump>.18f+Mathf.Max(.016f,Time.deltaTime)*6)continuous=false;
+                        }
+                        var finish=actor.Position;
+                        bool inside=ValleyTower.TryLocate(finish,out int number,out int floor,out _);
+                        bool layer=down?inside&&number==ramp.building&&floor<0:!inside;
+                        float gap=Vector3.Distance(finish,pin);
+                        bool pass=route&&continuous&&layer&&far<ramp.halfWidth+.04f&&
+                            !actor.FloorActive&&gap<.65f&&travel>ramp.length*.45f&&actor.Health>0&&
+                            MatchLive&&actor.FloorAborts==aborts;
+                        if(pass)passed++;
+                        Debug.Log($"MATCH RAMP WALK pass={pass} lane={roads} down={down} start={start:F2} pos={finish:F2} goal={pin:F2} floor={floor} route={route} active={actor.FloorActive} time={Time.time-begin:F2} travel={travel:F2} gap={gap:F2} edge={ramp.halfWidth-far:F3} maxStep={maxStep:F3} continuous={continuous}");
+                    }
+                }
+            }finally{
+                actor.ResetFloorTrip();actor.raidGoal=priorGoal;
+                actor.Figure.SetPositionAndRotation(prior.position,prior.rotation);
+                Physics.SyncTransforms();actor.ClearContact();m.lastPosition=actor.Position;m.nextOrder=0;
+                inspectingActor=inspector;aiStopped=stopped;skipCapture=freeze;
+            }
+            bool all=roads>0&&attempted==2*roads&&passed==attempted;
+            LevelReviewOK&=all;
+            Debug.Log($"MATCH RAMP SUMMARY pass={all} lanes={roads} attempts={attempted} success={passed}");
         }
 
         // An address can be a mission ID, e.g. H, or an actual house number.
