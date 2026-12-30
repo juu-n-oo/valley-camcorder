@@ -229,6 +229,7 @@ namespace ValleyCamcorder {
             // session clock. Only --match-review/--mode opts them into scoring.
             if((player.rideTest||BattleRules.Has("--index-review")||ManualClock)&&!BattleRules.Audit)return true;
             Rules=BattleRules.Settings();
+            PrepareLedger();
             InstallLevels();
             int count=Rules.Individual?Rules.Players+1:Rules.teams;
             sides=new BattleSide[count];

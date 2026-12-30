@@ -66,7 +66,10 @@ namespace ValleyCamcorder
                     models[mesh]=info=(Escape(mesh.name),parts,faces);
                 }
                 var sq=bounds.SqrDistance(eye);
-                var bucket=(Category(obj.transform),info.name,sq<144?0:sq<1600?12:sq<14400?40:120);
+                var kind=Category(obj.transform);
+                if(kind.StartsWith("fixture car",StringComparison.Ordinal)&&obj.name==ValleyParkedDetail.Child)
+                    kind+=" distant";
+                var bucket=(kind,info.name,sq<144?0:sq<1600?12:sq<14400?40:120);
                 sums.TryGetValue(bucket,out var s);
                 s.instances++;count++;
                 if(obj.isVisible)s.visible++;

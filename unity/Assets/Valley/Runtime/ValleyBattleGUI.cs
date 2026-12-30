@@ -13,9 +13,21 @@ namespace ValleyCamcorder {
         string finalLine,finalClock,finalCalendar,finalResult;
         readonly Rect[] filmLabels=new Rect[80];
         int filmPins;
-        static string TapeTime(float t){
+        // Keep tape digits independent of locale, both on the live HUD and
+        // on the frame which hands the game over to the overhead camera.
+        static readonly string[] tapePairs=BuildPairs();
+        static string[] BuildPairs(){
+            var pairs=new string[100];
+            for(int i=0;i<pairs.Length;i++)pairs[i]=i.ToString("D2",CultureInfo.InvariantCulture);
+            return pairs;
+        }
+        static string TapeTime(float t,bool includeHours=false){
             int seconds=Mathf.Max(0,Mathf.FloorToInt(t+.0001f));
-            return seconds>=3600?$"{seconds/3600:00}:{seconds/60%60:00}:{seconds%60:00}":$"{seconds/60:00}:{seconds%60:00}";
+            string mm=tapePairs[seconds/60%60],ss=tapePairs[seconds%60];
+            if(!includeHours&&seconds<3600)return mm+":"+ss;
+            int h=seconds/3600;
+            string hh=h<tapePairs.Length?tapePairs[h]:h.ToString(displayCalendar);
+            return hh+":"+mm+":"+ss;
         }
         static void Block(Rect rect,Color c){
             var prev=GUI.color;

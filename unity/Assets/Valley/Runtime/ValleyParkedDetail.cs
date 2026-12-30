@@ -12,6 +12,9 @@ namespace ValleyCamcorder
         internal static void Fit(ValleyManifest data,ValleyFixture[] items)
         {
             if(BattleRules.Has("--parking-original"))return;
+            // Match angular detail, including optics. Unity multiplies the
+            // relative object size by QualitySettings.lodBias before selection.
+            bool previous=BattleRules.Has("--park-legacy-distance");
             var models=new Dictionary<string,Mesh>();
             foreach(var mesh in Resources.LoadAll<Mesh>("ParkedDistance"))models[mesh.name]=mesh;
             if(models.Count==0)return;
@@ -61,16 +64,20 @@ namespace ValleyCamcorder
                 var layers=new[]{new LOD(.04f,near.ToArray()),new LOD(0,far.ToArray())};
                 group.SetLODs(layers);
                 group.RecalculateBounds();
-                // At 60 degrees the threshold lies around 100 m, with
-                // automatic extension under a narrower field of view.
+                // On the project's 2x baseline at 60 degrees, the original
+                // 0.0085 scale kept the detailed tyre and trim past 200 m.
+                // At 0.024 the handoff is ~72 m (13 pixels/m at 1080p).
+                // Higher model quality and a narrow scope extend this range.
                 var scale=item.transform.lossyScale;
                 float extent=group.size*Mathf.Max(Mathf.Abs(scale.x),Mathf.Max(Mathf.Abs(scale.y),Mathf.Abs(scale.z)));
-                layers[0].screenRelativeTransitionHeight=Mathf.Clamp(extent*.0085f,.0006f,.06f);
+                layers[0].screenRelativeTransitionHeight=previous
+                    ?Mathf.Clamp(extent*.0085f,.0006f,.06f)
+                    :Mathf.Clamp(extent*.024f,.0006f,.146f);
                 group.SetLODs(layers);
                 tiers++;fleet.Add(car);parts+=near.Count;
             }
-            if(BattleRules.Developer)
-                Debug.Log($"PARK DETAIL sets={tiers} vehicles={fleet.Count} parts={parts} source={before} distant={after}");
+            if(BattleRules.Developer||BattleRules.Has("--frame-report"))
+                Debug.Log($"PARK DETAIL sets={tiers} vehicles={fleet.Count} parts={parts} source={before} distant={after} lodBias={QualitySettings.lodBias:F2} previous={previous}");
         }
     }
 }

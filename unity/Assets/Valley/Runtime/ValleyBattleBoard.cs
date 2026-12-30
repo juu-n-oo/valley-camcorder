@@ -51,16 +51,26 @@ namespace ValleyCamcorder {
         static readonly string[] tapeMonths={"JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"};
         double ledgerEntry,ledgerDate,ledgerOrder,ledgerAwards,ledgerSummary;
         bool pendingBattleSave;
+        DateTime ledgerDay;
+        string calendarFirst,boardFirst,matchHeading;
+        void SetLedgerDay(DateTime date){
+            ledgerDay=date.Date;
+            string day=tapeMonths[date.Month-1]+" "+date.Day.ToString(displayCalendar);
+            string year=tapePairs[date.Year%100];
+            calendarFirst=day+"  ’"+year+"\n ";
+            boardFirst=matchHeading+day+"  "+tapePairs[date.Year/100]+year+"   ";
+        }
+        void PrepareLedger(){
+            matchHeading=BattleRules.Title(Rules.mode)+"    /    "+(ValleyBlock.Active?"UPPER / LOWER":"HWAYANG")+"    /    ";
+            SetLedgerDay(ValleyRoundClock.Start);
+        }
         void FinalLedger(){
             ledgerEntry=Time.realtimeSinceStartupAsDouble;
-            finalClock=TapeTime(roundTime);
-            if(roundTime<3600)finalClock="00:"+finalClock;
-            string day=tapeMonths[finishedAt.Month-1]+" "+finishedAt.Day.ToString(displayCalendar);
-            string time=(finishedAt.Hour<12?"AM ":"PM ")+((finishedAt.Hour+11)%12+1).ToString(displayCalendar)+":"+
-                finishedAt.Minute.ToString("00",displayCalendar);
-            finalCalendar=day+"  ’"+(finishedAt.Year%100).ToString("00",displayCalendar)+"\n "+time;
-            boardSubhead=BattleRules.Title(Rules.mode)+"    /    "+(ValleyBlock.Active?"UPPER / LOWER":"HWAYANG")+"    /    "+
-                day+"  "+finishedAt.Year.ToString("0000",displayCalendar)+"   "+time+"    /    "+finalClock;
+            finalClock=TapeTime(roundTime,true);
+            if(finishedAt.Date!=ledgerDay)SetLedgerDay(finishedAt);
+            string time=(finishedAt.Hour<12?"AM ":"PM ")+((finishedAt.Hour+11)%12+1).ToString(displayCalendar)+":"+tapePairs[finishedAt.Minute];
+            finalCalendar=calendarFirst+time;
+            boardSubhead=boardFirst+time+"    /    "+finalClock;
             ledgerDate=Time.realtimeSinceStartupAsDouble;
             foreach(var m in members)CloseLife(m);
             ranks=new int[members.Length];
