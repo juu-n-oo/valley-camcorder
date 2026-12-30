@@ -1628,6 +1628,7 @@ namespace ValleyCamcorder
             Stamp(6);
             Equipment.SettleLoad(dt);
             hands.Drive(task,blend,grasp,Equipment,Swimming,Swimming ? swimPhase : gait,dt);
+            Equipment.FinishHandPose();
         }
 
         static float Ease(float t) { t=Mathf.Clamp01(t); return t*t*(3-2*t); }

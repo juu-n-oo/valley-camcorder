@@ -118,6 +118,10 @@ namespace ValleyCamcorder
             }
             void WrapBackstrap(){
                 if(!backstrap||backstrapWeight<=0)return;
+                WrapThumb((backstrap.forward-backstrap.right*(side*thumbSweep)).normalized,
+                    -backstrap.forward+backstrap.up*.32f,false);
+            }
+            void WrapThumb(Vector3 tangent,Vector3 rear,bool mirrored){
                 var thumb=digits[4];
                 var a=thumb.bones[0];
                 var b=thumb.bones[1];
@@ -127,7 +131,6 @@ namespace ValleyCamcorder
                 float end=Vector3.Distance(c.position,goal);
                 // Aim the distal joint down the outside of the grip. Reach the
                 // joint with the two proximal bones, keeping the knuckle aft.
-                Vector3 tangent=(backstrap.forward-backstrap.right*(side*thumbSweep)).normalized;
                 Vector3 wrist=goal-tangent*end;
                 Vector3 delta=wrist-basePoint;
                 float length=delta.magnitude;
@@ -145,8 +148,21 @@ namespace ValleyCamcorder
                 if(length<Mathf.Abs(first-second)+.0001f||length>first+second+.0001f)return;
                 Vector3 axis=delta/length;
                 float projection=(first*first+length*length-second*second)/(2*length);
-                Vector3 pole=Vector3.ProjectOnPlane(-backstrap.forward+backstrap.up*.32f,axis).normalized;
+                Vector3 pole=Vector3.ProjectOnPlane(rear,axis).normalized;
                 Vector3 knuckle=basePoint+axis*projection+pole*Mathf.Sqrt(Mathf.Max(0,first*first-projection*projection));
+                if(mirrored){
+                    // The left hand has a negative parent scale. Turn in each
+                    // bone's own frame so the thumb curls behind the handle.
+                    static void AimLink(Transform joint,Vector3 from,Vector3 to){
+                        var oldAxis=joint.InverseTransformVector(from-joint.position);
+                        var newAxis=joint.InverseTransformVector(to-joint.position);
+                        joint.localRotation*=Quaternion.FromToRotation(oldAxis,newAxis);
+                    }
+                    AimLink(a,b.position,knuckle);
+                    AimLink(b,c.position,wrist);
+                    AimLink(c,thumb.Pad,goal);
+                    return;
+                }
                 a.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(b.position-basePoint,knuckle-basePoint),backstrapWeight)*a.rotation;
                 b.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(c.position-b.position,wrist-b.position),backstrapWeight)*b.rotation;
                 c.rotation=Quaternion.FromToRotation(thumb.Pad-c.position,goal-c.position)*c.rotation;
@@ -169,13 +185,16 @@ namespace ValleyCamcorder
             // A crossed pair from the previous animation can trap a finger
             // on the wrong side of a ledge or cassette. Start all five from the
             // calibrated open hand, with the same hinge limits as Settle.
-            bool FoldRow(Vector3[] pads){
+            bool FoldRow(Vector3[] pads,Quaternion? front=null){
                 for(int i=0;i<5;i++)if(digits[i]==null)return false;
                 for(int i=0;i<5;i++){
                     var digit=digits[i];
                     digit.bones[0].localRotation=digit.rest[0];
                     digit.FoldToRadius(pads[i],i==4,0);
                 }
+                if(front is Quaternion basis)
+                    WrapThumb(basis*(Vector3.forward+Vector3.right).normalized,
+                        basis*(-Vector3.forward+Vector3.up*.32f),true);
                 return PadDistance(pads)<.00065f&&JointOverlap()<.00015f;
             }
             float lastCarrierRefit=-1;
@@ -184,6 +203,11 @@ namespace ValleyCamcorder
                 restingGrip=true;
                 bool tap=support&&tool.TouchSample>0&&!serviceMotion.Active;
                 if(!serviceMotion.Active&&!tap&&heldPose.Apply(this,pads))return true;
+                bool front=support&&(gripSlot is 1 or 3)&&tool.FrontFit>=.9999f&&tool.CartridgeClasp<=.001f;
+                if(front&&FoldRow(pads,tool.FrontBasis)){
+                    heldPose.Save(this,pads);
+                    return true;
+                }
                 if(support&&(gripSlot==2&&(tool.PistolBrace||tool.PistolCartridgeGrip>.998f)||
                     gripSlot==3&&tool.CartridgeClasp>.998f&&tool.GroundCarrier)&&FoldRow(pads)){
                     heldPose.Save(this,pads);
@@ -724,7 +748,7 @@ namespace ValleyCamcorder
             }
 
             internal void Drive(Transform view,Vector3 contact,float grasp,float blend,float dt,bool active,
-                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0,float tubeReturn=0)
+                ValleyHandContact? held=null,float trigger=-1,bool pinch=false,bool fittedHilt=false,float cassette=0,float tubeReturn=0,float foldReach=0,float frontFit=0)
             {
                 ContactActive=active;
                 var localIdle = new Vector3(side*.29f,-.47f,.33f);
@@ -773,6 +797,10 @@ namespace ValleyCamcorder
                 if(tubeFit>0)frame.rotation=Quaternion.Slerp(frame.rotation,desiredRotation,tubeFit);
                 if(!fittedHilt&&held.HasValue&&lockWeight>0&&palmRoll.sqrMagnitude>.001f)
                     frame.rotation*=Quaternion.Euler(palmRoll*lockWeight);
+                // The two molded front handles carry a complete palm frame.
+                // Leave wrist relief to the existing shoulder and elbow solve.
+                if(frontFit>0&&anchored&&najinArm&&side<0)
+                    frame.rotation=Quaternion.Slerp(frame.rotation,desiredRotation,frontFit);
                 if(gripBlend>0 && lockWeight>0 && digits[0]!=null && digits[3]!=null && digits[4]!=null){
                     Vector3 knuckle=digits[3].bones[0].position;
                     Quaternion axes=Quaternion.LookRotation(digits[0].bones[0].position-knuckle,
@@ -786,7 +814,7 @@ namespace ValleyCamcorder
                 {
                     // A small shoulder roll preserves full palm contact at the
                     // foregrip without stretching either visible arm segment.
-                    shoulder+=reach.normalized*Mathf.Clamp(reach.magnitude-(UpperLength+LowerLength-.008f),0,ShoulderTravel)*blend;
+                    shoulder+=reach.normalized*Mathf.Clamp(reach.magnitude-(UpperLength+LowerLength-.008f),0,ShoulderTravel+foldReach)*blend;
                     reach=goal-palm-shoulder;
                 }
                 if(tubeFit>0){
@@ -1754,8 +1782,9 @@ namespace ValleyCamcorder
             float service=handle?tool.RifleServiceWeight:0;
             bool loadingPinch=service>.95f&&tool.LoadingCar&&!tool.LoadingPush;
             float release=cycleWand?tool.eagle.kit.CastRelease:service;
+            float foldReach=handle?tool.FoldReach:0;
             mainChain.Drive(view,anchor+across*wide,handle ? Mathf.Lerp(.91f,cycleWand?.12f:.40f,release) : stroke ? .40f : grasp,
-                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle && service<.01f ? tool.Trigger : -1,pinch||loadingPinch,fittedHilt:fittedWand);
+                handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle && service<.01f ? tool.Trigger : -1,pinch||loadingPinch,fittedHilt:fittedWand,foldReach:foldReach);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
             if(useLeft && tool.DoorRetention && tool.Visible)
             {
@@ -1775,7 +1804,8 @@ namespace ValleyCamcorder
                     tool.Selected==3&&tool.CartridgeClasp>0&&tool.GroundCarrier?tool.CartridgeClasp:0;
                 supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f||clasp>.001f ? .42f : support.Anchored ? .91f : .76f,
                     tool.Draw*support.Weight,dt,true,support,cassette:clasp,
-                    tubeReturn:clasp>0&&tool.Selected==3?tool.TubeReturn:0);
+                    tubeReturn:clasp>0&&tool.Selected==3?tool.TubeReturn:0,foldReach:foldReach,
+                    frontFit:clasp<=.001f?tool.FrontFit:0);
             }
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
@@ -1797,11 +1827,17 @@ namespace ValleyCamcorder
                     // Keep the sight on the camera axis. Bring the receiver closer
                     // instead of dragging the reticle towards the support shoulder.
                     if(tool.Aim>.01f&&!caseService)delta=Vector3.Lerp(delta,-view.forward*delta.magnitude,tool.Aim);
+                    // The hand solve can push the tip back through a side
+                    // wall. Constrain the rigid pair before moving the hands.
+                    if(tool.AtCover&&tool.FoldView){
+                        delta+=tool.CoverShift(hold.Point+delta,tool.CarryEnd+delta,.035f);
+                        if(delta.sqrMagnitude<.00000025f)break;
+                    }
                     tool.WeaponRoot.position+=delta;
                     hold=tool.MainHand;
-                    mainChain.Drive(view,hold.Point,.91f,1,dt,true,hold,tool.Trigger,fittedHilt:fittedWand);
+                    mainChain.Drive(view,hold.Point,.91f,1,dt,true,hold,tool.Trigger,fittedHilt:fittedWand,foldReach:foldReach);
                     if(tool.SupportHand is ValleyHandContact second)
-                        supportChain.Drive(view,second.Point,.91f,second.Weight,dt,true,second);
+                        supportChain.Drive(view,second.Point,.91f,second.Weight,dt,true,second,foldReach:foldReach);
                 }
             }
             if(enabled && item.portable)

@@ -1273,6 +1273,36 @@ namespace ValleyCamcorder
         static ValleyHandContact LedgeContact(Transform shell)=>
             new(shell.TransformPoint(-.086f,-.086f,.144f),shell.rotation*LedgeTurn,1,true);
 
+        // The two small front handles are 23–24 mm wide after the prop's
+        // presentation scale. Aim the pads around the far side, not at the
+        // front face, and leave the rear face for the opposing thumb.
+        static readonly Vector3[] FrontPadsMm={
+            new(17,22,-3),new(15,6,-5),new(15.5f,-10,-3),new(21,-25,4),new(16,18,-15.5f)
+        };
+        static readonly Quaternion FrontPalm=Quaternion.LookRotation(new Vector3(.50f,.21f,1),new Vector3(1,.055f,0));
+        static readonly Quaternion FrontRake=Quaternion.Euler(2,0,0);
+        Quaternion FrontLocal=>selected==Rifle?FrontRake:Quaternion.identity;
+        internal Quaternion FrontBasis=>Current.root.rotation*FrontLocal;
+        internal float FrontFit {
+            get{
+                if(!GroundGun||eagleSelected||selected is not (Rifle or Smg)||!ValleyNajinAssets.Available||
+                    movementOneHand||DoorRetention||owner.Prone||LoadingCar||RifleRearGripWeight>.001f||
+                    Mathf.Abs(CastSwing)>.005f)return 0;
+                float grip=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.70f,.98f,draw));
+                if(action!=null)grip*=1-Mathf.SmoothStep(0,1,Mathf.Min(actionTime,action.duration-actionTime)/.13f);
+                return grip*(1-Mathf.SmoothStep(0,1,Mathf.Abs(owner.momentum.LeadClearance)/.009f));
+            }
+        }
+        Vector3 FrontOrigin=>selected==Rifle?new Vector3(0,-.150f,.556f):new Vector3(0,-.177f,.594f);
+        float FrontUnit=>.001f/(.40f*(selected==Smg?.665f:.735f));
+        ValleyHandContact FrontContact(Launcher gear){
+            var original=MoldedGrip(gear,gear.model.supportGrip,-1);
+            float weight=FrontFit;
+            if(weight<=0)return original;
+            var centre=gear.root.TransformPoint(FrontOrigin+FrontLocal*(new Vector3(-17,0,-3)*FrontUnit));
+            return new ValleyHandContact(Vector3.Lerp(original.Point,centre,weight),
+                Quaternion.Slerp(original.Rotation,FrontBasis*FrontPalm,weight),1,true);
+        }
         void FitForegrip(Launcher gear,float sightWeight)
         {
             bool ledge=PistolBrace;
@@ -1281,7 +1311,7 @@ namespace ValleyCamcorder
             for(int i=0;i<(ValleyNajinAssets.Available?10:2);i++)
             {
                 var shift=support?owner.hands.WeaponLeft.GripReachCorrection(camera.transform,
-                    ledge?LedgeContact(gear.root):MoldedGrip(gear,gear.model.supportGrip,-1),
+                    ledge?LedgeContact(gear.root):FrontContact(gear),
                     // Allow for the final rail turn about the rear palm.
                     ledge?.014f:0):Vector3.zero;
                 if(ValleyNajinAssets.Available)
@@ -1354,7 +1384,7 @@ namespace ValleyCamcorder
             PistolCartridgeGrip=glassGrip=0;
             var model=gear.model;
             var ready=model.supportGrip?.Length==3;
-            var grip=ready ? MoldedGrip(gear,model.supportGrip,-1) : default;
+            var grip=ready ? FrontContact(gear) : default;
             if(PistolBrace)return LedgeContact(gear.root);
             if(action==null) return ready && !movementOneHand && !DoorRetention ? grip : null;
             var root=gear.root;
@@ -1499,6 +1529,18 @@ namespace ValleyCamcorder
             }
             var pads=RawTargets(support);
             if(flagSelected)return pads;
+            if(pads!=null&&support&&CartridgeClasp<=.001f&&SupportHand is ValleyHandContact grip&&grip.Anchored){
+                float fit=FrontFit;
+                if(fit>0){
+                    var local=FrontLocal;
+                    var handleOrigin=FrontOrigin;
+                    var unit=FrontUnit;
+                    var prop=Current.root;
+                    for(int i=0;i<5;i++)
+                        pads[i]=Vector3.Lerp(pads[i],prop.TransformPoint(handleOrigin+local*(FrontPadsMm[i]*unit)),fit);
+                    if(fit>=1)return pads;
+                }
+            }
             if(pads!=null&&!LoadingCar){
                 var shift=ServiceOffset(support);
                 if(shift.sqrMagnitude>0)for(int i=0;i<pads.Length;i++)pads[i]+=shift;
@@ -1813,7 +1855,39 @@ namespace ValleyCamcorder
                     contact=h;closest=h.distance;
                 }
             }
+            if(contact.collider is BoxCollider box&&FoldView)
+                ResolveBoxFace(box,origin,axis,ref contact);
             return contact.collider;
+        }
+        // A sphere grazing the edge of a post reports the radial normal of
+        // its rounded sweep, not a planar wall. Extending that tangent from
+        // the wrist all the way to the far tip can pull the whole receiver
+        // behind the eye. Use a real supporting face, approached from outside.
+        static void ResolveBoxFace(BoxCollider box,Vector3 origin,Vector3 axis,ref RaycastHit hit){
+            var t=box.transform;
+            var local=t.InverseTransformDirection(hit.normal);
+            if(Mathf.Max(Mathf.Abs(local.x),Mathf.Max(Mathf.Abs(local.y),Mathf.Abs(local.z)))>.999999f)return;
+            var p=t.InverseTransformPoint(hit.point)-box.center;
+            var half=box.size*.5f;
+            Vector3 normal=default,point=default;
+            float best=.035f;
+            for(int i=0;i<3;++i){
+                Vector3 side=default;
+                side[i]=Mathf.Sign(p[i]);
+                var extent=t.TransformVector(side);
+                float scale=extent.magnitude;
+                if(scale<.00001f||Mathf.Abs(Mathf.Abs(p[i])-half[i])*scale>.002f)continue;
+                var n=extent/scale;
+                float facing=-Vector3.Dot(n,axis);
+                if(facing<=best||Mathf.Abs(n.y)>.25f||Vector3.Dot(hit.normal,n)<=0)continue;
+                var face=t.TransformPoint(box.center+side*half[i]);
+                if(Vector3.Dot(origin-face,n)<=0)continue;
+                normal=n;point=face;best=facing;
+            }
+            if(best>.035f){
+                hit.normal=normal;
+                hit.point+=normal*Vector3.Dot(point-hit.point,normal);
+            }
         }
         // Project the two limiting points together. Rotating either hand
         // alone breaks the other grip when a long muzzle touches the wall.
@@ -1841,8 +1915,18 @@ namespace ValleyCamcorder
                 ClearFace(wrist,palm,end,radius,ref shift);
             if(SweepCarry(chest,end+shift,radius,out var tip))
                 ClearFace(tip,palm,end,radius,ref shift);
+            // A narrow return can fit between the two rays from the chest.
+            if(FoldView&&AtCover&&(end-palm).sqrMagnitude>.04f&&
+                SweepCarry(palm+shift,end+shift,radius,out var span))
+                ClearFace(span,palm,end,radius,ref shift);
             return shift;
         }
+        internal bool FoldView=>eagleSelected&&GroundGun&&!owner.FitThirdPersonShot&&!owner.Prone&&!Busy&&
+            Aim<.34f&&IsSniper(Selected);
+        // Let the hidden shoulder travel with the folded prop without scaling
+        // the bones, changing the full-body stance, or dropping either grip.
+        internal float FoldReach=>FoldView?.082f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(30,62,Mathf.Abs(fold)))*
+            (1-Mathf.SmoothStep(0,1,Aim/.34f)):0;
         internal bool AtCover=>clearancePose.wall>.001f||tuck.sqrMagnitude>1e-7f||Mathf.Abs(fold)>.01f;
         void SettleAtCover(Vector3 chest,Vector3 grip,Vector3 barrel,float dt,
                            ref Quaternion rotation,ref Vector3 move){
@@ -1933,7 +2017,11 @@ namespace ValleyCamcorder
             if(muzzle)Separate(lip,end,radius);
             if(hand)Separate(wrist,point,.064f);
             wanted=Vector3.ClampMagnitude(wanted,.33f);
-            float ease=wanted.sqrMagnitude>tuck.sqrMagnitude?.024f:.104f;
+            // While still supported, release the spent part of the tuck as
+            // the long receiver swings across. Preserve the ordinary release
+            // when walking away from the surface.
+            float ease=wanted.sqrMagnitude>tuck.sqrMagnitude?.024f:
+                muzzle&&FoldView&&Mathf.Abs(fold)>26?.032f:.104f;
             tuck=Vector3.SmoothDamp(tuck,wanted,ref tuckVelocity,ease,5.9f,dt);
             // A closing wall, sharp corner or one slow frame can outrun the
             // spring. Keep the damped pose in the free half-space immediately.
@@ -2010,16 +2098,16 @@ namespace ValleyCamcorder
             return raise;
         }
         internal Quaternion CrawlPivot {get;private set;}=Quaternion.identity;
-        internal void SettleLoad(float dt){
-            SettleCarry(dt);
-            // Full-body shoulder fitting finishes later in LateUpdate.
+        // A fitted palm can still translate the whole receiver. Read the lip
+        // and project the marker after both palms, or after the body in LateUpdate.
+        internal void FinishHandPose(){
             if(!owner.FitThirdPersonShot&&exitFrame==Time.frameCount)FinishLaunchPose();
             if(!owner.FitThirdPersonShot&&Visible&&FreeBore&&Draw>.93f&&!Observing&&(!Busy||ToyFeeding)){
                 hipOffset=ProjectHip();
                 hipPointReady=true;
             }
         }
-        void SettleCarry(float dt){
+        internal void SettleLoad(float dt){
             CrawlPivot=Quaternion.identity;CarDeflection=0;
             if(!Visible||dt<=0||owner.Car||owner.Bicycle||owner.Swimming){
                 clearancePose=default;
@@ -2086,7 +2174,7 @@ namespace ValleyCamcorder
             var incomingBore=GroundGun?q*(eagleSelected?eagle.BoreForward:trackHeading):Vector3.zero;
             SettleAtCover(chest,anchor,muzzle,dt,ref q,ref carry);
             if(GroundGun&&(!eagleSelected||Selected>=12)&&!owner.FitThirdPersonShot&&
-               (!Busy||ToyFeeding)&&Aim<.34f&&Mathf.Abs(fold)>38){
+               (!Busy||ToyFeeding)&&Aim<.34f&&Mathf.Abs(fold)>(FoldView?26:38)){
                 // At a dead stop the long models can pass almost entirely
                 // below the eye's lower frustum. Slide the grip across the
                 // chest, sampling the bore rather than the rear pivot (which
@@ -2096,27 +2184,31 @@ namespace ValleyCamcorder
                 var local=Quaternion.Inverse(eye.rotation);
                 var bore=q*(eagleSelected?eagle.BoreForward:trackHeading);
                 var dir=local*bore;
-                if(Mathf.Abs(dir.x)>.45f){
+                bool preparing=FoldView;
+                if(Mathf.Abs(dir.x)>(preparing?.40f:.45f)){
                     var tip=local*(anchor+carry+q*(muzzle-anchor)-eye.position);
                     float side=Mathf.Sign(dir.x);
                     bool scope=eagleSelected&&IsSniper(Selected);
                     float hip=1-Mathf.SmoothStep(0,1,Aim/.34f);
-                    float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(scope?38:42,scope?71:72,Mathf.Abs(fold)))*
-                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.85f,Mathf.Abs(dir.x)))*hip;
+                    float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(preparing?26:scope?38:42,preparing?65:scope?71:72,Mathf.Abs(fold)))*
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(preparing?.40f:.45f,preparing?.73f:.85f,Mathf.Abs(dir.x)))*hip;
                     float lengthWeight=scope&&!owner.Prone&&side<0?
                         Mathf.SmoothStep(0,1,Mathf.InverseLerp(.875f,.935f,Vector3.Distance(anchor,muzzle)))*
                         Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.57f,Mathf.Abs(dir.x))):0;
-                    float longLens=lengthWeight*Mathf.SmoothStep(0,1,Mathf.InverseLerp(38f,74f,Mathf.Abs(fold)));
+                    float longLens=lengthWeight*Mathf.SmoothStep(0,1,Mathf.InverseLerp(26f,68f,Mathf.Abs(fold)));
                     if(scope&&!owner.Prone){
                         // Cant the optic away from the eye about the bore,
                         // preserving both the lip and the line of departure.
-                        var cant=Quaternion.AngleAxis(side*(14f+7f*longLens)*amount,bore);
+                        // The tall glass on 29 needs a smaller bank. Its base
+                        // otherwise crosses the eye before the tip clears.
+                        float bank=14f+(Selected==29?-5f:7f)*longLens;
+                        var cant=Quaternion.AngleAxis(side*bank*amount,bore);
                         var from=q*(muzzle-anchor);
                         carry+=from-cant*from;
                         q=cant*q;
                     }
                     var sample=tip+dir*((side*.027f-tip.x)/dir.x);
-                    float depth=Mathf.Max(scope?.166f:.135f,camera.nearClipPlane+.072f);
+                    float depth=Mathf.Max(preparing?.227f:scope?.166f:.135f,camera.nearClipPlane+.072f);
                     float need=Mathf.Min(tip.z-.016f,depth)-sample.z;
                     float gripX=(local*(anchor+carry-eye.position)).x;
                     float shelf=side<0?.404f:.206f;
@@ -2135,7 +2227,7 @@ namespace ValleyCamcorder
                     float edge=Mathf.Max(.061f,sample.z)*Mathf.Tan(camera.fieldOfView*.5f*Mathf.Deg2Rad);
                     float reveal=amount*Mathf.Clamp(-.68f*edge-sample.y,0,.119f);
                     if(scope){
-                        reveal*=Mathf.Lerp(1,Mathf.SmoothStep(0,1,Mathf.InverseLerp(63,79,Mathf.Abs(fold))),lengthWeight);
+                        reveal*=Mathf.Lerp(1,Mathf.SmoothStep(0,1,Mathf.InverseLerp(39,71,Mathf.Abs(fold))),lengthWeight);
                         reveal=Mathf.Min(reveal,Mathf.Max(0,eagle.CoverHeadroom(eye,q,anchor,carry+across)));
                     }
                     carry+=across+eye.up*reveal;

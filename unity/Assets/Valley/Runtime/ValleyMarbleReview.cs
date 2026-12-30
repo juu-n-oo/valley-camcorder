@@ -84,8 +84,8 @@ namespace ValleyCamcorder
    }
   }
   bool CheckArms(string tag){
-   int arms=0,inside=0,distal=0,ends=0;
-   float width=0,extension=-1;
+   int arms=0,inside=0,distal=0,ends=0,bands=0;
+   float width=0,worldWidth=0,extension=0,worldEnd=0;
    var baked=new Mesh();
    try{
     foreach(var skin in FindObjectsByType<SkinnedMeshRenderer>()){
@@ -97,7 +97,17 @@ namespace ValleyCamcorder
      var axis=(bones[upper+1].position-start).normalized;
      var elbow=bones[upper+1];
      Vector3 Rest(int k)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[k].at);
+     var armBind=Rest(upper+1)-Rest(upper);
      var fore=2*(Rest(left?23:24)-Rest(upper+1));
+     // Locate the same upper-arm skin in both rigs. Selecting every
+     // point in a world-space slab also picked up the folded forearm
+     // and even the end of the wrist in the third-person inspection.
+     float armScale=bones[upper].TransformVector(armBind).magnitude/armBind.magnitude;
+     float foreScale=elbow.TransformVector(fore).magnitude/fore.magnitude;
+     if(!(armScale>0&&foreScale>0&&float.IsFinite(armScale)&&float.IsFinite(foreScale)))
+      return Require(false,"Invalid arm scale "+tag);
+     var armBase=Rest(upper);
+     var shaft=armBind.normalized;
      // The full avatar is scaled beneath its parent. Omitting that
      // scale moved the sampled end 71.49 mm past the actual wrist.
      var wrist=elbow.TransformPoint(fore);
@@ -107,33 +117,53 @@ namespace ValleyCamcorder
      var bind=skin.sharedMesh.vertices;
      var vertices=baked.vertices;
      float tip=float.NegativeInfinity;
-     int firstDistal=distal;
+     int firstDistal=distal,section=0,folded=0;
+     float radius=0,projection=0;
      for(int n=0;n<vertices.Length;n++){
       var v=skin.transform.TransformPoint(vertices[n]);
+      var at=Vector3.Dot(bind[n]-armBase,shaft);
+      bool upperBand=at>.064f&&at<.094f;
       var along=Vector3.Dot(v-start,axis);
+      float radial=Vector3.ProjectOnPlane(v-start,axis).magnitude;
       if(along>.064f&&along<.094f){
-       inside++;
-       width=Mathf.Max(width,Vector3.ProjectOnPlane(v-start,axis).magnitude);
+       projection=Mathf.Max(projection,radial);
+       if(!upperBand)++folded;
+      }
+      // Measure the deformed vertex, even if it has moved beyond
+      // the original section. Check world and unscaled size below.
+      if(upperBand){
+       ++inside;++section;
+       radius=Mathf.Max(radius,radial);
       }
       if(Vector3.Dot(bind[n]-Rest(upper+1),fore.normalized)>fore.magnitude-.014f){
        distal++;
        tip=Mathf.Max(tip,Vector3.Dot(v-wrist,direction));
       }
      }
+     if(section>0){
+      bands|=left?1:2;
+      width=Mathf.Max(width,radius/armScale);
+      worldWidth=Mathf.Max(worldWidth,radius);
+      Debug.Log($"MARBLE BAND stage={tag} left={left} samples={section} scale={armScale:F4} worldMm={radius*1000:F3} modelMm={radius*1000/armScale:F3} projectedMm={projection*1000:F3} otherInSlab={folded}");
+     }
      // A separate upper-arm panel shares this name. Never overwrite
      // a posed wrist export with the shoulder when enumeration changes.
      if(distal>firstDistal){
       if(!float.IsFinite(tip))return Require(false,"Non-finite wrist contact "+tag);
       ends|=left?1:2;
-      extension=Mathf.Max(extension,tip);
+      // A gap on one side must not disappear behind a larger
+      // positive measurement on the other side.
+      extension=Mathf.Max(extension,Mathf.Abs(tip)/foreScale);
+      worldEnd=Mathf.Max(worldEnd,Mathf.Abs(tip));
       var contact=(left?player.hands.CurrentLeft:player.hands.CurrentRight).frame;
       Debug.Log($"MARBLE WRIST stage={tag} left={left} vertices={vertices.Length} endMm={1000*tip:F3} handMm={1000*Vector3.Distance(contact.position,wrist):F3} elbowScale={elbow.lossyScale.x:F4}");
       WritePose(tag,left,skin,wrist);
      }
     }
    }finally{Destroy(baked);}
-   return Require(arms>=2&&inside>0&&distal>0&&ends==3&&width<.045f&&extension<.007f,
-    $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
+   return Require(arms>=2&&inside>0&&distal>0&&bands==3&&ends==3&&
+    width<.045f&&worldWidth<.045f&&extension<.007f&&worldEnd<.007f,
+    $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm world={worldWidth*1000:F2}/{worldEnd*1000:F2} mm");
   }
   // Freeze skin and prop at the same instant in prop-local space.
   static void WriteFingers(BinaryWriter output,Transform root,SkinnedMeshRenderer piece){
@@ -1487,10 +1517,11 @@ namespace ValleyCamcorder
    if(!Require(points.Length==20&&points.All(v=>v.z>0&&v.x>.03f&&v.x<.97f&&v.y>.03f&&v.y<.97f),"20 glass centres framed during first-person inspection"))yield break;
    if(!Require(glassClearance>=0,$"Inspection glass to left pad margin {glassClearance*1000:F2} mm"))yield break;
    yield return ShowBody(2);
-   if(!CheckDisplay("inspection",true)||!CheckArms("third person"))yield break;
+   // Retain both views of this exact pose if the geometry check fails.
    var portrait=player.transform.position+Vector3.up*1.08f;
    CaptureAt("17-najin-side.png",portrait+player.transform.right*.91f+player.transform.forward*.56f+Vector3.up*.12f,portrait+player.transform.forward*.18f,54);
    CaptureAt("17-najin-other.png",portrait-player.transform.right*.91f+player.transform.forward*.56f+Vector3.up*.12f,portrait+player.transform.forward*.18f,54);
+   if(!CheckDisplay("inspection",true)||!CheckArms("third person"))yield break;
    CaptureMagazine("05-inspected-glass.png");
    avatar.ThirdPerson=false;inspectionBody.RestoreDisplay();yield return Frames(115,default);
    if(!CheckDisplay("reseated",false))yield break;

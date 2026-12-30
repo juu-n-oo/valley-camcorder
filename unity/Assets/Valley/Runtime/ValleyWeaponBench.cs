@@ -35,6 +35,16 @@ namespace ValleyCamcorder
             foreach(var item in launched)if(item){item.SetActive(false);Object.Destroy(item);}
             launched.Clear();
         }
+        // Read the transforms at the displayed frame. The rotating launcher
+        // may already point Muzzle at its next hole, so inspect the fired rim.
+        internal Ray ReviewRenderedExit {
+            get{
+                if(eagleSelected)return new Ray(eagle.LastLip,eagle.BoreForward);
+                var lip=CarryEnd;
+                var start=Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.railStart));
+                return new Ray(lip,lip-start);
+            }
+        }
         internal Vector3 CycleFocus=>trackFocus;
         internal Vector3 ReviewRailAxis=>eagleSelected?eagle.root.forward:
             Current.root.TransformVector(ValleyGearAssets.Point(Current.model.muzzle)-
@@ -1058,6 +1068,19 @@ namespace ValleyCamcorder
             const float dt=1f/60;
             bool posts=BattleRules.Has("--weapon-line-edge");
             bool corners=BattleRules.Has("--weapon-line-corner");
+            bool trace=BattleRules.Has("--line-trace");
+            bool Cuts(BoxCollider box,Vector3 hand,Vector3 tip){
+                if(!box||!box.enabled)return false;
+                if((box.ClosestPoint(hand)-hand).sqrMagnitude<1e-10f||
+                   (box.ClosestPoint(tip)-tip).sqrMagnitude<1e-10f)return true;
+                var span=tip-hand;
+                return box.Raycast(new Ray(hand,span),out _,span.magnitude);
+            }
+            float PalmMm(){
+                var right=player.hands.CurrentRight;
+                var left=player.hands.CurrentLeft;
+                return 1000*Mathf.Max(right.PalmError.magnitude,left.PalmError.magnitude);
+            }
             var sidePanel=corners?Instantiate(panel):null;
             var sidePlane=corners?sidePanel.GetComponent<BoxCollider>():null;
             var sideWall=corners?sidePanel.GetComponent<MeshRenderer>():null;
@@ -1113,7 +1136,8 @@ namespace ValleyCamcorder
                             surface.enabled=plane.enabled=true;
                         }
                         float pitch=0,gripJump=0,upJump=0;
-                        int hiddenSteps=0,steps=0;
+                        int hiddenSteps=0,steps=0,inside=0;
+                        float palmPeak=0,restLipPeak=0;
                         Vector3 previousGrip=default;
                         for(int j=0;j<86;j++){
                             if(wall){
@@ -1131,8 +1155,21 @@ namespace ValleyCamcorder
                                     gripJump=Mathf.Max(gripJump,1000*Vector3.Distance(localGrip,previousGrip));
                                     upJump=Mathf.Max(upJump,1000*Mathf.Abs(localGrip.y-previousGrip.y));
                                 }
+                                float stepMm=steps>0?1000*Vector3.Distance(localGrip,previousGrip):0;
                                 previousGrip=localGrip;
-                                if(VisibleStations(gear.HipLine,point)==0)++hiddenSteps;
+                                var tip=gear.CarryEnd;
+                                int visible=VisibleStations(gear.HipLine,point);
+                                if(visible==0)++hiddenSteps;
+                                float palm=PalmMm();
+                                float lipGap=1000*Vector3.Distance(gear.HipLine.origin,tip);
+                                bool cut=Cuts(plane,point,tip)||Cuts(sidePlane,point,tip);
+                                if(cut)++inside;
+                                palmPeak=Mathf.Max(palmPeak,palm);
+                                restLipPeak=Mathf.Max(restLipPeak,lipGap);
+                                if(trace){
+                                    var localTip=cam.transform.InverseTransformPoint(tip);
+                                    Debug.Log($"BORE-STEP id={id} post={post} side={flank} j={j} yaw={gear.ReviewTuck.x:F2} visible={visible} stepMm={stepMm:F2} gripMm={localGrip*1000:F2} tipMm={localTip*1000:F2} palmMm={palm:F3} lipMm={lipGap:F3} cut={cut}");
+                                }
                                 ++steps;
                             }
                         }
@@ -1148,7 +1185,7 @@ namespace ValleyCamcorder
                         var gripUv=cam.WorldToViewportPoint(gear.MainHand.Point);
                         var tipUv=cam.WorldToViewportPoint(bore.origin);
                         int inView=VisibleStations(bore,gear.MainHand.Point);
-                        if(steps>0)Debug.Log($"BORE-APPROACH id={id} post={post} flank={flank} hidden={hiddenSteps}/{steps} peakMm={gripJump:F2} verticalMm={upJump:F2}");
+                        if(steps>0)Debug.Log($"BORE-APPROACH id={id} post={post} flank={flank} hidden={hiddenSteps}/{steps} peakMm={gripJump:F2} verticalMm={upJump:F2} palmPeakMm={palmPeak:F3} lipPeakMm={restLipPeak:F3} cuts={inside}");
                         if(photo)SaveIndexFrame(folder,tag+"-rest",null);
                         yield return null;
                         body?.RestoreDisplay();
@@ -1170,7 +1207,14 @@ namespace ValleyCamcorder
                         float mask=Vector3.Dot(gear.CarryEnd-baseAt,forward)-depth;
                         float axis=gear.MeasuredExitAngle;
                         bool fired=gear.Selected==id&&gear.Shots-shots==1&&gear.ExitSamples>exits;
-                        bool reg=gear.LastExitLipError<.001f&&axis<.075f;
+                        var rendered=gear.ReviewRenderedExit;
+                        float rimMm=1000*Vector3.Distance(line.origin,rendered.origin);
+                        float artDeg=Vector3.Angle(line.direction,rendered.direction);
+                        bool clips=wall&&(Cuts(plane,gear.MainHand.Point,rendered.origin)||
+                            Cuts(sidePlane,gear.MainHand.Point,rendered.origin));
+                        bool fit=rimMm<1&&artDeg<.075f&&!clips&&restLipPeak<1&&inside==0;
+                        Debug.Log($"BORE-FIT id={id} third={third} wall={wall} post={post} side={flank} firedRimMm={rimMm:F3} firedDeg={artDeg:F4} clips={clips} approachCuts={inside} palmMm={(third?-1:PalmMm()):F3} pass={fit}");
+                        bool reg=gear.LastExitLipError<.001f&&axis<.075f&&fit;
                         bool guarded=gear.ExitBlocker==plane;
                         float stopped=depth-Vector3.Dot(gear.ExitResponse.origin-baseAt,forward);
                         float outgoing=Vector3.Dot(gear.ExitResponse.direction,forward);
