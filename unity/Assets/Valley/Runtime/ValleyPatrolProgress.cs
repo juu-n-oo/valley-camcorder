@@ -9,6 +9,8 @@ namespace ValleyCamcorder {
         internal int stepDenied,bodyDenied,zoneDenied,apart,firstPin;
         internal int meshChecks,meshApart,touching,ahead,unsupported,slope,ledge;
         internal int lowContacts,lowBlocked,liftTests,liftPads,lowSteps,perched,dropSteps,fromCars,fromStones,stairPasses,trafficCalls,trafficApart,trafficClear;
+        internal int hullStops,emptyHulls,flightRetry,flightStarts,flightTests,flightHolds;
+        internal int pickupReleases;
         internal string firstStop;
         internal int ramps,rampClear,rejoined,longWait,approachReleases;
         internal float farEntry;
@@ -36,7 +38,7 @@ namespace ValleyCamcorder {
         internal void Report(int round,int side){
             double share=100*delayed/System.Math.Max(.001,foot);
             Debug.Log($"MATCH IDLE round={round} side={side} threshold=4.0 drift=0.65 footSec={foot:F1} aimSec={aim:F1} lowSec={low:F1} postSec={held:F1} serviceSec={service:F1} liftSec={lift:F1} idleSec={delayed:F1} idlePct={share:F3} stalledAimSec={stalledAim:F1} stalledLowSec={stalledLow:F1} proneSec={prone:F1} routeSec={route:F1} episodes={episodes} worst={worst:F2} at={worstAt:F1} id={worstId} state={state} phase={phase??"-"} stop={reason} pos={worstPosition:F2} goal={worstGoal:F2}");
-            Debug.Log($"MATCH FOOTPATH round={round} side={side} recovery={unpins} noExit={trapped} movedAfter5s={clearAfter} stepDenied={stepDenied} bodyDenied={bodyDenied} zoneDenied={zoneDenied} apart={apart} lowContacts={lowContacts} lowBlocked={lowBlocked} sameTop={sameTop} braked={braked} highLift={highLift} clearY={highestClearance:F3} headBlocked={noCeiling} badLaunch={badLaunch} badArc={badArc} approachReleases={approachReleases} entryM={farEntry:F2} areaScans={strideScans} reused={cachedStrides} closeSteps={closeStrides} edgeStops={edgeDenials} rim={peelSteps} liftTests={liftTests} liftPads={liftPads} lowSteps={lowSteps} perched={perched} dropSteps={dropSteps} parked={fromCars} uneven={fromStones} stairPasses={stairPasses} traffic={trafficCalls} trafficApart={trafficApart} trafficClear={trafficClear} meshChecks={meshChecks} meshApart={meshApart} touching={touching} ahead={ahead} noSupport={unsupported} slope={slope} ledge={ledge} firstStop={firstStop??"-"} ramps={ramps} rampClear={rampClear} rejoined={rejoined} waits8s={longWait} firstPin={firstPin} at={firstAt:F2} bed={baseName??"-"} near={nearName??"-"}");
+            Debug.Log($"MATCH FOOTPATH round={round} side={side} recovery={unpins} noExit={trapped} movedAfter5s={clearAfter} stepDenied={stepDenied} bodyDenied={bodyDenied} zoneDenied={zoneDenied} apart={apart} lowContacts={lowContacts} lowBlocked={lowBlocked} sameTop={sameTop} braked={braked} highLift={highLift} clearY={highestClearance:F3} headBlocked={noCeiling} badLaunch={badLaunch} badArc={badArc} approachReleases={approachReleases} entryM={farEntry:F2} areaScans={strideScans} reused={cachedStrides} closeSteps={closeStrides} edgeStops={edgeDenials} rim={peelSteps} liftTests={liftTests} liftPads={liftPads} lowSteps={lowSteps} perched={perched} dropSteps={dropSteps} parked={fromCars} uneven={fromStones} stairPasses={stairPasses} traffic={trafficCalls} trafficApart={trafficApart} trafficClear={trafficClear} hullStops={hullStops} emptyHulls={emptyHulls} flightRetry={flightRetry} flightStarts={flightStarts} flightTests={flightTests} flightHolds={flightHolds} meshChecks={meshChecks} meshApart={meshApart} touching={touching} ahead={ahead} noSupport={unsupported} slope={slope} ledge={ledge} firstStop={firstStop??"-"} ramps={ramps} rampClear={rampClear} rejoined={rejoined} pickupReleases={pickupReleases} waits8s={longWait} firstPin={firstPin} at={firstAt:F2} bed={baseName??"-"} near={nearName??"-"}");
             Debug.Log($"MATCH FIRELANE round={round} side={side} rises={rises} shifts={shifts} resume={returns} shotAfter={opened} reportsSkipped={radio} checks={cycles} invalid={invalid} recognise={recognition} cone={cone} smoke={smoke} line={line} canopy={canopy} muzzle={bore}");
             Debug.Log($"MATCH MARKSMAN round={round} side={side} minRange=50 shots={longShots} hits={longHits} kills={longKills} oneHit={one} twoHits={pairs} vsPlayer={humanHits} furthest={farthest:F1} aim50_85={nearShots} aim85_115={midShots} aim115plus={farShots} hit50_85={nearHits} hit85_115={midHits} hit115plus={farHits} steady={braced} leading={leading} aboveCover={highSight} footSec={scopedTime:F1} verifiedSec={confirmedTime:F1} verified50Sec={confirmedLong:F1} openWatch={openWatch}");
             Debug.Log($"MATCH COUNTER round={round} side={side} called={called} case={cases} planted={planted} thrown={thrown} cannon={piercing} rocket={rocket} hullContacts={vehicleHits} scoutCalls={scoutCalls} remoteSignals={remoteSignals}");
@@ -128,6 +130,7 @@ namespace ValleyCamcorder {
         float unpinUntil,nextUnpin,confirmEscape;
         bool Retracing=>unpinUntil>0;
         void ClearTrail(){
+            if(doorsBack!=null)doorsBack.active=false;
             walkCount=walkEnd=retrace=veerIndex=detourAttempt=0;
             unpinUntil=nextUnpin=confirmEscape=0;
             trafficScan=clearStrideUntil=checkStrideAfter=0;waitingCar=null;
@@ -145,6 +148,13 @@ namespace ValleyCamcorder {
         }
         bool OnFlightOrLanding(Vector3 at)=>firstStep>=0&&EntryDistance(at)<=2.4f;
         void TrackGround(Vector3 at,bool busy){
+            // A reserved first tread is not proof of actual stair contact.
+            // Try an alternative only after ground movement has stalled.
+            if(TracingDoors){
+                if(!busy&&Time.time<unpinUntil&&WantsDoorExit(at))return;
+                EndRetrace();
+            }
+            if(!busy&&!Retracing&&stillAge>=1.15f&&PlanDoorExit(at))return;
             if(LocalFloorStep||OnFlightOrLanding(at)||hurdleTime>0||!raidGoal.HasValue||
                !guide.StrategicView.MatchLive||Time.time<clearOfCharge){
                 if(walkCount>0||Retracing)ClearTrail();
@@ -223,6 +233,7 @@ namespace ValleyCamcorder {
             walkCount=Mathf.Min(walkCount+1,walked.Length);
         }
         void EndRetrace(){
+            if(doorsBack!=null)doorsBack.active=false;
             unpinUntil=0;walkCount=0;nextUnpin=Time.time+2.8f;
             topSurface=null;brakeForDrop=false;
             waitingCar=null;
@@ -381,7 +392,7 @@ namespace ValleyCamcorder {
             var pin=FloorActive?floorTrip.Leg.pin:goal;
             ValleyTower.TryLocate(at,out int house,out int floor,out string room);
             string bed=GroundBelow(at+Vector3.up*.55f,1.12f,out var support)?support.collider.name:"-";
-            FieldFrameReport.Trace($"MATCH WAIT8 id={MatchSlot+1} t={guide.StrategicView.MatchTime:F1} phase={ApproachPhase} state={State} pos={at:F2} start={home:F2} order={goal:F2} pin={pin:F2} address={house}/{floor}/{room} bed={bed} shape={SupportShape(support)} steps={failedFoot} intent={(intent?1:0)} shield={(shield?1:0)} paths={path.Count} plans={Plans} tread={firstStep} entryM={EntryDistance(at):F2} edge={StopSample()} redirects={detourAttempt}");
+            FieldFrameReport.Trace($"MATCH WAIT8 id={MatchSlot+1} t={guide.StrategicView.MatchTime:F1} phase={ApproachPhase} state={State} pos={at:F2} start={home:F2} order={goal:F2} pin={pin:F2} address={house}/{floor}/{room} bed={bed} shape={SupportShape(support)} steps={failedFoot} intent={(intent?1:0)} shield={(shield?1:0)} paths={path.Count} plans={Plans} tread={firstStep} entryM={EntryDistance(at):F2} hops={hops} launch={lastFlightClock:F2} edge={StopSample()} redirects={detourAttempt}");
         }
         void RecordNoExit(Vector3 at){
             if(ledger==null||++ledger.trapped!=1)return;
@@ -453,29 +464,14 @@ namespace ValleyCamcorder {
         bool brakeForDrop;
         // A one-metre prop lets a walker move far enough to reset the usual
         // idle timer on every turn. Look at the actual support independently.
-        bool StillOnTop(Vector3 at,Vector3 axis,float now){
-            nextTopCheck=now+.32f+.035f*(rosterOrder&3);
-            if(lowCollider||hurdleSettle>0||!GroundBelow(at+Vector3.up*.13f,.23f,out var bed)||
-               Mathf.Abs(bed.point.y-at.y)>.06f||bed.normal.y<.62f||bed.collider.attachedRigidbody||
-               CompactTop(bed.collider)==PerchKind.None){
-                topSurface=null;return false;
-            }
-            if(topSurface!=bed.collider||(topOrigin-at).sqrMagnitude>1.6f*1.6f){
-                topSurface=bed.collider;topOrigin=at;enteredTop=now;
-                return false;
-            }
-            if(now-enteredTop<1.30f)return false;
-            // A short, connected path is preferable to leaping off a prop.
-            var ahead=at+axis.normalized*1.32f;
-            return !Landing(at,ahead,out _);
-        }
+        bool StillOnTop(Vector3 at,Vector3 axis,float now)=>WatchSolidTop(at,axis,now);
         static PerchKind CompactTop(Collider c){
             var size=c.bounds.size;
             if(size.x>7f||size.z>7f)return PerchKind.None;
             if(c.GetComponentInParent<ValleyHouseArmor>()||
                c.GetComponentInParent<ValleyBicycle>())return PerchKind.None;
             var fixture=c.GetComponentInParent<ValleyFixture>();
-            if(fixture&&fixture.kind is "carBody" or "carLid" or "carDoor")return PerchKind.Parked;
+            if(fixture&&fixture.kind is "carBody" or "carLid" or "carDoor" or "carCabin" or "carTrim")return PerchKind.Parked;
             // A roof can be much thinner than the drop to the pavement.
             if(c.TryGetComponent<ValleyLotPiece>(out var panel)&&panel.parent&&panel.slot==0)
                 return PerchKind.Parked;
@@ -576,7 +572,8 @@ namespace ValleyCamcorder {
             }
             if(h.normal.y<.72f){if(footTrial!=null)footTrial.steepPad++;return true;}
             if(!ReachableDrop(at.y-h.point.y)){if(footTrial!=null)footTrial.farPad++;return true;}
-            if(h.collider.attachedRigidbody||h.collider.GetComponentInParent<ValleyHouseArmor>()){
+            if(h.collider.attachedRigidbody||RoadHurdle(h.collider,true)||
+               steppingOff&&CompactTop(h.collider)==PerchKind.Parked){
                 if(footTrial!=null)footTrial.movingPad++;
                 return true;
             }
@@ -610,6 +607,7 @@ namespace ValleyCamcorder {
                 if(ledger!=null)ledger.badArc++;
                 liftFraction=0;return true;
             }
+            if(!BookFlight()){liftFraction=0;return true;}
             if(ledger!=null){
                 if(steppingOff)ledger.dropSteps++;else ledger.lowSteps++;
                 if(!steppingOff&&sideRelease)ledger.peelSteps++;
@@ -635,6 +633,10 @@ namespace ValleyCamcorder {
         }
         bool RetraceStep(Vector3 at,float dt,bool visible,out Vector3 velocity){
             velocity=Vector3.zero;
+            if(TracingDoors){
+                if(FollowDoors(at,dt,visible,out velocity))return true;
+                EndRetrace();return false;
+            }
             if(checkEntryContact&&!Retracing&&raidGoal.HasValue)InspectEntry(at,visible);
             if(!Retracing)return false;
             if(Time.time>=unpinUntil||visible||InTransit||Swimming||patrolBike||usingFixture||
@@ -649,8 +651,10 @@ namespace ValleyCamcorder {
                     return true;
                 }
                 brakeForDrop=false;
+                if(footTrial!=null)trialBrakes++;
                 if(!topSurface||!GroundBelow(at+Vector3.up*.13f,.23f,out var surface)||
-                   surface.collider!=topSurface||(perchKind=LowPerch(at))==PerchKind.None){
+                   !SameTop(topSurface,surface.collider)||(perchKind=LowPerch(at))==PerchKind.None){
+                    if(footTrial!=null)trialLost++;
                     EndRetrace();return false;
                 }
                 blockedAt=at;retrace=0;liftProbe=0;
@@ -709,6 +713,8 @@ namespace ValleyCamcorder {
         }
 
         void ResetFootProgress(){
+            doorRetry=0;
+            watchedPickup=null;pickupWait=0;
             ResetVehicleOrder();trackingFeet=false;checkEntryContact=true;sideUntil=advanceUntil=keepHigh=nextReport=nextShift=recoveredUntil=0;
             ClearTrail();aimDelay=motionAge=stillAge=0;shiftAttempt=0;deniedAt=-10;denied=FireStop.None;
             stoppedBy=null;footStop=FootStop.None;stopRange=-1;recoveryProbe=false;
@@ -775,6 +781,7 @@ namespace ValleyCamcorder {
                     }
                 }
             }
+            if(intent||watchedPickup)WatchPickup(at,dt,held||service||aim||shot||GuardSlot>=0||shield);
             TrackGround(at,held||service||aim||shot||GuardSlot>=0||shield||intent||Time.time<workingLatchUntil);
             if(!ready||now<nextShift||sideUntil>now)return;
             // Give the identification delay and slide time to finish. Stand before
@@ -833,6 +840,8 @@ namespace ValleyCamcorder {
         PatrolLedger footTrial;
         internal void TrialPose(Pose pose,Vector3? objective,BattleDuty role,float radius,PatrolLedger sample){
             footTrial=ledger=sample;
+            trialJoins=trialBrakes=trialLost=0;
+            doorsBack=null;doorRetry=0;
             ClearTrail();checkEntryContact=true;trackingFeet=false;stillAge=aimDelay=0;
             hurdleTime=liftFraction=hurdleSettle=0;liftProbe=-1;
             body.SetPositionAndRotation(pose.position,pose.rotation);
@@ -929,9 +938,12 @@ namespace ValleyCamcorder {
                 var startTouch=actor.CoreMeshContact(start);
                 bool capGeometry=ValleyCharacterDemo.TrialCapGeometry();
                 string profile=actor.TrialClearance(start,startTouch);
+                var witness=BattleRules.Has("--match-foot-witness")?
+                    new ValleyCharacterDemo.FootWitness(actor,start,startTouch):null;
                 bool separated=!startTouch;
                 string crossed=actor.TrialCrossed(start,Vector3.zero,startTouch);
                 bool continuous=true,clearedOnGround=false;
+                var air=BattleRules.Has("--match-foot-flight")?new ValleyCharacterDemo.LandingReview():null;
                 float began=Time.time,maxStep=0,travel=0,drift=0,advance=0;
                 float clearAt=separated?0:-1,clearHeight=0,firstEscape=-1,maxRise=0;
                 int frames=0;
@@ -940,6 +952,8 @@ namespace ValleyCamcorder {
                       (drift<3||follow&&(drift<6||advance<2||!clearedOnGround))){
                     yield return null;
                     if(!actor)break;
+                    air?.Step(actor);
+                    witness?.Add(actor,Time.time-began);
                     var delta=actor.Position-prev;
                     float movement=delta.magnitude;
                     if(movement>.06f+Mathf.Max(.016f,Time.deltaTime)*7)continuous=false;
@@ -961,12 +975,14 @@ namespace ValleyCamcorder {
                         actor.GroundBelow(prev+Vector3.up*.12f,.28f,out var finishFloor)&&
                         finishFloor.normal.y>=.62f&&Mathf.Abs(finishFloor.point.y-prev.y)<.15f;
                 }
+                witness?.Finish(actor,Time.time-began,startTouch);
+                if(witness!=null&&actor)actor.DoorWitness();
                 if(startTouch)Debug.Log($"MATCH FOOT CONTACT start={start:F3} surface={startTouch.name} {profile}");
                 if(report.liftTests>0)Debug.Log($"MATCH FOOT PADS attempts={report.liftTests} noFloor={report.noPad} steep={report.steepPad} height={report.farPad} moving={report.movingPad} zone={report.unsafePad} support={report.loosePad} occupied={report.tightPad} apron={report.shortPad} eligible={report.liftPads} launch={report.badLaunch} arc={report.badArc}");
-                FootProbePass=capGeometry&&MatchLive&&actor&&actor.ReviewObserver&&actor.MayClimb&&
+                FootProbePass=(air==null||air.Check())&&capGeometry&&MatchLive&&actor&&actor.ReviewObserver&&actor.MayClimb&&
                     continuous&&separated&&crossed==null&&drift>=2.5f&&bed!="-"&&
                     (!follow||drift>=6&&advance>=2&&clearedOnGround);
-                Debug.Log($"MATCH FOOT PROBE pass={FootProbePass} from={start:F3} goal={goal:F2} bed={bed} shape={ValleyCharacterDemo.SupportShape(floor)} initialFree={initial}/24 elapsed={Time.time-began:F2} frames={frames} finish={prev:F3} drift={drift:F2} travel={travel:F2} maxStep={maxStep:F3} continuous={continuous} capGeometry={capGeometry} follow={follow} advance={advance:F2} grounded={clearedOnGround} firstEscape={firstEscape:F2} maxRise={maxRise:F3} clearAfter={clearAt:F3} clearHeight={clearHeight:F3} startTouch={(startTouch?startTouch.name:"-")} separated={separated} lowContacts={report.lowContacts} lowBlocked={report.lowBlocked} sameTop={report.sameTop} braked={report.braked} highLift={report.highLift} clearY={report.highestClearance:F3} headBlocked={report.noCeiling} badLaunch={report.badLaunch} badArc={report.badArc} approachReleases={report.approachReleases} entryM={report.farEntry:F2} areaScans={report.strideScans} reused={report.cachedStrides} closeSteps={report.closeStrides} edgeStops={report.edgeDenials} rim={report.peelSteps} liftTests={report.liftTests} liftPads={report.liftPads} lowSteps={report.lowSteps} perched={report.perched} dropSteps={report.dropSteps} parked={report.fromCars} uneven={report.fromStones} crossed={crossed??"-"} recovery={report.unpins} noExit={report.trapped} firstStop={report.firstStop??"-"} meshChecks={report.meshChecks} meshApart={report.meshApart} touch={report.touching} ahead={report.ahead} ledge={report.ledge} slope={report.slope} unsupported={report.unsupported} zone={report.zoneDenied}");
+                Debug.Log($"MATCH FOOT PROBE pass={FootProbePass} from={start:F3} goal={goal:F2} bed={bed} shape={ValleyCharacterDemo.SupportShape(floor)} initialFree={initial}/24 elapsed={Time.time-began:F2} frames={frames} finish={prev:F3} drift={drift:F2} travel={travel:F2} maxStep={maxStep:F3} continuous={continuous} capGeometry={capGeometry} follow={follow} advance={advance:F2} grounded={clearedOnGround} firstEscape={firstEscape:F2} maxRise={maxRise:F3} clearAfter={clearAt:F3} clearHeight={clearHeight:F3} startTouch={(startTouch?startTouch.name:"-")} separated={separated} lowContacts={report.lowContacts} lowBlocked={report.lowBlocked} sameTop={report.sameTop} braked={report.braked} highLift={report.highLift} clearY={report.highestClearance:F3} headBlocked={report.noCeiling} badLaunch={report.badLaunch} badArc={report.badArc} approachReleases={report.approachReleases} entryM={report.farEntry:F2} areaScans={report.strideScans} reused={report.cachedStrides} closeSteps={report.closeStrides} edgeStops={report.edgeDenials} rim={report.peelSteps} liftTests={report.liftTests} liftPads={report.liftPads} lowSteps={report.lowSteps} perched={report.perched} dropSteps={report.dropSteps} parked={report.fromCars} uneven={report.fromStones} crossed={crossed??"-"} recovery={report.unpins} noExit={report.trapped} firstStop={report.firstStop??"-"} meshChecks={report.meshChecks} meshApart={report.meshApart} top={actor?.PerchReview()} touch={report.touching} ahead={report.ahead} ledge={report.ledge} slope={report.slope} unsupported={report.unsupported} zone={report.zoneDenied}");
             }finally{
                 if(actor){
                     actor.TrialPose(prior,priorGoal,priorRole,priorRadius,null);

@@ -66,6 +66,7 @@ namespace ValleyCamcorder {
             readonly Vector3[] points;
             int count,changed,next,previousCut;
             bool overflow;
+            readonly FrontSurvey frontSurvey;
 
             internal MatchTimeline(ValleyStrategicView world,string folder,int round,bool natural,bool watch,float seconds){
                 game=world;this.folder=folder;run=round;this.natural=natural;this.watch=watch;
@@ -73,6 +74,8 @@ namespace ValleyCamcorder {
                 // 5 s for team play. For large individual matches cap rows per second.
                 cadence=50*Math.Max(1,(numSides+7)/8);
                 int duration=Mathf.CeilToInt(seconds+180);
+                if(BattleRules.Has("--match-frontline")&&world.openingSite>=0&&world.Rules.Posts)
+                    frontSurvey=new FrontSurvey(world,duration);
                 int rows=numSides*(4+duration*10/cadence);
                 samples=new Sample[rows];roleTotals=new int[rows*roles.Length];
                 changes=new Marker[128+duration*2];
@@ -168,6 +171,7 @@ namespace ValleyCamcorder {
             }
             internal void Observe(bool force=false){
                 TrackObjectives();
+                frontSurvey?.Observe();
                 int tick=game.elapsedTicks;
                 if(!force&&tick<next)return;
                 if(count>0&&samples[count-1].tick==tick){
@@ -263,6 +267,9 @@ namespace ValleyCamcorder {
             internal bool Write(){
                 if(count==0||samples[count-1].tick!=game.elapsedTicks)Observe(true);
                 bool complete=!overflow&&game.MatchEnded&&count>=numSides&&samples[count-1].tick==game.elapsedTicks;
+                if(BattleRules.Has("--match-frontline"))complete&=ValleyCharacterDemo.ReviewPostSweep();
+                if(frontSurvey?.Full==true)complete=false;
+                if(BattleRules.Has("--match-frontline"))complete&=ValleyCharacterDemo.ReviewPostFlank();
                 try{
                     string path=Path.Combine(folder,"Tactics-"+run+".log");
                     using var stream=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
@@ -333,6 +340,7 @@ namespace ValleyCamcorder {
                         Part($" openCash={openingBalance[k]} balance={w?.balance??-1} spent={w?.spent??-1} income={pay.Total}");
                         Line($" postPay={pay.posts} combatPay={pay.combat} servicePay={pay.service} objectivePay={pay.objective}");
                     }
+                    frontSurvey?.Write(file,run);
                     Line($"MATCH TACTIC END round={run} count={count} markers={changed} listed={listed} winner={game.victor} cause={game.cause} complete={complete}");
                 }catch(Exception e){
                     Debug.LogError("MATCH TACTIC report failed "+e.Message);return false;

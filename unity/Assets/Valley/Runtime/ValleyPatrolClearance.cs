@@ -105,32 +105,39 @@ namespace ValleyCamcorder {
                 new Vector3(x+.35f,.24f,0),.60f,.10f);
             return Shelf(0,-.04f)&&!Shelf(0,.04f)&&!Shelf(0,.47f)&&
                 !Shelf(0,.699f)&&Shelf(0,.71f)&&Shelf(1.10f,.30f)&&
-                !Edge(.08f)&&Edge(.11f);
+                !Edge(.08f)&&Edge(.11f)&&TrialHeadPatch();
         }
         bool CapMeshOpen(Vector3 centre,float rise,float radius){
             int count=Physics.OverlapCapsuleNonAlloc(centre,centre+Vector3.up*rise,radius,
                 walkBox,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            if(count==walkBox.Length)return false;
+            if(count==walkBox.Length)return HeadBlocked("crowded-column");
             MeshCollider contact=null;
             for(int i=0;i<count;i++){
                 var other=walkBox[i];
                 if(other==patrolCollider)continue;
-                if(contact||other is not MeshCollider wall||wall.convex||!LowSolid(wall))return false;
+                if(contact)return HeadBlocked("multiple");
+                if(other is not MeshCollider wall||wall.convex||!LowSolid(wall))return HeadBlocked("other");
                 contact=wall;
             }
-            if(!contact)return false;
+            if(!contact)return HeadBlocked("missing");
             // Only an existing contact is eligible. In particular, do not
             // grant separation for a ceiling encountered later in the lift.
             count=Physics.OverlapSphereNonAlloc(centre,radius,walkBox,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            if(count==walkBox.Length)return false;
+            if(count==walkBox.Length)return HeadBlocked("crowded-start");
             bool touching=false;
             for(int i=0;i<count;i++)if(walkBox[i]==contact)touching=true;
             var mesh=contact.sharedMesh;
-            if(!touching||!mesh||!mesh.isReadable||mesh.vertexCount>65536||
-               mesh.subMeshCount!=1||mesh.GetIndexCount(0)>262144||
-               mesh.GetTopology(0)!=MeshTopology.Triangles)return false;
+            if(!touching)return HeadBlocked("new-contact");
+            if(!mesh||!mesh.isReadable||mesh.subMeshCount!=1||
+               mesh.GetTopology(0)!=MeshTopology.Triangles)return HeadBlocked("format");
+            if(mesh.GetIndexCount(0)>int.MaxValue)return HeadBlocked("index-overflow");
+            // UInt32 combined cells are valid too. Do not infer obstruction from index width.
+            probeCapV=mesh.vertexCount;probeCapI=(int)mesh.GetIndexCount(0);
             mesh.GetVertices(capVertices);mesh.GetTriangles(capIndices,0);
+            if(capIndices.Count!=probeCapI||capVertices.Count!=probeCapV||
+               capIndices.Count%3!=0)return HeadBlocked("incomplete");
+            probeCapTested=probeCapNear=probeCapDisputed=0;
             var matrix=contact.transform.localToWorldMatrix;
             var inverse=contact.transform.worldToLocalMatrix;
             var origin=inverse.MultiplyPoint3x4(centre);
@@ -140,17 +147,27 @@ namespace ValleyCamcorder {
                 height*Mathf.Abs(inverse[k,1]);
             var half=new Vector3(Half(0),Half(1),Half(2));
             var lo=mid-half;var hi=mid+half;
-            int tested=0;
+            probeCapClosest=Vector3.zero;
             for(int i=0;i<capIndices.Count;i+=3){
                 var a=capVertices[capIndices[i]];var b=capVertices[capIndices[i+1]];var c=capVertices[capIndices[i+2]];
                 if(a.x<lo.x&&b.x<lo.x&&c.x<lo.x||a.x>hi.x&&b.x>hi.x&&c.x>hi.x||
                    a.z<lo.z&&b.z<lo.z&&c.z<lo.z||a.z>hi.z&&b.z>hi.z&&c.z>hi.z||
                    a.y<lo.y&&b.y<lo.y&&c.y<lo.y||a.y>hi.y&&b.y>hi.y&&c.y>hi.y)continue;
-                tested++;
-                if(!ClearsFace(matrix.MultiplyVector(a-origin),matrix.MultiplyVector(b-origin),
-                    matrix.MultiplyVector(c-origin),rise,radius))return false;
+                probeCapTested++;
+                if(!AddPatch(matrix.MultiplyVector(a-origin),matrix.MultiplyVector(b-origin),
+                    matrix.MultiplyVector(c-origin),rise,radius,ref probeCapNear,ref probeCapDisputed,
+                    out var near)){
+                    probeCapClosest=near;return HeadBlocked("new-face");
+                }
             }
-            return tested>0;
+            if(probeCapTested==0)return HeadBlocked("no-face");
+            if(probeCapDisputed>0){
+                if(!SeparatingPatch(probeCapNear,radius,out probeCapClosest))
+                    return HeadBlocked("overhang");
+                probeCapResolved++;
+            }
+            probeCapWhy="clear";
+            return true;
         }
 
         // Cover every newly occupied point during initial separation. Above
@@ -315,7 +332,11 @@ namespace ValleyCamcorder {
             var tr=contact.transform;
             bool inside=Physics.ComputePenetration(patrolCollider,at,body.rotation,contact,tr.position,
                 tr.rotation,out var push,out float depth);
-            return $"scale={s:F3} active={inside} push={push:F3} penetration={depth:F4} torsoFree={torsoFree:F3} shellFree={bodyFree:F3} headOpen={LeadingCap(at,s,s*.90f)}";
+            if(!inside){push=Vector3.zero;depth=0;}
+            probeCapWhy=null;probeCapV=probeCapI=probeCapResolved=0;
+            probeCapTested=probeCapNear=probeCapDisputed=0;probeCapClosest=default;
+            bool open=LeadingCap(at,s,s*.90f);
+            return $"scale={s:F3} active={inside} push={push:F3} penetration={depth:F4} torsoFree={torsoFree:F3} shellFree={bodyFree:F3} headOpen={open} {HeadReport()}";
         }
     }
 }

@@ -17,6 +17,7 @@ namespace ValleyCamcorder
    internal bool human,exit,open,hatch,shattered;
    internal bool Taken=>human||actor;
    internal float arrivalYaw,enter,glass,lean,rise,transfer,pan,tilt;
+   internal bool approached;
    internal Vector3 outside,from;
    internal bool Settled=>Taken&&enter>=1&&transfer>=1&&!exit;
    internal bool Exposed=>open&&lean>.94f||hatch&&rise>.94f;
@@ -103,6 +104,8 @@ namespace ValleyCamcorder
    return DoorLanding(Threshold(s),s.Side,actor,out s.outside);
   }
   internal void Embark(Place s,ValleyCharacterDemo ai){
+   if(walkDoor==s)CancelWalk("seatTaken");
+   s.approached=false;
    s.arrivalYaw=Mathf.DeltaAngle(transform.eulerAngles.y,(ai?ai.transform:owner.transform).eulerAngles.y);
    s.actor=ai;s.human=!ai;s.enter=0;s.transfer=1;s.pan=s.tilt=0;s.exit=false;
    if(ai){ai.BoardHouse(this);if(s.index==0)npc=ai;}
@@ -216,6 +219,9 @@ namespace ValleyCamcorder
   }
 
   void Remove(Place s){
+   if(s.index==0)CancelWalk("driverOut");
+   if(s.approached&&s.actor){DoorRecord(s,s.actor.Fallen||s.actor.Health<=0?"fallen":"exit");s.actor.LeftScout();}
+   s.approached=false;
    Outside=s.outside;
    if(s==roofSeat){roofSeat=null;OpenLiner(0);}
    if(s.human){
@@ -235,6 +241,8 @@ namespace ValleyCamcorder
    var dest=places[to];
    if(dest.Taken||!s.Settled||!s.Inside||Mathf.Abs(Speed)>1)return false;
    bool drove=s.index==0;
+   if(drove||dest==walkDoor)CancelWalk("transfer");
+   dest.approached=s.approached;s.approached=false;
    dest.CopyOccupant(s,s.Cushion);
    if(dest.human)localSeat=dest;
    if(drove)npc=null;
@@ -294,7 +302,16 @@ namespace ValleyCamcorder
   internal void MoveSeat(Place s,float dt){
    s.transfer=Mathf.MoveTowards(s.transfer,1,dt*1.48f);
    float before=s.enter;
+   if(s.exit&&!Flooded&&before>.57f&&before-dt*.613f<=.57f){
+    var prior=s.outside;
+    if(!Clear(s,s.human?owner.transform:s.actor.transform)){
+     s.outside=prior;s.exit=false;s.arrivalYaw=0;
+     if(s.approached)DoorRecord(s,"doorBlocked");
+     if(s.human)dropBlockedUntil=Time.time+2;
+    }
+   }
    s.enter=Mathf.MoveTowards(s.enter,s.exit?0:1,dt*.613f);
+   if(s.approached&&before<1&&s.enter==1)DoorRecord(s,"seated");
    if(before!=s.enter&&owner.sound){
     if(before==0||before==1)owner.sound.DoorCue(s.door.position,true);
     if(s.enter==0||s.enter==1)owner.sound.DoorCue(s.door.position,false);
@@ -302,8 +319,11 @@ namespace ValleyCamcorder
    s.door.localRotation=Quaternion.Euler(0,-s.Side*(95+7*RearArch(s))*DoorSwing(s.enter),0);
    if(s.exit&&s.enter==0){
     var previous=s.outside;
-    if(!Flooded&&!Clear(s,s.human?owner.transform:s.actor.transform)){
-     s.outside=previous;s.exit=false;s.arrivalYaw=0;return;
+    if(!Flooded&&(!Clear(s,s.human?owner.transform:s.actor.transform)||(s.outside-previous).sqrMagnitude>.12f*.12f)){
+     s.outside=previous;s.exit=false;s.arrivalYaw=0;
+     if(s.approached)DoorRecord(s,"exitOccupied");
+     if(s.human)dropBlockedUntil=Time.time+2;
+     return;
     }
     Remove(s);return;
    }

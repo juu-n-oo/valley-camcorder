@@ -8,8 +8,8 @@ namespace ValleyCamcorder
    foreach(var entry in participants){
     if(!entry.Key||entry.Value)continue;
     var actor=entry.Key.GetComponentInParent<ValleyCharacterDemo>();
-    if(!actor||!actor.CanScout)continue;
-    float d=(actor.Position-at).sqrMagnitude;if(d<distance){best=actor;distance=d;}
+    if(!actor||!actor.CanScout||!actor.Figure)continue;
+    float d=(actor.Position-at).sqrMagnitude;if(d<distance&&actor.CanInvite){best=actor;distance=d;}
    }
    return best;
   }
@@ -150,21 +150,20 @@ namespace ValleyCamcorder
     ValleyCharacterDemo candidate=null;
     if(enemyTeam){
      float best=144;
-     foreach(var actor in owner.rivals)if(actor&&actor.CanScout&&(!npc||(owner.StrategicView.Managed?!owner.StrategicView.Enemies(npc,actor):actor.Rabbit==npc.Rabbit))){
-      float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
+     foreach(var actor in owner.rivals)if(actor&&actor.CanScout&&actor.Figure){
+      float d=(actor.Position-entry).sqrMagnitude;
+      if(d<best&&actor.CanInvite&&(!npc||(owner.StrategicView.Managed?!owner.StrategicView.Enemies(npc,actor):actor.Rabbit==npc.Rabbit))){
+       best=d;candidate=actor;
+      }
      }
     }else{
      candidate=owner.StrategicView.FriendNear(entry);
      float best=candidate?(candidate.Position-entry).sqrMagnitude:144;
-     foreach(var actor in owner.rivals)if(owner.Allied(actor)&&actor.CanScout){
-      float d=(actor.Position-entry).sqrMagnitude;if(d<best){best=d;candidate=actor;}
+     foreach(var actor in owner.rivals)if(actor&&actor.CanScout&&actor.Figure){
+      float d=(actor.Position-entry).sqrMagnitude;if(d<best&&actor.CanInvite&&owner.Allied(actor)){best=d;candidate=actor;}
      }
     }
-    if(!candidate||!owner.StrategicView.CanMount(candidate)||!Clear(s,candidate.transform))continue;
-    var walk=entry-candidate.Position;
-    if(Physics.SphereCast(candidate.Position+Vector3.up,.22f,walk.normalized,out var h,walk.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&!h.transform.IsChildOf(candidate.transform))continue;
-    Embark(s,candidate);s.outside=candidate.Position;
-    return;
+    if(candidate&&InviteWalker(s,candidate))return;
    }
   }
   void Scan(){
@@ -203,6 +202,7 @@ namespace ValleyCamcorder
   }
   void StepScout(float dt,ValleyPlayer.Controls input){
    if(CheckFlood()){
+    CancelWalk("flood");
     DropRequested=false;
     escaping|=input.interact;
     foreach(var seat in places)if(seat.Taken){
@@ -226,9 +226,6 @@ namespace ValleyCamcorder
    foreach(var s in places){
     if(!s.Taken){if(s.enter>0)Remove(s);continue;}
     if(s.human?owner.Health<=0:s.actor.Health<=0||s.actor.Fallen){Remove(s);continue;}
-    if(s.actor&&s.enter==0&&Vector3.Distance(s.outside,Threshold(s))>.25f){
-     s.outside=Vector3.MoveTowards(s.outside,Threshold(s),dt*3.45f);continue;
-    }
     MoveSeat(s,dt);
    }
    if(Occupants==0){if(Time.time>parkUntil)Destroy(gameObject);return;}
@@ -242,12 +239,12 @@ namespace ValleyCamcorder
    }
    Scan();
    if(DropRequested&&!AlliedPassenger)DropRequested=false;
-   if(DropRequested){StopForPassenger(dt);return;}
+   if(DropRequested){CancelWalk("drop");StopForPassenger(dt);return;}
    CheckPickup(driver);
-   if(driver.Taken&&(Time.time<boardingUntil||driver.human))Recruit();
-   bool wait=!driver.Settled||WaitingForPlayer;
+   bool crewComing=CheckWalk(driver,input);
+   bool wait=!driver.Settled||WaitingForPlayer||crewComing;
    foreach(var s in places)if(s.Taken&&!s.Settled)wait=true;
-   if(driver.actor&&!Human&&Occupants<4&&Time.time<checkAt)wait=true;
+   if(driver.actor&&!Human&&!Threat&&Occupants<4&&Time.time<checkAt)wait=true;
    if(wait){Speed=0;Animate(dt,true);return;}
    float gas=input.move.y,steer=input.move.x;
    bool boost=input.run,fix=Input.GetKey(KeyCode.X);

@@ -118,11 +118,11 @@ namespace ValleyCamcorder
    if(Flooded){Outside=SwimExit(Entry);return true;}
    return DoorLanding(Entry,-1,boarding?boarding.transform:null,out Outside);
   }
-  bool DoorLanding(Vector3 entry,int side,Transform actor,out Vector3 landing){
+  bool DoorLanding(Vector3 entry,int side,Transform actor,out Vector3 landing,bool exact=false){
    landing=entry;
    // Search farther along the vehicle if a tree blocks the first landing.
    // Each additional candidate still needs a clear path from the doorway.
-   for(int i=0;i<20;i++){
+   for(int i=0;i<(exact?1:20);i++){
     int lane=i%5;
     float offset=((lane+1)/2)*(lane%2==1?.53f:-.53f);
     var step=entry+transform.right*(side*(i/5)*.35f)+transform.forward*offset;

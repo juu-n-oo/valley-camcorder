@@ -698,7 +698,7 @@ namespace ValleyCamcorder {
             }
             if(moments)Debug.Log("MATCH EVIDENCE liveImages=True timingsComparable=False");
             if(full){
-                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-marksman","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-counter","--match-foot-probe","--match-levels","--match-level-trip","--match-level-end"}){
+                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-marksman","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-counter","--match-foot-probe","--match-friendly","--match-levels","--match-level-trip","--match-level-end","--terrain-review"}){
                     if(BattleRules.Has(flag)){Fail("incompatible natural match argument "+flag);yield break;}
                 }
                 if(rules.mode==BattleKind.Sandbox||rules.minutes<=0||watch&&(rules.Individual||rules.mode==BattleKind.Tag)){
@@ -757,6 +757,10 @@ namespace ValleyCamcorder {
             if(BattleRules.Has("--match-foot-probe")){
                 yield return field.ReviewFootProbe(BattleRules.Param("--match-foot-probe"));
                 ok&=field.FootProbePass;
+            }
+            if(BattleRules.Has("--terrain-review")){
+                yield return ReviewRidges(folder);
+                ok&=ridgeImagesOK;
             }
             if(BattleRules.Has("--match-levels")){
                 yield return field.ReviewLevels();
@@ -836,6 +840,10 @@ namespace ValleyCamcorder {
                 if(full){Fail("use a separate climb review");yield break;}
                 yield return field.ReviewClimb(climb,screens?Save:null);
                 ok&=field.ClimbPassed;
+            }
+            if(BattleRules.Has("--match-friendly")){
+                yield return field.ReviewFriendly(screens?Save:null);
+                ok&=field.FriendlyReviewOK;
             }
             if(BattleRules.Has("--match-controls")){
                 yield return field.ReviewControls(screens?Save:null);

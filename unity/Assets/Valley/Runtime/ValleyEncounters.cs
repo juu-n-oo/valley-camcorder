@@ -130,7 +130,9 @@ namespace ValleyCamcorder
             var buyer=driver?driver.wallet:account;
             int price=Price(kit);
             int aid=buyer==null||parkedTrial||localOrder?0:Mathf.Min(Mathf.Max(0,price-buyer.balance),LaunchAid(driver,site,true));
-            if(Teams&&(!parkedTrial&&(buyer==null||buyer.balance+aid<price)||!FreeDeparture(at,heading,driver!=null)||
+            if(Teams&&(!parkedTrial&&(buyer==null||buyer.balance+aid<price)||
+               ValleyCharacterDemo.ReservedFlight(null,at,Quaternion.LookRotation(heading),ValleyNajin.ChildScale)||
+               !FreeDeparture(at,heading,driver!=null)||
                !StrategicView.LaunchClear(site,at,heading,driver)||
                !StrategicView.LevelDeparture(site,kit.scout>0?3:2,at,heading)))return null;
             prepareDriver?.Invoke();
@@ -717,7 +719,8 @@ namespace ValleyCamcorder
                 if(tankTarget)aimPoint=tankTarget.GetComponentInChildren<Collider>().bounds.center;
             }
             if(!overwatch&&visible&&distance>5&&distance<26&&squadSlot%3!=0){
-                var drive=Vector3.ProjectOnPlane(guide.transform.forward,Vector3.up).normalized;
+                bool duel=!oldFlankHeading&&opponent&&guide.Teams&&guide.StrategicView.Managed;
+                var drive=FlankHeading(duel,lastSeen-at,duel?body.forward:Vector3.zero,duel?Vector3.zero:guide.transform.forward);
                 var wing=Vector3.Cross(Vector3.up,drive)*(squadSlot%3==1?1:-1);
                 // Two wings and a centre pursuer. Check the ground at each
                 // destination and drop the offset if the side is obstructed.
@@ -1021,11 +1024,11 @@ namespace ValleyCamcorder
                 float best=14*14;
                 if(parked){
                     // Return after a local search, but avoid crossing the map for a bike.
-                    if(!DelayedPickup(parked)&&parked.AvailableTo(this)&&!parked.NeedsService&&
+                    if(!PickupBlocked(parked,at)&&!DelayedPickup(parked)&&parked.AvailableTo(this)&&!parked.NeedsService&&
                        DistanceXZ(at,parked.transform.position)<65)intent=parked;
                 }
                 if(!intent&&delta.sqrMagnitude>24*24)foreach(var candidate in guide.fleet){
-                    if(!candidate||!candidate.AvailableTo(this)||candidate.NeedsService)continue;
+                    if(!candidate||PickupBlocked(candidate,at)||!candidate.AvailableTo(this)||candidate.NeedsService)continue;
                     float d=(candidate.transform.position-at).sqrMagnitude;
                     if(d>=best)continue;
                     if(candidate.Owner is ValleyCharacterDemo owner&&owner.DelayedPickup(candidate))continue;
@@ -1241,7 +1244,7 @@ namespace ValleyCamcorder
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
                 if(!gap)return false;
             }else if(block.collider.GetComponentInParent<ValleyCharacterDemo>()||
-               block.collider.GetComponentInParent<ValleyPlayer>())return false;
+               block.collider.GetComponentInParent<ValleyPlayer>()||RoadHurdle(block.collider,false))return false;
             bool obstacle=block.collider!=null;
             float scale=ActorScale;
             // A full-height wall is a routing problem. Sample the top of the
@@ -1264,7 +1267,8 @@ namespace ValleyCamcorder
                 var tip=at+dir*((obstacle?block.distance:.78f)+1.04f+attempt*.32f);
                 if(!GroundBelow(tip+Vector3.up*1.25f,2,out var floor)||floor.normal.y<.74f||
                     Mathf.Abs(floor.point.y-at.y)>.56f||!guide.world.Map.Walkable(floor.point)||
-                    guide.world.Map.InRange(floor.point)||!ValleyPlayer.StableFooting(floor.point))continue;
+                    guide.world.Map.InRange(floor.point)||!ValleyPlayer.StableFooting(floor.point)||
+                    RoadHurdle(floor.collider,true))continue;
                 if(ValleyWeather.Storm&&(guide.world.Map.RiverAbove(floor.point-Vector3.up*.1f)||
                     !GroundBelow(floor.point+dir*.32f+Vector3.up*.35f,.58f,out var edge)||guide.world.Map.UnsafeBank(edge.point)))continue;
                 hurdleTo=floor.point;
@@ -1288,7 +1292,7 @@ namespace ValleyCamcorder
                     for(int k=0;k<count;k++)if(localFixtures[k]!=patrolCollider)clear=false;
                     if(!clear)break;
                 }
-                if(!clear)continue;
+                if(!clear||!BookFlight())continue;
                 hurdleTime=.001f;hurdleSettle=plantTime=0;hops++;path.Clear();remainingNodes=0;retry=0;
                 return true;
             }
@@ -1745,6 +1749,7 @@ namespace ValleyCamcorder
                 State=MatchState.Chase;
                 return floorVelocity;
             }
+            if(scoutWalk&&ApproachScout(at,dt,visible,out var rideWalk))return rideWalk;
             if(RetraceStep(at,dt,visible,out var backtrack))return backtrack;
             if(LeaveBlockedLane(at,dt,visible&&delta.sqrMagnitude<2.25f,out var lane))return lane;
             VehicleDecision(visible,at);

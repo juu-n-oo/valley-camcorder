@@ -111,11 +111,14 @@ namespace ValleyCamcorder
    if(!armor&&(squadSlot/2+phase)%5>2||armor&&!armor.Tracked&&(squadSlot+phase)%3==2)return goal;
    int n=guide.field.steps.Length/3;
    float best=armor?125:97;
+   float approach=PostSweepDistance(goal);
    int start=-1;
    for(int k=0;k+17<n;k+=18){
     var foot=guide.field.Tread(k);
     if(Mathf.Abs(foot.y-Position.y)>4.6f||foot.y-Position.y>1.25f)continue;
-    float cost=DistanceXZ(Position,foot)+.14f*DistanceXZ(foot,goal);
+    float toDoor=DistanceXZ(Position,foot),fromDoor=DistanceXZ(foot,goal);
+    if(!SweepOnRoute(approach,toDoor,fromDoor))continue;
+    float cost=toDoor+.14f*fromDoor;
     if(guide.Teams&&guide.StrategicView.Managed)cost+=guide.field.StairCost(k);
     if(cost>=best)continue;
     start=k;best=cost;

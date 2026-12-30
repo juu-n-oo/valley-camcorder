@@ -88,6 +88,7 @@ namespace ValleyCamcorder {
         }
         internal void Order(Vector3 goal,BattleDuty role,float arrive){
             taskRange=arrive;
+            assignedGroundAdvance=role is BattleDuty.Capture or BattleDuty.Attack;
             if(GuardSlot>=0)GuardSlot=-1;
             raidGoal=goal;
             holdSector=role is BattleDuty.Defend or BattleDuty.Sniper or BattleDuty.Evade;
