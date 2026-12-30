@@ -360,10 +360,13 @@ namespace ValleyCamcorder
         internal void Delay(float delay)=>fuse=Mathf.Min(fuse,delay);
         bool snapped,spent;
         internal bool ShotFuse=>snapped;
+        internal const float TimerTail=.62f,TimerContact=.132f;
+        internal CounterChargeProof counterProof;
         // Never mutate Live during a blast query. Shorten the next update's
         // fuse rather than recursively detonating every explosive in a room.
-        void Trip(float delay){
+        void Trip(float delay,Vector3 source){
             if(spent||!released||!bank)return;
+            if(!snapped)counterProof?.Triggered(delay,fuse,source,transform.position);
             snapped=true;Delay(delay);
         }
         internal static bool StrikeCharge(Vector3 a,Vector3 b,out Vector3 point){
@@ -376,23 +379,26 @@ namespace ValleyCamcorder
                 if(!m||!m.bank||m.spent||!m.isActiveAndEnabled)continue;
                 var d=m.transform.position-a;
                 float t=Mathf.Clamp01(Vector3.Dot(d,line)/n);
-                float radius=m.counter?.132f:.091f;
+                float radius=m.counter?TimerContact:.091f;
                 if(t>=best||(d-t*line).sqrMagnitude>radius*radius)continue;
                 if(t>=1&&Vector3.Dot(d-line,line)>0&&(d-line).sqrMagnitude>radius*radius*.64f)continue;
                 closest=m;best=t;
             }
             if(!closest)return false;
-            point=a+line*best;closest.Trip(0);return true;
+            point=a+line*best;closest.Trip(0,point);return true;
+        }
+        internal static float ChainReach(float radius)=>Mathf.Min(6f,radius*.79f);
+        internal static bool WaveReaches(Vector3 origin,Vector3 device,float reach,int mask,out float d){
+            var offset=device-origin;
+            d=offset.magnitude;
+            return d<=reach&&(d<=.3f||!Physics.Raycast(origin+offset.normalized*.068f,offset,d-.18f,mask,QueryTriggerInteraction.Ignore));
         }
         internal static void BlastWave(Vector3 point,float radius,int mask){
-            float reach=Mathf.Min(6f,radius*.79f);
+            float reach=ChainReach(radius);
             foreach(var m in Live){
                 if(!m||!m.bank||m.spent||!m.isActiveAndEnabled)continue;
-                var offset=m.transform.position-point;
-                float d=offset.magnitude;
-                if(d>reach)continue;
-                if(d>.3f&&Physics.Raycast(point+offset.normalized*.068f,offset,d-.18f,mask,QueryTriggerInteraction.Ignore))continue;
-                m.Trip(.074f+.057f*d);
+                if(WaveReaches(point,m.transform.position,reach,mask,out float d))
+                    m.Trip(.074f+.057f*d,point);
             }
         }
         internal void Init(ValleyPlayer owner,ValleyCharacterDemo npc,Transform prop,bool bread,List<ValleyThrown> items){
@@ -483,11 +489,13 @@ namespace ValleyCamcorder
             if(counter&&!snapped){
                 counter.text=Mathf.Max(0,Mathf.CeilToInt(fuse)).ToString("D3");
                 if(fuse<=0&&-fuse>=pulses*.096f&&pulses<6){cue.PlayOneShot(game.sound.ActionClip("Alarm"),.78f);pulses++;}
-                if(fuse>-.62f)return;
+                if(fuse>-TimerTail)return;
             }else if(fuse>0)return;
             spent=true;Live.Remove(this);list.Remove(this);
             Destroy(gameObject);
+            counterProof?.BeforeBlast(fuse,snapped,pulses,transform.position);
             game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,deployer==0,actor,!counter);
+            counterProof?.AfterBlast();
         }
         void Move(float dt){
             var delta=ValleyFlight.Step(ref velocity,dt,bank?.019f:.012f,ValleyFlight.Wind);

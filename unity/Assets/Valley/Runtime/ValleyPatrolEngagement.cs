@@ -46,6 +46,8 @@ namespace ValleyCamcorder {
         Vector3 placedAt,withdrawDir,remoteThrow;
         float closeForRemote;
         ValleyHouseArmor remoteSubject;
+        ValleyThrown plantedTimer;
+        float skirtSide;
         float remoteFlight;
         bool awaitingRemote;
         bool FootCombat=>guide&&guide.Teams&&guide.StrategicView.Managed&&!arena&&!armor&&!patrolBike&&!Swimming;
@@ -77,6 +79,7 @@ namespace ValleyCamcorder {
             counter=ResponseToCar.None;
             noticeUntil=sendAt=caseCheck=clearOfCharge=throwCommit=0;
             remoteFlight=0;awaitingRemote=false;
+            plantedTimer=null;skirtSide=0;
             closeForRemote=0;remoteSubject=null;
             caseSolution=false;lastVictim=-1;firstWound=-10;
             scopeBegan=fixTime=-10;followUntil=0;fixes=0;
@@ -132,10 +135,65 @@ namespace ValleyCamcorder {
             if(away.sqrMagnitude<.01f)away=-body.forward;
             return at+away.normalized*distance;
         }
+        // Only the planter knows the position of this live timer. Forecast
+        // contact on the visible side of the vehicle, not at its centre.
+        // A rocket sticks to the target during its own fuse delay.
+        bool RisksTimer(Vector3 eye,Vector3 target,Vector3 lead,float flight=0){
+            var timer=plantedTimer;
+            if(!timer||timer.ShotFuse||!ValleyThrown.Live.Contains(timer))return false;
+            float expires=timer.TimeLeft+ValleyThrown.TimerTail;
+            if(expires<=0)return false;
+            var device=timer.transform.position;
+            var path=target-eye;
+            float distance=path.magnitude;
+            if(distance<.05f)return false;
+            if(flight<=0)flight=distance/19;
+            var contact=target;
+            if(Physics.Raycast(eye,path/distance,out var h,distance,guide.interactionMask,QueryTriggerInteraction.Ignore)&&
+               !h.transform.IsChildOf(body)){
+                contact=h.point;
+                flight*=h.distance/distance;
+                bool riding=h.collider.GetComponentInParent<ValleyHouseArmor>()==IdentifiedCar||
+                    (opponent?h.transform.IsChildOf(opponent.transform):h.transform.IsChildOf(guide.transform));
+                if(!riding)lead=default;
+            }
+            // A direct touch can initiate the timer even before a rocket sticks.
+            var track=contact-eye;
+            float t=Mathf.Clamp01(Vector3.Dot(device-eye,track)/Mathf.Max(.0001f,track.sqrMagnitude));
+            var closest=eye+track*t;
+            float d=Vector3.Distance(closest,device);
+            if(d<=ValleyThrown.TimerContact&&flight*t<expires){
+                timer.counterProof?.Deferred(d,true);return true;
+            }
+            float delay=patrolCase?patrolCase.ImpactDelay:ValleyFlagCase.StandardDelay;
+            if(flight+delay>=expires)return false;
+            var projected=contact+lead*(flight+delay);
+            float reach=ValleyThrown.ChainReach(patrolCase?patrolCase.BlastRadius:ValleyFlagCase.StandardRadius);
+            if(!ValleyThrown.WaveReaches(projected,device,reach,guide.interactionMask,out d))return false;
+            timer.counterProof?.Deferred(d,false);return true;
+        }
+        Vector3 SkirtTimer(Vector3 at){
+            var radial=Vector3.ProjectOnPlane(at-chargePoint,Vector3.up);
+            var tangent=Vector3.Cross(Vector3.up,radial.normalized);
+            if(raidGoal.HasValue){
+                var path=Vector3.ProjectOnPlane(raidGoal.Value-at,Vector3.up);
+                float t=Mathf.Clamp01(-Vector3.Dot(radial,path)/Mathf.Max(.0001f,path.sqrMagnitude));
+                if(path.sqrMagnitude>1&&(radial+path*t).sqrMagnitude>=12*12)return raidGoal.Value;
+                if(skirtSide==0&&Mathf.Abs(Vector3.Dot(tangent,path))>.6f)
+                    skirtSide=Mathf.Sign(Vector3.Dot(tangent,path));
+            }
+            if(skirtSide==0)skirtSide=(squadSlot/6)%2==0?1:-1;
+            // This is an ordinary Route goal. Wall, footing, headquarters and
+            // actor clearance checks still belong to the common movement code.
+            return at+tangent*(skirtSide*3.5f)+radial.normalized*.38f;
+        }
         void VehicleDecision(bool visible,Vector3 at){
             counter=ResponseToCar.None;
             if(!FootCombat||FloorCritical||firstStep>=0||tow||usingFixture||InExchange||disarmed>0||
                !guide.StrategicView.MayAttack(this))return;
+            if(clearOfCharge>0&&(!plantedTimer||!ValleyThrown.Live.Contains(plantedTimer))){
+                clearOfCharge=0;plantedTimer=null;
+            }
             if(Time.time<clearOfCharge&&(at-chargePoint).sqrMagnitude<12*12){
                 counterGoal=(at-chargePoint).sqrMagnitude<2.3f*2.3f?at+withdrawDir*3:Egress(at,chargePoint,4);
                 counter=ResponseToCar.Bypass;
@@ -180,7 +238,9 @@ namespace ValleyCamcorder {
             }else if(HasCharge&&squadSlot%6==1&&range>8&&range<18.5f&&!windowBetween&&FriendsClear(target,6.3f)){
                 counter=ResponseToCar.Throw;
             }else if(HasCase&&range>8.5f&&range<=30&&!windowBetween&&FriendsClear(target,6.2f)){
-                counter=ResponseToCar.Case;
+                if(RisksTimer(at+Vector3.up*.9f,target,Vector3.ClampMagnitude(observedVelocity,10))){
+                    counterGoal=SkirtTimer(at);counter=ResponseToCar.Bypass;
+                }else counter=ResponseToCar.Case;
             }else if(!LocalFloorStep&&!retake&&range<9){
                 counterGoal=Egress(at,target,4.2f);
                 counter=ResponseToCar.Bypass;
@@ -237,7 +297,7 @@ namespace ValleyCamcorder {
                 var v=Vector3.ClampMagnitude(observedVelocity,10);
                 if(PatrolSight.Aim(target-origin,v,19,.0031f,.32f,out var dir,out float duration)&&
                     dir.y<.62f&&duration<=2.1f&&FriendsClear(target+v*(duration+.85f),6.3f)&&
-                    BoreClear(origin,origin+dir*1.4f)){
+                    !RisksTimer(origin,target,v,duration)&&BoreClear(origin,origin+dir*1.4f)){
                     caseFocus=origin+dir*(target-origin).magnitude;
                     caseSolution=true;
                 }
@@ -278,8 +338,12 @@ namespace ValleyCamcorder {
         }
         void ThrowCommitted(int type){
             if(throwCommit<=0||Time.time>throwCommit)return;
+            var device=explosives.Active>0?explosives.Charge(explosives.Active-1):null;
+            if(device&&counterProof!=null)counterProof.Observe(device);
             if(type==2){
-                chargePoint=placedAt;clearOfCharge=Time.time+8.8f;
+                plantedTimer=device;skirtSide=0;
+                chargePoint=device?device.transform.position:placedAt;
+                clearOfCharge=Time.time+8.8f;
                 if(ledger!=null)ledger.planted++;
             }else{
                 awaitingRemote=true;
