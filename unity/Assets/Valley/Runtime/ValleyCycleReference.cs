@@ -37,6 +37,7 @@ namespace ValleyCamcorder
   public static float MountDuration=>Data.mount.duration/TransitionRate;
   public static float PushDuration=>Data.push.duration;
   public static float PushRelease=>Data.riding.pushRelease;
+  public static float PushPedalJoin=>Mathf.Clamp(Data.riding.pushPedalJoin,PushRelease,PushDuration);
   public static float DismountDuration=>Data.dismount.duration/TransitionRate;
   static Vector3 Point(float[] a)=>new(a[0],a[1],a[2]);
   static float Smooth(float t)=>Mathf.SmoothStep(0,1,Mathf.Clamp01(t));

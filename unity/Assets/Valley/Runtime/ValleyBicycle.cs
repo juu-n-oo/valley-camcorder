@@ -277,7 +277,7 @@ namespace ValleyCamcorder
             float high=15/(1+.032f*Mathf.Max(0,speed*speed-64));
             return speed<=8?low:high;
         }
-        void RoadGear(float dt,float speed,float limit,bool drive,bool brake,Vector3 normal){
+        void RoadGear(float dt,float speed,float limit,bool drive,bool brake,Vector3 normal,float transfer){
             if(!Occupied||!CanRide||Body.isKinematic)return;
             var dir=Vector3.ProjectOnPlane(Forward,normal).normalized;
             // The higher gears supply load through both contacts. Apply the
@@ -289,7 +289,7 @@ namespace ValleyCamcorder
                 float ratio=(inputSprint?7.8f:4.1f)*Mathf.Max(0,accelerationScale)/1.18f;
                 float reserve=1-Mathf.InverseLerp(.035f,.22f,Mathf.Abs(Motion.Grade))*.78f;
                 float delivery=Mathf.Min(ratio*reserve,Mathf.Max(0,limit-speed)*3.2f);
-                Body.AddForce(dir*(delivery*pullAway*grip),ForceMode.Acceleration);
+                Body.AddForce(dir*(delivery*pullAway*grip*transfer),ForceMode.Acceleration);
             }else if(brake&&speed>3.4f){
                 float contact=(brakes[0]&&attached[0]?.61f*tire[0]:0)+(brakes[1]&&attached[1]?.39f*tire[1]:0);
                 float decel=(inputHard?6.6f:2.75f)*Mathf.InverseLerp(3.4f,8,speed);
@@ -344,7 +344,7 @@ namespace ValleyCamcorder
         float struckUntil;
         void SettleSteering(float dt,Vector3 up,int contacts,bool braking)
         {
-            if(!roadBrace||!Rider||!assist||contacts==0||up.y<.64f||Time.time<struckUntil||
+            if(!roadBrace||!assist||contacts==0||up.y<.64f||Time.time<struckUntil||
                Vector3.Dot(up,transform.up)<.70f)return;
             var forward=Vector3.ProjectOnPlane(Forward,up).normalized;
             var side=Vector3.Cross(up,forward);
@@ -414,13 +414,16 @@ namespace ValleyCamcorder
             return true;
         }
         float restTime;
+        bool brakeRollback;
         void FixedUpdate()
         {
             using var frameTimer=new FieldTrace.Measurement("Bicycle.FixedUpdate");
             var dt=Time.fixedDeltaTime;
             if(!Body||Body.isKinematic||wheels==null||wheels.Length<4)return;
             bool support=Occupied&&(wheels[2].enabled||wheels[3].enabled);
-            SetRoadBrace((Rider&&support||Pilot&&Pilot.BracedForRoad)&&Ready&&!Dismounting&&CanRide);
+            bool roadPilot=Pilot&&Pilot.BracedForRoad&&Ready&&!Dismounting&&CanRide;
+            SetRoadBrace(roadPilot||Rider&&support&&Ready&&!Dismounting&&CanRide);
+            if(!roadPilot)brakeRollback=false;
             if(!Occupied&&!Claim&&restTime>=1&&Body.IsSleeping())return;
             if(heldForBoarding&&Pilot&&Pilot.WaitingForStart)return;
             if(Pilot&&Pilot.DeepCycle(transform.position)){
@@ -447,19 +450,39 @@ namespace ValleyCamcorder
                 if(restTime>=1){Body.Sleep();return;}
             }else restTime=0;
             var speed=Speed;
-            var braking=Occupied&&Ready&&(inputBrake>0||inputHard);
-            float turnLimit=LockAt(Mathf.Abs(speed));
-            bool propped=Rider&&support&&contacts>0&&normal.y>.64f;
-            if(propped)turnLimit=SupportedLock(Vector3.ProjectOnPlane(Body.linearVelocity,normal).magnitude,braking);
-            float push=inputForward,requestedTurn=Mathf.Clamp(inputTurn,-1,1)*turnLimit;
+            // A commanded foot push backs at 0.72 m/s. A slope or impact
+            // can send the bike backwards much faster than that. Centre the
+            // fork and brake through the real contacts before trying to pedal
+            // forward. Releasing below walking speed prevents brake chatter.
+            var meters=roadPilot?Pilot.rideMeters:null;
+            if(roadPilot){
+                if(!brakeRollback&&speed < -1.32f){
+                    brakeRollback=true;
+                    if(meters!=null)meters.rollbacks++;
+                }else if(speed>-.27f)brakeRollback=false;
+                if(brakeRollback&&meters!=null)meters.rollbackTime+=dt;
+            }
+            bool hardStop=inputHard||brakeRollback;
+            var braking=Occupied&&Ready&&(inputBrake>0||hardStop);
+            float originalLock=LockAt(Mathf.Abs(speed));
+            bool propped=(Rider||roadPilot)&&support&&contacts>0&&normal.y>.64f;
+            float turnLimit=propped?SupportedLock(Vector3.ProjectOnPlane(Body.linearVelocity,normal).magnitude,braking):originalLock;
+            // The planner sends an angle divided by LockAt. Convert it back
+            // once, then apply the same lateral grip bound as the hand controls.
+            float push=inputForward,requestedTurn=Mathf.Clamp(inputTurn,-1,1)*(roadPilot?originalLock:turnLimit);
+            if(roadPilot){
+                if(brakeRollback){push=0;requestedTurn=0;}
+                else if(contacts<2&&Mathf.Abs(speed)>2.6f)push=0;
+                if(propped)requestedTurn=Mathf.Clamp(requestedTurn,-turnLimit,turnLimit);
+            }
             if(Pilot&&Ready&&!Dismounting)Pilot.LimitPassInput(speed,ref push,ref requestedTurn);
             float response=propped&&requestedTurn*Steer<=0?15:10;
             Steer=Mathf.Lerp(Steer,requestedTurn,1-Mathf.Exp(-dt*response));
             if(propped)Steer=Mathf.Clamp(Steer,-turnLimit,turnLimit);
             Trail(dt,speed,requestedTurn,contacts,normal,braking);
             if(propped)SettleSteering(dt,normal,contacts,braking);
-            Brake=braking?(inputHard?1:.46f):0;
-            var reverse=Occupied&&Ready&&inputBrake>0&&!inputHard&&speed<.05f;
+            Brake=braking?(hardStop?1:.46f):0;
+            var reverse=Occupied&&Ready&&inputBrake>0&&!hardStop&&speed<.05f;
             ReverseAge=reverse?ReverseAge+dt:0;
             // Start the wheels on input, independently of the rider's foot animation.
             var pushing=Occupied&&(Ready||Rider)&&push>0&&!braking&&!Dismounting&&CanRide;
@@ -473,15 +496,25 @@ namespace ValleyCamcorder
             // Existing scene values are the calibrated first-gear ratios.
             float ceiling=inputSprint?OpenSprint*sprintSpeed/12.5f:RoadPace*cruiseSpeed/8.6f;
             var topSpeed=Mathf.Max(.1f,ceiling)/(1+2.55f*Mathf.Max(0,Motion.Grade));
-            if(contacts==2)RoadGear(dt,speed,topSpeed,pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration),braking,normal);
-            var motor=pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration)?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(31+26*hillLoad):0;
+            // Take up the chain as the pushing foot moves onto its pedal.
+            // Preserve the authored plant, release and the player's controls.
+            float transfer=Rider||PushAge>=ValleyCycleReference.PushDuration?1:0;
+            if(roadPilot&&pushing&&transfer==0&&contacts==2&&normal.y>.93f&&
+               Mathf.Abs(Steer)<12&&speed>=0&&speed<3){
+                transfer=Mathf.SmoothStep(0,1,Mathf.InverseLerp(ValleyCycleReference.PushPedalJoin,
+                    ValleyCycleReference.PushDuration,PushAge));
+                if(transfer>0&&meters!=null)meters.takeUp+=dt;
+            }
+            bool effective=pushing&&transfer>0;
+            if(contacts==2)RoadGear(dt,speed,topSpeed,effective,braking,normal,transfer);
+            var motor=effective?Mathf.Clamp01(1-speed/topSpeed)*(inputSprint?1.65f:1)*Mathf.Max(0,accelerationScale)*(31+26*hillLoad):0;
             // Counter most of the uphill gravity at the two driven tire patches.
             if(motor>0)motor+=Body.mass*.25f*Physics.gravity.magnitude*Mathf.Clamp(Motion.Grade,0,.55f)*
                 Mathf.Clamp01((topSpeed-speed)*2)*.94f;
-            if(pushing&&!Rider&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
+            if(pushing&&!Rider&&(!roadPilot||contacts>0)&&PushAge>.12f&&PushAge<ValleyCycleReference.PushRelease)
                 Body.AddForceAtPosition(Forward*Body.mass*1.75f,At(new Vector3(MountSide*.21f,.055f,-.19f)));
             if(reverse&&ReverseAge>.48f)motor=Mathf.Clamp(-.72f-speed,-.8f,0)*38;
-            motor*=fitScale;
+            motor*=fitScale*(reverse?1:transfer);
             DriveTorque=motor;
             // Unity gravity supplies downhill acceleration; coasting never applies motor torque.
             for(var i=0;i<2;i++)
@@ -491,7 +524,7 @@ namespace ValleyCamcorder
                 if(wheels[i].GetGroundHit(out var contact))driveAxis=contact.forwardDir;
                 var polarity=Vector3.Dot(driveAxis,Forward)>=0?1f:-1f;
                 wheels[i].motorTorque=attached[i]?motor*.5f*polarity:0;
-                wheels[i].brakeTorque=brakes[i]&&braking&&(speed>.04f||inputHard)?(inputHard?260:49)*(i==0?.64f:.36f)*fitScale:0;
+                wheels[i].brakeTorque=brakes[i]&&braking&&(speed>.04f||hardStop)?(hardStop?260:49)*(i==0?.64f:.36f)*fitScale:0;
                 wheels[i].radius=.25f*Mathf.Lerp(.74f,1,tire[i]);
                 wheels[i].wheelDampingRate=.025f+(1-tire[i])*.7f;
                 // WheelCollider rpm can be zero while a locked tyre still slides.
@@ -507,7 +540,7 @@ namespace ValleyCamcorder
                         var share=i==0?.64f:.36f;
                         var stop=(-along/dt-Vector3.Dot(Physics.gravity,axis))*share;
                         var normalLoad=Mathf.Abs(Vector3.Dot(Physics.gravity,gripHit.normal));
-                        var limit=(inputHard ? .65f : .32f)*normalLoad*share;
+                        var limit=(hardStop ? .65f : .32f)*normalLoad*share;
                         var point=gripHit.point;
                         if(propped&&roadBrace){
                             // The WheelCollider already transfers weight under braking.
@@ -535,7 +568,7 @@ namespace ValleyCamcorder
                 // A braced four-wheel stop uses the fork travel. Never kick
                 // the rear crossbar upwards while its wheels are supporting a rider.
                 bool braced=propped&&roadBrace;
-                var lift=inputHard&&brakes[0]?Mathf.InverseLerp(1.2f,4.5f,speed)*(braced?.85f:7):0;
+                var lift=hardStop&&brakes[0]?Mathf.InverseLerp(1.2f,4.5f,speed)*(braced?.85f:7):0;
                 var targetUp=Quaternion.AngleAxis(lift,Right)*normal;
                 var correction=Vector3.Project(Vector3.Cross(transform.up,targetUp),Right);
                 var damping=Vector3.Project(Body.angularVelocity,Right);
@@ -550,7 +583,7 @@ namespace ValleyCamcorder
                 // A single kerb edge under a main wheel should not tip the
                 // frame when the outboard wheels are still on the road.
                 var rollNormal=contacts>0?normal:sideNormal;
-                if(Rider&&contacts>0&&sideContact)rollNormal=Vector3.Slerp(normal,sideNormal,.36f);
+                if((Rider||roadPilot)&&contacts>0&&sideContact)rollNormal=Vector3.Slerp(normal,sideNormal,.36f);
                 var rollAxis=Forward;
                 bool supported=support;
                 float lean=supported?0:Mathf.Clamp(-Steer*.45f,-9,9)*Mathf.InverseLerp(.5f,4,Mathf.Abs(speed));
@@ -560,7 +593,7 @@ namespace ValleyCamcorder
                 Body.AddTorque(rollCorrection,ForceMode.Acceleration);
             }
             // Recover the parked pitch through contact forces; do not hold a wheelie at rest.
-            if(contacts>0&&(!Occupied||Mathf.Abs(speed)<2.5f&&!inputHard))
+            if(contacts>0&&(!Occupied||Mathf.Abs(speed)<2.5f&&!hardStop))
             {
                 var correction=Vector3.Cross(transform.up,normal);
                 var damping=Body.angularVelocity;
@@ -572,8 +605,14 @@ namespace ValleyCamcorder
             WheelAngle+=omega*dt*Mathf.Rad2Deg;
             float launch=Motion.Crest(dt,pushing&&PushAge>=ValleyCycleReference.PushDuration&&transform.up.y>.73f,
                 speed,slope,wheels[0].isGrounded,wheels[1].isGrounded);
-            if(launch>0)Body.AddForce(Vector3.up*Mathf.Max(0,launch-Body.linearVelocity.y),ForceMode.VelocityChange);
-            Motion.Step(dt,Occupied&&Ready,pushing&&(Rider||PushAge>=ValleyCycleReference.PushDuration),braking,speed);
+            // The road planner does not request a trick jump. Coast off
+            // an ordinary crest with the momentum supplied by the wheels.
+            // A real fall still depends on gravity, collisions and tilt.
+            if(launch>0){
+                if(!roadPilot)Body.AddForce(Vector3.up*Mathf.Max(0,launch-Body.linearVelocity.y),ForceMode.VelocityChange);
+                else if(meters!=null&&launch>Body.linearVelocity.y)meters.crests++;
+            }
+            Motion.Step(dt,Occupied&&Ready,effective,braking,speed);
             CrankAngle=Motion.Phase*Mathf.Rad2Deg;
             if(Mathf.Abs(speed)<.05f&&!pushing){PushAge=-1;PushPlant=null;}
             if(Mathf.Abs(speed)>.12f&&(wheelClock+=Mathf.Abs(speed)*dt)>Mathf.Max(.42f,Mathf.Abs(speed)*.142f)){wheelClock=0;effects.PlayOneShot(roll,Mathf.Min(.23f,Mathf.Abs(speed)*.04f));}

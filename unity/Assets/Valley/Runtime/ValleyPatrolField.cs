@@ -12,7 +12,7 @@ namespace ValleyCamcorder
         // Preview curved lanes from the tyre contact plane. Keep the previous
         // choice briefly so small changes in the target don't cause a slalom.
         static readonly float[] LaneAngles={0,14,-14,30,-30,54,-54,82,-82,115,-115};
-        float laneAge,laneLimit,laneClear,laneAngle;
+        float laneAge,laneLimit,laneClear,laneAngle,crestSpeed2;
         static int scanFrame=-1,scanCount;
         int lastLaneFrame=-1,lastLaneRequest=-3;
         bool ScanTurn(float speed){
@@ -425,12 +425,23 @@ namespace ValleyCamcorder
             return end;
         }
 
+        // A completed short scan can be extended on exactly the same
+        // heading in this call. Never reuse a previous frame's samples,
+        // or continue beyond a failed wheel/handlebar sweep.
+        struct LaneSpanState {
+            internal Vector3 end;
+            internal float distance,danger,grade,spacing,crest2;
+        }
         float LaneDistance(Vector3 start,Vector3 forward,float bend,float arc,float horizon,out float risk){
-            var at=start;
-            risk=0;
+            var span=default(LaneSpanState);
+            return ProbeLane(start,forward,bend,arc,horizon,out risk,ref span);
+        }
+        float ProbeLane(Vector3 start,Vector3 forward,float bend,float arc,float horizon,out float risk,ref LaneSpanState span){
+            float run=span.distance;
+            var at=run>0?span.end:start;
+            risk=span.danger;
             var map=guide.world.Map;
-            float run=0;
-            laneMarks[0]=new LaneMark{point=at};
+            laneMarks[0]=new LaneMark{point=at,distance=run,danger=risk};
             int mark=0;
             while(run<horizon-.01f){
                 float step=Mathf.Min(run<3?.68f:run>17?2.16f:1.12f,horizon-run);
@@ -450,6 +461,20 @@ namespace ValleyCamcorder
                 var bank=surface.collider.GetComponent<ValleySurface>();
                 bool paved=bank&&(bank.bank is "asphalt" or "outdoorPath");
                 risk+=step*(grade*.85f+camber*1.6f+(paved?0:.09f));
+                if(roadPilot){
+                    // A constant hill has no crest. At a sudden decrease
+                    // in slope, v²/r must leave weight on the tyres. Allow
+                    // for the distance available to brake before that point.
+                    float current=rise/step;
+                    float previous=run>0?span.grade:patrolBike.Motion.Grade;
+                    float change=previous-current;
+                    if(change>.105f&&(previous>.05f||current<-.09f)){
+                        float radius=Mathf.Max(.68f,(span.spacing+step)*.5f)/change;
+                        float bound=7.4f*radius+(ValleyWeather.Storm?5.4f:8.2f)*Mathf.Max(0,run-1.2f);
+                        if(span.crest2<=0||bound<span.crest2)span.crest2=bound;
+                    }
+                    span.grade=current;span.spacing=step;
+                }
                 at=p;run+=step;
                 laneMarks[++mark]=new LaneMark{point=p,distance=run,danger=risk};
                 if(mark<5&&run>2.1f&&!fullRatePlanning)continue;
@@ -460,8 +485,9 @@ namespace ValleyCamcorder
             if(mark>0){
                 int safe=SafeEnd(mark);
                 risk=laneMarks[safe].danger;
-                return laneMarks[safe].distance;
+                if(safe<mark)return laneMarks[safe].distance;
             }
+            span.distance=run;span.end=at;span.danger=risk;
             return run;
         }
 
@@ -483,6 +509,7 @@ namespace ValleyCamcorder
             // instead of trusting a saved hit after the bicycle has moved.
             laneObstacle=null;
             bool cornering=false;
+            var selected=default(LaneSpanState);
             int begin=fullRatePlanning?0:laneCursor;
             laneCursor=0;
             for(int i=0;i<=LaneAngles.Length;i++){
@@ -504,7 +531,8 @@ namespace ValleyCamcorder
                     }
                 }
                 tested++;
-                float length=LaneDistance(at,forward,turn,arc,horizon,out float risk);
+                var span=default(LaneSpanState);
+                float length=ProbeLane(at,forward,turn,arc,horizon,out float risk,ref span);
                 // The continuous wheel tests still decide clearance. Prefer a
                 // lane with a clear view ahead of the rider's eyes when possible.
                 if(length>2&&ValleyQuarter.Live){
@@ -521,7 +549,7 @@ namespace ValleyCamcorder
                     bool roll=cruising&&dispatchSite!=null&&!cornering&&
                         Mathf.Abs(desired)<68&&risk<length*.21f;
                     if(length>=horizon-.01f&&(roll||Mathf.Abs(desired)<3&&risk<length*.12f)){
-                        clear=length;difficulty=risk/length;break;
+                        clear=length;difficulty=risk/length;selected=span;break;
                     }
                 }
                 float error=Mathf.Abs(Mathf.DeltaAngle(turn,desired));
@@ -530,7 +558,7 @@ namespace ValleyCamcorder
                     -Mathf.Abs(turn-laneAngle)*.012f;
                 if(length<2)score-=20;
                 if(score<=best)continue;
-                best=score;chosen=turn;clear=length;difficulty=risk/Mathf.Max(1,length);
+                best=score;chosen=turn;clear=length;difficulty=risk/Mathf.Max(1,length);selected=span;
                 // All wheel and handlebar checks have passed on the intended
                 // heading and a straight emergency route. No alternate bend
                 // is needed for a gentle, unobstructed corner.
@@ -551,20 +579,39 @@ namespace ValleyCamcorder
                 laneClear=Mathf.Min(laneClear,straight);
             // Spend the long probe on one already-verified heading. Corners
             // and crowded lanes retain the normal short, precise sample set.
-            bool wide=straight>=horizon-.01f&&clear>=horizon-.01f&&!cornering&&angle<.136f&&
-                difficulty<(cruising?.235f:.16f)&&speed>4.3f&&target.magnitude>13;
-            if(wide){
+            bool runway=straight>=horizon-.01f&&clear>=horizon-.01f&&!cornering&&angle<.136f&&
+                speed>4.3f&&target.magnitude>13;
+            bool wide=runway&&difficulty<(cruising?.235f:.16f);
+            // A gently banked gravel road can cross the wide-road score
+            // threshold between adjacent samples. Check a short extension
+            // there instead of oscillating between two gears. Sharp bends,
+            // combat and a shortened straight lane get no extra clearance.
+            bool rolling=cruising&&runway&&!wide&&difficulty<.30f&&angle<.1f;
+            if(wide||rolling){
                 float sight=Mathf.Clamp(14+speed*.75f+speed*speed/14,18,112);
-                float line=LaneDistance(at,forward,chosen,arc,Mathf.Min(sight,target.magnitude+5),out float gradeRisk);
+                float end=Mathf.Min(sight,target.magnitude+5);
+                if(rolling)end=Mathf.Min(end,horizon+7.5f);
+                // Only the chosen lane gets extra casts. Its validated
+                // prefix already includes all near tyre and rider samples.
+                float gradeRisk,line;
+                if(cruising&&selected.distance>=horizon-.01f){
+                    line=ProbeLane(at,forward,chosen,arc,end,out gradeRisk,ref selected);
+                    if(rideMeters!=null&&rolling)rideMeters.extensions++;
+                }else line=LaneDistance(at,forward,chosen,arc,end,out gradeRisk);
                 laneClear=Mathf.Max(clear,line);
                 difficulty=Mathf.Max(difficulty,gradeRisk/Mathf.Max(1,line));
             }
+            crestSpeed2=roadPilot?selected.crest2:0;
             float stopSpace=Mathf.Max(0,laneClear-1.35f-speed*.25f);
             float safe=Mathf.Sqrt(stopSpace*(ValleyWeather.Storm?9:13.4f));
             if(straight<horizon*.65f)safe=Mathf.Min(safe,Mathf.Max(2.2f,straight*.85f));
             float corner=Mathf.Sqrt(5.2f*arc/Mathf.Max(.034f,angle));
             if(cornering)corner=Mathf.Min(corner,Mathf.Lerp(2.1f,3.8f,Mathf.InverseLerp(1,6,straight)));
             float pace=wide?ValleyBicycle.OpenSprint:12.8f;
+            if(rolling){
+                float reserve=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.235f,.30f,difficulty));
+                pace=Mathf.Lerp(12.8f,ValleyBicycle.OpenSprint,reserve);
+            }
             if(fighting)pace=Mathf.Min(pace,Mathf.Lerp(VanguardRole>=2?3.6f:5.1f,16,Mathf.InverseLerp(5,33,target.magnitude)));
             laneLimit=Mathf.Min(Mathf.Min(safe,corner),Mathf.Max(2.5f,pace-difficulty*9));
         }
@@ -575,7 +622,13 @@ namespace ValleyCamcorder
             if(limit<=0)return 0;
             var at=bike.transform.position;
             var moving=bike.Body.linearVelocity;
-            float sense=Mathf.Max(14,moving.magnitude*2.4f);
+            // A 1.65 s forecast ends before the braking distance at road
+            // speeds. Preserve the short-range yield and look farther ahead
+            // when closing quickly. Steering and grip remain independent.
+            float pace=moving.magnitude;
+            float braking=cruising?Mathf.Max(5,(ValleyWeather.Storm?9:12.6f)+Mathf.Min(0,bike.Motion.Grade)*17):0;
+            float horizon=cruising?Mathf.Clamp(.36f+pace/braking,1.65f,2.68f):1.65f;
+            float sense=Mathf.Max(14,pace*Mathf.Max(2.4f,horizon+.08f));
             void Yield(Vector3 gap,Vector3 velocity,float width){
                 if(Mathf.Abs(gap.y)>1.65f||gap.sqrMagnitude>sense*sense)return;
                 gap.y=0;
@@ -583,8 +636,16 @@ namespace ValleyCamcorder
                 if(ahead<=.2f)return;
                 var closing=moving-velocity;closing.y=0;
                 float seconds=Vector3.Dot(gap,closing)/Mathf.Max(.01f,closing.sqrMagnitude);
-                if(seconds<=0||seconds>1.65f||(gap-closing*seconds).sqrMagnitude>=width*width)return;
-                float safe=Mathf.Max(0,Vector3.Dot(velocity,forward))+.55f*Mathf.Max(0,ahead-width);
+                if(seconds<=0||seconds>horizon||(gap-closing*seconds).sqrMagnitude>=width*width)return;
+                float following=Mathf.Max(0,Vector3.Dot(velocity,forward));
+                float safe=following+.55f*Mathf.Max(0,ahead-width);
+                if(cruising&&pace>13.5f){
+                    // At high closing speed a linear following rule alone
+                    // can call for braking after the stopping point. Keep
+                    // the stricter result, including a crossing on foot.
+                    float room=Mathf.Max(0,ahead-width-1.15f-pace*.2f);
+                    safe=Mathf.Min(safe,Mathf.Sqrt(following*following+braking*room));
+                }
                 limit=Mathf.Min(limit,safe);
             }
             foreach(var mate in guide.rivals){
@@ -646,6 +707,7 @@ namespace ValleyCamcorder
                 }
             }else{
                 laneClear-=speed*dt;
+                if(crestSpeed2>0)crestSpeed2=Mathf.Max(4,crestSpeed2-(ValleyWeather.Storm?5.4f:8.2f)*speed*dt);
                 // Traffic and braking still run every tick. If room is
                 // exhausted or the cached arc is stale, hold instead of
                 // committing to it while another rider scans.
@@ -722,7 +784,12 @@ namespace ValleyCamcorder
                     Mathf.Min(0,bike.Motion.Grade)*17);
                 planned=Mathf.Min(planned,Mathf.Sqrt(Mathf.Max(0,laneClear-1.15f-speed*.2f)*brake));
             }
+            if(crestSpeed2>0&&planned*planned>crestSpeed2){
+                planned=Mathf.Sqrt(crestSpeed2);
+                if(rideMeters!=null)rideMeters.crestTime+=dt;
+            }
             limit=TrafficLimit(bike,forward,planned);
+            if(rideMeters!=null&&limit<planned)rideMeters.trafficTime+=dt;
             if(balancing||cruising)passSpeed=limit;
             float stop=1.04f+speed*.16f+speed*speed/(ValleyWeather.Storm?10:15.6f);
             bool urgent=!cruising||limit<planned||delta.sqrMagnitude<stop*stop;
@@ -734,6 +801,21 @@ namespace ValleyCamcorder
             if(cruising){
                 if(speed>3&&speed>limit-.19f)push=false;
                 sprint&=speed>1.45f&&Mathf.Abs(turn)<21&&bike.transform.up.y>.96f;
+                // Engage the existing higher gear sooner out of a low
+                // speed turn, but only once the fork is straight and both
+                // main wheels are supporting the rider. Never exceed the
+                // current lane, crest, stop, turn or pedestrian limits.
+                bool shortLeg=delta.sqrMagnitude<=35*35;
+                if(shortLeg&&rideMeters!=null){
+                    rideMeters.shortTime+=dt;rideMeters.shortMetres+=speed*dt;
+                }
+                if(!sprint&&push&&shortLeg&&speed>.68f&&limit>4.2f&&speed<limit-.91f&&limit==planned&&
+                   laneAge>=0&&laneClear>Mathf.Max(5,stop+1.5f)&&Mathf.Abs(turn)<7&&Mathf.Abs(bike.Steer)<3&&
+                   bike.transform.up.y>.96f&&Mathf.Abs(bike.Motion.Grade)<.13f&&
+                   bike.wheels[0].isGrounded&&bike.wheels[1].isGrounded){
+                    sprint=true;
+                    if(rideMeters!=null)rideMeters.quickTime+=dt;
+                }
             }
             bike.Input(push?1:0,steer,slow,emergency,
                 remaining>0&&refillPhase<=0&&PatrolSiren(dt,bike),false,sprint);

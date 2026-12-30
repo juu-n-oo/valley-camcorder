@@ -30,6 +30,26 @@ namespace ValleyCamcorder
         float strokeError;
         Collider roadContact;
 
+        // Like ResolveHull, retry a full broadphase buffer before
+        // deciding. A scout and the parts of a nearby bicycle can fill
+        // the first 32 slots by themselves. Saturation still fails closed.
+        int RoadContacts(Vector3 at,Quaternion q,float step,float scale,out Collider[] contacts)
+        {
+            var centre=at+q*Vector3.up*(1.33f*scale+step*.5f);
+            var half=new Vector3(.936f*scale,1.20f*scale-step*.5f,1.83f*scale);
+            return ClearanceBox(centre,half,q,out contacts);
+        }
+
+        int ClearanceBox(Vector3 centre,Vector3 half,Quaternion q,out Collider[] contacts)
+        {
+            contacts=solids;
+            int count=Physics.OverlapBoxNonAlloc(centre,half,contacts,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(count<contacts.Length)return count;
+            crowdedHull??=new Collider[96];
+            contacts=crowdedHull;
+            return Physics.OverlapBoxNonAlloc(centre,half,contacts,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
         void PedestrianInside(Collider obstacle,float scale)
         {
             if(obstacle is not CapsuleCollider capsule||Mathf.Abs(Speed)>.85f)return;
@@ -97,16 +117,14 @@ namespace ValleyCamcorder
             var next=pos;
             next.y=Mathf.MoveTowards(pos.y,Mathf.Clamp(mean,lo+pad,hi-pad),Mathf.Min(.043f,dt*1.48f));
             if(Mathf.Max(lo-next.y,next.y-hi)>=peak-.0001f)return false;
-            var half=new Vector3(.936f*scale,1.20f*scale-step*.5f,1.83f*scale);
             for(int k=1;k<=2;k++){
                 var p=Vector3.Lerp(pos,next,k*.5f);
                 var r=Quaternion.Slerp(before,q,k*.5f);
                 if(!ClearVehicleEnvelope(p,r,scale)||!amphibious&&
                    owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))return false;
-                int n=Physics.OverlapBoxNonAlloc(p+r*Vector3.up*(1.33f*scale+step*.5f),half,solids,r,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-                if(n==solids.Length)return false;
-                for(int i=0;i<n;i++)if(!Self(solids[i]))return false;
+                int n=RoadContacts(p,r,step,scale,out var contacts);
+                if(n==contacts.Length)return false;
+                for(int i=0;i<n;i++)if(!Self(contacts[i]))return false;
             }
             roadReseats++;
             reseatAfter=Time.time;
@@ -115,8 +133,90 @@ namespace ValleyCamcorder
         }
 
         float missedUntil;
-        int missedGear;
+        int missedGear,nearRefusals,cyclePushes;
         Vector3 missedAt;
+        float contactTime,cycleAfter;
+        ValleyBicycle lastCycle;
+        Vector3 firstCycle;
+        int pushesOnCycle;
+
+        // A parked bicycle can settle into a safety box after the car
+        // stopped. Transfer a small impulse only on measured, persistent
+        // contact. The failed Drive step stays failed. No vehicle, actor
+        // or bike transform is changed here and the next frame repeats
+        // the full bumper, floor, pedestrian and body checks.
+        void TransferCycleContact(Collider contact,float step,float scale,float throttle)
+        {
+            if(Time.time<cycleAfter||Time.time<pedestrianUntil||Mathf.Abs(throttle)<.04f||
+               Mathf.Abs(Speed)>.85f||flight>=0||liftOver>.002f||Leaving||Human||Repairing||Hull<=25||
+               !MatchDriverReady||!DrivesMatchVehicle(detourDriver)||stuck<.13f)return;
+            cycleAfter=Time.time+.24f;
+            var bike=contact.GetComponentInParent<ValleyBicycle>();
+            if(!bike||bike.Occupied||bike.Claim||bike.Owner is ValleyPlayer||bike.Dismounting)return;
+            var body=bike.Body;
+            if(!body||body.isKinematic||!body.detectCollisions||body.constraints!=RigidbodyConstraints.None||
+               body.linearVelocity.sqrMagnitude>.16f||body.angularVelocity.sqrMagnitude>1.56f)return;
+            var p=transform.position;
+            var q=transform.rotation;
+            if(Afloat(p))return;
+            int count=RoadContacts(p,q,step,scale,out var touching);
+            if(count==touching.Length)return;
+            bool actual=false;
+            for(int i=0;i<count;i++){
+                var c=touching[i];
+                if(Self(c)||Released(c))continue;
+                if(!c.transform.IsChildOf(bike.transform))return;
+                if(c==contact)actual=true;
+            }
+            if(!actual)return;
+            var centre=bike.FrameCentre;
+            if(lastCycle!=bike){
+                lastCycle=bike;firstCycle=centre;pushesOnCycle=0;
+            }
+            if(pushesOnCycle>=5||(centre-firstCycle).sqrMagnitude>.36f)return;
+            // Work outwards through the nearest side or end. A bicycle
+            // underneath the central floor needs a different exit.
+            var local=Quaternion.Inverse(q)*(centre-p);
+            float dx=Mathf.Abs(local.x)-.936f*scale,dz=Mathf.Abs(local.z)-1.83f*scale;
+            if(Mathf.Max(dx,dz)<-.22f||Mathf.Max(dx,dz)>.66f)return;
+            var axis=dx>dz?Vector3.right*Mathf.Sign(local.x):Vector3.forward*Mathf.Sign(local.z);
+            var away=Vector3.ProjectOnPlane(q*axis,Vector3.up).normalized;
+            if(away.sqrMagnitude<.99f)return;
+            // Guard the receiving space separately. No push at a ledge,
+            // into water or a nearby pedestrian, fixture or parked car.
+            var goal=centre+away*.42f;
+            if(!owner.world.Map.Walkable(goal)||FlightSurface(goal,out _)||
+               !DriveSurface(goal,out var floor,out var bed)||!bed.collider||
+               bed.collider.transform.IsChildOf(bike.transform)||bed.normal.y<.94f||
+               Mathf.Abs(floor.y-bike.transform.position.y)>.24f||
+               owner.world.Map.RiverAbove(floor+Vector3.up*.055f))return;
+            count=ClearanceBox(floor+Vector3.up*.78f,new Vector3(.69f,.66f,.66f),Quaternion.LookRotation(away),out touching);
+            if(count==touching.Length)return;
+            for(int i=0;i<count;i++){
+                var c=touching[i];
+                if(!Self(c)&&!c.transform.IsChildOf(bike.transform))return;
+            }
+            float impulse=body.mass*Mathf.Clamp(.56f-Vector3.Dot(body.linearVelocity,away),0,.62f);
+            body.AddForce(away*impulse,ForceMode.Impulse);
+            pushesOnCycle++;cyclePushes++;
+            if(traceDetours)FieldFrameReport.Trace($"DRIVE-CYCLE t={Time.time:F2} slot={detourDriver.MatchSlot+1} at={p:F2} bike={centre:F2} away={away:F2} impulse={impulse:F2} pushes={pushesOnCycle} moved={Vector3.Distance(centre,firstCycle):F2}");
+        }
+
+        string RoadWitness()
+        {
+            if(!roadContact)return "owner=-";
+            var other=roadContact.GetComponentInParent<ValleyHouseArmor>();
+            var bike=roadContact.GetComponentInParent<ValleyBicycle>();
+            var actor=roadContact.GetComponentInParent<ValleyCharacterDemo>();
+            string key=other?"car"+(other.npc?other.npc.MatchSlot+1:0):
+                       bike?(bike.Occupied?"ridden":bike.Claim?"reserved":"cycle"):
+                       actor?"foot"+(actor.MatchSlot+1):"scene";
+            var parent=roadContact.transform.parent;
+            string part=parent?parent.name.Replace(' ','_'):"-";
+            float gap=other?RoadGap(other.transform.position-transform.position,transform.rotation,
+                other.transform.rotation,SizeFactor,other.SizeFactor,other):-1;
+            return $"owner={key} part={part} shape={roadContact.GetType().Name} centre={roadContact.bounds.center:F2} age={Time.time-contactTime:F2} tiltGap={gap:F3}";
+        }
 
         void CancelDetour()
         {
@@ -126,6 +226,8 @@ namespace ValleyCamcorder
             detourDriver=null;
             missedUntil=0;roadReseats=0;strokeError=0;
             roadRejection=null;roadContact=null;
+            nearRefusals=cyclePushes=pushesOnCycle=0;
+            lastCycle=null;
         }
 
         // Natural matches do not start the campaign event buffer. Keep
@@ -139,13 +241,13 @@ namespace ValleyCamcorder
             var pos=transform.position;
             var body=hit?hit:detour.front;
             bool breakable=body&&ValleyMapInteractions.Breachable(body,owner.world);
-            FieldFrameReport.Trace($"DRIVE-ROUTE t={Time.time:F2} slot={driver.MatchSlot+1} kind={(Scout?"S":tracks?"T":"W")} state={phase} hp={Hull:F1} tries={detourTry} at={pos:F2} yaw={transform.eulerAngles.y:F1} gear={detour.gear} turn={detour.angle:F0} pivot={detour.pivot} budget={detour.metres:F2} moved={Vector3.Distance(pos,detourOrigin):F2} ground={drops} solid={solid} wet={wet} obstacle={(body?body.name:"-")} breakable={breakable} rams={detourRam} disabled={detourClear} live={(roadContact?roadContact.name:"-")} reject={roadRejection??"-"} strokeMm={strokeError*1000:F1} reseated={roadReseats}");
+            FieldFrameReport.Trace($"DRIVE-ROUTE t={Time.time:F2} slot={driver.MatchSlot+1} kind={(Scout?"S":tracks?"T":"W")} state={phase} hp={Hull:F1} tries={detourTry} at={pos:F2} yaw={transform.eulerAngles.y:F1} gear={detour.gear} turn={detour.angle:F0} pivot={detour.pivot} budget={detour.metres:F2} moved={Vector3.Distance(pos,detourOrigin):F2} ground={drops} solid={solid} wet={wet} obstacle={(body?body.name:"-")} breakable={breakable} rams={detourRam} disabled={detourClear} live={(roadContact?roadContact.name:"-")} reject={roadRejection??"-"} strokeMm={strokeError*1000:F1} reseated={roadReseats} nearRefused={nearRefusals} cyclePushes={cyclePushes} {RoadWitness()}");
         }
 
         // Score an arc with the real wheelbase, body depth and ride height.
         // A narrow opening on a single ray is not sufficient support.
         bool TestRoadPose(ref Vector3 point,ref Quaternion heading,bool push,
-                          ref int drops,ref int solidsHit,ref int wet,ref Collider blocker,out Collider breakable)
+                          ref int drops,ref int solidsHit,ref int wet,ref Collider blocker,out Collider breakable,float settle=1)
         {
             breakable=null;
             float scale=SizeFactor,step=tracks?.69f:.235f;
@@ -165,14 +267,13 @@ namespace ValleyCamcorder
             }
             point.y=level;
             var flat=Quaternion.Euler(0,heading.eulerAngles.y,0);
-            heading=flat*Quaternion.FromToRotation(Vector3.up,(Vector3.up+tilt).normalized);
+            var target=flat*Quaternion.FromToRotation(Vector3.up,(Vector3.up+tilt).normalized);
+            heading=settle>=1?target:Quaternion.Slerp(heading,target,settle);
             if(!ClearVehicleEnvelope(point,heading,scale)){solidsHit++;return false;}
-            int count=Physics.OverlapBoxNonAlloc(point+heading*Vector3.up*(1.33f*scale+step*.5f),
-                new Vector3(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,heading,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            if(count==solids.Length){solidsHit++;return false;}
+            int count=RoadContacts(point,heading,step,scale,out var contacts);
+            if(count==contacts.Length){solidsHit++;return false;}
             for(int i=0;i<count;i++){
-                var body=solids[i];
+                var body=contacts[i];
                 if(Self(body)||StairContact(body,point)||body.name=="Loose fragment"||
                     ValleyFallen.Live>0&&body.TryGetComponent<ValleyFallen>(out _))continue;
                 blocker=body;
@@ -217,7 +318,14 @@ namespace ValleyCamcorder
                 var point=origin;
                 bool clear=true;
                 for(int i=1;i<=steps;i++){
-                    heading=Quaternion.AngleAxis(14*sign,Vector3.up)*heading;
+                    // A 14-degree pivot can skip the corner of a bumper.
+                    if(i==1){
+                        heading=Quaternion.AngleAxis(3*sign,Vector3.up)*heading;
+                        if(!TestRoadPose(ref point,ref heading,false,ref drops,ref solidsHit,ref wet,ref blockedBy,out _,.65f)){
+                            nearRefusals++;clear=false;break;
+                        }
+                    }
+                    heading=Quaternion.AngleAxis((i==1?11:14)*sign,Vector3.up)*heading;
                     if(!TestRoadPose(ref point,ref heading,false,ref drops,ref solidsHit,ref wet,ref blockedBy,out _)){
                         clear=false;break;
                     }
@@ -227,9 +335,24 @@ namespace ValleyCamcorder
                 for(int i=1;i<=length;i++){
                     float change=!pivot&&i<=5?yawStep:0;
                     yaw+=change;
-                    heading=Quaternion.AngleAxis(change,Vector3.up)*heading;
-                    point+=heading*Vector3.forward*(gear*.42f);
-                    if(!TestRoadPose(ref point,ref heading,gear>0,ref drops,ref solidsHit,ref wet,ref blockedBy,out var obstacle))break;
+                    Collider obstacle=null;
+                    // Check the first 45 mm and first half segment. Wheel
+                    // lock builds over the first 0.2 s in Drive. A turn
+                    // already at full lock 42 cm away is not an entrance.
+                    // Keep the same total distance and heading per arc.
+                    for(int sub=i==1?0:2;sub<3;sub++){
+                        float arc=i>1?1:sub==0?.04f:sub==1?.34f:.62f;
+                        float travelStep=i>1?.42f:sub==0?.045f:sub==1?.165f:.21f;
+                        heading=Quaternion.AngleAxis(change*arc,Vector3.up)*heading;
+                        point+=heading*Vector3.forward*(gear*travelStep);
+                        if(!TestRoadPose(ref point,ref heading,gear>0,ref drops,ref solidsHit,ref wet,
+                                         ref blockedBy,out var stop,sub==0?.65f:sub==1?.82f:1)){
+                            if(sub<2)nearRefusals++;
+                            clear=false;break;
+                        }
+                        if(stop&&!obstacle)obstacle=stop;
+                    }
+                    if(!clear)break;
                     float distance=i*.42f;
                     if(i<3&&!obstacle)continue;
                     var travel=Vector3.ProjectOnPlane(point-origin,Vector3.up);

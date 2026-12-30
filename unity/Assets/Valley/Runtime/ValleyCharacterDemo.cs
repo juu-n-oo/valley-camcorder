@@ -867,7 +867,10 @@ namespace ValleyCamcorder
                 if(!DisplayCar){
                     var assets=guide.Equipment.Assets;
                     DisplayCar=assets.NewPart(assets.Data.carIds[Rabbit?1:0],joints[14],"Patrol diecast");
-                    DisplayCar.localPosition=new Vector3(0,-.064f,.0355f);
+                    // The patrol skeleton is child-sized. Preserve the actual
+                    // diecast dimensions, and lay the tyres on the palm.
+                    DisplayCar.localScale=Vector3.one/ValleyNajin.PatrolScale;
+                    DisplayCar.localPosition=new Vector3(0,-.064f,.05f);
                     DisplayCar.localRotation=Quaternion.Euler(98,0,0);
                 }
             }

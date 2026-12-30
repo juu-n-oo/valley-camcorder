@@ -271,7 +271,7 @@ namespace ValleyCamcorder
     if(!ResolveHull(at,q,step,scale,throttle,autoDriver,moving,out obstacleContact))ok=false;
    }
    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(at+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))ok=false;
-   bool carBlocked=!ClearVehicleEnvelope(at,q,scale,out bool landingBusy);
+   bool carBlocked=!ClearVehicleEnvelope(at,q,scale,out bool landingBusy,out var neighbour,out bool projected);
    if(carBlocked)ok=false;
    // A car that backed into a wall must first release its tail by
    // driving forward along the approach it just reversed through.
@@ -311,9 +311,11 @@ namespace ValleyCamcorder
    }
    if(!ok&&autoDriver&&detourDriver&&!onSteps){
     if(!carBlocked&&!obstacleContact&&SettleRoad(dt,step,scale,ref at,ref q))ok=true;
+    if(!carBlocked&&obstacleContact)TransferCycleContact(obstacleContact,step,scale,throttle);
     if(!ok&&traceDetours){
-     roadContact=obstacleContact;
-     roadRejection=carBlocked?"traffic":obstacleContact?"envelope":
+     roadContact=obstacleContact?obstacleContact:neighbour?neighbour.GetComponent<BoxCollider>():null;
+     contactTime=Time.time;
+     roadRejection=carBlocked?(projected?"pitchGap":"traffic"):obstacleContact?"envelope":
                    Time.time<pedestrianUntil?"pedestrian":"floorOrSweep";
     }
    }
@@ -407,10 +409,9 @@ namespace ValleyCamcorder
     if(!DriveSurface(probe,out var ground)||ground.y-probe.y>step||probe.y-ground.y>step+.41f||
        !amphibious&&owner.world.Map.RiverAbove(ground+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))return false;
    }
-   int n=Physics.OverlapBoxNonAlloc(candidate+rotation*Vector3.up*(1.33f*scale+step*.5f),
-      new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-   if(n==solids.Length)return false;
-   for(int i=0;i<n;i++)if(!Self(solids[i])&&!StairContact(solids[i],candidate))return false;
+   int n=RoadContacts(candidate,rotation,step,scale,out var contacts);
+   if(n==contacts.Length)return false;
+   for(int i=0;i<n;i++)if(!Self(contacts[i])&&!StairContact(contacts[i],candidate))return false;
    if(fraction>=1){safeDepth--;safeWrite=slot;}
    at=candidate;q=rotation;Steer=0;Speed=direction*gap*fraction/dt;
    return true;
@@ -444,16 +445,31 @@ namespace ValleyCamcorder
    bool separating=false;
    for(int pass=0;pass<2;pass++){
     separating=false;
-    int count=Physics.OverlapBoxNonAlloc(candidate+lift,half,solids,rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-    if(count==solids.Length)return false;
+    bool fixedRide=false;
+    if(pass==0&&candidate.y!=straight.y&&!ClearVehicleEnvelope(candidate,rotation,scale))return false;
+    int count=RoadContacts(candidate,rotation,step,scale,out var contacts);
+    if(count==contacts.Length)return false;
     for(int i=0;i<count;i++){
-     var c=solids[i];
+     var c=contacts[i];
      if(Self(c)||StairContact(c,candidate))continue;
      if(c is not CapsuleCollider capsule||!capsule.GetComponentInParent<ValleyCharacterDemo>()||
-        !CapsuleBehindFace(capsule,rotation,half,lift,direction))return false;
+        !CapsuleBehindFace(capsule,rotation,half,lift,direction)){
+      if(pass!=0||!detourDriver||Mathf.Abs(candidate.y-straight.y)<.00001f)return false;
+      fixedRide=true;break;
+     }
      separating=true;
     }
-    if(!separating||pass==1)break;
+    if(pass==1||!separating&&!fixedRide)break;
+    if(fixedRide){
+     // Only the suspension correction touched a hard obstacle. Test a
+     // pure translation at mid-step and again at its destination. Never
+     // relax the contact test or accept an overlap with the blocker.
+     var mid=Vector3.Lerp(transform.position,straight,.5f);
+     if(!ClearVehicleEnvelope(mid,rotation,scale))return false;
+     count=RoadContacts(mid,rotation,step,scale,out contacts);
+     if(count==contacts.Length)return false;
+     for(int i=0;i<count;i++)if(!Self(contacts[i])&&!StairContact(contacts[i],mid))return false;
+    }
     if(Mathf.Abs(straight.y-level)>.055f||!owner.world.Map.Walkable(straight)||
        !amphibious&&owner.world.Map.RiverAbove(straight+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))return false;
     candidate=straight;
@@ -542,7 +558,7 @@ namespace ValleyCamcorder
    // checks terrain, water depth, impacts and full chassis clearance.
    bool FreeArc(float turn,float gas){
     // An arc ending in open space can still clip a post on the way out.
-    return ArcClear(turn,gas,1f)&&(rockCount<2||ArcClear(turn,gas,.5f));
+    return ArcClear(turn,gas,1f)&&(rockCount<2||ArcClear(turn,gas,.5f)&&ArcClear(turn,gas,.125f));
    }
    bool ArcClear(float turn,float gas,float fraction){
     float advance=gas==0?0:.32f*fraction;
@@ -550,10 +566,9 @@ namespace ValleyCamcorder
     var at=transform.position+q*Vector3.forward*advance;
     float step=tracks?.69f:.235f,scale=SizeFactor;
     if(!ClearVehicleEnvelope(at,q,scale))return false;
-    int count=Physics.OverlapBoxNonAlloc(at+q*Vector3.up*(1.33f*scale+step*.5f),
-     new(.936f*scale,1.20f*scale-step*.5f,1.83f*scale),solids,q,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-    if(count==solids.Length)return false;
-    for(int i=0;i<count;i++)if(!Self(solids[i])&&!StairContact(solids[i],at))return false;
+    int count=RoadContacts(at,q,step,scale,out var contacts);
+    if(count==contacts.Length)return false;
+    for(int i=0;i<count;i++)if(!Self(contacts[i])&&!StairContact(contacts[i],at))return false;
     return true;
    }
    // A vehicle that actually reversed into the rear obstruction must
@@ -596,9 +611,37 @@ namespace ValleyCamcorder
     Mathf.Max(Mathf.Abs(Vector3.Dot(delta,br))-sb*width-sa*(c*width+s*lengthA),
               Mathf.Abs(Vector3.Dot(delta,b))-sb*lengthB-sa*(c*lengthA+s*width)));
   }
+  // The original bumper test protects the low underbody. In a tight
+  // convoy it can still leave the roof or the raised end of a pitched
+  // chassis inside the other's next drive check. Project the complete
+  // guard onto each road axis, using the latest Transform of both cars
+  // even when PhysX still has the other car at its last fixed step.
+  float RoadGap(Vector3 delta,Quaternion own,Quaternion other,float sa,float sb,ValleyHouseArmor car){
+   var a=own*Vector3.forward;
+   var b=other*Vector3.forward;
+   var ar=own*Vector3.right;
+   var br=other*Vector3.right;
+   var au=own*Vector3.up;
+   var bu=other*Vector3.up;
+   var x=Vector3.ProjectOnPlane(a,Vector3.up).normalized;
+   var z=Vector3.ProjectOnPlane(b,Vector3.up).normalized;
+   // Include the scout's side plates and the full 3.69 m lower box
+   // of the other shells. The overhead clearance is the Drive box.
+   float wa=(Scout?.968f:.936f)*sa,wb=(car.Scout?.968f:.936f)*sb;
+   float la=(Scout?1.895f:1.845f)*sa,lb=(car.Scout?1.895f:1.845f)*sb;
+   var centre=delta+(bu*sb-au*sa)*1.33f;
+   float Gap(Vector3 axis){
+    float ra=wa*Mathf.Abs(Vector3.Dot(ar,axis))+la*Mathf.Abs(Vector3.Dot(a,axis))+1.20f*sa*Mathf.Abs(Vector3.Dot(au,axis));
+    float rb=wb*Mathf.Abs(Vector3.Dot(br,axis))+lb*Mathf.Abs(Vector3.Dot(b,axis))+1.20f*sb*Mathf.Abs(Vector3.Dot(bu,axis));
+    return Mathf.Abs(Vector3.Dot(centre,axis))-ra-rb;
+   }
+   return Mathf.Max(Mathf.Max(Gap(x),Gap(Vector3.Cross(Vector3.up,x))),
+                    Mathf.Max(Gap(z),Gap(Vector3.Cross(Vector3.up,z))));
+  }
   float nextFlightBrake;
-  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale)=>ClearVehicleEnvelope(at,q,scale,out _);
-  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale,out bool crossing){
+  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale)=>ClearVehicleEnvelope(at,q,scale,out _,out _,out _);
+  bool ClearVehicleEnvelope(Vector3 at,Quaternion q,float scale,out bool crossing,out ValleyHouseArmor neighbour,out bool projected){
+   neighbour=null;projected=false;
    // The capsule may still be in mid-air this tick. Reserve its remaining
    // landing path for steering, a pivot, reverse and each recovery pose.
    crossing=ValleyCharacterDemo.ReservedFlight(this,at,q,scale);
@@ -611,11 +654,23 @@ namespace ValleyCamcorder
     if(Mathf.Abs(d.y)>1.25f*(scale+other))continue;
     var axis=Vector3.ProjectOnPlane(car.transform.forward,Vector3.up).normalized;
     float gap=VehicleGap(d,Vector3.ProjectOnPlane(q*Vector3.forward,Vector3.up).normalized,axis,scale,other,BumperReach,car.BumperReach);
-    if(gap>=0)continue;
-    // If spawned interlocked, allow a step that actually separates.
-    float was=VehicleGap(car.transform.position-transform.position,
-     Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized,axis,scale,other,BumperReach,car.BumperReach);
-    if(gap<=was)return false;
+    if(gap<0){
+     // A separating step must still pass the original body checks.
+     float was=VehicleGap(car.transform.position-transform.position,
+      Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized,axis,scale,other,BumperReach,car.BumperReach);
+     if(gap<=was){neighbour=car;return false;}
+    }
+    if(!npc||flight>=0||gap>1.1f*(scale+other))continue;
+    var pose=car.transform.rotation;
+    float clearance=RoadGap(d,q,pose,scale,other,car);
+    // This extra buffer is a steering constraint only. Never grant
+    // permission to drive through a car on the basis of a projection.
+    // Leave seven centimetres when closing, about one physics tick
+    // at crawl speed. Parallel or separating traffic remains eligible.
+    if(clearance<.07f&&clearance<RoadGap(car.transform.position-transform.position,
+       transform.rotation,pose,scale,other,car)){
+     neighbour=car;projected=true;return false;
+    }
    }
    return true;
   }

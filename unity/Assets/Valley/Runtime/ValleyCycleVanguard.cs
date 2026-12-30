@@ -20,6 +20,8 @@ namespace ValleyCamcorder {
         internal sealed class RideMeters {
             internal float seconds,fast,metres,peak,power,soft,hard,free,turnTrim,pedalTrim;
             internal int raised,refitted,blocked,damaged,danger,timeout,repeat;
+            internal int paired,otherExit,exits,neither,extensions,crests,rollbacks;
+            internal float shortTime,shortMetres,quickTime,crestTime,trafficTime,takeUp,rollbackTime;
         }
         internal RideMeters rideMeters;
         internal RideHistory rideHistory;
@@ -143,10 +145,10 @@ namespace ValleyCamcorder {
         float rideContactUntil,rideReplan;
         Vector3 arcOrigin,escapeAxis;
         float arcSince,cycleEscapeUntil;
-        int arcTrials;
+        int arcTrials,previousExit;
         void ResetExitArc(){
             arcOrigin=patrolBike.transform.position;arcSince=Time.time;
-            cycleEscapeUntil=0;arcTrials=0;
+            cycleEscapeUntil=0;arcTrials=previousExit=0;
         }
         // A short reverse repeatedly followed by the same turn never reaches a
         // continuous low-speed timeout. Measure displacement in the world too.
@@ -164,14 +166,39 @@ namespace ValleyCamcorder {
             if(now<cycleEscapeUntil){
                 delta=escapeAxis*6;return false;
             }
-            if(now-arcSince<5.65f||patrolBike.Body.linearVelocity.sqrMagnitude>1.44f)return false;
+            // A stationary rider has a 6.4 s low-speed window. Waiting
+            // another 5.65 s to inspect the other side can miss it entirely.
+            float delay=roadPilot&&blockedRide>2.75f?3.3f:5.65f;
+            if(now-arcSince<delay||patrolBike.Body.linearVelocity.sqrMagnitude>1.44f)return false;
             if(arcTrials>=2)return true;
-            // Try each side at most once. No forced movement: use the normal
-            // terrain, rear clearance, traffic and current steering checks.
-            float sign=((rosterOrder+arcTrials)&1)==0?1:-1;
+            int sign=previousExit!=0?-previousExit:((rosterOrder+arcTrials)&1)==0?1:-1;
             arcTrials++;arcSince=now;
             if(!CycleGround(patrolBike.transform.position,out var ground))return false;
-            if(LaneDistance(ground.point,forward,sign*71,2.4f,2.72f,out _)>=2.68f){
+            // Use the same curvature as the low-speed lane planner. These
+            // short probes only choose a goal. Normal steering, ground and
+            // crossing-traffic checks must pass again before the rider moves.
+            float arc=roadPilot?Mathf.Clamp(2.7f+Mathf.Max(0,patrolBike.Speed)*.48f,3,7):2.4f;
+            const float length=2.72f;
+            bool first=LaneDistance(ground.point,forward,sign*71,arc,length,out float risk)>=length-.01f;
+            if(roadPilot){
+                bool other=LaneDistance(ground.point,forward,-sign*71,arc,length,out float opposing)>=length-.01f;
+                if(rideMeters!=null)rideMeters.paired++;
+                // If both sides were clear, favour continuing towards the
+                // objective on the gentler surface. Never keep selecting a
+                // previously unproductive side on the second attempt.
+                if(other&&previousExit==0){
+                    var lateral=Vector3.Cross(Vector3.up,forward);
+                    float toward=Vector3.Dot(delta.normalized,lateral)*sign;
+                    if(!first||opposing+toward*.62f<risk){
+                        if(!first&&rideMeters!=null)rideMeters.otherExit++;
+                        sign=-sign;first=true;
+                    }
+                }
+                if(!first&&!other&&rideMeters!=null)rideMeters.neither++;
+            }
+            if(first){
+                if(roadPilot)previousExit=sign;
+                if(rideMeters!=null)rideMeters.exits++;
                 escapeAxis=Quaternion.AngleAxis(sign*71,Vector3.up)*forward;
                 cycleEscapeUntil=now+2.72f;
                 delta=escapeAxis*6;laneAge=routeDue=blockedRide=0;
@@ -511,6 +538,7 @@ namespace ValleyCamcorder {
                 }
                 var d=s.drive;
                 Debug.Log($"MATCH RIDE CONTROL round={round} side={side.name} driver={(ValleyCharacterDemo.ClassicRide?"180":"181")} ridingS={d.seconds:F2} forwardM={d.metres:F1} peakFixedMps={d.peak:F2} above12p8S={d.fast:F2} pedalS={d.power:F2} softS={d.soft:F2} hardS={d.hard:F2} airborneS={d.free:F2} trimTurnS={d.turnTrim:F2} trimPowerS={d.pedalTrim:F2}");
+                Debug.Log($"MATCH RIDE ROAD round={round} side={side.name} pairs={d.paired} alternate={d.otherExit} bothBlocked={d.neither} exits={d.exits} extensions={d.extensions} approachS={d.shortTime:F2} approachM={d.shortMetres:F2} quickS={d.quickTime:F2} yieldS={d.trafficTime:F2} crestBrakeS={d.crestTime:F2} crestCoast={d.crests} pedalJoinS={d.takeUp:F2} rollbacks={d.rollbacks} reverseBrakeS={d.rollbackTime:F2}");
                 Debug.Log($"MATCH RIDE RESCUE round={round} side={side.name} lifts={d.raised} remounts={d.refitted} noSpace={d.blocked} unfit={d.damaged} threat={d.danger} timeout={d.timeout} repeat={d.repeat}");
                 Debug.Log($"MATCH RIDE DEPOT round={round} side={side.name} departed={s.departed} rolling={s.rolling} parked={s.parked} stalled={s.stalled} unsafeExit={s.unsafeExit} forced={s.forced}");
                 Debug.Log($"MATCH RIDE BALANCE round={round} side={side.name} regained={s.regained} rolled={s.rolled} stoppedTilt={s.leanStopped} water={s.submerged} otherForced={s.forced-s.rolled-s.leanStopped-s.submerged}");
