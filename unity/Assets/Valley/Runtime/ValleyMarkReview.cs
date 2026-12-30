@@ -133,6 +133,39 @@ namespace ValleyCamcorder
                 return n;
             }
 
+            // The Eagle uses a projected relief. A change with the relief
+            // disabled is a line on the underlying material, silhouette or
+            // shadow, not a stroke of the inscription. Sample only the flat
+            // run between bevels, with the hands already out of the pass.
+            void FlankEdges(Transform root,int sign){
+                Vector2Int Pixel(float y,float z){
+                    var p=lens.WorldToViewportPoint(root.TransformPoint(sign*.0177f,y,z));
+                    return new Vector2Int(Mathf.RoundToInt(p.x*W),Mathf.RoundToInt(p.y*H));
+                }
+                var a=Pixel(.046f,.041f);var b=Pixel(.058f,.171f);
+                int x0=Mathf.Min(a.x,b.x),x1=Mathf.Max(a.x,b.x);
+                int y0=Mathf.Min(a.y,b.y),y1=Mathf.Max(a.y,b.y);
+                if(x0<0||y0<0||x1>W||y1>H||x1<=x0+1||y1<=y0+1){
+                    Debug.LogWarning($"MARK-FLANK id=6 side={sign} framed=False");
+                    return;
+                }
+                var surface=basecoat.GetRawTextureData<Color32>();
+                var relief=ink.GetRawTextureData<Color32>();
+                int Delta(Color32 p,Color32 q)=>Mathf.Max(Mathf.Abs(p.r-q.r),
+                    Mathf.Max(Mathf.Abs(p.g-q.g),Mathf.Abs(p.b-q.b)));
+                int peakX=0,peakY=0,edges=0,marked=0;
+                for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
+                    int i=x+y*W;
+                    int dx=x>x0?Delta(surface[i],surface[i-1]):0;
+                    int dy=y>y0?Delta(surface[i],surface[i-W]):0;
+                    if(dx>=8||dy>=8)edges++;
+                    if(Delta(surface[i],relief[i])>=8)marked++;
+                    peakX=Mathf.Max(peakX,dx);
+                    peakY=Mathf.Max(peakY,dy);
+                }
+                Debug.Log($"MARK-FLANK id=6 side={sign} framed=True plate={x1-x0}x{y1-y0} reliefPx={marked} bareEdgePx={edges} peakX={peakX} peakY={peakY}");
+            }
+
             internal bool Capture(ValleyPlayer player,int id,string folder,bool save){
                 var root=player.Equipment.WeaponRoot;
                 var zone=FindMarks(player,root,id);
@@ -149,6 +182,7 @@ namespace ValleyCamcorder
                     try{
                         foreach(var r in body)r.forceRenderingOff=true;
                         clean=Compare(col,false,out clear,out high);
+                        if(id==6&&atlas.Count>0)FlankEdges(root,sign);
                     }finally{
                         foreach(var r in body)r.forceRenderingOff=false;
                     }
@@ -166,7 +200,8 @@ namespace ValleyCamcorder
             // Preserve the real camera pose, projection and both hands for
             // this sample. The visibility count uses the same reduced plate
             // as the side views. The accompanying screenshot is full size.
-            internal int Inspect(ValleyPlayer player,int id){
+            internal int Inspect(ValleyPlayer player,int id,out int strong){
+                strong=0;
                 var eye=player.view;
                 var gear=player.Equipment;
                 var zone=FindMarks(player,gear.WeaponRoot,id);
@@ -176,7 +211,13 @@ namespace ValleyCamcorder
                     lens.nearClipPlane=eye.nearClipPlane;
                     lens.fieldOfView=eye.fieldOfView;
                     lens.projectionMatrix=eye.projectionMatrix;
-                    int changed=Compare(-1,true,out int strong,out int peak);
+                    int changed=Compare(-1,true,out strong,out int peak);
+                    if(id is 6 or 25){
+                        var a=player.hands.CurrentLeft;
+                        var b=player.hands.CurrentRight;
+                        float error=1000*Mathf.Max(a?.PalmError.magnitude??0,b?.PalmError.magnitude??0);
+                        Debug.Log($"MARK-HOLD id={id} phase={gear.InspectPhase:F3} palmMm={error:F3} wristL={a?.ReviewWristBend??-1:F2} wristR={b?.ReviewWristBend??-1:F2}");
+                    }
                     Debug.Log($"MARK-INSPECT id={id} phase={gear.InspectPhase:F3} center={center:F3} heldPx={changed} edgePx={strong} peak={peak} close={gear.eagle.HasCloseMesh}");
                     return changed;
                 }finally{
@@ -201,6 +242,8 @@ namespace ValleyCamcorder
             var body=player.GetComponent<ValleyNajin>();
             var retry=player.Equipment.ReviewInsertionRetry;
             int count=0,missing=0,unseen=0;
+            bool every=BattleRules.Has("--mark-every");
+            bool detail=BattleRules.Has("--mark-turns");
             if(body)body.ReviewStepSeconds=dt;
             try{
                 using var sheet=new MarkSheet(player.view);
@@ -213,12 +256,17 @@ namespace ValleyCamcorder
                     bool ready=gear.Selected==id&&gear.Visible;
                     if(!ready||!sheet.Capture(player,id,folder,save))++missing;
                     body?.RestoreDisplay();
-                    if(!ready||id is not (21 or 22))continue;
+                    if(!ready||!every&&id is not (21 or 22))continue;
                     // A hand over the static side camera is not evidence of
                     // missing lettering. Test the normal examine input too.
                     int views=0,changed=0,seen=0;
-                    bool detail=BattleRules.Has("--mark-turns");
-                    float[] keys=detail?new[]{.304f,.548f,.61f,.662f,.712f,.758f}:new[]{.304f,.662f};
+                    int best=-1,bestStrong=-1;
+                    float bestPhase=0;
+                    // Keep every reverse-flank sample. On 25 the only
+                    // marked face is the first one, before the wrist turn.
+                    float[] keys=detail&&id==25?new[]{.213f,.253f,.304f,.355f,.548f,.61f,.662f,.712f,.758f}:
+                        detail?new[]{.304f,.548f,.61f,.662f,.712f,.758f}:
+                        every?new[]{.242f,.304f,.61f,.712f}:new[]{.304f,.662f};
                     for(float t=0;t<ValleyEquipment.Phrase(id).length+.06f;t+=dt){
                         float before=gear.InspectPhase;
                         player.Step(dt,new ValleyPlayer.Controls{examine=t==0});
@@ -226,15 +274,22 @@ namespace ValleyCamcorder
                         if(views>=keys.Length||before>=keys[views]||now<keys[views])continue;
                         yield return frame;
                         ++views;
-                        if(save)SaveIndexFrame(folder,$"Mark-{id:D2}-inspect-{views}",null);
-                        int amount=sheet.Inspect(player,id);
+                        if(save&&(!every||id is 21 or 22))SaveIndexFrame(folder,$"Mark-{id:D2}-inspect-{views}",null);
+                        int amount=sheet.Inspect(player,id,out int strong);
+                        // Keep the best real examine frame with both hands.
+                        // Report weak-only differences separately so a few
+                        // bright edges cannot masquerade as legible text.
+                        if(strong>bestStrong||strong==bestStrong&&amount>best){
+                            best=amount;bestStrong=strong;bestPhase=now;
+                            if(every&&save)SaveIndexFrame(folder,$"Mark-{id:D2}-held",null);
+                        }
                         if(amount>0)seen++;
                         changed+=amount;
                         body?.RestoreDisplay();
                     }
                     bool visible=views==keys.Length&&seen>=(detail?3:1);
                     if(!visible)++unseen;
-                    Debug.Log($"MARK-PLAY id={id} views={views} heldPx={changed} visible={visible} seen={seen}");
+                    Debug.Log($"MARK-PLAY id={id} views={views} heldPx={changed} visible={visible} seen={seen} bestPx={best} strongPx={bestStrong} bestPhase={bestPhase:F3}");
                 }
             }finally{
                 if(body)body.ReviewStepSeconds=null;

@@ -1206,12 +1206,9 @@ namespace ValleyCamcorder
 
         [Range(.95f,2.4f)] public float freezeDistance=1.7f;
         [Range(1,12)] public float freezeCooldown=4;
-        [Range(.4f,5)] public float freezeReplyDelay=1.5f;
-        public bool allowFreezeReply=true;
         internal ValleyCharacterDemo FreezePartner {get;private set;}
-        internal bool FrozenByNpc {get;private set;}
         ValleyCharacterDemo freezeCandidate;
-        float freezeSince,freezeReady,freezeStart,freezeNoticeUntil;
+        float freezeReady,freezeStart,freezeNoticeUntil;
         bool restoreToy,playingFreeze;
         string freezeNotice;
 
@@ -1234,18 +1231,21 @@ namespace ValleyCamcorder
 
         bool StepFreeze(float dt,bool pressed)
         {
+            // Only the practice roster accepts a deliberate challenge. Looking at a
+            // soldier in a match must never lock input or interrupt other patrols.
+            if(!managingPractice||(!InRange&&BattleLive)){
+                if(playingFreeze||freezeCandidate)EndFreeze();
+                freezeNoticeUntil=0;
+                return false;
+            }
             if(!playingFreeze)
             {
-                var previous=freezeCandidate;
-                if(previous)previous.Response=ValleyCharacterDemo.Greeting.Patrol;
+                if(freezeCandidate)freezeCandidate.Response=ValleyCharacterDemo.Greeting.Patrol;
                 freezeCandidate=null;
-                // An explicitly spawned practice partner also exists in the map review scene,
-                // where no training range is marked. Keep live matches on the rival roster.
-                bool practice=InRange||(managingPractice&&!BattleLive);
-                if((practice?!managingPractice:!BattleLive)||life<freezeReady||Swimming||Prone||held||seated||
+                if(life<freezeReady||Swimming||Prone||held||seated||
                    !body.isGrounded||gesture!=Gesture.Idle||Equipment.Busy)return false;
                 float nearest=freezeDistance;
-                foreach(var npc in (practice?attendants:rivals))
+                foreach(var npc in attendants)
                 {
                     if(!npc||npc.Fallen||npc.Swimming||!npc.isActiveAndEnabled)continue;
                     var delta=npc.Position-transform.position;
@@ -1259,12 +1259,10 @@ namespace ValleyCamcorder
                     freezeCandidate=npc;
                 }
                 if(!freezeCandidate)return false;
-                if(previous!=freezeCandidate)freezeSince=life;
                 freezeCandidate.Response=ValleyCharacterDemo.Greeting.Talking;
-                if(!pressed&&(!allowFreezeReply||life-freezeSince<freezeReplyDelay))return false;
-                FrozenByNpc=!pressed;
+                if(!pressed)return false;
                 FreezePartner=freezeCandidate;
-                FreezePartner.Response=FrozenByNpc?ValleyCharacterDemo.Greeting.Calling:ValleyCharacterDemo.Greeting.Yielding;
+                FreezePartner.Response=ValleyCharacterDemo.Greeting.Yielding;
                 FreezePartner.InExchange=playingFreeze=true;
                 freezeStart=life;
                 restoreToy=toyDrawn;
@@ -1288,13 +1286,13 @@ namespace ValleyCamcorder
             pitch=Mathf.MoveTowards(pitch,0,dt*160);
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             other.ExchangePhase=progress;
-            other.Answering=FrozenByNpc;
-            Prompt=FrozenByNpc?"FREEZE!   HOLD STILL!":"OK, YOU WIN!";
+            other.Answering=false;
+            Prompt="OK, YOU WIN!";
             Equipment.Advance(dt,false,false,false,false,0,0,gait);
             Animate(dt,default);
             if(progress>=1)
             {
-                freezeNotice=FrozenByNpc?"NPC WINS":"YOU WIN";
+                freezeNotice="YOU WIN";
                 freezeNoticeUntil=life+.85f;
                 EndFreeze();
             }

@@ -61,8 +61,8 @@ namespace ValleyCamcorder
         internal float Pressure=>pressure;
         internal Vector2 Drift=>breathing;
         internal Vector2 Lag=>follow;
-        internal Vector3 SwayAngles=>new(-.33f*breathing.y-1.55f*follow.y,
-            .31f*breathing.x-2.04f*follow.x,-.24f*breathing.x+1.73f*follow.x);
+        internal Vector3 BreathAngles=>new(-.33f*breathing.y,.31f*breathing.x,-.24f*breathing.x);
+        internal Vector3 SwayAngles=>BreathAngles+new Vector3(-1.55f*follow.y,-2.04f*follow.x,1.73f*follow.x);
         internal Vector3 SwayOffset=>new(.0024f*breathing.x-.012f*follow.x,
             .0026f*breathing.y+.009f*follow.y,-.0013f*breathing.y);
         internal Vector3 Setback=>new(.0013f*wrist.y,.18f*pressure-.00042f*wrist.x,-pressure);

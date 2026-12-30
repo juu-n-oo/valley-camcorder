@@ -84,7 +84,7 @@ namespace ValleyCamcorder
    }
   }
   bool CheckArms(string tag){
-   int arms=0,inside=0,distal=0;
+   int arms=0,inside=0,distal=0,ends=0;
    float width=0,extension=-1;
    var baked=new Mesh();
    try{
@@ -98,12 +98,16 @@ namespace ValleyCamcorder
      var elbow=bones[upper+1];
      Vector3 Rest(int k)=>ValleyNajinAssets.Point(ValleyNajinAssets.Data.rig[k].at);
      var fore=2*(Rest(left?23:24)-Rest(upper+1));
-     var wrist=elbow.position+elbow.rotation*fore;
-     var direction=(elbow.rotation*fore).normalized;
+     // The full avatar is scaled beneath its parent. Omitting that
+     // scale moved the sampled end 71.49 mm past the actual wrist.
+     var wrist=elbow.TransformPoint(fore);
+     var direction=(wrist-elbow.position).normalized;
      skin.BakeMesh(baked,true);
      arms++;
      var bind=skin.sharedMesh.vertices;
      var vertices=baked.vertices;
+     float tip=float.NegativeInfinity;
+     int firstDistal=distal;
      for(int n=0;n<vertices.Length;n++){
       var v=skin.transform.TransformPoint(vertices[n]);
       var along=Vector3.Dot(v-start,axis);
@@ -113,13 +117,22 @@ namespace ValleyCamcorder
       }
       if(Vector3.Dot(bind[n]-Rest(upper+1),fore.normalized)>fore.magnitude-.014f){
        distal++;
-       extension=Mathf.Max(extension,Vector3.Dot(v-wrist,direction));
+       tip=Mathf.Max(tip,Vector3.Dot(v-wrist,direction));
       }
      }
-     WritePose(tag,left,skin,wrist);
+     // A separate upper-arm panel shares this name. Never overwrite
+     // a posed wrist export with the shoulder when enumeration changes.
+     if(distal>firstDistal){
+      if(!float.IsFinite(tip))return Require(false,"Non-finite wrist contact "+tag);
+      ends|=left?1:2;
+      extension=Mathf.Max(extension,tip);
+      var contact=(left?player.hands.CurrentLeft:player.hands.CurrentRight).frame;
+      Debug.Log($"MARBLE WRIST stage={tag} left={left} vertices={vertices.Length} endMm={1000*tip:F3} handMm={1000*Vector3.Distance(contact.position,wrist):F3} elbowScale={elbow.lossyScale.x:F4}");
+      WritePose(tag,left,skin,wrist);
+     }
     }
    }finally{Destroy(baked);}
-   return Require(arms>=2&&inside>0&&distal>0&&width<.045f&&extension<.007f,
+   return Require(arms>=2&&inside>0&&distal>0&&ends==3&&width<.045f&&extension<.007f,
     $"Najin {tag} arms {arms}, sleeve skin radius {width*1000:F2} mm, wrist end {extension*1000:F2} mm");
   }
   // Freeze skin and prop at the same instant in prop-local space.
@@ -1362,9 +1375,32 @@ namespace ValleyCamcorder
    if(!Require(GlassSize(),"20 display marbles measure 16 mm without mutual overlap"))yield break;
    Capture("01-smg-ready.png");
    var avatar=player.GetComponent<ValleyYunmi>();
-   avatar.ThirdPerson=true;yield return Frames(4,default);yield return null;
+   var inspectionBody=player.GetComponent<ValleyNajin>();
+   if(!Require(inspectionBody,"Najin body for magazine display"))yield break;
+   var viewScale=gear.PresentationRoot.localScale;
+   IEnumerator ShowBody(int frames){
+    // This suite steps a disabled player. Pair each LateUpdate fit with
+    // the restoration normally performed in ValleyPlayer.Update, including
+    // rendered frames which contain no physics tick.
+    avatar.ThirdPerson=true;
+    for(int i=0;i<frames;i++){
+     inspectionBody.RestoreDisplay();
+     player.Step(.02f,default);
+     yield return new WaitForEndOfFrame();
+    }
+   }
+   bool CheckDisplay(string tag,bool third){
+    float factor=third?inspectionBody.DisplayFactor:1;
+    var scale=gear.PresentationRoot.localScale;
+    return Require(gear.Visible&&(!third||inspectionBody.ExternalBodyFrame&&factor<.999f)&&
+     (scale-viewScale*factor).sqrMagnitude<1e-8f,
+     $"Magazine display {tag} scale={scale.x:F4} base={viewScale.x:F4} factor={factor:F4}");
+   }
+   yield return ShowBody(4);
+   if(!CheckDisplay("full",true))yield break;
    CaptureMagazine("02-full-magazine.png");
-   avatar.ThirdPerson=false;yield return Frames(4,default);
+   avatar.ThirdPerson=false;inspectionBody.RestoreDisplay();yield return Frames(4,default);
+   if(!CheckDisplay("return",false))yield break;
    var before=gear.Shots;
    yield return Frames(35,new ValleyPlayer.Controls{trigger=true,triggerHeld=true});
    yield return Frames(16,default);
@@ -1450,12 +1486,14 @@ namespace ValleyCamcorder
    if(!CheckArms("inspection"))yield break;
    if(!Require(points.Length==20&&points.All(v=>v.z>0&&v.x>.03f&&v.x<.97f&&v.y>.03f&&v.y<.97f),"20 glass centres framed during first-person inspection"))yield break;
    if(!Require(glassClearance>=0,$"Inspection glass to left pad margin {glassClearance*1000:F2} mm"))yield break;
-   avatar.ThirdPerson=true;yield return null;yield return null;
-   if(!CheckArms("third person"))yield break;
+   yield return ShowBody(2);
+   if(!CheckDisplay("inspection",true)||!CheckArms("third person"))yield break;
    var portrait=player.transform.position+Vector3.up*1.08f;
    CaptureAt("17-najin-side.png",portrait+player.transform.right*.91f+player.transform.forward*.56f+Vector3.up*.12f,portrait+player.transform.forward*.18f,54);
    CaptureAt("17-najin-other.png",portrait-player.transform.right*.91f+player.transform.forward*.56f+Vector3.up*.12f,portrait+player.transform.forward*.18f,54);
-   CaptureMagazine("05-inspected-glass.png");avatar.ThirdPerson=false;yield return Frames(115,default);
+   CaptureMagazine("05-inspected-glass.png");
+   avatar.ThirdPerson=false;inspectionBody.RestoreDisplay();yield return Frames(115,default);
+   if(!CheckDisplay("reseated",false))yield break;
    if(!Require(!gear.Busy,"Inspection reseats the filled magazine"))yield break;
    // Sphere sweep catches an edge that its centre ray passes outside.
    var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);wall.name="Marble grazing contact test";
@@ -1493,15 +1531,24 @@ namespace ValleyCamcorder
    Capture("08-walk.png");
    player.Step(.02f,new ValleyPlayer.Controls{slot=5});yield return Frames(110,default);
    if(!Require(gear.FlagSelected&&gear.Visible,"Flag case visible for carry review"))yield break;
-   var rest=gear.WeaponRoot.localRotation;
-   float swing=0;
+   // The breathing phase advances throughout this un-aimed carry test.
+   // Measure residual gait at the current phase, not against a frozen breath.
+   // Keep lag, recoil and wrist offsets, and separately bound the visible step.
+   Quaternion CarryTurn()=>Quaternion.Inverse(Quaternion.Euler(gear.motion.BreathAngles))*gear.WeaponRoot.localRotation;
+   var rawRest=gear.WeaponRoot.localRotation;
+   var rest=CarryTurn();
+   float swing=0,visibleSwing=0;
    for(int tick=0;tick<35;tick++){
     yield return Frames(1,new ValleyPlayer.Controls{move=Vector2.up});
-    swing=Mathf.Max(swing,Quaternion.Angle(rest,gear.WeaponRoot.localRotation));
+    swing=Mathf.Max(swing,CarryAngle(rest,CarryTurn()));
+    visibleSwing=Mathf.Max(visibleSwing,CarryAngle(rawRest,gear.WeaponRoot.localRotation));
    }
    Capture("08-flag-walk.png");
    yield return Frames(40,default);
-   if(!Require(swing>.15f&&swing<2&&Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag walk peak {swing:F2} degrees and return to rest"))yield break;
+   float residue=CarryAngle(rest,CarryTurn());
+   float driftSwing=CarryAngle(rawRest,gear.WeaponRoot.localRotation);
+   if(!Require(gear.motion.slot==5&&swing>.15f&&swing<2&&visibleSwing<2&&residue<.06f,
+       $"Flag walk peak {swing:F3} visible={visibleSwing:F3} restResidual={residue:F4} idleDrift={driftSwing:F4} degrees"))yield break;
    // Avoid the near-identity cut-off in Quaternion.Angle on small crawl turns.
    float CarryAngle(Quaternion a,Quaternion b){
     var q=Quaternion.Inverse(a)*b;
@@ -1514,7 +1561,7 @@ namespace ValleyCamcorder
     var previousPosition=player.transform.position;
     var previousTurn=gear.WeaponRoot.localRotation;
     yield return Frames(1,new ValleyPlayer.Controls{move=tick<88?Vector2.up:Vector2.zero,run=tick<19,z=tick==19||tick==88});
-    float angle=CarryAngle(rest,gear.WeaponRoot.localRotation);
+    float angle=CarryAngle(rest,CarryTurn());
     var travel=Vector3.ProjectOnPlane(player.transform.position-previousPosition,Vector3.up).magnitude;
     if(tick<19)runMetres+=travel;
     if(tick>=41&&tick<88)crawlMetres+=travel;
@@ -1529,7 +1576,7 @@ namespace ValleyCamcorder
    }
    if(!Require(runMetres>1&&crawlMetres>.4f,$"Flag displacement run {runMetres:F3} m, crawl {crawlMetres:F3} m"))yield break;
    if(!Require(!player.Prone&&runPeak>.15f&&crawlPeak>.02f&&crawlPeak<runPeak*.55f&&stepPeak<1.5f&&
-      Quaternion.Angle(rest,gear.WeaponRoot.localRotation)<.06f,$"Flag run {runPeak:F3}, crawl {crawlPeak:F3}, peak step {stepPeak:F3} degrees, returned to rest"))yield break;
+      CarryAngle(rest,CarryTurn())<.06f,$"Flag run {runPeak:F3}, crawl {crawlPeak:F3}, peak step {stepPeak:F3} degrees, return error {CarryAngle(rest,CarryTurn()):F4}"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{slot=1});yield return Frames(120,default);
    player.Warp(road,180,0);
    var samples=new System.Text.StringBuilder();
@@ -1622,7 +1669,7 @@ namespace ValleyCamcorder
    avatar.ThirdPerson=true;
    if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Talking,"Proximity greeting before exchange"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{freeze=true});
-   if(!Require(player.FreezePartner==npc&&!player.FrozenByNpc,"Dedicated interaction begins"))yield break;
+   if(!Require(player.FreezePartner==npc,"Dedicated interaction begins"))yield break;
    var pos=player.transform.position;var partner=npc.Position;
    yield return Frames(32,new ValleyPlayer.Controls{move=Vector2.up,jump=true,range=true});
    if(!Require(Vector3.Distance(pos,player.transform.position)<.01f&&Vector3.Distance(partner,npc.Position)<.01f,"Both positions held without teleport"))yield break;
@@ -1635,15 +1682,11 @@ namespace ValleyCamcorder
    player.Step(.02f,new ValleyPlayer.Controls{freeze=true});
    if(!Require(!player.FreezePartner&&!npc.InExchange,"Release and cooldown"))yield break;
    player.Warp(road,180,0);yield return Frames(210,default);
-   player.freezeReplyDelay=.4f;
    player.Warp(npc.Position-approach*1.38f,Quaternion.LookRotation(approach).eulerAngles.y,0);
-   yield return Frames(30,default);
-   Debug.Log("Reply check "+npc.Response+" delta "+(npc.Position-player.transform.position)+" busy "+gear.Busy);
-   if(!Require(player.FreezePartner==npc&&player.FrozenByNpc,"NPC reply follows proximity dwell"))yield break;
-   yield return Frames(20,default);
-   if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Calling&&npc.Answering&&npc.FingerOpening>20,"NPC-led single-hand greeting"))yield break;
-   focus=npc.Position+Vector3.up*1.27f;
-   CaptureAt("09-reply.png",focus+npc.Figure.forward*1.05f+npc.Figure.right*1.62f,focus,55);
+   for(int sample=0;sample<115;sample++){
+    yield return Frames(1,default);
+    if(!Require(!player.FreezePartner&&!npc.InExchange&&!npc.Answering,"Proximity alone must not initiate a challenge"))yield break;
+   }
    player.Warp(road,180,0);
    if(!Require(!npc.InExchange&&!player.FreezePartner&&npc.Response==ValleyCharacterDemo.Greeting.Patrol,"Warp cancels both roles"))yield break;
    player.Warp(npc.Position-Vector3.forward*2.2f,0,0);

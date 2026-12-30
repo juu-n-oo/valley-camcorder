@@ -178,13 +178,21 @@ Shader "Hidden/Valley/Tape Signal"
                 }
                 c=saturate(lerp(c,float3(1,.928,.79),_ValleyBlastExposure*.73)*vignette);
                 if(_ValleyLens.x>.001){
-                    float2 lens=(viewUV-.5-_ValleyGlassDrift.xy)*float2(_ValleyLens.y,1);
+                    // URP can use either a full-screen target or an intermediate
+                    // already cropped to the tape. Do not crop that UV twice.
+                    // Convert both axes to raster pixels, then apply the one
+                    // display-height scale shared by the rim and reticle.
+                    float2 stepUV=max(float2(abs(ddx(uv.x)),abs(ddy(uv.y))),1e-7);
+                    float2 raster=rcp(stepUV);
+                    float aspect=max(.01,_ValleyLens.y);
+                    float height=max(1,min(raster.y,raster.x/aspect));
+                    float2 lens=(uv-.5)*(raster/height)-_ValleyGlassDrift.xy*float2(aspect,1);
                     float r=length(lens);
                     float2 d=abs(lens);
                     // Give the eye ring breathing room without changing zoom.
                     float edge=smoothstep(.354,.452,r);
                     float radius=lerp(.66,.448,_ValleyLens.x);
-                    float pixel=max(.00072,_ValleyLens.z);
+                    float pixel=max(max(.00072,_ValleyLens.z),rcp(height));
                     float inside=1-smoothstep(radius-.003,radius+.004,r);
                     float lip=1-smoothstep(.001,.004,abs(r-radius-.010));
                     float3 glass=c*lerp(float3(.984,1,1.006),float3(.56,.62,.63),edge);

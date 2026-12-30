@@ -3599,7 +3599,33 @@ namespace ValleyCamcorder
    foreach(var r in contactSkin)if(!r||!r.enabled||r.forceRenderingOff||!r.gameObject.activeInHierarchy)return false;
    return true;
   }
-  Transform wristGuide;
+  Transform wristGuide,carpalFold;
+  Vector3[] heelOutline;
+  // Keep the extreme points of the actual end of this sleeve. A curved
+  // left cuff and a right cuff can present a different edge at the same
+  // flexion. Build once per view arm, no per-frame mesh reads or baking.
+  static Vector3[] HeelOutline(Vector3[] points,Vector3 center,Vector3 axis){
+   var tips=new List<Vector3>();
+   foreach(var p in points)if(Vector3.Dot(p-center,axis)>-.020f)tips.Add(p-center);
+   var edge=new HashSet<Vector3>();
+   if(tips.Count==0)return Array.Empty<Vector3>();
+   var side=Vector3.Cross(axis,Mathf.Abs(axis.y)>.9f?Vector3.right:Vector3.up).normalized;
+   for(int i=0;i<16;i++){
+    var radial=Quaternion.AngleAxis(i*22.5f,axis)*side;
+    for(int j=0;j<=4;j++){
+     float a=j*11.25f*Mathf.Deg2Rad;
+     var normal=axis*Mathf.Cos(a)+radial*Mathf.Sin(a);
+     float far=float.NegativeInfinity;
+     Vector3 rim=default;
+     foreach(var tip in tips){
+      float amount=Vector3.Dot(tip,normal);
+      if(amount>far){far=amount;rim=tip;}
+     }
+     edge.Add(rim);
+    }
+   }
+   var result=new Vector3[edge.Count];edge.CopyTo(result);return result;
+  }
   void BindViewWrist(SkinnedMeshRenderer surface){
    // Only the view rig owns this extra joint. The world rig, digits and
    // hand mesh retain their original bind poses and contact coordinates.
@@ -3612,8 +3638,10 @@ namespace ValleyCamcorder
    var wrist=2*Rest(u==3?23:24)-Rest(l);
    var axis=(wrist-Rest(l)).normalized;
    int guide=joints.Length;
+   carpalFold=new GameObject("Wrist flexion").transform;
+   carpalFold.SetParent(transform,false);carpalFold.localPosition=wrist;
    wristGuide=new GameObject("Carpal transition").transform;
-   wristGuide.SetParent(transform,false);wristGuide.localPosition=wrist;
+   wristGuide.SetParent(carpalFold,false);
    Array.Resize(ref joints,guide+1);joints[guide]=wristGuide;
    Array.Resize(ref bind,guide+1);bind[guide]=Matrix4x4.Translate(-wrist);
    for(int i=0;i<vertices.Length;i++){
@@ -3628,6 +3656,7 @@ namespace ValleyCamcorder
     weights[i]=w>=.5f?new BoneWeight{boneIndex0=guide,boneIndex1=l,weight0=w,weight1=1-w}:
                        new BoneWeight{boneIndex0=l,boneIndex1=guide,weight0=1-w,weight1=w};
    }
+   heelOutline=HeelOutline(vertices,wrist,axis);
    mesh.vertices=vertices;mesh.bindposes=bind;mesh.boneWeights=weights;surface.bones=joints;
   }
   internal void Redress()=>IndexFit.Dress(transform,bones,true);
@@ -3669,7 +3698,18 @@ namespace ValleyCamcorder
    var axis=(wrist-elbow).normalized;
    var towards=Quaternion.FromToRotation(axis,handRotation*Vector3.forward);
    var turn=Quaternion.RotateTowards(Quaternion.identity,towards,45);
-   wristGuide.SetPositionAndRotation(wrist,turn*bones[l].rotation);
+   // Let the flesh bunch along the forearm during wrist flexion. Preserve
+   // the hand, palm contacts, wrist pivot and radius in both radial axes.
+   // Only the last 55 mm of forearm skin have weights on this joint.
+   var guideRotation=turn*bones[l].rotation;
+   var direction=Quaternion.Inverse(guideRotation)*axis;
+   const float overlap=.00625f;
+   float reach=overlap;
+   foreach(var point in heelOutline)reach=Mathf.Max(reach,Vector3.Dot(point,direction));
+   var basis=Quaternion.FromToRotation(Vector3.forward,axis);
+   carpalFold.SetPositionAndRotation(wrist,basis);
+   carpalFold.localScale=new Vector3(1,1,overlap/reach);
+   wristGuide.localRotation=Quaternion.Inverse(basis)*guideRotation;
    var forearmUp=Vector3.ProjectOnPlane(bones[l].forward,axis);
    var handUp=Vector3.ProjectOnPlane(handRotation*Vector3.up,axis);
    if(handUp.sqrMagnitude>.0025f&&forearmUp.sqrMagnitude>.0025f){

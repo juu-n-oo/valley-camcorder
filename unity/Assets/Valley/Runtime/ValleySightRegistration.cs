@@ -34,25 +34,45 @@ namespace ValleyCamcorder
             28=>new(-3.4f,108.8f,16,-2.6f,111.48f,665),
             _=>new(0,135,0,0,135,180)
         };
-        // Preserve the texture and stock split. Small Blender-made collars
-        // complete three broken silhouettes. Both views use the same mesh.
+        // Each local trim follows its parent in FitScan. In particular, the
+        // rear Moving island in 6/7 travels independently of the front
+        // Safety island. The two islands on 9 and 15 both belong to Moving.
         static Mesh[] opticTrim;
-        MeshRenderer opticShell,opticEnamel;
+        MeshRenderer opticShell,opticEnamel,opticTip,opticStripe,opticSocket;
+        bool HasTrim=>WeaponId is >=6 and <=15 or >=20 and <=25 or 28;
+        Transform TrimBack=>WeaponId is 6 or 7 or 9 or 15?slide:root;
+        Transform TrimFront=>WeaponId==7?barrelGroup:root;
         void AttachOpticTrim(){
-            int id=WeaponId;
-            if(npc||id is not (10 or 21 or 22))return;
+            if(npc||!HasTrim)return;
             if(opticTrim==null||opticTrim.Length==0||!opticTrim[0])
                 opticTrim=Resources.LoadAll<Mesh>("ValleyGear/OpticRims");
-            string rim="ValleyMesh-"+id+"-12",paint="ValleyMesh-"+(id+100)+"-12";
-            foreach(var shape in opticTrim){
-                if(shape.name==rim)opticShell=Node(root,"Optical collar",shape,"Frame").GetComponent<MeshRenderer>();
-                if(shape.name==paint)opticEnamel=Node(root,"Optical inlay",shape,"Enamel").GetComponent<MeshRenderer>();
+            MeshRenderer Attach(int code,Transform holder,string label,string paint){
+                string key="ValleyMesh-"+code+"-12";
+                foreach(var shape in opticTrim){
+                    if(shape&&shape.name==key)
+                        return Node(holder,label,shape,paint).GetComponent<MeshRenderer>();
+                }
+                Debug.LogError("Missing optical collar "+key);
+                return null;
             }
-            if(!opticShell||!opticEnamel)Debug.LogError("Missing optical collar for slot "+id);
+            int id=WeaponId;
+            // Preserve a dark sight edge, with a satin finish on the
+            // reformed shoulders where they meet the original shell.
+            bool shaped=id is 10 or 11 or 12 or 13 or 20 or 23 or 24 or 25 or 28;
+            opticShell=Attach(id,TrimBack,"Optical collar",shaped?"Slide":"Frame");
+            if(id==15)opticSocket=Attach(id+400,root,"Socket shoulder","Slide");
+            opticEnamel=Attach(id+100,TrimBack,"Optical inlay","Enamel");
+            if(id is 6 or 7){
+                opticTip=Attach(id+200,TrimFront,"Optical front","Frame");
+                opticStripe=Attach(id+300,TrimFront,"Optical front inlay","Enamel");
+            }
         }
-        internal bool OpticalTrimVisible=>WeaponId is not (10 or 21 or 22)||
-            opticShell&&opticEnamel&&opticShell.enabled&&opticEnamel.enabled&&
-            !opticShell.forceRenderingOff&&!opticEnamel.forceRenderingOff;
+        static bool TrimActive(MeshRenderer part,Transform holder)=>
+            part&&part.enabled&&!part.forceRenderingOff&&part.transform.parent==holder;
+        internal bool OpticalTrimVisible=>!HasTrim||
+            TrimActive(opticShell,TrimBack)&&TrimActive(opticEnamel,TrimBack)&&
+            (WeaponId!=15||TrimActive(opticSocket,root))&&
+            (WeaponId is not (6 or 7)||TrimActive(opticTip,TrimFront)&&TrimActive(opticStripe,TrimFront));
 
         void RegisterSight(){
             if(Scoped||aim<=.005f||kit!=null)return;

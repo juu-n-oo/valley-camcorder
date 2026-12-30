@@ -28,6 +28,13 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyEquipment
     {
+        // A bench runs many player steps between two actual rendered
+        // frames. Clean only the spent shots of the previous case, after
+        // capturing its firing frame. Keep the prepared pool untouched.
+        internal void ReviewClearShots(){
+            foreach(var item in launched)if(item){item.SetActive(false);Object.Destroy(item);}
+            launched.Clear();
+        }
         internal Vector3 CycleFocus=>trackFocus;
         internal Vector3 ReviewRailAxis=>eagleSelected?eagle.root.forward:
             Current.root.TransformVector(ValleyGearAssets.Point(Current.model.muzzle)-
@@ -282,6 +289,47 @@ namespace ValleyCamcorder
             }finally{Object.Destroy(baked);}
         }
         bool caseWidePreview;
+        // Both suites use the real recording camera. Pair its viewport
+        // (owned by Tape.LateUpdate) with its projection for this run only.
+        IEnumerator ReviewViewport(bool wide,string suite,IEnumerator run){
+            var eye=player.view;
+            var previous=caseWidePreview;
+            var rect=eye.rect;
+            float aspect=eye.aspect;
+            float wanted=wide?16f/9f:4f/3f;
+            try{
+                caseWidePreview=wide;
+                eye.aspect=wanted;
+                yield return new WaitForEndOfFrame();
+                int w=eye.pixelWidth,h=eye.pixelHeight;
+                float available=Mathf.Min(Screen.height,Screen.width/wanted);
+                bool valid=h>0&&w>0&&Mathf.Abs(eye.aspect-wanted)<.006f&&
+                    Mathf.Abs(w-available*wanted)<=2&&Mathf.Abs(h-available)<=2;
+                Debug.Log($"BORE-VIEW suite={suite} wide={wide} screen={Screen.width}x{Screen.height} view={w}x{h} aspect={eye.aspect:F5} pass={valid}");
+                if(!valid){Application.Quit(1);yield break;}
+                while(true){
+                    object next;
+                    try{
+                        if(!run.MoveNext())break;
+                        next=run.Current;
+                    }catch(System.Exception error){
+                        Debug.LogException(error);
+                        Application.Quit(1);
+                        break;
+                    }
+                    yield return next;
+                }
+            }finally{
+                caseWidePreview=previous;
+                if(eye){
+                    eye.rect=rect;
+                    eye.ResetAspect();
+                    if(!Mathf.Approximately(eye.aspect,aspect))eye.aspect=aspect;
+                }
+                (run as System.IDisposable)?.Dispose();
+            }
+        }
+
         // A wrist guide can remain aligned even if the skinned meshes part.
         // At each sampled pose, intersect short lines parallel to the palm
         // axis with both posed surfaces, at the centre and around a 14 mm ring.
@@ -989,6 +1037,242 @@ namespace ValleyCamcorder
             return ok;
         }
 
+        // Use normal player controls and read the projectile after the display
+        // shoulder has settled, before the next physics step can add gravity.
+        IEnumerator ReviewBoreLine(string folder,int only,bool save,bool third,bool prone,bool crouch,bool wallAll){
+            var avatar=player.GetComponent<ValleyYunmi>();
+            var body=player.GetComponent<ValleyNajin>();
+            var gear=player.Equipment;
+            var cam=player.view;
+            var frame=new WaitForEndOfFrame();
+            var panel=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            panel.name="Bore clearance probe";
+            panel.transform.localScale=new Vector3(3.6f,3,.05f);
+            var plane=panel.GetComponent<BoxCollider>();
+            var surface=panel.GetComponent<MeshRenderer>();
+            var paint=new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            paint.color=new Color(.56f,.53f,.46f);
+            paint.SetFloat("_Smoothness",.12f);
+            surface.sharedMaterial=paint;
+            surface.enabled=plane.enabled=false;
+            const float dt=1f/60;
+            bool posts=BattleRules.Has("--weapon-line-edge");
+            bool corners=BattleRules.Has("--weapon-line-corner");
+            var sidePanel=corners?Instantiate(panel):null;
+            var sidePlane=corners?sidePanel.GetComponent<BoxCollider>():null;
+            var sideWall=corners?sidePanel.GetComponent<MeshRenderer>():null;
+            if(corners)sidePanel.name="Bore lateral clearance probe";
+            int count=0,blocked=0,errors=0,postsRun=0,postsCleared=0,sides=0,sideHits=0;
+            int VisibleStations(Ray axis,Vector3 hand){
+                float span=Vector3.Dot(axis.origin-hand,axis.direction);
+                if(third||span<=0)return 0;
+                int visible=0;
+                for(int k=0;k<=96;k++){
+                    var station=cam.WorldToViewportPoint(axis.GetPoint(-span*(k/96f)));
+                    if(station.z>=cam.nearClipPlane&&station.x>0&&station.x<1&&station.y>0&&station.y<1)visible++;
+                }
+                return visible;
+            }
+            if(body)body.ReviewStepSeconds=dt;
+            try{
+                avatar.ThirdPerson=third;
+                foreach(int id in BenchIds){
+                    if(id==5||id>29||only>0&&id!=only)continue;
+                    bool scope=id is 19 or 26 or 27 or 29;
+                    bool photo=save&&(scope||only>0||id is 1 or 2 or 3 or 6 or 11 or 12 or 15);
+                    int tests=scope||only>0||wallAll||id is 2 or 3 or 6 or 12?2:1;
+                    if(posts&&(scope||only>0||id is 3 or 12))++tests;
+                    int sideStart=tests;
+                    if(corners&&(only>0||id is 12 or 26 or 27 or 29))tests+=2;
+                    for(int trial=0;trial<tests;trial++){
+                        bool wall=trial>0,corner=trial>=sideStart,post=!corner&&trial==2;
+                        int flank=corner?(trial==sideStart?-1:1):0;
+                        if(corners)sideWall.enabled=sidePlane.enabled=false;
+                        gear.ReviewClearShots();
+                        plane.transform.localScale=new Vector3(post?.31f:3.6f,3,.05f);
+                        body?.RestoreDisplay();
+                        surface.enabled=plane.enabled=false;
+                        player.ReviewEndurance();
+                        player.shotMotion=default;
+                        player.BenchBegin(id);
+                        player.Step(dt,new ValleyPlayer.Controls{slot=id,crouch=crouch});
+                        Vector3 forward=player.transform.forward,baseAt=player.transform.position;
+                        const float depth=.30f;
+                        Vector3 outward=player.transform.right*flank;
+                        float margin=flank<0?.59f:.50f;
+                        if(corner){
+                            // The short lateral wall ends behind the front
+                            // panel. It stays outside the central sight ray.
+                            sidePlane.transform.localScale=new Vector3(.05f,3,1.6f);
+                            sidePlane.transform.SetPositionAndRotation(baseAt+Vector3.up*.93f+
+                                outward*(margin+.025f)-forward*.45f,player.transform.rotation);
+                            sideWall.enabled=sidePlane.enabled=true;
+                        }
+                        if(wall){
+                            plane.transform.rotation=player.transform.rotation;
+                            surface.enabled=plane.enabled=true;
+                        }
+                        float pitch=0,gripJump=0,upJump=0;
+                        int hiddenSteps=0,steps=0;
+                        Vector3 previousGrip=default;
+                        for(int j=0;j<86;j++){
+                            if(wall){
+                                float at=Mathf.SmoothStep(1.8f,depth,Mathf.InverseLerp(24,66,j));
+                                plane.transform.position=baseAt+Vector3.up*.93f+forward*(at+.025f);
+                                Physics.SyncTransforms();
+                            }
+                            player.ReviewEndurance();
+                            player.Step(dt,new ValleyPlayer.Controls{z=j==12&&prone!=player.Prone,crouch=crouch});
+                            pitch=Mathf.Max(pitch,Mathf.Abs(gear.CoverPitchChange));
+                            if(!third&&wall&&scope&&j>=24&&gear.Visible&&gear.Draw>.93f&&gear.FreeBore){
+                                var point=gear.MainHand.Point;
+                                var localGrip=cam.transform.InverseTransformPoint(point);
+                                if(steps>0){
+                                    gripJump=Mathf.Max(gripJump,1000*Vector3.Distance(localGrip,previousGrip));
+                                    upJump=Mathf.Max(upJump,1000*Mathf.Abs(localGrip.y-previousGrip.y));
+                                }
+                                previousGrip=localGrip;
+                                if(VisibleStations(gear.HipLine,point)==0)++hiddenSteps;
+                                ++steps;
+                            }
+                        }
+                        gear.BenchFill(gear.Capacity);
+                        int shots=gear.Shots,exits=gear.ExitSamples;
+                        string tag=$"Line-{id:D2}-{(third?3:1)}-{(corner?(flank<0?"left":"right"):post?"post":wall?"wall":"clear")}";
+                        yield return frame;
+                        // Count only stations of the actual bore between the
+                        // receiver and lip inside the eye frustum. An opaque
+                        // optic or stock can still be visible when this is zero.
+                        var bore=gear.HipLine;
+                        var restGrip=cam.transform.InverseTransformPoint(gear.MainHand.Point);
+                        var gripUv=cam.WorldToViewportPoint(gear.MainHand.Point);
+                        var tipUv=cam.WorldToViewportPoint(bore.origin);
+                        int inView=VisibleStations(bore,gear.MainHand.Point);
+                        if(steps>0)Debug.Log($"BORE-APPROACH id={id} post={post} flank={flank} hidden={hiddenSteps}/{steps} peakMm={gripJump:F2} verticalMm={upJump:F2}");
+                        if(photo)SaveIndexFrame(folder,tag+"-rest",null);
+                        yield return null;
+                        body?.RestoreDisplay();
+                        for(int i=0;i<110&&gear.Shots==shots;i++){
+                            player.ReviewEndurance();
+                            player.Step(dt,new ValleyPlayer.Controls{trigger=i==0,crouch=crouch});
+                        }
+                        yield return frame;
+                        var line=gear.MeasuredExit;
+                        float gripTravel=Vector3.Distance(restGrip,cam.transform.InverseTransformPoint(gear.MainHand.Point))*1000;
+                        var marker=third&&body?body.ThirdPersonReticleOffset:gear.ReticleOffset;
+                        Vector2 hud=MarkerBounds(cam.pixelRect,marker,gear.Aim,third).center;
+                        var focus=gear.HipPoint;
+                        float range=Vector3.Dot(focus-line.origin,line.direction);
+                        Vector3 onRay=cam.WorldToViewportPoint(line.GetPoint(range));
+                        Vector2 measured=new Vector2(cam.pixelRect.x+onRay.x*cam.pixelWidth,cam.pixelRect.y+(1-onRay.y)*cam.pixelHeight);
+                        float offset=Vector2.Distance(hud,measured);
+                        float hitGap=Vector3.Distance(line.GetPoint(range),focus)*1000;
+                        float mask=Vector3.Dot(gear.CarryEnd-baseAt,forward)-depth;
+                        float axis=gear.MeasuredExitAngle;
+                        bool fired=gear.Selected==id&&gear.Shots-shots==1&&gear.ExitSamples>exits;
+                        bool reg=gear.LastExitLipError<.001f&&axis<.075f;
+                        bool guarded=gear.ExitBlocker==plane;
+                        float stopped=depth-Vector3.Dot(gear.ExitResponse.origin-baseAt,forward);
+                        float outgoing=Vector3.Dot(gear.ExitResponse.direction,forward);
+                        bool resolved=guarded&&stopped>=0&&stopped<.06f&&outgoing<=.001f;
+                        bool ok=fired&&reg&&pitch<.05f&&prone==player.Prone&&
+                            (wall?resolved&&mask<.003f:!gear.ExitBlocker&&onRay.z>0&&range>0&&offset<1.5f&&hitGap<2);
+                        bool crosses=wall&&plane.Raycast(line,out _,1.6f);
+                        if(post){
+                            // At the edge, either a real hit or a clear shot
+                            // is possible. The straight exit ray decides.
+                            ++postsRun;
+                            if(!crosses&&!guarded)++postsCleared;
+                            float separation=Vector3.Distance(gear.CarryEnd,plane.ClosestPoint(gear.CarryEnd));
+                            ok=fired&&reg&&pitch<.05f&&prone==player.Prone&&separation>.003f&&
+                                (crosses?resolved:!gear.ExitBlocker&&onRay.z>0&&range>0&&offset<1.5f&&hitGap<2);
+                        }
+                        if(corner){
+                            ++sides;
+                            bool frontal=plane.Raycast(line,out var ahead,1.6f);
+                            bool side=sidePlane.Raycast(line,out var adjacent,1.6f);
+                            bool hitSide=side&&(!frontal||adjacent.distance<ahead.distance);
+                            if(hitSide){
+                                ++sideHits;
+                                guarded=gear.ExitBlocker==sidePlane;
+                                stopped=margin-Vector3.Dot(gear.ExitResponse.origin-baseAt,outward);
+                                outgoing=Vector3.Dot(gear.ExitResponse.direction,outward);
+                            }
+                            float sideGap=margin-Mathf.Max(Vector3.Dot(gear.CarryEnd-baseAt,outward),
+                                Vector3.Dot(gear.MainHand.Point-baseAt,outward));
+                            ok=fired&&reg&&pitch<.05f&&prone==player.Prone&&mask<.003f&&sideGap>.003f&&
+                                (frontal||side)&&guarded&&stopped>=0&&stopped<.06f&&outgoing<=.001f;
+                            Debug.Log($"BORE-CORNER id={id} third={third} side={flank} firstSide={hitSide} sideMm={sideGap*1000:F2} pass={ok}");
+                        }
+                        // A mathematically clear shot with just the end of
+                        // a lens visible still fails the standing front test.
+                        if(!third&&!prone&&!crouch&&wall&&!corner&&scope)ok&=inView>=5;
+                        if(guarded)++blocked;
+                        ++count;if(!ok)++errors;
+                        Debug.Log($"BORE-LINE id={id} third={third} wall={wall} prone={player.Prone} crouch={crouch} fired={fired} shotDeg={axis:F4} lipMm={gear.LastExitLipError*1000:F3} rayMm={hitGap:F3} markerPx={offset:F3} hud={marker:F4} pitchDeg={pitch:F4} yawDeg={gear.ReviewTuck.x:F2} boreVisible97={(third?-1:inView)} flank={flank} gripMm={restGrip.x*1000:F1},{restGrip.y*1000:F1},{restGrip.z*1000:F1} gripUV={gripUv.x:F3},{gripUv.y:F3} tipUV={tipUv.x:F3},{tipUv.y:F3} gripTravelMm={gripTravel:F2} clearanceMm={-mask*1000:F2} wallHit={guarded} post={post} intersects={crosses} stoppedMm={(guarded?stopped*1000:0):F2} exitDot={(guarded?outgoing:0):F3} pass={ok}");
+                        if(photo)SaveIndexFrame(folder,tag+"-shot",null);
+                        yield return null;
+                    }
+                }
+            }finally{
+                if(sidePanel){sidePlane.enabled=false;Destroy(sidePanel);}
+                plane.enabled=false;Destroy(panel);Destroy(paint);
+                if(body)body.ReviewStepSeconds=null;
+            }
+            if(posts&&only<=0&&(postsRun==0||postsCleared==0))++errors;
+            if(corners&&only<=0&&(sides!=8||sideHits==0))++errors;
+            Debug.Log($"BORE-LINE END count={count} blocked={blocked} posts={postsRun} clearEdges={postsCleared} corners={sides} sideHits={sideHits} failed={errors}");
+            Application.Quit(count>0&&errors==0?0:1);
+        }
+
+        // Measure the light ring on the rendered frame. Sample displaced
+        // chords on both sides of each axis to miss the wires and HUD text.
+        bool InspectLensPixels(int id,Camera eye){
+            bool offscreen=BattleRules.Has("--review-surface");
+            var image=offscreen?RenderWorldReview():ScreenCapture.CaptureScreenshotAsTexture();
+            if(!image)return false;
+            try{
+                var pixels=image.GetPixels32();
+                int w=image.width,h=image.height;
+                var frame=offscreen?new Rect(0,0,w,h):eye.pixelRect;
+                var centre=frame.center+Vector2.Scale(player.Equipment.ScopeDrift,frame.size);
+                float height=frame.height;
+                int width=Mathf.Max(2,Mathf.RoundToInt(.0058f*height));
+                float Light(bool horizontal,int x,int y){
+                    if(!horizontal)(x,y)=(y,x);
+                    if(x<0||y<0||x>=w||y>=h)return 0;
+                    var sample=pixels[y*w+x];return (sample.r+sample.g*2+sample.b)*.25f;
+                }
+                float confidence=float.PositiveInfinity;
+                float Edge(bool horizontal,int sign){
+                    float along=horizontal?centre.x:centre.y;
+                    float cross=horizontal?centre.y:centre.x;
+                    float best=-1;
+                    int radial=0;
+                    for(int r=(int)(height*.32f);r<height*.55f;r++){
+                        float response=0;
+                        for(int i=-7;i<=7;i++){
+                            if(i==0)continue;
+                            float across=height*.009f*i;
+                            int x=Mathf.RoundToInt(along+sign*Mathf.Sqrt(r*r-across*across)-.5f);
+                            int y=Mathf.RoundToInt(cross+across-.5f);
+                            float flank=Mathf.Max(Light(horizontal,x-width,y),Light(horizontal,x+width,y));
+                            response+=Mathf.Clamp(Light(horizontal,x,y)-flank,-12,32);
+                        }
+                        if(response>best){best=response;radial=r;}
+                    }
+                    confidence=Mathf.Min(confidence,best/14);
+                    return radial;
+                }
+                float dx=Edge(true,-1)+Edge(true,1);
+                float dy=Edge(false,-1)+Edge(false,1);
+                bool pass=confidence>1&&Mathf.Abs(dx-dy)<=Mathf.Max(3,.009f*height)&&
+                    Mathf.Abs(dx/height-.916f)<.018f&&Mathf.Abs(dy/height-.916f)<.018f;
+                Debug.Log($"BORE-LENS id={id} surface={offscreen} screen={w}x{h} view={frame.width:F0}x{height:F0} widthPx={dx:F0} heightPx={dy:F0} ratio={dx/Mathf.Max(1,dy):F4} ridge={confidence:F2} pass={pass}");
+                return pass;
+            }finally{Destroy(image);}
+        }
+
         IEnumerator ReviewSights(string folder,int only,bool save){
             var gear=player.Equipment;
             var body=player.GetComponent<ValleyNajin>();
@@ -1002,6 +1286,7 @@ namespace ValleyCamcorder
             try{
                 foreach(int id in BenchIds){
                     if(id<6||id>29||only!=0&&id!=only)continue;
+                    gear.ReviewClearShots();
                     player.BenchBegin(id);
                     player.Step(dt,new ValleyPlayer.Controls{slot=id});
                     for(int i=0;i<84;i++){player.ReviewEndurance();player.Step(dt,default);}
@@ -1027,6 +1312,7 @@ namespace ValleyCamcorder
                     bool ok=scope?gear.UsingScope&&gear.ScopePosition>.99f:
                         rear.z>eye.nearClipPlane&&front.z>rear.z&&a.magnitude<=2&&b.magnitude<=2;
                     if(!scope)ok&=probe.Report(id,eye,gun.root,expected)&&gun.OpticalTrimVisible;
+                    else if(BattleRules.Has("--lens-geometry"))ok&=InspectLensPixels(id,eye);
                     if(save)SaveIndexFrame(folder,$"Sight-{id:D2}",null);
                     var drift=Pixels(expected+gun.SightDrift);
                     var target=eye.WorldToViewportPoint(gun.SightPoint);
@@ -1084,6 +1370,10 @@ namespace ValleyCamcorder
             int count=0,errors=0;
             float dt=1f/Mathf.Clamp(Option("--weapon-fps",30),20,240);
             bool fast=Has("--weapon-bench-fast");
+            if(Has("--weapon-line")){
+                yield return ReviewBoreLine(folder,only,save,Has("--weapon-line-third"),
+                    Has("--line-prone"),Has("--line-crouch"),Has("--line-wall-all"));yield break;
+            }
             if(Has("--weapon-vitals")){yield return ReviewVitals();yield break;}
             if(Has("--weapon-cadence")){yield return ReviewCadence();yield break;}
             if(Has("--weapon-marks")){yield return ReviewMarks(folder,only,dt,save);yield break;}
@@ -1097,7 +1387,7 @@ namespace ValleyCamcorder
                 yield return ReviewMagazines(folder,only,save,Has("--magazine-third"),Has("--magazine-all-images"));yield break;
             }
             if(Has("--weapon-sights")){
-                yield return ReviewSights(folder,only,save);yield break;
+                yield return ReviewViewport(Has("--sight-wide"),"sights",ReviewSights(folder,only,save));yield break;
             }
             if(Has("--weapon-toys")){
                 yield return ReviewToySight(folder,only,save);yield break;
@@ -1107,12 +1397,8 @@ namespace ValleyCamcorder
             }
             if(Has("--weapon-kick")){yield return ReviewStrikePose(folder,save);yield break;}
             if(Has("--weapon-case")){
-                caseWidePreview=Has("--case-wide");
-                // A prior off-screen capture can have set the old aspect
-                // explicitly. Pair the projection with the requested viewport.
-                player.view.aspect=caseWidePreview?16f/9f:4f/3f;
-                try{yield return ReviewCaseArms(folder,save,Option("--case-profile",-1),Has("--handling-flanks"));}
-                finally{caseWidePreview=false;player.view.ResetAspect();}
+                yield return ReviewViewport(Has("--case-wide"),"case",
+                    ReviewCaseArms(folder,save,Option("--case-profile",-1),Has("--handling-flanks")));
                 yield break;
             }
             if(Has("--weapon-cycle")||Has("--cycle-utility")){

@@ -167,9 +167,9 @@ namespace ValleyCamcorder
                 gripOrientation=serviceBlend>0?Quaternion.SlerpUnclamped(basis,tool.eagle.root.rotation,serviceBlend):basis;
             }
             // A crossed pair from the previous animation can trap a finger
-            // on the wrong side of the cassette. Start all five from the
+            // on the wrong side of a ledge or cassette. Start all five from the
             // calibrated open hand, with the same hinge limits as Settle.
-            bool FoldCassette(Vector3[] pads){
+            bool FoldRow(Vector3[] pads){
                 for(int i=0;i<5;i++)if(digits[i]==null)return false;
                 for(int i=0;i<5;i++){
                     var digit=digits[i];
@@ -184,8 +184,8 @@ namespace ValleyCamcorder
                 restingGrip=true;
                 bool tap=support&&tool.TouchSample>0&&!serviceMotion.Active;
                 if(!serviceMotion.Active&&!tap&&heldPose.Apply(this,pads))return true;
-                if(support&&(gripSlot==2&&tool.PistolCartridgeGrip>.998f||
-                    gripSlot==3&&tool.CartridgeClasp>.998f&&tool.GroundCarrier)&&FoldCassette(pads)){
+                if(support&&(gripSlot==2&&(tool.PistolBrace||tool.PistolCartridgeGrip>.998f)||
+                    gripSlot==3&&tool.CartridgeClasp>.998f&&tool.GroundCarrier)&&FoldRow(pads)){
                     heldPose.Save(this,pads);
                     return true;
                 }
@@ -245,7 +245,7 @@ namespace ValleyCamcorder
                 // The middle finger can get trapped behind its neighbours
                 // as the wide toy handle comes up. Retry all five together
                 // once on draw. RefitRow rejects a worse or crowded result.
-                if(support&&!triedFrontGrip&&(gripSlot is 1 or 3)&&tool.Aim<.02f&&!tool.Busy){
+                if(support&&!triedFrontGrip&&(gripSlot is 1 or 3||gripSlot==2&&tool.PistolBrace)&&tool.Aim<.02f&&!tool.Busy){
                     float miss=PadDistance(pads);
                     if(miss>.005f){
                         triedFrontGrip=true;
@@ -559,11 +559,11 @@ namespace ValleyCamcorder
                 return Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(arm,gap),angle);
             }
 
-            internal Vector3 GripReachCorrection(Transform view,ValleyHandContact contact)
+            internal Vector3 GripReachCorrection(Transform view,ValleyHandContact contact,float reserve=0)
             {
                 var wrist=contact.Point-contact.Rotation*Vector3.Scale(contactOffset,frame.localScale);
                 var reach=wrist-Shoulder(view);
-                return -reach.normalized*Mathf.Max(0,reach.magnitude-(UpperLength+LowerLength+ShoulderTravel-.013f));
+                return -reach.normalized*Mathf.Max(0,reach.magnitude-(UpperLength+LowerLength+ShoulderTravel-.013f-reserve));
             }
 
             sealed class Digit
@@ -1775,7 +1775,7 @@ namespace ValleyCamcorder
                     tool.Selected==3&&tool.CartridgeClasp>0&&tool.GroundCarrier?tool.CartridgeClasp:0;
                 supportChain.Drive(view,support.Point,tool.PistolCartridgeGrip>.001f||clasp>.001f ? .42f : support.Anchored ? .91f : .76f,
                     tool.Draw*support.Weight,dt,true,support,cassette:clasp,
-                    tubeReturn:clasp>0&&tool.Selected==3?tool.ViewTubeReturn:0);
+                    tubeReturn:clasp>0&&tool.Selected==3?tool.TubeReturn:0);
             }
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);

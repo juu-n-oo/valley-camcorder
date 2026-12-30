@@ -190,8 +190,53 @@ namespace ValleyCamcorder
             selected==Pistol&&action==null?owner.momentum.GripCorrection.z*draw:0);
         ValleyHandContact? supportHand;
         internal ValleyHandContact? SupportHand {get=>owner.Prone&&owner.CrawlCamera>.2f&&!Busy&&Aim<.05f&&Selected==2&&!flagSelected&&!eagleSelected?(ValleyHandContact?)null:eagleSelected?eagle.field==30?(ValleyHandContact?)null:FirearmGrip(true):flagSelected?flagCase.Left:supportHand; private set=>supportHand=value;}
+        // The projected point belongs to the final weapon pose. A long
+        // barrel can see a different side of a corner from the camera.
+        internal bool GroundGun=>!flagSelected&&(!eagleSelected||eagle.kit==null)&&
+            !owner.Bicycle&&!owner.Car&&!owner.Swimming;
+        internal bool FreeBore=>GroundGun&&Aim<.10f;
+        internal bool SeatAtPose=>owner.FitThirdPersonShot||GroundGun;
+        internal Vector3 HipPoint {get;private set;}
+        internal Ray HipLine {get;private set;}
+        internal bool HipBlocked {get;private set;}
+        bool hipPointReady;
+        Vector2 hipOffset;
         internal Vector2 ReticleOffset => owner.Bicycle&&Visible?ProjectThirdPersonAim():
-            eagleSelected?eagle.SightDrift:flagSelected?reticleOffset:ToyMarker;
+            hipPointReady&&FreeBore?hipOffset:eagleSelected?eagle.SightDrift:flagSelected?reticleOffset:ToyMarker;
+        // A rigid rotation about the grip maps one point on the positive
+        // exit ray onto the eye target. Keep the authored grip and the bore
+        // offset from it intact. Never turn back toward a near obstruction.
+        internal static void PointBore(Transform prop,Vector3 grip,Vector3 tip,Vector3 axis,Vector3 focus,float weight){
+            if(weight<=0)return;
+            Vector3 from=tip-grip,to=focus-grip;
+            float along=Vector3.Dot(from,axis);
+            float span=to.sqrMagnitude-(from-axis*along).sqrMagnitude;
+            if(span<=.0001f||Vector3.Dot(focus-tip,axis)<.08f)return;
+            float reach=Mathf.Sqrt(span)-along;
+            if(reach<=0)return;
+            var delta=Quaternion.FromToRotation(from+axis*reach,to);
+            if(weight<1)delta=Quaternion.Slerp(Quaternion.identity,delta,weight);
+            prop.SetPositionAndRotation(grip+delta*(prop.position-grip),delta*prop.rotation);
+        }
+        Vector2 ProjectHip(){
+            var origin=CarryEnd;
+            var axis=eagleSelected?eagle.BoreForward:(origin-Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.railStart))).normalized;
+            if(launchMeasuredFrame==Time.frameCount&&releasedRound){
+                origin=MeasuredExit.origin;axis=MeasuredExit.direction;
+            }
+            HipLine=new Ray(origin,axis);
+            float distance=eagleSelected?80:Current.model.reach;
+            bool hit=Physics.Raycast(HipLine,out var contact,distance,owner.interactionMask,QueryTriggerInteraction.Ignore);
+            // A narrow post can touch the unbraced prop but lie entirely
+            // outside the final ray after the grip has moved aside.
+            HipBlocked=hit&&doorStop.HasValue&&contact.collider==doorStop.Value.collider;
+            HipPoint=hit?contact.point:HipLine.GetPoint(distance);
+            if(eagleSelected)eagle.ShowBoreFocus(HipPoint);
+            else trackFocus=HipPoint;
+            Vector3 point=camera.WorldToViewportPoint(HipPoint);
+            if(point.z<=0)return Vector2.zero;
+            return new Vector2(point.x-.5f,point.y-.5f);
+        }
         internal float ScopePosition=>eagleSelected&&eagle.Scoped&&Visible?eagle.SightAlignment:0;
         internal bool UsingScope=>ScopePosition>.77f;
         internal bool ShowReticle => Visible && !Observing && owner.StrikeWeight<=0 && (!eagleSelected||!Busy&&Aim<.8f) && action==null && pending<0;
@@ -199,6 +244,7 @@ namespace ValleyCamcorder
         internal Vector2 ProjectThirdPersonAim()
         {
             if(!Visible||flagSelected)return Vector2.zero;
+            if(FreeBore&&Draw>.93f&&!Observing&&(!Busy||ToyFeeding))return ProjectHip();
             Vector3 point;
             if(eagleSelected)point=eagle.SightPoint;
             else if(owner.Bicycle)point=trackFocus;
@@ -700,6 +746,9 @@ namespace ValleyCamcorder
             CrawlPivot=Quaternion.identity;
             clock+=dt;
             releasedRound=false;
+            hipPointReady=false;
+            doorStop=null;
+            launchMeasuredFrame=-1;
             if(motion.Step(Selected,dt,Aim,lookX,lookY)&&show&&pending<0&&sound)
                 sound.Touch.Rebound(Selected);
             if(eagleSelected){
@@ -845,11 +894,11 @@ namespace ValleyCamcorder
         void UpdateCarry(float dt,bool show)
         {
             var speed=owner.LauncherTravelSpeed;
-            var eligible=show && action==null && !cycle && owner.LauncherStanceAllowed && Mathf.Abs(CastSwing)<.005f;
+            var eligible=show && action==null && (!cycle||GroundGun) && owner.LauncherStanceAllowed && Mathf.Abs(CastSwing)<.005f;
             var freeAim=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,.78f,aim));
             var carry=eligible?freeAim*(1-Mathf.SmoothStep(0,1,clearancePose.water*2.5f))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.65f,speed)):0;
             var running=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.2f,4.15f,speed));
-            var free=selected==Pistol?carry:preferTwoHandRun?0:carry*running;
+            var free=selected==Pistol?(pistolOneHand?carry:carry*running):preferTwoHandRun?0:carry*running;
             carryBlend=Mathf.Lerp(carryBlend,carry,1-Mathf.Exp(-dt*11));
             oneHandBlend=Mathf.Lerp(oneHandBlend,free,1-Mathf.Exp(-dt*11));
             movementOneHand=eligible && (oneHandBlend>.55f || selected==Pistol && pistolOneHand);
@@ -887,9 +936,50 @@ namespace ValleyCamcorder
             if(align<=0&&retry<=0)return source;
             var axis=selected==Pistol?Vector3.left:Vector3.down;
             var gap=Mathf.Max(0,Vector3.Dot(source.at-seated.at,axis));
+            // The 30 Hz clip samples straddle the audio mark. Ease the
+            // last fraction of travel to zero there instead of snapping the
+            // residual on the exact seat or release tick.
+            gap*=Mathf.SmoothStep(0,1,Mathf.Clamp01(near/.040f));
             var registered=seated.at+axis*(gap+retry*(selected==Pistol?.047f:.071f));
             return new Pose(Vector3.Lerp(source.at,registered,align),
                 Quaternion.Slerp(source.turn,seated.turn,align),source.scale);
+        }
+
+        int readyToy=-1;
+        bool readyThird;
+        Vector3 readyPalm;
+        Quaternion readyTurn;
+        float readyTime;
+        void ServiceEntry(Launcher gear){
+            // Save each view's own idle frame before the body pass. Carry
+            // palm, receiver and cassette together at both clip ends. A
+            // momentary obstruction during a hand-off must not discard
+            // that frame: the live wall solve still follows this one.
+            if(selected==Rifle||!GroundGun||owner.Prone||
+               observing||aim>.10f||draw<.99f||DoorRetention||Mathf.Abs(CastSwing)>.005f){
+                readyToy=-1;
+                return;
+            }
+            var eye=camera.transform;
+            var grip=MoldedGrip(gear,gear.model.grip,1).Point;
+            if(action==null){
+                readyToy=cycle?-1:selected;
+                readyThird=owner.FitThirdPersonShot;
+                readyPalm=eye.InverseTransformPoint(grip);
+                readyTurn=Quaternion.Inverse(eye.rotation)*gear.root.rotation;
+                readyTime=clock;
+                return;
+            }
+            if(selected!=readyToy||readyThird!=owner.FitThirdPersonShot||clock-readyTime>.25f){readyToy=-1;return;}
+            readyTime=clock;
+            float edge=Mathf.Min(actionTime,action.duration-actionTime);
+            if(edge>=.146f)return;
+            float w=1-Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/.146f));
+            var toward=eye.rotation*readyTurn*Quaternion.Inverse(gear.root.rotation);
+            var delta=Quaternion.Slerp(Quaternion.identity,toward,w);
+            var point=Vector3.Lerp(grip,eye.TransformPoint(readyPalm),w);
+            gear.root.SetPositionAndRotation(point+delta*(gear.root.position-grip),delta*gear.root.rotation);
+            ReadTrack(gear);
         }
 
         void Render(float progress,bool jam,float stride)
@@ -942,6 +1032,17 @@ namespace ValleyCamcorder
                     Pistol => new Vector3(.235f,-.17f,.35f),
                     _ => new Vector3(.27f,-.103f,.39f)
                 };
+                // Leave room on the right for the trigger hand, also in 4:3.
+                // Move the whole toy before reach, sight and cover fitting.
+                if(GroundGun&&!owner.FitThirdPersonShot&&!owner.Prone&&!DoorRetention){
+                    hipGrip=selected switch
+                    {
+                        Rifle => new Vector3(.164f,-.090f,.405f),
+                        Pistol => new Vector3(.116f,-.139f,.349f),
+                        _ => new Vector3(.192f,-.092f,.425f)
+                    };
+                    hipGrip.x*=Mathf.Clamp(camera.aspect*.75f,.84f,1.14f);
+                }
                 var sightGrip=selected switch
                 {
                     Rifle => new Vector3(.13f,-.086f,.29f),
@@ -956,7 +1057,7 @@ namespace ValleyCamcorder
             }
             if(action==null && Mathf.Abs(CastSwing)<.005f)
             {
-                if(ValleyNajinAssets.Available && owner.LauncherStanceAllowed && !cycle)
+                if(ValleyNajinAssets.Available && owner.LauncherStanceAllowed && (!cycle||GroundGun))
                 {
                     var lower=selected==Rifle?(1-carryBlend)*(1-Mathf.SmoothStep(0,1,aim)):0;
                     var pitch=selected==Pistol?18*carryBlend:-24*oneHandBlend+14*(carryBlend-oneHandBlend);
@@ -972,18 +1073,21 @@ namespace ValleyCamcorder
                     gear.root.position+=camera.transform.TransformVector(new Vector3(
                         .035f*lower+.028f*carryBlend,-.025f*lower+(selected==Pistol?-.075f*carryBlend:-.045f*oneHandBlend),.025f*lower));
                 }
-                // Keep the authored hip orientation at rest. Converge the rail
-                // smoothly as the sights rise, or while a launch cycle is active.
+                // The visible rail must already face the hip marker at rest.
+                // Starting a launch must not snap it toward a second heading.
+                var restTurn=gear.root.rotation;
                 if(!owner.Bicycle&&!DoorRetention){
                     // Fit both sights and the live launch rail after recoil.
                     // The feed cannot introduce a separate projectile heading.
                     motion.Pose(gear.root,rig.localScale.x,draw,aim,GunBrace,false);
                 }
-                float sightWeight=cycle?1:Mathf.SmoothStep(0,1,aim);
+                var wrist=gear.root.rotation*Quaternion.Inverse(restTurn);
+                // The feed moves the car, not the rail into an ADS pose.
+                float sightWeight=cycle&&!GroundGun?1:Mathf.SmoothStep(0,1,aim);
                 SetRailPresentation(gear,sightWeight);
                 FitForegrip(gear,sightWeight);
                 AlignSight(gear,Mathf.SmoothStep(0,1,aim));
-                if(ValleyNajinAssets.Available&&!cycle&&!DoorRetention&&!owner.Swimming){
+                if(ValleyNajinAssets.Available&&(!cycle||GroundGun)&&!DoorRetention&&!owner.Swimming){
                     float rush=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.8f,4.7f,owner.LauncherTravelSpeed));
                     float effort=Mathf.Max(rush,selected==Pistol?0:carryBlend*(1-oneHandBlend))*(1-aim)*draw;
                     var beat=ValleyGait.Loaded(stride/(2*Mathf.PI));
@@ -996,8 +1100,24 @@ namespace ValleyCamcorder
                     gear.root.position+=(rest-palmAt)*effort-owner.transform.forward*(guard.y*across);
                     ReadTrack(gear);
                 }
+                // Use the final carry location, so the player stepping or
+                // squeezing the trigger cannot redirect a launch in flight.
+                if(GroundGun&&!DoorRetention&&draw>.8f&&aim<.72f&&Mathf.Abs(CastSwing)<.005f){
+                    float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.8f,.99f,draw))*
+                        (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,.72f,aim)));
+                    Vector3 heading=wrist*sightRay.direction;
+                    float range=gear.model.reach;
+                    if(Physics.Raycast(sightRay.origin,heading,out var target,range,owner.interactionMask,QueryTriggerInteraction.Ignore)){
+                        float ahead=Vector3.Dot(trackExit-sightRay.origin,heading);
+                        if(target.distance>ahead+.25f)range=target.distance;
+                    }
+                    var hand=gear.root.TransformPoint(ValleyGearAssets.Point(gear.model.grip));
+                    PointBore(gear.root,hand,trackExit,trackHeading,sightRay.origin+heading*range,weight);
+                    ReadTrack(gear);
+                }
             }
             else ReadTrack(gear);
+            ServiceEntry(gear);
             if(owner.Bicycle){
                 // Place the physical grip in the left shoulder's reach before reading the feed and magazine targets.
                 var grip=MoldedGrip(gear,gear.model.grip,-1).Point;
@@ -1135,14 +1255,35 @@ namespace ValleyCamcorder
                     -root.right*side+root.up*.055f),1,true,indexPad);
         }
 
+        // The short green body has no separate handle entry in Equipment.
+        // Rest the off hand under its fixed lower ledge, never on the sliding
+        // carrier. These contacts belong to the same model as the wrist.
+        internal bool PistolBrace=>selected==Pistol&&GroundGun&&!eagleSelected&&
+            action==null&&!pistolOneHand&&!movementOneHand&&!DoorRetention&&
+            !owner.Prone&&!observing&&Mathf.Abs(CastSwing)<.005f;
+        // The lower face is y=-.0705. Support it from below instead of
+        // bending all four distal links up through the far lip at x=.0745.
+        // Only the thumb wraps the near wall of this fixed piece.
+        static readonly Vector3[] LedgePads={
+            new(.063f,-.073f,.260f),new(.068f,-.07325f,.209f),
+            new(.068f,-.07275f,.161f),new(.064f,-.07275f,.119f),
+            new(-.092f,-.055f,.239f)
+        };
+        static readonly Quaternion LedgeTurn=Quaternion.LookRotation(new Vector3(.81f,.104f,.58f),Vector3.up);
+        static ValleyHandContact LedgeContact(Transform shell)=>
+            new(shell.TransformPoint(-.086f,-.086f,.144f),shell.rotation*LedgeTurn,1,true);
+
         void FitForegrip(Launcher gear,float sightWeight)
         {
-            bool support=gear.model.supportGrip?.Length==3 && !movementOneHand && !DoorRetention;
+            bool ledge=PistolBrace;
+            bool support=ledge||gear.model.supportGrip?.Length==3 && !movementOneHand && !DoorRetention;
             if(!support && !ValleyNajinAssets.Available)return;
             for(int i=0;i<(ValleyNajinAssets.Available?10:2);i++)
             {
                 var shift=support?owner.hands.WeaponLeft.GripReachCorrection(camera.transform,
-                    MoldedGrip(gear,gear.model.supportGrip,-1)):Vector3.zero;
+                    ledge?LedgeContact(gear.root):MoldedGrip(gear,gear.model.supportGrip,-1),
+                    // Allow for the final rail turn about the rear palm.
+                    ledge?.014f:0):Vector3.zero;
                 if(ValleyNajinAssets.Available)
                 {
                     var main=owner.hands.WeaponRight.GripReachCorrection(camera.transform,MoldedGrip(gear,gear.model.grip,1));
@@ -1195,13 +1336,13 @@ namespace ValleyCamcorder
         // offsets. Keep the reach probe, other hand rigs and riders unchanged.
         internal bool GroundCarrier=>!owner.Bicycle&&!owner.Car&&owner.hands&&
             owner.hands.WeaponLeft?.najinArm!=null;
-        // Only the detached first-person sleeve has elbow freedom while
-        // bringing a full toy tube back. The outgoing and inspection poses
-        // and the body-mounted hand keep their original handling.
-        internal float ViewTubeReturn{
+        // Keep the fingers tangent to the tube while returning it. The
+        // full body solves its own elbow after the prop is rescaled, so a
+        // view-space wrist correction must not distort the wrap first.
+        internal float TubeReturn{
             get{
                 if(selected!=Smg||glassGrip<=0||incoming==null||action==null||Action=="inspect"||
-                   actionTime<PocketTime()||!GroundCarrier||owner.FitThirdPersonShot)return 0;
+                   actionTime<PocketTime()||!GroundCarrier)return 0;
                 // Ease in before the authored alignment interval and use the
                 // continuous handoff curve to leave it after the latch.
                 float left=MarkTime("mount")-actionTime;
@@ -1214,6 +1355,7 @@ namespace ValleyCamcorder
             var model=gear.model;
             var ready=model.supportGrip?.Length==3;
             var grip=ready ? MoldedGrip(gear,model.supportGrip,-1) : default;
+            if(PistolBrace)return LedgeContact(gear.root);
             if(action==null) return ready && !movementOneHand && !DoorRetention ? grip : null;
             var root=gear.root;
             // The authored left-hand contact follows the cartridge or its latch
@@ -1250,7 +1392,20 @@ namespace ValleyCamcorder
                 }
                 if(inspect&&ready)return grip;
             }
-            if(selected==Pistol&&(Action=="inspect"||incoming!=null))return PistolCartridgeContact(gear,authored);
+            if(selected==Pistol&&(Action=="inspect"||incoming!=null)){
+                var grasp=PistolCartridgeContact(gear,authored);
+                if(PistolCartridgeGrip>.001f||pistolOneHand||!GroundGun||DoorRetention||owner.Prone)return grasp;
+                // Release the fixed ledge before reaching for the cassette.
+                // The actual grab and every latch sample keep their own pads.
+                float edge=Mathf.Min(actionTime,action.duration-actionTime);
+                if(edge>=.132f)return grasp;
+                var rest=LedgeContact(gear.root);
+                float w=Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/.132f));
+                if(!grasp.HasValue)return new ValleyHandContact(rest.Point,rest.Rotation,1-w,false);
+                var hand=grasp.Value;
+                return new ValleyHandContact(Vector3.Lerp(rest.Point,hand.Point,w),
+                    Quaternion.Slerp(rest.Rotation,hand.Rotation,w),Mathf.Lerp(1,hand.Weight,w),false);
+            }
             var transition=Mathf.SmoothStep(0,1,Mathf.Min(actionTime,action.duration-actionTime)/.19f);
             if(!ready) return palm.scale>.015f ? authored : null;
             if(palm.scale<=.015f) return grip;
@@ -1416,6 +1571,10 @@ namespace ValleyCamcorder
         {
             if(flagSelected)return support?flagCase.FeedPads():flagCase.GripPads();
             var gear=Current;var root=gear.root;
+            if(support&&PistolBrace&&SupportHand.HasValue){
+                for(int i=0;i<LedgePads.Length;i++)supportPads[i]=root.TransformPoint(LedgePads[i]);
+                return supportPads;
+            }
             if(support&&selected==Pistol&&PistolCartridgeGrip>.001f)
             {
                 if(PistolCartridgeGrip<.83f)return null;
@@ -1515,6 +1674,13 @@ namespace ValleyCamcorder
                 action==null?draw:0);
             var pads=support?supportPads:mainPads;
             var fit=action==null?owner.momentum.GripCorrection:Vector3.zero;
+            // The authored finger envelope left some distal surfaces over
+            // 3 mm off the front face, at both hip and eye level. Ease the
+            // verified pads along that face normal as the carrier settles.
+            // The trigger, thumb, loading hand and moving grips stay free.
+            float inset=ToyRearGrip&&!DoorRetention?
+                .00175f*Mathf.SmoothStep(0,1,draw*(1-gaitWeight)*(1-lowerPhase))/
+                Mathf.Max(.1f,Mathf.Abs(root.lossyScale.z)):0;
             for(int i=0;i<4;i++)
             {
                 float height=(selected==Smg&&support?.097f:.043f)-i*row;
@@ -1549,7 +1715,9 @@ namespace ValleyCamcorder
                 }
                 // During the initial pitch the palm rotates across the front lip.
                 float extra=support&&selected==Smg?Mathf.SmoothStep(0,1,owner.momentum.pose.x/3)*(i==1?.086f:.036f):0;
-                pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,half.z+gap+extra));
+                bool restPad=support?selected!=Pistol&&(i==1||i==2):i>=2||i==1&&selected!=Pistol;
+                float face=half.z+gap+extra-(restPad?inset:0);
+                pads[i]=root.TransformPoint(center+rotation*new Vector3(across,height,face));
             }
             if(!support){
                 pads[0]=MainHand.IndexPad ?? pads[0];
@@ -1604,6 +1772,12 @@ namespace ValleyCamcorder
         }
         internal ObstaclePose clearancePose;
         readonly RaycastHit[] carryHits=new RaycastHit[16];
+        // These two small, just-released pieces remain physical in the
+        // world. Like the emitting hand they are not solid cover for the
+        // weapon that is still being reloaded.
+        Collider looseCap,looseCassette;
+        bool OwnLoosePiece(Collider hit)=>action!=null&&(selected==Pistol||selected==Smg)&&
+            hit&&(hit==looseCap||hit==looseCassette);
         Vector3 tuck,tuckVelocity;
         float fold,foldRate;
         // An oblique rail can pass between the actor's centre line and the
@@ -1620,7 +1794,8 @@ namespace ValleyCamcorder
             float closest=distance+.065f;
             for(int j=0;j<count;j++){
                 var h=carryHits[j];
-                if(h.distance<.00001f||h.distance>=closest||h.normal.y>.67f||Vector3.Dot(h.normal,axis)>-.035f)continue;
+                if(h.distance<.00001f||h.distance>=closest||h.normal.y>.67f||Vector3.Dot(h.normal,axis)>-.035f||
+                   OwnLoosePiece(h.collider))continue;
                 var t=h.transform;
                 if(!t||t.IsChildOf(owner.transform)||t.IsChildOf(rig)||t.GetComponentInParent<ValleyCharacterDemo>())continue;
                 closest=h.distance;
@@ -1633,7 +1808,7 @@ namespace ValleyCamcorder
                 int n=Physics.RaycastNonAlloc(origin,axis,carryHits,distance+size,owner.interactionMask,QueryTriggerInteraction.Ignore);
                 for(int j=0;j<n;j++){
                     var h=carryHits[j];
-                    if(h.distance>=closest||h.normal.y>.67f||h.transform.IsChildOf(owner.transform)
+                    if(h.distance>=closest||h.normal.y>.67f||OwnLoosePiece(h.collider)||h.transform.IsChildOf(owner.transform)
                        ||h.transform.IsChildOf(rig)||h.transform.GetComponentInParent<ValleyCharacterDemo>())continue;
                     contact=h;closest=h.distance;
                 }
@@ -1681,17 +1856,32 @@ namespace ValleyCamcorder
             if(!hand&&!muzzle&&extension.sqrMagnitude>.04f)
                 muzzle=SweepCarry(point,end,radius,out lip);
             float target=0;
-            var axis=owner.Prone?Vector3.up:owner.transform.right;
+            bool level=GroundGun;
+            // Contact can shorten the reach or turn the gun in the horizontal
+            // plane. A nearby wall never changes the elevation of its bore.
+            var axis=owner.Prone||level?Vector3.up:owner.transform.right;
             // At a dead stop a vertical pistol would hyperflex both wrists.
             // Turn the short receiver diagonally across the chest instead.
             // Solve clearance about that same axis, including side approach.
-            if(!owner.Prone&&eagleSelected&&Selected is >=6 and <=11){
+            if(!level&&!owner.Prone&&eagleSelected&&Selected is >=6 and <=11){
                 float roll=.61f*Mathf.SmoothStep(0,1,clearancePose.wall)*(1-Mathf.SmoothStep(0,1,Aim));
                 axis=(axis-Vector3.up*roll).normalized;
             }
             if(muzzle&&extension.sqrMagnitude>.0025f){
                 float room=Vector3.Dot(point-lip.point,lip.normal)-radius;
-                if(!owner.Prone&&Aim>.02f&&!flagSelected){
+                if(level){
+                    // Reserve elbow travel before any horizontal turn. Only a
+                    // solid face intersecting the unturned line may catch a
+                    // shot. A near miss on a railing is not a blocked shot.
+                    var normal=lip.normal;
+                    float facing=Mathf.Max(0,-Vector3.Dot(camera.transform.forward,normal));
+                    float give=Mathf.Clamp(Vector3.Dot(point-shoulder,camera.transform.forward)-.102f,0,.176f);
+                    room+=give*facing;
+                    var eye=camera.transform.position;
+                    if(lip.collider.Raycast(new Ray(point,extension),out var direct,extension.magnitude+.006f)||
+                        lip.collider.Raycast(new Ray(eye,end-eye),out direct,Vector3.Distance(eye,end)+.006f))
+                        doorStop=direct;
+                }else if(!owner.Prone&&Aim>.02f&&!flagSelected){
                     // First take the remaining slack into the elbows. On a
                     // head-on contact a few mm otherwise force a large acos
                     // pitch before the support hand has even moved.
@@ -1705,19 +1895,30 @@ namespace ValleyCamcorder
                     float change=Vector3.Dot(Vector3.Cross(axis,extension),lip.normal);
                     // Turn a prone barrel away from a side rail. When facing
                     // square into a riser keep a consistent side for the fold.
-                    float sign=owner.Prone?(Mathf.Abs(change)<.008f?(Mathf.Abs(fold)>.1f?Mathf.Sign(fold):-1):Mathf.Sign(change)):1;
+                    float quiet=level?.075f:.008f;
+                    float sign=owner.Prone||level?(Mathf.Abs(change)<quiet?(Mathf.Abs(fold)>.1f?Mathf.Sign(fold):-1):Mathf.Sign(change)):1;
                     // Project the barrel onto the folding plane. Solve for the
                     // angle where the end first clears the detected face.
                     float fixedPart=-Vector3.Dot(extension,axis)*Vector3.Dot(axis,lip.normal);
                     float a=across-fixedPart,b=change*sign;
                     float span=Mathf.Sqrt(a*a+b*b);
-                    float cap=owner.Prone?94:Mathf.Clamp(91f-Vector3.SignedAngle(owner.transform.forward,
+                    float cap=level?Mathf.Lerp(53,76,Mathf.InverseLerp(.18f,.73f,extension.magnitude)):
+                        owner.Prone?94:Mathf.Clamp(91f-Vector3.SignedAngle(owner.transform.forward,
                         Vector3.ProjectOnPlane(extension,axis),axis),0,94);
+                    // With the longest optics the usual cap would push the
+                    // rear palm behind the eye against a front face. Allow
+                    // up to four extra horizontal degrees at a dead stop.
+                    if(level&&!owner.Prone&&eagleSelected&&IsSniper(Selected))
+                        cap+=4f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.875f,.935f,extension.magnitude));
                     float angle=span<.008f?0:Mathf.Acos(Mathf.Clamp((room-.017f-fixedPart)/span,-1,1))-Mathf.Atan2(b,a);
                     target=sign*Mathf.Clamp(angle*Mathf.Rad2Deg,0,cap);
                 }
             }
             fold=Mathf.SmoothDamp(fold,target,ref foldRate,Mathf.Abs(target)>Mathf.Abs(fold)?.046f:.112f,670,dt);
+            // A sudden turn into a wall must not send the rear grip behind
+            // the camera for a frame while the horizontal turn catches up.
+            if(level&&Mathf.Abs(target)>30&&Mathf.Abs(target-fold)>17)
+                fold=Mathf.MoveTowards(target,fold,17);
             if(Mathf.Abs(fold)>.005f){
                 var turn=Quaternion.AngleAxis(fold,axis);
                 rotation=turn*rotation;
@@ -1743,7 +1944,7 @@ namespace ValleyCamcorder
             if(Vector3.Dot(drift,tuckVelocity)<0)tuckVelocity=Vector3.ProjectOnPlane(tuckVelocity,drift);
             tuck=guarded;
             move+=tuck;
-            if(owner.Prone&&eagleSelected&&!Busy&&Mathf.Abs(fold)>36&&Aim<.15f){
+            if(!level&&owner.Prone&&eagleSelected&&!Busy&&Mathf.Abs(fold)>36&&Aim<.15f){
                 // When the weapon crosses horizontally between the eye and
                 // a close stair, roll the optic in towards the chest. The
                 // palm and muzzle stay exactly on the resolved axis. Floor
@@ -1768,6 +1969,7 @@ namespace ValleyCamcorder
         internal Vector3 CarryEnd=>flagSelected?flagCase.Muzzle:eagleSelected?eagle.Muzzle:
             Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.muzzle));
         internal Vector2 ReviewTuck=>new Vector2(fold,tuck.magnitude);
+        internal float CoverPitchChange {get;private set;}
         float priorBearing,loadSpeed,disturbance,groundLift,groundVelocity,oldHeight;
         bool bearingValid,wasTouching;
         float rattleTime,priorDeflection;
@@ -1809,6 +2011,15 @@ namespace ValleyCamcorder
         }
         internal Quaternion CrawlPivot {get;private set;}=Quaternion.identity;
         internal void SettleLoad(float dt){
+            SettleCarry(dt);
+            // Full-body shoulder fitting finishes later in LateUpdate.
+            if(!owner.FitThirdPersonShot&&exitFrame==Time.frameCount)FinishLaunchPose();
+            if(!owner.FitThirdPersonShot&&Visible&&FreeBore&&Draw>.93f&&!Observing&&(!Busy||ToyFeeding)){
+                hipOffset=ProjectHip();
+                hipPointReady=true;
+            }
+        }
+        void SettleCarry(float dt){
             CrawlPivot=Quaternion.identity;CarDeflection=0;
             if(!Visible||dt<=0||owner.Car||owner.Bicycle||owner.Swimming){
                 clearancePose=default;
@@ -1837,11 +2048,12 @@ namespace ValleyCamcorder
             // Keep both sights on the eye ray for a close but unobstructed
             // shot. Hard half-space constraints below still win at contact.
             float lineUp=Mathf.SmoothStep(0,1,Aim);
-            float pitch=block*(owner.Prone?13:32)*(1-lineUp)-high*24*ready;
+            float approach=GroundGun?0:block;
+            float pitch=approach*(owner.Prone?13:32)*(1-lineUp)-high*24*ready;
             var q=Quaternion.AngleAxis(pitch,owner.transform.right);
             var back=Vector3.Lerp(owner.transform.forward,camera.transform.forward,lineUp);
-            var carry=Vector3.up*(high*.119f*ready-block*(owner.Prone?0:.023f)*(1-lineUp))
-                      -back*(block*.077f)-owner.transform.forward*(high*.026f);
+            var carry=Vector3.up*(high*.119f*ready-approach*(owner.Prone?0:.023f)*(1-lineUp))
+                      -back*(approach*.077f)-owner.transform.forward*(high*.026f);
             if(Busy){q=Quaternion.identity;carry=Vector3.zero;}
             if(Selected==2&&!flagSelected)carry-=owner.transform.right*(.064f*crawl);
             // The camera can look down past the planted weapon. Pivot its entire
@@ -1871,8 +2083,67 @@ namespace ValleyCamcorder
                 q=eye.rotation*Quaternion.Euler(-8*arc,(Selected==6?18:6)*arc,14*arc)*Quaternion.Inverse(eye.rotation)*q;
                 weighted=true;
             }
+            var incomingBore=GroundGun?q*(eagleSelected?eagle.BoreForward:trackHeading):Vector3.zero;
             SettleAtCover(chest,anchor,muzzle,dt,ref q,ref carry);
-            if(eagleSelected&&Selected>=12&&!owner.FitThirdPersonShot&&!Busy&&Aim<.15f&&Mathf.Abs(fold)>4){
+            if(GroundGun&&(!eagleSelected||Selected>=12)&&!owner.FitThirdPersonShot&&
+               (!Busy||ToyFeeding)&&Aim<.34f&&Mathf.Abs(fold)>38){
+                // At a dead stop the long models can pass almost entirely
+                // below the eye's lower frustum. Slide the grip across the
+                // chest, sampling the bore rather than the rear pivot (which
+                // can itself sit behind the near plane). Keep both the yaw
+                // and the elevation solved above. Solid faces win below.
+                var eye=camera.transform;
+                var local=Quaternion.Inverse(eye.rotation);
+                var bore=q*(eagleSelected?eagle.BoreForward:trackHeading);
+                var dir=local*bore;
+                if(Mathf.Abs(dir.x)>.45f){
+                    var tip=local*(anchor+carry+q*(muzzle-anchor)-eye.position);
+                    float side=Mathf.Sign(dir.x);
+                    bool scope=eagleSelected&&IsSniper(Selected);
+                    float hip=1-Mathf.SmoothStep(0,1,Aim/.34f);
+                    float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(scope?38:42,scope?71:72,Mathf.Abs(fold)))*
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.85f,Mathf.Abs(dir.x)))*hip;
+                    float lengthWeight=scope&&!owner.Prone&&side<0?
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(.875f,.935f,Vector3.Distance(anchor,muzzle)))*
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.57f,Mathf.Abs(dir.x))):0;
+                    float longLens=lengthWeight*Mathf.SmoothStep(0,1,Mathf.InverseLerp(38f,74f,Mathf.Abs(fold)));
+                    if(scope&&!owner.Prone){
+                        // Cant the optic away from the eye about the bore,
+                        // preserving both the lip and the line of departure.
+                        var cant=Quaternion.AngleAxis(side*(14f+7f*longLens)*amount,bore);
+                        var from=q*(muzzle-anchor);
+                        carry+=from-cant*from;
+                        q=cant*q;
+                    }
+                    var sample=tip+dir*((side*.027f-tip.x)/dir.x);
+                    float depth=Mathf.Max(scope?.166f:.135f,camera.nearClipPlane+.072f);
+                    float need=Mathf.Min(tip.z-.016f,depth)-sample.z;
+                    float gripX=(local*(anchor+carry-eye.position)).x;
+                    float shelf=side<0?.404f:.206f;
+                    if(longLens>.001f){
+                        float corner=eagle.CoverShelf(eye,q,anchor);
+                        shelf+=longLens*Mathf.Clamp(corner+.046f-shelf,0,.088f);
+                    }
+                    float spare=Mathf.Max(0,shelf+side*gripX)/Mathf.Abs(dir.x);
+                    float limit=Mathf.Min(owner.Prone?.184f:.326f+.114f*longLens,spare);
+                    // Carry the long optic across first. Lifting by the full
+                    // headroom in the very tick the rim clears the eye would
+                    // snap both wrists upward together.
+                    float travel=Mathf.Max(amount*Mathf.Clamp(need/Mathf.Max(.12f,dir.z),0,limit),longLens*hip*limit);
+                    var across=eye.right*(-dir.x*travel);
+                    sample+=dir*travel;
+                    float edge=Mathf.Max(.061f,sample.z)*Mathf.Tan(camera.fieldOfView*.5f*Mathf.Deg2Rad);
+                    float reveal=amount*Mathf.Clamp(-.68f*edge-sample.y,0,.119f);
+                    if(scope){
+                        reveal*=Mathf.Lerp(1,Mathf.SmoothStep(0,1,Mathf.InverseLerp(63,79,Mathf.Abs(fold))),lengthWeight);
+                        reveal=Mathf.Min(reveal,Mathf.Max(0,eagle.CoverHeadroom(eye,q,anchor,carry+across)));
+                    }
+                    carry+=across+eye.up*reveal;
+                }
+            }
+            CoverPitchChange=GroundGun?Vector3.Angle(Vector3.up,q*(eagleSelected?eagle.BoreForward:trackHeading))-
+                Vector3.Angle(Vector3.up,incomingBore):0;
+            if(!GroundGun&&eagleSelected&&Selected>=12&&!owner.FitThirdPersonShot&&!Busy&&Aim<.15f&&Mathf.Abs(fold)>4){
                 // Keep a glimpse of the receiver below the sightline in a
                 // deep tuck. Do not pull a weapon through a stair to do so.
                 // The tread and wall constraints below still run last.
@@ -2156,7 +2427,7 @@ namespace ValleyCamcorder
         void SetRailPresentation(Launcher gear,float sightWeight)
         {
             ReadTrack(gear);
-            if(ValleyNajinAssets.Available && !cycle && sightWeight<.995f && selected!=Pistol)
+            if(ValleyNajinAssets.Available && (!cycle||GroundGun) && sightWeight<.995f && selected!=Pistol)
             {
                 var eye=camera.transform;
                 var pivot=MoldedGrip(gear,gear.model.grip,1).Point;
@@ -2244,7 +2515,16 @@ namespace ValleyCamcorder
 
         // Fire is requested during Update. Only the avatar knows the final shoulder fit in LateUpdate.
         readonly List<ValleyToyCar> pendingPellets=new List<ValleyToyCar>(12);
-        int exitFrame=-1;
+        int exitFrame=-1,launchMeasuredFrame=-1;
+        Vector3 exitDirection;
+        bool alongBore;
+        internal Ray MeasuredExit {get;private set;}
+        internal float MeasuredExitAngle {get;private set;}
+        internal Collider ExitBlocker {get;private set;}
+        // Read back the central projectile after Obstructed has applied its
+        // actual collision response. No second ray or simulated bounce.
+        internal Ray ExitResponse {get;private set;}
+        RaycastHit? doorStop;
         Transform exitAnchor;
         Vector3 exitLocal,originalAxis,focusPoint;
         Projectile_RocketFlagCase pendingRocket;
@@ -2252,7 +2532,7 @@ namespace ValleyCamcorder
         internal float LastExitShift,LastExitError,LastExitLipError;
         internal void TrackExit(Transform anchor,Vector3 origin,Vector3 axis,Vector3 focus,
             ValleyToyCar pellet,Projectile_RocketFlagCase rocket=null){
-            if(!owner.FitThirdPersonShot)return;
+            if(!SeatAtPose)return;
             if(exitFrame!=Time.frameCount){
                 pendingPellets.Clear();
                 pendingRocket=null;
@@ -2260,6 +2540,9 @@ namespace ValleyCamcorder
                 exitAnchor=anchor;
                 exitLocal=anchor.InverseTransformPoint(origin);
                 originalAxis=axis.normalized;
+                alongBore=FreeBore&&!rocket;
+                exitDirection=anchor.InverseTransformDirection(originalAxis);
+                ExitBlocker=null;ExitResponse=default;
                 focusPoint=focus;
                 LastExitShift=LastExitError=LastExitLipError=0;
             }
@@ -2271,7 +2554,19 @@ namespace ValleyCamcorder
             exitFrame=-1;
             var origin=exitAnchor.TransformPoint(exitLocal);
             var delta=focusPoint-origin;
-            var turn=Vector3.Dot(delta,originalAxis)>.01f?Quaternion.FromToRotation(originalAxis,delta):Quaternion.identity;
+            var turn=alongBore?Quaternion.FromToRotation(originalAxis,exitAnchor.TransformDirection(exitDirection)):
+                Vector3.Dot(delta,originalAxis)>.01f?Quaternion.FromToRotation(originalAxis,delta):Quaternion.identity;
+            if(doorStop is RaycastHit wallFace){
+                // The unturned grip sweep is only a pose constraint. Never
+                // bounce at its old contact around the side of a thin post.
+                var finalRay=new Ray(origin,turn*originalAxis);
+                doorStop=null;
+                if(wallFace.collider&&wallFace.collider.Raycast(finalRay,out var front,1.6f)){
+                    if(Physics.Raycast(finalRay,out var nearer,front.distance,owner.interactionMask,QueryTriggerInteraction.Ignore))
+                        front=nearer;
+                    doorStop=front;
+                }
+            }
             if(pendingRocket){
                 LastExitShift=Vector3.Distance(pendingRocket.NosePoint,origin);
                 pendingRocket.SeatAtExit(origin,turn,exitAnchor.lossyScale);
@@ -2283,11 +2578,18 @@ namespace ValleyCamcorder
                 if(!shot)continue;
                 LastExitShift=Mathf.Max(LastExitShift,Vector3.Distance(shot.transform.position,origin));
                 if(!shot.SeatAtExit(origin,turn))continue;
+                bool central=launchMeasuredFrame!=Time.frameCount;
+                if(central){
+                    launchMeasuredFrame=Time.frameCount;
+                    MeasuredExit=new Ray(shot.transform.position,shot.Velocity.normalized);
+                    var bore=eagleSelected?eagle.BoreForward:(origin-Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.railStart))).normalized;
+                    MeasuredExitAngle=Vector3.Angle(bore,MeasuredExit.direction);
+                }
                 LastExitError=Mathf.Max(LastExitError,Vector3.Distance(shot.transform.position,origin));
                 ExitSamples++;
                 if(eagleSelected){
                     LastExitLipError=Mathf.Max(LastExitLipError,Vector3.Distance(shot.transform.position,eagle.LastLip));
-                    eagle.AlignRay(origin,turn*originalAxis,shot);
+                    if(eagle.AlignRay(origin,turn*originalAxis,shot,doorStop) is Collider wall)ExitBlocker=wall;
                 }
                 else{
                     var mouth=Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.muzzle));
@@ -2295,9 +2597,16 @@ namespace ValleyCamcorder
                     LastMuzzle=trackExit=origin;
                     LastLaunch=LastRailHeading=trackHeading=turn*originalAxis;
                     trackStart=Current.root.TransformPoint(ValleyGearAssets.Point(Current.model.railStart));
-                    if(Line(camera.transform.position,trackStart,out var hit)||Line(trackStart,origin,out hit))shot.Obstructed(hit);
-                    else if(nearObstruction is RaycastHit wall&&wall.distance<Vector3.Distance(camera.transform.position,origin))shot.Obstructed(wall);
+                    if(Line(camera.transform.position,trackStart,out var hit)||Line(trackStart,origin,out hit)){
+                        ExitBlocker=hit.collider;shot.Obstructed(hit);
+                    }else if(doorStop is RaycastHit face){
+                        ExitBlocker=face.collider;shot.Obstructed(face);
+                    }else if(nearObstruction is RaycastHit wall&&wall.distance<Vector3.Distance(camera.transform.position,origin)){
+                        ExitBlocker=wall.collider;shot.Obstructed(wall);
+                    }
                 }
+                if(central&&ExitBlocker&&shot)
+                    ExitResponse=new Ray(shot.transform.position,shot.AtRest?Vector3.zero:shot.Velocity);
             }
             pendingPellets.Clear();
             pendingRocket=null;
@@ -2316,7 +2625,7 @@ namespace ValleyCamcorder
                 // The detached projectile is unit scale, independent of hands and outfit.
                 selected==Smg?1f:gear.railCar.lossyScale.x/gear.root.localScale.x,false,selected==Smg);
             TrackExit(gear.root,trackExit,trackHeading,trackFocus,projectile);
-            if(owner.FitThirdPersonShot)return;
+            if(SeatAtPose)return;
             if(Line(camera.transform.position,trackStart,out var hit) || Line(trackStart,trackExit,out hit))
                 projectile.Obstructed(hit);
             else if(nearObstruction is RaycastHit obstruction)
@@ -2383,6 +2692,8 @@ namespace ValleyCamcorder
             var collider=copy.AddComponent<BoxCollider>();
             collider.center=volume.center;
             collider.size=volume.size;
+            if(source==Current.cap)looseCap=collider;
+            else looseCassette=collider;
             Physics.IgnoreCollision(player,collider);
             var body=copy.AddComponent<Rigidbody>();
             body.mass=.24f;

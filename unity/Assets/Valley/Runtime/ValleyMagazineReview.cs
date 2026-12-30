@@ -88,6 +88,83 @@ namespace ValleyCamcorder
                 return count;
             }
         }
+        // Read the physical parts, independently of the animation socket.
+        // The green cassette has a moulded shoe. The clear cylinder overlaps
+        // an annular seat. Their exposed outer faces must remain visible.
+        internal sealed class RailSurvey {
+            readonly bool side;
+            readonly Transform root,mouth,lip;
+            readonly Bounds receiver,carrier;
+            readonly bool acquired;
+            float drift,offAxis,smallestBorder=float.PositiveInfinity,fitMin=float.PositiveInfinity,fitMax=float.NegativeInfinity;
+            int samples,seated,shown;
+            static bool Surface(Transform part,int expected,bool nose,out Bounds bounds){
+                bounds=default;
+                if(!part||!part.TryGetComponent<MeshFilter>(out var filter))return false;
+                var mesh=filter.sharedMesh;
+                if(!mesh||!mesh.name.StartsWith("ValleyMesh-"+expected+"-",StringComparison.Ordinal))return false;
+                if(!nose){bounds=mesh.bounds;return bounds.size.sqrMagnitude>1e-7f;}
+                // A small cross-section at the front detent, clear of the
+                // handle and moving roller. Do not measure the outer receiver.
+                if(!mesh.isReadable)return false;
+                int count=0;
+                foreach(var p in mesh.vertices){
+                    if(p.z<=.405f||p.z>=.448f||p.y>=-.042f||p.y<=-.0715f)continue;
+                    if(count++==0)bounds=new Bounds(p,Vector3.zero);
+                    else bounds.Encapsulate(p);
+                }
+                return count>4&&bounds.size.x>.15f;
+            }
+            internal RailSurvey(bool side,Transform root,Transform mouth,Transform lip){
+                this.side=side;this.root=root;this.mouth=mouth;this.lip=lip;
+                acquired=Surface(mouth,side?23:35,side,out receiver)&&
+                    Surface(lip,side?29:43,false,out carrier);
+            }
+            Bounds InReceiver(Transform part,Bounds bounds){
+                // Compose the two local transforms instead of subtracting
+                // world positions near the far corner of the map.
+                var m=Matrix4x4.identity;
+                for(var t=part;t&&t!=root;t=t.parent)
+                    m=Matrix4x4.TRS(t.localPosition,t.localRotation,t.localScale)*m;
+                var e=bounds.extents;
+                var box=new Bounds(m.MultiplyPoint3x4(bounds.center),Vector3.zero);
+                for(int i=0;i<8;i++)box.Encapsulate(m.MultiplyPoint3x4(bounds.center+
+                    new Vector3((i&1)==0?-e.x:e.x,(i&2)==0?-e.y:e.y,(i&4)==0?-e.z:e.z)));
+                return box;
+            }
+            internal void Sample(ValleyMagazineRead read,bool visible=false){
+                if(!acquired||!read.present||!read.docked&&!read.AtMouth&&!visible)return;
+                var seat=InReceiver(mouth,receiver);
+                var moving=InReceiver(lip,carrier);
+                ++samples;
+                if(visible)++shown;
+                // At rest the front edge ends 1 mm shy of the button centre.
+                // The tube is concentric and enters the ring from below.
+                var center=moving.center-seat.center;
+                float transverse=side?Vector2.Distance(new Vector2(moving.min.y,moving.max.z),
+                    new Vector2(seat.max.y,seat.center.z-.001f)):
+                    new Vector2(center.x,center.z).magnitude;
+                drift=Mathf.Max(drift,transverse);
+                if(!read.docked)return;
+                ++seated;
+                float border=seat.extents.x-moving.extents.x-Mathf.Abs(center.x);
+                smallestBorder=Mathf.Min(smallestBorder,border);
+                offAxis=Mathf.Max(offAxis,Mathf.Abs(center.x));
+                float fit=side?seat.center.z-moving.max.z:moving.max.y-seat.min.y;
+                fitMin=Mathf.Min(fitMin,fit);fitMax=Mathf.Max(fitMax,fit);
+            }
+            internal bool Report(string tag){
+                float nominal=side?.001f:.017f;
+                bool ok=acquired&&seated>0&&samples>seated&&shown==4&&drift<.00020f&&
+                    offAxis<.00010f&&smallestBorder>.001f&&
+                    Mathf.Abs(fitMin-nominal)<.00020f&&Mathf.Abs(fitMax-nominal)<.00020f;
+                Debug.Log($"MAG-RAIL tag={tag} side={side} geometry={acquired} samples={samples} locked={seated} shown={shown} transverseMm={drift*1000:F4} centerMm={offAxis*1000:F4} borderMm={smallestBorder*1000:F3} fitMm={fitMin*1000:F3}/{fitMax*1000:F3} pass={ok}");
+                return ok;
+            }
+        }
+        internal RailSurvey MeasureToyRails()=>new(selected==Pistol,Current.root,
+            Current.shell[selected==Pistol?0:1],Current.cart[selected==Pistol?0:2]);
+
         internal ValleyMagazineRead MagazineRead(){
             if(eagleSelected)return eagle.ReadMagazine();
             if(flagSelected||selected==Rifle)return default;
@@ -196,7 +273,7 @@ namespace ValleyCamcorder
             readonly Texture2D sheet;
             readonly int rows;
             internal MagazineSheet(Camera view,bool addLeft,bool cross){
-                rows=cross?5:addLeft?3:2;
+                rows=cross?6:addLeft?3:2;
                 watch=new GameObject("Inspect mounted cassette").AddComponent<Camera>();
                 target=RenderTexture.GetTemporary(W,H,24);
                 sheet=new Texture2D(4*W,rows*H,TextureFormat.RGB24,false);
@@ -222,9 +299,19 @@ namespace ValleyCamcorder
                     // the hands as well. Never suppress the body or a prop.
                     if(row==3)toward=new Vector3(-.59f,-.31f,.84f);
                     if(row==4)toward=new Vector3(.46f,-.36f,.91f);
-                    var offset=root.TransformVector(toward.normalized*span);
+                    var aim=focus;
+                    float distance=span;
+                    if(row==5){
+                        // Opposite the thumb, close enough to see the physical
+                        // detent or the sleeve of the round socket. Keep all
+                        // renderers on, including the two hands.
+                        aim=root.TransformPoint(id==2?new Vector3(0,-.0445f,.404f):new Vector3(0,-.023f,.292f));
+                        toward=id==2?new Vector3(.84f,.08f,.55f):new Vector3(.91f,-.24f,-.36f);
+                        distance=id==2?.345f:.389f;
+                    }
+                    var offset=root.TransformVector(toward.normalized*distance);
                     var up=row!=1?root.up:root.forward;
-                    watch.transform.SetPositionAndRotation(focus+offset,Quaternion.LookRotation(-offset,up));
+                    watch.transform.SetPositionAndRotation(aim+offset,Quaternion.LookRotation(-offset,up));
                     var previous=RenderTexture.active;
                     try{
                         watch.Render();RenderTexture.active=target;
@@ -309,15 +396,37 @@ namespace ValleyCamcorder
             bool addLeft=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-left")>=0;
             bool cross=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-cross")>=0;
             bool traceHand=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-track")>=0;
+            bool toysOnly=only<=0&&Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-toys")>=0;
             var audio=player.sound.Touch;
             bool wasThird=avatar.ThirdPerson;
             var retry=gear.ReviewInsertionRetry;
+            void TubeFrame(Transform tube,string phase){
+                var hand=player.hands.CurrentLeft;
+                if(hand==null||!tube||!hand.frame)return;
+                var wrist=hand.frame;
+                float angle=hand.ReviewWristBend,join=hand.ReviewSleeveGapMm;
+                if(third){
+                    // The body rig owns the sleeve. Bone 23 is on the
+                    // midpoint, not at the wrist and not in view space.
+                    angle=join=-1;
+                    var nodes=body?body.LabJoints:null;
+                    if(nodes!=null&&nodes.Length>23&&nodes[4]&&nodes[23]){
+                        var elbow=nodes[4].position;
+                        var fore=2*(nodes[23].position-elbow);
+                        angle=Vector3.Angle(fore,wrist.forward);
+                        join=Vector3.Distance(elbow+fore,wrist.position)*1000;
+                    }
+                }
+                var tangent=Quaternion.LookRotation(tube.right,-tube.forward);
+                float twist=Quaternion.Angle(tangent,wrist.rotation);
+                Debug.Log($"MAG-TUBE pose={phase} third={third} return={gear.TubeReturn:F4} turn={twist:F2} wrist={angle:F2} seamMm={join:F3}");
+            }
             avatar.ThirdPerson=third;
             if(body)body.ReviewStepSeconds=dt;
             try{
                 foreach(int id in BenchIds){
                     bool scanned=ValleyEagle.Detachable(id);
-                    if(!scanned&&id!=2&&id!=3||only>0&&only!=id)continue;
+                    if(!scanned&&id!=2&&id!=3||only>0&&only!=id||toysOnly&&id is not (2 or 3))continue;
                     ++count;
                     if(!StopMagazine(id))++failures;
                     for(int run=0;run<(scanned?2:3);run++){
@@ -325,6 +434,7 @@ namespace ValleyCamcorder
                         BeginMagazineCase(id,empty?0:1,dt);
                         gear.ReviewInsertionRetry=empty;
                         var sites=MagazinePads(id);
+                        var rail=scanned?null:gear.MeasureToyRails();
                         int stock=gear.ReviewMagazineStock,ammo=gear.Ammo;
                         bool photos=save&&(everyPhoto||only>0||run==0||!scanned);
                         using var sheet=photos?new MagazineSheet(player.view,addLeft,cross&&(id==2||id==3)):null;
@@ -337,10 +447,16 @@ namespace ValleyCamcorder
                         float soundAt=-1,soundGap=-1,displayGap=0;
                         bool together=false;
                         string sample="-";
+                        Vector3 GripInView()=>player.view.transform.InverseTransformPoint(gear.MainHand.Point);
+                        var before=GripInView();
                         player.Step(dt,new ValleyPlayer.Controls{reload=!inspect,inspect=inspect});
+                        float openMm=Vector3.Distance(before,GripInView())*1000;
+                        float closeMm=0;
+                        int coverTicks=0;
                         ok&=gear.Busy;
                         while(gear.Busy&&ticks<620){
                             var read=gear.MagazineRead();
+                            rail?.Sample(read);
                             if(soundAt<0&&audio.SeatCues!=cues){
                                 soundAt=read.phase;soundGap=read.seat*1000;
                                 together=read.docked&&read.present&&read.Registered&&audio.SeatSlot==id;
@@ -385,6 +501,8 @@ namespace ValleyCamcorder
                                 float clamp=probe!=null?probe.PalmError.magnitude*1000:0;
                                 yield return end;
                                 var displayed=gear.MagazineRead();
+                                rail?.Sample(displayed,true);
+                                if(id==3&&displayed.present)TubeFrame(displayed.frame,caption+"-"+columns);
                                 if(!displayed.Registered||!displayed.present)bad++;
                                 if(probe!=null&&displayed.present){
                                     float shift=Vector3.Distance(displayed.frame.TransformPoint(palm),probe.PalmContact)*1000;
@@ -425,6 +543,7 @@ namespace ValleyCamcorder
                                 yield return end;
                                 var visible=gear.MagazineRead();
                                 string key=$"{caption}-step{ticks:D3}";
+                                if(id==3&&visible.present)TubeFrame(visible.frame,key);
                                 bool measured=visible.Registered&&visible.present&&visible.held&&
                                     player.hands.CurrentLeft!=null&&ToyPadSurface(id,key,true,player.hands.CurrentLeft,visible.frame,true);
                                 Debug.Log($"MAG-TRACK tag={key} tick={ticks} phase={read.phase:F5} held={visible.held} gapMm={read.gap*1000:F3} key=False measured={measured}");
@@ -433,7 +552,10 @@ namespace ValleyCamcorder
                                 body?.RestoreDisplay();
                             }
                             float step=read.returning&&!read.docked&&read.present&&read.gap<read.depth+.055f?1f/120:dt;
+                            if(gear.AtCover)++coverTicks;
+                            var previous=GripInView();
                             player.Step(step,default);
+                            if(!gear.Busy)closeMm=1000*Vector3.Distance(previous,GripInView());
                             ++ticks;
                         }
                         // A tiny residual on the latch frame could be erased
@@ -442,6 +564,11 @@ namespace ValleyCamcorder
                         for(int settle=0;settle<14;settle++)player.Step(dt,default);
                         yield return end;
                         var rest=gear.MagazineRead();
+                        if(rail!=null){
+                            rail.Sample(rest,true);
+                            ok&=rail.Report(caption);
+                            Debug.Log($"MAG-GRIP tag={caption} openMm={openMm:F2} closeMm={closeMm:F2} coverTicks={coverTicks}");
+                        }
                         bool final=exit.Registered&&exit.present&&exit.docked&&rest.present&&rest.Registered&&rest.docked;
                         if(photos&&columns==3){
                             sheet.Grab(id,rest,3);
@@ -471,7 +598,7 @@ namespace ValleyCamcorder
                 avatar.ThirdPerson=wasThird;
             }
             Debug.Log($"MAG-CHECK END third={third} models={count} tests={tests} ticks={frames} sheets={pictures} failures={failures}");
-            finish(failures==0&&count==(only>0?1:17));
+            finish(failures==0&&count==(only>0?1:toysOnly?2:17));
         }
     }
 }

@@ -153,6 +153,8 @@ namespace ValleyCamcorder
         const float SightRange=80f;
         readonly RaycastHit[] sightHits=new RaycastHit[16];
         internal Vector3 SightPoint {get;private set;}
+        internal Vector3 BoreForward=>(rimSpace?rimSpace:field==27&&barrelGroup?barrelGroup:root).forward;
+        internal void ShowBoreFocus(Vector3 point)=>SightPoint=point;
         internal Vector2 SightDrift {get;private set;}
         Vector3 FitAim(Transform eye,float gait){
             var gear=owner.Equipment;
@@ -308,22 +310,64 @@ namespace ValleyCamcorder
             var t=lens.transform;
             var origin=Quaternion.Inverse(eye.rotation);
             var basis=origin*turn;
-            var center=origin*(grip+shift-eye.position)+basis*(t.TransformPoint(box.center)-grip);
-            var x=basis*t.TransformVector(Vector3.right*box.extents.x);
-            var y=basis*t.TransformVector(Vector3.up*box.extents.y);
-            var z=basis*t.TransformVector(Vector3.forward*box.extents.z);
-            float Limit(Vector3 edge){
-                if(Mathf.Abs(edge.x)<.00001f)return float.PositiveInfinity;
-                float slope=Mathf.Clamp(edge.y/edge.x,-4,4);
-                return center.y-slope*center.x+
-                    Mathf.Abs(x.y-slope*x.x)+Mathf.Abs(y.y-slope*y.x)+Mathf.Abs(z.y-slope*z.x)
-                    +.012f*Mathf.Sqrt(1+slope*slope);
+            float Height(Bounds bounds){
+                var center=origin*(grip+shift-eye.position)+basis*(t.TransformPoint(bounds.center)-grip);
+                var x=basis*t.TransformVector(Vector3.right*bounds.extents.x);
+                var y=basis*t.TransformVector(Vector3.up*bounds.extents.y);
+                var z=basis*t.TransformVector(Vector3.forward*bounds.extents.z);
+                float Limit(Vector3 edge){
+                    if(Mathf.Abs(edge.x)<.00001f)return float.PositiveInfinity;
+                    float slope=Mathf.Clamp(edge.y/edge.x,-4,4);
+                    return center.y-slope*center.x+
+                        Mathf.Abs(x.y-slope*x.x)+Mathf.Abs(y.y-slope*y.x)+Mathf.Abs(z.y-slope*z.x)
+                        +.012f*Mathf.Sqrt(1+slope*slope);
+                }
+                var height=center.y+Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y)+.012f;
+                height=Mathf.Min(height,Mathf.Min(Limit(x),Mathf.Min(Limit(y),Limit(z))));
+                return height;
             }
-            var height=center.y+Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y)+.012f;
-            height=Mathf.Min(height,Mathf.Min(Limit(x),Mathf.Min(Limit(y),Limit(z))));
-            return -height;
+            // On 29 the far 18 cm belong to a low rail sharing the glass
+            // renderer. Both FBX cuts stop the glass before z=.300, with
+            // all continuing triangles below .127. Keep both volumes, not
+            // the empty space over the rail at the middle of the screen.
+            if(field==29&&scannedScope&&box.max.z>.30f&&box.min.z<.30f){
+                var rear=box;
+                var rail=box;
+                rear.max=new Vector3(box.max.x,box.max.y,.30f);
+                rail.min=new Vector3(box.min.x,box.min.y,.30f);
+                rail.max=new Vector3(box.max.x,Mathf.Max(box.min.y,.128f),box.max.z);
+                return -Mathf.Max(Height(rear),Height(rail));
+            }
+            return -Height(box);
+        }
+        // Lateral distance to place the real forward corner of the optic
+        // beside the eye. Bounds belong to the currently displayed mesh,
+        // including when a simplified scan replaces the close model.
+        internal float CoverShelf(Transform eye,Quaternion turn,Vector3 grip){
+            var lens=scannedScope?scannedScope:scopeBody;
+            if(!lens||!lens.enabled||!lens.gameObject.activeInHierarchy)return 0;
+            var t=lens.transform;
+            var box=lens.localBounds;
+            var right=Quaternion.Inverse(turn)*eye.right;
+            float extent=Mathf.Abs(Vector3.Dot(right,t.TransformVector(Vector3.right*box.extents.x)))+
+                Mathf.Abs(Vector3.Dot(right,t.TransformVector(Vector3.up*box.extents.y)))+
+                Mathf.Abs(Vector3.Dot(right,t.TransformVector(Vector3.forward*box.extents.z)));
+            return extent-Vector3.Dot(right,t.TransformPoint(box.center)-grip);
         }
         internal MeshRenderer ReviewStamp {get;private set;}
+        internal bool InspectionPlate(out Vector3 point){
+            if(WeaponId==6){
+                // Midpoint of the relief atlas on the sliding side panels.
+                point=(slide?slide:root).TransformPoint(0,.052f,.106f);
+                return true;
+            }
+            if(field==25&&ReviewStamp){
+                point=ReviewStamp.transform.TransformPoint(ReviewStamp.localBounds.center);
+                return true;
+            }
+            point=default;
+            return false;
+        }
         bool feedShowing;
         readonly System.Collections.Generic.List<MeshRenderer> feedInterior=new();
         void FitTips(string id)
@@ -911,6 +955,7 @@ namespace ValleyCamcorder
             }
             var cam=owner.view.transform;
             // Resolve once, before a shot or the orbit camera can move any colliders.
+            var heldTurn=root.rotation;
             if(!owner.Bicycle){
                 RegisterSight();
                 var equipped=owner.Equipment;
@@ -918,25 +963,36 @@ namespace ValleyCamcorder
                 float amount=draw*(1-Raise(reload));
                 equipped.motion.Pose(root,rigScale,amount,aim,equipped.GunBrace,optic);
             }
+            var wristTurn=root.rotation*Quaternion.Inverse(heldTurn);
             var aimAxis=FitAim(cam,gait);
+            float hipFit=owner.Equipment.GroundGun&&t==0?Ease(draw,.79f,.985f)*(1-Ease(aim,.1f,.87f)):0;
+            if(hipFit>0)aimAxis=Quaternion.Slerp(Quaternion.identity,wristTurn,hipFit)*aimAxis;
             if(owner.ScoutArmed)
                 owner.Car.FoldPassengerGrip(root,owner.Equipment,cam,aimAxis,draw,aim*(1-Raise(t)),Long||M30||Shotgun);
             var aimFrom=owner.Bicycle?Muzzle:cam.position;
             SightPoint=Trace(aimFrom,aimAxis,SightRange,out var hit)
                 ?hit.point:aimFrom+aimAxis*SightRange;
+            if(hipFit>0){
+                // Preserve the spring motion and rotate the entire assembly
+                // before either hand samples its contact. The exit itself
+                // follows the visible bore, even at an obstructed corner.
+                var tip=Muzzle;
+                var focus=Vector3.Dot(SightPoint-tip,aimAxis)>.25f?SightPoint:aimFrom+aimAxis*SightRange;
+                ValleyEquipment.PointBore(root,owner.Equipment.MainHand.Point,tip,BoreForward,focus,hipFit);
+            }
             bool continuous=show&&held&&Automatic&&t==0&&draw>=.99f;
             if(!continuous)cycleCarry=0;
             if(show&&fire&&draw>=.99f&&t==0&&kick<=0){
                 if(ammo==0||M30&&(Live&(1<<NextBore))==0){owner.sound.Touch.Cue(WeaponId,"Dry");Reload();}
                 else{
                     if(M30)lastBore=NextBore;
-                    LastShot=new Ray(Muzzle,SightPoint-Muzzle);
+                    LastShot=new Ray(Muzzle,owner.Equipment.FreeBore?BoreForward:SightPoint-Muzzle);
                     var shot=Fire(LastShot.direction,null);
                     // Keep the fraction of the preceding update that elapsed
                     // after the old cycle ended. Never fire early on a new press.
                     if(continuous)kick=Mathf.Max(0,kick-cycleCarry);
                     var clearance=Muzzle-cam.position;
-                    if(!owner.FitThirdPersonShot&&Trace(cam.position,clearance.normalized,clearance.magnitude,out var wall)){
+                    if(!owner.Equipment.SeatAtPose&&Trace(cam.position,clearance.normalized,clearance.magnitude,out var wall)){
                         shot.Obstructed(wall);
                         if(Shotgun&&!(M30&&RifleMode))for(int i=1;i<spread.Length;i++)spread[i].Obstructed(wall);
                     }
@@ -977,11 +1033,16 @@ namespace ValleyCamcorder
                     M9?(70,.0056f):Revolver?(71,.0053f):(74,.005f);
             }
         }
-        internal void AlignRay(Vector3 origin,Vector3 axis,ValleyToyCar projectile){
+        internal Collider AlignRay(Vector3 origin,Vector3 axis,ValleyToyCar projectile,RaycastHit? stop){
             LastShot=new Ray(origin,axis);
             var eye=owner.view.transform.position;
             var toExit=origin-eye;
-            if(Trace(eye,toExit.normalized,toExit.magnitude,out var hit))projectile.Obstructed(hit);
+            if(!Trace(eye,toExit.normalized,toExit.magnitude,out var hit)){
+                if(!stop.HasValue)return null;
+                hit=stop.Value;
+            }
+            projectile.Obstructed(hit);
+            return hit.collider;
         }
         ValleyToyCar Launch(Vector3 direction,ValleyCharacterDemo shooter,int color)
         {

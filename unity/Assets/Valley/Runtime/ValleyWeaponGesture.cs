@@ -174,6 +174,19 @@ namespace ValleyCamcorder
                 angles.z*=.68f;
                 angles.x*=.68f;
             }
+            if(handId==6){
+                // Present each flank instead of looking along the top edge.
+                // Keep part of the roll so the two turns remain distinct.
+                angles.y+=-19*left+27*right;
+                angles.z+=-28*left+17*right;
+            }
+            if(handId==25){
+                // Its stamp is behind both grips and only on the right.
+                // Show that side first without lifting the rear into the eye.
+                angles.y+=40*left-20*right;
+                angles.x+=17*left+21*right;
+                angles.z-=14*left;
+            }
             if(handId is 21 or 22){
                 // The left stamp sits on the shoulder of a convex receiver.
                 // Moving the wrist alone can cover it with the forearm.
@@ -224,8 +237,13 @@ namespace ValleyCamcorder
             float pull=Gate(time,.015f,.39f,.45f,.774f),settle=Gate(time,.48f,.64f,.75f,1);
             float land=Gate(1-toGround,0,.23f,.28f,1);
             float phase=clock*1.95f+Selected*.45f;
-            float breath=Mathf.Sin(phase)+.15f*Mathf.Sin(phase*2+.86f);
-            float oscil=Mathf.Sin(phase-.38f);
+            // The case already follows the carrier's breathing in
+            // ValleyFlagCase.Render. Adding this independent equipment
+            // oscillator moved it after both feet and hands had settled.
+            // Keep the draw, landing, gait, inspection and return layers.
+            bool caseBreath=handId==5&&motion.slot==5;
+            float breath=caseBreath?0:Mathf.Sin(phase)+.15f*Mathf.Sin(phase*2+.86f);
+            float oscil=caseBreath?0:Mathf.Sin(phase-.38f);
             var local=new Vector3(-.022f*pull,.0017f*breath-.026f*land+.011f*sway+.013f*settle,
                 -.001f*oscil-.026f*pull+.009f*settle-.013f*land);
             var turn=new Vector3(.21f*oscil+land*3-sway*2-2*settle,(newCarry?-7:-4)*pull,(newCarry?11:6)*pull-2*settle);
@@ -242,7 +260,7 @@ namespace ValleyCamcorder
             // All subsequent clearance and IK samples use this same rigid transform.
             shift+=eye.rotation*(local*quiet);
             q=eye.rotation*Quaternion.Euler(turn*quiet)*Quaternion.Inverse(eye.rotation)*q;
-            if(returnPhase>0&&IsSniper(handId)){
+            if(returnPhase>0&&(IsSniper(handId)||handId==25)){
                 var recover=Quaternion.Slerp(Quaternion.identity,lastReachTurn,Smooth(returnPhase,0,1)*quiet);
                 q=eye.rotation*recover*Quaternion.Inverse(eye.rotation)*q;
                 if(!owner.FitThirdPersonShot&&owner.hands&&owner.hands.WeaponLeft!=null)
@@ -276,6 +294,23 @@ namespace ValleyCamcorder
                 }
                 lastFraming=Vector3.ClampMagnitude(delta,.19f)*Gate(lookAt,.016f,.214f,.748f,.985f);
                 shift+=eye.rotation*lastFraming*quiet;
+                if(eagleSelected&&!owner.FitThirdPersonShot&&eagle.InspectionPlate(out var plate)){
+                    // The short slide and the plate behind the rear grip
+                    // cannot be framed from a fixed fraction of barrel length.
+                    // Translate the rigid grip pair before the cover solve.
+                    bool rear=handId==25;
+                    float amount=Gate(lookAt,.054f,.202f,.758f,.969f)*quiet;
+                    var at=eye.InverseTransformDirection(anchor+shift+q*(plate-anchor)-eye.position);
+                    float focusDepth=rear?Mathf.Lerp(.206f,.235f,norm):Mathf.Lerp(.219f,.237f,norm);
+                    float half=height*focusDepth*camera.aspect*.5f;
+                    float lateral=rear?Mathf.Lerp(-.071f,.069f,norm):Mathf.Lerp(-.014f,.031f,norm);
+                    var goal=new Vector3(Mathf.Clamp(lateral,-.54f*half,.54f*half),rear?-.018f:-.025f,focusDepth);
+                    var framingMove=Vector3.ClampMagnitude(goal-at,rear?.195f:.204f)*amount;
+                    shift+=eye.rotation*framingMove;
+                    lastFraming+=framingMove;
+                    if(rear&&owner.hands&&owner.hands.WeaponLeft!=null)
+                        lastInspectionLift=owner.hands.WeaponLeft.InspectionLift=amount;
+                }
                 // Counter the longer arc at the forward grip, without
                 // moving either contact independently or changing sight aim.
                 if(scope&&eagleSelected&&owner.hands!=null&&SupportHand is ValleyHandContact l&&l.Anchored){

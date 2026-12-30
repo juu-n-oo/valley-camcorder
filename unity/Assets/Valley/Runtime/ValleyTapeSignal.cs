@@ -34,7 +34,11 @@ namespace ValleyCamcorder
             Shader.SetGlobalFloat("_ValleyBlastExposure",tape.player.BlastExposure);
             var drift=tape.LensShift;
             Shader.SetGlobalVector("_ValleyGlassDrift",new Vector4(drift.x,drift.y,0,0));
-            Shader.SetGlobalVector("_ValleyLens",new Vector4(tape.LensBlend,camera.aspect,1f/Mathf.Max(1,camera.pixelHeight),0));
+            // Projection aspect can be overridden independently of the camera
+            // rectangle. The eyepiece is circular in final display pixels.
+            var pixels=camera.pixelRect;
+            float height=Mathf.Max(1,pixels.height);
+            Shader.SetGlobalVector("_ValleyLens",new Vector4(tape.LensBlend,Mathf.Max(1,pixels.width)/height,1f/height,0));
             ValleySunlight.Prepare(camera,tape);
             requirements|=ScriptableRenderPassInput.Depth;
             base.AddRenderPasses(renderer,ref data);
