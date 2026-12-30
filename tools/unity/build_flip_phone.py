@@ -78,5 +78,7 @@ def export(group):
     verts=np.column_stack((pos[keys[:,0].astype(int)],keys[:,1:])).astype('<f4')
     print(group,len(verts),len(tri),flush=True)
     return struct.pack('<ii',len(verts),ii.size)+verts.tobytes()+ii.reshape(-1,3)[:,::-1].astype('<i4').tobytes()
-data=b''.join(export(i) for i in range(3))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from phone_hinge import join_shells
+data=join_shells(b''.join(export(i) for i in range(3)),verify=True)
 (out/'Shell.bytes').write_bytes(struct.pack('<i',len(image))+image+data)

@@ -214,6 +214,15 @@ namespace ValleyCamcorder
         }
         void OnGUI(){
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Tape.OnGUI"):default;
+            // The camera writes only its 4:3 rectangle. When hiding the HUD
+            // for the phone, still cover pixels the deployment screen left
+            // outside that rectangle, including its character preview.
+            if(player&&player.PhoneActive&&!player.Paused&&view&&view.enabled){
+                var colour=GUI.color;
+                CoverOutsideView();
+                GUI.color=colour;
+                return;
+            }
             if(shootingReview||player&&player.Car&&player.Car.ReviewBoard&&player.Car.ReviewDrive)return;
             if(player&&!player.Paused&&player.StrategicView&&player.StrategicView.OpenSurvey)return;
             float opacity=player&&player.StrategicView?player.StrategicView.HudOpacity:1;
@@ -251,19 +260,23 @@ namespace ValleyCamcorder
             }
             finally{GUI.matrix=matrix;GUI.color=tint;}
         }
-        void Overlay()
-        {
-            if(player&&player.PhoneActive&&!player.Paused)return;
-            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.MapPaused&&!InDeploymentSetup) return;
+        Rect CoverOutsideView(){
             var viewport=view.pixelRect;
             var frame=new Rect(viewport.xMin,Screen.height-viewport.yMax,viewport.width,viewport.height);
+            if(frame.width<10||frame.height<10)return frame;
+            if(frame.xMin>0)Fill(new Rect(0,0,frame.xMin,Screen.height),Color.black);
+            if(frame.xMax<Screen.width)Fill(new Rect(frame.xMax,0,Screen.width-frame.xMax,Screen.height),Color.black);
+            if(frame.yMin>0)Fill(new Rect(frame.xMin,0,frame.width,frame.yMin),Color.black);
+            if(frame.yMax<Screen.height)Fill(new Rect(frame.xMin,frame.yMax,frame.width,Screen.height-frame.yMax),Color.black);
+            return frame;
+        }
+        void Overlay()
+        {
+            if(!player || player.Equipment==null || player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.MapPaused&&!InDeploymentSetup) return;
+            var frame=CoverOutsideView();
             float left=frame.xMin,top=frame.yMin,width=frame.width,height=frame.height;
             if (width<10 || height<10) return;
             Styles(height);
-            Fill(new Rect(0,0,left,Screen.height),Color.black);
-            Fill(new Rect(frame.xMax,0,Screen.width-frame.xMax,Screen.height),Color.black);
-            Fill(new Rect(left,0,width,top),Color.black);
-            Fill(new Rect(left,frame.yMax,width,Screen.height-frame.yMax),Color.black);
             if(player.Rewinding&&!player.Paused){
                 float w=Mathf.Min(width*.9f,510);
                 var panel=new Rect(frame.center.x-w*.5f,frame.yMax-height*.19f,w,78);

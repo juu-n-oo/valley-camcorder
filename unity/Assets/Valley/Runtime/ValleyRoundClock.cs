@@ -51,7 +51,15 @@ namespace ValleyCamcorder
             using var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("FlipPhone/Dots").bytes));
             while(r.BaseStream.Position<r.BaseStream.Length)dots[(char)r.ReadUInt16()]=r.ReadBytes(361);
         }
-        int Measure(string s){int w=0;foreach(char c in s)w+=dots[c][0];return w;}
+        // The bitmaps are 18x20. Their advances are proportional (e.g. 4px
+        // for a colon and 15px for Hangul). Keep an actual LCD dot between
+        // glyphs. Wrapping and drawing must use the same advances.
+        const int Tracking=1,Inset=7,BodyWidth=176-2*Inset;
+        int Measure(string s){
+            int w=Math.Max(0,s.Length-1)*Tracking;
+            foreach(char c in s)w+=dots[c][0];
+            return w;
+        }
         public void Wrap(string body)
         {
             lines.Clear();
@@ -59,10 +67,10 @@ namespace ValleyCamcorder
                 string line="";
                 foreach(string word in paragraph.Split(' ')){
                     string test=line.Length==0?word:line+" "+word;
-                    if(Measure(test)>160&&line.Length>0){lines.Add(line);line="";}
+                    if(Measure(test)>BodyWidth&&line.Length>0){lines.Add(line);line="";}
                     if(line.Length>0)line+=" ";
                     foreach(char c in word){
-                        if(Measure(line)+dots[c][0]>160){lines.Add(line);line="";}
+                        if(line.Length>0&&Measure(line)+Tracking+dots[c][0]>BodyWidth){lines.Add(line);line="";}
                         line+=c;
                     }
                 }
@@ -71,16 +79,24 @@ namespace ValleyCamcorder
         }
         void Rect(int x,int y,int w,int h,Color32 col)
         {
+            if(x<0||y<0||x+w>width||y+h>height){
+                Clipped=true;
+                return;
+            }
             for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)pixels[(height-1-j)*width+i]=col;
         }
+        internal bool Clipped {get;private set;}
+        void Centre(string s,int y,Color32 col,int scale=1)=>
+            Print(s,(width-Measure(s)*scale)/2,y,col,scale);
+        void Right(string s,int y,Color32 col)=>
+            Print(s,width-Inset-Measure(s),y,col);
         void Print(string s,int x,int y,Color32 col,int scale=1)
         {
-            if(x<0)x=(width-Measure(s)*scale)/2;
             foreach(char c in s){
                 var glyph=dots[c];
                 for(int i=0;i<360;i++)if(glyph[i+1]>85)
                     Rect(x+i%18*scale,y+i/18*scale,scale,scale,col);
-                x+=glyph[0]*scale;
+                x+=(glyph[0]+Tracking)*scale;
             }
         }
         void Begin(Texture2D t)
@@ -107,22 +123,25 @@ namespace ValleyCamcorder
             Rect(94,3,7,12,ink);Rect(95,5,5,7,blue);
             Rect(0,18,width,22,band);
             for(int i=0;i<6;i++){Rect(6+i,29-i,1,1+2*i,light);Rect(width-7-i,29-i,1,1+2*i,light);}
-            Print("문자읽기",-1,19,light);
+            Centre("문자읽기",19,light);
             Print("보낸이 : 엄마",7,41,ink);
             Rect(4,62,width-8,1,band);
             for(int i=0;i<6&&page*6+i<lines.Count;i++)Print(lines[page*6+i],7,65+18*i,ink);
             Print(Am(received)+" "+Hour(received),7,176,ink);
-            Print($"{page+1}/{Pages}",width-39,176,ink);
-            Rect(0,198,width,22,band);Print("답장",6,199,light);Print("메뉴",width-37,199,light);
+            Right($"{page+1}/{Pages}",176,ink);
+            Rect(0,198,width,22,band);Print("답장",Inset,199,light);Right("메뉴",199,light);
             Apply(t);
         }
         public void Clock(Texture2D t,DateTime now)
         {
             Begin(t);
-            string hour=Hour(now);
-            int x=(width-36-Measure(hour)*3)/2;
-            Print(Am(now),x,42,ink);Print(hour,x+36,16,ink,3);
-            Print($"{now:yyyy.MM.dd} ({"일월화수목금토"[(int)now.DayOfWeek]})",-1,75,ink);
+            // At 10:00 through 12:59, the previous single row was 156px wide
+            // on a 148px display. Keep AM/PM between signal and battery, then
+            // centre the clock and date in their own rows.
+            Centre(Am(now),-1,ink);
+            Centre(Hour(now),14,ink,3);
+            Rect(Inset,72,width-2*Inset,1,band);
+            Centre($"{now:yyyy.MM.dd} ({"일월화수목금토"[(int)now.DayOfWeek]})",75,ink);
             Apply(t);
         }
     }
