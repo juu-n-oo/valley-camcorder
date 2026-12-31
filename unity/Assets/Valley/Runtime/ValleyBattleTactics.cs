@@ -191,7 +191,7 @@ namespace ValleyCamcorder {
         internal bool HoldActor(ValleyCharacterDemo actor){
             if(!Managed)return false;
             if(resultLocked)actor.HoldAtEnd(Time.unscaledDeltaTime);
-            return !MatchLive||aiStopped&&actor!=inspectingActor&&actor!=crossingPartner||Member(actor)?.removed==true;
+            return !MatchLive||aiStopped&&actor!=inspectingActor&&actor!=crossingPartner&&actor!=hallRelief||Member(actor)?.removed==true;
         }
         int FormationWave(int memberIndex)=>Rules.Formation(memberIndex-1);
         void AdvanceOrders(){
@@ -237,18 +237,25 @@ namespace ValleyCamcorder {
             float extent=post.interiorRadius>0?post.interiorRadius:post.radius;
             range=Mathf.Clamp(extent*.32f,.65f,3.6f);
             if((from-post.point).sqrMagnitude>52*52)return post.point;
-            if(EligiblePost(post,from))return from;
+            bool here=EligiblePost(post,from);
+            bool patrol=here&&post.owner==m.team&&StableControl(post)&&m.guardSite==m.task&&
+                roundTime-m.guardSince>3;
+            if(here&&!patrol)return from;
             // Fixed slot angle avoids retarget jitter. Reject an outlook through a
             // wall even when its ground height and 2D ellipse both look suitable.
+            // Walk a surveyed arc within a quiet perimeter. Do not move an
+            // arriving capturer out of the zone, or use a pad across a wall.
             float yaw=m.index*137.508f;
+            if(patrol)yaw+=93*Mathf.Floor((roundTime-m.guardSince)/(8+m.index%4));
             for(int k=0;k<3;k++){
                 var d=Quaternion.Euler(0,yaw+120*k,0)*layout.North;
                 if(!Survey(post.point+d*(extent*.52f),out var pad)||!EligiblePost(post,pad)||
+                    patrol&&(!player.world.Map.Walkable(pad)||ClosedToControl(from+Vector3.up*.75f,pad+Vector3.up*.75f))||
                     player.world.Map.UnsafeBank(pad)||player.world.Map.RiverAbove(pad+Vector3.up*.18f)||
                     Physics.CheckCapsule(pad+Vector3.up*.28f,pad+Vector3.up*1.14f,.235f,player.interactionMask,QueryTriggerInteraction.Ignore))continue;
                 range=Mathf.Min(1.12f,range);return pad;
             }
-            range=.55f;return post.point;
+            range=.55f;return here?from:post.point;
         }
         int SweepSector(BattleMember m,ValleyCharacterDemo unit,Vector3 at){
             // A loaded scout is one patrol, regardless of the size of its crew.
@@ -412,7 +419,7 @@ namespace ValleyCamcorder {
                 // Finish a vertical leg before assigning a different objective.
                 if(scout<0&&unit.FloorActive&&(uint)previous<(uint)objectives.Count){
                     var current=objectives[previous];
-                    if(current.InBuilding&&!current.disabled&&!current.locked&&
+                    if((current.InBuilding||unit.LocalFloorStep)&&!current.disabled&&!current.locked&&
                         (current.owner!=side||!StableControl(current))&&
                         (m.bypassSite!=previous||roundTime>=m.bypassUntil))scout=previous;
                 }
@@ -424,6 +431,10 @@ namespace ValleyCamcorder {
                 // and the last stand of a defender have no garrison ceiling.
                 bool expand=!Rules.Front&&activePosts>sides[side].posts&&sides[side].alive>1;
                 int reserve=sides[side].alive>=14&&pressureToGain<.45f?2:1;
+                bool rotate=ChangeWatch(m,unit,reserve);
+                bool release=false;
+                int active=-1;
+                float activeCost=float.PositiveInfinity;
                 float laneSpan=(layout.southEast-layout.northWest).magnitude*layout.metresPerPixel;
                 bool marksman=unit.Sharpshooter&&unit.MayClimb&&!unit.FloorActive&&!unit.BusyContact&&
                     !advance&&m.item<0&&expand;
@@ -493,7 +504,25 @@ namespace ValleyCamcorder {
                         if(sides[side].tickets<Rules.tickets*.25f&&ours&&pressure)value-=20;
                     }
                     value-=Mathf.Clamp(p.value-1,-1,4)*17;
-                    if(value<best){best=value;m.task=k;}
+                    // Compare the best usable attack / relief order separately.
+                    // A short distance to a quiet lift lobby must not outweigh
+                    // every perimeter beyond the stairs, even on a large map.
+                    bool quiet=ours&&StableControl(p);
+                    if(!quiet&&value<activeCost&&(k!=m.bypassSite||roundTime>=m.bypassUntil)){
+                        active=k;activeCost=value;
+                    }
+                    if(value<best){
+                        best=value;m.task=k;
+                        release=quiet&&(assigned>=reserve&&p.present[side]>0||
+                            m.relievedSite==k&&m.relievedAt>=m.lastDeploy&&roundTime-m.relievedAt<21);
+                    }
+                }
+                if(expand&&active>=0&&!unit.BusyContact&&!unit.FloorCritical&&(release||rotate)){
+                    if(rotate){
+                        m.relievedSite=m.guardSite;m.relievedAt=roundTime;
+                        m.guardSite=-1;m.guardRotations++;
+                    }
+                    m.task=active;
                 }
                 if(m.task>=0){
                     var p=objectives[m.task];

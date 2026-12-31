@@ -751,9 +751,14 @@ namespace ValleyCamcorder
             if(SwimFloor(at,at+direction*distance,out floor))return true;
             var next=at+direction*distance;
             if(!GroundBelow(next+Vector3.up*.55f,1.12f,out var hit)){
-                if(!FloorActive||!floorTrip.car||!floorTrip.car.SillSupport(next,out hit))return DenyFoot(FootStop.Support);
+                if(!StairJointSupport(next,direction,null,out hit)&&
+                   (!FloorActive||!floorTrip.car||!floorTrip.car.SillSupport(next,out hit)))return DenyFoot(FootStop.Support);
             }
-            if(hit.normal.y<.62f)return DenyFoot(FootStop.Slope,hit.collider);
+            if(hit.normal.y<.62f){
+                // The inclined end face may be the first hit in the joint.
+                if(!StairJointSupport(next,direction,hit.collider,out var sole))return DenyFoot(FootStop.Slope,hit.collider);
+                hit=sole;
+            }
             if(armed&&guide&&guide.world.Map.UnsafeBank(hit.point)&&!guide.world.Map.UnsafeBank(at))return DenyFoot(FootStop.Bank,hit.collider);
             support=hit;
             floor=hit.point.y;

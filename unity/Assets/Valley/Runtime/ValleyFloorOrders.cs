@@ -68,7 +68,8 @@ namespace ValleyCamcorder
         sealed class FloorJourney {
             internal readonly List<FloorLeg> legs=new(64);
             internal int at,building,floor,revision;
-            internal float lastMove,wait,deadline,nextCall;
+            internal float lastMove,wait,deadline,nextCall,arrivedAt;
+            internal int bay,avoidLift;
             internal float checkAhead,keepRight;
             internal Vector3 rightAxis;
             internal bool passCounted;
@@ -100,7 +101,7 @@ namespace ValleyCamcorder
             internal void Between(int number,int from,int to,bool useCab,int preference){
                 if(from==to)return;
                 var elevator=useCab?ValleyLift.Find(number):null;
-                if(elevator&&elevator.Usable&&preference!=1){
+                if(elevator&&elevator.Usable&&preference!=1&&(number!=avoidLift||preference==2)){
                     float climb=0;
                     for(int k=Mathf.Min(from,to);k<Mathf.Max(from,to);k++)climb+=MatchLevelSite.LegLength(number,k);
                     float delay=elevator.Estimate(from,to);
@@ -126,7 +127,7 @@ namespace ValleyCamcorder
                 liftOption=useCab;this.preference=preference;
                 legs.Clear();at=0;cab=CabStep.Approach;
                 building=nextBuilding;floor=nextFloor;target=goal;
-                mark=start;lastMove=Time.time;
+                mark=start;lastMove=Time.time;arrivedAt=-1;bay=0;
                 checkAhead=keepRight=0;
                 revision=ValleyQuarter.Site?ValleyQuarter.Site.AccessRevision:0;
                 int level=0;
@@ -176,9 +177,13 @@ namespace ValleyCamcorder
         }
         FloorJourney floorTrip;
         internal int FloorFlights,FloorCalls,FloorBoards,FloorArrivals,FloorFallbacks,FloorReplans,FloorAborts;
-        internal int StairPasses;
+        internal int StairPasses,StairSupports,QueueDiversions;
+        internal float PeakHallWait;
+        float liftRetryAfter;
+        int crowdedLift;
         internal void ResetFloorStats(){
             FloorFlights=FloorCalls=FloorBoards=FloorArrivals=FloorFallbacks=FloorReplans=FloorAborts=0;
+            StairSupports=QueueDiversions=0;PeakHallWait=liftRetryAfter=0;crowdedLift=0;
         }
         internal bool FloorActive=>floorTrip!=null&&floorTrip.Active;
         internal bool FloorCritical=>FloorActive&&floorTrip.Critical;
@@ -207,6 +212,7 @@ namespace ValleyCamcorder
             if(!onRamp&&building==0&&!ValleyTower.TryLocate(Position,out _,out _,out _))return false;
             if(!onRamp&&building!=0&&(Position-goal).sqrMagnitude<.38f)return false;
             floorTrip??=new FloorJourney();
+            floorTrip.avoidLift=Time.time<liftRetryAfter?crowdedLift:0;
             if(!floorTrip.Build(Position,building,floor,goal,useCab,preference,slope)){ResetFloorTrip();return false;}
             if(onRamp&&ledger!=null)ledger.ramps++;
             roomUntil=0;firstStep=-1;path.Clear();lastPlan=-1;remainingNodes=0;
@@ -221,7 +227,7 @@ namespace ValleyCamcorder
             if(t.Leg.endFlight)FloorFlights++;
             if(t.Leg.endRamp&&ledger!=null)ledger.rampClear++;
             if(t.car)t.car.Release(this);
-            t.car=null;t.cab=CabStep.Approach;t.at++;
+            t.car=null;t.cab=CabStep.Approach;t.at++;t.arrivedAt=-1;t.bay=0;
             t.mark=at;t.lastMove=Time.time;
             // A completed journey must not leave the previous floor's
             // lobby as the next horizontal chase target.
@@ -234,7 +240,9 @@ namespace ValleyCamcorder
         }
         void UseStairs(Vector3 at){
             var t=floorTrip;var leg=t.Leg;
+            crowdedLift=leg.number;liftRetryAfter=Time.time+21;
             t.legs.RemoveAt(t.at);t.AddStairs(leg.number,leg.from,leg.to,t.at);
+            t.bay=0;t.arrivedAt=-1;
             if(t.car)t.car.Release(this);
             t.car=null;t.cab=CabStep.Approach;t.mark=at;t.lastMove=Time.time;
             FloorFallbacks++;
@@ -277,6 +285,33 @@ namespace ValleyCamcorder
             }
             return false;
         }
+        // Two distinct waiting pads on one side of the landing. The opposite
+        // side and the centreline are for people leaving the cabin. Do not
+        // reserve a pad on another floor or count a dead passenger.
+        int SelectLiftBay(ValleyLift lift,int floor,Vector3 lobby){
+            int taken=0;
+            foreach(var other in guide.rivals){
+                if(!other||other==this||other.Fallen||other.Health<=0||!other.FloorActive)continue;
+                var trip=other.floorTrip;
+                if(trip.car!=lift||trip.Leg.kind!=FloorStep.Call||trip.Leg.from!=floor||
+                   trip.cab>CabStep.Wait||(other.Position-lobby).sqrMagnitude>9)continue;
+                taken|=trip.bay;
+            }
+            return (taken&1)==0?1:(taken&2)==0?2:0;
+        }
+        bool PassengerFirst(ValleyLift lift,int floor,Vector3 door,Vector3 at){
+            float own=(door-at).sqrMagnitude;
+            foreach(var other in guide.rivals){
+                if(!other||other==this||other.Fallen||other.Health<=0||!other.FloorActive)continue;
+                var trip=other.floorTrip;
+                if(trip.car!=lift||trip.Leg.kind!=FloorStep.Call||trip.Leg.to!=floor)continue;
+                if(trip.cab is CabStep.Leave or CabStep.Clear)return true;
+                if(trip.cab!=CabStep.Ride||!lift.Contains(other.Position))continue;
+                float gap=(door-other.Position).sqrMagnitude;
+                if(gap<own-.015f||Mathf.Abs(gap-own)<=.015f&&other.rosterOrder<rosterOrder)return true;
+            }
+            return false;
+        }
         void RideStoreys(Vector3 at,out Vector3 velocity){
             var t=floorTrip;var leg=t.Leg;
             velocity=Vector3.zero;
@@ -289,21 +324,39 @@ namespace ValleyCamcorder
             var door=lift.Landing(level);var lobby=lift.Lobby(level);
             var outwards=Vector3.ProjectOnPlane(lobby-door,Vector3.up).normalized;
             var aside=Vector3.Cross(Vector3.up,outwards);
-            var waiting=lobby+aside*(.55f+.24f*(rosterOrder&1))+outwards*((rosterOrder&2)*.16f);
+            if(t.cab<=CabStep.Wait){
+                if(t.arrivedAt<0){
+                    t.arrivedAt=Time.time;
+                    t.bay=SelectLiftBay(lift,level,lobby);
+                    if(t.bay==0){QueueDiversions++;UseStairs(at);return;}
+                }
+                float elapsed=Time.time-t.arrivedAt;
+                PeakHallWait=Mathf.Max(PeakHallWait,elapsed);
+                // Approach includes a short walk past the hall. Time spent
+                // shuffling or a remote prop breaking never resets this clock.
+                if(t.cab==CabStep.Approach&&elapsed>4.5f){QueueDiversions++;UseStairs(at);return;}
+            }
+            var waiting=lobby+aside*.65f+outwards*(t.bay==1?-.10f:.63f);
+            float depth=Vector3.Dot(door-at,outwards);
             switch(t.cab){
                 case CabStep.Approach:
-                    if(!FootTo(at,waiting,.23f,1.72f,false,out velocity))break;
-                    if((at-lobby).sqrMagnitude>1.25f)break;
+                    if(!FootTo(at,waiting,.18f,1.72f,false,out velocity))break;
+                    if((at-lobby).sqrMagnitude>1.25f||Vector3.Dot(at-door,aside)<.43f)break;
                     if(!lift.Call(leg.from,leg.to>leg.from?1:-1)){UseStairs(at);break;}
                     FloorCalls++;
                     t.cab=CabStep.Wait;t.wait=Time.time;
-                    t.deadline=Time.time+Mathf.Clamp(lift.Estimate(leg.from,leg.to)+7,9,38);
+                    float eta=lift.Estimate(leg.from,leg.to);
+                    t.deadline=Time.time+(t.preference==2?Mathf.Clamp(eta+7,9,38):Mathf.Clamp(eta,6,12));
                     t.nextCall=Time.time+3;
                     break;
                 case CabStep.Wait:
-                    if(Time.time>t.deadline||Time.time-t.wait>4&&lift.Queue>=4){UseStairs(at);break;}
+                    if(Time.time>t.deadline||Time.time-t.wait>4&&lift.Queue>=4||
+                        (at-lobby).sqrMagnitude>1.25f){
+                        QueueDiversions++;UseStairs(at);break;
+                    }
                     if(lift.IsOpen(leg.from)){
                         if(SillInUse(lift,leg.from,door))break;
+                        if(t.bay==2&&Time.time-t.wait<3&&SelectLiftBay(lift,level,lobby)!=1)break;
                         if(lift.Reserve(this,leg.from,leg.to,out t.seat)){
                             t.cab=CabStep.Enter;t.lastMove=Time.time;t.wait=Time.time;lift.HoldOpen();
                         }else if(Time.time-t.wait>4)UseStairs(at);
@@ -320,17 +373,17 @@ namespace ValleyCamcorder
                     }
                     lift.HoldOpen();
                     if(!lift.Contains(at)&&!lift.Reserve(this,leg.from,leg.to,out t.seat)||
-                        Time.time-t.wait>6&&Vector3.Dot(door-at,outwards)<.64f){
+                       Time.time-t.wait>5&&(!lift.Contains(at)||depth<.64f)){
                         t.cab=CabStep.Retreat;break;
                     }
                     if(t.cab==CabStep.Enter){
-                        if(FootTo(at,door-outwards*.17f,.15f,1.15f,true,out velocity))t.cab=CabStep.Board;
+                        if(lift.Contains(at)||FootTo(at,door-outwards*.17f,.15f,1.15f,true,out velocity))t.cab=CabStep.Board;
                         break;
                     }
                     if(!FootTo(at,t.seat,.2f,1.1f,true,out velocity)&&Time.time-t.wait<5)break;
                     // Clear the safety beam before selecting a floor. If
                     // another passenger occupies the seat, leave room to exit.
-                    if(!lift.Contains(at)||Vector3.Dot(door-at,outwards)<.64f)break;
+                    if(!lift.Contains(at)||depth<.64f)break;
                     if(!lift.Select(leg.to)){t.cab=CabStep.Retreat;break;}
                     t.cab=CabStep.Ride;t.nextCall=Time.time+2;
                     FloorBoards++;
@@ -342,7 +395,8 @@ namespace ValleyCamcorder
                         break;
                     }
                     lift.HoldOpen();
-                    if(FootTo(at,lobby,.23f,1.23f,true,out velocity)&&!lift.Contains(at))UseStairs(at);
+                    if(!lift.Contains(at)&&depth<-.58f){UseStairs(at);break;}
+                    FootTo(at,lobby,.19f,1.23f,true,out velocity);
                     break;
                 case CabStep.Ride:
                     // The cabin controller carries this body. Only the normal
@@ -353,6 +407,7 @@ namespace ValleyCamcorder
                         FloorAborts++;ResetFloorTrip();path.Clear();lastPlan=-1;
                         guide.StrategicView.BlockedFloor(this);
                     }else if(lift.IsOpen(leg.to)){
+                        if(PassengerFirst(lift,leg.to,door,at))break;
                         t.cab=CabStep.Leave;t.lastMove=Time.time;lift.HoldOpen();
                     }else if(!lift.Moving&&Time.time>=t.nextCall&&lift.Contains(at)){
                         lift.Select(leg.to);t.nextCall=Time.time+2;
@@ -363,9 +418,10 @@ namespace ValleyCamcorder
                     if(!lift.IsOpen(leg.to)&&lift.Contains(at)){t.cab=CabStep.Ride;break;}
                     lift.HoldOpen();
                     if(t.cab==CabStep.Leave){
-                        if(FootTo(at,door+outwards*.34f,.14f,1.26f,true,out velocity))t.cab=CabStep.Clear;
-                    }else if(!lift.Contains(at)&&(Vector3.Dot(at-door,outwards)>.74f||
-                        FootTo(at,lobby-aside*.39f,.22f,1.42f,false,out velocity))){
+                        if(depth<-.29f||FootTo(at,door+outwards*.34f,.14f,1.26f,true,out velocity))t.cab=CabStep.Clear;
+                    }else if(lift.Contains(at)){
+                        t.cab=CabStep.Leave;
+                    }else if(depth<-.74f||FootTo(at,lobby-aside*.39f,.22f,1.42f,false,out velocity)){
                         FloorArrivals++;NextFloorLeg(at);
                     }
                     break;
@@ -398,6 +454,36 @@ namespace ValleyCamcorder
         // A shared stair pin forces opposing walkers into the same line. Keep
         // to the right only on an actual encounter. Never relax step height,
         // capsule clearance or the flight's ordered landing checks.
+        // A sloping stair collider and its landing can meet under one
+        // foot yet leave a few millimetres between the two top edges.
+        // Require real support under both sides, a shared stairwell and a
+        // continuous grade. Never infer a floor over an open shaft.
+        bool StairSole(Vector3 next,Vector3 axis,Collider edge,out RaycastHit support){
+            support=default;
+            var side=Vector3.ProjectOnPlane(axis,Vector3.up);
+            if(side.sqrMagnitude<.001f)return false;
+            var offset=side.normalized*.026f;
+            var high=next+Vector3.up*.16f;
+            if(!GroundBelow(high-offset,.32f,out var back)||
+               !GroundBelow(high+offset,.32f,out var front)||
+               edge&&edge!=front.collider&&edge!=back.collider||
+               back.collider==front.collider||back.collider.transform.parent!=front.collider.transform.parent||
+               back.normal.y<.80f||front.normal.y<.80f||Mathf.Abs(back.point.y-front.point.y)>.037f||
+               !back.collider.TryGetComponent<ValleySurface>(out var a)||!a.stair||
+               !front.collider.TryGetComponent<ValleySurface>(out var b)||!b.stair)return false;
+            // Extrapolate both contact planes independently to the seam.
+            float y0=back.point.y-Vector3.Dot(back.normal,offset)/back.normal.y;
+            float y1=front.point.y+Vector3.Dot(front.normal,offset)/front.normal.y;
+            if(Mathf.Abs(y0-y1)>.024f)return false;
+            support=front;
+            return true;
+        }
+        bool StairJointSupport(Vector3 next,Vector3 direction,Collider edge,out RaycastHit support){
+            support=default;
+            if(!FloorActive||floorTrip.Leg.kind!=FloorStep.Stair||!StairSole(next,direction,edge,out support))return false;
+            StairSupports++;
+            return true;
+        }
         static Vector3 StairAxis(FloorJourney trip){
             int i=trip.at;
             var axis=i>0?trip.Leg.pin-trip.legs[i-1].pin:Vector3.zero;
@@ -472,12 +558,14 @@ namespace ValleyCamcorder
             }
             var site=ValleyQuarter.Site;
             if(site&&t.revision!=site.AccessRevision){
-                t.revision=site.AccessRevision;t.lastMove=Time.time;t.mark=at;
+                // Invalidate navigation only. An unrelated broken object
+                // across the estate is not progress at this threshold.
+                t.revision=site.AccessRevision;
                 path.Clear();lastPlan=-1;FloorReplans++;
             }
             if((at-t.mark).sqrMagnitude>.04f){t.mark=at;t.lastMove=Time.time;}
             if(leg.kind==FloorStep.Call){
-                if(t.cab==CabStep.Approach&&Time.time-t.lastMove>6){UseStairs(at);return true;}
+                if(t.cab==CabStep.Approach&&Time.time-t.lastMove>4.5f){QueueDiversions++;UseStairs(at);return true;}
                 RideStoreys(at,out velocity);return true;
             }
             if(!t.Critical&&leg.kind!=FloorStep.Ramp&&Time.time-t.lastMove>.78f&&

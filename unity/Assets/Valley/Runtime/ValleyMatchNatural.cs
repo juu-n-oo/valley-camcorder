@@ -299,6 +299,9 @@ namespace ValleyCamcorder {
                 internal float lastRemoteAt;
                 internal Vector3 lastPark;
                 internal int assigned,posted,above,snipers,guardOrders,attackOrders,neutralOrders,rescueOrders,guardSurplus;
+                internal int guardRotations,onWatch,crowdSamples,stillCrowd,crowdPeak,crowdSlot;
+                internal float watchLongest,crowdLongest;
+                internal string crowdPost;
                 internal int pilots,passengers,service,boarding,holding,reversing,combat,blocked,driving,idle,moveSlow;
                 internal string worstAction;
                 internal int roomSamples,stairSamples,approachAborts;
@@ -372,6 +375,50 @@ namespace ValleyCamcorder {
             readonly Mobility[] mobility;
             readonly Vector3[] previous;
             readonly int[] still,sortie;
+            // Sample the physical occupants as well as the issued orders.
+            // Passengers in a single vehicle do not constitute a foot crowd.
+            struct WatchSample {
+                internal int post,life,shots;
+                internal Vector3 anchor;
+                internal float since,groupSince;
+            }
+            readonly WatchSample[] watchesAtPost;
+            readonly int[] quietFeet;
+            void CountWatches(){
+                System.Array.Clear(quietFeet,0,quietFeet.Length);
+                for(int i=1;i<=game.Rules.Players;i++){
+                    int site=game.inPost[i];
+                    if((uint)site>=quietFeet.Length||!game.Alive(i))continue;
+                    var p=game.objectives[site];
+                    if(p.owner!=game.members[i].team||!StableControl(p))continue;
+                    var a=game.Actor(i);
+                    if(a&&!a.armor&&!a.patrolBike)quietFeet[site]++;
+                }
+            }
+            void MeasureWatch(BattleMember m,ValleyCharacterDemo unit,Mobility stats){
+                int site=game.inPost[m.index];
+                ref var state=ref watchesAtPost[m.index];
+                if((uint)site>=quietFeet.Length||quietFeet[site]==0||unit.armor||unit.patrolBike||
+                   unit.BusyContact||game.objectives[site].owner!=m.team){
+                    state=default;return;
+                }
+                stats.onWatch++;
+                float now=game.roundTime;
+                if(state.post!=site||state.life!=m.deployments||state.shots!=m.shots||
+                   (unit.Position-state.anchor).sqrMagnitude>1){
+                    state=new WatchSample{post=site,life=m.deployments,shots=m.shots,anchor=unit.Position,
+                        since=now,groupSince=now};
+                }
+                stats.watchLongest=Mathf.Max(stats.watchLongest,now-state.since);
+                stats.crowdPeak=Mathf.Max(stats.crowdPeak,quietFeet[site]);
+                if(quietFeet[site]<3){state.groupSince=-1;return;}
+                if(state.groupSince<0)state.groupSince=now;
+                stats.crowdSamples++;
+                float idle=now-state.groupSince;
+                if(idle>=8)stats.stillCrowd++;
+                if(idle<=stats.crowdLongest)return;
+                stats.crowdLongest=idle;stats.crowdSlot=m.index;stats.crowdPost=game.objectives[site].id;
+            }
             // Fixed-size checkpoints; serialize only after the measured game.
             struct Pulse {
                 internal float at,tickets;
@@ -424,6 +471,7 @@ namespace ValleyCamcorder {
                 for(int i=1;i<=game.Rules.Players;i++)Funded(game.members[i]);
                 previous=new Vector3[game.members.Length];
                 still=new int[previous.Length];sortie=new int[previous.Length];
+                watchesAtPost=new WatchSample[previous.Length];quietFeet=new int[game.objectives.Count];
                 if(watch){
                     // Use the normal post-death spectator path. No respawn, collision
                     // capsule, ticket charge or local player in the active roster.
@@ -464,6 +512,7 @@ namespace ValleyCamcorder {
             void Probe(){
                 nextProbe=game.roundTime+1;
                 probes++;
+                if(game.Rules.Posts)CountWatches();
                 int held=PostLeader();
                 if(held>=0){
                     if(priorPosts>=0&&priorPosts!=held)postSwitches++;
@@ -482,6 +531,7 @@ namespace ValleyCamcorder {
                     var a=game.Actor(i);
                     var stats=mobility[m.team];
                     var point=a.Position;
+                    if(game.Rules.Posts)MeasureWatch(m,a,stats);
                     if(m.aidTarget>=0&&game.Alive(m.aidTarget)){
                         stats.aidSamples++;
                         if((game.Where(m.aidTarget)-point).sqrMagnitude<9)stats.aidClose++;
@@ -709,6 +759,7 @@ namespace ValleyCamcorder {
                         if(m.hits>0)v.hittingMembers++;
                         sniperShots+=m.sniperRounds;postShots+=m.watchRounds;
                         rackTurns+=m.rackDetours;
+                        v.guardRotations+=m.guardRotations;
                         sorties+=m.deployments;diversions+=m.diversions;shots+=m.shots;hits+=m.hits;delivered+=m.deliveries;
                         if(game.Alive(k))survivors++;
                         foot+=m.footDistance;bike+=m.bikeDistance;car+=m.carDistance;
@@ -727,6 +778,7 @@ namespace ValleyCamcorder {
                     Debug.Log($"MATCH MOBILITY round={round} side={i} sorties={sorties} alive={survivors} shots={shots} hits={hits} deliveries={delivered} foot={foot:F1} bike={bike:F1} car={car:F1} samples={v.infantry},{v.bikes},{v.armor} travel={v.checks} slowSamples={v.delayed} longest={v.worst} slot={v.worstAgent} spot={v.spot} diversions={diversions} t={v.worstTime:F1} goal={v.goal} kind={v.worstKind} role={v.worstDuty} task={v.worstSite}");
                     Debug.Log($"MATCH VERTICAL round={round} side={i} drops={v.drops} deathsAfterDrop={v.nearDrops} peak={v.drop:F2} dt={v.dropSpan:F3} t={v.dropTime:F2} frame={v.dropFrame} slot={v.dropSlot} kind={v.dropKind} from={v.dropFrom} to={v.dropTo}");
                     if(game.Rules.Posts)Debug.Log($"MATCH ORDERS round={round} side={i} secure={v.guardOrders} overTwo={v.guardSurplus} reinforce={v.rescueOrders} neutral={v.neutralOrders} hostile={v.attackOrders}");
+                    if(game.Rules.Posts)Debug.Log($"MATCH WATCH round={round} side={i} rotations={v.guardRotations} quietFoot={v.onWatch} peakFoot={v.crowdPeak} groupFoot={v.crowdSamples} groupStill8={v.stillCrowd} longestGroupS={v.crowdLongest:F1} slot={v.crowdSlot} post={v.crowdPost??"-"} longestSingleS={v.watchLongest:F1}");
                     Debug.Log($"MATCH OVERWATCH round={round} side={i} sniperSamples={v.snipers} watchOrders={v.assigned} atPost={v.posted} elevated={v.above} rounds={sniperShots} fromPost={postShots}");
                     Debug.Log($"MATCH APPROACH round={round} side={i} roomSamples={v.roomSamples} stairSamples={v.stairSamples} aborted={v.approachAborts}");
                     Debug.Log($"MATCH RETENTION round={round} side={i} trips={v.trips} exits={v.exits} returned={v.returned} swap={v.swaps} reused={v.reused} driverLoss={v.driverLoss} outOfService={v.broken} serviceExit={v.serviceExit} cutShort={v.cutShort} distant={v.distant} lastSlot={v.lastRemote} t={v.lastRemoteAt:F1} park={v.lastPark}");

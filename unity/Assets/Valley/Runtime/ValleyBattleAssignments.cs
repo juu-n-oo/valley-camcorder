@@ -383,6 +383,26 @@ namespace ValleyCamcorder {
             // medics and supply packs. Both factions use the same waves.
             return wave%4==wave/4%4;
         }
+        // A quiet position can be covered from several angles. Keep each
+        // defender on watch long enough to be useful, then send surplus
+        // responders ahead. Only counted presence, never a hidden opponent,
+        // influences the length of the watch.
+        bool ChangeWatch(BattleMember m,ValleyCharacterDemo unit,int reserve){
+            int site=inPost[m.index];
+            if((uint)site>=objectives.Count||objectives[site].owner!=m.team||
+               !StableControl(objectives[site])||unit.BusyContact||m.item>=0||
+               unit.FloorCritical||unit.armor&&unit.armor.Scout&&!unit.armor.DrivesMatchVehicle(unit)){
+                m.guardSite=-1;
+                return false;
+            }
+            if(m.guardSite!=site||m.guardSince<m.lastDeploy){
+                m.guardSite=site;m.guardSince=roundTime;
+                return false;
+            }
+            bool surplus=objectives[site].present[m.team]>reserve;
+            float shift=surplus?3.5f+.65f*(m.index%5):23+2*(FormationWave(m.index)%6);
+            return roundTime-m.guardSince>=shift;
+        }
         float StrategicPressure(int team){
             float strongest=0;
             foreach(var other in sides)if(other.id!=team&&!other.outOfPlay)

@@ -296,6 +296,8 @@ namespace ValleyCamcorder {
         internal Vector3 lastPosition,openingPosition;
         internal float firstLoss=-1;
         internal float nextOrder,nextDefense,nextPing,lastRescue;
+        internal int guardSite=-1,relievedSite=-1,guardRotations;
+        internal float guardSince,relievedAt;
         internal int searchSite=-1,approachSite=-1,bypassSite=-1;
         internal bool mobilePatrol;
         internal float bestGap,progressAt,bypassUntil;
