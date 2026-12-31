@@ -73,36 +73,60 @@ namespace ValleyCamcorder {
     public sealed partial class ValleyStrategicView {
         internal bool CounterCheckOK {get;private set;}
 
+        const int CounterBase=48,CounterExtra=16*(4+8*8);
+        // The first 48 tests per objective reproduce the original stationary
+        // vehicle drill. Only a moving target needs two long, perpendicular
+        // paths. If those don't fit at a flag, first centre the L on the flag,
+        // then try nearby ground. These are survey seeds, never driving aids.
         bool CounterLane(ValleyCharacterDemo soldier,ValleyHouseArmor car,float range,int attempt,bool away,
-                         out Vector3 centre,out Vector3 origin,out Vector3 facing){
+                         out Vector3 centre,out Vector3 origin,out Vector3 facing,out string stop){
             centre=origin=facing=default;
+            stop="site";
             var post=objectives[attempt%objectives.Count];
             if(post.home||post.disabled||post.InBuilding)return false;
             int test=attempt/objectives.Count;
-            facing=Quaternion.AngleAxis((test%16)*22.5f,Vector3.up)*layout.North;
+            bool extra=away&&test>=CounterBase;
+            int offset=extra?(test-CounterBase)/16:-1;
+            int ring=offset<4?0:(offset-4)/8;
+            float turn=(test%16)*22.5f+(ring%2)*11.25f;
+            facing=Quaternion.AngleAxis(turn,Vector3.up)*layout.North;
             var right=Vector3.Cross(Vector3.up,facing);
             var seed=post.point+right*(test<16?0:test<32?4:-4);
+            if(extra&&offset<4){
+                float side=offset switch{0=>-(range+10)*.5f,1=>0,2=>4,_=>-4};
+                seed=post.point-facing*7+right*side;
+            }else if(extra){
+                float bearing=(offset-4)%8*45f+ring*17f;
+                var outward=Quaternion.AngleAxis(bearing,Vector3.up)*layout.North;
+                seed=post.point+outward*(8f+5f*ring);
+            }
+            stop="hull";
             if(!Survey(seed,out centre)||!layout.Contains(centre)||!player.world.Map.Walkable(centre)||
                player.world.Map.RiverAbove(centre+Vector3.up*.08f)||Restricted(centre,false)||
                !ValleyHouseArmor.Room(centre,facing))return false;
             float scale=car.SizeFactor;
+            stop="tyres";
             for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
                 var spot=centre+(facing*(1.38f*a)+right*(.806f*b))*scale;
                 if(!car.Floor(spot,out var road)||Mathf.Abs(road.y-centre.y)>.13f)return false;
             }
+            stop="soldier";
             if(!Survey(centre+right*range,out origin)||!layout.Contains(origin)||
                Restricted(origin,soldier.Opposition)||!player.world.Map.Walkable(origin)||
                player.world.Map.RiverAbove(origin+Vector3.up*.08f)||!ValleyPlayer.StableFooting(origin)||
                Mathf.Abs(origin.y-centre.y)>.48f||
                Physics.CheckCapsule(origin+Vector3.up*.24f,origin+Vector3.up*1.08f,.21f,
                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
+            stop="firstSight";
             var eye=origin+Vector3.up*.9f;
             var hull=centre+Vector3.up*(1.03f*scale);
             if(ClosedToControl(eye,hull)||soldier.CanopyBlocked(eye,hull)||
                Physics.SphereCast(eye,.09f,(hull-eye).normalized,out _,range,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
-            // Leave an actual withdrawal path for a timed charge.
+            var roadEnd=centre;
+            var retreatEnd=origin;
             if(away){
+                stop="drive";
                 // Only choose the fixture here. Every metre of the trial
                 // after arming is driven by the player controller.
                 var last=centre;
@@ -112,21 +136,36 @@ namespace ValleyCamcorder {
                        player.world.Map.RiverAbove(pad+Vector3.up*.08f)||!ValleyHouseArmor.Room(pad,facing))return false;
                     last=pad;
                 }
+                roadEnd=last;
+                stop="returnSight";
                 if(ClosedToControl(eye+right*10,last+Vector3.up*.9f))return false;
             }
             if(range<7){
+                stop="retreat";
                 for(int i=1;i<=10;i++){
                     if(!Survey(origin+right*i,out var step)||Mathf.Abs(step.y-origin.y)>.56f||
                        !layout.Contains(step)||Restricted(step,soldier.Opposition)||
                        !player.world.Map.Walkable(step)||player.world.Map.RiverAbove(step+.1f*Vector3.up))return false;
+                    retreatEnd=step;
                 }
+                stop="retreatSpace";
                 if(Physics.CapsuleCast(origin+Vector3.up*.31f,origin+Vector3.up*1.02f,.21f,right,
                    10,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return false;
             }
+            // On newly surveyed ground also check the real final grade and
+            // foliage. The guard still has to spot the moving vehicle himself.
+            if(extra){
+                stop="endSight";
+                var watch=retreatEnd+Vector3.up*.9f;
+                var exit=roadEnd+Vector3.up*(1.03f*scale);
+                if(ClosedToControl(watch,exit)||soldier.CanopyBlocked(watch,exit))return false;
+            }
+            stop="nearby";
             foreach(var unit in player.rivals){
                 if(!unit||unit==soldier||unit.Fallen)continue;
                 if((unit.Position-centre).sqrMagnitude<28*28||(unit.Position-origin).sqrMagnitude<25*25)return false;
             }
+            stop=null;
             return true;
         }
 
@@ -201,10 +240,27 @@ namespace ValleyCamcorder {
             if(!actor){Debug.LogError("MATCH COUNTER CHECK no deployed specialist, use --match-npcs 12");yield break;}
             Vector3 centre=default,origin=default,facing=default;
             bool found=false;
-            for(int i=0;i<48*objectives.Count&&!found;i++){
-                found=CounterLane(actor,car,range,i,away,out centre,out origin,out facing);
-                if(!found&&(i&15)==15)yield return null;
+            int tried=0,baseline=CounterBase*objectives.Count;
+            int total=baseline+(away?CounterExtra*objectives.Count:0);
+            var rejected=new System.Collections.Generic.Dictionary<string,int>();
+            for(int i=0;i<total&&!found;i++){
+                tried++;
+                found=CounterLane(actor,car,range,i,away,out centre,out origin,out facing,out string stop);
+                if(found)break;
+                rejected.TryGetValue(stop,out int count);
+                rejected[stop]=count+1;
+                int mask=i<baseline?15:31;
+                if((i&mask)==mask){
+                    yield return null;
+                    if(!MatchLive||!car||!actor||!actor.ReviewObserver){
+                        Debug.LogError($"MATCH COUNTER CHECK lost participant while surveying at {tried}");
+                        yield break;
+                    }
+                }
             }
+            var summary=new System.Text.StringBuilder();
+            foreach(var item in rejected)summary.Append(' ').Append(item.Key).Append('=').Append(item.Value);
+            Debug.Log($"MATCH COUNTER LANES kind={kind} away={away} baseline={baseline} tried={tried} selected={(found?tried-1:-1)} expanded={tried>baseline} centre={centre:F2} facing={facing:F2}{summary}");
             if(!found){Debug.LogError("MATCH COUNTER CHECK no clear lane");yield break;}
 
             var m=Member(actor);
