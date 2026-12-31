@@ -163,7 +163,7 @@ namespace ValleyCamcorder
      origin+=loaded.position-Active.position;
      loaded.gameObject.SetActive(false);
     }
-    if(!rocket)Cue("Boom");
+    if(!rocket)owner.sound.HunterReport(origin);
     if(rocket)Puff(origin,dir,Color.white,42,.46f,9,.43f);
     else CannonFlash(origin,dir);
     var shot=Part(rocket?"Rocket":"Ball",default,null);
@@ -318,17 +318,29 @@ namespace ValleyCamcorder
    if(rocket)airRockets.Remove(shot);
    if(shot)Destroy(shot.gameObject);
   }
-  internal static void Blast(Vector3 at,float radius,float damage,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false){
+  internal static void Blast(Vector3 at,float radius,float damage,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,float armorPower=0){
    foreach(var car in blastVehicles.ToArray()){
     if(!car||!car.gameObject.activeInHierarchy||car.Hull<=0)continue;
     // Generous bound covers open doors and moving turrets on every fitted hull.
     if((car.transform.position-at).sqrMagnitude>(radius+12)*(radius+12))continue;
     float range=radius;var nearest=at;
-    foreach(var b in car.GetComponentsInChildren<BoxCollider>())if(b.enabled&&!b.isTrigger){
+    foreach(var b in car.GetComponentsInChildren<Collider>())if(b.enabled&&!b.isTrigger&&b is not MeshCollider{convex:false}&&
+        b.GetComponentInParent<ValleyHouseArmor>()==car){
      var p=b.ClosestPoint(at);float d=Vector3.Distance(at,p);
      if(d<range){nearest=p;range=d;}
     }
-    if(range<radius)car.HullHit((antiPersonnel?SalvoDamage:Mathf.Clamp(damage,36,64))*(1-range/radius),playerRound,shooter,false,nearest,explosive:true);
+    if(range>=radius)continue;
+    float raw=armorPower>0?armorPower:antiPersonnel?SalvoDamage:Mathf.Clamp(damage,36,64);
+    float gain=1-range/radius;
+    if(armorPower>0){
+     // Keep a direct hit strong even when the charge is a little
+     // outside a door collider. A solid intervening wall shields it.
+     gain=Mathf.SmoothStep(0,1,Mathf.Clamp01(gain*1.12f));
+     if(range>.28f&&Physics.Linecast(at,nearest,out var wall,car.owner.interactionMask,QueryTriggerInteraction.Ignore)
+        &&wall.distance<range-.12f&&!wall.transform.IsChildOf(car.transform)&&
+        !wall.collider.attachedRigidbody)gain*=.18f;
+    }
+    car.HullHit(raw*gain,playerRound,shooter,false,nearest,explosive:true);
    }
   }
   internal void HullHit(float amount,bool playerRound,ValleyCharacterDemo shooter,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false,bool explosive=false,bool heavy=false){
@@ -357,7 +369,9 @@ namespace ValleyCamcorder
    if(playerRound)owner.ArmorContact(this,amount>=Hull?3:2);
    if(shooter&&shooter.armor&&crew&&crew.Rabbit!=shooter.Rabbit)FieldTrace.Note(shooter,"duel");
    owner.StrategicView?.VehicleContact(this,playerRound,shooter);
+   float previousHull=Hull;int previousLoss=lost;
    Damage(amount,piercing,contact,normal,incoming,plate);
+   if(playerRound)ReportDamage(previousHull,previousLoss,contact,plate);
   }
   int lost;
   internal int ShedCount=>lost;
@@ -699,7 +713,7 @@ namespace ValleyCamcorder
    Destroy(debris.gameObject,6);
   }
   internal void Damage(float amount,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false){
-   if(Hull<=0||amount<=0||owner&&owner.StrategicView&&owner.StrategicView.CombatBlocked)return;
+   if(Hull<=0||amount<=0||owner&&owner.StrategicView&&(owner.StrategicView.CombatBlocked||owner.Car==this&&owner.StrategicView.Riding))return;
    Interrupt();Hull=Mathf.Max(0,Hull-amount);
    if(!contact.HasValue&&Hull>0&&amount<=HeatDamage)return;
    var point=contact??transform.TransformPoint(0,.9f,1.72f);

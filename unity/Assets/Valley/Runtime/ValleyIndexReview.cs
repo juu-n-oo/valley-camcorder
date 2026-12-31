@@ -4278,6 +4278,30 @@ namespace ValleyCamcorder
         IEnumerator ReviewIndex(string folder){
             yield return null;
             yield return null;
+            // A hidden test player can load the level before Windows has
+            // supplied its first nonblank swap-chain image. Wait only when a
+            // test explicitly needs native IMGUI pixels, never during play.
+            if(BattleRules.Has("--review-native")){
+                Application.runInBackground=true;
+                var frame=new WaitForEndOfFrame();
+                yield return frame;
+                Debug.Log("REVIEW DISPLAY waiting");
+                double until=Time.realtimeSinceStartupAsDouble+24;
+                bool drawn=false;
+                while(!drawn&&Time.realtimeSinceStartupAsDouble<until){
+                    yield return new WaitForSecondsRealtime(.16f);
+                    yield return frame;
+                    var menuProbe=ScreenCapture.CaptureScreenshotAsTexture();
+                    drawn=FrameHasRange(menuProbe);
+                    if(menuProbe)Destroy(menuProbe);
+                }
+                if(!drawn){
+                    Debug.LogError("REVIEW DISPLAY missing native frame");
+                    Application.Quit(1);yield break;
+                }
+                Debug.Log($"REVIEW DISPLAY ready={Screen.width}x{Screen.height}");
+                yield return null;
+            }
             var switches=System.Environment.GetCommandLineArgs();
             int tier=System.Array.IndexOf(switches,"--graphics-tier");
             if(tier>=0&&tier+1<switches.Length&&int.TryParse(switches[tier+1],out int chosen)&&chosen>=0&&chosen<=3){
@@ -4392,6 +4416,7 @@ namespace ValleyCamcorder
                 if(roomFrames&&BattleRules.Has("--lodge-review")){yield return player.Facilities.WindowsAndSeats(key=>SaveIndexFrame(folder,key,null));yield break;}
                 if(roomFrames&&BattleRules.Has("--spill-record")){yield return player.Facilities.RecordSpill(folder,key=>SaveIndexFrame(folder,key,null));yield break;}
                 if(roomFrames){yield return player.Facilities.ReviewRoomFrames(key=>SaveIndexFrame(folder,key,null));yield break;}
+                if(impactMix&&BattleRules.Has("--traffic-review")){yield return ReviewTraffic(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--lookout-drive")){yield return ReviewLookoutDrive(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--breach-review")){yield return ReviewBreakage(folder);yield break;}
                 if(impactMix&&BattleRules.Has("--front-review")){yield return ReviewFronts(folder);yield break;}

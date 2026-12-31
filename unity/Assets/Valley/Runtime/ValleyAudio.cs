@@ -455,6 +455,7 @@ namespace ValleyCamcorder
             falls.volume=0;
             falls.Play();
             PrepareImpactVoices(blasts,"Blast",43);
+            PrepareReports();
             PrepareImpactVoices(impacts,"Impact",66);
             PrepareImpactVoices(debrisVoices,"Debris",112);
             PrepareImpactVoices(details,"Impact detail",109);
@@ -628,6 +629,7 @@ namespace ValleyCamcorder
                 speaker.spatialBlend=1;
                 speaker.priority=priority;
                 if(bank==blasts)Space(speaker,200,true);
+                else if(bank==reports)Space(speaker,246,true);
                 speaker.dopplerLevel=0;
                 var filter=speaker.gameObject.AddComponent<AudioLowPassFilter>();
                 filter.lowpassResonanceQ=.67f;

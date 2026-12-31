@@ -223,6 +223,7 @@ namespace ValleyCamcorder
         }
 
         void ArmorOverlay(Rect frame){
+            VehicleBanner(frame);
             if(player.armorUntil<=Time.unscaledTime)return;
             var center=player.Car?new Vector2(Screen.width*.5f,Screen.height*.5f):frame.center;
             var color=player.armorImpact==3?new Color(1,.22f,.1f):player.armorImpact==2?new Color(1,.72f,.06f):new Color(.25f,.92f,1);

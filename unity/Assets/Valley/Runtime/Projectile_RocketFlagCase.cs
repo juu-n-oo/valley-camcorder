@@ -132,7 +132,7 @@ namespace ValleyCamcorder
         void Explode()
         {
             bool alive=owner.Health>0;
-            owner.Facilities.FlagCaseBlast(stuck?transform.TransformPoint(0,0,.54f):transform.position,radius,damage,knockback,playerRound,Shooter);
+            owner.Facilities.FlagCaseBlast(stuck?transform.TransformPoint(0,0,.54f):transform.position,radius,damage,knockback,playerRound,Shooter,armorPower:154);
             if(alive&&owner.Health<=0&&Shooter)owner.killer=Shooter;
             Destroy(gameObject);
         }

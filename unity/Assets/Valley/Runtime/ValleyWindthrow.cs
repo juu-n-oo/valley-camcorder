@@ -7,6 +7,91 @@ namespace ValleyCamcorder
     // Only the torn plate and its collision proxy are additional objects.
     public sealed partial class ValleyForest
     {
+        // One small, shared impulse list for the instanced forest and estate.
+        // No per-tree search, scene objects, coroutines or collider movement.
+        static readonly int WindCount=Shader.PropertyToID("_ValleyBlastCount");
+        static readonly int WindLocations=Shader.PropertyToID("_ValleyBlastSites");
+        static readonly int WindAges=Shader.PropertyToID("_ValleyBlastPulses");
+        const int WindCapacity=4;
+        const float WindTail=1.56f;
+        static readonly Vector4[] windSites=new Vector4[WindCapacity],windPulses=new Vector4[WindCapacity];
+        static readonly float[] windBegan=new float[WindCapacity];
+        static int windEvents,windFrame;
+        static UnityEngine.SceneManagement.Scene windScene;
+        static bool windPeak,windLog;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetBlastWind(){
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=AdvanceBlastWind;
+            windEvents=0;
+            Shader.SetGlobalFloat(WindCount,0);
+        }
+
+        internal static void BlastWind(Vector3 centre,float radius,float strength=1){
+            if(!float.IsFinite(centre.sqrMagnitude)||!float.IsFinite(radius)||!float.IsFinite(strength)||
+               radius<=0||strength<=0)return;
+            var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if(windEvents>0&&scene!=windScene)ResetBlastWind();
+            float now=Time.time;
+            if(windEvents==0){
+                windScene=scene;
+                windLog=BattleRules.Has("--blast-wind-log");
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=AdvanceBlastWind;
+            }
+            float extent=Mathf.Clamp(2.05f*radius+3,4,34);
+            float gain=Mathf.Clamp(.40f+radius*.092f,.44f,1.17f)*Mathf.Min(1.5f,strength);
+            int slot=windEvents;
+            if(slot==WindCapacity){
+                // Keep the strongest remaining waves when several charges
+                // reach this frame together.
+                float least=float.PositiveInfinity;
+                for(int i=0;i<windEvents;i++){
+                    float pressure=windPulses[i].y*Mathf.Exp((windBegan[i]-now)*2.6f);
+                    if(pressure<least){least=pressure;slot=i;}
+                }
+                if(least>gain)return;
+            }else windEvents++;
+            windSites[slot]=new Vector4(centre.x,centre.y,centre.z,1/(extent*extent));
+            windPulses[slot]=new Vector4(0,gain,extent*.024f+WindTail,0);
+            windBegan[slot]=now;
+            windFrame=-1;
+            windPeak=false;
+            if(windLog)Debug.Log($"BLAST-WIND BEGIN centre={centre:F2} span={extent:F2} gain={gain:F2} active={windEvents}");
+        }
+
+        // Age from scaled simulation time once per rendered frame. Mirrors,
+        // shadows, the depth prepass and both cameras use the same phase.
+        static void AdvanceBlastWind(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera){
+            if(windFrame==Time.frameCount)return;
+            windFrame=Time.frameCount;
+            if(UnityEngine.SceneManagement.SceneManager.GetActiveScene()!=windScene){
+                ResetBlastWind();return;
+            }
+            float now=Time.time,maxAge=0;
+            for(int i=windEvents-1;i>=0;i--){
+                float age=now-windBegan[i];
+                if(age>=windPulses[i].z||age<0){
+                    int last=--windEvents;
+                    windSites[i]=windSites[last];windPulses[i]=windPulses[last];windBegan[i]=windBegan[last];
+                    continue;
+                }
+                windPulses[i].x=age;
+                maxAge=Mathf.Max(maxAge,age);
+            }
+            if(windEvents==0){
+                ResetBlastWind();
+                if(windLog)Debug.Log("BLAST-WIND END active=0");
+                return;
+            }
+            Shader.SetGlobalVectorArray(WindLocations,windSites);
+            Shader.SetGlobalVectorArray(WindAges,windPulses);
+            Shader.SetGlobalFloat(WindCount,windEvents);
+            if(windLog&&!windPeak&&maxAge>=.13f){
+                windPeak=true;
+                Debug.Log($"BLAST-WIND CREST age={maxAge:F3} active={windEvents} camera={camera.name}");
+            }
+        }
+
         readonly Dictionary<string,Material> exposed=new();
         readonly List<Windfall> falls=new();
         readonly GameObject[] plates=new GameObject[3];

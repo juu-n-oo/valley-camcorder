@@ -148,8 +148,117 @@ namespace ValleyCamcorder {
         }
         // Audit the real scan and muzzle gate independently. Never call Fire or
         // synthetically apply damage. Time advances normally throughout this probe.
+        // Start with the paid deployment and its mounted controller. Place
+        // both participants on an empty surveyed lane once. From that point
+        // the rider pedals and the opponent uses the normal combat loop.
+        IEnumerator ReviewRiderSight(System.Action<string> save){
+            var bike=player.Bicycle;
+            if(!bike||bike.Rider!=player||!MatchLive||player.Health!=100||Rules.mode!=BattleKind.Conquest||
+               objectives.Count==0||player.Staging||CombatBlocked){
+                Debug.LogError("MATCH RIDER SIGHT needs --mode Conquest --match-start bike --match-funds 600");
+                yield break;
+            }
+            ValleyCharacterDemo observer=null;
+            for(int i=1;i<=Rules.Players;i++){
+                var next=Actor(i);
+                if(!Alive(i)||!next||TeamOf(next)==PlayerTeam||!next.ReviewObserver||!next.MayClimb||
+                   next.Sharpshooter||next.FloorActive||!MayAttack(next))continue;
+                observer=next;break;
+            }
+            if(!observer){Debug.LogError("MATCH RIDER SIGHT no enemy rifleman");yield break;}
+            var m=Member(observer);
+            var prior=new Pose(observer.Position,observer.Figure.rotation);
+            var mount=new Pose(bike.Body.position,bike.Body.rotation);
+            var speed=bike.Body.linearVelocity;var spin=bike.Body.angularVelocity;
+            var order=observer.raidGoal;var duty=m.duty;float radius=observer.taskRange;
+            var watch=observer.watchArea;
+            bool stopped=aiStopped,freeze=skipCapture,placed=false;
+            var inspector=inspectingActor;
+            var report=new PatrolLedger();
+            try{
+                aiStopped=true;skipCapture=true;inspectingActor=null;
+                Vector3 origin=default,target=default,forward=default;
+                for(int i=0;i<120*objectives.Count;i++){
+                    if(OpenRange(observer,12,i,out origin,out target)){
+                        forward=Vector3.ProjectOnPlane(target-origin,Vector3.up).normalized;
+                        if(Mathf.Abs(origin.y-target.y)<.75f&&RangePad(target+forward*5,false,out var end)&&
+                           Mathf.Abs(end.y-target.y)<.32f&&
+                           !Physics.SphereCast(target+Vector3.up*.58f,.43f,forward,out _,5.4f,
+                               Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+                            placed=true;break;
+                        }
+                    }
+                    if((i&15)==15)yield return null;
+                }
+                if(!placed){Debug.LogError("MATCH RIDER SIGHT no open lane");yield break;}
+                bike.Body.linearVelocity=bike.Body.angularVelocity=Vector3.zero;
+                bike.Body.position=target+Vector3.up*.04f;
+                bike.Body.rotation=Quaternion.LookRotation(-forward);
+                bike.StopControls();
+                observer.TrialPose(new Pose(origin,Quaternion.LookRotation(-forward)),origin,BattleDuty.Capture,.5f,report);
+                yield return new WaitForSeconds(.45f);
+                Physics.SyncTransforms();
+                var capsule=bike.visualRider.HitTarget;
+                bool seated=player.Bicycle==bike&&capsule&&capsule.enabled&&bike.Ready;
+                bool rear=!observer.ReviewAcquired();
+                observer.Figure.rotation=Quaternion.LookRotation(forward);
+                Physics.SyncTransforms();
+                var eye=observer.Position+Vector3.up*.91f;
+                var ray=player.GameCentre-eye;
+                bool own=Physics.Raycast(eye,ray.normalized,out var first,ray.magnitude+.01f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&first.collider.GetComponentInParent<ValleyBicycle>()==bike;
+                observer.ClearContact();
+                m.lastPosition=origin;members[0].lastPosition=Where(0);
+                int shots=m.shots,hits=m.hits,hp=player.Health;
+                float began=Time.time,seen=-1,fire=-1,hit=-1,travel=0,chase=0;
+                inspectingActor=observer;
+                bool movingSight=false;
+                while(MatchLive&&observer&&observer.Health>0&&player.Bicycle==bike&&Time.time-began<9){
+                    var dist=Vector3.Dot(bike.Body.position-target,forward);
+                    bike.Input(dist<2&&bike.Speed<3?1:0,0,dist>=2,false,false,false);
+                    yield return null;
+                    if(!observer||!bike)break;
+                    float elapsed=Time.time-began;
+                    travel=Mathf.Max(travel,Vector3.Dot(bike.Body.position-target,forward));
+                    if(observer.IdentifiedPlayer){
+                        if(seen<0)seen=elapsed;
+                        if(bike.Speed>.5f)movingSight=true;
+                        chase=Mathf.Max(chase,Vector3.Dot(observer.Position-origin,forward));
+                    }
+                    if(m.shots>shots&&fire<0)fire=elapsed;
+                    if(player.Health<hp&&m.hits>hits&&members[0].lastDamager==m.index&&hit<0)hit=elapsed;
+                    if(hit>=0&&travel>=1.5f&&chase>.2f&&movingSight)break;
+                }
+                ReviewSightOK=MatchLive&&seated&&rear&&own&&seen>=0&&movingSight&&fire>=seen&&
+                    hit>=fire&&chase>.2f&&travel>=1.5f&&player.Bicycle==bike;
+                Debug.Log($"MATCH RIDER SIGHT pass={ReviewSightOK} slot={m.index} seat={seated} rear={rear} own={own} first={(first.collider?first.collider.name:"-")} seen={seen:F2} moving={movingSight} fired={fire:F2} hit={hit:F2} travel={travel:F2} chased={chase:F2} hp={hp}/{player.Health} shots={m.shots-shots} hits={m.hits-hits} blocked={report.line} recognition={report.recognition} from={origin:F2} to={target:F2}");
+                yield return new WaitForEndOfFrame();save?.Invoke("03-SightRider");
+            }finally{
+                if(placed&&observer&&observer.Health>0){
+                    observer.TrialPose(prior,order,duty,radius,null);
+                    observer.watchArea=watch;m.lastPosition=observer.Position;m.nextOrder=0;
+                }
+                if(placed&&bike&&player.Bicycle==bike){
+                    bike.StopControls();
+                    bike.Body.position=mount.position;bike.Body.rotation=mount.rotation;
+                    bike.Body.linearVelocity=speed;bike.Body.angularVelocity=spin;
+                    members[0].lastPosition=Where(0);
+                }
+                Physics.SyncTransforms();inspectingActor=inspector;aiStopped=stopped;skipCapture=freeze;
+            }
+        }
         internal IEnumerator ReviewSight(System.Action<string> save){
             ReviewSightOK=false;
+            if(BattleRules.Param("--match-sight")=="rider"){yield return ReviewRiderSight(save);yield break;}
+            if(BattleRules.Param("--match-sight")=="blast"){
+                bool blastStopped=aiStopped,blastFreeze=skipCapture;
+                try{
+                    aiStopped=true;skipCapture=true;
+                    yield return player.Facilities.ReviewFacilityPressure(BattleRules.Has("--match-no-images")?null:save);
+                    ReviewSightOK=player.Facilities.FacilityProofOK;
+                }finally{aiStopped=blastStopped;skipCapture=blastFreeze;}
+                yield break;
+            }
             ValleyCharacterDemo observer=null;
             for(int i=1;i<=Rules.Players;i++){
                 var candidate=Actor(i);

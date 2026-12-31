@@ -494,7 +494,7 @@ namespace ValleyCamcorder
             spent=true;Live.Remove(this);list.Remove(this);
             Destroy(gameObject);
             counterProof?.BeforeBlast(fuse,snapped,pulses,transform.position);
-            game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,deployer==0,actor,!counter);
+            game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,deployer==0,actor,!counter,armorPower:counter?252:bank?126:76);
             counterProof?.AfterBlast();
         }
         void Move(float dt){

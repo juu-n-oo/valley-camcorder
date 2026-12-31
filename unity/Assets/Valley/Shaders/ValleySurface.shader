@@ -39,6 +39,7 @@ Shader "Valley/Weathered Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
    #include "Immersion28.hlsl"
 
+        #include "FoliageBlast.hlsl"
         // Stable across tiers, depth, shadows and wind. Leave the collision trunk fixed.
         float4 _HwayangWeather;
         float4 _ValleyDrop;
@@ -141,6 +142,27 @@ Shader "Valley/Weathered Surface"
                     float amp=uv.y*uv.y*mobility*(low?.017:shrub?.008:.0065);
                     p+=float3(.53,.62,-.36)*flutter*(1+.58*storm)*amp;
                 }
+            }
+            [branch] if(_ValleyBlastCount>0){
+                #if defined(VALLEY_TREE)
+                    float3 origin=TransformObjectToWorld(float3(0,0,0));
+                    float bend=FoliageBend(p.y-origin.y);
+                    bool leafy=kind==4||kind==51||kind==52;
+                    float blade=leafy&&uv.x>=0?saturate(uv.y):0;
+                    if(bend>0)p+=FoliageBlast(p,origin.xz,bend,.14*bend*blade*blade);
+                #else
+                    if(kind==86){
+                        float3 origin=TransformObjectToWorld(float3(0,0,0));
+                        float bend=FoliageBend(p.y-origin.y);
+                        if(bend>0)p+=FoliageBlast(p,origin.xz,bend,0);
+                    }
+                    if(kind==5||kind==62||kind==88){
+                        float blade=saturate(uv.y);
+                        float bend=kind==62?smoothstep(-.48,.46,localY)*.164:
+                            kind==88?smoothstep(.045,.33,localY)*.077:blade*blade*.085;
+                        if(bend>0)p+=FoliageBlast(p,p.xz,bend,uv.x>=0?bend*.3*blade:0);
+                    }
+                #endif
             }
             return p;
         }

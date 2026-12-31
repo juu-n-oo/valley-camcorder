@@ -10,6 +10,7 @@ Shader "Valley/Estate trees and hedges"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor;
         CBUFFER_END
+        #include "../../Shaders/FoliageBlast.hlsl"
         float4 _HwayangWeather;
         float _SkyClock;
         struct A {
@@ -31,6 +32,11 @@ Shader "Valley/Estate trees and hedges"
             // The azalea lobes flex at the lip but stay anchored to the shoot.
             if(v.uv.x>12)flutterWeight*=.115;
             float flutter=sin(t*5.6+p.x*3.23-p.z*2.42+p.y*2.75)*flutterWeight;
+            [branch] if(_ValleyBlastCount>0 && v.p.y>.025){
+                float baseFlex=FoliageBend(p.y-root.y);
+                float hedge=smoothstep(.07,1.55,v.p.y)*.064;
+                p+=FoliageBlast(p,root.xz,baseFlex+hedge,flutterWeight*2.45);
+            }
             float bend=(stiff*gust+flutter)*pressure;
             return p+float3(.85*bend,flutter*.52,-.472*bend);
         }

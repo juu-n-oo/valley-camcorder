@@ -152,10 +152,11 @@ namespace ValleyCamcorder
             flash.intensity=9;flash.range=6;Destroy(flash.gameObject,.07f);
         }
         void BlastPoles(Vector3 at,float radius){
+            poleScreens.Clear();
             foreach(var pole in roadside){
                 if(!pole||pole.Down)continue;
                 var dir=pole.Mast.ClosestPoint(at)-at;
-                if(dir.sqrMagnitude<=radius*radius)pole.Strike(dir,2);
+                if(dir.sqrMagnitude<=radius*radius&&ReceivesPressure(poleScreens,at,at+dir,pole.Mast))pole.Strike(dir,2);
             }
         }
     }

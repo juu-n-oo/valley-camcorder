@@ -1095,16 +1095,18 @@ namespace ValleyCamcorder
                 if(!c||!c.enabled||!c.gameObject.activeInHierarchy)continue;
                 var f=hit.fixture;
                 if(!f){
-                    if(SceneryContact(c))BreachImpact(c,hit.point,hit.direction,hit.damage*hit.falloff/13f);
+                    if(SceneryContact(c)||c.TryGetComponent<ValleyBay>(out _))
+                        BreachImpact(c,hit.point,hit.direction,hit.damage*hit.falloff/13f);
                     else BreachImpact(c,hit.origin,hit.direction,hit.damage/17f,hit.radius);
                     continue;
                 }
                 if(f.Broken||f.IsCarried)continue;
+                if(ApplyFixturePressure(f,c,hit.point,hit.direction,hit.damage*hit.falloff/17f,hit.fragments))continue;
                 BreachImpact(c,hit.point,hit.direction,hit.damage*hit.falloff/17f);
                 if(f.Broken)continue;
                 if(f.kind is "glass" or "ceramic")f.Break(hit.point,true,hit.fragments);
                 else if(f.portable&&!f.IsCarried)f.Nudge(hit.direction*(hit.knockback*hit.falloff),hit.point,1.5f);
-                else if(hit.falloff>.54f&&f.kind is ("wallPanel" or "detail"))SootAt(f.gameObject,hit.origin,hit.radius);
+                else if(hit.falloff>.54f&&f.kind is ("wallPanel" or "detail" or "serviceFittings"))SootAt(f.gameObject,hit.origin,hit.radius);
             }while(blastDebris.Count>0&&Time.realtimeSinceStartupAsDouble<until);
         }
 
@@ -1121,6 +1123,17 @@ namespace ValleyCamcorder
             public readonly HashSet<ValleyBicyclePart> damaged=new();
             public readonly HashSet<ValleyVehicleDamage> vehicles=new();
             public readonly HashSet<ValleyFabric> fabrics=new();
+            public readonly PressureField pressure=new();
+            public readonly HashSet<ValleyFixture> checkedPanes=new();
+            // Contacts include floors, stair treads and doors that never
+            // emit chips. Count visual jobs separately, and leave room for
+            // the architectural glazing evaluated after loose props.
+            int fragmentJobs;
+            public bool ReserveChips(bool glazingPending=false){
+                if(fragmentJobs>=EffectBudget-(glazingPending?4:0))return false;
+                fragmentJobs++;
+                return true;
+            }
             public BlastQuery Start(Vector3 at,float radius,int mask)
             {
                 if(live)return new BlastQuery().Start(at,radius,mask);
@@ -1138,19 +1151,21 @@ namespace ValleyCamcorder
             {
                 Array.Clear(contacts,0,count);
                 moved.Clear();broken.Clear();damaged.Clear();vehicles.Clear();fabrics.Clear();
+                pressure.Clear();checkedPanes.Clear();fragmentJobs=0;
                 live=false;
             }
         }
         readonly BlastQuery nearbyBlast=new();
-        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false)
+        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false,float armorPower=0)
         {
             double impactStart=Time.realtimeSinceStartupAsDouble;
             ValleyThrown.BlastWave(at,radius,player.interactionMask);
             bool submerged=player.world.Map.RiverAbove(at);
             audio.Pressure(at,radius,submerged);
+            if(!submerged)ValleyForest.BlastWind(at,radius);
             if(!submerged)audio.Escaped(player,at,radius);
             using(new FieldTrace.Measurement("Blast.cue"))
-                if(!submerged)Cue(wreck?"wreck":"blast",at,1);
+                if(!submerged)audio.SurfaceReport(at,radius,wreck);
             using(new FieldTrace.Measurement("Blast.actors"))
             foreach(var actor in ValleyCharacterDemo.BlastActors())
                 if(actor&&actor.gameObject.activeInHierarchy)
@@ -1161,7 +1176,7 @@ namespace ValleyCamcorder
                 if(playerRound)player.RecordHit(actor,before);else player.NpcKill(shooter,actor,before);
             }
             using(new FieldTrace.Measurement("Blast.vehicles"))
-                ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter,antiPersonnel);
+                ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter,antiPersonnel,armorPower);
             using(new FieldTrace.Measurement("Blast.effects")){
                 if(submerged)WaterColumn(at,radius);
                 else {BlastAtmosphere(at,radius);player.Water.BlastSplash(at);}
@@ -1170,7 +1185,8 @@ namespace ValleyCamcorder
             float Falloff(Vector3 point)=>1-Mathf.SmoothStep(0,1,Vector3.Distance(point,at)/radius);
             double impactBodies=Time.realtimeSinceStartupAsDouble;
             using var blastCost=new FieldTrace.Measurement("Blast.nearby");
-            using var query=nearbyBlast.Start(at,radius,player.interactionMask);
+            float glassReach=GlazingRadius(radius,damage);
+            using var query=nearbyBlast.Start(at,glassReach,player.interactionMask);
             var moved=query.moved;
             var broken=query.broken;
             var damaged=query.damaged;
@@ -1197,11 +1213,9 @@ namespace ValleyCamcorder
                 var falloff=Falloff(point);
                 var direction=(point-at+Vector3.up*.30f).normalized;
                 var fixture=contact.GetComponentInParent<ValleyFixture>();
-                if(!contact.attachedRigidbody&&falloff>0){
-                    if(ValleyQuarter.Live&&contact is BoxCollider&&contact.TryGetComponent<ValleyYardContact>(out var yard)){
-                        yard.item.Strike(this,point,direction,damage*falloff/17f,true);
-                        continue;
-                    }
+                if(FieldContact(query.pressure,contact,fixture,at,point,falloff,glassReach,damage))continue;
+                if(falloff<=0)continue;
+                if(!contact.attachedRigidbody){
                     if(ValleyQuarter.Live&&contact is BoxCollider&&contact.TryGetComponent<ValleyLotPiece>(out var item)){
                         item.parent.Crumple(this,item.slot,damage*falloff/17f,point,direction,true);
                         continue;
@@ -1210,7 +1224,7 @@ namespace ValleyCamcorder
                         &&!contact.GetComponentInParent<ValleyVehicleDamage>()&&!contact.GetComponentInParent<ValleyBicyclePart>()
                         &&!contact.GetComponent<ValleyFabric>()){
                         if(!fixture.Broken&&broken.Add(fixture))
-                            blastDebris.Enqueue((contact,fixture,point,direction,at,radius,damage,falloff,knockback,broken.Count<=EffectBudget));
+                            blastDebris.Enqueue((contact,fixture,point,direction,at,radius,damage,falloff,knockback,fixture.kind is ("glass" or "ceramic")&&query.ReserveChips(true)));
                         continue;
                     }
                     if(!fixture&&(SceneryContact(contact)||player.world.GroveTree(contact,out _)||
@@ -1227,7 +1241,7 @@ namespace ValleyCamcorder
                     double propStart=Time.realtimeSinceStartupAsDouble;
                     BreachImpact(contact,point,direction,damage*falloff/17f);
                     if(fixture.Broken){propCost+=Time.realtimeSinceStartupAsDouble-propStart;continue;}
-                    if(fixture.kind is "glass" or "ceramic")fixture.Break(point,true,broken.Count<=EffectBudget);
+                    if(fixture.kind is "glass" or "ceramic")fixture.Break(point,true,query.ReserveChips(true));
                     else if(fixture.portable&&!fixture.IsCarried)fixture.Nudge(direction*(knockback*falloff),point,1.5f);
                     else if(falloff>.54f&&fixture.kind is ("wallPanel" or "detail"))
                         SootAt(fixture.gameObject,at,radius);
@@ -1262,6 +1276,8 @@ namespace ValleyCamcorder
                     body.AddForce(direction*(knockback*falloff),ForceMode.VelocityChange);
             }
             SampleContact(null);
+            using(new FieldTrace.Measurement("Blast.structures"))
+                DeliverPressure(query,at,radius,damage,knockback);
             double impactEnd=Time.realtimeSinceStartupAsDouble;
             if(impactEnd-impactStart>.03)
                 Debug.LogWarning($"BLAST HITCH targets={(impactBodies-impactStart)*1000:F1} scenery={(impactEnd-impactBodies)*1000:F1} fixtures={broken.Count} query={(queryEnd-impactBodies)*1000:F1} props={propCost*1000:F1} cycle={cycleCost*1000:F1} contacts={query.count} geometry={geometry*1000:F1} metal={skinTime*1000:F1} cloth={clothTime*1000:F1} max={longest*1000:F1} object={slowest}");
@@ -1296,8 +1312,13 @@ namespace ValleyCamcorder
             var at=ValleyManifest.Point(site.at);
             var radius=site.radius;
             ValleyThrown.BlastWave(at,radius,player.interactionMask);
-            audio.Pressure(at,radius,player.world.Map.RiverAbove(at));
-            if(!player.world.Map.RiverAbove(at))audio.Escaped(player,at,radius);
+            bool under=player.world.Map.RiverAbove(at);
+            audio.Pressure(at,radius,under);
+            if(!under){
+                audio.Escaped(player,at,radius);
+                ValleyForest.BlastWind(at,radius);
+                audio.SurfaceReport(at,radius,false);
+            }
             foreach(var actor in ValleyCharacterDemo.BlastActors())
                 if(actor&&actor.gameObject.activeInHierarchy)
             {
@@ -1306,11 +1327,13 @@ namespace ValleyCamcorder
                 if(tank.playerImpact)player.RecordHit(actor,before);
             }
             StartFireResponse(site);
-            Cue("blast",at,1);
-            ValleyHouseArmor.Blast(at,radius,52);
+            ValleyHouseArmor.Blast(at,radius,52,tank.playerImpact);
             BlastAtmosphere(at,radius);
             BlastPoles(at,radius);
             player.Water.BlastSplash(at);
+            float reach=GlazingRadius(radius,69);
+            using var panes=nearbyBlast.Start(at,reach,player.interactionMask);
+            TankPanes(panes,tank,at,radius,reach);
             foreach(var id in site.collapse) Collapse(indexed[id],at,9);
             foreach(var breach in site.breaches)
             {
@@ -1326,7 +1349,7 @@ namespace ValleyCamcorder
                 SootAt(wall,at,radius);
             }
             var fragSounds=new HashSet<string>();
-            int shards=0;
+            // Site-specific ceramics draw on the same budget as its windows.
             foreach(var id in site.lights) if(indexed[id]) indexed[id].Shutdown();
             if(site.monitors!=null)
                 foreach(var id in site.monitors) if(indexed[id]) indexed[id].Shutdown();
@@ -1353,12 +1376,13 @@ namespace ValleyCamcorder
             foreach(var hit in hits)
             {
                 var item=burstTargets[hit.index];
+                if(panes.checkedPanes.Contains(item))continue;
                 if(!item || !item.gameObject.activeInHierarchy || item.Broken) continue;
                 var p=item.transform.position;
                 var distance=Vector3.Distance(at,p);
                 if(distance>radius) break;
                 if((item.kind is "glass" or "ceramic") && distance<radius*(item.kind=="glass" ? .76f : .44f))
-                    item.Break(p,fragSounds.Add(item.kind),shards++<EffectBudget);
+                    item.Break(p,fragSounds.Add(item.kind),panes.ReserveChips());
                 else if(item.portable && !item.IsCarried && distance<radius*.72f)
                     item.Nudge((p-at).normalized*8, p+Vector3.up*.54f,1.8f);
                 else if(distance<radius*.43f && (item.kind is "wallPanel" or "detail" or "serviceFittings"))
