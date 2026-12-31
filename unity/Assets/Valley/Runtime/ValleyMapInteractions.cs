@@ -1176,6 +1176,7 @@ namespace ValleyCamcorder
             var damaged=query.damaged;
             var vehicles=query.vehicles;
             var fabrics=query.fabrics;
+            using var cycleAudit=ValleyBicyclePart.BlastProfile.Open();
             double queryEnd=Time.realtimeSinceStartupAsDouble,cycleCost=0,propCost=0;
             double longest=0,geometry=0,skinTime=0,clothTime=0;
             Collider slowest=null,prior=null;
@@ -1250,8 +1251,11 @@ namespace ValleyCamcorder
                 if(bikePart&&damaged.Add(bikePart)){
                     double startCycle=Time.realtimeSinceStartupAsDouble;
                     if(playerRound||shooter)player.StrategicView?.BikeContact(bikePart.Bicycle,shooter);
+                    double hitStart=cycleAudit!=null?Time.realtimeSinceStartupAsDouble:0;
                     bikePart.Hit(damage*falloff,point,direction*(knockback*falloff));
-                    cycleCost+=Time.realtimeSinceStartupAsDouble-startCycle;
+                    double hitEnd=Time.realtimeSinceStartupAsDouble;
+                    cycleCost+=hitEnd-startCycle;
+                    cycleAudit?.Contact(bikePart.key,startCycle,hitStart,hitEnd);
                 }
                 var body=contact.attachedRigidbody;
                 if(body&&!body.isKinematic&&moved.Add(body))
@@ -1261,6 +1265,7 @@ namespace ValleyCamcorder
             double impactEnd=Time.realtimeSinceStartupAsDouble;
             if(impactEnd-impactStart>.03)
                 Debug.LogWarning($"BLAST HITCH targets={(impactBodies-impactStart)*1000:F1} scenery={(impactEnd-impactBodies)*1000:F1} fixtures={broken.Count} query={(queryEnd-impactBodies)*1000:F1} props={propCost*1000:F1} cycle={cycleCost*1000:F1} contacts={query.count} geometry={geometry*1000:F1} metal={skinTime*1000:F1} cloth={clothTime*1000:F1} max={longest*1000:F1} object={slowest}");
+            cycleAudit?.Report(query.count,damaged.Count,cycleCost);
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
             int priorHealth=player.Health;
             bool wasAlive=player.Health>0;

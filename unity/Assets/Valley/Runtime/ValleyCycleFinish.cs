@@ -80,8 +80,36 @@ namespace ValleyCamcorder
             foreach(var model in Resources.LoadAll<Mesh>("Street/Cycle"))
                 fittings[int.Parse(model.name.Split('-')[1])]=model;
         }
+        // Prepare only immutable catalogue geometry. One mesh per rendered frame,
+        // after the first active bicycle has loaded the catalogue. If the owner goes
+        // away, a later spawn can finish the list. Hits never wait for this work.
+        static ValleyBicycle chipOwner;
+        static bool chipsReady;
+        System.Collections.IEnumerator PrepareChips(){
+            yield return null;
+            // A newly mounted basket replaces the two original panels. Include all
+            // three selectable shells, their common stays and the added horn trim.
+            for(int id=6600;id<=6604;id++)
+                if(fittings.TryGetValue(id,out var extra)&&
+                    ValleyBicyclePart.PrimeChips(extra,id==6604?"horn":"basket"))yield return null;
+            foreach(var part in recipe.parts){
+                if(part.kind is not ("plastic" or "siren")||part.key.StartsWith("bead_")||
+                    part.key=="basket"||part.meshes==null)continue;
+                foreach(var id in part.meshes)
+                    if(fittings.TryGetValue(id,out var mesh)&&ValleyBicyclePart.PrimeChips(mesh,part.key))
+                        yield return null;
+            }
+            chipsReady=true;
+            chipOwner=null;
+            ValleyBicyclePart.ReportChips();
+        }
         void FitCycle(){
             PrepareFittings();
+            if(!chipsReady&&!ValleyBicyclePart.FreshChips&&recipe?.parts!=null&&
+                (!chipOwner||!chipOwner.gameObject.activeInHierarchy)){
+                chipOwner=this;
+                StartCoroutine(PrepareChips());
+            }
             paint=new Material(enamel){name="Cycle enamel",enableInstancing=true};
             // Only change the art. The conservative contact hulls keep their
             // original axes, the suspension, hit routing and all hand sockets.
