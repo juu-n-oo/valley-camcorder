@@ -26,15 +26,38 @@ namespace ValleyCamcorder
             foreach(var path in new[]{address.legs[0],address.other}){
                 int index=++count;
                 if(address.DeckRoute(path[^1],path[0])!=path)continue;
-                int windows=0;
+                // Check the view of the panel instead of the direction the
+                // previous tour happened to face. Stand on the top landing.
+                int windows=0,found=0,solid=0;
+                var landing=path[^2];
+                landing.x=(path[^2].x+path[7].x)*.5f;
+                if(!GroundStop(landing,out var point,out var deltaPose)||deltaPose>.23f){
+                    Debug.LogError($"DECK WALK landing blocked portal={index} correction={deltaPose}");continue;
+                }
+                player.rideControls=default;
                 foreach(var f in map.fittings){
                     if(f.kind!="Pane")continue;
                     var pos=f.transform.position;
-                    if(Math.Abs(pos.x-path[^1].x)>2.25f||Math.Abs(pos.z-path[^1].z)>12.75f)continue;
-                    if(f.solids.Count==1&&f.solids[0]&&f.solids[0].enabled&&ReviewDrawn(f.GetComponent<MeshRenderer>()))windows++;
+                    if(Math.Abs(pos.x-landing.x)>2.25f||Math.Abs(pos.z-landing.z)>9.21f)continue;
+                    found++;
+                    var normal=f.transform.forward;
+                    var cut=new Ray(pos-normal*.28f,normal);
+                    bool touched=f.solids.Count==1&&f.solids[0]&&f.solids[0].enabled&&
+                        Physics.Raycast(cut,out var contact,.56f,player.interactionMask,QueryTriggerInteraction.Ignore)&&contact.collider==f.solids[0];
+                    if(touched)solid++;
+                    var axis=Quaternion.LookRotation(pos+Vector3.up*.156f-(point+Vector3.up*.91f)).eulerAngles;
+                    player.Warp(point,axis.y,Mathf.DeltaAngle(0,axis.x));
+                    yield return null;yield return null;yield return snap;
+                    bool seen=ReviewDrawn(f.GetComponent<MeshRenderer>());
+                    if(seen)windows++;
+                    if(!seen||!touched||found==1||found==10||found==14){
+                        Photograph($"Well-{index}-Pane-{found:00}");
+                        Debug.Log($"DECK GLASS index={index} no={found} window={f.name} solid={touched} seen={seen} at={pos-map.transform.position:F2}");
+                    }
+                    yield return null;
                 }
-                Debug.Log($"DECK WALK portal={index} panes={windows} points={path.Length}");
-                if(windows==15)clear++;
+                Debug.Log($"DECK WALK portal={index} panes={windows}/{found} solid={solid} points={path.Length}");
+                if(windows==15&&found==15&&solid==15)clear++;
                 // Warp only once to reach the outside. All later motion,
                 // including the return through the lower portal, uses input.
                 if(!GroundStop(path[^1],out var foot,out float adjustment)||adjustment>.28f){

@@ -8,9 +8,9 @@ A,B=2.38,6.93
 MIDDLE=1.49
 RAILING=(6,'a8afa9')
 BEAD=(6,'48534f')
-PLASTER=(0,'e0ddca')
+PLASTER=(25,'e2e0cd')
 SKIRT=(6,'657069')
-CURB=(7,'c4bcad')
+CURB=(24,'c3bda9')
 METAL=(6,'696e6d')
 DARK=(6,'3b423e')
 
@@ -50,10 +50,10 @@ class Well:
         self.p=p
         h=self.h
         # Closed entry wall below the outside pavement. Clear exit at t=10.
-        def slab(x,y,t,w,H,d,kind='',c=PLASTER,bank='indoorStone'):
-            p.box(c,x,y,t,w,H,d)
+        def slab(x,y,t,w,H,d,kind='',c=PLASTER,bank='indoorStone',faces=63):
+            p.box(c,x,y,t,w,H,d,faces)
             solid(self.at(x,y,t),(w,H,d),bank,self.yaw,kind=kind)
-        slab(0,h-1.938,.02,3.96,3.867,.18)
+        slab(0,h-1.938,.02,3.96,3.867,.18,faces=55)
         slab(0,h-.086,A*.5,3.928,.172,A,'StairRest',CURB)
         slab(0,self.mid-.079,(B+10)*.5,3.918,.158,10-B,'StairRest',CURB)
         # Protect the exposed end of the turning landing, not the exit below.
@@ -65,7 +65,7 @@ class Well:
         # Close the low void under the lower run and its end with real supports.
         slab(.941,(self.low+self.mid)*.5-.087,B+.09,1.843,self.mid-self.low+.13,.18)
         for s in (-1,1):
-            slab(1.968*s,h-1.485,4.991,.161,5.138,10.071)
+            slab(1.968*s,h-1.485,4.991,.161,5.138,10.071,faces=47 if s==1 else 31)
             p.box(SKIRT,1.877*s,h+.068,A*.5,.022,.138,A)
             p.box(SKIRT,1.877*s,self.mid+.064,(B+9.88)*.5,.022,.128,9.88-B)
             p.box(SKIRT,1.877*s,self.low+.041,4.994,.022,.236,9.988)
@@ -103,8 +103,96 @@ class Well:
             p.box((7,'c3aa55'),u,y+.005,t,1.472,.012,.26)
             for v in range(23):
                 for j in (-1,0,1):p.box((7,'dfc982'),u+(v-11)*.062,y+.013,t+j*.069,.028,.007,.036,1)
+        self.finish()
         place(self.club,style=95,kind='WalkWell')
         self.roof()
+
+    def finish(self):
+        # Light reaching the lower stair is cut off first by the upper
+        # landing, then by the intermediate return. Sample the aperture in
+        # well space. No lights, new render passes or per-frame updates.
+        p=self.p
+        h=self.h
+        rng=random.Random(321+int(self.x))
+        def clamp(t):return max(0,min(1,t))
+        def smooth(t):
+            x=clamp(t)
+            return x*x*(3-2*x)
+        # A low kick plate along the foot of the turn, supply conduit
+        # and recessed locator on the otherwise blind wall (22:02).
+        p.box((6,'4c534d'),.01,self.low+.573,.117,.195,.197,.047)
+        p.box((6,'778175'),.01,self.low+.573,.15,.159,.162,.028)
+        p.box((13,'a1ba97'),.01,self.low+.59,.167,.08,.036,.011)
+        p.rod((6,'918e7a'),(-.94,h-.19,.328),(-.94,h-.19,1.222),.013,n=7)
+        p.rod((6,'918e7a'),(-.94,h-.19,.328),(-.94,h-.19,.102),.013,n=7)
+        p.box((6,'958f83'),-.94,h-.193,.136,.192,.083,.049)
+        for i in range(5):
+            p.box(METAL,-1.311+i*.185,h-.269,1.141,.009,.018,.225)
+        # Water tracks below the glazing bead and the spalled paint at
+        # the entrance have actual irregular edges, including short
+        # horizontal flakes. Keep them on the plaster, not on the glass.
+        for sign in (-1,1):
+            for j in range(25):
+                t=.316+j*.386+rng.uniform(-.08,.08)
+                drop=rng.uniform(.08,.566)
+                w=rng.uniform(.009,.063)
+                s=1.886*sign
+                v=h+1.05
+                pts=[(s,v,t-w),(s,v,t+w),(s,v-drop*.361,t+w*.23),
+                     (s,v-drop,t+w*.04),(s,v-drop*.47,t-w*.52)]
+                colour=(25,shade('d5d3bd',rng.uniform(.938,1)))
+                for tri in ((0,1,2),(0,2,4),(2,3,4)):
+                    patch=[pts[i] for i in tri]
+                    p.face(patch if sign<0 else patch[::-1],colour)
+            for j in range(43):
+                t=.199+j*.218+rng.uniform(-.06,.06)
+                w=rng.uniform(.04,.118)
+                s=2.067*sign
+                v=h+.24
+                top=v+rng.uniform(.021,.105)
+                pts=[(s,v-.022,t-w),(s,v+.008,t-w),(s,top,t),
+                     (s,top-.027,t+w*.47),(s,v+.013,t+w),(s,v-.018,t+w)]
+                colour=(25,shade('9e9380',rng.uniform(.915,1.19)))
+                for tri in ((0,1,2),(0,2,5),(5,2,3),(5,3,4)):
+                    patch=[pts[i] for i in tri]
+                    p.face(patch if sign>0 else patch[::-1],colour)
+        # Cast-in soffit and the inside faces of long walls need more
+        # sampling than four corners. Split only the continuous walls,
+        # preserving their actual contact planes in the collision mesh.
+        # These vertices replace the corresponding faces on the solids.
+        # Edges step cleanly into the skirting at each landing.
+        for sign in (-1,1):
+            for k in range(24):
+                for i in range(13):
+                    def side(a,b):
+                        y=h-4.054+5.138*b/13
+                        return sign*1.8875,y,-.0445+a*10.071/24
+                    corners=[side(k,i),side(k+1,i),side(k+1,i+1),side(k,i+1)]
+                    p.face(corners if sign==1 else corners[::-1],PLASTER)
+        for i in range(9):
+            for j in range(6):
+                def end(a,b):return -1.98+3.96*a/9,h-3.8715+3.867*b/6,.11
+                p.face([end(i,j),end(i+1,j),end(i+1,j+1),end(i,j+1)],PLASTER)
+        for i,(X,Z,y) in enumerate(p.p):
+            x=(X-self.x)*self.j
+            t=(-Z-self.start)*self.j
+            if abs(x)>1.97 or t<.011 or int(p.uv[i][0]/2)==13:continue
+            # The sightline from the lower run to the roof vanishes
+            # under the mid slab. Secondary light leaks in at the exit.
+            sky=smooth((y-self.low+.011)/(h+.477-self.low))
+            turn=smooth((t-7.13)/2.71)*smooth((self.mid+.01-y)/.59)
+            pool=math.exp(-((t-1.13)**2+(x*.85)**2)*.492)*smooth((h-.29-y)/.51)
+            bounce=.581+sky*.399+turn*.238+pool*.143
+            ledge=clamp((abs(x)-1.55)*3.45)
+            if abs(x)>1.87 and .1<t<9.897:
+                # Rain wicking and a light dirt tide along the base.
+                floor=min(abs(y-self.low),abs(y-h) if t<A else 5,abs(y-self.mid) if t>B else 5)
+                edge=smooth((.58-floor)/.53)
+                bounce-=.103*edge
+            bounce-=.054*ledge+.061*(1-smooth(min(t,10-t)*1.91))
+            cast=smooth((y-self.low-.69)/1.93)
+            factors=(bounce*(1-.056*cast),bounce*(1+.016*cast),bounce*(1-.051*cast))
+            p.c[i]=tuple(min(255,max(4,round(a*b))) for a,b in zip(p.c[i],factors))
 
     def run(self,upper):
         p=self.p

@@ -166,6 +166,7 @@ def approach(body,join,detail,limit,u,top,low,depth,run,side,sign,w,stair):
         for i in range(1,7):
             q=i/7
             detail.box((7,'89887c'),u,top-height*q+.003,c+sign*run*q,w-.08,.007,.022,1)
+    if not side:return  # The shared landing has its own two cheek walls.
     # A side handrail returns into the pier. Keep the whole clear width
     # against the two transit lanes, including a player carrying a prop.
     x=u+side*(w*.5-.055)

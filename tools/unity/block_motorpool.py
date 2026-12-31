@@ -446,6 +446,46 @@ def tyre_plane(m,X,Z,yaw,lower=False):
     if error>.007 or abs(rho)>.095 or abs(eta)>.065:return None
     return dict(at=xyz(X,y-.002,Z),turn=xyz(-degrees(math.atan(eta)),yaw,degrees(math.atan(rho))),error=round(error,5))
 
+def vary_stalls(vehicles,blocked,stalls):
+    """The tour at 07:53 and 13:15 passes tight pairs, a short hatch
+    pulled well back, and unequal bumper gaps. Vary seating *after* the
+    fleet is chosen so bumping one car cannot reroll the whole street.
+    """
+    jitter=Random(37819)
+    varied=0
+    for i,(x,z,index,stops) in enumerate(stalls):
+        if jitter.random()<.28:continue
+        row=vehicles[i]
+        m=model(row['model'])
+        side=PARK_BACK[x]
+        front=row['turn'][1]*side>0
+        yaw0=90*side*(1 if front else -1)
+        for k in range(5):
+            yaw=yaw0+jitter.uniform(-4.55,4.55)
+            c,s=abs(cos(radians(yaw))),abs(sin(radians(yaw)))
+            # Keep the wing mirrors inside the 2.48 m bay. Long vans
+            # cannot be angled as much as compact cars.
+            lateral=1.196-m.l*c-(m.w+.098)*s
+            if lateral<.005:continue
+            Z=z+jitter.uniform(-1,1)*min(.178,lateral)
+            # An axle pointing towards the rubber stop must leave room
+            # for the tyre chord at the height of the curb, even on a grade.
+            rear=(m.front if front else -m.back)*s+(m.track+m.skin)*c
+            chord=sqrt(2*m.r*.143-.143**2)
+            depth=m.l*s+m.w*c
+            gap=max(-.174,depth-2.504,rear+chord-1.696 if stops else -.174)
+            limit=min(.343,2.84-depth)
+            if gap>=limit:continue
+            X=x-side*jitter.uniform(gap,limit)
+            box=footprint(X,Z,2*m.w+.229,2*m.l+.105,yaw)
+            if any(collision(box,b,.084) for j,b in enumerate(blocked) if j!=index):continue
+            pose=tyre_plane(m,X,Z,yaw)
+            if not pose:continue
+            blocked[index]=box
+            row.update(pose)
+            varied+=1
+            break
+    print('STALLS resettled',varied,'of',len(stalls))
 def slots(data,garden):
     """Use the same stalls as block_paving.py. Preserve lane sight lines,
     ramp landings, wheel stops and the four soft shoulders at the gates.
@@ -465,6 +505,7 @@ def slots(data,garden):
         if t['model']>4:continue
         x,_,z=t['at']
         blocked.append(footprint(x,z,.75,.75))
+    stalls=[]
     for x,z1,z2 in PARK_ROW:
         for j in range(int((z2-z1)/2.48)):
             z=z1+j*2.48
@@ -481,8 +522,10 @@ def slots(data,garden):
             pose=tyre_plane(m,X,Z,yaw)
             if not pose:continue
             shade=r.choices(range(7),weights=(32,27,16,7,8,6,4))[0] if kind!=6 else r.choice((0,0,1,4))
+            stalls.append((x,z,len(blocked),j%5))
             blocked.append(rect0)
             parked.append(dict(model=kind,**pose,finish=shade,wear=round(r.uniform(.02,.95),3),glass=round(r.uniform(.21,.63),3)))
+    vary_stalls(parked,blocked,stalls)
     # Keep the side-street mix independent of the covered deck.
     pick=Random(37491)
     for l,u in BAYS:

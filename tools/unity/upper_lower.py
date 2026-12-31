@@ -115,6 +115,8 @@ def court():
     yard_pass(park_benches)
     from block_groveplay import islands
     yard_pass(islands)
+    from block_yard import service_pads
+    yard_pass(service_pads)
     from block_cyclepark import fill
     fill()
     from block_green import court as mark_courts

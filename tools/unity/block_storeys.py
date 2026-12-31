@@ -379,7 +379,10 @@ def assembly(index,house,body,join,bits,offset,first,bw,n,ground,plaster,skirt,t
     # Keep the clear approach above asphalt and below the porch.
     low=ground(0,edge+run)-.026
     if first-low>.7:run=2.488;low=ground(0,edge+run)-.026
-    safe=edge+run+.846
+    # At this entrance the public porch opens onto an accessible return
+    # alongside the original steps. Move the approach and arrival together.
+    landing=2.93 if no==317 else 0
+    safe=edge+landing+run+.846
     portal=[0,ground(0,safe)-first,safe]
     post=[(-6.42 if gap else -6.88) if g else -1.87,0,cut+1.948]
     leg=sflight(cut)
@@ -523,9 +526,12 @@ def assembly(index,house,body,join,bits,offset,first,bw,n,ground,plaster,skirt,t
     lim(0,first+2.47,edge+1.02,5.018,.321,2.453,0,'Canopy')
     # Single-level pitch through the opening. Upper floors are never
     # exempted from collision. A low rise is a continuous terrazzo apron.
-    run=safe-edge-.846
-    low=ground(0,edge+run)-.026
-    approach(body,join,bits,lim,0,first,low,edge,run,1,1,2.084,first-low>.28)
+    run=safe-edge-landing-.846
+    low=ground(0,edge+landing+run)-.026
+    if landing:
+        from block_access import side_entry
+        side_entry(x,z,base)
+    approach(body,join,bits,lim,0,first,low,edge+landing,run,0 if landing else 1,1,2.084,first-low>.28)
     if not g:
         for side in (-1,1):
             lim(side*(half+SPINE)*.5,(first+top)*.5,edge-.174,half-SPINE,top-first,.287,0,'Balcony')

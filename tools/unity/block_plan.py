@@ -83,17 +83,17 @@ def on_slope(x,z):
 GARAGE=(-37,34,90,179)
 GAME_LINKS=[(-86,22,-44,22),(-86,120,-60,120),(-86,184,-60,184),(-86,226,-60,226),(-64,192,48,192),(67,76,163,76),(106,186,214,186)]
 STOPS=[
-    (131,39.83,148.81,356,'DOOR','A'),(176,3,173,174,'CANOPY','A'),
-    (228,3.84,177.4,7,'PERGOLA','A'),(288,9.63,141.08,178,'COURT','A'),
-    (473,108,83,358,'FIRE ROAD','A'),(578,121.21,244.81,0,'SECOND PLAY','A'),
-    (654,28,290.7,286,'BARRIER','A'),(792,-65,197,180,'SLOPE','A'),
+    (131,39.2,146,270,'DOOR','A'),(176,3,173,174,'CANOPY','A'),
+    (228,3.84,177.4,7,'AISLE','A'),(288,9.63,141.08,178,'SORTING','A'),
+    (473,107.46,116.04,358,'FIRE ROAD','A'),(578,121.21,244.81,0,'SECOND PLAY','A'),
+    (654,28,290.7,286,'BARRIER','A'),(792,-63.88,172.86,180,'SLOPE','A'),
     (945,-53.26,144.7,8,'WALK','A'),(1299,10.4,166,178,'PARK','A'),
     (1370,21.85,125.7,179,'GARAGE','A'),(1741,-18.25,133,4,'COLUMN','A'),
     (2150,51,5,358,'SHOPS','A'),(2298,15,-11,270,'MAIN ROAD','A'),
     (2415,-126,24,354,'SOUTH GATE','A'),(2581,-106.86,18.79,0,'GALLERY','A'),
     (2825,-64,182,1,'HILL','A'),(2930,-66,239,187,'HIGH ROAD','A'),
     (3030,-159.42,266.6,89,'FENCE','A'),(3270,-118.97,56.16,102,'SHELTER','A'),
-    (3388,-189,81,340,'PICNIC','A'),(3488,-174,76.8,181,'BOUNDARY','A'),
+    (3388,-189,81,340,'PICNIC','A'),(3488,-143.39,94.22,209,'LOBBY RAMP','A'),
     (3727,-174,83.61,4,'BRICK','A'),(3925,-209.21,131.87,3,'AVENUE','B'),
     (4165,43.39,300.02,92,'WALL','B'),(0,-64,124,270,'PASS','C')]
 
@@ -121,8 +121,19 @@ def road(x,z,margin=0):
 def opening(x,z):
     return any(x0<x<x1 and z0<z<z1 for x0,x1,z0,z1 in OPENINGS)
 
-def grade_at(x,z):
+def rough_grade(x,z):
     return grade(x,z)+.024*sin(x*.51+z*.16)+.012*cos(x*.79-z*.66)
+
+def grade_at(x,z):
+    g=rough_grade(x,z)
+    if -78<x<-66 and 160<z<180:
+        # The sloping aisle passes two short level service pads. Feather
+        # just the apron, without raising the road centre or the next row.
+        w=fade(-78,-74,x)*fade(-66,-68,x)*fade(160,164,z)*fade(180,176,z)
+        b=fade(168,172,z)
+        shelf=rough_grade(-70,166)*(1-b)+rough_grade(-70,174)*b
+        g+=(shelf-g)*w
+    return g
 
 def park_at(x,z):return grade_at(x,z)-3.84
 

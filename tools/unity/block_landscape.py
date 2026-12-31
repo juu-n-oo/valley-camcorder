@@ -424,6 +424,12 @@ def layout(data):
     extras=data.get("extras",[])
     for q in extras:
         x,_,z=q["at"]
+        if 5<=q["model"]<8:
+            # Low hedging is allowed between mature trees. Do not reserve
+            # a second canopy, trunk or navigational obstacle at each bush.
+            if any((x-a)**2+(z-b)**2<.661**2 for a,b,_ in trunks):continue
+            if any((x-a)**2+(z-b)**2<.55**2 for a,b in shrubs):continue
+            planted.append(q);shrubs.append((x,z));continue
         if any((x-a)**2+(z-b)**2<4.25**2 for a,b,_ in trunks):continue
         planted.append(q)
         if not q.get('background'):trunks.append((x,z,3.42*q['size']))

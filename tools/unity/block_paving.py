@@ -78,6 +78,7 @@ def stall_open(x,z):
 def tile(x,z):
     if opening(x,z):return 0
     if road(x,z) or approach(x,z):return 91
+    if -74<x<-68 and 162<z<178:return 97
     if 10<x<18 and 114<z<118:return 91
     if 8<x<12 and 98<z<104:return 96
     if 208<x<210 and any(a<z<b for a,b in CURBS):return 91
@@ -219,6 +220,45 @@ def rose_border(p):
         p.face([spot(i,.45,.042),spot(i+1,.45,.042),spot(i+1,.896,.059),spot(i,.896,.059)],
                (0,shade('6e5c43',.962+.065*cos(i*1.84))))
 
+def fire_lanes(section):
+    """Vertical ochre stencil between a hump and the recycling bays.
+    The survey at 08:01 crosses it upside down. At 13:09 the text is
+    upright on the descent. Use the same road surface as the wheels.
+    """
+    from block_lettering import sign_ko
+    for x,z,wear in ((108,131.33,.29),(-64,164.64,.134)):
+        rng=random.Random(int(x*19))
+        p=section(x,z,'Paint',195)
+        def point(u,v,h=.024):
+            px,pz=x+u,z+v
+            assert road(px,pz) and not opening(px,pz)
+            return px,game_y(px,pz)+h,pz
+        def dash(u,v,du,dv):
+            distance=math.hypot(du,dv)
+            a,b=du/distance,dv/distance
+            def vertex(run,sign):
+                half=.071-rng.random()*.023
+                return point(u+run*a+sign*half*b,v+run*b-sign*half*a)
+            k=0
+            while k<distance-.0001:
+                end=min(k+rng.uniform(.24,.61),distance)
+                paint=shade('ebb348',rng.uniform(1-wear,1.03))
+                p.face([vertex(k,-1),vertex(end,-1),vertex(end,1),vertex(k,1)],(0,paint))
+                k=end+(rng.uniform(.007,.048) if rng.random()<wear else 0)
+        for side in (-1,1):
+            dash(1.7*side,-5.869,0,11.738)
+            dash(-1.76,5.94*side,3.52,0)
+        class Stencil:
+            def face(self,quad,c):
+                # Looking towards -Z puts screen right towards -X.
+                # Reverse both axes of the vertical shop-lettering stamp.
+                ink=shade('e9ae42',rng.uniform(1-wear*.84,1.035))
+                h=rng.uniform(.022,.026)
+                p.face([point(u,v0-1.64*v,h) for u,v,_ in quad],(0,ink))
+        for j,c in enumerate('소방차전용'):
+            v0=(j-2)*2.295
+            sign_ko(Stencil(),c,None,0,0,0,1.124)
+
 def street():
     hardscape()
     cache={}
@@ -284,8 +324,9 @@ def street():
             stripe(x+(f if turn else 0),z+(0 if turn else f),.5 if turn else 3.1,3.1 if turn else .5)
         for sign in (-1,1):
             stripe(x+(0 if turn else sign*3),z+(sign*3 if turn else 0),w if turn else .214,.214 if turn else w)
+    fire_lanes(section)
     # Raised gentle bumps with chipped alternating pigment.
-    for x,z,turn in [(108,196,True),(165,72,True),(112,186,False),(66,212,True),(-64,136,True),
+    for x,z,turn in [(108,122.94,True),(-64,173.03,True),(108,196,True),(165,72,True),(112,186,False),(66,212,True),(-64,136,True),
                      (-82,64,True),(-126,156,True),(-158,120,False),(-174,51,True),(-26,31,False)]:
         p=section(x,z)
         for i in range(6):

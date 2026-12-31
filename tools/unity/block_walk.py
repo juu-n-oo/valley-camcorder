@@ -47,12 +47,16 @@ def avenues():
     # North walk. Continuous charcoal curb, granular margins and concrete
     # vibration joint at every panel. Acoustic baffles leave slit openings.
     from block_frontwalk import facing,sidewalk
+    from block_eastwalk import junctions,fence
     sidewalk()
+    junctions()
     for panel in range(14):
         start=-208+30*panel
-        lane=Painted(f'Cinder{panel}');rail=Painted(f'Sound{panel}')
+        lane=Painted(f'Cinder{panel}')
+        rail=None
         for j in range(60):
             a=start+j*.5;b=a+.5
+            if -68<=a<-60 or a>=210:continue
             def edge(u,w):return u,walk_bend(u)+w
             for l,h,tone,lift in [
                 (-1.14,-1.013,'a4a194',.048),(-1.013,1.013,(16,'9a8c79'),.023),
@@ -70,6 +74,11 @@ def avenues():
         relief=Painted(f'Facing{panel}') if -58<=start<182 else None
         for j in range(10):
             x=start+j*3;z=297.44;y=game_y(x,z)
+            if -70<=x< -58 or x>=209:continue
+            if -106<=x< -70:
+                fence(x,z)
+                continue
+            if rail is None:rail=Painted(f'Sound{panel}')
             y2=game_y(x+3,z)
             rail.box((6,'313e3e'),x,y+2.153,z,.13,4.61,.165)
             rail.box((6,'48524e'),x,y+.461,z,.248,.741,.35)
@@ -95,7 +104,7 @@ def avenues():
                 solid((x+1.5,(y+y2)*.5+1.6,z+.177),(2.999,3.57,.116),'outdoorStone',kind='Shield')
             solid((x+1.5,(y+y2)*.5+2.109,z),(2.999,4.69,.236),'metal',kind='Shield')
         place(lane.name,style=95,kind='Walk',limit=138)
-        place(rail.name,style=95,kind='Barrier')
+        if rail:place(rail.name,style=95,kind='Barrier')
         if relief:place(relief.name,style=95,kind='Barrier',limit=73)
     # Short worn green lane on the D approach, with steel return bends
     # and ankle curb. Avoid all stairs and vehicular openings.

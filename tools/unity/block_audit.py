@@ -35,9 +35,53 @@ def wheel_stops(path,ids):
                 right=max(p[0] for p in points)
                 low=min(-p[2] for p in points)
                 high=max(-p[2] for p in points)
-                yield footprint((left+right)*.5,(low+high)*.5,right-left,high-low)
+                yield footprint((left+right)*.5,(low+high)*.5,right-left,high-low),max(p[1] for p in points)
             fin.seek(indices*width,1)
         verify(not fin.read(1),'Unexpected data after geometry')
+
+def tyre_clearance(cars,stops):
+    """Conservative projection of the lower tyre chord at each rubber pad.
+    Use the serialized pose (including pitch and roll) and measured pad top
+    instead of relying on nominal stall centres. A side-view gap alone
+    would miss the leading corner of a tilted wheel.
+    """
+    import math
+    def bin(x,z):return math.floor(x/2),math.floor(z/2)
+    pads={}
+    for face,h in stops:pads.setdefault(bin(*face[:2]),[]).append((face,h))
+    count=near=0
+    bad=[]
+    for j,e in enumerate(cars['cars']):
+        X,Y,Z=e['at']
+        if e.get('lower'):continue
+        a,b,r,w,skin=cars['models'][e['model']]['tyres']
+        pitch,yaw,roll=map(math.radians,e['turn'])
+        ca,sa=math.cos(pitch),math.sin(pitch)
+        cb,sb=math.cos(yaw),math.sin(yaw)
+        cc,sc=math.cos(roll),math.sin(roll)
+        for u in (-w,w):
+            for v in (a,b):
+                count+=1
+                x=u*cc-r*sc
+                y=(u*sc+r*cc)*ca-v*sa
+                z=(u*sc+r*cc)*sa+v*ca
+                ax=X+cb*x+sb*z
+                bz=Z-sb*x+cb*z
+                i,k=bin(ax,bz)
+                for l in (i-1,i,i+1):
+                    for m in (k-1,k,k+1):
+                        for pad,h in pads.get((l,m),()):
+                            if abs(ax-pad[0])>.62 or abs(bz-pad[1])>.77:continue
+                            near+=1
+                            # Roll can lower the outer edge of the tyre.
+                            dy=Y+y-h-skin*abs(sc)
+                            if dy>=r:continue
+                            chord=math.sqrt(r*r-max(0,dy)**2)
+                            ty=footprint(ax,bz,2*(skin+abs(sc)*r),2*(chord+.004),e['turn'][1])
+                            if collision(pad,ty,0):
+                                bad.append((j,round(ax,3),round(bz,3),round(h,3)))
+    print('Wheels',count,'pad comparisons',near,'candidates',len(bad))
+    verify(count>2500 and near>500 and not bad,('Wheel stop',bad[:10]))
 
 def street_clearance(data,cars,trees):
     """Check unrelated, near-grade props outside of as well as inside roads.
@@ -133,6 +177,21 @@ def audit(root=ROOT):
         for tag,j,rect in reserved:
             if collision(shape,rect,-.015):
                 bad.append((kind,key,tag,j,tuple(round(k,3) for k in shape[:4])))
+    # Lanes on the visual apron are separate from the playable road list.
+    # Test every connecting mouth through the last playable metre. An
+    # ungrouped acoustic baffle previously blocked the central exit even
+    # though the asphalt and the cross-street texture were continuous.
+    mouths=[(-224,-212,280,301),(-68,-60,280,301),(210,222,278,301)]
+    for j,(a,b,c,d) in enumerate(mouths):
+        reserved.append(('avenue',j,footprint((a+b)*.5,(c+d)*.5,b-a,d-c)))
+    # Keep the path between the play islands and the approach to the
+    # ramp free of benches, parked bikes and other loose furniture.
+    reserved.append(('play',0,footprint(121.385,243.97,1.641,21.26)))
+    reserved.append(('return ramp',0,footprint(-144.55,91.002,4.46,1.331)))
+    for v in data['volumes']:
+        if v['kind']=='Shield':
+            x,y,z=v['at'];box,r=ground_box(v)
+            if y-r<grade_at(x,z)+2.74:test('shield',v['at'],box)
     parts={e['group'] for e in data['geometry'] if e.get('parts')}
     street_clearance(data,cars,trees)
     mirror_approaches(data)
@@ -165,9 +224,11 @@ def audit(root=ROOT):
         if item['kind']!='Stop':continue
         verify(not any(item['at']) and not item['yaw'] and item['size']==[1,1,1],'Non-world-space wheel stop')
         ids.add(item['id'])
-    for j,s in enumerate(wheel_stops(root/'Quarter.valleymesh',ids)):test('stop component',j,s)
+    stops=list(wheel_stops(root/'Quarter.valleymesh',ids))
+    for j,(s,h) in enumerate(stops):test('stop component',j,s)
+    tyre_clearance(cars,stops)
     verify(all(tested.get(t,0)>0 for t in ('trunk','parked','fixture','stop component')),tested)
-    print('Registration',tested,'roads',len(ROADS),'passages',len(DOOR_WALKS),'conflicts',len(bad))
+    print('Registration',tested,'roads',len(ROADS),'mouths',len(mouths),'passages',len(DOOR_WALKS),'conflicts',len(bad))
     verify(not bad,('Unexpected overlap',bad[:12]))
 
 if __name__=='__main__':audit()

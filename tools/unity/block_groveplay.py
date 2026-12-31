@@ -29,6 +29,17 @@ def pads():
                 c='c49565' if j and t<3 else 'ab5550' if j and t<6 else '548370'
                 deckface(p,q,(17,c),.038)
             deckface(p,[at(k,1),at(k,1.016),at(k+1,1.016),at(k+1,1)],(7,'d1c8a9'),.056)
+    # Between the rubber pads the footpath pinches to one metre.
+    # Lead the paving through the break in the fence, then flare out
+    # again towards the shade. Do not leave the bench across the gate.
+    def side(z,d):
+        a=max(0,1-((z-246.4)/7.11)**2)**.5
+        w=min(1.08,3.845-3.364*a)
+        return 121.385+d*w,z
+    for j in range(56):
+        z=232.66+j*.413
+        for u,w,c,h in [(-1,-.91,(7,'b8a996'),.044),(-.91,.91,(16,'b59681'),.034),(.91,1,(7,'b8a996'),.044)]:
+            deckface(p,[side(z,u),side(z+.413,u),side(z+.413,w),side(z,w)],c,h)
     place(p.name,style=95,kind='PlayMat',limit=149)
 
 def chute():
@@ -136,5 +147,5 @@ def islands():
     cast('shade','Rest',121.403,257.415,181,
         [(1.475*s,1.3,1.36*t,.162,2.647,.171) for t in [-1,1] for s in [-1,1]]
         +[(s*1.225,.297,0,.248,.398,2.438) for s in (-1,1)]+[(0,2.722,0,4.162,.288,3.91)],'wood',eyes=210)
-    for x,z,a in [(116.53,255.35,184),(126.53,255.32,183),(120.91,238.1,0)]:
+    for x,z,a in [(116.53,255.35,184),(126.53,255.32,183),(117.69,238.1,0)]:
         cast('seat0','Bench',x,z,a,[(0,.328,0,1.866,.37,.522),(0,.667,-.245,1.857,.46,.092)],'wood')

@@ -116,6 +116,10 @@ namespace ValleyCamcorder
      Debug.Log($"DISTRICT view={c.id} at={(player.view.transform.position-estate.transform.position):F2} floor={ground.collider.name}");
     }
    }
+   if(BattleRules.Has("--lobby-return")){
+    yield return ReviewAccess(estate,folder);
+    ok&=lobbyWalked;
+   }
    if(BattleRules.Has("--well-tour")){
     yield return ReviewWell(estate,folder);
     ok&=wellPass;
@@ -125,6 +129,52 @@ namespace ValleyCamcorder
     var sky=player.GetComponent<ValleyWeather>();
     if(sky)sky.SetSky(ValleyWeather.Sky.Fair);
     yield return new WaitForSeconds(1.51f);
+   }
+   if(BattleRules.Has("--contact-turn")){
+    // Reproduce the original failed 02:11 camera while retaining the
+    // unobstructed door as the normal tour stop. Approach with real input.
+    var a=estate.transform.TransformPoint(39.83f,ValleyTower.StreetHeight(39.83f,148.81f)+.041f,148.81f);
+    var b=estate.transform.TransformPoint(3,ValleyTower.StreetHeight(3,173)+.041f,173);
+    if(!GroundStop(a,out var beside,out float e)||e>.18f||
+       !GroundStop(b,out var ramp,out float r)||r>.18f){
+     Debug.LogError("CONTACT TURN expected positions obstructed");ok=false;
+    }else foreach(string action in new[]{"warp","turn"}){
+     player.rideControls=default;
+     player.Equipment.BeginContactTurn(action);
+     player.Warp(beside,356,-4);
+     yield return null;yield return null;yield return null;yield return snap;
+     Save("Contact-"+action+"-A");
+     player.rideControls=new ValleyPlayer.Controls{move=Vector2.up};
+     yield return new WaitForSeconds(.32f);
+     player.rideControls=default;yield return null;
+     var lens=player.view;
+     float travel=(player.transform.position-beside).magnitude;
+     var aim=lens.ViewportPointToRay(new Vector3(.5f,.5f,0));
+     float range=999;
+     string obstacle="";
+     foreach(var hit in Physics.RaycastAll(aim,3,player.interactionMask,QueryTriggerInteraction.Ignore)){
+      if(hit.transform.IsChildOf(player.transform)||hit.distance>=range)continue;
+      range=hit.distance;obstacle=hit.collider.name;
+     }
+     if(action=="warp")player.Warp(ramp,174,-4);
+     for(int frame=1;frame<=17;frame++){
+      if(action=="turn"){
+       float delta=Mathf.DeltaAngle(player.transform.eulerAngles.y,174);
+       player.rideControls=new ValleyPlayer.Controls{look=new Vector2(Mathf.Clamp(delta,-46,46)/2.14f,0)};
+      }
+      yield return null;
+      if(frame==1||frame==3||frame==5||frame==7||frame==11||frame==17){
+       yield return snap; Save($"Contact-{action}-{frame:00}");
+      }
+     }
+     player.rideControls=default;
+     float error=Mathf.Abs(Mathf.DeltaAngle(player.transform.eulerAngles.y,174));
+     bool pass=travel>.23f&&range<.48f&&error<3&&player.Health>0;
+     Debug.Log($"CONTACT TURN position={action} move={travel:F3} gap={range:F3} near={obstacle} yawError={error:F2} pass={pass}");
+     ok&=pass;
+     player.Equipment.EndContactTurn();
+     yield return null;
+    }
    }
    int stable=0,clear=0,advanced=0,moved=0,readable=0;
    int.TryParse(BattleRules.Param("--block-time"),out int stamp);
@@ -138,7 +188,8 @@ namespace ValleyCamcorder
     }
     stable++;
     if(delta<.26f)clear++;else moved++;
-    player.Warp(stand,pose.yaw,-4);
+    float angle=pose.time switch {473=>6,792=>12,3488=>11,_=>-4};
+    player.Warp(stand,pose.yaw,angle);
     yield return null;yield return null;yield return null;
     yield return snap;
     Save("S"+pose.time.ToString("0000"));
@@ -238,8 +289,14 @@ namespace ValleyCamcorder
     }
     var routes=new (string id,float x,float z,float yaw,float length)[]{
      ("Court",-166.18f,266.57f,90,32.1f),("Market",-209.53f,108.4f,0,72.5f),
-     ("Stone",11.63f,299.76f,90,57.3f),("Play",121.16f,237.36f,0,15.1f)
+     ("Stone",11.63f,299.76f,90,57.3f),("Play",121.385f,233.27f,0,21.62f)
     };
+    if(BattleRules.Has("--walk-avenue")){
+     routes=new (string id,float x,float z,float yaw,float length)[]{
+      ("NorthMouth",-218,273,0,26.25f),("CentreMouth",-64,273,0,26.25f),("SouthMouth",216,273,0,26.25f),
+      ("Scroll",-102,299.62f,90,30.9f),("Turning",-70,300.3f,90,19.3f),("Green",109,299.7f,90,88.1f)
+     };
+    }
     foreach(var c in routes){
      var dir=Quaternion.Euler(0,c.yaw,0)*Vector3.forward;
      var at=estate.transform.TransformPoint(new Vector3(c.x,ValleyTower.StreetHeight(c.x,c.z)+.045f,c.z));
@@ -409,6 +466,22 @@ namespace ValleyCamcorder
       ("1113-Lane",-128.74f,300.22f,98f,-7f),
       ("1121-Lane",-76.57f,300.06f,91f,-6f),
       ("1197-Lane",3.3f,-13.25f,43f,-9f),
+      ("0479-Walk",107.83f,119.03f,2f,13f),
+      ("0481-Walk",108.17f,123.85f,1f,18f),
+      ("0483-Walk",107.81f,127.89f,2f,22f),
+      ("0488-Walk",108.32f,139.27f,357f,7f),
+      ("0785-Walk",-64.22f,176.38f,188f,9f),
+      ("0788-Walk",-64.02f,171.99f,290f,5f),
+      ("0789-Walk",-63.21f,171.75f,195f,17f),
+      ("0790-Walk",-64f,170.08f,185f,14f),
+      ("0794-Walk",-63.9f,158.81f,177f,2f),
+      ("3460-Walk",-143.51f,94.82f,198f,13f),
+      ("3475-Walk",-143.12f,92.8f,225f,18f),
+      ("3490-Walk",-144.01f,95.88f,242f,16f),
+      ("4169-Walk",58.33f,299.69f,95f,6f),
+      ("4190-Walk",118.56f,299.8f,92f,3f),
+      ("4292-Walk",202.65f,298.91f,73f,12f),
+      ("4385-Walk",204.72f,300.61f,3f,6f),
      };
      int site=checks.Length;
      System.Array.Resize(ref checks,site+lanes.Length);
@@ -679,6 +752,10 @@ namespace ValleyCamcorder
     }
     ok&=passed==6;
     Debug.Log($"GALLERY WORK {passed}/6");
+   }
+   if(BattleRules.Has("--avenue-drive")){
+    yield return ReviewRamps(estate,folder,true);
+    ok&=garagePass;
    }
    if(BattleRules.Has("--garage-drive")){
     yield return ReviewRamps(estate,folder);

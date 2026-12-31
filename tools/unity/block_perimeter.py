@@ -52,7 +52,7 @@ def lanes(stripe,section):
     # The wider avenue passes beyond the physical wall and the pedestrian
     # promenade. The yellow pair is continuous except at actual crossings.
     for x in range(-250,250,2):
-        if any(a<=x<b for a,b in [(-224,-212),(-68,-60),(210,222)]):continue
+        if any(a<=x<b for a,b in [(-224,-202),(-78,-50),(202,222)]):continue
         for s in (-1,1):
             stripe(x+1,318+.23*s,2,.147,amber,.022)
             stripe(x+1,318+s*13.73,2,.111,amber,.023)

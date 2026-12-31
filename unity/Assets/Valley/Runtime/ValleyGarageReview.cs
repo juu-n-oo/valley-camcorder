@@ -18,7 +18,7 @@ namespace ValleyCamcorder
    return site.TransformPoint(x,grade-3.84f*Mathf.Clamp01(station/24),z);
   }
 
-  IEnumerator ReviewRamps(ValleyQuarter estate,string folder)
+  IEnumerator ReviewRamps(ValleyQuarter estate,string folder,bool avenue=false)
   {
    garagePass=false;
    var site=estate.transform;
@@ -34,19 +34,30 @@ namespace ValleyCamcorder
     Debug.LogError($"RAMP blocked before launch {YardState()}");
     yield break;
    }
-   using var table=new StreamWriter(Path.Combine(folder,"Garage.csv"),false);
+   // The eastern kerb is part of the playable street. Stop before the
+   // boundary so the back axle, camera and the rider remain inside it.
+   int runs=avenue?6:4;
+   float distance=avenue?25.6f:32;
+   string area=avenue?"Avenue":"Garage";
+   Vector3 Mark(int lane,float station){
+    if(!avenue)return DeckMark(site,lane,station);
+    float x=lane==0?-218:lane==1?-64:216;
+    float z=273+station;
+    return site.TransformPoint(x,ValleyTower.StreetHeight(x,z),z);
+   }
+   using var table=new StreamWriter(Path.Combine(folder,area+".csv"),false);
    table.WriteLine("lane,direction,kit,tick,progress,lateral,gradeError,x,y,z");
    player.rideControls=default;
    // Both approaches, downhill and uphill. First run the controller for
    // each chassis at 50 Hz. Leave rigidbody bicycles to FixedUpdate.
-   for(int j=0;j<4;j++){
+   for(int j=0;j<runs;j++){
     int lane=j/2;bool up=j%2==1;
-    float from=up?28:-4;
-    var start=DeckMark(site,lane,from);
+    float from=avenue?(up?distance:0):(up?28:-4);
+    var start=Mark(lane,from);
     if(!GroundStop(start,out var foot,out float adjust)||adjust>.25f){
      Debug.LogError($"RAMP launch {j} failed at {start:F3}, offset={adjust:F3}");continue;
     }
-    Vector3 line=(lane==0)!=up?Vector3.back:Vector3.forward;
+    Vector3 line=(!avenue&&lane==0)!=up?Vector3.back:Vector3.forward;
     var side=Vector3.Cross(Vector3.up,line);
     float yaw=Quaternion.LookRotation(line).eulerAngles.y;
     for(int c=0;c<=all;c++){
@@ -85,7 +96,7 @@ namespace ValleyCamcorder
          car&&player.Car==car&&car.Human&&!car.Flooded);
      float deadline=Time.time+25f;
      int tick=0;
-     while(Driving()&&progress<32&&tick<1200&&(!cycle||Time.time<deadline)){
+     while(Driving()&&progress<distance&&tick<1200&&(!cycle||Time.time<deadline)){
       if(cycle){
        // Use the normal F/forward/steering inputs, including the same
        // brake as a rider. Pace the descent at a safe garage speed.
@@ -109,17 +120,17 @@ namespace ValleyCamcorder
       float off=Vector3.Dot(at-foot,side);
       cross=Mathf.Max(cross,Mathf.Abs(off));
       peak=Mathf.Max(peak,Mathf.Abs(at.y-prev.y));
-      float dy=at.y-DeckMark(site,lane,from+(up?-progress:progress)).y;
+      float dy=at.y-Mark(lane,from+(up?-progress:progress)).y;
       err=Mathf.Max(err,Mathf.Abs(dy));
       prev=at;
       if(tick%5==0)table.WriteLine(System.FormattableString.Invariant($"{lane},{(up?1:-1)},{label},{tick},{progress:F3},{off:F3},{dy:F3},{at.x:F3},{at.y:F3},{at.z:F3}"));
       if(progress<-.4f||cross>2.6f||err>1||peak>.52f)break;
-      if(view&&photo<2&&progress>(photo==0?11:up?25:24)){
+      if(view&&photo<2&&progress>(avenue?(photo==0?3:22):(photo==0?11:up?25:24))){
        yield return snap;
-       SaveIndexFrame(folder,$"Garage-{j}-{label}-{++photo}",null);
+       SaveIndexFrame(folder,$"{area}-{j}-{label}-{++photo}",null);
       }
      }
-     bool pass=progress>=32&&cross<1.92f&&err<.42f&&peak<.33f&&Driving()&&sides==0;
+     bool pass=progress>=distance&&cross<1.92f&&err<.42f&&peak<.33f&&Driving()&&sides==0;
      Debug.Log($"RAMP {j} {label} up={up} m={progress:F2} lateral={cross:F3} grade={err:F3} step={peak:F3} both={both}/{tick} end={prev:F3} pass={pass}");
      table.Flush();
      if(!pass){
@@ -168,8 +179,8 @@ namespace ValleyCamcorder
      yield return null;
     }
    }
-   garagePass=passed==4*(all+1);
-   Debug.Log($"RAMP GARAGE {passed}/{4*(all+1)} pass={garagePass}");
+   garagePass=passed==runs*(all+1);
+   Debug.Log($"RAMP {(avenue?"AVENUE":"GARAGE")} {passed}/{runs*(all+1)} pass={garagePass}");
   }
  }
 }
