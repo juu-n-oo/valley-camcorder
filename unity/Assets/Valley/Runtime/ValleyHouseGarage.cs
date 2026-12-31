@@ -55,9 +55,10 @@ namespace ValleyCamcorder
      }
    }
    if(!Car)return false;
-   if(Car.Scout&&Health<=0){
-    // No shot, throttle or reload in the frame before the seat update.
-    Car.ReleaseLostRider();
+   if(Health<=0){
+    // A rider can be lost without the entire shell being destroyed.
+    // Release the seat before recovery, including closed single-seat cars.
+    if(Car.Scout)Car.ReleaseLostRider();else Car.Release();
     return true;
    }
    // Chassis stepping is capped at 45 ms. A held feed uses the full scaled

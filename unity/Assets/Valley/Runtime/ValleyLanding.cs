@@ -10,6 +10,7 @@ namespace ValleyCamcorder {
         int LaunchKind=>houseSelected?(kit.scout>0?3:2):cycleSelected?1:0;
         bool FitsDeparture(Vector3 at,Vector3 axis)=>player.FreeDeparture(at,axis,false)&&
             LaunchClear(selected.label,at,axis)&&FitsLaunch(at,axis,houseSelected)&&
+            (!houseSelected||!player.Teams||!ValleyCharacterDemo.ReservedFlight(null,at,Quaternion.LookRotation(axis),ValleyNajin.ChildScale))&&
             (!Managed||LevelDeparture(selected.label,LaunchKind,at,axis));
         bool InReservedLane(Vector3 point){
             if(!LaunchReserved)return false;
@@ -25,6 +26,7 @@ namespace ValleyCamcorder {
         // to the player's own headquarters only if that kit is legal there.
         bool CheckLanding(){
             if(selected==null)return false;
+            if(RandomInsertion)return TryDrop();
             if(CanSpawn(selected.label)&&!OutOfStock&&!TooExpensive&&
                 (!Managed||ReserveLocalSpawn())&&(!houseSelected&&!cycleSelected||DepartureStillOpen()||Runway()))return true;
             if(!Managed||selected.label==basesByTeam[PlayerTeam].id)return false;
@@ -56,12 +58,21 @@ namespace ValleyCamcorder {
             // An actually blocked map must remain playable without charging
             // for a life or silently consuming a different vehicle.
             Debug.LogWarning($"MATCH DEFER site={selected?.label} kind={LaunchKind} tries={landingAttempts} reason={reason}");
-            blocked=true;landingReason=reason;
-            if(selected!=null&&!CanSpawn(selected.label)){
-                selected=null;cycleSelected=houseSelected=false;
-                Notice(reason);
+            bool equipment=houseSelected||cycleSelected;
+            cycleSelected=houseSelected=false;
+            ResetLanding();
+            if(selected!=null&&!CanSpawn(selected.label))selected=null;
+            if(selected==null&&Managed&&!SpectatorOnly){
+                var baseId=basesByTeam[PlayerTeam].id;
+                selected=Array.Find(sites,s=>s.label==baseId&&s.available&&CanSpawn(s.label));
             }
+            blocked=true;
+            landingReason=equipment&&selected!=null?reason+"   /   FOOT SELECTED":reason;
+            Notice(reason);
+            // Expiry cancels only the request. Booking a fresh lane or
+            // dropping on foot must work even when the old post was lost.
             PlaceOverview();Enter(Stage.Selecting);
+            if(RandomInsertion){PrepareDrop();blocked=true;landingReason=reason;}
         }
         // Only called once the purchase and footprint checks have passed.
         // Warp re-enables the controller. Doing this before the wheel survey
@@ -70,7 +81,7 @@ namespace ValleyCamcorder {
             var point=houseSelected||cycleSelected?launch:selected.ground;
             float yaw=houseSelected||cycleSelected?Quaternion.LookRotation(heading).eulerAngles.y:eyeRotation.eulerAngles.y;
             if(Solo&&contactSite!=null)yaw=Quaternion.LookRotation((contactSpawns[0]+contactSpawns[1])*.5f-point).eulerAngles.y;
-            if(player.Health<=0)player.RespawnAt(point,yaw,0);
+            if(player.Health<=0||player.Rewinding)player.RespawnAt(point,yaw,0);
             else{player.Warp(point,yaw,0);player.IssueLoadout();}
             player.SelectPatrolBase(selected.label);
             player.Mobilize();

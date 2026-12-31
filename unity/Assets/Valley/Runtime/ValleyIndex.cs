@@ -102,6 +102,18 @@ namespace ValleyCamcorder
             Caption(new Rect(263,r.y,47,47),(n+1).ToString("00"),24,tapeBlue,false);
             return Choice(r,value,selected,available,30);
         }
+        bool BattleLaunchButton(){
+            // Leave the numbered rows for setup. This is the only action that starts play.
+            var r=new Rect(243,529,474,74);
+            bool hot=r.Contains(Event.current.mousePosition);
+            var ink=hot?Color.white:ValleyOsd.Yellow;
+            Fill(new Rect(r.x+5,r.y+6,r.width,r.height),ValleyOsd.Shade);
+            Fill(r,ink);
+            Fill(new Rect(r.x+4,r.y+4,66,r.height-8),tapeBlue);
+            for(int i=0;i<16;i++)Fill(new Rect(r.x+29+i*1.4f,r.center.y-16+i,1.6f,32-2*i),ink);
+            Caption(new Rect(r.x+69,r.y,r.width-72,r.height),"START BATTLE",38,ValleyOsd.Shade,false);
+            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+        }
         readonly IndexPreview[] cars=new IndexPreview[2];
         int editing=-1;
         static HouseKit ModelKit(int i)=>i==0?ValleyStrategicView.houseProfile:ValleyStrategicView.scoutProfile;
@@ -257,10 +269,10 @@ namespace ValleyCamcorder
                     if(Row(1,"PLAYER SETUP"))Open(Page.Player);
                     if(Row(2,"VEHICLE SETUP"))Open(Page.Vehicles);
                     if(Row(3,"NPC LEVEL   "+levels[difficulty]))Open(Page.Difficulty);
-                    if(Row(4,"START BATTLE",true,true))player.StartValley(fullScreen);
-                    if(Row(5,"MODE / RULES"))Open(Page.Match);
-                    if(player.StrategicView&&!string.IsNullOrEmpty(player.StrategicView.Unavailable))Caption(new Rect(130,590,700,36),player.StrategicView.Unavailable,22,cursor);
-                    Caption(new Rect(164,540,632,49),BattleRules.Title(BattleRules.Selection.mode)+"   /   "+BattleRules.Selection.Players+" NPC",25,cursor);
+                    if(Row(4,"MODE / RULES"))Open(Page.Match);
+                    Caption(new Rect(96,471,768,43),BattleRules.Title(BattleRules.Selection.mode)+"   /   "+BattleRules.Selection.Players+" NPC",24,mint);
+                    if(BattleLaunchButton())player.StartValley(fullScreen);
+                    if(player.StrategicView&&!string.IsNullOrEmpty(player.StrategicView.Unavailable))Caption(new Rect(94,621,772,30),player.StrategicView.Unavailable,20,cursor);
                     break;
                 case Page.Match:MatchMenu();break;
                 case Page.Difficulty:

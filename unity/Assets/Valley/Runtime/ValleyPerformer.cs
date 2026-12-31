@@ -27,6 +27,7 @@ namespace ValleyCamcorder
 
         void WarmTakes(){
             WarmActing();
+            WarmArrivals();
             for(int i=0;i<takes.Length;i++){
                 string who=i==0?"Najin":i==1?"":"Rabbit";
                 for(int n=0;n<8;n++){

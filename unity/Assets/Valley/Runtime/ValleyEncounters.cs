@@ -96,7 +96,7 @@ namespace ValleyCamcorder
             internal int team=-1;
             internal string site;
             internal ValleyHouseArmor vehicle;
-            internal bool trial;
+            internal bool trial, localDriver;
             internal float countdown=ReplacementDelay;
         }
         readonly System.Collections.Generic.List<CombatIssue> combatIssued=new();
@@ -145,7 +145,7 @@ namespace ValleyCamcorder
             }
             if(vehicle&&driver)FieldTrace.Note(driver,kit.scout>0?"scout"+kit.scout:(kit.main==0?"cannon":kit.main==1?"rocket":"flame")+(kit.tracks?"Track":"Wheel")+"_"+kit.hull+"_"+kit.cabin,at);
             if(vehicle){
-                combatIssued.Add(new CombatIssue{trial=parkedTrial,site=site,team=StrategicView&&StrategicView.Managed?StrategicView.TeamOf(driver):-1,vehicle=vehicle,countdown=Teams&&StrategicView.Managed?StrategicView.RestockAt(site):ReplacementDelay});
+                combatIssued.Add(new CombatIssue{trial=parkedTrial,localDriver=!driver&&!parkedTrial,site=site,team=StrategicView&&StrategicView.Managed?StrategicView.TeamOf(driver):-1,vehicle=vehicle,countdown=Teams&&StrategicView.Managed?StrategicView.RestockAt(site):ReplacementDelay});
                 StrategicView?.TrackVehicle(vehicle,driver);
                 if(!parkedTrial)StrategicView?.EconomyReview?.Bought(driver,site,true,localOrder);
             }
@@ -155,6 +155,7 @@ namespace ValleyCamcorder
             internal int team=-1;
             internal string site;
             internal ValleyBicycle bike;
+            internal bool localDriver;
             internal float countdown=-1, unattended;
         }
         readonly System.Collections.Generic.List<Issue> issued=new();
@@ -213,7 +214,7 @@ namespace ValleyCamcorder
             if(aid>0)StrategicView.GrantLaunch(rider,site,false,aid,buyer);
             if(Teams)buyer.Spend(BicyclePrice);
             if(rider)FieldTrace.Note(rider,"cycle",point);
-            issued.Add(new Issue{site=site,team=StrategicView&&StrategicView.Managed?StrategicView.TeamOf(rider):-1,bike=bike});
+            issued.Add(new Issue{localDriver=!rider,site=site,team=StrategicView&&StrategicView.Managed?StrategicView.TeamOf(rider):-1,bike=bike});
             StrategicView?.TrackBike(bike,rider);
             StrategicView?.EconomyReview?.Bought(rider,site,false,localOrder);
             if(rider&&Teams&&StrategicView.Managed)StrategicView.CountCycleBuy(rider);
@@ -229,9 +230,10 @@ namespace ValleyCamcorder
             pitch=0;bicycleHeadYaw=0;bicycleHornGate=false;
             bike.Mount(this);
             Bicycle=bike;
-            bike.LaunchFromHQ();
+            bike.LaunchFromHQ(guided:true);
         }
-        internal void RollOut(float dt)=>StepBicycle(dt,new Controls{move=Vector2.up,run=true});
+        // Pose and lens stay on the render clock. Meter the drive at the wheels.
+        internal void RollOut(float dt)=>StepBicycle(dt,default);
 
         internal bool Staging=>StrategicView&&StrategicView.StagingBattle;
         internal void StageCombat(bool active){
@@ -671,6 +673,7 @@ namespace ValleyCamcorder
         Vector3 flank,coverPoint,aimPoint;
         Vector3 observedVelocity,previousContact;
         float observedAt=-10,personalSightAt=-10;
+        bool lastContactRode;
         void ObserveContact(Vector3 position){
             float dt=Time.time-personalSightAt;
             // A report can point to a search area but cannot seed a velocity
@@ -1732,6 +1735,7 @@ namespace ValleyCamcorder
             if(visible){
                 if(!arena&&!engaged){engaged=true;cooldown=0;}
                 ObserveContact(EnemyFeet);
+                lastContactRode=!opponent&&guide.Bicycle;
                 memory=7;lastSeen=EnemyFeet;
                 if(!arena&&originBase>=0&&!VehicleOnly&&(reportIn-=dt)<=0){
                     reportIn=.65f;

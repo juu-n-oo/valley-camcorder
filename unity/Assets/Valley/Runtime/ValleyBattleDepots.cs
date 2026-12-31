@@ -358,7 +358,7 @@ namespace ValleyCamcorder {
         }
         internal bool SelectDeployment(string home,string type,HouseKit repeat=null){
             bool bike=type=="bike",car=type=="car"||type=="scout";
-            if(!Choose(home,bike)){
+            if(RandomInsertion?!PrepareDrop(bike?1:0):!Choose(home,bike)){
                 Debug.LogWarning($"MATCH SELECT denied step=choose site={home} type={type} stage={stage} available={CanSpawn(home)}");
                 return false;
             }
@@ -470,6 +470,18 @@ namespace ValleyCamcorder {
                 bool teamHeld=field.TeamReservation(team,motor);
                 if(field.Reserved(site,motor)&&(!managed||teamHeld))local--;
                 if(teamHeld)teamLeft--;
+                // A launch consumes the team pool as well as its local bay.
+                // Keep one of the five slots accessible to the local driver
+                // between lives, unless they already have one in circulation.
+                else if(managed&&!field.Rules.Individual&&team==field.PlayerTeam&&!field.SpectatorOnly){
+                    bool activeOrder=false;
+                    if(motor){
+                        foreach(var x in combatIssued)if(x.team==team&&x.localDriver){activeOrder=true;break;}
+                    }else{
+                        foreach(var x in issued)if(x.team==team&&x.localDriver){activeOrder=true;break;}
+                    }
+                    if(!activeOrder)teamLeft--;
+                }
             }
             return Mathf.Max(0,Mathf.Min(local,teamLeft));
         }

@@ -719,7 +719,9 @@ namespace ValleyCamcorder {
             if(!resumed){
                 Open(Page.Match);
                 if(screens){yield return snapshot;Save("00-Rules");}
-                Open(Page.Battle);player.StartValley(false);
+                Open(Page.Battle);
+                if(screens){yield return snapshot;Save("00-Battle");}
+                player.StartValley(false);
             }
             yield return null;
             var field=player.StrategicView;
@@ -732,7 +734,8 @@ namespace ValleyCamcorder {
             if(BattleRules.Has("--match-team3"))home="T3 HQ";
             bool layoutOK=true;
             if(screens){yield return snapshot;Save("01-Select");}
-            if(boardCommand!=0&&(screens||BattleRules.Has("--match-depot-audit")))layoutOK=field.CheckBayMap();
+            if(boardCommand!=0&&(screens||BattleRules.Has("--match-depot-audit")))layoutOK=field.RandomInsertion?
+                !field.Choose(home,false,true)&&!field.Choose(home,true,true):field.CheckBayMap();
             if(!full&&(BattleRules.Has("--match-entry")||BattleRules.Has("--entry-surface"))){
                 field.EntryTrace=field.gameObject.AddComponent<ValleyEntryReview>();
                 if(BattleRules.Has("--entry-surface")){
@@ -755,6 +758,10 @@ namespace ValleyCamcorder {
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
             if(auditLane)ok&=field.VerifyLanding();
             if(BattleRules.Param("--loadout-check")=="remember")ok&=ReviewRememberLoadout(auditRound==0);
+            if(BattleRules.Has("--match-turnaround")){
+                yield return field.CheckTurnaround(screens?Save:null);
+                ok&=field.TurnaroundOk;
+            }
             if(BattleRules.Has("--match-balance"))ok&=field.ReviewBalance();
             if(BattleRules.Has("--match-ledger"))ok&=field.ReviewLedger();
             if(BattleRules.Has("--match-counter")){

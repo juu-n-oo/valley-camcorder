@@ -12,6 +12,11 @@ ZULY 00 selected eight nonverbal performances. Each was excerpted, filtered,
 faded, gain adjusted, resampled with a pitch change and exported to mono.
 These edits and the use of this recording do not imply endorsement.
 
+The three NajinArrive clips use these effort takes together with AderuMoro's
+breaths credited below. The excerpts were trimmed, retimed, mixed and faded
+for this game. Rebuild from the existing cast bank with
+`tools/unity/najin_arrivals.py`.
+
 Bear — Sadiquecat
 “Surfer dude - kit - pain getting hurt hard”
 https://freesound.org/people/Sadiquecat/sounds/818952/

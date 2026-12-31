@@ -33,7 +33,7 @@ namespace ValleyCamcorder {
             Debug.Log($"MATCH LAUNCH side={side.name} item={(motor?"car":"bike")} buyer={Member(actor).index} site={site} aid={value} total={side.launchSpent} motors={side.launchCars} bikes={side.launchBikes}");
         }
         internal int DeploymentAid=>selected==null||DeploymentPrice<=0?0:
-            Mathf.Min(Mathf.Max(0,DeploymentPrice-player.CombatScore),LaunchSupplement(null,selected.label,houseSelected));
+            Mathf.Min(Mathf.Max(0,DeploymentPrice-BalanceAtDeploy),LaunchSupplement(null,selected.label,houseSelected));
     }
     public sealed partial class ValleyPlayer {
         int LaunchAid(ValleyCharacterDemo actor,string site,bool motor)=>Teams&&StrategicView.Managed?

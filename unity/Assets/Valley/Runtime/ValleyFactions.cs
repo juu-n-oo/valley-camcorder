@@ -163,22 +163,27 @@ namespace ValleyCamcorder
                     var screen=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
                     if(guide.StrategicView.Managed&&screen&&screen!=this&&!guide.StrategicView.Enemies(this,screen))
                         return float.PositiveInfinity;
+                    // The seated player's collider belongs to the cycle, not
+                    // to the disabled walking controller. Only the candidate's
+                    // own bike can be the visible end of this line of sight.
+                    var riding=candidate?candidate.patrolBike:guide.Bicycle;
                     if(!screen&&!hit.collider.GetComponentInParent<ValleyPlayer>()
-                       &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider)){
+                       &&!hit.collider.GetComponentInParent<ValleyHouseArmor>()&&!IsPane(hit.collider)
+                       &&(!riding||hit.collider.GetComponentInParent<ValleyBicycle>()!=riding)){
                         if(!guide.StrategicView.Managed)d+=limit;
                         else{
                             // The standard visibility test accepts an exposed
                             // shoulder. Do not discard that candidate at the
                             // earlier waist-height scan behind a low sill.
-                            if(!ScopedPatrol||overCover<=0||d<25*25||
-                               candidate&&(candidate.armor||candidate.patrolBike)||
-                               !candidate&&(guide.Car||guide.Bicycle)||
+                            if((!riding&&(!ScopedPatrol||d<25*25))||overCover<=0||
+                               candidate&&candidate.armor||!candidate&&guide.Car||
                                hit.distance>7&&d>(hit.distance+7)*(hit.distance+7))return float.PositiveInfinity;
-                            float rise=ExposedRise(candidate,point);
+                            float rise=riding?.24f:ExposedRise(candidate,point);
                             if(rise<.005f)return float.PositiveInfinity;
                             overCover--;
                             point+=Vector3.up*rise;
                             if(Physics.Linecast(eye,point,out var upper,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&
+                               (!riding||upper.collider.GetComponentInParent<ValleyBicycle>()!=riding)&&
                                (candidate?upper.collider.GetComponentInParent<ValleyCharacterDemo>()!=candidate:
                                     upper.collider.GetComponentInParent<ValleyPlayer>()!=guide))return float.PositiveInfinity;
                         }
@@ -204,7 +209,13 @@ namespace ValleyCamcorder
             }
             bool local=!opponent&&playerEnemy&&!float.IsPositiveInfinity(nearest);
             if(prior!=opponent||guide.StrategicView.Managed&&selectedPlayer!=local){
-                memory=0;observedVelocity=Vector3.zero;personalSightAt=-10;tankTarget=null;
+                // Losing a fast rider around a corner starts a brief search
+                // of the last observed route. It never grants a live target.
+                bool trail=!opponent&&!local&&playerEnemy&&selectedPlayer&&lastContactRode&&
+                    observedAt==personalSightAt&&Time.time-personalSightAt<.65f;
+                if(!trail){memory=0;observedVelocity=Vector3.zero;}
+                else memory=Mathf.Min(memory,2.6f);
+                personalSightAt=-10;tankTarget=null;
                 seenInPerson=-100;recogniseAt=float.PositiveInfinity;followUntil=0;
             }
             selectedPlayer=local;
@@ -252,6 +263,8 @@ namespace ValleyCamcorder
             if(Locked&&(role!=FieldUniform.Role||selected!=null))return;
             FieldUniform.Wear(role,player);
             if(stage!=Stage.Selecting)return;
+            if(RandomInsertion){PrepareDrop();return;}
+            ClearDrop();
             if(!Solo){if(selected!=null&&selected.label=="NAJIN")selected=null;return;}
             cycleSelected=houseSelected=blocked=false;
             selected=null;
@@ -283,6 +296,7 @@ namespace ValleyCamcorder
                 Print(r,digits,16*scale,active?ValleyOsd.Yellow:Color.white,i==0?"BEAR / SOLDIER":i==1?"RABBIT / SOLDIER":"SPAWN AS NAJIN");
                 if(!(Locked&&Managed)&&GUI.Button(r,GUIContent.none,GUIStyle.none)){FieldUniform.Chosen=true;PickRole(role);}
             }
+            if(RandomInsertion&&selected!=null){DropBar(scale,x,w);return;}
             if(Solo&&selected!=null){
                 var p=strategic.WorldToScreenPoint(selected.ground);
                 var drop=new Rect(p.x-48*scale,Screen.height-p.y-48*scale,96*scale,24*scale);

@@ -363,6 +363,7 @@ namespace ValleyCamcorder
             if(AvailableSites==0){matchWarning= "NO SAFE DEPLOYMENT SITES";return false;}
             if(!PrepareBattle())return false;
             houseSelected=false;Home=null;selected=null;cycleSelected=blocked=false;
+            ClearDrop();hasLastDrop=false;
             nextOrders=0;Retaking=Secured=false;
             foreach(var site in sites){scores[site.label]=new Occupation();site.counterUntil=0;site.counterSide=0;}
             player.BeginAccounts();
@@ -378,13 +379,15 @@ namespace ValleyCamcorder
             PlaceOverview();
             CaptureSurvey();
             Enter(Stage.Selecting);
-            if(Solo)PickRole(FieldRole.Najin,true);
+            if(Solo)PickRole(FieldRole.Najin,true);else if(RandomInsertion)PrepareDrop();
             return true;
         }
 
         internal void ReturnAfterDeath()
         {
             if(Active||!RunningSession)return;
+            if(Managed&&members!=null&&player.Health<=0&&members[0].deployments>0&&!members[0].dead)
+                Death(members[0]);
             if(deskLens!=0)DeskCamera(0);
             BookClose();debugMatch=false;
             announcement=0;
@@ -510,8 +513,8 @@ namespace ValleyCamcorder
         internal bool Select(string id)
         {
             if(stage!=Stage.Selecting&&stage!=Stage.Countdown)return false;
-            var candidate=id=="NAJIN"?selected:Array.Find(sites,site=>site.label==id);
-            if(candidate==null||!candidate.available||!CanSpawn(id))return false;
+            var candidate=RandomInsertion?dropTicket:id=="NAJIN"?selected:Array.Find(sites,site=>site.label==id);
+            if(candidate==null||candidate.label!=id||!candidate.available||!CanSpawn(id))return false;
             // Legacy freeplay has HQ-only bicycle storage. A managed map may
             // explicitly grant one or two bicycle positions on a captured site.
             if(cycleSelected&&id.Length==1&&(!Managed||!EquipmentAllowed(id,1)||player.AvailableCycles(id)<=0))return false;
@@ -620,6 +623,7 @@ namespace ValleyCamcorder
                     if(elapsed>=3.75f)
                     {
                         RefreshSites();PlaceOverview();selected=null;Enter(Stage.Selecting);if(Solo)PickRole(FieldRole.Najin);
+                        else if(RandomInsertion)PrepareDrop();
                     }
                     break;
             }
@@ -668,7 +672,7 @@ namespace ValleyCamcorder
                 if(Solo)player.account.Spend(DeploymentPrice);
                 houseSelected=false;
                 from=strategic.transform.position;fromRotation=strategic.transform.rotation;
-                vehicle.RollingStart();
+                vehicle.RollingStart(guided:true);
                 player.GetComponent<ValleyYunmi>().ThirdPerson=true;
                 Enter(Stage.Riding);
                 player.PlayTape(fullscreen);
@@ -688,6 +692,7 @@ namespace ValleyCamcorder
             Enter(Stage.Inactive);
             player.PlayTape(fullscreen);
             player.BeginPhone(Solo);
+            DropVoice();
         }
 
         bool cycleSelected;
@@ -696,7 +701,7 @@ namespace ValleyCamcorder
         ValleyTape Menu=>player.view.GetComponent<ValleyTape>();
 
         internal bool Choose(string id,bool cycle,bool preview=false){
-            if(Solo&&Locked)return false;
+            if(RandomInsertion||Solo&&Locked)return false;
             if(stage!=Stage.Selecting||!CanSpawn(id)||cycle&&player.AvailableCycles(id)==0)return false;
             var site=Array.Find(sites,x=>x.label==id&&x.available);
             if(site==null)return false;
@@ -751,7 +756,7 @@ namespace ValleyCamcorder
             return false;
         }
         internal int DeploymentPrice=>houseSelected?ValleyPlayer.Price(kit):cycleSelected?ValleyPlayer.BicyclePrice:0;
-        bool TooExpensive=>DeploymentPrice>player.CombatScore+DeploymentAid;
+        bool TooExpensive=>DeploymentPrice>BalanceAtDeploy+DeploymentAid;
         bool OutOfStock=>selected!=null&&!Solo&&
             (houseSelected&&player.AvailableCombat(selected.label)==0||cycleSelected&&player.AvailableCycles(selected.label)==0);
         bool blocked;
@@ -759,7 +764,8 @@ namespace ValleyCamcorder
             if(stage!=Stage.Selecting||selected==null)return false;
             if(SelectedRestricted||OutOfStock||TooExpensive||!EquipmentAllowed(selected.label,houseSelected?kit.scout>0?3:2:cycleSelected?1:0))return false;
             ResetLanding();
-            blocked=(houseSelected||cycleSelected)&&!Runway();
+            blocked=RandomInsertion?!TryDrop():(houseSelected||cycleSelected)&&!Runway();
+            if(blocked&&RandomInsertion)landingReason="NO SAFE DROP   /   RETRY";
             return !blocked&&Select(selected.label);
         }
 
@@ -775,18 +781,20 @@ namespace ValleyCamcorder
                 Quaternion.Slerp(Quaternion.Slerp(fromRotation,Quaternion.LookRotation(target-chase),rise),fp.rotation,blend));
             if(!player.Car&&(blend>.73f||!player.Bicycle))player.GetComponent<ValleyYunmi>().ThirdPerson=false;
             if(blend<1&&(player.Bicycle||player.Car))return;
+            EndDeparturePace();
             if(player.Car)Debug.Log($"ROLLOUT scout={player.Car.Scout} speed={player.Car.Speed} advance={Vector3.Dot(player.Car.transform.position-launch,heading)} alignment={Vector3.Dot(heading,Frontline(launch))}");
             strategic.enabled=false;
             RestoreListenerAndFog();
             player.view.enabled=true;
             Enter(Stage.Inactive);
             cycleSelected=false;
+            DropVoice();
         }
 
         internal Vector2 CycleCenter(string id)=>Array.Find(sites,x=>x.label==id).cycleRect.center;
         internal Vector2 CombatCenter(string id)=>Array.Find(sites,x=>x.label==id).combatRect.center;
         internal bool PickCombat(Vector2 pointer,bool preview=false){
-            if(Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
+            if(RandomInsertion||Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
             foreach(var site in sites){
                 if(!site.combatRect.Contains(pointer)||player.AvailableCombat(site.label)==0||!Choose(site.label,false,preview))continue;
                 ChooseHouse();return true;
@@ -794,7 +802,7 @@ namespace ValleyCamcorder
             return false;
         }
         internal bool PickCycle(Vector2 pointer,bool preview=false){
-            if(Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
+            if(RandomInsertion||Solo||MapPaused||stage!=Stage.Selecting||Menu&&Menu.InDeploymentSetup)return false;
             foreach(var site in sites)
                 if(site.cycleRect.Contains(pointer)&&Choose(site.label,true,preview))return true;
             return false;
@@ -917,7 +925,7 @@ namespace ValleyCamcorder
             bool disabled=OutOfStock||TooExpensive||restricted;
             Print(deploy,digits,18*scale,disabled?Color.gray:ValleyOsd.Yellow,
                 restricted?"RESTRICTED":OutOfStock?"EMPTY":TooExpensive?"LOW SCORE":DeploymentPrice>0?"BUY  "+DeploymentPrice:"DEPLOY");
-            string wallet="SCORE  "+player.CombatScore;
+            string wallet="SCORE  "+BalanceAtDeploy;
             if(DeploymentAid>0)wallet+="  +  TEAM "+DeploymentAid+"  /  COST "+DeploymentPrice;
             else if(DeploymentPrice>0)wallet+="    /    "+(Solo?"COST":"RESERVED")+"  "+DeploymentPrice;
             var priceRow=new Rect(setup.x,setup.y-61*scale,440*scale,28*scale);
@@ -1325,7 +1333,7 @@ namespace ValleyCamcorder
                 Print(warning,digits,15*scale,Color.white,"RESTRICTED HQ  "+n.HQWarning.Seconds);
             }
             Rect sightClearance=play?ReticleClearance:default;
-            bool showingBays=!play&&!Solo&&stage==Stage.Selecting;
+            bool showingBays=!play&&!Solo&&!RandomInsertion&&stage==Stage.Selecting;
             if(showingBays&&Event.current.type==EventType.Repaint)PlanBays(camera,scale,GUI.matrix);
             if(play)PlanWorldPins(camera,nearby);
             int drawn=0;
@@ -1352,7 +1360,7 @@ namespace ValleyCamcorder
                     if(worldCheck)AuditWorldPin(camera,pin,rect,scale);
                     drawn++;
                 }
-                bool allowed=site.available&&CanSpawn(site.label)&&!Solo;
+                bool allowed=site.available&&CanSpawn(site.label)&&!Solo&&!RandomInsertion;
                 int owner=Managed?Ownership(site.label):-1;
                 bool enemy=Managed&&Home!=null?owner>=0&&owner!=PlayerTeam:CanSpawn(site.label,true)||Solo&&CanSpawn(site.label);
                 bool focus=allowed&&!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
@@ -1445,7 +1453,7 @@ namespace ValleyCamcorder
                 return;
             }
             var label=new Rect(box.x,box.y,w,h*.43f);
-            Print(label,caption,24*scale,Color.white,LevelName(selected.label)+"   DEPLOYING");
+            Print(label,caption,24*scale,Color.white,(RandomInsertion?"NAJIN":LevelName(selected.label))+"   DEPLOYING");
             var number=new Rect(box.x,label.yMax,w,h*.52f);
             Print(number,digits,46*scale,ValleyOsd.Yellow,Mathf.CeilToInt(Mathf.Max(0,layout.countdown-elapsed)).ToString());
         }

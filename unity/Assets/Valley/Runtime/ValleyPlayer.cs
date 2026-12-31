@@ -1149,7 +1149,7 @@ namespace ValleyCamcorder
 
         void Damage(int points,Vector3 toward=default)
         {
-            if(points<=0||Staging||PhoneActive||StrategicView&&StrategicView.CombatBlocked)return;
+            if(points<=0||Staging||PhoneActive||StrategicView&&(StrategicView.CombatBlocked||StrategicView.Riding))return;
             StrategicView?.RecordLoss(null,Mathf.Min(Health,points));
             if(toward.sqrMagnitude>.00001f)
                 hits[hitIndex++%hits.Length]=new HitCue{direction=toward.normalized,until=life+.47f};
