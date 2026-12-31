@@ -26,7 +26,7 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyTape
     {
-        int armorChecks,armorPhotos,armorStripes;
+        int armorChecks,armorPhotos,armorBanners;
         string nearVoice;
         readonly float[] armorAudio=new float[1024];
         IEnumerator HearArmor(Vector3 at,double began,double scheduled,float radius,bool far,int shot)
@@ -62,8 +62,8 @@ namespace ValleyCamcorder
             Debug.Log($"TRAFFIC ARMOR AUDIO shot={shot} far={far} clip={(clip?clip.name:"-")} voices={count} metres={d:F2} expectedDelay={delay:F3} booked={booked:F3} advanced={advanced} rms={rms:F6} pass={ok}");
         }
 
-        // Use the ordinary game view after OnGUI. The left edge of the banner
-        // has a solid severity colour extending for its full height.
+        // Sample the tape itself after OnGUI. Both rows must contain blue
+        // backing and visible type, including the stage-specific headline.
         void ArmorFrame(string folder,string name,int stage)
         {
             if(BattleRules.Has("--traffic-quiet")||BattleRules.Has("--review-surface")){
@@ -77,47 +77,51 @@ namespace ValleyCamcorder
             }
             try{
                 var viewport=player.view.pixelRect;
-                float h=Mathf.Clamp(viewport.height*.029f,15,30);
-                float w=Mathf.Min(viewport.width*.62f,h*17.5f);
-                int x0=Mathf.RoundToInt(viewport.center.x-w*.5f);
-                int y0=Mathf.RoundToInt(viewport.center.y-viewport.height*.197f);
-                int best=0;
-                for(int x=x0-5;x<x0+Mathf.CeilToInt(h*.16f)+5;x++){
-                    if(x<0||x>=image.width)continue;
-                    int matches=0;
-                    for(int k=0;k<24;k++){
-                        int y=Mathf.Clamp(Mathf.RoundToInt(y0+(k+2)*h*.096f),0,image.height-1);
-                        Color32 c=image.GetPixel(x,y);
-                        bool bright=stage==1?c.b>180&&c.g>140&&c.b>c.r+33:
-                            stage==2?c.r>180&&c.g>130&&c.g>c.b+40:
-                            c.r>180&&c.r>c.g+45&&c.g>c.b+6;
-                        if(bright)matches++;
-                    }
-                    best=Mathf.Max(best,matches);
+                float h=viewport.height;
+                float bottom=viewport.center.y-h*.197f;
+                int blue=0,headline=0,detail=0;
+                for(int i=0;i<100;i++)for(int j=0;j<24;j++){
+                    int x=Mathf.RoundToInt(viewport.center.x+(i-49.5f)*h*.0029f);
+                    int y=Mathf.RoundToInt(bottom+(j+.5f)*h*.003f);
+                    Color32 c=image.GetPixel(x,y);
+                    if(c.r<45&&c.g<45&&c.b>145){blue++;continue;}
+                    if(j<11){
+                        if(c.r>148&&c.g>148&&c.b>128)detail++;
+                    }else if(stage==1?c.g>165&&c.b>144&&c.g>c.r+32:
+                        stage==2?c.r>165&&c.g>165&&c.g>c.b+54:
+                        c.r>175&&c.r>c.g+45&&c.g>c.b+10)headline++;
+                }
+                bool shown=blue>=1050&&headline>=18&&detail>=18&&vehicleLine!=null&&
+                    vehicleLine.font==tapeFont&&tapeFont!=null&&navy==ValleyOsd.Blue;
+                if(shown){
+                    foreach(char c in player.hullReport+player.hullParts+"UNDER 1% DMG")
+                        if(c!=' '&&!tapeFont.HasCharacter(c))shown=false;
                 }
                 File.WriteAllBytes(Path.Combine(folder,"Armor-"+name+".png"),image.EncodeToPNG());
-                armorPhotos++;if(best>=16)armorStripes++;
-                Debug.Log($"TRAFFIC ARMOR HUD stage={stage} file=Armor-{name}.png strip={best}/24 observed={best>=16}");
+                armorPhotos++;if(shown)armorBanners++;
+                Debug.Log($"TRAFFIC ARMOR HUD stage={stage} file=Armor-{name}.png blue={blue}/2400 title={headline} detail={detail} observed={shown}");
             }finally{Destroy(image);}
         }
         void CheckBanner(ValleyHouseArmor target,int stage,float before,float power,string name)
         {
             float left=target.Hull;
             float expected=Mathf.Max(0,before-.42f*power);
-            string title=stage==3?"차량 파괴":stage==2?"차량 무력화":"차량 피격";
-            string effect=stage==3?"차체 파괴":stage==2?"구동 정지":"";
+            string title=stage==3?"VEHICLE DESTROYED":stage==2?"VEHICLE DISABLED":"VEHICLE HIT";
+            string effect=stage==3?"HULL DESTROYED":stage==2?"DRIVE OFFLINE":"";
             var label=player.hullReport??"";
             var parts=player.hullParts??"";
-            string zone=name=="Timer"?"상부":"후면";
+            string zone=name=="Timer"?"TOP":"REAR";
             int balance=left<=0?0:Mathf.Max(1,Mathf.RoundToInt(left));
             string amount="-"+(Mathf.RoundToInt(before)-balance)+"%";
             bool ok=player.Car!=target&&player.Health>0&&player.reportUntil>Time.unscaledTime&&
                     player.reportSeverity==stage&&label.StartsWith(title,System.StringComparison.Ordinal)&&
                     label.EndsWith(amount,System.StringComparison.Ordinal)&&parts.Contains(effect)&&
-                    parts.StartsWith(zone+" · ",System.StringComparison.Ordinal)&&
-                    parts.EndsWith("잔여 "+balance+"%",System.StringComparison.Ordinal)&&
+                    parts.StartsWith(zone+" / ",System.StringComparison.Ordinal)&&
+                    parts.EndsWith(" / HP "+balance+"%",System.StringComparison.Ordinal)&&
                     left<before&&Mathf.Abs(left-expected)<.75f&&
                     (stage==1?left>45:stage==2?left>0&&left<=25:left==0&&!target.gameObject.activeSelf);
+            foreach(char c in label)if(c<32||c>126)ok=false;
+            foreach(char c in parts)if(c<32||c>126)ok=false;
             if(ok)armorChecks++;
             Debug.Log($"TRAFFIC ARMOR HIT id={name} stage={stage} power={power} before={before:F2} left={left:F2} expected={expected:F2} header={label} parts={parts} pass={ok}");
         }
@@ -168,7 +172,7 @@ namespace ValleyCamcorder
 
         IEnumerator ReviewArmor(DriveStrip lane,string folder)
         {
-            armorChecks=armorPhotos=armorStripes=0;nearVoice=null;
+            armorChecks=armorPhotos=armorBanners=0;nearVoice=null;
             var end=new WaitForEndOfFrame();
             var tap=player.view.gameObject.AddComponent<ValleyMixTap>();
             int startingHealth=player.Health;
@@ -370,8 +374,8 @@ namespace ValleyCamcorder
             }
             // Four independent report voices, five hull changes, one drive
             // cutout, one full-strength timer wreck and one listener mix.
-            bool pass=armorChecks==12&&player.Health==startingHealth&&armorPhotos==armorStripes;
-            Debug.Log($"TRAFFIC ARMOR TOTAL {armorChecks}/12 hud={armorStripes}/{armorPhotos} screenVerified={armorStripes==3} player={startingHealth}/{player.Health} pass={pass}");
+            bool pass=armorChecks==12&&player.Health==startingHealth&&armorPhotos==armorBanners;
+            Debug.Log($"TRAFFIC ARMOR TOTAL {armorChecks}/12 hud={armorBanners}/{armorPhotos} screenVerified={armorBanners==3} player={startingHealth}/{player.Health} pass={pass}");
             Application.Quit(pass?0:1);
         }
     }

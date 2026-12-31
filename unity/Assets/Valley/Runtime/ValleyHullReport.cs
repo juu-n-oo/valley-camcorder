@@ -9,12 +9,12 @@ namespace ValleyCamcorder
         void ReportDamage(float before,int attached,Vector3? surface,bool plate){
             if(!owner||owner.Car==this||before<=Hull)return;
             var p=surface.HasValue?transform.InverseTransformPoint(surface.Value):Vector3.zero;
-            string zone=!surface.HasValue?"차체":plate?"장갑판":p.z>1.1f?"전면":p.z< -1.12f?"후면":
-                p.y>=1.48f?"상부":p.x<0?"좌측 차체":"우측 차체";
-            string effect=Hull<=0?"차체 파괴":before>25&&Hull<=25?"구동 정지":
-                before>45&&Hull<=45?"속도 저하":plate?"장갑 손상":"차체 손상";
+            string zone=!surface.HasValue?"HULL":plate?"ARMOR PLATE":p.z>1.1f?"FRONT":p.z< -1.12f?"REAR":
+                p.y>=1.48f?"TOP":p.x<0?"LEFT SIDE":"RIGHT SIDE";
+            string effect=Hull<=0?"HULL DESTROYED":before>25&&Hull<=25?"DRIVE OFFLINE":
+                before>45&&Hull<=45?"SPEED REDUCED":plate?"ARMOR DAMAGED":"HULL DAMAGED";
             if(lost>attached&&attached<trim.Count&&Hull>0){
-                string part=trim[attached]&&trim[attached].name.Contains("Lens")?"등화 파손":"외장 탈락";
+                string part=trim[attached]&&trim[attached].name.Contains("Lens")?"LIGHT BROKEN":"PANEL LOST";
                 effect=before>25&&Hull<=25||before>45&&Hull<=45?effect+" / "+part:part;
             }
             owner.VehicleFeedback(this,zone,effect,before,Hull);
@@ -42,32 +42,55 @@ namespace ValleyCamcorder
             lastHull=vehicle;reportTime=now;
             reportSeverity=stage;
             reportUntil=now+(stage==1?1.65f:2.6f);
-            string header=stage==3?"차량 파괴":stage==2?"차량 무력화":"차량 피격";
-            hullReport=header+"   -"+(reportLoss>0?reportLoss.ToString():"<1")+"%";
-            hullParts=zone+" · "+effect+"    잔여 "+remaining+"%";
+            string header=stage==3?"VEHICLE DESTROYED":stage==2?"VEHICLE DISABLED":"VEHICLE HIT";
+            // The tape font has no less-than sign. Keep sub-percent hits legible.
+            hullReport=header+(reportLoss>0?"   -"+reportLoss+"%":"   UNDER 1% DMG");
+            hullParts=zone+" / "+effect+" / HP "+remaining+"%";
             if(BattleRules.Has("--report-audit"))Debug.Log($"HULL ACCOUNT {hullReport} {hullParts} before={before:F1} after={left:F1}");
         }
     }
 
     public sealed partial class ValleyTape
     {
+        GUIStyle vehicleLine;
+        readonly GUIContent vehicleHeader=new(),vehicleDetail=new();
+
+        Vector2 SizeVehicleLine(GUIContent content,int size,float limit,out int fontSize){
+            fontSize=size;
+            while(true){
+                vehicleLine.fontSize=fontSize;
+                var measured=vehicleLine.CalcSize(content);
+                if(measured.x<=limit||fontSize<=8)return measured;
+                fontSize--;
+            }
+        }
+
         void VehicleBanner(Rect frame){
             if(Time.unscaledTime>=player.reportUntil||string.IsNullOrEmpty(player.hullReport))return;
-            float h=Mathf.Clamp(frame.height*.029f,15,30), w=Mathf.Min(frame.width*.62f,h*17.5f);
-            float bottom=frame.center.y+frame.height*.197f;
-            var box=new Rect(frame.center.x-w*.5f,bottom-2.74f*h,w,2.74f*h);
-            var ink=player.reportSeverity==3?new Color(1,.54f,.31f):player.reportSeverity==2?
-                new Color(1,.82f,.16f):new Color(.48f,.92f,1);
+            // Match the tape's HP and ammo tags, including their font, shadow and blue.
+            vehicleLine??=new GUIStyle(text){
+                alignment=TextAnchor.MiddleCenter,wordWrap=false,richText=false,clipping=TextClipping.Clip
+            };
+            vehicleHeader.text=player.hullReport;
+            vehicleDetail.text=player.hullParts;
+            float pad=Mathf.Max(6,Mathf.Round(frame.height*.012f));
+            float limit=frame.width*.51f-2*pad;
+            var head=SizeVehicleLine(vehicleHeader,Mathf.Max(text.fontSize,Mathf.RoundToInt(frame.height*.028f)),limit,out int headSize);
+            var sub=SizeVehicleLine(vehicleDetail,text.fontSize,limit,out int subSize);
+            float width=Mathf.Ceil(Mathf.Max(head.x,sub.x))+2*pad;
+            float first=Mathf.Ceil(head.y)+4,second=Mathf.Ceil(sub.y)+4;
+            float x=Mathf.Round(frame.center.x-width*.5f);
+            float y=Mathf.Round(frame.center.y+frame.height*.197f-first-second);
             var old=GUI.color;
-            GUI.color=new Color(1,1,1,Mathf.Clamp01((player.reportUntil-Time.unscaledTime)*5));
-            Fill(box,new Color(.018f,.032f,.082f,.85f));
-            Fill(new Rect(box.x,box.y,Mathf.Ceil(h*.16f),box.height),ink);
-            var font=boundaryText.fontSize;var color=boundaryText.normal.textColor;
-            boundaryText.fontSize=Mathf.RoundToInt(h);boundaryText.normal.textColor=ink;
-            TapeOsd.Print(new Rect(box.x,box.y+h*.04f,w,1.38f*h),player.hullReport,boundaryText);
-            boundaryText.fontSize=Mathf.RoundToInt(h*.82f);boundaryText.normal.textColor=Color.white;
-            TapeOsd.Print(new Rect(box.x,box.y+1.39f*h,w,h*1.16f),player.hullParts,boundaryText);
-            boundaryText.fontSize=font;boundaryText.normal.textColor=color;GUI.color=old;
+            Fill(new Rect(x,y,width,first+second),navy);
+            vehicleLine.fontSize=headSize;
+            vehicleLine.normal.textColor=player.reportSeverity==3?new Color(1,.62f,.36f):
+                player.reportSeverity==2?ValleyOsd.Yellow:ValleyOsd.Cyan;
+            Label(new Rect(x,y,width,first),player.hullReport,vehicleLine);
+            vehicleLine.fontSize=subSize;
+            vehicleLine.normal.textColor=paper;
+            Label(new Rect(x,y+first,width,second),player.hullParts,vehicleLine);
+            GUI.color=old;
         }
     }
 }
