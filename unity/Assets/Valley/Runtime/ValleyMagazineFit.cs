@@ -80,8 +80,14 @@ namespace ValleyCamcorder
                 return false;
             }
             void Shade(Transform holder,string label,Mesh mesh){
-                var node=Node(holder,label,mesh,"Relief");
-                node.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                // The close M16 lining crosses the seam where the standard
+                // lining stops. Reserve its renderer with the rest of the rig
+                // so streaming cannot change the mirror or camera layer sets.
+                var node=Node(holder,label);
+                node.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var surface=node.gameObject.AddComponent<MeshRenderer>();
+                surface.sharedMaterial=Finish("Relief");
+                surface.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             fixedCollar=Node(root,"Scan fixed collar",collar,"Slide");
             fixedCollar.GetComponent<MeshRenderer>().sharedMaterial=coat;
@@ -89,7 +95,7 @@ namespace ValleyCamcorder
             Shade(fixedCollar,"Lower lip",lip);
             var box=Node(mag,"Scan Clip",wall,"Slide");
             box.GetComponent<MeshRenderer>().sharedMaterial=coat;
-            if(floor)Shade(box,"Recess Clip",floor);
+            if(floor||!npc&&!noDetail)Shade(box,"Recess Clip",floor);
             splitInsert=neck;
             return true;
         }

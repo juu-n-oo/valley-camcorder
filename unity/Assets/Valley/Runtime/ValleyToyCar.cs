@@ -20,6 +20,10 @@ namespace ValleyCamcorder
             var acceleration=Vector3.down*g-relative*(linear+k*relative.magnitude);
             return thrust>0?acceleration+v.normalized*thrust:acceleration;
         }
+        // A flatter arc for the local player's airborne BBs. Keep the
+        // original speeds, drag, swept collisions and post-impact physics.
+        internal static Vector3 PlayerPellet(ref Vector3 v,float dt,float k,Vector3 wind)=>
+            Step(ref v,dt,k,wind*.35f,ValleyToyCar.AirGravity*.22f);
         // Integrate displacement and velocity together. Each chord is swept by its caller.
         internal static Vector3 Step(ref Vector3 v,float dt,float k,Vector3 wind,
             float gravity=ValleyToyCar.AirGravity,float linear=0,float thrust=0){
@@ -52,6 +56,9 @@ namespace ValleyCamcorder
         bool incoming,whistled;
         internal ValleyCharacterDemo MatchOwner;
         internal int SourceWeapon;
+        bool deflected;
+        internal bool DirectPellet=>IsMarble&&!incoming&&!MatchOwner&&!deflected&&
+            (SourceWeapon is >=6 and <=15 or >=18 and <=29);
         HashSet<ValleyFixture> struckTanks;
         internal bool Sinking => motion==Motion.Sink;
         internal bool AtRest => motion==Motion.Rest;
@@ -66,7 +73,7 @@ namespace ValleyCamcorder
         internal void Begin(ValleyPlayer owner,Vector3 movement,float airDrag,bool opponent=false,float marbleRadius=0)
         {
             player=owner;
-            SourceWeapon=0;incoming=opponent;IsMarble=marbleRadius>0;CollisionRadius=marbleRadius;
+            SourceWeapon=0;deflected=false;incoming=opponent;IsMarble=marbleRadius>0;CollisionRadius=marbleRadius;
             if(IsMarble){
                 spin=new Vector3(210,-160,130);
                 glass=transform.Find("Marble glass shell")?.GetComponent<Renderer>();
@@ -199,7 +206,9 @@ namespace ValleyCamcorder
             var speed=velocity.magnitude;
             var below=player.world.Map.RiverAbove(at);
             var nextVelocity=velocity;
-            var delta=ValleyFlight.Step(ref nextVelocity,dt,below?.036f:drag,
+            var delta=!below&&DirectPellet?
+                ValleyFlight.PlayerPellet(ref nextVelocity,dt,drag,ValleyFlight.Wind):
+                ValleyFlight.Step(ref nextVelocity,dt,below?.036f:drag,
                 below?Vector3.zero:ValleyFlight.Wind,below?3.9f:AirGravity,below?3.95f:0);
             if(delta.sqrMagnitude<1e-14f){velocity=nextVelocity;return;}
             var span=delta.magnitude;
@@ -361,6 +370,7 @@ namespace ValleyCamcorder
             else
             {
                 at=hit.point+hit.normal*(IsMarble?CollisionRadius+.001f:.028f);
+                deflected=true;
                 var reflected=Vector3.Reflect(aim,hit.normal)+Random.insideUnitSphere*(fixture ? .17f : .42f);
                 reflected+=hit.normal*Mathf.Max(0,.12f-Vector3.Dot(reflected,hit.normal));
                 velocity=reflected.normalized*(speed*retention);
@@ -375,6 +385,7 @@ namespace ValleyCamcorder
 
         void Rest(Vector3 point,Vector3 normal,Collider surface)
         {
+            deflected=true;
             at=point+normal*(IsMarble?CollisionRadius+.001f:.014f);
             motion=Motion.Rest;
             age=0;

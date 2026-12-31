@@ -14,9 +14,24 @@ namespace ValleyCamcorder
         float CycleTime=>field!=0?Spec.period:M30?.39f:M1897?1.48f:M1887?.56f:Shotgun?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
         readonly Transform selector,chargingHandle;
         readonly MeshRenderer shoulderLoop;
-        MeshRenderer macBrace;
+        MeshRenderer macBrace,macBraceLining,macBodyLining;
+        static Mesh MacInset(bool wire,bool close){
+            string name=wire?"MacLiningWire":"MacLiningBody";
+            return Master(PartsFor("ScanArms/MacLining"),close?"Close"+name:name);
+        }
+        internal bool WireShown=>macBrace&&macBrace.enabled;
         internal bool CheckWireStock(bool third){
-            if(!Mac||!macBrace||macBrace.enabled!=third||macBrace.forceRenderingOff)return false;
+            bool visible=third||npc;
+            if(!Mac||!macBrace||!macBraceLining||!macBodyLining||
+               macBrace.enabled!=visible||macBraceLining.enabled!=visible||!macBodyLining.enabled||
+               macBrace.forceRenderingOff||macBraceLining.forceRenderingOff||macBodyLining.forceRenderingOff||
+               macBraceLining.transform.parent!=macBrace.transform)return false;
+            // The close lining has a natural open interval at the cut.
+            // Neither side may reach past the actual outer rail seam.
+            float seam=macBrace.localBounds.max.z;
+            if(macBodyLining.localBounds.min.z<seam-.00005f||macBraceLining.localBounds.max.z>seam+.00005f||
+               macBodyLining.GetComponent<MeshFilter>().sharedMesh!=MacInset(false,HasCloseMesh)||
+               macBraceLining.GetComponent<MeshFilter>().sharedMesh!=MacInset(true,HasCloseMesh))return false;
             if(!ShoulderEnd(out var end))return false;
             var local=root.InverseTransformPoint(end);
             return Mathf.Abs(local.z-macBrace.localBounds.min.z)<.0005f;
@@ -452,6 +467,8 @@ namespace ValleyCamcorder
                 }
             }
             var returns=PartsFor("ScanArms/Linings");
+            var fixedInset=Mac?MacInset(false,false):null;
+            var wireInset=Mac?MacInset(true,false):null;
             foreach(var part in parts){
                 if(part.name=="Clip"&&(field is 20 or 25)&&FitSplitCollar(id,coat))continue;
                 var holder=part.name switch{
@@ -487,7 +504,19 @@ namespace ValleyCamcorder
                 if(part.name=="GripHandle")authoredKnob=true;
                 // The recessed back and cut edges belong to the moving
                 // part, in the same local coordinates as the original scan.
-                // The combined inner hull stays with the fixed receiver.
+                // On the MAC the original combined lining extends behind
+                // the first-person cut. Keep both parts in their own frames
+                // and substitute only when the complete pair is available.
+                if(fixedInset&&wireInset&&(part.name is "Shell" or "WireStock")){
+                    bool wire=part.name=="WireStock";
+                    var inset=Node(t,"Recess "+part.name,wire?wireInset:fixedInset,"Relief");
+                    var panel=inset.GetComponent<MeshRenderer>();
+                    panel.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                    panel.enabled=r.enabled;
+                    if(wire)macBraceLining=panel;
+                    else macBodyLining=panel;
+                    continue;
+                }
                 string rim=id+"_"+part.name;
                 foreach(var fill in returns)if(fill.name==rim){
                     var lining=Node(t,"Recess "+part.name,fill.sharedMesh,"Relief");
@@ -533,7 +562,11 @@ namespace ValleyCamcorder
         void ScanVisibility(){
             // Rear includes the receiver and grip on the scans. It has to stay
             // joined to the main mesh while turning the item towards the camera.
-            if(macBrace)macBrace.enabled=npc||viewpoint&&viewpoint.ThirdPerson;
+            if(macBrace){
+                bool show=npc||viewpoint&&viewpoint.ThirdPerson;
+                macBrace.enabled=show;
+                if(macBraceLining)macBraceLining.enabled=show;
+            }
             if(scannedScope){
                 bool visible=npc||SightAlignment<.90f||viewpoint&&viewpoint.ThirdPerson;
                 scannedScope.enabled=visible;

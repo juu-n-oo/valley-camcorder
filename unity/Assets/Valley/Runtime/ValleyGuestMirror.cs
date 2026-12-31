@@ -18,6 +18,7 @@ namespace ValleyCamcorder
             }
             Reveal(shoulderLoop);
             Reveal(macBrace);
+            Reveal(macBraceLining);
             if(Spas)Reveal(stockDetail);
             if(Scoped){Reveal(scannedScope);Reveal(scopeBody);}
         }
@@ -276,6 +277,8 @@ namespace ValleyCamcorder
             bool SharedHand(Transform t,ValleyHands.Chain hand)=>
                 hand!=null && hand.frame && t.IsChildOf(hand.frame);
             int changed=avatar?avatar.ShowMirrorParts():0;
+            var wireCheck=reviewingSurface&&player&&player.Equipment?.Selected==10?player.Equipment.eagle:null;
+            bool wireBefore=wireCheck?.WireShown??false;
             try
             {
                 for(int i=0;i<viewOnly.Count;i++)
@@ -297,6 +300,7 @@ namespace ValleyCamcorder
                 if(player&&player.Equipment!=null&&player.Equipment.Selected is >=6 and <=29)
                     player.Equipment.eagle?.RevealReflection(reflectedParts);
                 if(reviewingSurface&&player&&player.Equipment!=null)Debug.Log($"MIRROR GEAR slot={player.Equipment.Selected} parts={reflectedParts.Count}");
+                if(wireCheck!=null)Debug.Log($"WIRE-MIRROR reflected={wireCheck.CheckWireStock(true)}");
                 using var cost=new FieldTrace.Measurement("Mirror.Submit");
                 RenderPipeline.SubmitRenderRequest(reflection,mirrorPass);
             }
@@ -304,6 +308,7 @@ namespace ValleyCamcorder
             {
                 foreach(var part in reflectedParts)if(part)part.enabled=false;
                 reflectedParts.Clear();
+                if(wireCheck!=null)Debug.Log($"WIRE-MIRROR restored={wireCheck.CheckWireStock(wireBefore)} before={wireBefore}");
                 foreach(var item in viewOnly)if(item)item.forceRenderingOff=false;
                 if(avatar)avatar.RestoreMirrorParts(changed);
             }

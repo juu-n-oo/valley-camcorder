@@ -12,7 +12,7 @@ namespace ValleyCamcorder
         const string Concentrated="ScanArms/Close/";
         static readonly bool allDetail=Array.IndexOf(Environment.GetCommandLineArgs(),"--close-all")>=0;
         static readonly bool noDetail=Array.IndexOf(Environment.GetCommandLineArgs(),"--compact-arms")>=0;
-        static MeshFilter[] highReturns,highLetters;
+        static MeshFilter[] highReturns,highLetters,highSeams;
         static Material detailFlank;
         static Shader closeShader;
         string closeName;
@@ -38,6 +38,7 @@ namespace ValleyCamcorder
             startedDetail=true;
             highReturns??=Library(Resources.Load<GameObject>(Concentrated+"Linings"));
             highLetters??=Library(Resources.Load<GameObject>(Concentrated+"Legends"));
+            if(fixedCollar)highSeams??=Library(Resources.Load<GameObject>(Concentrated+"WellSeams"));
             AttachDetail(Resources.Load<GameObject>(Concentrated+id),
                 Resources.Load<Texture2D>(Concentrated+id+"_albedo"),
                 Resources.Load<Texture2D>(Concentrated+id+"_surface"));
@@ -59,6 +60,12 @@ namespace ValleyCamcorder
             var baseMap=Resources.LoadAsync<Texture2D>(Concentrated+closeName+"_albedo");
             var coat=Resources.LoadAsync<Texture2D>(Concentrated+closeName+"_surface");
             geometry.priority=baseMap.priority=coat.priority=-5;
+            if(fixedCollar&&(highSeams==null||highSeams.Length==0||!highSeams[0])){
+                var seams=Resources.LoadAsync<GameObject>(Concentrated+"WellSeams");
+                seams.priority=-6;
+                yield return seams;
+                highSeams=Library(seams.asset as GameObject);
+            }
             if(highReturns==null||highReturns.Length==0||!highReturns[0]){
                 var panels=Resources.LoadAsync<GameObject>(Concentrated+"Linings");
                 panels.priority=-6;
@@ -94,16 +101,29 @@ namespace ValleyCamcorder
             // Stage the replacements first. Do not mix two topologies if an
             // incomplete import drops a moving shell, a recessed lip or a stamp.
             var changes=new List<(MeshFilter target,Mesh mesh,bool paint)>(source.Length+12);
-            int bodies=0;
+            int bodies=0,seamParts=0;
             foreach(var item in items){
                 string key=item.name;
                 Mesh mesh;
                 bool paint=false;
-                if(key.StartsWith("Scan ",StringComparison.Ordinal)){
+                // The original Clip supplies two painted surfaces on these
+                // rigs. Count it once and keep both halves in their own frame.
+                if(fixedCollar&&(key is "Scan fixed collar" or "Scan Clip" or "Recess Clip"||
+                                  key=="Recess"&&item.transform.parent==fixedCollar)){
+                    string part=key switch {
+                        "Scan fixed collar"=>"_Fixed","Scan Clip"=>"_Box",
+                        "Recess Clip"=>"_Floor",_=>"_Inside"};
+                    mesh=Master(highSeams,closeName+part);
+                    paint=key is "Scan fixed collar" or "Scan Clip";
+                    if(key=="Scan Clip")bodies++;
+                    seamParts++;
+                }else if(key.StartsWith("Scan ",StringComparison.Ordinal)){
                     mesh=Master(source,key.Substring(5));
                     paint=key!="Scan Safety"||rimSpace;
                     bodies++;
-                }else if(key.StartsWith("Recess ",StringComparison.Ordinal))
+                }else if(macBraceLining&&(key is "Recess Shell" or "Recess WireStock"))
+                    mesh=MacInset(key=="Recess WireStock",true);
+                else if(key.StartsWith("Recess ",StringComparison.Ordinal))
                     mesh=Master(highReturns,closeName+"_"+key.Substring(7));
                 else if(key.StartsWith("Stamp ",StringComparison.Ordinal))
                     mesh=Master(highLetters,key.Substring(6));
@@ -114,8 +134,8 @@ namespace ValleyCamcorder
                 }
                 changes.Add((item,mesh,paint));
             }
-            if(bodies!=source.Length||bodies==0){
-                Debug.LogWarning($"Incompatible receiver layout {closeName} {bodies}/{source.Length}");
+            if(bodies!=source.Length||bodies==0||fixedCollar&&seamParts!=4){
+                Debug.LogWarning($"Incompatible receiver layout {closeName} {bodies}/{source.Length} seams={seamParts}");
                 return;
             }
             var skin=new Material(closeShader){
@@ -132,7 +152,7 @@ namespace ValleyCamcorder
                 if(x.paint)x.target.GetComponent<MeshRenderer>().sharedMaterial=skin;
             }
             HasCloseMesh=true;
-            if(allDetail)Debug.Log($"CLOSE FIT {closeName} bodies={bodies} total={changes.Count} albedo={albedo.width} map={relief.width}");
+            if(allDetail)Debug.Log($"CLOSE FIT {closeName} bodies={bodies} total={changes.Count} albedo={albedo.width} map={relief.width} seams={seamParts}");
         }
     }
 }

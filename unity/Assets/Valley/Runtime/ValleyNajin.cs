@@ -3785,7 +3785,21 @@ namespace ValleyCamcorder
    // Let the flesh bunch along the forearm during wrist flexion. Preserve
    // the hand, palm contacts, wrist pivot and radius in both radial axes.
    // Only the last 55 mm of forearm skin have weights on this joint.
-   var guideRotation=turn*bones[l].rotation;
+   // First remove swing: projecting the bent palm straight onto
+   // the forearm loses its roll as the two axes approach a right
+   // angle. Follow the same branch through the signed-angle seam.
+   var forearmUp=Vector3.ProjectOnPlane(bones[l].forward,axis);
+   var handUp=Quaternion.Inverse(towards)*(handRotation*Vector3.up);
+   if(handUp.sqrMagnitude>.0025f&&forearmUp.sqrMagnitude>.0025f){
+    float roll=Vector3.SignedAngle(forearmUp,handUp,axis);
+    if(gameObject.activeSelf&&Mathf.Abs(roll)>151&&Mathf.Abs(twistAngle)>18)
+     roll=Mathf.Sign(twistAngle)*Mathf.Abs(roll);
+    float wanted=Mathf.Clamp(roll,-52,52);
+    twistAngle=gameObject.activeSelf?Mathf.MoveTowards(twistAngle,wanted,dt*300):wanted;
+   }
+   // Carry pronation through the cuff instead of untwisting the
+   // terminal ring against the forearm's existing 40% twist joint.
+   var guideRotation=turn*Quaternion.AngleAxis(twistAngle*.80f,axis)*bones[l].rotation;
    var direction=Quaternion.Inverse(guideRotation)*axis;
    const float overlap=.00625f;
    float reach=overlap;
@@ -3794,12 +3808,6 @@ namespace ValleyCamcorder
    carpalFold.SetPositionAndRotation(wrist,basis);
    carpalFold.localScale=new Vector3(1,1,overlap/reach);
    wristGuide.localRotation=Quaternion.Inverse(basis)*guideRotation;
-   var forearmUp=Vector3.ProjectOnPlane(bones[l].forward,axis);
-   var handUp=Vector3.ProjectOnPlane(handRotation*Vector3.up,axis);
-   if(handUp.sqrMagnitude>.0025f&&forearmUp.sqrMagnitude>.0025f){
-    float wanted=Mathf.Clamp(Vector3.SignedAngle(forearmUp,handUp,axis),-52,52);
-    twistAngle=gameObject.activeSelf?Mathf.MoveTowards(twistAngle,wanted,dt*300):wanted;
-   }
    bones[u==3?23:24].SetPositionAndRotation((elbow+wrist)*.5f+axis*.003f,
     Quaternion.AngleAxis(twistAngle*.40f,axis)*bones[l].rotation);
    bones[u==3?27:28].SetPositionAndRotation(elbow,Quaternion.Slerp(bones[u].rotation,bones[l].rotation,.5f));

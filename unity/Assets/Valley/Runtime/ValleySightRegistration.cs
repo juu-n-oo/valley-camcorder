@@ -74,6 +74,22 @@ namespace ValleyCamcorder
             (WeaponId!=15||TrimActive(opticSocket,root))&&
             (WeaponId is not (6 or 7)||TrimActive(opticTip,TrimFront)&&TrimActive(opticStripe,TrimFront));
 
+        // Keep the two physical landmarks on a line parallel to the centre
+        // ray. The eye now looks just over that line. Taller rear loops
+        // need more room than open notches to expose the same target.
+        internal static readonly bool FlushEye=BattleRules.Has("--iron-seat-199");
+        internal float EyeAboveIron {
+            get {
+                if(FlushEye||npc||Scoped||kit!=null||!owner||owner.FitThirdPersonShot||
+                   owner.Car||owner.Bicycle||owner.Swimming)return 0;
+                return WeaponId switch{
+                    6 or 7 or 8 or 9 or 10=>.011f,
+                    11=>.0195f,12=>.025f,18=>.023f,
+                    20=>.018f,21=>.0185f,28=>.021f,
+                    _=>.0145f
+                };
+            }
+        }
         void RegisterSight(){
             if(Scoped||aim<=.005f||kit!=null)return;
             // Preserve action travel and recoil. Take out only the rest-pose error.
@@ -86,13 +102,14 @@ namespace ValleyCamcorder
             };
             float weight=Ease(aim,.18f,1)*(1-Raise(reload));
             root.localRotation*=Quaternion.Slerp(Quaternion.identity,aligned,weight);
-            root.localPosition+=new Vector3(-p.x,seatY-p.y,0)*(weight/rigScale);
+            root.localPosition+=new Vector3(-p.x,seatY-p.y-EyeAboveIron,0)*(weight/rigScale);
         }
 
         internal Vector2 ReviewOptics(Camera cam){
             var marks=OpticalMarks;
-            var a=cam.WorldToViewportPoint(root.TransformPoint(marks.rear));
-            var b=cam.WorldToViewportPoint(root.TransformPoint(marks.front));
+            var raised=cam.transform.up*EyeAboveIron;
+            var a=cam.WorldToViewportPoint(root.TransformPoint(marks.rear)+raised);
+            var b=cam.WorldToViewportPoint(root.TransformPoint(marks.front)+raised);
             var expected=Vector2.one*.5f+SightDrift;
             return new Vector2(Vector2.Distance(a,expected),Vector2.Distance(b,expected));
         }

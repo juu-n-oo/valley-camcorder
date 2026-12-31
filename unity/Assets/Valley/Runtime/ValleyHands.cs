@@ -216,7 +216,7 @@ namespace ValleyCamcorder
                 var fit=gripSurface;
                 if(fit!=null && gripBlend>.9999f){
                     var q=gripOrientation;
-                    bool follow=(fit.Mirrored||tool.Selected==9)&&!serviceMotion.Active&&!support&&tool.eagle.Press>0;
+                    bool follow=(fit.Mirrored||fit.ClosePose||tool.Selected==9)&&!serviceMotion.Active&&!support&&tool.eagle.Press>0;
                     Vector3 first=default,second=default,last=default;
                     if(follow)fit.PressedLinks(tool.eagle.Press,out first,out second,out last);
                     for(int i=0;i<5;i++){
@@ -372,8 +372,49 @@ namespace ValleyCamcorder
             float elbowAngle;
             ValleyNajin.BendPlane elbowPlane;
             Transform actorRoot;
+            // The carried mesh is a child of the player and the world sweep
+            // deliberately ignores it. Reserve the central receiver separately
+            // so the forearm cannot cut through it as the gun crosses the chest.
+            // The wrist itself remains free to meet the authored grip.
+            bool viewSolve;
+            float receiverLength,receiverRadius;
+            Vector3 receiverStart,receiverAxis;
+            internal bool ReviewRestart {get;private set;}
+            internal float ReviewReceiverMm=>receiverLength>0?
+                (Mathf.Sqrt(ReceiverSquare(sleeveElbow,frame.position))-receiverRadius)*1000:float.PositiveInfinity;
+            void PrepareSleeve(Transform eye,bool active,bool gripping){
+                receiverLength=0;
+                viewSolve=active&&najinArm&&!fixedShoulder&&actorRoot&&
+                    eye.GetComponentInParent<ValleyYunmi>() is ValleyYunmi viewer&&!viewer.ThirdPerson;
+                if(!viewSolve||!gripping||!actorRoot.TryGetComponent<ValleyPlayer>(out var wearer)||
+                   wearer.Bicycle||wearer.Car||wearer.Swimming||wearer.CloseWeapon)return;
+                var tool=wearer.Equipment;
+                if(tool==null||!tool.Visible||!tool.GroundGun||tool.Draw<.92f||tool.Observing)return;
+                int id=tool.Selected;
+                var end=tool.CarryEnd;
+                receiverAxis=id>=6?tool.eagle.BoreForward:tool.WeaponRoot.forward;
+                var span=Vector3.Dot(end-tool.MainHand.Point,receiverAxis);
+                if(span<.075f)return;
+                receiverLength=span+(id>=11?.072f:.032f);
+                receiverStart=end-receiverAxis*receiverLength;
+                receiverRadius=id>=11?.054f:.049f;
+            }
+            float ReceiverSquare(Vector3 elbow,Vector3 wrist){
+                // Closest points between two finite segments. The receiver
+                // direction has unit length. Both end caps are included.
+                var arm=(wrist-elbow)*.78f;
+                var delta=elbow-receiverStart;
+                float a=arm.sqrMagnitude,b=Vector3.Dot(arm,receiverAxis);
+                float c=Vector3.Dot(delta,arm),d=Vector3.Dot(delta,receiverAxis);
+                float den=a-b*b;
+                float along=den>.0000001f?Mathf.Clamp01((d*b-c)/den):0;
+                float onAxis=Mathf.Clamp(d+b*along,0,receiverLength);
+                if(a>.0000001f)along=Mathf.Clamp01((b*onAxis-c)/a);
+                return (delta+arm*along-receiverAxis*onAxis).sqrMagnitude;
+            }
             bool Blocked(Vector3 elbow,Vector3 wrist){
-                int count=Physics.OverlapCapsuleNonAlloc(elbow,Vector3.Lerp(elbow,wrist,.73f),.042f,
+                if(receiverLength>0&&ReceiverSquare(elbow,wrist)<receiverRadius*receiverRadius)return true;
+                int count=Physics.OverlapCapsuleNonAlloc(elbow,Vector3.Lerp(elbow,wrist,viewSolve?.845f:.73f),.042f,
                     elbowHits,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 for(int i=0;i<count;i++){
                     var tr=elbowHits[i].transform;
@@ -430,7 +471,7 @@ namespace ValleyCamcorder
                 var previous=elbow-wrist;
                 float bend=Vector3.Angle(previous,back);
                 if(bend<=47||!actorRoot||!actorRoot.TryGetComponent<ValleyPlayer>(out var wearer)||
-                   wearer.Equipment==null||!wearer.Equipment.AtCover||wearer.Equipment.Busy||
+                   wearer.Equipment==null||
                    wearer.Bicycle||wearer.Car||wearer.Swimming||
                    view.GetComponentInParent<ValleyYunmi>() is not ValleyYunmi avatar||avatar.ThirdPerson)return;
                 // A near antipodal wrist has no stable shortest arc. Lead
@@ -444,7 +485,15 @@ namespace ValleyCamcorder
                     fallback.normalized,mix);
                 var plane=Vector3.ProjectOnPlane(pole,back);
                 if(plane.sqrMagnitude<1e-6f)plane=fallback;
-                float limit=Mathf.Lerp(47,36,Mathf.SmoothStep(0,1,Mathf.InverseLerp(47,92,bend)))*Mathf.Deg2Rad;
+                bool folded=wearer.Equipment.AtCover&&!wearer.Equipment.Busy;
+                float wanted=Mathf.Lerp(47,36,Mathf.SmoothStep(0,1,Mathf.InverseLerp(47,92,bend)));
+                if(!folded){
+                    // Restrict the free-shoulder correction in ordinary
+                    // service poses. Ease it in, including during release.
+                    float arc=Mathf.Min(28,bend-40)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(47,65,bend));
+                    wanted=bend-arc;
+                }
+                float limit=wanted*Mathf.Deg2Rad;
                 var candidate=(back*Mathf.Cos(limit)+plane.normalized*Mathf.Sin(limit)).normalized;
                 float lower=LowerLength;
                 float rise=Mathf.Clamp((actorRoot.position.y+.049f-wrist.y)/lower,-1,1);
@@ -470,7 +519,7 @@ namespace ValleyCamcorder
                 // a riser. Take the nearest feasible bearing on the horizontal
                 // circle, then try the two arcs leading away from the wall.
                 // Every trial is on the elbow sphere, with the palm fixed.
-                if(best<.54f){
+                if(folded&&best<.54f){
                     var flat=Vector3.ProjectOnPlane(back,Vector3.up);
                     if(flat.sqrMagnitude>.0001f&&rise>back.y+.26f){
                         float y=Mathf.Clamp(Mathf.Max(rise,back.y+.08f),rise,1);
@@ -772,6 +821,7 @@ namespace ValleyCamcorder
                 var anchored=lockWeight>=1;
                 GripLocked=anchored;gripPoint=goal;
                 bool reset=active && !frame.gameObject.activeSelf || Vector3.Distance(frame.position,goal)>1.1f;
+                ReviewRestart=reset;
                 frame.rotation=reset || anchored ? desiredRotation :
                     Quaternion.Slerp(frame.rotation,desiredRotation,1-(1-lockWeight)*Mathf.Exp(-dt*19));
                 // With the clear tube clasped, the palm and the five pads
@@ -873,20 +923,36 @@ namespace ValleyCamcorder
                 var pivot=shoulder+axis*projection;
                 var radial=pole*Mathf.Sqrt(Mathf.Max(.0001f,UpperLength*UpperLength-projection*projection));
                 float avoid=0;
+                bool feasible=false;
+                if(active&&!actorRoot)actorRoot=view.GetComponentInParent<ValleyPlayer>()?.transform??view;
+                PrepareSleeve(view,active,held.HasValue&&!fittedHilt);
                 if(active&&axis.sqrMagnitude>.99f){
-                    if(!actorRoot)actorRoot=view.GetComponentInParent<ValleyPlayer>()?.transform??view;
-                    if(Blocked(pivot+radial,frame.position)){
+                    feasible=!Blocked(pivot+radial,frame.position);
+                    if(!feasible){
                         avoid=elbowAngle;
                         float preferred=Mathf.Abs(elbowAngle)>5?Mathf.Sign(elbowAngle):side;
                         for(int j=0;j<8;j++){
                             float angle=(1+j/2)*16*preferred*(j%2==0?1:-1);
                             if(Blocked(pivot+Quaternion.AngleAxis(angle,axis)*radial,frame.position))continue;
-                            avoid=angle;break;
+                            avoid=angle;feasible=true;break;
                         }
                     }
                 }
                 elbowAngle=reset||!active?avoid:Mathf.Lerp(elbowAngle,avoid,1-Mathf.Exp(-dt*(avoid==0?12:28)));
                 var elbow=pivot+Quaternion.AngleAxis(elbowAngle,axis)*radial;
+                // A smooth interpolation between two clear poses can pass
+                // through a corner. Recover the closest clear point on the
+                // same bend circle without changing a link or the palm.
+                if(viewSolve&&feasible&&Mathf.Abs(elbowAngle-avoid)>.35f&&Blocked(elbow,frame.position)){
+                    float occupied=elbowAngle,clear=avoid;
+                    for(int j=0;j<3;j++){
+                        float test=(occupied+clear)*.5f;
+                        if(Blocked(pivot+Quaternion.AngleAxis(test,axis)*radial,frame.position))occupied=test;
+                        else clear=test;
+                    }
+                    elbowAngle=clear;
+                    elbow=pivot+Quaternion.AngleAxis(elbowAngle,axis)*radial;
+                }
                 // For a moulded toy the palm roll also follows the initial
                 // wrist limit. Keep its seat and fingers fixed while giving
                 // the hidden shoulder enough room to straighten the sleeve.
@@ -895,6 +961,10 @@ namespace ValleyCamcorder
                 // Keep following the sleeve as the fingers let go instead of
                 // dropping the elbow correction on the grip-lock boundary.
                 shoulderFit=Mathf.Max(shoulderFit,tubeFit);
+                // The phone, rim grips and tube launcher also rotate the
+                // hand after the first bend limit. Keep the palm planted.
+                bool rigidObject=viewSolve&&anchored&&shoulderFit<=.001f&&!fittedHilt;
+                if(rigidObject)shoulderFit=lockWeight;
                 if(active&&najinArm&&(anchored||tubeFit>0)&&!fixedShoulder&&shoulderFit>.001f){
                     // The scanned grip and service pose may turn the hand after
                     // the initial wrist limit. Roll the hidden view shoulder to
@@ -905,7 +975,7 @@ namespace ValleyCamcorder
                     // The off hand under the short carrier is already locked to
                     // five pads. Bring the elbow in line with that hand without
                     // rotating the wrist or moving the fingers off the ledge.
-                    float wristGoal=29f;
+                    float wristGoal=rigidObject?37f:29f;
                     if(ledgeWeight>0&&side<0&&gripSlot==2)
                         wristGoal-=11*ledgeWeight*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(38,53,bend)));
                     if(bend>wristGoal&&view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi shooter&&!shooter.ThirdPerson){
@@ -1547,7 +1617,7 @@ namespace ValleyCamcorder
                     {
                         var row=anchor+up*height;
                         if(!item.GripSurface(row+normal*probe,-normal,probe+.12f,out var surface))continue;
-                        pad=surface+normal*.002f;
+                        pad=surface+normal*(viewSolve?.005f:.002f);
                     }
                     if(dish && digit.DishOverlap(dish)>.001f)
                     {
@@ -1691,6 +1761,11 @@ namespace ValleyCamcorder
         void UseFemale(bool active)
         {
             active&=femaleLeft!=null&&femaleRight!=null;
+            // Both selectors point to the same canonical pair on the live
+            // rig. Hiding that pair once per frame reset the elbow plane,
+            // the palm frame and the sleeve twist even on a steady hold.
+            if(active==FemaleWeaponHands&&ReferenceEquals(left,femaleLeft)&&ReferenceEquals(right,femaleRight)&&
+               view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi avatar&&!avatar.ThirdPerson)return;
             FemaleWeaponHands=active;
             if(active){left.Visible(false);right.Visible(false);}
             else {femaleLeft?.Visible(false);femaleRight?.Visible(false);}
@@ -1708,6 +1783,24 @@ namespace ValleyCamcorder
             rotation=Quaternion.AngleAxis(-24*roll,phone.up)*rotation;
             CurrentLeft.Drive(view,palm,.52f,1,dt,true,new ValleyHandContact(palm,rotation,1,true));
             CurrentLeft.Contacts(tips,false);
+        }
+
+        // Some general-purpose props have their authored control inside
+        // the solid. Point the reach at the near face of the same local
+        // hitboxes used by WrapFixture, even while pickup disables physics.
+        // The authored dish rims, handles and interaction switches keep
+        // their own sockets. The fingertips still wrap the original rows.
+        Vector3 FixturePalm(ValleyFixture item,Vector3 point,Vector3 approach,bool pinch,float weight){
+            var toward=view.TransformPoint(new Vector3(approach.sqrMagnitude<.01f?.18f:0,-.23f,.02f))-point;
+            if(toward.sqrMagnitude<.0001f)return point;
+            var dir=(toward.normalized+approach*.78f).normalized;
+            float probe=Mathf.Max(.22f,item.size.magnitude+.035f);
+            if(!item.GripSurface(point+dir*probe,-dir,probe+.03f,out var face))return point;
+            float depth=Vector3.Dot(face-point,dir)+(pinch?.018f:.011f);
+            // A separate handle across open air must not pull the arm
+            // off the intended contact when a fixture has multiple boxes.
+            if(depth<=0||depth>.125f)return point;
+            return point+dir*(Mathf.Min(depth,.087f)*weight);
         }
 
         float swimHandBlend,ledgeEase;
@@ -1736,6 +1829,7 @@ namespace ValleyCamcorder
             // Do not run a second hidden support-arm IK and shade the gun
             // against a nonexistent right palm between loading operations.
             bool freeSupport=!riding||handle&&tool.Action.Length>0;
+            if(!freeSupport)supportChain.Visible(false);
             bool cycleWand=handle&&riding&&tool.Selected==30;
             bool fittedWand=cycleWand&&tool.eagle.kit.RiderGrip;
             int shape=handle&&(scanned||!riding&&(!tool.Busy||tool.ToyFeeding)||cycleWand&&tool.eagle.kit.HoldingWand)&&!tool.LoadingCar?tool.Selected:0;
@@ -1791,7 +1885,15 @@ namespace ValleyCamcorder
             float foldReach=handle?tool.FoldReach:0;
             bool brace=handle&&shape==2&&!riding&&tool.PistolBrace&&tool.ToyRearGrip;
             ledgeEase=brace?Mathf.MoveTowards(ledgeEase,tool.AtCover?0:1,dt*6.5f):0;
-            mainChain.Drive(view,anchor+across*wide,handle ? Mathf.Lerp(.91f,cycleWand?.12f:.40f,release) : stroke ? .40f : grasp,
+            var lead=anchor+across*wide;
+            var otherPalm=anchor-across*wide;
+            if(enabled&&item.portable&&!item.RimGrip&&!item.RoundGrip&&progress>.45f&&
+               view.GetComponentInParent<ValleyYunmi>() is ValleyYunmi observer&&!observer.ThirdPerson){
+                float touch=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.93f,progress));
+                lead=FixturePalm(item,lead,wide>0?across:Vector3.zero,pinch,touch);
+                if(wide>0)otherPalm=FixturePalm(item,otherPalm,-across,false,touch);
+            }
+            mainChain.Drive(view,lead,handle ? Mathf.Lerp(.91f,cycleWand?.12f:.40f,release) : stroke ? .40f : grasp,
                 handle ? tool.Draw : stroke ? swimHandBlend : progress,dt,enabled || handle || stroke,main,handle && service<.01f ? tool.Trigger : -1,pinch||loadingPinch,fittedHilt:fittedWand,foldReach:foldReach);
             if(enabled && item.kind=="carLock" && progress>.98f) mainChain.PointIndex(anchor);
             if(useLeft && tool.DoorRetention && tool.Visible)
@@ -1819,7 +1921,7 @@ namespace ValleyCamcorder
             else if(stroke)
                 supportChain.Drive(view,Stroke(-1,gait),.40f,swimHandBlend,dt,true);
             else if(freeSupport)
-                supportChain.Drive(view,anchor-across*wide,grasp,progress,dt,enabled && wide>0);
+                supportChain.Drive(view,otherPalm,grasp,progress,dt,enabled && wide>0);
             // The whole prop follows the reachable palms, including magazine and slide.
             // Re-solve after moving it: wrist limits can change the reachable interval.
             bool caseInView=handle&&tool.FlagSelected&&!mainChain.fixedShoulder;

@@ -31,6 +31,12 @@ namespace ValleyCamcorder
         // A bench runs many player steps between two actual rendered
         // frames. Clean only the spent shots of the previous case, after
         // capturing its firing frame. Keep the prepared pool untouched.
+        internal bool ReviewDirectRound(int id){
+            foreach(var item in launched)
+                if(item&&item.TryGetComponent<ValleyToyCar>(out var shot)&&shot.SourceWeapon==id&&shot.DirectPellet)
+                    return true;
+            return false;
+        }
         internal void ReviewClearShots(){
             foreach(var item in launched)if(item){item.SetActive(false);Object.Destroy(item);}
             launched.Clear();
@@ -268,7 +274,7 @@ namespace ValleyCamcorder
                 watch.transform.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset,Vector3.up));
                 watch.Render();
                 SaveIndexFrame(folder,$"CoverArm-{slot:D2}-{mode}-{step}",target);
-                Debug.Log($"COVER-ARM id={slot} mode={mode} step={step} wrist={left.frame.position:F4} elbow={left.sleeveElbow:F4} L={left.ReviewWristBend:F2} R={right.ReviewWristBend:F2}");
+                Debug.Log($"COVER-ARM id={slot} mode={mode} step={step} wrist={left.frame.position:F4} elbow={left.sleeveElbow:F4} L={left.ReviewWristBend:F2} R={right.ReviewWristBend:F2} capsuleMm={left.ReviewReceiverMm:F2}/{right.ReviewReceiverMm:F2}");
             }finally{
                 watch.targetTexture=null;RenderTexture.ReleaseTemporary(target);Destroy(watch.gameObject);
             }
@@ -1010,6 +1016,70 @@ namespace ValleyCamcorder
             }
         }
 
+        // Read the real opaque parts, including the imported FBX meshes that
+        // cannot be queried from the CPU. The reference removes only the gun
+        // and restores every renderer in this same frame.
+        bool SightWindow(int id,ValleyEquipment gear,float rearY,float frontY){
+            var parts=new System.Collections.Generic.List<Renderer>();
+            foreach(var part in gear.WeaponRoot.GetComponentsInChildren<Renderer>())
+                if(part.enabled&&!part.forceRenderingOff)parts.Add(part);
+            Texture2D armed=null,empty=null;
+            try{
+                armed=RenderWorldReview();
+                foreach(var part in parts)part.forceRenderingOff=true;
+                empty=RenderWorldReview();
+                if(!FrameHasRange(armed)||!FrameHasRange(empty)||armed.width!=empty.width||armed.height!=empty.height)
+                    return false;
+                int h=armed.height,r=Mathf.Min(armed.width/2,Mathf.CeilToInt(.12f*h));
+                int side=2*r,left=armed.width/2-r,bottom=h/2-r;
+                var a=armed.GetPixels(left,bottom,side,side);
+                var b=empty.GetPixels(left,bottom,side,side);
+                int centre=0,covered=0;
+                float margin=r;
+                float core=Mathf.Max(2,.0075f*h);
+                for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+                    var d=a[y*side+x]-b[y*side+x];
+                    if(Mathf.Abs(d.r)+Mathf.Abs(d.g)+Mathf.Abs(d.b)<.105f)continue;
+                    float u=left+x+.5f-armed.width*.5f,v=bottom+y+.5f-h*.5f;
+                    float distance=Mathf.Sqrt(u*u+v*v);
+                    ++covered;
+                    margin=Mathf.Min(margin,distance);
+                    if(distance<core)++centre;
+                }
+                bool pass=covered>0&&(ValleyEagle.FlushEye||centre==0&&gear.ShowReticle&&rearY<0&&frontY<0);
+                Debug.Log($"SIGHT-WINDOW id={id} height={h} liftMm={gear.eagle.EyeAboveIron*1000:F2} rearY={rearY:F2} frontY={frontY:F2} clearPx={margin:F2} corePx={core:F2} cover={centre} witness={covered} dot={gear.ShowReticle} pass={pass}");
+                return pass;
+            }finally{
+                foreach(var part in parts)if(part)part.forceRenderingOff=false;
+                if(armed)Destroy(armed);
+                if(empty)Destroy(empty);
+            }
+        }
+        // Compare the two flight laws at the same downrange plane and
+        // confirm the actual new projectile selected the local BB law.
+        static bool CheckPelletFlight(int id,ValleyEquipment gear){
+            var profile=gear.eagle.PelletProfile;
+            Vector3 Sample(bool playerBB){
+                var p=Vector3.zero;
+                var v=Vector3.forward*profile.speed;
+                var wind=Vector3.right*2.1f;
+                const float step=ValleyFlight.MaxStep;
+                for(int i=0;i<300;i++){
+                    var delta=playerBB?ValleyFlight.PlayerPellet(ref v,step,profile.drag,wind):
+                        ValleyFlight.Step(ref v,step,profile.drag,wind);
+                    if(p.z+delta.z>=40)return p+delta*((40-p.z)/delta.z);
+                    p+=delta;
+                }
+                return p;
+            }
+            var before=Sample(false);var now=Sample(true);
+            bool direct=gear.ReviewDirectRound(id);
+            bool pass=direct&&now.z>=39.999f&&before.z>=39.999f&&now.y<0&&
+                -now.y<-.3f*before.y&&now.x>0&&now.x<.45f*before.x;
+            Debug.Log($"SIGHT-FLIGHT id={id} local={direct} range={now.z:F2} drop={-before.y:F3}->{-now.y:F3} drift={before.x:F3}->{now.x:F3} pass={pass}");
+            return pass;
+        }
+
         // Exercise the whole input path, including the ray actually sent
         // to Fire. Landmark tolerances do not substitute for a centred trace.
         bool CheckSightInput(int id,Camera eye,ValleyEquipment gear,float dt){
@@ -1030,8 +1100,9 @@ namespace ValleyCamcorder
                 sight=Mathf.Max(sight,Error(gun.SightPoint));
                 if(!gun.Scoped){
                     var marks=gun.OpticalMarks;
-                    rear=Mathf.Max(rear,Error(gun.root.TransformPoint(marks.rear)));
-                    front=Mathf.Max(front,Error(gun.root.TransformPoint(marks.front)));
+                    var eyeHeight=eye.transform.up*gun.EyeAboveIron;
+                    rear=Mathf.Max(rear,Error(gun.root.TransformPoint(marks.rear)+eyeHeight));
+                    front=Mathf.Max(front,Error(gun.root.TransformPoint(marks.front)+eyeHeight));
                 }
             }
             gear.BenchFill(gear.Capacity);
@@ -1043,6 +1114,7 @@ namespace ValleyCamcorder
             float gap=1000*Vector3.Distance(contact,gun.SightPoint);
             bool ok=gear.Selected==id&&gear.Aim>.99f&&gear.Shots==shots+1&&gear.Ammo==before-1&&
                 sight<=.35f&&rear<=2&&front<=2&&crossing<=.35f&&gap<=.5f;
+            if(BattleRules.Has("--sight-flight"))ok&=CheckPelletFlight(id,gear);
             Debug.Log($"SIGHT-INPUT id={id} scope={gun.Scoped} maxAimPx={sight:F3} rearPx={(gun.Scoped?-1:rear):F3} frontPx={(gun.Scoped?-1:front):F3} breathDeg={arc:F4} shotPx={crossing:F3} hitMm={gap:F4} shots={gear.Shots-shots} ammo={before}->{gear.Ammo} pass={ok}");
             return ok;
         }
@@ -1317,13 +1389,40 @@ namespace ValleyCamcorder
             }finally{Destroy(image);}
         }
 
+        struct ViewSleeveSample{
+            int frames,restarted,guarded;
+            float bend,step,proxy;
+            Vector3 last;
+            bool tracking;
+            internal void Read(ValleyHands.Chain arm,Transform camera){
+                if(!arm.ContactActive||arm.ReviewWristBend<0){tracking=false;return;}
+                var ray=camera.InverseTransformDirection(arm.frame.position-arm.sleeveElbow).normalized;
+                if(tracking){
+                    if(arm.ReviewRestart)++restarted;
+                    step=Mathf.Max(step,Vector3.Angle(last,ray));
+                }
+                tracking=true;last=ray;
+                ++frames;
+                bend=Mathf.Max(bend,arm.ReviewWristBend);
+                float separation=arm.ReviewReceiverMm;
+                if(float.IsFinite(separation)){
+                    proxy=guarded++==0?separation:Mathf.Min(proxy,separation);
+                }
+            }
+            internal void Report(int id,string hand){
+                // This is a central capsule clearance, not a measurement
+                // of skin vs triangles. An absent hand has no sample.
+                Debug.Log($"SIGHT-ARM id={id} hand={hand} frames={frames} restarts={restarted} bend={bend:F2} step={step:F2} capsuleSamples={guarded} capsuleMm={(guarded>0?proxy:float.NaN):F2}");
+            }
+        }
+
         IEnumerator ReviewSights(string folder,int only,bool save){
             var gear=player.Equipment;
             var body=player.GetComponent<ValleyNajin>();
             var eye=player.view;
             var eof=new WaitForEndOfFrame();
             var probe=new SightScreen();
-            bool input=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--sight-input")>=0;
+            bool input=BattleRules.Has("--sight-input")||BattleRules.Has("--sight-flight");
             const float dt=1f/60;
             int count=0,failures=0;
             if(body)body.ReviewStepSeconds=dt;
@@ -1334,9 +1433,18 @@ namespace ValleyCamcorder
                     player.BenchBegin(id);
                     player.Step(dt,new ValleyPlayer.Controls{slot=id});
                     for(int i=0;i<84;i++){player.ReviewEndurance();player.Step(dt,default);}
-                    for(int i=0;i<52;i++)
+                    var leftArm=new ViewSleeveSample();var rightArm=new ViewSleeveSample();
+                    void ReadArms(){
+                        leftArm.Read(player.hands.CurrentLeft,eye.transform);
+                        rightArm.Read(player.hands.CurrentRight,eye.transform);
+                    }
+                    ReadArms();
+                    for(int i=0;i<52;i++){
                         player.Step(dt,new ValleyPlayer.Controls{aim=i==0});
+                        ReadArms();
+                    }
                     yield return eof;
+                    leftArm.Report(id,"left");rightArm.Report(id,"right");
                     ++count;
                     if(gear.Selected!=id||!gear.Visible||gear.Busy||gear.Aim<.99f){
                         ++failures;
@@ -1347,8 +1455,13 @@ namespace ValleyCamcorder
                     bool scope=gun.Scoped;
                     var expected=Vector2.one*.5f;
                     var optic=gun.OpticalMarks;
-                    var rear=eye.WorldToViewportPoint(gun.root.TransformPoint(optic.rear));
-                    var front=eye.WorldToViewportPoint(gun.root.TransformPoint(optic.front));
+                    var rearMark=gun.root.TransformPoint(optic.rear);
+                    var frontMark=gun.root.TransformPoint(optic.front);
+                    // Check the parallel eye line at both physical depths. Keep the
+                    // original two-pixel tolerance and also log the visible iron.
+                    var eyeHeight=eye.transform.up*gun.EyeAboveIron;
+                    var rear=eye.WorldToViewportPoint(rearMark+eyeHeight);
+                    var front=eye.WorldToViewportPoint(frontMark+eyeHeight);
                     Vector2 Pixels(Vector2 mark)=>Vector2.Scale(mark-expected,new Vector2(eye.pixelWidth,eye.pixelHeight));
                     var a=Pixels(rear);var b=Pixels(front);
                     // Scoped overlays have no two mechanical landmarks.
@@ -1357,6 +1470,8 @@ namespace ValleyCamcorder
                         rear.z>eye.nearClipPlane&&front.z>rear.z&&a.magnitude<=2&&b.magnitude<=2;
                     if(!scope)ok&=probe.Report(id,eye,gun.root,expected)&&gun.OpticalTrimVisible;
                     else if(BattleRules.Has("--lens-geometry"))ok&=InspectLensPixels(id,eye);
+                    if(!scope&&BattleRules.Has("--sight-window"))
+                        ok&=SightWindow(id,gear,Pixels(eye.WorldToViewportPoint(rearMark)).y,Pixels(eye.WorldToViewportPoint(frontMark)).y);
                     if(save)SaveIndexFrame(folder,$"Sight-{id:D2}",null);
                     var drift=Pixels(expected+gun.SightDrift);
                     var target=eye.WorldToViewportPoint(gun.SightPoint);

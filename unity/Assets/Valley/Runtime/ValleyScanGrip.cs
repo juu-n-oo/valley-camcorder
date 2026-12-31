@@ -228,6 +228,78 @@ namespace ValleyCamcorder
             middle=arc*middle;
             end=arc*end;
         }
+        // Close-camera variants only. Reseat the palm first, then solve
+        // every finger to the original prop contact. Keep the cycle mirror,
+        // service clips and the full-body poses on the source grip.
+        ValleyScanGrip viewGrip;
+        readonly Vector3 seat;
+        internal ValleyScanGrip ViewGrip=>viewGrip??this;
+        internal bool ClosePose=>seat.sqrMagnitude>0;
+
+        ValleyScanGrip(ValleyScanGrip source,Vector3 shift){
+            offset=source.offset;
+            seat=shift*.001f;
+            System.Array.Copy(source.pose,pose,pose.Length);
+        }
+
+        // The thumb partly disappears down the far cheek of the handle.
+        // Fit its last link along that cheek. The main knuckle belongs
+        // behind the handle, not on the straight line from wrist to pad.
+        bool SeatThumb(Vector3 start,Vector3 pad){
+            float first=Vector3.Distance(pose[16],pose[17]);
+            float middle=Vector3.Distance(pose[17],pose[18]);
+            float end=Vector3.Distance(pose[18],pose[19]);
+            Vector3 joint=pad-new Vector3(.03f,.14f,1).normalized*end;
+            Vector3 ray=joint-start;
+            float reach=ray.magnitude;
+            if(reach>=first+middle||reach<=Mathf.Abs(first-middle))return false;
+            float t=(reach*reach+first*first-middle*middle)/(2*reach);
+            var pole=Vector3.ProjectOnPlane(new Vector3(0,-.10f,-1),ray).normalized;
+            if(pole.sqrMagnitude<.99f)return false;
+            pose[16]=start;
+            pose[17]=start+ray*(t/reach)+pole*Mathf.Sqrt(Mathf.Max(0,first*first-t*t));
+            pose[18]=joint;
+            pose[19]=pad;
+            return true;
+        }
+
+        static void SeatView(int id,bool support,Vector3 socket,Vector3 shift,Vector3 rotation){
+            var source=Find(id,support);
+            if(source==null)return;
+            var fit=new ValleyScanGrip(source,shift);
+            // The lower pads on the short green handle were sharing
+            // the same row. Slide them apart before solving the bases.
+            if(id==7&&support){
+                fit.SlidePad(2,0,5,0);
+                fit.SlidePad(3,0,-5,-1);
+            }
+            var points=fit.pose;
+            var pivot=socket*.001f+source.offset;
+            var spin=Quaternion.Euler(rotation);
+            for(int i=0;i<20;i+=4){
+                var start=pivot+fit.seat+spin*(points[i]-pivot);
+                if(i==16&&!support){
+                    // Clear the projected wire guides on the compact model.
+                    var pad=points[i+3]-(id==10?Vector3.up*.013f:Vector3.zero);
+                    if(!fit.SeatThumb(start,pad))return;
+                    continue;
+                }
+                SolveLinks(points,i,points[i]-start,Vector3.zero,out var a,out var b,out var c);
+                // An incompatible replacement scan must keep the original rig.
+                if((start+a+b+c-points[i+3]).sqrMagnitude>1e-9f)return;
+                points[i]=start;
+                points[i+1]=start+a;
+                points[i+2]=start+a+b;
+            }
+            if(support){
+                if(id==7)fit.Fan(3,2);
+                if(id==8){fit.Fan(1,2);fit.Fan(2,-2);}
+                if(id==9)fit.Fan(4,-2);
+                if(id==10){fit.Fan(0,-2);fit.Fan(1,8);}
+            }else if(id is 6 or 8 or 10)fit.Fan(2,id==6?-2:id==8?-6:-4);
+            source.viewGrip=fit;
+        }
+
         internal ValleyScanGrip LeftGrip=>opposite??=new ValleyScanGrip(this);
         readonly Vector3 offset;
         readonly Vector3[] pose=new Vector3[20];
@@ -278,6 +350,18 @@ namespace ValleyCamcorder
             var lead=Find(27,true);
             lead?.SlidePad(0,0,0,-.85f);
             lead?.SlidePad(1,0,-1.45f,1.05f);
+            // Measured rest sockets in receiver mm, palm displacement in
+            // mm, and tilt in degrees. Build once after the scan corrections.
+            SeatView(6,false,new(21,-8,-42),new(-6,0,5),new(-3,18,1));
+            SeatView(6,true,new(-25,-17,3),new(4.5f,0,1),new(-8,-1,0));
+            SeatView(7,false,new(26,-11,-32),new(-5,0,3),new(-4,16,1));
+            SeatView(7,true,new(-25,-17,3),new(3,0,1),new(-8,-7,-4));
+            SeatView(8,false,new(18,-7,-46),new(-5,0,6),new(-3,13,-1));
+            SeatView(8,true,new(-25,-14,-6),new(3,-2,-2),new(-2,-7,-4));
+            SeatView(9,false,new(16,-9,-46),new(-5,0,6),new(-3,17,1));
+            SeatView(9,true,new(-22,-14,-10),new(3,0,1),new(-4,-1,4));
+            SeatView(10,false,new(17,-10,-43),new(-4,-3,7),new(-14,15,0));
+            SeatView(10,true,new(-21,-12,14),new(3,2,1),new(-10,-4,4));
         }
         internal static ValleyScanGrip Find(int slot,bool support)
         {
@@ -293,8 +377,9 @@ namespace ValleyCamcorder
             int i=finger*4+segment;
             return pose[i+1]-pose[i];
         }
-        internal ValleyHandContact Palm(Transform root,ValleyHandContact raw,float weight)
-            =>new ValleyHandContact(raw.Point+root.TransformVector(offset)*weight,raw.Rotation,raw.Weight,raw.Anchored,raw.IndexPad);
+        internal ValleyHandContact Palm(Transform root,ValleyHandContact raw,float weight,float service=0)
+            =>new ValleyHandContact(raw.Point+root.TransformVector(offset+seat*(1-service))*weight,
+                raw.Rotation,raw.Weight,raw.Anchored,raw.IndexPad);
 
         internal void Pads(Transform root,Vector3[] targets,float weight,float press)
         {

@@ -65,6 +65,13 @@ namespace ValleyCamcorder
                     Quaternion.Angle(fixedCollar.localRotation,Quaternion.identity)<.01f&&
                     fixedCollar.gameObject.activeSelf&&visibleBase.parent==mag&&
                     insertView&&insertView.GetComponent<MeshFilter>().sharedMesh==splitInsert;
+                if(allDetail&&!noDetail&&!npc)registered&=HasCloseMesh;
+                if(HasCloseMesh){
+                    bool Matches(Transform part,string suffix)=>part&&part.TryGetComponent<MeshFilter>(out var filter)
+                        &&filter.sharedMesh&&filter.sharedMesh==Master(highSeams,closeName+suffix);
+                    registered&=Matches(fixedCollar,"_Fixed")&&Matches(fixedCollar.Find("Recess"),"_Inside")
+                        &&Matches(visibleBase,"_Box")&&Matches(visibleBase.Find("Recess Clip"),"_Floor");
+                }
             }
             if(field!=18){
                 var former=mag.Find("Mag");

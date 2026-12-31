@@ -171,7 +171,10 @@ namespace ValleyCamcorder
         public Vector3 Grip => MainHand.Point;
         internal ValleyScanGrip FittedGrip(bool support){
             if(!eagleSelected)return null;
-            if(!owner.Bicycle)return ValleyScanGrip.Find(Selected,support);
+            if(!owner.Bicycle){
+                var fit=ValleyScanGrip.Find(Selected,support);
+                return Selected is >=6 and <=10&&!owner.FitThirdPersonShot?fit?.ViewGrip:fit;
+            }
             if(support||!CycleAimAllowed(Selected))return null;
             return ValleyScanGrip.Find(Selected,false)?.LeftGrip;
         }
@@ -179,9 +182,11 @@ namespace ValleyCamcorder
             var raw=eagle.Contact(support,owner.Bicycle);
             var fit=FittedGrip(support);
             if(fit==null)return raw;
-            var grip=fit.Palm(eagle.GripSpace(support),raw,eagle.RestingHand(support));
-            if(fit.Mirrored)return grip;
-            var motion=eagle.ServiceMotion(Selected,support);
+            var motion=fit.Mirrored?default:eagle.ServiceMotion(Selected,support);
+            // Fade the view-only palm displacement on the same timeline as
+            // the finger links. The authored service pose stays unchanged.
+            var grip=fit.Palm(eagle.GripSpace(support),raw,eagle.RestingHand(support),
+                motion.Active?motion.Amount:0);
             return motion.Active?new ValleyHandContact(grip.Point+eagle.root.TransformVector(motion.Shift)*motion.Amount,
                 grip.Rotation,grip.Weight,grip.Anchored,grip.IndexPad):grip;
         }
@@ -239,7 +244,7 @@ namespace ValleyCamcorder
         }
         internal float ScopePosition=>eagleSelected&&eagle.Scoped&&Visible?eagle.SightAlignment:0;
         internal bool UsingScope=>ScopePosition>.77f;
-        internal bool ShowReticle => Visible && !Observing && owner.StrikeWeight<=0 && (!eagleSelected||!Busy&&Aim<.8f) && action==null && pending<0;
+        internal bool ShowReticle => Visible && !Observing && owner.StrikeWeight<=0 && (!eagleSelected||!Busy&&(Aim<.8f||eagle.EyeAboveIron>0)) && action==null && pending<0;
 
         internal Vector2 ProjectThirdPersonAim()
         {
