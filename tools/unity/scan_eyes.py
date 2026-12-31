@@ -26,8 +26,9 @@ casts = {
     11: (-5.3, 105.8, -117, -5.2, 106.8, 149),
     12: (-0.3, 120.6, 111, 0, 117.2, 665),
     13: (0.1, 92.3, 166, 0.1, 93, 559),
-    14: (-0.1, 115.5, 52, 0, 110, 594),
-    15: (0, 92.2, 145, 0.2, 90.2, 717),
+    14: (-0.1, 118.7, 52, 0, 113.2, 594),
+    15: (0, 95.7, 145, 0.2, 93.7, 717),
+    18: (0, 125, -33, 0, 125.7, 480),
     20: (-2.3, 138.5, -5, -2.2, 141.35, 513),
     23: (-9.1, 123.13, 111, -9.35, 119.68, 325),
     24: (2, 133.55, 183, 2.1, 132.68, 468),
@@ -45,8 +46,8 @@ notches = {
     8: (8.65, 3.1, -.17, -3.90, -6.1, -4.97, 2.4, .8),
     9: (6.82, 1.67, .12, -2.32, -4.6, -3.50, 1.2, .75),
     13: (8.7, 2.80, .27, -2.00, -4.8, -7.41, .80, 1.6),
-    14: (6.5, 2.20, .02, -2.31, -5.4, -.73, 4.2, 1.0),
-    15: (5.6, 2.13, .24, -1.98, -4.8, -3.28, 3.73, 1.1),
+    14: (6.5, 2.20, 0., -3.15, -8.6, -.73, 4.2, 1.0),
+    15: (5.6, 2.27, 0., -3.14, -8.3, -3.28, 3.73, 1.1),
     23: (6.42, 1.84, 1.15, -1.78, -4.9, -2.33, 3.9, .94),
     24: (11.85, 2.75, .67, -2.57, -5.8, -5.74, 2.0, 1.8),
     25: (9.6, 3.8, .52, -2.54, -6., -10.74, -3.46, .82),
@@ -55,20 +56,20 @@ ports = {
     # round the distorted islands, keeping the original window open
     11: (2.57, 6.22, -5.50, .5),
     12: (5.63, 11.83, -1.47, 3.37),
-    20: (1.67, 5.0, -7.7, -2.65),
+    20: (2.94, 5.0, -7.7, .64),
     28: (2.17, 6.55, -5.43, .11),
 }
 tips = {
     # depth of visible front face, foot, base and top widths, return
     6: (-1.78, -5.53, 4.59, 4.02, 4.1),
     7: (-1.52, -5.19, 5.13, 4.46, 3.0),
-    8: (-6.45, -4.46, 2.64, 2.01, 6.95),
+    8: (-6.45, -4.46, 3.14, 2.62, 6.95),
     9: (-2.20, -3.77, 3.68, 3.25, 5.24),
     11: (-2.04, -7.50, 3.21, 2.54, 3.75),
     12: (-10.26, -7.2, 2.98, 1.94, 8.67),
     13: (-1.80, -3.73, 3.16, 2.22, 2.76),
-    14: (1.93, -4.5, 4.3, 2.79, 7.34),
-    15: (-9.55, -4.1, 3.66, 2.52, 6.6),
+    14: (-2.35, -8.4, 4.3, 2.65, 8.65),
+    15: (-9.55, -8.9, 3.96, 2.57, 8.43),
     20: (-2.22, -5.6, 3.81, 2.68, 4.0),
     23: (-2.74, -6.63, 3.74, 2.19, 4.74),
     24: (-1.21, -6.48, 3.14, 1.84, 4.38),
@@ -110,6 +111,17 @@ def shell(index, sights):
         face(rings[0], color)
         wall(rings, color)
         face(rings[-1][::-1], color)
+
+    def bead(z):
+        # Rounded face seated in the new rib, visible over both scan LODs.
+        # Keep its upper edge just beneath the eye axis, like the flat posts.
+        layers = ((-.76, .44), (-.65, 1.01), (-.42, 1.48),
+                  (-.12, 1.66), (1.12, 1.66), (1.48, 1.42), (1.65, .91))
+        rings = [[at(front, radius*cos(i*tau/24), radius*sin(i*tau/24)-1.8, z+h)
+                  for i in range(24)] for h, radius in layers]
+        face(rings[0], ivory)
+        wall(rings, ivory)
+        face(rings[-1][::-1], ivory)
 
     def rim():
         layers = []
@@ -190,6 +202,7 @@ def shell(index, sights):
             capped(rings)
 
     def shoulder():
+        fixed = back - V((0, 3.5, 0))  # Match the original stationary shell.
         # The rounded transfer from the upper island to the stationary shell
         # slopes down toward the eye. A flat overlay cuts through the crown.
         cross = [(-115., 4.8, -18.2, .5), (-110., 7., -16.2, .6),
@@ -207,7 +220,7 @@ def shell(index, sights):
                     (h+.24, y-arc-.16)]
             ring = [(-h, b), (h, b)] + edge + arch
             ring.extend([(-x, v) for x, v in reversed(edge)])
-            loops.append([at(back, x, v, z) for x, v in ring])
+            loops.append([at(fixed, x, v, z) for x, v in ring])
         capped(loops)
 
     def scallops():
@@ -297,6 +310,15 @@ def shell(index, sights):
                 (.32, 16.11, 4.2, -9.97, 8.37), (2.06, 16.11, 4.2, -9.96, 8.25),
                 (6.11, 16.19, 3.47, -9.83, 5.72)])
 
+    if index == 18:
+        # The existing FAL ring and its bridge already share the correct
+        # aperture. Only cap the centre post between its two taller ears.
+        trim(front, 0, -9.45, -.14, -2.78, 3.1, 2.91, 5.54, bevel=.12)
+        save(index, 'Front blade')
+        trim(front, 0, -5.86, -.57, -2.97, 1.64, 1.61, .41, ivory, .065)
+        save(index+100, 'Front blade inlay')
+        return
+
     if index in tips:
         if index in notches:
             stepped_frame()
@@ -305,7 +327,8 @@ def shell(index, sights):
         if index in split:
             save(index, f'Back frame {index}')
         z, foot, base, top, length = tips[index]
-        trim(front, 0, foot, -.16, z, base, top, length, bevel=.16)
+        trim(front, 0, foot, -1.7 if index in (14, 15) else -.14, z,
+             base, top, length, bevel=.16)
         save(index+200 if index in split else index, f'Pressed collar {index}')
         if index in notches and index not in (13, 14, 15, 25):
             _, gap, crown, cut, _, surface, _, _ = notches[index]
@@ -315,8 +338,12 @@ def shell(index, sights):
                      surface-.12, width, width, .36, ivory, .07)
         if index in split:
             save(index+100, f'Back inlay {index}')
-        trim(front, 0, max(foot+.52, -3.64), -.62, z-.14,
-             top*.48, top*.46, .32, ivory, .065)
+        if index in (14, 15):
+            bead(z)
+        else:
+            stripe = max(1.38, top*.48)
+            trim(front, 0, max(foot+.52, -3.64), -.52, z-.18,
+                 stripe, stripe*.97, .35, ivory, .065)
         save(index+300 if index in split else index+100, f'Inlaid contrast {index}')
         return
 
@@ -327,13 +354,13 @@ def shell(index, sights):
         for side in (-1, 1):
             trim(back, 5.52*side, -5.4, .7, -8.2, 5.55, 4.72, 9.7)
         trim(front, 0, -11, -4.8, -4, 7.5, 6.2, 8)
-        trim(front, 0, -5.5, -.61, -2.35, 3.95, 3.65, 5, bevel=.25)
+        trim(front, 0, -5.5, -.14, -2.35, 3.95, 3.65, 5, bevel=.25)
     elif index == 21:
         trim(back, 0, -16, -5.22, -5.2, 19.3, 13.3, 12.2)
         rim()
         trim(front, 0, -17, -4.5, -4.35, 23, 22.5, 8.9)
         trim(front, 0, -8.5, -3.51, -4.88, 10.2, 8.8, 9.4)
-        trim(front, 0, -6.8, -.72, -2.6, 4.5, 3.12, 6.8, bevel=.25)
+        trim(front, 0, -6.8, -.14, -2.6, 4.5, 3.12, 6.8, bevel=.25)
     else:
         trim(back, 0, -18.4, -4.2, -5.1, 24, 23.5, 12.6)
         trim(back, 0, -9.2, -3.68, -5.6, 14.6, 14.2, 10)
@@ -342,18 +369,18 @@ def shell(index, sights):
             trim(front, 9.1*side, -13, 3.46, -7.18, 7.5, 4.95, 12.2)
         trim(front, 0, -20, -4.17, -6.7, 19.8, 18.4, 10.2)
         trim(front, 0, -10, -4.44, -7.44, 15.5, 9.3, 6.5)
-        trim(front, 0, -7.4, -.87, -7.7, 5.2, 3.84, 7, bevel=.29)
+        trim(front, 0, -7.4, -.14, -7.7, 5.2, 3.84, 7, bevel=.29)
     save(index, f'Pressed collar {index}')
 
     # Painted, physically occluded surfaces slightly inside the edge.
     if index == 10:
-        trim(front, 0, -3.86, -1.07, -2.50, 1.84, 1.74, .49, ivory, .09)
+        trim(front, 0, -3.86, -.52, -2.56, 1.84, 1.74, .49, ivory, .09)
         for side in (-1, 1):
             trim(back, 5.55*side, -1.37, -.29, -8.35, 1.75, 1.78, .38, ivory, .085)
     elif index == 21:
-        trim(front, 0, -5.24, -1.21, -2.81, 1.70, 1.76, .48, ivory, .085)
+        trim(front, 0, -5.24, -.53, -2.81, 1.70, 1.76, .48, ivory, .085)
     else:
-        trim(front, 0, -4.51, -1.37, -7.84, 2.23, 2.20, .38, ivory, .085)
+        trim(front, 0, -4.51, -.54, -7.89, 2.23, 2.20, .38, ivory, .085)
         for side in (-1, 1):
             trim(back, 5.6*side, -2.9, -.52, -5.56, .88, .92, .47, ivory, .075)
     save(100+index, f'Inlaid contrast {index}')
@@ -362,6 +389,12 @@ def shell(index, sights):
 begin(2*len(casts) + 2*len(split) + 1)
 for slot, geometry in casts.items():
     shell(slot, geometry)
+    # Emit the datum used by ValleySightRegistration. For a notch the
+    # eye belongs on the level of the two shoulders, not at its floor.
+    datum = list(geometry)
+    datum[1] = round(datum[1] + (notches[slot][2] if slot in notches
+                          else {10: .7, 22: .53}.get(slot, 0.)), 3)
+    print('SightPair', slot, *datum)
 
 target = repo / 'unity/Assets/Valley/Resources/ValleyGear/OpticRims.valleymesh'
 if '--' in sys.argv:

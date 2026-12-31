@@ -1019,39 +1019,63 @@ namespace ValleyCamcorder
         // Read the real opaque parts, including the imported FBX meshes that
         // cannot be queried from the CPU. The reference removes only the gun
         // and restores every renderer in this same frame.
-        bool SightWindow(int id,ValleyEquipment gear,float rearY,float frontY){
+        bool SightWindow(int id,ValleyEquipment gear,Vector2 rear,Vector2 front){
             var parts=new System.Collections.Generic.List<Renderer>();
             foreach(var part in gear.WeaponRoot.GetComponentsInChildren<Renderer>())
                 if(part.enabled&&!part.forceRenderingOff)parts.Add(part);
-            Texture2D armed=null,empty=null;
+            Texture2D armed=null,plain=null,empty=null;
+            var inlay=gear.eagle.FrontInlay;
+            if(!inlay||!parts.Contains(inlay))return false;
             try{
                 armed=RenderWorldReview();
+                inlay.forceRenderingOff=true;
+                plain=RenderWorldReview();
                 foreach(var part in parts)part.forceRenderingOff=true;
                 empty=RenderWorldReview();
-                if(!FrameHasRange(armed)||!FrameHasRange(empty)||armed.width!=empty.width||armed.height!=empty.height)
+                if(!FrameHasRange(armed)||!FrameHasRange(plain)||!FrameHasRange(empty)||armed.width!=empty.width||armed.height!=empty.height)
                     return false;
                 int h=armed.height,r=Mathf.Min(armed.width/2,Mathf.CeilToInt(.12f*h));
                 int side=2*r,left=armed.width/2-r,bottom=h/2-r;
                 var a=armed.GetPixels(left,bottom,side,side);
+                var baseMetal=plain.GetPixels(left,bottom,side,side);
                 var b=empty.GetPixels(left,bottom,side,side);
-                int centre=0,covered=0;
-                float margin=r;
-                float core=Mathf.Max(2,.0075f*h);
+                // Test the *visible* window and tip separately. A properly
+                // seated blade occupies pixels below the zero, never above.
+                float scale=h/900f;
+                int covered=0,target=0,occluded=0,blade=0,axis=0;
+                bool aperture=id is 11 or 12 or 18 or 20 or 21 or 28;
+                int contrast=0;
+                float stripeTop=float.PositiveInfinity;
+                float tipGap=float.PositiveInfinity;
                 for(int y=0;y<side;y++)for(int x=0;x<side;x++){
                     var d=a[y*side+x]-b[y*side+x];
+                    float u=(left+x+.5f-armed.width*.5f)/scale,v=(bottom+y+.5f-h*.5f)/scale;
+                    // Test a larger patch inside circular apertures. A clean
+                    // centre pixel alone misses a squashed rim or a buried tip.
+                    bool window=Mathf.Abs(u)<=(aperture?7:4)&&v>=1&&v<=(aperture?12:8);
+                    if(Mathf.Abs(u)<=3&&v<0&&v>=-7){
+                        var paint=a[y*side+x]-baseMetal[y*side+x];
+                        if(Mathf.Abs(paint.r)+Mathf.Abs(paint.g)+Mathf.Abs(paint.b)>.08f){
+                            contrast++;stripeTop=Mathf.Min(stripeTop,-v);
+                        }
+                    }
+                    if(window)target++;
                     if(Mathf.Abs(d.r)+Mathf.Abs(d.g)+Mathf.Abs(d.b)<.105f)continue;
-                    float u=left+x+.5f-armed.width*.5f,v=bottom+y+.5f-h*.5f;
-                    float distance=Mathf.Sqrt(u*u+v*v);
-                    ++covered;
-                    margin=Mathf.Min(margin,distance);
-                    if(distance<core)++centre;
+                    covered++;
+                    if(window)occluded++;
+                    if(Mathf.Abs(u)>1.5f)continue;
+                    if(v>=.25f&&v<=5)axis++;
+                    if(v<0&&v>=-7){blade++;tipGap=Mathf.Min(tipGap,-v);}
                 }
-                bool pass=covered>0&&(ValleyEagle.FlushEye||centre==0&&gear.ShowReticle&&rearY<0&&frontY<0);
-                Debug.Log($"SIGHT-WINDOW id={id} height={h} liftMm={gear.eagle.EyeAboveIron*1000:F2} rearY={rearY:F2} frontY={frontY:F2} clearPx={margin:F2} corePx={core:F2} cover={centre} witness={covered} dot={gear.ShowReticle} pass={pass}");
+                float visible=1f-(float)occluded/Mathf.Max(1,target);
+                bool pass=covered>0&&target>0&&visible>=.95f&&axis==0&&blade>0&&tipGap<=2&&contrast>0&&stripeTop<=3&&
+                    !gear.ShowReticle&&rear.magnitude<=2&&front.magnitude<=2&&(rear-front).magnitude<=2;
+                Debug.Log($"SIGHT-WINDOW id={id} height={h} rearY={rear.y:F2} frontY={front.y:F2} visible={visible:F3} occluded={occluded}/{target} axis={axis} tipGap900={tipGap:F2} blade={blade} contrast={contrast} stripeTop={stripeTop:F2} witness={covered} dot={gear.ShowReticle} pass={pass}");
                 return pass;
             }finally{
                 foreach(var part in parts)if(part)part.forceRenderingOff=false;
                 if(armed)Destroy(armed);
+                if(plain)Destroy(plain);
                 if(empty)Destroy(empty);
             }
         }
@@ -1100,9 +1124,8 @@ namespace ValleyCamcorder
                 sight=Mathf.Max(sight,Error(gun.SightPoint));
                 if(!gun.Scoped){
                     var marks=gun.OpticalMarks;
-                    var eyeHeight=eye.transform.up*gun.EyeAboveIron;
-                    rear=Mathf.Max(rear,Error(gun.root.TransformPoint(marks.rear)+eyeHeight));
-                    front=Mathf.Max(front,Error(gun.root.TransformPoint(marks.front)+eyeHeight));
+                    rear=Mathf.Max(rear,Error(gun.root.TransformPoint(marks.rear)));
+                    front=Mathf.Max(front,Error(gun.root.TransformPoint(marks.front)));
                 }
             }
             gear.BenchFill(gear.Capacity);
@@ -1423,12 +1446,13 @@ namespace ValleyCamcorder
             var eof=new WaitForEndOfFrame();
             var probe=new SightScreen();
             bool input=BattleRules.Has("--sight-input")||BattleRules.Has("--sight-flight");
+            bool toys=BattleRules.Has("--sight-launchers");
             const float dt=1f/60;
             int count=0,failures=0;
             if(body)body.ReviewStepSeconds=dt;
             try{
                 foreach(int id in BenchIds){
-                    if(id<6||id>29||only!=0&&id!=only)continue;
+                    if((id<6&&(!toys||id>3))||id>29||only!=0&&id!=only)continue;
                     gear.ReviewClearShots();
                     player.BenchBegin(id);
                     player.Step(dt,new ValleyPlayer.Controls{slot=id});
@@ -1451,27 +1475,38 @@ namespace ValleyCamcorder
                         Debug.Log($"SIGHT-PAIR id={id} selected={gear.Selected} aim={gear.Aim:F3} pass=False");
                         continue;
                     }
+                    if(id<=3){
+                        var back=eye.WorldToViewportPoint(gear.RearSight);
+                        var tip=eye.WorldToViewportPoint(gear.FrontSight);
+                        var mid=Vector2.one*.5f;
+                        var area=new Vector2(eye.pixelWidth,eye.pixelHeight);
+                        var nearPx=Vector2.Scale((Vector2)back-mid,area);
+                        var farPx=Vector2.Scale((Vector2)tip-mid,area);
+                        bool centered=!gear.ShowReticle&&back.z>eye.nearClipPlane&&tip.z>back.z&&nearPx.magnitude<=2&&
+                            farPx.magnitude<=2&&(nearPx-farPx).magnitude<=2;
+                        if(save)SaveIndexFrame(folder,$"Sight-{id:D2}",null);
+                        Debug.Log($"SIGHT-RAIL id={id} rearPx={nearPx.magnitude:F3} frontPx={farPx.magnitude:F3} deltaPx={(nearPx-farPx).magnitude:F3} dot={gear.ShowReticle} pass={centered}");
+                        if(!centered)failures++;
+                        continue;
+                    }
                     var gun=gear.eagle;
                     bool scope=gun.Scoped;
                     var expected=Vector2.one*.5f;
                     var optic=gun.OpticalMarks;
                     var rearMark=gun.root.TransformPoint(optic.rear);
                     var frontMark=gun.root.TransformPoint(optic.front);
-                    // Check the parallel eye line at both physical depths. Keep the
-                    // original two-pixel tolerance and also log the visible iron.
-                    var eyeHeight=eye.transform.up*gun.EyeAboveIron;
-                    var rear=eye.WorldToViewportPoint(rearMark+eyeHeight);
-                    var front=eye.WorldToViewportPoint(frontMark+eyeHeight);
+                    var rear=eye.WorldToViewportPoint(rearMark);
+                    var front=eye.WorldToViewportPoint(frontMark);
                     Vector2 Pixels(Vector2 mark)=>Vector2.Scale(mark-expected,new Vector2(eye.pixelWidth,eye.pixelHeight));
                     var a=Pixels(rear);var b=Pixels(front);
                     // Scoped overlays have no two mechanical landmarks.
                     // Report their visible centre separately from the prop.
                     bool ok=scope?gear.UsingScope&&gear.ScopePosition>.99f:
-                        rear.z>eye.nearClipPlane&&front.z>rear.z&&a.magnitude<=2&&b.magnitude<=2;
+                        rear.z>eye.nearClipPlane&&front.z>rear.z&&a.magnitude<=2&&b.magnitude<=2&&(a-b).magnitude<=2;
                     if(!scope)ok&=probe.Report(id,eye,gun.root,expected)&&gun.OpticalTrimVisible;
                     else if(BattleRules.Has("--lens-geometry"))ok&=InspectLensPixels(id,eye);
                     if(!scope&&BattleRules.Has("--sight-window"))
-                        ok&=SightWindow(id,gear,Pixels(eye.WorldToViewportPoint(rearMark)).y,Pixels(eye.WorldToViewportPoint(frontMark)).y);
+                        ok&=SightWindow(id,gear,a,b);
                     if(save)SaveIndexFrame(folder,$"Sight-{id:D2}",null);
                     var drift=Pixels(expected+gun.SightDrift);
                     var target=eye.WorldToViewportPoint(gun.SightPoint);
@@ -1485,7 +1520,7 @@ namespace ValleyCamcorder
                 if(body)body.ReviewStepSeconds=null;
             }
             Debug.Log($"SIGHT-PAIR END count={count} failures={failures}");
-            Application.Quit(failures==0&&count==(only==0?22:1)?0:1);
+            Application.Quit(failures==0&&count==(only==0?toys?25:22:1)?0:1);
         }
 
         IEnumerator ReviewHandling(string folder,bool lab){

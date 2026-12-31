@@ -476,7 +476,9 @@ namespace ValleyCamcorder
                 }
             }
             if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29))t=1;
-            if(t>0){
+            // First-person aim hands over to the physical front sight.
+            // Keep the projected dot on the third-person camera.
+            if(thirdPerson&&t>0){
                 float r=pixel*1.25f;
                 Fill(new Rect(center.x-r,center.y-r,2*r,2*r),new Color(.03f,.06f,.08f,t*.68f));
                 Fill(new Rect(center.x-r*.6f,center.y-r*.6f,1.2f*r,1.2f*r),new Color(paper.r,paper.g,paper.b,t));

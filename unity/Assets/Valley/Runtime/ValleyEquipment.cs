@@ -244,7 +244,7 @@ namespace ValleyCamcorder
         }
         internal float ScopePosition=>eagleSelected&&eagle.Scoped&&Visible?eagle.SightAlignment:0;
         internal bool UsingScope=>ScopePosition>.77f;
-        internal bool ShowReticle => Visible && !Observing && owner.StrikeWeight<=0 && (!eagleSelected||!Busy&&(Aim<.8f||eagle.EyeAboveIron>0)) && action==null && pending<0;
+        internal bool ShowReticle => Visible && !Observing && owner.StrikeWeight<=0 && Aim<.99f && (!eagleSelected||!Busy) && action==null && pending<0;
 
         internal Vector2 ProjectThirdPersonAim()
         {

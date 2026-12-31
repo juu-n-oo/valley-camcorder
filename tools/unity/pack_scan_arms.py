@@ -175,6 +175,49 @@ def mac_rail_caps(points,faces,tex,cut,rear):
   faces=np.vstack((faces,cap))
  return points,faces,tex
 
+def shape_peep(mesh):
+ # The compressed scan's rear ring has long chords across the opening.
+ # Refine just this patch, including UV seams, before easing the inner
+ # edge outward. The outer rim, pivot, face paint and front stay put.
+ import bmesh
+ from mathutils import Vector
+ back=Vector((.0023,.005,.1385))
+ axis=(Vector((.0022,-.513,.14135))-back).normalized()
+ def offset(v):
+  d=v.co-back
+  along=d.dot(axis)
+  return d-axis*along if -.0065<along<.0022 else None
+ bm=bmesh.new()
+ try:
+  bm.from_mesh(mesh)
+  for _ in range(3):
+   edges=set()
+   for v in bm.verts:
+    if abs(v.co.z-back.z)>.0055:continue
+    r=offset(v)
+    if r is None or r.length>.0051:continue
+    for e in v.link_edges:
+     q=offset(e.other_vert(v))
+     if q is not None and (r-q).length>.00152:edges.add(e)
+   if not edges:break
+   bmesh.ops.subdivide_edges(bm,edges=sorted(edges,key=lambda e:e.index),cuts=1,use_grid_fill=True)
+   rings=[f for f in bm.faces if len(f.verts)>3]
+   if rings:bmesh.ops.triangulate(bm,faces=rings)
+   bm.edges.index_update()
+  touched=0
+  for v in bm.verts:
+   d=offset(v)
+   if d is None or d.length>=.0051:continue
+   assert d.length>.0004
+   v.co+=d.normalized()*(.0051-d.length)*.56
+   touched+=1
+  assert touched
+  bm.normal_update()
+  bm.to_mesh(mesh)
+  mesh.update()
+  print('SHAPED peep',touched,flush=True)
+ finally:bm.free()
+
 def export(k):
  bpy.ops.wm.read_factory_settings(use_empty=True)
  tip,bore,trig,drop,rear=profiles[k]
@@ -325,6 +368,7 @@ def export(k):
   mesh.uv_layers.new().data.foreach_set('uv',np.ascontiguousarray(tex[faces],dtype='f').ravel())
   mesh.polygons.foreach_set("use_smooth",np.ones(len(faces),bool))
   mesh.update()
+  if k=='m16' and name=='Shell':shape_peep(mesh)
   obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
  bpy.ops.export_scene.fbx(filepath=str(out/(k+'.fbx')),object_types={'MESH'},axis_forward='-Z',axis_up='Y',bake_space_transform=True,use_metadata=False,add_leaf_bones=False)
  image=bpy.data.images.load(str(Path(k+'.jpg').resolve()))
