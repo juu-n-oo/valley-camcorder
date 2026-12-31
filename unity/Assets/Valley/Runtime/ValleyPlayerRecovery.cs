@@ -10,20 +10,22 @@ namespace ValleyCamcorder
         float exposureStart,exposureEnd;
         internal float BlastExposure => exposureStart*Mathf.Clamp01((exposureEnd-life)/.34f);
 
-        internal void HitByBlast(Vector3 at,float exposure,bool fatal=false,int? damageOverride=null)
+        internal void HitByBlast(Vector3 at,float exposure,bool fatal=false,int? damageOverride=null,bool traffic=false)
         {
             if(Car&&Car.Hull>0)return;
-            if(Health<=0 || exposure<.035f) return;
-            if(exposure>.25f&&this.exposure)this.exposure.Ignite();
+            if(Staging||StrategicView&&StrategicView.Riding||Health<=0 || exposure<.035f) return;
+            if(!traffic&&exposure>.25f&&this.exposure)this.exposure.Ignite();
             if(BicycleFall){
                 Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure),at-view.transform.position);
                 var hip=BicycleFall.Hips;
                 hip.AddForce(((hip.position-at).normalized+Vector3.up*.5f)*exposure*9,ForceMode.VelocityChange);
                 return;
             }
-            if(Bicycle) { Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(exposure*35),at-view.transform.position); Bicycle.Eject(3+exposure*9,"blast",at); return; }
-            exposureStart=exposure;
-            exposureEnd=life+.34f;
+            if(Bicycle) { Damage(fatal ? Health : damageOverride??Mathf.RoundToInt(exposure*35),at-view.transform.position); Bicycle.Eject(3+exposure*9,traffic?"collision":"blast",at); return; }
+            if(!traffic){
+                exposureStart=exposure;
+                exposureEnd=life+.34f;
+            }
             if(seated)
             {
                 seated.Occupy(false);
@@ -41,7 +43,7 @@ namespace ValleyCamcorder
             if(ValleyNajinAssets.Available && (fatal || exposure>=.25f))
             {
                 if(held)ReleaseHeld(.49f);
-                BeginPhysicalFall(null,moveVelocity+Vector3.up*vertical,"blast");
+                BeginPhysicalFall(null,moveVelocity+Vector3.up*vertical,traffic?"collision":"blast");
                 return;
             }
             fallHeight=stance;
@@ -59,9 +61,9 @@ namespace ValleyCamcorder
         internal bool AutoMapOpened{get;private set;}
         float deathFov;
         Vector3 deathFrom;
-        internal void RunOver(ValleyCharacterDemo source,Vector3 location,float speed){
+        internal void RunOver(ValleyCharacterDemo source,Vector3 location,float speed,bool traffic=false){
             if(Health<=0||Rewinding)return;
-            HitByBlast(location,Mathf.Clamp01(speed/8),speed>=7.3f,Mathf.RoundToInt(speed*speed*1.9f));
+            HitByBlast(location,Mathf.Clamp01(speed/8),speed>=7.3f,Mathf.RoundToInt(speed*speed*1.9f),traffic);
             if(Health<=0)killer=source;
         }
         internal void Spectate(float dt,bool heldKey){

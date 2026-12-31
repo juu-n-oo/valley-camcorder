@@ -253,22 +253,26 @@ namespace ValleyCamcorder
     if(!Threat&&CanRespond(driver.actor))goal=driver.actor.RespondToCar(goal);
     var d=Vector3.ProjectOnPlane(goal-transform.position,Vector3.up);
     float ang=Vector3.SignedAngle(transform.forward,d,Vector3.up);
-    bool stranded=RoadBlocked(dt,Threat||d.magnitude<4||Hull<54||AlliedPassenger,ang);
+    // The keyboard belongs to this vehicle only if its local passenger
+    // asked for help. Its NPC driver otherwise uses the common repair rules.
+    fix=(fix&&localSeat!=null&&localSeat.Settled)||CrewService(Threat,false);
+    bool stranded=RoadBlocked(dt,Threat||d.magnitude<4||fix||AlliedPassenger,ang);
     if(stranded&&Mathf.Abs(Speed)<1){
      foreach(var passenger in places)if(passenger.actor&&passenger.Settled){
       passenger.open=passenger.hatch=false;
       if(passenger.Inside&&Clear(passenger,passenger.actor.transform)){passenger.exit=true;}
      }
     }
-    if(stuck>.31f&&Time.time>=reverseUntil&&(Threat||Hull>=54)&&d.sqrMagnitude>4)
+    if(!fix&&stuck>.31f&&Time.time>=reverseUntil&&d.sqrMagnitude>4)
      BeginBackout(Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):ang>=0?1:-1);
     bool reverse=Time.time<reverseUntil;
     steer=reverse?steerAvoid:Mathf.Clamp(ang/32,-1,1);
     bool indoors=driver.actor.RoomAssault&&!Threat;
     gas=reverse?-1:d.magnitude<(Threat?11:indoors?.83f:2)?0:Mathf.Abs(ang)>35?.34f:.88f;
     if(indoors&&d.magnitude<9)gas=Mathf.Min(gas,.28f);
-    boost=!indoors&&!Threat&&Mathf.Abs(ang)<9;fix=Hull<=25||!Threat&&Hull<54;
-    if(Threat||fix||indoors||AlliedPassenger||!DriveDetour(driver.actor,goal,ref gas,ref steer,ref boost))
+    boost=!indoors&&!Threat&&Mathf.Abs(ang)<9;
+    if(fix){gas=steer=reverseUntil=backClear=stuck=0;boost=false;}
+    else if(Threat||indoors||AlliedPassenger||!DriveDetour(driver.actor,goal,ref gas,ref steer,ref boost))
      Navigate(goal,ref gas,ref steer,ref boost);
     if(Threat&&Mathf.Abs(ang)<16&&!fix&&driver.actor.CrewRecognises()&&
      SightFromCrew(driver.actor,transform.TransformPoint(0,1.56f,1.02f),driver.actor.EnemyCentre)){

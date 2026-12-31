@@ -106,6 +106,26 @@ namespace ValleyCamcorder
             if(driveScan!=null)driveScan.raised=Mathf.Max(driveScan.raised,liftOver);
         }
 
+        int roadOpenings;
+        float throughDue,throughSign;
+        void AfterBreach(bool opened,bool accepted,bool ai,float throttle,float entry){
+            if(opened&&accepted&&ai&&Speed>0&&throttle>0){
+                // The obstruction just identified by the navigation scan is
+                // gone. A stale 4 s jam timer must not order reverse now.
+                lastRoad=transform.position;roadDelay=0;failedTurns=0;
+                scanAt=0;laneSpeed=0;rockUntil=reverseUntil=backClear=0;
+                rearJammed=false;stalledContact=null;
+                if(detourDriver&&detour.gear==0)CancelDetour();
+            }
+            if(!ValleyTrafficImpact.Trace)return;
+            if(opened){
+                throughDue=Time.time+.22f;throughSign=Mathf.Sign(entry);
+                FieldFrameReport.Trace($"DRIVE-THROUGH t={Time.time:F2} kind={(Scout?"S":tracks?"T":"W")} phase=hit v={entry:F2} now={Speed:F2} accepted={accepted} at={transform.position:F2} count={roadOpenings}");
+            }else if(throughDue>0&&Time.time>=throughDue){
+                throughDue=0;
+                FieldFrameReport.Trace($"DRIVE-THROUGH t={Time.time:F2} kind={(Scout?"S":tracks?"T":"W")} phase=exit v={Speed:F2} continued={Speed*throughSign>.25f} at={transform.position:F2}");
+            }
+        }
         // Call the same damage entry point used by the rest of the map.
         // Coasting and reversing have a physical direction even with no key
         // held. Repeated touches of one solid are debounced locally only.
@@ -121,6 +141,7 @@ namespace ValleyCamcorder
             }
             owner.Facilities.BreachImpact(obstacle,point,dir,force,ram:true);
             bool removed=Released(obstacle);
+            if(removed)roadOpenings++;
             if(traceDetours&&detourDriver&&detourTry>0){
                 detourRam++;
                 if(removed)detourClear++;
@@ -161,6 +182,12 @@ namespace ValleyCamcorder
                 bumper[nearest]=bumper[--n];
                 if(TrackTop(strike,dir,q,step))continue;
                 var obstacle=strike.collider;
+                // Only the closest reachable impact can hit a person. A wall
+                // in front of a pedestrian is always evaluated first.
+                if(supported&&Mathf.Abs(Speed)>=2.55f&&TrafficStrike(strike,dir)){
+                    if(Released(obstacle))continue;
+                    return true; // Final hull test still owns the space.
+                }
                 bool damage=ValleyMapInteractions.Breachable(obstacle,owner.world);
                 if(!damage||RetainsVolume(obstacle)){
                     // A glancing contact may slide along an intact barrier.

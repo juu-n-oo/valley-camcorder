@@ -30,7 +30,7 @@ namespace ValleyCamcorder
         int roadReseats;
         string roadRejection;
         float strokeError;
-        Collider roadContact;
+        Collider roadContact,stalledContact;
 
         // Like ResolveHull, retry a full broadphase buffer before
         // deciding. A scout and the parts of a nearby bicycle can fill
@@ -328,7 +328,7 @@ namespace ValleyCamcorder
         bool PlanStraight(Collider blocker,out Detour path)
         {
             path=default;
-            if(noRoadRelease||liftOver>.002f||flight>=0||!blocker)return false;
+            if(noRoadRelease||liftOver>.002f||flight>=0)return false;
             float scale=SizeFactor;
             var p=transform.position;
             var q=transform.rotation;
@@ -342,6 +342,12 @@ namespace ValleyCamcorder
                 if(!ownerBike||bike&&ownerBike!=bike)return false;
                 bike=ownerBike;
             }
+            // The first few millimetres of steering and suspension travel
+            // can snag a cable even when the resting box just clears it.
+            // A witness chooses a gear only. AxialSweep retests every hit.
+            if(!bike&&stalledContact&&stalledContact.enabled&&
+               stalledContact.bounds.SqrDistance(p)<3.24f)
+                bike=stalledContact.GetComponentInParent<ValleyBicycle>();
             if(bike){
                 if(!StationaryCycle(bike))return false;
                 path.parked=bike;
@@ -397,7 +403,7 @@ namespace ValleyCamcorder
             detourTry=0;
             detourDriver=null;
             missedUntil=0;roadReseats=0;strokeError=0;
-            roadRejection=null;roadContact=null;
+            roadRejection=null;roadContact=stalledContact=null;
             nearRefusals=cyclePushes=pushesOnCycle=0;
             lastCycle=null;releaseStatus=null;releaseSteps=0;
         }
@@ -604,7 +610,12 @@ namespace ValleyCamcorder
                 detourTry++;
                 int beforeNear=nearRefusals;
                 detour=FindDetour(goal,out int drops,out int solid,out int wet,out var blocker);
-                if(detour.gear==0&&solid>=8&&nearRefusals-beforeNear>=8&&PlanStraight(blocker,out var straight))detour=straight;
+                // An arc can clear at 45 mm while Drive stalls at its first
+                // millimetre. Once that actually happens, retrying that arc
+                // indefinitely is worse than a verified straight separation.
+                bool missed=Time.time<missedUntil&&(at-missedAt).sqrMagnitude<.04f;
+                if((detour.gear==0||missed)&&solid>=8&&nearRefusals-beforeNear>=8&&
+                    PlanStraight(blocker,out var straight))detour=straight;
                 if(detour.gear==0){
                     detourRetry=Time.time+1.62f;
                     ReportDetour(driver,"closed",drops,solid,wet,blocker);

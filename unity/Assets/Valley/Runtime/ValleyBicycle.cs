@@ -230,12 +230,12 @@ namespace ValleyCamcorder
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
             visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;
         }
-        internal void LaunchFromHQ(){
+        internal void LaunchFromHQ(bool guided=false){
             heldForBoarding=false;Body.constraints=RigidbodyConstraints.None;
             Body.WakeUp();
             MountAge=ValleyCycleReference.MountDuration+1;
-            Body.linearVelocity=Forward*4.6f;
-            Input(1,0,false,false,false,false,true);
+            Body.linearVelocity=Forward*(guided?1.35f:4.6f);
+            Input(guided?0:1,0,false,false,false,false,!guided);
         }
         public void BeginDismount(float side){ExitPose=ValleyCycleReference.Evaluate(this);MountSide=side;DismountAge=0;StopControls();}
         public void CancelDismount(){DismountAge=-1;}
@@ -414,6 +414,7 @@ namespace ValleyCamcorder
             return true;
         }
         float restTime;
+        Vector3 rollingBeforeContact;
         bool brakeRollback;
         void FixedUpdate()
         {
@@ -429,6 +430,7 @@ namespace ValleyCamcorder
             if(Pilot&&Pilot.DeepCycle(transform.position)){
                 StopControls();Eject(4,"water");return;
             }
+            rollingBeforeContact=Body.linearVelocity;
             if(Occupied)MountAge+=dt;
             if(heldForBoarding){
                 if(Pilot&&!Ready)return;
@@ -450,6 +452,7 @@ namespace ValleyCamcorder
                 if(restTime>=1){Body.Sleep();return;}
             }else restTime=0;
             var speed=Speed;
+            if(contacts>0||checkExit>0)CycleSweep(dt,speed);
             // A commanded foot push backs at 0.72 m/s. A slope or impact
             // can send the bike backwards much faster than that. Centre the
             // fork and brake through the real contacts before trying to pedal
@@ -462,21 +465,28 @@ namespace ValleyCamcorder
                 }else if(speed>-.27f)brakeRollback=false;
                 if(brakeRollback&&meters!=null)meters.rollbackTime+=dt;
             }
-            bool hardStop=inputHard||brakeRollback;
-            var braking=Occupied&&Ready&&(inputBrake>0||hardStop);
+            // Guide only the local roll-out. Keep the ordinary control state
+            // neutral so the next user input owns the very first free step.
+            bool guiding=Rider&&Rider.Bicycle==this&&Rider.StrategicView&&Rider.StrategicView.Riding;
+            bool roadBrake=false,roadHold=false;
+            float effort=guiding?DeparturePedals(speed,contacts,out roadBrake,out roadHold):1;
+            bool hardStop=inputHard||brakeRollback||roadHold;
+            var braking=Occupied&&Ready&&(inputBrake>0||hardStop||roadBrake);
             float originalLock=LockAt(Mathf.Abs(speed));
             bool propped=(Rider||roadPilot)&&support&&contacts>0&&normal.y>.64f;
             float turnLimit=propped?SupportedLock(Vector3.ProjectOnPlane(Body.linearVelocity,normal).magnitude,braking):originalLock;
             // The planner sends an angle divided by LockAt. Convert it back
             // once, then apply the same lateral grip bound as the hand controls.
-            float push=inputForward,requestedTurn=Mathf.Clamp(inputTurn,-1,1)*(roadPilot?originalLock:turnLimit);
+            float push=guiding?effort:inputForward,requestedTurn=Mathf.Clamp(inputTurn,-1,1)*(roadPilot?originalLock:turnLimit);
             if(roadPilot){
                 if(brakeRollback){push=0;requestedTurn=0;}
                 else if(contacts<2&&Mathf.Abs(speed)>2.6f)push=0;
                 if(propped)requestedTurn=Mathf.Clamp(requestedTurn,-turnLimit,turnLimit);
             }
             if(Pilot&&Ready&&!Dismounting)Pilot.LimitPassInput(speed,ref push,ref requestedTurn);
-            float response=propped&&requestedTurn*Steer<=0?15:10;
+            // Pick up the fork sooner, especially on a change of direction.
+            // SupportedLock still caps lateral acceleration, including on a bank.
+            float response=propped&&requestedTurn*Steer<=0?19:12.5f;
             Steer=Mathf.Lerp(Steer,requestedTurn,1-Mathf.Exp(-dt*response));
             if(propped)Steer=Mathf.Clamp(Steer,-turnLimit,turnLimit);
             Trail(dt,speed,requestedTurn,contacts,normal,braking);
@@ -498,7 +508,7 @@ namespace ValleyCamcorder
             var topSpeed=Mathf.Max(.1f,ceiling)/(1+2.55f*Mathf.Max(0,Motion.Grade));
             // Take up the chain as the pushing foot moves onto its pedal.
             // Preserve the authored plant, release and the player's controls.
-            float transfer=Rider||PushAge>=ValleyCycleReference.PushDuration?1:0;
+            float transfer=Rider||PushAge>=ValleyCycleReference.PushDuration?effort:0;
             if(roadPilot&&pushing&&transfer==0&&contacts==2&&normal.y>.93f&&
                Mathf.Abs(Steer)<12&&speed>=0&&speed<3){
                 transfer=Mathf.SmoothStep(0,1,Mathf.InverseLerp(ValleyCycleReference.PushPedalJoin,
@@ -813,26 +823,28 @@ namespace ValleyCamcorder
         {
             using var frameTimer=new FieldTrace.Measurement("Bicycle.OnCollisionEnter");
             using var elapsedContact=new FieldTrace.Measurement("ValleyBicycle.contact");
-            if(ResultLocked||Time.time<crashAt||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
-            float impact=collision.relativeVelocity.magnitude;
-            if(Occupied&&impact>3.4f){
-                var victim=collision.collider.GetComponentInParent<ValleyCharacterDemo>();
-                if(victim&&victim!=Pilot)victim.BikeCrash(Forward*impact+Vector3.up*2,impact);
-                var walker=collision.collider.GetComponentInParent<ValleyPlayer>();
-                if(walker&&walker!=Rider)walker.RunOver(Pilot,transform.position,impact);
-            }
+            if(ResultLocked||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
             float closing=0;
-            for(int i=0;i<collision.contactCount;i++)
-                closing=Mathf.Max(closing,Mathf.Abs(Vector3.Dot(collision.relativeVelocity,collision.GetContact(i).normal)));
+            int peak=0;
+            for(int i=0;i<collision.contactCount;i++){
+                var contactSpeed=Mathf.Abs(Vector3.Dot(collision.relativeVelocity,collision.GetContact(i).normal));
+                if(contactSpeed>closing){peak=i;closing=contactSpeed;}
+            }
+            if((Rider||Pilot)&&closing>=2.55f){
+                var incoming=Vector3.ProjectOnPlane(rollingBeforeContact,Vector3.up);
+                var game=Rider?Rider:Pilot.TrafficGame;
+                float approach=Mathf.Max(0,-Vector3.Dot(incoming,collision.GetContact(peak).normal));
+                ValleyTrafficImpact.Hit(game,Pilot,Rider,collision.collider,transform.position,
+                    incoming.normalized,approach,"B");
+            }
             if(closing<1.8f)return;
+            if(WheelStep(collision,peak,closing))return;
+            var impactPoint=collision.GetContact(peak).point;
+            var travel=Vector3.ProjectOnPlane(rollingBeforeContact,Vector3.up);
+            if(travel.sqrMagnitude>2.4f&&CycleBreach(collision.collider,impactPoint,travel.normalized,closing))return;
+            if(Time.time<crashAt)return;
             struckUntil=Time.time+.21f;
             if(Rider&&Rider.sound)Rider.sound.BodyCheck(Rider,closing);
-            if(ValleyQuarter.Live&&collision.contactCount>0&&collision.collider is BoxCollider&&
-                collision.collider.TryGetComponent<ValleyYardContact>(out var yard)){
-                var court=Rider?Rider.Facilities:Pilot?Pilot.RoadFacility:null;
-                if(court)yard.item.Strike(court,collision.GetContact(0).point,Forward,
-                    Mathf.Clamp(closing*.057f,.07f,1.58f),ram:true);
-            }
             if(ValleyQuarter.Live&&collision.contactCount>0&&collision.collider is BoxCollider&&
                 collision.collider.TryGetComponent<ValleyLotPiece>(out var parked)){
                 var map=Rider?Rider.Facilities:Pilot?Pilot.RoadFacility:null;
@@ -841,12 +853,13 @@ namespace ValleyCamcorder
             if(Pilot){HardContacts++;Pilot.RecordRoadImpact(collision);}
             crashAt=Time.time+.21f;effects.PlayOneShot(crash,Mathf.Clamp01(closing/6));
             {
-                var contact=collision.GetContact(0);
+                var contact=collision.GetContact(peak);
                 var local=transform.InverseTransformPoint(contact.point);
-                HitNearest(contact.point,closing*16/3,collision.relativeVelocity*.6f);
+                float load=closing*Mathf.SmoothStep(.12f,1,Mathf.InverseLerp(1.8f,4.4f,closing));
+                HitNearest(contact.point,load*16/3,collision.relativeVelocity*.6f);
                 var axle=local.z<0?"front":"rear";
-                PartHit(Part(axle+"_rim"),closing*11,contact.point,collision.relativeVelocity);
-                if(local.y>.46f)PartHit(Part("basket"),closing*12,contact.point,collision.relativeVelocity);
+                PartHit(Part(axle+"_rim"),load*11,contact.point,collision.relativeVelocity);
+                if(local.y>.46f)PartHit(Part("basket"),load*12,contact.point,collision.relativeVelocity);
                 if(Occupied&&closing>4.4f)Eject(closing,"collision");
             }
         }

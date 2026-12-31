@@ -5,12 +5,13 @@ namespace ValleyCamcorder
  {
   internal float SizeFactor=>transform.localScale.x;
   internal Vector3 HullTarget=>transform.TransformPoint(0,1.03f,0);
-  internal void RollingStart(){
+  internal void RollingStart(bool guided=false){
    if(Scout){localSeat.enter=localSeat.transfer=1;localSeat.door.localRotation=Quaternion.identity;}
-   Board=1;Speed=3.4f;RollForward(0);
+   Board=1;Speed=guided?1.35f:3.4f;RollForward(0);
   }
   internal void RollForward(float dt){
-   Drive(dt,3.4f/(Scout?17:tracks?6:10),0,false,false,false,false,false);
+   if(dt>0&&owner.Car==this&&owner.StrategicView&&owner.StrategicView.Riding)DriveDeparture(dt);
+   else Drive(dt,3.4f/(Scout?17:tracks?6:10),0,false,false,false,false,false);
    if(!owner.Car)return;
    owner.transform.SetPositionAndRotation(Scout?PositionInCar(localSeat):Rider,transform.rotation);
    CameraPose(true);
@@ -182,7 +183,33 @@ namespace ValleyCamcorder
   float parkUntil=float.PositiveInfinity;
   float lastFlank=-5,lastHit=-20,repair,stuck,reverseUntil,steerAvoid,signalTimer;
   int lastHealth;
+  bool ReadDrivePads(Vector3 at,Quaternion q,float step,float scale,bool autoDriver,
+                     out float y,out Vector3 normal,out bool checkPads,out int pads){
+   bool ok=true;y=0;normal=Vector3.zero;
+   checkPads=listenToPads&&Time.time>=sampleAfter;
+   pads=0;
+   for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
+    var probe=at+q*new Vector3(a*.806f,0,b*1.38f)*scale;
+    if(!DriveSurface(probe,out var p,out var contact)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=checkPads=false;continue;}
+    if(checkPads)pads|=WheelBank(owner,p,contact)<<((a+1)*4+(b+1)*2);
+    if(driveScan!=null&&contact.collider&&p.y-probe.y>.057f&&BearingFace(contact,probe,step))driveScan.seated++;
+    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))ok=false;
+    y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f)/scale;
+   }
+   return ok;
+  }
   internal bool Repairing;
+  // A hit interrupts the tool. A driver who has found a quiet repair
+  // window can finish the panels and glass instead of stopping at 54/76%.
+  // Let the crew restore propulsion before taking a new order under fire.
+  bool CrewService(bool threatened,bool sheltered){
+   if(Flooded||Hull<=0||Leaving||flight>=0||CommittedLanding||!MatchDriverReady||
+      Hull>=100&&!MissingGlass||Time.time-lastHit<=1.8f)return false;
+   if(Hull<=25||Repairing&&Hull<40)return true;
+   if(threatened&&!sheltered)return false;
+   if(Repairing||Hull<76||sheltered)return true;
+   return Time.time-lastHit>3.8f&&(MissingGlass||Hull<90&&Mathf.Abs(Speed)<1.5f);
+  }
   internal void Drive(float dt,float throttle,float steer,bool boost,bool fix,bool fire,bool hold,bool exit,bool serviceBrake=false){
    if(CheckFlood()){
     throttle=steer=0;fix=fire=hold=boost=false;
@@ -210,16 +237,31 @@ namespace ValleyCamcorder
     if(!Scout)Weapons(fire,hold);
     return;
    }
-   Repairing=fix&&(Hull<100||MissingGlass)&&Time.time-lastHit>1.8f;
-   if(Repairing){repair+=dt;if(repair>.6f){if(repair-dt<=.6f)FieldTrace.Note(Scout?places[0].actor:npc,"repair");Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();}throttle=0;}
-   else repair=0;
+   Repairing=fix&&Hull>0&&(Hull<100||MissingGlass)&&Time.time-lastHit>1.8f;
+   if(Repairing){
+    throttle=steer=0;boost=false;
+    repair+=dt;
+    if(repair>.6f){
+     var mechanic=Scout?places[0].actor:npc;
+     bool started=repair-dt<=.6f;
+     if(started)FieldTrace.Note(mechanic,"repair");
+     float previous=Hull;
+     Hull=Mathf.Min(100,Hull+dt*10);RestoreTrim();
+     if(ValleyTrafficImpact.Trace&&(started||Hull>=100))
+      FieldFrameReport.Trace($"DRIVE-REPAIR t={Time.time:F2} slot={(mechanic?mechanic.MatchSlot+1:0)} kind={(Scout?"S":tracks?"T":"W")} from={previous:F1} to={Hull:F1} duration={repair:F2} glass={MissingGlass}");
+    }
+   }else repair=0;
    float max=Scout?Mathf.Lerp(17,8,rough):Afloat(transform.position)?(tracks?4:5):fastHull?(tracks?8:13):tracks?6:10;
    if(Hull<=25){max=0;Speed=0;}else if(Hull<=45)max*=.36f;
    bool brake=serviceBrake||Speed*throttle<0||Repairing;
    pedalInput=brake?-1:Mathf.Abs(throttle)>.18f?1:0;
    motorPedal=brake?0:Mathf.Min(1.52f,Mathf.Abs(throttle)*(boost?1.52f:1));
    Speed=Mathf.MoveTowards(Speed,throttle*max*(throttle<0?.45f:boost?1.57f:1),dt*(brake?15:throttle==0?5:Scout?11:7));
-   Steer=Mathf.MoveTowards(Steer,steer,dt*5);
+   // Faster take-up at parking speed and when unwinding the wheel.
+   // Keep the original wheelbase, maximum yaw and reverse polarity.
+   float response=Mathf.Lerp(7.25f,5.25f,Mathf.InverseLerp(1.5f,10,Mathf.Abs(Speed)));
+   if(Steer*steer<0||Mathf.Abs(steer)<.04f)response*=1.32f;
+   Steer=Mathf.MoveTowards(Steer,steer,dt*response);
    var q=transform.rotation*Quaternion.Euler(0,max>0?Steer*dt*(tracks?68:Mathf.Clamp(Speed*33,-73,73)):0,0);
    // Decaying pitch impulse around the axles, settled by the terrain suspension.
    if(kickTime>0){
@@ -234,18 +276,10 @@ namespace ValleyCamcorder
    float step=tracks?.69f:.235f;
    bool autoDriver=Scout?places[0].actor!=null:npc!=null;
    float scale=SizeFactor;
-   bool ok=true;float y=0;Vector3 normal=Vector3.zero;
+   int openings=roadOpenings;
+   float entrySpeed=Speed;
    Collider obstacleContact=null;
-   bool checkPads=listenToPads&&Time.time>=sampleAfter;
-   int pads=0;
-   for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
-    var probe=at+q*new Vector3(a*.806f,0,b*1.38f)*scale;
-    if(!DriveSurface(probe,out var p,out var contact)||p.y-probe.y>step||probe.y-p.y>step+.41f){ok=checkPads=false;continue;}
-    if(checkPads)pads|=WheelBank(owner,p,contact)<<((a+1)*4+(b+1)*2);
-    if(driveScan!=null&&contact.collider&&p.y-probe.y>.057f&&BearingFace(contact,probe,step))driveScan.seated++;
-    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(p+Vector3.up*(ValleyWeather.Storm?.055f:.55f)))ok=false;
-    y+=p.y*.25f;normal+=new Vector3(-a*p.y/3.224f,0,-b*p.y/5.52f)/scale;
-   }
+   bool ok=ReadDrivePads(at,q,step,scale,autoDriver,out var y,out var normal,out var checkPads,out var pads);
    bool onSteps=FlightSurface(at,out _,out var grade);
    float rearRail=0,frontRail=0;
    if(onSteps){
@@ -259,16 +293,25 @@ namespace ValleyCamcorder
    }
    // The floor and the bumper classify the very same obstacles. A soft
    // contact consumes no speed after the collision lane has cleared.
-   if(dt>0&&Mathf.Abs(Speed)>.001f&&!SweepBumper(ref at,q,dt,step,scale,throttle,autoDriver,ok))ok=false;
+   bool noseClear=dt<=0||Mathf.Abs(Speed)<=.001f||SweepBumper(ref at,q,dt,step,scale,throttle,autoDriver,ok);
+   // A post can have been the topmost wheel ray when it still stood.
+   // Resample the actual new surface, never reuse the old support height.
+   if(!onSteps&&noseClear&&roadOpenings!=openings)
+    ok=ReadDrivePads(at,q,step,scale,autoDriver,out y,out normal,out checkPads,out pads);
    {
     var flat=Quaternion.Euler(0,q.eulerAngles.y,0);
     q=Quaternion.Slerp(q,flat*Quaternion.FromToRotation(Vector3.up,(Vector3.up+normal).normalized),dt*12);
     if(onSteps)y=grade.Support(q,rearRail,frontRail,TrackHalfWidth*scale);
     at.y=Mathf.MoveTowards(at.y,y,dt*(tracks?5:3));
-    if(!FallenSupport(ref at,ref q,scale,dt,travel))ok=false;
+    bool supported=FallenSupport(ref at,ref q,scale,dt,travel);
     if(tracks&&loadedRock&&!onSteps)SeatOnStone(ref at,q,scale,previousLift,dt);
     bool moving=dt>0&&(Mathf.Abs(Speed)>.001f||tracks&&max>0&&Mathf.Abs(Steer)>.04f);
-    if(!ResolveHull(at,q,step,scale,throttle,autoDriver,moving,out obstacleContact))ok=false;
+    int beforeHull=roadOpenings;
+    bool hullClear=ResolveHull(at,q,step,scale,throttle,autoDriver,moving,out obstacleContact);
+    if(!ok&&!onSteps&&noseClear&&supported&&hullClear&&roadOpenings!=beforeHull)
+     ok=ReadDrivePads(at,q,step,scale,autoDriver,out var nextFloor,out _,out checkPads,out pads)&&
+        Mathf.Abs(nextFloor-at.y)<.055f;
+    ok&=noseClear&&supported&&hullClear;
    }
    if(autoDriver&&!amphibious&&owner.world.Map.RiverAbove(at+Vector3.up*(ValleyWeather.Storm?.055f:.65f)))ok=false;
    bool carBlocked=!ClearVehicleEnvelope(at,q,scale,out bool landingBusy,out var neighbour,out bool projected);
@@ -311,7 +354,10 @@ namespace ValleyCamcorder
    }
    if(!ok&&autoDriver&&detourDriver&&!onSteps){
     if(!carBlocked&&!obstacleContact&&SettleRoad(dt,step,scale,ref at,ref q))ok=true;
-    if(!carBlocked&&obstacleContact)TransferCycleContact(obstacleContact,step,scale,throttle);
+    if(!carBlocked&&obstacleContact){
+     stalledContact=obstacleContact;
+     TransferCycleContact(obstacleContact,step,scale,throttle);
+    }
     if(!ok&&traceDetours){
      roadContact=obstacleContact?obstacleContact:neighbour?neighbour.GetComponent<BoxCollider>():null;
      contactTime=Time.time;
@@ -350,6 +396,8 @@ namespace ValleyCamcorder
     liftOver=previousLift;Speed=0;
     if(autoDriver&&Time.time<reverseUntil&&backClear>0)Steer=0;
    }
+   if(roadOpenings!=openings||throughDue>0)
+    AfterBreach(roadOpenings!=openings,ok,autoDriver,throttle,entrySpeed);
    Animate(dt,brake);
    if(!Scout&&!Flooded)Weapons(fire&&!fix,hold&&!fix);
   }
@@ -832,7 +880,10 @@ namespace ValleyCamcorder
      int count=Physics.SphereCastNonAlloc(p+Vector3.up*(tracks?1.6f:1.22f)*SizeFactor,width*SizeFactor,dir,samples,run+1,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
      for(int j=0;j<count;j++){
       var h=samples[j];
-      if(Self(h.collider)||h.normal.y>.65f)continue;
+      // A tipping pole belongs to FallenSupport now. Do not confuse
+     // it or freely tumbling chips with a still-standing barrier.
+     if(Released(h.collider)||Self(h.collider)||h.normal.y>.65f||
+        h.collider.name=="Loose fragment"&&h.rigidbody&&!h.rigidbody.isKinematic)continue;
       if(CanOpenLane(h.collider)){penalty+=target.sqrMagnitude<324?.5f:3;continue;}
       run=Mathf.Min(run,Mathf.Max(0,h.distance-1.1f));
      }
@@ -937,8 +988,9 @@ namespace ValleyCamcorder
    var goal=storm?objective:retreat?refuge:sight?enemy:objective;
    var flat=Vector3.ProjectOnPlane(goal-p,Vector3.up);
    float turn=Vector3.SignedAngle(transform.forward,flat,Vector3.up);
-   bool repairNow=retreat&&(Hull<=25||flat.magnitude<3||!sight&&Time.time-lastHit>3)||
-    (order==Order.Assault||order==Order.Hold)&&Hull<76&&!sight;
+   bool atRefuge=retreat&&(flat.magnitude<3||!sight&&Time.time-lastHit>3);
+   bool repairNow=order!=Order.Escape&&(!retreat||atRefuge||Hull<=25||Repairing)&&
+    CrewService(sight,atRefuge&&!sight);
    if(stuck>.32f&&!CommittedLanding&&!repairNow&&Hull>25&&flat.magnitude>2&&order==Order.Assault)
     BeginBackout(Mathf.Abs(laneTurn)>4?Mathf.Sign(laneTurn):failedTurns%2==0?1:-1);
    bool reverse=Time.time<reverseUntil;
