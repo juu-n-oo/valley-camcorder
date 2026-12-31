@@ -280,7 +280,7 @@ namespace ValleyCamcorder
    bool releaseFront=autoDriver&&Speed<0&&throttle<0&&backClear>0&&Time.time<reverseUntil;
    if(!releaseRear&&!releaseFront)followingTrail=false;
    if(releaseRear&&(!ok||followingTrail)){
-    followingTrail=!carBlocked&&FollowTrail(dt,step,scale,1,ref at,ref q);
+    followingTrail=!carBlocked&&!(detour.straight&&releaseFrame==Time.frameCount)&&FollowTrail(dt,step,scale,1,ref at,ref q);
     if(followingTrail){
      ok=true;
      if(!crept){crept=true;FieldTrace.Note(Scout?places[0].actor:npc,"reverseTrail");}
@@ -290,7 +290,7 @@ namespace ValleyCamcorder
     }
    }else if(releaseFront&&(!ok||followingTrail)){
     bool clearOriginal=ok;
-    followingTrail=!rearJammed&&!carBlocked&&FollowTrail(dt,step,scale,-1,ref at,ref q);
+    followingTrail=!rearJammed&&!carBlocked&&!(detour.straight&&releaseFrame==Time.frameCount)&&FollowTrail(dt,step,scale,-1,ref at,ref q);
     if(followingTrail){
      ok=true;
      if(!crept){crept=true;FieldTrace.Note(Scout?places[0].actor:npc,"reverseTrail");}
@@ -424,6 +424,14 @@ namespace ValleyCamcorder
    float distance=Mathf.Min(direction*Speed*dt,Mathf.Min(.74f*dt,.048f));
    if(distance<=0||flight>=0||Afloat(transform.position))return false;
    var candidate=transform.position+rotation*Vector3.forward*(distance*direction);
+   // Revalidate the actual substep against the current cycle, foot traffic,
+   // support and swept hull. Keep the normal crawl and steering limits.
+   if(detour.straight&&releaseFrame==Time.frameCount&&direction==detour.gear&&Time.time<detourUntil){
+    if(!AxialSweep(detour,distance,scale,false))return false;
+    at=candidate;q=rotation;Steer=0;Speed=distance*direction/dt;
+    releaseSteps++;
+    return true;
+   }
    if(!ClearVehicleEnvelope(candidate,rotation,scale))return false;
    float level=0;
    for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
