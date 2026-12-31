@@ -64,6 +64,18 @@ namespace ValleyCamcorder
      if(filter.sharedMesh)budget+=filter.sharedMesh.GetIndexCount(0)/3;
     }
     ok&=sections>0&&budget>0;
+    var edge=estate.transform.Find("Beyond");
+    long faces=0;
+    var extent=new Bounds(Vector3.zero,Vector3.zero);
+    if(edge)foreach(var part in edge.GetComponentsInChildren<MeshFilter>()){
+     if(!part.sharedMesh){ok=false;continue;}
+     var r=part.GetComponent<MeshRenderer>();
+     ok&=r&&r.sharedMaterial&&r.sharedMaterial.shader.isSupported&&!part.GetComponent<Collider>();
+     extent.Encapsulate(part.sharedMesh.bounds);
+     faces+=part.sharedMesh.GetIndexCount(0)/3;
+    }
+    ok&=edge&&faces>0&&faces<214000&&extent.min.x< -3000&&extent.min.z< -3000&&extent.max.x>3000&&extent.max.z>3000;
+    Debug.Log($"OUTSKIRTS sections={edge?.childCount} tris={faces} boundary={extent} live={ok}");
     Debug.Log($"DISTRICT sections={sections} tris={budget} installed={ok}");
    }
    foreach(var p in plan.sites)
@@ -114,6 +126,18 @@ namespace ValleyCamcorder
      yield return snap;
      Save("District-"+c.id);
      Debug.Log($"DISTRICT view={c.id} at={(player.view.transform.position-estate.transform.position):F2} floor={ground.collider.name}");
+    }
+    if(BattleRules.Has("--rim-tour")){
+     var lens=player.view.transform;var origin=lens.position;var angle=lens.rotation;
+     if(BattleRules.Has("--review-surface")){
+      foreach(var tick in new[]{0,90,180,270}){
+       lens.SetPositionAndRotation(estate.transform.position+new Vector3(0,121,148),Quaternion.Euler(15,tick,0));
+       Save("Overbuild-"+tick);
+      }
+      lens.SetPositionAndRotation(origin,angle);
+     }
+     Debug.Log("BLOCK BOUNDARY "+(ok?"PASS":"FAIL"));
+     Application.Quit(ok?0:1);yield break;
     }
    }
    if(BattleRules.Has("--lobby-return")){

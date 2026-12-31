@@ -194,6 +194,24 @@ namespace ValleyCamcorder
     if(e.parts!=null)foreach(var id in e.parts)keep.Add(library["ValleyMesh-"+id+"-0"]);
    }
    FieldStartup.FinishScenery("estate",library.Values,keep);
+   // Render-only districts have their own Blender mesh library. They
+   // must never enter the building, breakage, navigation or depot tables.
+   var beyond=Resources.LoadAll<Mesh>("Block/Beyond");
+   var exterior=new GameObject("Beyond").transform;
+   exterior.SetParent(transform,false);
+   var outside=Finish(104);
+   foreach(var mesh in beyond){
+    var part=new GameObject(mesh.name);
+    part.transform.SetParent(exterior,false);
+    part.AddComponent<MeshFilter>().sharedMesh=mesh;
+    var show=part.AddComponent<MeshRenderer>();
+    show.sharedMaterial=outside;
+    show.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+    show.lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.Off;
+    show.reflectionProbeUsage=UnityEngine.Rendering.ReflectionProbeUsage.Off;
+   }
+   FieldStartup.FinishScenery("outskirts",beyond);
+   if(beyond.Length==0)Debug.LogError("QUARTER missing skyline");
    var volumes=new GameObject("Architectural limits").transform;
    volumes.SetParent(transform,false);
    int j=0;
