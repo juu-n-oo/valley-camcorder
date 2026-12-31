@@ -281,6 +281,8 @@ namespace ValleyCamcorder
                     if(!ready||!every&&id is not (21 or 22))continue;
                     // A hand over the static side camera is not evidence of
                     // missing lettering. Test the normal examine input too.
+                    bool checkTaps=grip&&id==6&&BattleRules.Has("--mark-taps");
+                    int tapViews=0;
                     int views=0,changed=0,seen=0;
                     int best=-1,bestStrong=-1;
                     float bestPhase=0;
@@ -293,8 +295,19 @@ namespace ValleyCamcorder
                         float before=gear.InspectPhase;
                         player.Step(dt,new ValleyPlayer.Controls{examine=t==0});
                         float now=gear.InspectPhase;
-                        if(views>=keys.Length||before>=keys[views]||now<keys[views])continue;
+                        bool lettering=views<keys.Length&&before<keys[views]&&now>=keys[views];
+                        // The regular four views are taken on either side of the
+                        // peak. Keep those independent of the contact samples.
+                        int tap=checkTaps?(before<.271f&&now>=.271f?1:before<.351f&&now>=.351f?2:0):0;
+                        if(!lettering&&tap==0)continue;
                         yield return frame;
+                        if(tap!=0){
+                            ++tapViews;
+                            Debug.Log($"MARK-TAP id={id} tap={tap} phase={now:F4} travel={gear.TouchSample:F4}");
+                            if(save)SaveIndexFrame(folder,$"Mark-{id:D2}-tap-{tap}",null);
+                            MarkGrip(player,id,$"tap-{tap}");
+                        }
+                        if(!lettering){body?.RestoreDisplay();continue;}
                         ++views;
                         bool detailGrip=grip&&id==only;
                         if(save&&(!every||id is 21 or 22||detailGrip))SaveIndexFrame(folder,$"Mark-{id:D2}-inspect-{views}",null);
@@ -311,6 +324,7 @@ namespace ValleyCamcorder
                         changed+=amount;
                         body?.RestoreDisplay();
                     }
+                    if(checkTaps)Debug.Log($"MARK-TAPS id={id} samples={tapViews}/2 complete={tapViews==2}");
                     bool visible=views==keys.Length&&seen>=(detail?3:1);
                     if(!visible)++unseen;
                     Debug.Log($"MARK-PLAY id={id} views={views} heldPx={changed} visible={visible} seen={seen} bestPx={best} strongPx={bestStrong} bestPhase={bestPhase:F3}");

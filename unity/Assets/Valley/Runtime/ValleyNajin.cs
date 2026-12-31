@@ -1201,6 +1201,7 @@ namespace ValleyCamcorder
   // Both rigs keep their authored proportions. Only pose and contact targets change in vehicles.
   // Review-only A/B comparison. Normal play always uses the running track.
   internal static bool OldRunTrack;
+  static readonly bool priorUphill=Array.IndexOf(Environment.GetCommandLineArgs(),"--stride-rise-198")>=0;
   internal const float ChildScale=.60f;
   internal const float WalkReach=.333f;
   internal const float PatrolScale=.795f*ChildScale;
@@ -1858,6 +1859,27 @@ namespace ValleyCamcorder
    return true;
   }
 
+  // An uphill strike is almost flat but toe-off still rolls strongly
+  // forward. Place the whole stride about the midpoint of those two
+  // horizontal offsets. Apply the same reference to both shoes before
+  // planting, so the world-space stance anchor and the live roll remain
+  // independent of pelvis motion and of changes in the measured slope.
+  float UphillOrigin(float rolling,float run,ValleyGrade grade){
+   if(priorUphill||rolling<=0||grade.Up<=0||grade.Measured<=0)return 0;
+   // As in ValleyGrade.Follow: taper at the crest even while the filtered
+   // climb effort persists. No correction on level or reverse travel.
+   float climb=Mathf.Min(grade.Up,Mathf.InverseLerp(.022f,.292f,grade.Measured));
+   if(climb<=0)return 0;
+   var normal=(Vector3.up-moveDirection*grade.Measured).normalized;
+   float strike=SupportPitch(0,run,rolling,grade);
+   float release=SupportPitch(1,run,rolling,grade);
+   bool uniform=FieldUniform.Role!=FieldRole.Najin;
+   float Midpoint(bool right)=>.5f*(ValleyOutsole.RollTravel(strike,normal,uniform,right).z+
+                                       ValleyOutsole.RollTravel(release,normal,uniform,right).z);
+   float centre=uniform?Midpoint(false):.5f*(Midpoint(false)+Midpoint(true));
+   return centre*rolling*climb;
+  }
+
   float ContactDuty(float stride)=>Mathf.Clamp(stride*ChildScale/player.GaitStepDistance,.08f,player.DriveContacts?.56f:.32f);
   float forwardLoad,previousPace,strideEnvelope,stanceCompression;
   internal float ReviewDuty,ReviewLean;
@@ -2470,12 +2492,14 @@ namespace ValleyCamcorder
                             Vector3.Dot(root.forward,grade.Direction));
     rolling=run*track*(1-grade.Steep)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.70f,.99f,heading));
    }
+   float uphillOrigin=UphillOrigin(rolling,run,grade);
    if(!carryToe)leftToe=rightToe=default;
    if(canYield)for(int side=-1;side<=1;side+=2){
     float a=phase+(side<0?0:Mathf.PI);
     if(!quietFeet&&Mathf.Repeat(a/(2*Mathf.PI),1)>=ReviewDuty)continue;
     var restSole=Rest(side<0?19:20);
     restSole.x+=side*Lane(side);
+    restSole.z-=uphillOrigin;
     var foot=restSole;
     var plant=new FootPlant{loaded=true};
     if(!quietFeet){
@@ -2784,6 +2808,7 @@ namespace ValleyCamcorder
     float a=phase+(left?0:Mathf.PI),step=Mathf.Sin(a);
     var restingFoot=Rest(footidx);
     restingFoot.x+=side*Lane(side);
+    restingFoot.z-=uphillOrigin;
     bool landGait=!bike && controller.isGrounded && crouch<.1f && prone<.1f && seat<.1f && speed>.12f;
     var loadedFoot=left?leftPlant:rightPlant;
     bool supporting=loadedFoot.loaded||step>=0;

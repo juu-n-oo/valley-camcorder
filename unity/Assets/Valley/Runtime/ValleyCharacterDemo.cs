@@ -844,7 +844,9 @@ namespace ValleyCamcorder
         void BuildRefill()
         {
             RefillVisual=Node(joints[8],"Patrol glass refill");
-            RefillVisual.localPosition=new Vector3(0,-.033f,.0251f);
+            // Rest the bottom on the broad palm. The raised thumb needs the
+            // near corner clear while the curled little finger wraps the other.
+            RefillVisual.SetLocalPositionAndRotation(new Vector3(0,-.051f,.0261f),Quaternion.Euler(0,-10,15));
             RefillVisual.gameObject.AddComponent<MeshFilter>().sharedMesh=caseMesh;
             RefillVisual.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
             displayGlass=guide.Equipment.PatrolGlass(RefillVisual);

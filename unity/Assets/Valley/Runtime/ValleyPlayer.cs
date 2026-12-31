@@ -282,7 +282,7 @@ namespace ValleyCamcorder
             view.transform.localRotation=Quaternion.Euler(pitch,0,0);
             last=transform.position;
             momentum=default;shotMotion=default;ClearEntry();
-            if(Equipment!=null)Equipment.motion=default;
+            if(Equipment!=null)Equipment.AfterWarp();
             groundGrade=default;
             swimEye=0;
             vertical=swimDepth=targetDepth=swimVelocity=0;

@@ -12,6 +12,13 @@ namespace ValleyCamcorder
  public sealed class ValleyMarbleReview:MonoBehaviour
  {
   string folder;ValleyPlayer player;
+  // The final exchange runs player.Step directly while Player.Update is
+  // disabled. Restore the previous render transform both before manual
+  // fixed ticks and on render-only frames, just like the game does before
+  // posing. RestoreDisplay is a no-op once the display pose is released.
+  ValleyNajin exchangeBody;
+  void FixedUpdate(){if(exchangeBody)exchangeBody.RestoreDisplay();}
+  void Update(){if(exchangeBody)exchangeBody.RestoreDisplay();}
   readonly List<string> passed=new();
   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
   static void Attach(){
@@ -1453,6 +1460,7 @@ namespace ValleyCamcorder
    int visibleFrames=0,least=20,most=0;
    bool refillView=false,exchangeView=false;
    var exchanged=new PatrolAttachment();
+   using(var trayProbe=new PatrolTrayProbe()){
    for(int i=0;i<350&&partner30.RefillCycles==0;i++){
     yield return Frames(1,default);
     var refill=partner30.RefillVisual;
@@ -1460,9 +1468,11 @@ namespace ValleyCamcorder
     if(partner30.DisplayCar&&partner30.DisplayCar.gameObject.activeInHierarchy){
      Require(false,"Patrol presents the car before putting the case away");yield break;
     }
-    if(!refill.parent||refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.033f,.0251f))>.0001f){
+    if(!refill.parent||refill.parent.name!="handL"||Vector3.Distance(refill.localPosition,new Vector3(0,-.051f,.0261f))>.0001f||
+       Quaternion.Angle(refill.localRotation,Quaternion.Euler(0,-10,15))>.1f||Vector3.Distance(refill.localScale,Vector3.one)>.0001f){
      Require(false,"Refill socket detached");yield break;
     }
+    if(!trayProbe.Sample(refill)){Require(false,"Incomplete refill tray or articulated glove surface");yield break;}
     if(visibleFrames%4==0){
      int seen=refill.GetComponentsInChildren<Transform>().Count(t=>t.name=="Marble glass shell");
      least=Math.Min(least,seen);most=Math.Max(most,seen);
@@ -1474,6 +1484,8 @@ namespace ValleyCamcorder
      refillView=PatrolView("11-refill.png",partner30,refill,
       partner30.Figure.forward*.24f-partner30.Figure.right*.18f+Vector3.up*.39f,46);
     }
+   }
+   trayProbe.Report();
    }
    if(!Require(visibleFrames>=15&&partner30.RefillVisual&&!partner30.RefillVisual.gameObject.activeSelf,$"NPC glass refill tracked and released over {visibleFrames} samples"))yield break;
    if(!Require(least==12&&most==20,$"NPC cosmetic count {least} to {most}"))yield break;
@@ -1734,6 +1746,10 @@ namespace ValleyCamcorder
     if(npc.Response==ValleyCharacterDemo.Greeting.Talking)break;
     Debug.Log($"Review approach {sector}: delta {npc.Position-player.transform.position}, busy {gear.Busy}, grounded {player.GetComponent<CharacterController>().isGrounded}, battle {player.BattleLive}, response {npc.Response}");
    }
+   inspectionBody.RestoreDisplay();
+   var handL=player.hands.WeaponLeft;var handR=player.hands.WeaponRight;
+   float initialLeft=handL.frame.localScale.y,initialRight=handR.frame.localScale.y;
+   exchangeBody=inspectionBody;
    avatar.ThirdPerson=true;
    if(!Require(npc.Response==ValleyCharacterDemo.Greeting.Talking,"Proximity greeting before exchange"))yield break;
    player.Step(.02f,new ValleyPlayer.Controls{freeze=true});
@@ -1787,18 +1803,37 @@ namespace ValleyCamcorder
    yield return Frames(80,default);
    if(!Require(!toy.gameObject.activeSelf,"Patrol prop hidden after gesture"))yield break;
    Debug.Log($"PATROL VIEWS refill={refillView} exchange={exchangeView} inspect={handView} ranges={rangeViews}/3");
+   // Verify the actual third-person hands at the end of a rendered
+   // frame, never a partially restored fixed-update pose.
+   yield return new WaitForEndOfFrame();
+   float rendered=exchangeBody.DisplayFactor;
+   float leftSize=handL.frame.localScale.y/initialLeft,rightSize=handR.frame.localScale.y/initialRight;
+   bool handScale=exchangeBody.ExternalBodyFrame&&gear.Visible&&gear.Selected==1&&rendered>0&&rendered<1&&
+     Mathf.Abs(leftSize-rendered)<.0001f&&Mathf.Abs(rightSize-rendered)<.0001f;
+   Debug.Log($"ACTING SCALE id={gear.Selected} requested={rendered:F4} left={leftSize:F5} right={rightSize:F5} activeL={handL.frame.gameObject.activeInHierarchy} activeR={handR.frame.gameObject.activeInHierarchy} pass={handScale}");
    var poses=new[]{"wave","think","splayed","cover_mouth","open_palm","finger_gun","fist","clasp","rest"};
-   foreach(var side in new[]{player.hands.WeaponLeft,player.hands.WeaponRight}){
+   var poseChecks=new List<(bool ok,string text)>();
+   foreach(var side in new[]{handL,handR}){
     foreach(string pose in poses){
-     float worst=0;
+     float worst=0,nearest=float.PositiveInfinity;
+     int atTick=0,first=-1,second=-1;
      for(int f=1;f<=40;f++){
       side.ActingPose(pose,Mathf.Clamp01(f/15f),.02f);
       worst=Mathf.Max(worst,side.PadOverlap());
+      for(int i=0;i<4;i++)for(int j=i+1;j<5;j++){
+       float gap=Vector3.Distance(side.DigitPad(i),side.DigitPad(j));
+       if(gap>=nearest)continue;
+       nearest=gap;atTick=f;first=i;second=j;
+      }
      }
-     if(!Require(worst<.001f,$"Acting {side.frame.name} {pose} pad overlap {worst*1000:F2} mm"))yield break;
+     Debug.Log($"ACTING PADS left={side==handL} pose={pose} samples=40 closest={first}/{second} tick={atTick} distanceMm={nearest*1000:F3} overlapMm={worst*1000:F3}");
+     poseChecks.Add((worst<.001f,$"Acting {side.frame.name} {pose} pad overlap {worst*1000:F2} mm"));
     }
     side.ActingPose("rest",0,.02f);
    }
+   exchangeBody.RestoreDisplay();exchangeBody=null;
+   if(!Require(handScale,"Acting hands have one application of the third-person presentation scale"))yield break;
+   foreach(var check in poseChecks)if(!Require(check.ok,check.text))yield break;
    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS "+passed.Count+" live marble assertions\n"+string.Join("\n",passed));Exit(0);
   }
   float centreLight;
@@ -1880,6 +1915,79 @@ namespace ValleyCamcorder
    CaptureAt(name,center+offset,center,gear.Action=="inspect"?72:46);
   }
   void CaptureProjectile(string name,Vector3 at,float radius)=>CaptureAt(name,at+new Vector3(radius*5,radius*3,-radius*5),at,34);
+  // The refill has a rectangular flat underside in Mascots, id 28. Clip the posed
+  // glove triangles to its two long edges. A vertex-only sample misses the
+  // thumb crossing the front lip. Both transforms share handL, so use the
+  // local matrices to avoid subtracting two large map coordinates.
+  sealed class PatrolTrayProbe:IDisposable{
+   readonly Mesh bake=new Mesh();
+   readonly List<Vector3> points=new();
+   readonly List<int> indices=new();
+   readonly string[] names={"Mascot 8","Mascot 20","Mascot 21","Mascot 22","Mascot 23"};
+   Bounds bottom;
+   int samples;
+   float peakGap,peakOverlap;
+   string deepest="none";
+   public void Dispose(){UnityEngine.Object.Destroy(bake);}
+   static Matrix4x4 Local(Transform t)=>Matrix4x4.TRS(t.localPosition,t.localRotation,t.localScale);
+   bool ReadBottom(Transform tray){
+    if(!tray.TryGetComponent<MeshFilter>(out var filter)||!filter.sharedMesh||!filter.sharedMesh.isReadable)return false;
+    filter.sharedMesh.GetVertices(points);
+    if(points.Count==0)return false;
+    float floor=points.Min(p=>p.z);
+    bottom=new Bounds(points.First(p=>p.z==floor),Vector3.zero);
+    foreach(var p in points)if(Mathf.Abs(p.z-floor)<.000001f)bottom.Encapsulate(p);
+    return bottom.size.x>.17f&&bottom.size.y>.036f;
+   }
+   internal bool Sample(Transform tray){
+    if(samples==0&&!ReadBottom(tray))return false;
+    var inverse=Local(tray).inverse;
+    float mm=tray.TransformVector(Vector3.forward).magnitude*1000;
+    float low=bottom.min.y,high=bottom.max.y,floor=bottom.min.z;
+    float palm=float.NegativeInfinity;
+    foreach(string name in names){
+     var node=tray.parent.Find(name);
+     if(!node||!node.TryGetComponent<SkinnedMeshRenderer>(out var glove)||!glove.enabled||glove.forceRenderingOff||
+        !glove.sharedMesh||!glove.sharedMesh.isReadable||glove.sharedMesh.subMeshCount!=1)return false;
+     glove.BakeMesh(bake,false);
+     bake.GetVertices(points);
+     glove.sharedMesh.GetTriangles(indices,0);
+     if(points.Count!=glove.sharedMesh.vertexCount||indices.Count==0)return false;
+     var toTray=inverse*Local(node);
+     float top=float.NegativeInfinity;
+     float left=bottom.min.x,right=bottom.max.x;
+     for(int i=0;i<points.Count;i++){
+      var v=points[i];
+      var p=toTray.MultiplyPoint3x4(v);
+      if(!float.IsFinite(p.sqrMagnitude))return false;
+      points[i]=p;
+      // Every glove vertex is inside both short ends. Reject an incomplete
+      // sample if the model changes instead of extending the support plane.
+      if(p.x<left||p.x>right)return false;
+      if(p.y<low||p.y>high)continue;
+      top=Mathf.Max(top,p.z);
+      if(name==names[0]&&Mathf.Abs(v.x)<.031f)palm=Mathf.Max(palm,p.z);
+     }
+     for(int i=0;i<indices.Count;i+=3){
+      var a=points[indices[i]];var b=points[indices[i+1]];var c=points[indices[i+2]];
+      Clip(a,b);Clip(b,c);Clip(c,a);
+     }
+     void Clip(Vector3 a,Vector3 b){
+      if((a.y<low)!=(b.y<low))top=Mathf.Max(top,a.z+(b.z-a.z)*((low-a.y)/(b.y-a.y)));
+      if((a.y>high)!=(b.y>high))top=Mathf.Max(top,a.z+(b.z-a.z)*((high-a.y)/(b.y-a.y)));
+     }
+     float overlap=(top-floor)*mm;
+     if(overlap>peakOverlap){peakOverlap=overlap;deepest=name;}
+    }
+    if(float.IsInfinity(palm)||!float.IsFinite(mm)||mm<=0)return false;
+    peakGap=Mathf.Max(peakGap,(floor-palm)*mm);
+    samples++;
+    return true;
+   }
+   internal void Report(){
+    Debug.Log($"PATROL TRAY samples={samples} baseMm={bottom.size*1000:F3} palmGapMm={peakGap:F4} overlapMm={peakOverlap:F4} deepest={deepest}");
+   }
+  }
   sealed class PatrolAttachment{
    Transform palm;
    float peakSocket,peakScale,peakSize,lastLength;

@@ -1945,6 +1945,7 @@ namespace ValleyCamcorder
             bool muzzle=SweepCarry(shoulder,end,radius,out var lip);
             if(!hand&&!muzzle&&extension.sqrMagnitude>.04f)
                 muzzle=SweepCarry(point,end,radius,out lip);
+            if(contactTurn!=null){contactTurn.hand=hand;contactTurn.tip=muzzle;}
             float target=0;
             bool level=GroundGun||flagSelected;
             // Contact can shorten the reach or turn the gun in the horizontal
@@ -2134,19 +2135,96 @@ namespace ValleyCamcorder
                 hipOffset=ProjectHip();
                 hipPointReady=true;
             }
+            if(contactTurn!=null)SampleContactTurn(contactTurn);
+        }
+
+        // Optional --contact-turn capture. Use the same palm reference as
+        // ValleyHands.Drive, compared to the post-clearance weapon sockets.
+        // Missing hands stay unmeasured; no threshold or pose writes here.
+        sealed class ContactTurnReview {
+            internal string name;
+            internal int tick,warps,both,covered;
+            internal bool hand,tip;
+            internal float maxRight,maxLeft;
+        }
+        ContactTurnReview contactTurn;
+        internal void BeginContactTurn(string label){
+            EndContactTurn();
+            contactTurn=new ContactTurnReview{name=label};
+            Debug.Log($"CONTACT TURN BEGIN name={label} frame={Time.frameCount}");
+        }
+        internal void EndContactTurn(){
+            var trace=contactTurn;
+            if(trace==null)return;
+            Debug.Log($"CONTACT TURN END name={trace.name} frames={trace.tick} warps={trace.warps} covered={trace.covered} both={trace.both} peakRmm={(trace.both>0?trace.maxRight:float.NaN):F3} peakLmm={(trace.both>0?trace.maxLeft:float.NaN):F3}");
+            contactTurn=null;
+        }
+        void SampleContactTurn(ContactTurnReview trace){
+            int tick=trace.tick++;
+            if(!Visible||!GroundGun||!owner.hands||owner.FitThirdPersonShot){
+                Debug.Log($"CONTACT TURN FRAME name={trace.name} tick={tick} frame={Time.frameCount} measured=False visible={Visible}");
+                return;
+            }
+            float Gap(ValleyHands.Chain hand,ValleyHandContact? socket,bool support){
+                if(hand==null||!hand.frame||!hand.frame.gameObject.activeInHierarchy||!hand.ContactActive||
+                   !hand.GripLocked||!socket.HasValue||!socket.Value.Anchored)return float.NaN;
+                var grip=socket.Value;
+                if(owner.hands.FemaleWeaponHands)grip=FitPalm(grip,support);
+                return Vector3.Distance(hand.PalmContact,grip.Point+ServiceOffset(support))*1000;
+            }
+            var main=MainHand;
+            var r=Gap(owner.hands.CurrentRight,main,false);
+            var l=Gap(owner.hands.CurrentLeft,SupportHand,true);
+            bool both=float.IsFinite(r+l);
+            if(both){
+                ++trace.both;
+                trace.maxRight=Mathf.Max(trace.maxRight,r);trace.maxLeft=Mathf.Max(trace.maxLeft,l);
+            }
+            if(trace.hand||trace.tip)++trace.covered;
+            float depth=camera.transform.InverseTransformPoint(main.Point).z;
+            var relative=owner.transform.InverseTransformDirection(tuck)*1000;
+            Debug.Log($"CONTACT TURN FRAME name={trace.name} tick={tick} frame={Time.frameCount} warp={trace.warps} yaw={owner.transform.eulerAngles.y:F2} id={Selected} draw={Draw:F3} busy={Busy} handHit={trace.hand} tipHit={trace.tip} fold={fold:F2} tuckMm={relative:F2} depthMm={depth*1000:F2} measured={both} palmRmm={r:F3} palmLmm={l:F3}");
+        }
+
+        void ResetCarryPose(){
+            clearancePose=default;
+            tuck=tuckVelocity=Vector3.zero;fold=foldRate=0;
+            bearingValid=wasTouching=false;
+            barrelRise=barrelRate=groundLift=groundVelocity=disturbance=0;
+            inertial=loadVelocity=Vector2.zero;
+        }
+        internal void AfterWarp(){
+            if(contactTurn!=null){
+                var trace=contactTurn;
+                ++trace.warps;
+                Debug.Log($"CONTACT TURN RESET name={trace.name} tick={trace.tick} warp={trace.warps} previousYaw={(bearingValid?priorBearing:float.NaN):F2} nextYaw={owner.transform.eulerAngles.y:F2} previousTuckMm={tuck.magnitude*1000:F2} previousFold={fold:F2}");
+                trace.hand=trace.tip=false;
+            }
+            // An old collision belongs to the previous location. Preserve
+            // the item, reload and ammunition. The new pose sweeps afresh.
+            motion=default;
+            doorStop=nearObstruction=null;
+            hipPointReady=HipBlocked=false;
+            CrawlPivot=Quaternion.identity;CarDeflection=0;
+            ResetCarryPose();
         }
         internal void SettleLoad(float dt){
             CrawlPivot=Quaternion.identity;CarDeflection=0;
             if(!Visible||dt<=0||owner.Car||owner.Bicycle||owner.Swimming){
-                clearancePose=default;
-                tuck=tuckVelocity=Vector3.zero;fold=foldRate=0;
-                bearingValid=wasTouching=false;
-                barrelRise=barrelRate=groundLift=groundVelocity=disturbance=0;
-                inertial=loadVelocity=Vector2.zero;
+                ResetCarryPose();
                 return;
             }
             float bearing=owner.transform.eulerAngles.y,velocity=owner.LauncherTravelSpeed;
-            float turn=bearingValid?Mathf.Clamp(Mathf.DeltaAngle(priorBearing,bearing)/dt,-440,440):0;
+            float deltaYaw=bearingValid?Mathf.DeltaAngle(priorBearing,bearing):0;
+            if(deltaYaw!=0&&GroundGun&&(tuck.sqrMagnitude>0||tuckVelocity.sqrMagnitude>0)){
+                // Carry the previous shortening with the new body heading.
+                // Otherwise a retreat from a wall becomes a forward push on
+                // a fast about-face. Current sweeps still use world geometry.
+                var turnWithBody=Quaternion.AngleAxis(deltaYaw,Vector3.up);
+                tuck=turnWithBody*tuck;
+                tuckVelocity=turnWithBody*tuckVelocity;
+            }
+            float turn=Mathf.Clamp(deltaYaw/dt,-440,440);
             float accel=bearingValid?Mathf.Clamp((velocity-loadSpeed)/dt,-10,10):0;
             bearingValid=true;priorBearing=bearing;loadSpeed=velocity;
             float pace=Mathf.Clamp01(velocity/4.8f);

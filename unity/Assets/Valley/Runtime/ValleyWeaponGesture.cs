@@ -85,6 +85,10 @@ namespace ValleyCamcorder
             var outward=basis.right*side+basis.up*.50f;
             var fit=FittedGrip(true);
             if(fit==null)return outward*(.005f*strokeMix);
+            // The 6 support index lies under the scanned guard. Lifting
+            // toward the top cuts through the guard. Trace the underside
+            // toward the front instead, using the original timing and arc.
+            if(Selected==6)outward=basis.forward;
             // The distal pad cannot move in a straight line when a nearly
             // extended finger lifts. Describe the target on its own MCP arc
             // in the moving fore-end frame, clear of the middle finger.
