@@ -340,7 +340,11 @@ namespace ValleyCamcorder
     map.landmarks=valleyMarks;map.fieldBounds=valleyLimits;return false;
    }
    chart=registration;
-   if(atEstate==ValleyBlock.Active)return true;
+   // Rebuild the berths when a floor letter returns to the street.
+   if(atEstate==ValleyBlock.Active){
+    if(atEstate)SwitchField(chart);
+    return true;
+   }
    atEstate=ValleyBlock.Active;
    quarter.gameObject.SetActive(atEstate);
    ShowHwayang(!atEstate);

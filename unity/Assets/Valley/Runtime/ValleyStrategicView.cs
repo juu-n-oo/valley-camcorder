@@ -825,7 +825,14 @@ namespace ValleyCamcorder
                 if(s.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(s.x,s.y)))continue;
                 float w=PinWidth(site.label,h,post?.level);
                 site.planPin=new Rect(s.x-.5f*w,Screen.height-s.y-.5f*h,w,h);
-                if(post!=null&&post.InBuilding)site.planPin=RoomPin(site.planPin,scale);
+                // A former street letter can now be a floor pin. Reserve
+                // all fixed labels (including both HQs) before moving
+                // indoor ones, regardless of their order in the chart.
+                if(post==null||!post.InBuilding)bayObstacles[bayObstacleCount++]=site.planPin;
+            }
+            if(Managed)foreach(var site in sites){
+                if(site.planPin.width<=0||!byLabel.TryGetValue(site.label,out var post)||!post.InBuilding)continue;
+                site.planPin=RoomPin(site.planPin,scale);
                 bayObstacles[bayObstacleCount++]=site.planPin;
             }
             foreach(var site in sites){

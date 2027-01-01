@@ -378,13 +378,21 @@ namespace ValleyCamcorder {
                 float footGap=Vector2.Distance(foot,site.pixel)*layout.metresPerPixel;
                 float wheelGap=Vector2.Distance(wheels,site.pixel)*layout.metresPerPixel;
                 bool active=byLabel.TryGetValue(site.id,out var post)&&!post.home&&!post.locked&&!post.disabled;
-                bool enter=!active||ArrivalPad(post,foot,out _);
-                bool park=!active||ArrivalPad(post,wheels,out _);
+                // Routing cells outlive the objective that occupied them. A
+                // dealt indoor flag has its own entrance and no vehicle bay.
+                // Still check the original street links and the actual floor.
+                bool indoor=active&&post.InBuilding;
+                bool enter=!active||(indoor?
+                    layout.Contains(post.level.entrance)&&post.level.Accepts(post.point)&&
+                    ValleyTower.TryNode(post.level.building,post.level.floor,"Entrance",out var threshold)&&
+                    (threshold-post.level.entrance).sqrMagnitude<.001f:
+                    ArrivalPad(post,foot,out _));
+                bool park=!active||(indoor?!post.parking&&post.level.marker.noParking:ArrivalPad(post,wheels,out _));
                 int local=0,bends=0;
                 bool near=(!walk||streets.LastLinks(i,false,ref local,ref bends))&&
                           (!drive||streets.LastLinks(i,true,ref local,ref bends));
                 pass&=footGap<8&&wheelGap<8&&enter&&park&&near;
-                Debug.Log($"MATCH STREET REACH id={site.id} marker={site.pixel:F1} foot={foot:F1} wheel={wheels:F1} footOffsetM={footGap:F3} wheelOffsetM={wheelGap:F3} walkShift={walk} wheelShift={drive} active={active} footInside={enter} wheelInside={park} local={local} bends={bends} linked={near}");
+                Debug.Log($"MATCH STREET REACH id={site.id} marker={site.pixel:F1} foot={foot:F1} wheel={wheels:F1} footOffsetM={footGap:F3} wheelOffsetM={wheelGap:F3} walkShift={walk} wheelShift={drive} active={active} indoor={indoor} ingress={enter} parkingRule={park} local={local} bends={bends} linked={near}");
             }
             return pass;
         }

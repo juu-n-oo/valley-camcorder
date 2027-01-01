@@ -255,7 +255,7 @@ namespace ValleyCamcorder {
                     // A floor is a valid infantry origin even though it can
                     // never issue a vehicle. It is absent from the street chart.
                     if(post.InBuilding){
-                        if(post.level.redeploy)player.RegisterMatchOrigin(post.id,post.point);
+                        if(post.level.redeploy)player.RegisterStoryOrigin(post.id,post.point);
                     }else if(post.parking)player.RegisterMatchBase(post.id,post.point,true);
                 }
                 byLabel[post.id]=post;
@@ -342,6 +342,7 @@ namespace ValleyCamcorder {
                 for(int i=0;i<members.Length;i++)members[i].team=i==0?local:i==1?0:1;
             }
             SetupObjectives();
+            if(ReviewMatch&&BattleRules.Has("--district-audit")&&!CheckDistrict())Debug.LogError("DISTRICT CHECK FAILED");
             PlanOpening();
             BeginApproachReview();
             player.opponentTempo=Rules.difficulty==0?.65f:Rules.difficulty==2?1.48f:1;
@@ -434,6 +435,15 @@ namespace ValleyCamcorder {
     }
     public sealed partial class ValleyPlayer {
         internal int MatchOrigin(string id)=>baseLabels.IndexOf(id);
+        internal void RegisterStoryOrigin(string id,Vector3 pad){
+            int origin=RegisterMatchOrigin(id,pad);
+            // A letter that moved upstairs must not keep the bike and
+            // vehicle pads surveyed under the same label on the street.
+            bays.RemoveAll(b=>b.site==origin);
+            for(int k=postBase.Count-1;k>=0;k--)if(postBase[k]==origin){
+                postBase.RemoveAt(k);stations.RemoveAt(k);
+            }
+        }
         internal int RegisterMatchOrigin(string id,Vector3 pad){
             int i=MatchOrigin(id);
             if(i<0){i=bases.Count;baseLabels.Add(id);bases.Add(pad);}

@@ -89,17 +89,22 @@ namespace ValleyCamcorder
             (levelMode.closed==null||Array.IndexOf(levelMode.closed,id)<0);
 
         void ResetLevels(){
-            if(levelPosts.Count>0&&sites!=null)
-                sites=Array.FindAll(sites,s=>!levelSites.TryGetValue(s.label,out var rec)||!rec.Indoor);
+            if(streetChart!=null)sites=streetChart;
+            streetChart=null;districtDealt=false;
             levelSites.Clear();levelPosts.Clear();
             levelMode=null;levelSet=null;
         }
         void AppendLevelSites(){
             if(levelPosts.Count==0)return;
+            // Rebuilding a survey must neither restore the ground copy
+            // under a new floor pin nor pick another set of floors.
+            streetChart=(Site[])sites.Clone();
             foreach(var p in levelPosts){
-                if(Array.Exists(sites,s=>s.label==p.id))continue;
-                Array.Resize(ref sites,sites.Length+1);
-                sites[^1]=new Site{label=p.id,ground=p.centre,marker=p.centre+Vector3.up*.3f,available=true};
+                int index=Array.FindIndex(sites,s=>s.label==p.id);
+                if(index<0){
+                    index=sites.Length;Array.Resize(ref sites,index+1);
+                }
+                sites[index]=new Site{label=p.id,ground=p.centre,marker=p.centre+Vector3.up*.3f,available=true};
                 scores.TryAdd(p.id,new Occupation());
             }
             int total=Array.FindAll(sites,p=>p.available&&p.label.Length==1).Length;
@@ -125,7 +130,8 @@ namespace ValleyCamcorder
                     levelSites.TryAdd(p.id,p);
                 }
                 bool outdoor=BattleRules.Has("--match-ground-only");
-                if(!outdoor&&levelMode.extra!=null)foreach(string key in levelMode.extra){
+                if(!outdoor)PlanDistrict();
+                if(!outdoor&&!districtDealt&&levelMode.extra!=null)foreach(string key in levelMode.extra){
                     if(string.IsNullOrEmpty(key)||levelSites.ContainsKey(key)||Array.Exists(layout.points,p=>p.id==key))continue;
                     var p=Array.Find(levelSet.posts,v=>v!=null&&v.id==key);
                     if(p==null||!BuildingOpen(p.building))continue;
