@@ -82,13 +82,13 @@ namespace ValleyCamcorder
         // as it moves onto a bank; a damp sole must not also darken the knee.
         float crest,film,residual,recent;
         static readonly int Tide=Shader.PropertyToID("_FieldTide");
-        readonly float[] putAway=new float[ValleyMelee.Yedo+1];
+        readonly float[] putAway=new float[ValleyEagle.LastField+1];
         int previousSlot=-1,rubFrame=-1;
         float wallDistance,tipRadius;
         Vector3 tipPoint;
-        readonly FieldFinish[] guns=new FieldFinish[ValleyMelee.Yedo+1],tips=new FieldFinish[ValleyMelee.Yedo+1];
+        readonly FieldFinish[] guns=new FieldFinish[ValleyEagle.LastField+1],tips=new FieldFinish[ValleyEagle.LastField+1];
         ValleyMelee Close=>local?owner.melee:actor?actor.melee:null;
-        int slot=>Close is {Active:true} melee?melee.id:local?Mathf.Clamp(owner.Equipment.Selected,0,ValleyMelee.Yedo):0;
+        int slot=>Close is {Active:true} melee?melee.id:local?Mathf.Clamp(owner.Equipment.Selected,0,ValleyEagle.LastField):0;
         internal void Rub(Vector3 normal,Vector3 velocity){
             if(rubFrame==Time.frameCount)return;
             rubFrame=Time.frameCount;

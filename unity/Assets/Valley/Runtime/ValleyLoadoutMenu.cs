@@ -61,7 +61,7 @@ namespace ValleyCamcorder
             "","CAR RIFLE","CAR PISTOL","MARBLE","EMPTY","FLAG","EAGLE","G18","REVOLVER","M9",
             "MAC-10","UZI","SPAS-12","M1887","M1897","M30","SUPPLY","AID","FAL","KAR98",
             "M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT","BENELLI","CHEYTAC",
-            "WAND","BREAD","PIG","CLUB","YEDO"};
+            "WAND","BREAD","PIG","CLUB","YEDO","M60","PECHENEG"};
         void LoadoutPanel(){
             var data=player.Loadout;
             if(Time.unscaledTime>overwriteUntil)overwrite=-1;

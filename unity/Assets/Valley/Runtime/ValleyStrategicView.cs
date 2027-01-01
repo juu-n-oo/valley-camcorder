@@ -1145,7 +1145,7 @@ namespace ValleyCamcorder
             var gear=player.Equipment;
             bool melee=player.CloseWeapon&&player.melee.root&&player.melee.root.gameObject.activeInHierarchy;
             bool gun=!melee&&gear!=null&&gear.Visible;
-            bool firearm=gun&&gear.Selected is >=6 and <=29;
+            bool firearm=gun&&gear.Selected is >=6 and <=29 or 35 or 36;
             if(!melee&&(!gun||!gear.Busy&&(!firearm||gear.eagle.kick<=0)))return;
             if(!reticleAvatar)reticleAvatar=player.GetComponent<ValleyNajin>();
             if(reticleAvatar&&reticleAvatar.ThirdPersonView)return;

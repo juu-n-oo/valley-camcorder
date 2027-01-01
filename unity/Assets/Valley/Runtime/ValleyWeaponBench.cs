@@ -122,7 +122,7 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyTape
     {
-        internal static readonly int[] BenchIds={1,2,3,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34};
+        internal static readonly int[] BenchIds={1,2,3,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36};
         IEnumerator ReviewStrikePose(string folder,bool save){
             var visual=player.GetComponent<ValleyNajin>();
             var camera=player.view;
@@ -1195,7 +1195,7 @@ namespace ValleyCamcorder
             try{
                 avatar.ThirdPerson=third;
                 foreach(int id in BenchIds){
-                    if(id==5||id>29||only>0&&id!=only)continue;
+                    if(id==5||id>29&&!ValleyEagle.IsBeltGun(id)||only>0&&id!=only)continue;
                     bool scope=id is 19 or 26 or 27 or 29;
                     bool photo=save&&(scope||only>0||id is 1 or 2 or 3 or 6 or 11 or 12 or 15);
                     int tests=scope||only>0||wallAll||id is 2 or 3 or 6 or 12?2:1;
@@ -1452,7 +1452,7 @@ namespace ValleyCamcorder
             if(body)body.ReviewStepSeconds=dt;
             try{
                 foreach(int id in BenchIds){
-                    if((id<6&&(!toys||id>3))||id>29||only!=0&&id!=only)continue;
+                    if((id<6&&(!toys||id>3))||id>29&&!ValleyEagle.IsBeltGun(id)||only!=0&&id!=only)continue;
                     gear.ReviewClearShots();
                     player.BenchBegin(id);
                     player.Step(dt,new ValleyPlayer.Controls{slot=id});
@@ -1520,7 +1520,7 @@ namespace ValleyCamcorder
                 if(body)body.ReviewStepSeconds=null;
             }
             Debug.Log($"SIGHT-PAIR END count={count} failures={failures}");
-            Application.Quit(failures==0&&count==(only==0?toys?25:22:1)?0:1);
+            Application.Quit(failures==0&&count==(only==0?toys?27:24:1)?0:1);
         }
 
         IEnumerator ReviewHandling(string folder,bool lab){
@@ -1564,6 +1564,8 @@ namespace ValleyCamcorder
             int count=0,errors=0;
             float dt=1f/Mathf.Clamp(Option("--weapon-fps",30),20,240);
             bool fast=Has("--weapon-bench-fast");
+            if(Has("--belt-review")){yield return ReviewBelts(folder,only,save);yield break;}
+            if(Has("--mounted-mix")){yield return ReviewMountedMix(folder);yield break;}
             if(Has("--weapon-line")){
                 yield return ReviewBoreLine(folder,only,save,Has("--weapon-line-third"),
                     Has("--line-prone"),Has("--line-crouch"),Has("--line-wall-all"));yield break;
@@ -1608,7 +1610,7 @@ namespace ValleyCamcorder
             foreach(int id in ids){
                 FieldUniform.Wear((FieldRole)(id%3),player);
                 bool melee=ValleyMelee.IsWeapon(id);
-                bool gun=id is >=6 and <=29;
+                bool gun=ValleyEagle.IsFirearm(id);
                 bool scope=ValleyEquipment.IsSniper(id);
                 player.BenchBegin(id);
                 player.Step(dt,new ValleyPlayer.Controls{slot=id});
@@ -1708,7 +1710,7 @@ namespace ValleyCamcorder
                     bool sampled=false;
                     int armSection=Has("--arm-section")?0:6;
                     ServicePath rightPath=default,leftPath=default;
-                    for(float t=0;t<6&&gear.Busy;t+=dt){
+                    for(float t=0;t<(gear.eagle.BeltFed?11:6)&&gear.Busy;t+=dt){
                         player.Step(dt,default);
                         if(scope)lowest=Mathf.Min(lowest,gear.ScopePosition);
                         if(verify&&gear.eagle.reload>0){
@@ -1752,7 +1754,7 @@ namespace ValleyCamcorder
                         int total=gear.Total;
                         player.Step(dt,new ValleyPlayer.Controls{reload=true});
                         float progress=0;
-                        for(float t=0;t<4&&gear.Busy;t+=dt){
+                        for(float t=0;t<(ValleyEagle.IsBeltGun(id)?9:4)&&gear.Busy;t+=dt){
                             progress=gear.BenchPhase;
                             if(progress>=(step==1?(id==19?.49f:id==15?.436f:.694f):.13f))break;
                             player.Step(dt,default);
@@ -1762,7 +1764,7 @@ namespace ValleyCamcorder
                         int other=id==6?9:6;
                         int saved=player.gadgets[0];player.gadgets[0]=other;
                         player.Step(dt,new ValleyPlayer.Controls{trigger=!change,slot=change?other:0});
-                        for(float t=0;t<6&&gear.Busy;t+=dt)player.Step(dt,default);
+                        for(float t=0;t<(ValleyEagle.IsBeltGun(id)?10:6)&&gear.Busy;t+=dt)player.Step(dt,default);
                         if(change){
                             player.Step(dt,new ValleyPlayer.Controls{slot=id});
                             for(float t=0;t<.8f;t+=dt)player.Step(dt,default);

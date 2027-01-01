@@ -79,6 +79,22 @@ namespace ValleyCamcorder
             yield return null;
             yield return Frame(save?"Empty":"Restored");
             if(save){
+                if(BattleRules.Has("--belt-menu")){
+                    var initial=(int[])player.gadgets.Clone();
+                    int original=kit.active.held;
+                    yield return ReviewTap(763,97);
+                    Check("belt-tab",category==12);
+                    yield return ReviewTap(47,590);
+                    foreach(int id in new[]{ValleyEagle.M60,ValleyEagle.Pecheneg}){
+                        int x=id==ValleyEagle.M60?500:788;
+                        yield return ReviewTap(x,283);yield return ReviewTap(x,283);
+                        yield return null;
+                        yield return Frame("Machine-"+id);
+                        Check("belt-"+id,player.gadgets[0]==id&&CanEquip(id)&&kit.active.Valid());
+                    }
+                    SetPack(initial,original);category=1;slot=0;
+                    yield return null;
+                }
                 // Use the ordinary mouse-down/up handlers for slot 2, the
                 // M9 tile, the starting item and all preset commands.
                 yield return ReviewTap(126,591);
@@ -112,7 +128,7 @@ namespace ValleyCamcorder
                 yield return ReviewTap(879,597);
                 yield return ReviewTap(879,597);
                 Check("independent-slots",Presets());
-                yield return ReviewTap(704,152);
+                yield return ReviewTap(837,175); // EXTRAS occupies row three.
                 yield return ReviewTap(887,221);
                 yield return ReviewTap(830,315);
                 yield return ReviewTap(830,315);

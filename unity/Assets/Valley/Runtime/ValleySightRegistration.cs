@@ -33,6 +33,8 @@ namespace ValleyCamcorder
             24=>new(2,134.22f,183,2.1f,132.68f,468),
             25=>new(12.8f,147.82f,-54,12.9f,148.4f,218),
             28=>new(-3.4f,108.8f,16,-2.6f,111.48f,665),
+            M60=>new(0,171,121,0,171,657),
+            Pecheneg=>new(0,139,99,0,139,711),
             _=>new(0,135,0,0,135,180)
         };
         // Each local trim follows its parent in FitScan. In particular, the
@@ -71,7 +73,7 @@ namespace ValleyCamcorder
         }
         static bool TrimActive(MeshRenderer part,Transform holder)=>
             part&&part.enabled&&!part.forceRenderingOff&&part.transform.parent==holder;
-        internal bool OpticalTrimVisible=>!HasTrim||
+        internal bool OpticalTrimVisible=>BeltFed?BeltSightReady:!HasTrim||
             TrimActive(opticShell,TrimBack)&&TrimActive(opticEnamel,TrimBack)&&
             (WeaponId!=15||TrimActive(opticSocket,root))&&
             (WeaponId is not (6 or 7)||TrimActive(opticTip,TrimFront)&&TrimActive(opticStripe,TrimFront));

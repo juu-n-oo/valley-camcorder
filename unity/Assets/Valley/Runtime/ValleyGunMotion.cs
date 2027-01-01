@@ -16,7 +16,7 @@ namespace ValleyCamcorder
             travel=mm*.001f;this.rate=rate;this.shoulder=shoulder;
             this.breath=breath;this.arc=arc;this.inertia=inertia;
         }
-        static readonly ValleyGunFeel[] settings=new ValleyGunFeel[30];
+        static readonly ValleyGunFeel[] settings=new ValleyGunFeel[ValleyEagle.LastField+1];
         static ValleyGunFeel(){
             //                 rise   yaw  roll   mm   rate  body breath span lag
             settings[1] =new( 3.1f, .25f,-.79f, 22,20.2f, .93f,1.88f,.96f,1.17f); // car belt
@@ -45,6 +45,8 @@ namespace ValleyCamcorder
             settings[27]=new(11.2f, .98f,2.30f, 49,14.8f,1.36f,1.51f,.69f,1.45f); // Barrett
             settings[28]=new(10.2f,-.74f,1.93f, 36,18.6f,1.16f,1.87f,.82f,1.11f); // Benelli
             settings[29]=new(10.1f,-.81f,1.18f, 43,15.4f,1.27f,1.57f,.65f,1.36f); // CheyTac
+            settings[35]=new( 5.2f,-.47f,1.41f, 31,18.4f,1.34f,1.42f,.85f,1.45f); // M60
+            settings[36]=new( 4.3f, .51f,-1.18f,25,21.3f,1.21f,1.55f,.78f,1.32f); // Pecheneg
         }
         internal static ValleyGunFeel For(int id)=>id>0&&id<settings.Length?settings[id]:default;
     }

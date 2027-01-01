@@ -349,11 +349,12 @@ namespace ValleyCamcorder
             {
                 var ammo=Tag(left+inset,ammoY,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
-                if(gear.Selected>=30)Tag(left+inset,reserveY,gear.Selected==30?"HOLD / RELEASE":gear.Selected==31?$"RMB  DETONATE  {gear.eagle.kit.Active}":"LMB  PLACE");
-                else Tag(left+inset,reserveY,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                if(gear.Selected is >=30 and <=32)Tag(left+inset,reserveY,gear.Selected==30?"HOLD / RELEASE":gear.Selected==31?$"RMB  DETONATE  {gear.eagle.kit.Active}":"LMB  PLACE");
+                else Tag(left+inset,reserveY,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 or 35 or 36 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
                 if(gear.Selected==13)Tag(left+inset,selectorY,"LEVER  /  SHELLS");
                 if(gear.Selected==12)Tag(left+inset,selectorY,"SEMI  /  SHELLS");
                 if(gear.Selected is 7 or 10 or 11||gear.Selected>=18&&gear.eagle.Selective) Tag(left+inset,selectorY,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
+                if(ValleyEagle.IsBeltGun(gear.Selected))Tag(left+inset,selectorY,gear.Busy?$"RELOAD  {Mathf.FloorToInt(100*gear.eagle.reload):00}%":"BELT  /  FULL AUTO");
                 if(gear.Selected==2) Tag(left+inset,selectorY,gear.Powered ? "Y  MOTOR  ON" : "Y  MOTOR  OFF");
             }
             if (!string.IsNullOrEmpty(caption))
@@ -475,7 +476,7 @@ namespace ValleyCamcorder
                     Fill(new Rect(i<0?x:x-pixel,j<0?y:y-radius*.38f,pixel,radius*.38f),edges);
                 }
             }
-            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29))t=1;
+            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 or 35 or 36))t=1;
             // First-person aim hands over to the physical front sight.
             // Keep the projected dot on the third-person camera.
             if(thirdPerson&&t>0){
@@ -601,6 +602,18 @@ namespace ValleyCamcorder
 
         static void MiniCarStrip(Rect rect,ValleyEquipment gear,float pad)
         {
+            if(ValleyEagle.IsBeltGun(gear.Selected)){
+                // Show ten ten-round runs, with a partial run for the last links.
+                float step=(rect.width-16)/10;
+                for(int group=0;group<10;group++){
+                    var band=new Rect(rect.x+8+step*group,rect.yMax-pad*.73f,
+                        Mathf.Max(1,step-2),Mathf.Max(2,pad*.49f));
+                    Fill(band,new Color(.21f,.18f,.37f));
+                    band.width*=Mathf.Clamp01((gear.Ammo-group*10)*.1f);
+                    if(band.width>0)Fill(band,new Color(.96f,.78f,.39f));
+                }
+                return;
+            }
             var w=(rect.width-16)/gear.Capacity;
             for(int i=0;i<gear.Capacity;i++)
             {

@@ -68,7 +68,7 @@ namespace ValleyCamcorder
             var args=System.Environment.GetCommandLineArgs();
             int first=System.Array.IndexOf(args,"--weapon-slot"),selected=0;
             if(first>=0&&(first+1>=args.Length||!int.TryParse(args[first+1],out selected)||
-                selected<6||selected>29||selected==16||selected==17)){
+                !ValleyEagle.IsFirearm(selected))){
                 Debug.LogError("WEAPON MIX invalid slot");Application.Quit(1);yield break;
             }
             var cam=player.view;
@@ -94,8 +94,8 @@ namespace ValleyCamcorder
                 Application.Quit(1);yield break;
             }
             if(listen)player.sound.Touch.Trace=true;
-            for(int index=0;index<(ids!=null?ids.Length:24);index++){
-                int id=ids!=null?ids[index]:index+6;
+            for(int index=0;index<(ids!=null?ids.Length:26);index++){
+                int id=ids!=null?ids[index]:index<24?index+6:index-24+ValleyEagle.M60;
                 if(id==16||id==17||(selected!=0&&selected!=id))continue;
                 if(compare)player.sound.ReviewRifleShelter=index>=3;
                 player.gadgets[1]=id;
@@ -148,7 +148,7 @@ namespace ValleyCamcorder
                 }
                 // The normal post-burst reload intentionally leaves a round.
                 // Start a separate empty action to exercise the live rack cue.
-                int stages=pistolTest?4:compare&&index<3?3:2;
+                int stages=pistolTest?4:gun.BeltFed||compare&&index<3?3:2;
                 int firedHulls=0;
                 for(int stage=0;stage<stages;stage++){
                     bool reload=pistolTest?(stage&1)!=0:stage>0,empty=pistolTest?stage>=2:stage==2;
@@ -158,18 +158,18 @@ namespace ValleyCamcorder
                     int rings=player.sound.BrassRings,landings=player.sound.BrassLandings,drops=player.sound.BrassDrops;
                     if(empty&&!pistolTest)gun.ammo=0;
                     var tap=cam.gameObject.AddComponent<ValleyMixTap>();
-                    tap.StartTap(reload?9:4);
+                    tap.StartTap(gun.BeltFed?14:reload?9:4);
                     yield return new WaitForSecondsRealtime(.085f);
                     int before=gun.ammo,count=gun.shots,hulls=gun.HullsEjected;
                     int shellHit=gun.HullContacts,bounced=gun.HullRebounds,foley=player.sound.HullCues,rolls=player.sound.HullRollCues;
                     bool started=false;
                     float t=0,worstMs=0,atWorst=0;
                     double previousFrame=Time.realtimeSinceStartupAsDouble;
-                    for(int frame=0;t<(reload?7f:2.12f);frame++){
+                    for(int frame=0;t<(reload&&gun.BeltFed?12f:reload?7f:2.12f);frame++){
                         float dt=Mathf.Clamp(Time.unscaledDeltaTime,.001f,.05f);
                         player.ReviewEndurance();
                         player.Step(dt,new ValleyPlayer.Controls{
-                            trigger=!reload&&frame==0,triggerHeld=!reload&&gun.Automatic&&t<.24f&&(!pistolTest||!empty),
+                            trigger=!reload&&frame==0,triggerHeld=!reload&&gun.Automatic&&t<(gun.BeltFed?.80f:.24f)&&(!pistolTest||!empty),
                             reload=reload&&frame==0});
                         t+=dt;
                         yield return null;
@@ -183,6 +183,7 @@ namespace ValleyCamcorder
                     yield return new WaitForSecondsRealtime(.43f);
                     string name=$"Gun{id:D2}-"+(reload?"Reload":"Fire");
                     if(compare)name+=empty?"-Empty":index<3?"-Open":"-Covered";
+                    if(gun.BeltFed&&empty)name+="-Empty";
                     if(pistolTest)name+=empty?"-Last":"-Regular";
                     // The mixer keeps running while Flush writes. Sample BEFORE
                     // disk IO to match the exported clip rather than disk speed.
@@ -244,6 +245,7 @@ namespace ValleyCamcorder
                 }
             }
             if(pistolTest)pass&=files==28;
+            if(ValleyEagle.IsBeltGun(selected))pass&=files==3;
             if(compare){player.sound.ReviewRifleShelter=null;pass&=files==15;}
             Debug.Log($"WEAPON MIX files={files} pass={pass}");
             Application.Quit(pass?0:1);

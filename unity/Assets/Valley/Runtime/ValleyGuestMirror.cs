@@ -297,7 +297,7 @@ namespace ValleyCamcorder
                     SuppressSleeves(hands.femaleRight);
                     if(reviewingSurface)Debug.Log($"MIRROR role={FieldUniform.Role} viewSleeves={viewOnly.Count-before} restoredParts={changed}");
                 }
-                if(player&&player.Equipment!=null&&player.Equipment.Selected is >=6 and <=29)
+                if(player&&player.Equipment!=null&&player.Equipment.Selected is >=6 and <=29 or 35 or 36)
                     player.Equipment.eagle?.RevealReflection(reflectedParts);
                 if(reviewingSurface&&player&&player.Equipment!=null)Debug.Log($"MIRROR GEAR slot={player.Equipment.Selected} parts={reflectedParts.Count}");
                 if(wireCheck!=null)Debug.Log($"WIRE-MIRROR reflected={wireCheck.CheckWireStock(true)}");

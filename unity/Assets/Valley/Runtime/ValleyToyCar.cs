@@ -58,7 +58,7 @@ namespace ValleyCamcorder
         internal int SourceWeapon;
         bool deflected;
         internal bool DirectPellet=>IsMarble&&!incoming&&!MatchOwner&&!deflected&&
-            (SourceWeapon is >=6 and <=15 or >=18 and <=29);
+            (SourceWeapon is >=6 and <=15 or >=18 and <=29 or 35 or 36);
         HashSet<ValleyFixture> struckTanks;
         internal bool Sinking => motion==Motion.Sink;
         internal bool AtRest => motion==Motion.Rest;

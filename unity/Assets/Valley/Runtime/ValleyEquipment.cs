@@ -89,7 +89,7 @@ namespace ValleyCamcorder
             revolver??=new ValleyEagle(owner,rig,revolver:true);
             // Warm the same instances used by the inventory before patrols draw them.
             if(eagle==null)
-                for(int i=ValleyEagle.FirstField;i<=ValleyEagle.LastField;i++)fieldKit[i]??=new ValleyEagle(owner,rig,model:i);
+                for(int i=ValleyEagle.FirstField;i<=ValleyEagle.LastField;i++)if(ValleyEagle.IsFieldItem(i))fieldKit[i]??=new ValleyEagle(owner,rig,model:i);
             eagle??=desert;
         }
         internal bool FlagSelected=>flagSelected;
@@ -393,14 +393,14 @@ namespace ValleyCamcorder
             if(desert==null)return;
             var piece=id switch{
                 6=>desert,7=>glock,8=>revolver,9=>m9,10=>mac,11=>uzi,12=>spas,13=>m1887,
-                14=>m1897,15=>m30,>=ValleyEagle.FirstField and <=ValleyEagle.LastField=>fieldKit[id],_=>null
+                14=>m1897,15=>m30,_ when ValleyEagle.IsFieldItem(id)=>fieldKit[id],_=>null
             };
             piece?.WarmReceiver();
         }
         public void Select(int slot)
         {
             if(ValleyResupply.IsFieldItem(slot)||owner.Bicycle&&!CycleAllowed(slot))return;
-            if(slot is >=6 and <=15 or >=ValleyEagle.FirstField and <=ValleyEagle.LastField){
+            if(slot is >=6 and <=15||ValleyEagle.IsFieldItem(slot)){
                 if(Selected==slot)return;
                 if(flagSelected&&!flagCase.Holstered){pending=slot;return;}
                 PrepareEagle();
@@ -549,7 +549,7 @@ namespace ValleyCamcorder
                     int before=flagCase.Reserve;flagCase.Replenish();
                     if(flagCase.Reserve>before)changed++;
                 }else if(id>=6){
-                    var gun=id switch{6=>desert,7=>glock,8=>revolver,9=>m9,10=>mac,11=>uzi,12=>spas,13=>m1887,14=>m1897,15=>m30,>=ValleyEagle.FirstField and <=ValleyEagle.LastField=>fieldKit[id],_=>null};
+                    var gun=id switch{6=>desert,7=>glock,8=>revolver,9=>m9,10=>mac,11=>uzi,12=>spas,13=>m1887,14=>m1897,15=>m30,_ when ValleyEagle.IsFieldItem(id)=>fieldKit[id],_=>null};
                     if(gun==null)continue;
                     if(gun.kit!=null){if(gun.kit.Supply())changed++;gun.ammo=gun.kit.stock;continue;}
                     if(gun.M30){if(gun.SupplyMixed())changed++;continue;}

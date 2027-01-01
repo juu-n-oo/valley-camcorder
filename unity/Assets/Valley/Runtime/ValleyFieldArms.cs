@@ -5,7 +5,12 @@ namespace ValleyCamcorder
     internal sealed partial class ValleyEagle
     {
         internal readonly int field;
-        internal const int FirstField=18,LastField=32;
+        internal const int FirstField=18,LastField=36;
+        internal const int M60=35,Pecheneg=36;
+        internal static bool IsBeltGun(int id)=>id is M60 or Pecheneg;
+        internal static bool IsFieldItem(int id)=>id is >=FirstField and <=32 or M60 or Pecheneg;
+        internal static bool IsFirearm(int id)=>id is >=6 and <=15 or >=FirstField and <=29 or M60 or Pecheneg;
+        internal bool BeltFed=>IsBeltGun(field);
         internal readonly struct Profile
         {
             internal readonly string asset;
@@ -29,14 +34,19 @@ namespace ValleyCamcorder
             new Profile("M4",0.722f,0.11f,0.355f,7,0.34f),
             new Profile("CheyTac",1.02f,0.104f,0.48f,7,1.53f),
         };
+        // Keep the equipment identities of kits 30–32 and melee 33–34 stable.
+        static readonly Profile m60Profile=new("M60",.77608f,.052f,.258f,100,.109f);
+        static readonly Profile pechenegProfile=new("Pecheneg",.77936f,.215f,.365f,100,.092f);
+        static Profile ProfileFor(int id)=>id switch{
+            M60=>m60Profile,Pecheneg=>pechenegProfile,_=>fieldData[id-FirstField]};
         internal static string FieldName(int id)=>id switch{
-            30=>"MAGIC WAND",31=>"BREAD BANK",32=>"PIG TIMER",19=>"KAR98",27=>"BARRETT .50",28=>"BENELLI M4",29=>"CHEYTAC",_=>fieldData[id-FirstField].asset};
-        Profile Spec=>fieldData[field-FirstField];
+            30=>"MAGIC WAND",31=>"BREAD BANK",32=>"PIG TIMER",19=>"KAR98",27=>"BARRETT .50",28=>"BENELLI M4",29=>"CHEYTAC",Pecheneg=>"PECHENEG",_=>ProfileFor(id).asset};
+        Profile Spec=>ProfileFor(field);
         static bool HasFieldScope(int id)=>id is 19 or 26 or 27 or 29;
         internal bool Scoped=>HasFieldScope(field);
         internal bool Manual=>field is 19 or 26 or 29;
         internal bool Selective=>field is 18 or 20 or 21 or 22 or 23 or 24 or 25;
-        bool Long=>field>=FirstField&&field<=29&&field!=28;
+        bool Long=>BeltFed||field>=FirstField&&field<=29&&field!=28;
         internal ValleyThrowKit kit;
         MeshRenderer scopeBody;
         internal float LoadGrip=>handLoad;
@@ -107,13 +117,13 @@ namespace ValleyCamcorder
         Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
         Vector3 handleAnchor;
         bool emptyStart;
-        float ChangeSeconds=>field==19?(clipContinuation?.84f:1.15f):field==25?2.58f:field==27?2.54f:Manual?2.21f:field==21?2.36f:2.12f;
+        float ChangeSeconds=>BeltFed?BeltServiceLength:field==19?(clipContinuation?.84f:1.15f):field==25?2.58f:field==27?2.54f:Manual?2.21f:field==21?2.36f:2.12f;
         static float Window(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
 
         // The prop and the captured hand must cross the same stations. Keep
         // the path in receiver space so live recoil affects both together.
         static Pose CapturedFieldPose(int id,float t){
-            var well=new Vector3(0,.021f,fieldData[id-FirstField].well);
+            var well=new Vector3(0,.021f,ProfileFor(id).well);
             float withdraw=Window(t,id==21?.26f:.16f,.36f,.5f,.65f);
             float stow=Window(t,.325f,.425f,.438f,.54f);
             float rock=Window(t,.158f,.245f,.59f,.65f);
@@ -143,6 +153,7 @@ namespace ValleyCamcorder
         // precede the actual weight transfer. These angles are independent of
         // trigger, ballistics and the world-space muzzle socket.
         Vector3 ReloadAttitude(float phase){
+            if(BeltFed)return BeltAttitude(phase);
             var attitude=field switch{
                 18=>new Vector3(-28,-21,29), 19=>new Vector3(-21,-18,-34),
                 20=>new Vector3(-28,-22,31), 21=>new Vector3(-25,-26,35),
@@ -162,6 +173,7 @@ namespace ValleyCamcorder
             System.Environment.GetCommandLineArgs(),"--standard-relief")>=0;
         void FieldPose(float t,float gait){
             ScanVisibility();
+            if(BeltFed){BeltPose(t,gait);return;}
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
             float lift=Raise(t);
             float hand=Manual?Window(1-kick/CycleTime,.14f,.29f,.78f,.94f):0;
@@ -202,6 +214,7 @@ namespace ValleyCamcorder
             }
         }
         void FieldMotion(float dt,int count,float t){
+            if(BeltFed){BeltMotion(dt,count,t);return;}
             float cycle=1-kick/CycleTime;
             // Synchronize the visible breech with each animation family.
             // The lock/unlock interval is nested inside the lifted handle.
@@ -340,6 +353,7 @@ namespace ValleyCamcorder
             kick=Mathf.Max(0,kick-dt*(Manual?DragAt(cycle):1));
         }
         ValleyHandContact FieldGrip(bool support,float side){
+            if(BeltFed)return BeltGrip(support,side);
             float z=field==25?.22f:Mathf.Min(.245f,Spec.fore-.071f);
             var p=support?root.TransformPoint(side*.023f,field==25?-.023f:.022f,z):
                 root.TransformPoint(side*.024f,-.009f,-.034f);
@@ -364,6 +378,7 @@ namespace ValleyCamcorder
                 rot*Quaternion.Euler(0,-16*grasp,grasp*(RightService?17:28)),1,true);
         }
         Vector3[] FieldPads(bool support,float side){
+            if(BeltFed)return BeltPads(support,side);
             var grip=FieldGrip(support,side).Point;
             for(int i=0;i<5;i++){
                 bool thumb=i==4;

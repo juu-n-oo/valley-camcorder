@@ -88,6 +88,8 @@ namespace ValleyCamcorder
             27=>new GunTone("M30",      .822f,.47f,1,3,2,2), // Barrett
             28=>new GunTone("M1897",   1.048f,.32f,3,0,3,1), // Benelli
             29=>new GunTone("M1887",    .867f,.43f,2,3,2,1), // CheyTac
+            ValleyEagle.M60=>new GunTone("M30",.859f,.47f,0,2,2,2),
+            ValleyEagle.Pecheneg=>new GunTone("M1897",.916f,.45f,1,1,0,1),
             _=>default
         };
         readonly Dictionary<string,Dictionary<string,AudioClip>> fieldLayers=new();
@@ -106,6 +108,14 @@ namespace ValleyCamcorder
         }
         internal AudioClip FoleyLayer(int slot,string cue,int shots,bool covered=false,bool terminal=false){
             string key=cue switch{
+                "Vent" when slot==ValleyEagle.M60=>(shots&1)==0?"HeavyPulse":"ServiceReport",
+                "Vent" when slot==ValleyEagle.Pecheneg=>(shots&1)==0?"ServiceReportB":"DistantVolley",
+                "Lift" when ValleyEagle.IsBeltGun(slot)=>"StripLift",
+                "SlideOut" when ValleyEagle.IsBeltGun(slot)=>"MagCatch",
+                "Seat" when ValleyEagle.IsBeltGun(slot)=>"MagLock",
+                "Strip" when ValleyEagle.IsBeltGun(slot)=>"StripPress",
+                "Latch" when ValleyEagle.IsBeltGun(slot)=>"StripLock",
+                "Rack" when ValleyEagle.IsBeltGun(slot)=>"TopBolt",
                 "Vent" when slot==6=>terminal?"HeavyStop":"HeavyPulse",
                 "Vent" when slot==9=>terminal?"LightStop":"LightPulse",
                 "Rack" when slot==6&&terminal=>"HeavyRelease",

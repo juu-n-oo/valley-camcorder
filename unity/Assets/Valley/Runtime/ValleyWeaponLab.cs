@@ -42,7 +42,7 @@ namespace ValleyCamcorder
         int Id=>ValleyTape.BenchIds[slot];
         int StartFrame=>Id==5?183:58;
         int End=>action==6?StartFrame+Mathf.CeilToInt(ValleyEquipment.Phrase(Id).length*60)+18:
-            action is 18 or 19 or 20?StartFrame+(Id==1?900:Id==5?400:325):StartFrame+158;
+            action is 18 or 19 or 20?StartFrame+(Id==1?900:Id==5?400:ValleyEagle.IsBeltGun(Id)?465:325):StartFrame+158;
         internal void Open(ValleyPlayer p,int id){
             player=p;gear=p.Equipment;mix=p.sound.Touch;
             figure=p.GetComponent<ValleyNajin>();
@@ -77,7 +77,7 @@ namespace ValleyCamcorder
             player.BenchBegin(Id);
             gear.SetLabStart(Id,action==3);
             player.Step(Quantum,new ValleyPlayer.Controls{slot=Id});
-            if((action is 16 or 17 or 18 or 19 or 20)&&!ValleyMelee.IsWeapon(Id)&&Id<30)
+            if((action is 16 or 17 or 18 or 19 or 20)&&!ValleyMelee.IsWeapon(Id)&&(Id<30||ValleyEagle.IsBeltGun(Id)))
                 gear.BenchFill(action==16?1:action==18?Mathf.Max(1,gear.Capacity/2):0);
         }
         internal bool CheckPassed { get; private set; }

@@ -61,6 +61,8 @@ namespace ValleyCamcorder
             32=>new(3.07f,41,46,.68f,.049f),
             33=>new(3.15f,66,-34,.68f,.055f),
             34=>new(3.75f,-63,24,.83f,.044f),
+            ValleyEagle.M60=>new(4.66f,22,-22,1.42f,.039f),
+            ValleyEagle.Pecheneg=>new(4.48f,-23,25,1.38f,.042f),
             _=>new(3.12f,32,25,.8f,.046f)
         };
 

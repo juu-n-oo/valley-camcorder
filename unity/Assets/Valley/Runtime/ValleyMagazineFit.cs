@@ -13,7 +13,8 @@ namespace ValleyCamcorder
             6=>.7f,7=>.672f,9=>.688f,10=>.713f,11=>.724f,_=>.65f};
         internal static Vector3 MagazinePalm(int id){
             if(id<18)return new Vector3(id>=10?-.041f:-.037f,id==11?-.069f:id==10?-.085f:-.047f,-.003f);
-            var socket=fieldData[id-FirstField].well;
+            if(IsBeltGun(id))return BoxHand(id);
+            var socket=ProfileFor(id).well;
             if(id==19)return new Vector3(-.028f,.061f,socket);
             float drift=id==25?0:id is 23 or 24?.049f:id==21?.028f:.011f;
             return new Vector3(-.043f,id==25?-.108f:HasFieldScope(id)?-.026f:-.056f,socket+.55f*.55f*drift);

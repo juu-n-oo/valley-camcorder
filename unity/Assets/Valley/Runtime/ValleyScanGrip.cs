@@ -403,6 +403,7 @@ namespace ValleyCamcorder
         int lastWeapon=-1;
         ValleyScanGrip.Motion workLeft,workRight;
         internal ValleyScanGrip.Motion ServiceMotion(int id,bool support){
+            if(BeltFed)return default;
             int type=lastPhase>0?((Long?emptyStart:ammo==0)?2:1):0;
             float time=type==0?posedCycle:lastPhase;
             if(time<=0||time>=1)return default;

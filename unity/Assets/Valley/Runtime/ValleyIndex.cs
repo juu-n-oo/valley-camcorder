@@ -17,7 +17,9 @@ namespace ValleyCamcorder
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
         static readonly string[] pages={"ZULY 00","MAIN MENU","CUSTOM BATTLE","OPTIONS","CREDITS","NPC LEVEL",
             "MAP INDEX","PLAYER INDEX","VEHICLE INDEX","BICYCLE","PAUSE","MATCH RULES","GRAPHICS","CAMERA"};
-        static readonly string[] categories={"MELEE","PISTOLS","PDW","ASSAULT","SNIPER","SHOTGUNS","LAUNCHER","MISC","CLOTHES","EXTRAS","RIFLES","EXPLOSIVES"};
+        static readonly string[] categories={"MELEE","PISTOLS","PDW","ASSAULT","SNIPER","SHOTGUNS","LAUNCHER","MISC","CLOTHES","EXTRAS","RIFLES","EXPLOSIVES","MACHINE GUN"};
+        // Presentation order is independent of the saved equipment and category IDs.
+        static readonly int[] armoryTabs={10,3,2,12,4,1,5,6,11,0,7,8,9};
         static readonly string[] clothing={"T-SHIRT","TANK TOP","SHORTS","CAP","BRACELET","EARRINGS","NECKLACE","SNEAKERS","SOCKS","HEADBAND","ARMOR"};
         static readonly string[] parts={"BASKET","HANDLEBAR","RIMS","TAIL LAMP","TRAINERS","BEADS","SADDLE","CHAIN GUARD","FRAME"};
         static readonly string[] colors={"STOCK","BLUE","RED","YELLOW","MINT","PINK","BLACK"};
@@ -26,8 +28,8 @@ namespace ValleyCamcorder
         static readonly int[][] byCategory={
             new[]{ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
             new[]{19,26,27,29},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
-            null,null,new[]{1,18},new[]{30,31,32}};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO"};
+            null,null,new[]{1,18},new[]{30,31,32},new[]{35,36}};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO","M60","PECHENEG"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -59,6 +61,20 @@ namespace ValleyCamcorder
                 if(gear==30){Ink(12,4,2,6);Ink(9,2,8,2);Ink(11,1,4,5);Ink(12,0,2,1);return;}
                 if(gear==31){Ink(5,3,10,6);Ink(7,1,6,2);Ink(18,1,3,8);return;}
                 if(gear==32){Ink(6,2,13,6);Ink(18,4,3,3);Ink(15,1,2,2);Ink(7,8,2,2);Ink(15,8,2,2);return;}
+                if(ValleyEagle.IsBeltGun(gear)){
+                    // Bipod, receiver, ammunition carrier and butt silhouette.
+                    Ink(6,3,8,3);Ink(8,6,1.4f,2.8f);Ink(13,4,12,1);Ink(15,5.2f,7,.7f);
+                    Ink(22,2.2f,.85f,2);Ink(23.6f,3.75f,1.8f,1.5f);
+                    if(gear==35){
+                        Ink(1,3.6f,6,2.4f);Ink(1,4,1.2f,3.5f);Ink(9.9f,4,3,5.4f);
+                        Ink(11,1,1,2.6f);Ink(13,3,5,2.55f);
+                    }else{
+                        Ink(1,3.6f,6,.9f);Ink(1,3.6f,1,4);Ink(1,6.2f,4,.9f);
+                        Ink(4.7f,5,1.6f,1.5f);Ink(10.5f,5,3.6f,4.7f);
+                        Ink(14,1.92f,4,.7f);Ink(14,2,1,2);Ink(17,2,1,2);
+                    }
+                    return;
+                }
                 bool glass=gear is 19 or 26 or 27 or 29;
                 float end=gear==21?19:gear==23?21:25;
                 Ink(1,4,glass?15:18,2);Ink(14,4,end-14,1);Ink(end-1,3.5f,1,2);
@@ -469,10 +485,14 @@ namespace ValleyCamcorder
                     }
                 }
             }
-            int x=bike?560:394,w=bike?124:89,columns=bike?3:6;
+            int x=bike?560:394;
             var list=bike?parts:categories;
-            for(int i=0;i<list.Length;i++){
-                var tab=new Rect(x+i%columns*w,82+i/columns*50,w-4,44);
+            for(int cell=0;cell<list.Length;cell++){
+                int i=bike?cell:armoryTabs[cell];
+                int columns=bike?3:5;
+                int row=cell/columns;
+                int w=bike?124:row==2?178:107;
+                var tab=new Rect(x+cell%columns*w,82+row*(bike?50:38),w-4,bike?44:34);
                 Fill(tab,tapeBlue);
                 if(Choice(tab,list[i],i==(bike?cycleGroup:category),true,bike?19:15)){
                     lastClick=-1;

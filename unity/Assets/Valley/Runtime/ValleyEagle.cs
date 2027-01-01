@@ -9,7 +9,7 @@ namespace ValleyCamcorder
         internal readonly bool Glock,M9,Mac,Uzi;
         bool Pdw=>Mac||Uzi;
         internal int WeaponId=>field!=0?field:M30?15:M1897?14:M1887?13:Spas?12:Uzi?11:Mac?10:M9?9:Revolver?8:Glock?7:6;
-        internal int Capacity=>field==32?1:field>=30?3:field!=0?Spec.capacity:M30?3:M1897?6:M1887?5:Shotgun?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:7;
+        internal int Capacity=>field==32?1:field is >=30 and <=32?3:field!=0?Spec.capacity:M30?3:M1897?6:M1887?5:Shotgun?8:Uzi?25:Pdw?30:M9?15:Revolver?6:Glock?20:7;
         internal bool Automatic {get;private set;}
         float CycleTime=>field!=0?Spec.period:M30?.39f:M1897?1.48f:M1887?.56f:Shotgun?.46f:Uzi?.088f:Pdw?.067f:M9?.156f:Revolver?.34f:Glock?.083f:.19f;
         readonly Transform selector,chargingHandle;
@@ -52,6 +52,7 @@ namespace ValleyCamcorder
                 "akm"=>new Vector2(2,3),"auga3"=>new Vector2(13,-9),
                 "awm"=>new Vector2(-6,-12),"barrett"=>new Vector2(4,22),
                 "benellim4"=>new Vector2(-2,-22),"cheytac"=>new Vector2(.4f,25),
+                "m60"=>new Vector2(0,34),"pecheneg"=>new Vector2(0,10),
                 _=>Vector2.zero
             };
             if(contact.sqrMagnitude==0)return;
@@ -158,7 +159,7 @@ namespace ValleyCamcorder
         internal void InterruptService(){
             if(reload<=0&&lastPhase<=0)return;
             if(reload>0&&!npc&&owner&&owner.sound)owner.sound.Touch.Mark(WeaponId,ValleyTouchAudio.Event.ServiceInterrupted);
-            RestoreMagazine();
+            if(BeltFed)ResetBeltPose();else RestoreMagazine();
             reload=lastPhase=loadLift=0;refillMask=0;
             stoppingService=retractRound=clipContinuation=false;
         }
@@ -245,6 +246,7 @@ namespace ValleyCamcorder
                 "Grain"=>new Color(.275f,.136f,.076f),
                 "SideRed"=>new Color(.63f,.049f,.019f),
                 "SideGold" or "Brass"=>new Color(.98f,.674f,.205f),
+                "Jacket"=>new Color(.79f,.38f,.17f),
                 "Khaki"=>new Color(.58f,.565f,.43f),
                 "EdgeTan"=>new Color(.475f,.457f,.346f),
                 "OliveMetal"=>new Color(.32f,.32f,.265f),
@@ -426,12 +428,13 @@ namespace ValleyCamcorder
             if(!scannedFinishes.TryGetValue(id,out var coat)||!coat){
                 coat=new Material(Finish("Slide"));
                 coat.mainTexture=Resources.Load<Texture2D>("ScanArms/"+id+"_albedo");
-                coat.color=field is 22 or 25 or 26?new Color(.81f,.87f,.73f):
+                coat.color=BeltFed?new Color(.94f,.94f,.93f):field is 22 or 25 or 26?new Color(.81f,.87f,.73f):
                     M30||M1897||M1887?new Color(.99f,.87f,.78f):new Color(.81f,.88f,.94f);
                 coat.SetFloat("_Metallic",.27f);coat.SetFloat("_Smoothness",.38f);
                 coat.SetFloat("_Cull",0);
                 scannedFinishes[id]=coat;
             }
+            if(BeltFed){FitBeltParts(id,parts,coat);return;}
             // Keep the original sockets, ammunition and control transforms for the pose solver.
             foreach(var old in root.GetComponentsInChildren<MeshRenderer>(true)){
                 // Keep the count transforms. Only the uppermost pellet on the
@@ -575,11 +578,11 @@ namespace ValleyCamcorder
         }
         internal ValleyEagle(ValleyPlayer player,Transform parent,bool patrol=false,bool glock=false,bool revolver=false,bool m9=false,bool mac=false,bool uzi=false,bool spas=false,bool m1887=false,bool m1897=false,bool m30=false,int model=0)
         {
-            field=model;M30=m30;M1897=m1897;Spas=spas;M1887=m1887;Mac=mac;Uzi=uzi;M9=m9;Revolver=revolver;Glock=glock;Automatic=glock||Pdw||Selective;
+            field=model;M30=m30;M1897=m1897;Spas=spas;M1887=m1887;Mac=mac;Uzi=uzi;M9=m9;Revolver=revolver;Glock=glock;Automatic=glock||Pdw||Selective||BeltFed;
             rounds=new Transform[Capacity];
             var asset=field==28?"Spas":Long?"Uzi":M30?"M30":M1897?"M1897":M1887?"M1887":Shotgun?"Spas":Uzi?"Uzi":Pdw?"Mac10":M9?"M9":Revolver?"Revolver":Glock?"Glock":"Eagle";
             owner=player;npc=patrol;rigScale=parent.lossyScale.x;
-            if(field>=30){
+            if(field is >=30 and <=32){
                 root=Node(parent,FieldName(field));
                 root.localScale=Vector3.one/rigScale;
                 kit=new ValleyThrowKit(owner,root,field);
@@ -590,7 +593,8 @@ namespace ValleyCamcorder
             slide=Node(root,"Action");mag=Node(root,"Magazine");
             if(Uzi)chargingHandle=Node(root,"Top handle");
             if(M9||Glock||field==27)barrelGroup=Node(root,"Barrel group");
-            foreach(var mesh in PartsFor(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset)){
+            if(BeltFed)trigger=Node(root,"Trigger motion");
+            else foreach(var mesh in PartsFor(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset)){
                 string key=mesh.name;
                 bool movingBarrel=field==27&&key.StartsWith("Recoil",System.StringComparison.Ordinal);
                 if(movingBarrel)key=key.Substring(6);
@@ -671,15 +675,19 @@ namespace ValleyCamcorder
             gas.transform.SetParent(root,false);
             gas.transform.localPosition=field==25?new Vector3(.03f,.065f,-.117f):M1887?new Vector3(0,.085f,.067f):Shotgun?new Vector3(.024f,.061f,.106f):Uzi?new Vector3(.023f,.062f,.014f):Pdw?new Vector3(.022f,.066f,.025f):M9?new Vector3(.004f,.073f,.022f):Revolver?new Vector3(.016f,.069f,.07f):new Vector3(.012f,.074f,.019f);
             gas.transform.localRotation=Quaternion.LookRotation(new Vector3(.85f,1,.14f));
+            if(BeltFed){
+                gas.transform.localPosition=field==M60?new Vector3(.034f,.079f,.052f):new Vector3(-.038f,.076f,.163f);
+                if(field==Pecheneg)gas.transform.localRotation=Quaternion.LookRotation(new Vector3(-.85f,1,.14f));
+            }
             var cone=gas.shape;cone.radius=.006f;cone.angle=30;
             if(M1887)gas.transform.localRotation=Quaternion.LookRotation(Vector3.up);
             if(Shotgun)BuildShotgun();
             if(M30)BuildDrill();
             if(Mac&&!npc&&!viewpoint)viewpoint=owner.GetComponent<ValleyYunmi>();
             FitScan(label);
-            AttachMagazineInsert();
+            if(!BeltFed)AttachMagazineInsert();
             AttachOpticTrim();
-            if(Long&&field!=19)BuildFieldMagazine();
+            if(Long&&!BeltFed&&field!=19)BuildFieldMagazine();
             if(!npc&&label=="Eagle"){
                 viewpoint=owner.GetComponent<ValleyYunmi>();
                 // Near-camera parts share a very coarse world shadow texel. Keep
@@ -698,6 +706,7 @@ namespace ValleyCamcorder
             if(Shotgun){LeverOpen=0;cycling=closing=false;reach=loadLift=0;ResetHulls();mag.gameObject.SetActive(false);}
             if(M30)DrillHide();
             if(Long){supportReach=boltReach=handLoad=0;}
+            if(BeltFed)ResetBeltPose();
             root.gameObject.SetActive(false);
         }
         internal int EndReports {get;private set;}
@@ -767,6 +776,7 @@ namespace ValleyCamcorder
                 if(accented&&sample)
                     gain=shot?(slot==22?.50f:.44f)*(Automatic?1:1.12f):covered?.46f:.40f;
                 if(foley&&shot&&slot is (12 or 13 or 14 or 28))gain=.225f;
+                if(foley&&BeltFed&&shot)gain=Pouch?.465f:.437f;
                 if(foley&&k is ("Lift" or "SlideOut" or "Strip"))gain=k=="Strip"?.29f:.335f;
                 if(foley&&k=="Rack"&&slot is (7 or 11 or 19 or 26 or 29))gain=.44f;
                 if(foley&&shot&&slot==20&&!covered)gain=(shots&1)==0?.225f:.296f;
@@ -790,7 +800,7 @@ namespace ValleyCamcorder
             if(draw<=.6f||reload>0||ammo>=Capacity||reserve<=0)return;
             if(M30){if(kick>0)return;PlanDrill();if(refillMask==0)return;}
             if(Shotgun&&kick>(M1887||M1897?.095f:.21f))return;
-            if(Long&&kick>0)return;
+            if(Long&&!BeltFed&&kick>0)return;
             stoppingService=retractRound=false;drillLimit=3;
             reload=.001f;
             if(Long){emptyStart=ammo==0;clipContinuation=false;return;}
@@ -943,7 +953,7 @@ namespace ValleyCamcorder
             // Controls.aim is the rising edge of RMB, just like the other weapons.
             if(!show)aimRequested=false;
             else if(ads)aimRequested=!aimRequested;
-            float raiseRate=Scoped?4.6f:Shotgun?4.94f:Long?5.35f:Pdw?6.14f:6.44f;
+            float raiseRate=BeltFed?(field==M60?3.62f:3.92f):Scoped?4.6f:Shotgun?4.94f:Long?5.35f:Pdw?6.14f:6.44f;
             bool raise=aimRequested&&(Scoped||reload==0)&&show&&(!owner||owner.StrikeWeight<=0);
             aimTravel=Mathf.MoveTowards(aimTravel,raise?1:0,dt*raiseRate*(raise?1:1.11f));
             aim=Mathf.SmoothStep(0,1,aimTravel);
@@ -1057,6 +1067,7 @@ namespace ValleyCamcorder
             get {
                 if(M30&&RifleMode)return (86,.0038f);
                 if(Shotgun)return (field==28?71:M1897?65:M1887?62:M30?67:69,.0068f);
+                if(BeltFed)return field==M60?(83f,.0041f):(85f,.0043f);
                 if(field>=FirstField&&field<=29)return field switch{
                     18=>(86,.0042f),19=>(90,.0037f),20=>(85,.0043f),21=>(76,.0052f),
                     22=>(84,.0044f),23=>(79,.0049f),24=>(82,.0045f),25=>(83,.0044f),
