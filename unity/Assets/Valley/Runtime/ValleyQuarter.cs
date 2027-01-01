@@ -52,6 +52,14 @@ namespace ValleyCamcorder
   internal static ValleyQuarter Site {get;private set;}
   internal static bool Live=>Site&&Site.isActiveAndEnabled;
   internal static string Label(string key)=>Live&&key!=null&&Site.posts.TryGetValue(key,out var post)?post.code:null;
+  // Stone is shared by paving, façades and rooftops. A finite cap in
+  // world Y admits the hall on the upper terrace and rejects valid
+  // street positions if the block origin moves. Use the local grade.
+  internal static bool StreetSurface(Vector3 point){
+   if(!Live)return true;
+   var local=point-Site.transform.position;
+   return Mathf.Abs(local.y-ValleyTower.StreetHeight(local.x,local.z))<=1.25f;
+  }
   internal bool Allows(string key,int type)
   {
    if(type<0||type>3||string.IsNullOrEmpty(key))return false;
@@ -364,7 +372,7 @@ namespace ValleyCamcorder
      if(!Physics.Raycast(guess+Vector3.up*75,Vector3.down,out var h,100,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
       ||h.normal.y<.84f||!StableFooting(h.point)||!chart.Contains(h.point)||world.Map.RiverAbove(h.point))continue;
      if(atEstate&&(!h.collider.TryGetComponent<ValleySurface>(out var s)||
-        s.bank is not ("asphalt" or "outdoorPath" or "terrain")||h.point.y>24))continue;
+        s.bank is not ("asphalt" or "outdoorPath" or "terrain")||!ValleyQuarter.StreetSurface(h.point)))continue;
      if(Physics.CheckCapsule(h.point+Vector3.up*.42f,h.point+Vector3.up*1.7f,.39f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
      stations.Add(h.point);postBase.Add(site);
      if((isHQ||atEstate&&quarter.Allows(p.id,1))&&!bays.Exists(b=>b.site==site&&(b.point-h.point).sqrMagnitude<10))

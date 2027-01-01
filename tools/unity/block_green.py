@@ -41,6 +41,10 @@ def civic():
     mass((9,'814e42'),0,3.324,0,W,7.782,D)
     p.box((7,'b3aa98'),0,7.304,0,W+.718,.228,D+.75)
     p.box((7,'999991'),0,7.53,0,W-.153,.279,D-.13)
+    # Collision reaches the surface of both visible roof slabs. Keep
+    # the masonry box below them so the eaves do not block the footpath.
+    solid((x,y+7.304,z),(W+.718,.228,D+.75),'outdoorStone',90,kind='Roof')
+    solid((x,y+7.53,z),(W-.153,.279,D-.13),'outdoorStone',90,kind='Roof')
     for turn in (0,90,180,270):
         side=turn%180!=0
         edge=(W if side else D)*.5

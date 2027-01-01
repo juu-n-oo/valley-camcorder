@@ -40,7 +40,7 @@ namespace ValleyCamcorder {
             exposed=false;
             if(!layout.Contains(point)||!indoor&&(!player.world.Map.Walkable(point)||player.world.Map.UnsafeBank(point)||
                 player.world.Map.RiverAbove(point+Vector3.up*.12f)))return false;
-            if(!indoor&&haveLevels&&ValleyTower.TryLocate(point,out _,out _,out _))return false;
+            if(!indoor&&(!ValleyQuarter.StreetSurface(point)||haveLevels&&ValleyTower.TryLocate(point,out _,out _,out _)))return false;
             // The ankle capsule alone lets packs and elbows start inside
             // flared tree roots. Use wider clearance at shoulder height.
             if(Physics.CheckCapsule(point+Vector3.up*.28f,point+Vector3.up*1.28f,.265f,
