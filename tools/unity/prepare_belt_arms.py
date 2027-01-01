@@ -1,5 +1,6 @@
-"""Rebuild two selected game props from the source archives.
-Run in Blender with -- scratch-directory [archive-directory] [meshoptimizer-library].
+"""Prepare imported game props from the supplied FBX archives.
+Run with -- scratch-directory [archive-directory] [meshoptimizer-library] [keys...].
+Omitting keys retains the original belt-fed pair.
 The shared meshoptimizer library is the same one used in bake_close_arms.py."""
 from pathlib import Path
 import os,sys,ctypes as ct, shutil, zipfile
@@ -31,8 +32,8 @@ def prepare(k):
     o,=[obj for obj in bpy.context.scene.objects if obj.type=='MESH']
     m=o.data
     v=np.empty((len(m.vertices),3),'f');m.vertices.foreach_get('co',v.ravel())
-    # Both source FBX Geometry blocks share -Y forward and Z up, independently
-    # of the publishing application's global transform.
+    # Preserve source geometry space here. The individual packer handles
+    # the source axes and origin independently of the global transform.
     print('INPUT',k,len(v),v.min(0),v.max(0),np.array(o.matrix_world).round(4),flush=True)
     m.calc_loop_triangles()
     t=np.empty(len(m.loop_triangles)*3,'i');m.loop_triangles.foreach_get("loops",t)
@@ -65,4 +66,7 @@ def prepare(k):
         ids,tri=np.unique(dest[:n],return_inverse=True)
         np.savez(k+'-'+label+'.npz',v=p[ids],uv=u[ids],f=tri.reshape(-1,3).astype('i'))
         print('BAKED',k,label,n//3,error.value,flush=True)
-for key in ('m60','pecheneg'):prepare(key)
+for key in args[3:] or ('m60','pecheneg'):
+    if key not in ('m60','pecheneg','fn2000','scar','mp7','tec9'):
+        raise ValueError('Unrecognised source archive')
+    prepare(key)
