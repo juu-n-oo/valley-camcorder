@@ -74,13 +74,19 @@ namespace ValleyCamcorder {
             if(scene.buildIndex>=0)SceneManager.LoadSceneAsync(scene.buildIndex,LoadSceneMode.Single);
             else SceneManager.LoadSceneAsync(scene.name,LoadSceneMode.Single);
         }
+        BattleRules SelectMatchMode(BattleKind kind){
+            var rules=BattleRules.Selection=BattleRules.MenuPreset(kind);
+            rules.difficulty=difficulty;
+            matchPage=0;
+            return rules;
+        }
         void MatchMenu(){
             var r=BattleRules.Selection;
             Fill(new Rect(25,148,315,476),ValleyOsd.Shade);
             for(int k=0;k<= (int)BattleKind.Sandbox;k++){
                 var kind=(BattleKind)k;
                 if(Choice(new Rect(29,152+k*31,306,29),BattleRules.Title(kind),kind==r.mode,true,22)&&kind!=r.mode){
-                    r=BattleRules.Selection=BattleRules.MenuPreset(kind);r.difficulty=difficulty;matchPage=0;
+                    r=SelectMatchMode(kind);
                 }
             }
             for(int k=0;k<matchPages.Length;k++)

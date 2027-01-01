@@ -41,6 +41,7 @@ namespace ValleyCamcorder
   // is dispatched only while the dedicated driver probe owns this vehicle.
   internal bool ViewKeyDown(){
    const KeyCode viewKey=KeyCode.V;
+   if(rideTest&&reentryViewPress){reentryViewPress=false;return true;}
    if(rideTest&&Car&&Car.gunneryProbe!=null)return Car.gunneryProbe.Poll(viewKey);
    return Input.GetKeyDown(viewKey);
   }

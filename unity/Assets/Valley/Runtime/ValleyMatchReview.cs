@@ -663,6 +663,7 @@ namespace ValleyCamcorder {
         IEnumerator ReviewBattle(string folder){
             Application.runInBackground=true;
             player.rideTest=true;
+            if(BattleRules.Has("--match-reentry")){yield return ReviewReentry(folder);yield break;}
             bool full=BattleRules.Has("--match-natural"),watch=full&&BattleRules.Has("--match-watch");
             bool seeded=int.TryParse(BattleRules.Param("--campaign"),out var seed);
             if(full&&int.TryParse(BattleRules.Param("--match-seed-step"),out var step)){

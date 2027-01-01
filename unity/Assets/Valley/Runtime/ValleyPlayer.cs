@@ -206,6 +206,13 @@ namespace ValleyCamcorder
             if(!StrategicView.Begin(fullscreen)&&string.IsNullOrEmpty(StrategicView.Unavailable))PlayTape(fullscreen);
         }
 
+        // Replay, Rematch and Next Map all create a new player in a new scene.
+        // Bind the view driver to this player before any Start or deployment.
+        void Awake()
+        {
+            if(!TryGetComponent<ValleyYunmi>(out _))gameObject.AddComponent<ValleyYunmi>();
+        }
+
         void Start()
         {
             // Preserve the 50 Hz simulation. After a blocked present or storage

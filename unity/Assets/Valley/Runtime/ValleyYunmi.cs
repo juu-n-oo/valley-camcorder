@@ -56,8 +56,6 @@ namespace ValleyCamcorder
   public static Material Skin{
    get{if(!skin){skin=new Material(Colour){name="Yunmi warm hand colour"};skin.SetVector("_SolidTint",new Vector4(244/255f,204/255f,159/255f,1));}return skin;}
   }
-  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-  static void Attach(){var p=FindAnyObjectByType<ValleyPlayer>();if(p&&!p.GetComponent<ValleyYunmi>())p.gameObject.AddComponent<ValleyYunmi>();}
   static Vector3 Native(float[] p)=>new(p[0],p[1],-p[2]);
   static Mesh viewArmMesh;
   public static Mesh ViewArmMesh {get{if(!viewArmMesh){var data=JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>("ValleyYunmi/Character").text);int id=-1;foreach(var p in data.parts)if(p.name=="sleeve")id=p.meshes[0];foreach(var m in Resources.LoadAll<Mesh>("ValleyYunmi/Meshes"))if(m.name.StartsWith("ValleyMesh-"+id+"-",StringComparison.Ordinal))viewArmMesh=m;}return viewArmMesh;}}
