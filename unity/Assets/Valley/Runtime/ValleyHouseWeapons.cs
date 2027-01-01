@@ -151,7 +151,7 @@ namespace ValleyCamcorder
     Puff(at,dir,Color.white,380,3.3f,1.12f,8);Cue("Jet");
    }else if(flame||slot==1){
     if(flame){Spray(origin,dir);if(used[0]%5==0)Cue("Jet",.22f);}
-    else {Cue("Pop",.53f);Puff(origin,dir,Color.yellow,6,.083f,29,.09f);}
+    else {owner.sound.MountedReport(origin);Puff(origin,dir,Color.yellow,6,.083f,29,.09f);}
     if(flame)SweepFlame(origin,dir);
     else{
      owner.StartCoroutine(FieldTrace.Sample("HouseWeapons.FlyBurst",FlyBurst(origin,dir,npc)));
