@@ -220,6 +220,7 @@ namespace ValleyCamcorder
             if(player&&player.PhoneActive&&!player.Paused&&view&&view.enabled){
                 var colour=GUI.color;
                 CoverOutsideView();
+                player.DrawPhoneReview();
                 GUI.color=colour;
                 return;
             }

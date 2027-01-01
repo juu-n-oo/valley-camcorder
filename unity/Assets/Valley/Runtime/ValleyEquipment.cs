@@ -794,7 +794,7 @@ namespace ValleyCamcorder
             }
             if(!triggerHeld && !triggerDown) waitForRelease=false;
             if(!show && (Busy || aiming) && pending<0) Cancel();
-            draw=Mathf.MoveTowards(draw,show && pending<0 ? 1 : 0,dt*(pending>=0 ? 6.5f : 5.5f));
+            draw=Mathf.MoveTowards(draw,show && pending<0 ? 1 : 0,dt*(pending>=0 ? 6.5f : 5.5f*(show?owner.PhoneDrawRate:1)));
             if(pending>=0 && draw<=.01f)
             {
                 Current.root.gameObject.SetActive(false);

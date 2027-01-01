@@ -240,7 +240,7 @@ namespace ValleyCamcorder
         internal void Step(float dt,bool primary,bool secondary){
             if(!Active)return;
             if(!full)Present(id);
-            draw=Mathf.Min(1,draw+dt/.46f);
+            draw=Mathf.Min(1,draw+dt*(actor?1:owner.PhoneDrawRate)/.46f);
             stun=Mathf.Max(0,stun-dt);rebound=Mathf.Max(0,rebound-dt*3.7f);
             if(buffer>0)buffer-=dt;
             if(primary||secondary){queued=secondary?2:1;buffer=draw<1?.55f:.235f;}

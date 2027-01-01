@@ -40,6 +40,7 @@ namespace ValleyCamcorder
   // Both avatar implementations share the same single binding. Review input
   // is dispatched only while the dedicated driver probe owns this vehicle.
   internal bool ViewKeyDown(){
+            if(phoneViewFrame==Time.frameCount)return false;
    const KeyCode viewKey=KeyCode.V;
    if(rideTest&&reentryViewPress){reentryViewPress=false;return true;}
    if(rideTest&&Car&&Car.gunneryProbe!=null)return Car.gunneryProbe.Poll(viewKey);

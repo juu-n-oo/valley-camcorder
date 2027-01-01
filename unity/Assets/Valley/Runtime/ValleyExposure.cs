@@ -171,7 +171,7 @@ namespace ValleyCamcorder
         }
         internal void Ignite()
         {
-            if(!infantry||!Alive||surface.wet>.74f||local&&owner.PhoneActive||surface.fire>0)return;
+            if(!infantry||!Alive||surface.wet>.74f||surface.fire>0)return;
             surface.fire=ValleyWeather.Storm?1.4f:8;
             if(owner&&owner.sound)owner.sound.Reaction(Point+Vector3.up*.83f,actor,12,true);
             burnTick=elapsed=next=0;

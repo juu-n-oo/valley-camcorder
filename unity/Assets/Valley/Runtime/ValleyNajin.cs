@@ -2030,8 +2030,9 @@ namespace ValleyCamcorder
 
    if(Face&&!FaceReviewOverride){
     var expression=player.BlastExposure>.08f?"surprised":player.Health<35?"tired":player.Equipment.Aiming?"determined":"neutral";
+    if(player.ActivePhone?.PhoneFace is string reading&&player.BlastExposure<=.08f)expression=reading;
     if(Face.CurrentExpression!=expression)Face.SetExpression(expression);
-    float lid=StepBlink(dt);
+    float lid=Mathf.Max(StepBlink(dt),player.ActivePhone?.PhoneBlink??0);
     var headCoat=player.exposure?player.exposure.HairSurface:default;
     Face.SetBlink(lid>.84f);
     Face.SetGaze(fixation,new Vector4(lid,headCoat.wet,headCoat.Grit,
@@ -2139,10 +2140,15 @@ namespace ValleyCamcorder
    float limit=(1-.68f*aim)*(1-.62f*prone)*(1-.68f*waterBlend);
    if(car)limit*=Mathf.Lerp(.32f,.78f,seat);
    var goal=new Vector3(nod,yawGoal,Mathf.Clamp(-.18f*yawGoal+rest*1.75f*Mathf.Sin(age*1.23f),-5,5))*limit;
-   headAngles=Vector3.SmoothDamp(headAngles,goal,ref headSpeed,.126f,186,dt);
+   // Feed handset attention through the existing neck and ponytail
+   // dynamics, including the return to the player's normal line of sight.
+   var handset=player.ActivePhone;
+   if(handset!=null)goal=handset.ReadingAngle*limit;
+   headAngles=Vector3.SmoothDamp(headAngles,goal,ref headSpeed,handset!=null?.069f:.126f,186,dt);
    // Eyes acquire a target before the neck settles. The iris never moves the lids.
    var look=new Vector2((yawGoal-headAngles.y)*.051f+.21f*idleLook,
       -(pitch-headAngles.x)*.026f-.38f*inspect+.08f*rest*Mathf.Sin(age*2.84f));
+   if(handset!=null)look=handset.ReadingGaze;
    fixation=Vector2.SmoothDamp(fixation,Vector2.ClampMagnitude(look,1),ref eyeSpeed,.042f,28,dt);
    return Quaternion.Euler(headAngles);
   }
@@ -3010,6 +3016,8 @@ namespace ValleyCamcorder
     int twist=left?25:26;Bone(twist,Vector3.Lerp(knee,ankle,.5f),bones[t+1].localRotation);
     float moved=Vector3.Distance(ankle,Rest(footidx));if(left)LeftFootTravel=moved;else RightFootTravel=moved;
     var shoulder=hip+torso*(Rest(u)-Rest(0))+(left?leadClavicle:mountClavicle);var restWrist=Rest(u+1)+(Rest(u+1)-Rest(u)).normalized*s.forearm;
+    if(player.ActivePhone is ValleyPhone reading)
+     shoulder+=torso*new Vector3(-side*.004f,reading.ShoulderLift,reading.ShoulderReach*(left?.86f:1));
     // The exact wrist comes from the source; the forearm midpoint is also exported.
     restWrist=Rest(left?23:24)*2-Rest(u+1);
     var wrist=hip+torso*(restWrist-Rest(0))+new Vector3(side*.018f*lateral*travel,.005f*rest.z+run*.118f,
@@ -3103,7 +3111,7 @@ namespace ValleyCamcorder
     float freeStroke=contact?0:waterBlend;
     wrist=Vector3.Lerp(wrist,shoulder+waterTurn*ValleyGait.Stroke(side,0,stroke,diveBlend),freeStroke);
     if(left)caseLeft=shoulder;else caseRight=shoulder;
-    bool casePose=player.Equipment!=null&&player.Equipment.FlagSelected;
+    bool casePose=!player.PhoneActive&&player.Equipment!=null&&player.Equipment.FlagSelected;
     if(contact&&!handlebar){
      var toWrist=wrist-shoulder;
      // The first frames of a dive can precede the prone blend. Reserve a small
@@ -3169,7 +3177,7 @@ namespace ValleyCamcorder
      if(carried)gear.ReviewFlagCase.FollowLid(lidDelta);
      requested=root.InverseTransformPoint(hand.frame.position);
     }
-    if(contact&&!bike&&player.CloseWeapon&&!left){
+    if(contact&&!bike&&player.CloseWeapon&&!left&&!player.PhoneActive){
      // Keep grip, fingers and collision sweep in the same solved wrist frame.
      var correction=root.TransformVector(wrist-requested);
      hand.frame.position+=correction;
@@ -3217,6 +3225,8 @@ namespace ValleyCamcorder
      float pad=Mathf.InverseLerp(.655f,.552f,player.Car.OuterElbow);
      pole.x-=side*((.19f+.095f*pad)*inward+.26f*hinge)*(1-scoutSeat.lean)*(1-scoutSeat.rise);
     }
+    if(full&&contact&&player.PhoneActive)
+     pole=torso*new Vector3(side*.39f,-1,-.57f);
     if(working)pole=riderReach.Pole(wrist,shoulder);
     if(relax>0)pole=Vector3.Slerp(pole,torso*new Vector3(side*.09f,-.1f,-1),relax);
     var elbow=Knee(left?2:3,dt,shoulder,wrist,pole,s.upperArm,s.forearm);

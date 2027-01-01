@@ -106,10 +106,10 @@ namespace ValleyCamcorder
             }
             return false;
         }
-        void DropVoice(){
+        void DropVoice(bool audible=true){
             if(!RandomInsertion||!dropReady)return;
             lastDrop=selected.ground;hasLastDrop=true;dropReady=false;
-            if(player.sound)player.sound.NajinArrival();
+            if(audible&&player.sound)player.sound.NajinArrival();
         }
     }
 

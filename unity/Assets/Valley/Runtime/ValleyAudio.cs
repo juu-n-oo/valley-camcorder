@@ -308,6 +308,25 @@ namespace ValleyCamcorder
             var source=Impact(impacts,at,(hit?.71f:.43f)*level,1.1f,22,(blade?1.17f:.88f)*UnityEngine.Random.Range(.94f,1.06f));
             if(source){source.clip=clip;source.Play();}
         }
+        // Separate keypad voices keep the variable pitch of a later key from
+        // changing a notification or a click that is already playing.
+        readonly AudioSource[] foldVoices=new AudioSource[4];
+        int foldIndex;
+        internal void FoldCue(string name,float gain,float pitch=1){
+            if(!effects.TryGetValue(name,out var clip))return;
+            var index=foldIndex++%foldVoices.Length;
+            var voice=foldVoices[index];
+            if(!voice)voice=foldVoices[index]=Source("Flip phone "+index);
+            voice.pitch=pitch;
+            voice.PlayOneShot(clip,gain);
+        }
+        internal void Keypad(int key){
+            ++SmsPresses;
+            bool menu=key>=12;
+            string name=key switch{12 or 18=>"fold-ok",20 or 21=>"fold-cancel",>=13=>"fold-menu",_=>"fold-digit"};
+            FoldCue(name,(menu?.20f:.142f)*(1+.044f*Mathf.Sin(7.83f*SmsPresses)),
+                1+.018f*Mathf.Cos(3.51f*SmsPresses+.37f*key));
+        }
         internal int SmsPresses {get;private set;}
         internal void SmsButton(){
             if(!phoneKey)return;

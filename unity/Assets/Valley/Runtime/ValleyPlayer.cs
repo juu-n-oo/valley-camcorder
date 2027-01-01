@@ -347,6 +347,7 @@ namespace ValleyCamcorder
 #endif
             if(!earRig)earRig=GetComponent<ValleyNajin>();
             if(earRig)earRig.RestoreDisplay();
+            UpdateRoundMessages();
             if(StrategicView&&(StrategicView.Active||StrategicView.MatchEnded||StrategicView.MenuIntercept)){
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
                 // The opening battle is already live while the overhead
@@ -376,10 +377,10 @@ namespace ValleyCamcorder
 #endif
 #if UNITY_EDITOR || DEBUG
             if(Debug.isDebugBuild&&Input.GetKeyDown(KeyCode.F8)&&StrategicView&&!StrategicView.Active&&StrategicView.RunningSession)
-                BeginPhone(StrategicView.Solo,Mathf.Clamp(phonePreview,1,10));
+                BeginPhone(FieldUniform.Role==FieldRole.Najin,Mathf.Clamp(phonePreview,1,10));
 #endif
-            if(PhoneActive){PhoneFrame();return;}
-            if(sound)sound.Alert(this);
+
+            if(sound&&!PhoneActive)sound.Alert(this);
             var locked=Cursor.lockState==CursorLockMode.Locked;
             hadCursor|=locked;
             var controls=new Controls
@@ -399,8 +400,11 @@ namespace ValleyCamcorder
                 aim=locked && Input.GetMouseButtonDown(1),
                 slot=GadgetInput()
             };
-            if(Car){GameplayFrame(Mathf.Min(Time.deltaTime,.045f),rideTest?rideControls:controls);return;}
+
             if(rideTest)controls=rideControls;
+            ConsumePhoneButtons(ref controls);
+            if(PhoneActive&&PhoneFrame(ref controls,!rideTest&&Input.GetKeyDown(KeyCode.Backspace)))return;
+            if(Car){GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);return;}
             if(controls.slot==4){
                 controls.slot=0;
                 if(!Bicycle&&!Swimming&&!held){
@@ -636,6 +640,7 @@ namespace ValleyCamcorder
                 Resupply.Place(null,fieldSlot==ValleyResupply.AidSlot);
             Resupply.Advance(dt,nearSupply&&Health>0);
             Stamp(3);
+            if(PhoneActive)return;
             FindTarget();
             BicyclePrompt();
             if(life<freezeNoticeUntil)Prompt=freezeNotice;
@@ -1156,13 +1161,14 @@ namespace ValleyCamcorder
 
         void Damage(int points,Vector3 toward=default)
         {
-            if(points<=0||Staging||PhoneActive||StrategicView&&(StrategicView.CombatBlocked||StrategicView.Riding))return;
+            if(points<=0||Staging||StrategicView&&(StrategicView.CombatBlocked||StrategicView.Riding))return;
             StrategicView?.RecordLoss(null,Mathf.Min(Health,points));
             if(toward.sqrMagnitude>.00001f)
                 hits[hitIndex++%hits.Length]=new HitCue{direction=toward.normalized,until=life+.47f};
             else flashUntil=life+.47f;
             Health=Mathf.Max(0,Health-points);
             recoverAt=recoverStart=life+4;
+            if(PhoneActive)EndPhone(Health>0);
         }
 
         internal void FireDamage(int points) => Damage(points);

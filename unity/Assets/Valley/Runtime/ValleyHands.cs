@@ -24,7 +24,7 @@ namespace ValleyCamcorder
     }
 
     [DefaultExecutionOrder(210)]
-    public sealed class ValleyHands : MonoBehaviour
+    public sealed partial class ValleyHands : MonoBehaviour
     {
         readonly System.Collections.Generic.List<Mesh> canonicalMeshes=new();
         void OnDestroy(){foreach(var mesh in canonicalMeshes)if(mesh)Destroy(mesh);}
@@ -45,7 +45,7 @@ namespace ValleyCamcorder
         }
 
         [Serializable]
-        public sealed class Chain
+        public sealed partial class Chain
         {
             public Transform frame, model, upper, forearm;
             internal Vector3 sleeveElbow;
@@ -1769,20 +1769,6 @@ namespace ValleyCamcorder
             FemaleWeaponHands=active;
             if(active){left.Visible(false);right.Visible(false);}
             else {femaleLeft?.Visible(false);femaleRight?.Visible(false);}
-        }
-
-        internal void HoldPhone(Transform phone,Vector3[] tips,float dt,ValleyGearAssets gear)
-        {
-            FitSleeves(gear);
-            UseFemale(true);
-            CurrentRight.Visible(false);
-            float roll=Mathf.InverseLerp(-.122f,.003f,phone.InverseTransformPoint(tips[4]).x);
-            var palm=phone.TransformPoint(-.107f-.031f*roll,-.217f,-.016f-.029f*roll);
-            var rotation=Quaternion.LookRotation(phone.TransformDirection(new Vector3(.7f,.68f,.16f)),-phone.forward);
-            // Rotate around the left edge so the index through little fingers stay behind the keypad.
-            rotation=Quaternion.AngleAxis(-24*roll,phone.up)*rotation;
-            CurrentLeft.Drive(view,palm,.52f,1,dt,true,new ValleyHandContact(palm,rotation,1,true));
-            CurrentLeft.Contacts(tips,false);
         }
 
         // Some general-purpose props have their authored control inside

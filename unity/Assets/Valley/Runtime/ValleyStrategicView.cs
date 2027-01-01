@@ -668,6 +668,7 @@ namespace ValleyCamcorder
                 var vehicle=Solo?ValleyHouseArmor.Spawn(player,launch,heading,kit):
                     player.IssueCombat(selected.label,launch,heading,kit,prepareDriver:PlaceCrew);
                 if(!vehicle){WaitForLanding("MOTOR BAY BUSY");return;}
+                player.SkipArrival();
                 BeginFighting();
                 if(Solo)player.account.Spend(DeploymentPrice);
                 houseSelected=false;
@@ -681,6 +682,7 @@ namespace ValleyCamcorder
             BeginFighting();
             if(bike){
                 from=strategic.transform.position;fromRotation=strategic.transform.rotation;
+                player.SkipArrival();
                 player.RideOut(bike);
                 Enter(Stage.Riding);
                 player.PlayTape(fullscreen);
@@ -691,8 +693,8 @@ namespace ValleyCamcorder
             player.view.enabled=true;
             Enter(Stage.Inactive);
             player.PlayTape(fullscreen);
-            player.BeginPhone(Solo);
-            DropVoice();
+            player.BeginPhone(FieldUniform.Role==FieldRole.Najin);
+            DropVoice(!player.PhoneActive);
         }
 
         bool cycleSelected;

@@ -613,7 +613,7 @@ namespace ValleyCamcorder
                 nextScuff=Time.time+3.1f;
                 Cue("scuff");
             }
-            draw=Mathf.MoveTowards(draw,State==Stage.Holstered?0:State==Stage.Unequip&&time>.82f?0:1,dt*5);
+            draw=Mathf.MoveTowards(draw,State==Stage.Holstered?0:State==Stage.Unequip&&time>.82f?0:1,dt*5*(wanted&&!carrier?player.PhoneDrawRate:1));
             aim=Mathf.MoveTowards(aim,fine&&show&&player.StrikeWeight<=0?1:0,dt*5);
             kick=Mathf.MoveTowards(kick,0,dt*3.5f);
             float travel=Mathf.Clamp01(player.LauncherTravelSpeed/1.65f);

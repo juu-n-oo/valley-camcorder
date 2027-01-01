@@ -905,7 +905,7 @@ namespace ValleyCamcorder
         }
         internal void Advance(float dt,bool show,bool fire,bool ads,float gait,bool held=false)
         {
-            draw=Mathf.MoveTowards(draw,show?1:0,dt*4.3f);
+            draw=Mathf.MoveTowards(draw,show?1:0,dt*4.3f*(show&&owner?owner.PhoneDrawRate:1));
             root.gameObject.SetActive(draw>0);
             if(draw==0){Hide();return;}
             SlideShadows();

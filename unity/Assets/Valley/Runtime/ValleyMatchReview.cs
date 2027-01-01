@@ -730,6 +730,15 @@ namespace ValleyCamcorder {
                 if(screens){yield return snapshot;Save("00-Rules");}
                 Open(Page.Battle);
                 if(screens){yield return snapshot;Save("00-Battle");}
+                if(BattleRules.Has("--phone-play")&&BattleRules.Has("--phone-item")){
+                    if(!player.HasReviewLoadout||!int.TryParse(BattleRules.Param("--phone-item"),out int chosen)||
+                        !ValleyEagle.IsBeltGun(chosen)){Fail("--phone-item requires --loadout-check remember and a belt gun");yield break;}
+                    // Start in slot 2 with slot 1 still equipped in the pack.
+                    // A fallback to gadgets[0] cannot accidentally pass.
+                    player.gadgets[1]=chosen;
+                    player.Loadout.active.held=chosen;
+                    ApplyKit("AUTO SAVED");
+                }
                 player.StartValley(false);
             }
             yield return null;
@@ -764,6 +773,10 @@ namespace ValleyCamcorder {
             if(field.Active||!player.view.enabled||!field.MatchLive){Fail("deploy "+field.State);yield break;}
             double workStart=Time.realtimeSinceStartupAsDouble;
             if(field.EntryTrace)field.EntryTrace.Ground();
+            if(BattleRules.Has("--phone-play")){
+                yield return ReviewMessages(folder,initial,screens?Save:null);
+                yield break;
+            }
             player.EndPhone(false);
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
             if(auditLane)ok&=field.VerifyLanding();

@@ -13,55 +13,105 @@ namespace ValleyCamcorder
         [SerializeField,Range(1,10)] int phonePreview=1;
 #endif
         ValleyYunmi phoneOwner;
-        bool previousThird;
-        bool readPhone;
+        bool firstArrival,blockPhoneFire,blockPhoneAim;
+        int phoneViewFrame=-1;
+        float phoneDrawRate=1,phoneDrawUntil;
+        internal float PhoneDrawRate=>life<phoneDrawUntil?phoneDrawRate:1;
         ValleyPhone phone;
         internal bool PhoneActive=>phone!=null;
         internal string PhoneStage=>phone?.stage;
-        internal void ResetPhone(){EndPhone(false);readPhone=false;}
+        internal bool ArrivalConsumed=>firstArrival;
+        internal void SkipArrival()=>firstArrival=true;
+        internal void ResetPhone(){
+            EndPhone(false);
+            firstArrival=blockPhoneFire=blockPhoneAim=false;
+            phoneDrawRate=1;phoneDrawUntil=0;
+            ClearRoundMessages();
+        }
         internal void EndPhone(bool equip)
         {
             if(phone==null)return;
-            phone.Dispose();phone=null;
-            if(phoneOwner)phoneOwner.ThirdPerson=previousThird;
+            var released=phone;
+            phone=null;
+            released.Dispose();
             hands.HideForThirdPerson();
-            if(equip)IssueLoadout(true);
+            if(equip&&Health>0&&!Car&&!Bicycle&&!Swimming){
+                phoneDrawRate=released.DrawRate;
+                phoneDrawUntil=life+.36f;
+                IssueLoadout(true);
+            }
         }
         internal void BeginPhone(bool solo,int preview=0)
         {
-            if((readPhone&&preview==0)||solo||Bicycle||Car||Health<=0||PhoneActive)return;
+            if((firstArrival&&preview==0)||Bicycle||Car||Health<=0||PhoneActive)return;
+            if(preview==0)firstArrival=true;
             var args=Environment.GetCommandLineArgs();
             if(Array.IndexOf(args,"--index-review")>=0&&Array.IndexOf(args,"--phone-review")<0&&
                 !(preview>0&&BattleRules.Has("--match-review")&&BattleRules.Param("--match-start")=="phone"))return;
-            if(preview==0)readPhone=true;
+            if(preview>0&&solo)ClearRoundMessages();
             phone=new ValleyPhone();
             try{
                 phoneOwner=GetComponent<ValleyYunmi>();
-                previousThird=phoneOwner&&phoneOwner.ThirdPerson;
-                if(phoneOwner)phoneOwner.ThirdPerson=false;
-                phone.Init(this,preview);
-                melee?.Hide();bagSelected=false;
+                melee?.Hide();bagSelected=bareHands=false;
                 SetDrawn(false,false);Equipment.StowImmediately();
+                phone.Init(this,preview,solo);
                 phone.Tick(0);
             }catch(Exception e){Debug.LogException(e);EndPhone(true);}
         }
-        void PhoneFrame()
-        {
+
+        // A held mouse button used to dismiss the animation must not turn
+        // into automatic fire or a zoom when the weapon becomes ready.
+        void ConsumePhoneButtons(ref Controls input){
+            if(blockPhoneFire){
+                blockPhoneFire=input.trigger||input.triggerHeld;
+                input.trigger=input.triggerHeld=false;
+            }
+            if(blockPhoneAim){
+                blockPhoneAim=input.aim||input.sirenHeld;
+                input.aim=input.sirenHeld=false;
+            }
+        }
+        internal bool PhoneFrame(ref Controls input,bool skip){
+            if(!PhoneActive)return false;
+            if(Health<=0||Car||Bicycle||StrategicView&&StrategicView.Active){EndPhone(false);return false;}
+            if(skip||input.trigger||input.aim||input.run||input.melee||input.hand||
+               input.interact||input.toss||input.slot>0){
+                blockPhoneFire=input.trigger||input.triggerHeld;
+                blockPhoneAim=input.aim||input.sirenHeld;
+                input.hand=input.melee=input.toss=input.rearView=false;
+                ConsumePhoneButtons(ref input);
+                if(skip)sound.FoldCue("fold-cancel",.18f);
+                sound.Cue("cloth-contact",.29f);
+                EndPhone(true);
+                return false;
+            }
+            if(phoneOwner&&ViewKeyDown()){
+                phoneViewFrame=Time.frameCount;
+                phoneOwner.ThirdPerson=!phoneOwner.ThirdPerson;
+            }
             float dt=Mathf.Min(Time.deltaTime,.06f);
             Encounters(dt,true);
-            if(Health<=0||Car||Bicycle||StrategicView.Active){EndPhone(false);return;}
-            if(phone!=null&&phone.Tick(dt))EndPhone(true);
+            // Use the ordinary collision, movement, breathing and view code.
+            // Stowed equipment stays out of the hand solver during the call.
+            if(!PhoneActive)return true;
+            Step(Mathf.Min(dt,.045f),new Controls{
+                look=input.look,move=Vector2.ClampMagnitude(input.move,.5f),crouch=input.crouch});
+            if(!PhoneActive)return true;
+            if(Health<=0||Car||Bicycle||Swimming||Incapacitated){EndPhone(false);return true;}
+            try{if(phone.Tick(dt))EndPhone(true);}
+            catch(Exception e){Debug.LogException(e);EndPhone(true);}
+            return true;
         }
     }
 
-    sealed class ValleyPhone
+    sealed partial class ValleyPhone
     {
         ValleyPlayer player;
         Transform root,lid,key;
         Material inside,outside;
         Texture2D sms,clock;
         readonly List<Object> owned=new();
-        readonly Vector3[] tips=new Vector3[5];
+
         PhoneDisplay display;
         DateTime received;
         int page,minute=-1;
@@ -73,6 +123,7 @@ namespace ValleyCamcorder
         T Keep<T>(T obj) where T:Object {owned.Add(obj);return obj;}
         public void Dispose()
         {
+            ReleaseMechanism();
             if(root){root.gameObject.SetActive(false);Object.Destroy(root.gameObject);}
             foreach(var asset in owned)Object.Destroy(asset);
         }
@@ -110,7 +161,7 @@ namespace ValleyCamcorder
             renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.sharedMaterial=mat;
             return mat;
         }
-        public void Init(ValleyPlayer owner,int preview)
+        public void Init(ValleyPlayer owner,int preview,bool solo)
         {
             player=owner;
             root=new GameObject("Summer flip phone").transform;
@@ -121,9 +172,11 @@ namespace ValleyCamcorder
             var mat=Keep(new Material(Shader.Find("Universal Render Pipeline/Lit")));
             mat.SetTexture("_BaseMap",skin);mat.SetFloat("_Smoothness",.41f);mat.SetFloat("_Metallic",.18f);
             Part(r,"Keypad",mat);lid=Part(r,"Hinge",mat);key=Part(r,"Scroll",mat);
+            InitMechanism();
             inside=Panel(new Vector3(-.002f,.237f,.009f),.192f,.241f,false,out sms);
             outside=Panel(new Vector3(0,.1965f,.076f),.128f,.095f,true,out clock);
             display=new PhoneDisplay();
+            if(solo){InitConversation(preview);return;}
             var messages=PhoneDisplay.Messages();
             int id=preview>0?preview-1:UnityEngine.Random.Range(0,messages.Length);
             display.Wrap(messages[id]);
@@ -137,6 +190,7 @@ namespace ValleyCamcorder
         public bool Tick(float dt)
         {
             time+=dt;
+            if(conversation!=null)return TickConversation(dt);
             float read=time-pageStart;
             float fold=time-foldStart;
             float push=page<display.Pages-1?(read-display.Duration(page))/Press:-1;
@@ -150,30 +204,14 @@ namespace ValleyCamcorder
             float check=Ease((fold-Close+.12f)/.29f)*(1-away);
             float glance=page<display.Pages-1?Ease(1-Mathf.Abs(push-.5f)*1.18f):0;
             near*=1-.39f*glance;
-            float distance=Mathf.Lerp(.60f,.276f,near);
-            distance=Mathf.Lerp(distance,.244f,check);
-            const float size=.204f;
-            var camera=player.view;
-            root.localScale=Vector3.one*size;
-            float depth=distance*size/Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f);
-            root.localPosition=new Vector3(-.035f*(1-near-check)-away*.19f+.0013f*Mathf.Sin(time*2),
-                size*(-.052f-.121f*near+.214f*check)+.0012f*Mathf.Sin(time*3)-away*.46f,
-                Mathf.Max(depth+.08f*(1-near-check),camera.nearClipPlane+size*(.53f-.51f*near-.136f*check))-.04f*away);
-            root.localRotation=Quaternion.Euler(-7+6*near-27*curl+away*42,8-6*near-9*check-32*away,-6+5*near+5*check+away*29+.45f*Mathf.Sin(time*2));
-            lid.localRotation=Quaternion.Euler(-150*curl,0,0);
+            PosePhone(dt,curl,near,check,away,14,push>=0&&push<=1?push:-1,
+                closing:Ease((fold+.27f)/.27f)*(1-Ease(curl)));
             inside.SetFloat("_Power",1-Ease(curl*3));
             if(curl>=1&&!shut){shut=true;outside.SetFloat("_Power",1);player.sound.Cue("latch",.42f);}
             var now=ValleyRoundClock.Now;
             if(shut&&minute!=now.Minute){minute=now.Minute;display.Clock(clock,now);}
             if(away>0&&!rustle){rustle=true;player.sound.Cue("cloth-contact",.48f);}
-            float hit=Ease(1-Mathf.Abs(push-.5f)*7);
-            key.localPosition=new Vector3(0,-.002f,.0035f)*hit;
-            for(int i=0;i<4;i++)tips[i]=root.TransformPoint(.127f,-.094f-i*.064f,.037f-i*.037f);
-            Vector3 thumb=Vector3.Lerp(new Vector3(-.14f,-.114f,-.095f),new Vector3(-.02f,-.10f,-.086f)+key.localPosition,Ease((1-Mathf.Abs(push-.5f)*2)*1.35f));
-            thumb=Vector3.Lerp(thumb,lid.localRotation*new Vector3(-.135f,.094f,.06f),Ease((fold+.28f)/.28f)*(1-Ease(curl*2)));
-            thumb.z-=.042f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((thumb.x+.122f)/.116f));
-            tips[4]=root.TransformPoint(thumb);
-            player.hands.HoldPhone(root,tips,dt,player.Equipment.Assets);
+
             return away>=1;
         }
     }

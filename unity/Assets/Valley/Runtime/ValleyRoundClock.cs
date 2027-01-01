@@ -31,7 +31,7 @@ namespace ValleyCamcorder
     }
 
     // Rasterize only on a page turn or a change of minute.
-    sealed class PhoneDisplay
+    sealed partial class PhoneDisplay
     {
         readonly Dictionary<char,byte[]> dots=new();
         readonly List<string> lines=new();
@@ -92,17 +92,24 @@ namespace ValleyCamcorder
             Print(s,width-Inset-Measure(s),y,col);
         void Print(string s,int x,int y,Color32 col,int scale=1)
         {
-            foreach(char c in s){
-                var glyph=dots[c];
-                for(int i=0;i<360;i++)if(glyph[i+1]>85)
-                    Rect(x+i%18*scale,y+i/18*scale,scale,scale,col);
-                x+=(glyph[0]+Tracking)*scale;
-            }
+            foreach(char c in s)x+=Glyph(c,x,y,col,scale);
         }
-        void Begin(Texture2D t)
+        int Glyph(char c,int x,int y,Color32 col,int scale)
         {
-            width=t.width;height=t.height;
-            pixels=new Color32[width*height];
+            var glyph=dots[c];
+            for(int i=0;i<360;i++)if(glyph[i+1]>85)
+                Rect(x+i%18*scale,y+i/18*scale,scale,scale,col);
+            return (glyph[0]+Tracking)*scale;
+        }
+        Color32[] internalPixels,externalPixels;
+        void Begin(Texture2D t)=>Begin(t.width,t.height);
+        void Begin(int w,int h)
+        {
+            width=w;height=h;
+            var buffer=w==176?internalPixels:externalPixels;
+            if(buffer==null||buffer.Length!=w*h)buffer=new Color32[w*h];
+            if(w==176)internalPixels=buffer;else externalPixels=buffer;
+            pixels=buffer;
             for(int y=0;y<height;y++)Rect(0,y,width,1,Color32.Lerp(light,blue,.62f+.35f*y/height));
             for(int i=0;i<4;i++)Rect(6+i*5,12-i*3,3,3+i*3,ink);
             Rect(width-29,4,21,11,ink);Rect(width-27,6,17,7,blue);Rect(width-8,7,3,5,ink);
@@ -114,6 +121,7 @@ namespace ValleyCamcorder
         void Apply(Texture2D t){t.SetPixels32(pixels);t.Apply(false);pixels=null;}
         public void Read(Texture2D t,int page,DateTime received)
         {
+            introPanel=null;
             Begin(t);
             Rect(61,4,16,11,ink);Rect(63,6,12,7,blue);
             for(int i=0;i<7;i++){
