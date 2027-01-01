@@ -127,7 +127,7 @@ namespace ValleyCamcorder
    screen.gameObject.SetActive(false);Cue("Slam");Puff(transform.TransformPoint(0,1.49f,.91f),transform.forward,Color.cyan,18,.056f,4,.42f);
   }
   internal bool Launch(Vector3 point){
-   if(TriggerLocked||launched>=2||Time.time<rocketGate||Repairing)return false;
+   if(Feeding(3)||launched>=2||Time.time<rocketGate||Repairing)return false;
    FieldTrace.Note(places[0].actor,"scoutLaunch");
    var dart=rockets[launched++];
    dart.gameObject.SetActive(false);
@@ -218,7 +218,7 @@ namespace ValleyCamcorder
    }
    if(!HumanDriver&&launched==2&&rocketReset<=0)rocketReset=Time.time+FeedTime(3);
    if(!HumanDriver&&launched==2&&Time.time>=rocketReset){
-    feedCredit[3]=0;
+    feedCredit[3]=0;feeding&=~(1<<3);
     foreach(var r in rockets)r.gameObject.SetActive(true);
     launched=0;Cue("Slam");
    }

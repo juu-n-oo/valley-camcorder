@@ -160,6 +160,7 @@ namespace ValleyCamcorder
     yield return null;yield return end;
     player.rideControls=new ValleyPlayer.Controls{trigger=true,triggerHeld=true};
     yield return null;yield return end;
+    float emptyAt=Time.time,smokedAt=0;
     bool primary=Spent()==1;
     player.rideControls=default;
     for(int f=0;f<16;f++)yield return null;
@@ -170,6 +171,7 @@ namespace ValleyCamcorder
      player.rideControls=new ValleyPlayer.Controls{trigger=true,triggerHeld=true};
      yield return null;yield return end;
      player.rideControls=default;
+     emptyAt=Time.time;
      primary&=Spent()==2;
      for(int f=0;f<12;f++)yield return null;
      yield return end;
@@ -206,63 +208,93 @@ namespace ValleyCamcorder
      probe.wheel=1;
      player.rideControls=new ValleyPlayer.Controls{trigger=true,triggerHeld=true};
      yield return null;yield return end;
+     smokedAt=Time.time;
      probe.wheel=-1;player.rideControls=default;
      yield return null;yield return end;
      probe.wheel=0;
     }
     int count=car.used[1];
     bool loaded=primary&&selection&&count>=8&&count==probe.Fired&&(scout||car.used[2]==1);
-    float elapsed=0,mgAt=-1,mainAt=-1,firstAt=-1,smokeAt=-1;
-    var held=new ValleyPlayer.Controls{reloadHeld=true,triggerHeld=true};
-    player.rideControls=held;
-    for(int f=0;f<6;f++){
-     yield return null;yield return end;
-     elapsed+=Time.deltaTime;
-    }
+    // Main and smoke tubes were emptied, so they must already be
+    // refilling. The partly spent MG must have waited for the R edge.
+    bool automatic=car.Feeding(feed)&&car.FeedProgress(feed)>0&&!car.Feeding(1)&&car.FeedProgress(1)==0
+     &&(scout||car.Feeding(2)&&car.FeedProgress(2)>0);
+    float tappedAt=Time.time,mgAt=-1,mainAt=-1,firstAt=-1,smokeAt=-1;
+    player.rideControls=new ValleyPlayer.Controls{reload=true,reloadHeld=true,triggerHeld=true};
+    yield return null;yield return end;
+    player.rideControls=default;
+    float pressed=car.FeedProgress(1);
+    for(int f=0;f<5;f++){yield return null;yield return end;}
     if(images)SaveIndexFrame(folder,$"Gunner-{kit}-Feeds",null);
     int remaining=car.used[1];
     float frac=car.FeedProgress(feed),belt=car.FeedProgress(1),smoke=car.FeedProgress(2);
     bool simultaneous=Spent()==missing&&remaining>0&&remaining<count&&frac>0&&(scout||smoke>0);
-    player.rideControls=default;
-    for(int f=0;f<16;f++)yield return null;
-    yield return end;
-    bool stopped=remaining==car.used[1]&&Spent()==missing&&frac==car.FeedProgress(feed)&&belt==car.FeedProgress(1)&&smoke==car.FeedProgress(2);
+    bool latched=pressed>0&&pressed<1&&car.Feeding(1)&&count-remaining+belt>pressed;
+    // Observe all three independent clocks without another reload input.
     // 16 fps deliberately crosses the chassis integration cap of 45 ms.
     Time.captureDeltaTime=1f/16;
-    player.rideControls=held;
     for(int f=0;f<100;f++){
      yield return null;yield return end;
-     elapsed+=Time.deltaTime;
-     if(mgAt<0&&car.used[1]==0)mgAt=elapsed;
-     if(firstAt<0&&Spent()<missing)firstAt=elapsed;
-     if(mainAt<0&&Spent()==0)mainAt=elapsed;
-     if(elapsed>=(scout?5.1f:3.15f))break;
+     if(mgAt<0&&car.used[1]==0)mgAt=Time.time-tappedAt;
+     if(firstAt<0&&Spent()<missing)firstAt=Time.time-emptyAt;
+     if(mainAt<0&&Spent()==0)mainAt=Time.time-emptyAt;
+     if(Time.time-tappedAt>=(scout?5.1f:3.15f))break;
     }
     bool independent=mgAt<mainAt&&Mathf.Abs(mgAt-count*3.1f/108)<.066f&&Mathf.Abs(firstAt-(scout?2.4f:2.7f))<.066f
      &&Mathf.Abs(mainAt-(scout?4.8f:2.7f))<.066f
-     &&(scout||Mathf.Abs(car.FeedProgress(2)*28-elapsed)<.004f);
+     &&(scout||Mathf.Abs(car.FeedProgress(2)*28-(Time.time-smokedAt))<.004f);
     if(!scout&&BattleRules.Has("--gunnery-smoke")){
      Time.captureDeltaTime=1f/12;
      for(int f=0;f<340&&car.used[2]>0;f++){
       yield return null;yield return end;
-      elapsed+=Time.deltaTime;
-      if(car.used[2]==0)smokeAt=elapsed;
+      if(car.used[2]==0)smokeAt=Time.time-smokedAt;
      }
-     independent&=Mathf.Abs(smokeAt-28)<.087f&&car.FeedProgress(2)==0;
+     independent&=Mathf.Abs(smokeAt-28)<.087f&&car.FeedProgress(2)==0&&!car.Feeding(2);
     }
-    bool full=Spent()==0&&car.used[1]==0&&car.FeedProgress(feed)==0&&car.FeedProgress(1)==0&&probe.Fired==count;
+    bool full=Spent()==0&&car.used[1]==0&&car.FeedProgress(feed)==0&&car.FeedProgress(1)==0&&probe.Fired==count
+     &&!car.Feeding(feed)&&!car.Feeding(1);
     player.rideControls=default;
     yield return null;yield return end;
-    bool feeds=loaded&&simultaneous&&stopped&&independent&&full;
+    bool feeds=loaded&&automatic&&simultaneous&&latched&&independent&&full;
     bool pixelsOk=!images||first>0&&chase>0;
     bool trace=probe.heads>0&&probe.projected>=3&&probe.detached<.01f&&!probe.reused&&probe.peak>1&&pixelsOk;
     bool flight=probe.chords>0&&probe.motion>.05f&&probe.relativeError<.002f&&probe.maxStep<=ValleyFlight.MaxStep+.000001f
      &&probe.distance>14&&probe.slow>2&&probe.drop>.05f&&probe.residual<.08f&&probe.noWindResidual>.1f
      &&probe.finished==probe.Fired&&probe.early==0;
     ok=Seated()&&view&&feeds&&flight&&trace;
-    Debug.Log($"GUNNERY FEED {kit} primary={primary} select={selection} spent={count} partialMG={remaining} credit={frac:F4}/{belt:F4}/{smoke:F4} simultaneous={simultaneous} stopped={stopped} mg={mgAt:F3}/{count*3.1f/108:F3} first={firstAt:F3} main={mainAt:F3} smoke={smokeAt:F3} full={full} pass={feeds}");
+    Debug.Log($"GUNNERY FEED {kit} primary={primary} select={selection} spent={count} partialMG={remaining} credit={frac:F4}/{belt:F4}/{smoke:F4} automatic={automatic} simultaneous={simultaneous} latched={latched} mg={mgAt:F3}/{count*3.1f/108:F3} first={firstAt:F3} main={mainAt:F3} smoke={smokeAt:F3} full={full} pass={feeds}");
     Debug.Log($"GUNNERY BALLISTICS {kit} fired={probe.Fired} finished={probe.finished} contact={probe.impacts} short={probe.early} carrier={probe.motion:F3} error={probe.relativeError:F4} subMs={probe.maxStep*1000:F3} d={probe.distance:F2} loss={probe.slow:F2} drop={probe.drop:F3} dragResidual={probe.residual:F4} calmResidual={probe.noWindResidual:F4} pass={flight}");
     Debug.Log($"GUNNERY TRACER {kit} simultaneous={probe.peak} reused={probe.reused} heads={probe.heads} widthPx={probe.projected:F2} endpointError={probe.detached:F5} pixels={first}/{chase} pass={trace}");
+    if(BattleRules.Has("--gunnery-empty")){
+     // Consume a complete, already topped-off belt via the driver.
+     // Release on empty. No additional R edge may be required.
+     Time.captureDeltaTime=1f/30;
+     int initialShots=probe.Fired;
+     bool clean=Seated()&&selection&&car.slot==1&&car.Capacity==108&&car.used[1]==0;
+     for(int f=0;f<400&&clean&&Seated()&&car.used[1]<108;f++){
+      player.rideControls=new ValleyPlayer.Controls{trigger=f==0,triggerHeld=true};
+      yield return null;yield return end;
+      clean&=car&&car.used[1]==probe.Fired-initialShots&&!car.Feeding(1);
+     }
+     player.rideControls=default;
+     float dry=Time.time;
+     int missingBelt=car?car.used[1]:0;
+     int previous=missingBelt;
+     bool working=false;
+     for(int f=0;f<110&&clean&&Seated()&&previous>0;f++){
+      yield return null;yield return end;
+      if(!Seated()){clean=false;break;}
+      int left=car.used[1];
+      working|=left>0&&left<missingBelt&&car.Feeding(1);
+      clean&=left<=previous&&probe.Fired==initialShots+108;
+      previous=left;
+     }
+     float duration=Time.time-dry;
+     bool filled=clean&&Seated()&&working&&missingBelt==108&&previous==0&&
+      !car.Feeding(1)&&car.FeedProgress(1)==0&&Mathf.Abs(duration-3.1f)<.036f;
+     ok&=filled;
+     Debug.Log($"GUNNERY EMPTY {kit} fired={probe.Fired-initialShots} spent={missingBelt}->{previous} working={working} seconds={duration:F3} pass={filled}");
+    }
     Debug.Log($"GUNNERY RESULT {kit} view={view} feeds={feeds} flight={flight} trace={trace} pass={ok}");
    }finally{
     player.rideControls=default;if(car)car.gunneryProbe=null;

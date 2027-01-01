@@ -14,7 +14,7 @@ namespace ValleyCamcorder
   // A negative shot test means little if the driver is still on cooldown.
   internal bool LostScoutCanShoot=>HumanDriver&&localSeat!=null&&localSeat.Inside&&localSeat.Settled&&
    Mathf.Abs(localSeat.pan)<32&&Mathf.Abs(localSeat.tilt)<24&&!scoutPrimary&&assault&&
-   !TriggerLocked&&!Repairing&&!Flooded&&launched<rockets.Length&&Time.time>=rocketGate;
+   !Feeding(3)&&!Repairing&&!Flooded&&launched<rockets.Length&&Time.time>=rocketGate;
  }
 
  public sealed partial class ValleyTape
@@ -104,15 +104,17 @@ namespace ValleyCamcorder
      yield return null;yield return end;
      player.rideControls=default;
      if(!Pilot()||car.Salvo!=1)yield break;
-     // Prove that R actually advanced a missing tube, then release it.
+     // The fire trial must have a live second round at the moment the
+     // driver is lost. In the feed trial let a single tap keep working.
      stage=name+" live feed";
-     player.rideControls=new ValleyPlayer.Controls{reloadHeld=true,reload=true};
+     if(reload)player.rideControls=new ValleyPlayer.Controls{reloadHeld=true,reload=true};
      yield return null;yield return end;
      player.rideControls=default;
      float credit=car.FeedProgress(3);
-     if(!(credit>0&&credit<1))yield break;
+     if(reload?!(credit>0&&credit<1):credit!=0)yield break;
      yield return new WaitForSeconds(.36f);yield return end;
-     if(!Pilot()||!Riders()||car.Salvo!=1||!car.LostScoutCanShoot||car.FeedProgress(3)!=credit)yield break;
+     if(!Pilot()||!Riders()||car.Salvo!=1||car.LostScoutCanShoot==reload||
+        (reload?car.FeedProgress(3)<=credit:car.FeedProgress(3)!=0))yield break;
      // In the second dry run establish that throttle reached the player
      // controller before checking that the same held input cannot keep it going.
      if(reload){
@@ -122,7 +124,7 @@ namespace ValleyCamcorder
       do{
        yield return null;yield return end;
       }while(Pilot()&&Mathf.Abs(car.Speed)<.33f&&Time.realtimeSinceStartup<until);
-      if(!Pilot()||Mathf.Abs(car.Speed)<.33f||!car.LostScoutCanShoot)yield break;
+      if(!Pilot()||Mathf.Abs(car.Speed)<.33f||!car.Feeding(3)||car.LostScoutCanShoot)yield break;
      }
      if(wet){
       stage=name+" immersion";
@@ -133,6 +135,7 @@ namespace ValleyCamcorder
          !Riders()||!car.places[1].exit||!car.places[2].exit)yield break;
      }
      if(pictures)SaveIndexFrame(folder,"Lost-"+name+"-aboard",null);
+     credit=car.FeedProgress(3);
      stage=name+" lethal input";
      var origin=car.transform.position;
      float moving=car.Speed;

@@ -1255,8 +1255,8 @@ namespace ValleyCamcorder
             yield return Snap("One",.4f);
             player.rideControls=new ValleyPlayer.Controls{trigger=true};yield return null;player.rideControls=default;
             yield return Snap("Empty",.3f);
-            Debug.Log($"SCOUT launched={car.Salvo}");
-            ok&=car.Salvo==2;
+            Debug.Log($"SCOUT launched={car.Salvo} automatic={car.Feeding(3)}");
+            ok&=car.Salvo==2&&car.Feeding(3)&&car.FeedProgress(3)>0;
             seat.pan=-63;seat.tilt=48;
             yield return Snap("Crank",.26f);
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wheel-contact")>=0){
@@ -1347,20 +1347,25 @@ namespace ValleyCamcorder
             seat.pan=-37;seat.tilt=0;yield return Snap("WindowAim",.4f);avatar.ThirdPerson=true;yield return Snap("Lean",.2f);
             if(seat.open)car.Window(seat);
             yield return Until(()=>seat.Inside);
-            ok&=car.Salvo==2;
-            player.rideControls=new ValleyPlayer.Controls{reloadHeld=true};
-            yield return new WaitForSeconds(.87f);
-            player.rideControls=default;
-            yield return null;
-            float credit=car.FeedProgress(3);
-            yield return Snap("ReloadPause",.4f);
-            bool loaded=car.Salvo==2&&credit>.01f&&credit==car.FeedProgress(3);
-            player.rideControls=new ValleyPlayer.Controls{reloadHeld=true};
+            // Verify the empty rack has filled without R. Fire a single
+            // rocket from the full rack before testing a manual top-up.
             yield return Until(()=>car.Salvo==0);
-            player.rideControls=default;
+            bool automatic=car.Salvo==0&&!car.Feeding(3);
+            seat.pan=0;seat.tilt=-8;
+            player.rideControls=new ValleyPlayer.Controls{trigger=true};
+            yield return null;player.rideControls=default;
+            yield return new WaitForSeconds(.35f);
+            bool partialRack=car.Salvo==1&&!car.Feeding(3)&&car.FeedProgress(3)==0;
+            player.rideControls=new ValleyPlayer.Controls{reload=true,reloadHeld=true};
+            yield return null;player.rideControls=default;
+            float credit=car.FeedProgress(3);
+            yield return Snap("Reload",.4f);
+            bool loaded=car.Salvo==1&&credit>0&&credit<car.FeedProgress(3)&&car.Feeding(3);
+            yield return Until(()=>car.Salvo==0);
+            seat.tilt=0;
             yield return Snap("Closed",.27f);
-            ok&=seat.Inside&&car.Salvo==0&&loaded;
-            Debug.Log($"SCOUT FEED credit={credit} pause={loaded} left={car.Salvo}");
+            ok&=seat.Inside&&car.Salvo==0&&loaded&&automatic&&partialRack&&!car.Feeding(3);
+            Debug.Log($"SCOUT FEED credit={credit} automatic={automatic} partial={partialRack} latched={loaded} left={car.Salvo}");
             seat.pan=-67;
             var pane=seat.pane.GetComponent<BoxCollider>();
             bool intact=pane&&pane.enabled&&pane.gameObject.activeInHierarchy;
@@ -2200,12 +2205,12 @@ namespace ValleyCamcorder
                     }
                     car.Weapons(true,false);
                     rack&=car.used[0]==8;
-                    car.HandFeed(1.1f,true);
-                    var partialFeed=car.FeedProgress(0);
-                    rack&=Loaded()==1&&car.used[0]==7&&partialFeed>0;
-                    car.HandFeed(8,false);
-                    rack&=car.FeedProgress(0)==partialFeed&&car.used[0]==7;
-                    car.HandFeed(5f,true);car.HandFeed(0,false);
+                    // Normal player ticks, even when this fixture drives the chassis by hand.
+                    rack&=car.Feeding(0)&&car.FeedProgress(0)>0;
+                    yield return new WaitForSeconds(1.1f);
+                    rack&=car.Feeding(0)&&Loaded()>0&&Loaded()<8&&Loaded()==8-car.used[0];
+                    yield return new WaitForSeconds(5f);
+                    rack&=!car.Feeding(0)&&car.FeedProgress(0)==0;
                     car.Weapons(false,false);
                     rack&=Loaded()==8&&car.used[0]==0&&car.reload[0]==0;
                     Debug.Log($"RACK 8 reload={rack}");
@@ -2271,8 +2276,8 @@ namespace ValleyCamcorder
             car.HandFeed(.07f,true);
             bool feeds=car.used[1]==0&&car.used[2]==1&&car.FeedProgress(2)>0;
             float heldFeed=car.FeedProgress(2);
-            car.HandFeed(29,false);feeds&=car.used[2]==1&&heldFeed==car.FeedProgress(2);
-            car.HandFeed(28,true);car.HandFeed(0,false);feeds&=car.used[2]==0;
+            car.HandFeed(1,false);feeds&=car.used[2]==1&&heldFeed<car.FeedProgress(2)&&car.Feeding(2);
+            car.HandFeed(27,false);feeds&=car.used[2]==0&&!car.Feeding(2);
             ok&=feeds;Debug.Log($"PARALLEL FEED pass={feeds}");
             yield return new WaitForSeconds(.55f);yield return new WaitForEndOfFrame();SaveIndexFrame(folder,"Powder",null);
             car.ReviewDrive=false;

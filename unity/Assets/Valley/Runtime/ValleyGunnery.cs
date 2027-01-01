@@ -5,30 +5,36 @@ namespace ValleyCamcorder
 {
  internal sealed partial class ValleyHouseArmor
  {
-  // Each feed owns its progress. Never base a driver's reload on a wall clock:
-  // taking the hand off R, changing seat or pausing must stop it immediately.
+  // R starts every incomplete feed once. Empty feeds start themselves.
+  // Keep both their running state and fractional progress per weapon so
+  // that e.g. an empty smoke tube never locks the cannon or the MG.
   readonly float[] feedCredit=new float[4];
-  bool loading;
+  int feeding;
   internal bool HumanDriver=>Scout?places[0]?.human==true:Human;
   int FeedSize(int i)=>i==3?rockets.Length:i==2?1:i==1?108:primary==0?1:primary==1?rounds.Count:60;
   int Spent(int i)=>i==3?launched:used[i];
   float FeedTime(int i)=>i==3?4.8f:i==2?28:i==1?3.1f:primary==0?2.7f:primary==1?6:5;
   bool HasFeed(int i)=>Scout?i==3||assault&&i==slot:i<3;
   internal float FeedProgress(int i)=>feedCredit[i];
-  internal void HandFeed(float dt,bool held){
-   loading=held&&HumanDriver&&!Flooded&&!Repairing&&(Scout?localSeat!=null&&localSeat.Settled&&localSeat.Inside:Ready);
+  internal bool Feeding(int i)=>HumanDriver&&(feeding&(1<<i))!=0;
+  internal void HandFeed(float dt,bool pressed){
    if(!HumanDriver)return;
+   bool ready=!Flooded&&!Repairing&&(Scout?localSeat!=null&&localSeat.Settled&&localSeat.Inside:Ready);
    bool clack=false;
    for(int i=0;i<4;i++){
     if(!HasFeed(i))continue;
     if(i==3)rocketReset=0;else reload[i]=0; // A driver can take over from an NPC.
     int count=Spent(i),size=FeedSize(i);
-    if(count==0){feedCredit[i]=0;continue;}
-    if(!loading||size<=0)continue;
+    int bit=1<<i;
+    if(count==0){feeding&=~bit;feedCredit[i]=0;continue;}
+    if(!ready||size<=0)continue;
+    if(pressed||count>=size)feeding|=bit;
+    if((feeding&bit)==0)continue;
     float work=feedCredit[i]+dt*size/FeedTime(i);
     int fit=Mathf.Min(count,Mathf.FloorToInt(work+1e-5f));
     feedCredit[i]=fit==count?0:Mathf.Max(0,work-fit);
     if(fit==0)continue;
+    if(fit==count)feeding&=~bit;
     if(i==3){
      for(int n=0;n<fit;n++)rockets[--launched].gameObject.SetActive(true);
     }else{
@@ -39,19 +45,18 @@ namespace ValleyCamcorder
    }
    if(clack)Cue("Slam",.44f);
   }
-  bool TriggerLocked=>HumanDriver&&loading;
   string FeedLabel(int i,string label){
-   if(loading){
+   if(feeding!=0&&HumanDriver){
     // All running clocks stay visible, even when the selected port fills first.
     string clocks="";
     for(int j=0;j<4;j++){
-     if(!HasFeed(j)||Spent(j)==0)continue;
+     if(!HasFeed(j)||!Feeding(j)||Spent(j)==0)continue;
      var tag=j==3?"RK":j==2?"S":j==1?"MG":primary==0?"C":primary==1?"RK":"F";
      float left=(Spent(j)-feedCredit[j])*FeedTime(j)/FeedSize(j);
      if(clocks.Length>0)clocks+=" ";
      clocks+=tag+left.ToString(left>=10?"0":"0.0");
     }
-    if(clocks.Length>0)return clocks+"s";
+    if(clocks.Length>0)return (Feeding(i)?"":$"{label} {FeedSize(i)-Spent(i)}  ")+clocks+"s";
    }
    var n=FeedSize(i);
    if(Spent(i)>0&&feedCredit[i]>0)return $"{label} {n-Spent(i)}/{n} {Mathf.FloorToInt(feedCredit[i]*100)}%";

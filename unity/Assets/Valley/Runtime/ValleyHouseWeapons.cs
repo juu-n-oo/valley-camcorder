@@ -139,12 +139,12 @@ namespace ValleyCamcorder
     if(!HasFeed(i))continue;
     if(reload[i]==0&&used[i]>=FeedSize(i))reload[i]=Time.time+FeedTime(i);
     if(reload[i]<=0||Time.time<reload[i])continue;
-    used[i]=0;feedCredit[i]=reload[i]=0;
+    used[i]=0;feedCredit[i]=reload[i]=0;feeding&=~(1<<i);
     if(i==0)foreach(var r in rounds)r.gameObject.SetActive(true);
     Cue("Slam",.48f);
    }
    bool flame=slot==0&&primary==2;
-   if(TriggerLocked||used[slot]>=Capacity||Time.time<next[slot]||reload[slot]>0||!(slot==1||flame?held||click:click))return;
+   if(Feeding(slot)||used[slot]>=Capacity||Time.time<next[slot]||reload[slot]>0||!(slot==1||flame?held||click:click))return;
    var origin=Muzzle;var dir=Active.forward;
    if(slot==2){
     var at=transform.position+Vector3.up*1.36f;clouds.Add((at,Time.time+6.5f));

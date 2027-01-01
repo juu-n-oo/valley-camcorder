@@ -61,9 +61,9 @@ namespace ValleyCamcorder
     if(Car.Scout)Car.ReleaseLostRider();else Car.Release();
     return true;
    }
-   // Chassis stepping is capped at 45 ms. A held feed uses the full scaled
-   // duration of this input frame, with no accrual during release or pause.
-   Car.HandFeed(Time.deltaTime,input.reloadHeld);
+   // Feed on scaled driver time, independent of the chassis's 45 ms cap.
+   // Tapping R is enough. Passenger weapons keep their normal input below.
+   Car.HandFeed(Time.deltaTime,input.reload);
    if(Car.Scout)return StepScout(dt,input);
    if(Car.Flooded)Prompt="E  OPEN DOOR / SWIM OUT";
    else if(Input.GetKeyDown(KeyCode.L))Car.Toggle();
