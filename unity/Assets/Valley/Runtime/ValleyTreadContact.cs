@@ -150,11 +150,11 @@ namespace ValleyCamcorder
             return true;
         }
         static bool Released(Collider c)=>!c||!c.enabled||!c.gameObject.activeInHierarchy||
-             ValleyFallen.Live>0&&c.TryGetComponent<ValleyFallen>(out _);
+             ValleyFallen.Live>0&&c.TryGetComponent<ValleyFallen>(out _)||ValleyTrafficImpact.LooseWalker(c);
 
         // Use a separate buffer because side-slip tests call Floor, whose
         // suspension rays overwrite the shared samples array.
-        readonly RaycastHit[] bumper=new RaycastHit[32];
+        RaycastHit[] bumper=new RaycastHit[32];
 
         bool SweepBumper(ref Vector3 at,Quaternion q,float dt,float step,float scale,float throttle,bool ai,bool supported){
             var dir=q*Vector3.forward*Mathf.Sign(Speed);
@@ -162,8 +162,9 @@ namespace ValleyCamcorder
             var center=transform.position+q*Vector3.up*((2.18f+clearance)*.5f*scale)+dir*(1.24f*scale);
             var size=new Vector3(.925f,(2.18f-clearance)*.5f,.06f)*scale;
             float length=(BumperReach-1.30f)*scale+Mathf.Abs(Speed)*dt;
-            int Cast()=>Physics.BoxCastNonAlloc(center,size,dir,bumper,q,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            int Cast()=>ValleyTrafficImpact.CastLane(center,size,dir,q,length,ref bumper);
             int n=Cast();
+            if(n==bumper.Length)return false;
             if(n==0)return true;
             // Unity supplies no hit order. A solid barrier must shield what
             // lies behind it. Requery only if impact kept a shared collider.
@@ -207,6 +208,7 @@ namespace ValleyCamcorder
                 // unbroken shell, or a rock still awaiting its collider swap.
                 if(++refinements>3)return false;
                 n=Cast();
+                if(n==bumper.Length)return false;
                 for(int i=0;i<n;i++){
                     var h=bumper[i];
                     if(h.collider==obstacle&&Mathf.Abs(h.normal.y)<=.66f&&

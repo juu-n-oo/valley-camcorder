@@ -55,7 +55,8 @@ namespace ValleyCamcorder
     if(h.distance>=best||h.normal.y<.49f||Self(h.collider))continue;
     if(ValleyFallen.Live>0&&h.collider.TryGetComponent<ValleyFallen>(out _))continue;
     if(h.collider is CharacterController||h.collider.name=="Loose fragment"||
-       h.collider is CapsuleCollider&&h.collider.GetComponentInParent<ValleyCharacterDemo>())continue;
+       h.collider is CapsuleCollider&&h.collider.GetComponentInParent<ValleyCharacterDemo>()||
+       ValleyTrafficImpact.LooseWalker(h.collider))continue;
     // At the uphill edge of a raised deck a tyre can be below the slab
     // while its 1.25 m suspension ray starts just above the top face.
     // Keep the lower load-bearing hit; the actual roof still has to pass

@@ -5,6 +5,8 @@ namespace ValleyCamcorder
     internal sealed partial class ValleyCharacterDemo
     {
         internal ValleyPlayer TrafficGame=>guide;
+        internal bool WalkerHull(Collider c)=>c==patrolCollider&&!armor&&!patrolBike;
+        internal bool FallingSegment(Rigidbody body)=>Fallen&&System.Array.IndexOf(physicalBones,body)>=0;
         internal Vector3 TrafficVelocity=>patrolBike&&patrolBike.Body?patrolBike.Body.linearVelocity:patrolVelocity;
     }
     public sealed partial class ValleyPlayer
@@ -18,6 +20,34 @@ namespace ValleyCamcorder
     {
         internal static readonly bool Trace=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--fleet-trace")>=0||
             System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--traffic-trace")>=0;
+        // Only the character's own walking shape is a soft bicycle
+        // contact. A different bicycle, shield or vehicle is still solid.
+        internal static bool Walker(Collider c){
+            if(c is CharacterController)return c.GetComponentInParent<ValleyPlayer>() is ValleyPlayer p&&!p.Car&&!p.Bicycle;
+            return c is CapsuleCollider&&c.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo a&&a.WalkerHull(c);
+        }
+        // Fall() replaces the walking capsule immediately. Its loose
+        // rigidbodies continue to collide and tumble in PhysX, but must
+        // not be treated as fixed scenery by the chassis clearance test.
+        internal static bool LooseWalker(Collider c){
+            if(c is not CapsuleCollider&&c is not BoxCollider||
+               c.attachedRigidbody is not Rigidbody body||body.isKinematic)return false;
+            return body.TryGetComponent<ValleyRiderImpact>(out _)||
+                body.GetComponentInParent<ValleyCharacterDemo>() is ValleyCharacterDemo a&&a.FallingSegment(body);
+        }
+        // Each person in a pile-up can add thirteen body contacts in a
+        // single frame. A saturated non-alloc query has no guaranteed hit
+        // order, so retry before selecting a walker or a wall. Reuse the
+        // larger array only on the vehicle that actually needed it.
+        internal static int CastLane(Vector3 centre,Vector3 half,Vector3 axis,Quaternion pose,
+            float distance,ref RaycastHit[] results){
+            for(;;){
+                int count=Physics.BoxCastNonAlloc(centre,half,axis,results,pose,distance,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(count<results.Length||results.Length>=128)return count;
+                results=new RaycastHit[Mathf.Min(128,results.Length*2)];
+            }
+        }
         internal static bool Hit(ValleyPlayer game,ValleyCharacterDemo driver,bool local,
             Collider contact,Vector3 from,Vector3 axis,float speed,string kind)
         {
@@ -35,7 +65,7 @@ namespace ValleyCamcorder
                 if(actor==driver||actor.Health<=0||actor.Fallen||actor.armor||
                    game.Teams&&!game.CanHit(driver,actor))return false;
             }else if(!person||person!=game||local||person.Health<=0||person.Incapacitated||
-               person.BicycleFall||person.Car||person.Staging||person.PhoneActive||
+               person.BicycleFall||person.Car||person.Staging||
                game.Teams&&game.Allied(driver)&&!game.StrategicView.RulesFriendly)return false;
 
             // A matching-speed rider is not a stationary target. Running into
@@ -76,7 +106,7 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyBicycle
     {
-        readonly RaycastHit[] rollingLane=new RaycastHit[24];
+        RaycastHit[] rollingLane=new RaycastHit[24];
         Collider lastCycleStrike;
         float nextCycleStrike,nextKerbSound;
         internal int SmallSteps {get;private set;}
@@ -86,7 +116,7 @@ namespace ValleyCamcorder
         Vector3 exitAxis;
 
         // A step must have a rideable top immediately beyond the lip. Hitting
-        // the bottom of a tall wall, a person, or landing hard still counts.
+        // the bottom of a tall wall or landing hard still counts.
         bool LowStep(Collider surface,Vector3 point,Vector3 normal,Vector3 axis)
         {
             if(!surface||surface.attachedRigidbody||surface is CharacterController||surface is CapsuleCollider||
@@ -169,9 +199,8 @@ namespace ValleyCamcorder
             var centre=transform.position+(axis*.49f+transform.up*.535f)*fitScale;
             var extent=new Vector3(.215f,.335f,.025f)*fitScale;
             float distance=(speed>0?.20f:.17f)*fitScale+Mathf.Abs(speed)*dt;
-            int count=Physics.BoxCastNonAlloc(centre,extent,axis,rollingLane,
-                Quaternion.LookRotation(axis,transform.up),distance,Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore);
+            int count=ValleyTrafficImpact.CastLane(centre,extent,axis,
+                Quaternion.LookRotation(axis,transform.up),distance,ref rollingLane);
             if(count==rollingLane.Length)return;
             for(int k=0;k<4&&count>0;k++){
                 int chosen=-1;
@@ -179,7 +208,7 @@ namespace ValleyCamcorder
                 for(int i=0;i<count;i++){
                     var hit=rollingLane[i];var c=hit.collider;
                     if(!c||!c.enabled||!c.gameObject.activeInHierarchy||hit.distance>=first||
-                       c.transform.IsChildOf(transform)||hit.normal.y>.68f)continue;
+                       c.transform.IsChildOf(transform)||hit.normal.y>.68f||ValleyTrafficImpact.LooseWalker(c))continue;
                     if(Pilot&&c.transform.IsChildOf(Pilot.transform)||Rider&&c.transform.IsChildOf(Rider.transform))continue;
                     first=hit.distance;chosen=i;
                 }
@@ -187,6 +216,15 @@ namespace ValleyCamcorder
                 var strike=rollingLane[chosen];rollingLane[chosen]=rollingLane[--count];
                 if(strike.distance<.0001f||LowStep(strike.collider,strike.point,strike.normal,axis))return;
                 float closing=Mathf.Abs(speed)*Mathf.Clamp01(-Vector3.Dot(axis,strike.normal));
+                // Resolve a front-wheel contact before the rigidbody solver
+                // brakes against the standing capsule. Keep the same damage,
+                // team and approach-speed rules as the collision fallback.
+                if(ValleyTrafficImpact.Walker(strike.collider)){
+                    var game=Rider?Rider:Pilot.TrafficGame;
+                    if(!ValleyTrafficImpact.Hit(game,Pilot,Rider,strike.collider,transform.position,
+                        axis,closing,"B")||strike.collider&&strike.collider.enabled)return;
+                    continue;
+                }
                 if(!CycleBreach(strike.collider,strike.point,axis,closing))return;
             }
         }

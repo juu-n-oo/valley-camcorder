@@ -823,7 +823,9 @@ namespace ValleyCamcorder
         {
             using var frameTimer=new FieldTrace.Measurement("Bicycle.OnCollisionEnter");
             using var elapsedContact=new FieldTrace.Measurement("ValleyBicycle.contact");
-            if(ResultLocked||collision.collider.GetComponentInParent<ValleyRiderRagdoll>())return;
+            if(ResultLocked||collision.contactCount==0||collision.collider.GetComponentInParent<ValleyRiderRagdoll>()||
+               ValleyTrafficImpact.LooseWalker(collision.collider))return;
+            bool walker=ValleyTrafficImpact.Walker(collision.collider);
             float closing=0;
             int peak=0;
             for(int i=0;i<collision.contactCount;i++){
@@ -837,7 +839,9 @@ namespace ValleyCamcorder
                 ValleyTrafficImpact.Hit(game,Pilot,Rider,collision.collider,transform.position,
                     incoming.normalized,approach,"B");
             }
-            if(closing<1.8f)return;
+            // A glancing or non-hostile pedestrian contact must not be
+            // charged again as a wall hit to the frame, rim and rider.
+            if(walker||closing<1.8f)return;
             if(WheelStep(collision,peak,closing))return;
             var impactPoint=collision.GetContact(peak).point;
             var travel=Vector3.ProjectOnPlane(rollingBeforeContact,Vector3.up);

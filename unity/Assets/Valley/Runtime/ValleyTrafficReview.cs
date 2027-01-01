@@ -32,6 +32,7 @@ namespace ValleyCamcorder
             ValleyHouseArmor car=null;
             ValleyBicycle bike=null;
             ValleyCharacterDemo pedestrian=null;
+            ValleyCharacterDemo[] column=vehicle==1&&BattleRules.Has("--traffic-column")?new ValleyCharacterDemo[2]:null;
             var end=new WaitForEndOfFrame();
             player.rideControls=default;
             player.Warp(lane.door,Quaternion.LookRotation(lane.heading).eulerAngles.y);
@@ -48,13 +49,39 @@ namespace ValleyCamcorder
                 bool Ready()=>Mounted()&&(cycle?bike.Ready:car.MatchDriverReady);
                 for(int t=0;t<190&&!Ready();t++)yield return null;
                 if(!Ready()){Debug.LogError($"TRAFFIC {id} boarding pass=False");yield break;}
-                pedestrian=player.Facilities.CreateAnimationDemo();
-                pedestrian.BeginPatrol(mark,!player.StrategicView.HomeRabbit,player.transform,1);
-                pedestrian.enabled=false;
-                pedestrian.Figure.rotation=Quaternion.LookRotation(-lane.heading);
+                ValleyCharacterDemo Stand(Vector3 at){
+                    var walker=player.Facilities.CreateAnimationDemo();
+                    walker.BeginPatrol(at,!player.StrategicView.HomeRabbit,player.transform,1);
+                    walker.enabled=false;
+                    walker.Figure.rotation=Quaternion.LookRotation(-lane.heading);
+                    return walker;
+                }
+                pedestrian=Stand(mark);
+                if(column!=null){
+                    // Two staggered shoulders behind the first pedestrian.
+                    // The three capsules are distinct and on surveyed road.
+                    var right=Vector3.Cross(Vector3.up,lane.heading);
+                    for(int i=0;i<column.Length;i++){
+                        var foot=mark+lane.heading*.48f+right*(i==0?-.39f:.39f);
+                        if(!Physics.Raycast(foot+Vector3.up*1.8f,Vector3.down,out var ground,2.5f,
+                            player.interactionMask,QueryTriggerInteraction.Ignore)||ground.normal.y<.94f||
+                            Mathf.Abs(ground.point.y-mark.y)>.12f)yield break;
+                        column[i]=Stand(ground.point);
+                        if(!player.CanHit(null,column[i])||column[i].Health!=pedestrian.Health)yield break;
+                    }
+                }
                 Physics.SyncTransforms();
                 int before=pedestrian.Health;
                 bool hostile=player.CanHit(null,pedestrian);
+                bool through=column!=null||BattleRules.Has("--traffic-through");
+                float Condition(){
+                    if(!cycle)return car?car.Hull:-1;
+                    float sum=0;
+                    if(bike)foreach(var part in bike.parts)if(part&&!part.Detached)sum+=part.Health;
+                    return sum;
+                }
+                float initial=Condition();
+                int health=player.Health;
                 float speed=0,peak=0,distance=0;
                 var origin=cycle?bike.transform.position:car.transform.position;
                 for(int frame=0;frame<165&&Ready()&&pedestrian.Health==before;frame++){
@@ -73,14 +100,44 @@ namespace ValleyCamcorder
                 bool expected=vehicle==0?after>0&&after<before:vehicle==3?after<before:after==0;
                 bool pass=hostile&&before>0&&expected&&fell&&peak>2.55f&&distance>1;
                 Debug.Log($"TRAFFIC CONTACT id={id} hostile={hostile} travelled={distance:F3} station={station:F2} entry={speed:F2} peak={peak:F2} before={before} after={after} fall={fell} pass={pass}");
-                if(pass)trafficScore++;
                 yield return end;
                 TrafficPhoto(observer,lane,mark,folder,id+"-Contact");
-                for(int f=0;f<6;f++)yield return null;
-                yield return end;
-                TrafficPhoto(observer,lane,mark+lane.heading,folder,id+"-Fall");
+                if(through){
+                    // Measure the first contact tick too. A later acceleration
+                    // must not conceal the old single-frame drop to zero.
+                    float Velocity()=>cycle?(bike?bike.Speed:0):(car?car.Speed:0);
+                    float low=Velocity(),exit=distance,finish=station+(column==null?.35f:.83f);
+                    int frames=0;
+                    player.rideControls=new ValleyPlayer.Controls{move=Vector2.up,run=vehicle!=0};
+                    while(frames<45&&Ready()&&(frames<6||exit<finish)){
+                        yield return null;yield return end;
+                        frames++;
+                        low=Mathf.Min(low,Velocity());
+                        if(!Mounted())break;
+                        var at=cycle?bike.transform.position:car.transform.position;
+                        exit=Vector3.Dot(at-origin,lane.heading);
+                        if(frames==6)TrafficPhoto(observer,lane,mark+lane.heading,folder,id+"-Fall");
+                    }
+                    player.rideControls=default;
+                    bool intact=Ready()&&(!cycle||bike.CanRide)&&Condition()==initial&&health==player.Health;
+                    bool passed=pass&&frames>=6&&low>=speed*.5f&&exit>=finish&&intact;
+                    if(column!=null){
+                        int hits=0;
+                        foreach(var other in column)if(other&&other.Fallen&&other.Health<before)hits++;
+                        passed&=hits==2;
+                        Debug.Log($"TRAFFIC COLUMN target=3 hit={hits+(fell?1:0)} pass={passed}");
+                    }
+                    Debug.Log($"TRAFFIC THROUGH id={id} frames={frames} v={speed:F2}->{low:F2}->{Velocity():F2} beyond={exit-station:F3} condition={initial:F2}->{Condition():F2} rider={player.Health}/{health} intact={intact} pass={passed}");
+                    pass=passed;
+                }else{
+                    for(int f=0;f<6;f++)yield return null;
+                    yield return end;
+                    TrafficPhoto(observer,lane,mark+lane.heading,folder,id+"-Fall");
+                }
+                if(pass)trafficScore++;
             }finally{
                 player.rideControls=default;
+                if(column!=null)foreach(var other in column)if(other){other.gameObject.SetActive(false);Destroy(other.gameObject);}
                 if(pedestrian){pedestrian.gameObject.SetActive(false);Destroy(pedestrian.gameObject);}
                 if(car){
                     if(player.Car==car)car.Release();
