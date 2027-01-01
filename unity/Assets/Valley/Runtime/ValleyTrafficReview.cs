@@ -294,6 +294,7 @@ namespace ValleyCamcorder
             if(player.Car||player.Bicycle||!player.rideTest||!FindDriveStrip(lane)){
                 Debug.LogError("TRAFFIC no clear bridge pass=False");Application.Quit(1);yield break;
             }
+            if(BattleRules.Has("--traffic-hunter")){yield return ReviewHunter(lane,folder);yield break;}
             if(BattleRules.Has("--traffic-armor")){yield return ReviewArmor(lane,folder);yield break;}
             float old=Time.captureDeltaTime;
             Camera observer=null;

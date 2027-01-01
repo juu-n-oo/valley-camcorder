@@ -10,6 +10,18 @@ namespace ValleyCamcorder
  {
   internal KeyCode key;
   internal float wheel;
+  internal int solidHits;
+  internal ValleyHouseArmor solidCar;
+  internal ValleyBicycle solidCycle;
+  internal float solidRange,solidCosine;
+  internal string solidPart;
+  internal void HunterImpact(RaycastHit hit,Vector3 dir,float distance){
+   solidHits++;
+   solidCar=hit.collider.GetComponentInParent<ValleyHouseArmor>();
+   solidCycle=hit.collider.GetComponentInParent<ValleyBicycle>();
+   solidRange=distance;solidCosine=-Vector3.Dot(dir,hit.normal);
+   solidPart=hit.transform.name;
+  }
   internal int polls;
   internal bool Poll(KeyCode binding){polls++;return key==binding;}
 

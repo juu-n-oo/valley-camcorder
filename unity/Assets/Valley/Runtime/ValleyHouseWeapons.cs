@@ -24,7 +24,9 @@ namespace ValleyCamcorder
    }
    return false;
   }
-  internal const float PiercingDamage=60,SalvoDamage=12,HeatDamage=.18f;
+  // A square hit takes 52.5 hull after armour (28.875 through a
+  // bonnet or door plate). Shallow impacts still receive the ricochet cut.
+  internal const float PiercingDamage=125,SalvoDamage=12,HeatDamage=.18f;
   float kickTime;
   readonly System.Collections.Generic.HashSet<Transform> heated=new();
   ParticleSystem coreFire,outerFire,soot;
@@ -238,6 +240,26 @@ namespace ValleyCamcorder
     owner.Facilities.Contact(hit.point,hit.normal,dir,owner.Facilities.ShotSurface(hit,hit.collider.GetComponentInParent<ValleyFixture>()),.94f);
    if(shooter&&hit.collider.GetComponentInParent<ValleyPlayer>()==owner)owner.TakeToyHit(damage,shooter,-dir);
   }
+  // An attached cycle hit transmits the cannon impact to the frame.
+  // Use the normal frame break so wheel separation, rider falls and
+  // vehicle credit remain the same as other causes of frame failure.
+  static void HunterCycle(ValleyPlayer game,ValleyCharacterDemo shooter,ValleyBicycle bike,Vector3 at,Vector3 dir){
+   var frame=bike.Part("frame");
+   if(!frame||frame.Broken||frame.Detached||game.StrategicView&&game.StrategicView.CombatBlocked)return;
+   var pilot=bike.Pilot;
+   var rider=bike.Rider;
+   if(pilot&&(pilot==shooter||game.Teams&&!game.CanHit(shooter,pilot)))return;
+   if(rider&&(!shooter||game.Allied(shooter)&&!game.StrategicView.RulesFriendly))return;
+   int before=pilot?pilot.Health:rider?rider.Health:0;
+   game.StrategicView?.BikeContact(bike,shooter);
+   bike.PartHit(frame,Mathf.Max(PiercingDamage,frame.maximum),at,dir*9);
+   if(pilot){
+    if(shooter)game.NpcKill(shooter,pilot,before);else game.RecordHit(pilot,before);
+   }else if(rider&&before>rider.Health){
+    game.StrategicView?.Contact(shooter,null,before-rider.Health);
+    if(rider.Health<=0&&!game.Allied(shooter))game.Award(shooter.wallet,shooter.Rabbit,ValleyPlayer.Credit.Kill);
+   }
+  }
   internal static readonly Dictionary<Transform,bool> airRockets=new();
   IEnumerator Fly(Transform shot,Vector3 dir,bool rocket,ValleyCharacterDemo shooter,ValleyPlayer game,bool antiPersonnel=false){
    if(rocket){
@@ -288,7 +310,11 @@ namespace ValleyCamcorder
      else{
       var car=hit.collider.GetComponentInParent<ValleyHouseArmor>();
       var target=hit.collider.GetComponentInParent<ValleyCharacterDemo>();
-      bool playerHit=hit.collider.GetComponentInParent<ValleyPlayer>()==game;
+      // The player's seated projectile capsule is parented to the bike,
+      // not to the on-foot controller. A torso shot is still a rider hit.
+      bool playerHit=hit.collider.GetComponentInParent<ValleyPlayer>()==game||
+       hit.collider.TryGetComponent<ValleyBicycleRiderHit>(out var seat)&&seat.bicycle&&seat.bicycle.Rider==game;
+      if(this)gunneryProbe?.HunterImpact(hit,dir,distance+hit.distance);
       if(!car)car=target?target.armor:playerHit?game.Car:null;
       if(car){
        bool plate=hit.transform.name is "Bonnet" or "Vent" or "Shield";
@@ -301,6 +327,8 @@ namespace ValleyCamcorder
         if(!shooter)game.RecordHit(target,before);else game.NpcKill(shooter,target,before);
        }
       }else if(shooter&&playerHit)game.TakeToyHit(game.Health,shooter,-dir);
+      else if(!playerHit&&hit.collider.GetComponentInParent<ValleyBicycle>() is ValleyBicycle bike)
+       HunterCycle(game,shooter,bike,hit.point,dir);
       else {
        game.Facilities.Contact(hit.point,hit.normal,dir,game.Facilities.ShotSurface(hit,hit.collider.GetComponentInParent<ValleyFixture>()),1.5f);
        game.Facilities.BreachImpact(hit.collider,hit.point,dir,1.7f);
