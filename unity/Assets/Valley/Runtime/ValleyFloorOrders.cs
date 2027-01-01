@@ -57,7 +57,7 @@ namespace ValleyCamcorder
         // A trip is a sequence of physical waypoints, never a change of transform.
         // The existing patrol gait, clearances, ground probe and body integration
         // execute every requested stride, including the two door thresholds.
-        enum FloorStep { Street, Walk, Stair, Call, Destination, Ramp, Deck }
+        enum FloorStep { Street, Walk, Stair, Call, Destination, Ramp, Deck, Transfer, Platform }
         enum CabStep { Approach, Wait, Enter, Board, Ride, Leave, Clear, Retreat }
         struct FloorLeg {
             internal Vector3 pin;
@@ -100,18 +100,31 @@ namespace ValleyCamcorder
             }
             internal void Between(int number,int from,int to,bool useCab,int preference){
                 if(from==to)return;
-                var elevator=useCab?ValleyLift.Find(number):null;
-                if(elevator&&elevator.Usable&&preference!=1&&(number!=avoidLift||preference==2)){
+                // A route may have a long approach or even start in a
+                // different building. Price the elevator at its own lobby.
+                if(useCab&&preference!=1&&(number!=avoidLift||preference==2)&&
+                    ValleyTower.TryNode(number,from,"Lobby",out var approach)){
+                    legs.Add(new FloorLeg{kind=FloorStep.Transfer,number=number,from=from,to=to,pin=approach});
+                }else AddStairs(number,from,to);
+            }
+            internal void ResolveTransfer(){
+                var leg=Leg;
+                var elevator=ValleyLift.Find(leg.number);
+                if(elevator&&elevator.Usable){
                     float climb=0;
-                    for(int k=Mathf.Min(from,to);k<Mathf.Max(from,to);k++)climb+=MatchLevelSite.LegLength(number,k);
-                    float delay=elevator.Estimate(from,to);
-                    if(preference==2||elevator.Queue<4&&delay>=0&&delay+2<climb/1.85f){
-                        legs.Add(new FloorLeg{kind=FloorStep.Call,number=number,from=from,to=to,pin=elevator.Lobby(from)});
-                        if(ValleyTower.TryNode(number,to,"Lobby",out var upper))Add(upper);
+                    for(int k=Mathf.Min(leg.from,leg.to);k<Mathf.Max(leg.from,leg.to);k++)
+                        climb+=MatchLevelSite.LegLength(leg.number,k);
+                    float eta=elevator.Estimate(leg.from,leg.to);
+                    if((preference==2||elevator.Queue<4&&eta>=0&&eta+2<climb/1.85f)&&
+                        ValleyTower.TryNode(leg.number,leg.to,"Lobby",out var upper)){
+                        leg.kind=FloorStep.Call;leg.pin=elevator.Lobby(leg.from);
+                        legs[at]=leg;
+                        legs.Insert(at+1,new FloorLeg{kind=FloorStep.Walk,pin=upper});
                         return;
                     }
                 }
-                AddStairs(number,from,to);
+                legs.RemoveAt(at);
+                AddStairs(leg.number,leg.from,leg.to,at);
             }
             void ExitRamp(Vector3 start,PedestrianRamp ramp,bool down){
                 float here=ramp.Station(start);
@@ -346,7 +359,10 @@ namespace ValleyCamcorder
                     FloorCalls++;
                     t.cab=CabStep.Wait;t.wait=Time.time;
                     float eta=lift.Estimate(leg.from,leg.to);
-                    t.deadline=Time.time+(t.preference==2?Mathf.Clamp(eta+7,9,38):Mathf.Clamp(eta,6,12));
+                    // A car returning from the top may need more than 12 s.
+                    // Bound the wait by its trip estimate and a hard cap.
+                    float pickup=lift.Estimate(leg.from,Mathf.Clamp(leg.from+(leg.to>leg.from?1:-1),1,lift.Floors));
+                    t.deadline=Time.time+(t.preference==2?Mathf.Clamp(eta+7,9,38):Mathf.Clamp(pickup+1,6,19));
                     t.nextCall=Time.time+3;
                     break;
                 case CabStep.Wait:
@@ -550,6 +566,9 @@ namespace ValleyCamcorder
             velocity=Vector3.zero;
             if(!FloorActive||!MayClimb||!guide||!guide.Teams||!guide.StrategicView.MatchLive)return false;
             var t=floorTrip;var leg=t.Leg;
+            if(leg.kind==FloorStep.Transfer){
+                t.ResolveTransfer();t.lastMove=Time.time;t.mark=at;return true;
+            }
             if(t.Street&&(at-leg.pin).sqrMagnitude>=16)return false;
             if(visible&&!t.Critical){
                 // Combat legitimately interrupts a walk. Resume the route
