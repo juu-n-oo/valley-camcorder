@@ -8,6 +8,17 @@ namespace ValleyCamcorder
 {
     public sealed partial class ValleyTape
     {
+        // Compare a live, typed message with play from the same point.
+        // Never benchmark capture I/O, automatic camera moves or pauses.
+        static void LogHandsetTime(List<float> sample,string phase){
+            if(sample.Count==0)return;
+            sample.Sort();
+            float At(float q)=>sample[Mathf.Clamp(Mathf.CeilToInt(sample.Count*q)-1,0,sample.Count-1)];
+            double total=0;
+            int slow=0;
+            foreach(float ms in sample){total+=ms;if(ms>33.34f)slow++;}
+            Debug.Log($"SMS FRAME phase={phase} samples={sample.Count} avgMs={total/sample.Count:F2} medianMs={At(.5f):F2} p95Ms={At(.95f):F2} p99Ms={At(.99f):F2} over33={slow} lcdHz={Screen.currentResolution.refreshRateRatio.value:F2}");
+        }
         // --match-review --phone-review --phone-play exercises a real Deploy.
         // Only this diagnostic can bypass first-arrival gating with a preview.
         IEnumerator ReviewMessages(string folder,string initial,Action<string> save){
@@ -42,6 +53,9 @@ namespace ValleyCamcorder
             bool death=BattleRules.Has("--phone-death");
             int count=vehicle?0:tour&&najin?10:1;
             bool probes=BattleRules.Has("--phone-exceptions");
+            bool timing=BattleRules.Has("--phone-timing");
+            if(timing)Check("timing-options",save==null&&najin&&!vehicle&&!death&&!tour&&!probes&&
+                !BattleRules.Has("--phone-switch")&&!BattleRules.Has("--phone-move")&&!BattleRules.Has("--phone-audio"));
             if(!pass){Application.Quit(1);yield break;}
             var sampler=BattleRules.Has("--phone-audio")?player.view.gameObject.AddComponent<ValleyMixTap>():null;
             if(sampler)sampler.StartTap(24);
@@ -61,6 +75,7 @@ namespace ValleyCamcorder
                     int frames=0;
                     float clock=game.MatchTime;
                     var stages=new HashSet<string>();
+                    var times=timing?new List<float>(2048):null;
                     var photos=new HashSet<string>();
                     string cancel=BattleRules.Param("--phone-cancel");
                     bool paused=false;
@@ -77,6 +92,7 @@ namespace ValleyCamcorder
                         ++frames;
                         string step=player.PhoneStage;
                         stages.Add(step);
+                        if(timing&&step is ("Type" or "Reply"))times.Add(Time.unscaledDeltaTime*1000);
                         if(walk){
                             player.rideControls=new ValleyPlayer.Controls{
                                 move=frames<=20?new Vector2(.22f,.23f):default,
@@ -169,6 +185,18 @@ namespace ValleyCamcorder
                     if(int.TryParse(BattleRules.Param("--phone-item"),out int chosen))
                         Check("chosen",player.HeldEquipment==chosen&&player.Equipment.Selected==chosen&&player.Equipment.Visible);
                     if(run==0)save?.Invoke("Phone-Restored");
+                    if(timing){
+                        LogHandsetTime(times,"phone");
+                        int active=times.Count;
+                        times.Clear();
+                        float until=Time.realtimeSinceStartup+6;
+                        while(Time.realtimeSinceStartup<until){
+                            yield return end;
+                            times.Add(Time.unscaledDeltaTime*1000);
+                        }
+                        LogHandsetTime(times,"ready");
+                        Check("frame-sample",active>=30&&times.Count>=30&&game.MatchLive&&!player.PhoneActive);
+                    }
                     player.BeginPhone(najin);
                     Check("once",!player.PhoneActive);
                     if(!pass&&!tour)break;

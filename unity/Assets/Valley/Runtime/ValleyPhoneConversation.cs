@@ -56,6 +56,7 @@ namespace ValleyCamcorder
     sealed partial class ValleyPhone
     {
         internal static readonly bool Audit=BattleRules.Has("--phone-review");
+        static readonly bool TraceKeys=Audit&&!BattleRules.Has("--phone-timing");
         internal static readonly bool LargeLCD=Audit&&BattleRules.Has("--phone-lcd");
         public float DrawRate=>conversation?.weaponDrawSpeed??1;
         internal int Pair=>conversation?.dialogueId??0;
@@ -226,7 +227,7 @@ namespace ValleyCamcorder
                 confirmed?reactionId:0,feeling,force);
             if(struck&&Audit){
                 PeakContact=Mathf.Max(PeakContact,KeyErrorMm);
-                Debug.Log($"SMS KEY pair={Pair} button={button} page={page} press={committed} typed={typed} contactMm={KeyErrorMm:F2} depthMm={KeyTravelMm:F2}");
+                if(TraceKeys)Debug.Log($"SMS KEY pair={Pair} button={button} page={page} press={committed} typed={typed} contactMm={KeyErrorMm:F2} depthMm={KeyTravelMm:F2}");
             }
             inside.SetFloat("_Power",1-StageProgress(curl,.63f,.94f));
             outside.SetFloat("_Power",StageProgress(curl,.69f,.975f));
