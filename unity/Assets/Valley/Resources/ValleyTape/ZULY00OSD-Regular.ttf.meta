@@ -1,0 +1,24 @@
+fileFormatVersion: 2
+guid: 4591d7c50d104ee2ad0583dc56ab6e82
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontNames:
+  - ZULY 00 OSD
+  - Valley Tape
+  fallbackFontReferences:
+  - {fileID: 12800000, guid: c7912f06e29a2e94d8702490a071c27b, type: 3}
+  customCharacters:
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  subsetRecipes: []
+  userData:
+  assetBundleName:
+  assetBundleVariant:
