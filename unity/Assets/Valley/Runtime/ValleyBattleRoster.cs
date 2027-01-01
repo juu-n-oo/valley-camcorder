@@ -31,7 +31,13 @@ namespace ValleyCamcorder {
                (!Rules.overtimeSpawn||Rules.mode==BattleKind.LastStanding))return false;
             return Independent(m.index)||!Rules.Tickets||Rules.Front&&m.team==1||sides[m.team].tickets>0;
         }
-        internal bool CanDispatch(int slot)=>ActiveRival(slot)&&CanDeploy(members[slot+1]);
+        internal bool CanDispatch(int slot){
+            if(!ActiveRival(slot)||!CanDeploy(members[slot+1]))return false;
+            // The player's hull is committed at the end of the countdown.
+            // Keep the first deck detail in reserve until it actually exists.
+            return ticket!=AirTicket.Buy||members[slot+1].team!=PlayerTeam||
+                Rules.Formation(slot)>=Airship.Complement(Rules.npcs);
+        }
         internal bool VehicleBay(string site,ValleyCharacterDemo driver,int kind){
             if(!Managed)return CanSpawn(site,driver&&driver.Opposition);
             return MatchCanSpawn(site,TeamOf(driver),!driver)&&EquipmentAllowed(site,kind,driver);
@@ -247,7 +253,7 @@ namespace ValleyCamcorder {
         }
         void Death(BattleMember m){
             if(m.dead||resultLocked)return;
-            CloseLife(m);m.dead=true;m.deaths++;m.chain=0;
+            LeaveAir(m.index);CloseLife(m);m.dead=true;m.deaths++;m.chain=0;
             if(m.deaths==1)m.firstLoss=roundTime;
             var side=sides[m.team];if(!Independent(m.index))side.deaths++;
             m.respawnAt=roundTime+Rules.respawn;
@@ -331,6 +337,20 @@ namespace ValleyCamcorder {
                 if(delta>span*38+1)delta=0;
                 var car=i==0?player.Car:a.armor;
                 bool bike=i==0?player.Bicycle:a.patrolBike;
+                var berth=Rider(i);
+                if(berth!=null){
+                    if(!berth.Aboard)continue;
+                    m.riding+=Mathf.Min(span,roundTime-m.lastDeploy);
+                    if(berth.AtHelm){
+                        m.carDistance+=delta;
+                        if(berth.ship.Occupants>0){
+                            m.transport+=delta;
+                            int earned=Mathf.FloorToInt(m.transport/Rules.transportMeters)-m.deliveries;
+                            if(earned>0){m.deliveries+=earned;Reward(m,Rules.transportPoints*earned,"TRANSPORT");}
+                        }
+                    }
+                    continue;
+                }
                 if(car){
                     m.riding+=Mathf.Min(span,roundTime-m.lastDeploy);
                     if(car.DrivesMatchVehicle(a)){

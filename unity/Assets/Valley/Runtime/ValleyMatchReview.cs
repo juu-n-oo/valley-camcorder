@@ -728,6 +728,13 @@ namespace ValleyCamcorder {
             if(!resumed){
                 Open(Page.Match);
                 if(screens){yield return snapshot;Save("00-Rules");}
+                if(screens&&BattleRules.Param("--air-review")=="tour"){
+                    int before=matchPage;
+                    matchPage=2;
+                    yield return null;
+                    yield return snapshot;Save("00-Fleet");
+                    matchPage=before;
+                }
                 Open(Page.Battle);
                 if(screens){yield return snapshot;Save("00-Battle");}
                 if(BattleRules.Has("--phone-play")&&BattleRules.Has("--phone-item")){
@@ -764,6 +771,10 @@ namespace ValleyCamcorder {
                 }
             }
             string initial=BattleRules.Param("--match-start");
+            if(boardCommand!=0&&BattleRules.Param("--air-review") is string flightCheck){
+                yield return field.CheckAir(flightCheck,home,screens?Save:null);
+                yield break;
+            }
             if(boardCommand!=0&&!field.SelectDeployment(home,initial)){Fail("select "+home+" "+initial);yield break;}
             bool auditLane=BattleRules.Has("--match-lane-check");
             if(auditLane&&!field.ProbeLanding()){Fail("blocked departure");yield break;}

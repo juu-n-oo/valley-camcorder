@@ -14,6 +14,7 @@ namespace ValleyCamcorder
         internal bool Menu {get;private set;}
         internal bool Placing=>pig&&casting;
         internal Vector3 Lean(Vector3 eye,Vector3 forward){
+            if(casting)TrackPlanks();
             var aim=point+Vector3.up*.094f;
             var delta=aim-eye-forward*.394f;
             delta=Vector3.ClampMagnitude(delta,.56f);
@@ -22,6 +23,15 @@ namespace ValleyCamcorder
             return eye+delta*S(clock,.02f,.52f);
         }
         Vector3 point;
+        ValleyStrategicView.Airship onPlanks;
+        Vector3 localPoint;
+        Quaternion localFrame;
+        void TrackPlanks(){
+            if(onPlanks==null)return;
+            if(onPlanks.gone||!onPlanks.root){Abort();return;}
+            point=onPlanks.Point(localPoint);
+            orientation=onPlanks.root.rotation*localFrame;
+        }
         Quaternion orientation;
         float tap;
         int key;
@@ -52,6 +62,7 @@ namespace ValleyCamcorder
         }
         internal void Abort(){
             if(Menu)Unlock(false);
+            onPlanks=null;
             casting=confirmed=false;clock=tap=0;key=0;
             if(readout){readout.text="000";readout.transform.localRotation=Quaternion.Euler(0,-90,0);}
         }
@@ -61,12 +72,18 @@ namespace ValleyCamcorder
             var along=Vector3.ProjectOnPlane(rig.forward,hit.normal);
             if(along.sqrMagnitude<.001f)along=Vector3.Cross(rig.right,hit.normal);
             orientation=Quaternion.LookRotation(along,hit.normal)*Quaternion.Euler(0,90,0);
+            onPlanks=ValleyAirSurface.Find(hit.collider,out var surface)?surface.ship:null;
+            if(onPlanks!=null){
+                localPoint=onPlanks.Local(point);
+                localFrame=Quaternion.Inverse(onPlanks.root.rotation)*orientation;
+            }
             casting=true;clock=tap=0;key=0;
             return true;
         }
         bool PlaceStep(float dt,bool click){
             item.gameObject.SetActive(stock>0);
             if(click&&Physics.Raycast(rig.position,rig.forward,out var hit,2.45f,game.interactionMask,QueryTriggerInteraction.Ignore))Place(hit);
+            if(casting)TrackPlanks();
             clock=casting?clock+dt:0;
             float lower=S(clock,0,.54f);
             var start=rig.TransformPoint(0,-.158f,.381f);
@@ -88,6 +105,7 @@ namespace ValleyCamcorder
             }
             if(tap<.84f)return false;
             var shot=Spawn();shot.Install(item,seconds);
+            if(onPlanks!=null)shot.transform.SetParent(onPlanks.root,true);
             Abort();
             return true;
         }
@@ -460,6 +478,8 @@ namespace ValleyCamcorder
             Hostile=actor&&!game.Allied(actor);
             Live.Add(this);
             Follow(prop);released=true;velocity=v;
+            var rider=actor?actor.airPassenger:game.flight;
+            if(rider?.Aboard==true)velocity+=rider.ship.SurfaceSpeed(rider.local);
             var copy=Instantiate(prop,transform,false);
             copy.localPosition=Vector3.zero;copy.localRotation=Quaternion.identity;copy.localScale=prop.lossyScale;copy.gameObject.SetActive(true);
         }
@@ -494,6 +514,10 @@ namespace ValleyCamcorder
             spent=true;Live.Remove(this);list.Remove(this);
             Destroy(gameObject);
             counterProof?.BeforeBlast(fuse,snapped,pulses,transform.position);
+            // The throwing NPC may have respawned with a different
+            // presentation object while the fuse was still running.
+            if(!actor&&deployer>0&&game.Teams&&deployer<=game.rivals.Length)
+                actor=game.rivals[deployer-1];
             game.Facilities.FlagCaseBlast(transform.position,counter?9.6f:6.2f,counter?218:130,counter?22:13,deployer==0,actor,!counter,armorPower:counter?252:bank?126:76);
             counterProof?.AfterBlast();
         }
@@ -502,8 +526,13 @@ namespace ValleyCamcorder
             float radius=bank?.047f:.028f;
             if(CastFlight(transform.position,radius,delta,game.interactionMask,launchedFrom,out var hit)){
                 transform.position=hit.point+hit.normal*(radius+.002f);
-                velocity=Vector3.Reflect(velocity,hit.normal)*.32f;
+                var deck=ValleyAirSurface.Find(hit.collider,out var surface)?surface.ship:null;
+                var ride=deck==null?Vector3.zero:deck.SurfaceSpeed(deck.Local(hit.point));
+                // Resolve the bounce relative to the moving planks.
+                velocity=Vector3.Reflect(velocity-ride,hit.normal)*.32f;
                 settled=hit.normal.y>.55f&&velocity.sqrMagnitude<.7f;
+                if(settled&&deck!=null)transform.SetParent(deck.root,true);
+                else velocity+=ride;
                 return;
             }
             transform.position+=delta;

@@ -129,6 +129,7 @@ namespace ValleyCamcorder {
                 }else GUI.DrawTexture(new Rect(xy.x-4,xy.y-4,8,8),Texture2D.whiteTexture);
             }
             GUI.color=old;
+            PlotAir(rect,project);
         }
         BattleSide[] sides;
         BattleMember[] members;
@@ -205,6 +206,7 @@ namespace ValleyCamcorder {
             }
         }
         void ResetBattle(){
+            ClearAir();
             RestoreDeskPreview();
             foreach(var mat in objectiveMats)if(mat)Destroy(mat);
             objectiveMats.Clear();
@@ -360,7 +362,7 @@ namespace ValleyCamcorder {
             if(!firstSpawn){
                 StartHome=Home;
                 StartRole=FieldUniform.Role;
-                StartKit=houseSelected?(kit.scout>0?"scout":"car"):cycleSelected?"bike":"foot";
+                StartKit=ticket==AirTicket.Buy?"airship":houseSelected?(kit.scout>0?"scout":"car"):cycleSelected?"bike":"foot";
                 // Preserve the first vehicle for Restart without overwriting
                 // later garage edits or changing the next unscripted rematch.
                 StartVehicle=null;
@@ -393,6 +395,7 @@ namespace ValleyCamcorder {
             if(paused&&State!=BattlePhase.Paused){beforePause=State;State=BattlePhase.Paused;}
             if(!paused&&State==BattlePhase.Paused)State=beforePause;
             if(!MatchLive)return;
+            Fly(Time.deltaTime);
             debt+=Time.deltaTime;
             AdvanceOrders();
         }
@@ -402,6 +405,7 @@ namespace ValleyCamcorder {
             bool trace=!ReferenceEquals(EntryTrace,null)&&EntryTrace&&EntryTrace.enabled;
             double begun=trace?Time.realtimeSinceStartupAsDouble:0;
             ReconcileRoster();
+            AttendDeck();
             double reconciled=trace?Time.realtimeSinceStartupAsDouble:0;
             while(debt+1e-8>=BattleInterval&&MatchLive){
                 debt-=BattleInterval;

@@ -18,7 +18,7 @@ namespace ValleyCamcorder
         internal void TickCombatBoundary(float dt)
         {
             if(!PlaybackStarted||Paused||world==null||world.Map==null)return;
-            WarningCause=LimitAt(transform.position);
+            WarningCause=OnDeck?Limit.None:LimitAt(transform.position);
             if(!CombatBoundary.Step(dt,WarningCause==Limit.None,Health>0&&!Rewinding))return;
             Damage(Health);
             if(Bicycle)Bicycle.Eject(3,"outside combat area");

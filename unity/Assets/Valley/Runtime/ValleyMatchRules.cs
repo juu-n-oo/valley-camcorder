@@ -51,6 +51,11 @@ namespace ValleyCamcorder {
             armorPrice+hullTrim+Mathf.Min(burnerUpgrade,Mathf.Min(cannonUpgrade,rocketUpgrade));
         public int cyclePrice=600,scoutPrice=710,scoutTrim=30,scoutBurner=70,armorPrice=820,hullTrim=35,
             cannonUpgrade=130,rocketUpgrade=105,burnerUpgrade=45,trackUpgrade=140;
+        public int airshipFactor=5;
+        public float airPhotoSeconds=180,airIntelSeconds=120,airSupplySeconds=150,airRoundSeconds=8,airLiftThreshold=.25f;
+        internal int HighestMotor=>Mathf.Max(scoutPrice+7*scoutTrim+scoutBurner,
+            armorPrice+5*hullTrim+trackUpgrade+Mathf.Max(cannonUpgrade,Mathf.Max(rocketUpgrade,burnerUpgrade)));
+        internal int AirPrice=>Mathf.Max(cyclePrice,HighestMotor)*airshipFactor;
         internal static BattleRules Balance{get;private set;}=new BattleRules();
         public bool Individual=>mode==BattleKind.FreeForAll||mode==BattleKind.LastStanding&&individual;
         public bool Front=>mode is BattleKind.Breakthrough or BattleKind.Siege;
@@ -188,6 +193,12 @@ namespace ValleyCamcorder {
                 rocketUpgrade=Whole(nameof(rocketUpgrade),d.rocketUpgrade);
                 burnerUpgrade=Whole(nameof(burnerUpgrade),d.burnerUpgrade);
                 trackUpgrade=Whole(nameof(trackUpgrade),d.trackUpgrade);
+                airshipFactor=Whole(nameof(airshipFactor),d.airshipFactor,2,50);
+                airPhotoSeconds=Real(nameof(airPhotoSeconds),d.airPhotoSeconds,1,1200);
+                airIntelSeconds=Real(nameof(airIntelSeconds),d.airIntelSeconds,1,1200);
+                airSupplySeconds=Real(nameof(airSupplySeconds),d.airSupplySeconds,1,1200);
+                airRoundSeconds=Real(nameof(airRoundSeconds),d.airRoundSeconds,1,120);
+                airLiftThreshold=Real(nameof(airLiftThreshold),d.airLiftThreshold,.05f,.75f);
                 bikeWreckValue=Whole(nameof(bikeWreckValue),d.bikeWreckValue,1,100);
                 scoutWreckValue=Whole(nameof(scoutWreckValue),d.scoutWreckValue,1,100);
                 wheelWreckValue=Whole(nameof(wheelWreckValue),d.wheelWreckValue,1,100);

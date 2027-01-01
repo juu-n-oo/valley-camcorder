@@ -511,7 +511,8 @@ namespace ValleyCamcorder
                 }
                 bool support=managed&&!baseLabels[origin].EndsWith(" HQ")&&
                     (AvailableCombat(baseLabels[origin])>0||AvailableCycles(baseLabels[origin])>0);
-                if(!Teams||support||baseLabels[origin].EndsWith(" HQ")&&(i<10||i>=18&&i<24||Vector3.Distance(site,StrategicView.MarkerFor(baseLabels[origin]))<45))AssignPatrol(enemy,origin,i);else {
+                if(managed&&StrategicView.DispatchAir(i+1,enemy,origin))nextRival[i]=0;
+                else if(!Teams||support||baseLabels[origin].EndsWith(" HQ")&&(i<10||i>=18&&i<24||Vector3.Distance(site,StrategicView.MarkerFor(baseLabels[origin]))<45))AssignPatrol(enemy,origin,i);else {
                     enemy.originBase=origin;
                     if(baseLabels[origin].EndsWith(" HQ"))FieldTrace.Note(enemy,"relief",site);
                 }
@@ -863,7 +864,7 @@ namespace ValleyCamcorder
         }
         internal readonly ValleyCombatBoundary HQWarning=new();
         internal void CheckHQ(ValleyStrategicView map,float dt){
-            if(!HQWarning.Step(dt,!map.Restricted(Position,Opposition),Health>0))return;
+            if(!HQWarning.Step(dt,map.InBoardingZone(this)||(!map.HasFallenOverboard(this)&&!map.Restricted(Position,Opposition)),Health>0))return;
             healthExact=0;
             passengerCar=null;entryDoor=null;
             if(!Fallen)Fall(Position+Vector3.up,Vector3.down);
@@ -1484,6 +1485,7 @@ namespace ValleyCamcorder
             State==MatchState.Refill?"refill":InTransit?"transfer":Time.time<workingLatchUntil?"latch":
             Time.time<escapeUntil?"sidestep":holdSector?"watch":"march";
         internal void CheckAdvance(float dt){
+            if(airPassenger!=null)return;
             bool managed=guide.StrategicView.Managed;
             if(managed){WatchFoot(dt);if(Retracing)return;}
             float arrival=managed?Mathf.Max(.75f,taskRange):guide.StrategicView.ControlRadius*.775f;
@@ -1978,6 +1980,11 @@ namespace ValleyCamcorder
             bool start=attack&&!signal&&Time.time>nextThrow&&(!VehicleOnly||UsingDevice)&&
                 delta.magnitude>(type==2?(UsingDevice?2.3f:3):8)&&delta.magnitude<(type==2?7:19)&&
                 (explosives==null||explosives.Ready)&&Vector3.Dot(body.forward,delta.normalized)>.65f;
+            // Ground patrols sometimes set a timer by their feet.
+            // Aboard there is no ten-metre withdrawal lane. Never
+            // lay one next to our pilot or arm it in a boarding party.
+            if(start&&airPassenger?.Aboard==true&&
+                (type==2||!FriendsClear(target,6.4f)))start=false;
             if(!start&&!signal&&!(explosives?.Busy??false))return false;
             if(explosives==null){
                 throwRig=new GameObject("Field ordnance").transform;
@@ -2221,6 +2228,7 @@ namespace ValleyCamcorder
         void MatchPose(float dt)
         {
             SpawnMs=0;
+            if(AirDutyPose())return;
             if(guide&&guide.Teams&&guide.StrategicView.Managed&&guide.StrategicView.Rules.mode==BattleKind.Tag&&!arena){
                 // Tag is resolved by proximity and the runner's tools, not gun
                 // or club contact. Leave the gait and mounted grips in control.

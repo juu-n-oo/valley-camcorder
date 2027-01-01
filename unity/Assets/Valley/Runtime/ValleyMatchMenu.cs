@@ -167,14 +167,15 @@ namespace ValleyCamcorder {
                     // Deployment still requires a legal pad and available stock.
                     float presetY=194+row++*47;
                     void Funds(int column,string label,int amount,bool enabled){
-                        if(Choice(new Rect(357+145*column,presetY,139,43),label+" "+amount,
-                            r.OpeningFunds==amount,enabled&&amount>=0&&amount<=10000,18))
+                        if(Choice(new Rect(357+116*column,presetY,111,43),label+" "+amount,
+                            r.OpeningFunds==amount,enabled&&amount>=0&&amount<=10000,16))
                             r.SetOpeningFunds(amount);
                     }
                     Funds(0,"STD",r.DefaultCredit,r.allowVehicles);
                     Funds(1,"BIKE",r.BasePrice(1),r.HasBikes);
                     Funds(2,"SCOUT",r.BasePrice(3),r.HasVehicles);
                     Funds(3,"ARMOR",r.BasePrice(2),r.HasVehicles);
+                    Funds(4,"AIR",r.AirPrice,r.HasVehicles&&!r.Individual);
                     r.penalties=Flip(r.mode==BattleKind.FreeForAll?"SELF PENALTY":"TEAM PENALTIES",r.penalties,
                         r.mode is BattleKind.TeamDeathmatch or BattleKind.FreeForAll);
                     break;

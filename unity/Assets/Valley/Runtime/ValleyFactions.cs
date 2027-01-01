@@ -175,7 +175,10 @@ namespace ValleyCamcorder
                             // The standard visibility test accepts an exposed
                             // shoulder. Do not discard that candidate at the
                             // earlier waist-height scan behind a low sill.
-                            if((!riding&&(!ScopedPatrol||d<25*25))||overCover<=0||
+                            bool gunwale=airPassenger!=null&&airPassenger.Free&&
+                                (candidate?candidate.airPassenger!=null:guide.OnDeck)&&
+                                ValleyAirSurface.Find(hit.collider,out var plate)&&plate.part==AirPart.Hull;
+                            if((!riding&&!gunwale&&(!ScopedPatrol||d<25*25))||overCover<=0||
                                candidate&&candidate.armor||!candidate&&guide.Car||
                                hit.distance>7&&d>(hit.distance+7)*(hit.distance+7))return float.PositiveInfinity;
                             float rise=riding?.24f:ExposedRise(candidate,point);

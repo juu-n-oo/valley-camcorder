@@ -115,7 +115,9 @@ namespace ValleyCamcorder
     internal static class TapeOsd
     {
         internal static readonly string[] Korean={"BatangChe","바탕체","DotumChe","돋움체","GulimChe","Gulim","Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo"};
-        static Font latin,hangul;
+        static Font latin,hangul,official;
+        // The camera face has its own metrics. Unity fills missing punctuation from Tape.
+        internal static Font CameraFace=>official?official:official=Resources.Load<Font>("ValleyTape/ZULY00OSD-Regular");
         static GUIStyle run;
         internal static void Jitter(){
             float t=Mathf.Floor(Time.unscaledTime*30);
@@ -140,6 +142,7 @@ namespace ValleyCamcorder
         static bool IsHangul(char c)=>c>=0x3130&&c<=0x318F||c>=0xAC00&&c<=0xD7A3;
         internal static void Print(Rect rect,string value,GUIStyle style){
             if(string.IsNullOrEmpty(value))return;
+            if(official&&style.font==official){GUI.Label(rect,value,style);return;}
             bool mixed=false;
             foreach(char c in value)if(IsHangul(c)){mixed=true;break;}
             latin??=Resources.Load<Font>("ValleyTape/Tape");

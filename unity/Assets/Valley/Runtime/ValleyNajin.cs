@@ -1771,7 +1771,7 @@ namespace ValleyCamcorder
   Vector3 Plant(int side,Vector3 foot,bool on,bool carry,float angle,Vector3 front,out float anchored){
    anchored=0;
    ref var toe=ref (side<0?ref leftToe:ref rightToe);
-   if(player.momentum.pose.y>.002f||speed<.12f||prone>.1f||seat>.1f||!controller.isGrounded){
+   if(player.momentum.pose.y>.002f||speed<.12f||prone>.1f||seat>.1f||!player.FlightFeet){
     releasedFoot.Remove(side);planted.Remove(side);stance[side]=false;toe=default;return foot;
    }
    if(on){
@@ -1969,8 +1969,8 @@ namespace ValleyCamcorder
     using var frameTimer=new FieldTrace.Measurement("Najin.LateUpdate");
    if(!root||!player)return;
    bool filmLocked=player.StrategicView&&player.StrategicView.MatchEnded;
-   if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&player.ViewKeyDown())owner.ThirdPerson=!owner.ThirdPerson;
-   if(!filmLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
+   if(!filmLocked&&!player.AirLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&player.ViewKeyDown())owner.ThirdPerson=!owner.ThirdPerson;
+   if(!filmLocked&&!player.AirLocked&&player.PlaybackStarted&&!player.PhoneActive&&!player.Paused&&Input.GetKeyDown(KeyCode.G))owner.Perform("wave");
    float dt=player.Paused?0:(ReviewStepSeconds??Mathf.Min(.06f,Time.deltaTime));age+=dt;owner.CanonicalStep(dt);
    if(player.BicycleFall||player.Rewinding||(player.StrategicView&&player.StrategicView.Active&&!player.StrategicView.Riding)){
     root.gameObject.SetActive(false);
@@ -1982,6 +1982,7 @@ namespace ValleyCamcorder
    }
    root.gameObject.SetActive(true);
    var motion=transform.position-last;last=transform.position;
+            if(player.OnDeck){motion=player.AirStride(dt);ClearPlants();}
    if(player.RisingFromFall&&!recoveringLastFrame){
     motion=worldVelocity=Vector3.zero;
     ClearPlants();
@@ -2016,7 +2017,7 @@ namespace ValleyCamcorder
    waterBlend=Mathf.Lerp(waterBlend,player.Swimming?1:0,alpha);
    diveBlend=Mathf.Lerp(diveBlend,player.Diving?1:0,1-Mathf.Exp(-dt*7));
    swimPitch=Mathf.Lerp(swimPitch,player.DivePitch,1-Mathf.Exp(-dt*6));
-   prone=Mathf.Lerp(prone,player.Prone||player.Swimming?1:0,alpha);seat=Mathf.Lerp(seat,player.Seated?1:0,alpha);
+   prone=Mathf.Lerp(prone,player.Prone||player.Swimming?1:0,alpha);seat=Mathf.Lerp(seat,player.flight?.sitting??(player.Seated?1:0),alpha);
    if(player.lowEntry.Active){
     prone=player.lowEntry.dive?player.lowEntry.Lower:0;
     crouch=player.lowEntry.dive?0:player.lowEntry.Lower;
@@ -2039,6 +2040,7 @@ namespace ValleyCamcorder
         player.exposure?player.exposure.surface.charred:0));
    }
    if(filmLocked)return;
+            if(player.FlightView){player.ShowAirLens();return;}
    if(player.Car){if(owner.ThirdPerson&&player.ScoutArmed)Camera();else player.Car.CameraPose(owner.ThirdPerson);CabinSleeves();return;}
    if((owner.ThirdPerson||player.RiseCamera)&&(!player.StrategicView||!player.StrategicView.Riding))Camera();
   }
@@ -2204,7 +2206,7 @@ namespace ValleyCamcorder
   }
   void PoseBody(float dt){
    var data=ValleyNajinAssets.Data;var s=data.skeleton;
-   bool full=owner&&owner.ThirdPerson||player.RiseExternal||LaunchCameraOutside()||
+   bool full=player.FlightView||owner&&owner.ThirdPerson||player.RiseExternal||LaunchCameraOutside()||
      player.Car&&(player.Car.Scout?!player.Car.localSeat.Settled:!player.Car.Ready);
    ExternalBodyFrame=full;
    var bike=player.Bicycle;if(bike&&bike!=previousBike){bike.visualRider.UseYunmiBody();previousBike=bike;}
@@ -2233,11 +2235,12 @@ namespace ValleyCamcorder
    float upright=(1-prone)*(1-seat)*(1-crouch);
    float idle=(1-travel)*upright;
    float lateral=Mathf.Abs(moveDirection.x);
-   bool flying=!player.Car&&!controller.isGrounded&&!player.Swimming&&!bike&&!player.Seated;
+   bool flying=!player.Car&&!player.FlightFeet&&!player.Swimming&&!bike&&!player.Seated;
    // A spawn, descending stair or controller step can be a few centimetres
    // above contact. Avoid treating that short settling motion as a jump.
    // Keep deliberate take-off and the apex on the same uninterrupted arc.
-   if(!flying)freeDrop=0;
+   if(flying&&player.flight!=null)freeDrop=.23f;
+            else if(!flying)freeDrop=0;
    else if(controller.velocity.y>1.4f)freeDrop=.21f;
    else freeDrop=Mathf.Min(.21f,freeDrop+Mathf.Max(0,-controller.velocity.y)*dt);
    if(!flying&&airborne>.45f)landing=Mathf.Clamp01(-previousDrop*.22f);
@@ -2357,7 +2360,7 @@ namespace ValleyCamcorder
    hip+=new Vector3(-.016f,-.054f,.014f)*brace;
    ReviewDuty=ContactDuty(stride);
    float heelPhase=Mathf.Repeat(cycle,.5f)/ReviewDuty;
-   float driveWeight=standing&&controller.isGrounded?upright*travel*(1-waterBlend)*(1-airborne):0;
+   float driveWeight=standing&&player.FlightFeet?upright*travel*(1-waterBlend)*(1-airborne):0;
    // The authored sway peaks near the middle of the swing. Shift the
    // pelvis toward the weight-bearing leg while its shoe is still planted,
    // retaining a little follow-through from the capture and the idle offset.
@@ -2487,7 +2490,7 @@ namespace ValleyCamcorder
    FootPlant leftPlant=default,rightPlant=default;
    float sink=0;
    bool quietFeet=speed<=.12f&&stancePhase<.001f;
-   bool canYield=standing&&controller.isGrounded&&(speed>.12f||quietFeet)&&crouch<.0001f&&prone<.0001f&&seat<.0001f&&
+   bool canYield=standing&&player.FlightFeet&&(speed>.12f||quietFeet)&&crouch<.0001f&&prone<.0001f&&seat<.0001f&&
        kneel<.0001f&&airborne<.0001f&&waterBlend<.0001f&&impulse.z<=.001f&&player.StrikeWeight<.0001f;
    bool carryToe=canYield&&!quietFeet&&player.DriveContacts;
    float rolling=0;
@@ -2815,7 +2818,7 @@ namespace ValleyCamcorder
     var restingFoot=Rest(footidx);
     restingFoot.x+=side*Lane(side);
     restingFoot.z-=uphillOrigin;
-    bool landGait=!bike && controller.isGrounded && crouch<.1f && prone<.1f && seat<.1f && speed>.12f;
+    bool landGait=!bike && player.FlightFeet && crouch<.1f && prone<.1f && seat<.1f && speed>.12f;
     var loadedFoot=left?leftPlant:rightPlant;
     bool supporting=loadedFoot.loaded||step>=0;
     float footPitch=loadedFoot.pitch;
@@ -2827,7 +2830,7 @@ namespace ValleyCamcorder
     var lowFoot=ValleyGait.LowStep(a/(2*Mathf.PI));
     var readyFoot=new Vector3(restingFoot.x,restingFoot.y,.10f);
     var lowTarget=readyFoot+moveDirection*(stride*.58f*lowFoot.x);
-    if(crouch>.01f&&controller.isGrounded)
+    if(crouch>.01f&&player.FlightFeet)
      lowTarget.y=GroundedAnkleHeight(lowTarget)+Mathf.Max(0,lowFoot.y)*travel;
     ankle=Vector3.Lerp(ankle,lowTarget,crouch);
     ankle=Vector3.Lerp(ankle,new Vector3(Rest(footidx).x,player.Car?.31f:Rest(footidx).y,player.Car?.44f:.28f),seat);
@@ -2895,7 +2898,7 @@ namespace ValleyCamcorder
       release*=room/Mathf.Sqrt(room*room+drop*drop);
      }
      floorWeight=influence*(1-release);
-    }else if(standing&&controller.isGrounded&&speed<=.12f&&crouch<.01f&&prone<.01f&&
+    }else if(standing&&player.FlightFeet&&speed<=.12f&&crouch<.01f&&prone<.01f&&
              seat<.01f&&kickLoad<.01f&&impulse.z<.001f&&stancePhase<.001f){
      float groundY=GroundedAnkleHeight(new Vector3(ankle.x,0,ankle.z),out soleNormal);
      floorWeight=1-airborne;

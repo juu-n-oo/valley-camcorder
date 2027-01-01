@@ -187,7 +187,7 @@ namespace ValleyCamcorder
     {
         internal ValleyGunMotion motion;
         internal float GunBrace=>owner.Prone?.64f:ValleyNajin.Crouched(player as CharacterController)?.81f:
-            Aim>.82f&&owner.view&&ValleyGallery.Braced(owner.transform.position,owner.view.transform.forward)?.61f:1;
+            Aim>.82f&&owner.view&&(owner.AirBrace>.5f||ValleyGallery.Braced(owner.transform.position,owner.view.transform.forward))?.61f:1;
         internal Quaternion SightReaction(float dt){
             if(!Visible||Selected!=motion.slot||owner.Bicycle||owner.Car||owner.Swimming)return Quaternion.identity;
             return Quaternion.Euler(motion.Eye(dt,Aim,GunBrace))*CenterWeaponSight();

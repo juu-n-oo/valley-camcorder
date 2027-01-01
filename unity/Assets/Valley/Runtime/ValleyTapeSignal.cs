@@ -29,7 +29,7 @@ namespace ValleyCamcorder
                 return;
             var viewport=camera.rect;
             Shader.SetGlobalVector("_ValleyTapeSignal",new Vector4(tape.player.TapeTime,viewport.width,viewport.height,Time.unscaledTime));
-            Shader.SetGlobalFloat("_TapeNoise",tape.player.Paused?1:0);
+            Shader.SetGlobalFloat("_TapeNoise",tape.player.Paused||tape.player.FlightView?1:0);
             Shader.SetGlobalFloat("_IndexGain",tape.brightness-1);
             Shader.SetGlobalFloat("_ValleyBlastExposure",tape.player.BlastExposure);
             var drift=tape.LensShift;
@@ -39,9 +39,16 @@ namespace ValleyCamcorder
             var pixels=camera.pixelRect;
             float height=Mathf.Max(1,pixels.height);
             Shader.SetGlobalVector("_ValleyLens",new Vector4(tape.LensBlend,Mathf.Max(1,pixels.width)/height,1f/height,0));
+            var machine=tape.player.StrategicView;
+            bool save=machine&&machine.receiver.Tune(tape.player,camera);
+            if(!machine)Shader.SetGlobalVector("_PortFeed",Vector4.zero);
             ValleySunlight.Prepare(camera,tape);
             requirements|=ScriptableRenderPassInput.Depth;
             base.AddRenderPasses(renderer,ref data);
+            if(save){
+                machine.receiver.renderPassEvent=(RenderPassEvent)injectionPoint;
+                renderer.EnqueuePass(machine.receiver);
+            }
         }
     }
 }

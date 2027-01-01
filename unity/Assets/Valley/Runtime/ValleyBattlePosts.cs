@@ -174,7 +174,7 @@ namespace ValleyCamcorder {
             foreach(var s in sides)s.posts=0;
             foreach(var p in objectives)Array.Clear(p.present,0,p.present.Length);
             for(int i=0;i<members.Length;i++){
-                if(!Independent(i)&&Alive(i))PostContribution(i,Where(i));else inPost[i]=-1;
+                if(!Independent(i)&&Alive(i)&&Rider(i)==null)PostContribution(i,Where(i));else inPost[i]=-1;
             }
             foreach(var entry in participants){
                 if(!entry.Key||!entry.Key.gameObject.activeInHierarchy||entry.Key.GetComponentInParent<ValleyCharacterDemo>())continue;

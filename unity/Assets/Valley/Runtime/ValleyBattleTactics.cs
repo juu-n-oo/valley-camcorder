@@ -201,7 +201,7 @@ namespace ValleyCamcorder {
             for(int i=0;i<Rules.Players&&budget>0;i++){
                 int slot=1+orderCursor++%Rules.Players;
                 var m=members[slot];
-                if(m.nextOrder>roundTime||!Alive(slot))continue;
+                if(m.nextOrder>roundTime||!Alive(slot)||Rider(slot)!=null)continue;
                 var unit=Actor(slot);
                 ObserveApproach(m,unit);
                 var goal=ChooseOrder(m,unit,out float range);

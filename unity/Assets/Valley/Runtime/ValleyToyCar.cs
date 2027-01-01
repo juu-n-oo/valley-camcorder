@@ -274,7 +274,11 @@ namespace ValleyCamcorder
             var surface=player.Facilities.ShotSurface(hit,fixture);
             var armor=hit.collider.GetComponentInParent<ValleyHouseArmor>();
             if(armor&&armor!=player.Car&&!MatchOwner&&!incoming)player.ArmorContact(armor,1);
-            if(armor){
+            if(ValleyAirSurface.Find(hit.collider,out var air)){
+                    if(speed>3)air.ship.Hit(air.part,hit.point,hit.normal,aim,energy*(SourceWeapon==27?1.05f:.75f),
+                        SourceWeapon==27,MatchOwner?MatchOwner.MatchSlot+1:incoming?-1:0);
+                    retention=.18f;soundAt=Time.time+.08f;
+                }else if(armor){
                 bool shield=hit.transform.name is "Bonnet" or "Vent" or "Shield";
                 bool local=!incoming&&!MatchOwner;
                 if(speed>3&&(local&&armor!=player.Car||MatchOwner&&armor!=MatchOwner.armor))

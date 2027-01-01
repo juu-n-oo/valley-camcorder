@@ -389,6 +389,7 @@ namespace ValleyCamcorder
             if(Managed&&members!=null&&player.Health<=0&&members[0].deployments>0&&!members[0].dead)
                 Death(members[0]);
             if(deskLens!=0)DeskCamera(0);
+            CancelFlight();
             BookClose();debugMatch=false;
             announcement=0;
             if(!Managed)foreach(var score in scores.Values)score.Step(false,false,2);
@@ -589,6 +590,7 @@ namespace ValleyCamcorder
                     PlaceOverview();
                     break;
                 case Stage.Countdown:
+                    if(AirSelected){if(elapsed>=layout.countdown)FinishFlight();break;}
                     if(elapsed<Mathf.Max(0,layout.countdown)||!AwaitLanding())break;
                     ResetLanding();
                     from=strategic.transform.position;
@@ -708,7 +710,7 @@ namespace ValleyCamcorder
             var site=Array.Find(sites,x=>x.label==id&&x.available);
             if(site==null)return false;
             if(Solo)PickRole(FieldRole.Bear);
-            houseSelected=false;blocked=false;selected=site;
+            CancelFlight();houseSelected=false;blocked=false;selected=site;
             cycleSelected=cycle;
             if(!preview)StartField();
             return true;
@@ -757,13 +759,14 @@ namespace ValleyCamcorder
             }
             return false;
         }
-        internal int DeploymentPrice=>houseSelected?ValleyPlayer.Price(kit):cycleSelected?ValleyPlayer.BicyclePrice:0;
+        internal int DeploymentPrice=>ticket==AirTicket.Buy?Rules.AirPrice:houseSelected?ValleyPlayer.Price(kit):cycleSelected?ValleyPlayer.BicyclePrice:0;
         bool TooExpensive=>DeploymentPrice>BalanceAtDeploy+DeploymentAid;
         bool OutOfStock=>selected!=null&&!Solo&&
             (houseSelected&&player.AvailableCombat(selected.label)==0||cycleSelected&&player.AvailableCycles(selected.label)==0);
         bool blocked;
         internal bool Deploy(){
             if(stage!=Stage.Selecting||selected==null)return false;
+            if(AirSelected)return ConfirmFlight();
             if(SelectedRestricted||OutOfStock||TooExpensive||!EquipmentAllowed(selected.label,houseSelected?kit.scout>0?3:2:cycleSelected?1:0))return false;
             ResetLanding();
             blocked=RandomInsertion?!TryDrop():(houseSelected||cycleSelected)&&!Runway();
@@ -930,7 +933,7 @@ namespace ValleyCamcorder
             if(!Solo)Panel(setup,ValleyOsd.Blue,Color.white);
             Panel(deploy,ValleyOsd.Blue,ValleyOsd.Yellow);
             if(!Solo)Print(setup,digits,19*scale,Color.white,houseSelected?"VEHICLE SETUP":cycleSelected?"BICYCLE SETUP":"PLAYER SETUP");
-            bool restricted=SelectedRestricted;
+            bool restricted=AirSelected?FlightError()!=null&& !TooExpensive:SelectedRestricted;
             bool disabled=OutOfStock||TooExpensive||restricted;
             Print(deploy,digits,18*scale,disabled?Color.gray:ValleyOsd.Yellow,
                 restricted?"RESTRICTED":OutOfStock?"EMPTY":TooExpensive?"LOW SCORE":DeploymentPrice>0?"BUY  "+DeploymentPrice:"DEPLOY");
@@ -949,6 +952,7 @@ namespace ValleyCamcorder
                 Block(status,shadowBlue);
                 Print(status,digits,17*scale,ValleyOsd.Yellow,landingReason??"LAUNCH AREA BLOCKED");
             }
+            else if(AirSelected)AirStatus(status,scale);
             else if(SoloMission){
                 var wait=Mathf.CeilToInt(members[0].respawnAt-roundTime);
                 string order=SpectatorOnly?"SPECTATING":wait>0?"REDEPLOY IN   "+wait+" S":
@@ -1001,6 +1005,8 @@ namespace ValleyCamcorder
 
         void OnGUI(){
             if(HumanInspector)return;
+            if(OutsideReview)return;
+            if(player&&player.AirLocked&&!Active&&!player.Paused&&!MatchEnded)return;
             var matrix=GUI.matrix;
             if(Managed&&DrawMatchOverlay())return;
             if(stage==Stage.Observing)return;
@@ -1470,7 +1476,7 @@ namespace ValleyCamcorder
                     player.view.enabled=true;selected=null;cycleSelected=false;Enter(Stage.Inactive);return;
                 }
             }
-            if(stage==Stage.Selecting)RoleBar(scale);
+            if(stage==Stage.Selecting){RoleBar(scale);DrawAirOffer(scale);}
             if(stage==Stage.Selecting&&selected!=null){Actions(scale);return;}
             bool counting=stage==Stage.Countdown;
             float w=Mathf.Min(Screen.width-12,scale*(counting?490:340)),h=scale*(counting?104:46);
@@ -1483,14 +1489,14 @@ namespace ValleyCamcorder
                 return;
             }
             var label=new Rect(box.x,box.y,w,h*.43f);
-            Print(label,caption,24*scale,Color.white,(RandomInsertion?"NAJIN":LevelName(selected.label))+"   DEPLOYING");
+            Print(label,caption,24*scale,Color.white,(AirSelected?ticket==AirTicket.Buy?"AIRSHIP":"DECK":RandomInsertion?"NAJIN":LevelName(selected.label))+"   DEPLOYING");
             var number=new Rect(box.x,label.yMax,w,h*.52f);
             Print(number,digits,46*scale,ValleyOsd.Yellow,Mathf.CeilToInt(Mathf.Max(0,layout.countdown-elapsed)).ToString());
         }
 
         void OnDestroy()
         {
-            BookClose();
+            ClearAir();BookClose();
             if(auditTags&&auditFrames>0)ReportTagTotals();
             if(worldCheck&&worldFrames>0)ReviewWorldPins();
             RestoreListenerAndFog();

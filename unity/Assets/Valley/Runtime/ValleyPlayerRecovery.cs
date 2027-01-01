@@ -14,6 +14,16 @@ namespace ValleyCamcorder
         {
             if(Car&&Car.Hull>0)return;
             if(Staging||StrategicView&&StrategicView.Riding||Health<=0 || exposure<.035f) return;
+            // A shock through intact planks can injure the pilot,
+            // but must not start the on-foot tumble inside the console.
+            if(!traffic&&flight!=null){
+                float transfer=flight.CabinTransmission(at);
+                if(transfer<1){
+                    exposureStart=exposure*transfer;exposureEnd=life+.34f;
+                    Damage(Mathf.RoundToInt(transfer*(damageOverride??Mathf.RoundToInt(12+45*exposure))),at-transform.position);
+                    return;
+                }
+            }
             if(!traffic&&exposure>.25f&&this.exposure)this.exposure.Ignite();
             if(BicycleFall){
                 Damage(fatal?Health:damageOverride??Mathf.RoundToInt(12+45*exposure),at-view.transform.position);

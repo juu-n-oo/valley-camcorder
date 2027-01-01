@@ -20,9 +20,7 @@ namespace ValleyCamcorder {
             if(!SoloMission&&rider&&m.team==PlayerTeam&&!firstSpawn&&
                 (motor?houseSelected:cycleSelected))left--;
             if(!Independent(m.index)&&left<=0)return 0;
-            int maximum=motor?Mathf.Max(Rules.scoutPrice+7*Rules.scoutTrim+Rules.scoutBurner,
-                Rules.armorPrice+5*Rules.hullTrim+Rules.trackUpgrade+
-                Mathf.Max(Rules.cannonUpgrade,Mathf.Max(Rules.rocketUpgrade,Rules.burnerUpgrade))):Rules.cyclePrice;
+            int maximum=motor?Rules.HighestMotor:Rules.cyclePrice;
             return Mathf.Max(0,maximum-InitialFunds);
         }
         internal void GrantLaunch(ValleyCharacterDemo actor,string site,bool motor,int value,ValleyPlayer.Wallet buyer){
@@ -33,7 +31,7 @@ namespace ValleyCamcorder {
             side.launchSpent+=value;buyer.balance+=value;
             Debug.Log($"MATCH LAUNCH side={side.name} item={(motor?"car":"bike")} buyer={Member(actor).index} site={site} aid={value} total={side.launchSpent} motors={side.launchCars} bikes={side.launchBikes}");
         }
-        internal int DeploymentAid=>selected==null||DeploymentPrice<=0?0:
+        internal int DeploymentAid=>AirSelected||selected==null||DeploymentPrice<=0?0:
             Mathf.Min(Mathf.Max(0,DeploymentPrice-BalanceAtDeploy),LaunchSupplement(null,selected.label,houseSelected));
     }
     public sealed partial class ValleyPlayer {

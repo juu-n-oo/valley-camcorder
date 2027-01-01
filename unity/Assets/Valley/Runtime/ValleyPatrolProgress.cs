@@ -69,6 +69,8 @@ namespace ValleyCamcorder {
             }
         }
         Vector3 SightOrigin(Vector3 at){
+            if(airPassenger!=null&&airPassenger.Free)
+                return at+Vector3.up*(.91f+.071f*airPassenger.brace);
             if(lowAim<=0||!lowCollider||!patrolCollider||patrolBike||Swimming)return at+Vector3.up*.91f;
             var centre=patrolCollider.center;
             centre.y=patrolCollider.height*Mathf.Lerp(.93f,attackEntry.dive?.79f:.87f,lowAim);
@@ -76,6 +78,17 @@ namespace ValleyCamcorder {
         }
         float VisibleRise(Vector3 target)=>ExposedRise(opponent,target);
         float ExposedRise(ValleyCharacterDemo candidate,Vector3 target){
+            // For the two parallel gunwales the normal waist-to-chest
+            // test may end inside the far rail. Sample the exposed cap of
+            // the standing actor's real collider, never above the player.
+            var seat=candidate?candidate.airPassenger:guide.flight;
+            if(seat!=null&&seat.Free&&seat.Aboard&&!seat.Inside){
+                Collider shape=candidate?(Collider)candidate.patrolCollider:guide.DeckCollider;
+                if(shape&&shape.enabled){
+                    float capY=Mathf.Min(seat.World.y+.974f,shape.bounds.max.y-.056f);
+                    return Mathf.Clamp(capY-target.y,0,.46f);
+                }
+            }
             if(candidate&&!candidate.armor&&!candidate.patrolBike&&!candidate.Swimming&&candidate.patrolCollider){
                 float cap=candidate.patrolCollider.height*candidate.ActorScale;
                 return Mathf.Clamp(cap*.875f-(target.y-candidate.Position.y),0,.22f);

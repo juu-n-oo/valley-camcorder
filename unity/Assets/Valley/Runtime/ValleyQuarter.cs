@@ -219,6 +219,7 @@ namespace ValleyCamcorder
     show.lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.Off;
     show.reflectionProbeUsage=UnityEngine.Rendering.ReflectionProbeUsage.Off;
    }
+   ValleyAirRim.Install(exterior,790);
    FieldStartup.FinishScenery("outskirts",beyond);
    if(beyond.Length==0)Debug.LogError("QUARTER missing skyline");
    var volumes=new GameObject("Architectural limits").transform;

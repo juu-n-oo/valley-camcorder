@@ -103,7 +103,7 @@ namespace ValleyCamcorder
         {
             using var frameTimer=new FieldTrace.Measurement("Tape.LateUpdate");
             var aspect=Screen.width/(float)Mathf.Max(1,Screen.height);
-            float tape=caseWidePreview?16f/9f:4f/3f;
+            float tape=player&&player.FlightView?1.5f:caseWidePreview?16f/9f:4f/3f;
             view.rect=aspect>tape ? new Rect((1-tape/aspect)*.5f,0,tape/aspect,1) :
                 new Rect(0,(1-aspect/tape)*.5f,1,aspect/tape);
             if (exterior) exterior.SetActive(!player.InRange);
@@ -193,6 +193,7 @@ namespace ValleyCamcorder
         }
         void OnDisable()
         {
+            if(player&&player.StrategicView)player.StrategicView.receiver.Stop();
             RenderPipelineManager.beginCameraRendering-=BeginOptic;
             RenderPipelineManager.endCameraRendering-=EndOptic;
             RestoreOptic();
@@ -213,10 +214,12 @@ namespace ValleyCamcorder
             if(volumePreview)Destroy(volumePreview.clip);
         }
         void OnGUI(){
+            if(player&&player.StrategicView&&player.StrategicView.OutsideReview)return;
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Tape.OnGUI"):default;
             // The camera writes only its 4:3 rectangle. When hiding the HUD
             // for the phone, still cover pixels the deployment screen left
             // outside that rectangle, including its character preview.
+            if(player&&!player.Paused&&FlightOverlay())return;
             if(player&&player.PhoneActive&&!player.Paused&&view&&view.enabled){
                 var colour=GUI.color;
                 CoverOutsideView();
@@ -297,6 +300,10 @@ namespace ValleyCamcorder
             if(player.Underwater || player.Paused)
                 Fill(frame,player.Paused ? new Color(tapeBlue.r*brightness,tapeBlue.g*brightness,tapeBlue.b*brightness,1) : new Color(.13f,.38f,.26f,.18f));
             if(!player.Paused&&!player.Rewinding){ShowHits(frame);ArmorOverlay(frame);}
+            if(!player.Paused&&!player.Rewinding){
+                if(player.StrategicView)player.StrategicView.PinPhotos(view,frame);
+                DeckHint(frame);
+            }
             if(!player.Rewinding&&!player.Paused&&player.PassTint>0)Fill(frame,new Color(.012f,.017f,.024f,player.PassTint));
             if(player.DamageTint>0 && !player.Rewinding && !player.Paused)
                 Fill(frame,new Color(.42f,.041f,.029f,player.DamageTint*.44f));
@@ -412,7 +419,7 @@ namespace ValleyCamcorder
             Fill(box,navy);
             bool hq=player.WarningCause==ValleyPlayer.Limit.Headquarters;
             string area=hq?(player.StrategicView&&player.StrategicView.Solo?"RESTRICTED HQ":"ENEMY HQ"):"OUT OF BOUNDS";
-            string action=hq?$"LEAVE THE {ValleyStrategicView.ProtectedRadius:0} m PROTECTED ZONE.":"RETURN TO THE PLAY AREA WITHIN 10 SECONDS.";
+            string action=hq?$"LEAVE THE {ValleyStrategicView.ProtectedRadius:0} m PROTECTED ZONE.":player.FlightOutside||player.LeftDeck?"전투 지역으로 돌아가십시오":"RETURN TO THE PLAY AREA WITHIN 10 SECONDS.";
             Label(new Rect(box.x,box.y+h*.009f,box.width,h*.058f),area,boundaryText);
             Label(new Rect(box.x,box.y+h*.063f,box.width,h*.049f),action,boundaryText);
             Label(new Rect(box.x,box.y+h*.105f,box.width,h*.126f),player.CombatBoundary.Seconds.ToString(),boundaryNumber);

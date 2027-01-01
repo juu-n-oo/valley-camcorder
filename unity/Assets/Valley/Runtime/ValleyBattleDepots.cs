@@ -362,6 +362,11 @@ namespace ValleyCamcorder {
                 Debug.LogWarning($"MATCH SELECT denied step=choose site={home} type={type} stage={stage} available={CanSpawn(home)}");
                 return false;
             }
+            if(type=="airship"&&!ChooseFlight(null))return false;
+            if(type=="deck"){
+                var deck=Flying(PlayerTeam);
+                if(deck==null||!ChooseFlight(deck))return false;
+            }
             if(car){
                 kit=repeat??(type=="scout"?scoutProfile:houseProfile);
                 ChooseHouse();

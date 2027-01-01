@@ -1848,7 +1848,7 @@ namespace ValleyCamcorder
             for(int j=0;j<count;j++){
                 var h=carryHits[j];
                 if(h.distance<.00001f||h.distance>=closest||h.normal.y>.67f||Vector3.Dot(h.normal,axis)>-.035f||
-                   OwnLoosePiece(h.collider))continue;
+                   OwnLoosePiece(h.collider)||RestClear(h,origin,axis,distance))continue;
                 var t=h.transform;
                 if(!t||t.IsChildOf(owner.transform)||t.IsChildOf(rig)||t.GetComponentInParent<ValleyCharacterDemo>())continue;
                 closest=h.distance;
@@ -1862,7 +1862,7 @@ namespace ValleyCamcorder
                 for(int j=0;j<n;j++){
                     var h=carryHits[j];
                     if(h.distance>=closest||h.normal.y>.67f||OwnLoosePiece(h.collider)||h.transform.IsChildOf(owner.transform)
-                       ||h.transform.IsChildOf(rig)||h.transform.GetComponentInParent<ValleyCharacterDemo>())continue;
+                       ||RestClear(h,origin,axis,distance)||h.transform.IsChildOf(rig)||h.transform.GetComponentInParent<ValleyCharacterDemo>())continue;
                     contact=h;closest=h.distance;
                 }
             }
@@ -1950,6 +1950,12 @@ namespace ValleyCamcorder
             bool muzzle=SweepCarry(shoulder,end,radius,out var lip);
             if(!hand&&!muzzle&&extension.sqrMagnitude>.04f)
                 muzzle=SweepCarry(point,end,radius,out lip);
+            if(muzzle&&owner.AirBrace>.98f&&Aim>.99f&&BattleRules.Developer&&
+                Time.frameCount%21==0){
+                var support=owner.flight.ship;
+                Debug.Log($"AIR REST {Selected} {lip.collider.name} at={support.Local(lip.point):F3} "+
+                    $"grip={support.Local(point):F3} muzzle={support.Local(end):F3} distance={lip.distance:F3}");
+            }
             if(contactTurn!=null){contactTurn.hand=hand;contactTurn.tip=muzzle;}
             float target=0;
             bool level=GroundGun||flagSelected;

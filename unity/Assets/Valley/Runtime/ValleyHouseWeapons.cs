@@ -228,6 +228,10 @@ namespace ValleyCamcorder
    }
   }
   void Strike(RaycastHit hit,Vector3 dir,int damage,ValleyCharacterDemo shooter){
+   if(ValleyAirSurface.Find(hit.collider,out var air)){
+       air.ship.Hit(air.part,hit.point,hit.normal,dir,.94f,false,shooter?shooter.MatchSlot+1:0);
+       return;
+   }
    var armor=hit.collider.GetComponentInParent<ValleyHouseArmor>();
    if(armor){
     bool plate=hit.transform.name is "Bonnet" or "Vent" or "Shield";
@@ -243,7 +247,7 @@ namespace ValleyCamcorder
   // An attached cycle hit transmits the cannon impact to the frame.
   // Use the normal frame break so wheel separation, rider falls and
   // vehicle credit remain the same as other causes of frame failure.
-  static void HunterCycle(ValleyPlayer game,ValleyCharacterDemo shooter,ValleyBicycle bike,Vector3 at,Vector3 dir){
+  internal static void HunterCycle(ValleyPlayer game,ValleyCharacterDemo shooter,ValleyBicycle bike,Vector3 at,Vector3 dir){
    var frame=bike.Part("frame");
    if(!frame||frame.Broken||frame.Detached||game.StrategicView&&game.StrategicView.CombatBlocked)return;
    var pilot=bike.Pilot;
@@ -316,7 +320,9 @@ namespace ValleyCamcorder
        hit.collider.TryGetComponent<ValleyBicycleRiderHit>(out var seat)&&seat.bicycle&&seat.bicycle.Rider==game;
       if(this)gunneryProbe?.HunterImpact(hit,dir,distance+hit.distance);
       if(!car)car=target?target.armor:playerHit?game.Car:null;
-      if(car){
+      if(ValleyAirSurface.Find(hit.collider,out var air)){
+          air.ship.Hit(air.part,hit.point,hit.normal,dir,2.39f,true,shooter?shooter.MatchSlot+1:0);
+      }else if(car){
        bool plate=hit.transform.name is "Bonnet" or "Vent" or "Shield";
        car.HullHit(PiercingDamage*(plate?.55f:1),!shooter,shooter,true,hit.point,hit.normal,dir,plate,heavy:true);
       }

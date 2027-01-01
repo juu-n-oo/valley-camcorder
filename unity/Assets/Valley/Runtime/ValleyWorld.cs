@@ -306,6 +306,7 @@ namespace ValleyCamcorder
                     ValleyManifest.Point(inn.at)+turn*BarbecueOffset,turn,carvedTerrain);
             }
             Map.riffles.BlendBanks(transform.Find("Terrain"),transform.Find("Scenery beyond the walkable boundary/Interlocking ridges"));
+            ValleyAirRim.Install(transform.Find("Scenery beyond the walkable boundary/Interlocking ridges"),0);
             // The same local volume drives diffuse bounce and the camera adaptation curve.
             foreach(var site in Map.landmarks){
                 if(site.id is not ("muljon" or "geumseong" or "geumsadam" or "amseojae" or "chaeun-hall"))continue;

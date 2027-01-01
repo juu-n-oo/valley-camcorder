@@ -63,6 +63,61 @@ Shader "Hidden/Valley/Tape Signal"
                 return color;
             }
 
+            // In-cockpit DV transport. The recording contains the camera image only.
+            // Unstable sync replays strips of different real exposures.
+            TEXTURE2D(_PortFrame0);
+            TEXTURE2D(_PortFrame1);
+            TEXTURE2D(_PortFrame2);
+            TEXTURE2D(_PortFrame3);
+            float4 _PortFeed;  // monitor, defocus, vapour, iris
+            float4 _PortTape;  // transport, phase, reel depth, clock
+            float3 PortRead(float2 p,float fieldId)
+            {
+                float3 x;
+                if(fieldId<1)      x=SAMPLE_TEXTURE2D_LOD(_PortFrame0,sampler_LinearClamp,p,0).rgb;
+                else if(fieldId<2) x=SAMPLE_TEXTURE2D_LOD(_PortFrame1,sampler_LinearClamp,p,0).rgb;
+                else if(fieldId<3) x=SAMPLE_TEXTURE2D_LOD(_PortFrame2,sampler_LinearClamp,p,0).rgb;
+                else               x=SAMPLE_TEXTURE2D_LOD(_PortFrame3,sampler_LinearClamp,p,0).rgb;
+                #ifndef UNITY_COLORSPACE_GAMMA
+                x=LinearToSRGB(saturate(x));
+                #endif
+                return x;
+            }
+            float3 PortSync(float2 uv,float3 scene)
+            {
+                float phase=_PortTape.x, t=_PortTape.y;
+                const float3 blank=float3(.0196,.01176,.73725);
+                if(phase<.5)return scene;
+                bool recover=phase>2.5;
+                if(!recover&&phase>1.5&&t>.53)return blank;
+                if(phase<1.5){
+                    float3 frozen=_PortTape.z>.5?PortRead(uv,0):scene;
+                    return lerp(frozen,1,smoothstep(.097,.165,t)*.57);
+                }
+                float pos=recover?max(0,.51-.65*t):t;
+                if(pos>.505||_PortTape.z<.5&&!recover)return blank;
+                if(_PortTape.z<.5)return lerp(blank,scene,smoothstep(.24,.85,t));
+                float3 snapshot=PortRead(uv,0);
+                if(pos<.068)return recover?lerp(snapshot,scene,smoothstep(.64,.86,t)):snapshot;
+                float fieldTime=floor(_PortTape.w*.61);
+                float scan=uv.y*10.4+.26*Hash(float2(fieldTime,3));
+                float stripe=floor(scan);
+                float pick=Hash(float2(stripe,fieldTime));
+                float fine=Hash(float2(floor(uv.y*471),fieldTime));
+                float jump=floor(pick*6)-2;
+                float2 offset=float2((Hash(float2(fieldTime,stripe+5))-.5)*.154+.009*(fine-.45),
+                    jump*.091+step(.77,pick)*.019);
+                float2 local=frac(uv+offset);
+                float chan=floor(frac(pick*8.91)*4);
+                float3 strip=PortRead(local,chan);
+                if(recover&&pick>.48)strip=SampleSignal(local);
+                float join=smoothstep(.0,.071,frac(scan));
+                float3 tx=lerp(float3(fine*.53,fine*.46,fine*.57),strip,join);
+                float gain=.16*(1-smoothstep(.22,.47,pos));
+                float3 ghost=lerp(blank,tx,gain);
+                return lerp(tx,ghost,smoothstep(.211,.32,pos));
+            }
+
             float2 ValleyHeatHaze(float2 uv,float2 local)
             {
                 // A narrow band near lit, distant surfaces. Opaque near objects and
@@ -212,6 +267,27 @@ Shader "Hidden/Valley/Tape Signal"
                     glass=lerp(glass,float3(.94,.32,.14),1-smoothstep(pixel,pixel*2,r));
                     float3 rim=c*.065+float3(.017,.019,.022)+lip*float3(.06,.069,.076);
                     c=lerp(c,lerp(rim,glass,inside),_ValleyLens.x);
+                }
+                if(_PortFeed.z>.0001){
+                    float depth=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
+                    float veil=exp2(-_PortFeed.z*min(710,depth)*.19);
+                    float3 fog=lerp(float3(.879,.918,.967),float3(.993,.993,.996),uv.y*.66);
+                    c=lerp(fog,c,veil);
+                }
+                UNITY_BRANCH if(_PortFeed.x>.5){
+                    float2 pitch=max(abs(_BlitTexture_TexelSize.xy),float2(1.0/720,1.0/480));
+                    float2 stepFocus=pitch*float2(1.1+2.58*_PortFeed.y,.57+2.67*_PortFeed.y);
+                    float3 blurred=.25*(SampleSignal(uv+stepFocus)+SampleSignal(uv-stepFocus)+
+                        SampleSignal(uv+stepFocus*float2(1,-1))+SampleSignal(uv+stepFocus*float2(-1,1)));
+                    float3 trail=SampleSignal(uv-float2(pitch.x*2.48,0));
+                    float3 bleed=trail-dot(trail,weights)-c+dot(c,weights);
+                    float veil=1-_PortFeed.z;
+                    c+=((blurred-c)*(.12+.535*_PortFeed.y)+.158*bleed)*veil;
+                    float glow=smoothstep(.685,1,dot(blurred,weights));
+                    c+=(.109*glow*(1-c)+float3(.017,.012,.0))*veil;
+                    c*=1+_PortFeed.w;
+                    if(_PortTape.z>.5&&_PortTape.x<.5)c=lerp(c,PortRead(uv,0),.049);
+                    c=PortSync(uv,c);
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=SRGBToLinear(c);

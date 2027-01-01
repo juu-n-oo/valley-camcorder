@@ -67,8 +67,9 @@ namespace ValleyCamcorder
 
         void VehicleBanner(Rect frame){
             if(Time.unscaledTime>=player.reportUntil||string.IsNullOrEmpty(player.hullReport))return;
-            // Match the tape's HP and ammo tags, including their font, shadow and blue.
+            // Keep the blue tape plate and use the same face as the onboard camera.
             vehicleLine??=new GUIStyle(text){
+                font=TapeOsd.CameraFace,
                 alignment=TextAnchor.MiddleCenter,wordWrap=false,richText=false,clipping=TextClipping.Clip
             };
             vehicleHeader.text=player.hullReport;

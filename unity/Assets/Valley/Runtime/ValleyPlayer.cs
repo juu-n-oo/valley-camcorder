@@ -404,7 +404,7 @@ namespace ValleyCamcorder
             if(rideTest)controls=rideControls;
             ConsumePhoneButtons(ref controls);
             if(PhoneActive&&PhoneFrame(ref controls,!rideTest&&Input.GetKeyDown(KeyCode.Backspace)))return;
-            if(Car){GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);return;}
+            if(Car||AirLocked){GameplayFrame(Mathf.Min(Time.deltaTime,.045f),controls);return;}
             if(controls.slot==4){
                 controls.slot=0;
                 if(!Bicycle&&!Swimming&&!held){
@@ -600,6 +600,7 @@ namespace ValleyCamcorder
             // Clamping the scaled signal instead made fast motions identical on high presets.
             input.look.x=Mathf.Clamp(input.look.x,-40,40)*mouseGain;
             input.look.y=Mathf.Clamp(input.look.y,-40,40)*mouseGain;
+            if(flight!=null&&AirControl(dt,ref input))return;
             bool interruptLook=input.aim||input.trigger||input.triggerHeld||input.melee||input.reload||input.inspect||
                 input.hand||input.slot!=0||input.interact||input.run&&input.move.sqrMagnitude>.01f;
             StepMelee(dt,ref input);
@@ -628,6 +629,7 @@ namespace ValleyCamcorder
             Stamp(1);
             Move(dt,input);
             Stamp(7);
+            if(AirLocked){hands.Boarding(flight,dt);return;}
             if(Health<=0) return;
             if(life>=placeCheck)
             {
@@ -689,7 +691,7 @@ namespace ValleyCamcorder
                 if(input.motor && toyDrawn) Equipment.ToggleMotor();
             }
             var ready=toyDrawn && gesture==Gesture.Idle;
-            Equipment.AdvanceHandling(dt,input.examine,interruptLook,body.isGrounded,ready,input.trigger||input.triggerHeld||input.melee);
+            Equipment.AdvanceHandling(dt,input.examine,interruptLook,FlightFeet,ready,input.trigger||input.triggerHeld||input.melee);
             UpdateCoverPeek(dt,ready);
             Equipment.DoorRetention=toyDrawn && gesture==Gesture.Use && task && task.kind=="door" &&
                 Equipment.Selected!=2 && !releaseUse;
@@ -810,6 +812,7 @@ namespace ValleyCamcorder
         void ClearEntry(){lowEntry=default;SlideKnee=sprintStep=false;}
         void Move(float dt,Controls controls)
         {
+            if(flight!=null){WalkDeck(dt,controls);return;}
             if(seated)
             {
                 ClearEntry();

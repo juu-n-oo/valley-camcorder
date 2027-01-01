@@ -1156,7 +1156,7 @@ namespace ValleyCamcorder
             }
         }
         readonly BlastQuery nearbyBlast=new();
-        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false,float armorPower=0)
+        internal void FlagCaseBlast(Vector3 at,float radius,float damage,float knockback,bool playerRound=false,ValleyCharacterDemo shooter=null,bool antiPersonnel=false,bool wreck=false,float armorPower=0,bool airCrash=false)
         {
             double impactStart=Time.realtimeSinceStartupAsDouble;
             ValleyThrown.BlastWave(at,radius,player.interactionMask);
@@ -1172,11 +1172,13 @@ namespace ValleyCamcorder
             {
                 if(player.Teams&&(playerRound||shooter)&&actor!=shooter&&!player.CanHit(shooter,actor))continue;
                 int before=actor.Health;
-                actor.BlastHit(at,radius,antiPersonnel?145:Mathf.Max(115,damage),Mathf.Max(10,knockback));
+                float cover=airCrash?AirCover(at,actor.AirTorso,actor.transform):1;
+                actor.BlastHit(at,radius* (airCrash?Mathf.Sqrt(cover):1),cover*(antiPersonnel?145:Mathf.Max(115,damage)),cover*Mathf.Max(10,knockback));
                 if(playerRound)player.RecordHit(actor,before);else player.NpcKill(shooter,actor,before);
             }
             using(new FieldTrace.Measurement("Blast.vehicles"))
                 ValleyHouseArmor.Blast(at,radius,damage,playerRound,shooter,antiPersonnel,armorPower);
+            if(player.StrategicView)player.StrategicView.PressureAir(at,radius,armorPower>0?armorPower:damage,shooter?shooter.MatchSlot+1:playerRound?0:-1);
             using(new FieldTrace.Measurement("Blast.effects")){
                 if(submerged)WaterColumn(at,radius);
                 else {BlastAtmosphere(at,radius);player.Water.BlastSplash(at);}
@@ -1285,7 +1287,8 @@ namespace ValleyCamcorder
             float exposure=Falloff(player.transform.position)*Mathf.Clamp01(knockback/11);
             int priorHealth=player.Health;
             bool wasAlive=player.Health>0;
-            if((!player.Allied(shooter)||player.StrategicView.RulesFriendly)&&exposure>.034f)player.HitByBlast(at,exposure,Falloff(player.transform.position)>.89f,Mathf.RoundToInt((antiPersonnel?145:damage)*Falloff(player.transform.position)));
+            float coverLocal=airCrash?AirCover(at,player.GameCentre,player.transform):1;
+            if((!player.Allied(shooter)||player.StrategicView.RulesFriendly)&&exposure>.034f)player.HitByBlast(at,exposure*coverLocal,coverLocal*Falloff(player.transform.position)>.89f,Mathf.RoundToInt(coverLocal*(antiPersonnel?145:damage)*Falloff(player.transform.position)));
             if(shooter&&priorHealth>player.Health)player.StrategicView?.Contact(shooter,null,priorHealth-player.Health);
             if(shooter&&wasAlive&&player.Health<=0)player.Award(shooter.wallet,shooter.Rabbit,ValleyPlayer.Credit.Kill);
         }
@@ -1329,6 +1332,7 @@ namespace ValleyCamcorder
             }
             StartFireResponse(site);
             ValleyHouseArmor.Blast(at,radius,52,tank.playerImpact,tank.lastShooter);
+            if(player.StrategicView)player.StrategicView.PressureAir(at,radius,52,tank.lastShooter?tank.lastShooter.MatchSlot+1:tank.playerImpact?0:-1);
             BlastAtmosphere(at,radius);
             BlastPoles(at,radius);
             player.Water.BlastSplash(at);

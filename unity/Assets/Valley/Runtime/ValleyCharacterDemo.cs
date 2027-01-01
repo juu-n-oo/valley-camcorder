@@ -1021,6 +1021,11 @@ namespace ValleyCamcorder
                 if(MeasurePatrol)PoseMs=(Time.realtimeSinceStartupAsDouble-seatStart)*1000;
                 return;
             }
+            bool ridingAir=airPassenger!=null;
+            if(ridingAir){
+                StepAirPatrol(dt);
+                reviewVelocity=patrolVelocity;
+            }
             if(InExchange){patrolVelocity=Vector3.zero;restClock=.35f+dt;}
             var at=body.position;
             bool attentive=!armed&&visitor && (visitor.position-at).sqrMagnitude<7*7;
@@ -1039,6 +1044,7 @@ namespace ValleyCamcorder
             if(!InExchange&&!Swimming&&!showcase&&showing==0)
                 refillDelay=Mathf.Max(0,refillDelay-dt);
             bool refill=(refillPhase>0||attentive||restClock>0)&&gear!=null&&caseMesh&&!InExchange&&!Swimming&&!showcase&&showing==0&&refillDelay<=0;
+            if(ridingAir)refill=State==MatchState.Refill;
             if(swapDelay>=0||showing>0||showcase||refill||Response==Greeting.Talking)restClock=.35f+dt;
             var goal=home+Vector3.right*(Rabbit?-1:1)*(destination==0?6.5f:0);
             var offset=Vector3.ProjectOnPlane(goal-at,Vector3.up);
@@ -1088,7 +1094,7 @@ namespace ValleyCamcorder
             AttackSlide(dt,desired,afloat);
             momentum.Tick(dt,patrolVelocity.magnitude,desired.magnitude,armed&&!afloat&&!InExchange&&lowAim<=0);
             if(guide&&guide.Teams)desired*=guide.StrategicView.PaceScale(this);
-            bool gradeWalk=!Swimming&&!patrolBike&&!InExchange&&!tow&&hurdleTime<=0&&
+            bool gradeWalk=!ridingAir&&!Swimming&&!patrolBike&&!InExchange&&!tow&&hurdleTime<=0&&
                 lowAim<.05f&&!attackEntry.Active;
             if(gradeWalk)desired*=groundGrade.Pace(desired);
             var stepFrom=at;
@@ -1096,7 +1102,10 @@ namespace ValleyCamcorder
             if(attackEntry.Active)patrolVelocity=attackEntry.Coast(desired);
             else patrolVelocity=Vector3.MoveTowards(patrolVelocity,desired,dt*(momentum.Sliding&&desired.sqrMagnitude<.0625f?15f:armed&&(path.Count>0||stationary>0||LocalFloorStep)?18f:4.5f));
             float speed=patrolVelocity.magnitude;
-            if(hurdleTime>0){
+            if(ridingAir){
+                patrolVelocity=reviewVelocity.Value;
+                at=body.position;
+            }else if(hurdleTime>0){
                 float takeoff=hurdleTime;
                 hurdleTime=Mathf.Min(1,hurdleTime+dt/Mathf.Max(.4f,hurdleSpan));
                 // Keep the end of a vertical release as a real pose even when
@@ -1137,7 +1146,7 @@ namespace ValleyCamcorder
             runBlend=Mathf.MoveTowards(runBlend,Mathf.InverseLerp(1.6f,2.45f,speed),dt*5);
             float previous=gait;
             StepClock(speed,dt);
-            if(!attackEntry.Active&&speed>.18f && ((previous<12.5f&&gait>=12.5f)||gait<previous))
+            if(!ridingAir&&!attackEntry.Active&&speed>.18f && ((previous<12.5f&&gait>=12.5f)||gait<previous))
                 audio.DemoFoot("outdoorStone",Running,at);
             int a=49+(int)gait,b=a<73?a+1:49;
             int stride=(2+joints.Length)*PoseWidth;
@@ -1393,6 +1402,7 @@ namespace ValleyCamcorder
             var d=Position+Vector3.up*(Fallen?0:.85f)-from;
             float w=1-Mathf.SmoothStep(0,1,d.magnitude/radius);
             if(w<.035f)return;
+            if(airPassenger!=null)w*=airPassenger.CabinTransmission(from);
             if(w>.25f&&exposure)using(new FieldTrace.Measurement("Blast.ignite"))exposure.Ignite();
             healthExact=Mathf.Max(0,healthExact-Mathf.RoundToInt(damage*w));
             if(w*force<3&&Health>0){StopStanding();flinch=w;return;}
@@ -1621,7 +1631,7 @@ namespace ValleyCamcorder
                 if(step<=0)return;
                 // Decimate only distant walking searches. Vehicles, transitions,
                 // close combat and attacks always advance on the display clock.
-                if(fullRatePlanning&&armed&&guide&&guide.view&&State==MatchState.Search&&!armor&&!patrolBike&&!InTransit&&
+                if(airPassenger==null&&fullRatePlanning&&armed&&guide&&guide.view&&State==MatchState.Search&&!armor&&!patrolBike&&!InTransit&&
                     !InExchange&&hurdleTime<=0&&!afloat&&!attackEntry.Active&&
                     (body.position-guide.view.transform.position).sqrMagnitude>80*80){
                     patrolDebt+=step;

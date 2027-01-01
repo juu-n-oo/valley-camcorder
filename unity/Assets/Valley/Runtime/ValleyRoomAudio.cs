@@ -68,7 +68,11 @@ namespace ValleyCamcorder
 
   internal float Transmission(Vector3 origin,Vector3 at,out float band){
    band=22000;
-   if(!ValleyQuarter.Live)return 1;
+            if(cabinWeight>.001f&&(at-origin).sqrMagnitude>4){
+                band=Mathf.Lerp(15800,948,cabinWeight);
+                return Mathf.Lerp(1,.367f,cabinWeight);
+            }
+            if(!ValleyQuarter.Live)return 1;
    var span=at-origin;
    float sq=span.sqrMagnitude;
    if(sq<.81f)return 1;

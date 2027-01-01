@@ -207,7 +207,7 @@ namespace ValleyCamcorder
         internal bool FloorActive=>floorTrip!=null&&floorTrip.Active;
         internal bool FloorCritical=>FloorActive&&floorTrip.Critical;
         internal bool LocalFloorStep=>FloorActive&&(!floorTrip.Street||(Position-floorTrip.Leg.pin).sqrMagnitude<16);
-        internal bool MayClimb=>!armor&&!patrolBike&&!InTransit&&!Swimming;
+        internal bool MayClimb=>airPassenger==null&&!armor&&!patrolBike&&!InTransit&&!Swimming;
         internal string FloorPhase=>!FloorActive?"street":floorTrip.Leg.kind==FloorStep.Call?
             floorTrip.cab switch{CabStep.Approach=>"call",CabStep.Wait=>"wait",CabStep.Enter=>"enter",
                 CabStep.Board=>"board",CabStep.Ride=>"ride",CabStep.Leave=>"leave",_=>"exit"}:

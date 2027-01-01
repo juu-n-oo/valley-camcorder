@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ValleyCamcorder
 {
-    public sealed class ValleyResupply
+    public sealed partial class ValleyResupply
     {
         internal const int Slot=16,AidSlot=17;
         internal static bool IsFieldItem(int id)=>id==Slot||id==AidSlot;
