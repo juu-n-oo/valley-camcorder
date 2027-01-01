@@ -417,6 +417,13 @@ namespace ValleyCamcorder {
                 float pressureToGain=StrategicPressure(side);
                 int scout=ScoutTask(m,unit);
                 // Finish a vertical leg before assigning a different objective.
+                // Preserve an assigned route to an open railing instead of
+                // turning around each time the squad orders are refreshed.
+                if(scout<0&&unit.FloorActive&&unit.Sharpshooter&&m.lookoutChosen&&
+                    m.lookoutUntil>roundTime&&(uint)previous<(uint)objectives.Count&&
+                    !objectives[previous].locked&&!objectives[previous].disabled&&
+                    ValleyGallery.Locate(m.lookout,out _,out _,out _)&&
+                    (m.watched-objectives[previous].point).sqrMagnitude<.25f)scout=previous;
                 if(scout<0&&unit.FloorActive&&(uint)previous<(uint)objectives.Count){
                     var current=objectives[previous];
                     if((current.InBuilding||unit.LocalFloorStep)&&!current.disabled&&!current.locked&&
@@ -529,7 +536,10 @@ namespace ValleyCamcorder {
                     m.duty=p.owner<0?BattleDuty.Capture:p.owner!=side?BattleDuty.Attack:
                         p.contested||p.progress<.995f?BattleDuty.Reinforce:BattleDuty.Defend;
                     unit.watchArea=p.owner==side?basesByTeam[(side+1)%sides.Length].point:p.point;
-                    if(p.InBuilding){range=.43f;return HoldStorey(p,m,at);}
+                    if(p.InBuilding){
+                        if(DefendGallery(unit,m,p,out var stand)){range=.14f;return stand;}
+                        range=.43f;return HoldStorey(p,m,at);
+                    }
                     if(unit.Sharpshooter&&!unit.armor&&!unit.patrolBike&&AssignWatch(unit,m,p.point,out var perch)){
                         unit.watchArea=p.point;
                         m.duty=BattleDuty.Sniper;range=.85f;return perch;
@@ -567,11 +577,12 @@ namespace ValleyCamcorder {
             }
             member.watched=goal;
             bool open=false;
-            bool found=unit.WindowWatch(goal,out point)||TryPost(at,goal,out point)||
+            bool gallery=GallerySight(unit,goal,out point);
+            bool found=gallery||unit.WindowWatch(goal,out point)||TryPost(at,goal,out point)||
                 TryStreetWatch(unit,goal,out point,out open);
             member.lookout=point;
             member.lookoutChosen=found;
-            member.lookoutUntil=roundTime+(found?(open?2.6f:(point-goal).sqrMagnitude>55*55?4.8f:7.5f):2.2f);
+            member.lookoutUntil=roundTime+(gallery?Mathf.Clamp(13+.72f*Vector3.Distance(at,point),16,41):found?(open?2.6f:(point-goal).sqrMagnitude>55*55?4.8f:7.5f):2.2f);
             return found;
         }
         bool TryStreetWatch(ValleyCharacterDemo unit,Vector3 goal,out Vector3 point,out bool open){

@@ -490,6 +490,13 @@ namespace ValleyCamcorder
             if(!haveLevels||string.IsNullOrEmpty(spec)||Active||!MatchLive||player.Car||player.Bicycle)return false;
             var parts=spec.Split(':');
             int n;
+            if(parts[0] is "highest" or "gallery"){
+                foreach(var entry in objectives)if(entry.InBuilding&&!entry.locked&&entry.level.floor>1&&
+                    (parts[0]!="gallery"||entry.level.room=="Gallery")&&
+                    (post==null||entry.level.floor>post.level.floor))post=entry;
+                if(post==null)return false;
+                parts[0]=post.id;
+            }
             if(byLabel.TryGetValue(parts[0],out post)){
                 if(!post.InBuilding)return false;
                 n=post.level.building;floor=post.level.floor;
@@ -546,6 +553,8 @@ namespace ValleyCamcorder
             int diverted=actor.FloorFallbacks;
             var gate=a.Node(a.gate,a.first);
             var goal=a.Node(a.post,to);
+            bool stand=BattleRules.Has("--match-gallery-trip")&&a.layout=="gallery"&&to>1;
+            if(stand)goal=ValleyGallery.Stand(a,to,-1);
             if(!LevelSurface(gate,out var start)){Debug.LogError("MATCH LEVEL no step at gate");yield break;}
             bool moving=true,arrived=false,captured=!hold;
             float maxJump=0,travel=0,begin=Time.time;
@@ -606,6 +615,12 @@ namespace ValleyCamcorder
                     bool match=leg==0?place&&building==a.number&&f==to&&
                         (target==null||target.Contains(actor.Position)):!place;
                     arrived=!actor.FloorActive&&gap<.73f&&match&&actor.Health>0&&MatchLive;
+                if(leg==0&&stand){
+                    arrived&=ValleyGallery.Braced(actor.Position,a.turn*Vector3.forward);
+                    if(save!=null&&TripLens(actor)){
+                        yield return new WaitForEndOfFrame();save("Gallery-Arrival");
+                    }
+                }
                     Debug.Log($"MATCH LEVEL ARRIVE leg={leg} ok={arrived} gap={gap:F2} room={room} at={actor.Position:F3} goal={pin:F3} last={last}");
                     if(!arrived)break;
                     if(leg==0&&hold){

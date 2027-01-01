@@ -68,7 +68,7 @@ namespace ValleyCamcorder
   internal static bool Accept(ValleyQuarter.Entry item)=>
    item.style==95&&item.limit>0&&string.IsNullOrEmpty(item.group)&&!(item.parts?.Length>0)&&
    ((item.kind=="Hall"||item.kind=="Inside"&&item.limit==35)&&string.IsNullOrEmpty(item.bank)||
-    item.kind=="Balustrade"&&item.bank=="metal");
+    (item.kind=="Balustrade"||item.kind=="GalleryStep")&&item.bank=="metal");
   void OnEnable()=>RenderPipelineManager.beginCameraRendering+=Render;
   void OnDisable()=>RenderPipelineManager.beginCameraRendering-=Render;
 

@@ -149,6 +149,9 @@ namespace ValleyCamcorder
                     ExitRamp(start,ramp,down);
                     if(down)level=floor;
                 }else if(ValleyTower.TryLocate(start,out int current,out int story,out _)){
+                    if(ValleyGallery.Locate(start,out var stand,out int storey,out int side)&&
+                        (start-goal).sqrMagnitude>1.70f)
+                        Add(ValleyGallery.RunIn(stand,storey,side),FloorStep.Platform);
                     var source=ValleyTower.Find(current);
                     level=story;
                     var exit=story<0&&current!=building?source.DeckRoute(goal,start):null;
@@ -183,7 +186,10 @@ namespace ValleyCamcorder
                         }
                     }
                     if(level>0)Between(building,level,floor,useCab,preference);
-                    Add(goal,floor<0?FloorStep.Deck:FloorStep.Destination);
+                    if(ValleyGallery.Locate(goal,out var rail,out int floorNumber,out int direction)){
+                        if((goal-start).sqrMagnitude>1.70f)Add(ValleyGallery.RunIn(rail,floorNumber,direction));
+                        Add(goal,FloorStep.Platform);
+                    }else Add(goal,floor<0?FloorStep.Deck:FloorStep.Destination);
                 }
                 return legs.Count>0;
             }
@@ -223,7 +229,7 @@ namespace ValleyCamcorder
                 ResetFloorTrip();
             }
             if(!onRamp&&building==0&&!ValleyTower.TryLocate(Position,out _,out _,out _))return false;
-            if(!onRamp&&building!=0&&(Position-goal).sqrMagnitude<.38f)return false;
+            if(!onRamp&&building!=0&&(Position-goal).sqrMagnitude<(ValleyGallery.Locate(goal,out _,out _,out _)?.02f:.38f))return false;
             floorTrip??=new FloorJourney();
             floorTrip.avoidLift=Time.time<liftRetryAfter?crowdedLift:0;
             if(!floorTrip.Build(Position,building,floor,goal,useCab,preference,slope)){ResetFloorTrip();return false;}
@@ -614,10 +620,11 @@ namespace ValleyCamcorder
                 }
             }
             bool steps=leg.kind==FloorStep.Stair;
-            float reach=steps?.14f:leg.kind==FloorStep.Street?.25f:.24f;
+            bool platform=leg.kind==FloorStep.Platform;
+            float reach=platform?.092f:steps?.14f:leg.kind==FloorStep.Street?.25f:.24f;
             var pin=leg.pin;
             if(steps&&PassOnRight(at,ref pin,out velocity))return true;
-            if(FootTo(at,pin,reach,steps?1.85f:2.25f,steps,out velocity))NextFloorLeg(at);
+            if(FootTo(at,pin,reach,platform?1.46f:steps?1.85f:2.25f,steps||platform,out velocity))NextFloorLeg(at);
             return true;
         }
     }

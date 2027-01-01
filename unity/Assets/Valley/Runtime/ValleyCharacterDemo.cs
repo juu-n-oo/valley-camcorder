@@ -440,7 +440,8 @@ namespace ValleyCamcorder
             patrolCollider.center=Vector3.up*1.02f;
         }
         void AttackSlide(float dt,Vector3 desired,bool afloat){
-            if(!armed||afloat||patrolBike||armor||InExchange||tow||hurdleTime>0||shield||usingFixture||flinch>.35f){
+            if(!armed||afloat||patrolBike||armor||InExchange||tow||hurdleTime>0||shield||usingFixture||flinch>.35f||
+                overwatch&&ValleyGallery.Locate(body.position,out _,out _,out _)){
                 StopLowAim();return;
             }
             bool aiming=!KeptHigh&&State==MatchState.Attack&&desired.sqrMagnitude<.16f;

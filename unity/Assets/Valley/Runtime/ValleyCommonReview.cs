@@ -113,7 +113,7 @@ namespace ValleyCamcorder
     player.rideControls=default;
     var d=player.transform.position-top;
     float travel=Vector3.Dot(d,heading);
-    bool stopped=travel>1.26f&&travel<1.60f&&Mathf.Abs(d.y)<.3f;
+    bool stopped=travel>1.26f&&travel<1.60f&&Mathf.Abs(d.y-ValleyGallery.Height)<.05f;
     ok&=stopped;
     yield return snap;
     SaveIndexFrame(folder,"Room-Sky-Railing",null);
@@ -138,7 +138,7 @@ namespace ValleyCamcorder
      if(drop>5)past++;
      below=Mathf.Max(below,drop);
     }
-    bool outside=past>=6&&below>10&&Mathf.Abs(player.LookElevation-62)<2&&Mathf.Abs(player.transform.position.y-top.y)<.3f;
+    bool outside=past>=6&&below>10&&Mathf.Abs(player.LookElevation-62)<2&&Mathf.Abs(player.transform.position.y-top.y-ValleyGallery.Height)<.05f;
     Debug.Log($"CHAMBER COURT pitch={player.LookElevation:F2} beyond={past}/117 drop={below:F2} pass={outside}");
     ok&=outside;
    }else ok=false;

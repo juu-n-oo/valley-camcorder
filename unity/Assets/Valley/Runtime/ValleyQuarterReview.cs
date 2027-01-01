@@ -93,6 +93,7 @@ namespace ValleyCamcorder
    if(field.Active||!player.view.enabled||!field.MatchLive){Fail("arrival");yield break;}
    player.EndPhone(false);
    yield return snap;Save("03-Ground");
+   if(BattleRules.Has("--gallery-review")){yield return ReviewGallery(folder);yield break;}
    field.OpenSurvey=true;yield return null;yield return snap;Save("04-Survey");field.OpenSurvey=false;
    if(BattleRules.Has("--light-chart")){
     var sky=player.GetComponent<ValleyWeather>();

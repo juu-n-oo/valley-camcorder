@@ -134,7 +134,7 @@ namespace ValleyCamcorder
    if(!string.IsNullOrEmpty(e.bank)){
     var surface=tr.gameObject.AddComponent<ValleySurface>();
     surface.bank=e.bank;surface.architecture=true;
-    if(e.kind is "StairRun" or "StairRest" or "GalleryEntry")surface.stair=true;
+    if(e.kind is "StairRun" or "StairRest" or "GalleryEntry" or "GalleryStep")surface.stair=true;
    }
    return tr;
   }
@@ -151,6 +151,7 @@ namespace ValleyCamcorder
    FieldStartup.Stamp("models");
    var library=new Dictionary<string,Mesh>();
    foreach(var mesh in Resources.LoadAll<Mesh>("Block/Quarter"))library[mesh.name]=mesh;
+   if(!PrepareGallerySteps(library)){Debug.LogError("QUARTER missing gallery step kit");return false;}
    FieldStartup.Stamp("place");
    foreach(var data in Sheet.geometry)if(!library.ContainsKey("ValleyMesh-"+data.id+"-0")){
     Debug.LogError("QUARTER missing part "+data.id+" of "+library.Count);return false;
@@ -169,7 +170,7 @@ namespace ValleyCamcorder
     var tr=Place(transform,e,(e.kind!=""?e.kind:"Section")+" "+(sections-1));
     tr.localScale=Point(e.size);
     // A shared display mesh still needs solid bars at each real-world position.
-    if(!string.IsNullOrEmpty(e.bank))tr.gameObject.AddComponent<MeshCollider>().sharedMesh=mesh;
+    if(!string.IsNullOrEmpty(e.bank))tr.gameObject.AddComponent<MeshCollider>().sharedMesh=e.kind=="GalleryStep"?galleryFooting:mesh;
     if(batch)continue;
     tr.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
     var render=tr.gameObject.AddComponent<MeshRenderer>();
