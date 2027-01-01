@@ -119,7 +119,7 @@ namespace ValleyCamcorder
                     seamParts++;
                 }else if(key.StartsWith("Scan ",StringComparison.Ordinal)){
                     mesh=Master(source,key.Substring(5));
-                    paint=BeltFed?BeltFinish(key.Substring(5))==null:key!="Scan Safety"||rimSpace;
+                    paint=BeltFed?BeltFinish(key.Substring(5))==null:ServiceGun?ServiceFinish(key.Substring(5))==null:key!="Scan Safety"||rimSpace;
                     bodies++;
                 }else if(macBraceLining&&(key is "Recess Shell" or "Recess WireStock"))
                     mesh=MacInset(key=="Recess WireStock",true);

@@ -246,6 +246,13 @@ namespace ValleyCamcorder
                                 yield return Tilt(0,4.4f);
                                 yield return Photo("Sight-"+name+"-Raised",true,false,false,false);
                             }
+                            // The long-range scout can now clear the full hillside at
+                            // the old elevated aim. Reacquire a visible surface and
+                            // still require both predicted contacts and timings.
+                            if(scout&&!film.limit&&film.metres<0){
+                                yield return Tilt(0,-11f);
+                                yield return Photo("Sight-S4-Return",true,false,false,false);
+                            }
                             if(!film.limit&&film.metres>11){
                                 film.Watch();tests++;
                                 player.rideControls=new ValleyPlayer.Controls{trigger=true,triggerHeld=true};

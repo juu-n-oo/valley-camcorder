@@ -150,7 +150,7 @@ namespace ValleyCamcorder
    if(!ReadDeckLighting()){Debug.LogError("QUARTER missing basement bake");return false;}
    FieldStartup.Stamp("models");
    var library=new Dictionary<string,Mesh>();
-   foreach(var mesh in Resources.LoadAll<Mesh>("Block/Quarter"))library[mesh.name]=mesh;
+   foreach(var mesh in ValleyDistrictLibrary.Geometry("Block/Quarter"))library[mesh.name]=mesh;
    if(!PrepareGallerySteps(library)){Debug.LogError("QUARTER missing gallery step kit");return false;}
    FieldStartup.Stamp("place");
    foreach(var data in Sheet.geometry)if(!library.ContainsKey("ValleyMesh-"+data.id+"-0")){
@@ -205,7 +205,7 @@ namespace ValleyCamcorder
    FieldStartup.FinishScenery("estate",library.Values,keep);
    // Render-only districts have their own Blender mesh library. They
    // must never enter the building, breakage, navigation or depot tables.
-   var beyond=Resources.LoadAll<Mesh>("Block/Beyond");
+   var beyond=ValleyDistrictLibrary.Geometry("Block/Beyond");
    var exterior=new GameObject("Beyond").transform;
    exterior.SetParent(transform,false);
    var outside=Finish(104);

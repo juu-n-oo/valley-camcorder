@@ -151,6 +151,7 @@ namespace ValleyCamcorder
    if(!avatar||!Seated()||car.Scout!=scout||scout&&!car.assault){
     Debug.LogError($"GUNNERY {kit} driver unavailable pass=False");Application.Quit(1);yield break;
    }
+   if(scout&&BattleRules.Has("--scout-range-review")){yield return ReviewScoutRange(car,folder);yield break;}
    var probe=new ValleyGunneryProbe();
    float saved=Time.captureDeltaTime;
    bool ok=false;

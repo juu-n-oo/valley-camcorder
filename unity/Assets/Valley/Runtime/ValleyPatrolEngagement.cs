@@ -6,10 +6,10 @@ namespace ValleyCamcorder {
     // are still resolved by the ordinary projectile and its swept collision path.
     internal static class PatrolSight {
         internal static bool Aim(Vector3 offset,Vector3 lead,float speed,float drag,float boost,
-                                 out Vector3 direction,out float flight,Vector3 recentWindChange=default){
+                                 out Vector3 direction,out float flight,Vector3 recentWindChange=default,float gravity=ValleyToyCar.AirGravity,float maxTime=4.5f){
             direction=offset.normalized;
             flight=offset.magnitude/speed;
-            if(flight<=.012f||flight>4)return false;
+            if(flight<=.012f||flight>maxTime-.5f)return false;
             // Only a slope measured before the shot. Limit the extrapolation
             // as a gust can change direction before a long flight ends.
             var wind=ValleyFlight.Wind+recentWindChange*Mathf.Min(.52f,.35f*flight);
@@ -19,8 +19,8 @@ namespace ValleyCamcorder {
                 float period=flight/10;
                 for(int i=0;i<10;i++){
                     float burn=Mathf.Clamp(boost-i*period,0,period);
-                    if(burn>0)shift+=ValleyFlight.Step(ref v,burn,drag,wind,thrust:5);
-                    if(burn<period)shift+=ValleyFlight.Step(ref v,period-burn,drag,wind);
+                    if(burn>0)shift+=ValleyFlight.Step(ref v,burn,drag,wind,gravity,thrust:5);
+                    if(burn<period)shift+=ValleyFlight.Step(ref v,period-burn,drag,wind,gravity);
                 }
                 var error=offset+lead*flight-shift;
                 if(error.sqrMagnitude<.0001f)return true;
@@ -30,7 +30,7 @@ namespace ValleyCamcorder {
                 float extra=Vector3.Dot(error,direction)/forward;
                 direction=(direction+(error-rate*extra)/Mathf.Max(.65f,shift.magnitude)).normalized;
                 flight+=extra;
-                if(flight<.01f||flight>4.5f)return false;
+                if(flight<.01f||flight>maxTime)return false;
                 if(pass==4)return error.sqrMagnitude<.0625f;
             }
             return false;
@@ -474,7 +474,10 @@ namespace ValleyCamcorder {
             var offset=rival.HullTarget-origin;
             if(rocket&&offset.sqrMagnitude<7.5f*7.5f)return false;
             var motion=rival.transform.forward*rival.Speed;
-            if(!PatrolSight.Aim(offset,motion,rocket?36:110,rocket?.0028f:.0019f,0,out var dir,out _))return false;
+            var profile=ProjectileCurve(rocket,scout);
+            if(scout&&offset.sqrMagnitude>profile.limit*profile.limit)return false;
+            if(!PatrolSight.Aim(offset,motion,profile.speed,profile.drag,0,out var dir,out _,
+                gravity:profile.gravity,maxTime:scout?7f:4.5f))return false;
             aim=origin+dir*offset.magnitude;
             if(scout)return true;
             var local=transform.InverseTransformDirection(dir);

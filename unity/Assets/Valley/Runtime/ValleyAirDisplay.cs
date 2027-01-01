@@ -64,11 +64,13 @@ namespace ValleyCamcorder
             try{
                 GUI.depth=-31;
                 Styles(720);
-                if(s.Sight)player.StrategicView.PinPhotos(view,frame);
+                bool still=s.snapshotLeft>0&&s.Sight&&s.tool==1&&!s.Broken;
+                if(s.Sight&&!still)player.StrategicView.PinPhotos(view,frame);
                 float scale=frame.height/720;
                 GUI.matrix=old*Matrix4x4.TRS(new Vector3(frame.x,frame.y,0),Quaternion.identity,new Vector3(scale,scale,1));
                 var screen=new Rect(0,0,1080,720);
                 DVClock();
+                if(still)return;
                 var left=TextAnchor.MiddleLeft;var right=TextAnchor.MiddleRight;var mid=TextAnchor.MiddleCenter;
                 if(s.Sight){
                     LensStrip(s);

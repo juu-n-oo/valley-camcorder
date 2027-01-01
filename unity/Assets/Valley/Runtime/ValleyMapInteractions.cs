@@ -144,11 +144,27 @@ namespace ValleyCamcorder
                 return false;
             }
             int exactParts=0,alternateParts=0,unboundParts=0;
+            // Every fixture still uses the exact mesh, label and 6 mm test below.
+            // A short local list preserves scene order (including coincident
+            // windows). Also insert border pieces into the neighbouring lists.
+            static int Bin(float v)=>Mathf.FloorToInt(v*.25f);
+            var local=new Dictionary<(string,int,int),List<ValleyFixture>>();
+            foreach(var item in all){
+                var at=item.transform.position;
+                for(int x=Bin(at.x-.007f);x<=Bin(at.x+.007f);x++)
+                for(int z=Bin(at.z-.007f);z<=Bin(at.z+.007f);z++){
+                    var key=(item.kind,x,z);
+                    if(!local.TryGetValue(key,out var group))local.Add(key,group=new List<ValleyFixture>(4));
+                    group.Add(item);
+                }
+            }
+            bool compareOwners=BattleRules.Has("--bank-parity");
+            int checkedParts=0;
             for(int i=0;i<indexed.Length;i++)
             {
                 var part=manifest.objects[i];
                 var p=new Vector3(part.matrix[12],part.matrix[13],-part.matrix[14]);
-                var items=kinds[part.kind];
+                local.TryGetValue((part.kind,Bin(p.x),Bin(p.z)),out var items);
                 // Fourteen SVX panes share the body origin. Door glass is
                 // carried by its parent, whereas outer lamps and fixed glass
                 // must receive the parking grade directly. Resolve the baked
@@ -156,20 +172,30 @@ namespace ValleyCamcorder
                 bool namedPane=part.kind=="glass"&&part.car>=0&&
                     part.label?.StartsWith("Starex ",StringComparison.Ordinal)==true;
                 const float tolerance=.006f*.006f;
-                float bestDistance=tolerance;
                 string signature=part.car>=0&&part.meshes?.Length>0?$"ValleyMesh-{part.meshes[0]}-":null;
-                bool matched=false;
-                foreach(var item in items)
-                {
-                    if(bound.Contains(item)||namedPane&&item.name!=part.label) continue;
-                    var distance=(item.transform.position-p).sqrMagnitude;
-                    if(distance>=tolerance)continue;
-                    bool direct=signature!=null&&OwnsSurface(item.transform,signature);
-                    if(matched&&!direct||matched==direct&&distance>=bestDistance)continue;
-                    indexed[i]=item;
-                    bestDistance=distance;
-                    matched=direct;
-                    if(matched&&distance==0)break;
+                ValleyFixture FindOwner(IEnumerable<ValleyFixture> candidates,out bool matched){
+                    matched=false;
+                    if(candidates==null)return null;
+                    ValleyFixture result=null;
+                    float bestDistance=tolerance;
+                    foreach(var item in candidates){
+                        if(bound.Contains(item)||namedPane&&item.name!=part.label)continue;
+                        var distance=(item.transform.position-p).sqrMagnitude;
+                        if(distance>=tolerance)continue;
+                        bool direct=signature!=null&&OwnsSurface(item.transform,signature);
+                        if(matched&&!direct||matched==direct&&distance>=bestDistance)continue;
+                        result=item;
+                        bestDistance=distance;
+                        matched=direct;
+                        if(matched&&distance==0)break;
+                    }
+                    return result;
+                }
+                indexed[i]=FindOwner(items,out bool matched);
+                if(compareOwners){
+                    if(FindOwner(kinds[part.kind],out bool prior)!=indexed[i]||prior!=matched)
+                        throw new InvalidOperationException("Mismatched fixture at "+i);
+                    checkedParts++;
                 }
                 if(signature!=null){
                     if(matched)exactParts++;
@@ -181,6 +207,7 @@ namespace ValleyCamcorder
                     if(part.kind=="glass"&&part.car<0)buildingPanes.Add(indexed[i]);
                 }
             }
+            if(compareOwners)Debug.Log($"FIXTURE PARITY checked={checkedParts} groups={local.Count}");
             if(BattleRules.Has("--park-shell-review")||BattleRules.Has("--parked-feet"))
                 Debug.Log($"PARK OWNER mesh={exactParts} coordinate={alternateParts} missing={unboundParts}");
             var interiors=indexed.Select((item,i)=>new {item,car=manifest.objects[i].car})

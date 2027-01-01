@@ -77,7 +77,7 @@ namespace ValleyCamcorder
             player.BenchBegin(Id);
             gear.SetLabStart(Id,action==3);
             player.Step(Quantum,new ValleyPlayer.Controls{slot=Id});
-            if((action is 16 or 17 or 18 or 19 or 20)&&!ValleyMelee.IsWeapon(Id)&&(Id<30||ValleyEagle.IsBeltGun(Id)))
+            if((action is 16 or 17 or 18 or 19 or 20)&&!ValleyMelee.IsWeapon(Id)&&(Id<30||ValleyEagle.IsFirearm(Id)))
                 gear.BenchFill(action==16?1:action==18?Mathf.Max(1,gear.Capacity/2):0);
         }
         internal bool CheckPassed { get; private set; }

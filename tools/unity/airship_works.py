@@ -1,5 +1,5 @@
-"""Produce the in-game Regatta/Works sound bank. Synthetic effects only."""
-import sys, wave
+"""Build Regatta/Works. Preserve the separate stereo DV shutter recorded on tape."""
+import shutil, sys, wave
 from pathlib import Path
 import numpy as np
 from scipy import signal
@@ -86,7 +86,12 @@ bank('lock',[(0,1,251,.046,.61),(.06,.61,355,.028,.46),(.176,1,108,.13,.57)])
 bank('dispatch',[(0,.5,307,.054,.45),(.14,.82,109,.11,.38),(.267,.81,67,.105,.22)],1.37,.051)
 bank('feed',[(0,.67,106,.152,.31),(.28,.56,175,.087,.58),(.55,.83,88,.114,.7),(.64,.59,142,.12,.4)],1.42,.049)
 bank('recoil',[(0,.93,54,.31,.39),(.056,1,105,.157,.81),(.142,.76,192,.162,.41),(.23,.77,78,.136,.81)],2.47,.011)
-bank('shutter',[(0,.87,307,.026,.41),(.021,.77,379,.012,.42),(.083,1,147,.03,.14),(.12,.64,272,.022,.35)],.41,.046)
+# The original shutter consumed 4 hits x 3 noise bands and 1 transient.
+# Keep the exact seeded effects after it (signal, break, alarm etc.).
+rng.normal(size=13 * round(.41 * SR))
+source = Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/Regatta/Works/shutter.wav'
+if source != (OUT/'shutter.wav').resolve():
+    shutil.copyfile(source, OUT/'shutter.wav')
 bank('ratchet',[(.008*i*i+.031*i,.84-.038*i,303+i*6,.019,.69) for i in range(9)],1,.015)
 bank('signal',[(0,.86,332,.031,.24),(.057,.55,191,.031,.71),(.36,.73,163,.024,.34)],.62,.075)
 bank('break',[(0,1,211,.063,.58)]+[(.019+i*.005,rng.uniform(.042,.145),rng.uniform(507,978),rng.uniform(.017,.079),.74) for i in range(49)],.99,.018)

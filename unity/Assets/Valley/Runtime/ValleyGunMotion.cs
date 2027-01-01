@@ -47,6 +47,10 @@ namespace ValleyCamcorder
             settings[29]=new(10.1f,-.81f,1.18f, 43,15.4f,1.27f,1.57f,.65f,1.36f); // CheyTac
             settings[35]=new( 5.2f,-.47f,1.41f, 31,18.4f,1.34f,1.42f,.85f,1.45f); // M60
             settings[36]=new( 4.3f, .51f,-1.18f,25,21.3f,1.21f,1.55f,.78f,1.32f); // Pecheneg
+            settings[ValleyEagle.FN2000]=new(2.95f,-.24f,-.82f,15,25.9f,.69f,1.96f,.76f,.91f);
+            settings[ValleyEagle.SCAR]=new(5.72f,.66f,1.64f,27,20.4f,1.08f,1.79f,.94f,1.15f);
+            settings[ValleyEagle.MP7]=new(1.96f,-.17f,.63f,11,29.6f,.48f,2.25f,.71f,.79f);
+            settings[ValleyEagle.TEC9]=new(4.16f,.52f,-1.38f,18,24.4f,.70f,2.28f,1.02f,.93f);
         }
         internal static ValleyGunFeel For(int id)=>id>0&&id<settings.Length?settings[id]:default;
     }

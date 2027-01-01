@@ -53,6 +53,7 @@ namespace ValleyCamcorder
                 "awm"=>new Vector2(-6,-12),"barrett"=>new Vector2(4,22),
                 "benellim4"=>new Vector2(-2,-22),"cheytac"=>new Vector2(.4f,25),
                 "m60"=>new Vector2(0,34),"pecheneg"=>new Vector2(0,10),
+                "fn2000"=>new Vector2(0,26),"scar"=>new Vector2(0,21),"mp7"=>new Vector2(0,40),
                 _=>Vector2.zero
             };
             if(contact.sqrMagnitude==0)return;
@@ -72,9 +73,10 @@ namespace ValleyCamcorder
         readonly ValleyYunmi viewpoint;
         float selectorTravel;
         void AnimateSelector(float dt){
-            if(!selector||!(Glock||Pdw||Selective))return;
+            if((!selector&&!serviceSelector)||!(Glock||Pdw||Selective))return;
             selectorTravel=Mathf.MoveTowards(selectorTravel,Automatic?0:1,dt*10);
             float u=Mathf.SmoothStep(0,1,selectorTravel);
+            if(ServiceGun){ModePose(u);return;}
             if(field==25){
                 // The two faces of this cross bar are one mesh.
                 selector.localPosition=Vector3.right*(.005f*u);
@@ -159,7 +161,7 @@ namespace ValleyCamcorder
         internal void InterruptService(){
             if(reload<=0&&lastPhase<=0)return;
             if(reload>0&&!npc&&owner&&owner.sound)owner.sound.Touch.Mark(WeaponId,ValleyTouchAudio.Event.ServiceInterrupted);
-            if(BeltFed)ResetBeltPose();else RestoreMagazine();
+            if(BeltFed)ResetBeltPose();else if(ServiceGun)ReturnServiceParts();else RestoreMagazine();
             reload=lastPhase=loadLift=0;refillMask=0;
             stoppingService=retractRound=clipContinuation=false;
         }
@@ -428,13 +430,14 @@ namespace ValleyCamcorder
             if(!scannedFinishes.TryGetValue(id,out var coat)||!coat){
                 coat=new Material(Finish("Slide"));
                 coat.mainTexture=Resources.Load<Texture2D>("ScanArms/"+id+"_albedo");
-                coat.color=BeltFed?new Color(.94f,.94f,.93f):field is 22 or 25 or 26?new Color(.81f,.87f,.73f):
+                coat.color=BeltFed||ServiceGun?new Color(.94f,.94f,.93f):field is 22 or 25 or 26?new Color(.81f,.87f,.73f):
                     M30||M1897||M1887?new Color(.99f,.87f,.78f):new Color(.81f,.88f,.94f);
                 coat.SetFloat("_Metallic",.27f);coat.SetFloat("_Smoothness",.38f);
                 coat.SetFloat("_Cull",0);
                 scannedFinishes[id]=coat;
             }
             if(BeltFed){FitBeltParts(id,parts,coat);return;}
+            if(ServiceGun){FitServiceParts(id,parts,coat);return;}
             // Keep the original sockets, ammunition and control transforms for the pose solver.
             foreach(var old in root.GetComponentsInChildren<MeshRenderer>(true)){
                 // Keep the count transforms. Only the uppermost pellet on the
@@ -593,7 +596,7 @@ namespace ValleyCamcorder
             slide=Node(root,"Action");mag=Node(root,"Magazine");
             if(Uzi)chargingHandle=Node(root,"Top handle");
             if(M9||Glock||field==27)barrelGroup=Node(root,"Barrel group");
-            if(BeltFed)trigger=Node(root,"Trigger motion");
+            if(BeltFed||ServiceGun)trigger=Node(root,"Trigger motion");
             else foreach(var mesh in PartsFor(field!=0?"FieldArms/"+Spec.asset:asset+"/"+asset)){
                 string key=mesh.name;
                 bool movingBarrel=field==27&&key.StartsWith("Recoil",System.StringComparison.Ordinal);
@@ -685,9 +688,9 @@ namespace ValleyCamcorder
             if(M30)BuildDrill();
             if(Mac&&!npc&&!viewpoint)viewpoint=owner.GetComponent<ValleyYunmi>();
             FitScan(label);
-            if(!BeltFed)AttachMagazineInsert();
+            if(!BeltFed&&!ServiceGun)AttachMagazineInsert();
             AttachOpticTrim();
-            if(Long&&!BeltFed&&field!=19)BuildFieldMagazine();
+            if(Long&&!BeltFed&&!ServiceGun&&field!=19)BuildFieldMagazine();
             if(!npc&&label=="Eagle"){
                 viewpoint=owner.GetComponent<ValleyYunmi>();
                 // Near-camera parts share a very coarse world shadow texel. Keep
@@ -698,7 +701,7 @@ namespace ValleyCamcorder
             }
             Reset();
         }
-        internal void Reset(){coverOpen=0;kit?.Clear();ammo=Capacity;reserve=kit!=null?0:Capacity*3;if(M30){Live=7;fired=0;pocketRifle=3;RifleMode=false;}Hide();cylinder?.Reset();}
+        internal void Reset(){coverOpen=0;kit?.Clear();ammo=Capacity;reserve=kit!=null?0:Capacity*3;if(M30){Live=7;fired=0;pocketRifle=3;RifleMode=false;}Hide();queuedCases=0;cylinder?.Reset();}
         internal float Press=>M1897?1-Ease(CycleTime-kick,.14f,.36f):Mathf.Clamp01(kick*12);
         internal void Hide(){
             posedCycle=1;
@@ -707,6 +710,7 @@ namespace ValleyCamcorder
             if(M30)DrillHide();
             if(Long){supportReach=boltReach=handLoad=0;}
             if(BeltFed)ResetBeltPose();
+            if(ServiceGun)StoreServiceGun();
             root.gameObject.SetActive(false);
         }
         internal int EndReports {get;private set;}
@@ -720,7 +724,8 @@ namespace ValleyCamcorder
             string key=k switch{
                 "Single"=>"Rifle",
                 "Vent" when Shotgun=>"Scatter",
-                "Vent" when Pdw||field==21=>"Auto",
+                "Vent" when Pdw||field is 21 or MP7=>"Auto",
+                "Vent" when field==TEC9=>"Light",
                 "Vent" when Long=>"Rifle",
                 "Vent"=>"Light",
                 "Pump"=>"Pump",
@@ -1059,7 +1064,8 @@ namespace ValleyCamcorder
                 patrolMotion.Pulse(WeaponId,M30&&RifleMode);
                 shooter.shotMotion.Pulse(ValleyGunFeel.For(WeaponId),M30&&RifleMode);
             }else if(!npc)owner.Equipment.Recoil(M30&&RifleMode);
-            kick=CycleTime;shots++;Cue(M30&&RifleMode?"Single":"Vent");if(Revolver)Cue("Index");gas.Emit(Pdw?4:M9?6:Glock?7:11);
+            if(ServiceGun)pendingCase=true;
+            kick=CycleTime;shots++;Cue(M30&&RifleMode?"Single":"Vent");if(Revolver)Cue("Index");gas.Emit(Pdw||field is MP7 or TEC9?4:M9?6:Glock?7:11);
             return shot;
         }
         // Fictional BB settings for the field props, not firearm specifications.
@@ -1068,6 +1074,7 @@ namespace ValleyCamcorder
                 if(M30&&RifleMode)return (86,.0038f);
                 if(Shotgun)return (field==28?71:M1897?65:M1887?62:M30?67:69,.0068f);
                 if(BeltFed)return field==M60?(83f,.0041f):(85f,.0043f);
+                if(ServiceGun)return field switch{FN2000=>(83,.00435f),SCAR=>(86,.0041f),MP7=>(78,.00485f),_=>(71,.00545f)};
                 if(field>=FirstField&&field<=29)return field switch{
                     18=>(86,.0042f),19=>(90,.0037f),20=>(85,.0043f),21=>(76,.0052f),
                     22=>(84,.0044f),23=>(79,.0049f),24=>(82,.0045f),25=>(83,.0044f),

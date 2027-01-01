@@ -73,7 +73,7 @@ namespace ValleyCamcorder
         {
             internal float photoAt,cannonAt,supplyAt;
             internal bool medical=true;
-            internal float photoFlash,exposureAt=-1;
+            internal float snapshotLeft,exposureAt=-1;
             internal int reported,frames,rounds,parcels;
             internal Vector3 reticle,forecast;
             internal bool forecastReady;
@@ -116,7 +116,7 @@ namespace ValleyCamcorder
                 float now=field.roundTime;
                 photoAt=now+field.Rules.airPhotoSeconds;
                 frames++;reported=0;
-                exposureAt=age;photoFlash=.167f;LocalCue("shutter");
+                exposureAt=age;snapshotLeft=ValleyAirReceiver.ExposureSeconds;LocalCue("shutter");
                 for(int i=0;i<=field.Rules.Players;i++){
                     if(!field.Alive(i)||!Hostile(i))continue;
                     var feet=field.Where(i);
@@ -152,7 +152,7 @@ namespace ValleyCamcorder
             }
             void UpdateTools(float dt){
                 float now=field.roundTime;
-                photoFlash=Mathf.Max(0,photoFlash-dt);
+                snapshotLeft=Mathf.Max(0,snapshotLeft-dt);
                 float load=BeltProgress;
                 barrel.localPosition=Breech+barrel.localRotation*Vector3.back*
                     (.287f*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01(load/.14f)))+

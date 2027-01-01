@@ -122,7 +122,7 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyTape
     {
-        internal static readonly int[] BenchIds={1,2,3,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36};
+        internal static readonly int[] BenchIds={1,2,3,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9};
         IEnumerator ReviewStrikePose(string folder,bool save){
             var visual=player.GetComponent<ValleyNajin>();
             var camera=player.view;
@@ -816,7 +816,7 @@ namespace ValleyCamcorder
         IEnumerator ReviewCadence(){
             var gear=player.Equipment;
             int failures=0,checks=0;
-            foreach(int id in new[]{7,10,11,21,22,23,24,25}){
+            foreach(int id in new[]{7,10,11,21,22,23,24,25,ValleyEagle.FAL,ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9}){
                 foreach(int hz in new[]{30,60,120,144}){
                     float dt=1f/hz;
                     player.BenchBegin(id);
@@ -835,7 +835,8 @@ namespace ValleyCamcorder
                     int fired=gear.eagle.shots-start;
                     for(int i=0;i<hz;i++)player.Step(dt,default);
                     float lag=latest-(goal-1)*gear.eagle.CadencePeriod;
-                    bool ok=gear.Selected==id&&fired==goal&&gear.eagle.shots==start+fired&&
+                    bool single=id is ValleyEagle.FAL or ValleyEagle.TEC9;
+                    bool ok=(!single||!gear.eagle.Automatic&&fired==1)&&gear.Selected==id&&fired==goal&&gear.eagle.shots==start+fired&&
                         gear.Ammo==gear.Capacity-goal&&gear.eagle.kick<=0&&Mathf.Abs(lag)<=dt+.00001f;
                     checks++;if(!ok)failures++;
                     Debug.Log($"CADENCE id={id} fps={hz} fired={fired}/{goal} residualMs={lag*1000:F3} ok={ok}");
@@ -1195,7 +1196,7 @@ namespace ValleyCamcorder
             try{
                 avatar.ThirdPerson=third;
                 foreach(int id in BenchIds){
-                    if(id==5||id>29&&!ValleyEagle.IsBeltGun(id)||only>0&&id!=only)continue;
+                    if(id==5||id>29&&!ValleyEagle.IsFirearm(id)||only>0&&id!=only)continue;
                     bool scope=id is 19 or 26 or 27 or 29;
                     bool photo=save&&(scope||only>0||id is 1 or 2 or 3 or 6 or 11 or 12 or 15);
                     int tests=scope||only>0||wallAll||id is 2 or 3 or 6 or 12?2:1;
@@ -1452,7 +1453,7 @@ namespace ValleyCamcorder
             if(body)body.ReviewStepSeconds=dt;
             try{
                 foreach(int id in BenchIds){
-                    if((id<6&&(!toys||id>3))||id>29&&!ValleyEagle.IsBeltGun(id)||only!=0&&id!=only)continue;
+                    if((id<6&&(!toys||id>3))||id>29&&!ValleyEagle.IsFirearm(id)||only!=0&&id!=only)continue;
                     gear.ReviewClearShots();
                     player.BenchBegin(id);
                     player.Step(dt,new ValleyPlayer.Controls{slot=id});
@@ -1564,6 +1565,7 @@ namespace ValleyCamcorder
             int count=0,errors=0;
             float dt=1f/Mathf.Clamp(Option("--weapon-fps",30),20,240);
             bool fast=Has("--weapon-bench-fast");
+            if(Has("--service-review")){yield return ReviewServiceArms(folder,only,save);yield break;}
             if(Has("--belt-review")){yield return ReviewBelts(folder,only,save);yield break;}
             if(Has("--mounted-mix")){yield return ReviewMountedMix(folder);yield break;}
             if(Has("--weapon-line")){

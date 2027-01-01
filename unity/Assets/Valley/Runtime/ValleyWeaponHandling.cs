@@ -5,7 +5,7 @@ namespace ValleyCamcorder
     public sealed partial class ValleyEquipment
     {
         // Same categories as the loadout screen. Slot 4 is retained only for legacy saves.
-        public static bool CycleAimAllowed(int id)=>id is 2 or 3 or (>=6 and <=11) or 21;
+        public static bool CycleAimAllowed(int id)=>id is 2 or 3 or (>=6 and <=11) or 21 or ValleyEagle.MP7 or ValleyEagle.TEC9;
         public static bool CycleUtility(int id)=>id==30||ValleyMelee.IsWeapon(id);
         public static bool CycleAllowed(int id)=>CycleAimAllowed(id)||CycleUtility(id);
         public static bool IsSniper(int id)=>id is 19 or 26 or 27 or 29;

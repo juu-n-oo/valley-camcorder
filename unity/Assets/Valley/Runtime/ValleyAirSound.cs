@@ -28,7 +28,7 @@ namespace ValleyCamcorder
                 }
             }
             readonly Motor[] beds=new Motor[6];
-            readonly AudioSource[] foley=new AudioSource[9];
+            readonly AudioSource[] foley=new AudioSource[10];
             float cabin,nextRope,stepsAt,movingSound;
             int nextFoley,stepsMade;
             internal float Booth=>cabin;
@@ -80,7 +80,12 @@ namespace ValleyCamcorder
                     var filter=voice.gameObject.AddComponent<AudioLowPassFilter>();
                     filter.lowpassResonanceQ=.8f;
                 }
-                voice.GetComponent<AudioLowPassFilter>().cutoffFrequency=slot==6?14500:Mathf.Lerp(12800,1490,cabin);
+                var direct=slot==9&&LocalPilot;
+                voice.spatialBlend=direct?0:1;
+                voice.dopplerLevel=slot==9?0:.12f;
+                var tone=voice.GetComponent<AudioLowPassFilter>();
+                tone.enabled=!direct;
+                tone.cutoffFrequency=slot==6?14500:Mathf.Lerp(12800,1490,cabin);
                 voice.transform.localPosition=p;
                 voice.pitch=pitch;voice.volume=gain;
                 voice.clip=sample;voice.Play();
@@ -88,7 +93,11 @@ namespace ValleyCamcorder
             internal void LocalCue(string key){
                 var inside=new Vector3(0,-1.4f,.28f);
                 switch(key){
-                    case "shutter":case "signal":case "alarm":case "seat":
+                    case "shutter":
+                        // Recorder audio is stereo at the helm. Keep the second click even if
+                        // the alarm sounds mid-exposure. Other crews hear it from the cabin.
+                        PlayAt(key,inside,LocalPilot?1f:.495f,1,9);break;
+                    case "signal":case "alarm":case "seat":
                         PlayAt(key,inside,key=="alarm"?.245f:.495f,1,6);break;
                     case "recoil":case "roll":case "feed":case "lock":
                         PlayAt(key,Breech,key=="roll"?.354f:.71f,1,7);break;

@@ -603,8 +603,9 @@ namespace ValleyCamcorder
         void Render(ScriptableRenderContext context,Camera camera)
         {
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Scene.Forest"):default;
-            if(!camera||!world||world.OuterTrees==null||draws==null)return;
+            if(!camera||!world||!world.GroundReady||world.OuterTrees==null||draws==null)return;
             if(trees==null)PrepareInstances();
+            if(camera.cullingMask==0||camera.cullingMask==(1<<30))return;
             GeometryUtility.CalculateFrustumPlanes(camera,planes);
             var eye=camera.transform.position;
             SetBrushFocus(camera,eye);

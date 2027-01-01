@@ -91,8 +91,25 @@ Shader "Hidden/Valley/Tape Signal"
                 bool recover=phase>2.5;
                 if(!recover&&phase>1.5&&t>.53)return blank;
                 if(phase<1.5){
+                    // Captured 480-line fields, 51.983 s in REC_Video_00000005.
+                    // The blades meet slightly above centre. Preserve four black
+                    // fields and the original stepped cadence at any display rate.
+                    float field=floor(t*60+.001);
+                    if(field>=6 && field<20){
+                        float k=min(field-6,19-field);
+                        if(k>=5)return 0;
+                        float2 rows=k<1?float2(0,461):k<2?float2(51,407):
+                            k<3?float2(105,356):k<4?float2(157,302):float2(210,251);
+                        if(field>=15) rows=k<1?float2(0,460):k<2?float2(53,408):
+                            k<3?float2(105,355):k<4?float2(158,303):float2(209,249);
+                        float row=uv.y*480;
+                        #if !UNITY_UV_STARTS_AT_TOP
+                            row=480-row;
+                        #endif
+                        if(row<rows.x || row>=rows.y)return 0;
+                    }
                     float3 frozen=_PortTape.z>.5?PortRead(uv,0):scene;
-                    return lerp(frozen,1,smoothstep(.097,.165,t)*.57);
+                    return frozen;
                 }
                 float pos=recover?max(0,.51-.65*t):t;
                 if(pos>.505||_PortTape.z<.5&&!recover)return blank;

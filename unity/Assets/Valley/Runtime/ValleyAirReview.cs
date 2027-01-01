@@ -72,7 +72,14 @@ namespace ValleyCamcorder
             if(watch){
                 VerifyAir(SelectDeployment(home,"foot"),"observe");
             }else{
-                bool opened=Choose(home,false)&&ChooseFlight(null);
+                bool opened;
+                if(kind=="hangar"){
+                    yield return Photo("Bays");
+                    var port=Array.Find(sites,s=>s.label==home);
+                    bool visible=CheckBayMap()&&port!=null&&port.airRect.width>0;
+                    VerifyAir(visible,"HQ button",$"hq={home} bounds={port?.airRect}");
+                    opened=visible&&PickAir(port.airRect.center)&&ticket==AirTicket.Buy&&Home==home;
+                }else opened=Choose(home,false)&&ChooseFlight(null);
                 if(kind is "duel" or "guard")VerifyAir(opened&&TogglePair()&&pairLaunch,"pair selected");
                 if(kind=="cheap"){
                     int prior=player.CombatScore;
@@ -99,6 +106,7 @@ namespace ValleyCamcorder
                             !s.DeckSpace(-2)==(s.Occupants>=Airship.Capacity)&&s.Platform&&Rules.AirPrice>=Rules.HighestMotor*5,
                             "airspace",$"pos={s.At:F2} name={s.Code} credit={player.CombatScore} agl={s.altitude:F1} outside={outside}");
                         yield return new WaitForSeconds(.7f);
+                        if(kind=="hangar")yield return CheckHangar(s);
                         if(kind=="pilot")yield return CheckPilot(s);
                         if(kind=="tour")yield return AirPortrait(s);
                         if(kind=="rack")yield return RailSights();
@@ -120,6 +128,54 @@ namespace ValleyCamcorder
                 }
             }
             EndAirReview(kind);
+        }
+        IEnumerator CheckHangar(Airship ship){
+            int team=PlayerTeam;
+            int funds=player.CombatScore;
+            VerifyAir(LaunchAirship(0,HomeRabbit)==null&&ships.Count==1&&player.CombatScore==funds,"one active");
+            yield return ReviewDepot("observer");
+            yield return WaitAir(()=>ReadyToRedeploy,24);
+            if(!ReadyToRedeploy||ship.gone){VerifyAir(false,"hangar unavailable");yield break;}
+            yield return Photo("ShipAtHQ");
+            var site=Array.Find(sites,s=>s.label==Home);
+            VerifyAir(CheckBayMap()&&site!=null&&site.airRect.width>0&&PickAir(site.airRect.center)&&
+                ticket==AirTicket.Deck&&DeploymentPrice==0,"deck shortcut");
+            CancelFlight();
+            float destroyedAt=roundTime;
+            ship.Detonate();
+            int limit=Rules.airReplacementSeconds;
+            VerifyAir(airWrecks==1&&AirDelay(team)==limit&&limit==180&&AirDelay(team^1)==0,"rebuild",
+                $"team={team} wait={limit} opposite={AirDelay(team^1)}");
+            yield return Photo("ShipTimer");
+            // Grant test credit to separate the lockout from a failed wallet check.
+            player.account.balance=Rules.AirPrice;
+            VerifyAir(PickAir(site.airRect.center)&&!AirSelected&&!ChooseFlight(null)&&
+                !OfferFlight(0,true)&&LaunchAirship(0,HomeRabbit)==null&&player.CombatScore==Rules.AirPrice,
+                "all paths locked");
+            ToggleMapPause();
+            int time=AirDelay(team);
+            yield return new WaitForSecondsRealtime(1.23f);
+            VerifyAir(MapPaused&&AirDelay(team)==time,"pause freezes rebuild");
+            ToggleMapPause();
+            // A short test exercises both boundaries. The soak test uses
+            // the normal combat clock all the way through the replacement.
+            bool soak=BattleRules.Has("--air-real-delay");
+            if(soak){
+                yield return WaitAir(()=>AirDelay(team)<=2,limit+45);
+                VerifyAir(AirDelay(team)>0&&AirDelay(team)<=2&&!OfferFlight(0,true),"last seconds locked");
+            }else airRebuild[team]=roundTime+1.35f;
+            yield return Photo("LastSeconds");
+            yield return WaitAir(()=>AirDelay(team)==0,8);
+            if(soak)VerifyAir(roundTime-destroyedAt>=limit&&roundTime-destroyedAt<limit+.5f,
+                "full interval",$"elapsed={roundTime-destroyedAt:F3}");
+            yield return Photo("HangarReady");
+            VerifyAir(AirDelay(team)==0&&PickAir(site.airRect.center)&&ticket==AirTicket.Buy&&
+                FlightError()==null&&Deploy(),"next purchase");
+            yield return WaitAir(()=>!Active,25);
+            var replacement=Flying(team);
+            VerifyAir(replacement!=null&&replacement!=ship&&replacement.LocalPilot&&player.FlightView&&
+                ships.Count==1&&player.CombatScore==0&&LaunchAirship(0,HomeRabbit)==null,
+                "single replacement",$"count={ships.Count} balance={player.CombatScore}");
         }
         void EndAirReview(string name){
             Debug.Log($"AIR RESULT {name} pass={airPass} checks={airChecks} map={(ValleyBlock.Active?"UPPER":"VALLEY")} t={roundTime:F2} ricochets={airRicochets} contacts={airHits} panes={airPanes} supplies={airDeliveries} wrecks={airWrecks}");

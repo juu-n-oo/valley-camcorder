@@ -52,6 +52,7 @@ namespace ValleyCamcorder {
         public int cyclePrice=600,scoutPrice=710,scoutTrim=30,scoutBurner=70,armorPrice=820,hullTrim=35,
             cannonUpgrade=130,rocketUpgrade=105,burnerUpgrade=45,trackUpgrade=140;
         public int airshipFactor=5;
+        public int airReplacementSeconds=180;
         public float airPhotoSeconds=180,airIntelSeconds=120,airSupplySeconds=150,airRoundSeconds=8,airLiftThreshold=.25f;
         internal int HighestMotor=>Mathf.Max(scoutPrice+7*scoutTrim+scoutBurner,
             armorPrice+5*hullTrim+trackUpgrade+Mathf.Max(cannonUpgrade,Mathf.Max(rocketUpgrade,burnerUpgrade)));
@@ -70,7 +71,10 @@ namespace ValleyCamcorder {
             BattleKind.LastStanding=>"LAST STANDING", BattleKind.MultiFaction=>"MULTI-FACTION WAR",
             _=>kind.ToString().ToUpperInvariant()
         };
-        internal static BattleRules Preset(BattleKind kind){
+        // Revision zero was written without a duration marker. Keep its
+        // presets here solely to recognise untouched clocks and win limits.
+        [SerializeField] int durationRevision;
+        static BattleRules OriginalPreset(BattleKind kind){
             var r=new BattleRules{mode=kind};
             switch(kind){
                 case BattleKind.Breakthrough: case BattleKind.Siege:r.minutes=12;r.tickets=160;break;
@@ -86,6 +90,49 @@ namespace ValleyCamcorder {
                 case BattleKind.Sandbox:r.minutes=0;r.unlimitedRespawn=r.noBleed=true;r.npcs=18;break;
             }
             return r;
+        }
+        internal static BattleRules Preset(BattleKind kind){
+            var r=OriginalPreset(kind);
+            r.durationRevision=1;
+            // Winning objectives still ends the match. Extend the actual
+            // deciding counters too, including elimination and vehicle loss.
+            switch(kind){
+                case BattleKind.Conquest:
+                case BattleKind.MultiFaction:r.minutes=45;r.tickets=3000;break;
+                case BattleKind.TotalWar:r.minutes=60;r.tickets=3800;break;
+                case BattleKind.Breakthrough:
+                case BattleKind.Siege:
+                    r.minutes=35;r.tickets=950;r.capture=32;r.neutral=18;
+                    r.sectorTickets=125;
+                    if(kind==BattleKind.Siege)r.hold=75;
+                    break;
+                case BattleKind.TeamDeathmatch:r.minutes=40;r.target=350;break;
+                case BattleKind.FreeForAll:r.minutes=30;r.target=90;break;
+                case BattleKind.CaptureTheFlag:r.minutes=40;r.target=12;break;
+                case BattleKind.Territory:r.minutes=45;r.hold=100;r.share=.78f;break;
+                case BattleKind.TreasureHunt:r.minutes=40;r.target=100;break;
+                case BattleKind.Tag:r.minutes=25;break;
+                case BattleKind.Escort:r.minutes=35;break;
+                case BattleKind.VehicleWarfare:r.minutes=45;r.target=400;break;
+                case BattleKind.LastStanding:r.minutes=30;r.lives=5;break;
+                // Sandbox retains unlimited play and the player's own exit.
+            }
+            return r;
+        }
+        internal void MigrateDuration(){
+            if(durationRevision!=0)return;
+            durationRevision=1;
+            if(mode==BattleKind.Sandbox)return;
+            var old=OriginalPreset(mode);
+            var updated=Preset(mode);
+            // Do not reinterpret a deliberately tuned short round. Unrelated
+            // settings (such as map time or loadout) do not block migration.
+            if(minutes!=old.minutes||tickets!=old.tickets||target!=old.target||
+               lives!=old.lives||capture!=old.capture||neutral!=old.neutral||
+               hold!=old.hold||Mathf.Abs(share-old.share)>.0001f||sectorTickets!=old.sectorTickets)return;
+            minutes=updated.minutes;tickets=updated.tickets;target=updated.target;
+            lives=updated.lives;hold=updated.hold;share=updated.share;
+            capture=updated.capture;neutral=updated.neutral;sectorTickets=updated.sectorTickets;
         }
         internal BattleRules Copy()=> (BattleRules)MemberwiseClone();
         internal int Formation(int slot)=>Mathf.Max(0,slot)/Mathf.Max(1,teams);
@@ -194,6 +241,7 @@ namespace ValleyCamcorder {
                 burnerUpgrade=Whole(nameof(burnerUpgrade),d.burnerUpgrade);
                 trackUpgrade=Whole(nameof(trackUpgrade),d.trackUpgrade);
                 airshipFactor=Whole(nameof(airshipFactor),d.airshipFactor,2,50);
+                airReplacementSeconds=Whole(nameof(airReplacementSeconds),d.airReplacementSeconds,10,1200);
                 airPhotoSeconds=Real(nameof(airPhotoSeconds),d.airPhotoSeconds,1,1200);
                 airIntelSeconds=Real(nameof(airIntelSeconds),d.airIntelSeconds,1,1200);
                 airSupplySeconds=Real(nameof(airSupplySeconds),d.airSupplySeconds,1,1200);

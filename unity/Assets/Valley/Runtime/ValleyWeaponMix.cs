@@ -82,7 +82,12 @@ namespace ValleyCamcorder
             // A/B only the acoustic switch, holding scene, player and controls constant.
             bool compare=System.Array.IndexOf(args,"--rifle-compare")>=0;
             bool pistolTest=System.Array.IndexOf(args,"--sidearm-audio")>=0;
-            int[] ids=compare?new[]{20,22,23,20,22,23}:pistolTest?new[]{6,7,9,10,11,21,24}:null;
+            bool service=BattleRules.Has("--service-mix");
+            int[] ids=service?new[]{ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9}:
+                compare?new[]{20,22,23,20,22,23}:pistolTest?new[]{6,7,9,10,11,21,24}:null;
+            if(service&&(pistolTest||compare||selected!=0)){
+                Debug.LogError("Use --service-mix on its own.");Application.Quit(1);yield break;
+            }
             if(pistolTest&&(compare||selected!=0)){
                 Debug.LogError("Sidearm mix requires its own comparison pass.");Application.Quit(1);yield break;
             }
@@ -94,9 +99,9 @@ namespace ValleyCamcorder
                 Application.Quit(1);yield break;
             }
             if(listen)player.sound.Touch.Trace=true;
-            for(int index=0;index<(ids!=null?ids.Length:26);index++){
-                int id=ids!=null?ids[index]:index<24?index+6:index-24+ValleyEagle.M60;
-                if(id==16||id==17||(selected!=0&&selected!=id))continue;
+            for(int index=0;index<(ids!=null?ids.Length:ValleyEagle.LastField-5);index++){
+                int id=ids!=null?ids[index]:index+6;
+                if(!ValleyEagle.IsFirearm(id)||(selected!=0&&selected!=id))continue;
                 if(compare)player.sound.ReviewRifleShelter=index>=3;
                 player.gadgets[1]=id;
                 gear.Select(id);
@@ -148,7 +153,7 @@ namespace ValleyCamcorder
                 }
                 // The normal post-burst reload intentionally leaves a round.
                 // Start a separate empty action to exercise the live rack cue.
-                int stages=pistolTest?4:gun.BeltFed||compare&&index<3?3:2;
+                int stages=pistolTest?4:gun.BeltFed||gun.ServiceGun||compare&&index<3?3:2;
                 int firedHulls=0;
                 for(int stage=0;stage<stages;stage++){
                     bool reload=pistolTest?(stage&1)!=0:stage>0,empty=pistolTest?stage>=2:stage==2;
@@ -169,7 +174,7 @@ namespace ValleyCamcorder
                         float dt=Mathf.Clamp(Time.unscaledDeltaTime,.001f,.05f);
                         player.ReviewEndurance();
                         player.Step(dt,new ValleyPlayer.Controls{
-                            trigger=!reload&&frame==0,triggerHeld=!reload&&gun.Automatic&&t<(gun.BeltFed?.80f:.24f)&&(!pistolTest||!empty),
+                            trigger=!reload&&frame==0,triggerHeld=!reload&&gun.Automatic&&t<(gun.BeltFed?.80f:gun.ServiceGun?.64f:.24f)&&(!pistolTest||!empty),
                             reload=reload&&frame==0});
                         t+=dt;
                         yield return null;
@@ -183,7 +188,7 @@ namespace ValleyCamcorder
                     yield return new WaitForSecondsRealtime(.43f);
                     string name=$"Gun{id:D2}-"+(reload?"Reload":"Fire");
                     if(compare)name+=empty?"-Empty":index<3?"-Open":"-Covered";
-                    if(gun.BeltFed&&empty)name+="-Empty";
+                    if((gun.BeltFed||gun.ServiceGun)&&empty)name+="-Empty";
                     if(pistolTest)name+=empty?"-Last":"-Regular";
                     // The mixer keeps running while Flush writes. Sample BEFORE
                     // disk IO to match the exported clip rather than disk speed.
@@ -200,6 +205,14 @@ namespace ValleyCamcorder
                         if(dedicated)last&=locks==(empty&&reload?1:0);
                         ok&=last;
                         Debug.Log($"SLIDE MIX clip={name} end={end} locks={locks} pass={last}");
+                    }
+                    if(gun.ServiceGun){
+                        int spent=gun.shots-count;
+                        int expected=reload?0:id==ValleyEagle.FN2000?Mathf.Max(0,spent-4):spent;
+                        bool valid=gun.HullsEjected-hulls==expected&&(reload?gun.ammo==gun.Capacity:
+                            gun.Automatic?spent>5:spent==1);
+                        Debug.Log($"CASE MIX clip={name} opened={started} ejected={gun.HullsEjected-hulls} expected={expected} pass={valid}");
+                        ok&=valid;
                     }
                     if(gun.Shotgun){
                         // The break-action holds its fired hulls until opened.
@@ -245,7 +258,9 @@ namespace ValleyCamcorder
                 }
             }
             if(pistolTest)pass&=files==28;
-            if(ValleyEagle.IsBeltGun(selected))pass&=files==3;
+            if(service)pass&=files==12;
+            if(ValleyEagle.IsBeltGun(selected)||ValleyEagle.IsServiceGun(selected))pass&=files==(listen?4:3);
+            if(selected!=0)pass&=files>0;
             if(compare){player.sound.ReviewRifleShelter=null;pass&=files==15;}
             Debug.Log($"WEAPON MIX files={files} pass={pass}");
             Application.Quit(pass?0:1);

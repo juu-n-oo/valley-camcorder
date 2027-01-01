@@ -169,8 +169,27 @@ namespace ValleyCamcorder
    owner.Facilities.Contact(at,normal,velocity,"metal",.66f,true);
    if(Human){shockTime=Time.time;shockSide=Mathf.Sign(transform.InverseTransformPoint(at).x);shockForce=.21f;}
   }
+  // The scout's two darts use a flatter sustained game curve. Both
+  // vehicle screens, AI and live shot use the same set of constants.
+  internal const int ScoutRocketRange=540;
+  internal readonly struct MountedCurve {
+   public readonly float speed,drag,gravity,limit;
+   internal MountedCurve(float speed,float drag,float gravity,float limit){
+    this.speed=speed;this.drag=drag;this.gravity=gravity;this.limit=limit;
+   }
+   internal Vector3 Step(ref Vector3 velocity,float dt,Vector3 wind)=>
+    ValleyFlight.Step(ref velocity,dt,drag,wind,gravity);
+  }
+  internal static MountedCurve ProjectileCurve(bool rocket,bool scout)=>
+   rocket&&scout?new MountedCurve(116,.00062f,ValleyToyCar.AirGravity*.010f,ScoutRocketRange):
+   new MountedCurve(rocket?36:110,rocket?.0028f:.0019f,ValleyToyCar.AirGravity,180);
   internal Vector3 rangePoint;
-  static readonly string[] marks={"10","20","30","40","50","60","70","80","90","100","110","120","130","140","150","160","170","180"};
+  static readonly string[] marks=BuildMarks();
+  static string[] BuildMarks(){
+   var tags=new string[ScoutRocketRange/10];
+   for(int i=0;i<tags.Length;i++)tags[i]=(10*(i+1)).ToString();
+   return tags;
+  }
   readonly Vector3[] graduations=new Vector3[marks.Length];
   Vector3 stop,markOrigin;
   float gateTime,markSpeed;
@@ -191,14 +210,17 @@ namespace ValleyCamcorder
    if(Time.time<gateTime&&Mathf.Abs(markSpeed-Speed)<.08f&&prevWeapon==kind&&(origin-markOrigin).sqrMagnitude<.0025f&&Quaternion.Dot(sightAngle,rot)>.999999f)return;
    prevWeapon=kind;markSpeed=Speed;sightAngle=rot;markOrigin=origin;gateTime=Time.time+.072f;
    bool mg=!rocket&&!flame&&slot==1;
-   var velocity=mg?MuzzleVelocity(dir):dir*(rocket?36:110);var wind=ValleyFlight.Wind;
-   float k=rocket?.0028f:mg?MGDrag:.0019f,cap=flame?JetReach:mg?MGRange:180;
+   var profile=ProjectileCurve(rocket,scoutRocket);
+   var velocity=mg?MuzzleVelocity(dir):dir*profile.speed;var wind=ValleyFlight.Wind;
+   float cap=flame?JetReach:mg?MGRange:profile.limit;
    float travel=0;markCount=0;bool blocked=false;
    var p=origin;
    for(int i=0;i<128&&travel<cap;i++){
     var end=p;
     if(flame)end+=dir*cap;
-    else for(int sub=0;sub<(rocket?8:4);sub++)end+=ValleyFlight.Step(ref velocity,ValleyFlight.MaxStep,k,wind);
+    else for(int sub=0;sub<(rocket?8:4);sub++)
+     end+=mg?ValleyFlight.Step(ref velocity,ValleyFlight.MaxStep,MGDrag,wind)
+            :profile.Step(ref velocity,ValleyFlight.MaxStep,wind);
     var chord=end-p;
     float length=Mathf.Min(chord.magnitude,cap-travel);
     if(length<.001f)break;
@@ -208,7 +230,7 @@ namespace ValleyCamcorder
      var h=samples[j];
      if(h.distance<length&&!Self(h.collider)){length=h.distance;blocked=true;}
     }
-    if(rocket&&markCount<marks.Length&&(markCount+1)*10<=travel+length)
+    while(rocket&&markCount<marks.Length&&(markCount+1)*10<=travel+length)
      {graduations[markCount]=p+axis*(10*(markCount+1)-travel);markCount++;}
     p+=axis*length;travel+=length;
     if(blocked)break;
@@ -224,7 +246,7 @@ namespace ValleyCamcorder
   // Distances are integrated from the live tube, never from the chase eye.
   static readonly string[] metreTags=BuildMetres();
   static string[] BuildMetres(){
-   var tags=new string[181];
+   var tags=new string[ScoutRocketRange+1];
    for(int i=0;i<tags.Length;i++)tags[i]=i.ToString();
    return tags;
   }
@@ -369,7 +391,8 @@ namespace ValleyCamcorder
    var panel=new Rect(card.x,Mathf.Round(card.center.y-12*u),card.width,Mathf.Round(24*u));
    Box(panel,shadow);
    Box(new Rect(sign>0?panel.x:panel.xMax-3*u,panel.y,3*u,panel.height),ink);
-   Text(panel,limit?"LIMIT":hitLabel,size,limit?ink:hot);
+            // Keep the red limit frame and use bright text on the dark panel.
+            Text(panel,limit?"LIMIT":hitLabel,size,hot);
    if(rocket&&!limit){
     int at=Mathf.Abs(metres);
     for(int i=-1;i<=1;i++){

@@ -43,6 +43,11 @@ namespace ValleyCamcorder
                 seam.x=insert.center.x;
                 seam.z=insert.center.z-InsetSlope(WeaponId)*(insert.center.y-seam.y);
             }
+            if(ServiceGun){
+                // Measured centre of each slanted collar, independent of insert height.
+                float y=field switch{FN2000=>-.029071f,SCAR=>-.018747f,MP7=>-.055697f,_=>-.012534f};
+                seam=new Vector3(0,y,Spec.well);
+            }
             float depth=insert.max.y-seam.y;
             var q=mag.localRotation*visibleBase.localRotation;
             var d=mag.localPosition+mag.localRotation*visibleBase.localPosition;
@@ -81,7 +86,7 @@ namespace ValleyCamcorder
             }
             return new ValleyMagazineRead(root,visibleBase,seam,new Vector3(0,-1,-InsetSlope(WeaponId)),top,q,depth,
                 Move(bottom).magnitude,seam.y-edge,t,t>.49f,locked,visible,registered,
-                t>=UnlatchAt(WeaponId)+.008f&&t<SeatAt(WeaponId)-.003f);
+                t>=UnlatchAt(WeaponId)+.008f&&t<SeatAt(WeaponId)-.003f&&!FreeHandOff);
         }
     }
 
@@ -227,6 +232,10 @@ namespace ValleyCamcorder
             26=>new float[]{-31.77f,-4.63f,140.31f,-31.73f,-9.37f,144.68f,-31.28f,-14.44f,148.5f,-20.37f,-36.73f,150.55f,-32.05f,-8.96f,88.94f},
             27=>new float[]{-17.59f,-33.9f,156.17f,-17.54f,-44.68f,150.45f,-17.47f,-59.29f,144.6f,-17.56f,-72.11f,137.69f,-17.67f,-27.4f,105.15f},
             29=>new float[]{-15.71f,-21.26f,150.09f,-15.62f,-33.26f,145.37f,-15.58f,-47.57f,142.17f,-14.85f,-61.08f,132.64f,-16,-14.37f,97.14f},
+            ValleyEagle.FN2000=>new float[]{3f,-53.98f,-96.92f,2f,-68.09f,-93.38f,1f,-81.97f,-89.86f,-0.01f,-94.5f,-91.66f,-8.64f,-56f,-147f},
+            ValleyEagle.SCAR=>new float[]{1f,-52.99f,169.57f,0f,-67f,169f,-1f,-81f,167.97f,-2f,-92.97f,165.99f,-14.41f,-55f,85.01f},
+            ValleyEagle.MP7=>new float[]{5f,-80.02f,28.93f,4f,-93.91f,32.39f,3f,-107.91f,36.29f,2.01f,-122.08f,40.76f,-11.73f,-82f,-16f},
+            ValleyEagle.TEC9=>new float[]{8f,-68f,115.03f,7f,-82f,115.09f,6f,-96f,115.1f,5f,-110f,115.07f,-10.48f,-70f,83.01f},
             _=>null
         };
         int CheckPads(ValleyMagazineRead read,float[] samples,out float target,out float actual,out float slip){
@@ -237,11 +246,22 @@ namespace ValleyCamcorder
             if(hand==null||goals==null||!hand.ContactActive)return 0;
             int touched=0;
             var inverse=read.frame.worldToLocalMatrix;
+            var weapon=player.Equipment.eagle;
+            bool dual=weapon!=null&&weapon.CrossedClips;
             for(int i=0;i<5;i++){
                 var match=new Vector3(samples[3*i],samples[3*i+1],samples[3*i+2]);
                 if(match==Vector3.zero)continue;
                 var want=inverse.MultiplyPoint3x4(goals[i])*1000;
                 var at=inverse.MultiplyPoint3x4(hand.DigitPad(i))*1000;
+                if(dual){
+                    // At the crossing either physical box may carry each finger.
+                    var other=weapon.SecondCarrier.worldToLocalMatrix;
+                    var there=other.MultiplyPoint3x4(goals[i])*1000;
+                    if((there-match).sqrMagnitude<(want-match).sqrMagnitude){
+                        want=there;
+                        at=other.MultiplyPoint3x4(hand.DigitPad(i))*1000;
+                    }
+                }
                 target=Mathf.Max(target,Vector3.Distance(match,want));
                 float mm=Vector3.Distance(at,match);
                 actual=Mathf.Max(actual,mm);
@@ -404,6 +424,7 @@ namespace ValleyCamcorder
             bool cross=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-cross")>=0;
             bool traceHand=Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-track")>=0;
             bool toysOnly=only<=0&&Array.IndexOf(Environment.GetCommandLineArgs(),"--magazine-toys")>=0;
+            bool serviceOnly=BattleRules.Has("--magazine-service");
             var audio=player.sound.Touch;
             bool wasThird=avatar.ThirdPerson;
             var retry=gear.ReviewInsertionRetry;
@@ -433,6 +454,7 @@ namespace ValleyCamcorder
             try{
                 foreach(int id in BenchIds){
                     bool scanned=ValleyEagle.Detachable(id);
+                    if(serviceOnly&&!ValleyEagle.IsServiceGun(id))continue;
                     if(!scanned&&id!=2&&id!=3||only>0&&only!=id||toysOnly&&id is not (2 or 3))continue;
                     ++count;
                     if(!StopMagazine(id))++failures;
@@ -605,7 +627,8 @@ namespace ValleyCamcorder
                 avatar.ThirdPerson=wasThird;
             }
             Debug.Log($"MAG-CHECK END third={third} models={count} tests={tests} ticks={frames} sheets={pictures} failures={failures}");
-            finish(failures==0&&count==(only>0?1:toysOnly?2:17));
+            int expected=only>0?1:toysOnly?2:serviceOnly?4:21;
+            finish(failures==0&&count==expected);
         }
     }
 }

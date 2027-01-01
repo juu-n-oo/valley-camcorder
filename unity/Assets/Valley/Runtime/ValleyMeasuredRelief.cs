@@ -70,6 +70,7 @@ namespace ValleyCamcorder
             {
                 CarveLocalTerrain(innerTerrain,route,carvedTerrain,world.Map.riffles,world.Map);
                 ShapeGeumsadam(innerTerrain,world.Map,carvedTerrain);
+                FieldStartup.Stamp("levelled");
             }
             // Match the rectangular survey footprint before transitioning to the distant oval.
             var rim=new ValleyGroundSurface();
@@ -83,6 +84,7 @@ namespace ValleyCamcorder
                 return Margin(box.min)<80||Margin(box.max)<80;
             }
             foreach(var tile in tiles)if(Border(tile))rim.Add(tile);
+            FieldStartup.Stamp("rim");
             var tint=mesh.colors;
             int joins=0;
             const int bearings=257,rows=28;
@@ -136,6 +138,7 @@ namespace ValleyCamcorder
             filter.sharedMesh=mesh;
             var distant=new ValleyGroundSurface();
             distant.Add(filter);
+            FieldStartup.Stamp("outer");
             int blended=0;
             foreach(var tile in tiles){
                 if(!Border(tile)||!tile.sharedMesh.isReadable)continue;
@@ -157,7 +160,9 @@ namespace ValleyCamcorder
                 if(tile.TryGetComponent<MeshCollider>(out var collider))collider.sharedMesh=copy;
             }
             Debug.Log($"RIM joins={joins} blended={blended} bounds={lo}..{hi}");
+            FieldStartup.Stamp("canopy");
             outerTrees=BuildCanopy(vertices,mesh.triangles,route,bounds);
+            FieldStartup.Stamp("downstream");
             var horizon=ridge.parent;
             if(horizon.childCount>2 && horizon.GetChild(2).TryGetComponent<MeshFilter>(out var tail)
                && tail.name=="River continuation")
@@ -225,14 +230,60 @@ namespace ValleyCamcorder
         static float DistanceToRiver(Vector4[] route,Vector3 at,out float waterHeight) =>
             DistanceToRiver(route,at,out waterHeight,out _);
 
+        // Most terrain vertices and trees are nowhere near the downstream bend.
+        // Bin the very same expanded intervals once. Keep the original inclusive
+        // boundary test, tie order and interpolation, including at tile seams.
+        sealed class RiverCells
+        {
+            internal readonly Vector4[] path;
+            internal readonly Dictionary<Vector2Int,List<int>> bins=new();
+            internal readonly bool audit=Array.IndexOf(Environment.GetCommandLineArgs(),"--river-query-review")>=0;
+            internal int checks,mismatches;
+            internal RiverCells(Vector4[] path){
+                this.path=path;
+                for(int i=1;i<path.Length;i++){
+                    var a=path[i-1];var b=path[i];
+                    int x0=Cell(Mathf.Min(a.x,b.x)-64),x1=Cell(Mathf.Max(a.x,b.x)+64);
+                    int z0=Cell(Mathf.Min(a.z,b.z)-64),z1=Cell(Mathf.Max(a.z,b.z)+64);
+                    for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++){
+                        var key=new Vector2Int(x,z);
+                        if(!bins.TryGetValue(key,out var hit))bins.Add(key,hit=new List<int>());
+                        hit.Add(i);
+                    }
+                }
+            }
+            internal static int Cell(float n)=>Mathf.FloorToInt(n/64);
+        }
+        [ThreadStatic] static RiverCells riverCells;
+        internal static void ReviewRiver(){
+            if(riverCells?.audit==true)
+                Debug.Log($"RIVER QUERY entries={riverCells.path.Length} bins={riverCells.bins.Count} checks={riverCells.checks} mismatches={riverCells.mismatches}");
+        }
         static float DistanceToRiver(Vector4[] route,Vector3 at,out float waterHeight,out float width)
+        {
+            if(riverCells==null||riverCells.path!=route)riverCells=new RiverCells(route);
+            var key=new Vector2Int(RiverCells.Cell(at.x),RiverCells.Cell(at.z));
+            var distance=float.PositiveInfinity;
+            waterHeight=width=0;
+            if(riverCells.bins.TryGetValue(key,out var candidates))
+                distance=ChannelDistance(route,at,candidates,out waterHeight,out width);
+            if(riverCells.audit){
+                riverCells.checks++;
+                float old=ChannelDistance(route,at,null,out var height,out var span);
+                if(old!=distance||height!=waterHeight||span!=width)riverCells.mismatches++;
+            }
+            return distance;
+        }
+        static float ChannelDistance(Vector4[] route,Vector3 at,List<int> candidates,out float waterHeight,out float width)
         {
             float best=float.PositiveInfinity;
             waterHeight=0;
             width=0;
             var horizontal=new Vector2(at.x,at.z);
-            for(int i=1;i<route.Length;i++)
+            int count=candidates==null?route.Length-1:candidates.Count;
+            for(int n=0;n<count;n++)
             {
+                int i=candidates==null?n+1:candidates[n];
                 Vector4 a=route[i-1],b=route[i];
                 var p=new Vector2(a.x,a.z);
                 if(horizontal.x<Mathf.Min(a.x,b.x)-64||horizontal.x>Mathf.Max(a.x,b.x)+64||
@@ -492,39 +543,85 @@ namespace ValleyCamcorder
                 }
             }
             Seat(new Vector3(-113.2f,1.46f,-350.5f),6.4f);
-            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
+            // These are independent height samples over immutable channel, road
+            // and courtyard data. Read and write meshes and transforms only on
+            // the main thread. Workers see no components or physics objects.
+            float Project(Vector3 at,bool reference=false)
             {
+                var distance=DistanceToRiver(route,at,out var surface,out var width);
+                float grade=Mathf.Min(riffles.Grade(at,false),ChannelGrade(at.y,surface,width,distance,19));
+                if(supports.TryGetValue(Cell(at),out var seats)){
+                    float top=float.NegativeInfinity,weight=0;
+                    foreach(var q in seats){
+                        float dx=q.x-at.x,dz=q.z-at.z;
+                        // Outside the softened road edge the weight is zero.
+                        // A small margin retains the rounded boundary values.
+                        float reach=q.w+4.21f;
+                        if(!reference&&dx*dx+dz*dz>reach*reach)continue;
+                        float t=1-Mathf.SmoothStep(0,1,(Mathf.Sqrt(dx*dx+dz*dz)-q.w)/4.2f);
+                        if(t<=0)continue;
+                        top=Mathf.Max(top,Mathf.Lerp(grade,q.y-.063f,t));
+                        weight=Mathf.Max(weight,t);
+                    }
+                    if(weight>0)grade=Mathf.Max(grade,Mathf.Min(top,Mathf.Max(at.y,1.4f)));
+                }
+                if((at-gate).sqrMagnitude<625){
+                    float along=Vector3.Dot(at-gate,inward);
+                    float lateral=Mathf.Abs(Vector3.Dot(at-gate,across));
+                    float margin=Mathf.Max(Mathf.Max(-along-.6f,along-10.58f*depth),lateral-4.6f);
+                    float blend=1-Mathf.SmoothStep(0,1,margin/1.4f);
+                    grade=Mathf.Max(grade,Mathf.Lerp(grade,gate.y-.012f,blend));
+                }
+                return grade;
+            }
+            var tiles=new List<(MeshFilter filter,Vector3[] points,Vector3[] survey)>();
+            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>()){
                 if(!filter.sharedMesh||!filter.sharedMesh.isReadable||!filter.TryGetComponent<MeshRenderer>(out var render)
                    ||!routeBounds.Intersects(render.bounds))continue;
-                var vertices=filter.sharedMesh.vertices;
+                var local=filter.sharedMesh.vertices;
+                var survey=new Vector3[local.Length];
+                var tr=filter.transform;
+                for(int i=0;i<local.Length;i++){
+                    var at=tr.TransformPoint(local[i]);
+                    if(!routeBounds.Contains(at))at.y=float.NaN;
+                    survey[i]=at;
+                }
+                tiles.Add((filter,local,survey));
+            }
+            void GradeTile(int tile){
+                var points=tiles[tile].survey;
+                for(int i=0;i<points.Length;i++){
+                    var p=points[i];
+                    if(float.IsNaN(p.y))continue;
+                    float h=Project(p);
+                    points[i].y=Mathf.Abs(h-p.y)<.005f?float.NaN:h;
+                }
+            }
+            FieldStartup.Stamp("banksRead");
+            bool check=Array.IndexOf(Environment.GetCommandLineArgs(),"--bank-parity")>=0;
+            int lanes=Math.Min(6,SystemInfo.processorCount/2);
+            if(lanes<2||tiles.Count<8||Array.IndexOf(Environment.GetCommandLineArgs(),"--river-query-review")>=0)
+                for(int i=0;i<tiles.Count;i++)GradeTile(i);
+            else System.Threading.Tasks.Parallel.For(0,tiles.Count,
+                new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=lanes},GradeTile);
+            FieldStartup.Stamp("banksGrade");
+            int compared=0,mismatches=0;
+            foreach(var (filter,vertices,survey) in tiles)
+            {
                 bool changed=false;
+                var tr=filter.transform;
                 for(int i=0;i<vertices.Length;i++)
                 {
-                    var at=filter.transform.TransformPoint(vertices[i]);
-                    if(!routeBounds.Contains(at))continue;
-                    var distance=DistanceToRiver(route,at,out var surface,out var width);
-                    float grade=Mathf.Min(riffles.Grade(at,false),ChannelGrade(at.y,surface,width,distance,19));
-                    if(supports.TryGetValue(Cell(at),out var seats)){
-                        float top=float.NegativeInfinity,weight=0;
-                        foreach(var q in seats){
-                            float dx=q.x-at.x,dz=q.z-at.z;
-                            float t=1-Mathf.SmoothStep(0,1,(Mathf.Sqrt(dx*dx+dz*dz)-q.w)/4.2f);
-                            if(t<=0)continue;
-                            top=Mathf.Max(top,Mathf.Lerp(grade,q.y-.063f,t));
-                            weight=Mathf.Max(weight,t);
-                        }
-                        if(weight>0)grade=Mathf.Max(grade,Mathf.Min(top,Mathf.Max(at.y,1.4f)));
+                    var at=survey[i];
+                    if(check){
+                        var p=tr.TransformPoint(vertices[i]);
+                        float h=routeBounds.Contains(p)?Project(p,true):p.y;
+                        bool keep=Mathf.Abs(h-p.y)<.005f;
+                        if(keep?!float.IsNaN(at.y):h!=at.y)mismatches++;
+                        compared++;
                     }
-                    if((at-gate).sqrMagnitude<625){
-                        float along=Vector3.Dot(at-gate,inward);
-                        float lateral=Mathf.Abs(Vector3.Dot(at-gate,across));
-                        float margin=Mathf.Max(Mathf.Max(-along-.6f,along-10.58f*depth),lateral-4.6f);
-                        float blend=1-Mathf.SmoothStep(0,1,margin/1.4f);
-                        grade=Mathf.Max(grade,Mathf.Lerp(grade,gate.y-.012f,blend));
-                    }
-                    if(Mathf.Abs(grade-at.y)<.005f)continue;
-                    at.y=grade;
-                    vertices[i]=filter.transform.InverseTransformPoint(at);
+                    if(float.IsNaN(at.y))continue;
+                    vertices[i]=tr.InverseTransformPoint(at);
                     changed=true;
                 }
                 if(!changed)continue;
@@ -537,6 +634,7 @@ namespace ValleyCamcorder
                 if(filter.TryGetComponent<MeshCollider>(out var collider))collider.sharedMesh=mesh;
                 carvedTerrain.Add(mesh);
             }
+            if(check)Debug.Log($"BANK PARITY tiles={tiles.Count} lanes={lanes} samples={compared} mismatches={mismatches}");
 #if UNITY_EDITOR
             MeasureCourt("after");
 #endif

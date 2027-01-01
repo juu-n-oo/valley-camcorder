@@ -2197,7 +2197,7 @@ namespace ValleyCamcorder
    }
    var rig=displayParts[0];
    l.FitDisplay(anchor,factor,gear.SupportHand.HasValue?gear.FingerTargets(true):null,
-    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25 or 35 or 36,gear.Selected==15,gear.Selected is 1 or 2 or 3 or 32);
+    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25 or 35 or 36 or ValleyEagle.SCAR or ValleyEagle.TEC9,gear.Selected==15,gear.Selected is 1 or 2 or 3 or 32);
    r.FitDisplay(anchor,factor,gear.FingerTargets(false),refit:gear.Selected is 1 or 2 or 3 or 32);
    rig.position=anchor+(rig.position-anchor)*factor;
    rig.localScale*=factor;
@@ -2307,12 +2307,12 @@ namespace ValleyCamcorder
    var gear=player.Equipment;
    // The lead foot plants first. Transfer the weight before drawing the rear foot in.
    bool standing=!player.Car&&!bike&&!player.lifting&&!player.Seated&&!player.Swimming&&!entry.Active;
-   bool aiming=standing&&gear!=null&&gear.Visible&&(gear.Selected<30||ValleyEagle.IsBeltGun(gear.Selected))&&(gear.Aim>.06f||gear.FlagSelected&&!gear.Busy);
+   bool aiming=standing&&gear!=null&&gear.Visible&&(gear.Selected<30||ValleyEagle.IsFirearm(gear.Selected))&&(gear.Aim>.06f||gear.FlagSelected&&!gear.Busy);
    bool guarding=standing&&player.CloseWeapon;
    // Retain a staggered, flexed base while a supported firearm is drawn.
    // Cycling the sights or firing from low ready must not close the feet.
    bool carrying=standing&&gear!=null&&gear.Visible&&gear.Draw>.65f&&
-     gear.Selected is (1 or 2 or 3 or >=6 and <=15 or >=18 and <=29 or 35 or 36);
+     (gear.Selected is 1 or 2 or 3||ValleyEagle.IsFirearm(gear.Selected));
    shoulderReady=Mathf.MoveTowards(shoulderReady,aiming||guarding?1:0,dt*4.6f);
    float alert=Mathf.Lerp(.68f,1,Mathf.SmoothStep(0,1,shoulderReady));
    float stanceTarget=(carrying||aiming||guarding)&&speed<.14f?1:0;
@@ -2703,8 +2703,8 @@ namespace ValleyCamcorder
     }
     // Keep a handgun, both palms and the magazine at one body scale.
     // The first-person camera uses a separate authored viewmodel scale.
-    if(!stock&&!tube&&gear.Selected is >=6 and <=9&&leftGrip!=null&&rightGrip!=null){
-     FitDisplay(gear,leftGrip,rightGrip,rightGrip.frame.position,.635f);
+    if(!stock&&!tube&&gear.Selected is (>=6 and <=9) or ValleyEagle.TEC9&&leftGrip!=null&&rightGrip!=null){
+     FitDisplay(gear,leftGrip,rightGrip,rightGrip.frame.position,gear.Selected==ValleyEagle.TEC9?.625f:.635f);
     }
     var pocket=rightShoulder;
     float mount=0;
@@ -2713,6 +2713,7 @@ namespace ValleyCamcorder
      if(tube)butt=gear.WeaponRoot.TransformPoint(0,-.081f,-.245f);
      float factor=id switch{
       1=>.70f,3=>.78f,5=>.53f,10 or 11=>.576f,12 or 13=>.475f,
+      ValleyEagle.FN2000=>.529f,ValleyEagle.SCAR=>.494f,ValleyEagle.MP7=>.572f,
       14 or 15 or 28=>.426f,21 or 23 or 25=>.527f,35 or 36=>.485f,>=18 and <=29=>.492f,_=>.45f};
      FitDisplay(gear,leftGrip,rightGrip,butt,factor);
      var point=root.InverseTransformPoint(butt);
@@ -2727,7 +2728,7 @@ namespace ValleyCamcorder
      mountClavicle=torso*new Vector3(.004f,.014f+.031f*lifted,-.008f)*shoulderLoad;
      rightShoulder+=mountClavicle;
      pocket=rightShoulder;
-     bool scanned=ValleyEagle.IsBeltGun(id)||id>=10&&id<=29&&id!=16&&id!=17;
+     bool scanned=ValleyEagle.IsServiceGun(id)||ValleyEagle.IsBeltGun(id)||id>=10&&id<=29&&id!=16&&id!=17;
      var cushion=FieldUniform.Role==FieldRole.Najin?.103f:.120f;
      if(scanned)cushion-=.021f;
      pocket+=tube?new Vector3(.134f,.091f,.005f):

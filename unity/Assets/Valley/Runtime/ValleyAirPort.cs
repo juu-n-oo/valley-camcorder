@@ -12,6 +12,12 @@ namespace ValleyCamcorder
         AirRider[] crew;
         readonly List<Airship> ships=new(2);
         readonly Dictionary<int,float> nextAirLaunch=new();
+        // A destroyed ship uses the battle clock. A failed search for a
+        // launch position merely delays the NPC's next attempt.
+        readonly Dictionary<int,float> airRebuild=new();
+        int AirDelay(int team)=>airRebuild.TryGetValue(team,out float ready)?
+            Mathf.Max(0,Mathf.CeilToInt(ready-roundTime)):0;
+        static string AirClock(int left)=>$"{left/60:00}:{left%60:00}";
         // Optional Sandbox opener. Both teams still need their own
         // funded pilot and a free airship. A bad approach never bills
         // the player or moves a previously launched ship.
@@ -29,12 +35,15 @@ namespace ValleyCamcorder
                       Home!=null&&!SpectatorOnly&&!resultLocked;
         internal AirRider Rider(int i)=>crew!=null&&(uint)i<crew.Length?crew[i]:null;
         internal bool OnAirship(int i)=>Rider(i)?.Aboard==true;
-        internal Airship Flying(int team)=>ships.Find(s=>!s.gone&&s.team==team);
+        internal Airship Flying(int team){
+            foreach(var ship in ships)if(!ship.gone&&ship.team==team)return ship;
+            return null;
+        }
         bool OfferFlight(int i,bool buying){
             if(!Managed||!Rules.HasVehicles||Rules.Individual||Independent(i)||resultLocked)return false;
             var m=members[i];
             if(m.removed||sides[m.team].outOfPlay||m.item>=0&&!Rules.carrierRide)return false;
-            if(buying&&(Rules.mode==BattleKind.TotalWar&&!SupportAvailable(m.team,true)||
+            if(buying&&(AirDelay(m.team)>0||Rules.mode==BattleKind.TotalWar&&!SupportAvailable(m.team,true)||
                 DeploymentAllowed!=null&&!DeploymentAllowed(basesByTeam[m.team].id,0)))return false;
             return true;
         }
@@ -44,6 +53,7 @@ namespace ValleyCamcorder
             pairLaunch=false;
         }
         string FlightError(){
+            if(ticket==AirTicket.Buy&&AirDelay(PlayerTeam)>0)return "AIRSHIP READY IN "+AirClock(AirDelay(PlayerTeam));
             if(!AirSelected||!OfferFlight(0,ticket==AirTicket.Buy)||!CanDeploy(members[0]))return "UNAVAILABLE";
             if(ticket==AirTicket.Buy){
                 if(Flying(PlayerTeam)!=null)return "AIRSHIP ALREADY IN SERVICE";
@@ -56,6 +66,7 @@ namespace ValleyCamcorder
         }
         bool ChooseFlight(Airship ship){
             if(!AirMenu||stage!=Stage.Selecting||ship!=null&&(!ship.Platform||ship.team!=PlayerTeam))return false;
+            if(ship==null&&(!OfferFlight(0,true)||Flying(PlayerTeam)!=null))return false;
             var port=Array.Find(sites,s=>s.label==basesByTeam[PlayerTeam].id);
             if(port==null)return false;
             CancelFlight();selected=port;
@@ -106,6 +117,51 @@ namespace ValleyCamcorder
             Physics.SyncTransforms();
             Debug.Log($"AIR DEPLOY {ship.Code} pilot={buy} wallet={player.CombatScore} crew={ship.Occupants} at={ship.At}");
         }
+        bool AirPad(Site site){
+            if(!Managed||Rules.Individual||!Rules.HasVehicles||Solo||RandomInsertion||resultLocked||
+                !byLabel.TryGetValue(site.label,out var post)||!post.home||post.owner<0)return false;
+            if(Home!=null&&(!AirMenu||basesByTeam[PlayerTeam]!=post))return false;
+            return Rules.mode!=BattleKind.TotalWar||SupportAvailable(post.owner,true);
+        }
+        bool PickAir(Vector2 pointer){
+            if(stage!=Stage.Selecting||MapPaused||MenuIntercept||Menu&&Menu.InDeploymentSetup)return false;
+            foreach(var site in sites){
+                if(!site.airRect.Contains(pointer)||!AirPad(site)||!CanSpawn(site.label))continue;
+                int team=byLabel[site.label].owner;
+                var ship=Flying(team);
+                if(AirDelay(team)>0||ship!=null&&(!ship.Platform||ship.Occupants>=Airship.Capacity))return true;
+                if(Home==null&&!Choose(site.label,false))return true;
+                if(TeamAtPort(team,ship))ChooseFlight(ship);
+                return true;
+            }
+            return false;
+        }
+        bool TeamAtPort(int team,Airship ship)=>team==PlayerTeam&&OfferFlight(0,ship==null);
+        void DrawAirPad(Site site,float scale){
+            var r=site.airButton;
+            int team=byLabel[site.label].owner;
+            var ship=Flying(team);
+            int delay=AirDelay(team);
+            bool canUse=delay==0&&(ship==null||ship.Platform&&ship.Occupants<Airship.Capacity)&&
+                (Home==null||TeamAtPort(team,ship));
+            var ink=delay>0?ValleyOsd.Cyan:!canUse?Color.gray:AirSelected&&selected==site?ValleyOsd.Yellow:Color.white;
+            Panel(r,canUse?ValleyOsd.Blue:ValleyOsd.Shade,ink);
+            // Balloon, ropes and curved boat in the same two-pixel grid as the car and bicycle.
+            var old=GUI.color;GUI.color=ink;
+            void Pixels(int x,int y,int w,int h)=>GUI.DrawTexture(
+                new Rect(r.x+(6+2*x)*scale,r.y+(4+2*y)*scale,w*2*scale+.1f,h*2*scale+.1f),Texture2D.whiteTexture);
+            if(ship?.toto??HomeRabbit){
+                Pixels(7,0,2,3);Pixels(12,0,2,3);
+            }else{
+                Pixels(5,1,3,2);Pixels(13,1,3,2);
+            }
+            Pixels(6,3,9,1);Pixels(4,4,13,1);Pixels(3,5,15,3);Pixels(4,8,13,1);Pixels(6,9,9,1);
+            Pixels(5,10,1,2);Pixels(15,10,1,2);Pixels(10,10,1,2);
+            Pixels(1,11,2,2);Pixels(18,11,2,2);Pixels(2,12,17,1);Pixels(3,13,15,1);Pixels(5,14,11,1);
+            GUI.color=old;
+            string caption=delay>0?AirClock(delay):ship==null?"1/1":canUse?"DECK":"0/1";
+            Print(new Rect(r.x+49*scale,r.y,54*scale,r.height),digits,(delay>0?14:17)*scale,ink,caption);
+        }
         void DrawAirOffer(float scale){
             if(!AirMenu)return;
             var ship=Flying(PlayerTeam);
@@ -113,9 +169,10 @@ namespace ValleyCamcorder
             bool canBuy=ship==null&&OfferFlight(0,true);
             bool canBoard=ship!=null&&ship.Platform&&ship.Occupants<Airship.Capacity;
             var rect=new Rect(10*scale,58*scale,Mathf.Min(Screen.width*.255f,254*scale),43*scale);
-            var tint=AirSelected?ValleyOsd.Yellow:canBoard||canBuy?ValleyOsd.Cyan:Color.gray;
+            var tint=AirSelected?ValleyOsd.Yellow:canBoard||canBuy||AirDelay(PlayerTeam)>0?ValleyOsd.Cyan:Color.gray;
             Panel(rect,AirSelected?ValleyOsd.Blue:ValleyOsd.Shade,tint);
-            string value=ship==null?$"{type} AIRSHIP   {Rules.AirPrice}":
+            int delay=AirDelay(PlayerTeam);
+            string value=delay>0?"AIRSHIP   "+AirClock(delay):ship==null?$"{type} AIRSHIP   {Rules.AirPrice}":
                 ship.Platform?$"{ship.Code}   DECK   {ship.Occupants}/{Airship.Capacity}":ship.Code+"   DESCENT";
             Print(rect,digits,16*scale,tint,value);
             if(GUI.Button(rect,GUIContent.none,GUIStyle.none)){
@@ -290,17 +347,17 @@ namespace ValleyCamcorder
             else if(Actor(k))Actor(k).LeaveAir();
             crew[k]=null;
         }
-        void RetireShip(Airship s){
+        void RetireShip(Airship s,bool destroyed=false){
             if(s.gone)return;
             s.gone=true;ships.Remove(s);
-            nextAirLaunch[s.team]=roundTime+40;
+            if(destroyed)airRebuild[s.team]=roundTime+Rules.airReplacementSeconds;
             s.Cease();s.ReleaseGeometry();
         }
         void ClearAir(){
             CancelFlight();
             if(crew!=null)for(int i=0;i<crew.Length;i++)LeaveAir(i);
             for(int i=ships.Count-1;i>=0;i--)RetireShip(ships[i]);
-            crew=null;nextAirLaunch.Clear();ClearSky();
+            crew=null;nextAirLaunch.Clear();airRebuild.Clear();ClearSky();
         }
     }
 }

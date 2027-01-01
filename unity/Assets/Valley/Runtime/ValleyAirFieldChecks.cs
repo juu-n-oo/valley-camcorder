@@ -166,6 +166,86 @@ namespace ValleyCamcorder {
             var aim=ship.Local(lastDelivery);
             yield return See(ship,"Rooftop",aim+new Vector3(1.31f,.95f,-1.45f),aim+Vector3.up*.16f,43);
         }
+        // Optional field-by-field review. Record the actual framebuffer on the GPU,
+        // then encode off the shutter's critical path. No synthetic frame stepping.
+        IEnumerator RecordShutter(Airship ship){
+            const int n=36;
+            int w=Screen.width,h=Screen.height;
+            var grab=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
+            int ph=480,pw=Mathf.RoundToInt(w*(ph/(float)h));
+            var captures=new RenderTexture[n];
+            var footage=new System.Text.StringBuilder("field,elapsed,real,stamp,sample,listener\n");
+            int total=0,last=-1,sound=-1,end=-1;
+            bool track=false;
+            Texture2D still=null;
+            var backup=RenderTexture.active;
+            var monitor=player.view.gameObject.AddComponent<ValleyMixTap>();
+            monitor.StartTap(4);
+            try{
+                for(int i=0;i<n;i++)captures[i]=RenderTexture.GetTemporary(pw,ph,0,RenderTextureFormat.ARGB32);
+                // Allocate before pressing the shutter, including both readback targets.
+                yield return new WaitForSecondsRealtime(.38f);
+                for(int j=0;j<2;j++){
+                    yield return tail;
+                    backup=RenderTexture.active;
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(grab);
+                    Graphics.Blit(grab,captures[0]);
+                    RenderTexture.active=backup;
+                }
+                player.airReview=new AirCommand{tool=1,photo=true};
+                double start=Time.realtimeSinceStartupAsDouble;
+                AudioSource speaker=null;
+                while(Time.realtimeSinceStartupAsDouble-start<3){
+                    yield return tail;
+                    backup=RenderTexture.active;
+                    if(ship.frames==0)continue;
+                    player.airReview=default;
+                    if(!speaker){
+                        foreach(var v in ship.root.GetComponentsInChildren<AudioSource>())
+                            if(v.clip&&v.clip.name=="shutter"){speaker=v;break;}
+                    }
+                    float elapsed=ValleyAirReceiver.ExposureSeconds-ship.snapshotLeft;
+                    if(speaker&&speaker.isPlaying){
+                        sound=Mathf.Max(sound,speaker.timeSamples);
+                        var c=speaker.clip;
+                        track|=c.frequency==48000&&c.samples==28800&&c.channels==2&&
+                            speaker.pitch==1&&speaker.spatialBlend==0&&!speaker.GetComponent<AudioLowPassFilter>().enabled;
+                    }
+                    int f=Mathf.FloorToInt(elapsed*60+.001f);
+                    if(f==last)continue;
+                    last=f;
+                    if(ship.snapshotLeft<=0||f>=n){end=f;break;}
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(grab);
+                    Graphics.Blit(grab,captures[f]);
+                    RenderTexture.active=backup;
+                    footage.AppendLine(System.FormattableString.Invariant($"{f},{elapsed:F4},{Time.realtimeSinceStartupAsDouble-start:F4},{Time.frameCount},{(speaker?speaker.timeSamples:0)},{monitor.Seconds:F5}"));
+                    total++;
+                }
+                VerifyAir(track&&sound>21500&&end>=36&&total>=10,"DV shutter",$"direct={track} lastSample={sound} end={end} fields={total}");
+                string folder=BattleRules.Param("--index-review");
+                if(string.IsNullOrEmpty(folder)||!System.IO.Directory.Exists(folder))yield break;
+                yield return new WaitForSecondsRealtime(.41f);
+                VerifyAir(monitor.Seconds>1&&monitor.HasSignal(),"cockpit mix",$"time={monitor.Seconds:F3}");
+                monitor.Flush(System.IO.Path.Combine(folder,"Shutter.wav"));
+                System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"Shutter.csv"),footage.ToString());
+                still=new Texture2D(pw,ph,TextureFormat.RGB24,false);
+                foreach(var row in footage.ToString().Split('\n')){
+                    if(!int.TryParse(row.Split(',')[0],out int frame))continue;
+                    backup=RenderTexture.active;
+                    RenderTexture.active=captures[frame];
+                    still.ReadPixels(new Rect(0,0,pw,ph),0,0,false);
+                    RenderTexture.active=backup;
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,$"Shutter-{frame:00}.png"),still.EncodeToPNG());
+                    if((frame&1)==0)yield return null;
+                }
+            }finally{
+                player.airReview=default;
+                if(monitor)Destroy(monitor);
+                if(still)Destroy(still);
+                foreach(var texture in captures)if(texture)RenderTexture.ReleaseTemporary(texture);
+                RenderTexture.ReleaseTemporary(grab);
+            }
+        }
         IEnumerator CheckExposure(Airship ship){
             Vector3 center=AirCentre;center.y=AirCeiling-34;
             ship.PositionForTest(center,Quaternion.identity);
@@ -179,7 +259,8 @@ namespace ValleyCamcorder {
             bool aside=!ship.InView(ship.Eye+ship.Starboard*72);
             VerifyAir(exposed&&masked&&aside,"exposure mask",$"subject={exposed} concealed={masked} off={aside} angle={ship.viewPitch}");
             yield return Photo("Scout");
-            yield return Stick(new AirCommand{tool=1,photo=true},.05f);
+            if(BattleRules.Has("--snapshot-film"))yield return RecordShutter(ship);
+            else yield return Stick(new AirCommand{tool=1,photo=true},.05f);
             yield return new WaitForSeconds(.27f);
             yield return Photo("Tagged");
             VerifyAir(ship.reported==1&&ship.frames==1&&marks.Count==1,"register",$"reports={ship.reported} marks={marks.Count}");

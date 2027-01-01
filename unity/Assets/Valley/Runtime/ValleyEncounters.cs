@@ -856,8 +856,14 @@ namespace ValleyCamcorder
                 if(index==24)index++;
                 else if(index==34)index=35;
             }
+            // Keep the original opening and marksman pairs. Mirror the
+            // four new equipment types across the reserve waves.
+            int reserveModel=guide.Teams?index switch{
+                22=>ValleyEagle.FN2000,25=>ValleyEagle.MP7,
+                26=>ValleyEagle.SCAR,28=>ValleyEagle.TEC9,_=>0}:0;
             if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6||index==0||index==8||index==16)&&patrolEagle==null){
-                patrolEagle=index>=10&&index<=21?new ValleyEagle(guide,transform,true,model:index+8):new ValleyEagle(guide,transform,true,index%4==3&&index!=7,index%8==4,index%8==2,index%8==6,index==0,index==8,index==9,index==5,index==7);
+                patrolEagle=reserveModel!=0?new ValleyEagle(guide,transform,true,model:reserveModel):
+                    index>=10&&index<=21?new ValleyEagle(guide,transform,true,model:index+8):new ValleyEagle(guide,transform,true,index%4==3&&index!=7,index%8==4,index%8==2,index%8==6,index==0,index==8,index==9,index==5,index==7);
                 remaining=patrolEagle.Capacity;
             }
             memory=0;lastSeen=site;dispatchClock=0;

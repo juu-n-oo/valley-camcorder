@@ -81,16 +81,23 @@ namespace ValleyCamcorder
             Place(parts[4],"Gyeongcheon facilities",true,false);
         }
         // Feather the baked skirt onto the final graded surface, including collision and prop anchors.
-        internal void BlendBanks(Transform terrain,Transform ridge){
-            var floor=new ValleyGroundSurface();
+        internal void BlendBanks(Transform terrain,Transform ridge,out ValleyGroundSurface floor,out ValleyGroundSurface outer){
+            // Build the same two surveys once for gravel, roots, rocks and debris.
+            floor=new ValleyGroundSurface();
+            var reference=BattleRules.Has("--bank-parity")?new ValleyGroundSurface():null;
+            int compared=0;
             foreach(var tile in terrain.GetComponentsInChildren<MeshFilter>()){
+                floor.Add(tile);
+                if(reference==null)continue;
                 var bounds=tile.GetComponent<Renderer>().bounds;
                 bounds.Expand(new Vector3(0,100,0));
                 if(bounds.Intersects(bars[0].GetComponent<Renderer>().bounds)||
-                   bounds.Intersects(bars[1].GetComponent<Renderer>().bounds))floor.Add(tile);
+                   bounds.Intersects(bars[1].GetComponent<Renderer>().bounds))reference.Add(tile);
             }
-            var outer=new ValleyGroundSurface();
+            floor.IndexLand();
+            outer=new ValleyGroundSurface();
             if(ridge)outer.Add(ridge.GetComponent<MeshFilter>());
+            outer.IndexLand();
             for(int i=0;i<bars.Length;i++){
                 var bar=bars[i];
                 var mesh=UnityEngine.Object.Instantiate(bar.sharedMesh);
@@ -103,7 +110,13 @@ namespace ValleyCamcorder
                     var p=bar.transform.TransformPoint(v[j]);
                     float d=Distance(p,out float width);
                     if(width<=0||d<width*.77f)continue;
-                    if(!floor.Sample(p,out var y)&&!outer.Sample(p,out y))continue;
+                    bool local=floor.Sample(p,out var y);
+                    if(reference!=null){
+                        bool prior=reference.Sample(p,out var old);
+                        if(prior!=local||old!=y)throw new InvalidOperationException("Shore elevation changed at "+p);
+                        compared++;
+                    }
+                    if(!local&&!outer.Sample(p,out y))continue;
                     float level=i==0?-1.38f:0;
                     float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.77f,1.14f,d/width));
                     if(p.y<level-.85f)blend=1;
@@ -118,6 +131,7 @@ namespace ValleyCamcorder
                 Scatter(routes[i],i);
                 Debug.Log($"SHORE reach={i} blended={changed}/{v.Length}");
             }
+            if(reference!=null)Debug.Log($"SHORE PARITY samples={compared}");
             bed.SealWater("gravel");
         }
         // The long outlet curves east, the upstream branch winds north.
@@ -437,16 +451,20 @@ namespace ValleyCamcorder
             }
         }
 
-        internal void Finish(Transform roads,Transform terrain)
+        internal void Finish(Transform roads,Transform terrain,ValleyGroundSurface assembled=null)
         {
-            var ground=new ValleyGroundSurface();
+            var ground=assembled;
             var mask=ValleyRidgePass.Enabled?new ValleyRidgeGrid():null;
-            var tiles=terrain.GetComponentsInChildren<MeshFilter>();
-            foreach(var tile in tiles){
-                var render=mask!=null?tile.GetComponent<MeshRenderer>():null;
-                ground.Add(tile,render&&render.enabled&&!render.forceRenderingOff?mask:null);
+            if(assembled==null||mask!=null){
+                ground=new ValleyGroundSurface();
+                var tiles=terrain.GetComponentsInChildren<MeshFilter>();
+                foreach(var tile in tiles){
+                    var render=mask!=null?tile.GetComponent<MeshRenderer>():null;
+                    ground.Add(tile,render&&render.enabled&&!render.forceRenderingOff?mask:null);
+                }
             }
             if(mask!=null)terrain.parent.gameObject.AddComponent<ValleyRidgePass>().Prepare(mask);
+            FieldStartup.Stamp("flowBegin");
             foreach(var b in map.river)
             {
                 if(b.z< -310||b.z>175||Mathf.Abs(b.z+128)<10)continue;
@@ -490,7 +508,9 @@ namespace ValleyCamcorder
                     }
                 }
             }
+            FieldStartup.Stamp("outcrops");
             FitOutcrops(ground);
+            FieldStartup.Stamp("riverbed");
             bool legacy=Array.IndexOf(Environment.GetCommandLineArgs(),"--merged-riffles")>=0;
             if(!legacy&&SystemInfo.supportsInstancing)deposit=Resources.Load<Material>("ValleyYunmi/Shoals");
             if(deposit&&!deposit.enableInstancing)deposit=null;

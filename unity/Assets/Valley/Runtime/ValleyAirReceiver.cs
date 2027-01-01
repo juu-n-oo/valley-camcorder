@@ -11,6 +11,7 @@ namespace ValleyCamcorder
     // The IMGUI transport, captions and recording date are never copied to tape.
     internal sealed class ValleyAirReceiver : ScriptableRenderPass
     {
+        internal const float ExposureSeconds=.6f;
         static readonly int[] previous={
             Shader.PropertyToID("_PortFrame0"),Shader.PropertyToID("_PortFrame1"),
             Shader.PropertyToID("_PortFrame2"),Shader.PropertyToID("_PortFrame3")
@@ -52,9 +53,9 @@ namespace ValleyCamcorder
                 Texture t=d<0?Texture2D.blackTexture:clips[(head+4-d)%4].rt;
                 Shader.SetGlobalTexture(previous[i],t);
             }
-            bool shutter=s.photoFlash>0;
+            bool shutter=s.snapshotLeft>0;
             int state=!s.signal?2:s.tapeTime<0?3:shutter&&photo==s.exposureAt?1:0;
-            float clock=state==1?s.photoFlash:state==2?s.age-s.exposureAt:state==3?.88f+s.tapeTime:0;
+            float clock=state==1?ExposureSeconds-s.snapshotLeft:state==2?s.age-s.exposureAt:state==3?.88f+s.tapeTime:0;
             Shader.SetGlobalVector(tape,new Vector4(state,clock,count,Mathf.Floor(s.age*29.97f)));
             return state==0&&(shutter||s.age>=next);
         }
@@ -68,7 +69,7 @@ namespace ValleyCamcorder
             var target=graph.ImportTexture(clips[head]);
             graph.AddBlitPass(src,target,Vector2.one,Vector2.zero,passName:"Windlass / exposure");
             next=owner.age+.076f;
-            if(owner.photoFlash>0)photo=owner.exposureAt;
+            if(owner.snapshotLeft>0)photo=owner.exposureAt;
             count=Mathf.Min(4,count+1);
         }
     }

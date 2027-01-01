@@ -23,6 +23,7 @@ namespace ValleyCamcorder
         sealed class SurfaceCell : List<Triangle>
         {
             internal int[] bins;
+            internal int visits;
             internal void Build(Vector2Int cell)
             {
                 if(Count<64||bins!=null)return;
@@ -61,6 +62,11 @@ namespace ValleyCamcorder
                 => Mathf.Clamp(Mathf.FloorToInt(value*.5f)-(cell<<3),0,7);
         }
         readonly Dictionary<Vector2Int,SurfaceCell> cells=new();
+        bool land,verifyLand;
+        internal void IndexLand(){
+            land=!coarse;
+            verifyLand=land&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--bank-parity")>=0;
+        }
         static readonly bool survey=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--check-shoals")>=0;
         static readonly bool coarse=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--wide-water")>=0;
         internal void SealWater(string label)
@@ -125,10 +131,18 @@ namespace ValleyCamcorder
             height=0;
             var key=new Vector2Int(Cell(point.x),Cell(point.z));
             if(!cells.TryGetValue(key,out var list))return false;
+            // The bank survey is only dense at rock outcrops. Index the
+            // occupied cells after repeated queries, preserving triangle order.
+            if(land&&list.bins==null&&list.Count>=64&&++list.visits==12)list.Build(key);
             var index=list.bins;
             if(index==null||tolerance>.00012f)return Height(point,out height,tolerance,list,null,0,list.Count);
             int k=(SurfaceCell.Index(point.z,key.y)<<3)+SurfaceCell.Index(point.x,key.x);
-            return Height(point,out height,tolerance,list,index,index[k],index[k+1]);
+            bool found=Height(point,out height,tolerance,list,index,index[k],index[k+1]);
+            if(verifyLand){
+                bool expected=Height(point,out float old,tolerance,list,null,0,list.Count);
+                if(expected!=found||old!=height)throw new System.InvalidOperationException("Ground survey mismatch at "+point);
+            }
+            return found;
         }
 
         static bool Height(Vector3 point,out float height,float tolerance,SurfaceCell list,int[] indices,int from,int to)

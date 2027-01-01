@@ -26,10 +26,11 @@ namespace ValleyCamcorder
         static readonly string[] baskets={"YELLOW","BLUE SLOT","RED VENT","MINT","PINK SLOT","BLUE VENT","BLACK"};
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[][] byCategory={
-            new[]{ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9},new[]{3,10,11,21},new[]{20,22,23,24,25},
+            new[]{ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9,ValleyEagle.TEC9},new[]{3,10,11,21,ValleyEagle.MP7},
+            new[]{20,22,23,24,25,ValleyEagle.FN2000,ValleyEagle.SCAR},
             new[]{19,26,27,29},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
             null,null,new[]{1,18},new[]{30,31,32},new[]{35,36}};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO","M60","PECHENEG"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO","M60","PECHENEG","FN2000","SCAR","MP7","TEC-9"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -61,6 +62,36 @@ namespace ValleyCamcorder
                 if(gear==30){Ink(12,4,2,6);Ink(9,2,8,2);Ink(11,1,4,5);Ink(12,0,2,1);return;}
                 if(gear==31){Ink(5,3,10,6);Ink(7,1,6,2);Ink(18,1,3,8);return;}
                 if(gear==32){Ink(6,2,13,6);Ink(18,4,3,3);Ink(15,1,2,2);Ink(7,8,2,2);Ink(15,8,2,2);return;}
+                if(gear==ValleyEagle.TEC9){
+                    Ink(5,2,14.8f,1.87f);Ink(6.3f,1.31f,1.91f,.81f);Ink(17,1.34f,1.7f,.81f);
+                    Ink(19.8f,2.46f,.9f,.86f);Ink(5.5f,3.68f,9.5f,1.04f);
+                    Ink(7,4.17f,2.04f,1.56f);Ink(6.29f,5.65f,2.24f,1.71f);Ink(5.45f,7.24f,2.38f,1.03f);
+                    Ink(8.2f,5.81f,4,.49f);Ink(11.41f,4.29f,2.38f,2.17f);
+                    Ink(11.81f,6.43f,1.63f,3.47f);return;
+                }
+                if(gear==ValleyEagle.FN2000){
+                    Ink(1,3,19,2.3f);Ink(1.3f,5,4.7f,2);Ink(1.3f,6.72f,1.25f,.9f);
+                    Ink(6.2f,5,2.55f,4.35f);Ink(7,8.4f,2.35f,1.2f);
+                    Ink(10.86f,5,1.77f,2.13f);Ink(9.91f,6.9f,1.97f,1.25f);
+                    Ink(8.3f,6.29f,2.99f,.78f);Ink(14,5,5,.91f);Ink(15,5.86f,3,.6f);
+                    Ink(9.7f,2,9.6f,1.03f);Ink(10.35f,1.24f,1,.97f);Ink(18.3f,1,1,1.2f);
+                    Ink(20,3.74f,4.9f,.69f);Ink(23.36f,3.44f,1.55f,1.25f);return;
+                }
+                if(gear==ValleyEagle.SCAR){
+                    Ink(1.07f,3,16.9f,2.46f);Ink(1,3,1.48f,4.9f);Ink(2,4,1.15f,2.77f);
+                    Ink(6.67f,2.65f,12.2f,1.62f);Ink(7.3f,1.4f,1.14f,1.61f);
+                    Ink(8.02f,5,1.8f,2.84f);Ink(7.21f,7,1.92f,1.83f);
+                    Ink(11.41f,5,2.58f,4.02f);Ink(11.03f,8.1f,3.36f,.77f);
+                    Ink(18.3f,1.18f,.92f,3.89f);Ink(18.15f,.98f,1.23f,.69f);
+                    Ink(18.1f,3.81f,6.32f,.72f);Ink(23.5f,3.55f,1.54f,1.28f);return;
+                }
+                if(gear==ValleyEagle.MP7){
+                    Ink(1,2.9f,1.5f,4.09f);Ink(2,3.12f,9,.69f);Ink(9.18f,2.2f,12.93f,2.96f);
+                    Ink(10,1.35f,2.44f,1);Ink(18.3f,1.35f,2.44f,1);
+                    Ink(12.38f,5,2.11f,3.55f);Ink(13,7.68f,2.08f,2.07f);
+                    Ink(14.5f,5.89f,2.18f,.64f);Ink(16.4f,5,.58f,1.07f);
+                    Ink(19.39f,5,1.46f,3.28f);Ink(22,3.2f,2.72f,.92f);return;
+                }
                 if(ValleyEagle.IsBeltGun(gear)){
                     // Bipod, receiver, ammunition carrier and butt silhouette.
                     Ink(6,3,8,3);Ink(8,6,1.4f,2.8f);Ink(13,4,12,1);Ink(15,5.2f,7,.7f);
@@ -113,9 +144,10 @@ namespace ValleyCamcorder
         }
         bool Row(int n,string value,bool available=true,bool selected=false){
             int y=page==Page.Title?246:174;
-            var r=new Rect(320,y+59*n,334,47);
-            Fill(new Rect(263,r.y,47,47),selected?cursor:mint);
-            Caption(new Rect(263,r.y,47,47),(n+1).ToString("00"),24,tapeBlue,false);
+            float x=page==Page.Pause?341:320;
+            var r=new Rect(x,y+59*n,334,47);
+            Fill(new Rect(x-57,r.y,47,47),selected?cursor:mint);
+            Caption(new Rect(x-57,r.y,47,47),(n+1).ToString("00"),24,tapeBlue,false);
             return Choice(r,value,selected,available,30);
         }
         bool BattleLaunchButton(){
@@ -133,7 +165,28 @@ namespace ValleyCamcorder
         readonly IndexPreview[] cars=new IndexPreview[2];
         int editing=-1;
         static HouseKit ModelKit(int i)=>i==0?ValleyStrategicView.houseProfile:ValleyStrategicView.scoutProfile;
-        void ClosePreview(){
+        IndexPreview storedPlayer;
+        void PrepareStudio(){
+            if(askedBattle||InDeploymentSetup||!player||!player.ReadyForMenu||!player.Paused||player.PlaybackStarted||
+                player.StrategicView&&player.StrategicView.Active||
+                page is Page.Player or Page.Bicycle or Page.Vehicles||
+                reviewOptions&&!BattleRules.Has("--menu-speed"))return;
+            storedPlayer??=new IndexPreview(null,parked:true);
+            storedPlayer.PreparePlayer();
+        }
+        void ClosePreview(bool navigating=false){
+            // Park only the avatar in the pre-battle menus. Never carry its
+            // stage, camera or hand rig into a match or across scene loads.
+            if(navigating&&page==Page.Player&&preview!=null&&!InDeploymentSetup&&
+                player&&!player.PlaybackStarted){
+                storedPlayer?.Close();
+                storedPlayer=preview;
+                storedPlayer.Park();
+                preview=null;
+            }else if(!navigating){
+                storedPlayer?.Close();
+                storedPlayer=null;
+            }
             preview?.Close();preview=null;editing=-1;
             for(int i=0;i<2;i++){cars[i]?.Close();cars[i]=null;}
         }
@@ -211,14 +264,60 @@ namespace ValleyCamcorder
             GUI.changed|=prev;
 
         }
+        bool askHome,returningHome;
+        void PauseChoices(){
+            if(returningHome){
+                Caption(new Rect(142,281,676,58),"RETURNING TO MAIN MENU",32,mint);
+                return;
+            }
+            if(!askHome){
+                Fill(new Rect(226,146,508,280),ValleyOsd.Shade);
+                Fill(new Rect(226,146,508,5),mint);
+                if(Row(0,"RESUME"))Back();
+                if(Row(1,"OPTIONS"))Open(Page.Options);
+                if(Row(2,"MAIN MENU"))askHome=true;
+                if(Row(3,"EXIT GAME"))Application.Quit();
+                return;
+            }
+            var box=new Rect(131,206,698,273);
+            Fill(box,ValleyOsd.Shade);
+            Fill(new Rect(box.x,box.y,box.width,5),mint);
+            Caption(new Rect(140,235,680,52),"RETURN TO MAIN MENU?",33,paper);
+            Caption(new Rect(140,298,680,40),"YOUR CURRENT BATTLE WILL END.",21,mint);
+            if(Choice(new Rect(215,375,244,60),"YES",false,true,30)){
+                returningHome=true;
+                player.SaveLoadout();
+                Replay(5);
+            }
+            if(Choice(new Rect(501,375,244,60),"NO",false,true,30))askHome=false;
+        }
+        // Route optional test inputs through the exact same IMGUI controls.
+        void MenuInput(System.Action show){
+            if(pendingTap==null||Event.current.type!=EventType.Layout){show();return;}
+            var layout=Event.current;
+            var tap=pendingTap;pendingTap=null;
+            try{Event.current=tap;Event.current.mousePosition=pendingPosition;show();}
+            finally{Event.current=layout;}
+        }
         void Open(Page target){
+            askHome=false;
+            DismissNumber(false);
             if(page is Page.Options or Page.Display or Page.Optics)SaveOptions();
             if(page==Page.Match)SaveMatch();
-            ClosePreview();
+            ClosePreview(true);
             lastClick=-1;
             page=target;
+            if(!FrontEnd)ShowStudio();
+        }
+        void ShowStudio(){
             if(page==Page.Vehicles)for(int i=0;i<2;i++)cars[i]=new IndexPreview(null,player,ModelKit(i));
-            if(page==Page.Player){ClearPresetPrompt();preview=new IndexPreview(null);}
+            if(page==Page.Player){
+                ClearPresetPrompt();
+                preview=storedPlayer;
+                storedPlayer=null;
+                if(preview==null)preview=new IndexPreview(null);
+                else preview.ReopenPlayer();
+            }
             if(page==Page.Bicycle||page==Page.Vehicles){
                 if(!displayBike)displayBike=player.Showroom;
                 if(displayBike)preview=new IndexPreview(displayBike);
@@ -230,8 +329,10 @@ namespace ValleyCamcorder
             Open(cycle?Page.Bicycle:Page.Player);
         }
         internal void OpenMapPause()=>Open(Page.Pause);
-        bool MapPause=>player.StrategicView&&player.StrategicView.MapPaused;
+        bool MapPause=>player&&player.StrategicView&&player.StrategicView.MapPaused;
         void Back(){
+            if(returningHome)return;
+            if(askHome){askHome=false;return;}
             if(editing>=0&&!InDeploymentSetup){editing=-1;return;}
             if(MapPause&&page==Page.Pause){player.StrategicView.ToggleMapPause();return;}
             if(InDeploymentSetup){
@@ -244,16 +345,26 @@ namespace ValleyCamcorder
                 Page.Single or Page.Credits=>Page.Title,
                 Page.Optics=>Page.Display,
                 Page.Display=>Page.Options,
-                Page.Options=>MapPause||player.PlaybackStarted?Page.Pause:Page.Title,
+                Page.Options=>MapPause||player&&player.PlaybackStarted?Page.Pause:Page.Title,
                 Page.Battle=>Page.Single,Page.Bicycle=>Page.Vehicles,_=>Page.Battle
             });
         }
         void Menu(Rect frame){
-            if(!InDeploymentSetup&&player.PlaybackStarted&&page!=Page.Options&&page!=Page.Display&&page!=Page.Optics)page=Page.Pause;
+            if(!InDeploymentSetup&&player&&player.PlaybackStarted&&page!=Page.Options&&page!=Page.Display&&page!=Page.Optics)page=Page.Pause;
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(frame.position,Quaternion.identity,new Vector3(frame.width/960,frame.height/720,1));
+            try{if(pendingTap==null)MenuBody();else MenuInput(MenuBody);}
+            finally{GUI.matrix=matrix;}
+        }
+        void MenuBody(){
             bool index=page>=Page.Maps&&page<=Page.Bicycle;
             if(index)Fill(new Rect(0,61,960,659),black);
+            if(!MapPause&&player&&player.PlaybackStarted&&!InDeploymentSetup&&
+                page is Page.Pause or Page.Options or Page.Display or Page.Optics){
+                var veil=ValleyOsd.Shade;
+                veil.a=page==Page.Pause?.50f:.83f;
+                Fill(new Rect(0,0,960,720),veil);
+            }
             string heading=pages[(int)page];
             if(index)Caption(new Rect(0,0,960,60),"< "+heading+" >",38,paper);
             else{
@@ -272,9 +383,9 @@ namespace ValleyCamcorder
                     if(Row(4,"EXIT"))Application.Quit();
                     break;
                 case Page.Pause:
-                    if(Row(0,"RESUME"))Back();
-                    if(Row(1,"OPTIONS"))Open(Page.Options);
-                    if(Row(2,"EXIT"))Application.Quit();
+                    PauseChoices();
+
+
                     break;
                 case Page.Single:
                     Row(0,"CAMPAIGN (N/A)",false);
@@ -287,8 +398,8 @@ namespace ValleyCamcorder
                     if(Row(3,"NPC LEVEL   "+levels[difficulty]))Open(Page.Difficulty);
                     if(Row(4,"MODE / RULES"))Open(Page.Match);
                     Caption(new Rect(96,471,768,43),BattleRules.Title(BattleRules.Selection.mode)+"   /   "+BattleRules.Selection.Players+" NPC",24,mint);
-                    if(BattleLaunchButton())player.StartValley(fullScreen);
-                    if(player.StrategicView&&!string.IsNullOrEmpty(player.StrategicView.Unavailable))Caption(new Rect(94,621,772,30),player.StrategicView.Unavailable,20,cursor);
+                    if(BattleLaunchButton())RequestBattle();
+                    if(player&&player.StrategicView&&!string.IsNullOrEmpty(player.StrategicView.Unavailable))Caption(new Rect(94,621,772,30),player.StrategicView.Unavailable,20,cursor);
                     break;
                 case Page.Match:MatchMenu();break;
                 case Page.Difficulty:
@@ -307,7 +418,7 @@ namespace ValleyCamcorder
                     }
                     Slider(0,"VOLUME",AudioListener.volume,0,1);
                     Slider(1,"BRIGHTNESS",brightness,.55f,1.55f);
-                    Slider(2,"MOUSE SPEED",player.mouseGain,.25f,2.5f);
+                    Slider(2,"MOUSE SPEED",LookSpeed,.25f,2.5f);
                     if(Row(3,"GRAPHICS   "+GraphicsLabels[graphicsPreset]))Open(Page.Display);
                     if(Row(4,fullScreen?"FULLSCREEN":"WINDOWED")){fullScreen=!fullScreen;ApplyWindow();SaveOptions();}
                     if(Row(5,"INSPECT    "+ValleyEquipment.InspectionKey.ToString().ToUpperInvariant()))ValleyEquipment.NextInspectionKey();
@@ -322,22 +433,22 @@ namespace ValleyCamcorder
                     break;
                 case Page.Maps:case Page.Vehicles:Catalogue();break;
                 case Page.Player:case Page.Bicycle:
-                    if(pendingTap!=null&&Event.current.type==EventType.Layout){
-                        var layout=Event.current;
-                        var tap=pendingTap;pendingTap=null;
-                        try{Event.current=tap;Event.current.mousePosition=pendingPosition;Fitting();}
-                        finally{Event.current=layout;}
-                    }else Fitting();
+                    Fitting();
+
+
+
+
+
                     break;
             }
-            if(page!=Page.Title&&(player.Paused||InDeploymentSetup)){
-                if(Choice(new Rect(736,650,200,48),editing>=0?"DONE":"BACK",false,true,27))Back();
+            if(page!=Page.Title&&!returningHome&&(FrontEnd||player.Paused||InDeploymentSetup)){
+                if(!askHome&&Choice(new Rect(736,650,200,48),editing>=0?"DONE":"BACK",false,true,27))Back();
                 if(Event.current.type==EventType.KeyDown&&Event.current.keyCode==KeyCode.Escape){
                     Event.current.Use();
-                    if(!MapPause||player.StrategicView.PauseFrame!=Time.frameCount)Back();
+                    if((FrontEnd||player.LastPauseFrame!=Time.frameCount)&&(!MapPause||player.StrategicView.PauseFrame!=Time.frameCount))Back();
                 }
             }
-            GUI.matrix=matrix;
+
         }
         int draggingOption=-1;
         bool reviewOptions;
@@ -367,7 +478,7 @@ namespace ValleyCamcorder
             if(reviewOptions)return;
             PlayerPrefs.SetFloat("Zuly.Volume",AudioListener.volume);
             PlayerPrefs.SetFloat("Zuly.Gain",brightness);
-            PlayerPrefs.SetFloat("Zuly.Look",player.mouseGain);
+            PlayerPrefs.SetFloat("Zuly.Look",LookSpeed);
             PlayerPrefs.SetInt("Zuly.Fullscreen",fullScreen?1:0);
             PlayerPrefs.SetInt("Zuly.Graphics",graphicsPreset);
             PlayerPrefs.SetString("Zuly.Display1",Pack(savedDisplay));
@@ -384,7 +495,7 @@ namespace ValleyCamcorder
             switch(draggingOption){
                 case 0:AudioListener.volume=t;break;
                 case 1:brightness=.55f+t;Shader.SetGlobalFloat("_IndexGain",brightness-1);break;
-                case 2:player.mouseGain=Mathf.Lerp(.25f,2.5f,t);break;
+                case 2:LookSpeed=Mathf.Lerp(.25f,2.5f,t);break;
             }
             if(!held){
                 if(draggingOption==0&&!reviewOptions)ListenToVolume();
@@ -511,11 +622,15 @@ namespace ValleyCamcorder
                 var choices=byCategory[category];
                 for(int option=0;option<choices.Length;option++){
                     int gear=choices[option];
-                    int itemWidth=Mathf.Min(255,530/choices.Length-10);
-                    var box=new Rect(x+option*(itemWidth+10),204,itemWidth,180);
+                    bool grid=choices.Length>5;
+                    int columns=grid?4:choices.Length;
+                    int itemWidth=Mathf.Min(255,530/columns-10);
+                    int row=option/columns;
+                    var box=new Rect(x+option%columns*(itemWidth+10),204+row*94,itemWidth,grid?86:180);
                     Cell(box,player.gadgets[slot]==gear);
-                    Icon(new Rect(box.x+10,230,itemWidth-20,98),gear);
-                    Caption(new Rect(box.x,330,itemWidth,42),item[gear],category==0?16:choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
+                    Icon(new Rect(box.x+10,box.y+(grid?5:26),itemWidth-20,grid?47:98),gear);
+                    Caption(new Rect(box.x,box.y+(grid?50:126),itemWidth,grid?30:42),item[gear],
+                        grid?17:category==0?16:choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
                     if(Double(box))FitSlot(gear);
                 }
                 if(category==7){

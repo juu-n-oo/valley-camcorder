@@ -51,27 +51,32 @@ namespace ValleyCamcorder
         }
 
         void Start(){
-            hitArc=BuildArc();
-            if(player.view&&player.view.TryGetComponent<AudioListener>(out var ear)&&!ear.TryGetComponent<ValleyPeakGuard>(out _))
-                ear.gameObject.AddComponent<ValleyPeakGuard>();
-            ValleySunlight.Configure();
+            homeOnly=!player&&gameObject.scene.name=="ZulyHome";
+            if(!homeOnly){
+                hitArc=BuildArc();
+                if(player.view&&player.view.TryGetComponent<AudioListener>(out var ear)&&!ear.TryGetComponent<ValleyPeakGuard>(out _))
+                    ear.gameObject.AddComponent<ValleyPeakGuard>();
+                ValleySunlight.Configure();
+            }
             nextFault=Time.unscaledTime+5;
             var args=System.Environment.GetCommandLineArgs();
             int i=System.Array.IndexOf(args,"--index-review");
             reviewOptions=i>=0;
             if(!reviewOptions){
                 AudioListener.volume=Mathf.Clamp01(PlayerPrefs.GetFloat("Zuly.Volume",1));
-                player.mouseGain=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Look",1),.25f,2.5f);
+                LookSpeed=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Look",1),.25f,2.5f);
                 brightness=Mathf.Clamp(PlayerPrefs.GetFloat("Zuly.Gain",1),.55f,1.55f);
                 fullScreen=PlayerPrefs.GetInt("Zuly.Fullscreen",Screen.fullScreen?1:0)!=0;
                 if(PlayerPrefs.HasKey("Zuly.Fullscreen"))ApplyWindow();
                 graphicsPreset=Mathf.Clamp(PlayerPrefs.GetInt("Zuly.Graphics",2),0,custom);
             }
             LoadDisplay();
+            if(homeOnly){LoadMatch();StartHome();return;}
             ApplyGraphicsPreset();
             LoadMatch();
+            ContinuePreparing();
             if(i>=0&&i+1<args.Length&&System.IO.Directory.Exists(args[i+1]))
-                StartCoroutine(ReviewIndex(args[i+1]));
+                StartCoroutine(ReviewAfterLoad(args[i+1]));
         }
         GUIStyle text,title,button,boundaryText,boundaryNumber,dialogue;
         Font tapeFont,koreanFont;
@@ -107,6 +112,15 @@ namespace ValleyCamcorder
             view.rect=aspect>tape ? new Rect((1-tape/aspect)*.5f,0,tape/aspect,1) :
                 new Rect(0,(1-aspect/tape)*.5f,1,aspect/tape);
             if (exterior) exterior.SetActive(!player.InRange);
+            if(homeOnly)return;
+            if(carryingMenu&&player&&player.ReadyForMenu)TakeMenu();
+            if(preparing)return;
+            PrepareStudio();
+            preview?.Settle();
+            foreach(var model in cars)model?.Settle();
+            if(ValleyBlock.Active&&player&&player.Paused&&!player.PlaybackStarted&&
+                !InDeploymentSetup&&(!reviewOptions||BattleRules.Has("--opening-review")||BattleRules.Has("--menu-speed")))
+                ValleyDistrictLibrary.Prepare();
             UpdateDisplay();
             if(pipeline!=GraphicsSettings.currentRenderPipeline||pipeline&&
                (!Mathf.Approximately(expectedScale,pipeline.renderScale)||!Mathf.Approximately(expectedShadows,pipeline.shadowDistance)))ApplyGraphicsPreset();
@@ -121,6 +135,7 @@ namespace ValleyCamcorder
 
         void ApplyGraphicsPreset()
         {
+            if(homeOnly)return;
             if(pipeline!=GraphicsSettings.currentRenderPipeline||!pipeline)
             {
                 RestoreQuality();
@@ -157,6 +172,7 @@ namespace ValleyCamcorder
         }
         void EndOptic(ScriptableRenderContext context,Camera camera){
             if(camera==view&&opticHidden.Count>0)RestoreOptic();
+            if(camera==view)RestoreCoveredWorld();
         }
         void MaskNear(Transform node){
             if(!node)return;
@@ -169,6 +185,7 @@ namespace ValleyCamcorder
         }
         void BeginOptic(ScriptableRenderContext context,Camera camera){
             if(camera!=view)return;
+            HideCoveredWorld();
             if(opticHidden.Count>0)RestoreOptic();
             LensBlend=0;
             if(!player||player.Equipment==null||!player.Equipment.UsingScope)return;
@@ -193,6 +210,9 @@ namespace ValleyCamcorder
         }
         void OnDisable()
         {
+            RestoreCoveredWorld();
+            if(homeOnly)Application.backgroundLoadingPriority=originalPriority;
+            else ValleyDistrictLibrary.Release();
             if(player&&player.StrategicView)player.StrategicView.receiver.Stop();
             RenderPipelineManager.beginCameraRendering-=BeginOptic;
             RenderPipelineManager.endCameraRendering-=EndOptic;
@@ -214,6 +234,7 @@ namespace ValleyCamcorder
             if(volumePreview)Destroy(volumePreview.clip);
         }
         void OnGUI(){
+            if(FrontEnd){HomeGui();return;}
             if(player&&player.StrategicView&&player.StrategicView.OutsideReview)return;
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Tape.OnGUI"):default;
             // The camera writes only its 4:3 rectangle. When hiding the HUD
@@ -313,7 +334,7 @@ namespace ValleyCamcorder
             var pad=height*.013f;
             if(player.Paused)
             {
-                Menu(frame);
+                if(askedBattle)Waiting(frame,"PREPARING BATTLE");else Menu(frame);
                 return;
             }
 
@@ -358,11 +379,12 @@ namespace ValleyCamcorder
                 var ammo=Tag(left+inset,ammoY,gear.Selected==15?$"{gear.Label}  S{gear.eagle.ShotCount} R{gear.eagle.RifleCount}":$"{gear.Label}   {gear.Ammo:00} / {gear.Capacity:00}",pad);
                 MiniCarStrip(ammo,gear,pad);
                 if(gear.Selected is >=30 and <=32)Tag(left+inset,reserveY,gear.Selected==30?"HOLD / RELEASE":gear.Selected==31?$"RMB  DETONATE  {gear.eagle.kit.Active}":"LMB  PLACE");
-                else Tag(left+inset,reserveY,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 or 35 or 36 ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
+                else Tag(left+inset,reserveY,gear.Selected==15?$"E+R   S{gear.Reserve-gear.eagle.RifleReserve} R{gear.eagle.RifleReserve}":$"TOTAL {gear.Total:00}  {(gear.Selected is 1 or 5||ValleyEagle.IsFirearm(gear.Selected) ? "RESERVE" : "CARTS LEFT")} {gear.Reserve:00}");
                 if(gear.Selected==13)Tag(left+inset,selectorY,"LEVER  /  SHELLS");
                 if(gear.Selected==12)Tag(left+inset,selectorY,"SEMI  /  SHELLS");
                 if(gear.Selected is 7 or 10 or 11||gear.Selected>=18&&gear.eagle.Selective) Tag(left+inset,selectorY,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
                 if(ValleyEagle.IsBeltGun(gear.Selected))Tag(left+inset,selectorY,gear.Busy?$"RELOAD  {Mathf.FloorToInt(100*gear.eagle.reload):00}%":"BELT  /  FULL AUTO");
+                if(gear.Selected is ValleyEagle.FAL or ValleyEagle.TEC9)Tag(left+inset,selectorY,"SEMI ONLY");
                 if(gear.Selected==2) Tag(left+inset,selectorY,gear.Powered ? "Y  MOTOR  ON" : "Y  MOTOR  OFF");
             }
             if (!string.IsNullOrEmpty(caption))
@@ -484,7 +506,7 @@ namespace ValleyCamcorder
                     Fill(new Rect(i<0?x:x-pixel,j<0?y:y-radius*.38f,pixel,radius*.38f),edges);
                 }
             }
-            if(thirdPerson&&player.Bicycle&&(player.Equipment.Selected is 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or >=18 and <=29 or 35 or 36))t=1;
+            if(thirdPerson&&player.Bicycle&&ValleyEagle.IsFirearm(player.Equipment.Selected))t=1;
             // First-person aim hands over to the physical front sight.
             // Keep the projected dot on the third-person camera.
             if(thirdPerson&&t>0){

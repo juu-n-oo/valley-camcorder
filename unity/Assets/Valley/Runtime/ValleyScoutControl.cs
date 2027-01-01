@@ -39,7 +39,8 @@ namespace ValleyCamcorder
      if(car.assault&&s.Inside&&VehicleWheel()!=0)car.scoutPrimary=!car.scoutPrimary;
      if(s.Inside&&!s.exit&&Mathf.Abs(s.pan)<32&&Mathf.Abs(s.tilt)<24){
       var ray=new Ray(view.transform.position,view.transform.forward);
-      var point=ray.GetPoint(146);float best=146;
+      float best=car.scoutPrimary?146:ValleyHouseArmor.ScoutRocketRange;
+      var point=ray.GetPoint(best);
       car.rangePoint=car.FindSight(ray,point,best);
       if(car.scoutPrimary)car.AimScout(car.rangePoint,input.trigger&&!car.Repairing,input.triggerHeld&&!car.Repairing);
       else if(input.trigger)car.Launch(car.rangePoint);

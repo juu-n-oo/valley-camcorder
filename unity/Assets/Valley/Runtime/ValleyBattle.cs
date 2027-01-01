@@ -235,7 +235,7 @@ namespace ValleyCamcorder {
             ResetBattle();
             // Legacy equipment and stress tests explicitly drive the existing
             // session clock. Only --match-review/--mode opts them into scoring.
-            if((player.rideTest||BattleRules.Has("--index-review")||ManualClock)&&!BattleRules.Audit)return true;
+            if((player.rideTest||BattleRules.Has("--index-review")||ManualClock)&&!BattleRules.Audit&&!BattleRules.Has("--opening-review"))return true;
             Rules=BattleRules.Settings();
             PrepareLedger();
             InstallLevels();

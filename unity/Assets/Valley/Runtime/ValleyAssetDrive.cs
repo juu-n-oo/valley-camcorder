@@ -113,11 +113,60 @@ namespace ValleyCamcorder
         }
 #endif
 
+        // Read ahead only for a large, packed Windows build on a USB volume.
+        // The external disk can otherwise seek thousands of times between scene,
+        // resources and shader data. Use the ordinary OS cache, a single bounded
+        // buffer, no persistent copy. Any unsupported volume or read failure falls
+        // through to Unity's own loader. Never repeat on return to the title.
+        static Task archiveRead;
+        static volatile int archivePercent;
+        static volatile bool leaving;
+        static int primedMb;
+        static long primedMs;
+        static bool told;
+        static void ReadPackedData(string path)
+        {
+            try{
+                if(!OnUsb(path))return;
+                using var input=new FileStream(path,FileMode.Open,FileAccess.Read,
+                    FileShare.ReadWrite|FileShare.Delete,4096,FileOptions.None);
+                var length=input.Length;
+                if(length<128L*1024*1024||length>2048L*1024*1024)return;
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                var page=new byte[1024*1024];
+                while(!leaving&&input.Position<length&&input.Read(page,0,page.Length)>0){
+                    archivePercent=(int)(input.Position*100/length);
+                }
+                primedMb=(int)(input.Position>>20);
+                primedMs=timer.ElapsedMilliseconds;
+            }
+            catch(Exception){ /* A hint, not a prerequisite for opening a level. */ }
+        }
+        internal static bool ReadingArchive {
+            get{
+                if(archiveRead==null)return false;
+                if(!archiveRead.IsCompleted)return true;
+                if(!told&&primedMb>0){
+                    told=true;
+                    Debug.Log($"ARCHIVE readMiB={primedMb} ms={primedMs}");
+                }
+                return false;
+            }
+        }
+        internal static float Progress(float scene)
+            =>archiveRead!=null&&(primedMb>0||!archiveRead.IsCompleted)?
+                .004f*archivePercent+.6f*scene:scene;
+
         // Ask Windows to page in the already loaded engine (including PhysX)
         // and scripting runtime during loading. No pages are locked in RAM.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void WarmEngine()
         {
+            if(SystemInfo.systemMemorySize>=12288&&Array.IndexOf(Environment.GetCommandLineArgs(),"--no-archive-prime")<0){
+                var data=Path.Combine(Application.dataPath,"data.unity3d");
+                Application.quitting+=()=>leaving=true;
+                archiveRead=Task.Run(()=>ReadPackedData(data));
+            }
 #if ENABLE_MONO
             if(SystemInfo.processorCount>=4&&Array.IndexOf(Environment.GetCommandLineArgs(),"--no-action-prime")<0)
                 compiled=Task.Run(WarmActions);

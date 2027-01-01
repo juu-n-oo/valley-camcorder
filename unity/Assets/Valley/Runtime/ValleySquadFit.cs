@@ -140,6 +140,7 @@ namespace ValleyCamcorder
                 float factor=e.field switch{
                     28=>.426f,
                     21 or 23 or 25=>.527f,
+                    ValleyEagle.FN2000=>.529f,ValleyEagle.SCAR=>.494f,ValleyEagle.MP7=>.572f,ValleyEagle.TEC9=>.625f,
                     35 or 36=>.485f,>=18 and <=29=>.492f,
                     _=>e.Mac||e.Uzi?.576f:e.M1887||e.M1897?.475f:e.M30||e.Spas?.426f:.635f
                 };

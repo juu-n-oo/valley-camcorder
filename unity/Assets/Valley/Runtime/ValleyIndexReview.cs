@@ -355,26 +355,49 @@ namespace ValleyCamcorder
         internal void ClearFieldReview()=>ClearRivals();
         internal bool GuardLaunchStock(string site){
             // Both factions dispatch real NPC leaders during the countdown.
-            // Charge exactly one player slot, plus one per distinct, live rider.
+            // Issued stock includes parked cycles and broken ones being replaced.
             var assigned=new System.Collections.Generic.HashSet<ValleyBicycle>();
-            int user=0,npc=0;
+            int user=0,npc=0,parked=0,waiting=0;
             bool good=true;
             foreach(var issue in issued){
                 if(issue.site!=site)continue;
                 var b=issue.bike;
-                if(!b||!b.CanRide||!fleet.Contains(b)||!assigned.Add(b)){good=false;continue;}
+                if(!b||!fleet.Contains(b)||!assigned.Add(b)){good=false;continue;}
+                if(issue.countdown>=0){waiting++;good&=!b.CanRide&&!b.Occupied;continue;}
+                good&=b.CanRide;
                 if(b==Bicycle&&b.Rider==this)user++;
                 else if(b.Pilot&&b.Pilot.patrolBike==b)npc++;
+                else if(!b.Occupied&&!b.Pilot&&!b.Rider)parked++;
                 else good=false;
             }
             int left=AvailableCycles(site);
-            good&=user==1&&left+user+npc==HqCapacity;
-            Debug.Log($"GUARD issued site={site} player={user} pilot={npc} free={left} capacity={HqCapacity} valid={good}");
+            good&=user==1&&left+user+npc+parked+waiting==HqCapacity;
+            Debug.Log($"GUARD issued site={site} player={user} pilot={npc} parked={parked} pending={waiting} free={left} capacity={HqCapacity} valid={good}");
             return good;
         }
-        internal bool GuardCycleState(ValleyBicycle b,int seconds){
-            foreach(var issue in issued)if(issue.bike==b)return seconds>=0&&Mathf.Approximately(issue.countdown,seconds);
-            return seconds<0;
+        // An HQ can legitimately have no vacancies once the player lands.
+        // Test a real abandoned cycle at either depot, excluding held or
+        // occupied bikes. Its timer may already be part-way through.
+        internal ValleyBicycle GuardSpare(out string depot,out float idle){
+            foreach(var issue in issued){
+                var bike=issue.bike;
+                if(!bike||!bike.CanRide||bike.Occupied||bike.Owner||bike.Body.isKinematic||
+                    issue.countdown>=0||issue.unattended>117)continue;
+                depot=issue.site; idle=issue.unattended;
+                return bike;
+            }
+            depot=null;idle=0;return null;
+        }
+        internal bool GuardCycleState(string site,ValleyBicycle b,int seconds){
+            int count=0,found=0;
+            foreach(var issue in issued){
+                if(issue.site!=site)continue;
+                count++;
+                if(issue.bike!=b)continue;
+                found++;
+                if(!Mathf.Approximately(issue.countdown,seconds))return false;
+            }
+            return count+AvailableCycles(site)==HqCapacity&&found==(seconds<0?0:1)&&fleet.Contains(b)==(seconds>=0);
         }
         internal void ClearReviewFall()=>BicycleFall=null;
         internal bool rideTest;
@@ -4313,6 +4336,10 @@ namespace ValleyCamcorder
                 SelectGraphicsPreset(chosen);
                 Debug.Log($"DISPLAY review={chosen} scale={pipeline.renderScale:F3} size={Screen.width}x{Screen.height}");
             }
+            if(BattleRules.Has("--opening-review")){yield return OpeningEnd(folder);yield break;}
+            if(BattleRules.Has("--menu-speed")){yield return MenuTiming(folder);yield break;}
+            if(BattleRules.Has("--rules-review")){yield return RuleReview(folder);yield break;}
+            if(BattleRules.Has("--pause-review")){yield return PauseReview(folder);yield break;}
             if(BattleRules.Has("--loadout-check")&&!BattleRules.Has("--match-review")){yield return ReviewLoadout(folder);yield break;}
             if(BattleRules.Has("--site-audit")){yield return SurveySpace(folder);yield break;}
             if(BattleRules.Has("--graphics-check")){yield return CheckDisplay(folder);yield break;}
@@ -5577,36 +5604,55 @@ namespace ValleyCamcorder
                     hit.collider.GetComponentInParent<ValleyPlayer>()==player||
                     player.Bicycle&&hit.collider.GetComponentInParent<ValleyBicycle>()==player.Bicycle)break;
             }
-            scout.BeginPatrol(contact,false,player.transform,1);
-            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(contact,0);
+            scout.BeginPatrol(contact,!map.HomeRabbit,player.transform,1);
+            scout.enabled=false;scout.ArmForMatch();scout.Dispatch(contact,26); // known rifle, not a rotating opener
             Physics.SyncTransforms();
-            for(int tick=0;tick<36&&scout.Throws==0;tick++){
+            bool acquiredRider=false;
+            // Keep the duel synchronous. A closer NPC in a crowded HQ is
+            // otherwise a valid target and doesn't test the mounted player.
+            var liveSquads=(ValleyCharacterDemo[])player.rivals.Clone();
+            try{
+                System.Array.Clear(player.rivals,0,player.rivals.Length);
+                for(int tick=0;tick<36&&scout.Throws==0;tick++){
+                    scout.AdvancePatrol(.02f);
+                    acquiredRider|=scout.ReviewReport(player.transform.position);
+                    if(tick==0)Debug.Log($"CONTACT first={scout.State} sight={scout.ReviewReport(player.transform.position)} swimming={scout.Swimming}");
+                }
+                int fired=scout.Throws;
                 scout.AdvancePatrol(.02f);
-                if(tick==0)Debug.Log($"CONTACT first={scout.State} sight={scout.ReviewReport(player.transform.position)} swimming={scout.Swimming}");
+                Debug.Log($"CONTACT range={Vector3.Distance(contact,player.transform.position)} hostile={scout.Opposition} targeted={acquiredRider} fired={fired} next={scout.State}");
+                pass&=scout.Opposition&&acquiredRider&&fired>0&&scout.State==ValleyCharacterDemo.MatchState.Chase;
+            }finally{
+                liveSquads.CopyTo(player.rivals,0);
             }
-            int fired=scout.Throws;
-            scout.AdvancePatrol(.02f);
-            Debug.Log($"CONTACT range={Vector3.Distance(contact,player.transform.position)} fired={fired} next={scout.State}");
-            pass&=fired>0&&scout.State==ValleyCharacterDemo.MatchState.Chase;
             pass&=scout.ReviewGuardEquipment();
             scout.gameObject.SetActive(false);Destroy(scout.gameObject);
-            var reserve=player.AvailableCycles(map.EnemyHome);
-            var testSite=player.ReservePoint(map.EnemyHome);
-            var testBike=player.IssueCycle(map.EnemyHome,testSite,Vector3.forward,true);
+            Debug.Log($"GUARD rider verified={pass}");
+            string spareSite=map.EnemyHome;
+            int reserve=player.AvailableCycles(spareSite);
+            float idle=0;
+            var testSite=player.ReservePoint(spareSite);
+            var testBike=reserve>0?player.IssueCycle(spareSite,testSite,Vector3.forward,true):null;
+            if(!testBike){
+                testBike=player.GuardSpare(out spareSite,out idle);
+                if(testBike)reserve=player.AvailableCycles(spareSite)+1;
+            }
             bool replenished=false;
             if(testBike){
-                player.FleetTick(119);
+                pass&=player.AvailableCycles(spareSite)==reserve-1;
+                player.FleetTick(119.01f-idle);
                 pass&=testBike.CanRide;
                 player.FleetTick(1);
-                replenished=!testBike.CanRide&&player.GuardCycleState(testBike,60)&&player.Bicycle&&player.Bicycle.CanRide;
+                replenished=!testBike.CanRide&&player.GuardCycleState(spareSite,testBike,60)&&player.Bicycle&&player.Bicycle.CanRide;
                 Debug.Log($"GUARD expiry={!testBike.CanRide} occupied={player.Bicycle&&player.Bicycle.CanRide}");
                 player.FleetTick(59);
-                replenished&=player.AvailableCycles(map.EnemyHome)==reserve-1&&player.GuardCycleState(testBike,1);
+                // Other abandoned cycles also age in this 179-second advance.
+                replenished&=player.GuardCycleState(spareSite,testBike,1);
                 player.FleetTick(1);
-                replenished&=player.AvailableCycles(map.EnemyHome)==reserve&&player.GuardCycleState(testBike,-1);
+                replenished&=player.GuardCycleState(spareSite,testBike,-1)&&player.AvailableCycles(spareSite)>=reserve;
                 pass&=replenished;
             }else pass=false;
-            Debug.Log($"RESERVE {reserve} after 60s {player.AvailableCycles(map.EnemyHome)} replenished={replenished} verified={pass}");
+            Debug.Log($"RESERVE site={spareSite} free={reserve-1} idle={idle:F3} after 60s {player.AvailableCycles(spareSite)} replenished={replenished} verified={pass}");
             player.Encounters(26);
             var goals=new System.Collections.Generic.HashSet<Vector3>();
             int riders=0;
@@ -5614,21 +5660,64 @@ namespace ValleyCamcorder
                 goals.Add(n.raidGoal.Value);
                 if(n.patrolBike)riders++;
             }
-            foreach(var n in player.rivals)if(n&&n.patrolBike)
-                pass&=Vector3.Dot(n.patrolBike.Forward,map.Frontline(n.patrolBike.transform.position))>.9f;
+            // By now the riders may have steered around a fence or pursued a
+            // target. Check the recorded bearing at release, not their heading now.
+            int checkedRiders=0,misdirected=0;
+            foreach(var n in player.rivals)if(n&&n.patrolBike){
+                    var mount=n.patrolBike;
+                    if(mount.DepartureHeading==Vector3.zero)continue;
+                    checkedRiders++;
+                    if(Vector3.Dot(mount.DepartureHeading,map.Frontline(mount.DeparturePoint))<=.9f)misdirected++;
+                }
+                pass&=checkedRiders>=2&&misdirected==0;
+                Debug.Log($"RAID bearings={checkedRiders} wrong={misdirected} valid={pass}");
             var actor=new GameObject("Capture probe").transform;
-            actor.position=map.MarkerFor("A");
+            // Choose an empty point with an inbound squad. The starting
+            // position of a live raider is not guaranteed across frame rates.
+            string attacked=null;
+            int approaching=-1;
+            foreach(char label in "ABCDE"){
+                string id=label.ToString();
+                var post=map.MarkerFor(id);
+                int inbound=0;
+                bool occupied=Vector3.Distance(post,player.transform.position)<=map.ControlRadius;
+                foreach(var n in player.rivals){
+                    if(!n||n.Fallen||n.Health<=0)continue;
+                    if(Vector3.Distance(n.Position,post)<=map.ControlRadius){occupied=true;break;}
+                    if(n.Opposition&&n.raidGoal==post)inbound++;
+                }
+                if(occupied||inbound<=approaching)continue;
+                approaching=inbound;attacked=id;
+            }
+            pass&=attacked!=null;
+            attacked??="A";
+            actor.position=map.MarkerFor(attacked);
+            var probeFlag=map.Score(attacked);
+            probeFlag.balance=probeFlag.owner=0;
             map.SetParticipant(actor,false,true);
             map.Advance(35);
+            Debug.Log($"RAID probe={attacked} inbound={approaching} captured={probeFlag.owner} contested={probeFlag.contested} ordered={map.Retaking}");
             int response=0,lead=0;
             foreach(var n in player.rivals)if(n&&n.retake&&n.raidGoal==actor.position){
                 response++;if(n.patrolBike)lead++;
             }
+            // Check a counterattack without stripping the other objectives.
+            int diverted=0,otherTargets=0;
+            var awayGoals=new System.Collections.Generic.HashSet<Vector3>();
+            foreach(var n in player.rivals)if(n&&n.Opposition&&!n.Fallen&&n.raidGoal.HasValue){
+                awayGoals.Add(n.raidGoal.Value);
+                if(n.raidGoal==actor.position&&n.retake)diverted++;
+                else if(n.raidGoal!=actor.position)otherTargets++;
+            }
             Debug.Log($"RAID goals={goals.Count} riders={riders} response={response} lead={lead} home={hq}");
-            pass&=goals.Count==5&&riders>=2&&response>=6&&lead==riders&&map.CanSpawn("A");
+            pass&=goals.Count==5&&riders>=2&&response>0&&diverted==response&&otherTargets>0&&awayGoals.Count>=2&&map.CanSpawn(attacked);
+            Debug.Log($"RAID counter={diverted} remaining={otherTargets} distinct={awayGoals.Count} valid={pass}");
             map.SetParticipant(actor,true,true);
             map.Advance(35);
-            pass&=!map.Retaking&&map.CanSpawn("A",true);
+            pass&=map.CanSpawn(attacked,true);
+            foreach(var n in player.rivals)
+                if(n&&n.Opposition&&!n.Fallen&&n.raidGoal==actor.position&&n.retake)pass=false;
+            Debug.Log($"RAID recaptured={probeFlag.owner} valid={pass}");
             map.SetParticipant(actor,true,false);Destroy(actor.gameObject);
             var flagsBefore=new (int owner,float balance)[5];
             for(int i=0;i<5;i++){
@@ -5657,6 +5746,7 @@ namespace ValleyCamcorder
             point.Step(false,true,1);pass&=!map.CanSpawn("A");
             point.Step(false,true,1);pass&=!map.CanSpawn("A")&&map.CanSpawn("A",true);
             map.Score("C").Step(true,false,1);
+            Debug.Log($"GUARD point ownership={pass}");
             if(player.Bicycle&&System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cycle-life")>=0){
                 player.enabled=false;
                 foreach(var rider in player.rivals){
@@ -5840,11 +5930,22 @@ namespace ValleyCamcorder
                 player.enabled=true;
             }
             map.ReturnAfterDeath();map.Advance(5);
-            pass&=!map.Choose("A",false)&&!map.Choose("B",false)&&!map.Choose(map.EnemyHome,true)
-                &&!map.Choose(map.EnemyHome,false)&&map.Choose(hq,true)&&map.Choose("C",false);
+            // Advance can include a live capture as the camera rises. Seed
+            // opposing and friendly flags after that step, before hit tests.
+            map.Score("A").Step(false,true,2);
+            map.Score("C").Step(true,false,2);
+            bool roomAtHome=player.AvailableCycles(hq)>0;
+            bool ownB=map.CanSpawn("B");
+            bool atA=map.Choose("A",false),atB=map.Choose("B",false);
+            bool enemyRide=map.Choose(map.EnemyHome,true),enemyFoot=map.Choose(map.EnemyHome,false);
+            bool ownRide=map.Choose(hq,true),atC=map.Choose("C",false);
+            pass&=!atA&&atB==ownB&&!enemyRide&&!enemyFoot&&ownRide==roomAtHome&&atC;
+            Debug.Log($"GUARD return bay={roomAtHome} pick={ownRide} b={ownB} abc={atA}/{atB}/{atC} enemy={enemyRide}/{enemyFoot} active={map.Active} paused={map.MapPaused} valid={pass}");
             yield return null;
             yield return new WaitForEndOfFrame();
-            pass&=map.PickCycle(map.CycleCenter(hq))&&!map.PickCycle(map.CycleCenter(map.EnemyHome));
+            roomAtHome=player.AvailableCycles(hq)>0;
+            pass&=map.PickCycle(map.CycleCenter(hq))==roomAtHome&&!map.PickCycle(map.CycleCenter(map.EnemyHome));
+            Debug.Log($"GUARD pick home={roomAtHome} valid={pass}");
             yield return new WaitForEndOfFrame();
             SaveIndexFrame(folder,"Respawn",null);
             var previousRole=FieldUniform.Role;
@@ -5918,12 +6019,17 @@ namespace ValleyCamcorder
             var rocket=new GameObject("Smoke test").AddComponent<Projectile_RocketFlagCase>();
             rocket.transform.position=player.transform.position+Vector3.up*10;
             rocket.Launch(player,Vector3.forward*10,1,1,0,0,0);
-            var particles=rocket.GetComponentInChildren<ParticleSystem>();
-            var smoke=particles.GetComponent<ParticleSystemRenderer>().sharedMaterial;
-            bool guardSmoke=smoke.shader==Resources.Load<Shader>("ValleyEffects/Atmosphere")&&smoke.shader.isSupported
-                &&smoke.GetFloat("_Mode")==2&&particles.main.startColor.colorMin.g>.5f;
+            // The flame is parented to the projectile, its plume to the world.
+            ParticleSystem particles=null;
+            var tailPosition=rocket.transform.position-rocket.transform.forward*.36f;
+            foreach(var plume in FindObjectsByType<ParticleSystem>())
+                if(plume.name=="Jet Smoke"&&(plume.transform.position-tailPosition).sqrMagnitude<.001f){particles=plume;break;}
+            var jetCore=rocket.GetComponentInChildren<ParticleSystem>();
+            var smoke=particles?particles.GetComponent<ParticleSystemRenderer>().sharedMaterial:null;
+            bool guardSmoke=jetCore&&jetCore.name=="Jet Fireball"&&smoke&&smoke.shader==Resources.Load<Shader>("ValleyEffects/Atmosphere")&&smoke.shader.isSupported
+                    &&smoke.GetFloat("_Mode")==2&&particles.main.startColor.color.g>.5f&&particles.emission.enabled;
             pass&=guardSmoke;
-            Debug.Log($"SMOKE {smoke.shader.name} supported={smoke.shader.isSupported} trail={guardSmoke} final={pass}");
+            Debug.Log($"SMOKE {smoke?.shader.name} plume={particles?.name} core={jetCore?.name} trail={guardSmoke} final={pass}");
             Destroy(rocket.gameObject);
             File.WriteAllText(Path.Combine(folder,"index.txt"),pass?"PASS":"FAIL");
             Application.Quit(pass?0:1);

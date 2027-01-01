@@ -9,13 +9,14 @@ namespace ValleyCamcorder
         internal readonly Transform root;
         internal readonly Camera camera;
         readonly Transform[] bones;
-        readonly ValleyNajin.ArmSurfaces armSurfaces;
+        ValleyNajin.ArmSurfaces armSurfaces;
         readonly bool cycle;
         readonly Transform stand;
         internal readonly RenderTexture image;
-        internal IndexPreview(ValleyBicycle bike,ValleyPlayer owner=null,HouseKit vehicle=null){
+        internal IndexPreview(ValleyBicycle bike,ValleyPlayer owner=null,HouseKit vehicle=null,bool parked=false){
             cycle=bike||vehicle!=null;
             stand=new GameObject("INDEX stage").transform;
+            if(parked)stand.gameObject.SetActive(false);
             stand.position=new Vector3(0,3200,0);
             root=new GameObject("Turntable").transform;
             root.SetParent(stand,false);
@@ -53,16 +54,10 @@ namespace ValleyCamcorder
                 }
             }else{
                 bones=ValleyNajinAssets.Bones(root,ValleyNajinAssets.Data.rig);
-                foreach(var part in ValleyNajinAssets.Data.parts)
-                    if(part.name!="hand")ValleyNajinAssets.Part(part.name,root,bones,owned);
-                foreach(int side in new[]{-1,1}){
-                    var hand=ValleyNajinAssets.Hand(root,owned);
-                    hand.localPosition=new(.184f*side,.857f,.042f);
-                    hand.localRotation=Quaternion.AngleAxis(180,Vector3.up)*Quaternion.Euler(0,0,-90);
-                    hand.localScale=new(1,side,1);
+                if(!parked){
+                    PreparePlayer(true);
+                    IndexFit.Dress(root,bones);
                 }
-                armSurfaces=new ValleyNajin.ArmSurfaces(root,bones,owned);
-                IndexFit.Dress(root,bones);
             }
             void LightModel(){
             foreach(var t in root.GetComponentsInChildren<Transform>(true))t.gameObject.layer=30;
@@ -81,7 +76,7 @@ namespace ValleyCamcorder
                     }
             }
             }
-            LightModel();
+            if(!parked)LightModel();
             lightModel=LightModel;
             camera=new GameObject("INDEX monitor").AddComponent<Camera>();
             camera.transform.SetParent(stand,false);
@@ -98,6 +93,7 @@ namespace ValleyCamcorder
             image.autoGenerateMips=true;
             image.filterMode=FilterMode.Trilinear;
             camera.targetTexture=image;
+            if(parked){camera.enabled=false;return;}
             if(vehicle!=null){
                 camera.transform.localPosition=new(0,1.85f,4);
                 camera.transform.LookAt(stand.position+Vector3.up*.68f);
@@ -105,10 +101,48 @@ namespace ValleyCamcorder
                 Turn(-54);
             }else Turn(cycle?118:-10);
         }
+        int lastChange;
+        // Construct a hidden avatar in small pieces while the title or
+        // setup screen is idle. Opening its page finishes any remaining
+        // pieces immediately. A parked model has no camera or animation cost.
+        int nextPart;
+        internal void PreparePlayer(bool finish=false){
+            if(cycle||armSurfaces!=null)return;
+            var parts=ValleyNajinAssets.Data.parts;
+            double end=Time.realtimeSinceStartupAsDouble+.0025;
+            do{
+                int part=nextPart++;
+                if(part<parts.Length){
+                    string name=parts[part].name;
+                    if(name!="hand")ValleyNajinAssets.Part(name,root,bones,owned);
+                }else if(part<parts.Length+2){
+                    int side=part==parts.Length?-1:1;
+                    var hand=ValleyNajinAssets.Hand(root,owned);
+                    hand.localPosition=new(.184f*side,.857f,.042f);
+                    hand.localRotation=Quaternion.AngleAxis(180,Vector3.up)*Quaternion.Euler(0,0,-90);
+                    hand.localScale=new(1,side,1);
+                }else{
+                    armSurfaces=new ValleyNajin.ArmSurfaces(root,bones,owned);
+                    break;
+                }
+            }while(finish||Time.realtimeSinceStartupAsDouble<end);
+        }
+        void Refresh(){
+            lastChange=Time.frameCount;
+            if(camera)camera.enabled=true;
+        }
+        // A studio pose has no idle animation. Keep the completed render texture
+        // on the turntable between changes. Resume immediately after a lost texture.
+        internal void Settle(){
+            if(!camera||!image)return;
+            if(!image.IsCreated()){Refresh();return;}
+            if(camera.enabled&&Time.frameCount-lastChange>2)camera.enabled=false;
+        }
         float yaw,pitch;
         internal Vector2 Angles=>new(yaw,pitch);
         internal void SetAngles(Vector2 angles)=>Turn(angles.x-yaw,angles.y-pitch);
         internal void Turn(float delta,float tilt=0){
+        Refresh();
             yaw=Mathf.Repeat(yaw+delta,360);
             pitch=Mathf.Clamp(pitch+tilt,-80,80);
             var pivot=Vector3.up*(cycle?.54f:.87f);
@@ -123,6 +157,16 @@ namespace ValleyCamcorder
             IndexFit.Dress(root,bones);
             lightModel();
             SetAngles(angle);
+        }
+        internal void Park(){
+            camera.enabled=false;
+            stand.gameObject.SetActive(false);
+        }
+        internal void ReopenPlayer(){
+            PreparePlayer(true);
+            stand.gameObject.SetActive(true);
+            yaw=-10;pitch=0;
+            Dress();
         }
         internal void Close(){
             if(camera){

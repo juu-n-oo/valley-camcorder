@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Collections.Generic;
 using UnityEngine;
@@ -21,8 +22,47 @@ namespace ValleyCamcorder
         internal bool PhoneActive=>phone!=null;
         internal string PhoneStage=>phone?.stage;
         internal bool ArrivalConsumed=>firstArrival;
-        internal void SkipArrival()=>firstArrival=true;
+        internal void SkipArrival(){
+            firstArrival=true;
+            DiscardHandset();
+        }
+        // Assemble only the object while descending on foot. Choosing the
+        // message, starting its clock, moving the hands and consuming the
+        // first arrival all still happen on a successful landing.
+        ValleyPhone stagedHandset;
+        Coroutine handsetJob;
+        static bool CanShowArrival(int preview)=>!BattleRules.Has("--index-review")||
+            BattleRules.Has("--phone-review")||
+            preview>0&&BattleRules.Has("--match-review")&&BattleRules.Param("--match-start")=="phone";
+        internal void PrepareHandset(){
+            if(firstArrival||PhoneActive||stagedHandset!=null||!isActiveAndEnabled||
+                !CanShowArrival(0)||BattleRules.Has("--immediate-handset"))return;
+            stagedHandset=new ValleyPhone();
+            handsetJob=StartCoroutine(StageHandset(stagedHandset));
+        }
+        IEnumerator StageHandset(ValleyPhone unit){
+            yield return null;
+            var steps=unit.Prepare(this);
+            while(true){
+                try{
+                    if(!steps.MoveNext())break;
+                }catch(Exception e){
+                    Debug.LogWarning("Phone preview unavailable, assembling at landing. "+e.Message);
+                    break;
+                }
+                yield return steps.Current;
+            }
+            handsetJob=null;
+            if(!unit.Ready)DiscardHandset();
+        }
+        void DiscardHandset(){
+            if(handsetJob!=null)StopCoroutine(handsetJob);
+            handsetJob=null;
+            stagedHandset?.Dispose();
+            stagedHandset=null;
+        }
         internal void ResetPhone(){
+            DiscardHandset();
             EndPhone(false);
             firstArrival=blockPhoneFire=blockPhoneAim=false;
             phoneDrawRate=1;phoneDrawUntil=0;
@@ -45,11 +85,15 @@ namespace ValleyCamcorder
         {
             if((firstArrival&&preview==0)||Bicycle||Car||Health<=0||PhoneActive)return;
             if(preview==0)firstArrival=true;
-            var args=Environment.GetCommandLineArgs();
-            if(Array.IndexOf(args,"--index-review")>=0&&Array.IndexOf(args,"--phone-review")<0&&
-                !(preview>0&&BattleRules.Has("--match-review")&&BattleRules.Param("--match-start")=="phone"))return;
+            if(!CanShowArrival(preview))return;
             if(preview>0&&solo)ClearRoundMessages();
-            phone=new ValleyPhone();
+            if(stagedHandset!=null&&stagedHandset.Ready){
+                phone=stagedHandset;
+                stagedHandset=null;
+            }else{
+                DiscardHandset();
+                phone=new ValleyPhone();
+            }
             try{
                 phoneOwner=GetComponent<ValleyYunmi>();
                 melee?.Hide();bagSelected=bareHands=false;
@@ -161,21 +205,62 @@ namespace ValleyCamcorder
             renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.sharedMaterial=mat;
             return mat;
         }
-        public void Init(ValleyPlayer owner,int preview,bool solo)
-        {
+        internal bool Ready {get;private set;}
+
+        internal IEnumerator Prepare(ValleyPlayer owner){
+            // Only a confirmed first on-foot descent needs the handset.
+            // Unity streams the editor-baked mip chain directly to the GPU.
+            var housing=Resources.LoadAsync<Texture2D>("FlipPhone/Housing");
+            var shell=Resources.LoadAsync<TextAsset>("FlipPhone/Shell");
+            var contacts=Resources.LoadAsync<TextAsset>("FlipPhone/Contacts");
+            var dots=Resources.LoadAsync<TextAsset>("FlipPhone/Dots");
+            var messages=Resources.LoadAsync<TextAsset>("FlipPhone/Messages");
+            var lcd=Resources.LoadAsync<Shader>("FlipPhone/LCD");
+            yield return housing;
+            if(!shell.isDone)yield return shell;
+            if(!contacts.isDone)yield return contacts;
+            if(!dots.isDone)yield return dots;
+            if(!messages.isDone)yield return messages;
+            if(!lcd.isDone)yield return lcd;
+            if(!owner||!(shell.asset is TextAsset data)||!contacts.asset)yield break;
+            var skin=housing.asset as Texture2D;
+            foreach(var step in Build(owner,data,skin))yield return step;
+            if(BattleRules.Has("--startup-report"))
+                Debug.Log($"HANDSET ready={Ready} baked={skin!=null} texture={skin?.format} size={skin?.width} frame={Time.frameCount}");
+        }
+
+        IEnumerable<object> Build(ValleyPlayer owner,TextAsset data,Texture2D skin){
             player=owner;
             root=new GameObject("Summer flip phone").transform;
-            root.SetParent(player.view.transform,false);
-            using var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("FlipPhone/Shell").bytes));
-            var skin=Keep(new Texture2D(2,2));
-            skin.LoadImage(r.ReadBytes(r.ReadInt32()),true);
+            root.gameObject.SetActive(false);
+            using var r=new BinaryReader(new MemoryStream(data.bytes));
+            int length=r.ReadInt32();
+            if(skin)r.BaseStream.Seek(length,SeekOrigin.Current);
+            else{
+                skin=Keep(new Texture2D(2,2));
+                if(!skin.LoadImage(r.ReadBytes(length),true))throw new InvalidDataException("Phone texture");
+            }
             var mat=Keep(new Material(Shader.Find("Universal Render Pipeline/Lit")));
             mat.SetTexture("_BaseMap",skin);mat.SetFloat("_Smoothness",.41f);mat.SetFloat("_Metallic",.18f);
-            Part(r,"Keypad",mat);lid=Part(r,"Hinge",mat);key=Part(r,"Scroll",mat);
+            yield return null;
+            Part(r,"Keypad",mat);
+            yield return null;
+            lid=Part(r,"Hinge",mat);
+            yield return null;
+            key=Part(r,"Scroll",mat);
             InitMechanism();
+            yield return null;
             inside=Panel(new Vector3(-.002f,.237f,.009f),.192f,.241f,false,out sms);
             outside=Panel(new Vector3(0,.1965f,.076f),.128f,.095f,true,out clock);
             display=new PhoneDisplay();
+            Ready=true;
+        }
+
+        public void Init(ValleyPlayer owner,int preview,bool solo)
+        {
+            if(!Ready)foreach(var step in Build(owner,Resources.Load<TextAsset>("FlipPhone/Shell"),Resources.Load<Texture2D>("FlipPhone/Housing"))){}
+            root.SetParent(player.view.transform,false);
+            root.gameObject.SetActive(true);
             if(solo){InitConversation(preview);return;}
             var messages=PhoneDisplay.Messages();
             int id=preview>0?preview-1:UnityEngine.Random.Range(0,messages.Length);
@@ -184,7 +269,7 @@ namespace ValleyCamcorder
             for(int i=0;i<display.Pages;i++)foldStart+=display.Duration(i);
             received=ValleyRoundClock.Now.AddMinutes(-UnityEngine.Random.Range(1,16));
             display.Read(sms,0,received);
-            Debug.Log($"PHONE message={id+1} pages={display.Pages} now={ValleyRoundClock.Now:s} received={received:s}");
+            if(BattleRules.Has("--phone-review"))Debug.Log($"PHONE message={id+1} pages={display.Pages} minute={received.Minute}");
         }
         static float Ease(float t)=>Mathf.SmoothStep(0,1,Mathf.Clamp01(t));
         public bool Tick(float dt)

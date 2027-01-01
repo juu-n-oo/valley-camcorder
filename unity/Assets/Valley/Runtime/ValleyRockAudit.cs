@@ -81,6 +81,7 @@ namespace ValleyCamcorder
                 foreach(int index in mesh.triangles)
                     owners[index]?.indices.Add(localIndices[index]);
             }
+            FieldStartup.Stamp("stoneSurvey");
             // Resolve shelves resting on other grounded stones, including multi-level stacks.
             bool changed;
             do
@@ -115,8 +116,10 @@ namespace ValleyCamcorder
             var habitats=new Dictionary<MeshFilter,Vector2[]>();
             int riverside=0,upland=0;
             var source=Inspect(scenery,surface);
+            FieldStartup.Stamp("stoneSupport");
             ScatterShoalStones(source,scenery,surface,map,owned);
             Riverbed(scenery,surface,map);
+            FieldStartup.Stamp("stoneBeds");
             var inn=System.Array.Find(map.landmarks,l=>l.id=="geumsadam");
             var deck=inn==null?Vector3.zero:ValleyManifest.Point(inn.at)+
                 ValleyManifest.Turn(inn.yaw)*ValleyWorld.BarbecueOffset;

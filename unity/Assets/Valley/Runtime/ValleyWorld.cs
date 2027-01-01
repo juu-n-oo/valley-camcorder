@@ -279,12 +279,17 @@ namespace ValleyCamcorder
 
         void Awake()
         {
+            FieldStartup.Stamp("terrainData");
             Map = JsonUtility.FromJson<ValleyManifest>(manifest.text);
             Shader.SetGlobalTexture("_HwayangMatter",Resources.Load<Texture2D>("HwayangMatter"));
             ValleyFieldMatter.Install();
+            FieldStartup.Stamp("manifest");
         }
-        void Start()
+        internal bool GroundReady{get;private set;}
+        System.Collections.IEnumerator Start()
         {
+            FieldStartup.Stamp("terrain");
+            if(ValleyTape.PublishLoad(.45f))yield return null;
             var skyShader=Resources.Load<Shader>("ValleyEffects/SummerSky");
             if(skyShader && RenderSettings.sun)
             {
@@ -294,9 +299,13 @@ namespace ValleyCamcorder
                 RenderSettings.skybox=summerSky;
             }
             Map.riffles=new ValleyRiffles(this,carvedTerrain);
+            FieldStartup.Stamp("relief");
+            if(ValleyTape.PublishLoad(.47f))yield return null;
             measuredRelief=ValleyMeasuredRelief.Apply(this,out extendedRiver,carvedTerrain,out var trees,out var route);
             ExtendedChannel=route;
             OuterTrees=Array.FindAll(trees,t=>!Map.riffles.Clear(new Vector3(t.x,0,-t.z)));
+            FieldStartup.Stamp("grade");
+            if(ValleyTape.PublishLoad(.55f))yield return null;
             ValleyMeasuredRelief.GradeChaeun(transform.Find("Terrain"),carvedTerrain);
             var inn=Array.Find(Map.landmarks,l=>l.id=="geumsadam");
             if(inn!=null)
@@ -305,7 +314,9 @@ namespace ValleyCamcorder
                 ValleyMeasuredRelief.GradeBarbecue(transform.Find("Terrain"),
                     ValleyManifest.Point(inn.at)+turn*BarbecueOffset,turn,carvedTerrain);
             }
-            Map.riffles.BlendBanks(transform.Find("Terrain"),transform.Find("Scenery beyond the walkable boundary/Interlocking ridges"));
+            FieldStartup.Stamp("banksBlend");
+            if(ValleyTape.PublishLoad(.57f))yield return null;
+            Map.riffles.BlendBanks(transform.Find("Terrain"),transform.Find("Scenery beyond the walkable boundary/Interlocking ridges"),out var surface,out var outerGround);
             ValleyAirRim.Install(transform.Find("Scenery beyond the walkable boundary/Interlocking ridges"),0);
             // The same local volume drives diffuse bounce and the camera adaptation curve.
             foreach(var site in Map.landmarks){
@@ -316,14 +327,28 @@ namespace ValleyCamcorder
                 interiorFrames.Add((point,axis,isInn?new Vector3(11.2f,8.29f,7.14f):new Vector3(5.1f,4,3.45f)));
             }
             interiorFrames.Add((ShrineAt,Vector3.right,new Vector3(3.5f,3.5f,3.6f)));
+            FieldStartup.Stamp("canopyTrim");
+            if(ValleyTape.PublishLoad(.62f))yield return null;
             Map.riffles.TrimBakedTrees(transform.Find("Forest and riverbanks"));
+            FieldStartup.Stamp("courts");
             MarkCourtyards();
-            ValleyTreeGrounding.Align(this,carvedTerrain);
+            FieldStartup.Stamp("plant");
+            // Rocks, trees and shore debris use the identical graded terrain.
+            if(ValleyTape.PublishLoad(.65f))yield return null;
+            ValleyTreeGrounding.Align(this,carvedTerrain,surface,outerGround);
             Map.forestTrees=Array.FindAll(Map.forestTrees,t=>!InSite(t));
+            FieldStartup.Stamp("paths");
+            if(ValleyTape.PublishLoad(.74f))yield return null;
             gameObject.AddComponent<ValleyPavingEdges>().Prepare(this);
             PrepareAmseojae();
             PrepareCourtyard();
-            Map.riffles.Finish(transform.Find("Roads, buildings and structures"),transform.Find("Terrain"));
+            FieldStartup.Stamp("sitesReady");
+            if(ValleyTape.PublishLoad(.78f))yield return null;
+            Map.riffles.Finish(transform.Find("Roads, buildings and structures"),transform.Find("Terrain"),surface);
+            FieldStartup.Stamp("terrainFinish");
+            ValleyMeasuredRelief.ReviewRiver();
+            FieldStartup.Stamp("worldDone");
+            GroundReady=true;
         }
 
         internal static readonly Vector3 BarbecueOffset=new(-14.95f,-.24f,-4.8f);
@@ -804,7 +829,7 @@ namespace ValleyCamcorder
         void OnEnable()=>UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=DrawBanks;
         void OnDisable()=>UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=DrawBanks;
         void DrawBanks(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera){
-            if(!ValleyQuarter.Live)Map?.riffles?.DrawBanks(camera);
+            if(GroundReady&&camera&&camera.cullingMask!=0&&!ValleyQuarter.Live)Map?.riffles?.DrawBanks(camera);
         }
         void OnDestroy()
         {

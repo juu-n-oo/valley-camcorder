@@ -17,6 +17,11 @@ namespace ValleyCamcorder
             internal readonly Vector3 shift;
             internal readonly Vector3[] points=new Vector3[20];
             internal readonly Quaternion axes;
+            internal Key(float[] values){
+                weight=1;shift=Landmark(values,0);
+                for(int i=0;i<points.Length;i++)points[i]=Landmark(values,i+1);
+                axes=Quaternion.LookRotation(points[0]-points[12],points[16]-points[12]);
+            }
             internal Key(BinaryReader reader){
                 time=reader.ReadSingle();weight=reader.ReadSingle();
                 Vector3 Next()=>new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle())*.001f;
@@ -58,8 +63,17 @@ namespace ValleyCamcorder
             readonly float w,clasp;
             readonly Quaternion spin;
             readonly Vector3 at;
+            readonly bool carried;
+            Motion(Key pose,Vector3 pivot,Quaternion rotation,float amount){
+                from=to=wrap=pose;
+                spin=rotation;at=pivot;clasp=1;w=amount;carried=true;
+            }
+            internal static Motion Carrier(int id,Vector3 pivot,Quaternion rotation,float amount,bool paired){
+                var key=paired?pairedGrip:wraps[id];
+                return key==null||amount<=0?default:new Motion(key,pivot,rotation,amount);
+            }
             Motion(Key a,Key b,float blend,Key hold,float amount,Transform mag){
-                from=a;to=b;w=blend;wrap=hold;clasp=amount;
+                carried=false;from=a;to=b;w=blend;wrap=hold;clasp=amount;
                 spin=amount>0?mag.localRotation:Quaternion.identity;
                 at=amount>0?mag.localPosition:Vector3.zero;
             }
@@ -68,7 +82,7 @@ namespace ValleyCamcorder
             // During contact, follow the actual transform at the current
             // phase. Interpolating captured world points cut corners on
             // fast arcs, especially at the two edges of the pocket carry.
-            internal float Amount=>Mathf.Max(clasp,Mathf.SmoothStep(0f,1f,Mathf.LerpUnclamped(from.weight,to.weight,w)));
+            internal float Amount=>carried?w:Mathf.Max(clasp,Mathf.SmoothStep(0f,1f,Mathf.LerpUnclamped(from.weight,to.weight,w)));
             internal Vector3 Shift{
                 get{
                     var raw=Vector3.LerpUnclamped(from.shift,to.shift,w);
@@ -132,9 +146,10 @@ namespace ValleyCamcorder
                 for(int j=0;j<length;j++)keys[j]=new Key(reader);
             }
             for(int id=0;id<wraps.Length;id++)
-                if(ValleyEagle.Detachable(id))wraps[id]=SeatedWrap(id);
+                if(ValleyEagle.Detachable(id)&&!ValleyEagle.IsServiceGun(id))wraps[id]=SeatedWrap(id);
         }
-        static readonly Key[] wraps=new Key[32];
+        static readonly Key[] wraps=new Key[ValleyEagle.TEC9+1];
+        static Key pairedGrip;
 
         static Key SeatedWrap(int id){
             // Choose an existing hand formation with uncrossed digits. Remove
@@ -304,6 +319,14 @@ namespace ValleyCamcorder
         readonly Vector3 offset;
         readonly Vector3[] pose=new Vector3[20];
 
+        static Vector3 Landmark(float[] values,int index){
+            int i=index*3;
+            return new Vector3(values[i],values[i+1],values[i+2])*.001f;
+        }
+        ValleyScanGrip(float[] values){
+            offset=Landmark(values,0);
+            for(int i=0;i<pose.Length;i++)pose[i]=Landmark(values,i+1);
+        }
         ValleyScanGrip(BinaryReader reader)
         {
             Vector3 Next()=>new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle())*.001f;
@@ -313,7 +336,15 @@ namespace ValleyCamcorder
         internal static void Prepare()
         {
             if(slots!=null)return;
-            slots=new ValleyScanGrip[64];
+            slots=new ValleyScanGrip[2*wraps.Length];
+            for(int id=ValleyEagle.FN2000;id<=ValleyEagle.TEC9;id++){
+                int first=(id-ValleyEagle.FN2000)*3;
+                var table=ValleyServiceContact.Row;
+                slots[id*2]=new ValleyScanGrip(table[first]);
+                slots[id*2+1]=new ValleyScanGrip(table[first+1]);
+                wraps[id]=new Key(table[first+2]);
+            }
+            pairedGrip=new Key(ValleyServiceContact.Row[12]);
             LoadAnimations();
             var source=Resources.Load<TextAsset>("ScanArms/GripSurfaces");
             if(!source)return;
@@ -403,6 +434,13 @@ namespace ValleyCamcorder
         int lastWeapon=-1;
         ValleyScanGrip.Motion workLeft,workRight;
         internal ValleyScanGrip.Motion ServiceMotion(int id,bool support){
+            if(ServiceGun){
+                if(!support||handLoad<=.0001f)return default;
+                ServicePalm(out var at,out var spin);
+                var local=Quaternion.Inverse(root.rotation)*spin;
+                var origin=root.InverseTransformPoint(at)-local*MagazinePalm(field);
+                return ValleyScanGrip.Motion.Carrier(field,origin,local,handLoad,CrossedClips);
+            }
             if(BeltFed)return default;
             int type=lastPhase>0?((Long?emptyStart:ammo==0)?2:1):0;
             float time=type==0?posedCycle:lastPhase;

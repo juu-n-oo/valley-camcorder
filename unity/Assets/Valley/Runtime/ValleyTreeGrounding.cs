@@ -36,19 +36,17 @@ namespace ValleyCamcorder
 
         static Vector2Int Cell(Vector3 at)=>new(Mathf.FloorToInt(at.x/4),Mathf.FloorToInt(at.z/4));
 
-        internal static void Align(ValleyWorld world,List<Mesh> owned)
+        internal static void Align(ValleyWorld world,List<Mesh> owned,ValleyGroundSurface visualGround,ValleyGroundSurface ridge)
         {
             var terrain=world.transform.Find("Terrain");
             var physicsRoot=world.transform.Find("Terrain and structure physics");
-            if(!terrain||world.Map.forestTrees==null)return;
+            if(!terrain)return;
             var moved=new Dictionary<Vector2Int,List<Trunk>>();
-            var visualGround=new ValleyGroundSurface();
-            foreach(var filter in terrain.GetComponentsInChildren<MeshFilter>())
-                visualGround.Add(filter);
+            if(world.Map.forestTrees==null)return;
+            FieldStartup.Stamp("roots");
             ValleyRockAudit.GroundReach(world.transform.Find("Forest and riverbanks"),physicsRoot,visualGround,owned,world.Map);
-            var ridge=new ValleyGroundSurface();
-            var far=world.transform.Find("Scenery beyond the walkable boundary/Interlocking ridges");
-            if(far)ridge.Add(far.GetComponent<MeshFilter>());
+            FieldStartup.Stamp("rocks");
+            // The outer terrain uses the same ridge samples as the shoreline.
             float Ground(Vector3 p){
                 bool local=visualGround.Sample(p,out float y);
                 if(ridge.Sample(p,out float other))return local?Mathf.Max(y,other):other;
@@ -157,6 +155,7 @@ namespace ValleyCamcorder
             }
             // The old exporter omitted collisions outside its original playable polygon.
             // Batch just the missing trunks. Keep leaves, grass and the culled channel clear.
+            FieldStartup.Stamp("extraTrunks");
             var tiles=new Dictionary<Vector2Int,List<ValleyManifest.Tree>>();
             void Collect(ValleyManifest.Tree tree)
             {

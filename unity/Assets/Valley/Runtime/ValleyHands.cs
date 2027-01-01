@@ -577,7 +577,7 @@ namespace ValleyCamcorder
                     8=>new(12,-12,12),11=>new(0,-12,0),13=>new(-8,-12,0),
                     12=>new(12,-12,0),14=>new(-20,-32,12),
                     15=>new(-12,-32,-4),25=>new(12,0,0),28=>new(8,-12,2),
-                    >=18 and <=29 or 35 or 36=>new(0,0,12),30=>new(-36,8,-20),
+                    >=18 and <=29 or >=35 and <=ValleyEagle.LastField=>new(0,0,12),30=>new(-36,8,-20),
                     31=>new(-20,8,-20),32=>new(-14,6,8),_=>default
                 };
                 palmRoll=Vector3.Lerp(palmRoll,goal,1-Mathf.Exp(-dt*(slot==0?40:25)));
@@ -1811,7 +1811,7 @@ namespace ValleyCamcorder
             var mainChain=riding?CurrentLeft:useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=riding?CurrentRight:useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
             bool scanned=handle&&tool.FittedGrip(false)!=null;
-            bool belt=handle&&!riding&&ValleyEagle.IsBeltGun(tool.Selected);
+            bool fittedAction=handle&&!riding&&(ValleyEagle.IsBeltGun(tool.Selected)||ValleyEagle.IsServiceGun(tool.Selected));
             // On the bike the right hand belongs to the steering animation.
             // Do not run a second hidden support-arm IK and shade the gun
             // against a nonexistent right palm between loading operations.
@@ -1819,7 +1819,7 @@ namespace ValleyCamcorder
             if(!freeSupport)supportChain.Visible(false);
             bool cycleWand=handle&&riding&&tool.Selected==30;
             bool fittedWand=cycleWand&&tool.eagle.kit.RiderGrip;
-            int shape=handle&&(scanned||belt||!riding&&(!tool.Busy||tool.ToyFeeding)||cycleWand&&tool.eagle.kit.HoldingWand)&&!tool.LoadingCar?tool.Selected:0;
+            int shape=handle&&(scanned||fittedAction||!riding&&(!tool.Busy||tool.ToyFeeding)||cycleWand&&tool.eagle.kit.HoldingWand)&&!tool.LoadingCar?tool.Selected:0;
             mainChain.ShapeGrip(shape,false,dt);
             // A busy toy clears its fixed handle shape. Keep a separate
             // grip key while the support hand is on the moving cassette.
@@ -1916,7 +1916,7 @@ namespace ValleyCamcorder
             // The long receiver and raised feed cover can exceed the reach of
             // the view arm. Move the whole assembly into range, then solve
             // both palms again. Only allow translation along the sight in ADS.
-            if(handle&&(!riding||cycleWand&&tool.eagle.kit.HoldingWand)&&tool.Draw>=(scanned?.98f:.999f)&&(caseService||belt||tool.Selected>=6&&tool.Selected<32)){
+            if(handle&&(!riding||cycleWand&&tool.eagle.kit.HoldingWand)&&tool.Draw>=(scanned?.98f:.999f)&&(caseService||fittedAction||tool.Selected>=6&&tool.Selected<32)){
                 for(int iteration=0;iteration<4;iteration++){
                     var hold=tool.MainHand;
                     var delta=mainChain.PalmContact-hold.Point;

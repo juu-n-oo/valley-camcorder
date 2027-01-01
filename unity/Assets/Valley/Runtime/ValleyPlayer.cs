@@ -126,6 +126,7 @@ namespace ValleyCamcorder
         public bool Prone { get; private set; }
         public ValleyFixture Seated=>seated;
         public bool Paused { get; private set; }
+        internal int LastPauseFrame {get;private set;}=-1;
         public bool PlaybackStarted { get; private set; }
         public float TapeTime => life;
         public string Location { get; private set; }="SANDBAR";
@@ -197,6 +198,7 @@ namespace ValleyCamcorder
 
         internal void StartValley(bool fullscreen)
         {
+            FieldStartup.Stamp("battleClick");
             if(PlaybackStarted){PlayTape(fullscreen);return;}
             if(!StrategicView)
             {
@@ -208,12 +210,21 @@ namespace ValleyCamcorder
 
         // Replay, Rematch and Next Map all create a new player in a new scene.
         // Bind the view driver to this player before any Start or deployment.
+        internal bool ReadyForMenu{get;private set;}
         void Awake()
         {
-            if(!TryGetComponent<ValleyYunmi>(out _))gameObject.AddComponent<ValleyYunmi>();
+            FieldStartup.Stamp("playerAwake");
+            if(!TryGetComponent<ValleyYunmi>(out var actor))actor=gameObject.AddComponent<ValleyYunmi>();
+            if(ValleyTape.PreparingField){
+                // Keep the input camera on the menu and leave rigidbodies at rest
+                // until all ground heights, seats and moving platforms are final.
+                Time.timeScale=0;
+                AudioListener.pause=true;
+                actor.enabled=false;
+            }
         }
 
-        void Start()
+        System.Collections.IEnumerator Start()
         {
             // Preserve the 50 Hz simulation. After a blocked present or storage
             // fault, keep a single frame from replaying sixteen rigidbody steps.
@@ -224,13 +235,22 @@ namespace ValleyCamcorder
             body.height=1.73f*ValleyNajin.ChildScale;
             body.center=Vector3.up*(body.height*.5f+.02f);
             view.transform.localPosition=Vector3.up*stance;
+            bool staged=ValleyTape.PreparingField;
+            if(staged){
+                while(!world.GroundReady)yield return null;
+                ValleyTape.PublishLoad(.82f);
+                yield return null;
+            }
             FieldStartup.Stamp("rig");
             ValleyCharacterDemo.PrepareActors();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             ValleyCharacterDemo.PrimeFall();
 #endif
             FieldStartup.Stamp("fleet");
+            if(ValleyTape.PublishLoad(.83f))yield return null;
             ValleyHouseArmor.PrepareVehicles();
+            FieldStartup.Stamp("vehicles");
+            if(ValleyTape.PublishLoad(.87f))yield return null;
             FieldStartup.Stamp("school");
             SchoolImpact.Prepare();
             ValleyMelee.Prepare();
@@ -238,11 +258,13 @@ namespace ValleyCamcorder
             FieldStartup.Stamp("equipment");
             Equipment=new ValleyEquipment(view,toy,body,sound,this);
             FieldStartup.Stamp("supply");
+            if(ValleyTape.PublishLoad(.88f))yield return null;
             Resupply=new ValleyResupply(this,sound,Equipment,world.Map,world.transform);
             FieldStartup.Stamp("facilities");
             Facilities=world.gameObject.AddComponent<ValleyMapInteractions>();
             Facilities.Bind(world.Map,this,sound);
             FieldStartup.Stamp("cabins");
+            if(ValleyTape.PublishLoad(.91f))yield return null;
             ValleyHouseArmor.PrepareInteriors(this);
             FieldStartup.Stamp("bench");
             Equipment.PrepareEagle();
@@ -250,8 +272,11 @@ namespace ValleyCamcorder
             Water=world.gameObject.AddComponent<ValleyWater>();
             Water.Bind(world.Map,Facilities,sound,view);
             FieldStartup.Stamp("patrol");
+            if(ValleyTape.PublishLoad(.94f))yield return null;
             PrepareField();
             world.gameObject.AddComponent<ValleySummerAmbience>().Bind(this);
+            FieldStartup.Stamp("ambience");
+            if(ValleyTape.PublishLoad(.97f))yield return null;
             // Some voice, ambience and equipment clips are referenced by the
             // scene, outside the shared audio banks. Buffer them before control
             // passes to the first soldier instead of blocking on first use.
@@ -270,6 +295,8 @@ namespace ValleyCamcorder
             animationTest|=System.Array.IndexOf(launchArguments,"--valley-animation-test")>=0;
             if(System.Array.IndexOf(launchArguments,"--valley-smoke")>=0) PlaybackStarted=true;
             else Pause(true);
+            if(staged)GetComponent<ValleyYunmi>().enabled=true;
+            ReadyForMenu=true;
         }
 
         public void Warp(Vector3 at,float heading,float elevation=0)
@@ -340,6 +367,7 @@ namespace ValleyCamcorder
 
         void Update()
         {
+            if(!ReadyForMenu)return;
             using var entryAudit=ValleyEntryReview.Measure(0);
             using var sampledCost=ValleyFrameCost.Enabled?new ValleyFrameCost.Scope("Player.Total"):default;
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
@@ -513,7 +541,7 @@ namespace ValleyCamcorder
         {
             if(Paused==pause) return;
             Paused=pause;
-            if(pause){StopBicycleForPause();FlushLoadout();}
+            if(pause){LastPauseFrame=Time.frameCount;StopBicycleForPause();FlushLoadout();}
             Time.timeScale=pause ? 0 : 1;
             AudioListener.pause=pause;
             if(!pause) return;
@@ -536,7 +564,7 @@ namespace ValleyCamcorder
             if(!focused && !rideTest && PlaybackStarted && !Application.isBatchMode && !(StrategicView&&StrategicView.MatchEnded)) Pause(true);
         }
 
-        void OnDisable() {FlushLoadout();EndPhone(false);StopLift();EndFreeze();if(Paused) Pause(false);}
+        void OnDisable() {FlushLoadout();EndPhone(false);DiscardHandset();StopLift();EndFreeze();if(Paused) Pause(false);}
 
         Vector3 coverOffset;
         internal bool KneelingStyle { get; private set; }

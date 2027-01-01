@@ -105,7 +105,7 @@ namespace ValleyCamcorder
             if(catalog==null||catalog.Length!=9||design.plants==null)return false;
             planted=new Placement[design.plants.Length];
             var meshByName=new Dictionary<string,Mesh>();
-            foreach(var mesh in Resources.LoadAll<Mesh>("Block/Canopy"))meshByName.Add(mesh.name,mesh);
+            foreach(var mesh in ValleyDistrictLibrary.Geometry("Block/Canopy"))meshByName.Add(mesh.name,mesh);
             var totals=new int[catalog.Length];
             foreach(var site in design.plants)totals[site.model]++;
             // The last five shared meshes are silhouettes of the same

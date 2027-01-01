@@ -31,6 +31,7 @@ namespace ValleyCamcorder
         const int ReturnCount=26;
         internal const int SampleCount=2*((int)Part.Count+ReturnCount);
         static int ReturnIndex(int slot)=>slot switch{
+            ValleyEagle.FN2000=>25-4, ValleyEagle.SCAR=>18-4, ValleyEagle.MP7=>21-4, ValleyEagle.TEC9=>11-2,
             >=1 and <=3=>slot-1, >=5 and <=15=>slot-2, >=18 and <=29=>slot-4, ValleyEagle.M60=>18-4, ValleyEagle.Pecheneg=>24-4, _=>-1
         };
         readonly AudioClip[] clips=new AudioClip[SampleCount];

@@ -762,14 +762,70 @@ namespace ValleyCamcorder.Editor
             finally { PlayerSettings.enableFrameTimingStats=prior; }
         }
 
+        static string EnsureHomeScene()
+        {
+            const string path=Root+"/Scenes/ZulyHome.unity";
+            if(AssetDatabase.LoadAssetAtPath<SceneAsset>(path))return path;
+            // A new batch editor owns an untitled bootstrap scene. Unity cannot
+            // open a second scene additively beside it. Only replace that scene
+            // in a detached build. Interactive editor scenes stay untouched.
+            var current=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            bool replace=Application.isBatchMode&&string.IsNullOrEmpty(current.path);
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,
+                replace?NewSceneMode.Single:NewSceneMode.Additive);
+            try
+            {
+                var root=new GameObject("ZULY 00");
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,scene);
+                var eye=root.AddComponent<Camera>();
+                eye.clearFlags=CameraClearFlags.SolidColor;
+                eye.cullingMask=0;
+                eye.backgroundColor=Color.black;
+                eye.allowHDR=false;
+                eye.allowMSAA=false;
+                root.AddComponent<AudioListener>();
+                var menu=root.AddComponent<ValleyTape>();
+                menu.view=eye;
+                if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save "+path);
+            }
+            finally{if(!replace)EditorSceneManager.CloseScene(scene,true);}
+            return path;
+        }
+
+        static void CatalogDistrict()
+        {
+            const string folder=Root+"/Resources/Block/";
+            const string assetPath=folder+"DistrictLibrary.asset";
+            Mesh[] Read(string name)
+            {
+                var all=AssetDatabase.LoadAllAssetsAtPath(folder+name+".valleymesh")
+                    .OfType<Mesh>().OrderBy(m=>m.name,StringComparer.Ordinal).ToArray();
+                if(all.Length==0)throw new InvalidOperationException("Empty district "+name);
+                return all;
+            }
+            var houses=Read("Quarter");
+            var streets=Read("Beyond");
+            var trees=Read("Canopy");
+            var index=AssetDatabase.LoadAssetAtPath<ValleyDistrictLibrary>(assetPath);
+            bool create=!index;
+            if(create)index=ScriptableObject.CreateInstance<ValleyDistrictLibrary>();
+            else if(index.buildings!=null&&index.streets!=null&&index.trees!=null&&
+                index.buildings.SequenceEqual(houses)&&index.streets.SequenceEqual(streets)&&index.trees.SequenceEqual(trees))return;
+            index.buildings=houses;index.streets=streets;index.trees=trees;
+            if(create)AssetDatabase.CreateAsset(index,assetPath);
+            else EditorUtility.SetDirty(index);
+            AssetDatabase.SaveAssetIfDirty(index);
+        }
+
         public static void BuildWindows()
         {
             Directory.CreateDirectory("Builds/Windows");
+            CatalogDistrict();
             var development=EnvironmentArgs.Contains("-valley-test-build") ? BuildOptions.Development : BuildOptions.None;
             // Keep the player local to this build. Chunk compression reduces
             // random external-drive traffic without reducing asset resolution.
             var packing=EnvironmentArgs.Contains("-valley-unpacked") ? BuildOptions.None : BuildOptions.CompressWithLz4;
-            var report=BuildPipeline.BuildPlayer(new[] {ScenePath},"Builds/Windows/ZULY 00.exe",
+            var report=BuildPipeline.BuildPlayer(new[] {EnsureHomeScene(),ScenePath},"Builds/Windows/ZULY 00.exe",
                 BuildTarget.StandaloneWindows64,BuildOptions.StrictMode | development | packing);
             if(report.summary.result!=BuildResult.Succeeded)
                 throw new InvalidOperationException($"Player build ended with {report.summary.result}");

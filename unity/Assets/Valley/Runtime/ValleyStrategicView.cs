@@ -284,7 +284,7 @@ namespace ValleyCamcorder
         {
             public string label;
             public Vector3 marker,ground;
-            public Rect cycleRect,combatRect,planPin,cycleButton,combatButton;
+            public Rect cycleRect,combatRect,planPin,airRect,airButton,cycleButton,combatButton;
             public int assigned,counterSide;
             public float counterUntil;
             public bool available;
@@ -357,11 +357,15 @@ namespace ValleyCamcorder
         internal bool Begin(bool useFullscreen)
         {
             if(!strategic||Active)return false;
+            FieldStartup.Stamp("theatre");
             if(!player.OpenTheatre(out layout)){matchWarning="MAP REGISTRATION FAILED";return false;}
+            FieldStartup.Stamp("sites");
             guardSites=new Vector3[Array.FindAll(layout.points,p=>p.available&&p.id.Length==1).Length];
             RefreshSites();
             if(AvailableSites==0){matchWarning= "NO SAFE DEPLOYMENT SITES";return false;}
+            FieldStartup.Stamp("battleRules");
             if(!PrepareBattle())return false;
+            FieldStartup.Stamp("climate");
             houseSelected=false;Home=null;selected=null;cycleSelected=blocked=false;
             ClearDrop();hasLastDrop=false;
             nextOrders=0;Retaking=Secured=false;
@@ -375,11 +379,13 @@ namespace ValleyCamcorder
             player.ResetPhone();ValleyRoundClock.Begin(climate);
             if(!FieldUniform.Chosen)FieldUniform.Wear(FieldRole.Bear,player);
             player.world.Map.StrategicBounds=layout;
+            FieldStartup.Stamp("survey");
             EnableCamera();
             PlaceOverview();
             CaptureSurvey();
             Enter(Stage.Selecting);
             if(Solo)PickRole(FieldRole.Najin,true);else if(RandomInsertion)PrepareDrop();
+            FieldStartup.Stamp("deployMap");
             return true;
         }
 
@@ -523,6 +529,7 @@ namespace ValleyCamcorder
             StartField();
             if(Managed&&!firstSpawn)State=BattlePhase.Countdown;
             ResetLanding();
+            if(!cycleSelected&&!houseSelected&&!AirSelected)player.PrepareHandset();
             Enter(Stage.Countdown);
             return true;
         }
@@ -559,9 +566,9 @@ namespace ValleyCamcorder
                 if(MapPaused||PauseFrame==Time.frameCount)return;
                 if(stage==Stage.Selecting){
                     player.StageBicycles();
-                    if(!MenuIntercept&&(Input.GetMouseButtonDown(0)||Input.GetMouseButton(0)&&!houseSelected&&!cycleSelected)){
+                    if(!MenuIntercept&&(Input.GetMouseButtonDown(0)||Input.GetMouseButton(0)&&!houseSelected&&!cycleSelected&&!AirSelected)){
                         var pointer=new Vector2(Input.mousePosition.x,Screen.height-Input.mousePosition.y);
-                        if(!PickCombat(pointer))PickCycle(pointer);
+                        if(!PickAir(pointer)&&!PickCombat(pointer))PickCycle(pointer);
                     }
                 }
                 if(RunningSession&&(Active||!player.Paused))player.FleetTick(Managed&&!Active?Time.deltaTime:Time.unscaledDeltaTime);
@@ -822,7 +829,7 @@ namespace ValleyCamcorder
             bayObstacleCount=0;
             float h=38*scale;
             foreach(var site in sites){
-                site.planPin=site.cycleRect=site.combatRect=site.cycleButton=site.combatButton=default;
+                site.planPin=site.airRect=site.airButton=site.cycleRect=site.combatRect=site.cycleButton=site.combatButton=default;
                 if(!MapSite(site,out var post))continue;
                 var s=camera.WorldToScreenPoint(TacticalSite(site,post));
                 if(s.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(s.x,s.y)))continue;
@@ -839,14 +846,16 @@ namespace ValleyCamcorder
                 bayObstacles[bayObstacleCount++]=site.planPin;
             }
             foreach(var site in sites){
-                if(site.planPin.width<=0||!site.available||!CanSpawn(site.label)||!BayOpen(site.label))continue;
+                if(site.planPin.width<=0||!site.available||!CanSpawn(site.label)||(!BayOpen(site.label)&&!AirPad(site)))continue;
                 PlaceFleet(site,site.planPin,scale,ui);
             }
         }
         void PlaceFleet(Site site,Rect pin,float scale,Matrix4x4 ui){
             bool cycle=DepotLimit(site.label,false)>0;
-            float gap=4*scale,w=106*scale,span=cycle&&DepotLimit(site.label,true)>0?2*w+gap:w;
-            // Prefer a horizontal pair but never hide an objective behind it.
+            bool motor=DepotLimit(site.label,true)>0,air=AirPad(site);
+            int count=(cycle?1:0)+(motor?1:0)+(air?1:0);
+            float gap=4*scale,w=106*scale,span=count*w+(count-1)*gap;
+            // Prefer a single strip without covering objectives.
             // Cache the actual placement in the hit rectangles below.
             var choice=default(Rect);
             float least=float.PositiveInfinity;
@@ -866,6 +875,11 @@ namespace ValleyCamcorder
                 if(cost<least){choice=r;least=cost;if(cost==0)break;}
             }
             bayObstacles[bayObstacleCount++]=choice;
+            if(air){
+                var r=new Rect(choice.xMax-w,choice.y,w,pin.height);
+                site.airButton=r;
+                site.airRect=new Rect(ui.MultiplyPoint3x4(r.position),r.size);
+            }
             for(int slot=0;slot<2;slot++){
                 bool combat=slot==1;
                 int cap=DepotLimit(site.label,combat);
@@ -878,6 +892,7 @@ namespace ValleyCamcorder
         }
         void FleetButtons(Site site,float scale){
             if(Event.current.type!=EventType.Repaint)return;
+            if(site.airButton.width>0)DrawAirPad(site,scale);
             for(int slot=0;slot<2;slot++){
                 bool combat=slot==1;
                 Rect r=combat?site.combatButton:site.cycleButton;
@@ -1160,7 +1175,7 @@ namespace ValleyCamcorder
             var gear=player.Equipment;
             bool melee=player.CloseWeapon&&player.melee.root&&player.melee.root.gameObject.activeInHierarchy;
             bool gun=!melee&&gear!=null&&gear.Visible;
-            bool firearm=gun&&gear.Selected is >=6 and <=29 or 35 or 36;
+            bool firearm=gun&&ValleyEagle.IsFirearm(gear.Selected);
             if(!melee&&(!gun||!gear.Busy&&(!firearm||gear.eagle.kick<=0)))return;
             if(!reticleAvatar)reticleAvatar=player.GetComponent<ValleyNajin>();
             if(reticleAvatar&&reticleAvatar.ThirdPersonView)return;
@@ -1369,7 +1384,7 @@ namespace ValleyCamcorder
                 var visibility=pin.post;
                 var screen=pin.screen;
                 if(!play){
-                    if(!showingBays&&Event.current.type==EventType.Repaint)site.cycleRect=site.combatRect=default;
+                    if(!showingBays&&Event.current.type==EventType.Repaint)site.airRect=site.cycleRect=site.combatRect=default;
                     if(!MapSite(site,out visibility))continue;
                     screen=camera.WorldToScreenPoint(TacticalSite(site,visibility));
                     if(screen.z<camera.nearClipPlane||!camera.pixelRect.Contains(new Vector2(screen.x,screen.y)))continue;

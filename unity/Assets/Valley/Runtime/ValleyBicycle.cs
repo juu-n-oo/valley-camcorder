@@ -78,7 +78,15 @@ namespace ValleyCamcorder
         }
 
 
-        void Start()
+        void Start(){
+            if(!Body.isKinematic&&ValleyTape.PreparingField)StartCoroutine(SettleAfterGround());
+            else SeatOnGround();
+        }
+        System.Collections.IEnumerator SettleAfterGround(){
+            while(ValleyTape.PreparingField)yield return null;
+            if(Body)SeatOnGround();
+        }
+        void SeatOnGround()
         {
             if(Body.isKinematic)return;
             // A regenerated courtyard can be higher than a saved bicycle recipe.
@@ -230,11 +238,15 @@ namespace ValleyCamcorder
             foreach(var c in player.GetComponentsInChildren<Collider>())foreach(var p in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(c,p);
             visualRider.gameObject.SetActive(true);visualRider.Pose(0);return true;
         }
+        internal Vector3 DeparturePoint {get;private set;}
+        internal Vector3 DepartureHeading {get;private set;}
         internal void LaunchFromHQ(bool guided=false){
             heldForBoarding=false;Body.constraints=RigidbodyConstraints.None;
             Body.WakeUp();
             MountAge=ValleyCycleReference.MountDuration+1;
-            Body.linearVelocity=Forward*(guided?1.35f:4.6f);
+            DeparturePoint=transform.position;
+            DepartureHeading=Forward;
+            Body.linearVelocity=DepartureHeading*(guided?1.35f:4.6f);
             Input(guided?0:1,0,false,false,false,false,!guided);
         }
         public void BeginDismount(float side){ExitPose=ValleyCycleReference.Evaluate(this);MountSide=side;DismountAge=0;StopControls();}

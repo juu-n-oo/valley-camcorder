@@ -277,15 +277,16 @@ namespace ValleyCamcorder
     game.Facilities.Exhaust(shot,back==float.MaxValue?.28f:-back,4.9f);
    }
    float distance=0;
-   bool passed=false;var velocity=dir.normalized*(rocket?36:110);
+   var flight=ProjectileCurve(rocket,rocket&&Scout);
+   bool passed=false,contacted=false;var velocity=dir.normalized*flight.speed;
    float age=0,remaining=0;
    if(rocket&&this)aimFilm?.Launch();
-   while(shot&&distance<180&&age<8){
+   while(shot&&distance<flight.limit&&age<8){
     if(remaining<=0)remaining=Time.deltaTime;
     if(remaining<=0){yield return null;continue;}
     float dt=Mathf.Min(remaining,ValleyFlight.MaxStep);
     remaining-=dt;age+=dt;
-    var travel=ValleyFlight.Step(ref velocity,dt,rocket?.0028f:.0019f,ValleyFlight.Wind);
+    var travel=flight.Step(ref velocity,dt,ValleyFlight.Wind);
     float step=travel.magnitude;
     if(step<1e-7f){
      // A nominal 30 Hz update can leave a 1.86 ns fifth fraction
@@ -294,6 +295,8 @@ namespace ValleyCamcorder
      continue;
     }
     dir=travel/step;
+    step=Mathf.Min(step,flight.limit-distance);
+    travel=dir*step;
     RaycastHit hit=default;
     if(this&&distance<4){
      foreach(var h in Physics.SphereCastAll(shot.position,.083f,dir,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
@@ -301,6 +304,8 @@ namespace ValleyCamcorder
     }else Physics.SphereCast(shot.position,.083f,dir,out hit,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     var stop=shot.position+dir*(hit.collider?hit.distance:step);
     if(ValleyThrown.StrikeCharge(shot.position,stop,out var trigger)){
+     contacted=true;
+     if(rocket&&this)aimFilm?.Impact(trigger,distance+Vector3.Distance(shot.position,trigger),true,age);
      if(rocket)game.Facilities.FlagCaseBlast(trigger,5.6f,55,9,!shooter,shooter,antiPersonnel);
      break;
     }
@@ -308,6 +313,7 @@ namespace ValleyCamcorder
     if(game.Water.Crossing(shot.position,stop,out var splash,out _))game.Water.Splash(splash,dir,rocket?1.5f:.86f,"impact");
     if(shooter&&!passed)passed=game.NearPass(shot.position,travel,hit.collider?hit.distance/step:1,rocket);
     if(hit.collider){
+     contacted=true;
      if(rocket&&this)aimFilm?.Impact(stop,distance+hit.distance,true,age);
      if(!shooter)game.ArmorContact(hit.collider.GetComponentInParent<ValleyHouseArmor>(),1);
      if(rocket)game.Facilities.FlagCaseBlast(hit.point,5.6f,55,9,!shooter,shooter,antiPersonnel);
@@ -348,7 +354,7 @@ namespace ValleyCamcorder
     else shot.rotation=Quaternion.FromToRotation(shot.forward,dir)*shot.rotation;
     if(remaining<=0)yield return null;
    }
-   if(rocket&&this&&shot)aimFilm?.Impact(shot.position,distance,false,age);
+   if(rocket&&!contacted&&this&&shot)aimFilm?.Impact(shot.position,distance,false,age);
    if(rocket)airRockets.Remove(shot);
    if(shot)Destroy(shot.gameObject);
   }

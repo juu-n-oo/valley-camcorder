@@ -71,6 +71,45 @@ namespace ValleyCamcorder
             bool save=BattleRules.Param("--loadout-check")=="save";
             bool restore=BattleRules.Param("--loadout-check")=="restore";
             if(!save&&!restore){Debug.LogError("Expected --loadout-check save or restore");Application.Quit(1);yield break;}
+            if(BattleRules.Has("--service-menu")){
+                // Exercise the actual tabs, second row of each grid, slot strip and
+                // persisted preset in two separate player processes.
+                var ids=new[]{ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9,ValleyEagle.FAL};
+                int starting=ValleyEagle.TEC9;
+                Open(Page.Player);category=1;
+                yield return null;
+                if(save){
+                    var where=new[]{(549,99,3,589,341),(549,99,3,720,341),(660,99,2,866,279),
+                        (443,134,1,589,341),(443,99,10,784,275)};
+                    for(int i=0;i<ids.Length;i++){
+                        var (tab,top,group,x,y)=where[i];
+                        yield return ReviewTap(tab,top);
+                        yield return ReviewTap(48+72*i,592);
+                        yield return ReviewTap(x,y);
+                        yield return ReviewTap(x,y);
+                        yield return null;
+                        Check("catalog-"+ids[i],category==group&&slot==i&&player.gadgets[i]==ids[i]&&
+                            CanEquip(ids[i])&&kit.active.Valid());
+                        yield return Frame("Catalog-"+ids[i]);
+                    }
+                    yield return ReviewTap(527,575);
+                    yield return ReviewTap(872,475);
+                    Check("write",kit.active.Matches(ids,starting)&&kit.Preset(0)?.Matches(ids,starting)==true);
+                    SetPack(pairTwo,17);
+                    yield return ReviewTap(767,475);
+                }
+                Check(restore?"next-launch":"recall",kit.active.Matches(ids,starting)&&kit.Preset(0)?.Matches(ids,starting)==true);
+                category=1;
+                yield return null;
+                yield return Frame(restore?"Restart":"Recall");
+                Open(Page.Battle);
+                player.RespawnAt(player.transform.position,0,0);
+                Check("issue",player.HeldEquipment==starting&&kit.active.Matches(ids,starting));
+                Check("persist",player.SaveLoadout()&&File.Exists(Path.Combine(folder,"Loadout.v1.json")));
+                Debug.Log($"LOADOUT SERVICE save={save} pass={pass}");
+                Application.Quit(pass?0:1);
+                yield break;
+            }
             if(restore){
                 Check("new-process",Presets()&&kit.active.Matches(lastPack,9)&&player.HeldEquipment==9&&IndexFit.Clothes[10]==2);
                 if(!pass){Application.Quit(1);yield break;}
@@ -98,8 +137,8 @@ namespace ValleyCamcorder
                 // Use the ordinary mouse-down/up handlers for slot 2, the
                 // M9 tile, the starting item and all preset commands.
                 yield return ReviewTap(126,591);
-                yield return ReviewTap(866,280);
-                yield return ReviewTap(866,280);
+                yield return ReviewTap(453,341);
+                yield return ReviewTap(453,341);
                 yield return ReviewTap(518,501);
                 // A normal weapon edit auto-saves before any preset is used.
                 // It must leave all three empty both in memory and on disk.

@@ -122,7 +122,7 @@ namespace ValleyCamcorder
                     case AirPart.Envelope:lift=Mathf.Max(0,lift-power*(heavy?.256f:.028f));break;
                     case AirPart.Turret:turret=Mathf.Max(0,turret-power*(heavy?.372f:.043f));break;
                     case AirPart.Camera:
-                        glass=0;tapeTime=0;exposureAt=age;photoFlash=0;forecastReady=false;
+                        glass=0;tapeTime=0;exposureAt=age;snapshotLeft=0;forecastReady=false;
                         LocalCue("break");break;
                     case AirPart.Hull:if(heavy)hull=Mathf.Max(0,hull-power*.228f);break;
                 }
@@ -259,7 +259,7 @@ namespace ValleyCamcorder
                 if(record.driver<0)record.driver=buyer;
                 record.issuer=team;
                 field.AwardWreck(record,at,6);
-                field.RetireShip(this);
+                field.RetireShip(this,destroyed:true);
                 field.airWrecks++;
                 field.player.Facilities.FlagCaseBlast(at,21.5f,174,17.5f,actor==0,field.Actor(actor),wreck:true,armorPower:147,airCrash:true);
                 // Damage and audio were already issued by FlagCaseBlast.

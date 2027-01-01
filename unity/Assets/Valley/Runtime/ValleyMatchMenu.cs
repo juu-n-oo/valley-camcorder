@@ -12,17 +12,17 @@ namespace ValleyCamcorder {
         static HouseKit restartVehicle;
         static FieldRole restartRole;
         void LoadMatch(){
-            if(!reviewOptions&&nextPage<0){
+            if(!carryingMenu&&!reviewOptions&&nextPage<0){
                 var saved=PlayerPrefs.GetString("Zuly.Battle","");
                 if(!string.IsNullOrEmpty(saved)){
                     try{
                         var rule=new BattleRules();JsonUtility.FromJsonOverwrite(saved,rule);
-                        if(System.Enum.IsDefined(typeof(BattleKind),rule.mode)){rule.Normalize();BattleRules.Selection=rule;}
+                        if(System.Enum.IsDefined(typeof(BattleKind),rule.mode)){rule.MigrateDuration();rule.Normalize();BattleRules.Selection=rule;}
                     }catch(System.ArgumentException e){Debug.LogWarning("Battle settings reset "+e.Message);}
                 }
             }
             BattleRules.Selection.RefreshBalance();
-            int level=reviewOptions?1:PlayerPrefs.GetInt("Zuly.NPC",BattleRules.Selection.difficulty);
+            int level=carryingMenu?BattleRules.Selection.difficulty:reviewOptions?1:PlayerPrefs.GetInt("Zuly.NPC",BattleRules.Selection.difficulty);
             if(BattleRules.Audit&&int.TryParse(BattleRules.Param("--match-level"),out int testLevel))level=testLevel;
             SetLevel(level,false);
             if(nextPage>=0){int command=nextPage;nextPage=-1;StartCoroutine(ContinueBattle(command));}
@@ -36,8 +36,8 @@ namespace ValleyCamcorder {
         void SetLevel(int value,bool save=true){
             difficulty=Mathf.Clamp(value,0,2);
             BattleRules.Selection.difficulty=difficulty;
-            player.opponentTempo=difficulty==0?.65f:difficulty==2?1.48f:1;
-            if(player.StrategicView&&player.StrategicView.Managed)player.StrategicView.Rules.difficulty=difficulty;
+            if(player)player.opponentTempo=difficulty==0?.65f:difficulty==2?1.48f:1;
+            if(player&&player.StrategicView&&player.StrategicView.Managed)player.StrategicView.Rules.difficulty=difficulty;
             if(save)SaveMatch();
         }
         IEnumerator ContinueBattle(int command){
@@ -70,6 +70,11 @@ namespace ValleyCamcorder {
             SaveMatch();
             Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
             Time.timeScale=1;AudioListener.pause=false;
+            if(command==5&&HomeScene){
+                nextPage=-1;
+                SceneManager.LoadSceneAsync(0,LoadSceneMode.Single);
+                return;
+            }
             var scene=SceneManager.GetActiveScene();
             if(scene.buildIndex>=0)SceneManager.LoadSceneAsync(scene.buildIndex,LoadSceneMode.Single);
             else SceneManager.LoadSceneAsync(scene.name,LoadSceneMode.Single);
@@ -82,6 +87,7 @@ namespace ValleyCamcorder {
         }
         void MatchMenu(){
             var r=BattleRules.Selection;
+            NumberEvents();
             Fill(new Rect(25,148,315,476),ValleyOsd.Shade);
             for(int k=0;k<= (int)BattleKind.Sandbox;k++){
                 var kind=(BattleKind)k;
@@ -96,16 +102,19 @@ namespace ValleyCamcorder {
                 float y=194+row++*47;
                 Fill(new Rect(357,y,574,43),ValleyOsd.Menu);
                 Caption(new Rect(359,y,282,43),caption,20,enabled?paper:mint);
-                Caption(new Rect(699,y,180,43),value,22,enabled?cursor:mint);
+                if(value!=null)Caption(new Rect(699,y,180,43),value,22,enabled?cursor:mint);
                 bool left=Choice(new Rect(650,y,45,43),"<",false,enabled);
                 bool right=Choice(new Rect(880,y,45,43),">",false,enabled);
                 if(matchPage==4&&(left||right))r.customClocks=true;
                 return left?-1:right?1:0;
             }
             bool Flip(string label,bool value,bool enabled=true)=>Step(label,value?"ON":"OFF",enabled)==0?value:!value;
-            int Number(string caption,int value,int step,int min,int max,bool enabled=true,string suffix=""){
-                int change=Step(caption,value+suffix,enabled);
-                return Mathf.Clamp(value+step*change,min,max);
+            int Number(string caption,int value,int step,int min,int max,bool enabled=true,string suffix="",string display=null){
+                var field=new Rect(699,194+row*47,178,43);
+                int change=Step(caption,null,enabled);
+                int entered=RuleNumber(field,caption,value,min,max,display??(value+suffix),enabled);
+                if(matchPage==4&&entered!=value)r.customClocks=true;
+                return Mathf.Clamp(entered+step*change,min,max);
             }
             switch(matchPage){
                 case 0:
@@ -161,8 +170,8 @@ namespace ValleyCamcorder {
                         r.trackShare=Number("TRACKED / ARMOR",Mathf.RoundToInt(100*r.trackShare),5,0,100,r.allowVehicles&&r.HasVehicles&&r.scoutShare<1," %")*.01f;
                     }
                     r.vehicleCooldown=Number("REPLACEMENT",(int)r.vehicleCooldown,5,0,300,r.allowVehicles," S");
-                    int creditStep=Step("OPENING CREDIT",(r.openingCredit<0?"STD ":"")+r.OpeningFunds,r.allowVehicles);
-                    if(creditStep!=0)r.SetOpeningFunds(r.OpeningFunds+50*creditStep);
+                    int funds=Number("OPENING CREDIT",r.OpeningFunds,50,0,10000,r.allowVehicles,display:(r.openingCredit<0?"STD ":"")+r.OpeningFunds);
+                    if(funds!=r.OpeningFunds)r.SetOpeningFunds(funds);
                     // These shortcuts change starting credit for both factions.
                     // Deployment still requires a legal pad and available stock.
                     float presetY=194+row++*47;
@@ -203,8 +212,8 @@ namespace ValleyCamcorder {
                     break;
                 default:
                     r.weather=Mathf.Clamp(r.weather+Step("WEATHER",skyLabels[Mathf.Clamp(r.weather+1,0,3)]),-1,2);
-                    int hour=Step("START TIME",r.hour<0?"MAP TIME":r.hour.ToString("00")+" : 00");
-                    r.hour=Mathf.Clamp(r.hour+hour,-1,23);
+                    r.hour=Number("START TIME",r.hour,1,-1,23,display:r.hour<0?"MAP TIME":r.hour.ToString("00")+" : 00");
+
                     r.cinema=Flip("ENDING CAMERA",r.cinema);
                     r.movieSeconds=Number("LIFT DURATION",(int)r.movieSeconds,1,4,24,r.cinema," S");
                     r.certificates=Flip("SPECIAL AWARDS",r.certificates);
@@ -214,7 +223,7 @@ namespace ValleyCamcorder {
             if(Choice(new Rect(30,647,208,50),"DEFAULTS")){
                 BattleRules.Selection=BattleRules.MenuPreset(r.mode);BattleRules.Selection.difficulty=difficulty;
             }
-            Caption(new Rect(257,648,447,48),BattleRules.Title(r.mode)+"   /   "+r.Players+" NPC",21,paper);
+            NumberPrompt(r);
         }
     }
 }

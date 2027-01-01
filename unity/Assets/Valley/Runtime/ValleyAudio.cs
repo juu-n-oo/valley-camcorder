@@ -90,6 +90,10 @@ namespace ValleyCamcorder
             29=>new GunTone("M1887",    .867f,.43f,2,3,2,1), // CheyTac
             ValleyEagle.M60=>new GunTone("M30",.859f,.47f,0,2,2,2),
             ValleyEagle.Pecheneg=>new GunTone("M1897",.916f,.45f,1,1,0,1),
+            ValleyEagle.FN2000=>new GunTone("Glock",1.054f,.30f,2,1,2,0),
+            ValleyEagle.SCAR=>new GunTone("Eagle",.890f,.42f,0,2,1,2),
+            ValleyEagle.MP7=>new GunTone("Mac10",1.112f,.27f,0,0,3,1),
+            ValleyEagle.TEC9=>new GunTone("Uzi",.982f,.35f,1,1,0,1),
             _=>default
         };
         readonly Dictionary<string,Dictionary<string,AudioClip>> fieldLayers=new();
@@ -116,6 +120,22 @@ namespace ValleyCamcorder
                 "Strip" when ValleyEagle.IsBeltGun(slot)=>"StripPress",
                 "Latch" when ValleyEagle.IsBeltGun(slot)=>"StripLock",
                 "Rack" when ValleyEagle.IsBeltGun(slot)=>"TopBolt",
+                "Vent" when slot==ValleyEagle.FN2000=>covered?"Tone20Room":(shots&1)==0?"ServiceReportB":"ServiceReport",
+                "Vent" when slot==ValleyEagle.SCAR=>covered?"Tone22Room":(shots&1)==0?"HeavyPulse":"Tone22Fire",
+                "Vent" when slot==ValleyEagle.MP7=>terminal?"DoorLast":(shots&1)==0?"DoorBurst":"LightPulse",
+                "Vent" when slot==ValleyEagle.TEC9=>terminal?"LightStop":(shots&1)==0?"DoorBurst":"LightPulse",
+                "Latch" when slot==ValleyEagle.FN2000=>"Tone20Latch",
+                "Seat" when slot==ValleyEagle.FN2000=>"Tone20Seat",
+                "Rack" when slot==ValleyEagle.FN2000=>"Tone20Rack",
+                "Latch" when slot==ValleyEagle.SCAR=>"Tone22Latch",
+                "Seat" when slot==ValleyEagle.SCAR=>"Tone22Seat",
+                "Rack" when slot==ValleyEagle.SCAR=>"Tone22Rack",
+                "Rack" when slot==ValleyEagle.MP7=>"CompactSlide",
+                "Rack" when slot==ValleyEagle.TEC9=>"TopBolt",
+                "SlideOut" when ValleyEagle.IsServiceGun(slot)=>"MagCatch",
+                "Lift" when ValleyEagle.IsServiceGun(slot)=>"StripLift",
+                "Latch" when ValleyEagle.IsServiceGun(slot)=>"Catch",
+                "Seat" when ValleyEagle.IsServiceGun(slot)=>"Seat",
                 "Vent" when slot==6=>terminal?"HeavyStop":"HeavyPulse",
                 "Vent" when slot==9=>terminal?"LightStop":"LightPulse",
                 "Rack" when slot==6&&terminal=>"HeavyRelease",

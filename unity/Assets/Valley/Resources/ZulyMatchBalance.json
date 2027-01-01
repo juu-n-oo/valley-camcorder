@@ -32,6 +32,7 @@
   "burnerUpgrade": 45,
   "trackUpgrade": 140,
   "airshipFactor": 5,
+  "airReplacementSeconds": 180,
   "airPhotoSeconds": 180,
   "airIntelSeconds": 120,
   "airSupplySeconds": 150,
