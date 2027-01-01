@@ -55,7 +55,7 @@ namespace ValleyCamcorder {
             float best=float.PositiveInfinity;
             for(int i=0;i<=Rules.Players;i++){
                 var friend=members[i];
-                if(i==m.index||friend.team!=m.team||friend.item>=0||!Alive(i))continue;
+                if(i==m.index||Foes(friend,m)||friend.item>=0||!Alive(i))continue;
                 var actor=Actor(i);
                 int hp=i==0?player.Health:actor.Health;
                 if(hp>(i==previous?80:62))continue;

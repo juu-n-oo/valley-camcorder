@@ -10,7 +10,7 @@ namespace ValleyCamcorder
         internal Limit LimitAt(Vector3 at)
         {
             if(!world.Map.Walkable(at))return Limit.Perimeter;
-            if(StrategicView&&(StrategicView.Restricted(at,false)||StrategicView.Solo&&StrategicView.Restricted(at,true)))
+            if(StrategicView&&(StrategicView.Restricted(at,false)||StrategicView.NoAllies&&StrategicView.Restricted(at,true)))
                 return Limit.Headquarters;
             return Limit.None;
         }

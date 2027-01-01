@@ -9,7 +9,7 @@ namespace ValleyCamcorder {
         readonly List<Vector3> wrecks=new(32);
         internal bool RulesFriendly=>Managed&&Rules.friendlyFire;
         bool MatchCanSpawn(string id,int team,bool local){
-            if(resultLocked||team<0||team>=sides.Length||sides[team].outOfPlay||!byLabel.TryGetValue(id,out var p))return false;
+            if(resultLocked||team<0||team>=sides.Length||sides[team].outOfPlay&&!(local&&SoloMission)||!byLabel.TryGetValue(id,out var p))return false;
             if(DeploymentAllowed!=null&&!DeploymentAllowed(id,0))return false;
             if(Home==null)return local&&p.home&&p.owner>=0&&!sides[p.owner].outOfPlay&&
                 (Rules.Individual||Rules.playerTeam<0||Rules.playerTeam==p.owner);
@@ -20,23 +20,23 @@ namespace ValleyCamcorder {
             return !p.locked||team==0&&p.sector==front-1;
         }
         internal bool SpectatorOnly=>Managed&&members!=null&&
-            (sides[PlayerTeam].outOfPlay||members[0].dead&&!CanDeploy(members[0],false));
+            (!SoloMission&&sides[PlayerTeam].outOfPlay||members[0].dead&&!CanDeploy(members[0],false));
         bool CanDeploy(BattleMember m,bool checkClock=true){
-            if(resultLocked||m.removed||sides[m.team].outOfPlay||checkClock&&m.respawnAt>roundTime)return false;
+            if(resultLocked||m.removed||!Independent(m.index)&&sides[m.team].outOfPlay||checkClock&&m.respawnAt>roundTime)return false;
             if(m.deployments==0)return true;
             if(!m.dead)return false;
             if(Rules.mode==BattleKind.LastStanding&&m.deaths>=Rules.lives)return false;
             if(Rules.unlimitedRespawn)return true;
             if(State==BattlePhase.Overtime&&!Rules.Front&&Rules.mode!=BattleKind.Escort&&
                (!Rules.overtimeSpawn||Rules.mode==BattleKind.LastStanding))return false;
-            return !Rules.Tickets||Rules.Front&&m.team==1||sides[m.team].tickets>0;
+            return Independent(m.index)||!Rules.Tickets||Rules.Front&&m.team==1||sides[m.team].tickets>0;
         }
         internal bool CanDispatch(int slot)=>ActiveRival(slot)&&CanDeploy(members[slot+1]);
         internal bool VehicleBay(string site,ValleyCharacterDemo driver,int kind){
             if(!Managed)return CanSpawn(site,driver&&driver.Opposition);
             return MatchCanSpawn(site,TeamOf(driver),!driver)&&EquipmentAllowed(site,kind,driver);
         }
-        bool SafePad(Vector3 point,int team,bool local,out bool exposed,bool indoor=false){
+        bool SafePad(Vector3 point,int team,bool local,out bool exposed,bool indoor=false,bool preferCover=false){
             exposed=false;
             if(!layout.Contains(point)||!indoor&&(!player.world.Map.Walkable(point)||player.world.Map.UnsafeBank(point)||
                 player.world.Map.RiverAbove(point+Vector3.up*.12f)))return false;
@@ -49,15 +49,15 @@ namespace ValleyCamcorder {
             if(Rules.mode is BattleKind.CaptureTheFlag or BattleKind.Escort){
                 foreach(var item in cargo)if(item.carrier<0&&(point-item.position).sqrMagnitude<2.25f)return false;
             }
-            if(!local&&StagingBattle&&selected!=null&&((point-selected.ground).sqrMagnitude<(Rules.Individual?81:6)||
+            if(!local&&StagingBattle&&selected!=null&&((point-selected.ground).sqrMagnitude<(Rules.Individual||SoloMission?81:6)||
                 InReservedLane(point)))return false;
             for(int i=0;i<members.Length;i++){
                 if(!Alive(i))continue;
                 var p=Where(i);float d=(point-p).sqrMagnitude;
                 if(d<2.25f)return false;
-                if(members[i].team==team)continue;
+                if(members[i].team==team&&!(SoloMission&&local!=(i==0)))continue;
                 if(d<81)return false;
-                if(d<45*45&&!exposed){
+                if(!exposed&&d<(preferCover?96*96:45*45)){
                     var eye=p+Vector3.up*1.06f;
                     var chest=point+Vector3.up*.81f;
                     if(!ClosedToControl(eye,chest)&&CanopyLoss(eye,chest)<.72f)exposed=true;
@@ -98,7 +98,7 @@ namespace ValleyCamcorder {
                 if(!Survey(home.point+dir*radius,out var point)||Mathf.Abs(point.y-home.point.y)>4||
                     !SafePad(point,member.team,false,out var exposed))continue;
                 float nearest=(home.point-point).sqrMagnitude;
-                for(int n=0;n<=Rules.Players;n++)if(Alive(n)&&members[n].team!=member.team)
+                for(int n=0;n<=Rules.Players;n++)if(Alive(n)&&Foes(members[n],member))
                     nearest=Mathf.Min(nearest,(Where(n)-point).sqrMagnitude);
                 float score=Mathf.Sqrt(nearest)+(exposed?0:9);
                 if(score<=best)continue;
@@ -182,7 +182,7 @@ namespace ValleyCamcorder {
             var m=members[index];var side=sides[m.team];
             if(index==0){awaitingPlayer=false;playerRounds=player.Equipment?.Shots??0;}
             if(m.deployments>0&&!m.dead)return;
-            if(m.deployments>0&&Rules.Tickets&&!Rules.unlimitedRespawn&&(!Rules.Front||m.team==0)){
+            if(!Independent(index)&&m.deployments>0&&Rules.Tickets&&!Rules.unlimitedRespawn&&(!Rules.Front||m.team==0)){
                 side.ShiftTickets(-1);lastCost=side.name+" DEPLOY -1";
             }
             m.lastDamager=-1;
@@ -232,7 +232,7 @@ namespace ValleyCamcorder {
             victim.damageTime[attacker.index]=roundTime;
             victim.lastDamager=attacker.index;
             attacker.hits++;attacker.damageOut+=damage;
-            if(attacker.team!=victim.team)EconomyReview?.Combat(attacker,1);
+            if(Foes(attacker,victim))EconomyReview?.Combat(attacker,1);
         }
         internal void RecordLoss(ValleyCharacterDemo target,int amount){
             if(!MatchLive||amount<=0)return;
@@ -249,7 +249,7 @@ namespace ValleyCamcorder {
             if(m.dead||resultLocked)return;
             CloseLife(m);m.dead=true;m.deaths++;m.chain=0;
             if(m.deaths==1)m.firstLoss=roundTime;
-            var side=sides[m.team];side.deaths++;
+            var side=sides[m.team];if(!Independent(m.index))side.deaths++;
             m.respawnAt=roundTime+Rules.respawn;
             if(m.index==0)awaitingPlayer=true;
             var deathPoint=Where(m.index);
@@ -259,19 +259,20 @@ namespace ValleyCamcorder {
             int causeIndex=m.lastDamager;
             if(causeIndex<0||roundTime-m.damageTime[causeIndex]>7)causeIndex=m.index;
             var source=members[causeIndex];
-            bool valid=source.team!=m.team;
+            bool valid=Foes(source,m);
             if(valid){
                 source.frags++;source.chain++;source.longest=Math.Max(source.longest,source.chain);
-                sides[source.team].kills++;
+                if(causeIndex==0&&RandomInsertion)CountNajinKill(m.index);
+                if(!Independent(causeIndex))sides[source.team].kills++;
                 EconomyReview?.Combat(source,2);
                 Reward(source,Rules.killPoints,"KILL");
-                if(Rules.mode is BattleKind.TeamDeathmatch or BattleKind.FreeForAll or BattleKind.Sandbox)
+                if(!Independent(causeIndex)&&Rules.mode is BattleKind.TeamDeathmatch or BattleKind.FreeForAll or BattleKind.Sandbox)
                     sides[source.team].points++;
                 for(int k=0;k<m.damageTime.Length;k++){
-                    if(k==causeIndex||roundTime-m.damageTime[k]>9||members[k].team!=source.team)continue;
+                    if(k==causeIndex||roundTime-m.damageTime[k]>9||Foes(members[k],source))continue;
                     members[k].assists++;Reward(members[k],Rules.assistPoints,"ASSIST");
                 }
-            }else if(Rules.penalties&&Rules.mode is BattleKind.TeamDeathmatch or BattleKind.FreeForAll){
+            }else if(!Independent(m.index)&&Rules.penalties&&Rules.mode is BattleKind.TeamDeathmatch or BattleKind.FreeForAll){
                 side.points--;Reward(source,-Rules.teamPenalty,"PENALTY",false);
             }
             if(m.index==0||causeIndex==0)actionText=source.name+"  >  "+m.name;
@@ -291,7 +292,7 @@ namespace ValleyCamcorder {
                     var actor=Actor(i);
                     if(i==0?player.Health<=0:!actor||actor.Health<=0)Death(m);
                 }
-                var side=sides[m.team];if(side.outOfPlay)continue;
+                var side=sides[m.team];if(Independent(i)||side.outOfPlay)continue;
                 if(Alive(i))side.alive++;
                 // A spare life is not a respawn during sudden death.
                 if(Rules.mode!=BattleKind.LastStanding||!m.dead||CanDeploy(m,false))side.remaining++;
@@ -301,7 +302,7 @@ namespace ValleyCamcorder {
             // Keep the roster for the final ledger. Retire the scene actors
             // from target searches and vehicle seats without awarding a kill.
             for(int i=0;i<members.Length;i++){
-                var m=members[i];if(m.team!=team||m.removed)continue;
+                var m=members[i];if(Independent(i)||m.team!=team||m.removed)continue;
                 CloseLife(m);m.dead=true;inPost[i]=-1;
                 if(i==0){
                     player.EndPhone(false);player.RetireFromMatch();
@@ -338,7 +339,7 @@ namespace ValleyCamcorder {
                             bool passenger=false;
                             for(int j=1;j<car.places.Length;j++){
                                 var seat=car.places[j];
-                                if(!seat.Settled||TeamOf(seat.actor)!=m.team)continue;
+                                if(!seat.Settled||Enemies(a,seat.actor))continue;
                                 passenger=true;break;
                             }
                             if(passenger){

@@ -279,7 +279,7 @@ namespace ValleyCamcorder {
             foreach(string id in new[]{"SW HQ","NE HQ"}){
                 var center=id=="SW HQ"?sw:ne;
                 var toward=(id=="SW HQ"?ne-sw:sw-ne);toward.y=0;toward.Normalize();
-                bool rival=protectedMode&&id!=Home;
+                bool rival=protectedMode&&(SoloMission||id!=Home);
                 var limit=rival?ValleyPlayer.Limit.Headquarters:ValleyPlayer.Limit.None;
                 bool ring=player.LimitAt(center)==limit&&player.LimitAt(center+toward*(ProtectedRadius-.05f))==limit&&
                     player.LimitAt(center+toward*(ProtectedRadius+.05f))==ValleyPlayer.Limit.None&&

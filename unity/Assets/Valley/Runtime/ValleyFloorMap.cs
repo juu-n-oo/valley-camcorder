@@ -103,7 +103,9 @@ namespace ValleyCamcorder
             return p.InBuilding&&p.level.building==chartRoom.number&&p.level.floor==chartStorey;
         }
         bool SurveyUnit(Vector3 at,int team){
-            if(!ValleyBlock.Active)return true;
+            // The small chart is still clipped to its map rectangle. The arrows
+            // preserve floor direction even for hostiles above or below Najin.
+            if(!ValleyBlock.Active||NoAllies)return true;
             if(!ValleyTower.TryLocate(at,out int house,out int floor,out _))return chartRoom==null||OpenSurvey;
             if(chartRoom!=null&&house==chartRoom.number&&floor==chartStorey)return true;
             // Other floors are visible as team information only on the overview.

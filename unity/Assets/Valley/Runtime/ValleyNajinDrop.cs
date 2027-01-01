@@ -7,6 +7,19 @@ namespace ValleyCamcorder
         // A private ticket keeps the team's inventory, credit and respawn rules
         // without moving the actual HQ marker or letting a map click fix the drop.
         internal bool RandomInsertion=>Managed&&FieldUniform.Role==FieldRole.Najin&&Rules.mode!=BattleKind.Tag;
+        // Slot zero keeps a valid depot for the equipment UI. It has no squad
+        // in a team match. Individual modes already give it a private side.
+        internal bool NoAllies=>Solo||RandomInsertion;
+        internal bool SoloMission=>RandomInsertion&&!Rules.Individual;
+        bool Independent(int index)=>index==0&&SoloMission;
+        bool Foes(BattleMember a,BattleMember b)=>a!=b&&
+            (a.team!=b.team||Independent(a.index)||Independent(b.index));
+        int bearKills,rabbitKills;
+        void CountNajinKill(int index){
+            var actor=Actor(index);
+            if(actor?actor.Rabbit:IsRabbit(index-1))rabbitKills++;else bearKills++;
+            hudFresh=0;
+        }
         readonly System.Random dropRandom=new System.Random();
         Site dropTicket;
         bool dropReady;
@@ -50,12 +63,14 @@ namespace ValleyCamcorder
             Block(caption,shadowBlue);
             Print(caption,digits,15*scale,ValleyOsd.Cyan,"NAJIN   /   RANDOM DEPLOY");
         }
-        bool OffPost(Vector3 spot){
-            if(Restricted(spot,false)||SupplyCut(spot))return false;
+        bool OffPost(Vector3 spot,bool opening){
+            if(Restricted(spot,false)||Restricted(spot,true)||SupplyCut(spot))return false;
             if(hasLastDrop&&(lastDrop-spot).sqrMagnitude<24*24)return false;
             foreach(var site in sites){
                 var d=site.marker-spot;
-                float clearance=IsHq(site.label)?52:14;
+                // Troops fan out after the first drop has been reserved. An
+                // empty HQ can become an exposed lane before the phone closes.
+                float clearance=IsHq(site.label)?(opening?96:52):14;
                 if(d.x*d.x+d.z*d.z<clearance*clearance)return false;
             }
             return true;
@@ -71,8 +86,10 @@ namespace ValleyCamcorder
             for(int i=0;i<144;i++){
                 float u=.055f+.89f*(float)dropRandom.NextDouble(),v=.055f+.89f*(float)dropRandom.NextDouble();
                 var probe=layout.World(new Vector2(Mathf.Lerp(lo.x,hi.x,u),Mathf.Lerp(lo.y,hi.y,v)));
-                if(!OffPost(probe)||!FindGround(probe,true,out var pad)||
-                    !SafePad(pad,PlayerTeam,true,out var visible)||visible)continue;
+                // Prefer cover before relaxing the extra distance on busy maps.
+                bool sheltered=i<108;
+                if(!OffPost(probe,sheltered)||!FindGround(probe,true,out var pad)||!OffPost(pad,sheltered)||
+                    !SafePad(pad,PlayerTeam,true,out var visible,preferCover:sheltered)||visible)continue;
                 Vector3 towards=Frontline(pad);
                 if(mounted){
                     bool free=false;

@@ -65,6 +65,7 @@ namespace ValleyCamcorder {
         internal float HudOpacity=>MatchEnded?1-Smooth(filmTime/.86f):debugMatch&&!MapPaused?0:1;
         internal float FilmTime=>filmTime;
         internal string Outcome=>cause==BattleCause.Withdrawn?"MATCH ABORTED":
+            SoloMission?NajinOutcome:
             victor<0?"DRAW":victor==PlayerTeam?"VICTORY":
             Rules.mode==BattleKind.MultiFaction&&sides[PlayerTeam].outOfPlay?"TEAM ELIMINATED":"DEFEAT";
         internal string MatchReason=>cause switch {

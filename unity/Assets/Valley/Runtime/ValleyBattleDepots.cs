@@ -49,7 +49,7 @@ namespace ValleyCamcorder {
             System.Array.Clear(nextCollection,0,nextCollection.Length);
         }
         BattlePost CurrentRack(int index){
-            if(!MatchLive||!Rules.allowVehicles||(!Rules.Posts&&!IsLand)||!Alive(index)||
+            if(!MatchLive||Independent(index)||!Rules.allowVehicles||(!Rules.Posts&&!IsLand)||!Alive(index)||
                 !CanMount(Actor(index))||roundTime<nextCollection[index])return null;
             var m=members[index];
             if(m.item>=0||m.lastDamager>=0&&roundTime-m.damageTime[m.lastDamager]<3)return null;
@@ -79,7 +79,7 @@ namespace ValleyCamcorder {
             // The deployment sliders also govern in-person NPC purchases.
             int bike=0,motor=0,team=members[k].team;
             for(int i=1;i<=Rules.Players;i++){
-                if(members[i].team!=team||!Alive(i))continue;
+                if(Independent(i)||members[i].team!=team||!Alive(i))continue;
                 var a=Actor(i);
                 if(a.patrolBike)bike++;
                 if(a.armor&&(a.armor.Scout?a.armor.places[0].actor:a.armor.npc)==a)motor++;
@@ -167,7 +167,7 @@ namespace ValleyCamcorder {
             // A rival can enter between the 10 Hz ownership checks. The
             // point cannot issue a vehicle while that new contest is pending.
             for(int i=0;i<=Rules.Players;i++){
-                if(members[i].team==members[k].team||!Alive(i))continue;
+                if(!Foes(members[i],members[k])||!Alive(i))continue;
                 var spot=Where(i);
                 if(IsLand?CellAt(spot)==CellAt(p.point):EligiblePost(p,spot))return false;
             }
@@ -279,7 +279,7 @@ namespace ValleyCamcorder {
                 var delta=Where(i)-origin;
                 float gap=delta.sqrMagnitude;
                 if(gap>13*13)continue;
-                if(members[i].team!=crew.team&&gap<avoid)return false;
+                if(Foes(members[i],crew)&&gap<avoid)return false;
                 // Don't drive straight into a squadmate during camera handoff.
                 float along=Mathf.Clamp(Vector3.Dot(delta,axis),0,8);
                 if((delta-axis*along).sqrMagnitude<1.32f*1.32f)return false;

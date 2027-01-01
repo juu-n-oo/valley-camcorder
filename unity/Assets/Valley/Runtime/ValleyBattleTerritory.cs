@@ -155,7 +155,7 @@ namespace ValleyCamcorder {
             if(grid==null)return;
             int count=0;gridContested=false;
             for(int i=0;i<members.Length;i++){
-                if(!Alive(i)){inPost[i]=-1;continue;}
+                if(Independent(i)||!Alive(i)){inPost[i]=-1;continue;}
                 var pos=Where(i);int k=CellAt(pos);
                 if(k<0||grid[k]==null||grid[k].home||!Adjacent(grid[k],members[i].team)||
                     !player.world.Map.Walkable(pos)){inPost[i]=-1;continue;}

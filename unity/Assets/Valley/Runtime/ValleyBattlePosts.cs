@@ -174,7 +174,7 @@ namespace ValleyCamcorder {
             foreach(var s in sides)s.posts=0;
             foreach(var p in objectives)Array.Clear(p.present,0,p.present.Length);
             for(int i=0;i<members.Length;i++){
-                if(Alive(i))PostContribution(i,Where(i));else inPost[i]=-1;
+                if(!Independent(i)&&Alive(i))PostContribution(i,Where(i));else inPost[i]=-1;
             }
             foreach(var entry in participants){
                 if(!entry.Key||!entry.Key.gameObject.activeInHierarchy||entry.Key.GetComponentInParent<ValleyCharacterDemo>())continue;
@@ -203,7 +203,7 @@ namespace ValleyCamcorder {
                 int team=evt/3,action=evt%3;
                 if(action!=2){
                     changed=true;nextStrategy=0;
-                    message=p.id+(action==1?" NEUTRAL":team==PlayerTeam?" SECURED":" LOST");
+                    message=p.id+(action==1?" NEUTRAL":SoloMission?"   /   "+sides[team].name:team==PlayerTeam?" SECURED":" LOST");
                     announcement=3;
                     FieldTrace.Record($"FRONT capture {p.id} team={team} old={old} new={p.owner} time={roundTime:F1}");
                 }

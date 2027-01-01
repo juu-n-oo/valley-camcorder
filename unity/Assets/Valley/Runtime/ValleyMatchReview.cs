@@ -132,9 +132,9 @@ namespace ValleyCamcorder {
                 Debug.Log($"MATCH STREETS loaded={streets!=null} connected={connected}");
                 if(!connected)return false;
             }
-            if(Rules.LocalSeat||spectator)foreach(var s in sides){
+            if(Rules.LocalSeat||spectator||SoloMission&&Rules.balance)foreach(var s in sides){
                 int slots=0;
-                for(int i=spectator?1:0;i<=Rules.Players;i++)if(members[i].team==s.id&&!members[i].removed)slots++;
+                for(int i=spectator||SoloMission?1:0;i<=Rules.Players;i++)if(members[i].team==s.id&&!members[i].removed)slots++;
                 if(slots!=Rules.npcs){Debug.LogError($"MATCH unbalanced side={s.id} slots={slots} expected={Rules.npcs}");return false;}
             }
             if((Rules.mode==BattleKind.MultiFaction||BattleRules.Has("--match-aid"))&&!SupportKitsBalanced())return false;
@@ -417,13 +417,21 @@ namespace ValleyCamcorder {
             if(Rules.mode==BattleKind.MultiFaction){
                 int retired=0,ghosts=0;
                 foreach(var m in boardRanks){
-                    if(!sides[m.team].outOfPlay)continue;
+                    if(Independent(m.index)||!sides[m.team].outOfPlay)continue;
                     retired++;
                     if(!m.dead||(m.index==0?player.Car||player.Bicycle:Actor(m.index)))ghosts++;
                 }
                 foreach(var p in objectives)if(p.lead>=0&&sides[p.lead].outOfPlay||p.owner>=0&&sides[p.owner].outOfPlay)ghosts++;
                 Debug.Log($"MATCH RETIRE count={retired} ghosts={ghosts} spans={spans}");
                 if(ghosts!=0||method=="tickets"&&retired==0)return false;
+            }
+            if(SoloMission){
+                int place=1;
+                foreach(var m in boardRanks)if(m.frags>local.frags)place++;
+                bool mission=local.frags==bearKills+rabbitKills&&ranks[0]==place&&
+                    ResultSummary.Contains(NajinResult)&&Outcome!="VICTORY"&&Outcome!="DEFEAT";
+                Debug.Log($"MATCH HUNT RESULT kills={local.frags} bear={bearKills} rabbit={rabbitKills} rank={ranks[0]} outcome={Outcome} pass={mission}");
+                if(!mission)return false;
             }
             if(Rules.Individual&&victor>=0){
                 Debug.Log($"MATCH RANK winner={victor} rank={ranks[victor]} side={sideRanks[0].id} points={sides[victor].points}");
@@ -698,7 +706,7 @@ namespace ValleyCamcorder {
             }
             if(moments)Debug.Log("MATCH EVIDENCE liveImages=True timingsComparable=False");
             if(full){
-                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-marksman","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-counter","--match-foot-probe","--match-friendly","--match-levels","--match-level-trip","--match-level-end","--terrain-review"}){
+                foreach(var flag in new[]{"--match-field-order","--match-field-npc","--match-depot","--match-depot-audit","--match-supply","--match-marksman","--match-sight","--match-occupy","--match-rate","--match-pass-drill","--match-aid","--match-token","--match-remote","--match-desk","--match-controls","--match-end","--match-start","--match-team3","--match-interior","--match-scope","--match-redeploy","--match-board-flow","--match-tag","--match-tag-turn","--match-land","--match-counter","--match-foot-probe","--match-friendly","--match-hunt","--match-levels","--match-level-trip","--match-level-end","--terrain-review"}){
                     if(BattleRules.Has(flag)){Fail("incompatible natural match argument "+flag);yield break;}
                 }
                 if(rules.mode==BattleKind.Sandbox||rules.minutes<=0||watch&&(rules.Individual||rules.mode==BattleKind.Tag)){
@@ -749,6 +757,7 @@ namespace ValleyCamcorder {
             if(boardCommand!=0&&!field.SelectDeployment(home,initial)){Fail("select "+home+" "+initial);yield break;}
             bool auditLane=BattleRules.Has("--match-lane-check");
             if(auditLane&&!field.ProbeLanding()){Fail("blocked departure");yield break;}
+            if(BattleRules.Has("--match-hunt"))field.StageHuntReview();
             float timeout=Time.realtimeSinceStartup+75;
             while(field.Active&&Time.realtimeSinceStartup<timeout)yield return null;
             if(field.Active||!player.view.enabled||!field.MatchLive){Fail("deploy "+field.State);yield break;}
@@ -854,6 +863,10 @@ namespace ValleyCamcorder {
                 if(full){Fail("use a separate climb review");yield break;}
                 yield return field.ReviewClimb(climb,screens?Save:null);
                 ok&=field.ClimbPassed;
+            }
+            if(BattleRules.Has("--match-hunt")){
+                yield return field.ReviewNajinHunt(screens?Save:null);
+                ok&=field.HuntReviewOK;
             }
             if(BattleRules.Has("--match-friendly")){
                 // A hidden player cannot repaint IMGUI. Capture only the three world

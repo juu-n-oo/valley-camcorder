@@ -53,7 +53,7 @@ namespace ValleyCamcorder {
     }
     public sealed partial class ValleyStrategicView {
         sealed class Machine {
-            internal int issuer=-1,side=-1,striker=-1;
+            internal int issuer=-1,striker=-1,driver=-1;
             internal float at=-100,contact=-100,previous=100;
             internal bool fixedUp,stalled;
             internal Vector3 jam;
@@ -62,19 +62,19 @@ namespace ValleyCamcorder {
         readonly Dictionary<ValleyBicycle,Machine> wheelPool=new();
         readonly List<ValleyBicycle> expiredBikes=new();
         void MarkOperator(Machine machine,ValleyCharacterDemo actor){
-            machine.side=TeamOf(actor);
+            machine.driver=Member(actor)?.index??-1;
             machine.at=roundTime;
         }
         internal void TrackVehicle(ValleyHouseArmor vehicle,ValleyCharacterDemo driver){
             if(!Managed||!vehicle)return;
-            var m=new Machine{issuer=TeamOf(driver)};
+            var m=new Machine{issuer=!driver&&SoloMission?-1:TeamOf(driver)};
             motorPool[vehicle]=m;
             if(vehicle.DrivesMatchVehicle(driver))MarkOperator(m,driver);
         }
         internal void TrackBike(ValleyBicycle bike,ValleyCharacterDemo rider){
             if(!Managed||!bike)return;
             bike.MatchField=this;
-            wheelPool[bike]=new Machine{issuer=TeamOf(rider)};
+            wheelPool[bike]=new Machine{issuer=!rider&&SoloMission?-1:TeamOf(rider)};
         }
         internal void VehicleContact(ValleyHouseArmor vehicle,bool local,ValleyCharacterDemo shooter){
             if(!MatchLive||!motorPool.TryGetValue(vehicle,out var m))return;
@@ -103,14 +103,17 @@ namespace ValleyCamcorder {
                 var owner=sides[m.issuer];
                 owner.vehicles=Mathf.Max(0,owner.vehicles-value*.46f);
             }
-            if(m.side<0||roundTime-m.at>Rules.driverCreditSeconds)return;
+            if(m.driver<0||roundTime-m.at>Rules.driverCreditSeconds)return;
             if(m.striker<0||roundTime-m.contact>Rules.damageCreditSeconds)return;
             var attacker=members[m.striker];
-            if(attacker.team==m.side)return;
+            if(!Foes(attacker,members[m.driver]))return;
             // Combat scoring can be tuned independently of Total War supply loss.
             value=Rules.WreckValue(value);
-            attacker.vehicles++;sides[attacker.team].destroyed++;
-            if(Rules.mode==BattleKind.VehicleWarfare)sides[attacker.team].points+=value;
+            attacker.vehicles++;
+            if(!Independent(attacker.index)){
+                sides[attacker.team].destroyed++;
+                if(Rules.mode==BattleKind.VehicleWarfare)sides[attacker.team].points+=value;
+            }
             Reward(attacker,Rules.vehiclePoints*value,"VEHICLE");
         }
         void FleetStatistics(){

@@ -84,7 +84,8 @@ namespace ValleyCamcorder {
         }
         internal BattleRules Copy()=> (BattleRules)MemberwiseClone();
         internal int Formation(int slot)=>Mathf.Max(0,slot)/Mathf.Max(1,teams);
-        internal bool LocalSeat=>balance&&npcs>0&&!Individual&&mode!=BattleKind.Tag;
+        [NonSerialized] internal bool independentSeat;
+        internal bool LocalSeat=>balance&&npcs>0&&!Individual&&!independentSeat&&mode!=BattleKind.Tag;
         // F10 seats belong to this live match and are not part of a saved preset.
         [NonSerialized] internal int extraNpcSlots;
         internal int Players=>Mathf.Clamp(npcs*teams-(LocalSeat?1:0)+extraNpcSlots,0,ValleyPlayer.PatrolCapacity);

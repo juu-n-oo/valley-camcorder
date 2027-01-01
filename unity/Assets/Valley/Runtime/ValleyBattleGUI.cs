@@ -58,8 +58,17 @@ namespace ValleyCamcorder {
             hudTimer=(State==BattlePhase.Overtime?"OT "+TapeTime(overtime):Rules.minutes==0?TapeTime(roundTime):TapeTime(Mathf.Ceil(timeLeft)));
             hudLine=BattleRules.Title(Rules.mode);
             hudProgress=null;hudTarget=null;hudTeam=hudMore=null;hudFocus=null;
+            if(SoloMission){
+                hudFromCamera=deskLens==2||stage==Stage.Observing;
+                hudLocation=hudFromCamera?strategic.transform.position:player.transform.position;
+                hudLine="NAJIN   /   MOST KILLS";
+                hudTeam=NajinTally;
+                objectiveLine=null;
+                return;
+            }
             if(Rules.Front)hudLine+="   "+(front+1)+" / "+(finalSector+1);
             if(Rules.Individual){
+                if(RandomInsertion)hudMore=NajinTally;
                 int lead=Leader();hudTeam="YOU "+side.points+"   /   "+(lead<0?"TIED":"LEAD "+sides[lead].points)+"   /   TARGET "+Rules.target;
                 if(Rules.mode==BattleKind.LastStanding){
                     int left=0;foreach(var entry in sides)left+=entry.alive;hudTeam="ALIVE   "+left;
@@ -210,7 +219,7 @@ namespace ValleyCamcorder {
                         else Board();
                     }
                     else FilmOverlay(full);
-                }else if(!debugMatch&&!OpenSurvey&&Event.current.type==EventType.Repaint)LiveHUD();
+                }else if(!debugMatch&&!OpenSurvey&&!(SoloMission&&stage==Stage.Selecting)&&Event.current.type==EventType.Repaint)LiveHUD();
                 if(debugMatch){
                     if(deskPreview!=PreviewMode.Off&&filmBlack>0&&Event.current.type==EventType.Repaint)
                         Block(new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale),new Color(0,0,0,filmBlack));
@@ -330,10 +339,20 @@ namespace ValleyCamcorder {
             foreach(var p in skirmishes)Mark(p,amber,9,true);
             foreach(var p in wrecks)Mark(p,Color.white,8,true);
             foreach(var x in finalCars)Mark(x.point,ValleyOsd.Yellow,x.bicycle?7:12);
+            enemyCount=0;
             foreach(var unit in finalUnits){
+                if(NoAllies){
+                    if(unit.index==0)Mark(unit.point,Color.white,12);
+                    else {
+                        var spot=FilmProject(unit.point,full);
+                        if(full.Contains(spot))enemyDots[enemyCount++]=BlipBox(spot,3);
+                    }
+                    continue;
+                }
                 if(unit.index==0)Mark(unit.point,Color.white,12);
                 Mark(unit.point,TeamTint(unit.team),unit.index==0?7:5);
             }
+            if(enemyCount!=0)PlotEnemies();
             Block(new Rect(124,568,712,35),shadowBlue);
             TapeLine(new Rect(128,568,164,35),"UNITS",18,Color.white);
             TapeLine(new Rect(292,568,164,35),"VEHICLES",18,ValleyOsd.Yellow);

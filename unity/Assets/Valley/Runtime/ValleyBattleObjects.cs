@@ -212,7 +212,7 @@ namespace ValleyCamcorder {
                     if(item.timer>0&&roundTime>=item.timer){ResetCargo(item);item.model.gameObject.SetActive(true);}
                     if(!item.visible)continue;
                     for(int i=0;i<members.Length;i++){
-                        if(!Alive(i))continue;
+                        if(Independent(i)||!Alive(i))continue;
                         var m=members[i];var pos=Where(i);
                         if((pos-item.position).sqrMagnitude>2.6f||Mathf.Abs(pos.y-item.position.y)>1.25f)continue;
                         if(haveLevels){
@@ -248,7 +248,7 @@ namespace ValleyCamcorder {
                     item.model.SetPositionAndRotation(at+Vector3.up*.56f-holder.forward*.16f,holder.rotation);
                 }
                 RecordSignal(item,Rules.carrierPing,elapsedTicks);
-                item.visible=CarrierReport(carrier.team,PlayerTeam,Rules.carrierPing,elapsedTicks);
+                item.visible=CarrierReport(carrier.team,SoloMission?-1:PlayerTeam,Rules.carrierPing,elapsedTicks);
                 var basePoint=basesByTeam[carrier.team].point;
                 if((basePoint-at).sqrMagnitude>30||Mathf.Abs(basePoint.y-at.y)>1.8f||
                     ClosedToControl(at+Vector3.up*.65f,basePoint+Vector3.up*.76f))continue;
@@ -307,7 +307,7 @@ namespace ValleyCamcorder {
             lane.previous=pos;lane.rotation=item.heading;BeginWheelStep();
             if(escortComplete||escortGoal>=escortRoute.Length)return;
             int attackers=0,defenders=0;
-            for(int i=0;i<members.Length;i++)if(Alive(i)&&EscortReach(pos,Where(i))){
+            for(int i=0;i<members.Length;i++)if(!Independent(i)&&Alive(i)&&EscortReach(pos,Where(i))){
                 if(members[i].team==0)attackers++;else defenders++;
             }
             escortActive=attackers>0;
@@ -340,7 +340,7 @@ namespace ValleyCamcorder {
                 if(Rules.minutes>0)timeLeft+=Rules.sectorSeconds;
                 if(State==BattlePhase.Overtime&&timeLeft>0){State=BattlePhase.Playing;overtime=0;abandoned=0;}
                 sides[0].points++;Notice("CHECKPOINT  "+sides[0].points+" / "+checkpointCount);
-                for(int i=0;i<members.Length;i++)if(Alive(i)&&members[i].team==0&&EscortReach(pos,Where(i))){
+                for(int i=0;i<members.Length;i++)if(!Independent(i)&&Alive(i)&&members[i].team==0&&EscortReach(pos,Where(i))){
                     members[i].goals++;Reward(members[i],Rules.objectivePoints,"ESCORT");
                 }
                 return;

@@ -926,7 +926,7 @@ namespace ValleyCamcorder
             Print(deploy,digits,18*scale,disabled?Color.gray:ValleyOsd.Yellow,
                 restricted?"RESTRICTED":OutOfStock?"EMPTY":TooExpensive?"LOW SCORE":DeploymentPrice>0?"BUY  "+DeploymentPrice:"DEPLOY");
             string wallet="SCORE  "+BalanceAtDeploy;
-            if(DeploymentAid>0)wallet+="  +  TEAM "+DeploymentAid+"  /  COST "+DeploymentPrice;
+            if(DeploymentAid>0)wallet+=(SoloMission?"  +  START ":"  +  TEAM ")+DeploymentAid+"  /  COST "+DeploymentPrice;
             else if(DeploymentPrice>0)wallet+="    /    "+(Solo?"COST":"RESERVED")+"  "+DeploymentPrice;
             var priceRow=new Rect(setup.x,setup.y-61*scale,440*scale,28*scale);
             Block(priceRow,shadowBlue);
@@ -939,6 +939,14 @@ namespace ValleyCamcorder
             if(blocked){
                 Block(status,shadowBlue);
                 Print(status,digits,17*scale,ValleyOsd.Yellow,landingReason??"LAUNCH AREA BLOCKED");
+            }
+            else if(SoloMission){
+                var wait=Mathf.CeilToInt(members[0].respawnAt-roundTime);
+                string order=SpectatorOnly?"SPECTATING":wait>0?"REDEPLOY IN   "+wait+" S":
+                    firstSpawn?NajinTally:
+                    "SOLO   /   GET THE MOST KILLS";
+                Panel(status,ValleyOsd.Shade,ValleyOsd.Blue);
+                Print(status,digits,16*scale,ValleyOsd.Yellow,order);
             }
             else if(GrantsActive&&!firstSpawn&&IsHq(selected.label)){
                 var side=sides[PlayerTeam];
@@ -1263,7 +1271,7 @@ namespace ValleyCamcorder
             if(play&&OpenSurvey)return;
             float scale=MapScale;
             var camera=play?player.view:strategic;
-            string nearby=play?OccupiedLabel():null;
+            string nearby=play&&!SoloMission?OccupiedLabel():null;
             bool showingRack=play&&Managed&&!OpenSurvey&&!string.IsNullOrEmpty(rackLabel);
             if(play){
                 anchoredCount=0;
@@ -1303,7 +1311,9 @@ namespace ValleyCamcorder
                 auditStart=anchoredCount;
                 AlliedMarkers(scale);
             }
-            if(StagingBattle&&stage==Stage.Selecting)FieldMarkers(scale);
+            bool fieldMap=StagingBattle&&stage==Stage.Selecting&&Event.current.type==EventType.Repaint;
+            if(fieldMap)FieldMarkers(scale);
+            bool huntMap=fieldMap&&NoAllies;
             if(play&&Event.current.type==EventType.Repaint)foreach(var bike in player.fleet){
                 if(!bike||bike.Occupied||!bike.Owner)continue;
                 var anchor=bike.FrameCentre;
@@ -1351,6 +1361,16 @@ namespace ValleyCamcorder
                 }else if(drawn>=pinLimit)break;
                 float height=(play?postInside?35:44:38)*scale,width=PinWidth(site.label,height,visibility?.level);
                 var rect=new Rect(screen.x-width*.5f,Screen.height-screen.y-height*.5f,width,height);
+                if(huntMap){
+                    // Keep Najin's HQ and objective names off soldiers. Only the
+                    // label moves, with a dotted leader to its original point.
+                    float inset=Mathf.Min(126*scale,Screen.height*.23f);
+                    var safe=new Rect(4*scale,inset,Screen.width-8*scale,Screen.height-inset*2);
+                    var actual=rect.center;
+                    rect=SiteCaption(actual,width,height,safe);
+                    PinTrail(actual,rect,scale);
+                    chartObstacles[chartCount++]=rect;
+                }
                 if(showingBays&&visibility!=null&&visibility.InBuilding&&site.planPin.width>0){
                     if(Event.current.type==EventType.Repaint)PinTrail(rect.center,site.planPin,scale);
                     rect=site.planPin;
@@ -1362,7 +1382,7 @@ namespace ValleyCamcorder
                 }
                 bool allowed=site.available&&CanSpawn(site.label)&&!Solo&&!RandomInsertion;
                 int owner=Managed?Ownership(site.label):-1;
-                bool enemy=Managed&&Home!=null?owner>=0&&owner!=PlayerTeam:CanSpawn(site.label,true)||Solo&&CanSpawn(site.label);
+                bool enemy=Managed&&Home!=null?owner>=0&&(NoAllies||owner!=PlayerTeam):CanSpawn(site.label,true)||Solo&&CanSpawn(site.label);
                 bool focus=allowed&&!play&&(selected==site||rect.Contains(Event.current.mousePosition))&&site.available;
                 var ink=focus?ValleyOsd.Blue:allowed||enemy?Color.white:new Color(.82f,.86f,.94f);
                 Panel(rect,focus?ValleyOsd.Yellow:Managed&&Home!=null&&sides.Length>2&&owner>=0?Color.Lerp(TeamTint(owner),Color.black,.45f):allowed?ValleyOsd.Blue:enemy?new Color(.56f,.055f,.075f):ValleyOsd.Shade,ink);
@@ -1371,7 +1391,7 @@ namespace ValleyCamcorder
                 {
                     float fill=(height-4)*Mathf.Abs(score.balance);
                     var old=GUI.color;
-                    GUI.color=score.balance>0?ValleyOsd.Yellow:new Color(.78f,.13f,.1f);
+                    GUI.color=score.balance>0&&!NoAllies?ValleyOsd.Yellow:new Color(.78f,.13f,.1f);
                     // A half-yellow fill bisected the letter, making half of it
                     // disappear regardless of the ink chosen. Keep partial progress
                     // on the side until the objective is completely secured.
@@ -1379,7 +1399,7 @@ namespace ValleyCamcorder
                     float strip=full?width-4:Mathf.Max(2,height*.13f);
                     GUI.DrawTexture(new Rect(rect.x+2,rect.yMax-2-fill,strip,fill),Texture2D.whiteTexture);
                     GUI.color=old;
-                    if(full&&score.balance>0)ink=ValleyOsd.Shade;
+                    if(full&&score.balance>0&&!NoAllies)ink=ValleyOsd.Shade;
                 }
                 LevelTitle(rect,site.label,visibility?.level,ink,play);
                 if(visibility!=null&&!visibility.home&&Home!=null&&
@@ -1400,6 +1420,7 @@ namespace ValleyCamcorder
                     if(showingBays)FleetButtons(site,scale);
                 }
             }
+            if(huntMap)PlotEnemies();
             if(play)
             {
                 if(Event.current.type==EventType.Repaint){

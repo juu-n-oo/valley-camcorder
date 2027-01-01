@@ -75,7 +75,7 @@ namespace ValleyCamcorder
     {
         internal bool Teams=>StrategicView&&StrategicView.RunningSession&&StrategicView.Home!=null;
         internal bool Allied(ValleyCharacterDemo actor)=>Teams&&actor&&(StrategicView.Managed?
-            StrategicView.TeamOf(actor)==StrategicView.PlayerTeam:FieldUniform.Role!=FieldRole.Najin&&!actor.Opposition);
+            !StrategicView.Enemies(null,actor):!StrategicView.Solo&&!actor.Opposition);
         internal bool CanHit(ValleyCharacterDemo shooter,ValleyCharacterDemo actor)=>
             actor&&actor!=shooter&&(Teams&&StrategicView.Managed?StrategicView.MatchCanHit(shooter,actor):shooter?Teams&&actor.Rabbit!=shooter.Rabbit:!Allied(actor));
     }
@@ -318,22 +318,33 @@ namespace ValleyCamcorder
 
         void FieldMarkers(float scale){
             int bears=0,rabbits=0;
+            if(NoAllies)BeginChart();
             foreach(var unit in player.rivals){
                 if(!unit||unit.Fallen||unit.Health<=0)continue;
                 if(!MapUnit(unit))continue;
                 if(unit.Rabbit)rabbits++;else bears++;
-                if(unit.armor&&unit.armor.Scout&&unit.armor.places[0].actor!=unit)continue;
+                if(!NoAllies&&unit.armor&&unit.armor.Scout&&unit.armor.places[0].actor!=unit)continue;
                 var screen=strategic.WorldToScreenPoint(unit.Position);
                 if(screen.z<=0)continue;
                 float size=(unit.armor?11:unit.patrolBike?8:6)*scale;
                 var r=new Rect(screen.x-size*.5f,Screen.height-screen.y-size*.5f,size,size);
-                Panel(r,Managed?TacticalTint(TeamOf(unit)):unit.Opposition?new Color(1,.24f,.18f):Color.cyan,Color.black);
+                if(NoAllies){
+                    float radius=Mathf.Max(3,size*.5f);
+                    var mark=BlipBox(r.center,radius);
+                    enemyDots[enemyCount++]=mark;
+                    chartObstacles[chartCount++]=BlipBox(r.center,radius+2);
+                    if(ReviewHudDraw!=null){
+                        mark.center=GUI.matrix.MultiplyPoint3x4(mark.center);
+                        ReviewHudDraw.Invoke(unit.transform,"HUNT DEPLOY",true,mark);
+                    }
+                }
+                else Panel(r,Managed?TacticalTint(TeamOf(unit)):unit.Opposition?new Color(1,.24f,.18f):Color.cyan,Color.black);
             }
             if(Managed){
                 float width=Mathf.Min(180*scale,Screen.width*.23f);
                 var living=new Rect(Screen.width-10*scale-width,12*scale,width,37*scale);
                 Panel(living,ValleyOsd.Shade,Color.white);
-                Print(living,digits,16*scale,Color.white,Rules.Individual?"ALIVE   "+(bears+rabbits+(Alive(0)?1:0)):
+                Print(living,digits,16*scale,NoAllies?enemyInk:Color.white,NoAllies?"ENEMIES   "+(bears+rabbits):Rules.Individual?"ALIVE   "+(bears+rabbits+(Alive(0)?1:0)):
                     "ALLIES   "+sides[PlayerTeam].alive);
                 return;
             }
@@ -491,7 +502,7 @@ namespace ValleyCamcorder
         void AlliedMarkers(float scale){
             if(Event.current.type!=EventType.Repaint)return;
             compactPins=0;
-            if(Solo){OrdnanceMarkers(scale);return;}
+            if(NoAllies){OrdnanceMarkers(scale);return;}
             var view=player.view;var viewport=view.pixelRect;
             int faces=0;
             var eye=view.transform.position;

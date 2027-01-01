@@ -1325,9 +1325,10 @@ namespace ValleyCamcorder
                 int before=actor.Health;
                 actor.BlastHit(at,radius,135,14);
                 if(tank.playerImpact)player.RecordHit(actor,before);
+                else if(tank.lastShooter&&tank.lastShooter!=actor)player.NpcKill(tank.lastShooter,actor,before);
             }
             StartFireResponse(site);
-            ValleyHouseArmor.Blast(at,radius,52,tank.playerImpact);
+            ValleyHouseArmor.Blast(at,radius,52,tank.playerImpact,tank.lastShooter);
             BlastAtmosphere(at,radius);
             BlastPoles(at,radius);
             player.Water.BlastSplash(at);
@@ -1392,9 +1393,10 @@ namespace ValleyCamcorder
             var rangeToPlayer=Vector3.Distance(player.transform.position,at);
             var exposure=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.35f,radius,rangeToPlayer));
             if(exposure>.034f){
-                bool alive=player.Health>0;
+                int prior=player.Health;
                 player.HitByBlast(at,exposure,rangeToPlayer<2.33f);
-                if(alive&&player.Health<=0)player.killer=tank.lastShooter;
+                if(tank.lastShooter&&player.Health<prior)player.StrategicView?.Contact(tank.lastShooter,null,prior-player.Health);
+                if(prior>0&&player.Health<=0)player.killer=tank.lastShooter;
             }
         }
 

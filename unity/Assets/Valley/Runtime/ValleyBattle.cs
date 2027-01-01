@@ -39,6 +39,8 @@ namespace ValleyCamcorder {
             if(!Managed)return true;
             int i=unit.MatchSlot+1;
             if(i<1||i>Rules.Players||!Alive(i))return false;
+            // Najin sees every live soldier. Never expose what they carry.
+            if(NoAllies)return true;
             // A hidden flag must not remain trackable via its carrier's dot.
             int item=members[i].item;
             return item<0||members[i].team==PlayerTeam||item<cargo.Count&&cargo[item].visible;
@@ -49,7 +51,10 @@ namespace ValleyCamcorder {
             if(!site.available||!byLabel.TryGetValue(site.label,out post))return false;
             return post.home||(Home==null?Rules.Posts||Rules.mode==BattleKind.Territory:!post.disabled);
         }
-        internal bool Enemies(ValleyCharacterDemo a,ValleyCharacterDemo b)=>a!=b&&TeamOf(a)!=TeamOf(b);
+        // A null actor is the local player. Never change NPC-to-NPC allegiance
+        // or the side used for their own HQ navigation.
+        internal bool Enemies(ValleyCharacterDemo a,ValleyCharacterDemo b)=>a!=b&&
+            (TeamOf(a)!=TeamOf(b)||(!a||!b)&&NoAllies);
         internal bool MatchCanHit(ValleyCharacterDemo a,ValleyCharacterDemo b)=>MatchLive&&a!=b&&
             (Rules.friendlyFire||Enemies(a,b));
         internal int Ownership(string id)=>Managed&&byLabel.TryGetValue(id,out var p)?p.owner:
@@ -165,7 +170,7 @@ namespace ValleyCamcorder {
         Vector3 Where(int index)=>index==0?player.transform.position:Actor(index)?Actor(index).Position:members[index].lastPosition;
         bool Alive(int index){
             var person=members[index];
-            if(person.dead||person.removed||person.deployments==0||sides[person.team].outOfPlay)return false;
+            if(person.dead||person.removed||person.deployments==0||!Independent(index)&&sides[person.team].outOfPlay)return false;
             if(index==0)return player.Health>0&&!player.Rewinding&&!player.Staging&&!player.InRange;
             var n=Actor(index);
             return n&&n.isActiveAndEnabled&&!n.Fallen&&n.Health>0;
@@ -210,6 +215,7 @@ namespace ValleyCamcorder {
             motorPool.Clear();wheelPool.Clear();expiredBikes.Clear();ResetCycleCounts();
             skirmishes.Clear();wrecks.Clear();actionText=null;actionUntil=0;
             Rules=null;resultLocked=false;firstSpawn=false;awaitingPlayer=false;
+            bearKills=rabbitKills=0;
             EconomyReview=null;ResetFieldOrders();
             State=BattlePhase.Loading;
             matchWarning=null;skipCapture=false;aiStopped=false;
@@ -326,6 +332,10 @@ namespace ValleyCamcorder {
             if(Rules.Individual&&Home!=basesByTeam[0].id){
                 for(int i=0;i<basesByTeam.Length;i++)basesByTeam[i]=byLabel[i%2==0?Home:EnemyHome];
             }
+            // No soldier yields a seat to Najin. Restore the full last wave
+            // before mobilization without changing the saved rules preset.
+            Rules.independentSeat=SoloMission;
+            if(RandomInsertion)members[0].name="NAJIN";
             SetSides(local);
             if(Rules.mode==BattleKind.Tag){
                 FieldUniform.Wear(local==0?FieldRole.Bear:FieldRole.Rabbit,player);

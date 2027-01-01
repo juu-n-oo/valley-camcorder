@@ -370,7 +370,7 @@ namespace ValleyCamcorder
    if(shooter&&shooter.armor&&crew&&crew.Rabbit!=shooter.Rabbit)FieldTrace.Note(shooter,"duel");
    owner.StrategicView?.VehicleContact(this,playerRound,shooter);
    float previousHull=Hull;int previousLoss=lost;
-   Damage(amount,piercing,contact,normal,incoming,plate);
+   Damage(amount,piercing,contact,normal,incoming,plate,playerRound,shooter);
    if(playerRound)ReportDamage(previousHull,previousLoss,contact,plate);
   }
   int lost;
@@ -712,7 +712,8 @@ namespace ValleyCamcorder
    var rb=debris.gameObject.AddComponent<Rigidbody>();rb.linearVelocity=(Random.insideUnitSphere+Vector3.up)*force;rb.angularVelocity=Random.insideUnitSphere*9;
    Destroy(debris.gameObject,6);
   }
-  internal void Damage(float amount,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false){
+  internal void Damage(float amount,bool piercing=false,Vector3? contact=null,Vector3 normal=default,Vector3 incoming=default,bool plate=false,
+            bool playerRound=false,ValleyCharacterDemo shooter=null){
    if(Hull<=0||amount<=0||owner&&owner.StrategicView&&(owner.StrategicView.CombatBlocked||owner.Car==this&&owner.StrategicView.Riding))return;
    Interrupt();Hull=Mathf.Max(0,Hull-amount);
    if(!contact.HasValue&&Hull>0&&amount<=HeatDamage)return;
@@ -740,13 +741,22 @@ namespace ValleyCamcorder
    if(roar){roar.Stop();roar.gameObject.SetActive(false);}
    HideCuffs();
    if(Scout||Human||npc)Release();
-   if(aboard)owner.FatalWreck();
-   foreach(var rider in passengers)if(rider&&rider.Health>0)rider.ReactToImpact(at,Vector3.up,100);
+            if(aboard){
+                int hp=owner.Health;
+                owner.FatalWreck();
+                if(shooter&&owner.Health<hp)owner.StrategicView?.Contact(shooter,null,hp-owner.Health);
+            }
+            foreach(var rider in passengers)if(rider&&rider.Health>0){
+                int hp=rider.Health;
+                rider.ReactToImpact(at,Vector3.up,100);
+                if(playerRound)owner.RecordHit(rider,hp);
+                else if(shooter&&shooter!=rider)owner.NpcKill(shooter,rider,hp);
+            }
    for(int i=0;i<transform.childCount;i++){
     var part=transform.GetChild(i);if(part.gameObject.activeSelf&&(part.name!="Track"||i%7==0))Scatter(part,6);
    }
    gameObject.SetActive(false);Destroy(gameObject,7);
-   owner.Facilities.FlagCaseBlast(at,4,56,10,wreck:true);
+   owner.Facilities.FlagCaseBlast(at,4,56,10,playerRound,shooter,wreck:true);
   }
   static readonly System.Collections.Generic.List<ValleyHouseArmor> blastVehicles=new();
   void Awake()=>blastVehicles.Add(this);

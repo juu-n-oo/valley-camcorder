@@ -95,7 +95,7 @@ namespace ValleyCamcorder
                     model.SetActive(true);
                 }
                 var d=new Drop{model=model,aid=aid,account=account,point=at,until=Time.time+(vehicle?180:Lifetime),
-                    team=team,rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&player.StrategicView.Solo};
+                    team=team,rabbit=npc?npc.Rabbit:player.StrategicView.HomeRabbit,solo=!npc&&field.NoAllies};
                 deployed.Add(d);
                 if(managed)field.ConsumeSupplies(team,aid?3:5);
                 if(vehicle){
@@ -161,7 +161,7 @@ namespace ValleyCamcorder
             if(kit==null)return 0;
             int amount=Mathf.Min(100-health,5*ticks);
             var owner=kit.account;
-            if(!kit.solo&&owner!=(patient?patient.wallet:player.account)&&
+            if(!kit.solo&&(patient||!player.StrategicView.NoAllies)&&owner!=(patient?patient.wallet:player.account)&&
                (player.StrategicView.Managed?player.StrategicView.TeamOf(patient)==kit.team:patient?patient.Rabbit==kit.rabbit:!player.StrategicView.Solo&&player.StrategicView.HomeRabbit==kit.rabbit)){
                 owner.healed+=amount;
                 while(owner.healed>=20){
@@ -195,7 +195,7 @@ namespace ValleyCamcorder
 
         internal void Credit(Drop d,ValleyCharacterDemo user=null){
             var beneficiary=user?user.wallet:player.account;
-            if(d.account==beneficiary||d.solo||!user&&player.StrategicView.Solo)return;
+            if(d.account==beneficiary||d.solo||!user&&player.StrategicView.NoAllies)return;
             if(player.StrategicView.Managed?d.team==player.StrategicView.TeamOf(user):d.rabbit==(user?user.Rabbit:player.StrategicView.HomeRabbit))
                 player.Award(d.account,d.rabbit,ValleyPlayer.Credit.Supply);
         }

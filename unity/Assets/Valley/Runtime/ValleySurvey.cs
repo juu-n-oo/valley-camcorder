@@ -98,9 +98,23 @@ namespace ValleyCamcorder
             GUI.color=Color.white;
             Print(r,digits,size,c,label);
         }
-        void PlotActor(Vector3 pos,Color c,float radius){
-            var xy=ChartPoint(pos);
-            if(!atlasRect.Contains(xy))return;
+        static readonly Color enemyInk=new(1f,.155f,.115f);
+        // Reserve actual world locations. Draw all outlines first so that
+        // adjacent dots never black out another soldier's red centre.
+        readonly Rect[] enemyDots=new Rect[ValleyPlayer.PatrolCapacity];
+        int enemyCount;
+        void PlotEnemies(){
+            var old=GUI.color;GUI.color=Color.white;
+            var edge=new Color(.055f,.016f,.025f,.92f);
+            for(int pass=0;pass<2;pass++)for(int i=0;i<enemyCount;i++){
+                var dot=enemyDots[i];
+                float radius=dot.width*.5f+(pass==0?1:0);
+                GUI.DrawTexture(BlipBox(dot.center,radius),Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill,true,0,pass==0?edge:enemyInk,0,radius);
+            }
+            GUI.color=old;
+        }
+        static void PlotActor(Vector2 xy,Color c,float radius){
             float x=Mathf.Round(xy.x),y=Mathf.Round(xy.y);
             InkBox(new Rect(x-radius-1,y-radius-1,radius*2+2,radius*2+2),chartInk);
             InkBox(new Rect(x-radius,y-radius,radius*2,radius*2),c);
@@ -110,7 +124,13 @@ namespace ValleyCamcorder
         Rect[] chartObstacles;
         int chartCount,chartPriority;
         static Rect BlipBox(Vector2 p,float d)=>new(p.x-d,p.y-d,2*d,2*d);
-        Rect SiteCaption(Vector2 p,float w,float h){
+        void BeginChart(){
+            int space=sites.Length*2+player.rivals.Length+cargo.Count+4;
+            if(chartObstacles==null||chartObstacles.Length<space)chartObstacles=new Rect[space+12];
+            chartCount=chartPriority=enemyCount=0;
+        }
+        Rect SiteCaption(Vector2 p,float w,float h)=>SiteCaption(p,w,h,atlasRect);
+        Rect SiteCaption(Vector2 p,float w,float h,Rect bounds){
             var best=default(Rect);
             float score=float.MaxValue;
             float rise=1.75f*h+2,side=.5f*w+1.5f*h;
@@ -123,8 +143,8 @@ namespace ValleyCamcorder
                     y=direction switch {0 or 4 or 5=>-rise,1 or 6 or 7=>rise,_=>0};
                     x*=ring;y*=ring;
                 }
-                var candidate=new Rect(Mathf.Clamp(p.x+x-w*.5f,atlasRect.x+1,atlasRect.xMax-w-1),
-                    Mathf.Clamp(p.y+y-h*.5f,atlasRect.y+1,atlasRect.yMax-h-1),w,h);
+                var candidate=new Rect(Mathf.Clamp(p.x+x-w*.5f,bounds.x+1,bounds.xMax-w-1),
+                    Mathf.Clamp(p.y+y-h*.5f,bounds.y+1,bounds.yMax-h-1),w,h);
                 float cost=step*.02f;
                 for(int k=0;k<chartCount&&cost<score;k++)
                     if(candidate.Overlaps(chartObstacles[k]))cost+=k<chartPriority?500:2;
@@ -181,7 +201,7 @@ namespace ValleyCamcorder
                         ChartText(new Rect(target.x-bar,y,bar,target.height/6),14*u,chartLine,strips[i]);
                     }
                     ChartText(new Rect(target.x,target.yMax,target.width*.33f,bar),chartRoom==null?15*u:12*u,chartLine,chartRoom==null?surveyCode:chartLayer);
-                    ChartText(new Rect(target.x+target.width*.33f,target.yMax,target.width*.37f,bar),14*u,TacticalTint(PlayerTeam),"YOUR TEAM");
+                    ChartText(new Rect(target.x+target.width*.33f,target.yMax,target.width*.37f,bar),14*u,NoAllies?enemyInk:TacticalTint(PlayerTeam),NoAllies?"ENEMIES":"YOUR TEAM");
                     ChartText(new Rect(target.x+target.width*.70f,target.yMax,target.width*.30f,bar),14*u,Color.white,"M / N   CLOSE");
                 }else{
                     if(chartRoom!=null)ChartText(new Rect(target.x,target.yMax,target.width,bar),11.5f*u,chartLine,chartLayer);
@@ -197,9 +217,7 @@ namespace ValleyCamcorder
                 InkBox(north,chartInk);ChartText(north,14*u,Color.white,"N");
                 GUI.color=old;
                 MatchDrawMap(target,projectSurvey);
-                int space=sites.Length*2+player.rivals.Length+cargo.Count+4;
-                if(chartObstacles==null||chartObstacles.Length<space)chartObstacles=new Rect[space+12];
-                chartCount=0;
+                BeginChart();
                 var me=ChartPoint(player.transform.position);
                 me.x=Mathf.Clamp(me.x,target.x+3*u,target.xMax-3*u);
                 me.y=Mathf.Clamp(me.y,target.y+3*u,target.yMax-3*u);
@@ -219,6 +237,7 @@ namespace ValleyCamcorder
                 SurveyAccess("Lift",true,u);
                 chartPriority=chartCount;
                 float radius=Mathf.Max(1.75f,(large?3f:2.2f)*u);
+                bool hostile=NoAllies;
                 foreach(var unit in player.rivals){
                     if(!unit||!unit.isActiveAndEnabled||unit.Fallen||unit.Health<=0)continue;
                     if(!MapUnit(unit))continue;
@@ -228,10 +247,14 @@ namespace ValleyCamcorder
                     var at=ChartPoint(point);
                     if(!target.Contains(at))continue;
                     int sign=SurveyDirection(point);
-                    var tint=TacticalTint(team);
-                    if(ValleyBlock.Active&&StackUnit(at,sign,radius,u,tint))continue;
-                    chartObstacles[chartCount++]=BlipBox(at,radius+2);
-                    PlotActor(point,tint,radius);
+                    var tint=hostile?enemyInk:TacticalTint(team);
+                    if(!hostile&&ValleyBlock.Active&&StackUnit(at,sign,radius,u,tint))continue;
+                    chartObstacles[chartCount++]=BlipBox(at,hostile&&sign!=0?radius+4*u:radius+2);
+                    if(hostile){
+                        var mark=BlipBox(at,radius);
+                        enemyDots[enemyCount++]=mark;
+                        ReviewHudDraw?.Invoke(unit.transform,large?"HUNT MAP":"HUNT RADAR",true,mark);
+                    }else PlotActor(at,tint,radius);
                     SurveyArrow(at-Vector2.up*sign*(radius+4*u),sign,u,tint);
                 }
                 foreach(var site in sites){
@@ -245,7 +268,8 @@ namespace ValleyCamcorder
                     if(delta>.08f)worldErrors++;
                 }
                     if(!target.Contains(xy))continue;
-                    var c=TacticalTint(Ownership(site.label));
+                    int owner=Ownership(site.label);
+                    var c=NoAllies&&owner>=0?enemyInk:TacticalTint(owner);
                     var lev=objective?.level;
                     int direction=SurveyDirection(centre,lev);
                     string label=site.label;
@@ -290,6 +314,8 @@ namespace ValleyCamcorder
                         InkBox(arrow,ValleyOsd.Yellow);
                     }
                 }finally{GUI.matrix=matrix;}
+                // Preserve contacts directly under the heading and site leaders.
+                if(hostile)PlotEnemies();
             }finally{GUI.color=old;GUI.depth=z;}
         }
     }

@@ -64,6 +64,20 @@ namespace ValleyCamcorder {
             matchHeading=BattleRules.Title(Rules.mode)+"    /    "+(ValleyBlock.Active?"UPPER / LOWER":"HWAYANG")+"    /    ";
             SetLedgerDay(ValleyRoundClock.Start);
         }
+        string NajinOutcome {
+            get {
+                if(members[0].frags==0)return "NO KILLS";
+                bool tied=false;
+                for(int i=1;i<members.Length;i++){
+                    if(members[i].deployments==0)continue;
+                    if(members[i].frags>members[0].frags)return "HUNT OVER";
+                    if(members[i].frags==members[0].frags)tied=true;
+                }
+                return tied?"TIED LEAD":"TOP KILLS";
+            }
+        }
+        string NajinTally=>"KILLS "+members[0].frags+"   /   BEAR "+bearKills+"   RABBIT "+rabbitKills;
+        string NajinResult=>NajinTally+"   /   KILL RANK "+ranks[0];
         void FinalLedger(){
             ledgerEntry=Time.realtimeSinceStartupAsDouble;
             finalClock=TapeTime(roundTime,true);
@@ -77,12 +91,14 @@ namespace ValleyCamcorder {
             for(int i=0;i<=Rules.Players;i++)if(members[i].deployments>0&&(i!=0||stage!=Stage.Observing))
                 boardRanks.Add(members[i]);
             if(boardRanks.Count==0)boardRanks.Add(members[0]);
+            if(SoloMission){sortKey=2;boardPage=1;}
             boardRanks.Sort(CompareRanks);
             // Sum the personal scores earned by each roster. Objective and
             // ticket rules keep their own counters and decide the winner.
             sideScores=new int[sides.Length];
-            foreach(var m in boardRanks)sideScores[m.team]+=m.points;
-            mvp=boardRanks[0].points>0?boardRanks[0]:null;
+            foreach(var m in boardRanks)if(!Independent(m.index))sideScores[m.team]+=m.points;
+            mvp=(SoloMission?boardRanks[0].frags:boardRanks[0].points)>0?boardRanks[0]:null;
+            if(SoloMission&&boardRanks.Count>1&&boardRanks[0].frags==boardRanks[1].frags)mvp=null;
             if(Rules.Individual){
                 // An individual match is ranked by the actual win condition, not
                 // credits for support tasks. Keep those for MVP and awards.
@@ -98,11 +114,15 @@ namespace ValleyCamcorder {
                 sideRanks.AddRange(sides);
                 sideRanks.Sort((a,b)=>a.id==b.id?0:a.id==victor?-1:b.id==victor?1:-CompareSides(a,b));
             }
-            for(int i=0;i<boardRanks.Count;i++)ranks[boardRanks[i].index]=i+1;
+            for(int i=0;i<boardRanks.Count;i++){
+                var row=boardRanks[i];
+                ranks[row.index]=SoloMission&&i>0&&row.frags==boardRanks[i-1].frags?ranks[boardRanks[i-1].index]:i+1;
+            }
             focusMember=ranks[0]>0?members[0]:boardRanks[0];
             finalLine=null;
-            finalResult=(victor>=0&&!Rules.Individual?sides[victor].name+"   /   ":"")+Outcome+"   /   "+MatchReason;
+            finalResult=SoloMission?NajinResult:(victor>=0&&!Rules.Individual?sides[victor].name+"   /   ":"")+Outcome+"   /   "+MatchReason;
             if(cause==BattleCause.Withdrawn)finalLine=Outcome;
+            else if(SoloMission)finalLine="NAJIN   /   "+Outcome+"   /   "+members[0].frags+" KILLS";
             else if(Rules.Individual)finalLine=victor>=0?"WINNER   "+members[victor].name:"DRAW";
             else for(int i=0;i<sides.Length;i++)finalLine+=(i>0?sides.Length>4?"  ":"    ":"")+sides[i].name+" "+SideMetric(sides[i]);
             ledgerOrder=Time.realtimeSinceStartupAsDouble;
@@ -130,9 +150,9 @@ namespace ValleyCamcorder {
                 AwardTop("차량 복구상",m=>m.recoveries,"장비 복구");
             }
             ledgerAwards=Time.realtimeSinceStartupAsDouble;
-            string win=victor<0?Outcome:Rules.Individual?members[victor].name:sides[victor].name;
+            string win=victor<0?(SoloMission?"DRAW":Outcome):Rules.Individual?members[victor].name:sides[victor].name;
             ResultSummary=$"{Rules.mode} / {Outcome} / {win} / {MatchReason} / {finalClock}"+
-                (ranks[0]>0?$" / RANK {ranks[0]} / SCORE {members[0].points}":" / OBSERVER");
+                (SoloMission?" / NAJIN / "+NajinResult:ranks[0]>0?$" / RANK {ranks[0]} / SCORE {members[0].points}":" / OBSERVER");
             ledgerSummary=Time.realtimeSinceStartupAsDouble;
             if(!BattleRules.Audit&&!BattleRules.Developer){
                 PlayerPrefs.SetString("Zuly.LastBattle",ResultSummary);
@@ -164,8 +184,8 @@ namespace ValleyCamcorder {
                 case 2:UnitPage();break;
                 case 3:Certificate();break;
             }
-            TapeLine(new Rect(44,572,870,29),MatchReason+(ranks[0]>0?"    /    PERSONAL RANK   "+ranks[0]+(Rules.mode==BattleKind.FreeForAll?"    /    PTS   "+sides[PlayerTeam].points:"    /    SCORE   "+members[0].points):"    /    OBSERVER"),21,Color.white);
-            TapeLine(new Rect(44,605,870,30),mvp==null?"NO MVP":"MVP   "+mvp.name+"   "+mvp.points,21,ValleyOsd.Yellow);
+            TapeLine(new Rect(44,572,870,29),SoloMission?NajinResult:MatchReason+(ranks[0]>0?"    /    PERSONAL RANK   "+ranks[0]+(Rules.mode==BattleKind.FreeForAll?"    /    PTS   "+sides[PlayerTeam].points:"    /    SCORE   "+members[0].points):"    /    OBSERVER"),21,Color.white);
+            TapeLine(new Rect(44,605,870,30),SoloMission?(mvp==null?"TOP KILLS   /   "+boardRanks[0].frags:"TOP KILLS   /   "+mvp.name+"   "+mvp.frags):mvp==null?"NO MVP":"MVP   "+mvp.name+"   "+mvp.points,21,ValleyOsd.Yellow);
             for(int i=0;i<replayLabels.Length;i++)
                 if(MatchKey(new Rect(31+i*151,652,143,42),replayLabels[i],false,19)){
                     DispatchBoard(i);
@@ -183,7 +203,7 @@ namespace ValleyCamcorder {
             boardScroll=GUI.BeginScrollView(new Rect(0,37,860,325),boardScroll,new Rect(0,0,838,Mathf.Max(325,sideRanks.Count*38)));
             for(int i=0;i<sideRanks.Count;i++){
                 var team=sideRanks[i];float y=38*i;
-                if(team.id==PlayerTeam)Block(new Rect(0,y,836,32),ValleyOsd.Menu);
+                if(!SoloMission&&team.id==PlayerTeam)Block(new Rect(0,y,836,32),ValleyOsd.Menu);
                 var total=sideScores[team.id].ToString();
                 Row(y,(i+1).ToString(),Rules.Individual?members[team.id].name:team.name,scored?total:team.points.ToString(),
                     Rules.Tickets?Mathf.CeilToInt(team.tickets).ToString():team.alive.ToString(),
@@ -216,7 +236,7 @@ namespace ValleyCamcorder {
             var m=focusMember;int len=boardRanks.Count;
             if(MatchKey(new Rect(55,175,67,36),"<"))focusMember=boardRanks[(boardRanks.IndexOf(m)-1+len)%len];
             if(MatchKey(new Rect(837,175,67,36),">"))focusMember=boardRanks[(boardRanks.IndexOf(m)+1)%len];
-            TapeLine(new Rect(130,173,700,41),sides[m.team].name+"   /   "+m.name+"   /   RANK "+ranks[m.index],23,ReportTint(m.team));
+            TapeLine(new Rect(130,173,700,41),(Independent(m.index)?"SOLO":sides[m.team].name)+"   /   "+m.name+"   /   RANK "+ranks[m.index],23,Independent(m.index)?ValleyOsd.Yellow:ReportTint(m.team));
             int i=0;
             void Line(string key,string value){
                 int x=54+i%2*433,y=220+i/2*27;i++;
