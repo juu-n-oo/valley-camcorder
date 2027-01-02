@@ -173,6 +173,7 @@ namespace ValleyCamcorder {
                 else if(item.carrier>=0)cost*=ally?.82f:.7f;
                 cost+=assigned*(flags?7:11);
                 if(i==previous)cost-=9;
+                cost-=CargoPriority(m,i,assigned);
                 if(cost>=best)continue;
                 best=cost;chosen=i;goal=mark;place=before;runners=direct;
             }
@@ -261,6 +262,8 @@ namespace ValleyCamcorder {
             var cart=cargo[0].position;
             int rank=ConvoyRank(m,unit,previous,cart,out int count);
             int needed=CloseEscortCount(count);
+            var plan=OrdersFor(m.team);
+            if(plan!=null&&plan.press>0)needed=Mathf.Clamp(plan.press,1,count);
             bool push=rank<needed,attack=m.team==0;
             m.task=push?0:1;
             m.duty=push?(attack?BattleDuty.Escort:BattleDuty.Intercept):

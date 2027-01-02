@@ -146,6 +146,7 @@ namespace ValleyCamcorder {
                 if(i==current&&tile.assigned<=spare)urgency+=1.45f;
                 if(m.bypassSite==i&&roundTime<m.bypassUntil)crowd+=3.5f;
                 float score=Vector3.Distance(at,tile.point)+(crowd-urgency)*span;
+                if(trial==null)score+=CommandCost(m,i,tile.assigned,span,previous);
                 if(score>=best)continue;
                 best=score;selected=i;
             }

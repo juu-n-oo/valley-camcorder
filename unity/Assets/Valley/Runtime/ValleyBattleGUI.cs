@@ -199,6 +199,7 @@ namespace ValleyCamcorder {
             }
             if(roundTime<newsUntil)TapeLine(HudPlate(new Rect(224,100+more,512,23)),news,18,ValleyOsd.Yellow);
             if(roundTime<actionUntil)TapeLine(HudPlate(new Rect(605,115,342,26)),actionText,17,Color.white,true,TextAnchor.MiddleRight);
+            DrawOrderPanel();
         }
         bool DrawMatchOverlay(){
             if(MapPaused||Menu&&Menu.InDeploymentSetup)return false;

@@ -102,6 +102,7 @@ namespace ValleyCamcorder
                         Legend(new Rect(312,511,456,30),s.warning,18,mid,ValleyOsd.Yellow);
                 }
                 if(s.Sight)VehicleBanner(screen);
+                player.StrategicView.DrawOrderPanel(true,s.dockName!=null);
                 Legend(new Rect(754,42,264,29),s.Code+"   "+s.Occupants+" / "+Ship.Capacity,20,right);
                 Legend(new Rect(751,77,267,26),"ALT   "+Mathf.RoundToInt(Mathf.Max(0,s.altitude))+" M",19,right);
                 Legend(new Rect(55,610,500,25),"LIFT  "+Mathf.CeilToInt(s.lift*100)+"%     HULL  "+Mathf.CeilToInt(s.hull*100)+"%",18,left,

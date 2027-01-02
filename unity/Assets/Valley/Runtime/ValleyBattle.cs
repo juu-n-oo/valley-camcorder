@@ -207,6 +207,7 @@ namespace ValleyCamcorder {
             }
         }
         void ResetBattle(){
+            ClearCommand();
             if(ValleyCitadel.Live)ValleyCitadel.Site.Horizon?.Stop();
             ClearAir();
             RestoreDeskPreview();
@@ -386,6 +387,9 @@ namespace ValleyCamcorder {
                 Debug.Log($"MATCH started mode={Rules.mode} teams={sides.Length} npc={Rules.Players} posts={objectives.Count} base={Home}");
             }
             DeployMember(0,player.transform.position);
+            // Foot deployment can finish after this frame's strategic update.
+            // Publish both opening orders before the first on-foot repaint.
+            if(command==null)UpdateCommand();
         }
         void MatchUpdate(){
             if(!Managed)return;
@@ -401,6 +405,7 @@ namespace ValleyCamcorder {
             if(!MatchLive)return;
             Fly(Time.deltaTime);
             debt+=Time.deltaTime;
+            UpdateCommand();
             AdvanceOrders();
         }
         void LateUpdate(){

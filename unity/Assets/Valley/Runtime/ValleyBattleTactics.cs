@@ -277,6 +277,7 @@ namespace ValleyCamcorder {
                 var front=Vector3.Lerp(home,away,.55f+.09f*(FormationWave(m.index)%3));
                 int next=-1;
                 float best=float.PositiveInfinity;
+                int preference=PatrolPreference(m,m.searchSite);
                 for(int i=0;i<objectives.Count;i++){
                     // The capture mechanic is disabled in these modes. The
                     // corresponding streets remain valid patrol destinations.
@@ -287,6 +288,7 @@ namespace ValleyCamcorder {
                     var point=objectives[i].point;
                     float score=Vector3.Distance(point,front)+.37f*TravelCost(unit,at,point)+span*.14f*assigned+
                         (m.bypassSite==i&&m.bypassUntil>roundTime?span:0);
+                    if(i==preference)score-=.23f*span;
                     if(score<best){best=score;next=i;}
                 }
                 if(next>=0){
@@ -297,6 +299,10 @@ namespace ValleyCamcorder {
             // Stick with a route across long maps. A 17-second global retarget
             // made patrols reverse before reaching their assigned neighbourhood.
             int count=objectives.Count;
+            if(m.searchSite<0||m.searchUntil>0&&roundTime>=m.searchUntil){
+                int preferred=PatrolPreference(m,m.searchSite);
+                if(preferred>=0){m.searchSite=preferred;m.searchUntil=0;}
+            }
             if(m.searchSite<0){
                 int wave=FormationWave(m.index);
                 m.searchSite=(count/2+((wave+1)/2)*(wave%2==0?1:-1)+count*40)%count;
@@ -511,6 +517,8 @@ namespace ValleyCamcorder {
                         if(sides[side].tickets<Rules.tickets*.25f&&ours&&pressure)value-=20;
                     }
                     value-=Mathf.Clamp(p.value-1,-1,4)*17;
+                    if(!unit.BusyContact&&!unit.FloorCritical&&!advance)
+                        value+=CommandCost(m,k,assigned,laneSpan,previous);
                     // Compare the best usable attack / relief order separately.
                     // A short distance to a quiet lift lobby must not outweigh
                     // every perimeter beyond the stairs, even on a large map.

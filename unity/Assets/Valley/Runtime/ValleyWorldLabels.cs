@@ -8,7 +8,7 @@ namespace ValleyCamcorder
         // World labels and the chart instead use top-left screen pixels.
         // Register exactly the rectangles painted in this repaint, including
         // extra faction rows, a varying objective width and temporary notices.
-        readonly Rect[] livePlates=new Rect[4];
+        readonly Rect[] livePlates=new Rect[5];
         int plateFrame=-1,plateCount;
         BattlePost hudFocus;
         Rect HudPlate(Rect local){

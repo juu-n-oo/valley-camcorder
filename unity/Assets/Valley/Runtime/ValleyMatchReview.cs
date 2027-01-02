@@ -797,6 +797,7 @@ namespace ValleyCamcorder {
             }
             player.EndPhone(false);
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
+            ok&=field.ReviewChangesOfPlan();
             if(BattleRules.Has("--summit-review"))ok&=field.CheckSummitLive(initial);
             if(auditLane)ok&=field.VerifyLanding();
             if(BattleRules.Has("--summit-crossings")){
@@ -844,9 +845,9 @@ namespace ValleyCamcorder {
                 ok&=field.PreviewReviewOK;
             }
             if(field.EntryTrace)field.EntryTrace.Training(Time.realtimeSinceStartupAsDouble-workStart);
-            if(screens){yield return snapshot;Save("02-Ground");}
+            if(screens){yield return snapshot;Save("02-Ground");ok&=field.CheckCommand(true);}
             if(screens&&BattleRules.Has("--survey-review")){
-                field.OpenSurvey=true;yield return null;yield return snapshot;Save("02-Tactical");field.OpenSurvey=false;
+                field.OpenSurvey=true;yield return null;yield return snapshot;Save("02-Tactical");ok&=field.CheckCommand(true);field.OpenSurvey=false;
             }
             int active=0;
             bool overtimeSeen=false;
@@ -877,6 +878,7 @@ namespace ValleyCamcorder {
                 yield return null;
             }
             monitor?.Report();
+            ok&=field.CheckCommand(false);
             bool deployed=field.ReviewReady(out active);
             if(full&&!field.MatchEnded){
                 field.EndTimeline();field.ReviewStats();Fail("natural timeout t="+field.MatchTime);yield break;
