@@ -2197,7 +2197,7 @@ namespace ValleyCamcorder
    }
    var rig=displayParts[0];
    l.FitDisplay(anchor,factor,gear.SupportHand.HasValue?gear.FingerTargets(true):null,
-    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25 or 35 or 36 or ValleyEagle.SCAR or ValleyEagle.TEC9,gear.Selected==15,gear.Selected is 1 or 2 or 3 or 32);
+    gear.Selected is 11 or 12 or 13 or 14 or 15 or >=18 and <=29 and not 25 or 35 or 36 or ValleyEagle.G11 or ValleyEagle.FFAR or ValleyEagle.Model700 or ValleyEagle.SCAR or ValleyEagle.TEC9,gear.Selected==15,gear.Selected is 1 or 2 or 3 or 32);
    r.FitDisplay(anchor,factor,gear.FingerTargets(false),refit:gear.Selected is 1 or 2 or 3 or 32);
    rig.position=anchor+(rig.position-anchor)*factor;
    rig.localScale*=factor;
@@ -2714,6 +2714,7 @@ namespace ValleyCamcorder
      float factor=id switch{
       1=>.70f,3=>.78f,5=>.53f,10 or 11=>.576f,12 or 13=>.475f,
       ValleyEagle.FN2000=>.529f,ValleyEagle.SCAR=>.494f,ValleyEagle.MP7=>.572f,
+      ValleyEagle.G11=>.484f,ValleyEagle.FFAR=>.525f,ValleyEagle.Model700=>.482f,
       14 or 15 or 28=>.426f,21 or 23 or 25=>.527f,35 or 36=>.485f,>=18 and <=29=>.492f,_=>.45f};
      FitDisplay(gear,leftGrip,rightGrip,butt,factor);
      var point=root.InverseTransformPoint(butt);
@@ -2728,7 +2729,7 @@ namespace ValleyCamcorder
      mountClavicle=torso*new Vector3(.004f,.014f+.031f*lifted,-.008f)*shoulderLoad;
      rightShoulder+=mountClavicle;
      pocket=rightShoulder;
-     bool scanned=ValleyEagle.IsServiceGun(id)||ValleyEagle.IsBeltGun(id)||id>=10&&id<=29&&id!=16&&id!=17;
+     bool scanned=ValleyEagle.IsSeries(id)||ValleyEagle.IsServiceGun(id)||ValleyEagle.IsBeltGun(id)||id>=10&&id<=29&&id!=16&&id!=17;
      var cushion=FieldUniform.Role==FieldRole.Najin?.103f:.120f;
      if(scanned)cushion-=.021f;
      pocket+=tube?new Vector3(.134f,.091f,.005f):

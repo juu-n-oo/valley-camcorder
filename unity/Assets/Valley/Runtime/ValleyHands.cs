@@ -1811,7 +1811,7 @@ namespace ValleyCamcorder
             var mainChain=riding?CurrentLeft:useLeft ? left : FemaleWeaponHands ? femaleRight : right;
             var supportChain=riding?CurrentRight:useLeft ? right : FemaleWeaponHands ? femaleLeft : left;
             bool scanned=handle&&tool.FittedGrip(false)!=null;
-            bool fittedAction=handle&&!riding&&(ValleyEagle.IsBeltGun(tool.Selected)||ValleyEagle.IsServiceGun(tool.Selected));
+            bool fittedAction=handle&&!riding&&(ValleyEagle.IsBeltGun(tool.Selected)||ValleyEagle.IsServiceGun(tool.Selected)||ValleyEagle.IsSeries(tool.Selected));
             // On the bike the right hand belongs to the steering animation.
             // Do not run a second hidden support-arm IK and shade the gun
             // against a nonexistent right palm between loading operations.

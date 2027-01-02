@@ -43,17 +43,19 @@ namespace ValleyCamcorder
                 seam.x=insert.center.x;
                 seam.z=insert.center.z-InsetSlope(WeaponId)*(insert.center.y-seam.y);
             }
+            if(field==FFAR)seam=new Vector3(0,.000233f,Spec.well);
+            if(field==G11)seam=new Vector3(0,.113f,.1155f);
             if(ServiceGun){
                 // Measured centre of each slanted collar, independent of insert height.
                 float y=field switch{FN2000=>-.029071f,SCAR=>-.018747f,MP7=>-.055697f,_=>-.012534f};
                 seam=new Vector3(0,y,Spec.well);
             }
-            float depth=insert.max.y-seam.y;
+            float depth=field==G11?seam.z-insert.min.z:insert.max.y-seam.y;
             var q=mag.localRotation*visibleBase.localRotation;
             var d=mag.localPosition+mag.localRotation*visibleBase.localPosition;
             Vector3 Move(Vector3 point)=>d+q*point-point;
             var bottom=bounds.center;bottom.y=bounds.min.y;
-            var lip=seam+new Vector3(0,depth,depth*InsetSlope(WeaponId));
+            var lip=field==G11?seam-Vector3.forward*depth:seam+new Vector3(0,depth,depth*InsetSlope(WeaponId));
             var top=Move(lip);
             var row=Quaternion.Inverse(q)*Vector3.up;
             var edge=d.y+Vector3.Dot(insert.center,row)+
@@ -83,6 +85,13 @@ namespace ValleyCamcorder
                 registered&=insertView&&insertView.forceRenderingOff==locked&&insertView.enabled&&
                     insertView.transform.parent==visibleBase&&insertView.transform.localPosition.sqrMagnitude<1e-10f&&
                     (!former||former.GetComponent<MeshRenderer>().forceRenderingOff);
+            }
+            if(field==G11){
+                // The top carrier slides out forwards. Test the narrow tongue at
+                // the rear of the channel, before the grip lifts to clear the rails.
+                return new ValleyMagazineRead(root,visibleBase,seam,Vector3.forward,top,q,depth,
+                    Move(bottom).magnitude,top.z-depth,t,t>.49f,locked,visible,registered,
+                    t>=UnlatchAt(field)+.008f&&t<SeatAt(field)-.003f);
             }
             return new ValleyMagazineRead(root,visibleBase,seam,new Vector3(0,-1,-InsetSlope(WeaponId)),top,q,depth,
                 Move(bottom).magnitude,seam.y-edge,t,t>.49f,locked,visible,registered,
@@ -236,13 +245,16 @@ namespace ValleyCamcorder
             ValleyEagle.SCAR=>new float[]{1f,-52.99f,169.57f,0f,-67f,169f,-1f,-81f,167.97f,-2f,-92.97f,165.99f,-14.41f,-55f,85.01f},
             ValleyEagle.MP7=>new float[]{5f,-80.02f,28.93f,4f,-93.91f,32.39f,3f,-107.91f,36.29f,2.01f,-122.08f,40.76f,-11.73f,-82f,-16f},
             ValleyEagle.TEC9=>new float[]{8f,-68f,115.03f,7f,-82f,115.09f,6f,-96f,115.1f,5f,-110f,115.07f,-10.48f,-70f,83.01f},
+            ValleyEagle.G11=>new float[]{-13,120,194,-13,120,208,-13,120,222,-12,120,236,17,122,197},
+            ValleyEagle.FFAR=>new float[]{5,-23,-126,4,-37,-125,3,-51,-125,2,-65,-128,-16,-29,-210},
             _=>null
         };
         int CheckPads(ValleyMagazineRead read,float[] samples,out float target,out float actual,out float slip){
             target=actual=slip=0;
             if(samples==null||!read.frame||!read.held)return 0;
-            var hand=player.hands.CurrentLeft;
-            var goals=player.Equipment.FingerTargets(true);
+            bool support=player.Equipment.Selected!=ValleyEagle.G11;
+            var hand=support?player.hands.CurrentLeft:player.hands.CurrentRight;
+            var goals=player.Equipment.FingerTargets(support);
             if(hand==null||goals==null||!hand.ContactActive)return 0;
             int touched=0;
             var inverse=read.frame.worldToLocalMatrix;
@@ -627,7 +639,7 @@ namespace ValleyCamcorder
                 avatar.ThirdPerson=wasThird;
             }
             Debug.Log($"MAG-CHECK END third={third} models={count} tests={tests} ticks={frames} sheets={pictures} failures={failures}");
-            int expected=only>0?1:toysOnly?2:serviceOnly?4:21;
+            int expected=only>0?1:toysOnly?2:serviceOnly?4:23;
             finish(failures==0&&count==expected);
         }
     }

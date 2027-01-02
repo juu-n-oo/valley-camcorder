@@ -857,10 +857,11 @@ namespace ValleyCamcorder
                 else if(index==34)index=35;
             }
             // Keep the original opening and marksman pairs. Mirror the
-            // four new equipment types across the reserve waves.
+            // additional equipment types across the reserve waves.
             int reserveModel=guide.Teams?index switch{
                 22=>ValleyEagle.FN2000,25=>ValleyEagle.MP7,
-                26=>ValleyEagle.SCAR,28=>ValleyEagle.TEC9,_=>0}:0;
+                26=>ValleyEagle.SCAR,28=>ValleyEagle.TEC9,
+                30=>ValleyEagle.G11,35=>ValleyEagle.FFAR,36=>ValleyEagle.Model700,_=>0}:0;
             if(!arena&&(index%4==1||index%4==3||index%8==4||index%8==2||index%8==6||index==0||index==8||index==16)&&patrolEagle==null){
                 patrolEagle=reserveModel!=0?new ValleyEagle(guide,transform,true,model:reserveModel):
                     index>=10&&index<=21?new ValleyEagle(guide,transform,true,model:index+8):new ValleyEagle(guide,transform,true,index%4==3&&index!=7,index%8==4,index%8==2,index%8==6,index==0,index==8,index==9,index==5,index==7);
@@ -2219,6 +2220,7 @@ namespace ValleyCamcorder
             float cone=mounted?.04f:scoped?ScopeSpread(steady):
                 ScopedPatrol&&overwatch&&steady?.0055f:.012f;
             if(scoped&&!BoreClear(muzzle,muzzle+heading*1.18f))return;
+            if(patrolEagle.ThreeShot&&!patrolEagle.PatrolBurst(remaining))return;
             var shot=patrolEagle.Fire((heading+UnityEngine.Random.insideUnitSphere*DifficultyDrift(cone)).normalized,this);
             if(scoped){
                 followUntil=Time.time+.95f;
@@ -2227,7 +2229,7 @@ namespace ValleyCamcorder
             reviewShots?.Add(shot);
             if(mounted)VanguardAttack(0);
             guide.StrategicView?.Shot(this);
-            FieldTrace.Note(this,"shot");Throws++;remaining--;cooldown=patrolEagle.field!=0?(patrolEagle.Automatic&&remaining%4!=0?.08f:.41f):patrolEagle.M30?1.12f:patrolEagle.M1897?1.68f:patrolEagle.M1887?1.06f:patrolEagle.Shotgun?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
+            FieldTrace.Note(this,"shot");Throws++;remaining--;cooldown=patrolEagle.ThreeShot?patrolEagle.BurstPause:patrolEagle.field!=0?(patrolEagle.Automatic&&remaining%4!=0?.08f:.41f):patrolEagle.M30?1.12f:patrolEagle.M1897?1.68f:patrolEagle.M1887?1.06f:patrolEagle.Shotgun?.92f:patrolEagle.Uzi?(remaining%5==0?.39f:.10f):patrolEagle.Mac?(remaining%6==0?.38f:.075f):patrolEagle.M9?.38f:patrolEagle.Revolver?.59f:patrolEagle.Glock?(remaining%4==0?.42f:.095f):.52f;
         }
 
         ValleyEquipment.ObstaclePose carrySpace;

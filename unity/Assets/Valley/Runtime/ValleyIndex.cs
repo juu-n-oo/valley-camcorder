@@ -27,10 +27,10 @@ namespace ValleyCamcorder
         static readonly string[] lamps={"OFF","RED","AMBER"};
         static readonly int[][] byCategory={
             new[]{ValleyMelee.Club,ValleyMelee.Yedo},new[]{2,6,7,8,9,ValleyEagle.TEC9},new[]{3,10,11,21,ValleyEagle.MP7},
-            new[]{20,22,23,24,25,ValleyEagle.FN2000,ValleyEagle.SCAR},
-            new[]{19,26,27,29},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
+            new[]{20,22,23,24,25,ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.G11,ValleyEagle.FFAR},
+            new[]{19,26,27,29,ValleyEagle.Model700},new[]{12,13,14,15,28},new[]{5},new[]{ValleyResupply.Slot,ValleyResupply.AidSlot},
             null,null,new[]{1,18},new[]{30,31,32},new[]{35,36}};
-        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO","M60","PECHENEG","FN2000","SCAR","MP7","TEC-9"};
+        static readonly string[] item={"","MINI CAR RIFLE","MINI CAR PISTOL","MARBLE SMG","EMPTY","FLAG CASE","DESERT EAGLE","GLOCK 18","REVOLVER","M9","MAC-10","UZI","SPAS-12","M1887","M1897","M30","RESUPPLY DUFFEL","FIRST AID KIT","FAL","KAR98","M16","MP5","ACR","AK74U","AKM","AUG","AWM","BARRETT .50","BENELLI M4","CHEYTAC","MAGIC WAND","BREAD BANK","PIG TIMER","GYM CLUB","PARENTS YEDO","M60","PECHENEG","FN2000","SCAR","MP7","TEC-9","H&K G11","FFAR","REMINGTON MODEL 700"};
         static readonly string[] levels={"EASY","NORMAL","HARD"};
         static readonly int[][] pixels={
             null,
@@ -62,6 +62,26 @@ namespace ValleyCamcorder
                 if(gear==30){Ink(12,4,2,6);Ink(9,2,8,2);Ink(11,1,4,5);Ink(12,0,2,1);return;}
                 if(gear==31){Ink(5,3,10,6);Ink(7,1,6,2);Ink(18,1,3,8);return;}
                 if(gear==32){Ink(6,2,13,6);Ink(18,4,3,3);Ink(15,1,2,2);Ink(7,8,2,2);Ink(15,8,2,2);return;}
+                if(gear==ValleyEagle.G11){
+                    Ink(1,3,14.2f,3.72f);Ink(15,3.81f,10,2.8f);Ink(15.1f,3.34f,9.2f,.55f);
+                    Ink(8.5f,1.25f,7.5f,.91f);Ink(8.1f,1,1,1.4f);Ink(9.8f,2,.71f,1.1f);
+                    Ink(14.9f,2,.6f,1.2f);Ink(9.9f,6.6f,2,1.95f);Ink(9.19f,8.11f,2.15f,1.7f);
+                    Ink(11.8f,7.7f,2.4f,.48f);Ink(13.8f,6.46f,.53f,1.54f);return;
+                }
+                if(gear==ValleyEagle.FFAR){
+                    Ink(1,2.55f,3.2f,4.1f);Ink(3.8f,2.85f,4.8f,2.42f);Ink(7.6f,2.18f,12.1f,3.12f);
+                    Ink(6,5.21f,2.17f,4.07f);Ink(6.18f,9.14f,1.7f,.5f);Ink(9.59f,5,1.5f,1.6f);
+                    Ink(10.68f,5.09f,1.76f,1.4f);Ink(10.2f,6.38f,1.75f,2);Ink(9.99f,8.12f,1.67f,.72f);
+                    Ink(10,1.08f,6.33f,.5f);Ink(10.38f,.52f,.69f,1.8f);Ink(15.31f,.52f,.69f,1.91f);
+                    Ink(19.45f,3.81f,5.45f,.72f);Ink(23.41f,3.58f,1.4f,1.2f);return;
+                }
+                if(gear==ValleyEagle.Model700){
+                    Ink(1,4.6f,4.35f,2.35f);Ink(1,6.6f,1.5f,.88f);Ink(4,4.6f,13.95f,1.62f);
+                    Ink(5.63f,6,1.35f,1.04f);Ink(6,6.89f,1.05f,.61f);Ink(7.12f,6.68f,1.7f,.44f);
+                    Ink(8.75f,5.9f,.37f,1.12f);Ink(17.82f,4.6f,7.12f,.56f);Ink(7.01f,2.32f,7.52f,.63f);
+                    Ink(6.44f,2.11f,1.8f,1.1f);Ink(9.08f,1.8f,.91f,1.81f);Ink(12.17f,2.1f,1.23f,1.05f);
+                    Ink(13.39f,1.69f,1.5f,1.91f);Ink(8,2.98f,.54f,1.74f);Ink(10.98f,2.98f,.55f,1.74f);return;
+                }
                 if(gear==ValleyEagle.TEC9){
                     Ink(5,2,14.8f,1.87f);Ink(6.3f,1.31f,1.91f,.81f);Ink(17,1.34f,1.7f,.81f);
                     Ink(19.8f,2.46f,.9f,.86f);Ink(5.5f,3.68f,9.5f,1.04f);
@@ -427,9 +447,14 @@ namespace ValleyCamcorder
                         $"{Mathf.RoundToInt(view.pixelWidth*pipeline.renderScale)} X {Mathf.RoundToInt(view.pixelHeight*pipeline.renderScale)}   /   SHADOWS {pipeline.shadowDistance:0} M   /   LOD {QualitySettings.lodBias:0.00}",18,paper);
                     break;
                 case Page.Credits:
-                    Caption(new Rect(120,225,720,80),"ZULY 00",64,paper);
-                    Caption(new Rect(120,320,720,60),"STARRING   KANG NAJIN",30,paper);
-                    Caption(new Rect(120,380,720,60),"ENGINE   UNITY",28,paper);
+                    Caption(new Rect(120,164,720,80),"ZULY 00",64,paper);
+                    Caption(new Rect(120,258,720,60),"STARRING   KANG NAJIN",30,paper);
+                    Caption(new Rect(120,316,720,56),"ENGINE   UNITY",28,paper);
+                    Caption(new Rect(58,404,844,30),"DAEJEON  /  LANDSCAPE DATA",21,mint);
+                    Caption(new Rect(38,447,884,29),"© OpenStreetMap contributors  /  openstreetmap.org/copyright  /  ODbL",18,paper);
+                    Caption(new Rect(38,479,884,29),"Terrain  /  NASA - USGS SRTM via AWS Terrain Tiles",18,paper);
+                    Caption(new Rect(38,511,884,29),"© ESA WorldCover project 2021  /  CC BY 4.0",18,paper);
+                    Caption(new Rect(38,543,884,29),"Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",16,paper);
                     break;
                 case Page.Maps:case Page.Vehicles:Catalogue();break;
                 case Page.Player:case Page.Bicycle:
@@ -566,6 +591,14 @@ namespace ValleyCamcorder
             }
             Caption(new Rect(14,648,470,48),maps?"SELECT MAP":"DOUBLE CLICK TO CUSTOMIZE",22,paper);
         }
+        static Rect EquipmentTile(int group,int option){
+            int total=byCategory[group].Length;
+            bool grid=total>5;
+            int columns=total>8?5:grid?4:total;
+            int width=Mathf.Min(255,530/columns-10);
+            return new Rect(394+option%columns*(width+10),204+option/columns*94,width,grid?86:180);
+        }
+
         void Fitting(){
             bool bike=page==Page.Bicycle;
             var r=new Rect(18,82,bike?524:354,bike?514:436);
@@ -623,16 +656,16 @@ namespace ValleyCamcorder
                 for(int option=0;option<choices.Length;option++){
                     int gear=choices[option];
                     bool grid=choices.Length>5;
-                    int columns=grid?4:choices.Length;
-                    int itemWidth=Mathf.Min(255,530/columns-10);
-                    int row=option/columns;
-                    var box=new Rect(x+option%columns*(itemWidth+10),204+row*94,itemWidth,grid?86:180);
+                    var box=EquipmentTile(category,option);
+                    float itemWidth=box.width;
                     Cell(box,player.gadgets[slot]==gear);
                     Icon(new Rect(box.x+10,box.y+(grid?5:26),itemWidth-20,grid?47:98),gear);
-                    Caption(new Rect(box.x,box.y+(grid?50:126),itemWidth,grid?30:42),item[gear],
-                        grid?17:category==0?16:choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
+                    Caption(new Rect(box.x,box.y+(grid?50:126),itemWidth,grid?30:42),gear==ValleyEagle.Model700?"MODEL 700":item[gear],
+                        gear==ValleyEagle.Model700?15:grid?17:category==0?16:choices.Length>=4?(item[gear].Length>9?12:15):21,paper);
                     if(Double(box))FitSlot(gear);
                 }
+                if(System.Array.IndexOf(choices,ValleyEagle.Model700)>=0)
+                    Caption(new Rect(x,384,530,28),"REMINGTON MODEL 700   /   BOLT ACTION",15,mint);
                 if(category==7){
                     Caption(new Rect(x,385,530,28),"LMB PLACE   /   AUTO 3 M   /   120s ON   /   180s COOLDOWN",15,paper);
                 }

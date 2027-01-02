@@ -67,6 +67,9 @@ namespace ValleyCamcorder
             ValleyEagle.SCAR=>new(3.84f,36,29,1.14f,.048f),
             ValleyEagle.MP7=>new(3.15f,24,-22,.79f,.043f),
             ValleyEagle.TEC9=>new(3.06f,-32,23,.71f,.053f),
+            ValleyEagle.G11=>new(4.16f,21,28,1.06f,.059f),
+            ValleyEagle.FFAR=>new(3.74f,29,-27,.97f,.051f),
+            ValleyEagle.Model700=>new(4.5f,-23,28,1.14f,.085f),
             _=>new(3.12f,32,25,.8f,.046f)
         };
 

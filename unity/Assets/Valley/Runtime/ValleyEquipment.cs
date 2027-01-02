@@ -745,6 +745,7 @@ namespace ValleyCamcorder
         {
             if(owner&&owner.Teams&&!owner.StrategicView.MayAttack(null)){
                 triggerDown=triggerHeld=aimDown=false;
+                eagle?.ClearBurst();
                 if(owner.StrategicView.Managed&&owner.StrategicView.Rules.mode==BattleKind.Tag)show=false;
             }
             // Fit the authored pose in camera space before the current frame's ground solve.
@@ -771,7 +772,7 @@ namespace ValleyCamcorder
                 // Magnification follows the eye, including during scoped service.
                 float alignment=eagle.SightAlignment;
                 if(eagle.Scoped)alignment=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,.97f,alignment));
-                camera.fieldOfView=Mathf.Lerp(hipFov,eagle.Scoped?23:44,alignment);
+                camera.fieldOfView=Mathf.Lerp(hipFov,eagle.Scoped?eagle.ScopeFov:44,alignment);
                 return;
             }
             if(flagSelected)

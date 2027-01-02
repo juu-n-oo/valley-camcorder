@@ -385,6 +385,8 @@ namespace ValleyCamcorder
                 if(gear.Selected is 7 or 10 or 11||gear.Selected>=18&&gear.eagle.Selective) Tag(left+inset,selectorY,gear.eagle.Automatic?"E+R  FULL AUTO":"E+R  SEMI AUTO");
                 if(ValleyEagle.IsBeltGun(gear.Selected))Tag(left+inset,selectorY,gear.Busy?$"RELOAD  {Mathf.FloorToInt(100*gear.eagle.reload):00}%":"BELT  /  FULL AUTO");
                 if(gear.Selected is ValleyEagle.FAL or ValleyEagle.TEC9)Tag(left+inset,selectorY,"SEMI ONLY");
+                if(ValleyEagle.IsBurst(gear.Selected))Tag(left+inset,selectorY,gear.Selected==ValleyEagle.G11?"HIGH SPEED  /  3 BURST":"3 ROUND BURST");
+                if(gear.Selected==ValleyEagle.Model700)Tag(left+inset,selectorY,"BOLT  /  SINGLE LOAD");
                 if(gear.Selected==2) Tag(left+inset,selectorY,gear.Powered ? "Y  MOTOR  ON" : "Y  MOTOR  OFF");
             }
             if (!string.IsNullOrEmpty(caption))

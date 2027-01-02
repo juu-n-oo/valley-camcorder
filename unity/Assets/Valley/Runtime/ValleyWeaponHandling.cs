@@ -8,7 +8,7 @@ namespace ValleyCamcorder
         public static bool CycleAimAllowed(int id)=>id is 2 or 3 or (>=6 and <=11) or 21 or ValleyEagle.MP7 or ValleyEagle.TEC9;
         public static bool CycleUtility(int id)=>id==30||ValleyMelee.IsWeapon(id);
         public static bool CycleAllowed(int id)=>CycleAimAllowed(id)||CycleUtility(id);
-        public static bool IsSniper(int id)=>id is 19 or 26 or 27 or 29;
+        public static bool IsSniper(int id)=>id is 19 or 26 or 27 or 29 or ValleyEagle.Model700;
 
         // Use the steering assembly in world space. On a slope, a fixed screen
         // offset can coincide with a grip as the player looks down or turns.

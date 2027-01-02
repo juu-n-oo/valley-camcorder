@@ -5,13 +5,20 @@ namespace ValleyCamcorder
     internal sealed partial class ValleyEagle
     {
         internal readonly int field;
-        internal const int FirstField=18,LastField=TEC9;
+        internal const int FirstField=18,LastField=Model700;
         internal const int FAL=18, M60=35, Pecheneg=36, FN2000=37, SCAR=38, MP7=39, TEC9=40;
+        internal const int M16=20, G11=41, FFAR=42, Model700=43;
+        internal static bool IsSeries(int id)=>id is G11 or FFAR or Model700;
+        internal bool SeriesGun=>IsSeries(field);
+        internal bool FactoryScan=>ServiceGun||SeriesGun;
+        internal static bool IsBurst(int id)=>id is M16 or G11;
+        internal bool ThreeShot=>IsBurst(field);
+        bool SingleFeed=>field is 19 or Model700;
         internal static bool IsServiceGun(int id)=>id is FN2000 or SCAR or MP7 or TEC9;
         internal bool ServiceGun=>IsServiceGun(field);
         internal static bool IsBeltGun(int id)=>id is M60 or Pecheneg;
-        internal static bool IsFieldItem(int id)=>id is >=FirstField and <=32 || IsBeltGun(id)||IsServiceGun(id);
-        internal static bool IsFirearm(int id)=>id is >=6 and <=15 or >=FirstField and <=29 || IsBeltGun(id)||IsServiceGun(id);
+        internal static bool IsFieldItem(int id)=>id is >=FirstField and <=32 || IsBeltGun(id)||IsServiceGun(id)||IsSeries(id);
+        internal static bool IsFirearm(int id)=>id is >=6 and <=15 or >=FirstField and <=29 || IsBeltGun(id)||IsServiceGun(id)||IsSeries(id);
         internal bool BeltFed=>IsBeltGun(field);
         internal readonly struct Profile
         {
@@ -43,17 +50,22 @@ namespace ValleyCamcorder
         static readonly Profile scarProfile=new("SCAR",.61138f,.124456f,.311f,20,60f/600);
         static readonly Profile mpProfile=new("MP7",.276566f,-.003509f,.177f,40,60f/950);
         static readonly Profile tecProfile=new("TEC9",.2545f,.098266f,.155f,21,.121f);
+        static readonly Profile g11Profile=new("G11",.42975f,.212f,.212f,48,.030f);
+        static readonly Profile ffarProfile=new("FFAR",.430132f,-.169f,.162f,30,.067f);
+        static readonly Profile remProfile=new("Remington",.85303f,.142f,.260f,4,1.28f);
         static Profile ProfileFor(int id)=>id switch{
             FN2000=>fnProfile,SCAR=>scarProfile,MP7=>mpProfile,TEC9=>tecProfile,
+            G11=>g11Profile,FFAR=>ffarProfile,Model700=>remProfile,
             M60=>m60Profile,Pecheneg=>pechenegProfile,_=>fieldData[id-FirstField]};
         internal static string FieldName(int id)=>id switch{
+            G11=>"H&K G11",Model700=>"REMINGTON MODEL 700",
             30=>"MAGIC WAND",31=>"BREAD BANK",32=>"PIG TIMER",19=>"KAR98",27=>"BARRETT .50",28=>"BENELLI M4",29=>"CHEYTAC",Pecheneg=>"PECHENEG",TEC9=>"TEC-9",_=>ProfileFor(id).asset};
         Profile Spec=>ProfileFor(field);
-        static bool HasFieldScope(int id)=>id is 19 or 26 or 27 or 29;
+        static bool HasFieldScope(int id)=>id is 19 or 26 or 27 or 29 or G11 or Model700;
         internal bool Scoped=>HasFieldScope(field);
-        internal bool Manual=>field is 19 or 26 or 29;
-        internal bool Selective=>field is 20 or 21 or 22 or 23 or 24 or 25 or FN2000 or SCAR or MP7;
-        bool Long=>BeltFed||ServiceGun||field>=FirstField&&field<=29&&field!=28;
+        internal bool Manual=>field is 19 or 26 or 29 or Model700;
+        internal bool Selective=>field is FFAR or 21 or 22 or 23 or 24 or 25 or FN2000 or SCAR or MP7;
+        bool Long=>BeltFed||FactoryScan||field>=FirstField&&field<=29&&field!=28;
         internal ValleyThrowKit kit;
         MeshRenderer scopeBody;
         internal float LoadGrip=>handLoad;
@@ -124,7 +136,7 @@ namespace ValleyCamcorder
         Vector3 handlePoint=>handle.TransformPoint(handleAnchor);
         Vector3 handleAnchor;
         bool emptyStart;
-        float ChangeSeconds=>ServiceGun?ServiceTime:BeltFed?BeltServiceLength:field==19?(clipContinuation?.84f:1.15f):field==25?2.58f:field==27?2.54f:Manual?2.21f:field==21?2.36f:2.12f;
+        float ChangeSeconds=>SeriesGun?SeriesSeconds:ServiceGun?ServiceTime:BeltFed?BeltServiceLength:field==19?(clipContinuation?.84f:1.15f):field==25?2.58f:field==27?2.54f:Manual?2.21f:field==21?2.36f:2.12f;
         static float Window(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
 
         // The prop and the captured hand must cross the same stations. Keep
@@ -160,6 +172,7 @@ namespace ValleyCamcorder
         // precede the actual weight transfer. These angles are independent of
         // trigger, ballistics and the world-space muzzle socket.
         Vector3 ReloadAttitude(float phase){
+            if(SeriesGun)return SeriesAttitude(phase);
             if(ServiceGun)return ServiceAttitude(phase);
             if(BeltFed)return BeltAttitude(phase);
             var attitude=field switch{
@@ -181,6 +194,7 @@ namespace ValleyCamcorder
             System.Environment.GetCommandLineArgs(),"--standard-relief")>=0;
         void FieldPose(float t,float gait){
             ScanVisibility();
+            if(SeriesGun){SeriesPose(t,gait);return;}
             if(ServiceGun){ServicePose(t,gait);return;}
             if(BeltFed){BeltPose(t,gait);return;}
             if(shoulderLoop)shoulderLoop.enabled=viewpoint&&viewpoint.ThirdPerson;
@@ -223,6 +237,7 @@ namespace ValleyCamcorder
             }
         }
         void FieldMotion(float dt,int count,float t){
+            if(SeriesGun){SeriesMotion(dt,count,t);return;}
             if(ServiceGun){ServiceMotionStep(dt,count,t);return;}
             if(BeltFed){BeltMotion(dt,count,t);return;}
             float cycle=1-kick/CycleTime;
@@ -363,6 +378,7 @@ namespace ValleyCamcorder
             kick=Mathf.Max(0,kick-dt*(Manual?DragAt(cycle):1));
         }
         ValleyHandContact FieldGrip(bool support,float side){
+            if(SeriesGun)return SeriesGrip(support,side);
             if(ServiceGun)return ServiceGrip(support,side);
             if(BeltFed)return BeltGrip(support,side);
             float z=field==25?.22f:Mathf.Min(.245f,Spec.fore-.071f);
@@ -389,6 +405,7 @@ namespace ValleyCamcorder
                 rot*Quaternion.Euler(0,-16*grasp,grasp*(RightService?17:28)),1,true);
         }
         Vector3[] FieldPads(bool support,float side){
+            if(SeriesGun)return SeriesPads(support,side);
             if(ServiceGun)return ServicePads(support,side);
             if(BeltFed)return BeltPads(support,side);
             var grip=FieldGrip(support,side).Point;

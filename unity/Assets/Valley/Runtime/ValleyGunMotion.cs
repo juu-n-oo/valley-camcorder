@@ -51,6 +51,9 @@ namespace ValleyCamcorder
             settings[ValleyEagle.SCAR]=new(5.72f,.66f,1.64f,27,20.4f,1.08f,1.79f,.94f,1.15f);
             settings[ValleyEagle.MP7]=new(1.96f,-.17f,.63f,11,29.6f,.48f,2.25f,.71f,.79f);
             settings[ValleyEagle.TEC9]=new(4.16f,.52f,-1.38f,18,24.4f,.70f,2.28f,1.02f,.93f);
+            settings[ValleyEagle.G11]=new(1.74f,-.08f,.4f,17,30.2f,.73f,1.24f,.58f,.7f);
+            settings[ValleyEagle.FFAR]=new(3.12f,.38f,-1.21f,14.2f,27.4f,.68f,2.71f,.87f,.94f);
+            settings[ValleyEagle.Model700]=new(7.84f,-.61f,1.95f,29,15.75f,.66f,5.83f,1.39f,1.13f);
         }
         internal static ValleyGunFeel For(int id)=>id>0&&id<settings.Length?settings[id]:default;
     }

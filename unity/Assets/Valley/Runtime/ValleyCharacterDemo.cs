@@ -816,7 +816,7 @@ namespace ValleyCamcorder
                 if(!armed&&!RefillVisual)BuildRefill();
                 CaseCount=12;
             }
-            refillPhase=Mathf.Min(1,refillPhase+dt*(exposure?exposure.Stroke(refillPhase):1)*(patrolEagle?.ServiceGun==true?1f/patrolEagle.PatrolServiceSeconds:patrolEagle?.Shotgun==true?1f/(patrolEagle.ShellSeconds*patrolEagle.Capacity):patrolEagle?.Revolver==true?1f/2.65f:(patrolEagle?.Mac==true||patrolEagle?.Uzi==true)?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
+            refillPhase=Mathf.Min(1,refillPhase+dt*(exposure?exposure.Stroke(refillPhase):1)*(patrolEagle?.SeriesGun==true?1f/patrolEagle.PatrolSeriesTime:patrolEagle?.ServiceGun==true?1f/patrolEagle.PatrolServiceSeconds:patrolEagle?.Shotgun==true?1f/(patrolEagle.ShellSeconds*patrolEagle.Capacity):patrolEagle?.Revolver==true?1f/2.65f:(patrolEagle?.Mac==true||patrolEagle?.Uzi==true)?1f/2.02f:patrolEagle?.M9==true?1f/1.91f:.65f));
             float Key(int i)=>GestureKey(refillPhase,i);
             CaseCount=Mathf.RoundToInt(Mathf.Lerp(12,displayGlass?.Length??20,
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.67f,refillPhase))));

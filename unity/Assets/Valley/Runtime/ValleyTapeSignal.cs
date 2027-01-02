@@ -38,7 +38,9 @@ namespace ValleyCamcorder
             // rectangle. The eyepiece is circular in final display pixels.
             var pixels=camera.pixelRect;
             float height=Mathf.Max(1,pixels.height);
-            Shader.SetGlobalVector("_ValleyLens",new Vector4(tape.LensBlend,Mathf.Max(1,pixels.width)/height,1f/height,0));
+            int lens=tape.LensBlend>0&&tape.player.Equipment!=null?tape.player.Equipment.Selected:0;
+            Shader.SetGlobalVector("_ValleyLens",new Vector4(tape.LensBlend,Mathf.Max(1,pixels.width)/height,
+                1f/height,lens==ValleyEagle.Model700?2:lens==ValleyEagle.G11?1:0));
             var machine=tape.player.StrategicView;
             bool save=machine&&machine.receiver.Tune(tape.player,camera);
             if(!machine)Shader.SetGlobalVector("_PortFeed",Vector4.zero);

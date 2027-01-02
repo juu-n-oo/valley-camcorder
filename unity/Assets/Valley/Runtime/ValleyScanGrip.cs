@@ -146,9 +146,9 @@ namespace ValleyCamcorder
                 for(int j=0;j<length;j++)keys[j]=new Key(reader);
             }
             for(int id=0;id<wraps.Length;id++)
-                if(ValleyEagle.Detachable(id)&&!ValleyEagle.IsServiceGun(id))wraps[id]=SeatedWrap(id);
+                if(ValleyEagle.Detachable(id)&&!ValleyEagle.IsServiceGun(id)&&!ValleyEagle.IsSeries(id))wraps[id]=SeatedWrap(id);
         }
-        static readonly Key[] wraps=new Key[ValleyEagle.TEC9+1];
+        static readonly Key[] wraps=new Key[ValleyEagle.LastField+1];
         static Key pairedGrip;
 
         static Key SeatedWrap(int id){
@@ -345,6 +345,13 @@ namespace ValleyCamcorder
                 wraps[id]=new Key(table[first+2]);
             }
             pairedGrip=new Key(ValleyServiceContact.Row[12]);
+            for(int id=ValleyEagle.G11;id<=ValleyEagle.Model700;id++){
+                int row=(id-ValleyEagle.G11)*3;
+                var table=ValleySeriesContact.Row;
+                slots[id*2]=new ValleyScanGrip(table[row]);
+                slots[id*2+1]=new ValleyScanGrip(table[row+1]);
+                wraps[id]=new Key(table[row+2]);
+            }
             LoadAnimations();
             var source=Resources.Load<TextAsset>("ScanArms/GripSurfaces");
             if(!source)return;
@@ -434,6 +441,11 @@ namespace ValleyCamcorder
         int lastWeapon=-1;
         ValleyScanGrip.Motion workLeft,workRight;
         internal ValleyScanGrip.Motion ServiceMotion(int id,bool support){
+            if(SeriesGun){
+                if(support!=(field==FFAR)||handLoad<=.0001f)return default;
+                if(field==Model700)return ValleyScanGrip.Motion.Carrier(field,roundLift.localPosition,roundLift.localRotation,handLoad,false);
+                return ValleyScanGrip.Motion.Carrier(field,mag.localPosition,mag.localRotation,handLoad,false);
+            }
             if(ServiceGun){
                 if(!support||handLoad<=.0001f)return default;
                 ServicePalm(out var at,out var spin);
@@ -464,6 +476,11 @@ namespace ValleyCamcorder
         }
         internal float RestingHand(bool support)
         {
+            if(SeriesGun){
+                float grab=support?supportReach:boltReach;
+                if(support==(field==FFAR))grab=Mathf.Max(grab,handLoad);
+                return 1-Mathf.SmoothStep(0,1,grab);
+            }
             float amount=0;
             if(support){
                 if(Long){

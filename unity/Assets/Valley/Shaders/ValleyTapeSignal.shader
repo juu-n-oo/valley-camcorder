@@ -83,7 +83,7 @@ Shader "Hidden/Valley/Tape Signal"
                 #endif
                 return x;
             }
-            float3 PortSync(float2 uv,float3 scene)
+            float3 PortSync(float2 uv,float3 scene,float screenY)
             {
                 float phase=_PortTape.x, t=_PortTape.y;
                 const float3 blank=float3(.0196,.01176,.73725);
@@ -102,7 +102,9 @@ Shader "Hidden/Valley/Tape Signal"
                             k<3?float2(105,356):k<4?float2(157,302):float2(210,251);
                         if(field>=15) rows=k<1?float2(0,460):k<2?float2(53,408):
                             k<3?float2(105,355):k<4?float2(158,303):float2(209,249);
-                        float row=uv.y*480;
+                        // Blit UVs can be flipped by the final pass. The blades live
+                        // in screen space, independent of any source texture orientation.
+                        float row=screenY*480;
                         #if !UNITY_UV_STARTS_AT_TOP
                             row=480-row;
                         #endif
@@ -275,13 +277,22 @@ Shader "Hidden/Valley/Tape Signal"
                     float marks=abs(frac(l/.0375+.5)-.5)*.0375;
                     float tick=(1-smoothstep(.25*pixel,.97*pixel,marks))*(1-smoothstep(.006,.006+pixel,m))*(1-step(.166,l));
                     float lines=max(post,max(tick,wire))*smoothstep(.006,.008,l);
+                    if(_ValleyLens.w>1.5){
+                        // Fine centre with heavy posts on the outer half of the glass.
+                        lines=max(wire,post*smoothstep(.209,.216,l));
+                    }else if(_ValleyLens.w>.5){
+                        float ring=1-smoothstep(.52*pixel,1.5*pixel,abs(r-.041));
+                        float bars=post*smoothstep(.194,.205,l);
+                        lines=max(ring,bars);
+                    }
                     // A narrow pale edge keeps the fine wires legible against
                     // shadowed foliage while the central gap stays clear.
                     float dark=1-smoothstep(.10,.34,dot(glass,float3(.21,.72,.07)));
                     float border=(1-smoothstep(.84*pixel,1.67*pixel,m))*smoothstep(.007,.010,l)*(1-smoothstep(.142,.17,l));
+                    if(_ValleyLens.w>.5&&_ValleyLens.w<1.5)border=0;
                     glass+=float3(.18,.20,.19)*dark*border;
                     glass=lerp(glass,float3(.023,.024,.025),lines*.93);
-                    glass=lerp(glass,float3(.94,.32,.14),1-smoothstep(pixel,pixel*2,r));
+                    if(_ValleyLens.w<1.5)glass=lerp(glass,float3(.94,.32,.14),1-smoothstep(pixel,pixel*2,r));
                     float3 rim=c*.065+float3(.017,.019,.022)+lip*float3(.06,.069,.076);
                     c=lerp(c,lerp(rim,glass,inside),_ValleyLens.x);
                 }
@@ -304,7 +315,7 @@ Shader "Hidden/Valley/Tape Signal"
                     c+=(.109*glow*(1-c)+float3(.017,.012,.0))*veil;
                     c*=1+_PortFeed.w;
                     if(_PortTape.z>.5&&_PortTape.x<.5)c=lerp(c,PortRead(uv,0),.049);
-                    c=PortSync(uv,c);
+                    c=PortSync(uv,c,input.positionCS.y/_ScaledScreenParams.y);
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=SRGBToLinear(c);

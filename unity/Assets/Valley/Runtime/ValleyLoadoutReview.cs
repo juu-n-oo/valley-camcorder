@@ -71,19 +71,26 @@ namespace ValleyCamcorder
             bool save=BattleRules.Param("--loadout-check")=="save";
             bool restore=BattleRules.Param("--loadout-check")=="restore";
             if(!save&&!restore){Debug.LogError("Expected --loadout-check save or restore");Application.Quit(1);yield break;}
-            if(BattleRules.Has("--service-menu")){
+            bool series=BattleRules.Has("--series-menu");
+            if(series||BattleRules.Has("--service-menu")){
                 // Exercise the actual tabs, second row of each grid, slot strip and
                 // persisted preset in two separate player processes.
-                var ids=new[]{ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9,ValleyEagle.FAL};
-                int starting=ValleyEagle.TEC9;
+                var ids=series?new[]{ValleyEagle.G11,ValleyEagle.FFAR,ValleyEagle.Model700,ValleyEagle.M16,ValleyEagle.FAL}:
+                    new[]{ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9,ValleyEagle.FAL};
+                int starting=ids[3];
                 Open(Page.Player);category=1;
                 yield return null;
                 if(save){
-                    var where=new[]{(549,99,3,589,341),(549,99,3,720,341),(660,99,2,866,279),
-                        (443,134,1,589,341),(443,99,10,784,275)};
+                    var where=series?new[]{3,3,4,3,10}:new[]{3,3,2,1,10};
                     for(int i=0;i<ids.Length;i++){
-                        var (tab,top,group,x,y)=where[i];
-                        yield return ReviewTap(tab,top);
+                        int group=where[i];
+                        int cell=Array.IndexOf(armoryTabs,group);
+                        int option=Array.IndexOf(byCategory[group],ids[i]);
+                        if(cell<0||option<0){Check("absent-"+ids[i],false);continue;}
+                        var tile=EquipmentTile(group,option);
+                        float x=tile.center.x,y=tile.center.y;
+                        Check("tile-"+ids[i],tile.xMin>=394&&tile.xMax<=930&&tile.yMin>=204&&tile.yMax<=390);
+                        yield return ReviewTap(444+cell%5*107,99+cell/5*38);
                         yield return ReviewTap(48+72*i,592);
                         yield return ReviewTap(x,y);
                         yield return ReviewTap(x,y);
@@ -106,7 +113,7 @@ namespace ValleyCamcorder
                 player.RespawnAt(player.transform.position,0,0);
                 Check("issue",player.HeldEquipment==starting&&kit.active.Matches(ids,starting));
                 Check("persist",player.SaveLoadout()&&File.Exists(Path.Combine(folder,"Loadout.v1.json")));
-                Debug.Log($"LOADOUT SERVICE save={save} pass={pass}");
+                Debug.Log($"LOADOUT {(series?"SERIES":"SERVICE")} save={save} pass={pass}");
                 Application.Quit(pass?0:1);
                 yield break;
             }

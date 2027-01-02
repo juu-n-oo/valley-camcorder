@@ -122,7 +122,7 @@ namespace ValleyCamcorder
 
     public sealed partial class ValleyTape
     {
-        internal static readonly int[] BenchIds={1,2,3,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9};
+        internal static readonly int[] BenchIds={1,2,3,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,ValleyEagle.FN2000,ValleyEagle.SCAR,ValleyEagle.MP7,ValleyEagle.TEC9,ValleyEagle.G11,ValleyEagle.FFAR,ValleyEagle.Model700};
         IEnumerator ReviewStrikePose(string folder,bool save){
             var visual=player.GetComponent<ValleyNajin>();
             var camera=player.view;
@@ -1565,6 +1565,7 @@ namespace ValleyCamcorder
             int count=0,errors=0;
             float dt=1f/Mathf.Clamp(Option("--weapon-fps",30),20,240);
             bool fast=Has("--weapon-bench-fast");
+            if(Has("--series-review")){yield return ReviewSeriesArms(folder,only,save);yield break;}
             if(Has("--service-review")){yield return ReviewServiceArms(folder,only,save);yield break;}
             if(Has("--belt-review")){yield return ReviewBelts(folder,only,save);yield break;}
             if(Has("--mounted-mix")){yield return ReviewMountedMix(folder);yield break;}
