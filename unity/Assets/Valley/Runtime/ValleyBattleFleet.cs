@@ -25,6 +25,11 @@ namespace ValleyCamcorder {
         internal bool MatchDriverReady=>Scout?places[0]?.Settled==true:Ready&&(Human||npc);
         internal bool DrivesMatchVehicle(ValleyCharacterDemo actor)=>MatchDriverReady&&
             (actor?(Scout?places[0].actor:npc)==actor:HumanDriver);
+        internal bool FriendlyDriver(ValleyCharacterDemo walker){
+            if(!MatchDriverReady||!owner||!owner.StrategicView)return false;
+            var pilot=Scout?places[0].actor:npc;
+            return (HumanDriver||pilot)&&pilot!=walker&&!owner.StrategicView.Enemies(walker,HumanDriver?null:pilot);
+        }
         internal bool TrackDrive=>tracks&&!Scout;
         internal void RetireCrew(ValleyCharacterDemo actor){
             if(!Scout){Release();return;}
@@ -59,6 +64,7 @@ namespace ValleyCamcorder {
             internal Vector3 jam;
         }
         readonly Dictionary<ValleyHouseArmor,Machine> motorPool=new();
+        internal bool HasMotorTraffic=>motorPool.Count!=0;
         readonly Dictionary<ValleyBicycle,Machine> wheelPool=new();
         readonly List<ValleyBicycle> expiredBikes=new();
         void MarkOperator(Machine machine,ValleyCharacterDemo actor){

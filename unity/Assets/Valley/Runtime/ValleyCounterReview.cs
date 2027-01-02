@@ -179,12 +179,21 @@ namespace ValleyCamcorder {
                 if(b.enabled&&!b.isTrigger&&(!hull||b.size.z>hull.size.z))hull=b;
             if(!hull){Debug.LogError("MATCH COUNTER CHECK yield missing chassis");yield break;}
             var local=hull.center+new Vector3(.28f*hull.size.x,0,-hull.size.z*.5f-.064f);
+            bool side=BattleRules.Has("--counter-side");
+            if(side){
+                float sign=BattleRules.Has("--counter-port")?-1:1;
+                local=hull.center+new Vector3(sign*(hull.size.x*.5f+.07f),0,-.71f);
+            }
             local.y=0;
             if(!car.Floor(car.transform.TransformPoint(local),out var foot)||
                !player.world.Map.Walkable(foot)||player.world.Map.RiverAbove(foot+Vector3.up*.08f)){
                 Debug.LogError("MATCH COUNTER CHECK yield missing ground");yield break;
             }
-            actor.TrialPose(new Pose(foot,Quaternion.LookRotation(car.transform.forward)),goal,BattleDuty.Capture,.40f,report);
+            // Hold the post at the contact itself. A normal path away from
+            // the car must not be what frees a guarding soldier.
+            if(side)goal=foot;
+            actor.TrialPose(new Pose(foot,Quaternion.LookRotation(car.transform.forward)),goal,
+                side?BattleDuty.Defend:BattleDuty.Capture,side?1.1f:.4f,report);
             Member(actor).lastPosition=foot;
             float depth=actor.BumperDepth(hull),initial=depth,worst=depth;
             float start=Time.time,clear=-1,maximum=0,carMove=0;
@@ -204,13 +213,14 @@ namespace ValleyCamcorder {
                 if(now<=0&&clear<0)clear=Time.time-start;
                 if(clear>=0&&Mathf.Abs(car.transform.InverseTransformPoint(next).x)>1.4f)outside=true;
                 previous=next;depth=now;
-                if(outside&&Vector3.Distance(next,goal)<.74f)break;
+                if(outside&&(side?report.allyClear>0:Vector3.Distance(next,goal)<.74f))break;
             }
             float gap=Vector3.Distance(previous,goal);
             CounterCheckOK=MatchLive&&actor&&car&&actor.Health>0&&initial>.003f&&
-                worst<=initial+.004f&&apart&&continuous&&outside&&clear>=0&&carMove<.08f&&gap<.74f&&
+                worst<=initial+.004f&&apart&&continuous&&outside&&clear>=0&&carMove<.08f&&
+                (side?report.allyClear>0&&clear<2&&gap<1.1f:gap<.74f)&&
                 report.trafficCalls>0&&report.trafficApart>0;
-            Debug.Log($"MATCH COUNTER CHECK kind=yield pass={CounterCheckOK} from={foot:F3} to={previous:F3} goal={goal:F2} overlapM={initial:F4} peakM={worst:F4} apart={apart} clear={clear:F2} outside={outside} continuous={continuous} maxStep={maximum:F3} carMove={carMove:F3} gap={gap:F3} traffic={report.trafficCalls} releases={report.trafficApart} seconds={Time.time-start:F2}");
+            Debug.Log($"MATCH COUNTER CHECK kind=yield pass={CounterCheckOK} side={side} ally={report.allyCalls}/{report.allyClear} from={foot:F3} to={previous:F3} goal={goal:F2} overlapM={initial:F4} peakM={worst:F4} apart={apart} clear={clear:F2} outside={outside} continuous={continuous} maxStep={maximum:F3} carMove={carMove:F3} gap={gap:F3} traffic={report.trafficCalls} releases={report.trafficApart} seconds={Time.time-start:F2}");
         }
 
         internal IEnumerator ReviewCounter(string kind){

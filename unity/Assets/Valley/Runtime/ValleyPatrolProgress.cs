@@ -9,6 +9,7 @@ namespace ValleyCamcorder {
         internal int stepDenied,bodyDenied,zoneDenied,apart,firstPin;
         internal int meshChecks,meshApart,touching,ahead,unsupported,slope,ledge;
         internal int lowContacts,lowBlocked,liftTests,liftPads,lowSteps,perched,dropSteps,fromCars,fromStones,stairPasses,trafficCalls,trafficApart,trafficClear;
+        internal int allyCalls,allyClear;
         internal int hullStops,emptyHulls,flightRetry,flightStarts,flightTests,flightHolds;
         internal int pickupReleases;
         internal string firstStop;
@@ -38,7 +39,7 @@ namespace ValleyCamcorder {
         internal void Report(int round,int side){
             double share=100*delayed/System.Math.Max(.001,foot);
             Debug.Log($"MATCH IDLE round={round} side={side} threshold=4.0 drift=0.65 footSec={foot:F1} aimSec={aim:F1} lowSec={low:F1} postSec={held:F1} serviceSec={service:F1} liftSec={lift:F1} idleSec={delayed:F1} idlePct={share:F3} stalledAimSec={stalledAim:F1} stalledLowSec={stalledLow:F1} proneSec={prone:F1} routeSec={route:F1} episodes={episodes} worst={worst:F2} at={worstAt:F1} id={worstId} state={state} phase={phase??"-"} stop={reason} pos={worstPosition:F2} goal={worstGoal:F2}");
-            Debug.Log($"MATCH FOOTPATH round={round} side={side} recovery={unpins} noExit={trapped} movedAfter5s={clearAfter} stepDenied={stepDenied} bodyDenied={bodyDenied} zoneDenied={zoneDenied} apart={apart} lowContacts={lowContacts} lowBlocked={lowBlocked} sameTop={sameTop} braked={braked} highLift={highLift} clearY={highestClearance:F3} headBlocked={noCeiling} badLaunch={badLaunch} badArc={badArc} approachReleases={approachReleases} entryM={farEntry:F2} areaScans={strideScans} reused={cachedStrides} closeSteps={closeStrides} edgeStops={edgeDenials} rim={peelSteps} liftTests={liftTests} liftPads={liftPads} lowSteps={lowSteps} perched={perched} dropSteps={dropSteps} parked={fromCars} uneven={fromStones} stairPasses={stairPasses} traffic={trafficCalls} trafficApart={trafficApart} trafficClear={trafficClear} hullStops={hullStops} emptyHulls={emptyHulls} flightRetry={flightRetry} flightStarts={flightStarts} flightTests={flightTests} flightHolds={flightHolds} meshChecks={meshChecks} meshApart={meshApart} touching={touching} ahead={ahead} noSupport={unsupported} slope={slope} ledge={ledge} firstStop={firstStop??"-"} ramps={ramps} rampClear={rampClear} rejoined={rejoined} pickupReleases={pickupReleases} waits8s={longWait} firstPin={firstPin} at={firstAt:F2} bed={baseName??"-"} near={nearName??"-"}");
+            Debug.Log($"MATCH FOOTPATH round={round} side={side} recovery={unpins} noExit={trapped} movedAfter5s={clearAfter} stepDenied={stepDenied} bodyDenied={bodyDenied} zoneDenied={zoneDenied} apart={apart} lowContacts={lowContacts} lowBlocked={lowBlocked} sameTop={sameTop} braked={braked} highLift={highLift} clearY={highestClearance:F3} headBlocked={noCeiling} badLaunch={badLaunch} badArc={badArc} approachReleases={approachReleases} entryM={farEntry:F2} areaScans={strideScans} reused={cachedStrides} closeSteps={closeStrides} edgeStops={edgeDenials} rim={peelSteps} liftTests={liftTests} liftPads={liftPads} lowSteps={lowSteps} perched={perched} dropSteps={dropSteps} parked={fromCars} uneven={fromStones} stairPasses={stairPasses} traffic={trafficCalls} trafficApart={trafficApart} trafficClear={trafficClear} allyCalls={allyCalls} allyClear={allyClear} hullStops={hullStops} emptyHulls={emptyHulls} flightRetry={flightRetry} flightStarts={flightStarts} flightTests={flightTests} flightHolds={flightHolds} meshChecks={meshChecks} meshApart={meshApart} touching={touching} ahead={ahead} noSupport={unsupported} slope={slope} ledge={ledge} firstStop={firstStop??"-"} ramps={ramps} rampClear={rampClear} rejoined={rejoined} pickupReleases={pickupReleases} waits8s={longWait} firstPin={firstPin} at={firstAt:F2} bed={baseName??"-"} near={nearName??"-"}");
             Debug.Log($"MATCH FIRELANE round={round} side={side} rises={rises} shifts={shifts} resume={returns} shotAfter={opened} reportsSkipped={radio} checks={cycles} invalid={invalid} recognise={recognition} cone={cone} smoke={smoke} line={line} canopy={canopy} muzzle={bore}");
             Debug.Log($"MATCH MARKSMAN round={round} side={side} minRange=50 shots={longShots} hits={longHits} kills={longKills} oneHit={one} twoHits={pairs} vsPlayer={humanHits} furthest={farthest:F1} aim50_85={nearShots} aim85_115={midShots} aim115plus={farShots} hit50_85={nearHits} hit85_115={midHits} hit115plus={farHits} steady={braced} leading={leading} aboveCover={highSight} footSec={scopedTime:F1} verifiedSec={confirmedTime:F1} verified50Sec={confirmedLong:F1} openWatch={openWatch}");
             Debug.Log($"MATCH COUNTER round={round} side={side} called={called} case={cases} planted={planted} thrown={thrown} cannon={piercing} rocket={rocket} hullContacts={vehicleHits} scoutCalls={scoutCalls} remoteSignals={remoteSignals}");
@@ -146,7 +147,8 @@ namespace ValleyCamcorder {
             if(doorsBack!=null)doorsBack.active=false;
             walkCount=walkEnd=retrace=veerIndex=detourAttempt=0;
             unpinUntil=nextUnpin=confirmEscape=0;
-            trafficScan=clearStrideUntil=checkStrideAfter=0;waitingCar=null;
+            trafficScan=clearStrideUntil=checkStrideAfter=0;
+            waitingCar=null;lanePriority=false;
             topSurface=null;nextTopCheck=0;brakeForDrop=false;
         }
         // FloorMove can reserve a lodge staircase tens of metres before
@@ -160,7 +162,7 @@ namespace ValleyCamcorder {
             return DistanceXZ(at,field.Tread(firstStep));
         }
         bool OnFlightOrLanding(Vector3 at)=>firstStep>=0&&EntryDistance(at)<=2.4f;
-        void TrackGround(Vector3 at,bool busy){
+        void TrackGround(Vector3 at,bool busy,bool mayYield){
             // A reserved first tread is not proof of actual stair contact.
             // Try an alternative only after ground movement has stalled.
             if(TracingDoors){
@@ -182,7 +184,7 @@ namespace ValleyCamcorder {
                 confirmEscape=0;
             }
             if(Retracing){
-                if(!busy&&now<unpinUntil)return;
+                if(now<unpinUntil&&(!busy||(lanePriority&&mayYield)))return;
                 EndRetrace();
             }
             if(walkCount>0){
@@ -191,6 +193,8 @@ namespace ValleyCamcorder {
                 else if(delta.sqrMagnitude>=.39f*.39f)RememberStep(at);
             }
             if(walkCount==0)RememberStep(at);
+            if(mayYield&&(busy||lowAim>.1f)&&patrolVelocity.sqrMagnitude<.09f&&
+               guide.StrategicView.HasMotorTraffic&&ClearOccupiedLane(at,now,true,Vector3.zero))return;
             if(busy||now<nextUnpin||lowAim>.1f||attackEntry.Active||
                Time.time<sideUntil||Time.time<workingLatchUntil){
                 topSurface=null;return;
@@ -205,16 +209,7 @@ namespace ValleyCamcorder {
                 return;
             }
             if(stillAge<.58f)return;
-            if(now>=trafficScan){
-                trafficScan=now+.37f;
-                if(ShouldYield(at,out var stopped,out var outwards)){
-                    BeginRetrace(at,axis,now,false);
-                    waitingCar=stopped;retrace=0;liftProbe=-1;
-                    veerDirection=outwards;veerStart=at;
-                    if(ledger!=null)ledger.trafficCalls++;
-                    return;
-                }
-            }
+            if(ClearOccupiedLane(at,now,false,axis))return;
             if(stillAge>=2.6f+.07f*(rosterOrder%5))BeginRetrace(at,axis,now,LowContact(at));
         }
         void BeginRetrace(Vector3 at,Vector3 axis,float now,bool lift,bool brake=false){
@@ -249,7 +244,7 @@ namespace ValleyCamcorder {
             if(doorsBack!=null)doorsBack.active=false;
             unpinUntil=0;walkCount=0;nextUnpin=Time.time+2.8f;
             topSurface=null;brakeForDrop=false;
-            waitingCar=null;
+            waitingCar=null;lanePriority=false;
             stationary=retreatTime=retry=0;footScan=0;lastPlan=-1;
             path.Clear();remainingNodes=0;
         }
@@ -257,9 +252,30 @@ namespace ValleyCamcorder {
         ValleyHouseArmor waitingCar;
         static bool Halted(ValleyHouseArmor car)=>car&&car.Hull>0&&!car.Leaving&&
             (car.Ready||!car.Human&&!car.npc)&&Mathf.Abs(car.Speed)<.22f;
-        bool ShouldYield(Vector3 at,out ValleyHouseArmor stopped,out Vector3 outwards){
-            stopped=null;outwards=default;
+        // A firing stance or a guard order counts as productive work. It
+        // must not reset a confirmed traffic contact with a friendly driver.
+        bool lanePriority;
+        bool ClearOccupiedLane(Vector3 at,float now,bool contactOnly,Vector3 axis){
+            if(now<trafficScan||now<nextUnpin)return false;
+            trafficScan=now+(contactOnly?.55f:.37f);
+            if(!ShouldYield(at,contactOnly,out var car,out var away,out bool close))return false;
+            if(close){
+                keepHigh=Mathf.Max(keepHigh,now+1.65f);
+                if(lowAim>.1f||lowCollider)return false;
+            }
+            BeginRetrace(at,close?away:axis,now,false);
+            waitingCar=car;lanePriority=close;retrace=0;liftProbe=-1;
+            if(close)unpinUntil=now+1.4f;
+            veerDirection=away;veerStart=at;
+            if(ledger!=null){ledger.trafficCalls++;if(close)ledger.allyCalls++;}
+            return true;
+        }
+        bool ShouldYield(Vector3 at,bool contactOnly,out ValleyHouseArmor stopped,out Vector3 outwards,out bool close){
+            stopped=null;outwards=default;close=false;
+            if(!patrolCollider)return false;
             float scale=ActorScale;
+            var mid=at+Vector3.up*(.74f*scale);
+            float touch=patrolCollider.radius*scale+.035f;
             int n=Physics.OverlapCapsuleNonAlloc(at+Vector3.up*(.60f*scale),at+Vector3.up*(1.58f*scale),
                 .25f*scale+.17f,walkBox,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(n==walkBox.Length)return false;
@@ -268,9 +284,11 @@ namespace ValleyCamcorder {
                 var car=box.GetComponentInParent<ValleyHouseArmor>();
                 if(!Halted(car))continue;
                 var t=car.transform;
-                var p=t.InverseTransformPoint(at+Vector3.up*(.74f*scale));
+                var p=t.InverseTransformPoint(mid);
                 float x=Mathf.Abs(p.x),z=Mathf.Abs(p.z);
                 if(p.y<-.1f||p.y>2.5f||x>1.60f||z>2.50f)continue;
+                close=car.FriendlyDriver(this)&&(box.ClosestPoint(mid)-mid).sqrMagnitude<touch*touch;
+                if(contactOnly&&!close)continue;
                 // Step away from the nearer end and across the traffic lane.
                 // A bumper contact must first increase longitudinal clearance.
                 var exit=t.right*(Mathf.Abs(p.x)<.025f?((rosterOrder&1)==0?1:-1):Mathf.Sign(p.x));
@@ -648,6 +666,32 @@ namespace ValleyCamcorder {
             if(axis.sqrMagnitude>=1&&CoreMeshContact(at)&&LowContact(at))
                 BeginRetrace(at,axis,Time.time,true);
         }
+        // Start with the nearest exit. A door or pillar can block that
+        // line, so try either diagonal before giving up. Retain the same
+        // capsule, terrain and forbidden-zone tests on every small stride.
+        static readonly float[] clearHullAngles={0,30,-30,52,-52,65,-65};
+        bool ClearHullStep(Vector3 at,out Vector3 velocity){
+            velocity=Vector3.zero;
+            if(!Halted(waitingCar)||!waitingCar.FriendlyDriver(this))return false;
+            var p=waitingCar.transform.InverseTransformPoint(at+Vector3.up*(.74f*ActorScale));
+            if(Mathf.Abs(p.x)>1.61f||(Mathf.Abs(p.z)>2.55f&&(at-veerStart).sqrMagnitude>1.15f)){
+                if(ledger!=null){ledger.trafficClear++;ledger.allyClear++;}
+                return false;
+            }
+            if(!RecoveryStride(at,veerDirection,.14f)){
+                float sign=(rosterOrder&1)==0?1:-1;
+                bool found=false;
+                for(int i=0;i<clearHullAngles.Length&&!found;i++){
+                    var dir=Quaternion.AngleAxis(clearHullAngles[i]*sign,Vector3.up)*blockedHeading;
+                    if(!RecoveryStride(at,dir,.065f))continue;
+                    veerDirection=dir;found=true;
+                }
+                if(!found)return false;
+            }
+            velocity=veerDirection*1.76f;
+            return true;
+        }
+
         bool RetraceStep(Vector3 at,float dt,bool visible,out Vector3 velocity){
             velocity=Vector3.zero;
             if(TracingDoors){
@@ -656,7 +700,7 @@ namespace ValleyCamcorder {
             }
             if(checkEntryContact&&!Retracing&&raidGoal.HasValue)InspectEntry(at,visible);
             if(!Retracing)return false;
-            if(Time.time>=unpinUntil||visible||InTransit||Swimming||patrolBike||usingFixture||
+            if(Time.time>=unpinUntil||(visible&&!lanePriority)||InTransit||Swimming||patrolBike||usingFixture||
                OnFlightOrLanding(at)||LocalFloorStep||remaining<=0){
                 EndRetrace();return false;
             }
@@ -694,7 +738,10 @@ namespace ValleyCamcorder {
                 velocity=step.normalized*Mathf.Min(1.82f,step.magnitude*4.8f);
                 break;
             }
-            if(retrace==0){
+            if(lanePriority){
+                if(!ClearHullStep(at,out velocity)){EndRetrace();return false;}
+            }
+            else if(retrace==0){
                 if(veerDirection.sqrMagnitude>.5f&&(at-veerStart).sqrMagnitude>1.5f*1.5f){
                     if(waitingCar&&ledger!=null){
                         var p=waitingCar.transform.InverseTransformPoint(at);
@@ -799,8 +846,10 @@ namespace ValleyCamcorder {
                 }
             }
             if(intent||watchedPickup)WatchPickup(at,dt,held||service||aim||shot||GuardSlot>=0||shield);
-            TrackGround(at,held||service||aim||shot||GuardSlot>=0||shield||intent||Time.time<workingLatchUntil);
-            if(!ready||now<nextShift||sideUntil>now)return;
+            bool canYield=!service&&!shield&&!intent&&GuardSlot<0&&!attackEntry.Active&&
+                !RoomAssault&&!TakingLane&&now>=sideUntil;
+            TrackGround(at,held||service||aim||shot||GuardSlot>=0||shield||intent,canYield);
+            if(Retracing||!ready||now<nextShift||sideUntil>now)return;
             // Give the identification delay and slide time to finish. Stand before
             // abandoning a usable low post. Never grant sight or a shot here.
             if(aimDelay>.62f&&lowAim>.3f&&!KeptHigh){
