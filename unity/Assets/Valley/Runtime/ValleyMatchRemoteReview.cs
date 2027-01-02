@@ -58,7 +58,7 @@ namespace ValleyCamcorder {
         static int auditRound;
         static bool auditPassed;
         static int boardCommand=-1;
-        static bool nextUpper;
+        static ValleyBlock.Site nextTheatre;
         static string expectedBase,expectedKit;
         static HouseKit expectedVehicle;
         static bool SameVehicle(HouseKit a,HouseKit b){
@@ -83,7 +83,7 @@ namespace ValleyCamcorder {
                 var field=player.StrategicView;
                 expectedBase=field.StartHome??field.Home;expectedKit=field.StartKit;expectedRole=field.StartRole;
                 expectedVehicle=field.StartVehicle;
-                nextUpper=boardCommand==2?!ValleyBlock.Active:ValleyBlock.Active;
+                nextTheatre=boardCommand==2?ValleyBlock.Following:ValleyBlock.Selected;
                 Debug.Log($"MATCH COMMAND index={boardCommand} from={MatchMapName} role={expectedRole} kit={expectedKit} base={expectedBase}");
                 field.DispatchBoard(boardCommand);
                 return;

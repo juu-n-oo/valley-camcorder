@@ -159,7 +159,7 @@ namespace ValleyCamcorder
         {
             if(active)Restore();
             if(Reference||!cam||cam.orthographic||cam.cameraType!=CameraType.Game||
-               cam.farClipPlane<=146||cells.Count==0||ValleyBlock.Active)return;
+               cam.farClipPlane<=146||cells.Count==0||ValleyBlock.HasRoutes)return;
             double then=audit?Time.realtimeSinceStartupAsDouble:0;
             active=cam;
             var eye=cam.transform.position;

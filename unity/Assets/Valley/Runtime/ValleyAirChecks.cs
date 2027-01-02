@@ -24,7 +24,7 @@ namespace ValleyCamcorder
                         var pad=berth+q*new Vector3(pierSide*5.71f,0,2.84f);
                         if(!Physics.Raycast(pad,Vector3.down,out var foot,6.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
                             foot.normal.y<.92f||!field.layout.Contains(foot.point)||
-                            !ValleyBlock.Active&&field.player.world.Map.RiverAbove(foot.point))continue;
+                            !ValleyBlock.HasRoutes&&field.player.world.Map.RiverAbove(foot.point))continue;
                         var pos=berth+Vector3.up*extra;
                         if(extra>0&&Blocked(pos,q))continue;
                         PositionForTest(pos,q);

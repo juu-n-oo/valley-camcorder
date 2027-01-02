@@ -118,9 +118,9 @@ namespace ValleyCamcorder
             PrepareStudio();
             preview?.Settle();
             foreach(var model in cars)model?.Settle();
-            if(ValleyBlock.Active&&player&&player.Paused&&!player.PlaybackStarted&&
+            if(ValleyBlock.HasRoutes&&player&&player.Paused&&!player.PlaybackStarted&&
                 !InDeploymentSetup&&(!reviewOptions||BattleRules.Has("--opening-review")||BattleRules.Has("--menu-speed")))
-                ValleyDistrictLibrary.Prepare();
+                ValleyBlock.Prepare();
             UpdateDisplay();
             if(pipeline!=GraphicsSettings.currentRenderPipeline||pipeline&&
                (!Mathf.Approximately(expectedScale,pipeline.renderScale)||!Mathf.Approximately(expectedShadows,pipeline.shadowDistance)))ApplyGraphicsPreset();
@@ -212,7 +212,7 @@ namespace ValleyCamcorder
         {
             RestoreCoveredWorld();
             if(homeOnly)Application.backgroundLoadingPriority=originalPriority;
-            else ValleyDistrictLibrary.Release();
+            else {ValleyDistrictLibrary.Release();ValleyCitadelLibrary.Release();}
             if(player&&player.StrategicView)player.StrategicView.receiver.Stop();
             RenderPipelineManager.beginCameraRendering-=BeginOptic;
             RenderPipelineManager.endCameraRendering-=EndOptic;

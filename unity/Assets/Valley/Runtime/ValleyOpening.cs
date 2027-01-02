@@ -109,10 +109,10 @@ namespace ValleyCamcorder
             if(!FrontEnd)StartCoroutine(LaunchAfterPaint());
         }
         IEnumerator LaunchAfterPaint(){
-            if(ValleyBlock.Active)ValleyDistrictLibrary.Prepare();
+            ValleyBlock.Prepare();
             yield return null;
             yield return null;
-            while(ValleyBlock.Active&&ValleyDistrictLibrary.Loading)yield return null;
+            while(ValleyBlock.Loading)yield return null;
             ClosePreview();
             player.StartValley(fullScreen);
             askedBattle=false;
@@ -124,13 +124,13 @@ namespace ValleyCamcorder
             Fill(new Rect(169,279,622,162),ValleyOsd.Shade);
             Caption(new Rect(172,300,616,50),title,29,paper);
             float amount=homeOnly?Mathf.Clamp01((loadingWorld?.progress??0)/.9f):1;
-            if(!FrontEnd&&ValleyBlock.Active)amount=ValleyDistrictLibrary.Progress;
+            if(!FrontEnd)amount=ValleyBlock.Progress;
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             if(homeOnly)amount=ValleyAssetDrive.Progress(amount);
 #endif
             if(homeOnly)amount*=.44f;
             else if(preparing)amount=prepared;
-            else if(ValleyBlock.Active)amount=.97f+.03f*amount;
+            else if(ValleyBlock.HasRoutes)amount=.97f+.03f*amount;
             Fill(new Rect(219,379,522,8),tapeBlue);
             Fill(new Rect(219,379,Mathf.Max(3,522*amount),8),mint);
             if(pendingTap==null)WaitingInput();else MenuInput(WaitingInput);

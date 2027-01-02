@@ -48,9 +48,14 @@ namespace ValleyCamcorder {
             pendingLocal=pendingRival=default;rackChoice=1;rackLabel=rackText=null;rackTextPost=null;
             System.Array.Clear(nextCollection,0,nextCollection.Length);
         }
+        // A flight crew member may pass over a depot without being on foot.
+        bool GroundBuyer(int index){
+            var r=Rider(index);
+            return r==null||!r.Aboard&&!r.Attached;
+        }
         BattlePost CurrentRack(int index){
             if(!MatchLive||Independent(index)||!Rules.allowVehicles||(!Rules.Posts&&!IsLand)||!Alive(index)||
-                !CanMount(Actor(index))||roundTime<nextCollection[index])return null;
+                !GroundBuyer(index)||!CanMount(Actor(index))||roundTime<nextCollection[index])return null;
             var m=members[index];
             if(m.item>=0||m.lastDamager>=0&&roundTime-m.damageTime[m.lastDamager]<3)return null;
             if(index==0){
@@ -103,7 +108,7 @@ namespace ValleyCamcorder {
         }
         BattlePost VisitRack(BattleMember m,ValleyCharacterDemo unit,Vector3 target){
             int k=m.index;
-            if(pendingRival.post!=null||unit.armor||unit.patrolBike||!Rules.allowVehicles||
+            if(pendingRival.post!=null||unit.armor||unit.patrolBike||!Rules.allowVehicles||!GroundBuyer(k)||
                 m.duty is not (BattleDuty.Attack or BattleDuty.Capture or BattleDuty.Reinforce)||
                 (unit.Position-target).sqrMagnitude<34*34||unit.wallet==null||
                 unit.wallet.balance<Mathf.Min(ValleyPlayer.BicyclePrice,Mathf.Min(ValleyPlayer.EntryPrice(2),ValleyPlayer.EntryPrice(3))))return null;
@@ -178,7 +183,7 @@ namespace ValleyCamcorder {
             }else{
                 var kit=new HouseKit();
                 if(kind==3){kit.ScoutSet(3);kit.flameScout=false;}
-                else{kit.Preset(1);kit.main=ValleyPlayer.EntryWeapon();}
+                else{kit.Preset(1,ValleyBlock.TrackOnly);kit.main=ValleyPlayer.EntryWeapon();}
                 if(ValleyPlayer.Price(kit)!=request.price)return false;
                 var foot=Where(k);
                 var car=player.IssueCombat(p.id,at,heading,kit,actor,true);
@@ -231,9 +236,9 @@ namespace ValleyCamcorder {
                 Mathf.Min(95,5*Mathf.FloorToInt(20*pendingLocal.hold/holdForOrder));
             if(rackTextPost!=p||rackTextItem!=rackChoice||rackTextPrice!=price||rackTextStatus!=status){
                 rackTextPost=p;rackTextItem=rackChoice;rackTextPrice=price;rackTextStatus=status;
-                string item=rackChoice==1?"BIKE":rackChoice==3?"SCOUT":"ARMOR";
+                string item=rackChoice==1?"BIKE":rackChoice==3?"SCOUT":ValleyBlock.TrackOnly?"TRACKS":"ARMOR";
                 string action=status==-3?"LOW SCORE":status==-2?"UNAVAILABLE":status==-1?"HOLD P TO BUY":"HOLD P   "+status+"%";
-                rackText=p.id+"  [ ] SELECT  "+item+" "+price+"  /  "+action;
+                rackText=p.id+(ValleyBlock.TrackOnly?"   ":"  [ ] SELECT  ")+item+" "+price+"  /  "+action;
             }
             rackLabel=rackText;
         }
@@ -358,6 +363,7 @@ namespace ValleyCamcorder {
         }
         internal bool SelectDeployment(string home,string type,HouseKit repeat=null){
             bool bike=type=="bike",car=type=="car"||type=="scout";
+            if(ValleyBlock.TrackOnly&&(bike||type=="scout"||car&&repeat!=null&&!ValleyBlock.Allows(repeat)))return false;
             if(RandomInsertion?!PrepareDrop(bike?1:0):!Choose(home,bike)){
                 Debug.LogWarning($"MATCH SELECT denied step=choose site={home} type={type} stage={stage} available={CanSpawn(home)}");
                 return false;
@@ -368,7 +374,7 @@ namespace ValleyCamcorder {
                 if(deck==null||!ChooseFlight(deck))return false;
             }
             if(car){
-                kit=repeat??(type=="scout"?scoutProfile:houseProfile);
+                kit=repeat??(type=="scout"?scoutProfile:ArmorProfile);
                 ChooseHouse();
                 if((kit.scout>0)!=(type=="scout"))return false;
             }
@@ -382,6 +388,7 @@ namespace ValleyCamcorder {
             return Rules.Individual&&p.home?PlayerTeam:p.owner;
         }
         internal int DepotLimit(string id,bool motor){
+            if(!motor&&ValleyBlock.TrackOnly)return 0;
             if(string.IsNullOrEmpty(id))return 0;
             if(!Managed)return IsHq(id)?ValleyPlayer.HqCapacity:0;
             if(!byLabel.TryGetValue(id,out var p)||!p.parking||p.owner<0||!Rules.allowVehicles||
@@ -394,6 +401,7 @@ namespace ValleyCamcorder {
             return LevelStock(p,motor,motor?p.vehicleLimit:p.bikeLimit);
         }
         bool OffersBay(BattlePost p,int kind){
+            if(p!=null&&!ValleyBlock.Allows(p.id,kind))return false;
             if(p==null||!p.parking||kind<1||kind>3||!LevelPermit(p,kind))return false;
             if(DeploymentAllowed!=null&&(!DeploymentAllowed(p.id,0)||!DeploymentAllowed(p.id,kind)))return false;
             return kind==1?Rules.HasBikes&&(p.home||p.bikeLimit>0):
@@ -406,14 +414,15 @@ namespace ValleyCamcorder {
                 (motor?houseSelected:cycleSelected)&&!TooExpensive&&!SelectedRestricted;
         }
         internal bool FitDepartureKit(string site,HouseKit item){
+            if(ValleyBlock.TrackOnly&&!ValleyBlock.Allows(item))return false;
             if(!Managed||DeploymentAllowed==null)return true;
             if(DeploymentAllowed(site,item.scout>0?3:2))return true;
-            if(item.scout>0&&DeploymentAllowed(site,2)){item.Preset(1);return item.scout==0;}
-            if(item.scout==0&&DeploymentAllowed(site,3)){item.ScoutSet(3);return item.scout!=0;}
+            if(item.scout>0&&DeploymentAllowed(site,2)){item.Preset(1,ValleyBlock.TrackOnly);return item.scout==0;}
+            if(!ValleyBlock.TrackOnly&&item.scout==0&&DeploymentAllowed(site,3)){item.ScoutSet(3);return item.scout!=0;}
             return false;
         }
         bool BayOpen(string site)=>DepotLimit(site,false)>0||DepotLimit(site,true)>0;
-        bool SelectedRestricted=>selected!=null&&Managed&&(!CanSpawn(selected.label)||
+        bool SelectedRestricted=>houseSelected&&!ValleyBlock.Allows(kit)||selected!=null&&Managed&&(!CanSpawn(selected.label)||
             !EquipmentAllowed(selected.label,houseSelected?kit.scout>0?3:2:cycleSelected?1:0));
     }
     public sealed partial class ValleyPlayer {
@@ -425,12 +434,12 @@ namespace ValleyCamcorder {
         }
         bool BudgetMotor(string site,int funds,HouseKit kit){
             var permit=ValleyStrategicView.DeploymentAllowed;
-            if(permit==null||permit(site,3)){
+            if(!ValleyBlock.TrackOnly&&(permit==null||permit(site,3))){
                 kit.ScoutSet(3);kit.flameScout=false;
                 if(Price(kit)<=funds)return true;
             }
             if(permit==null||permit(site,2)){
-                kit.Preset(1);kit.main=EntryWeapon();
+                kit.Preset(1,ValleyBlock.TrackOnly);kit.main=EntryWeapon();
                 if(Price(kit)<=funds)return true;
             }
             return false;
@@ -442,11 +451,11 @@ namespace ValleyCamcorder {
             var w=slot<0?account:soldiers[slot];
             if(w==null)return 0;
             int flags=0;
-            if(w.balance>=BicyclePrice&&DepotFree(site,false,slot>=0)>0)flags|=2;
+            if(!ValleyBlock.TrackOnly&&w.balance>=BicyclePrice&&DepotFree(site,false,slot>=0)>0)flags|=2;
             int scout=EntryPrice(3),armor=EntryPrice(2);
             if(w.balance<Mathf.Min(scout,armor)||DepotFree(site,true,slot>=0)==0)return flags;
             var permit=ValleyStrategicView.DeploymentAllowed;
-            if(w.balance>=scout&&(permit==null||permit(site,3)))flags|=8;
+            if(!ValleyBlock.TrackOnly&&w.balance>=scout&&(permit==null||permit(site,3)))flags|=8;
             if(w.balance>=armor&&(permit==null||permit(site,2)))flags|=4;
             return flags;
         }

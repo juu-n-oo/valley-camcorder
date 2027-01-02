@@ -44,6 +44,7 @@ namespace ValleyCamcorder {
         }
         bool SafePad(Vector3 point,int team,bool local,out bool exposed,bool indoor=false,bool preferCover=false){
             exposed=false;
+            if(ValleyCitadel.Live&&!ValleyCitadel.Spawnable(point))return false;
             if(!layout.Contains(point)||!indoor&&(!player.world.Map.Walkable(point)||player.world.Map.UnsafeBank(point)||
                 player.world.Map.RiverAbove(point+Vector3.up*.12f)))return false;
             if(!indoor&&(!ValleyQuarter.StreetSurface(point)||haveLevels&&ValleyTower.TryLocate(point,out _,out _,out _)))return false;

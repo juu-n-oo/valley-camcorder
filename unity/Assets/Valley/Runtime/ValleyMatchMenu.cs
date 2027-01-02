@@ -6,7 +6,7 @@ namespace ValleyCamcorder {
         static readonly string[] matchPages={"FIELD","RULES","FLEET","VIDEO","CLOCK"};
         static readonly string[] skyLabels={"RANDOM","FAIR","CLOUDS","SUNSET"};
         int matchPage;
-        internal static string MatchMapName=>ValleyBlock.Active?"UPPER":"LOWER";
+        internal static string MatchMapName=>ValleyBlock.Citadel?"GYEJOK":ValleyBlock.Active?"UPPER":"LOWER";
         static int nextPage=-1;
         static string restartBase,restartKit;
         static HouseKit restartVehicle;
@@ -65,7 +65,7 @@ namespace ValleyCamcorder {
                 restartKit=field.StartKit;restartVehicle=field.StartVehicle;
                 restartRole=field.StartRole;
             }
-            if(command==2)ValleyBlock.Select(!ValleyBlock.Active);
+            if(command==2)ValleyBlock.Next();
             nextPage=command;
             SaveMatch();
             Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
@@ -164,8 +164,9 @@ namespace ValleyCamcorder {
                 case 2:
                     r.allowVehicles=Flip("ALLOW TRANSPORT",r.allowVehicles);
                     r.vehicleShare=Number("MOTOR POOL",Mathf.RoundToInt(r.vehicleShare*100),5,0,100,r.allowVehicles," %")*.01f;
-                    r.bikeShare=Number("BICYCLE POOL",Mathf.RoundToInt(r.bikeShare*100),5,0,100,r.allowVehicles," %")*.01f;
-                    if(r.mode==BattleKind.VehicleWarfare){
+                    if(ValleyBlock.TrackOnly)Step("HOUSE ARMOR","TRACKS ONLY",false);
+                    else r.bikeShare=Number("BICYCLE POOL",Mathf.RoundToInt(r.bikeShare*100),5,0,100,r.allowVehicles," %")*.01f;
+                    if(!ValleyBlock.TrackOnly&&r.mode==BattleKind.VehicleWarfare){
                         r.scoutShare=Number("SCOUT / MOTOR",Mathf.RoundToInt(100*r.scoutShare),5,0,100,r.allowVehicles&&r.HasVehicles," %")*.01f;
                         r.trackShare=Number("TRACKED / ARMOR",Mathf.RoundToInt(100*r.trackShare),5,0,100,r.allowVehicles&&r.HasVehicles&&r.scoutShare<1," %")*.01f;
                     }
@@ -181,10 +182,13 @@ namespace ValleyCamcorder {
                             r.SetOpeningFunds(amount);
                     }
                     Funds(0,"STD",r.DefaultCredit,r.allowVehicles);
-                    Funds(1,"BIKE",r.BasePrice(1),r.HasBikes);
-                    Funds(2,"SCOUT",r.BasePrice(3),r.HasVehicles);
-                    Funds(3,"ARMOR",r.BasePrice(2),r.HasVehicles);
-                    Funds(4,"AIR",r.AirPrice,r.HasVehicles&&!r.Individual);
+                    if(!ValleyBlock.TrackOnly)Funds(1,"BIKE",r.BasePrice(1),r.HasBikes);
+                    if(!ValleyBlock.TrackOnly)Funds(2,"SCOUT",r.BasePrice(3),r.HasVehicles);
+                    // In this theatre the one motor shortcut must fund the
+                    // actual equipped tracks and turret, even without the HQ grant.
+                    if(ValleyBlock.TrackOnly)Funds(1,"TRACK",r.MotorPrice(ValleyStrategicView.ArmorProfile),r.HasVehicles);
+                    else Funds(3,"ARMOR",r.BasePrice(2),r.HasVehicles);
+                    Funds(ValleyBlock.TrackOnly?2:4,"AIR",r.AirPrice,r.HasVehicles&&!r.Individual);
                     r.penalties=Flip(r.mode==BattleKind.FreeForAll?"SELF PENALTY":"TEAM PENALTIES",r.penalties,
                         r.mode is BattleKind.TeamDeathmatch or BattleKind.FreeForAll);
                     break;

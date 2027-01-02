@@ -61,7 +61,7 @@ namespace ValleyCamcorder {
             boardFirst=matchHeading+day+"  "+tapePairs[date.Year/100]+year+"   ";
         }
         void PrepareLedger(){
-            matchHeading=BattleRules.Title(Rules.mode)+"    /    "+(ValleyBlock.Active?"UPPER / LOWER":"HWAYANG")+"    /    ";
+            matchHeading=BattleRules.Title(Rules.mode)+"    /    "+ValleyBlock.Label+"    /    ";
             SetLedgerDay(ValleyRoundClock.Start);
         }
         string NajinOutcome {

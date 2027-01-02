@@ -30,8 +30,7 @@ namespace ValleyCamcorder
         internal static int BicyclePrice=>LegacyStore?60:Costs.cyclePrice;
         internal static int Price(HouseKit k)=>LegacyStore?
             (k.scout>0?160+(k.scout-2)*10:205+k.hull*10+(k.main==0?35:k.main==1?25:0)+(k.tracks?45:0)):
-            k.scout>0?Costs.scoutPrice+k.scout*Costs.scoutTrim+(k.flameScout?Costs.scoutBurner:0):
-            Costs.armorPrice+k.hull*Costs.hullTrim+(k.main==0?Costs.cannonUpgrade:k.main==1?Costs.rocketUpgrade:Costs.burnerUpgrade)+(k.tracks?Costs.trackUpgrade:0);
+            Costs.MotorPrice(k);
         internal void ReportWallets(){
             for(int i=0;i<soldiers.Length;i++){
                 var w=soldiers[i];

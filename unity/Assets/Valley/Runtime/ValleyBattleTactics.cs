@@ -184,8 +184,8 @@ namespace ValleyCamcorder {
 
     public sealed partial class ValleyStrategicView {
         internal static float CanopyLoss(Vector3 from,Vector3 to){
-            if(!ValleyQuarter.Live)return 0;
-            var grove=ValleyQuarter.Site.garden;
+            if(!ValleyQuarter.Live&&!ValleyCitadel.Live)return 0;
+            var grove=ValleyCitadel.Live?ValleyCitadel.Site.Grove:ValleyQuarter.Site.garden;
             return grove?grove.ViewCost(from,to):0;
         }
         internal bool HoldActor(ValleyCharacterDemo actor){

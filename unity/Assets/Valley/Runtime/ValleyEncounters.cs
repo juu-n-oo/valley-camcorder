@@ -123,6 +123,7 @@ namespace ValleyCamcorder
             return true;
         }
         internal ValleyHouseArmor IssueCombat(string site,Vector3 at,Vector3 heading,HouseKit kit,ValleyCharacterDemo driver=null,bool localOrder=false,bool parkedTrial=false,System.Action prepareDriver=null){
+            if(!ValleyBlock.Allows(kit))return null;
             if(parkedTrial&&(!Teams||driver||localOrder||kit.scout!=0||!StrategicView||!StrategicView.CanEditRoster||
                 site!=StrategicView.Home))return null;
             if(DepotFree(site,true,driver!=null)==0||StrategicView&&StrategicView.RunningSession&&
@@ -194,6 +195,7 @@ namespace ValleyCamcorder
             }
         }
         internal ValleyBicycle IssueCycle(string site,Vector3 point,Vector3 direction,bool npc,ValleyCharacterDemo rider=null,bool localOrder=false){
+            if(ValleyBlock.TrackOnly)return null;
             if(!ValleyBicycle.Template||DepotFree(site,false,npc)==0||
                StrategicView&&StrategicView.RunningSession&&!(StrategicView.Managed?StrategicView.VehicleBay(site,rider,1):StrategicView.CanSpawn(site,rider?rider.Opposition:npc)))return null;
             var buyer=rider?rider.wallet:account;
@@ -354,7 +356,7 @@ namespace ValleyCamcorder
             if(Teams&&slot>=0&&openingAxes[slot]!=Vector3.zero){
                 var forwardKit=HouseKit.Patrol();
                 forwardKit.main=slot<4?0:slot<6?2:1;
-                forwardKit.Preset(forwardKit.hull,slot<6);
+                forwardKit.Preset(forwardKit.hull,ValleyBlock.TrackOnly||slot<6);
                 if(IssueCombat(baseLabels[origin],n.Position,openingAxes[slot],forwardKit,n))return;
             }
             int cash=n.wallet?.balance??0;
@@ -387,6 +389,7 @@ namespace ValleyCamcorder
                 bikeBudget=Mathf.CeilToInt(r.bikeShare*r.npcs);
                 if(!r.allowVehicles)return;
             }
+            if(ValleyBlock.TrackOnly)bikeBudget=0;
             // Open a fast lane before the first motor column. Then alternate
             // available bays; neither pool may bypass wallet, cooldown or site caps.
             bool managed=Teams&&StrategicView.Managed;
@@ -404,7 +407,7 @@ namespace ValleyCamcorder
                     if(pad.site!=origin)continue;
                     if(!StrategicView.PatrolDeparture(baseLabels[origin],pad.point,true,n,out var forward))continue;
                     var kit=HouseKit.Patrol();
-                    if(mix!=null?mix.PreferScout(cars,scouts):scouts==0&&cars>=1){kit.ScoutSet(HouseKit.Scouts[Random.Range(0,4)]);kit.flameScout=Random.value<.5f;}
+                    if(!ValleyBlock.TrackOnly&&(mix!=null?mix.PreferScout(cars,scouts):scouts==0&&cars>=1)){kit.ScoutSet(HouseKit.Scouts[Random.Range(0,4)]);kit.flameScout=Random.value<.5f;}
                     else{
                         // Break ties with a hunter against armour or a salvo against infantry.
                         // The first car used to be chosen before the enemy
@@ -413,10 +416,10 @@ namespace ValleyCamcorder
                         int main=cars==0&&equipmentWing>=0?equipmentWing:hostileCars>0?0:1;
                         foreach(int option in new[]{0,2,1})if(battery[option]<battery[main])main=option;
                         kit.main=main;
-                        kit.Preset(kit.hull,mix!=null?mix.PreferTracks(cars-scouts,tracked):cars%2==0&&pressure<4);
+                        kit.Preset(kit.hull,ValleyBlock.TrackOnly||(mix!=null?mix.PreferTracks(cars-scouts,tracked):cars%2==0&&pressure<4));
                     }
                     if(!StrategicView.FitDepartureKit(baseLabels[origin],kit))break;
-                    if(carFunds<Price(kit)&&kit.tracks)kit.Preset(kit.hull);
+                    if(!ValleyBlock.TrackOnly&&carFunds<Price(kit)&&kit.tracks)kit.Preset(kit.hull);
                     if(carFunds<Price(kit)&&!BudgetMotor(baseLabels[origin],carFunds,kit))break;
                     if(IssueCombat(baseLabels[origin],pad.point,forward,kit,n))return;
                 }
@@ -425,6 +428,7 @@ namespace ValleyCamcorder
             TryPatrolCycle(n,origin);
         }
         bool TryPatrolCycle(ValleyCharacterDemo n,int origin){
+            if(ValleyBlock.TrackOnly)return false;
             if(!ValleyBicycle.Template||Teams&&(n.wallet.balance+LaunchAid(n,baseLabels[origin],false)<BicyclePrice||
                 DepotFree(baseLabels[origin],false,true)==0))return false;
             foreach(var bay in bays){

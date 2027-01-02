@@ -33,7 +33,8 @@ namespace ValleyCamcorder {
         internal bool AuditCapacity(string site,string hq,int team,bool motor){
             int activeCars=combatIssued.Count,activeBikes=issued.Count;
             int local=DepotFree(site,motor),total=DepotFree(hq,motor),other=DepotFree(site,!motor);
-            bool ok=local>=1&&local<=2&&local<=total&&total<=HqCapacity;
+            bool restricted=!motor&&ValleyBlock.TrackOnly;
+            bool ok=restricted?local==0&&total==0:local>=1&&local<=2&&local<=total&&total<=HqCapacity;
             void Hold(string label){
                 if(motor)combatIssued.Add(new CombatIssue{site=label,team=team,countdown=10});
                 else issued.Add(new Issue{site=label,team=team,countdown=10});
@@ -112,12 +113,18 @@ namespace ValleyCamcorder {
             LocalRack(p,.02f,0,false,true,true);
             bool movement=pendingLocal.post==null;
             LocalRack(p,0,0,true,true,false);LocalRack(p,0,1,false,true,false);
-            bool changed=pendingLocal.post==null&&rackChoice!=kind;
+            // A single available bay still cancels the hold and cycles back to itself.
+            int expected=kind;
+            for(int i=1;i<3;i++){
+                int candidate=1+(kind-1+i)%3;
+                if(OffersBay(p,candidate)){expected=candidate;break;}
+            }
+            bool changed=pendingLocal.post==null&&rackChoice==expected&&ValleyBlock.Allows(p.id,rackChoice);
             LocalRack(p,0,-1,false,false,false);
             LocalRack(p,0,0,true,true,false);LocalRack(null,0,0,false,true,false);
             LocalRack(p,0,0,false,true,false);
             bool returned=pendingLocal.post==null&&rackChoice==kind&&spent==player.account.spent;
-            Debug.Log($"MATCH FIELD CANCEL began={began} turned={pivot} walked={walked} skipped={interrupted} input={movement} changed={changed} reentry={returned}");
+            Debug.Log($"MATCH FIELD CANCEL began={began} turned={pivot} walked={walked} skipped={interrupted} input={movement} changed={changed} next={expected} reentry={returned}");
             return began&&pivot&&walked&&interrupted&&movement&&changed&&returned;
         }
         bool FrameFieldOrder(ValleyCharacterDemo rider){
@@ -149,7 +156,7 @@ namespace ValleyCamcorder {
             }
             int index=0;
             if(npc){
-                for(int i=1;i<=Rules.Players;i++)if(Alive(i)&&members[i].team==PlayerTeam&&Actor(i).ReadyAtRack){index=i;break;}
+                for(int i=1;i<=Rules.Players;i++)if(Alive(i)&&members[i].team==PlayerTeam&&GroundBuyer(i)&&Actor(i).ReadyAtRack){index=i;break;}
                 if(index==0){Debug.LogError("MATCH FIELD no idle infantry available");yield break;}
             }
             var m=members[index];var actor=Actor(index);
@@ -216,7 +223,7 @@ namespace ValleyCamcorder {
                         return bike&&bike.Ready&&!bike.Dismounting&&(npc?bike.Pilot==actor:bike.Rider==player);
                     }
                     var car=npc?actor.armor:player.Car;
-                    return car&&car.Scout==(kind==3)&&car.DrivesMatchVehicle(actor);
+                    return car&&car.Scout==(kind==3)&&car.DrivesMatchVehicle(actor)&&(!ValleyBlock.TrackOnly||car.RunsOnTracks);
                 }
                 end=Time.realtimeSinceStartup+8;
                 while(!Ready()&&Time.realtimeSinceStartup<end&&MatchLive)yield return null;
@@ -352,7 +359,7 @@ namespace ValleyCamcorder {
         }
         internal bool ReviewIssued(string type)=>type switch{
             "bike"=>player.Bicycle!=null,
-            "car"=>player.Car&&!player.Car.Scout,
+            "car"=>player.Car&&!player.Car.Scout&&(!ValleyBlock.TrackOnly||player.Car.RunsOnTracks),
             "scout"=>player.Car&&player.Car.Scout,
             _=>true
         };
@@ -375,6 +382,17 @@ namespace ValleyCamcorder {
             foreach(var spot in sites)if(spot.label==needed){
                 Rect hit=bike?spot.cycleRect:spot.combatRect;
                 visible=hit.width>0&&hit.height>0;
+            }
+            if(ValleyBlock.TrackOnly)foreach(var spot in sites){
+                bool adjacent=spot.cycleRect.width==0;
+                if(IsHq(spot.label)){
+                    foreach(var button in new[]{spot.combatButton,spot.airButton})
+                        if(button.width>0)adjacent&=Mathf.Abs(spot.planPin.center.y-button.center.y)<1;
+                }
+                if(!adjacent){
+                    Debug.LogError($"SUMMIT BAY {spot.label} pin={spot.planPin} tracks={spot.combatButton} flight={spot.airButton} bike={spot.cycleRect}");
+                    visible=false;
+                }
             }
             Debug.Log($"MATCH BAYS entries={bayObstacleCount} overlap={overlap} clipped={clipped} need={needed} visible={visible} geometryOnly={projection} screen={Screen.width}x{Screen.height}");
             if(bayObstacleCount==0)Debug.LogError(projection?"MATCH BAYS map projection empty":"MATCH BAYS no repaint. Restore rendering or use --match-no-images to audit projection only.");
@@ -468,7 +486,10 @@ namespace ValleyCamcorder {
                         if(representative>0)both&=VehicleBay(site,Actor(representative),k)==permit;
                     }
                     int bikes=stock(site,false),cars=stock(site,true);
-                    both&=bikes>0&&bikes<=2&&cars>0&&cars<=2;
+                    both&=cars>0&&cars<=2;
+                    both&=ValleyBlock.TrackOnly
+                        ? bikes==0&&!OffersBay(p,1)&&OffersBay(p,2)&&!OffersBay(p,3)
+                        : bikes>0&&bikes<=2;
                     both&=player.AuditCapacity(site,basesByTeam[team].id,team,false);
                     both&=player.AuditCapacity(site,basesByTeam[team].id,team,true);
                     Debug.Log($"MATCH DEPOT ACCESS site={site} owner={team} local={mine} stock={bikes}/{cars} armor={OffersBay(p,2)} scout={OffersBay(p,3)} pass={both}");
@@ -480,12 +501,12 @@ namespace ValleyCamcorder {
                 p.progress=.5f;denied&=Closed();p.progress=1;
                 p.connected=false;denied&=Closed();p.connected=true;
                 Rules.allowVehicles=false;denied&=Closed();Rules.allowVehicles=allow;
-                Rules.vehicleShare=0;denied&=stock(site,true)==0&&stock(site,false)>0;
+                Rules.vehicleShare=0;denied&=stock(site,true)==0&&(stock(site,false)>0)==Rules.HasBikes;
                 Rules.vehicleShare=motors;Rules.bikeShare=0;
                 denied&=stock(site,true)>0&&stock(site,false)==0;Rules.bikeShare=cycles;
                 Rules.mode=BattleKind.TotalWar;
                 denied&=AuditSupplyRoutes();
-                side.vehicles=0;denied&=stock(site,true)==0&&stock(site,false)>0;
+                side.vehicles=0;denied&=stock(site,true)==0&&(stock(site,false)>0)==Rules.HasBikes;
                 side.vehicles=fuel;side.supplies=0;
                 denied&=stock(site,true)>0&&stock(site,false)==0;
                 Debug.Log($"MATCH DEPOT POLICY site={site} both={both} restrictions={denied}");
@@ -565,7 +586,7 @@ namespace ValleyCamcorder {
             // through the same delayed map deployment as a live player.
             bool shop=BattleRules.Has("--match-shop");
             if(shop){
-                int cost=bike?ValleyPlayer.BicyclePrice:ValleyPlayer.Price(type=="scout"?scoutProfile:houseProfile);
+                int cost=bike?ValleyPlayer.BicyclePrice:ValleyPlayer.Price(type=="scout"?scoutProfile:ArmorProfile);
                 int shortByOne=cost-1;
                 player.account.balance=shortByOne;
                 int spent=player.account.spent;
@@ -584,7 +605,7 @@ namespace ValleyCamcorder {
             }
             int cash=player.account.balance;
             if(audit){
-                if(!bike)kit=type=="scout"?scoutProfile:houseProfile;
+                if(!bike)kit=type=="scout"?scoutProfile:ArmorProfile;
                 bool pressed=bike?PickCycle(CycleCenter(id)):PickCombat(CombatCenter(id));
                 if(!pressed||selected?.label!=id||cycleSelected!=bike||houseSelected==bike||
                     !bike&&(kit.scout>0)!=(type=="scout")||!TeamReservation(PlayerTeam,!bike)){

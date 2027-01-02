@@ -202,7 +202,7 @@ namespace ValleyCamcorder {
                 var d=Quaternion.Euler(0,30*i,0)*layout.North;
                 if(!Survey(h.point+d*(i<12?9:14),out var pad)||(player.transform.position-pad).sqrMagnitude<16||
                     !ValleyHouseArmor.Room(pad,d))continue;
-                var car=player.IssueCombat(h.id,pad,d,houseProfile,parkedTrial:true);
+                var car=player.IssueCombat(h.id,pad,d,ArmorProfile,parkedTrial:true);
                 if(!car)continue;
                 debugStatus="PARKED AT "+h.id;return car;
             }

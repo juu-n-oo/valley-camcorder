@@ -1023,12 +1023,18 @@ namespace ValleyCamcorder
 
         static bool Structural(ValleyFixture item)=>item&&!item.Broken&&item.kind is ("wallPanel" or "door" or "chair" or "table" or "desk" or "rack" or "fridge" or "glass");
         internal static bool Breachable(Collider c,ValleyWorld world)=>
+            c is MeshCollider&&c.TryGetComponent<ValleyCitadelWood>(out _)||
+            c is CapsuleCollider&&c.TryGetComponent<ValleyEstateTree>(out var trunk)&&!trunk.tipped||
             ValleyQuarter.Live&&c is BoxCollider&&(c.TryGetComponent<ValleyLotPiece>(out _)||c.TryGetComponent<ValleyYardContact>(out _))||
             c.TryGetComponent<ValleyRoadPole>(out var pole)&&!pole.Down||world.GroveTree(c,out _)||SceneryContact(c)||c is MeshCollider tile&&world.timberTiles.ContainsKey(tile)||Structural(c.GetComponentInParent<ValleyFixture>());
 
         internal void BreachImpact(Collider c,Vector3 at,Vector3 dir,float energy,float splash=0,bool ram=false)
         {
             if(!c||!c.enabled||!c.gameObject.activeInHierarchy||energy<=0)return;
+            if(c is MeshCollider&&c.TryGetComponent<ValleyCitadelWood>(out var beam)){
+                if(ram||Fracture(beam,energy,1f,at,dir,"wood"))beam.Tip(dir);
+                return;
+            }
             if(ValleyQuarter.Live&&c is BoxCollider&&c.TryGetComponent<ValleyLotPiece>(out var carPart)){
                 carPart.parent.Crumple(this,carPart.slot,energy,at,dir,splash>.01f&&!ram,ram);
                 return;
@@ -1614,6 +1620,10 @@ namespace ValleyCamcorder
         internal bool ChipFitting(RaycastHit hit,Vector3 direction,float load)
         {
             if(load<=0||!hit.collider)return false;
+            if(hit.collider is MeshCollider&&hit.collider.TryGetComponent<ValleyCitadelWood>(out _)){
+                BreachImpact(hit.collider,hit.point,direction,load);
+                return true;
+            }
             if(ValleyQuarter.Live&&hit.collider is BoxCollider&&hit.collider.TryGetComponent<ValleyYardContact>(out var yard)){
                 yard.item.Strike(this,hit.point,direction,load);
                 return true;

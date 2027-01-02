@@ -74,6 +74,7 @@ namespace ValleyCamcorder
                    c.GetComponentInParent<ValleyPlayer>()||c.GetComponentInParent<ValleyBicycle>())continue;
                 // A small loose object or a tiny fence rail is not a blast
                 // wall. Solid facades, intact doors, floors and walls are.
+                if(c is MeshCollider&&c.TryGetComponent<ValleyCitadelWood>(out _))continue;
                 if(c.TryGetComponent<ValleyYardContact>(out var yard)&&yard.item&&
                    yard.item.kind is "Fence" or "CycleRack" or "Bollard" or "Banner")continue;
                 var prop=c.GetComponentInParent<ValleyFixture>();
@@ -91,7 +92,8 @@ namespace ValleyCamcorder
             Object owner;
             ValleyYardItem yard=null;
             bool pane=false;
-            if(ValleyQuarter.Live&&c is BoxCollider&&c.TryGetComponent<ValleyYardContact>(out var hit)){
+            if(c is MeshCollider&&c.TryGetComponent<ValleyCitadelWood>(out _))owner=c;
+            else if(ValleyQuarter.Live&&c is BoxCollider&&c.TryGetComponent<ValleyYardContact>(out var hit)){
                 yard=hit.item;
                 if(!yard||yard.Load>=yard.toughness)return true;
                 owner=yard;pane=yard.bank=="glass";
@@ -159,6 +161,11 @@ namespace ValleyCamcorder
                 if(hit.yard){
                     if(!hit.pane)result.street++;
                     hit.yard.Strike(this,hit.point,direction,damage*hit.exposure/17f,true);
+                    continue;
+                }
+                if(hit.contact is MeshCollider&&hit.contact.TryGetComponent<ValleyCitadelWood>(out _)){
+                    result.street++;
+                    BreachImpact(hit.contact,hit.point,direction,damage*hit.exposure/17f,radius);
                     continue;
                 }
                 if(hit.fixture&&!query.broken.Add(hit.fixture))continue;

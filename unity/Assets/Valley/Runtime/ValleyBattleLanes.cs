@@ -342,13 +342,13 @@ namespace ValleyCamcorder {
         }
         void PrepareStreets(){
             streets=null;gapSite=null;gapRevision=gapCount=LocalGaps=GapChecks=0;gapFrame=-1;
-            if(!ValleyBlock.Active)return;
-            var resource=Resources.Load<TextAsset>("UpperLanes");
+            if(!ValleyBlock.HasRoutes)return;
+            var resource=Resources.Load<TextAsset>(ValleyBlock.RouteAsset);
             if(resource){
                 var grid=new StreetGrid(resource.bytes,layout.points.Length);
                 if(grid.Ready){streets=grid;return;}
             }
-            Debug.LogWarning("MATCH invalid UpperLanes. Using local navigation.");
+            Debug.LogWarning("MATCH invalid route asset "+ValleyBlock.RouteAsset+". Using local navigation.");
         }
         float TravelCost(ValleyCharacterDemo actor,Vector3 from,Vector3 goal){
             float direct=Vector3.Distance(from,goal);
@@ -363,7 +363,7 @@ namespace ValleyCamcorder {
         // still eligible for capture at the current height and line of sight.
         bool ArrivalPad(BattlePost p,Vector2 point,out Vector3 pad){
             var seed=layout.World(point);
-            seed.y=p.point.y;
+            if(!ValleyBlock.Citadel)seed.y=p.point.y;
             return Survey(seed,out pad)&&layout.Contains(pad)&&player.world.Map.Walkable(pad)&&
                 !player.world.Map.UnsafeBank(pad)&&!player.world.Map.RiverAbove(pad+Vector3.up*.12f)&&
                 EligiblePost(p,pad);
@@ -408,7 +408,7 @@ namespace ValleyCamcorder {
                 if(inside)streets.closeInside++;
                 if(streets.LastCorner(i,wide,riding,layout.Pixel(from),out var corner)){
                     if(inside){goal=from;return false;}
-                    var next=layout.World(corner);next.y=from.y;
+                    var next=layout.World(corner);if(!ValleyBlock.Citadel)next.y=from.y;
                     if(Survey(next,out var turn)&&Mathf.Abs(turn.y-from.y)<=4&&layout.Contains(turn)&&
                        player.world.Map.Walkable(turn)&&!player.world.Map.UnsafeBank(turn)&&
                        !player.world.Map.RiverAbove(turn+Vector3.up*.16f)){
@@ -443,13 +443,13 @@ namespace ValleyCamcorder {
             var next=layout.World(target);
             // The map is 2D. Probe the next street at the actor's current grade,
             // including raised yards and underground decks.
-            next.y=from.y;
+            if(!ValleyBlock.Citadel)next.y=from.y;
             // Slightly separate squadmates laterally, still inside their baked
             // corridor. Keep the existing movement and collision checks in charge.
             float offset=((FormationWave(member.index)%3)-1)*(wide?.55f:.34f);
             var forward=Vector3.ProjectOnPlane(next-from,Vector3.up).normalized;
             var right=Vector3.Cross(Vector3.up,forward);
-            bool RoadPad(Vector3 seed,out Vector3 p)=>Survey(seed,out p)&&Mathf.Abs(p.y-from.y)<=4&&
+            bool RoadPad(Vector3 seed,out Vector3 p)=>Survey(seed,out p)&&Mathf.Abs(p.y-from.y)<=(ValleyBlock.Citadel?9:4)&&
                 player.world.Map.Walkable(p)&&!player.world.Map.UnsafeBank(p)&&
                 !player.world.Map.RiverAbove(p+Vector3.up*.16f);
             if(!RoadPad(next+right*offset,out var pad)){
@@ -457,7 +457,7 @@ namespace ValleyCamcorder {
                 if(!riding||!streets.Aim(layout.Pixel(from),layout.Pixel(goal),wide,false,out target)){
                     streets.ignored++;return false;
                 }
-                next=layout.World(target);next.y=from.y;
+                next=layout.World(target);if(!ValleyBlock.Citadel)next.y=from.y;
                 right=Vector3.Cross(Vector3.up,Vector3.ProjectOnPlane(next-from,Vector3.up).normalized);
                 if(!RoadPad(next+right*offset,out pad)){streets.ignored++;return false;}
             }

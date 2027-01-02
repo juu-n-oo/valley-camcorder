@@ -6,11 +6,25 @@ namespace ValleyCamcorder
   internal bool houseSelected;
   internal static readonly HouseKit houseProfile=new(),scoutProfile=new();
   static ValleyStrategicView(){houseProfile.Preset(1);scoutProfile.ScoutSet(3);}
+  // Keep the ordinary wheel/track selection and its custom paint intact.
+  static HouseKit ridgeProfile;
+  internal static HouseKit ArmorProfile{
+   get{
+    if(!ValleyBlock.TrackOnly)return houseProfile;
+    if(ridgeProfile==null){
+     ridgeProfile=new HouseKit{main=houseProfile.main};
+     ridgeProfile.Preset(houseProfile.hull,true);
+     foreach(var paint in houseProfile.paint)ridgeProfile.paint[paint.Key]=paint.Value;
+    }
+    return ridgeProfile;
+   }
+  }
   internal HouseKit kit=houseProfile;
   internal void ChooseHouse(){
+   if(ValleyBlock.TrackOnly&&(!ValleyBlock.Allows(kit)||kit==houseProfile))kit=ArmorProfile;
    if(Managed&&selected!=null&&DeploymentAllowed!=null&&!DeploymentAllowed(selected.label,kit.scout>0?3:2))
-    kit=DeploymentAllowed(selected.label,2)?houseProfile:scoutProfile;
-   if(kit.paint.Count==0)kit.Preset(1);
+    kit=(ValleyBlock.TrackOnly||DeploymentAllowed(selected.label,2))?ArmorProfile:scoutProfile;
+   if(kit.paint.Count==0)kit.Preset(1,ValleyBlock.TrackOnly);
    houseSelected=true;cycleSelected=false;
   }
  }

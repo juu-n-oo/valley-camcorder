@@ -532,7 +532,7 @@ namespace ValleyCamcorder
             var at=world.Map.FallPoint(Ear);
             falls.transform.position=at;
             var range=Vector3.Distance(at,Ear);
-            falls.volume=ValleyQuarter.Live?0:.62f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,74,range)))*(1-.82f*depthTarget);
+            falls.volume=ValleyQuarter.Live||ValleyCitadel.Live?0:.62f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,74,range)))*(1-.82f*depthTarget);
             Fade(depth,depthTarget,Time.deltaTime);
             var cutoff=Mathf.Lerp(22000,610,Mathf.SmoothStep(0,1,depth.volume/.47f));
             cueFilter.cutoffFrequency=motorFilter.cutoffFrequency=boosterFilter.cutoffFrequency=fallsFilter.cutoffFrequency=cutoff;

@@ -294,9 +294,10 @@ namespace ValleyCamcorder
   ValleyManifest.Landmark[] valleyMarks;
   float[] valleyLimits;
   Transform riverTrees;
-  bool restoredTrees,atEstate;
+  bool restoredTrees,atEstate,atFortress;
+  ValleyCitadel fortress;
   FieldRoute oldRoute;
-  // Both play areas share one scene. The apartment district is over a
+  // The three play areas share one scene. The apartment district is over a
   // kilometre away but still inside the aerial camera's far plane. Stop
   // submitting the old landscape, its shadows and its fixtures in this
   // theatre. Leave actors, physics, water state and interactive scripts
@@ -332,57 +333,68 @@ namespace ValleyCamcorder
   internal bool OpenTheatre(out ValleyStrategicLayout chart)
   {
    chart=null;
-   var data=Resources.Load<TextAsset>(ValleyBlock.Active?"Block/Posts":"HwayangStrategic");
+   var data=Resources.Load<TextAsset>(ValleyBlock.PostAsset);
    if(!data)return false;
    var map=world.Map;
    var registration=JsonUtility.FromJson<ValleyStrategicLayout>(data.text);
-   if(!ValleyBlock.Active&&!atEstate){
+   bool summer=ValleyBlock.Active,summit=ValleyBlock.Citadel;
+   bool visiting=summer||summit;
+   if(!visiting&&!atEstate&&!atFortress){
     if(!registration.Register(map))return false;
     ValleyStrategicView.DeploymentAllowed=null;
     chart=registration;return true;
    }
-   if(ValleyBlock.Active)
-   {
-    if(!quarter){
-     var o=new GameObject(ValleyBlock.English);
-     o.SetActive(false);
-     quarter=o.AddComponent<ValleyQuarter>();
-     FieldStartup.Stamp("district");
-     if(!quarter.Assemble()){Destroy(o);quarter=null;return false;}
-     o.AddComponent<ValleyCourtSound>().Bind(this,quarter);
-     valleyMarks=map.landmarks;valleyLimits=map.fieldBounds;
-     riverTrees=world.transform.Find("Forest and riverbanks");
-     restoredTrees=riverTrees&&riverTrees.gameObject.activeSelf;
-     oldRoute=field;
+   // Preserve the Hwayang anchors before visiting either remote field.
+   // A direct exchange between those fields cannot replace this snapshot.
+   if(valleyMarks==null){
+    valleyMarks=map.landmarks;valleyLimits=map.fieldBounds;
+    riverTrees=world.transform.Find("Forest and riverbanks");
+    restoredTrees=riverTrees&&riverTrees.gameObject.activeSelf;
+    oldRoute=field;
+   }
+   if(summer&&!quarter){
+    var o=new GameObject(ValleyBlock.English);
+    o.SetActive(false);
+    quarter=o.AddComponent<ValleyQuarter>();
+    FieldStartup.Stamp("district");
+    if(!quarter.Assemble()){Destroy(o);quarter=null;return false;}
+    o.AddComponent<ValleyCourtSound>().Bind(this,quarter);
+   }
+   if(summit&&!fortress){
+    var o=new GameObject(ValleyBlock.FortressName);
+    o.SetActive(false);
+    fortress=o.AddComponent<ValleyCitadel>();
+    FieldStartup.Stamp("summit");
+    if(!fortress.Assemble()){
+     Debug.LogError("SUMMIT missing or invalid landscape");
+     Destroy(o);fortress=null;return false;
     }
-    quarter.RestoreCourt();
-    var r=quarter.Sheet.bounds;
-    var center=quarter.transform.position;
-    // Register anchors only on the map they belong to. Keep the other
-    // landmarks for systems holding references to the original scene.
+   }
+   var previousMarks=map.landmarks;
+   var previousLimits=map.fieldBounds;
+   if(visiting){
+    if(summit)fortress.RestoreCourt();else quarter.RestoreCourt();
+    var r=summit?fortress.Sheet.bounds:quarter.Sheet.bounds;
+    var center=summit?fortress.transform.position:quarter.transform.position;
     var marks=new ValleyManifest.Landmark[valleyMarks.Length+2];
     Array.Copy(valleyMarks,marks,valleyMarks.Length);
     ValleyManifest.Landmark Anchor(string id,float x)=>new(){id=id,at=new[]{center.x+x,center.y,-center.z}};
-    marks[^2]=Anchor("gameWest",-110);
-    marks[^1]=Anchor("gameEast",94);
+    marks[^2]=summit?Anchor("ridgeWest",-100):Anchor("gameWest",-110);
+    marks[^1]=summit?Anchor("ridgeEast",100):Anchor("gameEast",94);
     map.landmarks=marks;
     map.fieldBounds=new[]{center.x+r[0],center.x+r[1],-center.z-r[3],-center.z-r[2]};
    }
    else {map.landmarks=valleyMarks;map.fieldBounds=valleyLimits;}
    if(!registration.Register(map)){
-    map.landmarks=valleyMarks;map.fieldBounds=valleyLimits;return false;
+    map.landmarks=previousMarks;map.fieldBounds=previousLimits;return false;
    }
    chart=registration;
-   // Rebuild the berths when a floor letter returns to the street.
-   if(atEstate==ValleyBlock.Active){
-    if(atEstate)SwitchField(chart);
-    return true;
-   }
-   atEstate=ValleyBlock.Active;
-   quarter.gameObject.SetActive(atEstate);
-   ShowHwayang(!atEstate);
-   if(riverTrees&&restoredTrees)riverTrees.gameObject.SetActive(!atEstate);
-   ValleyStrategicView.DeploymentAllowed=atEstate?quarter.Allows:null;
+   atEstate=summer;atFortress=summit;
+   if(quarter)quarter.gameObject.SetActive(atEstate);
+   if(fortress)fortress.gameObject.SetActive(atFortress);
+   ShowHwayang(!visiting);
+   if(riverTrees&&restoredTrees)riverTrees.gameObject.SetActive(!visiting);
+   ValleyStrategicView.DeploymentAllowed=atFortress?ValleyBlock.Allows:atEstate?quarter.Allows:null;
    map.StrategicBounds=chart;
    Physics.SyncTransforms();
    SwitchField(chart);
@@ -392,7 +404,7 @@ namespace ValleyCamcorder
   {
    trailCount=0;
    bases.Clear();baseLabels.Clear();stations.Clear();postBase.Clear();bays.Clear();
-   field=atEstate?new FieldRoute {steps=quarter.Flights(),bags=Array.Empty<float>(),posts=Array.Empty<float>()}:oldRoute;
+   field=atEstate||atFortress?new FieldRoute {steps=atEstate?quarter.Flights():Array.Empty<float>(),bags=Array.Empty<float>(),posts=Array.Empty<float>()}:oldRoute;
    foreach(var p in chart.points)if(p.available)
    {
     int site=bases.Count;
@@ -400,19 +412,20 @@ namespace ValleyCamcorder
     bases.Add(origin);baseLabels.Add(p.id);
     int before=stations.Count;
     bool isHQ=p.id.EndsWith(" HQ",StringComparison.Ordinal);
-    int count=atEstate?(isHQ?48:24):24;
+    int count=atEstate||atFortress?(isHQ?48:24):24;
     for(int k=0;k<count;k++)
     {
      int ix=site*72+k*3;
-     var guess=!atEstate&&ix<field.posts.Length?FieldRoute.Point(field.posts,ix):
-      origin+Quaternion.Euler(0,30*(k%12)+k/12*14,0)*Vector3.forward*(atEstate?2.5f+3.45f*(k/12):k<12?5:10);
+     var guess=!atEstate&&!atFortress&&ix<field.posts.Length?FieldRoute.Point(field.posts,ix):
+      origin+Quaternion.Euler(0,30*(k%12)+k/12*14,0)*Vector3.forward*(atEstate||atFortress?2.5f+3.45f*(k/12):k<12?5:10);
      if(!Physics.Raycast(guess+Vector3.up*75,Vector3.down,out var h,100,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
       ||h.normal.y<.84f||!StableFooting(h.point)||!chart.Contains(h.point)||world.Map.RiverAbove(h.point))continue;
+     if(atFortress&&(!ValleyCitadel.Spawnable(h.point)||!h.collider.TryGetComponent<ValleySurface>(out var rock)||rock.bank!="terrain"))continue;
      if(atEstate&&(!h.collider.TryGetComponent<ValleySurface>(out var s)||
         s.bank is not ("asphalt" or "outdoorPath" or "terrain")||!ValleyQuarter.StreetSurface(h.point)))continue;
      if(Physics.CheckCapsule(h.point+Vector3.up*.42f,h.point+Vector3.up*1.7f,.39f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
      stations.Add(h.point);postBase.Add(site);
-     if((isHQ||atEstate&&quarter.Allows(p.id,1))&&!bays.Exists(b=>b.site==site&&(b.point-h.point).sqrMagnitude<10))
+     if((isHQ||atEstate&&quarter.Allows(p.id,1)||atFortress&&p.vehicleLimit>0)&&(!atFortress||ValleyCitadel.Spawnable(h.point,true))&&!bays.Exists(b=>b.site==site&&(b.point-h.point).sqrMagnitude<10))
       bays.Add(new Bay{point=h.point,site=site});
     }
     Debug.Log($"POST {p.id} {stations.Count-before} usable, {bays.FindAll(b=>b.site==site).Count} berths");

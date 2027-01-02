@@ -183,6 +183,7 @@ namespace ValleyCamcorder {
         internal bool IsRabbit(int slot)=>Rules.mode==BattleKind.Tag?SlotTeam(slot)==1:Rules.Individual?slot%2==1:SlotTeam(slot)==PlayerTeam?HomeRabbit:
             SlotTeam(slot)==(PlayerTeam^1)?!HomeRabbit:SlotTeam(slot)%2==1;
         internal bool EquipmentAllowed(string label,int kind,ValleyCharacterDemo driver=null){
+            if(!ValleyBlock.Allows(label,kind))return false;
             if(DeploymentAllowed!=null&&!DeploymentAllowed(label,kind))return false;
             if(!Managed||kind==0)return true;
             if(resultLocked||!Rules.allowVehicles||(kind==1?!Rules.HasBikes:!Rules.HasVehicles))return false;

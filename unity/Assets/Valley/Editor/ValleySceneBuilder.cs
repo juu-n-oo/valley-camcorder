@@ -830,10 +830,69 @@ namespace ValleyCamcorder.Editor
             AssetDatabase.SaveAssetIfDirty(index);
         }
 
+        static void CatalogSummit()
+        {
+            const string folder=Root+"/Resources/Citadel/";
+            const string path=folder+"Summit.asset";
+            Mesh[] Read(string source)
+            {
+                var meshes=AssetDatabase.LoadAllAssetsAtPath(source+".valleymesh")
+                    .OfType<Mesh>().OrderBy(m=>m.name,StringComparer.Ordinal).ToArray();
+                if(meshes.Length==0)throw new InvalidOperationException("Missing geometry "+source);
+                return meshes;
+            }
+            var all=new[]{"Ridge","Groves","Panorama"}.SelectMany(k=>Read(folder+k)).ToArray();
+            if(all.Select(m=>m.name).Distinct().Count()!=all.Length)
+                throw new InvalidOperationException("Repeated summit geometry keys");
+            var foliage=Read(Root+"/Resources/Block/Canopy");
+            const string coverPath=folder+"Range.png";
+            if(AssetImporter.GetAtPath(coverPath) is TextureImporter cover&&
+                (cover.wrapMode!=TextureWrapMode.Clamp||cover.anisoLevel!=4||cover.filterMode!=FilterMode.Trilinear||
+                !cover.mipmapEnabled||!cover.sRGBTexture)){
+                cover.wrapMode=TextureWrapMode.Clamp;cover.anisoLevel=4;cover.filterMode=FilterMode.Trilinear;
+                cover.sRGBTexture=true;cover.mipmapEnabled=true;cover.SaveAndReimport();
+            }
+            var relief=AssetDatabase.LoadAssetAtPath<Texture2D>(coverPath);
+            if(!relief)throw new InvalidOperationException("Missing summit land cover");
+            Texture2D Scan(string file,bool linear)
+            {
+                var asset=folder+"Ground/"+file+(linear?"Surface.png":".jpg");
+                if(AssetImporter.GetAtPath(asset) is not TextureImporter source)
+                    throw new InvalidOperationException("Missing summit scan "+asset);
+                if(source.textureType!=TextureImporterType.Default||source.sRGBTexture==linear||
+                   source.alphaIsTransparency||source.wrapMode!=TextureWrapMode.Repeat||
+                   source.filterMode!=FilterMode.Trilinear||source.anisoLevel!=5||!source.mipmapEnabled||
+                   (linear&&source.alphaSource!=TextureImporterAlphaSource.FromInput)){
+                    source.textureType=TextureImporterType.Default;
+                    source.sRGBTexture=!linear;
+                    source.alphaIsTransparency=false;
+                    if(linear)source.alphaSource=TextureImporterAlphaSource.FromInput;
+                    source.mipmapEnabled=true;source.wrapMode=TextureWrapMode.Repeat;
+                    source.filterMode=FilterMode.Trilinear;source.anisoLevel=5;
+                    source.SaveAndReimport();
+                }
+                var image=AssetDatabase.LoadAssetAtPath<Texture2D>(asset);
+                if(!image)throw new InvalidOperationException("Unreadable summit scan "+asset);
+                return image;
+            }
+            var scans=new[]{"Sward","Trail","Duff","Stone"}
+                .SelectMany(file=>new[]{Scan(file,false),Scan(file,true)}).ToArray();
+            var index=AssetDatabase.LoadAssetAtPath<ValleyCitadelLibrary>(path);
+            bool create=!index;
+            if(create)index=ScriptableObject.CreateInstance<ValleyCitadelLibrary>();
+            else if(index.range==relief&&index.geometry!=null&&index.geometry.SequenceEqual(all)&&
+                index.canopy!=null&&index.canopy.SequenceEqual(foliage)&&
+                index.scans!=null&&index.scans.SequenceEqual(scans))return;
+            index.geometry=all;index.canopy=foliage;index.range=relief;
+            index.scans=scans;
+            if(create)AssetDatabase.CreateAsset(index,path);else EditorUtility.SetDirty(index);
+            AssetDatabase.SaveAssetIfDirty(index);
+        }
         public static void BuildWindows()
         {
             Directory.CreateDirectory("Builds/Windows");
             CatalogDistrict();
+            CatalogSummit();
             var development=EnvironmentArgs.Contains("-valley-test-build") ? BuildOptions.Development : BuildOptions.None;
             // Keep the player local to this build. Chunk compression reduces
             // random external-drive traffic without reducing asset resolution.

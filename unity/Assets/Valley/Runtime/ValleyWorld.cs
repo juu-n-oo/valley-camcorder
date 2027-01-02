@@ -829,7 +829,7 @@ namespace ValleyCamcorder
         void OnEnable()=>UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=DrawBanks;
         void OnDisable()=>UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=DrawBanks;
         void DrawBanks(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera){
-            if(GroundReady&&camera&&camera.cullingMask!=0&&!ValleyQuarter.Live)Map?.riffles?.DrawBanks(camera);
+            if(GroundReady&&camera&&camera.cullingMask!=0&&!ValleyQuarter.Live&&!ValleyCitadel.Live)Map?.riffles?.DrawBanks(camera);
         }
         void OnDestroy()
         {

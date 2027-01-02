@@ -26,8 +26,8 @@ namespace ValleyCamcorder {
         // Operator mix: fraction of motor vehicles that are scouts, then
         // fraction of the remaining armoured cars issued with tracks.
         public float scoutShare=.25f,trackShare=.5f;
-        internal bool PreferScout(int cars,int scouts)=>(cars+1)*scoutShare>=scouts+.5f;
-        internal bool PreferTracks(int armor,int tracked)=>(armor+1)*trackShare>=tracked+.5f;
+        internal bool PreferScout(int cars,int scouts)=>!ValleyBlock.TrackOnly&&(cars+1)*scoutShare>=scouts+.5f;
+        internal bool PreferTracks(int armor,int tracked)=>ValleyBlock.TrackOnly||(armor+1)*trackShare>=tracked+.5f;
         public bool friendlyFire,unlimitedAmmo,unlimitedRespawn,noBleed,spawnContested,individual;
         public bool overtime=true,balance=true,cinema=true,certificates=true,penalties=true;
         public bool allowVehicles=true,shrink=true,carrierFire=true,carrierRide,carrierPing=true;
@@ -48,7 +48,11 @@ namespace ValleyCamcorder {
         internal int OpeningFunds=>openingCredit>=0?openingCredit:DefaultCredit;
         internal void SetOpeningFunds(int amount)=>openingCredit=amount==DefaultCredit?-1:Mathf.Clamp(amount,0,10000);
         internal int BasePrice(int kind)=>kind==1?cyclePrice:kind==3?scoutPrice+3*scoutTrim:
-            armorPrice+hullTrim+Mathf.Min(burnerUpgrade,Mathf.Min(cannonUpgrade,rocketUpgrade));
+            armorPrice+hullTrim+(ValleyBlock.TrackOnly?trackUpgrade:0)+Mathf.Min(burnerUpgrade,Mathf.Min(cannonUpgrade,rocketUpgrade));
+        internal int MotorPrice(HouseKit kit)=>kit.scout>0?
+            scoutPrice+kit.scout*scoutTrim+(kit.flameScout?scoutBurner:0):
+            armorPrice+kit.hull*hullTrim+(kit.main==0?cannonUpgrade:kit.main==1?rocketUpgrade:burnerUpgrade)+
+            (kit.tracks?trackUpgrade:0);
         public int cyclePrice=600,scoutPrice=710,scoutTrim=30,scoutBurner=70,armorPrice=820,hullTrim=35,
             cannonUpgrade=130,rocketUpgrade=105,burnerUpgrade=45,trackUpgrade=140;
         public int airshipFactor=5;
@@ -63,7 +67,7 @@ namespace ValleyCamcorder {
         public bool Tickets=>mode is BattleKind.Conquest or BattleKind.TotalWar or BattleKind.MultiFaction||Front;
         public bool Posts=>Tickets||mode==BattleKind.Sandbox;
         public bool HasVehicles=>allowVehicles&&vehicleShare>0;
-        public bool HasBikes=>allowVehicles&&bikeShare>0;
+        public bool HasBikes=>!ValleyBlock.TrackOnly&&allowVehicles&&bikeShare>0;
         internal static string Title(BattleKind kind)=>kind switch {
             BattleKind.TotalWar=>"TOTAL WAR", BattleKind.TeamDeathmatch=>"TEAM DEATHMATCH",
             BattleKind.FreeForAll=>"FREE FOR ALL", BattleKind.CaptureTheFlag=>"CAPTURE THE FLAG",

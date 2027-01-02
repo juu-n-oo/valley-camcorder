@@ -28,6 +28,7 @@ namespace ValleyCamcorder
         int BalanceAtDeploy=>RandomInsertion&&Home==null?InitialFunds:player.CombatScore;
 
         bool PrepareDrop(int kind=0){
+            if(!ValleyBlock.Allows(null,kind))return false;
             if(!RandomInsertion||stage!=Stage.Selecting||basesByTeam==null||members==null)return false;
             var depot=basesByTeam[PlayerTeam];
             if(depot==null)return false;
@@ -51,12 +52,14 @@ namespace ValleyCamcorder
         void DropBar(float scale,float x,float w){
             bool canCar=EquipmentAllowed(selected.label,2)||EquipmentAllowed(selected.label,3);
             for(int i=0;i<3;i++){
+                if(ValleyBlock.TrackOnly&&i==1)continue;
                 bool current=i==0?!houseSelected&&!cycleSelected:i==1?cycleSelected:houseSelected;
                 bool open=i==0||(i==1?EquipmentAllowed(selected.label,1):canCar);
-                var r=new Rect(x+w*i,56*scale,w-4,37*scale);
+                float span=ValleyBlock.TrackOnly?w*1.5f:w;
+                var r=new Rect(x+span*(ValleyBlock.TrackOnly&&i==2?1:i),56*scale,span-4,37*scale);
                 Panel(r,current?ValleyOsd.Blue:ValleyOsd.Shade,current?ValleyOsd.Yellow:open?Color.white:Color.gray);
                 Print(r,digits,16*scale,current?ValleyOsd.Yellow:open?Color.white:Color.gray,
-                    i==0?"ON FOOT":i==1?"BICYCLE":"VEHICLE");
+                    i==0?"ON FOOT":i==1?"BICYCLE":ValleyBlock.TrackOnly?"TRACKED ARMOR":"VEHICLE");
                 if(open&&GUI.Button(r,GUIContent.none,GUIStyle.none))PrepareDrop(i);
             }
             var caption=new Rect(x+w*.5f,96*scale,2*w-4,27*scale);
@@ -86,6 +89,7 @@ namespace ValleyCamcorder
             for(int i=0;i<144;i++){
                 float u=.055f+.89f*(float)dropRandom.NextDouble(),v=.055f+.89f*(float)dropRandom.NextDouble();
                 var probe=layout.World(new Vector2(Mathf.Lerp(lo.x,hi.x,u),Mathf.Lerp(lo.y,hi.y,v)));
+                if(ValleyCitadel.Live&&!ValleyCitadel.Spawnable(probe,mounted))continue;
                 // Prefer cover before relaxing the extra distance on busy maps.
                 bool sheltered=i<108;
                 if(!OffPost(probe,sheltered)||!FindGround(probe,true,out var pad)||!OffPost(pad,sheltered)||

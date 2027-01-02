@@ -22,7 +22,7 @@ namespace ValleyCamcorder
         internal static float Range=>objectRange[active[(int)Channel.Range]];
         // The farthest perimeter corners are about 76 km away from the
         // cockpit. Keep clipping beyond the curved skirt in every direction.
-        internal static float ViewDistance(float ordinary)=>ValleyQuarter.Live?Mathf.Max(80000,ordinary):ordinary;
+        internal static float ViewDistance(float ordinary)=>ValleyQuarter.Live||ValleyCitadel.Live?Mathf.Max(80000,ordinary):ordinary;
         internal static int Finish=>active[(int)Channel.Finish];
         internal static int Sky=>active[(int)Channel.Sky];
         internal static float GroundReach=>objectRange[active[(int)Channel.Ground]];

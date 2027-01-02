@@ -93,7 +93,7 @@ namespace ValleyCamcorder
             }
             if(!airPass){EndAirReview(kind);yield break;}
             yield return WaitAir(()=>!Active,40);
-            VerifyAir(!Active&&MatchLive&&player.view.enabled,"match",$"phase={State} map={ValleyBlock.Active} pilots={ships.Count}");
+            VerifyAir(!Active&&MatchLive&&player.view.enabled,"match",$"phase={State} map={ValleyBlock.Label} pilots={ships.Count}");
             if(airPass){
                 player.EndPhone(false);
                 if(watch)yield return WatchFleet(kind);
@@ -120,6 +120,7 @@ namespace ValleyCamcorder
                         if(kind=="redeck")yield return CheckAirReturn(s);
                         if(kind=="intel")yield return CheckExposure(s);
                         if(kind=="vista")yield return CheckVista(s);
+                        if(kind=="parcels")yield return CheckSummitParcels(s);
                         if(kind=="pinball")yield return CheckSurfaces(s);
                         if(kind=="limits")yield return CheckLimits(s);
                         if(kind=="clouds")yield return FlyClouds(s);
@@ -129,6 +130,54 @@ namespace ValleyCamcorder
                 }
             }
             EndAirReview(kind);
+        }
+        // Only the parcel review changes the initial airship poses. The
+        // real wind, canopy, cargo skin, inventory and landing handle the drop.
+        IEnumerator CheckSummitParcels(Airship ship){
+            if(!ValleyCitadel.Live){VerifyAir(false,"summit required");yield break;}
+            var home=ValleyCitadel.Site.transform.position;
+            var back=Quaternion.identity;
+            var beyond=AirLimits(home+new Vector3(900,109,0))-Vector3.right*10;
+            ship.PositionForTest(beyond,back);
+            yield return Stick(new AirCommand{tool=3},.52f);
+            int packs=ship.parcels;
+            float timer=ship.supplyAt;
+            yield return Stick(new AirCommand{tool=3,drop=true},.14f);
+            VerifyAir(!ship.forecastReady&&ship.parcels==packs&&ship.supplyAt==timer&&drops.Count==0&&
+                ship.warning=="NO LANDING","outlying cargo rejected",$"forecast={ship.forecast:F2} supplies={ship.parcels}");
+
+            int checkedSites=0,checkedCrossings=0;
+            foreach(var pin in sites){
+                var p=pin.marker;
+                p.y=ValleyCitadel.HeightAt(p.x,p.z);
+                var high=p+Vector3.up*48;
+                var low=p-Vector3.up*2;
+                if(ValleyCitadel.GroundCrossing(high,low,out var point)&&
+                   Mathf.Abs(point.y-ValleyCitadel.HeightAt(p.x,p.z))<.01f&&
+                   !ValleyCitadel.GroundCrossing(high,high-Vector3.up,out _))checkedCrossings++;
+                ship.PositionForTest(high,back);
+                if(ship.PredictCargo(out var ground)&&ground.y>=ValleyCitadel.HeightAt(ground.x,ground.z)-.08f)checkedSites++;
+                yield return null;
+            }
+            VerifyAir(checkedCrossings==sites.Length&&checkedSites==sites.Length&&sites.Length==9&&
+                !ValleyCitadel.GroundCrossing(beyond,beyond-Vector3.up*220,out _),
+                "landing grid",$"parcels={checkedSites} floor={checkedCrossings} posts={sites.Length}");
+
+            ship.PositionForTest(home+new Vector3(46,125,-175),Quaternion.Euler(0,21,0));
+            yield return Stick(new AirCommand{tool=3},.52f);
+            yield return Stick(new AirCommand{tool=3,drop=true},.13f);
+            VerifyAir(ship.medical&&drops.Count==1&&ship.parcels==packs+1&&ship.forecastReady&&
+                ship.supplyAt>roundTime+148,"aid release",$"target={ship.forecast:F2}");
+            if(drops.Count!=1)yield break;
+            var kit=drops[0].drop;
+            yield return WaitAir(()=>airDeliveries>0||drops.Count==0,53);
+            if(airDeliveries==0){VerifyAir(false,"missing aid");yield break;}
+            float gap=lastDelivery.y-ValleyCitadel.HeightAt(lastDelivery.x,lastDelivery.z);
+            VerifyAir(!kit.inFlight&&kit.model&&airDeliveries==1&&parcelError<.38f&&gap>=-.08f&&
+                player.Resupply.Find(lastDelivery,3,true)==kit,
+                "aid delivery",$"landing={lastDelivery:F2} ground={gap:F3} error={parcelError:F3}");
+            var focus=ship.Local(lastDelivery);
+            yield return See(ship,"FirstAid",focus+new Vector3(2.4f,1.48f,-2),focus+Vector3.up*.26f,46);
         }
         // Compare genuine helm views at the top of the volume and near its
         // four corners. Never raise the camera's clipping distance in this test.
@@ -200,7 +249,7 @@ namespace ValleyCamcorder
                 "single replacement",$"count={ships.Count} balance={player.CombatScore}");
         }
         void EndAirReview(string name){
-            Debug.Log($"AIR RESULT {name} pass={airPass} checks={airChecks} map={(ValleyBlock.Active?"UPPER":"VALLEY")} t={roundTime:F2} ricochets={airRicochets} contacts={airHits} panes={airPanes} supplies={airDeliveries} wrecks={airWrecks}");
+            Debug.Log($"AIR RESULT {name} pass={airPass} checks={airChecks} map={(ValleyBlock.Citadel?"GYEJOK":ValleyBlock.Active?"UPPER":"VALLEY")} t={roundTime:F2} ricochets={airRicochets} contacts={airHits} panes={airPanes} supplies={airDeliveries} wrecks={airWrecks}");
             Application.Quit(airPass?0:1);
         }
         IEnumerator AirPortrait(Airship s){

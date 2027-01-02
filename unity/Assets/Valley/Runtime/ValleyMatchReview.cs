@@ -127,7 +127,7 @@ namespace ValleyCamcorder {
             if(sides.Length==2&&(TacticalTint(PlayerTeam)!=TeamTint(0)||TacticalTint(PlayerTeam^1)!=TeamTint(1))){
                 Debug.LogError("MATCH MAP inconsistent friendly and hostile colours");return false;
             }
-            if(ValleyBlock.Active){
+            if(ValleyBlock.HasRoutes){
                 bool connected=StreetAccess();
                 Debug.Log($"MATCH STREETS loaded={streets!=null} connected={connected}");
                 if(!connected)return false;
@@ -718,7 +718,7 @@ namespace ValleyCamcorder {
             }
             bool resumed=boardCommand is >=0 and <=2;
             if(boardCommand>=0){
-                if(ValleyBlock.Active!=nextUpper){Fail("next map choice");yield break;}
+                if(ValleyBlock.Selected!=nextTheatre){Fail("next map choice");yield break;}
                 if(!resumed){
                     var expected=boardCommand==3?Page.Match:boardCommand==4?Page.Battle:Page.Title;
                     if(page!=expected){Fail("menu choice "+page+" expected "+expected);yield break;}
@@ -726,6 +726,9 @@ namespace ValleyCamcorder {
                 }
             }
             if(!resumed){
+                if(screens&&BattleRules.Has("--summit-pictures")){
+                    Open(Page.Maps);yield return snapshot;Save("00-Maps");
+                }
                 Open(Page.Match);
                 if(screens){yield return snapshot;Save("00-Rules");}
                 if(screens&&BattleRules.Param("--air-review")=="tour"){
@@ -771,6 +774,10 @@ namespace ValleyCamcorder {
                 }
             }
             string initial=BattleRules.Param("--match-start");
+            if(BattleRules.Has("--summit-review")){
+                layoutOK&=field.CheckSummit(home);
+                if(screens&&BattleRules.Has("--summit-pictures"))yield return field.SummitPictures(Save);
+            }
             if(boardCommand!=0&&BattleRules.Param("--air-review") is string flightCheck){
                 yield return field.CheckAir(flightCheck,home,screens?Save:null);
                 yield break;
@@ -790,7 +797,12 @@ namespace ValleyCamcorder {
             }
             player.EndPhone(false);
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
+            if(BattleRules.Has("--summit-review"))ok&=field.CheckSummitLive(initial);
             if(auditLane)ok&=field.VerifyLanding();
+            if(BattleRules.Has("--summit-crossings")){
+                yield return field.CheckSummitDrive(screens?Save:null);
+                ok&=field.SummitDriveOK;
+            }
             if(BattleRules.Param("--loadout-check")=="remember")ok&=ReviewRememberLoadout(auditRound==0);
             if(BattleRules.Has("--match-turnaround")){
                 yield return field.CheckTurnaround(screens?Save:null);
@@ -1042,6 +1054,7 @@ namespace ValleyCamcorder {
             }
             ok&=field.EndTimeline();
             ok&=field.ValidateEnding(natural?"natural":how,overtimeSeen);
+            if(BattleRules.Has("--summit-review"))ok&=field.SummitFleetResult();
             ok&=field.LensReviewOK();
             ok&=field.ReviewWorldPins();
             if(finalPlace!=null)ok&=field.EndLevelMask;

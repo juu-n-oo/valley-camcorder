@@ -92,9 +92,9 @@ namespace ValleyCamcorder
             return nearest;
         }
 
-        internal bool Install()
+        internal bool Install(string address=null,Mesh[] library=null)
         {
-            var file=Resources.Load<TextAsset>("Block/Grove");
+            var file=Resources.Load<TextAsset>(address??"Block/Grove");
             // Keep the instancing variant in the Player via a referenced material.
             // Creating it from a loose shader after launch loses the variant
             // under GraphicsSettings > Instancing Variants > Strip Unused.
@@ -105,7 +105,7 @@ namespace ValleyCamcorder
             if(catalog==null||catalog.Length!=9||design.plants==null)return false;
             planted=new Placement[design.plants.Length];
             var meshByName=new Dictionary<string,Mesh>();
-            foreach(var mesh in ValleyDistrictLibrary.Geometry("Block/Canopy"))meshByName.Add(mesh.name,mesh);
+            foreach(var mesh in library??ValleyDistrictLibrary.Geometry("Block/Canopy"))meshByName.Add(mesh.name,mesh);
             var totals=new int[catalog.Length];
             foreach(var site in design.plants)totals[site.model]++;
             // The last five shared meshes are silhouettes of the same
@@ -121,7 +121,9 @@ namespace ValleyCamcorder
                 draws[i]=new Group{mesh=mesh,pose=new Matrix4x4[totals[type]]};
             }
             FieldStartup.FinishScenery("garden",meshByName.Values);
-            garden=new Material(stock){name="Summer estate vegetation"};
+            bool summit=address=="Citadel/Grove";
+            garden=new Material(stock){name=summit?"Gyejok ridge vegetation":"Summer estate vegetation"};
+            if(summit)garden.SetFloat("_RidgeAtmosphere",1f);
             // Bind the draw bounds to this planting pass, including the outer row
             // of the expanded estate and the reach of overhanging crowns.
             envelope=default;

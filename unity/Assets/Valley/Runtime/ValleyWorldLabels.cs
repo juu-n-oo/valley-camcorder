@@ -42,7 +42,7 @@ namespace ValleyCamcorder
         Vector3 roofProbe;
         bool underRoof;
         bool InLodge(Vector3 feet){
-            if(ValleyBlock.Active||player.Car||player.Bicycle)return false;
+            if(ValleyBlock.HasRoutes||player.Car||player.Bicycle)return false;
             if(Time.unscaledTime<checkRoof&&(feet-roofProbe).sqrMagnitude<.36f)return underRoof;
             checkRoof=Time.unscaledTime+.2f;roofProbe=feet;
             var origin=feet+Vector3.up*1.25f;

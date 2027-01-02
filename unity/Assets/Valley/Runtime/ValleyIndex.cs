@@ -11,7 +11,7 @@ namespace ValleyCamcorder
         bool fullScreen=true;
         IndexPreview preview;
         ValleyBicycle displayBike;
-        Texture2D mapImage,blockImage,quarterName;
+        Texture2D citadelImage,mapImage,blockImage,quarterName;
         GUIStyle osd;
         static readonly Color tapeBlue=new Color32(3,56,166,255),mint=new Color32(128,207,199,255),
             cursor=new Color32(224,220,119,255), phosphor=new Color32(126,233,77,255), black=new Color32(25,25,26,255);
@@ -184,7 +184,7 @@ namespace ValleyCamcorder
         }
         readonly IndexPreview[] cars=new IndexPreview[2];
         int editing=-1;
-        static HouseKit ModelKit(int i)=>i==0?ValleyStrategicView.houseProfile:ValleyStrategicView.scoutProfile;
+        static HouseKit ModelKit(int i)=>i==0?ValleyStrategicView.ArmorProfile:ValleyStrategicView.scoutProfile;
         IndexPreview storedPlayer;
         void PrepareStudio(){
             if(askedBattle||InDeploymentSetup||!player||!player.ReadyForMenu||!player.Paused||player.PlaybackStarted||
@@ -211,6 +211,7 @@ namespace ValleyCamcorder
             for(int i=0;i<2;i++){cars[i]?.Close();cars[i]=null;}
         }
         void EditVehicle(int id){
+            if(ValleyBlock.TrackOnly)id=0;
             editing=id;
             if(player.StrategicView)player.StrategicView.kit=ModelKit(id);
         }
@@ -245,7 +246,7 @@ namespace ValleyCamcorder
                 Caption(new Rect(578,y,355,38),label,20,mint);
             }
             if(Key(555,86,185,"HOUSE ARMOR",!scout)&&scout){EditVehicle(0);return;}
-            if(Key(749,86,185,"SCOUT",scout)&&!scout){EditVehicle(1);return;}
+            if(!ValleyBlock.TrackOnly&&Key(749,86,185,"SCOUT",scout)&&!scout){EditVehicle(1);return;}
             Section(147,"01   /   "+kit.Role);
             int col=0;
             foreach(int i in scout?HouseKit.Scouts:HouseKit.Houses){
@@ -258,8 +259,9 @@ namespace ValleyCamcorder
             }
             Section(251,scout?"02   /   SCOUT 0"+kit.scout:"02   /   "+series[kit.hull]);
             if(!scout){
-                if(Key(555,294,185,"WHEELS",!kit.tracks)&&kit.tracks)kit.Preset(kit.hull,false);
-                if(Key(749,294,185,"TRACKS",kit.tracks)&&!kit.tracks)kit.Preset(kit.hull,true);
+                if(ValleyBlock.TrackOnly)Caption(new Rect(555,294,379,44),"TRACKS ONLY",22,paper);
+                else if(Key(555,294,185,"WHEELS",!kit.tracks)&&kit.tracks)kit.Preset(kit.hull,false);
+                if(!ValleyBlock.TrackOnly&&Key(749,294,185,"TRACKS",kit.tracks)&&!kit.tracks)kit.Preset(kit.hull,true);
                 Section(354,"03   /   PRIMARY");
                 for(int i=0;i<3;i++)if(Key(555,397+51*i,379,loadout[i],kit.main==i))kit.main=i;
             }else{
@@ -272,7 +274,9 @@ namespace ValleyCamcorder
                 Caption(new Rect(555,458,379,44),"1-4 SEAT   SPACE ROOF",20,paper);
                 Caption(new Rect(555,505,379,44),"E WINDOW   X REPAIR",20,paper);
             }
-            Caption(new Rect(555,563,379,44),$"COST {ValleyPlayer.Price(kit)}   /   SCORE {player.CombatScore}",20,mint);
+            Caption(new Rect(555,563,379,44),ValleyBlock.TrackOnly&&!InDeploymentSetup?
+                $"DEPLOYMENT COST   {BattleRules.Selection.MotorPrice(kit)} PTS":
+                $"COST {ValleyPlayer.Price(kit)}   /   SCORE {player.CombatScore}",20,mint);
             if(InDeploymentSetup&&Key(555,652,160,"ON FOOT",false)){
                 player.StrategicView.houseSelected=false;Back();return;
             }
@@ -330,7 +334,7 @@ namespace ValleyCamcorder
             if(!FrontEnd)ShowStudio();
         }
         void ShowStudio(){
-            if(page==Page.Vehicles)for(int i=0;i<2;i++)cars[i]=new IndexPreview(null,player,ModelKit(i));
+            if(page==Page.Vehicles)for(int i=0;i<(ValleyBlock.TrackOnly?1:2);i++)cars[i]=new IndexPreview(null,player,ModelKit(i));
             if(page==Page.Player){
                 ClearPresetPrompt();
                 preview=storedPlayer;
@@ -338,7 +342,7 @@ namespace ValleyCamcorder
                 if(preview==null)preview=new IndexPreview(null);
                 else preview.ReopenPlayer();
             }
-            if(page==Page.Bicycle||page==Page.Vehicles){
+            if(page==Page.Bicycle||page==Page.Vehicles&&!ValleyBlock.TrackOnly){
                 if(!displayBike)displayBike=player.Showroom;
                 if(displayBike)preview=new IndexPreview(displayBike);
             }
@@ -412,7 +416,7 @@ namespace ValleyCamcorder
                     if(Row(1,"CUSTOM BATTLE"))Open(Page.Battle);
                     break;
                 case Page.Battle:
-                    if(Row(0,ValleyBlock.Active?"MAP   UPPER / LOWER":"MAP   HWAYANG"))Open(Page.Maps);
+                    if(Row(0,"MAP   "+ValleyBlock.Label))Open(Page.Maps);
                     if(Row(1,"PLAYER SETUP"))Open(Page.Player);
                     if(Row(2,"VEHICLE SETUP"))Open(Page.Vehicles);
                     if(Row(3,"NPC LEVEL   "+levels[difficulty]))Open(Page.Difficulty);
@@ -554,15 +558,43 @@ namespace ValleyCamcorder
             previous=r;lastClick=match?-1:Time.unscaledTime;
             return match;
         }
+        void TrackCatalogue(){
+            var kit=ModelKit(0);
+            var area=new Rect(22,90,510,514);
+            Cell(area,true);
+            GUI.DrawTexture(new Rect(30,98,494,498),cars[0].image,ScaleMode.ScaleToFit);
+            var e=Event.current;
+            if(area.Contains(e.mousePosition)&&e.type==EventType.MouseDrag){
+                cars[0].Turn(-e.delta.x*.65f,e.delta.y*.55f);e.Use();
+            }
+            if(Double(area)){EditVehicle(0);return;}
+            Caption(new Rect(22,605,510,42),"DRAG TO ROTATE",18,mint);
+            Fill(new Rect(559,90,59,45),mint);
+            Caption(new Rect(559,90,59,45),"03",26,tapeBlue,false);
+            Fill(new Rect(625,90,305,45),tapeBlue);
+            Caption(new Rect(625,90,305,45),ValleyBlock.FortressName,25,paper);
+            Caption(new Rect(554,160,381,51),"TRACKED HOUSE ARMOR",29,paper);
+            void Line(int y,string label,string value){
+                Fill(new Rect(559,y,371,3),tapeBlue);
+                Caption(new Rect(559,y+3,371,33),label,18,mint);
+                Caption(new Rect(559,y+32,371,46),value,25,paper);
+            }
+            Line(231,"HULL",series[kit.hull]+"  /  "+kit.Role);
+            Line(322,"PRIMARY",loadout[kit.main]);
+            Line(413,"DEPLOYMENT COST",BattleRules.Selection.MotorPrice(kit)+" PTS");
+            if(Choice(new Rect(559,543,371,61),"CUSTOMIZE",true,true,29))EditVehicle(0);
+        }
         void Catalogue(){
             if(editing>=0){VehicleEditor();return;}
             bool maps=page==Page.Maps;
+            if(!maps&&ValleyBlock.TrackOnly){TrackCatalogue();return;}
             if(maps&&!mapImage)mapImage=Resources.Load<Texture2D>("ValleyTape/Hwayang");
             if(maps&&!blockImage)blockImage=Resources.Load<Texture2D>("ValleyTape/Block");
             if(maps&&!quarterName)quarterName=Resources.Load<Texture2D>("ValleyTape/QuarterTitle");
+            if(maps&&!citadelImage)citadelImage=Resources.Load<Texture2D>("ValleyTape/Citadel");
             for(int i=0;i<6;i++){
                 var r=new Rect(18+i%3*314,80+i/3*274,296,258);
-                Cell(r,i<(maps?2:3));
+                Cell(r,i<3);
                 Fill(new Rect(r.x+7,r.y+7,73,42),tapeBlue);
                 Fill(new Rect(r.x+86,r.y+7,203,42),tapeBlue);
                 Caption(new Rect(r.x+7,r.y+7,73,42),(i+1).ToString("00"),31,paper);
@@ -570,6 +602,13 @@ namespace ValleyCamcorder
                     Caption(new Rect(r.x+86,r.y+7,203,42),i==1?"HOUSE ARMOR":"SCOUT",22,paper);
                     GUI.DrawTexture(new Rect(r.x+8,r.y+56,280,194),cars[i-1].image,ScaleMode.ScaleToFit);
                     if(Double(r)){EditVehicle(i-1);return;}
+                    continue;
+                }
+                if(maps&&i==2){
+                    Caption(new Rect(r.x+86,r.y+7,203,42),ValleyBlock.FortressName,19,paper);
+                    if(citadelImage)GUI.DrawTexture(new Rect(r.x+8,r.y+56,280,164),citadelImage,ScaleMode.ScaleAndCrop);
+                    Caption(new Rect(r.x+5,r.y+218,286,36),"INFANTRY / TRACKS / AIRSHIP",16,paper);
+                    if(GUI.Button(r,GUIContent.none,GUIStyle.none)){ValleyBlock.Select(ValleyBlock.Site.Fortress);Open(Page.Battle);return;}
                     continue;
                 }
                 if(maps&&i==1){

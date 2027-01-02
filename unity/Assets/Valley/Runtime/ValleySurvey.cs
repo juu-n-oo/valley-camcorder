@@ -13,7 +13,7 @@ namespace ValleyCamcorder
         System.Func<Vector3,Vector2> projectSurvey;
         internal bool OpenSurvey;
         internal ValleyWeaponLab BenchOverlay;
-        bool previousQuarter;
+        ValleyBlock.Site previousTheatre;
         string surveyCode;
         static readonly Color chartInk=new(.013f,.041f,.094f,.94f), chartLine=new(.63f,.96f,.96f,.87f);
         static readonly string[] bands={"A","B","C","D","E","F","G","H"};
@@ -21,14 +21,14 @@ namespace ValleyCamcorder
         void CaptureSurvey()
         {
             OpenSurvey=false;
-            if(survey&&previousQuarter==ValleyBlock.Active)return;
+            if(survey&&previousTheatre==ValleyBlock.Selected)return;
             FreeSurvey();
-            previousQuarter=ValleyBlock.Active;
+            previousTheatre=ValleyBlock.Selected;
             projectSurvey??=ChartPoint;
             var span=layout.southEast-layout.northWest;
             surveyArea=new Rect(layout.northWest,span);
-            surveyCode=ValleyBlock.Active?"BLOCK":"HWAYANG";
-            string key=ValleyBlock.Active?"BlockSurvey":"HwayangSurvey";
+            surveyCode=ValleyBlock.Citadel?"GYEJOK":ValleyBlock.Active?"BLOCK":"HWAYANG";
+            string key=ValleyBlock.Citadel?"CitadelSurvey":ValleyBlock.Active?"BlockSurvey":"HwayangSurvey";
             bool proof=BattleRules.Has("--survey-review");
             if(!proof)survey=Resources.Load<Texture2D>("ValleyTape/"+key);
             if(survey)return;

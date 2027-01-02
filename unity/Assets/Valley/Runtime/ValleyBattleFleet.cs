@@ -69,11 +69,13 @@ namespace ValleyCamcorder {
             if(!Managed||!vehicle)return;
             var m=new Machine{issuer=!driver&&SoloMission?-1:TeamOf(driver)};
             motorPool[vehicle]=m;
+            if(summitReview){SummitMotor(vehicle,m.issuer);summitPeak=Mathf.Max(summitPeak,motorPool.Count);}
             if(vehicle.DrivesMatchVehicle(driver))MarkOperator(m,driver);
         }
         internal void TrackBike(ValleyBicycle bike,ValleyCharacterDemo rider){
             if(!Managed||!bike)return;
             bike.MatchField=this;
+            if(summitReview)summitBikes++;
             wheelPool[bike]=new Machine{issuer=!rider&&SoloMission?-1:TeamOf(rider)};
         }
         internal void VehicleContact(ValleyHouseArmor vehicle,bool local,ValleyCharacterDemo shooter){

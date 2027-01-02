@@ -64,6 +64,7 @@ namespace ValleyCamcorder
             float vy=Mathf.Lerp(v.y-9.81f*dt,-3.42f,1-Mathf.Exp(-dt*open*4.4f));
             v=Vector3.Lerp(v,wind,1-Mathf.Exp(-dt*(.12f+open*1.79f)));
             v.y=vy;
+            var before=p;
             var step=v*dt;
             int n=Physics.SphereCastNonAlloc(p+Vector3.up*.146f,.132f,step,cargoTest,step.magnitude+.018f,
                 Physics.AllLayers,QueryTriggerInteraction.Ignore);
@@ -90,6 +91,10 @@ namespace ValleyCamcorder
                 // tunnel through the sill at its lower edge.
                 p+=hit.normal*.026f;
             }
+            if(ValleyBlock.Citadel&&ValleyCitadel.GroundCrossing(before,p,out stop)){
+                p=stop;
+                return true;
+            }
             stop=p;
             return false;
         }
@@ -107,7 +112,7 @@ namespace ValleyCamcorder
                     bool landed=CargoStep(d.since,ref d.p,ref d.v,d.elapsed,step,out var target);
                     d.elapsed+=step;
                     if(!landed)continue;
-                    if(ValleyBlock.Active||!player.world.Map.RiverAbove(target+Vector3.up*.08f)){
+                    if(ValleyBlock.HasRoutes||!player.world.Map.RiverAbove(target+Vector3.up*.08f)){
                         player.Resupply.ReceiveAir(d.drop,target,d.bearing);airDeliveries++;
                         lastDelivery=target;parcelError=Vector3.Distance(target,d.forecast);
                         if(BattleRules.Developer)Debug.Log($"AIR PARCEL k={d.index} team={d.drop.team} aid={d.drop.aid} hit={target:F2} t={d.elapsed:F2} predicted={d.forecast:F2} gap={parcelError:F2}");
@@ -137,11 +142,15 @@ namespace ValleyCamcorder
                 for(float t=0;t<78;t+=ParcelStep){
                     if(p.y< -64)return false;
                     if(field.CargoStep(field.roundTime,ref p,ref v,t,ParcelStep,out pad))
-                        return ValleyBlock.Active||!field.player.world.Map.RiverAbove(pad+Vector3.up*.08f);
+                        return ValleyBlock.Citadel?field.layout.Contains(pad):
+                            ValleyBlock.Active||!field.player.world.Map.RiverAbove(pad+Vector3.up*.08f);
                 }
                 return false;
             }
             void DispatchCargo(){
+                // Use the prediction just recomputed for this same input.
+                // No landing means no cost, flight or supply timer.
+                if(ValleyBlock.Citadel&&!forecastReady){Warn("NO LANDING");return;}
                 if(field.Rules.mode==BattleKind.TotalWar&&!field.SupportAvailable(team,false)){Warn("NO STOCK");return;}
                 var wallet=pilot==0?field.player.account:field.Actor(pilot).wallet;
                 var d=field.player.Resupply.PackAir(team,toto,medical,wallet,CargoPoint,Level);

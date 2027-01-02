@@ -52,7 +52,7 @@ namespace ValleyCamcorder
         {
             var offset=(pixel-pixelOrigin)*metresPerPixel;
             var p=origin+east*offset.x+south*offset.y;
-            return new(p.x,0,p.y);
+            return new(p.x,ValleyCitadel.Live?ValleyCitadel.HeightAt(p.x,p.y):0,p.y);
         }
 
         internal Vector2 Pixel(Vector3 world)
@@ -201,7 +201,7 @@ namespace ValleyCamcorder
         // without reserving any of the residential towers for just one side.
         // The west loop passes between two inhabited galleries. Keep the
         // whole exclusion disc on the road and its reserved forecourt.
-        internal static float ProtectedRadius=>ValleyBlock.Active?14f:50f;
+        internal static float ProtectedRadius=>ValleyBlock.Active?14f:ValleyBlock.Citadel?17f:50f;
         internal bool Restricted(Vector3 at,bool hostile){
             if(Home==null||!RunningSession||Managed&&(Rules.Individual||Rules.mode is BattleKind.CaptureTheFlag or BattleKind.Tag or BattleKind.MultiFaction or BattleKind.Escort or BattleKind.TreasureHunt))return false;
             var delta=at-MarkerFor(hostile?Home:EnemyHome);
@@ -298,7 +298,7 @@ namespace ValleyCamcorder
         Site selected;
         Stage stage;
         bool fullscreen;
-        float elapsed,viewHeight,groundFog;
+        float elapsed,overviewDatum,groundFog;
         bool ownsFog;
         Vector3 overview,from,overSite,eye;
         Quaternion down,fromRotation,eyeRotation;
@@ -414,8 +414,19 @@ namespace ValleyCamcorder
         {
             var boundsCenter=layout.World((layout.northWest+layout.southEast)*.5f);
             down=Quaternion.LookRotation(Vector3.down,layout.North);
-            viewHeight=OverviewHeight();
-            overview=boundsCenter+Vector3.up*viewHeight;
+            // The summit grades are well above y=0. Keep the orbit origin
+            // midway between the two HQs, including after a screen resize.
+            if(ValleyBlock.Citadel){
+                var south=Array.Find(layout.points,p=>p.id=="SW HQ");
+                var north=Array.Find(layout.points,p=>p.id=="NE HQ");
+                if(south!=null&&north!=null){
+                    var mid=(layout.World(south.pixel)+layout.World(north.pixel))*.5f;
+                    boundsCenter+=layout.North*Vector3.Dot(mid-boundsCenter,layout.North);
+                    boundsCenter.y=mid.y;
+                }
+            }
+            overviewDatum=boundsCenter.y;
+            overview=boundsCenter+Vector3.up*OverviewHeight();
             sites=Array.ConvertAll(layout.points,point=>
             {
                 scores.TryAdd(point.id,new Occupation());
@@ -458,6 +469,7 @@ namespace ValleyCamcorder
         bool FindGround(Vector3 at,bool walkable,out Vector3 ground)
         {
             ground=default;
+            if(walkable&&ValleyCitadel.Live&&!ValleyCitadel.Spawnable(at))return false;
             var ray=new Vector3(at.x,350,at.z);
             int count;
             // A blocked launch can check thousands of positions. Keep the
@@ -480,6 +492,7 @@ namespace ValleyCamcorder
                 if(hit.collider.transform.IsChildOf(player.transform)||hit.rigidbody)continue;
                 if(!walkable){ground=hit.point;return true;}
                 var surface=hit.collider.GetComponent<ValleySurface>();
+                if(ValleyCitadel.Live&&(!surface||surface.bank!="terrain"))continue;
                 if(!surface||surface.bank is not ("terrain" or "outdoorStone" or "outdoorPath" or "outdoorGravel" or "asphalt")||
                     hit.normal.y<.72f||player.world.Map.RiverAbove(hit.point+Vector3.up*.15f))continue;
                 if(Physics.CheckCapsule(hit.point+Vector3.up*.40f,hit.point+Vector3.up*1.42f,.28f,
@@ -595,7 +608,8 @@ namespace ValleyCamcorder
             {
                 case Stage.Riding:Chase(dt);break;
                 case Stage.Selecting:
-                    overview.y=viewHeight=OverviewHeight();
+                    if(summitCamera)break;
+                    overview.y=overviewDatum+OverviewHeight();
                     PlaceOverview();
                     break;
                 case Stage.Countdown:
@@ -715,6 +729,7 @@ namespace ValleyCamcorder
 
         internal bool Choose(string id,bool cycle,bool preview=false){
             if(RandomInsertion||Solo&&Locked)return false;
+            if(cycle&&ValleyBlock.TrackOnly)return false;
             if(stage!=Stage.Selecting||!CanSpawn(id)||cycle&&player.AvailableCycles(id)==0)return false;
             var site=Array.Find(sites,x=>x.label==id&&x.available);
             if(site==null)return false;
@@ -918,7 +933,11 @@ namespace ValleyCamcorder
                     Pixels(6,1,7,2);Pixels(13,2,7,1);
                     Pixels(4,4,10,1);Pixels(4,5,2,2);Pixels(9,5,1,2);Pixels(13,5,2,2);
                     Pixels(1,7,19,3);Pixels(2,10,17,1);
-                    for(int k=3;k<=15;k+=6){Pixels(k,11,4,2);Pixels(k+1,13,2,1);}
+                    if(ValleyBlock.TrackOnly){
+                        Pixels(2,11,17,1);Pixels(3,14,15,1);
+                        Pixels(1,12,2,2);Pixels(18,12,2,2);
+                        for(int k=4;k<=16;k+=4)Pixels(k,12,2,2);
+                    }else for(int k=3;k<=15;k+=6){Pixels(k,11,4,2);Pixels(k+1,13,2,1);}
                 }else{
                     for(int i=0;i<36;i++){
                         int dx=Mathf.RoundToInt(3*Mathf.Cos(i*.175f)),y=Mathf.RoundToInt(3*Mathf.Sin(i*.175f));
@@ -983,7 +1002,7 @@ namespace ValleyCamcorder
                 int cars=Rules.HasVehicles?OpeningMotors-side.launchCars:0;
                 int bikes=Rules.HasBikes?OpeningBikes-side.launchBikes:0;
                 Panel(status,ValleyOsd.Shade,ValleyOsd.Blue);
-                Print(status,digits,15*scale,ValleyOsd.Cyan,"TEAM START   /   VEHICLE "+cars+"   BIKE "+bikes);
+                Print(status,digits,15*scale,ValleyOsd.Cyan,ValleyBlock.TrackOnly?"TEAM START   /   TRACKED ARMOR "+cars:"TEAM START   /   VEHICLE "+cars+"   BIKE "+bikes);
             }
             else if(levelSites.TryGetValue(selected.label,out var story)&&story.Indoor){
                 Panel(status,ValleyOsd.Shade,ValleyOsd.Blue);
@@ -993,7 +1012,7 @@ namespace ValleyCamcorder
                 var hq=basesByTeam[PlayerTeam].id;
                 int count=houseSelected?player.AvailableCombat(selected.label):player.AvailableCycles(selected.label);
                 int team=houseSelected?player.AvailableCombat(hq):player.AvailableCycles(hq);
-                string type=cycleSelected?"BIKE":kit.scout!=0?"SCOUT":"ARMOR";
+                string type=cycleSelected?"BIKE":kit.scout!=0?"SCOUT":ValleyBlock.TrackOnly?"TRACKS":"ARMOR";
                 Panel(status,ValleyOsd.Shade,ValleyOsd.Blue);
                 Print(status,digits,16*scale,ValleyOsd.Cyan,
                     selected.label+"  "+type+"  "+count+"/"+DepotLimit(selected.label,houseSelected)+"   TEAM  "+team+"/"+ValleyPlayer.HqCapacity);

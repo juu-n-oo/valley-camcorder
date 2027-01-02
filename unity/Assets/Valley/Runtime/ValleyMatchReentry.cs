@@ -21,7 +21,7 @@ namespace ValleyCamcorder
         // Only scalars survive the unload. The scene owns every player, body,
         // camera, deployment ticket and review coroutine.
         static int reentryRound,reentryCommand=-1;
-        static bool reentryUpper;
+        static ValleyBlock.Site reentryMap;
         static BattleKind reentryMode;
 
         static bool WornSurface(Transform group,Camera lens,int mask=-1){
@@ -73,6 +73,7 @@ namespace ValleyCamcorder
             string kit=((column+2*row)%3) switch {
                 0=>"foot",1=>BattleRules.Has("--match-reentry-scout")?"scout":"car",_=>"bike"
             };
+            if(ValleyBlock.TrackOnly&&kit is "scout" or "bike")kit="car";
             string label=$"Return-{round:00}-{role}-{kit}";
             var endFrame=new WaitForEndOfFrame();
             void Save(string marker){SaveIndexFrame(folder,label+"-"+marker,null,null);}
@@ -83,7 +84,7 @@ namespace ValleyCamcorder
             if(BattleRules.Has("--mode")||BattleRules.Has("--match-natural")){
                 Fail("omit --mode and --match-natural for menu selection");yield break;
             }
-            if(round>0&&ValleyBlock.Active!=reentryUpper){Fail("unexpected map");yield break;}
+            if(round>0&&ValleyBlock.Selected!=reentryMap){Fail("unexpected map");yield break;}
             var views=player.GetComponents<ValleyYunmi>();
             var rigs=player.GetComponents<ValleyNajin>();
             if(views.Length!=1||rigs.Length!=1||!views[0].isActiveAndEnabled||!rigs[0].isActiveAndEnabled||
@@ -103,7 +104,7 @@ namespace ValleyCamcorder
             yield return null;
             var field=player.StrategicView;
             if(!field||!field.Managed||!field.Active||field.Rules.mode!=reentryMode||
-                ValleyQuarter.Live!=ValleyBlock.Active){Fail("setup or mode");yield break;}
+                ValleyCitadel.Live!=ValleyBlock.Citadel||ValleyQuarter.Live!=ValleyBlock.Active){Fail("setup or mode");yield break;}
             field.PickRole(role);
             string home=BattleRules.Has("--north-east")?"NE HQ":"SW HQ";
             if(!field.SelectDeployment(home,kit)){Fail("deployment rejected");yield break;}
@@ -135,7 +136,9 @@ namespace ValleyCamcorder
                 // Sample the solved pose after LateUpdate, never a raw button flag.
                 yield return null;
                 yield return null;
-                if(photos)yield return endFrame;
+                // Update restores the local eye before the rig places the
+                // external camera in LateUpdate. Also wait when no PNG is saved.
+                yield return endFrame;
                 var eye=player.transform.InverseTransformPoint(player.view.transform.position);
                 if(outside)third=eye;else first=eye;
                 bool body=ReturnBody(rig,role,outside);
@@ -167,7 +170,7 @@ namespace ValleyCamcorder
                 Application.Quit(0);yield break;
             }
             reentryCommand=(round%3) switch {0=>1,1=>3,_=>2};
-            reentryUpper=reentryCommand==2?!ValleyBlock.Active:ValleyBlock.Active;
+            reentryMap=reentryCommand==2?ValleyBlock.Following:ValleyBlock.Selected;
             reentryRound++;
             field.DispatchBoard(reentryCommand);
         }

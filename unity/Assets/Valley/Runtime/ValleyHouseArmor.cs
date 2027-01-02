@@ -28,7 +28,7 @@ namespace ValleyCamcorder
   }
   internal static HouseKit Patrol(){
    var k=new HouseKit();
-   k.Preset(Random.Range(1,6),Random.value<.48f);
+   k.Preset(Random.Range(1,6),ValleyBlock.TrackOnly||Random.value<.48f);
    k.main=Random.Range(0,3);
    return k;
   }
@@ -67,6 +67,7 @@ namespace ValleyCamcorder
   internal ValleyCharacterDemo npc;
   int primary;
   bool tracks,lit,popup;
+  internal bool RunsOnTracks=>tracks;
   float lift,spin,leftRun,rightRun;
   internal bool amphibious,fastHull,support,assault;
   internal bool scoutPrimary;
@@ -150,6 +151,7 @@ namespace ValleyCamcorder
    var b=(parent?parent:transform).gameObject.AddComponent<BoxCollider>();b.center=center;b.size=size;
   }
   internal static ValleyHouseArmor Spawn(ValleyPlayer player,Vector3 at,Vector3 dir,HouseKit kit,ValleyCharacterDemo driver=null,bool display=false,bool parkEmpty=false){
+   if(!display&&!ValleyBlock.Allows(kit))return null;
    if(meshes.Count==0)PrepareVehicles();
    var shell=new GameObject("House "+kit.hull+" / "+kit.cabin);
    // Register renderers and shapes only once, after fitting the final exterior.
