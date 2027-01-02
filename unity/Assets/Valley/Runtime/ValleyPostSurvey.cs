@@ -33,6 +33,9 @@ namespace ValleyCamcorder {
 
             readonly ValleyStrategicView game;
             readonly int site,stride;
+            // Explicit offline review only. Retain the same bounded sample
+            // rate and the nearby post's existing geometry test radius.
+            readonly bool allPositions=BattleRules.Has("--match-all-positions");
             readonly Entry[] entries;
             readonly Row[] rows;
             int count,prior=-1;
@@ -68,7 +71,7 @@ namespace ValleyCamcorder {
                     float distanceSq=(post.point-at).sqrMagnitude;
                     bool ordered=m.task==site;
                     bool accepted=game.inPost[i]==site;
-                    if(!ordered&&!accepted&&distanceSq>80*80)continue;
+                    if(!allPositions&&!ordered&&!accepted&&distanceSq>80*80)continue;
                     bool shape=post.Contains(at);
                     ref var e=ref entries[i];
                     if(accepted&&e.tickIn<0)e.tickIn=tick;
@@ -113,7 +116,7 @@ namespace ValleyCamcorder {
                 var post=game.objectives[site];
                 void Line(FormattableString message)=>file.WriteLine(FormattableString.Invariant(message));
                 string Name(int index)=>(uint)index<(uint)game.objectives.Count?game.objectives[index].id:"-";
-                Line($"MATCH TACTIC FRONT round={run} site={post.id} x={post.point.x:F2} y={post.point.y:F2} z={post.point.z:F2} radius={post.radius:F2} height={post.height:F2} stride={stride} rows={count} truncated={Full}");
+                Line($"MATCH TACTIC FRONT round={run} site={post.id} x={post.point.x:F2} y={post.point.y:F2} z={post.point.z:F2} radius={post.radius:F2} height={post.height:F2} stride={stride} rows={count} truncated={Full}{(allPositions?" allPositions=True":"")}");
                 for(int i=1;i<entries.Length;i++){
                     ref var e=ref entries[i];
                     if(e.tickBest<0&&e.tickIn<0)continue;
