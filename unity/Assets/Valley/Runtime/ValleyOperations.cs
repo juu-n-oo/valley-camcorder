@@ -22,6 +22,8 @@ public sealed partial class ValleyStrategicView
         // a squad's own live contacts, grouped by side of its approach.
         internal readonly int[] bearings=new int[4];
         internal int reports,pressureTicks,splitTicks;
+        internal int courier=-1;
+        internal int claims,staffed,unfilled,peakWait;
         internal readonly float[] travel;
         internal Directive intent;
         internal bool changed;
@@ -41,6 +43,23 @@ public sealed partial class ValleyStrategicView
             Array.Fill(requests,-1);Array.Fill(lastTask,-1);
         }
     }
+    // In small and well-funded teams, all members used to crew aircraft or
+    // drive armour before anyone could collect a token. Keep the last wave
+    // on foot when mounted pickup is disabled. Seat zero is always the player.
+    readonly bool[] couriers=new bool[ValleyPlayer.PatrolCapacity+1];
+    bool FootCourier(int k)=>(uint)k<couriers.Length&&couriers[k];
+    void ReserveCouriers(){
+        Array.Clear(couriers,0,couriers.Length);
+        if(!CargoOperation||Rules.carrierRide)return;
+        for(int side=0;side<sides.Length;side++){
+            int need=Mathf.Max(1,Rules.npcs/6);
+            for(int i=Rules.Players;i>0&&need>0;i--){
+                if(members[i].team!=side||members[i].removed)continue;
+                couriers[i]=true;
+                need--;
+            }
+        }
+    }
     FieldPlan[] command;
     int nextBriefing;
     static readonly bool commandReview=BattleRules.Has("--command-review");
@@ -49,11 +68,12 @@ public sealed partial class ValleyStrategicView
     FieldPlan OrdersFor(int side)=>command!=null&&(uint)side<command.Length?command[side]:null;
     int ObjectiveCount=>IsLand?grid?.Length??0:objectives.Count;
     BattlePost OperationPoint(int k)=>k>=0&&k<ObjectiveCount?(IsLand?grid[k]:objectives[k]):null;
-    int CurrentOrder(BattleMember m)=>SweepOperation&&
+    int CurrentOrder(BattleMember m)=>CargoOperation&&m.item>=0?m.item:SweepOperation&&
         (m.duty is BattleDuty.Search or BattleDuty.Sniper or BattleDuty.Patrol or BattleDuty.Operator or BattleDuty.Transport)?
         m.searchSite:m.task;
     void ClearCommand(){
         command=null;nextBriefing=0;ClearOrderPanel();
+        Array.Clear(couriers,0,couriers.Length);
     }
     void UpdateCommand(){
         if(Rules.Individual||aiStopped||sides==null||!MatchLive||elapsedTicks<nextBriefing)return;
@@ -61,6 +81,7 @@ public sealed partial class ValleyStrategicView
         if(command==null){
             command=new FieldPlan[sides.Length];
             int slots=Mathf.Max(2,Mathf.Max(ObjectiveCount,cargo.Count));
+            if(Rules.mode==BattleKind.TreasureHunt)slots=Mathf.Max(slots,CacheCapacity);
             for(int i=0;i<command.Length;i++)command[i]=new FieldPlan(i,slots,members.Length);
         }
         foreach(var plan in command){
@@ -314,8 +335,33 @@ public sealed partial class ValleyStrategicView
         if(!pinned&&c.side!=0&&c.strength>=5)near=Mathf.Max(2,near-1);
         SetCommand(c,c.side==0?Directive.Escort:Directive.Block,0,1,Mathf.Min(near,c.strength),Mathf.Max(0,c.strength-near));
     }
+    // A high-value prize is only useful when a free unit can reach it.
+    // Use the posted signal for an enemy carrier, never its hidden position.
+    int PickupRunner(FieldPlan c,int token,Vector3 mark,out float nearest){
+        int best=-1;
+        nearest=float.PositiveInfinity;
+        bool upper=haveLevels&&ValleyTower.TryLocate(mark,out _,out _,out _);
+        for(int k=1;k<=Rules.Players;k++){
+            if(!OnDuty(k,c.side))continue;
+            var m=members[k];var a=Actor(k);
+            if(m.item>=0||m.aidTarget>=0||a.Swimming||a.RoomAssault||
+                a.armor&&(!Rules.carrierRide||!a.armor.DrivesMatchVehicle(a))||
+                upper&&!a.MayClimb||a.FloorCritical&&m.task!=token)continue;
+            if(m.task!=token&&(uint)m.task<cargo.Count&&m.duty==BattleDuty.Capture){
+                var current=cargo[m.task];
+                if(current.carrier<0&&current.visible&&(current.position-a.Position).sqrMagnitude<100)continue;
+            }
+            float cost=Vector3.Distance(a.Position,mark);
+            if(a.patrolBike&&!Rules.carrierRide)cost+=9;
+            if(m.task==token)cost-=m.duty==BattleDuty.Capture?22:7;
+            if(c.primary==token&&c.courier==k)cost-=10;
+            if(cost>=nearest)continue;
+            best=k;nearest=cost;
+        }
+        return best;
+    }
     void PlanCargo(FieldPlan c){
-        int top=-1,other=-1;
+        int top=-1,runner=-1;
         float high=float.MinValue;
         Directive intent=Directive.Search;
         bool flags=Rules.mode==BattleKind.CaptureTheFlag;
@@ -326,14 +372,33 @@ public sealed partial class ValleyStrategicView
             bool ally=carried&&members[item.carrier].team==c.side;
             var action=ours?Directive.Recover:ally?Directive.Run:carried?Directive.Interdict:
                 flags?Directive.Raid:Directive.Collect;
-            float priority=(ours?145:ally?86:carried?67:28)+item.value*11+
-                (c.primary==i?11:0)-Mathf.Min(35,Vector3.Distance(basesByTeam[c.side].point,mark)*.045f);
-            if(priority>high){other=top;top=i;high=priority;intent=action;}
-            else if(other<0)other=i;
+            float priority;
+            int candidate=-1;
+            if(action==Directive.Collect){
+                candidate=PickupRunner(c,i,mark,out float distance);
+                if(candidate<0)continue;
+                // Nearer cargo can beat a lucrative cache across the map.
+                priority=30+item.value*8-distance*.36f;
+            }else{
+                priority=(ours?145:ally?86:carried?67:28)+item.value*11-
+                    Mathf.Min(35,Vector3.Distance(basesByTeam[c.side].point,mark)*.045f);
+                if(!flags&&!ally&&carried){
+                    // Don't pull a whole team across the map for a stale ping.
+                    float reach=120*120;
+                    for(int j=1;j<=Rules.Players;j++)if(OnDuty(j,c.side)&&members[j].item<0)
+                        reach=Mathf.Min(reach,(Actor(j).Position-mark).sqrMagnitude);
+                    if(reach>=120*120)continue;
+                }
+            }
+            if(c.primary==i)priority+=11;
+            if(priority>high){top=i;high=priority;intent=action;runner=candidate;}
         }
         int need=intent==Directive.Run&&top>=0?EscortLimit(flags,sides[c.side].alive,cargo[top].value):
             Mathf.Max(1,c.strength/(flags?2:3));
-        SetCommand(c,intent,top,other,Mathf.Min(c.strength,need),0);
+        if(runner>0&&(c.courier!=runner||c.primary!=top))
+            members[runner].nextOrder=Mathf.Min(members[runner].nextOrder,roundTime+.1f);
+        c.courier=runner;
+        SetCommand(c,intent,top,-1,top<0?0:Mathf.Min(c.strength,need),0);
     }
     float CargoPriority(BattleMember m,int item,int assigned){
         var c=OrdersFor(m.team);
@@ -397,7 +462,24 @@ public sealed partial class ValleyStrategicView
         c.orders=main>=0?c.assigned[main]:0;
         c.assists=wing>=0?c.assigned[wing]:0;
     }
+    void ReviewCollectors(FieldPlan c){
+        if(c.intent!=Directive.Collect||c.courier<=0){c.unfilled=0;return;}
+        // An armoured escort is not a collector. Look for a live unit with
+        // the pickup task, even if it got there ahead of the nominated runner.
+        c.claims++;
+        bool assigned=false;
+        for(int k=1;k<=Rules.Players;k++){
+            var m=members[k];
+            if(m.task!=c.primary||m.duty!=BattleDuty.Capture||m.item>=0||
+                !OnDuty(k,c.side)||!Rules.carrierRide&&Actor(k).armor)continue;
+            assigned=true;break;
+        }
+        if(assigned)c.staffed++;
+        c.unfilled=c.changed||assigned?0:c.unfilled+1;
+        c.peakWait=Mathf.Max(c.peakWait,c.unfilled);
+    }
     void IssueBriefing(FieldPlan c){
+        if(commandReview&&Rules.mode==BattleKind.TreasureHunt)ReviewCollectors(c);
         if(commandReview&&(c.changed||c.blocked>0||elapsedTicks%80<8))
             Debug.Log($"ORDERS time={roundTime:F1} side={c.side} op={c.revision} intent={c.intent} main={c.primary} aux={c.wing} requested={c.press}/{c.cover} assigned={c.orders}/{c.assists} ready={c.strength} arrived={c.arrivals} contacts={c.contacts} diverted={c.blocked} approach={c.reports} sustained={c.pressureTicks}");
         if(c.side==PlayerTeam&&!NoAllies&&FieldUniform.Role!=FieldRole.Najin)PrepareOrderPanel(c);

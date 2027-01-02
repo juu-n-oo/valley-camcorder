@@ -134,7 +134,7 @@ namespace ValleyCamcorder {
             bool flags=Rules.mode==BattleKind.CaptureTheFlag;
             int side=m.team,wave=FormationWave(m.index);
             var home=basesByTeam[side].point;
-            if(flags&&Rules.npcs>=4&&wave%5==2){
+            if(flags&&Rules.npcs>=4&&wave%5==2&&!FootCourier(m.index)){
                 var own=cargo[side];
                 if(!FlagAway(side)){
                     unit.watchArea=basesByTeam[side^1].point;
@@ -144,6 +144,7 @@ namespace ValleyCamcorder {
                 }
                 if(own.carrier<0){m.task=side;m.duty=BattleDuty.Recovery;goal=own.position;return true;}
             }
+            var plan=OrdersFor(side);
             int chosen=-1,place=0,runners=0;
             float best=float.PositiveInfinity;
             var at=unit.Position;
@@ -174,6 +175,11 @@ namespace ValleyCamcorder {
                 cost+=assigned*(flags?7:11);
                 if(i==previous)cost-=9;
                 cost-=CargoPriority(m,i,assigned);
+                // Only the nominated collector commits. All normal eligibility
+                // checks above and the local aid and delivery orders still win.
+                if(!flags&&direct==0&&item.carrier<0&&plan!=null&&plan.primary==i&&
+                    plan.courier==m.index&&plan.intent==Directive.Collect)
+                    cost=float.NegativeInfinity;
                 if(cost>=best)continue;
                 best=cost;chosen=i;goal=mark;place=before;runners=direct;
             }

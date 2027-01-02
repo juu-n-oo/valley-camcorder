@@ -42,7 +42,7 @@ namespace ValleyCamcorder
         bool OfferFlight(int i,bool buying){
             if(!Managed||!Rules.HasVehicles||Rules.Individual||Independent(i)||resultLocked)return false;
             var m=members[i];
-            if(m.removed||sides[m.team].outOfPlay||m.item>=0&&!Rules.carrierRide)return false;
+            if(m.removed||sides[m.team].outOfPlay||FootCourier(i)||m.item>=0&&!Rules.carrierRide)return false;
             if(buying&&(AirDelay(m.team)>0||Rules.mode==BattleKind.TotalWar&&!SupportAvailable(m.team,true)||
                 DeploymentAllowed!=null&&!DeploymentAllowed(basesByTeam[m.team].id,0)))return false;
             return true;

@@ -29,6 +29,19 @@ public sealed partial class ValleyStrategicView
         if(orderLines[row]==line)return;
         orderLines[row]=line;orderWidthDirty=true;
     }
+    static readonly string[] cacheBearing={"N","NE","E","SE","S","SW","W","NW"};
+    string CacheOrder(FieldPlan c){
+        if((uint)c.primary>=cargo.Count)return "TAKE CACHE";
+        var item=cargo[c.primary];
+        string label="TAKE CACHE +"+item.value;
+        if(!item.visible||item.carrier>=0)return label;
+        // Treasure Hunt hides the capture point labels. Give a stable bearing
+        // from the team's own HQ instead of inventing a sector on this map.
+        var d=item.position-basesByTeam[c.side].point;d.y=0;
+        if(d.sqrMagnitude<25)return label+" / HQ";
+        int k=Mathf.RoundToInt(Vector3.SignedAngle(layout.North,d,Vector3.up)/45f);
+        return label+" / HQ "+cacheBearing[(k+8)%8]+" "+Mathf.RoundToInt(d.magnitude)+"m";
+    }
     void PrepareOrderPanel(FieldPlan c){
         orderView=c.side;
         string title=(HomeRabbit?"RABBIT":"BEAR")+" CMD    OP "+c.revision.ToString("D2",displayCalendar);
@@ -57,7 +70,7 @@ public sealed partial class ValleyStrategicView
                 Directive.Raid=>"TAKE FLAG",
                 Directive.Run=>flags?"ESCORT FLAG":"ESCORT CACHE",
                 Directive.Interdict=>"CUT OFF CARRIER",
-                Directive.Collect=>"TAKE CACHE +"+((uint)c.primary<cargo.Count?cargo[c.primary].value:1),
+                Directive.Collect=>CacheOrder(c),
                 _=>"SEARCH AREA"
             };
             method=c.intent switch{
@@ -65,7 +78,8 @@ public sealed partial class ValleyStrategicView
                 Directive.Interdict=>"FOLLOW SIGNAL",Directive.Search=>"PATROL LANES",
                 _=>flags?"GUARD HQ / RAID":"SCREEN PICKUP"
             };
-            allocation="ASSIGNED "+c.orders+" / "+c.strength;
+            allocation=c.intent==Directive.Collect&&c.orders==0?
+                "DISPATCHING":"ASSIGNED "+c.orders+" / "+c.strength;
         }else if(Rules.mode==BattleKind.Escort){
             action=c.side==0?"PUSH CART":"STOP CART";
             method=cartContested?"FIGHT AT CART":c.side==0?"SCREEN AHEAD":"HOLD NEXT BEND";
@@ -174,6 +188,18 @@ public sealed partial class ValleyStrategicView
                 if(plan.revision==0||plan.orders+plan.assists>plan.strength||
                     plan.primary>=0&&plan.primary==plan.wing)good=false;
                 if(plan.orders>0)planned++;
+                if(Rules.mode==BattleKind.TreasureHunt){
+                    if(plan.assigned.Length<CacheCapacity||cargo.Count>plan.assigned.Length)good=false;
+                    if(!frame){
+                        int pickups=0,banked=0;
+                        for(int i=1;i<=Rules.Players;i++)if(members[i].team==plan.side){
+                            pickups+=members[i].carries;banked+=members[i].goals;
+                        }
+                        Debug.Log($"CMD HAUL side={plan.side} slots={plan.assigned.Length} total={cargo.Count} filled={plan.staffed}/{plan.claims} wait={plan.peakWait} pickups={pickups} delivered={banked}");
+                        if(BattleRules.Has("--verify-couriers")&&
+                            (plan.staffed==0||plan.peakWait>8||pickups==0))good=false;
+                    }
+                }
             }
         }
         if(ValleyCitadel.Live&&BattleRules.Has("--front-review")&&!frame){

@@ -188,7 +188,7 @@ namespace ValleyCamcorder {
             if(!Managed||kind==0)return true;
             if(resultLocked||!Rules.allowVehicles||(kind==1?!Rules.HasBikes:!Rules.HasVehicles))return false;
             var p=Member(driver);
-            if(p==null||p.item>=0&&!Rules.carrierRide)return false;
+            if(p==null||FootCourier(p.index)||p.item>=0&&!Rules.carrierRide)return false;
             if(Rules.mode==BattleKind.TotalWar&&!SupportAvailable(p.team,kind!=1))return false;
             return byLabel.TryGetValue(label,out var post)&&OffersBay(post,kind)&&
                 (post.home?Home==null||basesByTeam[p.team]==post:post.owner==p.team&&SecuredDepot(post));
@@ -329,6 +329,7 @@ namespace ValleyCamcorder {
                 members[i].team=Rules.Individual?i%sides.Length:(local+i-1+offset)%sides.Length;
                 members[i].removed=i>Rules.Players;
             }
+            ReserveCouriers();
         }
         void SelectHeadquarters(){
             if(!Managed)return;

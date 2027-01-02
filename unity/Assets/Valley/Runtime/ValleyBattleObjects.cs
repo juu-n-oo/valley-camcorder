@@ -40,7 +40,8 @@ namespace ValleyCamcorder {
         }
         internal float PaceScale(ValleyCharacterDemo owner)=>!MatchLive?1:
             IsCarrier(owner)?Rules.carrierSpeed:Rules.mode==BattleKind.Tag?TagPace(Member(owner)):1;
-        internal bool CanMount(ValleyCharacterDemo owner)=>!Managed||Rules.allowVehicles&&(!IsCarrier(owner)||Rules.carrierRide);
+        internal bool CanMount(ValleyCharacterDemo owner)=>!Managed||Rules.allowVehicles&&
+            (!owner||!FootCourier(owner.MatchSlot+1))&&(!IsCarrier(owner)||Rules.carrierRide);
         internal bool MayAttack(ValleyCharacterDemo owner)=>!Managed||MatchLive&&Rules.mode!=BattleKind.Tag&&(!IsCarrier(owner)||Rules.carrierFire);
         void CreateObjectives(){
             foreach(var mat in objectiveMats)if(mat)Destroy(mat);
@@ -88,6 +89,7 @@ namespace ValleyCamcorder {
             root.position=point;
             var token=new BattleObject{position=point,home=point,team=team,value=value,model=root};
             cargo.Add(token);
+            if(commandReview&&firstSpawn)Debug.Log($"CMD DROP time={roundTime:F1} slot={cargo.Count-1} value={value} total={cargo.Count} limit={CacheCapacity}");
             AttachObjective(token);
         }
         Vector3 StandLocation(int team){
@@ -196,9 +198,12 @@ namespace ValleyCamcorder {
             item.carrier=-1;item.timer=0;item.position=item.home;item.visible=true;item.fromDrop=false;item.signalTick=-1;
             GroundObjective(item);
         }
+        // The command board and the spawner must agree on how many slots
+        // exist after the 90 s drop and any subsequent 120 s reinforcements.
+        int CacheCapacity=>objectives.Count*3+2;
         void MoveCargo(){
             bool flags=Rules.mode==BattleKind.CaptureTheFlag;
-            if(!flags&&roundTime>=nextCache&&cargo.Count<objectives.Count*3+2){
+            if(!flags&&roundTime>=nextCache&&cargo.Count<CacheCapacity){
                 nextCache=roundTime+120;
                 var post=objectives[UnityEngine.Random.Range(0,objectives.Count)];
                 if(post.InBuilding){
