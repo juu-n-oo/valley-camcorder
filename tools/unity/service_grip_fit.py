@@ -1,5 +1,5 @@
-"""Fit 13 hand poses to the four supplied models. Usage:
-  python service_grip_fit.py <Blender packing cache> <ScanArms folder> <ValleyServiceContact.cs>
+"""Fit hand poses to the supplied models. Usage:
+  python service_grip_fit.py <Blender packing cache> <ScanArms folder> <ValleyServiceContact.cs> [--series]
 Requires numpy and scipy. The source landmarks are the original character's
 measured joint centres. All calculations use millimetres in receiver space.
 """
@@ -17,6 +17,13 @@ frames={
     'mp7': (-.72, -73., 337.35, .638),
     'tec9': (-4.09, 292., 670.65, .3175),
 }
+series='--series' in sys.argv[4:]
+if series:
+    frames={
+        'g11': (-6.17, 73., 246.7, .75),
+        'ffar': (.05, 63., 240.6, .764),
+        'remington': (4.58, 263., 112.7, 1.118),
+    }
 def triangles(k,level):
     with np.load(folder/(k+'-'+level+'.npz')) as scan:
         v=scan['v'].astype(float)*1000
@@ -69,11 +76,32 @@ profile=[
  ([21,-6,-16],[-21,43,151],[-29,-89,98.266],[0,22,38])]
 support=[[[18,-4,157],[17,-7,143],[15,-10,129],[13,-12,115],[-29,25,157]],[[12,36,329],[11,35,315],[11,35,301],[10,35,287],[-37,66,329]],[[13,10,197],[14,-4,194],[14,-18,194],[14,-32,193],[-18,14,167]],[[11,49,174],[10,48,160],[10,38,146],[9,35,132],[-21,64,174]]]
 magazine=[[[3,-54,-94],[2,-68,-90],[1,-82,-87],[0,-94,-89],[-12,-56,-147]],[[1,-53,172],[0,-67,172],[-1,-81,171],[-2,-93,169],[-17,-55,85]],[[5,-80,32],[4,-94,35],[3,-108,39],[2,-122,44],[-15,-82,-16]],[[8,-68,118],[7,-82,118],[6,-96,118],[5,-110,118],[-14,-70,83]]]
+if series:
+    profile=[
+      ([25,-34,-10],[-33,15,212],[24,142,212],[1,3,49]),
+      ([26,-25,-22],[-39,23,162],[-40,-43,-169],[1,16,44]),
+      ([31,-8,-24],[-32,20,260],[46,87,117],[1,9,44])]
+    support=[
+      [[23,14,235],[22,13,221],[20,13,207],[18,12,193],[-38,49,232]],
+      [[22,24,184],[20,22,170],[19,20,156],[17,18,142],[-38,64,185]],
+      [[19,19,283],[18,18,269],[16,16,255],[14,14,241],[-31,54,280]]]
+    magazine=[
+      [[-13,120,194],[-13,120,208],[-13,120,222],[-12,120,236],[17,122,197]],
+      [[5,-23,-126],[4,-37,-125],[3,-51,-125],[2,-65,-128],[-16,-29,-210]],
+        [[1.4,68,154],[6.8,69,135],[15,67,118],[21,64,103],[.5,91,141]]]
 def reference(which,k):
+    if series and k==2 and which==2:
+        # Rotate the right hand to pinch an individual round. Keep
+        # the pinky curled and the index above the cartridge.
+        ref=reference(0,k)
+        return ref@Rot.from_euler('x',65,degrees=True).as_matrix().T
+    if series and k==0 and which==2:
+        # Right hand curls over the horizontal top carrier.
+        return reference(0,k)@Rot.from_euler('xz',[-90,90],degrees=True).as_matrix().T
     if which==0:
         offset,p=poses[20]
         return p-np.array([17,-10,-43])-offset
-    if which==1 and k!=2:
+    if which==1 and (series or k!=2):
         offset,p=poses[41]
         return p-np.array([-23,22,245])-offset
     # The 10-3 clip is a fully clasped lower hand on the unloaded arc.
@@ -95,6 +123,12 @@ def targets(which,k):
     if which==2: return palm,np.asarray(magazine[k],float)
     tips=palm+np.array([[-22,20,48],[-30,6,32],[-28,-9,28],[-26,-24,24],[-39,20,4]],float)
     tips[0]=profile[k][3]
+    if series:
+        tips[1:]=[
+          [[-5,-27,31],[-4,-41,25],[-3,-55,20],[-24,-12,-35]],
+          [[-6,-18,18],[-5,-32,11],[-4,-46,8],[-24,2,-45]],
+          [[-3,-9,10],[-2,-23,7],[-1,-37,1],[29,18,-7]]][k]
+        return palm,tips
     if k==1: tips[1:3,2]+=7
     if k==2: tips[3,2]+=7
     if k==3: tips[2:4,2]-=3
@@ -124,8 +158,17 @@ def fit(tri,k,which):
     lengths=norm(np.diff(ref,axis=1))
     # Restrict to the local half of the prop. The moving carrier is below the collar.
     near=(np.maximum(tri.min(1)-palm, palm-tri.max(1))<110).all(1)
-    if which==2: near&=(tri.min(1)[:,1]<=-22)&(np.abs(tri.mean(1)[:,2]-palm[2])<=(60 if k==1 else 42))
-    if which==3:
+    if which==2 and not (series and k==0): near&=(tri.min(1)[:,1]<=-22)&(np.abs(tri.mean(1)[:,2]-palm[2])<=(60 if k==1 else 42))
+    if series and k==2 and which==2:
+        # Sample the actual profile of the cartridge independently
+        # of the receiver. This grip follows the loose round.
+        z=np.arange(-34,34,.9)
+        r=np.interp(z,[-34,-33,-32,-31,-30,7,11,15.21,15.51,19.7,24,29,35.9],
+                   [5.96,5.96,5.04,5.04,5.9,5.71,4.34,4.34,3.99,3.91,3.49,2.58,.61])
+        a=np.arange(32)*np.pi/16
+        tree=cKDTree(np.stack(np.broadcast_arrays(r[:,None]*np.cos(a),
+                    r[:,None]*np.sin(a)+78,z[:,None]+142),axis=-1).reshape(-1,3))
+    elif which==3:
         near&=(tri.min(1)[:,1]<=-22)&(np.abs(tri.mean(1)[:,2]-palm[2])<=42)
         shift=np.array([14.,0.,0.])
         tree=cloud(np.concatenate([tri[near]-shift,tri[near]+shift]))
@@ -150,9 +193,21 @@ def fit(tri,k,which):
         off=span-aligned
         delta=p[:,-1]-tips
         bias=np.array([6.2,6.2,6,5.2,3.1])[:,None] if which>=2 else np.array([6.,2,1.7,1.7,.8])[:,None]
+        if series and k==2 and which==2:
+            bias=np.array([10,5,3,2,12])[:,None]
         cost=np.sum(delta**2*bias)+.038*np.sum(off**2)+.19*x[:3]@x[:3]+.033*x[3:6]@x[3:6]
         grad=np.zeros_like(p)
         grad[:,-1]=2*delta*bias
+        if series and which==0:
+            # Route the thumb behind the grip, or along the ambidextrous
+            # shelf on the solid stock. A thin pad cannot tunnel through.
+            thumb_path=np.array([
+                [[15,-12,-55],[-12,-11,-52],[-24,-12,-35]],
+                [[15,4,-70],[-12,4,-66],[-24,2,-45]],
+                [[49,21,-51],[37,31,-27],[29,18,-7]]])[k]
+            error=p[4,1:]-thumb_path
+            cost+=np.sum(error*error)*4.5
+            grad[4,1:]+=9*error
         gt=.076*off*lengths
         curve=axis[:,1:]-axis[:,:-1]
         curl=norm(curve)
@@ -165,7 +220,7 @@ def fit(tri,k,which):
         pts=B@p
         distance,where=tree.query(pts)
         miss=np.minimum(0,distance-radius*.91)
-        force=np.ones_like(miss)*2.55
+        force=np.ones_like(miss)*(6.8 if series else 2.55)
         cost+=np.sum(force*miss**2)
         grad+=B.T@((2*force*miss/np.maximum(.001,distance))[...,None]*(pts-tree.data[where]))
         pts=(check@p).reshape(-1,3)
@@ -193,9 +248,19 @@ def fit(tri,k,which):
     x0=np.r_[np.zeros(6),link0.ravel()]
     best=minimize(loss,x0,jac=True,method='L-BFGS-B',bounds=[(-17,17)]*3+[(-34,34)]*3+[(None,None)]*45,
         options=dict(maxiter=320,maxcor=18,ftol=1.e-11))
+    if series:
+        # Corners around the sling and trigger guard create local minima.
+        # Repeat from the outside to keep the starting links on the skin side.
+        for off in ((12,2,10),(5,-12,5),(9,-3,-10)):
+            seed=x0.copy()
+            seed[:3]=np.array(off)*([-1,1,1] if which==1 else [1,1,1])
+            trial=minimize(loss,seed,jac=True,method='L-BFGS-B',
+                bounds=[(-17,17)]*3+[(-34,34)]*3+[(None,None)]*45,
+                options=dict(maxiter=290,maxcor=18,ftol=1.e-11))
+            if trial.fun<best.fun: best=trial
     p=calc(best.x)[0]
     if which==3: best.x[0]-=4.  # correction is relative to the single carrier centre
-    print(k+37,which,'move',best.x[:3].round(1),'angle',(best.x[3:6]*180/(np.pi*48)).round(1),
+    print(k+(41 if series else 37),which,'move',best.x[:3].round(1),'angle',(best.x[3:6]*180/(np.pi*48)).round(1),
           'err',norm(p[:,-1]-tips).ravel().round(1),'skin',tree.query(B@p)[0].min(1).round(1),flush=True)
     return np.vstack([best.x[:3],p.reshape(-1,3)])
 def export():
@@ -204,6 +269,9 @@ def export():
            '        // Per model: firing hand, support hand, moving carrier. TEC-9 also has a two-box grip.',
            '        // Each row contains a palm correction and five chains of four points.',
            '        internal static readonly float[][] Row={']
+    if series:
+        lines[2]=lines[2].replace('ValleyServiceContact','ValleySeriesContact')
+        lines[3]='        // Firing hand, support hand, then the moving carrier where present.'
     for k,name in enumerate(frames):
         tri=triangles(name,'Close')
         for which in range(4 if name=='tec9' else 3):

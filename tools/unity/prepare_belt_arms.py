@@ -67,6 +67,6 @@ def prepare(k):
         np.savez(k+'-'+label+'.npz',v=p[ids],uv=u[ids],f=tri.reshape(-1,3).astype('i'))
         print('BAKED',k,label,n//3,error.value,flush=True)
 for key in args[3:] or ('m60','pecheneg'):
-    if key not in ('m60','pecheneg','fn2000','scar','mp7','tec9'):
+    if key not in ('m60','pecheneg','fn2000','scar','mp7','tec9','g11','ffar','remington'):
         raise ValueError('Unrecognised source archive')
     prepare(key)
