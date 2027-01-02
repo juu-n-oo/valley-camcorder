@@ -34,6 +34,7 @@ namespace ValleyCamcorder
         internal static bool Live=>Site&&Site.isActiveAndEnabled;
         internal Plan Sheet {get;private set;}
         internal ValleyPlanting Grove {get;private set;}
+        internal ValleyFarFront Horizon {get;private set;}
         readonly List<ValleyCitadelWood> props=new();
         readonly Dictionary<string,Material> materials=new();
         byte[] levels;
@@ -208,6 +209,8 @@ namespace ValleyCamcorder
             FieldStartup.FinishScenery("citadel",art.geometry,keep);
             Grove=gameObject.AddComponent<ValleyPlanting>();
             if(!Grove.Install("Citadel/Grove",art.canopy))return false;
+            Horizon=gameObject.AddComponent<ValleyFarFront>();
+            if(!Horizon.Install())Debug.LogWarning("Summit panorama weather only. Distant combat resources unavailable.");
             FieldStartup.Stamp("summitReady");
             Debug.Log($"SUMMIT meshes={library.Count} solids={keep.Count} breakable={props.Count} sites={Sheet.labels.Length} grid={width}x{depth}");
             return true;

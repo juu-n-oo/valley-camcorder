@@ -207,6 +207,7 @@ namespace ValleyCamcorder {
             }
         }
         void ResetBattle(){
+            if(ValleyCitadel.Live)ValleyCitadel.Site.Horizon?.Stop();
             ClearAir();
             RestoreDeskPreview();
             foreach(var mat in objectiveMats)if(mat)Destroy(mat);
@@ -378,6 +379,8 @@ namespace ValleyCamcorder {
                 CheckStartPositions();
                 AssignOpeningScouts();
                 firstSpawn=true;State=BattlePhase.Playing;
+                if(ValleyCitadel.Live)ValleyCitadel.Site.Horizon?.Begin(player.sound,
+                    int.TryParse(BattleRules.Param("--campaign"),out int campaign)?campaign^17703:Environment.TickCount);
                 var date=ValleyRoundClock.Now;
                 ValleyRoundClock.Synchronize(date,()=>roundTime);
                 Debug.Log($"MATCH started mode={Rules.mode} teams={sides.Length} npc={Rules.Players} posts={objectives.Count} base={Home}");
@@ -414,6 +417,7 @@ namespace ValleyCamcorder {
             }
             FieldOrders();
             PresentConvoy();
+            if(MatchLive&&ValleyCitadel.Live)ValleyCitadel.Site.Horizon?.Advance(roundTime+(float)debt);
             if(trace)EntryTrace.FinishFrame(begun,reconciled);
         }
         void TickRound(float dt,bool trace){

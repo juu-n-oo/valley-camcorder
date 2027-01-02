@@ -88,6 +88,7 @@ namespace ValleyCamcorder {
             double start=Time.realtimeSinceStartupAsDouble;
             victor=team>=0&&team<sides.Length?team:-1;
             cause=reason;resultLocked=true;debugMatch=false;State=BattlePhase.MatchEnd;
+            if(ValleyCitadel.Live)ValleyCitadel.Site.Horizon?.Stop();
             timeline?.Observe(true); // Include commands that end the round between simulation ticks.
             finishedAt=ValleyRoundClock.Now;
             filmOverhead=Active||!player.view.enabled;

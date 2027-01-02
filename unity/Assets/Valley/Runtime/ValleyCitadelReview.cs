@@ -214,6 +214,43 @@ namespace ValleyCamcorder
             OutsideReview=true;
             summitCamera=true;
             try{
+                if(BattleRules.Has("--front-review")){
+                    var range=ValleyCitadel.Site.Horizon;
+                    if(!range||!range.Preview(0))throw new InvalidOperationException("Horizon unavailable");
+                    var deck=origin+new Vector3(78,146,47);
+                    var east=Place(84,91,1.58f);
+                    var village=origin+new Vector3(-3869,-58,1037);
+                    var crown=origin+new Vector3(-713,28,-1234);
+                    var fireline=origin+new Vector3(1811,18,-485);
+                    var trail=origin+new Vector3(2080,242,551);
+                    yield return Frame("31-District",origin+new Vector3(-76,123,-6),village,24);
+                    yield return Frame("32-Summit",Place(-17,-59,41),origin+new Vector3(-2050,-163,-3120),34);
+                    yield return Frame("33-Wildfire",Place(23,-134,1.58f),crown,37);
+                    yield return Frame("34-East",east,fireline,38);
+                    yield return Frame("35-Fireline",deck,fireline,19);
+                    range.Preview(3.2f);
+                    yield return Frame("36-Lift",deck,trail,35);
+                    range.Preview(4.14f);
+                    yield return Frame("37-Flash",deck,fireline,19);
+                    range.Preview(5.95f);
+                    yield return Frame("38-Flight",deck,trail,35);
+                    range.Preview(6.68f);
+                    yield return Frame("39-Burst",deck,trail,35);
+                    range.Preview(7.58f);
+                    yield return Frame("40-Salvo",deck,trail,35);
+                    range.Preview(9.48f);
+                    yield return Frame("41-Embers",deck,trail,35);
+                    range.Preview(14.5f);
+                    yield return Frame("42-Drift",deck,fireline,19);
+                    yield return Frame("43-Smoke",origin+new Vector3(-76,123,-6),village,24);
+                    yield return Frame("44-WestWalk",Place(-55,40,1.58f),village,34);
+                    yield return Frame("45-NorthWalk",Place(-21,219,1.58f),origin+new Vector3(-470,16,1753),37);
+                    range.Preview(0);range.Preview(5.7f);
+                    yield return Frame("46-EastWalk",Place(84,89,1.58f),trail,35);
+                    range.Stop();
+                    if(BattleRules.Has("--front-reel"))yield return ValleyTape.HorizonReel(cam,range,player.sound);
+                    if(BattleRules.Has("--front-only"))yield break;
+                }
                 yield return Frame("01-South",origin+new Vector3(27,188,-270),Place(19,7,0),54);
                 yield return Frame("02-Circuit",origin+new Vector3(-94,309,-202),Place(9,24,0),54);
                 yield return Frame("03-North",origin+new Vector3(31,235,396),Place(-14,81,0),53);
