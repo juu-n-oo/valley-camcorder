@@ -124,7 +124,12 @@ namespace ValleyCamcorder
         static int primedMb;
         static long primedMs;
         static bool told;
-        static void ReadPackedData(string path)
+        // The packed Level 1 and shared scene finish near 158 MiB in this
+        // build. Read a little beyond them, not every map and loadout.
+        // This is only a hint; if the layout changes Unity reads the rest.
+        const int SceneHeadMiB=176;
+        const int PrimeBudgetMs=4000;
+        static void ReadPackedData(string path,bool entireArchive)
         {
             try{
                 if(!OnUsb(path))return;
@@ -134,9 +139,14 @@ namespace ValleyCamcorder
                 if(length<128L*1024*1024||length>2048L*1024*1024)return;
                 var timer=System.Diagnostics.Stopwatch.StartNew();
                 var page=new byte[1024*1024];
-                while(!leaving&&input.Position<length&&input.Read(page,0,page.Length)>0){
-                    archivePercent=(int)(input.Position*100/length);
+                long target=entireArchive?length:Math.Min(length,(long)SceneHeadMiB<<20);
+                while(!leaving&&input.Position<target){
+                    if(!entireArchive&&timer.ElapsedMilliseconds>=PrimeBudgetMs)break;
+                    int wanted=(int)Math.Min(page.Length,target-input.Position);
+                    if(input.Read(page,0,wanted)==0)break;
+                    archivePercent=(int)(input.Position*100/target);
                 }
+                archivePercent=100;
                 primedMb=(int)(input.Position>>20);
                 primedMs=timer.ElapsedMilliseconds;
             }
@@ -165,7 +175,8 @@ namespace ValleyCamcorder
             if(SystemInfo.systemMemorySize>=12288&&Array.IndexOf(Environment.GetCommandLineArgs(),"--no-archive-prime")<0){
                 var data=Path.Combine(Application.dataPath,"data.unity3d");
                 Application.quitting+=()=>leaving=true;
-                archiveRead=Task.Run(()=>ReadPackedData(data));
+                bool full=Array.IndexOf(Environment.GetCommandLineArgs(),"--full-archive-prime")>=0;
+                archiveRead=Task.Run(()=>ReadPackedData(data,full));
             }
 #if ENABLE_MONO
             if(SystemInfo.processorCount>=4&&Array.IndexOf(Environment.GetCommandLineArgs(),"--no-action-prime")<0)
