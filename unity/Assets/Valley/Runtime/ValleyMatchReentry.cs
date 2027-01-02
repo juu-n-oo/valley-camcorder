@@ -158,6 +158,7 @@ namespace ValleyCamcorder
                 yield return null;
             }
             if(!Live()||field.MatchTime<startTime+1.1f){Fail("stopped field clock");yield break;}
+            if(!field.CheckChorus(ValleyCitadel.Live,"return-"+round)){Fail("map ambience");yield break;}
             Debug.Log($"MATCH REENTRY HANDOFF round={round} cmd={command} live={field.MatchTime:F1} eyeDelta={move:F2} phone={phone} chase={chase} pass=True");
             // Shorten only the remaining clock. Cinematic, scoreboard and
             // SceneManager reload still run via their normal lifecycle.

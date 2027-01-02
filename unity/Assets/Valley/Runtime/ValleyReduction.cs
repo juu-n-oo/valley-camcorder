@@ -22,6 +22,7 @@ namespace ValleyCamcorder
 
   AudioSource gearSound;
   float effort,winding,cabinMix,motorPedal,rpmRate;
+  internal float ClosedCabinMix=>cabinMix;
   bool meshLive;
   float loadBias;
   void MakeMotor(HouseKit kit){

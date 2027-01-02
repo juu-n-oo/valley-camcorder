@@ -18,7 +18,7 @@ namespace ValleyCamcorder
 
         readonly List<Canopy> canopies=new();
         ValleyPlayer player;
-        AudioSource breeze;
+        AudioSource breeze,ridge;
         AudioClip breezeClip;
         AudioClip[] calls;
         float[] gain;
@@ -31,12 +31,11 @@ namespace ValleyCamcorder
         {
             player=owner;
             var trees=player.world.Map.forestTrees;
-            if(trees==null||trees.Length==0)return;
             calls=Resources.LoadAll<AudioClip>("HwayangCicadas");
             breezeClip=BuildWindClip(340);
             breeze=AddSource("Summer wind",transform.position,false);
             breeze.clip=breezeClip;breeze.loop=true;breeze.volume=0;breeze.Play();
-            if(calls.Length==0)return;
+            if(trees==null||trees.Length==0||calls.Length==0)return;
             // The July recording has ~13 dB more 3-7 kHz energy than Heron.
             // Keep the calls at similar apparent levels as nearby crowns alternate.
             gain=new float[calls.Length];
@@ -68,6 +67,53 @@ namespace ValleyCamcorder
             return source;
         }
 
+        // The fortress is assembled lazily, after the shared valley audio.
+        // Keep this source on that theatre so disabling the map also silences it.
+        internal void BindRidge(Transform summit)
+        {
+            if(ridge)return;
+            var clip=Resources.Load<AudioClip>("Citadel/RidgeChorus");
+            if(!clip){Debug.LogError("Missing Citadel/RidgeChorus field recording");return;}
+            ridge=AddSource("Gyejoksanseong meadow",summit.position,false);
+            ridge.transform.SetParent(summit,true);
+            ridge.clip=clip;
+            ridge.loop=true;
+            // A single continuous bed must survive nearby motor layers, but
+            // leave player actions, incoming fire and impact voices ahead of it.
+            ridge.priority=92;
+        }
+
+        internal AudioSource RidgeChorus=>ridge;
+
+        void ListenOnRidge(bool overhead,Vector3 ear,float now)
+        {
+            var field=player.StrategicView;
+            bool here=!overhead&&field&&field.RunningSession&&(!field.Managed||field.MatchLive)&&
+                !player.Staging&&!player.OnDeck&&!player.Rewinding&&player.Health>0;
+            float level=0;
+            if(here)
+            {
+                // Measure from the sloping surface, not the map datum. Keep a
+                // footstep, a jump or a walk on the parapet at ground level.
+                float height=ear.y-ValleyCitadel.HeightAt(ear.x,ear.z);
+                float near=Mathf.SmoothStep(1,0,Mathf.InverseLerp(5,16,height));
+                float cover=player.Car?Mathf.Min(shelter,1-.70f*player.Car.ClosedCabinMix):shelter;
+                level=.32f*insects*near*cover*(ValleyWeather.Storm?.45f:1);
+            }
+            float dt=Mathf.Min(.08f,Time.unscaledDeltaTime);
+            if(!ridge.isPlaying)
+            {
+                ridge.volume=0;
+                if(level<=0||ridge.clip.loadState!=AudioDataLoadState.Loaded)return;
+                // Do not restart at the same chirp on every redeployment or
+                // consume a random draw from the gameplay simulation.
+                ridge.timeSamples=(int)(Mathf.Repeat(now,ridge.clip.length)*ridge.clip.frequency)%ridge.clip.samples;
+                ridge.Play();
+            }
+            ridge.volume=Mathf.MoveTowards(ridge.volume,level,dt*(level>ridge.volume?.066f:.16f));
+            if(ridge.volume==0)ridge.Stop();
+        }
+
         void Update()
         {
             using var entryAudit=ValleyEntryReview.Measure(7);
@@ -87,10 +133,12 @@ namespace ValleyCamcorder
             LocalBreeze=Quaternion.Euler(0,25*Mathf.Sin(now*.31f),0)*windDirection.normalized*(gust*shelter*(ValleyWeather.Storm?4.8f:1.22f));
             ValleyClothEdge.Weather(listener,LocalBreeze);
             breeze.volume=Mathf.MoveTowards(breeze.volume,wind*shelter*gust*Mathf.Lerp(.46f,.12f,height)*(ValleyWeather.Storm?3:1),Time.unscaledDeltaTime*.25f);
+            bool summit=ValleyCitadel.Live;
+            if(summit&&ridge)ListenOnRidge(overhead,listener,now);
             foreach(var canopy in canopies)
             {
                 var source=canopy.source;
-                bool nearby=ValleyWeather.ClearSky&&(source.transform.position-listener).sqrMagnitude<source.maxDistance*source.maxDistance;
+                bool nearby=!summit&&ValleyWeather.ClearSky&&(source.transform.position-listener).sqrMagnitude<source.maxDistance*source.maxDistance;
                 // Fade into the next recording rather than starting at the
                 // previous one's final gain after a silent interval.
                 float level=nearby&&source.isPlaying?insects*shelter:0;

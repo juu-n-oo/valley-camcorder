@@ -101,6 +101,45 @@ namespace ValleyCamcorder
             return result;
         }
 
+        // Opt-in checks use the actual listener and the source imported into
+        // the Windows player. In particular, an active view isn't proof of
+        // being on the ground (the same view is used at the helm).
+        AudioSource Meadow=>player.world.GetComponent<ValleySummerAmbience>()?.RidgeChorus;
+        internal bool CheckChorus(bool audible,string stage){
+            if(!BattleRules.Has("--ridge-review")&&!BattleRules.Has("--ridge-take"))return true;
+            var s=Meadow;
+            bool valid=s&&s.clip&&s.clip.channels==2&&s.clip.samples==21*s.clip.frequency&&s.loop;
+            bool present=s&&s.isActiveAndEnabled&&s.isPlaying&&s.volume>0;
+            bool pass=(!ValleyCitadel.Live||valid)&&(audible?present&&!s.isVirtual:!present);
+            Debug.Log($"RIDGE AUDIO stage={stage} pass={pass} summit={ValleyCitadel.Live} expected={audible} playing={present} volume={(s?s.volume:0):F4} cabin={(player.Car?player.Car.ClosedCabinMix:player.sound.cabinWeight):F2} virtual={(s&&s.isVirtual)}");
+            return pass;
+        }
+
+        internal bool ChorusPassed{get;private set;}
+        internal IEnumerator HearRidge(string folder){
+            ChorusPassed=false;
+            yield return new WaitForSecondsRealtime(1.5f);
+            var ear=player.view.GetComponent<AudioListener>();
+            if(!CheckChorus(true,"foot")||!ear||!ear.isActiveAndEnabled)yield break;
+            var s=Meadow;
+            var tap=player.view.gameObject.AddComponent<ValleyMixTap>();
+            try{
+                tap.StartTap(24);
+                int wraps=0,interruptions=0,prior=s.timeSamples;
+                float until=Time.realtimeSinceStartup+28;
+                while(tap.Seconds<23&&Time.realtimeSinceStartup<until){
+                    yield return null;
+                    int at=s.timeSamples;
+                    if(prior-at>s.clip.samples/2)wraps++;
+                    if(!s.isPlaying||s.isVirtual||s.volume<=0)interruptions++;
+                    prior=at;
+                }
+                tap.Flush(System.IO.Path.Combine(folder,"MeadowMix.wav"));
+                ChorusPassed=tap.HasSignal()&&tap.Seconds>=23&&wraps>=1&&interruptions==0;
+                Debug.Log($"RIDGE MIX pass={ChorusPassed} wraps={wraps} gaps={interruptions} seconds={tap.Seconds:F3} source={s.clip.frequency} channels={s.clip.channels} end={s.timeSamples} gain={s.volume:F4}");
+            }finally{Destroy(tap);}
+        }
+
         internal bool CheckSummitLive(string initial)
         {
             bool requested=initial=="car";

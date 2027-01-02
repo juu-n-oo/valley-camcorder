@@ -778,6 +778,7 @@ namespace ValleyCamcorder {
                 layoutOK&=field.CheckSummit(home);
                 if(screens&&BattleRules.Has("--summit-pictures"))yield return field.SummitPictures(Save);
             }
+            if(!field.CheckChorus(false,"deployment")){Fail("ambience in overview");yield break;}
             if(boardCommand!=0&&BattleRules.Param("--air-review") is string flightCheck){
                 yield return field.CheckAir(flightCheck,home,screens?Save:null);
                 yield break;
@@ -799,6 +800,10 @@ namespace ValleyCamcorder {
             bool ok=field.ReviewDiscipline()&&field.ReviewIssued(initial)&&field.ReviewGeometry()&&layoutOK;
             ok&=field.ReviewChangesOfPlan();
             if(BattleRules.Has("--summit-review"))ok&=field.CheckSummitLive(initial);
+            if(BattleRules.Has("--ridge-take")){
+                yield return field.HearRidge(folder);
+                ok&=field.ChorusPassed;
+            }
             if(auditLane)ok&=field.VerifyLanding();
             if(BattleRules.Has("--summit-crossings")){
                 yield return field.CheckSummitDrive(screens?Save:null);
@@ -885,6 +890,7 @@ namespace ValleyCamcorder {
             }
             Debug.Log($"MATCH QA mode={field.Rules.mode} map={MatchMapName} active={active}/{field.Rules.Players} t={field.MatchTime:F2} rules={ok}");
             ok&=deployed&&(field.MatchEnded||field.MatchTime>=play);
+            if(!field.MatchEnded&&!field.Active)ok&=field.CheckChorus(ValleyCitadel.Live&&!player.OnDeck,initial);
             field.ReviewStats();
             if(screens&&!full){yield return snapshot;Save("03-Live");}
             if(BattleRules.Param("--match-level-trip") is string trip){
@@ -1013,6 +1019,10 @@ namespace ValleyCamcorder {
                 timeout=Time.realtimeSinceStartup+45;
                 while(!field.ReadyToRedeploy&&!field.MatchEnded&&Time.realtimeSinceStartup<timeout)yield return null;
                 ok&=field.ReadyToRedeploy;
+                if(BattleRules.Has("--ridge-review")){
+                    yield return new WaitForSecondsRealtime(.7f);
+                    ok&=field.CheckChorus(false,"redeployment");
+                }
                 Debug.Log($"MATCH REDEPLOY ready={field.ReadyToRedeploy} t={field.MatchTime:F2}");
                 if(screens){yield return snapshot;Save("03-Redeploy");}
             }

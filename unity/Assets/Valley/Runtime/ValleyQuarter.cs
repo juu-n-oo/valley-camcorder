@@ -369,6 +369,7 @@ namespace ValleyCamcorder
      Debug.LogError("SUMMIT missing or invalid landscape");
      Destroy(o);fortress=null;return false;
     }
+    world.GetComponent<ValleySummerAmbience>()?.BindRidge(o.transform);
    }
    var previousMarks=map.landmarks;
    var previousLimits=map.fieldBounds;

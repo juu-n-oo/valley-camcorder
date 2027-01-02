@@ -196,6 +196,7 @@ namespace ValleyCamcorder
                 ship.viewYaw=0;
                 yield return Stick(default,.5f);
                 bool pose=ship.LocalPilot&&player.FlightView&&Vector3.Dot(player.view.transform.forward,level*Vector3.forward)>(step==12?.47f:.85f);
+                if(step==2&&BattleRules.Has("--ridge-review"))VerifyAir(CheckChorus(false,"deck"),"quiet at altitude");
                 VerifyAir(pose,"horizon "+step,$"eye={player.view.transform.position:F1} dir={player.view.transform.forward:F2} far={player.view.farClipPlane:F0}");
                 yield return Photo("Vista-"+step.ToString("00"));
             }
