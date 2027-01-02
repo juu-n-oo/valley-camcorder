@@ -128,10 +128,19 @@ public sealed partial class ValleyStrategicView
                 for(int n=0;n<5;n++)UpdateReports(c);
                 PlanFront(c,false);
                 bool divide=c.primary==accessible&&c.wing>=0&&c.cover>previousWing&&c.cover+c.press<=c.strength;
+                // Cross the edge for one briefing during a split push,
+                // then stop sending new contacts. Keep both assignments
+                // stable across the crossing and release after the lull.
+                int revision=c.revision;
                 c.reports=0;
-                for(int n=0;n<5;n++)UpdateReports(c);
+                stuck.present[side]=1;
+                UpdateReports(c);
                 PlanFront(c,false);
-                divide&=c.cover==previousWing;
+                bool steady=c.revision==revision&&c.intent==Directive.Enclose&&c.cover>previousWing;
+                stuck.present[side]=0;
+                for(int n=1;n<5;n++)UpdateReports(c);
+                PlanFront(c,false);
+                divide&=c.cover==previousWing&&steady&&c.splitTicks==0;
                 stuck.contested=true;c.improved=c.since=roundTime-35;
                 PlanFront(c,false);
                 bool split=c.primary!=accessible&&c.wing==accessible&&c.press+c.cover<=c.strength;
@@ -142,7 +151,7 @@ public sealed partial class ValleyStrategicView
                 PlanFront(c,false);
                 bool guard=c.primary>=0&&c.intent==Directive.Hold;
                 pass&=advance&&unlocked&&split&&divide&&responds&&guard;
-                Debug.Log($"CMD DRILL side={side} afterCapture={advance} locked={unlocked} split={split} relief={responds} hold={guard} approach={divide}");
+                Debug.Log($"CMD DRILL side={side} afterCapture={advance} locked={unlocked} split={split} relief={responds} hold={guard} approach={divide} steady={steady}");
             }
         }finally{
             for(int i=0;i<originals.Length;i++)objectives[i]=originals[i];

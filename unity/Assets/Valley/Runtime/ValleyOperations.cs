@@ -21,7 +21,7 @@ public sealed partial class ValleyStrategicView
         // Reports expire even when the objective stays the same. Count only
         // a squad's own live contacts, grouped by side of its approach.
         internal readonly int[] bearings=new int[4];
-        internal int reports,pressureTicks;
+        internal int reports,pressureTicks,splitTicks;
         internal readonly float[] travel;
         internal Directive intent;
         internal bool changed;
@@ -124,6 +124,7 @@ public sealed partial class ValleyStrategicView
     }
     static void UpdateReports(FieldPlan c){
         c.pressureTicks=Mathf.Clamp(c.pressureTicks+(c.reports>=2?1:-1),0,9);
+        if(c.splitTicks>0)c.splitTicks--;
     }
     bool OpenFront(BattlePost p,FieldPlan c){
         if(p==null||p.disabled||p.home||p.locked||p.InBuilding&&c.infantry==0&&c.strength>0)return false;
@@ -213,8 +214,14 @@ public sealed partial class ValleyStrategicView
         var aux=OperationPoint(wing);
         bool defense=goal!=null&&goal.owner==side;
         bool pin=aux!=null&&aux.owner==side&&!StableControl(aux);
-        bool divide=goal!=null&&aux!=null&&aux.owner!=side&&choices>=2&&c.strength>=4&&
-            (goal.contested||approach&&primary==c.primary)&&!urgent&&!defense;
+        // A single step across the capture boundary is not a change of plan.
+        // Commit both the dispatch and the HUD for five briefings after the
+        // last pressure signal, but never hold a stale route or delay relief.
+        bool canDivide=goal!=null&&aux!=null&&aux.owner!=side&&choices>=2&&c.strength>=4&&
+            !urgent&&!defense&&!split&&!stalled;
+        if(!canDivide||primary!=c.primary||wing!=c.wing)c.splitTicks=0;
+        if(canDivide&&(goal.contested||approach&&primary==c.primary))c.splitTicks=5;
+        bool divide=c.splitTicks>0;
         var intent=defense?StableControl(goal)?Directive.Hold:Directive.Relief:
             urgent?Directive.Break:pin?Directive.Counter:
             stalled||primary==c.primary&&c.intent==Directive.Reroute&&age<12?Directive.Reroute:
