@@ -1,6 +1,9 @@
 Shader "Valley/Estate trees and hedges"
 {
-    Properties { _BaseColor("Tint",Color)=(1,1,1,1) }
+    Properties {
+        _BaseColor("Tint",Color)=(1,1,1,1)
+        [HideInInspector] _RidgeAtmosphere("Mountain vegetation",Float)=0
+    }
     SubShader
     {
         Tags { "Queue"="Geometry" "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
@@ -9,6 +12,7 @@ Shader "Valley/Estate trees and hedges"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor;
+            float _RidgeAtmosphere;
         CBUFFER_END
         #include "../../Shaders/FoliageBlast.hlsl"
         float4 _HwayangWeather;
@@ -56,6 +60,7 @@ Shader "Valley/Estate trees and hedges"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_instancing
             #include "../../Shaders/FieldFinish.hlsl"
+            #include "../../Shaders/ValleyRangeFog.hlsl"
             #include "../../Shaders/Immersion28.hlsl"
             #include "../ValleyEffects/SummerClouds.hlsl"
             #include "../../Shaders/FieldMatter.hlsl"
@@ -149,7 +154,11 @@ Shader "Valley/Estate trees and hedges"
                     }
                 #endif
                 color=lerp(color,half3(.38,.485,.565),smoothstep(65,560,distance(p,_WorldSpaceCameraPos))*.22);
-                half3 shaded=WaterLight28(MixFog(FieldFinish(color,p,n),i.pigment.a),p);
+                half3 baseShade=FieldFinish(color,p,n);
+                half3 coat=_RidgeAtmosphere>.5?
+                    ValleyRangeFog(baseShade,i.pigment.a,distance(p,_WorldSpaceCameraPos),_HwayangWeather.w,true):
+                    MixFog(baseShade,i.pigment.a);
+                half3 shaded=WaterLight28(coat,p);
                 return half4(ValleyCloudLight(shaded,p,_HwayangWeather,_SkyClock),1);
             }
             ENDHLSL

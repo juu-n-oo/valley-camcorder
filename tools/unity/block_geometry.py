@@ -91,7 +91,14 @@ class Part:
         f=np.empty((n,3),dtype='f')
         m.vertices.foreach_get("co",f.ravel())
         blob['p']=f[:,[0,2,1]]
-        m.vertices.foreach_get("normal",f.ravel())
+        # A tiled height field can supply the continuous normals of
+        # its unsplit Blender landscape at shared boundary vertices.
+        specified=getattr(self,'smooth_normals',None)
+        if specified is None:m.vertices.foreach_get("normal",f.ravel())
+        else:
+            if specified.shape!=f.shape or not np.isfinite(specified).all():
+                raise ValueError("Bad custom normals on "+self.name)
+            f[:]=specified
         blob['n']=np.rint(32760*f[:,[0,2,1]])
         blob['t']=np.asarray(self.uv,dtype='f')
         a=np.empty((n,4),dtype='f')
