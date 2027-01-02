@@ -183,13 +183,16 @@ namespace ValleyCamcorder {
             monitor.StartTap(4);
             try{
                 for(int i=0;i<n;i++)captures[i]=RenderTexture.GetTemporary(pw,ph,0,RenderTextureFormat.ARGB32);
+                // Read back the native back buffer in display orientation.
+                Vector2 scale=SystemInfo.graphicsUVStartsAtTop?new Vector2(1,-1):Vector2.one;
+                Vector2 shift=SystemInfo.graphicsUVStartsAtTop?Vector2.up:Vector2.zero;
                 // Allocate before pressing the shutter, including both readback targets.
                 yield return new WaitForSecondsRealtime(.38f);
                 for(int j=0;j<2;j++){
                     yield return tail;
                     backup=RenderTexture.active;
                     ScreenCapture.CaptureScreenshotIntoRenderTexture(grab);
-                    Graphics.Blit(grab,captures[0]);
+                    Graphics.Blit(grab,captures[0],scale,shift);
                     RenderTexture.active=backup;
                 }
                 player.airReview=new AirCommand{tool=1,photo=true};
@@ -216,7 +219,7 @@ namespace ValleyCamcorder {
                     last=f;
                     if(ship.snapshotLeft<=0||f>=n){end=f;break;}
                     ScreenCapture.CaptureScreenshotIntoRenderTexture(grab);
-                    Graphics.Blit(grab,captures[f]);
+                    Graphics.Blit(grab,captures[f],scale,shift);
                     RenderTexture.active=backup;
                     footage.AppendLine(System.FormattableString.Invariant($"{f},{elapsed:F4},{Time.realtimeSinceStartupAsDouble-start:F4},{Time.frameCount},{(speaker?speaker.timeSamples:0)},{monitor.Seconds:F5}"));
                     total++;

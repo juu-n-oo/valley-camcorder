@@ -806,12 +806,25 @@ namespace ValleyCamcorder.Editor
             var houses=Read("Quarter");
             var streets=Read("Beyond");
             var trees=Read("Canopy");
+            var roadTops=Read("RoadTops");
+            if(roadTops.Length!=12)throw new InvalidOperationException("Incomplete speed table library");
+            const string coverPath=folder+"Hinterland.png";
+            if(AssetImporter.GetAtPath(coverPath) is TextureImporter cover&&
+                (cover.wrapMode!=TextureWrapMode.Clamp||cover.anisoLevel!=4||cover.filterMode!=FilterMode.Trilinear||
+                !cover.mipmapEnabled||!cover.sRGBTexture)){
+                cover.wrapMode=TextureWrapMode.Clamp;cover.anisoLevel=4;cover.filterMode=FilterMode.Trilinear;
+                cover.sRGBTexture=true;cover.mipmapEnabled=true;cover.SaveAndReimport();
+            }
+            var hinterland=AssetDatabase.LoadAssetAtPath<Texture2D>(coverPath);
+            if(!hinterland)throw new InvalidOperationException("Missing district cover map");
             var index=AssetDatabase.LoadAssetAtPath<ValleyDistrictLibrary>(assetPath);
             bool create=!index;
             if(create)index=ScriptableObject.CreateInstance<ValleyDistrictLibrary>();
             else if(index.buildings!=null&&index.streets!=null&&index.trees!=null&&
+                index.hinterland==hinterland&&index.roadTops!=null&&index.roadTops.SequenceEqual(roadTops)&&
                 index.buildings.SequenceEqual(houses)&&index.streets.SequenceEqual(streets)&&index.trees.SequenceEqual(trees))return;
             index.buildings=houses;index.streets=streets;index.trees=trees;
+            index.hinterland=hinterland;index.roadTops=roadTops;
             if(create)AssetDatabase.CreateAsset(index,assetPath);
             else EditorUtility.SetDirty(index);
             AssetDatabase.SaveAssetIfDirty(index);

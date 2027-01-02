@@ -20,6 +20,9 @@ namespace ValleyCamcorder
         internal static float Emission=>emission[active[(int)Channel.Fx]];
         internal static int Mist=>(active[(int)Channel.Mist]+2)*3;
         internal static float Range=>objectRange[active[(int)Channel.Range]];
+        // The farthest perimeter corners are about 76 km away from the
+        // cockpit. Keep clipping beyond the curved skirt in every direction.
+        internal static float ViewDistance(float ordinary)=>ValleyQuarter.Live?Mathf.Max(80000,ordinary):ordinary;
         internal static int Finish=>active[(int)Channel.Finish];
         internal static int Sky=>active[(int)Channel.Sky];
         internal static float GroundReach=>objectRange[active[(int)Channel.Ground]];
@@ -52,6 +55,9 @@ namespace ValleyCamcorder
         AntialiasingQuality baseAALevel;
         LightShadows baseLightShadows;
         float baseFar;
+        internal void FitViewDistance(){
+            if(view&&baseFar>0)view.farClipPlane=FieldDisplay.ViewDistance(baseFar*FieldDisplay.Range);
+        }
         float exposure=1,targetExposure=1,lightAt;
         static readonly Vector3[] skySamples={Vector3.up,new Vector3(.43f,.89f,.19f).normalized,
             new Vector3(-.16f,.86f,-.52f).normalized,new Vector3(-.59f,.76f,.28f).normalized};
@@ -124,7 +130,7 @@ namespace ValleyCamcorder
             int mip=Display(FieldDisplay.Channel.Texture);
             int limit=baseMip+(mip==0?2:mip==1?1:0);
             if(QualitySettings.globalTextureMipmapLimit!=limit)QualitySettings.globalTextureMipmapLimit=limit;
-            view.farClipPlane=baseFar*FieldDisplay.Range;
+            FitViewDistance();
             if(RenderSettings.sun)RenderSettings.sun.shadows=Display(FieldDisplay.Channel.Shadow)<2?LightShadows.Hard:LightShadows.Soft;
         }
         // Measure roof cover from the eye, not the player's feet. A sudden

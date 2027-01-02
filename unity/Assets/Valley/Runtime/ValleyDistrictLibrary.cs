@@ -6,7 +6,9 @@ namespace ValleyCamcorder
     // asynchronously via these references, whereas LoadAll blocks the caller.
     public sealed class ValleyDistrictLibrary : ScriptableObject
     {
-        public Mesh[] buildings, streets, trees;
+        public Mesh[] buildings, streets, trees, roadTops;
+        public Texture2D hinterland;
+        internal static Texture2D LandCover=>cache&&cache.hinterland?cache.hinterland:Resources.Load<Texture2D>("Block/Hinterland");
         const string address="Block/DistrictLibrary";
         static ResourceRequest pending;
         static ValleyDistrictLibrary cache;
@@ -41,6 +43,7 @@ namespace ValleyCamcorder
                     "Block/Quarter"=>cache.buildings,
                     "Block/Beyond"=>cache.streets,
                     "Block/Canopy"=>cache.trees,
+                    "Block/RoadTops"=>cache.roadTops,
                     _=>null
                 };
                 if(group!=null&&group.Length>0)return group;

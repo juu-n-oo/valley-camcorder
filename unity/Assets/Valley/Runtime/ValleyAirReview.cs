@@ -119,6 +119,7 @@ namespace ValleyCamcorder
                         if(kind=="shore"||kind=="drop")yield return CheckLowLanding(s,kind=="drop");
                         if(kind=="redeck")yield return CheckAirReturn(s);
                         if(kind=="intel")yield return CheckExposure(s);
+                        if(kind=="vista")yield return CheckVista(s);
                         if(kind=="pinball")yield return CheckSurfaces(s);
                         if(kind=="limits")yield return CheckLimits(s);
                         if(kind=="clouds")yield return FlyClouds(s);
@@ -128,6 +129,27 @@ namespace ValleyCamcorder
                 }
             }
             EndAirReview(kind);
+        }
+        // Compare genuine helm views at the top of the volume and near its
+        // four corners. Never raise the camera's clipping distance in this test.
+        IEnumerator CheckVista(Airship ship){
+            var centre=AirCentre;centre.y=AirCeiling-1.5f;
+            var sky=player.GetComponent<ValleyWeather>();
+            if(sky)sky.SetSky(ValleyWeather.Sky.Fair);
+            yield return Stick(new AirCommand{home=true},.25f);
+            for(int step=0;step<13;step++){
+                int degrees=step<8?45*step:step==12?0:45+90*(step-8);
+                var level=Quaternion.Euler(0,degrees,0);
+                var at=step<8||step==12?centre:AirLimits(centre+level*Vector3.forward*1200)-level*Vector3.forward*6;
+                if(step==12)at.y-=58;
+                ship.PositionForTest(at,level);
+                ship.viewPitch=step==12?51:step>=8?12:7;
+                ship.viewYaw=0;
+                yield return Stick(default,.5f);
+                bool pose=ship.LocalPilot&&player.FlightView&&Vector3.Dot(player.view.transform.forward,level*Vector3.forward)>(step==12?.47f:.85f);
+                VerifyAir(pose,"horizon "+step,$"eye={player.view.transform.position:F1} dir={player.view.transform.forward:F2} far={player.view.farClipPlane:F0}");
+                yield return Photo("Vista-"+step.ToString("00"));
+            }
         }
         IEnumerator CheckHangar(Airship ship){
             int team=PlayerTeam;

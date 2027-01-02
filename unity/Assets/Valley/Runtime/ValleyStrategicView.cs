@@ -359,6 +359,8 @@ namespace ValleyCamcorder
             if(!strategic||Active)return false;
             FieldStartup.Stamp("theatre");
             if(!player.OpenTheatre(out layout)){matchWarning="MAP REGISTRATION FAILED";return false;}
+            if(Menu)Menu.FitViewDistance();
+            strategic.farClipPlane=FieldDisplay.ViewDistance(Mathf.Max(2800,player.view.farClipPlane));
             FieldStartup.Stamp("sites");
             guardSites=new Vector3[Array.FindAll(layout.points,p=>p.available&&p.id.Length==1).Length];
             RefreshSites();

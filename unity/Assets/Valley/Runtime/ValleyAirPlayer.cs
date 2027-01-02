@@ -62,7 +62,7 @@ namespace ValleyCamcorder
             if(StrategicView.OutsideReview)return;
             if(airModel)airModel.ThirdPerson=false;
             var s=flight.ship;seenLens=true;
-            view.nearClipPlane=.037f;view.farClipPlane=Mathf.Max(landFar,1350);view.fieldOfView=s.Fov;
+            view.nearClipPlane=.037f;view.farClipPlane=FieldDisplay.ViewDistance(Mathf.Max(landFar,1350));view.fieldOfView=s.Fov;
             float jolt=s.shake*.217f+Mathf.InverseLerp(1,12,s.zoom)*.017f;
             view.transform.SetPositionAndRotation(s.Eye,s.camera.rotation*Quaternion.Euler(jolt*Mathf.Sin(s.age*18),0,jolt*Mathf.Sin(s.age*7.38f)));
         }

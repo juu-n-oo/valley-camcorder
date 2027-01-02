@@ -157,12 +157,20 @@ namespace ValleyCamcorder
     Debug.LogError("QUARTER missing part "+data.id+" of "+library.Count);return false;
    }
    foreach(var post in Sheet.sites)posts.Add(post.key,post);
+   var beyond=ValleyDistrictLibrary.Geometry("Block/Beyond");
+   bool expanded=Array.Exists(beyond,m=>m&&m.name=="ValleyMesh-208000-0");
    halls=gameObject.AddComponent<ValleyHallBatches>();
    bool grouped=halls.Collect(Sheet,library);
    int faces=0,sections=0;
    foreach(var e in Sheet.geometry)
    {
     var mesh=library["ValleyMesh-"+e.id+"-0"];
+    // Replace only the old outer sectors beyond the surveyed cut line.
+    // Leave the authored blocks closest to play and their bank records intact.
+    if(expanded&&e.style==104&&string.IsNullOrEmpty(e.bank)){
+     var centre=mesh.bounds.center;
+     if(Mathf.Abs(centre.x)>600||centre.z< -400||centre.z>600)continue;
+    }
     bool batch=grouped&&ValleyHallBatches.Accept(e);
     faces+=(int)mesh.GetIndexCount(0)/3;
     sections++;
@@ -205,13 +213,18 @@ namespace ValleyCamcorder
    FieldStartup.FinishScenery("estate",library.Values,keep);
    // Render-only districts have their own Blender mesh library. They
    // must never enter the building, breakage, navigation or depot tables.
-   var beyond=ValleyDistrictLibrary.Geometry("Block/Beyond");
+   var hills=new GameObject("Horizon").transform;
+   hills.SetParent(transform,false);
    var exterior=new GameObject("Beyond").transform;
    exterior.SetParent(transform,false);
    var outside=Finish(104);
+   if(expanded)outside.SetTexture("_Hinterland",ValleyDistrictLibrary.LandCover);
    foreach(var mesh in beyond){
     var part=new GameObject(mesh.name);
-    part.transform.SetParent(exterior,false);
+    // Only the inner mill and residence group lies within the flight margin.
+    bool remote=expanded&&mesh.name.StartsWith("ValleyMesh-208",StringComparison.Ordinal)&&
+     mesh.name.Length=="ValleyMesh-208000-0".Length;
+    part.transform.SetParent(remote?hills:exterior,false);
     part.AddComponent<MeshFilter>().sharedMesh=mesh;
     var show=part.AddComponent<MeshRenderer>();
     show.sharedMaterial=outside;
@@ -220,14 +233,32 @@ namespace ValleyCamcorder
     show.reflectionProbeUsage=UnityEngine.Rendering.ReflectionProbeUsage.Off;
    }
    ValleyAirRim.Install(exterior,790);
+   hills.SetParent(exterior,false);
    FieldStartup.FinishScenery("outskirts",beyond);
    if(beyond.Length==0)Debug.LogError("QUARTER missing skyline");
+   // Indexed entries remain in their original order for the fitting and
+   // damage registries. Wheels ride the continuous painted profile below.
+   var tops=ValleyDistrictLibrary.Geometry("Block/RoadTops");
+   bool smooth=tops.Length==12&&Array.TrueForAll(tops,t=>t&&t.vertexCount>0);
+   if(smooth){
+       var road=new GameObject("Raised road surfaces").transform;
+       road.SetParent(transform,false);
+       foreach(var mesh in tops){
+           var top=new GameObject(mesh.name);
+           top.transform.SetParent(road,false);
+           var surface=top.AddComponent<ValleySurface>();
+           surface.bank="asphalt";surface.architecture=true;surface.speedTable=true;
+           top.AddComponent<MeshCollider>().sharedMesh=mesh;
+       }
+   }else Debug.LogError("QUARTER missing speed table profiles");
+
    var volumes=new GameObject("Architectural limits").transform;
    volumes.SetParent(transform,false);
    int j=0;
    foreach(var e in Sheet.volumes)
    {
     var tr=Place(volumes,e,(e.kind!=""?e.kind:"Limit")+" "+j++);
+    if(smooth&&e.kind=="Bump")continue;
     var bound=tr.gameObject.AddComponent<BoxCollider>();
     bound.size=Point(e.size);
     FittingLimit(e,bound);

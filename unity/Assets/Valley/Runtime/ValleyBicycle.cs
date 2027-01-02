@@ -451,7 +451,11 @@ namespace ValleyCamcorder
             if(Dismounting){DismountAge+=dt;inputForward=inputTurn=inputBrake=0;inputHard=true;}
             // Contact normals distinguish a road grade from brake-induced rear lift.
             var normal=Vector3.zero;var contacts=0;float slope=0;
-            for(var i=0;i<2;i++)if(attached[i]&&wheels[i].GetGroundHit(out var ground)){normal+=ground.normal;contacts++;}
+            bool speedTable=false;
+            for(var i=0;i<2;i++)if(attached[i]&&wheels[i].GetGroundHit(out var ground)){
+                normal+=ground.normal;contacts++;
+                speedTable|=ValleySurface.SpeedTable(ground.collider);
+            }
             if(contacts>0)
             {
                 normal.Normalize();var heading=Vector3.ProjectOnPlane(Forward,Vector3.up).normalized;
@@ -625,7 +629,8 @@ namespace ValleyCamcorder
             if(Dismounting&&DismountAge>.12f&&contacts>0)Body.AddForce(-Vector3.ProjectOnPlane(Body.linearVelocity,normal)*Body.mass*12);
             float omega=speed/(fitScale*.25f);
             WheelAngle+=omega*dt*Mathf.Rad2Deg;
-            float launch=Motion.Crest(dt,pushing&&PushAge>=ValleyCycleReference.PushDuration&&transform.up.y>.73f,
+            // An engineered road hump cannot charge the crest-jump assist.
+            float launch=Motion.Crest(dt,!speedTable&&pushing&&PushAge>=ValleyCycleReference.PushDuration&&transform.up.y>.73f,
                 speed,slope,wheels[0].isGrounded,wheels[1].isGrounded);
             // The road planner does not request a trick jump. Coast off
             // an ordinary crest with the momentum supplied by the wheels.

@@ -150,7 +150,7 @@ namespace ValleyCamcorder
             return true;
         }
         static bool Released(Collider c)=>!c||!c.enabled||!c.gameObject.activeInHierarchy||
-             ValleyFallen.Live>0&&c.TryGetComponent<ValleyFallen>(out _)||ValleyTrafficImpact.LooseWalker(c);
+             ValleySurface.SpeedTable(c)||ValleyFallen.Live>0&&c.TryGetComponent<ValleyFallen>(out _)||ValleyTrafficImpact.LooseWalker(c);
 
         // Use a separate buffer because side-slip tests call Floor, whose
         // suspension rays overwrite the shared samples array.

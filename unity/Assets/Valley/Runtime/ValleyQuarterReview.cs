@@ -41,6 +41,7 @@ namespace ValleyCamcorder
     }
     ValleyBlock.Select(true);
    }
+   if(BattleRules.Has("--road-test"))player.valleyPopulation=0;
    player.StartValley(false);
    yield return null;
    var field=player.StrategicView;
@@ -74,7 +75,9 @@ namespace ValleyCamcorder
      extent.Encapsulate(part.sharedMesh.bounds);
      faces+=part.sharedMesh.GetIndexCount(0)/3;
     }
-    ok&=edge&&faces>0&&faces<214000&&extent.min.x< -3000&&extent.min.z< -3000&&extent.max.x>3000&&extent.max.z>3000;
+    var horizon=edge?edge.Find("Horizon"):null;
+    ok&=edge&&horizon&&horizon.childCount>0&&!horizon.GetComponentInChildren<Collider>()&&
+     faces>0&&faces<710000&&extent.min.x< -49000&&extent.min.z< -49000&&extent.max.x>49000&&extent.max.z>49000;
     Debug.Log($"OUTSKIRTS sections={edge?.childCount} tris={faces} boundary={extent} live={ok}");
     Debug.Log($"DISTRICT sections={sections} tris={budget} installed={ok}");
    }
@@ -93,6 +96,7 @@ namespace ValleyCamcorder
    if(field.Active||!player.view.enabled||!field.MatchLive){Fail("arrival");yield break;}
    player.EndPhone(false);
    yield return snap;Save("03-Ground");
+   if(BattleRules.Has("--road-test")){yield return ReviewRoads(estate,folder);yield break;}
    if(BattleRules.Has("--gallery-review")){yield return ReviewGallery(folder);yield break;}
    field.OpenSurvey=true;yield return null;yield return snap;Save("04-Survey");field.OpenSurvey=false;
    if(BattleRules.Has("--light-chart")){

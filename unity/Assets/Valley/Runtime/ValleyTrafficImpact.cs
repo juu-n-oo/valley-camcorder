@@ -134,6 +134,10 @@ namespace ValleyCamcorder
         }
         bool WheelStep(Collision collision,int peak,float closing)
         {
+            // Short, upward-facing road surfaces support the tyres and training
+            // wheels. Leave real drops, overturned frames and walls to impact damage.
+            if(Occupied&&CanRide&&ValleySurface.SpeedTable(collision.collider)&&
+               rollingBeforeContact.y>=-4.2f&&transform.up.y>.75f)return true;
             if(!Occupied||!CanRide||Mathf.Abs(rollingBeforeContact.y)>4.2f||
                Vector3.ProjectOnPlane(rollingBeforeContact,Vector3.up).sqrMagnitude<1f)return false;
             for(int i=0;i<collision.contactCount;i++){
@@ -208,7 +212,7 @@ namespace ValleyCamcorder
                 for(int i=0;i<count;i++){
                     var hit=rollingLane[i];var c=hit.collider;
                     if(!c||!c.enabled||!c.gameObject.activeInHierarchy||hit.distance>=first||
-                       c.transform.IsChildOf(transform)||hit.normal.y>.68f||ValleyTrafficImpact.LooseWalker(c))continue;
+                       c.transform.IsChildOf(transform)||hit.normal.y>.68f||ValleySurface.SpeedTable(c)||ValleyTrafficImpact.LooseWalker(c))continue;
                     if(Pilot&&c.transform.IsChildOf(Pilot.transform)||Rider&&c.transform.IsChildOf(Rider.transform))continue;
                     first=hit.distance;chosen=i;
                 }

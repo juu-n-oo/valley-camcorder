@@ -5,6 +5,7 @@ changes of grade. Vehicle openings and ramps take priority over paint.
 from block_shell import *
 from block_rim import approach
 from functools import lru_cache
+from math import cos, pi
 
 OFF_WHITE='dfddd0'
 AMBER='e9b950'
@@ -101,6 +102,18 @@ def game_y(x,z):
     a=math.floor(x/2)*2;b=math.floor(z/2)*2
     u=(x-a)/2;v=(z-b)/2
     return (grade_at(a,b)*(1-u)+grade_at(a+2,b)*u)*(1-v)+(grade_at(a,b+2)*(1-u)+grade_at(a+2,b+2)*u)*v
+# Shared by the painted mesh and the continuous Blender collision sheet.
+BUMP_PLAN=[(108,122.94,True),(-64,173.03,True),(108,196,True),(165,72,True),(112,186,False),(66,212,True),(-64,136,True),
+           (-82,64,True),(-126,156,True),(-158,120,False),(-174,51,True),(-26,31,False)]
+
+
+def bump_point(x,z,turn,wide,along):
+    X=x+(wide if turn else -along)
+    Z=z+(along if turn else wide)
+    rise=.027+.085*cos(min(1,abs(along)/1.452)*pi*.5)**2
+    return X,game_y(X,Z)+rise,Z
+
+
 def courtyard(x,z,k):
     if k==98:
         if x<-30:return 'c7ab80'
@@ -326,24 +339,16 @@ def street():
             stripe(x+(0 if turn else sign*3),z+(sign*3 if turn else 0),w if turn else .214,.214 if turn else w)
     fire_lanes(section)
     # Raised gentle bumps with chipped alternating pigment.
-    for x,z,turn in [(108,122.94,True),(-64,173.03,True),(108,196,True),(165,72,True),(112,186,False),(66,212,True),(-64,136,True),
-                     (-82,64,True),(-126,156,True),(-158,120,False),(-174,51,True),(-26,31,False)]:
+    for x,z,turn in BUMP_PLAN:
         p=section(x,z)
         for i in range(6):
             for j in range(12):
                 pts=[]
                 for a,c in ((i,j),(i,j+1),(i+1,j+1),(i+1,j)):
                     wide=a-3;along=c*.242-1.452
-                    X=x+(wide if turn else -along);Z=z+(along if turn else wide)
-                    y=game_y(X,Z)+.027+.085*math.sin(c*pi/12)**2
-                    pts.append((X,y,Z))
+                    pts.append(bump_point(x,z,turn,wide,along))
                 p.face(pts,(0,'e6b235' if i%2==1 else 'e2ddc7'))
-        # Same curve car, bicycle and foot traffic see.
-        for j in range(6):
-            along=(j-2.5)*.484
-            X=x+(0 if turn else -along);Z=z+(along if turn else 0)
-            solid((X,game_y(X,Z)+.085*cos(along*pi/2.904)**2-.017,Z),
-                  (6,.082,.5),'asphalt',0 if turn else 90,kind='Bump')
+        # Vehicle surface lives in RoadTops.valleymesh (block_road_tops.py).
     for x,z1,z2 in PARK_ROW:
         for j in range(int((z2-z1)/2.48)):
             z=z1+j*2.48
