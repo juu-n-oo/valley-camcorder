@@ -162,6 +162,8 @@ class Studio:
         trees=Path(__file__).resolve().parents[2]/'unity/Assets/Valley/Resources/Block/Grove.json'
         models=json.loads(trees.read_text(encoding='utf8'))['models']
         assert len(models)==9 and all(0<=p['model']<len(models) for p in self.plants)
+        from citadel_woods import keep_lookouts
+        keep_lookouts(self.plants,models,self.y)
         P.save(dict(models=models,plants=self.plants),self.out/'Grove.json')
         P.save(self.sites,self.root/'keepout.json')
         print('COUNT',dict(self.counts),sum(self.counts.values()),'faces',len(self.chunks),'meshes',flush=True)

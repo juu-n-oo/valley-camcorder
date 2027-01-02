@@ -215,6 +215,42 @@ def planting(s,rng):
     print('GROVE',interior,'inside',outer,'forest',bushes,'shrubs',grass,'grass',
           Counter(r['model'] for r in s.plants),flush=True)
 
+def keep_lookouts(plants,models,elevation):
+    # Small natural breaks in the high canopy from walkable spots on
+    # all four ramparts. Keep each trunk in place, and keep the original
+    # conservative path clearance. Lower trees still cover the slope.
+    lookouts=[
+        (23,-134,-713,-1234,-56,.112),
+        (84,91,1811,-485,-69,.105),
+        (84,89,2057,551,-70,.079),
+        (-55,40,-3869,1037,-313,.079),
+        (-21,219,-470,1753,-105,.093),
+    ]
+    changed=set()
+    for x,z,u,v,w,spread in lookouts:
+        eye=round(elevation(x,z),2)+1.49
+        distance=hypot(u-x,v-z)
+        dx=(u-x)/distance
+        dz=(v-z)/distance
+        for i,tree in enumerate(plants):
+            if tree['model']>=5:continue
+            m=models[tree['model']]
+            tx,base,tz=tree['at']
+            along=(tx-x)*dx+(tz-z)*dz
+            if along<0 or along>193:continue
+            side=abs((tx-x)*dz-(tz-z)*dx)
+            if side>.6+spread*along+tree['size']*m['reach']:continue
+            ceiling=eye+(w-eye)*along/distance
+            old=tree['size']
+            limit=ceiling-base-.76
+            if old*m['height']<=limit:continue
+            # Vary the new crown tops to avoid a level cut in silhouette.
+            size=max(.48,(limit-.39-.081*((i*43)%19))/m['height'])
+            if size<old:
+                tree['size']=round(size,3)
+                changed.add(i)
+    print('RAMPART LOOKOUTS',len(lookouts),'shorter trees',len(changed),flush=True)
+
 def woodlands(s):
     rng=Random(209018)
     fittings(s,rng)
